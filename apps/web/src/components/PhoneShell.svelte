@@ -6,11 +6,41 @@
   import { screenList } from '../lib/screens';
   import { loadEngine } from '../lib/engine';
   import PhoneTabs from './PhoneTabs.svelte';
+  import { bindShelf, rowsOf, samplesOf } from '../lib/native-shelf';
+  import { shelf, loadShelf, forgetCave } from '../lib/shelf.svelte';
+  import { openKept, openSample } from '../lib/caves';
+  import { cave } from '../lib/cave.svelte';
+  import { DEMOS } from '../lib/demos';
+  import { startCave } from '../lib/files';
 
   const screens = screenList();
   let current = $state(screens[0]?.id ?? '');
   const Screen = $derived(screens.find((s) => s.id === current)?.component);
   let failed = $state('');
+  const inApp = isNative();
+
+  // The host's Caves tab: what the shelf keeps, plus the built-in samples; the host asks us to open, forget or start one.
+  let creating = $state(false);
+  let newName = $state('');
+  let newUnit = $state<'ft' | 'm'>('ft');
+  let newMessage = $state('');
+  const bind = bindShelf({
+    async open(id) {
+      const problem = id.startsWith('sample:') ? await openSample(id.slice(7)) : await openKept(id);
+      if (problem) failed = problem; // the host has already switched to the first screen
+    },
+    async forget(id) { await forgetCave(id); },
+    create() { newName = ''; newMessage = ''; creating = true; },
+  });
+  const samples = samplesOf(DEMOS);
+  $effect(() => bind.push(rowsOf(shelf.records, cave.name ?? ''), samples));
+
+  function start() {
+    const r = startCave(newName, newUnit);
+    if (r === null) return;
+    if (!r.ok) { newMessage = r.message; return; }
+    creating = false;
+  }
 
   onMount(() => {
     const app = capability('app');
@@ -23,20 +53,48 @@
       return off;
     }
     loadEngine().catch((e) => (failed = `Engine failed to load: ${String(e)}`));
-    return off;
+    void loadShelf();
+    return () => { off(); bind.off(); };
   });
 </script>
 
-<div class="phone">
+<div class="phone" class:inapp={inApp}>
   {#if !isNative()}<PhoneTabs {screens} {current} onPick={(id) => (current = id)} />{/if}
   <div class="screen">
     {#if failed}<p class="err">{failed}</p>
     {:else if Screen}<Screen />{/if}
   </div>
+  {#if creating}
+    <div class="veil" role="presentation">
+      <div class="box" role="dialog" aria-modal="true" aria-label="New cave">
+        <h2>New cave</h2>
+        <input bind:value={newName} placeholder="Cave name" maxlength="80" />
+        <div class="units">
+          <label><input type="radio" bind:group={newUnit} value="ft" /> Feet</label>
+          <label><input type="radio" bind:group={newUnit} value="m" /> Metres</label>
+        </div>
+        {#if newMessage}<p class="err" role="alert">{newMessage}</p>{/if}
+        <div class="row">
+          <button onclick={() => (creating = false)}>Cancel</button>
+          <button class="go" onclick={start}>Start the cave</button>
+        </div>
+      </div>
+    </div>
+  {/if}
 </div>
 
 <style>
   .phone { position: fixed; inset: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); background: var(--bg); overflow: hidden; display: flex; flex-direction: column; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .phone.inapp { padding-top: 0; } /* the app's own tab row already sits below the status bar */
+  .veil { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); display: grid; place-items: center; z-index: 50; }
+  .box { width: min(360px, 90vw); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px; -webkit-user-select: text; user-select: text; }
+  .box h2 { margin: 0; font-size: 20px; }
+  .box input:not([type='radio']) { font: inherit; font-size: 18px; min-height: 48px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); }
+  .units { display: flex; gap: 24px; font-size: 17px; }
+  .units label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+  .row { display: flex; justify-content: flex-end; gap: 10px; }
+  .row button { font: inherit; font-size: 17px; min-height: 48px; padding: 0 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); }
+  .row button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
   .screen { flex: 1; min-height: 0; position: relative; }
   .err { color: var(--danger); margin: 16px; }
 </style>

@@ -31,8 +31,8 @@ One JSON envelope each way. The host app (Swift or Kotlin) and the web app both 
   semantic name from this set: `survey`, `sketch`, `notebook`, `caves`, `more`.
 
 ### `shelf`
-- web → native `list` `[{id,name,subtitle,favorite,openNow}]` (the caves this app keeps).
-- native → web `openCave` `{id}`, `forgetCave` `{id}`, `newCave` `{}`.
+- web → native `list` `{caves:[{id,name,subtitle,favorite,openNow}], samples:[{id,name,subtitle}]}` (the caves this app keeps, and the built-in samples; sample ids are `sample:<id>`).
+- native → web `openCave` `{id}` (a kept cave, or a `sample:<id>`), `forgetCave` `{id}`, `newCave` `{}`.
 
 ### `ble`
 - `pick` (call) `{anyDevice, namePrefixes[], filterServices[], reach[]}` → `{deviceId,name}` or `null`

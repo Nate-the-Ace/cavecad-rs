@@ -8,6 +8,8 @@ final class Bridge: NSObject, WKScriptMessageHandler {
     weak var web: WKWebView?
     private var capabilities: [String: BridgeCapability] = [:]
     /// Where outgoing JSON goes. The webview by default; tests replace it.
+    /// Called when the page finishes loading (the app re-announces itself then).
+    var onPageLoaded: () -> Void = {}
     var outbox: (String) -> Void = { _ in }
 
     override init() {

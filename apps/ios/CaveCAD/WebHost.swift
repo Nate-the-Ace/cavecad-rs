@@ -20,9 +20,20 @@ struct WebHost: UIViewRepresentable {
         #if DEBUG
         view.isInspectable = true
         #endif
+        view.navigationDelegate = context.coordinator
         bridge.attach(view)
         view.load(URLRequest(url: URL(string: "app://localhost/index.html?shell=app")!))
         return view
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(bridge: bridge) }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        let bridge: Bridge
+        init(bridge: Bridge) { self.bridge = bridge }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            Task { @MainActor in self.bridge.onPageLoaded() }
+        }
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {}
