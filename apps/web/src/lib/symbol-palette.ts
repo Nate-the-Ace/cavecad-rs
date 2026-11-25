@@ -2,6 +2,7 @@
 // tile picture. Pure helpers plus one Svelte action; no state of their own.
 import { drawSymbol, type SymbolDef } from './symbols';
 import { onTheme } from './theme';
+import { favoriteItems } from './symbol-favorites';
 
 export interface SymbolGroup { name: string; items: SymbolDef[] }
 
@@ -46,4 +47,14 @@ export function thumb(canvas: HTMLCanvasElement, def: SymbolDef) {
   paint();
   const off = onTheme(paint);
   return { destroy: off };
+}
+
+/**
+ * The palette's sections: a "Favourites" section first (the favourites that match the search, in the order the
+ * user favourited them; omitted when none do), then the usual categories. A favourite also stays in its category.
+ */
+export function paletteGroups(all: SymbolDef[], query: string, favoriteKeys: readonly string[]): SymbolGroup[] {
+  const groups = groupSymbols(filterSymbols(all, query));
+  const fav = filterSymbols(favoriteItems(all, favoriteKeys), query);
+  return fav.length ? [{ name: 'Favourites', items: fav }, ...groups] : groups;
 }
