@@ -4,6 +4,7 @@ import SwiftUI
 struct RootView: View {
     @State private var bridge = Bridge()
     @State private var model = ShellModel()
+    @State private var picker = BlePicker()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -13,9 +14,11 @@ struct RootView: View {
                 if model.showingCaves { CavesView(model: model, bridge: bridge).background(.background) }
             }
         }
+        .sheet(isPresented: $picker.presenting, onDismiss: { picker.choose(nil) }) { BlePickerView(picker: picker) }
         .task {
             bridge.register(ScreensCapability(model: model))
             bridge.register(ShelfCapability(model: model))
+            bridge.register(BleCapability(picker: picker))
             model.emit = { bridge.emit($0, $1, $2) }
             bridge.onPageLoaded = { announce() }
             announce()
