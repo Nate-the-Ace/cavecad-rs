@@ -11,12 +11,17 @@
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, loadEngine } from '../lib/engine';
   import { SIDES, SIDE_LETTER, angleText, type Side } from '../lib/notebook';
-  import { formatLength } from '../lib/units';
+  import { formatLength, unitName } from '../lib/units';
   import * as live from '../lib/survey.svelte';
   import { survey } from '../lib/survey.svelte';
   import { nextStep } from '../lib/survey';
   import { webBluetoothAvailable } from '../lib/instrument/webble';
   import { isNative } from '../lib/native';
+  import PhoneSurveyBar from '../components/PhoneSurveyBar.svelte';
+
+  // `compact`: the phone's single-screen layout (top row + sheet for the secondary controls, tight middle).
+  // All the logic is the same; only what is rendered where differs.
+  let { compact = false }: { compact?: boolean } = $props();
 
   let ready = $state(false);
   let showCapture = $state(false);
@@ -93,8 +98,38 @@
   const enter = (e: KeyboardEvent) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur();
 </script>
 
+{#snippet sheetExtra()}
+  <section class="log" aria-label="Shots this session">
+    <h4>This session</h4>
+    {#each [...survey.log].reverse() as e (e.n)}
+      <div class="entry" class:flag={e.warnings.length > 0} title={e.warnings.join(' ')}>
+        <b>{e.label}</b>
+        <span>{dist(e.reading.distance)} · {angleText(+e.reading.azimuth.toFixed(1))}° · {angleText(+e.reading.inclination.toFixed(1))}°</span>
+      </div>
+    {:else}
+      <p class="idle">Nothing yet.</p>
+    {/each}
+  </section>
+
+  <details class="capture" bind:open={showCapture}>
+    <summary>Instrument log, and capture for an instrument that is not supported yet</summary>
+    <p class="hint">Capture connects to any Bluetooth device and logs every frame it sends. The browser can only reach services it is told about in advance: list the service UUIDs (from a Bluetooth scanner app such as nRF Connect), separated by spaces or commas.</p>
+    <label class="chk"><input type="checkbox" bind:checked={survey.anyDevice} /> Show every Bluetooth device when connecting (if the instrument is not offered by default)</label>
+    <textarea bind:value={survey.services} rows="2" placeholder="service uuids, e.g. 0000ffe0-0000-1000-8000-00805f9b34fb" aria-label="Service UUIDs to reach"></textarea>
+    <div class="row">
+      <button class="small" onclick={() => live.connect('capture')} disabled={linked}>Connect in capture mode</button>
+      <button class="small" onclick={() => navigator.clipboard?.writeText(survey.frames.join('\n'))} disabled={survey.frames.length === 0}>Copy log</button>
+      <button class="small" onclick={() => (survey.frames = [])} disabled={survey.frames.length === 0}>Clear</button>
+    </div>
+    <pre aria-label="Frames received">{survey.frames.join('\n') || 'No frames yet.'}</pre>
+  </details>
+{/snippet}
+
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the panel takes Space, Enter, Escape and Ctrl/Cmd+Z for the survey -->
-<div class="panel" role="region" aria-label="Survey" tabindex="-1" onkeydown={onKey}>
+<div class="panel" class:compact role="region" aria-label="Survey" tabindex="-1" onkeydown={onKey}>
+  {#if compact}
+    <PhoneSurveyBar extra={sheetExtra} />
+  {:else}
   <div class="bar">
     <PanelUndo scope="notebook" label="in the notebook" />
     <span class="chip" class:on={survey.status === 'connected'} class:warn={survey.status === 'lost' || survey.status === 'error'} role="status">
@@ -107,12 +142,14 @@
     </span>
     <span class="trip" title="The notebook page shots are written to (choose it in the Notebook)">{tripName}</span>
   </div>
+  {/if}
 
   <div class="scroll">
     {#if survey.detail && survey.status !== 'connected'}
       <p class="banner" role="alert">{survey.detail}</p>
     {:else if noBluetooth && !linked}
-      <p class="banner">This browser has no Web Bluetooth. On an iPad, open CaveCAD in the <b>Bluefy</b> browser to connect an instrument. The simulator works anywhere.</p>
+      {#if compact}<p class="banner"><b>No Web Bluetooth here.</b> The simulator works anywhere.</p>
+      {:else}<p class="banner">This browser has no Web Bluetooth. On an iPad, open CaveCAD in the <b>Bluefy</b> browser to connect an instrument. The simulator works anywhere.</p>{/if}
     {/if}
 
     {#if survey.simNote}<p class="simnote" role="status">Simulating: {survey.simNote}</p>{/if}
@@ -123,13 +160,17 @@
         <div class="big"><b>{angleText(+survey.last.azimuth.toFixed(1))}°</b><small>compass</small></div>
         <div class="big"><b>{angleText(+survey.last.inclination.toFixed(1))}°</b><small>clino</small></div>
       {:else}
-        <p class="idle">{linked ? 'Waiting for a shot…' : 'Connect an instrument in the Survey tab, or try the simulator.'}</p>
+        <p class="idle">{linked ? 'Waiting for a shot…' : compact ? 'Connect, or open More for the simulator.' : 'Connect an instrument in the Survey tab, or try the simulator.'}</p>
       {/if}
     </section>
 
-    <div class="notes">
+    <div class="notes" class:empty={!survey.message && survey.warnings.length === 0}>
       {#if survey.message}<p class="problem" role="alert">{survey.message}</p>{/if}
-      {#each survey.warnings as w}<p class="caution" role="status">{w}</p>{/each}
+      {#if compact}
+        {#if survey.warnings.length}<p class="caution" role="status">{survey.warnings.join(' · ')}</p>{/if}
+      {:else}
+        {#each survey.warnings as w}<p class="caution" role="status">{w}</p>{/each}
+      {/if}
     </div>
 
     {#if held}
@@ -160,7 +201,7 @@
     </section>
 
     <section class="walls" aria-label="Passage dimensions">
-      <h4>Passage at {wallStation ?? 'this station'}</h4>
+      <h4>Passage at {wallStation ?? 'this station'}{#if compact && wallStation}{' · ' + unitName(units)}{/if}</h4>
       {#if wallStation}
         <div class="lrud">
           {#each SIDES as s}
@@ -172,30 +213,7 @@
       {/if}
     </section>
 
-    <section class="log" aria-label="Shots this session">
-      <h4>This session</h4>
-      {#each [...survey.log].reverse() as e (e.n)}
-        <div class="entry" class:flag={e.warnings.length > 0} title={e.warnings.join(' ')}>
-          <b>{e.label}</b>
-          <span>{dist(e.reading.distance)} · {angleText(+e.reading.azimuth.toFixed(1))}° · {angleText(+e.reading.inclination.toFixed(1))}°</span>
-        </div>
-      {:else}
-        <p class="idle">Nothing yet.</p>
-      {/each}
-    </section>
-
-    <details class="capture" bind:open={showCapture}>
-      <summary>Instrument log, and capture for an instrument that is not supported yet</summary>
-      <p class="hint">Capture connects to any Bluetooth device and logs every frame it sends. The browser can only reach services it is told about in advance: list the service UUIDs (from a Bluetooth scanner app such as nRF Connect), separated by spaces or commas.</p>
-      <label class="chk"><input type="checkbox" bind:checked={survey.anyDevice} /> Show every Bluetooth device when connecting (if the instrument is not offered by default)</label>
-      <textarea bind:value={survey.services} rows="2" placeholder="service uuids, e.g. 0000ffe0-0000-1000-8000-00805f9b34fb" aria-label="Service UUIDs to reach"></textarea>
-      <div class="row">
-        <button class="small" onclick={() => live.connect('capture')} disabled={linked}>Connect in capture mode</button>
-        <button class="small" onclick={() => navigator.clipboard?.writeText(survey.frames.join('\n'))} disabled={survey.frames.length === 0}>Copy log</button>
-        <button class="small" onclick={() => (survey.frames = [])} disabled={survey.frames.length === 0}>Clear</button>
-      </div>
-      <pre aria-label="Frames received">{survey.frames.join('\n') || 'No frames yet.'}</pre>
-    </details>
+    {#if !compact}{@render sheetExtra()}{/if}
   </div>
 
   <footer class="dock" aria-label="Actions">
@@ -263,4 +281,36 @@
   .capture summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 6px 0; }
   .capture textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; padding: 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); margin: 6px 0; }
   .capture pre { max-height: 200px; overflow: auto; font-size: 11px; background: var(--panel-2); padding: 6px; border-radius: var(--radius); margin: 8px 0 0; white-space: pre-wrap; word-break: break-all; }
+  /* Compact (phone): one screen, nothing to scroll for controls. The middle is a fixed stack; the dock stays at the foot. */
+  .compact { overflow: hidden; }
+  .compact .scroll { overflow: hidden; padding: 8px 10px; gap: 8px; min-height: 0; }
+  .compact .banner { font-size: 14px; padding: 6px 10px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .compact .simnote { font-size: 13px; padding: 4px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .compact .reading { flex-wrap: nowrap; min-height: 0; gap: 6px; }
+  .compact .big { flex: 1 1 0; padding: 4px 2px; }
+  .compact .big b { font-size: 22px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .compact .idle { margin: 0; padding: 12px 0; width: 100%; }
+  .compact .notes { min-height: 0; display: flex; flex-direction: column; gap: 2px; }
+  .compact .notes.empty { display: none; }
+  .compact .problem, .compact .caution { font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.25; }
+  .compact .hold { padding: 8px; }
+  .compact .hold p { margin: 0 0 6px; }
+  .compact .hold .row { flex-wrap: nowrap; }
+  .compact .where { gap: 4px; }
+  .compact .names label { flex: 1 1 0; min-width: 0; }
+  .compact input.name { width: 100%; min-width: 0; box-sizing: border-box; font-size: 18px; padding: 4px 8px; }
+  .compact .next { min-height: 0; font-size: 15px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .compact .wait { min-height: 0; font-size: 13px; line-height: 1.25; }
+  .compact .wait[aria-hidden='true'] { display: none; }
+  .compact h4 { margin: 0 0 2px; font-size: 12px; }
+  .compact .lrud { flex-wrap: nowrap; gap: 6px; }
+  .compact .lr { flex: 1 1 0; min-width: 56px; flex-direction: column-reverse; align-items: stretch; gap: 2px; }
+  .compact .lr b { text-align: center; font-size: 13px; color: var(--muted); }
+  .compact .lr :global(.field) { display: block; }
+  .compact .lr :global(.unit) { display: none; }
+  .compact .lr :global(input) { width: 100%; min-width: 0; box-sizing: border-box; min-height: 44px; font-size: 16px; padding: 6px; text-align: center; }
+  .compact .dock { padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px)); gap: 6px; flex: none; }
+  .compact button.shoot { min-height: 48px; font-size: 17px; }
+  .compact .slots { gap: 6px; }
+  .compact .slots button { min-height: 44px; padding: 4px 6px; }
 </style>
