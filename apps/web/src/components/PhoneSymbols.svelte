@@ -70,7 +70,7 @@
               <canvas use:thumb={s} aria-hidden="true"></canvas>
               <span>{s.name}{#if s.set !== 'nss'} <small>{s.set.toUpperCase()}</small>{/if}</span>
             </button>
-            <button class="star" class:on={isFavorite(s.key)} aria-pressed={isFavorite(s.key)} aria-label={isFavorite(s.key) ? `Unfavorite ${s.name}` : `Favourite ${s.name}`} onclick={(e) => { e.stopPropagation(); toggleFavorite(s.key); }}>
+            <button class="star" class:on={isFavorite(s.key)} aria-pressed={isFavorite(s.key)} aria-label={isFavorite(s.key) ? `Unfavorite ${s.name}` : `Favorite ${s.name}`} onclick={(e) => { e.stopPropagation(); toggleFavorite(s.key); }}>
               <Star size={14} fill={isFavorite(s.key) ? 'currentColor' : 'none'} />
             </button>
           </div>

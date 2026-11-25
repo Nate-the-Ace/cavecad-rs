@@ -49,7 +49,7 @@
   </button>
   </div>
   {#if chips.length}
-    <div class="chips" role="group" aria-label="Favourite symbols">
+    <div class="chips" role="group" aria-label="Favorite symbols">
       {#each chips as s (s.key)}
         <button class="chip" class:pressed={cave.tool === s.key} aria-pressed={cave.tool === s.key} aria-label={s.name} title={s.name} onclick={() => (cave.tool = s.key)}>
           <canvas use:thumb={s} aria-hidden="true"></canvas>
