@@ -9,12 +9,18 @@
   import { tick, untrack } from 'svelte';
   import { Plus, ScanLine, Trash2 } from '@lucide/svelte';
   import { showPanel } from '../lib/workspace.svelte';
+  import PhoneSheet from '../components/PhoneSheet.svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
   import { cave, changed, setPick } from '../lib/cave.svelte';
   import { engine, loadEngine } from '../lib/engine';
   import { SIDES, SIDE_LETTER, angleText, lrudText, parseAngle, parseLrud, suggestNext, withSide, type NotebookPage, type NotebookRow, type Side, type TripChoice } from '../lib/notebook';
   import { formatLength, lengthText, parseLength, unitName } from '../lib/units';
 
+  // `compact` is the phone layout (PhoneNotebook only): the same page, edits and logic, drawn as a fixed header,
+  // one scrolling list of two-line shots and a fixed add bar. The desktop dock never sets it.
+  let { compact = false }: { compact?: boolean } = $props();
+  let more = $state(false);
+  let list = $state<HTMLElement>();
   let ready = $state(false);
   let trips = $state<TripChoice[]>([]);
   let page = $state<NotebookPage | null>(null);
@@ -39,6 +45,7 @@
       if (focusNewShot) {
         focusNewShot = false;
         void tick().then(() => {
+          if (compact) return void list?.scrollTo({ top: list.scrollHeight }); // no keyboard pop-up on the phone: show the new shot
           const tapes = document.querySelectorAll<HTMLInputElement>('.panel[aria-label="Survey notebook"] tr.shot input[aria-label=Tape]');
           tapes[tapes.length - 1]?.focus();
         });
@@ -165,10 +172,12 @@
 
   const enter = (e: KeyboardEvent) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur();
   const closureRow = (i: number) => document.getElementById(`nb-row-${i}`)?.scrollIntoView({ block: 'center' });
+  const tripLabel = (t: TripChoice) => `${t.index + 1}. ${t.name || 'Untitled trip'}${t.date ? ` (${t.date})` : ''}`;
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the panel takes Ctrl/Cmd+Z for its own undo -->
-<div class="panel" role="region" aria-label="Survey notebook" tabindex="-1" onkeydown={onKey}>
+<div class="panel" class:compact role="region" aria-label="Survey notebook" tabindex="-1" onkeydown={onKey}>
+  {#if !compact}
   <div class="bar">
     <PanelUndo scope="notebook" label="in the notebook" />
     <select value={cave.trip} aria-label="Trip" onchange={(e) => (cave.trip = e.currentTarget.value)}>
@@ -187,8 +196,27 @@
     {/if}
     {#if message}<span class="msg" role="alert">{message}</span>{/if}
   </div>
+  {:else}
+    <div class="chead">
+      <div class="r1">
+        <select value={cave.trip} aria-label="Trip" onchange={(e) => (cave.trip = e.currentTarget.value)}>
+          {#each trips as t}<option value={t.id}>{tripLabel(t)}</option>{/each}
+        </select>
+        <button class="sq" title="Start a new trip (a new page)" aria-label="New trip" onclick={newTrip}><Plus size={18} /></button>
+        <button class="moreb" aria-haspopup="dialog" disabled={!page} onclick={() => (more = true)}>More</button>
+      </div>
+      <div class="r2">
+        <PanelUndo scope="notebook" label="in the notebook" />
+        {#if message}
+          <span class="msg" role="alert">{message}</span>
+        {:else if page}
+          <span class="sum" role="status"><b>{formatLength(page.totals.length, units, 1)}</b> · {page.totals.shots} shots · {page.totals.splays} splays · {page.totals.stations} stations{#if page.totals.warnings}<span class="warn"> · {page.totals.warnings} to check</span>{/if}</span>
+        {/if}
+      </div>
+    </div>
+  {/if}
 
-  {#if page}
+  {#if page && !compact}
     <div class="totals" role="status">
       <b>{formatLength(page.totals.length, units, 1)}</b> surveyed · {page.totals.shots} shots · {page.totals.splays} splays · {page.totals.stations} stations
       {#if page.totals.warnings}<span class="warn">· {page.totals.warnings} to check</span>{/if}
@@ -261,6 +289,72 @@
         {/each}
       </div>
     {/if}
+  {:else if page}
+    <div class="clist" bind:this={list}>
+      {#key redraw}
+        <div class="colhead" aria-hidden="true"><span>Tape ({unitName(units)})</span><span>Az fs</span><span>Az bs</span><span>Inc fs</span><span>Inc bs</span><span></span></div>
+        {#each page.rows as r, i (i)}
+          {#if r.kind === 'gap'}
+            <div id="nb-row-{i}" class="cgap"></div>
+          {:else if r.kind === 'station'}
+            <div id="nb-row-{i}" class="cst" class:sel={cave.pick.kind === 'station' && cave.pick.id === r.station} role="presentation" onclick={() => pick(r)}>
+              <input class="stn" value={r.label} tabindex="-1" aria-label="Station name" maxlength="40" onchange={(e) => rename(r, e.currentTarget.value)} onkeydown={enter} />
+              {#each SIDES as s}
+                {#if r.lrud && r.lrud_editable}
+                  <label class="c"><i>{SIDE_LETTER[s]}</i><input class="num" inputmode="text" value={lrudText(r.lrud[s], r.lrud[`${s}_open`], units)} aria-label="{s} of {r.label}" onchange={(e) => side(r, s, e.currentTarget.value)} onkeydown={enter} /></label>
+                {:else if r.lrud}
+                  <span class="ro c" title="Recorded on another trip's page"><i>{SIDE_LETTER[s]}</i>{lrudText(r.lrud[s], r.lrud[`${s}_open`], units)}</span>
+                {:else}<span></span>{/if}
+              {/each}
+            </div>
+            {#if r.note_source && r.note}
+              <div class="cnote"><input value={r.note} maxlength="400" aria-label="Note at {r.label}" onchange={(e) => note(r, e.currentTarget.value)} onkeydown={enter} /></div>
+            {/if}
+          {:else}
+            <div id="nb-row-{i}" class="shot cshot" class:splay={r.kind === 'splay'} class:out={r.excluded} class:bad={r.warn !== ''} class:sel={(cave.pick.kind === 'leg' || cave.pick.kind === 'splay') && cave.pick.id === r.shot} title={r.warn} role="presentation" onclick={() => pick(r)}>
+              {#if r.kind === 'splay'}<span class="splay-name cl">{r.label}</span>{/if}
+              <input class="num" inputmode="decimal" value={r.distance === null ? '' : lengthText(r.distance, units)} aria-label="Tape" onchange={(e) => reading(r, 'distance', e.currentTarget.value)} onkeydown={enter} />
+              <input class="num" inputmode="decimal" value={angleText(r.az_fs)} aria-label="Compass foresight" onchange={(e) => reading(r, 'az_fs', e.currentTarget.value)} onkeydown={enter} />
+              <input class="num" inputmode="decimal" value={angleText(r.az_bs)} aria-label="Compass backsight" onchange={(e) => reading(r, 'az_bs', e.currentTarget.value)} onkeydown={enter} />
+              <input class="num" inputmode="text" value={angleText(r.inc_fs)} aria-label="Clino foresight" onchange={(e) => reading(r, 'inc_fs', e.currentTarget.value)} onkeydown={enter} />
+              <input class="num" inputmode="text" value={angleText(r.inc_bs)} aria-label="Clino backsight" onchange={(e) => reading(r, 'inc_bs', e.currentTarget.value)} onkeydown={enter} />
+              <button class="sq" tabindex="-1" title="Delete this shot" aria-label="Delete shot" onclick={(e) => { e.stopPropagation(); if (r.shot) run(engine.notebookRemoveShot(r.shot)); }}><Trash2 size={16} /></button>
+            </div>
+          {/if}
+        {:else}
+          <p class="none">This trip has no shots yet. Type the first line's stations below (From and To) and press Add: the shot appears here ready for its tape, compass and clino.</p>
+        {/each}
+      {/key}
+      {#if page.closures.length}
+        <div class="closures" aria-label="Loop closures">
+          {#each page.closures as c}
+            <button class="closure" onclick={() => closureRow(c.row)} title={c.path.join(' → ')}>
+              {c.kind === 'loop' ? 'Loop' : 'Tie'} {c.path[0]}–{c.path[c.path.length - 1]}: {formatLength(c.horizontal, units, 2)} off in plan{c.percent === null ? '' : `, ${c.percent.toFixed(1)}% of ${formatLength(c.length, units, 0)}`}
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </div>
+    <div class="cadd">
+      <label class="c"><i>From</i><input class="stin" bind:value={from} tabindex="-1" maxlength="40" aria-label="Shot starts at" /></label>
+      <label class="c"><i>To</i><input class="stin" bind:value={to} oninput={() => (toTyped = true)} maxlength="40" aria-label="Shot ends at" onkeydown={(e) => e.key === 'Enter' && add(false)} /></label>
+      <button class="go" onclick={() => add(false)} disabled={!from.trim() || !to.trim()}>Add</button>
+      <button onclick={() => add(true)} disabled={!from.trim()} title="A reading to a wall: no station at the far end">Splay</button>
+    </div>
+    {#if more}
+      <PhoneSheet title="Trip details" tall onDone={() => (more = false)}>
+        <div class="fields">
+          {#key redraw}
+            <label class="fld full">Name <input value={page.name} maxlength="200" onchange={(e) => field('name', e.currentTarget.value)} onkeydown={enter} /></label>
+            <label class="fld">Date <input value={page.date} placeholder="YYYY-MM-DD" onchange={(e) => field('date', e.currentTarget.value)} onkeydown={enter} /></label>
+            <label class="fld" title="Magnetic declination, degrees east. Changing it turns every bearing in this trip; the compass cells keep what was read.">Declination (° east) <input inputmode="text" value={page.declination ?? ''} onchange={(e) => declination(e.currentTarget.value)} onkeydown={enter} /></label>
+            <label class="fld full">Team <input value={page.team} maxlength="200" onchange={(e) => field('team', e.currentTarget.value)} onkeydown={enter} /></label>
+            <label class="fld full">Instruments <input value={page.instruments} maxlength="200" onchange={(e) => field('instruments', e.currentTarget.value)} onkeydown={enter} /></label>
+          {/key}
+          {#if message}<span class="msg full" role="alert">{message}</span>{/if}
+        </div>
+      </PhoneSheet>
+    {/if}
   {:else}
     <p class="none">Open a cave to see its notebook.</p>
   {/if}
@@ -307,4 +401,49 @@
   button.scan { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); cursor: pointer; }
   button.icon { background: none; border: none; color: var(--muted); cursor: pointer; padding: 2px; }
   button.icon:hover { color: var(--text); }
+
+  /* Phone layout: only when PhoneNotebook passes `compact`. Fixed header and add bar, one scrolling list between. */
+  .panel.compact { position: relative; overflow: hidden; }
+  .compact input, .compact select { font-size: 16px; min-height: 44px; box-sizing: border-box; padding: 0 6px; }
+  .compact button { min-height: 44px; }
+  .chead { padding: 4px 8px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+  .r1, .r2 { display: flex; align-items: center; gap: 6px; }
+  .r1 select { flex: 1; min-width: 0; }
+  .sq { flex: none; width: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); padding: 0; }
+  button.moreb, .cadd button { flex: none; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); font-size: 14px; }
+  .cadd button.go { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .cadd button:disabled, .chead button:disabled { opacity: .4; }
+  .r2 :global(button) { flex: none; width: 44px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); display: inline-flex; align-items: center; justify-content: center; }
+  .r2 :global(button:disabled) { opacity: .4; }
+  .sum, .r2 .msg { flex: 1; min-width: 0; font-size: 12px; line-height: 1.25; color: var(--muted); }
+  .sum b { color: var(--text); }
+  .r2 .msg { color: var(--danger); }
+  .clist { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; padding: 0 6px; }
+  .colhead, .cshot { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) 44px; gap: 3px; align-items: center; }
+  .colhead { position: sticky; top: 0; z-index: 2; background: var(--panel); padding: 3px 0; font-size: 10px; font-weight: 600; color: var(--muted); text-align: center; border-bottom: 1px solid var(--line); }
+  .cst { display: grid; grid-template-columns: 1.5fr repeat(4, minmax(0, 1fr)); gap: 3px; align-items: center; margin-top: 4px; padding: 2px 0; background: var(--panel-2); border-top: 1px solid var(--line); }
+  .cst .stn { font-weight: 600; width: 100%; }
+  .c { position: relative; display: block; min-width: 0; }
+  .c i { position: absolute; left: 4px; top: 2px; font-style: normal; font-size: 9px; line-height: 1; color: var(--muted); pointer-events: none; }
+  .c input { width: 100%; padding-top: 8px; }
+  .cst input.num, .cshot input.num { width: 100%; text-align: center; padding: 0 2px; }
+  .cst .c input.num { padding-top: 8px; }
+  .ro.c { text-align: center; font-size: 14px; }
+  .cshot { position: relative; padding: 1px 0; }
+  .cshot .cl { grid-column: 1 / -1; margin: 2px 0 0 4px; }
+  .cgap { height: 10px; background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 5px); margin: 2px 0; }
+  .cshot.sel, .cst.sel { outline: 1px solid var(--accent); outline-offset: -1px; }
+  .cshot.out { text-decoration: line-through; opacity: .6; }
+  .cshot.bad input { border-color: var(--warn); }
+  .cnote input { width: 100%; }
+  .cadd { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--line); background: var(--panel); }
+  .cadd .c { flex: 1; }
+  .cadd .c i { font-size: 10px; top: 3px; }
+  .cadd .c input.stin { padding-top: 10px; }
+  .compact .closures { max-height: none; padding: 8px 0; }
+  .compact .closure { min-height: 44px; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; padding-bottom: 6px; }
+  .fld { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--muted); min-width: 0; }
+  .fld input { width: 100%; }
+  .full { grid-column: 1 / -1; }
 </style>
