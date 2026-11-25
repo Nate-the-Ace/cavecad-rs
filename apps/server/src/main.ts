@@ -11,8 +11,21 @@ import { handleSignin } from './signin.ts';
 import { handleDownloads } from './downloads.ts';
 import { mayGetIn } from './members.ts';
 import { sendCode } from './mailer.ts';
+import { streamMode } from './rooms-api.ts';
+import { ipSource } from './signin.ts';
 
+// Shared hosting has no EnvironmentFile: settings come from a .env file beside the app (ENV_FILE names another),
+// and anything already in the environment (a host's control panel) wins over the file.
+try {
+  process.loadEnvFile(process.env.ENV_FILE ?? '.env');
+} catch (e) {
+  if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+}
 const env = process.env;
+// STREAM_MODE=poll: no long-lived responses (see rooms-api.ts). CLIENT_IP_HEADER: where the visitor's address is
+// read for the sign-in limits (see signin.ts clientIp).
+streamMode.poll = env.STREAM_MODE === 'poll';
+if (env.CLIENT_IP_HEADER) ipSource.header = env.CLIENT_IP_HEADER.toLowerCase();
 const need = (k: string) => env[k] || (() => { throw new Error(`${k} is not set`); })();
 
 const publicUrl = need('PUBLIC_URL');
@@ -53,8 +66,11 @@ const signin = {
 const downloads = { db, whoIs, adminEmail, dir: env.DOWNLOADS_DIR ?? '' };
 const dist = resolve(env.DIST_DIR ?? '../web/dist');
 
-createServer((req, res) => {
+// Under Phusion Passenger (cPanel/Plesk "Setup Node.js App") the host picks the socket and overrides what is listened on.
+const underPassenger = Boolean(env.PASSENGER_APP_ENV || env.IN_PASSENGER);
+const server = createServer((req, res) => {
   const path = (req.url ?? '/').split('?')[0];
+  if (path === '/healthz') return void res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ ok: true, node: process.version, streams: streamMode.poll ? 'poll' : 'live' }));
   const p = (async () => {
     if (path === '/signin' || path.startsWith('/signin/') || path.startsWith('/auth/') || path === '/signout') {
       if (await handleSignin(signin, req, res)) return;
@@ -68,4 +84,6 @@ createServer((req, res) => {
     if (res.headersSent) res.destroy();
     else res.writeHead(500, { 'Content-Type': 'application/json' }).end('{"error":"server"}');
   });
-}).listen(Number(env.PORT ?? 8787), env.HOST ?? '0.0.0.0', () => console.log(`CaveCAD server on ${env.HOST ?? '0.0.0.0'}:${env.PORT ?? 8787}`));
+});
+if (underPassenger) server.listen(Number(env.PORT ?? 0), () => console.log('CaveCAD server under Passenger'));
+else server.listen(Number(env.PORT ?? 8787), env.HOST ?? '0.0.0.0', () => console.log(`CaveCAD server on ${env.HOST ?? '0.0.0.0'}:${env.PORT ?? 8787}`));

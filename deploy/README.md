@@ -1,5 +1,7 @@
 # Putting CaveCAD accounts online
 
+> Moving to shared hosting (cPanel Node.js App): see `deploy/shared/README.md`. This file is the self-hosted setup.
+
 Steps marked **(Nathan)** change the server or need his accounts: ask before each one, show the exact
 change, and back up every file first (`*.bak-before-cavecad`). Read the server notes in memory first:
 media-server-setup, gaming-vm-plan, feedback-inventory-before-changing-server.

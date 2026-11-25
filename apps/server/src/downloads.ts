@@ -17,9 +17,10 @@ import type { RequestLike } from './identity.ts';
 import { send } from './http.ts';
 
 export type DownloadsDeps = { db: Db; adminEmail: string; dir: string; devDir?: string; whoIs: (r: RequestLike) => Promise<M.Identity | null> };
-export type Manifest = { version: string; builtAt: string; files: Record<string, string> };
+/** `baseUrl`: when set, the files are not kept here: a signed-in member is sent to `baseUrl + file` (e.g. a GitHub release). */
+export type Manifest = { version: string; builtAt: string; baseUrl?: string; files: Record<string, string> };
 /** The newest desktop update: per platform (`darwin-aarch64`, `windows-x86_64`, ...) its file and signature. */
-export type UpdateManifest = { version: string; notes?: string; pubDate?: string; platforms: Record<string, { file: string; signature: string }> };
+export type UpdateManifest = { version: string; notes?: string; pubDate?: string; baseUrl?: string; platforms: Record<string, { file: string; signature: string }> };
 
 async function updateManifest(dir: string): Promise<UpdateManifest | null> {
   if (!dir) return null;
@@ -43,7 +44,7 @@ export function updateFor(u: UpdateManifest, os: string, arch: string, current: 
   if (compareVersions(current, u.version) >= 0) return null;
   const p = u.platforms[`${os}-${arch}`];
   if (!p?.file || !p.signature) return null;
-  return { version: u.version, notes: u.notes ?? '', pub_date: u.pubDate ?? undefined, url: `${origin}${prefix}${encodeURIComponent(p.file)}`, signature: p.signature };
+  return { version: u.version, notes: u.notes ?? '', pub_date: u.pubDate ?? undefined, url: u.baseUrl ? u.baseUrl + encodeURIComponent(p.file) : `${origin}${prefix}${encodeURIComponent(p.file)}`, signature: p.signature };
 }
 
 /** The test-build folder: `devDir`, or `<dir>-dev` beside the regular one. */
@@ -127,6 +128,9 @@ export async function handleDownloads(d: DownloadsDeps, req: IncomingMessage, re
   }
   // An empty name would be the folder itself (the manifest lists '' for a platform with no build).
   if (!dir || !(await listed(dir, name))) return send(res, 404, { error: 'not-found' });
+  // Files kept elsewhere (GitHub release): the member is sent there; only a manifest we wrote can name the place.
+  const base = (await manifest(dir))?.baseUrl ?? (await updateManifest(dir))?.baseUrl;
+  if (base && /^https:\/\//.test(base)) return void res.writeHead(302, { Location: base + encodeURIComponent(name), 'Cache-Control': 'no-store' }).end();
   const st = await stat(join(dir, name)).catch(() => null);
   if (!st?.isFile()) return send(res, 404, { error: 'not-found' });
   sendFile(res, dir, name, st.size);

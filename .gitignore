@@ -22,3 +22,4 @@ node_modules
 .env.local
 .env.*.local
 pass-key.json
+/apps/server/dist

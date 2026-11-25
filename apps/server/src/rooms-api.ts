@@ -24,6 +24,14 @@ const STATUS: Record<string, number> = {
 };
 const PING_MS = 25_000;
 
+/**
+ * How `/stream` behaves. `poll` is for hosts that cannot keep a response open (shared hosting: a proxy that buffers,
+ * a request timeout, several server processes): the stream sends what is missing, then `live`, then ends, and the
+ * app reconnects after <last> (it already does that whenever a stream ends). Nothing is held in memory, so it also
+ * works with more than one server process. Set from `STREAM_MODE=poll` in main.ts.
+ */
+export const streamMode = { poll: false };
+
 /** How a stream catches up: batches of at most `rows` entries or about `bytes` of locked text. Tests shrink it and pause between batches. */
 export const catchUp = { rows: 500, bytes: 4 * 1024 * 1024, afterBatch: null as null | (() => Promise<void>) };
 
@@ -198,6 +206,7 @@ const drained = (res: ServerResponse) =>
 async function stream(db: Db, memberId: string, cave: string, after: number, res: ServerResponse): Promise<void> {
   R.entriesAfter(db, memberId, cave, after, 1); // checks the member may read this cave before anything is sent
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+  if (streamMode.poll) return await streamOnce(db, memberId, cave, after, res);
   const listener = listen(cave, memberId, res);
   const ping = setInterval(() => writeOrDrop(res, '{"t":"ping"}\n'), PING_MS);
   let done = false;
@@ -220,4 +229,21 @@ async function stream(db: Db, memberId: string, cave: string, after: number, res
     if (catchUp.afterBatch) await catchUp.afterBatch();
   }
   if (!done) listener.goLive(last);
+}
+
+/** Poll mode: every entry after `after`, then `live`, then the end of the response. */
+async function streamOnce(db: Db, memberId: string, cave: string, after: number, res: ServerResponse): Promise<void> {
+  let closed = false;
+  res.on('close', () => (closed = true));
+  let last = after;
+  while (!closed) {
+    const batch = R.entriesAfter(db, memberId, cave, last, catchUp.rows, catchUp.bytes);
+    if (batch.length === 0) break;
+    for (const e of batch) {
+      last = e.number;
+      if (!res.write(entryLine(e))) await drained(res);
+      if (closed) return;
+    }
+  }
+  if (!closed) res.end(JSON.stringify({ t: 'live' }) + '\n');
 }

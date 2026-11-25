@@ -143,3 +143,26 @@ test('test builds: admins see and fetch them, and the dev channel offers the new
     server.close();
   }
 });
+
+test('files kept on a GitHub release: members are sent there, the updater gets the release url', async () => {
+  const { updateFor } = await import('../src/downloads.ts');
+  const db = openDb(':memory:');
+  const dir = mkdtempSync(join(tmpdir(), 'dl-'));
+  const base = 'https://github.com/o/r/releases/download/desktop-latest/';
+  writeFileSync(join(dir, 'downloads.json'), JSON.stringify({ version: '1.0.0', builtAt: 'x', baseUrl: base, files: { mac: 'CaveCAD_1.0.0_universal.dmg' } }));
+  const d = { db, adminEmail: 'nathan@example.com', dir, whoIs: async (r: { headers: Record<string, unknown> }) => (r.headers['x-test-user'] ? { email: String(r.headers['x-test-user']), name: 'n', provider: null, subject: '' } : null) };
+  const server = createServer((req, res) => void handleDownloads(d as never, req, res));
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const root = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  try {
+    const r = await fetch(root + '/downloads/CaveCAD_1.0.0_universal.dmg', { headers: { 'x-test-user': 'nathan@example.com' }, redirect: 'manual' });
+    assert.equal(r.status, 302);
+    assert.equal(r.headers.get('location'), base + 'CaveCAD_1.0.0_universal.dmg');
+    assert.equal((await fetch(root + '/downloads/CaveCAD_1.0.0_universal.dmg', { redirect: 'manual' })).headers.get('location')?.startsWith('/signin'), true);
+    assert.equal((await fetch(root + '/downloads/other.dmg', { headers: { 'x-test-user': 'nathan@example.com' }, redirect: 'manual' })).status, 404);
+  } finally {
+    server.close();
+  }
+  const u = { version: '2.0.0', baseUrl: base, platforms: { 'darwin-aarch64': { file: 'a b.tar.gz', signature: 'S' } } };
+  assert.equal(updateFor(u, 'darwin', 'aarch64', '1.0.0', 'https://cavecad.com')?.url, base + 'a%20b.tar.gz');
+});
