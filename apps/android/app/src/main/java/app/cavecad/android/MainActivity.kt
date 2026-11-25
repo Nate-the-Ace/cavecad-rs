@@ -107,13 +107,15 @@ class MainActivity : AppCompatActivity() {
     private fun render() {
         tabRow.removeAllViews()
         tabRow.addView(chip("Caves", model.showingCaves) { model.showCaves() })
-        model.all.forEach { t -> tabRow.addView(chip(t.title, !model.showingCaves && model.selected == t.id) { model.select(t.id) }) }
+        model.all.forEach { t -> tabRow.addView(chip(t.title, !model.showingCaves && model.selected == t.id, !model.locked) { model.select(t.id) }) }
         caves.refresh()
         caves.visibility = if (model.showingCaves) View.VISIBLE else View.GONE
     }
 
-    private fun chip(title: String, on: Boolean, action: () -> Unit) = TextView(this).apply {
+    private fun chip(title: String, on: Boolean, enabled: Boolean = true, action: () -> Unit) = TextView(this).apply {
         text = title
+        isEnabled = enabled
+        alpha = if (enabled) 1f else 0.4f
         gravity = android.view.Gravity.CENTER
         minHeight = dp(44)
         setPadding(dp(16), 0, dp(16), 0)
@@ -122,7 +124,7 @@ class MainActivity : AppCompatActivity() {
         setTypeface(typeface, if (on) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
         background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(if (on) pal.accent else pal.chip) }
         layoutParams = LinearLayout.LayoutParams(-2, dp(44)).apply { rightMargin = dp(4) }
-        setOnClickListener { action() }
+        setOnClickListener { if (enabled) action() }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -132,7 +134,8 @@ class MainActivity : AppCompatActivity() {
 
     @Deprecated("back goes to the previous screen when Caves is showing, then through the page history")
     override fun onBackPressed() {
-        if (model.showingCaves) model.all.firstOrNull { it.id == model.selected }?.let { model.select(it.id) } ?: run { model.showingCaves = false; render() }
+        if (model.locked) super.onBackPressed() // locked: nothing to go back to, leave the app
+        else if (model.showingCaves) model.all.firstOrNull { it.id == model.selected }?.let { model.select(it.id) } ?: run { model.showingCaves = false; render() }
         else if (web.canGoBack()) web.goBack() else super.onBackPressed()
     }
 

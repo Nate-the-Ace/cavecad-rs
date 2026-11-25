@@ -4,9 +4,10 @@ package app.cavecad.android
 class AppCapability(private val model: ShellModel) : BridgeCapability {
     override val namespace = "app"
     override fun handle(call: Call, bridge: Bridge) {
-        if (call.type == "screenChanged") {
-            val id = call.data.optString("id", "")
-            if (id.isNotEmpty()) model.selectFromWeb(id)
+        when (call.type) {
+            "screenChanged" -> { val id = call.data.optString("id", ""); if (id.isNotEmpty()) model.selectFromWeb(id) }
+            "gate" -> model.setGate(call.data.optBoolean("locked", false), if (call.data.has("message")) call.data.optString("message") else null)
+            "requestCaves" -> model.requestCaves()
         }
         call.succeed()
     }

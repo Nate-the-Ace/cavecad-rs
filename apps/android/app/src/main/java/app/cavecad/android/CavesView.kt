@@ -30,13 +30,19 @@ class CavesView(context: Context, private val model: ShellModel, private val bri
 
     fun refresh() {
         column.removeAllViews()
+        if (model.locked) column.addView(TextView(context).apply {
+            text = model.gateMessage ?: "Pick or start a cave to continue"
+            setTextColor(0xFFFFFFFF.toInt()); setTypeface(typeface, Typeface.BOLD)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f); setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(pal.accent) }
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         column.addView(Button(context).apply {
             text = "New cave"
             isAllCaps = false
             minHeight = dp(48)
             setTextColor(0xFFFFFFFF.toInt())
             background = GradientDrawable().apply { cornerRadius = dp(24).toFloat(); setColor(pal.accent) }
-            setOnClickListener { bridge.emit("shelf", "newCave"); model.all.firstOrNull()?.let { model.select(it.id) } }
+            setOnClickListener { model.startNewCave() }
         }, LinearLayout.LayoutParams(-1, -2))
         header("Kept")
         if (model.caves.isEmpty()) {
@@ -79,8 +85,7 @@ class CavesView(context: Context, private val model: ShellModel, private val bri
             text = c.subtitle; setTextColor(pal.secondary); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         })
         r.setOnClickListener {
-            bridge.emit("shelf", "openCave", mapOf("id" to c.id))
-            model.all.firstOrNull()?.let { model.select(it.id) }
+            model.openCave(c.id)
         }
         if (kept) r.setOnLongClickListener { confirmForget(c); true }
         column.addView(r, LinearLayout.LayoutParams(-1, -2))

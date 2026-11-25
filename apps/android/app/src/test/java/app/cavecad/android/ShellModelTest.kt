@@ -111,4 +111,64 @@ class ShellModelTest {
         assertTrue(m.showingCaves)
         assertEquals("s1", m.selected)
     }
+
+    @Test fun lockedForcesCavesAndBlocksSelect() {
+        val m = ShellModel(); m.setScreens(screens(3))
+        var emitted = 0
+        m.emit = { _, _, _ -> emitted++ }
+        m.setGate(true, "Pick or start a cave to continue")
+        assertTrue(m.locked); assertTrue(m.showingCaves)
+        assertEquals("Pick or start a cave to continue", m.gateMessage)
+        m.select("s3")
+        assertEquals("s1", m.selected); assertEquals(0, emitted)
+        m.selectFromWeb("s2")
+        assertEquals("s1", m.selected); assertTrue(m.showingCaves)
+    }
+
+    @Test fun unlockLeavesCavesAndSelectsFirstScreen() {
+        val m = ShellModel(); m.setScreens(screens(3))
+        val shown = mutableListOf<Any>()
+        m.emit = { _, t, d -> if (t == "showScreen") shown.add(d) }
+        m.setGate(true, "x")
+        m.setGate(false, null)
+        assertFalse(m.locked); assertFalse(m.showingCaves)
+        assertEquals("s1", m.selected)
+        assertEquals(listOf<Any>(mapOf("id" to "s1")), shown)
+        m.select("s3")
+        assertEquals("s3", m.selected)
+    }
+
+    @Test fun requestCavesShowsTheList() {
+        val m = ShellModel(); m.setScreens(screens(2))
+        m.requestCaves()
+        assertTrue(m.showingCaves)
+    }
+
+    @Test fun gateAndRequestCavesComeFromTheAppCapability() {
+        val m = ShellModel(); val b = Bridge()
+        b.mainPost = { it.run() }; b.outbox = {}
+        m.setScreens(screens(2))
+        b.register(AppCapability(m))
+        b.receive("""{"ns":"app","type":"gate","data":{"locked":true,"reason":"cave","message":"Pick"}}""")
+        assertTrue(m.locked); assertTrue(m.showingCaves)
+        b.receive("""{"ns":"app","type":"gate","data":{"locked":false}}""")
+        assertFalse(m.showingCaves)
+        m.setGate(true, null); m.showingCaves = false
+        b.receive("""{"ns":"app","type":"requestCaves","data":{}}""")
+        assertTrue(m.showingCaves)
+    }
+
+    @Test fun newCaveWhileLockedShowsTheWebDialogAndOpenWaitsForTheGate() {
+        val m = ShellModel(); m.setScreens(screens(2))
+        val sent = mutableListOf<String>()
+        m.emit = { ns, t, _ -> sent.add("$ns.$t") }
+        m.setGate(true, "x")
+        m.openCave("c1")
+        assertTrue(m.showingCaves)
+        m.startNewCave()
+        assertFalse(m.showingCaves)
+        assertEquals(listOf("shelf.openCave", "shelf.newCave"), sent)
+        m.requestCaves()
+        assertTrue(m.showingCaves)
+    }
 }

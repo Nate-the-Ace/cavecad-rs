@@ -13,6 +13,10 @@ class ShellModel {
     var selected = ""; private set
     var showingCaves = false
 
+    /** The web's gate (`app.gate`): while locked nothing but the Caves list is usable. */
+    var locked = false; private set
+    var gateMessage: String? = null; private set
+
     /** How the model tells the web something (set by the app to `bridge.emit`). */
     var emit: (String, String, Any) -> Unit = { _, _, _ -> }
 
@@ -43,6 +47,7 @@ class ShellModel {
     fun setSamples(list: List<JSONObject>) { samples = rows(list); onChange() }
 
     fun select(id: String) {
+        if (locked) return
         selected = id
         showingCaves = false
         emit("app", "showScreen", mapOf("id" to id))
@@ -51,11 +56,36 @@ class ShellModel {
 
     /** The web switched screens by itself: follow it without telling it back. */
     fun selectFromWeb(id: String) {
-        if (all.none { it.id == id }) return
+        if (locked || all.none { it.id == id }) return
         selected = id
         showingCaves = false
         onChange()
     }
 
     fun showCaves() { showingCaves = true; onChange() }
+
+    /** The web says it is blocked (or no longer). Locking forces the Caves list; unlocking leaves it for the first web screen. */
+    fun setGate(lock: Boolean, message: String?) {
+        val was = locked
+        locked = lock
+        gateMessage = if (lock) message else null
+        if (lock) { showingCaves = true; onChange() }
+        else if (was) { showingCaves = false; all.firstOrNull()?.let { select(it.id) } ?: onChange() }
+        else onChange()
+    }
+
+    /** The web asked to see the Caves list (its "Open Caves" button). */
+    fun requestCaves() = showCaves()
+
+    /** "New cave" in the Caves list: the web asks for the name. Locked, the web's pick-a-cave view and dialog is shown instead of the list. */
+    fun startNewCave() {
+        emit("shelf", "newCave", emptyMap<String, Any>())
+        if (locked) { showingCaves = false; onChange() } else all.firstOrNull()?.let { select(it.id) }
+    }
+
+    /** A cave row was tapped. Unlocked: go to the first screen now. Locked: the web's `gate` unlocks us when it opens. */
+    fun openCave(id: String) {
+        emit("shelf", "openCave", mapOf("id" to id))
+        if (!locked) all.firstOrNull()?.let { select(it.id) }
+    }
 }
