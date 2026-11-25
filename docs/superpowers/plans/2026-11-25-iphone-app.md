@@ -1767,7 +1767,7 @@ git commit -m "web: ?shell=app one-panel shell, screens registry, native radio c
 
 ### Task 8: The Sketch screen (panes, tool strip, undo/redo, options sheet)
 
-**Goal:** A phone Sketch screen: Plan/Profile/Cross-section switch, a floating tool strip fed by the engine's tool groups, per-pane undo/redo, and the running command's options in a bottom sheet with a Done button.
+**Goal:** A phone Sketch screen: Map/Profile/Cross Section switch mounting the app's real MapPanel, ProfilePanel and SectionPanel (the same ones the desktop dock uses; SketchPane is not used because it belongs to the survey-sketchpad harness and only draws from `sketch.setSource()`, which the real app never calls), a floating tool strip fed by the engine's tool groups, per-pane undo/redo, and the running command's options in a bottom sheet with a Done button.
 
 **Files:**
 - Create: `apps/web/src/components/PhoneSketch.svelte`, `PhoneToolStrip.svelte`, `PhoneSheet.svelte`
@@ -1775,7 +1775,7 @@ git commit -m "web: ?shell=app one-panel shell, screens registry, native radio c
 - Modify: `apps/web/src/app.css` (phone-only rules)
 
 **Acceptance Criteria:**
-- [ ] At 390×844 with `?shell=app`, Pitfall Cave (open from the existing shelf/sample) shows the Plan pane full-bleed with a segmented Plan/Profile/Section switch, a tool strip, and undo/redo buttons ≥ 44px.
+- [ ] At 390×844 with `?shell=app`, Pitfall Cave (open from the existing shelf/sample) shows the Map panel full-bleed with a segmented Map/Profile/Cross Section switch, a tool strip, and undo/redo buttons ≥ 44px.
 - [ ] Picking a tool shows its options in a bottom sheet (via `optionsFor(cave.tool)`/`ContextOptions`) with a Done button that puts the tool down (`cave.tool = ''`); Escape also does.
 - [ ] Undo/redo call `PanelUndo` with the active pane's scope (`PANE_SCOPE[pane]`), never another pane's.
 - [ ] One finger draws with a tool, two fingers pan/pinch (existing `touch.ts` behaviour is untouched).
@@ -1841,18 +1841,30 @@ git commit -m "web: ?shell=app one-panel shell, screens registry, native radio c
 ```svelte
 <!-- apps/web/src/components/PhoneSketch.svelte -->
 <script lang="ts">
-  // The Sketch tab: the survey's plan, profile and cross section, drawn on with finger or pen. The panes are the
-  // app's own SketchPane (one component, three views); this adds only the phone chrome around it.
+  // The Sketch tab: the app's own Map, Profile and Cross Section panels (the same ones the desktop dock mounts),
+  // drawn on with finger or pen. SketchPane is not used: it belongs to the survey-sketchpad harness and draws only
+  // from sketch.setSource(), which the real app never calls. This adds only the phone chrome around the panels.
+  // The panels each carry their own undo/redo pair in their toolbar; it is hidden here (see .canvas) so the phone
+  // shows just the big pair in the bar.
   import PanelUndo from './PanelUndo.svelte';
   import PhoneSheet from './PhoneSheet.svelte';
   import PhoneToolStrip from './PhoneToolStrip.svelte';
   import ContextOptions from './ContextOptions.svelte';
-  import SketchPane from '../panels/SketchPane.svelte';
+  import MapPanel from '../panels/MapPanel.svelte';
+  import ProfilePanel from '../panels/ProfilePanel.svelte';
+  import SectionPanel from '../panels/SectionPanel.svelte';
   import { cave } from '../lib/cave.svelte';
   import { optionsFor } from '../lib/commands';
-  import { PANES, PANE_SCOPE, PANE_TITLE, type Pane } from '../lib/sketch.svelte';
+  import type { Scope } from '../lib/engine';
 
-  let pane = $state<Pane>('plan');
+  type View = 'map' | 'profile' | 'section';
+  const VIEWS: { id: View & Scope; title: string }[] = [
+    { id: 'map', title: 'Map' },
+    { id: 'profile', title: 'Profile' },
+    { id: 'section', title: 'Cross Section' },
+  ];
+  let view = $state<View>('map');
+  const current = $derived(VIEWS.find((v) => v.id === view)!);
   const hasOptions = $derived(cave.tool !== '' && optionsFor(cave.tool).length > 0);
   const done = () => (cave.tool = '');
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') done(); };
@@ -1864,14 +1876,16 @@ git commit -m "web: ?shell=app one-panel shell, screens registry, native radio c
   <PhoneToolStrip />
   <div class="bar">
     <div class="seg" role="tablist">
-      {#each PANES as p}
-        <button role="tab" aria-selected={pane === p} class:on={pane === p} onclick={() => (pane = p)}>{PANE_TITLE[p]}</button>
+      {#each VIEWS as v}
+        <button role="tab" aria-selected={view === v.id} class:on={view === v.id} onclick={() => (view = v.id)}>{v.title}</button>
       {/each}
     </div>
-    <div class="undo"><PanelUndo scope={PANE_SCOPE[pane]} label={PANE_TITLE[pane]} /></div>
+    <div class="undo"><PanelUndo scope={current.id} label={current.title} /></div>
   </div>
   <div class="canvas">
-    {#key pane}<SketchPane {pane} />{/key}
+    {#key view}
+      {#if view === 'map'}<MapPanel />{:else if view === 'profile'}<ProfilePanel />{:else}<SectionPanel />{/if}
+    {/key}
   </div>
   {#if hasOptions}
     <PhoneSheet title={cave.tool} onDone={done}><ContextOptions /></PhoneSheet>
@@ -1884,8 +1898,12 @@ git commit -m "web: ?shell=app one-panel shell, screens registry, native radio c
   .seg { display: flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
   .seg button { min-height: 44px; padding: 0 12px; border: 0; background: var(--panel-2); color: var(--text); }
   .seg button.on { background: var(--accent); color: #fff; }
-  .undo :global(button) { min-width: 44px; min-height: 44px; }
-  .canvas { flex: 1; min-height: 0; }
+  .undo { display: flex; gap: 4px; }
+  .undo :global(button) { min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); display: inline-flex; align-items: center; justify-content: center; }
+  .undo :global(button:disabled) { opacity: .4; }
+  .canvas { flex: 1; min-height: 0; position: relative; }
+  /* the panels' own undo/redo duplicate the big pair in the bar */
+  .canvas :global(button[aria-label^='Undo']), .canvas :global(button[aria-label^='Redo']) { display: none; }
 </style>
 ```
 
@@ -1908,7 +1926,7 @@ Run: `cd apps/web && npx svelte-check` → 0 errors.
 
 - [ ] **Step 6: Look at it** (visual, required: UI work)
 
-With `npm run dev` running: `resize_window` mobile preset, navigate to `http://localhost:5173/?shell=app`, open Pitfall Cave (the page's usual shelf is not mounted in app mode, so use `window.__...`: in the console call the existing opener, e.g. `import('/src/lib/caves.ts').then(m => m.openSample('pitfall'))`; confirm the sample id in `apps/web/src/lib/demos.ts`). Take screenshots of Plan, Profile and Section; pick a tool and confirm the sheet; press Done. Repeat with Plumbline Pit. Expected: no horizontal scroll, strip scrolls sideways, buttons ≥ 44px, sheet sits above the home indicator.
+With `npm run dev` running: `resize_window` mobile preset, navigate to `http://localhost:5173/?shell=app`, open Pitfall Cave (the page's usual shelf is not mounted in app mode, so use `window.__...`: in the console call the existing opener, e.g. `import('/src/lib/caves.ts').then(m => m.openSample('pitfall'))`; confirm the sample id in `apps/web/src/lib/demos.ts`). Take screenshots of Map, Profile and Cross Section; pick a tool and confirm the sheet; press Done. Repeat with Plumbline Pit. Expected: no horizontal scroll, strip scrolls sideways, buttons ≥ 44px, sheet sits above the home indicator.
 
 - [ ] **Step 7: Commit**
 

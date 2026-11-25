@@ -1,17 +1,29 @@
 <!-- apps/web/src/components/PhoneSketch.svelte -->
 <script lang="ts">
-  // The Sketch tab: the survey's plan, profile and cross section, drawn on with finger or pen. The panes are the
-  // app's own SketchPane (one component, three views); this adds only the phone chrome around it.
+  // The Sketch tab: the app's own Map, Profile and Cross Section panels (the same ones the desktop dock mounts),
+  // drawn on with finger or pen. SketchPane is not used: it belongs to the survey-sketchpad harness and draws only
+  // from sketch.setSource(), which the real app never calls. This adds only the phone chrome around the panels.
+  // The panels each carry their own undo/redo pair in their toolbar; it is hidden here (see .canvas) so the phone
+  // shows just the big pair in the bar.
   import PanelUndo from './PanelUndo.svelte';
   import PhoneSheet from './PhoneSheet.svelte';
   import PhoneToolStrip from './PhoneToolStrip.svelte';
   import ContextOptions from './ContextOptions.svelte';
-  import SketchPane from '../panels/SketchPane.svelte';
+  import MapPanel from '../panels/MapPanel.svelte';
+  import ProfilePanel from '../panels/ProfilePanel.svelte';
+  import SectionPanel from '../panels/SectionPanel.svelte';
   import { cave } from '../lib/cave.svelte';
   import { optionsFor } from '../lib/commands';
-  import { PANES, PANE_SCOPE, PANE_TITLE, type Pane } from '../lib/sketch.svelte';
+  import type { Scope } from '../lib/engine';
 
-  let pane = $state<Pane>('plan');
+  type View = 'map' | 'profile' | 'section';
+  const VIEWS: { id: View & Scope; title: string }[] = [
+    { id: 'map', title: 'Map' },
+    { id: 'profile', title: 'Profile' },
+    { id: 'section', title: 'Cross Section' },
+  ];
+  let view = $state<View>('map');
+  const current = $derived(VIEWS.find((v) => v.id === view)!);
   const hasOptions = $derived(cave.tool !== '' && optionsFor(cave.tool).length > 0);
   const done = () => (cave.tool = '');
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') done(); };
@@ -23,14 +35,16 @@
   <PhoneToolStrip />
   <div class="bar">
     <div class="seg" role="tablist">
-      {#each PANES as p}
-        <button role="tab" aria-selected={pane === p} class:on={pane === p} onclick={() => (pane = p)}>{PANE_TITLE[p]}</button>
+      {#each VIEWS as v}
+        <button role="tab" aria-selected={view === v.id} class:on={view === v.id} onclick={() => (view = v.id)}>{v.title}</button>
       {/each}
     </div>
-    <div class="undo"><PanelUndo scope={PANE_SCOPE[pane]} label={PANE_TITLE[pane]} /></div>
+    <div class="undo"><PanelUndo scope={current.id} label={current.title} /></div>
   </div>
   <div class="canvas">
-    {#key pane}<SketchPane {pane} />{/key}
+    {#key view}
+      {#if view === 'map'}<MapPanel />{:else if view === 'profile'}<ProfilePanel />{:else}<SectionPanel />{/if}
+    {/key}
   </div>
   {#if hasOptions}
     <PhoneSheet title={cave.tool} onDone={done}><ContextOptions /></PhoneSheet>
@@ -47,4 +61,6 @@
   .undo :global(button) { min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); display: inline-flex; align-items: center; justify-content: center; }
   .undo :global(button:disabled) { opacity: .4; }
   .canvas { flex: 1; min-height: 0; position: relative; }
+  /* the panels' own undo/redo duplicate the big pair in the bar */
+  .canvas :global(button[aria-label^='Undo']), .canvas :global(button[aria-label^='Redo']) { display: none; }
 </style>
