@@ -12,6 +12,8 @@ import { LegAssembler, type LegEvent } from './instrument/legs';
 import { traverse } from './instrument/simulator';
 import { DEVICES, SimulatedInstrument, deviceOf, type DeviceKind } from './instrument/devsim';
 import { WebBleInstrument } from './instrument/webble';
+import { NativeBleInstrument } from './instrument/native-ble';
+import { isNative } from './native';
 import type { Instrument, LinkEvents, LinkStatus, Reading } from './instrument/types';
 import { advance, decide, decideEvent, nextStep, skipBack, standing, start, withMode, type Mode, type SessionState } from './survey';
 import { run, type Entry, type Incoming } from './survey-run';
@@ -327,7 +329,8 @@ export async function connect(kind: LinkKind, given: { services?: string[]; anyD
     survey.simNote = `${deviceOf(survey.sim.device).label}${quirk && quirk.id !== 'none' ? `, ${quirk.label}: ${quirk.expect}` : ''}`;
   } else {
     survey.simNote = '';
-    instrument = new WebBleInstrument(events, { mode: kind === 'capture' ? 'capture' : 'auto', services: options.services, anyDevice: options.anyDevice });
+    const Radio = isNative() ? NativeBleInstrument : WebBleInstrument;
+    instrument = new Radio(events, { mode: kind === 'capture' ? 'capture' : 'auto', services: options.services, anyDevice: options.anyDevice });
   }
   pendingWalls.clear();
   survey.groupsLegs = device;

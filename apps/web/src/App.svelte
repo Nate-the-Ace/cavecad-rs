@@ -14,14 +14,18 @@
   import { scans } from './lib/scans.svelte';
   import { autosaveSoon, flush, loadShelf, shelf } from './lib/shelf.svelte';
   import { checkRemembered } from './lib/scans.svelte';
+  import PhoneShell from './components/PhoneShell.svelte';
+  import { shellMode } from './lib/shell';
+
+  const app = shellMode() === 'app'; // the phone app's one-panel shell, chosen by ?shell=app
 
   let version = $state('loading engine…');
   let info = $state<BuildInfo | null>(null);
   let failed = $state<string | null>(null);
-  let host: HTMLDivElement;
+  let host = $state<HTMLDivElement>();
 
   onMount(() => {
-    const teardown = initWorkspace(host);
+    const teardown = app ? () => {} : initWorkspace(host!);
     installDiagnostics();
     readInviteFromUrl();
     void checkRemembered(); // the scans kept from last time come back before any panel is opened
@@ -71,6 +75,9 @@
   const built = $derived(info?.builtAt ? new Date(info.builtAt).toLocaleTimeString() : '');
 </script>
 
+{#if app}
+  <PhoneShell />
+{:else}
 <div class="shell">
   <Ribbon />
   <NewCave />
@@ -87,6 +94,7 @@
     {#if info}<span>build {info.git}{info.dirty ? '+' : ''} · {built}</span>{/if}
   </footer>
 </div>
+{/if}
 
 <style>
   .shell { display: flex; flex-direction: column; height: 100%; }
