@@ -7,6 +7,7 @@
   // shows just the big pair in the bar.
   import PanelUndo from './PanelUndo.svelte';
   import PhoneSheet from './PhoneSheet.svelte';
+  import PhoneSymbols from './PhoneSymbols.svelte';
   import PhoneToolStrip from './PhoneToolStrip.svelte';
   import ContextOptions from './ContextOptions.svelte';
   import MapPanel from '../panels/MapPanel.svelte';
@@ -14,7 +15,8 @@
   import SectionPanel from '../panels/SectionPanel.svelte';
   import { cave } from '../lib/cave.svelte';
   import { optionsFor } from '../lib/commands';
-  import type { Scope } from '../lib/engine';
+  import { engine, loadEngine, type Scope } from '../lib/engine';
+  import type { SymbolDef } from '../lib/symbols';
 
   type View = 'map' | 'profile' | 'section';
   const VIEWS: { id: View & Scope; title: string }[] = [
@@ -24,6 +26,15 @@
   ];
   let view = $state<View>('map');
   const current = $derived(VIEWS.find((v) => v.id === view)!);
+  let picking = $state(false);
+  let symbols = $state<SymbolDef[]>([]);
+  loadEngine().then(() => (symbols = engine.symbols()));
+  // The sheet's heading: a symbol's display name, else the tool's label, else the raw key.
+  const toolTitle = $derived.by(() => {
+    const k = cave.tool;
+    if (k.startsWith('sym-')) return symbols.find((s) => s.key === k)?.name ?? k;
+    return engine.drawToolGroups().flatMap((g) => g.tools).find((t) => t.key === k)?.label ?? k;
+  });
   const hasOptions = $derived(cave.tool !== '' && optionsFor(cave.tool).length > 0);
   const done = () => (cave.tool = '');
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') done(); };
@@ -32,7 +43,7 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="sketch">
-  <PhoneToolStrip />
+  <PhoneToolStrip onSymbols={() => (picking = true)} />
   <div class="bar">
     <div class="seg" role="tablist">
       {#each VIEWS as v}
@@ -46,8 +57,10 @@
       {#if view === 'map'}<MapPanel />{:else if view === 'profile'}<ProfilePanel />{:else}<SectionPanel />{/if}
     {/key}
   </div>
-  {#if hasOptions}
-    <PhoneSheet title={cave.tool} onDone={done}><ContextOptions /></PhoneSheet>
+  {#if picking}
+    <PhoneSymbols onClose={() => (picking = false)} />
+  {:else if hasOptions}
+    <PhoneSheet title={toolTitle} onDone={done}><ContextOptions /></PhoneSheet>
   {/if}
 </div>
 
