@@ -24,6 +24,7 @@ class MainActivity : AppCompatActivity() {
     private val bridge = Bridge()
     private val model = ShellModel()
 
+    private lateinit var ble: BleCapability
     private var permissionDone: ((Boolean) -> Unit)? = null
 
     private val blePermissions = object : BlePermissions {
@@ -84,7 +85,8 @@ class MainActivity : AppCompatActivity() {
 
         bridge.register(ScreensCapability(model))
         bridge.register(ShelfCapability(model))
-        bridge.register(BleCapability(this, blePermissions))
+        ble = BleCapability(this, blePermissions)
+        bridge.register(ble)
         model.emit = { ns, type, data -> bridge.emit(ns, type, data) }
         model.onChange = { render() }
         bridge.onPageLoaded = { WebHost.announce(bridge) }
@@ -127,6 +129,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        ble.shutdown()
         web.destroy()
         super.onDestroy()
     }
