@@ -1,0 +1,9 @@
+{
+  "name": "envelope",
+  "steps": [
+    { "kind": "call", "ns": "ble", "type": "ping", "data": {}, "posted": { "ns": "ble", "type": "ping", "id": "$id", "data": {} }, "reply": { "ns": "ble", "id": "$id", "ok": true, "data": { "pong": true } }, "result": { "pong": true } },
+    { "kind": "call", "ns": "ble", "type": "ping", "data": {}, "posted": { "ns": "ble", "type": "ping", "id": "$id", "data": {} }, "reply": { "ns": "ble", "id": "$id", "ok": false, "error": "permission" }, "error": "permission" },
+    { "kind": "event", "message": { "ns": "ble", "type": "value", "data": { "x": 1 } }, "heardBy": "ble", "heard": { "type": "value", "data": { "x": 1 } } },
+    { "kind": "event", "message": { "ns": "haptics", "type": "ignored", "data": {} }, "heardBy": "ble", "heard": null }
+  ]
+}

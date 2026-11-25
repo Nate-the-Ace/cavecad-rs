@@ -1,0 +1,21 @@
+{
+  "name": "ble-session",
+  "steps": [
+    { "kind": "call", "ns": "ble", "type": "pick", "data": { "anyDevice": false, "namePrefixes": ["CavwayX1-"], "filterServices": [], "reach": ["6e400001-b5a3-f393-e0a9-e50e24dcca9e"] },
+      "posted": { "ns": "ble", "type": "pick", "id": "$id", "data": { "anyDevice": false, "namePrefixes": ["CavwayX1-"], "filterServices": [], "reach": ["6e400001-b5a3-f393-e0a9-e50e24dcca9e"] } },
+      "reply": { "ns": "ble", "id": "$id", "ok": true, "data": { "deviceId": "D1", "name": "CavwayX1-1234" } },
+      "result": { "deviceId": "D1", "name": "CavwayX1-1234" } },
+    { "kind": "call", "ns": "ble", "type": "connect", "data": { "deviceId": "D1" },
+      "posted": { "ns": "ble", "type": "connect", "id": "$id", "data": { "deviceId": "D1" } },
+      "reply": { "ns": "ble", "id": "$id", "ok": true, "data": { "deviceId": "D1", "services": [ { "uuid": "6e400001-b5a3-f393-e0a9-e50e24dcca9e", "chars": [ { "uuid": "6e400002-b5a3-f393-e0a9-e50e24dcca9e", "props": ["write", "writeNoResponse"] }, { "uuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e", "props": ["notify"] } ] } ] } },
+      "result": { "deviceId": "D1", "services": [ { "uuid": "6e400001-b5a3-f393-e0a9-e50e24dcca9e", "chars": [ { "uuid": "6e400002-b5a3-f393-e0a9-e50e24dcca9e", "props": ["write", "writeNoResponse"] }, { "uuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e", "props": ["notify"] } ] } ] } },
+    { "kind": "call", "ns": "ble", "type": "subscribe", "data": { "deviceId": "D1", "service": "6e400001-b5a3-f393-e0a9-e50e24dcca9e", "char": "6e400003-b5a3-f393-e0a9-e50e24dcca9e" },
+      "posted": { "ns": "ble", "type": "subscribe", "id": "$id", "data": { "deviceId": "D1", "service": "6e400001-b5a3-f393-e0a9-e50e24dcca9e", "char": "6e400003-b5a3-f393-e0a9-e50e24dcca9e" } },
+      "reply": { "ns": "ble", "id": "$id", "ok": true, "data": {} }, "result": {} },
+    { "kind": "call", "ns": "ble", "type": "write", "data": { "deviceId": "D1", "service": "6e400001-b5a3-f393-e0a9-e50e24dcca9e", "char": "6e400002-b5a3-f393-e0a9-e50e24dcca9e", "hex": "0a0b", "response": false },
+      "posted": { "ns": "ble", "type": "write", "id": "$id", "data": { "deviceId": "D1", "service": "6e400001-b5a3-f393-e0a9-e50e24dcca9e", "char": "6e400002-b5a3-f393-e0a9-e50e24dcca9e", "hex": "0a0b", "response": false } },
+      "reply": { "ns": "ble", "id": "$id", "ok": true, "data": {} }, "result": {} },
+    { "kind": "event", "message": { "ns": "ble", "type": "value", "data": { "deviceId": "D1", "service": "6e400001-b5a3-f393-e0a9-e50e24dcca9e", "char": "6e400003-b5a3-f393-e0a9-e50e24dcca9e", "hex": "0102" } }, "heardBy": "ble", "heard": { "type": "value", "data": { "deviceId": "D1", "service": "6e400001-b5a3-f393-e0a9-e50e24dcca9e", "char": "6e400003-b5a3-f393-e0a9-e50e24dcca9e", "hex": "0102" } } },
+    { "kind": "event", "message": { "ns": "ble", "type": "disconnected", "data": { "deviceId": "D1" } }, "heardBy": "ble", "heard": { "type": "disconnected", "data": { "deviceId": "D1" } } }
+  ]
+}
