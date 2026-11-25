@@ -17,7 +17,8 @@ export const nordicPlugin: InstrumentPlugin = {
     const route = (b: Uint8Array) => {
       if (b.length === 8) sap5.onFrame(b, 'sap5');
       else {
-        sawX1 = true; // a packet of an X1's length: that is what it is
+        if (!sawX1) env.setKind('x1'); // a packet of an X1's length: that is what it is
+        sawX1 = true;
         x1.onFrame(b);
       }
     };

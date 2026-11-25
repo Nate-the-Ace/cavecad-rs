@@ -60,6 +60,8 @@ export interface PluginEnv {
   events: LinkEvents;
   /** Queues a write to the writer set with `slot.use`. */
   write(bytes: Uint8Array): void;
+  /** Narrows what the instrument is once a driver learns more than the connection could say. */
+  setKind(id: string): void;
 }
 export interface InstrumentDriver {
   /** Forget per-connection state (repeat filters and the like). */
@@ -133,7 +135,7 @@ export class GattInstrument implements Instrument {
     this.events = events;
     this.opts = opts;
     this.groupsLegs = opts.mode !== 'capture';
-    for (const p of catalog.registry.list()) this.drivers.set(p.id, p.create({ events, write: (b) => this.write(b) }));
+    for (const p of catalog.registry.list()) this.drivers.set(p.id, p.create({ events, write: (b) => this.write(b), setKind: (k) => { this.kind = k; } }));
   }
 
   async connect() {
