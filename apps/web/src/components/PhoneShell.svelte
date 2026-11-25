@@ -17,13 +17,17 @@
       if (type === 'showScreen') current = (data as { id: string }).id;
     });
     capability('screens').send('list', screens.map((s) => ({ id: s.id, title: s.title, icon: s.icon })));
-    loadEngine().catch((e) => (failed = String(e)));
+    if (!('structuredClone' in globalThis) || typeof WebAssembly !== 'object') {
+      failed = "This device's browser engine is too old for CaveCAD. Update the system web view (Android System WebView, or iOS) and try again.";
+      return off;
+    }
+    loadEngine().catch((e) => (failed = `Engine failed to load: ${String(e)}`));
     return off;
   });
 </script>
 
 <div class="phone">
-  {#if failed}<p class="err">Engine failed to load: {failed}</p>
+  {#if failed}<p class="err">{failed}</p>
   {:else if Screen}<Screen />{/if}
 </div>
 

@@ -34,3 +34,11 @@ select option { background: var(--panel); color: var(--text); }
   --dv-separator-border: var(--line);
   --dv-paneview-header-border-color: var(--line);
 }
+
+/* Phone app shell: panels are shown one at a time at phone width. Touch targets are 44pt, fields use the right keypad. */
+.phone-panel { height: 100%; overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+.phone-panel button, .phone-panel select { min-height: 44px; }
+.phone-panel input { min-height: 44px; font-size: 16px; } /* 16px stops iOS zooming the page on focus */
+/* The shell turns text selection off for canvas gestures; inputs must still focus and take typing (iOS Safari). */
+.phone-panel input, .phone-panel textarea { -webkit-user-select: text; user-select: text; }
+.phone-notebook td, .phone-notebook th { padding: 6px 4px; }
