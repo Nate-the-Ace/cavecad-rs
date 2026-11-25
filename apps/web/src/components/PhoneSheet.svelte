@@ -12,7 +12,7 @@
 </div>
 
 <style>
-  .sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 45%; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -6px 20px rgba(0,0,0,.25); z-index: 20; touch-action: pan-y; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 45%; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; box-shadow: 0 -6px 20px rgba(0,0,0,.25); z-index: 20; touch-action: pan-y; }
   header { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; }
   .done { min-height: 44px; min-width: 72px; border: 0; border-radius: var(--radius); background: var(--accent); color: #fff; font-weight: 600; }
   .body { overflow: auto; padding: 0 14px 12px; }

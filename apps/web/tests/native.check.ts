@@ -1,6 +1,7 @@
 // apps/web/tests/native.check.ts
 import { readFileSync } from 'node:fs';
 import { capability, isNative, resetNativeForTests } from '../src/lib/native.ts';
+import { haptic, keepAwake } from '../src/lib/native-feel.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log('FAIL', m); } };
@@ -58,4 +59,14 @@ for (const file of ['envelope', 'ble-session']) {
     }
   }
 }
+
+// Haptics and keep-awake: silent in a browser, exact contract messages in the app.
+resetNativeForTests();
+haptic('shot'); keepAwake(true); // browser: silent
+const sent: string[] = [];
+g.CaveCADNative = { postMessage: (s: string) => sent.push(s) };
+haptic('shot');
+keepAwake(true);
+ok(same(JSON.parse(sent[0]), { ns: 'haptics', type: 'tap', data: { kind: 'shot' } }), 'haptic posts the contract message');
+ok(same(JSON.parse(sent[1]), { ns: 'keepAwake', type: 'set', data: { on: true } }), 'keepAwake posts the contract message');
 process.exit(bad ? 1 : 0);

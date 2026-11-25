@@ -19,6 +19,8 @@ struct RootView: View {
             bridge.register(ScreensCapability(model: model))
             bridge.register(ShelfCapability(model: model))
             bridge.register(BleCapability(picker: picker))
+            bridge.register(HapticsCapability())
+            bridge.register(KeepAwakeCapability())
             model.emit = { bridge.emit($0, $1, $2) }
             bridge.onPageLoaded = { announce() }
             announce()

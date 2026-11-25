@@ -14,6 +14,7 @@ import { DEVICES, SimulatedInstrument, deviceOf, type DeviceKind } from './instr
 import { WebBleInstrument } from './instrument/webble';
 import { NativeBleInstrument } from './instrument/native-ble';
 import { isNative } from './native';
+import { haptic, keepAwake } from './native-feel';
 import type { Instrument, LinkEvents, LinkStatus, Reading } from './instrument/types';
 import { advance, decide, decideEvent, nextStep, skipBack, standing, start, withMode, type Mode, type SessionState } from './survey';
 import { run, type Entry, type Incoming } from './survey-run';
@@ -101,6 +102,7 @@ export function syncToTrip() {
 
 const fail = (m: string) => {
   if (m) survey.message = m.replace(/^error: /, '');
+  haptic('warning');
   return false;
 };
 
@@ -156,6 +158,7 @@ export function commit(incoming: Incoming): boolean {
   if ('entry' in out) {
     survey.log = [...survey.log, { ...out.entry, n: ++counter }].slice(-50);
     survey.warnings = out.warnings;
+    haptic(out.warnings.length ? 'warning' : 'shot'); // a written shot taps; one that needs a look warns instead
   } else {
     survey.log = survey.log.map((e) => (e.shot === out.updated.shot ? out.updated : e));
   }
@@ -302,6 +305,7 @@ function onReading(reading: Reading) {
 const events: LinkEvents = {
   status(status, detail = '') {
     survey.status = status;
+    keepAwake(status === 'connected');
     survey.detail = detail;
     survey.device = instrument && status === 'connected' ? instrument.name : survey.device;
     survey.canTakeShot = !!instrument?.canTakeShot && status === 'connected';
@@ -354,6 +358,7 @@ export function disconnect() {
   if (instrument?.groupsLegs) settle(assembler.flush());
   instrument?.disconnect();
   instrument = null;
+  keepAwake(false);
   survey.status = 'idle';
   survey.canTakeShot = false;
   survey.kind = '';
