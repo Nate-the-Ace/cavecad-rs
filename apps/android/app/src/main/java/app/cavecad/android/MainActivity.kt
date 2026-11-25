@@ -1,7 +1,14 @@
 package app.cavecad.android
 
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.view.View
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -9,22 +16,81 @@ import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : AppCompatActivity() {
     private lateinit var web: android.webkit.WebView
+    private lateinit var caves: CavesView
+    private lateinit var tabRow: LinearLayout
+    private lateinit var pal: Palette
     private val bridge = Bridge()
+    private val model = ShellModel()
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        val root = FrameLayout(this)
+        val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        pal = Palette(dark)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(pal.background) }
+        tabRow = LinearLayout(this).apply { setPadding(dp(8), dp(6), dp(8), dp(6)) }
+        val scroller = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setBackgroundColor(pal.bar)
+            addView(tabRow, FrameLayout.LayoutParams(-2, -2))
+        }
+        root.addView(scroller, LinearLayout.LayoutParams(-1, -2))
+
         web = WebHost.create(this, bridge)
-        root.addView(web, FrameLayout.LayoutParams(-1, -1))
+        caves = CavesView(this, model, bridge, pal)
+        val stack = FrameLayout(this)
+        stack.addView(web, FrameLayout.LayoutParams(-1, -1))
+        stack.addView(caves, FrameLayout.LayoutParams(-1, -1))
+        root.addView(stack, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
-        // Keep content below the status bar and above the navigation bar (and the keyboard).
+
+        // Status bar inset on top (above the tab row), navigation bar and keyboard at the bottom; the web gets no extra top gap.
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            scroller.setBackgroundColor(pal.bar)
             WindowInsetsCompat.CONSUMED
         }
+
+        bridge.register(ScreensCapability(model))
+        bridge.register(ShelfCapability(model))
+        model.emit = { ns, type, data -> bridge.emit(ns, type, data) }
+        model.onChange = { render() }
+        bridge.onPageLoaded = { WebHost.announce(bridge) }
+        render()
+        WebHost.announce(bridge)
+
         if (savedInstanceState == null) WebHost.load(web) else web.restoreState(savedInstanceState)
+    }
+
+    private fun render() {
+        tabRow.removeAllViews()
+        model.all.forEach { t -> tabRow.addView(chip(t.title, !model.showingCaves && model.selected == t.id) { model.select(t.id) }) }
+        tabRow.addView(chip("Caves", model.showingCaves) { model.showCaves() })
+        caves.refresh()
+        caves.visibility = if (model.showingCaves) View.VISIBLE else View.GONE
+    }
+
+    private fun chip(title: String, on: Boolean, action: () -> Unit) = TextView(this).apply {
+        text = title
+        gravity = android.view.Gravity.CENTER
+        minHeight = dp(44)
+        setPadding(dp(16), 0, dp(16), 0)
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f)
+        setTextColor(if (on) Color.WHITE else pal.text)
+        setTypeface(typeface, if (on) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+        background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(if (on) pal.accent else pal.chip) }
+        layoutParams = LinearLayout.LayoutParams(-2, dp(44)).apply { rightMargin = dp(4) }
+        setOnClickListener { action() }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -32,9 +98,10 @@ class MainActivity : AppCompatActivity() {
         web.saveState(outState)
     }
 
-    @Deprecated("back goes through the page history first")
+    @Deprecated("back goes to the previous screen when Caves is showing, then through the page history")
     override fun onBackPressed() {
-        if (web.canGoBack()) web.goBack() else super.onBackPressed()
+        if (model.showingCaves) model.all.firstOrNull { it.id == model.selected }?.let { model.select(it.id) } ?: run { model.showingCaves = false; render() }
+        else if (web.canGoBack()) web.goBack() else super.onBackPressed()
     }
 
     override fun onDestroy() {
