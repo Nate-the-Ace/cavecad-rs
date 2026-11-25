@@ -17,6 +17,7 @@ struct RootView: View {
         .sheet(isPresented: $picker.presenting, onDismiss: { picker.choose(nil) }) { BlePickerView(picker: picker) }
         .task {
             bridge.register(ScreensCapability(model: model))
+            bridge.register(AppCapability(model: model))
             bridge.register(ShelfCapability(model: model))
             bridge.register(BleCapability(picker: picker))
             bridge.register(HapticsCapability())
@@ -28,17 +29,25 @@ struct RootView: View {
     }
 
     /// Tells the page what it is running in (the page listens for it; sent again when the page finishes loading).
-    private func announce() { bridge.emit("app", "info", ["platform": "ios", "version": "0.0.1"]) }
+    private func announce() { bridge.emit("app", "info", ["platform": "ios", "version": Self.versionString]) }
 
-    /// All functions as one tab row along the top: the web's screens, then Caves.
+    /// "1.2 (7)" from the bundle's short version and build number.
+    static var versionString: String {
+        let info = Bundle.main.infoDictionary
+        let v = info?["CFBundleShortVersionString"] as? String ?? "0"
+        guard let b = info?["CFBundleVersion"] as? String, !b.isEmpty else { return v }
+        return "\(v) (\(b))"
+    }
+
+    /// All functions as one tab row along the top: Caves first, then the web's screens with Settings last.
     /// It scrolls sideways when it does not fit, so no screen is ever hidden behind a menu.
     private var tabBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
+                tabChip("Caves", "folder", on: model.showingCaves) { model.showingCaves = true }
                 ForEach(model.all) { t in
                     tabChip(t.title, symbol(t.icon), on: !model.showingCaves && model.selected == t.id) { model.select(t.id) }
                 }
-                tabChip("Caves", "folder", on: model.showingCaves) { model.showingCaves = true }
             }
             .padding(.horizontal, 8).padding(.vertical, 6)
         }
@@ -57,6 +66,6 @@ struct RootView: View {
 
     /// The web's semantic icon names mapped to SF Symbols (the one place that knows them).
     private func symbol(_ icon: String) -> String {
-        ["survey": "ruler", "sketch": "scribble", "notebook": "book", "caves": "folder"][icon] ?? "square.grid.2x2"
+        ["survey": "ruler", "sketch": "scribble", "notebook": "book", "settings": "gearshape", "caves": "folder"][icon] ?? "square.grid.2x2"
     }
 }

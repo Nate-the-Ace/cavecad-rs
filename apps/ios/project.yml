@@ -23,6 +23,8 @@ targets:
       path: CaveCAD/Info.plist
       properties:
         CFBundleDisplayName: CaveCAD
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSBluetoothAlwaysUsageDescription: CaveCAD connects to your cave survey instrument over Bluetooth.

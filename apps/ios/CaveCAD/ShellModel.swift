@@ -20,10 +20,12 @@ final class ShellModel {
     var tabs: [Tab] { all }
 
     func setScreens(_ list: [[String: Any]]) {
-        all = list.compactMap {
+        let web: [Tab] = list.compactMap {
             guard let id = $0["id"] as? String, let title = $0["title"] as? String else { return nil }
             return Tab(id: id, title: title, icon: $0["icon"] as? String ?? "more")
         }
+        // Caves is the native tab at the far left; Settings is pinned to the far right whatever order the web lists.
+        all = web.filter { $0.id != "settings" } + web.filter { $0.id == "settings" }
         if selected.isEmpty || !all.contains(where: { $0.id == selected }) { if let f = all.first { select(f.id) } }
     }
 
@@ -41,5 +43,12 @@ final class ShellModel {
         selected = id
         showingCaves = false
         emit("app", "showScreen", ["id": id])
+    }
+
+    /// The web switched screens by itself: follow it without telling it back.
+    func selectFromWeb(_ id: String) {
+        guard all.contains(where: { $0.id == id }) else { return }
+        selected = id
+        showingCaves = false
     }
 }

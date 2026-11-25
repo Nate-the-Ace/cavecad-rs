@@ -42,4 +42,64 @@ final class ShellModelTests: XCTestCase {
         XCTAssertEqual(m.samples.first?.id, "sample:pitfall")
         XCTAssertTrue(m.caves.isEmpty)
     }
+
+    func testSelectFromWebDoesNotEmitAndClosesCaves() {
+        let m = ShellModel()
+        var emitted = 0
+        m.emit = { _, _, _ in emitted += 1 }
+        m.setScreens(screens(3))
+        emitted = 0
+        m.showingCaves = true
+        m.selectFromWeb("s3")
+        XCTAssertEqual(m.selected, "s3")
+        XCTAssertFalse(m.showingCaves)
+        XCTAssertEqual(emitted, 0)
+    }
+
+    func testSelectFromWebIgnoresUnknownIds() {
+        let m = ShellModel()
+        m.setScreens(screens(2))
+        m.selectFromWeb("nope")
+        XCTAssertEqual(m.selected, "s1")
+    }
+
+    func testAppCapabilityRoutesScreenChanged() {
+        let m = ShellModel()
+        let bridge = Bridge()
+        var sent: [String] = []
+        bridge.outbox = { sent.append($0) }
+        var emitted = 0
+        m.emit = { _, _, _ in emitted += 1 }
+        m.setScreens(screens(3))
+        emitted = 0
+        bridge.register(AppCapability(model: m))
+        bridge.receive(#"{"ns":"app","type":"screenChanged","data":{"id":"s2"}}"#)
+        XCTAssertEqual(m.selected, "s2")
+        XCTAssertEqual(emitted, 0)
+        XCTAssertTrue(sent.isEmpty)
+        bridge.receive(#"{"ns":"app","type":"screenChanged","data":{"id":"zzz"}}"#)
+        XCTAssertEqual(m.selected, "s2")
+    }
+
+    func testSettingsIsPinnedLast() {
+        let m = ShellModel()
+        m.setScreens([["id": "settings", "title": "Settings"], ["id": "survey", "title": "Survey"], ["id": "extra", "title": "Extra"], ["id": "sketch", "title": "Sketch"]])
+        XCTAssertEqual(m.tabs.map(\.id), ["survey", "extra", "sketch", "settings"])
+    }
+
+    func testStartupSelectionIsFirstWebScreenNotSettingsOrCaves() {
+        let m = ShellModel()
+        m.setScreens([["id": "settings", "title": "Settings"], ["id": "survey", "title": "Survey"]])
+        XCTAssertEqual(m.selected, "survey")
+        XCTAssertFalse(m.showingCaves)
+    }
+
+    func testCavesIsNativeAndNotInTheWebTabs() {
+        let m = ShellModel()
+        m.setScreens(screens(2))
+        XCTAssertFalse(m.tabs.contains { $0.id == "caves" })
+        m.showingCaves = true
+        XCTAssertTrue(m.showingCaves)
+        XCTAssertEqual(m.selected, "s1")
+    }
 }
