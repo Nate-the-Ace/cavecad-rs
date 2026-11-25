@@ -2,9 +2,10 @@
   // The phone app's page: ONE registered screen, full-bleed, inside the safe area. The host app's tab bar picks
   // which (`app.showScreen`); the web tells the host which tabs exist (`screens.list`). No ribbon, no dockview.
   import { onMount } from 'svelte';
-  import { capability } from '../lib/native';
+  import { capability, isNative } from '../lib/native';
   import { screenList } from '../lib/screens';
   import { loadEngine } from '../lib/engine';
+  import PhoneTabs from './PhoneTabs.svelte';
 
   const screens = screenList();
   let current = $state(screens[0]?.id ?? '');
@@ -27,11 +28,15 @@
 </script>
 
 <div class="phone">
-  {#if failed}<p class="err">{failed}</p>
-  {:else if Screen}<Screen />{/if}
+  {#if !isNative()}<PhoneTabs {screens} {current} onPick={(id) => (current = id)} />{/if}
+  <div class="screen">
+    {#if failed}<p class="err">{failed}</p>
+    {:else if Screen}<Screen />{/if}
+  </div>
 </div>
 
 <style>
-  .phone { position: fixed; inset: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); background: var(--bg); overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .phone { position: fixed; inset: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); background: var(--bg); overflow: hidden; display: flex; flex-direction: column; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .screen { flex: 1; min-height: 0; position: relative; }
   .err { color: var(--danger); margin: 16px; }
 </style>
