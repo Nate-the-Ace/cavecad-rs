@@ -12,6 +12,7 @@
   import { cave } from '../lib/cave.svelte';
   import { DEMOS } from '../lib/demos';
   import { startCave } from '../lib/files';
+  import { currentGate, gateMessage } from '../lib/gates';
 
   const screens = screenList();
   let current = $state(screens[0]?.id ?? '');
@@ -29,11 +30,37 @@
       const problem = id.startsWith('sample:') ? await openSample(id.slice(7)) : await openKept(id);
       if (problem) failed = problem; // the host has already switched to the first screen
     },
-    async forget(id) { await forgetCave(id); },
+    async forget(id) {
+      const wasOpen = id !== '' && id === shelf.currentId;
+      await forgetCave(id);
+      if (wasOpen) { cave.hasCave = false; cave.name = ''; } // forgetting the open cave closes it: the gate locks again
+    },
     create() { newName = ''; newMessage = ''; creating = true; },
   });
   const samples = samplesOf(DEMOS);
-  $effect(() => bind.push(rowsOf(shelf.records, cave.name ?? ''), samples));
+  const rows = $derived(rowsOf(shelf.records, cave.name ?? ''));
+  $effect(() => bind.push(rows, samples));
+
+  // The gate: until a cave is open nothing but the cave picker works. The host is told (`app.gate`) on every change
+  // and once the host has said `app.info`; it locks its own tabs. When it opens, the first screen comes up.
+  const gate = $derived(currentGate({ signedIn: true /* no sign-in yet */, caveOpen: cave.hasCave }));
+  const locked = $derived(gate !== null);
+  let wasLocked = true;
+  function sendGate() { capability('app').send('gate', gateMessage(gate)); }
+  $effect(() => {
+    const now = locked;
+    sendGate();
+    if (wasLocked && !now && screens[0]) current = screens[0].id;
+    wasLocked = now;
+  });
+  function cancelCreate() {
+    creating = false;
+    if (inApp && locked) capability('app').send('requestCaves', {}); // back to the host's Caves list
+  }
+  async function pick(id: string) {
+    const problem = id.startsWith('sample:') ? await openSample(id.slice(7)) : await openKept(id);
+    if (problem) failed = problem;
+  }
 
   function start() {
     const r = startCave(newName, newUnit);
@@ -45,7 +72,8 @@
   onMount(() => {
     const app = capability('app');
     const off = app.on((type, data) => {
-      if (type === 'showScreen') current = (data as { id: string }).id;
+      if (type === 'showScreen') { if (!locked) current = (data as { id: string }).id; }
+      else if (type === 'info') sendGate();
     });
     // A screen asked to show another: switch, and tell the host so its tab row follows.
     const offShow = onShowScreen((id) => {
@@ -65,9 +93,32 @@
 </script>
 
 <div class="phone" class:inapp={inApp}>
-  {#if !isNative()}<PhoneTabs {screens} {current} onPick={(id) => (current = id)} />{/if}
+  {#if !isNative() && !locked}<PhoneTabs {screens} {current} onPick={(id) => (current = id)} />{/if}
   <div class="screen">
-    {#if failed}<p class="err">{failed}</p>
+    {#if locked}
+      <div class="gate" data-gate={gate?.reason}>
+        <h1>Pick a cave</h1>
+        {#if failed}<p class="err" role="alert">{failed}</p>{/if}
+        {#if inApp}
+          <p>Open a cave to start. Choose one in Caves, or start a new cave.</p>
+          <button class="big go" onclick={() => capability('app').send('requestCaves', {})}>Open Caves</button>
+          <button class="big" onclick={() => { newName = ''; newMessage = ''; creating = true; }}>New cave</button>
+        {:else}
+          <p>Open a cave to start. Choose one below, or start a new cave.</p>
+          <button class="big go" onclick={() => { newName = ''; newMessage = ''; creating = true; }}>New cave</button>
+          <div class="list">
+            {#if rows.length}<h3>Kept</h3>{/if}
+            {#each rows as r (r.id)}
+              <button class="item" onclick={() => pick(r.id)}><b>{r.name}</b><small>{r.subtitle}</small></button>
+            {/each}
+            <h3>Samples</h3>
+            {#each samples as r (r.id)}
+              <button class="item" onclick={() => pick(r.id)}><b>{r.name}</b><small>{r.subtitle}</small></button>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {:else if failed}<p class="err">{failed}</p>
     {:else if Screen}<Screen />{/if}
   </div>
   {#if creating}
@@ -81,7 +132,7 @@
         </div>
         {#if newMessage}<p class="err" role="alert">{newMessage}</p>{/if}
         <div class="row">
-          <button onclick={() => (creating = false)}>Cancel</button>
+          <button onclick={cancelCreate}>Cancel</button>
           <button class="go" onclick={start}>Start the cave</button>
         </div>
       </div>
@@ -102,5 +153,14 @@
   .row button { font: inherit; font-size: 17px; min-height: 48px; padding: 0 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); }
   .row button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
   .screen { flex: 1; min-height: 0; position: relative; }
+  .gate { position: absolute; inset: 0; overflow-y: auto; touch-action: pan-y; padding: 24px 20px; display: flex; flex-direction: column; gap: 12px; color: var(--text); }
+  .gate h1 { margin: 0; font-size: 28px; }
+  .gate p { margin: 0 0 8px; font-size: 17px; color: var(--muted, var(--text)); }
+  .gate h3 { margin: 12px 0 0; font-size: 13px; text-transform: uppercase; opacity: 0.7; }
+  .gate .list { display: flex; flex-direction: column; gap: 8px; }
+  .big, .item { font: inherit; font-size: 18px; min-height: 56px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); color: var(--text); padding: 0 16px; }
+  .big.go { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .item { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 8px 16px; text-align: left; }
+  .item small { opacity: 0.7; }
   .err { color: var(--danger); margin: 16px; }
 </style>

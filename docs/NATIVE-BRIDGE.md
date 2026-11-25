@@ -27,6 +27,14 @@ One JSON envelope each way. The host app (Swift or Kotlin) and the web app both 
 - native → web event `showScreen` `{id}`
 - web → native event `screenChanged` `{id}`: sent when the web switches screens by itself (a tap on the Survey status
   pill opens `settings`), so the host's tab row can highlight it. Not sent in reply to `showScreen`.
+- web → native event `gate` `{locked:boolean, reason?:"login"|"cave", message?:string}`: the web is blocked until the
+  person does one thing (`reason`; ordered `login` then `cave`, first that holds wins; only `cave` exists today).
+  Sent whenever the state changes and once after `info`. While `locked` the host shows its Caves list with `message`
+  as a banner, dims and disables every other tab, ignores `screenChanged`, and keeps "New cave" enabled. When
+  `locked:false` arrives the host leaves Caves and selects the first web screen (the web switches to it as well).
+  The web renders only its own "Pick a cave" view while locked. The check list lives in `apps/web/src/lib/gates.ts`.
+- web → native event `requestCaves` `{}`: show the host's Caves list (the web's "Open Caves" button, and cancelling
+  the New cave dialog while locked).
 
 ### `screens`
 - web → native `list` `[{id,title,icon}]` (the tabs the web offers, in order). `icon` is an SF-Symbol-style
