@@ -1,6 +1,8 @@
 package app.cavecad.android
 
+import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.os.Build
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -21,6 +23,25 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pal: Palette
     private val bridge = Bridge()
     private val model = ShellModel()
+
+    private var permissionDone: ((Boolean) -> Unit)? = null
+
+    private val blePermissions = object : BlePermissions {
+        private val needed get() = BlePermissions.needed(Build.VERSION.SDK_INT)
+        override fun granted() = needed.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        override fun request(done: (Boolean) -> Unit) {
+            permissionDone?.invoke(false) // a newer ask supersedes an unanswered one
+            permissionDone = done
+            requestPermissions(needed, REQUEST_BLE)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_BLE) return
+        val done = permissionDone; permissionDone = null
+        done?.invoke(grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED })
+    }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -63,6 +84,7 @@ class MainActivity : AppCompatActivity() {
 
         bridge.register(ScreensCapability(model))
         bridge.register(ShelfCapability(model))
+        bridge.register(BleCapability(this, blePermissions))
         model.emit = { ns, type, data -> bridge.emit(ns, type, data) }
         model.onChange = { render() }
         bridge.onPageLoaded = { WebHost.announce(bridge) }
@@ -108,4 +130,6 @@ class MainActivity : AppCompatActivity() {
         web.destroy()
         super.onDestroy()
     }
+
+    companion object { private const val REQUEST_BLE = 4242 }
 }

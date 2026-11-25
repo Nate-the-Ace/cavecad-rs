@@ -16,6 +16,7 @@
   import { survey } from '../lib/survey.svelte';
   import { nextStep } from '../lib/survey';
   import { webBluetoothAvailable } from '../lib/instrument/webble';
+  import { isNative } from '../lib/native';
 
   let ready = $state(false);
   let showCapture = $state(false);
@@ -71,7 +72,8 @@
 
   const units = $derived(cave.units);
   const linked = $derived(survey.status === 'connected' || survey.status === 'lost');
-  const noBluetooth = $derived(!webBluetoothAvailable());
+  // Inside the iPhone/Android app the radio is the host app's (native bridge), not Web Bluetooth.
+  const noBluetooth = $derived(!webBluetoothAvailable() && !isNative());
   const dist = (m: number) => formatLength(m, units, 2);
 
   function onKey(e: KeyboardEvent) {
