@@ -2,5 +2,8 @@
 import SwiftUI
 
 struct RootView: View {
-    var body: some View { Text("CaveCAD").font(.largeTitle) }
+    @State private var bridge = Bridge()
+    var body: some View {
+        WebHost(bridge: bridge).ignoresSafeArea()
+    }
 }

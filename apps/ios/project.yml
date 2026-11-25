@@ -41,6 +41,10 @@ targets:
       - { path: ../native-contract/fixtures, type: folder, buildPhase: resources }
     dependencies:
       - target: CaveCAD
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.cavecad.ios.tests
 schemes:
   CaveCAD:
     build: { targets: { CaveCAD: all } }
