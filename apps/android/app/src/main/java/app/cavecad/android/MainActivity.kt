@@ -84,6 +84,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         bridge.register(ScreensCapability(model))
+        bridge.register(AppCapability(model))
         bridge.register(ShelfCapability(model))
         ble = BleCapability(this, blePermissions)
         bridge.register(ble)
@@ -105,8 +106,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun render() {
         tabRow.removeAllViews()
-        model.all.forEach { t -> tabRow.addView(chip(t.title, !model.showingCaves && model.selected == t.id) { model.select(t.id) }) }
         tabRow.addView(chip("Caves", model.showingCaves) { model.showCaves() })
+        model.all.forEach { t -> tabRow.addView(chip(t.title, !model.showingCaves && model.selected == t.id) { model.select(t.id) }) }
         caves.refresh()
         caves.visibility = if (model.showingCaves) View.VISIBLE else View.GONE
     }

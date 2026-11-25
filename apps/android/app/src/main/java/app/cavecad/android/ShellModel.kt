@@ -23,10 +23,12 @@ class ShellModel {
     val tabs: List<Tab> get() = all
 
     fun setScreens(list: List<JSONObject>) {
-        all = list.mapNotNull {
+        val web = list.mapNotNull {
             val id = it.optString("id", ""); val title = it.optString("title", "")
             if (id.isEmpty() || title.isEmpty()) null else Tab(id, title, it.optString("icon", "more"))
         }
+        // Caves is the native tab at the far left; Settings is pinned to the far right whatever order the web lists.
+        all = web.filter { it.id != "settings" } + web.filter { it.id == "settings" }
         if (selected.isEmpty() || all.none { it.id == selected }) all.firstOrNull()?.let { select(it.id) }
         onChange()
     }
@@ -44,6 +46,14 @@ class ShellModel {
         selected = id
         showingCaves = false
         emit("app", "showScreen", mapOf("id" to id))
+        onChange()
+    }
+
+    /** The web switched screens by itself: follow it without telling it back. */
+    fun selectFromWeb(id: String) {
+        if (all.none { it.id == id }) return
+        selected = id
+        showingCaves = false
         onChange()
     }
 

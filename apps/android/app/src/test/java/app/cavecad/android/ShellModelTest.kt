@@ -54,4 +54,61 @@ class ShellModelTest {
         assertEquals("survey", m.selected)
         assertEquals("sample:pitfall", m.samples.single().id)
     }
+
+    @Test fun selectFromWebDoesNotEmitAndClosesCaves() {
+        val m = ShellModel()
+        var emitted = 0; var changed = 0
+        m.emit = { _, _, _ -> emitted++ }
+        m.setScreens(screens(3))
+        emitted = 0
+        m.onChange = { changed++ }
+        m.showCaves(); changed = 0
+        m.selectFromWeb("s3")
+        assertEquals("s3", m.selected)
+        assertFalse(m.showingCaves)
+        assertEquals(0, emitted)
+        assertEquals(1, changed)
+    }
+
+    @Test fun selectFromWebIgnoresUnknownIds() {
+        val m = ShellModel(); m.setScreens(screens(2))
+        m.selectFromWeb("nope")
+        assertEquals("s1", m.selected)
+    }
+
+    @Test fun appCapabilityRoutesScreenChanged() {
+        val m = ShellModel(); val b = Bridge(); val sent = ArrayList<String>()
+        b.mainPost = { it.run() }; b.outbox = { sent.add(it) }
+        var emitted = 0
+        m.emit = { _, _, _ -> emitted++ }
+        m.setScreens(screens(3)); emitted = 0
+        b.register(AppCapability(m))
+        b.receive("""{"ns":"app","type":"screenChanged","data":{"id":"s2"}}""")
+        assertEquals("s2", m.selected)
+        assertEquals(0, emitted)
+        assertTrue(sent.isEmpty())
+        b.receive("""{"ns":"app","type":"screenChanged","data":{"id":"zzz"}}""")
+        assertEquals("s2", m.selected)
+    }
+
+    @Test fun settingsIsPinnedLast() {
+        val m = ShellModel()
+        m.setScreens(listOf("settings", "survey", "extra", "sketch").map { JSONObject().put("id", it).put("title", it) })
+        assertEquals(listOf("survey", "extra", "sketch", "settings"), m.tabs.map { it.id })
+    }
+
+    @Test fun startupSelectionIsFirstWebScreenNotSettingsOrCaves() {
+        val m = ShellModel()
+        m.setScreens(listOf("settings", "survey").map { JSONObject().put("id", it).put("title", it) })
+        assertEquals("survey", m.selected)
+        assertFalse(m.showingCaves)
+    }
+
+    @Test fun cavesIsNativeAndShowsTheListWhenSelected() {
+        val m = ShellModel(); m.setScreens(screens(2))
+        assertTrue(m.tabs.none { it.id == "caves" })
+        m.showCaves()
+        assertTrue(m.showingCaves)
+        assertEquals("s1", m.selected)
+    }
 }
