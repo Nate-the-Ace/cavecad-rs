@@ -18,7 +18,7 @@
   onMount(() => { loadEngine().then(() => (all = engine.symbols())); });
   const groups = $derived(paletteGroups(all, query, symbolFavorites.keys));
 
-  // Long-press (500ms, finger still) on a tile toggles its favourite. Any movement, lift or cancel (the browser
+  // Long-press (500ms, finger still) on a tile toggles its favorite. Any movement, lift or cancel (the browser
   // cancels the pointer when a scroll starts) aborts it, so scrolling and plain taps are unaffected; the click
   // that follows a completed long-press is swallowed so it does not also arm the symbol.
   let pressTimer: ReturnType<typeof setTimeout> | undefined;
@@ -70,7 +70,7 @@
               <canvas use:thumb={s} aria-hidden="true"></canvas>
               <span>{s.name}{#if s.set !== 'nss'} <small>{s.set.toUpperCase()}</small>{/if}</span>
             </button>
-            <button class="star" class:on={isFavorite(s.key)} aria-pressed={isFavorite(s.key)} aria-label={isFavorite(s.key) ? `Unfavourite ${s.name}` : `Favourite ${s.name}`} onclick={(e) => { e.stopPropagation(); toggleFavorite(s.key); }}>
+            <button class="star" class:on={isFavorite(s.key)} aria-pressed={isFavorite(s.key)} aria-label={isFavorite(s.key) ? `Unfavorite ${s.name}` : `Favourite ${s.name}`} onclick={(e) => { e.stopPropagation(); toggleFavorite(s.key); }}>
               <Star size={14} fill={isFavorite(s.key) ? 'currentColor' : 'none'} />
             </button>
           </div>

@@ -19,7 +19,7 @@
     symbols = engine.symbols();
   });
   const armed = $derived(cave.tool.startsWith('sym-') ? symbols.find((s) => s.key === cave.tool) : undefined);
-  // Up to the first six favourites as one-tap chips under the row.
+  // Up to the first six favorites as one-tap chips under the row.
   const chips = $derived(favoriteItems(symbols, symbolFavorites.keys).slice(0, 6));
   const value = $derived(cave.tool === '' ? '' : cave.tool.startsWith('sym-') ? SYM : cave.tool);
 

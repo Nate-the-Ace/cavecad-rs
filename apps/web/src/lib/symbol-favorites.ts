@@ -1,5 +1,5 @@
-// Pure helpers for the user's favourite symbols (no Svelte, no storage), so they can be tested under plain node.
-// A favourite list is an ordered array of symbol keys, oldest favourite first.
+// Pure helpers for the user's favorite symbols (no Svelte, no storage), so they can be tested under plain node.
+// A favorite list is an ordered array of symbol keys, oldest favorite first.
 
 export const FAVORITES_KEY = 'cavecad.symbols.favorites.v1';
 
@@ -25,7 +25,7 @@ export function toggleKey(keys: readonly string[], key: string): string[] {
 }
 
 /**
- * The favourites that exist in `all`, in favourited order. Keys with no symbol (removed in a newer build) are
+ * The favorites that exist in `all`, in favorited order. Keys with no symbol (removed in a newer build) are
  * skipped here, but toggleKey never drops them from the stored list.
  */
 export function favoriteItems<T extends { key: string }>(all: readonly T[], keys: readonly string[]): T[] {
@@ -37,7 +37,7 @@ export function favoriteItems<T extends { key: string }>(all: readonly T[], keys
 
 // Collapsed palette sections, also a per-device preference. `null` means the user has not touched any section yet.
 export const COLLAPSED_KEY = 'cavecad.symbols.collapsed.v1';
-export const FAVORITES_SECTION = 'Favourites';
+export const FAVORITES_SECTION = 'Favorites';
 
 /** Stored text to a list of collapsed section names; null when nothing valid is stored (never touched). */
 export function parseCollapsed(text: string | null | undefined): string[] | null {
@@ -52,7 +52,7 @@ export function parseCollapsed(text: string | null | undefined): string[] | null
 
 /**
  * Whether a section is collapsed. While searching, everything shows expanded. Untouched (null) state: nothing is
- * collapsed on desktop; on the phone every section except Favourites is.
+ * collapsed on desktop; on the phone every section except Favorites is.
  */
 export function isCollapsed(stored: readonly string[] | null, name: string, phone: boolean, searching: boolean): boolean {
   if (searching) return false;

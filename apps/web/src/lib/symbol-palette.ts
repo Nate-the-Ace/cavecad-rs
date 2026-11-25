@@ -50,11 +50,11 @@ export function thumb(canvas: HTMLCanvasElement, def: SymbolDef) {
 }
 
 /**
- * The palette's sections: a "Favourites" section first (the favourites that match the search, in the order the
- * user favourited them; omitted when none do), then the usual categories. A favourite also stays in its category.
+ * The palette's sections: a "Favorites" section first (the favorites that match the search, in the order the
+ * user favorited them; omitted when none do), then the usual categories. A favorite also stays in its category.
  */
 export function paletteGroups(all: SymbolDef[], query: string, favoriteKeys: readonly string[]): SymbolGroup[] {
   const groups = groupSymbols(filterSymbols(all, query));
   const fav = filterSymbols(favoriteItems(all, favoriteKeys), query);
-  return fav.length ? [{ name: 'Favourites', items: fav }, ...groups] : groups;
+  return fav.length ? [{ name: 'Favorites', items: fav }, ...groups] : groups;
 }

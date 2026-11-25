@@ -1,6 +1,6 @@
-// The user's favourite symbols as a small reactive store. This is a per-device preference kept in localStorage
+// The user's favorite symbols as a small reactive store. This is a per-device preference kept in localStorage
 // (it travels with the WebView's web storage in the native apps). It is deliberately NOT stored in the cave
-// file: favourites are the user's preference, not survey data.
+// file: favorites are the user's preference, not survey data.
 import { COLLAPSED_KEY, FAVORITES_KEY, isCollapsed, parseCollapsed, parseFavorites, serializeFavorites, toggleCollapsed, toggleKey } from './symbol-favorites';
 
 function load(): string[] {
