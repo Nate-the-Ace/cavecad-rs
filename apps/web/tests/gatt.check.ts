@@ -77,7 +77,7 @@ function rig(device: GattDevice | Error | null, available: string | null = null,
   return { statuses, readings, inst: new GattInstrument(transport, catalog, ev, { mode: 'auto', retryWaits }) };
 }
 
-const tx = new FakeChar(STUB_TX, ['write', 'writeNoResponse']);
+const tx = new FakeChar(STUB_TX, ['write']);
 const rx = new FakeChar(STUB_RX, ['notify']);
 const dev = new FakeDevice('STUB-1', [new FakeService(STUB_SVC, [tx, rx])]);
 const a = rig(dev);

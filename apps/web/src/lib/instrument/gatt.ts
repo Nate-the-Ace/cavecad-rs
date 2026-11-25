@@ -177,7 +177,7 @@ export class GattInstrument implements Instrument {
       const c = this.writer;
       if (!c) return;
       try {
-        await c.write(data, this.withResponse || !c.props.includes('writeNoResponse'));
+        await c.write(data, this.withResponse); // a transport falls back to "with response" itself when the characteristic cannot do without
       } catch {
         /* nothing to do: see above */
       }

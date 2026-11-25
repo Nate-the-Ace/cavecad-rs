@@ -824,7 +824,7 @@ export class GattInstrument implements Instrument {
       const c = this.writer;
       if (!c) return;
       try {
-        await c.write(data, this.withResponse || !c.props.includes('writeNoResponse'));
+        await c.write(data, this.withResponse); // a transport falls back to "with response" itself when the characteristic cannot do without
       } catch {
         /* nothing to do: see above */
       }
@@ -3036,7 +3036,8 @@ final class BleCapability: NSObject, BridgeCapability, CBCentralManagerDelegate,
     private func write(_ call: Call) {
         withChar(call) { p, c in
             let data = BleUuid.data(hex: call.data["hex"] as? String ?? "")
-            if call.data["response"] as? Bool ?? false {
+            // Without response only if the characteristic can; otherwise fall back to with response (the core asks for "without" by default).
+            if (call.data["response"] as? Bool ?? false) || !c.properties.contains(.writeWithoutResponse) {
                 writeCall[key(p, c)] = call
                 p.writeValue(data, for: c, type: .withResponse)
             } else {
