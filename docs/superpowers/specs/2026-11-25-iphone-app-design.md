@@ -36,7 +36,7 @@ in it, so the engine keeps building for the browser). It bundles the built `apps
 app works with no signal (this also settles the open offline-loading question for the phone).
 
 ```
-SwiftUI shell ── tab bar, caves shelf, document picker, haptics, keep-awake
+SwiftUI shell ── top tab row, caves shelf, document picker, haptics, keep-awake
    │  Bridge.swift  ⇄  lib/native.ts      (typed messages, one file each side)
    ▼
 WKWebView ── apps/web in `?shell=app` mode: ONE panel full-screen, engine + cave state
@@ -58,7 +58,7 @@ own CSS behind a `.phone` class.
 
 ### Screens
 
-Bottom tab bar: **Survey · Sketch · Notebook · Caves**.
+Top tab row (Nathan, 2026-11-25: all functions as tabs along the top, with each screen's own controls as a second row of the same kind directly beneath; no bottom bar): **Survey · Sketch · Notebook · Caves**.
 
 - **Survey**: the existing `SurveyPanel` (Take shot, Undo last shot, Next station, L R U D, the
   session's shot list). Connect X1 calls native.
@@ -131,7 +131,7 @@ Four extension points, each a small typed interface and a registry (the existing
      new module plus a registry line, with golden/frame tests.
    - A "capture" plugin (any device, hex log) stays as the fallback for unknown protocols.
 2. **Screen plugin.** A tab is `ScreenPlugin { id, title, icon, component, phone: boolean, order }`
-   in a `SCREENS` registry. The native tab bar is built from the list the web sends at start-up
+   in a `SCREENS` registry. The native top tab row is built from the list the web sends at start-up
    (`showPanel` / `screens` message), so adding a tab (Stations, Scans, Sketch tools) is one web
    entry, no Swift edit. Overflow beyond five tabs goes under a **More** tab automatically.
 3. **Bridge capability plugin.** Each native ability is a capability module with its own message
@@ -167,7 +167,7 @@ Android test device runs **Android 10 (API 29)**.
   phone shell mode (`?shell=app`, platform-neutral), the screen/instrument/tool registries, the
   instrument decoders and the `GattInstrument` layer. The web side never says "iOS": it asks
   `native.platform()` (`'ios' | 'android'`) only to pick wording and safe-area handling.
-- **Per platform (thin):** the host app (tab bar, caves list), the bundle loader, the BLE capability,
+- **Per platform (thin):** the host app (tab row, caves list), the bundle loader, the BLE capability,
   haptics, keep-awake, files. iOS: SwiftUI + `WKWebView` + CoreBluetooth. Android: Kotlin + Jetpack
   Compose + `WebView` + `android.bluetooth.le`, built the same way later.
 - **One contract** (`docs/NATIVE-BRIDGE.md` plus `apps/native-contract/fixtures/*.json`): the message
@@ -200,7 +200,7 @@ Android test device runs **Android 10 (API 29)**.
 1. **Shell**: `apps/ios` project, bundle loading, bridge skeleton **with the capability registry**,
    `?shell=app` mode and the `SCREENS` registry, safe areas, Sketch panel running full-screen on the
    iPhone simulator.
-2. **Navigation**: tab bar built from `SCREENS`, native Caves list, open/new/forget, undo/redo and
+2. **Navigation**: top tab row built from `SCREENS`, native Caves list, open/new/forget, undo/redo and
    tool strip, command options as a bottom sheet.
 3. **Survey + BLE**: `InstrumentPlugin` interface and registry, the X1 as the first plugin, `ble`
    capability with `NativeBle` transport, Survey panel in phone sizing, X1 connect/reconnect,

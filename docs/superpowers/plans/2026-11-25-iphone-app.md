@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers-extended-cc:subagent-driven-development (recommended) or superpowers-extended-cc:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A SwiftUI iPhone app that runs CaveCAD's existing Survey, Sketch and Notebook panels full-screen in a `WKWebView`, with a native tab bar, caves list and CoreBluetooth link to the Cavway X1, built on a platform-neutral bridge so an Android app can reuse everything but the thin native layer.
+**Goal:** A SwiftUI iPhone app that runs CaveCAD's existing Survey, Sketch and Notebook panels full-screen in a `WKWebView`, with a native TOP tab row (all functions as tabs along the top, Nathan 2026-11-25), caves list and CoreBluetooth link to the Cavway X1, built on a platform-neutral bridge so an Android app can reuse everything but the thin native layer.
 
 **Architecture:** One engine and one cave state live in the webview (`apps/web`, new `?shell=app` mode mounts one panel). Native (`apps/ios`) owns chrome and hardware and talks to the web over a typed JSON bridge defined once in `docs/NATIVE-BRIDGE.md` with replayable fixtures. Extension points are four registries (instrument, screen, bridge capability, tool). Instruments become plugins on a transport-neutral GATT layer that Web Bluetooth and the native bridge both implement.
 
@@ -2522,9 +2522,9 @@ git commit -m "ios: Bridge with capability registry, replaying the shared contra
 
 ---
 
-### Task 13: Native tab bar from the web's screen list, plus the Caves tab
+### Task 13: Native TOP tab row from the web's screen list, plus the Caves tab
 
-**Goal:** A SwiftUI tab bar built from whatever screens the web reports (no hard-coded tabs), and a native Caves list backed by the web shelf.
+**Goal:** A SwiftUI tab row ALONG THE TOP (under the status bar; horizontally scrolling when it does not fit; no bottom bar, so the canvas gets the whole height) built from whatever screens the web reports (no hard-coded tabs), and a native Caves list backed by the web shelf.
 
 **Files:**
 - Create: `apps/ios/CaveCAD/ShellModel.swift`, `ScreensCapability.swift`, `ShelfCapability.swift`, `AppCapability.swift`
@@ -2535,8 +2535,8 @@ git commit -m "ios: Bridge with capability registry, replaying the shared contra
 
 **Acceptance Criteria:**
 - [ ] Given `screens.list [{id:"survey",title:"Survey",icon:"survey"},…]` the model exposes those tabs in order; selecting one emits `app.showScreen {id}`.
-- [ ] More than 5 screens: the first 4 are tabs and the rest sit under **More**.
-- [ ] The **Caves** tab (native, always present, last before More) lists the caves from `shelf.list`; tapping a row emits `shelf.openCave {id}` then switches to the first screen; swipe-delete asks to confirm then emits `shelf.forgetCave`; a **New cave** button emits `shelf.newCave`.
+- [ ] Every screen is a tab in the top row (it scrolls sideways when there are many); there is no bottom bar and no overflow menu.
+- [ ] The **Caves** tab (native, always present, last in the row) lists the caves from `shelf.list`; tapping a row emits `shelf.openCave {id}` then switches to the first screen; swipe-delete asks to confirm then emits `shelf.forgetCave`; a **New cave** button emits `shelf.newCave`.
 - [ ] The web's `native-shelf.ts` maps `ShelfRecord[]` to `{id,name,subtitle,favorite,openNow}` (pure, tested) and answers the three commands through `openKept`, `forgetCave` and the existing New Cave flow.
 
 **Verify:** `cd apps/ios && xcodebuild test … | tail -3` → `** TEST SUCCEEDED **`; `cd apps/web && npm run test:screens` (extended with the shelf mapping) → exit 0; simulator screenshot shows tabs.
@@ -2592,14 +2592,12 @@ final class ShellModelTests: XCTestCase {
         let m = ShellModel()
         m.setScreens(screens(3))
         XCTAssertEqual(m.tabs.map(\.id), ["s1", "s2", "s3"])
-        XCTAssertEqual(m.overflow.count, 0)
     }
 
-    func testOverflowAfterFour() {
+    func testEveryScreenIsATab() {
         let m = ShellModel()
-        m.setScreens(screens(6))
-        XCTAssertEqual(m.tabs.count, 4)
-        XCTAssertEqual(m.overflow.map(\.id), ["s5", "s6"])
+        m.setScreens(screens(8))
+        XCTAssertEqual(m.tabs.count, 8)
     }
 
     func testSelectingEmitsShowScreen() {
@@ -2642,9 +2640,8 @@ final class ShellModel {
     /// How the model tells the web something (set by the app to `bridge.emit`).
     var emit: (String, String, Any) -> Void = { _, _, _ in }
 
-    /// At most four tabs fit; the rest go under More.
-    var tabs: [Tab] { all.count <= 5 ? all : Array(all.prefix(4)) }
-    var overflow: [Tab] { all.count <= 5 ? [] : Array(all.dropFirst(4)) }
+    /// The top row scrolls, so every screen is a tab.
+    var tabs: [Tab] { all }
 
     func setScreens(_ list: [[String: Any]]) {
         all = list.compactMap {
@@ -2711,11 +2708,11 @@ struct RootView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            tabBar
             ZStack {
-                WebHost(bridge: bridge).ignoresSafeArea(edges: .top)
+                WebHost(bridge: bridge).ignoresSafeArea(edges: .bottom)
                 if model.showingCaves { CavesView(model: model, bridge: bridge).background(.background) }
             }
-            tabBar
         }
         .task {
             bridge.register(ScreensCapability(model: model))
@@ -2724,28 +2721,31 @@ struct RootView: View {
         }
     }
 
+    /// All functions as one tab row along the top: the web's screens, then Caves.
+    /// It scrolls sideways when it does not fit, so no screen is ever hidden behind a menu unless there are very many.
     private var tabBar: some View {
-        HStack {
-            ForEach(model.tabs) { t in
-                tabButton(t.title, symbol(t.icon), on: !model.showingCaves && model.selected == t.id) { model.select(t.id) }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(model.all) { t in
+                    tabChip(t.title, symbol(t.icon), on: !model.showingCaves && model.selected == t.id) { model.select(t.id) }
+                }
+                tabChip("Caves", "folder", on: model.showingCaves) { model.showingCaves = true }
             }
-            tabButton("Caves", "folder", on: model.showingCaves) { model.showingCaves = true }
-            if !model.overflow.isEmpty {
-                Menu {
-                    ForEach(model.overflow) { t in Button(t.title) { model.select(t.id) } }
-                } label: { tabLabel("More", "ellipsis.circle", on: false) }
-            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
         }
-        .frame(maxWidth: .infinity).padding(.top, 6).background(.bar)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
     }
 
-    private func tabButton(_ title: String, _ sf: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) { tabLabel(title, sf, on: on) }.frame(maxWidth: .infinity)
+    private func tabChip(_ title: String, _ sf: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) { Image(systemName: sf); Text(title).font(.subheadline.weight(on ? .semibold : .regular)) }
+                .padding(.horizontal, 14).frame(minHeight: 44)
+                .background(on ? Color.accentColor : Color.secondary.opacity(0.15), in: Capsule())
+                .foregroundStyle(on ? Color.white : Color.primary)
+        }
     }
-    private func tabLabel(_ title: String, _ sf: String, on: Bool) -> some View {
-        VStack(spacing: 2) { Image(systemName: sf).font(.title3); Text(title).font(.caption2) }
-            .foregroundStyle(on ? Color.accentColor : .secondary).frame(minHeight: 44)
-    }
+
     /// The web's semantic icon names mapped to SF Symbols (the one place that knows them).
     private func symbol(_ icon: String) -> String {
         ["survey": "ruler", "sketch": "scribble", "notebook": "book", "caves": "folder"][icon] ?? "square.grid.2x2"
