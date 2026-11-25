@@ -102,4 +102,78 @@ final class ShellModelTests: XCTestCase {
         XCTAssertTrue(m.showingCaves)
         XCTAssertEqual(m.selected, "s1")
     }
+
+    // MARK: gate
+
+    func testLockedForcesCavesAndBlocksSelect() {
+        let m = ShellModel()
+        m.setScreens(screens(3))
+        var emitted = 0
+        m.emit = { _, _, _ in emitted += 1 }
+        m.setGate(locked: true, message: "Pick or start a cave to continue")
+        XCTAssertTrue(m.locked)
+        XCTAssertTrue(m.showingCaves)
+        XCTAssertEqual(m.gate.message, "Pick or start a cave to continue")
+        m.select("s3")
+        XCTAssertEqual(m.selected, "s1")
+        XCTAssertEqual(emitted, 0)
+        m.selectFromWeb("s2")
+        XCTAssertEqual(m.selected, "s1")
+        XCTAssertTrue(m.showingCaves)
+    }
+
+    func testUnlockLeavesCavesAndSelectsFirstScreen() {
+        let m = ShellModel()
+        m.setScreens(screens(3))
+        var shown: [String] = []
+        m.emit = { if $1 == "showScreen", let d = $2 as? [String: String] { shown.append(d["id"] ?? "") } }
+        m.setGate(locked: true, message: "x")
+        m.setGate(locked: false, message: nil)
+        XCTAssertFalse(m.locked)
+        XCTAssertFalse(m.showingCaves)
+        XCTAssertEqual(m.selected, "s1")
+        XCTAssertEqual(shown, ["s1"])
+        m.select("s3")
+        XCTAssertEqual(m.selected, "s3")
+    }
+
+    func testRequestCavesShowsTheList() {
+        let m = ShellModel()
+        m.setScreens(screens(2))
+        m.requestCaves()
+        XCTAssertTrue(m.showingCaves)
+    }
+
+    func testGateAndRequestCavesComeFromTheAppCapability() {
+        let m = ShellModel()
+        let bridge = Bridge()
+        bridge.outbox = { _ in }
+        m.setScreens(screens(2))
+        bridge.register(AppCapability(model: m))
+        bridge.receive(#"{"ns":"app","type":"gate","data":{"locked":true,"reason":"cave","message":"Pick"}}"#)
+        XCTAssertTrue(m.locked)
+        XCTAssertTrue(m.showingCaves)
+        bridge.receive(#"{"ns":"app","type":"gate","data":{"locked":false}}"#)
+        XCTAssertFalse(m.showingCaves)
+        m.select("s2")
+        m.setGate(locked: true, message: nil)
+        m.showingCaves = false
+        bridge.receive(#"{"ns":"app","type":"requestCaves","data":{}}"#)
+        XCTAssertTrue(m.showingCaves)
+    }
+
+    func testNewCaveWhileLockedShowsTheWebDialogAndOpenWaitsForTheGate() {
+        let m = ShellModel()
+        m.setScreens(screens(2))
+        var sent: [String] = []
+        m.emit = { ns, t, _ in sent.append("\(ns).\(t)") }
+        m.setGate(locked: true, message: "x")
+        m.openCave("c1")
+        XCTAssertTrue(m.showingCaves)
+        m.startNewCave()
+        XCTAssertFalse(m.showingCaves)
+        XCTAssertEqual(sent, ["shelf.openCave", "shelf.newCave"])
+        m.requestCaves()
+        XCTAssertTrue(m.showingCaves)
+    }
 }

@@ -46,7 +46,7 @@ struct RootView: View {
             HStack(spacing: 4) {
                 tabChip("Caves", "folder", on: model.showingCaves) { model.showingCaves = true }
                 ForEach(model.all) { t in
-                    tabChip(t.title, symbol(t.icon), on: !model.showingCaves && model.selected == t.id) { model.select(t.id) }
+                    tabChip(t.title, symbol(t.icon), on: !model.showingCaves && model.selected == t.id, enabled: !model.locked) { model.select(t.id) }
                 }
             }
             .padding(.horizontal, 8).padding(.vertical, 6)
@@ -55,13 +55,15 @@ struct RootView: View {
         .overlay(alignment: .bottom) { Divider() }
     }
 
-    private func tabChip(_ title: String, _ sf: String, on: Bool, action: @escaping () -> Void) -> some View {
+    private func tabChip(_ title: String, _ sf: String, on: Bool, enabled: Bool = true, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 5) { Image(systemName: sf); Text(title).font(.subheadline.weight(on ? .semibold : .regular)) }
                 .padding(.horizontal, 9).frame(minHeight: 44)
                 .background(on ? Color.accentColor : Color.secondary.opacity(0.15), in: Capsule())
                 .foregroundStyle(on ? Color.white : Color.primary)
         }
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.4)
     }
 
     /// The web's semantic icon names mapped to SF Symbols (the one place that knows them).
