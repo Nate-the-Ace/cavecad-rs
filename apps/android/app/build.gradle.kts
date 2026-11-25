@@ -19,12 +19,16 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    // The shared contract fixtures (apps/native-contract/fixtures) load as test resources.
+    sourceSets { getByName("test") { resources.srcDir("../../native-contract") } }
 }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.webkit:webkit:1.11.0")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20231013")
 }
 
 // Bundle fresh web code into assets/ on every build.

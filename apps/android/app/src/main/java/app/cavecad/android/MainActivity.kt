@@ -9,12 +9,13 @@ import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : AppCompatActivity() {
     private lateinit var web: android.webkit.WebView
+    private val bridge = Bridge()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val root = FrameLayout(this)
-        web = WebHost.create(this)
+        web = WebHost.create(this, bridge)
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
         // Keep content below the status bar and above the navigation bar (and the keyboard).
