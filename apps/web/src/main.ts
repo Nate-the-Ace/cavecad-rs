@@ -1,6 +1,7 @@
 import { mount } from 'svelte';
 import App from './App.svelte';
 import './app.css';
+import './lib/screens-default';
 import { startTheme } from './lib/theme';
 
 // A service worker from an earlier experiment would serve stale files; never keep one in dev.
