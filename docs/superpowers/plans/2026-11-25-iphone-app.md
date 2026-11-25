@@ -1941,6 +1941,8 @@ git commit -m "web: phone Sketch screen with tool strip, per-pane undo and optio
 
 **Goal:** Survey and Notebook join the tab list with phone sizing; the page says so instead of going blank when the webview engine is too old.
 
+Note: the app shell has no ribbon, so the phone Survey screen also needs its own `PhoneSurveyBar.svelte` (Connect, Simulator, Disconnect, trip choice, Backsights, Write at once) above the Survey panel.
+
 **Files:**
 - Create: `apps/web/src/components/PhoneSurvey.svelte`, `apps/web/src/components/PhoneNotebook.svelte`
 - Modify: `apps/web/src/lib/screens-default.ts`, `apps/web/src/app.css`, `apps/web/src/components/PhoneShell.svelte`
