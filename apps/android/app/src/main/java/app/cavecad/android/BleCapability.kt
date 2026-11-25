@@ -14,12 +14,16 @@ import android.bluetooth.le.BluetoothLeScanner
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -36,6 +40,12 @@ interface BlePermissions {
             if (sdk >= 31) arrayOf("android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT")
             else arrayOf("android.permission.ACCESS_FINE_LOCATION")
     }
+}
+
+/** Radio state words from `BluetoothAdapter.ACTION_STATE_CHANGED`. */
+object BleRadio {
+    /** Off, or on its way off: nothing can be scanned or kept connected any more. */
+    fun isOff(state: Int) = state == BluetoothAdapter.STATE_OFF || state == BluetoothAdapter.STATE_TURNING_OFF
 }
 
 /**
@@ -67,6 +77,29 @@ class BleCapability(
 
     private val links = HashMap<String, Link>()
 
+    /** The radio went off under us: fail a pending pick, and drop every link (pending ops fail, `disconnected` is emitted). */
+    private fun onRadioOff() {
+        val c = pickCall
+        if (c != null) {
+            pickCall = null
+            stopScan(); picker?.dismissSilently(); picker = null
+            c.fail("bluetooth-off")
+        }
+        links.values.toList().forEach { it.teardown(if (it.ready) "disconnected" else "bluetooth-off") }
+    }
+
+    private val radioReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
+            val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+            if (BleRadio.isOff(state)) main { onRadioOff() }
+        }
+    }
+
+    init {
+        ContextCompat.registerReceiver(activity, radioReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
     private fun main(r: () -> Unit) { (bridge?.mainPost ?: { x: Runnable -> handler.post(x) })(Runnable { r() }) }
 
     override fun handle(call: Call, bridge: Bridge) {
@@ -84,6 +117,7 @@ class BleCapability(
 
     /** The screen is going away: stop scanning and drop every link so no radio stays busy. */
     fun shutdown() {
+        try { activity.unregisterReceiver(radioReceiver) } catch (_: Exception) {}
         endPick(null)
         links.values.toList().forEach { it.teardown("disconnected", emitDisconnected = false) }
     }
@@ -228,15 +262,10 @@ class BleCapability(
         val noResponse = !call.data.optBoolean("response", false) &&
             c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0
         val type = if (noResponse) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-        var answered = false
-        link.queue.enqueue(BleSerialQueue.Op("write:" + charKey(c), start = {
-            val ok = link.writeChar(c, data, type)
-            // Without response there is nothing to wait for: answer once the stack has accepted it.
-            if (ok && noResponse && !answered) { answered = true; call.succeed() }
-            ok
-        }, onResult = { r ->
-            if (!answered) { answered = true; if (r.ok) call.succeed() else call.fail("write-failed") }
-        }))
+        // Without response the op completes as soon as the stack accepts the write (no callback is awaited).
+        link.queue.enqueue(BleSerialQueue.Op("write:" + charKey(c), start = { link.writeChar(c, data, type) }, onResult = { r ->
+            if (r.ok) call.succeed() else call.fail("write-failed")
+        }, completesOnStart = noResponse))
     }
 
     // MARK: one connection

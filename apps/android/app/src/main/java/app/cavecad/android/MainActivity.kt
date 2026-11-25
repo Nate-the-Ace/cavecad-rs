@@ -87,6 +87,13 @@ class MainActivity : AppCompatActivity() {
         bridge.register(ShelfCapability(model))
         ble = BleCapability(this, blePermissions)
         bridge.register(ble)
+        bridge.register(HapticsCapability(AndroidVibrate(this)))
+        bridge.register(KeepAwakeCapability { on ->
+            runOnUiThread {
+                if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        })
         model.emit = { ns, type, data -> bridge.emit(ns, type, data) }
         model.onChange = { render() }
         bridge.onPageLoaded = { WebHost.announce(bridge) }

@@ -81,4 +81,19 @@ class BleSerialQueueTest {
         q.finish("r", payload = "x")
         assertEquals("x", got)
     }
+
+    @Test fun completesOnStartOpDoesNotBlockTheNext() {
+        q.enqueue(BleSerialQueue.Op("w", { log.add("start w"); true }, { r -> log.add("result w ${r.ok}") }, completesOnStart = true))
+        q.enqueue(op("next"))
+        assertEquals(listOf("start w", "result w true", "start next"), log)
+        assertEquals(1, q.size)
+        clock.advance(10_000)
+        assertTrue(log.contains("result next timeout")) // the first one left no stale timer behind
+        assertFalse(log.contains("result w false"))
+    }
+
+    @Test fun completesOnStartStillFailsWhenRefused() {
+        q.enqueue(BleSerialQueue.Op("w", { false }, { r -> log.add("result w ${r.error}") }, completesOnStart = true))
+        assertEquals(listOf("result w start-failed"), log)
+    }
 }

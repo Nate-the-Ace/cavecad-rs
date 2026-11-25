@@ -11,8 +11,12 @@ class BleSerialQueue(
 ) {
     class Result(val ok: Boolean, val error: String? = null, val payload: Any? = null)
 
-    /** [key] identifies the operation to [finish]; [start] returns false if the stack refused it. */
-    class Op(val key: String, val start: () -> Boolean, val onResult: (Result) -> Unit)
+    /**
+     * [key] identifies the operation to [finish]; [start] returns false if the stack refused it.
+     * [completesOnStart]: once [start] returned true the operation is done at once (a write without response: some
+     * stacks never fire a callback for it), so the next one may begin without waiting.
+     */
+    class Op(val key: String, val start: () -> Boolean, val onResult: (Result) -> Unit, val completesOnStart: Boolean = false)
 
     private val waiting = ArrayDeque<Op>()
     private var current: Op? = null
@@ -54,6 +58,10 @@ class BleSerialQueue(
                 current = null
                 cancelTimer?.invoke(); cancelTimer = null
                 op.onResult(Result(false, "start-failed"))
+            } else if (started && op.completesOnStart && current === op) {
+                current = null
+                cancelTimer?.invoke(); cancelTimer = null
+                op.onResult(Result(true))
             } else return
         }
     }
