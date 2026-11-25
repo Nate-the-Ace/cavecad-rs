@@ -60,7 +60,7 @@
   {#if picking}
     <PhoneSymbols onClose={() => (picking = false)} />
   {:else if hasOptions}
-    <PhoneSheet title={toolTitle} onDone={done}><ContextOptions /></PhoneSheet>
+    <PhoneSheet title={toolTitle} compact onDone={done}><ContextOptions /></PhoneSheet>
   {/if}
 </div>
 
