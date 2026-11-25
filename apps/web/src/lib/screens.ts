@@ -19,3 +19,14 @@ export const SCREENS = new Registry<ScreenPlugin>('screens', 1);
 
 /** The screens the phone shows, in tab order. */
 export const screenList = (): ScreenPlugin[] => SCREENS.list().filter((s) => s.phone).sort((a, b) => a.order - b.order);
+
+// A screen can ask the shell to show another (a tap on the Survey status pill opens Settings). The shell owns the
+// current screen and listens here; it also tells the host (`app.screenChanged`) so the native tab row follows.
+const switchers = new Set<(id: string) => void>();
+/** Shows screen `id` (ignored when the shell is not listening or has no such screen). */
+export const showScreen = (id: string): void => { for (const f of switchers) f(id); };
+/** The shell's side: called on every `showScreen`. Returns the function that stops listening. */
+export function onShowScreen(f: (id: string) => void): () => void {
+  switchers.add(f);
+  return () => { switchers.delete(f); };
+}

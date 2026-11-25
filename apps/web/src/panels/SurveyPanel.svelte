@@ -18,13 +18,13 @@
   import { webBluetoothAvailable } from '../lib/instrument/webble';
   import { isNative } from '../lib/native';
   import PhoneSurveyBar from '../components/PhoneSurveyBar.svelte';
+  import InstrumentLog from '../components/InstrumentLog.svelte';
 
   // `compact`: the phone's single-screen layout (top row + sheet for the secondary controls, tight middle).
   // All the logic is the same; only what is rendered where differs.
   let { compact = false }: { compact?: boolean } = $props();
 
   let ready = $state(false);
-  let showCapture = $state(false);
   loadEngine().then(() => (ready = true));
 
   // Set up for the open trip (not on every edit: that would move the surveyor back to the page's end).
@@ -110,19 +110,6 @@
       <p class="idle">Nothing yet.</p>
     {/each}
   </section>
-
-  <details class="capture" bind:open={showCapture}>
-    <summary>Instrument log, and capture for an instrument that is not supported yet</summary>
-    <p class="hint">Capture connects to any Bluetooth device and logs every frame it sends. The browser can only reach services it is told about in advance: list the service UUIDs (from a Bluetooth scanner app such as nRF Connect), separated by spaces or commas.</p>
-    <label class="chk"><input type="checkbox" bind:checked={survey.anyDevice} /> Show every Bluetooth device when connecting (if the instrument is not offered by default)</label>
-    <textarea bind:value={survey.services} rows="2" placeholder="service uuids, e.g. 0000ffe0-0000-1000-8000-00805f9b34fb" aria-label="Service UUIDs to reach"></textarea>
-    <div class="row">
-      <button class="small" onclick={() => live.connect('capture')} disabled={linked}>Connect in capture mode</button>
-      <button class="small" onclick={() => navigator.clipboard?.writeText(survey.frames.join('\n'))} disabled={survey.frames.length === 0}>Copy log</button>
-      <button class="small" onclick={() => (survey.frames = [])} disabled={survey.frames.length === 0}>Clear</button>
-    </div>
-    <pre aria-label="Frames received">{survey.frames.join('\n') || 'No frames yet.'}</pre>
-  </details>
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the panel takes Space, Enter, Escape and Ctrl/Cmd+Z for the survey -->
@@ -160,7 +147,7 @@
         <div class="big"><b>{angleText(+survey.last.azimuth.toFixed(1))}°</b><small>compass</small></div>
         <div class="big"><b>{angleText(+survey.last.inclination.toFixed(1))}°</b><small>clino</small></div>
       {:else}
-        <p class="idle">{linked ? 'Waiting for a shot…' : compact ? 'Connect, or open More for the simulator.' : 'Connect an instrument in the Survey tab, or try the simulator.'}</p>
+        <p class="idle">{linked ? 'Waiting for a shot…' : compact ? 'Connect, or use Settings for the simulator.' : 'Connect an instrument in the Survey tab, or try the simulator.'}</p>
       {/if}
     </section>
 
@@ -213,7 +200,7 @@
       {/if}
     </section>
 
-    {#if !compact}{@render sheetExtra()}{/if}
+    {#if !compact}{@render sheetExtra()}<InstrumentLog />{/if}
   </div>
 
   <footer class="dock" aria-label="Actions">
@@ -239,7 +226,6 @@
   .trip { color: var(--muted); font-size: 12px; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   button { font: inherit; padding: 10px 14px; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; touch-action: manipulation; }
   button:disabled { opacity: 0.45; cursor: default; }
-  button.small { min-height: 34px; padding: 4px 10px; font-size: 13px; }
   button.go, button.shoot { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
   button.no { color: var(--danger); }
   button.shoot { font-size: 17px; font-weight: 600; min-height: 56px; width: 100%; }
@@ -261,8 +247,6 @@
   .row { display: flex; flex-wrap: wrap; gap: 8px; }
   .row button { flex: 1; }
   .where { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
-  .chk { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
-  .chk input { width: 20px; height: 20px; }
   .names { display: flex; align-items: center; gap: 8px; flex: 1 1 100%; }
   .names label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
   input.name { width: 6.5em; font: inherit; font-size: 18px; font-weight: 600; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); }
@@ -278,9 +262,6 @@
   .log .entry { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
   .log .entry span { color: var(--muted); font-variant-numeric: tabular-nums; }
   .log .entry.flag b { color: var(--warn); }
-  .capture summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 6px 0; }
-  .capture textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; padding: 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); margin: 6px 0; }
-  .capture pre { max-height: 200px; overflow: auto; font-size: 11px; background: var(--panel-2); padding: 6px; border-radius: var(--radius); margin: 8px 0 0; white-space: pre-wrap; word-break: break-all; }
   /* Compact (phone): one screen, nothing to scroll for controls. The middle is a fixed stack; the dock stays at the foot. */
   .compact { overflow: hidden; }
   .compact .scroll { overflow: hidden; padding: 8px 10px; gap: 8px; min-height: 0; }

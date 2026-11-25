@@ -1,0 +1,18 @@
+/* Shared rows for the phone Settings sections. Global on purpose: the sections are separate components. */
+.set { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; padding: 10px 12px; box-sizing: border-box; color: var(--text); }
+.set h3 { margin: 4px 0 0; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
+.set .row { display: flex; gap: 8px; align-items: center; flex: none; min-width: 0; }
+.set .row > * { flex: 1 1 0; min-width: 0; }
+.set button, .set select { font: inherit; font-size: 16px; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); cursor: pointer; touch-action: manipulation; }
+.set button:disabled { opacity: 0.45; cursor: default; }
+.set button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+.set input[type='text'], .set textarea { font: inherit; font-size: 16px; min-height: 44px; box-sizing: border-box; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); width: 100%; -webkit-user-select: text; user-select: text; }
+.set .chk { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 16px; flex: none; }
+.set .chk input { width: 24px; height: 24px; margin: 0; flex: none; }
+.set .chk small { display: block; color: var(--muted); font-size: 12px; }
+.set .note { margin: 0; color: var(--muted); font-size: 13px; }
+.set .seg { display: flex; flex: none; }
+.set .seg button { flex: 1 1 0; border-radius: 0; }
+.set .seg button + button { border-left: none; }
+.set .seg button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.set .seg button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }

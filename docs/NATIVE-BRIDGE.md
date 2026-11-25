@@ -25,10 +25,12 @@ One JSON envelope each way. The host app (Swift or Kotlin) and the web app both 
 ### `app` (always present)
 - native → web event `info` `{platform:"ios"|"android", version, safeArea:{top,right,bottom,left}}`
 - native → web event `showScreen` `{id}`
+- web → native event `screenChanged` `{id}`: sent when the web switches screens by itself (a tap on the Survey status
+  pill opens `settings`), so the host's tab row can highlight it. Not sent in reply to `showScreen`.
 
 ### `screens`
 - web → native `list` `[{id,title,icon}]` (the tabs the web offers, in order). `icon` is an SF-Symbol-style
-  semantic name from this set: `survey`, `sketch`, `notebook`, `caves`, `more`.
+  semantic name from this set: `survey`, `sketch`, `notebook`, `settings`, `caves`, `more`.
 
 ### `shelf`
 - web → native `list` `{caves:[{id,name,subtitle,favorite,openNow}], samples:[{id,name,subtitle}]}` (the caves this app keeps, and the built-in samples; sample ids are `sample:<id>`).

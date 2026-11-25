@@ -3,7 +3,7 @@
   // which (`app.showScreen`); the web tells the host which tabs exist (`screens.list`). No ribbon, no dockview.
   import { onMount } from 'svelte';
   import { capability, isNative } from '../lib/native';
-  import { screenList } from '../lib/screens';
+  import { onShowScreen, screenList } from '../lib/screens';
   import { loadEngine } from '../lib/engine';
   import PhoneTabs from './PhoneTabs.svelte';
   import { bindShelf, rowsOf, samplesOf } from '../lib/native-shelf';
@@ -47,14 +47,20 @@
     const off = app.on((type, data) => {
       if (type === 'showScreen') current = (data as { id: string }).id;
     });
+    // A screen asked to show another: switch, and tell the host so its tab row follows.
+    const offShow = onShowScreen((id) => {
+      if (!screens.some((x) => x.id === id) || id === current) return;
+      current = id;
+      app.send('screenChanged', { id });
+    });
     capability('screens').send('list', screens.map((s) => ({ id: s.id, title: s.title, icon: s.icon })));
     if (!('structuredClone' in globalThis) || typeof WebAssembly !== 'object') {
       failed = "This device's browser engine is too old for CaveCAD. Update the system web view (Android System WebView, or iOS) and try again.";
-      return off;
+      return () => { off(); offShow(); };
     }
     loadEngine().catch((e) => (failed = `Engine failed to load: ${String(e)}`));
     void loadShelf();
-    return () => { off(); bind.off(); };
+    return () => { off(); offShow(); bind.off(); };
   });
 </script>
 

@@ -94,7 +94,14 @@ export function capability(ns: string): Capability {
 
 /** `'ios'`, `'android'`, or `null` in a browser. Set by the host's `app.info` event. */
 let platformName: 'ios' | 'android' | null = null;
+let versionName = '';
 capability('app').on((type, data) => {
-  if (type === 'info') platformName = (data as { platform?: 'ios' | 'android' }).platform ?? null;
+  if (type === 'info') {
+    const d = data as { platform?: 'ios' | 'android'; version?: string };
+    platformName = d.platform ?? null;
+    versionName = d.version ?? '';
+  }
 });
 export const platform = (): 'ios' | 'android' | null => platformName;
+/** The host app's version from `app.info`, or '' outside the app (or before it has said). */
+export const appVersion = (): string => versionName;

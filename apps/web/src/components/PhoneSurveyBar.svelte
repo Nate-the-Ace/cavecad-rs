@@ -11,6 +11,7 @@
   import type { TripChoice } from '../lib/notebook';
   import * as live from '../lib/survey.svelte';
   import { survey } from '../lib/survey.svelte';
+  import { showScreen } from '../lib/screens';
 
   // `extra` is the rest of the secondary controls (the session's shots, the instrument log) that live in the sheet.
   let { extra }: { extra?: Snippet } = $props();
@@ -32,9 +33,6 @@
     });
   });
 
-  /** True while a link of this kind is up or coming up. */
-  const using = (kind: live.LinkKind) => survey.kind === kind && (survey.status === 'connected' || survey.status === 'connecting' || survey.status === 'lost');
-
   const linked = $derived(survey.status === 'connected' || survey.status === 'connecting' || survey.status === 'lost');
   const pill = $derived(
     survey.status === 'connected' ? survey.device || 'Connected'
@@ -48,7 +46,7 @@
 <!-- One 44pt row: undo/redo, what is connected, ONE connect/disconnect button, and More (the sheet below). -->
 <div class="bar">
   <span class="undo"><PanelUndo scope="notebook" label="in the notebook" /></span>
-  <span class="pill" class:on={survey.status === 'connected'} class:warn={survey.status === 'lost' || survey.status === 'error'} role="status">{pill}</span>
+  <button class="pill" class:on={survey.status === 'connected'} class:warn={survey.status === 'lost' || survey.status === 'error'} aria-label="{pill}: open connection settings" onclick={() => showScreen('settings')}>{pill}</button>
   {#if linked}
     <button class="main" onclick={live.disconnect}>Disconnect</button>
   {:else}
@@ -60,22 +58,10 @@
 {#if more}
   <PhoneSheet title="Survey" onDone={() => (more = false)}>
     <div class="sheetbody">
-      <div class="row">
-        <button class:on={using('simulator')} aria-pressed={using('simulator')} onclick={() => void live.connect('simulator')}>Simulator</button>
-        <button class:on={using('auto')} aria-pressed={using('auto')} onclick={() => void live.connect('auto')}>Connect instrument</button>
-      </div>
       <label class="trip">Trip
         <select aria-label="Trip" value={cave.trip} onchange={(e) => (cave.trip = e.currentTarget.value)}>
           {#each trips as t (t.id)}<option value={t.id}>{t.name || 'Untitled trip'}</option>{/each}
         </select>
-      </label>
-      <label class="opt">
-        <input type="checkbox" checked={survey.state.backsights} onchange={(e) => live.setBacksights(e.currentTarget.checked)} />
-        <span>Backsights</span>
-      </label>
-      <label class="opt">
-        <input type="checkbox" bind:checked={survey.auto} />
-        <span>Write at once</span>
       </label>
       {@render extra?.()}
     </div>
@@ -87,19 +73,16 @@
   .undo { display: inline-flex; gap: 2px; flex: none; }
   .undo :global(button) { min-height: 44px; min-width: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); }
   .undo :global(button:disabled) { opacity: 0.4; }
-  .pill { flex: 1 1 0; min-width: 0; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+  .pill { flex: 1 1 0; min-width: 0; min-height: 44px; background: none; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
   .pill.on { border-color: var(--accent); color: var(--text); }
   .pill.warn { border-color: var(--warn); color: var(--warn); }
+  .pill.on, .pill.warn { background: none; }
   button, select { min-height: 44px; font: inherit; font-size: 14px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); min-width: 0; }
   button { cursor: pointer; touch-action: manipulation; }
   .main { flex: none; min-width: 92px; }
   .more { flex: none; width: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
   button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
   .sheetbody { display: flex; flex-direction: column; gap: 10px; }
-  .row { display: flex; gap: 8px; }
-  .row button { flex: 1 1 0; }
   .trip { display: flex; align-items: center; gap: 10px; font-size: 14px; }
   .trip select { flex: 1 1 0; font-size: 16px; }
-  .opt { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; color: var(--text); }
-  .opt input { width: 22px; height: 22px; min-height: 0; margin: 0; }
 </style>
