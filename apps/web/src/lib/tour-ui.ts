@@ -2,8 +2,13 @@
 import { clearPick, selectIds } from './cave.svelte';
 import type { CompleteName, SetupName } from './tour';
 
-/** True for an element that is drawn on screen (position:fixed elements have no offsetParent, so ask for its boxes). */
-export const shown = (e: Element | null): e is HTMLElement => !!e && (e as HTMLElement).getClientRects().length > 0;
+/**
+ * True for an element the person can see: it has boxes (position:fixed elements have no offsetParent, so ask for those), is not
+ * `visibility:hidden`, and is not inside an `aria-hidden` or `inert` branch. The ribbon keeps an unseen, inert copy of every
+ * group to measure it; its buttons carry the same `data-tour` names and sit on top of the real ones, so they must never match.
+ */
+export const shown = (e: Element | null): e is HTMLElement =>
+  !!e && (e as HTMLElement).getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[inert], [aria-hidden="true"]');
 
 /** The element a step points at, or null when it is not on screen right now. */
 export function find(target: string): HTMLElement | null {
