@@ -31,6 +31,9 @@ export const ROOM_TEXT: Record<RoomStatus, string> = {
   error: "Sync stopped: something didn't check out",
 };
 
+/** The ring while something is being sent to the server (shown over Synced and Connecting). */
+export const UPLOAD_RING = { color: '#3b82f6', pulse: true };
+
 /** The colour of the ring round the user icon for each status, and whether it pulses (still settling). */
 export const ROOM_RING: Record<RoomStatus, { color: string; pulse: boolean }> = {
   connecting: { color: '#f0a020', pulse: true },
@@ -41,7 +44,27 @@ export const ROOM_RING: Record<RoomStatus, { color: string; pulse: boolean }> = 
 };
 
 /** `reason` says why for `error`; `info` is a one-off note shown for a while in place of the status. */
-export const room = $state({ status: '' as RoomStatus | '', reason: '', info: '', role: '' as Role | '' });
+export const room = $state({ status: '' as RoomStatus | '', reason: '', info: '', role: '' as Role | '', uploading: false });
+
+/** Sends at once (edits, scan pages) still being sent; the ring shows blue while any are, and a little after. */
+let sends = 0;
+let uploadTimer: ReturnType<typeof setTimeout> | null = null;
+function sendsChanged(delta: number) {
+  sends = Math.max(0, sends + delta);
+  if (uploadTimer) clearTimeout(uploadTimer);
+  uploadTimer = null;
+  if (sends > 0) room.uploading = true;
+  else uploadTimer = setTimeout(() => (room.uploading = false), 600); // a send of a few ms still shows as a blink of blue
+}
+/** Shows the upload ring while `job` runs. */
+export async function uploading<T>(job: () => Promise<T>): Promise<T> {
+  sendsChanged(1);
+  try {
+    return await job();
+  } finally {
+    sendsChanged(-1);
+  }
+}
 
 const BASE = (import.meta.env.VITE_ACCOUNT_BASE as string | undefined) ?? '';
 const headers = (): Record<string, string> => {
@@ -124,6 +147,7 @@ async function startClient(member: string, mine: number): Promise<void> {
     return;
   }
   waitingForDevice = '';
+  let counting = false;
   const client = new RoomClient({
     base: BASE,
     fetch: (...a) => fetch(...a),
@@ -157,6 +181,11 @@ async function startClient(member: string, mine: number): Promise<void> {
     saveQuarantine: quarantinedEntries.save,
     loadSynced: syncedHash.load,
     saveSynced: syncedHash.save,
+    onUploading: (on) => {
+      // counted once per start, so a client that was closed mid-send still takes its own away and no one else's
+      if (on && current === client && !counting) (counting = true), sendsChanged(1);
+      else if (!on && counting) (counting = false), sendsChanged(-1);
+    },
     onStatus: (s, reason) => {
       if (current !== client) return;
       room.status = s;

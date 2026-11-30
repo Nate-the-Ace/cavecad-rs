@@ -829,6 +829,25 @@ const storageOf = (id: string) => (db.prepare('SELECT storage FROM caves WHERE i
   streamMode.poll = false;
 }
 
+// U1: the user icon's ring turns blue while edits go up: the client says when sending starts and when it is all sent.
+{
+  const ue = fakeEngine();
+  ue.setRoomId(cave);
+  const us: RoomStatus[] = [];
+  const marks: boolean[] = [];
+  const uc = client(ue, laptopDev, us, { onUploading: (on) => marks.push(on) });
+  await uc.open();
+  ok(await until(() => us.includes('synced')), 'U1: synced');
+  const from = marks.length;
+  const n = rows(cave);
+  ue.add('an edit to send');
+  ok(await until(() => rows(cave) > n), 'U1: the edit reached the server');
+  const seen = marks.slice(from);
+  ok(seen[0] === true && seen.at(-1) === false, `U1: sending began and ended (${seen.join(',')})`);
+  ok(seen.every((v, i) => v === (i % 2 === 0)), `U1: never two starts or two ends in a row (${seen.join(',')})`);
+  uc.stop();
+}
+
 server.close();
 console.log(bad ? `roomclient: ${bad} failed` : 'roomclient: all ok');
 process.exit(bad ? 1 : 0);

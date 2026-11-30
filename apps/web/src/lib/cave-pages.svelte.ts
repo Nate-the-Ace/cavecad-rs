@@ -3,7 +3,7 @@
 // known by its path (the path trips link it by) and fetched the first time something shows it; this browser keeps
 // a copy of each page it fetched, by its SHA-256, so it is fetched once.
 import { engine } from './engine';
-import { isSampleCave, room, serverAccess, signedIn } from './room.svelte';
+import { isSampleCave, room, serverAccess, signedIn, uploading } from './room.svelte';
 import { cave as openCave } from './cave.svelte';
 import type { ServerAccess } from './room-client';
 import { scanKind } from './scan-tree';
@@ -118,7 +118,7 @@ export async function uploadPages(found: Map<string, File>): Promise<string[]> {
       pages.sent += 1;
     }
   };
-  await Promise.all([one(), one(), one()]);
+  await uploading(() => Promise.all([one(), one(), one()]));
   pages.total = 0;
   const said: string[] = [];
   if (failed.length) said.push(`${failed.length} page${failed.length === 1 ? '' : 's'} could not be uploaded (${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}). Add them again to retry.`);

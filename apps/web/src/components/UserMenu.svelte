@@ -12,7 +12,8 @@
   import AccountSection from './account/AccountSection.svelte';
   import AdminSection from './account/AdminSection.svelte';
   import Avatar from './Avatar.svelte';
-  import { ROOM_RING, ROOM_TEXT, room } from '../lib/room.svelte';
+  import { ROOM_RING, ROOM_TEXT, UPLOAD_RING, room } from '../lib/room.svelte';
+  import { pages } from '../lib/cave-pages.svelte';
 
   // Options: the settings sections flagged for the dock (Display, Symbols), from the same registry as the phone's Settings tab
   registerDefaultSettings();
@@ -26,8 +27,10 @@
   let root: HTMLDivElement;
 
   // how the open cave is syncing: a ring round the icon, and the words beside your name in the window
-  const ring = $derived(room.status ? ROOM_RING[room.status] : null);
-  const syncText = $derived(room.status ? ROOM_TEXT[room.status] : '');
+  // (blue while something is being sent; offline or stopped still win, since what is sent then is not arriving)
+  const sendingNow = $derived(room.uploading && room.status !== 'offline' && room.status !== 'error');
+  const ring = $derived(sendingNow ? UPLOAD_RING : room.status ? ROOM_RING[room.status] : null);
+  const syncText = $derived(sendingNow ? (pages.total ? `Uploading scans (${pages.sent} of ${pages.total})` : 'Uploading…') : room.status ? ROOM_TEXT[room.status] : '');
 
   // ---- feedback ----
   let kind = $state<FeedbackKind>('bug');
