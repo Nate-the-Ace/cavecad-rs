@@ -76,6 +76,14 @@ Live co-editing rooms need responses that stay open. Shared hosts usually cannot
    passing the address in `x-forwarded-for`: set `CLIENT_IP_HEADER` to the header it does set
    (`x-real-ip`, `cf-connecting-ip`, ...) or `socket`. Ask the host's support which one if unsure.
 
+
+**Trap (2026-11-30):** create `staging.` as a real *subdomain* with its own document root, never an alias
+(parked domain) of the main site. As an alias it shares `public_html/.htaccess` with the live app, cPanel writes
+both apps' Passenger blocks there, the last one wins for both names, and destroying one app removes both blocks.
+Fix: `uapi SubDomain addsubdomain domain=staging rootdomain=cavecad.com dir=staging.cavecad.com`, then
+`cloudlinux-selector create --json --interpreter nodejs --version 26.13.1 --app-root <dir> --domain <name> --app-uri ""
+--app-mode production --startup-file app.js` (destroy keeps the app's files). Check: one node process per app root.
+
 ## Moving the data from the old server (keep the keys, or everyone is signed out)
 
 On CT 209, stop `cavecad-server`, then copy to `~/cavecad/data/` on the host:
