@@ -5,11 +5,11 @@ import { callServer, HttpError, type Role } from './room-client';
 import { serverAccess } from './room.svelte';
 
 export type Seat = 'editor' | 'watcher';
-export type Guest = { memberId: string; name: string; email: string; seat: Seat };
+export type Guest = { memberId: string; name: string; email: string; seat: Seat; colour?: string; avatar?: string | null };
 /** Someone invited by email who has not joined yet, with the seat kept for them (owners see these). */
 export type Invited = { email: string; seat: Seat };
 export type CaveRoom = { id: string; name: string; kind: 'private' | 'shared'; guests: Guest[]; invited: Invited[] };
-export type Person = { memberId: string; name: string; email: string };
+export type Person = { memberId: string; name: string; email: string; colour?: string; avatar?: string | null };
 /** A CaveCAD member, as the guest picker lists them. */
 export type Member = { id: string; name: string; email: string };
 

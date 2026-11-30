@@ -380,7 +380,7 @@ import { planFrame } from '../lib/snap-types';
     // other people's pointers in this view
     for (const o of cursorsFor('profile', cave.run)) {
       const [ox, oy] = toScreen(o.x, o.y);
-      drawCursor(g, ox, oy, o.person?.name ?? '', o.person?.color ?? '#888888');
+      drawCursor(g, ox, oy, o.person?.name ?? '', o.person?.color ?? '#888888', o.person?.avatar ?? null);
     }
 
     g.fillStyle = c.text;

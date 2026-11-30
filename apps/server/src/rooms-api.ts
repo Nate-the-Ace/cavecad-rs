@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Db } from './db.ts';
 import { readJson, send, sendBadBody } from './http.ts';
 import * as R from './rooms.ts';
+import * as P from './presence.ts';
 import { broadcast, closeMember, listen, writeOrDrop } from './streams.ts';
 
 const STATUS: Record<string, number> = {
@@ -102,9 +103,16 @@ export async function handleRooms(db: Db, memberId: string, req: IncomingMessage
     }
     const rm = /^\/api\/caves\/([A-Za-z0-9_-]{8,64})\/rooms(?:\/([0-9a-f-]{36})(?:\/guests\/([0-9a-f-]{36}))?)?$/.exec(path);
     if (rm) return await rooms(db, memberId, req, res, method, rm[1], rm[2] ?? '', rm[3] ?? '', now);
-    const m = /^\/api\/caves\/([A-Za-z0-9_-]{8,64})\/(missing|keys|entries|stream|snapshot|label|open)$/.exec(path);
+    const m = /^\/api\/caves\/([A-Za-z0-9_-]{8,64})\/(missing|keys|entries|stream|snapshot|label|open|presence)$/.exec(path);
     if (!m) return send(res, 404, { error: 'not-found' });
     const [, cave, what] = m;
+    // Live presence: this copy is here (pointer and all, or leaving); the answer is everyone else here now.
+    if (what === 'presence' && method === 'POST') {
+      const b = await readJson(req, 64 * 1024);
+      if (b.leave === true) return P.leave(db, device, cave), send(res, 200, { ok: true });
+      const have = Array.isArray(b.have) ? (b.have as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 200) : [];
+      return send(res, 200, P.beHere(db, memberId, device, cave, P.cleanState(b.state), have, now, P.cleanEmote(b.emote)));
+    }
     if (what === 'open' && method === 'POST') {
       const b = await readJson(req, 64 * 1024 * 1024);
       R.openCave(db, memberId, cave, int(b.upTo), plain(b.snapshot, 64 * 1024 * 1024), now);

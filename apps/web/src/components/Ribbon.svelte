@@ -48,6 +48,7 @@
   import DrawingScale from './DrawingScale.svelte';
   import type { PickKind } from '../lib/cave.svelte';
   import UserMenu from './UserMenu.svelte';
+  import PresenceBar from './PresenceBar.svelte';
   import RoomStatus from './RoomStatus.svelte';
   import { isStampKind, symbolDef } from '../lib/symbols';
   import { fillLabel, isFillKind } from '../lib/fills';
@@ -358,6 +359,7 @@
       <button class="ctx" class:on={active === CONTEXT} onclick={() => (active = CONTEXT)}>{contextName}</button>
     {/if}
     <div class="account">
+      <PresenceBar />
       <RoomStatus />
       <UserMenu />
     </div>

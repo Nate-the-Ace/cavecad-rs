@@ -29,11 +29,11 @@ export type MyCave = {
 /** What a member is in a cave: an owner, or a guest whose best seat across its rooms is editor or watcher. */
 export type Access = 'owner' | Seat;
 export type Seat = 'editor' | 'watcher';
-export type Guest = { memberId: string; name: string; email: string; seat: Seat };
+export type Guest = { memberId: string; name: string; email: string; seat: Seat; colour?: string; avatar?: string | null };
 /** Someone invited by email who has not joined yet, and the seat kept for them (shown to owners only). */
 export type Invited = { email: string; seat: Seat };
 export type Room = { id: string; name: string; kind: 'private' | 'shared'; guests: Guest[]; invited: Invited[] };
-export type Person = { memberId: string; name: string; email: string };
+export type Person = { memberId: string; name: string; email: string; colour?: string; avatar?: string | null };
 export type Entry = { number: number; keyVersion: number; locked: string; authorMember: string; authorDevice: string; receivedAt: number };
 
 const fail = (code: string): never => {
@@ -323,22 +323,31 @@ export function openCave(db: Db, memberId: string, caveId: string, upTo: number,
 export function caveRooms(db: Db, memberId: string, caveId: string, now = Date.now()): { you: Access; owners: Person[]; rooms: Room[] } {
   const you = requireReader(db, memberId, caveId);
   const owners = (
-    db.prepare('SELECT m.id, m.display_name, m.email FROM cave_owners o JOIN members m ON m.id = o.member_id WHERE o.cave_id = ? ORDER BY m.created_at').all(caveId) as {
+    db.prepare('SELECT m.id, m.display_name, m.email, m.colour, m.avatar FROM cave_owners o JOIN members m ON m.id = o.member_id WHERE o.cave_id = ? ORDER BY m.created_at').all(caveId) as {
       id: string;
       display_name: string;
       email: string;
+      colour: string;
+      avatar: string | null;
     }[]
-  ).map((m) => ({ memberId: m.id, name: m.display_name, email: m.email }));
+  ).map((m) => ({ memberId: m.id, name: m.display_name, email: m.email, colour: m.colour, avatar: m.avatar }));
   const rows = db.prepare("SELECT id, name, kind FROM rooms WHERE cave_id = ? ORDER BY kind = 'shared', created_at, name").all(caveId) as { id: string; name: string; kind: 'private' | 'shared' }[];
   // Only seats whose invite is still live; one that expired shows no more and never seats anyone.
   const invitedOf = db.prepare(
     `SELECT p.email, p.seat FROM room_pending p WHERE p.room_id = ? AND EXISTS
        (SELECT 1 FROM invites i WHERE i.email = p.email AND i.used_at IS NULL AND i.cancelled_at IS NULL AND i.expires_at > ?) ORDER BY p.email`,
   );
-  const guestsOf = db.prepare('SELECT g.member_id, g.seat, m.display_name, m.email FROM room_guests g JOIN members m ON m.id = g.member_id WHERE g.room_id = ? ORDER BY m.display_name COLLATE NOCASE');
+  const guestsOf = db.prepare('SELECT g.member_id, g.seat, m.display_name, m.email, m.colour, m.avatar FROM room_guests g JOIN members m ON m.id = g.member_id WHERE g.room_id = ? ORDER BY m.display_name COLLATE NOCASE');
   const rooms: Room[] = [];
   for (const r of rows) {
-    const guests = (guestsOf.all(r.id) as { member_id: string; seat: Seat; display_name: string; email: string }[]).map((g) => ({ memberId: g.member_id, name: g.display_name, email: g.email, seat: g.seat }));
+    const guests = (guestsOf.all(r.id) as { member_id: string; seat: Seat; display_name: string; email: string; colour: string; avatar: string | null }[]).map((g) => ({
+      memberId: g.member_id,
+      name: g.display_name,
+      email: g.email,
+      seat: g.seat,
+      colour: g.colour,
+      avatar: g.avatar,
+    }));
     if (you !== 'owner' && !guests.some((g) => g.memberId === memberId)) continue;
     const invited = you === 'owner' ? (invitedOf.all(r.id, now) as Invited[]).map((p) => ({ email: p.email, seat: p.seat })) : [];
     rooms.push({ id: r.id, name: r.name, kind: r.kind, guests, invited });

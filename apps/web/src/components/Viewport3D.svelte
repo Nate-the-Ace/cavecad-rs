@@ -327,7 +327,7 @@
   $effect(() => {
     for (const o of Object.values(room.cursors)) void o.seen;
     void room.people.length;
-    const list = cursorsFor('map', '').map((o) => ({ x: o.x, y: o.y, name: o.person?.name ?? '', color: o.person?.color ?? '#888888' }));
+    const list = cursorsFor('map', '').map((o) => ({ x: o.x, y: o.y, name: o.person?.name ?? '', color: o.person?.color ?? '#888888', avatar: o.person?.avatar ?? null }));
     untrack(() => view?.setRemoteCursors(list));
   });
 

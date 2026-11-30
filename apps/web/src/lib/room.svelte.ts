@@ -19,8 +19,9 @@ import { flush as keepOnShelf } from './shelf.svelte';
 import { account } from './account.svelte';
 import { desktopBearer } from './desktop-signin';
 import { deviceKey, keySeen, pendingEntries, quarantinedEntries, syncedHash } from './device-key';
-import { RoomClient, handOverKeys, type Role, type RoomStatus, type ServerAccess } from './room-client';
+import { RoomClient, callServer, handOverKeys, type Role, type RoomStatus, type ServerAccess } from './room-client';
 import { setWatchLock } from './readonly';
+import { startPresence } from './presence.svelte';
 
 /** Each status in plain words (the label beside the user icon, and the Rooms panel). */
 export const ROOM_TEXT: Record<RoomStatus, string> = {
@@ -205,12 +206,23 @@ async function startClient(member: string, mine: number): Promise<void> {
     },
   });
   current = client;
+  // live presence for as long as this client is the open room: who else is here, and their pointers
+  const access: ServerAccess = { base: BASE, fetch: (...a) => fetch(...a), device: dev, headers, loadKeySeen: keySeen.load, saveKeySeen: keySeen.save };
+  stopPresence?.();
+  stopPresence = startPresence({
+    post: (cave, body) => callServer(access, 'POST', `/api/caves/${cave}/presence`, body),
+    cave: () => (current === client ? engine.roomId() : ''),
+    ready: () => current === client && room.status === 'synced',
+  });
   await client.open();
 }
 
 /** Stops syncing (the cave is closing, or another is opening). */
+let stopPresence: (() => void) | null = null;
 function closeRoom(): void {
   generation++;
+  stopPresence?.();
+  stopPresence = null;
   current?.stop();
   current = null;
   if (deviceRetry) clearTimeout(deviceRetry);

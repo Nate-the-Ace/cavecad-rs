@@ -107,6 +107,17 @@ CREATE TABLE IF NOT EXISTS room_guests (
   added_at INTEGER NOT NULL,
   PRIMARY KEY (room_id, member_id)
 );
+-- Who has a cave open right now, one row per device, and where their pointer is (live presence; rows go stale in
+-- seconds and are swept). Kept in the database, not in memory, so every server process sees the same people.
+CREATE TABLE IF NOT EXISTS presence (
+  cave_id TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  member_id TEXT NOT NULL,
+  state TEXT,
+  emote TEXT,
+  seen INTEGER NOT NULL,
+  PRIMARY KEY (cave_id, device_id)
+);
 -- People taken off every room of a cave, so their app stops syncing it instead of making it a new cave of theirs.
 CREATE TABLE IF NOT EXISTS cave_gone (
   cave_id TEXT NOT NULL REFERENCES caves(id),

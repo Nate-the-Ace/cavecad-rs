@@ -12,6 +12,8 @@
   import AccountSection from './account/AccountSection.svelte';
   import AdminSection from './account/AdminSection.svelte';
   import Avatar from './Avatar.svelte';
+  import EmoteBubble from './EmoteBubble.svelte';
+  import { emoteUp, presence } from '../lib/presence.svelte';
   import { ROOM_RING, ROOM_TEXT, UPLOAD_RING, room } from '../lib/room.svelte';
   import { pages } from '../lib/cave-pages.svelte';
 
@@ -107,6 +109,7 @@
 <div class="user" bind:this={root} class:away={hidden}>
   <button class="icon" aria-haspopup="dialog" aria-expanded={open} title={`${me.name}${syncText ? ` · ${syncText}` : ''}: options and feedback`} onclick={() => (open = !open)}>
     <Avatar name={me.name} color={me.color} avatar={me.avatar} ring={ring?.color} pulse={ring?.pulse} />
+    {#if presence.mine.emote && emoteUp(presence.mine.at)}{#key presence.mine.at}<EmoteBubble emote={presence.mine.emote} />{/key}{/if}
   </button>
 
   {#if open}
