@@ -98,6 +98,10 @@ export type RoomClientOptions = {
   /** A stream with nothing on it (not even a ping) for this long is dropped and reopened. */
   deadAfterMs?: number;
   reconnectMs?: number;
+  /** A host that cannot hold a response open (STREAM_MODE=poll) ends each stream once caught up: how long to wait before the next. */
+  pollMs?: number;
+  /** While polling, how often this member's role in the cave is read again (a seat change closes no stream there). */
+  roleCheckMs?: number;
   openRetryMs?: number;
   keyRetryMs?: number;
   /** The most locked text one entry may carry (the server takes 2 MB). */
@@ -957,10 +961,19 @@ export class RoomClient {
     this.authoredSinceSnapshot = false;
   }
 
+  /** When the role was last read while polling (a polled stream ends every few seconds, which is not a seat change). */
+  private roleCheckedAt = 0;
+
   private async listen(): Promise<void> {
+    // A stream that went live and then ended cleanly is a poll: the server (shared hosting) sends what is new, `live`,
+    // and ends. That is not a lost connection: the status stays Synced, the snapshot is not asked for again, and the
+    // role is read again only now and then. A stream that fails, goes quiet or never goes live is handled as before.
+    let polled = false;
     while (!this.stopped) {
+      const wasPolling = polled;
+      polled = false;
       try {
-        await this.catchUpFromSnapshot();
+        if (!wasPolling) await this.catchUpFromSnapshot();
         this.alive();
         const abort = new AbortController();
         this.abort = abort;
@@ -983,7 +996,10 @@ export class RoomClient {
             for (;;) {
               const { value, done } = await reader.read();
               this.alive();
-              if (done) break;
+              if (done) {
+                polled = this.live && !this.restart; // ended cleanly after going live
+                break;
+              }
               pet();
               buf += decoder.decode(value, { stream: true });
               let i;
@@ -1023,6 +1039,19 @@ export class RoomClient {
       if (this.restart) {
         this.restart = false;
         this.live = false;
+        continue;
+      }
+      if (polled && !this.stopped) {
+        if (Date.now() - this.roleCheckedAt >= (this.o.roleCheckMs ?? 30_000)) {
+          this.roleCheckedAt = Date.now();
+          try {
+            await this.recheckRole();
+          } catch (e) {
+            if (this.stopped || e instanceof Stopped) return;
+            if (e instanceof Refused) return this.fail(e.message);
+          }
+        }
+        await sleep(this.o.pollMs ?? 3_000);
         continue;
       }
       // The stream ended, went quiet, or the server dropped a client that fell behind (or this member's seat
