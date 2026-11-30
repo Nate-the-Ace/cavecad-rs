@@ -1,0 +1,151 @@
+// Scan pages kept in this browser with a local cave (a cave that is not on the CaveCAD server: every cave of a free
+// user, and a member's cave that has no room). The pages live in IndexedDB beside the cave on the shelf, keyed by
+// the shelf record's id, travel inside the .cavecad file, and are written into the cave's `scans/` folder when it
+// has one. This file is the part with no browser in it: keys, paths, the size rules and what happens when a path is
+// added again, plus the store's contract and an in-memory store for tests. The IndexedDB store is
+// `local-pages-idb.ts`; scans.svelte.ts uses both.
+
+/** The largest page kept (the same limit the server has). */
+export const MAX_PAGE_BYTES = 25 * 1024 * 1024;
+/** How much one cave may keep in this browser: a soft cap, so one cave cannot fill the browser's storage. */
+export const MAX_TOTAL_BYTES = 500 * 1024 * 1024;
+
+/** One kept page, without its picture. */
+export interface PageMeta {
+  path: string;
+  size: number;
+  type: string;
+  /** Milliseconds since 1970. */
+  addedAt: number;
+  /** SHA-256 of the bytes, hex, when known. */
+  sha?: string;
+}
+
+/** One kept page with its picture. */
+export interface StoredPage extends PageMeta {
+  blob: Blob;
+}
+
+/** Where a local cave's pages are kept. */
+export interface LocalPageStore {
+  /** Keeps a page at `path` (replacing what was there). */
+  put(cave: string, path: string, blob: Blob, meta?: { sha?: string; type?: string }): Promise<void>;
+  get(cave: string, path: string): Promise<StoredPage | null>;
+  /** The cave's pages, without their pictures. */
+  list(cave: string): Promise<PageMeta[]>;
+  remove(cave: string, path: string): Promise<void>;
+  /** Forgets every page of the cave. */
+  clearCave(cave: string): Promise<void>;
+  /** Bytes kept for `cave`, or for every cave. */
+  usage(cave?: string): Promise<number>;
+}
+
+const SEP = '\u0000';
+
+/** The store key of a page. A cave id is needed: a sample, or a cave not stored on the shelf yet, has none. */
+export function pageKey(cave: string, path: string): string {
+  if (!cave || cave.includes(SEP)) throw new Error('A page needs the id of the cave it belongs to.');
+  return `${cave}${SEP}${path}`;
+}
+
+/** The cave and path of a store key, or null when it is not one. */
+export function splitKey(key: string): { cave: string; path: string } | null {
+  const at = key.indexOf(SEP);
+  if (at <= 0) return null;
+  return { cave: key.slice(0, at), path: key.slice(at + 1) };
+}
+
+/** The lowest and highest key of a cave's pages (for an IndexedDB key range). */
+export function caveRange(cave: string): [string, string] {
+  return [`${cave}${SEP}`, `${cave}${SEP}￿`];
+}
+
+/** A page path as it is kept: forward slashes, no leading slash, no empty or `.` parts. Null for one that climbs out or is empty. */
+export function cleanPath(path: string): string | null {
+  const parts = path.replace(/\\/g, '/').split('/').filter((p) => p !== '' && p !== '.');
+  if (!parts.length || parts.includes('..')) return null;
+  return parts.join('/');
+}
+
+/** What adding a page at a path already kept does: `add` (new), `same` (already kept, nothing to do) or `replace`. */
+export function mergeAction(kept: { size: number; sha?: string } | undefined, incoming: { size: number; sha?: string }): 'add' | 'same' | 'replace' {
+  if (!kept) return 'add';
+  if (kept.size === incoming.size && kept.sha && incoming.sha && kept.sha === incoming.sha) return 'same';
+  return 'replace';
+}
+
+const MB = (n: number) => `${Math.round(n / (1024 * 1024))} MB`;
+const some = (paths: string[]) => `${paths.slice(0, 3).join(', ')}${paths.length > 3 ? '…' : ''}`;
+
+/**
+ * Which pages go in when `incoming` is added to a cave that keeps `kept`: a page over 25 MB never does, and pages go
+ * in, in order, until the cave's 500 MB is used (a page replacing one at the same path counts only what it adds).
+ * `reason` says what was left out, in words, or is ''.
+ */
+export function planAdd(kept: { path: string; size: number }[], incoming: { path: string; size: number }[]): { accept: string[]; tooBig: string[]; noRoom: string[]; reason: string } {
+  const sizes = new Map(kept.map((k) => [k.path, k.size]));
+  let total = kept.reduce((n, k) => n + k.size, 0);
+  const accept: string[] = [];
+  const tooBig: string[] = [];
+  const noRoom: string[] = [];
+  for (const p of incoming) {
+    if (p.size > MAX_PAGE_BYTES) {
+      tooBig.push(p.path);
+      continue;
+    }
+    const next = total - (sizes.get(p.path) ?? 0) + p.size;
+    if (next > MAX_TOTAL_BYTES) {
+      noRoom.push(p.path);
+      continue;
+    }
+    total = next;
+    sizes.set(p.path, p.size);
+    accept.push(p.path);
+  }
+  const said: string[] = [];
+  if (tooBig.length) said.push(`${tooBig.length} file${tooBig.length === 1 ? ' is' : 's are'} over ${MB(MAX_PAGE_BYTES)} and ${tooBig.length === 1 ? 'was' : 'were'} not added (${some(tooBig)}).`);
+  if (noRoom.length) said.push(`This cave already keeps ${MB(MAX_TOTAL_BYTES)} of scans in this browser, so ${noRoom.length} page${noRoom.length === 1 ? ' was' : 's were'} not added (${some(noRoom)}). Remove pages you no longer need, then add them again.`);
+  return { accept, tooBig, noRoom, reason: said.join(' ') };
+}
+
+/** A storage error in plain words. */
+export function storageMessage(e: unknown): string {
+  const name = (e as { name?: string } | null)?.name ?? '';
+  if (name === 'QuotaExceededError') return 'This browser has no room left for more scans. Remove pages you no longer need, or save the cave as a file with its scans, then try again.';
+  return 'This browser would not keep the scans (its storage is blocked or full), so they are shown for now but will need adding again after a refresh.';
+}
+
+/** A page store held in memory (tests). */
+export class MemoryPageStore implements LocalPageStore {
+  private pages = new Map<string, StoredPage>();
+
+  async put(cave: string, path: string, blob: Blob, meta: { sha?: string; type?: string } = {}): Promise<void> {
+    this.pages.set(pageKey(cave, path), { path, size: blob.size, type: meta.type || blob.type, addedAt: Date.now(), ...(meta.sha ? { sha: meta.sha } : {}), blob });
+  }
+
+  async get(cave: string, path: string): Promise<StoredPage | null> {
+    return this.pages.get(pageKey(cave, path)) ?? null;
+  }
+
+  private of(cave: string): [string, StoredPage][] {
+    const [lo, hi] = caveRange(cave);
+    return [...this.pages].filter(([k]) => k >= lo && k <= hi);
+  }
+
+  async list(cave: string): Promise<PageMeta[]> {
+    return this.of(cave).map(([, { blob: _blob, ...meta }]) => meta);
+  }
+
+  async remove(cave: string, path: string): Promise<void> {
+    this.pages.delete(pageKey(cave, path));
+  }
+
+  async clearCave(cave: string): Promise<void> {
+    for (const [k] of this.of(cave)) this.pages.delete(k);
+  }
+
+  async usage(cave?: string): Promise<number> {
+    const all = cave === undefined ? [...this.pages.values()] : this.of(cave).map(([, p]) => p);
+    return all.reduce((n, p) => n + p.size, 0);
+  }
+}
