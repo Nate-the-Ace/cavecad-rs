@@ -284,3 +284,36 @@ test('the "where your caves live" notice: shown once to members welcomed before 
     server.close();
   }
 });
+
+test('invite requests: anyone asks, the answer never varies, an admin decides', async () => {
+  const { server, call } = await start();
+  try {
+    await call(ADMIN, 'GET', '/api/me'); // the first admin signs up
+    const first = await call(null, 'POST', '/api/invite-requests', { email: 'rick@example.com', note: 'caver' });
+    assert.equal(first.status, 200);
+    assert.deepEqual(first.json, { ok: true });
+    assert.deepEqual((await call(null, 'POST', '/api/invite-requests', { email: 'rick@example.com' })).json, { ok: true });
+    assert.deepEqual((await call(null, 'POST', '/api/invite-requests', { email: ADMIN })).json, { ok: true });
+    assert.equal((await call(null, 'POST', '/api/invite-requests', { email: 'nope' })).status, 400);
+    assert.equal((await call(null, 'POST', '/api/invite-requests', 'email=a@b.co', { 'Content-Type': 'text/plain' })).status, 415);
+
+    const list = await call(ADMIN, 'GET', '/api/admin/invite-requests');
+    assert.equal(list.status, 200);
+    assert.equal(list.json.requests.length, 1);
+    assert.equal(list.json.requests[0].email, 'rick@example.com');
+    assert.equal((await call(null, 'GET', '/api/admin/invite-requests')).status, 401);
+
+    const id = list.json.requests[0].id;
+    const ok = await call(ADMIN, 'POST', `/api/admin/invite-requests/${id}/approve`);
+    assert.equal(ok.status, 200);
+    assert.equal(ok.json.invite.email, 'rick@example.com');
+    assert.equal((await call(ADMIN, 'GET', '/api/admin/invite-requests')).json.requests.length, 0);
+
+    await call(null, 'POST', '/api/invite-requests', { email: 'sam@example.com' });
+    const sam = (await call(ADMIN, 'GET', '/api/admin/invite-requests')).json.requests[0].id;
+    assert.equal((await call(ADMIN, 'POST', `/api/admin/invite-requests/${sam}/dismiss`)).status, 200);
+    assert.equal((await call(ADMIN, 'GET', '/api/admin/invite-requests')).json.requests.length, 0);
+  } finally {
+    server.close();
+  }
+});

@@ -19,6 +19,8 @@ import { cancelInvited, inviteGuest, ownsAnyCave } from './rooms.ts';
 import { createSession, revokeAllFor, SESSION_MS } from './sessions.ts';
 import { redeemHandoff } from './handoff.ts';
 import { storageReport } from './storage.ts';
+import { approveRequest, dismissRequest, listRequests, submitRequest } from './requests.ts';
+import { clientIp } from './signin.ts';
 
 export type ApiDeps = {
   db: Db;
@@ -96,6 +98,12 @@ export async function handleApi(d: ApiDeps, req: IncomingMessage, res: ServerRes
       const who = redeemHandoff(d.db, String(b.code ?? ''), String(b.verifier ?? ''), now);
       if (!who) return send(res, 400, { error: 'sign-in-failed' });
       return send(res, 200, { token: createSession(d.db, who, 'desktop', now), expires_in: SESSION_MS / 1000 });
+    }
+    // Anyone may ask for an invite (requests.ts): same answer whoever asks, so it says nothing about who is a member.
+    if (path === '/api/invite-requests' && method === 'POST') {
+      const b = await readJson(req);
+      const r = submitRequest(d.db, b.email, b.note, clientIp(req), now);
+      return r.ok ? send(res, 200, { ok: true }) : send(res, 400, { error: r.error });
     }
   } catch (e) {
     if (e instanceof SyntaxError) return sendBadBody(res, e);
@@ -192,6 +200,13 @@ export async function handleApi(d: ApiDeps, req: IncomingMessage, res: ServerRes
     if (path === '/api/admin/invites' && method === 'POST') {
       const b = await readJson(req);
       return send(res, 200, await mail(M.createInvite(d.db, me.id, String(b.email ?? ''), b.role as M.Role, now)));
+    }
+    if (path === '/api/admin/invite-requests' && method === 'GET') return send(res, 200, { requests: listRequests(d.db) });
+    const request = /^\/api\/admin\/invite-requests\/([^/]+)\/(approve|dismiss)$/.exec(path);
+    if (request && method === 'POST') {
+      if (request[2] === 'approve') return send(res, 200, await mail(approveRequest(d.db, me.id, request[1], now)));
+      dismissRequest(d.db, me.id, request[1]);
+      return send(res, 200, { ok: true });
     }
     const invite = /^\/api\/admin\/invites\/([^/]+)(\/resend)?$/.exec(path);
     if (invite && invite[2] && method === 'POST') return send(res, 200, await mail(M.resendInvite(d.db, me.id, invite[1], now)));
