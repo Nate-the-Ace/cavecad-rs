@@ -21,7 +21,7 @@
 <div class="tools" role="group" aria-label="Drawing tools">
   {#each tools as t}
     {@const Icon = icons[t.key] ?? Route}
-    <button class="tool" class:pressed={cave.tool === t.key} aria-pressed={cave.tool === t.key} title={cave.tool === t.key ? `Put ${t.label} down (Esc)` : `Draw ${t.label}: then draw in the Map, Profile or Cross Section`} onclick={() => setTool(t.key)}>
+    <button class="tool" data-tour={`tool-${t.label}`} class:pressed={cave.tool === t.key} aria-pressed={cave.tool === t.key} title={cave.tool === t.key ? `Put ${t.label} down (Esc)` : `Draw ${t.label}: then draw in the Map, Profile or Cross Section`} onclick={() => setTool(t.key)}>
       <Icon size={22} strokeWidth={1.6} />
       <span>{t.label}</span>
     </button>
