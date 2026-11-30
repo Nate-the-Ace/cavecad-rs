@@ -6,6 +6,7 @@ import type { Db } from './db.ts';
 import { readJson, send, sendBadBody } from './http.ts';
 import * as R from './rooms.ts';
 import * as P from './presence.ts';
+import * as N from './notes.ts';
 import { broadcast, closeMember, listen, writeOrDrop } from './streams.ts';
 
 const STATUS: Record<string, number> = {
@@ -101,6 +102,20 @@ export async function handleRooms(db: Db, memberId: string, req: IncomingMessage
       closeMember(whole[1], memberId);
       return send(res, 200, { ok: true });
     }
+    // Room chat: notes left in a room for the others on the cave.
+    const notes = /^\/api\/caves\/([A-Za-z0-9_-]{8,64})\/rooms\/([0-9a-f-]{36})\/notes(?:\/(\d{1,15}))?$/.exec(path);
+    if (notes) {
+      const [, nc, nr, nid] = notes;
+      if (!nid && method === 'GET') {
+        const have = (url.searchParams.get('have') ?? '').split(',').filter(Boolean).slice(0, 200);
+        return send(res, 200, N.roomNotes(db, memberId, nc, nr, have));
+      }
+      if (!nid && method === 'POST') return send(res, 200, { note: N.addNote(db, memberId, nc, nr, (await readJson(req, 16 * 1024)).text, now) });
+      if (nid && method === 'DELETE') return N.deleteNote(db, memberId, nc, nr, Number(nid)), send(res, 200, { ok: true });
+      return send(res, 404, { error: 'not-found' });
+    }
+    const summary = /^\/api\/caves\/([A-Za-z0-9_-]{8,64})\/notes$/.exec(path);
+    if (summary && method === 'GET') return send(res, 200, { last: N.notesSummary(db, memberId, summary[1]) });
     const rm = /^\/api\/caves\/([A-Za-z0-9_-]{8,64})\/rooms(?:\/([0-9a-f-]{36})(?:\/guests\/([0-9a-f-]{36}))?)?$/.exec(path);
     if (rm) return await rooms(db, memberId, req, res, method, rm[1], rm[2] ?? '', rm[3] ?? '', now);
     const m = /^\/api\/caves\/([A-Za-z0-9_-]{8,64})\/(missing|keys|entries|stream|snapshot|label|open|presence)$/.exec(path);
@@ -111,7 +126,8 @@ export async function handleRooms(db: Db, memberId: string, req: IncomingMessage
       const b = await readJson(req, 64 * 1024);
       if (b.leave === true) return P.leave(db, device, cave), send(res, 200, { ok: true });
       const have = Array.isArray(b.have) ? (b.have as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 200) : [];
-      return send(res, 200, P.beHere(db, memberId, device, cave, P.cleanState(b.state), have, now, P.cleanEmote(b.emote)));
+      // the newest note in each room comes along, so a new note shows as unread without a poll of its own
+      return send(res, 200, { ...P.beHere(db, memberId, device, cave, P.cleanState(b.state), have, now, P.cleanEmote(b.emote)), notes: N.notesSummary(db, memberId, cave) });
     }
     if (what === 'open' && method === 'POST') {
       const b = await readJson(req, 64 * 1024 * 1024);

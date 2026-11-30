@@ -11,6 +11,8 @@
     disabled?: () => boolean;
     /** Says more than the label, on hover. */
     title?: string;
+    /** A count shown on the button (unread notes); 0 shows none. */
+    badge?: () => number;
   }
   /** One group of a ribbon tab. */
   export interface Group {
@@ -49,12 +51,13 @@
   import type { PickKind } from '../lib/cave.svelte';
   import UserMenu from './UserMenu.svelte';
   import PresenceBar from './PresenceBar.svelte';
+  import { unreadRooms } from '../lib/room-notes.svelte';
   import RoomStatus from './RoomStatus.svelte';
   import { isStampKind, symbolDef } from '../lib/symbols';
   import { fillLabel, isFillKind } from '../lib/fills';
   import { onMount, untrack } from 'svelte';
   import { PANELS, panelState, resetLayout, showPanel, surveyLayout, togglePanel, workLayout } from '../lib/workspace.svelte';
-  import { Check, Trash2, Library, FilePlus, FolderOpen, FolderTree, Save, Ruler, Footprints, Scissors, Map as MapIcon, Terminal, LayoutDashboard, Activity, Shapes, Table2, BookOpen, ScanLine, FileText, ChevronDown, Mountain, SlidersHorizontal, Crosshair, Tent, Lock, Cloud, PenTool, Brush, SprayCan, Layers } from '@lucide/svelte';
+  import { Check, Trash2, Library, FilePlus, FolderOpen, FolderTree, Save, Ruler, Footprints, Scissors, Map as MapIcon, Terminal, LayoutDashboard, Activity, Shapes, Table2, BookOpen, ScanLine, FileText, ChevronDown, Mountain, SlidersHorizontal, Crosshair, Tent, Lock, Cloud, MessageSquare, PenTool, Brush, SprayCan, Layers } from '@lucide/svelte';
   import { entrancePick, surface } from '../lib/surface.svelte';
 
   /**
@@ -97,6 +100,7 @@
         name: 'Rooms',
         items: [
           { label: 'Rooms', icon: Cloud, run: () => showPanel('rooms'), pressed: () => !!panelState.open.rooms },
+          { label: 'Chat', icon: MessageSquare, title: 'Notes left in this cave\'s rooms for the others on the project', run: () => showPanel('chat'), pressed: () => !!panelState.open.chat, badge: () => unreadRooms().length },
         ],
       },
     ],
@@ -127,7 +131,7 @@
       { name: 'Save', items: [], custom: SheetGroup, props: { part: 'save' } },
     ],
     View: [
-      { name: 'Panels', items: [panelItem('map', MapIcon), panelItem('profile', Activity), panelItem('section', Scissors), panelItem('symbols', Shapes), panelItem('patterns', Shapes), panelItem('stations', Table2), panelItem('notebook', BookOpen), ...(showInstruments ? [panelItem('survey', Crosshair)] : []), panelItem('scans', ScanLine), panelItem('sheet', FileText), panelItem('console', Terminal), panelItem('rooms', Cloud)] },
+      { name: 'Panels', items: [panelItem('map', MapIcon), panelItem('profile', Activity), panelItem('section', Scissors), panelItem('symbols', Shapes), panelItem('patterns', Shapes), panelItem('stations', Table2), panelItem('notebook', BookOpen), ...(showInstruments ? [panelItem('survey', Crosshair)] : []), panelItem('scans', ScanLine), panelItem('sheet', FileText), panelItem('console', Terminal), panelItem('rooms', Cloud), panelItem('chat', MessageSquare)] },
       { name: 'Units', items: [{ label: 'Metric', icon: Ruler, run: () => setUnits('metric'), pressed: () => cave.units === 'metric' }, { label: 'Imperial', icon: Footprints, run: () => setUnits('imperial'), pressed: () => cave.units === 'imperial' }] },
       { name: 'Drawing scale', items: [], custom: DrawingScale },
       { name: 'Map style', items: [{ label: 'Ink style', icon: PenTool, title: 'Ink style: every line drawn as if inked by hand (wobble, thick and thin, tapered ends). Changes only the picture, on screen and on printed sheets', run: () => setOption('handInk', !option('handInk', false)), pressed: () => option('handInk', false) }, { label: 'Depth shading', icon: Layers, title: 'Depth shading: the passage floor is washed darker the deeper it lies, from the survey itself, with a key in the corner. Seen on the Map from the top', run: () => setOption('depthShade', !option('depthShade', false)), pressed: () => option('depthShade', false) }] },
@@ -339,7 +343,7 @@
       {#if g.custom}<g.custom {...(g.props ?? {})} />{/if}
       {#each g.items as item}
         <button class="tool" class:pressed={item.pressed?.()} disabled={item.disabled?.()} title={item.title} onclick={item.run}>
-          <item.icon size={22} strokeWidth={1.6} />
+          <span class="ico"><item.icon size={22} strokeWidth={1.6} />{#if item.badge?.()}<b class="badge" aria-label="{item.badge?.()} new">{item.badge?.()}</b>{/if}</span>
           <span>{item.label}</span>
         </button>
       {/each}
@@ -423,6 +427,8 @@
   .bar { position: relative; display: flex; box-sizing: border-box; height: var(--ribbon-h); overflow: hidden; padding: 6px 10px; border-top: 1px solid var(--line); }
   section { display: flex; flex-direction: column; align-items: center; height: 100%; padding: 0 12px; border-right: 1px solid var(--line); }
   .btns { display: flex; align-items: center; gap: 4px; height: var(--ribbon-body); overflow: hidden; }
+  .ico { position: relative; display: grid; place-items: center; }
+  .badge { position: absolute; top: -5px; right: -9px; min-width: 15px; height: 15px; padding: 0 3px; box-sizing: border-box; border-radius: 8px; background: var(--danger); color: #fff; font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; }
   .tool { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 58px; box-sizing: border-box; height: calc(var(--ribbon-body) - 1px); justify-content: center; overflow: hidden; padding: 4px 8px; background: none; border: 0; border-radius: var(--radius); cursor: pointer; font-size: 12px; }
   .tool:hover { background: var(--panel-2); }
   .tool:disabled { opacity: 0.45; cursor: default; background: none; }

@@ -83,5 +83,6 @@ test('a reaction reaches the others and stays until the next one; only the known
   assert.deepEqual(beHere(db, owner, dev, 'cave-open1', null, [], T + 1000).people[0].emote, { e: '👍', n: 1 });
   beHere(db, ana, anaDev, 'cave-open1', null, [], T + 2000, { e: '❓', n: 2 });
   assert.deepEqual(beHere(db, owner, dev, 'cave-open1', null, [], T + 2000).people[0].emote, { e: '❓', n: 2 });
-  for (const bad of [{ e: '<script>', n: 1 }, { e: '👍', n: -1 }, { e: '👍', n: 1.5 }, '👍']) assert.throws(() => cleanEmote(bad), /bad-request/);
+  for (const bad of [{ e: '<script>', n: 1 }, { e: '👍👍', n: 1 }, { e: 'ok 👍', n: 1 }, { e: '👍', n: -1 }, { e: '👍', n: 1.5 }, '👍']) assert.throws(() => cleanEmote(bad), /bad-request/);
+  for (const good of ['🦇', '👍🏽', '🇺🇸', '❤️', '👨‍👩‍👧']) assert.equal(cleanEmote({ e: good, n: 3 })?.e, good, good);
 });

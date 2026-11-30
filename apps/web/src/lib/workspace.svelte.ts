@@ -22,6 +22,7 @@ import ScansPanel from '../panels/ScansPanel.svelte';
 import SurveyPanel from '../panels/SurveyPanel.svelte';
 import PatternsPanel from '../panels/PatternsPanel.svelte';
 import RoomsPanel from '../panels/RoomsPanel.svelte';
+import ChatPanel from '../panels/ChatPanel.svelte';
 import HandbookPanel from '../panels/HandbookPanel.svelte';
 import { showInstruments } from './features';
 import { phone, showPhoneTab } from './phone.svelte';
@@ -54,6 +55,7 @@ export const PANELS: Record<string, PanelDef> = {
   patterns: { title: 'Patterns', component: PatternsPanel, width: 560 },
   console: { title: 'Console', component: ConsolePanel, height: 260 },
   rooms: { title: 'Rooms', component: RoomsPanel, width: 460, height: 360 },
+  chat: { title: 'Chat', component: ChatPanel, width: 360, height: 360, openWithin: 'rooms' },
   handbook: { title: 'Handbook', component: HandbookPanel, width: 520, openWithin: 'profile' },
 };
 

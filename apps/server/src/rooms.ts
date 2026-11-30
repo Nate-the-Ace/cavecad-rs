@@ -415,6 +415,7 @@ export function removeRoom(db: Db, memberId: string, caveId: string, roomId: str
   try {
     db.prepare('DELETE FROM room_guests WHERE room_id = ?').run(roomId);
     db.prepare('DELETE FROM room_pending WHERE room_id = ?').run(roomId);
+    db.prepare('DELETE FROM room_notes WHERE room_id = ?').run(roomId);
     db.prepare('DELETE FROM rooms WHERE id = ?').run(roomId);
     settle(db, caveId, guests, now);
     db.exec('COMMIT');
@@ -466,7 +467,7 @@ export function deleteCave(db: Db, memberId: string, caveId: string, now: number
   ).map((r) => r.member_id);
   db.exec('BEGIN');
   try {
-    for (const t of ['history', 'snapshots', 'cave_labels', 'wrapped_keys', 'cave_scans', 'cave_captures']) db.prepare(`DELETE FROM ${t} WHERE cave_id = ?`).run(caveId);
+    for (const t of ['history', 'snapshots', 'cave_labels', 'wrapped_keys', 'cave_scans', 'cave_captures', 'room_notes', 'presence']) db.prepare(`DELETE FROM ${t} WHERE cave_id = ?`).run(caveId);
     db.prepare('DELETE FROM room_guests WHERE room_id IN (SELECT id FROM rooms WHERE cave_id = ?)').run(caveId);
     db.prepare('DELETE FROM room_pending WHERE room_id IN (SELECT id FROM rooms WHERE cave_id = ?)').run(caveId);
     db.prepare('DELETE FROM rooms WHERE cave_id = ?').run(caveId);

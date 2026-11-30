@@ -47,6 +47,8 @@ export const presence = $state({
   clock: 0,
   /** This person's own latest reaction and when it was sent ('' for none). */
   mine: { emote: '', at: 0 },
+  /** The newest note's number in each room of the open cave (room chat), as the server last said. */
+  notesLast: {} as Record<string, number>,
   /** Who else is here. */
   people: [] as Person[],
   /** The others' pointers, by id. */
@@ -82,6 +84,8 @@ export function cursorsFor(view: string, ctx: string): (Cursor & { person: Perso
 export type HereAnswer = {
   people: { device: string; memberId: string; name: string; colour: string; state: { view: string; ctx: string; x: number; y: number; tool: string } | null; emote?: { e: string; n: number } | null; seen: number }[];
   faces: Record<string, string | null>;
+  /** The newest note's number in each room this person can see (room chat). */
+  notes?: Record<string, number>;
 };
 type PresenceIo = {
   /** Posts this copy's state (or that it is leaving) for a cave. */
@@ -107,9 +111,13 @@ let emoteCount = 0;
 let mineToSend: { e: string; n: number } | null = null;
 let postSoon: (() => void) | null = null;
 
+/** One emoji and nothing else (a flag, a skin tone, a joined family included): what pops up over a face. */
+export const isOneEmoji = (t: string): boolean =>
+  t.length <= 16 && /^(?:\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*)$/u.test(t);
+
 /** Sends a reaction to the others here; it pops up over this person's face for them (and here, over the user icon). */
 export function sendEmote(e: string) {
-  if (!(EMOTES as readonly string[]).includes(e)) return;
+  if (!isOneEmoji(e)) return;
   mineToSend = { e, n: Date.now() * 10 + (emoteCount++ % 10) }; // goes up across reloads too
   presence.mine = { emote: e, at: Date.now() };
   postSoon?.();
@@ -141,6 +149,7 @@ export function applyHere(a: HereAnswer, now = Date.now()) {
   const cursors: Record<string, Cursor> = {};
   for (const p of a.people) if (p.state) cursors[p.device] = { id: p.device, ...p.state, seen: now };
   presence.cursors = cursors;
+  if (a.notes && JSON.stringify(a.notes) !== JSON.stringify(presence.notesLast)) presence.notesLast = a.notes;
 }
 
 /** Starts telling the server this copy is here and listening for the others; the returned function stops (and leaves). */
@@ -196,7 +205,7 @@ export function startPresence(io: PresenceIo): () => void {
     latest = null;
     sentState = '';
     if (joined) void io.post(joined, { leave: true }).catch(() => {});
-    applyHere({ people: [], faces: {} });
+    applyHere({ people: [], faces: {}, notes: {} });
     if (stopNow === stop) stopNow = null;
   };
   stopNow = stop;

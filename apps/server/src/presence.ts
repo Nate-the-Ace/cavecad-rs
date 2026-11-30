@@ -32,11 +32,15 @@ export function cleanState(v: unknown): PointerState | null {
   return { view: s.view as string, ctx: str(s.ctx ?? '', 80), x: num(s.x), y: num(s.y), tool: str(s.tool ?? '', 60) };
 }
 
-/** A reaction as sent, checked: null for none, else one of `EMOTES` with a whole number. */
+/** One emoji (a flag, a skin tone, a joined family included), nothing else: what a note made of an emoji alone sends. */
+export const isOneEmoji = (t: string): boolean =>
+  t.length <= 16 && /^(?:\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*)$/u.test(t);
+
+/** A reaction as sent, checked: null for none, else one emoji with a whole number. */
 export function cleanEmote(v: unknown): Emote | null {
   if (v === null || v === undefined) return null;
   const o = v as Record<string, unknown>;
-  if (typeof o !== 'object' || !(EMOTES as readonly string[]).includes(o.e as string) || !Number.isSafeInteger(o.n) || (o.n as number) < 0) fail('bad-request');
+  if (typeof o !== 'object' || typeof o.e !== 'string' || !isOneEmoji(o.e) || !Number.isSafeInteger(o.n) || (o.n as number) < 0) fail('bad-request');
   return { e: o.e as string, n: o.n as number };
 }
 
