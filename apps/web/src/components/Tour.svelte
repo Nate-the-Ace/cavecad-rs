@@ -188,8 +188,9 @@
         <h3>Skip the tutorial?</h3>
         <p>You can replay it any time from your user menu.</p>
         <div class="cfb">
-          <button class="primary" onclick={keepGoing}>Keep going</button>
+          <!-- Skip sits on the left and Keep going on the right (where Next is), so a second click aimed at the old Skip link cannot end the tour by accident -->
           <button onclick={skipNow}>Skip tutorial</button>
+          <button class="primary" onclick={keepGoing}>Keep going</button>
         </div>
       {:else}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
