@@ -215,25 +215,36 @@ test('on the tailnet /api/me says so, for members and for the not-invited', asyn
   }
 });
 
-test('the app itself is only for members and people with an invite waiting', async () => {
+test('the app is served to anyone; the API still is not', async () => {
+  const { server, call } = await start();
+  try {
+    const anon = await call(null, 'GET', '/');
+    assert.equal(anon.status, 200);
+    assert.match(String(anon.json), /app/);
+    const stranger = await call('rick@example.com', 'GET', '/');
+    assert.equal(stranger.status, 200);
+    assert.equal((await call(null, 'GET', '/api/me')).status, 401);
+    assert.equal((await call('rick@example.com', 'GET', '/api/caves')).status, 403);
+  } finally {
+    server.close();
+  }
+});
+
+test('the app itself, the invite flow and removal', async () => {
   const { server, call, db } = await start();
   try {
     assert.equal((await call(ADMIN, 'GET', '/')).json, '<html>app</html>', 'the first admin');
     const stranger = await call('stranger@example.com', 'GET', '/');
-    assert.equal(stranger.status, 403);
-    assert.match(stranger.json, /invite only/);
-    assert.match(stranger.json, /stranger@example\.com/);
-    assert.doesNotMatch(stranger.json, /<html>app<\/html>/);
-    assert.equal((await call('stranger@example.com', 'GET', '/assets/a.js')).status, 403, 'no app code either');
+    assert.equal(stranger.status, 200);
+    assert.equal(stranger.json, '<html>app</html>', 'a stranger gets the app, no refusal page');
+    assert.equal((await call('stranger@example.com', 'GET', '/assets/a.js')).status, 200);
     const out = await call(null, 'GET', '/');
-    assert.equal(out.status, 302, 'not signed in');
-    assert.equal(out.headers.get('location'), '/signin?return=%2F');
-    assert.equal((await call(null, 'GET', '/some/deep?x=1')).headers.get('location'), '/signin?return=%2Fsome%2Fdeep%3Fx%3D1');
-    assert.match(stranger.json, /<a href="\/signout">Use another account<\/a>/);
+    assert.equal(out.status, 200, 'not signed in: still the app');
+    assert.equal(out.json, '<html>app</html>');
+    assert.equal((await call(null, 'GET', '/some/deep?x=1')).status, 200, 'deep links too');
     assert.equal((await call(null, 'GET', '/privacy.html')).json, '<html>privacy</html>', 'the privacy page is for anyone');
     assert.equal((await call(null, 'GET', '/apple-touch-icon.png')).json, 'png', 'icons are for anyone (Safari fetches them signed out)');
     assert.equal((await call(null, 'GET', '/apple-touch-icon.png?x=1')).status, 200);
-    assert.equal((await call('<b>x</b>@example.com', 'GET', '/')).json.includes('<b>x</b>'), false, 'the email is escaped');
 
     await call(ADMIN, 'POST', '/api/admin/invites', { email: 'rick@example.com', role: 'member' });
     assert.equal((await call('rick@example.com', 'GET', '/')).json, '<html>app</html>', 'an invite waiting for that email');
@@ -246,8 +257,8 @@ test('the app itself is only for members and people with an invite waiting', asy
     assert.equal((await call(ADMIN, 'DELETE', `/api/admin/members/${members.find((m) => m.email === 'rick@example.com')!.id}`)).status, 200);
     assert.equal(findSession(db, rickSession, Date.now()), null, 'removal signs them out everywhere');
     const removed = await call('rick@example.com', 'GET', '/');
-    assert.equal(removed.status, 403);
-    assert.match(removed.json, /removed/);
+    assert.equal(removed.status, 200, 'a removed person still gets the app; /api/me tells the client');
+    assert.equal(removed.json, '<html>app</html>');
 
     await call(ADMIN, 'PUT', '/api/admin/settings/signups', { signups: 'open' });
     assert.equal((await call('anyone@example.com', 'GET', '/')).status, 200, 'sign-ups open: anyone');

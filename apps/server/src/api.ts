@@ -229,32 +229,12 @@ export async function handleApi(d: ApiDeps, req: IncomingMessage, res: ServerRes
   }
 }
 
-const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-// The page someone gets instead of the app: plain, self-contained, nothing of the app in it.
-function refusal(_d: ApiDeps, res: ServerResponse, status: number, title: string, text: string): void {
-  const out = '<p><a href="/signout">Use another account</a></p>';
-  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CaveCAD</title>
-<style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 16px}</style></head>
-<body><h1>${esc(title)}</h1><p>${text}</p>${out}<p><a href="/privacy.html">Privacy</a></p></body></html>`);
-}
-
 /**
- * Serves the web app, but only to someone who may use it (`M.mayLoadApp`): someone signed out is sent to
- * /signin; a stranger who signed in gets a short page saying CaveCAD is invite only, and none of the app. The privacy page and the app's
- * icons are for anyone: a browser fetches icons without signing in (Safari's Add to Dock, bookmarks).
+ * Serves the web app to everyone. CaveCAD works without an account (caves stay in the visitor's browser); what an
+ * account adds is decided by `/api/me` and the member routes, which still refuse anyone who is not a member.
+ * `PUBLIC_FILES` stays exported for the tests and the edge check.
  */
 export const PUBLIC_FILES = ['/privacy.html', '/favicon.svg', '/favicon-32.png', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest'];
-export async function serveApp(d: ApiDeps, dist: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
-  if (PUBLIC_FILES.includes((req.url ?? '/').split('?')[0])) return serveStatic(dist, req, res);
-  const who = await d.whoIs(req as unknown as RequestLike);
-  if (!who) {
-    const here = (req.url ?? '/').split('#')[0];
-    res.writeHead(302, { Location: '/signin?return=' + encodeURIComponent(here), 'Cache-Control': 'no-store' }).end();
-    return;
-  }
-  const may = M.mayLoadApp(d.db, who, { adminEmail: d.adminEmail, now: (d.now ?? Date.now)() });
-  if (may === 'removed') return refusal(d, res, 403, 'Your CaveCAD account was removed', `You're signed in as ${esc(who.email)}. Ask an admin if this is a mistake.`);
-  if (may === 'not-invited') return refusal(d, res, 403, 'CaveCAD is invite only for now', `You're signed in as ${esc(who.email)}, which hasn't been invited. If you were invited at another address, sign in with that one.`);
+export async function serveApp(_d: ApiDeps, dist: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   return serveStatic(dist, req, res);
 }

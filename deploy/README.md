@@ -31,6 +31,7 @@ media-server-setup, gaming-vm-plan, feedback-inventory-before-changing-server.
    reach the port.
 7. Run `bash deploy/check-edge.sh` until it prints `edge: all ok`. Icons and /privacy.html are public;
    everything else signed out answers 302 to /signin.
+   From 2026-11-29 the app itself is public: cavecad.com serves it to anyone and only the API and rooms need an invite. `deploy/check-edge.sh` must not expect a redirect to /signin for `/`.
 8. **(Nathan)** Sign in at https://cavecad.com/signin (email code or Google). Then open
    https://cavecad.com/api/me in the same browser: it must show his email and `"role":"admin"`. Invite a
    second address of his own and sign in with it on another device.

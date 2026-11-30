@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the edge after deployment: signed-out visitors are sent to /signin, forged identity headers mean
+# Checks the edge after deployment: the app is public (200 signed out), forged identity headers mean
 # nothing, icons are public, downloads need a session, the desktop API host refuses requests without a token.
 # Usage: check-edge.sh [site-url] [api-url]   (default https://cavecad.com; the api. check is skipped when no
 # second address is given and the site is not cavecad.com)
@@ -8,8 +8,8 @@ SITE=${1:-https://cavecad.com}
 API=${2:-}
 [ -z "$API" ] && [ "$SITE" = https://cavecad.com ] && API=https://api.cavecad.com
 bad=0
-code=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' $SITE/)
-case "$code" in 302\ $SITE/signin*) ;; *) echo "FAIL signed-out app: got $code"; bad=1 ;; esac
+code=$(curl -s -o /dev/null -w '%{http_code}' $SITE/)
+[ "$code" = 200 ] || { echo "FAIL signed-out app: got $code"; bad=1; }
 code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Remote-Email: nathan@example.com' -H 'X-Cave-Gate: x' $SITE/api/me)
 [ "$code" = 401 ] || { echo "FAIL forged header: got $code"; bad=1; }
 code=$(curl -s -o /dev/null -w '%{http_code}' $SITE/apple-touch-icon.png)
