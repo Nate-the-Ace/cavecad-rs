@@ -96,7 +96,8 @@ test('approved and dismissed requests older than 30 days are pruned on submit', 
   const { db, adminId } = setup();
   submitRequest(db, 'old@x.co', '', '1.1.1.1', NOW);
   submitRequest(db, 'pend@x.co', '', '1.1.1.2', NOW);
-  dismissRequest(db, adminId, listRequests(db)[0].id);
+  // both rows share a timestamp, so pick the one to dismiss by address, not by list position (ids are random)
+  dismissRequest(db, adminId, listRequests(db).find((r) => r.email === 'old@x.co')!.id);
   const DAY = 86_400_000;
   submitRequest(db, 'new@x.co', '', '1.1.1.3', NOW + 31 * DAY);
   const rows = db.prepare('SELECT email FROM invite_requests ORDER BY email').all() as { email: string }[];
