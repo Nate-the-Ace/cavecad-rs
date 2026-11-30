@@ -102,12 +102,14 @@
     void filter.hiddenTrips.length;
     const on = cave.showSections.map;
     const profileOn = cave.showSections.profileSketches;
+    // the Map's own plan sketches; always shown while a drawing tool is in use, so what is drawn can be seen
+    const planOn = cave.showSections.planSketches || !!cave.tool;
     untrack(() => {
       view?.setShowSections(on);
       view?.setShowProfileSketches(profileOn);
       if (view && on) view.setSections(engine.mapSections(cave.adjusted, wireFilter()));
       if (view && profileOn) view.setProfileSketches(engine.mapProfileSketches(cave.adjusted));
-      view?.setMapLines(engine.mapLines(cave.adjusted));
+      view?.setMapLines(planOn ? engine.mapLines(cave.adjusted) : []);
     });
   });
 
@@ -758,7 +760,8 @@
           <label title="Show the survey with loop errors spread out (least-squares adjusted) instead of as measured"><input type="checkbox" bind:checked={cave.adjusted} onchange={refresh} /> Adjusted</label>
           <label><input type="checkbox" bind:checked={walls} onchange={() => view?.setShowWalls(walls)} /> Walls</label>
           <label><input type="checkbox" bind:checked={passage} onchange={() => view?.setShowPassage(passage)} /> Passage</label>
-          <label title="Show the profile sketches along their runs (they fade out from the top or bottom, where they cannot be read)"><input type="checkbox" checked={cave.showSections.profileSketches} onchange={(e) => setShowSections('profileSketches', e.currentTarget.checked)} /> Profile sketches</label>
+          <label title="Show what is drawn on the Map (walls, rocks, symbols, notes). Always shown while you draw."><input type="checkbox" checked={cave.showSections.planSketches} onchange={(e) => setShowSections('planSketches', e.currentTarget.checked)} /> Plan sketches</label>
+          <label title="Show the Profile's sketches standing up along their runs in a 3D view. Seen straight from above they are edge-on, so they fade out there."><input type="checkbox" checked={cave.showSections.profileSketches} onchange={(e) => setShowSections('profileSketches', e.currentTarget.checked)} /> Profile sketches (3D)</label>
           <label title="Show the cross sections drawn at stations, next to their stations (drag one to place it)"><input type="checkbox" checked={cave.showSections.map} onchange={(e) => setShowSections('map', e.currentTarget.checked)} /> Sections</label>
           <label title="Draw a paler section through stations with no measurements"><input type="checkbox" bind:checked={fillGaps} onchange={loadPassage} /> Fill gaps</label>
           <label title="Draw the aligned scanned pages under the map (opacity and placement are in the Scans panel)"><input type="checkbox" checked={option('showScans', true)} onchange={(e) => setOption('showScans', e.currentTarget.checked)} /> Scans</label>
