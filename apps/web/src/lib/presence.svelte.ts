@@ -120,21 +120,31 @@ export function sendEmote(e: string) {
   if (!isOneEmoji(e)) return;
   mineToSend = { e, n: Date.now() * 10 + (emoteCount++ % 10) }; // goes up across reloads too
   presence.mine = { emote: e, at: Date.now() };
+  reactionShown();
   postSoon?.();
 }
 
 /** True while a reaction that arrived at `at` is still up. */
 export const emoteUp = (at: number, now = presence.clock || Date.now()) => at > 0 && now - at < EMOTE_MS;
 
+/** A reaction just went up: move the clock now and again when it is due to go, so every bubble shows and then
+ *  leaves on time whether or not presence is polling. */
+function reactionShown() {
+  presence.clock = Date.now();
+  setTimeout(() => (presence.clock = Date.now()), EMOTE_MS + 50);
+}
+
 /** Applies a presence answer: who is here and where their pointers are. */
 export function applyHere(a: HereAnswer, now = Date.now()) {
   for (const [id, pic] of Object.entries(a.faces)) faces.set(id, pic);
   const before = new Map(presence.people.map((p) => [p.id, p]));
+  let popped = false;
   presence.people = a.people.map((p) => {
     const n = p.emote?.n ?? -1;
     const known = emoteSeen.get(p.device);
     emoteSeen.set(p.device, n);
     const fresh = known !== undefined && n !== known && !!p.emote;
+    if (fresh) popped = true;
     const was = before.get(p.device);
     return {
       id: p.device,
@@ -149,6 +159,7 @@ export function applyHere(a: HereAnswer, now = Date.now()) {
   const cursors: Record<string, Cursor> = {};
   for (const p of a.people) if (p.state) cursors[p.device] = { id: p.device, ...p.state, seen: now };
   presence.cursors = cursors;
+  if (popped) reactionShown();
   if (a.notes && JSON.stringify(a.notes) !== JSON.stringify(presence.notesLast)) presence.notesLast = a.notes;
 }
 
@@ -170,8 +181,6 @@ export function startPresence(io: PresenceIo): () => void {
     const state = JSON.stringify(latest);
     const now = Date.now();
     const wait = typeof document !== 'undefined' && document.hidden ? HIDDEN_MS : state !== sentState ? MOVED_MS : IDLE_MS;
-    // pop-ups go away on time
-    if (emoteUp(presence.mine.at, now) || presence.people.some((p) => p.emoteAt && now - p.emoteAt < EMOTE_MS + 500)) presence.clock = now;
     if (now - lastPost < wait && joined === cave && !mineToSend) return;
     busy = true;
     lastPost = now;
