@@ -169,22 +169,25 @@
   $effect(() => {
     if (copyOp.on && !selections.length) endCopy();
   });
-  const mode = $derived(cave.tool ? 'command' : selection ? 'selection' : cave.pick.kind ? 'pick' : '');
-  // one thing is picked at a time: a line, a station, or a tool
-  $effect(() => {
-    if (cave.tool || cave.selected) clearPick();
-  });
   // several survey things picked (Shift-click on the Map, taps on the phone): their shared settings from the property
   // registry, not one kind's own tab (picked scans alone keep the Scan tab, which is drawn from the registry too)
-  const severalPicks = $derived(cave.picks.length > 1 && !cave.picks.every((p) => p.kind === 'scan'));
+  const lineIds = $derived(cave.selected ? selectedIds() : []);
+  const pickCount = $derived(cave.picks.length + (cave.picks.length ? lineIds.length : 0));
+  const severalPicks = $derived(pickCount > 1 && !(cave.picks.every((p) => p.kind === 'scan') && !lineIds.length));
   const pickSubjects = $derived.by(() => {
     void cave.version; // read again after a change
     if (!severalPicks) return [];
     const of = (...k: string[]) => cave.picks.filter((p) => k.includes(p.kind)).map((p) => p.id);
-    return loadSubjects({ stations: of('station'), shots: of('leg', 'splay'), drawn: [], scans: of('scan') });
+    return loadSubjects({ stations: of('station'), shots: of('leg', 'splay'), drawn: lineIds, scans: of('scan') });
+  });
+  // lines and survey things selected together (a desktop click adds either) share the Selection tab
+  const mode = $derived(cave.tool ? 'command' : selection && !cave.picks.length ? 'selection' : cave.pick.kind || severalPicks ? 'pick' : '');
+  // a tool takes over from what is picked
+  $effect(() => {
+    if (cave.tool) clearPick();
   });
   const contextName = $derived(
-    mode === 'command' ? (toolLabels[cave.tool] ?? symbolDef(cave.tool)?.name ?? fillLabel(cave.tool) ?? cave.tool) : mode === 'pick' ? (severalPicks ? `Selection (${cave.picks.length})` : INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].title) : mode === 'selection' ? (several && !alike ? 'MULTIPLE' : `Edit ${toolLabels[selection!.kind] ?? symbolDef(selection!.kind)?.name ?? fillLabel(selection!.kind) ?? selection!.kind}${several ? ` (${selections.length})` : ''}`) : '',
+    mode === 'command' ? (toolLabels[cave.tool] ?? symbolDef(cave.tool)?.name ?? fillLabel(cave.tool) ?? cave.tool) : mode === 'pick' ? (severalPicks ? `Selection (${pickCount})` : INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].title) : mode === 'selection' ? (several && !alike ? 'MULTIPLE' : `Edit ${toolLabels[selection!.kind] ?? symbolDef(selection!.kind)?.name ?? fillLabel(selection!.kind) ?? selection!.kind}${several ? ` (${selections.length})` : ''}`) : '',
   );
   const commandGroups: Group[] = [
     { name: 'Settings', items: [], custom: ContextOptions },
@@ -312,13 +315,14 @@
       openAt = null;
       return;
     }
-    if (e.key === 'Escape' && !cave.tool && !cave.selected && cave.pick.kind && !(e.target as Element | null)?.closest?.('input, select, textarea')) {
-      clearPick();
+    // Escape ends a command first, then empties the whole selection: lines and survey things alike
+    if (e.key === 'Escape' && cave.tool) {
+      cave.tool = '';
       return;
     }
-    if (e.key === 'Escape' && (cave.tool || cave.selected)) {
-      if (cave.tool) cave.tool = '';
-      else cave.selected = '';
+    if (e.key === 'Escape' && (cave.selected || cave.pick.kind) && !(e.target as Element | null)?.closest?.('input, select, textarea')) {
+      cave.selected = '';
+      clearPick();
       return;
     }
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The ribbon's tab for several picked survey things (stations, legs, splays, scans; Shift-click on the Map adds them):
+  // The ribbon's tab for several things selected on the Map (stations, legs, splays, scans, drawn lines: a click adds):
   // one group per registry group they share (lib/property-defs.ts), each setting showing the value they hold alike or
   // VARIOUS, and a change written to all of them as one undo step. Laid out in two short rows to fit the fixed ribbon.
   import { untrack } from 'svelte';
@@ -53,14 +53,14 @@
     return n;
   });
   const what = $derived(
-    [counts.station && `${counts.station} station${counts.station === 1 ? '' : 's'}`, counts.shot && `${counts.shot} shot${counts.shot === 1 ? '' : 's'}`, counts.scan && `${counts.scan} scan${counts.scan === 1 ? '' : 's'}`].filter(Boolean).join(' · '),
+    [counts.station && `${counts.station} station${counts.station === 1 ? '' : 's'}`, counts.shot && `${counts.shot} shot${counts.shot === 1 ? '' : 's'}`, counts.scan && `${counts.scan} scan${counts.scan === 1 ? '' : 's'}`, counts.drawn && `${counts.drawn} drawn`].filter(Boolean).join(' · '),
   );
 </script>
 
 {#if part === 'what'}
   <div class="what">
     <span>{what}</span>
-    {#if !sharedProps(subjects).length}<span class="muted">No settings in common</span>{:else}<span class="muted">Shift-click adds or removes</span>{/if}
+    {#if !sharedProps(subjects).length}<span class="muted">No settings in common</span>{:else}<span class="muted">Click adds · Shift-click removes · Esc clears</span>{/if}
   </div>
 {:else}
   <div class="grid" style="--cols:{Math.max(1, Math.ceil(cells.length / 2))}">
