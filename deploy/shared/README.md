@@ -3,6 +3,8 @@
 The self-hosted setup (Proxmox container, Caddy edge, systemd) is in `deploy/README.md`. This is the same
 server on a shared host. The code is the same; only how it is built, started and backed up differs.
 
+DNS and Cloudflare (what to check and change to point cavecad.com here, and the cutover order): `deploy/shared/CLOUDFLARE.md`.
+
 ## What the host must give you (check before you buy)
 
 | Need | Why | Check |
