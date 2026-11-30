@@ -2443,6 +2443,61 @@ export class CaveView {
     return [(v.x * 0.5 + 0.5) * this.width, (-v.y * 0.5 + 0.5) * this.height];
   }
 
+  /**
+   * Station labels that do not run into each other: placed nearest the camera first (a picked station before all),
+   * each tried above-right, above-left, below-right and below-left of its marker, and left out where every spot is
+   * taken. A label farther away is dimmer, so the near passage reads first in a 3D view.
+   */
+  private drawStationLabels(g: CanvasRenderingContext2D, s: Scene, colour: string, loopNotes: boolean) {
+    const v = new THREE.Vector3();
+    const lit = new Set([this.selected, ...this.pickedStations]);
+    const items: { label: string; x: number; y: number; depth: number; first: boolean }[] = [];
+    for (const st of s.stations) {
+      if (!st.label) continue;
+      v.set(st.at[0], st.at[1], st.at[2]).project(this.camera);
+      if (v.z > 1 || v.z < -1) continue;
+      const x = (v.x * 0.5 + 0.5) * this.width;
+      const y = (-v.y * 0.5 + 0.5) * this.height;
+      if (x < -20 || y < -20 || x > this.width + 20 || y > this.height + 20) continue;
+      items.push({ label: st.label, x, y, depth: v.z, first: lit.has(st.id) });
+    }
+    if (!items.length) return;
+    items.sort((a, b) => Number(b.first) - Number(a.first) || a.depth - b.depth);
+    const near = Math.min(...items.map((i) => i.depth));
+    const far = Math.max(...items.map((i) => i.depth));
+    const span = far - near;
+    const h = 11; // a label's height at the overlay's font
+    const pad = 1;
+    const taken: [number, number, number, number][] = [];
+    const free = (x0: number, y0: number, x1: number, y1: number) => taken.every(([a, b, c, d]) => x1 + pad <= a || x0 - pad >= c || y1 + pad <= b || y0 - pad >= d);
+    // every station's own marker counts as taken, so a label never sits on another station
+    for (const it of items) taken.push([it.x - 4, it.y - 4, it.x + 4, it.y + 4]);
+    // a loop's ring and its "loop 2.99% off" note (drawn later, in the same spot) are kept clear too
+    for (const k of s.closures) {
+      const p = this.project(k.at);
+      if (!p) continue;
+      taken.push([p[0] - 8, p[1] - 8, p[0] + 8, p[1] + 8]);
+      if (loopNotes && k.percent !== null) taken.push([p[0] + 10, p[1] + 4 - h, p[0] + 10 + g.measureText(`loop ${k.percent.toFixed(2)}% off`).width, p[1] + 4]);
+    }
+    g.fillStyle = colour;
+    for (const it of items) {
+      const w = g.measureText(it.label).width;
+      const spots: [number, number][] = [
+        [it.x + 6, it.y - 5],
+        [it.x - 6 - w, it.y - 5],
+        [it.x + 6, it.y + 5 + h],
+        [it.x - 6 - w, it.y + 5 + h],
+      ];
+      const at = spots.find(([x, y]) => free(x, y - h, x + w, y));
+      if (!at) continue;
+      taken.push([at[0], at[1] - h, at[0] + w, at[1]]);
+      // perspective depth bunches up far away: dim by rank in the span, from full near to about half far
+      g.globalAlpha = it.first || span < 1e-9 ? 1 : 1 - 0.5 * ((it.depth - near) / span);
+      g.fillText(it.label, at[0], at[1]);
+    }
+    g.globalAlpha = 1;
+  }
+
   /** Labels, loop-closure rings and the scale bar, drawn flat over the 3D picture. */
   private drawOverlay() {
     const g = this.overlay.getContext('2d')!;
@@ -2500,13 +2555,7 @@ export class CaveView {
       g.strokeStyle = st.benchmark ? `#${this.theme.accent.getHexString()}` : this.elevationColors ? `#${elevationColor((st.at[2] - zmin) / zspan).getHexString()}` : css.text;
       drawStationMarker(g, p[0], p[1], st.benchmark, 5);
     }
-    if (pxPerM > 3 && this.showLabels) {
-      g.fillStyle = css.muted;
-      for (const st of s.stations) {
-        const p = this.project(st.at);
-        if (p && p[0] > -20 && p[1] > -20 && p[0] < this.width + 20 && p[1] < this.height + 20) g.fillText(st.label, p[0] + 6, p[1] - 5);
-      }
-    }
+    if (pxPerM > 3 && this.showLabels) this.drawStationLabels(g, s, css.muted, pxPerM > 1.2);
     const seen = this.verticalDrawingVisibility;
     if (this.showProfileSketches && seen > 0) {
       g.save();
