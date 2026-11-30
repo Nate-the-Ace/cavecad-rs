@@ -5,6 +5,7 @@
 //! sharing a cave never shares a scan, and a path can never point outside the scans folder.
 
 mod align;
+mod hidden;
 mod look;
 mod marks;
 mod trim;
@@ -13,6 +14,7 @@ pub use align::{
     Alignment, Anchor, Fit, FitMode, Pair, Placed, Positions, Target, Tps, add_anchor, alignment,
     fit, keep_matches, placements, remove_anchor, rubber, set_alignment, set_mode,
 };
+pub use hidden::{HIDDEN_KEY, hidden, hidden_id, is_hidden, set_hidden};
 pub use look::{LOOK_MARK, Look, MIN_OPACITY, look, set_look};
 pub use marks::{MAX_MARKS, completed, scan_id, set_complete};
 pub use trim::{Outline, set_trim, simplify, trim};
@@ -211,7 +213,7 @@ mod tests {
     use super::*;
     use cave_doc::{ActorId, History};
 
-    fn cave() -> (Document, Vec<Id>) {
+    pub(crate) fn cave() -> (Document, Vec<Id>) {
         let path = format!(
             "{}/../cave-notebook/tests/data/PitfallCave.json",
             env!("CARGO_MANIFEST_DIR")

@@ -2121,6 +2121,33 @@ mod tests {
     }
 
     #[test]
+    fn hiding_a_page_is_one_scans_edit_that_keeps_its_link_and_undoes() {
+        open_demo(CAVE);
+        let trip = notebook_trips();
+        let trips: Vec<serde_json::Value> = serde_json::from_str(&trip).unwrap();
+        let trip = trips[0]["id"].as_str().unwrap().to_string();
+        assert_eq!(scan_link(&trip, "book/p1.png"), "ok");
+        assert_eq!(scan_hidden(), "[]");
+        assert_eq!(
+            scan_set_hidden(r#"["book/p1.png","book/p2.png"]"#, true),
+            "ok"
+        );
+        assert_eq!(scan_hidden(), r#"["book/p1.png","book/p2.png"]"#);
+        assert!(
+            scan_links().contains("book/p1.png"),
+            "the trip keeps its link"
+        );
+        assert!(!undo("map"), "not the map's edit");
+        assert!(undo("scans"));
+        assert_eq!(scan_hidden(), "[]", "both pages come back with one undo");
+        assert!(redo("scans"));
+        assert_eq!(scan_set_hidden(r#"["book/p1.png"]"#, false), "ok");
+        assert_eq!(scan_hidden(), r#"["book/p2.png"]"#);
+        assert!(scan_set_hidden("nope", true).starts_with("error"));
+        assert!(scan_set_hidden(r#"["../x.png"]"#, true).starts_with("error"));
+    }
+
+    #[test]
     fn erase_lines_removes_and_ignores_what_it_cannot_erase() {
         open_demo(CAVE);
         add_map_line("wall", "[[0,5],[3,5],[6,5]]", "", false, true, "", "");
@@ -2974,6 +3001,29 @@ pub fn scan_set_complete(paths: &str, complete: bool) -> String {
     scoped_edit("scans", |doc| {
         cave_scans::set_complete(doc, &paths, complete)
     })
+}
+
+/// Every page hidden in CaveCAD (JSON array of paths). A hidden page is only out of sight: nothing of it is deleted.
+#[wasm_bindgen]
+pub fn scan_hidden() -> String {
+    DOC.with(|d| {
+        let v = d
+            .borrow()
+            .as_ref()
+            .map(cave_scans::hidden)
+            .unwrap_or_default();
+        serde_json::to_string(&v).unwrap_or_else(|_| "[]".into())
+    })
+}
+
+/// Hides pages (JSON array of paths) in CaveCAD, or shows them again: one undoable edit in the Scans history. The
+/// pages themselves, their trip links, matches, outlines and looks are not touched. Returns `ok` or `error: ...`.
+#[wasm_bindgen]
+pub fn scan_set_hidden(paths: &str, hidden: bool) -> String {
+    let Ok(paths) = serde_json::from_str::<Vec<String>>(paths) else {
+        return "error: unreadable list of pages".into();
+    };
+    scoped_edit("scans", |doc| cave_scans::set_hidden(doc, &paths, hidden))
 }
 
 // ---- Cave Shelf -----------------------------------------------------------------------------
