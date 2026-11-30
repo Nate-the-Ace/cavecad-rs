@@ -831,7 +831,7 @@ mod tests {
             1,
             "the packet is acknowledged"
         );
-        assert!(v["frames"].as_array().unwrap().len() >= 1);
+        assert!(!v["frames"].as_array().unwrap().is_empty());
         // A flagged shot is a leg at once.
         assert_eq!(v["snapshot"]["log"][0]["label"], "A1 to A2");
         // The same packet again is acknowledged again but written once.
