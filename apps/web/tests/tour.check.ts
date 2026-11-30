@@ -9,14 +9,15 @@ function check(what: string, ok: boolean) {
 
 const free = visibleSteps(false);
 const member = visibleSteps(true);
-check('free sees 19 steps', free.length === 19);
-check('member sees 21 steps', member.length === 21);
+check('free sees 18 steps', free.length === 18);
+check('member sees 20 steps', member.length === 20);
 check('member-only steps are not in the free list', free.every((s) => !s.member));
 check('ids are unique', new Set(STEPS.map((s) => s.id)).size === STEPS.length);
 check('starts at the shelf', free[0].id === 'shelf');
 const ids = free.map((s) => s.id);
 check('shelf steps come before the Map', ids.indexOf('open') < ids.indexOf('welcome'));
-check('symbols are covered (4 steps)', ids.filter((i) => i.startsWith('symbols-')).length === 4);
+check('symbols are covered (3 steps: button, panel and arm, place and scale)', ['symbols-button', 'symbols-panel', 'symbols-place'].every((i) => ids.includes(i)));
+check('clicking a symbol advances the panel step (not only Next)', free.find((x) => x.id === 'symbols-panel')?.completeWhen === 'symbolArmed');
 check('multi-select is covered (2 steps)', ['select', 'selection-tab'].every((i) => ids.includes(i)));
 check('symbols come after drawing and before Profile', ids.indexOf('draw') < ids.indexOf('symbols-button') && ids.indexOf('symbols-place') < ids.indexOf('profile'));
 check('the Wall step finishes on release of a stroke', free.find((x) => x.id === 'draw')?.completeWhen === 'mapStroke');

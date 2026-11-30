@@ -106,12 +106,8 @@ export const STEPS: TourStep[] = [
     text: 'Symbols are ready-made pictures for drips, pits, formations and other passage features. Open the Symbols panel.',
   },
   {
-    id: 'symbols-panel', title: 'The Symbols panel', target: 'panel:Symbols', next: true, place: 'above',
-    text: 'Choose US (NSS) or International (UIS) with the two buttons at the top, then scroll the groups or type a name in Search symbols. Hover a symbol to see its full name.',
-  },
-  {
-    id: 'symbols-pick', title: 'Arm a symbol', target: 'panel:Symbols', completeWhen: 'symbolArmed', next: true, hint: 'Click a symbol', place: 'above', setup: 'endCommand',
-    text: 'Click any symbol. It stays highlighted while it is armed.',
+    id: 'symbols-panel', title: 'The Symbols panel', target: 'panel:Symbols', completeWhen: 'symbolArmed', next: true, hint: 'Click a symbol to arm it', place: 'above', setup: 'endCommand',
+    text: 'Choose US (NSS) or International (UIS) with the two buttons at the top, then scroll the groups or type a name in Search symbols. Hover a symbol to see its full name, then click one: it stays highlighted while it is armed.',
   },
   {
     id: 'symbols-place', title: 'Place and scale it', target: 'panel:Map', completeWhen: 'symbolDragged', next: true, escAdvances: true, hint: 'Press, drag, then let go on the Map', place: 'corner',

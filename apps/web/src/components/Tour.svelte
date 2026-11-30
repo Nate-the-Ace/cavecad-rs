@@ -173,7 +173,11 @@
       start = null;
       const min = watching();
       if (!s || min === undefined || tour.advancing) return;
-      if (Math.hypot(e.clientX - s.x, e.clientY - s.y) < min) return;
+      if (Math.hypot(e.clientX - s.x, e.clientY - s.y) < min) {
+        // a plain click placed a symbol at its default size: say how to set the size (the step stays open, the tool stays armed)
+        if (step?.completeWhen === 'symbolDragged') setTimeout(() => { if (cave.version !== s.v && step?.completeWhen === 'symbolDragged') tour.nudge = 'Placed at the default size. Press, drag and let go to set its size and direction.'; }, 250);
+        return;
+      }
       const id = step?.id;
       setTimeout(() => {
         if (cave.version === s.v || step?.id !== id || tour.advancing) return;
@@ -231,7 +235,7 @@
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <h3 onpointerdown={drag} title="Drag to move">{step.title}</h3>
         <p>{textOf(step, member)}</p>
-        {#if step.hint}<div class="hint">{step.hint}</div>{/if}
+        {#if tour.nudge || step.hint}<div class="hint">{tour.nudge || step.hint}</div>{/if}
         <div class="pf">
           <button class="bk" aria-label="Back" title="Back" disabled={tour.i === 0} onclick={backStep}><ChevronLeft size={16} /></button>
           <div class="bar" role="progressbar" aria-label="Tutorial progress" aria-valuenow={pct}><i style="width:{pct}%"></i></div>

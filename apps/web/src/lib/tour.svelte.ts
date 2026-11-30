@@ -28,12 +28,15 @@ export const tour = $state({
   ended: false,
   /** A click on the highlighted button is being handled by the app; the overlay waits before moving on. */
   advancing: false,
+  /** A short hint that replaces the step's own while it applies (a plain click placed a symbol at the default size). */
+  nudge: '',
   /** Where the person dragged each step's popup to (by step id). */
   moved: {} as Record<string, { x: number; y: number }>,
 });
 
 const skip = (s: TourStep) => (s.skipWhen === 'wallVisible' && wallVisible()) || (s.skipWhen === 'noSelection' && !find('tab-context'));
 const arrive = () => {
+  tour.nudge = '';
   const s = tour.steps[tour.i];
   if (s?.setup) runSetup(s.setup);
 };
