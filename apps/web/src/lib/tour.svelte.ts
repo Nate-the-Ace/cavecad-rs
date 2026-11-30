@@ -1,0 +1,100 @@
+// The running tutorial: which step, whether the skip question is up, whether the end card shows. Components/Tour.svelte draws it.
+import { can } from './can.svelte';
+import { versionSeen } from './consent';
+import { phone } from './phone.svelte';
+import { stepAfter, stepBefore, visibleSteps, type TourStep } from './tour';
+import { click, runSetup, wallVisible } from './tour-ui';
+
+/** Bump to show the tutorial to everyone again (it starts by itself once per browser per version, including for people who used CaveCAD before it existed). */
+export const TOUR_VERSION = '1';
+const SEEN_KEY = 'cavecad.tour';
+const readSeen = (): string | null => {
+  try {
+    return localStorage.getItem(SEEN_KEY);
+  } catch {
+    return null;
+  }
+};
+
+export const tour = $state({
+  /** False until this browser has been through (or skipped) the current tutorial: App.svelte starts it by itself. */
+  seen: versionSeen(readSeen(), TOUR_VERSION),
+  active: false,
+  steps: [] as TourStep[],
+  i: 0,
+  /** "Skip the tutorial?" is showing. */
+  confirming: false,
+  /** The last step is done: the end card shows. */
+  ended: false,
+  /** A click on the highlighted button is being handled by the app; the overlay waits before moving on. */
+  advancing: false,
+  /** Where the person dragged each step's popup to (by step id). */
+  moved: {} as Record<string, { x: number; y: number }>,
+});
+
+const skip = (s: TourStep) => s.skipWhen === 'wallVisible' && wallVisible();
+const arrive = () => {
+  const s = tour.steps[tour.i];
+  if (s?.setup) runSetup(s.setup);
+};
+
+/** Starts the tutorial at step 1 (not on the phone layout, which gets its own). */
+export function startTour() {
+  if (phone.on) return;
+  tour.steps = visibleSteps(can('server'));
+  tour.i = 0;
+  tour.confirming = false;
+  tour.ended = false;
+  tour.advancing = false;
+  tour.moved = {};
+  tour.active = true;
+  arrive();
+}
+
+/** Moves to the next step, or to the end card after the last. */
+export function nextStep() {
+  const n = stepAfter(tour.steps, tour.i, skip);
+  if (n === null) {
+    tour.ended = true;
+    return;
+  }
+  tour.i = n;
+  arrive();
+}
+
+/** Moves back one step, putting the screen back as that step needs it. */
+export function backStep() {
+  tour.i = stepBefore(tour.steps, tour.i, skip);
+  arrive();
+}
+
+export const askSkip = () => (tour.confirming = true);
+export const keepGoing = () => (tour.confirming = false);
+
+/** Stops the tutorial without counting it as seen (the layout became the phone's, which has its own tutorial later). */
+export function stopTour() {
+  tour.active = false;
+  tour.confirming = false;
+  tour.ended = false;
+}
+
+/** The person finished or skipped the tutorial: it is remembered, so it does not start by itself again. */
+export function skipNow() {
+  stopTour();
+  tour.seen = true;
+  try {
+    localStorage.setItem(SEEN_KEY, TOUR_VERSION);
+  } catch {
+    /* it starts again next visit */
+  }
+}
+
+/** The end card's button: put any tool down, go to Home, press New. */
+export function startOwnCave() {
+  skipNow();
+  runSetup('endCommand');
+  setTimeout(() => {
+    runSetup('homeTab');
+    setTimeout(() => click('tool-New'), 150);
+  }, 150);
+}

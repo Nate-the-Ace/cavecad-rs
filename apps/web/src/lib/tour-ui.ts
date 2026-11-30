@@ -1,0 +1,54 @@
+// How the tour finds and drives the real screen. Targets are `data-tour` names (see lib/tour.ts) or `panel:<title>`.
+import type { CompleteName, SetupName } from './tour';
+
+/** True for an element that is drawn on screen (position:fixed elements have no offsetParent, so ask for its boxes). */
+export const shown = (e: Element | null): e is HTMLElement => !!e && (e as HTMLElement).getClientRects().length > 0;
+
+/** The element a step points at, or null when it is not on screen right now. */
+export function find(target: string): HTMLElement | null {
+  if (target.startsWith('panel:')) {
+    const title = target.slice('panel:'.length);
+    const tab = [...document.querySelectorAll('.dv-tab')].find((t) => t.textContent?.trim() === title);
+    const group = tab?.closest('.dv-groupview') as HTMLElement | null;
+    return shown(group) ? group : null;
+  }
+  return [...document.querySelectorAll<HTMLElement>(`[data-tour="${target}"]`)].find(shown) ?? null;
+}
+
+/** Presses the element a step points at (a no-op when it is not there). */
+export const click = (target: string) => find(target)?.click();
+
+/** True when the Wall tool is already out on the ribbon (a wide ribbon shows the Linework tools without a menu). */
+export const wallVisible = () => !!find('tool-Wall');
+
+/** Puts the screen in the state a step needs. */
+export function runSetup(name: SetupName) {
+  switch (name) {
+    case 'openShelf':
+      if (!find('shelf')) click('tool-Caves');
+      break;
+    case 'drawTab':
+      click('tab-Draw');
+      break;
+    case 'homeTab':
+      click('tab-Home');
+      break;
+    case 'endCommand':
+      click('tool-Done'); // a running command (the Wall tool) has a Done button; it shows its own ribbon tab and hides the others
+      break;
+    case 'openLinework':
+      click('tab-Draw');
+      setTimeout(() => {
+        if (!wallVisible()) click('group-Linework');
+      }, 120);
+      break;
+  }
+}
+
+/** Whether a self-completing step's condition holds right now. */
+export function complete(name: CompleteName): boolean {
+  const ctx = find('tab-context')?.textContent?.trim() ?? '';
+  if (name === 'multiSelected') return /^Selection \(\d+\)/.test(ctx); // the ribbon's contextual tab for several picks
+  if (name === 'symbolArmed') return ctx !== '' && !/^Selection/.test(ctx); // an armed symbol shows its own tab
+  return false;
+}
