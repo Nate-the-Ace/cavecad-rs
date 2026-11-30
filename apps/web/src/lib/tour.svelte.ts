@@ -50,9 +50,13 @@ export function startTour() {
   tour.ended = false;
   tour.advancing = false;
   tour.moved = {};
+  runSetup('clearSelection'); // Replay or Redo may start with a selection or a tool still active
   tour.active = true;
   arrive();
 }
+
+/** True on the last step this person will see (its Next button then says Finish). */
+export const isLastStep = (): boolean => stepAfter(tour.steps, tour.i, skip) === null;
 
 /** Moves to the next step, or to the end card after the last. */
 export function nextStep() {
@@ -90,6 +94,18 @@ export function skipNow() {
   } catch {
     /* it starts again next visit */
   }
+}
+
+/** From the end card: back to the last step. */
+export function backFromEnd() {
+  tour.ended = false;
+  arrive();
+}
+
+/** From the end card: the tutorial again from step 1. */
+export function redoTour() {
+  tour.ended = false;
+  startTour();
 }
 
 /** The end card's button: put any tool down, go to Home, press New. */

@@ -5,10 +5,10 @@
   import { ChevronLeft } from '@lucide/svelte';
   import { can } from '../lib/can.svelte';
   import { phone } from '../lib/phone.svelte';
-  import { askSkip, backStep, keepGoing, nextStep, skipNow, startOwnCave, stopTour, tour } from '../lib/tour.svelte';
+  import { askSkip, backFromEnd, backStep, isLastStep, keepGoing, nextStep, redoTour, skipNow, startOwnCave, stopTour, tour } from '../lib/tour.svelte';
   import { progressPct, textOf } from '../lib/tour';
   import { cave } from '../lib/cave.svelte';
-  import { complete, ensurePanel, find, runSetup } from '../lib/tour-ui';
+  import { complete, ensurePanel, ensureTabShowing, find, runSetup } from '../lib/tour-ui';
 
   const PW = 310;
   const step = $derived(tour.active ? tour.steps[tour.i] : undefined);
@@ -36,6 +36,8 @@
   let pos = $state({ x: 0, y: 0 });
   let pop = $state<HTMLDivElement>();
   let triedAt = 0;
+  /** Whether the step showing is the last this person will see: its Next button says Finish. Re-read every frame because it depends on what is on screen (the Selection tab step is skipped when nothing is selected). */
+  let last = $state(false);
   /** The target is not on screen and nothing can bring it back: the popup floats in the middle so the person is never stranded. */
   let floating = $state(false);
 
@@ -46,6 +48,7 @@
     if (!s || tour.ended || tour.advancing) return;
     // a dock panel may be a hidden tab in its group (or closed): bring it forward before pointing at it
     if (s.target.startsWith('panel:')) ensurePanel(s.target.slice('panel:'.length));
+    if (s.activate) ensureTabShowing(s.target); // a ribbon tab the step is about: make sure its contents are showing
     const el = find(s.target);
     if (!el) {
       // Not on screen (the ribbon is on another tab, a panel is closed): hide, and try to bring the screen to the state this step needs.
@@ -125,6 +128,7 @@
     let raf = 0;
     const loop = () => {
       place();
+      last = isLastStep();
       const s = step;
       if (s?.completeWhen && !tour.advancing && !tour.ended && !tour.confirming && complete(s.completeWhen)) advanceAfterClick();
       raf = requestAnimationFrame(loop);
@@ -255,7 +259,7 @@
           <button class="bk" aria-label="Back" title="Back" disabled={tour.i === 0} onclick={backStep}><ChevronLeft size={16} /></button>
           <div class="bar" role="progressbar" aria-label="Tutorial progress" aria-valuenow={pct}><i style="width:{pct}%"></i></div>
           <button class="tx" onclick={askSkip}>Skip tutorial</button>
-          {#if step.next}<button class="nx" onclick={nextStep}>Next</button>{/if}
+          {#if step.next}<button class="nx" onclick={nextStep}>{last ? 'Finish' : 'Next'}</button>{/if}
         </div>
       {/if}
     </div>
@@ -268,6 +272,10 @@
         <h3>You know the basics</h3>
         <p>Time to start your own cave. You can replay this tutorial any time from your user menu.</p>
         <button class="go" onclick={startOwnCave}>Start my own cave</button>
+        <div class="sec">
+          <button onclick={backFromEnd}>Back</button>
+          <button onclick={redoTour}>Redo tutorial</button>
+        </div>
       </div>
     </div>
   {/if}
@@ -306,5 +314,8 @@
   .end { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: rgba(6, 9, 15, 0.6); }
   .end .c { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 24px; width: 350px; text-align: center; display: grid; gap: 10px; justify-items: center; }
   .end .go { padding: 10px 14px; width: 100%; }
+  .end .sec { display: flex; gap: 8px; width: 100%; }
+  .end .sec button { flex: 1; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: inherit; font: inherit; cursor: pointer; }
+  .end .sec button:hover { background: var(--accent-bg); color: var(--accent); }
   .end p { opacity: 0.75; }
 </style>

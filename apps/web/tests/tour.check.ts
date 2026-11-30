@@ -24,6 +24,7 @@ check('the Wall step finishes on release of a stroke', free.find((x) => x.id ===
 check('the symbol step asks for a drag (place and scale)', free.find((x) => x.id === 'symbols-place')?.completeWhen === 'symbolDragged');
 check('the multi-select step also rings the contextual tab when it appears', free.find((x) => x.id === 'select')?.also === 'tab-context');
 check('the Selection tab step pulses to draw the eye', free.find((x) => x.id === 'selection-tab')?.pulse === true);
+check('the Selection tab step switches the ribbon to that tab', free.find((x) => x.id === 'selection-tab')?.activate === true);
 check('multi-select comes after Profile', ids.indexOf('profile') < ids.indexOf('select'));
 check('Rooms is the last member step', member[member.length - 1].id === 'rooms');
 

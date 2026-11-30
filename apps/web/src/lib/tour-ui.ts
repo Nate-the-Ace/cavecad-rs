@@ -1,5 +1,6 @@
 // How the tour finds and drives the real screen. Targets are `data-tour` names (see lib/tour.ts) or `panel:<title>`.
 import { clearPick, selectIds } from './cave.svelte';
+import { shelf } from './shelf.svelte';
 import { showPanel } from './workspace.svelte';
 import type { CompleteName, SetupName } from './tour';
 
@@ -32,7 +33,7 @@ export const wallVisible = () => !!find('tool-Wall');
 export function runSetup(name: SetupName) {
   switch (name) {
     case 'openShelf':
-      if (!find('shelf')) click('tool-Caves');
+      shelf.open = true; // directly, not through the ribbon's Caves button: a selection or a running tool hides the Home tab
       break;
     case 'drawTab':
       // a running tool (Wall, a symbol) pins its own ribbon tab and hides this one's buttons: put it down first, then show Draw
@@ -93,5 +94,17 @@ export function ensurePanel(title: string) {
   if (!tab.classList.contains('dv-active-tab')) {
     lastActivate = Date.now();
     for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) tab.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+  }
+}
+
+let lastTab = 0;
+
+/** Switches the ribbon to the tab `target` names if it is not the one showing (a ribbon tab button has the `on` class when active). */
+export function ensureTabShowing(target: string) {
+  if (Date.now() - lastTab < 400) return;
+  const tab = find(target);
+  if (tab && !tab.classList.contains('on')) {
+    lastTab = Date.now();
+    tab.click();
   }
 }
