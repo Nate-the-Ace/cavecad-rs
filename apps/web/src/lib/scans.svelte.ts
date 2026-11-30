@@ -112,13 +112,21 @@ async function addToCave(folder: string, found: Map<string, File>) {
     scans.message = no;
     return;
   }
-  const named = new Map<string, File>();
-  for (const [p, f] of found) if (scanKind(p) && !isDerived(p)) named.set(folder ? `${folder}/${p}` : p, f);
-  if (!named.size) {
+  const picked = new Map<string, File>();
+  for (const [p, f] of found) if (scanKind(p) && !isDerived(p)) picked.set(folder ? `${folder}/${p}` : p, f);
+  if (!picked.size) {
     scans.message = 'No scans (pictures or PDFs) were found there.';
     return;
   }
-  scans.message = '';
+  // a PDF goes up as one JPEG per page (pdf-pages.ts); the PDF itself is never uploaded
+  let named = picked;
+  if ([...picked.keys()].some((p) => scanKind(p) === 'pdf')) {
+    const { splitPdfs } = await import('./pdf-pages');
+    const { pages, failed } = await splitPdfs(picked, (text) => (scans.message = text));
+    named = pages;
+    scans.message = failed.length ? `${failed.join(', ')} could not be read as a PDF, so ${failed.length === 1 ? 'it was' : 'they were'} left out.` : '';
+    if (!named.size) return;
+  } else scans.message = '';
   // shown here at once (a page that will not fit is never listed: the upload names it)
   for (const [p, f] of named) if (f.size <= MAX_PAGE_BYTES) files.set(p, f);
   syncPaths();
