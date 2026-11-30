@@ -1,5 +1,5 @@
 // The phone live shot strip's decisions (lib/phone-livestrip.ts). Run: npm run test:phonelivestrip
-import { dotState, liveStripOnDock, pressKind, splitUnit, stripModel, type StripInput } from '../src/lib/phone-livestrip.ts';
+import { deviceInUse, dotState, liveStripOnDock, pressKind, splitUnit, stripModel, type StripInput } from '../src/lib/phone-livestrip.ts';
 
 let failures = 0;
 function check(what: string, ok: boolean) {
@@ -29,12 +29,17 @@ check('problem marker', m({}).problem === '' && m({ message: 'x' }).problem === 
 check('splitUnit', splitUnit('12.4 m').value === '12.4' && splitUnit('12.4 m').unit === 'm' && splitUnit('7').unit === '');
 
 // the dock's Map panel (D3 B): instruments on, switched on, Survey panel not visible, not the phone
-const dockOn = { phone: false, instruments: true, enabled: true, surveyVisible: false };
+const dockOn = { phone: false, instruments: true, enabled: true, surveyVisible: false, status: 'connected' };
 check('dock: shows with instruments on and the Survey panel hidden', liveStripOnDock(dockOn));
 check('dock: hides while the Survey panel is visible', !liveStripOnDock({ ...dockOn, surveyVisible: true }));
 check('dock: never in a build without instruments', !liveStripOnDock({ ...dockOn, instruments: false }));
 check('dock: the switch turns it off', !liveStripOnDock({ ...dockOn, enabled: false }));
 check('dock: not on the phone (it has its own over Sketch)', !liveStripOnDock({ ...dockOn, phone: true }));
+// only while a survey device is actually in play: no device, no "Connect" bar over the Map
+check('dock: hidden with no device (idle)', !liveStripOnDock({ ...dockOn, status: 'idle' }));
+check('dock: hidden when the device is unsupported or failed', !liveStripOnDock({ ...dockOn, status: 'unsupported' }) && !liveStripOnDock({ ...dockOn, status: 'error' }));
+check('dock: shown while connecting, connected, or when the link dropped (to reconnect)', ['connecting', 'connected', 'lost'].every((status) => liveStripOnDock({ ...dockOn, status })));
+check('deviceInUse', deviceInUse('connected') && deviceInUse('connecting') && deviceInUse('lost') && !deviceInUse('idle') && !deviceInUse('error') && !deviceInUse('unsupported'));
 if (failures) {
   console.log(`\n${failures} failed`);
   process.exit(1);

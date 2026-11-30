@@ -82,10 +82,17 @@ export function stripModel(i: StripInput): StripModel {
   };
 }
 
+/** True while a survey device (or the simulator) is actually in play: connecting, connected, or its link dropped (so the strip can offer a reconnect).
+ * Idle, unsupported and failed are not "working with a device". `status` is the survey link status (survey-types.ts LinkStatus). */
+export function deviceInUse(status: string): boolean {
+  return status === 'connecting' || status === 'connected' || status === 'lost';
+}
+
 /** Whether the dock's Map panel shows the strip (D3 B): only in the dock layout, while instruments are on (showInstruments),
- * the strip is switched on, and the Survey panel is not visible (it would say the same thing twice). */
-export function liveStripOnDock(o: { phone: boolean; instruments: boolean; enabled: boolean; surveyVisible: boolean }): boolean {
-  return !o.phone && o.instruments && o.enabled && !o.surveyVisible;
+ * the strip is switched on, a survey device is actually in use (no device: no "Connect" bar over the Map), and the Survey panel
+ * is not visible (it would say the same thing twice). */
+export function liveStripOnDock(o: { phone: boolean; instruments: boolean; enabled: boolean; surveyVisible: boolean; status: string }): boolean {
+  return !o.phone && o.instruments && o.enabled && !o.surveyVisible && deviceInUse(o.status);
 }
 
 /** A length as its number and its unit, so the unit can be set small ("12.4 m"). */
