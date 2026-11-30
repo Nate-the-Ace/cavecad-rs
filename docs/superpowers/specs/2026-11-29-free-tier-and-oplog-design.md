@@ -134,7 +134,7 @@ package directory, not stored in the database.
   deterministically (seeded randomness). Test: replay the ops alone into an empty document and compare the
   derived scene, adjusted and not, byte for byte, on Pitfall Cave, Fingerprint Cave, Plumbline Pit, Stairstep.
 - **Parametric.** Authored things are parameters: stations, shots, strokes with widths, a symbol's name,
-  position, rotation and scale, a scan's path and placement (alignment, trim, look). No baked pictures.
+  position, rotation and scale, a scan's path and placement (alignment, look) and each trim outline, which is an object of its own (`Kind::ScanTrim`, id from trip + view + page, so it can be selected, annotated and moved on its own). No baked pictures.
   The current `cave-doc` model already does this (`Kind::Scan` with `ScanPath` + `TripScanAlign`/`TripScanTrim`,
   `Kind::Symbol` with `SymbolName/At/Rotation/Scale`); moving, scaling or rotating one is a `set` op on its id.
 
