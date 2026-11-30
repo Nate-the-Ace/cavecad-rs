@@ -24,7 +24,7 @@
 </script>
 
 {#if consent.needed}
-  <div class="gate" role="dialog" aria-modal="true" aria-label="Privacy policy" onkeydown={(e) => e.stopPropagation()} onkeyup={(e) => e.stopPropagation()}>
+  <div class="gate" role="dialog" aria-modal="true" aria-label="Privacy policy" tabindex="-1" onkeydown={(e) => e.stopPropagation()} onkeyup={(e) => e.stopPropagation()}>
     {#if consent.declined}
       <div class="card">
         <img class="logo" src="/favicon.svg" alt="" width="44" height="44" />
@@ -38,7 +38,8 @@
       <p class="sub">Please read to the end. You need to agree to use CaveCAD.</p>
       <div class="doc">
         <div class="prog" role="progressbar" aria-label="Reading progress" aria-valuenow={Math.round(ratio * 100)}><i style="width:{ratio * 100}%"></i></div>
-        <div class="txt" bind:this={scroller} onscroll={measure} tabindex="0">
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -- a scrollable region must be reachable by keyboard (Tab, then arrows/PageDown) -->
+        <div class="txt" role="region" aria-label="Privacy policy text" bind:this={scroller} onscroll={measure} tabindex="0">
           <p class="meta">Version {POLICY_VERSION} · {POLICY_DATE}</p>
           {#each POLICY as s}
             {#if s.heading}<h2>{s.heading}</h2>{/if}
