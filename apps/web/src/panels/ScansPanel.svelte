@@ -14,7 +14,7 @@
   import { formatLength } from '../lib/units';
   import type { TripChoice } from '../lib/notebook';
   import { countDone, filesUnder, foldersOf, treeRows, withoutComplete, type TreeRow } from '../lib/scan-tree';
-  import { addFiles, addScans, align, dropItems, trimming, checkRemembered, have, forgetPage, keptWithCave, notUploaded, refreshCavePages, revealReal, realRoot, setRealRoot, reopenRemembered, scans, select, setFolders, toggleFolder, uploadLocal } from '../lib/scans.svelte';
+  import { addFiles, addScans, align, dropItems, trimming, checkRemembered, have, isHidden, setHidden, notUploaded, refreshCavePages, revealReal, realRoot, setRealRoot, reopenRemembered, scans, select, setFolders, toggleFolder, uploadLocal } from '../lib/scans.svelte';
   import { onServer as caveOnServer, pages, removePage } from '../lib/cave-pages.svelte';
   import { room } from '../lib/room.svelte';
   import { showPanel } from '../lib/workspace.svelte';
@@ -144,10 +144,11 @@
     });
   });
 
-  const allRows = $derived(treeRows(scans.paths, new Set(scans.collapsed), filter));
-  const rows = $derived(hideDone ? withoutComplete(allRows, done, scans.paths) : allRows);
-  const totalDone = $derived(countDone(scans.paths, done));
-  const mine = $derived(links.filter((l) => l.trip === cave.trip).map((l) => l.path));
+  // Pages hidden in CaveCAD are left out everywhere here (`scans.shown`); the Hidden list at the bottom shows them again.
+  const allRows = $derived(treeRows(scans.shown, new Set(scans.collapsed), filter));
+  const rows = $derived(hideDone ? withoutComplete(allRows, done, scans.shown) : allRows);
+  const totalDone = $derived(countDone(scans.shown, done));
+  const mine = $derived(links.filter((l) => l.trip === cave.trip && !isHidden(l.path)).map((l) => l.path));
   const tripsOf = (path: string) => links.filter((l) => l.path === path).map((l) => l.trip);
   const tripNumber = (id: string) => (trips.find((t) => t.id === id)?.index ?? 0) + 1;
   const linkedHere = $derived(scans.selected !== '' && mine.includes(scans.selected));
@@ -290,7 +291,7 @@
   const showUnder = $derived(option('showScans', true));
 
   /** The pages a menu entry acts on: the page itself, or everything inside a folder. */
-  const targets = (r: TreeRow) => (r.kind === 'file' ? [r.path] : filesUnder(scans.paths, r.path));
+  const targets = (r: TreeRow) => (r.kind === 'file' ? [r.path] : filesUnder(scans.shown, r.path));
   const allDone = (r: TreeRow) => {
     const t = targets(r);
     return t.length > 0 && countDone(t, done) === t.length;
@@ -305,7 +306,7 @@
 
   /** Folds or unfolds folders from the menu (`under` empty means the whole tree). */
   function fold(under: string, closed: boolean) {
-    setFolders(foldersOf(scans.paths, under), closed);
+    setFolders(foldersOf(scans.shown, under), closed);
     menu = null;
   }
 
@@ -382,18 +383,23 @@
   /** Pages shown here that the cave does not keep yet (read from a folder on this computer). */
   const localOnly = $derived.by(() => {
     void scans.paths.length;
+    void scans.hidden.length;
     void pages.list;
     return notUploaded();
   });
   const onServer = (path: string) => pages.list.some((p) => p.path === path);
 
-  async function removeFromCave(path: string) {
+  /** Takes a page out of sight in CaveCAD. Nothing is deleted: the Hidden list below shows it again. */
+  async function hideInCave(path: string) {
     menu = null;
-    const name = path.slice(path.lastIndexOf('/') + 1);
-    if (!window.confirm(`Remove “${name}” from the cave? ${caveOnServer() ? 'It goes for everyone the cave is shared with and from your other devices. ' : 'It goes from this browser’s copy of the cave. '}A trip linked to it keeps the link but shows nothing.`)) return;
+    if (!window.confirm('Hide this page in CaveCAD? The file itself is not deleted.')) return;
     scans.message = await removePage(path);
-    if (!scans.message) forgetPage(path);
-    await refreshCavePages();
+    if (!scans.message) changed();
+  }
+
+  /** Brings a hidden page back into sight. */
+  function showAgain(path: string) {
+    scans.message = setHidden([path], false);
   }
 
   function drop(e: DragEvent) {
@@ -466,9 +472,9 @@
     {:else}
       <button role="menuitem" onclick={() => menu && mark(menu.row as TreeRow, true)}>Mark complete</button>
     {/if}
-    {#if menu.row.kind === 'file' && keptWithCave(menu.row.path) && room.role !== 'watcher'}
+    {#if menu.row.kind === 'file' && room.role !== 'watcher'}
       <hr />
-      <button role="menuitem" class="danger" onclick={() => menu && void removeFromCave(menu.row.path)}>Remove from cave…</button>
+      <button role="menuitem" title="Takes the page out of sight here. The file itself is not deleted, and the Hidden list shows it again." onclick={() => menu && void hideInCave(menu.row.path)}>Hide in CaveCAD…</button>
     {/if}
     {#if isDesktop() || !onServer(menu.row.path)}
       <hr />
@@ -619,7 +625,7 @@
       {/if}
       {#if scans.loading}<div class="kept" role="status">{scans.loading}</div>{/if}
       {#if isDesktop() && scans.root && !scans.loading}<div class="kept" role="status" title={scans.root}>Reading “{scans.folder}” from your computer, fresh each time this cave opens.</div>{/if}
-      <div class="head">This cave’s scans {#if scans.paths.length}<span class="n">{scans.paths.length}</span>{/if}</div>
+      <div class="head">This cave’s scans {#if scans.shown.length}<span class="n">{scans.shown.length}</span>{/if}</div>
       {#if pages.total}<div class="kept" role="status">Uploading scans: {pages.sent} of {pages.total}</div>{/if}
       {#if pages.problem}<div class="kept err" role="alert">{pages.problem}</div>{/if}
       {#if localOnly.length && room.role !== 'watcher'}
@@ -628,16 +634,16 @@
           <button class="link" onclick={() => void uploadLocal()} disabled={!!pages.total}>Keep {localOnly.length === 1 ? 'it' : 'them'} with the cave</button>
         </div>
       {/if}
-      {#if scans.paths.length}
+      {#if scans.shown.length}
         <input type="search" placeholder="Find a scan" bind:value={filter} aria-label="Find a scan" />
-        <label class="hide" title="Show only the pages that still need attention"><input type="checkbox" bind:checked={hideDone} /> Hide complete <span class="n">{totalDone}/{scans.paths.length}</span></label>
+        <label class="hide" title="Show only the pages that still need attention"><input type="checkbox" bind:checked={hideDone} /> Hide complete <span class="n">{totalDone}/{scans.shown.length}</span></label>
       {/if}
       <div class="tree" role="tree">
         {#each rows as r (r.path)}
           {#if r.kind === 'folder'}
             <button class="folder" class:complete={allDone(r)} style="padding-left: {6 + r.depth * 14}px" role="treeitem" aria-selected="false" aria-expanded={!r.collapsed} oncontextmenu={(e) => openMenu(e, r)} onclick={() => toggleFolder(r.path)}>
               {#if r.collapsed}<ChevronRight size={13} />{:else}<ChevronDown size={13} />{/if}<Folder size={13} /> {r.name}
-              <span class="n" title="Pages marked complete / pages in this folder">{countDone(filesUnder(scans.paths, r.path), done)}/{r.count}</span>{#if allDone(r)}<Check size={12} class="ok" />{/if}
+              <span class="n" title="Pages marked complete / pages in this folder">{countDone(filesUnder(scans.shown, r.path), done)}/{r.count}</span>{#if allDone(r)}<Check size={12} class="ok" />{/if}
             </button>
           {:else}
             <button class="file" class:sel={scans.selected === r.path} class:complete={done.has(r.path)} style="padding-left: {20 + r.depth * 14}px" role="treeitem" aria-selected={scans.selected === r.path} title={r.path} oncontextmenu={(e) => openMenu(e, r)} onclick={() => select(r.path)}>
@@ -645,16 +651,27 @@
             </button>
           {/if}
         {:else}
-          <p class="none">{scans.paths.length ? 'No scan matches.' : 'No scans yet.'}{#if !scans.paths.length && room.role !== 'watcher'} <button class="add" onclick={open}>Add scans…</button>{/if}</p>
+          <p class="none">{scans.shown.length ? 'No scan matches.' : 'No scans yet.'}{#if !scans.shown.length && room.role !== 'watcher'} <button class="add" onclick={open}>Add scans…</button>{/if}</p>
         {/each}
       </div>
+      {#if scans.hidden.length}
+        <details class="hiddenlist">
+          <summary>Hidden ({scans.hidden.length})</summary>
+          {#each scans.hidden as p (p)}
+            <div class="hid">
+              <span title={p}>{p.slice(p.lastIndexOf('/') + 1)}</span>
+              {#if room.role !== 'watcher'}<button onclick={() => showAgain(p)} title="Show this page in CaveCAD again">Show</button>{/if}
+            </div>
+          {/each}
+        </details>
+      {/if}
     </div>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: the divider is a keyboard-adjustable separator -->
     <div class="split" role="separator" aria-orientation="vertical" aria-label="Resize the scan tree" aria-valuenow={treeWidth} tabindex="0" title="Drag to resize the tree (double-click to reset)" onpointerdown={dragTree} onkeydown={nudgeTree} ondblclick={() => setTreeWidth(220)}></div>
     {#if scans.url}
       {#key scans.url}<ScanViewer url={scans.url} kind={scans.kind} name={scans.selected} marks={align.on && linkedHere ? (al?.anchors ?? []).map((a) => ({ px: a.px, py: a.py, label: a.label || `${formatLength(a.x ?? 0, cave.units, 1)}, ${formatLength(a.y ?? 0, cave.units, 1)}` })) : []} pending={align.on ? align.pending : null} snapFrom={wallScale ? align.pending : null} snapNotes={wallNotes} picking={(align.on || trimming.on) && linkedHere} onpick={picked} trim={linkedHere ? savedTrim : null} draft={trimming.on ? trimming.draft : []} tracing={trimming.on && linkedHere} onstroke={saveTrim} />{/key}
     {:else}
-      <div class="empty">{scans.paths.length ? 'Pick a scan to see it.' : ''}</div>
+      <div class="empty">{scans.shown.length ? 'Pick a scan to see it.' : ''}</div>
     {/if}
   </div>
 </div>
@@ -702,7 +719,11 @@
   .menu button:hover { background: var(--accent-bg); }
   .kept { font-size: 11px; color: var(--muted); padding: 0 4px 4px; }
   .kept.err { color: var(--danger); }
-  .menu button.danger { color: var(--danger); }
+  .hiddenlist { margin-top: auto; padding: 6px 4px 2px; font-size: 11px; color: var(--muted); }
+  .hiddenlist summary { cursor: pointer; }
+  .hid { display: flex; align-items: center; gap: 6px; padding: 2px 0 2px 12px; }
+  .hid span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hid button { font-size: 11px; padding: 1px 6px; }
   .kept .link { border: none; background: none; color: var(--accent); padding: 0 2px; font-size: 11px; cursor: pointer; text-decoration: underline; }
   .rootbox { flex: 1; min-width: 240px; font-family: var(--mono, monospace); }
   code { font-family: var(--mono, monospace); user-select: all; word-break: break-all; }

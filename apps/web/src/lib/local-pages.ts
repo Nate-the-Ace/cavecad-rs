@@ -104,14 +104,14 @@ export function planAdd(kept: { path: string; size: number }[], incoming: { path
   }
   const said: string[] = [];
   if (tooBig.length) said.push(`${tooBig.length} file${tooBig.length === 1 ? ' is' : 's are'} over ${MB(MAX_PAGE_BYTES)} and ${tooBig.length === 1 ? 'was' : 'were'} not added (${some(tooBig)}).`);
-  if (noRoom.length) said.push(`This cave already keeps ${MB(MAX_TOTAL_BYTES)} of scans in this browser, so ${noRoom.length} page${noRoom.length === 1 ? ' was' : 's were'} not added (${some(noRoom)}). Remove pages you no longer need, then add them again.`);
+  if (noRoom.length) said.push(`This cave already keeps ${MB(MAX_TOTAL_BYTES)} of scans in this browser, so ${noRoom.length} page${noRoom.length === 1 ? ' was' : 's were'} not added (${some(noRoom)}). Hidden pages still count, because hiding deletes nothing.`);
   return { accept, tooBig, noRoom, reason: said.join(' ') };
 }
 
 /** A storage error in plain words. */
 export function storageMessage(e: unknown): string {
   const name = (e as { name?: string } | null)?.name ?? '';
-  if (name === 'QuotaExceededError') return 'This browser has no space left for more scans. Remove pages you no longer need, or save the cave as a file with its scans, then try again.';
+  if (name === 'QuotaExceededError') return 'This browser has no space left for more scans. Free some space on this computer, or save the cave as a file with its scans, then try again.';
   return 'This browser would not keep the scans (its storage is blocked or full), so they are shown for now but will need adding again after a refresh.';
 }
 

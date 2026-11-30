@@ -9,8 +9,7 @@ import { can } from './can.svelte';
 import { isSampleCave, room, serverAccess, signedIn } from './room.svelte';
 import { cave as openCave } from './cave.svelte';
 import { shelf } from './shelf.svelte';
-import { idbPages } from './local-pages-idb';
-import { MAX_PAGE_BYTES, storageMessage } from './local-pages';
+import { MAX_PAGE_BYTES } from './local-pages';
 import type { ServerAccess } from './room-client';
 import { scanKind } from './scan-tree';
 
@@ -153,30 +152,15 @@ export async function uploadPages(found: Map<string, File>): Promise<string[]> {
 }
 
 /**
- * Takes a page off the open cave, for everyone (a local cave: out of this browser's store; a copy written into the
- * cave's own `scans/` folder stays there). A sentence when it could not, or ''.
+ * Takes a page out of sight in CaveCAD: hides it (kept in the cave, so it is hidden on every device and for everyone the
+ * cave is shared with, and undoable in the Scans panel). Nothing is deleted anywhere: not on the server, not in this
+ * browser, not in a folder on disk, not in the cave's file. The page keeps its trip links, matches, outline and look,
+ * and the Scans panel's Hidden list shows it again. (The server's DELETE route is kept, but the app never calls it.)
+ * A sentence when it could not, or ''.
  */
 export async function removePage(path: string): Promise<string> {
-  if (!onServer()) {
-    if (!shelf.currentId) return ''; // not kept yet: letting go of it here is all there is
-    try {
-      await idbPages.remove(shelf.currentId, path);
-      return '';
-    } catch (e) {
-      return storageMessage(e);
-    }
-  }
-  const cave = engine.roomId();
-  const a = await serverAccess();
-  if (!cave || !a) return can('server') ? 'Sign in to change this cave’s scans.' : 'This cave’s scans cannot be changed here.';
-  try {
-    const res = await a.fetch(a.base + pathOf(cave, path), { method: 'DELETE', headers: headersOf(a, 'application/json'), credentials: 'same-origin' });
-    if (!res.ok) return res.status === 403 ? 'You can look at this cave’s scans but not change them.' : 'The page could not be removed. Try again in a moment.';
-  } catch {
-    return 'Can’t reach the CaveCAD server. Check you are online, then try again.';
-  }
-  await refreshPages();
-  return '';
+  const r = engine.scanSetHidden([path], true);
+  return r.startsWith('error') ? r.replace(/^error: /, '') : '';
 }
 
 // This browser's copies of fetched pages, by SHA-256 (the private storage the page can always write).

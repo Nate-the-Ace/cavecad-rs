@@ -8,13 +8,13 @@
 // a page by its path. Opening, starting or closing a cave lets go of every page of the last one (`clearScans`).
 import { untrack } from 'svelte';
 import { baseName, isDesktop, listScansNative, pickFolderNative, readScanNative, revealNative, typeOf, writeScanNative } from './desktop';
-import { isDerived, scanKind, type ScanKind } from './scan-tree';
+import { isDerived, isHiddenPage, scanKind, shownPages, type ScanKind } from './scan-tree';
 import { cleanPixels, inkOf } from './scan-clean';
 import { insidePolygon, scanOutline } from './scan-draw';
-import { piecePath, scanRefId } from './scan-ref';
+import { parseScanRef, piecePath, scanRefId } from './scan-ref';
 import { engine, type ScanPlacement } from './engine';
 import { MAX_PAGE_BYTES, cannotAdd, onServer, waitUntilAddable, fetchPage, pages, refreshPages, uploadPages } from './cave-pages.svelte';
-import { cave } from './cave.svelte';
+import { cave, changed, clearPick } from './cave.svelte';
 import { shelf } from './shelf.svelte';
 import { currentHome, homeScansPath, writeScans } from './cavefolder.svelte';
 import { LEGACY_ROOT_KEY, caveKeyOf, cleanPath, mergeAction, planAdd, readRoot, scanWriteRoot, storageMessage, writeRoot, type KeyValueStorage } from './local-pages';
@@ -32,8 +32,12 @@ type Picker = { showDirectoryPicker?: (o?: unknown) => Promise<DirHandle> };
 export const scans = $state({
   /** Name of the folder (or "dropped files"), for the toolbar. */
   folder: '',
-  /** Every scan found, as paths. */
+  /** Every scan found, as paths (hidden ones too: hiding never lets go of a page). */
   paths: [] as string[],
+  /** The scans the app lists and draws: `paths` without the ones hidden in CaveCAD. */
+  shown: [] as string[],
+  /** Pages hidden in CaveCAD (kept in the cave), for the Scans panel's Hidden list. */
+  hidden: [] as string[],
   /** The scan on show, or empty. */
   selected: '',
   /** Object URL of the scan on show. */
@@ -56,11 +60,70 @@ export const scans = $state({
   fetched: 0,
 });
 
-/** Lists the cave's own pages and this machine's together (each path once). */
+/** Lists the cave's own pages and this machine's together (each path once); what is shown leaves out hidden pages. */
 function syncPaths() {
   const all = new Set([...files.keys()].filter((p) => !isDerived(p)));
   for (const pg of pages.list) all.add(pg.path);
-  scans.paths = [...all].sort();
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const paths = [...all].sort();
+  if (!same(paths, scans.paths)) scans.paths = paths; // left alone when nothing changed: every edit re-lists
+  const hid = hiddenNow();
+  const shown = shownPages(paths, hid);
+  if (!same(shown, scans.shown)) scans.shown = shown;
+  const list = [...hid].sort();
+  if (!same(list, scans.hidden)) scans.hidden = list;
+  if (scans.selected && isHiddenPage(scans.selected, hid)) forgetSelection();
+  // a hidden page picked in a view is let go of too
+  if (hid.size && cave.picks.some((p) => p.kind === 'scan' && isHiddenPage(parseScanRef(p.id)?.path ?? '', hid))) clearPick();
+}
+
+// ---- Pages hidden in CaveCAD ----
+// Hiding a page is the only way the app takes one away, and it deletes nothing: the page stays wherever it is kept
+// (this browser, the server, a folder on disk, the cave's file) with its trip links, matches, outline and look. The
+// cave keeps which pages are hidden (`engine.scanHidden`), so it travels and syncs like any other edit. Everything
+// that lists or draws scans asks here: `scans.shown` for lists, `have` (false for a hidden page) for drawings.
+
+const NONE: ReadonlySet<string> = new Set();
+let hiddenSet: ReadonlySet<string> = NONE;
+let hiddenFor = '';
+/** The pages the open cave hides, read again whenever the cave changes. */
+function hiddenNow(): ReadonlySet<string> {
+  if (!cave.hasCave) return NONE;
+  let key = '';
+  try {
+    key = `${cave.opened}:${engine.revision()}`;
+  } catch {
+    return hiddenSet; // the engine is not ready yet
+  }
+  if (key !== hiddenFor) {
+    hiddenFor = key;
+    try {
+      const list = engine.scanHidden();
+      hiddenSet = list.length ? new Set(list) : NONE;
+    } catch {
+      hiddenSet = NONE;
+    }
+  }
+  return hiddenSet;
+}
+
+/** True when the page (or a sketch on it) is hidden in CaveCAD. */
+export const isHidden = (path: string): boolean => isHiddenPage(path, hiddenNow());
+
+/** Hides a page in CaveCAD, or shows it again: one undoable edit in the Scans history. Nothing is deleted. */
+export function setHidden(paths: string[], hide: boolean): string {
+  if (!paths.length) return '';
+  const r = engine.scanSetHidden(paths, hide);
+  if (r.startsWith('error')) return r.replace(/^error: /, '');
+  changed();
+  syncPaths();
+  return '';
+}
+
+/** Pages added again at a path the cave hides come back into sight. */
+function showAgain(paths: Iterable<string>) {
+  const back = [...paths].filter((p) => isHiddenPage(p, hiddenNow()));
+  if (back.length) setHidden(back, false);
 }
 
 /** Reads the open cave's pages from the server again and lists them. */
@@ -86,6 +149,10 @@ export async function refreshCavePages(): Promise<void> {
  */
 export function notUploaded(): string[] {
   if (!cave.hasCave) return [];
+  return shownPages(notKeptYet(), hiddenNow()); // a hidden page is out of sight: not counted, not offered
+}
+
+function notKeptYet(): string[] {
   if (onServer()) {
     if (!pages.cave) return []; // the server's list is not read yet
     const kept = new Set(pages.list.map((p) => p.path));
@@ -249,6 +316,12 @@ export function startLocalScans(): () => void {
       void onServer(); // reads the account: a member signing in or out
       untrack(() => void follow());
     });
+    // Hiding or showing a page (here, by undo, or on another device) changes what is listed.
+    $effect(() => {
+      void cave.version;
+      void cave.opened;
+      untrack(() => syncPaths());
+    });
   });
 }
 
@@ -389,6 +462,7 @@ async function addToCave(folder: string, found: Map<string, File>, source = '') 
     scans.message = failed.length ? `${failed.join(', ')} could not be read as a PDF, so ${failed.length === 1 ? 'it was' : 'they were'} left out.` : '';
     if (!named.size) return;
   } else scans.message = '';
+  showAgain(named.keys()); // a page added again at a hidden path is in sight again
   if (!onServer()) {
     const pdf = scans.message;
     const said = await addLocal(named, source);
@@ -869,7 +943,7 @@ export function addFiles(list: File[]) {
 /** Puts a scan on show. */
 export function select(path: string) {
   const f = files.get(path);
-  if (!f && !pages.list.some((p) => p.path === path)) return;
+  if (isHidden(path) || (!f && !pages.list.some((p) => p.path === path))) return;
   forgetSelection();
   scans.selected = path;
   scans.kind = scanKind(path) ?? 'image';
@@ -1029,6 +1103,7 @@ export const trimming = $state({ on: false, draft: [] as [number, number][] });
 
 /** True when the page is here to draw; a page of the cave not fetched yet starts coming (and `scans.fetched` says when). */
 export const have = (path: string) => {
+  if (isHidden(path)) return false; // hidden in CaveCAD: kept, but not drawn
   if (files.has(path)) return true;
   ensure(path);
   return false;
@@ -1106,6 +1181,8 @@ export function clearScans() {
   }
   scans.root = '';
   scans.paths = [];
+  scans.shown = [];
+  scans.hidden = [];
   scans.folder = '';
   scans.message = '';
   scans.restored = false;
@@ -1120,12 +1197,6 @@ export const fileOf = (path: string): File | undefined => files.get(path);
 export function addRemoteFile(path: string, file: File) {
   if (!scanKind(path) || isDerived(path)) return;
   files.set(path, file);
-  if (!scans.paths.includes(path)) scans.paths = [...scans.paths, path].sort();
+  if (!scans.paths.includes(path)) syncPaths();
   if (!scans.folder) scans.folder = 'from the host';
-}
-
-/** True when a page on show is kept with the open cave (on the server, or in this browser for a local cave), so it can be removed from it. */
-export function keptWithCave(path: string): boolean {
-  if (onServer()) return pages.list.some((p) => p.path === path);
-  return fromLocal.has(path) || pendingLocal.has(path);
 }
