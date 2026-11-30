@@ -215,9 +215,9 @@ export class CaveView {
   }
   /** Where this pointer is on the plan, in the map's metres: told to the others when sharing. */
   onCursor: (x: number, y: number) => void = () => {};
-  private remoteCursors: { x: number; y: number; name: string; color: string }[] = [];
+  private remoteCursors: { x: number; y: number; name: string; color: string; avatar?: string | null }[] = [];
   /** Other people's pointers on the plan. */
-  setRemoteCursors(list: { x: number; y: number; name: string; color: string }[]) {
+  setRemoteCursors(list: { x: number; y: number; name: string; color: string; avatar?: string | null }[]) {
     this.remoteCursors = list;
     this.requestRender();
   }
@@ -2576,7 +2576,7 @@ export class CaveView {
     this.drawCopy(g);
     for (const r of this.remoteCursors) {
       const q = this.project([r.x, r.y, this.controls.target.z]);
-      if (q) drawCursor(g, q[0], q[1], r.name, r.color);
+      if (q) drawCursor(g, q[0], q[1], r.name, r.color, r.avatar);
     }
     const editing = this.displayMapLines().find((k) => k.id === this.selectedLine);
     if (editing) {

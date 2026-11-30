@@ -7,6 +7,8 @@
   // other devices"; opening one fetches it and keeps it here (server-caves.svelte.ts).
   // `embedded` (the phone's Caves tab) draws the same shelf inline, filling its parent: no veil, no Close or Start
   // empty, Escape only cancels a removal, and no startup checkbox (the phone always starts here until a cave is open).
+  import { phone } from '../lib/phone.svelte';
+  import { room } from '../lib/room.svelte';
   import { untrack } from 'svelte';
   import { can } from '../lib/can.svelte';
   import { Copy, EllipsisVertical, Star, X } from '@lucide/svelte';
@@ -17,7 +19,7 @@
   import { openAtTrip, newTripOn, newTripOnSample, openKept, openSample, startTripAt } from '../lib/caves';
   import { deleteEverywhere, leaveShared, openServerCave, refreshServerCaves, serverCaves, type OtherCave } from '../lib/server-caves.svelte';
   import { account } from '../lib/account.svelte';
-  import { dxfOf, forgetCave, homeOf, loadShelf, setFavorite, setFavoriteRoom, setRecordHome, setStartup, shelf, summaryOf, type ShelfRecord } from '../lib/shelf.svelte';
+  import { dxfOf, forgetCave, homeOf, loadShelf, readLastCave, setFavorite, setFavoriteRoom, setRecordHome, setStartup, shelf, summaryOf, type ShelfRecord } from '../lib/shelf.svelte';
   import { findFolder, reachable, revealHome } from '../lib/cavefolder.svelte';
   import { folderExistsNative, isDesktop } from '../lib/desktop';
   import { formatLength } from '../lib/units';
@@ -34,7 +36,10 @@
   /** The phone: the window with a cave's details (opened from the three dots beside its name). */
   let info = $state(false);
   /** A tap on a cave in the list: on the phone it opens the cave (its details are behind the three dots), in the window it picks it. */
+  /** The person picked a cave themself: the shelf's own choice of where to start no longer moves it. */
+  let chosen = false;
   function pick(id: string) {
+    chosen = true;
     picked = id;
     if (embedded) void open();
   }
@@ -58,7 +63,8 @@
     void account.phase; // signing in (or out) while the shelf is open reads the list again
     void account.member?.id;
     untrack(() => void loadEngine().then(() => refreshServerCaves()));
-    const t = setInterval(() => void refreshServerCaves(), 15_000);
+    // (a phone without signal does not ask: the list is read again when the Caves tab opens or signal comes back)
+    const t = setInterval(() => !(phone.on && (navigator.onLine === false || room.status === 'offline')) && void refreshServerCaves(), 15_000);
     return () => clearInterval(t);
   });
 
@@ -86,12 +92,23 @@
   }
   const sharedOf = (shelfId: string) => serverCaves.all.find((c) => c.shelfId === shelfId && c.role !== 'owner');
 
-  // Start on the cave in use, else the first one.
+  // Start on the cave in use, else the one this account opened last (on any device), else the first kept, else a sample.
   $effect(() => {
-    if (!active) return;
+    if (!active) {
+      chosen = false;
+      return;
+    }
     void shelf.records; // and again when the list changes (another person signed in or out): a cave no longer listed is not left picked
+    void serverCaves.list.length; // and when the account's caves arrive from the server (the last one may be among them)
     untrack(() => {
-      if (!picked || (!record && !sample && !remote)) picked = shelf.records.find((r) => r.id === shelf.currentId)?.id ?? shelf.records[0]?.id ?? `sample:${DEMOS[0].id}`;
+      if (chosen && picked && (record || sample || remote)) return;
+      const last = readLastCave();
+      picked =
+        shelf.records.find((r) => r.id === shelf.currentId)?.id ??
+        (last ? (shelf.records.find((r) => r.roomId === last)?.id ?? (serverCaves.list.some((c) => c.id === last) ? `server:${last}` : undefined)) : undefined) ??
+        (picked && (record || sample || remote) ? picked : undefined) ??
+        shelf.records[0]?.id ??
+        `sample:${DEMOS[0].id}`;
     });
   });
 

@@ -848,6 +848,35 @@ const storageOf = (id: string) => (db.prepare('SELECT storage FROM caves WHERE i
   uc.stop();
 }
 
+// H1: the phone in a cave holds while the server is out of reach: no request goes out on a timer, edits stay in the
+// outbox, and a wake (signal back, app back on screen) syncs them at once.
+{
+  let down = true;
+  let tries = 0;
+  const net = faulty(() => {
+    if (!down) return undefined;
+    tries++;
+    throw new TypeError('no signal');
+  });
+  const he = fakeEngine();
+  he.setRoomId(cave);
+  const hs: RoomStatus[] = [];
+  const hc = client(he, laptopDev, hs, { fetch: net, holdOffline: true, holdHeartbeatMs: 60_000, reconnectMs: 20, openRetryMs: 20, flushMs: 20 });
+  void hc.open();
+  ok(await until(() => hs.includes('offline')), `H1: no signal shows Offline (${hs.join(',')})`);
+  await sleep(150);
+  const before = tries;
+  he.add('surveyed in the cave');
+  await sleep(600);
+  ok(tries - before <= 1, `H1: held, it does not keep trying (${tries - before} tries in 0.6 s)`);
+  const n = rows(cave);
+  down = false;
+  hc.wake();
+  ok(await until(() => hs.at(-1) === 'synced'), `H1: woken with signal back, it syncs (${hs.join(',')})`);
+  ok(await until(() => rows(cave) > n), 'H1: the edit made in the cave reaches the server');
+  hc.stop();
+}
+
 server.close();
 console.log(bad ? `roomclient: ${bad} failed` : 'roomclient: all ok');
 process.exit(bad ? 1 : 0);

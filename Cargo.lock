@@ -10,11 +10,11 @@ checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
 
 [[package]]
 name = "cave-brush"
-version = "0.0.1"
+version = "0.2.0"
 
 [[package]]
 name = "cave-doc"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-geom",
  "cave-id",
@@ -24,7 +24,7 @@ dependencies = [
 
 [[package]]
 name = "cave-draw"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-geom",
@@ -36,7 +36,7 @@ dependencies = [
 
 [[package]]
 name = "cave-dxf"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-draw",
@@ -54,7 +54,7 @@ dependencies = [
 
 [[package]]
 name = "cave-fill"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-style",
  "cave-symbols",
@@ -64,7 +64,7 @@ dependencies = [
 
 [[package]]
 name = "cave-fixture"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-formats",
@@ -74,14 +74,14 @@ dependencies = [
 
 [[package]]
 name = "cave-folder"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "cave-formats"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-geo",
@@ -94,7 +94,7 @@ dependencies = [
 
 [[package]]
 name = "cave-geo"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-draw",
@@ -106,7 +106,7 @@ dependencies = [
 
 [[package]]
 name = "cave-geom"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -114,21 +114,21 @@ dependencies = [
 
 [[package]]
 name = "cave-geomag"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "cave-id"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "cave-instrument"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -136,7 +136,7 @@ dependencies = [
 
 [[package]]
 name = "cave-log"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "tracing",
  "tracing-subscriber",
@@ -144,7 +144,7 @@ dependencies = [
 
 [[package]]
 name = "cave-mesh"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-fixture",
@@ -156,7 +156,7 @@ dependencies = [
 
 [[package]]
 name = "cave-notebook"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-draw",
@@ -169,7 +169,7 @@ dependencies = [
 
 [[package]]
 name = "cave-pattern"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-fill",
  "cave-symbols",
@@ -179,7 +179,7 @@ dependencies = [
 
 [[package]]
 name = "cave-profile"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-fixture",
@@ -191,7 +191,7 @@ dependencies = [
 
 [[package]]
 name = "cave-scans"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-dxf",
@@ -203,7 +203,7 @@ dependencies = [
 
 [[package]]
 name = "cave-scene"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-draw",
@@ -221,7 +221,7 @@ dependencies = [
 
 [[package]]
 name = "cave-session"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-draw",
@@ -236,7 +236,7 @@ dependencies = [
 
 [[package]]
 name = "cave-shape"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-fill",
  "cave-symbols",
@@ -246,7 +246,7 @@ dependencies = [
 
 [[package]]
 name = "cave-sheet"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -254,7 +254,7 @@ dependencies = [
 
 [[package]]
 name = "cave-shelf"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-fixture",
@@ -266,7 +266,7 @@ dependencies = [
 
 [[package]]
 name = "cave-sketch"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-fixture",
@@ -277,7 +277,7 @@ dependencies = [
 
 [[package]]
 name = "cave-snap"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-geom",
  "serde",
@@ -286,21 +286,21 @@ dependencies = [
 
 [[package]]
 name = "cave-store"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "pollster",
 ]
 
 [[package]]
 name = "cave-style"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "cave-survey"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-id",
@@ -310,7 +310,7 @@ dependencies = [
 
 [[package]]
 name = "cave-sweep"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -318,7 +318,7 @@ dependencies = [
 
 [[package]]
 name = "cave-symbols"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -326,7 +326,7 @@ dependencies = [
 
 [[package]]
 name = "cave-th2"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-draw",
@@ -342,7 +342,7 @@ dependencies = [
 
 [[package]]
 name = "cave-walls"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-fixture",
@@ -353,7 +353,7 @@ dependencies = [
 
 [[package]]
 name = "cave-wasm"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-brush",
  "cave-doc",

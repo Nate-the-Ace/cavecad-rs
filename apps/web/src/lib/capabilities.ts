@@ -19,13 +19,13 @@ export function capabilitiesFor(phase: string, role: string | undefined): Readon
 /** Panels everyone gets (keys of PANELS in workspace.svelte.ts). */
 export const FREE_PANELS: string[] = ['map', 'profile', 'section', 'symbols', 'stations', 'notebook', 'survey', 'scans', 'sheet', 'console', 'handbook', 'patterns'];
 /** Panels only members get. */
-export const MEMBER_ONLY_PANELS: string[] = ['rooms'];
+export const MEMBER_ONLY_PANELS: string[] = ['rooms', 'chat'];
 /** Handbook pages (file names without .md) everyone reads. */
 export const FREE_HANDBOOK: string[] = [
   'bringing-survey-data-in', 'caves', 'cavway-x1', 'console', 'erasing', 'map', 'notebook', 'options', 'profile', 'scans', 'section', 'sheet', 'stations', 'survey', 'symbols', 'patterns',
 ];
 /** Handbook pages only members read: they describe member-only features. */
-export const MEMBER_ONLY_HANDBOOK: string[] = ['rooms'];
+export const MEMBER_ONLY_HANDBOOK: string[] = ['rooms', 'chat'];
 
 // Fail closed: anything not listed as free needs the member capability, so an unclassified panel or page is never shown to free users.
 export const panelAllowed = (id: string, caps: ReadonlySet<Capability>): boolean => FREE_PANELS.includes(id) || caps.has('rooms');

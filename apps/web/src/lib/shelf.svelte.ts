@@ -38,6 +38,30 @@ const STARTUP_KEY = 'cavecad.shelf.startup';
  */
 export const FAVORITE_ROOMS_KEY = 'cavecad.caveFavorites';
 
+/**
+ * The cave this account opened last, by its room on the server, kept with the account (account-sync.svelte.ts) so the
+ * Cave Shelf starts on it on every device. A cave with no room (kept only on this device) is not recorded here.
+ */
+export const LAST_CAVE_KEY = 'cavecad.lastCave';
+
+/** The room of the cave this account opened last ('' for none known here). */
+export function readLastCave(): string {
+  try {
+    return localStorage.getItem(LAST_CAVE_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+/** Remembers the open cave's room as the account's last opened cave (sent to the account with the other settings). */
+export function keepLastCave(room: string) {
+  if (!room || readLastCave() === room) return;
+  try {
+    localStorage.setItem(LAST_CAVE_KEY, room);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 /** The kept list of favourite rooms, or null when this device has none yet. */
 export function readFavoriteRooms(): string[] | null {
   try {
@@ -228,6 +252,7 @@ export async function storeOpenCave(source = ''): Promise<boolean> {
   if (shelf.currentId && !current) return false;
   const existing = current ?? (source ? shelf.records.find((r) => r.source === source) : undefined);
   const roomId = engine.roomId();
+  keepLastCave(roomId); // the Cave Shelf starts on it next time, on every device of this account
   // a free cave that goes onto the signed-in member's account is theirs from now on (as adopt() would do)
   const owner = existing ? existing.owner || (roomId ? viewer : '') : ownerForNew(viewer, roomId ? 'room' : 'local');
   const rec: ShelfRecord = {
