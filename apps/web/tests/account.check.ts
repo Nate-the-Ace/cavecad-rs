@@ -176,5 +176,39 @@ ok(readOnly.on && readOnly.why === 'old pass', 'an old pass locks editing');
 setAccountLock(false);
 ok(!readOnly.on, 'coming back online: editing again');
 
+// ---- free use: what waits for the phase, what a free user keeps, and the invite link ----
+import { autoSignIn, layoutKeeps, nonMemberPhase, phasePending, requestFate, settledOr, signInRanOut } from '../src/lib/account-api.ts';
+for (const p of ['loading', 'welcome', 'notice']) ok(phasePending(p), `${p}: who it is is not settled yet`);
+for (const p of ['ready', 'offline', 'offline-expired', 'anonymous', 'not-invited', 'removed']) ok(!phasePending(p), `${p}: settled`);
+for (const p of ['anonymous', 'not-invited', 'removed']) ok(nonMemberPhase(p), `${p}: known not to be a member`);
+for (const p of ['loading', 'welcome', 'notice', 'ready', 'offline', 'offline-expired']) ok(!nonMemberPhase(p), `${p}: not known to be a non-member`);
+// a remembered layout: nothing is dropped while the phase is not known, nor for a member (even one whose pass is old)
+ok(layoutKeeps('loading', false), 'loading: a member panel in the layout is kept');
+ok(layoutKeeps('welcome', false) && layoutKeeps('notice', false), 'welcome and notice: kept');
+ok(layoutKeeps('offline-expired', false), 'an old offline pass: the member keeps their layout');
+ok(!layoutKeeps('anonymous', false) && !layoutKeeps('removed', false), 'a free user: a member panel leaves the layout');
+ok(layoutKeeps('anonymous', true), 'a free user keeps the free panels');
+// a request to open something member-only
+ok(requestFate('loading', false) === 'later', 'loading: the request waits for the phase');
+ok(requestFate('notice', false) === 'later', 'notice: waits');
+ok(requestFate('anonymous', false) === 'never', 'a free user: dropped');
+ok(requestFate('loading', true) === 'now' && requestFate('ready', true) === 'now', 'allowed: at once');
+// an invite link opened signed out goes to sign-in, once
+ok(autoSignIn('signed-out', 'tok', false), 'signed out with an invite token: off to sign in');
+ok(!autoSignIn('signed-out', 'tok', true), 'but only once');
+ok(!autoSignIn('signed-out', undefined, false), 'no token: the free app');
+ok(!autoSignIn('member', 'tok', false) && !autoSignIn('offline', 'tok', false), 'signed in or offline: no sign-in');
+// a refused call: a sign-in ran out only when someone had signed in
+ok(!signInRanOut('anonymous', false), 'a free user who never signed in is not told it expired');
+ok(signInRanOut('anonymous', true), 'a member shown before: it expired');
+ok(signInRanOut('ready', false) && signInRanOut('offline', false), 'a member phase: it expired');
+ok(!signInRanOut('loading', false), 'loading with nobody known: not expired');
+// one failed admin list leaves the others
+{
+  const [a, b] = await Promise.allSettled([Promise.resolve([1, 2]), Promise.reject(new Error('no route'))]);
+  ok(settledOr(a, [] as number[]).length === 2, 'a list that came back is used');
+  ok(settledOr(b, [] as number[]).length === 0, 'a list that failed is empty');
+}
+
 console.log(bad ? `account: ${bad} failed` : 'account: all ok');
 process.exit(bad ? 1 : 0);

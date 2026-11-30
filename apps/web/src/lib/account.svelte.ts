@@ -1,7 +1,8 @@
 // Who is signed in to CaveCAD, for the whole page. Sign-in is required: the app starts by asking the server
 // (startAccount); with no network it opens on the offline pass this device was given last time it was online.
 // The display name and colour are the ones others see (`me` in me.svelte.ts).
-import { accountApi, arrivalPhase, offlinePhase, passMember, singleFlight, type AccountApi, type Drive, type Member, type NotInvitedReason } from './account-api';
+import { untrack } from 'svelte';
+import { accountApi, arrivalPhase, autoSignIn, offlinePhase, passMember, phasePending, signInRanOut, singleFlight, type AccountApi, type Drive, type Member, type NotInvitedReason } from './account-api';
 import { verifyPass } from './pass';
 import { me } from './me.svelte';
 import { setAccountLock } from './readonly';
@@ -37,9 +38,11 @@ export const api: AccountApi = accountApi({
   bearer: desktopBearer,
   onUnauthorized: () => (isDesktop() ? refreshDesktop(true) : Promise.resolve(false)),
   // The sign-in ran out mid-session. Nothing is cleared: the shelf keeps the open cave, and signing in again picks it up.
+  // A free user who never signed in is not told a sign-in expired.
   onSignedOut: () => {
-    account.expired = true;
-    account.phase = 'anonymous'; // the free app carries on; the account menu offers Sign in again
+    if (signInRanOut(account.phase, !!account.member)) account.expired = true;
+    account.member = null; // the account menu shows Sign in again, not the member who was here
+    account.phase = 'anonymous'; // the free app carries on
   },
 });
 
@@ -100,8 +103,29 @@ function signupToken(): string | undefined {
 function signupUsed() {
   try {
     sessionStorage.removeItem(SIGNUP);
+    sessionStorage.removeItem(SIGNUP_TRIED);
   } catch {
     // nothing kept
+  }
+}
+// An invite link opened signed out goes to sign-in once (this page load, and once per token in this tab), so
+// coming back from the sign-in page still signed out (cancelled) shows the free app instead of going round again.
+const SIGNUP_TRIED = 'cavecad-signup-tried';
+let signInStarted = false;
+function triedSignIn(token: string): boolean {
+  if (signInStarted) return true;
+  try {
+    return sessionStorage.getItem(SIGNUP_TRIED) === token;
+  } catch {
+    return false;
+  }
+}
+function markTried(token: string) {
+  signInStarted = true;
+  try {
+    sessionStorage.setItem(SIGNUP_TRIED, token);
+  } catch {
+    // this page load only
   }
 }
 
@@ -132,8 +156,16 @@ function retryWhileOffline() {
  *  while one is running waits for that one, so the pass is never saved and forgotten at once. */
 export const startAccount: () => Promise<void> = singleFlight(async () => {
   if (isDesktop()) await refreshDesktop();
-  const r = await api.me(signupToken());
+  const token = signupToken();
+  const r = await api.me(token);
   if (r.kind === 'offline') return openOffline();
+  if (autoSignIn(r.kind, token, triedSignIn(token ?? ''))) {
+    // an invite link opened signed out: straight to sign-in (the token waits in this tab), nothing else shown
+    markTried(token!);
+    await startSignIn();
+    if (isDesktop()) account.phase = 'anonymous'; // the desktop app signs in in the browser and carries on meanwhile
+    return;
+  }
   stopRetry?.();
   setAccountLock(false);
   if (r.kind === 'member') {
@@ -151,9 +183,13 @@ export const startAccount: () => Promise<void> = singleFlight(async () => {
   if (r.kind === 'signed-out') {
     // Someone was signed in here (online or on the pass): their sign-in ran out. Their work stays on the device.
     if (account.member || (await loadPass())) account.expired = true;
+    account.member = null;
     account.phase = 'anonymous';
     return;
   }
+  // an invite that can never work now (used, expired, cancelled) is not kept; one sent to another email stays for
+  // signing in again with the right account
+  if (r.kind === 'removed' || r.reason === 'used' || r.reason === 'expired' || r.reason === 'cancelled') signupUsed();
   await forgetPass();
   account.member = null;
   account.tailnet = r.via === 'tailnet';
@@ -244,4 +280,26 @@ export async function startSignIn(): Promise<void> {
   }
   await flush().catch(() => {});
   location.href = '/signin?return=' + encodeURIComponent(location.pathname + location.search);
+}
+
+// ---- requests that wait until who the person is is known ----
+const waiting: (() => void)[] = [];
+let watching = false;
+/** Runs `f` as soon as the account phase is settled (at once if it already is); see `phasePending`. A request for
+ *  something member-only made while the app is still asking the server is kept until the answer, not lost. */
+export function whenPhaseKnown(f: () => void): void {
+  if (!phasePending(account.phase)) return f();
+  waiting.push(f);
+  if (watching) return;
+  watching = true;
+  const stop = $effect.root(() => {
+    $effect(() => {
+      if (phasePending(account.phase)) return;
+      untrack(() => {
+        watching = false;
+        queueMicrotask(stop);
+        for (const g of waiting.splice(0)) g();
+      });
+    });
+  });
 }

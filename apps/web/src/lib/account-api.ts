@@ -146,6 +146,32 @@ export function arrivalPhase(r: { firstVisit: boolean; noticeSeen?: boolean }): 
   return r.firstVisit ? 'welcome' : r.noticeSeen === false ? 'notice' : 'ready';
 }
 
+const MEMBER_PHASES = ['ready', 'offline', 'offline-expired'];
+
+/** Who the person is is not settled yet: the server has not answered, or a member is still on the first-sign-in
+ *  page or the one-time notice. Nothing member-only is taken away, or refused, in these phases. */
+export const phasePending = (phase: string): boolean => phase === 'loading' || phase === 'welcome' || phase === 'notice';
+
+/** Known not to be a member: free use, not invited, removed. */
+export const nonMemberPhase = (phase: string): boolean => phase === 'anonymous' || phase === 'not-invited' || phase === 'removed';
+
+/** Whether a panel in a remembered layout stays: only someone known not to be a member loses the member panels. */
+export const layoutKeeps = (phase: string, allowed: boolean): boolean => allowed || !nonMemberPhase(phase);
+
+/** A request to open something member-only: at once, once the phase is known (then asked again), or never. */
+export function requestFate(phase: string, allowed: boolean): 'now' | 'later' | 'never' {
+  return allowed ? 'now' : phasePending(phase) ? 'later' : 'never';
+}
+
+/** An invite link opened signed out goes straight to the sign-in page, once per page load. */
+export const autoSignIn = (kind: MeResult['kind'], token: string | undefined, tried: boolean): boolean => kind === 'signed-out' && !!token && !tried;
+
+/** A call refused as signed out means a sign-in ran out only when someone had signed in (not a free user). */
+export const signInRanOut = (phase: string, hadMember: boolean): boolean => hadMember || MEMBER_PHASES.includes(phase);
+
+/** The value of a settled call, or `fallback` when it failed. */
+export const settledOr = <T>(r: PromiseSettledResult<T>, fallback: T): T => (r.status === 'fulfilled' ? r.value : fallback);
+
 /** Wraps an async job so a call while one is running gets that same run instead of starting another. */
 export function singleFlight<T>(job: () => Promise<T>): () => Promise<T> {
   let running: Promise<T> | null = null;
