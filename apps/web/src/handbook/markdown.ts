@@ -9,16 +9,45 @@ export type Resolve = (kind: 'link' | 'image', target: string) => string | null;
  * Handles `:::member` ... `:::` blocks (each marker alone on its line): text for members only. With `member` false the
  * block is dropped whole, so a free user's Handbook never mentions a member feature; with it true only the two marker
  * lines go. The pages stay plain Markdown to read in an editor.
+ * Markers inside a fenced code block are ordinary text. A block that is never closed ends at the end of the section it
+ * is in (the next heading, or the end of the page), so a missing `:::` can never hide unrelated later content.
  */
 export function memberBlocks(md: string, member: boolean): string {
+  const lines = md.replace(/\r\n?/g, '\n').split('\n');
+  const fenceOf = (t: string) => /^(`{3,}|~{3,})$|^(`{3,}|~{3,})\S*/.exec(t)?.slice(1).find(Boolean) ?? '';
+  // Is the block opened at line `from` closed by a `:::` (outside code) before the next `:::member`?
+  const closed = (from: number): boolean => {
+    let fence = '';
+    for (let j = from + 1; j < lines.length; j++) {
+      const t = lines[j].trim();
+      const f = fenceOf(t);
+      if (fence) { if (f && f[0] === fence[0] && f.length >= fence.length && t === f) fence = ''; continue; }
+      if (f) { fence = f; continue; }
+      if (t === ':::') return true;
+      if (t === ':::member') return false;
+    }
+    return false;
+  };
   const out: string[] = [];
   let inside = false;
-  for (const line of md.replace(/\r\n?/g, '\n').split('\n')) {
+  let open = false; // the block in progress has a closing marker
+  let started = false; // it has had a line of its own yet
+  let fence = '';
+  lines.forEach((line, i) => {
     const t = line.trim();
-    if (!inside && t === ':::member') inside = true;
-    else if (inside && t === ':::') inside = false;
-    else if (!inside || member) out.push(line);
-  }
+    const f = fenceOf(t);
+    if (fence) {
+      if (f && f[0] === fence[0] && f.length >= fence.length && t === f) fence = '';
+      if (!inside || member) out.push(line);
+      return;
+    }
+    if (inside && !open && started && /^#{1,6}\s/.test(t)) inside = false; // unterminated block: its section ended
+    if (!inside && t === ':::member') { inside = true; open = closed(i); started = false; return; }
+    if (inside && open && t === ':::') { inside = false; return; }
+    if (f) fence = f;
+    if (t) started = true;
+    if (!inside || member) out.push(line);
+  });
   return out.join('\n');
 }
 

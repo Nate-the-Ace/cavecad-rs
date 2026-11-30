@@ -62,5 +62,22 @@ for (const p of pages) check(`handbook page "${p}" is classified`, knownPages.ha
 for (const id of [...FREE_HANDBOOK, ...MEMBER_ONLY_HANDBOOK]) check(`classified handbook page "${id}" exists in pages/`, pages.includes(id));
 check('no handbook page is in both lists', FREE_HANDBOOK.every((p) => !MEMBER_ONLY_HANDBOOK.includes(p)));
 
+// :::member markers in the shipped pages: balanced (outside code fences), and no block links to a member-only page,
+// because an offline-expired member sees the blocks (`server`) but not member-only pages (`rooms`).
+for (const p of pages) {
+  const text = readFileSync(new URL(`../src/handbook/pages/${p}.md`, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
+  let inside = false, fence = false, balanced = true, linksMember = false;
+  for (const line of text.split('\n')) {
+    const t = line.trim();
+    if (/^(```|~~~)/.test(t)) { fence = !fence; continue; }
+    if (fence) continue;
+    if (t === ':::member') { if (inside) balanced = false; inside = true; }
+    else if (t === ':::') { if (!inside) balanced = false; inside = false; }
+    else if (inside) for (const m of MEMBER_ONLY_HANDBOOK) if (line.includes(`](${m})`)) linksMember = true;
+  }
+  check(`handbook page "${p}" has balanced :::member markers`, balanced && !inside);
+  check(`handbook page "${p}": no :::member block links to a member-only page`, !linksMember);
+}
+
 console.log(failures ? `${failures} failed` : 'capabilities: all passed');
 process.exit(failures ? 1 : 0);

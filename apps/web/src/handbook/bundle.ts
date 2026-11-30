@@ -14,6 +14,8 @@ export const shotUrl = (file: string): string | null => shots[`./shots/${file}`]
 
 /** The Handbook as this reader sees it: pages they may not have are not in it, and `:::member` text is only in it for members. */
 export function visibleCatalog(caps: ReadonlySet<Capability>) {
+  // `:::member` text describes server features (`server`, which an offline-expired member still holds); whole member-only
+  // pages need `rooms`. So no `:::member` block may link to a member-only page (tests/capabilities.check.ts checks it).
   const member = caps.has('server');
   const entries = (index as Entry[]).filter((e) => pageAllowed(e.id, caps));
   return makeCatalog(entries, Object.fromEntries(entries.map((e) => [e.id, memberBlocks(texts[e.id] ?? '', member)])));
