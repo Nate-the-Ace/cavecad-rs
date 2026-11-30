@@ -1,4 +1,4 @@
-import { drawGrid, DEFAULT_FEET_PER_INCH, GRID, GRIDS, GRID_OFF, GRID_OPACITY_DEFAULT, gridAlphas, gridChoice, gridFor, PX_PER_INCH, describeScale, feetPerInch, gridCaption, gridLines, matchScale, pxPerMetre, visibleGrid } from '../src/lib/sketch-grid.ts';
+import { darkInk, drawGrid, DEFAULT_FEET_PER_INCH, GRID, GRIDS, GRID_OFF, GRID_OPACITY_DEFAULT, gridAlphas, gridChoice, gridFor, PX_PER_INCH, describeScale, feetPerInch, gridCaption, gridLines, matchScale, pxPerMetre, visibleGrid } from '../src/lib/sketch-grid.ts';
 import { FOOT } from '../src/lib/units.ts';
 
 let bad = 0;
@@ -67,6 +67,9 @@ drawGrid(fake, { scale: sc, tx: 0, ty: 100 }, 200, 100, '#000', GRIDS[2], 1, [7,
 const worldX = xs.map((x) => (x - 0.5) / sc);
 ok(worldX.some((x) => Math.abs(x - 7) < 0.06), 'with an origin at x = 7 m a grid line sits on it');
 ok(!worldX.some((x) => Math.abs(x) < 0.01) || Math.abs(7 / (5 * FOOT) - Math.round(7 / (5 * FOOT))) < 0.01, 'and lines are not left on the old zero');
+
+// light mode: dark ink means a light page, where the grid is drawn stronger so it stays visible
+ok(darkInk('#1b1f24') && darkInk('rgb(20, 20, 20)') && !darkInk('#e8e6e3') && !darkInk('#fff') && !darkInk('nonsense'), 'dark ink is told from light ink');
 
 if (bad) process.exit(1);
 console.log('sketchgrid ok');

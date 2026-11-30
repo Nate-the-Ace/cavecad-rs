@@ -2216,7 +2216,10 @@ export class CaveView {
     };
     for (let i = Math.ceil((x0 - gx) / step); gx + i * step <= x1; i++) add(gx + i * step, false);
     for (let i = Math.ceil((y0 - gy) / step); gy + i * step <= y1; i++) add(gy + i * step, true);
-    for (const [pts, opacity] of [[fine, Math.min(1, this.gridOpacity * 0.35 * 1.4)], [heavy, Math.min(1, this.gridOpacity * 1.1)]] as [number[], number][]) {
+    // thin dark lines on a light page read much weaker than light lines on a dark one: lift them in light mode
+    const bg = this.theme.bg;
+    const lift = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b > 0.5 ? 1.8 : 1;
+    for (const [pts, opacity] of [[fine, Math.min(1, this.gridOpacity * 0.35 * 1.4 * lift)], [heavy, Math.min(1, this.gridOpacity * 1.1 * lift)]] as [number[], number][]) {
       if (!pts.length) continue;
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
@@ -2249,6 +2252,7 @@ export class CaveView {
     this.theme = readTheme();
     this.renderer.setClearColor(this.theme.bg);
     this.rebuild();
+    this.rebuildGrid(); // the grid takes the new text colour too (it kept the old one, invisible on the other theme)
   }
 
   private rebuild() {

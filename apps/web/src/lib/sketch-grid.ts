@@ -92,6 +92,23 @@ export function gridLines(from: number, to: number, step: number, major: number,
 /** The grid's size as it is captioned: "2 ft / 10 ft". */
 export const gridCaption = (grid: GridSpec = GRID): string => `${formatLength(grid.minorM, 'imperial')} / ${formatLength(grid.majorM, 'imperial')}`;
 
+/** Thin dark lines on a light page read much weaker than light lines on a dark one: the grid is lifted by this there. */
+export const LIGHT_PAGE_LIFT = 1.8;
+
+/** True for a dark ink colour (`#rgb`, `#rrggbb` or `rgb(...)`), which means a light page under it. */
+export function darkInk(css: string): boolean {
+  const c = css.trim();
+  let rgb: number[] | null = null;
+  const h3 = /^#([0-9a-f]{3})$/i.exec(c);
+  const h6 = /^#([0-9a-f]{6})/i.exec(c);
+  const fn = /rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(c);
+  if (h3) rgb = [0, 1, 2].map((i) => parseInt(h3[1][i] + h3[1][i], 16));
+  else if (h6) rgb = [0, 2, 4].map((i) => parseInt(h6[1].slice(i, i + 2), 16));
+  else if (fn) rgb = [+fn[1], +fn[2], +fn[3]];
+  if (!rgb) return false;
+  return (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255 < 0.5;
+}
+
 /**
  * Draws the grid over a pane. `toWorld` and the pane size give the visible area; `tx` and `ty` place the
  * origin. Fine lines are left out when closer than `MIN_GRID_PX`; the spacing never changes.
@@ -109,8 +126,9 @@ export function drawGrid(g: CanvasRenderingContext2D, t: { scale: number; tx: nu
   g.save();
   g.lineWidth = 1;
   g.strokeStyle = ink;
+  const lift = darkInk(ink) ? LIGHT_PAGE_LIFT : 1;
   for (const heavy of [false, true]) {
-    g.globalAlpha = heavy ? alpha.heavy : alpha.minor;
+    g.globalAlpha = Math.min(1, (heavy ? alpha.heavy : alpha.minor) * lift);
     g.beginPath();
     for (const l of gridLines(x0, x1, step, grid.majorM)) {
       if (l.heavy !== heavy) continue;
