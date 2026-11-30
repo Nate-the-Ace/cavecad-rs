@@ -1,7 +1,8 @@
 import { EXT, VERSION, pack, unpack } from '../src/lib/cavefile.ts';
-import { isSqlite, setCaveDb, type Codec, type Sqlite3 } from '../src/lib/cavedb.ts';
+import { isCaveFile, setCaveDb, type Codec, type Sqlite3 } from '../src/lib/cavedb.ts';
 import { unzip } from '../src/lib/unzip.ts';
 import { zip } from '../src/lib/zip.ts';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 // the node build of sqlite-wasm is picked by the package's exports
 import sqliteInit from '@sqlite.org/sqlite-wasm';
 
@@ -18,6 +19,16 @@ CREATE TABLE IF NOT EXISTS cave_snapshot (cave_id TEXT PRIMARY KEY, up_to INTEGE
   formatVersion: () => formatVersion,
   encode: (ops) => JSON.stringify((JSON.parse(ops) as { a: string; c: string; id: string; p: string }[]).map((o) => [o.a, o.c, 'set', 'F', o.id, o.p])),
   decode: (rows) => JSON.stringify((JSON.parse(rows) as string[][]).map(([a, c, , , id, p]) => ({ a, c, id, p }))),
+  // the container is Rust (crates/cave-oplog/src/container.rs); this stand-in has its magic and a real deflate
+  pack: (db) => new Uint8Array([...new TextEncoder().encode('CAVECAD\0'), ...deflateRawSync(db)]),
+  unpack: (b) => {
+    if (b[0] === 0x53) return b; // a bare SQLite database
+    try {
+      return new Uint8Array(inflateRawSync(b.subarray(8)));
+    } catch {
+      throw new Error('the file is damaged');
+    }
+  },
 };
 setCaveDb(codec, async () => (await sqliteInit()) as Sqlite3);
 
@@ -32,7 +43,8 @@ ok(EXT === '.cavecad', 'the extension');
 
 // the file is a SQLite database holding the ops, and nothing else
 const bytes = await pack({ name: 'Truitt', app: 'cavecad-rs test', cave, caveId: 'cave-1' });
-ok(isSqlite(bytes), 'a CaveCAD file is a SQLite database');
+ok(isCaveFile(bytes) && bytes[0] === 0x43, 'a CaveCAD file is the compressed container');
+ok(bytes.length < 40_000, 'and it is small');
 const back = await unpack(bytes);
 ok(!!back && !('error' in back), 'it reads back');
 if (back && !('error' in back)) {
@@ -45,7 +57,7 @@ if (back && !('error' in back)) {
 const pkg = await pack({ name: 'Truitt', app: 't', cave, scans: [{ path: '2024 Scans/Team A/page 1.png', data: png }] });
 ok(pkg[0] === 0x50 && pkg[1] === 0x4b, 'a package to send is a zip');
 const inside = await unzip(pkg);
-ok(!!inside && inside.some((f) => f.name === 'Truitt.cavecad' && isSqlite(f.data)) && inside.some((f) => f.name === 'scans/2024 Scans/Team A/page 1.png'), 'the database and the scans are separate files in it');
+ok(!!inside && inside.some((f) => f.name === 'Truitt.cavecad' && isCaveFile(f.data)) && inside.some((f) => f.name === 'scans/2024 Scans/Team A/page 1.png'), 'the database and the scans are separate files in it');
 const pkgBack = await unpack(pkg);
 ok(!!pkgBack && !('error' in pkgBack) && pkgBack.cave === cave, 'the package reads back');
 if (pkgBack && !('error' in pkgBack)) ok(pkgBack.scans.length === 1 && pkgBack.scans[0].path === '2024 Scans/Team A/page 1.png' && pkgBack.scans[0].data.join() === png.join() && pkgBack.manifest.scans.length === 1, 'a scan comes back byte for byte, under its own path');
@@ -61,6 +73,11 @@ ok(!!oldBack && !('error' in oldBack) && oldBack.cave === cave && oldBack.manife
 
 ok((await unpack(new Uint8Array([1, 2, 3, 4]))) === null, 'junk is not a CaveCAD file');
 ok((await unpack(zip([{ name: 'readme.txt', data: enc.encode('hi') }]))) === null, 'a zip that is not a cave is not a CaveCAD file');
+
+// a damaged container is refused with a reason, not a crash
+const damaged = bytes.slice(0, bytes.length - 12);
+const dm = await unpack(damaged);
+ok(!!dm && 'error' in dm, 'a cut-short file is refused with a reason');
 
 // some other SQLite database is refused, not crashed on
 const sq = (await sqliteInit()) as Sqlite3;
@@ -81,7 +98,7 @@ ok(!!f && 'error' in f && /newer/.test(f.error), 'a file from a newer version is
 // a snapshot cache in the file is read first and the rows after it replayed
 {
   const withSnap = new sq.oo1.DB(':memory:');
-  const ds = await pack({ name: 'x', app: 't', cave });
+  const ds = codec.unpack(await pack({ name: 'x', app: 't', cave }));
   const p = sq.wasm.allocFromTypedArray(ds);
   sq.capi.sqlite3_deserialize(withSnap.pointer!, 'main', p, ds.length, ds.length, sq.capi.SQLITE_DESERIALIZE_FREEONCLOSE | sq.capi.SQLITE_DESERIALIZE_RESIZEABLE);
   withSnap.exec({ sql: 'INSERT INTO cave_snapshot (cave_id, up_to, payload) SELECT value, 2, ? FROM meta WHERE key = ?', bind: [JSON.stringify([ops[0], ops[1]]), 'cave_id'] });

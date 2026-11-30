@@ -10,7 +10,7 @@ import { cave, changed, markSaved, markUnsaved, option, unsaved } from './cave.s
 import { setHomeWriter, shelf as shelfState, storeOpenCave } from './shelf.svelte';
 import { canMakeFolders, choosePlace, currentHome, exportPlace, folder, look, make, openScans, readHome, revealHome, setHome, writeHome, type Home } from './cavefolder.svelte';
 import { EXT, pack, unpack, type SurfaceParts } from './cavefile';
-import { isSqlite } from './cavedb';
+import { isCaveFile } from './cavedb';
 import { unzip } from './unzip';
 import { zip } from './zip';
 import { deliverFile, isIOS } from './deliver-file';
@@ -271,7 +271,7 @@ async function openPicked(picked: { bytes: Uint8Array; name: string; handle: Han
     ok = r.ok;
     message = r.message;
     warnings = r.warnings;
-  } else if ((picked.bytes[0] === 0x50 && picked.bytes[1] === 0x4b) || isSqlite(picked.bytes)) {
+  } else if ((picked.bytes[0] === 0x50 && picked.bytes[1] === 0x4b) || isCaveFile(picked.bytes)) {
     // a CaveCAD file (SQLite), a zip holding one, or a whole exported project holding one
     let bundle = await unpack(picked.bytes);
     if (!bundle) {

@@ -373,6 +373,8 @@ fn files_are_told_apart_and_bad_ones_refused_with_a_reason() {
     let f = new_file();
     let bytes = f.to_bytes().unwrap();
     assert_eq!(sniff(&bytes), FileKind::Sqlite);
+    let packed = f.to_file_bytes().unwrap();
+    assert_eq!(sniff(&packed), FileKind::Container);
     assert_eq!(sniff(b"PK\x03\x04rest"), FileKind::Zip);
     assert_eq!(sniff(b"hello"), FileKind::Unknown);
     assert!(matches!(
@@ -454,4 +456,57 @@ fn row_counts_match_the_golden_file() {
         out,
         std::fs::read_to_string(&path).expect("run with UPDATE_GOLDEN=1 once")
     );
+}
+
+#[test]
+fn the_file_at_rest_is_compressed_and_opens_back_to_the_same_cave() {
+    let dir = std::env::temp_dir().join(format!("cave-sqlite-packed-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for name in CAVES {
+        let doc = cave(name);
+        let f = new_file();
+        block_on(save_document(&f, &doc)).unwrap();
+        let bare = f.to_bytes().unwrap();
+        let packed = f.to_file_bytes().unwrap();
+        assert!(
+            packed.len() * 4 < bare.len(),
+            "{name}: {} bytes packed, {} bare",
+            packed.len(),
+            bare.len()
+        );
+        // from bytes, and through a file on disk
+        let a = CaveFile::from_bytes(&packed).unwrap();
+        assert_eq!(
+            block_on(load_document(&a, ActorId(2))).unwrap(),
+            doc,
+            "{name}"
+        );
+        let path = dir.join(format!("{name}.cavecad"));
+        f.write_file(&path).unwrap();
+        assert!(!path.with_extension("cavecad.tmp").exists());
+        let b = CaveFile::open(&path).unwrap();
+        assert_eq!(b.cave_id(), "cave-test");
+        assert_eq!(
+            block_on(load_document(&b, ActorId(3))).unwrap(),
+            doc,
+            "{name}"
+        );
+        // a bare database is still a cave file
+        let c = CaveFile::from_bytes(&bare).unwrap();
+        assert_eq!(
+            block_on(load_document(&c, ActorId(4))).unwrap(),
+            doc,
+            "{name}"
+        );
+    }
+    // damage is refused with a reason, not a crash
+    let f = new_file();
+    let mut packed = f.to_file_bytes().unwrap();
+    let n = packed.len();
+    packed.truncate(n - 10);
+    assert!(matches!(
+        CaveFile::from_bytes(&packed),
+        Err(OplogError::Decode(_))
+    ));
+    std::fs::remove_dir_all(&dir).unwrap();
 }

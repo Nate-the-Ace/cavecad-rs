@@ -10,6 +10,7 @@
 //! other SQLite (the browser's SQLite WASM). See `docs/superpowers/specs/2026-11-29-free-tier-and-oplog-design.md`.
 
 mod assets;
+pub mod container;
 mod error;
 mod legacy;
 mod log;

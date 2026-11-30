@@ -181,6 +181,14 @@ package directory, not stored in the database.
 - **Snapshot is a cache.** `update_snapshot` folds the log into `cave_snapshot` without touching the rows;
   `drop_snapshot` forgets it and the log rebuilds the cave. `prune` (opt-in) also deletes the folded rows; after
   that the snapshot is the record and cannot be dropped. Pruning loses replaced values and history.
+- **Compression is native to the file** (`cave_oplog::container`). A `.cavecad` is a 16-byte header
+  (magic `CAVECAD\0`, container version, codec, unpacked length) followed by the SQLite database, deflated (codec 1;
+  codec 0 stores it as is). The core does it in pure Rust, so the browser (through `cave-wasm`), the desktop app and
+  `cave-sqlite` write the same bytes. A bare SQLite database is still a valid cave file (what a native build keeps while
+  it edits, and what earlier copies on a shelf are); readers refuse a newer container version, an unknown codec, a
+  damaged stream or a wrong length with a reason, and check the declared size before allocating. Pitfall Cave: 640 KB
+  as a bare database, 77 KB packed (the old JSON ops were 207 KB). Rows are not compressed one by one (payloads are
+  small); the whole database is, which also removes SQLite's page overhead. zstd is a later codec id if wanted.
 - **Browser and desktop (done 2026-11-30).** The web app (and so the Tauri desktop app, which runs it) writes and
   reads the file with sqlite-wasm (`@sqlite.org/sqlite-wasm`, pinned) on the same `SCHEMA_SQL`; the rows come from the
   Rust engine (`cave-wasm` `oplog_encode`/`oplog_decode`), so the browser writes exactly what `cave-sqlite` reads.

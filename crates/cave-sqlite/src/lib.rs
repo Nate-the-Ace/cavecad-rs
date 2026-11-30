@@ -16,8 +16,10 @@ use std::sync::Mutex;
 /// What kind of file some bytes are, from their first bytes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FileKind {
-    /// A SQLite database (the native cave file).
+    /// A bare SQLite database (a native cave file as a native build keeps it while editing).
     Sqlite,
+    /// The `.cavecad` container: the database, compressed at rest (`cave_oplog::container`).
+    Container,
     /// A zip (the old `.cavecad`: `manifest.json`, `cave.json`, `scans/`).
     Zip,
     /// Something else.
@@ -26,7 +28,9 @@ pub enum FileKind {
 
 /// Tells a native cave file from the old zip form.
 pub fn sniff(bytes: &[u8]) -> FileKind {
-    if bytes.starts_with(b"SQLite format 3\0") {
+    if cave_oplog::container::is_container(bytes) {
+        FileKind::Container
+    } else if bytes.starts_with(b"SQLite format 3\0") {
         FileKind::Sqlite
     } else if bytes.starts_with(b"PK\x03\x04") || bytes.starts_with(b"PK\x05\x06") {
         FileKind::Zip
@@ -70,16 +74,24 @@ impl CaveFile {
 
     /// Opens an existing cave file. Refuses a file that is not a cave, or is newer than this build reads.
     pub fn open(path: &Path) -> Result<CaveFile, OplogError> {
+        let mut head = [0u8; 8];
+        let packed = std::fs::File::open(path)
+            .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head))
+            .is_ok()
+            && cave_oplog::container::is_container(&head);
+        if packed {
+            // a compressed cave is opened whole (into memory); [`CaveFile::write_file`] puts it back
+            let bytes = std::fs::read(path).map_err(|e| OplogError::Store(e.to_string()))?;
+            return Self::from_bytes(&bytes);
+        }
         Self::adopt(Connection::open(path).map_err(store_err)?)
     }
 
-    /// Opens a cave file held in memory (the bytes of a `.cavecad`).
+    /// Opens a cave file held in memory (the bytes of a `.cavecad`: the container, or a bare database).
     pub fn from_bytes(bytes: &[u8]) -> Result<CaveFile, OplogError> {
-        if sniff(bytes) != FileKind::Sqlite {
-            return Err(OplogError::Decode("not a CaveCAD cave file".into()));
-        }
+        let db = cave_oplog::container::unpack(bytes)?;
         let mut conn = Connection::open_in_memory().map_err(store_err)?;
-        conn.deserialize_read_exact("main", bytes, bytes.len(), false)
+        conn.deserialize_read_exact("main", db.as_ref(), db.len(), false)
             .map_err(store_err)?;
         Self::adopt(conn)
     }
@@ -128,7 +140,24 @@ impl CaveFile {
         self.conn.lock().expect("cave file lock")
     }
 
-    /// The file as bytes: a complete `.cavecad`.
+    /// The `.cavecad` as it is kept at rest: the database in the container, compressed.
+    pub fn to_file_bytes(&self) -> Result<Vec<u8>, OplogError> {
+        Ok(cave_oplog::container::pack(
+            &self.to_bytes()?,
+            cave_oplog::container::Codec::Deflate,
+        ))
+    }
+
+    /// Writes the compressed `.cavecad` to `path` (replacing what is there, through a temporary file so a failed
+    /// write never leaves half a cave). Open it again with [`CaveFile::open`].
+    pub fn write_file(&self, path: &Path) -> Result<(), OplogError> {
+        let bytes = self.to_file_bytes()?;
+        let tmp = path.with_extension("cavecad.tmp");
+        std::fs::write(&tmp, bytes).map_err(|e| OplogError::Store(e.to_string()))?;
+        std::fs::rename(&tmp, path).map_err(|e| OplogError::Store(e.to_string()))
+    }
+
+    /// The database as bytes, bare (not compressed): what [`CaveFile::to_file_bytes`] packs.
     pub fn to_bytes(&self) -> Result<Vec<u8>, OplogError> {
         let mut c = self.lock();
         let data = c.serialize("main").map_err(store_err)?;

@@ -10,7 +10,7 @@
 
 import { unzip } from './unzip.ts';
 import { zip, type ZipEntry } from './zip.ts';
-import { isSqlite, readCaveDb, writeCaveDb } from './cavedb.ts';
+import { isCaveFile, readCaveDb, writeCaveDb } from './cavedb.ts';
 
 export const EXT = '.cavecad';
 export const VERSION = 1;
@@ -69,7 +69,7 @@ function manifestOf(name: string, app: string, scans: { path: string; data: Uint
 
 /** Reads a CaveCAD file, or says why not (`null`: it is not one). A file from a newer version is refused with a reason. */
 export async function unpack(bytes: Uint8Array): Promise<Bundle | { error: string } | null> {
-  if (isSqlite(bytes)) {
+  if (isCaveFile(bytes)) {
     const r = await readCaveDb(bytes);
     if ('error' in r) return r;
     return { manifest: manifestOf(r.meta.name, r.meta.generator, []), cave: r.ops, scans: [], surface: null };
@@ -81,7 +81,7 @@ export async function unpack(bytes: Uint8Array): Promise<Bundle | { error: strin
   const sj = byName.get('surface/surface.json');
   const surface: SurfaceParts | null = sj ? { record: dec.decode(sj), photo: byName.get('surface/photo.jpg') ?? null, elevation: byName.get('surface/elevation.tif') ?? null } : null;
   // a package: the database, and the files beside it
-  const inner = files.find((f) => f.name.toLowerCase().endsWith(EXT) && !f.name.includes('/') && isSqlite(f.data));
+  const inner = files.find((f) => f.name.toLowerCase().endsWith(EXT) && !f.name.includes('/') && isCaveFile(f.data));
   if (inner) {
     const r = await readCaveDb(inner.data);
     if ('error' in r) return r;

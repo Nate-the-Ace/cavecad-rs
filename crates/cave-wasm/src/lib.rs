@@ -2562,6 +2562,21 @@ pub fn oplog_format_version() -> u32 {
     cave_oplog::FORMAT_VERSION
 }
 
+/// A SQLite database as the `.cavecad` container, compressed (see `cave_oplog::container`).
+#[wasm_bindgen]
+pub fn oplog_pack(sqlite: &[u8]) -> Vec<u8> {
+    cave_oplog::container::pack(sqlite, cave_oplog::container::Codec::Deflate)
+}
+
+/// The database inside a `.cavecad` (a container, or a bare database). Throws with the reason when it is damaged,
+/// too new or not a cave file.
+#[wasm_bindgen]
+pub fn oplog_unpack(bytes: &[u8]) -> Result<Vec<u8>, JsError> {
+    cave_oplog::container::unpack(bytes)
+        .map(|d| d.into_owned())
+        .map_err(|e| JsError::new(&e.to_string()))
+}
+
 /// Ops (a JSON array, as `sync_snapshot` gives) as `cave_ops` rows: a JSON array of
 /// `[actor, clock, kind, field, target_id, payload]` with actor and clock as text (u64 is not safe as a JS number).
 /// `error: ...` when the ops are unreadable.
@@ -3365,6 +3380,11 @@ mod oplog_door_tests {
         assert!(oplog_encode("nope").starts_with("error:"));
         assert!(oplog_decode("[[\"x\"]]").starts_with("error:"));
         assert_eq!(oplog_format_version(), 1);
+        let mut db = b"SQLite format 3\0".to_vec();
+        db.extend(std::iter::repeat_n(7u8, 10_000));
+        let packed = oplog_pack(&db);
+        assert!(packed.len() < db.len() / 4);
+        assert_eq!(oplog_unpack(&packed).ok(), Some(db));
         assert!(oplog_schema().contains("cave_ops"));
     }
 }

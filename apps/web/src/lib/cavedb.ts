@@ -17,6 +17,10 @@ export interface Codec {
   encode(ops: string): string;
   /** The reverse; `error: ...` on failure. */
   decode(rows: string): string;
+  /** A SQLite database as the compressed `.cavecad` container. */
+  pack(sqlite: Uint8Array): Uint8Array;
+  /** The database inside a `.cavecad` (container or bare); throws with the reason when damaged or too new. */
+  unpack(bytes: Uint8Array): Uint8Array;
 }
 
 let codec: Codec | null = null;
@@ -36,13 +40,15 @@ async function sqlite(): Promise<Sqlite3> {
   return loaded;
 }
 
-const MAGIC = 'SQLite format 3\0';
-
-/** True for the bytes of a SQLite database (a native cave file). */
-export function isSqlite(bytes: Uint8Array): boolean {
-  if (bytes.length < MAGIC.length) return false;
-  for (let i = 0; i < MAGIC.length; i++) if (bytes[i] !== MAGIC.charCodeAt(i)) return false;
+const startsWith = (bytes: Uint8Array, magic: string): boolean => {
+  if (bytes.length < magic.length) return false;
+  for (let i = 0; i < magic.length; i++) if (bytes[i] !== magic.charCodeAt(i)) return false;
   return true;
+};
+
+/** True for the bytes of a CaveCAD file: the compressed container (`CAVECAD\0`), or a bare SQLite database. */
+export function isCaveFile(bytes: Uint8Array): boolean {
+  return startsWith(bytes, 'CAVECAD\0') || startsWith(bytes, 'SQLite format 3\0');
 }
 
 /** actor and clock are u64 in the engine, kept as the same bits in SQLite's signed integer. */
@@ -82,20 +88,26 @@ export async function writeCaveDb(meta: FileMeta, ops: string): Promise<Uint8Arr
       st.finalize();
     }
     db.exec('COMMIT');
-    return s.capi.sqlite3_js_db_export(db);
+    return c.pack(s.capi.sqlite3_js_db_export(db));
   } finally {
     db.close();
   }
 }
 
-/** Reads a cave file: its ops (JSON text) and settings, or why not. */
+/** Reads a cave file (compressed or bare): its ops (JSON text) and settings, or why not. */
 export async function readCaveDb(bytes: Uint8Array): Promise<{ ops: string; meta: FileMeta } | { error: string }> {
   const s = await sqlite();
   const c = codec!;
+  let plain: Uint8Array;
+  try {
+    plain = c.unpack(bytes); // the container's compression, or the bare database as it is
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
   const db = new s.oo1.DB(':memory:');
   try {
-    const p = s.wasm.allocFromTypedArray(bytes);
-    const rc = s.capi.sqlite3_deserialize(db.pointer!, 'main', p, bytes.length, bytes.length, s.capi.SQLITE_DESERIALIZE_FREEONCLOSE | s.capi.SQLITE_DESERIALIZE_RESIZEABLE);
+    const p = s.wasm.allocFromTypedArray(plain);
+    const rc = s.capi.sqlite3_deserialize(db.pointer!, 'main', p, plain.length, plain.length, s.capi.SQLITE_DESERIALIZE_FREEONCLOSE | s.capi.SQLITE_DESERIALIZE_RESIZEABLE);
     if (rc !== 0) return { error: 'This is not a CaveCAD file.' };
     let m: Record<string, string>;
     try {
