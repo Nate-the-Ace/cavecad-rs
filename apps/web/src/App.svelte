@@ -32,11 +32,14 @@
   import { isOldJoinUrl, isOldLiveLink } from './lib/moved-link';
   import { listenForLinks } from './lib/desktop';
   import { syncDrawing } from './lib/drawing';
-  import { autosaveSoon, flush, loadShelf, shelf } from './lib/shelf.svelte';
-  import { checkRemembered } from './lib/scans.svelte';
+  import { autosaveSoon, flush, loadShelf, setShelfViewer, shelf } from './lib/shelf.svelte';
+  import { checkRemembered, startLocalScans } from './lib/scans.svelte';
+  import { closeOpenCave } from './lib/caves';
   import AccountGate from './components/account/AccountGate.svelte';
+  import RequestInvite from './components/account/RequestInvite.svelte';
   import { account, handleAuthLink, startAccount } from './lib/account.svelte';
   import { startRooms } from './lib/room.svelte';
+  import { signedInPhase } from './lib/gates';
   import { runShot, shotPanel } from './lib/handbook-shot';
 
   let version = $state('loading engine…');
@@ -142,9 +145,10 @@
 
   onMount(() => {
     void startAccount();
+    const onSignedOut = () => void closeOpenCave(); // an explicit sign-out in the desktop app: the member's cave is put away
+    window.addEventListener('cavecad:signed-out', onSignedOut);
     startUpdateChecks(); // the desktop app: a newer version, offered by the bar once it is downloaded
     const stopRooms = startRooms(); // the open cave kept in step through its Private room
-    const stopSync = startAccountSync(); // preferences and the panel arrangement follow the account
     window.addEventListener('keydown', noPageSelectAll);
     window.addEventListener('copy', onCopy);
     window.addEventListener('cut', onCut);
@@ -154,7 +158,8 @@
     listenForLinks((url) => {
       void handleAuthLink(url).then((signIn) => { if (!signIn && isOldJoinUrl(url)) moved = true; });
     }); // in the desktop app, a link that opened it
-    void checkRemembered(); // the scans kept from last time come back before any panel is opened
+    void checkRemembered(); // the folder of scans read last time is offered again
+    const stopLocalScans = startLocalScans(); // a local cave's pages kept in this browser come back with it
     const unguard = guardUnload();
     document.addEventListener('visibilitychange', keepNow);
     window.addEventListener('pagehide', keepNow);
@@ -177,11 +182,12 @@
     })();
     return () => {
       stopRooms();
-      stopSync();
+      stopLocalScans();
       stopHwKeys();
       unguard();
       document.removeEventListener('visibilitychange', keepNow);
       window.removeEventListener('pagehide', keepNow);
+      window.removeEventListener('cavecad:signed-out', onSignedOut);
       window.removeEventListener('keydown', noPageSelectAll);
       window.removeEventListener('copy', onCopy);
       window.removeEventListener('cut', onCut);
@@ -195,6 +201,19 @@
     if (!host || phone.on) return;
     const el = host;
     return untrack(() => initWorkspace(el, { pageFor: (id) => { const p = catalog.forPanel(id); return p?.text ? p.id : null; }, open: openHandbook }));
+  });
+
+  // Preferences and the panel arrangement follow the account: watched only while a member is signed in (or working
+  // offline on their pass), never while the app is still asking who this is or for a free user.
+  const memberPhase = $derived(signedInPhase(account.phase));
+  $effect(() => {
+    if (!memberPhase) return;
+    return untrack(startAccountSync);
+  });
+  // The Cave Shelf shows the caves of the member signed in now, and the free ones (lib/shelf-owner.ts).
+  $effect(() => {
+    const who = memberPhase ? (account.member?.id ?? '') : '';
+    untrack(() => void setShelfViewer(who));
   });
 
   // Edits are kept on the shelf a moment after they are made.
@@ -219,7 +238,7 @@
 
   // While the sign-in gate covers the page, the app behind it is inert, and the keyboard shortcuts and
   // clipboard handlers listening on the window don't hear keys meant for (or outside) the gate.
-  const open = $derived(account.phase === 'ready' || account.phase === 'offline' || account.phase === 'offline-expired');
+  const open = $derived(account.phase === 'anonymous' || account.phase === 'ready' || account.phase === 'offline' || account.phase === 'offline-expired');
   $effect(() => {
     if (open) return;
     const TYPES = ['keydown', 'keyup', 'keypress', 'copy', 'cut', 'paste'];
@@ -296,6 +315,7 @@
 </div>
 {#if whatsNew}<WhatsNew changes={whatsNew} onclose={() => (whatsNew = null)} />{/if}
 <AccountGate />
+<RequestInvite />
 
 <style>
   .shell { display: flex; flex-direction: column; height: 100%; }

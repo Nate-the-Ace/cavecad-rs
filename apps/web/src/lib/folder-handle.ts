@@ -119,6 +119,16 @@ export async function scansIn(folder: Dir, plan: Plan): Promise<Dir> {
   return folder.getDirectoryHandle(plan(await namesIn(folder), [], '', '').scans, { create: true });
 }
 
+/** Writes a file at a path inside `dir` (`a/b/page.jpg`), making the folders on the way. */
+export async function writeAt(dir: Dir, path: string, bytes: Uint8Array): Promise<void> {
+  const parts = path.split('/').filter(Boolean);
+  const name = parts.pop();
+  if (!name) return;
+  let at = dir;
+  for (const part of parts) at = await at.getDirectoryHandle(part, { create: true });
+  await put(at, name, bytes);
+}
+
 /** True when the browser lets the page write the folder; asks (a click must be behind this) when `ask`. */
 export async function allowed(dir: Dir, ask: boolean): Promise<boolean> {
   const mode = { mode: 'readwrite' as const };

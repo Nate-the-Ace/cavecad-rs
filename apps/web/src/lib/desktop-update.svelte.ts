@@ -34,6 +34,8 @@ export function setUpdateChannel(c: 'stable' | 'dev'): void {
 
 /** Whether this copy is a test build (set by desktop.yml for the dev channel). */
 export const isTestBuild = (import.meta.env?.VITE_UPDATE_CHANNEL as string | undefined) === 'dev';
+/** A local test build made with VITE_NO_UPDATE=1 never checks for or installs updates (it would be replaced by the release). */
+const NO_UPDATE = (import.meta.env?.VITE_NO_UPDATE as string | undefined) === '1';
 const EVERY = 6 * 60 * 60 * 1000;
 
 export const update = $state<{ found: FoundUpdate | null; hidden: boolean; installing: boolean; problem: string }>({
@@ -48,7 +50,7 @@ let checking = false;
 /** One check: quiet when it cannot (offline, signed out, the server down); the next one tries again. */
 export async function checkForUpdate(): Promise<void> {
   const token = desktopBearer();
-  if (!isDesktop() || !BASE || !token || checking || update.found?.installable) return;
+  if (NO_UPDATE || !isDesktop() || !BASE || !token || checking || update.found?.installable) return;
   checking = true;
   try {
     const found = await updatePrepareNative(BASE, token, updateChannel());

@@ -53,6 +53,7 @@
   import PresenceBar from './PresenceBar.svelte';
   import { unreadRooms } from '../lib/room-notes.svelte';
   import RoomStatus from './RoomStatus.svelte';
+  import { can } from '../lib/can.svelte';
   import { isStampKind, symbolDef } from '../lib/symbols';
   import { fillLabel, isFillKind } from '../lib/fills';
   import { onMount, untrack } from 'svelte';
@@ -85,7 +86,7 @@
   const save = () => run(saveCave());
   const saveAs = () => run(saveCave(true));
 
-  const own: Record<string, Group[]> = {
+  const own: Record<string, Group[]> = $derived({
     Home: [
       { name: 'File', items: [{ label: 'Caves', icon: Library, run: () => (shelf.open = true) }, { label: 'New', icon: FilePlus, run: () => (cave.newDialog = true) }, { label: 'Open', icon: FolderOpen, run: open }, { label: 'Save a copy', icon: Save, title: 'Your cave is kept as you work. This saves a copy of it as a CaveCAD file wherever you choose.', run: saveAs }, { label: 'Folder', icon: FolderTree, title: "Give the cave a folder on this computer (or show the one it has)", run: () => run(caveFolder()), pressed: () => folder.label !== '' }] },
       { name: 'Import and export', items: [], custom: ProjectFiles },
@@ -96,13 +97,13 @@
           { label: 'Pick entrance', icon: Crosshair, title: 'Pick entrance on surface: drag a circle on the Map round the entrance (needs the ground elevation)', run: () => ((entrancePick.on = !entrancePick.on), entrancePick.on && showPanel('map')), pressed: () => entrancePick.on, disabled: () => !surface.tiff || surface.busy },
         ],
       },
-      {
+      ...(can('rooms') ? [{
         name: 'Rooms',
         items: [
           { label: 'Rooms', icon: Cloud, run: () => showPanel('rooms'), pressed: () => !!panelState.open.rooms },
           { label: 'Chat', icon: MessageSquare, title: 'Notes left in this cave\'s rooms for the others on the project', run: () => showPanel('chat'), pressed: () => !!panelState.open.chat, badge: () => unreadRooms().length },
         ],
-      },
+      }] : []),
     ],
     Draw: [
       { name: 'Linework', items: [], custom: DrawTools, props: { group: 'Linework' } },
@@ -131,7 +132,7 @@
       { name: 'Save', items: [], custom: SheetGroup, props: { part: 'save' } },
     ],
     View: [
-      { name: 'Panels', items: [panelItem('map', MapIcon), panelItem('profile', Activity), panelItem('section', Scissors), panelItem('symbols', Shapes), panelItem('patterns', Shapes), panelItem('stations', Table2), panelItem('notebook', BookOpen), ...(showInstruments ? [panelItem('survey', Crosshair)] : []), panelItem('scans', ScanLine), panelItem('sheet', FileText), panelItem('console', Terminal), panelItem('rooms', Cloud), panelItem('chat', MessageSquare)] },
+      { name: 'Panels', items: [panelItem('map', MapIcon), panelItem('profile', Activity), panelItem('section', Scissors), panelItem('symbols', Shapes), panelItem('patterns', Shapes), panelItem('stations', Table2), panelItem('notebook', BookOpen), ...(showInstruments ? [panelItem('survey', Crosshair)] : []), panelItem('scans', ScanLine), panelItem('sheet', FileText), panelItem('console', Terminal), ...(can('rooms') ? [panelItem('rooms', Cloud), panelItem('chat', MessageSquare)] : [])] },
       { name: 'Units', items: [{ label: 'Metric', icon: Ruler, run: () => setUnits('metric'), pressed: () => cave.units === 'metric' }, { label: 'Imperial', icon: Footprints, run: () => setUnits('imperial'), pressed: () => cave.units === 'imperial' }] },
       { name: 'Drawing scale', items: [], custom: DrawingScale },
       { name: 'Map style', items: [{ label: 'Ink style', icon: PenTool, title: 'Ink style: every line drawn as if inked by hand (wobble, thick and thin, tapered ends). Changes only the picture, on screen and on printed sheets', run: () => setOption('handInk', !option('handInk', false)), pressed: () => option('handInk', false) }, { label: 'Depth shading', icon: Layers, title: 'Depth shading: the passage floor is washed darker the deeper it lies, from the survey itself, with a key in the corner. Seen on the Map from the top', run: () => setOption('depthShade', !option('depthShade', false)), pressed: () => option('depthShade', false) }] },
@@ -140,7 +141,7 @@
       { name: 'Layout', items: [{ label: 'Reset', icon: LayoutDashboard, run: resetLayout }, ...(showInstruments ? [{ label: 'In-Cave Survey', icon: Tent, run: surveyLayout }] : []), { label: 'Scans', icon: ScanLine, run: workLayout }] },
       { name: 'Saved layouts', items: [], custom: LayoutGroup },
     ],
-  };
+  });
   const tabs = $derived(given ?? own);
   /** The tab shown first: the first of the host's own, else Home. */
   const firstTab = untrack(() => (given ? Object.keys(given)[0] : 'Home'));
@@ -363,8 +364,7 @@
       <button class="ctx" class:on={active === CONTEXT} onclick={() => (active = CONTEXT)}>{contextName}</button>
     {/if}
     <div class="account">
-      <PresenceBar />
-      <RoomStatus />
+      {#if can('server')}<PresenceBar /><RoomStatus />{/if}
       <UserMenu />
     </div>
   </nav>

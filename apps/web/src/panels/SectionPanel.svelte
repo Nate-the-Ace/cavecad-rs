@@ -804,7 +804,8 @@ import { planFrame } from '../lib/snap-types';
     onclick={(e) => {
       // a click (not a drag) on stacked lines lists them (selection cycling); the topmost is already selected
       const lines = editor.takeStack();
-      if (cave.tool || Math.hypot(e.clientX - clickFrom[0], e.clientY - clickFrom[1]) > 4) return;
+      // a click during Copy or Paste is a point for that command: it picks nothing under it (picking would end the Copy)
+      if (cave.tool || copyOp.on || pasteOp.on || Math.hypot(e.clientX - clickFrom[0], e.clientY - clickFrom[1]) > 4) return;
       if (lines.length) return offerLineStack(e.clientX, e.clientY, lines, editor.display());
       // a placed scan lies under everything: picked when no line is there (Shift, or a tap on the phone, adds)
       const r = canvas.getBoundingClientRect();

@@ -58,6 +58,7 @@ Live co-editing rooms need responses that stay open. Shared hosts usually cannot
        ADMIN_EMAIL=...
        CODE_SECRET=<32+ random characters, generated on the host, never pasted into chat>
        MAILER_URL=...   MAILER_KEY=...
+       FEEDBACK_ENDPOINT=...   FEEDBACK_KEY=...   # feedback relay; server-side only
        DB_PATH=data/cavecad.sqlite
        PASS_KEY_FILE=data/pass-key.json
        DIST_DIR=web

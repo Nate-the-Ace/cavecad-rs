@@ -1,15 +1,24 @@
-// The open cave's scanned pages. Pages added in the Scans panel (picked, or dropped as files or a folder) are
-// uploaded and kept with the cave on the CaveCAD server (`cave-pages.svelte.ts`), so every device and everyone
-// the cave is shared with sees them; a page from the server is fetched the first time something shows it. Pages
-// read from a folder on this machine some other way (a cave's own `scans/` folder, the copy kept from before
-// pages lived on the server) show too, with a way to keep them with the cave. A trip links a page by its path.
-import { baseName, isDesktop, listScansNative, pickFolderNative, readScanNative, revealNative, typeOf } from './desktop';
-import { isDerived, scanKind, type ScanKind } from './scan-tree';
+// The open cave's scanned pages. Pages added in the Scans panel (picked, or dropped as files or a folder) are kept
+// with the cave: a cave on the CaveCAD server uploads them (`cave-pages.svelte.ts`), so every device and everyone
+// the cave is shared with sees them, and a page from the server is fetched the first time something shows it; a
+// local cave (every cave of a free user) keeps them in this browser beside the cave on the shelf (`local-pages.ts`,
+// `local-pages-idb.ts`), they travel inside its .cavecad file, and a cave with a project folder also gets them
+// written into its `scans/`. Pages read from a folder on this machine some other way (a cave's own `scans/` folder,
+// the copy kept from before pages were kept per cave) show too, with a way to keep them with the cave. A trip links
+// a page by its path. Opening, starting or closing a cave lets go of every page of the last one (`clearScans`).
+import { untrack } from 'svelte';
+import { baseName, isDesktop, listScansNative, pickFolderNative, readScanNative, revealNative, typeOf, writeScanNative } from './desktop';
+import { isDerived, isHiddenPage, scanKind, shownPages, type ScanKind } from './scan-tree';
 import { cleanPixels, inkOf } from './scan-clean';
 import { insidePolygon, scanOutline } from './scan-draw';
-import { piecePath, scanRefId } from './scan-ref';
-import type { ScanPlacement } from './engine';
-import { MAX_PAGE_BYTES, cannotAdd, waitUntilAddable, fetchPage, pages, refreshPages, uploadPages } from './cave-pages.svelte';
+import { parseScanRef, piecePath, scanRefId } from './scan-ref';
+import { engine, type ScanPlacement } from './engine';
+import { MAX_PAGE_BYTES, cannotAdd, onServer, waitUntilAddable, fetchPage, pages, refreshPages, uploadPages } from './cave-pages.svelte';
+import { cave, changed, clearPick } from './cave.svelte';
+import { shelf } from './shelf.svelte';
+import { currentHome, homeScansPath, writeScans } from './cavefolder.svelte';
+import { LEGACY_ROOT_KEY, caveKeyOf, cleanPath, mergeAction, planAdd, readRoot, scanWriteRoot, storageMessage, writeRoot, type KeyValueStorage } from './local-pages';
+import { allPages, idbPages, scansDb } from './local-pages-idb';
 
 interface DirHandle {
   name: string;
@@ -23,8 +32,12 @@ type Picker = { showDirectoryPicker?: (o?: unknown) => Promise<DirHandle> };
 export const scans = $state({
   /** Name of the folder (or "dropped files"), for the toolbar. */
   folder: '',
-  /** Every scan found, as paths. */
+  /** Every scan found, as paths (hidden ones too: hiding never lets go of a page). */
   paths: [] as string[],
+  /** The scans the app lists and draws: `paths` without the ones hidden in CaveCAD. */
+  shown: [] as string[],
+  /** Pages hidden in CaveCAD (kept in the cave), for the Scans panel's Hidden list. */
+  hidden: [] as string[],
   /** The scan on show, or empty. */
   selected: '',
   /** Object URL of the scan on show. */
@@ -47,11 +60,70 @@ export const scans = $state({
   fetched: 0,
 });
 
-/** Lists the cave's own pages and this machine's together (each path once). */
+/** Lists the cave's own pages and this machine's together (each path once); what is shown leaves out hidden pages. */
 function syncPaths() {
   const all = new Set([...files.keys()].filter((p) => !isDerived(p)));
   for (const pg of pages.list) all.add(pg.path);
-  scans.paths = [...all].sort();
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const paths = [...all].sort();
+  if (!same(paths, scans.paths)) scans.paths = paths; // left alone when nothing changed: every edit re-lists
+  const hid = hiddenNow();
+  const shown = shownPages(paths, hid);
+  if (!same(shown, scans.shown)) scans.shown = shown;
+  const list = [...hid].sort();
+  if (!same(list, scans.hidden)) scans.hidden = list;
+  if (scans.selected && isHiddenPage(scans.selected, hid)) forgetSelection();
+  // a hidden page picked in a view is let go of too
+  if (hid.size && cave.picks.some((p) => p.kind === 'scan' && isHiddenPage(parseScanRef(p.id)?.path ?? '', hid))) clearPick();
+}
+
+// ---- Pages hidden in CaveCAD ----
+// Hiding a page is the only way the app takes one away, and it deletes nothing: the page stays wherever it is kept
+// (this browser, the server, a folder on disk, the cave's file) with its trip links, matches, outline and look. The
+// cave keeps which pages are hidden (`engine.scanHidden`), so it travels and syncs like any other edit. Everything
+// that lists or draws scans asks here: `scans.shown` for lists, `have` (false for a hidden page) for drawings.
+
+const NONE: ReadonlySet<string> = new Set();
+let hiddenSet: ReadonlySet<string> = NONE;
+let hiddenFor = '';
+/** The pages the open cave hides, read again whenever the cave changes. */
+function hiddenNow(): ReadonlySet<string> {
+  if (!cave.hasCave) return NONE;
+  let key = '';
+  try {
+    key = `${cave.opened}:${engine.revision()}`;
+  } catch {
+    return hiddenSet; // the engine is not ready yet
+  }
+  if (key !== hiddenFor) {
+    hiddenFor = key;
+    try {
+      const list = engine.scanHidden();
+      hiddenSet = list.length ? new Set(list) : NONE;
+    } catch {
+      hiddenSet = NONE;
+    }
+  }
+  return hiddenSet;
+}
+
+/** True when the page (or a sketch on it) is hidden in CaveCAD. */
+export const isHidden = (path: string): boolean => isHiddenPage(path, hiddenNow());
+
+/** Hides a page in CaveCAD, or shows it again: one undoable edit in the Scans history. Nothing is deleted. */
+export function setHidden(paths: string[], hide: boolean): string {
+  if (!paths.length) return '';
+  const r = engine.scanSetHidden(paths, hide);
+  if (r.startsWith('error')) return r.replace(/^error: /, '');
+  changed();
+  syncPaths();
+  return '';
+}
+
+/** Pages added again at a path the cave hides come back into sight. */
+function showAgain(paths: Iterable<string>) {
+  const back = [...paths].filter((p) => isHiddenPage(p, hiddenNow()));
+  if (back.length) setHidden(back, false);
 }
 
 /** Reads the open cave's pages from the server again and lists them. */
@@ -71,17 +143,275 @@ export async function refreshCavePages(): Promise<void> {
   syncPaths();
 }
 
-/** Pages on this machine that are not kept with the cave yet (none while not signed in). */
+/**
+ * Pages on show that are not kept with the cave yet (read from a folder on this machine, or the copy kept from
+ * before). A local cave's own project folder pages count as kept: that folder is the cave's.
+ */
 export function notUploaded(): string[] {
-  if (!pages.cave) return [];
-  const kept = new Set(pages.list.map((p) => p.path));
-  return [...files.keys()].filter((p) => !isDerived(p) && !kept.has(p) && !fromServer.has(p));
+  if (!cave.hasCave) return [];
+  return shownPages(notKeptYet(), hiddenNow()); // a hidden page is out of sight: not counted, not offered
 }
 
-/** Uploads this machine's pages that the cave does not keep yet, at the paths trips link them by. */
+function notKeptYet(): string[] {
+  if (onServer()) {
+    if (!pages.cave) return []; // the server's list is not read yet
+    const kept = new Set(pages.list.map((p) => p.path));
+    return [...files.keys()].filter((p) => !isDerived(p) && !kept.has(p) && !fromServer.has(p));
+  }
+  if (cannotAdd()) return []; // a sample
+  return [...files.keys()].filter((p) => !isDerived(p) && !fromLocal.has(p) && !pendingLocal.has(p) && !fromHome.has(p));
+}
+
+/** Keeps the pages on show that the cave does not keep yet with it (uploaded, or kept in this browser), at the paths trips link them by. */
 export async function uploadLocal(): Promise<void> {
   const todo = new Map(notUploaded().map((p) => [p, files.get(p)!] as const));
-  if (todo.size) for (const p of await uploadPages(todo)) fromServer.add(p);
+  if (!todo.size) return;
+  if (onServer()) {
+    for (const p of await uploadPages(todo)) fromServer.add(p);
+  } else {
+    scans.message = await addLocal(todo, scans.root);
+    if (scans.restored && !notUploaded().length) await forgetCopy(); // the copy from before is now the cave's
+  }
+  syncPaths();
+}
+
+// ---- Pages of a local cave, kept in this browser ----
+
+/** Paths on show that are kept in this browser with the open (local) cave. */
+const fromLocal = new Set<string>();
+/**
+ * Pages added to a local cave before it has a shelf id. A cave just started, opened from a file or imported is put on
+ * the shelf a moment later (`storeOpenCave` is called right after it opens, and gives it its id when the write
+ * finishes): its pages are shown at once and wait here, and `follow` keeps them under the id as soon as it exists.
+ * A sample never gets an id until it is changed (then it is the person's own copy): `cannotAdd` refuses it before.
+ */
+const pendingLocal = new Map<string, File>();
+/** Paths on show that were read from the open cave's own project folder (`scans/`). */
+const fromHome = new Set<string>();
+/** The shelf id whose pages are on show (`''` until `follow` has read them for the cave now open). */
+let localKey = '';
+
+const fileFrom = (path: string, blob: Blob, type = blob.type) => new File([blob], path.slice(path.lastIndexOf('/') + 1), { type: type || typeOf(path) });
+
+async function shaOf(blob: Blob): Promise<string | undefined> {
+  try {
+    const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+    return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return undefined;
+  }
+}
+
+/** Keeps pages in this browser under the cave `key` (a page already kept, byte for byte, is left). A sentence when it could not, or ''. */
+async function storeLocal(key: string, found: Map<string, File>): Promise<string> {
+  try {
+    const kept = new Map((await idbPages.list(key)).map((p) => [p.path, p] as const));
+    for (const [path, f] of found) {
+      const sha = await shaOf(f);
+      if (mergeAction(kept.get(path), { size: f.size, sha }) === 'same') continue;
+      await idbPages.put(key, path, f, { sha, type: f.type || typeOf(path) });
+    }
+    return '';
+  } catch (e) {
+    return storageMessage(e);
+  }
+}
+
+/**
+ * Desktop app: writes pages kept with a local cave into its scans folder (`scanWriteRoot`: the cave's own `scans/`,
+ * else the folder remembered for it; never the folder `source` they were read from). Nothing is ever replaced: a
+ * different file at a page's name sends the page to `name (2).ext` in the folder, while the app keeps showing it at
+ * its own path. A sentence when a page could not be written (it is kept in this browser all the same), or ''.
+ */
+async function writeToFolder(found: Map<string, Blob>, source: string): Promise<string> {
+  if (!isDesktop() || !found.size) return '';
+  const home = currentHome();
+  const key = rootCaveKey();
+  const root = scanWriteRoot(home ? homeScansPath(home) : '', key ? readRoot(ls(), key) : '', source);
+  if (!root) return '';
+  let failed = 0;
+  for (const [path, blob] of found) {
+    try {
+      await writeScanNative(root, path, new Uint8Array(await blob.arrayBuffer()));
+    } catch {
+      failed += 1;
+    }
+  }
+  if (!failed) return '';
+  return failed === 1 && found.size === 1 ? 'The page was kept, but could not be written to the scans folder.' : `The pages were kept, but ${failed === found.size ? 'they' : `${failed} of them`} could not be written to the scans folder.`;
+}
+
+/**
+ * Adds pages to the open local cave: shown at once, kept in this browser (or held until the cave has its shelf id),
+ * and written into the cave's own `scans/` folder when it has one (the desktop app: else the scans folder remembered
+ * for the cave). `source`: the real path of the folder they were read from, when known. Gives back what to tell the
+ * person, or ''.
+ */
+async function addLocal(found: Map<string, File>, source = ''): Promise<string> {
+  const clean = new Map<string, File>();
+  for (const [p, f] of found) {
+    const c = cleanPath(p);
+    if (c) clean.set(c, f);
+  }
+  const key = shelf.currentId;
+  let kept: { path: string; size: number }[] = [...pendingLocal].map(([path, f]) => ({ path, size: f.size }));
+  if (key) {
+    try {
+      kept = [...kept.filter((k) => !fromLocal.has(k.path)), ...(await idbPages.list(key))];
+    } catch {
+      /* counted as empty: the write below says what is wrong */
+    }
+  }
+  const plan = planAdd(kept, [...clean].map(([path, f]) => ({ path, size: f.size })));
+  const accepted = new Map(plan.accept.map((p) => [p, clean.get(p)!] as const));
+  for (const [p, f] of accepted) {
+    files.set(p, f);
+    images.delete(p); // a page added again at the same path is drawn afresh
+    const u = mapUrls.get(p);
+    if (u) URL.revokeObjectURL(u);
+    mapUrls.delete(p);
+  }
+  syncPaths();
+  const said = [plan.reason];
+  if (key && key === localKey) {
+    for (const p of accepted.keys()) fromLocal.add(p);
+    said.push(await storeLocal(key, accepted));
+  } else for (const [p, f] of accepted) pendingLocal.set(p, f);
+  const home = currentHome();
+  if (home && accepted.size) said.push(await writeScans(home, accepted));
+  said.push(await writeToFolder(accepted, source));
+  return said.filter(Boolean).join(' ');
+}
+
+/**
+ * Pages that came inside a cave file just opened: shown, and kept with the cave when it is a local one (they are
+ * held until the cave has its shelf id). A page already on show is left as it is.
+ */
+export function adoptBundled(list: { path: string; file: File }[]) {
+  const fresh = list.filter((b) => scanKind(b.path) && !isDerived(b.path) && !files.has(b.path));
+  for (const b of fresh) addRemoteFile(b.path, b.file);
+  if (!fresh.length || !cave.hasCave || onServer()) return;
+  const key = shelf.currentId;
+  const todo = new Map(fresh.map((b) => [b.path, b.file] as const));
+  if (key && key === localKey) {
+    for (const p of todo.keys()) fromLocal.add(p);
+    void storeLocal(key, todo).then((m) => m && (scans.message = m));
+  } else for (const [p, f] of todo) pendingLocal.set(p, f);
+}
+
+/** The paths kept with the open local cave (on show), for saving into its file. */
+export const localPaths = (): string[] => [...new Set([...fromLocal, ...pendingLocal.keys()])].filter((p) => files.has(p));
+
+/**
+ * Follows the open cave: once a local cave has its shelf id, its pages kept in this browser are shown, pages added
+ * before it had one are kept under it, and the copy kept from before (one global copy, from before pages were kept per
+ * cave) is offered. Call once, at start-up.
+ */
+export function startLocalScans(): () => void {
+  return $effect.root(() => {
+    $effect(() => {
+      void cave.opened;
+      void cave.hasCave;
+      void shelf.currentId;
+      void onServer(); // reads the account: a member signing in or out
+      untrack(() => void follow());
+    });
+    // Hiding or showing a page (here, by undo, or on another device) changes what is listed.
+    $effect(() => {
+      void cave.version;
+      void cave.opened;
+      untrack(() => syncPaths());
+    });
+  });
+}
+
+/** The `cave.opened` the copy from before was last looked at for. */
+let legacyFor = -1;
+/** The shelf id of a cave on the server whose pages kept in this browser were shown (reset when another cave opens). */
+let shownLocalFor = '';
+
+async function follow(): Promise<void> {
+  if (!cave.hasCave) return;
+  const opened = cave.opened;
+  if (onServer()) {
+    await rootFollow(opened);
+    if (cave.opened !== opened) return;
+    if (legacyFor !== opened) {
+      legacyFor = opened;
+      await offerCopy(opened, ''); // shown with a way to upload it, as before
+    }
+    // Pages kept in this browser while the cave was a local one (before its owner signed in) are shown with a way
+    // to upload them.
+    const id = shelf.currentId;
+    if (id && id !== shownLocalFor) {
+      shownLocalFor = id;
+      try {
+        const stored = await allPages(id);
+        if (cave.opened !== opened) return;
+        for (const pg of stored) if (!files.has(pg.path)) files.set(pg.path, fileFrom(pg.path, pg.blob, pg.type));
+        syncPaths();
+      } catch {
+        /* none */
+      }
+    }
+    return;
+  }
+  const id = shelf.currentId;
+  if (!id || id === localKey) return;
+  const before = localKey;
+  localKey = id;
+  const stale = () => localKey !== id || cave.opened !== opened;
+  // The same cave with a new id (it was taken off the shelf, then kept again): its pages go with it.
+  if (before) for (const p of fromLocal) if (files.has(p) && !pendingLocal.has(p)) pendingLocal.set(p, files.get(p)!);
+  let stored: Awaited<ReturnType<typeof allPages>> = [];
+  try {
+    stored = await allPages(id);
+  } catch {
+    /* nothing kept, or storage blocked: pages added now say so */
+  }
+  if (stale()) return;
+  for (const pg of stored) {
+    if (!files.has(pg.path)) files.set(pg.path, fileFrom(pg.path, pg.blob, pg.type));
+    fromLocal.add(pg.path);
+  }
+  const waiting = new Map(pendingLocal);
+  pendingLocal.clear();
+  for (const p of waiting.keys()) fromLocal.add(p);
+  syncPaths();
+  if (waiting.size) {
+    const m = await storeLocal(id, waiting);
+    if (m && !stale()) scans.message = m;
+  }
+  if (!stale()) await rootFollow(opened); // desktop: the cave's own folder is read again, fresh from disk
+  if (!stored.length && !waiting.size && legacyFor !== opened && !stale()) {
+    legacyFor = opened;
+    await offerCopy(opened, id);
+  }
+}
+
+/**
+ * The copy of a folder's pages kept in this browser before pages were kept per cave. A local cave whose trips link any
+ * of its pages takes it over (kept with the cave, and the old copy cleared); otherwise it is shown with a way to keep
+ * it with the cave. `key` is the local cave's shelf id, or '' for a cave on the server.
+ */
+async function offerCopy(opened: number, key: string): Promise<void> {
+  const copy = await readCopy();
+  if (!copy || cave.opened !== opened || (key && localKey !== key)) return;
+  const linked = new Set(engine.scanLinks().map((l) => l.path));
+  const linksIt = [...copy.found.keys()].some((p) => linked.has(p));
+  if (!key && !linksIt) return; // a cave on the server: only offered to one whose trips use it
+  const mine = key && linksIt;
+  for (const [p, f] of copy.found) if (!files.has(p)) files.set(p, f);
+  if (mine) {
+    for (const p of copy.found.keys()) fromLocal.add(p);
+    const m = await storeLocal(key, copy.found);
+    if (!m) await forgetCopy();
+    scans.message = m || `The scans this browser kept from ${copy.name} are now kept with this cave.`;
+  } else {
+    scans.restored = true;
+    scans.keptBytes = copy.bytes;
+    if (!scans.folder) scans.folder = copy.name;
+  }
   syncPaths();
 }
 
@@ -106,11 +436,12 @@ function ensure(path: string) {
 }
 
 /**
- * Adds pages to the cave: uploaded to the server (a folder keeps its name as the pages' first folder), shown here at
- * once. Refused, with the reason in the panel, when pages cannot be added (not signed in, a watcher).
+ * Adds pages to the cave (a folder keeps its name as the pages' first folder), shown here at once: uploaded to the
+ * server for a cave on it, else kept in this browser with the cave. Refused, with the reason in the panel, when pages
+ * cannot be added (a sample; on the server: not signed in, a watcher).
  */
-async function addToCave(folder: string, found: Map<string, File>) {
-  if (cannotAdd()) scans.message = 'Getting the cave ready on the CaveCAD server…';
+async function addToCave(folder: string, found: Map<string, File>, source = '') {
+  if (onServer() && cannotAdd()) scans.message = 'Getting the cave ready on the CaveCAD server…';
   const no = await waitUntilAddable();
   if (no) {
     scans.message = no;
@@ -122,7 +453,7 @@ async function addToCave(folder: string, found: Map<string, File>) {
     scans.message = 'No scans (pictures or PDFs) were found there.';
     return;
   }
-  // a PDF goes up as one JPEG per page (pdf-pages.ts); the PDF itself is never uploaded
+  // a PDF goes in as one JPEG per page (pdf-pages.ts); the PDF itself is never kept
   let named = picked;
   if ([...picked.keys()].some((p) => scanKind(p) === 'pdf')) {
     const { splitPdfs } = await import('./pdf-pages');
@@ -131,6 +462,13 @@ async function addToCave(folder: string, found: Map<string, File>) {
     scans.message = failed.length ? `${failed.join(', ')} could not be read as a PDF, so ${failed.length === 1 ? 'it was' : 'they were'} left out.` : '';
     if (!named.size) return;
   } else scans.message = '';
+  showAgain(named.keys()); // a page added again at a hidden path is in sight again
+  if (!onServer()) {
+    const pdf = scans.message;
+    const said = await addLocal(named, source);
+    scans.message = [pdf, said].filter(Boolean).join(' ');
+    return;
+  }
   // shown here at once (a page that will not fit is never listed: the upload names it)
   for (const [p, f] of named) if (f.size <= MAX_PAGE_BYTES) files.set(p, f);
   syncPaths();
@@ -142,6 +480,9 @@ async function addToCave(folder: string, found: Map<string, File>) {
 export function forgetPage(path: string) {
   files.delete(path);
   fromServer.delete(path);
+  fromLocal.delete(path);
+  pendingLocal.delete(path);
+  fromHome.delete(path);
   images.delete(path);
   const cl = cleanCache.get(path);
   if (cl?.url) URL.revokeObjectURL(cl.url);
@@ -159,20 +500,8 @@ let adding = false;
 const files = new Map<string, File>();
 /** Object URLs of scans the map draws, kept so they are made once. */
 const mapUrls = new Map<string, string>();
-const DB = 'cavecad-scans';
-
-function db(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const r = indexedDB.open(DB, 2);
-    r.onupgradeneeded = () => {
-      const names = r.result.objectStoreNames;
-      if (!names.contains('folder')) r.result.createObjectStore('folder');
-      if (!names.contains('files')) r.result.createObjectStore('files'); // path to the page itself
-    };
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-  });
-}
+/** The scans database: the remembered folder, the copy kept from before, and local caves' pages (local-pages-idb.ts). */
+const db = scansDb;
 
 async function keep(handle: DirHandle | null) {
   try {
@@ -203,38 +532,10 @@ async function recall(): Promise<DirHandle | null> {
 }
 
 /**
- * Keeps a copy of the pages in this browser, so a refresh (or coming back tomorrow) finds them
- * again with no folder to pick. Stored on this machine only. If there is no room, the pages work for
- * this visit and the person is told they will be picked again next time.
+ * The copy of a folder's pages this browser kept before pages were kept with each cave (one copy for the whole
+ * browser, no longer written), or null. A cave takes it over when it opens (`offerCopy`).
  */
-async function keepCopy(name: string, found: Map<string, File>) {
-  try {
-    const d = await db();
-    await new Promise<void>((resolve, reject) => {
-      const tx = d.transaction(['files', 'folder'], 'readwrite');
-      const store = tx.objectStore('files');
-      store.clear();
-      let bytes = 0;
-      for (const [path, f] of found) {
-        store.put(f, path);
-        bytes += f.size;
-      }
-      tx.objectStore('folder').put({ name, bytes, count: found.size }, 'copy');
-      tx.oncomplete = () => {
-        scans.keptBytes = bytes;
-        resolve();
-      };
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
-    });
-  } catch {
-    scans.keptBytes = 0;
-    scans.message = 'This browser had no room to keep a copy of the scans, so they will need to be opened again after a refresh.';
-  }
-}
-
-/** Brings back the pages kept from last time. Returns whether there were any. */
-async function restoreCopy(): Promise<boolean> {
+async function readCopy(): Promise<{ name: string; bytes: number; found: Map<string, File> } | null> {
   try {
     const d = await db();
     const meta = await new Promise<{ name: string; bytes: number } | undefined>((resolve) => {
@@ -242,7 +543,7 @@ async function restoreCopy(): Promise<boolean> {
       r.onsuccess = () => resolve(r.result);
       r.onerror = () => resolve(undefined);
     });
-    if (!meta) return false;
+    if (!meta) return null;
     const found = new Map<string, File>();
     await new Promise<void>((resolve) => {
       const r = d.transaction('files').objectStore('files').openCursor();
@@ -254,13 +555,9 @@ async function restoreCopy(): Promise<boolean> {
       };
       r.onerror = () => resolve();
     });
-    if (!found.size) return false;
-    load(meta.name, found, false);
-    scans.restored = true;
-    scans.keptBytes = meta.bytes;
-    return true;
+    return found.size ? { name: meta.name, bytes: meta.bytes, found } : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -283,26 +580,20 @@ export async function forgetCopy() {
 }
 
 let remembered: DirHandle | null = null;
+/** Desktop app: the real path of the folder read last time, or ''. */
+let rememberedRoot = '';
 
 /** Looks for a folder remembered from last time (call once when the panel opens). */
 let starting: Promise<void> | null = null;
 
 export function checkRemembered(): Promise<void> {
-  // Once only, however many parts of the app ask: the app at start-up (so scans are on the maps
-  // before the panel is ever opened) and the panel.
+  // Once only, however many parts of the app ask: the app at start-up and the panel. Nothing is read by itself: a
+  // cave's pages come with the cave (`follow`), and the folder used last time is offered to read again with a click.
   starting ??= (async () => {
     if (isDesktop()) {
-      // The desktop app reads the folder from where it really is, fresh every time.
-      let last = '';
-      try {
-        last = localStorage.getItem(LAST_ROOT_KEY) ?? '';
-      } catch {
-        /* nothing remembered */
-      }
-      if (last && scans.paths.length === 0 && (await openNative(last))) return;
-      scans.message = '';
+      offerLegacy();
+      return;
     }
-    if (scans.paths.length === 0) await restoreCopy(); // pages kept from last time come back by themselves
     remembered = await recall();
     scans.remembered = remembered?.name ?? '';
   })();
@@ -322,34 +613,116 @@ async function walk(dir: DirHandle, prefix: string, out: Map<string, File>, budg
   }
 }
 
-function load(name: string, found: Map<string, File>, saveCopy = true) {
+/**
+ * Shows the pages read from a folder: the last folder's pages go, the cave's own pages (from the server or kept in
+ * this browser) stay. `home`: the folder is the open cave's own `scans/`. `source`: its real path (desktop app).
+ */
+function load(name: string, found: Map<string, File>, home = false, source = '') {
   if (adding) {
-    void addToCave(name, found);
+    void addToCave(name, found, source);
     return;
   }
   forgetSelection();
   for (const u of mapUrls.values()) URL.revokeObjectURL(u);
   mapUrls.clear();
   images.clear();
-  files.clear();
-  for (const [p, f] of found) files.set(p, f);
+  for (const p of [...files.keys()]) if (!fromServer.has(p) && !fromLocal.has(p) && !pendingLocal.has(p)) files.delete(p);
+  fromHome.clear();
+  for (const [p, f] of found) {
+    files.set(p, f);
+    if (home) fromHome.add(p);
+  }
   scans.folder = name;
   // Trimmed pages stay loaded (the views draw them) but are not the person's own scans: not listed here.
   syncPaths();
   scans.collapsed = [];
   scans.restored = false;
   scans.message = '';
-  if (saveCopy && found.size) void keepCopy(name, found);
 }
 
-const LAST_ROOT_KEY = 'cavecad.scans.lastRoot';
+/** `localStorage`, or null where it is not there. */
+function ls(): KeyValueStorage | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
 
 /**
- * Desktop app: reads a folder straight from disk by its real path. The path is remembered (so the
- * folder comes back fresh on every start, with nothing to pick, and a changed page is the changed
- * page), and is what Reveal opens. No copy is kept in the browser.
+ * Desktop app: the key the open cave's scans folder is remembered under: `local:<shelf id>` for a local cave,
+ * `room:<room id>` for a cave on the server. '' for a sample, no cave, or a cave with no id yet (see `pendingRoot`).
  */
-export async function openNative(root: string): Promise<boolean> {
+function rootCaveKey(): string {
+  if (!cave.hasCave || shelf.sample) return '';
+  if (onServer()) return caveKeyOf('room', engine.roomId());
+  return caveKeyOf('local', shelf.currentId);
+}
+
+/** A folder opened for a cave that has no key yet: remembered under it as soon as it has one. */
+let pendingRoot = '';
+/** The cave (`opened:key`) whose remembered folder was last read by `rootFollow`. */
+let rootFor = '';
+
+/**
+ * Desktop app: offers the old global folder (remembered before folders were kept per cave) with the Reopen button,
+ * unless the open cave has its own. It is never read by itself.
+ */
+function offerLegacy() {
+  rememberedRoot = '';
+  scans.remembered = '';
+  const key = rootCaveKey();
+  if (key && readRoot(ls(), key)) return;
+  let old = '';
+  try {
+    old = ls()?.getItem(LEGACY_ROOT_KEY) ?? '';
+  } catch {
+    /* nothing remembered */
+  }
+  rememberedRoot = old;
+  scans.remembered = old ? baseName(old) : '';
+}
+
+/**
+ * Desktop app, when a cave opens (called by `follow`): a folder opened before the cave had an id is remembered now;
+ * the cave's own folder is read fresh from disk (alongside the cave's own pages); a cave with none is offered the old
+ * global one.
+ */
+async function rootFollow(opened: number): Promise<void> {
+  if (!isDesktop()) return;
+  const key = rootCaveKey();
+  if (!key) {
+    offerLegacy();
+    return;
+  }
+  if (pendingRoot) {
+    writeRoot(ls(), key, pendingRoot);
+    pendingRoot = '';
+    rootFor = `${opened}:${key}`;
+    scans.remembered = '';
+    return;
+  }
+  const tag = `${opened}:${key}`;
+  if (rootFor === tag) return;
+  rootFor = tag;
+  const root = readRoot(ls(), key);
+  if (!root) {
+    offerLegacy();
+    return;
+  }
+  scans.remembered = '';
+  rememberedRoot = '';
+  // A folder that cannot be read says so once (in `openNative`) and is kept remembered: it may be a drive not plugged in.
+  await openNative(root, false, () => cave.opened === opened && rootCaveKey() === key);
+}
+
+/**
+ * Desktop app: reads a folder straight from disk by its real path. The path is remembered for the open
+ * cave (so the folder comes back fresh whenever the cave opens, with nothing to pick, and a changed page is the
+ * changed page), and is what Reveal opens. No copy is kept in the browser. `still`: false once the cave it was
+ * read for is gone (the pages are then dropped).
+ */
+export async function openNative(root: string, home = false, still: () => boolean = () => true): Promise<boolean> {
   scans.loading = 'Reading the folder…';
   try {
     const list = (await listScansNative(root)).filter((e) => scanKind(e.path));
@@ -366,17 +739,20 @@ export async function openNative(root: string): Promise<boolean> {
       }
     };
     await Promise.all(Array.from({ length: Math.min(6, list.length) }, worker));
-    load(baseName(root), found, false);
+    if (!still()) return false; // another cave opened while it was read: its pages must not land in that one
+    load(baseName(root), found, home, root);
     scans.root = root;
     scans.keptBytes = 0;
     setRealRoot(scans.folder, root);
-    try {
-      localStorage.setItem(LAST_ROOT_KEY, root);
-    } catch {
-      /* not remembered */
+    if (!home && cave.hasCave && !shelf.sample) {
+      // remembered for this cave (the cave's own `scans/` folder is not: it comes with the cave's folder)
+      const key = rootCaveKey();
+      if (key) writeRoot(ls(), key, root);
+      else pendingRoot = root;
     }
     return true;
   } catch (e) {
+    if (!still()) return false;
     scans.message = `The folder could not be read: ${e instanceof Error ? e.message : String(e)}`;
     return false;
   } finally {
@@ -511,16 +887,16 @@ export async function dropItems(items: DataTransferItemList): Promise<void> {
   await addToCave('', found);
 }
 
-async function readFolder(handle: DirHandle) {
+async function readFolder(handle: DirHandle, home = false) {
   const found = new Map<string, File>();
   await walk(handle, '', found, { n: 5000 });
-  load(handle.name, found);
+  load(handle.name, found, home);
 }
 
-/** Reads a folder the app already has a handle for (a cave's own `scans/`), and remembers it for next time. */
-export async function openHandle(handle: DirHandle): Promise<boolean> {
+/** Reads a folder the app already has a handle for (`home`: the open cave's own `scans/`), and remembers it for next time. */
+export async function openHandle(handle: DirHandle, home = false): Promise<boolean> {
   try {
-    await readFolder(handle);
+    await readFolder(handle, home);
     await keep(handle);
     remembered = handle;
     scans.remembered = '';
@@ -533,6 +909,11 @@ export async function openHandle(handle: DirHandle): Promise<boolean> {
 
 /** Opens the folder remembered from last time (needs a click: the browser asks again before reading). */
 export async function reopenRemembered(): Promise<boolean> {
+  if (isDesktop() && rememberedRoot) {
+    const ok = await openNative(rememberedRoot);
+    if (ok) scans.remembered = '';
+    return ok;
+  }
   if (!remembered) return false;
   try {
     const ok = (await remembered.queryPermission?.({ mode: 'read' })) === 'granted' || (await remembered.requestPermission?.({ mode: 'read' })) === 'granted';
@@ -562,7 +943,7 @@ export function addFiles(list: File[]) {
 /** Puts a scan on show. */
 export function select(path: string) {
   const f = files.get(path);
-  if (!f && !pages.list.some((p) => p.path === path)) return;
+  if (isHidden(path) || (!f && !pages.list.some((p) => p.path === path))) return;
   forgetSelection();
   scans.selected = path;
   scans.kind = scanKind(path) ?? 'image';
@@ -722,6 +1103,7 @@ export const trimming = $state({ on: false, draft: [] as [number, number][] });
 
 /** True when the page is here to draw; a page of the cave not fetched yet starts coming (and `scans.fetched` says when). */
 export const have = (path: string) => {
+  if (isHidden(path)) return false; // hidden in CaveCAD: kept, but not drawn
   if (files.has(path)) return true;
   ensure(path);
   return false;
@@ -772,16 +1154,40 @@ export function setRealRoot(name: string, path: string) {
   }
 }
 
-/** Lets go of every page held in memory and forgets the folder (a student leaving a class: the teacher's pages must not stay). */
+/**
+ * Lets go of every page held in memory and forgets the folder: another cave is opening or started, or the cave is
+ * closing (or a student is leaving a class: the teacher's pages must not stay). What is kept in this browser or on
+ * the server stays there; the next cave's own pages come back with it.
+ */
 export function clearScans() {
+  forgetSelection();
   for (const u of mapUrls.values()) URL.revokeObjectURL(u);
   mapUrls.clear();
+  for (const c of cleanCache.values()) if (c.url) URL.revokeObjectURL(c.url);
+  cleanCache.clear();
   files.clear();
   images.clear();
+  fromServer.clear();
+  fromLocal.clear();
+  pendingLocal.clear();
+  fromHome.clear();
+  localKey = '';
+  shownLocalFor = '';
+  pendingRoot = '';
+  rootFor = '';
+  if (isDesktop()) {
+    scans.remembered = ''; // offered again, for the next cave, when it opens
+    rememberedRoot = '';
+  }
+  scans.root = '';
   scans.paths = [];
-  scans.selected = '';
+  scans.shown = [];
+  scans.hidden = [];
   scans.folder = '';
   scans.message = '';
+  scans.restored = false;
+  scans.keptBytes = 0;
+  scans.collapsed = [];
 }
 
 /** A page by its path, for sending to someone else. */
@@ -791,6 +1197,6 @@ export const fileOf = (path: string): File | undefined => files.get(path);
 export function addRemoteFile(path: string, file: File) {
   if (!scanKind(path) || isDerived(path)) return;
   files.set(path, file);
-  if (!scans.paths.includes(path)) scans.paths = [...scans.paths, path].sort();
+  if (!scans.paths.includes(path)) syncPaths();
   if (!scans.folder) scans.folder = 'from the host';
 }

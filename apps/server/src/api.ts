@@ -19,6 +19,9 @@ import { cancelInvited, inviteGuest, ownsAnyCave } from './rooms.ts';
 import { createSession, revokeAllFor, SESSION_MS } from './sessions.ts';
 import { redeemHandoff } from './handoff.ts';
 import { storageReport } from './storage.ts';
+import { approveRequest, dismissAll, dismissRequest, ipKey, listRequests, submitRequest } from './requests.ts';
+import { clientIp } from './signin.ts';
+import { forwardReport, makeFeedbackLimiter, readCapped, type FeedbackConfig } from './feedback.ts';
 
 export type ApiDeps = {
   db: Db;
@@ -27,6 +30,8 @@ export type ApiDeps = {
   passKey: KeyObject;
   publicUrl: string;
   mailer: MailerConfig;
+  /** The report relay (FEEDBACK_ENDPOINT, FEEDBACK_KEY); absent or empty, POST /api/feedback answers 503. Never sent to a browser. */
+  feedback?: FeedbackConfig;
   /** Where scanned pages are kept (a folder); absent, the server keeps none. */
   scansDir?: string;
   /** Where LiDAR shots (`.cvcap`) are kept (a folder); absent, the server keeps none. */
@@ -43,6 +48,7 @@ export type ApiDeps = {
 const DESKTOP_ORIGINS = ['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost'];
 const STATUS: Record<string, number> = { 'admin-only': 403, locked: 409, private: 409, 'is-owner': 409, 'no-member': 404, 'bad-request': 400, 'not-admin': 403, 'not-found': 404, self: 409, 'last-admin': 409, 'already-member': 409, 'bad-email': 400, 'bad-role': 400, 'bad-provider': 400, 'bad-name': 400, 'bad-colour': 400 };
 
+const limiters = new WeakMap<ApiDeps, ReturnType<typeof makeFeedbackLimiter>>();
 const SAFE = ['GET', 'HEAD', 'OPTIONS'];
 const originOf = (u: string) => {
   try {
@@ -62,12 +68,14 @@ function refusedCrossSite(d: ApiDeps, req: IncomingMessage, res: ServerResponse,
   const pageUpload =
     type.startsWith('application/octet-stream') &&
     (/^\/api\/caves\/[A-Za-z0-9_-]{8,64}\/scans$/.test(path) || (method === 'PUT' && /^\/api\/caves\/[A-Za-z0-9_-]{8,64}\/captures\/[0-9a-f]{64}$/.test(path)));
-  if (!type.startsWith('application/json') && !pageUpload) return send(res, 415, { error: 'bad-request' }), true;
+  // A feedback report is a zip (or octet-stream), only to /api/feedback.
+  const report = path === '/api/feedback' && method === 'POST' && (type.startsWith('application/zip') || type.startsWith('application/octet-stream'));
+  if (!type.startsWith('application/json') && !pageUpload && !report) return send(res, 415, { error: 'bad-request' }), true;
   const desktop = DESKTOP_ORIGINS.includes(origin);
   const bearer = /^Bearer \S/.test(String(req.headers.authorization ?? ''));
   const site = req.headers['sec-fetch-site'];
   // The desktop app fetches its token from /api/desktop-token, so it has no bearer there yet.
-  const desktopTrusted = desktop && (bearer || (path === '/api/desktop-token' && method === 'POST'));
+  const desktopTrusted = desktop && (bearer || (path === '/api/desktop-token' && method === 'POST') || (path === '/api/feedback' && method === 'POST'));
   if (site !== undefined && site !== 'same-origin' && site !== 'none' && !desktopTrusted) return send(res, 403, { error: 'cross-site' }), true;
   if (req.headers.origin !== undefined && origin !== originOf(d.publicUrl) && !desktop) return send(res, 403, { error: 'cross-site' }), true;
   return false;
@@ -96,6 +104,26 @@ export async function handleApi(d: ApiDeps, req: IncomingMessage, res: ServerRes
       const who = redeemHandoff(d.db, String(b.code ?? ''), String(b.verifier ?? ''), now);
       if (!who) return send(res, 400, { error: 'sign-in-failed' });
       return send(res, 200, { token: createSession(d.db, who, 'desktop', now), expires_in: SESSION_MS / 1000 });
+    }
+    // Anyone may send a feedback report (feedback.ts): the server holds the relay's key and forwards it.
+    if (path === '/api/feedback' && method === 'POST') {
+      let limiter = limiters.get(d);
+      if (!limiter) limiters.set(d, (limiter = makeFeedbackLimiter(() => (d.now ?? Date.now)())));
+      if (!d.feedback?.endpoint || !d.feedback.key) return send(res, 503, { ok: false, error: 'not-configured' });
+      const bytes = await readCapped(req);
+      if (!bytes) {
+        req.resume(); // drain (and discard) the rest so the answer arrives
+        return send(res, 413, { error: 'too-big' });
+      }
+      if (!limiter.take(ipKey(clientIp(req)))) return send(res, 200, { ok: false, error: 'busy' });
+      const out = await forwardReport(d.feedback, bytes);
+      return send(res, out.status, out.body);
+    }
+    // Anyone may ask for an invite (requests.ts): same answer whoever asks, so it says nothing about who is a member.
+    if (path === '/api/invite-requests' && method === 'POST') {
+      const b = await readJson(req);
+      const r = submitRequest(d.db, b.email, b.note, clientIp(req), now);
+      return r.ok ? send(res, 200, { ok: true }) : send(res, 400, { error: r.error });
     }
   } catch (e) {
     if (e instanceof SyntaxError) return sendBadBody(res, e);
@@ -193,6 +221,14 @@ export async function handleApi(d: ApiDeps, req: IncomingMessage, res: ServerRes
       const b = await readJson(req);
       return send(res, 200, await mail(M.createInvite(d.db, me.id, String(b.email ?? ''), b.role as M.Role, now)));
     }
+    if (path === '/api/admin/invite-requests' && method === 'GET') return send(res, 200, { requests: listRequests(d.db) });
+    if (path === '/api/admin/invite-requests/dismiss-all' && method === 'POST') return send(res, 200, { ok: true, count: dismissAll(d.db, me.id) });
+    const request = /^\/api\/admin\/invite-requests\/([^/]+)\/(approve|dismiss)$/.exec(path);
+    if (request && method === 'POST') {
+      if (request[2] === 'approve') return send(res, 200, await mail(approveRequest(d.db, me.id, request[1], now)));
+      dismissRequest(d.db, me.id, request[1]);
+      return send(res, 200, { ok: true });
+    }
     const invite = /^\/api\/admin\/invites\/([^/]+)(\/resend)?$/.exec(path);
     if (invite && invite[2] && method === 'POST') return send(res, 200, await mail(M.resendInvite(d.db, me.id, invite[1], now)));
     if (invite && !invite[2] && method === 'DELETE') {
@@ -214,32 +250,12 @@ export async function handleApi(d: ApiDeps, req: IncomingMessage, res: ServerRes
   }
 }
 
-const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-// The page someone gets instead of the app: plain, self-contained, nothing of the app in it.
-function refusal(_d: ApiDeps, res: ServerResponse, status: number, title: string, text: string): void {
-  const out = '<p><a href="/signout">Use another account</a></p>';
-  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CaveCAD</title>
-<style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 16px}</style></head>
-<body><h1>${esc(title)}</h1><p>${text}</p>${out}<p><a href="/privacy.html">Privacy</a></p></body></html>`);
-}
-
 /**
- * Serves the web app, but only to someone who may use it (`M.mayLoadApp`): someone signed out is sent to
- * /signin; a stranger who signed in gets a short page saying CaveCAD is invite only, and none of the app. The privacy page and the app's
- * icons are for anyone: a browser fetches icons without signing in (Safari's Add to Dock, bookmarks).
+ * Serves the web app to everyone. CaveCAD works without an account (caves stay in the visitor's browser); what an
+ * account adds is decided by `/api/me` and the member routes, which still refuse anyone who is not a member.
+ * `PUBLIC_FILES` stays exported for the tests and the edge check.
  */
 export const PUBLIC_FILES = ['/privacy.html', '/favicon.svg', '/favicon-32.png', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest'];
-export async function serveApp(d: ApiDeps, dist: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
-  if (PUBLIC_FILES.includes((req.url ?? '/').split('?')[0])) return serveStatic(dist, req, res);
-  const who = await d.whoIs(req as unknown as RequestLike);
-  if (!who) {
-    const here = (req.url ?? '/').split('#')[0];
-    res.writeHead(302, { Location: '/signin?return=' + encodeURIComponent(here), 'Cache-Control': 'no-store' }).end();
-    return;
-  }
-  const may = M.mayLoadApp(d.db, who, { adminEmail: d.adminEmail, now: (d.now ?? Date.now)() });
-  if (may === 'removed') return refusal(d, res, 403, 'Your CaveCAD account was removed', `You're signed in as ${esc(who.email)}. Ask an admin if this is a mistake.`);
-  if (may === 'not-invited') return refusal(d, res, 403, 'CaveCAD is invite only for now', `You're signed in as ${esc(who.email)}, which hasn't been invited. If you were invited at another address, sign in with that one.`);
+export async function serveApp(_d: ApiDeps, dist: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   return serveStatic(dist, req, res);
 }

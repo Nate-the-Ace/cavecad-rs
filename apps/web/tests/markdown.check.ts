@@ -1,4 +1,4 @@
-import { renderMarkdown } from '../src/handbook/markdown.ts';
+import { memberBlocks, renderMarkdown } from '../src/handbook/markdown.ts';
 const resolve = (kind: 'link' | 'image', t: string) => (kind === 'link' ? (t === 'map' ? '#hb:map' : null) : t === 'map.png' ? '/shots/map.png' : null);
 const cases: [string, string][] = [
   ['# Map', '<h1>Map</h1>'],
@@ -19,6 +19,28 @@ for (const [md, want] of cases) {
   const got = renderMarkdown(md, resolve);
   if (got !== want) { bad++; console.log('FAIL', JSON.stringify(md), '\n got ', got, '\n want', want); }
 }
+// :::member blocks: dropped unless the reader is a member, and a list carries on across the gap
+const memberMd = '- a\n:::member\n- secret\n:::\n- b\n\n:::member\nOnly for members.\n:::\n\nEnd';
+for (const [member, want] of [
+  [false, '<ul><li>a</li><li>b</li></ul><p>End</p>'],
+  [true, '<ul><li>a</li><li>secret</li><li>b</li></ul><p>Only for members.</p><p>End</p>'],
+] as [boolean, string][]) {
+  const got = renderMarkdown(memberMd, resolve, member);
+  if (got !== want) { bad++; console.log('FAIL member', member, '\n got ', got, '\n want', want); }
+}
+{
+  const unterminated = 'Intro\n\n## One\n:::member\nsecret\n\n## Two\nStill visible\n';
+  const free = memberBlocks(unterminated, false);
+  if (free.includes('secret') || !free.includes('Still visible') || !free.includes('Intro') || !free.includes('## Two')) { bad++; console.log('FAIL unterminated block must end at the section', JSON.stringify(free)); }
+  const tail = memberBlocks('A\n:::member\nsecret\nmore', false);
+  if (tail !== 'A') { bad++; console.log('FAIL unterminated block at page end', JSON.stringify(tail)); }
+  const fenced = 'A\n```\n:::member\nshown in code\n```\nB\n';
+  const f2 = memberBlocks(fenced, false);
+  if (!f2.includes('shown in code') || !f2.includes('B')) { bad++; console.log('FAIL markers inside a code fence are text', JSON.stringify(f2)); }
+  const f3 = memberBlocks('A\n:::member\nx\n```\n:::\ny\n```\nz\n:::\nEnd', false);
+  if (f3 !== 'A\nEnd') { bad++; console.log('FAIL fence inside block', JSON.stringify(f3)); }
+}
+if (renderMarkdown(memberMd, resolve) !== '<ul><li>a</li><li>b</li></ul><p>End</p>') { bad++; console.log('FAIL member default must drop the block'); }
 // whatever the resolver answers is escaped into the attribute
 const nasty = (kind: 'link' | 'image') => (kind === 'link' ? '#x" onclick="alert(1)' : '/a.png"><script>');
 for (const [md, want] of [

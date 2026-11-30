@@ -2,7 +2,7 @@
   // Admin: who may sign up, invites, and members. Only admins see it; the server enforces every rule again.
   import { onMount } from 'svelte';
   import { account, api } from '../../lib/account.svelte';
-  import { AccountError, type Invite, type Member, type Role } from '../../lib/account-api';
+  import { AccountError, settledOr, type Invite, type InviteRequest, type Member, type Role } from '../../lib/account-api';
   import { isDesktop, openUrlNative } from '../../lib/desktop';
   import StorageSection from './StorageSection.svelte';
   import Avatar from '../Avatar.svelte';
@@ -23,6 +23,7 @@
 
   let members = $state<Member[]>([]);
   let invites = $state<Invite[]>([]);
+  let requests = $state<InviteRequest[]>([]);
   let email = $state('');
   let role = $state<Role>('member');
   let result = $state<{ email: string; link: string; emailed: boolean } | null>(null);
@@ -49,7 +50,15 @@
       return false;
     }
   }
-  const refresh = () => run(async () => { [members, invites] = await Promise.all([api.members(), api.invites()]); });
+  // Each list stands on its own: one that fails (a server without the invite-requests route, say) leaves the others.
+  const refresh = () => run(async () => {
+    const [m, i, r] = await Promise.allSettled([api.members(), api.invites(), api.inviteRequests()]);
+    members = settledOr(m, members);
+    invites = settledOr(i, invites);
+    requests = settledOr(r, [] as InviteRequest[]);
+    const failed = [m, i].find((x) => x.status === 'rejected');
+    if (failed) throw (failed as PromiseRejectedResult).reason; // members or invites missing: say so (requests stay quiet)
+  });
   onMount(refresh);
 
   const ago = (t: number | null) => {
@@ -72,6 +81,13 @@
     await refresh();
   });
   const resend = (id: string) => run(async () => { const made = await api.resend(id); links[made.invite.id] = made.link; await refresh(); });
+  const approve = (id: string) => run(async () => {
+    const made = await api.approveRequest(id);
+    result = { email: made.invite.email, link: made.link, emailed: made.emailed };
+    links[made.invite.id] = made.link;
+    await refresh();
+  });
+  const dismiss = (id: string) => run(async () => { await api.dismissRequest(id); await refresh(); });
   const cancel = (id: string) => run(async () => { await api.cancel(id); await refresh(); });
   // A refused change leaves the dropdown showing what the server has, not what was picked.
   async function changeRole(id: string, sel: HTMLSelectElement) {
@@ -120,6 +136,23 @@
       {#if result.emailed}Invite emailed to {result.email}.{:else}The email didn't send. Copy the link and send it yourself.{/if}
       <div class="row"><input class="field grow" readonly value={result.link} aria-label="Invite link" /><button class="btn" onclick={() => copy(result!.link)}>{copied === result.link ? 'Copied' : 'Copy link'}</button></div>
     </div>
+  {/if}
+
+  {#if requests.length}
+    <div class="sec">Invite requests</div>
+    <ul class="list">
+      {#each requests as r (r.id)}
+        <li>
+          <div class="grow">
+            <div>{r.email}</div>
+            {#if r.note}<div class="hint">{r.note}</div>{/if}
+            <div class="hint">asked {ago(r.createdAt)}</div>
+          </div>
+          <button class="btn" onclick={() => approve(r.id)}>Approve</button>
+          <button class="btn" onclick={() => dismiss(r.id)}>Dismiss</button>
+        </li>
+      {/each}
+    </ul>
   {/if}
 
   {#if invites.length}

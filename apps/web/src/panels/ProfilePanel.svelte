@@ -668,7 +668,8 @@ import { planFrame } from '../lib/snap-types';
   let pressedAt: [number, number] = [0, 0];
   function pickStation(e: MouseEvent) {
     const lines = editor.takeStack();
-    if (cave.tool || !band || Math.hypot(e.clientX - pressedAt[0], e.clientY - pressedAt[1]) > 4) return;
+    // a click during Copy or Paste is a point for that command: it picks nothing under it (picking would end the Copy)
+    if (cave.tool || copyOp.on || pasteOp.on || !band || Math.hypot(e.clientX - pressedAt[0], e.clientY - pressedAt[1]) > 4) return;
     const r = canvas.getBoundingClientRect();
     let best: { label: string } | null = null;
     let bestD = 11;

@@ -8,6 +8,7 @@
   import { settingsSectionsFor } from '../lib/settings-sections';
   import { snapshotPage } from '../lib/snapshot';
   import { KIND_LABEL, buildReport, download, logText, send, type FeedbackKind } from '../lib/feedback';
+  import { can } from '../lib/can.svelte';
   import { account, saveProfile } from '../lib/account.svelte';
   import AccountSection from './account/AccountSection.svelte';
   import AdminSection from './account/AdminSection.svelte';
@@ -23,16 +24,18 @@
 
   let open = $state(false);
   let tab = $state<'account' | 'options' | 'feedback' | 'admin'>('account');
-  const isAdmin = $derived(account.member?.role === 'admin');
+  const isAdmin = $derived(can('admin'));
   // Drives is left out of this release: connecting cloud drives comes later (DrivesSection.svelte is kept for it).
   const SECTIONS = [['account', 'Account'], ['options', 'Options'], ['feedback', 'Feedback']] as const;
   let root: HTMLDivElement;
 
   // how the open cave is syncing: a ring round the icon, and the words beside your name in the window
   // (blue while something is being sent; offline or stopped still win, since what is sent then is not arriving)
-  const sendingNow = $derived(room.uploading && room.status !== 'offline' && room.status !== 'error');
-  const ring = $derived(sendingNow ? UPLOAD_RING : room.status ? ROOM_RING[room.status] : null);
-  const syncText = $derived(sendingNow ? (pages.total ? `Uploading scans (${pages.sent} of ${pages.total})` : 'Uploading…') : room.status ? ROOM_TEXT[room.status] : '');
+  // members only: a free user is never shown sync state or a picture (no hint that a server or account exists)
+  const member = $derived(can('server'));
+  const sendingNow = $derived(member && room.uploading && room.status !== 'offline' && room.status !== 'error');
+  const ring = $derived(!member ? null : sendingNow ? UPLOAD_RING : room.status ? ROOM_RING[room.status] : null);
+  const syncText = $derived(!member ? '' : sendingNow ? (pages.total ? `Uploading scans (${pages.sent} of ${pages.total})` : 'Uploading…') : room.status ? ROOM_TEXT[room.status] : '');
 
   // ---- feedback ----
   let kind = $state<FeedbackKind>('bug');
@@ -108,16 +111,16 @@
 
 <div class="user" bind:this={root} class:away={hidden}>
   <button class="icon" aria-haspopup="dialog" aria-expanded={open} title={`${me.name}${syncText ? ` · ${syncText}` : ''}: options and feedback`} onclick={() => (open = !open)}>
-    <Avatar name={me.name} color={me.color} avatar={me.avatar} ring={ring?.color} pulse={ring?.pulse} />
+    <Avatar name={me.name} color={me.color} avatar={member ? me.avatar : null} ring={ring?.color} pulse={ring?.pulse} />
     {#if presence.mine.emote && emoteUp(presence.mine.at)}{#key presence.mine.at}<EmoteBubble emote={presence.mine.emote} />{/key}{/if}
   </button>
 
   {#if open}
     <div class="win" role="dialog" aria-label="You, options and feedback">
       <div class="head">
-        <Avatar name={me.name} color={me.color} avatar={me.avatar} size={40} ring={ring?.color} pulse={ring?.pulse} />
+        <Avatar name={me.name} color={me.color} avatar={member ? me.avatar : null} size={40} ring={ring?.color} pulse={ring?.pulse} />
         <div class="who">
-          <input class="name" value={me.name} aria-label="Your name" maxlength="40" onchange={(e) => { rename(e.currentTarget.value); void saveProfile({ displayName: e.currentTarget.value }).catch(() => {}); }} />
+          <input class="name" value={me.name} aria-label="Your name" maxlength="40" onchange={(e) => { rename(e.currentTarget.value); if (account.member && account.phase !== 'anonymous') void saveProfile({ displayName: e.currentTarget.value }).catch(() => {}); }} />
         </div>
         {#if syncText}<span class="sync" role="status" style="--ring:{ring?.color}" title={room.reason || undefined}><i></i>{syncText}</span>{/if}
       </div>

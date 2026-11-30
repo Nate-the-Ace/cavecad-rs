@@ -234,6 +234,17 @@ CREATE TABLE IF NOT EXISTS handoffs (
   expires_at INTEGER NOT NULL,
   used_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS invite_requests (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  ip TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'approved', 'dismissed'))
+);
+CREATE INDEX IF NOT EXISTS invite_requests_email_state ON invite_requests(email, state);
+CREATE INDEX IF NOT EXISTS invite_requests_state ON invite_requests(state);
+CREATE INDEX IF NOT EXISTS invite_requests_ip_at ON invite_requests(ip, created_at);
 INSERT OR IGNORE INTO settings (key, value) VALUES ('signups', 'invite');
 `;
 

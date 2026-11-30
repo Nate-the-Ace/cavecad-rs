@@ -17,7 +17,7 @@
   import { cave, unsaved } from '../lib/cave.svelte';
   import { shelf } from '../lib/shelf.svelte';
   import { survey } from '../lib/survey.svelte';
-  import { currentGate, signedInPhase } from '../lib/gates';
+  import { currentGate } from '../lib/gates';
   import { PHONE_TABS, phone, showPhoneTab, type PhoneTab } from '../lib/phone.svelte';
 
   const LABELS: Record<PhoneTab, string> = { caves: 'Caves', survey: 'Survey', sketch: 'Sketch', notebook: 'Notebook', settings: 'Settings' };
@@ -45,7 +45,7 @@
     });
   });
 
-  const gate = $derived(currentGate({ signedIn: signedInPhase(account.phase), caveOpen: cave.hasCave && !forgotten }));
+  const gate = $derived(currentGate({ caveOpen: cave.hasCave && !forgotten }));
   /** The tab on screen: Caves while a gate is up, whatever was chosen before. */
   const tab = $derived<PhoneTab>(gate ? 'caves' : phone.tab);
 

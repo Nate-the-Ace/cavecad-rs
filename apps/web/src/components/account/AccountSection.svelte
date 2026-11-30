@@ -1,8 +1,9 @@
 <script lang="ts">
   // Account: who you are signed in as, the name, colour and picture others see in live sessions, and Sign out.
-  import { account, saveProfile, signOut } from '../../lib/account.svelte';
+  import { account, saveProfile, signOut, startSignIn } from '../../lib/account.svelte';
   import { COLORS } from '../../lib/me.svelte';
   import { flush } from '../../lib/shelf.svelte';
+  import { requestInviteUi } from '../../lib/request-invite.svelte';
   import DownloadsPanel from './DownloadsPanel.svelte';
   import Avatar from '../Avatar.svelte';
   import { avatarFromFile } from '../../lib/avatar';
@@ -38,7 +39,15 @@
   }
 </script>
 
-{#if m}
+{#if account.phase === 'anonymous'}
+  <div class="pane">
+    {#if account.expired}<p class="hint" role="status">Your sign-in expired. Sign in again. Your caves on this device are kept.</p>{/if}
+    <div class="row">
+      <button class="btn" onclick={startSignIn}>Sign in</button>
+      <button class="btn" onclick={() => requestInviteUi.show()}>Request invite</button>
+    </div>
+  </div>
+{:else if m}
   <div class="pane">
     <div class="row">
       <span class="lab">Signed in</span>

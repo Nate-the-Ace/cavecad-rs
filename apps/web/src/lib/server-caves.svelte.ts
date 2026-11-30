@@ -13,6 +13,7 @@ import { deleteServerCave, handOverKeys, leaveServerCave, listMyCavesAndDeleted,
 import { serverAccess } from './room.svelte';
 import { forgetCave, shelf, shelfRoomIds } from './shelf.svelte';
 import { engine } from './engine';
+import { can } from './can.svelte';
 import { closeOpenCave, openFromServer, openKept } from './caves';
 import type { CaveSummary } from './engine';
 
@@ -63,6 +64,11 @@ let reading: Promise<void> | null = null;
 
 /** Reads the member's caves on the server again. Needs the engine loaded. */
 export function refreshServerCaves(): Promise<void> {
+  if (!can('server')) {
+    serverCaves.all = [];
+    serverCaves.list = [];
+    return Promise.resolve();
+  }
   reading ??= (async () => {
     try {
       const access = await serverAccess();

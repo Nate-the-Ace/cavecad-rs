@@ -8,6 +8,7 @@
   // `embedded` (the phone's Caves tab) draws the same shelf inline, filling its parent: no veil, no Close or Start
   // empty, Escape only cancels a removal, and no startup checkbox (the phone always starts here until a cave is open).
   import { untrack } from 'svelte';
+  import { can } from '../lib/can.svelte';
   import { Copy, EllipsisVertical, Star, X } from '@lucide/svelte';
   import { cave } from '../lib/cave.svelte';
   import { DEMOS } from '../lib/demos';
@@ -65,7 +66,7 @@
   const record = $derived(shelf.records.find((r) => r.id === picked) ?? null);
   const sample = $derived(picked.startsWith('sample:') ? (DEMOS.find((d) => `sample:${d.id}` === picked) ?? null) : null);
   /** A cave on the server this browser does not keep yet. */
-  const remote = $derived(picked.startsWith('server:') ? (serverCaves.list.find((c) => `server:${c.id}` === picked) ?? null) : null);
+  const remote = $derived(can('server') && picked.startsWith('server:') ? (serverCaves.list.find((c) => `server:${c.id}` === picked) ?? null) : null);
   const remoteShown = $derived(serverCaves.list.filter((c) => (c.name ?? '').toLowerCase().includes(search.trim().toLowerCase()) || (!c.name && !search.trim())));
   /** A cave on the server starred on any device (the account's list). */
   const starred = (roomId: string) => shelf.favoriteRooms.includes(roomId);
@@ -88,6 +89,7 @@
   // Start on the cave in use, else the first one.
   $effect(() => {
     if (!active) return;
+    void shelf.records; // and again when the list changes (another person signed in or out): a cave no longer listed is not left picked
     untrack(() => {
       if (!picked || (!record && !sample && !remote)) picked = shelf.records.find((r) => r.id === shelf.currentId)?.id ?? shelf.records[0]?.id ?? `sample:${DEMOS[0].id}`;
     });
@@ -208,8 +210,8 @@
   let typed = $state('');
   let removeBusy = $state(false);
   let removeProblem = $state('');
-  /** The cave on the server for a kept record, when it has one. */
-  const onServer = (rec: ShelfRecord | null) => (rec?.roomId ? (serverCaves.all.find((c) => c.id === rec.roomId) ?? null) : null);
+  /** The cave on the server for a kept record, when it has one. A free user's records keep their roomId after a sign-out, but server wording is for members only. */
+  const onServer = (rec: ShelfRecord | null) => (can('server') && rec?.roomId ? (serverCaves.all.find((c) => c.id === rec.roomId) ?? null) : null);
   /** What the person types to delete: the cave's name, or DELETE when the server has no readable name. */
   const removingName = $derived(removing ? (removing.rec?.name ?? removing.server?.name ?? '') : '');
   const typedOk = $derived(typed.trim().toLowerCase() === (removingName || 'delete').trim().toLowerCase());
@@ -340,7 +342,7 @@
           {:else}
             <p class="none">{shelf.records.length ? 'No cave matches.' : 'No caves yet. Start one, or bring one in from a file.'}</p>
           {/each}
-          {#if remoteShared.length}
+          {#if can('server') && remoteShared.length}
             <div class="group" title="Caves of other members that you are a guest of">Shared with you</div>
             {#each remoteShared as c (c.id)}
               <div class="caverow" role="none">
@@ -352,7 +354,7 @@
               </div>
             {/each}
           {/if}
-          {#if remoteMine.length}
+          {#if can('server') && remoteMine.length}
             <div class="group" title="Caves you keep on the CaveCAD server that this computer does not have yet">On your other devices</div>
             {#each remoteMine as c (c.id)}
               <div class="caverow" role="none">
@@ -433,7 +435,7 @@
               <button onclick={() => void download(record!.id)} title="Save a copy of this cave as a file, to keep or to send to someone">Download a copy…</button>
               {#if record.home?.path && isDesktop()}<button onclick={() => void reveal(record!)}>Show its folder</button>{/if}
               {#if record.home && !lost}<button onclick={() => void find(record!)} title="Point CaveCAD at this cave's folder if you moved it">Find its folder…</button>{/if}
-              {#if record.roomId}<button onclick={() => (history = { roomId: record!.roomId ?? '', name: record!.name })} title="The server keeps every edit: open the cave as it was some edits ago, as a separate copy (the cave itself is not changed)">An earlier version…</button>{/if}
+              {#if can('server') && record.roomId}<button onclick={() => (history = { roomId: record!.roomId ?? '', name: record!.name })} title="The server keeps every edit: open the cave as it was some edits ago, as a separate copy (the cave itself is not changed)">An earlier version…</button>{/if}
             </div>
           {/if}
           {#if summary.ends.length}

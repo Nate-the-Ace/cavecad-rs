@@ -86,6 +86,12 @@
     "panel": "rooms"
   },
   {
+    "id": "chat",
+    "group": "Panels",
+    "title": "Chat",
+    "panel": "chat"
+  },
+  {
     "id": "survey",
     "group": "Panels",
     "title": "Survey",
