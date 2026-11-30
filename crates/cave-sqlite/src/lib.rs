@@ -1,0 +1,403 @@
+//! A cave as one SQLite file: the native side of the op-log format (`cave-oplog` holds the core).
+//!
+//! Not part of the browser build: SQLite is linked here, outside the wasm32-safe core. The file holds the
+//! operations (the source of truth), a forward-only snapshot, and the scan pages and other attachments.
+//! The schema text is `cave_oplog::SCHEMA_SQL`, so the browser's SQLite WASM can open the same file.
+
+use cave_oplog::{FORMAT_VERSION, OpRow, OpStore, OplogError, SCHEMA_SQL, Snapshot};
+use cave_oplog::{OpKind, ops_from_json, ops_of, ops_to_json};
+use rusqlite::{Connection, OptionalExtension, params};
+use std::path::Path;
+use std::sync::Mutex;
+
+/// What kind of file some bytes are, from their first bytes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FileKind {
+    /// A SQLite database (the native cave file).
+    Sqlite,
+    /// A zip (the old `.cavecad`: `manifest.json`, `cave.json`, `scans/`).
+    Zip,
+    /// Something else.
+    Unknown,
+}
+
+/// Tells a native cave file from the old zip form.
+pub fn sniff(bytes: &[u8]) -> FileKind {
+    if bytes.starts_with(b"SQLite format 3\0") {
+        FileKind::Sqlite
+    } else if bytes.starts_with(b"PK\x03\x04") || bytes.starts_with(b"PK\x05\x06") {
+        FileKind::Zip
+    } else {
+        FileKind::Unknown
+    }
+}
+
+fn store_err(e: rusqlite::Error) -> OplogError {
+    OplogError::Store(e.to_string())
+}
+
+/// A scan page or other file kept in the cave: its path and bytes.
+pub type Attachment = (String, Vec<u8>);
+
+/// One open cave file.
+pub struct CaveFile {
+    conn: Mutex<Connection>,
+    cave_id: String,
+}
+
+impl CaveFile {
+    /// A new empty cave in memory (see [`CaveFile::to_bytes`]). `cave_id` comes from the caller: the core has no entropy.
+    pub fn memory(cave_id: &str) -> Result<CaveFile, OplogError> {
+        Self::init(Connection::open_in_memory().map_err(store_err)?, cave_id)
+    }
+
+    /// Creates a new cave file at `path` (it must not hold a cave already).
+    pub fn create(path: &Path, cave_id: &str) -> Result<CaveFile, OplogError> {
+        Self::init(Connection::open(path).map_err(store_err)?, cave_id)
+    }
+
+    fn init(conn: Connection, cave_id: &str) -> Result<CaveFile, OplogError> {
+        conn.execute_batch(SCHEMA_SQL).map_err(store_err)?;
+        let f = CaveFile {
+            conn: Mutex::new(conn),
+            cave_id: cave_id.to_string(),
+        };
+        f.set_meta_if_absent("format_version", &FORMAT_VERSION.to_string())?;
+        f.set_meta_if_absent("cave_id", cave_id)?;
+        f.check_version()?;
+        Ok(f)
+    }
+
+    /// Opens an existing cave file. Refuses a file that is not a cave, or is newer than this build reads.
+    pub fn open(path: &Path) -> Result<CaveFile, OplogError> {
+        Self::adopt(Connection::open(path).map_err(store_err)?)
+    }
+
+    /// Opens a cave file held in memory (the bytes of a `.cavecad`).
+    pub fn from_bytes(bytes: &[u8]) -> Result<CaveFile, OplogError> {
+        if sniff(bytes) != FileKind::Sqlite {
+            return Err(OplogError::Decode("not a CaveCAD cave file".into()));
+        }
+        let mut conn = Connection::open_in_memory().map_err(store_err)?;
+        conn.deserialize_read_exact("main", bytes, bytes.len(), false)
+            .map_err(store_err)?;
+        Self::adopt(conn)
+    }
+
+    fn adopt(conn: Connection) -> Result<CaveFile, OplogError> {
+        let has_meta: bool = conn
+            .query_row(
+                "SELECT count(*) > 0 FROM sqlite_master WHERE type='table' AND name='meta'",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|_| OplogError::Decode("not a CaveCAD cave file".into()))?;
+        if !has_meta {
+            return Err(OplogError::Decode("not a CaveCAD cave file".into()));
+        }
+        let cave_id: String = conn
+            .query_row("SELECT value FROM meta WHERE key='cave_id'", [], |r| {
+                r.get(0)
+            })
+            .map_err(|_| OplogError::Decode("the file has no cave id".into()))?;
+        let f = CaveFile {
+            conn: Mutex::new(conn),
+            cave_id,
+        };
+        f.check_version()?;
+        // tables a future version may have added are created, never altered
+        f.lock().execute_batch(SCHEMA_SQL).map_err(store_err)?;
+        Ok(f)
+    }
+
+    fn check_version(&self) -> Result<(), OplogError> {
+        let found: u32 = self
+            .meta("format_version")?
+            .and_then(|v| v.parse().ok())
+            .ok_or_else(|| OplogError::Decode("the file has no format version".into()))?;
+        if found > FORMAT_VERSION {
+            return Err(OplogError::NewerFormat {
+                found,
+                supported: FORMAT_VERSION,
+            });
+        }
+        Ok(())
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Connection> {
+        self.conn.lock().expect("cave file lock")
+    }
+
+    /// The file as bytes: a complete `.cavecad`.
+    pub fn to_bytes(&self) -> Result<Vec<u8>, OplogError> {
+        let mut c = self.lock();
+        let data = c.serialize("main").map_err(store_err)?;
+        Ok(data.to_vec())
+    }
+
+    /// This cave's id.
+    pub fn cave_id(&self) -> &str {
+        &self.cave_id
+    }
+
+    /// A value from `meta` (`app`, `name`, ...).
+    pub fn meta(&self, key: &str) -> Result<Option<String>, OplogError> {
+        self.lock()
+            .query_row("SELECT value FROM meta WHERE key=?1", [key], |r| r.get(0))
+            .optional()
+            .map_err(store_err)
+    }
+
+    /// Sets a `meta` value.
+    pub fn set_meta(&self, key: &str, value: &str) -> Result<(), OplogError> {
+        self.lock()
+            .execute(
+                "INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                [key, value],
+            )
+            .map(|_| ())
+            .map_err(store_err)
+    }
+
+    fn set_meta_if_absent(&self, key: &str, value: &str) -> Result<(), OplogError> {
+        self.lock()
+            .execute(
+                "INSERT OR IGNORE INTO meta (key, value) VALUES (?1, ?2)",
+                [key, value],
+            )
+            .map(|_| ())
+            .map_err(store_err)
+    }
+
+    /// Stores (or replaces) a scan page or other attachment under its path in the cave.
+    pub fn put_attachment(&self, path: &str, data: &[u8]) -> Result<(), OplogError> {
+        self.lock()
+            .execute(
+                "INSERT INTO attachments (path, data) VALUES (?1, ?2) ON CONFLICT(path) DO UPDATE SET data=excluded.data",
+                params![path, data],
+            )
+            .map(|_| ())
+            .map_err(store_err)
+    }
+
+    /// An attachment's bytes.
+    pub fn attachment(&self, path: &str) -> Result<Option<Vec<u8>>, OplogError> {
+        self.lock()
+            .query_row("SELECT data FROM attachments WHERE path=?1", [path], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(store_err)
+    }
+
+    /// Paths of every attachment, sorted.
+    pub fn attachment_paths(&self) -> Result<Vec<String>, OplogError> {
+        let c = self.lock();
+        let mut st = c
+            .prepare("SELECT path FROM attachments ORDER BY path")
+            .map_err(store_err)?;
+        st.query_map([], |r| r.get(0))
+            .map_err(store_err)?
+            .collect::<Result<_, _>>()
+            .map_err(store_err)
+    }
+
+    /// Loads an existing cave in the old form: `cave.json` (the ops) and its attachments (scans, surface files).
+    /// All or nothing: a bad file writes nothing.
+    pub fn import_legacy(
+        &self,
+        cave_json: &str,
+        attachments: &[Attachment],
+    ) -> Result<u64, OplogError> {
+        let ops = ops_from_json(cave_json)?;
+        let rows: Vec<_> = ops.iter().map(cave_oplog::encode).collect();
+        let added = self.append_sync(&rows)?;
+        for (path, data) in attachments {
+            self.put_attachment(path, data)?;
+        }
+        Ok(added)
+    }
+
+    /// The cave in the old form: the ops as `cave.json` text and the attachments.
+    pub fn export_legacy(&self) -> Result<(String, Vec<Attachment>), OplogError> {
+        let ops = block_on(ops_of(self))?;
+        let mut atts = Vec::new();
+        for p in self.attachment_paths()? {
+            if let Some(d) = self.attachment(&p)? {
+                atts.push((p, d));
+            }
+        }
+        Ok((ops_to_json(&ops), atts))
+    }
+}
+
+fn row_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<(u64, OpRow)> {
+    let kind: String = r.get(3)?;
+    Ok((
+        r.get::<_, i64>(0)? as u64,
+        OpRow {
+            actor: r.get::<_, i64>(1)? as u64,
+            clock: r.get::<_, i64>(2)? as u64,
+            kind: OpKind::parse(&kind).unwrap_or(OpKind::Set),
+            field: r.get(4)?,
+            target_id: r.get(5)?,
+            payload: r.get(6)?,
+        },
+    ))
+}
+
+const COLS: &str = "n, actor, clock, kind, field, target_id, payload";
+
+impl CaveFile {
+    fn append_sync(&self, rows: &[OpRow]) -> Result<u64, OplogError> {
+        let mut c = self.lock();
+        let tx = c.transaction().map_err(store_err)?;
+        let mut head: i64 = tx
+            .query_row(
+                "SELECT max(coalesce((SELECT max(n) FROM cave_ops WHERE cave_id=?1), 0), coalesce((SELECT up_to FROM cave_snapshot WHERE cave_id=?1), 0))",
+                [&self.cave_id],
+                |r| r.get(0),
+            )
+            .map_err(store_err)?;
+        let mut added = 0;
+        {
+            let mut st = tx
+                .prepare(
+                    "INSERT OR IGNORE INTO cave_ops (cave_id, n, actor, clock, kind, field, target_id, payload) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+                )
+                .map_err(store_err)?;
+            for r in rows {
+                let n = st
+                    .execute(params![
+                        self.cave_id,
+                        head + 1,
+                        r.actor as i64,
+                        r.clock as i64,
+                        r.kind.as_str(),
+                        r.field,
+                        r.target_id,
+                        r.payload
+                    ])
+                    .map_err(store_err)?;
+                if n > 0 {
+                    head += 1;
+                    added += 1;
+                }
+            }
+        }
+        tx.commit().map_err(store_err)?;
+        Ok(added)
+    }
+
+    fn query_rows(
+        &self,
+        sql: &str,
+        args: &[&dyn rusqlite::ToSql],
+    ) -> Result<Vec<(u64, OpRow)>, OplogError> {
+        let c = self.lock();
+        let mut st = c.prepare(sql).map_err(store_err)?;
+        st.query_map(args, row_of)
+            .map_err(store_err)?
+            .collect::<Result<_, _>>()
+            .map_err(store_err)
+    }
+}
+
+/// The store methods never wait, so a future from them is ready on its first poll.
+fn block_on<T>(fut: impl std::future::Future<Output = T>) -> T {
+    use std::task::{Context, Poll, Waker};
+    let mut fut = std::pin::pin!(fut);
+    match fut.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(v) => v,
+        Poll::Pending => unreachable!("a SQLite store never waits"),
+    }
+}
+
+impl OpStore for CaveFile {
+    async fn append(&self, rows: &[OpRow]) -> Result<u64, OplogError> {
+        self.append_sync(rows)
+    }
+
+    async fn read_ops(&self, after: u64) -> Result<Vec<(u64, OpRow)>, OplogError> {
+        self.query_rows(
+            &format!("SELECT {COLS} FROM cave_ops WHERE cave_id=?1 AND n>?2 ORDER BY n"),
+            &[&self.cave_id, &(after as i64)],
+        )
+    }
+
+    async fn ops_for_target(
+        &self,
+        target_id: &str,
+        field: Option<&str>,
+    ) -> Result<Vec<(u64, OpRow)>, OplogError> {
+        match field {
+            Some(f) => self.query_rows(
+                &format!("SELECT {COLS} FROM cave_ops WHERE cave_id=?1 AND target_id=?2 AND field=?3 ORDER BY n"),
+                &[&self.cave_id, &target_id, &f],
+            ),
+            None => self.query_rows(
+                &format!("SELECT {COLS} FROM cave_ops WHERE cave_id=?1 AND target_id=?2 ORDER BY n"),
+                &[&self.cave_id, &target_id],
+            ),
+        }
+    }
+
+    async fn snapshot(&self) -> Result<Option<Snapshot>, OplogError> {
+        self.lock()
+            .query_row(
+                "SELECT up_to, payload FROM cave_snapshot WHERE cave_id=?1",
+                [&self.cave_id],
+                |r| {
+                    Ok(Snapshot {
+                        up_to: r.get::<_, i64>(0)? as u64,
+                        payload: r.get(1)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(store_err)
+    }
+
+    async fn head(&self) -> Result<u64, OplogError> {
+        let c = self.lock();
+        c.query_row(
+            "SELECT max(coalesce((SELECT max(n) FROM cave_ops WHERE cave_id=?1), 0), coalesce((SELECT up_to FROM cave_snapshot WHERE cave_id=?1), 0))",
+            [&self.cave_id],
+            |r| r.get::<_, i64>(0),
+        )
+        .map(|v| v as u64)
+        .map_err(store_err)
+    }
+
+    async fn compact(&self, snapshot: &Snapshot) -> Result<(), OplogError> {
+        let mut c = self.lock();
+        let tx = c.transaction().map_err(store_err)?;
+        let have: Option<i64> = tx
+            .query_row(
+                "SELECT up_to FROM cave_snapshot WHERE cave_id=?1",
+                [&self.cave_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(store_err)?;
+        if let Some(h) = have
+            && snapshot.up_to <= h as u64
+        {
+            return Err(OplogError::SnapshotBackwards {
+                have: h as u64,
+                offered: snapshot.up_to,
+            });
+        }
+        tx.execute(
+            "INSERT INTO cave_snapshot (cave_id, up_to, payload) VALUES (?1,?2,?3) ON CONFLICT(cave_id) DO UPDATE SET up_to=excluded.up_to, payload=excluded.payload",
+            params![self.cave_id, snapshot.up_to as i64, snapshot.payload],
+        )
+        .map_err(store_err)?;
+        tx.execute(
+            "DELETE FROM cave_ops WHERE cave_id=?1 AND n<=?2",
+            params![self.cave_id, snapshot.up_to as i64],
+        )
+        .map_err(store_err)?;
+        tx.commit().map_err(store_err)
+    }
+}

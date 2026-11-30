@@ -1,0 +1,4 @@
+PitfallCave rows=1567 create=217 remove=0 set=1350
+FingerprintCave rows=256 create=38 remove=0 set=218
+PlumblinePit rows=486 create=70 remove=0 set=416
+StairstepCave rows=1666 create=239 remove=0 set=1427

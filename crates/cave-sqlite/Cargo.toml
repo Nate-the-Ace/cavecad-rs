@@ -1,0 +1,18 @@
+[package]
+name = "cave-sqlite"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cave-oplog = { path = "../cave-oplog" }
+rusqlite = { version = "0.43", features = ["bundled", "serialize"] }
+
+[dev-dependencies]
+cave-doc = { path = "../cave-doc" }
+cave-id = { path = "../cave-id" }
+cave-fixture = { path = "../cave-fixture" }
+pollster.workspace = true
