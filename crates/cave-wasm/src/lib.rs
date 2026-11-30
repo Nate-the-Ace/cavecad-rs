@@ -666,6 +666,39 @@ pub fn delete_hidden_drawings(adjusted: bool) -> String {
     }
 }
 
+/// The edit that re-attaches one map line to the level its first point is on (where it was drawn now), or
+/// `None` when it has no anchoring or its first leg is gone.
+fn reattach_actions(
+    doc: &Document,
+    line: cave_id::Id,
+    frames: &[cave_doc::Frame],
+    adjusted: bool,
+) -> Option<Result<Vec<cave_doc::Action>, cave_draw::DrawError>> {
+    let (pts, widths) = cave_scene::placed_line(doc, line, adjusted)?;
+    let Some(cave_doc::Value::Anchored(Some(path))) = doc
+        .entity(line)
+        .map(|e| e.get(cave_doc::Field::FeatureAnchored))
+    else {
+        return None;
+    };
+    let first = path.frames[path.points.first()?.frame as usize];
+    let pin = cave_doc::frame_index(frames, first)?;
+    Some(cave_draw::reanchor_stroke(
+        doc, line, &pts, widths, frames, pin,
+    ))
+}
+
+/// Re-attaches one map line to the passage it starts on (a line that hops onto another level part way along
+/// comes back to the level of its first point). One undoable edit in its view. Returns `ok` or `error: ...`.
+#[wasm_bindgen]
+pub fn reattach_line(id: &str, adjusted: bool) -> String {
+    change_line(id, |doc, line| {
+        let frames = cave_scene::map_frames(doc, adjusted);
+        reattach_actions(doc, line, &frames, adjusted)
+            .unwrap_or(Err(cave_draw::DrawError::NoStations))
+    })
+}
+
 /// Re-attaches every map line that hops levels to the level its first point is on. One
 /// undoable edit. Returns `ok <how many>` or `error: ...`.
 #[wasm_bindgen]
@@ -677,23 +710,10 @@ pub fn fix_hopped_lines(adjusted: bool) -> String {
         let mut actions = Vec::new();
         let mut fixed = 0;
         for line in cave_scene::hopped_lines(doc, adjusted) {
-            let Some((pts, widths)) = cave_scene::placed_line(doc, line, adjusted) else {
+            let Some(made) = reattach_actions(doc, line, &frames, adjusted) else {
                 continue;
             };
-            let Some(cave_doc::Value::Anchored(Some(path))) = doc
-                .entity(line)
-                .map(|e| e.get(cave_doc::Field::FeatureAnchored))
-            else {
-                continue;
-            };
-            let first = path.frames[path.points[0].frame as usize];
-            let Some(pin) = cave_doc::frame_index(&frames, first) else {
-                continue;
-            };
-            actions.extend(
-                cave_draw::reanchor_stroke(doc, line, &pts, widths, &frames, pin)
-                    .map_err(|e| format!("{e:?}"))?,
-            );
+            actions.extend(made.map_err(|e| format!("{e:?}"))?);
             fixed += 1;
         }
         if actions.is_empty() {
@@ -2079,6 +2099,66 @@ mod tests {
 
     fn map_wall_list() -> Vec<serde_json::Value> {
         serde_json::from_str(&map_lines(true)).unwrap()
+    }
+
+    /// Upper passage U0-U4 east at z 0; lower L0-L4 north at z -8 crossing under U2; joined through J (cave-scene's test cave).
+    fn two_levels_json() -> String {
+        let leg = |from: &str, to: &str, dx: f64, dy: f64, dz: f64| {
+            let h = dx.hypot(dy);
+            format!(
+                r#"{{"from":"{from}","to":"{to}","distance":{},"azimuth":{},"inclination":{}}}"#,
+                h.hypot(dz),
+                dx.atan2(dy).to_degrees().rem_euclid(360.0),
+                dz.atan2(h).to_degrees()
+            )
+        };
+        let mut shots: Vec<String> = (0..4)
+            .map(|k| leg(&format!("U{k}"), &format!("U{}", k + 1), 10.0, 0.0, 0.0))
+            .collect();
+        shots.push(leg("U4", "J", 10.0, -30.0, -4.0));
+        shots.push(leg("J", "L0", -30.0, 10.0, -4.0));
+        shots.extend((0..4).map(|k| leg(&format!("L{k}"), &format!("L{}", k + 1), 0.0, 10.0, 0.0)));
+        format!(r#"{{"unit":"m","name":"x","shots":[{}]}}"#, shots.join(","))
+    }
+
+    #[test]
+    fn station_swap_brings_a_line_that_hops_levels_back_to_the_level_it_starts_on() {
+        open_demo(&two_levels_json());
+        // a wall along the upper passage whose anchoring hops down to the lower one where they cross
+        let wall: Vec<[f64; 2]> = (0..13).map(|k| [5.0 + 2.5 * k as f64, 2.0]).collect();
+        let id = DOC.with(|d| {
+            let mut slot = d.borrow_mut();
+            let doc = slot.as_mut().unwrap();
+            let frames = cave_scene::map_frames(doc, false);
+            let (id, mut actions) = cave_draw::map_line(
+                doc,
+                &mut cave_id::SeqIds::new(800),
+                "wall",
+                &wall,
+                None,
+                &frames,
+            )
+            .unwrap();
+            let hopped = cave_doc::anchor_stroke(&wall, &frames, None).unwrap();
+            actions.push(cave_doc::Action::Set {
+                id,
+                field: cave_doc::Field::FeatureAnchored,
+                value: cave_doc::Value::Anchored(Some(hopped)),
+            });
+            doc.edit(actions).unwrap();
+            id.to_string()
+        });
+        let hops = || {
+            serde_json::from_str::<Vec<String>>(&hopped_lines(false))
+                .unwrap()
+                .contains(&id)
+        };
+        assert!(hops(), "the test line hops levels");
+        assert_eq!(reattach_line(&id, false), "ok");
+        assert!(!hops(), "re-attached, it stays on one level");
+        assert!(undo("map"), "one undo in the map's history");
+        assert!(hops(), "and undo brings the old anchoring back");
+        assert!(reattach_line("not-an-id", false).starts_with("error"));
     }
 
     #[test]
