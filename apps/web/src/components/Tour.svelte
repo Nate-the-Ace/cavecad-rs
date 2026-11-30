@@ -7,6 +7,7 @@
   import { phone } from '../lib/phone.svelte';
   import { askSkip, backStep, keepGoing, nextStep, skipNow, startOwnCave, stopTour, tour } from '../lib/tour.svelte';
   import { progressPct, textOf } from '../lib/tour';
+  import { cave } from '../lib/cave.svelte';
   import { complete, find, runSetup } from '../lib/tour-ui';
 
   const PW = 310;
@@ -151,6 +152,33 @@
     return () => {
       document.removeEventListener('click', onClick, true);
       removeEventListener('keydown', onKey, true);
+    };
+  });
+
+  // "Place and scale": the symbol is placed by pressing where it goes and dragging out its size and direction. The step is done when
+  // a drag of some length starts in the Map and the drawing then actually changes (a drag with no symbol armed only pans the view).
+  $effect(() => {
+    if (!tour.active) return;
+    let start: { x: number; y: number; v: number } | null = null;
+    const down = (e: PointerEvent) => {
+      if (step?.completeWhen !== 'symbolDragged' || e.button !== 0) return;
+      const map = find('panel:Map');
+      start = map && map.contains(e.target as Node) ? { x: e.clientX, y: e.clientY, v: cave.version } : null;
+    };
+    const up = (e: PointerEvent) => {
+      const s = start;
+      start = null;
+      if (!s || step?.completeWhen !== 'symbolDragged' || tour.advancing) return;
+      if (Math.hypot(e.clientX - s.x, e.clientY - s.y) < 24) return;
+      setTimeout(() => {
+        if (cave.version !== s.v && step?.completeWhen === 'symbolDragged' && !tour.advancing) advanceAfterClick();
+      }, 250);
+    };
+    document.addEventListener('pointerdown', down, true);
+    document.addEventListener('pointerup', up, true);
+    return () => {
+      document.removeEventListener('pointerdown', down, true);
+      document.removeEventListener('pointerup', up, true);
     };
   });
 

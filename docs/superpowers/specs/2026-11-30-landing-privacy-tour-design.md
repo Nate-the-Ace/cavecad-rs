@@ -48,6 +48,8 @@ Mockup: `docs/superpowers/mockups/landing-versions.html` (tab B). Left: real Cav
 - On steps where the person works inside the target (drawing on the Map), the popup sits beside it over a neighbouring panel, never over the work area. Any popup can also be dragged by its title.
 - If a step's target is not on screen the popup hides, so it never covers the button the user must press.
 
+- The symbol step is **Place and scale it**: it finishes only when the person presses on the Map, drags out a symbol (24 px or more) and the drawing actually changes. A plain click still places one (default size) but does not finish the step.
+
 ## Policy content (draft, lawyer to review before launch)
 
 Current `public/privacy.html` says caves live on the server. That is wrong for free users. New text covers:

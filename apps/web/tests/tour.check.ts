@@ -19,6 +19,7 @@ check('shelf steps come before the Map', ids.indexOf('open') < ids.indexOf('welc
 check('symbols are covered (4 steps)', ids.filter((i) => i.startsWith('symbols-')).length === 4);
 check('multi-select is covered (2 steps)', ['select', 'selection-tab'].every((i) => ids.includes(i)));
 check('symbols come after drawing and before Profile', ids.indexOf('draw') < ids.indexOf('symbols-button') && ids.indexOf('symbols-place') < ids.indexOf('profile'));
+check('the symbol step asks for a drag (place and scale)', free.find((x) => x.id === 'symbols-place')?.completeWhen === 'symbolDragged');
 check('multi-select comes after Profile', ids.indexOf('profile') < ids.indexOf('select'));
 check('Rooms is the last member step', member[member.length - 1].id === 'rooms');
 

@@ -11,7 +11,7 @@ export type Place = 'below' | 'above' | 'side' | 'inside' | 'center' | 'corner' 
 export type SetupName = 'openShelf' | 'drawTab' | 'homeTab' | 'openLinework' | 'endCommand' | 'clearSelection';
 
 /** Conditions that end a step by themselves, watched while it shows. */
-export type CompleteName = 'multiSelected' | 'symbolArmed';
+export type CompleteName = 'multiSelected' | 'symbolArmed' | 'symbolDragged';
 
 export interface TourStep {
   id: string;
@@ -113,8 +113,8 @@ export const STEPS: TourStep[] = [
     text: 'Click any symbol. It stays highlighted while it is armed.',
   },
   {
-    id: 'symbols-place', title: 'Place it on the Map', target: 'panel:Map', next: true, escAdvances: true, hint: 'Click on the Map', place: 'corner',
-    text: 'Click where it goes on the Map. To aim and size it, click, drag, then let go. Press Esc when you are done placing symbols.',
+    id: 'symbols-place', title: 'Place and scale it', target: 'panel:Map', completeWhen: 'symbolDragged', next: true, escAdvances: true, hint: 'Press, drag, then let go on the Map', place: 'corner',
+    text: 'Press on the Map where the symbol goes, drag away from that point and let go. The distance you drag sets its size and the direction sets which way is up. (A plain click places it at the default size, pointing north.) Press Esc when you are done placing symbols.',
   },
   // ---- another view ----
   {
