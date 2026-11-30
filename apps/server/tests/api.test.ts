@@ -324,6 +324,12 @@ test('invite requests: anyone asks, the answer never varies, an admin decides', 
     const sam = (await call(ADMIN, 'GET', '/api/admin/invite-requests')).json.requests[0].id;
     assert.equal((await call(ADMIN, 'POST', `/api/admin/invite-requests/${sam}/dismiss`)).status, 200);
     assert.equal((await call(ADMIN, 'GET', '/api/admin/invite-requests')).json.requests.length, 0);
+
+    await call(null, 'POST', '/api/invite-requests', { email: 'amy@example.com' });
+    await call(null, 'POST', '/api/invite-requests', { email: 'bo@example.com' });
+    assert.equal((await call(null, 'POST', '/api/admin/invite-requests/dismiss-all')).status, 401);
+    assert.deepEqual((await call(ADMIN, 'POST', '/api/admin/invite-requests/dismiss-all')).json, { ok: true, count: 2 });
+    assert.equal((await call(ADMIN, 'GET', '/api/admin/invite-requests')).json.requests.length, 0);
   } finally {
     server.close();
   }

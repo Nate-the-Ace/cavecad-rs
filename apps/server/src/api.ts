@@ -19,7 +19,7 @@ import { cancelInvited, inviteGuest, ownsAnyCave } from './rooms.ts';
 import { createSession, revokeAllFor, SESSION_MS } from './sessions.ts';
 import { redeemHandoff } from './handoff.ts';
 import { storageReport } from './storage.ts';
-import { approveRequest, dismissRequest, listRequests, submitRequest } from './requests.ts';
+import { approveRequest, dismissAll, dismissRequest, listRequests, submitRequest } from './requests.ts';
 import { clientIp } from './signin.ts';
 
 export type ApiDeps = {
@@ -202,6 +202,7 @@ export async function handleApi(d: ApiDeps, req: IncomingMessage, res: ServerRes
       return send(res, 200, await mail(M.createInvite(d.db, me.id, String(b.email ?? ''), b.role as M.Role, now)));
     }
     if (path === '/api/admin/invite-requests' && method === 'GET') return send(res, 200, { requests: listRequests(d.db) });
+    if (path === '/api/admin/invite-requests/dismiss-all' && method === 'POST') return send(res, 200, { ok: true, count: dismissAll(d.db, me.id) });
     const request = /^\/api\/admin\/invite-requests\/([^/]+)\/(approve|dismiss)$/.exec(path);
     if (request && method === 'POST') {
       if (request[2] === 'approve') return send(res, 200, await mail(approveRequest(d.db, me.id, request[1], now)));

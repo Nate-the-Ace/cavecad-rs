@@ -221,6 +221,7 @@ CREATE TABLE IF NOT EXISTS invite_requests (
   state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'approved', 'dismissed'))
 );
 CREATE INDEX IF NOT EXISTS invite_requests_email_state ON invite_requests(email, state);
+CREATE INDEX IF NOT EXISTS invite_requests_state ON invite_requests(state);
 CREATE INDEX IF NOT EXISTS invite_requests_ip_at ON invite_requests(ip, created_at);
 INSERT OR IGNORE INTO settings (key, value) VALUES ('signups', 'invite');
 `;
