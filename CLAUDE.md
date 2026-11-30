@@ -65,6 +65,8 @@ The same web app in a native Tauri window (decided 2026-10-11), for what a brows
     cd apps/desktop && npm install && npm run build:debug     # builds apps/web, then the app (target/debug/bundle/macos/CaveCAD.app)
     cd apps/desktop/src-tauri && cargo test && cargo clippy --all-targets -- -D warnings
 
+A local test build needs `VITE_PASS_PUBLIC_KEY` (any value; the real key is a server secret) and, to sign in, `VITE_ACCOUNT_BASE=https://api.cavecad.com`. Also set `VITE_NO_UPDATE=1`, or after sign-in the app downloads the released version and replaces itself on "Restart now". The final updater-signing step fails without `TAURI_SIGNING_PRIVATE_KEY`; the `.app` is already built by then.
+
 The build removes `apps/web/dist/local` (real cave data, never committed) before bundling. Add the two commands above to the checks before a commit that touches `apps/desktop`.
 
 ## Reuse the old math, prove it with the old answers
