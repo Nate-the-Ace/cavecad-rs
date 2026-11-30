@@ -59,7 +59,15 @@ With three or more matches, the **Fit** list appears. **Rigid** keeps the scan's
 
 - Right-click a page or folder and choose **Mark complete** or **Mark all complete**.
 - Tick **Hide complete** to see only the pages that still need attention.
-- Right-click and choose **Remove from cave…** to take a page off the cave. A copy written into the cave's `scans` folder stays there.
+
+### Hide a page
+
+- Right-click a page and choose **Hide in CaveCAD…** to take it out of sight. CaveCAD never deletes a page: the file stays where it is, and the page keeps its trip links, matches, outline and look. It just stops showing in the panel, the trip's scans and the views.
+- **Hidden** at the bottom of the scan list shows how many pages are hidden. Open it and click **Show** to bring a page back as it was. Adding the same page again shows it too.
+- **Undo** in the panel takes back a hide.
+:::member
+- In a cave on the CaveCAD server, a hidden page is hidden on your other devices and for everyone the cave is shared with. It stays on the server.
+:::
 
 ## What can go wrong
 
@@ -76,8 +84,8 @@ With three or more matches, the **Fit** list appears. **Rigid** keeps the scan's
 :::
 | "Sample caves can’t keep scans. Start or open your own cave, then add them." | A sample cave is not yours until you change it. | Start or open your own cave, or make a change to the sample so it becomes your own copy, then add the scans. |
 | "Open or start a cave first: scans are kept with a cave." | No cave is open. | Open or start a cave, then add the scans. |
-| "This browser has no space left for more scans." | The browser's storage is full. | Remove pages you no longer need, or save the cave as a file with its scans, then try again. |
-| "This cave already keeps 500 MB of scans in this browser…" | The cave has reached its limit for scans kept in this browser. | Remove pages you no longer need, then add the rest again. |
+| "This browser has no space left for more scans." | The browser's storage is full. | Free some space on this computer, or save the cave as a file with its scans, then try again. Hiding a page does not free space. |
+| "This cave already keeps 500 MB of scans in this browser…" | The cave has reached its limit for scans kept in this browser. Hidden pages still count, because hiding deletes nothing. | Add the rest to another cave, or scan them at a lower resolution so they take less room. |
 | "… are over 25 MB and were not added" | A picture or PDF page is larger than 25 MB. | Scan or export it at a lower resolution, then add it again. |
 | "No scans (pictures or PDFs) were found there." | The folder you picked has no usable pictures or PDFs. | Pick a different folder. |
 | "That outline is too small or not a shape." | The trim outline has too few corners or is too small. | Trace a larger outline of at least three corners. |
