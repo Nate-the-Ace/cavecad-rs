@@ -104,11 +104,15 @@ Switch DNS last, after step 6 passes against the host's temporary URL or an `/et
   (dev channel: add `--dev`). It sends only two small JSON lists with a `baseUrl`; the site still asks people to
   sign in, then redirects them to the release file, and the desktop updater is given the release URL.
   The release files themselves are public once someone has the link.
-- Off-site copy (set up 2026-11-30): the Proxmox host pulls the shared host every night at 03:15
-  (`deploy/shared/pull-backup.sh` as `/usr/local/bin/cavecad-pull-backup`, `deploy/shared/cavecad-backup.cron` as
-  `/etc/cron.d/cavecad-backup`, its own key `/root/.ssh/cavecad_pinwheel_backup` authorized in cPanel). It keeps 90
-  days of database copies, a mirror of scans and captures with replaced/removed files under `deleted/<date>/`, and
-  `pass-key.json` + `.env` in `/var/lib/cavecad-backup`. Check `pull.log` there. The host keeps `BACKUP_KEEP=3`.
+- Off-site copy (set up 2026-11-30; retention set by Nathan the same day): the Proxmox host pulls the shared host
+  every night at 03:15 (`deploy/shared/pull-backup.sh` as `/usr/local/bin/cavecad-pull-backup`,
+  `deploy/shared/cavecad-backup.cron` as `/etc/cron.d/cavecad-backup`, its own key `/root/.ssh/cavecad_pinwheel_backup`
+  authorized in cPanel). Into `/var/lib/cavecad-backup`: `daily/<date>/`, a whole snapshot (the host's newest checked
+  database copy, scans, captures, `keys/` with `pass-key.json` and `.env`, `SNAPSHOT.txt`), the last 7 kept; and
+  `monthly/<YYYY-MM>/`, the month's first snapshot, kept for good. Unchanged files are hard links between snapshots,
+  so a week costs about one copy. A snapshot whose database fails `integrity_check` is never kept. Check `pull.log`.
+  Restoring: stop the app, put a snapshot's `cavecad.sqlite`, `scans/`, `captures/` into the host's `data/` and
+  `keys/pass-key.json` beside them, then restart (Setup Node.js App, or `touch tmp/restart.txt`).
 - Backup, cron at 02:30:
   `30 2 * * * /home/USER/nodevenv/cavecad/22/bin/node /home/USER/cavecad/backup.mjs`
   (the path is shown at the top of the Node.js App page). Copy `data/backups/` off the host now and then:
