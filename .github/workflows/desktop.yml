@@ -7,7 +7,8 @@
 # puts them on the draft release "desktop-dev" instead; then `deploy/update-downloads.sh --dev` offers them to
 # admins only. Both channels share the run number, so versions never go backwards across them.
 # The apps are not code-signed yet: macOS and Windows will warn the first time one is opened.
-# Each build is versioned 0.1.<run number> and its updates are signed with the CaveCAD update key (secrets
+# Each build is versioned <major>.<minor>.<run number>, the major and minor taken from tauri.conf.json (0.2 for the
+# 0.2 milestone), so a new milestone is a version bump there; its updates are signed with the CaveCAD update key (secrets
 # TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD; spec 2026-11-09-desktop-self-update-design).
 name: desktop
 
@@ -72,10 +73,10 @@ jobs:
           npm ci --prefix apps/web
           npm ci --prefix apps/desktop
 
-      - name: Version this build 0.1.<run number>, so an installed app knows it is newer
+      - name: Version this build <major>.<minor>.<run number>, so an installed app knows it is newer
         shell: bash
         run: |
-          node -e "const fs=require('fs'),f='apps/desktop/src-tauri/tauri.conf.json',c=JSON.parse(fs.readFileSync(f,'utf8'));c.version='0.1.${{ github.run_number }}';fs.writeFileSync(f,JSON.stringify(c,null,2))"
+          node -e "const fs=require('fs'),f='apps/desktop/src-tauri/tauri.conf.json',c=JSON.parse(fs.readFileSync(f,'utf8'));const [a,b]=c.version.split('.');c.version=a+'.'+b+'.${{ github.run_number }}';fs.writeFileSync(f,JSON.stringify(c,null,2))"
 
       # The macOS update bundle is named without a version (CaveCAD_universal.app.tar.gz), so each build's upload meets the
       # last build's copy and the action will not replace it ("already_exists"). The release is a draft, so nothing is
@@ -129,8 +130,10 @@ jobs:
       - name: Write latest.json from the release's signatures
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: 0.1.${{ github.run_number }}
         run: |
+          # the same version the build job stamped: tauri.conf.json's major.minor and this run's number
+          VERSION=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version.split('.').slice(0, 2).join('.') + '.${{ github.run_number }}'")
+          echo "version $VERSION"
           mkdir sigs && cd sigs
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
             -p 'CaveCAD_universal.app.tar.gz.sig' \
