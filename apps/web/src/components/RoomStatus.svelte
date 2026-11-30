@@ -1,12 +1,11 @@
 <script lang="ts">
-  // A small label beside the user icon saying whether the open cave is in step with the server.
-  import { ROOM_TEXT, room } from '../lib/room.svelte';
+  // A passing note beside the user icon (a room taken over, a cave that came over). Whether the open cave is in step
+  // with the server is the ring round the user icon, and said in words in the user window.
+  import { room } from '../lib/room.svelte';
 </script>
 
 {#if room.info}
   <span class="room-status" role="status">{room.info}</span>
-{:else if room.status}
-  <span class="room-status" class:quiet={room.status === 'synced'} role="status" title={room.reason || undefined}>{ROOM_TEXT[room.status]}</span>
 {/if}
 
 <style>

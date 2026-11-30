@@ -141,6 +141,19 @@ test('setRole refuses a role that is not admin or member', () => {
   assert.equal(listMembers(db).find((x) => x.id === pid)?.role, 'member');
 });
 
+test('a member may set a small picture of themself, and take it away again', () => {
+  const { db, admin } = setup();
+  const pic = 'data:image/jpeg;base64,' + 'A'.repeat(400);
+  assert.equal(updateProfile(db, admin, { avatar: pic }).avatar, pic);
+  assert.equal(listMembers(db).find((m) => m.id === admin)?.avatar, pic, 'kept');
+  assert.equal(updateProfile(db, admin, { displayName: 'Nat' }).avatar, pic, 'a rename leaves it');
+  assert.equal(updateProfile(db, admin, { avatar: null }).avatar, null);
+  // only a small image data URL: no links (which would be fetched from wherever they point), no scripts, nothing huge
+  for (const bad of ['https://example.com/me.jpg', 'data:text/html;base64,PHNjcmlwdD4=', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/jpeg;base64,' + 'A'.repeat(70_000), 5]) {
+    assert.throws(() => updateProfile(db, admin, { avatar: bad as string }), /bad-avatar/);
+  }
+});
+
 test('display names lose control characters; bad types are refused', () => {
   const { db, admin } = setup();
   assert.equal(updateProfile(db, admin, { displayName: 'Nat\nBcc: x' }).displayName, 'Nat Bcc: x');

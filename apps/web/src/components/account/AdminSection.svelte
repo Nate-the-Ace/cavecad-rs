@@ -5,6 +5,7 @@
   import { AccountError, type Invite, type Member, type Role } from '../../lib/account-api';
   import { isDesktop, openUrlNative } from '../../lib/desktop';
   import StorageSection from './StorageSection.svelte';
+  import Avatar from '../Avatar.svelte';
 
   /** The shared host's own pages, for the people who run this copy of CaveCAD. Each asks for its own sign-in. */
   const HOSTING = [
@@ -57,7 +58,6 @@
     return d === 0 ? 'today' : d === 1 ? 'yesterday' : d < 14 ? `${d} days ago` : `${Math.round(d / 7)} weeks ago`;
   };
   const left = (t: number) => `${Math.max(0, Math.ceil((t - Date.now()) / 86_400_000))} days`;
-  const initials = (n: string) => n.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   async function copy(text: string) {
     await navigator.clipboard.writeText(text).catch(() => {});
     copied = text;
@@ -140,7 +140,7 @@
   <ul class="list">
     {#each members as m (m.id)}
       <li>
-        <span class="face" style="--c:{m.colour}">{initials(m.displayName)}</span>
+        <Avatar name={m.displayName} color={m.colour} avatar={m.avatar} size={26} />
         <div class="grow">
           <div>{m.displayName}{m.id === account.member?.id ? ' (you)' : ''}</div>
           <div class="hint">{m.role === 'admin' ? 'Admin' : 'Member'}{m.provider ? ` · ${m.provider === 'google' ? 'Google' : 'Microsoft'}` : ''} · last seen {ago(m.lastSeenAt)}{m.invitedByName ? ` · invited by ${m.invitedBy === account.member?.id ? 'you' : m.invitedByName}` : ''}</div>
@@ -179,7 +179,6 @@
   .list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); }
   .list li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
   .list li + li { border-top: 1px solid var(--line); }
-  .face { width: 26px; height: 26px; flex-shrink: 0; border-radius: 50%; background: var(--c); color: #fff; display: grid; place-items: center; font-size: 11px; font-weight: 600; }
   .note { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; background: var(--accent-bg); border-radius: var(--radius); }
   .field, select { font: inherit; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 5px 8px; line-height: 1.3; }
   .btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font: inherit; font-size: 12px; white-space: nowrap; }

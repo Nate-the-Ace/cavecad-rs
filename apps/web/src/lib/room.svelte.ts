@@ -31,6 +31,15 @@ export const ROOM_TEXT: Record<RoomStatus, string> = {
   error: "Sync stopped: something didn't check out",
 };
 
+/** The colour of the ring round the user icon for each status, and whether it pulses (still settling). */
+export const ROOM_RING: Record<RoomStatus, { color: string; pulse: boolean }> = {
+  connecting: { color: '#f0a020', pulse: true },
+  synced: { color: '#2fb86a', pulse: false },
+  offline: { color: '#8b95a5', pulse: false },
+  'waiting-key': { color: '#f0a020', pulse: false },
+  error: { color: '#e5484d', pulse: false },
+};
+
 /** `reason` says why for `error`; `info` is a one-off note shown for a while in place of the status. */
 export const room = $state({ status: '' as RoomStatus | '', reason: '', info: '', role: '' as Role | '' });
 

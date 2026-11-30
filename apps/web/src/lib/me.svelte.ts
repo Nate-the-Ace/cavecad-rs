@@ -16,8 +16,8 @@ const myId = Math.random().toString(36).slice(2, 10);
 /** This device's id among the people in a cave. */
 export const myPersonId = myId;
 
-/** Who this device is to others: a name it can change, and a colour that follows its id. */
-export const me = $state({ name: savedName(), color: COLORS[[...myId].reduce((n, c) => n + c.charCodeAt(0), 0) % COLORS.length] });
+/** Who this device is to others: a name it can change, a colour that follows its id, and the member's picture ('' for none). */
+export const me = $state({ name: savedName(), color: COLORS[[...myId].reduce((n, c) => n + c.charCodeAt(0), 0) % COLORS.length], avatar: '' });
 
 /** True when this browser has been given a name before. */
 export function hasSavedName(): boolean {

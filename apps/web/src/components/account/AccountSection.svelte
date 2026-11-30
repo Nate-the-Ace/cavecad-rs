@@ -1,9 +1,11 @@
 <script lang="ts">
-  // Account: who you are signed in as, the name and colour others see in live sessions, and Sign out.
+  // Account: who you are signed in as, the name, colour and picture others see in live sessions, and Sign out.
   import { account, saveProfile, signOut } from '../../lib/account.svelte';
   import { COLORS } from '../../lib/me.svelte';
   import { flush } from '../../lib/shelf.svelte';
   import DownloadsPanel from './DownloadsPanel.svelte';
+  import Avatar from '../Avatar.svelte';
+  import { avatarFromFile } from '../../lib/avatar';
   import { isDesktop } from '../../lib/desktop';
   import { isTestBuild, setUpdateChannel, updateChannel } from '../../lib/desktop-update.svelte';
 
@@ -12,7 +14,21 @@
   let error = $state('');
   let showDownloads = $state(false);
   let channel = $state(updateChannel());
-  async function save(p: { displayName?: string; colour?: string }) {
+  /** A picture picked: made small here, then kept on the server. */
+  async function pickPicture(files: FileList | null) {
+    const f = files?.[0];
+    if (!f) return;
+    error = '';
+    let url: string;
+    try {
+      url = await avatarFromFile(f);
+    } catch {
+      error = "That picture couldn't be read. Try a JPEG or PNG.";
+      return;
+    }
+    await save({ avatar: url });
+  }
+  async function save(p: { displayName?: string; colour?: string; avatar?: string | null }) {
     error = '';
     try {
       await saveProfile(p);
@@ -39,6 +55,11 @@
           <button role="radio" aria-checked={m.colour === c} aria-label={c} class="sw" class:on={m.colour === c} style="--c:{c}" onclick={() => save({ colour: c })}></button>
         {/each}
       </div>
+    </div>
+    <div class="row"><span class="lab">Picture</span>
+      <Avatar name={m.displayName} color={m.colour} avatar={m.avatar} size={30} />
+      <label class="btn">{m.avatar ? 'Change…' : 'Choose a picture…'}<input type="file" accept="image/*" hidden onchange={(e) => { void pickPicture(e.currentTarget.files); e.currentTarget.value = ''; }} /></label>
+      {#if m.avatar}<button class="btn" onclick={() => save({ avatar: null })}>Remove</button>{/if}
     </div>
     <div class="row"><span class="lab">Role</span><span class="val">{m.role === 'admin' ? 'Admin' : 'Member'}</span></div>
     {#if !isDesktop() && !account.tailnet}

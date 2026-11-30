@@ -108,6 +108,7 @@ function useMember(m: Member) {
   account.member = m;
   me.name = m.displayName;
   me.color = m.colour;
+  me.avatar = m.avatar ?? '';
 }
 
 // ---- while offline, try again every minute, when the page is looked at again, and when the network returns ----
@@ -155,6 +156,7 @@ export const startAccount: () => Promise<void> = singleFlight(async () => {
   }
   await forgetPass();
   account.member = null;
+  me.avatar = '';
   account.tailnet = r.via === 'tailnet';
   if (r.kind === 'not-invited') Object.assign(account, { phase: 'not-invited', email: r.email, reason: r.reason, inviter: r.inviter ?? '' });
   else Object.assign(account, { phase: 'removed', email: r.email });
@@ -202,7 +204,7 @@ export async function seeNotice(): Promise<void> {
 }
 
 /** Saves the display name and/or colour. */
-export async function saveProfile(p: { displayName?: string; colour?: string }): Promise<void> {
+export async function saveProfile(p: { displayName?: string; colour?: string; avatar?: string | null }): Promise<void> {
   useMember((await api.updateMe(p)).member);
 }
 
@@ -226,6 +228,7 @@ export async function signOut(): Promise<void> {
   setAccountLock(false);
   if (isDesktop()) {
     account.member = null;
+    me.avatar = '';
     account.expired = false;
     account.phase = 'signed-out';
     return;
