@@ -4,7 +4,9 @@ The Scans panel holds your scanned notebook pages and sketches, and lets you lin
 
 ## When you reach for it
 
+:::member
 - You have photos or PDFs of field-book pages and want them kept with the cave.
+:::
 - You want a sketch to sit under the Map so you can trace over it.
 - You want a trip's notebook page and its scan to stay together.
 
@@ -13,7 +15,10 @@ The Scans panel holds your scanned notebook pages and sketches, and lets you lin
 ## How to use it
 
 1. Open the **Scans** panel. It sits below the [Profile](profile).
-2. Click **Add scans…** and pick a folder of pictures or PDFs. You can also drop files or a folder onto the panel. They are kept with the cave.
+2. The scans already on the cave are listed in the tree on the left.
+:::member
+3. To add more, click **Add scans…** and pick a folder of pictures or PDFs. You can also drop files or a folder onto the panel. They are kept with the cave.
+:::
 3. Pick a page in the tree on the left. Use **Find a scan** to search by name. Scroll to zoom and drag to pan, and use the **Fit** and **Turn** buttons above the page.
 4. Pick the trip in the **Trip** list, then click **Link to trip**. The page now belongs to that trip and shows under **This trip's scans**.
 5. To keep only the sketch, click **Trim to outline**. Drag a loop round the part to keep, or click its corners, then click **Close outline**.
@@ -65,6 +70,7 @@ With three or more matches, the **Fit** list appears. **Rigid** keeps the scan's
 :::member
 | "This cave is not syncing, so scans cannot be added to it now." | The connection to the server is down. | Check your connection and try again. |
 :::
+| "Scans cannot be added to this cave here." | This cave cannot take new scan pages in this version. | You can still look at, link and line up the scans already on the cave. |
 | "No scans (pictures or PDFs) were found there." | The folder you picked has no usable pictures or PDFs. | Pick a different folder. |
 | "That outline is too small or not a shape." | The trim outline has too few corners or is too small. | Trace a larger outline of at least three corners. |
 | "The survey moved under this page (up to …) since it was matched." | Its stations have moved against each other by up to that much since you lined the scan up, so the scan may no longer line up with what was drawn over it. | Click **Check the matches**, or **It still lines up** if it is fine. |
