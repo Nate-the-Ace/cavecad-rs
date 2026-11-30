@@ -621,7 +621,7 @@
       <div class="head">This cave’s scans {#if scans.paths.length}<span class="n">{scans.paths.length}</span>{/if}</div>
       {#if pages.total}<div class="kept" role="status">Uploading scans: {pages.sent} of {pages.total}</div>{/if}
       {#if pages.problem}<div class="kept err" role="alert">{pages.problem}</div>{/if}
-      {#if localOnly.length && room.role !== 'watcher'}
+      {#if can('server') && localOnly.length && room.role !== 'watcher'}
         <div class="kept" title={can('server') ? 'These pages were read from a folder on this computer and are not kept with the cave yet, so your other devices and people you share the cave with do not see them.' : undefined}>
           {localOnly.length} page{localOnly.length === 1 ? ' is' : 's are'} only on this computer.
           <button class="link" onclick={() => void uploadLocal()} disabled={!!pages.total}>Keep {localOnly.length === 1 ? 'it' : 'them'} with the cave</button>

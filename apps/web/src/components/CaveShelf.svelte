@@ -209,8 +209,8 @@
   let typed = $state('');
   let removeBusy = $state(false);
   let removeProblem = $state('');
-  /** The cave on the server for a kept record, when it has one. */
-  const onServer = (rec: ShelfRecord | null) => (rec?.roomId ? (serverCaves.all.find((c) => c.id === rec.roomId) ?? null) : null);
+  /** The cave on the server for a kept record, when it has one. A free user's records keep their roomId after a sign-out, but server wording is for members only. */
+  const onServer = (rec: ShelfRecord | null) => (can('server') && rec?.roomId ? (serverCaves.all.find((c) => c.id === rec.roomId) ?? null) : null);
   /** What the person types to delete: the cave's name, or DELETE when the server has no readable name. */
   const removingName = $derived(removing ? (removing.rec?.name ?? removing.server?.name ?? '') : '');
   const typedOk = $derived(typed.trim().toLowerCase() === (removingName || 'delete').trim().toLowerCase());
@@ -434,7 +434,7 @@
               <button onclick={() => void download(record!.id)} title="Save a copy of this cave as a file, to keep or to send to someone">Download a copy…</button>
               {#if record.home?.path && isDesktop()}<button onclick={() => void reveal(record!)}>Show its folder</button>{/if}
               {#if record.home && !lost}<button onclick={() => void find(record!)} title="Point CaveCAD at this cave's folder if you moved it">Find its folder…</button>{/if}
-              {#if record.roomId}<button onclick={() => (history = { roomId: record!.roomId ?? '', name: record!.name })} title="The server keeps every edit: open the cave as it was some edits ago, as a separate copy (the cave itself is not changed)">An earlier version…</button>{/if}
+              {#if can('server') && record.roomId}<button onclick={() => (history = { roomId: record!.roomId ?? '', name: record!.name })} title="The server keeps every edit: open the cave as it was some edits ago, as a separate copy (the cave itself is not changed)">An earlier version…</button>{/if}
             </div>
           {/if}
           {#if summary.ends.length}

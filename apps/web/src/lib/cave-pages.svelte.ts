@@ -30,8 +30,9 @@ export const pages = $state({
 /** Why pages cannot be added to the open cave right now, or '' when they can. */
 export function cannotAdd(): string {
   if (!openCave.hasCave) return 'Open or start a cave first: scans are kept with a cave.';
-  // For a free user the sentence must not name the server or an account (member features): see can.svelte.ts
-  if (!signedIn()) return can('server') ? 'Sign in to add scans: they are kept with the cave on the CaveCAD server.' : 'Scans cannot be added to this cave here.';
+  // Free users cannot add scans in this version (pages upload to the server): one neutral sentence, whatever else is true.
+  if (!can('server')) return 'Scans cannot be added to this cave here.';
+  if (!signedIn()) return 'Sign in to add scans: they are kept with the cave on the CaveCAD server.';
   if (isSampleCave()) return 'Sample caves can’t keep scans. Start or open your own cave, then add them.';
   if (room.role === 'watcher') return 'You can look at this cave’s scans but not add them.';
   if (room.status === 'error') return 'This cave is not syncing, so scans cannot be added to it now.';
@@ -51,7 +52,7 @@ export async function waitUntilAddable(ms = 20_000): Promise<string> {
   for (;;) {
     const no = cannotAdd();
     if (!no || engine.roomId() || Date.now() >= end) return no;
-    if (!signedIn() || isSampleCave() || !openCave.hasCave || room.status === 'error' || room.role === 'watcher') return no;
+    if (!can('server') || !signedIn() || isSampleCave() || !openCave.hasCave || room.status === 'error' || room.role === 'watcher') return no;
     await new Promise((r) => setTimeout(r, 400));
   }
 }
@@ -94,7 +95,7 @@ export async function uploadPages(found: Map<string, File>): Promise<string[]> {
   const cave = engine.roomId();
   const a = await serverAccess();
   if (!a) {
-    pages.problem = 'Sign in to add scans: they are kept with the cave on the CaveCAD server.';
+    pages.problem = can('server') ? 'Sign in to add scans: they are kept with the cave on the CaveCAD server.' : 'Scans cannot be added to this cave here.';
     return [];
   }
   const todo = [...found].filter(([p]) => scanKind(p));
@@ -134,7 +135,7 @@ export async function uploadPages(found: Map<string, File>): Promise<string[]> {
 export async function removePage(path: string): Promise<string> {
   const cave = engine.roomId();
   const a = await serverAccess();
-  if (!cave || !a) return 'Sign in to change this cave’s scans.';
+  if (!cave || !a) return can('server') ? 'Sign in to change this cave’s scans.' : 'This cave’s scans cannot be changed here.';
   try {
     const res = await a.fetch(a.base + pathOf(cave, path), { method: 'DELETE', headers: headersOf(a, 'application/json'), credentials: 'same-origin' });
     if (!res.ok) return res.status === 403 ? 'You can look at this cave’s scans but not change them.' : 'The page could not be removed. Try again in a moment.';

@@ -3,6 +3,7 @@
 // the cave is shared with sees them; a page from the server is fetched the first time something shows it. Pages
 // read from a folder on this machine some other way (a cave's own `scans/` folder, the copy kept from before
 // pages lived on the server) show too, with a way to keep them with the cave. A trip links a page by its path.
+import { can } from './can.svelte';
 import { baseName, isDesktop, listScansNative, pickFolderNative, readScanNative, revealNative, typeOf } from './desktop';
 import { isDerived, scanKind, type ScanKind } from './scan-tree';
 import { cleanPixels, inkOf } from './scan-clean';
@@ -110,7 +111,7 @@ function ensure(path: string) {
  * once. Refused, with the reason in the panel, when pages cannot be added (not signed in, a watcher).
  */
 async function addToCave(folder: string, found: Map<string, File>) {
-  if (cannotAdd()) scans.message = 'Getting the cave ready on the CaveCAD server…';
+  if (can('server') && cannotAdd()) scans.message = 'Getting the cave ready on the CaveCAD server…';
   const no = await waitUntilAddable();
   if (no) {
     scans.message = no;
