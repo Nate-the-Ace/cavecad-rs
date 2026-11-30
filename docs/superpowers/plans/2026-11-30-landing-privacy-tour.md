@@ -856,8 +856,8 @@ export const STEPS: TourStep[] = [
   },
   // ---- multi-select ----
   {
-    id: 'select', title: 'Select several things', target: 'panel:Map', completeWhen: 'multiSelected', next: true, hint: 'Shift-click two or more stations on the Map', place: 'corner',
-    text: 'Hold Shift (Ctrl or Cmd work too) and click two or more survey stations on the Map. Shift-click a selected one again to take it out. Ctrl/Cmd+A selects everything in the view you used last.',
+    id: 'select', title: 'Select several things', target: 'panel:Map', completeWhen: 'multiSelected', next: true, hint: 'Click two or more stations on the Map', place: 'corner', setup: 'endCommand',
+    text: 'Click a survey station on the Map to select it, then click more to add them to the selection. Shift-click a selected one to take it out. Esc clears the selection. Ctrl/Cmd+A selects everything in the view you used last.',
   },
   {
     id: 'selection-tab', title: 'Change them all at once', target: 'tab-context', next: true, place: 'below',
@@ -1538,7 +1538,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 **Acceptance Criteria:**
 - [ ] Fresh browser data: the policy gate shows; Accept is disabled until scrolled to the end; Decline shows the declined screen and Read again returns.
 - [ ] After Accept: the landing (version B) shows with the real logo; Start now opens the shelf and tour step 1.
-- [ ] The tour runs end to end: shelf (6) → Open → Map → Notebook → Draw → Linework → Wall → draw → **Symbols (button, panel, arm, place)** → Profile → **select several (Shift-click two stations → advances) → Selection tab** → end card; **Start my own cave** opens the New cave dialog.
+- [ ] The tour runs end to end: shelf (6) → Open → Map → Notebook → Draw → Linework → Wall → draw → **Symbols (button, panel, arm, place)** → Profile → **select several (click two stations → advances) → Selection tab** → end card; **Start my own cave** opens the New cave dialog.
 - [ ] **While the tour is on a step, drag a dock splitter / resize a panel: the highlight follows the target live and the resize works.**
 - [ ] Back works (restores tabs/menus); Skip asks first; Esc keeps going; Replay tutorial restarts at step 1.
 - [ ] At phone width (375×812): the policy gate and landing work; no tour starts; no Replay entry.

@@ -123,8 +123,8 @@ export const STEPS: TourStep[] = [
   },
   // ---- multi-select ----
   {
-    id: 'select', title: 'Select several things', target: 'panel:Map', completeWhen: 'multiSelected', next: true, hint: 'Shift-click two or more stations on the Map', place: 'corner',
-    text: 'Hold Shift (Ctrl or Cmd work too) and click two or more survey stations on the Map. Shift-click a selected one again to take it out. Ctrl/Cmd+A selects everything in the view you used last.',
+    id: 'select', title: 'Select several things', target: 'panel:Map', completeWhen: 'multiSelected', next: true, hint: 'Click two or more stations on the Map', place: 'corner', setup: 'endCommand',
+    text: 'Click a survey station on the Map to select it, then click more to add them to the selection. Shift-click a selected one to take it out. Esc clears the selection. Ctrl/Cmd+A selects everything in the view you used last.',
   },
   {
     id: 'selection-tab', title: 'Change them all at once', target: 'tab-context', next: true, place: 'below',
