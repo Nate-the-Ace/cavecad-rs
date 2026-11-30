@@ -8,7 +8,7 @@
 export type Place = 'below' | 'above' | 'side' | 'inside' | 'center' | 'corner' | 'shelf';
 
 /** Things the tour does to the app so a step's target is on screen (when going back, or if the person wandered off). */
-export type SetupName = 'openShelf' | 'drawTab' | 'homeTab' | 'openLinework' | 'endCommand';
+export type SetupName = 'openShelf' | 'drawTab' | 'homeTab' | 'openLinework' | 'endCommand' | 'clearSelection';
 
 /** Conditions that end a step by themselves, watched while it shows. */
 export type CompleteName = 'multiSelected' | 'symbolArmed';
@@ -33,8 +33,8 @@ export interface TourStep {
   /** Shown to invited members only. */
   member?: boolean;
   setup?: SetupName;
-  /** Left out when this is already true (the Linework menu is open all the time on a wide ribbon). */
-  skipWhen?: 'wallVisible';
+  /** Left out when this holds: 'wallVisible' = the Linework tools are already out on a wide ribbon; 'noSelection' = nothing is selected, so there is no Selection tab to point at. */
+  skipWhen?: 'wallVisible' | 'noSelection';
 }
 
 export const STEPS: TourStep[] = [
@@ -109,7 +109,7 @@ export const STEPS: TourStep[] = [
     text: 'Choose US (NSS) or International (UIS) with the two buttons at the top, then scroll the groups or type a name in Search symbols. Hover a symbol to see its full name.',
   },
   {
-    id: 'symbols-pick', title: 'Arm a symbol', target: 'panel:Symbols', completeWhen: 'symbolArmed', next: true, hint: 'Click a symbol', place: 'above',
+    id: 'symbols-pick', title: 'Arm a symbol', target: 'panel:Symbols', completeWhen: 'symbolArmed', next: true, hint: 'Click a symbol', place: 'above', setup: 'endCommand',
     text: 'Click any symbol. It stays highlighted while it is armed.',
   },
   {
@@ -123,11 +123,11 @@ export const STEPS: TourStep[] = [
   },
   // ---- multi-select ----
   {
-    id: 'select', title: 'Select several things', target: 'panel:Map', completeWhen: 'multiSelected', next: true, hint: 'Click two or more stations on the Map', place: 'corner', setup: 'endCommand',
+    id: 'select', title: 'Select several things', target: 'panel:Map', completeWhen: 'multiSelected', next: true, hint: 'Click two or more stations on the Map', place: 'corner', setup: 'clearSelection',
     text: 'Click a survey station on the Map to select it, then click more to add them to the selection. Shift-click a selected one to take it out. Esc clears the selection. Ctrl/Cmd+A selects everything in the view you used last.',
   },
   {
-    id: 'selection-tab', title: 'Change them all at once', target: 'tab-context', next: true, place: 'below',
+    id: 'selection-tab', title: 'Change them all at once', target: 'tab-context', next: true, place: 'below', skipWhen: 'noSelection',
     text: 'This tab holds the settings your selection shares. Change one and it applies to every selected item. A setting that differs between them reads VARIOUS. Press Esc to clear the selection.',
   },
   // ---- members ----

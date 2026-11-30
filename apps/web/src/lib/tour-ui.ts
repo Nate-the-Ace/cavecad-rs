@@ -1,4 +1,5 @@
 // How the tour finds and drives the real screen. Targets are `data-tour` names (see lib/tour.ts) or `panel:<title>`.
+import { clearPick, selectIds } from './cave.svelte';
 import type { CompleteName, SetupName } from './tour';
 
 /** True for an element that is drawn on screen (position:fixed elements have no offsetParent, so ask for its boxes). */
@@ -31,7 +32,14 @@ export function runSetup(name: SetupName) {
       click('tab-Draw');
       break;
     case 'homeTab':
+      // a selection pins the ribbon's contextual tab: clear it first, or the Home tab cannot be shown
+      runSetup('clearSelection');
       click('tab-Home');
+      break;
+    case 'clearSelection':
+      clearPick();
+      selectIds([]);
+      click('tool-Done'); // and put any armed tool down: nothing can be picked while one is armed
       break;
     case 'endCommand':
       click('tool-Done'); // a running command (the Wall tool) has a Done button; it shows its own ribbon tab and hides the others

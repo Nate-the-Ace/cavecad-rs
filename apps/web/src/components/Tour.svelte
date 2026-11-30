@@ -18,6 +18,8 @@
   let pos = $state({ x: 0, y: 0 });
   let pop = $state<HTMLDivElement>();
   let triedAt = 0;
+  /** The target is not on screen and nothing can bring it back: the popup floats in the middle so the person is never stranded. */
+  let floating = $state(false);
 
   const same = (a: typeof hole, b: NonNullable<typeof hole>) => !!a && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
@@ -28,12 +30,19 @@
     if (!el) {
       // Not on screen (the ribbon is on another tab, a panel is closed): hide, and try to bring the screen to the state this step needs.
       hole = null;
-      if (s.setup && Date.now() - triedAt > 1000) {
-        triedAt = Date.now();
-        runSetup(s.setup);
+      if (s.setup) {
+        floating = false;
+        if (Date.now() - triedAt > 1000) {
+          triedAt = Date.now();
+          runSetup(s.setup);
+        }
+      } else {
+        floating = true;
+        pos = { x: Math.max(8, innerWidth / 2 - PW / 2), y: Math.max(8, innerHeight / 3) };
       }
       return;
     }
+    floating = false;
     const r = el.getBoundingClientRect();
     const pad = 4;
     const next = { x: r.left - pad, y: r.top - pad, w: r.width + pad * 2, h: r.height + pad * 2 };
@@ -157,7 +166,7 @@
     <div class="hole" class:pulse={step?.click} style="left:{hole.x}px;top:{hole.y}px;width:{hole.w}px;height:{hole.h}px" aria-hidden="true"></div>
   {/if}
 
-  {#if step && hole && !tour.ended}
+  {#if step && (hole || floating) && !tour.ended}
     <div class="pop" bind:this={pop} role="dialog" aria-label="Tutorial" style="left:{pos.x}px;top:{pos.y}px;width:{PW}px">
       {#if tour.confirming}
         <h3>Skip the tutorial?</h3>

@@ -3,7 +3,7 @@ import { can } from './can.svelte';
 import { versionSeen } from './consent';
 import { phone } from './phone.svelte';
 import { stepAfter, stepBefore, visibleSteps, type TourStep } from './tour';
-import { click, runSetup, wallVisible } from './tour-ui';
+import { click, find, runSetup, wallVisible } from './tour-ui';
 
 /** Bump to show the tutorial to everyone again (it starts by itself once per browser per version, including for people who used CaveCAD before it existed). */
 export const TOUR_VERSION = '1';
@@ -32,7 +32,7 @@ export const tour = $state({
   moved: {} as Record<string, { x: number; y: number }>,
 });
 
-const skip = (s: TourStep) => s.skipWhen === 'wallVisible' && wallVisible();
+const skip = (s: TourStep) => (s.skipWhen === 'wallVisible' && wallVisible()) || (s.skipWhen === 'noSelection' && !find('tab-context'));
 const arrive = () => {
   const s = tour.steps[tour.i];
   if (s?.setup) runSetup(s.setup);
@@ -92,7 +92,7 @@ export function skipNow() {
 /** The end card's button: put any tool down, go to Home, press New. */
 export function startOwnCave() {
   skipNow();
-  runSetup('endCommand');
+  runSetup('clearSelection');
   setTimeout(() => {
     runSetup('homeTab');
     setTimeout(() => click('tool-New'), 150);
