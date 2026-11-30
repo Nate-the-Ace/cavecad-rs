@@ -1,0 +1,125 @@
+# Free tier, member unlocks, and the op-log cave file
+
+Date: 2026-11-29. Status: design approved by Nathan in chat (product choices below), spec awaiting his review.
+
+## Why
+
+Sign-in is required today and only invited people get in. Since server caves (2026-10-26) a cave lives
+only on the server, so there is no local mode. Nathan wants one app where:
+
+- anyone can open cavecad.com and work, with caves stored on their own machine, no account;
+- an invited person who signs in unlocks server storage, rooms, classrooms and multiuser editing.
+
+Along the way Nathan chose a single native cave format: an operation log in SQL, with DXF as one more
+imported/exported format.
+
+## Product decisions (Nathan, 2026-11-29)
+
+- **No sign-in for free use.** cavecad.com opens straight into the app. Sign-in is a button, not a gate.
+- **One app, unlocked by invite** (approach A). No separate free site, no anonymous server accounts.
+- **Per cave: local or server.** Members keep the local shelf and can Move a cave to the server and back.
+  Rooms, classrooms and multiuser editing exist only for server caves.
+- **Hosting is for members.** Free users may join a classroom by link as read-only watchers.
+- **The cave is an op log in SQL.** DXF is a format like Therion and Compass: import for now, export always.
+  Nothing else writes DXF.
+
+## Current state (what exists)
+
+- Every user signs in (TinyAuth/own sign-in, `apps/web/src/lib/account.svelte.ts`, `lib/gates.ts`).
+- The server keeps a cave as numbered `history` rows and a forward-only `snapshots` row
+  (`apps/server/src/db.ts`), as JSON text (`{c, ops}`, snapshot `{upTo, ops}`).
+- `.cavecad` is a zip: `manifest.json`, `cave.json` (the ops from `engine.syncSnapshot()`), `scans/`.
+- The browser shelf kept caves as DXF text in IndexedDB until 2026-10-26; that path was removed.
+- The 30-day offline pass makes the app read-only past 30 days (`lib/readonly.ts`).
+
+## Design
+
+### 1. Modes and gates
+
+- `account.phase` gains `anonymous`. It is the start state when there is no valid session; `signed-out`
+  stays for a session that expired.
+- `lib/gates.ts` drops the login gate for free use; the cave gate (pick or start a cave) stays.
+- A "Sign in for server storage and classrooms" button opens the existing sign-in. Not-invited and removed
+  pages still apply to people who try to sign in without an invite.
+- The server API stays closed to anonymous callers except the watcher path (section 4).
+
+### 2. Cave storage: one interface, two backends
+
+- A cave-storage interface (open, list, create, apply ops, snapshot, delete, move) with a **local** and a
+  **server** backend. Each cave records where it lives.
+- The shelf lists local and server caves together, marked by where each lives.
+- **Move to server** copies first and removes the local copy only after the server confirms; it can be
+  resumed if the network drops. **Move to local** is the reverse and is offered to owners.
+- The local backend works offline and never locks. The 30-day offline-pass lock applies to server caves only.
+
+### 3. The op-log file format
+
+- The native store is SQLite, same schema in the browser (SQLite WASM on OPFS, IndexedDB where OPFS is
+  unavailable) and on the server. Moving a cave is copying rows.
+- Core table `cave_ops (cave_id, n, actor, clock, kind, target_id, payload)`: one row per operation, ids
+  stable (`cave_id::Id`), clocks logical, never wall time. Plus a forward-only snapshot table.
+- Derived projection tables (`stations`, `shots`, `trips`, `scans`) are rebuilt from the ops and never
+  hold authored data: the source-vs-derived rule. They arrive in a later step; the op log comes first.
+- `.cavecad` becomes a single SQLite database file holding the ops and the scan pages. A reader still
+  accepts the old zip form and refuses a newer version with a reason.
+- **Format importers** (DXF now; Therion, Compass, Survex, Walls later) read a file once and write an op
+  log. DXF is also an export format (Project export). No other path writes DXF.
+- Existing server caves convert from JSON blob entries to `cave_ops` rows by a one-way migration, with the
+  daily backup taken first and a replay check that the converted cave equals the old one.
+
+### 4. Watchers (free users joining a classroom)
+
+- A member makes a classroom link for a cave they own. The token's hash is stored, as invites do today.
+- The token grants read-only access to that one room: the room stream, that cave's scans, and presence. It
+  cannot write ops, list caves or reach any other data.
+- A watcher types a display name, gets no account, and shows in presence as `watcher`.
+- Raise-hand and chat are separate message types and never touch cave ops.
+- The link expires (default 12 hours) and can be revoked. The server caps watchers per room and
+  rate-limits joins per IP.
+
+### 5. What free users see
+
+- Rooms, Classroom, Move to server and Admin are hidden; the sign-in button is the one way in.
+- Scans live in the local store; they upload with the cave on Move to server.
+- Phone and desktop apps get the same local mode; the phone's login gate goes away for free use.
+
+## Errors and edge cases
+
+- Move to server interrupted: the local copy stays; the next attempt resumes.
+- Signing in with local caves present: they stay local until moved; nothing is uploaded unasked.
+- Invite later withdrawn: server caves become unavailable to that member, local caves are unaffected.
+- A watcher link used after expiry or revocation: refused with a plain message, no cave data returned.
+- Importer errors name the file, the line and the reason; a failed import writes nothing.
+
+## Testing
+
+- Op-log round trip (build, serialise, reload, compare) and convergence (order independence) on the
+  four sample caves (Pitfall Cave and Plumbline Pit included).
+- DXF import of the sample caves into the op log, compared with the cave they were exported from.
+- Server: a watcher token can read only its own room and cannot write; revoked and expired tokens refused;
+  per-room and per-IP limits hold. Migration test: old blob history converts and replays identically.
+- Existing `tests/gates.check.ts`, `account.check.ts` and `roomclient.check.ts` updated for the anonymous
+  phase; a new check for the local backend and for Move to server (interrupt and resume).
+- Checks before commit as in `CLAUDE.md`.
+
+## Rollout order
+
+1. Op-log schema and the local store that uses it (wasm32-safe core stays free of file access: storage
+   comes in through a trait).
+2. Free mode: remove the sign-in gate, restore the local shelf on the new store.
+3. Member mode: per-cave Move to server and back; scans move with the cave.
+4. Watch-only classroom link for free users.
+5. Server migration to `cave_ops`, then projection tables and queries.
+
+## Not in scope
+
+- Anonymous editing or anonymous guest editing of rooms.
+- Billing or paid plans; "free" and "invited" are the only tiers.
+- Importers other than DXF (the format-importer shape is defined; others come later).
+- Co-editing for local caves (needs the server).
+
+## Open questions
+
+- OPFS availability on iOS Safari and in the Tauri webview decides the IndexedDB fallback; confirm in step 1.
+- Watcher and per-IP limits (suggested: 50 watchers per room, 20 joins per minute per IP) are starting
+  values to tune.
