@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CaveCAD landing — 3 versions</title>
+<style>
+  :root {
+    --bg:#f4f5f7; --panel:#fff; --panel-2:#eceef2; --line:#d9dce3; --text:#1b1f27; --text-strong:#0d1017;
+    --muted:#667085; --accent:#2563eb; --accent-bg:#e6eefc; --radius:8px; --survey:#1c2733; --grid:#e4e2da;
+    font-family: system-ui,-apple-system,'Segoe UI',sans-serif; font-size:14px; color:var(--text);
+  }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12151b; --panel:#1b1f27; --panel-2:#242933; --line:#2f3541; --text:#dfe3ea; --text-strong:#fff; --muted:#98a2b3; --accent:#4f86f7; --accent-bg:#1d2a45; --survey:#cfd8e6; --grid:#232833; } }
+  * { box-sizing:border-box; } body { margin:0; background:var(--bg); }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  .bar { position:sticky; top:0; z-index:9; display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); }
+  .bar b { margin-right:8px; } .tab { padding:5px 12px; border:1px solid var(--line); border-radius:99px; background:var(--panel-2); }
+  .tab[aria-pressed=true] { background:var(--accent); border-color:var(--accent); color:#fff; } .sp { flex:1; }
+  .stage { display:flex; justify-content:center; padding:16px; }
+  .frame { width:100%; max-width:1100px; height:640px; border:1px solid var(--line); border-radius:12px; overflow:hidden; position:relative; background:var(--bg); transition:max-width .2s; }
+  .frame.phone { max-width:390px; height:760px; }
+  .v { display:none; position:absolute; inset:0; } .v.on { display:block; }
+  .note { max-width:1100px; margin:0 auto; padding:0 16px 24px; color:var(--muted); line-height:1.5; }
+  .note li { margin:4px 0; }
+
+  /* shared bits */
+  .grid { position:absolute; inset:0; background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px); background-size:48px 48px; }
+  .logo { display:flex; align-items:center; gap:8px; font-weight:700; color:var(--text-strong); font-size:16px; }
+  .logo svg { width:34px; height:34px; }
+  .lab { display:block; color:var(--muted); font-size:12px; margin:12px 0 4px; }
+  .field { width:100%; font:inherit; padding:9px 10px; background:var(--panel-2); color:var(--text); border:1px solid var(--line); border-radius:var(--radius); }
+  .sw { display:flex; gap:8px; } .sw i { width:28px; height:28px; border-radius:50%; border:2px solid transparent; outline:1px solid var(--line); } .sw i.sel { border-color:var(--panel); outline:2px solid var(--accent); }
+  .btn { width:100%; padding:11px 14px; border-radius:var(--radius); border:1px solid var(--line); background:var(--panel-2); font-weight:600; }
+  .btn.pri { background:var(--accent); border-color:var(--accent); color:#fff; } .btn small { display:block; font-weight:400; opacity:.85; margin-top:2px; }
+  .btn+.btn { margin-top:8px; }
+  .fine { color:var(--muted); font-size:12px; margin-top:12px; line-height:1.45; } .fine u { color:var(--accent); }
+  .ok { display:inline-flex; gap:6px; align-items:center; font-size:12px; color:var(--muted); background:var(--accent-bg); padding:3px 9px; border-radius:99px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:22px; box-shadow:0 8px 30px rgba(0,0,0,.08); }
+  h1 { margin:0; color:var(--text-strong); letter-spacing:-.02em; }
+  .cave { fill:none; stroke:var(--survey); stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+  .st { fill:var(--panel); stroke:var(--survey); stroke-width:2; } .acc { stroke:var(--accent); fill:none; stroke-width:2; stroke-dasharray:5 5; }
+  .tip { position:absolute; background:var(--text-strong); color:var(--bg); padding:8px 11px; border-radius:8px; font-size:12px; max-width:200px; line-height:1.4; }
+  .tip:after { content:''; position:absolute; width:10px; height:10px; background:inherit; transform:rotate(45deg); left:18px; top:-5px; }
+
+  /* A: focused card */
+  #a .wrap { position:absolute; inset:0; display:grid; place-items:center; padding:16px; } #a .card { width:min(420px,100%); }
+  #a .top { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; }
+  #a h1 { font-size:22px; } #a p.lead { margin:6px 0 4px; color:var(--muted); line-height:1.5; }
+
+  /* B: split hero */
+  #b .wrap { position:absolute; inset:0; display:grid; grid-template-columns:1.15fr 1fr; } .phone #b .wrap { grid-template-columns:1fr; grid-template-rows:auto 1fr; overflow:auto; }
+  #b .l { padding:36px 40px; display:flex; flex-direction:column; justify-content:center; gap:16px; background:var(--panel); border-right:1px solid var(--line); } .phone #b .l { padding:20px; gap:10px; border:0; }
+  #b h1 { font-size:34px; line-height:1.1; } .phone #b h1 { font-size:24px; }
+  #b ul { list-style:none; padding:0; margin:4px 0; display:grid; gap:10px; } #b li { display:flex; gap:10px; line-height:1.4; } #b li b { color:var(--text-strong); }
+  #b li span { flex:none; width:22px; height:22px; border-radius:50%; background:var(--accent-bg); color:var(--accent); display:grid; place-items:center; font-size:12px; font-weight:700; }
+  #b .r { display:grid; place-items:center; padding:24px; position:relative; } #b .r .card { width:min(360px,100%); position:relative; }
+  #b .link { text-align:center; margin-top:12px; color:var(--accent); font-weight:600; }
+
+  /* C: map first */
+  #c svg.map { position:absolute; inset:0; width:100%; height:100%; }
+  #c .head { position:absolute; left:20px; top:16px; right:20px; display:flex; justify-content:space-between; align-items:center; }
+  #c .sheet { position:absolute; left:50%; transform:translateX(-50%); bottom:24px; width:min(560px,calc(100% - 32px)); }
+  #c .row { display:grid; grid-template-columns:1fr auto; gap:10px; align-items:end; } .phone #c .row { grid-template-columns:1fr; }
+  #c h1 { font-size:20px; margin-bottom:10px; } #c .btn { width:auto; white-space:nowrap; } #c .alt { margin-top:10px; font-size:13px; color:var(--muted); } #c .alt u { color:var(--accent); font-weight:600; }
+  #c .pill { position:absolute; right:20px; bottom:calc(100% + 10px); }
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>Landing page — 3 versions</b>
+  <button class="tab" aria-pressed="true" data-v="a">A · Focused card</button>
+  <button class="tab" aria-pressed="false" data-v="b">B · Split hero</button>
+  <button class="tab" aria-pressed="false" data-v="c">C · Map first</button>
+  <span class="sp"></span>
+  <button class="tab" id="ph" aria-pressed="false">Phone width</button>
+</div>
+
+<svg width="0" height="0" style="position:absolute"><defs>
+  <!-- Real CaveCAD logo: apps/web/public/favicon.svg, copied verbatim -->
+  <symbol id="mark" viewBox="0 0 1024 1024">
+    <rect x="32" y="32" width="960" height="960" rx="214" fill="#f7f6f2"/>
+    <g stroke="#e4e2da" stroke-width="6"><line x1="32" y1="292" x2="992" y2="292"/><line x1="32" y1="732" x2="992" y2="732"/><line x1="292" y1="32" x2="292" y2="992"/><line x1="732" y1="32" x2="732" y2="992"/></g>
+    <g transform="translate(182,178) scale(5.5)">
+      <polyline points="92,24 50,16 20,44 18,78 48,106 92,96" fill="none" stroke="#1c2733" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <g fill="#f7f6f2" stroke="#1c2733" stroke-width="5"><circle cx="92" cy="24" r="8"/><circle cx="50" cy="16" r="8"/><circle cx="20" cy="44" r="8"/><circle cx="18" cy="78" r="8"/><circle cx="48" cy="106" r="8"/></g>
+      <circle cx="92" cy="96" r="11" fill="#e8590c" stroke="#1c2733" stroke-width="5"/>
+    </g>
+  </symbol>
+  <symbol id="swatches" viewBox="0 0 1 1"></symbol>
+</defs></svg>
+
+<div class="stage"><div class="frame" id="frame">
+
+  <!-- ============ A ============ -->
+  <div class="v on" id="a"><div class="grid"></div><div class="wrap"><div class="card">
+    <div class="top"><div class="logo"><svg><use href="#mark"/></svg>CaveCAD</div><span class="ok">✓ Privacy policy accepted</span></div>
+    <h1>Map your first cave in minutes</h1>
+    <p class="lead">Pick a name, then we open a real sample cave and walk you through building one. No account needed.</p>
+    <label class="lab" for="n1">Your name (shown to others)</label>
+    <input id="n1" class="field" value="Sam Caver" maxlength="40">
+    <span class="lab">Your colour</span>
+    <div class="sw"><i style="background:#2563eb" class="sel"></i><i style="background:#16a34a"></i><i style="background:#d97706"></i><i style="background:#dc2626"></i><i style="background:#9333ea"></i><i style="background:#0891b2"></i></div>
+    <div style="height:18px"></div>
+    <button class="btn pri">Start now<small>Free · saved on this device · takes about 3 minutes</small></button>
+    <p class="fine" style="margin:14px 0 8px;text-align:center;font-size:13px">Have an account or invite for expanded features?</p>
+    <button class="btn">Sign in or request an invite</button>
+    <p class="fine">Starting means your caves stay in this browser. Nothing is sent to CaveCAD until you sign in. <u>Privacy policy</u></p>
+  </div></div></div>
+
+  <!-- ============ B ============ -->
+  <div class="v" id="b"><div class="wrap">
+    <div class="l">
+      <div class="logo"><svg><use href="#mark"/></svg>CaveCAD</div>
+      <h1>Survey, sketch and map caves — in your browser.</h1>
+      <ul>
+        <li><span>1</span><div><b>Enter shots</b> by hand or from your disto, no install.</div></li>
+        <li><span>2</span><div><b>Sketch the passage</b> over scans and notes.</div></li>
+        <li><span>3</span><div><b>See it in 3D</b> and share a finished map.</div></li>
+      </ul>
+      <svg viewBox="0 0 400 90" style="width:100%;max-height:90px"><polyline class="cave" points="10,70 80,40 150,55 220,20 300,45 390,25"/><g class="st"><circle cx="10" cy="70" r="5"/><circle cx="80" cy="40" r="5"/><circle cx="150" cy="55" r="5"/><circle cx="220" cy="20" r="5"/><circle cx="300" cy="45" r="5"/></g><polyline class="acc" points="300,45 340,70 390,60"/></svg>
+    </div>
+    <div class="r"><div class="grid"></div>
+      <div class="card"><span class="ok">✓ Privacy policy accepted</span>
+        <label class="lab" for="n2">Your name</label><input id="n2" class="field" value="Sam Caver">
+        <span class="lab">Colour</span><div class="sw"><i style="background:#2563eb" class="sel"></i><i style="background:#16a34a"></i><i style="background:#d97706"></i><i style="background:#dc2626"></i><i style="background:#9333ea"></i></div>
+        <div style="height:16px"></div>
+        <button class="btn pri">Start the tutorial cave →</button>
+        <div class="link">Have an account or invite for expanded features?</div>
+        <p class="fine" style="text-align:center">Free, no sign-up. Stays on this device.</p>
+      </div></div>
+  </div></div>
+
+  <!-- ============ C ============ -->
+  <div class="v" id="c"><div class="grid"></div>
+    <svg class="map" viewBox="0 0 1100 640" preserveAspectRatio="xMidYMid slice">
+      <polyline class="cave" points="90,420 230,330 370,370 520,230 690,290 840,170 1010,210"/>
+      <polyline class="cave" style="stroke-width:1.5;opacity:.6" points="370,370 410,470 520,500"/>
+      <polyline class="cave" style="stroke-width:1.5;opacity:.6" points="690,290 760,400 900,430"/>
+      <g class="st"><circle cx="90" cy="420" r="7"/><circle cx="230" cy="330" r="7"/><circle cx="370" cy="370" r="7"/><circle cx="520" cy="230" r="7"/><circle cx="690" cy="290" r="7"/><circle cx="840" cy="170" r="7"/></g>
+      <polyline class="acc" points="840,170 930,150 1010,210"/><circle cx="1010" cy="210" r="7" fill="var(--accent)"/>
+      <text x="100" y="445" fill="var(--muted)" font-size="12" font-family="ui-monospace,monospace">A1</text><text x="240" y="355" fill="var(--muted)" font-size="12" font-family="ui-monospace,monospace">A2</text><text x="380" y="395" fill="var(--muted)" font-size="12" font-family="ui-monospace,monospace">A3</text>
+    </svg>
+    <div class="head"><div class="logo"><svg><use href="#mark"/></svg>CaveCAD</div><span class="ok">✓ Policy accepted</span></div>
+    <div class="sheet card">
+      <span class="ok pill" style="background:var(--text-strong);color:var(--bg)">Sample: Pitfall Cave</span>
+      <h1>Draw your first leg. We'll show you how.</h1>
+      <div class="row"><div><label class="lab" style="margin-top:0" for="n3">Your name</label><input id="n3" class="field" value="Sam Caver"></div>
+        <button class="btn pri">Start now →</button></div>
+      <div class="alt">Have an account or invite for expanded features? <u>Sign in</u> · <u>Request invite</u></div>
+    </div>
+  </div>
+
+</div></div>
+
+<div class="note"><ul id="notes"></ul></div>
+
+<script>
+const notes = {
+  a: ['Quietest option: one card, one decision. Closest to the sign-in card you already have, so least new CSS.','Both paths are stacked buttons; Start now is the loud one.','Colour dots set the presence colour other cavers see later.'],
+  b: ['Explains the product (3 steps) before asking for anything; best for strangers arriving cold.','On phones the pitch stacks above the card and the card stays visible without scrolling much.','Most copy to maintain; the 3 steps should match the tutorial steps.'],
+  c: ['Fastest feeling: the app is already "behind" the sheet, the sample cave is the backdrop, name field is the only input.','Least explanation, relies on the tutorial to teach. Sign-in is a quiet text link.','Needs the real Pitfall Cave rendered (or a static image) behind it.']
+};
+function show(id){ document.querySelectorAll('.v').forEach(e=>e.classList.toggle('on',e.id===id));
+  document.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===id));
+  document.getElementById('notes').innerHTML = notes[id].map(t=>'<li>'+t+'</li>').join(''); }
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>show(b.dataset.v));
+document.getElementById('ph').onclick=e=>{const p=document.getElementById('frame').classList.toggle('phone');e.target.setAttribute('aria-pressed',p)};
+document.querySelectorAll('.sw i').forEach(i=>i.onclick=()=>{i.parentNode.querySelectorAll('i').forEach(x=>x.classList.remove('sel'));i.classList.add('sel')});
+show('a');
+</script>
+</body>
+</html>
