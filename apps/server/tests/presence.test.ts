@@ -77,12 +77,39 @@ test('a pointer state is checked: a known view, finite numbers, short text', () 
 
 test('a reaction reaches the others and stays until the next one; only the known reactions are taken', () => {
   const { db, owner, ana, dev, anaDev } = people();
-  beHere(db, ana, anaDev, 'cave-open1', null, [], T, { e: '👍', n: 1 });
+  beHere(db, ana, anaDev, 'cave-open1', null, [], T, { emote: { e: '👍', n: 1 } });
   assert.deepEqual(beHere(db, owner, dev, 'cave-open1', null, [], T).people[0].emote, { e: '👍', n: 1 });
   beHere(db, ana, anaDev, 'cave-open1', at(1, 1), [], T + 1000); // a pointer move without a reaction keeps it
   assert.deepEqual(beHere(db, owner, dev, 'cave-open1', null, [], T + 1000).people[0].emote, { e: '👍', n: 1 });
-  beHere(db, ana, anaDev, 'cave-open1', null, [], T + 2000, { e: '❓', n: 2 });
+  beHere(db, ana, anaDev, 'cave-open1', null, [], T + 2000, { emote: { e: '❓', n: 2 } });
   assert.deepEqual(beHere(db, owner, dev, 'cave-open1', null, [], T + 2000).people[0].emote, { e: '❓', n: 2 });
   for (const bad of [{ e: '<script>', n: 1 }, { e: '👍👍', n: 1 }, { e: 'ok 👍', n: 1 }, { e: '👍', n: -1 }, { e: '👍', n: 1.5 }, '👍']) assert.throws(() => cleanEmote(bad), /bad-request/);
   for (const good of ['🦇', '👍🏽', '🇺🇸', '❤️', '👨‍👩‍👧']) assert.equal(cleanEmote({ e: good, n: 3 })?.e, good, good);
+});
+
+test('a raised hand stays up until its person lowers it or a cave owner does; only owners may lower another', () => {
+  const { db, owner, ana, ben, dev, anaDev, benDev, room } = people();
+  setGuest(db, owner, 'cave-open1', room, ben, 'editor', T);
+  const up = beHere(db, ana, anaDev, 'cave-open1', null, [], T, { hand: true });
+  assert.equal(up.hand, T, 'Ana sees her own hand up');
+  beHere(db, ana, anaDev, 'cave-open1', at(3, 4), [], T + 5000); // pointer moves leave the hand up
+  const seen = beHere(db, owner, dev, 'cave-open1', null, [], T + 5000);
+  assert.equal(seen.people.find((p) => p.memberId === ana)?.hand, T);
+  assert.equal(seen.canLower, true, 'the owner may lower hands');
+  const benView = beHere(db, ben, benDev, 'cave-open1', null, [], T + 5000);
+  assert.equal(benView.canLower, false);
+  assert.throws(() => beHere(db, ben, benDev, 'cave-open1', null, [], T + 5000, { lower: anaDev }), /not-found/);
+  assert.equal(beHere(db, owner, dev, 'cave-open1', null, [], T + 6000, { lower: anaDev }).people.find((p) => p.memberId === ana)?.hand, 0, 'the owner lowered it');
+  assert.equal(beHere(db, ana, anaDev, 'cave-open1', null, [], T + 7000).hand, 0, 'Ana learns it is down');
+  beHere(db, ana, anaDev, 'cave-open1', null, [], T + 8000, { hand: true });
+  assert.equal(beHere(db, ana, anaDev, 'cave-open1', null, [], T + 9000, { hand: false }).hand, 0, 'and she can lower her own');
+});
+
+test('a person never sees themselves: not this copy, nor their own other copies (the phone, another tab)', () => {
+  const { db, owner, ana, dev, anaDev } = people();
+  const phone = registerDevice(db, owner, ('P'.repeat(30) + 9).padEnd(43, 'x'), T).id;
+  beHere(db, owner, phone, 'cave-open1', at(1, 1), [], T);
+  beHere(db, ana, anaDev, 'cave-open1', null, [], T);
+  assert.deepEqual(beHere(db, owner, dev, 'cave-open1', null, [], T).people.map((p) => p.memberId), [ana]);
+  assert.deepEqual(beHere(db, ana, anaDev, 'cave-open1', null, [], T).people.map((p) => p.memberId), [owner, owner], 'Ana sees each of the owner\'s copies (the faces row shows one face per person)');
 });

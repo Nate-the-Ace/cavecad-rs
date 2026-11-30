@@ -3,13 +3,13 @@
   // was left, and leave a note (Enter sends, Shift+Enter starts a new line). A note that is one emoji also pops up
   // over your face for whoever has the cave open. Notes stay with the room until their writer or an owner takes them away.
   import { untrack } from 'svelte';
-  import { Smile, Trash2 } from '@lucide/svelte';
+  import { Hand, Smile, Trash2 } from '@lucide/svelte';
   import Avatar from '../components/Avatar.svelte';
   import { account } from '../lib/account.svelte';
   import { cave } from '../lib/cave.svelte';
   import { caveRooms, readRooms } from '../lib/cave-rooms.svelte';
   import { engine, loadEngine } from '../lib/engine';
-  import { EMOTES, isOneEmoji, presence } from '../lib/presence.svelte';
+  import { EMOTES, isOneEmoji, presence, setHand } from '../lib/presence.svelte';
   import { room } from '../lib/room.svelte';
   import { markRead, notes, readNotes, removeNote, sendNote, useCave } from '../lib/room-notes.svelte';
 
@@ -119,6 +119,8 @@
           </div>
         {/if}
       </div>
+      <!-- a raised hand stays up (pulsing over your face for whoever has the cave open) until you or an owner lower it -->
+      <button class="icon" class:raised={!!presence.myHand} aria-pressed={!!presence.myHand} title={presence.myHand ? 'Lower your hand' : 'Raise your hand: it stays up for everyone in the cave until you lower it (an owner can lower it too)'} onclick={() => setHand(!presence.myHand)}><Hand size={16} /></button>
       <textarea bind:value={text} rows="2" maxlength="2000" placeholder="Leave a note for the others in {current?.name}…" aria-label="Note" onkeydown={key} disabled={notes.sending}></textarea>
       <button class="send" onclick={() => void send()} disabled={!text.trim() || notes.sending}>Send</button>
     </div>
@@ -146,6 +148,7 @@
   .compose textarea { flex: 1; resize: vertical; min-height: 34px; }
   .icon { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--muted); cursor: pointer; }
   .icon:hover, .icon[aria-expanded='true'] { color: var(--text); background: var(--accent-bg); }
+  .icon.raised { color: #fff; background: var(--accent); border-color: var(--accent); }
   .send { height: 30px; padding: 0 12px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--accent); color: #fff; font: inherit; cursor: pointer; }
   .send:disabled { opacity: 0.5; cursor: default; }
   .emo { position: relative; }

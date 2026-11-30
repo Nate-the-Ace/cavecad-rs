@@ -14,6 +14,8 @@ export interface Person {
   /** Their latest reaction, and when it arrived here (ms, this device's clock); '' for none. */
   emote: string;
   emoteAt: number;
+  /** When their hand went up (0: down). A raised hand stays until they lower it or a cave owner does. */
+  hand: number;
 }
 
 /** What someone else is doing: where their pointer is (in a view's own metres) and with which tool. */
@@ -47,6 +49,10 @@ export const presence = $state({
   clock: 0,
   /** This person's own latest reaction and when it was sent ('' for none). */
   mine: { emote: '', at: 0 },
+  /** This person's own hand: when it went up (0: down). */
+  myHand: 0,
+  /** This person may lower other people's hands (a cave owner). */
+  canLower: false,
   /** The newest note's number in each room of the open cave (room chat), as the server last said. */
   notesLast: {} as Record<string, number>,
   /** Who else is here. */
@@ -82,8 +88,11 @@ export function cursorsFor(view: string, ctx: string): (Cursor & { person: Perso
 
 /** What the server answers a presence post with (apps/server/src/presence.ts). */
 export type HereAnswer = {
-  people: { device: string; memberId: string; name: string; colour: string; state: { view: string; ctx: string; x: number; y: number; tool: string } | null; emote?: { e: string; n: number } | null; seen: number }[];
+  people: { device: string; memberId: string; name: string; colour: string; state: { view: string; ctx: string; x: number; y: number; tool: string } | null; emote?: { e: string; n: number } | null; hand?: number; seen: number }[];
   faces: Record<string, string | null>;
+  /** This copy's own hand as the server holds it (an owner may have lowered it). */
+  hand?: number;
+  canLower?: boolean;
   /** The newest note's number in each room this person can see (room chat). */
   notes?: Record<string, number>;
 };
@@ -109,6 +118,25 @@ const faces = new Map<string, string | null>();
 const emoteSeen = new Map<string, number>();
 let emoteCount = 0;
 let mineToSend: { e: string; n: number } | null = null;
+/** A change to this copy's hand, or other people's hands to lower, waiting for the next post. */
+let handToSend: boolean | null = null;
+const lowerToSend: string[] = [];
+
+/** Raises or lowers this person's hand for everyone in the cave (it stays up until lowered). */
+export function setHand(up: boolean) {
+  handToSend = up;
+  presence.myHand = up ? Date.now() : 0;
+  postSoon?.();
+}
+
+/** A cave owner lowers someone's raised hand (by the copy it was raised on). */
+export function lowerHandOf(device: string) {
+  if (!presence.canLower) return;
+  lowerToSend.push(device);
+  const p = presence.people.find((x) => x.id === device);
+  if (p) p.hand = 0;
+  postSoon?.();
+}
 let postSoon: (() => void) | null = null;
 
 /** One emoji and nothing else (a flag, a skin tone, a joined family included): what pops up over a face. */
@@ -116,8 +144,12 @@ export const isOneEmoji = (t: string): boolean =>
   t.length <= 16 && /^(?:\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*)$/u.test(t);
 
 /** Sends a reaction to the others here; it pops up over this person's face for them (and here, over the user icon). */
+/** The emoji that raise a hand (it stays up, pulsing, until lowered) instead of popping up for a moment. */
+export const HAND_EMOJI = ['✋', '🙋', '🤚', '🙋‍♂️', '🙋‍♀️'];
+
 export function sendEmote(e: string) {
   if (!isOneEmoji(e)) return;
+  if (HAND_EMOJI.includes(e)) return setHand(true);
   mineToSend = { e, n: Date.now() * 10 + (emoteCount++ % 10) }; // goes up across reloads too
   presence.mine = { emote: e, at: Date.now() };
   reactionShown();
@@ -154,12 +186,16 @@ export function applyHere(a: HereAnswer, now = Date.now()) {
       avatar: faces.get(p.memberId) ?? null,
       emote: fresh ? p.emote!.e : (was?.emote ?? ''),
       emoteAt: fresh ? now : (was?.emoteAt ?? 0),
+      hand: p.hand ?? 0,
     };
   });
   const cursors: Record<string, Cursor> = {};
   for (const p of a.people) if (p.state) cursors[p.device] = { id: p.device, ...p.state, seen: now };
   presence.cursors = cursors;
   if (popped) reactionShown();
+  // the server holds hands: an owner may have lowered this one (a change still on its way keeps what was asked)
+  if (a.hand !== undefined && handToSend === null) presence.myHand = a.hand;
+  presence.canLower = !!a.canLower;
   if (a.notes && JSON.stringify(a.notes) !== JSON.stringify(presence.notesLast)) presence.notesLast = a.notes;
 }
 
@@ -181,18 +217,22 @@ export function startPresence(io: PresenceIo): () => void {
     const state = JSON.stringify(latest);
     const now = Date.now();
     const wait = typeof document !== 'undefined' && document.hidden ? HIDDEN_MS : state !== sentState ? MOVED_MS : IDLE_MS;
-    if (now - lastPost < wait && joined === cave && !mineToSend) return;
+    if (now - lastPost < wait && joined === cave && !mineToSend && handToSend === null && !lowerToSend.length) return;
     busy = true;
     lastPost = now;
     const emote = mineToSend;
+    const hand = handToSend;
+    const lower = lowerToSend.shift();
     try {
-      const a = (await io.post(cave, { state: latest, have: [...faces.keys()], ...(emote ? { emote } : {}) })) as HereAnswer;
+      const a = (await io.post(cave, { state: latest, have: [...faces.keys()], ...(emote ? { emote } : {}), ...(hand !== null ? { hand } : {}), ...(lower ? { lower } : {}) })) as HereAnswer;
       if (mineToSend === emote) mineToSend = null;
+      if (handToSend === hand) handToSend = null;
       if (stopped || io.cave() !== cave) return;
       sentState = state;
       joined = cave;
       applyHere(a);
     } catch {
+      if (lower) lowerToSend.unshift(lower); // tried again on the next post
       // the server is out of reach for now: the room's own status says so; try again on the next tick
     } finally {
       busy = false;
@@ -210,6 +250,10 @@ export function startPresence(io: PresenceIo): () => void {
     postSoon = null;
     presence.live = false;
     mineToSend = null;
+    handToSend = null;
+    lowerToSend.length = 0;
+    presence.myHand = 0;
+    presence.canLower = false;
     emoteSeen.clear();
     latest = null;
     sentState = '';

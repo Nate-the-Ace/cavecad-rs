@@ -127,7 +127,11 @@ export async function handleRooms(db: Db, memberId: string, req: IncomingMessage
       if (b.leave === true) return P.leave(db, device, cave), send(res, 200, { ok: true });
       const have = Array.isArray(b.have) ? (b.have as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 200) : [];
       // the newest note in each room comes along, so a new note shows as unread without a poll of its own
-      return send(res, 200, { ...P.beHere(db, memberId, device, cave, P.cleanState(b.state), have, now, P.cleanEmote(b.emote)), notes: N.notesSummary(db, memberId, cave) });
+      return send(res, 200, { ...P.beHere(db, memberId, device, cave, P.cleanState(b.state), have, now, {
+          emote: P.cleanEmote(b.emote),
+          ...(typeof b.hand === 'boolean' ? { hand: b.hand } : {}),
+          ...(typeof b.lower === 'string' && b.lower.length <= 64 ? { lower: b.lower } : {}),
+        }), notes: N.notesSummary(db, memberId, cave) });
     }
     if (what === 'open' && method === 'POST') {
       const b = await readJson(req, 64 * 1024 * 1024);

@@ -267,6 +267,9 @@ export function openDb(path: string): Db {
   if (!memberCols.some((c) => c.name === 'notice_version')) db.exec('ALTER TABLE members ADD COLUMN notice_version INTEGER NOT NULL DEFAULT 0');
   // A picture the member chose for themself, as a small image data URL (null: their initials are shown).
   if (!memberCols.some((c) => c.name === 'avatar')) db.exec('ALTER TABLE members ADD COLUMN avatar TEXT');
+  // A raised hand in live presence: up until its person lowers it or a cave owner does (0: down; else when raised).
+  const presenceCols = db.prepare('PRAGMA table_info(presence)').all() as { name: string }[];
+  if (!presenceCols.some((c) => c.name === 'hand')) db.exec('ALTER TABLE presence ADD COLUMN hand INTEGER NOT NULL DEFAULT 0');
   return db;
 }
 
