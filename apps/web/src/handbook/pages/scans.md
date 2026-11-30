@@ -4,9 +4,7 @@ The Scans panel holds your scanned notebook pages and sketches, and lets you lin
 
 ## When you reach for it
 
-:::member
 - You have photos or PDFs of field-book pages and want them kept with the cave.
-:::
 - You want a sketch to sit under the Map so you can trace over it.
 - You want a trip's notebook page and its scan to stay together.
 
@@ -16,18 +14,22 @@ The Scans panel holds your scanned notebook pages and sketches, and lets you lin
 
 1. Open the **Scans** panel. It sits below the [Profile](profile).
 2. The scans already on the cave are listed in the tree on the left.
-:::member
-3. To add more, click **Add scans…** and pick a folder of pictures or PDFs. You can also drop files or a folder onto the panel. They are kept with the cave.
-:::
-3. Pick a page in the tree on the left. Use **Find a scan** to search by name. Scroll to zoom and drag to pan, and use the **Fit** and **Turn** buttons above the page.
-4. Pick the trip in the **Trip** list, then click **Link to trip**. The page now belongs to that trip and shows under **This trip's scans**.
-5. To keep only the sketch, click **Trim to outline**. Drag a loop round the part to keep, or click its corners, then click **Close outline**.
-6. Click **Align under map** to place the page. Click a spot on the scan, then click that spot's station on the Map, or choose it from the **Station…** list.
-7. Match at least two spots. Two matches place and scale the scan, and more fit it better. Click **Done** when you finish.
-8. Keep **Show under map** ticked to see the scan under the [Map](map). Use **Strength** to make it fainter or stronger.
+3. To add scans, click **Add scans…** and pick a folder of pictures or PDFs. You can also drop files or a folder onto the panel. A PDF is added as one picture per page. They are kept with the cave.
+4. Pick a page in the tree on the left. Use **Find a scan** to search by name. Scroll to zoom and drag to pan, and use the **Fit** and **Turn** buttons above the page.
+5. Pick the trip in the **Trip** list, then click **Link to trip**. The page now belongs to that trip and shows under **This trip's scans**.
+6. To keep only the sketch, click **Trim to outline**. Drag a loop round the part to keep, or click its corners, then click **Close outline**.
+7. Click **Align under map** to place the page. Click a spot on the scan, then click that spot's station on the Map, or choose it from the **Station…** list.
+8. Match at least two spots. Two matches place and scale the scan, and more fit it better. Click **Done** when you finish.
+9. Keep **Show under map** ticked to see the scan under the [Map](map). Use **Strength** to make it fainter or stronger.
+
+### Where your scans are kept
+
+Scans you add are kept in this browser with the cave. They go inside the cave's file when you save it (with **Scans** ticked under **Saved cave files include**), so they travel with the cave to another computer. In Chrome or Edge, a cave with a project folder also gets them written into its `scans` folder. Each page can be up to 25 MB, and a cave can keep up to 500 MB of scans in this browser.
+
+Pages read from a folder some other way show a note that they are only on this computer. Click **Keep them with the cave** to keep them with the cave too.
 
 :::member
-Scans are kept with the cave, so your other devices and anyone you share it with see them.
+A cave on the CaveCAD server keeps its scans there instead, so your other devices and anyone you share it with see them.
 :::
 
 ### Place a scan in a profile or cross section
@@ -55,7 +57,7 @@ With three or more matches, the **Fit** list appears. **Rigid** keeps the scan's
 
 - Right-click a page or folder and choose **Mark complete** or **Mark all complete**.
 - Tick **Hide complete** to see only the pages that still need attention.
-- Right-click and choose **Remove from cave…** to delete a page for everyone.
+- Right-click and choose **Remove from cave…** to take a page off the cave. A copy written into the cave's `scans` folder stays there.
 
 ## What can go wrong
 
@@ -70,7 +72,11 @@ With three or more matches, the **Fit** list appears. **Rigid** keeps the scan's
 :::member
 | "This cave is not syncing, so scans cannot be added to it now." | The connection to the server is down. | Check your connection and try again. |
 :::
-| "Scans cannot be added to this cave here." | This cave cannot take new scan pages in this version. | You can still look at, link and line up the scans already on the cave. |
+| "Sample caves can’t keep scans. Start or open your own cave, then add them." | A sample cave is not yours until you change it. | Start or open your own cave, or make a change to the sample so it becomes your own copy, then add the scans. |
+| "Open or start a cave first: scans are kept with a cave." | No cave is open. | Open or start a cave, then add the scans. |
+| "This browser has no space left for more scans." | The browser's storage is full. | Remove pages you no longer need, or save the cave as a file with its scans, then try again. |
+| "This cave already keeps 500 MB of scans in this browser…" | The cave has reached its limit for scans kept in this browser. | Remove pages you no longer need, then add the rest again. |
+| "… are over 25 MB and were not added" | A picture or PDF page is larger than 25 MB. | Scan or export it at a lower resolution, then add it again. |
 | "No scans (pictures or PDFs) were found there." | The folder you picked has no usable pictures or PDFs. | Pick a different folder. |
 | "That outline is too small or not a shape." | The trim outline has too few corners or is too small. | Trace a larger outline of at least three corners. |
 | "The survey moved under this page (up to …) since it was matched." | Its stations have moved against each other by up to that much since you lined the scan up, so the scan may no longer line up with what was drawn over it. | Click **Check the matches**, or **It still lines up** if it is fine. |
