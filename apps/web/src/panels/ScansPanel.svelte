@@ -618,6 +618,7 @@
         {/each}
       {/if}
       {#if scans.loading}<div class="kept" role="status">{scans.loading}</div>{/if}
+      {#if isDesktop() && scans.root && !scans.loading}<div class="kept" role="status" title={scans.root}>Reading “{scans.folder}” from your computer, fresh each time this cave opens.</div>{/if}
       <div class="head">This cave’s scans {#if scans.paths.length}<span class="n">{scans.paths.length}</span>{/if}</div>
       {#if pages.total}<div class="kept" role="status">Uploading scans: {pages.sent} of {pages.total}</div>{/if}
       {#if pages.problem}<div class="kept err" role="alert">{pages.problem}</div>{/if}

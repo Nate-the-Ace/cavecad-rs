@@ -26,6 +26,8 @@ The Scans panel holds your scanned notebook pages and sketches, and lets you lin
 
 Scans you add are kept in this browser with the cave. They go inside the cave's file when you save it (with **Scans** ticked under **Saved cave files include**), so they travel with the cave to another computer. In Chrome or Edge, a cave with a project folder also gets them written into its `scans` folder. Each page can be up to 25 MB, and a cave can keep up to 500 MB of scans in this browser.
 
+In the desktop app, the folder you pick for a cave is remembered for that cave and read again, fresh from your computer, each time the cave opens, so a changed page is the changed page. A cave that has no folder of its own offers the folder you used before with a **Reopen** button.
+
 Pages read from a folder some other way show a note that they are only on this computer. Click **Keep them with the cave** to keep them with the cave too.
 
 :::member

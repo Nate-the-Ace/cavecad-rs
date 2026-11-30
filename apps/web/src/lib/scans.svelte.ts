@@ -17,7 +17,7 @@ import { MAX_PAGE_BYTES, cannotAdd, onServer, waitUntilAddable, fetchPage, pages
 import { cave } from './cave.svelte';
 import { shelf } from './shelf.svelte';
 import { currentHome, writeScans } from './cavefolder.svelte';
-import { cleanPath, mergeAction, planAdd, storageMessage } from './local-pages';
+import { LEGACY_ROOT_KEY, caveKeyOf, cleanPath, mergeAction, planAdd, readRoot, storageMessage, writeRoot, type KeyValueStorage } from './local-pages';
 import { allPages, idbPages, scansDb } from './local-pages-idb';
 
 interface DirHandle {
@@ -234,6 +234,8 @@ async function follow(): Promise<void> {
   if (!cave.hasCave) return;
   const opened = cave.opened;
   if (onServer()) {
+    await rootFollow(opened);
+    if (cave.opened !== opened) return;
     if (legacyFor !== opened) {
       legacyFor = opened;
       await offerCopy(opened, ''); // shown with a way to upload it, as before
@@ -280,6 +282,7 @@ async function follow(): Promise<void> {
     const m = await storeLocal(id, waiting);
     if (m && !stale()) scans.message = m;
   }
+  if (!stale()) await rootFollow(opened); // desktop: the cave's own folder is read again, fresh from disk
   if (!stored.length && !waiting.size && legacyFor !== opened && !stale()) {
     legacyFor = opened;
     await offerCopy(opened, id);
@@ -487,12 +490,7 @@ export function checkRemembered(): Promise<void> {
   // cave's pages come with the cave (`follow`), and the folder used last time is offered to read again with a click.
   starting ??= (async () => {
     if (isDesktop()) {
-      try {
-        rememberedRoot = localStorage.getItem(LAST_ROOT_KEY) ?? '';
-      } catch {
-        /* nothing remembered */
-      }
-      scans.remembered = rememberedRoot ? baseName(rememberedRoot) : '';
+      offerLegacy();
       return;
     }
     remembered = await recall();
@@ -541,14 +539,89 @@ function load(name: string, found: Map<string, File>, home = false) {
   scans.message = '';
 }
 
-const LAST_ROOT_KEY = 'cavecad.scans.lastRoot';
+/** `localStorage`, or null where it is not there. */
+function ls(): KeyValueStorage | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
 
 /**
- * Desktop app: reads a folder straight from disk by its real path. The path is remembered (so the
- * folder comes back fresh on every start, with nothing to pick, and a changed page is the changed
- * page), and is what Reveal opens. No copy is kept in the browser.
+ * Desktop app: the key the open cave's scans folder is remembered under: `local:<shelf id>` for a local cave,
+ * `room:<room id>` for a cave on the server. '' for a sample, no cave, or a cave with no id yet (see `pendingRoot`).
  */
-export async function openNative(root: string, home = false): Promise<boolean> {
+function rootCaveKey(): string {
+  if (!cave.hasCave || shelf.sample) return '';
+  if (onServer()) return caveKeyOf('room', engine.roomId());
+  return caveKeyOf('local', shelf.currentId);
+}
+
+/** A folder opened for a cave that has no key yet: remembered under it as soon as it has one. */
+let pendingRoot = '';
+/** The cave (`opened:key`) whose remembered folder was last read by `rootFollow`. */
+let rootFor = '';
+
+/**
+ * Desktop app: offers the old global folder (remembered before folders were kept per cave) with the Reopen button,
+ * unless the open cave has its own. It is never read by itself.
+ */
+function offerLegacy() {
+  rememberedRoot = '';
+  scans.remembered = '';
+  const key = rootCaveKey();
+  if (key && readRoot(ls(), key)) return;
+  let old = '';
+  try {
+    old = ls()?.getItem(LEGACY_ROOT_KEY) ?? '';
+  } catch {
+    /* nothing remembered */
+  }
+  rememberedRoot = old;
+  scans.remembered = old ? baseName(old) : '';
+}
+
+/**
+ * Desktop app, when a cave opens (called by `follow`): a folder opened before the cave had an id is remembered now;
+ * the cave's own folder is read fresh from disk (alongside the cave's own pages); a cave with none is offered the old
+ * global one.
+ */
+async function rootFollow(opened: number): Promise<void> {
+  if (!isDesktop()) return;
+  const key = rootCaveKey();
+  if (!key) {
+    offerLegacy();
+    return;
+  }
+  if (pendingRoot) {
+    writeRoot(ls(), key, pendingRoot);
+    pendingRoot = '';
+    rootFor = `${opened}:${key}`;
+    scans.remembered = '';
+    return;
+  }
+  const tag = `${opened}:${key}`;
+  if (rootFor === tag) return;
+  rootFor = tag;
+  const root = readRoot(ls(), key);
+  if (!root) {
+    offerLegacy();
+    return;
+  }
+  scans.remembered = '';
+  rememberedRoot = '';
+  // A folder that cannot be read says so once (in `openNative`) and is kept remembered: it may be a drive not plugged in.
+  await openNative(root, false, () => cave.opened === opened && rootCaveKey() === key);
+}
+
+/**
+ * Desktop app: reads a folder straight from disk by its real path. The path is remembered for the open
+ * cave (so the folder comes back fresh whenever the cave opens, with nothing to pick, and a changed page is the
+ * changed page), and is what Reveal opens. No copy is kept in the browser. `still`: false once the cave it was
+ * read for is gone (the pages are then dropped).
+ */
+export async function openNative(root: string, home = false, still: () => boolean = () => true): Promise<boolean> {
   scans.loading = 'Reading the folder…';
   try {
     const list = (await listScansNative(root)).filter((e) => scanKind(e.path));
@@ -565,17 +638,20 @@ export async function openNative(root: string, home = false): Promise<boolean> {
       }
     };
     await Promise.all(Array.from({ length: Math.min(6, list.length) }, worker));
+    if (!still()) return false; // another cave opened while it was read: its pages must not land in that one
     load(baseName(root), found, home);
     scans.root = root;
     scans.keptBytes = 0;
     setRealRoot(scans.folder, root);
-    try {
-      localStorage.setItem(LAST_ROOT_KEY, root);
-    } catch {
-      /* not remembered */
+    if (!home && cave.hasCave && !shelf.sample) {
+      // remembered for this cave (the cave's own `scans/` folder is not: it comes with the cave's folder)
+      const key = rootCaveKey();
+      if (key) writeRoot(ls(), key, root);
+      else pendingRoot = root;
     }
     return true;
   } catch (e) {
+    if (!still()) return false;
     scans.message = `The folder could not be read: ${e instanceof Error ? e.message : String(e)}`;
     return false;
   } finally {
@@ -995,6 +1071,13 @@ export function clearScans() {
   fromHome.clear();
   localKey = '';
   shownLocalFor = '';
+  pendingRoot = '';
+  rootFor = '';
+  if (isDesktop()) {
+    scans.remembered = ''; // offered again, for the next cave, when it opens
+    rememberedRoot = '';
+  }
+  scans.root = '';
   scans.paths = [];
   scans.folder = '';
   scans.message = '';

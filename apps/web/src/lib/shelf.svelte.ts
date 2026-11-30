@@ -10,6 +10,7 @@ import { engine, type CaveSummary } from './engine';
 import { currentHome, folder, type Home } from './cavefolder.svelte';
 import type { Dir } from './folder-handle';
 import { idbPages } from './local-pages-idb';
+import { caveKeyOf, forgetRoot } from './local-pages';
 
 export interface ShelfRecord {
   id: string;
@@ -285,6 +286,14 @@ export async function setRecordHome(id: string, home: Home | null) {
 
 /** Removes a cave from the shelf (only the copy kept in this browser). */
 export async function forgetCave(id: string) {
+  const rec = shelf.records.find((r) => r.id === id);
+  try {
+    // the desktop app's remembered scans folder for this cave goes too (the folder itself is untouched)
+    forgetRoot(localStorage, caveKeyOf('local', id));
+    if (rec?.roomId) forgetRoot(localStorage, caveKeyOf('room', rec.roomId));
+  } catch {
+    /* no storage */
+  }
   try {
     const d = await db();
     const tx = d.transaction(['meta', 'dxf', 'homes'], 'readwrite');
