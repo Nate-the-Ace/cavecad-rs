@@ -34,7 +34,9 @@ export function runSetup(name: SetupName) {
       if (!find('shelf')) click('tool-Caves');
       break;
     case 'drawTab':
-      click('tab-Draw');
+      // a running tool (Wall, a symbol) pins its own ribbon tab and hides this one's buttons: put it down first, then show Draw
+      click('tool-Done');
+      setTimeout(() => click('tab-Draw'), 80);
       break;
     case 'homeTab':
       // a selection pins the ribbon's contextual tab: clear it first, or the Home tab cannot be shown
@@ -50,10 +52,11 @@ export function runSetup(name: SetupName) {
       click('tool-Done'); // a running command (the Wall tool) has a Done button; it shows its own ribbon tab and hides the others
       break;
     case 'openLinework':
-      click('tab-Draw');
+      click('tool-Done'); // coming Back from drawing: the Wall tool may still be running
+      setTimeout(() => click('tab-Draw'), 80);
       setTimeout(() => {
         if (!wallVisible()) click('group-Linework');
-      }, 120);
+      }, 220);
       break;
   }
 }
