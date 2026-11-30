@@ -6,16 +6,27 @@
   import { account } from '../lib/account.svelte';
   import { shelf } from '../lib/shelf.svelte';
   import { requestInviteUi } from '../lib/request-invite.svelte';
+  import { apply, choose, load } from '../lib/theme';
 
   // a returning user's saved name (and colour) are filled in; a new visitor gets the device guess
   let name = $state(me.name);
   let color = $state(me.color);
+  // Choosing a colour re-colours the whole site right here (the app's theme system, tinted from that colour), so a new
+  // visitor can pick one they like. It is only a preview until Start: leaving another way puts the saved look back.
+  const saved = load();
+  let touched = false;
+  function pickColor(c: string) {
+    color = c;
+    touched = true;
+    apply({ ...saved, id: 'custom', custom: c });
+  }
 
   const visible = $derived(landing.show && !consent.needed && account.phase === 'anonymous');
 
   function start() {
     rename(name.trim() || me.name);
     setColor(color);
+    if (touched) choose({ ...saved, id: 'custom', custom: color }); // keep the look they picked (an untouched colour leaves an existing theme alone)
     finishLanding();
     shelf.open = true; // the tutorial begins at the cave shelf; App.svelte starts it (the one auto-start rule)
   }
@@ -23,6 +34,7 @@
     location.href = '/signin';
   };
   function requestInvite() {
+    apply(saved); // a preview of a colour is not kept
     finishLanding();
     requestInviteUi.show('');
   }
@@ -46,7 +58,7 @@
         <span class="lab">Colour</span>
         <div class="sw" role="radiogroup" aria-label="Colour">
           {#each COLORS as c}
-            <button type="button" role="radio" aria-checked={c === color} aria-label={c} class:sel={c === color} style="background:{c}" onclick={() => (color = c)}></button>
+            <button type="button" role="radio" aria-checked={c === color} aria-label={c} class:sel={c === color} style="background:{c}" onclick={() => pickColor(c)}></button>
           {/each}
         </div>
         <button class="btn primary" type="submit">Start the tutorial cave →</button>
