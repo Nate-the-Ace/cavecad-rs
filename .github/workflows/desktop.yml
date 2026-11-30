@@ -102,7 +102,10 @@ jobs:
           prerelease: true
           # test builds: the localhost debug bridge (src-tauri/src/bridge.rs) and a window that keeps running when covered
           args: ${{ matrix.args }} ${{ inputs.channel == 'dev' && '--features debug-bridge --config src-tauri/tauri.testbuild.conf.json' || '' }}
-          uploadUpdaterJson: false
+          # the action's switch for writing latest.json is `includeUpdaterJson` (it defaults to on). It was set here under an old
+          # name the action ignores, so all three builds uploaded a latest.json at once and two of them failed with
+          # "already_exists" (the installers were on the release; the `updates` job below was skipped)
+          includeUpdaterJson: false
 
   # The update list (latest.json) for every platform, once all three builds are on the release.
   updates:
