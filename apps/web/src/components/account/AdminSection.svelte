@@ -3,6 +3,21 @@
   import { onMount } from 'svelte';
   import { account, api } from '../../lib/account.svelte';
   import { AccountError, type Invite, type Member, type Role } from '../../lib/account-api';
+  import { isDesktop, openUrlNative } from '../../lib/desktop';
+
+  /** The shared host's own pages, for the people who run this copy of CaveCAD. Each asks for its own sign-in. */
+  const HOSTING = [
+    { label: 'cPanel', url: 'https://apple-nyc1.cloudhosting.net:2083/' },
+    { label: 'Pinwheel account', url: 'https://clients.pinwheelweb.dev/clientarea.php' },
+    { label: 'Support tickets', url: 'https://clients.pinwheelweb.dev/supporttickets.php' },
+  ];
+
+  /** In the desktop and phone apps a plain link would open inside CaveCAD's own window: hand it to the system browser. */
+  function openHosting(e: MouseEvent, url: string) {
+    if (!isDesktop()) return;
+    e.preventDefault();
+    void openUrlNative(url);
+  }
 
   let members = $state<Member[]>([]);
   let invites = $state<Invite[]>([]);
@@ -142,6 +157,14 @@
       </li>
     {/each}
   </ul>
+  <div class="sec">Hosting</div>
+  <p class="hint">CaveCAD runs on Pinwheel's shared hosting. Sign in there with your Pinwheel account.</p>
+  <div class="row wrap">
+    {#each HOSTING as h (h.url)}
+      <a class="btn" href={h.url} target="_blank" rel="noopener noreferrer" onclick={(e) => openHosting(e, h.url)}>{h.label}</a>
+    {/each}
+  </div>
+
   {#if error}<p class="hint bad" role="alert">{error}</p>{/if}
 </div>
 
@@ -162,4 +185,6 @@
   .btn.danger { color: var(--danger); border-color: var(--danger); }
   .hint { margin: 0; color: var(--muted); font-size: 12px; }
   .bad { color: var(--danger); }
+  .wrap { flex-wrap: wrap; }
+  a.btn { text-decoration: none; }
 </style>
