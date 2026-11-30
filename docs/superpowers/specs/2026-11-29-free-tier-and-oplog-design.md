@@ -29,7 +29,7 @@ imported/exported format.
 - The server keeps a cave as numbered `history` rows and a forward-only `snapshots` row
   (`apps/server/src/db.ts`), as JSON text (`{c, ops}`, snapshot `{upTo, ops}`).
 - `.cavecad` is a zip: `manifest.json`, `cave.json` (the ops from `engine.syncSnapshot()`), `scans/`.
-- The browser shelf kept caves as DXF text in IndexedDB until 2026-10-26; that path was removed.
+- The browser shelf still keeps caves locally (IndexedDB, native JSON; `apps/web/src/lib/shelf.svelte.ts`); a signed-in member's caves also get a Private room on the server automatically. Scan pages are the exception: adding them uploads them to the server, so free users cannot add scans yet (open question below).
 - The 30-day offline pass makes the app read-only past 30 days (`lib/readonly.ts`).
 
 ## Design
@@ -46,6 +46,7 @@ imported/exported format.
 
 ### 2. Cave storage: one interface, two backends
 
+- Plan 1 (free mode) changes no storage: the existing shelf is the local backend; plan 2 adds the per-cave choice.
 - A cave-storage interface (open, list, create, apply ops, snapshot, delete, move) with a **local** and a
   **server** backend. Each cave records where it lives.
 - The shelf lists local and server caves together, marked by where each lives.
@@ -153,6 +154,8 @@ the interface, that member features exist.
 - Co-editing for local caves (needs the server).
 
 ## Open questions
+
+- **Free users and scans.** Adding scans uploads them to the server (`lib/cave-pages.svelte.ts`, `cannotAdd`), so free users can view but not add scan pages. They need a local scans store (browser storage, as before server caves) that uploads with the cave on Move to server. Not built; decide whether it belongs in plan 2.
 
 - OPFS availability on iOS Safari and in the Tauri webview decides the IndexedDB fallback; confirm in step 1.
 - Watcher and per-IP limits (suggested: 50 watchers per room, 20 joins per minute per IP) are starting
