@@ -31,8 +31,25 @@ The GitHub Pages site (`tools/pages-redirect`) only sends people to cavecad.com;
 4. **Records to leave alone**: MX, SPF/DKIM/DMARC TXT, site-verification TXT (Google, GitHub Pages). Sign-in mail
    goes out through the Apps Script mailer, not this domain, but do not touch mail records.
 5. Whether `schonegg.stream` is in the same Cloudflare account, and who serves its redirects.
-6. The shared host's **IP address** (cPanel > "Shared IP Address" / the welcome email), and whether it is shared
-   or dedicated.
+6. The shared host's **IP address**: `152.89.79.68` (Pinwheel, "NY 1", from their welcome email). cPanel's sidebar
+   "Shared IP Address" says whether it is shared or dedicated.
+
+## Pinwheel's welcome email: what we use
+
+- **Do NOT change the nameservers.** The email tells you to point an existing domain at `ns1/ns2.pinwheelweb.dev`.
+  cavecad.com stays on Cloudflare's nameservers; only records are added or changed there.
+- Server IP `152.89.79.68` (NY 1) is the target of the `A` records (`staging`, later `@` and `api`).
+- cPanel: use `https://152.89.79.68:2083/` (the emailed `:2082` address is plain http). Change the emailed password,
+  turn on 2FA. Do not put the password in the repo, chat or `.env`.
+- The emailed test address `http://152.89.79.68/~cavecadc/` serves static files only; a Node app needs its real hostname
+  (a `staging` record, or a line `152.89.79.68 staging.cavecad.com` in `/etc/hosts` for a test before DNS).
+- Mail settings in the email (`mail.cavecad.com`) are not used: sign-in codes go out through the Apps Script mailer.
+  Leave the MX and mail TXT records as they are.
+- First payment $0; the $15 a month starts Dec 29, 2026. Cancel before then if the host does not fit.
+
+Not in the email, and decides whether the host works (check in cPanel before anything else): **Setup Node.js App** and
+its Node versions (22.13 or newer), SSH, Cron Jobs, AutoSSL, CPU/memory/disk limits, outbound HTTPS to
+script.google.com, and whether one Node app can serve two domains.
 
 ## Decide: proxied (orange) or DNS only (grey)
 
