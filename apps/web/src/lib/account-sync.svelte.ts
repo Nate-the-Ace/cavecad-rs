@@ -7,7 +7,7 @@ import { cave, setCompactRibbon, setUnits } from './cave.svelte';
 import { apply as applyTheme, load as loadTheme } from './theme';
 import { snap } from './snap.svelte';
 import { sheet } from './sheet.svelte';
-import { shelf } from './shelf.svelte';
+import { FAVORITE_ROOMS_KEY, applyFavoriteRooms, shelf } from './shelf.svelte';
 import { DOCK_KEY, applyDock } from './workspace.svelte';
 import { FAVORITES_KEY, parseFavorites } from './symbol-favorites';
 import { symbolFavorites } from './symbol-favorites.svelte';
@@ -25,6 +25,7 @@ const SETTINGS = [
   'cavecad.ribbon.compact',
   'cavecad.shelf.startup',
   FAVORITES_KEY, // the favourite symbols
+  FAVORITE_ROOMS_KEY, // the favourite caves (by their room on the server)
 ];
 /** Drawing options that belong to this device's hardware: never sent, never replaced. */
 const DEVICE_OPTIONS = ['finger', 'pressure', 'penButtonErases'];
@@ -70,6 +71,8 @@ const settings: Pref = {
     const vals = (v ?? {}) as Record<string, string | null>;
     for (const k of SETTINGS) {
       if (!(k in vals)) continue;
+      // a device that has never had a list of favourite caves sends none: that never clears this one's
+      if (k === FAVORITE_ROOMS_KEY && vals[k] === null) continue;
       if (k === 'cavecad.options') {
         // this device's hardware options stay as they are
         const mine = (parse(get(k)) ?? {}) as Record<string, unknown>;
@@ -91,6 +94,8 @@ const settings: Pref = {
     shelf.startup = get('cavecad.shelf.startup') !== '0';
     // the favourite symbols the account sent show at once (the store reads its key only when the app starts)
     symbolFavorites.keys = parseFavorites(get(FAVORITES_KEY));
+    // and the favourite caves: the stars on this device's caves follow the account's list
+    void applyFavoriteRooms();
   },
 };
 
@@ -164,10 +169,17 @@ export function startAccountSync(): () => void {
     }
   };
   watching = setInterval(check, 4000);
-  const onHide = () => document.visibilityState === 'hidden' && check();
+  // a change made on another device arrives while this one stays open: when the app is shown again, and every 2 minutes
+  const pull = () => {
+    check(); // what changed here goes first, so it is not overwritten by an older copy
+    void syncAccountSettings();
+  };
+  const pulling = setInterval(() => document.visibilityState === 'visible' && pull(), 120_000);
+  const onHide = () => (document.visibilityState === 'hidden' ? check() : pull());
   document.addEventListener('visibilitychange', onHide);
   return () => {
     if (watching) clearInterval(watching);
+    clearInterval(pulling);
     document.removeEventListener('visibilitychange', onHide);
   };
 }

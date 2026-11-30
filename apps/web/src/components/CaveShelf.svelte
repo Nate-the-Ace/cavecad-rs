@@ -16,7 +16,7 @@
   import { openAtTrip, newTripOn, newTripOnSample, openKept, openSample, startTripAt } from '../lib/caves';
   import { deleteEverywhere, leaveShared, openServerCave, refreshServerCaves, serverCaves, type OtherCave } from '../lib/server-caves.svelte';
   import { account } from '../lib/account.svelte';
-  import { dxfOf, forgetCave, homeOf, loadShelf, setFavorite, setRecordHome, setStartup, shelf, summaryOf, type ShelfRecord } from '../lib/shelf.svelte';
+  import { dxfOf, forgetCave, homeOf, loadShelf, setFavorite, setFavoriteRoom, setRecordHome, setStartup, shelf, summaryOf, type ShelfRecord } from '../lib/shelf.svelte';
   import { findFolder, reachable, revealHome } from '../lib/cavefolder.svelte';
   import { folderExistsNative, isDesktop } from '../lib/desktop';
   import { formatLength } from '../lib/units';
@@ -67,7 +67,10 @@
   /** A cave on the server this browser does not keep yet. */
   const remote = $derived(picked.startsWith('server:') ? (serverCaves.list.find((c) => `server:${c.id}` === picked) ?? null) : null);
   const remoteShown = $derived(serverCaves.list.filter((c) => (c.name ?? '').toLowerCase().includes(search.trim().toLowerCase()) || (!c.name && !search.trim())));
-  const remoteMine = $derived(remoteShown.filter((c) => c.role === 'owner'));
+  /** A cave on the server starred on any device (the account's list). */
+  const starred = (roomId: string) => shelf.favoriteRooms.includes(roomId);
+  // favourites first here too, as in the list above
+  const remoteMine = $derived(remoteShown.filter((c) => c.role === 'owner').sort((a, b) => Number(starred(b.id)) - Number(starred(a.id))));
   const remoteShared = $derived(remoteShown.filter((c) => c.role !== 'owner'));
   /** "Nathan's" (and "watching") for a cave shared with this member, or '' for their own. */
   /** Why a cave on the server cannot open here yet, in plain words: it is still on its way from a device that has it. */
@@ -354,7 +357,7 @@
             {#each remoteMine as c (c.id)}
               <div class="caverow" role="none">
                 <button class="cave" class:sel={picked === `server:${c.id}`} role="option" aria-selected={picked === `server:${c.id}`} onclick={() => pick(`server:${c.id}`)} ondblclick={open}>
-                <span class="name">{c.name ?? 'A cave from another device'}</span>
+                <span class="name">{#if starred(c.id)}<Star size={12} fill="currentColor" />{/if} {c.name ?? 'A cave from another device'}</span>
                 <span class="sub">{serverCaves.opening === c.id ? 'fetching…' : !c.hasKey ? 'still coming over' : c.summary && !c.summary.empty ? `${c.summary.trips.length} trip${c.summary.trips.length === 1 ? '' : 's'} · ${length(c.summary.length_m)}` : 'on the server'}</span>
                 </button>
                 {@render more(`server:${c.id}`, c.name ?? 'A cave from another device')}
@@ -402,6 +405,7 @@
         {#if remote && !summary}
           <h2>{remote.name ?? 'A cave from another device'}</h2>
           <p class="stats">Kept on the CaveCAD server by one of your other devices · made {when(remote.createdAt)}</p>
+          <p><button onclick={() => setFavoriteRoom(remote!.id, !starred(remote!.id))} title="Favourites stay at the top of the list, on every device"><Star size={13} fill={starred(remote.id) ? 'currentColor' : 'none'} /> {starred(remote.id) ? 'Favourite' : 'Add to favourites'}</button></p>
           {#if !remote.hasKey}
             <p class="wait">{comingOver(remote)}</p>
           {:else}
