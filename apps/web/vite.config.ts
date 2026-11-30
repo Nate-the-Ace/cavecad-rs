@@ -13,6 +13,8 @@ const config: UserConfig = {
   // host: true so a tablet or second laptop on the same network can open this one's address.
   server: { host: true, port: 5173, strictPort: true, headers: noStore, fs: { allow: [path.resolve(__dirname, '../..')] }, proxy: { '/api': `http://localhost:${process.env.CAVECAD_API_PORT ?? '8787'}` } },
   preview: { host: true, port: 4173, strictPort: true, headers: noStore },
+  // sqlite-wasm finds its own .wasm beside itself: it must not be pre-bundled
+  optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },
   build: { target: 'es2022' },
 };
 

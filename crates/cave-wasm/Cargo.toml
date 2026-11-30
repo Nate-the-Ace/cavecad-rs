@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 cave-log = { path = "../cave-log" }
 cave-doc = { path = "../cave-doc" }
+cave-oplog = { path = "../cave-oplog" }
 cave-fixture = { path = "../cave-fixture" }
 cave-formats = { path = "../cave-formats" }
 cave-th2 = { path = "../cave-th2" }

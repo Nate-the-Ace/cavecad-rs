@@ -181,8 +181,14 @@ package directory, not stored in the database.
 - **Snapshot is a cache.** `update_snapshot` folds the log into `cave_snapshot` without touching the rows;
   `drop_snapshot` forgets it and the log rebuilds the cave. `prune` (opt-in) also deletes the folded rows; after
   that the snapshot is the record and cannot be dropped. Pruning loses replaced values and history.
-- **Browser.** The DDL is a const so SQLite WASM can open the same file. Wiring it in the web app, and the
-  OPFS/IndexedDB question, are not part of this step (plan 2 restores the local backend on it).
+- **Browser and desktop (done 2026-11-30).** The web app (and so the Tauri desktop app, which runs it) writes and
+  reads the file with sqlite-wasm (`@sqlite.org/sqlite-wasm`, pinned) on the same `SCHEMA_SQL`; the rows come from the
+  Rust engine (`cave-wasm` `oplog_encode`/`oplog_decode`), so the browser writes exactly what `cave-sqlite` reads.
+  The shelf keeps each cave as the file's bytes in IndexedDB (not OPFS: it needs no cross-origin isolation and
+  works in every browser and in the Tauri webview; OPFS can be added later behind the same bytes). Save and the
+  cave's folder write the SQLite file; sending a cave with scans writes the package as a zip (`<name>.cavecad` plus
+  `scans/` and `surface/`). Open reads a SQLite file, a package zip, or an older zip with `cave.json`. Rooms still
+  speak JSON ops; the server is untouched (step 5).
 
 ## Errors and edge cases
 

@@ -188,6 +188,7 @@ version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-id",
+ "cave-scans",
  "cave-store",
  "pollster",
  "serde",
@@ -413,6 +414,7 @@ dependencies = [
  "cave-instrument",
  "cave-log",
  "cave-notebook",
+ "cave-oplog",
  "cave-pattern",
  "cave-scans",
  "cave-scene",
