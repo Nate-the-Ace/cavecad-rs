@@ -2121,6 +2121,49 @@ mod tests {
         format!(r#"{{"unit":"m","name":"x","shots":[{}]}}"#, shots.join(","))
     }
 
+    /// A loop station measured from both sides: the Station tab edits the walls that are drawn (the
+    /// first arrival's), so a change shows on the map, in the walls and the LRUD ticks.
+    #[test]
+    fn station_walls_edit_the_walls_that_are_drawn_at_a_loop_station() {
+        open_demo(
+            r#"{"unit":"m","name":"loop","shots":[
+            {"from":"A","to":"B","distance":10,"azimuth":0,"inclination":0,"left":1,"right":1,"up":1,"down":1},
+            {"from":"A","to":"C","distance":10,"azimuth":90,"inclination":0},
+            {"from":"C","to":"B","distance":14.14,"azimuth":315,"inclination":0,"left":2,"right":2,"up":2,"down":2}]}"#,
+        );
+        let sc: serde_json::Value = serde_json::from_str(&scene(false, "{}")).unwrap();
+        let b = sc["stations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["label"] == "B")
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let up_drawn = || {
+            let sc: serde_json::Value = serde_json::from_str(&scene(false, "{}")).unwrap();
+            let t = sc["lrud"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|t| t["station"] == b.as_str() && t["side"] == "up")
+                .unwrap()
+                .clone();
+            t["to"][2].as_f64().unwrap() - t["from"][2].as_f64().unwrap()
+        };
+        let d: serde_json::Value = serde_json::from_str(&station_detail(&b, false)).unwrap();
+        assert!(
+            (d["walls"]["up"].as_f64().unwrap() - up_drawn()).abs() < 1e-9,
+            "the tab shows what is drawn"
+        );
+        let mut w = d["walls"].clone();
+        w.as_object_mut().unwrap().remove("on");
+        w["up"] = 5.0.into();
+        assert_eq!(set_station_walls(&b, &w.to_string()), "ok");
+        assert!((up_drawn() - 5.0).abs() < 1e-9, "the edit is drawn");
+    }
+
     #[test]
     fn station_swap_brings_a_line_that_hops_levels_back_to_the_level_it_starts_on() {
         open_demo(&two_levels_json());

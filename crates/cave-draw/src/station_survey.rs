@@ -1,7 +1,8 @@
 //! Editing what the survey says at a station: the passage dimensions (LRUD), the notes, and whether the
 //! station is an agreed benchmark. The survey keeps walls on shots, so an edit goes to the shot that
-//! supplies them (the last shot arriving at the station that recorded any, else the last arriving;
-//! a station nothing arrives at takes its trip's opening row). Values are metres here and are turned
+//! supplies them (the first shot arriving at the station that recorded any, else the first arriving: the
+//! same shot the walls are drawn from, since a later arrival from the other side of a loop faces the other
+//! way; a station nothing arrives at takes its trip's opening row). Values are metres here and are turned
 //! back into the trip's own unit when written.
 
 use crate::{DrawError, MAX_TEXT};
@@ -114,9 +115,8 @@ pub fn walls_source(doc: &Document, station: Id) -> Option<WallsSource> {
     if !arrivals.is_empty() {
         let id = arrivals
             .iter()
-            .rev()
             .find(|id| has_evidence(doc, **id, &SHOT))
-            .or(arrivals.last())
+            .or(arrivals.first())
             .copied()?;
         let trip = doc.entity(id).and_then(|e| e.reference(Field::ShotTrip));
         return Some(WallsSource {

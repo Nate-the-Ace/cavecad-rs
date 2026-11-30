@@ -452,11 +452,13 @@
     // a leg or splay running out of a station under the click is that station's own, not something stacked on it
     const shots = view.shotsAt(e.clientX, e.clientY).filter((sh) => !stations.some((st) => same(st.at, sh.from) || same(st.at, sh.to)));
     const labelAt = (p: number[]) => scene?.stations.find((st) => same(st.at, p))?.label ?? '?';
+    // Shift (or Cmd/Ctrl) adds to what is picked or takes out of it, as a tap does on the phone
+    const adding = phone.on || e.shiftKey || e.metaKey || e.ctrlKey;
     const pickStationNow = (id: string, label: string, final: boolean) => {
       cave.station = id;
-      if (phone.on) togglePick('station', id);
+      if (adding) togglePick('station', id);
       else setPick('station', id);
-      if (!final) return;
+      if (!final || adding) return;
       // On the phone a picked station stays on the Map: its properties slide up, and the Section tab opens on this station when asked for
       if (!phone.on) showPanel('section');
       engine.log('info', 'section', `cross section at ${label}`);
@@ -464,7 +466,7 @@
     const items: (Candidate & { z: number })[] = [
       ...lines.map((k) => ({ ...lineCandidate(k.id, k.kind ?? '', k.text, () => (setPick('', ''), selectIds([k.id]))), z: k.points[0]?.[2] ?? 0 })),
       ...stations.map((st) => ({ key: `station:${st.id}`, label: `Station ${st.label}`, choose: (final: boolean) => pickStationNow(st.id, st.label, final), z: st.at[2] })),
-      ...shots.map((sh) => ({ key: `${sh.kind}:${sh.id}`, label: sh.kind === 'leg' ? `Leg ${labelAt(sh.from)} – ${labelAt(sh.to)}` : `Splay from ${labelAt(sh.from)}`, choose: () => (phone.on ? togglePick(sh.kind, sh.id) : setPick(sh.kind, sh.id)), z: (sh.from[2] + sh.to[2]) / 2 })),
+      ...shots.map((sh) => ({ key: `${sh.kind}:${sh.id}`, label: sh.kind === 'leg' ? `Leg ${labelAt(sh.from)} – ${labelAt(sh.to)}` : `Splay from ${labelAt(sh.from)}`, choose: () => (adding ? togglePick(sh.kind, sh.id) : setPick(sh.kind, sh.id)), z: (sh.from[2] + sh.to[2]) / 2 })),
       // an LRUD dimension belongs to its station: picking it picks the station, whose tab edits it
       ...view
         .lrudAt(e.clientX, e.clientY)
@@ -474,7 +476,7 @@
       ...view.scansAt(e.clientX, e.clientY).map((ref) => ({
         key: `scan:${ref}`,
         label: `Scan ${(parseScanRef(ref)?.path ?? '').split('/').pop()?.replace(/\|#(\d+)$/, ' (sketch $1)')}`,
-        choose: () => (phone.on || e.shiftKey ? togglePick('scan', ref) : setPick('scan', ref)),
+        choose: () => (adding ? togglePick('scan', ref) : setPick('scan', ref)),
         z: -Infinity,
       })),
     ];
@@ -486,7 +488,10 @@
     }
     if (!lines.length) top.choose(true); // a drawn line was already selected by the press
     else if (!phone.on) setPick('', ''); // (on the phone a tapped line joins what is picked: nothing is let go)
-    if (phone.on && lines.length) return; // a tap that adds to the selection offers no list to choose from
+    if ((phone.on && lines.length) || (adding && !phone.on)) {
+      closeCycle(); // a click that adds to the selection offers no list to choose from
+      return;
+    }
     // when the things under the click are on different levels, each row says how high it is
     const zs = items.map((it) => it.z).filter(Number.isFinite); // a scan has no height of its own
     if (zs.length && Math.max(...zs) - Math.min(...zs) > 0.5) for (const it of items) if (Number.isFinite(it.z)) it.detail = [it.detail, formatLength(it.z, cave.units, 1)].filter(Boolean).join(' · ');

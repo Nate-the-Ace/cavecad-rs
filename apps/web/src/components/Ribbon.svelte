@@ -42,6 +42,9 @@
   import EraseTools from './EraseTools.svelte';
   import SheetGroup from './SheetGroup.svelte';
   import { INSPECTORS } from '../lib/inspectors';
+  import PicksTab from './PicksTab.svelte';
+  import { byGroup } from '../lib/properties';
+  import { loadSubjects, sharedProps } from '../lib/property-defs';
   import DrawingScale from './DrawingScale.svelte';
   import type { PickKind } from '../lib/cave.svelte';
   import UserMenu from './UserMenu.svelte';
@@ -171,8 +174,17 @@
   $effect(() => {
     if (cave.tool || cave.selected) clearPick();
   });
+  // several survey things picked (Shift-click on the Map, taps on the phone): their shared settings from the property
+  // registry, not one kind's own tab (picked scans alone keep the Scan tab, which is drawn from the registry too)
+  const severalPicks = $derived(cave.picks.length > 1 && !cave.picks.every((p) => p.kind === 'scan'));
+  const pickSubjects = $derived.by(() => {
+    void cave.version; // read again after a change
+    if (!severalPicks) return [];
+    const of = (...k: string[]) => cave.picks.filter((p) => k.includes(p.kind)).map((p) => p.id);
+    return loadSubjects({ stations: of('station'), shots: of('leg', 'splay'), drawn: [], scans: of('scan') });
+  });
   const contextName = $derived(
-    mode === 'command' ? (toolLabels[cave.tool] ?? symbolDef(cave.tool)?.name ?? fillLabel(cave.tool) ?? cave.tool) : mode === 'pick' ? INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].title : mode === 'selection' ? (several && !alike ? 'MULTIPLE' : `Edit ${toolLabels[selection!.kind] ?? symbolDef(selection!.kind)?.name ?? fillLabel(selection!.kind) ?? selection!.kind}${several ? ` (${selections.length})` : ''}`) : '',
+    mode === 'command' ? (toolLabels[cave.tool] ?? symbolDef(cave.tool)?.name ?? fillLabel(cave.tool) ?? cave.tool) : mode === 'pick' ? (severalPicks ? `Selection (${cave.picks.length})` : INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].title) : mode === 'selection' ? (several && !alike ? 'MULTIPLE' : `Edit ${toolLabels[selection!.kind] ?? symbolDef(selection!.kind)?.name ?? fillLabel(selection!.kind) ?? selection!.kind}${several ? ` (${selections.length})` : ''}`) : '',
   );
   const commandGroups: Group[] = [
     { name: 'Settings', items: [], custom: ContextOptions },
@@ -211,7 +223,10 @@
     return out;
   });
   // what a picked thing's tab holds comes from the inspector registered for its kind
-  const pickGroups = $derived<Group[]>(cave.pick.kind ? INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].groups.map((g) => ({ name: g.name, items: [], custom: INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].component, props: { part: g.part, kind: cave.pick.kind } })) : []);
+  const pickGroups = $derived<Group[]>(severalPicks ? [
+    { name: 'Selection', items: [], custom: PicksTab, props: { part: 'what', subjects: pickSubjects } },
+    ...byGroup(sharedProps(pickSubjects)).map((g) => ({ name: g.group, items: [], custom: PicksTab, props: { part: g.group, subjects: pickSubjects } })),
+  ] : cave.pick.kind ? INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].groups.map((g) => ({ name: g.name, items: [], custom: INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].component, props: { part: g.part, kind: cave.pick.kind } })) : []);
   let before = firstTab;
   $effect(() => {
     if (mode) {

@@ -37,6 +37,10 @@ import { metresPer, niceNumber, unitName, type Units } from '../units';
 import { thinTerrain, type Terrain } from '../terrain';
 
 export type Projection = 'perspective' | 'orthographic';
+/** Tilt from straight down (degrees) the plan grid stays at full strength up to... */
+const GRID_FADE_FROM = 4;
+/** ...and is gone by. */
+const GRID_FADE_TO = 20;
 export type Dir = [number, number, number];
 
 /** Where the camera is: what it looks at, from which direction, half the height it shows (metres) and the window's shape. */
@@ -2277,10 +2281,27 @@ export class CaveView {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
       const mat = new THREE.LineBasicMaterial({ color: this.theme.text, transparent: true, opacity, depthWrite: false });
+      mat.userData.opacity = opacity; // the full strength, seen from straight above (fadeGrid scales it)
       const lines = new THREE.LineSegments(geo, mat);
       lines.renderOrder = -1;
       lines.frustumCulled = false;
       this.gridGroup.add(lines);
+    }
+  }
+
+  /**
+   * The grid is a plan grid: seen from straight above it reads as squares, tilted it swings round with the view and
+   * only distracts. Full strength within `GRID_FADE_FROM` degrees of looking straight down, gone by `GRID_FADE_TO`.
+   */
+  private fadeGrid() {
+    const dir = this.camera.getWorldDirection(new THREE.Vector3());
+    const tilt = (Math.acos(Math.min(1, Math.abs(dir.z))) * 180) / Math.PI;
+    const k = Math.max(0, Math.min(1, (GRID_FADE_TO - tilt) / (GRID_FADE_TO - GRID_FADE_FROM)));
+    const f = k * k * (3 - 2 * k); // smoothstep: no sudden edge as the view tips
+    this.gridGroup.visible = f > 0.01;
+    for (const o of this.gridGroup.children) {
+      const m = (o as THREE.LineSegments).material as THREE.LineBasicMaterial;
+      m.opacity = (m.userData.opacity ?? m.opacity) * f;
     }
   }
 
@@ -2406,6 +2427,7 @@ export class CaveView {
 
   private render() {
     this.ensureGrid();
+    this.fadeGrid();
     // A lamp on the camera lights whatever you are looking at, from any angle.
     this.headlamp.position.copy(this.camera.position);
     this.headlamp.target.position.copy(this.controls.target);
