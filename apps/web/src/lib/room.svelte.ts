@@ -145,7 +145,8 @@ async function startClient(member: string, mine: number): Promise<void> {
   if (!dev) {
     room.status = 'offline';
     waitingForDevice = member;
-    deviceRetry = setTimeout(() => void startClient(member, mine), 30_000);
+    // (the phone in a cave tries again only now and then; signal coming back tries at once, see `startRooms`)
+    deviceRetry = setTimeout(() => void startClient(member, mine), phone.on ? HOLD_HEARTBEAT_MS : 30_000);
     return;
   }
   waitingForDevice = '';
@@ -153,6 +154,8 @@ async function startClient(member: string, mine: number): Promise<void> {
   const client = new RoomClient({
     base: BASE,
     fetch: (...a) => fetch(...a),
+    // the phone in a cave: no retrying on a timer while the server is out of reach, and fewer wake-ups with signal
+    ...(phone.on ? { holdOffline: true, holdHeartbeatMs: HOLD_HEARTBEAT_MS, pollMs: 10_000, flushMs: 1_000 } : {}),
     engine: {
       roomId: engine.roomId,
       setRoomId: (id) => {
@@ -237,10 +240,24 @@ function closeRoom(): void {
   setWatchLock(false);
 }
 
+/** How often the phone, holding in a cave, tries the server anyway (signal coming back tries at once). */
+const HOLD_HEARTBEAT_MS = 5 * 60_000;
+
+/** Signal may be back (the phone says it is online, or the app is on screen again): sync now instead of waiting. */
+function signalMayBeBack() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  current?.wake();
+  if (waitingForDevice && memberNow() === waitingForDevice) void startClient(waitingForDevice, generation);
+}
+
 /** Watches for caves opening (and the account) and keeps one room open to match. Call once. */
 export function startRooms(): () => void {
-  // A device signed in elsewhere may be waiting for keys this one has: hand them on now and then, not only on open.
-  const sweep = setInterval(() => void handOnKeys(), 10 * 60_000);
+  // A device signed in elsewhere may be waiting for keys this one has: hand them on now and then, not only on open
+  // (not on a phone that cannot reach the server: that waits for signal like everything else).
+  const sweep = setInterval(() => !(phone.on && room.status === 'offline') && void handOnKeys(), 10 * 60_000);
+  const onVisible = () => document.visibilityState === 'visible' && signalMayBeBack();
+  addEventListener('online', signalMayBeBack);
+  document.addEventListener('visibilitychange', onVisible);
   return $effect.root(() => {
     $effect(() => {
       const n = cave.opened;
@@ -268,6 +285,8 @@ export function startRooms(): () => void {
     });
     return () => {
       clearInterval(sweep);
+      removeEventListener('online', signalMayBeBack);
+      document.removeEventListener('visibilitychange', onVisible);
       closeRoom();
     };
   });

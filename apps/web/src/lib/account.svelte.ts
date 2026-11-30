@@ -1,6 +1,7 @@
 // Who is signed in to CaveCAD, for the whole page. Sign-in is required: the app starts by asking the server
 // (startAccount); with no network it opens on the offline pass this device was given last time it was online.
 // The display name and colour are the ones others see (`me` in me.svelte.ts).
+import { phone } from './phone.svelte';
 import { untrack } from 'svelte';
 import { accountApi, arrivalPhase, autoSignIn, offlinePhase, passMember, phasePending, signInRanOut, singleFlight, type AccountApi, type Drive, type Member, type NotInvitedReason } from './account-api';
 import { verifyPass } from './pass';
@@ -137,13 +138,14 @@ function useMember(m: Member) {
   me.avatar = m.avatar ?? '';
 }
 
-// ---- while offline, try again every minute, when the page is looked at again, and when the network returns ----
+// ---- while offline, try again every minute (the phone, in a cave: every 5 minutes), when the page is looked at
+// again, and when the network returns ----
 let stopRetry: (() => void) | null = null;
 function retryWhileOffline() {
   if (stopRetry) return;
   const again = () => void startAccount();
   const seen = () => document.visibilityState === 'visible' && again();
-  const timer = setInterval(again, 60_000);
+  const timer = setInterval(again, phone.on ? 5 * 60_000 : 60_000);
   addEventListener('online', again);
   document.addEventListener('visibilitychange', seen);
   stopRetry = () => {

@@ -7,6 +7,8 @@
   // other devices"; opening one fetches it and keeps it here (server-caves.svelte.ts).
   // `embedded` (the phone's Caves tab) draws the same shelf inline, filling its parent: no veil, no Close or Start
   // empty, Escape only cancels a removal, and no startup checkbox (the phone always starts here until a cave is open).
+  import { phone } from '../lib/phone.svelte';
+  import { room } from '../lib/room.svelte';
   import { untrack } from 'svelte';
   import { can } from '../lib/can.svelte';
   import { Copy, EllipsisVertical, Star, X } from '@lucide/svelte';
@@ -58,7 +60,8 @@
     void account.phase; // signing in (or out) while the shelf is open reads the list again
     void account.member?.id;
     untrack(() => void loadEngine().then(() => refreshServerCaves()));
-    const t = setInterval(() => void refreshServerCaves(), 15_000);
+    // (a phone without signal does not ask: the list is read again when the Caves tab opens or signal comes back)
+    const t = setInterval(() => !(phone.on && (navigator.onLine === false || room.status === 'offline')) && void refreshServerCaves(), 15_000);
     return () => clearInterval(t);
   });
 
