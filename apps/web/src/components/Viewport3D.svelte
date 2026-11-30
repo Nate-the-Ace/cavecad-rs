@@ -55,6 +55,8 @@
   let scene = $state.raw<Scene | null>(null);
   let palette = $state<TypeStyle[]>([]);
   let showMenu = $state(false);
+  /** The Map panel's height, so its menu can scroll instead of running off the bottom. */
+  let vpHeight = $state(0);
   let cubeMenu = $state(false);
   let cube: ViewCube | undefined;
   const cubeSize = $derived(String(option('cubeSize', 'medium')));
@@ -759,7 +761,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="vp" role="application" aria-label="Map" bind:this={wrap} tabindex="-1" onkeydown={onKey} onpointerdowncapture={() => markViewUsed('map')}>
+<div class="vp" role="application" aria-label="Map" bind:this={wrap} bind:clientHeight={vpHeight} tabindex="-1" onkeydown={onKey} onpointerdowncapture={() => markViewUsed('map')}>
   <canvas bind:this={gl} onpointerdown={onDown} onpointerup={onUp}></canvas>
   <canvas bind:this={overlay} class="overlay"></canvas>
   {#if timelineTrips}
@@ -770,7 +772,8 @@
     <div class="menu">
       <button class="caves" class:on={showMenu || filter.hiddenTypes.length + filter.hiddenTrips.length > 0} title="The map's controls: undo, snap on/off, what is shown" aria-expanded={showMenu} aria-haspopup="true" onclick={openMenu}><Library size={15} /> {cave.hasCave ? cave.name || 'Cave' : 'Caves'} <ChevronDown size={14} /></button>
       {#if showMenu}
-        <div class="pop mainpop" role="group" aria-label="Map menu">
+        <!-- never taller than the Map panel: a long menu scrolls inside it -->
+        <div class="pop mainpop" role="group" aria-label="Map menu" style="max-height: {Math.max(120, vpHeight - 64)}px">
           <div class="toprow">
             <PanelUndo scope="map" label="on the map" />
             <button disabled={locating} title="Use this device's GPS as the cave's entrance (making station A1 in a new cave), download the ground there, and move the entrance to the lowest ground nearby" onclick={locate}><LocateFixed size={15} /> {locating ? 'Locating…' : 'Locate entrance'}</button>
@@ -785,7 +788,7 @@
           <label title="Show the Profile's sketches standing up along their runs in a 3D view. Seen straight from above they are edge-on, so they fade out there."><input type="checkbox" checked={cave.showSections.profileSketches} onchange={(e) => setShowSections('profileSketches', e.currentTarget.checked)} /> Profile sketches (3D)</label>
           <label title="Show the cross sections drawn at stations, next to their stations (drag one to place it)"><input type="checkbox" checked={cave.showSections.map} onchange={(e) => setShowSections('map', e.currentTarget.checked)} /> Sections</label>
           <label title="Draw a paler section through stations with no measurements"><input type="checkbox" bind:checked={fillGaps} onchange={loadPassage} /> Fill gaps</label>
-          <label title="Draw the aligned scanned pages under the map (opacity and placement are in the Scans panel)"><input type="checkbox" checked={option('showScans', true)} onchange={(e) => setOption('showScans', e.currentTarget.checked)} /> Scans</label>
+          <label title="Draw the aligned scanned pages under the Map (only here: the Profile and the Cross Section have their own Scans switch)"><input type="checkbox" checked={option('showScans', true)} onchange={(e) => setOption('showScans', e.currentTarget.checked)} /> Scans</label>
           {#if surfaceShown}
             <h4>Surface</h4>
             <label title="The aerial photo under the cave, at half strength"><input type="checkbox" checked={option('surfacePhoto', true)} onchange={(e) => setOption('surfacePhoto', e.currentTarget.checked)} /> Photo</label>
@@ -878,7 +881,8 @@
   .menu { position: relative; }
   .menu > button { gap: 5px; grid-auto-flow: column; }
   .pop { position: absolute; top: calc(100% + 10px); left: 0; z-index: 5; min-width: 200px; max-height: 60vh; overflow: auto; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / 0.25); }
-  .mainpop { max-height: none; overflow: visible; min-width: 230px; padding: 6px 8px; }
+  .mainpop { overflow-y: auto; overscroll-behavior: contain; min-width: 230px; padding: 6px 8px; }
+  .mainpop > :global(*) { flex-shrink: 0; } /* rows keep their height; the menu scrolls instead */
   .toprow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
   .showlist { display: flex; flex-direction: column; gap: 4px; max-height: 55vh; overflow: auto; }
   .pop h4 { margin: 4px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
