@@ -29,7 +29,7 @@
 
   // how the open cave is syncing: a ring round the icon, and the words beside your name in the window
   // (blue while something is being sent; offline or stopped still win, since what is sent then is not arriving)
-  // members only: a free user is never shown sync state (no hint that a server or account exists)
+  // members only: a free user is never shown sync state or a picture (no hint that a server or account exists)
   const member = $derived(can('server'));
   const sendingNow = $derived(member && room.uploading && room.status !== 'offline' && room.status !== 'error');
   const ring = $derived(!member ? null : sendingNow ? UPLOAD_RING : room.status ? ROOM_RING[room.status] : null);
@@ -109,13 +109,13 @@
 
 <div class="user" bind:this={root} class:away={hidden}>
   <button class="icon" aria-haspopup="dialog" aria-expanded={open} title={`${me.name}${syncText ? ` · ${syncText}` : ''}: options and feedback`} onclick={() => (open = !open)}>
-    <Avatar name={me.name} color={me.color} avatar={me.avatar} ring={ring?.color} pulse={ring?.pulse} />
+    <Avatar name={me.name} color={me.color} avatar={member ? me.avatar : null} ring={ring?.color} pulse={ring?.pulse} />
   </button>
 
   {#if open}
     <div class="win" role="dialog" aria-label="You, options and feedback">
       <div class="head">
-        <Avatar name={me.name} color={me.color} avatar={me.avatar} size={40} ring={ring?.color} pulse={ring?.pulse} />
+        <Avatar name={me.name} color={me.color} avatar={member ? me.avatar : null} size={40} ring={ring?.color} pulse={ring?.pulse} />
         <div class="who">
           <input class="name" value={me.name} aria-label="Your name" maxlength="40" onchange={(e) => { rename(e.currentTarget.value); if (account.member && account.phase !== 'anonymous') void saveProfile({ displayName: e.currentTarget.value }).catch(() => {}); }} />
         </div>

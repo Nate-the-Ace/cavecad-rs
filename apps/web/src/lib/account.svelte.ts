@@ -42,6 +42,7 @@ export const api: AccountApi = accountApi({
   onSignedOut: () => {
     if (signInRanOut(account.phase, !!account.member)) account.expired = true;
     account.member = null; // the account menu shows Sign in again, not the member who was here
+    me.avatar = ''; // pictures are for invited users only
     account.phase = 'anonymous'; // the free app carries on
   },
 });
@@ -185,6 +186,7 @@ export const startAccount: () => Promise<void> = singleFlight(async () => {
     // Someone was signed in here (online or on the pass): their sign-in ran out. Their work stays on the device.
     if (account.member || (await loadPass())) account.expired = true;
     account.member = null;
+    me.avatar = '';
     account.phase = 'anonymous';
     return;
   }
