@@ -81,7 +81,7 @@ impl OpStore for MemoryOpStore {
         Ok(self.inner.lock().expect("log lock").head)
     }
 
-    async fn compact(&self, snapshot: &Snapshot) -> Result<(), OplogError> {
+    async fn put_snapshot(&self, snapshot: &Snapshot) -> Result<(), OplogError> {
         let mut i = self.inner.lock().expect("log lock");
         if let Some(have) = &i.snapshot
             && snapshot.up_to <= have.up_to
@@ -91,13 +91,33 @@ impl OpStore for MemoryOpStore {
                 offered: snapshot.up_to,
             });
         }
-        let keep = i.rows.split_off(&snapshot.up_to.saturating_add(1));
-        // like the SQL table, a folded row is forgotten: a late repeat of it is stored again, which changes
-        // nothing (an older stamp never beats what the snapshot holds)
-        i.rows = keep;
-        i.seen = i.rows.values().map(key).collect();
         i.head = i.head.max(snapshot.up_to);
         i.snapshot = Some(snapshot.clone());
+        Ok(())
+    }
+
+    async fn drop_snapshot(&self) -> Result<(), OplogError> {
+        let mut i = self.inner.lock().expect("log lock");
+        // a pruned log needs its snapshot: refuse rather than lose the cave
+        if i.head > 0 && !i.rows.contains_key(&1) {
+            return Err(OplogError::Store(
+                "the log was pruned; its snapshot is the only record".into(),
+            ));
+        }
+        i.snapshot = None;
+        Ok(())
+    }
+
+    async fn prune(&self, up_to: u64) -> Result<(), OplogError> {
+        let mut i = self.inner.lock().expect("log lock");
+        if i.snapshot.as_ref().is_none_or(|s| s.up_to < up_to) {
+            return Err(OplogError::Store(
+                "rows can only be pruned up to the snapshot".into(),
+            ));
+        }
+        let keep = i.rows.split_off(&up_to.saturating_add(1));
+        i.rows = keep;
+        i.seen = i.rows.values().map(key).collect();
         Ok(())
     }
 }

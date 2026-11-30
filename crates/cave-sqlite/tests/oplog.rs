@@ -2,9 +2,14 @@
 //! Pitfall Cave is the default; Plumbline Pit and Stairstep guard the vertical caves.
 
 use cave_doc::{Action, ActorId, Document, Field, Op, Value};
-use cave_oplog::{OpStore, OplogError, append_ops, compact, load_document, ops_of, save_document};
+use cave_oplog::{AssetCheck, AssetStatus, check_asset};
+use cave_oplog::{
+    OpStore, OplogError, append_ops, drop_snapshot, load_document, ops_of, prune, save_document,
+    update_snapshot,
+};
 use cave_oplog::{decode, encode, ops_from_json, ops_to_json};
 use cave_sqlite::{CaveFile, FileKind, sniff};
+use cave_store::{Expect, MemoryStore, Store, StorePath};
 use pollster::block_on;
 
 const CAVES: [&str; 4] = [
@@ -76,19 +81,14 @@ fn legacy_cave_json_loads_and_comes_back_unchanged() {
     for name in CAVES {
         let doc = cave(name);
         let legacy = ops_to_json(&doc.snapshot()); // what sync_snapshot() hands the old save
-        let atts = vec![
-            ("scans/page-1.png".to_string(), vec![0u8, 1, 2, 255]),
-            ("surface/dem.bin".to_string(), vec![9u8; 10]),
-        ];
         let f = new_file();
-        f.import_legacy(&legacy, &atts).unwrap();
-        let (json, back_atts) = f.export_legacy().unwrap();
+        f.import_legacy(&legacy).unwrap();
+        let json = f.export_legacy().unwrap();
         assert_eq!(
             sorted(ops_from_json(&json).unwrap()),
             sorted(doc.snapshot()),
             "{name}"
         );
-        assert_eq!(back_atts, atts, "{name}");
         assert_eq!(
             block_on(load_document(&f, ActorId(2))).unwrap(),
             doc,
@@ -101,11 +101,105 @@ fn legacy_cave_json_loads_and_comes_back_unchanged() {
 fn a_bad_legacy_file_writes_nothing() {
     let f = new_file();
     assert!(matches!(
-        f.import_legacy("{not ops", &[("a".into(), vec![1])]),
+        f.import_legacy("{not ops"),
         Err(OplogError::Decode(_))
     ));
     assert_eq!(block_on(f.head()).unwrap(), 0);
-    assert!(f.attachment_paths().unwrap().is_empty());
+}
+
+/// A scan in the cave is an entry (an id, a reference path, a placement): moving it is an op, the picture is a
+/// file in the package, and a missing or changed file is a condition, not a corrupt cave.
+#[test]
+fn scans_are_references_into_the_package() {
+    use cave_doc::Kind;
+    let package = MemoryStore::new();
+    let page = StorePath::new("scans/page-1.png").unwrap();
+    block_on(package.write(&page, b"not really a png", Expect::Any)).unwrap();
+
+    let mut doc = cave("PitfallCave");
+    let scan = cave_id::SeqIds::new(77);
+    let id = {
+        use cave_id::IdSource;
+        let mut s = scan;
+        s.next_id()
+    };
+    doc.edit(vec![
+        Action::Create {
+            id,
+            kind: Kind::Scan,
+        },
+        Action::Set {
+            id,
+            field: Field::ScanPath,
+            value: Value::Text("scans/page-1.png".into()),
+        },
+    ])
+    .unwrap();
+    let f = new_file();
+    block_on(save_document(&f, &doc)).unwrap();
+    f.record_asset(&AssetCheck::of("scans/page-1.png", b"not really a png"))
+        .unwrap();
+
+    // no picture bytes anywhere in the file: only the reference
+    let rows = block_on(f.read_ops(0)).unwrap();
+    assert!(rows.iter().all(|(_, r)| r.payload.len() < 2000));
+    let mine = block_on(f.ops_for_target(&id.to_string(), Some("ScanPath"))).unwrap();
+    assert!(mine[0].1.payload.contains("scans/page-1.png"));
+
+    let rec = f.asset_check("scans/page-1.png").unwrap();
+    assert_eq!(
+        block_on(check_asset(&package, "scans/page-1.png", rec.as_ref())),
+        AssetStatus::Ok
+    );
+    // the file is replaced: changed; the file goes: missing. The cave still loads and keeps the entry.
+    block_on(package.write(&page, b"edited", Expect::Any)).unwrap();
+    assert_eq!(
+        block_on(check_asset(&package, "scans/page-1.png", rec.as_ref())),
+        AssetStatus::Changed
+    );
+    block_on(package.delete(&page, Expect::Any)).unwrap();
+    assert_eq!(
+        block_on(check_asset(&package, "scans/page-1.png", rec.as_ref())),
+        AssetStatus::Missing
+    );
+    let back = block_on(load_document(&f, ActorId(2))).unwrap();
+    assert_eq!(
+        back.entity(id).unwrap().text(Field::ScanPath),
+        "scans/page-1.png"
+    );
+    assert_eq!(back, doc);
+}
+
+/// Replaying the log into an empty engine gives the identical map: the derived scene (adjusted and not) of the
+/// replayed cave equals the original's, byte for byte.
+#[test]
+fn replaying_the_ops_alone_rebuilds_the_same_map() {
+    for name in CAVES {
+        let doc = cave(name);
+        let f = new_file();
+        block_on(save_document(&f, &doc)).unwrap();
+        for through_cache in [false, true] {
+            if through_cache {
+                block_on(update_snapshot(&f)).unwrap();
+            }
+            let back = block_on(load_document(&f, ActorId(9))).unwrap();
+            for adjusted in [false, true] {
+                let a = serde_json::to_string(&cave_scene::build(&doc, adjusted)).unwrap();
+                let b = serde_json::to_string(&cave_scene::build(&back, adjusted)).unwrap();
+                assert!(a.len() > 100, "{name}: a real scene");
+                assert_eq!(a, b, "{name} adjusted={adjusted} cache={through_cache}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_cave_is_stamped_with_the_generator_that_wrote_it() {
+    let f = new_file();
+    assert_eq!(f.generator().unwrap(), None);
+    f.stamp_generator("0.2.0").unwrap();
+    let again = CaveFile::from_bytes(&f.to_bytes().unwrap()).unwrap();
+    assert_eq!(again.generator().unwrap().as_deref(), Some("0.2.0"));
 }
 
 #[test]
@@ -167,23 +261,34 @@ fn two_editors_merge_whatever_order_their_edits_arrive() {
 }
 
 #[test]
-fn compaction_keeps_the_cave_and_only_moves_forward() {
+fn the_snapshot_is_a_cache_until_pruned() {
     for name in CAVES {
         let doc = cave(name);
         let f = new_file();
         block_on(save_document(&f, &doc)).unwrap();
         let head = block_on(f.head()).unwrap();
-        block_on(compact(&f)).unwrap();
-        assert!(
-            block_on(f.read_ops(0)).unwrap().is_empty(),
-            "{name}: rows folded away"
-        );
+        block_on(update_snapshot(&f)).unwrap();
         assert_eq!(block_on(f.snapshot()).unwrap().unwrap().up_to, head);
+        assert_eq!(
+            block_on(f.read_ops(0)).unwrap().len() as u64,
+            head,
+            "{name}: the log is untouched"
+        );
         assert_eq!(
             block_on(load_document(&f, ActorId(2))).unwrap(),
             doc,
             "{name}"
         );
+
+        // dropping the cache loses nothing: the log rebuilds the cave, and the cache can be made again
+        block_on(drop_snapshot(&f)).unwrap();
+        assert!(block_on(f.snapshot()).unwrap().is_none());
+        assert_eq!(
+            block_on(load_document(&f, ActorId(2))).unwrap(),
+            doc,
+            "{name}"
+        );
+        block_on(update_snapshot(&f)).unwrap();
 
         // new edits go after the snapshot and numbering continues
         let mut edited = Document::from_json(&doc.to_json(), ActorId(5)).unwrap();
@@ -203,33 +308,39 @@ fn compaction_keeps_the_cave_and_only_moves_forward() {
             "{name}"
         );
 
-        // compacting again folds the new row; an old snapshot cannot be offered again
-        block_on(compact(&f)).unwrap();
+        // pruning (opt-in) folds the rows away: same cave, no way back to the cache-only state
+        block_on(prune(&f)).unwrap();
+        assert!(block_on(f.read_ops(0)).unwrap().is_empty(), "{name}");
         assert_eq!(
             block_on(load_document(&f, ActorId(2))).unwrap(),
             edited,
             "{name}"
         );
-        let stale = block_on(f.snapshot()).unwrap().unwrap();
-        let back = cave_oplog::Snapshot {
+        assert!(
+            block_on(drop_snapshot(&f)).is_err(),
+            "{name}: the snapshot is the record now"
+        );
+        let old = cave_oplog::Snapshot {
             up_to: 1,
-            payload: stale.payload,
+            payload: "[]".into(),
         };
         assert!(matches!(
-            block_on(f.compact(&back)),
+            block_on(f.put_snapshot(&old)),
             Err(OplogError::SnapshotBackwards { .. })
         ));
-        // compacting with nothing new does nothing
-        block_on(compact(&f)).unwrap();
+        assert!(
+            block_on(f.prune(head + 99)).is_err(),
+            "cannot prune past the snapshot"
+        );
     }
 }
 
 #[test]
-fn a_late_repeat_of_a_folded_op_changes_nothing() {
+fn a_late_repeat_of_a_pruned_op_changes_nothing() {
     let doc = cave("PitfallCave");
     let f = new_file();
     block_on(save_document(&f, &doc)).unwrap();
-    block_on(compact(&f)).unwrap();
+    block_on(prune(&f)).unwrap();
     block_on(append_ops(&f, &doc.snapshot())).unwrap(); // a device syncs its old copy
     assert_eq!(block_on(load_document(&f, ActorId(2))).unwrap(), doc);
 }
@@ -303,12 +414,16 @@ fn a_cave_file_on_disk_keeps_everything_across_reopen() {
         let f = CaveFile::create(&path, "disk-cave").unwrap();
         f.set_meta("name", "Pitfall Cave").unwrap();
         block_on(save_document(&f, &doc)).unwrap();
-        f.put_attachment("scans/a.png", b"png").unwrap();
+        f.record_asset(&AssetCheck::of("scans/a.png", b"png"))
+            .unwrap();
     }
     let f = CaveFile::open(&path).unwrap();
     assert_eq!(f.cave_id(), "disk-cave");
     assert_eq!(f.meta("name").unwrap().as_deref(), Some("Pitfall Cave"));
-    assert_eq!(f.attachment("scans/a.png").unwrap().unwrap(), b"png");
+    assert_eq!(
+        f.asset_check("scans/a.png").unwrap().unwrap(),
+        AssetCheck::of("scans/a.png", b"png")
+    );
     assert_eq!(block_on(load_document(&f, ActorId(2))).unwrap(), doc);
     std::fs::remove_dir_all(&dir).unwrap();
 }

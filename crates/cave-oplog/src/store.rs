@@ -1,10 +1,11 @@
 use crate::error::OplogError;
 use crate::row::OpRow;
 
-/// The folded state of the log up to row `up_to`: the ops of `Document::snapshot()` as a JSON array.
+/// A cache of the folded state of the log up to row `up_to`: the ops of `Document::snapshot()` as a JSON array.
+/// It can always be dropped and rebuilt from the rows; only [`OpStore::prune`] makes it the only copy.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Snapshot {
-    /// Rows with `n <= up_to` are folded into `payload` and gone.
+    /// Rows with `n <= up_to` are folded into `payload`.
     pub up_to: u64,
     /// JSON array of ops.
     pub payload: String,
@@ -29,7 +30,11 @@ pub trait OpStore {
     async fn snapshot(&self) -> Result<Option<Snapshot>, OplogError>;
     /// The highest row number ever used (a compacted row still counts).
     async fn head(&self) -> Result<u64, OplogError>;
-    /// Keeps `snapshot` and deletes rows with `n <= snapshot.up_to`, together or not at all. The snapshot's
-    /// `up_to` must be greater than the one already kept.
-    async fn compact(&self, snapshot: &Snapshot) -> Result<(), OplogError>;
+    /// Keeps `snapshot` as the cache (rows stay). Its `up_to` must be greater than the one already kept.
+    async fn put_snapshot(&self, snapshot: &Snapshot) -> Result<(), OplogError>;
+    /// Forgets the snapshot cache. Nothing is lost while the rows it folded are still there.
+    async fn drop_snapshot(&self) -> Result<(), OplogError>;
+    /// Deletes rows with `n <= up_to`, which must be covered by the snapshot kept: afterwards the snapshot is
+    /// the only record of them (superseded values are gone for good). Together with nothing else, or not at all.
+    async fn prune(&self, up_to: u64) -> Result<(), OplogError>;
 }

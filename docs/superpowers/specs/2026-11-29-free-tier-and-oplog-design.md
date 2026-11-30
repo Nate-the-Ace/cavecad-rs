@@ -115,34 +115,70 @@ the interface, that member features exist.
 
 ## Plan 3 decisions (op-log file format, 2026-11-30)
 
-Recorded while building plan 3; the spec left these open.
+Recorded while building plan 3. Owner's vision (2026-11-30): the cave file is a self-describing SQL database
+that rebuilds the whole map from instructions, like the edit history; scans and symbols are references into a
+package directory, not stored in the database.
 
-- **Two crates.** `cave-oplog` is the wasm32-safe core: the row shape, the encoding of a `cave_doc::Op` into
-  a row, the async `OpStore` trait (like `Store`), an in-memory store, replay, compaction and the schema text.
-  `cave-sqlite` is the native side (rusqlite, bundled SQLite): it implements `OpStore` and holds the
-  `.cavecad` single-file form. SQLite is never linked into the wasm core.
+### What the cave is
+
+- **A cave is a package.** The SQLite file plus the folders beside it, which is the existing cave folder
+  (`cave-folder`, `docs/specs/2026-10-26-new-cave-folder.md`): `<Cave name>/<Cave name>.cavecad`, `scans/`,
+  `survey/`, `images/`, `lidar/`, `surface/`, `documents/`, `trips/`, `exports/`, `backup/`, and the hidden
+  `.cavecad/` cache. No second layout. `cave-folder` already says "nothing in a subfolder is needed to open
+  the cave": that stays true, a missing asset never stops the cave opening. For sharing as one file, the
+  bundle is a zip of the package folder (what Project export already makes); no new bundle format. The
+  old `.cavecad` zip stays readable (`sniff` tells it from SQLite).
+- **The log is the single source of truth.** The file holds: the ordered ops (actor, logical clock), small
+  settings (`meta`), a snapshot cache, and recorded size and hash of referenced files. Nothing derived is
+  stored as truth (adjustment, shaped lines, fills, profile views, rendered imagery); it is regenerated
+  deterministically (seeded randomness). Test: replay the ops alone into an empty document and compare the
+  derived scene, adjusted and not, byte for byte, on Pitfall Cave, Fingerprint Cave, Plumbline Pit, Stairstep.
+- **Parametric.** Authored things are parameters: stations, shots, strokes with widths, a symbol's name,
+  position, rotation and scale, a scan's path and placement (alignment, trim, look). No baked pictures.
+  The current `cave-doc` model already does this (`Kind::Scan` with `ScanPath` + `TripScanAlign`/`TripScanTrim`,
+  `Kind::Symbol` with `SymbolName/At/Rotation/Scale`); moving, scaling or rotating one is a `set` op on its id.
+
+### Assets are references, not bytes
+
+- **No image or symbol bytes in the database.** A scan or symbol is an entry (stable id + reference name +
+  placement settings, all ops). The reference name of a scan is its path inside the package (`scans/p1.png`).
+- **Missing or changed is a condition, not corruption.** `check_asset` returns `Ok`, `Missing`, `Changed`,
+  `BadReference` or `Unreadable`. The entry stays, the map draws a placeholder, the app can name the file.
+  A changed file is still used (and flagged); the user can re-link.
+- **Integrity hash and size: yes, as a check.** `asset_checks(path, size, sha256)` is recorded when a file is
+  added and compared when it is read. It is a disposable cache, never the file's storage, and its absence
+  means "nothing to compare".
+- **Symbols.** A reference is `name` or `name@version`. Lookup order: the package's `symbols/` folder (a
+  caver's own, or a copy kept with the map), then the app's built-in set. A pinned version that is found
+  wins; if only another version exists the result is `VersionMismatch`, never a silent substitution: the
+  map shows a placeholder and offers to use the version found. An unpinned reference (every map made before
+  versions) takes what resolves first. Pinning is for the owner's concern that a library or fill generator
+  change must not silently change old maps; stamping new symbols with `@version` and giving the built-in set
+  versions is app work that follows (the built-in set has no version today).
+- **Generator stamp.** `meta.generator` holds the version of the app that last wrote the cave, so a later
+  app can tell a map was built under older rules (`stamp_generator`). `format_version` (1) is separate: a
+  newer file is refused with a reason.
+- **Legacy import.** `import_legacy(cave.json)` writes the ops. The old zip's `scans/` and `surface/` files
+  are not taken into the database: the caller writes them into the package folder and records them with
+  `record_asset`. Unzipping stays in the web and desktop callers.
+
+### The log
+
+- **Two crates.** `cave-oplog` is the wasm32-safe core: row encoding, the `OpStore` trait, in-memory store,
+  replay, snapshot cache, asset and symbol rules, `SCHEMA_SQL`. `cave-sqlite` is the native rusqlite store and
+  file handling. SQLite is never linked into the wasm core. Package files are read through the existing
+  `cave-store::Store` trait.
 - **One extra column, `field`.** `cave_ops` is `(cave_id, n, actor, clock, kind, field, target_id, payload)`.
-  `kind` is `create`, `remove` or `set`; `field` is the field name for `set` (empty otherwise) and is what makes
-  a replayed op idempotent: `UNIQUE (cave_id, actor, clock, kind, target_id, field)`, appends use
-  `INSERT OR IGNORE`. `payload` is JSON (`{"k": kind}` or `{"v": value}`). A new `Field` (the universal Note
-  property will add one) needs no schema change: a note is a `set` op on the object's stable id, found with
-  `target_id`/`field`.
-- **Integers.** `actor` and `clock` are u64 in the engine; SQLite stores them as the same bits in a signed
-  INTEGER (a reversible cast). They are only ever compared for equality by SQL; order comes from replay.
-- **Snapshot and compaction.** `cave_snapshot(cave_id, up_to, payload)` holds the folded state as the ops of
-  `Document::snapshot()`. Compaction folds rows `n <= up_to` into it and deletes them in one transaction;
-  `up_to` only grows. State is exact after compaction; superseded values are gone (undo history is per
-  session in memory, so nothing the app offers is lost).
-- **File.** A `.cavecad` SQLite file has `meta` (`format_version`, `cave_id`, `app`, `name`), `cave_ops`,
-  `cave_snapshot` and `attachments(path, data)` for scan pages and surface files. `format_version` 1; a newer
-  file is refused with a reason. `cave-sqlite` can open from and write to bytes (SQLite serialize), and tells a
-  SQLite file from the old zip by its magic bytes. Unzipping the old form stays in the callers (web and
-  desktop already do it); they pass `cave.json` and the attachments to `import_legacy`.
-- **Legacy JSON.** The old `cave.json` is the ops array from `sync_snapshot()`. `import_legacy` writes each op as
-  a row; `export_legacy` returns the same array (compared as a set of ops, order is not meaningful).
-- **Browser.** The DDL is a const in `cave-oplog` so SQLite WASM can run the identical schema. Wiring SQLite
-  WASM into the web app, and the OPFS/IndexedDB question, are not part of this step (plan 2 restores the local
-  backend on it).
+  `kind` is `create`, `remove` or `set`; `field` is the field name for a `set`. A unique key on
+  (actor, clock, kind, target_id, field) with `INSERT OR IGNORE` makes appends idempotent.
+- **A note per object is just an op.** The Note property adds a `Field`; its value is a `set` op on the
+  object's stable id (found with `ops_for_target`). No schema change.
+- **Integers.** `actor` and `clock` are u64 in the engine, stored as the same bits in a signed INTEGER.
+- **Snapshot is a cache.** `update_snapshot` folds the log into `cave_snapshot` without touching the rows;
+  `drop_snapshot` forgets it and the log rebuilds the cave. `prune` (opt-in) also deletes the folded rows; after
+  that the snapshot is the record and cannot be dropped. Pruning loses replaced values and history.
+- **Browser.** The DDL is a const so SQLite WASM can open the same file. Wiring it in the web app, and the
+  OPFS/IndexedDB question, are not part of this step (plan 2 restores the local backend on it).
 
 ## Errors and edge cases
 

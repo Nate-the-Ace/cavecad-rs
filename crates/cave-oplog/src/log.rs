@@ -18,13 +18,13 @@ fn snapshot_ops(s: &Snapshot) -> Result<Vec<Op>, OplogError> {
     serde_json::from_str(&s.payload).map_err(|e| OplogError::Decode(format!("snapshot: {e}")))
 }
 
-/// Every op the log holds: the snapshot's, then the rows after it.
+/// Every op the log holds: the snapshot's, then the rows after it (the rows it folded are not repeated).
 pub async fn ops_of<S: OpStore>(store: &S) -> Result<Vec<Op>, OplogError> {
-    let mut ops = match store.snapshot().await? {
-        Some(s) => snapshot_ops(&s)?,
-        None => Vec::new(),
+    let (mut ops, after) = match store.snapshot().await? {
+        Some(s) => (snapshot_ops(&s)?, s.up_to),
+        None => (Vec::new(), 0),
     };
-    for (_, row) in store.read_ops(0).await? {
+    for (_, row) in store.read_ops(after).await? {
         ops.push(decode(&row)?);
     }
     Ok(ops)
@@ -40,34 +40,48 @@ pub async fn load_document<S: OpStore>(store: &S, actor: ActorId) -> Result<Docu
     Ok(doc)
 }
 
-/// Folds every row now in the log into the snapshot and drops them. The cave reads the same after;
-/// values that were already replaced are gone. Does nothing on an empty log.
-pub async fn compact<S: OpStore>(store: &S) -> Result<(), OplogError> {
-    // read the head first: a row added meanwhile has a higher number, so it is kept
+/// Brings the snapshot cache up to the end of the log, so the next load replays little. The rows stay: the log
+/// is untouched and the cache can be dropped. Does nothing when it is already current.
+pub async fn update_snapshot<S: OpStore>(store: &S) -> Result<(), OplogError> {
+    // read the head first: a row added meanwhile has a higher number and is replayed after the snapshot
     let up_to = store.head().await?;
-    let doc = load_rows_up_to(store, up_to).await?;
-    if store.snapshot().await?.is_some_and(|s| s.up_to >= up_to) || up_to == 0 {
+    if up_to == 0 || store.snapshot().await?.is_some_and(|s| s.up_to >= up_to) {
         return Ok(());
     }
-    let payload = crate::ops_to_json(&doc.snapshot());
-    store.compact(&Snapshot { up_to, payload }).await
-}
-
-async fn load_rows_up_to<S: OpStore>(store: &S, up_to: u64) -> Result<Document, OplogError> {
     let mut doc = Document::new(ActorId(0));
-    if let Some(s) = store.snapshot().await? {
-        for op in snapshot_ops(&s)? {
-            doc.apply(&op)
-                .map_err(|e| OplogError::Apply(format!("{e:?}")))?;
+    let after = match store.snapshot().await? {
+        Some(s) => {
+            for op in snapshot_ops(&s)? {
+                doc.apply(&op)
+                    .map_err(|e| OplogError::Apply(format!("{e:?}")))?;
+            }
+            s.up_to
         }
-    }
-    for (n, row) in store.read_ops(0).await? {
+        None => 0,
+    };
+    for (n, row) in store.read_ops(after).await? {
         if n <= up_to {
             doc.apply(&decode(&row)?)
                 .map_err(|e| OplogError::Apply(format!("{e:?}")))?;
         }
     }
-    Ok(doc)
+    let payload = crate::ops_to_json(&doc.snapshot());
+    store.put_snapshot(&Snapshot { up_to, payload }).await
+}
+
+/// Forgets the snapshot cache (the log still rebuilds the cave). Refused once the log has been pruned.
+pub async fn drop_snapshot<S: OpStore>(store: &S) -> Result<(), OplogError> {
+    store.drop_snapshot().await
+}
+
+/// Makes the snapshot current and deletes the rows it folded. The cave reads the same after, but replaced
+/// values and the history of how it got there are gone, and the snapshot is no longer a cache. Opt-in.
+pub async fn prune<S: OpStore>(store: &S) -> Result<(), OplogError> {
+    update_snapshot(store).await?;
+    match store.snapshot().await? {
+        Some(s) => store.prune(s.up_to).await,
+        None => Ok(()),
+    }
 }
 
 #[cfg(test)]
@@ -105,8 +119,20 @@ mod tests {
         assert_eq!(block_on(append_ops(&s, &ops)).unwrap(), 3);
         assert_eq!(block_on(append_ops(&s, &ops)).unwrap(), 0);
         assert_eq!(block_on(load_document(&s, ActorId(2))).unwrap(), d);
-        block_on(compact(&s)).unwrap();
+        block_on(update_snapshot(&s)).unwrap();
+        assert_eq!(
+            block_on(s.read_ops(0)).unwrap().len(),
+            3,
+            "the log is untouched"
+        );
+        block_on(drop_snapshot(&s)).unwrap();
+        assert_eq!(block_on(load_document(&s, ActorId(2))).unwrap(), d);
+        block_on(prune(&s)).unwrap();
         assert!(block_on(s.read_ops(0)).unwrap().is_empty());
+        assert!(
+            block_on(drop_snapshot(&s)).is_err(),
+            "pruned: the snapshot is the record"
+        );
         assert_eq!(block_on(s.head()).unwrap(), 3);
         assert_eq!(block_on(load_document(&s, ActorId(2))).unwrap(), d);
         // the superseded "A1" is gone from the snapshot, the state is not

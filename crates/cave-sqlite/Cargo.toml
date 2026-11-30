@@ -16,3 +16,6 @@ cave-doc = { path = "../cave-doc" }
 cave-id = { path = "../cave-id" }
 cave-fixture = { path = "../cave-fixture" }
 pollster.workspace = true
+cave-scene = { path = "../cave-scene" }
+cave-store = { path = "../cave-store" }
+serde_json = "1"

@@ -1,10 +1,13 @@
-//! A cave as one SQLite file: the native side of the op-log format (`cave-oplog` holds the core).
+//! A cave's SQLite file: the native side of the op-log format (`cave-oplog` holds the core).
 //!
 //! Not part of the browser build: SQLite is linked here, outside the wasm32-safe core. The file holds the
-//! operations (the source of truth), a forward-only snapshot, and the scan pages and other attachments.
+//! operations (the source of truth), a snapshot cache, and the recorded size and hash of each referenced asset.
+//! Scan pages, symbols and other imagery are not in it: they are files in the package folder beside it.
 //! The schema text is `cave_oplog::SCHEMA_SQL`, so the browser's SQLite WASM can open the same file.
 
-use cave_oplog::{FORMAT_VERSION, OpRow, OpStore, OplogError, SCHEMA_SQL, Snapshot};
+use cave_oplog::{
+    AssetCheck, FORMAT_VERSION, META_GENERATOR, OpRow, OpStore, OplogError, SCHEMA_SQL, Snapshot,
+};
 use cave_oplog::{OpKind, ops_from_json, ops_of, ops_to_json};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::Path;
@@ -35,9 +38,6 @@ pub fn sniff(bytes: &[u8]) -> FileKind {
 fn store_err(e: rusqlite::Error) -> OplogError {
     OplogError::Store(e.to_string())
 }
-
-/// A scan page or other file kept in the cave: its path and bytes.
-pub type Attachment = (String, Vec<u8>);
 
 /// One open cave file.
 pub struct CaveFile {
@@ -169,65 +169,57 @@ impl CaveFile {
             .map_err(store_err)
     }
 
-    /// Stores (or replaces) a scan page or other attachment under its path in the cave.
-    pub fn put_attachment(&self, path: &str, data: &[u8]) -> Result<(), OplogError> {
+    /// The version of the app that last wrote this cave (its generator rules), if stamped.
+    pub fn generator(&self) -> Result<Option<String>, OplogError> {
+        self.meta(META_GENERATOR)
+    }
+
+    /// Stamps the cave with the app version writing it now.
+    pub fn stamp_generator(&self, version: &str) -> Result<(), OplogError> {
+        self.set_meta(META_GENERATOR, version)
+    }
+
+    /// Records what a referenced file looked like when it was added (a check, not storage).
+    pub fn record_asset(&self, check: &AssetCheck) -> Result<(), OplogError> {
         self.lock()
             .execute(
-                "INSERT INTO attachments (path, data) VALUES (?1, ?2) ON CONFLICT(path) DO UPDATE SET data=excluded.data",
-                params![path, data],
+                "INSERT INTO asset_checks (path, size, sha256) VALUES (?1, ?2, ?3) ON CONFLICT(path) DO UPDATE SET size=excluded.size, sha256=excluded.sha256",
+                params![check.path, check.size as i64, check.sha256],
             )
             .map(|_| ())
             .map_err(store_err)
     }
 
-    /// An attachment's bytes.
-    pub fn attachment(&self, path: &str) -> Result<Option<Vec<u8>>, OplogError> {
+    /// What was recorded for a reference, if anything.
+    pub fn asset_check(&self, path: &str) -> Result<Option<AssetCheck>, OplogError> {
         self.lock()
-            .query_row("SELECT data FROM attachments WHERE path=?1", [path], |r| {
-                r.get(0)
-            })
+            .query_row(
+                "SELECT path, size, sha256 FROM asset_checks WHERE path=?1",
+                [path],
+                |r| {
+                    Ok(AssetCheck {
+                        path: r.get(0)?,
+                        size: r.get::<_, i64>(1)? as u64,
+                        sha256: r.get(2)?,
+                    })
+                },
+            )
             .optional()
             .map_err(store_err)
     }
 
-    /// Paths of every attachment, sorted.
-    pub fn attachment_paths(&self) -> Result<Vec<String>, OplogError> {
-        let c = self.lock();
-        let mut st = c
-            .prepare("SELECT path FROM attachments ORDER BY path")
-            .map_err(store_err)?;
-        st.query_map([], |r| r.get(0))
-            .map_err(store_err)?
-            .collect::<Result<_, _>>()
-            .map_err(store_err)
-    }
-
-    /// Loads an existing cave in the old form: `cave.json` (the ops) and its attachments (scans, surface files).
-    /// All or nothing: a bad file writes nothing.
-    pub fn import_legacy(
-        &self,
-        cave_json: &str,
-        attachments: &[Attachment],
-    ) -> Result<u64, OplogError> {
+    /// Loads an existing cave in the old form: `cave.json` (the ops). Its scan pages and surface files are not
+    /// taken into the file: the caller writes them into the package folder and records them with
+    /// [`CaveFile::record_asset`]. A bad file writes nothing.
+    pub fn import_legacy(&self, cave_json: &str) -> Result<u64, OplogError> {
         let ops = ops_from_json(cave_json)?;
         let rows: Vec<_> = ops.iter().map(cave_oplog::encode).collect();
-        let added = self.append_sync(&rows)?;
-        for (path, data) in attachments {
-            self.put_attachment(path, data)?;
-        }
-        Ok(added)
+        self.append_sync(&rows)
     }
 
-    /// The cave in the old form: the ops as `cave.json` text and the attachments.
-    pub fn export_legacy(&self) -> Result<(String, Vec<Attachment>), OplogError> {
-        let ops = block_on(ops_of(self))?;
-        let mut atts = Vec::new();
-        for p in self.attachment_paths()? {
-            if let Some(d) = self.attachment(&p)? {
-                atts.push((p, d));
-            }
-        }
-        Ok((ops_to_json(&ops), atts))
+    /// The cave in the old form: the ops as `cave.json` text.
+    pub fn export_legacy(&self) -> Result<String, OplogError> {
+        Ok(ops_to_json(&block_on(ops_of(self))?))
     }
 }
 
@@ -369,7 +361,7 @@ impl OpStore for CaveFile {
         .map_err(store_err)
     }
 
-    async fn compact(&self, snapshot: &Snapshot) -> Result<(), OplogError> {
+    async fn put_snapshot(&self, snapshot: &Snapshot) -> Result<(), OplogError> {
         let mut c = self.lock();
         let tx = c.transaction().map_err(store_err)?;
         let have: Option<i64> = tx
@@ -393,9 +385,51 @@ impl OpStore for CaveFile {
             params![self.cave_id, snapshot.up_to as i64, snapshot.payload],
         )
         .map_err(store_err)?;
+        tx.commit().map_err(store_err)
+    }
+
+    async fn drop_snapshot(&self) -> Result<(), OplogError> {
+        let c = self.lock();
+        // the log was pruned when rows were numbered but the first is gone
+        let pruned: bool = c
+            .query_row(
+                "SELECT (SELECT count(*) FROM cave_ops WHERE cave_id=?1 AND n=1) = 0 AND (SELECT count(*) FROM cave_snapshot WHERE cave_id=?1 AND up_to>0) > 0",
+                [&self.cave_id],
+                |r| r.get(0),
+            )
+            .map_err(store_err)?;
+        if pruned {
+            return Err(OplogError::Store(
+                "the log was pruned; its snapshot is the only record".into(),
+            ));
+        }
+        c.execute(
+            "DELETE FROM cave_snapshot WHERE cave_id=?1",
+            [&self.cave_id],
+        )
+        .map(|_| ())
+        .map_err(store_err)
+    }
+
+    async fn prune(&self, up_to: u64) -> Result<(), OplogError> {
+        let mut c = self.lock();
+        let tx = c.transaction().map_err(store_err)?;
+        let have: Option<i64> = tx
+            .query_row(
+                "SELECT up_to FROM cave_snapshot WHERE cave_id=?1",
+                [&self.cave_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(store_err)?;
+        if have.is_none_or(|h| (h as u64) < up_to) {
+            return Err(OplogError::Store(
+                "rows can only be pruned up to the snapshot".into(),
+            ));
+        }
         tx.execute(
             "DELETE FROM cave_ops WHERE cave_id=?1 AND n<=?2",
-            params![self.cave_id, snapshot.up_to as i64],
+            params![self.cave_id, up_to as i64],
         )
         .map_err(store_err)?;
         tx.commit().map_err(store_err)
