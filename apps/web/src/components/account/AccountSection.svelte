@@ -1,8 +1,9 @@
 <script lang="ts">
   // Account: who you are signed in as, the name and colour others see in live sessions, and Sign out.
-  import { account, saveProfile, signOut } from '../../lib/account.svelte';
+  import { account, saveProfile, signOut, startSignIn } from '../../lib/account.svelte';
   import { COLORS } from '../../lib/me.svelte';
   import { flush } from '../../lib/shelf.svelte';
+  import { requestInviteUi } from '../../lib/request-invite.svelte';
   import DownloadsPanel from './DownloadsPanel.svelte';
   import { isDesktop } from '../../lib/desktop';
   import { isTestBuild, setUpdateChannel, updateChannel } from '../../lib/desktop-update.svelte';
@@ -58,6 +59,14 @@
     {#if error}<p class="hint bad">{error}</p>{/if}
   </div>
   {#if showDownloads}<DownloadsPanel onclose={() => (showDownloads = false)} />{/if}
+{:else if account.phase === 'anonymous'}
+  <div class="pane">
+    {#if account.expired}<p class="hint">Your sign-in expired. Your caves on this device are kept.</p>{/if}
+    <div class="row">
+      <button class="btn" onclick={startSignIn}>Sign in</button>
+      <button class="btn" onclick={() => requestInviteUi.show()}>Request invite</button>
+    </div>
+  </div>
 {/if}
 
 <style>

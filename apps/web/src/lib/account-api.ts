@@ -18,6 +18,7 @@ export type MeResult =
   | { kind: 'removed'; email: string; via?: 'tailnet' }
   | { kind: 'signed-out' }
   | { kind: 'offline' };
+export type InviteRequest = { id: string; email: string; note: string; createdAt: number };
 export type InviteMade = { invite: Invite; link: string; emailed: boolean };
 
 /** A refusal from the server, with its code (`not-admin`, `self`, `last-admin`, `already-member`, ...). */
@@ -110,6 +111,15 @@ export function accountApi(c: ApiConfig) {
     cancel: (id: string) => call<{ ok: true }>('DELETE', `/api/admin/invites/${encodeURIComponent(id)}`),
     setSignups: (signups: 'invite' | 'open') => call<{ signups: string }>('PUT', '/api/admin/settings/signups', { signups }),
     storage: () => call<StorageReport>('GET', '/api/admin/storage'),
+    /** Asks for an invite. Works with no sign-in; the answer is the same whether or not anything was stored. */
+    async requestInvite(email: string, note: string): Promise<void> {
+      const res = await send('/api/invite-requests', () => ({ method: 'POST', headers: { ...headers(), 'Content-Type': 'application/json' }, body: JSON.stringify({ email, note }) }));
+      if (res.status === 400) throw new AccountError('bad-email', 400);
+      if (!res.ok) throw new AccountError('error', res.status);
+    },
+    inviteRequests: async () => (await call<{ requests: InviteRequest[] }>('GET', '/api/admin/invite-requests')).requests,
+    approveRequest: (id: string) => call<InviteMade>('POST', `/api/admin/invite-requests/${encodeURIComponent(id)}/approve`),
+    dismissRequest: (id: string) => call<{ ok: true }>('POST', `/api/admin/invite-requests/${encodeURIComponent(id)}/dismiss`),
   };
 }
 export type AccountApi = ReturnType<typeof accountApi>;

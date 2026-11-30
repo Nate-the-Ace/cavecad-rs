@@ -103,6 +103,23 @@ const memberBody = { status: 'member', member: { id: 'm1', email: 'a@example.com
   ok(seen.length === 2 && seen.every((i) => i.credentials === 'same-origin'), 'every request sends same-origin credentials only');
 }
 {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const stub = accountApi({
+    base: '',
+    fetch: (async (url: string, init?: RequestInit) => {
+      calls.push({ url: String(url), init });
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      return body.email === 'nope' ? json(400, { error: 'bad-email' }) : json(200, { ok: true });
+    }) as unknown as typeof fetch,
+  });
+  await stub.requestInvite('rick@example.com', 'caver');
+  ok(calls[0].url.endsWith('/api/invite-requests') && calls[0].init?.method === 'POST', 'Request invite posts to /api/invite-requests');
+  ok(JSON.parse(String(calls[0].init?.body)).email === 'rick@example.com', 'Request invite sends the address');
+  let code = '';
+  await stub.requestInvite('nope', '').catch((e) => (code = e.code ?? e.message));
+  ok(code === 'bad-email', 'a bad address is reported as bad-email');
+}
+{
   let token = 'OLD';
   let refreshed = 0;
   const auths: string[] = [];

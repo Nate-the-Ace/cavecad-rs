@@ -35,6 +35,7 @@
   import { autosaveSoon, flush, loadShelf, shelf } from './lib/shelf.svelte';
   import { checkRemembered } from './lib/scans.svelte';
   import AccountGate from './components/account/AccountGate.svelte';
+  import RequestInvite from './components/account/RequestInvite.svelte';
   import { account, handleAuthLink, startAccount } from './lib/account.svelte';
   import { startRooms } from './lib/room.svelte';
   import { runShot, shotPanel } from './lib/handbook-shot';
@@ -296,6 +297,7 @@
 </div>
 {#if whatsNew}<WhatsNew changes={whatsNew} onclose={() => (whatsNew = null)} />{/if}
 <AccountGate />
+<RequestInvite />
 
 <style>
   .shell { display: flex; flex-direction: column; height: 100%; }
