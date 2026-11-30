@@ -27,6 +27,31 @@ export interface ShelfRecord {
 
 const DB = 'cavecad-shelf';
 const STARTUP_KEY = 'cavecad.shelf.startup';
+/**
+ * The favourite caves, by their room on the server, kept with the account (account-sync.svelte.ts) so every device shows
+ * the same stars: a JSON list of room ids. Absent until this device has had one (an absent list never clears another's).
+ */
+export const FAVORITE_ROOMS_KEY = 'cavecad.caveFavorites';
+
+/** The kept list of favourite rooms, or null when this device has none yet. */
+export function readFavoriteRooms(): string[] | null {
+  try {
+    const t = localStorage.getItem(FAVORITE_ROOMS_KEY);
+    const v = t ? (JSON.parse(t) as unknown) : null;
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : null;
+  } catch {
+    return null;
+  }
+}
+function keepFavoriteRooms(list: string[]) {
+  const sortedList = [...new Set(list)].sort();
+  shelf.favoriteRooms = sortedList;
+  try {
+    localStorage.setItem(FAVORITE_ROOMS_KEY, JSON.stringify(sortedList));
+  } catch {
+    /* storage unavailable */
+  }
+}
 
 function startupSetting(): boolean {
   try {
@@ -48,6 +73,8 @@ export const shelf = $state({
   startup: startupSetting(),
   /** Why the last save failed, or ''. */
   problem: '',
+  /** The favourite caves by server room (kept with the account): also starred under "On your other devices". */
+  favoriteRooms: (readFavoriteRooms() ?? []) as string[],
   /** When the open cave was last stored (ms), or 0. */
   storedAt: 0,
 });
@@ -94,6 +121,31 @@ export async function loadShelf() {
   } catch {
     shelf.records = [];
   }
+  // the first time on this device: its own starred caves (those on the server) start the list; afterwards the list rules
+  const kept = readFavoriteRooms();
+  if (kept === null) {
+    const mine = shelf.records.filter((r) => r.favorite && r.roomId).map((r) => r.roomId!);
+    if (mine.length) keepFavoriteRooms(mine);
+  } else await applyFavoriteRooms();
+}
+
+/**
+ * Brings the stars on this device's caves in line with the account's list (call when the list arrives). Only caves that are
+ * on the server follow it; a cave kept only here keeps its own star.
+ */
+export async function applyFavoriteRooms(): Promise<void> {
+  const fav = new Set(readFavoriteRooms() ?? []);
+  shelf.favoriteRooms = [...fav].sort();
+  const changed: ShelfRecord[] = [];
+  const next = shelf.records.map((r) => {
+    if (!r.roomId || r.favorite === fav.has(r.roomId)) return r;
+    const n = { ...r, favorite: fav.has(r.roomId) };
+    changed.push(n);
+    return n;
+  });
+  if (!changed.length) return;
+  shelf.records = sorted(next);
+  for (const n of changed) await put(n, null).catch(() => {});
 }
 
 /** Favourites first, then the most recently used. */
@@ -141,7 +193,8 @@ export async function storeOpenCave(source = ''): Promise<boolean> {
     id: existing?.id ?? newId(),
     name: summary.name,
     source: existing?.source || source,
-    favorite: existing?.favorite ?? false,
+    // a cave first kept here from the server takes its star from the account's list
+    favorite: existing?.favorite ?? (!!engine.roomId() && shelf.favoriteRooms.includes(engine.roomId())),
     updated: Date.now(),
     summary,
     roomId: engine.roomId(),
@@ -256,6 +309,16 @@ export async function setFavorite(id: string, on: boolean) {
     return;
   }
   shelf.records = sorted(shelf.records.map((r) => (r.id === id ? next : r)));
+  // a cave on the server: the account's list follows, so the star shows on every device
+  if (rec.roomId) setFavoriteRoom(rec.roomId, on);
+}
+
+/** Marks a cave on the server favourite or not, by its room (also for one this device does not keep yet). */
+export function setFavoriteRoom(roomId: string, on: boolean) {
+  const now = new Set(shelf.favoriteRooms);
+  if (on) now.add(roomId);
+  else now.delete(roomId);
+  keepFavoriteRooms([...now]);
 }
 
 /** Keeps a summary for a record that has none (read once from its file, then remembered). */

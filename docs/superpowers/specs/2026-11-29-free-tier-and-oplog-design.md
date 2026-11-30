@@ -39,8 +39,9 @@ imported/exported format.
 - `account.phase` gains `anonymous`. It is the start state when there is no valid session; `signed-out`
   stays for a session that expired.
 - `lib/gates.ts` drops the login gate for free use; the cave gate (pick or start a cave) stays.
-- A "Sign in for server storage and classrooms" button opens the existing sign-in. Not-invited and removed
-  pages still apply to people who try to sign in without an invite.
+- A plain "Sign in" link (no mention of what it unlocks) opens the existing sign-in, in the account menu
+  only. Not-invited and removed pages still apply to people who try to sign in without an invite; they say
+  only that the address has no access, and never describe member features.
 - The server API stays closed to anonymous callers except the watcher path (section 4).
 
 ### 2. Cave storage: one interface, two backends
@@ -77,9 +78,24 @@ imported/exported format.
 - The link expires (default 12 hours) and can be revoked. The server caps watchers per room and
   rate-limits joins per IP.
 
-### 5. What free users see
+### 5. What free users see: member features are invisible
 
-- Rooms, Classroom, Move to server and Admin are hidden; the sign-in button is the one way in.
+Standing rule (Nathan, 2026-11-29): no paywall teasers. A free user must not see, or be able to tell from
+the interface, that member features exist.
+
+- **Not rendered, not greyed out.** Rooms, Classroom, Live group, Move to server, Admin, server-storage
+  settings, member-only ribbon buttons, shelf badges and menu items are absent from the DOM, not disabled,
+  hidden by CSS, or shown with a lock or "upgrade" label.
+- **One gate, in code.** A single capability check (`can('server')`, `can('rooms')`, ...) in one module
+  decides every member-only item; panels and ribbon entries register behind it. The check is true only for
+  a signed-in member, so a new feature added later is hidden by default.
+- **Everything else too:** Handbook pages, search results, command lists, tooltips, onboarding, empty
+  states, error messages and the Cave Shelf's wording do not mention member features to free users.
+  The Handbook filters member-only pages out of its index.
+- **Saved layouts** that name a member-only panel drop it silently on a free session.
+- **Only exception:** the plain "Sign in" link in the account menu (section 1), and the watcher join page a
+  classroom link opens, which shows only what a watcher can do.
+- Hiding is for tidiness; the server still refuses every member call from a non-member.
 - Scans live in the local store; they upload with the cave on Move to server.
 - Phone and desktop apps get the same local mode; the phone's login gate goes away for free use.
 
@@ -100,6 +116,9 @@ imported/exported format.
   per-room and per-IP limits hold. Migration test: old blob history converts and replays identically.
 - Existing `tests/gates.check.ts`, `account.check.ts` and `roomclient.check.ts` updated for the anonymous
   phase; a new check for the local backend and for Move to server (interrupt and resume).
+- Invisibility check: with an anonymous session, walk the registries (panels, ribbon, commands, settings,
+  Handbook index, shelf menus) and assert no member-only entry is present; a test fails when a new feature
+  is registered without the capability check.
 - Checks before commit as in `CLAUDE.md`.
 
 ## Rollout order
