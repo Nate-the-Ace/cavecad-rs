@@ -1,17 +1,22 @@
 <script lang="ts">
   // The Handbook, read like a wiki: contents and search beside the page when the panel is wide, one pane at a
   // time when it is narrow. Pages ship with the app (spec 2026-11-09-handbook-design.md); nothing here edits them.
-  import { catalog, shotUrl } from '../handbook/bundle';
+  import { shotUrl, visibleCatalog } from '../handbook/bundle';
+  import { account } from '../lib/account.svelte';
+  import { capabilitiesFor } from '../lib/capabilities';
   import { renderMarkdown } from '../handbook/markdown';
   import { goBack, goForward, goTo, handbook } from '../lib/handbook.svelte';
 
+  // pages and passages for members are not in the catalog a free user reads: not in the list, the search or a link
+  const catalog = $derived(visibleCatalog(capabilitiesFor(account.phase, account.member?.role)));
+  const member = $derived(capabilitiesFor(account.phase, account.member?.role).has('server'));
   let width = $state(0);
   let query = $state('');
   let showList = $state(false);
   const wide = $derived(width >= 640);
   const page = $derived(catalog.byId(handbook.page) ?? catalog.pages[0]);
   const html = $derived(
-    page ? renderMarkdown(page.text, (kind, t) => (kind === 'link' ? (catalog.byId(t)?.text ? `#hb:${t}` : null) : shotUrl(t))) : '',
+    page ? renderMarkdown(page.text, (kind, t) => (kind === 'link' ? (catalog.byId(t)?.text ? `#hb:${t}` : null) : shotUrl(t)), member) : '',
   );
   const found = $derived(catalog.search(query));
 

@@ -8,6 +8,7 @@
   import { settingsSectionsFor } from '../lib/settings-sections';
   import { snapshotPage } from '../lib/snapshot';
   import { KIND_LABEL, buildReport, download, logText, send, type FeedbackKind } from '../lib/feedback';
+  import { can } from '../lib/can.svelte';
   import { account, saveProfile } from '../lib/account.svelte';
   import AccountSection from './account/AccountSection.svelte';
   import AdminSection from './account/AdminSection.svelte';
@@ -18,7 +19,7 @@
 
   let open = $state(false);
   let tab = $state<'account' | 'options' | 'feedback' | 'admin'>('account');
-  const isAdmin = $derived(account.member?.role === 'admin');
+  const isAdmin = $derived(can('admin'));
   // Drives is left out of this release: connecting cloud drives comes later (DrivesSection.svelte is kept for it).
   const SECTIONS = [['account', 'Account'], ['options', 'Options'], ['feedback', 'Feedback']] as const;
   let root: HTMLDivElement;

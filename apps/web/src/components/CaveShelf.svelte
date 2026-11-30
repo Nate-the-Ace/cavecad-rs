@@ -8,6 +8,7 @@
   // `embedded` (the phone's Caves tab) draws the same shelf inline, filling its parent: no veil, no Close or Start
   // empty, Escape only cancels a removal, and no startup checkbox (the phone always starts here until a cave is open).
   import { untrack } from 'svelte';
+  import { can } from '../lib/can.svelte';
   import { Copy, EllipsisVertical, Star, X } from '@lucide/svelte';
   import { cave } from '../lib/cave.svelte';
   import { DEMOS } from '../lib/demos';
@@ -65,7 +66,7 @@
   const record = $derived(shelf.records.find((r) => r.id === picked) ?? null);
   const sample = $derived(picked.startsWith('sample:') ? (DEMOS.find((d) => `sample:${d.id}` === picked) ?? null) : null);
   /** A cave on the server this browser does not keep yet. */
-  const remote = $derived(picked.startsWith('server:') ? (serverCaves.list.find((c) => `server:${c.id}` === picked) ?? null) : null);
+  const remote = $derived(can('server') && picked.startsWith('server:') ? (serverCaves.list.find((c) => `server:${c.id}` === picked) ?? null) : null);
   const remoteShown = $derived(serverCaves.list.filter((c) => (c.name ?? '').toLowerCase().includes(search.trim().toLowerCase()) || (!c.name && !search.trim())));
   /** A cave on the server starred on any device (the account's list). */
   const starred = (roomId: string) => shelf.favoriteRooms.includes(roomId);
@@ -340,7 +341,7 @@
           {:else}
             <p class="none">{shelf.records.length ? 'No cave matches.' : 'No caves yet. Start one, or bring one in from a file.'}</p>
           {/each}
-          {#if remoteShared.length}
+          {#if can('server') && remoteShared.length}
             <div class="group" title="Caves of other members that you are a guest of">Shared with you</div>
             {#each remoteShared as c (c.id)}
               <div class="caverow" role="none">
@@ -352,7 +353,7 @@
               </div>
             {/each}
           {/if}
-          {#if remoteMine.length}
+          {#if can('server') && remoteMine.length}
             <div class="group" title="Caves you keep on the CaveCAD server that this computer does not have yet">On your other devices</div>
             {#each remoteMine as c (c.id)}
               <div class="caverow" role="none">

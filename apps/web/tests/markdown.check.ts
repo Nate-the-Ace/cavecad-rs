@@ -19,6 +19,16 @@ for (const [md, want] of cases) {
   const got = renderMarkdown(md, resolve);
   if (got !== want) { bad++; console.log('FAIL', JSON.stringify(md), '\n got ', got, '\n want', want); }
 }
+// :::member blocks: dropped unless the reader is a member, and a list carries on across the gap
+const memberMd = '- a\n:::member\n- secret\n:::\n- b\n\n:::member\nOnly for members.\n:::\n\nEnd';
+for (const [member, want] of [
+  [false, '<ul><li>a</li><li>b</li></ul><p>End</p>'],
+  [true, '<ul><li>a</li><li>secret</li><li>b</li></ul><p>Only for members.</p><p>End</p>'],
+] as [boolean, string][]) {
+  const got = renderMarkdown(memberMd, resolve, member);
+  if (got !== want) { bad++; console.log('FAIL member', member, '\n got ', got, '\n want', want); }
+}
+if (renderMarkdown(memberMd, resolve) !== '<ul><li>a</li><li>b</li></ul><p>End</p>') { bad++; console.log('FAIL member default must drop the block'); }
 // whatever the resolver answers is escaped into the attribute
 const nasty = (kind: 'link' | 'image') => (kind === 'link' ? '#x" onclick="alert(1)' : '/a.png"><script>');
 for (const [md, want] of [

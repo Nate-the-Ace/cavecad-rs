@@ -1,11 +1,13 @@
 # Caves: opening, starting and surface data
 
-The Caves window lists your caves, the samples and the caves on your other devices; **New** starts a cave; **Surface Data** brings in what lies above it.
+The Caves window lists your caves and the samples; **New** starts a cave; **Surface Data** brings in what lies above it.
 
 ## The Caves window
 
 - A cave **kept in this browser** lives only in this browser until you give it a folder (Home → Folder). Chrome, Edge and the desktop app can make the folder for you.
+:::member
 - A cave **on the CaveCAD server, from one of your other devices** is not on this computer yet. Open it to bring it onto this computer; it stays in step with your other devices.
+:::
 - A **sample cave** is there to look around. Your first change makes it your own copy, kept in this browser; the sample stays as it is.
 
 ## Starting a new cave

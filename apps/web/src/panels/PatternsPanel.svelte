@@ -313,13 +313,14 @@
         <div class="group">In this cave</div>
         {#each mineHere as it (it.name)}{@render entry(it, undefined, it.name)}{/each}
       {/if}
-      <div class="group">My library</div>
-      {#if !signedIn}
-        <p class="note">Sign in to keep a library.</p>
-      {:else if !libraryOnly.length}
-        <p class="note">{library.loaded ? 'Empty.' : 'Reading your library…'}</p>
-      {:else}
-        {#each libraryOnly as li (li.name)}{@render entry({ ...(li.def as object), name: li.name } as LineDef | FillDef | Motif, 'library', `${li.name}: in your library`)}{/each}
+      <!-- the library is a member feature: for a free user the whole group is absent, not just empty -->
+      {#if signedIn}
+        <div class="group">My library</div>
+        {#if !libraryOnly.length}
+          <p class="note">{library.loaded ? 'Empty.' : 'Reading your library…'}</p>
+        {:else}
+          {#each libraryOnly as li (li.name)}{@render entry({ ...(li.def as object), name: li.name } as LineDef | FillDef | Motif, 'library', `${li.name}: in your library`)}{/each}
+        {/if}
       {/if}
       {#if builtin.length}
         <div class="group">Comes with CaveCAD</div>
@@ -330,7 +331,7 @@
       {/if}
     </div>
     <div class="edit">
-      {#if library.incoming}
+      {#if signedIn && library.incoming}
         <div class="incoming" role="status">
           <span><b>{library.incoming.from}</b> shared {library.incoming.items.length} pattern{library.incoming.items.length === 1 ? '' : 's'} with you: {library.incoming.items.map((i) => i.name).join(', ')}.</span>
           <button class="primary" onclick={takeShare}>Add to my library</button>

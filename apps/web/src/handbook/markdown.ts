@@ -5,6 +5,23 @@
 
 export type Resolve = (kind: 'link' | 'image', target: string) => string | null;
 
+/**
+ * Handles `:::member` ... `:::` blocks (each marker alone on its line): text for members only. With `member` false the
+ * block is dropped whole, so a free user's Handbook never mentions a member feature; with it true only the two marker
+ * lines go. The pages stay plain Markdown to read in an editor.
+ */
+export function memberBlocks(md: string, member: boolean): string {
+  const out: string[] = [];
+  let inside = false;
+  for (const line of md.replace(/\r\n?/g, '\n').split('\n')) {
+    const t = line.trim();
+    if (!inside && t === ':::member') inside = true;
+    else if (inside && t === ':::') inside = false;
+    else if (!inside || member) out.push(line);
+  }
+  return out.join('\n');
+}
+
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 function inline(text: string, resolve: Resolve): string {
@@ -28,8 +45,9 @@ function inline(text: string, resolve: Resolve): string {
 
 const cells = (row: string) => row.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
 
-export function renderMarkdown(md: string, resolve: Resolve): string {
-  const lines = md.replace(/\r\n?/g, '\n').split('\n');
+/** `member` says whether `:::member` blocks show (they are dropped by default). */
+export function renderMarkdown(md: string, resolve: Resolve, member = false): string {
+  const lines = memberBlocks(md, member).split('\n');
   const out: string[] = [];
   let i = 0;
   while (i < lines.length) {

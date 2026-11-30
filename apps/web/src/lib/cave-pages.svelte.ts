@@ -3,6 +3,7 @@
 // known by its path (the path trips link it by) and fetched the first time something shows it; this browser keeps
 // a copy of each page it fetched, by its SHA-256, so it is fetched once.
 import { engine } from './engine';
+import { can } from './can.svelte';
 import { isSampleCave, room, serverAccess, signedIn } from './room.svelte';
 import { cave as openCave } from './cave.svelte';
 import type { ServerAccess } from './room-client';
@@ -29,7 +30,8 @@ export const pages = $state({
 /** Why pages cannot be added to the open cave right now, or '' when they can. */
 export function cannotAdd(): string {
   if (!openCave.hasCave) return 'Open or start a cave first: scans are kept with a cave.';
-  if (!signedIn()) return 'Sign in to add scans: they are kept with the cave on the CaveCAD server.';
+  // For a free user the sentence must not name the server or an account (member features): see can.svelte.ts
+  if (!signedIn()) return can('server') ? 'Sign in to add scans: they are kept with the cave on the CaveCAD server.' : 'Scans cannot be added to this cave here.';
   if (isSampleCave()) return 'Sample caves can’t keep scans. Start or open your own cave, then add them.';
   if (room.role === 'watcher') return 'You can look at this cave’s scans but not add them.';
   if (room.status === 'error') return 'This cave is not syncing, so scans cannot be added to it now.';

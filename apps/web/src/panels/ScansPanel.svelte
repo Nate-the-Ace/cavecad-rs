@@ -16,6 +16,7 @@
   import { addFiles, addScans, align, dropItems, trimming, checkRemembered, have, forgetPage, notUploaded, refreshCavePages, revealReal, realRoot, setRealRoot, reopenRemembered, scans, select, setFolders, toggleFolder, uploadLocal } from '../lib/scans.svelte';
   import { pages, removePage } from '../lib/cave-pages.svelte';
   import { room } from '../lib/room.svelte';
+  import { can } from '../lib/can.svelte';
   import { showPanel } from '../lib/workspace.svelte';
   import { isDesktop } from '../lib/desktop';
   import { cleanRoot, copyPathHint, fullPath, osOf, revealHint, revealLabel } from '../lib/scan-location';
@@ -389,7 +390,7 @@
   async function removeFromCave(path: string) {
     menu = null;
     const name = path.slice(path.lastIndexOf('/') + 1);
-    if (!window.confirm(`Remove “${name}” from the cave? It goes for everyone the cave is shared with and from your other devices. A trip linked to it keeps the link but shows nothing.`)) return;
+    if (!window.confirm(`Remove “${name}” from the cave? ${can('server') ? 'It goes for everyone the cave is shared with and from your other devices. ' : ''}A trip linked to it keeps the link but shows nothing.`)) return;
     scans.message = await removePage(path);
     if (!scans.message) forgetPage(path);
     await refreshCavePages();
@@ -485,7 +486,7 @@
 <div class="panel" class:over role="region" aria-label="Scans" tabindex="-1" onkeydown={onKey} ondragover={(e) => { e.preventDefault(); over = true; }} ondragleave={() => (over = false)} ondrop={drop}>
   <div class="bar">
     <PanelUndo scope="scans" label="in the scans" />
-    <button onclick={open} disabled={room.role === 'watcher'} title="Add scan pages (pictures or PDFs, or a whole folder of them) to this cave. They are kept with the cave on the CaveCAD server, so your other devices and anyone you share it with see them too. You can also drop them here."><ImagePlus size={14} /> Add scans…</button>
+    <button onclick={open} disabled={room.role === 'watcher'} title={`Add scan pages (pictures or PDFs, or a whole folder of them) to this cave. ${can('server') ? 'They are kept with the cave on the CaveCAD server, so your other devices and anyone you share it with see them too. ' : ''}You can also drop them here.`}><ImagePlus size={14} /> Add scans…</button>
     {#if scans.remembered}<button onclick={reopenRemembered} title="Read the folder you used last time again">Reopen “{scans.remembered}”</button>{/if}
     <label>Trip
       <select value={cave.trip} aria-label="Trip" onchange={(e) => (cave.trip = e.currentTarget.value)}>
@@ -621,7 +622,7 @@
       {#if pages.total}<div class="kept" role="status">Uploading scans: {pages.sent} of {pages.total}</div>{/if}
       {#if pages.problem}<div class="kept err" role="alert">{pages.problem}</div>{/if}
       {#if localOnly.length && room.role !== 'watcher'}
-        <div class="kept" title="These pages were read from a folder on this computer and are not kept with the cave yet, so your other devices and people you share the cave with do not see them.">
+        <div class="kept" title={can('server') ? 'These pages were read from a folder on this computer and are not kept with the cave yet, so your other devices and people you share the cave with do not see them.' : undefined}>
           {localOnly.length} page{localOnly.length === 1 ? ' is' : 's are'} only on this computer.
           <button class="link" onclick={() => void uploadLocal()} disabled={!!pages.total}>Keep {localOnly.length === 1 ? 'it' : 'them'} with the cave</button>
         </div>

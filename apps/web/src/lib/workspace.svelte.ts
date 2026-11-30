@@ -24,6 +24,8 @@ import PatternsPanel from '../panels/PatternsPanel.svelte';
 import RoomsPanel from '../panels/RoomsPanel.svelte';
 import HandbookPanel from '../panels/HandbookPanel.svelte';
 import { showInstruments } from './features';
+import { capabilitiesFor, panelAllowed } from './capabilities';
+import { account } from './account.svelte';
 import { phone, showPhoneTab } from './phone.svelte';
 
 const LAYOUT_KEY = 'cavecad.layout.v1';
@@ -87,12 +89,16 @@ function defaultLayout(a: DockviewApi) {
   a.panels.find((p) => p.id === 'profile')?.api.setActive();
 }
 
+/** Whether the person may have this panel (member panels are for members only). */
+const allowed = (id: string) => panelAllowed(id, capabilitiesFor(account.phase, account.member?.role));
+
 function restore(a: DockviewApi): boolean {
   try {
     const saved = localStorage.getItem(LAYOUT_KEY);
     if (!saved) return false;
     a.fromJSON(JSON.parse(saved));
-    return a.panels.length > 0 && a.panels.every((p) => p.id in PANELS);
+    // A remembered layout naming a panel this person may not have is stale and dropped: this keeps member panels from reappearing for a free user.
+    return a.panels.length > 0 && a.panels.every((p) => p.id in PANELS && allowed(p.id));
   } catch {
     return false;
   }
@@ -220,7 +226,7 @@ export function initWorkspace(el: HTMLElement, help?: ConstructorParameters<type
   // Saved layouts read the arrangement from this dock and put one back into it.
   setLayoutHost({
     capture: () => a.toJSON(),
-    has: (id) => id in PANELS,
+    has: (id) => id in PANELS && allowed(id), // a saved layout naming a member panel does not fit a free user's version
     apply: (layout) => {
       const before = a.toJSON();
       try {
@@ -306,6 +312,7 @@ export function togglePanel(id: string) {
 
 /** Brings a panel to the front, opening it first if it is closed. */
 export function showPanel(id: string) {
+  if (!allowed(id)) return; // member-only panels never open for a free user
   if (phone.on && showPhoneTab(id)) return; // the phone shows one panel at a time
   if (!api) return;
   const existing = api.getPanel(id);
