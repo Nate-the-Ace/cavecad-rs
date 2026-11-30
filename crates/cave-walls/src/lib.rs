@@ -24,5 +24,5 @@ pub use axes::{
     normalize_az, passage_azimuth_at, plan_bearing, relative_bearing, stations_axes,
 };
 pub use points::{Side, has_plan_evidence, side_open, station_wall_points, tick_azimuth, tick_end};
-pub use runs::{Run, WallInput, Walls, wall_runs};
+pub use runs::{LrudTick, Run, TickSide, WallInput, Walls, lrud_ticks, wall_runs};
 pub use shell::outer_shell;

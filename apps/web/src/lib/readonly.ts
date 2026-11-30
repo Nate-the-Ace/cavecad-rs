@@ -86,6 +86,7 @@ export const WRITES: readonly string[] = [
   'redo',
   'fixHoppedLines',
   'reanchorLine',
+  'reattachLine',
   'deleteHiddenDrawings',
   'scanKeepMatches',
 ];

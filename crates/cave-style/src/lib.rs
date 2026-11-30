@@ -551,6 +551,16 @@ pub const PALETTE: &[Style] = &[
         "CAVE-PASSAGE-WALLS",
     ),
     s(
+        "lrud",
+        "LRUD (from survey)",
+        Passage,
+        1.0,
+        Dashed,
+        0.4,
+        0.2,
+        "CAVE-LRUD",
+    ),
+    s(
         "station",
         "Station",
         Station,

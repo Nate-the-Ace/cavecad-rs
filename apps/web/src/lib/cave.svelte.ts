@@ -30,14 +30,14 @@ function savedOptions(): Record<string, number | boolean> {
 
 const SECTIONS_KEY = 'cavecad.sections';
 
-function savedSections(): { map: boolean; profile: boolean; profileSketches: boolean } {
+function savedSections(): { map: boolean; profile: boolean; profileSketches: boolean; planSketches: boolean } {
   try {
     const raw = JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? 'null');
-    if (raw) return { map: raw.map !== false, profile: raw.profile !== false, profileSketches: raw.profileSketches !== false };
+    if (raw) return { map: raw.map !== false, profile: raw.profile !== false, profileSketches: raw.profileSketches !== false, planSketches: raw.planSketches !== false };
   } catch {
     // nothing saved
   }
-  return { map: true, profile: true, profileSketches: true };
+  return { map: true, profile: true, profileSketches: true, planSketches: true };
 }
 
 /** What can be picked in a view to get a tab of its own in the ribbon (see `inspectors.ts`). */
@@ -164,8 +164,8 @@ export function setShown(kind: 'types' | 'trips', key: string, on: boolean) {
 // strokes in the Profile, Cross Section and Map skip what the Show menu has hidden
 setHiddenTest((kind) => filter.hiddenTypes.includes(kind));
 
-/** Shows or hides the cross-section sketches in one view, and remembers it on this machine. */
-export function setShowSections(view: 'map' | 'profile' | 'profileSketches', on: boolean) {
+/** Shows or hides sketches in a view (cross sections, profile sketches in 3D, the Map's own plan sketches), remembered on this machine. */
+export function setShowSections(view: 'map' | 'profile' | 'profileSketches' | 'planSketches', on: boolean) {
   cave.showSections[view] = on;
   try {
     localStorage.setItem(SECTIONS_KEY, JSON.stringify($state.snapshot(cave.showSections)));
