@@ -2,6 +2,12 @@
 // desktop app's bearer token are passed in, so node tests run it against the real server code.
 export type Role = 'admin' | 'member';
 export type DriveProvider = 'gdrive' | 'onedrive' | 'dropbox' | 'webdav';
+/** One cave's share of one person's storage on the server (name null for a locked or unnamed cave). */
+export type CaveUse = { caveId: string; name: string | null; bytes: number };
+/** One person's storage on the server, by kind, with their caves biggest first (apps/server/src/storage.ts). */
+export type PersonUse = { memberId: string; name: string; colour: string; scans: number; scanCount: number; captures: number; captureCount: number; caveData: number; edits: number; total: number; caves: CaveUse[] };
+/** The admins' Storage view: everyone biggest first, bytes measured on disk, the unowned rest, the plan's limit. */
+export type StorageReport = { people: PersonUse[]; measured: number; system: number; limit: number | null };
 export type Member = { id: string; email: string; displayName: string; colour: string; role: Role; provider: string | null; invitedBy: string | null; invitedByName?: string | null; createdAt: number; lastSeenAt: number | null; welcomedAt: number | null };
 export type Drive = { id: string; provider: DriveProvider; accountLabel: string; createdAt: number };
 export type Invite = { id: string; email: string; role: Role; invitedBy: string; createdAt: number; expiresAt: number };
@@ -103,6 +109,7 @@ export function accountApi(c: ApiConfig) {
     resend: (id: string) => call<InviteMade>('POST', `/api/admin/invites/${encodeURIComponent(id)}/resend`),
     cancel: (id: string) => call<{ ok: true }>('DELETE', `/api/admin/invites/${encodeURIComponent(id)}`),
     setSignups: (signups: 'invite' | 'open') => call<{ signups: string }>('PUT', '/api/admin/settings/signups', { signups }),
+    storage: () => call<StorageReport>('GET', '/api/admin/storage'),
   };
 }
 export type AccountApi = ReturnType<typeof accountApi>;

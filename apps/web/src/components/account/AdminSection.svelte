@@ -4,6 +4,7 @@
   import { account, api } from '../../lib/account.svelte';
   import { AccountError, type Invite, type Member, type Role } from '../../lib/account-api';
   import { isDesktop, openUrlNative } from '../../lib/desktop';
+  import StorageSection from './StorageSection.svelte';
 
   /** The shared host's own pages, for the people who run this copy of CaveCAD. Each asks for its own sign-in. */
   const HOSTING = [
@@ -157,6 +158,8 @@
       </li>
     {/each}
   </ul>
+  <StorageSection />
+
   <div class="sec">Hosting</div>
   <p class="hint">CaveCAD runs on Pinwheel's shared hosting. Sign in there with your Pinwheel account.</p>
   <div class="row wrap">

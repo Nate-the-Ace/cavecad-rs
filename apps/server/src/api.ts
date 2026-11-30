@@ -18,6 +18,7 @@ import { handlePrefs } from './prefs.ts';
 import { cancelInvited, inviteGuest, ownsAnyCave } from './rooms.ts';
 import { createSession, revokeAllFor, SESSION_MS } from './sessions.ts';
 import { redeemHandoff } from './handoff.ts';
+import { storageReport } from './storage.ts';
 
 export type ApiDeps = {
   db: Db;
@@ -30,6 +31,10 @@ export type ApiDeps = {
   scansDir?: string;
   /** Where LiDAR shots (`.cvcap`) are kept (a folder); absent, the server keeps none. */
   capturesDir?: string;
+  /** Folders and files measured for the admins' Storage view (the data folder, the web app). */
+  storagePaths?: string[];
+  /** The hosting plan's disk limit in bytes, shown against the total; null or absent when unknown. */
+  storageLimit?: number | null;
   /** Reached through `tailscale serve` only: /api/me says so, and the page hides sign-out and switching account. */
   tailnet?: boolean;
   now?: () => number;
@@ -182,6 +187,7 @@ export async function handleApi(d: ApiDeps, req: IncomingMessage, res: ServerRes
       if (goneEmail) revokeAllFor(d.db, goneEmail, now);
       return send(res, 200, { ok: true });
     }
+    if (path === '/api/admin/storage' && method === 'GET') return send(res, 200, storageReport(d.db, { paths: d.storagePaths, limit: d.storageLimit }));
     if (path === '/api/admin/invites' && method === 'GET') return send(res, 200, { invites: M.listInvites(d.db, now) });
     if (path === '/api/admin/invites' && method === 'POST') {
       const b = await readJson(req);

@@ -70,6 +70,14 @@ const deps = {
   db, passKey, adminEmail, publicUrl, mailer, tailnet, whoIs,
   scansDir: resolve(env.SCANS_DIR ?? join(dirname(resolve(env.DB_PATH ?? 'cavecad.sqlite')), 'scans')),
   capturesDir: resolve(env.CAPTURES_DIR ?? join(dirname(resolve(env.DB_PATH ?? 'cavecad.sqlite')), 'captures')),
+  // the admins' Storage view: the data folder (database, scans, captures, backups), the web app and the downloads
+  // lists; STORAGE_LIMIT_MB is the hosting plan's disk (e.g. 5120 on a 5 GB plan)
+  storagePaths: [
+    dirname(resolve(env.DB_PATH ?? 'cavecad.sqlite')),
+    resolve(env.DIST_DIR ?? '../web/dist'),
+    ...(env.DOWNLOADS_DIR ? [resolve(env.DOWNLOADS_DIR)] : []),
+  ].filter((p, i, all) => !all.some((q, j) => j !== i && p.startsWith(q + '/'))),
+  storageLimit: Number(env.STORAGE_LIMIT_MB) > 0 ? Number(env.STORAGE_LIMIT_MB) * 1024 * 1024 : null,
 };
 const signin = {
   db, publicUrl, secure,
