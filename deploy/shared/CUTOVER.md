@@ -2,6 +2,15 @@
 
 The runbook for the day of the switch. Background: `README.md` (the host), `CLOUDFLARE.md` (DNS). Written 2026-11-30.
 
+**Done 2026-11-30, about 22:50 to 22:56 Pinwheel time.** The old server (CT 209 `cavecad-server`) is stopped but
+intact; `cavecad.com` and `api.cavecad.com` are A records to 152.89.79.68 (DNS only) with AutoSSL certificates
+(issued about a minute after the switch); `www`, `auth` and `cave.schonegg.stream` still redirect through the home
+edge. Installers: the `desktop-latest` GitHub release was published and the host keeps only the two link lists.
+Left for Nathan: sign in on the phone and the desktop app, and the two-network sign-in-code check (step 7 below).
+
+Lessons: cPanel made `api.cavecad.com` a subdomain with its own folder even with "share document root" ticked;
+its document root was then changed to `public_html` (Domains > Manage), so it runs the same app.
+
 ## Where things stand
 
 - Pinwheel (`ssh pinwheel`, port 722): live app `~/cavecad` (cPanel Node app on `cavecad.com`, Node 26.13.1) with
