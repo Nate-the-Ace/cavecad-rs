@@ -19,8 +19,9 @@ import { cancelInvited, inviteGuest, ownsAnyCave } from './rooms.ts';
 import { createSession, revokeAllFor, SESSION_MS } from './sessions.ts';
 import { redeemHandoff } from './handoff.ts';
 import { storageReport } from './storage.ts';
-import { approveRequest, dismissAll, dismissRequest, listRequests, submitRequest } from './requests.ts';
+import { approveRequest, dismissAll, dismissRequest, ipKey, listRequests, submitRequest } from './requests.ts';
 import { clientIp } from './signin.ts';
+import { forwardReport, makeFeedbackLimiter, readCapped, type FeedbackConfig } from './feedback.ts';
 
 export type ApiDeps = {
   db: Db;
@@ -29,6 +30,8 @@ export type ApiDeps = {
   passKey: KeyObject;
   publicUrl: string;
   mailer: MailerConfig;
+  /** The report relay (FEEDBACK_ENDPOINT, FEEDBACK_KEY); absent or empty, POST /api/feedback answers 503. Never sent to a browser. */
+  feedback?: FeedbackConfig;
   /** Where scanned pages are kept (a folder); absent, the server keeps none. */
   scansDir?: string;
   /** Where LiDAR shots (`.cvcap`) are kept (a folder); absent, the server keeps none. */
@@ -45,6 +48,7 @@ export type ApiDeps = {
 const DESKTOP_ORIGINS = ['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost'];
 const STATUS: Record<string, number> = { 'admin-only': 403, locked: 409, private: 409, 'is-owner': 409, 'no-member': 404, 'bad-request': 400, 'not-admin': 403, 'not-found': 404, self: 409, 'last-admin': 409, 'already-member': 409, 'bad-email': 400, 'bad-role': 400, 'bad-provider': 400, 'bad-name': 400, 'bad-colour': 400 };
 
+const limiters = new WeakMap<ApiDeps, ReturnType<typeof makeFeedbackLimiter>>();
 const SAFE = ['GET', 'HEAD', 'OPTIONS'];
 const originOf = (u: string) => {
   try {
@@ -64,12 +68,14 @@ function refusedCrossSite(d: ApiDeps, req: IncomingMessage, res: ServerResponse,
   const pageUpload =
     type.startsWith('application/octet-stream') &&
     (/^\/api\/caves\/[A-Za-z0-9_-]{8,64}\/scans$/.test(path) || (method === 'PUT' && /^\/api\/caves\/[A-Za-z0-9_-]{8,64}\/captures\/[0-9a-f]{64}$/.test(path)));
-  if (!type.startsWith('application/json') && !pageUpload) return send(res, 415, { error: 'bad-request' }), true;
+  // A feedback report is a zip (or octet-stream), only to /api/feedback.
+  const report = path === '/api/feedback' && method === 'POST' && (type.startsWith('application/zip') || type.startsWith('application/octet-stream'));
+  if (!type.startsWith('application/json') && !pageUpload && !report) return send(res, 415, { error: 'bad-request' }), true;
   const desktop = DESKTOP_ORIGINS.includes(origin);
   const bearer = /^Bearer \S/.test(String(req.headers.authorization ?? ''));
   const site = req.headers['sec-fetch-site'];
   // The desktop app fetches its token from /api/desktop-token, so it has no bearer there yet.
-  const desktopTrusted = desktop && (bearer || (path === '/api/desktop-token' && method === 'POST'));
+  const desktopTrusted = desktop && (bearer || (path === '/api/desktop-token' && method === 'POST') || (path === '/api/feedback' && method === 'POST'));
   if (site !== undefined && site !== 'same-origin' && site !== 'none' && !desktopTrusted) return send(res, 403, { error: 'cross-site' }), true;
   if (req.headers.origin !== undefined && origin !== originOf(d.publicUrl) && !desktop) return send(res, 403, { error: 'cross-site' }), true;
   return false;
@@ -98,6 +104,20 @@ export async function handleApi(d: ApiDeps, req: IncomingMessage, res: ServerRes
       const who = redeemHandoff(d.db, String(b.code ?? ''), String(b.verifier ?? ''), now);
       if (!who) return send(res, 400, { error: 'sign-in-failed' });
       return send(res, 200, { token: createSession(d.db, who, 'desktop', now), expires_in: SESSION_MS / 1000 });
+    }
+    // Anyone may send a feedback report (feedback.ts): the server holds the relay's key and forwards it.
+    if (path === '/api/feedback' && method === 'POST') {
+      let limiter = limiters.get(d);
+      if (!limiter) limiters.set(d, (limiter = makeFeedbackLimiter(() => (d.now ?? Date.now)())));
+      if (!d.feedback?.endpoint || !d.feedback.key) return send(res, 503, { ok: false, error: 'not-configured' });
+      const bytes = await readCapped(req);
+      if (!bytes) {
+        req.resume(); // drain (and discard) the rest so the answer arrives
+        return send(res, 413, { error: 'too-big' });
+      }
+      if (!limiter.take(ipKey(clientIp(req)))) return send(res, 200, { ok: false, error: 'busy' });
+      const out = await forwardReport(d.feedback, bytes);
+      return send(res, out.status, out.body);
     }
     // Anyone may ask for an invite (requests.ts): same answer whoever asks, so it says nothing about who is a member.
     if (path === '/api/invite-requests' && method === 'POST') {
