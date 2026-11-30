@@ -244,6 +244,12 @@ function closeRoom(): void {
 const HOLD_HEARTBEAT_MS = 5 * 60_000;
 
 /** Signal may be back (the phone says it is online, or the app is on screen again): sync now instead of waiting. */
+/** The person asks to try the server now (the phone's offline cloud was tapped): sync wakes whatever the phone says. */
+export function tryServerNow() {
+  current?.wake();
+  if (waitingForDevice && memberNow() === waitingForDevice) void startClient(waitingForDevice, generation);
+}
+
 function signalMayBeBack() {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   current?.wake();
@@ -272,6 +278,8 @@ export function startRooms(): () => void {
         }
         const want = has && member !== '' && n !== roomless;
         const key = want ? `${n}|${member}` : '';
+        // the account reached the server again (back online): the open cave's sync tries now, not at its next check
+        if (phase === 'ready') current?.wake();
         if (key === lastKey) {
           // Still the same cave and member: if this device is not registered yet, the account changing
           // (back online, signed in again) is the moment to try again.

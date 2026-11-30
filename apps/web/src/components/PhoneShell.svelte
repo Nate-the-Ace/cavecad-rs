@@ -13,7 +13,8 @@
   import PhoneNotebook from './PhoneNotebook.svelte';
   import PhoneSettings from './PhoneSettings.svelte';
   import SurveyPanel from '../panels/SurveyPanel.svelte';
-  import { account } from '../lib/account.svelte';
+  import { account, startAccount } from '../lib/account.svelte';
+  import { tryServerNow } from '../lib/room.svelte';
   import { cave, unsaved } from '../lib/cave.svelte';
   import { shelf } from '../lib/shelf.svelte';
   import { survey } from '../lib/survey.svelte';
@@ -84,6 +85,18 @@
     void tab;
     row?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   });
+
+  /** The offline cloud was tapped: ask the server now (account first, then the open cave's sync). */
+  let trying = $state(false);
+  async function retryNow() {
+    trying = true;
+    try {
+      await startAccount();
+      tryServerNow();
+    } finally {
+      trying = false;
+    }
+  }
 </script>
 
 <div class="phone shell-phone">
@@ -106,7 +119,8 @@
       </button>
     {/each}
     {#if account.phase === 'offline' || account.phase === 'offline-expired'}
-      <span class="offline" class:expired={account.phase === 'offline-expired'} role="status" aria-label={account.phase === 'offline' ? "Offline: working on what's on this device" : 'Offline over 30 days'} title="Offline"><CloudOff size={18} /></span>
+      <!-- offline: the phone holds its server work until signal returns; a tap tries now (a VPN switched on, say, tells it nothing) -->
+      <button class="offline" class:expired={account.phase === 'offline-expired'} class:trying aria-label={account.phase === 'offline' ? "Offline: working on what's on this device. Tap to try the server now" : 'Offline over 30 days. Tap to try the server now'} title="Offline: tap to try now" onclick={retryNow} disabled={trying}><CloudOff size={18} /></button>
     {/if}
   </div>
 
@@ -148,7 +162,8 @@
   .unsaved { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
   .link { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid currentColor; opacity: 0.5; flex: none; box-sizing: border-box; }
   .link.on { background: var(--ok, #2fb36d); border-color: var(--ok, #2fb36d); opacity: 1; }
-  .offline { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: var(--p-hit); min-height: var(--p-hit); color: var(--muted); }
+  .offline { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: var(--p-hit); min-height: var(--p-hit); color: var(--muted); background: none; border: 0; padding: 0; font: inherit; }
+  .offline.trying { opacity: 0.5; }
   .offline.expired { color: var(--danger); }
   .panes { flex: 1; min-height: 0; position: relative; }
   .pane { position: absolute; inset: 0; overflow: hidden; }
