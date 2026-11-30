@@ -47,7 +47,22 @@ The GitHub Pages site (`tools/pages-redirect`) only sends people to cavecad.com;
   Leave the MX and mail TXT records as they are.
 - First payment $0; the $15 a month starts Dec 29, 2026. Cancel before then if the host does not fit.
 
-Not in the email, and decides whether the host works (check in cPanel before anything else): **Setup Node.js App** and
+Read from cPanel on 2026-11-29 (nothing was changed there):
+
+- **Setup Node.js App is there**, no apps yet; the create form offers **Node 26.13.1** (we need 22.13 or newer).
+- **SSH Access** page exists (key management); whether the shell is switched on for the account is Pinwheel's setting.
+- **Cron Jobs** is there. **Subdomains: unlimited.** Limits: 5 GB disk, 2 GB memory, 100% CPU, 25 entry processes, 100
+  processes, 488 GB a month of bandwidth. Plenty for a database, scans and a few users.
+- **AutoSSL is on** but fails for cavecad.com today, because the name still resolves to the current server
+  (23.112.227.12), not this host. For a new name it will pass once the record points here and is **DNS only (grey)**:
+  with the Cloudflare proxy on, AutoSSL's HTTP check follows Cloudflare's http-to-https redirect and fails.
+  So: staging record grey until the certificate shows, then proxy later if wanted, with Full (strict).
+- Shared IP: `152.89.79.68` (shared with other accounts; the app is reached by hostname).
+
+Left unchecked from the list below: outbound HTTPS to script.google.com (needs SSH to test), and whether one Node app
+can serve two domains.
+
+Original list (what decides whether the host works): **Setup Node.js App** and
 its Node versions (22.13 or newer), SSH, Cron Jobs, AutoSSL, CPU/memory/disk limits, outbound HTTPS to
 script.google.com, and whether one Node app can serve two domains.
 
