@@ -1,5 +1,6 @@
 // How the tour finds and drives the real screen. Targets are `data-tour` names (see lib/tour.ts) or `panel:<title>`.
 import { clearPick, selectIds } from './cave.svelte';
+import { showPanel } from './workspace.svelte';
 import type { CompleteName, SetupName } from './tour';
 
 /**
@@ -67,4 +68,30 @@ export function complete(name: CompleteName): boolean {
   if (name === 'multiSelected') return /^Selection \(\d+\)/.test(ctx); // the ribbon's contextual tab for several picks
   if (name === 'symbolArmed') return ctx !== '' && !/^Selection/.test(ctx); // an armed symbol shows its own tab
   return false;
+}
+
+// The dock panels the tour points at (by the title on their tab) and their ids in workspace.svelte.ts.
+const PANEL_IDS: Record<string, string> = { Map: 'map', Notebook: 'notebook', Symbols: 'symbols', Profile: 'profile' };
+let lastActivate = 0;
+
+/**
+ * Makes a dock panel the one showing in its group: a group can hold several panels as tabs (Console, Symbols, Stations, Notebook),
+ * so pointing at the group is not enough. Opens the panel if it has been closed. Slow on purpose (once per half second): it is
+ * called every frame while a step is up.
+ */
+export function ensurePanel(title: string) {
+  if (Date.now() - lastActivate < 500) return;
+  const tab = [...document.querySelectorAll<HTMLElement>('.dv-tab')].find((t) => t.textContent?.trim() === title);
+  if (!tab) {
+    const id = PANEL_IDS[title];
+    if (id) {
+      lastActivate = Date.now();
+      showPanel(id);
+    }
+    return;
+  }
+  if (!tab.classList.contains('dv-active-tab')) {
+    lastActivate = Date.now();
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) tab.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+  }
 }

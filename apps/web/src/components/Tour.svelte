@@ -8,7 +8,7 @@
   import { askSkip, backStep, keepGoing, nextStep, skipNow, startOwnCave, stopTour, tour } from '../lib/tour.svelte';
   import { progressPct, textOf } from '../lib/tour';
   import { cave } from '../lib/cave.svelte';
-  import { complete, find, runSetup } from '../lib/tour-ui';
+  import { complete, ensurePanel, find, runSetup } from '../lib/tour-ui';
 
   const PW = 310;
   const step = $derived(tour.active ? tour.steps[tour.i] : undefined);
@@ -44,6 +44,8 @@
   function place() {
     const s = step;
     if (!s || tour.ended || tour.advancing) return;
+    // a dock panel may be a hidden tab in its group (or closed): bring it forward before pointing at it
+    if (s.target.startsWith('panel:')) ensurePanel(s.target.slice('panel:'.length));
     const el = find(s.target);
     if (!el) {
       // Not on screen (the ribbon is on another tab, a panel is closed): hide, and try to bring the screen to the state this step needs.
