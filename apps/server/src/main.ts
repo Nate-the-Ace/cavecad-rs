@@ -47,7 +47,20 @@ if (tailnet) {
 }
 
 const db = openDb(env.DB_PATH ?? 'cavecad.sqlite');
-const passKey = createPrivateKey({ key: JSON.parse(readFileSync(need('PASS_KEY_FILE'), 'utf8')), format: 'jwk' });
+const passKeyFile = need('PASS_KEY_FILE');
+const passKey = (() => {
+  let text: string;
+  try {
+    text = readFileSync(passKeyFile, 'utf8');
+  } catch {
+    // a new install has none: say what to do, not a bare ENOENT in a host's error log
+    throw new Error(
+      `No pass key at ${passKeyFile}. Moving a server: copy the old pass-key.json there (everyone's passes stay valid). ` +
+        `A new install: node make-pass-key.mjs ${passKeyFile} (it prints VITE_PASS_PUBLIC_KEY for the web build).`,
+    );
+  }
+  return createPrivateKey({ key: JSON.parse(text), format: 'jwk' });
+})();
 const adminEmail = need('ADMIN_EMAIL');
 const mailer = { url: env.MAILER_URL ?? '', key: env.MAILER_KEY ?? '' };
 if (!mailer.url || !mailer.key) console.warn('WARNING: MAILER_URL/MAILER_KEY not set — emailed sign-in codes will never be sent');

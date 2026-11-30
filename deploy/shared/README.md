@@ -27,7 +27,7 @@ Live co-editing rooms need responses that stay open. Shared hosts usually cannot
 - `STREAM_MODE=poll`: a room stream sends what is missing, then `live`, then ends; the app reconnects (it
   already does). Nothing is held in memory, so it is also safe if the host runs two processes.
 - `CLIENT_IP_HEADER` picks where the visitor's address comes from for the sign-in limits.
-- `dist/backup.mjs` replaces the systemd backup timer (run from cron).
+- `dist/backup.mjs` replaces the systemd backup timer (run from cron). `dist/make-pass-key.mjs` makes the pass key of a new install.
 
 ## First deploy
 
@@ -63,7 +63,11 @@ Live co-editing rooms need responses that stay open. Shared hosts usually cannot
        STREAM_MODE=poll
        GOOGLE_CLIENT_ID=...   GOOGLE_CLIENT_SECRET=...     (optional; redirect URI https://cavecad.com/auth/google/callback)
 
-5. Move the data (next section), then **Restart** in Setup Node.js App (or the deploy script does it).
+5. The pass key (`data/pass-key.json`; the server will not start without it):
+   - moving the live site: copy the old server's file (next section), so every issued pass stays valid;
+   - a new install such as `staging.`: on the host, `cd ~/cavecad && node make-pass-key.mjs data/pass-key.json`. It
+     prints `VITE_PASS_PUBLIC_KEY=...`, which that site's web build must carry (a different key from the live site's).
+   Then move the data (next section) and **Restart** in Setup Node.js App (or the deploy script does it).
 6. Verify: `curl https://cavecad.com/healthz`, then `bash deploy/check-edge.sh https://cavecad.com https://api.cavecad.com` (the second address checks that `api.` refuses requests without a token).
 7. Visitor address: sign-in limits need each visitor's real address. Request a sign-in code from two networks
    (e.g. phone data and Wi-Fi). If the second is refused as too many requests, the host's front server is not

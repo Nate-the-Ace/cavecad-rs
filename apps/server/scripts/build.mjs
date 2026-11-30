@@ -23,4 +23,6 @@ process.chdir(__dirname);
 import('./server/main.js').catch((e) => { console.error(e); process.exit(1); });
 `);
 copyFileSync(join(root, 'scripts', 'backup.mjs'), join(out, 'backup.mjs'));
+// the tool that makes a new install's pass key (a moved server copies its old key instead), so the host can run it
+copyFileSync(join(root, '..', '..', 'tools', 'make-pass-key.mjs'), join(out, 'make-pass-key.mjs'));
 console.log('built', readdirSync(join(out, 'server')).length - 1, 'modules into', out);
