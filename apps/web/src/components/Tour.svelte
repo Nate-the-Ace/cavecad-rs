@@ -67,7 +67,16 @@
       return;
     }
     floating = false;
-    const r = el.getBoundingClientRect();
+    const tr = el.getBoundingClientRect();
+    let r = tr;
+    // a step may light more than its target (the ribbon's body next to its tab): one box round them all
+    for (const u of s.union ?? []) {
+      const e2 = find(u);
+      if (!e2) continue;
+      const b = e2.getBoundingClientRect();
+      const left = Math.min(r.left, b.left), top = Math.min(r.top, b.top);
+      r = new DOMRect(left, top, Math.max(r.right, b.right) - left, Math.max(r.bottom, b.bottom) - top);
+    }
     const pad = 4;
     const next = { x: r.left - pad, y: r.top - pad, w: r.width + pad * 2, h: r.height + pad * 2 };
     if (!same(hole, next)) hole = next;
@@ -115,7 +124,7 @@
       x = r.right + 18;
       y = r.top;
     } else {
-      x = r.left;
+      x = tr.left; // under the target itself (the popup sits below the whole lit box, but near the tab)
       y = r.bottom + 14;
       if (y + ph > vh - 8) y = r.top - ph - 14;
     }

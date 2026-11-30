@@ -30,6 +30,8 @@ export interface TourStep {
   escAdvances?: boolean;
   /** A second thing to ring while this step shows (it only appears once the person acts): the ribbon's contextual tab on the multi-select step. */
   also?: string;
+  /** More things to include in the highlight, as one box with the target (the ribbon's body beside its tab, so the tab AND its contents are lit). The popup then sits under the whole box. */
+  union?: string[];
   /** The target is a ribbon tab: switch the ribbon to it (and keep it there) while this step shows, so the person sees its contents. */
   activate?: boolean;
   /** Pulse the highlight even though nothing has to be clicked (draws the eye to where the person should look). */
@@ -130,7 +132,7 @@ export const STEPS: TourStep[] = [
     text: 'Click a survey station on the Map to select it, then click more to add them to the selection. Shift-click a selected one to take it out. Esc clears the selection. Ctrl/Cmd+A selects everything in the view you used last.',
   },
   {
-    id: 'selection-tab', title: 'Change them all at once', target: 'tab-context', next: true, pulse: true, activate: true, place: 'below', skipWhen: 'noSelection',
+    id: 'selection-tab', title: 'Change them all at once', target: 'tab-context', union: ['ribbon-body'], next: true, pulse: true, activate: true, place: 'below', skipWhen: 'noSelection',
     text: 'This tab holds the settings your selection shares. Change one and it applies to every selected item. A setting that differs between them reads VARIOUS. Press Esc to clear the selection.',
   },
   // ---- members ----

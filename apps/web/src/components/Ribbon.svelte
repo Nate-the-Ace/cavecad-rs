@@ -363,7 +363,7 @@
       <UserMenu />
     </div>
   </nav>
-  <div class="bar" bind:clientWidth={barW}>
+  <div class="bar" data-tour="ribbon-body" bind:clientWidth={barW}>
     {#each shownGroups as g, i (g.name)}
       {#if collapsed.has(i)}
         <section class="collapsed">
