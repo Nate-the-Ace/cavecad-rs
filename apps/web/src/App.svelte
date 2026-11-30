@@ -38,6 +38,7 @@
   import RequestInvite from './components/account/RequestInvite.svelte';
   import { account, handleAuthLink, startAccount } from './lib/account.svelte';
   import { startRooms } from './lib/room.svelte';
+  import { signedInPhase } from './lib/gates';
   import { runShot, shotPanel } from './lib/handbook-shot';
 
   let version = $state('loading engine…');
@@ -145,7 +146,6 @@
     void startAccount();
     startUpdateChecks(); // the desktop app: a newer version, offered by the bar once it is downloaded
     const stopRooms = startRooms(); // the open cave kept in step through its Private room
-    const stopSync = startAccountSync(); // preferences and the panel arrangement follow the account
     window.addEventListener('keydown', noPageSelectAll);
     window.addEventListener('copy', onCopy);
     window.addEventListener('cut', onCut);
@@ -178,7 +178,6 @@
     })();
     return () => {
       stopRooms();
-      stopSync();
       stopHwKeys();
       unguard();
       document.removeEventListener('visibilitychange', keepNow);
@@ -196,6 +195,14 @@
     if (!host || phone.on) return;
     const el = host;
     return untrack(() => initWorkspace(el, { pageFor: (id) => { const p = catalog.forPanel(id); return p?.text ? p.id : null; }, open: openHandbook }));
+  });
+
+  // Preferences and the panel arrangement follow the account: watched only while a member is signed in (or working
+  // offline on their pass), never while the app is still asking who this is or for a free user.
+  const memberPhase = $derived(signedInPhase(account.phase));
+  $effect(() => {
+    if (!memberPhase) return;
+    return untrack(startAccountSync);
   });
 
   // Edits are kept on the shelf a moment after they are made.

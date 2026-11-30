@@ -11,6 +11,11 @@ import { FAVORITE_ROOMS_KEY, applyFavoriteRooms, shelf } from './shelf.svelte';
 import { DOCK_KEY, applyDock } from './workspace.svelte';
 import { FAVORITES_KEY, parseFavorites } from './symbol-favorites';
 import { symbolFavorites } from './symbol-favorites.svelte';
+import { account } from './account.svelte';
+import { signedInPhase } from './gates';
+
+/** Only a member's settings go to an account: a free user's (or the app's while it is still asking who this is) never do. */
+const member = () => signedInPhase(account.phase);
 
 /** The preferences kept with the account, by their key in this browser. */
 const SETTINGS = [
@@ -117,6 +122,7 @@ async function access() {
 }
 
 async function push(p: Pref): Promise<void> {
+  if (!member()) return;
   const a = await access();
   if (!a) return;
   try {
@@ -133,6 +139,7 @@ async function push(p: Pref): Promise<void> {
 
 /** Brings this device and the account into step (call on sign-in): the newer copy of each wins. */
 export async function syncAccountSettings(): Promise<void> {
+  if (!member()) return;
   const a = await access();
   if (!a) return;
   for (const p of PREFS) {
@@ -156,14 +163,17 @@ export async function syncAccountSettings(): Promise<void> {
 }
 
 let watching: ReturnType<typeof setInterval> | null = null;
-/** Watches the settings kept in this browser and sends a change to the account a few seconds after it is made. */
+/** Watches the settings kept in this browser and sends a change to the account a few seconds after it is made. Start it
+ *  only for a member (App.svelte starts it when a member phase begins and stops it when it ends). */
 export function startAccountSync(): () => void {
-  for (const p of PREFS) seen[p.key] ??= JSON.stringify(p.read());
+  // what is here now is the starting point: changes made before (free use, another person's session) are not sent
+  for (const p of PREFS) seen[p.key] = JSON.stringify(p.read());
   const check = () => {
     for (const p of PREFS) {
       const now = JSON.stringify(p.read());
       if (now === seen[p.key]) continue;
       seen[p.key] = now;
+      if (!member()) continue; // not stamped either, so a later sign-in does not take it for the member's change
       set(atKey(p), String(Date.now()));
       void push(p);
     }

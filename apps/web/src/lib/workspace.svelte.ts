@@ -5,7 +5,7 @@
 import { createDockview, themeDark, themeLight } from 'dockview-core/dist/dockview-core.js';
 import { snapEdge, transpose, type Grid } from './dock-tidy';
 import type { DockviewApi } from 'dockview-core';
-import type { Component } from 'svelte';
+import { untrack, type Component } from 'svelte';
 import { GroupActions, SveltePanel } from './dock-parts';
 import { setOption } from './cave.svelte';
 import { setLayoutHost } from './layouts.svelte';
@@ -25,7 +25,8 @@ import RoomsPanel from '../panels/RoomsPanel.svelte';
 import HandbookPanel from '../panels/HandbookPanel.svelte';
 import { showInstruments } from './features';
 import { capabilitiesFor, panelAllowed } from './capabilities';
-import { account } from './account.svelte';
+import { account, whenPhaseKnown } from './account.svelte';
+import { layoutKeeps, nonMemberPhase, requestFate } from './account-api';
 import { phone, showPhoneTab } from './phone.svelte';
 
 const LAYOUT_KEY = 'cavecad.layout.v1';
@@ -92,13 +93,31 @@ function defaultLayout(a: DockviewApi) {
 /** Whether the person may have this panel (member panels are for members only). */
 const allowed = (id: string) => panelAllowed(id, capabilitiesFor(account.phase, account.member?.role));
 
+/** Whether a panel stays in a layout put on screen: while who the person is is not known yet (and for any member),
+ *  nothing is taken out; someone known not to be a member loses the member panels. */
+const keeps = (id: string) => id in PANELS && layoutKeeps(account.phase, allowed(id));
+
+/** Takes the panels this person may not have out of the dock, leaving the rest of the arrangement as it is. */
+function prune(a: DockviewApi): boolean {
+  let removed = false;
+  for (const p of [...a.panels]) {
+    if (keeps(p.id)) continue;
+    a.removePanel(p);
+    removed = true;
+  }
+  return removed;
+}
+
 function restore(a: DockviewApi): boolean {
   try {
     const saved = localStorage.getItem(LAYOUT_KEY);
     if (!saved) return false;
     a.fromJSON(JSON.parse(saved));
-    // A remembered layout naming a panel this person may not have is stale and dropped: this keeps member panels from reappearing for a free user.
-    return a.panels.length > 0 && a.panels.every((p) => p.id in PANELS && allowed(p.id));
+    // A layout naming a panel this version does not have is stale. One holding a member panel is kept whole: a free
+    // user just does not get that panel (the copy remembered here keeps it, for when a member signs in again).
+    if (!a.panels.length || !a.panels.every((p) => p.id in PANELS)) return false;
+    prune(a);
+    return a.panels.length > 0;
   } catch {
     return false;
   }
@@ -226,7 +245,7 @@ export function initWorkspace(el: HTMLElement, help?: ConstructorParameters<type
   // Saved layouts read the arrangement from this dock and put one back into it.
   setLayoutHost({
     capture: () => a.toJSON(),
-    has: (id) => id in PANELS && allowed(id), // a saved layout naming a member panel does not fit a free user's version
+    has: keeps, // a saved layout naming a member panel does not fit a free user's version
     apply: (layout) => {
       const before = a.toJSON();
       try {
@@ -245,8 +264,10 @@ export function initWorkspace(el: HTMLElement, help?: ConstructorParameters<type
   });
 
   let timer: ReturnType<typeof setTimeout>;
+  let quiet = false; // a member panel just taken out for a free user: not remembered as their own change
   const layoutSub = a.onDidLayoutChange(() => {
     refreshOpen();
+    if (quiet) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
       try {
@@ -259,9 +280,25 @@ export function initWorkspace(el: HTMLElement, help?: ConstructorParameters<type
   // Which tab is in front decides what can be seen, so a change of tab refreshes it too.
   const activeSub = a.onDidActivePanelChange(() => refreshOpen());
   const offTheme = onTheme((dark) => a.updateOptions({ theme: dark ? themeDark : themeLight }));
+  // Once the person is known not to be a member (the answer came, or a sign-in ran out), member panels leave the dock.
+  const offPhase = $effect.root(() => {
+    $effect(() => {
+      if (!nonMemberPhase(account.phase)) return;
+      void account.member?.role;
+      untrack(() => {
+        if (!prune(a)) return;
+        // the dock tells of the change in a microtask queued just now: that one is not saved
+        quiet = true;
+        queueMicrotask(() => (quiet = false));
+        if (!a.panels.length) defaultLayout(a);
+        refreshOpen();
+      });
+    });
+  });
 
   return () => {
     setLayoutHost(null);
+    offPhase();
     clearTimeout(timer);
     offSnap();
     layoutSub.dispose();
@@ -312,7 +349,9 @@ export function togglePanel(id: string) {
 
 /** Brings a panel to the front, opening it first if it is closed. */
 export function showPanel(id: string) {
-  if (!allowed(id)) return; // member-only panels never open for a free user
+  const fate = requestFate(account.phase, allowed(id));
+  if (fate === 'later') return whenPhaseKnown(() => showPanel(id)); // asked before the account answered: waits for it
+  if (fate === 'never') return; // member-only panels never open for a free user
   if (phone.on && showPhoneTab(id)) return; // the phone shows one panel at a time
   if (!api) return;
   const existing = api.getPanel(id);
