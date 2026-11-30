@@ -448,7 +448,8 @@
     const d = down;
     down = null;
     const lines = view?.takePressStack() ?? [];
-    if (!d || !view || cave.tool || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
+    // a click during Copy or Paste is a point for that command: it picks nothing under it (picking would end the Copy)
+    if (!d || !view || cave.tool || copyOp.on || pasteOp.on || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
     // Everything under the click, topmost first: drawn lines (drawn over the survey), then stations, then legs and splays.
     // The first is selected; when there is more than one, the selection cycling list offers the rest.
     // the nearest station within the usual reach, and others only when they truly sit on the same spot (two levels in plan)
