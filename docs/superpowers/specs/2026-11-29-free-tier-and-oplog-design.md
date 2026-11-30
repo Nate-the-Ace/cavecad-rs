@@ -39,9 +39,9 @@ imported/exported format.
 - `account.phase` gains `anonymous`. It is the start state when there is no valid session; `signed-out`
   stays for a session that expired.
 - `lib/gates.ts` drops the login gate for free use; the cave gate (pick or start a cave) stays.
-- A plain "Sign in" link (no mention of what it unlocks) opens the existing sign-in, in the account menu
-  only. Not-invited and removed pages still apply to people who try to sign in without an invite; they say
-  only that the address has no access, and never describe member features.
+- The account menu has two entries: **Sign in** (opens the existing sign-in; says nothing about what it
+  unlocks) and **Request invite** (section 6). Not-invited and removed pages still apply to people who try
+  to sign in without an invite; they say only that the address has no access, and offer Request invite.
 - The server API stays closed to anonymous callers except the watcher path (section 4).
 
 ### 2. Cave storage: one interface, two backends
@@ -93,11 +93,24 @@ the interface, that member features exist.
   states, error messages and the Cave Shelf's wording do not mention member features to free users.
   The Handbook filters member-only pages out of its index.
 - **Saved layouts** that name a member-only panel drop it silently on a free session.
-- **Only exception:** the plain "Sign in" link in the account menu (section 1), and the watcher join page a
-  classroom link opens, which shows only what a watcher can do.
+- **Only exceptions:** the **Request invite** page (section 6) is the one place that lists what members get;
+  the watcher join page a classroom link opens shows only what a watcher can do; the "Sign in" entry says
+  nothing about features.
 - Hiding is for tidiness; the server still refuses every member call from a non-member.
 - Scans live in the local store; they upload with the cave on Move to server.
 - Phone and desktop apps get the same local mode; the phone's login gate goes away for free use.
+
+### 6. Request invite
+
+- Account menu > **Request invite** opens one page: a short list of what an invited account unlocks
+  (server storage, rooms and multiuser editing, classrooms) and an email field with a Send button. Nothing
+  else in the app describes these features.
+- `POST /api/invite-requests {email, note?}`, open to anonymous callers. Same reply every time ("Thanks, if
+  we can add you we'll email you"), so it reveals neither membership nor existing requests. Rate-limited
+  per IP and per address, a request per address kept once, and a valid-email check.
+- Requests are stored (`invite_requests`: email, note, created, state) and listed in the Admin tab, where
+  an admin Approves (makes a normal invite and sends the usual invite email) or Dismisses.
+- The page's feature list is a single data file in the app, so wording changes in one place.
 
 ## Errors and edge cases
 
@@ -112,6 +125,7 @@ the interface, that member features exist.
 - Op-log round trip (build, serialise, reload, compare) and convergence (order independence) on the
   four sample caves (Pitfall Cave and Plumbline Pit included).
 - DXF import of the sample caves into the op log, compared with the cave they were exported from.
+- Invite requests: anonymous POST works and always answers alike, limits hold, duplicates collapse, the Admin list shows pending ones, Approve creates a normal invite.
 - Server: a watcher token can read only its own room and cannot write; revoked and expired tokens refused;
   per-room and per-IP limits hold. Migration test: old blob history converts and replays identically.
 - Existing `tests/gates.check.ts`, `account.check.ts` and `roomclient.check.ts` updated for the anonymous
@@ -132,6 +146,7 @@ the interface, that member features exist.
 
 ## Not in scope
 
+- Automatic approval of invite requests (an admin always decides).
 - Anonymous editing or anonymous guest editing of rooms.
 - Billing or paid plans; "free" and "invited" are the only tiers.
 - Importers other than DXF (the format-importer shape is defined; others come later).
