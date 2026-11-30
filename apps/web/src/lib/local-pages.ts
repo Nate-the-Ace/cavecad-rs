@@ -149,3 +149,60 @@ export class MemoryPageStore implements LocalPageStore {
     return all.reduce((n, p) => n + p.size, 0);
   }
 }
+
+// The scans folder the desktop app remembers for each cave (a real path on this computer, read fresh from disk when
+// the cave opens). Kept in localStorage, one value per cave; the storage is passed in so this runs in node.
+
+/** The part of `localStorage` used here. */
+export interface KeyValueStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+/** The one global folder the app remembered before folders were kept per cave: only ever offered, never read by itself. */
+export const LEGACY_ROOT_KEY = 'cavecad.scans.lastRoot';
+
+/** The key of a cave: `local` (its shelf record id) or `room` (its id on the CaveCAD server). '' when there is no id yet. */
+export function caveKeyOf(kind: 'local' | 'room', id: string): string {
+  return id ? `${kind}:${id}` : '';
+}
+
+/** Where a cave's remembered folder is kept in storage. '' for a cave with no key. */
+export function rootKey(caveKey: string): string {
+  return caveKey ? `cavecad.scans.root:${caveKey}` : '';
+}
+
+/** The folder remembered for a cave, or ''. */
+export function readRoot(storage: KeyValueStorage | null, caveKey: string): string {
+  const k = rootKey(caveKey);
+  if (!k || !storage) return '';
+  try {
+    return storage.getItem(k) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** Remembers the folder for a cave. False when nothing was kept (no key, no path, or storage refused). */
+export function writeRoot(storage: KeyValueStorage | null, caveKey: string, path: string): boolean {
+  const k = rootKey(caveKey);
+  if (!k || !path || !storage) return false;
+  try {
+    storage.setItem(k, path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Forgets the folder remembered for a cave. */
+export function forgetRoot(storage: KeyValueStorage | null, caveKey: string): void {
+  const k = rootKey(caveKey);
+  if (!k || !storage) return;
+  try {
+    storage.removeItem(k);
+  } catch {
+    /* nothing to forget */
+  }
+}
