@@ -2,7 +2,7 @@
   // Admin: who may sign up, invites, and members. Only admins see it; the server enforces every rule again.
   import { onMount } from 'svelte';
   import { account, api } from '../../lib/account.svelte';
-  import { AccountError, type Invite, type Member, type Role } from '../../lib/account-api';
+  import { AccountError, type Invite, type InviteRequest, type Member, type Role } from '../../lib/account-api';
   import { isDesktop, openUrlNative } from '../../lib/desktop';
   import StorageSection from './StorageSection.svelte';
 
@@ -22,6 +22,7 @@
 
   let members = $state<Member[]>([]);
   let invites = $state<Invite[]>([]);
+  let requests = $state<InviteRequest[]>([]);
   let email = $state('');
   let role = $state<Role>('member');
   let result = $state<{ email: string; link: string; emailed: boolean } | null>(null);
@@ -48,7 +49,7 @@
       return false;
     }
   }
-  const refresh = () => run(async () => { [members, invites] = await Promise.all([api.members(), api.invites()]); });
+  const refresh = () => run(async () => { [members, invites, requests] = await Promise.all([api.members(), api.invites(), api.inviteRequests()]); });
   onMount(refresh);
 
   const ago = (t: number | null) => {
@@ -72,6 +73,13 @@
     await refresh();
   });
   const resend = (id: string) => run(async () => { const made = await api.resend(id); links[made.invite.id] = made.link; await refresh(); });
+  const approve = (id: string) => run(async () => {
+    const made = await api.approveRequest(id);
+    result = { email: made.invite.email, link: made.link, emailed: made.emailed };
+    links[made.invite.id] = made.link;
+    await refresh();
+  });
+  const dismiss = (id: string) => run(async () => { await api.dismissRequest(id); await refresh(); });
   const cancel = (id: string) => run(async () => { await api.cancel(id); await refresh(); });
   // A refused change leaves the dropdown showing what the server has, not what was picked.
   async function changeRole(id: string, sel: HTMLSelectElement) {
@@ -120,6 +128,23 @@
       {#if result.emailed}Invite emailed to {result.email}.{:else}The email didn't send. Copy the link and send it yourself.{/if}
       <div class="row"><input class="field grow" readonly value={result.link} aria-label="Invite link" /><button class="btn" onclick={() => copy(result!.link)}>{copied === result.link ? 'Copied' : 'Copy link'}</button></div>
     </div>
+  {/if}
+
+  {#if requests.length}
+    <div class="sec">Invite requests</div>
+    <ul class="list">
+      {#each requests as r (r.id)}
+        <li>
+          <div class="grow">
+            <div>{r.email}</div>
+            {#if r.note}<div class="hint">{r.note}</div>{/if}
+            <div class="hint">asked {ago(r.createdAt)}</div>
+          </div>
+          <button class="btn" onclick={() => approve(r.id)}>Approve</button>
+          <button class="btn" onclick={() => dismiss(r.id)}>Dismiss</button>
+        </li>
+      {/each}
+    </ul>
   {/if}
 
   {#if invites.length}
