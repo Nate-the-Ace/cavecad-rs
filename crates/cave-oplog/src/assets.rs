@@ -1,7 +1,7 @@
 //! Assets are not in the cave file. A scan or a symbol in the cave is an entry (an object with a stable id and
 //! its placement as ops); the picture itself is a file in the cave's package folder, named by a reference.
-//! This module is what the references mean: how to tell a good file from a missing or changed one, and how a
-//! symbol reference is resolved. Nothing here ever makes the cave unreadable: a bad reference is a condition
+//! This module is what the references mean: how to tell a good file from a missing or changed one (symbol
+//! references are resolved in `cave-symbols`). Nothing here ever makes the cave unreadable: a bad reference is a condition
 //! the map shows (a placeholder) and the app can name.
 
 use cave_store::{Store, StoreError, StorePath};
@@ -73,87 +73,6 @@ pub async fn check_asset<S: Store>(
     }
 }
 
-/// A symbol reference: a library entry's name and, when the map pinned one, its version (`wall-bat@2`).
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct SymbolRef {
-    /// The entry's name.
-    pub name: String,
-    /// The version the map was drawn with; `None` for a reference made before versions existed.
-    pub version: Option<String>,
-}
-
-impl SymbolRef {
-    /// Reads `name` or `name@version`.
-    pub fn parse(text: &str) -> SymbolRef {
-        match text.rsplit_once('@') {
-            Some((n, v)) if !n.is_empty() && !v.is_empty() => SymbolRef {
-                name: n.to_string(),
-                version: Some(v.to_string()),
-            },
-            _ => SymbolRef {
-                name: text.to_string(),
-                version: None,
-            },
-        }
-    }
-
-    /// The reference as text.
-    pub fn text(&self) -> String {
-        match &self.version {
-            Some(v) => format!("{}@{v}", self.name),
-            None => self.name.clone(),
-        }
-    }
-}
-
-/// Where a symbol reference was found.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum SymbolResolution {
-    /// The package's own `symbols/` folder has it (at the pinned version, or any when unpinned).
-    Package,
-    /// The app's built-in set has it (at the pinned version, or any when unpinned).
-    Builtin,
-    /// The name exists but only at another version. Not substituted: the map shows a placeholder and offers
-    /// to use `found`, so an old map never silently changes when a library does.
-    VersionMismatch {
-        /// The version the map pinned.
-        pinned: String,
-        /// The version that was found.
-        found: String,
-    },
-    /// No library has the name.
-    Missing,
-}
-
-/// Resolves a symbol reference. Lookup order: the package's `symbols/` folder first (a caver's own or a copy
-/// kept with the map), then the app's built-in set. `package` and `builtin` answer with the version they hold
-/// for a name, or `None`. An exact pinned version found anywhere wins over a mismatch elsewhere.
-pub fn resolve_symbol(
-    r: &SymbolRef,
-    package: impl Fn(&str) -> Option<String>,
-    builtin: impl Fn(&str) -> Option<String>,
-) -> SymbolResolution {
-    let held = [
-        (package(&r.name), SymbolResolution::Package),
-        (builtin(&r.name), SymbolResolution::Builtin),
-    ];
-    let mut mismatch = None;
-    for (version, place) in held {
-        match (version, &r.version) {
-            (Some(_), None) => return place,
-            (Some(v), Some(p)) if &v == p => return place,
-            (Some(v), Some(p)) => {
-                mismatch.get_or_insert(SymbolResolution::VersionMismatch {
-                    pinned: p.clone(),
-                    found: v,
-                });
-            }
-            (None, _) => {}
-        }
-    }
-    mismatch.unwrap_or(SymbolResolution::Missing)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,40 +120,5 @@ mod tests {
                 "{bad}"
             );
         }
-    }
-
-    #[test]
-    fn symbol_lookup_order_and_version_pin() {
-        let pkg = |n: &str| (n == "mine").then(|| "1".to_string());
-        let built = |n: &str| match n {
-            "bat" => Some("2".to_string()),
-            "mine" => Some("9".to_string()),
-            _ => None,
-        };
-        let r = |t| resolve_symbol(&SymbolRef::parse(t), pkg, built);
-        assert_eq!(r("mine@1"), SymbolResolution::Package);
-        assert_eq!(
-            r("mine"),
-            SymbolResolution::Package,
-            "package before built-in"
-        );
-        assert_eq!(
-            r("bat"),
-            SymbolResolution::Builtin,
-            "unpinned takes what is there"
-        );
-        assert_eq!(r("bat@2"), SymbolResolution::Builtin);
-        assert_eq!(
-            r("bat@1"),
-            SymbolResolution::VersionMismatch {
-                pinned: "1".into(),
-                found: "2".into()
-            }
-        );
-        // pinned to the built-in's version while the package holds another: the exact one wins
-        assert_eq!(r("mine@9"), SymbolResolution::Builtin);
-        assert_eq!(r("nope@1"), SymbolResolution::Missing);
-        assert_eq!(SymbolRef::parse("a@b@3").text(), "a@b@3");
-        assert_eq!(SymbolRef::parse("plain").version, None);
     }
 }

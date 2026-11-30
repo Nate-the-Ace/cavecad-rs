@@ -148,13 +148,16 @@ package directory, not stored in the database.
 - **Integrity hash and size: yes, as a check.** `asset_checks(path, size, sha256)` is recorded when a file is
   added and compared when it is read. It is a disposable cache, never the file's storage, and its absence
   means "nothing to compare".
-- **Symbols.** A reference is `name` or `name@version`. Lookup order: the package's `symbols/` folder (a
-  caver's own, or a copy kept with the map), then the app's built-in set. A pinned version that is found
-  wins; if only another version exists the result is `VersionMismatch`, never a silent substitution: the
-  map shows a placeholder and offers to use the version found. An unpinned reference (every map made before
-  versions) takes what resolves first. Pinning is for the owner's concern that a library or fill generator
-  change must not silently change old maps; stamping new symbols with `@version` and giving the built-in set
-  versions is app work that follows (the built-in set has no version today).
+- **Symbols are versioned and extensible** (`cave-symbols`). Every symbol has a `version` (the built-in data
+  reads as 1; a changed drawing is a new version, never an edit in place). A reference is `key` or
+  `key@version`. A package can carry its own libraries: JSON files in its `symbols/` folder
+  (`{"name", "symbols": [...]}`, same shape as the built-in data, checked on load: `sym-` keys, no repeats,
+  usable drawings), so custom additions and several versions of one key can live together. Lookup order: the
+  package's libraries first, then the built-in set. A pinned version that is found wins; if only another
+  version exists the result is `VersionMismatch`, never a silent substitution: the map shows a placeholder
+  and offers to use the version found. An unpinned reference (every map made so far) takes the newest in the
+  first place that has the key. New placements should be stamped `@version`; wiring that into the app's
+  placing tools is app work that follows.
 - **Generator stamp.** `meta.generator` holds the version of the app that last wrote the cave, so a later
   app can tell a map was built under older rules (`stamp_generator`). `format_version` (1) is separate: a
   newer file is refused with a reason.

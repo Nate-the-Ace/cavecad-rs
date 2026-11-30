@@ -17,9 +17,7 @@ mod memory;
 mod row;
 mod store;
 
-pub use assets::{
-    AssetCheck, AssetStatus, SymbolRef, SymbolResolution, check_asset, resolve_symbol, sha256_hex,
-};
+pub use assets::{AssetCheck, AssetStatus, check_asset, sha256_hex};
 pub use error::OplogError;
 pub use legacy::{ops_from_json, ops_to_json};
 pub use log::{
