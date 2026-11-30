@@ -11,7 +11,7 @@
 // key has arrived or it has been converted.
 import { deleteServerCave, handOverKeys, leaveServerCave, listMyCavesAndDeleted, type Role } from './room-client';
 import { serverAccess } from './room.svelte';
-import { forgetCave, shelf, shelfRoomIds } from './shelf.svelte';
+import { forgetCave, keepLastCave, shelf, shelfRoomIds } from './shelf.svelte';
 import { engine } from './engine';
 import { can } from './can.svelte';
 import { closeOpenCave, openFromServer, openKept } from './caves';
@@ -108,6 +108,7 @@ export function refreshServerCaves(): Promise<void> {
  * here yet waits and opens by itself when the key arrives. Returns a sentence when it could not, or ''.
  */
 export async function openServerCave(id: string): Promise<string> {
+  keepLastCave(id); // opened from the shelf: the account's last cave, whatever happens next
   if (serverCaves.opening) return '';
   const kept = serverCaves.all.find((c) => c.id === id)?.shelfId;
   serverCaves.opening = id;

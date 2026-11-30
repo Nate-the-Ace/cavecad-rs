@@ -8,7 +8,7 @@ import { cave, setCompactRibbon, setUnits } from './cave.svelte';
 import { apply as applyTheme, load as loadTheme } from './theme';
 import { snap } from './snap.svelte';
 import { sheet } from './sheet.svelte';
-import { FAVORITE_ROOMS_KEY, applyFavoriteRooms, shelf } from './shelf.svelte';
+import { FAVORITE_ROOMS_KEY, LAST_CAVE_KEY, applyFavoriteRooms, shelf } from './shelf.svelte';
 import { DOCK_KEY, applyDock } from './workspace.svelte';
 import { FAVORITES_KEY, parseFavorites } from './symbol-favorites';
 import { symbolFavorites } from './symbol-favorites.svelte';
@@ -32,6 +32,7 @@ const SETTINGS = [
   'cavecad.shelf.startup',
   FAVORITES_KEY, // the favourite symbols
   FAVORITE_ROOMS_KEY, // the favourite caves (by their room on the server)
+  LAST_CAVE_KEY, // the cave this account opened last (the Cave Shelf starts on it)
 ];
 /** Drawing options that belong to this device's hardware: never sent, never replaced. */
 const DEVICE_OPTIONS = ['finger', 'pressure', 'penButtonErases'];
@@ -78,7 +79,7 @@ const settings: Pref = {
     for (const k of SETTINGS) {
       if (!(k in vals)) continue;
       // a device that has never had a list of favourite caves sends none: that never clears this one's
-      if (k === FAVORITE_ROOMS_KEY && vals[k] === null) continue;
+      if ((k === FAVORITE_ROOMS_KEY || k === LAST_CAVE_KEY) && vals[k] === null) continue;
       if (k === 'cavecad.options') {
         // this device's hardware options stay as they are
         const mine = (parse(get(k)) ?? {}) as Record<string, unknown>;
