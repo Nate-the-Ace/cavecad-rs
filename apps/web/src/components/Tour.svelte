@@ -155,23 +155,30 @@
     };
   });
 
-  // "Place and scale": the symbol is placed by pressing where it goes and dragging out its size and direction. The step is done when
-  // a drag of some length starts in the Map and the drawing then actually changes (a drag with no symbol armed only pans the view).
+  // The drawing steps finish when the click is lifted: a drag that starts in the Map and then really changes the drawing (a drag with
+  // no tool armed only pans the view). The tool then puts itself down and the tour moves on. "Place and scale" wants a drag of at
+  // least 24 px (the drag sets the symbol's size and direction); the Wall stroke only needs a short one.
+  const STROKE: Record<string, number> = { mapStroke: 12, symbolDragged: 24 };
   $effect(() => {
     if (!tour.active) return;
     let start: { x: number; y: number; v: number } | null = null;
+    const watching = () => (step?.completeWhen ? STROKE[step.completeWhen] : undefined);
     const down = (e: PointerEvent) => {
-      if (step?.completeWhen !== 'symbolDragged' || e.button !== 0) return;
+      if (watching() === undefined || e.button !== 0) return;
       const map = find('panel:Map');
       start = map && map.contains(e.target as Node) ? { x: e.clientX, y: e.clientY, v: cave.version } : null;
     };
     const up = (e: PointerEvent) => {
       const s = start;
       start = null;
-      if (!s || step?.completeWhen !== 'symbolDragged' || tour.advancing) return;
-      if (Math.hypot(e.clientX - s.x, e.clientY - s.y) < 24) return;
+      const min = watching();
+      if (!s || min === undefined || tour.advancing) return;
+      if (Math.hypot(e.clientX - s.x, e.clientY - s.y) < min) return;
+      const id = step?.id;
       setTimeout(() => {
-        if (cave.version !== s.v && step?.completeWhen === 'symbolDragged' && !tour.advancing) advanceAfterClick();
+        if (cave.version === s.v || step?.id !== id || tour.advancing) return;
+        runSetup('endCommand'); // the click is lifted: the command ends
+        advanceAfterClick();
       }, 250);
     };
     document.addEventListener('pointerdown', down, true);

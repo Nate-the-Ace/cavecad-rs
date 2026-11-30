@@ -11,7 +11,8 @@ export type Place = 'below' | 'above' | 'side' | 'inside' | 'center' | 'corner' 
 export type SetupName = 'openShelf' | 'drawTab' | 'homeTab' | 'openLinework' | 'endCommand' | 'clearSelection';
 
 /** Conditions that end a step by themselves, watched while it shows. */
-export type CompleteName = 'multiSelected' | 'symbolArmed' | 'symbolDragged';
+/** 'mapStroke' = a drag on the Map that changes the drawing (the Wall tool); 'symbolDragged' = the same, at least 24 px long (place and scale a symbol). Both put the tool down on release. */
+export type CompleteName = 'multiSelected' | 'symbolArmed' | 'symbolDragged' | 'mapStroke';
 
 export interface TourStep {
   id: string;
@@ -96,8 +97,8 @@ export const STEPS: TourStep[] = [
     text: 'Wall draws the edge of the passage.',
   },
   {
-    id: 'draw', title: 'Draw along the passage', target: 'panel:Map', next: true, escAdvances: true, hint: 'Click on the Map to place points', place: 'corner',
-    text: 'Click points along the edge of the passage on the Map. Press Esc (or pick the tool again) to put it down. Your first change makes your own copy of this sample.',
+    id: 'draw', title: 'Draw along the passage', target: 'panel:Map', completeWhen: 'mapStroke', next: true, escAdvances: true, hint: 'Press, drag along the passage, let go', place: 'corner',
+    text: 'Press on the Map at the edge of the passage, drag along it and let go. The Wall tool puts itself down when you let go. Your first change makes your own copy of this sample.',
   },
   // ---- symbols ----
   {
