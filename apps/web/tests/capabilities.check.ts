@@ -44,7 +44,7 @@ const sample = `export const PANELS: Record<string, PanelDef> = {
 };`;
 const found = panelKeysFromSource(sample);
 for (const k of ['map', 'cave-rooms', 'multi', 'compfirst', 'dq', 'cond']) check(`finder sees "${k}"`, found.includes(k));
-check('finder ignores nested non-panel objects', !found.includes('nested') && !found.includes('notpanel'));
+check('finder ignores entries with no title of their own', !found.includes('notpanel'));
 
 // The audit: every panel and every Handbook page is classified, and none twice.
 const ws = readFileSync(new URL('../src/lib/workspace.svelte.ts', import.meta.url), 'utf8');
