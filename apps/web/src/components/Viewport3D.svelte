@@ -9,7 +9,7 @@
   import { parseStyle, styleText } from '../lib/line-style-text';
   import TripTimeline from './TripTimeline.svelte';
   import { GRID_OPACITY_DEFAULT, gridChoice } from '../lib/sketch-grid';
-  import { engine, loadEngine, type Scene, type TypeStyle } from '../lib/engine';
+  import { engine, loadEngine, SCAN_LOOK_DEFAULT, type Scene, type TypeStyle } from '../lib/engine';
   import { CaveView, type Projection } from '../lib/viewport/cave-view';
   import { fitPlane, heightSurface } from '../lib/plane';
   import { markViewUsed, registerSelectAll } from '../lib/select-all';
@@ -28,7 +28,7 @@
   import { panelState, showPanel } from '../lib/workspace.svelte';
   import { setActiveView } from '../lib/snapshot';
   import { cleanUrl, cleaned, have, mapUrl, scans } from '../lib/scans.svelte';
-  import { CLEAN_DEFAULT } from '../lib/scan-clean';
+  import { parseScanRef, piecePath, scanRefId } from '../lib/scan-ref';
   import { locateEntrance, entrancePick, pickEntrance, pickUndoable, surface, undoEntrancePick } from '../lib/surface.svelte';
   import { terrainSampler } from '../lib/terrain';
   import { formatLength, unitName } from '../lib/units';
@@ -141,12 +141,12 @@
     void scans.paths.length;
     void scans.fetched; // a page of the cave arrived from the server
     const on = option('showScans', true);
-    const opacity = option('scanOpacity', 0.5);
-    // Clean paper: scans drawn as their pencil only, in the theme's text colour (follows a theme change)
-    const clean = option('scanClean', false);
-    const cleanStrength = option('scanCleanStrength', CLEAN_DEFAULT);
+    // each scan's look (clean paper, strength, opacity) is its own, kept in the cave; a cleaned scan is drawn in the
+    // theme's text colour (follows a theme change); a picked scan is tinted
+    void cave.version;
     void cleaned.ready;
     void themeTick;
+    const pickedScans = new Set(cave.picks.filter((p) => p.kind === 'scan').map((p) => p.id));
     const halo = option('halo', true);
     const ink = option('handInk', false); // Ink style: the lines are redrawn
     const shade = option('depthShade', false);
@@ -183,9 +183,12 @@
             .scanPlacements('map', cave.adjusted)
             .filter((p) => !filter.hiddenTrips.includes(p.trip) && have(p.path))
             .map((p) => {
-              const url = clean ? cleanUrl(p.path, cleanStrength, scanInk) : mapUrl(p.path);
+              const look = p.look ?? SCAN_LOOK_DEFAULT;
+              const named = piecePath(p.path, p.piece);
+              const ref = scanRefId({ trip: p.trip, view: 'map', path: named });
+              const url = look.clean ? cleanUrl(p.path, look.strength, scanInk) : mapUrl(p.path);
               // a cleaned page gets its own key, so the view loads it as a new picture
-              return url ? { key: `${p.trip}/${p.path}${clean ? `#clean${cleanStrength}${scanInk}` : ''}`, url, matrix: p.matrix, z: surveyZ, plane: planeFor(p.stations), height: heightFor(p.stations), opacity, trim: p.trim, warp: p.warp } : null;
+              return url ? { key: `${p.trip}/${named}${look.clean ? `#clean${look.strength}${scanInk}` : ''}`, url, matrix: p.matrix, z: surveyZ, plane: planeFor(p.stations), height: heightFor(p.stations), opacity: look.opacity, trim: p.trim, warp: p.warp, ref, selected: pickedScans.has(ref) } : null;
             })
             .filter((p): p is NonNullable<typeof p> => p !== null)
         : [];
@@ -459,6 +462,13 @@
       ...lines.map((k) => ({ ...lineCandidate(k.id, k.kind ?? '', k.text, () => (setPick('', ''), selectIds([k.id]))), z: k.points[0]?.[2] ?? 0 })),
       ...stations.map((st) => ({ key: `station:${st.id}`, label: `Station ${st.label}`, choose: (final: boolean) => pickStationNow(st.id, st.label, final), z: st.at[2] })),
       ...shots.map((sh) => ({ key: `${sh.kind}:${sh.id}`, label: sh.kind === 'leg' ? `Leg ${labelAt(sh.from)} – ${labelAt(sh.to)}` : `Splay from ${labelAt(sh.from)}`, choose: () => (phone.on ? togglePick(sh.kind, sh.id) : setPick(sh.kind, sh.id)), z: (sh.from[2] + sh.to[2]) / 2 })),
+      // a placed scan lies under everything: picked when nothing else is there (Shift adds to the picked scans)
+      ...view.scansAt(e.clientX, e.clientY).map((ref) => ({
+        key: `scan:${ref}`,
+        label: `Scan ${(parseScanRef(ref)?.path ?? '').split('/').pop()?.replace(/\|#(\d+)$/, ' (sketch $1)')}`,
+        choose: () => (phone.on || e.shiftKey ? togglePick('scan', ref) : setPick('scan', ref)),
+        z: -Infinity,
+      })),
     ];
     const top = items[0];
     if (!top) {
@@ -470,8 +480,8 @@
     else if (!phone.on) setPick('', ''); // (on the phone a tapped line joins what is picked: nothing is let go)
     if (phone.on && lines.length) return; // a tap that adds to the selection offers no list to choose from
     // when the things under the click are on different levels, each row says how high it is
-    const zs = items.map((it) => it.z);
-    if (Math.max(...zs) - Math.min(...zs) > 0.5) for (const it of items) it.detail = [it.detail, formatLength(it.z, cave.units, 1)].filter(Boolean).join(' · ');
+    const zs = items.map((it) => it.z).filter(Number.isFinite); // a scan has no height of its own
+    if (zs.length && Math.max(...zs) - Math.min(...zs) > 0.5) for (const it of items) if (Number.isFinite(it.z)) it.detail = [it.detail, formatLength(it.z, cave.units, 1)].filter(Boolean).join(' · ');
     offerStack(e.clientX, e.clientY, items);
   }
 

@@ -66,9 +66,9 @@
     list.filter((p) => p.control === 'length').map((len) => ({ len, open: list.find((p) => p.id === `${len.id}_open`) }));
   /** The histories these edits go to: stations and shots in Stations, a drawn object in the view it was drawn in. */
   const scopes = $derived.by<{ scope: Scope; label: string }[]>(() => {
-    const names: Record<string, string> = { stations: 'the survey', map: 'the map', profile: 'the profile', section: 'the cross section' };
+    const names: Record<string, string> = { stations: 'the survey', map: 'the map', profile: 'the profile', section: 'the cross section', scans: 'the scans' };
     const seen = new Set<string>();
-    for (const s of subjects) seen.add(s.type === 'drawn' ? (s.data as { view: string }).view : 'stations');
+    for (const s of subjects) seen.add(s.type === 'drawn' ? (s.data as { view: string }).view : s.type === 'scan' ? 'scans' : 'stations');
     return [...seen].map((scope) => ({ scope: scope as Scope, label: `in ${names[scope] ?? scope}` }));
   });
   void cave;

@@ -1,7 +1,8 @@
 // The properties of every kind of object (see `properties.ts`): what a station, a leg or splay, and a drawn object each
 // expose, classified into groups so a selection can show what it shares. A property that two kinds both have (the Note,
 // for instance) is ONE property here, which is what lets stations, legs and symbols be changed together.
-import { engine, type ShotDetail, type ShotEdit, type StationDetail } from './engine';
+import { engine, SCAN_LOOK_DEFAULT, type ScanLook, type ShotDetail, type ShotEdit, type StationDetail } from './engine';
+import { parseScanRef, type ScanRef } from './scan-ref';
 import { cave } from './cave.svelte';
 import { isStampKind } from './symbols';
 import { commonProps, type Prop, type Subject, type Value } from './properties';
@@ -14,7 +15,9 @@ export type DrawnInfo = NonNullable<ReturnType<typeof engine.lineInfo>>;
 export type StationSubject = Subject<StationDetail> & { type: 'station' };
 export type ShotSubject = Subject<ShotDetail> & { type: 'shot' };
 export type DrawnSubject = Subject<DrawnInfo> & { type: 'drawn' };
-export type AnySubject = StationSubject | ShotSubject | DrawnSubject;
+/** A placed scan in one view, with how it is drawn there. */
+export type ScanSubject = Subject<{ ref: ScanRef; look: ScanLook }> & { type: 'scan' };
+export type AnySubject = StationSubject | ShotSubject | DrawnSubject | ScanSubject;
 
 const station = (s: Subject): StationDetail => s.data as StationDetail;
 const shot = (s: Subject): ShotDetail => s.data as ShotDetail;
@@ -232,9 +235,39 @@ export const DRAWN_PROPERTIES: Prop[] = [
   styleFlag('leader.halo', 'Letter outline', 'Leader', 'h', isLeader),
 ];
 
+const scanOf = (s: Subject) => (s.data as ScanSubject['data']).ref;
+/**
+ * A placed scan's look (kept in the cave, per view). Read from the engine at write time, not from the subject: several
+ * changes made while the same scans stay picked each build on the one before.
+ */
+function scanLookProp(id: string, label: string, control: 'toggle' | 'range', field: keyof ScanLook, extra: Partial<Prop> = {}): Prop {
+  return {
+    id,
+    label,
+    group: 'Scan',
+    control,
+    ...extra,
+    applies: (s) => s.type === 'scan',
+    read: (s) => (s.data as ScanSubject['data']).look[field],
+    write: (s, v) => {
+      const r = scanOf(s);
+      const now = engine.scanLook(r.trip, r.view, r.path);
+      return engine.scanSetLook(r.trip, r.view, r.path, { ...now, [field]: control === 'toggle' ? !!v : Number(v) });
+    },
+  };
+}
+
+/** The settings of a placed scan, per view: Clean paper (the paper and printed grid taken out), how much, and opacity. */
+export const SCAN_PROPERTIES: Prop[] = [
+  scanLookProp('scan.clean', 'Clean paper', 'toggle', 'clean'),
+  scanLookProp('scan.strength', 'Clean strength', 'range', 'strength', { min: 0, max: 1, step: 0.05, format: (v) => `${Math.round(v * 100)}%` }),
+  scanLookProp('scan.opacity', 'Opacity', 'range', 'opacity', { min: 0.05, max: 1, step: 0.05, format: (v) => `${Math.round(v * 100)}%` }),
+];
+
 /** Every property, by the kinds of object it applies to. A property several kinds have is listed once. */
 export const PROPERTIES: Prop[] = [
   ...DRAWN_PROPERTIES,
+  ...SCAN_PROPERTIES,
   // Note: the words kept with a station, a shot, or a drawn symbol or text
   {
     id: 'note',
@@ -266,8 +299,8 @@ export const PROPERTIES: Prop[] = [
   },
 ];
 
-/** What a selection is made of: survey things picked (`stations`, `shots`: ids) and drawn objects selected (ids). */
-export function loadSubjects(sel: { stations: string[]; shots: string[]; drawn: string[] }): AnySubject[] {
+/** What a selection is made of: survey things picked (`stations`, `shots`: ids), drawn objects selected (ids), placed scans picked (scan pick ids). */
+export function loadSubjects(sel: { stations: string[]; shots: string[]; drawn: string[]; scans?: string[] }): AnySubject[] {
   const out: AnySubject[] = [];
   for (const id of sel.stations) {
     const data = engine.stationDetail(id, cave.adjusted);
@@ -280,6 +313,10 @@ export function loadSubjects(sel: { stations: string[]; shots: string[]; drawn: 
   for (const id of sel.drawn) {
     const data = engine.lineInfo(id);
     if (data) out.push({ type: 'drawn', id, data });
+  }
+  for (const id of sel.scans ?? []) {
+    const ref = parseScanRef(id);
+    if (ref) out.push({ type: 'scan', id, data: { ref, look: engine.scanLook(ref.trip, ref.view, ref.path) ?? SCAN_LOOK_DEFAULT } });
   }
   return out;
 }

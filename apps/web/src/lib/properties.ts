@@ -6,7 +6,7 @@
 // engine-free part, so it can be tested.
 
 /** What sort of thing an object is: where its settings live. */
-export type SubjectType = 'station' | 'shot' | 'drawn';
+export type SubjectType = 'station' | 'shot' | 'drawn' | 'scan';
 /** A setting's value: a number (a length in metres, an angle in degrees), a switch, words, or nothing set. */
 export type Value = number | boolean | string | null;
 /** How a property is edited. */
@@ -20,7 +20,7 @@ export interface Subject<D = unknown> {
 }
 
 /** The groups settings are listed under, in order. */
-export const GROUPS = ['Note', 'Symbol', 'Line', 'Text format', 'Leader', 'Dimensions', 'Measured', 'Flags', 'Mark'] as const;
+export const GROUPS = ['Note', 'Symbol', 'Line', 'Text format', 'Leader', 'Dimensions', 'Measured', 'Flags', 'Mark', 'Scan'] as const;
 export type Group = (typeof GROUPS)[number];
 
 /** One setting. */

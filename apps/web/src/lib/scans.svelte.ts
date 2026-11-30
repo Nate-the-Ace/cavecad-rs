@@ -6,6 +6,9 @@
 import { baseName, isDesktop, listScansNative, pickFolderNative, readScanNative, revealNative, typeOf } from './desktop';
 import { isDerived, scanKind, type ScanKind } from './scan-tree';
 import { cleanPixels, inkOf } from './scan-clean';
+import { insidePolygon, scanOutline } from './scan-draw';
+import { piecePath, scanRefId } from './scan-ref';
+import type { ScanPlacement } from './engine';
 import { MAX_PAGE_BYTES, cannotAdd, waitUntilAddable, fetchPage, pages, refreshPages, uploadPages } from './cave-pages.svelte';
 
 interface DirHandle {
@@ -691,6 +694,27 @@ export function cleanUrl(path: string, strength: number, inkCss: string): string
     }, 'image/png');
   }
   return null;
+}
+
+/**
+ * The placed scans under a point of a 2D view (Profile, Cross Section), as scan pick ids, topmost (last drawn) first.
+ * `at` is in the view's metres. An untrimmed scan whose picture has not loaded yet cannot be hit.
+ */
+export function scansUnder(placed: ScanPlacement[], view: string, at: [number, number]): string[] {
+  const out: string[] = [];
+  for (const p of [...placed].reverse()) {
+    const img = images.get(p.path);
+    const size = img && img.naturalWidth > 0 ? { w: img.naturalWidth, h: img.naturalHeight } : null;
+    const outline = scanOutline(p, size);
+    if (outline && insidePolygon(outline, at[0], at[1])) out.push(scanRefId({ trip: p.trip, view, path: piecePath(p.path, p.piece) }));
+  }
+  return out;
+}
+
+/** The outline of a placed scan in its view's metres (for drawing it picked), or null while its picture loads. */
+export function placedOutline(p: ScanPlacement): [number, number][] | null {
+  const img = images.get(p.path);
+  return scanOutline(p, img && img.naturalWidth > 0 ? { w: img.naturalWidth, h: img.naturalHeight } : null);
 }
 
 /** Trimming: the outline being traced, point by point. */

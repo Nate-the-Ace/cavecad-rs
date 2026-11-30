@@ -346,7 +346,7 @@ export class CaveView {
       this.tapPending = null;
       if (!t || Math.hypot(e.clientX - t.x, e.clientY - t.y) > 10) return;
       // a tap on a station or leg is for picking it, not for clearing what is selected
-      if (!t.id && (this.stationsAt(e.clientX, e.clientY).length || this.shotsAt(e.clientX, e.clientY).length)) return;
+      if (!t.id && (this.stationsAt(e.clientX, e.clientY).length || this.shotsAt(e.clientX, e.clientY).length || this.scansAt(e.clientX, e.clientY).length)) return;
       this.onSelectLine(t.id, !!t.id);
     });
     canvas.addEventListener('pointercancel', (e) => {
@@ -923,7 +923,7 @@ export class CaveView {
    * at height `z`. Drawn before the lines and without depth, so the passage never hides it and the
    * survey is drawn over it.
    */
-  setScans(list: { key: string; url: string; matrix: number[]; z: number; opacity: number; trim?: [number, number][] | null; warp?: Warp | null; plane?: [number, number, number] | null; height?: ((x: number, y: number) => number) | null; order?: number }[]) {
+  setScans(list: { key: string; url: string; matrix: number[]; z: number; opacity: number; trim?: [number, number][] | null; warp?: Warp | null; plane?: [number, number, number] | null; height?: ((x: number, y: number) => number) | null; order?: number; ref?: string; selected?: boolean }[]) {
     const keep = new Set(list.map((l) => l.key));
     for (const [key, s] of this.scans) {
       if (!keep.has(key)) this.removeScan(key, s);
@@ -989,6 +989,7 @@ export class CaveView {
         const mesh = new THREE.Mesh(geo, mat);
         mesh.userData.box = box;
         mesh.userData.flat = geo;
+        mesh.userData.trim = item.trim && item.trim.length >= 3 ? item.trim : null;
         mesh.matrixAutoUpdate = false;
         mesh.renderOrder = item.order ?? -10; // the surface photo asks to be lower still, under every scan
         mesh.frustumCulled = false;
@@ -1001,7 +1002,10 @@ export class CaveView {
     this.requestRender();
   }
 
-  private placeScan(mesh: THREE.Mesh, item: { matrix: number[]; z: number; opacity: number; warp?: Warp | null; plane?: [number, number, number] | null; height?: ((x: number, y: number) => number) | null }) {
+  private placeScan(mesh: THREE.Mesh, item: { matrix: number[]; z: number; opacity: number; warp?: Warp | null; plane?: [number, number, number] | null; height?: ((x: number, y: number) => number) | null; ref?: string; selected?: boolean }) {
+    // which scan it is (for a click to pick it), and a picked one tinted in the accent colour (it follows any warp)
+    mesh.userData.ref = item.ref ?? '';
+    (mesh.material as THREE.MeshBasicMaterial).color.copy(item.selected ? this.theme.accent : new THREE.Color(0xffffff));
     const m = item.matrix;
     const flat = mesh.userData.flat as THREE.BufferGeometry;
     // The scan lies in the plane z = a + b x + c y through its stations (flat at `z` when it has no plane).
@@ -1270,6 +1274,32 @@ export class CaveView {
   /** A pick landed: the session takes it. Answers the world point the tool should use, or null when the pick only set something up (a track point, a base point). */
   private land(pick: { p: [number, number]; z: number | null }): [number, number, number] | null {
     return commit([pick.p[0], pick.p[1], pick.z ?? this.controls.target.z]);
+  }
+
+  /**
+   * The scans under a screen point (their `ref`s as given to `setScans`), for a click to pick one. A trimmed scan
+   * counts only inside its outline.
+   */
+  scansAt(clientX: number, clientY: number): string[] {
+    const rect = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const out: string[] = [];
+    for (const { mesh } of this.scans.values()) {
+      const ref = mesh.userData.ref as string;
+      if (!ref || !mesh.visible || out.includes(ref)) continue;
+      for (const hit of ray.intersectObject(mesh, false)) {
+        const trim = mesh.userData.trim as [number, number][] | null;
+        if (!trim) { out.push(ref); break; }
+        const box = mesh.userData.box as { x0: number; y0: number; w: number; h: number };
+        if (!hit.uv) continue;
+        const px = box.x0 + hit.uv.x * box.w;
+        const py = box.y0 + (1 - hit.uv.y) * box.h;
+        if (insideOutline(trim, px, py)) { out.push(ref); break; }
+      }
+    }
+    return out;
   }
 
   /** The plan position (east, north) under a screen point, on the level of what the camera looks at. */
@@ -2612,4 +2642,15 @@ export class CaveView {
     this.controls.dispose();
     this.renderer.dispose();
   }
+}
+
+/** Whether a point is inside a closed outline (even-odd). */
+function insideOutline(poly: [number, number][], x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 }

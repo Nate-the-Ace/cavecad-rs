@@ -33,11 +33,12 @@ import { planFrame } from '../lib/snap-types';
   import { openNewText, openTextEdit } from '../lib/text-edit.svelte';
   import { openContextMenu } from '../lib/context-menu.svelte';
   import { lineItems, offerLineStack, viewItems } from '../lib/context-items';
-  import { cave, changed, option, selectedIds, selectIds, toggleSelected, filter, wireFilter, haloFade, haloReach, toolStyle } from '../lib/cave.svelte';
+  import { cave, changed, option, selectedIds, selectIds, toggleSelected, setPick, togglePick, filter, wireFilter, haloFade, haloReach, toolStyle } from '../lib/cave.svelte';
   import { drawScan } from '../lib/scan-draw';
-  import { cleanScan, cleaned, givePoint, have, scanImage, scans, waitingForPoint } from '../lib/scans.svelte';
-  import { CLEAN_DEFAULT } from '../lib/scan-clean';
-  import { engine, loadEngine, type ScanPlacement, type SectionStation, type StationSection } from '../lib/engine';
+  import { cleanScan, cleaned, givePoint, have, placedOutline, scanImage, scans, scansUnder, waitingForPoint } from '../lib/scans.svelte';
+  import { piecePath, scanRefId } from '../lib/scan-ref';
+  import { drawScanOutline } from '../lib/scan-draw';
+  import { engine, loadEngine, SCAN_LOOK_DEFAULT, type ScanPlacement, type SectionStation, type StationSection } from '../lib/engine';
   import { metresPer, niceNumber, unitName } from '../lib/units';
 
   let wrap: HTMLDivElement;
@@ -172,8 +173,7 @@ import { planFrame } from '../lib/snap-types';
     void haloReach();
     void haloFade();
     void option('scanOpacity', 0.5);
-    void option('scanClean', false); // Clean paper: the grid and paper taken out of scans
-    void option('scanCleanStrength', CLEAN_DEFAULT);
+    void cave.picks; // a picked scan is outlined
     void cleaned.ready; // a cleaned page became ready
     void ready;
     untrack(refresh);
@@ -255,8 +255,14 @@ import { planFrame } from '../lib/snap-types';
     // scans placed on this section lie under everything drawn here
     if (option('showScans', true)) {
       for (const sp of placed) {
-        const img = option('scanClean', false) ? cleanScan(sp.path, option('scanCleanStrength', CLEAN_DEFAULT), c.text, schedule) : scanImage(sp.path, schedule);
-        if (img) drawScan(g, img, sp, { ox, oy, scale }, option('scanOpacity', 0.5));
+        // each scan's own look in this view (kept in the cave); a picked one is outlined
+        const look = sp.look ?? SCAN_LOOK_DEFAULT;
+        const img = look.clean ? cleanScan(sp.path, look.strength, c.text, schedule) : scanImage(sp.path, schedule);
+        if (img) drawScan(g, img, sp, { ox, oy, scale }, look.opacity);
+        if (cave.picks.some((pk) => pk.kind === 'scan' && pk.id === scanRefId({ trip: sp.trip, view: `section:${cave.station}`, path: piecePath(sp.path, sp.piece) }))) {
+          const outline = placedOutline(sp);
+          if (outline) drawScanOutline(g, outline, { ox, oy, scale }, c.accent);
+        }
       }
     }
 
@@ -798,7 +804,15 @@ import { planFrame } from '../lib/snap-types';
     onclick={(e) => {
       // a click (not a drag) on stacked lines lists them (selection cycling); the topmost is already selected
       const lines = editor.takeStack();
-      if (!cave.tool && Math.hypot(e.clientX - clickFrom[0], e.clientY - clickFrom[1]) <= 4) offerLineStack(e.clientX, e.clientY, lines, editor.display());
+      if (cave.tool || Math.hypot(e.clientX - clickFrom[0], e.clientY - clickFrom[1]) > 4) return;
+      if (lines.length) return offerLineStack(e.clientX, e.clientY, lines, editor.display());
+      // a placed scan lies under everything: picked when no line is there (Shift, or a tap on the phone, adds)
+      const r = canvas.getBoundingClientRect();
+      const under = cave.station ? scansUnder(placed, `section:${cave.station}`, toWorld(e.clientX - r.left, e.clientY - r.top)) : [];
+      if (under.length) {
+        if (phone.on || e.shiftKey) togglePick('scan', under[0]);
+        else setPick('scan', under[0]);
+      } else if (cave.pick.kind === 'scan') setPick('', ''); // a click on nothing lets go of a picked scan
     }}
     ondblclick={(e) => {
       const r = canvas.getBoundingClientRect();

@@ -2896,6 +2896,47 @@ pub fn scan_set_trim(trip: &str, view: &str, path: &str, outline: &str, toleranc
     })
 }
 
+/// How a scan is drawn on a trip in a view: JSON `{clean, strength, opacity}` (the defaults when nothing is set,
+/// or for a trip that is not there).
+#[wasm_bindgen]
+pub fn scan_look(trip: &str, view: &str, path: &str) -> String {
+    let Some(trip) = parse_id(trip) else {
+        return serde_json::to_string(&cave_scans::Look::default()).unwrap_or_default();
+    };
+    DOC.with(|d| {
+        let look = d
+            .borrow()
+            .as_ref()
+            .map(|doc| cave_scans::look(doc, trip, view, path))
+            .unwrap_or_default();
+        serde_json::to_string(&look).unwrap_or_default()
+    })
+}
+
+/// Sets how a scan is drawn on a trip in a view: "Clean paper" on or off, its strength (0 to 1) and the scan's
+/// opacity (0.05 to 1). Kept in the cave, undone in the scans' own history. Returns `ok` or `error: ...`.
+#[wasm_bindgen]
+pub fn scan_set_look(
+    trip: &str,
+    view: &str,
+    path: &str,
+    clean: bool,
+    strength: f64,
+    opacity: f64,
+) -> String {
+    let Some(trip) = parse_id(trip) else {
+        return "error: bad trip".into();
+    };
+    let want = cave_scans::Look {
+        clean,
+        strength,
+        opacity,
+    };
+    scoped_edit("scans", |doc| {
+        cave_scans::set_look(doc, trip, view, path, want)
+    })
+}
+
 /// Starts a brand new cave: one empty trip called `trip`, written in `unit` (`ft` or `m`), with the
 /// cave's `name`. Replaces the open cave. Returns `ok` or `error: ...`.
 #[wasm_bindgen]

@@ -9,7 +9,6 @@
   import PanelUndo from '../components/PanelUndo.svelte';
   import ScanViewer from '../components/ScanViewer.svelte';
   import { cave, changed, clearPick, option, setOption, setPick } from '../lib/cave.svelte';
-  import { CLEAN_DEFAULT } from '../lib/scan-clean';
   import { engine, loadEngine, type ScanAlignment } from '../lib/engine';
   import { formatLength } from '../lib/units';
   import type { TripChoice } from '../lib/notebook';
@@ -288,9 +287,6 @@
   };
 
   const showUnder = $derived(option('showScans', true));
-  const opacity = $derived(option('scanOpacity', 0.5));
-  const cleanOn = $derived(option('scanClean', false));
-  const cleanStrength = $derived(option('scanCleanStrength', CLEAN_DEFAULT));
 
   /** The pages a menu entry acts on: the page itself, or everything inside a folder. */
   const targets = (r: TreeRow) => (r.kind === 'file' ? [r.path] : filesUnder(scans.paths, r.path));
@@ -502,9 +498,7 @@
     <button class:on={trimming.on} onclick={() => { trimming.on = !trimming.on; trimming.draft = []; if (trimming.on) align.on = false; }} disabled={!linkedHere} title={linkedHere ? 'Keep only the part of the scan you trace round (the sketch), so the rest does not clutter the views' : 'Link the scan to the trip first'}><Scissors size={14} /> Trim to outline</button>
     <button class:on={align.on} onclick={() => { align.on = !align.on; if (align.on) stopTrim(); }} disabled={!linkedHere} title={linkedHere ? 'Match spots on this scan to stations so it lies under the Map and you can trace over it' : 'Link the scan to the trip first'}><Crosshair size={14} /> Align under map</button>
     <label title="Draw aligned scans under the Map"><input type="checkbox" checked={showUnder} onchange={(e) => setOption('showScans', e.currentTarget.checked)} /> Show under map</label>
-    <label title="How much of the scan shows through under the Map">Strength <input type="range" min="0.1" max="1" step="0.05" value={opacity} oninput={(e) => setOption('scanOpacity', +e.currentTarget.value)} /></label>
-    <label title="Draw scans in the Map, Profile and Cross Section as their pencil and black ink only: the paper and the printed coloured grid are taken out. The scan itself is not changed."><input type="checkbox" checked={cleanOn} onchange={(e) => setOption('scanClean', e.currentTarget.checked)} /> Clean paper</label>
-    {#if cleanOn}<label title="How much to clean: less keeps the faintest pencil (and may leave traces of grid), more takes out more (and may lose faint pencil)">Clean <input type="range" min="0" max="1" step="0.05" value={cleanStrength} oninput={(e) => setOption('scanCleanStrength', +e.currentTarget.value)} /></label>{/if}
+    <span class="hint" title="Click a scan in the Map, a Profile or a Cross Section: its own tab sets Clean paper and how strongly it shows, in that view">Click a scan in a view for its settings</span>
     {#if linkedHere}
       <label title="Which drawing the scan is placed in. Each has its own placement and outline, so one page can serve the Map, a Profile and a Cross Section.">Place in
         <select bind:value={align.kind} aria-label="Place the scan in">
@@ -670,6 +664,7 @@
   .bar label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
   button { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); cursor: pointer; }
   button:disabled { opacity: 0.5; cursor: default; }
+  .hint { color: var(--muted); font-size: 12px; }
   input, select { font: inherit; font-size: 12px; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); min-width: 0; }
   .msg { color: var(--muted); font-size: 12px; }
   .split { flex: none; width: 5px; cursor: col-resize; background: var(--line); touch-action: none; }

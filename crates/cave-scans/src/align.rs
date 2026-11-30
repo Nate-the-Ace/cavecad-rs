@@ -556,6 +556,8 @@ pub struct Placed {
     pub warp: Option<Tps>,
     /// The stations its matches are, so a view can lay the scan at their height.
     pub stations: Vec<Id>,
+    /// How it is drawn in this view (clean paper, strength, opacity), see [`crate::Look`].
+    pub look: crate::Look,
 }
 
 /// The stations a scan's matches are (matches to a place, not a station, are left out).
@@ -619,6 +621,7 @@ pub fn placements(doc: &Document, view: &str, positions: &Positions) -> Vec<Plac
                 out.push(Placed {
                     trip,
                     trim: crate::trim(doc, trip, view, key_path),
+                    look: crate::look(doc, trip, view, key_path),
                     path: path.to_string(),
                     piece,
                     matrix: f.matrix,
@@ -645,6 +648,7 @@ pub fn placements(doc: &Document, view: &str, positions: &Positions) -> Vec<Plac
         for (trip, path, piece, mode, ((px, py), (x, y)), stations) in singles {
             out.push(Placed {
                 trim: crate::trim(doc, trip, view, &crate::piece_path(&path, piece)),
+                look: crate::look(doc, trip, view, &crate::piece_path(&path, piece)),
                 trip,
                 path,
                 piece,

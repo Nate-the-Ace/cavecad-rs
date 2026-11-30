@@ -5,6 +5,7 @@
 //! sharing a cave never shares a scan, and a path can never point outside the scans folder.
 
 mod align;
+mod look;
 mod marks;
 mod trim;
 
@@ -12,6 +13,7 @@ pub use align::{
     Alignment, Anchor, Fit, FitMode, Pair, Placed, Positions, Target, Tps, add_anchor, alignment,
     fit, keep_matches, placements, remove_anchor, rubber, set_alignment, set_mode,
 };
+pub use look::{LOOK_MARK, Look, MIN_OPACITY, look, set_look};
 pub use marks::{MAX_MARKS, completed, scan_id, set_complete};
 pub use trim::{Outline, set_trim, simplify, trim};
 
@@ -92,6 +94,8 @@ pub enum ScanError {
     BadOutline,
     /// The path is empty, absolute, climbs out of the folder, or is otherwise not a plain relative path.
     BadPath,
+    /// A look's strength is not 0 to 1, or its opacity not 0.05 to 1.
+    BadLook,
 }
 
 /// One scan linked to one trip.
@@ -186,7 +190,10 @@ pub fn unlink(doc: &Document, trip: Id, path: &str) -> Result<Vec<Action>, ScanE
         for field in [Field::TripScanAlign, Field::TripScanTrim] {
             let mut map = e.map(field);
             let before = map.len();
-            map.retain(|k, _| split_key(k).is_none_or(|(_, p)| split_piece(p).0 != path));
+            map.retain(|k, _| {
+                split_key(k).is_none_or(|(_, p)| split_piece(p).0 != path)
+                    && !look::is_look_of(k, &path)
+            });
             if map.len() != before {
                 actions.push(Action::Set {
                     id: trip,
