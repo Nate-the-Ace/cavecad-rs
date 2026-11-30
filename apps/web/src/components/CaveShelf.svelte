@@ -89,6 +89,7 @@
   // Start on the cave in use, else the first one.
   $effect(() => {
     if (!active) return;
+    void shelf.records; // and again when the list changes (another person signed in or out): a cave no longer listed is not left picked
     untrack(() => {
       if (!picked || (!record && !sample && !remote)) picked = shelf.records.find((r) => r.id === shelf.currentId)?.id ?? shelf.records[0]?.id ?? `sample:${DEMOS[0].id}`;
     });

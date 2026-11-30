@@ -66,6 +66,8 @@ export async function closeOpenCave() {
 
 /** Opens a cave kept on the shelf. Returns a sentence when it could not. */
 export async function openKept(id: string): Promise<string | null> {
+  // only a cave on this person's shelf (shelf-owner.ts): one kept for someone else cannot be opened by its id
+  if (!shelf.records.some((x) => x.id === id)) return 'That cave is not on this shelf any more.';
   await flush(); // what is open is kept before it is replaced
   if (!confirmDiscard()) return null;
   const rec = shelf.records.find((x) => x.id === id);

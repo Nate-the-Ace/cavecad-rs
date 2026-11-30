@@ -32,7 +32,7 @@
   import { isOldJoinUrl, isOldLiveLink } from './lib/moved-link';
   import { listenForLinks } from './lib/desktop';
   import { syncDrawing } from './lib/drawing';
-  import { autosaveSoon, flush, loadShelf, shelf } from './lib/shelf.svelte';
+  import { autosaveSoon, flush, loadShelf, setShelfViewer, shelf } from './lib/shelf.svelte';
   import { checkRemembered, startLocalScans } from './lib/scans.svelte';
   import AccountGate from './components/account/AccountGate.svelte';
   import RequestInvite from './components/account/RequestInvite.svelte';
@@ -205,6 +205,11 @@
   $effect(() => {
     if (!memberPhase) return;
     return untrack(startAccountSync);
+  });
+  // The Cave Shelf shows the caves of the member signed in now, and the free ones (lib/shelf-owner.ts).
+  $effect(() => {
+    const who = memberPhase ? (account.member?.id ?? '') : '';
+    untrack(() => void setShelfViewer(who));
   });
 
   // Edits are kept on the shelf a moment after they are made.

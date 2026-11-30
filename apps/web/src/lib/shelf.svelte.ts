@@ -11,6 +11,7 @@ import { currentHome, folder, type Home } from './cavefolder.svelte';
 import type { Dir } from './folder-handle';
 import { idbPages } from './local-pages-idb';
 import { caveKeyOf, forgetRoot } from './local-pages';
+import { adopt, ownerForNew, visibleTo } from './shelf-owner';
 
 export interface ShelfRecord {
   id: string;
@@ -25,6 +26,8 @@ export interface ShelfRecord {
   home?: { label: string; file: string; path?: string };
   /** The cave's room on the CaveCAD server ('' for none; absent on records kept before rooms, read once from the cave). */
   roomId?: string;
+  /** The member it belongs to (absent or '' for a free cave): only they see it here (shelf-owner.ts). */
+  owner?: string;
 }
 
 const DB = 'cavecad-shelf';
@@ -104,22 +107,41 @@ function db(): Promise<IDBDatabase> {
   });
 }
 
+/**
+ * Who is using the shelf now: the signed-in member's id, or '' for anonymous (set from the account, App.svelte).
+ * `shelf.records` holds only the caves this person may see; the others stay in IndexedDB as they are.
+ */
+let viewer = '';
+
+/** Sets who is using the shelf and reads the list again for them. The cave on screen stays open. */
+export async function setShelfViewer(memberId: string): Promise<void> {
+  if (memberId === viewer) return;
+  viewer = memberId;
+  await loadShelf();
+}
+
 const done = (tx: IDBTransaction) => new Promise<void>((resolve, reject) => {
   tx.oncomplete = () => resolve();
   tx.onerror = () => reject(tx.error);
   tx.onabort = () => reject(tx.error);
 });
 
-/** Reads the list of kept caves. */
+/** Reads the list of kept caves (those the person using the shelf may see). */
 export async function loadShelf() {
   try {
     const d = await db();
-    const all = await new Promise<ShelfRecord[]>((resolve, reject) => {
+    const who = viewer;
+    let all = await new Promise<ShelfRecord[]>((resolve, reject) => {
       const r = d.transaction('meta').objectStore('meta').getAll();
       r.onsuccess = () => resolve(r.result as ShelfRecord[]);
       r.onerror = () => reject(r.error);
     });
-    shelf.records = sorted(all);
+    // a cave on some account, kept before the shelf knew owners, goes to the first member signed in here
+    const adopted = adopt(all, who);
+    for (const rec of adopted) await put(rec, null).catch(() => {});
+    if (adopted.length) all = all.map((r) => adopted.find((a) => a.id === r.id) ?? r);
+    if (who !== viewer) return; // the person changed meanwhile: their own read sets the list
+    shelf.records = sorted(all.filter((r) => visibleTo(r, who)));
   } catch {
     shelf.records = [];
   }
@@ -168,6 +190,7 @@ async function put(rec: ShelfRecord, dxf: string | null) {
 export const isNative = (text: string): boolean => text.trimStart().startsWith('[');
 
 export async function dxfOf(id: string): Promise<string | null> {
+  if (!shelf.records.some((r) => r.id === id)) return null; // only a cave on this person's shelf
   try {
     const d = await db();
     return await new Promise((resolve) => {
@@ -190,7 +213,15 @@ export async function storeOpenCave(source = ''): Promise<boolean> {
   if (readOnly.on) return false; // a locked cave (the offline pass is too old) is not changed here
   const summary = engine.shelfSummary();
   if (!summary) return false;
-  const existing = shelf.records.find((r) => r.id === shelf.currentId) ?? (source ? shelf.records.find((r) => r.source === source) : undefined);
+  // `shelf.records` is only what this person may see: a record kept for someone else is never found, written or merged into
+  const current = shelf.currentId ? shelf.records.find((r) => r.id === shelf.currentId) : undefined;
+  // the cave on screen belongs to someone no longer signed in (the sign-in ran out): it stays on screen, unsaved, and is
+  // kept again once they sign back in; it is not copied onto this person's shelf
+  if (shelf.currentId && !current) return false;
+  const existing = current ?? (source ? shelf.records.find((r) => r.source === source) : undefined);
+  const roomId = engine.roomId();
+  // a free cave that goes onto the signed-in member's account is theirs from now on (as adopt() would do)
+  const owner = existing ? existing.owner || (roomId ? viewer : '') : ownerForNew(viewer, roomId ? 'room' : 'local');
   const rec: ShelfRecord = {
     id: existing?.id ?? newId(),
     name: summary.name,
@@ -199,8 +230,9 @@ export async function storeOpenCave(source = ''): Promise<boolean> {
     favorite: existing?.favorite ?? (!!engine.roomId() && shelf.favoriteRooms.includes(engine.roomId())),
     updated: Date.now(),
     summary,
-    roomId: engine.roomId(),
+    roomId,
   };
+  if (owner) rec.owner = owner;
   const home = currentHome();
   if (home) rec.home = { label: home.label, file: home.file, ...(home.kind === 'path' ? { path: home.path } : {}) };
   else if (existing?.home) rec.home = existing.home; // a folder not found today is still the cave's folder
@@ -231,7 +263,8 @@ export async function storeOpenCave(source = ''): Promise<boolean> {
   shelf.sample = '';
   shelf.currentId = rec.id;
   shelf.storedAt = rec.updated;
-  shelf.records = sorted([...shelf.records.filter((r) => r.id !== rec.id), rec]);
+  const others = shelf.records.filter((r) => r.id !== rec.id);
+  shelf.records = sorted(visibleTo(rec, viewer) ? [...others, rec] : others); // the person may have changed meanwhile
   markSaved(at);
   return true;
 }
@@ -287,10 +320,11 @@ export async function setRecordHome(id: string, home: Home | null) {
 /** Removes a cave from the shelf (only the copy kept in this browser). */
 export async function forgetCave(id: string) {
   const rec = shelf.records.find((r) => r.id === id);
+  if (!rec) return; // only a cave on this person's shelf
   try {
     // the desktop app's remembered scans folder for this cave goes too (the folder itself is untouched)
     forgetRoot(localStorage, caveKeyOf('local', id));
-    if (rec?.roomId) forgetRoot(localStorage, caveKeyOf('room', rec.roomId));
+    if (rec.roomId) forgetRoot(localStorage, caveKeyOf('room', rec.roomId));
   } catch {
     /* no storage */
   }
@@ -355,12 +389,14 @@ export async function summaryOf(rec: ShelfRecord): Promise<CaveSummary | null> {
  */
 export async function shelfRoomIds(): Promise<Set<string>> {
   const out = new Set<string>();
+  const who = viewer;
   for (const rec of shelf.records) {
     let id = rec.roomId;
     if (id === undefined) {
       const text = await dxfOf(rec.id);
       id = text && isNative(text) ? engine.roomIdOfNative(text) : '';
-      const next = { ...rec, roomId: id };
+      const next: ShelfRecord = { ...rec, roomId: id };
+      if (id && !next.owner && who) next.owner = who; // a cave on the account, found out now: adopted as in loadShelf
       try {
         await put(next, null);
       } catch {
