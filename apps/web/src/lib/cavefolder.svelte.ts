@@ -155,17 +155,20 @@ export async function reachable(home: Home, ask: boolean): Promise<boolean> {
   }
 }
 
+/** The real path of the cave's `scans/` (desktop app), or '' for a browser folder. */
+export const homeScansPath = (home: Home): string => (home.kind === 'path' ? join(home.path, engine.folderPlan([], [], '', '').scans) : '');
+
 /** Opens the Scans panel on the cave's `scans/`. */
 export async function openScans(home: Home): Promise<boolean> {
-  if (home.kind === 'path') return openNative(join(home.path, engine.folderPlan([], [], '', '').scans), true);
+  if (home.kind === 'path') return openNative(homeScansPath(home), true);
   return openHandle((await scansIn(home.handle, plan)) as unknown as Parameters<typeof openHandle>[0], true);
 }
 
 /**
  * Writes pages added to a local cave into its folder's `scans/`, at their paths. A browser folder only: the desktop
- * app has no command to write a page there yet, so its `scans/` is read but not written (the pages are kept in the
- * browser and inside the cave file all the same). The browser asks for permission when it has to. A sentence when the
- * pages could not be written (they are kept in the browser anyway), or ''.
+ * app writes through `write_scan` (scans.svelte.ts `writeToFolder`, which never replaces a file). The browser asks
+ * for permission when it has to. A sentence when the pages could not be written (they are kept in the browser
+ * anyway), or ''.
  */
 export async function writeScans(home: Home, found: Map<string, Blob>): Promise<string> {
   if (home.kind === 'path') return '';

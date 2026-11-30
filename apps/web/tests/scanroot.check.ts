@@ -1,6 +1,6 @@
 // The scans folder the desktop app remembers for each cave (lib/local-pages.ts: rootKey, readRoot, writeRoot,
-// forgetRoot), run against a fake storage. The desktop wiring in scans.svelte.ts is a thin layer over these.
-import { LEGACY_ROOT_KEY, caveKeyOf, forgetRoot, readRoot, rootKey, writeRoot, type KeyValueStorage } from '../src/lib/local-pages.ts';
+// forgetRoot), run against a fake storage, and which folder added pages are written into (scanWriteRoot). The desktop wiring in scans.svelte.ts is a thin layer over these.
+import { LEGACY_ROOT_KEY, caveKeyOf, forgetRoot, readRoot, rootKey, scanWriteRoot, writeRoot, type KeyValueStorage } from '../src/lib/local-pages.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => {
@@ -69,6 +69,20 @@ ok(readRoot(Throwing, a) === '', 'a throwing read gives nothing');
 ok(writeRoot(Throwing, a, '/x') === false, 'a throwing write says it was not kept');
 forgetRoot(Throwing, a);
 ok(readRoot(null, a) === '' && writeRoot(null, a, '/x') === false, 'no storage at all is fine');
+
+// which scans folder added pages are written into (desktop app)
+const home = '/Users/me/Caves/Pit/scans';
+const kept = '/Volumes/Field/Pit scans';
+ok(scanWriteRoot(home, kept) === home, "the cave's own scans/ comes first");
+ok(scanWriteRoot('', kept) === kept, 'else the folder remembered for the cave');
+ok(scanWriteRoot('', '') === '', 'neither: kept in this browser only');
+ok(scanWriteRoot(home, kept, '/Users/me/Desktop/new pages') === home, 'pages from elsewhere are written');
+ok(scanWriteRoot(home, kept, home) === '', 'never into the folder they were read from');
+ok(scanWriteRoot(home, '', `${home}/2024/`) === '', 'nor into one that holds it');
+ok(scanWriteRoot('', kept, '/volumes/field/pit scans/') === '', 'compared without case or a trailing slash');
+ok(scanWriteRoot('', 'C:\\Scans', 'C:/Scans/Trip 1') === '', 'either slash');
+ok(scanWriteRoot(home, '', '/Users/me/Caves/Pit/scans 2') === home, 'a folder whose name only starts the same is another folder');
+ok(scanWriteRoot(home, kept, '/Users/me/Caves/Pit') === home, 'a source that holds the target is not refused');
 
 if (bad) {
   console.log(`${bad} failed`);

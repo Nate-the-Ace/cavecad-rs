@@ -206,3 +206,22 @@ export function forgetRoot(storage: KeyValueStorage | null, caveKey: string): vo
     /* nothing to forget */
   }
 }
+
+/** A folder path compared as the file system would: one kind of slash, no trailing one, any case (macOS and Windows). */
+const folderOf = (path: string): string => path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+
+/**
+ * Desktop app: the scans folder pages added to a local cave are written into, or '' (kept in this browser only).
+ * The cave's own project folder's `scans/` first, else the scans folder remembered for the cave. Never the folder the
+ * pages were read from, nor one that holds it (`source`): they would be copied into themselves.
+ */
+export function scanWriteRoot(homeScans: string, remembered: string, source = ''): string {
+  const root = homeScans || remembered;
+  if (!root) return '';
+  if (source) {
+    const r = folderOf(root);
+    const s = folderOf(source);
+    if (s === r || s.startsWith(`${r}/`)) return '';
+  }
+  return root;
+}

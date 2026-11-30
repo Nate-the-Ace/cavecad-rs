@@ -7,7 +7,7 @@
 // the copy kept from before pages were kept per cave) show too, with a way to keep them with the cave. A trip links
 // a page by its path. Opening, starting or closing a cave lets go of every page of the last one (`clearScans`).
 import { untrack } from 'svelte';
-import { baseName, isDesktop, listScansNative, pickFolderNative, readScanNative, revealNative, typeOf } from './desktop';
+import { baseName, isDesktop, listScansNative, pickFolderNative, readScanNative, revealNative, typeOf, writeScanNative } from './desktop';
 import { isDerived, scanKind, type ScanKind } from './scan-tree';
 import { cleanPixels, inkOf } from './scan-clean';
 import { insidePolygon, scanOutline } from './scan-draw';
@@ -16,8 +16,8 @@ import { engine, type ScanPlacement } from './engine';
 import { MAX_PAGE_BYTES, cannotAdd, onServer, waitUntilAddable, fetchPage, pages, refreshPages, uploadPages } from './cave-pages.svelte';
 import { cave } from './cave.svelte';
 import { shelf } from './shelf.svelte';
-import { currentHome, writeScans } from './cavefolder.svelte';
-import { LEGACY_ROOT_KEY, caveKeyOf, cleanPath, mergeAction, planAdd, readRoot, storageMessage, writeRoot, type KeyValueStorage } from './local-pages';
+import { currentHome, homeScansPath, writeScans } from './cavefolder.svelte';
+import { LEGACY_ROOT_KEY, caveKeyOf, cleanPath, mergeAction, planAdd, readRoot, scanWriteRoot, storageMessage, writeRoot, type KeyValueStorage } from './local-pages';
 import { allPages, idbPages, scansDb } from './local-pages-idb';
 
 interface DirHandle {
@@ -102,7 +102,7 @@ export async function uploadLocal(): Promise<void> {
   if (onServer()) {
     for (const p of await uploadPages(todo)) fromServer.add(p);
   } else {
-    scans.message = await addLocal(todo);
+    scans.message = await addLocal(todo, scans.root);
     if (scans.restored && !notUploaded().length) await forgetCopy(); // the copy from before is now the cave's
   }
   syncPaths();
@@ -151,10 +151,36 @@ async function storeLocal(key: string, found: Map<string, File>): Promise<string
 }
 
 /**
- * Adds pages to the open local cave: shown at once, kept in this browser (or held until the cave has its shelf id),
- * and written into the cave's own `scans/` folder when it has one. Gives back what to tell the person, or ''.
+ * Desktop app: writes pages kept with a local cave into its scans folder (`scanWriteRoot`: the cave's own `scans/`,
+ * else the folder remembered for it; never the folder `source` they were read from). Nothing is ever replaced: a
+ * different file at a page's name sends the page to `name (2).ext` in the folder, while the app keeps showing it at
+ * its own path. A sentence when a page could not be written (it is kept in this browser all the same), or ''.
  */
-async function addLocal(found: Map<string, File>): Promise<string> {
+async function writeToFolder(found: Map<string, Blob>, source: string): Promise<string> {
+  if (!isDesktop() || !found.size) return '';
+  const home = currentHome();
+  const key = rootCaveKey();
+  const root = scanWriteRoot(home ? homeScansPath(home) : '', key ? readRoot(ls(), key) : '', source);
+  if (!root) return '';
+  let failed = 0;
+  for (const [path, blob] of found) {
+    try {
+      await writeScanNative(root, path, new Uint8Array(await blob.arrayBuffer()));
+    } catch {
+      failed += 1;
+    }
+  }
+  if (!failed) return '';
+  return failed === 1 && found.size === 1 ? 'The page was kept, but could not be written to the scans folder.' : `The pages were kept, but ${failed === found.size ? 'they' : `${failed} of them`} could not be written to the scans folder.`;
+}
+
+/**
+ * Adds pages to the open local cave: shown at once, kept in this browser (or held until the cave has its shelf id),
+ * and written into the cave's own `scans/` folder when it has one (the desktop app: else the scans folder remembered
+ * for the cave). `source`: the real path of the folder they were read from, when known. Gives back what to tell the
+ * person, or ''.
+ */
+async function addLocal(found: Map<string, File>, source = ''): Promise<string> {
   const clean = new Map<string, File>();
   for (const [p, f] of found) {
     const c = cleanPath(p);
@@ -186,6 +212,7 @@ async function addLocal(found: Map<string, File>): Promise<string> {
   } else for (const [p, f] of accepted) pendingLocal.set(p, f);
   const home = currentHome();
   if (home && accepted.size) said.push(await writeScans(home, accepted));
+  said.push(await writeToFolder(accepted, source));
   return said.filter(Boolean).join(' ');
 }
 
@@ -340,7 +367,7 @@ function ensure(path: string) {
  * server for a cave on it, else kept in this browser with the cave. Refused, with the reason in the panel, when pages
  * cannot be added (a sample; on the server: not signed in, a watcher).
  */
-async function addToCave(folder: string, found: Map<string, File>) {
+async function addToCave(folder: string, found: Map<string, File>, source = '') {
   if (onServer() && cannotAdd()) scans.message = 'Getting the cave ready on the CaveCAD server…';
   const no = await waitUntilAddable();
   if (no) {
@@ -364,7 +391,7 @@ async function addToCave(folder: string, found: Map<string, File>) {
   } else scans.message = '';
   if (!onServer()) {
     const pdf = scans.message;
-    const said = await addLocal(named);
+    const said = await addLocal(named, source);
     scans.message = [pdf, said].filter(Boolean).join(' ');
     return;
   }
@@ -514,11 +541,11 @@ async function walk(dir: DirHandle, prefix: string, out: Map<string, File>, budg
 
 /**
  * Shows the pages read from a folder: the last folder's pages go, the cave's own pages (from the server or kept in
- * this browser) stay. `home`: the folder is the open cave's own `scans/`.
+ * this browser) stay. `home`: the folder is the open cave's own `scans/`. `source`: its real path (desktop app).
  */
-function load(name: string, found: Map<string, File>, home = false) {
+function load(name: string, found: Map<string, File>, home = false, source = '') {
   if (adding) {
-    void addToCave(name, found);
+    void addToCave(name, found, source);
     return;
   }
   forgetSelection();
@@ -639,7 +666,7 @@ export async function openNative(root: string, home = false, still: () => boolea
     };
     await Promise.all(Array.from({ length: Math.min(6, list.length) }, worker));
     if (!still()) return false; // another cave opened while it was read: its pages must not land in that one
-    load(baseName(root), found, home);
+    load(baseName(root), found, home, root);
     scans.root = root;
     scans.keptBytes = 0;
     setRealRoot(scans.folder, root);
