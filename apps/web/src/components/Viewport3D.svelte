@@ -465,6 +465,11 @@
       ...lines.map((k) => ({ ...lineCandidate(k.id, k.kind ?? '', k.text, () => (setPick('', ''), selectIds([k.id]))), z: k.points[0]?.[2] ?? 0 })),
       ...stations.map((st) => ({ key: `station:${st.id}`, label: `Station ${st.label}`, choose: (final: boolean) => pickStationNow(st.id, st.label, final), z: st.at[2] })),
       ...shots.map((sh) => ({ key: `${sh.kind}:${sh.id}`, label: sh.kind === 'leg' ? `Leg ${labelAt(sh.from)} – ${labelAt(sh.to)}` : `Splay from ${labelAt(sh.from)}`, choose: () => (phone.on ? togglePick(sh.kind, sh.id) : setPick(sh.kind, sh.id)), z: (sh.from[2] + sh.to[2]) / 2 })),
+      // an LRUD dimension belongs to its station: picking it picks the station, whose tab edits it
+      ...view
+        .lrudAt(e.clientX, e.clientY)
+        .filter((t) => !stations.some((st) => st.id === t.station))
+        .map((t) => ({ key: `lrud:${t.station}:${t.side}`, label: `LRUD ${t.side} at ${labelAt(t.from)}`, choose: () => pickStationNow(t.station, labelAt(t.from), false), z: t.from[2] })),
       // a placed scan lies under everything: picked when nothing else is there (Shift adds to the picked scans)
       ...view.scansAt(e.clientX, e.clientY).map((ref) => ({
         key: `scan:${ref}`,

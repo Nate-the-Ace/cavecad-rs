@@ -1955,6 +1955,29 @@ export class CaveView {
     return out.sort((a, b) => a.d - b.d);
   }
 
+  /** Every LRUD dimension within `radius` pixels of a screen point, nearest first (it counts 1.5 px farther, like a splay). */
+  lrudAt(clientX: number, clientY: number, radius = 7): { station: string; side: string; from: [number, number, number]; to: [number, number, number]; d: number }[] {
+    const s = this.data;
+    if (!s?.lrud) return [];
+    const rect = this.canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    const out: { station: string; side: string; from: [number, number, number]; to: [number, number, number]; d: number }[] = [];
+    for (const t of s.lrud) {
+      const p = this.project(t.from);
+      const q = this.project(t.to);
+      if (!p || !q) continue;
+      const dx = q[0] - p[0];
+      const dy = q[1] - p[1];
+      const len2 = dx * dx + dy * dy;
+      if (len2 < 4) continue; // seen end on (an up or down tick from above): nothing to click
+      const k = Math.max(0, Math.min(1, ((x - p[0]) * dx + (y - p[1]) * dy) / len2));
+      const d = Math.hypot(x - (p[0] + k * dx), y - (p[1] + k * dy)) + 1.5;
+      if (d <= radius) out.push({ station: t.station, side: t.side, from: t.from, to: t.to, d });
+    }
+    return out.sort((a, b) => a.d - b.d);
+  }
+
   /** Every station within `radius` pixels of a screen point, nearest first (stations of two levels can sit on one spot in plan). */
   stationsAt(clientX: number, clientY: number, radius = 14): { id: string; label: string; at: [number, number, number]; d: number }[] {
     const s = this.data;
@@ -2342,6 +2365,8 @@ export class CaveView {
       lines(sh.walls_over, 'passage-wall');
       lines(sh.walls_under, 'passage-wall', true);
     }
+    // each station's measured LRUD dimensions: light and dashed like the walls they are read from
+    lines((s.lrud ?? []).map((t) => [...t.from, ...t.to]), 'lrud');
     lines(legs('tie'), 'tie');
     lines(legs('closure'), 'closure');
 
@@ -2585,6 +2610,25 @@ export class CaveView {
         g.lineWidth = 3.5;
         g.stroke();
       }
+    }
+    // a picked station's LRUD dimensions glow with it: they are what its Station tab edits
+    const litLrud = new Set([this.selected, ...this.pickedStations]);
+    for (const t of s.lrud ?? []) {
+      if (!litLrud.has(t.station)) continue;
+      const a = this.project(t.from);
+      const b = this.project(t.to);
+      if (!a || !b) continue;
+      g.lineCap = 'round';
+      g.strokeStyle = `#${this.theme.accent.getHexString()}`;
+      g.globalAlpha = 0.3;
+      g.lineWidth = 7;
+      g.beginPath();
+      g.moveTo(a[0], a[1]);
+      g.lineTo(b[0], b[1]);
+      g.stroke();
+      g.globalAlpha = 1;
+      g.lineWidth = 2;
+      g.stroke();
     }
     for (const stationId of new Set([this.selected, ...this.pickedStations])) {
       const chosen = stationId ? s.stations.find((st) => st.id === stationId) : undefined;

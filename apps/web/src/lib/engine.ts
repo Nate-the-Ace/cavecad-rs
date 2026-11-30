@@ -55,6 +55,8 @@ export interface Scene {
   splay_shots: string[];
   /** Passage wall lines (both sides); each is a run of 3D points. */
   walls: Pt[][];
+  /** Each station's measured LRUD dimensions as segments from the station (type `lrud`); absent from older engines. */
+  lrud?: { station: string; side: 'left' | 'right' | 'up' | 'down'; from: Pt; to: Pt }[];
   shading: {
     splays_over: number[][];
     splays_under: number[][];

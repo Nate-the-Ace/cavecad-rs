@@ -10,7 +10,7 @@
 //! run is a measured tick end or a splay tip; only which of them are joined can vary.
 
 use crate::axes::{AXIS_TOLERANCE_DEG, Axes, passage_azimuth_at, stations_axes};
-use crate::points::{Side, has_plan_evidence, station_wall_points};
+use crate::points::{Side, has_plan_evidence, station_wall_points, tick_azimuth, tick_end};
 use cave_id::Id;
 use cave_survey::{
     LegKind, LegResult, Reading, Splay, StationLrud, Vec3, effective_azimuth, is_plumb,
@@ -190,4 +190,108 @@ pub fn wall_runs(input: &WallInput) -> Walls {
         left: left.runs,
         right: right.runs,
     }
+}
+
+/// Which LRUD dimension a tick draws.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TickSide {
+    /// Left wall.
+    Left,
+    /// Right wall.
+    Right,
+    /// Ceiling.
+    Up,
+    /// Floor.
+    Down,
+}
+
+impl TickSide {
+    /// The lower-case name (`left`, `right`, `up`, `down`).
+    pub fn name(self) -> &'static str {
+        match self {
+            TickSide::Left => "left",
+            TickSide::Right => "right",
+            TickSide::Up => "up",
+            TickSide::Down => "down",
+        }
+    }
+}
+
+/// One measured LRUD dimension, drawn from its station to the wall it measured.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LrudTick {
+    /// The station the dimension was taken at.
+    pub station: Id,
+    /// Which dimension.
+    pub side: TickSide,
+    /// The station.
+    pub from: Vec3,
+    /// The measured wall, ceiling or floor.
+    pub to: Vec3,
+}
+
+/// Every station's measured LRUD dimensions as segments, in station order. Left and right end at
+/// the same points the wall lines use (same bearing rules: the caver's, else the passage's, else
+/// none, so a pitch gets no invented direction); up and down are plumb. A length of 0 or an open
+/// side draws nothing.
+pub fn lrud_ticks(input: &WallInput) -> Vec<LrudTick> {
+    let axes = stations_axes(input.stations, input.legs, AXIS_TOLERANCE_DEG);
+    let arrival_az = |leg: &LegResult| input.readings.get(&leg.shot).and_then(effective_azimuth);
+    // The leg the station's walls are faced along: the first one arriving (as `lruds` keeps), else (a trip's opening
+    // row) the first one leaving.
+    let mut arriving: HashMap<Id, &LegResult> = HashMap::new();
+    let mut leaving: HashMap<Id, &LegResult> = HashMap::new();
+    for leg in input.legs.iter().filter(|l| l.kind != LegKind::Closure) {
+        arriving.entry(leg.to).or_insert(leg);
+        leaving.entry(leg.from).or_insert(leg);
+    }
+    let mut out = Vec::new();
+    for (&name, &st) in input.stations {
+        let (lrud, leg) = match (input.lruds.get(&name), input.start_lruds.get(&name)) {
+            (Some(l), _) => (*l, arriving.get(&name).or(leaving.get(&name)).copied()),
+            (None, Some(start)) => {
+                let leg = leaving.get(&name).copied();
+                let plumb = leg
+                    .and_then(|l| input.readings.get(&l.shot))
+                    .is_some_and(|r| r.azimuth_omitted || is_plumb(r));
+                let az = if plumb {
+                    None
+                } else {
+                    leg.and_then(arrival_az)
+                };
+                (
+                    StationLrud {
+                        azimuth: az,
+                        ..*start
+                    },
+                    leg,
+                )
+            }
+            (None, None) => continue,
+        };
+        let passage = passage_azimuth_at(&axes, name, leg.and_then(arrival_az));
+        let bearing = tick_azimuth(Some(&lrud), passage);
+        let mut push = |side: TickSide, to: Option<Vec3>| {
+            if let Some(to) = to.filter(|p| *p != st) {
+                out.push(LrudTick {
+                    station: name,
+                    side,
+                    from: st,
+                    to,
+                });
+            }
+        };
+        push(TickSide::Left, tick_end(st, bearing, Side::Left, lrud.left));
+        push(
+            TickSide::Right,
+            tick_end(st, bearing, Side::Right, lrud.right),
+        );
+        let plumb = |d: Option<f64>| {
+            d.filter(|d| d.is_finite())
+                .map(|d| Vec3::new(st.x, st.y, st.z + d))
+        };
+        push(TickSide::Up, plumb(lrud.up));
+        push(TickSide::Down, plumb(lrud.down.map(|d| -d)));
+    }
+    out
 }
