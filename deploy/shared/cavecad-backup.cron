@@ -1,0 +1,2 @@
+# CaveCAD: pull the shared host nightly (deploy/shared/pull-backup.sh)
+15 3 * * * root /usr/local/bin/cavecad-pull-backup
