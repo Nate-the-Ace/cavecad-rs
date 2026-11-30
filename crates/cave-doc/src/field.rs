@@ -246,6 +246,9 @@ pub enum Field {
     FeatureText,
     /// A stroke anchored to stations (follows the survey when it changes).
     FeatureAnchored,
+    /// The caver's note on a drawn line or area (a wall, a ledge, a fill ...). Separate from `FeatureText`, which is drawn
+    /// on the map as the words of a label, text or callout.
+    FeatureNote,
     /// How this one line is drawn, when it differs from its type's own look: `linetype;scale;density` (see `cave-draw`).
     /// Empty means the type's look.
     FeatureStyle,
@@ -267,6 +270,8 @@ pub enum Field {
     TextTrip,
     /// The scan's path relative to the scans folder.
     ScanPath,
+    /// The team's note on a scanned page.
+    ScanNote,
     /// The page has been dealt with (typed up, traced). Unmarked means it still needs attention.
     ScanComplete,
     /// What the pattern is: `motif`, `line` or `fill`.
@@ -361,7 +366,7 @@ impl Field {
             FeatureRun => (K::Feature, V::Text),
             FeatureView => (K::Feature, V::Text),
             FeatureFlip => (K::Feature, V::Flag),
-            FeatureText => (K::Feature, V::Text),
+            FeatureText | FeatureNote => (K::Feature, V::Text),
             FeatureAnchored => (K::Feature, V::Anchored),
             FeatureStyle => (K::Feature, V::Text),
             FeatureTags => (K::Feature, V::Map),
@@ -371,7 +376,7 @@ impl Field {
             SymbolScale => (K::Symbol, V::Number),
             SymbolTrip => (K::Symbol, V::Ref),
             SymbolTags => (K::Symbol, V::Map),
-            ScanPath => (K::Scan, V::Text),
+            ScanPath | ScanNote => (K::Scan, V::Text),
             ScanComplete => (K::Scan, V::Flag),
             SettingKey | SettingValue => (K::Setting, V::Text),
             PatternKind | PatternName | PatternDef => (K::Pattern, V::Text),

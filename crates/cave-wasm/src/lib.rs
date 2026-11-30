@@ -736,6 +736,12 @@ pub fn set_line_text(id: &str, text: &str) -> String {
     change_line(id, |doc, line| cave_draw::set_stroke_text(doc, line, text))
 }
 
+/// Sets the caver's note on a drawn line or area (empty clears it). One undoable edit. Returns `ok` or `error: ...`.
+#[wasm_bindgen]
+pub fn set_line_note(id: &str, text: &str) -> String {
+    change_line(id, |doc, line| cave_draw::set_stroke_note(doc, line, text))
+}
+
 /// The drawing's scale, the N of 1:N.
 #[wasm_bindgen]
 pub fn drawing_scale() -> f64 {
@@ -829,6 +835,9 @@ fn change_line(
             .map(|e| e.text(cave_doc::Field::FeatureView))
             .unwrap_or_default();
         let actions = make(doc, line).map_err(|e| format!("{e:?}"))?;
+        if actions.is_empty() {
+            return Ok::<(), String>(());
+        }
         let edit = doc.edit(actions).map_err(|e| format!("{e:?}"))?;
         record_edit(&scope, &edit);
         Ok::<(), String>(())
@@ -861,7 +870,7 @@ pub fn line_info(id: &str) -> String {
                 (_, cave_doc::Value::Anchored(Some(a))) => a.closed,
                 _ => false,
             };
-            Some(serde_json::json!({"kind": e.text(cave_doc::Field::FeatureType), "view": view, "closed": closed, "flip": e.flag(cave_doc::Field::FeatureFlip), "text": e.text(cave_doc::Field::FeatureText), "style": e.text(cave_doc::Field::FeatureStyle)}))
+            Some(serde_json::json!({"kind": e.text(cave_doc::Field::FeatureType), "view": view, "closed": closed, "flip": e.flag(cave_doc::Field::FeatureFlip), "text": e.text(cave_doc::Field::FeatureText), "note": e.text(cave_doc::Field::FeatureNote), "style": e.text(cave_doc::Field::FeatureStyle)}))
         });
         info.map_or_else(|| "null".to_string(), |v| v.to_string())
     })
@@ -1080,6 +1089,15 @@ pub fn set_station_note(source: &str, text: &str) -> String {
         return "error: no such note".into();
     };
     station_edit(|doc| cave_draw::set_note(doc, source, text))
+}
+
+/// Changes the team's own note on a station (for a station with no survey note written on it).
+#[wasm_bindgen]
+pub fn set_station_team_note(id: &str, text: &str) -> String {
+    let Ok(station) = id.parse::<cave_id::Id>() else {
+        return "error: no such station".into();
+    };
+    station_edit(|doc| cave_draw::set_station_team_note(doc, station, text))
 }
 
 /// Marks a station as an agreed benchmark, or not.
@@ -3124,6 +3142,23 @@ pub fn scan_set_complete(paths: &str, complete: bool) -> String {
     scoped_edit("scans", |doc| {
         cave_scans::set_complete(doc, &paths, complete)
     })
+}
+
+/// The team's note on a scanned page (empty when none).
+#[wasm_bindgen]
+pub fn scan_note(path: &str) -> String {
+    DOC.with(|d| {
+        d.borrow()
+            .as_ref()
+            .map(|doc| cave_scans::note(doc, path))
+            .unwrap_or_default()
+    })
+}
+
+/// Sets the team's note on a scanned page (empty clears it): one undoable edit in the Scans history.
+#[wasm_bindgen]
+pub fn scan_set_note(path: &str, text: &str) -> String {
+    scoped_edit("scans", |doc| cave_scans::set_note(doc, path, text))
 }
 
 /// Every page hidden in CaveCAD (JSON array of paths). A hidden page is only out of sight: nothing of it is deleted.
