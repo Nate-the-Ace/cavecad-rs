@@ -1,5 +1,5 @@
 // How the tour finds and drives the real screen. Targets are `data-tour` names (see lib/tour.ts) or `panel:<title>`.
-import { clearPick, selectIds } from './cave.svelte';
+import { cave, clearPick, selectIds } from './cave.svelte';
 import { shelf } from './shelf.svelte';
 import { showPanel } from './workspace.svelte';
 import type { CompleteName, SetupName } from './tour';
@@ -66,7 +66,8 @@ export function runSetup(name: SetupName) {
 /** Whether a self-completing step's condition holds right now. */
 export function complete(name: CompleteName): boolean {
   const ctx = find('tab-context')?.textContent?.trim() ?? '';
-  if (name === 'multiSelected') return /^Selection \(\d+\)/.test(ctx); // the ribbon's contextual tab for several picks
+  // two or more stations and nothing else: only then does the Selection tab have settings in common to show (a station and a drawn line share none)
+  if (name === 'multiSelected') return cave.picks.filter((p) => p.kind === 'station').length >= 2 && !cave.selected && cave.also.length === 0;
   if (name === 'symbolArmed') return ctx !== '' && !/^Selection/.test(ctx); // an armed symbol shows its own tab
   return false;
 }
@@ -107,4 +108,11 @@ export function ensureTabShowing(target: string) {
     lastTab = Date.now();
     tab.click();
   }
+}
+
+/** What is wrong with the selection while the multi-select step waits, or '' when nothing is (yet). */
+export function selectionProblem(): string {
+  const lines = (cave.selected ? 1 : 0) + cave.also.length;
+  if (cave.picks.length > 0 && lines > 0) return 'Your selection mixes stations and drawn lines, which share no settings. Shift-click the line to take it out, or press Esc and start again.';
+  return '';
 }

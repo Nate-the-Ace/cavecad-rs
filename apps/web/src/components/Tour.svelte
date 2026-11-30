@@ -8,7 +8,7 @@
   import { askSkip, backFromEnd, backStep, isLastStep, keepGoing, nextStep, redoTour, skipNow, startOwnCave, stopTour, tour } from '../lib/tour.svelte';
   import { progressPct, textOf } from '../lib/tour';
   import { cave } from '../lib/cave.svelte';
-  import { complete, ensurePanel, ensureTabShowing, find, runSetup } from '../lib/tour-ui';
+  import { complete, ensurePanel, ensureTabShowing, find, runSetup, selectionProblem } from '../lib/tour-ui';
 
   const PW = 310;
   const step = $derived(tour.active ? tour.steps[tour.i] : undefined);
@@ -129,6 +129,10 @@
     const loop = () => {
       place();
       last = isLastStep();
+      if (step?.completeWhen === 'multiSelected') {
+        const problem = selectionProblem();
+        if (tour.nudge !== problem) tour.nudge = problem;
+      }
       const s = step;
       if (s?.completeWhen && !tour.advancing && !tour.ended && !tour.confirming && complete(s.completeWhen)) advanceAfterClick();
       raf = requestAnimationFrame(loop);
