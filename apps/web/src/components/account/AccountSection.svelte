@@ -23,7 +23,15 @@
   }
 </script>
 
-{#if m}
+{#if account.phase === 'anonymous'}
+  <div class="pane">
+    {#if account.expired}<p class="hint" role="status">Your sign-in expired. Sign in again. Your caves on this device are kept.</p>{/if}
+    <div class="row">
+      <button class="btn" onclick={startSignIn}>Sign in</button>
+      <button class="btn" onclick={() => requestInviteUi.show()}>Request invite</button>
+    </div>
+  </div>
+{:else if m}
   <div class="pane">
     <div class="row">
       <span class="lab">Signed in</span>
@@ -59,14 +67,6 @@
     {#if error}<p class="hint bad">{error}</p>{/if}
   </div>
   {#if showDownloads}<DownloadsPanel onclose={() => (showDownloads = false)} />{/if}
-{:else if account.phase === 'anonymous'}
-  <div class="pane">
-    {#if account.expired}<p class="hint">Your sign-in expired. Your caves on this device are kept.</p>{/if}
-    <div class="row">
-      <button class="btn" onclick={startSignIn}>Sign in</button>
-      <button class="btn" onclick={() => requestInviteUi.show()}>Request invite</button>
-    </div>
-  </div>
 {/if}
 
 <style>

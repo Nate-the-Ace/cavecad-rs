@@ -36,7 +36,8 @@
 <svelte:window onkeydown={(e) => e.key === 'Escape' && requestInviteUi.open && requestInviteUi.hide()} />
 
 {#if requestInviteUi.open}
-  <div class="back" role="presentation" onpointerdown={(e) => e.target === e.currentTarget && requestInviteUi.hide()}>
+  <!-- data-account-gate: keys reach the dialog even while the not-invited page holds the rest of the app (App.svelte) -->
+  <div class="back" role="presentation" data-account-gate onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), requestInviteUi.hide())} onpointerdown={(e) => e.target === e.currentTarget && requestInviteUi.hide()}>
     <div class="card" role="dialog" aria-modal="true" aria-label="Request an invite">
       <h2>Request an invite</h2>
       <p>An invited account can:</p>
@@ -48,7 +49,8 @@
         <div class="row"><button class="btn" onclick={() => requestInviteUi.hide()}>Close</button></div>
       {:else}
         <label class="lab" for="ri-email">Your email</label>
-        <input id="ri-email" class="field" type="email" bind:value={email} maxlength="254" autocomplete="email" />
+        <!-- svelte-ignore a11y_autofocus -->
+        <input id="ri-email" class="field" type="email" autofocus bind:value={email} maxlength="254" autocomplete="email" />
         <label class="lab" for="ri-note">Anything we should know? (optional)</label>
         <textarea id="ri-note" class="field" rows="3" bind:value={note} maxlength="500"></textarea>
         {#if error}<p class="bad" role="alert">{error}</p>{/if}

@@ -111,7 +111,7 @@
       <div class="head">
         <span class="face big" style="--c:{me.color}">{initials(me.name)}</span>
         <div class="who">
-          <input class="name" value={me.name} aria-label="Your name" maxlength="40" onchange={(e) => { rename(e.currentTarget.value); void saveProfile({ displayName: e.currentTarget.value }).catch(() => {}); }} />
+          <input class="name" value={me.name} aria-label="Your name" maxlength="40" onchange={(e) => { rename(e.currentTarget.value); if (account.member && account.phase !== 'anonymous') void saveProfile({ displayName: e.currentTarget.value }).catch(() => {}); }} />
         </div>
       </div>
       <div class="body">

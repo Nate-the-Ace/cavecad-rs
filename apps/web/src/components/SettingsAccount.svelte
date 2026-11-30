@@ -1,17 +1,16 @@
 <script lang="ts">
   // The phone Settings tab's Account section: who is signed in (name and email) and the same Account section the
-  // desktop's user menu shows (Sign out, display name, colour), tightened to the phone's spacing.
+  // desktop's user menu shows (Sign out, display name, colour; for a free user Sign in and Request invite), tightened
+  // to the phone's spacing.
   import AccountSection from './account/AccountSection.svelte';
   import { account } from '../lib/account.svelte';
 </script>
 
 <div class="acct">
-  {#if account.member}
+  {#if account.member && account.phase !== 'anonymous'}
     <div class="who"><b>{account.member.displayName}</b><span>{account.member.email}</span></div>
-    <AccountSection />
-  {:else}
-    <p class="who">Not signed in</p>
   {/if}
+  <AccountSection />
 </div>
 
 <style>

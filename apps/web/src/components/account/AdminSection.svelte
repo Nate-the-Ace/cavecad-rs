@@ -2,7 +2,7 @@
   // Admin: who may sign up, invites, and members. Only admins see it; the server enforces every rule again.
   import { onMount } from 'svelte';
   import { account, api } from '../../lib/account.svelte';
-  import { AccountError, type Invite, type InviteRequest, type Member, type Role } from '../../lib/account-api';
+  import { AccountError, settledOr, type Invite, type InviteRequest, type Member, type Role } from '../../lib/account-api';
   import { isDesktop, openUrlNative } from '../../lib/desktop';
   import StorageSection from './StorageSection.svelte';
 
@@ -49,7 +49,15 @@
       return false;
     }
   }
-  const refresh = () => run(async () => { [members, invites, requests] = await Promise.all([api.members(), api.invites(), api.inviteRequests()]); });
+  // Each list stands on its own: one that fails (a server without the invite-requests route, say) leaves the others.
+  const refresh = () => run(async () => {
+    const [m, i, r] = await Promise.allSettled([api.members(), api.invites(), api.inviteRequests()]);
+    members = settledOr(m, members);
+    invites = settledOr(i, invites);
+    requests = settledOr(r, [] as InviteRequest[]);
+    const failed = [m, i].find((x) => x.status === 'rejected');
+    if (failed) throw (failed as PromiseRejectedResult).reason; // members or invites missing: say so (requests stay quiet)
+  });
   onMount(refresh);
 
   const ago = (t: number | null) => {
