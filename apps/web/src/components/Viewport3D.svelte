@@ -27,7 +27,8 @@
   import { onTheme } from '../lib/theme';
   import { panelState, showPanel } from '../lib/workspace.svelte';
   import { setActiveView } from '../lib/snapshot';
-  import { cleanUrl, cleaned, have, mapUrl, scans } from '../lib/scans.svelte';
+  import { cleanUrl, cleaned, have, mapUrl, refreshCavePages, scans } from '../lib/scans.svelte';
+  import { room as caveRoom } from '../lib/room.svelte';
   import { parseScanRef, piecePath, scanRefId } from '../lib/scan-ref';
   import { locateEntrance, entrancePick, pickEntrance, pickUndoable, surface, undoEntrancePick } from '../lib/surface.svelte';
   import { terrainSampler } from '../lib/terrain';
@@ -484,6 +485,14 @@
     if (zs.length && Math.max(...zs) - Math.min(...zs) > 0.5) for (const it of items) if (Number.isFinite(it.z)) it.detail = [it.detail, formatLength(it.z, cave.units, 1)].filter(Boolean).join(' · ');
     offerStack(e.clientX, e.clientY, items);
   }
+
+  // The cave's scan pages on the server, read when a cave opens or its room comes up, so placed scans show under the Map,
+  // Profile and Section wherever this view is (the phone has no Scans panel, which otherwise reads them).
+  $effect(() => {
+    void cave.opened;
+    void caveRoom.status;
+    untrack(() => void refreshCavePages());
+  });
 
   // A cave opened from a file replaces the one on screen.
   let seenOpen = 0;
