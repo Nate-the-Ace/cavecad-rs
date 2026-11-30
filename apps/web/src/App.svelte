@@ -34,6 +34,7 @@
   import { syncDrawing } from './lib/drawing';
   import { autosaveSoon, flush, loadShelf, setShelfViewer, shelf } from './lib/shelf.svelte';
   import { checkRemembered, startLocalScans } from './lib/scans.svelte';
+  import { closeOpenCave } from './lib/caves';
   import AccountGate from './components/account/AccountGate.svelte';
   import RequestInvite from './components/account/RequestInvite.svelte';
   import { account, handleAuthLink, startAccount } from './lib/account.svelte';
@@ -144,6 +145,8 @@
 
   onMount(() => {
     void startAccount();
+    const onSignedOut = () => void closeOpenCave(); // an explicit sign-out in the desktop app: the member's cave is put away
+    window.addEventListener('cavecad:signed-out', onSignedOut);
     startUpdateChecks(); // the desktop app: a newer version, offered by the bar once it is downloaded
     const stopRooms = startRooms(); // the open cave kept in step through its Private room
     window.addEventListener('keydown', noPageSelectAll);
@@ -184,6 +187,7 @@
       unguard();
       document.removeEventListener('visibilitychange', keepNow);
       window.removeEventListener('pagehide', keepNow);
+      window.removeEventListener('cavecad:signed-out', onSignedOut);
       window.removeEventListener('keydown', noPageSelectAll);
       window.removeEventListener('copy', onCopy);
       window.removeEventListener('cut', onCut);

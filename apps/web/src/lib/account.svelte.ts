@@ -265,6 +265,9 @@ export async function signOut(): Promise<void> {
     account.member = null;
     account.expired = false;
     account.phase = 'anonymous';
+    // the desktop app does not reload: the open cave is put away (App.svelte, closeOpenCave keeps it first), so the next
+    // person at this window does not find the member's cave on screen
+    window.dispatchEvent(new CustomEvent('cavecad:signed-out'));
     return;
   }
   await fetch('/signout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});

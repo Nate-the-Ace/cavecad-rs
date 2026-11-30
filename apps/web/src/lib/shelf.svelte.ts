@@ -112,10 +112,17 @@ function db(): Promise<IDBDatabase> {
  * `shelf.records` holds only the caves this person may see; the others stay in IndexedDB as they are.
  */
 let viewer = '';
+/**
+ * The record of the cave on screen when the viewer changed (a sign-in that ran out mid-edit). The list no longer shows
+ * it, but edits to that cave must not be lost: they keep being saved into its own record, and only into that one.
+ */
+let held: ShelfRecord | null = null;
 
 /** Sets who is using the shelf and reads the list again for them. The cave on screen stays open. */
 export async function setShelfViewer(memberId: string): Promise<void> {
   if (memberId === viewer) return;
+  const open = shelf.currentId ? shelf.records.find((r) => r.id === shelf.currentId) : undefined;
+  if (open) held = open;
   viewer = memberId;
   await loadShelf();
 }
@@ -214,9 +221,10 @@ export async function storeOpenCave(source = ''): Promise<boolean> {
   const summary = engine.shelfSummary();
   if (!summary) return false;
   // `shelf.records` is only what this person may see: a record kept for someone else is never found, written or merged into
-  const current = shelf.currentId ? shelf.records.find((r) => r.id === shelf.currentId) : undefined;
-  // the cave on screen belongs to someone no longer signed in (the sign-in ran out): it stays on screen, unsaved, and is
-  // kept again once they sign back in; it is not copied onto this person's shelf
+  const visible = shelf.currentId ? shelf.records.find((r) => r.id === shelf.currentId) : undefined;
+  // the cave on screen belongs to someone no longer signed in (the sign-in ran out): it keeps being saved into its own
+  // record (no edit is lost, nothing is copied onto this person's shelf), which the list does not show
+  const current = visible ?? (shelf.currentId && held?.id === shelf.currentId ? held : undefined);
   if (shelf.currentId && !current) return false;
   const existing = current ?? (source ? shelf.records.find((r) => r.source === source) : undefined);
   const roomId = engine.roomId();
@@ -265,6 +273,7 @@ export async function storeOpenCave(source = ''): Promise<boolean> {
   shelf.storedAt = rec.updated;
   const others = shelf.records.filter((r) => r.id !== rec.id);
   shelf.records = sorted(visibleTo(rec, viewer) ? [...others, rec] : others); // the person may have changed meanwhile
+  if (held?.id === rec.id) held = rec;
   markSaved(at);
   return true;
 }
