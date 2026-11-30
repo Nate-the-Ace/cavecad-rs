@@ -5,6 +5,7 @@
 // pages lived on the server) show too, with a way to keep them with the cave. A trip links a page by its path.
 import { baseName, isDesktop, listScansNative, pickFolderNative, readScanNative, revealNative, typeOf } from './desktop';
 import { isDerived, scanKind, type ScanKind } from './scan-tree';
+import { cleanPixels, inkOf } from './scan-clean';
 import { MAX_PAGE_BYTES, cannotAdd, waitUntilAddable, fetchPage, pages, refreshPages, uploadPages } from './cave-pages.svelte';
 
 interface DirHandle {
@@ -139,6 +140,9 @@ export function forgetPage(path: string) {
   files.delete(path);
   fromServer.delete(path);
   images.delete(path);
+  const cl = cleanCache.get(path);
+  if (cl?.url) URL.revokeObjectURL(cl.url);
+  cleanCache.delete(path);
   const u = mapUrls.get(path);
   if (u) URL.revokeObjectURL(u);
   mapUrls.delete(path);
@@ -625,6 +629,68 @@ export function scanImage(path: string, redraw: () => void): HTMLImageElement | 
     images.set(path, img);
   }
   return img.complete && img.naturalWidth > 0 ? img : null;
+}
+
+/** Counts cleaned pictures as they become ready, so a view that draws them can redraw (read it to follow). */
+export const cleaned = $state({ ready: 0 });
+type Clean = { key: string; canvas: HTMLCanvasElement | null; url: string | null; waiting: (() => void)[] };
+/** One cleaned picture per page: the newest strength and ink colour asked for (an older one is let go). */
+const cleanCache = new Map<string, Clean>();
+
+/**
+ * The page with "Clean paper" applied (scan-clean.ts): pencil and black ink in `inkCss`, paper and the printed grid
+ * see-through. `null` while it is being made (in the background, so a view never stalls); `redraw` is called then.
+ */
+export function cleanScan(path: string, strength: number, inkCss: string, redraw?: () => void): HTMLCanvasElement | null {
+  const key = `${strength.toFixed(2)}|${inkCss}`;
+  let c = cleanCache.get(path);
+  if (c?.key === key) {
+    if (!c.canvas && redraw && !c.waiting.includes(redraw)) c.waiting.push(redraw);
+    return c.canvas;
+  }
+  const img = scanImage(path, () => {
+    cleaned.ready++; // the picture arrived: whoever asks again starts cleaning it
+    redraw?.();
+  });
+  if (!img) return null;
+  if (c?.url) URL.revokeObjectURL(c.url);
+  c = { key, canvas: null, url: null, waiting: redraw ? [redraw] : [] };
+  cleanCache.set(path, c);
+  const job = c;
+  setTimeout(() => {
+    if (cleanCache.get(path) !== job) return; // asked again with other settings meanwhile
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const g = canvas.getContext('2d', { willReadFrequently: true });
+    if (!g) return;
+    g.drawImage(img, 0, 0);
+    const data = g.getImageData(0, 0, canvas.width, canvas.height);
+    cleanPixels(data.data, canvas.width, canvas.height, strength, inkOf(inkCss));
+    g.putImageData(data, 0, 0);
+    job.canvas = canvas;
+    cleaned.ready++;
+    for (const f of job.waiting.splice(0)) f();
+  }, 0);
+  return null;
+}
+
+/** The cleaned page as a picture address (for the Map's 3D textures), or `null` while it is being made. */
+export function cleanUrl(path: string, strength: number, inkCss: string): string | null {
+  const canvas = cleanScan(path, strength, inkCss);
+  if (!canvas) return null;
+  const c = cleanCache.get(path)!;
+  if (c.url) return c.url;
+  if (!c.waiting.length) {
+    c.waiting.push(() => {}); // marks the address as on its way
+    canvas.toBlob((blob) => {
+      if (cleanCache.get(path) !== c || !blob) return;
+      c.url = URL.createObjectURL(blob);
+      c.waiting.length = 0;
+      cleaned.ready++;
+    }, 'image/png');
+  }
+  return null;
 }
 
 /** Trimming: the outline being traced, point by point. */

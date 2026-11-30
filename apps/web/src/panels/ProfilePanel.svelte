@@ -35,7 +35,8 @@ import { planFrame } from '../lib/snap-types';
   import { formatLength, inUnits, metresPer, niceNumber, unitName } from '../lib/units';
   import { engine, loadEngine, type ProfileScene, type RunInfo, type ScanPlacement } from '../lib/engine';
   import { drawScan } from '../lib/scan-draw';
-  import { givePoint, have, scanImage, scans, waitingForPoint } from '../lib/scans.svelte';
+  import { cleanScan, cleaned, givePoint, have, scanImage, scans, waitingForPoint } from '../lib/scans.svelte';
+  import { CLEAN_DEFAULT } from '../lib/scan-clean';
 
   let wrap: HTMLDivElement;
   let canvas: HTMLCanvasElement;
@@ -182,6 +183,9 @@ import { planFrame } from '../lib/snap-types';
     void haloReach();
     void haloFade();
     void option('scanOpacity', 0.5);
+    void option('scanClean', false); // Clean paper: the grid and paper taken out of scans
+    void option('scanCleanStrength', CLEAN_DEFAULT);
+    void cleaned.ready; // a cleaned page became ready
     void cave.showSections.profile; // sketches beside stations appear and disappear with the toggle
     void cave.units; // axis labels and run lengths redraw in the new units
     // refresh() both reads and writes panel state; only the three values above may re-trigger it.
@@ -306,7 +310,7 @@ import { planFrame } from '../lib/snap-types';
     // scans placed on this band lie under everything the survey draws
     if (option('showScans', true)) {
       for (const sp of placed) {
-        const img = scanImage(sp.path, schedule);
+        const img = option('scanClean', false) ? cleanScan(sp.path, option('scanCleanStrength', CLEAN_DEFAULT), c.text, schedule) : scanImage(sp.path, schedule);
         if (img) drawScan(g, img, sp, { ox, oy, scale }, option('scanOpacity', 0.5));
       }
     }

@@ -35,7 +35,8 @@ import { planFrame } from '../lib/snap-types';
   import { lineItems, offerLineStack, viewItems } from '../lib/context-items';
   import { cave, changed, option, selectedIds, selectIds, toggleSelected, filter, wireFilter, haloFade, haloReach, toolStyle } from '../lib/cave.svelte';
   import { drawScan } from '../lib/scan-draw';
-  import { givePoint, have, scanImage, scans, waitingForPoint } from '../lib/scans.svelte';
+  import { cleanScan, cleaned, givePoint, have, scanImage, scans, waitingForPoint } from '../lib/scans.svelte';
+  import { CLEAN_DEFAULT } from '../lib/scan-clean';
   import { engine, loadEngine, type ScanPlacement, type SectionStation, type StationSection } from '../lib/engine';
   import { metresPer, niceNumber, unitName } from '../lib/units';
 
@@ -171,6 +172,9 @@ import { planFrame } from '../lib/snap-types';
     void haloReach();
     void haloFade();
     void option('scanOpacity', 0.5);
+    void option('scanClean', false); // Clean paper: the grid and paper taken out of scans
+    void option('scanCleanStrength', CLEAN_DEFAULT);
+    void cleaned.ready; // a cleaned page became ready
     void ready;
     untrack(refresh);
   });
@@ -251,7 +255,7 @@ import { planFrame } from '../lib/snap-types';
     // scans placed on this section lie under everything drawn here
     if (option('showScans', true)) {
       for (const sp of placed) {
-        const img = scanImage(sp.path, schedule);
+        const img = option('scanClean', false) ? cleanScan(sp.path, option('scanCleanStrength', CLEAN_DEFAULT), c.text, schedule) : scanImage(sp.path, schedule);
         if (img) drawScan(g, img, sp, { ox, oy, scale }, option('scanOpacity', 0.5));
       }
     }

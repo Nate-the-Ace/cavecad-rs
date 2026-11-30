@@ -27,7 +27,8 @@
   import { onTheme } from '../lib/theme';
   import { panelState, showPanel } from '../lib/workspace.svelte';
   import { setActiveView } from '../lib/snapshot';
-  import { have, mapUrl, scans } from '../lib/scans.svelte';
+  import { cleanUrl, cleaned, have, mapUrl, scans } from '../lib/scans.svelte';
+  import { CLEAN_DEFAULT } from '../lib/scan-clean';
   import { locateEntrance, entrancePick, pickEntrance, pickUndoable, surface, undoEntrancePick } from '../lib/surface.svelte';
   import { terrainSampler } from '../lib/terrain';
   import { formatLength, unitName } from '../lib/units';
@@ -37,6 +38,8 @@
   let overlay: HTMLCanvasElement;
   let cubeHost: HTMLDivElement;
   let view: CaveView | null = null;
+  /** Bumped when the light or dark theme changes (cleaned scans are drawn in the theme's text colour). */
+  let themeTick = $state(0);
   /** Set once the view exists, so the effects that feed it run again then. */
   let viewReady = $state(false);
 
@@ -139,6 +142,11 @@
     void scans.fetched; // a page of the cave arrived from the server
     const on = option('showScans', true);
     const opacity = option('scanOpacity', 0.5);
+    // Clean paper: scans drawn as their pencil only, in the theme's text colour (follows a theme change)
+    const clean = option('scanClean', false);
+    const cleanStrength = option('scanCleanStrength', CLEAN_DEFAULT);
+    void cleaned.ready;
+    void themeTick;
     const halo = option('halo', true);
     const ink = option('handInk', false); // Ink style: the lines are redrawn
     const shade = option('depthShade', false);
@@ -169,11 +177,17 @@
         const pts = (ids ?? []).map((id) => all.find((st) => st.id === id)?.at).filter((v): v is [number, number, number] => !!v);
         return pts.length >= 3 ? heightSurface(pts, surveyZ) : null;
       };
+      const scanInk = getComputedStyle(document.documentElement).getPropertyValue('--text').trim();
       const list: Parameters<CaveView['setScans']>[0] = on
         ? engine
             .scanPlacements('map', cave.adjusted)
             .filter((p) => !filter.hiddenTrips.includes(p.trip) && have(p.path))
-            .map((p) => ({ key: `${p.trip}/${p.path}`, url: mapUrl(p.path)!, matrix: p.matrix, z: surveyZ, plane: planeFor(p.stations), height: heightFor(p.stations), opacity, trim: p.trim, warp: p.warp }))
+            .map((p) => {
+              const url = clean ? cleanUrl(p.path, cleanStrength, scanInk) : mapUrl(p.path);
+              // a cleaned page gets its own key, so the view loads it as a new picture
+              return url ? { key: `${p.trip}/${p.path}${clean ? `#clean${cleanStrength}${scanInk}` : ''}`, url, matrix: p.matrix, z: surveyZ, plane: planeFor(p.stations), height: heightFor(p.stations), opacity, trim: p.trim, warp: p.warp } : null;
+            })
+            .filter((p): p is NonNullable<typeof p> => p !== null)
         : [];
       if (photoOn && photoUrl && layers?.photo_matrix) {
         // The picture must cover the recorded window whatever size the service sent: scale the pixel columns by recorded / actual.
@@ -677,7 +691,10 @@
 
     const ro = new ResizeObserver(() => v.resize(wrap.clientWidth, wrap.clientHeight));
     ro.observe(wrap);
-    const offTheme = onTheme(() => v.applyTheme());
+    const offTheme = onTheme(() => {
+      v.applyTheme();
+      themeTick++; // cleaned scans take the new text colour
+    });
     loadEngine().then(() => {
       loaded = true;
       palette = engine.palette();
