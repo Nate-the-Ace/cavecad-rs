@@ -52,12 +52,14 @@ pub enum AssetStatus {
     Unreadable(String),
 }
 
-/// Checks one reference against the package `store`.
+/// Checks one reference against the package `store`. One scan file can hold several sketches, each its own entry
+/// with a piece mark on the path (`page.png|#2`); they all refer to the one file, which is what is checked.
 pub async fn check_asset<S: Store>(
     store: &S,
     path: &str,
     recorded: Option<&AssetCheck>,
 ) -> AssetStatus {
+    let path = cave_scans::split_piece(path).0;
     let Ok(sp) = StorePath::new(path) else {
         return AssetStatus::BadReference;
     };
@@ -112,6 +114,15 @@ mod tests {
         assert_eq!(
             block_on(check_asset(&s, "scans/a.png", Some(&rec))),
             AssetStatus::Changed
+        );
+        // a second sketch on the same page is the same file
+        assert_eq!(
+            block_on(check_asset(
+                &s,
+                &cave_scans::piece_path("scans/a.png", 2),
+                None
+            )),
+            AssetStatus::Ok
         );
         for bad in ["", "/etc/passwd", "../x", "scans//a"] {
             assert_eq!(

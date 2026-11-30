@@ -142,6 +142,7 @@ package directory, not stored in the database.
 
 - **No image or symbol bytes in the database.** A scan or symbol is an entry (stable id + reference name +
   placement settings, all ops). The reference name of a scan is its path inside the package (`scans/p1.png`).
+- **One file, several entries.** A scan page can hold several sketches. Each is its own entry (path with a piece mark, `page.png|#2`) with its own placement and its own trim object, all referring to the one file. The check, the recorded size and hash, and "missing" are about the file, so one missing page is reported once however many sketches use it.
 - **Missing or changed is a condition, not corruption.** `check_asset` returns `Ok`, `Missing`, `Changed`,
   `BadReference` or `Unreadable`. The entry stays, the map draws a placeholder, the app can name the file.
   A changed file is still used (and flagged); the user can re-link.

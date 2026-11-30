@@ -374,4 +374,31 @@ mod identity_tests {
         assert!(d.ids_of(Kind::ScanTrim).is_empty());
         assert!(set_trim(&d, t, "map", "p1.png", None).unwrap().is_empty());
     }
+
+    #[test]
+    fn several_sketches_on_one_scan_each_have_their_own_trim_object() {
+        let (mut d, trips) = crate::tests::cave();
+        let t = trips[0];
+        d.edit(crate::link(&d, t, "page.png").unwrap()).unwrap();
+        let second = crate::piece_path("page.png", 2);
+        let third = crate::piece_path("page.png", 3);
+        let ids: Vec<Id> = ["page.png", second.as_str(), third.as_str()]
+            .iter()
+            .map(|p| trim_id(t, "map", p).unwrap())
+            .collect();
+        assert!(ids[0] != ids[1] && ids[1] != ids[2] && ids[0] != ids[2]);
+        for (p, w) in [
+            ("page.png", 100.0),
+            (second.as_str(), 200.0),
+            (third.as_str(), 300.0),
+        ] {
+            let o = vec![[0.0, 0.0], [w, 0.0], [w, w], [0.0, w]];
+            d.edit(set_trim(&d, t, "map", p, Some(o)).unwrap()).unwrap();
+        }
+        assert_eq!(d.ids_of(Kind::ScanTrim).len(), 3);
+        assert_eq!(trim(&d, t, "map", &second).unwrap()[2], [200.0, 200.0]);
+        // one image file, three entries: taking the page off the trip takes all three trims
+        d.edit(crate::unlink(&d, t, "page.png").unwrap()).unwrap();
+        assert!(d.ids_of(Kind::ScanTrim).is_empty());
+    }
 }
