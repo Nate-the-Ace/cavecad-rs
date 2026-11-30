@@ -22,6 +22,7 @@ import { deviceKey, keySeen, pendingEntries, quarantinedEntries, syncedHash } fr
 import { RoomClient, callServer, handOverKeys, type Role, type RoomStatus, type ServerAccess } from './room-client';
 import { setWatchLock } from './readonly';
 import { startPresence } from './presence.svelte';
+import { phone } from './phone.svelte';
 
 /** Each status in plain words (the label beside the user icon, and the Rooms panel). */
 export const ROOM_TEXT: Record<RoomStatus, string> = {
@@ -212,7 +213,9 @@ async function startClient(member: string, mine: number): Promise<void> {
   stopPresence = startPresence({
     post: (cave, body) => callServer(access, 'POST', `/api/caves/${cave}/presence`, body),
     cave: () => (current === client ? engine.roomId() : ''),
-    ready: () => current === client && room.status === 'synced',
+    // not on the phone: it is for work in the cave, offline; it syncs edits once it has signal, and live presence and
+    // chat are for the desktop and web app
+    ready: () => current === client && room.status === 'synced' && !phone.on,
   });
   await client.open();
 }
