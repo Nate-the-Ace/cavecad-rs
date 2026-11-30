@@ -373,6 +373,16 @@ fn draw_scene(g: &mut Geometry, doc: &Document, scene: &Scene) {
             g.polyline3d("passage-wall", run); // built from the survey, not drawn: its own colour and layer
         }
     }
+    // each station's measured LRUD dimensions, from the station to the wall: built from the survey, their own layer
+    for t in &scene.lrud {
+        g.line("lrud", t.from, t.to);
+        let label = scene
+            .stations
+            .iter()
+            .find(|st| st.id == t.station)
+            .map_or_else(String::new, |st| st.label.clone());
+        g.tags(&[("LRUD".into(), t.side.into()), ("At".into(), label)]);
+    }
     for (seq, st) in scene.stations.iter().enumerate() {
         g.point("station", st.anchor.then_some(Ink::Accent), st.at);
         g.tags(&[

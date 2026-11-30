@@ -583,7 +583,15 @@ fn layer_look(text: &str, layer: &str) -> (String, String) {
 #[test]
 fn layers_get_their_colour_and_linetype_from_the_type_palette() {
     let text = export(&load("PitfallCave.json"), &ExportOptions::default());
-    for key in ["passage-wall", "centerline", "splay", "sweep", "closure", "tie"] {
+    for key in [
+        "passage-wall",
+        "lrud",
+        "centerline",
+        "splay",
+        "sweep",
+        "closure",
+        "tie",
+    ] {
         let st = cave_style::style(key);
         if !text.contains(st.layer) {
             continue; // this cave has none of that type
@@ -594,6 +602,17 @@ fn layers_get_their_colour_and_linetype_from_the_type_palette() {
     }
     // the walls built from the survey have their own layer (and colour), apart from drawn walls
     assert!(text.contains("CAVE-PASSAGE-WALLS"), "Pitfall has walls");
+    // and each station's LRUD dimensions their own, one LINE per measured side
+    let lrud = cave_scene::build(&load("PitfallCave.json"), false)
+        .lrud
+        .len();
+    assert!(lrud > 0);
+    // each LINE carries its station and side as extended data
+    let lines = text
+        .lines()
+        .filter(|l| l.trim_start().starts_with("LRUD="))
+        .count();
+    assert_eq!(lines, lrud, "one LRUD line per measured dimension");
 }
 
 /// A cave just started (one empty trip, nothing else) saves and opens again.
