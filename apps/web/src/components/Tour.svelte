@@ -18,6 +18,8 @@
   let hole = $state<{ x: number; y: number; w: number; h: number } | null>(null);
   /** False while a step's target is not on screen: the highlight stays mounted (faded out) so it can glide to the next target instead of popping in. */
   let holeVisible = $state(false);
+  /** A second ring, for a step's `also` target once it is on screen (the contextual tab that appears when something is selected). */
+  let ring = $state<{ x: number; y: number; w: number; h: number } | null>(null);
   /** True for a moment after a step change: the highlight and popup glide to their new place. Never while following a target (it would lag behind a panel being resized). */
   let gliding = $state(false);
   let glideTimer: ReturnType<typeof setTimeout> | undefined;
@@ -46,6 +48,7 @@
     if (!el) {
       // Not on screen (the ribbon is on another tab, a panel is closed): hide, and try to bring the screen to the state this step needs.
       holeVisible = false;
+      ring = null;
       if (s.setup) {
         floating = false;
         if (Date.now() - triedAt > 1000) {
@@ -64,6 +67,12 @@
     const next = { x: r.left - pad, y: r.top - pad, w: r.width + pad * 2, h: r.height + pad * 2 };
     if (!same(hole, next)) hole = next;
     holeVisible = true;
+    const also = s.also ? find(s.also) : null;
+    if (also) {
+      const a = also.getBoundingClientRect();
+      const nr = { x: a.left - 5, y: a.top - 5, w: a.width + 10, h: a.height + 10 };
+      if (!ring || ring.x !== nr.x || ring.y !== nr.y || ring.w !== nr.w || ring.h !== nr.h) ring = nr;
+    } else ring = null;
     const ph = pop?.offsetHeight ?? 170;
     const vw = innerWidth;
     const vh = innerHeight;
@@ -218,7 +227,11 @@
 {#if tour.active}
   <!-- the highlight: ignores the pointer, so the app underneath stays fully usable -->
   {#if hole && !tour.ended}
-    <div class="hole" class:pulse={step?.click} class:gone={!holeVisible} class:glide={gliding} style="left:{hole.x}px;top:{hole.y}px;width:{hole.w}px;height:{hole.h}px" aria-hidden="true"></div>
+    <div class="hole" class:pulse={step?.click || step?.pulse} class:gone={!holeVisible} class:glide={gliding} style="left:{hole.x}px;top:{hole.y}px;width:{hole.w}px;height:{hole.h}px" aria-hidden="true"></div>
+  {/if}
+
+  {#if ring && !tour.ended}
+    <div class="ring" style="left:{ring.x}px;top:{ring.y}px;width:{ring.w}px;height:{ring.h}px" aria-hidden="true"></div>
   {/if}
 
   {#if step && (holeVisible || floating) && !tour.ended}
@@ -262,6 +275,10 @@
   .hole { position: fixed; z-index: 9998; border-radius: 8px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(6, 9, 15, 0.62), 0 0 0 3px var(--accent); }
   .hole.pulse { animation: pulse 1.4s infinite; }
   .hole.gone { opacity: 0; }
+  /* a second, lighter ring (no dimming) that pulses round something that has just appeared */
+  .ring { position: fixed; z-index: 9998; border-radius: 8px; pointer-events: none; border: 2px solid var(--accent); animation: ringpulse 1.1s ease-in-out infinite; }
+  @keyframes ringpulse { 0%, 100% { box-shadow: 0 0 0 0 var(--accent); opacity: 1; } 50% { box-shadow: 0 0 0 8px transparent; opacity: 0.55; } }
+  @media (prefers-reduced-motion: reduce) { .ring { animation: none; } }
   /* the glide to the next target: only for a moment after a step change (see `gliding`) */
   .hole.glide { transition: left 0.45s cubic-bezier(0.4, 0, 0.2, 1), top 0.45s cubic-bezier(0.4, 0, 0.2, 1), width 0.45s cubic-bezier(0.4, 0, 0.2, 1), height 0.45s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s; }
   .pop.glide { transition: left 0.45s cubic-bezier(0.4, 0, 0.2, 1), top 0.45s cubic-bezier(0.4, 0, 0.2, 1); }

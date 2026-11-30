@@ -28,6 +28,10 @@ export interface TourStep {
   completeWhen?: CompleteName;
   /** Pressing Esc (putting the tool down) moves on. */
   escAdvances?: boolean;
+  /** A second thing to ring while this step shows (it only appears once the person acts): the ribbon's contextual tab on the multi-select step. */
+  also?: string;
+  /** Pulse the highlight even though nothing has to be clicked (draws the eye to where the person should look). */
+  pulse?: boolean;
   /** A short instruction shown in a blue strip, e.g. "Click Draw". */
   hint?: string;
   place?: Place;
@@ -120,11 +124,11 @@ export const STEPS: TourStep[] = [
   },
   // ---- multi-select ----
   {
-    id: 'select', title: 'Select several things', target: 'panel:Map', completeWhen: 'multiSelected', next: true, hint: 'Click two or more stations on the Map', place: 'corner', setup: 'clearSelection',
+    id: 'select', title: 'Select several things', target: 'panel:Map', completeWhen: 'multiSelected', next: true, hint: 'Click two or more stations on the Map', place: 'corner', setup: 'clearSelection', also: 'tab-context',
     text: 'Click a survey station on the Map to select it, then click more to add them to the selection. Shift-click a selected one to take it out. Esc clears the selection. Ctrl/Cmd+A selects everything in the view you used last.',
   },
   {
-    id: 'selection-tab', title: 'Change them all at once', target: 'tab-context', next: true, place: 'below', skipWhen: 'noSelection',
+    id: 'selection-tab', title: 'Change them all at once', target: 'tab-context', next: true, pulse: true, place: 'below', skipWhen: 'noSelection',
     text: 'This tab holds the settings your selection shares. Change one and it applies to every selected item. A setting that differs between them reads VARIOUS. Press Esc to clear the selection.',
   },
   // ---- members ----

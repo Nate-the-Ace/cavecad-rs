@@ -22,6 +22,8 @@ check('multi-select is covered (2 steps)', ['select', 'selection-tab'].every((i)
 check('symbols come after drawing and before Profile', ids.indexOf('draw') < ids.indexOf('symbols-button') && ids.indexOf('symbols-place') < ids.indexOf('profile'));
 check('the Wall step finishes on release of a stroke', free.find((x) => x.id === 'draw')?.completeWhen === 'mapStroke');
 check('the symbol step asks for a drag (place and scale)', free.find((x) => x.id === 'symbols-place')?.completeWhen === 'symbolDragged');
+check('the multi-select step also rings the contextual tab when it appears', free.find((x) => x.id === 'select')?.also === 'tab-context');
+check('the Selection tab step pulses to draw the eye', free.find((x) => x.id === 'selection-tab')?.pulse === true);
 check('multi-select comes after Profile', ids.indexOf('profile') < ids.indexOf('select'));
 check('Rooms is the last member step', member[member.length - 1].id === 'rooms');
 
