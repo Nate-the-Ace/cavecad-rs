@@ -15,6 +15,21 @@
   const pct = $derived(progressPct(tour.steps.length, tour.i));
 
   let hole = $state<{ x: number; y: number; w: number; h: number } | null>(null);
+  /** False while a step's target is not on screen: the highlight stays mounted (faded out) so it can glide to the next target instead of popping in. */
+  let holeVisible = $state(false);
+  /** True for a moment after a step change: the highlight and popup glide to their new place. Never while following a target (it would lag behind a panel being resized). */
+  let gliding = $state(false);
+  let glideTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastStep = '';
+  $effect(() => {
+    const id = step?.id ?? '';
+    if (id && id !== lastStep && lastStep !== '') {
+      gliding = true;
+      clearTimeout(glideTimer);
+      glideTimer = setTimeout(() => (gliding = false), 520);
+    }
+    lastStep = id;
+  });
   let pos = $state({ x: 0, y: 0 });
   let pop = $state<HTMLDivElement>();
   let triedAt = 0;
@@ -29,7 +44,7 @@
     const el = find(s.target);
     if (!el) {
       // Not on screen (the ribbon is on another tab, a panel is closed): hide, and try to bring the screen to the state this step needs.
-      hole = null;
+      holeVisible = false;
       if (s.setup) {
         floating = false;
         if (Date.now() - triedAt > 1000) {
@@ -47,6 +62,7 @@
     const pad = 4;
     const next = { x: r.left - pad, y: r.top - pad, w: r.width + pad * 2, h: r.height + pad * 2 };
     if (!same(hole, next)) hole = next;
+    holeVisible = true;
     const ph = pop?.offsetHeight ?? 170;
     const vw = innerWidth;
     const vh = innerHeight;
@@ -163,11 +179,11 @@
 {#if tour.active}
   <!-- the highlight: ignores the pointer, so the app underneath stays fully usable -->
   {#if hole && !tour.ended}
-    <div class="hole" class:pulse={step?.click} style="left:{hole.x}px;top:{hole.y}px;width:{hole.w}px;height:{hole.h}px" aria-hidden="true"></div>
+    <div class="hole" class:pulse={step?.click} class:gone={!holeVisible} class:glide={gliding} style="left:{hole.x}px;top:{hole.y}px;width:{hole.w}px;height:{hole.h}px" aria-hidden="true"></div>
   {/if}
 
-  {#if step && (hole || floating) && !tour.ended}
-    <div class="pop" bind:this={pop} role="dialog" aria-label="Tutorial" style="left:{pos.x}px;top:{pos.y}px;width:{PW}px">
+  {#if step && (holeVisible || floating) && !tour.ended}
+    <div class="pop" class:glide={gliding} bind:this={pop} role="dialog" aria-label="Tutorial" style="left:{pos.x}px;top:{pos.y}px;width:{PW}px">
       {#if tour.confirming}
         <h3>Skip the tutorial?</h3>
         <p>You can replay it any time from your user menu.</p>
@@ -205,6 +221,11 @@
 <style>
   .hole { position: fixed; z-index: 9998; border-radius: 8px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(6, 9, 15, 0.62), 0 0 0 3px var(--accent); }
   .hole.pulse { animation: pulse 1.4s infinite; }
+  .hole.gone { opacity: 0; }
+  /* the glide to the next target: only for a moment after a step change (see `gliding`) */
+  .hole.glide { transition: left 0.45s cubic-bezier(0.4, 0, 0.2, 1), top 0.45s cubic-bezier(0.4, 0, 0.2, 1), width 0.45s cubic-bezier(0.4, 0, 0.2, 1), height 0.45s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s; }
+  .pop.glide { transition: left 0.45s cubic-bezier(0.4, 0, 0.2, 1), top 0.45s cubic-bezier(0.4, 0, 0.2, 1); }
+  @media (prefers-reduced-motion: reduce) { .hole.glide, .pop.glide { transition: none; } }
   @keyframes pulse { 50% { box-shadow: 0 0 0 9999px rgba(6, 9, 15, 0.62), 0 0 0 6px var(--accent-bg), 0 0 0 8px var(--accent); } }
   .pop { position: fixed; z-index: 9999; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; box-shadow: 0 14px 44px rgba(0, 0, 0, 0.45); font-size: 14px; }
   h3 { margin: 0 0 4px; font-size: 15px; color: var(--text-strong); }
