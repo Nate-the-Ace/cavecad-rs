@@ -6,7 +6,7 @@
 // which; scans.svelte.ts and local-pages.ts do the local side).
 import { engine } from './engine';
 import { can } from './can.svelte';
-import { isSampleCave, room, serverAccess, signedIn } from './room.svelte';
+import { isSampleCave, room, serverAccess, signedIn, uploading } from './room.svelte';
 import { cave as openCave } from './cave.svelte';
 import { shelf } from './shelf.svelte';
 import { MAX_PAGE_BYTES } from './local-pages';
@@ -141,7 +141,7 @@ export async function uploadPages(found: Map<string, File>): Promise<string[]> {
       pages.sent += 1;
     }
   };
-  await Promise.all([one(), one(), one()]);
+  await uploading(() => Promise.all([one(), one(), one()]));
   pages.total = 0;
   const said: string[] = [];
   if (failed.length) said.push(`${failed.length} page${failed.length === 1 ? '' : 's'} could not be uploaded (${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}). Add them again to retry.`);

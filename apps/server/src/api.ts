@@ -184,7 +184,7 @@ export async function handleApi(d: ApiDeps, req: IncomingMessage, res: ServerRes
       const b = await readJson(req);
       if (b.welcomed === true) M.markWelcomed(d.db, me.id, now);
       if (b.noticeSeen === true) M.markNoticeSeen(d.db, me.id);
-      return send(res, 200, { member: M.updateProfile(d.db, me.id, { displayName: b.displayName as string | undefined, colour: b.colour as string | undefined }) });
+      return send(res, 200, { member: M.updateProfile(d.db, me.id, { displayName: b.displayName as string | undefined, colour: b.colour as string | undefined, avatar: b.avatar as string | null | undefined }) });
     }
     if (path === '/api/me/drives' && method === 'POST') {
       const b = await readJson(req);

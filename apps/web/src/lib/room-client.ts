@@ -83,6 +83,8 @@ export type RoomClientOptions = {
   saveSynced: (cave: string, hash: string) => Promise<void>;
   /** The status, and for `error` a short reason (for logs and a tooltip). */
   onStatus: (s: RoomStatus, reason?: string) => void;
+  /** Something is being sent to the server (edits, a snapshot, keys, the label): true when the first starts, false when the last ends. */
+  onUploading?: (on: boolean) => void;
   /** The cave's label for cave lists (its name and summary, as text), locked and kept on the server when it changes. */
   label?: () => string | null;
   /** A one-off note for the user (a new room was started for this cave). */
@@ -521,8 +523,15 @@ export class RoomClient {
   private headers(): Record<string, string> {
     return headersOf(this.o);
   }
-  private call<T>(method: string, path: string, body?: unknown): Promise<T> {
-    return request<T>(this.o, method, path, body);
+  private sending = 0;
+  private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    if (method === 'GET') return request<T>(this.o, method, path, body);
+    if (this.sending++ === 0) this.o.onUploading?.(true);
+    try {
+      return await request<T>(this.o, method, path, body);
+    } finally {
+      if (--this.sending === 0) this.o.onUploading?.(false);
+    }
   }
   private shown: RoomStatus | null = null;
   /** Reports a status when it changes. */

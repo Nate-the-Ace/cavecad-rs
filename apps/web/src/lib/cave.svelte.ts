@@ -65,6 +65,18 @@ export function togglePick(kind: PickKind, id: string) {
   cave.pick = next[0] ? { ...next[0] } : { kind: '', id: '' };
 }
 
+/** Adds a station, leg, splay or placed scan to what is picked (already in: stays in). A halo or viewframe is picked alone. */
+export function addPick(kind: PickKind, id: string) {
+  if (!kind) return;
+  if (cave.picks.some((p) => p.kind === kind && p.id === id)) return;
+  togglePick(kind, id);
+}
+
+/** Takes a station, leg, splay or placed scan out of what is picked. */
+export function dropPick(kind: PickKind, id: string) {
+  if (cave.picks.some((p) => p.kind === kind && p.id === id)) togglePick(kind, id);
+}
+
 /** Lets go of whatever is picked. */
 export function clearPick() {
   cave.pick = { kind: '', id: '' };

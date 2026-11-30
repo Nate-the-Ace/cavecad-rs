@@ -141,10 +141,13 @@ export class CaveView {
   /** A leader's moved points and its style (where its arrows are fastened), saved as one edit. */
   onLeaderEdited: (id: string, points: [number, number][], style: string) => void = () => {};
   onLineEdited: (id: string, points: [number, number][], widths: number[] | null) => void = () => {};
-  onSelectLine: (id: string, additive?: boolean) => void = () => {};
+  /** A line clicked: `true` toggles it (a phone tap), `add`/`remove` change the selection (a desktop click / Shift-click), else it alone is selected (`''` clears). */
+  onSelectLine: (id: string, how?: boolean | 'add' | 'remove') => void = () => {};
   /** The lines under the last press that selected, topmost first (see `takePressStack`). */
   /** A touch screen: a press adds to the line selection (or takes a line out) and only a press on nothing clears it. */
   appendSelect = false;
+  /** Desktop, as in CAD programs: a click adds what is under it to the selection, Shift-click takes it out, a click on nothing keeps it (Escape clears). */
+  cadSelect = false;
   /** The selection change a press waits to make until the finger lifts without having moved. */
   private tapPending: { id: string; x: number; y: number } | null = null;
   private pressStack: ProfileSketch3d[] = [];
@@ -1605,6 +1608,12 @@ export class CaveView {
     }
     const stack = this.linesAt(x, y);
     const k = stack[0];
+    if (this.cadSelect) {
+      // the line under the press joins the selection (Shift takes it out); the stack tells the click a line was hit
+      this.pressStack = k ? [k] : [];
+      if (k) this.onSelectLine(k.id, e.shiftKey ? 'remove' : 'add');
+      return;
+    }
     const append = !additive && this.appendSelect;
     if (k) {
       this.pressStack = additive || append ? [] : stack;

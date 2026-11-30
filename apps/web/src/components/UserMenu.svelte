@@ -12,6 +12,9 @@
   import { account, saveProfile } from '../lib/account.svelte';
   import AccountSection from './account/AccountSection.svelte';
   import AdminSection from './account/AdminSection.svelte';
+  import Avatar from './Avatar.svelte';
+  import { ROOM_RING, ROOM_TEXT, UPLOAD_RING, room } from '../lib/room.svelte';
+  import { pages } from '../lib/cave-pages.svelte';
 
   // Options: the settings sections flagged for the dock (Display, Symbols), from the same registry as the phone's Settings tab
   registerDefaultSettings();
@@ -24,10 +27,13 @@
   const SECTIONS = [['account', 'Account'], ['options', 'Options'], ['feedback', 'Feedback']] as const;
   let root: HTMLDivElement;
 
-  const initials = (name: string) => {
-    const w = name.trim().split(/\s+/).filter(Boolean);
-    return ((w[0]?.[0] ?? '?') + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase();
-  };
+  // how the open cave is syncing: a ring round the icon, and the words beside your name in the window
+  // (blue while something is being sent; offline or stopped still win, since what is sent then is not arriving)
+  // members only: a free user is never shown sync state (no hint that a server or account exists)
+  const member = $derived(can('server'));
+  const sendingNow = $derived(member && room.uploading && room.status !== 'offline' && room.status !== 'error');
+  const ring = $derived(!member ? null : sendingNow ? UPLOAD_RING : room.status ? ROOM_RING[room.status] : null);
+  const syncText = $derived(!member ? '' : sendingNow ? (pages.total ? `Uploading scans (${pages.sent} of ${pages.total})` : 'Uploading…') : room.status ? ROOM_TEXT[room.status] : '');
 
   // ---- feedback ----
   let kind = $state<FeedbackKind>('bug');
@@ -102,17 +108,18 @@
 <svelte:window onpointerdown={outside} onkeydown={(e) => e.key === 'Escape' && open && (open = false)} onpaste={paste} />
 
 <div class="user" bind:this={root} class:away={hidden}>
-  <button class="icon" style="--c:{me.color}" aria-haspopup="dialog" aria-expanded={open} title={`${me.name}: options and feedback`} onclick={() => (open = !open)}>
-    <span class="face">{initials(me.name)}</span>
+  <button class="icon" aria-haspopup="dialog" aria-expanded={open} title={`${me.name}${syncText ? ` · ${syncText}` : ''}: options and feedback`} onclick={() => (open = !open)}>
+    <Avatar name={me.name} color={me.color} avatar={me.avatar} ring={ring?.color} pulse={ring?.pulse} />
   </button>
 
   {#if open}
     <div class="win" role="dialog" aria-label="You, options and feedback">
       <div class="head">
-        <span class="face big" style="--c:{me.color}">{initials(me.name)}</span>
+        <Avatar name={me.name} color={me.color} avatar={me.avatar} size={40} ring={ring?.color} pulse={ring?.pulse} />
         <div class="who">
           <input class="name" value={me.name} aria-label="Your name" maxlength="40" onchange={(e) => { rename(e.currentTarget.value); if (account.member && account.phase !== 'anonymous') void saveProfile({ displayName: e.currentTarget.value }).catch(() => {}); }} />
         </div>
+        {#if syncText}<span class="sync" role="status" style="--ring:{ring?.color}" title={room.reason || undefined}><i></i>{syncText}</span>{/if}
       </div>
       <div class="body">
       <div class="tabs" role="tablist" aria-orientation="vertical">
@@ -175,10 +182,10 @@
 <style>
   .user { margin-left: auto; align-self: center; position: relative; padding-right: 2px; }
   .user.away { visibility: hidden; }
-  .icon { position: relative; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 2px solid transparent; background: none; cursor: pointer; }
-  .icon:hover, .icon[aria-expanded='true'] { border-color: var(--accent); }
-  .face { width: 26px; height: 26px; box-sizing: border-box; display: grid; place-items: center; border-radius: 50%; background: var(--c); color: #fff; font-size: 11px; font-weight: 600; user-select: none; flex: none; }
-  .face.big { width: 40px; height: 40px; font-size: 15px; }
+  .icon { position: relative; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 0; background: none; cursor: pointer; }
+  .icon:hover, .icon[aria-expanded='true'] { background: var(--accent-bg); }
+  .sync { display: inline-flex; align-items: center; gap: 6px; max-width: 45%; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sync i { width: 8px; height: 8px; border-radius: 50%; background: var(--ring); flex: none; }
   .win { position: fixed; top: 44px; right: 8px; z-index: 60; width: 520px; max-width: calc(100vw - 16px); max-height: calc(100vh - 56px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 28px rgb(0 0 0 / 0.35); color: var(--text); font-size: 13px; }
   .head { display: flex; align-items: center; gap: 12px; padding: 14px 14px 10px; }
   .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }

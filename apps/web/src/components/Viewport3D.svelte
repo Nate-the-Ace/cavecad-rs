@@ -21,7 +21,8 @@
   import { phone } from '../lib/phone.svelte';
   import { snap, clearPick, cycle, escapePick, pickBuiltUp, toggleSnap } from '../lib/snap.svelte';
   import SnapButton from './SnapButton.svelte';
-  import { cave, changed, filter, haloFade, haloReach, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, setShowSections, setShown, wireFilter, toolStyle } from '../lib/cave.svelte';
+  import type { PickKind } from '../lib/cave.svelte';
+  import { cave, changed, filter, haloFade, haloReach, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, addPick, dropPick, setShowSections, setShown, wireFilter, toolStyle } from '../lib/cave.svelte';
   import { tolerancePx } from '../lib/commands';
   import { CUBE_SIZES, ViewCube, cubePx } from '../lib/viewport/view-cube';
   import { onTheme } from '../lib/theme';
@@ -114,11 +115,15 @@
   });
 
   // On the phone a tap adds a line to the selection (or takes it out); only a tap on nothing clears it.
+  // On the desktop, as in CAD programs, a click adds, Shift-click takes out, and Escape clears.
   $effect(() => {
     const on = phone.on;
     void viewReady;
     untrack(() => {
-      if (view) view.appendSelect = on;
+      if (view) {
+        view.appendSelect = on;
+        view.cadSelect = !on;
+      }
     });
   });
 
@@ -452,13 +457,13 @@
     // a leg or splay running out of a station under the click is that station's own, not something stacked on it
     const shots = view.shotsAt(e.clientX, e.clientY).filter((sh) => !stations.some((st) => same(st.at, sh.from) || same(st.at, sh.to)));
     const labelAt = (p: number[]) => scene?.stations.find((st) => same(st.at, p))?.label ?? '?';
-    // Shift (or Cmd/Ctrl) adds to what is picked or takes out of it, as a tap does on the phone
-    const adding = phone.on || e.shiftKey || e.metaKey || e.ctrlKey;
+    // the phone: a tap adds or takes out. The desktop, as in CAD programs: a click adds, Shift-click takes out.
+    const pick = (kind: PickKind, id: string) => (phone.on ? togglePick(kind, id) : e.shiftKey ? dropPick(kind, id) : addPick(kind, id));
     const pickStationNow = (id: string, label: string, final: boolean) => {
       cave.station = id;
-      if (adding) togglePick('station', id);
-      else setPick('station', id);
-      if (!final || adding) return;
+      pick('station', id);
+      // a station picked on its own opens its Cross Section (on the phone its properties slide up instead)
+      if (!final || phone.on || e.shiftKey || cave.picks.length + selectedIds().length !== 1) return;
       // On the phone a picked station stays on the Map: its properties slide up, and the Section tab opens on this station when asked for
       if (!phone.on) showPanel('section');
       engine.log('info', 'section', `cross section at ${label}`);
@@ -466,7 +471,7 @@
     const items: (Candidate & { z: number })[] = [
       ...lines.map((k) => ({ ...lineCandidate(k.id, k.kind ?? '', k.text, () => (setPick('', ''), selectIds([k.id]))), z: k.points[0]?.[2] ?? 0 })),
       ...stations.map((st) => ({ key: `station:${st.id}`, label: `Station ${st.label}`, choose: (final: boolean) => pickStationNow(st.id, st.label, final), z: st.at[2] })),
-      ...shots.map((sh) => ({ key: `${sh.kind}:${sh.id}`, label: sh.kind === 'leg' ? `Leg ${labelAt(sh.from)} – ${labelAt(sh.to)}` : `Splay from ${labelAt(sh.from)}`, choose: () => (adding ? togglePick(sh.kind, sh.id) : setPick(sh.kind, sh.id)), z: (sh.from[2] + sh.to[2]) / 2 })),
+      ...shots.map((sh) => ({ key: `${sh.kind}:${sh.id}`, label: sh.kind === 'leg' ? `Leg ${labelAt(sh.from)} – ${labelAt(sh.to)}` : `Splay from ${labelAt(sh.from)}`, choose: () => pick(sh.kind, sh.id), z: (sh.from[2] + sh.to[2]) / 2 })),
       // an LRUD dimension belongs to its station: picking it picks the station, whose tab edits it
       ...view
         .lrudAt(e.clientX, e.clientY)
@@ -476,19 +481,19 @@
       ...view.scansAt(e.clientX, e.clientY).map((ref) => ({
         key: `scan:${ref}`,
         label: `Scan ${(parseScanRef(ref)?.path ?? '').split('/').pop()?.replace(/\|#(\d+)$/, ' (sketch $1)')}`,
-        choose: () => (adding ? togglePick('scan', ref) : setPick('scan', ref)),
+        choose: () => pick('scan', ref),
         z: -Infinity,
       })),
     ];
     const top = items[0];
     if (!top) {
-      setPick('', ''); // empty space lets go
+      if (phone.on) setPick('', ''); // empty space lets go on the phone; on the desktop Escape does
       closeCycle();
       return;
     }
     if (!lines.length) top.choose(true); // a drawn line was already selected by the press
-    else if (!phone.on) setPick('', ''); // (on the phone a tapped line joins what is picked: nothing is let go)
-    if ((phone.on && lines.length) || (adding && !phone.on)) {
+    // (a clicked line joins what is picked: nothing is let go)
+    if (lines.length || !phone.on) {
       closeCycle(); // a click that adds to the selection offers no list to choose from
       return;
     }
@@ -618,7 +623,12 @@
       const hint = cave.tool && !v.canDrawHere ? 'Snap to the Top view to draw on the map' : '';
       if (hint !== drawHint) drawHint = hint;
     };
-    v.onSelectLine = (id, additive) => (additive && id ? toggleSelected(id) : selectIds(id ? [id] : []));
+    v.onSelectLine = (id, how) => {
+      if (how === 'add') selectIds([...selectedIds(), id]);
+      else if (how === 'remove') selectIds(selectedIds().filter((i) => i !== id));
+      else if (how && id) toggleSelected(id);
+      else selectIds(id ? [id] : []);
+    };
     v.onLineMenu = (x, y, id, similar, editWords) => {
       if (!selectedIds().includes(id)) selectIds([id]);
       openContextMenu(x, y, lineItems('map', () => similar, editWords));

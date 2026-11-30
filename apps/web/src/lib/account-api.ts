@@ -8,7 +8,7 @@ export type CaveUse = { caveId: string; name: string | null; bytes: number };
 export type PersonUse = { memberId: string; name: string; colour: string; scans: number; scanCount: number; captures: number; captureCount: number; caveData: number; edits: number; total: number; caves: CaveUse[] };
 /** The admins' Storage view: everyone biggest first, bytes measured on disk, the unowned rest, the plan's limit. */
 export type StorageReport = { people: PersonUse[]; measured: number; system: number; limit: number | null };
-export type Member = { id: string; email: string; displayName: string; colour: string; role: Role; provider: string | null; invitedBy: string | null; invitedByName?: string | null; createdAt: number; lastSeenAt: number | null; welcomedAt: number | null };
+export type Member = { id: string; email: string; displayName: string; colour: string; role: Role; provider: string | null; invitedBy: string | null; invitedByName?: string | null; createdAt: number; lastSeenAt: number | null; welcomedAt: number | null; avatar?: string | null };
 export type Drive = { id: string; provider: DriveProvider; accountLabel: string; createdAt: number };
 export type Invite = { id: string; email: string; role: Role; invitedBy: string; createdAt: number; expiresAt: number };
 export type NotInvitedReason = 'none' | 'expired' | 'used' | 'cancelled' | 'other-email';
@@ -99,7 +99,7 @@ export function accountApi(c: ApiConfig) {
       if (out.status === 'removed') return { kind: 'removed', email: String(out.email), ...via };
       return { kind: 'not-invited', email: String(out.email), reason: out.reason as NotInvitedReason, inviter: out.inviter as string | undefined, ...via };
     },
-    updateMe: (p: { displayName?: string; colour?: string; welcomed?: boolean; noticeSeen?: boolean }) => call<{ member: Member }>('PATCH', '/api/me', p),
+    updateMe: (p: { displayName?: string; colour?: string; avatar?: string | null; welcomed?: boolean; noticeSeen?: boolean }) => call<{ member: Member }>('PATCH', '/api/me', p),
     addDrive: (provider: DriveProvider, accountLabel: string) => call<{ drive: Drive }>('POST', '/api/me/drives', { provider, accountLabel }),
     removeDrive: (id: string) => call<{ ok: true }>('DELETE', `/api/me/drives/${encodeURIComponent(id)}`),
     members: async () => (await call<{ members: Member[] }>('GET', '/api/admin/members')).members,
