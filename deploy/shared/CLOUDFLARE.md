@@ -59,6 +59,11 @@ Read from cPanel on 2026-11-29 (nothing was changed there):
   So: staging record grey until the certificate shows, then proxy later if wanted, with Full (strict).
 - Shared IP: `152.89.79.68` (shared with other accounts; the app is reached by hostname).
 
+Staging deployed 2026-11-30 (`staging.cavecad.com`, app root `~/cavecad-staging`): DNS-only A record, AutoSSL issued, `/healthz` ok,
+`deploy/check-edge.sh` all ok, outbound HTTPS to script.google.com works (302). **SSH is on port 722** (not 22), key login only
+(no passphrase deploy key; ssh alias `pinwheel`). Cloudflare today: `cavecad.com`, `api`, `www`, `auth` are DNS-only CNAMEs to
+`auth.schonegg.stream`; mail records (MX/SPF/DKIM/DMARC) must stay. Staging has no MAILER_URL/KEY and a new pass key.
+
 Left unchecked from the list below: outbound HTTPS to script.google.com (needs SSH to test), and whether one Node app
 can serve two domains.
 
