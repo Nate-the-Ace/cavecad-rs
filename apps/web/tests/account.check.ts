@@ -135,7 +135,7 @@ const memberBody = { status: 'member', member: { id: 'm1', email: 'a@example.com
 // ---- the offline rules ----
 import { offlinePhase, passMember, singleFlight } from '../src/lib/account-api.ts';
 ok(offlinePhase('ok') === 'offline' && offlinePhase('expired') === 'offline-expired', 'a good pass opens offline, an old one read-only');
-ok(offlinePhase('no-key') === 'signed-out' && offlinePhase('malformed') === 'signed-out' && offlinePhase('signature') === 'signed-out', 'a pass that cannot be trusted signs out');
+ok(offlinePhase('no-key') === 'anonymous' && offlinePhase('malformed') === 'anonymous' && offlinePhase('signature') === 'anonymous', 'a pass that cannot be trusted drops to the free app');
 const stored = { ...memberBody.member, role: 'admin' as const, email: 'changed@example.com', provider: null, invitedBy: null, createdAt: 0, lastSeenAt: null, welcomedAt: null };
 const shown = passMember(stored, { memberId: 'm1', email: 'a@example.com', role: 'member' });
 ok(shown.role === 'member' && shown.email === 'a@example.com' && shown.displayName === 'A', 'offline, who and what role come from the signed pass');

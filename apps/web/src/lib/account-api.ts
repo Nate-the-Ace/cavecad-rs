@@ -118,8 +118,8 @@ export type AccountApi = ReturnType<typeof accountApi>;
 
 /** Where a kept offline pass leaves the app: still good, too old to edit with, or not to be trusted at all
  *  (no key in this build, unreadable, or not signed by CaveCAD), which signs out and forgets it. */
-export function offlinePhase(why: 'ok' | 'expired' | 'no-key' | 'malformed' | 'signature'): 'offline' | 'offline-expired' | 'signed-out' {
-  return why === 'ok' ? 'offline' : why === 'expired' ? 'offline-expired' : 'signed-out';
+export function offlinePhase(why: 'ok' | 'expired' | 'no-key' | 'malformed' | 'signature'): 'offline' | 'offline-expired' | 'anonymous' {
+  return why === 'ok' ? 'offline' : why === 'expired' ? 'offline-expired' : 'anonymous';
 }
 
 /** The member to show offline: who and what role come from the signed pass, only the name and colour

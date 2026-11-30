@@ -219,7 +219,7 @@
 
   // While the sign-in gate covers the page, the app behind it is inert, and the keyboard shortcuts and
   // clipboard handlers listening on the window don't hear keys meant for (or outside) the gate.
-  const open = $derived(account.phase === 'ready' || account.phase === 'offline' || account.phase === 'offline-expired');
+  const open = $derived(account.phase === 'anonymous' || account.phase === 'ready' || account.phase === 'offline' || account.phase === 'offline-expired');
   $effect(() => {
     if (open) return;
     const TYPES = ['keydown', 'keyup', 'keypress', 'copy', 'cut', 'paste'];
