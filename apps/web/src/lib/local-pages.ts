@@ -111,7 +111,7 @@ export function planAdd(kept: { path: string; size: number }[], incoming: { path
 /** A storage error in plain words. */
 export function storageMessage(e: unknown): string {
   const name = (e as { name?: string } | null)?.name ?? '';
-  if (name === 'QuotaExceededError') return 'This browser has no room left for more scans. Remove pages you no longer need, or save the cave as a file with its scans, then try again.';
+  if (name === 'QuotaExceededError') return 'This browser has no space left for more scans. Remove pages you no longer need, or save the cave as a file with its scans, then try again.';
   return 'This browser would not keep the scans (its storage is blocked or full), so they are shown for now but will need adding again after a refresh.';
 }
 

@@ -9,6 +9,7 @@ import { readOnly } from './readonly';
 import { engine, type CaveSummary } from './engine';
 import { currentHome, folder, type Home } from './cavefolder.svelte';
 import type { Dir } from './folder-handle';
+import { idbPages } from './local-pages-idb';
 
 export interface ShelfRecord {
   id: string;
@@ -294,6 +295,7 @@ export async function forgetCave(id: string) {
   } catch {
     /* nothing to forget */
   }
+  await idbPages.clearCave(id).catch(() => {}); // the scan pages kept with it in this browser go too
   if (shelf.currentId === id) shelf.currentId = '';
   shelf.records = shelf.records.filter((r) => r.id !== id);
 }

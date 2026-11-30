@@ -93,7 +93,7 @@
       <span class="ext">.zip</span>
     </button>
     <div class="head">Saved cave files include</div>
-    <button role="menuitemcheckbox" aria-checked={option('saveScans', true)} title="Put the scan pages linked to trips inside the cave file (bigger, but nothing left behind)" onclick={() => setOption('saveScans', !option('saveScans', true))}>
+    <button role="menuitemcheckbox" aria-checked={option('saveScans', true)} title="Put the scan pages inside the cave file: those linked to trips, and every page kept with the cave in this browser (bigger, but nothing left behind)" onclick={() => setOption('saveScans', !option('saveScans', true))}>
       <span><span class="tick">{#if option('saveScans', true)}<Check size={13} />{/if}</span>Scans</span>
     </button>
     <button role="menuitemcheckbox" aria-checked={option('saveSurface', true)} title="Put the downloaded aerial photo and ground elevation inside the cave file" onclick={() => setOption('saveSurface', !option('saveSurface', true))}>

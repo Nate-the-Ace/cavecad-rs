@@ -33,7 +33,7 @@
   import { listenForLinks } from './lib/desktop';
   import { syncDrawing } from './lib/drawing';
   import { autosaveSoon, flush, loadShelf, shelf } from './lib/shelf.svelte';
-  import { checkRemembered } from './lib/scans.svelte';
+  import { checkRemembered, startLocalScans } from './lib/scans.svelte';
   import AccountGate from './components/account/AccountGate.svelte';
   import RequestInvite from './components/account/RequestInvite.svelte';
   import { account, handleAuthLink, startAccount } from './lib/account.svelte';
@@ -155,7 +155,8 @@
     listenForLinks((url) => {
       void handleAuthLink(url).then((signIn) => { if (!signIn && isOldJoinUrl(url)) moved = true; });
     }); // in the desktop app, a link that opened it
-    void checkRemembered(); // the scans kept from last time come back before any panel is opened
+    void checkRemembered(); // the folder of scans read last time is offered again
+    const stopLocalScans = startLocalScans(); // a local cave's pages kept in this browser come back with it
     const unguard = guardUnload();
     document.addEventListener('visibilitychange', keepNow);
     window.addEventListener('pagehide', keepNow);
@@ -178,6 +179,7 @@
     })();
     return () => {
       stopRooms();
+      stopLocalScans();
       stopHwKeys();
       unguard();
       document.removeEventListener('visibilitychange', keepNow);

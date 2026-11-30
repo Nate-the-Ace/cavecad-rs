@@ -1,19 +1,40 @@
 // The open cave's scanned pages, kept with the cave on the CaveCAD server: what is added in the Scans panel is
 // uploaded, and every device of the owner, and everyone the cave is shared with, sees the same pages. A page is
 // known by its path (the path trips link it by) and fetched the first time something shows it; this browser keeps
-// a copy of each page it fetched, by its SHA-256, so it is fetched once.
+// a copy of each page it fetched, by its SHA-256, so it is fetched once. A cave that is not on the server (every
+// cave of a free user, a member's cave with no room) keeps its pages in this browser instead (`onServer` says
+// which; scans.svelte.ts and local-pages.ts do the local side).
 import { engine } from './engine';
 import { can } from './can.svelte';
 import { isSampleCave, room, serverAccess, signedIn } from './room.svelte';
 import { cave as openCave } from './cave.svelte';
+import { shelf } from './shelf.svelte';
+import { idbPages } from './local-pages-idb';
+import { MAX_PAGE_BYTES, storageMessage } from './local-pages';
 import type { ServerAccess } from './room-client';
 import { scanKind } from './scan-tree';
 
 /** One page on the server. */
 export type CavePage = { path: string; sha: string; size: number; type: string; addedAt: number };
 
-/** The largest page the server takes. */
-export const MAX_PAGE_BYTES = 25 * 1024 * 1024;
+/** The largest page the server (and this browser, for a local cave) takes. */
+export { MAX_PAGE_BYTES };
+
+const SAMPLE = 'Sample caves can’t keep scans. Start or open your own cave, then add them.';
+
+/**
+ * True when the open cave's pages are kept on the CaveCAD server: a member's cave that has a room, or that is being
+ * put there now (a signed-in member's own caves all are). Anything else is a local cave: its pages are kept in this
+ * browser with the cave.
+ */
+export function onServer(): boolean {
+  if (!can('server')) return false;
+  if (engine.roomId()) return true;
+  return signedIn() && !isSampleCave();
+}
+
+/** A local cave that cannot keep pages: a sample not yet changed into the person's own copy on the shelf. */
+const localSample = (): boolean => !shelf.currentId && (!!shelf.sample || isSampleCave());
 
 export const pages = $state({
   /** The cave whose pages are listed (its room id), or ''. */
@@ -30,10 +51,10 @@ export const pages = $state({
 /** Why pages cannot be added to the open cave right now, or '' when they can. */
 export function cannotAdd(): string {
   if (!openCave.hasCave) return 'Open or start a cave first: scans are kept with a cave.';
-  // Free users cannot add scans in this version (pages upload to the server): one neutral sentence, whatever else is true.
-  if (!can('server')) return 'Scans cannot be added to this cave here.';
+  // A local cave (always, for a free user): the pages are kept in this browser, and nothing here mentions the server.
+  if (!onServer()) return localSample() ? SAMPLE : '';
   if (!signedIn()) return 'Sign in to add scans: they are kept with the cave on the CaveCAD server.';
-  if (isSampleCave()) return 'Sample caves can’t keep scans. Start or open your own cave, then add them.';
+  if (isSampleCave()) return SAMPLE;
   if (room.role === 'watcher') return 'You can look at this cave’s scans but not add them.';
   if (room.status === 'error') return 'This cave is not syncing, so scans cannot be added to it now.';
   if (!engine.roomId()) {
@@ -51,8 +72,8 @@ export async function waitUntilAddable(ms = 20_000): Promise<string> {
   const end = Date.now() + ms;
   for (;;) {
     const no = cannotAdd();
-    if (!no || engine.roomId() || Date.now() >= end) return no;
-    if (!can('server') || !signedIn() || isSampleCave() || !openCave.hasCave || room.status === 'error' || room.role === 'watcher') return no;
+    if (!no || !onServer() || engine.roomId() || Date.now() >= end) return no; // a local cave never waits
+    if (!signedIn() || isSampleCave() || !openCave.hasCave || room.status === 'error' || room.role === 'watcher') return no;
     await new Promise((r) => setTimeout(r, 400));
   }
 }
@@ -131,8 +152,20 @@ export async function uploadPages(found: Map<string, File>): Promise<string[]> {
   return kept;
 }
 
-/** Takes a page off the open cave, for everyone. A sentence when it could not, or ''. */
+/**
+ * Takes a page off the open cave, for everyone (a local cave: out of this browser's store; a copy written into the
+ * cave's own `scans/` folder stays there). A sentence when it could not, or ''.
+ */
 export async function removePage(path: string): Promise<string> {
+  if (!onServer()) {
+    if (!shelf.currentId) return ''; // not kept yet: letting go of it here is all there is
+    try {
+      await idbPages.remove(shelf.currentId, path);
+      return '';
+    } catch (e) {
+      return storageMessage(e);
+    }
+  }
   const cave = engine.roomId();
   const a = await serverAccess();
   if (!cave || !a) return can('server') ? 'Sign in to change this cave’s scans.' : 'This cave’s scans cannot be changed here.';

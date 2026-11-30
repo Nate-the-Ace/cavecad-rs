@@ -1,7 +1,8 @@
 <script lang="ts">
   // The Scans panel: the cave's scanned field-book pages and sketches, shown large with zoom and pan. Pages added
-  // here (Add scans…, or dropped) are uploaded and kept with the cave on the CaveCAD server, so every device and
-  // everyone the cave is shared with sees them (`cave-pages.svelte.ts`). A scan can be linked to a trip: the link
+  // here (Add scans…, or dropped) are kept with the cave: uploaded for a cave on the CaveCAD server, so every device
+  // and everyone the cave is shared with sees them (`cave-pages.svelte.ts`), else kept in this browser with the cave
+  // and inside its file (`scans.svelte.ts`; nothing about the server shows then). A scan can be linked to a trip: the link
   // is just its path (kept in the cave, undoable here), and the Notebook and this panel share the current trip, so
   // turning to a trip's page brings up its scan and picking a linked scan turns the notebook to its trip.
   import { untrack } from 'svelte';
@@ -13,10 +14,9 @@
   import { formatLength } from '../lib/units';
   import type { TripChoice } from '../lib/notebook';
   import { countDone, filesUnder, foldersOf, treeRows, withoutComplete, type TreeRow } from '../lib/scan-tree';
-  import { addFiles, addScans, align, dropItems, trimming, checkRemembered, have, forgetPage, notUploaded, refreshCavePages, revealReal, realRoot, setRealRoot, reopenRemembered, scans, select, setFolders, toggleFolder, uploadLocal } from '../lib/scans.svelte';
-  import { pages, removePage } from '../lib/cave-pages.svelte';
+  import { addFiles, addScans, align, dropItems, trimming, checkRemembered, have, forgetPage, keptWithCave, notUploaded, refreshCavePages, revealReal, realRoot, setRealRoot, reopenRemembered, scans, select, setFolders, toggleFolder, uploadLocal } from '../lib/scans.svelte';
+  import { onServer as caveOnServer, pages, removePage } from '../lib/cave-pages.svelte';
   import { room } from '../lib/room.svelte';
-  import { can } from '../lib/can.svelte';
   import { showPanel } from '../lib/workspace.svelte';
   import { isDesktop } from '../lib/desktop';
   import { cleanRoot, copyPathHint, fullPath, osOf, revealHint, revealLabel } from '../lib/scan-location';
@@ -390,7 +390,7 @@
   async function removeFromCave(path: string) {
     menu = null;
     const name = path.slice(path.lastIndexOf('/') + 1);
-    if (!window.confirm(`Remove “${name}” from the cave? ${can('server') ? 'It goes for everyone the cave is shared with and from your other devices. ' : ''}A trip linked to it keeps the link but shows nothing.`)) return;
+    if (!window.confirm(`Remove “${name}” from the cave? ${caveOnServer() ? 'It goes for everyone the cave is shared with and from your other devices. ' : 'It goes from this browser’s copy of the cave. '}A trip linked to it keeps the link but shows nothing.`)) return;
     scans.message = await removePage(path);
     if (!scans.message) forgetPage(path);
     await refreshCavePages();
@@ -466,7 +466,7 @@
     {:else}
       <button role="menuitem" onclick={() => menu && mark(menu.row as TreeRow, true)}>Mark complete</button>
     {/if}
-    {#if menu.row.kind === 'file' && onServer(menu.row.path) && room.role !== 'watcher'}
+    {#if menu.row.kind === 'file' && keptWithCave(menu.row.path) && room.role !== 'watcher'}
       <hr />
       <button role="menuitem" class="danger" onclick={() => menu && void removeFromCave(menu.row.path)}>Remove from cave…</button>
     {/if}
@@ -486,7 +486,7 @@
 <div class="panel" class:over role="region" aria-label="Scans" tabindex="-1" onkeydown={onKey} ondragover={(e) => { e.preventDefault(); over = true; }} ondragleave={() => (over = false)} ondrop={drop}>
   <div class="bar">
     <PanelUndo scope="scans" label="in the scans" />
-    <button onclick={open} disabled={room.role === 'watcher'} title={`Add scan pages (pictures or PDFs, or a whole folder of them) to this cave. ${can('server') ? 'They are kept with the cave on the CaveCAD server, so your other devices and anyone you share it with see them too. ' : ''}You can also drop them here.`}><ImagePlus size={14} /> Add scans…</button>
+    <button onclick={open} disabled={room.role === 'watcher'} title={`Add scan pages (pictures or PDFs, or a whole folder of them) to this cave. ${caveOnServer() ? 'They are kept with the cave on the CaveCAD server, so your other devices and anyone you share it with see them too. ' : 'They are kept with the cave in this browser, and go inside its file when you save it. '}You can also drop them here.`}><ImagePlus size={14} /> Add scans…</button>
     {#if scans.remembered}<button onclick={reopenRemembered} title="Read the folder you used last time again">Reopen “{scans.remembered}”</button>{/if}
     <label>Trip
       <select value={cave.trip} aria-label="Trip" onchange={(e) => (cave.trip = e.currentTarget.value)}>
@@ -621,8 +621,8 @@
       <div class="head">This cave’s scans {#if scans.paths.length}<span class="n">{scans.paths.length}</span>{/if}</div>
       {#if pages.total}<div class="kept" role="status">Uploading scans: {pages.sent} of {pages.total}</div>{/if}
       {#if pages.problem}<div class="kept err" role="alert">{pages.problem}</div>{/if}
-      {#if can('server') && localOnly.length && room.role !== 'watcher'}
-        <div class="kept" title={can('server') ? 'These pages were read from a folder on this computer and are not kept with the cave yet, so your other devices and people you share the cave with do not see them.' : undefined}>
+      {#if localOnly.length && room.role !== 'watcher'}
+        <div class="kept" title={caveOnServer() ? 'These pages were read from a folder on this computer and are not kept with the cave yet, so your other devices and people you share the cave with do not see them.' : 'These pages were read from a folder on this computer and are not kept with the cave yet. Keep them to have them in this browser with the cave and inside its file.'}>
           {localOnly.length} page{localOnly.length === 1 ? ' is' : 's are'} only on this computer.
           <button class="link" onclick={() => void uploadLocal()} disabled={!!pages.total}>Keep {localOnly.length === 1 ? 'it' : 'them'} with the cave</button>
         </div>

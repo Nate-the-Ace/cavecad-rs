@@ -7,7 +7,7 @@ import { confirmDiscard, forgetFile } from './files';
 import { dxfOf, flush, homeOf, isNative, shelf, storeOpenCave } from './shelf.svelte';
 import { folder, openScans, readHome, reachable, setHome, type Home } from './cavefolder.svelte';
 import { EXT, unpack } from './cavefile';
-import { addRemoteFile, have } from './scans.svelte';
+import { adoptBundled, clearScans } from './scans.svelte';
 import { typeOf } from './desktop';
 import { workLayout } from './workspace.svelte';
 import { noRoomForThisCave, serverAccess } from './room.svelte';
@@ -18,6 +18,7 @@ import { describeEntry } from './history-summary';
 
 /** A different cave is now on screen: everything that belonged to the last one is let go. */
 function landed(name: string, home: Home | null = null) {
+  clearScans(); // the last cave's scan pages go; this one's come back with it
   forgetFile();
   setHome(home);
   shelf.sample = '';
@@ -49,6 +50,7 @@ export async function closeOpenCave() {
   setHome(null);
   shelf.sample = '';
   shelf.currentId = '';
+  clearScans();
   closeContextMenu();
   cave.hasCave = false;
   cave.fileName = '';
@@ -77,7 +79,7 @@ export async function openKept(id: string): Promise<string | null> {
       markSaved();
       void storeOpenCave(); // the shelf copy catches up with the file
       // the Scans panel shows the folder's scans/, plus any page that is only inside the file
-      void openScans(home).then(() => got.forEach((sc) => have(sc.path) || addRemoteFile(sc.path, sc.file)));
+      void openScans(home).then(() => adoptBundled(got));
       return null;
     }
     engine.log('warn', 'file', `${got} Opened the copy this browser keeps instead.`);

@@ -13,7 +13,7 @@ import { EXT, pack, unpack, type SurfaceParts } from './cavefile';
 import { unzip } from './unzip';
 import { zip } from './zip';
 import { deliverFile, isIOS } from './deliver-file';
-import { addRemoteFile, fileOf, scans } from './scans.svelte';
+import { adoptBundled, clearScans, fileOf, localPaths, scans } from './scans.svelte';
 
 
 /** The subset of the File System Access API this file uses. */
@@ -178,10 +178,13 @@ function openSurveyJson(text: string): { ok: boolean; message: string; warnings:
   return m.startsWith('error') ? { ok: false, message: m.replace(/^error: /, ''), warnings: [] } : { ok: true, message: m, warnings: [] };
 }
 
-/** The scan pages this cave uses (those linked to a trip) that are open here, as bytes. */
+/**
+ * The scan pages that go inside the cave file, as bytes: those linked to a trip that are open here, and every page a
+ * local cave keeps in this browser (the file is how they travel to another browser).
+ */
 async function usedScans(): Promise<{ path: string; data: Uint8Array }[]> {
   const out: { path: string; data: Uint8Array }[] = [];
-  for (const path of new Set(engine.scanLinks().map((l) => l.path))) {
+  for (const path of new Set([...engine.scanLinks().map((l) => l.path), ...localPaths()])) {
     const f = fileOf(path);
     if (f) out.push({ path, data: new Uint8Array(await f.arrayBuffer()) });
   }
@@ -306,8 +309,8 @@ async function openPicked(picked: { bytes: Uint8Array; name: string; handle: Han
   shelf0();
   setHome(native ? home : null);
   for (const w of warnings) engine.log('warn', 'file', w);
-  // the scans that travelled inside the file are there to use, as if their folder were open
-  for (const s of bundled) addRemoteFile(s.path, new File([s.data as BlobPart], s.path.slice(s.path.lastIndexOf('/') + 1), { type: mimeOf(s.path) }));
+  // the scans that travelled inside the file are there to use, and a local cave keeps them (once it is on the shelf)
+  adoptBundled(bundled.map((s) => ({ path: s.path, file: new File([s.data as BlobPart], s.path.slice(s.path.lastIndexOf('/') + 1), { type: mimeOf(s.path) }) })));
   if (bundled.length) {
     scans.folder = scans.folder === 'from the host' || !scans.folder ? 'inside the file' : scans.folder;
     engine.log('info', 'file', `${bundled.length} scan page${bundled.length === 1 ? '' : 's'} came inside the file`);
@@ -317,7 +320,7 @@ async function openPicked(picked: { bytes: Uint8Array; name: string; handle: Han
   changed();
   markSaved();
   void storeOpenCave(home ? `${home.label}/${home.file}` : picked.name); // a file opened is kept on the shelf (the same file again updates its record)
-  if (home && native) void openScans(home).then(() => bundled.forEach((b) => fileOf(b.path) || addRemoteFile(b.path, new File([b.data as BlobPart], b.path.slice(b.path.lastIndexOf('/') + 1), { type: mimeOf(b.path) }))));
+  if (home && native) void openScans(home).then(() => adoptBundled(bundled.map((b) => ({ path: b.path, file: new File([b.data as BlobPart], b.path.slice(b.path.lastIndexOf('/') + 1), { type: mimeOf(b.path) }) }))));
   return { ok: true, message: `Opened ${picked.name}${native ? '' : ': ' + message}` };
 }
 
@@ -547,7 +550,8 @@ export async function caveFolder(): Promise<string | null> {
   return folder.problem || `Made ${home.label} and saved the cave in it`;
 }
 
-/** A different cave is now open: it is not any record of the shelf until it is stored. */
+/** A different cave is now open: it is not any record of the shelf until it is stored, and the last cave's scan pages go. */
 function shelf0() {
   shelfState.currentId = '';
+  clearScans();
 }

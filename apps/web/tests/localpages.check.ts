@@ -56,7 +56,7 @@ ok(MAX_TOTAL_BYTES === 500 * MB, 'a cave keeps up to 500 MB of pages in the brow
   const p = planAdd(kept, [{ path: 'one.jpg', size: 5 * MB }, { path: 'two.jpg', size: 10 * MB }]);
   ok(p.accept.join() === 'one.jpg' && p.noRoom.join() === 'two.jpg', 'pages go in until the cave’s 500 MB is used, the rest are left out');
   ok(/500 MB/.test(p.reason) && /two\.jpg/.test(p.reason), 'the reason says the cave is full and names what was left out');
-  ok(!/server|account|member|sign in/i.test(p.reason), 'the reason never mentions the server or accounts');
+  ok(!/server|account|member|room|sign in/i.test(p.reason), 'the reason never mentions the server or accounts');
 }
 {
   const kept = [{ path: 'same.jpg', size: 499 * MB }];
@@ -66,9 +66,9 @@ ok(MAX_TOTAL_BYTES === 500 * MB, 'a cave keeps up to 500 MB of pages in the brow
 ok(planAdd([], []).reason === '' && planAdd([], [{ path: 'a.png', size: 5 }]).reason === '', 'nothing to say when everything fits');
 
 // storage errors in words
-ok(/no room/i.test(storageMessage(Object.assign(new Error('x'), { name: 'QuotaExceededError' }))), 'a full browser says there is no room');
+ok(/no space/i.test(storageMessage(Object.assign(new Error('x'), { name: 'QuotaExceededError' }))), 'a full browser says there is no space');
 ok(storageMessage(new Error('boom')).length > 0, 'any other error still says something plain');
-ok(!/server|account|member/i.test(storageMessage(new Error('boom')) + storageMessage(Object.assign(new Error('x'), { name: 'QuotaExceededError' }))), 'storage messages never mention the server');
+ok(!/server|account|member|room/i.test(storageMessage(new Error('boom')) + storageMessage(Object.assign(new Error('x'), { name: 'QuotaExceededError' }))), 'storage messages never mention the server');
 
 // the store contract
 async function contract(store: LocalPageStore) {

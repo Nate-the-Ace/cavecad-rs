@@ -19,7 +19,7 @@ import {
   writeCaveNative,
   writeExportNative,
 } from './desktop';
-import { allowed, exportsIn, isCaveFolder, lookIn, makeIn, readIn, scansIn, writeIn, type Dir, type Plan } from './folder-handle';
+import { allowed, exportsIn, isCaveFolder, lookIn, makeIn, readIn, scansIn, writeAt, writeIn, type Dir, type Plan } from './folder-handle';
 import { openHandle, openNative } from './scans.svelte';
 
 /** Where a cave's folder is. */
@@ -157,8 +157,26 @@ export async function reachable(home: Home, ask: boolean): Promise<boolean> {
 
 /** Opens the Scans panel on the cave's `scans/`. */
 export async function openScans(home: Home): Promise<boolean> {
-  if (home.kind === 'path') return openNative(join(home.path, engine.folderPlan([], [], '', '').scans));
-  return openHandle((await scansIn(home.handle, plan)) as unknown as Parameters<typeof openHandle>[0]);
+  if (home.kind === 'path') return openNative(join(home.path, engine.folderPlan([], [], '', '').scans), true);
+  return openHandle((await scansIn(home.handle, plan)) as unknown as Parameters<typeof openHandle>[0], true);
+}
+
+/**
+ * Writes pages added to a local cave into its folder's `scans/`, at their paths. A browser folder only: the desktop
+ * app has no command to write a page there yet, so its `scans/` is read but not written (the pages are kept in the
+ * browser and inside the cave file all the same). The browser asks for permission when it has to. A sentence when the
+ * pages could not be written (they are kept in the browser anyway), or ''.
+ */
+export async function writeScans(home: Home, found: Map<string, Blob>): Promise<string> {
+  if (home.kind === 'path') return '';
+  try {
+    if (!(await allowed(home.handle, true))) return `The scans are kept with the cave in this browser, but were not written to ${home.label}/scans because the browser was not allowed to change that folder.`;
+    const dir = await scansIn(home.handle, plan);
+    for (const [path, blob] of found) await writeAt(dir, path, new Uint8Array(await blob.arrayBuffer()));
+    return '';
+  } catch (e) {
+    return `The scans are kept with the cave in this browser, but could not be written to ${home.label}/scans: ${e instanceof Error ? e.message : String(e)}`;
+  }
 }
 
 /**
