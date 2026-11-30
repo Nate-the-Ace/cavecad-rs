@@ -20,6 +20,10 @@ land in a demo cave, and learn the build buttons through a click-to-advance tuto
 3. Start now → open the demo cave and start the **tour**.
 4. Returning visitor with current acceptance and a profile → straight to the app. A policy version bump re-asks at step 1.
 
+## Existing users (decided 2026-11-30)
+
+On deploy, every current user goes through the policy gate, the landing (free users; their saved name is pre-filled) and the tutorial exactly like a first visit. Each is gated by a stored version (`cavecad.policy`, `cavecad.landed`, `cavecad.tour`); current users have none of these keys, so all are asked once, and bumping a version constant asks everyone again. Signed-in members get the gate and the tutorial but no landing and are not signed out. Caves, names and settings are never deleted.
+
 ## Landing design: version B (split hero), chosen 2026-11-30
 
 Mockup: `docs/superpowers/mockups/landing-versions.html` (tab B). Left: real CaveCAD logo (`apps/web/public/favicon.svg`), headline, three steps (named after the tutorial's real steps), small cave drawing to be replaced by a demo-cave screenshot. Right: name, colour, **Start the tutorial cave**, and the link "Have an account or invite for expanded features?". On phones the pitch stacks above the card.
