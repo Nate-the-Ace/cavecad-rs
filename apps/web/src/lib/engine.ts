@@ -1,10 +1,15 @@
 // Loads the Rust engine (WASM) once and re-exports the few calls the UI uses.
 import type { FillDef as PatternFillDef, LineDef, Motif, PatternKind, PatternLibrary, PatternMarks, Prim } from './patterns';
-import init, { start, log, console_events, console_clear, engine_version, open_demo, scene, profile_runs, profile_band, add_profile_sketch, undo, redo, edit_state, passage_mesh, shading, palette, open_dxf, save_dxf, section_stations, section_at, add_section_sketch, map_sections, place_section, map_profile_sketches, add_map_line, paste_lines, last_added_id, map_lines, draw_tools, edit_line, edit_leader, delete_line, set_line_closed, set_line_kind, line_info, set_line_flip, set_line_style, drawing_scale, set_drawing_scale, room_id, set_room_id, linetypes, pattern_library, motif_from_drawing, save_pattern, remove_pattern, check_pattern, line_pattern_marks, fill_pattern_marks, line_pattern_marks_named, fill_pattern_marks_named, set_line_text, edit_line_text, ornament, callout, sheet_options, sheet_plan, flipped_lines, revision, station_rows, set_station_mark, station_detail, shot_detail, set_shot, set_station_walls, set_station_note, set_station_benchmark, symbols, fills, fill_marks, draw_tool_groups, sync_outbox, sync_apply, sync_snapshot, sync_load, notebook_trips, notebook_page, notebook_set_reading, notebook_set_walls, notebook_set_note, notebook_set_trip_field, notebook_set_declination, notebook_add_shot, notebook_remove_shot, notebook_rename_station, notebook_new_trip, notebook_remove_trip, notebook_trip_removal, scan_links, scan_link, scan_unlink, scan_placements, scan_alignment, scan_add_anchor, scan_remove_anchor, scan_set_mode, scan_trim, scan_set_trim, scan_look, scan_set_look, scan_view_stations, new_cave, scan_completed, scan_set_complete, scan_hidden, scan_set_hidden, shelf_summary, shelf_summarize, shelf_summarize_demo, shelf_summarize_native, folder_name, folder_plan, room_id_of_native, survey_sync_trip, survey_snapshot, survey_connect, survey_frame, survey_flush_link, survey_disconnect, survey_link_down, survey_sim_station, survey_settle_now, survey_accept, survey_discard, survey_memory_done, survey_add_stored, survey_discard_stored, survey_arm_feature, survey_cancel_feature, survey_undo_last, survey_set_mode, survey_set_backsights, survey_set_auto, survey_skip_backsight, survey_next_station, survey_set_names, survey_set_standing_wall, survey_start_sweep, survey_finish_sweep, survey_set_sweep_kind, survey_sim_sweep_shot, survey_set_standard, survey_previous_station, survey_sim_shot, survey_set_accuracy, survey_calibration_start, survey_calibration_stop, survey_calibration_reset_group, survey_sim_calibration_shot, instrument_catalog, instrument_identify, sketch_source, sketch_views, sketch_anchor, sketch_place, snap_pick, snap_commit, snap_session, snap_along, snap_catalog, survey_formats, import_survey, import_folder, import_topodroid, export_survey, geo_status, geo_set_location, surface_plan, surface_plan_for_record, surface_ground, surface_commit, set_contour_interval, surface_layers, surface_terrain, surface_pick, doc_serial, geo_entrance_xyz, geo_add_entrance, begin_edit_group, end_edit_group, restore_to_ops, preview_of_ops, map_line_level, reanchor_line, hopped_lines, fix_hopped_lines, hidden_drawings, delete_hidden_drawings, scan_keep_matches, erase_lines, brush_outlines, sheets_list, sheet_put, sheet_remove, sheet_new, sheet_render, sheet_title_values, sheet_gen_params, sheet_generate, sheet_set_values, read_pat, reattach_line, oplog_schema, oplog_format_version, oplog_pack, oplog_unpack, set_identity, file_image, sync_load_image, oplog_image_ops, oplog_verify_image, merge_image, set_line_note, set_station_team_note, scan_note, scan_set_note } from '../wasm/cave_wasm.js';
+import init, { start, log, console_events, console_clear, engine_version, open_demo, scene, profile_runs, profile_band, add_profile_sketch, undo, redo, edit_state, passage_mesh, shading, palette, open_dxf, save_dxf, section_stations, section_at, add_section_sketch, map_sections, place_section, map_profile_sketches, add_map_line, paste_lines, last_added_id, map_lines, draw_tools, edit_line, edit_leader, delete_line, set_line_closed, set_line_kind, line_info, set_line_flip, set_line_style, drawing_scale, set_drawing_scale, room_id, set_room_id, linetypes, pattern_library, motif_from_drawing, save_pattern, remove_pattern, check_pattern, line_pattern_marks, fill_pattern_marks, line_pattern_marks_named, fill_pattern_marks_named, set_line_text, edit_line_text, ornament, callout, sheet_options, sheet_plan, flipped_lines, revision, station_rows, set_station_mark, station_detail, shot_detail, set_shot, set_station_walls, set_station_note, set_station_benchmark, symbols, fills, fill_marks, draw_tool_groups, sync_outbox, sync_apply, sync_snapshot, sync_load, notebook_trips, notebook_page, notebook_set_reading, notebook_set_walls, notebook_set_note, notebook_set_trip_field, notebook_set_declination, notebook_add_shot, notebook_remove_shot, notebook_rename_station, notebook_new_trip, notebook_remove_trip, notebook_trip_removal, scan_links, scan_link, scan_unlink, scan_placements, scan_alignment, scan_add_anchor, scan_remove_anchor, scan_set_mode, scan_trim, scan_set_trim, scan_look, scan_set_look, scan_view_stations, new_cave, scan_completed, scan_set_complete, scan_hidden, scan_set_hidden, shelf_summary, shelf_summarize, shelf_summarize_demo, shelf_summarize_native, folder_name, folder_plan, room_id_of_native, survey_sync_trip, survey_snapshot, survey_connect, survey_frame, survey_flush_link, survey_disconnect, survey_link_down, survey_sim_station, survey_settle_now, survey_accept, survey_discard, survey_memory_done, survey_add_stored, survey_discard_stored, survey_arm_feature, survey_cancel_feature, survey_undo_last, survey_set_mode, survey_set_backsights, survey_set_auto, survey_skip_backsight, survey_next_station, survey_set_names, survey_set_standing_wall, survey_start_sweep, survey_finish_sweep, survey_set_sweep_kind, survey_sim_sweep_shot, survey_set_standard, survey_previous_station, survey_sim_shot, survey_set_accuracy, survey_calibration_start, survey_calibration_stop, survey_calibration_reset_group, survey_sim_calibration_shot, instrument_catalog, instrument_identify, sketch_source, sketch_views, sketch_anchor, sketch_place, snap_pick, snap_commit, snap_session, snap_along, snap_catalog, survey_formats, import_survey, import_folder, import_topodroid, export_survey, geo_status, geo_set_location, surface_plan, surface_plan_for_record, surface_ground, surface_commit, set_contour_interval, surface_layers, surface_terrain, surface_pick, doc_serial, geo_entrance_xyz, geo_add_entrance, begin_edit_group, end_edit_group, restore_to_ops, preview_of_ops, map_line_level, reanchor_line, hopped_lines, fix_hopped_lines, hidden_drawings, delete_hidden_drawings, scan_keep_matches, erase_lines, brush_outlines, sheets_list, sheet_put, sheet_remove, sheet_new, sheet_render, sheet_title_values, sheet_gen_params, sheet_generate, sheet_set_values, read_pat, reattach_line, oplog_schema, oplog_format_version, oplog_pack, oplog_unpack, set_identity, file_image, sync_load_image, oplog_image_ops, oplog_verify_image, merge_image, set_line_note, set_station_team_note, scan_note, scan_set_note, profile_axes, capture_stations, capture_stations_of_native, x1fw_inspect, x1fw_hello_frame, x1fw_hello_answer, x1fw_begin, x1fw_bytes, x1fw_timeout, x1fw_progress } from '../wasm/cave_wasm.js';
 import { wireCaveDb } from './cavedb-browser';
 
 // the cave file: SQLite in the browser, rows made by the engine
 wireCaveDb({ schema: () => oplog_schema(), formatVersion: () => oplog_format_version(), pack: (b) => oplog_pack(b), unpack: (b) => oplog_unpack(b) });
+
+/** An X1 update file, checked (or why not). */
+export type X1FwImage = { version?: string; built?: number; bytes?: number; packets?: number; warnings?: string[]; error?: string };
+/** One step of an X1 flash: bytes to send and how long to wait, done, or failed. */
+export type X1FwStep = { send?: number[]; wait_ms?: number; done?: boolean; failed?: string; app_untouched?: boolean };
 
 import { setInkPalette } from './ink';
 import { setOrnamentSource } from './section-glyph';
@@ -370,6 +375,18 @@ export interface StationSection {
   /** Why there is no outline. */
   note: string | null;
   sketches: SectionSketch[];
+  /** The plane's across direction (east, north, up): what the first coordinate measures. */
+  right: [number, number, number];
+  /** The plane's up direction (east, north, up): what the second coordinate measures. */
+  up: [number, number, number];
+}
+/** A band station with its band position and the ground direction `[east, north]` in which `s` grows there. */
+export interface BandAxis {
+  id: string;
+  label: string;
+  s: number;
+  z: number;
+  along: [number, number];
 }
 /** A scan placed under the map: `matrix` takes a pixel (from the top left, y down) to the map in metres. */
 export interface ScanPlacement {
@@ -668,6 +685,14 @@ const rawEngine = {
   surveySimSweepShot: (kind: string, aim = -1): Step => JSON.parse(survey_sim_sweep_shot(kind, aim)),
   /** The instruments' Bluetooth ids and names, and the simulator's devices and quirks. */
   instrumentCatalog: (): Catalog => JSON.parse(instrument_catalog()),
+  /** X1 firmware flashing (cave_instrument::cavway_flash): what a file is, the boot-mode check, the flash's steps. */
+  x1fwInspect: (b: Uint8Array): X1FwImage => JSON.parse(x1fw_inspect(b)),
+  x1fwHelloFrame: (): Uint8Array => x1fw_hello_frame(),
+  x1fwHelloAnswer: (b: Uint8Array): number => x1fw_hello_answer(b),
+  x1fwBegin: (b: Uint8Array): X1FwStep => JSON.parse(x1fw_begin(b)),
+  x1fwBytes: (b: Uint8Array): X1FwStep | null => JSON.parse(x1fw_bytes(b)),
+  x1fwTimeout: (): X1FwStep => JSON.parse(x1fw_timeout()),
+  x1fwProgress: (): { done: number; total: number; phase: string; resends: number } | null => JSON.parse(x1fw_progress()),
   instrumentIdentify: (name: string, services: string[]): { identified: Identified | null; nordicUart: boolean } => JSON.parse(instrument_identify(name, JSON.stringify(services))),
   // ---- object snap (cave-snap): what a point pick can land on ----
   /** The modes the settings list and the override menu offer, and the default settings. */
@@ -806,6 +831,13 @@ const rawEngine = {
   restoreToOps: (target: string, current: string, scope: Scope = 'map'): string => restore_to_ops(target, current, scope),
   /** The room id of a cave kept in its own format, without opening it ('' when none). */
   roomIdOfNative: (ops: string): string => room_id_of_native(ops),
+  /** The open cave's stations as CaveCAD Capture reads them from the keychain (adjusted, to the mm), as JSON text
+   *  `{v,caveId,name,updatedAt,stations[{id,label,x,y,z}]}`; `'null'` with no cave or no room id. */
+  captureStationsText: (name: string, updatedAt: number): string => capture_stations(name, updatedAt),
+  /** As `captureStationsText`, for a cave that is not open (its native ops text). */
+  captureStationsOfNativeText: (ops: string, name: string, updatedAt: number): string => capture_stations_of_native(ops, name, updatedAt),
+  /** `captureStationsText` parsed, or null. */
+  captureStations: (name: string, updatedAt: number): SharedStations | null => JSON.parse(capture_stations(name, updatedAt)) as SharedStations | null,
   /** The stations a cross section can be cut at. */
   sectionStations: (adjusted: boolean, fillGaps: boolean, filter = '{}'): SectionStation[] => JSON.parse(section_stations(adjusted, fillGaps, filter)),
   /** The cross section at a station, with its sketches. */
@@ -911,6 +943,8 @@ const rawEngine = {
   palette: (): TypeStyle[] => JSON.parse(palette()),
   profileRuns: (adjusted: boolean): RunInfo[] => JSON.parse(profile_runs(adjusted)),
   profileBand: (run: string, adjusted: boolean): ProfileScene | null => JSON.parse(profile_band(run, adjusted)),
+  /** Every station of a run's band with its band position and ground direction (where LiDAR profile walls land). */
+  profileAxes: (run: string, adjusted: boolean): BandAxis[] | null => JSON.parse(profile_axes(run, adjusted)),
   /** Adds a stroke drawn on a run's band; every edit goes through the document's one edit path. */
   addSketch: (run: string, kind: string, points: [number, number][], widths: number[] | null, closed: boolean, adjusted: boolean, text = '', style = ''): string => add_profile_sketch(run, kind, JSON.stringify(points), widths ? JSON.stringify(widths) : '', closed, adjusted, text, style),
   passageMesh: (adjusted: boolean, mode: 'trip' | 'depth', fillGaps: boolean, filter = '{}'): PassageBuffers => {
@@ -926,6 +960,9 @@ const rawEngine = {
 };
 
 /** The engine, which refuses every write while this person is only watching a class (see `readonly.ts`). */
+/** One cave's stations shared with CaveCAD Capture (`crates/cave-capture/src/shared.rs`). */
+export type SharedStations = { v: number; caveId: string; name: string; updatedAt: number; stations: { id: string; label: string; x: number; y: number; z: number }[] };
+
 export const engine = guardEngine(rawEngine);
 
 /** What build is this page running? Always fetched fresh. */

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { startCaptureShare } from './lib/capture-share.svelte';
+  import { startCaptureShots } from './lib/capture-shots.svelte';
   import { selectAllInLastView } from './lib/select-all';
   import SnapMenu from './components/SnapMenu.svelte';
   import { copyEvent, deleteSelection, pasteEvent } from './lib/view-clip.svelte';
@@ -177,6 +179,7 @@
         engineReady = true;
         syncDrawing();
         await loadShelf();
+        void startCaptureShare().then(startCaptureShots); // CaveCAD on iPhone/iPad: stations to Capture, its LiDAR rooms back
         // A clean slate: the shelf opens first (an old live link opens it from the moved page instead). The phone
         // layout does not ask: its Caves tab is the only thing it offers until a cave is open (lib/gates.ts).
         if (!phone.on && !cave.hasCave && shelf.startup && !moved) shelf.open = true;
