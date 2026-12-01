@@ -25,5 +25,40 @@ ok(sharedValue([sh, sh2], tape).value === 3, 'equal numbers are shared');
 ok(writeAll([sh, sh2], note, 'x') === 'ok' && written.join() === 'c=x', 'only the objects that differ are written');
 ok(byGroup([tape, note]).map((g) => g.group).join() === 'Note,Measured', 'groups come in their fixed order');
 
+// The real Note, with a stand-in engine: every kind of object has it, so any mix shares at least a Note.
+import { noteProp, scanPage, type NoteData } from '../src/lib/note-prop.ts';
+const calls: string[] = [];
+const io = {
+  setStationNote: (src: string, t: string) => (calls.push(`stationNote ${src}=${t}`), 'ok'),
+  setStationTeamNote: (id: string, t: string) => (calls.push(`teamNote ${id}=${t}`), 'ok'),
+  setLineText: (id: string, t: string) => (calls.push(`lineText ${id}=${t}`), 'ok'),
+  setLineNote: (id: string, t: string) => (calls.push(`lineNote ${id}=${t}`), 'ok'),
+  setScanNote: (p: string, t: string) => (calls.push(`scanNote ${p}=${t}`), 'ok'),
+  scanNote: (p: string) => (p === 'a/p1.png' ? 'smudged' : ''),
+};
+type N = Subject<NoteData>;
+const real = noteProp<N>(io, (s) => s.data, (k) => k === 'text' || k === 'sym-pit');
+const station = (id: string, notes: { source: string; text: string }[], team = ''): N => ({ type: 'station', id, data: { station: { id, notes, team_note: team } } });
+const wall = (id: string, note = ''): N => ({ type: 'drawn', id, data: { drawn: { kind: 'wall', text: '', note } } });
+const label = (id: string, text = ''): N => ({ type: 'drawn', id, data: { drawn: { kind: 'sym-pit', text, note: 'ignored' } } });
+const scan = (path: string): N => ({ type: 'scan', id: `t\tmap\t${path}`, data: { scan: { path } } });
+const shotN = (id: string, note = ''): N => ({ type: 'shot', id, data: { shot: { note } } });
+
+const mixed = [station('s1', [{ source: 'sh0', text: '' }]), wall('w1'), scan('a/p2.png'), label('l1'), shotN('h1')];
+ok(commonProps(mixed, [real]).map((p) => p.id).join() === 'note', 'a station, a wall, a scan, a symbol and a shot share exactly the Note');
+ok(commonProps([station('s2', []), wall('w2')], [real, tape]).map((p) => p.id).join() === 'note', 'a bare station and a wall share the Note');
+ok(real.read(station('s3', [], 'team words')) === 'team words', 'a station with nothing written on it reads the team note');
+ok(real.read(label('l2', 'P 19')) === 'P 19' && real.read(wall('w3', 'loose')) === 'loose', 'a symbol reads its words, a wall its note');
+ok(real.read(scan('a/p1.png|#2')) === 'smudged' && scanPage('a/p1.png|#2') === 'a/p1.png', 'a scan reads the note of its page, any piece');
+ok(sharedValue([wall('w4', 'same'), wall('w5', 'same')], real).value === 'same', 'equal notes are shown');
+ok(sharedValue([wall('w6', 'one'), scan('a/p1.png')], real).various === true, 'notes that differ read VARIOUS');
+ok(sharedValue([station('s4', []), wall('w7'), scan('b.png')], real).value === '', 'old caves with no notes read as empty, not VARIOUS');
+calls.length = 0;
+writeAll([station('s5', [{ source: 'sh9', text: 'old' }]), station('s6', []), wall('w8'), label('l3'), shotN('h2'), scan('a/p2.png|#3')], real, 'new');
+ok(
+  calls.join('|') === 'stationNote sh9=new|teamNote s6=new|lineNote w8=new|lineText l3=new|stationNote h2=new|scanNote a/p2.png=new',
+  `one change writes to every object through its own door (got ${calls.join('|')})`,
+);
+
 if (bad) process.exit(1);
 console.log('properties ok');

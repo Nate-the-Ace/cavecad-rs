@@ -1,6 +1,6 @@
 // The Cave Shelf's store: the caves this browser keeps, each with the last summary of what is in it
-// (so the shelf can list caves without reading them). A cave is kept as its DXF text, the same file
-// Save writes, in IndexedDB on this machine; an open cave is saved back by itself a moment after every
+// (so the shelf can list caves without reading them). A cave is kept as its cave file (the SQLite operation log,
+// cavefile.ts), in IndexedDB on this machine; an open cave is saved back by itself a moment after every
 // edit, so closing the page or refreshing loses nothing. The shelf itself is never uploaded (a cave's room on the
 // server, with its locked copy, is room.svelte.ts; each record keeps that room's id so the shelf can tell which of
 // the member's caves on the server this browser already has).
@@ -12,6 +12,7 @@ import type { Dir } from './folder-handle';
 import { idbPages } from './local-pages-idb';
 import { caveKeyOf, forgetRoot } from './local-pages';
 import { adopt, ownerForNew, visibleTo } from './shelf-owner';
+import { pack, unpack } from './cavefile';
 
 export interface ShelfRecord {
   id: string;
@@ -208,7 +209,7 @@ export function sorted(list: ShelfRecord[]): ShelfRecord[] {
   return [...list].sort((a, b) => Number(b.favorite) - Number(a.favorite) || b.updated - a.updated || a.name.localeCompare(b.name));
 }
 
-async function put(rec: ShelfRecord, dxf: string | null) {
+async function put(rec: ShelfRecord, dxf: string | Uint8Array | null) {
   const d = await db();
   const tx = d.transaction(['meta', 'dxf'], 'readwrite');
   tx.objectStore('meta').put(JSON.parse(JSON.stringify(rec)));
@@ -224,11 +225,14 @@ export async function dxfOf(id: string): Promise<string | null> {
   if (!shelf.records.some((r) => r.id === id)) return null; // only a cave on this person's shelf
   try {
     const d = await db();
-    return await new Promise((resolve) => {
+    const kept = await new Promise<string | Uint8Array | null>((resolve) => {
       const r = d.transaction('dxf').objectStore('dxf').get(id);
-      r.onsuccess = () => resolve((r.result as string | undefined) ?? null);
+      r.onsuccess = () => resolve((r.result as string | Uint8Array | undefined) ?? null);
       r.onerror = () => resolve(null);
     });
+    if (kept === null || typeof kept === 'string') return kept; // a cave kept as text by an older version
+    const bundle = await unpack(kept); // a cave file: its operations, as the engine takes them
+    return bundle && !('error' in bundle) ? bundle.cave : null;
   } catch {
     return null;
   }
@@ -273,7 +277,8 @@ export async function storeOpenCave(source = ''): Promise<boolean> {
   // stays unsaved and is kept by the next autosave.
   const at = engine.revision();
   try {
-    await put(rec, engine.saveNative()); // the cave in its own format: nothing lost on the way in or out
+    // the cave as its own file (the operation log in SQLite): nothing lost on the way in or out
+    await put(rec, await pack({ name: rec.name, app: `cavecad-rs ${engine.version()}`, cave: engine.saveNative(), caveId: roomId || undefined }));
     if (home?.kind === 'handle') await putHandle(rec.id, home.handle);
   } catch {
     shelf.problem = 'This browser would not keep the cave (storage is full or blocked). Save a file to be safe.';

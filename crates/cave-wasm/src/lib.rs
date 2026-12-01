@@ -736,6 +736,12 @@ pub fn set_line_text(id: &str, text: &str) -> String {
     change_line(id, |doc, line| cave_draw::set_stroke_text(doc, line, text))
 }
 
+/// Sets the caver's note on a drawn line or area (empty clears it). One undoable edit. Returns `ok` or `error: ...`.
+#[wasm_bindgen]
+pub fn set_line_note(id: &str, text: &str) -> String {
+    change_line(id, |doc, line| cave_draw::set_stroke_note(doc, line, text))
+}
+
 /// The drawing's scale, the N of 1:N.
 #[wasm_bindgen]
 pub fn drawing_scale() -> f64 {
@@ -829,6 +835,9 @@ fn change_line(
             .map(|e| e.text(cave_doc::Field::FeatureView))
             .unwrap_or_default();
         let actions = make(doc, line).map_err(|e| format!("{e:?}"))?;
+        if actions.is_empty() {
+            return Ok::<(), String>(());
+        }
         let edit = doc.edit(actions).map_err(|e| format!("{e:?}"))?;
         record_edit(&scope, &edit);
         Ok::<(), String>(())
@@ -861,7 +870,7 @@ pub fn line_info(id: &str) -> String {
                 (_, cave_doc::Value::Anchored(Some(a))) => a.closed,
                 _ => false,
             };
-            Some(serde_json::json!({"kind": e.text(cave_doc::Field::FeatureType), "view": view, "closed": closed, "flip": e.flag(cave_doc::Field::FeatureFlip), "text": e.text(cave_doc::Field::FeatureText), "style": e.text(cave_doc::Field::FeatureStyle)}))
+            Some(serde_json::json!({"kind": e.text(cave_doc::Field::FeatureType), "view": view, "closed": closed, "flip": e.flag(cave_doc::Field::FeatureFlip), "text": e.text(cave_doc::Field::FeatureText), "note": e.text(cave_doc::Field::FeatureNote), "style": e.text(cave_doc::Field::FeatureStyle)}))
         });
         info.map_or_else(|| "null".to_string(), |v| v.to_string())
     })
@@ -1080,6 +1089,15 @@ pub fn set_station_note(source: &str, text: &str) -> String {
         return "error: no such note".into();
     };
     station_edit(|doc| cave_draw::set_note(doc, source, text))
+}
+
+/// Changes the team's own note on a station (for a station with no survey note written on it).
+#[wasm_bindgen]
+pub fn set_station_team_note(id: &str, text: &str) -> String {
+    let Ok(station) = id.parse::<cave_id::Id>() else {
+        return "error: no such station".into();
+    };
+    station_edit(|doc| cave_draw::set_station_team_note(doc, station, text))
 }
 
 /// Marks a station as an agreed benchmark, or not.
@@ -2548,6 +2566,92 @@ pub fn sync_load(ops: &str) -> String {
     "ok".into()
 }
 
+// ---- The cave file (op log in SQLite; the browser runs SQLite, the rows are made here) ----------------
+
+/// The schema of a cave file, for the browser's SQLite.
+#[wasm_bindgen]
+pub fn oplog_schema() -> String {
+    cave_oplog::SCHEMA_SQL.to_string()
+}
+
+/// The version of the cave file layout this build writes and reads.
+#[wasm_bindgen]
+pub fn oplog_format_version() -> u32 {
+    cave_oplog::FORMAT_VERSION
+}
+
+/// A SQLite database as the `.cavecad` container, compressed (see `cave_oplog::container`).
+#[wasm_bindgen]
+pub fn oplog_pack(sqlite: &[u8]) -> Vec<u8> {
+    cave_oplog::container::pack(sqlite, cave_oplog::container::Codec::Deflate)
+}
+
+/// The database inside a `.cavecad` (a container, or a bare database). Throws with the reason when it is damaged,
+/// too new or not a cave file.
+#[wasm_bindgen]
+pub fn oplog_unpack(bytes: &[u8]) -> Result<Vec<u8>, JsError> {
+    cave_oplog::container::unpack(bytes)
+        .map(|d| d.into_owned())
+        .map_err(|e| JsError::new(&e.to_string()))
+}
+
+/// Ops (a JSON array, as `sync_snapshot` gives) as `cave_ops` rows: a JSON array of
+/// `[actor, clock, kind, field, target_id, payload]` with actor and clock as text (u64 is not safe as a JS number).
+/// `error: ...` when the ops are unreadable.
+#[wasm_bindgen]
+pub fn oplog_encode(ops: &str) -> String {
+    let ops = match cave_oplog::ops_from_json(ops) {
+        Ok(o) => o,
+        Err(e) => return format!("error: {e}"),
+    };
+    let rows: Vec<_> = ops
+        .iter()
+        .map(|o| {
+            let r = cave_oplog::encode(o);
+            serde_json::json!([
+                r.actor.to_string(),
+                r.clock.to_string(),
+                r.kind.as_str(),
+                r.field,
+                r.target_id,
+                r.payload
+            ])
+        })
+        .collect();
+    serde_json::Value::Array(rows).to_string()
+}
+
+/// The reverse of `oplog_encode`: rows back as the ops JSON array. `error: ...` when a row is damaged.
+#[wasm_bindgen]
+pub fn oplog_decode(rows: &str) -> String {
+    let Ok(rows) = serde_json::from_str::<Vec<[String; 6]>>(rows) else {
+        return "error: the cave file's operations are unreadable".into();
+    };
+    let mut ops = Vec::with_capacity(rows.len());
+    for [actor, clock, kind, field, target_id, payload] in rows {
+        let (Ok(actor), Ok(clock), Some(kind)) = (
+            actor.parse::<u64>(),
+            clock.parse::<u64>(),
+            cave_oplog::OpKind::parse(&kind),
+        ) else {
+            return "error: the cave file's operations are unreadable".into();
+        };
+        let row = cave_oplog::OpRow {
+            actor,
+            clock,
+            kind,
+            field,
+            target_id,
+            payload,
+        };
+        match cave_oplog::decode(&row) {
+            Ok(op) => ops.push(op),
+            Err(e) => return format!("error: {e}"),
+        }
+    }
+    cave_oplog::ops_to_json(&ops)
+}
+
 // ---- Survey Notebook ------------------------------------------------------------------------
 
 fn parse_id(id: &str) -> Option<cave_id::Id> {
@@ -3126,6 +3230,23 @@ pub fn scan_set_complete(paths: &str, complete: bool) -> String {
     })
 }
 
+/// The team's note on a scanned page (empty when none).
+#[wasm_bindgen]
+pub fn scan_note(path: &str) -> String {
+    DOC.with(|d| {
+        d.borrow()
+            .as_ref()
+            .map(|doc| cave_scans::note(doc, path))
+            .unwrap_or_default()
+    })
+}
+
+/// Sets the team's note on a scanned page (empty clears it): one undoable edit in the Scans history.
+#[wasm_bindgen]
+pub fn scan_set_note(path: &str, text: &str) -> String {
+    scoped_edit("scans", |doc| cave_scans::set_note(doc, path, text))
+}
+
 /// Every page hidden in CaveCAD (JSON array of paths). A hidden page is only out of sight: nothing of it is deleted.
 #[wasm_bindgen]
 pub fn scan_hidden() -> String {
@@ -3266,5 +3387,39 @@ mod palette_colour_tests {
         assert_eq!(pit["ink"], "relief", "pit lines are relief");
         let water = all.iter().find(|p| p["key"] == "sym-drip-seep").unwrap();
         assert_eq!(water["ink"], "water", "a water symbol is water-coloured");
+    }
+}
+
+#[cfg(test)]
+mod oplog_door_tests {
+    use super::*;
+
+    #[test]
+    fn rows_come_back_as_the_same_ops() {
+        let doc = cave_fixture::from_shot_list(
+            &std::fs::read_to_string(format!(
+                "{}/../cave-survey/tests/golden/PitfallCave.json",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .unwrap(),
+            cave_doc::ActorId(1),
+        )
+        .unwrap();
+        let ops = cave_oplog::ops_to_json(&doc.snapshot());
+        let rows = oplog_encode(&ops);
+        assert!(rows.starts_with('['), "{rows}");
+        let back = oplog_decode(&rows);
+        let a = cave_oplog::ops_from_json(&ops).unwrap();
+        let b = cave_oplog::ops_from_json(&back).unwrap();
+        assert_eq!(a, b);
+        assert!(oplog_encode("nope").starts_with("error:"));
+        assert!(oplog_decode("[[\"x\"]]").starts_with("error:"));
+        assert_eq!(oplog_format_version(), 1);
+        let mut db = b"SQLite format 3\0".to_vec();
+        db.extend(std::iter::repeat_n(7u8, 10_000));
+        let packed = oplog_pack(&db);
+        assert!(packed.len() < db.len() / 4);
+        assert_eq!(oplog_unpack(&packed).ok(), Some(db));
+        assert!(oplog_schema().contains("cave_ops"));
     }
 }

@@ -5,6 +5,7 @@ import { engine, SCAN_LOOK_DEFAULT, type ScanLook, type ShotDetail, type ShotEdi
 import { parseScanRef, type ScanRef } from './scan-ref';
 import { cave } from './cave.svelte';
 import { isStampKind } from './symbols';
+import { noteProp, type NoteData } from './note-prop';
 import { commonProps, type Prop, type Subject, type Value } from './properties';
 import { ALIGN_LABELS, ARROW_LABELS, FONT_LABELS, FRAME_LABELS, LINETYPE_LABELS, SHAPE_LABELS, parseStyle, styleText, withFlag, type LineStyle } from './line-style-text';
 import { placedPoints, setShape, shapeOf } from './symbol-shape';
@@ -268,16 +269,17 @@ export const SCAN_PROPERTIES: Prop[] = [
 export const PROPERTIES: Prop[] = [
   ...DRAWN_PROPERTIES,
   ...SCAN_PROPERTIES,
-  // Note: the words kept with a station, a shot, or a drawn symbol or text
-  {
-    id: 'note',
-    label: 'Note',
-    group: 'Note',
-    control: 'text',
-    applies: (s) => (s.type === 'station' ? station(s).notes.length > 0 : s.type === 'shot' ? true : isStampKind(drawn(s).kind) || drawn(s).kind === 'text' || drawn(s).kind === 'callout'),
-    read: (s) => (s.type === 'station' ? (station(s).notes[0]?.text ?? '') : s.type === 'shot' ? shot(s).note : drawn(s).text),
-    write: (s, v) => (s.type === 'station' ? engine.setStationNote(station(s).notes[0].source, String(v ?? '')) : s.type === 'shot' ? engine.setStationNote(s.id, String(v ?? '')) : engine.setLineText(s.id, String(v ?? ''))),
-  },
+  // Note: every kind of object has one (see `note-prop.ts`), so any selection shares at least this
+  noteProp(
+    engine,
+    (s): NoteData => ({
+      station: s.type === 'station' ? station(s) : undefined,
+      shot: s.type === 'shot' ? shot(s) : undefined,
+      drawn: s.type === 'drawn' ? drawn(s) : undefined,
+      scan: s.type === 'scan' ? { path: (s as ScanSubject).data.ref.path } : undefined,
+    }),
+    (kind) => isStampKind(kind) || kind === 'text' || kind === 'callout',
+  ),
   ...EDGES.map(wallProp),
   ...EDGES.map(openProp),
   shotNumber('distance', 'Tape', 'length'),

@@ -39,10 +39,31 @@ fn area(o: &Outline) -> f64 {
         / 2.0
 }
 
+/// The stable id of the trim of a scan (or sketch piece) in a view on a trip. The same on every machine, so two people
+/// trimming the same page write to the same object; also what a note or a selection names.
+pub fn trim_id(trip: Id, view: &str, path: &str) -> Option<Id> {
+    let k = key(view, path)?;
+    Some(Id::from_name(&format!("scan-trim|{trip}|{k}")))
+}
+
 /// The outline a scan is trimmed to on a trip in a view, or `None` when it is not trimmed.
 pub fn trim(doc: &Document, trip: Id, view: &str, path: &str) -> Option<Outline> {
-    let e = doc.entity(trip).filter(|e| e.kind() == Kind::Trip)?;
-    decode(e.map(Field::TripScanTrim).get(&key(view, path)?)?)
+    doc.entity(trip).filter(|e| e.kind() == Kind::Trip)?;
+    let e = doc.entity(trim_id(trip, view, path)?)?;
+    decode(&e.text(Field::ScanTrimOutline))
+}
+
+/// The ids of every trim of a scan on a trip, in any view (for taking them off with the scan).
+pub(crate) fn trims_of(doc: &Document, trip: Id, path: &str) -> Vec<Id> {
+    doc.ids_of(Kind::ScanTrim)
+        .into_iter()
+        .filter(|id| {
+            doc.entity(*id).is_some_and(|e| {
+                e.reference(Field::ScanTrimTrip) == Some(trip)
+                    && crate::split_piece(&e.text(Field::ScanTrimPath)).0 == path
+            })
+        })
+        .collect()
 }
 
 /// Sets the outline a scan is trimmed to, or with `None` takes the trim off. The outline needs three
@@ -54,12 +75,13 @@ pub fn set_trim(
     path: &str,
     want: Option<Outline>,
 ) -> Result<Vec<Action>, ScanError> {
-    let k = key_checked(view, path)?;
-    let e = doc
-        .entity(trip)
+    key_checked(view, path)?;
+    doc.entity(trip)
         .filter(|e| e.kind() == Kind::Trip)
         .ok_or(ScanError::NoSuchTrip)?;
-    let mut map = e.map(Field::TripScanTrim);
+    let id = trim_id(trip, view, path).ok_or(ScanError::BadPath)?;
+    let kind = Kind::ScanTrim;
+    let now = trim(doc, trip, view, path);
     match want {
         Some(o) => {
             if o.len() < 3
@@ -70,20 +92,37 @@ pub fn set_trim(
             {
                 return Err(ScanError::BadOutline);
             }
-            map.insert(k, encode(&o));
+            if now.as_ref() == Some(&o) {
+                return Ok(Vec::new());
+            }
+            let text = |field, v: &str| Action::Set {
+                id,
+                field,
+                value: Value::Text(v.to_string()),
+            };
+            let mut actions = Vec::new();
+            if doc.entity(id).is_none() {
+                actions.push(Action::Create { id, kind });
+                actions.push(Action::Set {
+                    id,
+                    field: Field::ScanTrimTrip,
+                    value: Value::Ref(Some(trip)),
+                });
+                actions.push(text(
+                    Field::ScanTrimView,
+                    &crate::clean_view(view).ok_or(ScanError::BadView)?,
+                ));
+                actions.push(text(
+                    Field::ScanTrimPath,
+                    &crate::clean_path(path).ok_or(ScanError::BadPath)?,
+                ));
+            }
+            actions.push(text(Field::ScanTrimOutline, &encode(&o)));
+            Ok(actions)
         }
-        None => {
-            map.remove(&k);
-        }
+        None if now.is_some() => Ok(vec![Action::Remove { id, kind }]),
+        None => Ok(Vec::new()),
     }
-    if map == e.map(Field::TripScanTrim) {
-        return Ok(Vec::new());
-    }
-    Ok(vec![Action::Set {
-        id: trip,
-        field: Field::TripScanTrim,
-        value: Value::Map(map),
-    }])
 }
 
 /// Thins a traced line to the points that matter (Ramer-Douglas-Peucker): no dropped point is
@@ -255,5 +294,111 @@ mod tests {
             trim(&back, trip, "map", "p.png"),
             trim(&doc, trip, "map", "p.png")
         );
+    }
+}
+
+#[cfg(test)]
+mod identity_tests {
+    use super::*;
+    use cave_doc::ActorId;
+
+    fn square() -> Outline {
+        vec![[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0]]
+    }
+
+    #[test]
+    fn a_trim_is_its_own_object_with_a_stable_id() {
+        let (mut a, trips) = crate::tests::cave();
+        let t = trips[0];
+        let id = trim_id(t, "map", "p1.png").unwrap();
+        assert_ne!(Some(id), trim_id(t, "profile:A", "p1.png"), "one per view");
+        assert_ne!(Some(id), trim_id(t, "map", "p2.png"), "one per page");
+        assert_eq!(trim_id(t, "map", "p1.png"), Some(id), "same every time");
+        a.edit(set_trim(&a, t, "map", "p1.png", Some(square())).unwrap())
+            .unwrap();
+        let e = a.entity(id).expect("the trim is an entity");
+        assert_eq!(e.kind(), Kind::ScanTrim);
+        assert_eq!(e.reference(Field::ScanTrimTrip), Some(t));
+        assert_eq!(trim(&a, t, "map", "p1.png"), Some(square()));
+        // the same edit again does nothing; a changed outline is one op on the same object
+        assert!(
+            set_trim(&a, t, "map", "p1.png", Some(square()))
+                .unwrap()
+                .is_empty()
+        );
+        let mut bigger = square();
+        bigger[2] = [200.0, 200.0];
+        let actions = set_trim(&a, t, "map", "p1.png", Some(bigger.clone())).unwrap();
+        assert_eq!(actions.len(), 1);
+        a.edit(actions).unwrap();
+        assert_eq!(a.ids_of(Kind::ScanTrim), vec![id]);
+        assert_eq!(trim(&a, t, "map", "p1.png"), Some(bigger));
+    }
+
+    #[test]
+    fn two_people_trimming_the_same_page_agree_on_one_object() {
+        let (base, trips) = crate::tests::cave();
+        let t = trips[0];
+        let mut a = Document::from_json(&base.to_json(), ActorId(10)).unwrap();
+        let mut b = Document::from_json(&base.to_json(), ActorId(20)).unwrap();
+        a.edit(set_trim(&a, t, "map", "p1.png", Some(square())).unwrap())
+            .unwrap();
+        let mut other = square();
+        other[2] = [50.0, 80.0];
+        b.edit(set_trim(&b, t, "map", "p1.png", Some(other.clone())).unwrap())
+            .unwrap();
+        for op in a.take_outbox() {
+            b.apply(&op).unwrap();
+        }
+        for op in b.take_outbox() {
+            a.apply(&op).unwrap();
+        }
+        assert_eq!(a, b);
+        assert_eq!(a.ids_of(Kind::ScanTrim).len(), 1);
+    }
+
+    #[test]
+    fn taking_a_trim_off_and_unlinking_the_scan_remove_the_object() {
+        let (mut d, trips) = crate::tests::cave();
+        let t = trips[0];
+        d.edit(crate::link(&d, t, "p1.png").unwrap()).unwrap();
+        d.edit(set_trim(&d, t, "map", "p1.png", Some(square())).unwrap())
+            .unwrap();
+        d.edit(set_trim(&d, t, "section:s1", "p1.png", Some(square())).unwrap())
+            .unwrap();
+        d.edit(set_trim(&d, t, "map", "p1.png", None).unwrap())
+            .unwrap();
+        assert!(trim(&d, t, "map", "p1.png").is_none());
+        assert_eq!(d.ids_of(Kind::ScanTrim).len(), 1);
+        d.edit(crate::unlink(&d, t, "p1.png").unwrap()).unwrap();
+        assert!(d.ids_of(Kind::ScanTrim).is_empty());
+        assert!(set_trim(&d, t, "map", "p1.png", None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn several_sketches_on_one_scan_each_have_their_own_trim_object() {
+        let (mut d, trips) = crate::tests::cave();
+        let t = trips[0];
+        d.edit(crate::link(&d, t, "page.png").unwrap()).unwrap();
+        let second = crate::piece_path("page.png", 2);
+        let third = crate::piece_path("page.png", 3);
+        let ids: Vec<Id> = ["page.png", second.as_str(), third.as_str()]
+            .iter()
+            .map(|p| trim_id(t, "map", p).unwrap())
+            .collect();
+        assert!(ids[0] != ids[1] && ids[1] != ids[2] && ids[0] != ids[2]);
+        for (p, w) in [
+            ("page.png", 100.0),
+            (second.as_str(), 200.0),
+            (third.as_str(), 300.0),
+        ] {
+            let o = vec![[0.0, 0.0], [w, 0.0], [w, w], [0.0, w]];
+            d.edit(set_trim(&d, t, "map", p, Some(o)).unwrap()).unwrap();
+        }
+        assert_eq!(d.ids_of(Kind::ScanTrim).len(), 3);
+        assert_eq!(trim(&d, t, "map", &second).unwrap()[2], [200.0, 200.0]);
+        // one image file, three entries: taking the page off the trip takes all three trims
+        d.edit(crate::unlink(&d, t, "page.png").unwrap()).unwrap();
+        assert!(d.ids_of(Kind::ScanTrim).is_empty());
     }
 }

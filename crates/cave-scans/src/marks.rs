@@ -70,6 +70,51 @@ pub fn set_complete(
     Ok(actions)
 }
 
+/// The team's note on a page (empty when none).
+pub fn note(doc: &Document, path: &str) -> String {
+    scan_id(path)
+        .and_then(|id| doc.entity(id))
+        .map(|e| e.text(Field::ScanNote))
+        .unwrap_or_default()
+}
+
+/// Longest note a page may carry, in characters.
+pub const MAX_NOTE: usize = 200;
+
+/// Sets (or with empty text clears) the note on a page. The page's record is made when it is the first thing said
+/// about the page; only what changes is written.
+pub fn set_note(doc: &Document, path: &str, text: &str) -> Result<Vec<Action>, ScanError> {
+    let path = clean_path(path).ok_or(ScanError::BadPath)?;
+    let id = scan_id(&path).ok_or(ScanError::BadPath)?;
+    let text: String = text.trim().chars().take(MAX_NOTE).collect();
+    let now = doc.entity(id);
+    if now.is_none() && text.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut actions = Vec::new();
+    if now.is_none() {
+        actions.push(Action::Create {
+            id,
+            kind: Kind::Scan,
+        });
+    }
+    if now.is_none_or(|e| e.text(Field::ScanPath) != path) {
+        actions.push(Action::Set {
+            id,
+            field: Field::ScanPath,
+            value: Value::Text(path),
+        });
+    }
+    if now.is_none_or(|e| e.text(Field::ScanNote) != text) {
+        actions.push(Action::Set {
+            id,
+            field: Field::ScanNote,
+            value: Value::Text(text),
+        });
+    }
+    Ok(actions)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -142,6 +187,46 @@ mod tests {
     }
 
     #[test]
+    fn a_page_note_is_one_undoable_edit_and_merges_in_any_order() {
+        let mut d = doc();
+        let mut h = History::new();
+        assert_eq!(note(&d, "a/p1.png"), "");
+        assert!(set_note(&d, "a/p1.png", "  ").unwrap().is_empty());
+        let e = d
+            .edit(set_note(&d, "a\\p1.png", " smudged ").unwrap())
+            .unwrap();
+        h.record(&e);
+        assert_eq!(note(&d, "a/p1.png"), "smudged");
+        assert!(completed(&d).is_empty(), "a note does not complete a page");
+        assert!(set_note(&d, "a/p1.png", "smudged").unwrap().is_empty());
+        h.undo(&mut d).unwrap();
+        assert_eq!(note(&d, "a/p1.png"), "");
+        h.redo(&mut d).unwrap();
+        assert_eq!(note(&d, "a/p1.png"), "smudged");
+        assert_eq!(set_note(&d, "../x", "n"), Err(ScanError::BadPath));
+    }
+
+    #[test]
+    fn page_notes_converge_whatever_the_order() {
+        let (mut a, mut b) = (doc(), Document::new(ActorId(2)));
+        a.edit(set_note(&a, "x/p.png", "from a").unwrap()).unwrap();
+        b.edit(set_note(&b, "x/p.png", "from b").unwrap()).unwrap();
+        b.edit(set_complete(&b, &[p("x/q.png")], true).unwrap())
+            .unwrap();
+        let (sa, sb) = (a.snapshot(), b.snapshot());
+        for op in &sb {
+            a.apply(op).unwrap();
+        }
+        for op in sa.iter().rev() {
+            b.apply(op).unwrap();
+        }
+        assert_eq!(note(&a, "x/p.png"), note(&b, "x/p.png"));
+        assert!(!note(&a, "x/p.png").is_empty());
+        assert_eq!(completed(&a), completed(&b));
+        assert_eq!(a.ids_of(Kind::Scan).len(), 2);
+    }
+
+    #[test]
     fn marks_survive_a_saved_file() {
         let mut d = doc();
         d.edit(set_complete(&d, &[p("keep/me.png")], true).unwrap())
@@ -152,5 +237,13 @@ mod tests {
             .document
             .unwrap();
         assert_eq!(completed(&back), ["keep/me.png"]);
+        d.edit(set_note(&d, "keep/me.png", "kept").unwrap())
+            .unwrap();
+        let text = cave_dxf::export(&d, &cave_dxf::ExportOptions::default());
+        let back = cave_dxf::import(&text, ActorId(2))
+            .unwrap()
+            .document
+            .unwrap();
+        assert_eq!(note(&back, "keep/me.png"), "kept");
     }
 }
