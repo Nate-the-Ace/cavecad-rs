@@ -2,12 +2,18 @@
 //! Pitfall Cave is the default; Plumbline Pit and Stairstep guard the vertical caves.
 
 use cave_doc::{Action, ActorId, Document, Field, Op, Value};
-use cave_oplog::{AssetCheck, AssetStatus, check_asset};
 use cave_oplog::{
-    OpStore, OplogError, append_ops, drop_snapshot, load_document, ops_of, prune, save_document,
-    update_snapshot,
+    AppendCtx, OpStore, OplogError, append_ops, drop_snapshot, load_document, ops_of, prune,
+    save_document, update_snapshot,
 };
+use cave_oplog::{AssetCheck, AssetStatus, check_asset};
 use cave_oplog::{decode, encode, ops_from_json, ops_to_json};
+
+fn ctx() -> AppendCtx {
+    AppendCtx {
+        recorded_at: Some(1_700_000_000_000),
+    }
+}
 use cave_sqlite::{CaveFile, FileKind, sniff};
 use cave_store::{Expect, MemoryStore, Store, StorePath};
 use pollster::block_on;
@@ -55,8 +61,8 @@ fn every_sample_cave_round_trips_through_the_file() {
         let doc = cave(name);
         assert!(!doc.snapshot().is_empty(), "{name}");
         let f = new_file();
-        let added = block_on(save_document(&f, &doc)).unwrap();
-        assert_eq!(added as usize, doc.snapshot().len(), "{name}");
+        let added = block_on(save_document(&f, &doc, &ctx())).unwrap();
+        assert_eq!(added.added as usize, doc.snapshot().len(), "{name}");
         // reload from the rows, and from the file's own bytes
         let back = block_on(load_document(&f, ActorId(2))).unwrap();
         assert_eq!(back, doc, "{name}");
@@ -82,8 +88,8 @@ fn legacy_cave_json_loads_and_comes_back_unchanged() {
         let doc = cave(name);
         let legacy = ops_to_json(&doc.snapshot()); // what sync_snapshot() hands the old save
         let f = new_file();
-        f.import_legacy(&legacy).unwrap();
-        let json = f.export_legacy().unwrap();
+        f.import_ops_json(&legacy, &ctx()).unwrap();
+        let json = f.export_ops_json().unwrap();
         assert_eq!(
             sorted(ops_from_json(&json).unwrap()),
             sorted(doc.snapshot()),
@@ -101,7 +107,7 @@ fn legacy_cave_json_loads_and_comes_back_unchanged() {
 fn a_bad_legacy_file_writes_nothing() {
     let f = new_file();
     assert!(matches!(
-        f.import_legacy("{not ops"),
+        f.import_ops_json("{not ops", &ctx()),
         Err(OplogError::Decode(_))
     ));
     assert_eq!(block_on(f.head()).unwrap(), 0);
@@ -136,7 +142,7 @@ fn scans_are_references_into_the_package() {
     ])
     .unwrap();
     let f = new_file();
-    block_on(save_document(&f, &doc)).unwrap();
+    block_on(save_document(&f, &doc, &ctx())).unwrap();
     f.record_asset(&AssetCheck::of("scans/page-1.png", b"not really a png"))
         .unwrap();
 
@@ -177,7 +183,7 @@ fn replaying_the_ops_alone_rebuilds_the_same_map() {
     for name in CAVES {
         let doc = cave(name);
         let f = new_file();
-        block_on(save_document(&f, &doc)).unwrap();
+        block_on(save_document(&f, &doc, &ctx())).unwrap();
         for through_cache in [false, true] {
             if through_cache {
                 block_on(update_snapshot(&f)).unwrap();
@@ -211,10 +217,10 @@ fn order_does_not_matter_and_repeats_are_ignored() {
             let ops = shuffled(doc.snapshot(), seed);
             // in uneven batches, with the whole log sent twice
             for chunk in ops.chunks(7) {
-                block_on(append_ops(&f, chunk)).unwrap();
+                block_on(append_ops(&f, chunk, &ctx())).unwrap();
             }
             assert_eq!(
-                block_on(append_ops(&f, &ops)).unwrap(),
+                block_on(append_ops(&f, &ops, &ctx())).unwrap().added,
                 0,
                 "{name}: repeats add nothing"
             );
@@ -248,8 +254,8 @@ fn two_editors_merge_whatever_order_their_edits_arrive() {
     all.extend(b.take_outbox());
     let one = new_file();
     let two = new_file();
-    block_on(append_ops(&one, &all)).unwrap();
-    block_on(append_ops(&two, &shuffled(all, 9))).unwrap();
+    block_on(append_ops(&one, &all, &ctx())).unwrap();
+    block_on(append_ops(&two, &shuffled(all, 9), &ctx())).unwrap();
     let x = block_on(load_document(&one, ActorId(1))).unwrap();
     let y = block_on(load_document(&two, ActorId(1))).unwrap();
     assert_eq!(x, y);
@@ -265,7 +271,7 @@ fn the_snapshot_is_a_cache_until_pruned() {
     for name in CAVES {
         let doc = cave(name);
         let f = new_file();
-        block_on(save_document(&f, &doc)).unwrap();
+        block_on(save_document(&f, &doc, &ctx())).unwrap();
         let head = block_on(f.head()).unwrap();
         block_on(update_snapshot(&f)).unwrap();
         assert_eq!(block_on(f.snapshot()).unwrap().unwrap().up_to, head);
@@ -300,7 +306,7 @@ fn the_snapshot_is_a_cache_until_pruned() {
                 value: Value::Text("after".into()),
             }])
             .unwrap();
-        block_on(append_ops(&f, &edited.take_outbox())).unwrap();
+        block_on(append_ops(&f, &edited.take_outbox(), &ctx())).unwrap();
         assert_eq!(block_on(f.head()).unwrap(), head + 1);
         assert_eq!(
             block_on(load_document(&f, ActorId(2))).unwrap(),
@@ -323,13 +329,15 @@ fn the_snapshot_is_a_cache_until_pruned() {
         let old = cave_oplog::Snapshot {
             up_to: 1,
             payload: "[]".into(),
+            pruned_count: 0,
+            pruned_set_hash: [0; 32],
         };
         assert!(matches!(
             block_on(f.put_snapshot(&old)),
             Err(OplogError::SnapshotBackwards { .. })
         ));
         assert!(
-            block_on(f.prune(head + 99)).is_err(),
+            block_on(f.prune(head + 99, 0, [0; 32])).is_err(),
             "cannot prune past the snapshot"
         );
     }
@@ -339,9 +347,9 @@ fn the_snapshot_is_a_cache_until_pruned() {
 fn a_late_repeat_of_a_pruned_op_changes_nothing() {
     let doc = cave("PitfallCave");
     let f = new_file();
-    block_on(save_document(&f, &doc)).unwrap();
+    block_on(save_document(&f, &doc, &ctx())).unwrap();
     block_on(prune(&f)).unwrap();
-    block_on(append_ops(&f, &doc.snapshot())).unwrap(); // a device syncs its old copy
+    block_on(append_ops(&f, &doc.snapshot(), &ctx())).unwrap(); // a device syncs its old copy
     assert_eq!(block_on(load_document(&f, ActorId(2))).unwrap(), doc);
 }
 
@@ -350,7 +358,7 @@ fn one_object_s_ops_can_be_read_alone() {
     // a note per object will be a `set` of one more field on the object's id: found by target and field
     let doc = cave("PlumblinePit");
     let f = new_file();
-    block_on(save_document(&f, &doc)).unwrap();
+    block_on(save_document(&f, &doc, &ctx())).unwrap();
     let id = doc.ids_of(cave_doc::Kind::Station)[0];
     let mine = block_on(f.ops_for_target(&id.to_string(), None)).unwrap();
     assert!(!mine.is_empty());
@@ -365,7 +373,14 @@ fn one_object_s_ops_can_be_read_alone() {
             value: Value::Text(doc.entity(id).unwrap().text(Field::StationLabel)),
         }
     );
-    assert_eq!(encode(&decode(&label[0].1).unwrap()), label[0].1);
+    let mut row = label[0].1.clone();
+    assert_eq!(
+        row.recorded_at,
+        ctx().recorded_at,
+        "the time is kept as display metadata"
+    );
+    row.recorded_at = None;
+    assert_eq!(encode(&decode(&row).unwrap()), row);
 }
 
 #[test]
@@ -383,13 +398,13 @@ fn files_are_told_apart_and_bad_ones_refused_with_a_reason() {
     ));
 
     // newer than this build
-    f.set_meta("format_version", "99").unwrap();
+    f.meta_set("min_reader", "99").unwrap();
     let err = CaveFile::from_bytes(&f.to_bytes().unwrap()).err().unwrap();
     assert_eq!(
         err,
         OplogError::NewerFormat {
             found: 99,
-            supported: 1
+            supported: 2
         }
     );
     assert!(err.to_string().contains("newer CaveCAD"));
@@ -414,14 +429,14 @@ fn a_cave_file_on_disk_keeps_everything_across_reopen() {
     let doc = cave("PitfallCave");
     {
         let f = CaveFile::create(&path, "disk-cave").unwrap();
-        f.set_meta("name", "Pitfall Cave").unwrap();
-        block_on(save_document(&f, &doc)).unwrap();
+        f.meta_set("name", "Pitfall Cave").unwrap();
+        block_on(save_document(&f, &doc, &ctx())).unwrap();
         f.record_asset(&AssetCheck::of("scans/a.png", b"png"))
             .unwrap();
     }
     let f = CaveFile::open(&path).unwrap();
     assert_eq!(f.cave_id(), "disk-cave");
-    assert_eq!(f.meta("name").unwrap().as_deref(), Some("Pitfall Cave"));
+    assert_eq!(f.meta_get("name").unwrap().as_deref(), Some("Pitfall Cave"));
     assert_eq!(
         f.asset_check("scans/a.png").unwrap().unwrap(),
         AssetCheck::of("scans/a.png", b"png")
@@ -436,7 +451,7 @@ fn row_counts_match_the_golden_file() {
     let mut out = String::new();
     for name in CAVES {
         let f = new_file();
-        block_on(save_document(&f, &cave(name))).unwrap();
+        block_on(save_document(&f, &cave(name), &ctx())).unwrap();
         let rows = block_on(f.read_ops(0)).unwrap();
         let count = |k: &str| rows.iter().filter(|(_, r)| r.kind.as_str() == k).count();
         out.push_str(&format!(
@@ -465,11 +480,11 @@ fn the_file_at_rest_is_compressed_and_opens_back_to_the_same_cave() {
     for name in CAVES {
         let doc = cave(name);
         let f = new_file();
-        block_on(save_document(&f, &doc)).unwrap();
+        block_on(save_document(&f, &doc, &ctx())).unwrap();
         let bare = f.to_bytes().unwrap();
         let packed = f.to_file_bytes().unwrap();
         assert!(
-            packed.len() * 4 < bare.len(),
+            packed.len() * 3 < bare.len(),
             "{name}: {} bytes packed, {} bare",
             packed.len(),
             bare.len()

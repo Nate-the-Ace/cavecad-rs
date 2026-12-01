@@ -1,14 +1,16 @@
 //! A cave's SQLite file: the native side of the op-log format (`cave-oplog` holds the core).
 //!
 //! Not part of the browser build: SQLite is linked here, outside the wasm32-safe core. The file holds the
-//! operations (the source of truth), a snapshot cache, and the recorded size and hash of each referenced asset.
-//! Scan pages, symbols and other imagery are not in it: they are files in the package folder beside it.
-//! The schema text is `cave_oplog::SCHEMA_SQL`, so the browser's SQLite WASM can open the same file.
+//! operations (the source of truth) with their transactions, hashes and checkpoints, who made them, a snapshot cache,
+//! and the recorded size and hash of each referenced asset. Scan pages, symbols and other imagery are not in it:
+//! they are files in the package folder beside it. The schema text is `cave_oplog::SCHEMA_SQL`, so the browser's
+//! SQLite WASM opens the same file. At rest the file is the compressed container (`cave_oplog::container`).
 
 use cave_oplog::{
-    AssetCheck, FORMAT_VERSION, META_GENERATOR, OpRow, OpStore, OplogError, SCHEMA_SQL, Snapshot,
+    ActorRow, AppendCtx, AppendReport, AssetCheck, Checkpoint, META_GENERATOR, MemoryOpStore,
+    OpRow, OpStore, OplogError, QuarantineRow, SCHEMA_SQL, Snapshot, TxnBatch, TxnMeta, UserRow,
+    init_store, ops_from_json, ops_of, ops_to_json,
 };
-use cave_oplog::{OpKind, ops_from_json, ops_of, ops_to_json};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::Path;
 use std::sync::Mutex;
@@ -20,13 +22,13 @@ pub enum FileKind {
     Sqlite,
     /// The `.cavecad` container: the database, compressed at rest (`cave_oplog::container`).
     Container,
-    /// A zip (the old `.cavecad`: `manifest.json`, `cave.json`, `scans/`).
+    /// A zip (a cave sent with its scans: the package zipped, or a whole exported project).
     Zip,
     /// Something else.
     Unknown,
 }
 
-/// Tells a native cave file from the old zip form.
+/// Tells a native cave file from a zip.
 pub fn sniff(bytes: &[u8]) -> FileKind {
     if cave_oplog::container::is_container(bytes) {
         FileKind::Container
@@ -43,10 +45,28 @@ fn store_err(e: rusqlite::Error) -> OplogError {
     OplogError::Store(e.to_string())
 }
 
+/// u64 stamps are kept as the same bits in SQLite's signed integer.
+fn i(v: u64) -> i64 {
+    v as i64
+}
+
+fn u(v: i64) -> u64 {
+    v as u64
+}
+
+/// The store methods never wait, so a future from them is ready on its first poll.
+fn block_on<T>(fut: impl std::future::Future<Output = T>) -> T {
+    use std::task::{Context, Poll, Waker};
+    let mut fut = std::pin::pin!(fut);
+    match fut.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(v) => v,
+        Poll::Pending => unreachable!("a SQLite store never waits"),
+    }
+}
+
 /// One open cave file.
 pub struct CaveFile {
     conn: Mutex<Connection>,
-    cave_id: String,
 }
 
 impl CaveFile {
@@ -64,15 +84,14 @@ impl CaveFile {
         conn.execute_batch(SCHEMA_SQL).map_err(store_err)?;
         let f = CaveFile {
             conn: Mutex::new(conn),
-            cave_id: cave_id.to_string(),
         };
-        f.set_meta_if_absent("format_version", &FORMAT_VERSION.to_string())?;
-        f.set_meta_if_absent("cave_id", cave_id)?;
-        f.check_version()?;
+        block_on(init_store(&f, cave_id, "", ""))?;
+        block_on(cave_oplog::check_levels(&f))?;
         Ok(f)
     }
 
-    /// Opens an existing cave file. Refuses a file that is not a cave, or is newer than this build reads.
+    /// Opens an existing cave file (a bare database, or the compressed container, which is opened whole into memory).
+    /// Refuses a file that is not a cave, was made by an earlier test version, or needs a newer reader.
     pub fn open(path: &Path) -> Result<CaveFile, OplogError> {
         let mut head = [0u8; 8];
         let packed = std::fs::File::open(path)
@@ -80,7 +99,6 @@ impl CaveFile {
             .is_ok()
             && cave_oplog::container::is_container(&head);
         if packed {
-            // a compressed cave is opened whole (into memory); [`CaveFile::write_file`] puts it back
             let bytes = std::fs::read(path).map_err(|e| OplogError::Store(e.to_string()))?;
             return Self::from_bytes(&bytes);
         }
@@ -97,43 +115,25 @@ impl CaveFile {
     }
 
     fn adopt(conn: Connection) -> Result<CaveFile, OplogError> {
+        let not_cave = || OplogError::Decode("not a CaveCAD cave file".into());
         let has_meta: bool = conn
             .query_row(
                 "SELECT count(*) > 0 FROM sqlite_master WHERE type='table' AND name='meta'",
                 [],
                 |r| r.get(0),
             )
-            .map_err(|_| OplogError::Decode("not a CaveCAD cave file".into()))?;
+            .map_err(|_| not_cave())?;
         if !has_meta {
-            return Err(OplogError::Decode("not a CaveCAD cave file".into()));
+            return Err(not_cave());
         }
-        let cave_id: String = conn
-            .query_row("SELECT value FROM meta WHERE key='cave_id'", [], |r| {
-                r.get(0)
-            })
-            .map_err(|_| OplogError::Decode("the file has no cave id".into()))?;
         let f = CaveFile {
             conn: Mutex::new(conn),
-            cave_id,
         };
-        f.check_version()?;
-        // tables a future version may have added are created, never altered
+        // the version check comes before anything else touches the file
+        block_on(cave_oplog::check_levels(&f))?;
+        // tables a later version added are left as they are; ours are created only when missing
         f.lock().execute_batch(SCHEMA_SQL).map_err(store_err)?;
         Ok(f)
-    }
-
-    fn check_version(&self) -> Result<(), OplogError> {
-        let found: u32 = self
-            .meta("format_version")?
-            .and_then(|v| v.parse().ok())
-            .ok_or_else(|| OplogError::Decode("the file has no format version".into()))?;
-        if found > FORMAT_VERSION {
-            return Err(OplogError::NewerFormat {
-                found,
-                supported: FORMAT_VERSION,
-            });
-        }
-        Ok(())
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Connection> {
@@ -148,8 +148,7 @@ impl CaveFile {
         ))
     }
 
-    /// Writes the compressed `.cavecad` to `path` (replacing what is there, through a temporary file so a failed
-    /// write never leaves half a cave). Open it again with [`CaveFile::open`].
+    /// Writes the compressed `.cavecad` to `path` through a temporary file, so a failed write never leaves half a cave.
     pub fn write_file(&self, path: &Path) -> Result<(), OplogError> {
         let bytes = self.to_file_bytes()?;
         let tmp = path.with_extension("cavecad.tmp");
@@ -164,13 +163,30 @@ impl CaveFile {
         Ok(data.to_vec())
     }
 
-    /// This cave's id.
-    pub fn cave_id(&self) -> &str {
-        &self.cave_id
+    /// `PRAGMA integrity_check` (SQLite's own check of the file), as the sentences it returns; `["ok"]` when fine.
+    pub fn integrity_check(&self) -> Result<Vec<String>, OplogError> {
+        let c = self.lock();
+        let mut st = c.prepare("PRAGMA integrity_check").map_err(store_err)?;
+        st.query_map([], |r| r.get(0))
+            .map_err(store_err)?
+            .collect::<Result<_, _>>()
+            .map_err(store_err)
     }
 
-    /// A value from `meta` (`app`, `name`, ...).
-    pub fn meta(&self, key: &str) -> Result<Option<String>, OplogError> {
+    /// A `PRAGMA` number (`application_id`, `user_version`, ...).
+    pub fn pragma(&self, name: &str) -> Result<i64, OplogError> {
+        self.lock()
+            .query_row(&format!("PRAGMA {name}"), [], |r| r.get(0))
+            .map_err(store_err)
+    }
+
+    /// This cave's id.
+    pub fn cave_id(&self) -> String {
+        self.meta_get("cave_id").ok().flatten().unwrap_or_default()
+    }
+
+    /// A `meta` value.
+    pub fn meta_get(&self, key: &str) -> Result<Option<String>, OplogError> {
         self.lock()
             .query_row("SELECT value FROM meta WHERE key=?1", [key], |r| r.get(0))
             .optional()
@@ -178,7 +194,7 @@ impl CaveFile {
     }
 
     /// Sets a `meta` value.
-    pub fn set_meta(&self, key: &str, value: &str) -> Result<(), OplogError> {
+    pub fn meta_set(&self, key: &str, value: &str) -> Result<(), OplogError> {
         self.lock()
             .execute(
                 "INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -188,24 +204,14 @@ impl CaveFile {
             .map_err(store_err)
     }
 
-    fn set_meta_if_absent(&self, key: &str, value: &str) -> Result<(), OplogError> {
-        self.lock()
-            .execute(
-                "INSERT OR IGNORE INTO meta (key, value) VALUES (?1, ?2)",
-                [key, value],
-            )
-            .map(|_| ())
-            .map_err(store_err)
-    }
-
     /// The version of the app that last wrote this cave (its generator rules), if stamped.
     pub fn generator(&self) -> Result<Option<String>, OplogError> {
-        self.meta(META_GENERATOR)
+        Ok(self.meta_get(META_GENERATOR)?.filter(|g| !g.is_empty()))
     }
 
     /// Stamps the cave with the app version writing it now.
     pub fn stamp_generator(&self, version: &str) -> Result<(), OplogError> {
-        self.set_meta(META_GENERATOR, version)
+        self.meta_set(META_GENERATOR, version)
     }
 
     /// Records what a referenced file looked like when it was added (a check, not storage).
@@ -237,79 +243,105 @@ impl CaveFile {
             .map_err(store_err)
     }
 
-    /// Loads an existing cave in the old form: `cave.json` (the ops). Its scan pages and surface files are not
-    /// taken into the file: the caller writes them into the package folder and records them with
-    /// [`CaveFile::record_asset`]. A bad file writes nothing.
-    pub fn import_legacy(&self, cave_json: &str) -> Result<u64, OplogError> {
+    /// Loads a cave given as ops JSON (what the engine's `sync_snapshot` gives). A bad file writes nothing.
+    pub fn import_ops_json(&self, cave_json: &str, ctx: &AppendCtx) -> Result<u64, OplogError> {
         let ops = ops_from_json(cave_json)?;
-        let rows: Vec<_> = ops.iter().map(cave_oplog::encode).collect();
-        self.append_sync(&rows)
+        Ok(block_on(cave_oplog::append_ops(self, &ops, ctx))?.added)
     }
 
-    /// The cave in the old form: the ops as `cave.json` text.
-    pub fn export_legacy(&self) -> Result<String, OplogError> {
+    /// The cave as ops JSON.
+    pub fn export_ops_json(&self) -> Result<String, OplogError> {
         Ok(ops_to_json(&block_on(ops_of(self))?))
+    }
+
+    /// The whole file as an in-memory image (the form the browser reads and writes), for tests and tools.
+    pub fn to_image(&self) -> Result<MemoryOpStore, OplogError> {
+        let m = MemoryOpStore::new();
+        block_on(async {
+            for k in [
+                "format_version",
+                "min_reader",
+                "min_writer",
+                "cave_id",
+                "name",
+                "generator",
+                "set_hash",
+                "op_count",
+            ] {
+                if let Some(v) = self.meta(k).await? {
+                    m.set_meta(k, &v).await?;
+                }
+            }
+            for u in self.users().await? {
+                m.put_user(&u).await?;
+            }
+            for a in self.actors().await? {
+                m.put_actor(&a).await?;
+            }
+            let mut txns = self.txns().await?;
+            txns.sort_by_key(|t| (t.actor, t.txn));
+            // rows go back in n order, with their transactions
+            for (_, r) in self.read_ops(0).await? {
+                let meta = txns
+                    .iter()
+                    .find(|t| t.actor == r.actor && t.txn == r.txn)
+                    .cloned()
+                    .unwrap_or_else(|| TxnMeta {
+                        actor: r.actor,
+                        txn: r.txn,
+                        label: String::new(),
+                        detail: String::new(),
+                        scope: String::new(),
+                        grp: None,
+                        undoes: None,
+                        n_ops: 1,
+                        recorded_at: None,
+                    });
+                m.append_txn(
+                    &TxnBatch {
+                        meta,
+                        rows: vec![r],
+                    },
+                    &AppendCtx::default(),
+                )
+                .await?;
+            }
+            for c in self.checkpoints().await? {
+                m.put_checkpoint(&c).await?;
+            }
+            Ok::<(), OplogError>(())
+        })?;
+        Ok(m)
     }
 }
 
+const COLS: &str =
+    "n, actor, clock, txn, kind, field, target_id, pv, payload, op_hash, recorded_at";
+
 fn row_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<(u64, OpRow)> {
-    let kind: String = r.get(3)?;
+    let h: Vec<u8> = r.get(9)?;
+    let mut op_hash = [0u8; 32];
+    if h.len() == 32 {
+        op_hash.copy_from_slice(&h);
+    }
     Ok((
-        r.get::<_, i64>(0)? as u64,
+        u(r.get::<_, i64>(0)?),
         OpRow {
-            actor: r.get::<_, i64>(1)? as u64,
-            clock: r.get::<_, i64>(2)? as u64,
-            kind: OpKind::parse(&kind).unwrap_or(OpKind::Set),
-            field: r.get(4)?,
-            target_id: r.get(5)?,
-            payload: r.get(6)?,
+            actor: u(r.get::<_, i64>(1)?),
+            clock: u(r.get::<_, i64>(2)?),
+            txn: u(r.get::<_, i64>(3)?),
+            kind: r.get(4)?,
+            field: r.get(5)?,
+            target_id: r.get(6)?,
+            pv: r.get::<_, i64>(7)? as u32,
+            payload: r.get(8)?,
+            op_hash,
+            recorded_at: r.get(10)?,
         },
     ))
 }
 
-const COLS: &str = "n, actor, clock, kind, field, target_id, payload";
-
 impl CaveFile {
-    fn append_sync(&self, rows: &[OpRow]) -> Result<u64, OplogError> {
-        let mut c = self.lock();
-        let tx = c.transaction().map_err(store_err)?;
-        let mut head: i64 = tx
-            .query_row(
-                "SELECT max(coalesce((SELECT max(n) FROM cave_ops WHERE cave_id=?1), 0), coalesce((SELECT up_to FROM cave_snapshot WHERE cave_id=?1), 0))",
-                [&self.cave_id],
-                |r| r.get(0),
-            )
-            .map_err(store_err)?;
-        let mut added = 0;
-        {
-            let mut st = tx
-                .prepare(
-                    "INSERT OR IGNORE INTO cave_ops (cave_id, n, actor, clock, kind, field, target_id, payload) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
-                )
-                .map_err(store_err)?;
-            for r in rows {
-                let n = st
-                    .execute(params![
-                        self.cave_id,
-                        head + 1,
-                        r.actor as i64,
-                        r.clock as i64,
-                        r.kind.as_str(),
-                        r.field,
-                        r.target_id,
-                        r.payload
-                    ])
-                    .map_err(store_err)?;
-                if n > 0 {
-                    head += 1;
-                    added += 1;
-                }
-            }
-        }
-        tx.commit().map_err(store_err)?;
-        Ok(added)
-    }
-
     fn query_rows(
         &self,
         sql: &str,
@@ -322,27 +354,107 @@ impl CaveFile {
             .collect::<Result<_, _>>()
             .map_err(store_err)
     }
-}
 
-/// The store methods never wait, so a future from them is ready on its first poll.
-fn block_on<T>(fut: impl std::future::Future<Output = T>) -> T {
-    use std::task::{Context, Poll, Waker};
-    let mut fut = std::pin::pin!(fut);
-    match fut.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-        Poll::Ready(v) => v,
-        Poll::Pending => unreachable!("a SQLite store never waits"),
+    fn quarantine_row(
+        tx: &rusqlite::Transaction<'_>,
+        r: &OpRow,
+        why: &str,
+    ) -> Result<(), OplogError> {
+        let raw = serde_json::json!([
+            r.actor.to_string(),
+            r.clock.to_string(),
+            r.txn.to_string(),
+            r.kind,
+            r.field,
+            r.target_id,
+            r.pv,
+            r.payload,
+            cave_oplog::canon::hex(&r.op_hash)
+        ])
+        .to_string();
+        tx.execute(
+            "INSERT INTO quarantine (reason, raw) VALUES (?1, ?2)",
+            params![why, raw],
+        )
+        .map(|_| ())
+        .map_err(store_err)
     }
 }
 
 impl OpStore for CaveFile {
-    async fn append(&self, rows: &[OpRow]) -> Result<u64, OplogError> {
-        self.append_sync(rows)
+    async fn append_txn(
+        &self,
+        batch: &TxnBatch,
+        ctx: &AppendCtx,
+    ) -> Result<AppendReport, OplogError> {
+        let mut c = self.lock();
+        let tx = c.transaction().map_err(store_err)?;
+        let mut rep = AppendReport::default();
+        {
+            // the stamp's own key is indexed and decides: the same hash under it is a repeat, another is a clash
+            let mut have_key = tx
+                .prepare("SELECT op_hash FROM cave_ops WHERE actor=?1 AND clock=?2")
+                .map_err(store_err)?;
+            let mut ins = tx
+                .prepare("INSERT INTO cave_ops (actor, clock, txn, kind, field, target_id, pv, payload, op_hash, recorded_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)")
+                .map_err(store_err)?;
+            for r in &batch.rows {
+                if r.compute_hash().ok() != Some(r.op_hash) {
+                    Self::quarantine_row(&tx, r, "the hash does not match the content")?;
+                    rep.quarantined += 1;
+                    continue;
+                }
+                let held: Option<Vec<u8>> = have_key
+                    .query_row(params![i(r.actor), i(r.clock)], |x| x.get(0))
+                    .optional()
+                    .map_err(store_err)?;
+                match held {
+                    Some(h) if h == r.op_hash => {
+                        rep.duplicates += 1;
+                        continue;
+                    }
+                    Some(_) => {
+                        Self::quarantine_row(&tx, r, "a different change under the same stamp")?;
+                        rep.quarantined += 1;
+                        continue;
+                    }
+                    None => {}
+                }
+                ins.execute(params![
+                    i(r.actor),
+                    i(r.clock),
+                    i(r.txn),
+                    r.kind,
+                    r.field,
+                    r.target_id,
+                    r.pv,
+                    r.payload,
+                    &r.op_hash[..],
+                    r.recorded_at.or(ctx.recorded_at)
+                ])
+                .map_err(store_err)?;
+                rep.added += 1;
+            }
+        }
+        let m = &batch.meta;
+        tx.execute(
+            "INSERT INTO txns (actor, txn, label, detail, scope, grp, undoes_actor, undoes_txn, n_ops, recorded_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
+             ON CONFLICT(actor, txn) DO UPDATE SET n_ops = max(n_ops, excluded.n_ops)",
+            params![
+                i(m.actor), i(m.txn), m.label, m.detail, m.scope, m.grp.map(i),
+                m.undoes.map(|x| i(x.0)), m.undoes.map(|x| i(x.1)), m.n_ops,
+                m.recorded_at.or(ctx.recorded_at)
+            ],
+        )
+        .map_err(store_err)?;
+        tx.commit().map_err(store_err)?;
+        Ok(rep)
     }
 
     async fn read_ops(&self, after: u64) -> Result<Vec<(u64, OpRow)>, OplogError> {
         self.query_rows(
-            &format!("SELECT {COLS} FROM cave_ops WHERE cave_id=?1 AND n>?2 ORDER BY n"),
-            &[&self.cave_id, &(after as i64)],
+            &format!("SELECT {COLS} FROM cave_ops WHERE n>?1 ORDER BY n"),
+            &[&i(after)],
         )
     }
 
@@ -353,25 +465,197 @@ impl OpStore for CaveFile {
     ) -> Result<Vec<(u64, OpRow)>, OplogError> {
         match field {
             Some(f) => self.query_rows(
-                &format!("SELECT {COLS} FROM cave_ops WHERE cave_id=?1 AND target_id=?2 AND field=?3 ORDER BY n"),
-                &[&self.cave_id, &target_id, &f],
+                &format!("SELECT {COLS} FROM cave_ops WHERE target_id=?1 AND field=?2 ORDER BY n"),
+                &[&target_id, &f],
             ),
             None => self.query_rows(
-                &format!("SELECT {COLS} FROM cave_ops WHERE cave_id=?1 AND target_id=?2 ORDER BY n"),
-                &[&self.cave_id, &target_id],
+                &format!("SELECT {COLS} FROM cave_ops WHERE target_id=?1 ORDER BY n"),
+                &[&target_id],
             ),
         }
+    }
+
+    async fn txns(&self) -> Result<Vec<TxnMeta>, OplogError> {
+        let c = self.lock();
+        let mut st = c
+            .prepare("SELECT actor, txn, label, detail, scope, grp, undoes_actor, undoes_txn, n_ops, recorded_at FROM txns ORDER BY actor, txn")
+            .map_err(store_err)?;
+        st.query_map([], |r| {
+            let ua: Option<i64> = r.get(6)?;
+            let ut: Option<i64> = r.get(7)?;
+            Ok(TxnMeta {
+                actor: u(r.get::<_, i64>(0)?),
+                txn: u(r.get::<_, i64>(1)?),
+                label: r.get(2)?,
+                detail: r.get(3)?,
+                scope: r.get(4)?,
+                grp: r.get::<_, Option<i64>>(5)?.map(u),
+                undoes: ua.zip(ut).map(|(a, t)| (u(a), u(t))),
+                n_ops: r.get::<_, i64>(8)? as u32,
+                recorded_at: r.get(9)?,
+            })
+        })
+        .map_err(store_err)?
+        .collect::<Result<_, _>>()
+        .map_err(store_err)
+    }
+
+    async fn head(&self) -> Result<u64, OplogError> {
+        let c = self.lock();
+        c.query_row(
+            "SELECT max(coalesce((SELECT seq FROM sqlite_sequence WHERE name='cave_ops'), 0), coalesce((SELECT up_to FROM cave_snapshot), 0))",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .map(u)
+        .map_err(store_err)
+    }
+
+    async fn meta(&self, key: &str) -> Result<Option<String>, OplogError> {
+        self.meta_get(key)
+    }
+
+    async fn set_meta(&self, key: &str, value: &str) -> Result<(), OplogError> {
+        self.meta_set(key, value)
+    }
+
+    async fn put_actor(&self, a: &ActorRow) -> Result<(), OplogError> {
+        self.lock()
+            .execute(
+                "INSERT INTO actors (actor, user_id, name, device, first_seen, seen_at) VALUES (?1,?2,?3,?4,?5,?6)
+                 ON CONFLICT(actor) DO UPDATE SET
+                   first_seen = CASE WHEN first_seen IS NULL THEN excluded.first_seen WHEN excluded.first_seen IS NULL THEN first_seen ELSE min(first_seen, excluded.first_seen) END,
+                   name = CASE WHEN coalesce(excluded.seen_at,0) >= coalesce(seen_at,0) THEN excluded.name ELSE name END,
+                   device = CASE WHEN coalesce(excluded.seen_at,0) >= coalesce(seen_at,0) THEN excluded.device ELSE device END,
+                   user_id = CASE WHEN coalesce(excluded.seen_at,0) >= coalesce(seen_at,0) AND excluded.user_id <> '' THEN excluded.user_id ELSE user_id END,
+                   seen_at = max(coalesce(seen_at,0), coalesce(excluded.seen_at,0))",
+                params![i(a.actor), a.user_id, a.name, a.device, a.first_seen, a.seen_at],
+            )
+            .map(|_| ())
+            .map_err(store_err)
+    }
+
+    async fn actors(&self) -> Result<Vec<ActorRow>, OplogError> {
+        let c = self.lock();
+        let mut st = c
+            .prepare("SELECT actor, user_id, name, device, first_seen, seen_at FROM actors ORDER BY actor")
+            .map_err(store_err)?;
+        st.query_map([], |r| {
+            Ok(ActorRow {
+                actor: u(r.get::<_, i64>(0)?),
+                user_id: r.get(1)?,
+                name: r.get(2)?,
+                device: r.get(3)?,
+                first_seen: r.get(4)?,
+                seen_at: r.get(5)?,
+            })
+        })
+        .map_err(store_err)?
+        .collect::<Result<_, _>>()
+        .map_err(store_err)
+    }
+
+    async fn put_user(&self, x: &UserRow) -> Result<(), OplogError> {
+        self.lock()
+            .execute(
+                "INSERT INTO users (user_id, kind, name, guest_name, member_id) VALUES (?1,?2,?3,?4,?5)
+                 ON CONFLICT(user_id) DO UPDATE SET kind=excluded.kind, name=excluded.name,
+                   guest_name = CASE WHEN excluded.guest_name <> '' THEN excluded.guest_name ELSE guest_name END,
+                   member_id = CASE WHEN excluded.member_id <> '' THEN excluded.member_id ELSE member_id END",
+                params![x.user_id, x.kind, x.name, x.guest_name, x.member_id],
+            )
+            .map(|_| ())
+            .map_err(store_err)
+    }
+
+    async fn users(&self) -> Result<Vec<UserRow>, OplogError> {
+        let c = self.lock();
+        let mut st = c
+            .prepare(
+                "SELECT user_id, kind, name, guest_name, member_id FROM users ORDER BY user_id",
+            )
+            .map_err(store_err)?;
+        st.query_map([], |r| {
+            Ok(UserRow {
+                user_id: r.get(0)?,
+                kind: r.get(1)?,
+                name: r.get(2)?,
+                guest_name: r.get(3)?,
+                member_id: r.get(4)?,
+            })
+        })
+        .map_err(store_err)?
+        .collect::<Result<_, _>>()
+        .map_err(store_err)
+    }
+
+    async fn checkpoints(&self) -> Result<Vec<Checkpoint>, OplogError> {
+        let c = self.lock();
+        let mut st = c
+            .prepare(
+                "SELECT up_to_n, op_count, set_hash, created_at FROM checkpoints ORDER BY up_to_n",
+            )
+            .map_err(store_err)?;
+        st.query_map([], |r| {
+            let h: Vec<u8> = r.get(2)?;
+            let mut set_hash = [0u8; 32];
+            if h.len() == 32 {
+                set_hash.copy_from_slice(&h);
+            }
+            Ok(Checkpoint {
+                up_to_n: u(r.get::<_, i64>(0)?),
+                op_count: u(r.get::<_, i64>(1)?),
+                set_hash,
+                created_at: r.get(3)?,
+            })
+        })
+        .map_err(store_err)?
+        .collect::<Result<_, _>>()
+        .map_err(store_err)
+    }
+
+    async fn put_checkpoint(&self, cp: &Checkpoint) -> Result<(), OplogError> {
+        self.lock()
+            .execute(
+                "INSERT OR REPLACE INTO checkpoints (up_to_n, op_count, set_hash, created_at) VALUES (?1,?2,?3,?4)",
+                params![i(cp.up_to_n), i(cp.op_count), &cp.set_hash[..], cp.created_at],
+            )
+            .map(|_| ())
+            .map_err(store_err)
+    }
+
+    async fn quarantine(&self) -> Result<Vec<QuarantineRow>, OplogError> {
+        let c = self.lock();
+        let mut st = c
+            .prepare("SELECT reason, raw FROM quarantine ORDER BY n")
+            .map_err(store_err)?;
+        st.query_map([], |r| {
+            Ok(QuarantineRow {
+                reason: r.get(0)?,
+                raw: r.get(1)?,
+            })
+        })
+        .map_err(store_err)?
+        .collect::<Result<_, _>>()
+        .map_err(store_err)
     }
 
     async fn snapshot(&self) -> Result<Option<Snapshot>, OplogError> {
         self.lock()
             .query_row(
-                "SELECT up_to, payload FROM cave_snapshot WHERE cave_id=?1",
-                [&self.cave_id],
+                "SELECT up_to, payload, pruned_count, pruned_set_hash FROM cave_snapshot WHERE id=1",
+                [],
                 |r| {
+                    let h: Vec<u8> = r.get(3)?;
+                    let mut pruned_set_hash = [0u8; 32];
+                    if h.len() == 32 {
+                        pruned_set_hash.copy_from_slice(&h);
+                    }
                     Ok(Snapshot {
-                        up_to: r.get::<_, i64>(0)? as u64,
+                        up_to: u(r.get::<_, i64>(0)?),
                         payload: r.get(1)?,
+                        pruned_count: u(r.get::<_, i64>(2)?),
+                        pruned_set_hash,
                     })
                 },
             )
@@ -379,39 +663,27 @@ impl OpStore for CaveFile {
             .map_err(store_err)
     }
 
-    async fn head(&self) -> Result<u64, OplogError> {
-        let c = self.lock();
-        c.query_row(
-            "SELECT max(coalesce((SELECT max(n) FROM cave_ops WHERE cave_id=?1), 0), coalesce((SELECT up_to FROM cave_snapshot WHERE cave_id=?1), 0))",
-            [&self.cave_id],
-            |r| r.get::<_, i64>(0),
-        )
-        .map(|v| v as u64)
-        .map_err(store_err)
-    }
-
-    async fn put_snapshot(&self, snapshot: &Snapshot) -> Result<(), OplogError> {
+    async fn put_snapshot(&self, s: &Snapshot) -> Result<(), OplogError> {
         let mut c = self.lock();
         let tx = c.transaction().map_err(store_err)?;
         let have: Option<i64> = tx
-            .query_row(
-                "SELECT up_to FROM cave_snapshot WHERE cave_id=?1",
-                [&self.cave_id],
-                |r| r.get(0),
-            )
+            .query_row("SELECT up_to FROM cave_snapshot WHERE id=1", [], |r| {
+                r.get(0)
+            })
             .optional()
             .map_err(store_err)?;
         if let Some(h) = have
-            && snapshot.up_to <= h as u64
+            && s.up_to <= u(h)
         {
             return Err(OplogError::SnapshotBackwards {
-                have: h as u64,
-                offered: snapshot.up_to,
+                have: u(h),
+                offered: s.up_to,
             });
         }
         tx.execute(
-            "INSERT INTO cave_snapshot (cave_id, up_to, payload) VALUES (?1,?2,?3) ON CONFLICT(cave_id) DO UPDATE SET up_to=excluded.up_to, payload=excluded.payload",
-            params![self.cave_id, snapshot.up_to as i64, snapshot.payload],
+            "INSERT INTO cave_snapshot (id, up_to, payload) VALUES (1,?1,?2)
+             ON CONFLICT(id) DO UPDATE SET up_to=excluded.up_to, payload=excluded.payload",
+            params![i(s.up_to), s.payload],
         )
         .map_err(store_err)?;
         tx.commit().map_err(store_err)
@@ -419,11 +691,10 @@ impl OpStore for CaveFile {
 
     async fn drop_snapshot(&self) -> Result<(), OplogError> {
         let c = self.lock();
-        // the log was pruned when rows were numbered but the first is gone
         let pruned: bool = c
             .query_row(
-                "SELECT (SELECT count(*) FROM cave_ops WHERE cave_id=?1 AND n=1) = 0 AND (SELECT count(*) FROM cave_snapshot WHERE cave_id=?1 AND up_to>0) > 0",
-                [&self.cave_id],
+                "SELECT coalesce((SELECT pruned_count FROM cave_snapshot WHERE id=1), 0) > 0",
+                [],
                 |r| r.get(0),
             )
             .map_err(store_err)?;
@@ -432,33 +703,55 @@ impl OpStore for CaveFile {
                 "the log was pruned; its snapshot is the only record".into(),
             ));
         }
-        c.execute(
-            "DELETE FROM cave_snapshot WHERE cave_id=?1",
-            [&self.cave_id],
-        )
-        .map(|_| ())
-        .map_err(store_err)
+        c.execute("DELETE FROM cave_snapshot WHERE id=1", [])
+            .map(|_| ())
+            .map_err(store_err)
     }
 
-    async fn prune(&self, up_to: u64) -> Result<(), OplogError> {
+    async fn prune(
+        &self,
+        up_to: u64,
+        removed_count: u64,
+        removed_hash: [u8; 32],
+    ) -> Result<(), OplogError> {
         let mut c = self.lock();
         let tx = c.transaction().map_err(store_err)?;
-        let have: Option<i64> = tx
+        let have: Option<(i64, Vec<u8>, i64)> = tx
             .query_row(
-                "SELECT up_to FROM cave_snapshot WHERE cave_id=?1",
-                [&self.cave_id],
-                |r| r.get(0),
+                "SELECT up_to, pruned_set_hash, pruned_count FROM cave_snapshot WHERE id=1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()
             .map_err(store_err)?;
-        if have.is_none_or(|h| (h as u64) < up_to) {
+        let Some((snap_up, old_hash, old_count)) = have else {
+            return Err(OplogError::Store(
+                "rows can only be pruned up to the snapshot".into(),
+            ));
+        };
+        if u(snap_up) < up_to {
             return Err(OplogError::Store(
                 "rows can only be pruned up to the snapshot".into(),
             ));
         }
+        let mut sum = [0u8; 32];
+        if old_hash.len() == 32 {
+            sum.copy_from_slice(&old_hash);
+        }
+        cave_oplog::canon::set_add(&mut sum, &removed_hash);
+        // the one path that may delete rows: the token is set and cleared inside this transaction
         tx.execute(
-            "DELETE FROM cave_ops WHERE cave_id=?1 AND n<=?2",
-            params![self.cave_id, up_to as i64],
+            "INSERT OR REPLACE INTO meta (key, value) VALUES ('prune_token', '1')",
+            [],
+        )
+        .map_err(store_err)?;
+        tx.execute("DELETE FROM cave_ops WHERE n<=?1", params![i(up_to)])
+            .map_err(store_err)?;
+        tx.execute("DELETE FROM meta WHERE key='prune_token'", [])
+            .map_err(store_err)?;
+        tx.execute(
+            "UPDATE cave_snapshot SET pruned_count=?1, pruned_set_hash=?2 WHERE id=1",
+            params![old_count + removed_count as i64, &sum[..]],
         )
         .map_err(store_err)?;
         tx.commit().map_err(store_err)

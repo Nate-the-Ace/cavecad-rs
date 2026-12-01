@@ -36,6 +36,9 @@ pub struct Document {
     outbox: Vec<Op>,
     /// How many ops have changed something so far (see `revision`).
     revision: u64,
+    /// Every op applied since `start_journal`, in the order applied (local, remote, undo, redo), for the app
+    /// to append to the cave file's log. `None` until started, so loading a cave does not keep a second copy of it.
+    journal: Option<Vec<Op>>,
 }
 
 impl PartialEq for Document {
@@ -53,6 +56,7 @@ impl Document {
             clock: Clock::new(actor),
             outbox: Vec::new(),
             revision: 0,
+            journal: None,
         }
     }
 
@@ -72,6 +76,16 @@ impl Document {
     /// the app knows whether there is anything unsaved.
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    /// Starts keeping a journal of every op applied to the document from now on (see `journal`).
+    pub fn start_journal(&mut self) {
+        self.journal = Some(Vec::new());
+    }
+
+    /// The ops applied since `start_journal` (empty when not started).
+    pub fn journal(&self) -> &[Op] {
+        self.journal.as_deref().unwrap_or(&[])
     }
 
     /// The ops made locally (including by undo and redo) since the last call, oldest first.
@@ -237,6 +251,10 @@ impl Document {
                     self.revision += 1;
                 }
             }
+        }
+        // kept even when an older value won: the log holds every op, so copies agree on what was done
+        if let Some(j) = self.journal.as_mut() {
+            j.push(op.clone());
         }
         Ok(())
     }

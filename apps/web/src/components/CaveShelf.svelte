@@ -19,7 +19,7 @@
   import { openAtTrip, newTripOn, newTripOnSample, openKept, openSample, startTripAt } from '../lib/caves';
   import { deleteEverywhere, leaveShared, openServerCave, refreshServerCaves, serverCaves, type OtherCave } from '../lib/server-caves.svelte';
   import { account } from '../lib/account.svelte';
-  import { dxfOf, forgetCave, homeOf, loadShelf, readLastCave, setFavorite, setFavoriteRoom, setRecordHome, setStartup, shelf, summaryOf, type ShelfRecord } from '../lib/shelf.svelte';
+  import { backupAll, keptBytes, retryStorage, forgetCave, homeOf, loadShelf, readLastCave, setFavorite, setFavoriteRoom, setRecordHome, setStartup, shelf, summaryOf, type ShelfRecord } from '../lib/shelf.svelte';
   import { findFolder, reachable, revealHome } from '../lib/cavefolder.svelte';
   import { folderExistsNative, isDesktop } from '../lib/desktop';
   import { formatLength } from '../lib/units';
@@ -207,14 +207,26 @@
     else if (r) message = r.message;
   }
 
-  async function download(id: string) {
-    const text = await dxfOf(id);
-    const rec = shelf.records.find((r) => r.id === id);
-    if (!text || !rec) return;
-    const url = URL.createObjectURL(new Blob([text], { type: 'application/dxf' }));
+  /** One zip of every kept cave, to keep somewhere else. */
+  async function backup() {
+    const { bytes, count } = await backupAll();
+    if (!count) return;
+    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/zip' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${rec.name}.dxf`;
+    a.download = `cavecad-backup-${new Date().toISOString().slice(0, 10)}.zip`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function download(id: string) {
+    const bytes = await keptBytes(id);
+    const rec = shelf.records.find((r) => r.id === id);
+    if (!bytes || !rec) return;
+    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/octet-stream' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${rec.name}.cavecad`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -479,6 +491,10 @@
           <p class="none big">Pick a cave on the left, or start a new one.</p>
         {/if}
         {#if shelf.problem}<p class="err" role="alert">{shelf.problem}</p>{/if}
+        {#if shelf.full}<p><button onclick={() => void retryStorage()}>Try saving again</button></p>{/if}
+        {#if shelf.usedPrevious}<p class="err" role="status">{shelf.usedPrevious}</p>{/if}
+        {#if shelf.stale}<p class="err" role="status">A newer CaveCAD is available. Reload to use it. <button onclick={() => location.reload()}>Reload</button></p>{/if}
+        {#if shelf.storage.persisted === false && shelf.records.length}<p class="none">This browser may clear saved caves when it needs space. Back up all caves from time to time.</p>{/if}
         {#if remote && serverCaves.problem}<p class="err" role="alert">{serverCaves.problem}</p>{/if}
         {#if message}<p class="err" role="alert">{message}</p>{/if}
         <div class="spacer"></div>
@@ -486,6 +502,7 @@
           {#if !embedded}<label><input type="checkbox" checked={shelf.startup} onchange={(e) => setStartup(e.currentTarget.checked)} /> Open this window at startup</label>{/if}
           {#if record}<button onclick={() => remove(record)} title="Take this cave off this computer, or delete it everywhere">Remove…</button>
           {:else if remote}<button onclick={() => remove(null, remote)} title={remote.role === 'owner' ? 'Delete this cave everywhere' : 'Leave this shared cave'}>{remote.role === 'owner' ? 'Delete…' : 'Leave…'}</button>{/if}
+          {#if shelf.records.length}<button onclick={() => void backup()} title="Download every cave kept in this browser as one file, to keep somewhere else">Back up all caves…</button>{/if}
           <span class="grow"></span>
           <button onclick={newTrip} disabled={(!record && !sample && !remote) || !summary || !!serverCaves.opening} title="Open the cave and start a new trip on it">{from ? `New trip from ${from}` : 'New trip'}</button>
           <button class="go" data-tour="shelf-open" onclick={open} disabled={(!record && !sample && !remote) || !!serverCaves.opening}>{remote && serverCaves.opening === remote.id ? 'Fetching…' : remote && serverCaves.waitingFor === remote.id ? 'Waiting…' : 'Open'}</button>

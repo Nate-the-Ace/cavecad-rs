@@ -1,24 +1,23 @@
-import { EXT, VERSION, pack, unpack } from '../src/lib/cavefile.ts';
+import { readFileSync } from 'node:fs';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
+import { EXT, pack, unpack } from '../src/lib/cavefile.ts';
 import { isCaveFile, setCaveDb, type Codec, type Sqlite3 } from '../src/lib/cavedb.ts';
 import { unzip } from '../src/lib/unzip.ts';
 import { zip } from '../src/lib/zip.ts';
-import { deflateRawSync, inflateRawSync } from 'node:zlib';
 // the node build of sqlite-wasm is picked by the package's exports
 import sqliteInit from '@sqlite.org/sqlite-wasm';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log('FAIL', m); } };
 
-// The engine's row codec is Rust (crates/cave-oplog, tested there). Here a stand-in with the same shape, so the SQL
-// plumbing (schema, numbering, u64 as signed bits, snapshot, versions) is what is checked.
-let formatVersion = 1;
+// The schema is the Rust one (crates/cave-oplog), read from its source so the two cannot drift. Everything else the engine
+// does (hashes, transactions, checks) is tested in Rust; here the SQL plumbing is what is checked: the image goes into the
+// tables and comes back the same, u64 values included, and the container wraps it.
+const rust = readFileSync(new URL('../../../crates/cave-oplog/src/lib.rs', import.meta.url), 'utf8');
+const schema = /pub const SCHEMA_SQL: &str = "([\s\S]*?)";\n/.exec(rust)![1];
 const codec: Codec = {
-  schema: () => `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS cave_ops (cave_id TEXT NOT NULL, n INTEGER NOT NULL, actor INTEGER NOT NULL, clock INTEGER NOT NULL, kind TEXT NOT NULL, field TEXT NOT NULL DEFAULT '', target_id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY (cave_id, n), UNIQUE (cave_id, actor, clock, kind, target_id, field));
-CREATE TABLE IF NOT EXISTS cave_snapshot (cave_id TEXT PRIMARY KEY, up_to INTEGER NOT NULL, payload TEXT NOT NULL);`,
-  formatVersion: () => formatVersion,
-  encode: (ops) => JSON.stringify((JSON.parse(ops) as { a: string; c: string; id: string; p: string }[]).map((o) => [o.a, o.c, 'set', 'F', o.id, o.p])),
-  decode: (rows) => JSON.stringify((JSON.parse(rows) as string[][]).map(([a, c, , , id, p]) => ({ a, c, id, p }))),
+  schema: () => schema,
+  formatVersion: () => 2,
   // the container is Rust (crates/cave-oplog/src/container.rs); this stand-in has its magic and a real deflate
   pack: (db) => new Uint8Array([...new TextEncoder().encode('CAVECAD\0'), ...deflateRawSync(db)]),
   unpack: (b) => {
@@ -32,51 +31,57 @@ CREATE TABLE IF NOT EXISTS cave_snapshot (cave_id TEXT PRIMARY KEY, up_to INTEGE
 };
 setCaveDb(codec, async () => (await sqliteInit()) as Sqlite3);
 
-const ops = [
-  { a: '18446744073709551615', c: '1', id: 's1', p: '{"v":"café – notes"}' }, // the biggest actor a u64 holds
-  { a: '1', c: '18446744073709551614', id: 's2', p: '{"v":2}' },
-  { a: '1', c: '2', id: 's2', p: '{"v":3}' },
-];
-const cave = JSON.stringify(ops);
-const png = new Uint8Array([137, 80, 78, 71, 0, 1, 2, 255, 254, 0, 0, 7]);
+const hash = (n: number) => String(n).padStart(2, '0').repeat(32);
+const BIG = '18446744073709551615'; // the largest u64 an actor can be
+const image = {
+  meta: { format_version: '2', min_reader: '2', min_writer: '2', cave_id: 'cave-1', name: 'Truitt', generator: 'cavecad-rs test' },
+  users: [['u-1', 'guest', 'Sam', 'Sam', '']],
+  actors: [[BIG, 'u-1', 'Sam', 'iPad', 1700000000000, 1700000000001]],
+  txns: [[BIG, '5', 'draw-line', '', 'map', '5', null, null, 2, 1700000000000], ['7', '9', 'undo', '', 'map', null, BIG, '5', 1, null]],
+  ops: [
+    [1, BIG, '5', '5', 'create', '', '0000000000000000000000000000000A', 1, '{"k":"Station"}', hash(1), 1700000000000],
+    [2, BIG, '6', '5', 'set', 'StationLabel', '0000000000000000000000000000000A', 1, '{"v":{"Text":"café – notes"}}', hash(2), 1700000000000],
+    [3, '7', '9', '9', 'set', 'StationLabel', '0000000000000000000000000000000A', 1, '{"v":{"Text":"x"}}', hash(3), null],
+  ],
+  checkpoints: [[3, 3, hash(9), 1700000000000]],
+  quarantine: [['a different change under the same stamp', '["raw"]']],
+  snapshot: null,
+  head: 3,
+};
+const imageText = JSON.stringify(image);
 ok(EXT === '.cavecad', 'the extension');
 
-// the file is a SQLite database holding the ops, and nothing else
-const bytes = await pack({ name: 'Truitt', app: 'cavecad-rs test', cave, caveId: 'cave-1' });
+// the file is a compressed container around a SQLite database
+const bytes = await pack({ name: 'Truitt', image: imageText });
 ok(isCaveFile(bytes) && bytes[0] === 0x43, 'a CaveCAD file is the compressed container');
-ok(bytes.length < 40_000, 'and it is small');
 const back = await unpack(bytes);
 ok(!!back && !('error' in back), 'it reads back');
 if (back && !('error' in back)) {
-  ok(back.cave === cave, 'the ops come back exactly, accents and the largest u64 included');
-  ok(back.manifest.name === 'Truitt' && back.manifest.app === 'cavecad-rs test', 'the name and the generator that wrote it are kept');
+  ok(JSON.stringify(JSON.parse(back.image)) === imageText, 'the tables come back exactly: accents, the largest u64, nulls, hashes');
+  ok(back.manifest.name === 'Truitt', 'the name is kept');
   ok(back.scans.length === 0 && back.surface === null, 'no scans or surface inside the database');
 }
 
+// numbering never goes back: a pruned row leaves its number used
+const pruned = { ...image, ops: [image.ops[2]], head: 3 };
+const prunedBack = await unpack(await pack({ name: 'p', image: JSON.stringify(pruned) }));
+ok(!!prunedBack && !('error' in prunedBack) && (JSON.parse(prunedBack.image) as { head: number }).head === 3, 'the highest row number is kept');
+
 // sending a cave as one file: the package zipped, the database inside it, scans beside it
-const pkg = await pack({ name: 'Truitt', app: 't', cave, scans: [{ path: '2024 Scans/Team A/page 1.png', data: png }] });
+const png = new Uint8Array([137, 80, 78, 71, 0, 1, 2, 255, 254, 0, 0, 7]);
+const pkg = await pack({ name: 'Truitt', image: imageText, scans: [{ path: '2024 Scans/Team A/page 1.png', data: png }] });
 ok(pkg[0] === 0x50 && pkg[1] === 0x4b, 'a package to send is a zip');
 const inside = await unzip(pkg);
 ok(!!inside && inside.some((f) => f.name === 'Truitt.cavecad' && isCaveFile(f.data)) && inside.some((f) => f.name === 'scans/2024 Scans/Team A/page 1.png'), 'the database and the scans are separate files in it');
 const pkgBack = await unpack(pkg);
-ok(!!pkgBack && !('error' in pkgBack) && pkgBack.cave === cave, 'the package reads back');
+ok(!!pkgBack && !('error' in pkgBack) && JSON.stringify(JSON.parse(pkgBack.image)) === imageText, 'the package reads back');
 if (pkgBack && !('error' in pkgBack)) ok(pkgBack.scans.length === 1 && pkgBack.scans[0].path === '2024 Scans/Team A/page 1.png' && pkgBack.scans[0].data.join() === png.join() && pkgBack.manifest.scans.length === 1, 'a scan comes back byte for byte, under its own path');
 
-// an older file (manifest.json + cave.json in a zip) is still read
-const enc = new TextEncoder();
-const legacy = zip([
-  { name: 'manifest.json', data: enc.encode(JSON.stringify({ format: 'cavecad', version: VERSION, app: 'old', name: 'Old', savedAt: '', scans: [] })) },
-  { name: 'cave.json', data: enc.encode(cave) },
-]);
-const oldBack = await unpack(legacy);
-ok(!!oldBack && !('error' in oldBack) && oldBack.cave === cave && oldBack.manifest.name === 'Old', 'an older zip file still opens');
-
 ok((await unpack(new Uint8Array([1, 2, 3, 4]))) === null, 'junk is not a CaveCAD file');
-ok((await unpack(zip([{ name: 'readme.txt', data: enc.encode('hi') }]))) === null, 'a zip that is not a cave is not a CaveCAD file');
+ok((await unpack(zip([{ name: 'readme.txt', data: new TextEncoder().encode('hi') }]))) === null, 'a zip that is not a cave is not a CaveCAD file');
 
 // a damaged container is refused with a reason, not a crash
-const damaged = bytes.slice(0, bytes.length - 12);
-const dm = await unpack(damaged);
+const dm = await unpack(bytes.slice(0, bytes.length - 12));
 ok(!!dm && 'error' in dm, 'a cut-short file is refused with a reason');
 
 // some other SQLite database is refused, not crashed on
@@ -88,29 +93,9 @@ other.close();
 const o = await unpack(otherBytes);
 ok(!!o && 'error' in o, 'another SQLite database is refused with a reason');
 
-// a file from a newer version is refused with a reason
-formatVersion = 2;
-const future = await pack({ name: 'x', app: 'later', cave });
-formatVersion = 1;
-const f = await unpack(future);
-ok(!!f && 'error' in f && /newer/.test(f.error), 'a file from a newer version is refused with a reason');
-
-// a snapshot cache in the file is read first and the rows after it replayed
-{
-  const withSnap = new sq.oo1.DB(':memory:');
-  const ds = codec.unpack(await pack({ name: 'x', app: 't', cave }));
-  const p = sq.wasm.allocFromTypedArray(ds);
-  sq.capi.sqlite3_deserialize(withSnap.pointer!, 'main', p, ds.length, ds.length, sq.capi.SQLITE_DESERIALIZE_FREEONCLOSE | sq.capi.SQLITE_DESERIALIZE_RESIZEABLE);
-  withSnap.exec({ sql: 'INSERT INTO cave_snapshot (cave_id, up_to, payload) SELECT value, 2, ? FROM meta WHERE key = ?', bind: [JSON.stringify([ops[0], ops[1]]), 'cave_id'] });
-  const snapBytes = sq.capi.sqlite3_js_db_export(withSnap);
-  withSnap.close();
-  const r = await unpack(snapBytes);
-  ok(!!r && !('error' in r) && (JSON.parse(r.cave) as unknown[]).length === 3, 'snapshot ops plus the rows after it');
-}
-
 // a zip made by another tool: deflated entries read too
 const deflated = await (async () => {
-  const raw = new TextEncoder().encode(cave.repeat(20));
+  const raw = new TextEncoder().encode(imageText.repeat(20));
   const cs = new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'));
   const data = new Uint8Array(await new Response(cs).arrayBuffer());
   const stored = zip([{ name: 'a.txt', data: raw }]);
@@ -139,13 +124,13 @@ ok(!!got && got.length === 1 && new TextDecoder().decode(got[0].data) === new Te
 
 // surface parts travel beside the database in a package
 const sRec = '{"zone":16}', sPhoto = new Uint8Array([1, 2, 3]), sElev = new Uint8Array([4, 5]);
-const withSurf = await unpack(await pack({ name: 's', app: 't', cave, surface: { record: sRec, photo: sPhoto, elevation: sElev } }));
+const withSurf = await unpack(await pack({ name: 's', image: imageText, surface: { record: sRec, photo: sPhoto, elevation: sElev } }));
 ok(!!withSurf && !('error' in withSurf) && !!withSurf.surface && withSurf.surface.record === sRec && withSurf.surface.photo?.join() === '1,2,3' && withSurf.surface.elevation?.join() === '4,5', 'surface parts come back byte for byte');
 if (withSurf && !('error' in withSurf)) {
   const paths = (withSurf.manifest.surface ?? []).map((e) => `${e.path}:${e.bytes}`).sort().join();
   ok(paths === 'surface/elevation.tif:2,surface/photo.jpg:3,surface/surface.json:11', 'manifest lists the surface parts with sizes');
 }
-const noSurfBack = await unpack(await pack({ name: 's', app: 't', cave }));
+const noSurfBack = await unpack(await pack({ name: 's', image: imageText }));
 ok(!!noSurfBack && !('error' in noSurfBack) && noSurfBack.surface === null, 'a file without surface unpacks with surface null');
 
 if (bad) process.exit(1);

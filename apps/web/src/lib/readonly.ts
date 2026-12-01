@@ -201,6 +201,12 @@ export const READS: readonly string[] = [
   'syncApply',
   'syncSnapshot',
   'syncLoad',
+  'mergeImage', // brings another copy's edits into the open cave
+  'syncLoadImage', // opening a cave file replaces the cave; the offline-lock check is on the open path, as for syncLoad
+  'setIdentity',
+  'fileImage',
+  'imageOps',
+  'verifyImage',
   'scene',
   'shading',
   'saveDxf',

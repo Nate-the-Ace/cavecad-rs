@@ -14,6 +14,7 @@ use wasm_bindgen::prelude::*;
 
 static CONSOLE: OnceLock<LogBuffer> = OnceLock::new();
 
+mod filelog;
 mod formats;
 mod geo;
 mod sheets;
@@ -119,6 +120,7 @@ pub fn console_clear() {
 fn install(mut doc: Document) {
     doc.set_actor(random_actor());
     doc.take_outbox();
+    filelog::reset(&mut doc);
     DOC.with(|d| *d.borrow_mut() = Some(doc));
     DOC_SERIAL.with(|s| s.set(s.get().wrapping_add(1)));
     HISTORY.with(|h| h.borrow_mut().clear());
@@ -2017,21 +2019,25 @@ thread_local! {
 #[wasm_bindgen]
 pub fn begin_edit_group() {
     GROUP.with(|g| *g.borrow_mut() = Some(Default::default()));
+    filelog::begin_group();
 }
 
 /// Ends the group started by `begin_edit_group`.
 #[wasm_bindgen]
 pub fn end_edit_group() {
     GROUP.with(|g| *g.borrow_mut() = None);
+    filelog::end_group();
 }
 
 /// Puts an edit on a panel's undo history (`profile`, `section` or `map`).
 pub(crate) fn record_edit(scope: &str, edit: &cave_doc::Edit) {
+    let in_group = GROUP.with(|g| g.borrow().is_some());
     let joins = GROUP.with(|g| {
         g.borrow_mut()
             .as_mut()
             .is_some_and(|started| !started.insert(scope.to_string()))
     });
+    filelog::record(scope, edit, joins, in_group);
     HISTORY.with(|h| {
         let mut h = h.borrow_mut();
         let history = h.entry(scope.to_string()).or_default();
@@ -2052,7 +2058,7 @@ pub fn undo(scope: &str) -> bool {
         let Some(doc) = slot.as_mut() else {
             return false;
         };
-        let done = HISTORY
+        let made = HISTORY
             .with(|h| {
                 h.borrow_mut()
                     .entry(scope.to_string())
@@ -2060,8 +2066,11 @@ pub fn undo(scope: &str) -> bool {
                     .undo(doc)
             })
             .ok()
-            .flatten()
-            .is_some();
+            .flatten();
+        let done = made.is_some();
+        if let Some(edit) = &made {
+            filelog::record_undo(scope, edit, false);
+        }
         if done {
             tracing::info!(source = "edit", "undo in {scope}");
         }
@@ -2077,7 +2086,7 @@ pub fn redo(scope: &str) -> bool {
         let Some(doc) = slot.as_mut() else {
             return false;
         };
-        let done = HISTORY
+        let made = HISTORY
             .with(|h| {
                 h.borrow_mut()
                     .entry(scope.to_string())
@@ -2085,8 +2094,11 @@ pub fn redo(scope: &str) -> bool {
                     .redo(doc)
             })
             .ok()
-            .flatten()
-            .is_some();
+            .flatten();
+        let done = made.is_some();
+        if let Some(edit) = &made {
+            filelog::record_undo(scope, edit, true);
+        }
         if done {
             tracing::info!(source = "edit", "redo in {scope}");
         }
@@ -2680,61 +2692,113 @@ pub fn oplog_unpack(bytes: &[u8]) -> Result<Vec<u8>, JsError> {
         .map_err(|e| JsError::new(&e.to_string()))
 }
 
-/// Ops (a JSON array, as `sync_snapshot` gives) as `cave_ops` rows: a JSON array of
-/// `[actor, clock, kind, field, target_id, payload]` with actor and clock as text (u64 is not safe as a JS number).
-/// `error: ...` when the ops are unreadable.
+/// Says who is editing, for the cave file's history: the person's backend id (a UUID; a guest keeps theirs), whether they
+/// are a `member` or a `guest`, the name to show, the name a guest typed (kept for when the guest is invited), the member
+/// account id once there is one, the device's label, and the guest id this device used before signing in.
 #[wasm_bindgen]
-pub fn oplog_encode(ops: &str) -> String {
-    let ops = match cave_oplog::ops_from_json(ops) {
-        Ok(o) => o,
-        Err(e) => return format!("error: {e}"),
-    };
-    let rows: Vec<_> = ops
-        .iter()
-        .map(|o| {
-            let r = cave_oplog::encode(o);
-            serde_json::json!([
-                r.actor.to_string(),
-                r.clock.to_string(),
-                r.kind.as_str(),
-                r.field,
-                r.target_id,
-                r.payload
-            ])
-        })
-        .collect();
-    serde_json::Value::Array(rows).to_string()
+pub fn set_identity(
+    user_id: &str,
+    kind: &str,
+    name: &str,
+    guest_name: &str,
+    member_id: &str,
+    device: &str,
+    guest_id: &str,
+) {
+    filelog::set_identity(filelog::Identity {
+        guest_id: guest_id.into(),
+        user_id: user_id.into(),
+        kind: kind.into(),
+        name: name.into(),
+        guest_name: guest_name.into(),
+        member_id: member_id.into(),
+        device: device.into(),
+    });
 }
 
-/// The reverse of `oplog_encode`: rows back as the ops JSON array. `error: ...` when a row is damaged.
+/// Writes everything done since last time into the open cave's log and returns the cave file's tables as JSON (the
+/// image the app stores in SQL). `now` is milliseconds since 1970, kept for display only. `error: ...` on failure.
 #[wasm_bindgen]
-pub fn oplog_decode(rows: &str) -> String {
-    let Ok(rows) = serde_json::from_str::<Vec<[String; 6]>>(rows) else {
-        return "error: the cave file's operations are unreadable".into();
+pub fn file_image(cave_id: &str, name: &str, generator: &str, now: f64) -> String {
+    DOC.with(|d| {
+        let mut slot = d.borrow_mut();
+        let Some(doc) = slot.as_mut() else {
+            return "error: no cave is open".into();
+        };
+        filelog::image(doc, cave_id, name, generator, now as i64)
+            .unwrap_or_else(|e| format!("error: {e}"))
+    })
+}
+
+/// Opens a cave from the tables of a cave file (the image). Returns JSON
+/// `{"ok":true,"readOnly":null or a sentence,"warnings":[sentences]}`, or `error: ...` (the open cave is left alone).
+#[wasm_bindgen]
+pub fn sync_load_image(image: &str) -> String {
+    let store = match cave_oplog::MemoryOpStore::from_image(image) {
+        Ok(s) => s,
+        Err(e) => return format!("error: {e}"),
     };
-    let mut ops = Vec::with_capacity(rows.len());
-    for [actor, clock, kind, field, target_id, payload] in rows {
-        let (Ok(actor), Ok(clock), Some(kind)) = (
-            actor.parse::<u64>(),
-            clock.parse::<u64>(),
-            cave_oplog::OpKind::parse(&kind),
-        ) else {
-            return "error: the cave file's operations are unreadable".into();
+    let levels = match filelog::block_on(cave_oplog::check_levels(&store)) {
+        Ok(l) => l,
+        Err(e) => return format!("error: {e}"),
+    };
+    let (mut doc, report) = match filelog::block_on(cave_oplog::load_report(&store, ActorId(1))) {
+        Ok(r) => r,
+        Err(e) => return format!("error: {e}"),
+    };
+    doc.set_actor(random_actor());
+    doc.take_outbox();
+    filelog::adopt(&mut doc, store);
+    DOC.with(|d| *d.borrow_mut() = Some(doc));
+    DOC_SERIAL.with(|s| s.set(s.get().wrapping_add(1)));
+    HISTORY.with(|h| h.borrow_mut().clear());
+    serde_json::json!({"ok": true, "readOnly": levels.read_only, "warnings": report.warnings})
+        .to_string()
+}
+
+/// Merges another copy of the same cave (the tables of a stored file) into the open one: what the other copy has and this one
+/// lacks is added and applied, so two tabs (or a tab and an earlier session) never lose each other's edits. Returns
+/// `ok:<how many ops were new>` or `error: ...`.
+#[wasm_bindgen]
+pub fn merge_image(image: &str) -> String {
+    DOC.with(|d| {
+        let mut slot = d.borrow_mut();
+        let Some(doc) = slot.as_mut() else {
+            return "error: no cave is open".into();
         };
-        let row = cave_oplog::OpRow {
-            actor,
-            clock,
-            kind,
-            field,
-            target_id,
-            payload,
-        };
-        match cave_oplog::decode(&row) {
-            Ok(op) => ops.push(op),
-            Err(e) => return format!("error: {e}"),
+        match filelog::merge(doc, image) {
+            Ok(n) => format!("ok:{n}"),
+            Err(e) => format!("error: {e}"),
         }
+    })
+}
+
+/// The ops a cave file's image holds that this version can read, as the JSON array `sync_snapshot` gives (for the shelf's
+/// summaries and the server). `error: ...` when the image is unreadable.
+#[wasm_bindgen]
+pub fn oplog_image_ops(image: &str) -> String {
+    let store = match cave_oplog::MemoryOpStore::from_image(image) {
+        Ok(s) => s,
+        Err(e) => return format!("error: {e}"),
+    };
+    match filelog::block_on(cave_oplog::ops_of(&store)) {
+        Ok(ops) => cave_oplog::ops_to_json(&ops),
+        Err(e) => format!("error: {e}"),
     }
-    cave_oplog::ops_to_json(&ops)
+}
+
+/// Checks an image: every op's hash against its content, every checkpoint against the ops. JSON
+/// `{"rows":n,"bad":[[n,why]],"badCheckpoints":[n]}`, or `error: ...`.
+#[wasm_bindgen]
+pub fn oplog_verify_image(image: &str) -> String {
+    let store = match cave_oplog::MemoryOpStore::from_image(image) {
+        Ok(s) => s,
+        Err(e) => return format!("error: {e}"),
+    };
+    match filelog::block_on(cave_oplog::verify(&store)) {
+        Ok(r) => serde_json::json!({"rows": r.rows, "bad": r.bad_rows, "badCheckpoints": r.bad_checkpoints}).to_string(),
+        Err(e) => format!("error: {e}"),
+    }
 }
 
 // ---- Survey Notebook ------------------------------------------------------------------------
@@ -3478,33 +3542,144 @@ mod palette_colour_tests {
 #[cfg(test)]
 mod oplog_door_tests {
     use super::*;
+    use cave_oplog::OpStore;
+
+    fn demo() -> String {
+        std::fs::read_to_string(format!(
+            "{}/../cave-survey/tests/golden/PitfallCave.json",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap()
+    }
 
     #[test]
-    fn rows_come_back_as_the_same_ops() {
-        let doc = cave_fixture::from_shot_list(
-            &std::fs::read_to_string(format!(
-                "{}/../cave-survey/tests/golden/PitfallCave.json",
-                env!("CARGO_MANIFEST_DIR")
-            ))
-            .unwrap(),
-            cave_doc::ActorId(1),
-        )
-        .unwrap();
-        let ops = cave_oplog::ops_to_json(&doc.snapshot());
-        let rows = oplog_encode(&ops);
-        assert!(rows.starts_with('['), "{rows}");
-        let back = oplog_decode(&rows);
-        let a = cave_oplog::ops_from_json(&ops).unwrap();
-        let b = cave_oplog::ops_from_json(&back).unwrap();
-        assert_eq!(a, b);
-        assert!(oplog_encode("nope").starts_with("error:"));
-        assert!(oplog_decode("[[\"x\"]]").starts_with("error:"));
-        assert_eq!(oplog_format_version(), 1);
+    fn the_open_cave_goes_into_an_image_and_comes_back_with_its_history() {
+        open_demo(&demo());
+        set_identity("u-1", "guest", "Sam", "Sam", "", "test device", "");
+        let station = DOC.with(|d| d.borrow().as_ref().unwrap().ids_of(cave_doc::Kind::Station)[0]);
+        // one gesture across two panels, then an undo
+        begin_edit_group();
+        DOC.with(|d| {
+            let mut slot = d.borrow_mut();
+            let doc = slot.as_mut().unwrap();
+            let e = doc
+                .edit(vec![cave_doc::Action::Set {
+                    id: station,
+                    field: cave_doc::Field::StationLabel,
+                    value: cave_doc::Value::Text("renamed".into()),
+                }])
+                .unwrap();
+            record_edit("map", &e);
+            let e = doc
+                .edit(vec![cave_doc::Action::Set {
+                    id: station,
+                    field: cave_doc::Field::StationBenchmark,
+                    value: cave_doc::Value::Flag(true),
+                }])
+                .unwrap();
+            record_edit("stations", &e);
+        });
+        end_edit_group();
+        assert!(undo("map"));
+        let before = sync_snapshot();
+        let image = file_image("cave-1", "Pitfall", "test", 1_700_000_000_000.0);
+        assert!(image.starts_with('{'), "{image}");
+        let check: serde_json::Value = serde_json::from_str(&oplog_verify_image(&image)).unwrap();
+        assert_eq!(check["bad"].as_array().unwrap().len(), 0, "{check}");
+
+        // the image holds the transactions: two with one group, then the undo pointing at the first
+        let store = cave_oplog::MemoryOpStore::from_image(&image).unwrap();
+        let txns = filelog::block_on(store.txns()).unwrap();
+        let mine: Vec<_> = txns.iter().filter(|t| !t.scope.is_empty()).collect();
+        assert_eq!(mine.len(), 3, "{mine:?}");
+        assert_eq!(
+            (mine[0].scope.as_str(), mine[1].scope.as_str()),
+            ("map", "stations")
+        );
+        assert!(
+            mine[0].grp.is_some() && mine[0].grp == mine[1].grp,
+            "one gesture, one group"
+        );
+        assert_eq!(
+            (mine[2].label.as_str(), mine[2].undoes),
+            ("undo", Some((mine[0].actor, mine[0].txn)))
+        );
+        assert_eq!(
+            filelog::block_on(store.users()).unwrap()[0].guest_name,
+            "Sam"
+        );
+
+        // and it opens again as the same cave
+        let r: serde_json::Value = serde_json::from_str(&sync_load_image(&image)).unwrap();
+        assert_eq!(r["ok"], true);
+        assert!(r["warnings"].as_array().unwrap().is_empty());
+        let norm = |s: &str| {
+            let mut v: Vec<String> = serde_json::from_str::<Vec<serde_json::Value>>(s)
+                .unwrap()
+                .iter()
+                .map(|o| o.to_string())
+                .collect();
+            v.sort();
+            v
+        };
+        assert_eq!(norm(&sync_snapshot()), norm(&before));
+        assert!(oplog_image_ops(&image).starts_with('['));
+
+        // two copies of one cave: this one gets an edit the stored copy lacks, the stored copy has one this lacks
+        let stored = image.clone();
+        DOC.with(|d| {
+            let mut slot = d.borrow_mut();
+            let doc = slot.as_mut().unwrap();
+            let e = doc
+                .edit(vec![cave_doc::Action::Set {
+                    id: station,
+                    field: cave_doc::Field::StationLabel,
+                    value: cave_doc::Value::Text("mine".into()),
+                }])
+                .unwrap();
+            record_edit("map", &e);
+        });
+        // (the "other tab" wrote an edit of its own into the stored copy after the one above: simulate by loading, editing, saving)
+        assert!(sync_load_image(&stored).contains("true"));
+        DOC.with(|d| {
+            let mut slot = d.borrow_mut();
+            let doc = slot.as_mut().unwrap();
+            let e = doc
+                .edit(vec![cave_doc::Action::Set {
+                    id: station,
+                    field: cave_doc::Field::StationBenchmark,
+                    value: cave_doc::Value::Flag(false),
+                }])
+                .unwrap();
+            record_edit("stations", &e);
+        });
+        let other_tab = file_image("cave-1", "Pitfall", "test", 1_700_000_000_001.0);
+        assert!(sync_load_image(&stored).contains("true"));
+        assert_eq!(merge_image(&other_tab), "ok:1");
+        assert_eq!(
+            merge_image(&other_tab),
+            "ok:0",
+            "merging again adds nothing"
+        );
+        let merged = file_image("cave-1", "Pitfall", "test", 1_700_000_000_002.0);
+        let m = cave_oplog::MemoryOpStore::from_image(&merged).unwrap();
+        assert_eq!(
+            filelog::block_on(m.txns())
+                .unwrap()
+                .iter()
+                .filter(|t| t.scope == "stations")
+                .count(),
+            2,
+            "the other tab's transaction keeps its scope"
+        );
+        assert!(merge_image("nope").starts_with("error:"));
+        assert!(sync_load_image("nope").starts_with("error:"));
+        assert_eq!(oplog_format_version(), 2);
+        assert!(oplog_schema().contains("cave_ops"));
         let mut db = b"SQLite format 3\0".to_vec();
         db.extend(std::iter::repeat_n(7u8, 10_000));
         let packed = oplog_pack(&db);
         assert!(packed.len() < db.len() / 4);
         assert_eq!(oplog_unpack(&packed).ok(), Some(db));
-        assert!(oplog_schema().contains("cave_ops"));
     }
 }
