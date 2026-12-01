@@ -37,6 +37,10 @@ import { metresPer, niceNumber, unitName, type Units } from '../units';
 import { thinTerrain, type Terrain } from '../terrain';
 
 export type Projection = 'perspective' | 'orthographic';
+/** Tilt from straight down (degrees) the plan grid stays at full strength up to... */
+const GRID_FADE_FROM = 4;
+/** ...and is gone by. */
+const GRID_FADE_TO = 20;
 export type Dir = [number, number, number];
 
 /** Where the camera is: what it looks at, from which direction, half the height it shows (metres) and the window's shape. */
@@ -70,6 +74,14 @@ export class CaveView {
   private readonly ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, -1e5, 1e5);
   private camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.persp;
   private content = new THREE.Group();
+  /** The ground grid under the cave (Map), or none. */
+  private gridGroup = new THREE.Group();
+  private gridSpec: { minorM: number; majorM: number } | null = null;
+  private gridOpacity = 0.3;
+  /** The grid's 0,0: the entrance station, when the engine knows it (else the first station). */
+  private gridOrigin: [number, number] | null = null;
+  /** The window the grid is drawn over now: its centre and half-width (metres), or null when it must be drawn again. */
+  private gridBuilt: { cx: number; cy: number; half: number; step: number } | null = null;
   private materials: LineMaterial[] = [];
   /** The ground above the cave (contours, terrain): beside `content`, never cleared by `rebuild()`. */
   private surfaceGroup = new THREE.Group();
@@ -95,6 +107,9 @@ export class CaveView {
   private haloFade = 0.5;
   private showLabels = true;
   private selected = '';
+  /** Every station and every leg or splay picked (a touch screen picks several), each lit on the map. */
+  private pickedStations = new Set<string>();
+  private pickedShots = new Set<string>();
   /** Cross-section sketches drawn beside their stations, and whether they are shown. */
   private sections: MapSection[] = [];
   private showSections = true;
@@ -116,6 +131,8 @@ export class CaveView {
   /** Every selected line (a multiple selection shows a halo on each, but handles only on a lone one). */
   private selectedSet = new Set<string>();
   /** A fit point of a map line being moved: which line, which point, and the line's points now. */
+  /** Where the finger went down on a handle: on a touch screen a tap there (no drag) takes the line out of the selection. */
+  private lineEditFrom: { x: number; y: number } | null = null;
   private lineEdit: { id: string; index: number; pts: [number, number, number][]; stamp: boolean; leader: boolean } | null = null;
   /** Called when a map line's fit points have been moved (plan metres) or a line is picked or put down. */
   /** A leader waiting for its next press to add or remove an arrow, and the call that says it was used. */
@@ -124,13 +141,22 @@ export class CaveView {
   /** A leader's moved points and its style (where its arrows are fastened), saved as one edit. */
   onLeaderEdited: (id: string, points: [number, number][], style: string) => void = () => {};
   onLineEdited: (id: string, points: [number, number][], widths: number[] | null) => void = () => {};
-  onSelectLine: (id: string, additive?: boolean) => void = () => {};
+  /** A line clicked: `true` toggles it (a phone tap), `add`/`remove` change the selection (a desktop click / Shift-click), else it alone is selected (`''` clears). */
+  onSelectLine: (id: string, how?: boolean | 'add' | 'remove') => void = () => {};
   /** The lines under the last press that selected, topmost first (see `takePressStack`). */
+  /** A touch screen: a press adds to the line selection (or takes a line out) and only a press on nothing clears it. */
+  appendSelect = false;
+  /** Desktop, as in CAD programs: a click adds what is under it to the selection, Shift-click takes it out, a click on nothing keeps it (Escape clears). */
+  cadSelect = false;
+  /** The selection change a press waits to make until the finger lifts without having moved. */
+  private tapPending: { id: string; x: number; y: number } | null = null;
   private pressStack: ProfileSketch3d[] = [];
   /** Called on a right click on a map line: where, which line, and the ids of the map lines of its kind. */
   onLineMenu: (x: number, y: number, id: string, similar: string[], editWords: (() => void) | null) => void = () => {};
   /** A right click on a station (nothing drawn under the pointer). */
   onStationMenu: (x: number, y: number, id: string, label: string) => void = () => {};
+  /** A finger held still on a line or a station (phone): which one. The phone shows its settings again. */
+  onHold: (kind: 'line' | 'station', id: string) => void = () => {};
   /** A right click on empty space. */
   onViewMenu: (x: number, y: number) => void = () => {};
   /** Called when a right click (not a right drag, which pans) asks to end the running command. */
@@ -189,9 +215,9 @@ export class CaveView {
   }
   /** Where this pointer is on the plan, in the map's metres: told to the others when sharing. */
   onCursor: (x: number, y: number) => void = () => {};
-  private remoteCursors: { x: number; y: number; name: string; color: string }[] = [];
+  private remoteCursors: { x: number; y: number; name: string; color: string; avatar?: string | null }[] = [];
   /** Other people's pointers on the plan. */
-  setRemoteCursors(list: { x: number; y: number; name: string; color: string }[]) {
+  setRemoteCursors(list: { x: number; y: number; name: string; color: string; avatar?: string | null }[]) {
     this.remoteCursors = list;
     this.requestRender();
   }
@@ -233,6 +259,7 @@ export class CaveView {
     this.ortho.up.set(0, 0, 1);
     this.persp.position.copy(viewDirection(HOME_DIR).multiplyScalar(50));
     this.scene.add(this.content);
+    this.scene.add(this.gridGroup);
     this.scene.add(this.surfaceGroup);
     this.scene.add(this.captureGroup);
     this.scene.add(this.captureWallGroup);
@@ -323,6 +350,14 @@ export class CaveView {
       if (e.pointerType === 'pen') this.guard.pen(e);
     };
     canvas.addEventListener('pointerup', lift);
+    canvas.addEventListener('pointerup', (e) => {
+      const t = this.tapPending;
+      this.tapPending = null;
+      if (!t || Math.hypot(e.clientX - t.x, e.clientY - t.y) > 10) return;
+      // a tap on a station or leg is for picking it, not for clearing what is selected
+      if (!t.id && (this.stationsAt(e.clientX, e.clientY).length || this.shotsAt(e.clientX, e.clientY).length || this.scansAt(e.clientX, e.clientY).length)) return;
+      this.onSelectLine(t.id, !!t.id);
+    });
     canvas.addEventListener('pointercancel', (e) => {
       lift(e);
       if (e.pointerType === 'touch' && this.liveLine) {
@@ -331,6 +366,37 @@ export class CaveView {
         this.requestRender();
       }
     });
+    // A finger held still (about half a second) on a line or a station: its settings show again (the phone has no right click).
+    let hold: { id: number; x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
+    const endHold = () => {
+      if (hold) clearTimeout(hold.timer);
+      hold = null;
+    };
+    canvas.addEventListener('pointerdown', (e) => {
+      endHold();
+      if (e.pointerType !== 'touch' || this.guard.ignored(e) || this.fingers.size !== 1) return;
+      if (this.drawTool || this.eraserArmed || this.copyOn || this.pasteOn) return;
+      const at = { x: e.clientX, y: e.clientY };
+      hold = {
+        id: e.pointerId,
+        ...at,
+        timer: setTimeout(() => {
+          hold = null;
+          const rect = canvas.getBoundingClientRect();
+          const k = this.lineAt(at.x - rect.left, at.y - rect.top);
+          if (k) this.onHold('line', k.id);
+          else {
+            const st = this.pickStation(at.x, at.y);
+            if (st) this.onHold('station', st.id);
+          }
+        }, 500),
+      };
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (hold && e.pointerId === hold.id && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 8) endHold();
+    });
+    canvas.addEventListener('pointerup', endHold);
+    canvas.addEventListener('pointercancel', endHold);
     // A right click ends the running command; a right drag still pans.
     canvas.addEventListener('pointerdown', (e) => {
       if (e.button === 2) this.rightDown = { x: e.clientX, y: e.clientY };
@@ -534,6 +600,16 @@ export class CaveView {
       }
       const edit = this.lineEdit;
       if (edit) {
+        const from = this.lineEditFrom;
+        this.lineEditFrom = null;
+        if (this.appendSelect && from && Math.hypot(e.clientX - from.x, e.clientY - from.y) <= 10) {
+          // a tap on the object's handle, not a drag: nothing moved, so nothing is saved; the tap takes it out of the selection
+          this.lineEdit = null;
+          this.controls.enabled = true;
+          this.onSelectLine(edit.id, true);
+          this.requestRender();
+          return;
+        }
         this.lineEdit = null;
         clearPick();
         this.controls.enabled = true;
@@ -858,7 +934,7 @@ export class CaveView {
    * at height `z`. Drawn before the lines and without depth, so the passage never hides it and the
    * survey is drawn over it.
    */
-  setScans(list: { key: string; url: string; matrix: number[]; z: number; opacity: number; trim?: [number, number][] | null; warp?: Warp | null; plane?: [number, number, number] | null; height?: ((x: number, y: number) => number) | null; order?: number }[]) {
+  setScans(list: { key: string; url: string; matrix: number[]; z: number; opacity: number; trim?: [number, number][] | null; warp?: Warp | null; plane?: [number, number, number] | null; height?: ((x: number, y: number) => number) | null; order?: number; ref?: string; selected?: boolean }[]) {
     const keep = new Set(list.map((l) => l.key));
     for (const [key, s] of this.scans) {
       if (!keep.has(key)) this.removeScan(key, s);
@@ -924,6 +1000,7 @@ export class CaveView {
         const mesh = new THREE.Mesh(geo, mat);
         mesh.userData.box = box;
         mesh.userData.flat = geo;
+        mesh.userData.trim = item.trim && item.trim.length >= 3 ? item.trim : null;
         mesh.matrixAutoUpdate = false;
         mesh.renderOrder = item.order ?? -10; // the surface photo asks to be lower still, under every scan
         mesh.frustumCulled = false;
@@ -936,7 +1013,10 @@ export class CaveView {
     this.requestRender();
   }
 
-  private placeScan(mesh: THREE.Mesh, item: { matrix: number[]; z: number; opacity: number; warp?: Warp | null; plane?: [number, number, number] | null; height?: ((x: number, y: number) => number) | null }) {
+  private placeScan(mesh: THREE.Mesh, item: { matrix: number[]; z: number; opacity: number; warp?: Warp | null; plane?: [number, number, number] | null; height?: ((x: number, y: number) => number) | null; ref?: string; selected?: boolean }) {
+    // which scan it is (for a click to pick it), and a picked one tinted in the accent colour (it follows any warp)
+    mesh.userData.ref = item.ref ?? '';
+    (mesh.material as THREE.MeshBasicMaterial).color.copy(item.selected ? this.theme.accent : new THREE.Color(0xffffff));
     const m = item.matrix;
     const flat = mesh.userData.flat as THREE.BufferGeometry;
     // The scan lies in the plane z = a + b x + c y through its stations (flat at `z` when it has no plane).
@@ -1292,6 +1372,32 @@ export class CaveView {
     return commit([pick.p[0], pick.p[1], pick.z ?? this.controls.target.z]);
   }
 
+  /**
+   * The scans under a screen point (their `ref`s as given to `setScans`), for a click to pick one. A trimmed scan
+   * counts only inside its outline.
+   */
+  scansAt(clientX: number, clientY: number): string[] {
+    const rect = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const out: string[] = [];
+    for (const { mesh } of this.scans.values()) {
+      const ref = mesh.userData.ref as string;
+      if (!ref || !mesh.visible || out.includes(ref)) continue;
+      for (const hit of ray.intersectObject(mesh, false)) {
+        const trim = mesh.userData.trim as [number, number][] | null;
+        if (!trim) { out.push(ref); break; }
+        const box = mesh.userData.box as { x0: number; y0: number; w: number; h: number };
+        if (!hit.uv) continue;
+        const px = box.x0 + hit.uv.x * box.w;
+        const py = box.y0 + (1 - hit.uv.y) * box.h;
+        if (insideOutline(trim, px, py)) { out.push(ref); break; }
+      }
+    }
+    return out;
+  }
+
   /** The plan position (east, north) under a screen point, on the level of what the camera looks at. */
   private planPoint(clientX: number, clientY: number): [number, number] | null {
     const rect = this.canvas.getBoundingClientRect();
@@ -1514,6 +1620,7 @@ export class CaveView {
   /** A press in the Top or Bottom view with no tool: pick up a fit point of the selected map line, or select the line there. */
   private pressLine(e: PointerEvent) {
     this.pressStack = [];
+    this.tapPending = null;
     // Selecting a line works from any angle (its settings are edited in the ribbon); only moving its fit points needs the top view.
     if (this.drawTool || e.button !== 0 || this.fingers.size > 1) return;
     const rect = this.canvas.getBoundingClientRect();
@@ -1545,7 +1652,8 @@ export class CaveView {
       return;
     }
     const additive = e.shiftKey || e.metaKey || e.ctrlKey; // adds to the selection or takes out of it
-    const sel = additive ? undefined : this.displayMapLines().find((k) => k.id === this.selectedLine);
+    // with several lines selected a tap on one of them takes it out (it does not pick up its handles)
+    const sel = additive || (this.appendSelect && this.selectedSet.size > 1) ? undefined : this.displayMapLines().find((k) => k.id === this.selectedLine);
     const pending = this.arrowOp();
     if (sel && sel.kind === 'callout' && pending.id === sel.id && pending.op && this.canDrawHere) {
       const pick = this.pickPoint(e, sel.id);
@@ -1567,6 +1675,7 @@ export class CaveView {
         this.controls.enabled = false;
         this.canvas.setPointerCapture(e.pointerId);
         this.lineEdit = { id: sel.id, index: i, pts: sel.points.map((p) => [...p] as [number, number, number]), stamp: isStampKind(sel.kind), leader: sel.kind === 'callout' };
+        this.lineEditFrom = { x: e.clientX, y: e.clientY };
         return;
       }
     }
@@ -1588,9 +1697,25 @@ export class CaveView {
     }
     const stack = this.linesAt(x, y);
     const k = stack[0];
+    if (this.cadSelect) {
+      // the line under the press joins the selection (Shift takes it out); the stack tells the click a line was hit
+      this.pressStack = k ? [k] : [];
+      if (k) this.onSelectLine(k.id, e.shiftKey ? 'remove' : 'add');
+      return;
+    }
+    const append = !additive && this.appendSelect;
     if (k) {
-      this.pressStack = additive ? [] : stack;
+      this.pressStack = additive || append ? [] : stack;
+      if (append) {
+        // a tap adds the line (or takes it out): decided when the finger lifts, so a pan changes nothing
+        this.tapPending = { id: k.id, x: e.clientX, y: e.clientY };
+        return;
+      }
       this.onSelectLine(k.id, additive);
+      return;
+    }
+    if (append) {
+      this.tapPending = { id: '', x: e.clientX, y: e.clientY }; // a tap on nothing clears the selection
       return;
     }
     if (!additive && [...this.selectedSet].some((id) => this.hasMapLine(id))) this.onSelectLine('');
@@ -1932,6 +2057,29 @@ export class CaveView {
     return out.sort((a, b) => a.d - b.d);
   }
 
+  /** Every LRUD dimension within `radius` pixels of a screen point, nearest first (it counts 1.5 px farther, like a splay). */
+  lrudAt(clientX: number, clientY: number, radius = 7): { station: string; side: string; from: [number, number, number]; to: [number, number, number]; d: number }[] {
+    const s = this.data;
+    if (!s?.lrud) return [];
+    const rect = this.canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    const out: { station: string; side: string; from: [number, number, number]; to: [number, number, number]; d: number }[] = [];
+    for (const t of s.lrud) {
+      const p = this.project(t.from);
+      const q = this.project(t.to);
+      if (!p || !q) continue;
+      const dx = q[0] - p[0];
+      const dy = q[1] - p[1];
+      const len2 = dx * dx + dy * dy;
+      if (len2 < 4) continue; // seen end on (an up or down tick from above): nothing to click
+      const k = Math.max(0, Math.min(1, ((x - p[0]) * dx + (y - p[1]) * dy) / len2));
+      const d = Math.hypot(x - (p[0] + k * dx), y - (p[1] + k * dy)) + 1.5;
+      if (d <= radius) out.push({ station: t.station, side: t.side, from: t.from, to: t.to, d });
+    }
+    return out.sort((a, b) => a.d - b.d);
+  }
+
   /** Every station within `radius` pixels of a screen point, nearest first (stations of two levels can sit on one spot in plan). */
   stationsAt(clientX: number, clientY: number, radius = 14): { id: string; label: string; at: [number, number, number]; d: number }[] {
     const s = this.data;
@@ -1952,6 +2100,13 @@ export class CaveView {
   /** The station (id) to ring on the map, e.g. the one the Cross Section panel shows. */
   setSelected(id: string) {
     this.selected = id;
+    this.requestRender();
+  }
+
+  /** All the stations and the legs and splays (shot ids) picked, to light up together. */
+  setPicked(stations: string[], shots: string[]) {
+    this.pickedStations = new Set(stations);
+    this.pickedShots = new Set(shots);
     this.requestRender();
   }
 
@@ -2145,12 +2300,116 @@ export class CaveView {
     return true;
   }
 
+  /**
+   * Draws a grid of `spec` squares on the ground under the cave (at its lowest station), one heavy line every
+   * `majorM`; `null` takes it away. It is fixed in the world. A cave too big for the fine lines to be drawn
+   * (over `GRID_MAX_LINES` a side) gets only the heavy ones, and none if even those would be too many.
+   */
+  setGrid(spec: { minorM: number; majorM: number } | null, opacity = 0.3, origin: [number, number] | null = null) {
+    this.gridSpec = spec;
+    this.gridOpacity = opacity;
+    this.gridOrigin = origin;
+    this.rebuildGrid();
+    this.requestRender();
+  }
+
+  /** Forgets the built grid so the next frame draws it afresh (the spec, strength or cave changed). */
+  private rebuildGrid() {
+    this.gridBuilt = null;
+    this.clearGrid();
+  }
+
+  private clearGrid() {
+    for (const o of [...this.gridGroup.children]) {
+      this.gridGroup.remove(o);
+      (o as THREE.LineSegments).geometry.dispose();
+      ((o as THREE.LineSegments).material as THREE.Material).dispose();
+    }
+  }
+
+  /** How far from the view's centre the ground can be seen, in metres (generous: a tilted view sees further). */
+  private visibleRadius(): number {
+    if (this.camera === this.ortho) return (Math.max(this.ortho.right - this.ortho.left, this.ortho.top - this.ortho.bottom) / 2 / this.ortho.zoom) * 1.6;
+    const dist = this.persp.position.distanceTo(this.controls.target);
+    return dist * Math.tan((FOV * Math.PI) / 360) * Math.max(1, this.width / this.height) * 2.2;
+  }
+
+  /**
+   * Keeps the ground grid under whatever is in view, so it has no edge: it is drawn over a window several times the
+   * visible area and drawn again only when the view moves near the window's edge or zooms a long way. The squares
+   * stay the same size at every zoom; when even the heavy lines would be too many to read (zoomed far out) none show.
+   */
+  private ensureGrid() {
+    const spec = this.gridSpec;
+    if (!spec) return;
+    const t = this.controls.target;
+    const R = Math.max(5, this.visibleRadius());
+    const g = this.gridBuilt;
+    const MAX_LINES = 300;
+    // the squares drawn for a window of half-width `h`: the fine ones while there are not too many, else only the heavy ones, else none
+    const stepFor = (h: number) => ((2 * h) / spec.minorM <= MAX_LINES ? spec.minorM : (2 * h) / spec.majorM <= MAX_LINES ? spec.majorM : 0);
+    // drawn again when the view nears the window's edge, outgrows it, zooms far in, or could now show finer lines than were drawn (zoomed back in)
+    if (g && R <= g.half / 1.5 && R >= g.half / 12 && Math.max(Math.abs(t.x - g.cx), Math.abs(t.y - g.cy)) + R <= g.half && stepFor(g.half) === g.step && stepFor(R * 3) === g.step) return;
+    this.clearGrid();
+    const half = R * 3;
+    const first = this.data?.stations[0]?.at;
+    const [gx, gy] = this.gridOrigin ?? (first ? [first[0], first[1]] : [0, 0]);
+    const cx = gx + Math.round((t.x - gx) / spec.majorM) * spec.majorM;
+    const cy = gy + Math.round((t.y - gy) / spec.majorM) * spec.majorM;
+    const step = stepFor(half);
+    this.gridBuilt = { cx, cy, half, step };
+    if (!step) return;
+    const x0 = cx - half, x1 = cx + half, y0 = cy - half, y1 = cy + half;
+    const z = this.data?.bounds?.[2] ?? 0;
+    const fine: number[] = [];
+    const heavy: number[] = [];
+    const add = (at: number, horizontal: boolean) => {
+      const k = (at - (horizontal ? gy : gx)) / spec.majorM;
+      const out = Math.abs(k - Math.round(k)) < 1e-6 ? heavy : fine;
+      if (horizontal) out.push(x0, at, z, x1, at, z);
+      else out.push(at, y0, z, at, y1, z);
+    };
+    for (let i = Math.ceil((x0 - gx) / step); gx + i * step <= x1; i++) add(gx + i * step, false);
+    for (let i = Math.ceil((y0 - gy) / step); gy + i * step <= y1; i++) add(gy + i * step, true);
+    // thin dark lines on a light page read much weaker than light lines on a dark one: lift them in light mode
+    const bg = this.theme.bg;
+    const lift = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b > 0.5 ? 1.8 : 1;
+    for (const [pts, opacity] of [[fine, Math.min(1, this.gridOpacity * 0.35 * 1.4 * lift)], [heavy, Math.min(1, this.gridOpacity * 1.1 * lift)]] as [number[], number][]) {
+      if (!pts.length) continue;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      const mat = new THREE.LineBasicMaterial({ color: this.theme.text, transparent: true, opacity, depthWrite: false });
+      mat.userData.opacity = opacity; // the full strength, seen from straight above (fadeGrid scales it)
+      const lines = new THREE.LineSegments(geo, mat);
+      lines.renderOrder = -1;
+      lines.frustumCulled = false;
+      this.gridGroup.add(lines);
+    }
+  }
+
+  /**
+   * The grid is a plan grid: seen from straight above it reads as squares, tilted it swings round with the view and
+   * only distracts. Full strength within `GRID_FADE_FROM` degrees of looking straight down, gone by `GRID_FADE_TO`.
+   */
+  private fadeGrid() {
+    const dir = this.camera.getWorldDirection(new THREE.Vector3());
+    const tilt = (Math.acos(Math.min(1, Math.abs(dir.z))) * 180) / Math.PI;
+    const k = Math.max(0, Math.min(1, (GRID_FADE_TO - tilt) / (GRID_FADE_TO - GRID_FADE_FROM)));
+    const f = k * k * (3 - 2 * k); // smoothstep: no sudden edge as the view tips
+    this.gridGroup.visible = f > 0.01;
+    for (const o of this.gridGroup.children) {
+      const m = (o as THREE.LineSegments).material as THREE.LineBasicMaterial;
+      m.opacity = (m.userData.opacity ?? m.opacity) * f;
+    }
+  }
+
   setScene(scene: Scene | null, refit = true) {
     // A cave that starts with no survey keeps its survey framed while it is typed in, until the person moves
     // the view themself; otherwise a new cave grows off-screen.
     if (refit) this.autoFit = (scene?.stations.length ?? 0) < 2; // a cave opened: only an empty one is framed as it grows
     else if ((this.data?.stations.length ?? 0) < 2 && (scene?.stations.length ?? 0) < 2) this.autoFit = true;
     this.data = scene;
+    this.rebuildGrid();
     this.shadedFrom.set(0, 0, 1); // a fresh scene is shaded for the view from above
     this.shadedPersp = false;
     if (!refit || this.camera === this.persp) this.reshade();
@@ -2165,6 +2424,7 @@ export class CaveView {
     this.theme = readTheme();
     this.renderer.setClearColor(this.theme.bg);
     this.rebuild();
+    this.rebuildGrid(); // the grid takes the new text colour too (it kept the old one, invisible on the other theme)
   }
 
   private rebuild() {
@@ -2224,6 +2484,8 @@ export class CaveView {
       lines(sh.walls_over, 'passage-wall');
       lines(sh.walls_under, 'passage-wall', true);
     }
+    // each station's measured LRUD dimensions: light and dashed like the walls they are read from
+    lines((s.lrud ?? []).map((t) => [...t.from, ...t.to]), 'lrud');
     lines(legs('tie'), 'tie');
     lines(legs('closure'), 'closure');
 
@@ -2262,6 +2524,8 @@ export class CaveView {
   }
 
   private render() {
+    this.ensureGrid();
+    this.fadeGrid();
     // A lamp on the camera lights whatever you are looking at, from any angle.
     this.headlamp.position.copy(this.camera.position);
     this.headlamp.target.position.copy(this.controls.target);
@@ -2275,6 +2539,61 @@ export class CaveView {
     const v = new THREE.Vector3(p[0], p[1], p[2]).project(this.camera);
     if (v.z > 1 || v.z < -1) return null;
     return [(v.x * 0.5 + 0.5) * this.width, (-v.y * 0.5 + 0.5) * this.height];
+  }
+
+  /**
+   * Station labels that do not run into each other: placed nearest the camera first (a picked station before all),
+   * each tried above-right, above-left, below-right and below-left of its marker, and left out where every spot is
+   * taken. A label farther away is dimmer, so the near passage reads first in a 3D view.
+   */
+  private drawStationLabels(g: CanvasRenderingContext2D, s: Scene, colour: string, loopNotes: boolean) {
+    const v = new THREE.Vector3();
+    const lit = new Set([this.selected, ...this.pickedStations]);
+    const items: { label: string; x: number; y: number; depth: number; first: boolean }[] = [];
+    for (const st of s.stations) {
+      if (!st.label) continue;
+      v.set(st.at[0], st.at[1], st.at[2]).project(this.camera);
+      if (v.z > 1 || v.z < -1) continue;
+      const x = (v.x * 0.5 + 0.5) * this.width;
+      const y = (-v.y * 0.5 + 0.5) * this.height;
+      if (x < -20 || y < -20 || x > this.width + 20 || y > this.height + 20) continue;
+      items.push({ label: st.label, x, y, depth: v.z, first: lit.has(st.id) });
+    }
+    if (!items.length) return;
+    items.sort((a, b) => Number(b.first) - Number(a.first) || a.depth - b.depth);
+    const near = Math.min(...items.map((i) => i.depth));
+    const far = Math.max(...items.map((i) => i.depth));
+    const span = far - near;
+    const h = 11; // a label's height at the overlay's font
+    const pad = 1;
+    const taken: [number, number, number, number][] = [];
+    const free = (x0: number, y0: number, x1: number, y1: number) => taken.every(([a, b, c, d]) => x1 + pad <= a || x0 - pad >= c || y1 + pad <= b || y0 - pad >= d);
+    // every station's own marker counts as taken, so a label never sits on another station
+    for (const it of items) taken.push([it.x - 4, it.y - 4, it.x + 4, it.y + 4]);
+    // a loop's ring and its "loop 2.99% off" note (drawn later, in the same spot) are kept clear too
+    for (const k of s.closures) {
+      const p = this.project(k.at);
+      if (!p) continue;
+      taken.push([p[0] - 8, p[1] - 8, p[0] + 8, p[1] + 8]);
+      if (loopNotes && k.percent !== null) taken.push([p[0] + 10, p[1] + 4 - h, p[0] + 10 + g.measureText(`loop ${k.percent.toFixed(2)}% off`).width, p[1] + 4]);
+    }
+    g.fillStyle = colour;
+    for (const it of items) {
+      const w = g.measureText(it.label).width;
+      const spots: [number, number][] = [
+        [it.x + 6, it.y - 5],
+        [it.x - 6 - w, it.y - 5],
+        [it.x + 6, it.y + 5 + h],
+        [it.x - 6 - w, it.y + 5 + h],
+      ];
+      const at = spots.find(([x, y]) => free(x, y - h, x + w, y));
+      if (!at) continue;
+      taken.push([at[0], at[1] - h, at[0] + w, at[1]]);
+      // perspective depth bunches up far away: dim by rank in the span, from full near to about half far
+      g.globalAlpha = it.first || span < 1e-9 ? 1 : 1 - 0.5 * ((it.depth - near) / span);
+      g.fillText(it.label, at[0], at[1]);
+    }
+    g.globalAlpha = 1;
   }
 
   /** Labels, loop-closure rings and the scale bar, drawn flat over the 3D picture. */
@@ -2334,13 +2653,7 @@ export class CaveView {
       g.strokeStyle = st.benchmark ? `#${this.theme.accent.getHexString()}` : this.elevationColors ? `#${elevationColor((st.at[2] - zmin) / zspan).getHexString()}` : css.text;
       drawStationMarker(g, p[0], p[1], st.benchmark, 5);
     }
-    if (pxPerM > 3 && this.showLabels) {
-      g.fillStyle = css.muted;
-      for (const st of s.stations) {
-        const p = this.project(st.at);
-        if (p && p[0] > -20 && p[1] > -20 && p[0] < this.width + 20 && p[1] < this.height + 20) g.fillText(st.label, p[0] + 6, p[1] - 5);
-      }
-    }
+    if (pxPerM > 3 && this.showLabels) this.drawStationLabels(g, s, css.muted, pxPerM > 1.2);
     const seen = this.verticalDrawingVisibility;
     if (this.showProfileSketches && seen > 0) {
       g.save();
@@ -2352,7 +2665,7 @@ export class CaveView {
     this.drawCopy(g);
     for (const r of this.remoteCursors) {
       const q = this.project([r.x, r.y, this.controls.target.z]);
-      if (q) drawCursor(g, q[0], q[1], r.name, r.color);
+      if (q) drawCursor(g, q[0], q[1], r.name, r.color, r.avatar);
     }
     const editing = this.displayMapLines().find((k) => k.id === this.selectedLine);
     if (editing) {
@@ -2445,9 +2758,10 @@ export class CaveView {
       g.globalAlpha = 1;
     }
     // the picked leg or splay: a bright line in the theme's highlight colour along it
-    if (this.selectedShot) {
-      const leg = s.legs.find((l) => l.shot === this.selectedShot);
-      const si = leg ? -1 : s.splay_shots.indexOf(this.selectedShot);
+    for (const shotId of new Set([this.selectedShot, ...this.pickedShots])) {
+      if (!shotId) continue;
+      const leg = s.legs.find((l) => l.shot === shotId);
+      const si = leg ? -1 : s.splay_shots.indexOf(shotId);
       const ends: [[number, number, number], [number, number, number]] | null = leg ? [leg.from, leg.to] : si >= 0 ? [[s.splays[si][0], s.splays[si][1], s.splays[si][2]], [s.splays[si][3], s.splays[si][4], s.splays[si][5]]] : null;
       const a = ends && this.project(ends[0]);
       const b = ends && this.project(ends[1]);
@@ -2466,9 +2780,29 @@ export class CaveView {
         g.stroke();
       }
     }
-    const chosen = this.selected ? s.stations.find((st) => st.id === this.selected) : undefined;
-    const cp = chosen ? this.project(chosen.at) : null;
-    if (cp) {
+    // a picked station's LRUD dimensions glow with it: they are what its Station tab edits
+    const litLrud = new Set([this.selected, ...this.pickedStations]);
+    for (const t of s.lrud ?? []) {
+      if (!litLrud.has(t.station)) continue;
+      const a = this.project(t.from);
+      const b = this.project(t.to);
+      if (!a || !b) continue;
+      g.lineCap = 'round';
+      g.strokeStyle = `#${this.theme.accent.getHexString()}`;
+      g.globalAlpha = 0.3;
+      g.lineWidth = 7;
+      g.beginPath();
+      g.moveTo(a[0], a[1]);
+      g.lineTo(b[0], b[1]);
+      g.stroke();
+      g.globalAlpha = 1;
+      g.lineWidth = 2;
+      g.stroke();
+    }
+    for (const stationId of new Set([this.selected, ...this.pickedStations])) {
+      const chosen = stationId ? s.stations.find((st) => st.id === stationId) : undefined;
+      const cp = chosen ? this.project(chosen.at) : null;
+      if (!cp) continue;
       // the picked station: a filled halo and ring in the theme's highlight colour
       const hi = `#${this.theme.accent.getHexString()}`;
       g.fillStyle = hi;
@@ -2523,4 +2857,15 @@ export class CaveView {
     this.controls.dispose();
     this.renderer.dispose();
   }
+}
+
+/** Whether a point is inside a closed outline (even-odd). */
+function insideOutline(poly: [number, number][], x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 }

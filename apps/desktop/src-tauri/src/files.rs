@@ -1,5 +1,5 @@
-//! Reading a scans folder from disk: what is in it, one page's bytes, and the one rule that keeps a
-//! request inside the folder the person chose.
+//! A scans folder on disk: what is in it, one page's bytes, writing a page into it (never replacing
+//! anything), and the one rule that keeps a request inside the folder the person chose.
 
 use serde::Serialize;
 use std::fs;
@@ -91,6 +91,107 @@ pub fn read(root: &Path, rel: &str) -> io::Result<Vec<u8>> {
     fs::read(path)
 }
 
+/// Most other names tried for one page before giving up (`name (2).jpg` … `name (1000).jpg`).
+const MAX_TRIES: u32 = 1000;
+
+/// `name (n).ext` (or `name (n)` with no extension).
+fn numbered(name: &str, n: u32) -> String {
+    match name.rfind('.') {
+        Some(dot) if dot > 0 => format!("{} ({n}){}", &name[..dot], &name[dot..]),
+        _ => format!("{name} ({n})"),
+    }
+}
+
+/// True when `path` is a plain file (not a link) holding exactly `bytes`.
+fn same_bytes(path: &Path, bytes: &[u8]) -> io::Result<bool> {
+    let meta = fs::symlink_metadata(path)?;
+    Ok(meta.is_file() && meta.len() == bytes.len() as u64 && fs::read(path)? == bytes)
+}
+
+/// Puts the finished temporary file at `target` without ever replacing anything there. `false` when
+/// something is already at `target`.
+fn place(temp: &Path, target: &Path) -> io::Result<bool> {
+    match fs::hard_link(temp, target) {
+        Ok(()) => {
+            fs::remove_file(temp)?; // our own temporary name; the page is at `target`
+            Ok(true)
+        }
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+        // a drive that cannot link (FAT, some network shares): rename, but only onto nothing
+        Err(_) if fs::symlink_metadata(target).is_ok() => Ok(false),
+        Err(_) => fs::rename(temp, target).map(|()| true),
+    }
+}
+
+/// Writes a page into the scans folder `root` at `rel` and gives back the path it went to (from the
+/// folder, with `/`). Nothing is ever replaced or deleted: a page already there with the same bytes
+/// is left as it is (nothing written), and a different file at that name sends the page to
+/// `name (2).ext`, `name (3).ext`, … instead. Missing folders inside `root` are made, but `root`
+/// itself must exist (a drive that is not plugged in is never recreated on this disk), and no folder
+/// on the way may be a link, so a page can never land outside `root`. The bytes go in through a
+/// hidden `.part` file, so a crash never leaves half a page under the real name.
+pub fn write(root: &Path, rel: &str, bytes: &[u8]) -> io::Result<String> {
+    let outside = || io::Error::other("that path is outside the scans folder");
+    safe_join(root, rel).ok_or_else(outside)?;
+    if !wanted(rel) {
+        return Err(io::Error::other("that is not a scan"));
+    }
+    let parts: Vec<&str> = rel.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
+    let (name, dirs) = parts.split_last().ok_or_else(outside)?;
+    if name.starts_with('.') {
+        return Err(io::Error::other("a page's name cannot start with a dot"));
+    }
+    if !fs::metadata(root)?.is_dir() {
+        return Err(io::Error::other("the scans folder is not there"));
+    }
+    let mut dir = root.to_path_buf();
+    for part in dirs {
+        dir.push(part);
+        match fs::symlink_metadata(&dir) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => return Err(io::Error::other(format!("{part} is not a plain folder"))),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => fs::create_dir(&dir)?,
+            Err(e) => return Err(e),
+        }
+    }
+    let prefix: String = dirs.iter().map(|d| format!("{d}/")).collect();
+    let temp = dir.join(format!(".{name}.{}.part", std::process::id()));
+    let mut wrote = false;
+    for n in 1..=MAX_TRIES {
+        let file = if n == 1 {
+            name.to_string()
+        } else {
+            numbered(name, n)
+        };
+        let target = dir.join(&file);
+        if fs::symlink_metadata(&target).is_ok() {
+            if same_bytes(&target, bytes)? {
+                if wrote {
+                    let _ = fs::remove_file(&temp);
+                }
+                return Ok(format!("{prefix}{file}"));
+            }
+            continue;
+        }
+        if !wrote {
+            fs::write(&temp, bytes)?;
+            wrote = true;
+        }
+        match place(&temp, &target) {
+            Ok(true) => return Ok(format!("{prefix}{file}")),
+            Ok(false) => continue, // something appeared there meanwhile: look again at the next name
+            Err(e) => {
+                let _ = fs::remove_file(&temp);
+                return Err(e);
+            }
+        }
+    }
+    if wrote {
+        let _ = fs::remove_file(&temp);
+    }
+    Err(io::Error::other("too many pages with that name"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,5 +261,127 @@ mod tests {
         assert!(read(&root, "../outside.png").is_err(), "outside the folder");
         assert!(read(&root, "missing.png").is_err());
         let _ = fs::remove_dir_all(root);
+    }
+
+    /// Every name in a folder, hidden ones too.
+    fn names(dir: &Path) -> Vec<String> {
+        let mut out: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn writes_a_page_making_its_folders_and_leaves_no_part_file() {
+        let root = tree("write");
+        assert_eq!(
+            write(&root, "Trip 3/Day 1/p1.jpg", b"one").unwrap(),
+            "Trip 3/Day 1/p1.jpg"
+        );
+        assert_eq!(fs::read(root.join("Trip 3/Day 1/p1.jpg")).unwrap(), b"one");
+        assert_eq!(names(&root.join("Trip 3/Day 1")), ["p1.jpg"]);
+        assert_eq!(
+            write(&root, "a\\b.png", b"x").unwrap(),
+            "a/b.png",
+            "backslashes become slashes"
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_same_page_again_writes_nothing() {
+        let root = tree("same");
+        assert_eq!(
+            write(&root, "2024 Scans/p2.png", b"22").unwrap(),
+            "2024 Scans/p2.png"
+        );
+        assert_eq!(names(&root.join("2024 Scans")), ["Team A", "p2.png"]);
+        assert_eq!(fs::read(root.join("2024 Scans/p2.png")).unwrap(), b"22");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_different_file_at_the_name_is_never_replaced() {
+        let root = tree("collide");
+        assert_eq!(write(&root, "cover.JPG", b"new").unwrap(), "cover (2).JPG");
+        assert_eq!(fs::read(root.join("cover.JPG")).unwrap(), b"jpg", "kept");
+        assert_eq!(fs::read(root.join("cover (2).JPG")).unwrap(), b"new");
+        assert_eq!(
+            write(&root, "cover.JPG", b"newer").unwrap(),
+            "cover (3).JPG"
+        );
+        // adding the second one again finds it where it went: nothing new
+        assert_eq!(write(&root, "cover.JPG", b"new").unwrap(), "cover (2).JPG");
+        assert_eq!(
+            names(&root)
+                .into_iter()
+                .filter(|n| n.starts_with("cover"))
+                .collect::<Vec<_>>(),
+            ["cover (2).JPG", "cover (3).JPG", "cover.JPG"]
+        );
+        assert!(!names(&root).iter().any(|n| n.ends_with(".part")));
+        assert_eq!(numbered("scan", 2), "scan (2)");
+        assert_eq!(numbered("a.b.png", 4), "a.b (4).png");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_folder_at_the_page_name_is_left_alone() {
+        let root = tree("dir");
+        fs::create_dir_all(root.join("p.png")).unwrap();
+        assert_eq!(write(&root, "p.png", b"x").unwrap(), "p (2).png");
+        assert!(root.join("p.png").is_dir());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn refuses_what_is_not_a_page_inside_the_folder() {
+        let root = tree("refuse");
+        for bad in [
+            "../out.png",
+            "a/../../out.png",
+            "/etc/x.png",
+            "C:/x.png",
+            "a/./b.png",
+            "notes.txt",
+            "",
+            ".hidden.png",
+            "a/.p.png",
+        ] {
+            assert!(write(&root, bad, b"x").is_err(), "{bad}");
+        }
+        assert!(
+            write(&root.join("not here"), "p.png", b"x").is_err(),
+            "the folder must exist"
+        );
+        assert!(!root.join("not here").exists(), "and is never made");
+        assert!(!root.parent().unwrap().join("out.png").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn never_writes_through_a_link_out_of_the_folder() {
+        use std::os::unix::fs::symlink;
+        let root = tree("link");
+        let away = std::env::temp_dir().join(format!("cavecad-files-away-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&away);
+        fs::create_dir_all(&away).unwrap();
+        fs::write(away.join("p.png"), b"theirs").unwrap();
+        symlink(&away, root.join("elsewhere")).unwrap();
+        assert!(write(&root, "elsewhere/p.png", b"x").is_err());
+        assert!(write(&root, "elsewhere/new/q.png", b"x").is_err());
+        assert_eq!(names(&away), ["p.png"], "nothing landed outside");
+        // a link at the page's own name is not followed: the page goes beside it
+        symlink(away.join("p.png"), root.join("linked.png")).unwrap();
+        assert_eq!(
+            write(&root, "linked.png", b"theirs").unwrap(),
+            "linked (2).png"
+        );
+        assert_eq!(fs::read(away.join("p.png")).unwrap(), b"theirs");
+        let _ = fs::remove_dir_all(root);
+        let _ = fs::remove_dir_all(away);
     }
 }

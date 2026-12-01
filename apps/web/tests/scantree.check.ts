@@ -1,4 +1,4 @@
-import { isDerived, countDone, filesUnder, foldersOf, scanKind, treeRows, withoutComplete } from '../src/lib/scan-tree.ts';
+import { isDerived, isHiddenPage, pageOf, shownPages, countDone, filesUnder, foldersOf, scanKind, treeRows, withoutComplete } from '../src/lib/scan-tree.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log('FAIL', m); } };
@@ -31,6 +31,14 @@ ok(!isDerived('2024/Trimmed Notes/a.png') && !isDerived('trimmed.png') && !isDer
 const withTrim = ['2024/p1.png', 'Trimmed/p1_TRIMMED_x1_y2.png', '2024/Trimmed/q.png'];
 ok(treeRows(withTrim, new Set()).map((r) => r.path).join('|') === '2024|2024/p1.png', 'trimmed pages are not in the tree');
 ok(filesUnder(withTrim, '2024').length === 1 && foldersOf(withTrim).join('|') === '2024', 'not counted, not in the folders');
+
+// ---- hidden pages: out of sight, never gone ----
+const hid = new Set(['2025/trip 2/p2.png', 'cover.jpg']);
+ok(shownPages(paths, hid).join('|') === '2025/trip 2/p10.png|2025/trip 10/p1.png|readme.txt|2025/.DS_Store', 'hidden pages are left out: ' + shownPages(paths, hid).join('|'));
+ok(shownPages(paths, new Set()) === paths, 'nothing hidden: the same list');
+ok(isHiddenPage('2025/trip 2/p2.png|#3', hid) && pageOf('a.png|#3') === 'a.png' && pageOf('a.png|#1') === 'a.png|#1', 'a second sketch on a hidden page is hidden with it');
+ok(isHiddenPage('2025\\trip 2\\p2.png', hid) && !isHiddenPage('2025/trip 2/p10.png', hid), 'paths are compared as the cave keeps them');
+ok(paths.length === 6, 'and the list itself is untouched');
 
 if (bad) process.exit(1);
 console.log('scan tree ok');

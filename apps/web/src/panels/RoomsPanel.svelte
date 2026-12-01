@@ -4,6 +4,7 @@
   // guest's seat and take guests off. Guests see the rooms they are in, read-only. The server enforces the rules
   // (lib/cave-rooms.svelte.ts says what it refused). People are managed, never their computers.
   import { Lock, Users, Plus, Trash2, Pencil, X, UserPlus, RefreshCw } from '@lucide/svelte';
+  import Avatar from '../components/Avatar.svelte';
   import { account } from '../lib/account.svelte';
   import { cave } from '../lib/cave.svelte';
   import { engine, loadEngine } from '../lib/engine';
@@ -93,7 +94,7 @@
   {:else if !signedIn}
     <p class="note">Sign in (top right) to share this cave.</p>
   {:else if !caveId && !room.status}
-    <p class="note">This cave isn't kept on the server, so it can't be shared. Samples never are: make a new cave, or open one of your own.</p>
+    <p class="note">This cave isn't on the server, so it can't be shared.</p>
   {:else if !caveRooms.loaded}
     <p class="note">{caveRooms.problem || 'Reading…'}</p>
   {:else}
@@ -144,7 +145,7 @@
             <p class="muted">Only this cave's owners are in the Private room.</p>
             <ul class="people">
               {#each caveRooms.owners as o (o.memberId)}
-                <li><span class="who">{o.name} <span class="muted">{o.email}</span></span><span class="seat">Owner</span></li>
+                <li><Avatar name={o.name} color={o.colour ?? '#8b95a5'} avatar={o.avatar} size={22} /><span class="who">{o.name} <span class="muted">{o.email}</span></span><span class="seat">Owner</span></li>
               {/each}
             </ul>
             {#if owner}<p class="muted">To share this cave, add a room and put people on its guest list.</p>{/if}
@@ -153,6 +154,7 @@
             <ul class="people">
               {#each selected.guests as g (g.memberId)}
                 <li>
+                  <Avatar name={g.name} color={g.colour ?? '#8b95a5'} avatar={g.avatar} size={22} />
                   <span class="who">{g.name} <span class="muted">{g.email}</span></span>
                   {#if owner}
                     <select value={g.seat} aria-label="Seat for {g.name}" disabled={caveRooms.busy} onchange={(e) => void setGuest(selected.id, g.memberId, (e.currentTarget as HTMLSelectElement).value as Seat)}>

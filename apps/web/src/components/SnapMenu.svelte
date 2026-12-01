@@ -29,8 +29,8 @@
   };
 
   function key(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      e.stopPropagation();
+    if (e.key === 'Escape' && snap.menu) {
+      e.stopPropagation(); // only while the menu is open: otherwise Escape is for whoever is listening (a command, the selection)
       snap.menu = null;
     }
   }

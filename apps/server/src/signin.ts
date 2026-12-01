@@ -36,13 +36,18 @@ function crossSite(req: IncomingMessage, publicUrl: string): boolean {
   return !type.startsWith('application/json') || (site !== undefined && site !== 'same-origin' && site !== 'none');
 }
 
+/** Where clientIp reads the visitor's address: `x-forwarded-for` (the last entry), another header (`x-real-ip`, ...), or `socket`. Set from CLIENT_IP_HEADER. */
+export const ipSource = { header: 'x-forwarded-for' };
+
 /**
- * The visitor's address, for the code-request limits. The edge (Caddy) appends the address it saw to
- * X-Forwarded-For, so only the last entry is the edge's word; earlier ones are whatever the client sent.
+ * The visitor's address, for the code-request limits. Behind the edge (Caddy) the last X-Forwarded-For entry is the
+ * edge's word; earlier ones are whatever the client sent. On shared hosting use the header the host's front server
+ * sets (CLIENT_IP_HEADER, e.g. `x-real-ip`), or `socket` when the app sees visitors directly.
  */
 export function clientIp(req: IncomingMessage): string {
-  const xff = req.headers['x-forwarded-for'];
-  const last = String(Array.isArray(xff) ? xff[xff.length - 1] : xff ?? '').split(',').pop()?.trim();
+  if (ipSource.header === 'socket') return keyOf(req.socket.remoteAddress ?? '');
+  const raw = req.headers[ipSource.header];
+  const last = String(Array.isArray(raw) ? raw[raw.length - 1] : raw ?? '').split(',').pop()?.trim();
   return keyOf(last || (req.socket.remoteAddress ?? ''));
 }
 

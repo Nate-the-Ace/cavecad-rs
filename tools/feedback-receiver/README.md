@@ -19,8 +19,10 @@ Sheets and Mail.
    `onStatusEdit` on-edit trigger and the daily `purgeOld` trigger.
 6. Deploy > New deployment > Web app. Execute as: Me. Who has access:
    Anyone. Copy the `/exec` URL. Authorise Drive, Sheets, Mail when asked.
-7. GitHub `Nate-the-Ace/cavecad-src` > Settings > Secrets > Actions:
-   `FEEDBACK_ENDPOINT` = the `/exec` URL, `FEEDBACK_KEY` = the KEY.
+7. On the CaveCAD server set the environment variables `FEEDBACK_ENDPOINT` = the
+   `/exec` URL and `FEEDBACK_KEY` = the KEY (see `apps/server/.env.example`). The apps
+   send reports to the server's `POST /api/feedback`, which forwards them here; the
+   key is never in a web or desktop build and is not a GitHub secret.
 8. Share the folder and the Sheet with your personal account and anyone
    you trust with cave locations. Anyone with access sees every report.
 9. For tests, make a second deployment (Deploy > New deployment) and a
@@ -29,6 +31,13 @@ Sheets and Mail.
 
 Redeploying after a code change: Deploy > Manage deployments > edit >
 Version: New. The `/exec` URL stays the same.
+
+## Rotating the KEY
+
+**The old KEY was public in earlier web and desktop bundles. After deploying the server
+proxy, rotate it:** change the `KEY` script property in the Apps Script project to a new
+random string, set that value only as `FEEDBACK_KEY` in the server environment, and
+restart the server. Until then anyone who read an old bundle can post reports directly.
 
 ## Reading a report
 

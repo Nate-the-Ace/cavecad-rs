@@ -9,6 +9,7 @@ import StationTab from '../components/StationTab.svelte';
 import ShotTab from '../components/ShotTab.svelte';
 import HaloTab from '../components/HaloTab.svelte';
 import ViewframeTab from '../components/ViewframeTab.svelte';
+import ScanTab from '../components/ScanTab.svelte';
 
 export interface Inspector {
   /** The tab's name. */
@@ -44,4 +45,6 @@ export const INSPECTORS: Record<Exclude<PickKind, ''>, Inspector> = {
   viewframe: { title: 'Viewframe', groups: [{ name: 'Scale', part: 'scale' }, { name: 'Frame', part: 'lock' }], component: ViewframeTab },
   leg: shot('Survey leg'),
   splay: shot('Splay'),
+  // a placed scan: its settings in that view come from the property registry
+  scan: { title: 'Scan', groups: [{ name: 'Scan', part: 'info' }, { name: 'Clean paper', part: 'clean' }, { name: 'Show', part: 'show' }], component: ScanTab },
 };

@@ -57,6 +57,12 @@ export const listScansNative = (root: string): Promise<{ path: string; size: num
 /** One page's bytes, read from the folder. */
 export const readScanNative = (root: string, rel: string): Promise<ArrayBuffer> => call('read_scan', { root, rel });
 
+/**
+ * Writes a page into a scans folder at `rel`, never replacing anything: the same bytes already there are left, a
+ * different file at that name sends the page to `name (2).ext`, `(3)`, …. The path from the folder it is at.
+ */
+export const writeScanNative = (root: string, rel: string, bytes: Uint8Array): Promise<string> => send('write_scan', bytes, { 'x-root': root, 'x-rel': rel });
+
 /** Opens Finder or Explorer on the real file, selected (an empty `rel` is the folder itself). */
 /** Opens an https address in the system browser (the desktop sign-in). */
 export const openUrlNative = (url: string): Promise<void> => call('open_url', { url });

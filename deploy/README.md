@@ -1,5 +1,7 @@
 # Putting CaveCAD accounts online
 
+> Moving to shared hosting (cPanel Node.js App): see `deploy/shared/README.md`. This file is the self-hosted setup.
+
 Steps marked **(Nathan)** change the server or need his accounts: ask before each one, show the exact
 change, and back up every file first (`*.bak-before-cavecad`). Read the server notes in memory first:
 media-server-setup, gaming-vm-plan, feedback-inventory-before-changing-server.
@@ -29,6 +31,7 @@ media-server-setup, gaming-vm-plan, feedback-inventory-before-changing-server.
    reach the port.
 7. Run `bash deploy/check-edge.sh` until it prints `edge: all ok`. Icons and /privacy.html are public;
    everything else signed out answers 302 to /signin.
+   From 2026-11-29 the app itself is public: cavecad.com serves it to anyone and only the API and rooms need an invite. `deploy/check-edge.sh` must not expect a redirect to /signin for `/`.
 8. **(Nathan)** Sign in at https://cavecad.com/signin (email code or Google). Then open
    https://cavecad.com/api/me in the same browser: it must show his email and `"role":"admin"`. Invite a
    second address of his own and sign in with it on another device.
@@ -46,6 +49,8 @@ on https (plain `cavecad_session` only on http://localhost in dev).
 Environment in /etc/cavecad/server.env (mode 600), template `apps/server/.env.example`:
 
 - Required: `PUBLIC_URL` (https://cavecad.com), `ADMIN_EMAIL`, `PASS_KEY_FILE`, `CODE_SECRET`, `MAILER_URL`, `MAILER_KEY` (without the mailer, emailed sign-in codes are never sent; the server logs a warning at startup).
+- Feedback reports: `FEEDBACK_ENDPOINT` (the feedback receiver's `/exec` URL) and `FEEDBACK_KEY` (its KEY). The web and desktop apps send reports to `POST /api/feedback` on this server, which forwards them; the endpoint and key are server environment variables only, NOT GitHub secrets, and no build contains them. Without them sending is off (the server logs a warning; people can still save the report).
+- **After deploying this change, rotate the feedback KEY.** The old one was public in earlier web and desktop bundles. In the Apps Script project (`tools/feedback-receiver`) change the `KEY` script property to a new random string, set the new value only as `FEEDBACK_KEY` in the server environment, restart the server, and delete the `FEEDBACK_ENDPOINT` and `FEEDBACK_KEY` GitHub secrets.
 - `CODE_SECRET` is at least 32 characters. Make it on the container and never display or paste it:
   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` (write the output straight into
   the env file).
@@ -73,7 +78,7 @@ play/games on their own login (no Google there), and TinyAuth sessions of 30 day
 
 ## Updating the web app (2026-10-24)
 
-Build it on GitHub so the settings kept in its secrets go in (the live relay, feedback and class-link
+Build it on GitHub so the settings kept in its secrets go in (the live relay and class-link
 mailboxes; PASS_PUBLIC_KEY is a repository variable):
 `gh workflow run web.yml`, then `gh run download <run> -n cavecad-web -D <empty folder>`. On CT 209: back up
 /opt/cavecad/web (`cp -a web web.bak-before-<what>`), empty it, unpack the build there. No restart needed.

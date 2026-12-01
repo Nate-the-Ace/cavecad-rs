@@ -107,6 +107,28 @@ CREATE TABLE IF NOT EXISTS room_guests (
   added_at INTEGER NOT NULL,
   PRIMARY KEY (room_id, member_id)
 );
+-- Notes left in a cave's room for the others on the project (the room chat). Plain text: kept on the server, and
+-- removed with the room or the cave. Only open caves have them (a locked cave's contents never reach the server).
+CREATE TABLE IF NOT EXISTS room_notes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  cave_id TEXT NOT NULL,
+  room_id TEXT NOT NULL,
+  member_id TEXT NOT NULL REFERENCES members(id),
+  text TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS room_notes_room ON room_notes (room_id, id);
+-- Who has a cave open right now, one row per device, and where their pointer is (live presence; rows go stale in
+-- seconds and are swept). Kept in the database, not in memory, so every server process sees the same people.
+CREATE TABLE IF NOT EXISTS presence (
+  cave_id TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  member_id TEXT NOT NULL,
+  state TEXT,
+  emote TEXT,
+  seen INTEGER NOT NULL,
+  PRIMARY KEY (cave_id, device_id)
+);
 -- People taken off every room of a cave, so their app stops syncing it instead of making it a new cave of theirs.
 CREATE TABLE IF NOT EXISTS cave_gone (
   cave_id TEXT NOT NULL REFERENCES caves(id),
@@ -212,6 +234,17 @@ CREATE TABLE IF NOT EXISTS handoffs (
   expires_at INTEGER NOT NULL,
   used_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS invite_requests (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  ip TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'approved', 'dismissed'))
+);
+CREATE INDEX IF NOT EXISTS invite_requests_email_state ON invite_requests(email, state);
+CREATE INDEX IF NOT EXISTS invite_requests_state ON invite_requests(state);
+CREATE INDEX IF NOT EXISTS invite_requests_ip_at ON invite_requests(ip, created_at);
 INSERT OR IGNORE INTO settings (key, value) VALUES ('signups', 'invite');
 `;
 
@@ -232,6 +265,11 @@ export function openDb(path: string): Db {
   // The newest one-time notice each member has seen (0: none; see members.ts CURRENT_NOTICE).
   const memberCols = db.prepare('PRAGMA table_info(members)').all() as { name: string }[];
   if (!memberCols.some((c) => c.name === 'notice_version')) db.exec('ALTER TABLE members ADD COLUMN notice_version INTEGER NOT NULL DEFAULT 0');
+  // A picture the member chose for themself, as a small image data URL (null: their initials are shown).
+  if (!memberCols.some((c) => c.name === 'avatar')) db.exec('ALTER TABLE members ADD COLUMN avatar TEXT');
+  // A raised hand in live presence: up until its person lowers it or a cave owner does (0: down; else when raised).
+  const presenceCols = db.prepare('PRAGMA table_info(presence)').all() as { name: string }[];
+  if (!presenceCols.some((c) => c.name === 'hand')) db.exec('ALTER TABLE presence ADD COLUMN hand INTEGER NOT NULL DEFAULT 0');
   return db;
 }
 

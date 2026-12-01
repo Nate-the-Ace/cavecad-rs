@@ -483,7 +483,7 @@ dependencies = [
 
 [[package]]
 name = "cave-capture"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-id",
@@ -494,7 +494,7 @@ dependencies = [
 
 [[package]]
 name = "cave-doc"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-geom",
  "cave-id",
@@ -504,28 +504,28 @@ dependencies = [
 
 [[package]]
 name = "cave-folder"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "cave-geom"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "cave-id"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "cave-survey"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-id",
@@ -534,20 +534,22 @@ dependencies = [
 
 [[package]]
 name = "cave-sweep"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "cavecad-desktop"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "btleplug",
  "cave-capture",
  "cave-folder",
  "cave-survey",
  "futures",
+ "jni 0.19.0",
+ "jni-utils",
  "memmap2",
  "objc2 0.6.5",
  "serde",

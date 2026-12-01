@@ -1,5 +1,6 @@
 <script lang="ts">
   import { numpad } from '../lib/numpad';
+  import { phone } from '../lib/phone.svelte';
   // The groups of the tab for a picked survey leg or splay: where it runs, what was measured (tape,
   // bearing, inclination, and the back readings), its note, and the flags that leave it off the map or out
   // of the survey. Edits go to the shot as one undoable step in the Stations history.
@@ -75,7 +76,7 @@
 {#if !detail}
   <div class="none">Pick a leg or splay on the Map.</div>
 {:else if part === 'info'}
-  <div class="col">
+  <div class="col info">
     <div class="row"><strong class="label">{detail.splay ? `${detail.from} splay` : `${detail.from} → ${detail.to}`}</strong></div>
     <div class="row muted" title={detail.problem}>{detail.trip_name || `Trip ${detail.trip + 1}`}{detail.problem ? ` · ${detail.problem}` : ''}</div>
   </div>
@@ -100,7 +101,8 @@
 {:else}
   <div class="btns">
     <div class="undo"><PanelUndo scope="stations" label="survey edits" /></div>
-    <button class="tool" onclick={clearPick}><Check size={22} strokeWidth={1.6} /><span>Done</span></button>
+    <!-- the phone strip has its own Done in its header -->
+    {#if !phone.on}<button class="tool" onclick={clearPick}><Check size={22} strokeWidth={1.6} /><span>Done</span></button>{/if}
   </div>
   {#if message}<div class="msg" role="alert">{message}</div>{/if}
 {/if}

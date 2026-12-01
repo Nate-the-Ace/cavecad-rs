@@ -509,8 +509,9 @@ pub fn rubber(pairs: &[Pair]) -> Option<Tps> {
             if r != col {
                 let f = a[r][col] / a[col][col];
                 if f != 0.0 {
-                    for c in col..m + 2 {
-                        a[r][c] -= f * a[col][c];
+                    let pivot_row = a[col].clone();
+                    for (x, p) in a[r][col..m + 2].iter_mut().zip(&pivot_row[col..m + 2]) {
+                        *x -= f * p;
                     }
                 }
             }
@@ -556,6 +557,8 @@ pub struct Placed {
     pub warp: Option<Tps>,
     /// The stations its matches are, so a view can lay the scan at their height.
     pub stations: Vec<Id>,
+    /// How it is drawn in this view (clean paper, strength, opacity), see [`crate::Look`].
+    pub look: crate::Look,
 }
 
 /// The stations a scan's matches are (matches to a place, not a station, are left out).
@@ -619,6 +622,7 @@ pub fn placements(doc: &Document, view: &str, positions: &Positions) -> Vec<Plac
                 out.push(Placed {
                     trip,
                     trim: crate::trim(doc, trip, view, key_path),
+                    look: crate::look(doc, trip, view, key_path),
                     path: path.to_string(),
                     piece,
                     matrix: f.matrix,
@@ -645,6 +649,7 @@ pub fn placements(doc: &Document, view: &str, positions: &Positions) -> Vec<Plac
         for (trip, path, piece, mode, ((px, py), (x, y)), stations) in singles {
             out.push(Placed {
                 trim: crate::trim(doc, trip, view, &crate::piece_path(&path, piece)),
+                look: crate::look(doc, trip, view, &crate::piece_path(&path, piece)),
                 trip,
                 path,
                 piece,

@@ -46,5 +46,9 @@
   "survey.png": {
     "source": "apps/web/src/panels/SurveyPanel.svelte",
     "hash": "6ec190eb5f6b4fe528cfab2c6080646c7e73879d4c81adfcffe6073b9f541fa8"
+  },
+  "chat.png": {
+    "source": "apps/web/src/panels/ChatPanel.svelte",
+    "hash": "03bcc93bcd7efdda344f1c935903cab7c2b79d736334691972cf1d3e4e1f32ac"
   }
 }

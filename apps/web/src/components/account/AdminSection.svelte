@@ -2,10 +2,28 @@
   // Admin: who may sign up, invites, and members. Only admins see it; the server enforces every rule again.
   import { onMount } from 'svelte';
   import { account, api } from '../../lib/account.svelte';
-  import { AccountError, type Invite, type Member, type Role } from '../../lib/account-api';
+  import { AccountError, settledOr, type Invite, type InviteRequest, type Member, type Role } from '../../lib/account-api';
+  import { isDesktop, openUrlNative } from '../../lib/desktop';
+  import StorageSection from './StorageSection.svelte';
+  import Avatar from '../Avatar.svelte';
+
+  /** The shared host's own pages, for the people who run this copy of CaveCAD. Each asks for its own sign-in. */
+  const HOSTING = [
+    { label: 'cPanel', url: 'https://apple-nyc1.cloudhosting.net:2083/' },
+    { label: 'Pinwheel account', url: 'https://clients.pinwheelweb.dev/clientarea.php' },
+    { label: 'Support tickets', url: 'https://clients.pinwheelweb.dev/supporttickets.php' },
+  ];
+
+  /** In the desktop and phone apps a plain link would open inside CaveCAD's own window: hand it to the system browser. */
+  function openHosting(e: MouseEvent, url: string) {
+    if (!isDesktop()) return;
+    e.preventDefault();
+    void openUrlNative(url);
+  }
 
   let members = $state<Member[]>([]);
   let invites = $state<Invite[]>([]);
+  let requests = $state<InviteRequest[]>([]);
   let email = $state('');
   let role = $state<Role>('member');
   let result = $state<{ email: string; link: string; emailed: boolean } | null>(null);
@@ -32,7 +50,15 @@
       return false;
     }
   }
-  const refresh = () => run(async () => { [members, invites] = await Promise.all([api.members(), api.invites()]); });
+  // Each list stands on its own: one that fails (a server without the invite-requests route, say) leaves the others.
+  const refresh = () => run(async () => {
+    const [m, i, r] = await Promise.allSettled([api.members(), api.invites(), api.inviteRequests()]);
+    members = settledOr(m, members);
+    invites = settledOr(i, invites);
+    requests = settledOr(r, [] as InviteRequest[]);
+    const failed = [m, i].find((x) => x.status === 'rejected');
+    if (failed) throw (failed as PromiseRejectedResult).reason; // members or invites missing: say so (requests stay quiet)
+  });
   onMount(refresh);
 
   const ago = (t: number | null) => {
@@ -41,7 +67,6 @@
     return d === 0 ? 'today' : d === 1 ? 'yesterday' : d < 14 ? `${d} days ago` : `${Math.round(d / 7)} weeks ago`;
   };
   const left = (t: number) => `${Math.max(0, Math.ceil((t - Date.now()) / 86_400_000))} days`;
-  const initials = (n: string) => n.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   async function copy(text: string) {
     await navigator.clipboard.writeText(text).catch(() => {});
     copied = text;
@@ -56,6 +81,13 @@
     await refresh();
   });
   const resend = (id: string) => run(async () => { const made = await api.resend(id); links[made.invite.id] = made.link; await refresh(); });
+  const approve = (id: string) => run(async () => {
+    const made = await api.approveRequest(id);
+    result = { email: made.invite.email, link: made.link, emailed: made.emailed };
+    links[made.invite.id] = made.link;
+    await refresh();
+  });
+  const dismiss = (id: string) => run(async () => { await api.dismissRequest(id); await refresh(); });
   const cancel = (id: string) => run(async () => { await api.cancel(id); await refresh(); });
   // A refused change leaves the dropdown showing what the server has, not what was picked.
   async function changeRole(id: string, sel: HTMLSelectElement) {
@@ -106,6 +138,23 @@
     </div>
   {/if}
 
+  {#if requests.length}
+    <div class="sec">Invite requests</div>
+    <ul class="list">
+      {#each requests as r (r.id)}
+        <li>
+          <div class="grow">
+            <div>{r.email}</div>
+            {#if r.note}<div class="hint">{r.note}</div>{/if}
+            <div class="hint">asked {ago(r.createdAt)}</div>
+          </div>
+          <button class="btn" onclick={() => approve(r.id)}>Approve</button>
+          <button class="btn" onclick={() => dismiss(r.id)}>Dismiss</button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
   {#if invites.length}
     <div class="sec">Waiting to join</div>
     <ul class="list">
@@ -124,7 +173,7 @@
   <ul class="list">
     {#each members as m (m.id)}
       <li>
-        <span class="face" style="--c:{m.colour}">{initials(m.displayName)}</span>
+        <Avatar name={m.displayName} color={m.colour} avatar={m.avatar} size={26} />
         <div class="grow">
           <div>{m.displayName}{m.id === account.member?.id ? ' (you)' : ''}</div>
           <div class="hint">{m.role === 'admin' ? 'Admin' : 'Member'}{m.provider ? ` · ${m.provider === 'google' ? 'Google' : 'Microsoft'}` : ''} · last seen {ago(m.lastSeenAt)}{m.invitedByName ? ` · invited by ${m.invitedBy === account.member?.id ? 'you' : m.invitedByName}` : ''}</div>
@@ -142,6 +191,16 @@
       </li>
     {/each}
   </ul>
+  <StorageSection />
+
+  <div class="sec">Hosting</div>
+  <p class="hint">CaveCAD runs on Pinwheel's shared hosting. Sign in there with your Pinwheel account.</p>
+  <div class="row wrap">
+    {#each HOSTING as h (h.url)}
+      <a class="btn" href={h.url} target="_blank" rel="noopener noreferrer" onclick={(e) => openHosting(e, h.url)}>{h.label}</a>
+    {/each}
+  </div>
+
   {#if error}<p class="hint bad" role="alert">{error}</p>{/if}
 </div>
 
@@ -153,7 +212,6 @@
   .list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); }
   .list li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
   .list li + li { border-top: 1px solid var(--line); }
-  .face { width: 26px; height: 26px; flex-shrink: 0; border-radius: 50%; background: var(--c); color: #fff; display: grid; place-items: center; font-size: 11px; font-weight: 600; }
   .note { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; background: var(--accent-bg); border-radius: var(--radius); }
   .field, select { font: inherit; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 5px 8px; line-height: 1.3; }
   .btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font: inherit; font-size: 12px; white-space: nowrap; }
@@ -162,4 +220,6 @@
   .btn.danger { color: var(--danger); border-color: var(--danger); }
   .hint { margin: 0; color: var(--muted); font-size: 12px; }
   .bad { color: var(--danger); }
+  .wrap { flex-wrap: wrap; }
+  a.btn { text-decoration: none; }
 </style>

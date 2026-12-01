@@ -21,13 +21,30 @@ fn entrance(scene: &cave_scene::Scene, station: cave_id::Id) -> Option<[f64; 3]>
     scene.stations.iter().find(|s| s.id == id).map(|s| s.at)
 }
 
+/// The entrance's position: its solved one, or, in a cave with no shots yet (a lone first station, A1), the
+/// origin: the first station of a survey is where it starts.
+fn entrance_or_origin(
+    doc: &Document,
+    scene: &cave_scene::Scene,
+    station: cave_id::Id,
+) -> Option<[f64; 3]> {
+    entrance(scene, station).or_else(|| {
+        let lone = scene.stations.is_empty()
+            && doc
+                .entity(station)
+                .is_some_and(|e| e.kind() == Kind::Station);
+        lone.then_some([0.0, 0.0, 0.0])
+    })
+}
+
 type Placed = (Placement, Location, [f64; 3], cave_scene::Scene);
 
 /// The placement of the cave on the Earth, the stored location, the entrance's solved position, the scene.
 fn placement(doc: &Document, adjusted: bool) -> Result<Placed, String> {
     let loc = record::location(doc).ok_or("no location")?;
     let scene = cave_scene::build(doc, adjusted);
-    let at = entrance(&scene, loc.station).ok_or("the entrance station has no position")?;
+    let at = entrance_or_origin(doc, &scene, loc.station)
+        .ok_or("the entrance station has no position")?;
     Ok((Placement::new([at[0], at[1]], loc.at()), loc, at, scene))
 }
 
@@ -155,6 +172,65 @@ pub fn geo_set_location(json_in: &str, scope: &str) -> String {
             source: req.source,
         };
         let actions = record::set_location(doc, &loc);
+        commit(doc, actions, scope)
+    })
+}
+
+#[derive(Deserialize)]
+struct AddEntrance {
+    label: String,
+    lat: f64,
+    lon: f64,
+    source: String,
+}
+
+/// For a cave with no stations yet: makes the entrance station (`label`, "A1" when empty) and stores the
+/// location on it, as one undoable edit on `scope`'s history. A cave that already has stations refuses
+/// (its entrance is one of them). JSON `{label, lat, lon, source}`; returns `ok` or `error: ...`.
+#[wasm_bindgen]
+pub fn geo_add_entrance(json_in: &str, scope: &str) -> String {
+    if let Err(e) = check_scope(scope) {
+        return e;
+    }
+    let req: AddEntrance = match serde_json::from_str(json_in) {
+        Ok(r) => r,
+        Err(e) => return err(e),
+    };
+    if !(req.lat.abs() <= 90.0 && req.lon.abs() <= 180.0) {
+        return err("that is not a latitude and longitude");
+    }
+    DOC.with(|d| {
+        let mut slot = d.borrow_mut();
+        let Some(doc) = slot.as_mut() else {
+            return err("no cave is open");
+        };
+        if !doc.ids_of(Kind::Station).is_empty() {
+            return err("this cave already has stations");
+        }
+        let id = cave_id::IdSource::next_id(&mut crate::random_ids());
+        let label = match req.label.trim() {
+            "" => "A1".to_string(),
+            l => l.chars().take(40).collect(),
+        };
+        let mut actions = vec![
+            Action::Create {
+                id,
+                kind: Kind::Station,
+            },
+            Action::Set {
+                id,
+                field: Field::StationLabel,
+                value: cave_doc::Value::Text(label),
+            },
+        ];
+        let loc = Location {
+            station: id,
+            lat: req.lat,
+            lon: req.lon,
+            ground_m: None,
+            source: req.source,
+        };
+        actions.extend(record::set_location(doc, &loc));
         commit(doc, actions, scope)
     })
 }
@@ -461,6 +537,131 @@ mod tests {
             ),
             "settings",
         )
+    }
+
+    /// A station's passage left distance, as the station tab reads it.
+    fn left_of(id: &str) -> Option<f64> {
+        let d: serde_json::Value = serde_json::from_str(&crate::station_detail(id, false)).unwrap();
+        d["walls"]["left"].as_f64()
+    }
+    fn is(left: Option<f64>, v: f64) -> bool {
+        left.is_some_and(|l| (l - v).abs() < 1e-9)
+    }
+
+    fn set_left(id: &str, left: f64) {
+        let d: serde_json::Value = serde_json::from_str(&crate::station_detail(id, false)).unwrap();
+        let mut w = d["walls"].clone();
+        w.as_object_mut().unwrap().remove("on");
+        w["left"] = left.into();
+        assert_eq!(crate::set_station_walls(id, &w.to_string()), "ok");
+    }
+
+    #[test]
+    fn restoring_an_earlier_version_keeps_the_history_and_can_be_undone() {
+        crate::open_demo(CAVE);
+        let a = station("A1");
+        let early = crate::sync_snapshot(); // the version to go back to
+        set_left(&a, 3.0);
+        set_left(&a, 9.0);
+        assert!(is(left_of(&a), 9.0));
+        let now = crate::sync_snapshot();
+        let r = crate::restore_to_ops(&early, &now, "map");
+        assert!(r.starts_with("ok:") && r != "ok:0", "{r}");
+        assert_ne!(left_of(&a), Some(9.0));
+        // the restore is its own step, and the two edits before it are still there to undo one by one
+        assert!(crate::undo("map"));
+        assert!(
+            is(left_of(&a), 9.0),
+            "undoing the restore brings the later state back"
+        );
+        assert!(crate::restore_to_ops(&early, &now, "map").starts_with("ok:"));
+        assert!(crate::restore_to_ops("nonsense", &now, "map").starts_with("error"));
+    }
+
+    #[test]
+    fn a_restore_is_worked_out_against_the_room_even_when_this_copy_is_behind() {
+        crate::open_demo(CAVE);
+        let a = station("A1");
+        let copy = crate::sync_snapshot(); // what this device has, and the version to go back to
+        set_left(&a, 4.0); // an edit in the room that the copy never heard of
+        let room_now = crate::sync_snapshot();
+        assert_eq!(crate::sync_load(&copy), "ok"); // the device is on its older copy
+        assert_ne!(left_of(&a), Some(4.0));
+        let r = crate::restore_to_ops(&copy, &room_now, "map");
+        assert!(
+            r.starts_with("ok:") && r != "ok:0",
+            "the later edit is undone though this copy never had it: {r}"
+        );
+        assert_ne!(left_of(&a), Some(4.0));
+    }
+
+    #[test]
+    fn a_version_can_be_pictured_without_opening_it() {
+        crate::open_demo(CAVE);
+        let ops = crate::sync_snapshot();
+        let v: serde_json::Value = serde_json::from_str(&crate::preview_of_ops(&ops)).unwrap();
+        assert_eq!(
+            v["legs"].as_array().unwrap().len(),
+            2,
+            "the two legs are drawn"
+        );
+        assert_eq!(v["stations"].as_array().unwrap().len(), 3);
+        assert!(v["bounds"].is_array());
+        assert_eq!(crate::preview_of_ops("nonsense"), "null");
+        assert!(crate::preview_of_ops("[]").contains("\"bounds\":null"));
+    }
+
+    #[test]
+    fn a_change_to_several_stations_is_one_undo_step() {
+        crate::open_demo(CAVE);
+        let (a, b) = (station("A1"), station("B"));
+        let (was_a, was_b) = (left_of(&a), left_of(&b));
+        crate::begin_edit_group();
+        set_left(&a, 7.5);
+        set_left(&b, 8.5);
+        crate::end_edit_group();
+        assert!(is(left_of(&a), 7.5) && is(left_of(&b), 8.5));
+        assert!(crate::undo("stations"));
+        assert_eq!(left_of(&a), was_a, "one undo takes the first station back");
+        assert_eq!(left_of(&b), was_b, "and the second with it");
+        assert!(crate::redo("stations"));
+        assert!(is(left_of(&a), 7.5) && is(left_of(&b), 8.5));
+        // outside a group each edit is its own step
+        set_left(&a, 1.0);
+        set_left(&b, 2.0);
+        assert!(crate::undo("stations"));
+        assert!(is(left_of(&b), 8.5) && is(left_of(&a), 1.0));
+    }
+
+    #[test]
+    fn a_new_cave_gets_its_first_station_from_a_location() {
+        assert_eq!(crate::new_cave("t", "trip", "m"), "ok");
+        assert!(status()["stations"].as_array().unwrap().is_empty());
+        let bad = super::geo_add_entrance(
+            r#"{"label":"","lat":123,"lon":0,"source":"device:8"}"#,
+            "map",
+        );
+        assert!(bad.starts_with("error"), "{bad}");
+        let r = super::geo_add_entrance(
+            r#"{"label":" ","lat":36.9,"lon":-86.4,"source":"device:8"}"#,
+            "map",
+        );
+        assert_eq!(r, "ok");
+        let st = status();
+        assert_eq!(st["stations"].as_array().unwrap().len(), 1);
+        assert_eq!(st["stations"][0]["label"], "A1");
+        assert_eq!(st["location"]["station"], st["stations"][0]["id"]);
+        // a lone first station is the origin, so ground can be looked up around it
+        assert_eq!(geo_entrance_xyz(false), vec![0.0, 0.0, 0.0]);
+        // a cave that has stations keeps its own entrance
+        let again = super::geo_add_entrance(
+            r#"{"label":"A2","lat":36.9,"lon":-86.4,"source":"device:8"}"#,
+            "map",
+        );
+        assert!(again.starts_with("error"), "{again}");
+        // and one undo on the Map's history takes the station and location back together
+        assert!(crate::undo("map"));
+        assert!(status()["stations"].as_array().unwrap().is_empty());
     }
 
     #[test]

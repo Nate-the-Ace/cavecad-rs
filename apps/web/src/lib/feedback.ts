@@ -7,6 +7,7 @@ import { engine, loadBuildInfo } from './engine';
 import { panelState } from './workspace.svelte';
 import { pageErrors } from './diagnostics';
 import { zip } from './zip';
+import { desktopBearer } from './desktop-signin';
 
 export type FeedbackKind = 'bug' | 'idea' | 'question';
 export const KIND_LABEL: Record<FeedbackKind, string> = { bug: 'Something is wrong', idea: 'An idea', question: 'A question' };
@@ -96,38 +97,33 @@ export function download(name: string, bytes: Uint8Array, type = 'application/zi
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-const ENDPOINT = (import.meta.env.VITE_FEEDBACK_ENDPOINT as string | undefined)?.trim() ?? '';
-const KEY = (import.meta.env.VITE_FEEDBACK_KEY as string | undefined)?.trim() ?? '';
-
-/** Standard base64 of some bytes (in pieces, so a big screenshot does not overflow the call stack). */
-function base64(bytes: Uint8Array): string {
-  let out = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(out);
-}
+const BASE = (import.meta.env.VITE_ACCOUNT_BASE as string | undefined) ?? '';
 
 const WHY: Record<string, string> = {
-  key: 'The feedback address did not accept this copy of CaveCAD.',
+  // a person cannot fix the relay's key
+  key: 'Feedback could not be sent right now.',
   'too-big': 'The report is too big to send. Leave the screenshot out, or save the report instead.',
   busy: 'Too many reports were sent this hour. Try again later, or save the report instead.',
   'bad-zip': 'The report could not be read.',
   'no-report': 'The report could not be read.',
 };
+const CANNOT = 'This copy of CaveCAD cannot send reports right now. Save the report instead.';
 
-/** Sends the report to CaveCAD's feedback address, when this copy has one. Returns what happened in words. */
+/** Sends the report through CaveCAD's server (POST /api/feedback), which holds the feedback address and key. Returns what happened in words. */
 export async function send(name: string, bytes: Uint8Array): Promise<{ ok: boolean; message: string }> {
   try {
-    if (ENDPOINT && KEY) {
-      // Plain text, so the browser sends it without asking permission first; the receiver unpacks it.
-      const r = await fetch(`${ENDPOINT}?k=${encodeURIComponent(KEY)}`, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: base64(bytes) });
-      const out = (await r.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-      if (out?.ok) return { ok: true, message: 'Sent. Thank you.' };
-      return { ok: false, message: `${WHY[out?.error ?? ''] ?? `Not sent (${out?.error ?? r.status}).`} Save the report instead.` };
-    }
-    const r = await fetch(`/feedback?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'content-type': 'application/zip' }, body: bytes as BodyInit });
-    if (r.status === 404 || r.status === 405) return { ok: false, message: 'This copy of CaveCAD has no place to send reports. Save the report and pass it on.' };
-    return r.ok ? { ok: true, message: 'Sent. Thank you.' } : { ok: false, message: `Not sent (${r.status}). Save the report instead.` };
+    const bearer = desktopBearer();
+    const r = await fetch(`${BASE}/api/feedback?name=${encodeURIComponent(name)}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/zip', ...(bearer ? { Authorization: 'Bearer ' + bearer } : {}) },
+      body: bytes as BodyInit,
+    });
+    const out = (await r.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+    if (out?.ok) return { ok: true, message: 'Sent. Thank you.' };
+    if (r.status === 413) return { ok: false, message: WHY['too-big'] };
+    const why = WHY[out?.error ?? ''];
+    return { ok: false, message: why ? (why.endsWith('instead.') ? why : `${why} Save the report instead.`) : CANNOT };
   } catch {
-    return { ok: false, message: 'Could not reach the feedback address. Save the report instead.' };
+    return { ok: false, message: CANNOT };
   }
 }

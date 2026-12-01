@@ -19,8 +19,10 @@ import { flush as keepOnShelf } from './shelf.svelte';
 import { account } from './account.svelte';
 import { desktopBearer } from './desktop-signin';
 import { deviceKey, keySeen, pendingEntries, quarantinedEntries, syncedHash } from './device-key';
-import { RoomClient, handOverKeys, type Role, type RoomStatus, type ServerAccess } from './room-client';
+import { RoomClient, callServer, handOverKeys, type Role, type RoomStatus, type ServerAccess } from './room-client';
 import { setWatchLock } from './readonly';
+import { startPresence } from './presence.svelte';
+import { phone } from './phone.svelte';
 
 /** Each status in plain words (the label beside the user icon, and the Rooms panel). */
 export const ROOM_TEXT: Record<RoomStatus, string> = {
@@ -31,8 +33,40 @@ export const ROOM_TEXT: Record<RoomStatus, string> = {
   error: "Sync stopped: something didn't check out",
 };
 
+/** The ring while something is being sent to the server (shown over Synced and Connecting). */
+export const UPLOAD_RING = { color: '#3b82f6', pulse: true };
+
+/** The colour of the ring round the user icon for each status, and whether it pulses (still settling). */
+export const ROOM_RING: Record<RoomStatus, { color: string; pulse: boolean }> = {
+  connecting: { color: '#f0a020', pulse: true },
+  synced: { color: '#2fb86a', pulse: false },
+  offline: { color: '#8b95a5', pulse: false },
+  'waiting-key': { color: '#f0a020', pulse: false },
+  error: { color: '#e5484d', pulse: false },
+};
+
 /** `reason` says why for `error`; `info` is a one-off note shown for a while in place of the status. */
-export const room = $state({ status: '' as RoomStatus | '', reason: '', info: '', role: '' as Role | '' });
+export const room = $state({ status: '' as RoomStatus | '', reason: '', info: '', role: '' as Role | '', uploading: false });
+
+/** Sends at once (edits, scan pages) still being sent; the ring shows blue while any are, and a little after. */
+let sends = 0;
+let uploadTimer: ReturnType<typeof setTimeout> | null = null;
+function sendsChanged(delta: number) {
+  sends = Math.max(0, sends + delta);
+  if (uploadTimer) clearTimeout(uploadTimer);
+  uploadTimer = null;
+  if (sends > 0) room.uploading = true;
+  else uploadTimer = setTimeout(() => (room.uploading = false), 600); // a send of a few ms still shows as a blink of blue
+}
+/** Shows the upload ring while `job` runs. */
+export async function uploading<T>(job: () => Promise<T>): Promise<T> {
+  sendsChanged(1);
+  try {
+    return await job();
+  } finally {
+    sendsChanged(-1);
+  }
+}
 
 const BASE = (import.meta.env.VITE_ACCOUNT_BASE as string | undefined) ?? '';
 const headers = (): Record<string, string> => {
@@ -111,13 +145,17 @@ async function startClient(member: string, mine: number): Promise<void> {
   if (!dev) {
     room.status = 'offline';
     waitingForDevice = member;
-    deviceRetry = setTimeout(() => void startClient(member, mine), 30_000);
+    // (the phone in a cave tries again only now and then; signal coming back tries at once, see `startRooms`)
+    deviceRetry = setTimeout(() => void startClient(member, mine), phone.on ? HOLD_HEARTBEAT_MS : 30_000);
     return;
   }
   waitingForDevice = '';
+  let counting = false;
   const client = new RoomClient({
     base: BASE,
     fetch: (...a) => fetch(...a),
+    // the phone in a cave: no retrying on a timer while the server is out of reach, and fewer wake-ups with signal
+    ...(phone.on ? { holdOffline: true, holdHeartbeatMs: HOLD_HEARTBEAT_MS, pollMs: 10_000, flushMs: 1_000 } : {}),
     engine: {
       roomId: engine.roomId,
       setRoomId: (id) => {
@@ -148,6 +186,11 @@ async function startClient(member: string, mine: number): Promise<void> {
     saveQuarantine: quarantinedEntries.save,
     loadSynced: syncedHash.load,
     saveSynced: syncedHash.save,
+    onUploading: (on) => {
+      // counted once per start, so a client that was closed mid-send still takes its own away and no one else's
+      if (on && current === client && !counting) (counting = true), sendsChanged(1);
+      else if (!on && counting) (counting = false), sendsChanged(-1);
+    },
     onStatus: (s, reason) => {
       if (current !== client) return;
       room.status = s;
@@ -167,12 +210,25 @@ async function startClient(member: string, mine: number): Promise<void> {
     },
   });
   current = client;
+  // live presence for as long as this client is the open room: who else is here, and their pointers
+  const access: ServerAccess = { base: BASE, fetch: (...a) => fetch(...a), device: dev, headers, loadKeySeen: keySeen.load, saveKeySeen: keySeen.save };
+  stopPresence?.();
+  stopPresence = startPresence({
+    post: (cave, body) => callServer(access, 'POST', `/api/caves/${cave}/presence`, body),
+    cave: () => (current === client ? engine.roomId() : ''),
+    // not on the phone: it is for work in the cave, offline; it syncs edits once it has signal, and live presence and
+    // chat are for the desktop and web app
+    ready: () => current === client && room.status === 'synced' && !phone.on,
+  });
   await client.open();
 }
 
 /** Stops syncing (the cave is closing, or another is opening). */
+let stopPresence: (() => void) | null = null;
 function closeRoom(): void {
   generation++;
+  stopPresence?.();
+  stopPresence = null;
   current?.stop();
   current = null;
   if (deviceRetry) clearTimeout(deviceRetry);
@@ -184,10 +240,30 @@ function closeRoom(): void {
   setWatchLock(false);
 }
 
+/** How often the phone, holding in a cave, tries the server anyway (signal coming back tries at once). */
+const HOLD_HEARTBEAT_MS = 5 * 60_000;
+
+/** Signal may be back (the phone says it is online, or the app is on screen again): sync now instead of waiting. */
+/** The person asks to try the server now (the phone's offline cloud was tapped): sync wakes whatever the phone says. */
+export function tryServerNow() {
+  current?.wake();
+  if (waitingForDevice && memberNow() === waitingForDevice) void startClient(waitingForDevice, generation);
+}
+
+function signalMayBeBack() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  current?.wake();
+  if (waitingForDevice && memberNow() === waitingForDevice) void startClient(waitingForDevice, generation);
+}
+
 /** Watches for caves opening (and the account) and keeps one room open to match. Call once. */
 export function startRooms(): () => void {
-  // A device signed in elsewhere may be waiting for keys this one has: hand them on now and then, not only on open.
-  const sweep = setInterval(() => void handOnKeys(), 10 * 60_000);
+  // A device signed in elsewhere may be waiting for keys this one has: hand them on now and then, not only on open
+  // (not on a phone that cannot reach the server: that waits for signal like everything else).
+  const sweep = setInterval(() => !(phone.on && room.status === 'offline') && void handOnKeys(), 10 * 60_000);
+  const onVisible = () => document.visibilityState === 'visible' && signalMayBeBack();
+  addEventListener('online', signalMayBeBack);
+  document.addEventListener('visibilitychange', onVisible);
   return $effect.root(() => {
     $effect(() => {
       const n = cave.opened;
@@ -202,6 +278,8 @@ export function startRooms(): () => void {
         }
         const want = has && member !== '' && n !== roomless;
         const key = want ? `${n}|${member}` : '';
+        // the account reached the server again (back online): the open cave's sync tries now, not at its next check
+        if (phase === 'ready') current?.wake();
         if (key === lastKey) {
           // Still the same cave and member: if this device is not registered yet, the account changing
           // (back online, signed in again) is the moment to try again.
@@ -215,6 +293,8 @@ export function startRooms(): () => void {
     });
     return () => {
       clearInterval(sweep);
+      removeEventListener('online', signalMayBeBack);
+      document.removeEventListener('visibilitychange', onVisible);
       closeRoom();
     };
   });

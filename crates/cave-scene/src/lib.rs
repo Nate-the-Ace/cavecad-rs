@@ -98,6 +98,19 @@ pub struct SceneClosure {
     pub percent: Option<f64>,
 }
 
+/// One measured LRUD dimension, drawn from its station to the wall, ceiling or floor.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SceneLrud {
+    /// The station it was taken at (its id as text).
+    pub station: String,
+    /// `left`, `right`, `up` or `down`.
+    pub side: &'static str,
+    /// The station.
+    pub from: Pt,
+    /// The measured end.
+    pub to: Pt,
+}
+
 /// Everything to draw.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Scene {
@@ -116,6 +129,8 @@ pub struct Scene {
     pub splay_type: Vec<String>,
     /// Passage wall lines (both sides), each a run of 3D points built from LRUD and splays.
     pub walls: Vec<Vec<Pt>>,
+    /// Each station's measured LRUD dimensions as segments (type `lrud`).
+    pub lrud: Vec<SceneLrud>,
     /// The same lines split by whether another passage lies over them (drawn dim and dashed).
     pub shading: Shading,
     /// Loop and tie misclosures (as surveyed, never from adjusted coordinates).
@@ -285,6 +300,14 @@ pub fn build_seen_from(
     let has_walls = !ex.lruds.is_empty() || !ex.start_lruds.is_empty() || !ex.splays.is_empty();
     scene.types = [
         ("passage-wall", has_walls),
+        (
+            "lrud",
+            ex.lruds.values().chain(ex.start_lruds.values()).any(|l| {
+                [l.left, l.right, l.up, l.down]
+                    .iter()
+                    .any(|d| d.is_some_and(|d| d != 0.0))
+            }),
+        ),
         ("centerline", has_leg(LegKind::New)),
         (
             "splay",
@@ -411,14 +434,26 @@ pub fn build_seen_from(
         .keys()
         .filter_map(|id| pos(*id).map(|p| (*id, p)))
         .collect();
-    let walls = cave_walls::wall_runs(&cave_walls::WallInput {
+    let wall_input = cave_walls::WallInput {
         stations: &placed,
         legs: &legs,
         readings: &ex.readings,
         lruds: &ex.lruds,
         start_lruds: &ex.start_lruds,
         splays: &vis_splays,
-    });
+    };
+    let walls = cave_walls::wall_runs(&wall_input);
+    if filter.type_shown("lrud") {
+        scene.lrud = cave_walls::lrud_ticks(&wall_input)
+            .into_iter()
+            .map(|t| SceneLrud {
+                station: t.station.to_string(),
+                side: t.side.name(),
+                from: [t.from.x, t.from.y, t.from.z],
+                to: [t.to.x, t.to.y, t.to.z],
+            })
+            .collect();
+    }
     let feet = under::Footprints::new(&legs, &pos, &ex.lruds, view, eye);
     let drawn_walls = if filter.type_shown("passage-wall") {
         walls.left.iter().chain(&walls.right).collect()
@@ -675,6 +710,32 @@ mod tests {
             s.types.iter().filter(|t| *t == "wall").count(),
             1,
             "a drawn wall is listed once (the walls built from the survey are their own type)"
+        );
+    }
+
+    #[test]
+    fn lrud_dimensions_are_drawn_from_their_station_and_can_be_hidden() {
+        let doc = cave_fixture::from_shot_list(TWO_TRIPS, ActorId(1)).unwrap();
+        let s = build(&doc, false);
+        assert!(s.types.iter().any(|t| t == "lrud"));
+        // B: faced north from A, left 1 is west; C: faced east from B, right 1 is south
+        let b = s
+            .lrud
+            .iter()
+            .find(|t| t.side == "left" && (t.from[1] - 10.0).abs() < 1e-9 && t.from[0].abs() < 1e-9)
+            .unwrap();
+        assert!((b.to[0] + 1.0).abs() < 1e-9 && (b.to[1] - 10.0).abs() < 1e-9);
+        let c = s
+            .lrud
+            .iter()
+            .find(|t| t.side == "right" && (t.from[0] - 10.0).abs() < 1e-9)
+            .unwrap();
+        assert!((c.to[1] - 9.0).abs() < 1e-9);
+        assert_eq!(s.lrud.len(), 4);
+        assert!(
+            build_filtered(&doc, false, &filter(&["lrud"], &[]))
+                .lrud
+                .is_empty()
         );
     }
 

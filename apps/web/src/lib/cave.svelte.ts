@@ -30,28 +30,57 @@ function savedOptions(): Record<string, number | boolean> {
 
 const SECTIONS_KEY = 'cavecad.sections';
 
-function savedSections(): { map: boolean; profile: boolean; profileSketches: boolean } {
+function savedSections(): { map: boolean; profile: boolean; profileSketches: boolean; planSketches: boolean } {
   try {
     const raw = JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? 'null');
-    if (raw) return { map: raw.map !== false, profile: raw.profile !== false, profileSketches: raw.profileSketches !== false };
+    if (raw) return { map: raw.map !== false, profile: raw.profile !== false, profileSketches: raw.profileSketches !== false, planSketches: raw.planSketches !== false };
   } catch {
     // nothing saved
   }
-  return { map: true, profile: true, profileSketches: true };
+  return { map: true, profile: true, profileSketches: true, planSketches: true };
 }
 
 /** What can be picked in a view to get a tab of its own in the ribbon (see `inspectors.ts`). */
-export type PickKind = '' | 'station' | 'leg' | 'splay' | 'halo' | 'viewframe';
+export type PickKind = '' | 'station' | 'leg' | 'splay' | 'halo' | 'viewframe' | 'scan';
 
 /** Picks a thing (a tool and a selected line are put down: one thing is picked at a time). */
 export function setPick(kind: PickKind, id: string) {
   cave.pick = { kind, id: kind ? id : '' };
+  cave.picks = kind ? [{ kind, id }] : [];
   if (kind) cave.selected = '';
+}
+
+/**
+ * Adds a station, leg, splay or placed scan to what is picked (or takes it out again), keeping lines already selected: a touch screen
+ * builds a multiple selection by tapping. A halo or viewframe is always picked alone.
+ */
+export function togglePick(kind: PickKind, id: string) {
+  if (!kind) return setPick('', '');
+  const multi = (k: PickKind) => k === 'station' || k === 'leg' || k === 'splay' || k === 'scan';
+  if (!multi(kind)) return setPick(kind, id);
+  const has = cave.picks.some((p) => p.kind === kind && p.id === id);
+  const base = cave.picks.filter((p) => multi(p.kind));
+  const next = has ? base.filter((p) => !(p.kind === kind && p.id === id)) : [...base, { kind, id }];
+  cave.picks = next;
+  cave.pick = next[0] ? { ...next[0] } : { kind: '', id: '' };
+}
+
+/** Adds a station, leg, splay or placed scan to what is picked (already in: stays in). A halo or viewframe is picked alone. */
+export function addPick(kind: PickKind, id: string) {
+  if (!kind) return;
+  if (cave.picks.some((p) => p.kind === kind && p.id === id)) return;
+  togglePick(kind, id);
+}
+
+/** Takes a station, leg, splay or placed scan out of what is picked. */
+export function dropPick(kind: PickKind, id: string) {
+  if (cave.picks.some((p) => p.kind === kind && p.id === id)) togglePick(kind, id);
 }
 
 /** Lets go of whatever is picked. */
 export function clearPick() {
   cave.pick = { kind: '', id: '' };
+  cave.picks = [];
 }
 
 const COMPACT_KEY = 'cavecad.ribbon.compact';
@@ -84,6 +113,8 @@ export const cave = $state({
   tool: '',
   /** The survey thing picked for its tab in the ribbon: a station, a leg or a splay (`kind`), by id. */
   pick: { kind: '' as PickKind, id: '' },
+  /** Everything picked from the survey (stations, legs, splays), the first being `pick`: a touch screen picks several at once. */
+  picks: [] as { kind: PickKind; id: string }[],
   /** The line (a feature id) selected for editing, or empty. Its fit points show as handles in the view it was drawn in. */
   selected: '',
   /** More lines selected with it (a multiple selection), valid only while `selected` is still `alsoOf`. */
@@ -145,8 +176,8 @@ export function setShown(kind: 'types' | 'trips', key: string, on: boolean) {
 // strokes in the Profile, Cross Section and Map skip what the Show menu has hidden
 setHiddenTest((kind) => filter.hiddenTypes.includes(kind));
 
-/** Shows or hides the cross-section sketches in one view, and remembers it on this machine. */
-export function setShowSections(view: 'map' | 'profile' | 'profileSketches', on: boolean) {
+/** Shows or hides sketches in a view (cross sections, profile sketches in 3D, the Map's own plan sketches), remembered on this machine. */
+export function setShowSections(view: 'map' | 'profile' | 'profileSketches' | 'planSketches', on: boolean) {
   cave.showSections[view] = on;
   try {
     localStorage.setItem(SECTIONS_KEY, JSON.stringify($state.snapshot(cave.showSections)));

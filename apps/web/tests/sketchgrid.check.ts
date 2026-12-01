@@ -1,4 +1,4 @@
-import { DEFAULT_FEET_PER_INCH, GRID, PX_PER_INCH, describeScale, feetPerInch, gridCaption, gridLines, matchScale, pxPerMetre, visibleGrid } from '../src/lib/sketch-grid.ts';
+import { darkInk, drawGrid, DEFAULT_FEET_PER_INCH, GRID, GRIDS, GRID_OFF, GRID_OPACITY_DEFAULT, gridAlphas, gridChoice, gridFor, PX_PER_INCH, describeScale, feetPerInch, gridCaption, gridLines, matchScale, pxPerMetre, visibleGrid } from '../src/lib/sketch-grid.ts';
 import { FOOT } from '../src/lib/units.ts';
 
 let bad = 0;
@@ -22,8 +22,8 @@ ok(near(feetPerInch(pxPerMetre(37)), 37), 'feet per inch and pixels per metre co
 ok(near(pxPerMetre(500 / 12), PX_PER_INCH / 0.0254 / 500, 1e-6), 'a ratio scale in the sheet list means what a ratio means (1:500)');
 
 // The grid does not depend on the scale.
-ok(near(GRID.minorM, 2 * FOOT) && near(GRID.majorM, 20 * FOOT), 'the grid is 2 ft squares with a heavy line every 20 ft');
-ok(gridCaption() === '2 ft / 20 ft', 'and is captioned that way');
+ok(near(GRID.minorM, 2 * FOOT) && near(GRID.majorM, 10 * FOOT), 'the grid is 2 ft squares with a heavy line every 10 ft');
+ok(gridCaption() === '2 ft / 10 ft', 'and is captioned that way');
 ok(near(GRID.minorM * pxPerMetre(20), 9.6), 'at 1" = 20 ft a fine square is 9.6 pixels');
 ok(near(GRID.minorM * pxPerMetre(20) * 10, 96), 'and ten of them are the paper inch');
 const spacings = new Set([5, 20, 50, 100].map(() => GRID.minorM));
@@ -47,6 +47,29 @@ ok(gridLines(-25, 25, 5, 20).filter((l) => l.heavy).map((l) => l.at).join() === 
 ok(gridLines(0, 10, 0, 10).length === 0 && gridLines(5, 5, 1, 5).length === 0, 'a zero step or an empty range has no lines');
 ok(gridLines(0, 1_000_000, 1, 10).length === 0, 'an absurd number of lines is not drawn');
 ok(gridLines(0.1, 0.5, 0.1, 0.5).length === 5, 'no line is lost to float error at the ends');
+
+ok(GRIDS.map((g) => g.key).join() === '1,2,5,10', 'the grids on offer are 1, 2, 5 and 10 ft squares');
+ok(GRIDS.every((g) => near(g.majorM, 10 * FOOT)), 'every grid has its heavy line every 10 ft, whatever the square');
+ok(gridFor('1').minorM === GRIDS[0].minorM && near(gridFor('1').minorM, 1 * FOOT), 'a stored choice finds its grid');
+ok(gridFor('nonsense') === GRID && gridFor(undefined) === GRID, 'anything else is the 2 ft default');
+ok(visibleGrid(pxPerMetre(20), gridFor('1')).minor === (gridFor('1').minorM * pxPerMetre(20) >= 4), 'visibility follows the chosen grid');
+ok(gridCaption(gridFor('5')) === '5 ft / 10 ft', 'the caption follows the chosen grid');
+
+ok(gridChoice(GRID_OFF) === null && gridChoice('5')!.minorM === gridFor('5').minorM, '"off" is no grid; a size is that grid');
+ok(gridAlphas(undefined).heavy === GRID_OPACITY_DEFAULT && near(gridAlphas(0.6).minor, 0.21), 'the fine lines are a third of the heavy ones, and the default stands in for nonsense');
+ok(gridAlphas(5).heavy === 1 && gridAlphas(-1).heavy === 0.02, 'strength is held between 2% and 100%');
+
+// the grid's 0,0 is the origin it is given (the entrance): a vertical line sits on it, and the heavy ones step from it
+const xs: number[] = [];
+const fake = { save() {}, restore() {}, beginPath() {}, stroke() {}, lineTo() {}, moveTo(x: number) { xs.push(x); }, set lineWidth(_v: number) {}, set strokeStyle(_v: string) {}, set globalAlpha(_v: number) {} } as unknown as CanvasRenderingContext2D;
+const sc = 10; // px per metre
+drawGrid(fake, { scale: sc, tx: 0, ty: 100 }, 200, 100, '#000', GRIDS[2], 1, [7, 0]); // 5 ft squares
+const worldX = xs.map((x) => (x - 0.5) / sc);
+ok(worldX.some((x) => Math.abs(x - 7) < 0.06), 'with an origin at x = 7 m a grid line sits on it');
+ok(!worldX.some((x) => Math.abs(x) < 0.01) || Math.abs(7 / (5 * FOOT) - Math.round(7 / (5 * FOOT))) < 0.01, 'and lines are not left on the old zero');
+
+// light mode: dark ink means a light page, where the grid is drawn stronger so it stays visible
+ok(darkInk('#1b1f24') && darkInk('rgb(20, 20, 20)') && !darkInk('#e8e6e3') && !darkInk('#fff') && !darkInk('nonsense'), 'dark ink is told from light ink');
 
 if (bad) process.exit(1);
 console.log('sketchgrid ok');

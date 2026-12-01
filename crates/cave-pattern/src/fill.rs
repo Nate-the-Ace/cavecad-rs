@@ -330,7 +330,7 @@ struct PatRow {
 
 /// Lays a `.pat` line family inside `poly` (even-odd), dashing each row from where the family's own pattern says it starts.
 fn pat_lines(poly: &[[f64; 2]], row: &PatRow, out: &mut Marks) {
-    if poly.len() < 3 || !(row.spacing.abs() > 0.0) {
+    if poly.len() < 3 || row.spacing.abs().partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
         return;
     }
     let (c, s) = (row.angle.cos(), row.angle.sin());
@@ -397,6 +397,39 @@ fn pat_lines(poly: &[[f64; 2]], row: &PatRow, out: &mut Marks) {
             }
         }
     }
+}
+
+/// The marks `make` lays inside `outline`, turned by `angle_deg` about the middle of the outline's box: the outline itself does not
+/// move. The pattern is laid on the outline turned the other way, then every mark is turned back, so a hatch at 0 degrees ends up
+/// at `angle_deg` inside the same boundary. Zero (or an unusable angle) is `make` unchanged.
+pub fn rotated(
+    outline: &[[f64; 2]],
+    angle_deg: f64,
+    make: impl FnOnce(&[[f64; 2]]) -> Marks,
+) -> Marks {
+    if !angle_deg.is_finite() || angle_deg.abs() < 1e-9 || outline.is_empty() {
+        return make(outline);
+    }
+    let (lo, hi) = bounds(outline);
+    let mid = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
+    let turn = |p: [f64; 2], a: f64| {
+        let (s, c) = a.sin_cos();
+        let (x, y) = (p[0] - mid[0], p[1] - mid[1]);
+        [mid[0] + x * c - y * s, mid[1] + x * s + y * c]
+    };
+    let a = angle_deg.to_radians();
+    let back: Vec<[f64; 2]> = outline.iter().map(|p| turn(*p, -a)).collect();
+    let mut m = make(&back);
+    for line in &mut m.lines {
+        for p in line.iter_mut() {
+            *p = turn(*p, a);
+        }
+    }
+    for c in &mut m.circles {
+        let q = turn([c[0], c[1]], a);
+        *c = [q[0], q[1], c[2], c[3]];
+    }
+    m
 }
 
 #[cfg(test)]
@@ -632,37 +665,4 @@ mod tests {
         let m = fill_marks(&tiles(), &find, &square(1000.0), 1, 0.001, 1.0);
         assert!(m.lines.len() <= MAX_MARKS * 2);
     }
-}
-
-/// The marks `make` lays inside `outline`, turned by `angle_deg` about the middle of the outline's box: the outline itself does not
-/// move. The pattern is laid on the outline turned the other way, then every mark is turned back, so a hatch at 0 degrees ends up
-/// at `angle_deg` inside the same boundary. Zero (or an unusable angle) is `make` unchanged.
-pub fn rotated(
-    outline: &[[f64; 2]],
-    angle_deg: f64,
-    make: impl FnOnce(&[[f64; 2]]) -> Marks,
-) -> Marks {
-    if !angle_deg.is_finite() || angle_deg.abs() < 1e-9 || outline.is_empty() {
-        return make(outline);
-    }
-    let (lo, hi) = bounds(outline);
-    let mid = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
-    let turn = |p: [f64; 2], a: f64| {
-        let (s, c) = a.sin_cos();
-        let (x, y) = (p[0] - mid[0], p[1] - mid[1]);
-        [mid[0] + x * c - y * s, mid[1] + x * s + y * c]
-    };
-    let a = angle_deg.to_radians();
-    let back: Vec<[f64; 2]> = outline.iter().map(|p| turn(*p, -a)).collect();
-    let mut m = make(&back);
-    for line in &mut m.lines {
-        for p in line.iter_mut() {
-            *p = turn(*p, a);
-        }
-    }
-    for c in &mut m.circles {
-        let q = turn([c[0], c[1]], a);
-        *c = [q[0], q[1], c[2], c[3]];
-    }
-    m
 }

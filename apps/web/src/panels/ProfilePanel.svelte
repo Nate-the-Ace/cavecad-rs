@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { phone } from '../lib/phone.svelte';
   import { drawHalo, type HaloLine } from '../lib/halo';
   import { onMount, untrack } from 'svelte';
   import { onTheme } from '../lib/theme';
   import { Maximize } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
+  import { GRID_OPACITY_DEFAULT, drawGrid, gridChoice } from '../lib/sketch-grid';
   import { looks } from '../lib/ink';
   import { markViewUsed, registerSelectAll } from '../lib/select-all';
   import { copyGhost, copyOp, copyPress, endCopy, endPaste, pasteGhost, pasteOp, pastePlace, registerClipView, snapToSelection } from '../lib/view-clip.svelte';
@@ -13,7 +15,7 @@
   import { openContextMenu } from '../lib/context-menu.svelte';
   import { lineItems, offerLineStack, viewItems } from '../lib/context-items';
   import { closeCycle, type Candidate } from '../lib/cycle.svelte';
-  import { cave, changed, filter, option, setOption, selectedIds, selectIds, toggleSelected, setPick, setShowSections, haloFade, haloReach, toolStyle } from '../lib/cave.svelte';
+  import { cave, changed, filter, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, setShowSections, haloFade, haloReach, toolStyle } from '../lib/cave.svelte';
   import { defaultBandOffset, drawHandles, drawStrokes, glyphCurves, hits, leaderEnd, ornamentFor } from '../lib/section-glyph';
   import { LineEditor, endpointNear, joinFit } from '../lib/line-editor';
 import { PaneSnap } from '../lib/snap-pane';
@@ -31,9 +33,11 @@ import { planFrame } from '../lib/snap-types';
   import { tolerancePx } from '../lib/commands';
   import type { BandSection } from '../lib/engine';
   import { formatLength, inUnits, metresPer, niceNumber, unitName } from '../lib/units';
-  import { engine, loadEngine, type ProfileScene, type RunInfo, type ScanPlacement } from '../lib/engine';
+  import { engine, loadEngine, SCAN_LOOK_DEFAULT, type ProfileScene, type RunInfo, type ScanPlacement } from '../lib/engine';
   import { drawScan } from '../lib/scan-draw';
-  import { givePoint, have, scanImage, scans, waitingForPoint } from '../lib/scans.svelte';
+  import { cleanScan, cleaned, givePoint, have, placedOutline, scanImage, scans, scansUnder, waitingForPoint } from '../lib/scans.svelte';
+  import { piecePath, scanRefId } from '../lib/scan-ref';
+  import { drawScanOutline } from '../lib/scan-draw';
   import { captureShots, profileWalls } from '../lib/capture-shots.svelte';
   import { cssColor, onBand, tagSpot } from '../lib/capture-pure';
 
@@ -73,6 +77,7 @@ import { planFrame } from '../lib/snap-types';
       changed();
     },
     select: (id, additive) => (additive ? toggleSelected(id) : selectIds(id ? [id] : [])),
+    append: () => phone.on && !cave.tool,
     commit: (id, pts, widths) => {
       const r = engine.editLine(id, pts, widths, cave.adjusted);
       message = r === 'ok' ? '' : r;
@@ -173,12 +178,16 @@ import { planFrame } from '../lib/snap-types';
     void scans.paths.length; // scans appear when they are added or their folder is opened
     void scans.fetched; // a page of the cave arrived from the server
     void filter.hiddenTrips.length;
-    void option('showScans', true);
+    void option('showScansProfile', true);
+    void option('sketchGrid', '2');
+    void option('gridOpacity', GRID_OPACITY_DEFAULT);
     void option('halo', true);
     void option('handInk', false); // Ink style redraws every line
     void haloReach();
     void haloFade();
     void option('scanOpacity', 0.5);
+    void cave.picks; // a picked scan is outlined
+    void cleaned.ready; // a cleaned page became ready
     void cave.showSections.profile; // sketches beside stations appear and disappear with the toggle
     void cave.units; // axis labels and run lengths redraw in the new units
     // refresh() both reads and writes panel state; only the three values above may re-trigger it.
@@ -288,6 +297,8 @@ import { planFrame } from '../lib/snap-types';
       g.fillText('Open a cave, then pick a run.', width / 2, height / 2);
       return;
     }
+    const ground = gridChoice(option('sketchGrid', '2'));
+    if (ground) drawGrid(g, { scale, tx: ox, ty: oy }, width, height, c.text, ground, option('gridOpacity', GRID_OPACITY_DEFAULT), [0, engine.geoEntranceXyz(cave.adjusted)[2] ?? 0]);
 
     // grid: elevation lines every nice step, labelled at the left
     const per = metresPer(cave.units); // metres in one display unit
@@ -328,15 +339,24 @@ import { planFrame } from '../lib/snap-types';
     }
 
     // scans placed on this band lie under everything the survey draws
-    if (option('showScans', true)) {
+    if (option('showScansProfile', true)) {
       for (const sp of placed) {
-        const img = scanImage(sp.path, schedule);
-        if (img) drawScan(g, img, sp, { ox, oy, scale }, option('scanOpacity', 0.5));
+        // each scan's own look in this view (kept in the cave); a picked one is outlined
+        const look = sp.look ?? SCAN_LOOK_DEFAULT;
+        const img = look.clean ? cleanScan(sp.path, look.strength, c.text, schedule) : scanImage(sp.path, schedule);
+        if (img) drawScan(g, img, sp, { ox, oy, scale }, look.opacity);
+        if (cave.picks.some((pk) => pk.kind === 'scan' && pk.id === scanRefId({ trip: sp.trip, view: `profile:${cave.run}`, path: piecePath(sp.path, sp.piece) }))) {
+          const outline = placedOutline(sp);
+          if (outline) drawScanOutline(g, outline, { ox, oy, scale }, c.accent);
+        }
       }
     }
 
+    // the walls the survey's measurements give: light and dashed, a reference to trace against
     g.setLineDash([5, 4]);
-    for (const line of [...band.ceiling, ...band.floor]) stroke(g, line, null, c.muted, 1.2);
+    g.globalAlpha = 0.5;
+    for (const line of [...band.ceiling, ...band.floor]) stroke(g, line, null, c.muted, 1.1);
+    g.globalAlpha = 1;
     // near-level splays: real wall hits that say nothing about the ceiling or floor, so ticks, not line points
     g.fillStyle = c.muted;
     for (const [s, z] of band.flat) {
@@ -403,7 +423,7 @@ import { planFrame } from '../lib/snap-types';
     // other people's pointers in this view
     for (const o of cursorsFor('profile', cave.run)) {
       const [ox, oy] = toScreen(o.x, o.y);
-      drawCursor(g, ox, oy, o.person?.name ?? '', o.person?.color ?? '#888888');
+      drawCursor(g, ox, oy, o.person?.name ?? '', o.person?.color ?? '#888888', o.person?.avatar ?? null);
     }
 
     g.fillStyle = c.text;
@@ -691,7 +711,8 @@ import { planFrame } from '../lib/snap-types';
   let pressedAt: [number, number] = [0, 0];
   function pickStation(e: MouseEvent) {
     const lines = editor.takeStack();
-    if (cave.tool || !band || Math.hypot(e.clientX - pressedAt[0], e.clientY - pressedAt[1]) > 4) return;
+    // a click during Copy or Paste is a point for that command: it picks nothing under it (picking would end the Copy)
+    if (cave.tool || copyOp.on || pasteOp.on || !band || Math.hypot(e.clientX - pressedAt[0], e.clientY - pressedAt[1]) > 4) return;
     const r = canvas.getBoundingClientRect();
     let best: { label: string } | null = null;
     let bestD = 11;
@@ -705,6 +726,7 @@ import { planFrame } from '../lib/snap-types';
     }
     const hit = best && engine.scene(cave.adjusted).stations.find((x) => x.label === best!.label);
     if (lines.length) {
+      if (phone.on) return; // a tap that adds the line to the selection keeps the rest of it, and offers no list
       // a drawn line under the click wins (it is drawn over the survey); the station, if any, is offered in the stacked list
       setPick('', '');
       const station: Candidate[] = hit ? [{ key: `station:${hit.id}`, label: `Station ${hit.label}`, choose: () => ((cave.station = hit.id), setPick('station', hit.id)) }] : [];
@@ -713,10 +735,16 @@ import { planFrame } from '../lib/snap-types';
     }
     closeCycle();
     if (hit) {
-      setPick('station', hit.id);
+      if (phone.on) togglePick('station', hit.id);
+      else setPick('station', hit.id);
       cave.station = hit.id;
-    } else if (cave.pick.kind) {
-      setPick('', ''); // a click on nothing lets go
+    } else {
+      // a placed scan lies under everything: picked when nothing else is there (Shift, or a tap on the phone, adds)
+      const under = cave.run ? scansUnder(placed, `profile:${cave.run}`, toWorld(e.clientX - r.left, e.clientY - r.top)) : [];
+      if (under.length) {
+        if (phone.on || e.shiftKey) togglePick('scan', under[0]);
+        else setPick('scan', under[0]);
+      } else if (cave.pick.kind) setPick('', ''); // a click on nothing lets go
     }
   }
 
@@ -753,6 +781,13 @@ import { planFrame } from '../lib/snap-types';
       if (e?.pointerType !== 'mouse' && cave.tool !== 'eraser') eraserAt = null; // a pen or finger left: no circle stays behind
       schedule();
       return;
+    }
+    if (e?.type === 'pointerup') {
+      const r = canvas.getBoundingClientRect();
+      if (editor.tap(e.clientX - r.left, e.clientY - r.top)) {
+        schedule();
+        return;
+      }
     }
     if (editor.release()) return;
     if (dragSection) {
@@ -956,6 +991,8 @@ import { planFrame } from '../lib/snap-types';
     </select>
     <label class="show" title="Show the cross sections drawn at stations, next to their stations (drag one to place it)"><input type="checkbox" checked={cave.showSections.profile} onchange={(e) => (setShowSections('profile', e.currentTarget.checked), schedule())} /> Sections</label>
     {#if captureShots.linked}<label class="show" title="The LiDAR rooms on this run, cut upright along the passage at their stations: floor and ceiling, solid in each room's colour"><input type="checkbox" checked={option('captureProfileWalls', true)} onchange={(e) => setOption('captureProfileWalls', e.currentTarget.checked)} /> LiDAR walls</label>{/if}
+    <!-- this Profile's own scans switch: the Map and the Cross Section keep theirs -->
+    <label class="show" title="Show the scanned profile pages aligned under this Profile (only here; the Map and the Cross Section have their own)"><input type="checkbox" checked={option('showScansProfile', true)} onchange={(e) => setOption('showScansProfile', e.currentTarget.checked)} /> Scans</label>
     <PanelUndo scope="profile" label="in the profile" />
     <button title="Fit band (or double middle-click)" onclick={fit}><Maximize size={15} /></button>
   </div>
@@ -969,7 +1006,7 @@ import { planFrame } from '../lib/snap-types';
 <style>
   .profile { position: relative; height: 100%; overflow: hidden; background: var(--panel-2); }
   canvas { position: absolute; inset: 0; display: block; touch-action: none; outline: none; }
-  .bar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; align-items: center; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; width: fit-content; max-width: calc(100% - 16px); }
+  .bar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; width: fit-content; max-width: calc(100% - 16px); }
   select, button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; display: inline-grid; place-items: center; }
   select { max-width: 260px; }
   .show { display: flex; gap: 4px; align-items: center; color: var(--muted); }

@@ -12,7 +12,7 @@ export type Role = 'admin' | 'member';
 export type DriveProvider = (typeof PROVIDERS)[number];
 /** Who a request is, as the identity adapter found it. */
 export type Identity = { email: string; name: string; provider: 'google' | 'microsoft' | 'email' | null; subject: string };
-export type Member = { id: string; email: string; displayName: string; colour: string; role: Role; provider: string | null; invitedBy: string | null; createdAt: number; lastSeenAt: number | null; welcomedAt: number | null };
+export type Member = { id: string; email: string; displayName: string; colour: string; role: Role; provider: string | null; invitedBy: string | null; createdAt: number; lastSeenAt: number | null; welcomedAt: number | null; avatar: string | null };
 export type Invite = { id: string; email: string; role: Role; invitedBy: string; createdAt: number; expiresAt: number };
 export type Drive = { id: string; provider: DriveProvider; accountLabel: string; createdAt: number };
 export type NotInvitedReason = 'none' | 'expired' | 'used' | 'cancelled' | 'other-email';
@@ -21,7 +21,7 @@ export type Resolved =
   | { status: 'not-invited'; email: string; reason: NotInvitedReason; inviter?: string }
   | { status: 'removed'; email: string };
 
-type MemberRow = { id: string; email: string; display_name: string; colour: string; role: Role; provider: string | null; invited_by: string | null; created_at: number; last_seen_at: number | null; welcomed_at: number | null; removed_at: number | null };
+type MemberRow = { id: string; email: string; display_name: string; colour: string; role: Role; provider: string | null; invited_by: string | null; created_at: number; last_seen_at: number | null; welcomed_at: number | null; removed_at: number | null; avatar?: string | null };
 type InviteRow = { id: string; email: string; role: Role; token_hash: string; invited_by: string; created_at: number; expires_at: number; used_at: number | null; cancelled_at: number | null };
 
 const norm = (email: string) => email.trim().toLowerCase();
@@ -29,7 +29,7 @@ const cleanName = (n: string) => n.replace(/[\x00-\x1f\x7f]/g, ' ').trim();
 const fail = (code: string): never => { throw new Error(code); };
 /** The SHA-256 of an invite token, which is all the database keeps. */
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
-const toMember = (r: MemberRow): Member => ({ id: r.id, email: r.email, displayName: r.display_name, colour: r.colour, role: r.role, provider: r.provider, invitedBy: r.invited_by, createdAt: r.created_at, lastSeenAt: r.last_seen_at, welcomedAt: r.welcomed_at });
+const toMember = (r: MemberRow): Member => ({ id: r.id, email: r.email, displayName: r.display_name, colour: r.colour, role: r.role, provider: r.provider, invitedBy: r.invited_by, createdAt: r.created_at, lastSeenAt: r.last_seen_at, welcomedAt: r.welcomed_at, avatar: r.avatar ?? null });
 const toInvite = (r: InviteRow): Invite => ({ id: r.id, email: r.email, role: r.role, invitedBy: r.invited_by, createdAt: r.created_at, expiresAt: r.expires_at });
 const memberByEmail = (db: Db, email: string) => db.prepare('SELECT * FROM members WHERE email = ?').get(norm(email)) as MemberRow | undefined;
 const memberById = (db: Db, id: string) => db.prepare('SELECT * FROM members WHERE id = ?').get(id) as MemberRow | undefined;
@@ -147,8 +147,12 @@ export function markNoticeSeen(db: Db, memberId: string): void {
   db.prepare('UPDATE members SET notice_version = MAX(notice_version, ?) WHERE id = ?').run(CURRENT_NOTICE, memberId);
 }
 
-/** Changes a member's own display name and colour. */
-export function updateProfile(db: Db, memberId: string, p: { displayName?: string; colour?: string }): Member {
+/** The largest avatar kept, in characters of its data URL (the web app sends a 128 px JPEG of a few kB). */
+export const AVATAR_MAX = 60_000;
+const AVATAR_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
+
+/** Changes a member's own display name, colour and picture (`avatar` null takes the picture away). */
+export function updateProfile(db: Db, memberId: string, p: { displayName?: string; colour?: string; avatar?: string | null }): Member {
   if (p.displayName !== undefined) {
     if (typeof p.displayName !== 'string') fail('bad-name');
     const n = cleanName(p.displayName).slice(0, 40);
@@ -158,6 +162,10 @@ export function updateProfile(db: Db, memberId: string, p: { displayName?: strin
   if (p.colour !== undefined) {
     if (typeof p.colour !== 'string' || !/^#[0-9a-f]{6}$/i.test(p.colour)) fail('bad-colour');
     db.prepare('UPDATE members SET colour = ? WHERE id = ?').run(p.colour, memberId);
+  }
+  if (p.avatar !== undefined) {
+    if (p.avatar !== null && (typeof p.avatar !== 'string' || p.avatar.length > AVATAR_MAX || !AVATAR_RE.test(p.avatar))) fail('bad-avatar');
+    db.prepare('UPDATE members SET avatar = ? WHERE id = ?').run(p.avatar, memberId);
   }
   return toMember(memberById(db, memberId)!);
 }

@@ -7,16 +7,18 @@ import { confirmDiscard, forgetFile } from './files';
 import { dxfOf, flush, homeOf, isNative, shelf, storeOpenCave } from './shelf.svelte';
 import { folder, openScans, readHome, reachable, setHome, type Home } from './cavefolder.svelte';
 import { EXT, unpack } from './cavefile';
-import { addRemoteFile, have } from './scans.svelte';
+import { adoptBundled, clearScans } from './scans.svelte';
 import { typeOf } from './desktop';
 import { workLayout } from './workspace.svelte';
 import { noRoomForThisCave, serverAccess } from './room.svelte';
 import { downloadCave } from './room-client';
 import { syncedHash } from './device-key';
 import { closeContextMenu } from './context-menu.svelte';
+import { describeEntry } from './history-summary';
 
 /** A different cave is now on screen: everything that belonged to the last one is let go. */
 function landed(name: string, home: Home | null = null) {
+  clearScans(); // the last cave's scan pages go; this one's come back with it
   forgetFile();
   setHome(home);
   shelf.sample = '';
@@ -34,8 +36,38 @@ function landed(name: string, home: Home | null = null) {
   shelf.open = false;
 }
 
+/**
+ * Puts the open cave away: nothing is on screen, nothing can write it back to the shelf, and its room (the live link
+ * to the server) closes, as when the app starts with no cave. What was unsaved is kept on the shelf first, so a delete
+ * that then fails loses nothing. The engine is given a blank scratch cave so the closed one is not left in memory;
+ * it is never stored (autosave needs a cave on screen) and is not counted as unsaved.
+ */
+export async function closeOpenCave() {
+  await flush();
+  engine.newCave('Untitled', 'First trip', 'm');
+  markSaved();
+  forgetFile();
+  setHome(null);
+  shelf.sample = '';
+  shelf.currentId = '';
+  clearScans();
+  closeContextMenu();
+  cave.hasCave = false;
+  cave.fileName = '';
+  cave.name = '';
+  cave.trip = '';
+  cave.run = '';
+  cave.station = '';
+  cave.selected = '';
+  filter.hiddenTrips = [];
+  cave.opened += 1; // the views re-read; the room closes
+  changed();
+}
+
 /** Opens a cave kept on the shelf. Returns a sentence when it could not. */
 export async function openKept(id: string): Promise<string | null> {
+  // only a cave on this person's shelf (shelf-owner.ts): one kept for someone else cannot be opened by its id
+  if (!shelf.records.some((x) => x.id === id)) return 'That cave is not on this shelf any more.';
   await flush(); // what is open is kept before it is replaced
   if (!confirmDiscard()) return null;
   const rec = shelf.records.find((x) => x.id === id);
@@ -49,7 +81,7 @@ export async function openKept(id: string): Promise<string | null> {
       markSaved();
       void storeOpenCave(); // the shelf copy catches up with the file
       // the Scans panel shows the folder's scans/, plus any page that is only inside the file
-      void openScans(home).then(() => got.forEach((sc) => have(sc.path) || addRemoteFile(sc.path, sc.file)));
+      void openScans(home).then(() => adoptBundled(got));
       return null;
     }
     engine.log('warn', 'file', `${got} Opened the copy this browser keeps instead.`);
@@ -118,6 +150,108 @@ export async function openFromServer(roomId: string): Promise<'waiting' | string
   shelf.currentId = '';
   landed(engine.shelfSummary()?.name ?? 'Cave');
   if (!(await storeOpenCave())) return shelf.problem || 'The cave opened but this browser would not keep it.';
+  return null;
+}
+
+/** A cave's history as the server keeps it, each entry with its number and a few words on what it changed. */
+export type CaveHistory = {
+  entries: { number: number; what: string }[];
+  before: number;
+  /** The room's snapshot ops and every entry's ops after it: what any version is built from (see `versionOps`). */
+  snapshot: string | null;
+  ops: string[];
+};
+
+/**
+ * Reads a cave's history from its room (the newest snapshot, then every entry after it) without opening it. `before` is
+ * how many entries the snapshot already holds: the earliest point that can be gone back to. A sentence when it could not.
+ */
+export async function readHistory(roomId: string): Promise<CaveHistory | string> {
+  const access = await serverAccess();
+  if (!access) return "Can't reach the CaveCAD server. Check you are online and signed in, then try again.";
+  try {
+    const got = await downloadCave(access, roomId);
+    if (got.status === 'waiting') return 'This device does not have the cave key yet.';
+    if (got.status === 'unknown') return 'That cave is not on the server.';
+    return { entries: got.entries.map((ops, i) => ({ number: got.numbers[i], what: describeEntry(ops) })), before: got.numbers[0] ? got.numbers[0] - 1 : 0, snapshot: got.snapshot, ops: got.entries };
+  } catch (e) {
+    console.warn('[rooms] history', e);
+    return 'The history could not be fetched from the server. Try again in a moment.';
+  }
+}
+
+/** The ops of the version that has the room's snapshot and its first `keep` entries (one JSON list). */
+export function versionOps(h: CaveHistory, keep: number): string {
+  const all: unknown[] = [...(h.snapshot ? (JSON.parse(h.snapshot) as unknown[]) : [])];
+  for (const ops of h.ops.slice(0, Math.max(0, keep))) all.push(...(JSON.parse(ops) as unknown[]));
+  return JSON.stringify(all);
+}
+
+/** What a version of the cave looks like (its length, depth, stations), worked out without opening it. */
+export function previewVersion(h: CaveHistory, keep: number) {
+  return engine.shelfSummarizeNative(versionOps(h, keep));
+}
+
+/**
+ * Puts the cave that is open back to an earlier version of itself, ON THE SAME CAVE: the version is the room's snapshot with
+ * only its first `keep` entries. The restore is one new edit (the cave's whole history stays, the restore is a step in it,
+ * and every device receives it), and one Undo on the Map takes it back. A sentence when it could not, else the number of
+ * things it changed.
+ */
+export function restoreOpenCave(h: CaveHistory, roomId: string, keep: number): string {
+  if (engine.roomId() !== roomId) return 'That cave is not the one open: open it first, then restore it.';
+  const r = engine.restoreToOps(versionOps(h, keep), versionOps(h, h.ops.length), 'map');
+  if (!r.startsWith('ok:')) return r.replace(/^error: /, '');
+  changed();
+  void storeOpenCave();
+  return r === 'ok:0' ? 'The cave already is that version.' : `ok:${r.slice(3)}`;
+}
+
+/**
+ * Opens the cave of `roomId` (the copy this shelf keeps, else the one on the server), then puts it back to the version of
+ * `h` with its first `keep` entries, in place. For the history dialog's one button: it needs no cave open first. A sentence
+ * when it could not, else `ok:<changes>`.
+ */
+export async function openAndRestore(h: CaveHistory, roomId: string, keep: number): Promise<string> {
+  if (engine.roomId() !== roomId) {
+    const kept = shelf.records.find((r) => r.roomId === roomId);
+    const problem = kept ? await openKept(kept.id) : await openFromServer(roomId);
+    if (problem === 'waiting') return 'This device does not have the cave key yet.';
+    if (problem) return problem;
+    if (engine.roomId() !== roomId) return 'The cave could not be opened to restore it.';
+  }
+  return restoreOpenCave(h, roomId, keep);
+}
+
+/**
+ * Opens an EARLIER version of a server cave as a separate copy: the room's snapshot with only its first `keep` later
+ * entries applied. The copy gets a room id of its own, so nothing it does ever reaches the cave it came from (that
+ * cave, and its history, are not touched). A sentence when it could not, else null.
+ */
+export async function openEarlierCopy(roomId: string, keep: number): Promise<string | null> {
+  await flush();
+  if (!confirmDiscard()) return 'Cancelled.';
+  const access = await serverAccess();
+  if (!access) return "Can't reach the CaveCAD server. Check you are online and signed in, then try again.";
+  let got;
+  try {
+    got = await downloadCave(access, roomId);
+  } catch (e) {
+    console.warn('[rooms] earlier version', e);
+    return 'The cave could not be fetched from the server. Try again in a moment.';
+  }
+  if (got.status !== 'ok') return 'That cave could not be fetched from the server.';
+  const r = engine.syncLoad(got.snapshot ?? '[]');
+  if (r !== 'ok') return r.replace(/^error: /, '');
+  for (const ops of got.entries.slice(0, Math.max(0, keep))) engine.syncApply(ops);
+  // its own room: a copy that kept the old room id would sync its older state over the cave it was taken from
+  const own = 'cave_' + Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+  const set = engine.setRoomId(own);
+  if (set !== 'ok') return set.replace(/^error: /, '');
+  shelf.currentId = '';
+  const name = engine.shelfSummary()?.name ?? 'Cave';
+  landed(`${name} (earlier version)`);
+  if (!(await storeOpenCave())) return shelf.problem || 'The copy opened but this browser would not keep it.';
   return null;
 }
 

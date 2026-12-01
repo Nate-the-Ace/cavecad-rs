@@ -1,15 +1,15 @@
 <script lang="ts">
   import { looks } from '../lib/ink';
   import { onMount, untrack } from 'svelte';
-  import { Home, Maximize, Box, Square, Palette, Eye, Library, Lock, LockOpen, History } from '@lucide/svelte';
+  import { LocateFixed, ChevronDown, Home, Maximize, Box, Square, Eye, Library, Lock, LockOpen } from '@lucide/svelte';
   import PanelUndo from './PanelUndo.svelte';
-  import { shelf } from '../lib/shelf.svelte';
   import { isSymbolKind, needsWords, symbolDef, withLabelSpot } from '../lib/symbols';
   import { drawing, liveStyle } from '../lib/line-style.svelte';
   import { cursorsFor, presence as room, reportCursor } from '../lib/presence.svelte';
   import { parseStyle, styleText } from '../lib/line-style-text';
   import TripTimeline from './TripTimeline.svelte';
-  import { engine, loadEngine, type Scene, type TypeStyle } from '../lib/engine';
+  import { GRID_OPACITY_DEFAULT, gridChoice } from '../lib/sketch-grid';
+  import { engine, loadEngine, SCAN_LOOK_DEFAULT, type Scene, type TypeStyle } from '../lib/engine';
   import { CaveView, type Projection } from '../lib/viewport/cave-view';
   import { fitPlane, heightSurface } from '../lib/plane';
   import { markViewUsed, registerSelectAll } from '../lib/select-all';
@@ -18,18 +18,22 @@
   import { openContextMenu } from '../lib/context-menu.svelte';
   import { lineCandidate, lineItems, stationItems, viewItems } from '../lib/context-items';
   import { closeCycle, offerStack, type Candidate } from '../lib/cycle.svelte';
+  import { phone } from '../lib/phone.svelte';
   import { snap, clearPick, cycle, escapePick, pickBuiltUp, toggleSnap } from '../lib/snap.svelte';
   import SnapButton from './SnapButton.svelte';
   import { captureRooms, captureShots, captureWalls, linkCaptureShots } from '../lib/capture-shots.svelte';
   import { roomAt } from '../lib/capture-pure';
-  import { cave, changed, filter, haloFade, haloReach, option, setOption, selectedIds, selectIds, toggleSelected, setPick, setShowSections, setShown, wireFilter, toolStyle } from '../lib/cave.svelte';
+  import type { PickKind } from '../lib/cave.svelte';
+  import { cave, changed, filter, haloFade, haloReach, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, addPick, dropPick, setShowSections, setShown, wireFilter, toolStyle } from '../lib/cave.svelte';
   import { tolerancePx } from '../lib/commands';
-  import { ViewCube } from '../lib/viewport/view-cube';
+  import { CUBE_SIZES, ViewCube, cubePx } from '../lib/viewport/view-cube';
   import { onTheme } from '../lib/theme';
   import { panelState, showPanel } from '../lib/workspace.svelte';
   import { setActiveView } from '../lib/snapshot';
-  import { have, mapUrl, scans } from '../lib/scans.svelte';
-  import { entrancePick, pickEntrance, pickUndoable, surface, undoEntrancePick } from '../lib/surface.svelte';
+  import { cleanUrl, cleaned, have, mapUrl, refreshCavePages, scans } from '../lib/scans.svelte';
+  import { room as caveRoom } from '../lib/room.svelte';
+  import { parseScanRef, piecePath, scanRefId } from '../lib/scan-ref';
+  import { locateEntrance, entrancePick, pickEntrance, pickUndoable, surface, undoEntrancePick } from '../lib/surface.svelte';
   import { terrainSampler } from '../lib/terrain';
   import { formatLength, unitName } from '../lib/units';
 
@@ -38,6 +42,8 @@
   let overlay: HTMLCanvasElement;
   let cubeHost: HTMLDivElement;
   let view: CaveView | null = null;
+  /** Bumped when the light or dark theme changes (cleaned scans are drawn in the theme's text colour). */
+  let themeTick = $state(0);
   /** Set once the view exists, so the effects that feed it run again then. */
   let viewReady = $state(false);
 
@@ -51,6 +57,15 @@
   let scene = $state.raw<Scene | null>(null);
   let palette = $state<TypeStyle[]>([]);
   let showMenu = $state(false);
+  /** The Map panel's height, so its menu can scroll instead of running off the bottom. */
+  let vpHeight = $state(0);
+  let cubeMenu = $state(false);
+  let cube: ViewCube | undefined;
+  const cubeSize = $derived(String(option('cubeSize', 'medium')));
+  $effect(() => {
+    const px = cubePx(cubeSize);
+    untrack(() => cube?.setSize(px));
+  });
   /** Palette entries the cave has something of, in palette order. */
   const listed = $derived(palette.filter((p) => scene?.types.includes(p.key) && !isSymbolKind(p.key)));
   /** Each type's colour now, for the swatches that make the Show menu the map's key (read again when it opens). */
@@ -92,12 +107,41 @@
     void filter.hiddenTrips.length;
     const on = cave.showSections.map;
     const profileOn = cave.showSections.profileSketches;
+    // the Map's own plan sketches; always shown while a drawing tool is in use, so what is drawn can be seen
+    const planOn = cave.showSections.planSketches || !!cave.tool;
     untrack(() => {
       view?.setShowSections(on);
       view?.setShowProfileSketches(profileOn);
       if (view && on) view.setSections(engine.mapSections(cave.adjusted, wireFilter()));
       if (view && profileOn) view.setProfileSketches(engine.mapProfileSketches(cave.adjusted));
-      view?.setMapLines(engine.mapLines(cave.adjusted));
+      view?.setMapLines(planOn ? engine.mapLines(cave.adjusted) : []);
+    });
+  });
+
+  // On the phone a tap adds a line to the selection (or takes it out); only a tap on nothing clears it.
+  // On the desktop, as in CAD programs, a click adds, Shift-click takes out, and Escape clears.
+  $effect(() => {
+    const on = phone.on;
+    void viewReady;
+    untrack(() => {
+      if (view) {
+        view.appendSelect = on;
+        view.cadSelect = !on;
+      }
+    });
+  });
+
+  // The ground grid (the same choice as the Profile and Cross Section) under the map.
+  $effect(() => {
+    const spec = gridChoice(option('sketchGrid', '2'));
+    const opacity = Number(option('gridOpacity', GRID_OPACITY_DEFAULT));
+    void viewReady;
+    void cave.version;
+    void cave.adjusted;
+    untrack(() => {
+      // the grid's 0,0 is the entrance station when the engine knows it; the view falls back to the first station
+      const e = loaded ? engine.geoEntranceXyz(cave.adjusted) : [];
+      view?.setGrid(spec, opacity, e.length >= 2 ? [e[0], e[1]] : null);
     });
   });
 
@@ -109,7 +153,12 @@
     void scans.paths.length;
     void scans.fetched; // a page of the cave arrived from the server
     const on = option('showScans', true);
-    const opacity = option('scanOpacity', 0.5);
+    // each scan's look (clean paper, strength, opacity) is its own, kept in the cave; a cleaned scan is drawn in the
+    // theme's text colour (follows a theme change); a picked scan is tinted
+    void cave.version;
+    void cleaned.ready;
+    void themeTick;
+    const pickedScans = new Set(cave.picks.filter((p) => p.kind === 'scan').map((p) => p.id));
     const halo = option('halo', true);
     const ink = option('handInk', false); // Ink style: the lines are redrawn
     const shade = option('depthShade', false);
@@ -140,11 +189,20 @@
         const pts = (ids ?? []).map((id) => all.find((st) => st.id === id)?.at).filter((v): v is [number, number, number] => !!v);
         return pts.length >= 3 ? heightSurface(pts, surveyZ) : null;
       };
+      const scanInk = getComputedStyle(document.documentElement).getPropertyValue('--text').trim();
       const list: Parameters<CaveView['setScans']>[0] = on
         ? engine
             .scanPlacements('map', cave.adjusted)
             .filter((p) => !filter.hiddenTrips.includes(p.trip) && have(p.path))
-            .map((p) => ({ key: `${p.trip}/${p.path}`, url: mapUrl(p.path)!, matrix: p.matrix, z: surveyZ, plane: planeFor(p.stations), height: heightFor(p.stations), opacity, trim: p.trim, warp: p.warp }))
+            .map((p) => {
+              const look = p.look ?? SCAN_LOOK_DEFAULT;
+              const named = piecePath(p.path, p.piece);
+              const ref = scanRefId({ trip: p.trip, view: 'map', path: named });
+              const url = look.clean ? cleanUrl(p.path, look.strength, scanInk) : mapUrl(p.path);
+              // a cleaned page gets its own key, so the view loads it as a new picture
+              return url ? { key: `${p.trip}/${named}${look.clean ? `#clean${look.strength}${scanInk}` : ''}`, url, matrix: p.matrix, z: surveyZ, plane: planeFor(p.stations), height: heightFor(p.stations), opacity: look.opacity, trim: p.trim, warp: p.warp, ref, selected: pickedScans.has(ref) } : null;
+            })
+            .filter((p): p is NonNullable<typeof p> => p !== null)
         : [];
       if (photoOn && photoUrl && layers?.photo_matrix) {
         // The picture must cover the recorded window whatever size the service sent: scale the pixel columns by recorded / actual.
@@ -224,6 +282,21 @@
     entrancePick.message = 'Moving the entrance and downloading the surface for it…';
     entrancePick.message = await pickEntrance(cx, cy, r);
   }
+  /** One button: GPS fix as the entrance (A1 is made in a cave with no stations), the ground there, the entrance to the lowest ground nearby. */
+  let locating = $state(false);
+  async function locate() {
+    if (locating) return;
+    locating = true;
+    showMenu = false;
+    entrancePick.canUndo = false;
+    entrancePick.message = 'Getting your location…';
+    try {
+      entrancePick.message = await locateEntrance((t) => (entrancePick.message = t));
+    } finally {
+      locating = false;
+    }
+    void refresh();
+  }
   function undoPick() {
     entrancePick.message = undoEntrancePick();
   }
@@ -258,7 +331,7 @@
   $effect(() => {
     for (const o of Object.values(room.cursors)) void o.seen;
     void room.people.length;
-    const list = cursorsFor('map', '').map((o) => ({ x: o.x, y: o.y, name: o.person?.name ?? '', color: o.person?.color ?? '#888888' }));
+    const list = cursorsFor('map', '').map((o) => ({ x: o.x, y: o.y, name: o.person?.name ?? '', color: o.person?.color ?? '#888888', avatar: o.person?.avatar ?? null }));
     untrack(() => view?.setRemoteCursors(list));
   });
 
@@ -363,12 +436,15 @@
     const id = cave.pick.kind === 'station' ? cave.pick.id : '';
     view?.setSelected(id);
     view?.setSelectedShot(cave.pick.kind === 'leg' || cave.pick.kind === 'splay' ? cave.pick.id : '');
+    // everything picked on a touch screen is lit, not only the first
+    view?.setPicked(cave.picks.filter((p) => p.kind === 'station').map((p) => p.id), cave.picks.filter((p) => p.kind === 'leg' || p.kind === 'splay').map((p) => p.id));
   });
 
   // A plain click on a station picks it for the Cross Section panel (a drag orbits, as always).
   let down: { x: number; y: number } | null = null;
   function onDown(e: PointerEvent) {
     showMenu = false; // a press on the map closes the Show menu
+    cubeMenu = false;
     wrap.focus({ preventScroll: true }); // so Delete and Escape reach the map
     down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
   }
@@ -376,7 +452,8 @@
     const d = down;
     down = null;
     const lines = view?.takePressStack() ?? [];
-    if (!d || !view || cave.tool || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
+    // a click during Copy or Paste is a point for that command: it picks nothing under it (picking would end the Copy)
+    if (!d || !view || cave.tool || copyOp.on || pasteOp.on || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
     // Everything under the click, topmost first: drawn lines (drawn over the survey), then stations, then legs and splays.
     // The first is selected; when there is more than one, the selection cycling list offers the rest.
     // the nearest station within the usual reach, and others only when they truly sit on the same spot (two levels in plan)
@@ -385,31 +462,59 @@
     // a leg or splay running out of a station under the click is that station's own, not something stacked on it
     const shots = view.shotsAt(e.clientX, e.clientY).filter((sh) => !stations.some((st) => same(st.at, sh.from) || same(st.at, sh.to)));
     const labelAt = (p: number[]) => scene?.stations.find((st) => same(st.at, p))?.label ?? '?';
+    // the phone: a tap adds or takes out. The desktop, as in CAD programs: a click adds, Shift-click takes out.
+    const pick = (kind: PickKind, id: string) => (phone.on ? togglePick(kind, id) : e.shiftKey ? dropPick(kind, id) : addPick(kind, id));
     const pickStationNow = (id: string, label: string, final: boolean) => {
       cave.station = id;
-      setPick('station', id);
-      if (!final) return;
-      showPanel('section');
+      pick('station', id);
+      // a station picked on its own opens its Cross Section (on the phone its properties slide up instead)
+      if (!final || phone.on || e.shiftKey || cave.picks.length + selectedIds().length !== 1) return;
+      // On the phone a picked station stays on the Map: its properties slide up, and the Section tab opens on this station when asked for
+      if (!phone.on) showPanel('section');
       engine.log('info', 'section', `cross section at ${label}`);
     };
     const items: (Candidate & { z: number })[] = [
       ...lines.map((k) => ({ ...lineCandidate(k.id, k.kind ?? '', k.text, () => (setPick('', ''), selectIds([k.id]))), z: k.points[0]?.[2] ?? 0 })),
       ...stations.map((st) => ({ key: `station:${st.id}`, label: `Station ${st.label}`, choose: (final: boolean) => pickStationNow(st.id, st.label, final), z: st.at[2] })),
-      ...shots.map((sh) => ({ key: `${sh.kind}:${sh.id}`, label: sh.kind === 'leg' ? `Leg ${labelAt(sh.from)} – ${labelAt(sh.to)}` : `Splay from ${labelAt(sh.from)}`, choose: () => setPick(sh.kind, sh.id), z: (sh.from[2] + sh.to[2]) / 2 })),
+      ...shots.map((sh) => ({ key: `${sh.kind}:${sh.id}`, label: sh.kind === 'leg' ? `Leg ${labelAt(sh.from)} – ${labelAt(sh.to)}` : `Splay from ${labelAt(sh.from)}`, choose: () => pick(sh.kind, sh.id), z: (sh.from[2] + sh.to[2]) / 2 })),
+      // an LRUD dimension belongs to its station: picking it picks the station, whose tab edits it
+      ...view
+        .lrudAt(e.clientX, e.clientY)
+        .filter((t) => !stations.some((st) => st.id === t.station))
+        .map((t) => ({ key: `lrud:${t.station}:${t.side}`, label: `LRUD ${t.side} at ${labelAt(t.from)}`, choose: () => pickStationNow(t.station, labelAt(t.from), false), z: t.from[2] })),
+      // a placed scan lies under everything: picked when nothing else is there (Shift adds to the picked scans)
+      ...view.scansAt(e.clientX, e.clientY).map((ref) => ({
+        key: `scan:${ref}`,
+        label: `Scan ${(parseScanRef(ref)?.path ?? '').split('/').pop()?.replace(/\|#(\d+)$/, ' (sketch $1)')}`,
+        choose: () => pick('scan', ref),
+        z: -Infinity,
+      })),
     ];
     const top = items[0];
     if (!top) {
-      setPick('', ''); // empty space lets go
+      if (phone.on) setPick('', ''); // empty space lets go on the phone; on the desktop Escape does
       closeCycle();
       return;
     }
     if (!lines.length) top.choose(true); // a drawn line was already selected by the press
-    else setPick('', '');
+    // (a clicked line joins what is picked: nothing is let go)
+    if (lines.length || !phone.on) {
+      closeCycle(); // a click that adds to the selection offers no list to choose from
+      return;
+    }
     // when the things under the click are on different levels, each row says how high it is
-    const zs = items.map((it) => it.z);
-    if (Math.max(...zs) - Math.min(...zs) > 0.5) for (const it of items) it.detail = [it.detail, formatLength(it.z, cave.units, 1)].filter(Boolean).join(' · ');
+    const zs = items.map((it) => it.z).filter(Number.isFinite); // a scan has no height of its own
+    if (zs.length && Math.max(...zs) - Math.min(...zs) > 0.5) for (const it of items) if (Number.isFinite(it.z)) it.detail = [it.detail, formatLength(it.z, cave.units, 1)].filter(Boolean).join(' · ');
     offerStack(e.clientX, e.clientY, items);
   }
+
+  // The cave's scan pages on the server, read when a cave opens or its room comes up, so placed scans show under the Map,
+  // Profile and Section wherever this view is (the phone has no Scans panel, which otherwise reads them).
+  $effect(() => {
+    void cave.opened;
+    void caveRoom.status;
+    untrack(() => void refreshCavePages());
+  });
 
   // A cave opened from a file replaces the one on screen.
   let seenOpen = 0;
@@ -549,16 +654,29 @@
       centre: () => view?.centreXY() ?? null,
     });
     const v = new CaveView(gl, overlay);
-    const cube = new ViewCube(cubeHost, (dir) => v.snapTo(dir), (da, dp) => v.orbitBy(da, dp));
+    const cubeView = new ViewCube(cubeHost, (dir) => v.snapTo(dir), (da, dp) => v.orbitBy(da, dp));
+    cube = cubeView;
+    cubeView.setSize(cubePx(option('cubeSize', 'medium')));
     v.onRender = (camera, target) => {
-      cube.sync(camera, target);
+      cubeView.sync(camera, target);
       const hint = cave.tool && !v.canDrawHere ? 'Snap to the Top view to draw on the map' : '';
       if (hint !== drawHint) drawHint = hint;
     };
-    v.onSelectLine = (id, additive) => (additive && id ? toggleSelected(id) : selectIds(id ? [id] : []));
+    v.onSelectLine = (id, how) => {
+      if (how === 'add') selectIds([...selectedIds(), id]);
+      else if (how === 'remove') selectIds(selectedIds().filter((i) => i !== id));
+      else if (how && id) toggleSelected(id);
+      else selectIds(id ? [id] : []);
+    };
     v.onLineMenu = (x, y, id, similar, editWords) => {
       if (!selectedIds().includes(id)) selectIds([id]);
       openContextMenu(x, y, lineItems('map', () => similar, editWords));
+    };
+    v.onHold = (kind, id) => {
+      if (kind === 'line') {
+        if (!selectedIds().includes(id)) (setPick('', ''), selectIds([id]));
+      } else setPick('station', id);
+      phone.objectSettings = true; // the phone has no right click: a long press shows the object's settings again
     };
     v.onStationMenu = (x, y, id, label) => openContextMenu(x, y, stationItems(id, label));
     v.onViewMenu = (x, y) => openContextMenu(x, y, viewItems('map', () => v.fit()));
@@ -653,7 +771,10 @@
 
     const ro = new ResizeObserver(() => v.resize(wrap.clientWidth, wrap.clientHeight));
     ro.observe(wrap);
-    const offTheme = onTheme(() => v.applyTheme());
+    const offTheme = onTheme(() => {
+      v.applyTheme();
+      themeTick++; // cleaned scans take the new text colour
+    });
     loadEngine().then(() => {
       loaded = true;
       palette = engine.palette();
@@ -666,7 +787,8 @@
       offClip();
       ro.disconnect();
       offTheme();
-      cube.dispose();
+      cubeView.dispose();
+      cube = undefined;
       v.dispose();
       view = null;
       viewReady = false;
@@ -675,28 +797,34 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="vp" role="application" aria-label="Map" bind:this={wrap} tabindex="-1" onkeydown={onKey} onpointerdowncapture={() => markViewUsed('map')}>
+<div class="vp" role="application" aria-label="Map" bind:this={wrap} bind:clientHeight={vpHeight} tabindex="-1" onkeydown={onKey} onpointerdowncapture={() => markViewUsed('map')}>
   <canvas bind:this={gl} onpointerdown={onDown} onpointerup={onUp}></canvas>
   <canvas bind:this={overlay} class="overlay"></canvas>
   {#if timelineTrips}
     <TripTimeline trips={timelineTrips} onChange={refresh} onClose={() => (timelineTrips = null)} />
   {/if}
   <div class="bar">
-    <button class="caves" title="The Cave Shelf: open a cave, start a new one, add a trip" onclick={() => (shelf.open = true)}><Library size={15} /> {cave.hasCave ? cave.name || 'Cave' : 'Caves'}</button>
-    {#if scene && scene.trips.length > 1}
-      <button class:on={!!timelineTrips} title="Survey timeline: watch the cave grow trip by trip, in the order it was surveyed" onclick={() => (timelineTrips = timelineTrips ? null : scene ? scene.trips.slice() : null)}><History size={15} /> Timeline</button>
-    {/if}
+    <!-- One dropdown named for the cave holds the rest of the map's controls (undo, snap on/off, what is shown). -->
     <div class="menu">
-      <button class:on={showMenu || filter.hiddenTypes.length + filter.hiddenTrips.length > 0} title="Show or hide: walls, passage, sketches, sections, types and trips" aria-expanded={showMenu} onclick={openMenu}><Eye size={15} /> Show</button>
+      <button class="caves" class:on={showMenu || filter.hiddenTypes.length + filter.hiddenTrips.length > 0} title="The map's controls: undo, snap on/off, what is shown" aria-expanded={showMenu} aria-haspopup="true" onclick={openMenu}><Library size={15} /> {cave.hasCave ? cave.name || 'Cave' : 'Caves'} <ChevronDown size={14} /></button>
       {#if showMenu}
-        <div class="pop" role="group" aria-label="Show or hide">
+        <!-- never taller than the Map panel: a long menu scrolls inside it -->
+        <div class="pop mainpop" role="group" aria-label="Map menu" style="max-height: {Math.max(120, vpHeight - 64)}px">
+          <div class="toprow">
+            <PanelUndo scope="map" label="on the map" />
+            <button disabled={locating} title="Use this device's GPS as the cave's entrance (making station A1 in a new cave), download the ground there, and move the entrance to the lowest ground nearby" onclick={locate}><LocateFixed size={15} /> {locating ? 'Locating…' : 'Locate entrance'}</button>
+            <SnapButton toggleOnly />
+          </div>
+          <div class="showlist" role="group" aria-label="Show or hide">
           <h4>On the map</h4>
           <label title="Show the survey with loop errors spread out (least-squares adjusted) instead of as measured"><input type="checkbox" bind:checked={cave.adjusted} onchange={refresh} /> Adjusted</label>
           <label><input type="checkbox" bind:checked={walls} onchange={() => view?.setShowWalls(walls)} /> Walls</label>
           <label><input type="checkbox" bind:checked={passage} onchange={() => view?.setShowPassage(passage)} /> Passage</label>
-          <label title="Show the profile sketches along their runs (they fade out from the top or bottom, where they cannot be read)"><input type="checkbox" checked={cave.showSections.profileSketches} onchange={(e) => setShowSections('profileSketches', e.currentTarget.checked)} /> Profile sketches</label>
+          <label title="Show what is drawn on the Map (walls, rocks, symbols, notes). Always shown while you draw."><input type="checkbox" checked={cave.showSections.planSketches} onchange={(e) => setShowSections('planSketches', e.currentTarget.checked)} /> Plan sketches</label>
+          <label title="Show the Profile's sketches standing up along their runs in a 3D view. Seen straight from above they are edge-on, so they fade out there."><input type="checkbox" checked={cave.showSections.profileSketches} onchange={(e) => setShowSections('profileSketches', e.currentTarget.checked)} /> Profile sketches (3D)</label>
           <label title="Show the cross sections drawn at stations, next to their stations (drag one to place it)"><input type="checkbox" checked={cave.showSections.map} onchange={(e) => setShowSections('map', e.currentTarget.checked)} /> Sections</label>
           <label title="Draw a paler section through stations with no measurements"><input type="checkbox" bind:checked={fillGaps} onchange={loadPassage} /> Fill gaps</label>
+          <label title="Draw the aligned scanned pages under the Map (only here: the Profile and the Cross Section have their own Scans switch)"><input type="checkbox" checked={option('showScans', true)} onchange={(e) => setOption('showScans', e.currentTarget.checked)} /> Scans</label>
           {#if surfaceShown}
             <h4>Surface</h4>
             <label title="The aerial photo under the cave, at half strength"><input type="checkbox" checked={option('surfacePhoto', true)} onchange={(e) => setOption('surfacePhoto', e.currentTarget.checked)} /> Photo</label>
@@ -734,12 +862,11 @@
           {#if filter.hiddenTypes.length + filter.hiddenTrips.length > 0}
             <button onclick={() => ((filter.hiddenTypes = []), (filter.hiddenTrips = []), refresh())}>Show everything</button>
           {/if}
+          </div>
         </div>
       {/if}
     </div>
-    <PanelUndo scope="map" label="on the map" />
-    <SnapButton />
-    <button class:on={depthColor} title="Colour by elevation" onclick={() => ((depthColor = !depthColor), view?.setElevationColors(depthColor), loadPassage())}><Palette size={15} /></button>
+    <!-- The elevation-colour (palette) button is out for now; `depthColor` and `setElevationColors` are kept. -->
     {#if hopped > 0}
       <button title="Some lines hop between passages on different levels. Re-attach each to the level it starts on." onclick={fixHopped}>Fix {hopped} line{hopped === 1 ? '' : 's'}</button>
     {/if}
@@ -752,16 +879,27 @@
     {#if drawHint}<span class="status">{drawHint}</span>{:else if entrancePick.message}<span class="status pick">{entrancePick.message}{#if entrancePick.canUndo}<button title="Put the entrance and its surface back as they were before this pick" onclick={undoPick}>Undo</button>{/if}<button title="Dismiss" aria-label="Dismiss" onclick={() => ((entrancePick.message = ''), (entrancePick.canUndo = false))}>×</button></span>{:else if status}<span class="status">{status}</span>{/if}
   </div>
   <div class="cube" class:locked>
-    <div bind:this={cubeHost}></div>
-    <div class="cubebar">
-      <button class:on={locked} aria-pressed={locked} title={locked ? 'The view is locked: it cannot be turned. Pan and zoom still work. Click to unlock.' : 'Lock the view so it cannot be turned by accident while you sketch'} onclick={() => setOption('mapLock', !locked)}>
-        {#if locked}<Lock size={15} />{:else}<LockOpen size={15} />{/if}
+    <div bind:this={cubeHost} class="cubehost" class:gone={cubeSize === 'hidden'}></div>
+    <div class="cubemenu">
+      <button class:on={locked || cubeMenu} aria-expanded={cubeMenu} aria-haspopup="menu" title="View controls: lock, home, fit, projection and the size of this cube" onclick={() => (cubeMenu = !cubeMenu)}>
+        {#if locked}<Lock size={14} />{/if}<ChevronDown size={14} />
       </button>
-      <button title="Home view" disabled={locked} onclick={() => view?.home()}><Home size={15} /></button>
-      <button title="Fit to cave" onclick={() => view?.fit()}><Maximize size={15} /></button>
-      <button title={projection === 'perspective' ? 'Switch to orthographic' : 'Switch to perspective'} onclick={() => view?.setProjection(projection === 'perspective' ? 'orthographic' : 'perspective')}>
-        {#if projection === 'perspective'}<Box size={15} />{:else}<Square size={15} />{/if}
-      </button>
+      {#if cubeMenu}
+        <div class="pop cubepop" role="menu">
+          <button role="menuitemcheckbox" aria-checked={locked} class:on={locked} title="Lock the view so it cannot be turned by accident while you sketch" onclick={() => setOption('mapLock', !locked)}>
+            {#if locked}<Lock size={14} />{:else}<LockOpen size={14} />{/if} {locked ? 'Unlock view' : 'Lock view'}
+          </button>
+          <button role="menuitem" disabled={locked} onclick={() => (view?.home(), (cubeMenu = false))}><Home size={14} /> Home view</button>
+          <button role="menuitem" onclick={() => (view?.fit(), (cubeMenu = false))}><Maximize size={14} /> Fit to cave</button>
+          <button role="menuitem" onclick={() => view?.setProjection(projection === 'perspective' ? 'orthographic' : 'perspective')}>
+            {#if projection === 'perspective'}<Box size={14} /> Orthographic{:else}<Square size={14} /> Perspective{/if}
+          </button>
+          <h4>Cube size</h4>
+          {#each [...CUBE_SIZES, { key: 'hidden', label: 'Hidden' }] as c}
+            <button role="menuitemradio" aria-checked={cubeSize === c.key} class:on={cubeSize === c.key} onclick={() => setOption('cubeSize', c.key)}>{c.label}</button>
+          {/each}
+        </div>
+      {/if}
     </div>
   </div>
 </div>
@@ -771,12 +909,17 @@
   .vp { outline: none; position: relative; height: 100%; overflow: hidden; background: var(--panel-2); }
   canvas { position: absolute; inset: 0; display: block; touch-action: none; }
   .overlay { pointer-events: none; }
-  .bar { position: absolute; top: 8px; left: 8px; max-width: calc(100% - 160px); flex-wrap: wrap; display: flex; gap: 6px 10px; align-items: center; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; }
-  .cube { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; align-items: center; }
-  .cubebar { display: flex; gap: 4px; margin-top: 2px; }
-  .cube.locked > :first-child { opacity: 0.45; } /* the cube shows which way the view faces but no longer turns it */
+  /* z-index 20: over the phone's favourite chips (10), under the symbol sheet (30), so the open dropdown is never hidden by them */
+  .bar { z-index: 20; position: absolute; top: 4px; left: 4px; max-width: calc(100% - 120px); flex-wrap: wrap; display: flex; gap: 6px 10px; align-items: center; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; }
+  .cube { z-index: 20; position: absolute; top: 4px; right: 4px; display: flex; flex-direction: column; align-items: flex-end; }
+  .cubehost.gone { display: none; }
+  .cubemenu { position: relative; }
+  .cubemenu > button { padding: 2px 6px; grid-auto-flow: column; gap: 2px; }
+  .pop.cubepop { left: auto; right: 0; top: calc(100% + 4px); min-width: 150px; }
+  .pop.cubepop button { justify-content: start; grid-auto-flow: column; gap: 6px; text-align: left; }
+  .cube.locked > .cubehost { opacity: 0.45; } /* the cube shows which way the view faces but no longer turns it */
   button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; display: inline-grid; place-items: center; }
-  button.caves { display: inline-flex; gap: 5px; align-items: center; font-weight: 600; }
+  button.caves { display: inline-flex; gap: 5px; align-items: center; font-weight: 600; max-width: 100%; }
   button:disabled { opacity: 0.4; cursor: default; }
   button.on { background: var(--accent-bg); }
   button.warn { color: var(--warn); border-color: var(--warn); }
@@ -786,6 +929,10 @@
   .menu { position: relative; }
   .menu > button { gap: 5px; grid-auto-flow: column; }
   .pop { position: absolute; top: calc(100% + 10px); left: 0; z-index: 5; min-width: 200px; max-height: 60vh; overflow: auto; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / 0.25); }
+  .mainpop { overflow-y: auto; overscroll-behavior: contain; min-width: 230px; padding: 6px 8px; }
+  .mainpop > :global(*) { flex-shrink: 0; } /* rows keep their height; the menu scrolls instead */
+  .toprow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+  .showlist { display: flex; flex-direction: column; gap: 4px; max-height: 55vh; overflow: auto; }
   .pop h4 { margin: 4px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
   .pop label { color: var(--text); }
   .pop .note { margin: 0; font-size: 11px; color: var(--muted); max-width: 220px; }

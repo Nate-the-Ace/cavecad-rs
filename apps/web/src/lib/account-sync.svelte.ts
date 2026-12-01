@@ -1,14 +1,22 @@
 // Settings that follow the person to every device they sign in on: their preferences (units, theme, drawing options, snaps,
-// symbol standard, drawing scales, sheet set-up, compact ribbon, the cave shelf at startup) and the panel arrangement on
+// symbol standard, favourite symbols, drawing scales, sheet set-up, compact ribbon, the cave shelf at startup) and the panel arrangement on
 // screen. Each is kept in this browser as before; this file watches those keeps and sends them to the account, and on sign-in
 // takes the account's copy when it is newer (Nathan's rule: the newer copy wins). Settings that belong to the hardware (draw
 // with a finger, pen pressure, the pen button) stay on each device.
+import { phone } from './phone.svelte';
 import { cave, setCompactRibbon, setUnits } from './cave.svelte';
 import { apply as applyTheme, load as loadTheme } from './theme';
 import { snap } from './snap.svelte';
 import { sheet } from './sheet.svelte';
-import { shelf } from './shelf.svelte';
+import { FAVORITE_ROOMS_KEY, LAST_CAVE_KEY, applyFavoriteRooms, shelf } from './shelf.svelte';
 import { DOCK_KEY, applyDock } from './workspace.svelte';
+import { FAVORITES_KEY, parseFavorites } from './symbol-favorites';
+import { symbolFavorites } from './symbol-favorites.svelte';
+import { account } from './account.svelte';
+import { signedInPhase } from './gates';
+
+/** Only a member's settings go to an account: a free user's (or the app's while it is still asking who this is) never do. */
+const member = () => signedInPhase(account.phase);
 
 /** The preferences kept with the account, by their key in this browser. */
 const SETTINGS = [
@@ -22,6 +30,9 @@ const SETTINGS = [
   'cavecad.sheet.paperChosen',
   'cavecad.ribbon.compact',
   'cavecad.shelf.startup',
+  FAVORITES_KEY, // the favourite symbols
+  FAVORITE_ROOMS_KEY, // the favourite caves (by their room on the server)
+  LAST_CAVE_KEY, // the cave this account opened last (the Cave Shelf starts on it)
 ];
 /** Drawing options that belong to this device's hardware: never sent, never replaced. */
 const DEVICE_OPTIONS = ['finger', 'pressure', 'penButtonErases'];
@@ -67,6 +78,8 @@ const settings: Pref = {
     const vals = (v ?? {}) as Record<string, string | null>;
     for (const k of SETTINGS) {
       if (!(k in vals)) continue;
+      // a device that has never had a list of favourite caves sends none: that never clears this one's
+      if ((k === FAVORITE_ROOMS_KEY || k === LAST_CAVE_KEY) && vals[k] === null) continue;
       if (k === 'cavecad.options') {
         // this device's hardware options stay as they are
         const mine = (parse(get(k)) ?? {}) as Record<string, unknown>;
@@ -86,6 +99,10 @@ const settings: Pref = {
     if (sh) Object.assign(sheet, Object.fromEntries(Object.entries(sh).filter(([k]) => k in sheet)));
     setCompactRibbon(get('cavecad.ribbon.compact') === '1');
     shelf.startup = get('cavecad.shelf.startup') !== '0';
+    // the favourite symbols the account sent show at once (the store reads its key only when the app starts)
+    symbolFavorites.keys = parseFavorites(get(FAVORITES_KEY));
+    // and the favourite caves: the stars on this device's caves follow the account's list
+    void applyFavoriteRooms();
   },
 };
 
@@ -107,6 +124,7 @@ async function access() {
 }
 
 async function push(p: Pref): Promise<void> {
+  if (!member()) return;
   const a = await access();
   if (!a) return;
   try {
@@ -123,6 +141,7 @@ async function push(p: Pref): Promise<void> {
 
 /** Brings this device and the account into step (call on sign-in): the newer copy of each wins. */
 export async function syncAccountSettings(): Promise<void> {
+  if (!member()) return;
   const a = await access();
   if (!a) return;
   for (const p of PREFS) {
@@ -146,23 +165,34 @@ export async function syncAccountSettings(): Promise<void> {
 }
 
 let watching: ReturnType<typeof setInterval> | null = null;
-/** Watches the settings kept in this browser and sends a change to the account a few seconds after it is made. */
+/** Watches the settings kept in this browser and sends a change to the account a few seconds after it is made. Start it
+ *  only for a member (App.svelte starts it when a member phase begins and stops it when it ends). */
 export function startAccountSync(): () => void {
-  for (const p of PREFS) seen[p.key] ??= JSON.stringify(p.read());
+  // what is here now is the starting point: changes made before (free use, another person's session) are not sent
+  for (const p of PREFS) seen[p.key] = JSON.stringify(p.read());
   const check = () => {
     for (const p of PREFS) {
       const now = JSON.stringify(p.read());
       if (now === seen[p.key]) continue;
       seen[p.key] = now;
+      if (!member()) continue; // not stamped either, so a later sign-in does not take it for the member's change
       set(atKey(p), String(Date.now()));
       void push(p);
     }
   };
-  watching = setInterval(check, 4000);
-  const onHide = () => document.visibilityState === 'hidden' && check();
+  watching = setInterval(check, phone.on ? 15_000 : 4000); // (the phone wakes less often)
+  // a change made on another device arrives while this one stays open: when the app is shown again, and every 2 minutes
+  const pull = () => {
+    check(); // what changed here goes first, so it is not overwritten by an older copy
+    void syncAccountSettings();
+  };
+  // (a phone without signal does not try: it pulls when it is shown again, which is when the signal is likely back)
+  const pulling = setInterval(() => document.visibilityState === 'visible' && !(phone.on && navigator.onLine === false) && pull(), phone.on ? 10 * 60_000 : 120_000);
+  const onHide = () => (document.visibilityState === 'hidden' ? check() : pull());
   document.addEventListener('visibilitychange', onHide);
   return () => {
     if (watching) clearInterval(watching);
+    clearInterval(pulling);
     document.removeEventListener('visibilitychange', onHide);
   };
 }

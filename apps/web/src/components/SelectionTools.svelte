@@ -4,7 +4,7 @@
   // Done sit in the tab's Command group.) Each is one undoable edit in the view the line was drawn in.
   import { openPatternFor, patternFor } from '../lib/pattern-focus.svelte';
   import { onMount } from 'svelte';
-  import { Spline, FlipHorizontal2 } from '@lucide/svelte';
+  import { Spline, FlipHorizontal2, ArrowUpDown } from '@lucide/svelte';
   import { cave, changed, option, requestRefit, selectedIds } from '../lib/cave.svelte';
   import { engine, loadEngine, type TypeStyle } from '../lib/engine';
   import { isStampKind, isSymbolKind } from '../lib/symbols';
@@ -53,6 +53,37 @@
     if (!infos.length || !infos.every((i) => isSymbolKind(i.kind))) return null;
     return ids.map((id, k) => shapeOf(placedPoints(id, infos[k]?.view ?? '') ?? []));
   });
+  /**
+   * Station swap: which of the selected Map lines it can move. A line that hops onto another level part way along goes
+   * back to the level it starts on; a line drawn where two levels cross (it could hang on either) moves to the other.
+   */
+  const swaps = $derived.by(() => {
+    void cave.version;
+    const hop = new Set(engine.hoppedLines(cave.adjusted));
+    const out: { id: string; to: [string, string] | null }[] = [];
+    for (const id of ids) {
+      if (engine.lineInfo(id)?.view !== 'map') continue;
+      if (hop.has(id)) out.push({ id, to: null });
+      else {
+        const other = engine.mapLineLevel(id, cave.adjusted)?.other;
+        if (other) out.push({ id, to: other });
+      }
+    }
+    return out;
+  });
+  const mapLines = $derived(infos.some((i) => i.view === 'map'));
+  /** Re-attaches the selected Map lines to the other level's stations (one undo step in the Map). Pressed again, a crossing line goes back. */
+  function stationSwap() {
+    const r = engine.editGroup(() => {
+      for (const s of swaps) {
+        const out = s.to ? engine.reanchorLine(s.id, s.to[0], s.to[1], cave.adjusted) : engine.reattachLine(s.id, cave.adjusted);
+        if (out !== 'ok') return out;
+      }
+      return 'ok';
+    });
+    message = r === 'ok' ? '' : r.replace(/^error: /, '');
+    changed();
+  }
   const same = (vals: number[], tol: number) => vals.length > 0 && vals.every((v) => Math.abs(v - vals[0]) < tol);
   const symbolSize = $derived(symbolShapes && symbolShapes.every((s) => s) && same(symbolShapes.map((s) => s!.size), 1e-6) ? symbolShapes[0]!.size : null);
   const symbolTurn = $derived(symbolShapes && symbolShapes.every((s) => s) && same(symbolShapes.map((s) => s!.rotation), 0.05) ? symbolShapes[0]!.rotation : null);
@@ -277,6 +308,12 @@
       <button class="tool" class:pressed={infos.every((i) => i.flip)} aria-pressed={infos.every((i) => i.flip)} title="Put the marks on the other side of the line" onclick={() => each((id) => engine.setLineFlip(id, !infos.every((i) => i.flip)))}>
         <FlipHorizontal2 size={22} strokeWidth={1.6} />
         <span>Flip side</span>
+      </button>
+    {/if}
+    {#if mapLines}
+      <button class="tool" disabled={!swaps.length} title={swaps.length ? 'Station swap: hang the line on the stations of the other level. A line that hops onto another passage part way along goes back to the one it starts on; one drawn where two levels cross moves to the other (press again to move it back).' : 'Station swap: nothing to swap. This line hangs on one passage and no other level runs where it starts.'} onclick={stationSwap}>
+        <ArrowUpDown size={22} strokeWidth={1.6} />
+        <span>Station swap</span>
       </button>
     {/if}
     {#if message}<span class="msg" role="status">{message}</span>{/if}

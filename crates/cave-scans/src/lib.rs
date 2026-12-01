@@ -5,6 +5,8 @@
 //! sharing a cave never shares a scan, and a path can never point outside the scans folder.
 
 mod align;
+mod hidden;
+mod look;
 mod marks;
 mod trim;
 
@@ -12,8 +14,10 @@ pub use align::{
     Alignment, Anchor, Fit, FitMode, Pair, Placed, Positions, Target, Tps, add_anchor, alignment,
     fit, keep_matches, placements, remove_anchor, rubber, set_alignment, set_mode,
 };
-pub use marks::{MAX_MARKS, completed, scan_id, set_complete};
-pub use trim::{Outline, set_trim, simplify, trim};
+pub use hidden::{HIDDEN_KEY, hidden, hidden_id, is_hidden, set_hidden};
+pub use look::{LOOK_MARK, Look, MIN_OPACITY, look, set_look};
+pub use marks::{MAX_MARKS, MAX_NOTE, completed, note, scan_id, set_complete, set_note};
+pub use trim::{Outline, set_trim, simplify, trim, trim_id};
 
 /// Marks a second, third... sketch on one page: `<path>|#<n>`. The first sketch is the plain path.
 const PIECE_MARK: &str = "|#";
@@ -92,6 +96,8 @@ pub enum ScanError {
     BadOutline,
     /// The path is empty, absolute, climbs out of the folder, or is otherwise not a plain relative path.
     BadPath,
+    /// A look's strength is not 0 to 1, or its opacity not 0.05 to 1.
+    BadLook,
 }
 
 /// One scan linked to one trip.
@@ -181,20 +187,27 @@ pub fn unlink(doc: &Document, trip: Id, path: &str) -> Result<Vec<Action>, ScanE
     }
     let kept: Vec<String> = now.into_iter().filter(|p| *p != path).collect();
     let mut actions = write(trip, &kept);
-    // A scan taken off the trip takes its placements and trims, in every view, with it.
+    // A scan taken off the trip takes its placements (here) and trims (objects of their own, below), in every view, with it.
     if let Some(e) = doc.entity(trip) {
-        for field in [Field::TripScanAlign, Field::TripScanTrim] {
-            let mut map = e.map(field);
-            let before = map.len();
-            map.retain(|k, _| split_key(k).is_none_or(|(_, p)| split_piece(p).0 != path));
-            if map.len() != before {
-                actions.push(Action::Set {
-                    id: trip,
-                    field,
-                    value: Value::Map(map),
-                });
-            }
+        let mut map = e.map(Field::TripScanAlign);
+        let before = map.len();
+        map.retain(|k, _| {
+            split_key(k).is_none_or(|(_, p)| split_piece(p).0 != path)
+                && !look::is_look_of(k, &path)
+        });
+        if map.len() != before {
+            actions.push(Action::Set {
+                id: trip,
+                field: Field::TripScanAlign,
+                value: Value::Map(map),
+            });
         }
+    }
+    for id in trim::trims_of(doc, trip, &path) {
+        actions.push(Action::Remove {
+            id,
+            kind: Kind::ScanTrim,
+        });
     }
     Ok(actions)
 }
@@ -204,7 +217,7 @@ mod tests {
     use super::*;
     use cave_doc::{ActorId, History};
 
-    fn cave() -> (Document, Vec<Id>) {
+    pub(crate) fn cave() -> (Document, Vec<Id>) {
         let path = format!(
             "{}/../cave-notebook/tests/data/PitfallCave.json",
             env!("CARGO_MANIFEST_DIR")

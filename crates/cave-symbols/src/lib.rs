@@ -7,8 +7,16 @@
 //! data is generated: `tools/extract_symbols.mjs` pulls the original app's symbols out of its
 //! template, and `tools/import_symbol_set.mjs` adds symbols from other sets (UIS, USGS, ...).
 
+mod library;
+
+pub use library::{Library, SymbolRef, SymbolResolution, SymbolSet, resolve_symbol};
+
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
+
+fn first_version() -> u32 {
+    1
+}
 
 /// One drawn piece of a symbol.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -56,6 +64,10 @@ pub struct Symbol {
     pub layer: String,
     /// The drawing.
     pub prims: Vec<Prim>,
+    /// Version of this drawing. A map may pin it (`sym-bat@2`); a change to a drawing is a new version, never an
+    /// edit in place. Built-in data written before versions existed reads as 1.
+    #[serde(default = "first_version")]
+    pub version: u32,
 }
 
 static DATA: &str = include_str!("../data/symbols.json");

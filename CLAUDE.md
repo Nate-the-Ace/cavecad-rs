@@ -40,7 +40,7 @@ the index useful; `missing_docs` is a warning for that reason.
 Toolchain: use rustup's, not Homebrew's `rustc` (no wasm32 target). Put it first on PATH:
 `export PATH=/opt/homebrew/opt/rustup/bin:$PATH`. Local browser-build check:
 
-    cargo build --target wasm32-unknown-unknown -p cave-id -p cave-store -p cave-log -p cave-geom -p cave-doc -p cave-survey -p cave-notebook -p cave-scans -p cave-pattern -p cave-snap -p cave-geo
+    cargo build --target wasm32-unknown-unknown -p cave-id -p cave-store -p cave-log -p cave-geom -p cave-doc -p cave-survey -p cave-notebook -p cave-scans -p cave-pattern -p cave-snap -p cave-geo -p cave-oplog
 
 ## Web app (apps/web)
 
@@ -65,6 +65,8 @@ The same web app in a native Tauri window (decided 2026-10-11), for what a brows
     cd apps/desktop && npm install && npm run build:debug     # builds apps/web, then the app (target/debug/bundle/macos/CaveCAD.app)
     cd apps/desktop/src-tauri && cargo test && cargo clippy --all-targets -- -D warnings
 
+A local test build needs `VITE_PASS_PUBLIC_KEY` (any value; the real key is a server secret) and, to sign in, `VITE_ACCOUNT_BASE=https://api.cavecad.com`. Also set `VITE_NO_UPDATE=1`, or after sign-in the app downloads the released version and replaces itself on "Restart now". The final updater-signing step fails without `TAURI_SIGNING_PRIVATE_KEY`; the `.app` is already built by then.
+
 The build removes `apps/web/dist/local` (real cave data, never committed) before bundling. Add the two commands above to the checks before a commit that touches `apps/desktop`.
 
 ## Reuse the old math, prove it with the old answers
@@ -74,6 +76,10 @@ The QCAD-era app already solved the survey math. Port from `~/Documents/github/c
 ## CI is switched off
 
 The `ci` workflow is disabled on GitHub (Nathan's call, 2026-10-11: webapp-forward, no more failure emails). The file stays in `.github/workflows/ci.yml`; re-enable with `gh workflow enable ci`. Until then the checks are run by hand before every commit: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, the wasm32 build line above, `python3 tools/make_code_index.py --check`, and `npx svelte-check` in `apps/web`.
+
+## The cave file (op log in SQLite)
+
+A `.cavecad` is a SQLite database of the cave's operations (`crates/cave-oplog` core, `crates/cave-sqlite` native, spec `docs/superpowers/specs/2026-11-29-free-tier-and-oplog-design.md`). Scans, symbols and imagery are files in the package folder, referenced by entries, never stored in it. The web app reads and writes it with sqlite-wasm (`apps/web/src/lib/cavedb.ts`, `cavefile.ts`; rows are made by the engine, `oplog_*` in `cave-wasm`); the shelf keeps the file bytes in IndexedDB. A new kind of authored object is an entity with a stable id and its settings are `set` ops: the file needs no change.
 
 ## In-cave survey and sketchpad
 
@@ -113,3 +119,7 @@ When a command is running the ribbon shows a tab for it with its common options.
 
 The ribbon never changes height, whatever tab or contextual tab is showing, so the panels below it never move. `--ribbon-h` (the bar), `--ribbon-body` (a group's controls) and `--ribbon-name` (a group's name) in `apps/web/src/app.css` set it, and everything inside is sized from them: the bar clips, each group fills its height, a button is `calc(var(--ribbon-body) - 1px)` tall. New ribbon content (a group, a custom component, a contextual tab) must fit inside `--ribbon-body` (two short rows of controls at most) and use these variables; never rely on content to set the ribbon's height.
 
+
+## Every setting of every object is in the property registry (standing rule from Nathan, 2026-11-25)
+
+A setting a person can change on a thing in the cave (a station, a leg or splay, a drawn line, area, symbol, text or leader, and any object added later) is a property in `apps/web/src/lib/property-defs.ts`, classified by group (`GROUPS` in `lib/properties.ts`) and by the kinds of object it `applies` to. Never build a setting only into a kind's own panel. The registry is what lets any selection of any objects show the settings they share (a value they hold alike is shown, one they differ in reads VARIOUS, a change goes to all of them), so a setting left out of it cannot be bulk-edited. The phone's properties panel (`PhoneObjectSettings` > `CommonProps`) is drawn from the registry only. To add a setting: add a `Prop` (read, write, `applies`, control, group), add a case to `tests/properties.check.ts` when its logic is new, and it shows up everywhere. A new kind of object: add its subject type to `loadSubjects` and its properties to `PROPERTIES` in the same change. Known gaps to close: the caver's own saved patterns as a linetype, and the leader Add/Remove arrow actions (single-object actions, not settings). The ribbon's `SelectionTools`, `StationTab` and `ShotTab` still draw the desktop panels by hand; move them onto the registry rather than adding to them.

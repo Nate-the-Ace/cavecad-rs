@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { phone } from '../lib/phone.svelte';
   // Cross Section: the passage cut across at a station, drawn from the walls measured there (the
   // same ring the 3D tube is built from), with a pen or mouse to sketch the real shape on top.
   // Sections live at stations: pick one here (or click a station on the map). Sketches belong to
@@ -8,6 +9,7 @@
   import { onTheme } from '../lib/theme';
   import { Maximize, ChevronLeft, ChevronRight } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
+  import { GRID_OPACITY_DEFAULT, drawGrid, gridChoice } from '../lib/sketch-grid';
   import { looks } from '../lib/ink';
   import { drawHandles, drawStrokes, ornamentFor } from '../lib/section-glyph';
   import { LineEditor, endpointNear, joinFit } from '../lib/line-editor';
@@ -31,10 +33,12 @@ import { planFrame } from '../lib/snap-types';
   import { openNewText, openTextEdit } from '../lib/text-edit.svelte';
   import { openContextMenu } from '../lib/context-menu.svelte';
   import { lineItems, offerLineStack, viewItems } from '../lib/context-items';
-  import { cave, changed, option, setOption, selectedIds, selectIds, toggleSelected, filter, wireFilter, haloFade, haloReach, toolStyle } from '../lib/cave.svelte';
+  import { cave, changed, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, filter, wireFilter, haloFade, haloReach, toolStyle } from '../lib/cave.svelte';
   import { drawScan } from '../lib/scan-draw';
-  import { givePoint, have, scanImage, scans, waitingForPoint } from '../lib/scans.svelte';
-  import { engine, loadEngine, type ScanPlacement, type SectionStation, type StationSection } from '../lib/engine';
+  import { cleanScan, cleaned, givePoint, have, placedOutline, scanImage, scans, scansUnder, waitingForPoint } from '../lib/scans.svelte';
+  import { piecePath, scanRefId } from '../lib/scan-ref';
+  import { drawScanOutline } from '../lib/scan-draw';
+  import { engine, loadEngine, SCAN_LOOK_DEFAULT, type ScanPlacement, type SectionStation, type StationSection } from '../lib/engine';
   import { metresPer, niceNumber, unitName } from '../lib/units';
   import { captureShots, sectionCut } from '../lib/capture-shots.svelte';
   import { LIDAR_SECTION_COLOR, cssColor, tagSpot } from '../lib/capture-pure';
@@ -74,6 +78,7 @@ import { planFrame } from '../lib/snap-types';
       changed();
     },
     select: (id, additive) => (additive ? toggleSelected(id) : selectIds(id ? [id] : [])),
+    append: () => phone.on && !cave.tool,
     commit: (id, pts, widths) => {
       const r = engine.editLine(id, pts, widths, cave.adjusted);
       message = r === 'ok' ? '' : r;
@@ -163,12 +168,16 @@ import { planFrame } from '../lib/snap-types';
     void filter.hiddenTrips.length;
     void scans.paths.length; // scans appear when they are added or their folder is opened
     void scans.fetched; // a page of the cave arrived from the server
-    void option('showScans', true);
+    void option('showScansSection', true);
+    void option('sketchGrid', '2');
+    void option('gridOpacity', GRID_OPACITY_DEFAULT);
     void option('halo', true);
     void option('handInk', false); // Ink style redraws every line
     void haloReach();
     void haloFade();
     void option('scanOpacity', 0.5);
+    void cave.picks; // a picked scan is outlined
+    void cleaned.ready; // a cleaned page became ready
     void ready;
     untrack(refresh);
   });
@@ -260,6 +269,8 @@ import { planFrame } from '../lib/snap-types';
     const c = css();
     const s = section;
     if (!s) return;
+    const ground = gridChoice(option('sketchGrid', '2'));
+    if (ground) drawGrid(g, { scale, tx: ox, ty: oy }, width, height, c.text, ground, option('gridOpacity', GRID_OPACITY_DEFAULT));
 
     // the rock halo: a soft glow from the measured walls out into the rock, with rock marks fading with it
     if (option('halo', true)) {
@@ -273,10 +284,16 @@ import { planFrame } from '../lib/snap-types';
     }
 
     // scans placed on this section lie under everything drawn here
-    if (option('showScans', true)) {
+    if (option('showScansSection', true)) {
       for (const sp of placed) {
-        const img = scanImage(sp.path, schedule);
-        if (img) drawScan(g, img, sp, { ox, oy, scale }, option('scanOpacity', 0.5));
+        // each scan's own look in this view (kept in the cave); a picked one is outlined
+        const look = sp.look ?? SCAN_LOOK_DEFAULT;
+        const img = look.clean ? cleanScan(sp.path, look.strength, c.text, schedule) : scanImage(sp.path, schedule);
+        if (img) drawScan(g, img, sp, { ox, oy, scale }, look.opacity);
+        if (cave.picks.some((pk) => pk.kind === 'scan' && pk.id === scanRefId({ trip: sp.trip, view: `section:${cave.station}`, path: piecePath(sp.path, sp.piece) }))) {
+          const outline = placedOutline(sp);
+          if (outline) drawScanOutline(g, outline, { ox, oy, scale }, c.accent);
+        }
       }
     }
 
@@ -299,11 +316,14 @@ import { planFrame } from '../lib/snap-types';
       g.globalAlpha = 0.4;
       g.fill();
       g.globalAlpha = 1;
+      // light and dashed: only a reference to trace against
       g.setLineDash([6, 4]);
       g.strokeStyle = c.muted;
-      g.lineWidth = 1.5;
+      g.globalAlpha = 0.5;
+      g.lineWidth = 1.2;
       g.lineJoin = 'round';
       g.stroke();
+      g.globalAlpha = 1;
       g.setLineDash([]);
     }
     // the LiDAR section: solid magenta (rooms merge here, so one colour), with a small tag
@@ -363,7 +383,7 @@ import { planFrame } from '../lib/snap-types';
     // other people's pointers in this view
     for (const o of cursorsFor('section', cave.station)) {
       const [ox, oy] = toScreen(o.x, o.y);
-      drawCursor(g, ox, oy, o.person?.name ?? '', o.person?.color ?? '#888888');
+      drawCursor(g, ox, oy, o.person?.name ?? '', o.person?.color ?? '#888888', o.person?.avatar ?? null);
     }
 
     // up arrow and what it means
@@ -667,6 +687,13 @@ import { planFrame } from '../lib/snap-types';
       schedule();
       return;
     }
+    if (e?.type === 'pointerup') {
+      const r = canvas.getBoundingClientRect();
+      if (editor.tap(e.clientX - r.left, e.clientY - r.top)) {
+        schedule();
+        return;
+      }
+    }
     if (editor.release()) return;
     if (!live) return;
     const stroked = live;
@@ -832,7 +859,16 @@ import { planFrame } from '../lib/snap-types';
     onclick={(e) => {
       // a click (not a drag) on stacked lines lists them (selection cycling); the topmost is already selected
       const lines = editor.takeStack();
-      if (!cave.tool && Math.hypot(e.clientX - clickFrom[0], e.clientY - clickFrom[1]) <= 4) offerLineStack(e.clientX, e.clientY, lines, editor.display());
+      // a click during Copy or Paste is a point for that command: it picks nothing under it (picking would end the Copy)
+      if (cave.tool || copyOp.on || pasteOp.on || Math.hypot(e.clientX - clickFrom[0], e.clientY - clickFrom[1]) > 4) return;
+      if (lines.length) return offerLineStack(e.clientX, e.clientY, lines, editor.display());
+      // a placed scan lies under everything: picked when no line is there (Shift, or a tap on the phone, adds)
+      const r = canvas.getBoundingClientRect();
+      const under = cave.station ? scansUnder(placed, `section:${cave.station}`, toWorld(e.clientX - r.left, e.clientY - r.top)) : [];
+      if (under.length) {
+        if (phone.on || e.shiftKey) togglePick('scan', under[0]);
+        else setPick('scan', under[0]);
+      } else if (cave.pick.kind === 'scan') setPick('', ''); // a click on nothing lets go of a picked scan
     }}
     ondblclick={(e) => {
       const r = canvas.getBoundingClientRect();
@@ -874,6 +910,8 @@ import { planFrame } from '../lib/snap-types';
     </select>
     <button title="Next station" disabled={index < 0 || index >= stations.length - 1} onclick={() => step(1)}><ChevronRight size={15} /></button>
     {#if captureShots.linked}<label class="show" title="The LiDAR rooms within 3 m of this station, cut in this section's plane (solid magenta)"><input type="checkbox" checked={option('captureSection', true)} onchange={(e) => setOption('captureSection', e.currentTarget.checked)} /> LiDAR section</label>{/if}
+    <!-- this Cross Section's own scans switch: the Map and the Profile keep theirs -->
+    <label class="show" title="Show the scanned section pages aligned under this Cross Section (only here; the Map and the Profile have their own)"><input type="checkbox" checked={option('showScansSection', true)} onchange={(e) => setOption('showScansSection', e.currentTarget.checked)} /> Scans</label>
     <PanelUndo scope="section" label="in this cross section" />
     <button title="Fit (or double middle-click)" onclick={fit}><Maximize size={15} /></button>
   </div>
@@ -897,4 +935,5 @@ import { planFrame } from '../lib/snap-types';
   .note { position: absolute; left: 8px; right: 8px; bottom: 8px; padding: 6px 10px; font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
   .note.warn { color: var(--text); border-color: var(--warn); }
   .empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; color: var(--muted); font-size: 13px; }
+  .show { display: flex; gap: 4px; align-items: center; color: var(--muted); font-size: 12px; white-space: nowrap; }
 </style>

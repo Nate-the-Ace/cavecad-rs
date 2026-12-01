@@ -5,6 +5,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Db } from './db.ts';
 import { readJson, send, sendBadBody } from './http.ts';
 import * as R from './rooms.ts';
+import * as P from './presence.ts';
+import * as N from './notes.ts';
 import { broadcast, closeMember, listen, writeOrDrop } from './streams.ts';
 
 const STATUS: Record<string, number> = {
@@ -23,6 +25,14 @@ const STATUS: Record<string, number> = {
   watcher: 403,
 };
 const PING_MS = 25_000;
+
+/**
+ * How `/stream` behaves. `poll` is for hosts that cannot keep a response open (shared hosting: a proxy that buffers,
+ * a request timeout, several server processes): the stream sends what is missing, then `live`, then ends, and the
+ * app reconnects after <last> (it already does that whenever a stream ends). Nothing is held in memory, so it also
+ * works with more than one server process. Set from `STREAM_MODE=poll` in main.ts.
+ */
+export const streamMode = { poll: false };
 
 /** How a stream catches up: batches of at most `rows` entries or about `bytes` of locked text. Tests shrink it and pause between batches. */
 export const catchUp = { rows: 500, bytes: 4 * 1024 * 1024, afterBatch: null as null | (() => Promise<void>) };
@@ -92,11 +102,37 @@ export async function handleRooms(db: Db, memberId: string, req: IncomingMessage
       closeMember(whole[1], memberId);
       return send(res, 200, { ok: true });
     }
+    // Room chat: notes left in a room for the others on the cave.
+    const notes = /^\/api\/caves\/([A-Za-z0-9_-]{8,64})\/rooms\/([0-9a-f-]{36})\/notes(?:\/(\d{1,15}))?$/.exec(path);
+    if (notes) {
+      const [, nc, nr, nid] = notes;
+      if (!nid && method === 'GET') {
+        const have = (url.searchParams.get('have') ?? '').split(',').filter(Boolean).slice(0, 200);
+        return send(res, 200, N.roomNotes(db, memberId, nc, nr, have));
+      }
+      if (!nid && method === 'POST') return send(res, 200, { note: N.addNote(db, memberId, nc, nr, (await readJson(req, 16 * 1024)).text, now) });
+      if (nid && method === 'DELETE') return N.deleteNote(db, memberId, nc, nr, Number(nid)), send(res, 200, { ok: true });
+      return send(res, 404, { error: 'not-found' });
+    }
+    const summary = /^\/api\/caves\/([A-Za-z0-9_-]{8,64})\/notes$/.exec(path);
+    if (summary && method === 'GET') return send(res, 200, { last: N.notesSummary(db, memberId, summary[1]) });
     const rm = /^\/api\/caves\/([A-Za-z0-9_-]{8,64})\/rooms(?:\/([0-9a-f-]{36})(?:\/guests\/([0-9a-f-]{36}))?)?$/.exec(path);
     if (rm) return await rooms(db, memberId, req, res, method, rm[1], rm[2] ?? '', rm[3] ?? '', now);
-    const m = /^\/api\/caves\/([A-Za-z0-9_-]{8,64})\/(missing|keys|entries|stream|snapshot|label|open)$/.exec(path);
+    const m = /^\/api\/caves\/([A-Za-z0-9_-]{8,64})\/(missing|keys|entries|stream|snapshot|label|open|presence)$/.exec(path);
     if (!m) return send(res, 404, { error: 'not-found' });
     const [, cave, what] = m;
+    // Live presence: this copy is here (pointer and all, or leaving); the answer is everyone else here now.
+    if (what === 'presence' && method === 'POST') {
+      const b = await readJson(req, 64 * 1024);
+      if (b.leave === true) return P.leave(db, device, cave), send(res, 200, { ok: true });
+      const have = Array.isArray(b.have) ? (b.have as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 200) : [];
+      // the newest note in each room comes along, so a new note shows as unread without a poll of its own
+      return send(res, 200, { ...P.beHere(db, memberId, device, cave, P.cleanState(b.state), have, now, {
+          emote: P.cleanEmote(b.emote),
+          ...(typeof b.hand === 'boolean' ? { hand: b.hand } : {}),
+          ...(typeof b.lower === 'string' && b.lower.length <= 64 ? { lower: b.lower } : {}),
+        }), notes: N.notesSummary(db, memberId, cave) });
+    }
     if (what === 'open' && method === 'POST') {
       const b = await readJson(req, 64 * 1024 * 1024);
       R.openCave(db, memberId, cave, int(b.upTo), plain(b.snapshot, 64 * 1024 * 1024), now);
@@ -198,6 +234,7 @@ const drained = (res: ServerResponse) =>
 async function stream(db: Db, memberId: string, cave: string, after: number, res: ServerResponse): Promise<void> {
   R.entriesAfter(db, memberId, cave, after, 1); // checks the member may read this cave before anything is sent
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+  if (streamMode.poll) return await streamOnce(db, memberId, cave, after, res);
   const listener = listen(cave, memberId, res);
   const ping = setInterval(() => writeOrDrop(res, '{"t":"ping"}\n'), PING_MS);
   let done = false;
@@ -220,4 +257,21 @@ async function stream(db: Db, memberId: string, cave: string, after: number, res
     if (catchUp.afterBatch) await catchUp.afterBatch();
   }
   if (!done) listener.goLive(last);
+}
+
+/** Poll mode: every entry after `after`, then `live`, then the end of the response. */
+async function streamOnce(db: Db, memberId: string, cave: string, after: number, res: ServerResponse): Promise<void> {
+  let closed = false;
+  res.on('close', () => (closed = true));
+  let last = after;
+  while (!closed) {
+    const batch = R.entriesAfter(db, memberId, cave, last, catchUp.rows, catchUp.bytes);
+    if (batch.length === 0) break;
+    for (const e of batch) {
+      last = e.number;
+      if (!res.write(entryLine(e))) await drained(res);
+      if (closed) return;
+    }
+  }
+  if (!closed) res.end(JSON.stringify({ t: 'live' }) + '\n');
 }

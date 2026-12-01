@@ -5,8 +5,13 @@
   // cave, or bring one in from a file. Nothing here changes a cave except by opening it. Signed in, the caves kept on
   // the CaveCAD server that this browser does not have yet (made on another device) are listed too, under "On your
   // other devices"; opening one fetches it and keeps it here (server-caves.svelte.ts).
+  // `embedded` (the phone's Caves tab) draws the same shelf inline, filling its parent: no veil, no Close or Start
+  // empty, Escape only cancels a removal, and no startup checkbox (the phone always starts here until a cave is open).
+  import { phone } from '../lib/phone.svelte';
+  import { room } from '../lib/room.svelte';
   import { untrack } from 'svelte';
-  import { Copy, Star } from '@lucide/svelte';
+  import { can } from '../lib/can.svelte';
+  import { Copy, EllipsisVertical, Star, X } from '@lucide/svelte';
   import { cave } from '../lib/cave.svelte';
   import { DEMOS } from '../lib/demos';
   import { engine, loadEngine, type CaveSummary } from '../lib/engine';
@@ -14,21 +19,38 @@
   import { openAtTrip, newTripOn, newTripOnSample, openKept, openSample, startTripAt } from '../lib/caves';
   import { deleteEverywhere, leaveShared, openServerCave, refreshServerCaves, serverCaves, type OtherCave } from '../lib/server-caves.svelte';
   import { account } from '../lib/account.svelte';
-  import { dxfOf, forgetCave, homeOf, loadShelf, setFavorite, setRecordHome, setStartup, shelf, summaryOf, type ShelfRecord } from '../lib/shelf.svelte';
+  import { dxfOf, forgetCave, homeOf, loadShelf, readLastCave, setFavorite, setFavoriteRoom, setRecordHome, setStartup, shelf, summaryOf, type ShelfRecord } from '../lib/shelf.svelte';
   import { findFolder, reachable, revealHome } from '../lib/cavefolder.svelte';
   import { folderExistsNative, isDesktop } from '../lib/desktop';
   import { formatLength } from '../lib/units';
   import { openContextMenu } from '../lib/context-menu.svelte';
+  import CaveHistory from './CaveHistory.svelte';
+
+  let { embedded = false }: { embedded?: boolean } = $props();
+  /** Showing: open as the window, or drawn inline. */
+  const active = $derived(embedded || shelf.open);
 
   let search = $state('');
   /** The cave picked on the left: a record id, `sample:<id>`, or ''. */
   let picked = $state('');
+  /** The phone: the window with a cave's details (opened from the three dots beside its name). */
+  let info = $state(false);
+  /** A tap on a cave in the list: on the phone it opens the cave (its details are behind the three dots), in the window it picks it. */
+  /** The person picked a cave themself: the shelf's own choice of where to start no longer moves it. */
+  let chosen = false;
+  function pick(id: string) {
+    chosen = true;
+    picked = id;
+    if (embedded) void open();
+  }
   let summary = $state<CaveSummary | null>(null);
   /** The open end the next trip would start from. */
   let from = $state('');
   let message = $state('');
+  /** The cave whose earlier versions are being picked from (its room), or null. */
+  let history = $state<{ roomId: string; name: string } | null>(null);
   $effect(() => {
-    if (shelf.open) {
+    if (active) {
       void loadEngine().then(() => loadShelf()).then(() => refreshServerCaves());
       message = '';
     }
@@ -37,11 +59,12 @@
   // While open, the caves on the server are read again now and then: a key handed over by another device shows up,
   // and a cave someone asked to open opens by itself once its key is here (server-caves.svelte.ts).
   $effect(() => {
-    if (!shelf.open) return;
+    if (!active) return;
     void account.phase; // signing in (or out) while the shelf is open reads the list again
     void account.member?.id;
     untrack(() => void loadEngine().then(() => refreshServerCaves()));
-    const t = setInterval(() => void refreshServerCaves(), 15_000);
+    // (a phone without signal does not ask: the list is read again when the Caves tab opens or signal comes back)
+    const t = setInterval(() => !(phone.on && (navigator.onLine === false || room.status === 'offline')) && void refreshServerCaves(), 15_000);
     return () => clearInterval(t);
   });
 
@@ -49,9 +72,12 @@
   const record = $derived(shelf.records.find((r) => r.id === picked) ?? null);
   const sample = $derived(picked.startsWith('sample:') ? (DEMOS.find((d) => `sample:${d.id}` === picked) ?? null) : null);
   /** A cave on the server this browser does not keep yet. */
-  const remote = $derived(picked.startsWith('server:') ? (serverCaves.list.find((c) => `server:${c.id}` === picked) ?? null) : null);
+  const remote = $derived(can('server') && picked.startsWith('server:') ? (serverCaves.list.find((c) => `server:${c.id}` === picked) ?? null) : null);
   const remoteShown = $derived(serverCaves.list.filter((c) => (c.name ?? '').toLowerCase().includes(search.trim().toLowerCase()) || (!c.name && !search.trim())));
-  const remoteMine = $derived(remoteShown.filter((c) => c.role === 'owner'));
+  /** A cave on the server starred on any device (the account's list). */
+  const starred = (roomId: string) => shelf.favoriteRooms.includes(roomId);
+  // favourites first here too, as in the list above
+  const remoteMine = $derived(remoteShown.filter((c) => c.role === 'owner').sort((a, b) => Number(starred(b.id)) - Number(starred(a.id))));
   const remoteShared = $derived(remoteShown.filter((c) => c.role !== 'owner'));
   /** "Nathan's" (and "watching") for a cave shared with this member, or '' for their own. */
   /** Why a cave on the server cannot open here yet, in plain words: it is still on its way from a device that has it. */
@@ -66,11 +92,23 @@
   }
   const sharedOf = (shelfId: string) => serverCaves.all.find((c) => c.shelfId === shelfId && c.role !== 'owner');
 
-  // Start on the cave in use, else the first one.
+  // Start on the cave in use, else the one this account opened last (on any device), else the first kept, else a sample.
   $effect(() => {
-    if (!shelf.open) return;
+    if (!active) {
+      chosen = false;
+      return;
+    }
+    void shelf.records; // and again when the list changes (another person signed in or out): a cave no longer listed is not left picked
+    void serverCaves.list.length; // and when the account's caves arrive from the server (the last one may be among them)
     untrack(() => {
-      if (!picked || (!record && !sample && !remote)) picked = shelf.records.find((r) => r.id === shelf.currentId)?.id ?? shelf.records[0]?.id ?? `sample:${DEMOS[0].id}`;
+      if (chosen && picked && (record || sample || remote)) return;
+      const last = readLastCave();
+      picked =
+        shelf.records.find((r) => r.id === shelf.currentId)?.id ??
+        (last ? (shelf.records.find((r) => r.roomId === last)?.id ?? (serverCaves.list.some((c) => c.id === last) ? `server:${last}` : undefined)) : undefined) ??
+        (picked && (record || sample || remote) ? picked : undefined) ??
+        shelf.records[0]?.id ??
+        `sample:${DEMOS[0].id}`;
     });
   });
 
@@ -104,6 +142,7 @@
   const HEALTH_HINT = 'Where the survey comes back round to a station it already reached, the two ways never meet exactly. This is how far off the worst loop is, as a share of its length: under about 1% is good; much more usually means a misread or mistyped shot.';
 
   async function run(job: Promise<string | null>) {
+    info = false;
     const problem = await job;
     message = problem ?? '';
   }
@@ -144,7 +183,7 @@
   }
 
   /** Fetches a cave from the server; one with no key here yet waits, and opens by itself when the key arrives. */
-  const openRemote = async (id: string) => (message = await openServerCave(id));
+  const openRemote = async (id: string) => ((info = false), (message = await openServerCave(id)));
 
   const open = () => (record ? run(openKept(record.id)) : sample ? run(openSample(sample.id)) : remote ? openRemote(remote.id) : undefined);
   const newTrip = () => (record ? run(newTripOn(record.id, from)) : sample ? run(newTripOnSample(sample.id, from)) : remote ? newTripOnRemote(remote.id) : undefined);
@@ -188,13 +227,14 @@
   let typed = $state('');
   let removeBusy = $state(false);
   let removeProblem = $state('');
-  /** The cave on the server for a kept record, when it has one. */
-  const onServer = (rec: ShelfRecord | null) => (rec?.roomId ? (serverCaves.all.find((c) => c.id === rec.roomId) ?? null) : null);
+  /** The cave on the server for a kept record, when it has one. A free user's records keep their roomId after a sign-out, but server wording is for members only. */
+  const onServer = (rec: ShelfRecord | null) => (can('server') && rec?.roomId ? (serverCaves.all.find((c) => c.id === rec.roomId) ?? null) : null);
   /** What the person types to delete: the cave's name, or DELETE when the server has no readable name. */
   const removingName = $derived(removing ? (removing.rec?.name ?? removing.server?.name ?? '') : '');
   const typedOk = $derived(typed.trim().toLowerCase() === (removingName || 'delete').trim().toLowerCase());
 
   function remove(rec: ShelfRecord | null, server: OtherCave | null = onServer(rec)) {
+    info = false;
     typed = '';
     removeProblem = '';
     removing = { rec, server, step: 'choose' };
@@ -249,16 +289,23 @@
   }
 
   function key(e: KeyboardEvent) {
-    if (e.key === 'Escape') removing ? (removing = null) : (shelf.open = false);
+    if (e.key === 'Escape') removing ? (removing = null) : info ? (info = false) : embedded ? undefined : (shelf.open = false);
     else if (e.key === 'Enter' && !(e.target as HTMLElement).closest('input,button,textarea')) void open();
   }
 
   const close = () => (shelf.open = false);
 </script>
 
-{#if shelf.open}
+{#if embedded}
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Escape cancels a removal and Enter opens, as in the window -->
+  <div class="box embedded" role="region" aria-label="Caves" tabindex="-1" onkeydown={key}>{@render body()}</div>
+{:else if shelf.open}
   <div class="veil" role="presentation" onclick={close}>
-    <div class="box" role="dialog" aria-modal="true" aria-label="Caves" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={key}>
+    <div class="box" data-tour="shelf" role="dialog" aria-modal="true" aria-label="Caves" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={key}>{@render body()}</div>
+  </div>
+{/if}
+
+{#snippet body()}
       {#if removing}
         {@const c = removing.server}
         {@const name = removingName || 'this cave'}
@@ -274,8 +321,8 @@
             {/if}
             {#if c?.role === 'owner'}
               <div class="choice">
-                <button class="danger" disabled={c.id === engine.roomId()} onclick={() => ((removing!.step = 'delete'), (typed = ''))}>Delete everywhere…</button>
-                <p>{c.id === engine.roomId() ? 'It is open now: open another cave first, then delete this one.' : 'Deletes it for good, from the server, all your devices and anyone you shared it with.'}</p>
+                <button class="danger" onclick={() => ((removing!.step = 'delete'), (typed = ''))}>Delete everywhere…</button>
+                <p>{c.id === engine.roomId() ? 'It is open now: it is closed first, then deleted for good from the server, all your devices and anyone you shared it with.' : 'Deletes it for good, from the server, all your devices and anyone you shared it with.'}</p>
               </div>
             {:else if c}
               <div class="choice">
@@ -298,57 +345,90 @@
           </div>
         </div>
       {/if}
-      <div class="rail">
+      <div class="rail" data-tour="shelf-rail">
         <input type="search" placeholder="Search caves" bind:value={search} aria-label="Search caves" />
-        <div class="list" role="listbox" aria-label="Caves">
+        <div class="list" data-tour="shelf-list" role="listbox" aria-label="Caves">
           {#each shown as r (r.id)}
-            <button class="cave" class:sel={picked === r.id} role="option" aria-selected={picked === r.id} onclick={() => (picked = r.id)} ondblclick={open} oncontextmenu={(e) => rightClick(e, r.id)}>
+            <div class="caverow" role="none">
+              <button class="cave" class:sel={picked === r.id} role="option" aria-selected={picked === r.id} onclick={() => pick(r.id)} ondblclick={open} oncontextmenu={(e) => rightClick(e, r.id)}>
               <span class="name">{#if r.favorite}<Star size={12} fill="currentColor" />{/if} {r.name}</span>
               <span class="sub">{r.summary ? (r.summary.empty ? 'nothing surveyed yet' : `${r.summary.trips.length} trip${r.summary.trips.length === 1 ? '' : 's'} · ${length(r.summary.length_m)}`) : '…'}{r.id === shelf.currentId ? ' · open now' : ''}{sharedOf(r.id) ? ` · ${whose(sharedOf(r.id)!)}` : ''}</span>
-            </button>
+              </button>
+              {@render more(r.id, r.name)}
+            </div>
           {:else}
             <p class="none">{shelf.records.length ? 'No cave matches.' : 'No caves yet. Start one, or bring one in from a file.'}</p>
           {/each}
-          {#if remoteShared.length}
+          {#if can('server') && remoteShared.length}
             <div class="group" title="Caves of other members that you are a guest of">Shared with you</div>
             {#each remoteShared as c (c.id)}
-              <button class="cave" class:sel={picked === `server:${c.id}`} role="option" aria-selected={picked === `server:${c.id}`} onclick={() => (picked = `server:${c.id}`)} ondblclick={open}>
+              <div class="caverow" role="none">
+                <button class="cave" class:sel={picked === `server:${c.id}`} role="option" aria-selected={picked === `server:${c.id}`} onclick={() => pick(`server:${c.id}`)} ondblclick={open}>
                 <span class="name">{c.name ?? 'A shared cave'}</span>
                 <span class="sub">{serverCaves.opening === c.id ? 'fetching…' : whose(c)}</span>
-              </button>
+                </button>
+                {@render more(`server:${c.id}`, c.name ?? 'A shared cave')}
+              </div>
             {/each}
           {/if}
-          {#if remoteMine.length}
+          {#if can('server') && remoteMine.length}
             <div class="group" title="Caves you keep on the CaveCAD server that this computer does not have yet">On your other devices</div>
             {#each remoteMine as c (c.id)}
-              <button class="cave" class:sel={picked === `server:${c.id}`} role="option" aria-selected={picked === `server:${c.id}`} onclick={() => (picked = `server:${c.id}`)} ondblclick={open}>
-                <span class="name">{c.name ?? 'A cave from another device'}</span>
+              <div class="caverow" role="none">
+                <button class="cave" class:sel={picked === `server:${c.id}`} role="option" aria-selected={picked === `server:${c.id}`} onclick={() => pick(`server:${c.id}`)} ondblclick={open}>
+                <span class="name">{#if starred(c.id)}<Star size={12} fill="currentColor" />{/if} {c.name ?? 'A cave from another device'}</span>
                 <span class="sub">{serverCaves.opening === c.id ? 'fetching…' : !c.hasKey ? 'still coming over' : c.summary && !c.summary.empty ? `${c.summary.trips.length} trip${c.summary.trips.length === 1 ? '' : 's'} · ${length(c.summary.length_m)}` : 'on the server'}</span>
-              </button>
+                </button>
+                {@render more(`server:${c.id}`, c.name ?? 'A cave from another device')}
+              </div>
             {/each}
           {/if}
           <div class="group">Samples</div>
           {#each DEMOS as d}
-            <button class="cave" class:sel={picked === `sample:${d.id}`} onclick={() => (picked = `sample:${d.id}`)} ondblclick={open}>
+            <div class="caverow" role="none">
+              <button class="cave" class:sel={picked === `sample:${d.id}`} onclick={() => pick(`sample:${d.id}`)} ondblclick={open}>
               <span class="name">{d.title.replace(/ \(.*\)$/, '')}</span>
               <span class="sub">sample cave</span>
-            </button>
+              </button>
+              {@render more(`sample:${d.id}`, d.title.replace(/ \(.*\)$/, ''))}
+            </div>
           {/each}
         </div>
-        <div class="row">
+        <div class="row" data-tour="shelf-new">
           <button onclick={() => { shelf.open = false; cave.newDialog = true; }}>New cave…</button>
-          <button onclick={importFile} title="A cave saved as a DXF by CaveCAD, a survey from Compass, Walls, Survex, Therion or a CSV file, or a TopoDroid survey ZIP (shots and sketches)">Import file…</button>
+          {#if !embedded}<button onclick={importFile} title="A cave saved as a DXF by CaveCAD, a survey from Compass, Walls, Survex, Therion or a CSV file, or a TopoDroid survey ZIP (shots and sketches)">Import file…</button>{/if}
         </div>
       </div>
 
-      <div class="detail">
+      {#if !embedded}
+        {@render detail()}
+      {:else if info}
+        <div class="info-veil" role="presentation" onclick={() => (info = false)}></div>
+        <div class="info" role="dialog" aria-modal="true" aria-label="About this cave">
+          <button class="info-close" aria-label="Close" title="Close" onclick={() => (info = false)}><X size={18} /></button>
+          {@render detail()}
+        </div>
+      {/if}
+{/snippet}
+
+{#snippet more(id: string, label: string)}
+  {#if embedded}
+    <button class="more" aria-label="About {label}" title="About this cave" onclick={() => ((picked = id), (info = true))}><EllipsisVertical size={18} /></button>
+  {/if}
+{/snippet}
+
+{#if history}<CaveHistory roomId={history.roomId} name={history.name} onclose={() => (history = null)} />{/if}
+
+{#snippet detail()}
+      <div class="detail" data-tour="shelf-detail">
         {#if remote && !summary}
           <h2>{remote.name ?? 'A cave from another device'}</h2>
           <p class="stats">Kept on the CaveCAD server by one of your other devices · made {when(remote.createdAt)}</p>
+          <p><button onclick={() => setFavoriteRoom(remote!.id, !starred(remote!.id))} title="Favourites stay at the top of the list, on every device"><Star size={13} fill={starred(remote.id) ? 'currentColor' : 'none'} /> {starred(remote.id) ? 'Favourite' : 'Add to favourites'}</button></p>
           {#if !remote.hasKey}
             <p class="wait">{comingOver(remote)}</p>
           {:else}
-            <p class="stored">Open it to bring it onto this computer. It stays in step with your other devices.</p>
+            <p class="stored">Open it to bring it here.</p>
           {/if}
         {:else if (record || sample || remote) && summary}
           <h2>{sample ? sample.title.replace(/ \(.*\)$/, '') : summary.name}</h2>
@@ -356,7 +436,7 @@
             {#if summary.empty}Nothing surveyed yet.{:else}{length(summary.length_m)} surveyed · {summary.stations} stations · {summary.trips.length} trip{summary.trips.length === 1 ? '' : 's'}{#if summary.depth_m !== null && summary.depth_m > 0}{' · '}{length(summary.depth_m)} deep{/if} · <span class="health" title={HEALTH_HINT}>{health(summary)}</span>{/if}
           </p>
           {#if remote}
-            <p class="stored">On the CaveCAD server, from one of your other devices · made {when(remote.createdAt)}. Open it to bring it onto this computer; it stays in step with your other devices.</p>
+            <p class="stored">On the CaveCAD server, from one of your other devices · made {when(remote.createdAt)}</p>
             {#if !remote.hasKey}<p class="wait">{comingOver(remote)}</p>{/if}
           {:else if record?.home && lost}
             <div class="lost" role="alert">
@@ -365,13 +445,14 @@
               <button onclick={() => keepHere(record!)}>Keep in this browser</button>
             </div>
           {:else if record?.home}<p class="stored" title={record.home.label}>In its folder, {record.home.label} · last saved {when(record.updated)}</p>
-          {:else if record}<p class="stored">Kept in this browser · last saved {when(record.updated)}</p>{:else}<p class="stored">A sample cave. Open it to look around. Your first change makes it your own copy, kept in this browser; the sample stays as it is.</p>{/if}
+          {:else if record}<p class="stored">Kept in this browser · last saved {when(record.updated)}</p>{:else}<p class="stored">A sample cave: your first change makes your own copy.</p>{/if}
           {#if record}
             <div class="actions">
               <button onclick={() => void setFavorite(record!.id, !record!.favorite)} title="Favourites stay at the top of the list"><Star size={13} fill={record.favorite ? 'currentColor' : 'none'} /> {record.favorite ? 'Favourite' : 'Add to favourites'}</button>
               <button onclick={() => void download(record!.id)} title="Save a copy of this cave as a file, to keep or to send to someone">Download a copy…</button>
               {#if record.home?.path && isDesktop()}<button onclick={() => void reveal(record!)}>Show its folder</button>{/if}
               {#if record.home && !lost}<button onclick={() => void find(record!)} title="Point CaveCAD at this cave's folder if you moved it">Find its folder…</button>{/if}
+              {#if can('server') && record.roomId}<button onclick={() => (history = { roomId: record!.roomId ?? '', name: record!.name })} title="The server keeps every edit: open the cave as it was some edits ago, as a separate copy (the cave itself is not changed)">An earlier version…</button>{/if}
             </div>
           {/if}
           {#if summary.ends.length}
@@ -401,20 +482,17 @@
         {#if remote && serverCaves.problem}<p class="err" role="alert">{serverCaves.problem}</p>{/if}
         {#if message}<p class="err" role="alert">{message}</p>{/if}
         <div class="spacer"></div>
-        <div class="foot">
-          <label><input type="checkbox" checked={shelf.startup} onchange={(e) => setStartup(e.currentTarget.checked)} /> Open this window at startup</label>
+        <div class="foot" data-tour="shelf-foot">
+          {#if !embedded}<label><input type="checkbox" checked={shelf.startup} onchange={(e) => setStartup(e.currentTarget.checked)} /> Open this window at startup</label>{/if}
           {#if record}<button onclick={() => remove(record)} title="Take this cave off this computer, or delete it everywhere">Remove…</button>
           {:else if remote}<button onclick={() => remove(null, remote)} title={remote.role === 'owner' ? 'Delete this cave everywhere' : 'Leave this shared cave'}>{remote.role === 'owner' ? 'Delete…' : 'Leave…'}</button>{/if}
           <span class="grow"></span>
           <button onclick={newTrip} disabled={(!record && !sample && !remote) || !summary || !!serverCaves.opening} title="Open the cave and start a new trip on it">{from ? `New trip from ${from}` : 'New trip'}</button>
-          <button class="go" onclick={open} disabled={(!record && !sample && !remote) || !!serverCaves.opening}>{remote && serverCaves.opening === remote.id ? 'Fetching…' : remote && serverCaves.waitingFor === remote.id ? 'Waiting…' : 'Open'}</button>
-          <button onclick={close}>{cave.hasCave ? 'Close' : 'Start empty'}</button>
+          <button class="go" data-tour="shelf-open" onclick={open} disabled={(!record && !sample && !remote) || !!serverCaves.opening}>{remote && serverCaves.opening === remote.id ? 'Fetching…' : remote && serverCaves.waitingFor === remote.id ? 'Waiting…' : 'Open'}</button>
+          {#if !embedded}<button onclick={close}>{cave.hasCave ? 'Close' : 'Start empty'}</button>{/if}
         </div>
       </div>
-    </div>
-  </div>
-
-{/if}
+{/snippet}
 
 <style>
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; z-index: 40; }
@@ -436,6 +514,24 @@
     .rail { width: auto; max-height: 42%; border-right: 0; border-bottom: 1px solid var(--line); }
     .detail { overflow: auto; padding: 12px; }
   }
+  /* the phone's Caves tab: inline, filling the tab, tight (phone.css tokens); only the lists scroll */
+  .box.embedded { width: 100%; height: 100%; border: 0; border-radius: 0; padding: 0; flex-direction: column; }
+  .embedded .rail { width: auto; flex: 1 1 auto; max-height: none; min-height: 0; gap: var(--p-gap); padding: var(--p-pad); border-right: 0; border-bottom: 0; }
+  .embedded .cave { min-height: var(--p-hit); justify-content: center; padding: 2px var(--p-pad); flex: 1; min-width: 0; }
+  /* each cave in the list: its name, and on the phone the three dots that open its details */
+  .caverow { display: contents; }
+  .embedded .caverow { display: flex; align-items: center; gap: 2px; }
+  .more { flex: none; width: var(--p-hit, 44px); min-height: var(--p-hit, 44px); padding: 0; display: inline-flex; align-items: center; justify-content: center; border: none; background: none; color: var(--muted); border-radius: 6px; }
+  .more:hover { background: var(--panel-2); color: var(--text); }
+  .embedded .group { padding: var(--p-pad) var(--p-pad) 0; }
+  .embedded .detail { flex: 1; min-height: 0; overflow: auto; padding: var(--p-pad); gap: var(--p-gap); }
+  .embedded h2 { font-size: 17px; }
+  .embedded .rail .none { display: none; }
+  .embedded .table { min-height: 0; }
+  .embedded .foot { flex-wrap: wrap; gap: var(--p-gap); padding-top: 0; }
+  .embedded .row button, .embedded .foot button { min-height: var(--p-row); padding: 0 10px; }
+  .embedded .actions button { min-height: 36px; }
+  .embedded input[type='search'] { font-size: 16px; min-height: 36px; padding: 4px 8px; }
   h2 { margin: 0; font-size: 22px; }
   .stats { margin: 0; color: var(--text); font-size: 13px; }
   .health { text-decoration: underline dotted; cursor: help; }
@@ -468,8 +564,13 @@
   button:disabled { opacity: 0.5; cursor: default; }
   button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
   .box { position: relative; }
-  .remove-veil { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 2; }
-  .remove { position: absolute; z-index: 3; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, 90%); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); }
+  .remove-veil { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 4; }
+  /* the phone's window of a cave's details */
+  .info-veil { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 2; }
+  .info { position: absolute; z-index: 3; inset: 8px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); overflow: hidden; }
+  .info-close { position: absolute; top: 4px; right: 4px; z-index: 1; width: 40px; min-height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: none; background: none; color: var(--muted); }
+  .info :global(h2) { padding-right: 36px; }
+  .remove { position: absolute; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, 90%); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); }
   .remove h3 { margin: 0; font-size: 15px; }
   .remove p { margin: 0; font-size: 12px; color: var(--muted); }
   .choice { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }

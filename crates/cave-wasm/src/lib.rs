@@ -667,6 +667,39 @@ pub fn delete_hidden_drawings(adjusted: bool) -> String {
     }
 }
 
+/// The edit that re-attaches one map line to the level its first point is on (where it was drawn now), or
+/// `None` when it has no anchoring or its first leg is gone.
+fn reattach_actions(
+    doc: &Document,
+    line: cave_id::Id,
+    frames: &[cave_doc::Frame],
+    adjusted: bool,
+) -> Option<Result<Vec<cave_doc::Action>, cave_draw::DrawError>> {
+    let (pts, widths) = cave_scene::placed_line(doc, line, adjusted)?;
+    let Some(cave_doc::Value::Anchored(Some(path))) = doc
+        .entity(line)
+        .map(|e| e.get(cave_doc::Field::FeatureAnchored))
+    else {
+        return None;
+    };
+    let first = path.frames[path.points.first()?.frame as usize];
+    let pin = cave_doc::frame_index(frames, first)?;
+    Some(cave_draw::reanchor_stroke(
+        doc, line, &pts, widths, frames, pin,
+    ))
+}
+
+/// Re-attaches one map line to the passage it starts on (a line that hops onto another level part way along
+/// comes back to the level of its first point). One undoable edit in its view. Returns `ok` or `error: ...`.
+#[wasm_bindgen]
+pub fn reattach_line(id: &str, adjusted: bool) -> String {
+    change_line(id, |doc, line| {
+        let frames = cave_scene::map_frames(doc, adjusted);
+        reattach_actions(doc, line, &frames, adjusted)
+            .unwrap_or(Err(cave_draw::DrawError::NoStations))
+    })
+}
+
 /// Re-attaches every map line that hops levels to the level its first point is on. One
 /// undoable edit. Returns `ok <how many>` or `error: ...`.
 #[wasm_bindgen]
@@ -678,23 +711,10 @@ pub fn fix_hopped_lines(adjusted: bool) -> String {
         let mut actions = Vec::new();
         let mut fixed = 0;
         for line in cave_scene::hopped_lines(doc, adjusted) {
-            let Some((pts, widths)) = cave_scene::placed_line(doc, line, adjusted) else {
+            let Some(made) = reattach_actions(doc, line, &frames, adjusted) else {
                 continue;
             };
-            let Some(cave_doc::Value::Anchored(Some(path))) = doc
-                .entity(line)
-                .map(|e| e.get(cave_doc::Field::FeatureAnchored))
-            else {
-                continue;
-            };
-            let first = path.frames[path.points[0].frame as usize];
-            let Some(pin) = cave_doc::frame_index(&frames, first) else {
-                continue;
-            };
-            actions.extend(
-                cave_draw::reanchor_stroke(doc, line, &pts, widths, &frames, pin)
-                    .map_err(|e| format!("{e:?}"))?,
-            );
+            actions.extend(made.map_err(|e| format!("{e:?}"))?);
             fixed += 1;
         }
         if actions.is_empty() {
@@ -715,6 +735,12 @@ pub fn fix_hopped_lines(adjusted: bool) -> String {
 #[wasm_bindgen]
 pub fn set_line_text(id: &str, text: &str) -> String {
     change_line(id, |doc, line| cave_draw::set_stroke_text(doc, line, text))
+}
+
+/// Sets the caver's note on a drawn line or area (empty clears it). One undoable edit. Returns `ok` or `error: ...`.
+#[wasm_bindgen]
+pub fn set_line_note(id: &str, text: &str) -> String {
+    change_line(id, |doc, line| cave_draw::set_stroke_note(doc, line, text))
 }
 
 /// The drawing's scale, the N of 1:N.
@@ -853,6 +879,9 @@ fn change_line(
             .map(|e| e.text(cave_doc::Field::FeatureView))
             .unwrap_or_default();
         let actions = make(doc, line).map_err(|e| format!("{e:?}"))?;
+        if actions.is_empty() {
+            return Ok::<(), String>(());
+        }
         let edit = doc.edit(actions).map_err(|e| format!("{e:?}"))?;
         record_edit(&scope, &edit);
         Ok::<(), String>(())
@@ -885,7 +914,7 @@ pub fn line_info(id: &str) -> String {
                 (_, cave_doc::Value::Anchored(Some(a))) => a.closed,
                 _ => false,
             };
-            Some(serde_json::json!({"kind": e.text(cave_doc::Field::FeatureType), "view": view, "closed": closed, "flip": e.flag(cave_doc::Field::FeatureFlip), "text": e.text(cave_doc::Field::FeatureText), "style": e.text(cave_doc::Field::FeatureStyle)}))
+            Some(serde_json::json!({"kind": e.text(cave_doc::Field::FeatureType), "view": view, "closed": closed, "flip": e.flag(cave_doc::Field::FeatureFlip), "text": e.text(cave_doc::Field::FeatureText), "note": e.text(cave_doc::Field::FeatureNote), "style": e.text(cave_doc::Field::FeatureStyle)}))
         });
         info.map_or_else(|| "null".to_string(), |v| v.to_string())
     })
@@ -1104,6 +1133,15 @@ pub fn set_station_note(source: &str, text: &str) -> String {
         return "error: no such note".into();
     };
     station_edit(|doc| cave_draw::set_note(doc, source, text))
+}
+
+/// Changes the team's own note on a station (for a station with no survey note written on it).
+#[wasm_bindgen]
+pub fn set_station_team_note(id: &str, text: &str) -> String {
+    let Ok(station) = id.parse::<cave_id::Id>() else {
+        return "error: no such station".into();
+    };
+    station_edit(|doc| cave_draw::set_station_team_note(doc, station, text))
 }
 
 /// Marks a station as an agreed benchmark, or not.
@@ -1968,13 +2006,40 @@ pub fn add_profile_sketch(
     }
 }
 
+thread_local! {
+    /// While a group of edits is being made (a change to several things at once): the panels that already have
+    /// a step for it. The first edit in a panel starts that panel's step; the rest join it.
+    static GROUP: std::cell::RefCell<Option<std::collections::HashSet<String>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Starts a group of edits: until `end_edit_group`, all the edits made in one panel are one undo step in it.
+#[wasm_bindgen]
+pub fn begin_edit_group() {
+    GROUP.with(|g| *g.borrow_mut() = Some(Default::default()));
+}
+
+/// Ends the group started by `begin_edit_group`.
+#[wasm_bindgen]
+pub fn end_edit_group() {
+    GROUP.with(|g| *g.borrow_mut() = None);
+}
+
 /// Puts an edit on a panel's undo history (`profile`, `section` or `map`).
 pub(crate) fn record_edit(scope: &str, edit: &cave_doc::Edit) {
+    let joins = GROUP.with(|g| {
+        g.borrow_mut()
+            .as_mut()
+            .is_some_and(|started| !started.insert(scope.to_string()))
+    });
     HISTORY.with(|h| {
-        h.borrow_mut()
-            .entry(scope.to_string())
-            .or_default()
-            .record(edit)
+        let mut h = h.borrow_mut();
+        let history = h.entry(scope.to_string()).or_default();
+        if joins {
+            history.record_merged(edit);
+        } else {
+            history.record(edit);
+        }
     });
 }
 
@@ -2111,6 +2176,109 @@ mod tests {
         serde_json::from_str(&map_lines(true)).unwrap()
     }
 
+    /// Upper passage U0-U4 east at z 0; lower L0-L4 north at z -8 crossing under U2; joined through J (cave-scene's test cave).
+    fn two_levels_json() -> String {
+        let leg = |from: &str, to: &str, dx: f64, dy: f64, dz: f64| {
+            let h = dx.hypot(dy);
+            format!(
+                r#"{{"from":"{from}","to":"{to}","distance":{},"azimuth":{},"inclination":{}}}"#,
+                h.hypot(dz),
+                dx.atan2(dy).to_degrees().rem_euclid(360.0),
+                dz.atan2(h).to_degrees()
+            )
+        };
+        let mut shots: Vec<String> = (0..4)
+            .map(|k| leg(&format!("U{k}"), &format!("U{}", k + 1), 10.0, 0.0, 0.0))
+            .collect();
+        shots.push(leg("U4", "J", 10.0, -30.0, -4.0));
+        shots.push(leg("J", "L0", -30.0, 10.0, -4.0));
+        shots.extend((0..4).map(|k| leg(&format!("L{k}"), &format!("L{}", k + 1), 0.0, 10.0, 0.0)));
+        format!(r#"{{"unit":"m","name":"x","shots":[{}]}}"#, shots.join(","))
+    }
+
+    /// A loop station measured from both sides: the Station tab edits the walls that are drawn (the
+    /// first arrival's), so a change shows on the map, in the walls and the LRUD ticks.
+    #[test]
+    fn station_walls_edit_the_walls_that_are_drawn_at_a_loop_station() {
+        open_demo(
+            r#"{"unit":"m","name":"loop","shots":[
+            {"from":"A","to":"B","distance":10,"azimuth":0,"inclination":0,"left":1,"right":1,"up":1,"down":1},
+            {"from":"A","to":"C","distance":10,"azimuth":90,"inclination":0},
+            {"from":"C","to":"B","distance":14.14,"azimuth":315,"inclination":0,"left":2,"right":2,"up":2,"down":2}]}"#,
+        );
+        let sc: serde_json::Value = serde_json::from_str(&scene(false, "{}")).unwrap();
+        let b = sc["stations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["label"] == "B")
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let up_drawn = || {
+            let sc: serde_json::Value = serde_json::from_str(&scene(false, "{}")).unwrap();
+            let t = sc["lrud"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|t| t["station"] == b.as_str() && t["side"] == "up")
+                .unwrap()
+                .clone();
+            t["to"][2].as_f64().unwrap() - t["from"][2].as_f64().unwrap()
+        };
+        let d: serde_json::Value = serde_json::from_str(&station_detail(&b, false)).unwrap();
+        assert!(
+            (d["walls"]["up"].as_f64().unwrap() - up_drawn()).abs() < 1e-9,
+            "the tab shows what is drawn"
+        );
+        let mut w = d["walls"].clone();
+        w.as_object_mut().unwrap().remove("on");
+        w["up"] = 5.0.into();
+        assert_eq!(set_station_walls(&b, &w.to_string()), "ok");
+        assert!((up_drawn() - 5.0).abs() < 1e-9, "the edit is drawn");
+    }
+
+    #[test]
+    fn station_swap_brings_a_line_that_hops_levels_back_to_the_level_it_starts_on() {
+        open_demo(&two_levels_json());
+        // a wall along the upper passage whose anchoring hops down to the lower one where they cross
+        let wall: Vec<[f64; 2]> = (0..13).map(|k| [5.0 + 2.5 * k as f64, 2.0]).collect();
+        let id = DOC.with(|d| {
+            let mut slot = d.borrow_mut();
+            let doc = slot.as_mut().unwrap();
+            let frames = cave_scene::map_frames(doc, false);
+            let (id, mut actions) = cave_draw::map_line(
+                doc,
+                &mut cave_id::SeqIds::new(800),
+                "wall",
+                &wall,
+                None,
+                &frames,
+            )
+            .unwrap();
+            let hopped = cave_doc::anchor_stroke(&wall, &frames, None).unwrap();
+            actions.push(cave_doc::Action::Set {
+                id,
+                field: cave_doc::Field::FeatureAnchored,
+                value: cave_doc::Value::Anchored(Some(hopped)),
+            });
+            doc.edit(actions).unwrap();
+            id.to_string()
+        });
+        let hops = || {
+            serde_json::from_str::<Vec<String>>(&hopped_lines(false))
+                .unwrap()
+                .contains(&id)
+        };
+        assert!(hops(), "the test line hops levels");
+        assert_eq!(reattach_line(&id, false), "ok");
+        assert!(!hops(), "re-attached, it stays on one level");
+        assert!(undo("map"), "one undo in the map's history");
+        assert!(hops(), "and undo brings the old anchoring back");
+        assert!(reattach_line("not-an-id", false).starts_with("error"));
+    }
+
     #[test]
     fn erase_lines_applies_one_drag_as_one_edit() {
         open_demo(CAVE);
@@ -2148,6 +2316,33 @@ mod tests {
         assert!(undo("map"));
         let back = map_wall_list();
         assert_eq!(back, before, "one undo restores the single wall");
+    }
+
+    #[test]
+    fn hiding_a_page_is_one_scans_edit_that_keeps_its_link_and_undoes() {
+        open_demo(CAVE);
+        let trip = notebook_trips();
+        let trips: Vec<serde_json::Value> = serde_json::from_str(&trip).unwrap();
+        let trip = trips[0]["id"].as_str().unwrap().to_string();
+        assert_eq!(scan_link(&trip, "book/p1.png"), "ok");
+        assert_eq!(scan_hidden(), "[]");
+        assert_eq!(
+            scan_set_hidden(r#"["book/p1.png","book/p2.png"]"#, true),
+            "ok"
+        );
+        assert_eq!(scan_hidden(), r#"["book/p1.png","book/p2.png"]"#);
+        assert!(
+            scan_links().contains("book/p1.png"),
+            "the trip keeps its link"
+        );
+        assert!(!undo("map"), "not the map's edit");
+        assert!(undo("scans"));
+        assert_eq!(scan_hidden(), "[]", "both pages come back with one undo");
+        assert!(redo("scans"));
+        assert_eq!(scan_set_hidden(r#"["book/p1.png"]"#, false), "ok");
+        assert_eq!(scan_hidden(), r#"["book/p2.png"]"#);
+        assert!(scan_set_hidden("nope", true).starts_with("error"));
+        assert!(scan_set_hidden(r#"["../x.png"]"#, true).starts_with("error"));
     }
 
     #[test]
@@ -2328,6 +2523,104 @@ pub fn sync_apply(ops: &str) -> u32 {
     })
 }
 
+/// Puts the open cave back to an EARLIER version of itself, as one new edit: `target` (JSON ops) is that version, a room's
+/// snapshot and the entries up to the point to go back to; `current` (JSON ops) is the room as it is now. The open cave is
+/// first brought up to `current` (what the room already holds; safe to repeat), so the restore is worked out against the
+/// cave as it really is, even when this copy has not heard of the latest edits yet and they are newer than anything here.
+/// What the version had is then created or set back, and what was added since is removed (the drawing-wide settings, the
+/// room id among them, are left alone). Nothing is forgotten: the restore is an edit like any other, so it goes to the room
+/// and every device, the cave's whole history stays, and the restore can be undone on `scope`'s history. Returns
+/// `ok:<number of changes>` or `error: ...`.
+#[wasm_bindgen]
+pub fn restore_to_ops(target: &str, current: &str, scope: &str) -> String {
+    let (Ok(target_ops), Ok(current_ops)) = (
+        serde_json::from_str::<Vec<cave_doc::Op>>(target),
+        serde_json::from_str::<Vec<cave_doc::Op>>(current),
+    ) else {
+        return "error: unreadable version of the cave".into();
+    };
+    let mut version = Document::new(ActorId(1));
+    if target_ops.iter().any(|op| version.apply(op).is_err()) {
+        return "error: that version does not fit this version of CaveCAD".into();
+    }
+    DOC.with(|d| {
+        let mut slot = d.borrow_mut();
+        let Some(doc) = slot.as_mut() else {
+            return "error: no cave is open".into();
+        };
+        if current_ops.iter().any(|op| doc.apply(op).is_err()) {
+            return "error: the room's cave does not fit this version of CaveCAD".into();
+        }
+        let actions = doc.actions_to_reach(&version);
+        let n = actions.len();
+        if n == 0 {
+            return "ok:0".into();
+        }
+        match doc.edit(actions) {
+            Ok(edit) => {
+                record_edit(scope, &edit);
+                tracing::info!(source = "edit", "restored an earlier version ({n} changes)");
+                format!("ok:{n}")
+            }
+            Err(e) => format!("error: {e:?}"),
+        }
+    })
+}
+
+/// A plan picture of a cave version, without opening it: `ops` (JSON) are that version. Everything in the survey and the
+/// drawing as flat numbers, in metres (east, north): `legs` `[x1,y1,x2,y2]`, `walls` and `lines` (each `[x,y,x,y,...]`, a
+/// drawn line also with its `kind`), `stations` `[x,y]`, and the `bounds` `[minx,miny,maxx,maxy]` (null when empty).
+/// The open cave is not touched.
+#[wasm_bindgen]
+pub fn preview_of_ops(ops: &str) -> String {
+    let Ok(ops) = serde_json::from_str::<Vec<cave_doc::Op>>(ops) else {
+        return "null".into();
+    };
+    let mut doc = Document::new(ActorId(1));
+    if ops.iter().any(|op| doc.apply(op).is_err()) {
+        return "null".into();
+    }
+    let scene = cave_scene::build(&doc, false);
+    let flat = |pts: &[[f64; 3]]| -> Vec<f64> { pts.iter().flat_map(|p| [p[0], p[1]]).collect() };
+    let lines = cave_scene::map_lines_3d(&doc, false);
+    let mut xs: Vec<f64> = Vec::new();
+    let mut ys: Vec<f64> = Vec::new();
+    let mut note = |x: f64, y: f64| {
+        xs.push(x);
+        ys.push(y);
+    };
+    for s in &scene.stations {
+        note(s.at[0], s.at[1]);
+    }
+    for w in &scene.walls {
+        for p in w {
+            note(p[0], p[1]);
+        }
+    }
+    for l in &lines {
+        for p in &l.points {
+            note(p[0], p[1]);
+        }
+    }
+    let bounds = (!xs.is_empty()).then(|| {
+        let fold = |v: &[f64], f: fn(f64, f64) -> f64, init: f64| v.iter().copied().fold(init, f);
+        [
+            fold(&xs, f64::min, f64::INFINITY),
+            fold(&ys, f64::min, f64::INFINITY),
+            fold(&xs, f64::max, f64::NEG_INFINITY),
+            fold(&ys, f64::max, f64::NEG_INFINITY),
+        ]
+    });
+    serde_json::json!({
+        "legs": scene.legs.iter().map(|l| [l.from[0], l.from[1], l.to[0], l.to[1]]).collect::<Vec<_>>(),
+        "walls": scene.walls.iter().map(|w| flat(w)).collect::<Vec<_>>(),
+        "lines": lines.iter().map(|l| serde_json::json!({"kind": l.kind, "pts": flat(&l.points), "closed": l.closed})).collect::<Vec<_>>(),
+        "stations": scene.stations.iter().map(|s| [s.at[0], s.at[1]]).collect::<Vec<_>>(),
+        "bounds": bounds,
+    })
+    .to_string()
+}
+
 /// The whole open cave as JSON ops, to hand to a device that is joining.
 #[wasm_bindgen]
 pub fn sync_snapshot() -> String {
@@ -2356,6 +2649,92 @@ pub fn sync_load(ops: &str) -> String {
     }
     install(doc);
     "ok".into()
+}
+
+// ---- The cave file (op log in SQLite; the browser runs SQLite, the rows are made here) ----------------
+
+/// The schema of a cave file, for the browser's SQLite.
+#[wasm_bindgen]
+pub fn oplog_schema() -> String {
+    cave_oplog::SCHEMA_SQL.to_string()
+}
+
+/// The version of the cave file layout this build writes and reads.
+#[wasm_bindgen]
+pub fn oplog_format_version() -> u32 {
+    cave_oplog::FORMAT_VERSION
+}
+
+/// A SQLite database as the `.cavecad` container, compressed (see `cave_oplog::container`).
+#[wasm_bindgen]
+pub fn oplog_pack(sqlite: &[u8]) -> Vec<u8> {
+    cave_oplog::container::pack(sqlite, cave_oplog::container::Codec::Deflate)
+}
+
+/// The database inside a `.cavecad` (a container, or a bare database). Throws with the reason when it is damaged,
+/// too new or not a cave file.
+#[wasm_bindgen]
+pub fn oplog_unpack(bytes: &[u8]) -> Result<Vec<u8>, JsError> {
+    cave_oplog::container::unpack(bytes)
+        .map(|d| d.into_owned())
+        .map_err(|e| JsError::new(&e.to_string()))
+}
+
+/// Ops (a JSON array, as `sync_snapshot` gives) as `cave_ops` rows: a JSON array of
+/// `[actor, clock, kind, field, target_id, payload]` with actor and clock as text (u64 is not safe as a JS number).
+/// `error: ...` when the ops are unreadable.
+#[wasm_bindgen]
+pub fn oplog_encode(ops: &str) -> String {
+    let ops = match cave_oplog::ops_from_json(ops) {
+        Ok(o) => o,
+        Err(e) => return format!("error: {e}"),
+    };
+    let rows: Vec<_> = ops
+        .iter()
+        .map(|o| {
+            let r = cave_oplog::encode(o);
+            serde_json::json!([
+                r.actor.to_string(),
+                r.clock.to_string(),
+                r.kind.as_str(),
+                r.field,
+                r.target_id,
+                r.payload
+            ])
+        })
+        .collect();
+    serde_json::Value::Array(rows).to_string()
+}
+
+/// The reverse of `oplog_encode`: rows back as the ops JSON array. `error: ...` when a row is damaged.
+#[wasm_bindgen]
+pub fn oplog_decode(rows: &str) -> String {
+    let Ok(rows) = serde_json::from_str::<Vec<[String; 6]>>(rows) else {
+        return "error: the cave file's operations are unreadable".into();
+    };
+    let mut ops = Vec::with_capacity(rows.len());
+    for [actor, clock, kind, field, target_id, payload] in rows {
+        let (Ok(actor), Ok(clock), Some(kind)) = (
+            actor.parse::<u64>(),
+            clock.parse::<u64>(),
+            cave_oplog::OpKind::parse(&kind),
+        ) else {
+            return "error: the cave file's operations are unreadable".into();
+        };
+        let row = cave_oplog::OpRow {
+            actor,
+            clock,
+            kind,
+            field,
+            target_id,
+            payload,
+        };
+        match cave_oplog::decode(&row) {
+            Ok(op) => ops.push(op),
+            Err(e) => return format!("error: {e}"),
+        }
+    }
+    cave_oplog::ops_to_json(&ops)
 }
 
 // ---- Survey Notebook ------------------------------------------------------------------------
@@ -2540,6 +2919,34 @@ pub fn notebook_new_trip(name: &str) -> String {
         ("ok", Some(id)) => id.to_string(),
         _ => r,
     }
+}
+
+/// Deletes a trip with its shots, the stations only it uses and everything drawn on them: one undo
+/// step. Returns `ok` or `error: ...` (the last trip cannot go).
+#[wasm_bindgen]
+pub fn notebook_remove_trip(trip: &str) -> String {
+    match parse_id(trip) {
+        Some(id) => scoped_edit("notebook", |doc| cave_notebook::remove_trip(doc, id)),
+        None => "error: not a trip id".into(),
+    }
+}
+
+/// What deleting a trip would take, as JSON `{shots, stations, drawn}`, or `error: ...`.
+#[wasm_bindgen]
+pub fn notebook_trip_removal(trip: &str) -> String {
+    let Some(id) = parse_id(trip) else {
+        return "error: not a trip id".into();
+    };
+    DOC.with(|d| match d.borrow().as_ref() {
+        Some(doc) => match cave_notebook::trip_removal(doc, id) {
+            Ok(r) => format!(
+                "{{\"shots\":{},\"stations\":{},\"drawn\":{}}}",
+                r.shots, r.stations, r.drawn
+            ),
+            Err(e) => format!("error: {e:?}"),
+        },
+        None => "error: no cave is open".into(),
+    })
 }
 
 // ---- Scans -----------------------------------------------------------------------------------
@@ -2828,6 +3235,47 @@ pub fn scan_set_trim(trip: &str, view: &str, path: &str, outline: &str, toleranc
     })
 }
 
+/// How a scan is drawn on a trip in a view: JSON `{clean, strength, opacity}` (the defaults when nothing is set,
+/// or for a trip that is not there).
+#[wasm_bindgen]
+pub fn scan_look(trip: &str, view: &str, path: &str) -> String {
+    let Some(trip) = parse_id(trip) else {
+        return serde_json::to_string(&cave_scans::Look::default()).unwrap_or_default();
+    };
+    DOC.with(|d| {
+        let look = d
+            .borrow()
+            .as_ref()
+            .map(|doc| cave_scans::look(doc, trip, view, path))
+            .unwrap_or_default();
+        serde_json::to_string(&look).unwrap_or_default()
+    })
+}
+
+/// Sets how a scan is drawn on a trip in a view: "Clean paper" on or off, its strength (0 to 1) and the scan's
+/// opacity (0.05 to 1). Kept in the cave, undone in the scans' own history. Returns `ok` or `error: ...`.
+#[wasm_bindgen]
+pub fn scan_set_look(
+    trip: &str,
+    view: &str,
+    path: &str,
+    clean: bool,
+    strength: f64,
+    opacity: f64,
+) -> String {
+    let Some(trip) = parse_id(trip) else {
+        return "error: bad trip".into();
+    };
+    let want = cave_scans::Look {
+        clean,
+        strength,
+        opacity,
+    };
+    scoped_edit("scans", |doc| {
+        cave_scans::set_look(doc, trip, view, path, want)
+    })
+}
+
 /// Starts a brand new cave: one empty trip called `trip`, written in `unit` (`ft` or `m`), with the
 /// cave's `name`. Replaces the open cave. Returns `ok` or `error: ...`.
 #[wasm_bindgen]
@@ -2865,6 +3313,46 @@ pub fn scan_set_complete(paths: &str, complete: bool) -> String {
     scoped_edit("scans", |doc| {
         cave_scans::set_complete(doc, &paths, complete)
     })
+}
+
+/// The team's note on a scanned page (empty when none).
+#[wasm_bindgen]
+pub fn scan_note(path: &str) -> String {
+    DOC.with(|d| {
+        d.borrow()
+            .as_ref()
+            .map(|doc| cave_scans::note(doc, path))
+            .unwrap_or_default()
+    })
+}
+
+/// Sets the team's note on a scanned page (empty clears it): one undoable edit in the Scans history.
+#[wasm_bindgen]
+pub fn scan_set_note(path: &str, text: &str) -> String {
+    scoped_edit("scans", |doc| cave_scans::set_note(doc, path, text))
+}
+
+/// Every page hidden in CaveCAD (JSON array of paths). A hidden page is only out of sight: nothing of it is deleted.
+#[wasm_bindgen]
+pub fn scan_hidden() -> String {
+    DOC.with(|d| {
+        let v = d
+            .borrow()
+            .as_ref()
+            .map(cave_scans::hidden)
+            .unwrap_or_default();
+        serde_json::to_string(&v).unwrap_or_else(|_| "[]".into())
+    })
+}
+
+/// Hides pages (JSON array of paths) in CaveCAD, or shows them again: one undoable edit in the Scans history. The
+/// pages themselves, their trip links, matches, outlines and looks are not touched. Returns `ok` or `error: ...`.
+#[wasm_bindgen]
+pub fn scan_set_hidden(paths: &str, hidden: bool) -> String {
+    let Ok(paths) = serde_json::from_str::<Vec<String>>(paths) else {
+        return "error: unreadable list of pages".into();
+    };
+    scoped_edit("scans", |doc| cave_scans::set_hidden(doc, &paths, hidden))
 }
 
 // ---- Cave Shelf -----------------------------------------------------------------------------
@@ -2984,5 +3472,39 @@ mod palette_colour_tests {
         assert_eq!(pit["ink"], "relief", "pit lines are relief");
         let water = all.iter().find(|p| p["key"] == "sym-drip-seep").unwrap();
         assert_eq!(water["ink"], "water", "a water symbol is water-coloured");
+    }
+}
+
+#[cfg(test)]
+mod oplog_door_tests {
+    use super::*;
+
+    #[test]
+    fn rows_come_back_as_the_same_ops() {
+        let doc = cave_fixture::from_shot_list(
+            &std::fs::read_to_string(format!(
+                "{}/../cave-survey/tests/golden/PitfallCave.json",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .unwrap(),
+            cave_doc::ActorId(1),
+        )
+        .unwrap();
+        let ops = cave_oplog::ops_to_json(&doc.snapshot());
+        let rows = oplog_encode(&ops);
+        assert!(rows.starts_with('['), "{rows}");
+        let back = oplog_decode(&rows);
+        let a = cave_oplog::ops_from_json(&ops).unwrap();
+        let b = cave_oplog::ops_from_json(&back).unwrap();
+        assert_eq!(a, b);
+        assert!(oplog_encode("nope").starts_with("error:"));
+        assert!(oplog_decode("[[\"x\"]]").starts_with("error:"));
+        assert_eq!(oplog_format_version(), 1);
+        let mut db = b"SQLite format 3\0".to_vec();
+        db.extend(std::iter::repeat_n(7u8, 10_000));
+        let packed = oplog_pack(&db);
+        assert!(packed.len() < db.len() / 4);
+        assert_eq!(oplog_unpack(&packed).ok(), Some(db));
+        assert!(oplog_schema().contains("cave_ops"));
     }
 }

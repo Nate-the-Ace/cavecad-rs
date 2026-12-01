@@ -2,7 +2,13 @@
 // desktop app's bearer token are passed in, so node tests run it against the real server code.
 export type Role = 'admin' | 'member';
 export type DriveProvider = 'gdrive' | 'onedrive' | 'dropbox' | 'webdav';
-export type Member = { id: string; email: string; displayName: string; colour: string; role: Role; provider: string | null; invitedBy: string | null; invitedByName?: string | null; createdAt: number; lastSeenAt: number | null; welcomedAt: number | null };
+/** One cave's share of one person's storage on the server (name null for a locked or unnamed cave). */
+export type CaveUse = { caveId: string; name: string | null; bytes: number };
+/** One person's storage on the server, by kind, with their caves biggest first (apps/server/src/storage.ts). */
+export type PersonUse = { memberId: string; name: string; colour: string; scans: number; scanCount: number; captures: number; captureCount: number; caveData: number; edits: number; total: number; caves: CaveUse[] };
+/** The admins' Storage view: everyone biggest first, bytes measured on disk, the unowned rest, the plan's limit. */
+export type StorageReport = { people: PersonUse[]; measured: number; system: number; limit: number | null };
+export type Member = { id: string; email: string; displayName: string; colour: string; role: Role; provider: string | null; invitedBy: string | null; invitedByName?: string | null; createdAt: number; lastSeenAt: number | null; welcomedAt: number | null; avatar?: string | null };
 export type Drive = { id: string; provider: DriveProvider; accountLabel: string; createdAt: number };
 export type Invite = { id: string; email: string; role: Role; invitedBy: string; createdAt: number; expiresAt: number };
 export type NotInvitedReason = 'none' | 'expired' | 'used' | 'cancelled' | 'other-email';
@@ -12,6 +18,7 @@ export type MeResult =
   | { kind: 'removed'; email: string; via?: 'tailnet' }
   | { kind: 'signed-out' }
   | { kind: 'offline' };
+export type InviteRequest = { id: string; email: string; note: string; createdAt: number };
 export type InviteMade = { invite: Invite; link: string; emailed: boolean };
 
 /** A refusal from the server, with its code (`not-admin`, `self`, `last-admin`, `already-member`, ...). */
@@ -92,7 +99,7 @@ export function accountApi(c: ApiConfig) {
       if (out.status === 'removed') return { kind: 'removed', email: String(out.email), ...via };
       return { kind: 'not-invited', email: String(out.email), reason: out.reason as NotInvitedReason, inviter: out.inviter as string | undefined, ...via };
     },
-    updateMe: (p: { displayName?: string; colour?: string; welcomed?: boolean; noticeSeen?: boolean }) => call<{ member: Member }>('PATCH', '/api/me', p),
+    updateMe: (p: { displayName?: string; colour?: string; avatar?: string | null; welcomed?: boolean; noticeSeen?: boolean }) => call<{ member: Member }>('PATCH', '/api/me', p),
     addDrive: (provider: DriveProvider, accountLabel: string) => call<{ drive: Drive }>('POST', '/api/me/drives', { provider, accountLabel }),
     removeDrive: (id: string) => call<{ ok: true }>('DELETE', `/api/me/drives/${encodeURIComponent(id)}`),
     members: async () => (await call<{ members: Member[] }>('GET', '/api/admin/members')).members,
@@ -103,6 +110,16 @@ export function accountApi(c: ApiConfig) {
     resend: (id: string) => call<InviteMade>('POST', `/api/admin/invites/${encodeURIComponent(id)}/resend`),
     cancel: (id: string) => call<{ ok: true }>('DELETE', `/api/admin/invites/${encodeURIComponent(id)}`),
     setSignups: (signups: 'invite' | 'open') => call<{ signups: string }>('PUT', '/api/admin/settings/signups', { signups }),
+    storage: () => call<StorageReport>('GET', '/api/admin/storage'),
+    /** Asks for an invite. Works with no sign-in; the answer is the same whether or not anything was stored. */
+    async requestInvite(email: string, note: string): Promise<void> {
+      const res = await send('/api/invite-requests', () => ({ method: 'POST', headers: { ...headers(), 'Content-Type': 'application/json' }, body: JSON.stringify({ email, note }) }));
+      if (res.status === 400) throw new AccountError('bad-email', 400);
+      if (!res.ok) throw new AccountError('error', res.status);
+    },
+    inviteRequests: async () => (await call<{ requests: InviteRequest[] }>('GET', '/api/admin/invite-requests')).requests,
+    approveRequest: (id: string) => call<InviteMade>('POST', `/api/admin/invite-requests/${encodeURIComponent(id)}/approve`),
+    dismissRequest: (id: string) => call<{ ok: true }>('POST', `/api/admin/invite-requests/${encodeURIComponent(id)}/dismiss`),
   };
 }
 export type AccountApi = ReturnType<typeof accountApi>;
@@ -111,8 +128,8 @@ export type AccountApi = ReturnType<typeof accountApi>;
 
 /** Where a kept offline pass leaves the app: still good, too old to edit with, or not to be trusted at all
  *  (no key in this build, unreadable, or not signed by CaveCAD), which signs out and forgets it. */
-export function offlinePhase(why: 'ok' | 'expired' | 'no-key' | 'malformed' | 'signature'): 'offline' | 'offline-expired' | 'signed-out' {
-  return why === 'ok' ? 'offline' : why === 'expired' ? 'offline-expired' : 'signed-out';
+export function offlinePhase(why: 'ok' | 'expired' | 'no-key' | 'malformed' | 'signature'): 'offline' | 'offline-expired' | 'anonymous' {
+  return why === 'ok' ? 'offline' : why === 'expired' ? 'offline-expired' : 'anonymous';
 }
 
 /** The member to show offline: who and what role come from the signed pass, only the name and colour
@@ -128,6 +145,32 @@ export function passMember(kept: Member, claims: { memberId: string; email: stri
 export function arrivalPhase(r: { firstVisit: boolean; noticeSeen?: boolean }): 'welcome' | 'notice' | 'ready' {
   return r.firstVisit ? 'welcome' : r.noticeSeen === false ? 'notice' : 'ready';
 }
+
+const MEMBER_PHASES = ['ready', 'offline', 'offline-expired'];
+
+/** Who the person is is not settled yet: the server has not answered, or a member is still on the first-sign-in
+ *  page or the one-time notice. Nothing member-only is taken away, or refused, in these phases. */
+export const phasePending = (phase: string): boolean => phase === 'loading' || phase === 'welcome' || phase === 'notice';
+
+/** Known not to be a member: free use, not invited, removed. */
+export const nonMemberPhase = (phase: string): boolean => phase === 'anonymous' || phase === 'not-invited' || phase === 'removed';
+
+/** Whether a panel in a remembered layout stays: only someone known not to be a member loses the member panels. */
+export const layoutKeeps = (phase: string, allowed: boolean): boolean => allowed || !nonMemberPhase(phase);
+
+/** A request to open something member-only: at once, once the phase is known (then asked again), or never. */
+export function requestFate(phase: string, allowed: boolean): 'now' | 'later' | 'never' {
+  return allowed ? 'now' : phasePending(phase) ? 'later' : 'never';
+}
+
+/** An invite link opened signed out goes straight to the sign-in page, once per page load. */
+export const autoSignIn = (kind: MeResult['kind'], token: string | undefined, tried: boolean): boolean => kind === 'signed-out' && !!token && !tried;
+
+/** A call refused as signed out means a sign-in ran out only when someone had signed in (not a free user). */
+export const signInRanOut = (phase: string, hadMember: boolean): boolean => hadMember || MEMBER_PHASES.includes(phase);
+
+/** The value of a settled call, or `fallback` when it failed. */
+export const settledOr = <T>(r: PromiseSettledResult<T>, fallback: T): T => (r.status === 'fulfilled' ? r.value : fallback);
 
 /** Wraps an async job so a call while one is running gets that same run instead of starting another. */
 export function singleFlight<T>(job: () => Promise<T>): () => Promise<T> {

@@ -22,6 +22,7 @@
   import { cave, setUnits, unsaved } from './lib/cave.svelte';
   import { guardUnload } from './lib/files';
   import { installDiagnostics } from './lib/diagnostics';
+  import { listenForHardwareKeys } from './lib/hardware-keys.svelte';
   import CaveShelf from './components/CaveShelf.svelte';
   import PhoneShell from './components/PhoneShell.svelte';
   import { phone } from './lib/phone.svelte';
@@ -33,11 +34,21 @@
   import { isOldJoinUrl, isOldLiveLink } from './lib/moved-link';
   import { listenForLinks } from './lib/desktop';
   import { syncDrawing } from './lib/drawing';
-  import { autosaveSoon, flush, loadShelf, shelf } from './lib/shelf.svelte';
-  import { checkRemembered } from './lib/scans.svelte';
+  import { autosaveSoon, flush, loadShelf, setShelfViewer, shelf } from './lib/shelf.svelte';
+  import { checkRemembered, startLocalScans } from './lib/scans.svelte';
+  import { closeOpenCave } from './lib/caves';
   import AccountGate from './components/account/AccountGate.svelte';
+  import RequestInvite from './components/account/RequestInvite.svelte';
+  import PolicyGate from './components/PolicyGate.svelte';
+  import Landing from './components/Landing.svelte';
+  import Tour from './components/Tour.svelte';
+  import { consent } from './lib/consent.svelte';
+  import { landing } from './lib/landing.svelte';
+  import { startTour, tour } from './lib/tour.svelte';
+  import { requestInviteUi } from './lib/request-invite.svelte';
   import { account, handleAuthLink, startAccount } from './lib/account.svelte';
   import { startRooms } from './lib/room.svelte';
+  import { signedInPhase } from './lib/gates';
   import { runShot, shotPanel } from './lib/handbook-shot';
 
   let version = $state('loading engine…');
@@ -143,18 +154,21 @@
 
   onMount(() => {
     void startAccount();
+    const onSignedOut = () => void closeOpenCave(); // an explicit sign-out in the desktop app: the member's cave is put away
+    window.addEventListener('cavecad:signed-out', onSignedOut);
     startUpdateChecks(); // the desktop app: a newer version, offered by the bar once it is downloaded
     const stopRooms = startRooms(); // the open cave kept in step through its Private room
-    const stopSync = startAccountSync(); // preferences and the panel arrangement follow the account
     window.addEventListener('keydown', noPageSelectAll);
     window.addEventListener('copy', onCopy);
     window.addEventListener('cut', onCut);
     window.addEventListener('paste', onPaste);
     installDiagnostics();
+    const stopHwKeys = listenForHardwareKeys(); // the phone's action keys (PTT, SOS, Yellow, Camera, Focus) run the survey
     listenForLinks((url) => {
       void handleAuthLink(url).then((signIn) => { if (!signIn && isOldJoinUrl(url)) moved = true; });
     }); // in the desktop app, a link that opened it
-    void checkRemembered(); // the scans kept from last time come back before any panel is opened
+    void checkRemembered(); // the folder of scans read last time is offered again
+    const stopLocalScans = startLocalScans(); // a local cave's pages kept in this browser come back with it
     const unguard = guardUnload();
     document.addEventListener('visibilitychange', keepNow);
     window.addEventListener('pagehide', keepNow);
@@ -166,8 +180,9 @@
         syncDrawing();
         await loadShelf();
         void startCaptureShare().then(startCaptureShots); // CaveCAD on iPhone/iPad: stations to Capture, its LiDAR rooms back
-        // A clean slate: the shelf opens first (an old live link opens it from the moved page instead).
-        if (!cave.hasCave && shelf.startup && !moved) shelf.open = true;
+        // A clean slate: the shelf opens first (an old live link opens it from the moved page instead). The phone
+        // layout does not ask: its Caves tab is the only thing it offers until a cave is open (lib/gates.ts).
+        if (!phone.on && !cave.hasCave && shelf.startup && !moved) shelf.open = true;
         const shot = shotPanel(); // Handbook screenshot capture (development builds only)
         if (shot) await runShot(shot);
       } catch (e) {
@@ -177,10 +192,12 @@
     })();
     return () => {
       stopRooms();
-      stopSync();
+      stopLocalScans();
+      stopHwKeys();
       unguard();
       document.removeEventListener('visibilitychange', keepNow);
       window.removeEventListener('pagehide', keepNow);
+      window.removeEventListener('cavecad:signed-out', onSignedOut);
       window.removeEventListener('keydown', noPageSelectAll);
       window.removeEventListener('copy', onCopy);
       window.removeEventListener('cut', onCut);
@@ -194,6 +211,19 @@
     if (!host || phone.on) return;
     const el = host;
     return untrack(() => initWorkspace(el, { pageFor: (id) => { const p = catalog.forPanel(id); return p?.text ? p.id : null; }, open: openHandbook }));
+  });
+
+  // Preferences and the panel arrangement follow the account: watched only while a member is signed in (or working
+  // offline on their pass), never while the app is still asking who this is or for a free user.
+  const memberPhase = $derived(signedInPhase(account.phase));
+  $effect(() => {
+    if (!memberPhase) return;
+    return untrack(startAccountSync);
+  });
+  // The Cave Shelf shows the caves of the member signed in now, and the free ones (lib/shelf-owner.ts).
+  $effect(() => {
+    const who = memberPhase ? (account.member?.id ?? '') : '';
+    untrack(() => void setShelfViewer(who));
   });
 
   // Edits are kept on the shelf a moment after they are made.
@@ -218,7 +248,7 @@
 
   // While the sign-in gate covers the page, the app behind it is inert, and the keyboard shortcuts and
   // clipboard handlers listening on the window don't hear keys meant for (or outside) the gate.
-  const open = $derived(account.phase === 'ready' || account.phase === 'offline' || account.phase === 'offline-expired');
+  const open = $derived(account.phase === 'anonymous' || account.phase === 'ready' || account.phase === 'offline' || account.phase === 'offline-expired');
   $effect(() => {
     if (open) return;
     const TYPES = ['keydown', 'keyup', 'keypress', 'copy', 'cut', 'paste'];
@@ -262,15 +292,28 @@
       if (fresh.length > 0) whatsNew = fresh;
     });
   });
+
+  // The tutorial starts by itself, once, for anyone who has not seen this version of it: a free visitor once the landing is
+  // done, or a signed-in member (members never see the landing). Everyone who used CaveCAD before this release is in that
+  // group on their first load after the update. Skipping or finishing it stores TOUR_VERSION (lib/tour.svelte.ts).
+  $effect(() => {
+    const clear = !consent.needed && !tour.active && !tour.seen && !phone.on && engineReady && !requestInviteUi.open && !moved && !whatsNew;
+    const past = account.phase === 'ready' || (account.phase === 'anonymous' && !landing.show);
+    if (clear && past)
+      untrack(() => {
+        shelf.open = true; // the tutorial begins at the cave shelf
+        startTour();
+      });
+  });
 </script>
 
-<div class="shell" class:docked={!phone.on} inert={!open}>
+<div class="shell" class:docked={!phone.on} class:phone={phone.on} inert={!open}>
   <UpdateBar />
   {#if !phone.on}<Ribbon />{/if}
   <SnapMenu />
   <NewCave />
   <SurfaceData />
-  <CaveShelf />
+  {#if !phone.on}<CaveShelf />{/if}<!-- the phone shows it as its Caves tab -->
   <MovedPage bind:open={moved} />
   <ContextMenu />
   <SelectionCycle />
@@ -295,6 +338,10 @@
 </div>
 {#if whatsNew}<WhatsNew changes={whatsNew} onclose={() => (whatsNew = null)} />{/if}
 <AccountGate />
+<RequestInvite />
+<Landing />
+<PolicyGate />
+<Tour />
 
 <style>
   .shell { display: flex; flex-direction: column; height: 100%; }

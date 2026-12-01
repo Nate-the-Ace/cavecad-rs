@@ -1,6 +1,6 @@
 // The Cave Shelf's store: the caves this browser keeps, each with the last summary of what is in it
-// (so the shelf can list caves without reading them). A cave is kept as its DXF text, the same file
-// Save writes, in IndexedDB on this machine; an open cave is saved back by itself a moment after every
+// (so the shelf can list caves without reading them). A cave is kept as its cave file (the SQLite operation log,
+// cavefile.ts), in IndexedDB on this machine; an open cave is saved back by itself a moment after every
 // edit, so closing the page or refreshing loses nothing. The shelf itself is never uploaded (a cave's room on the
 // server, with its locked copy, is room.svelte.ts; each record keeps that room's id so the shelf can tell which of
 // the member's caves on the server this browser already has).
@@ -10,6 +10,10 @@ import { engine, type CaveSummary } from './engine';
 import { currentHome, folder, type Home } from './cavefolder.svelte';
 import type { Dir } from './folder-handle';
 import { captureForgetStations, isDesktop } from './desktop';
+import { idbPages } from './local-pages-idb';
+import { caveKeyOf, forgetRoot } from './local-pages';
+import { adopt, ownerForNew, visibleTo } from './shelf-owner';
+import { pack, unpack } from './cavefile';
 
 export interface ShelfRecord {
   id: string;
@@ -24,10 +28,61 @@ export interface ShelfRecord {
   home?: { label: string; file: string; path?: string };
   /** The cave's room on the CaveCAD server ('' for none; absent on records kept before rooms, read once from the cave). */
   roomId?: string;
+  /** The member it belongs to (absent or '' for a free cave): only they see it here (shelf-owner.ts). */
+  owner?: string;
 }
 
 const DB = 'cavecad-shelf';
 const STARTUP_KEY = 'cavecad.shelf.startup';
+/**
+ * The favourite caves, by their room on the server, kept with the account (account-sync.svelte.ts) so every device shows
+ * the same stars: a JSON list of room ids. Absent until this device has had one (an absent list never clears another's).
+ */
+export const FAVORITE_ROOMS_KEY = 'cavecad.caveFavorites';
+
+/**
+ * The cave this account opened last, by its room on the server, kept with the account (account-sync.svelte.ts) so the
+ * Cave Shelf starts on it on every device. A cave with no room (kept only on this device) is not recorded here.
+ */
+export const LAST_CAVE_KEY = 'cavecad.lastCave';
+
+/** The room of the cave this account opened last ('' for none known here). */
+export function readLastCave(): string {
+  try {
+    return localStorage.getItem(LAST_CAVE_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+/** Remembers the open cave's room as the account's last opened cave (sent to the account with the other settings). */
+export function keepLastCave(room: string) {
+  if (!room || readLastCave() === room) return;
+  try {
+    localStorage.setItem(LAST_CAVE_KEY, room);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** The kept list of favourite rooms, or null when this device has none yet. */
+export function readFavoriteRooms(): string[] | null {
+  try {
+    const t = localStorage.getItem(FAVORITE_ROOMS_KEY);
+    const v = t ? (JSON.parse(t) as unknown) : null;
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : null;
+  } catch {
+    return null;
+  }
+}
+function keepFavoriteRooms(list: string[]) {
+  const sortedList = [...new Set(list)].sort();
+  shelf.favoriteRooms = sortedList;
+  try {
+    localStorage.setItem(FAVORITE_ROOMS_KEY, JSON.stringify(sortedList));
+  } catch {
+    /* storage unavailable */
+  }
+}
 
 function startupSetting(): boolean {
   try {
@@ -49,6 +104,8 @@ export const shelf = $state({
   startup: startupSetting(),
   /** Why the last save failed, or ''. */
   problem: '',
+  /** The favourite caves by server room (kept with the account): also starred under "On your other devices". */
+  favoriteRooms: (readFavoriteRooms() ?? []) as string[],
   /** When the open cave was last stored (ms), or 0. */
   storedAt: 0,
 });
@@ -76,25 +133,76 @@ function db(): Promise<IDBDatabase> {
   });
 }
 
+/**
+ * Who is using the shelf now: the signed-in member's id, or '' for anonymous (set from the account, App.svelte).
+ * `shelf.records` holds only the caves this person may see; the others stay in IndexedDB as they are.
+ */
+let viewer = '';
+/**
+ * The record of the cave on screen when the viewer changed (a sign-in that ran out mid-edit). The list no longer shows
+ * it, but edits to that cave must not be lost: they keep being saved into its own record, and only into that one.
+ */
+let held: ShelfRecord | null = null;
+
+/** Sets who is using the shelf and reads the list again for them. The cave on screen stays open. */
+export async function setShelfViewer(memberId: string): Promise<void> {
+  if (memberId === viewer) return;
+  const open = shelf.currentId ? shelf.records.find((r) => r.id === shelf.currentId) : undefined;
+  if (open) held = open;
+  viewer = memberId;
+  await loadShelf();
+}
+
 const done = (tx: IDBTransaction) => new Promise<void>((resolve, reject) => {
   tx.oncomplete = () => resolve();
   tx.onerror = () => reject(tx.error);
   tx.onabort = () => reject(tx.error);
 });
 
-/** Reads the list of kept caves. */
+/** Reads the list of kept caves (those the person using the shelf may see). */
 export async function loadShelf() {
   try {
     const d = await db();
-    const all = await new Promise<ShelfRecord[]>((resolve, reject) => {
+    const who = viewer;
+    let all = await new Promise<ShelfRecord[]>((resolve, reject) => {
       const r = d.transaction('meta').objectStore('meta').getAll();
       r.onsuccess = () => resolve(r.result as ShelfRecord[]);
       r.onerror = () => reject(r.error);
     });
-    shelf.records = sorted(all);
+    // a cave on some account, kept before the shelf knew owners, goes to the first member signed in here
+    const adopted = adopt(all, who);
+    for (const rec of adopted) await put(rec, null).catch(() => {});
+    if (adopted.length) all = all.map((r) => adopted.find((a) => a.id === r.id) ?? r);
+    if (who !== viewer) return; // the person changed meanwhile: their own read sets the list
+    shelf.records = sorted(all.filter((r) => visibleTo(r, who)));
   } catch {
     shelf.records = [];
   }
+  // the first time on this device: its own starred caves (those on the server) start the list; afterwards the list rules
+  const kept = readFavoriteRooms();
+  if (kept === null) {
+    const mine = shelf.records.filter((r) => r.favorite && r.roomId).map((r) => r.roomId!);
+    if (mine.length) keepFavoriteRooms(mine);
+  } else await applyFavoriteRooms();
+}
+
+/**
+ * Brings the stars on this device's caves in line with the account's list (call when the list arrives). Only caves that are
+ * on the server follow it; a cave kept only here keeps its own star.
+ */
+export async function applyFavoriteRooms(): Promise<void> {
+  const fav = new Set(readFavoriteRooms() ?? []);
+  shelf.favoriteRooms = [...fav].sort();
+  const changed: ShelfRecord[] = [];
+  const next = shelf.records.map((r) => {
+    if (!r.roomId || r.favorite === fav.has(r.roomId)) return r;
+    const n = { ...r, favorite: fav.has(r.roomId) };
+    changed.push(n);
+    return n;
+  });
+  if (!changed.length) return;
+  shelf.records = sorted(next);
+  for (const n of changed) await put(n, null).catch(() => {});
 }
 
 /** Favourites first, then the most recently used. */
@@ -102,7 +210,7 @@ export function sorted(list: ShelfRecord[]): ShelfRecord[] {
   return [...list].sort((a, b) => Number(b.favorite) - Number(a.favorite) || b.updated - a.updated || a.name.localeCompare(b.name));
 }
 
-async function put(rec: ShelfRecord, dxf: string | null) {
+async function put(rec: ShelfRecord, dxf: string | Uint8Array | null) {
   const d = await db();
   const tx = d.transaction(['meta', 'dxf'], 'readwrite');
   tx.objectStore('meta').put(JSON.parse(JSON.stringify(rec)));
@@ -115,13 +223,17 @@ async function put(rec: ShelfRecord, dxf: string | null) {
 export const isNative = (text: string): boolean => text.trimStart().startsWith('[');
 
 export async function dxfOf(id: string): Promise<string | null> {
+  if (!shelf.records.some((r) => r.id === id)) return null; // only a cave on this person's shelf
   try {
     const d = await db();
-    return await new Promise((resolve) => {
+    const kept = await new Promise<string | Uint8Array | null>((resolve) => {
       const r = d.transaction('dxf').objectStore('dxf').get(id);
-      r.onsuccess = () => resolve((r.result as string | undefined) ?? null);
+      r.onsuccess = () => resolve((r.result as string | Uint8Array | undefined) ?? null);
       r.onerror = () => resolve(null);
     });
+    if (kept === null || typeof kept === 'string') return kept; // a cave kept as text by an older version
+    const bundle = await unpack(kept); // a cave file: its operations, as the engine takes them
+    return bundle && !('error' in bundle) ? bundle.cave : null;
   } catch {
     return null;
   }
@@ -137,16 +249,28 @@ export async function storeOpenCave(source = ''): Promise<boolean> {
   if (readOnly.on) return false; // a locked cave (the offline pass is too old) is not changed here
   const summary = engine.shelfSummary();
   if (!summary) return false;
-  const existing = shelf.records.find((r) => r.id === shelf.currentId) ?? (source ? shelf.records.find((r) => r.source === source) : undefined);
+  // `shelf.records` is only what this person may see: a record kept for someone else is never found, written or merged into
+  const visible = shelf.currentId ? shelf.records.find((r) => r.id === shelf.currentId) : undefined;
+  // the cave on screen belongs to someone no longer signed in (the sign-in ran out): it keeps being saved into its own
+  // record (no edit is lost, nothing is copied onto this person's shelf), which the list does not show
+  const current = visible ?? (shelf.currentId && held?.id === shelf.currentId ? held : undefined);
+  if (shelf.currentId && !current) return false;
+  const existing = current ?? (source ? shelf.records.find((r) => r.source === source) : undefined);
+  const roomId = engine.roomId();
+  keepLastCave(roomId); // the Cave Shelf starts on it next time, on every device of this account
+  // a free cave that goes onto the signed-in member's account is theirs from now on (as adopt() would do)
+  const owner = existing ? existing.owner || (roomId ? viewer : '') : ownerForNew(viewer, roomId ? 'room' : 'local');
   const rec: ShelfRecord = {
     id: existing?.id ?? newId(),
     name: summary.name,
     source: existing?.source || source,
-    favorite: existing?.favorite ?? false,
+    // a cave first kept here from the server takes its star from the account's list
+    favorite: existing?.favorite ?? (!!engine.roomId() && shelf.favoriteRooms.includes(engine.roomId())),
     updated: Date.now(),
     summary,
-    roomId: engine.roomId(),
+    roomId,
   };
+  if (owner) rec.owner = owner;
   const home = currentHome();
   if (home) rec.home = { label: home.label, file: home.file, ...(home.kind === 'path' ? { path: home.path } : {}) };
   else if (existing?.home) rec.home = existing.home; // a folder not found today is still the cave's folder
@@ -154,7 +278,8 @@ export async function storeOpenCave(source = ''): Promise<boolean> {
   // stays unsaved and is kept by the next autosave.
   const at = engine.revision();
   try {
-    await put(rec, engine.saveNative()); // the cave in its own format: nothing lost on the way in or out
+    // the cave as its own file (the operation log in SQLite): nothing lost on the way in or out
+    await put(rec, await pack({ name: rec.name, app: `cavecad-rs ${engine.version()}`, cave: engine.saveNative(), caveId: roomId || undefined }));
     if (home?.kind === 'handle') await putHandle(rec.id, home.handle);
   } catch {
     shelf.problem = 'This browser would not keep the cave (storage is full or blocked). Save a file to be safe.';
@@ -177,7 +302,9 @@ export async function storeOpenCave(source = ''): Promise<boolean> {
   shelf.sample = '';
   shelf.currentId = rec.id;
   shelf.storedAt = rec.updated;
-  shelf.records = sorted([...shelf.records.filter((r) => r.id !== rec.id), rec]);
+  const others = shelf.records.filter((r) => r.id !== rec.id);
+  shelf.records = sorted(visibleTo(rec, viewer) ? [...others, rec] : others); // the person may have changed meanwhile
+  if (held?.id === rec.id) held = rec;
   markSaved(at);
   return true;
 }
@@ -232,9 +359,17 @@ export async function setRecordHome(id: string, home: Home | null) {
 
 /** Removes a cave from the shelf (only the copy kept in this browser). */
 export async function forgetCave(id: string) {
+  const rec = shelf.records.find((r) => r.id === id);
+  if (!rec) return; // only a cave on this person's shelf
   // CaveCAD on iPhone/iPad: Capture on this device no longer gets this cave's stations (a no-op elsewhere)
-  const room = shelf.records.find((r) => r.id === id)?.roomId;
-  if (room && isDesktop()) void captureForgetStations(room).catch(() => {});
+  if (rec.roomId && isDesktop()) void captureForgetStations(rec.roomId).catch(() => {});
+  try {
+    // the desktop app's remembered scans folder for this cave goes too (the folder itself is untouched)
+    forgetRoot(localStorage, caveKeyOf('local', id));
+    if (rec.roomId) forgetRoot(localStorage, caveKeyOf('room', rec.roomId));
+  } catch {
+    /* no storage */
+  }
   try {
     const d = await db();
     const tx = d.transaction(['meta', 'dxf', 'homes'], 'readwrite');
@@ -245,6 +380,7 @@ export async function forgetCave(id: string) {
   } catch {
     /* nothing to forget */
   }
+  await idbPages.clearCave(id).catch(() => {}); // the scan pages kept with it in this browser go too
   if (shelf.currentId === id) shelf.currentId = '';
   shelf.records = shelf.records.filter((r) => r.id !== id);
 }
@@ -260,6 +396,16 @@ export async function setFavorite(id: string, on: boolean) {
     return;
   }
   shelf.records = sorted(shelf.records.map((r) => (r.id === id ? next : r)));
+  // a cave on the server: the account's list follows, so the star shows on every device
+  if (rec.roomId) setFavoriteRoom(rec.roomId, on);
+}
+
+/** Marks a cave on the server favourite or not, by its room (also for one this device does not keep yet). */
+export function setFavoriteRoom(roomId: string, on: boolean) {
+  const now = new Set(shelf.favoriteRooms);
+  if (on) now.add(roomId);
+  else now.delete(roomId);
+  keepFavoriteRooms([...now]);
 }
 
 /** Keeps a summary for a record that has none (read once from its file, then remembered). */
@@ -285,12 +431,14 @@ export async function summaryOf(rec: ShelfRecord): Promise<CaveSummary | null> {
  */
 export async function shelfRoomIds(): Promise<Set<string>> {
   const out = new Set<string>();
+  const who = viewer;
   for (const rec of shelf.records) {
     let id = rec.roomId;
     if (id === undefined) {
       const text = await dxfOf(rec.id);
       id = text && isNative(text) ? engine.roomIdOfNative(text) : '';
-      const next = { ...rec, roomId: id };
+      const next: ShelfRecord = { ...rec, roomId: id };
+      if (id && !next.owner && who) next.owner = who; // a cave on the account, found out now: adopted as in loadShelf
       try {
         await put(next, null);
       } catch {

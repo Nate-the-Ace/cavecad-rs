@@ -4,6 +4,8 @@
 //! manager on the real file.
 
 mod ble;
+#[cfg(target_os = "android")]
+mod ble_android;
 mod bridge;
 mod capture;
 mod cavefolder;
@@ -102,6 +104,16 @@ async fn read_scan(root: String, rel: String) -> Result<Response, String> {
     files::read(&PathBuf::from(root), &rel)
         .map(Response::new)
         .map_err(|e| e.to_string())
+}
+
+/// Writes a page into a scans folder (bytes in the body; `x-root`, the folder, and `x-rel`, the page's path in it, in
+/// headers). Never replaces anything: the same bytes already there are left (nothing written), a different file at
+/// that name sends the page to `name (2).ext`, `(3)`, …. Gives back the path from the folder it is at.
+#[tauri::command]
+fn write_scan(request: Request) -> Result<String, String> {
+    let root = header(&request, "x-root")?;
+    let rel = header(&request, "x-rel")?;
+    files::write(&PathBuf::from(root), &rel, body(&request)?).map_err(|e| e.to_string())
 }
 
 /// Opens Finder or Explorer on the real file, selected (an empty `rel` is the folder itself).
@@ -273,6 +285,7 @@ pub fn run() {
             pick_folder,
             list_scans,
             read_scan,
+            write_scan,
             reveal,
             open_url,
             take_links,

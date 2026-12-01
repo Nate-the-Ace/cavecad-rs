@@ -5,7 +5,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { openDb } from '../src/db.ts';
 import { handleApi, type ApiDeps } from '../src/api.ts';
 import { listeners } from '../src/streams.ts';
-import { catchUp, isConstraint } from '../src/rooms-api.ts';
+import { catchUp, isConstraint, streamMode } from '../src/rooms-api.ts';
 import { createInvite } from '../src/members.ts';
 
 const ADMIN = 'nathan@example.com';
@@ -315,6 +315,24 @@ test('a locked entry whose body is still arriving when the cave opens is refused
     const stored = (db.prepare("SELECT locked FROM history WHERE cave_id = 'cave-race1'").all() as { locked: string }[]).map((r) => r.locked);
     assert.deepEqual(stored, []);
   } finally {
+    server.close();
+  }
+});
+
+test('poll mode: a stream sends what is missing, then live, then ends, and holds no listener', async () => {
+  const { server, base, call } = await start();
+  streamMode.poll = true;
+  try {
+    const laptop = (await call(ADMIN, 'POST', '/api/devices', { publicKey: PUB(1) })).json.device.id;
+    await call(ADMIN, 'POST', '/api/caves', { id: 'cave-0007', wrapped: [{ device: laptop, wrapped: 'W1' }] }, laptop);
+    await call(ADMIN, 'POST', '/api/caves/cave-0007/entries', { version: 1, locked: 'AAAA' }, laptop);
+    await call(ADMIN, 'POST', '/api/caves/cave-0007/entries', { version: 1, locked: 'BBBB' }, laptop);
+    const res = await fetch(base + '/api/caves/cave-0007/stream?after=1', { headers: { 'x-test-user': ADMIN, 'X-Cave-Device': laptop } });
+    const lines = (await res.text()).trim().split('\n').map((l) => JSON.parse(l));
+    assert.deepEqual(lines.map((l) => [l.t, l.number]), [['entry', 2], ['live', undefined]]);
+    assert.equal(listeners('cave-0007'), 0);
+  } finally {
+    streamMode.poll = false;
     server.close();
   }
 });

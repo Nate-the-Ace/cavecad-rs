@@ -3,27 +3,49 @@
   // way to report a problem or send an idea with the log and a screenshot attached.
   import { onMount } from 'svelte';
   import { Camera, Trash2, Copy, Download, Send, ImagePlus } from '@lucide/svelte';
-  import { cave, setCompactRibbon } from '../lib/cave.svelte';
   import { me, rename } from '../lib/me.svelte';
-  import { setUnits } from '../lib/cave.svelte';
-  import { resetLayout } from '../lib/workspace.svelte';
+  import { registerDefaultSettings } from '../lib/settings-default';
+  import { settingsSectionsFor } from '../lib/settings-sections';
   import { snapshotPage } from '../lib/snapshot';
   import { KIND_LABEL, buildReport, download, logText, send, type FeedbackKind } from '../lib/feedback';
+  import { can } from '../lib/can.svelte';
   import { account, saveProfile } from '../lib/account.svelte';
   import AccountSection from './account/AccountSection.svelte';
   import AdminSection from './account/AdminSection.svelte';
+  import Avatar from './Avatar.svelte';
+  import EmoteBubble from './EmoteBubble.svelte';
+  import { emoteUp, presence, setHand } from '../lib/presence.svelte';
+  import { ROOM_RING, ROOM_TEXT, UPLOAD_RING, room } from '../lib/room.svelte';
+  import { pages } from '../lib/cave-pages.svelte';
+  import { shelf } from '../lib/shelf.svelte';
+  import { phone } from '../lib/phone.svelte';
+  import { startTour } from '../lib/tour.svelte';
+
+  // Options: the settings sections flagged for the dock (Display, Symbols), from the same registry as the phone's Settings tab
+  registerDefaultSettings();
+  const optionSections = settingsSectionsFor('dock');
 
   let open = $state(false);
   let tab = $state<'account' | 'options' | 'feedback' | 'admin'>('account');
-  const isAdmin = $derived(account.member?.role === 'admin');
+  const isAdmin = $derived(can('admin'));
   // Drives is left out of this release: connecting cloud drives comes later (DrivesSection.svelte is kept for it).
   const SECTIONS = [['account', 'Account'], ['options', 'Options'], ['feedback', 'Feedback']] as const;
   let root: HTMLDivElement;
 
-  const initials = (name: string) => {
-    const w = name.trim().split(/\s+/).filter(Boolean);
-    return ((w[0]?.[0] ?? '?') + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase();
-  };
+  /** Replay tutorial: close the menu, show the cave shelf, begin at step 1. */
+  function replayTutorial() {
+    open = false;
+    shelf.open = true;
+    startTour();
+  }
+
+  // how the open cave is syncing: a ring round the icon, and the words beside your name in the window
+  // (blue while something is being sent; offline or stopped still win, since what is sent then is not arriving)
+  // members only: a free user is never shown sync state or a picture (no hint that a server or account exists)
+  const member = $derived(can('server'));
+  const sendingNow = $derived(member && room.uploading && room.status !== 'offline' && room.status !== 'error');
+  const ring = $derived(!member ? null : sendingNow ? UPLOAD_RING : room.status ? ROOM_RING[room.status] : null);
+  const syncText = $derived(!member ? '' : sendingNow ? (pages.total ? `Uploading scans (${pages.sent} of ${pages.total})` : 'Uploading…') : room.status ? ROOM_TEXT[room.status] : '');
 
   // ---- feedback ----
   let kind = $state<FeedbackKind>('bug');
@@ -98,23 +120,29 @@
 <svelte:window onpointerdown={outside} onkeydown={(e) => e.key === 'Escape' && open && (open = false)} onpaste={paste} />
 
 <div class="user" bind:this={root} class:away={hidden}>
-  <button class="icon" style="--c:{me.color}" aria-haspopup="dialog" aria-expanded={open} title={`${me.name}: options and feedback`} onclick={() => (open = !open)}>
-    <span class="face">{initials(me.name)}</span>
+  <button class="icon" aria-haspopup="dialog" aria-expanded={open} title={`${me.name}${syncText ? ` · ${syncText}` : ''}: options and feedback`} onclick={() => (open = !open)}>
+    <Avatar name={me.name} color={me.color} avatar={member ? me.avatar : null} ring={ring?.color} pulse={ring?.pulse} />
+    {#if !presence.myHand && presence.mine.emote && emoteUp(presence.mine.at)}{#key presence.mine.at}<EmoteBubble emote={presence.mine.emote} />{/key}{/if}
   </button>
+  {#if presence.myHand}<EmoteBubble emote="✋" pulse label="Your hand is up: click to lower it" onlower={() => setHand(false)} />{/if}
 
   {#if open}
     <div class="win" role="dialog" aria-label="You, options and feedback">
       <div class="head">
-        <span class="face big" style="--c:{me.color}">{initials(me.name)}</span>
+        <Avatar name={me.name} color={me.color} avatar={member ? me.avatar : null} size={40} ring={ring?.color} pulse={ring?.pulse} />
         <div class="who">
-          <input class="name" value={me.name} aria-label="Your name" maxlength="40" onchange={(e) => { rename(e.currentTarget.value); void saveProfile({ displayName: e.currentTarget.value }).catch(() => {}); }} />
+          <input class="name" value={me.name} aria-label="Your name" maxlength="40" onchange={(e) => { rename(e.currentTarget.value); if (account.member && account.phase !== 'anonymous') void saveProfile({ displayName: e.currentTarget.value }).catch(() => {}); }} />
         </div>
+        {#if syncText}<span class="sync" role="status" style="--ring:{ring?.color}" title={room.reason || undefined}><i></i>{syncText}</span>{/if}
       </div>
       <div class="body">
       <div class="tabs" role="tablist" aria-orientation="vertical">
         {#each SECTIONS as [id, label]}
           <button role="tab" aria-selected={tab === id} class:on={tab === id} onclick={() => (tab = id)}>{label}</button>
         {/each}
+        {#if !phone.on}
+          <button role="tab" aria-selected="false" onclick={replayTutorial}>Replay tutorial</button>
+        {/if}
         {#if isAdmin}
           <hr />
           <button role="tab" aria-selected={tab === 'admin'} class:on={tab === 'admin'} onclick={() => (tab = 'admin')}>Admin</button>
@@ -126,16 +154,13 @@
       {:else if tab === 'admin' && isAdmin}
         <AdminSection />
       {:else if tab === 'options'}
-        <div class="pane">
-          <div class="row"><span class="lab">Lengths</span>
-            <div class="seg" role="group" aria-label="Units">
-              <button class:on={cave.units === 'metric'} onclick={() => setUnits('metric')}>Metric</button>
-              <button class:on={cave.units === 'imperial'} onclick={() => setUnits('imperial')}>Imperial</button>
-            </div>
-          </div>
-          <label class="check"><input type="checkbox" checked={cave.compactRibbon} onchange={(e) => setCompactRibbon(e.currentTarget.checked)} /> Compact ribbon (every group folds into a dropdown)</label>
-          <div class="row"><button class="btn" onclick={resetLayout}>Reset the panel layout</button></div>
-          <p class="hint">Theme and colours are on the View tab.</p>
+        <div class="pane opts">
+          {#each optionSections as s (s.id)}
+            <section class="optsec" aria-labelledby="opt-{s.id}">
+              <h3 id="opt-{s.id}">{s.label}</h3>
+              <s.component />
+            </section>
+          {/each}
         </div>
       {:else}
         <div class="pane">
@@ -174,10 +199,10 @@
 <style>
   .user { margin-left: auto; align-self: center; position: relative; padding-right: 2px; }
   .user.away { visibility: hidden; }
-  .icon { position: relative; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 2px solid transparent; background: none; cursor: pointer; }
-  .icon:hover, .icon[aria-expanded='true'] { border-color: var(--accent); }
-  .face { width: 26px; height: 26px; box-sizing: border-box; display: grid; place-items: center; border-radius: 50%; background: var(--c); color: #fff; font-size: 11px; font-weight: 600; user-select: none; flex: none; }
-  .face.big { width: 40px; height: 40px; font-size: 15px; }
+  .icon { position: relative; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 0; background: none; cursor: pointer; }
+  .icon:hover, .icon[aria-expanded='true'] { background: var(--accent-bg); }
+  .sync { display: inline-flex; align-items: center; gap: 6px; max-width: 45%; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sync i { width: 8px; height: 8px; border-radius: 50%; background: var(--ring); flex: none; }
   .win { position: fixed; top: 44px; right: 8px; z-index: 60; width: 520px; max-width: calc(100vw - 16px); max-height: calc(100vh - 56px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 28px rgb(0 0 0 / 0.35); color: var(--text); font-size: 13px; }
   .head { display: flex; align-items: center; gap: 12px; padding: 14px 14px 10px; }
   .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
@@ -196,7 +221,6 @@
   }
   .pane { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 14px; }
   .row { display: flex; align-items: center; gap: 8px; }
-  .lab { min-width: 60px; color: var(--muted); }
   .hint { margin: 0; color: var(--muted); font-size: 12px; }
   .status { font-size: 12px; color: var(--muted); }
   .check { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; }
@@ -207,12 +231,9 @@
   .btn:disabled { opacity: 0.5; cursor: default; }
   .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   .btn.small { padding: 3px 8px; }
-  .seg { display: flex; }
-  .seg button { padding: 4px 12px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); cursor: pointer; font: inherit; font-size: 12px; }
-  .seg button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
-  .seg button:last-child { border-radius: 0 var(--radius) var(--radius) 0; border-left: 0; }
-  .seg button.on { background: var(--accent-bg); outline: 1px solid var(--accent); position: relative; }
   .shot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .shot img { max-width: 100%; max-height: 130px; border: 1px solid var(--line); border-radius: 6px; }
   .actions { flex-wrap: wrap; }
+  .opts { gap: 12px; }
+  .optsec h3 { margin: 0 0 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 </style>

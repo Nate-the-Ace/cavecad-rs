@@ -7,7 +7,9 @@
 # puts them on the draft release "desktop-dev" instead; then `deploy/update-downloads.sh --dev` offers them to
 # admins only. Both channels share the run number, so versions never go backwards across them.
 # The apps are not code-signed yet: macOS and Windows will warn the first time one is opened.
-# Each build is versioned 0.1.<run number> and its updates are signed with the CaveCAD update key (secrets
+# Each build is versioned <milestone>.<n>, n counting this milestone's builds from 0: apps/desktop/milestone.json holds
+# the milestone (0.2) and the run number of its first build; a new milestone sets both (firstRun = the next run's
+# number), so versions never go backwards. Its updates are signed with the CaveCAD update key (secrets
 # TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD; spec 2026-11-09-desktop-self-update-design).
 name: desktop
 
@@ -72,10 +74,23 @@ jobs:
           npm ci --prefix apps/web
           npm ci --prefix apps/desktop
 
-      - name: Version this build 0.1.<run number>, so an installed app knows it is newer
+      - name: Version this build <milestone>.<n>, so an installed app knows it is newer
         shell: bash
         run: |
-          node -e "const fs=require('fs'),f='apps/desktop/src-tauri/tauri.conf.json',c=JSON.parse(fs.readFileSync(f,'utf8'));c.version='0.1.${{ github.run_number }}';fs.writeFileSync(f,JSON.stringify(c,null,2))"
+          node -e "const fs=require('fs'),m=JSON.parse(fs.readFileSync('apps/desktop/milestone.json','utf8')),n=${{ github.run_number }}-m.firstRun;if(n<0)throw new Error('milestone.json firstRun is after this run');const f='apps/desktop/src-tauri/tauri.conf.json',c=JSON.parse(fs.readFileSync(f,'utf8'));c.version=m.milestone+'.'+n;fs.writeFileSync(f,JSON.stringify(c,null,2));console.log('version',c.version)"
+
+      # The macOS update bundle is named without a version (CaveCAD_universal.app.tar.gz), so each build's upload meets the
+      # last build's copy and the action will not replace it ("already_exists"). The release is a draft, so nothing is
+      # downloading from it: the old copy and its signature are removed first, and the `updates` job reads the new signature.
+      - name: Remove last build's unversioned macOS update files
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for f in CaveCAD_universal.app.tar.gz CaveCAD_universal.app.tar.gz.sig; do
+            gh release delete-asset "$RELEASE_TAG" "$f" --yes --repo "$GITHUB_REPOSITORY" || echo "no earlier $f to remove"
+          done
 
       - uses: tauri-apps/tauri-action@v0
         env:
@@ -85,8 +100,6 @@ jobs:
           # each would replace the others' entries; the `updates` job below writes it once, for every platform.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          VITE_FEEDBACK_ENDPOINT: ${{ secrets.FEEDBACK_ENDPOINT }}
-          VITE_FEEDBACK_KEY: ${{ secrets.FEEDBACK_KEY }}
           # accounts: the offline pass's public key, CaveCAD's sign-in page, and the API host the desktop app calls
           VITE_PASS_PUBLIC_KEY: ${{ vars.PASS_PUBLIC_KEY }}
           VITE_SIGNIN_URL: ${{ vars.SIGNIN_URL }}
@@ -102,7 +115,10 @@ jobs:
           prerelease: true
           # test builds: the localhost debug bridge (src-tauri/src/bridge.rs) and a window that keeps running when covered
           args: ${{ matrix.args }} ${{ inputs.channel == 'dev' && '--features debug-bridge --config src-tauri/tauri.testbuild.conf.json' || '' }}
-          uploadUpdaterJson: false
+          # the action's switch for writing latest.json is `includeUpdaterJson` (it defaults to on). It was set here under an old
+          # name the action ignores, so all three builds uploaded a latest.json at once and two of them failed with
+          # "already_exists" (the installers were on the release; the `updates` job below was skipped)
+          includeUpdaterJson: false
 
   # The update list (latest.json) for every platform, once all three builds are on the release.
   updates:
@@ -115,8 +131,10 @@ jobs:
       - name: Write latest.json from the release's signatures
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: 0.1.${{ github.run_number }}
         run: |
+          # the same version the build job stamped (apps/desktop/milestone.json and this run's number)
+          VERSION=$(node -p "const m=require('./apps/desktop/milestone.json'); m.milestone + '.' + (${{ github.run_number }} - m.firstRun)")
+          echo "version $VERSION"
           mkdir sigs && cd sigs
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
             -p 'CaveCAD_universal.app.tar.gz.sig' \

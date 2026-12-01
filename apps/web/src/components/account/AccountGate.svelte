@@ -1,12 +1,12 @@
 <script lang="ts">
-  // Sign-in is required. Until the account is known this covers the whole page: loading, the first-sign-in
-  // welcome, the one-time "Where your caves live" notice, not invited, removed, or signed out. Offline it shows a strip instead and lets the app run.
+  // Member pages only. Until a member's account is known this covers the whole page: loading, the first-sign-in
+  // welcome, the one-time "Where your caves live" notice, not invited, or removed. Free users never see it. Offline it shows a strip instead and lets the app run.
   import { untrack } from 'svelte';
   import { Lock } from '@lucide/svelte';
-  import { account, finishWelcome, seeNotice } from '../../lib/account.svelte';
-  import { isDesktop } from '../../lib/desktop';
-  import { startDesktopSignIn } from '../../lib/desktop-signin';
+  import { account, finishWelcome, seeNotice, signOut } from '../../lib/account.svelte';
   import { flush } from '../../lib/shelf.svelte';
+  import { phone } from '../../lib/phone.svelte';
+  import { requestInviteUi } from '../../lib/request-invite.svelte';
 
   // The name field starts as the account's name once it is known; after that it is the person's to change (even to empty).
   let name = $state('');
@@ -50,21 +50,21 @@
       busy = false;
     }
   }
-  // Signing in again, or as someone else, goes through CaveCAD's sign-in page. The open cave is stored first,
+  // Signing in as someone else goes through CaveCAD's sign-in page. The open cave is stored first,
   // so leaving the page cannot lose an edit made in the last moment.
-  const signInAgain = async () => {
-    error = '';
-    account.signInError = '';
-    if (isDesktop()) void startDesktopSignIn().catch(() => (error = "Couldn't open the sign-in. Check your connection and try again."));
-    else {
-      await flush().catch(() => {});
-      location.href = '/signin?return=' + encodeURIComponent(location.pathname + location.search);
-    }
-  };
   const otherAccount = async () => {
     await flush().catch(() => {});
     await fetch('/signout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
     location.href = '/signin';
+  };
+  // Carry on as a free user: end the sign-in (a Tailscale copy has none to end) and land on the app.
+  const continueFree = async () => {
+    if (account.tailnet) {
+      account.phase = 'anonymous';
+      return;
+    }
+    await flush().catch(() => {});
+    await signOut();
   };
 </script>
 
@@ -74,10 +74,11 @@
 {/snippet}
 
 {#if account.phase === 'offline'}
-  <div class="strip" role="status">Offline: working on what's on this device</div>
+  <!-- On a phone the notice is an icon in the tab row (PhoneShell): a floating pill would cover the dock. -->
+  {#if !phone.on}<div class="strip" role="status">Offline: working on what's on this device</div>{/if}
 {:else if account.phase === 'offline-expired'}
-  <div class="strip warn" role="status">You've been offline over 30 days. Connect once to keep editing.</div>
-{:else if account.phase !== 'ready'}
+  <div class="strip warn" class:phone={phone.on} role="status">You've been offline over 30 days. Connect once to keep editing.</div>
+{:else if account.phase !== 'ready' && account.phase !== 'anonymous'}
   <!-- Keys typed here stay here: the app's shortcuts listening on the window must not hear them. -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="gate" data-account-gate onkeydown={(e) => e.stopPropagation()} onkeyup={(e) => e.stopPropagation()}>
@@ -105,18 +106,15 @@
         <p>You're signed in as {account.email}, {REASONS[account.reason] ?? REASONS.none}</p>
         {#if account.tailnet}<p class="hint">This private copy knows you by your Tailscale account. To use another, sign in to Tailscale with it.</p>
         {:else}<div class="row"><button class="btn" onclick={otherAccount}>Use another account</button></div>{/if}
+        <div class="row">
+          <button class="btn" onclick={() => requestInviteUi.show(account.email)}>Request invite</button>
+          <button class="btn" onclick={continueFree}>Continue without signing in</button>
+        </div>
       {:else if account.phase === 'removed'}
         <h2>Your CaveCAD account was removed</h2>
         <p>You're signed in as {account.email}. Ask an admin if this is a mistake.</p>
         {#if !account.tailnet}<div class="row"><button class="btn" onclick={otherAccount}>Use another account</button></div>{/if}
-      {:else if account.expired}
-        <h2>Your sign-in expired</h2>
-        <p>Sign in again to keep working. Your work on this device is kept.</p>
-        <div class="row"><button class="btn primary" onclick={signInAgain}>Sign in again</button></div>
-      {:else}
-        <h2>Sign in to CaveCAD</h2>
-        <p>Sign in with Google or an emailed code.</p>
-        <div class="row"><button class="btn primary" onclick={signInAgain}>Sign in</button></div>
+        <div class="row"><button class="btn" onclick={continueFree}>Continue without signing in</button></div>
       {/if}
       {#if account.signInError && !error}<p class="hint bad" role="alert">{account.signInError}</p>{/if}
       {#if error}<p class="hint bad" role="alert">{error}</p>{/if}
@@ -140,4 +138,6 @@
   .bad { color: var(--danger); }
   .strip { position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 70; padding: 4px 12px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 12px; }
   .strip.warn { color: var(--danger); border-color: var(--danger); }
+  /* phone: the expiry notice sits just under the tab row, never over the bottom dock */
+  .strip.phone { top: calc(env(safe-area-inset-top) + 48px); bottom: auto; }
 </style>

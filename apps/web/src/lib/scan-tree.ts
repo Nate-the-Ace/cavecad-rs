@@ -102,3 +102,25 @@ export function foldersOf(paths: string[], under = ''): string[] {
   const prefix = under ? under + '/' : '';
   return [...out].filter((f) => !under || f === under || f.startsWith(prefix)).sort();
 }
+
+/** A page path as the cave keeps it (how the engine hands back hidden pages): `/` between folders, no empty parts. */
+export const pageKey = (path: string): string => path.trim().replace(/\\/g, '/').split('/').filter(Boolean).join('/');
+
+/** The page a path names: a second, third... sketch on a page is `<page>|#<n>`, and belongs to that page. */
+export function pageOf(path: string): string {
+  const m = /^(.+)\|#(\d+)$/.exec(path);
+  return m && +m[2] >= 2 && +m[2] <= 50 ? m[1] : path;
+}
+
+/**
+ * True when the page (or a sketch on it) is hidden in CaveCAD. Hiding only takes a page out of sight: the page, its
+ * trip links, matches, outline and look are all kept, and showing it again brings it back as it was.
+ */
+export function isHiddenPage(path: string, hidden: ReadonlySet<string>): boolean {
+  return hidden.size > 0 && hidden.has(pageKey(pageOf(path)));
+}
+
+/** The pages that are not hidden, in the order given. */
+export function shownPages(paths: string[], hidden: ReadonlySet<string>): string[] {
+  return hidden.size ? paths.filter((p) => !isHiddenPage(p, hidden)) : paths;
+}

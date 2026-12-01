@@ -83,6 +83,8 @@ export type RoomClientOptions = {
   saveSynced: (cave: string, hash: string) => Promise<void>;
   /** The status, and for `error` a short reason (for logs and a tooltip). */
   onStatus: (s: RoomStatus, reason?: string) => void;
+  /** Something is being sent to the server (edits, a snapshot, keys, the label): true when the first starts, false when the last ends. */
+  onUploading?: (on: boolean) => void;
   /** The cave's label for cave lists (its name and summary, as text), locked and kept on the server when it changes. */
   label?: () => string | null;
   /** A one-off note for the user (a new room was started for this cave). */
@@ -98,8 +100,19 @@ export type RoomClientOptions = {
   /** A stream with nothing on it (not even a ping) for this long is dropped and reopened. */
   deadAfterMs?: number;
   reconnectMs?: number;
+  /** A host that cannot hold a response open (STREAM_MODE=poll) ends each stream once caught up: how long to wait before the next. */
+  pollMs?: number;
+  /** While polling, how often this member's role in the cave is read again (a seat change closes no stream there). */
+  roleCheckMs?: number;
   openRetryMs?: number;
   keyRetryMs?: number;
+  /**
+   * The phone in a cave: once the server cannot be reached, stop trying on a timer and hold until `wake()` (the
+   * phone reports a network, the app comes back on screen) or a slow heartbeat (`holdHeartbeatMs`, 5 minutes).
+   * Edits keep going into the local outbox meanwhile; nothing is lost.
+   */
+  holdOffline?: boolean;
+  holdHeartbeatMs?: number;
   /** The most locked text one entry may carry (the server takes 2 MB). */
   maxEntryBytes?: number;
 };
@@ -130,7 +143,7 @@ export type ServerAccess = Pick<RoomClientOptions, 'base' | 'fetch' | 'device' |
  */
 export type ServerCave = { id: string; createdAt: number; hasKey: boolean; open: boolean; label: string | null; role: Role; ownerName: string };
 /** A cave fetched whole from its room: the snapshot's ops (null when the room has none) and each later entry's ops, in order. */
-export type Downloaded = { status: 'ok'; snapshot: string | null; entries: string[] } | { status: 'waiting' } | { status: 'unknown' };
+export type Downloaded = { status: 'ok'; snapshot: string | null; entries: string[]; /** The room's number of each entry, in step with `entries`. */ numbers: number[] } | { status: 'waiting' } | { status: 'unknown' };
 type StreamLine = { t: string; number?: number; keyVersion?: number; locked?: string; authorDevice?: string };
 
 const enc = new TextEncoder();
@@ -404,6 +417,7 @@ export async function downloadCave(o: ServerAccess, cave: string, deadAfterMs = 
     last = s.upTo;
   }
   const entries: string[] = [];
+  const numbers: number[] = [];
   const abort = new AbortController();
   let dog: ReturnType<typeof setTimeout> | undefined;
   const pet = () => {
@@ -427,9 +441,10 @@ export async function downloadCave(o: ServerAccess, cave: string, deadAfterMs = 
         while ((i = buf.indexOf('\n')) >= 0) {
           const line = JSON.parse(buf.slice(0, i)) as StreamLine;
           buf = buf.slice(i + 1);
-          if (line.t === 'live') return { status: 'ok', snapshot: snapOps, entries };
+          if (line.t === 'live') return { status: 'ok', snapshot: snapOps, entries, numbers };
           if (line.t !== 'entry' || typeof line.number !== 'number' || line.number <= last) continue;
           entries.push((open ? readOpenEntry(line) : await unlockEntry(key!, cave, c.keyVersion, line)).ops);
+          numbers.push(line.number);
           last = line.number;
         }
       }
@@ -490,6 +505,8 @@ export class RoomClient {
   private abort: AbortController | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
+  /** Whoever is resting until the network may be back (holdOffline), and what wakes them. */
+  private wakers = new Set<() => void>();
   private backoff = 0;
   private nextTry = 0;
   /** The cave changed since its hash was last kept, and when it last changed. */
@@ -515,8 +532,15 @@ export class RoomClient {
   private headers(): Record<string, string> {
     return headersOf(this.o);
   }
-  private call<T>(method: string, path: string, body?: unknown): Promise<T> {
-    return request<T>(this.o, method, path, body);
+  private sending = 0;
+  private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    if (method === 'GET') return request<T>(this.o, method, path, body);
+    if (this.sending++ === 0) this.o.onUploading?.(true);
+    try {
+      return await request<T>(this.o, method, path, body);
+    } finally {
+      if (--this.sending === 0) this.o.onUploading?.(false);
+    }
   }
   private shown: RoomStatus | null = null;
   /** Reports a status when it changes. */
@@ -528,7 +552,42 @@ export class RoomClient {
   private later(f: () => void, ms: number): void {
     if (this.stopped) return;
     if (this.retry) clearTimeout(this.retry);
-    this.retry = setTimeout(f, ms);
+    const held = this.holding();
+    const go = () => {
+      this.wakers.delete(go);
+      if (this.retry) clearTimeout(this.retry);
+      this.retry = null;
+      f();
+    };
+    this.retry = setTimeout(go, held ? this.heartbeat() : ms);
+    if (held) this.wakers.add(go);
+  }
+  /** Holding (the phone, and the server out of reach): wait for `wake()` instead of retrying on a timer. */
+  private holding(): boolean {
+    return !!this.o.holdOffline && this.shown === 'offline';
+  }
+  private heartbeat(): number {
+    return this.o.holdHeartbeatMs ?? 5 * 60_000;
+  }
+  /** Waits `ms`, or while holding until `wake()` or the heartbeat, whichever comes first. */
+  private rest(ms: number): Promise<void> {
+    if (!this.holding()) return sleep(ms) as Promise<void>;
+    return new Promise<void>((r) => {
+      const done = () => {
+        this.wakers.delete(done);
+        clearTimeout(t);
+        r();
+      };
+      const t = setTimeout(done, this.heartbeat());
+      this.wakers.add(done);
+    });
+  }
+  /** The network may be back (the phone says so, or the app came back on screen): try now, not after the wait. */
+  wake(): void {
+    if (this.stopped) return;
+    this.backoff = 0;
+    this.nextTry = 0;
+    for (const w of [...this.wakers]) w();
   }
   /** The cave just changed (an edit here, or one applied from the room). */
   private touch(): void {
@@ -606,6 +665,9 @@ export class RoomClient {
   /** Stops syncing (the cave is closing, or a live session took over). Unposted edits are kept for the next open. */
   stop(): void {
     if (this.stopped) return;
+    queueMicrotask(() => {
+      for (const w of [...this.wakers]) w(); // a loop resting for the network ends now
+    });
     // Taken now, while the engine still holds this cave: an edit in the last flush window must not be lost.
     let ops = '';
     if (this.ready() && !this.failed && this.cave && this.o.engine.roomId() === this.cave) {
@@ -955,10 +1017,19 @@ export class RoomClient {
     this.authoredSinceSnapshot = false;
   }
 
+  /** When the role was last read while polling (a polled stream ends every few seconds, which is not a seat change). */
+  private roleCheckedAt = 0;
+
   private async listen(): Promise<void> {
+    // A stream that went live and then ended cleanly is a poll: the server (shared hosting) sends what is new, `live`,
+    // and ends. That is not a lost connection: the status stays Synced, the snapshot is not asked for again, and the
+    // role is read again only now and then. A stream that fails, goes quiet or never goes live is handled as before.
+    let polled = false;
     while (!this.stopped) {
+      const wasPolling = polled;
+      polled = false;
       try {
-        await this.catchUpFromSnapshot();
+        if (!wasPolling) await this.catchUpFromSnapshot();
         this.alive();
         const abort = new AbortController();
         this.abort = abort;
@@ -981,7 +1052,10 @@ export class RoomClient {
             for (;;) {
               const { value, done } = await reader.read();
               this.alive();
-              if (done) break;
+              if (done) {
+                polled = this.live && !this.restart; // ended cleanly after going live
+                break;
+              }
               pet();
               buf += decoder.decode(value, { stream: true });
               let i;
@@ -1023,6 +1097,19 @@ export class RoomClient {
         this.live = false;
         continue;
       }
+      if (polled && !this.stopped) {
+        if (Date.now() - this.roleCheckedAt >= (this.o.roleCheckMs ?? 30_000)) {
+          this.roleCheckedAt = Date.now();
+          try {
+            await this.recheckRole();
+          } catch (e) {
+            if (this.stopped || e instanceof Stopped) return;
+            if (e instanceof Refused) return this.fail(e.message);
+          }
+        }
+        await sleep(this.o.pollMs ?? 3_000);
+        continue;
+      }
       // The stream ended, went quiet, or the server dropped a client that fell behind (or this member's seat
       // changed): read the role again, then reconnect after <last>.
       this.live = false;
@@ -1033,7 +1120,7 @@ export class RoomClient {
         if (e instanceof Refused) return this.fail(e.message);
       }
       this.status('offline');
-      await sleep(this.o.reconnectMs ?? 3_000);
+      await this.rest(this.o.reconnectMs ?? 3_000);
     }
   }
 
@@ -1077,9 +1164,9 @@ export class RoomClient {
     }
   }
 
-  /** Not reachable or signed out: try again after a growing wait (300 ms doubling to 30 s). */
+  /** Not reachable or signed out: try again after a growing wait (300 ms doubling to 30 s; holding, the heartbeat). */
   private offline(): void {
-    this.backoff = this.backoff ? Math.min(this.backoff * 2, 30_000) : 300;
+    this.backoff = this.o.holdOffline ? this.heartbeat() : this.backoff ? Math.min(this.backoff * 2, 30_000) : 300;
     this.nextTry = Date.now() + this.backoff;
     this.status('offline');
   }

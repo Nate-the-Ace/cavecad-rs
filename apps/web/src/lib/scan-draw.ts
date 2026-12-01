@@ -52,3 +52,51 @@ export function drawScan(g: CanvasRenderingContext2D, img: CanvasImageSource, p:
   g.drawImage(img, 0, 0);
   g.restore();
 }
+
+/** A scan pixel in the view's metres, through the warp when it has one, else the matrix. */
+export function scanToView(p: Pick<ScanPlacement, 'matrix' | 'warp'>, px: number, py: number): [number, number] {
+  if (p.warp) return warpAt(p.warp, px, py);
+  const m = p.matrix;
+  return [m[0] * px + m[1] * py + m[2], m[3] * px + m[4] * py + m[5]];
+}
+
+/**
+ * The outline a placed scan covers, in the view's metres: its trim, or the whole picture (`size`, pixels; null when the
+ * picture is not here yet). Edges are split into steps so a warped scan's outline follows the warp.
+ */
+export function scanOutline(p: Pick<ScanPlacement, 'matrix' | 'warp' | 'trim'>, size: { w: number; h: number } | null): [number, number][] | null {
+  const ring: [number, number][] | null = p.trim && p.trim.length >= 3 ? p.trim : size ? [[0, 0], [size.w, 0], [size.w, size.h], [0, size.h]] : null;
+  if (!ring) return null;
+  const steps = p.warp ? 12 : 1;
+  const out: [number, number][] = [];
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i];
+    const b = ring[(i + 1) % ring.length];
+    for (let k = 0; k < steps; k++) out.push(scanToView(p, a[0] + ((b[0] - a[0]) * k) / steps, a[1] + ((b[1] - a[1]) * k) / steps));
+  }
+  return out;
+}
+
+/** Whether a point is inside a closed outline (even-odd). */
+export function insidePolygon(poly: [number, number][], x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** Draws a picked scan's outline over it (view metres to screen through the frame). */
+export function drawScanOutline(g: CanvasRenderingContext2D, outline: [number, number][], f: Frame, colour: string) {
+  g.save();
+  g.strokeStyle = colour;
+  g.lineWidth = 2;
+  g.setLineDash([6, 4]);
+  g.beginPath();
+  outline.forEach(([x, y], i) => (i ? g.lineTo(f.ox + f.scale * x, f.oy - f.scale * y) : g.moveTo(f.ox + f.scale * x, f.oy - f.scale * y)));
+  g.closePath();
+  g.stroke();
+  g.restore();
+}

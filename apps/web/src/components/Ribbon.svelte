@@ -11,6 +11,8 @@
     disabled?: () => boolean;
     /** Says more than the label, on hover. */
     title?: string;
+    /** A count shown on the button (unread notes); 0 shows none. */
+    badge?: () => number;
   }
   /** One group of a ribbon tab. */
   export interface Group {
@@ -29,9 +31,8 @@
   import { folder } from '../lib/cavefolder.svelte';
   import ProjectFiles from './ProjectFiles.svelte';
   import { shelf } from '../lib/shelf.svelte';
-  import { cave, clearPick, selectedIds, selectIds, setCompactRibbon, setPick, setUnits, option, setOption, setTool } from '../lib/cave.svelte';
+  import { cave, clearPick, selectedIds, selectIds, setPick, setUnits, option, setOption, setTool } from '../lib/cave.svelte';
   import DrawTools from './DrawTools.svelte';
-  import ThemeGroup from './ThemeGroup.svelte';
   import ContextOptions from './ContextOptions.svelte';
   import SelectionTools from './SelectionTools.svelte';
   import CopyIcon from './CopyIcon.svelte';
@@ -43,15 +44,21 @@
   import EraseTools from './EraseTools.svelte';
   import SheetGroup from './SheetGroup.svelte';
   import { INSPECTORS } from '../lib/inspectors';
+  import PicksTab from './PicksTab.svelte';
+  import { byGroup } from '../lib/properties';
+  import { loadSubjects, sharedProps } from '../lib/property-defs';
   import DrawingScale from './DrawingScale.svelte';
   import type { PickKind } from '../lib/cave.svelte';
   import UserMenu from './UserMenu.svelte';
+  import PresenceBar from './PresenceBar.svelte';
+  import { unreadRooms } from '../lib/room-notes.svelte';
   import RoomStatus from './RoomStatus.svelte';
+  import { can } from '../lib/can.svelte';
   import { isStampKind, symbolDef } from '../lib/symbols';
   import { fillLabel, isFillKind } from '../lib/fills';
   import { onMount, untrack } from 'svelte';
   import { PANELS, panelState, resetLayout, showPanel, surveyLayout, togglePanel, workLayout } from '../lib/workspace.svelte';
-  import { Check, Trash2, Library, FilePlus, FolderOpen, FolderTree, Save, Ruler, Footprints, Scissors, Map as MapIcon, Terminal, LayoutDashboard, Activity, Shapes, Table2, BookOpen, ScanLine, FileText, ChevronDown, PanelTop, Mountain, SlidersHorizontal, Crosshair, Tent, Lock, Cloud, PenTool, Brush, SprayCan, Layers } from '@lucide/svelte';
+  import { Check, Trash2, Library, FilePlus, FolderOpen, FolderTree, Save, Ruler, Footprints, Scissors, Map as MapIcon, Terminal, LayoutDashboard, Activity, Shapes, Table2, BookOpen, ScanLine, FileText, ChevronDown, Mountain, SlidersHorizontal, Crosshair, Tent, Lock, Cloud, MessageSquare, PenTool, Brush, SprayCan, Layers } from '@lucide/svelte';
   import { entrancePick, surface } from '../lib/surface.svelte';
 
   /**
@@ -79,7 +86,7 @@
   const save = () => run(saveCave());
   const saveAs = () => run(saveCave(true));
 
-  const own: Record<string, Group[]> = {
+  const own: Record<string, Group[]> = $derived({
     Home: [
       { name: 'File', items: [{ label: 'Caves', icon: Library, run: () => (shelf.open = true) }, { label: 'New', icon: FilePlus, run: () => (cave.newDialog = true) }, { label: 'Open', icon: FolderOpen, run: open }, { label: 'Save a copy', icon: Save, title: 'Your cave is kept as you work. This saves a copy of it as a CaveCAD file wherever you choose.', run: saveAs }, { label: 'Folder', icon: FolderTree, title: "Give the cave a folder on this computer (or show the one it has)", run: () => run(caveFolder()), pressed: () => folder.label !== '' }] },
       { name: 'Import and export', items: [], custom: ProjectFiles },
@@ -90,12 +97,13 @@
           { label: 'Pick entrance', icon: Crosshair, title: 'Pick entrance on surface: drag a circle on the Map round the entrance (needs the ground elevation)', run: () => ((entrancePick.on = !entrancePick.on), entrancePick.on && showPanel('map')), pressed: () => entrancePick.on, disabled: () => !surface.tiff || surface.busy },
         ],
       },
-      {
+      ...(can('rooms') ? [{
         name: 'Rooms',
         items: [
           { label: 'Rooms', icon: Cloud, run: () => showPanel('rooms'), pressed: () => !!panelState.open.rooms },
+          { label: 'Chat', icon: MessageSquare, title: 'Notes left in this cave\'s rooms for the others on the project', run: () => showPanel('chat'), pressed: () => !!panelState.open.chat, badge: () => unreadRooms().length },
         ],
-      },
+      }] : []),
     ],
     Draw: [
       { name: 'Linework', items: [], custom: DrawTools, props: { group: 'Linework' } },
@@ -124,18 +132,16 @@
       { name: 'Save', items: [], custom: SheetGroup, props: { part: 'save' } },
     ],
     View: [
-      { name: 'Panels', items: [panelItem('map', MapIcon), panelItem('profile', Activity), panelItem('section', Scissors), panelItem('symbols', Shapes), panelItem('patterns', Shapes), panelItem('stations', Table2), panelItem('notebook', BookOpen), ...(showInstruments ? [panelItem('survey', Crosshair)] : []), panelItem('scans', ScanLine), panelItem('sheet', FileText), panelItem('console', Terminal), panelItem('rooms', Cloud)] },
+      { name: 'Panels', items: [panelItem('map', MapIcon), panelItem('profile', Activity), panelItem('section', Scissors), panelItem('symbols', Shapes), panelItem('patterns', Shapes), panelItem('stations', Table2), panelItem('notebook', BookOpen), ...(showInstruments ? [panelItem('survey', Crosshair)] : []), panelItem('scans', ScanLine), panelItem('sheet', FileText), panelItem('console', Terminal), ...(can('rooms') ? [panelItem('rooms', Cloud), panelItem('chat', MessageSquare)] : [])] },
       { name: 'Units', items: [{ label: 'Metric', icon: Ruler, run: () => setUnits('metric'), pressed: () => cave.units === 'metric' }, { label: 'Imperial', icon: Footprints, run: () => setUnits('imperial'), pressed: () => cave.units === 'imperial' }] },
-      { name: 'Theme', items: [], custom: ThemeGroup },
       { name: 'Drawing scale', items: [], custom: DrawingScale },
       { name: 'Map style', items: [{ label: 'Ink style', icon: PenTool, title: 'Ink style: every line drawn as if inked by hand (wobble, thick and thin, tapered ends). Changes only the picture, on screen and on printed sheets', run: () => setOption('handInk', !option('handInk', false)), pressed: () => option('handInk', false) }, { label: 'Depth shading', icon: Layers, title: 'Depth shading: the passage floor is washed darker the deeper it lies, from the survey itself, with a key in the corner. Seen on the Map from the top', run: () => setOption('depthShade', !option('depthShade', false)), pressed: () => option('depthShade', false) }] },
       { name: 'Rock halo', items: [{ label: 'Rock halo', icon: Mountain, run: () => setOption('halo', !option('halo', true)), pressed: () => option('halo', true) }, { label: 'Settings', icon: SlidersHorizontal, run: () => setPick('halo', 'halo'), pressed: () => cave.pick.kind === 'halo' }] },
       { name: 'Map view', items: [{ label: 'Lock view', icon: Lock, run: () => setOption('mapLock', !option('mapLock', false)), pressed: () => option('mapLock', false) }] },
       { name: 'Layout', items: [{ label: 'Reset', icon: LayoutDashboard, run: resetLayout }, ...(showInstruments ? [{ label: 'In-Cave Survey', icon: Tent, run: surveyLayout }] : []), { label: 'Scans', icon: ScanLine, run: workLayout }] },
       { name: 'Saved layouts', items: [], custom: LayoutGroup },
-      { name: 'Ribbon settings', items: [{ label: 'Compact layout', icon: PanelTop, run: () => setCompactRibbon(!cave.compactRibbon), pressed: () => cave.compactRibbon }] },
     ],
-  };
+  });
   const tabs = $derived(given ?? own);
   /** The tab shown first: the first of the host's own, else Home. */
   const firstTab = untrack(() => (given ? Object.keys(given)[0] : 'Home'));
@@ -169,13 +175,25 @@
   $effect(() => {
     if (copyOp.on && !selections.length) endCopy();
   });
-  const mode = $derived(cave.tool ? 'command' : selection ? 'selection' : cave.pick.kind ? 'pick' : '');
-  // one thing is picked at a time: a line, a station, or a tool
+  // several survey things picked (Shift-click on the Map, taps on the phone): their shared settings from the property
+  // registry, not one kind's own tab (picked scans alone keep the Scan tab, which is drawn from the registry too)
+  const lineIds = $derived(cave.selected ? selectedIds() : []);
+  const pickCount = $derived(cave.picks.length + (cave.picks.length ? lineIds.length : 0));
+  const severalPicks = $derived(pickCount > 1 && !(cave.picks.every((p) => p.kind === 'scan') && !lineIds.length));
+  const pickSubjects = $derived.by(() => {
+    void cave.version; // read again after a change
+    if (!severalPicks) return [];
+    const of = (...k: string[]) => cave.picks.filter((p) => k.includes(p.kind)).map((p) => p.id);
+    return loadSubjects({ stations: of('station'), shots: of('leg', 'splay'), drawn: lineIds, scans: of('scan') });
+  });
+  // lines and survey things selected together (a desktop click adds either) share the Selection tab
+  const mode = $derived(cave.tool ? 'command' : selection && !cave.picks.length ? 'selection' : cave.pick.kind || severalPicks ? 'pick' : '');
+  // a tool takes over from what is picked
   $effect(() => {
-    if (cave.tool || cave.selected) clearPick();
+    if (cave.tool) clearPick();
   });
   const contextName = $derived(
-    mode === 'command' ? (toolLabels[cave.tool] ?? symbolDef(cave.tool)?.name ?? fillLabel(cave.tool) ?? cave.tool) : mode === 'pick' ? INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].title : mode === 'selection' ? (several && !alike ? 'MULTIPLE' : `Edit ${toolLabels[selection!.kind] ?? symbolDef(selection!.kind)?.name ?? fillLabel(selection!.kind) ?? selection!.kind}${several ? ` (${selections.length})` : ''}`) : '',
+    mode === 'command' ? (toolLabels[cave.tool] ?? symbolDef(cave.tool)?.name ?? fillLabel(cave.tool) ?? cave.tool) : mode === 'pick' ? (severalPicks ? `Selection (${pickCount})` : INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].title) : mode === 'selection' ? (several && !alike ? 'MULTIPLE' : `Edit ${toolLabels[selection!.kind] ?? symbolDef(selection!.kind)?.name ?? fillLabel(selection!.kind) ?? selection!.kind}${several ? ` (${selections.length})` : ''}`) : '',
   );
   const commandGroups: Group[] = [
     { name: 'Settings', items: [], custom: ContextOptions },
@@ -214,7 +232,10 @@
     return out;
   });
   // what a picked thing's tab holds comes from the inspector registered for its kind
-  const pickGroups = $derived<Group[]>(cave.pick.kind ? INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].groups.map((g) => ({ name: g.name, items: [], custom: INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].component, props: { part: g.part, kind: cave.pick.kind } })) : []);
+  const pickGroups = $derived<Group[]>(severalPicks ? [
+    { name: 'Selection', items: [], custom: PicksTab, props: { part: 'what', subjects: pickSubjects } },
+    ...byGroup(sharedProps(pickSubjects)).map((g) => ({ name: g.group, items: [], custom: PicksTab, props: { part: g.group, subjects: pickSubjects } })),
+  ] : cave.pick.kind ? INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].groups.map((g) => ({ name: g.name, items: [], custom: INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].component, props: { part: g.part, kind: cave.pick.kind } })) : []);
   let before = firstTab;
   $effect(() => {
     if (mode) {
@@ -300,13 +321,14 @@
       openAt = null;
       return;
     }
-    if (e.key === 'Escape' && !cave.tool && !cave.selected && cave.pick.kind && !(e.target as Element | null)?.closest?.('input, select, textarea')) {
-      clearPick();
+    // Escape ends a command first, then empties the whole selection: lines and survey things alike
+    if (e.key === 'Escape' && cave.tool) {
+      cave.tool = '';
       return;
     }
-    if (e.key === 'Escape' && (cave.tool || cave.selected)) {
-      if (cave.tool) cave.tool = '';
-      else cave.selected = '';
+    if (e.key === 'Escape' && (cave.selected || cave.pick.kind) && !(e.target as Element | null)?.closest?.('input, select, textarea')) {
+      cave.selected = '';
+      clearPick();
       return;
     }
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
@@ -321,8 +343,8 @@
     <div class="btns">
       {#if g.custom}<g.custom {...(g.props ?? {})} />{/if}
       {#each g.items as item}
-        <button class="tool" class:pressed={item.pressed?.()} disabled={item.disabled?.()} title={item.title} onclick={item.run}>
-          <item.icon size={22} strokeWidth={1.6} />
+        <button class="tool" data-tour={`tool-${item.label}`} class:pressed={item.pressed?.()} disabled={item.disabled?.()} title={item.title} onclick={item.run}>
+          <span class="ico"><item.icon size={22} strokeWidth={1.6} />{#if item.badge?.()}<b class="badge" aria-label="{item.badge?.()} new">{item.badge?.()}</b>{/if}</span>
           <span>{item.label}</span>
         </button>
       {/each}
@@ -336,22 +358,22 @@
 <header>
   <nav class="tabs">
     {#each Object.keys(tabs) as t}
-      <button class:on={t === active} onclick={() => (active = t)}>{t}</button>
+      <button class:on={t === active} data-tour={`tab-${t}`} onclick={() => (active = t)}>{t}</button>
     {/each}
     {#if mode}
-      <button class="ctx" class:on={active === CONTEXT} onclick={() => (active = CONTEXT)}>{contextName}</button>
+      <button class="ctx" data-tour="tab-context" class:on={active === CONTEXT} onclick={() => (active = CONTEXT)}>{contextName}</button>
     {/if}
     <div class="account">
-      <RoomStatus />
+      {#if can('server')}<PresenceBar /><RoomStatus />{/if}
       <UserMenu />
     </div>
   </nav>
-  <div class="bar" bind:clientWidth={barW}>
+  <div class="bar" data-tour="ribbon-body" bind:clientWidth={barW}>
     {#each shownGroups as g, i (g.name)}
       {#if collapsed.has(i)}
         <section class="collapsed">
           <div class="btns">
-            <button class="tool" class:pressed={openAt?.i === i} aria-haspopup="true" aria-expanded={openAt?.i === i} title={`${g.name}: show the buttons`} onclick={(e) => toggleMore(i, e.currentTarget)}>
+            <button class="tool" data-tour={`group-${g.name}`} class:pressed={openAt?.i === i} aria-haspopup="true" aria-expanded={openAt?.i === i} title={`${g.name}: show the buttons`} onclick={(e) => toggleMore(i, e.currentTarget)}>
               <ChevronDown size={22} strokeWidth={1.6} />
               <span>{g.name}</span>
             </button>
@@ -385,7 +407,7 @@
       <div class="grid">
         {#if g.custom}<g.custom {...(g.props ?? {})} />{/if}
         {#each g.items as item}
-          <button class="tool" class:pressed={item.pressed?.()} disabled={item.disabled?.()} title={item.title} role="menuitem" onclick={() => { item.run(); openAt = null; }}>
+          <button class="tool" data-tour={`tool-${item.label}`} class:pressed={item.pressed?.()} disabled={item.disabled?.()} title={item.title} role="menuitem" onclick={() => { item.run(); openAt = null; }}>
             <item.icon size={16} strokeWidth={1.6} />
             <span>{item.label}</span>
           </button>
@@ -405,6 +427,8 @@
   .bar { position: relative; display: flex; box-sizing: border-box; height: var(--ribbon-h); overflow: hidden; padding: 6px 10px; border-top: 1px solid var(--line); }
   section { display: flex; flex-direction: column; align-items: center; height: 100%; padding: 0 12px; border-right: 1px solid var(--line); }
   .btns { display: flex; align-items: center; gap: 4px; height: var(--ribbon-body); overflow: hidden; }
+  .ico { position: relative; display: grid; place-items: center; }
+  .badge { position: absolute; top: -5px; right: -9px; min-width: 15px; height: 15px; padding: 0 3px; box-sizing: border-box; border-radius: 8px; background: var(--danger); color: #fff; font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; }
   .tool { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 58px; box-sizing: border-box; height: calc(var(--ribbon-body) - 1px); justify-content: center; overflow: hidden; padding: 4px 8px; background: none; border: 0; border-radius: var(--radius); cursor: pointer; font-size: 12px; }
   .tool:hover { background: var(--panel-2); }
   .tool:disabled { opacity: 0.45; cursor: default; background: none; }

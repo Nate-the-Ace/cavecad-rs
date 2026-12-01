@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { openDb } from '../../server/src/db.ts';
 import { handleApi } from '../../server/src/api.ts';
+import { streamMode } from '../../server/src/rooms-api.ts';
 import { lock, makeCaveKey, makeDeviceKeys, wrapCaveKey } from '../src/lib/room-crypto.ts';
 import { createInvite } from '../../server/src/members.ts';
 import { addRoom, deleteCave, removeGuest, setGuest } from '../../server/src/rooms.ts';
@@ -792,6 +793,88 @@ const storageOf = (id: string) => (db.prepare('SELECT storage FROM caves WHERE i
   ok(gone.at(-1) === DELETED, `G6: an old copy of a deleted cave stops with the note (${gone.join(';')})`);
   ok(old.roomId() === shared && !(await listMyCaves({ base, fetch, device: ownerDev, loadKeySeen: async () => null, saveKeySeen: async () => {} })).some((c) => c.id === shared), 'G6: and no new room is made of it');
   oc4.stop();
+}
+
+// P1: a host that cannot hold a response open (STREAM_MODE=poll, shared hosting) ends every stream once caught up. That is
+// a poll, not a lost connection: the status stays Synced (no Offline flicker), the snapshot and the member's role are not
+// asked for on every poll, and edits still go both ways.
+{
+  streamMode.poll = true;
+  const seen = { streams: 0, snapshots: 0, listings: 0 };
+  const counting = faulty((u) => {
+    if (u.includes('/stream')) seen.streams++;
+    else if (u.includes('/snapshot')) seen.snapshots++;
+    else if (/\/api\/caves(\?|$)/.test(u)) seen.listings++;
+    return undefined;
+  });
+  const pe = fakeEngine();
+  pe.setRoomId(cave);
+  const ps: RoomStatus[] = [];
+  const pc = client(pe, laptopDev, ps, { fetch: counting, pollMs: 40, reconnectMs: 40, roleCheckMs: 60_000 });
+  await pc.open();
+  ok(await until(() => ps.includes('synced')), `P1: a polled cave comes up synced (${ps.join(',')})`);
+  const after = ps.length;
+  const before = { ...seen };
+  await sleep(700);
+  ok(seen.streams - before.streams >= 6, `P1: it keeps polling (${seen.streams - before.streams} streams)`);
+  ok(!ps.slice(after).includes('offline'), `P1: and never shows Offline between polls (${ps.slice(after).join(',')})`);
+  ok(seen.snapshots - before.snapshots === 0, `P1: no snapshot asked for on each poll (${seen.snapshots - before.snapshots})`);
+  ok(seen.listings - before.listings <= 1, `P1: the role is not read again on each poll (${seen.listings - before.listings})`);
+  const n = rows(cave);
+  pe.add('posted while polling');
+  ok(await until(() => rows(cave) > n), 'P1: an edit made here reaches the server');
+  await postPlain(cave, JSON.stringify({ c: 'someone-else', ops: JSON.stringify(['arrived by a poll']) }));
+  ok(await until(() => pe.ops.has('arrived by a poll')), 'P1: an edit made elsewhere arrives by the next poll');
+  pc.stop();
+  streamMode.poll = false;
+}
+
+// U1: the user icon's ring turns blue while edits go up: the client says when sending starts and when it is all sent.
+{
+  const ue = fakeEngine();
+  ue.setRoomId(cave);
+  const us: RoomStatus[] = [];
+  const marks: boolean[] = [];
+  const uc = client(ue, laptopDev, us, { onUploading: (on) => marks.push(on) });
+  await uc.open();
+  ok(await until(() => us.includes('synced')), 'U1: synced');
+  const from = marks.length;
+  const n = rows(cave);
+  ue.add('an edit to send');
+  ok(await until(() => rows(cave) > n), 'U1: the edit reached the server');
+  const seen = marks.slice(from);
+  ok(seen[0] === true && seen.at(-1) === false, `U1: sending began and ended (${seen.join(',')})`);
+  ok(seen.every((v, i) => v === (i % 2 === 0)), `U1: never two starts or two ends in a row (${seen.join(',')})`);
+  uc.stop();
+}
+
+// H1: the phone in a cave holds while the server is out of reach: no request goes out on a timer, edits stay in the
+// outbox, and a wake (signal back, app back on screen) syncs them at once.
+{
+  let down = true;
+  let tries = 0;
+  const net = faulty(() => {
+    if (!down) return undefined;
+    tries++;
+    throw new TypeError('no signal');
+  });
+  const he = fakeEngine();
+  he.setRoomId(cave);
+  const hs: RoomStatus[] = [];
+  const hc = client(he, laptopDev, hs, { fetch: net, holdOffline: true, holdHeartbeatMs: 60_000, reconnectMs: 20, openRetryMs: 20, flushMs: 20 });
+  void hc.open();
+  ok(await until(() => hs.includes('offline')), `H1: no signal shows Offline (${hs.join(',')})`);
+  await sleep(150);
+  const before = tries;
+  he.add('surveyed in the cave');
+  await sleep(600);
+  ok(tries - before <= 1, `H1: held, it does not keep trying (${tries - before} tries in 0.6 s)`);
+  const n = rows(cave);
+  down = false;
+  hc.wake();
+  ok(await until(() => hs.at(-1) === 'synced'), `H1: woken with signal back, it syncs (${hs.join(',')})`);
+  ok(await until(() => rows(cave) > n), 'H1: the edit made in the cave reaches the server');
+  hc.stop();
 }
 
 server.close();
