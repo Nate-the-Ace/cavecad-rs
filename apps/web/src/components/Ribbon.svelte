@@ -343,7 +343,7 @@
     <div class="btns">
       {#if g.custom}<g.custom {...(g.props ?? {})} />{/if}
       {#each g.items as item}
-        <button class="tool" class:pressed={item.pressed?.()} disabled={item.disabled?.()} title={item.title} onclick={item.run}>
+        <button class="tool" data-tour={`tool-${item.label}`} class:pressed={item.pressed?.()} disabled={item.disabled?.()} title={item.title} onclick={item.run}>
           <span class="ico"><item.icon size={22} strokeWidth={1.6} />{#if item.badge?.()}<b class="badge" aria-label="{item.badge?.()} new">{item.badge?.()}</b>{/if}</span>
           <span>{item.label}</span>
         </button>
@@ -358,22 +358,22 @@
 <header>
   <nav class="tabs">
     {#each Object.keys(tabs) as t}
-      <button class:on={t === active} onclick={() => (active = t)}>{t}</button>
+      <button class:on={t === active} data-tour={`tab-${t}`} onclick={() => (active = t)}>{t}</button>
     {/each}
     {#if mode}
-      <button class="ctx" class:on={active === CONTEXT} onclick={() => (active = CONTEXT)}>{contextName}</button>
+      <button class="ctx" data-tour="tab-context" class:on={active === CONTEXT} onclick={() => (active = CONTEXT)}>{contextName}</button>
     {/if}
     <div class="account">
       {#if can('server')}<PresenceBar /><RoomStatus />{/if}
       <UserMenu />
     </div>
   </nav>
-  <div class="bar" bind:clientWidth={barW}>
+  <div class="bar" data-tour="ribbon-body" bind:clientWidth={barW}>
     {#each shownGroups as g, i (g.name)}
       {#if collapsed.has(i)}
         <section class="collapsed">
           <div class="btns">
-            <button class="tool" class:pressed={openAt?.i === i} aria-haspopup="true" aria-expanded={openAt?.i === i} title={`${g.name}: show the buttons`} onclick={(e) => toggleMore(i, e.currentTarget)}>
+            <button class="tool" data-tour={`group-${g.name}`} class:pressed={openAt?.i === i} aria-haspopup="true" aria-expanded={openAt?.i === i} title={`${g.name}: show the buttons`} onclick={(e) => toggleMore(i, e.currentTarget)}>
               <ChevronDown size={22} strokeWidth={1.6} />
               <span>{g.name}</span>
             </button>
@@ -407,7 +407,7 @@
       <div class="grid">
         {#if g.custom}<g.custom {...(g.props ?? {})} />{/if}
         {#each g.items as item}
-          <button class="tool" class:pressed={item.pressed?.()} disabled={item.disabled?.()} title={item.title} role="menuitem" onclick={() => { item.run(); openAt = null; }}>
+          <button class="tool" data-tour={`tool-${item.label}`} class:pressed={item.pressed?.()} disabled={item.disabled?.()} title={item.title} role="menuitem" onclick={() => { item.run(); openAt = null; }}>
             <item.icon size={16} strokeWidth={1.6} />
             <span>{item.label}</span>
           </button>

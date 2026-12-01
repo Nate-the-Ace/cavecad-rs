@@ -8,9 +8,11 @@
   import { phonePrefs } from '../lib/phone-prefs.svelte';
   import { showInstruments } from '../lib/features';
   import { liveStripOnDock } from '../lib/phone-livestrip';
+  import { survey } from '../lib/survey.svelte';
   import { panelState, showPanel } from '../lib/workspace.svelte';
 
-  const strip = $derived(liveStripOnDock({ phone: phone.on, instruments: showInstruments, enabled: phonePrefs.liveStrip, surveyVisible: !!panelState.visible.survey }));
+  // shown only while a survey device is in use (connecting, connected, or dropped): no device, no "Connect" bar over the Map
+  const strip = $derived(liveStripOnDock({ phone: phone.on, instruments: showInstruments, enabled: phonePrefs.liveStrip, surveyVisible: !!panelState.visible.survey, status: survey.status }));
 </script>
 
 {#if phone.on}

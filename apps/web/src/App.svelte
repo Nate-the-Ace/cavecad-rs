@@ -37,6 +37,13 @@
   import { closeOpenCave } from './lib/caves';
   import AccountGate from './components/account/AccountGate.svelte';
   import RequestInvite from './components/account/RequestInvite.svelte';
+  import PolicyGate from './components/PolicyGate.svelte';
+  import Landing from './components/Landing.svelte';
+  import Tour from './components/Tour.svelte';
+  import { consent } from './lib/consent.svelte';
+  import { landing } from './lib/landing.svelte';
+  import { startTour, tour } from './lib/tour.svelte';
+  import { requestInviteUi } from './lib/request-invite.svelte';
   import { account, handleAuthLink, startAccount } from './lib/account.svelte';
   import { startRooms } from './lib/room.svelte';
   import { signedInPhase } from './lib/gates';
@@ -282,6 +289,19 @@
       if (fresh.length > 0) whatsNew = fresh;
     });
   });
+
+  // The tutorial starts by itself, once, for anyone who has not seen this version of it: a free visitor once the landing is
+  // done, or a signed-in member (members never see the landing). Everyone who used CaveCAD before this release is in that
+  // group on their first load after the update. Skipping or finishing it stores TOUR_VERSION (lib/tour.svelte.ts).
+  $effect(() => {
+    const clear = !consent.needed && !tour.active && !tour.seen && !phone.on && engineReady && !requestInviteUi.open && !moved && !whatsNew;
+    const past = account.phase === 'ready' || (account.phase === 'anonymous' && !landing.show);
+    if (clear && past)
+      untrack(() => {
+        shelf.open = true; // the tutorial begins at the cave shelf
+        startTour();
+      });
+  });
 </script>
 
 <div class="shell" class:docked={!phone.on} class:phone={phone.on} inert={!open}>
@@ -316,6 +336,9 @@
 {#if whatsNew}<WhatsNew changes={whatsNew} onclose={() => (whatsNew = null)} />{/if}
 <AccountGate />
 <RequestInvite />
+<Landing />
+<PolicyGate />
+<Tour />
 
 <style>
   .shell { display: flex; flex-direction: column; height: 100%; }

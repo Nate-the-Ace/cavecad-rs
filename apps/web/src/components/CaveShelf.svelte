@@ -301,7 +301,7 @@
   <div class="box embedded" role="region" aria-label="Caves" tabindex="-1" onkeydown={key}>{@render body()}</div>
 {:else if shelf.open}
   <div class="veil" role="presentation" onclick={close}>
-    <div class="box" role="dialog" aria-modal="true" aria-label="Caves" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={key}>{@render body()}</div>
+    <div class="box" data-tour="shelf" role="dialog" aria-modal="true" aria-label="Caves" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={key}>{@render body()}</div>
   </div>
 {/if}
 
@@ -345,9 +345,9 @@
           </div>
         </div>
       {/if}
-      <div class="rail">
+      <div class="rail" data-tour="shelf-rail">
         <input type="search" placeholder="Search caves" bind:value={search} aria-label="Search caves" />
-        <div class="list" role="listbox" aria-label="Caves">
+        <div class="list" data-tour="shelf-list" role="listbox" aria-label="Caves">
           {#each shown as r (r.id)}
             <div class="caverow" role="none">
               <button class="cave" class:sel={picked === r.id} role="option" aria-selected={picked === r.id} onclick={() => pick(r.id)} ondblclick={open} oncontextmenu={(e) => rightClick(e, r.id)}>
@@ -394,7 +394,7 @@
             </div>
           {/each}
         </div>
-        <div class="row">
+        <div class="row" data-tour="shelf-new">
           <button onclick={() => { shelf.open = false; cave.newDialog = true; }}>New cave…</button>
           {#if !embedded}<button onclick={importFile} title="A cave saved as a DXF by CaveCAD, a survey from Compass, Walls, Survex, Therion or a CSV file, or a TopoDroid survey ZIP (shots and sketches)">Import file…</button>{/if}
         </div>
@@ -420,7 +420,7 @@
 {#if history}<CaveHistory roomId={history.roomId} name={history.name} onclose={() => (history = null)} />{/if}
 
 {#snippet detail()}
-      <div class="detail">
+      <div class="detail" data-tour="shelf-detail">
         {#if remote && !summary}
           <h2>{remote.name ?? 'A cave from another device'}</h2>
           <p class="stats">Kept on the CaveCAD server by one of your other devices · made {when(remote.createdAt)}</p>
@@ -482,13 +482,13 @@
         {#if remote && serverCaves.problem}<p class="err" role="alert">{serverCaves.problem}</p>{/if}
         {#if message}<p class="err" role="alert">{message}</p>{/if}
         <div class="spacer"></div>
-        <div class="foot">
+        <div class="foot" data-tour="shelf-foot">
           {#if !embedded}<label><input type="checkbox" checked={shelf.startup} onchange={(e) => setStartup(e.currentTarget.checked)} /> Open this window at startup</label>{/if}
           {#if record}<button onclick={() => remove(record)} title="Take this cave off this computer, or delete it everywhere">Remove…</button>
           {:else if remote}<button onclick={() => remove(null, remote)} title={remote.role === 'owner' ? 'Delete this cave everywhere' : 'Leave this shared cave'}>{remote.role === 'owner' ? 'Delete…' : 'Leave…'}</button>{/if}
           <span class="grow"></span>
           <button onclick={newTrip} disabled={(!record && !sample && !remote) || !summary || !!serverCaves.opening} title="Open the cave and start a new trip on it">{from ? `New trip from ${from}` : 'New trip'}</button>
-          <button class="go" onclick={open} disabled={(!record && !sample && !remote) || !!serverCaves.opening}>{remote && serverCaves.opening === remote.id ? 'Fetching…' : remote && serverCaves.waitingFor === remote.id ? 'Waiting…' : 'Open'}</button>
+          <button class="go" data-tour="shelf-open" onclick={open} disabled={(!record && !sample && !remote) || !!serverCaves.opening}>{remote && serverCaves.opening === remote.id ? 'Fetching…' : remote && serverCaves.waitingFor === remote.id ? 'Waiting…' : 'Open'}</button>
           {#if !embedded}<button onclick={close}>{cave.hasCave ? 'Close' : 'Start empty'}</button>{/if}
         </div>
       </div>

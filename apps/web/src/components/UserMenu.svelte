@@ -17,6 +17,9 @@
   import { emoteUp, presence, setHand } from '../lib/presence.svelte';
   import { ROOM_RING, ROOM_TEXT, UPLOAD_RING, room } from '../lib/room.svelte';
   import { pages } from '../lib/cave-pages.svelte';
+  import { shelf } from '../lib/shelf.svelte';
+  import { phone } from '../lib/phone.svelte';
+  import { startTour } from '../lib/tour.svelte';
 
   // Options: the settings sections flagged for the dock (Display, Symbols), from the same registry as the phone's Settings tab
   registerDefaultSettings();
@@ -28,6 +31,13 @@
   // Drives is left out of this release: connecting cloud drives comes later (DrivesSection.svelte is kept for it).
   const SECTIONS = [['account', 'Account'], ['options', 'Options'], ['feedback', 'Feedback']] as const;
   let root: HTMLDivElement;
+
+  /** Replay tutorial: close the menu, show the cave shelf, begin at step 1. */
+  function replayTutorial() {
+    open = false;
+    shelf.open = true;
+    startTour();
+  }
 
   // how the open cave is syncing: a ring round the icon, and the words beside your name in the window
   // (blue while something is being sent; offline or stopped still win, since what is sent then is not arriving)
@@ -130,6 +140,9 @@
         {#each SECTIONS as [id, label]}
           <button role="tab" aria-selected={tab === id} class:on={tab === id} onclick={() => (tab = id)}>{label}</button>
         {/each}
+        {#if !phone.on}
+          <button role="tab" aria-selected="false" onclick={replayTutorial}>Replay tutorial</button>
+        {/if}
         {#if isAdmin}
           <hr />
           <button role="tab" aria-selected={tab === 'admin'} class:on={tab === 'admin'} onclick={() => (tab = 'admin')}>Admin</button>
