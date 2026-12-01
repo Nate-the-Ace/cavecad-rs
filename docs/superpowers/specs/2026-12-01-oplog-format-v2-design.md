@@ -302,6 +302,46 @@ Notes:
   fsync, rename" on desktop (the desktop `files.rs` already does temp + rename; add fsync).
 - `PRAGMA trusted_schema=OFF` and `PRAGMA ignore_check_constraints=OFF` are set explicitly on open.
 
+## 3a. LiDAR from CaveCAD Capture (attachments, like images)
+
+Owner (2026-12-01): LiDAR attaches to stations the way image attachments do, and Capture's details are to be worked out from
+Capture itself. They were: a real shot was read off the owner's phone (a 17 MB `.cvcap`, taken 2026-11-22 over station label `A2`, with
+the CURRENT, FORWARD and REAR glyph cards seen), and Capture's own contract was read (`apps/capture-ios/CAVECAD-CONTRACT.md`,
+`crates/cave-capture` on the `lidar-capture` branch, which is not on main yet).
+
+What a shot is, from the real file: magic `CVCAP\0`, a `u16` format, a `u32` header length, a JSON header (`header` with `shot_id`,
+`cave_id`, `station_id`, `station_label`, `captured_at_ms`, `device`, `instrument_height_m`, `start_camera`, `taps`, `tracking`,
+`gravity`, `compass {true_north, accuracy_deg}`, `cards [{id, word, point, corners, sightings, spread_m}]`, `passes`, `flags`; then
+`vertex_count`, `triangle_count`, `keyframes`), then the mesh. The real shot has `station_id: ""` (it waits: the label was typed) and
+three cards: glyph ids 2 CURRENT, 12 FORWARD, 26 REAR, each with a 3D point in the shot's own frame (the card centres were 2.0 m and
+2.9 m apart, plausible survey legs).
+
+**Design (built in `cave-lidar`; tests use the real header as a fixture, trimmed to the `header` object):**
+- **A reference, not bytes.** The `.cvcap` is `lidar/<shot id>.cvcap` in the package (`cave-folder` already has `lidar/`); the cave
+  file holds an entry (`Kind::LidarShot`, id from the shot id so every device writes one object), and `asset_checks` holds size and
+  SHA-256. Missing or changed is a status (`check_asset`), exactly as for scans. The entry stores the header facts needed to resolve
+  it (`LidarHeaderStation`, `LidarStationLabel`, `LidarCapturedAt`, `LidarDevice`, `LidarSha`, `LidarSize`).
+- **Which station: Capture's rules, so the phone and CaveCAD agree.** A shot with a `station_id` is matched by that id **only**, never by
+  its label. A waiting shot (empty `station_id`) is matched by its typed label ignoring case and spaces, and the **first station in
+  survey order wins a tie**. That match is **derived every time** from the entry's header facts, not written, so a waiting shot is
+  placed as soon as a station with its label exists (tested). (An earlier draft fell back to the label for an unknown id and left
+  ties waiting; both contradicted Capture and were dropped.)
+- **What is authored.** Only a person's choices: `LidarStation` (the station they put the shot on; wins over the header; clearing it
+  lets the header decide again) and `LidarPose` (a hand-set `x y z rotation scale`). Re-attaching a shot (Capture re-uploads when it is
+  placed) updates the file's identity and never undoes a person's choice.
+- **Where the shot sits is derived, never stored** (source versus derived): from the compass (`from_compass`) or, better, from the
+  station cards chained to neighbouring shots (`cave_capture::chain::chains`: at A3 the CURRENT card marks A3 and FORWARD marks A4; at
+  A4 CURRENT marks A4 and REAR marks A3; two shared points fix the turn and the shift). CaveCAD must use the same result as the phone
+  (the contract says so), so when `lidar-capture` reaches main `cave-lidar` calls that crate with the header read from the file; it
+  is not reimplemented here.
+- **In the log.** One attach is one transaction (`attach-lidar`); placing is `place-lidar`. No point data is ever in the file (a test
+  checks every row stays small).
+
+**Not built:** reading a `.cvcap` header from the file's bytes in the web app (the server and `cave_capture::peek_header` do), the
+Scans-panel/shelf UI for LiDAR, fetching shots from the server into `lidar/`, and the chained placement (waits for `lidar-capture` on
+main). **Question for the owner:** is `lidar-capture` meant to merge before this? Until it does, shots attach and resolve to stations
+but are not drawn in place.
+
 ## 4. Browser storage (the biggest open risk)
 
 ### What v1 does today

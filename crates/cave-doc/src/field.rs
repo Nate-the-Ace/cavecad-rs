@@ -24,6 +24,10 @@ pub enum Kind {
     /// A scanned page the team keeps track of (which pages have been dealt with). Its id comes from
     /// its path, so two people marking the same page write to the same entity and agree.
     Scan,
+    /// One LiDAR shot from CaveCAD Capture (a `.cvcap` file in the package's `lidar/` folder), attached to a station. Like a scan
+    /// page it is an entry that references a file: nothing of the shot's data is in the cave file. Its id comes from the shot's
+    /// own id, so every device that attaches the same shot writes to the same object.
+    LidarShot,
     /// The outline a scan is trimmed to on a trip in a view. An object of its own with a stable id, so it can be selected,
     /// annotated and moved on its own. Its id comes from trip, view and path, so two people trimming the same page agree.
     ScanTrim,
@@ -274,6 +278,28 @@ pub enum Field {
     ScanNote,
     /// The page has been dealt with (typed up, traced). Unmarked means it still needs attention.
     ScanComplete,
+    /// The shot's own id, from the Capture file's header (what makes the same shot the same object everywhere).
+    LidarShotId,
+    /// Where the file is in the package, relative to it: `lidar/<shot id>.cvcap`.
+    LidarPath,
+    /// SHA-256 (lowercase hex) of the file: its content identity; a new file for the same shot (it was placed on a station in Capture) is a new value.
+    LidarSha,
+    /// The file's size in bytes when it was attached.
+    LidarSize,
+    /// The station the shot is attached to; empty while it waits for one. Stations are named by id, so renaming a station keeps
+    /// its shots.
+    LidarStation,
+    /// The station id the Capture file's header named (kept as written, to tell a newly placed shot from one a person moved).
+    LidarHeaderStation,
+    /// The station label the Capture file's header wrote (display, and the fallback for matching).
+    LidarStationLabel,
+    /// When the shot was taken, milliseconds since 1970 (display only).
+    LidarCapturedAt,
+    /// The device that took it (display only).
+    LidarDevice,
+    /// How the shot sits at its station: `x`, `y`, `z` (metres), `rotation` (degrees), `scale`, as text numbers; whatever else
+    /// the shot needs to be placed. Empty means as Capture placed it.
+    LidarPose,
     /// The trip the trim belongs to.
     ScanTrimTrip,
     /// The view the trim applies in (`map`, `profile:<run>`, `section:<station>`).
@@ -387,6 +413,11 @@ impl Field {
             SymbolTags => (K::Symbol, V::Map),
             ScanPath | ScanNote => (K::Scan, V::Text),
             ScanComplete => (K::Scan, V::Flag),
+            LidarShotId | LidarPath | LidarSha | LidarHeaderStation | LidarStationLabel
+            | LidarDevice => (K::LidarShot, V::Text),
+            LidarSize | LidarCapturedAt => (K::LidarShot, V::Number),
+            LidarStation => (K::LidarShot, V::Ref),
+            LidarPose => (K::LidarShot, V::Map),
             ScanTrimTrip => (K::ScanTrim, V::Ref),
             ScanTrimView | ScanTrimPath | ScanTrimOutline => (K::ScanTrim, V::Text),
             SettingKey | SettingValue => (K::Setting, V::Text),

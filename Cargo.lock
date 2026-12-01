@@ -211,6 +211,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "cave-lidar"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-fixture",
+ "cave-id",
+ "cave-survey",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cave-log"
 version = "0.2.0"
 dependencies = [
@@ -382,6 +394,7 @@ dependencies = [
  "cave-doc",
  "cave-fixture",
  "cave-id",
+ "cave-lidar",
  "cave-oplog",
  "cave-scene",
  "cave-store",
