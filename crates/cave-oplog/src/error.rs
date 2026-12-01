@@ -14,6 +14,9 @@ pub enum OplogError {
     },
     /// An op did not fit the document (wrong kind for an id, a value of the wrong type).
     Apply(String),
+    /// The file may be read but not changed by this version (a newer version marked it so), or something else keeps it
+    /// from being written. The text says why.
+    ReadOnly(String),
     /// A snapshot would not move forward.
     SnapshotBackwards {
         /// The snapshot already kept.
@@ -33,6 +36,7 @@ impl std::fmt::Display for OplogError {
                 "this cave was saved by a newer CaveCAD (file version {found}, this one reads up to {supported}); update the app to open it"
             ),
             OplogError::Apply(e) => write!(f, "the cave does not fit this version of CaveCAD: {e}"),
+            OplogError::ReadOnly(why) => write!(f, "this cave is read-only here: {why}"),
             OplogError::SnapshotBackwards { have, offered } => {
                 write!(
                     f,
