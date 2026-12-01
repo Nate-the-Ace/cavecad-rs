@@ -257,3 +257,59 @@ pub(crate) fn image(
         Ok(l.store.to_image())
     })
 }
+
+/// Brings another copy of the same cave (a stored file's tables, written by another tab or an earlier session) into this
+/// one: its transactions, people and ops are added to the log, and the ops this copy did not have are applied to the
+/// open document. Ops commute, so nothing either copy did is lost. Returns how many ops were new.
+pub(crate) fn merge(doc: &mut Document, image: &str) -> Result<u64, String> {
+    use cave_oplog::{Decoded, OpRow, Upcasters, decode_row};
+    let fail = |e: cave_oplog::OplogError| e.to_string();
+    let theirs = MemoryOpStore::from_image(image).map_err(fail)?;
+    block_on(cave_oplog::check_levels(&theirs)).map_err(fail)?;
+    LOG.with(|l| {
+        let l = l.borrow_mut();
+        let before = block_on(l.store.head()).map_err(fail)?;
+        let metas = block_on(theirs.txns()).map_err(fail)?;
+        let rows = block_on(theirs.read_ops(0)).map_err(fail)?;
+        let ctx = AppendCtx::default();
+        let mut by: std::collections::BTreeMap<(u64, u64), Vec<OpRow>> = Default::default();
+        for (_, r) in rows {
+            by.entry((r.actor, r.txn)).or_default().push(r);
+        }
+        let mut added = 0;
+        for (key, rows) in by {
+            let meta = metas
+                .iter()
+                .find(|m| (m.actor, m.txn) == key)
+                .cloned()
+                .unwrap_or_else(|| cave_oplog::TxnMeta {
+                    actor: key.0,
+                    txn: key.1,
+                    label: String::new(),
+                    detail: String::new(),
+                    scope: String::new(),
+                    grp: None,
+                    undoes: None,
+                    n_ops: rows.len() as u32,
+                    recorded_at: None,
+                });
+            added += block_on(l.store.append_txn(&TxnBatch { meta, rows }, &ctx))
+                .map_err(fail)?
+                .added;
+        }
+        for u in block_on(theirs.users()).map_err(fail)? {
+            block_on(l.store.put_user(&u)).map_err(fail)?;
+        }
+        for a in block_on(theirs.actors()).map_err(fail)? {
+            block_on(l.store.put_actor(&a)).map_err(fail)?;
+        }
+        // the new rows are the ones after the old end of the log
+        let up = Upcasters::builtin();
+        for (_, r) in block_on(l.store.read_ops(before)).map_err(fail)? {
+            if let Decoded::Known(op) = decode_row(&r, &up) {
+                doc.apply(&op).map_err(|e| format!("{e:?}"))?;
+            }
+        }
+        Ok(added)
+    })
+}

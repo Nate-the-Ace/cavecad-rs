@@ -2671,6 +2671,23 @@ pub fn sync_load_image(image: &str) -> String {
         .to_string()
 }
 
+/// Merges another copy of the same cave (the tables of a stored file) into the open one: what the other copy has and this one
+/// lacks is added and applied, so two tabs (or a tab and an earlier session) never lose each other's edits. Returns
+/// `ok:<how many ops were new>` or `error: ...`.
+#[wasm_bindgen]
+pub fn merge_image(image: &str) -> String {
+    DOC.with(|d| {
+        let mut slot = d.borrow_mut();
+        let Some(doc) = slot.as_mut() else {
+            return "error: no cave is open".into();
+        };
+        match filelog::merge(doc, image) {
+            Ok(n) => format!("ok:{n}"),
+            Err(e) => format!("error: {e}"),
+        }
+    })
+}
+
 /// The ops a cave file's image holds that this version can read, as the JSON array `sync_snapshot` gives (for the shelf's
 /// summaries and the server). `error: ...` when the image is unreadable.
 #[wasm_bindgen]
@@ -3522,6 +3539,55 @@ mod oplog_door_tests {
         };
         assert_eq!(norm(&sync_snapshot()), norm(&before));
         assert!(oplog_image_ops(&image).starts_with('['));
+
+        // two copies of one cave: this one gets an edit the stored copy lacks, the stored copy has one this lacks
+        let stored = image.clone();
+        DOC.with(|d| {
+            let mut slot = d.borrow_mut();
+            let doc = slot.as_mut().unwrap();
+            let e = doc
+                .edit(vec![cave_doc::Action::Set {
+                    id: station,
+                    field: cave_doc::Field::StationLabel,
+                    value: cave_doc::Value::Text("mine".into()),
+                }])
+                .unwrap();
+            record_edit("map", &e);
+        });
+        // (the "other tab" wrote an edit of its own into the stored copy after the one above: simulate by loading, editing, saving)
+        assert!(sync_load_image(&stored).contains("true"));
+        DOC.with(|d| {
+            let mut slot = d.borrow_mut();
+            let doc = slot.as_mut().unwrap();
+            let e = doc
+                .edit(vec![cave_doc::Action::Set {
+                    id: station,
+                    field: cave_doc::Field::StationBenchmark,
+                    value: cave_doc::Value::Flag(false),
+                }])
+                .unwrap();
+            record_edit("stations", &e);
+        });
+        let other_tab = file_image("cave-1", "Pitfall", "test", 1_700_000_000_001.0);
+        assert!(sync_load_image(&stored).contains("true"));
+        assert_eq!(merge_image(&other_tab), "ok:1");
+        assert_eq!(
+            merge_image(&other_tab),
+            "ok:0",
+            "merging again adds nothing"
+        );
+        let merged = file_image("cave-1", "Pitfall", "test", 1_700_000_000_002.0);
+        let m = cave_oplog::MemoryOpStore::from_image(&merged).unwrap();
+        assert_eq!(
+            filelog::block_on(m.txns())
+                .unwrap()
+                .iter()
+                .filter(|t| t.scope == "stations")
+                .count(),
+            2,
+            "the other tab's transaction keeps its scope"
+        );
+        assert!(merge_image("nope").starts_with("error:"));
         assert!(sync_load_image("nope").starts_with("error:"));
         assert_eq!(oplog_format_version(), 2);
         assert!(oplog_schema().contains("cave_ops"));

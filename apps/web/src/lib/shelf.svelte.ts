@@ -6,7 +6,9 @@
 // the member's caves on the server this browser already has).
 import { cave, changed, markSaved, unsaved } from './cave.svelte';
 import { readOnly } from './readonly';
-import { engine, type CaveSummary } from './engine';
+import { engine, loadBuildInfo, type CaveSummary } from './engine';
+import { NO_ROOM, acquireCave, browserEnv, ensurePersistent, isQuotaError, isStale, roomFor, type CaveLock, type StorageState } from './storage-guard';
+import { zip, type ZipEntry } from './zip';
 import { currentHome, folder, type Home } from './cavefolder.svelte';
 import type { Dir } from './folder-handle';
 import { idbPages } from './local-pages-idb';
@@ -108,6 +110,16 @@ export const shelf = $state({
   favoriteRooms: (readFavoriteRooms() ?? []) as string[],
   /** When the open cave was last stored (ms), or 0. */
   storedAt: 0,
+  /** What the browser says about keeping this site's storage: persistent or not, and how much room. */
+  storage: { persisted: null, quota: null, usage: null } as StorageState,
+  /** The browser has no room left: autosave waits until the person frees space or saves a copy (see `retryStorage`). */
+  full: false,
+  /** The open cave is open in another tab, which writes it; this tab does not save it. */
+  otherTab: false,
+  /** This page is an older build than the server has now: reloading brings the latest. */
+  stale: false,
+  /** Set when the cave on screen was opened from the previous copy because the newest one was damaged. */
+  usedPrevious: '',
 });
 
 export function setStartup(on: boolean) {
@@ -161,6 +173,8 @@ const done = (tx: IDBTransaction) => new Promise<void>((resolve, reject) => {
 
 /** Reads the list of kept caves (those the person using the shelf may see). */
 export async function loadShelf() {
+  watchBuild();
+  void refreshStorage();
   try {
     const d = await db();
     const who = viewer;
@@ -210,11 +224,22 @@ export function sorted(list: ShelfRecord[]): ShelfRecord[] {
   return [...list].sort((a, b) => Number(b.favorite) - Number(a.favorite) || b.updated - a.updated || a.name.localeCompare(b.name));
 }
 
+/** The key the previous copy of a cave is kept under: every save keeps the one before it, so a bad write is never the only copy. */
+const prevKey = (id: string): string => `${id}@prev`;
+
 async function put(rec: ShelfRecord, dxf: string | Uint8Array | null) {
   const d = await db();
   const tx = d.transaction(['meta', 'dxf'], 'readwrite');
   tx.objectStore('meta').put(JSON.parse(JSON.stringify(rec)));
-  if (dxf !== null) tx.objectStore('dxf').put(dxf, rec.id);
+  if (dxf !== null) {
+    const store = tx.objectStore('dxf');
+    // the newest copy becomes the previous one, and the new copy goes in, in this one transaction: both or neither
+    const had = store.get(rec.id);
+    had.onsuccess = () => {
+      if (had.result instanceof Uint8Array) store.put(had.result, prevKey(rec.id));
+      store.put(dxf, rec.id);
+    };
+  }
   await done(tx);
 }
 
@@ -222,13 +247,13 @@ async function put(rec: ShelfRecord, dxf: string | Uint8Array | null) {
 /** True for a cave kept in CaveCAD's own format (JSON ops); older records are DXF text. */
 export const isNative = (text: string): boolean => text.trimStart().startsWith('[');
 
-/** The kept file's bytes (the cave file), or null; only for a cave on this person's shelf. */
-export async function keptBytes(id: string): Promise<Uint8Array | null> {
+/** The kept file's bytes (the cave file), or null; only for a cave on this person's shelf. `previous`: the copy before the newest. */
+export async function keptBytes(id: string, previous = false): Promise<Uint8Array | null> {
   if (!shelf.records.some((r) => r.id === id)) return null;
   try {
     const d = await db();
     const kept = await new Promise<unknown>((resolve) => {
-      const r = d.transaction('dxf').objectStore('dxf').get(id);
+      const r = d.transaction('dxf').objectStore('dxf').get(previous ? prevKey(id) : id);
       r.onsuccess = () => resolve(r.result ?? null);
       r.onerror = () => resolve(null);
     });
@@ -238,13 +263,40 @@ export async function keptBytes(id: string): Promise<Uint8Array | null> {
   }
 }
 
-/** A kept cave's file tables as the engine takes them (`engine.syncLoadImage`), or why not. */
-export async function imageOf(id: string): Promise<{ image: string } | { error: string } | null> {
+/**
+ * A kept cave's file tables as the engine takes them (`engine.syncLoadImage`), or why not. When the newest copy cannot be
+ * read, the previous one is used and `shelf.usedPrevious` says so. A file check that finds damaged changes is reported
+ * (`quiet` false), and the cave still opens: the person decides what to do about it.
+ */
+export async function imageOf(id: string, quiet = false): Promise<{ image: string } | { error: string } | null> {
   const bytes = await keptBytes(id);
   if (!bytes) return null;
-  const bundle = await unpack(bytes);
-  if (!bundle) return { error: 'This kept cave is not a CaveCAD file.' };
-  return 'error' in bundle ? bundle : { image: bundle.image };
+  const tryRead = async (b: Uint8Array): Promise<{ image: string } | { error: string }> => {
+    try {
+      const bundle = await unpack(b);
+      if (!bundle) return { error: 'This kept cave is not a CaveCAD file.' };
+      return 'error' in bundle ? bundle : { image: bundle.image };
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) };
+    }
+  };
+  let got = await tryRead(bytes);
+  if ('error' in got) {
+    const before = await keptBytes(id, true);
+    const prev = before ? await tryRead(before) : null;
+    if (prev && 'image' in prev) {
+      if (!quiet) {
+        shelf.usedPrevious = `The newest copy of this cave could not be read (${got.error}), so the copy before it was opened.`;
+        engine.log('warn', 'file', shelf.usedPrevious);
+      }
+      got = prev;
+    } else return got;
+  }
+  if (!quiet) {
+    const check = engine.verifyImage(got.image);
+    if (check && (check.bad.length || check.badCheckpoints.length)) engine.log('warn', 'file', `The file check found ${check.bad.length} damaged change${check.bad.length === 1 ? '' : 's'} in this cave. It opened as far as it could be read; save a copy now.`);
+  }
+  return got;
 }
 
 /** A kept cave's ops as JSON text (what summaries read), or null. */
@@ -288,6 +340,25 @@ export async function storeOpenCave(source = ''): Promise<boolean> {
   const home = currentHome();
   if (home) rec.home = { label: home.label, file: home.file, ...(home.kind === 'path' ? { path: home.path } : {}) };
   else if (existing?.home) rec.home = existing.home; // a folder not found today is still the cave's folder
+  // One tab writes a cave: another tab with it open holds the lock, and this one leaves it alone.
+  if (!(await holdCave(rec.id))) {
+    shelf.otherTab = true;
+    shelf.problem = OTHER_TAB;
+    return false;
+  }
+  shelf.otherTab = false;
+  // Edits made elsewhere since this copy was opened (another tab that got in anyway, an earlier session) are merged in
+  // before writing: operations commute, so neither copy's work is lost.
+  if (existing) {
+    const stored = await imageOf(existing.id, true);
+    if (stored && 'image' in stored) {
+      const added = engine.mergeImage(stored.image);
+      if (added) {
+        engine.log('info', 'file', `${added} change${added === 1 ? '' : 's'} made elsewhere to this cave ${added === 1 ? 'was' : 'were'} merged in.`);
+        changed();
+      }
+    }
+  }
   // What is written is the cave as it is now; an edit made while the browser stores it (the room id arriving, say)
   // stays unsaved and is kept by the next autosave.
   const at = engine.revision();
@@ -296,12 +367,22 @@ export async function storeOpenCave(source = ''): Promise<boolean> {
     refreshIdentity();
     const image = engine.fileImage(rec.id, rec.name, `cavecad-rs ${engine.version()}`);
     if (image.startsWith('error:')) throw new Error(image);
-    await put(rec, await pack({ name: rec.name, image }));
+    const bytes = await pack({ name: rec.name, image });
+    if (!warnedLow && roomFor(shelf.storage, bytes.length * 2) === 'low') {
+      warnedLow = true;
+      engine.log('warn', 'file', 'This browser is nearly out of room for saved caves. Save a copy of your caves to files soon (Back up all caves).');
+    }
+    await put(rec, bytes);
     if (home?.kind === 'handle') await putHandle(rec.id, home.handle);
-  } catch {
-    shelf.problem = 'This browser would not keep the cave (storage is full or blocked). Save a file to be safe.';
+  } catch (e) {
+    if (isQuotaError(e)) {
+      shelf.full = true; // the cave stays in memory; autosave waits until there is room (retryStorage)
+      shelf.problem = NO_ROOM;
+    } else shelf.problem = 'This browser would not keep the cave (storage is blocked). Save a file to be safe.';
     return false;
   }
+  shelf.full = false;
+  void refreshStorage();
   if (home && homeWriter) {
     // the cave file in its folder is the cave: it is written every time the shelf copy is
     try {
@@ -324,6 +405,72 @@ export async function storeOpenCave(source = ''): Promise<boolean> {
   if (held?.id === rec.id) held = rec;
   markSaved(at);
   return true;
+}
+
+const OTHER_TAB = 'This cave is open in another tab of CaveCAD, which keeps it saved. This tab does not save it, so nothing is overwritten. Close the other tab, or reload this one.';
+let warnedLow = false;
+let askedPersistent = false;
+let lock: { id: string; lock: CaveLock } | null = null;
+
+/** Takes this tab's right to write cave `id` (and lets go of the one it had). False when another tab holds it. */
+async function holdCave(id: string): Promise<boolean> {
+  if (lock?.id === id) return true;
+  const next = await acquireCave(browserEnv(), id);
+  if (!next.held) return false;
+  if (lock?.lock.held) lock.lock.release();
+  lock = { id, lock: next };
+  return true;
+}
+
+/** Asks the browser to keep this site's storage (once) and reads how much room there is. */
+async function refreshStorage(): Promise<void> {
+  const env = browserEnv();
+  const state = askedPersistent ? await ensurePersistent({ storage: { estimate: env.storage?.estimate?.bind(env.storage), persisted: env.storage?.persisted?.bind(env.storage) } }) : await ensurePersistent(env);
+  askedPersistent = true;
+  shelf.storage = state;
+}
+
+/** After a full-storage error: tries the save again (the person freed space, or saved a copy). */
+export async function retryStorage(): Promise<boolean> {
+  shelf.full = false;
+  shelf.problem = '';
+  const ok = await storeOpenCave();
+  if (!ok && !shelf.full && !shelf.problem) shelf.problem = 'The cave could not be saved yet.';
+  return ok;
+}
+
+/** Every kept cave as one zip of `.cavecad` files: a backup to keep somewhere else. Returns the bytes and how many caves. */
+export async function backupAll(): Promise<{ bytes: Uint8Array; count: number }> {
+  const entries: ZipEntry[] = [];
+  const used = new Set<string>();
+  for (const rec of shelf.records) {
+    const data = await keptBytes(rec.id);
+    if (!data) continue;
+    let name = `${rec.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'cave'}`;
+    for (let n = 2; used.has(name.toLowerCase()); n++) name = `${name.replace(/ \(\d+\)$/, '')} (${n})`;
+    used.add(name.toLowerCase());
+    entries.push({ name: `${name}.cavecad`, data });
+  }
+  return { bytes: zip(entries), count: entries.length };
+}
+
+let loadedBuild: { git?: string | null; builtAt?: string | null } | null | undefined;
+let stalePoll = false;
+
+/** Notices when this page is an older build than the server has (a tab left open over a deploy): `shelf.stale`. */
+export async function checkBuild(): Promise<void> {
+  const now = await loadBuildInfo();
+  if (loadedBuild === undefined) loadedBuild = now;
+  shelf.stale = isStale(loadedBuild ?? null, now);
+}
+
+/** Starts checking for a newer build every five minutes and when the tab comes back into view. */
+export function watchBuild(): void {
+  if (stalePoll || typeof window === 'undefined') return;
+  stalePoll = true;
+  void checkBuild();
+  setInterval(() => void checkBuild(), 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void checkBuild());
 }
 
 let homeWriter: ((home: Home) => Promise<void>) | null = null;
@@ -390,6 +537,7 @@ export async function forgetCave(id: string) {
     const tx = d.transaction(['meta', 'dxf', 'homes'], 'readwrite');
     tx.objectStore('meta').delete(id);
     tx.objectStore('dxf').delete(id);
+    tx.objectStore('dxf').delete(prevKey(id));
     tx.objectStore('homes').delete(id); // the folder on disk is untouched
     await done(tx);
   } catch {
@@ -470,7 +618,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 
 /** After an edit, stores the open cave once things have been quiet for a moment (call when `cave.version` changes). */
 export function autosaveSoon() {
-  if (!cave.hasCave || !(shelf.currentId || shelf.sample) || !unsaved()) return;
+  if (!cave.hasCave || !(shelf.currentId || shelf.sample) || !unsaved() || shelf.full || shelf.otherTab) return;
   clearTimeout(timer);
   timer = setTimeout(() => void storeOpenCave(), 1200);
 }
