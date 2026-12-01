@@ -1,8 +1,8 @@
 //! LiDAR shots from CaveCAD Capture attach to stations through the v2 file the way image attachments do: an entry in the
 //! cave, the bytes in the package's `lidar/` folder, a status when the file is missing or changed.
 
-use cave_doc::{ActorId, Document, Field, Kind};
-use cave_lidar::{attach, entity_id, parse_header, path_of, place, shots_at, unplaced};
+use cave_doc::{ActorId, Document, Field};
+use cave_lidar::{Resolver, attach, entity_id, parse_header, path_of, place, survey_order};
 use cave_oplog::{
     AppendCtx, AssetCheck, AssetStatus, OpStore, TxnBatch, check_asset, load_document, load_report,
     seal, verify,
@@ -28,7 +28,7 @@ fn header(shot: &str, station_id: &str, label: &str, at: u64) -> String {
 #[test]
 fn captured_shots_attach_to_the_right_stations_and_survive_the_file() {
     let mut doc = cave();
-    let st = doc.ids_of(Kind::Station);
+    let st: Vec<_> = survey_order(&doc).into_iter().map(|s| s.0).collect();
     let f = CaveFile::memory("c1").unwrap();
     block_on(cave_oplog::save_document(&f, &doc, &AppendCtx::default())).unwrap();
     let package = MemoryStore::new();
@@ -40,7 +40,8 @@ fn captured_shots_attach_to_the_right_stations_and_survive_the_file() {
         ("shot-c", String::new(), 3000),
     ];
     for (i, (shot, station, at)) in shots.iter().enumerate() {
-        let h = parse_header(&header(shot, station, "", *at), Some("c1")).unwrap();
+        let label = if station.is_empty() { "NOT-YET" } else { "" };
+        let h = parse_header(&header(shot, station, label, *at), Some("c1")).unwrap();
         let bytes = format!("CVCAP bytes of {shot}").into_bytes();
         block_on(package.write(
             &StorePath::new(&path_of(shot)).unwrap(),
@@ -72,12 +73,12 @@ fn captured_shots_attach_to_the_right_stations_and_survive_the_file() {
     assert!(rep.warnings.is_empty());
     assert_eq!(back, doc);
     assert_eq!(
-        shots_at(&back, st[2]),
+        Resolver::new(&back).shots_at(st[2]),
         vec![entity_id("shot-a"), entity_id("shot-b")],
         "two shots at one station, oldest first"
     );
     assert_eq!(
-        unplaced(&back),
+        Resolver::new(&back).unplaced(),
         vec![entity_id("shot-c")],
         "the shot with no station waits"
     );
@@ -85,7 +86,7 @@ fn captured_shots_attach_to_the_right_stations_and_survive_the_file() {
         block_on(again.txns())
             .unwrap()
             .iter()
-            .any(|t| t.label == "attach-lidar" && t.detail == "shot-a" && t.n_ops >= 5)
+            .any(|t| t.label == "attach-lidar" && t.detail == "shot-a" && t.n_ops >= 3)
     );
 
     // a person places the waiting shot: one more set, and it survives the file too
@@ -98,7 +99,10 @@ fn captured_shots_attach_to_the_right_stations_and_survive_the_file() {
     ))
     .unwrap();
     let placed = block_on(load_document(&again, ActorId(9))).unwrap();
-    assert_eq!(shots_at(&placed, st[4]), vec![entity_id("shot-c")]);
+    assert_eq!(
+        Resolver::new(&placed).shots_at(st[4]),
+        vec![entity_id("shot-c")]
+    );
 
     // the file is not in the cave file: only its reference, and a missing or changed file is a status, not a broken cave
     let rec = again.asset_check(&path_of("shot-a")).unwrap();

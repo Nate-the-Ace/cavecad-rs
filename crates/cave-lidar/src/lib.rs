@@ -1,16 +1,33 @@
 //! LiDAR shots from CaveCAD Capture, attached to stations. They behave like image attachments: a shot is an entry in the
-//! cave (a stable id, a reference to a `.cvcap` file in the package's `lidar/` folder, and the settings that say where it
-//! sits), and the file itself is never in the cave file. A missing or changed file is a status (`cave_oplog::check_asset`),
-//! not a corrupt cave. Pure rules, no file access.
+//! cave (a stable id, a reference to a `.cvcap` file in the package's `lidar/` folder, and the facts from the file's header),
+//! and the file itself is never in the cave file. A missing or changed file is a status (`cave_oplog::check_asset`), not a
+//! corrupt cave. Pure rules, no file access.
 //!
-//! Capture writes, in each file's header, the shot id, the cave id, the station it was taken at (the station's id, and its
-//! label as shown) and when and on what. Attaching reads that header and writes ops; a shot with no usable station waits
-//! (`station` empty) until a person places it, and placing is one more `set`.
+//! **Which station a shot stands over follows Capture's own contract** (`apps/capture-ios/CAVECAD-CONTRACT.md`, `cave_capture::place`),
+//! so CaveCAD and the phone agree:
+//! - a shot with a `station_id` is matched by that id **only**, never by its label;
+//! - a shot *waiting for its station* (empty `station_id`, the label was typed before the cave had it) is matched by its typed
+//!   label, ignoring case and spaces, and the **first station in survey order wins a tie**;
+//! - that match is **derived each time** from the header facts kept on the entry, never written to it, so a waiting shot is placed
+//!   as soon as a station carrying its label exists.
+//!
+//! Where the shot sits (the turn and shift that put its capture frame into the survey: compass, or the CURRENT/FORWARD/REAR
+//! station cards chained to the neighbouring shots) is derived too, from the file's header and the survey, by the Capture
+//! crate's rules; it is never stored. What is stored, as authored, is a person's override: the station they chose
+//! (`LidarStation`) and a hand-set pose (`LidarPose`).
 
 use cave_doc::{Action, Document, Field, Kind, Value};
 use cave_id::Id;
+use cave_survey::{extract, resolve};
 use serde::Deserialize;
 use std::collections::BTreeMap;
+
+/// Glyph id of the CURRENT card (on the station the rig stands over).
+pub const CARD_CURRENT: u32 = 2;
+/// Glyph id of the FORWARD card (on the next station).
+pub const CARD_FORWARD: u32 = 12;
+/// Glyph id of the REAR card (on the previous station).
+pub const CARD_REAR: u32 = 26;
 
 /// Where a shot's file is, relative to the package folder.
 pub fn path_of(shot_id: &str) -> String {
@@ -20,6 +37,15 @@ pub fn path_of(shot_id: &str) -> String {
 /// The stable id of the cave object for a Capture shot: the same on every device, so attaching one shot twice is one object.
 pub fn entity_id(shot_id: &str) -> Id {
     Id::from_name(&format!("lidar-shot|{shot_id}"))
+}
+
+/// A station label as matched against a typed one: lower case, every space removed (`" A 7"` and `"zz9"` are the same station).
+pub fn label_key(label: &str) -> String {
+    label
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 /// Why a header was not usable.
@@ -45,47 +71,88 @@ impl std::fmt::Display for LidarError {
 
 impl std::error::Error for LidarError {}
 
-/// What a Capture file's header says (the `header` object of its JSON).
-#[derive(Clone, Debug, PartialEq)]
+/// A station card (CURRENT, FORWARD or REAR) the phone saw while scanning.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Card {
+    /// The glyph id (2 CURRENT, 12 FORWARD, 26 REAR).
+    pub id: u32,
+    /// The printed word.
+    #[serde(default)]
+    pub word: String,
+    /// Its centre in the capture frame, metres.
+    #[serde(default)]
+    pub point: [f64; 3],
+    /// How many frames saw it.
+    #[serde(default)]
+    pub sightings: u32,
+    /// How far the centre wandered between sightings, metres.
+    #[serde(default)]
+    pub spread_m: f64,
+}
+
+/// The compass at the start of a compass shot.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+pub struct Compass {
+    /// True north (false: magnetic).
+    pub true_north: bool,
+    /// iOS's heading accuracy, degrees; negative when invalid.
+    pub accuracy_deg: f64,
+}
+
+/// What a Capture file's header says (the `header` object of its JSON), the parts this crate uses. Capture's own crate
+/// (`cave-capture`) reads the rest (taps, passes, keyframes) when it derives where the shot sits.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Header {
     /// The shot's own id (1-100 of `A-Z a-z 0-9 _ . : -`).
     pub shot_id: String,
     /// The cave it was taken for.
+    #[serde(default)]
     pub cave_id: String,
-    /// The station's id as Capture was given it, or empty.
+    /// The station the rig stood over, by id; empty for a shot waiting for its station.
+    #[serde(default)]
     pub station_id: String,
-    /// The station's label as shown, or empty.
+    /// That station's label; for a waiting shot, the label as typed.
+    #[serde(default)]
     pub station_label: String,
     /// When it was taken, milliseconds since 1970.
     pub captured_at_ms: f64,
-    /// The device, or empty.
+    /// The phone model.
+    #[serde(default)]
     pub device: String,
+    /// Height of the phone above the station mark, metres.
+    #[serde(default)]
+    pub instrument_height_m: f64,
+    /// The compass, for a compass shot.
+    #[serde(default)]
+    pub compass: Option<Compass>,
+    /// The station cards seen during the scan.
+    #[serde(default)]
+    pub cards: Vec<Card>,
+}
+
+impl Header {
+    /// A shot waiting for its station: taken over a typed label the cave did not have yet.
+    pub fn is_waiting(&self) -> bool {
+        self.station_id.is_empty()
+    }
+
+    /// The card with this glyph id, if the phone saw it.
+    pub fn card(&self, glyph: u32) -> Option<&Card> {
+        self.cards.iter().find(|c| c.id == glyph)
+    }
 }
 
 #[derive(Deserialize)]
 struct Wire {
-    header: WireHeader,
-}
-
-#[derive(Deserialize)]
-struct WireHeader {
-    shot_id: String,
-    #[serde(default)]
-    cave_id: String,
-    #[serde(default)]
-    station_id: String,
-    #[serde(default)]
-    station_label: String,
-    captured_at_ms: f64,
-    #[serde(default)]
-    device: String,
+    header: Header,
 }
 
 /// Reads the header JSON of a `.cvcap` file (`{"header": {...}, ...}`; the rest of the JSON is Capture's and is ignored here).
 /// `cave_id`: when given, a header for another cave is refused.
 pub fn parse_header(json: &str, cave_id: Option<&str>) -> Result<Header, LidarError> {
-    let w: Wire = serde_json::from_str(json).map_err(|e| LidarError::BadHeader(e.to_string()))?;
-    let h = w.header;
+    let mut h = serde_json::from_str::<Wire>(json)
+        .map_err(|e| LidarError::BadHeader(e.to_string()))?
+        .header;
     let safe = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':' | '-');
     if h.shot_id.is_empty()
         || h.shot_id.len() > 100
@@ -100,61 +167,49 @@ pub fn parse_header(json: &str, cave_id: Option<&str>) -> Result<Header, LidarEr
     if cave_id.is_some_and(|c| c != h.cave_id) {
         return Err(LidarError::WrongCave);
     }
-    let cut = |s: String| s.chars().take(200).collect::<String>();
-    Ok(Header {
-        shot_id: h.shot_id,
-        cave_id: h.cave_id,
-        station_id: cut(h.station_id),
-        station_label: cut(h.station_label),
-        captured_at_ms: h.captured_at_ms.trunc(),
-        device: cut(h.device),
-    })
+    let cut = |s: &mut String| *s = s.chars().take(200).collect();
+    cut(&mut h.station_id);
+    cut(&mut h.station_label);
+    cut(&mut h.device);
+    h.captured_at_ms = h.captured_at_ms.trunc();
+    Ok(h)
 }
 
-/// Which station a header's shot belongs at.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Resolution {
-    /// The station, found by its id (the right way) or by its one matching label.
-    Station(Id),
-    /// The header names no station (a shot taken before it was placed).
-    NoStation,
-    /// Its label matches several stations in the cave: a person decides.
-    Ambiguous(Vec<Id>),
-    /// It names a station this cave does not have.
-    Unknown,
-}
-
-fn label_of(doc: &Document, id: Id) -> String {
-    doc.entity(id)
-        .map(|e| e.text(Field::StationLabel))
-        .unwrap_or_default()
-}
-
-/// Finds the station a header means. By id first (stations are named by id, labels are display text); only when the id is
-/// empty or not in the cave does the label decide, and only when it matches exactly one station.
-pub fn resolve(doc: &Document, h: &Header) -> Resolution {
-    if let Ok(id) = h.station_id.parse::<Id>()
-        && doc.entity(id).is_some_and(|e| e.kind() == Kind::Station)
-    {
-        return Resolution::Station(id);
-    }
-    if h.station_label.is_empty() && h.station_id.is_empty() {
-        return Resolution::NoStation;
-    }
-    let want = h.station_label.trim();
-    if want.is_empty() {
-        return Resolution::Unknown;
-    }
-    let found: Vec<Id> = doc
-        .ids_of(Kind::Station)
+/// The stations of the cave in survey order (the order the survey reaches them: what breaks a tie between equal labels).
+pub fn survey_order(doc: &Document) -> Vec<(Id, String)> {
+    let ex = extract(doc);
+    let r = resolve(&ex.legs, &ex.fixed);
+    let mut placed: Vec<_> = r.stations.iter().collect();
+    placed.sort_by_key(|(_, p)| p.seq);
+    placed
         .into_iter()
-        .filter(|id| label_of(doc, *id).trim() == want)
-        .collect();
-    match found.len() {
-        0 => Resolution::Unknown,
-        1 => Resolution::Station(found[0]),
-        _ => Resolution::Ambiguous(found),
+        .map(|(id, _)| {
+            (
+                *id,
+                doc.entity(*id)
+                    .map(|e| e.text(Field::StationLabel))
+                    .unwrap_or_default(),
+            )
+        })
+        .collect()
+}
+
+/// Which station a header's shot stands over, as Capture resolves it. `None` when the cave does not have it (yet).
+pub fn resolve_header(order: &[(Id, String)], station_id: &str, station_label: &str) -> Option<Id> {
+    if !station_id.is_empty() {
+        // a shot with a station id is matched by id only
+        let id = station_id.parse::<Id>().ok()?;
+        return order.iter().any(|(s, _)| *s == id).then_some(id);
     }
+    let want = label_key(station_label);
+    if want.is_empty() {
+        return None;
+    }
+    // a waiting shot: its typed label, ignoring case and spaces; the first station in survey order wins a tie
+    order
+        .iter()
+        .find(|(_, l)| label_key(l) == want)
+        .map(|(s, _)| *s)
 }
 
 fn text(id: Id, field: Field, v: &str) -> Action {
@@ -165,13 +220,10 @@ fn text(id: Id, field: Field, v: &str) -> Action {
     }
 }
 
-/// The actions that attach a shot: create its object (or update the one a device already attached), record the file's identity
-/// (`sha`, `size`) and what the header said, and set its station when there is one to set. Safe to repeat and to run on two
-/// devices: the object's id comes from the shot id, so the result is one object.
-///
-/// When the object already exists (the shot is attached again after it was placed on a station in Capture, which gives a new
-/// file), the station is only changed if the header now names a different station than it did last time; a station a person
-/// chose here is not undone by an unrelated re-attach.
+/// The actions that attach a shot: create its object (or update the one a device already attached) and record the file's
+/// identity (`sha`, `size`) and what the header says about the station, time and device. Nothing about *which station* is written:
+/// that is derived from the header facts every time ([`Resolver`]), so a waiting shot finds its station when one appears.
+/// Safe to repeat and to run on two devices: the object's id comes from the shot id, so the result is one object.
 pub fn attach(doc: &Document, h: &Header, sha: &str, size: u64) -> Vec<Action> {
     let id = entity_id(&h.shot_id);
     let existing = doc.entity(id).filter(|e| e.kind() == Kind::LidarShot);
@@ -184,17 +236,15 @@ pub fn attach(doc: &Document, h: &Header, sha: &str, size: u64) -> Vec<Action> {
         out.push(text(id, Field::LidarShotId, &h.shot_id));
         out.push(text(id, Field::LidarPath, &path_of(&h.shot_id)));
     }
-    let now = |f: Field| existing.map(|e| e.text(f));
     let mut set_text = |f: Field, v: &str| {
-        if now(f).as_deref() != Some(v) {
+        if existing.map(|e| e.text(f)).as_deref() != Some(v) {
             out.push(text(id, f, v));
         }
     };
     set_text(Field::LidarSha, sha);
+    set_text(Field::LidarHeaderStation, &h.station_id);
     set_text(Field::LidarStationLabel, &h.station_label);
     set_text(Field::LidarDevice, &h.device);
-    let header_changed = existing.is_none_or(|e| e.text(Field::LidarHeaderStation) != h.station_id);
-    set_text(Field::LidarHeaderStation, &h.station_id);
     for (f, v) in [
         (Field::LidarSize, size as f64),
         (Field::LidarCapturedAt, h.captured_at_ms),
@@ -207,20 +257,10 @@ pub fn attach(doc: &Document, h: &Header, sha: &str, size: u64) -> Vec<Action> {
             });
         }
     }
-    if header_changed
-        && let Resolution::Station(st) = resolve(doc, h)
-        && existing.and_then(|e| e.reference(Field::LidarStation)) != Some(st)
-    {
-        out.push(Action::Set {
-            id,
-            field: Field::LidarStation,
-            value: Value::Ref(Some(st)),
-        });
-    }
     out
 }
 
-/// A person puts a shot on a station (or, with `None`, takes it off: it waits again). Nothing else about the shot changes.
+/// A person puts a shot on a station (or, with `None`, takes their choice back: the header decides again).
 pub fn place(doc: &Document, shot: Id, station: Option<Id>) -> Result<Vec<Action>, String> {
     doc.entity(shot)
         .filter(|e| e.kind() == Kind::LidarShot)
@@ -264,43 +304,68 @@ pub fn remove(doc: &Document, shot: Id) -> Result<Vec<Action>, String> {
     }])
 }
 
-/// The shots attached to a station, oldest first.
-pub fn shots_at(doc: &Document, station: Id) -> Vec<Id> {
-    let mut v: Vec<(f64, Id)> = doc
-        .ids_of(Kind::LidarShot)
-        .into_iter()
-        .filter(|id| {
-            doc.entity(*id)
-                .and_then(|e| e.reference(Field::LidarStation))
-                == Some(station)
-        })
-        .map(|id| {
-            (
-                doc.entity(id)
-                    .and_then(|e| e.number(Field::LidarCapturedAt))
-                    .unwrap_or(0.0),
-                id,
-            )
-        })
-        .collect();
-    v.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-    v.into_iter().map(|x| x.1).collect()
+/// Answers "which station is this shot at" for a cave, with the survey order worked out once.
+pub struct Resolver<'a> {
+    doc: &'a Document,
+    order: Vec<(Id, String)>,
 }
 
-/// Shots waiting for a station, or whose station is gone from the cave (so a deleted station never leaves a shot floating).
-pub fn unplaced(doc: &Document) -> Vec<Id> {
-    doc.ids_of(Kind::LidarShot)
-        .into_iter()
-        .filter(|id| {
-            match doc
-                .entity(*id)
-                .and_then(|e| e.reference(Field::LidarStation))
-            {
-                None => true,
-                Some(st) => doc.entity(st).is_none_or(|e| e.kind() != Kind::Station),
-            }
-        })
-        .collect()
+impl<'a> Resolver<'a> {
+    /// For this cave as it is now.
+    pub fn new(doc: &'a Document) -> Self {
+        Resolver {
+            doc,
+            order: survey_order(doc),
+        }
+    }
+
+    /// The station a shot stands over: the one a person chose, else the one its header names (see the module docs). `None`
+    /// while it waits, or when its station is gone from the cave.
+    pub fn station_of(&self, shot: Id) -> Option<Id> {
+        let e = self
+            .doc
+            .entity(shot)
+            .filter(|e| e.kind() == Kind::LidarShot)?;
+        let in_cave = |s: Id| self.order.iter().any(|(o, _)| *o == s).then_some(s);
+        match e.reference(Field::LidarStation) {
+            Some(chosen) => in_cave(chosen),
+            None => resolve_header(
+                &self.order,
+                &e.text(Field::LidarHeaderStation),
+                &e.text(Field::LidarStationLabel),
+            ),
+        }
+    }
+
+    /// The shots at a station, oldest first.
+    pub fn shots_at(&self, station: Id) -> Vec<Id> {
+        let mut v: Vec<(f64, Id)> = self
+            .doc
+            .ids_of(Kind::LidarShot)
+            .into_iter()
+            .filter(|s| self.station_of(*s) == Some(station))
+            .map(|s| {
+                (
+                    self.doc
+                        .entity(s)
+                        .and_then(|e| e.number(Field::LidarCapturedAt))
+                        .unwrap_or(0.0),
+                    s,
+                )
+            })
+            .collect();
+        v.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        v.into_iter().map(|x| x.1).collect()
+    }
+
+    /// Shots with no station: waiting for one, or whose station is gone (so a removed station never leaves a shot floating).
+    pub fn unplaced(&self) -> Vec<Id> {
+        self.doc
+            .ids_of(Kind::LidarShot)
+            .into_iter()
+            .filter(|s| self.station_of(*s).is_none())
+            .collect()
+    }
 }
 
 #[cfg(test)]
@@ -308,17 +373,19 @@ mod tests {
     use super::*;
     use cave_doc::ActorId;
 
+    const REAL: &str = include_str!("../tests/fixtures/capture-header-A2.json");
+
     fn cave() -> Document {
         let path = format!(
-            "{}/../cave-survey/tests/golden/PitfallCave.json",
+            "{}/../cave-survey/tests/golden/PlumblinePit.json",
             env!("CARGO_MANIFEST_DIR")
         );
         cave_fixture::from_shot_list(&std::fs::read_to_string(path).unwrap(), ActorId(1)).unwrap()
     }
 
-    fn header(shot: &str, station_id: &str, label: &str) -> String {
+    fn header(shot: &str, station_id: &str, label: &str, at: u64) -> String {
         format!(
-            r#"{{"header":{{"shot_id":"{shot}","cave_id":"c1","station_id":"{station_id}","station_label":"{label}","captured_at_ms":1700000000123.9,"device":"iPhone 15 Pro"}},"cards":[1,2],"passes":[]}}"#
+            r#"{{"header":{{"shot_id":"{shot}","cave_id":"c1","station_id":"{station_id}","station_label":"{label}","captured_at_ms":{at},"device":"iPhone"}}}}"#
         )
     }
 
@@ -332,28 +399,267 @@ mod tests {
         }};
     }
 
+    fn station(doc: &Document, label: &str) -> Id {
+        survey_order(doc)
+            .into_iter()
+            .find(|(_, l)| l == label)
+            .unwrap()
+            .0
+    }
+
     #[test]
-    fn a_header_is_read_and_checked() {
-        let h = parse_header(&header("shot-1", "abc", "A1"), Some("c1")).unwrap();
+    fn a_real_capture_header_from_the_phone_is_read() {
+        // the header of a scan taken on 2026-11-22 (station label A2, glyph cards CURRENT, FORWARD and REAR seen)
+        let h = parse_header(REAL, None).unwrap();
+        assert_eq!(h.shot_id, "188bed09-3d95-48c0-ae27-27fb48823382");
+        assert!(h.is_waiting(), "taken over a typed label: no station id");
         assert_eq!(
             (
-                h.shot_id.as_str(),
                 h.station_label.as_str(),
-                h.captured_at_ms,
-                h.device.as_str()
+                h.device.as_str(),
+                h.instrument_height_m
             ),
-            ("shot-1", "A1", 1700000000123.0, "iPhone 15 Pro")
+            ("A2", "iPhone18,2", 0.3)
         );
         assert_eq!(
-            parse_header(&header("shot-1", "", ""), Some("other")),
+            h.compass,
+            Some(Compass {
+                true_north: true,
+                accuracy_deg: 10.0
+            })
+        );
+        let words: Vec<(u32, &str)> = h.cards.iter().map(|c| (c.id, c.word.as_str())).collect();
+        assert_eq!(
+            words,
+            vec![
+                (CARD_CURRENT, "CURRENT"),
+                (CARD_FORWARD, "FORWARD"),
+                (CARD_REAR, "REAR")
+            ]
+        );
+        assert!(h.card(CARD_CURRENT).unwrap().sightings > 3);
+        assert_eq!(h.captured_at_ms, 1795381582818.0);
+    }
+
+    #[test]
+    fn the_real_scan_lands_on_station_a2_by_its_typed_label() {
+        let mut doc = cave(); // a cave with stations A1, A2, A3, A4
+        let a2 = station(&doc, "A2");
+        let h = parse_header(REAL, None).unwrap();
+        go!(doc, attach(&doc, &h, &"ab".repeat(32), 17_209_735));
+        let shot = entity_id(&h.shot_id);
+        let r = Resolver::new(&doc);
+        assert_eq!(r.station_of(shot), Some(a2));
+        assert_eq!(r.shots_at(a2), vec![shot]);
+        assert!(r.unplaced().is_empty());
+        // the entry holds the reference and the header facts, nothing of the 17 MB
+        let e = doc.entity(shot).unwrap();
+        assert_eq!(
+            (
+                e.text(Field::LidarPath).as_str(),
+                e.number(Field::LidarSize)
+            ),
+            (
+                "lidar/188bed09-3d95-48c0-ae27-27fb48823382.cvcap",
+                Some(17_209_735.0)
+            )
+        );
+        // attaching again changes nothing
+        assert!(attach(&doc, &h, &"ab".repeat(32), 17_209_735).is_empty());
+    }
+
+    #[test]
+    fn a_waiting_shot_is_placed_when_a_station_with_its_label_appears() {
+        let mut doc = cave();
+        let h = parse_header(&header("w1", "", " Z Z 9 ", 1), None).unwrap();
+        go!(doc, attach(&doc, &h, &"11".repeat(32), 1));
+        assert_eq!(
+            Resolver::new(&doc).unplaced(),
+            vec![entity_id("w1")],
+            "no station ZZ9 yet: waiting"
+        );
+        // a station labelled zz9 is added to the survey (a new leg from A4)
+        let a4 = station(&doc, "A4");
+        let zz9 = Id::from_name("test-zz9");
+        let leg = Id::from_name("test-leg");
+        go!(
+            doc,
+            vec![
+                Action::Create {
+                    id: zz9,
+                    kind: Kind::Station
+                },
+                Action::Set {
+                    id: zz9,
+                    field: Field::StationLabel,
+                    value: Value::Text("zz9".into())
+                },
+                Action::Create {
+                    id: leg,
+                    kind: Kind::Shot
+                },
+                Action::Set {
+                    id: leg,
+                    field: Field::ShotFrom,
+                    value: Value::Ref(Some(a4))
+                },
+                Action::Set {
+                    id: leg,
+                    field: Field::ShotTo,
+                    value: Value::Ref(Some(zz9))
+                },
+                Action::Set {
+                    id: leg,
+                    field: Field::ShotDistance,
+                    value: Value::Number(Some(5.0))
+                },
+                Action::Set {
+                    id: leg,
+                    field: Field::ShotAzimuth,
+                    value: Value::Number(Some(90.0))
+                },
+                Action::Set {
+                    id: leg,
+                    field: Field::ShotInclination,
+                    value: Value::Number(Some(0.0))
+                },
+            ]
+        );
+        assert_eq!(
+            Resolver::new(&doc).station_of(entity_id("w1")),
+            Some(zz9),
+            "case and spaces ignored; derived, nothing was rewritten"
+        );
+    }
+
+    #[test]
+    fn a_station_id_is_matched_by_id_only_and_a_label_tie_goes_to_the_first_in_survey_order() {
+        let mut doc = cave();
+        let order = survey_order(&doc);
+        let (first, second) = (order[0].0, order[1].0);
+        // a shot with a station id that is not in the cave does NOT fall back to its label
+        let ghost = parse_header(
+            &header("g1", &Id::from_name("not-in-cave").to_string(), "A2", 1),
+            None,
+        )
+        .unwrap();
+        go!(doc, attach(&doc, &ghost, &"22".repeat(32), 1));
+        assert_eq!(Resolver::new(&doc).station_of(entity_id("g1")), None);
+        // two stations with one label: the first in survey order wins
+        go!(
+            doc,
+            vec![
+                Action::Set {
+                    id: first,
+                    field: Field::StationLabel,
+                    value: Value::Text("DUP".into())
+                },
+                Action::Set {
+                    id: second,
+                    field: Field::StationLabel,
+                    value: Value::Text("dup".into())
+                },
+            ]
+        );
+        go!(
+            doc,
+            attach(
+                &doc,
+                &parse_header(&header("t1", "", "Dup", 2), None).unwrap(),
+                &"33".repeat(32),
+                1
+            )
+        );
+        assert_eq!(Resolver::new(&doc).station_of(entity_id("t1")), Some(first));
+        // by id it is that station, whatever the label says
+        let by_id = parse_header(&header("i1", &second.to_string(), "DUP", 3), None).unwrap();
+        go!(doc, attach(&doc, &by_id, &"44".repeat(32), 1));
+        assert_eq!(
+            Resolver::new(&doc).station_of(entity_id("i1")),
+            Some(second)
+        );
+    }
+
+    #[test]
+    fn a_persons_choice_overrides_and_survives_re_attaching() {
+        let mut doc = cave();
+        let (a1, a3) = (station(&doc, "A1"), station(&doc, "A3"));
+        let h = parse_header(&header("p1", &a1.to_string(), "", 1), None).unwrap();
+        go!(doc, attach(&doc, &h, &"55".repeat(32), 9));
+        go!(doc, place(&doc, entity_id("p1"), Some(a3)).unwrap());
+        assert_eq!(Resolver::new(&doc).station_of(entity_id("p1")), Some(a3));
+        // Capture re-uploads the shot (a new file): attaching again updates the file's identity, not the person's choice
+        go!(doc, attach(&doc, &h, &"66".repeat(32), 10));
+        assert_eq!(
+            doc.entity(entity_id("p1")).unwrap().text(Field::LidarSha),
+            "66".repeat(32)
+        );
+        assert_eq!(Resolver::new(&doc).station_of(entity_id("p1")), Some(a3));
+        // taking the choice back lets the header decide again
+        go!(doc, place(&doc, entity_id("p1"), None).unwrap());
+        assert_eq!(Resolver::new(&doc).station_of(entity_id("p1")), Some(a1));
+        // pose and removal; several shots at one station
+        let pose: BTreeMap<String, String> = [("rotation".into(), "90".into())].into();
+        go!(doc, set_pose(&doc, entity_id("p1"), pose.clone()).unwrap());
+        assert_eq!(
+            doc.entity(entity_id("p1")).unwrap().map(Field::LidarPose),
+            pose
+        );
+        go!(
+            doc,
+            attach(
+                &doc,
+                &parse_header(&header("p2", &a1.to_string(), "", 5), None).unwrap(),
+                &"77".repeat(32),
+                1
+            )
+        );
+        assert_eq!(Resolver::new(&doc).shots_at(a1).len(), 2);
+        go!(doc, remove(&doc, entity_id("p2")).unwrap());
+        assert_eq!(Resolver::new(&doc).shots_at(a1), vec![entity_id("p1")]);
+        assert!(place(&doc, entity_id("nope"), None).is_err());
+    }
+
+    #[test]
+    fn renaming_a_station_keeps_its_shots() {
+        let mut doc = cave();
+        let a2 = station(&doc, "A2");
+        go!(
+            doc,
+            attach(
+                &doc,
+                &parse_header(&header("r1", &a2.to_string(), "old", 1), None).unwrap(),
+                &"88".repeat(32),
+                1
+            )
+        );
+        go!(
+            doc,
+            vec![Action::Set {
+                id: a2,
+                field: Field::StationLabel,
+                value: Value::Text("renamed".into())
+            }]
+        );
+        assert_eq!(
+            Resolver::new(&doc).shots_at(a2),
+            vec![entity_id("r1")],
+            "by id: the shot follows a rename"
+        );
+    }
+
+    #[test]
+    fn a_header_is_checked() {
+        assert_eq!(
+            parse_header(&header("s", "", "", 1), Some("other")),
             Err(LidarError::WrongCave)
         );
         assert_eq!(
-            parse_header(&header("../x", "", ""), None),
+            parse_header(&header("../x", "", "", 1), None),
             Err(LidarError::BadShotId)
         );
         assert_eq!(
-            parse_header(&header("", "", ""), None),
+            parse_header(&header("", "", "", 1), None),
             Err(LidarError::BadShotId)
         );
         assert!(matches!(
@@ -364,193 +670,16 @@ mod tests {
             parse_header(r#"{"header":{"shot_id":"a"}}"#, None),
             Err(LidarError::BadHeader(_))
         ));
-        // a header with no station is fine: the shot waits
-        assert_eq!(
-            parse_header(&header("s", "", ""), None).unwrap().station_id,
-            ""
-        );
-    }
-
-    #[test]
-    fn a_shot_attaches_to_the_station_its_header_names() {
-        let mut doc = cave();
-        let st = doc.ids_of(Kind::Station)[3];
-        let h = parse_header(
-            &header("shot-1", &st.to_string(), "whatever it was called"),
-            None,
-        )
-        .unwrap();
-        assert_eq!(
-            resolve(&doc, &h),
-            Resolution::Station(st),
-            "by id, whatever the label says"
-        );
-        go!(doc, attach(&doc, &h, &"ab".repeat(32), 12_345_678));
-        let shot = entity_id("shot-1");
-        let e = doc.entity(shot).unwrap();
-        assert_eq!(e.kind(), Kind::LidarShot);
-        assert_eq!(
-            (
-                e.text(Field::LidarPath).as_str(),
-                e.number(Field::LidarSize),
-                e.text(Field::LidarDevice).as_str()
-            ),
-            ("lidar/shot-1.cvcap", Some(12_345_678.0), "iPhone 15 Pro")
-        );
-        assert_eq!(shots_at(&doc, st), vec![shot]);
-        assert!(unplaced(&doc).is_empty());
-        // attaching the same shot again changes nothing
-        assert!(attach(&doc, &h, &"ab".repeat(32), 12_345_678).is_empty());
-    }
-
-    #[test]
-    fn the_label_is_only_a_fallback_and_must_match_one_station() {
-        let mut doc = cave();
-        let stations = doc.ids_of(Kind::Station);
-        let label = label_of(&doc, stations[5]);
-        let by_label = parse_header(&header("s-label", "", &label), None).unwrap();
-        // matches exactly one station in this cave? then it attaches
-        let same: Vec<Id> = stations
-            .iter()
-            .copied()
-            .filter(|i| label_of(&doc, *i) == label)
-            .collect();
-        if same.len() == 1 {
-            assert_eq!(resolve(&doc, &by_label), Resolution::Station(stations[5]));
-        }
-        // two stations with one label: not guessed
-        doc.edit(vec![
-            Action::Set {
-                id: stations[0],
-                field: Field::StationLabel,
-                value: Value::Text("DUP".into()),
-            },
-            Action::Set {
-                id: stations[1],
-                field: Field::StationLabel,
-                value: Value::Text("DUP".into()),
-            },
-        ])
-        .unwrap();
-        let dup = parse_header(&header("s-dup", "", "DUP"), None).unwrap();
-        assert!(matches!(resolve(&doc, &dup), Resolution::Ambiguous(v) if v.len() == 2));
-        go!(doc, attach(&doc, &dup, &"cd".repeat(32), 10));
-        assert_eq!(
-            unplaced(&doc),
-            vec![entity_id("s-dup")],
-            "kept, waiting for a person"
-        );
-        // a person places it
-        go!(
-            doc,
-            place(&doc, entity_id("s-dup"), Some(stations[1])).unwrap(),
-        );
-        assert!(unplaced(&doc).is_empty());
-        // unknown station and no station
-        assert_eq!(
-            resolve(&doc, &parse_header(&header("a", "", "NOPE"), None).unwrap()),
-            Resolution::Unknown
-        );
-        assert_eq!(
-            resolve(&doc, &parse_header(&header("b", "", ""), None).unwrap()),
-            Resolution::NoStation
-        );
-    }
-
-    #[test]
-    fn renaming_or_removing_a_station_is_safe() {
-        let mut doc = cave();
-        let st = doc.ids_of(Kind::Station)[2];
-        let h = parse_header(&header("shot-r", &st.to_string(), "old"), None).unwrap();
-        go!(doc, attach(&doc, &h, &"ef".repeat(32), 1));
-        go!(
-            doc,
-            vec![Action::Set {
-                id: st,
-                field: Field::StationLabel,
-                value: Value::Text("renamed".into()),
-            }],
-        );
-        assert_eq!(
-            shots_at(&doc, st),
-            vec![entity_id("shot-r")],
-            "stations are named by id: the shot follows a rename"
-        );
-        go!(
-            doc,
-            vec![Action::Remove {
-                id: st,
-                kind: Kind::Station,
-            }],
-        );
-        assert_eq!(
-            unplaced(&doc),
-            vec![entity_id("shot-r")],
-            "a removed station leaves the shot waiting, not floating"
-        );
-    }
-
-    #[test]
-    fn a_replaced_shot_follows_the_header_but_not_over_a_persons_choice() {
-        let mut doc = cave();
-        let st = doc.ids_of(Kind::Station);
-        // taken with no station, attached waiting
-        go!(
-            doc,
-            attach(
-                &doc,
-                &parse_header(&header("s1", "", ""), None).unwrap(),
-                &"11".repeat(32),
-                5,
-            ),
-        );
-        assert_eq!(unplaced(&doc).len(), 1);
-        // placed on a station in Capture: a new file, same shot id, header now names the station
-        let placed = parse_header(&header("s1", &st[4].to_string(), "x"), None).unwrap();
-        go!(doc, attach(&doc, &placed, &"22".repeat(32), 6));
-        assert_eq!(shots_at(&doc, st[4]), vec![entity_id("s1")]);
-        assert_eq!(
-            doc.entity(entity_id("s1")).unwrap().text(Field::LidarSha),
-            "22".repeat(32),
-            "the new file's identity"
-        );
-        // a person moves it to another station here; re-attaching the same header must not undo that
-        go!(doc, place(&doc, entity_id("s1"), Some(st[7])).unwrap());
-        go!(doc, attach(&doc, &placed, &"22".repeat(32), 6));
-        assert_eq!(shots_at(&doc, st[7]), vec![entity_id("s1")]);
-        // several shots can be at one station
-        go!(
-            doc,
-            attach(
-                &doc,
-                &parse_header(&header("s2", &st[7].to_string(), ""), None).unwrap(),
-                &"33".repeat(32),
-                7,
-            ),
-        );
-        assert_eq!(shots_at(&doc, st[7]).len(), 2);
-        // pose and removal
-        let pose: BTreeMap<String, String> =
-            [("rotation".into(), "90".into()), ("z".into(), "1.5".into())].into();
-        go!(doc, set_pose(&doc, entity_id("s1"), pose.clone()).unwrap(),);
-        assert_eq!(
-            doc.entity(entity_id("s1")).unwrap().map(Field::LidarPose),
-            pose
-        );
-        go!(doc, remove(&doc, entity_id("s2")).unwrap());
-        assert_eq!(shots_at(&doc, st[7]).len(), 1);
-        assert!(place(&doc, entity_id("nope"), None).is_err());
     }
 
     #[test]
     fn two_devices_attaching_the_same_shot_agree() {
         let base = cave();
-        let st = base.ids_of(Kind::Station)[1];
-        let h = parse_header(&header("same", &st.to_string(), ""), None).unwrap();
+        let h = parse_header(REAL, None).unwrap();
         let mut a = Document::from_json(&base.to_json(), ActorId(10)).unwrap();
         let mut b = Document::from_json(&base.to_json(), ActorId(20)).unwrap();
-        go!(a, attach(&a, &h, &"44".repeat(32), 9));
-        go!(b, attach(&b, &h, &"44".repeat(32), 9));
+        go!(a, attach(&a, &h, &"99".repeat(32), 9));
+        go!(b, attach(&b, &h, &"99".repeat(32), 9));
         for op in a.take_outbox() {
             b.apply(&op).unwrap();
         }
