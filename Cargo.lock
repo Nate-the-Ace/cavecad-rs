@@ -217,6 +217,7 @@ dependencies = [
  "cave-doc",
  "cave-fixture",
  "cave-id",
+ "cave-survey",
  "serde",
  "serde_json",
 ]
