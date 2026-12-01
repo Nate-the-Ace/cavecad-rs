@@ -50,8 +50,7 @@ Mockup: `docs/superpowers/mockups/landing-versions.html` (tab B). Left: real Cav
 
 - **The tool ends when the click is lifted (tutorial only).** On the Wall step and the symbol step, a drag that starts in the Map and really changes the drawing ends the command and moves on (Wall: any drag of 12 px or more; symbol: 24 px or more, since the drag sets the size). Next and Esc remain as ways out.
 - Symbols are three steps: the Symbols button, **the panel step (also finishes when the person clicks a symbol, so the tour follows what they do instead of waiting for Next)**, and Place and scale. A plain click that places a symbol at the default size shows a nudge ("Placed at the default size. Press, drag and let go...") and keeps the step open. Free users now see 18 steps, members 20.
-- The multi-select step finishes only on **two or more stations and nothing else** (a station plus a drawn line share no settings, so the Selection tab would be empty). A mixed selection keeps the step open with the hint "Your selection mixes stations and drawn lines... Shift-click the line to take it out, or press Esc and start again."
-- The symbol step is **Place and scale it**: it finishes only when the person presses on the Map, drags out a symbol (24 px or more) and the drawing actually changes. A plain click still places one (default size) but does not finish the step.
+- The multi-select step finishes on **any two or more selected objects**: every object has a Note (universal Note property, merged), so any mix shares at least that setting.
 
 ## Policy content (draft, lawyer to review before launch)
 

@@ -66,8 +66,8 @@ export function runSetup(name: SetupName) {
 /** Whether a self-completing step's condition holds right now. */
 export function complete(name: CompleteName): boolean {
   const ctx = find('tab-context')?.textContent?.trim() ?? '';
-  // two or more stations and nothing else: only then does the Selection tab have settings in common to show (a station and a drawn line share none)
-  if (name === 'multiSelected') return cave.picks.filter((p) => p.kind === 'station').length >= 2 && !cave.selected && cave.also.length === 0;
+  // two or more objects of any kind: every object has a Note, so any mix shares at least that
+  if (name === 'multiSelected') return cave.picks.length + (cave.selected ? 1 : 0) + cave.also.length >= 2;
   if (name === 'symbolArmed') return ctx !== '' && !/^Selection/.test(ctx); // an armed symbol shows its own tab
   return false;
 }
@@ -108,11 +108,4 @@ export function ensureTabShowing(target: string) {
     lastTab = Date.now();
     tab.click();
   }
-}
-
-/** What is wrong with the selection while the multi-select step waits, or '' when nothing is (yet). */
-export function selectionProblem(): string {
-  const lines = (cave.selected ? 1 : 0) + cave.also.length;
-  if (cave.picks.length > 0 && lines > 0) return 'Your selection mixes stations and drawn lines, which share no settings. Shift-click the line to take it out, or press Esc and start again.';
-  return '';
 }
