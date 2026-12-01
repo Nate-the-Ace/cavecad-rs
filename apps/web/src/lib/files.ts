@@ -10,6 +10,7 @@ import { cave, changed, markSaved, markUnsaved, option, unsaved } from './cave.s
 import { setHomeWriter, shelf as shelfState, storeOpenCave } from './shelf.svelte';
 import { canMakeFolders, choosePlace, currentHome, exportPlace, folder, look, make, openScans, readHome, revealHome, setHome, writeHome, type Home } from './cavefolder.svelte';
 import { EXT, pack, unpack, type SurfaceParts } from './cavefile';
+import { isCaveFile } from './cavedb';
 import { unzip } from './unzip';
 import { zip } from './zip';
 import { deliverFile, isIOS } from './deliver-file';
@@ -201,7 +202,7 @@ export function setSurfaceAdopter(fn: (p: SurfaceParts) => Promise<void>): void 
 
 /** The bytes of the open cave as a CaveCAD file, with its scans when asked. */
 export async function caveBytes(withScans: boolean, withSurface = true): Promise<Uint8Array> {
-  return pack({ name: cave.name || stem(cave.fileName), app: `cavecad-rs ${engine.version()}`, cave: engine.syncSnapshot(), scans: withScans ? await usedScans() : [], surface: withSurface ? await surfaceParts() : null });
+  return pack({ name: cave.name || stem(cave.fileName), app: `cavecad-rs ${engine.version()}`, cave: engine.syncSnapshot(), caveId: engine.roomId() || undefined, scans: withScans ? await usedScans() : [], surface: withSurface ? await surfaceParts() : null });
 }
 
 // Every time the shelf keeps the open cave, a cave with a folder is written there as well.
@@ -270,8 +271,8 @@ async function openPicked(picked: { bytes: Uint8Array; name: string; handle: Han
     ok = r.ok;
     message = r.message;
     warnings = r.warnings;
-  } else if (picked.bytes[0] === 0x50 && picked.bytes[1] === 0x4b) {
-    // a zip: a CaveCAD file, or a whole exported project holding one
+  } else if ((picked.bytes[0] === 0x50 && picked.bytes[1] === 0x4b) || isCaveFile(picked.bytes)) {
+    // a CaveCAD file (SQLite), a zip holding one, or a whole exported project holding one
     let bundle = await unpack(picked.bytes);
     if (!bundle) {
       const inner = (await unzip(picked.bytes))?.find((f) => f.name.toLowerCase().endsWith(EXT));

@@ -80,6 +80,7 @@
   },
   "dependencies": {
     "@lucide/svelte": "^1.55.0",
+    "@sqlite.org/sqlite-wasm": "3.54.1-build1",
     "dockview-core": "^8.5.1",
     "html-to-image": "^1.11.11",
     "leaflet": "^1.9.4",

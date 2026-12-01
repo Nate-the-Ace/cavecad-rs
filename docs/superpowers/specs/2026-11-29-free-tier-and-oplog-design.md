@@ -113,6 +113,91 @@ the interface, that member features exist.
   an admin Approves (makes a normal invite and sends the usual invite email) or Dismisses.
 - The page's feature list is a single data file in the app, so wording changes in one place.
 
+## Plan 3 decisions (op-log file format, 2026-11-30)
+
+Recorded while building plan 3. Owner's vision (2026-11-30): the cave file is a self-describing SQL database
+that rebuilds the whole map from instructions, like the edit history; scans and symbols are references into a
+package directory, not stored in the database.
+
+### What the cave is
+
+- **A cave is a package.** The SQLite file plus the folders beside it, which is the existing cave folder
+  (`cave-folder`, `docs/specs/2026-10-26-new-cave-folder.md`): `<Cave name>/<Cave name>.cavecad`, `scans/`,
+  `survey/`, `images/`, `lidar/`, `surface/`, `documents/`, `trips/`, `exports/`, `backup/`, and the hidden
+  `.cavecad/` cache. No second layout. `cave-folder` already says "nothing in a subfolder is needed to open
+  the cave": that stays true, a missing asset never stops the cave opening. For sharing as one file, the
+  bundle is a zip of the package folder (what Project export already makes); no new bundle format. The
+  old `.cavecad` zip stays readable (`sniff` tells it from SQLite).
+- **The log is the single source of truth.** The file holds: the ordered ops (actor, logical clock), small
+  settings (`meta`), a snapshot cache, and recorded size and hash of referenced files. Nothing derived is
+  stored as truth (adjustment, shaped lines, fills, profile views, rendered imagery); it is regenerated
+  deterministically (seeded randomness). Test: replay the ops alone into an empty document and compare the
+  derived scene, adjusted and not, byte for byte, on Pitfall Cave, Fingerprint Cave, Plumbline Pit, Stairstep.
+- **Parametric.** Authored things are parameters: stations, shots, strokes with widths, a symbol's name,
+  position, rotation and scale, a scan's path and placement (alignment, look) and each trim outline, which is an object of its own (`Kind::ScanTrim`, id from trip + view + page, so it can be selected, annotated and moved on its own). No baked pictures.
+  The current `cave-doc` model already does this (`Kind::Scan` with `ScanPath` + `TripScanAlign`/`TripScanTrim`,
+  `Kind::Symbol` with `SymbolName/At/Rotation/Scale`); moving, scaling or rotating one is a `set` op on its id.
+
+### Assets are references, not bytes
+
+- **No image or symbol bytes in the database.** A scan or symbol is an entry (stable id + reference name +
+  placement settings, all ops). The reference name of a scan is its path inside the package (`scans/p1.png`).
+- **One file, several entries.** A scan page can hold several sketches. Each is its own entry (path with a piece mark, `page.png|#2`) with its own placement and its own trim object, all referring to the one file. The check, the recorded size and hash, and "missing" are about the file, so one missing page is reported once however many sketches use it.
+- **Missing or changed is a condition, not corruption.** `check_asset` returns `Ok`, `Missing`, `Changed`,
+  `BadReference` or `Unreadable`. The entry stays, the map draws a placeholder, the app can name the file.
+  A changed file is still used (and flagged); the user can re-link.
+- **Integrity hash and size: yes, as a check.** `asset_checks(path, size, sha256)` is recorded when a file is
+  added and compared when it is read. It is a disposable cache, never the file's storage, and its absence
+  means "nothing to compare".
+- **Symbols are versioned and extensible** (`cave-symbols`). Every symbol has a `version` (the built-in data
+  reads as 1; a changed drawing is a new version, never an edit in place). A reference is `key` or
+  `key@version`. A package can carry its own libraries: JSON files in its `symbols/` folder
+  (`{"name", "symbols": [...]}`, same shape as the built-in data, checked on load: `sym-` keys, no repeats,
+  usable drawings), so custom additions and several versions of one key can live together. Lookup order: the
+  package's libraries first, then the built-in set. A pinned version that is found wins; if only another
+  version exists the result is `VersionMismatch`, never a silent substitution: the map shows a placeholder
+  and offers to use the version found. An unpinned reference (every map made so far) takes the newest in the
+  first place that has the key. New placements should be stamped `@version`; wiring that into the app's
+  placing tools is app work that follows.
+- **Generator stamp.** `meta.generator` holds the version of the app that last wrote the cave, so a later
+  app can tell a map was built under older rules (`stamp_generator`). `format_version` (1) is separate: a
+  newer file is refused with a reason.
+- **Legacy import.** `import_legacy(cave.json)` writes the ops. The old zip's `scans/` and `surface/` files
+  are not taken into the database: the caller writes them into the package folder and records them with
+  `record_asset`. Unzipping stays in the web and desktop callers.
+
+### The log
+
+- **Two crates.** `cave-oplog` is the wasm32-safe core: row encoding, the `OpStore` trait, in-memory store,
+  replay, snapshot cache, asset and symbol rules, `SCHEMA_SQL`. `cave-sqlite` is the native rusqlite store and
+  file handling. SQLite is never linked into the wasm core. Package files are read through the existing
+  `cave-store::Store` trait.
+- **One extra column, `field`.** `cave_ops` is `(cave_id, n, actor, clock, kind, field, target_id, payload)`.
+  `kind` is `create`, `remove` or `set`; `field` is the field name for a `set`. A unique key on
+  (actor, clock, kind, target_id, field) with `INSERT OR IGNORE` makes appends idempotent.
+- **A note per object is just an op.** The Note property adds a `Field`; its value is a `set` op on the
+  object's stable id (found with `ops_for_target`). No schema change.
+- **Integers.** `actor` and `clock` are u64 in the engine, stored as the same bits in a signed INTEGER.
+- **Snapshot is a cache.** `update_snapshot` folds the log into `cave_snapshot` without touching the rows;
+  `drop_snapshot` forgets it and the log rebuilds the cave. `prune` (opt-in) also deletes the folded rows; after
+  that the snapshot is the record and cannot be dropped. Pruning loses replaced values and history.
+- **Compression is native to the file** (`cave_oplog::container`). A `.cavecad` is a 16-byte header
+  (magic `CAVECAD\0`, container version, codec, unpacked length) followed by the SQLite database, deflated (codec 1;
+  codec 0 stores it as is). The core does it in pure Rust, so the browser (through `cave-wasm`), the desktop app and
+  `cave-sqlite` write the same bytes. A bare SQLite database is still a valid cave file (what a native build keeps while
+  it edits, and what earlier copies on a shelf are); readers refuse a newer container version, an unknown codec, a
+  damaged stream or a wrong length with a reason, and check the declared size before allocating. Pitfall Cave: 640 KB
+  as a bare database, 77 KB packed (the old JSON ops were 207 KB). Rows are not compressed one by one (payloads are
+  small); the whole database is, which also removes SQLite's page overhead. zstd is a later codec id if wanted.
+- **Browser and desktop (done 2026-11-30).** The web app (and so the Tauri desktop app, which runs it) writes and
+  reads the file with sqlite-wasm (`@sqlite.org/sqlite-wasm`, pinned) on the same `SCHEMA_SQL`; the rows come from the
+  Rust engine (`cave-wasm` `oplog_encode`/`oplog_decode`), so the browser writes exactly what `cave-sqlite` reads.
+  The shelf keeps each cave as the file's bytes in IndexedDB (not OPFS: it needs no cross-origin isolation and
+  works in every browser and in the Tauri webview; OPFS can be added later behind the same bytes). Save and the
+  cave's folder write the SQLite file; sending a cave with scans writes the package as a zip (`<name>.cavecad` plus
+  `scans/` and `surface/`). Open reads a SQLite file, a package zip, or an older zip with `cave.json`. Rooms still
+  speak JSON ops; the server is untouched (step 5).
+
 ## Errors and edge cases
 
 - Move to server interrupted: the local copy stays; the next attempt resumes.
