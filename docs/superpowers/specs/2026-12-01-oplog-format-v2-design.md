@@ -37,6 +37,34 @@ storage (section 4) is the biggest open risk and is separate from the format: it
 3. The conversion keeps the v1 bytes until the person confirms (section 7), and a v2 app can write a v1 copy for a
    device not yet updated (`Save a copy for older versions`), for one release cycle.
 
+## 0a. Owner decisions and what was built (2026-12-01, added when v2 was implemented)
+
+The owner answered the open questions: **Q1** every person has their own backend UUID (a signed-in member's is their account id;
+a guest gets one on the device and keeps it), and names travel in the file; **Q2** all existing data was testing and may be
+removed; **Q3** yes, a failed integrity check warns and the person decides; **Q4** v2 ships first (the browser safety fixes in
+section 4 follow as their own release); **Q5** signed-in name or "Guest", and a guest's typed name is **kept with the guest's UUID** and linked to the
+account once the guest is invited (`users.guest_name`, `users.member_id`, never overwritten); **Q6** no old generator version
+needs to stay reproducible, because every map made so far is test data (5.7 starts pinning from v2).
+
+Consequences, all implemented in this release:
+- **No v1 upgrade, downgrade copy, `id@v1` copy or v1 museum.** A v1 file is refused with "made by an earlier test version of
+  CaveCAD and cannot be opened" (and its shelf record can be removed). Sections 7 "Upgrade" and the plan's A8 are not built; the
+  museum starts at `v2`.
+- **One stamp is one op.** The semantic key is `(actor, clock)`, not `(actor, clock, kind, target_id, field)` as drafted:
+  property tests showed that a create and a remove under one stamp both passed the finer key and made the cave depend on arrival
+  order. The engine ticks once per action, so a stamp names one op; all four sample caves satisfy it (tested). A second op under a
+  held stamp is a repeat (same hash) or a clash (quarantine).
+- **`op_hash` has no unique index.** The stamp key already decides repeat versus clash, and a second index on 32 random bytes cost
+  about 40% of the file. Hash lookup for sync comes from the bucket tables (5.2), later.
+- **Size.** Pitfall Cave is about 135 KB at rest with hashes and transactions (v1: 78 KB; the old JSON ops: 207 KB). The hashes
+  (32 random bytes per op) do not compress; this is the price of D2.
+- **The browser keeps the whole file as an image.** The engine journals every op applied to the open cave (`Document::journal`),
+  attaches each to its transaction (one undo step per panel, with its edit group and the transaction it undoes) and hands the app
+  the file's tables as JSON (`file_image`); the web app only moves that image in and out of SQL (`cavedb.ts`). Native `cave-sqlite`
+  implements the same `OpStore`. The shelf stores the container bytes; opening reads them back (`sync_load_image`).
+- **Not yet built from this spec:** labels beyond `undo`/`redo` (the UI does not name actions yet), "Check file" UI,
+  guest-name entry UI (`setGuestName` exists), and all of "soon" and "later". Browser storage stage B1 (section 4) is the next release.
+
 ## 1. Where v1 stands (facts read from the code, 2026-12-01)
 
 - `crates/cave-oplog` (wasm32-safe core): `OpRow {actor, clock, kind, field, target_id, payload}`, `OpStore` trait,
@@ -118,7 +146,7 @@ still one op. The loader keeps the richer txn.
 
 ### D2. Content-addressed ops and checkpoints
 
-**Decision.** Each op row has `op_hash BLOB(32) UNIQUE`: SHA-256 of the *canonical encoding* below. The hash identifies the
+**Decision.** Each op row has `op_hash BLOB(32)` (not uniquely indexed, see 0a): SHA-256 of the *canonical encoding* below. The hash identifies the
 op everywhere (sync, dedupe, "do I already have this"). A second unique key, the semantic key
 `(actor, clock, kind, target_id, field)`, stays: it makes two different payloads under one stamp impossible to apply
 (an equivocation, a bug or tampering). On such a collision the second op is **not applied** and goes to a `quarantine`

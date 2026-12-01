@@ -13,6 +13,7 @@ import { idbPages } from './local-pages-idb';
 import { caveKeyOf, forgetRoot } from './local-pages';
 import { adopt, ownerForNew, visibleTo } from './shelf-owner';
 import { pack, unpack } from './cavefile';
+import { refreshIdentity } from './identity';
 
 export interface ShelfRecord {
   id: string;
@@ -221,21 +222,35 @@ async function put(rec: ShelfRecord, dxf: string | Uint8Array | null) {
 /** True for a cave kept in CaveCAD's own format (JSON ops); older records are DXF text. */
 export const isNative = (text: string): boolean => text.trimStart().startsWith('[');
 
-export async function dxfOf(id: string): Promise<string | null> {
-  if (!shelf.records.some((r) => r.id === id)) return null; // only a cave on this person's shelf
+/** The kept file's bytes (the cave file), or null; only for a cave on this person's shelf. */
+export async function keptBytes(id: string): Promise<Uint8Array | null> {
+  if (!shelf.records.some((r) => r.id === id)) return null;
   try {
     const d = await db();
-    const kept = await new Promise<string | Uint8Array | null>((resolve) => {
+    const kept = await new Promise<unknown>((resolve) => {
       const r = d.transaction('dxf').objectStore('dxf').get(id);
-      r.onsuccess = () => resolve((r.result as string | Uint8Array | undefined) ?? null);
+      r.onsuccess = () => resolve(r.result ?? null);
       r.onerror = () => resolve(null);
     });
-    if (kept === null || typeof kept === 'string') return kept; // a cave kept as text by an older version
-    const bundle = await unpack(kept); // a cave file: its operations, as the engine takes them
-    return bundle && !('error' in bundle) ? bundle.cave : null;
+    return kept instanceof Uint8Array ? kept : null; // a cave kept as text by an earlier test version is not read any more
   } catch {
     return null;
   }
+}
+
+/** A kept cave's file tables as the engine takes them (`engine.syncLoadImage`), or why not. */
+export async function imageOf(id: string): Promise<{ image: string } | { error: string } | null> {
+  const bytes = await keptBytes(id);
+  if (!bytes) return null;
+  const bundle = await unpack(bytes);
+  if (!bundle) return { error: 'This kept cave is not a CaveCAD file.' };
+  return 'error' in bundle ? bundle : { image: bundle.image };
+}
+
+/** A kept cave's ops as JSON text (what summaries read), or null. */
+export async function dxfOf(id: string): Promise<string | null> {
+  const r = await imageOf(id);
+  return r && 'image' in r ? engine.imageOps(r.image) : null;
 }
 
 const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `c${Date.now()}${Math.random().toString(36).slice(2)}`);
@@ -278,7 +293,10 @@ export async function storeOpenCave(source = ''): Promise<boolean> {
   const at = engine.revision();
   try {
     // the cave as its own file (the operation log in SQLite): nothing lost on the way in or out
-    await put(rec, await pack({ name: rec.name, app: `cavecad-rs ${engine.version()}`, cave: engine.saveNative(), caveId: roomId || undefined }));
+    refreshIdentity();
+    const image = engine.fileImage(rec.id, rec.name, `cavecad-rs ${engine.version()}`);
+    if (image.startsWith('error:')) throw new Error(image);
+    await put(rec, await pack({ name: rec.name, image }));
     if (home?.kind === 'handle') await putHandle(rec.id, home.handle);
   } catch {
     shelf.problem = 'This browser would not keep the cave (storage is full or blocked). Save a file to be safe.';

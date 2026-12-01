@@ -4,6 +4,8 @@
 
 **Goal:** ship the "decide now" core of the v2 cave file (transactions, content hashes, display metadata, carry-through of unknown data, a museum of golden files, a hardened schema) with a lossless v1 to v2 upgrade, and, independently, the browser-storage safety fixes and the testing SOPs.
 
+**Status (2026-12-01):** Part A is implemented on `feat/oplog-v2` (tasks A8 and the v1 museum were dropped: the owner said all existing data is test data; the museum starts at v2; browser stage B1 and the follow-ons in Part D are not built). Part C: property, fuzz and differential tests exist in `crates/cave-sqlite/tests`.
+
 **Spec:** `docs/superpowers/specs/2026-12-01-oplog-format-v2-design.md` (read it first, including section 9, the self-review, and section 10, the open questions: tasks marked **needs Q#** wait on the owner's answer; each has a proposed default so work can start).
 
 **Architecture:** all rules live in the wasm32-safe core `cave-oplog` (canonical encoding, hashing, row model, upgrade logic, upcasters, verification); `cave-sqlite` is the native store; the browser keeps sqlite-wasm and asks the engine (`cave-wasm` `oplog_*`) for everything that is not plain SQL, so native and browser write the same bytes. No SQLite function is used for hashing (sqlite-wasm has none).

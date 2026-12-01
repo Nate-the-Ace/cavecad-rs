@@ -1,6 +1,7 @@
-// The cave file: an operation log in SQLite (crates/cave-oplog has the layout and the rules, spec
-// docs/superpowers/specs/2026-11-29-free-tier-and-oplog-design.md). SQLite runs here (sqlite-wasm); the rows are
-// made and read by the Rust engine, so the browser and the desktop app write exactly what the native store reads.
+// The cave file: an operation log in SQLite (crates/cave-oplog has the layout and every rule; spec
+// docs/superpowers/specs/2026-12-01-oplog-format-v2-design.md). SQLite runs here (sqlite-wasm); everything that is not plain
+// SQL (hashes, transactions, checks, compression) is the Rust engine's, so the browser and the desktop app write exactly
+// what the native store reads. This file only moves the engine's "image" (the file's tables as JSON) in and out of SQL.
 //
 // Kept free of the engine and of the browser so it runs under node for tests: the app hands in the codec
 // (cavedb-browser.ts) and the SQLite loader.
@@ -9,14 +10,11 @@ import type sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 
 export type Sqlite3 = Awaited<ReturnType<typeof sqlite3InitModule>>;
 
-/** What the Rust engine does with rows (cave-wasm `oplog_*`). Ops are JSON text as `syncSnapshot` gives. */
+/** What the Rust engine provides to the file (cave-wasm `oplog_*`). */
 export interface Codec {
+  /** The schema SQL (every table, the pragmas, the triggers). */
   schema(): string;
   formatVersion(): number;
-  /** Ops as a JSON array of `[actor, clock, kind, field, target_id, payload]` (actor and clock as text); `error: ...` on failure. */
-  encode(ops: string): string;
-  /** The reverse; `error: ...` on failure. */
-  decode(rows: string): string;
   /** A SQLite database as the compressed `.cavecad` container. */
   pack(sqlite: Uint8Array): Uint8Array;
   /** The database inside a `.cavecad` (container or bare); throws with the reason when damaged or too new. */
@@ -27,7 +25,7 @@ let codec: Codec | null = null;
 let loader: (() => Promise<Sqlite3>) | null = null;
 let loaded: Promise<Sqlite3> | null = null;
 
-/** Where the app says how rows are made (the engine) and where SQLite comes from. */
+/** Where the app says how the file is packed (the engine) and where SQLite comes from. */
 export function setCaveDb(c: Codec, load: () => Promise<Sqlite3>): void {
   codec = c;
   loader = load;
@@ -51,42 +49,53 @@ export function isCaveFile(bytes: Uint8Array): boolean {
   return startsWith(bytes, 'CAVECAD\0') || startsWith(bytes, 'SQLite format 3\0');
 }
 
-/** actor and clock are u64 in the engine, kept as the same bits in SQLite's signed integer. */
-const toSigned = (u: string): string => BigInt.asIntN(64, BigInt(u)).toString();
-const toUnsigned = (s: string): string => BigInt.asUintN(64, BigInt(s)).toString();
+/** u64 values arrive as text and are kept as the same bits in SQLite's signed integer. */
+const sg = (u: string | null): string | null => (u === null ? null : BigInt.asIntN(64, BigInt(u)).toString());
+const us = (s: string | null): string | null => (s === null ? null : BigInt.asUintN(64, BigInt(s)).toString());
+const unhex = (h: string): Uint8Array => Uint8Array.from(h.match(/../g) ?? [], (b) => parseInt(b, 16));
+const hex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 
-export interface FileMeta {
-  /** The cave's own id (the same in every copy of the cave). */
-  caveId: string;
-  name: string;
-  /** The app version that wrote it (the generator rules). */
-  generator: string;
+type Row = (string | number | null)[];
+interface Image {
+  meta: Record<string, string>;
+  users: Row[];
+  actors: Row[];
+  txns: Row[];
+  ops: Row[];
+  checkpoints: Row[];
+  quarantine: Row[];
+  snapshot: (string | number)[] | null;
+  head: number;
 }
 
-/** The bytes of a cave file holding `ops` (JSON text) and these settings. */
-export async function writeCaveDb(meta: FileMeta, ops: string): Promise<Uint8Array> {
+/** The bytes of a cave file holding this image (the engine's `fileImage`). */
+export async function writeCaveDb(imageJson: string): Promise<Uint8Array> {
   const s = await sqlite();
   const c = codec!;
-  const rows = c.encode(ops);
-  if (rows.startsWith('error:')) throw new Error(rows.replace(/^error: /, ''));
-  const list = JSON.parse(rows) as [string, string, string, string, string, string][];
+  const img = JSON.parse(imageJson) as Image;
   const db = new s.oo1.DB(':memory:');
   try {
     db.exec(c.schema());
     db.exec('BEGIN');
-    for (const [k, v] of [['format_version', String(c.formatVersion())], ['cave_id', meta.caveId], ['name', meta.name], ['generator', meta.generator]]) {
-      db.exec({ sql: 'INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', bind: [k, v] });
-    }
-    const st = db.prepare('INSERT OR IGNORE INTO cave_ops (cave_id, n, actor, clock, kind, field, target_id, payload) VALUES (?,?,?,?,?,?,?,?)');
-    try {
-      let n = 0;
-      for (const [actor, clock, kind, field, target, payload] of list) {
-        n++;
-        st.bind([meta.caveId, n, toSigned(actor), toSigned(clock), kind, field, target, payload]).stepReset();
+    const run = (sql: string, rows: Row[], map: (r: Row) => unknown[]) => {
+      if (!rows.length) return;
+      const st = db.prepare(sql);
+      try {
+        for (const r of rows) st.bind(map(r) as never).stepReset();
+      } finally {
+        st.finalize();
       }
-    } finally {
-      st.finalize();
-    }
+    };
+    for (const [k, v] of Object.entries(img.meta)) db.exec({ sql: 'INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', bind: [k, v] });
+    run('INSERT INTO users (user_id, kind, name, guest_name, member_id) VALUES (?,?,?,?,?)', img.users, (r) => r);
+    run('INSERT INTO actors (actor, user_id, name, device, first_seen, seen_at) VALUES (?,?,?,?,?,?)', img.actors, (r) => [sg(r[0] as string), r[1], r[2], r[3], r[4], r[5]]);
+    run('INSERT INTO txns (actor, txn, label, detail, scope, grp, undoes_actor, undoes_txn, n_ops, recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?)', img.txns, (r) => [sg(r[0] as string), sg(r[1] as string), r[2], r[3], r[4], sg(r[5] as string | null), sg(r[6] as string | null), sg(r[7] as string | null), r[8], r[9]]);
+    run('INSERT INTO cave_ops (n, actor, clock, txn, kind, field, target_id, pv, payload, op_hash, recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)', img.ops, (r) => [r[0], sg(r[1] as string), sg(r[2] as string), sg(r[3] as string), r[4], r[5], r[6], r[7], r[8], unhex(r[9] as string), r[10]]);
+    run('INSERT INTO checkpoints (up_to_n, op_count, set_hash, created_at) VALUES (?,?,?,?)', img.checkpoints, (r) => [r[0], r[1], unhex(r[2] as string), r[3]]);
+    run('INSERT INTO quarantine (reason, raw) VALUES (?,?)', img.quarantine, (r) => r);
+    if (img.snapshot) db.exec({ sql: 'INSERT INTO cave_snapshot (id, up_to, payload, pruned_count, pruned_set_hash) VALUES (1,?,?,?,?)', bind: [img.snapshot[0], img.snapshot[1], img.snapshot[2], unhex(img.snapshot[3] as string)] });
+    // the numbering never goes back: a pruned row's number is not reused
+    if (img.head > 0) db.exec({ sql: "INSERT OR REPLACE INTO sqlite_sequence (name, seq) VALUES ('cave_ops', ?)", bind: [Math.max(img.head, ...img.ops.map((r) => Number(r[0])), 0)] });
     db.exec('COMMIT');
     return c.pack(s.capi.sqlite3_js_db_export(db));
   } finally {
@@ -94,8 +103,8 @@ export async function writeCaveDb(meta: FileMeta, ops: string): Promise<Uint8Arr
   }
 }
 
-/** Reads a cave file (compressed or bare): its ops (JSON text) and settings, or why not. */
-export async function readCaveDb(bytes: Uint8Array): Promise<{ ops: string; meta: FileMeta } | { error: string }> {
+/** Reads a cave file (compressed or bare): its tables as the engine's image JSON, plus its name, or why not. */
+export async function readCaveDb(bytes: Uint8Array): Promise<{ image: string; name: string } | { error: string }> {
   const s = await sqlite();
   const c = codec!;
   let plain: Uint8Array;
@@ -106,30 +115,53 @@ export async function readCaveDb(bytes: Uint8Array): Promise<{ ops: string; meta
   }
   const db = new s.oo1.DB(':memory:');
   try {
+    return await readTables(s, db, plain);
+  } catch (e) {
+    return { error: `This is not a readable CaveCAD file (${e instanceof Error ? e.message : String(e)}).` };
+  } finally {
+    db.close();
+  }
+}
+
+async function readTables(s: Sqlite3, db: InstanceType<Sqlite3['oo1']['DB']>, plain: Uint8Array): Promise<{ image: string; name: string } | { error: string }> {
+  {
     const p = s.wasm.allocFromTypedArray(plain);
     const rc = s.capi.sqlite3_deserialize(db.pointer!, 'main', p, plain.length, plain.length, s.capi.SQLITE_DESERIALIZE_FREEONCLOSE | s.capi.SQLITE_DESERIALIZE_RESIZEABLE);
     if (rc !== 0) return { error: 'This is not a CaveCAD file.' };
-    let m: Record<string, string>;
+    const all = (sql: string): Row[] => {
+      try {
+        return db.selectArrays(sql) as Row[];
+      } catch {
+        return [];
+      }
+    };
+    let meta: Record<string, string>;
     try {
-      m = Object.fromEntries(db.selectArrays('SELECT key, value FROM meta') as [string, string][]);
+      meta = Object.fromEntries(db.selectArrays('SELECT key, value FROM meta') as [string, string][]);
     } catch {
       return { error: 'This is not a CaveCAD file.' };
     }
-    const found = Number(m.format_version);
-    if (!Number.isFinite(found) || !m.cave_id) return { error: 'This is not a CaveCAD file.' };
-    if (found > c.formatVersion()) return { error: 'This file was saved by a newer CaveCAD. Update the app to open it.' };
-    // the snapshot cache (if the writer made one) is folded state; rows after it are replayed on top
-    const snap = db.selectArray('SELECT up_to, payload FROM cave_snapshot WHERE cave_id = ?', [m.cave_id]) as [number, string] | undefined;
-    const rows = db.selectArrays('SELECT CAST(actor AS TEXT), CAST(clock AS TEXT), kind, field, target_id, payload FROM cave_ops WHERE cave_id = ? AND n > ? ORDER BY n', [m.cave_id, snap ? snap[0] : 0]) as [string, string, string, string, string, string][];
-    const decoded = c.decode(JSON.stringify(rows.map(([a, k, ...rest]) => [toUnsigned(a), toUnsigned(k), ...rest])));
-    if (decoded.startsWith('error:')) return { error: decoded.replace(/^error: /, '') };
-    let ops = decoded;
-    if (snap) {
-      const base = JSON.parse(snap[1]) as unknown[];
-      ops = JSON.stringify([...base, ...(JSON.parse(decoded) as unknown[])]);
-    }
-    return { ops, meta: { caveId: m.cave_id, name: m.name ?? '', generator: m.generator ?? '' } };
-  } finally {
-    db.close();
+    if (!(Number(meta.format_version) >= 2)) return { error: 'This cave was made by an earlier test version of CaveCAD and cannot be opened.' };
+    const img: Image = {
+      meta,
+      users: all('SELECT user_id, kind, name, guest_name, member_id FROM users'),
+      actors: all('SELECT CAST(actor AS TEXT), user_id, name, device, first_seen, seen_at FROM actors').map((r) => [us(r[0] as string), ...r.slice(1)]),
+      txns: all('SELECT CAST(actor AS TEXT), CAST(txn AS TEXT), label, detail, scope, CAST(grp AS TEXT), CAST(undoes_actor AS TEXT), CAST(undoes_txn AS TEXT), n_ops, recorded_at FROM txns').map((r) => [us(r[0] as string), us(r[1] as string), r[2], r[3], r[4], us(r[5] as string | null), us(r[6] as string | null), us(r[7] as string | null), r[8], r[9]]),
+      ops: all('SELECT n, CAST(actor AS TEXT), CAST(clock AS TEXT), CAST(txn AS TEXT), kind, field, target_id, pv, payload, op_hash, recorded_at FROM cave_ops ORDER BY n').map((r) => [r[0], us(r[1] as string), us(r[2] as string), us(r[3] as string), r[4], r[5], r[6], r[7], r[8], hex(r[9] as unknown as Uint8Array), r[10]]),
+      checkpoints: all('SELECT up_to_n, op_count, set_hash, created_at FROM checkpoints ORDER BY up_to_n').map((r) => [r[0], r[1], hex(r[2] as unknown as Uint8Array), r[3]]),
+      quarantine: all('SELECT reason, raw FROM quarantine ORDER BY n'),
+      snapshot: ((): (string | number)[] | null => {
+        const r = all('SELECT up_to, payload, pruned_count, pruned_set_hash FROM cave_snapshot WHERE id = 1')[0];
+        return r ? [r[0] as number, r[1] as string, r[2] as number, hex(r[3] as unknown as Uint8Array)] : null;
+      })(),
+      head: ((): number => {
+        try {
+          return Number(db.selectValue("SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'cave_ops'), 0)") ?? 0);
+        } catch {
+          return 0; // no row has ever been numbered
+        }
+      })(),
+    };
+    return { image: JSON.stringify(img), name: meta.name ?? '' };
   }
 }

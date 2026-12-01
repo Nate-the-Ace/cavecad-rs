@@ -146,11 +146,14 @@ fn bad(row: &OpRow, why: impl std::fmt::Display) -> OplogError {
     OplogError::Decode(format!("op {} of {}: {why}", row.clock, row.target_id))
 }
 
+/// `(kind, field, from_pv, upgrade)`: one step of an upcaster chain.
+type Step = (String, String, u32, fn(&str) -> Result<String, OplogError>);
+
 /// Payload upgraders: `(kind, field, from_pv, upgrade)` turns a payload written at `from_pv` into the next shape.
 /// The result is used in memory; the stored row and its hash stay as written.
 #[derive(Default)]
 pub struct Upcasters {
-    steps: Vec<(String, String, u32, fn(&str) -> Result<String, OplogError>)>,
+    steps: Vec<Step>,
 }
 
 impl Upcasters {

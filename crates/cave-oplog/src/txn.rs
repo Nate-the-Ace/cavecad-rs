@@ -235,7 +235,7 @@ mod tests {
         let a = t(1, 1, None);
         let undo = t(1, 5, Some((1, 1)));
         let redo = t(1, 9, Some((1, 5)));
-        assert!(effective(&[a.clone()], (1, 1)));
+        assert!(effective(std::slice::from_ref(&a), (1, 1)));
         assert!(!effective(&[a.clone(), undo.clone()], (1, 1)), "undone");
         assert!(effective(&[a, undo, redo], (1, 1)), "redone");
     }

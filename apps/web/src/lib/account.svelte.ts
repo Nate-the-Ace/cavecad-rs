@@ -6,10 +6,14 @@ import { untrack } from 'svelte';
 import { accountApi, arrivalPhase, autoSignIn, offlinePhase, passMember, phasePending, signInRanOut, singleFlight, type AccountApi, type Drive, type Member, type NotInvitedReason } from './account-api';
 import { verifyPass } from './pass';
 import { me } from './me.svelte';
+import { setMemberSource } from './identity';
 import { setAccountLock } from './readonly';
 import { desktopBearer, finishDesktopSignIn, refreshDesktop, signOutDesktop, startDesktopSignIn } from './desktop-signin';
 import { flush } from './shelf.svelte';
 import { isDesktop } from './desktop';
+
+// the cave file's history says who edited: the signed-in member's account id and name
+setMemberSource(() => account.member);
 
 export type Phase = 'loading' | 'ready' | 'welcome' | 'notice' | 'not-invited' | 'removed' | 'anonymous' | 'offline' | 'offline-expired';
 
