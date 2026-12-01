@@ -4,7 +4,7 @@ import { engine } from './engine';
 import { cave, changed, filter, markSaved } from './cave.svelte';
 import { DEMOS } from './demos';
 import { confirmDiscard, forgetFile } from './files';
-import { dxfOf, flush, homeOf, isNative, shelf, storeOpenCave } from './shelf.svelte';
+import { flush, homeOf, imageOf, shelf, storeOpenCave } from './shelf.svelte';
 import { folder, openScans, readHome, reachable, setHome, type Home } from './cavefolder.svelte';
 import { EXT, unpack } from './cavefile';
 import { adoptBundled, clearScans } from './scans.svelte';
@@ -88,19 +88,27 @@ export async function openKept(id: string): Promise<string | null> {
   } else if (rec?.home) {
     engine.log('warn', 'file', `This cave's folder was not found (${rec.home.label}). Opened the copy this browser keeps; nothing is written to the folder until it is found again.`);
   }
-  const text = await dxfOf(id);
-  if (!text) return 'That cave is not on this shelf any more.';
-  if (isNative(text)) {
-    const r = engine.syncLoad(text);
-    if (r !== 'ok') return r.replace(/^error: /, '');
-  } else {
-    const r = engine.openDxf(text); // a cave kept by an older version
-    if (!r.ok) return r.message;
-  }
+  const kept = await imageOf(id);
+  if (!kept) return 'That cave is not on this shelf any more.';
+  if ('error' in kept) return kept.error;
+  const opened = loadImage(kept.image);
+  if (typeof opened === 'string') return opened;
   shelf.currentId = id;
   landed(rec?.name ?? engine.shelfSummary()?.name ?? 'Cave');
   if (rec?.home) folder.problem = `This cave's folder was not found (${rec.home.label}), so changes are kept in this browser only. Find it from the Cave Shelf.`;
   markSaved();
+  return null;
+}
+
+/**
+ * Opens a cave file's tables on screen. A sentence when it could not; otherwise null, after saying (in the console) what the
+ * file asked to be told: changes from a newer CaveCAD that are not shown, and a file that may only be read here.
+ */
+function loadImage(image: string): string | null {
+  const r = engine.syncLoadImage(image);
+  if (!r.ok) return r.error;
+  for (const w of r.warnings) engine.log('warn', 'file', w);
+  if (r.readOnly) engine.log('warn', 'file', `This cave is read-only here: ${r.readOnly}.`);
   return null;
 }
 
@@ -114,8 +122,8 @@ async function openFileAt(home: Home): Promise<string | { path: string; file: Fi
   }
   if (!bundle) return `${home.file} in ${home.label} is not a CaveCAD file.`;
   if ('error' in bundle) return bundle.error;
-  const r = engine.syncLoad(bundle.cave);
-  if (r !== 'ok') return r.replace(/^error: /, '');
+  const opened = loadImage(bundle.image);
+  if (typeof opened === 'string') return opened;
   return bundle.scans.map((sc) => ({ path: sc.path, file: new File([sc.data as BlobPart], sc.path.slice(sc.path.lastIndexOf('/') + 1), { type: typeOf(sc.path) }) }));
 }
 

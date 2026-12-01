@@ -11,6 +11,7 @@ import { setHomeWriter, shelf as shelfState, storeOpenCave } from './shelf.svelt
 import { canMakeFolders, choosePlace, currentHome, exportPlace, folder, look, make, openScans, readHome, revealHome, setHome, writeHome, type Home } from './cavefolder.svelte';
 import { EXT, pack, unpack, type SurfaceParts } from './cavefile';
 import { isCaveFile } from './cavedb';
+import { refreshIdentity } from './identity';
 import { unzip } from './unzip';
 import { zip } from './zip';
 import { deliverFile, isIOS } from './deliver-file';
@@ -202,7 +203,11 @@ export function setSurfaceAdopter(fn: (p: SurfaceParts) => Promise<void>): void 
 
 /** The bytes of the open cave as a CaveCAD file, with its scans when asked. */
 export async function caveBytes(withScans: boolean, withSurface = true): Promise<Uint8Array> {
-  return pack({ name: cave.name || stem(cave.fileName), app: `cavecad-rs ${engine.version()}`, cave: engine.syncSnapshot(), caveId: engine.roomId() || undefined, scans: withScans ? await usedScans() : [], surface: withSurface ? await surfaceParts() : null });
+  refreshIdentity();
+  const name = cave.name || stem(cave.fileName);
+  const image = engine.fileImage(engine.roomId() || name, name, `cavecad-rs ${engine.version()}`);
+  if (image.startsWith('error:')) throw new Error(image.replace(/^error: /, ''));
+  return pack({ name, image, scans: withScans ? await usedScans() : [], surface: withSurface ? await surfaceParts() : null });
 }
 
 // Every time the shelf keeps the open cave, a cave with a folder is written there as well.
@@ -280,9 +285,13 @@ async function openPicked(picked: { bytes: Uint8Array; name: string; handle: Han
     }
     if (!bundle) return { ok: false, message: `${picked.name} is not a CaveCAD file.` };
     if ('error' in bundle) return { ok: false, message: bundle.error };
-    const r = engine.syncLoad(bundle.cave);
-    ok = r === 'ok';
-    message = ok ? `${bundle.manifest.name}` : r.replace(/^error: /, '');
+    const r = engine.syncLoadImage(bundle.image);
+    ok = r.ok;
+    message = r.ok ? `${bundle.manifest.name}` : r.error;
+    if (r.ok) {
+      for (const w of r.warnings) engine.log('warn', 'file', w);
+      if (r.readOnly) engine.log('warn', 'file', `This cave is read-only here: ${r.readOnly}.`);
+    }
     native = true;
     bundled = bundle.scans;
     bundledSurface = bundle.surface;

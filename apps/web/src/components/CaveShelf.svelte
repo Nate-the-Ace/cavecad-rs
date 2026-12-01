@@ -19,7 +19,7 @@
   import { openAtTrip, newTripOn, newTripOnSample, openKept, openSample, startTripAt } from '../lib/caves';
   import { deleteEverywhere, leaveShared, openServerCave, refreshServerCaves, serverCaves, type OtherCave } from '../lib/server-caves.svelte';
   import { account } from '../lib/account.svelte';
-  import { dxfOf, forgetCave, homeOf, loadShelf, readLastCave, setFavorite, setFavoriteRoom, setRecordHome, setStartup, shelf, summaryOf, type ShelfRecord } from '../lib/shelf.svelte';
+  import { keptBytes, forgetCave, homeOf, loadShelf, readLastCave, setFavorite, setFavoriteRoom, setRecordHome, setStartup, shelf, summaryOf, type ShelfRecord } from '../lib/shelf.svelte';
   import { findFolder, reachable, revealHome } from '../lib/cavefolder.svelte';
   import { folderExistsNative, isDesktop } from '../lib/desktop';
   import { formatLength } from '../lib/units';
@@ -208,13 +208,13 @@
   }
 
   async function download(id: string) {
-    const text = await dxfOf(id);
+    const bytes = await keptBytes(id);
     const rec = shelf.records.find((r) => r.id === id);
-    if (!text || !rec) return;
-    const url = URL.createObjectURL(new Blob([text], { type: 'application/dxf' }));
+    if (!bytes || !rec) return;
+    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/octet-stream' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${rec.name}.dxf`;
+    a.download = `${rec.name}.cavecad`;
     a.click();
     URL.revokeObjectURL(url);
   }
