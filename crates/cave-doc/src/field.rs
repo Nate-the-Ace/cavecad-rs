@@ -24,6 +24,9 @@ pub enum Kind {
     /// A scanned page the team keeps track of (which pages have been dealt with). Its id comes from
     /// its path, so two people marking the same page write to the same entity and agree.
     Scan,
+    /// The outline a scan is trimmed to on a trip in a view. An object of its own with a stable id, so it can be selected,
+    /// annotated and moved on its own. Its id comes from trip, view and path, so two people trimming the same page agree.
+    ScanTrim,
     /// A pattern the caver authored: a motif, a linetype or a fill. Its id comes from its kind and name, so two people saving the same
     /// pattern write to the same entity and agree.
     Pattern,
@@ -131,9 +134,6 @@ pub enum Field {
     /// How each linked scan is placed under the map: scan path to `mode;px,py,station;...` (see
     /// `cave-scans`). The anchors are kept, never the resulting transform, so a scan follows the survey.
     TripScanAlign,
-    /// The outline each linked scan is trimmed to: scan path to `px,py;px,py;...` (pixels from the
-    /// scan's top left). Everything outside it is left out of the views. The scan itself is never changed.
-    TripScanTrim,
     /// Walls at the trip's first station (nothing arrives there, so no shot carries them).
     TripStartLeft,
     /// See `TripStartLeft`.
@@ -274,6 +274,15 @@ pub enum Field {
     ScanNote,
     /// The page has been dealt with (typed up, traced). Unmarked means it still needs attention.
     ScanComplete,
+    /// The trip the trim belongs to.
+    ScanTrimTrip,
+    /// The view the trim applies in (`map`, `profile:<run>`, `section:<station>`).
+    ScanTrimView,
+    /// The scan (or sketch piece) the trim is of, as a path relative to the scans folder.
+    ScanTrimPath,
+    /// The outline: `px,py;px,py;...` in pixels from the scan's top left, three or more points. Everything outside it is
+    /// left out of the views. The scan itself is never changed.
+    ScanTrimOutline,
     /// What the pattern is: `motif`, `line` or `fill`.
     PatternKind,
     /// The pattern's name, as people see it.
@@ -320,7 +329,7 @@ impl Field {
             TripTapeMode => (K::Trip, V::Text),
             TripOrder => (K::Trip, V::Number),
             TripCaveName | TripInstruments | TripStartNote | TripScans => (K::Trip, V::Text),
-            TripScanAlign | TripScanTrim => (K::Trip, V::Map),
+            TripScanAlign => (K::Trip, V::Map),
             TripStartLeft | TripStartRight | TripStartUp | TripStartDown => (K::Trip, V::Number),
             TripStartLeftOpen | TripStartRightOpen | TripStartUpOpen | TripStartDownOpen => {
                 (K::Trip, V::Flag)
@@ -378,6 +387,8 @@ impl Field {
             SymbolTags => (K::Symbol, V::Map),
             ScanPath | ScanNote => (K::Scan, V::Text),
             ScanComplete => (K::Scan, V::Flag),
+            ScanTrimTrip => (K::ScanTrim, V::Ref),
+            ScanTrimView | ScanTrimPath | ScanTrimOutline => (K::ScanTrim, V::Text),
             SettingKey | SettingValue => (K::Setting, V::Text),
             PatternKind | PatternName | PatternDef => (K::Pattern, V::Text),
             TextTrip => (K::Text, V::Ref),

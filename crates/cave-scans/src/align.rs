@@ -509,8 +509,9 @@ pub fn rubber(pairs: &[Pair]) -> Option<Tps> {
             if r != col {
                 let f = a[r][col] / a[col][col];
                 if f != 0.0 {
-                    for c in col..m + 2 {
-                        a[r][c] -= f * a[col][c];
+                    let pivot_row = a[col].clone();
+                    for (x, p) in a[r][col..m + 2].iter_mut().zip(&pivot_row[col..m + 2]) {
+                        *x -= f * p;
                     }
                 }
             }

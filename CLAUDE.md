@@ -40,7 +40,7 @@ the index useful; `missing_docs` is a warning for that reason.
 Toolchain: use rustup's, not Homebrew's `rustc` (no wasm32 target). Put it first on PATH:
 `export PATH=/opt/homebrew/opt/rustup/bin:$PATH`. Local browser-build check:
 
-    cargo build --target wasm32-unknown-unknown -p cave-id -p cave-store -p cave-log -p cave-geom -p cave-doc -p cave-survey -p cave-notebook -p cave-scans -p cave-pattern -p cave-snap -p cave-geo
+    cargo build --target wasm32-unknown-unknown -p cave-id -p cave-store -p cave-log -p cave-geom -p cave-doc -p cave-survey -p cave-notebook -p cave-scans -p cave-pattern -p cave-snap -p cave-geo -p cave-oplog
 
 ## Web app (apps/web)
 
@@ -76,6 +76,10 @@ The QCAD-era app already solved the survey math. Port from `~/Documents/github/c
 ## CI is switched off
 
 The `ci` workflow is disabled on GitHub (Nathan's call, 2026-10-11: webapp-forward, no more failure emails). The file stays in `.github/workflows/ci.yml`; re-enable with `gh workflow enable ci`. Until then the checks are run by hand before every commit: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, the wasm32 build line above, `python3 tools/make_code_index.py --check`, and `npx svelte-check` in `apps/web`.
+
+## The cave file (op log in SQLite)
+
+A `.cavecad` is a SQLite database of the cave's operations (`crates/cave-oplog` core, `crates/cave-sqlite` native, spec `docs/superpowers/specs/2026-11-29-free-tier-and-oplog-design.md`). Scans, symbols and imagery are files in the package folder, referenced by entries, never stored in it. The web app reads and writes it with sqlite-wasm (`apps/web/src/lib/cavedb.ts`, `cavefile.ts`; rows are made by the engine, `oplog_*` in `cave-wasm`); the shelf keeps the file bytes in IndexedDB. A new kind of authored object is an entity with a stable id and its settings are `set` ops: the file needs no change.
 
 ## In-cave survey and sketchpad
 
