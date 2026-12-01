@@ -302,6 +302,36 @@ Notes:
   fsync, rename" on desktop (the desktop `files.rs` already does temp + rename; add fsync).
 - `PRAGMA trusted_schema=OFF` and `PRAGMA ignore_check_constraints=OFF` are set explicitly on open.
 
+## 3a. LiDAR from CaveCAD Capture (attachments, like images)
+
+Owner (2026-12-01): LiDAR attaches to stations the way image attachments do. So a Capture shot (a `.cvcap` file; the server already
+keeps them per cave, `apps/server/CAPTURES.md`) is **a reference, not bytes**:
+
+- **The file** sits in the package's `lidar/` folder (already in `cave-folder`) as `lidar/<shot id>.cvcap`. Never inside the
+  cave file. `asset_checks` records its size and SHA-256 when attached, and a missing or changed file is a status
+  (`check_asset`), not a broken cave: the entry stays and the map shows a placeholder, exactly as for a scan page.
+- **The entry** is `Kind::LidarShot`, with an id from the shot's own id (`Id::from_name("lidar-shot|<shot id>")`), so two devices
+  that attach the same shot write to one object and agree (tested). Fields: `LidarShotId`, `LidarPath`, `LidarSha`, `LidarSize`,
+  `LidarStation` (a `Ref` to the station), `LidarHeaderStation`, `LidarStationLabel`, `LidarCapturedAt`, `LidarDevice`,
+  `LidarPose` (`x y z rotation scale`, like a scan's placement).
+- **Attaching to the correct station.** Capture's header carries `station_id` (the station's id as CaveCAD gave it) and
+  `station_label`. `cave_lidar::resolve` matches by **id first**; the label is only a fallback and only when it matches exactly
+  one station (labels are display text, CLAUDE.md). A label that matches several stations, or none, leaves the shot waiting
+  (`LidarStation` empty): it is kept, listed as unplaced, and a person places it with one `set`. Stations are named by id, so
+  renaming one keeps its shots, and removing one leaves its shots waiting instead of floating (`unplaced`). Several shots can
+  sit at one station.
+- **Re-attaching.** Capture re-uploads a shot when it is placed on a station (new file, same shot id). Attaching again updates
+  the file's identity, and moves the shot only when the header now names a different station than it did last time
+  (`LidarHeaderStation`); a station a person chose here is not undone by an unrelated re-attach.
+- **In the log.** One attach is one transaction (`label = attach-lidar`, `detail` = the shot id), so it undoes and reverts as one
+  action; placing is `place-lidar`. Nothing of the shot's point data is ever in the file (checked: every row stays small).
+- **Built**: `crates/cave-lidar` (header parsing, resolution, attach, place, pose, removal, `shots_at`, `unplaced`), the kind and
+  fields in `cave-doc`, tests in `crates/cave-lidar` and `crates/cave-sqlite/tests/lidar.rs` (through the file, compressed, with the
+  package store). **Not built**: reading the `.cvcap` header from the file's bytes (the server already does; the web app will pass the header JSON
+  in), the Cave Shelf / Scans-panel UI for LiDAR, fetching shots from the server into `lidar/`, and the pose keys beyond those named
+  (Capture's own spec decides what a shot needs to be placed; they go in `LidarPose` without a file change).
+
+
 ## 4. Browser storage (the biggest open risk)
 
 ### What v1 does today

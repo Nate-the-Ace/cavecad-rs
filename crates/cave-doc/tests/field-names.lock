@@ -90,3 +90,13 @@ TextBody Text Text
 TextAt Text Point
 TextHeight Text Number
 TextRotation Text Number
+LidarShotId LidarShot Text
+LidarPath LidarShot Text
+LidarSha LidarShot Text
+LidarSize LidarShot Number
+LidarStation LidarShot Ref
+LidarHeaderStation LidarShot Text
+LidarStationLabel LidarShot Text
+LidarCapturedAt LidarShot Number
+LidarDevice LidarShot Text
+LidarPose LidarShot Map
