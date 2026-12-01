@@ -9,6 +9,8 @@
 :root { --ribbon-h: 98px; --ribbon-name: 20px; --ribbon-body: 59px; }
 * { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; background: var(--bg); }
+/* No rubber-band: scrolling over the app must never drag the whole window (the desktop app's WebKit view bounces the page otherwise). Panels scroll themselves. */
+html, body { overscroll-behavior: none; }
 button { font: inherit; color: inherit; }
 .dv-actions { display: flex; align-items: center; height: 100%; gap: 2px; padding-right: 6px; }
 .dv-actions button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; background: none; border: 0; border-radius: 6px; color: var(--muted); cursor: pointer; }

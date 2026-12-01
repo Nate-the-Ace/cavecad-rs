@@ -3,7 +3,7 @@
   import { COLORS, me, rename, setColor } from '../lib/me.svelte';
   import { landing, finishLanding } from '../lib/landing.svelte';
   import { consent } from '../lib/consent.svelte';
-  import { account } from '../lib/account.svelte';
+  import { account, startSignIn } from '../lib/account.svelte';
   import { shelf } from '../lib/shelf.svelte';
   import { requestInviteUi } from '../lib/request-invite.svelte';
   import { apply, choose, load } from '../lib/theme';
@@ -30,9 +30,8 @@
     finishLanding();
     shelf.open = true; // the tutorial begins at the cave shelf; App.svelte starts it (the one auto-start rule)
   }
-  const signIn = () => {
-    location.href = '/signin';
-  };
+  // the web goes to /signin; the desktop app opens its own browser sign-in (navigating its window to /signin would strand it)
+  const signIn = () => void startSignIn();
   function requestInvite() {
     apply(saved); // a preview of a colour is not kept
     finishLanding();
