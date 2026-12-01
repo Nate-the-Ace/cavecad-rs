@@ -16,7 +16,7 @@ pub use align::{
 };
 pub use hidden::{HIDDEN_KEY, hidden, hidden_id, is_hidden, set_hidden};
 pub use look::{LOOK_MARK, Look, MIN_OPACITY, look, set_look};
-pub use marks::{MAX_MARKS, completed, scan_id, set_complete};
+pub use marks::{MAX_MARKS, MAX_NOTE, completed, note, scan_id, set_complete, set_note};
 pub use trim::{Outline, set_trim, simplify, trim, trim_id};
 
 /// Marks a second, third... sketch on one page: `<path>|#<n>`. The first sketch is the plain path.

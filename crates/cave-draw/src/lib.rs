@@ -442,6 +442,45 @@ pub fn set_stroke_text(doc: &Document, id: Id, text: &str) -> Result<Vec<Action>
     }])
 }
 
+/// Actions that set the caver's note on a drawn line or area (empty clears it). Stored apart from the stroke's drawn words.
+pub fn set_stroke_note(doc: &Document, id: Id, text: &str) -> Result<Vec<Action>, DrawError> {
+    drawn_in(doc, id).ok_or(DrawError::NoStations)?;
+    let text: String = text.trim().chars().take(MAX_TEXT).collect();
+    if doc
+        .entity(id)
+        .is_some_and(|e| e.text(Field::FeatureNote) == text)
+    {
+        return Ok(Vec::new());
+    }
+    Ok(vec![Action::Set {
+        id,
+        field: Field::FeatureNote,
+        value: Value::Text(text),
+    }])
+}
+
+/// Actions that set the team's own note on a station (empty clears it): the note for a station that has no survey note
+/// to write on. Nothing is written when unchanged.
+pub fn set_station_team_note(
+    doc: &Document,
+    station: Id,
+    text: &str,
+) -> Result<Vec<Action>, DrawError> {
+    let e = doc
+        .entity(station)
+        .filter(|e| e.kind() == Kind::Station)
+        .ok_or(DrawError::NoStations)?;
+    let text: String = text.trim().chars().take(MAX_TEXT).collect();
+    if e.text(Field::StationTeamNote) == text {
+        return Ok(Vec::new());
+    }
+    Ok(vec![Action::Set {
+        id: station,
+        field: Field::StationTeamNote,
+        value: Value::Text(text),
+    }])
+}
+
 /// The scale the fills' authored sizes belong to: at 1:500 an area fills exactly as it was authored.
 pub const BASE_SCALE: f64 = 500.0;
 /// The scale a drawing has until it is set.
@@ -989,6 +1028,81 @@ mod tests {
         let nobody = SeqIds::new(99).next_id();
         assert!(
             set_station_mark(&doc, nobody, "open", "", "").is_err(),
+            "not a station"
+        );
+    }
+
+    #[test]
+    fn a_line_and_a_bare_station_take_a_note_that_undoes_and_merges_in_any_order() {
+        let (mut doc, frames, [a, _]) = cave();
+        let (id, actions) = profile_sketch(
+            &doc,
+            &mut SeqIds::new(2),
+            "wall",
+            "A",
+            &stroke()[..2],
+            None,
+            &frames,
+        )
+        .unwrap();
+        doc.edit(actions).unwrap();
+        let mut other = Document::new(ActorId(2));
+        for op in doc.snapshot() {
+            other.apply(&op).unwrap();
+        }
+        let mut history = History::new();
+        let e = doc
+            .edit(set_stroke_note(&doc, id, "  loose rock  ").unwrap())
+            .unwrap();
+        history.record(&e);
+        let e = doc
+            .edit(set_station_team_note(&doc, a, "tag here").unwrap())
+            .unwrap();
+        history.record(&e);
+        assert_eq!(
+            doc.entity(id).unwrap().text(Field::FeatureNote),
+            "loose rock"
+        );
+        assert_eq!(
+            doc.entity(id).unwrap().text(Field::FeatureText),
+            "",
+            "a note is not the label drawn on the map"
+        );
+        assert_eq!(
+            doc.entity(a).unwrap().text(Field::StationTeamNote),
+            "tag here"
+        );
+        assert!(set_stroke_note(&doc, id, "loose rock").unwrap().is_empty());
+        assert!(
+            set_station_team_note(&doc, a, "tag here")
+                .unwrap()
+                .is_empty()
+        );
+        // Another person writes a different note on the same wall; both orders agree.
+        other
+            .edit(set_stroke_note(&other, id, "from them").unwrap())
+            .unwrap();
+        let (mine, theirs) = (doc.snapshot(), other.snapshot());
+        let mut one = Document::new(ActorId(3));
+        let mut two = Document::new(ActorId(4));
+        for op in mine.iter().chain(theirs.iter()) {
+            one.apply(op).unwrap();
+        }
+        for op in theirs.iter().chain(mine.iter()) {
+            two.apply(op).unwrap();
+        }
+        assert_eq!(
+            one.entity(id).unwrap().text(Field::FeatureNote),
+            two.entity(id).unwrap().text(Field::FeatureNote)
+        );
+        history.undo(&mut doc).unwrap();
+        assert_eq!(doc.entity(a).unwrap().text(Field::StationTeamNote), "");
+        history.undo(&mut doc).unwrap();
+        assert_eq!(doc.entity(id).unwrap().text(Field::FeatureNote), "");
+        let nobody = SeqIds::new(99).next_id();
+        assert!(set_stroke_note(&doc, nobody, "x").is_err());
+        assert!(
+            set_station_team_note(&doc, id, "x").is_err(),
             "not a station"
         );
     }

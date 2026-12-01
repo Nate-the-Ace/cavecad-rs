@@ -66,6 +66,8 @@ pub struct StationDetail {
     pub walls: Option<WallsOut>,
     /// The notes written there.
     pub notes: Vec<NoteField>,
+    /// The team's own note on the station (what the Note reads and writes when no survey note is written there).
+    pub team_note: String,
 }
 
 fn label_of(doc: &Document, id: Option<Id>) -> String {
@@ -132,6 +134,7 @@ pub fn station_detail(doc: &Document, use_adjustment: bool, station: Id) -> Opti
         benchmark: e.flag(Field::StationBenchmark),
         walls,
         notes,
+        team_note: e.text(Field::StationTeamNote),
     })
 }
 
