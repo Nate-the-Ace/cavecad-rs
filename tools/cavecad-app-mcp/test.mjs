@@ -129,9 +129,9 @@ const STEPS = [
     const same = now.length === (st.idsBefore ?? []).length && now.every((i) => st.idsBefore.includes(i));
     return { ok: same, shown: `${now.length} caves now, ${(st.idsBefore ?? []).length} before` };
   }),
-  step('restore-settings', 'Put the units, name and first-run flags back as they were found, and reload.', async (st) => {
+  step('restore-settings', 'Put the units and name back as they were found and reload. The policy stays accepted (the person does not have to accept it again).', async (st) => {
     await call('cavecad_settings_set', { units: st.saved?.u === 'imperial' ? 'imperial' : 'metric' });
-    await evalPage(`const s=${JSON.stringify(st.saved ?? {})}; for (const [a,key] of ${TEMP_KEYS}) s[a]==null?localStorage.removeItem(key):localStorage.setItem(key,s[a]); location.reload(); return 1`);
+    await evalPage(`const s=${JSON.stringify(st.saved ?? {})}; for (const [a,key] of ${TEMP_KEYS}) { if (a==='p') continue; s[a]==null?localStorage.removeItem(key):localStorage.setItem(key,s[a]); } if(!localStorage.getItem('cavecad.policy')) localStorage.setItem('cavecad.policy', JSON.stringify({version:'1',at:new Date().toISOString()})); location.reload(); return 1`);
     await sleep(5000);
     return { ok: true, shown: 'restored ' + JSON.stringify(st.saved) };
   }),
