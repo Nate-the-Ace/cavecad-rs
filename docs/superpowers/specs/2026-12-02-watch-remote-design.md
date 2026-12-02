@@ -35,7 +35,7 @@ In v1:
 | 4 | Station stepping | From -> To, splay count, LRUD from splays, missing walls, backsight prompt, Next station |
 | 7 | Laser on / off, Fire | X1 commands `0x36`, `0x37`, `0x38` through the existing instrument code |
 | 10 | Status complication | X1 link, battery, shots this trip, uploads waiting |
-| 11 | Voice note | Action button; dictated on the watch; appended to the station's note |
+| 11 | Voice note | Action button; recorded on the watch; becomes one of the app's station voice notes (see "Voice notes") |
 | 13 | Barometer height | watch altimeter at each leg vs. the survey's height change; display only |
 | 14 | Action button | voice note at the standing station |
 | 9 | Photo shutter | phase 3: needs a new station-photo attachment (see "Photo") |
@@ -84,7 +84,8 @@ Four parts, one job each.
   discard; the instrument code: laser and fire), and replies ok or the error text.
 - Turns `event`s from the session (a splay written, the group growing, a leg written, a refusal, a link drop) into
   `event` messages for haptics.
-- Applies a `note` to the station it names (by id), and keeps `baro` readings in memory for the Status page.
+- Hands a `note` to the app's own voice notes for the station it names (by id), and keeps `baro` readings in memory
+  for the Status page.
 - Labels are display text: every message that names a station carries its `cave_id::Id`, and the phone resolves the
   label only for display.
 
@@ -158,8 +159,8 @@ delivered minutes late would take back the wrong shot). `{ id, name: "undo" | "n
 "Phone didn't answer".
 
 **`note`**: sent with `transferUserInfo` (queued, delivered when the phone is back in reach). `{ id, station, text,
-spokenAt }`. `station` is the id from the `status` current when the note was spoken; the phone appends the text to
-that station's note on a new line, whatever station the surveyor stands at by then. `id` makes a repeat delivery a
+spokenAt }`. `station` is the id from the `status` current when the note was spoken; the phone files it as a voice
+note on that station (see "Voice notes"), whatever station the surveyor stands at by then. `id` makes a repeat delivery a
 no-op. `spokenAt` is display only, never ordering.
 
 **`baro`**: sent with `transferUserInfo`. `{ station, metres }`: the watch's relative altitude taken when a `leg`
@@ -173,6 +174,20 @@ between the same stations for the Status page. Not stored in the cave in v1.
 - Contract versions differ: the watch shows "Update CaveCAD on phone or watch" and sends nothing but notes.
 - No status yet (no survey open): the watch says "Start a survey on your phone".
 - X1 link lost: warning haptic, Status page shows it, Fire and Laser grey out.
+
+## Voice notes (shared with the app's own)
+
+Station voice notes are being added to the CaveCAD app itself in a separate session (Nathan, 2026-12-02). Notes
+must be tied to stations: that is the point of them. The watch does not get a voice-note system of its own; it is one
+more way to make the app's station voice notes:
+
+- The watch records (and dictates, where the app's notes keep a transcript), tagged with the standing station's id
+  from the current `status`, and queues it to the phone (`transferUserInfo` for the text, `transferFile` for the audio
+  if the app's notes keep audio).
+- The phone adds it through the app's voice-note door, so a watch note and a phone note are the same kind of thing in
+  the cave, listed and played in the same place.
+- The exact `note` message (which fields, audio or not) follows the app's voice-note design once that lands; the
+  `note` message above is the text-only starting point. Phase 2 starts after that feature is merged.
 
 ## Keeping the phone awake
 
@@ -219,7 +234,7 @@ comes before phase 3.
 
 ## Standing rules this respects
 
-- No change to the cave file format; voice notes go through the existing station note (`lib/note-prop.ts`), and the
+- No change to the cave file format from the watch; voice notes go through the app's own station voice notes, and the
   phase 3 photo is a new entity with set ops, which needs no format change.
 - Stations are referred to by id; labels are display text.
 - Lengths on the watch follow the View tab's unit setting (`units` in `status`).

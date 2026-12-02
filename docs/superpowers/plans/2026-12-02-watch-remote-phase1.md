@@ -183,7 +183,8 @@ No reply in 3 s: the watch gives the warning haptic and "Phone didn't answer".
 
 ### note (`transferUserInfo`: queued)
 
-`{ id, station, text, spokenAt }`: appended to that station's note; a repeated id is ignored; spokenAt is display only.
+`{ id, station, text, spokenAt }`: filed as a voice note on that station through the app's own station voice notes
+(phase 2; the fields may grow to carry audio once that feature lands); a repeated id is ignored; spokenAt is display only.
 
 ### baro (`transferUserInfo`: queued)
 
