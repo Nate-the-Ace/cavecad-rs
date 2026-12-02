@@ -1,7 +1,7 @@
 import type { Action } from './registry';
 import { cave, unsaved } from '../cave.svelte';
 import { engine } from '../engine';
-import { shelf } from '../shelf.svelte';
+import { forgetCave, shelf } from '../shelf.svelte';
 import { DEMOS } from '../demos';
 import { openKept, openSample } from '../caves';
 
@@ -47,6 +47,19 @@ export const shelfActions: Action[] = [
       if (problem) throw new Error(problem);
       shelf.open = false;
       return { summary: summary() };
+    },
+  },
+  {
+    id: 'shelf.remove', title: 'Remove a kept cave', phase: 1, mutates: true,
+    description: 'Removes a cave from the shelf: only the copy this device keeps (a cave\'s own folder and any copy on the server are untouched). Like the shelf\'s Remove, it asks for the cave\'s name as confirmation, and it will not remove the cave that is open.',
+    input: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string', description: 'The cave\'s exact name, as confirmation.' } }, required: ['id', 'name'], additionalProperties: false },
+    run: async (i: { id: string; name: string }) => {
+      const rec = shelf.records.find((r) => r.id === i.id);
+      if (!rec) throw new Error('That cave is not on this shelf.');
+      if (i.name.trim().toLowerCase() !== rec.name.trim().toLowerCase()) throw new Error(`The name does not match: this cave is called "${rec.name}".`);
+      if (cave.hasCave && shelf.currentId === rec.id) throw new Error('That cave is open. Close it first (cave.close).');
+      await forgetCave(rec.id);
+      return { removed: rec.id, name: rec.name };
     },
   },
   {

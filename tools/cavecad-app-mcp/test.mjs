@@ -16,7 +16,7 @@ const t = async (label, name, args, ok) => { const r = await call(name, args); c
 await rpc('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 't', version: '0' } });
 const list = await rpc('tools/list', {});
 const names = list.result.tools.map((x) => x.name);
-const need = ['shelf_list', 'shelf_open', 'shelf_openSample', 'shelf_show', 'shelf_close', 'cave_new', 'cave_save', 'cave_openFile', 'cave_import', 'cave_export', 'cave_close', 'history_undo', 'history_redo', 'state_describe', 'settings_get', 'settings_set', 'app_gate', 'app_acceptPolicy', 'app_startTour', 'app_skipTour'].map((n) => 'cavecad_' + n);
+const need = ['shelf_list', 'shelf_open', 'shelf_openSample', 'shelf_show', 'shelf_close', 'shelf_remove', 'cave_new', 'cave_save', 'cave_openFile', 'cave_import', 'cave_export', 'cave_close', 'history_undo', 'history_redo', 'state_describe', 'settings_get', 'settings_set', 'app_gate', 'app_acceptPolicy', 'app_startTour', 'app_skipTour'].map((n) => 'cavecad_' + n);
 const miss = need.filter((n) => !names.includes(n));
 (miss.length ? fail++ : pass++, console.log(`${miss.length ? 'FAIL' : 'PASS'} tools/list has every phase-1 action${miss.length ? ': missing ' + miss.join(', ') : ''}`));
 
@@ -35,6 +35,7 @@ await call('cavecad_app_eval', { code: `localStorage.setItem('cavecad.landed','1
 await new Promise((r) => setTimeout(r, 6000));
 
 // shelf
+const idsBefore = new Set(((await call('cavecad_shelf_list')).v.caves ?? []).map((c) => c.id));
 const shelf = await t('shelf_list', 'cavecad_shelf_list', {}, (r) => !r.err && Array.isArray(r.v.caves) && r.v.samples.length >= 4);
 await t('shelf_openSample bad id', 'cavecad_shelf_openSample', { id: 'nope' }, (r) => r.err && /one of/.test(r.t));
 await t('shelf_openSample pitfall', 'cavecad_shelf_openSample', { id: 'pitfall', discard: true }, (r) => !r.err && r.v.summary.stations === 71);
@@ -72,6 +73,15 @@ await t('app_startTour', 'cavecad_app_startTour', {}, (r) => !r.err && r.v.activ
 await t('app_gate shows the tour', 'cavecad_app_gate', {}, (r) => !r.err && r.v.tutorial?.step === 1);
 await t('a mutating action is refused during the tour', 'cavecad_shelf_close', {}, (r) => r.err && /tutorial/i.test(r.t));
 await t('app_skipTour', 'cavecad_app_skipTour', {}, (r) => !r.err && r.v.active === false);
+
+// the test's own caves go again: only records that were not on the shelf before it started
+const after = (await call('cavecad_shelf_list')).v.caves ?? [];
+await call('cavecad_cave_close');
+for (const c of after.filter((x) => !idsBefore.has(x.id))) await t(`shelf_remove cleans up ${c.name}`, 'cavecad_shelf_remove', { id: c.id, name: c.name }, (r) => !r.err && r.v.removed === c.id);
+await t('shelf_remove wrong name is refused', 'cavecad_shelf_remove', { id: idsBefore.values().next().value ?? 'x', name: 'not the name' }, (r) => r.err);
+await t('shelf_remove unknown id', 'cavecad_shelf_remove', { id: 'nope', name: 'x' }, (r) => r.err && /not on this shelf/.test(r.t));
+const left = ((await call('cavecad_shelf_list')).v.caves ?? []).map((c) => c.id);
+await t('the shelf is as it was before the test', 'cavecad_shelf_list', {}, () => left.length === idsBefore.size && left.every((i) => idsBefore.has(i)));
 
 // put everything back
 await call('cavecad_settings_set', { units: saved.u === 'imperial' ? 'imperial' : 'metric' });

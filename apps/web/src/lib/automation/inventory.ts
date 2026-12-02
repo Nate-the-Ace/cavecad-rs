@@ -46,6 +46,7 @@ export const INVENTORY: InventoryEntry[] = [
   { label: 'Shelf: open a cave', where: 'Cave Shelf', phase: 1, action: 'shelf.open' },
   { label: 'Shelf: open a sample', where: 'Cave Shelf', phase: 1, action: 'shelf.openSample' },
   { label: 'Shelf: list caves', where: 'Cave Shelf', phase: 1, action: 'shelf.list' },
+  { label: 'Shelf: remove a cave', where: 'Cave Shelf > Remove', phase: 1, action: 'shelf.remove' },
   { label: 'Shelf: put away', where: 'Cave Shelf', phase: 1, action: 'shelf.close' },
   { label: 'Import survey data', where: 'ribbon Home > Import', phase: 1, action: 'cave.import' },
   { label: 'Export', where: 'ribbon Home > Export', phase: 1, action: 'cave.export' },
