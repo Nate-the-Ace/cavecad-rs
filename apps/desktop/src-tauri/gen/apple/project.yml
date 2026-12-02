@@ -137,9 +137,12 @@ targets:
             *) exit 0 ;;
           esac
           WATCH_DD="${TARGET_TEMP_DIR}/watch-dd"
-          env -i HOME="$HOME" PATH="$PATH" DEVELOPER_DIR="$DEVELOPER_DIR" DEVELOPMENT_TEAM="${DEVELOPMENT_TEAM:-}" xcodebuild -project "${PROJECT_FILE_PATH}" -scheme CaveCADWatch \
+          # the team: Tauri writes it into the iPhone target only (from APPLE_DEVELOPMENT_TEAM), so take either; it must
+          # go to xcodebuild as a build setting argument (an environment variable is not read as one)
+          TEAM="${DEVELOPMENT_TEAM:-${APPLE_DEVELOPMENT_TEAM:-}}"
+          env -i HOME="$HOME" PATH="$PATH" DEVELOPER_DIR="$DEVELOPER_DIR" xcodebuild -project "${PROJECT_FILE_PATH}" -scheme CaveCADWatch \
             -sdk "${WATCH_SDK}" -configuration "${CONFIGURATION}" -derivedDataPath "${WATCH_DD}" \
-            -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
+            -allowProvisioningUpdates -allowProvisioningDeviceRegistration ${TEAM:+DEVELOPMENT_TEAM="$TEAM"} build
           rm -rf "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch"
           mkdir -p "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch"
           ditto "${WATCH_DD}/Build/Products/${CONFIGURATION}-${WATCH_SDK}/CaveCADWatch.app" \

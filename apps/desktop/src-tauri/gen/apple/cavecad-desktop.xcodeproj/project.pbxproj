@@ -213,14 +213,14 @@
 			path = Externals;
 			sourceTree = "<group>";
 		};
-		"TEMP_82CAAF16-CFA6-4654-A41F-0493D2B4A747" /* x86_64 */ = {
+		"TEMP_A2F176DC-6B44-4C89-AC8E-787F912CF49C" /* x86_64 */ = {
 			isa = PBXGroup;
 			children = (
 			);
 			path = x86_64;
 			sourceTree = "<group>";
 		};
-		"TEMP_F685587D-843B-45C5-9B21-B3EBF53A87EB" /* arm64 */ = {
+		"TEMP_FF3F0DC6-5ECB-4F10-8F6E-051187046350" /* arm64 */ = {
 			isa = PBXGroup;
 			children = (
 			);
@@ -359,7 +359,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\ncase \"${PLATFORM_NAME}\" in\n  iphonesimulator) WATCH_SDK=watchsimulator ;;\n  iphoneos) WATCH_SDK=watchos ;;\n  *) exit 0 ;;\nesac\nWATCH_DD=\"${TARGET_TEMP_DIR}/watch-dd\"\nenv -i HOME=\"$HOME\" PATH=\"$PATH\" DEVELOPER_DIR=\"$DEVELOPER_DIR\" DEVELOPMENT_TEAM=\"${DEVELOPMENT_TEAM:-}\" xcodebuild -project \"${PROJECT_FILE_PATH}\" -scheme CaveCADWatch \\\n  -sdk \"${WATCH_SDK}\" -configuration \"${CONFIGURATION}\" -derivedDataPath \"${WATCH_DD}\" \\\n  -allowProvisioningUpdates -allowProvisioningDeviceRegistration build\nrm -rf \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch\"\nmkdir -p \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch\"\nditto \"${WATCH_DD}/Build/Products/${CONFIGURATION}-${WATCH_SDK}/CaveCADWatch.app\" \\\n  \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch/CaveCADWatch.app\"\n";
+			shellScript = "set -e\ncase \"${PLATFORM_NAME}\" in\n  iphonesimulator) WATCH_SDK=watchsimulator ;;\n  iphoneos) WATCH_SDK=watchos ;;\n  *) exit 0 ;;\nesac\nWATCH_DD=\"${TARGET_TEMP_DIR}/watch-dd\"\n# the team: Tauri writes it into the iPhone target only (from APPLE_DEVELOPMENT_TEAM), so take either; it must\n# go to xcodebuild as a build setting argument (an environment variable is not read as one)\nTEAM=\"${DEVELOPMENT_TEAM:-${APPLE_DEVELOPMENT_TEAM:-}}\"\nenv -i HOME=\"$HOME\" PATH=\"$PATH\" DEVELOPER_DIR=\"$DEVELOPER_DIR\" xcodebuild -project \"${PROJECT_FILE_PATH}\" -scheme CaveCADWatch \\\n  -sdk \"${WATCH_SDK}\" -configuration \"${CONFIGURATION}\" -derivedDataPath \"${WATCH_DD}\" \\\n  -allowProvisioningUpdates -allowProvisioningDeviceRegistration ${TEAM:+DEVELOPMENT_TEAM=\"$TEAM\"} build\nrm -rf \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch\"\nmkdir -p \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch\"\nditto \"${WATCH_DD}/Build/Products/${CONFIGURATION}-${WATCH_SDK}/CaveCADWatch.app\" \\\n  \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch/CaveCADWatch.app\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
