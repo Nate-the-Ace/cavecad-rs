@@ -110,5 +110,10 @@ export function startDebugBridge(): void {
     /** All visible text, trimmed: a quick read of what is on screen. */
     text: (max = 20000) => document.body.innerText.slice(0, max),
   };
+  // the typed actions (lib/automation): loaded on demand so a stable build never carries them
+  void import('./automation').then((m) => {
+    (window as unknown as { __cavecadBridge: { actions?: unknown } }).__cavecadBridge.actions = m.actions;
+    keep('info', ['automation actions ready']);
+  });
   keep('info', ['debug bridge ready']);
 }
