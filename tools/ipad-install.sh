@@ -22,6 +22,14 @@ export VITE_UPDATE_CHANNEL=dev VITE_SIGNOUT_URL=
 (cd src-tauri/gen/apple && xcodebuild -scheme cavecad-desktop_iOS -configuration debug -destination "id=$UDID" \
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM="$TEAM" -derivedDataPath build/register build \
   >/dev/null 2>&1 || true)
+# the Apple Watch paired with an iPhone needs the same, for the CaveCAD watch app embedded in the iPhone app (the watch
+# shows up here only with Developer Mode on in it: Settings > Privacy & Security > Developer Mode)
+WATCH=$(xcrun devicectl list devices 2>/dev/null | awk '/Apple Watch/ && !/simulated/ {for (i=1;i<=NF;i++) if ($i ~ /^[0-9A-F]{8}-[0-9A-F]{16}$/ || $i ~ /^[0-9a-f]{40}$/) {print $i; exit}}')
+if [ -n "$WATCH" ]; then
+  (cd src-tauri/gen/apple && xcodebuild -scheme CaveCADWatch -configuration debug -destination "id=$WATCH" \
+    -allowProvisioningUpdates -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM="$TEAM" -derivedDataPath build/register-watch build \
+    >/dev/null 2>&1 || echo "watch registration build failed (the watch app may not install): try it in Xcode once")
+fi
 npx tauri ios build --debug --target aarch64
 APP=$(ls -dt ~/Library/Developer/Xcode/DerivedData/cavecad-desktop-*/Build/Products/debug-iphoneos/CaveCAD.app | head -1)
 xcrun devicectl device install app --device "$UDID" "$APP"

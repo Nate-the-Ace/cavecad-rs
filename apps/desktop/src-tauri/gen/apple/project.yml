@@ -45,6 +45,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.cavecad.desktop.watchkitapp
         PRODUCT_NAME: CaveCADWatch
+        CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: 4
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: false
@@ -138,7 +139,7 @@ targets:
           WATCH_DD="${TARGET_TEMP_DIR}/watch-dd"
           env -i HOME="$HOME" PATH="$PATH" DEVELOPER_DIR="$DEVELOPER_DIR" DEVELOPMENT_TEAM="${DEVELOPMENT_TEAM:-}" xcodebuild -project "${PROJECT_FILE_PATH}" -scheme CaveCADWatch \
             -sdk "${WATCH_SDK}" -configuration "${CONFIGURATION}" -derivedDataPath "${WATCH_DD}" \
-            -allowProvisioningUpdates build
+            -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
           rm -rf "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch"
           mkdir -p "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch"
           ditto "${WATCH_DD}/Build/Products/${CONFIGURATION}-${WATCH_SDK}/CaveCADWatch.app" \

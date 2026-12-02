@@ -213,14 +213,14 @@
 			path = Externals;
 			sourceTree = "<group>";
 		};
-		"TEMP_5EA48FB6-B0B4-4B3D-818F-8049DBEA423D" /* x86_64 */ = {
+		"TEMP_82CAAF16-CFA6-4654-A41F-0493D2B4A747" /* x86_64 */ = {
 			isa = PBXGroup;
 			children = (
 			);
 			path = x86_64;
 			sourceTree = "<group>";
 		};
-		"TEMP_F2DA25C1-1B83-4BBE-B6C8-0EEDD781E6B6" /* arm64 */ = {
+		"TEMP_F685587D-843B-45C5-9B21-B3EBF53A87EB" /* arm64 */ = {
 			isa = PBXGroup;
 			children = (
 			);
@@ -279,6 +279,9 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
+					AA46CBB6E671142B402AFDD8 = {
+						ProvisioningStyle = Automatic;
+					};
 				};
 			};
 			buildConfigurationList = 83ABD14F4C9CF54D1D3A00CB /* Build configuration list for PBXProject "cavecad-desktop" */;
@@ -356,7 +359,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\ncase \"${PLATFORM_NAME}\" in\n  iphonesimulator) WATCH_SDK=watchsimulator ;;\n  iphoneos) WATCH_SDK=watchos ;;\n  *) exit 0 ;;\nesac\nWATCH_DD=\"${TARGET_TEMP_DIR}/watch-dd\"\nenv -i HOME=\"$HOME\" PATH=\"$PATH\" DEVELOPER_DIR=\"$DEVELOPER_DIR\" DEVELOPMENT_TEAM=\"${DEVELOPMENT_TEAM:-}\" xcodebuild -project \"${PROJECT_FILE_PATH}\" -scheme CaveCADWatch \\\n  -sdk \"${WATCH_SDK}\" -configuration \"${CONFIGURATION}\" -derivedDataPath \"${WATCH_DD}\" \\\n  -allowProvisioningUpdates build\nrm -rf \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch\"\nmkdir -p \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch\"\nditto \"${WATCH_DD}/Build/Products/${CONFIGURATION}-${WATCH_SDK}/CaveCADWatch.app\" \\\n  \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch/CaveCADWatch.app\"\n";
+			shellScript = "set -e\ncase \"${PLATFORM_NAME}\" in\n  iphonesimulator) WATCH_SDK=watchsimulator ;;\n  iphoneos) WATCH_SDK=watchos ;;\n  *) exit 0 ;;\nesac\nWATCH_DD=\"${TARGET_TEMP_DIR}/watch-dd\"\nenv -i HOME=\"$HOME\" PATH=\"$PATH\" DEVELOPER_DIR=\"$DEVELOPER_DIR\" DEVELOPMENT_TEAM=\"${DEVELOPMENT_TEAM:-}\" xcodebuild -project \"${PROJECT_FILE_PATH}\" -scheme CaveCADWatch \\\n  -sdk \"${WATCH_SDK}\" -configuration \"${CONFIGURATION}\" -derivedDataPath \"${WATCH_DD}\" \\\n  -allowProvisioningUpdates -allowProvisioningDeviceRegistration build\nrm -rf \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch\"\nmkdir -p \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch\"\nditto \"${WATCH_DD}/Build/Products/${CONFIGURATION}-${WATCH_SDK}/CaveCADWatch.app\" \\\n  \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch/CaveCADWatch.app\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -386,6 +389,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ../../../../watch/CaveCADWatch/Info.plist;
 				PRODUCT_BUNDLE_IDENTIFIER = app.cavecad.desktop.watchkitapp;
@@ -464,6 +468,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ../../../../watch/CaveCADWatch/Info.plist;
 				PRODUCT_BUNDLE_IDENTIFIER = app.cavecad.desktop.watchkitapp;
