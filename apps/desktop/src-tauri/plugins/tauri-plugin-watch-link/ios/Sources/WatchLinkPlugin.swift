@@ -108,6 +108,11 @@ class WatchLinkPlugin: Plugin, WCSessionDelegate {
       return
     }
     DispatchQueue.main.async {
+      // A suspended page would run the command late, when the app returns: refuse it now.
+      guard UIApplication.shared.applicationState == .active else {
+        replyHandler(Self.failure(id, "Open CaveCAD on your phone"))
+        return
+      }
       self.replies[id] = replyHandler
       DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.replies.removeValue(forKey: id) }
       self.deliver(js) { took in
