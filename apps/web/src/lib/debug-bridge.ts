@@ -11,7 +11,7 @@ const log: Entry[] = [];
 function keep(level: string, args: unknown[]) {
   const text = args
     .map((a) => {
-      if (a instanceof Error) return a.stack || a.message;
+      if (a instanceof Error) return a.stack?.includes(a.message) ? a.stack : `${a.name}: ${a.message}\n${a.stack ?? ''}`; // WebKit's stack leaves the message out
       if (typeof a === 'string') return a;
       try {
         return JSON.stringify(a);

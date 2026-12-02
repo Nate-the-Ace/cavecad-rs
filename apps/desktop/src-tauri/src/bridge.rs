@@ -188,20 +188,29 @@ fn handle(app: &AppHandle, op: &str, req: &serde_json::Value) -> Result<serde_js
 }
 
 /// The code as an async function body, its result (or error) sent back through `bridge_result`. Code with no
-/// `return` is taken as one expression.
+/// `return` is taken as one expression when it parses as one, else as statements (so `throw new Error("x")` works).
+/// The code goes in as a JSON string and is compiled inside the page, so a syntax error comes back as an error
+/// instead of stopping the whole script and leaving the caller waiting until the timeout.
 fn wrap(id: u64, code: &str) -> String {
-    let body = if code.contains("return") { code.to_string() } else { format!("return ({code});") };
+    let code_json = serde_json::to_string(code).unwrap_or_else(|_| "\"\"".into());
     format!(
         r#"(async () => {{
   const send = (ok, value) => window.__TAURI_INTERNALS__.invoke('bridge_result', {{ id: {id}, ok, value }});
+  const say = (e) => (e && e.message !== undefined) ? `${{e.name}}: ${{e.message}}\n${{e.stack || ''}}` : String(e);
   try {{
-    const v = await (async () => {{ {body}
-    }})();
+    const AsyncFunction = Object.getPrototypeOf(async function () {{}}).constructor;
+    const code = {code_json};
+    let f;
+    if (code.includes('return')) f = new AsyncFunction(code);
+    else {{
+      try {{ f = new AsyncFunction('return (' + code + '\n);'); }} catch (_) {{ f = new AsyncFunction(code); }}
+    }}
+    const v = await f();
     let s;
     try {{ s = v === undefined ? 'undefined' : JSON.stringify(v, (k, x) => typeof x === 'bigint' ? String(x) : x); }} catch {{ s = String(v); }}
     await send(true, s ?? String(v));
   }} catch (e) {{
-    await send(false, String((e && e.stack) || e));
+    await send(false, say(e));
   }}
 }})();"#
     )
@@ -230,10 +239,33 @@ fn screenshot(window: &tauri::WebviewWindow, path: &str) -> Result<(), String> {
         .args(["-x", "-o", "-l", &number.to_string(), path])
         .status()
         .map_err(|e| e.to_string())?;
-    if status.success() { Ok(()) } else { Err(format!("screencapture failed: {status}")) }
+    if status.success() { Ok(()) } else { Err(format!("screencapture failed: {status}. If macOS has not been asked, allow CaveCAD under System Settings > Privacy & Security > Screen Recording, then restart the app.")) }
 }
 
 #[cfg(not(target_os = "macos"))]
 fn screenshot(_window: &tauri::WebviewWindow, _path: &str) -> Result<(), String> {
     Err("screenshots are macOS only for now".into())
+}
+
+#[cfg(test)]
+mod wrap_tests {
+    use super::wrap;
+
+    #[test]
+    fn code_is_embedded_as_a_json_string_so_quotes_and_newlines_cannot_break_the_script() {
+        let js = wrap(7, "const a = \"x\";\nreturn a + `y`;");
+        assert!(js.contains(r#"const code = "const a = \"x\";\nreturn a + `y`;";"#), "{js}");
+        assert!(js.contains("id: 7"));
+    }
+
+    #[test]
+    fn a_statement_with_no_return_falls_back_from_the_expression_form() {
+        let js = wrap(1, "throw new Error('x')");
+        assert!(js.contains("catch (_) { f = new AsyncFunction(code); }"));
+    }
+
+    #[test]
+    fn errors_are_reported_with_their_message_not_only_the_stack() {
+        assert!(wrap(1, "1").contains("${e.name}: ${e.message}"));
+    }
 }
