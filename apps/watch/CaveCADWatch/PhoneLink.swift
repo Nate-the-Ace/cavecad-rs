@@ -16,6 +16,8 @@ final class PhoneLink: NSObject, WCSessionDelegate {
   /// A short line under the buttons: the last command's error, or "Phone didn't answer".
   private(set) var notice = ""
   private var lastSeq = 0
+  private var lastStatusSeq = 0
+  private var latestId = ""
 
   override init() {
     super.init()
@@ -33,6 +35,8 @@ final class PhoneLink: NSObject, WCSessionDelegate {
       switch try decodeAny(text) {
       case .status(let s):
         versionMismatch = false
+        if s.seq < lastStatusSeq { lastSeq = 0 }  // the phone restarted: its numbering starts again
+        lastStatusSeq = s.seq
         status = s
       case .event(let e):
         guard e.seq > lastSeq else { return }
@@ -72,6 +76,7 @@ final class PhoneLink: NSObject, WCSessionDelegate {
     guard let json = try? Message.cmd(cmd).json() else { return }
     let id = cmd.id
     notice = ""
+    latestId = id
     pending.insert(id)
     WCSession.default.sendMessage(
       ["json": json],
@@ -82,19 +87,20 @@ final class PhoneLink: NSObject, WCSessionDelegate {
       errorHandler: { _ in
         Task { @MainActor in self.answered(id, nil) }
       })
-    DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-      if self.pending.remove(id) != nil { self.fail("Phone didn't answer") }
+    Task { @MainActor in
+      try? await Task.sleep(for: .seconds(3))
+      if self.pending.remove(id) != nil { self.fail("Phone didn't answer", id) }
     }
   }
 
   private func answered(_ id: String, _ text: String?) {
     guard pending.remove(id) != nil else { return }  // too late: the timeout already spoke
-    guard let text, case .reply(let r)? = try? decodeAny(text) else { return fail("Phone didn't answer") }
-    if !r.ok { fail(r.error ?? "Didn't work") }
+    guard let text, case .reply(let r)? = try? decodeAny(text) else { return fail("Phone didn't answer", id) }
+    if !r.ok { fail(r.error ?? "Didn't work", id) }
   }
 
-  private func fail(_ why: String) {
-    notice = why
+  private func fail(_ why: String, _ id: String) {
+    if id == latestId { notice = why }
     WKInterfaceDevice.current().play(.failure)
   }
 
@@ -105,7 +111,7 @@ final class PhoneLink: NSObject, WCSessionDelegate {
     let r = session.isReachable
     Task { @MainActor in
       self.reachable = r
-      self.take(json)
+      if self.status == nil { self.take(json) }  // never overwrite a status that already arrived
     }
   }
 

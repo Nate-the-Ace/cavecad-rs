@@ -213,14 +213,14 @@
 			path = Externals;
 			sourceTree = "<group>";
 		};
-		"TEMP_047BCB50-CED4-4A96-BD5A-A98EE042E176" /* x86_64 */ = {
+		"TEMP_5EA48FB6-B0B4-4B3D-818F-8049DBEA423D" /* x86_64 */ = {
 			isa = PBXGroup;
 			children = (
 			);
 			path = x86_64;
 			sourceTree = "<group>";
 		};
-		"TEMP_B7429F9F-420D-4136-92EF-6C86A453A7BE" /* arm64 */ = {
+		"TEMP_F2DA25C1-1B83-4BBE-B6C8-0EEDD781E6B6" /* arm64 */ = {
 			isa = PBXGroup;
 			children = (
 			);
@@ -254,10 +254,10 @@
 			buildConfigurationList = 3FD515F720A71D889CE6CEF7 /* Build configuration list for PBXNativeTarget "cavecad-desktop_iOS" */;
 			buildPhases = (
 				D60A36ABF951F3F1A02EB431 /* Build Rust Code */,
-				E71C06CCEC1A81FA825B5127 /* Build and Embed Watch App */,
 				B22701BC15A4D70EE81DD71B /* Sources */,
 				AAF882FAA5815196243E4007 /* Resources */,
 				51A8B61118DD9511162CE9C3 /* Frameworks */,
+				E71C06CCEC1A81FA825B5127 /* Build and Embed Watch App */,
 			);
 			buildRules = (
 			);
@@ -333,6 +333,7 @@
 			);
 			outputPaths = (
 				"$(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a",
+				"$(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -355,7 +356,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\ncase \"${PLATFORM_NAME}\" in\n  iphonesimulator) WATCH_SDK=watchsimulator ;;\n  iphoneos) WATCH_SDK=watchos ;;\n  *) exit 0 ;;\nesac\nWATCH_DD=\"${TARGET_TEMP_DIR}/watch-dd\"\nenv -i HOME=\"$HOME\" PATH=\"$PATH\" xcodebuild -project \"${PROJECT_FILE_PATH}\" -scheme CaveCADWatch \\\n  -sdk \"${WATCH_SDK}\" -configuration \"${CONFIGURATION}\" -derivedDataPath \"${WATCH_DD}\" \\\n  -allowProvisioningUpdates build\nrm -rf \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch\"\nmkdir -p \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch\"\nditto \"${WATCH_DD}/Build/Products/${CONFIGURATION}-${WATCH_SDK}/CaveCADWatch.app\" \\\n  \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch/CaveCADWatch.app\"\n";
+			shellScript = "set -e\ncase \"${PLATFORM_NAME}\" in\n  iphonesimulator) WATCH_SDK=watchsimulator ;;\n  iphoneos) WATCH_SDK=watchos ;;\n  *) exit 0 ;;\nesac\nWATCH_DD=\"${TARGET_TEMP_DIR}/watch-dd\"\nenv -i HOME=\"$HOME\" PATH=\"$PATH\" DEVELOPER_DIR=\"$DEVELOPER_DIR\" DEVELOPMENT_TEAM=\"${DEVELOPMENT_TEAM:-}\" xcodebuild -project \"${PROJECT_FILE_PATH}\" -scheme CaveCADWatch \\\n  -sdk \"${WATCH_SDK}\" -configuration \"${CONFIGURATION}\" -derivedDataPath \"${WATCH_DD}\" \\\n  -allowProvisioningUpdates build\nrm -rf \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch\"\nmkdir -p \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch\"\nditto \"${WATCH_DD}/Build/Products/${CONFIGURATION}-${WATCH_SDK}/CaveCADWatch.app\" \\\n  \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch/CaveCADWatch.app\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -499,7 +500,7 @@
 				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = app.cavecad.desktop;
-				PRODUCT_NAME = "CaveCAD";
+				PRODUCT_NAME = CaveCAD;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALID_ARCHS = arm64;
@@ -585,7 +586,7 @@
 				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = app.cavecad.desktop;
-				PRODUCT_NAME = "CaveCAD";
+				PRODUCT_NAME = CaveCAD;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALID_ARCHS = arm64;
