@@ -31,6 +31,7 @@ cave-capture = { path = "../../../crates/cave-capture" }
 cave-survey = { path = "../../../crates/cave-survey" }
 memmap2 = "0.9"
 tauri-plugin-capture-link = { path = "plugins/tauri-plugin-capture-link" }
+tauri-plugin-watch-link = { path = "plugins/tauri-plugin-watch-link" }
 # Bluetooth for surveying instruments (src/ble.rs): the app's web view has no Web Bluetooth.
 btleplug = "0.11"
 futures = "0.3"

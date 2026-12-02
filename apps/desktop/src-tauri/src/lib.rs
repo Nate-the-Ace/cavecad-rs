@@ -8,6 +8,7 @@ mod ble;
 mod ble_android;
 mod bridge;
 mod capture;
+mod watch;
 mod cavefolder;
 mod files;
 // The app updating itself is desktop only: on the iPad, Xcode (or later the App Store) installs updates.
@@ -276,6 +277,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_capture_link::init())
+        .plugin(tauri_plugin_watch_link::init())
         .manage(capture::Shared::default())
         .manage(capture::Linked::default())
         .manage(update::Pending::default())
@@ -316,7 +318,11 @@ pub fn run() {
             capture::capture_shot_points,
             capture::capture_plan_walls,
             capture::capture_profile_walls,
-            capture::capture_section
+            capture::capture_section,
+            watch::watch_send,
+            watch::watch_reply,
+            watch::watch_awake,
+            watch::watch_state
         ])
         .run(tauri::generate_context!())
         .expect("the CaveCAD desktop app could not start");
