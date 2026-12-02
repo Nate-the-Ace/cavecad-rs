@@ -179,6 +179,8 @@
   .body.pick :global(.notes select) { flex: 0 1 38%; }
   .body.pick :global(.notes input) { flex: 1 1 0; }
   .body.pick :global(.note) { width: 100%; }
+  /* the picked station's and shot's own Undo/Redo repeat the pair under the Note (same history): drawn once */
+  .body.pick :global(div.undo) { display: none; }
   .body.pick :global(.btns) { flex-wrap: nowrap; width: 100%; gap: var(--p-gap); }
   .body.pick :global(.btns .tool) { flex: 1 1 0; justify-content: center; padding: 0 4px; }
   .body.pick :global(.btns .tool span) { font-size: var(--p-font-small); }
