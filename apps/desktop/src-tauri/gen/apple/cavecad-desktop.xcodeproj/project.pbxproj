@@ -8,49 +8,70 @@
 
 /* Begin PBXBuildFile section */
 		155A05127282F51928CA4827 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E9E3B813B284BDB14E045FF0 /* QuartzCore.framework */; };
+		4B97C1A21E0E01E274E87912 /* CaveCADWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FF29D3AABA790C4FE1736BB /* CaveCADWatchApp.swift */; };
 		4C560F599E60C002A5EFC742 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 902A8F31C26F6EE726638EE6 /* Assets.xcassets */; };
 		51D9A3E07E444A1E6756EAEC /* CoreBluetooth.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 85D342254C692053DB61140D /* CoreBluetooth.framework */; };
 		783D840CC6EF4169BD04B5F6 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EFB8E36D5584EEFF29BB3012 /* Security.framework */; };
 		9D2F4DB13927FD56B10A8D68 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2A292389E5E96B694D9CE66F /* Metal.framework */; };
+		A79F1AA0A700C6EACABEB59D /* WatchLinkKit in Frameworks */ = {isa = PBXBuildFile; productRef = F54E4DC32926AFCBACB050DB /* WatchLinkKit */; };
 		B8D61DD24CCFB05447CE71F7 /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = BE57F5C2FF4B90991CC98E09 /* libapp.a */; };
 		BD471434AE7BB077089EFBCA /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 46504A6D40FF3897C2A41875 /* assets */; };
 		BF9DA85AD53F680A599BACDC /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = C9B48E942DBAB3AA9867D4F2 /* main.mm */; };
 		C9363EC9F4ABDE152BCF5C0F /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 37D7824086E2062AC8FCB379 /* UIKit.framework */; };
+		CDD9E11B00387E161F010DCF /* PhoneLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00B947B04D5A3A971688931E /* PhoneLink.swift */; };
 		D9380D06EE677E6D5DC373CF /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = ED6DD03DFADFF51DD1376C94 /* WebKit.framework */; };
+		EDBEF3064E8435BB5D08C761 /* Pages.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBC36E629E9063385E3D1633 /* Pages.swift */; };
 		F2F5FB73EB87F25362B34586 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = CE94175E072380837BEB7CF3 /* LaunchScreen.storyboard */; };
 		F3032084648C05B45F6B0EF4 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B439B3223FA9EA6A474D8A7A /* MetalKit.framework */; };
 		F4006A8BD9A795D0CB0C2D41 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 02DCC3EE765EE2E3916E79F5 /* CoreGraphics.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		00B947B04D5A3A971688931E /* PhoneLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLink.swift; sourceTree = "<group>"; };
 		02DCC3EE765EE2E3916E79F5 /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
+		0431D0940C487C1DB4294528 /* ble_android.rs */ = {isa = PBXFileReference; path = ble_android.rs; sourceTree = "<group>"; };
+		0F723A8C02A60FD2078EE80A /* CaveCADWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CaveCADWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1AFF23035449452454E3AB00 /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
 		1EAB8133FEB7988C7E1C3E46 /* ble.rs */ = {isa = PBXFileReference; path = ble.rs; sourceTree = "<group>"; };
 		226FAE8FADE9FBCBC7A1B4BB /* update_mobile.rs */ = {isa = PBXFileReference; path = update_mobile.rs; sourceTree = "<group>"; };
 		2A292389E5E96B694D9CE66F /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
 		37D7824086E2062AC8FCB379 /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
+		3FF29D3AABA790C4FE1736BB /* CaveCADWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaveCADWatchApp.swift; sourceTree = "<group>"; };
 		46504A6D40FF3897C2A41875 /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
 		79EFE297A576F24BB99E12D4 /* cavecad-desktop_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "cavecad-desktop_iOS.entitlements"; sourceTree = "<group>"; };
 		7ED66059421FBF5121A55DBC /* lib.rs */ = {isa = PBXFileReference; path = lib.rs; sourceTree = "<group>"; };
 		85D342254C692053DB61140D /* CoreBluetooth.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreBluetooth.framework; path = System/Library/Frameworks/CoreBluetooth.framework; sourceTree = SDKROOT; };
 		902A8F31C26F6EE726638EE6 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		9D5E50C6CD1AE561C79B7A70 /* update.rs */ = {isa = PBXFileReference; path = update.rs; sourceTree = "<group>"; };
+		9ECDF328E6BF661EBC39B170 /* WatchLinkKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = WatchLinkKit; path = ../../../../watch/WatchLinkKit; sourceTree = SOURCE_ROOT; };
 		AA5426011B68982D2B32DAB0 /* main.rs */ = {isa = PBXFileReference; path = main.rs; sourceTree = "<group>"; };
 		B439B3223FA9EA6A474D8A7A /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
 		B4DCC9D3C8A9CEEDA8D20870 /* cavecad-desktop_iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "cavecad-desktop_iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		B66F0C2EA0997B393AFA3F98 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		B696103CB28CA330057E1C2C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		BE57F5C2FF4B90991CC98E09 /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
 		C4A6C974973C210EBEDD1A7D /* bridge.rs */ = {isa = PBXFileReference; path = bridge.rs; sourceTree = "<group>"; };
 		C9B48E942DBAB3AA9867D4F2 /* main.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = main.mm; sourceTree = "<group>"; };
 		CE94175E072380837BEB7CF3 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
+		D13BF636F40587D19A34007B /* capture.rs */ = {isa = PBXFileReference; path = capture.rs; sourceTree = "<group>"; };
 		E3462CCCD35A06A22C895911 /* cavefolder.rs */ = {isa = PBXFileReference; path = cavefolder.rs; sourceTree = "<group>"; };
 		E9E3B813B284BDB14E045FF0 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
 		EB7618AAE22E4F8A51DFF78C /* files.rs */ = {isa = PBXFileReference; path = files.rs; sourceTree = "<group>"; };
+		EBC36E629E9063385E3D1633 /* Pages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pages.swift; sourceTree = "<group>"; };
 		ED6DD03DFADFF51DD1376C94 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
 		EFB8E36D5584EEFF29BB3012 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
+		FB4FEEB120F79B13FA64C3DF /* watch.rs */ = {isa = PBXFileReference; path = watch.rs; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		3A38AE7329DC4510337CBF66 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A79F1AA0A700C6EACABEB59D /* WatchLinkKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		51A8B61118DD9511162CE9C3 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -91,6 +112,7 @@
 			isa = PBXGroup;
 			children = (
 				B4DCC9D3C8A9CEEDA8D20870 /* cavecad-desktop_iOS.app */,
+				0F723A8C02A60FD2078EE80A /* CaveCADWatch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -111,6 +133,14 @@
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
+		B0B0E2D9FD76AFF023C5A5F6 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				9ECDF328E6BF661EBC39B170 /* WatchLinkKit */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
 		C1ACC37E15A97A2694020D0E /* Sources */ = {
 			isa = PBXGroup;
 			children = (
@@ -122,14 +152,17 @@
 		CABC13D3FEC51C2A4CF7998F /* src */ = {
 			isa = PBXGroup;
 			children = (
+				0431D0940C487C1DB4294528 /* ble_android.rs */,
 				1EAB8133FEB7988C7E1C3E46 /* ble.rs */,
 				C4A6C974973C210EBEDD1A7D /* bridge.rs */,
+				D13BF636F40587D19A34007B /* capture.rs */,
 				E3462CCCD35A06A22C895911 /* cavefolder.rs */,
 				EB7618AAE22E4F8A51DFF78C /* files.rs */,
 				7ED66059421FBF5121A55DBC /* lib.rs */,
 				AA5426011B68982D2B32DAB0 /* main.rs */,
 				226FAE8FADE9FBCBC7A1B4BB /* update_mobile.rs */,
 				9D5E50C6CD1AE561C79B7A70 /* update.rs */,
+				FB4FEEB120F79B13FA64C3DF /* watch.rs */,
 			);
 			name = src;
 			path = ../../src;
@@ -142,12 +175,26 @@
 				902A8F31C26F6EE726638EE6 /* Assets.xcassets */,
 				CE94175E072380837BEB7CF3 /* LaunchScreen.storyboard */,
 				6F9EABBBB816ADAEF72642D1 /* cavecad-desktop_iOS */,
+				E9170195BCAF3B9EB2E41C3D /* CaveCADWatch */,
 				EDA7C46A6D543CD971993C2D /* Externals */,
+				B0B0E2D9FD76AFF023C5A5F6 /* Packages */,
 				C1ACC37E15A97A2694020D0E /* Sources */,
 				CABC13D3FEC51C2A4CF7998F /* src */,
 				81A33D823FA519BC9AE5BF02 /* Frameworks */,
 				7B8D0D2A35DC34ED5CFFEEAA /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		E9170195BCAF3B9EB2E41C3D /* CaveCADWatch */ = {
+			isa = PBXGroup;
+			children = (
+				3FF29D3AABA790C4FE1736BB /* CaveCADWatchApp.swift */,
+				B66F0C2EA0997B393AFA3F98 /* Info.plist */,
+				EBC36E629E9063385E3D1633 /* Pages.swift */,
+				00B947B04D5A3A971688931E /* PhoneLink.swift */,
+			);
+			name = CaveCADWatch;
+			path = ../../../../watch/CaveCADWatch;
 			sourceTree = "<group>";
 		};
 		EAE8AC8E5AB19F2377073B77 /* cavecad-desktop */ = {
@@ -166,28 +213,48 @@
 			path = Externals;
 			sourceTree = "<group>";
 		};
-		"TEMP_33FF9E6C-9037-4571-9790-7158BCA4BCFD" /* arm64 */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			path = arm64;
-			sourceTree = "<group>";
-		};
-		"TEMP_43C0DA64-3B88-4F1E-A862-81020D2814B2" /* x86_64 */ = {
+		"TEMP_047BCB50-CED4-4A96-BD5A-A98EE042E176" /* x86_64 */ = {
 			isa = PBXGroup;
 			children = (
 			);
 			path = x86_64;
 			sourceTree = "<group>";
 		};
+		"TEMP_B7429F9F-420D-4136-92EF-6C86A453A7BE" /* arm64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = arm64;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		AA46CBB6E671142B402AFDD8 /* CaveCADWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7592B9A386895FC04B44F9CC /* Build configuration list for PBXNativeTarget "CaveCADWatch" */;
+			buildPhases = (
+				978CE2C9D01706B2FB1C3B2F /* Sources */,
+				3A38AE7329DC4510337CBF66 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CaveCADWatch;
+			packageProductDependencies = (
+				F54E4DC32926AFCBACB050DB /* WatchLinkKit */,
+			);
+			productName = CaveCADWatch;
+			productReference = 0F723A8C02A60FD2078EE80A /* CaveCADWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
 		C1339E821C85AD36EE17A97D /* cavecad-desktop_iOS */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 3FD515F720A71D889CE6CEF7 /* Build configuration list for PBXNativeTarget "cavecad-desktop_iOS" */;
 			buildPhases = (
 				D60A36ABF951F3F1A02EB431 /* Build Rust Code */,
+				E71C06CCEC1A81FA825B5127 /* Build and Embed Watch App */,
 				B22701BC15A4D70EE81DD71B /* Sources */,
 				AAF882FAA5815196243E4007 /* Resources */,
 				51A8B61118DD9511162CE9C3 /* Frameworks */,
@@ -223,11 +290,15 @@
 			);
 			mainGroup = D861BF3F8DC6D6600DD8427D;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				EE964040F6BC5A1EE393EB7D /* XCLocalSwiftPackageReference "../../../../watch/WatchLinkKit" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 7B8D0D2A35DC34ED5CFFEEAA /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				AA46CBB6E671142B402AFDD8 /* CaveCADWatch */,
 				C1339E821C85AD36EE17A97D /* cavecad-desktop_iOS */,
 			);
 		};
@@ -262,15 +333,43 @@
 			);
 			outputPaths = (
 				"$(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a",
-				"$(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "npm run -- tauri ios xcode-script -v --platform \"${PLATFORM_DISPLAY_NAME:?}\" --sdk-root \"${SDKROOT:?}\" --framework-search-paths \"${FRAMEWORK_SEARCH_PATHS:?}\" --header-search-paths \"${HEADER_SEARCH_PATHS:?}\" --gcc-preprocessor-definitions \"${GCC_PREPROCESSOR_DEFINITIONS:-}\" --configuration \"${CONFIGURATION:?}\" ${FORCE_COLOR} ${ARCHS:?}\n";
 		};
+		E71C06CCEC1A81FA825B5127 /* Build and Embed Watch App */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build and Embed Watch App";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\ncase \"${PLATFORM_NAME}\" in\n  iphonesimulator) WATCH_SDK=watchsimulator ;;\n  iphoneos) WATCH_SDK=watchos ;;\n  *) exit 0 ;;\nesac\nWATCH_DD=\"${TARGET_TEMP_DIR}/watch-dd\"\nenv -i HOME=\"$HOME\" PATH=\"$PATH\" xcodebuild -project \"${PROJECT_FILE_PATH}\" -scheme CaveCADWatch \\\n  -sdk \"${WATCH_SDK}\" -configuration \"${CONFIGURATION}\" -derivedDataPath \"${WATCH_DD}\" \\\n  -allowProvisioningUpdates build\nrm -rf \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch\"\nmkdir -p \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch\"\nditto \"${WATCH_DD}/Build/Products/${CONFIGURATION}-${WATCH_SDK}/CaveCADWatch.app\" \\\n  \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch/CaveCADWatch.app\"\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		978CE2C9D01706B2FB1C3B2F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4B97C1A21E0E01E274E87912 /* CaveCADWatchApp.swift in Sources */,
+				EDBEF3064E8435BB5D08C761 /* Pages.swift in Sources */,
+				CDD9E11B00387E161F010DCF /* PhoneLink.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		B22701BC15A4D70EE81DD71B /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -282,6 +381,22 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
+		1BC2976804A2BA528DE5B989 /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ../../../../watch/CaveCADWatch/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = app.cavecad.desktop.watchkitapp;
+				PRODUCT_NAME = CaveCADWatch;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = release;
+		};
 		59FD6AD1A9F64DFDEF15F1B8 /* debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -338,10 +453,25 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
+			};
+			name = debug;
+		};
+		70577971EDE342133671A7A7 /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ../../../../watch/CaveCADWatch/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = app.cavecad.desktop.watchkitapp;
+				PRODUCT_NAME = CaveCADWatch;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
 			};
 			name = debug;
 		};
@@ -373,7 +503,6 @@
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALID_ARCHS = arm64;
-				DEVELOPMENT_TEAM = "2ANLK72UUS";
 			};
 			name = debug;
 		};
@@ -426,7 +555,6 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
@@ -461,7 +589,6 @@
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALID_ARCHS = arm64;
-				DEVELOPMENT_TEAM = "2ANLK72UUS";
 			};
 			name = release;
 		};
@@ -477,6 +604,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = debug;
 		};
+		7592B9A386895FC04B44F9CC /* Build configuration list for PBXNativeTarget "CaveCADWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				70577971EDE342133671A7A7 /* debug */,
+				1BC2976804A2BA528DE5B989 /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
 		83ABD14F4C9CF54D1D3A00CB /* Build configuration list for PBXProject "cavecad-desktop" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -487,6 +623,20 @@
 			defaultConfigurationName = debug;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		EE964040F6BC5A1EE393EB7D /* XCLocalSwiftPackageReference "../../../../watch/WatchLinkKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../../../watch/WatchLinkKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		F54E4DC32926AFCBACB050DB /* WatchLinkKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = WatchLinkKit;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 3EB0A435DA5F3AFB8F82ACE3 /* Project object */;
 }

@@ -4,6 +4,9 @@ options:
   deploymentTarget:
     iOS: 15.0
 fileGroups: [../../src]
+packages:
+  WatchLinkKit:
+    path: ../../../../watch/WatchLinkKit
 configs:
   debug: debug
   release: release
@@ -24,6 +27,30 @@ targetTemplates:
     settings:
       groups: [app]
 targets:
+  CaveCADWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: ../../../../watch/CaveCADWatch
+    info:
+      path: ../../../../watch/CaveCADWatch/Info.plist
+      properties:
+        CFBundleDisplayName: CaveCAD
+        CFBundleShortVersionString: 0.0.1
+        CFBundleVersion: "0.0.1"
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: app.cavecad.desktop
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.cavecad.desktop.watchkitapp
+        PRODUCT_NAME: CaveCADWatch
+        TARGETED_DEVICE_FAMILY: 4
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: false
+    scheme: {}
+    dependencies:
+      - package: WatchLinkKit
   cavecad-desktop_iOS:
     type: application
     platform: iOS
@@ -96,4 +123,24 @@ targets:
         basedOnDependencyAnalysis: false
         outputFiles:
           - $(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a
-          - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a
+          - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a    postBuildScripts:
+      # `tauri ios build` runs xcodebuild with `-sdk iphonesimulator`, which forces every target of the build,
+      # the watch app included, onto the iOS SDK, so a plain target dependency cannot build it. Build the
+      # watch app here with its own SDK in a nested xcodebuild and embed it before the app is signed.
+      - script: |
+          set -e
+          case "${PLATFORM_NAME}" in
+            iphonesimulator) WATCH_SDK=watchsimulator ;;
+            iphoneos) WATCH_SDK=watchos ;;
+            *) exit 0 ;;
+          esac
+          WATCH_DD="${TARGET_TEMP_DIR}/watch-dd"
+          env -i HOME="$HOME" PATH="$PATH" xcodebuild -project "${PROJECT_FILE_PATH}" -scheme CaveCADWatch \
+            -sdk "${WATCH_SDK}" -configuration "${CONFIGURATION}" -derivedDataPath "${WATCH_DD}" \
+            -allowProvisioningUpdates build
+          rm -rf "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch"
+          mkdir -p "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch"
+          ditto "${WATCH_DD}/Build/Products/${CONFIGURATION}-${WATCH_SDK}/CaveCADWatch.app" \
+            "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Watch/CaveCADWatch.app"
+        name: Build and Embed Watch App
+        basedOnDependencyAnalysis: false
