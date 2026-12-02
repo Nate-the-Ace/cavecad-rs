@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "type": "status",
+  "seq": 7,
+  "from": "A8",
+  "to": "A9",
+  "standing": { "id": "stn-a8", "label": "A8" },
+  "waiting": 0,
+  "last": { "distance": 1.2, "azimuth": 140, "inclination": 0, "kind": "splay", "text": "splay at A8" },
+  "splaysHere": 1,
+  "walls": { "left": 1.2, "right": null, "up": null, "down": null },
+  "missing": ["right", "up", "down"],
+  "instruction": "Shoot A8 to A9: three close shots make a leg. A single shot is a splay at A8.",
+  "message": "",
+  "held": null,
+  "x1": { "linked": true, "battery": null },
+  "phoneBattery": null,
+  "shotsTrip": 2,
+  "uploadsWaiting": null,
+  "laser": null,
+  "units": "metric"
+}
