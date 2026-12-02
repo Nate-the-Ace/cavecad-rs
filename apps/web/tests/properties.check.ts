@@ -47,6 +47,7 @@ const shotN = (id: string, note = ''): N => ({ type: 'shot', id, data: { shot: {
 const mixed = [station('s1', [{ source: 'sh0', text: '' }]), wall('w1'), scan('a/p2.png'), label('l1'), shotN('h1')];
 ok(commonProps(mixed, [real]).map((p) => p.id).join() === 'note', 'a station, a wall, a scan, a symbol and a shot share exactly the Note');
 ok(commonProps([station('s2', []), wall('w2')], [real, tape]).map((p) => p.id).join() === 'note', 'a bare station and a wall share the Note');
+ok(real.control === 'note', 'the Note is edited in a multi-line box, not a 200-character line');
 ok(real.read(station('s3', [], 'team words')) === 'team words', 'a station with nothing written on it reads the team note');
 ok(real.read(label('l2', 'P 19')) === 'P 19' && real.read(wall('w3', 'loose')) === 'loose', 'a symbol reads its words, a wall its note');
 ok(real.read(scan('a/p1.png|#2')) === 'smudged' && scanPage('a/p1.png|#2') === 'a/p1.png', 'a scan reads the note of its page, any piece');

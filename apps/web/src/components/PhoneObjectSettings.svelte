@@ -35,7 +35,7 @@
   /** Everything in a mixed selection, as the property registry reads it (lib/property-defs.ts). */
   const subjects = $derived.by(() => {
     void cave.version;
-    return mode === 'multi' || mode === 'selection' ? loadSubjects({ stations: stationIds, shots: shotIds, drawn: ids, scans: scanIds }) : [];
+    return mode !== '' ? loadSubjects({ stations: stationIds, shots: shotIds, drawn: ids, scans: scanIds }) : [];
   });
   const count = (n: number, one: string, many: string) => (n ? [`${n} ${n === 1 ? one : many}`] : []);
   const multiTitle = $derived([...count(stationIds.length, 'station', 'stations'), ...count(shotIds.length, 'leg or splay', 'legs and splays'), ...count(infos.length, 'drawn object', 'drawn objects'), ...count(scanIds.length, 'scan', 'scans')].join(', '));
@@ -73,6 +73,23 @@
     last = key;
   });
 
+  // a picked station, leg, splay or scan keeps its Note in the registry like everything else: the inspector's own
+  // hand-built note boxes are left out here, and the Note is drawn once, from CommonProps
+  const NOTE_PARTS = new Set(['note', 'notes']);
+  // the on-screen keyboard covers the bottom of the page: lift the strip by what it covers so a note being typed stays in view
+  let lift = $state(0);
+  $effect(() => {
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    if (!vv) return;
+    const measure = () => (lift = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)));
+    measure();
+    vv.addEventListener('resize', measure);
+    vv.addEventListener('scroll', measure);
+    return () => {
+      vv.removeEventListener('resize', measure);
+      vv.removeEventListener('scroll', measure);
+    };
+  });
   const done = () => (phone.objectSettings = false);
   const remove = () => {
     const doomed = selectedIds();
@@ -84,7 +101,7 @@
 </script>
 
 {#if mode && phone.objectSettings}
-  <div class="strip" role="group" aria-label="Object settings" transition:fly={slide}>
+  <div class="strip" role="group" aria-label="Object settings" style:bottom="{lift}px" style:max-height={lift ? `calc(100% - ${lift}px)` : null} transition:fly={slide}>
     <header>
       <strong>{title}</strong>
       {#if subtitle}<span class="what">{subtitle}</span>{/if}
@@ -102,7 +119,8 @@
           <CommonProps subjects={subjects} />
         </section>
       {:else if Inspector && pickKind}
-        {#each INSPECTORS[pickKind].groups.filter((g) => g.part !== 'info') as g (g.part)}<section><h4>{g.name}</h4><Inspector part={g.part} kind={pickKind} /></section>{/each}
+        {#if subjects.length}<section><CommonProps {subjects} only="Note" /></section>{/if}
+        {#each INSPECTORS[pickKind].groups.filter((g) => g.part !== 'info' && !NOTE_PARTS.has(g.part)) as g (g.part)}<section><h4>{g.name}</h4><Inspector part={g.part} kind={pickKind} /></section>{/each}
       {/if}
     </div>
   </div>
@@ -122,7 +140,7 @@
   button { min-height: var(--p-row); min-width: 64px; border: 0; border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); font: inherit; touch-action: manipulation; }
   .done { background: var(--accent); color: #fff; font-weight: 600; }
   /* everything is meant to fit with no scrolling: the groups flow side by side and wrap, and the ribbon-sized buttons shrink to a touch row */
-  .body { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 var(--p-pad); padding: 0 var(--p-gap) var(--p-gap); font-size: var(--p-font-small); }
+  .body { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 var(--p-pad); padding: 0 var(--p-gap) var(--p-gap); font-size: var(--p-font-small); min-height: 0; overflow-y: auto; }
   section { padding: 2px 0 4px; min-width: 0; }
   .body :global(.col), .body :global(.notes), .body :global(.note) { min-width: 0; height: auto; }
   .body :global(.walls), .body :global(.grid) { height: auto; }

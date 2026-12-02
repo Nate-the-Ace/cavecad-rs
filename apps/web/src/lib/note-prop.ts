@@ -40,7 +40,7 @@ export function noteProp<S extends Subject>(io: NoteIO, data: (s: S) => NoteData
     id: 'note',
     label: 'Note',
     group: 'Note',
-    control: 'text',
+    control: 'note',
     applies: () => true,
     read: (s) => {
       const d = data(s);

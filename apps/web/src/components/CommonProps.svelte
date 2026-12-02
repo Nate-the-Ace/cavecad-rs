@@ -11,10 +11,11 @@
   import { byGroup, sharedValue, writeAll, type Prop, type Value } from '../lib/properties';
   import { sharedProps, type AnySubject } from '../lib/property-defs';
 
-  let { subjects }: { subjects: AnySubject[] } = $props();
+  /** `only` limits what is drawn to one group (the phone's picked station, leg or scan shows just its Note here). */
+  let { subjects, only = '', undo = true }: { subjects: AnySubject[]; only?: string; undo?: boolean } = $props();
 
   const shared = $derived(sharedProps(subjects));
-  const groups = $derived(byGroup(shared));
+  const groups = $derived(byGroup(shared).filter((g) => !only || g.group === only));
   let message = $state('');
   /** A slider being dragged: shown at once, written when it is let go. */
   let drag = $state<Record<string, number>>({});
@@ -99,6 +100,12 @@
               {@const sv = sharedValue(subjects, p)}
               {#if p.control === 'toggle'}
                 <label class="chk"><input type="checkbox" checked={sv.value === true} indeterminate={sv.various} onchange={(e) => write(p, e.currentTarget.checked)} />{p.label}</label>
+              {:else if p.control === 'note'}
+                <!-- a note can be long: a box that grows with its words, written when the caret leaves it (Done on the phone) -->
+                <label class="note"><span>{p.label}</span><textarea rows="2" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label}
+                  onfocus={(e) => e.currentTarget.scrollIntoView({ block: 'nearest' })}
+                  oninput={(e) => { e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`; }}
+                  onchange={(e) => write(p, e.currentTarget.value)}></textarea></label>
               {:else if p.control === 'text'}
                 <label class="txt"><span>{p.label}</span><input type="text" maxlength="200" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label} onchange={(e) => write(p, e.currentTarget.value)} /></label>
               {:else if p.control === 'angle'}
@@ -131,7 +138,7 @@
         {/if}
       </section>
     {/each}
-    <div class="undos">{#each scopes as u (u.scope)}<span class="undo"><PanelUndo scope={u.scope} label={u.label} /></span>{/each}</div>
+    {#if undo}<div class="undos">{#each scopes as u (u.scope)}<span class="undo"><PanelUndo scope={u.scope} label={u.label} /></span>{/each}</div>{/if}
   {/if}
   {#if message}<div class="msg" role="alert">{message}</div>{/if}
 </div>
@@ -156,6 +163,8 @@
   .txt { display: flex; align-items: center; gap: 8px; width: 100%; }
   .txt span, .num span { flex: none; min-width: 3.4em; color: var(--muted); }
   .txt input { flex: 1 1 0; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); font: inherit; font-size: var(--p-font-input, 16px); }
+  .note { display: flex; flex-direction: column; gap: 2px; width: 100%; color: var(--muted); }
+  .note textarea { width: 100%; box-sizing: border-box; min-height: 52px; max-height: 40vh; resize: none; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); font: inherit; font-size: var(--p-font-input, 16px); line-height: 1.3; }
   .num { display: inline-flex; align-items: center; gap: 4px; }
   .num input { width: 4.6em; height: 26px; padding: 0 6px; text-align: right; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); font: inherit; }
   .sel, .rng, .clr { display: flex; align-items: center; gap: 8px; color: var(--muted); }
