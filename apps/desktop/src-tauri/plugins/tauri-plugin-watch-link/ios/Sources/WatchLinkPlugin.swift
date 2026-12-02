@@ -28,9 +28,18 @@ class WatchLinkPlugin: Plugin, WCSessionDelegate {
   private var replies: [String: ([String: Any]) -> Void] = [:]
   /// Brightness before dimming, to put back.
   private var savedBrightness: CGFloat?
+  /// What the page last asked for; re-applied when the app becomes active again.
+  private var wantAwake = false
+  private var wantDim = false
+  private static let savedKey = "watchLinkSavedBrightness"
 
   override func load(webview: WKWebView) {
     web = webview
+    // The app was killed while dimmed: put the screen back.
+    if let b = UserDefaults.standard.object(forKey: Self.savedKey) as? Double {
+      UIScreen.main.brightness = CGFloat(b)
+      UserDefaults.standard.removeObject(forKey: Self.savedKey)
+    }
     if WCSession.isSupported() {
       let s = WCSession.default
       s.delegate = self
@@ -38,14 +47,29 @@ class WatchLinkPlugin: Plugin, WCSessionDelegate {
     }
     NotificationCenter.default.addObserver(
       self, selector: #selector(resign), name: UIApplication.willResignActiveNotification, object: nil)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
   }
 
   // ---- into the page ----
 
-  private func deliver(_ js: String) {
+  /// Puts `js` (re-serialized JSON) into the page; `done` says whether the page took it (main queue).
+  private func deliver(_ js: String, done: ((Bool) -> Void)? = nil) {
     DispatchQueue.main.async {
-      self.web?.evaluateJavaScript("window.__cavecadWatch && window.__cavecadWatch(\(js))", completionHandler: nil)
+      guard let web = self.web else { done?(false); return }
+      web.evaluateJavaScript(
+        "(typeof window.__cavecadWatch === 'function') ? (window.__cavecadWatch(\(js)), true) : false"
+      ) { result, error in
+        done?(error == nil && (result as? Bool) == true)
+      }
     }
+  }
+
+  /// A reply message as the ["json": ...] payload, built without string interpolation.
+  static func failure(_ id: String, _ error: String) -> [String: Any] {
+    let obj: [String: Any] = ["v": 1, "type": "reply", "id": id, "ok": false, "error": error]
+    let d = (try? JSONSerialization.data(withJSONObject: obj)) ?? Data("{}".utf8)
+    return ["json": String(data: d, encoding: .utf8) ?? "{}"]
   }
 
   /// The JSON object inside a WatchConnectivity payload, re-serialized; nil for anything else.
@@ -79,17 +103,19 @@ class WatchLinkPlugin: Plugin, WCSessionDelegate {
     _ session: WCSession, didReceiveMessage message: [String: Any],
     replyHandler: @escaping ([String: Any]) -> Void
   ) {
-    guard let (js, obj) = Self.clean(message) else {
-      replyHandler(["json": "{\"v\":1,\"type\":\"reply\",\"id\":\"\",\"ok\":false,\"error\":\"bad message\"}"])
+    guard let (js, obj) = Self.clean(message), let id = obj["id"] as? String else {
+      replyHandler(Self.failure("", "bad message"))
       return
     }
-    if let id = obj["id"] as? String {
-      DispatchQueue.main.async {
-        self.replies[id] = replyHandler
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.replies.removeValue(forKey: id) }
+    DispatchQueue.main.async {
+      self.replies[id] = replyHandler
+      DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.replies.removeValue(forKey: id) }
+      self.deliver(js) { took in
+        if !took, let h = self.replies.removeValue(forKey: id) {
+          h(Self.failure(id, "CaveCAD is still starting"))
+        }
       }
     }
-    deliver(js)
   }
 
   func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
@@ -135,13 +161,9 @@ class WatchLinkPlugin: Plugin, WCSessionDelegate {
   @objc public func setAwake(_ invoke: Invoke) throws {
     let a = try invoke.parseArgs(AwakeArgs.self)
     DispatchQueue.main.async {
-      UIApplication.shared.isIdleTimerDisabled = a.on
-      if a.on && a.dim {
-        if self.savedBrightness == nil { self.savedBrightness = UIScreen.main.brightness }
-        UIScreen.main.brightness = 0.05
-      } else {
-        self.restoreBrightness()
-      }
+      self.wantAwake = a.on
+      self.wantDim = a.on && a.dim
+      self.apply()
       invoke.resolve([:])
     }
   }
@@ -157,6 +179,23 @@ class WatchLinkPlugin: Plugin, WCSessionDelegate {
 
   // ---- leaving the app: never leave the phone stuck awake or dark ----
 
+  private func apply() {
+    UIApplication.shared.isIdleTimerDisabled = wantAwake
+    if wantAwake && wantDim {
+      if savedBrightness == nil {
+        savedBrightness = UIScreen.main.brightness
+        UserDefaults.standard.set(Double(savedBrightness!), forKey: Self.savedKey)
+      }
+      UIScreen.main.brightness = 0.05
+    } else {
+      restoreBrightness()
+    }
+  }
+
+  @objc func becameActive() {
+    DispatchQueue.main.async { self.apply() }
+  }
+
   @objc func resign() {
     DispatchQueue.main.async {
       UIApplication.shared.isIdleTimerDisabled = false
@@ -169,6 +208,7 @@ class WatchLinkPlugin: Plugin, WCSessionDelegate {
       UIScreen.main.brightness = b
       savedBrightness = nil
     }
+    UserDefaults.standard.removeObject(forKey: Self.savedKey)
   }
 }
 
