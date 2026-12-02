@@ -9,9 +9,9 @@
 // on every call, so restarting the app needs nothing here. CAVECAD_BRIDGE_FILE overrides where it looks.
 // No dependencies: Node 18+.
 
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { homedir, tmpdir, platform } from 'node:os';
-import { join } from 'node:path';
+import { join, basename } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 
@@ -65,7 +65,79 @@ const B = 'window.__cavecadBridge';
 const q = (s) => JSON.stringify(s);
 const text = (v) => ({ content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v, null, 2) }] });
 
+let actionCache = null;
+const toolName = (id) => 'cavecad_' + id.replace(/\./g, '_');
+
+/** The page's actions (cached; pass fresh to re-read). Empty when no test build is answering. */
+async function pageActions(fresh = false) {
+  if (actionCache && !fresh) return actionCache;
+  try {
+    const list = await evalIn(`return window.__cavecadBridge.actions.list()`);
+    actionCache = Array.isArray(list) ? list : [];
+  } catch {
+    actionCache = null;
+    return [];
+  }
+  return actionCache;
+}
+
+const actionTool = (a) => {
+  const properties = { ...(a.input?.properties ?? {}) };
+  if (a.transfer === 'in') {
+    delete properties.file;
+    properties.loadFrom = { type: 'string', description: 'A path on this computer; the file is read and sent for you.' };
+  }
+  if (a.transfer === 'out') properties.saveTo = { type: 'string', description: 'A path on this computer to write the file to; without it the data comes back inline.' };
+  const required = (a.input?.required ?? []).filter((r) => !(a.transfer === 'in' && r === 'file'));
+  if (a.transfer === 'in') required.push('loadFrom');
+  return {
+    name: toolName(a.id),
+    description: `${a.description}${a.mutates ? '' : ' (read only)'} [phase ${a.phase}]`,
+    inputSchema: { type: 'object', properties, ...(required.length ? { required } : {}), additionalProperties: false },
+  };
+};
+
+/** Runs an action in the page; throws the action's sentence on failure. */
+async function runAction(a, args) {
+  const input = { ...args };
+  let saveTo;
+  if (a.transfer === 'in' && input.loadFrom) {
+    const path = input.loadFrom;
+    delete input.loadFrom;
+    const bytes = readFileSync(path);
+    input.file = { name: basename(path), encoding: 'base64', data: bytes.toString('base64') };
+  }
+  if (a.transfer === 'out') {
+    saveTo = input.saveTo;
+    delete input.saveTo;
+  }
+  const r = await evalIn(`return window.__cavecadBridge.actions.run(${q(a.id)}, ${JSON.stringify(input)})`, 60000);
+  if (!r.ok) throw new Error(r.error);
+  let value = r.value;
+  if (saveTo && value?.file?.data !== undefined) {
+    writeFileSync(saveTo, Buffer.from(value.file.data, value.file.encoding === 'utf8' ? 'utf8' : 'base64'));
+    value = { ...value, file: { name: value.file.name, bytes: value.file.bytes, savedTo: saveTo } };
+  }
+  return value;
+}
+
 const TOOLS = [
+  {
+    name: 'cavecad_actions',
+    description: 'Lists every action the running app offers (id, what it does, input schema, whether it changes anything, which roadmap phase built it).',
+    inputSchema: { type: 'object', properties: {} },
+    run: async () => text(await pageActions(true)),
+  },
+  {
+    name: 'cavecad_do',
+    description: "Runs an action by id with an input object, for clients that do not refresh their tool list. Same as the action's own tool.",
+    inputSchema: { type: 'object', properties: { id: { type: 'string' }, input: { type: 'object' } }, required: ['id'] },
+    run: async ({ id, input = {} }) => {
+      const a = (await pageActions()).find((x) => x.id === id) ?? (await pageActions(true)).find((x) => x.id === id);
+      if (!a) throw new Error(`No such action: ${id}.`);
+      return text((await runAction(a, input)) ?? 'null');
+    },
+  },
   {
     name: 'cavecad_app_status',
     description: 'Whether a CaveCAD desktop test build is running, its version, and its window state. Call first.',
@@ -166,11 +238,24 @@ rl.on('line', async (line) => {
       });
     case 'ping':
       return reply({});
-    case 'tools/list':
-      return reply({ tools: TOOLS.map(({ run, ...t }) => t) });
+    case 'tools/list': {
+      const acts = await pageActions(true);
+      return reply({ tools: [...TOOLS.map(({ run, ...t }) => t), ...acts.map(actionTool)] });
+    }
     case 'tools/call': {
       const tool = TOOLS.find((t) => t.name === m.params?.name);
-      if (!tool) return fail(-32602, `unknown tool ${m.params?.name}`);
+      if (!tool) {
+        const name = m.params?.name;
+        const a = (await pageActions()).find((x) => toolName(x.id) === name) ?? (await pageActions(true)).find((x) => toolName(x.id) === name);
+        if (a) {
+          try {
+            return reply(text((await runAction(a, m.params?.arguments ?? {})) ?? 'null'));
+          } catch (e) {
+            return reply({ ...text(String(e?.message ?? e)), isError: true });
+          }
+        }
+        return fail(-32602, `unknown tool ${name}`);
+      }
       try {
         return reply(await tool.run(m.params?.arguments ?? {}));
       } catch (e) {
