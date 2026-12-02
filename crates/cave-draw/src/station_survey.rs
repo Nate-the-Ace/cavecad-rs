@@ -5,7 +5,7 @@
 //! way; a station nothing arrives at takes its trip's opening row). Values are metres here and are turned
 //! back into the trip's own unit when written.
 
-use crate::{DrawError, MAX_TEXT};
+use crate::{DrawError, MAX_NOTE};
 use cave_doc::{Action, Document, Field, Kind, Value};
 use cave_id::Id;
 
@@ -250,7 +250,7 @@ pub fn set_note(doc: &Document, source: Id, text: &str) -> Result<Vec<Action>, D
         Kind::Trip => Field::TripStartNote,
         _ => return Err(DrawError::NoStations),
     };
-    let text: String = text.trim().chars().take(MAX_TEXT).collect();
+    let text: String = text.trim().chars().take(MAX_NOTE).collect();
     if e.text(field) == text {
         return Ok(Vec::new());
     }

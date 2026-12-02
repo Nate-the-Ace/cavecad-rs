@@ -432,6 +432,9 @@ pub fn with_style(mut actions: Vec<Action>, id: Id, style: &str) -> Result<Vec<A
 /// The longest text a stroke carries.
 pub const MAX_TEXT: usize = 200;
 
+/// The longest note (a station's, a shot's, a drawn line's) in characters: a note may run to a few paragraphs, unlike a label.
+pub const MAX_NOTE: usize = 2000;
+
 /// Actions that change the words of a stroke (empty clears them).
 pub fn set_stroke_text(doc: &Document, id: Id, text: &str) -> Result<Vec<Action>, DrawError> {
     drawn_in(doc, id).ok_or(DrawError::NoStations)?;
@@ -445,7 +448,7 @@ pub fn set_stroke_text(doc: &Document, id: Id, text: &str) -> Result<Vec<Action>
 /// Actions that set the caver's note on a drawn line or area (empty clears it). Stored apart from the stroke's drawn words.
 pub fn set_stroke_note(doc: &Document, id: Id, text: &str) -> Result<Vec<Action>, DrawError> {
     drawn_in(doc, id).ok_or(DrawError::NoStations)?;
-    let text: String = text.trim().chars().take(MAX_TEXT).collect();
+    let text: String = text.trim().chars().take(MAX_NOTE).collect();
     if doc
         .entity(id)
         .is_some_and(|e| e.text(Field::FeatureNote) == text)
@@ -470,7 +473,7 @@ pub fn set_station_team_note(
         .entity(station)
         .filter(|e| e.kind() == Kind::Station)
         .ok_or(DrawError::NoStations)?;
-    let text: String = text.trim().chars().take(MAX_TEXT).collect();
+    let text: String = text.trim().chars().take(MAX_NOTE).collect();
     if e.text(Field::StationTeamNote) == text {
         return Ok(Vec::new());
     }
@@ -1029,6 +1032,54 @@ mod tests {
         assert!(
             set_station_mark(&doc, nobody, "open", "", "").is_err(),
             "not a station"
+        );
+    }
+
+    #[test]
+    fn a_long_note_is_kept_whole_up_to_the_note_limit() {
+        let (mut doc, frames, [a, _]) = cave();
+        let (id, actions) = profile_sketch(
+            &doc,
+            &mut SeqIds::new(2),
+            "wall",
+            "A",
+            &stroke()[..2],
+            None,
+            &frames,
+        )
+        .unwrap();
+        doc.edit(actions).unwrap();
+        let long = "x".repeat(MAX_NOTE + 50);
+        doc.edit(set_stroke_note(&doc, id, &long).unwrap()).unwrap();
+        doc.edit(set_station_team_note(&doc, a, &long).unwrap())
+            .unwrap();
+        const { assert!(MAX_NOTE > MAX_TEXT) }; // a note may run longer than a label
+        assert_eq!(
+            doc.entity(id)
+                .unwrap()
+                .text(Field::FeatureNote)
+                .chars()
+                .count(),
+            MAX_NOTE
+        );
+        assert_eq!(
+            doc.entity(a)
+                .unwrap()
+                .text(Field::StationTeamNote)
+                .chars()
+                .count(),
+            MAX_NOTE
+        );
+        let words = set_stroke_text(&doc, id, &long).unwrap();
+        doc.edit(words).unwrap();
+        assert_eq!(
+            doc.entity(id)
+                .unwrap()
+                .text(Field::FeatureText)
+                .chars()
+                .count(),
+            MAX_TEXT,
+            "the words drawn on the map stay short"
         );
     }
 

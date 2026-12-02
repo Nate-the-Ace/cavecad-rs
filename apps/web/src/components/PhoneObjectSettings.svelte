@@ -7,6 +7,8 @@
   // the bottom of the Sketch canvas: the same parts the ribbon's contextual tab shows on the desktop. It shows when
   // something is picked; Done puts it away (the object stays picked), and a long press on the object brings it back.
   import CommonProps from './CommonProps.svelte';
+  import PanelUndo from './PanelUndo.svelte';
+  import type { Scope } from '../lib/engine';
   import { loadSubjects } from '../lib/property-defs';
   import { cave, selectedIds, setPick } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
@@ -35,7 +37,7 @@
   /** Everything in a mixed selection, as the property registry reads it (lib/property-defs.ts). */
   const subjects = $derived.by(() => {
     void cave.version;
-    return mode === 'multi' || mode === 'selection' ? loadSubjects({ stations: stationIds, shots: shotIds, drawn: ids, scans: scanIds }) : [];
+    return mode !== '' ? loadSubjects({ stations: stationIds, shots: shotIds, drawn: ids, scans: scanIds }) : [];
   });
   const count = (n: number, one: string, many: string) => (n ? [`${n} ${n === 1 ? one : many}`] : []);
   const multiTitle = $derived([...count(stationIds.length, 'station', 'stations'), ...count(shotIds.length, 'leg or splay', 'legs and splays'), ...count(infos.length, 'drawn object', 'drawn objects'), ...count(scanIds.length, 'scan', 'scans')].join(', '));
@@ -73,6 +75,29 @@
     last = key;
   });
 
+  // a picked station, leg, splay or scan keeps its Note in the registry like everything else: the inspector's own
+  // hand-built note boxes are left out here, and the Note is drawn once, from CommonProps
+  const NOTE_PARTS = new Set(['note', 'notes']);
+  // the on-screen keyboard covers the bottom of the page: lift the strip by what it covers so a note being typed stays in view
+  let lift = $state(0);
+  $effect(() => {
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    if (!vv) return;
+    const measure = () => (lift = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)));
+    measure();
+    vv.addEventListener('resize', measure);
+    vv.addEventListener('scroll', measure);
+    return () => {
+      vv.removeEventListener('resize', measure);
+      vv.removeEventListener('scroll', measure);
+    };
+  });
+  // after a Note is written, Undo and Redo for the histories it went to stay within reach, also once Done has put the strip away
+  let saved = $state<{ scope: Scope; label: string }[]>([]);
+  $effect(() => {
+    void key;
+    saved = [];
+  });
   const done = () => (phone.objectSettings = false);
   const remove = () => {
     const doomed = selectedIds();
@@ -84,7 +109,7 @@
 </script>
 
 {#if mode && phone.objectSettings}
-  <div class="strip" role="group" aria-label="Object settings" transition:fly={slide}>
+  <div class="strip" role="group" aria-label="Object settings" style:bottom="{lift}px" style:max-height={lift ? `calc(100% - ${lift}px)` : null} transition:fly={slide}>
     <header>
       <strong>{title}</strong>
       {#if subtitle}<span class="what">{subtitle}</span>{/if}
@@ -96,20 +121,37 @@
     </header>
     <div class="body" class:pick={mode === 'pick'}>
       {#if mode === 'selection'}
-        <section><CommonProps subjects={subjects} /></section>
+        <section><CommonProps subjects={subjects} onwrite={(s) => (saved = s)} /></section>
       {:else if mode === 'multi'}
         <section>
-          <CommonProps subjects={subjects} />
+          <CommonProps subjects={subjects} onwrite={(s) => (saved = s)} />
         </section>
       {:else if Inspector && pickKind}
-        {#each INSPECTORS[pickKind].groups.filter((g) => g.part !== 'info') as g (g.part)}<section><h4>{g.name}</h4><Inspector part={g.part} kind={pickKind} /></section>{/each}
+        {#if subjects.length}<section><CommonProps {subjects} only="Note" onwrite={(s) => (saved = s)} /></section>{/if}
+        {#each INSPECTORS[pickKind].groups.filter((g) => g.part !== 'info' && !NOTE_PARTS.has(g.part)) as g (g.part)}<section><h4>{g.name}</h4><Inspector part={g.part} kind={pickKind} /></section>{/each}
       {/if}
     </div>
   </div>
 {/if}
 
+{#if mode && !phone.objectSettings && saved.length}
+  <div class="saved" role="status" style:bottom="{lift}px" transition:fly={slide}>
+    <span class="msg">Saved</span>
+    {#each saved as u (u.scope)}<span class="u"><PanelUndo scope={u.scope} label={u.label} /></span>{/each}
+    <button class="x" aria-label="Dismiss" onclick={() => (saved = [])}>×</button>
+  </div>
+{/if}
+
 <style>
   .strip { position: absolute; left: 0; right: 0; bottom: 0; max-height: 75%; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--line); z-index: 31; touch-action: pan-y; }
+  .saved { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 8px; min-height: var(--p-row); padding: 0 var(--p-gap) 0 var(--p-pad); background: var(--panel); border-top: 1px solid var(--line); z-index: 31; font-size: var(--p-font); }
+  .saved .msg { flex: 1; color: var(--muted); }
+  .saved .u { display: inline-flex; gap: 4px; }
+  .saved .u :global(button), .saved .x { min-width: var(--p-hit); min-height: var(--p-hit); border: 0; border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); display: inline-grid; place-items: center; font: inherit; }
+  /* the Sketch canvas hides its own Undo/Redo (the header has them); these two places show the per-scope ones, which the header cannot reach */
+  div.strip :global(button[aria-label^='Undo']), div.strip :global(button[aria-label^='Redo']), div.saved :global(button[aria-label^='Undo']), div.saved :global(button[aria-label^='Redo']) { display: inline-grid; place-items: center; min-width: var(--p-hit); min-height: var(--p-hit); border: 0; border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); }
+  div.strip :global(button[aria-label^='Undo']:disabled), div.strip :global(button[aria-label^='Redo']:disabled) { opacity: 0.4; }
+  .saved .u :global(button:disabled) { opacity: 0.4; }
   header { display: flex; align-items: center; justify-content: space-between; min-height: var(--p-row); padding: 0 var(--p-gap) 0 var(--p-pad); flex: none; font-size: var(--p-font); }
   /* the picked thing's name, elevation and legs sit on the title's line */
   .what { flex: 1 1 0; min-width: 0; margin: 0 var(--p-gap); color: var(--muted); font-size: var(--p-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -122,7 +164,7 @@
   button { min-height: var(--p-row); min-width: 64px; border: 0; border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); font: inherit; touch-action: manipulation; }
   .done { background: var(--accent); color: #fff; font-weight: 600; }
   /* everything is meant to fit with no scrolling: the groups flow side by side and wrap, and the ribbon-sized buttons shrink to a touch row */
-  .body { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 var(--p-pad); padding: 0 var(--p-gap) var(--p-gap); font-size: var(--p-font-small); }
+  .body { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 var(--p-pad); padding: 0 var(--p-gap) var(--p-gap); font-size: var(--p-font-small); min-height: 0; overflow-y: auto; }
   section { padding: 2px 0 4px; min-width: 0; }
   .body :global(.col), .body :global(.notes), .body :global(.note) { min-width: 0; height: auto; }
   .body :global(.walls), .body :global(.grid) { height: auto; }
@@ -137,6 +179,8 @@
   .body.pick :global(.notes select) { flex: 0 1 38%; }
   .body.pick :global(.notes input) { flex: 1 1 0; }
   .body.pick :global(.note) { width: 100%; }
+  /* the picked station's and shot's own Undo/Redo repeat the pair under the Note (same history): drawn once */
+  .body.pick :global(div.undo) { display: none; }
   .body.pick :global(.btns) { flex-wrap: nowrap; width: 100%; gap: var(--p-gap); }
   .body.pick :global(.btns .tool) { flex: 1 1 0; justify-content: center; padding: 0 4px; }
   .body.pick :global(.btns .tool span) { font-size: var(--p-font-small); }

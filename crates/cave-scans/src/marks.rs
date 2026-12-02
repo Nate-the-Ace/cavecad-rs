@@ -79,7 +79,7 @@ pub fn note(doc: &Document, path: &str) -> String {
 }
 
 /// Longest note a page may carry, in characters.
-pub const MAX_NOTE: usize = 200;
+pub const MAX_NOTE: usize = 2000;
 
 /// Sets (or with empty text clears) the note on a page. The page's record is made when it is the first thing said
 /// about the page; only what changes is written.
