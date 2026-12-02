@@ -19,7 +19,8 @@ let seq = 1;
 let prevSnap: Snapshot | null = null;
 let prevLink: LinkStatus = 'idle';
 let statusTimer: ReturnType<typeof setTimeout> | undefined;
-let awake = false;
+let sentOn: boolean | null = null; // the last (on, dim) pair given to the phone
+let sentDim: boolean | null = null;
 
 const call = (cmd: string, args?: Record<string, unknown>) => invoke()?.(cmd, args).catch(() => undefined);
 
@@ -67,12 +68,15 @@ function sendStatus() {
   void call('watch_send', { json: JSON.stringify(status), latest: true });
 }
 
-/** Keeps the phone awake and dim only while a survey link is up and a watch has the app. `force` asks the phone again. */
+/** Keeps the phone awake while a survey link is up and a watch has the app; dims only while the watch is in reach.
+ * `force` tells the phone again even when nothing changed (after a reload, or when the app comes back to the screen). */
 function setAwake(force = false) {
   const on = survey.status === 'connected' && watch.installed;
-  if (on === awake && !force) return;
-  awake = on;
-  void call('watch_awake', { on, dim: on });
+  const dim = on && watch.reachable;
+  if (on === sentOn && dim === sentDim && !force) return;
+  sentOn = on;
+  sentDim = dim;
+  void call('watch_awake', { on, dim });
 }
 
 /** Called whenever something the watch shows may have changed. */
@@ -93,10 +97,15 @@ function changed() {
   if (statusTimer === undefined) statusTimer = setTimeout(sendStatus, STATUS_EVERY_MS); // throttle, not debounce
 }
 
+const reply = (id: string, error: string) => void call('watch_reply', { id, json: JSON.stringify({ v: 1, type: 'reply', id, ok: false, error }) });
+
 function received(m: WatchInbound) {
   if (m.type === 'cmd') {
-    const reply = runCommand(m, actions);
-    void call('watch_reply', { id: m.id, json: JSON.stringify(reply) });
+    try {
+      void call('watch_reply', { id: m.id, json: JSON.stringify(runCommand(m, actions)) });
+    } catch (e) {
+      reply(m.id, e instanceof Error ? e.message : String(e));
+    }
   }
   // note and baro: phase 2
 }
@@ -113,12 +122,17 @@ export async function startWatchLink() {
       return;
     }
     const parsed = parseInbound(JSON.stringify(m));
-    if ('error' in parsed) return;
+    if ('error' in parsed) {
+      const id = (m as { id?: unknown })?.id;
+      if (o?.type === 'cmd' && typeof id === 'string') reply(id, parsed.error === 'version' ? 'Update CaveCAD on phone or watch' : 'Bad message');
+      return;
+    }
     received(parsed);
   };
   const st = (await call('watch_state')) as { installed?: boolean; reachable?: boolean } | undefined;
   watch.installed = !!st?.installed;
   watch.reachable = !!st?.reachable;
+  setAwake(true); // after a reload the plugin may still hold the old wish: give it the real one
   $effect.root(() => {
     $effect(() => {
       // read everything the watch shows, so this runs again when any of it changes
