@@ -60,18 +60,22 @@ const before = { ...base, log: [base.log[0]], waiting: 0 } as Snapshot;
 let ev = eventsBetween(before, base, 'connected', 'connected', 10);
 assert.deepEqual(ev, [{ v: 1, type: 'event', seq: 10, kind: 'splay' }], 'a new splay');
 ev = eventsBetween({ ...base, log: [] } as Snapshot, base, 'connected', 'connected', 20);
-assert.deepEqual(ev.map((e) => [e.seq, e.kind]), [[20, 'leg'], [21, 'splay']], 'leg then splay, seq by one');
+assert.deepEqual(ev.map((e) => [e.seq, e.kind]), [[20, 'leg']], 'leg wins: one shot event per change');
 ev = eventsBetween(base, { ...base, waiting: 2 } as Snapshot, 'connected', 'connected', 30);
 assert.deepEqual(ev, [{ v: 1, type: 'event', seq: 30, kind: 'group', n: 2 }], 'group grows');
+assert.deepEqual(eventsBetween(base, { ...base, waiting: 1 } as Snapshot, 'connected', 'connected', 35), [], 'a first shot waiting does not buzz');
 ev = eventsBetween(base, refusedSnap, 'connected', 'connected', 40);
 assert.deepEqual(ev.map((e) => e.kind), ['refused']);
+const refusedAgain = { ...refusedSnap, last: { ...splay, distance: 98 } } as Snapshot;
+assert.deepEqual(eventsBetween(refusedSnap, refusedAgain, 'connected', 'connected', 45).map((e) => e.kind), ['refused'], 'same refusal, new reading: buzz again');
+assert.deepEqual(eventsBetween(refusedSnap, refusedSnap, 'connected', 'connected', 46), [], 'identical refusal: nothing');
 ev = eventsBetween(base, base, 'connected', 'lost', 50);
 assert.deepEqual(ev.map((e) => e.kind), ['link_lost']);
 assert.deepEqual(eventsBetween(null, base, 'idle', 'connected', 60), [], 'first snapshot: no buzz for history');
 assert.deepEqual(eventsBetween(base, base, 'connected', 'connected', 70), [], 'nothing new');
 // a backsight counts as a leg (station confirmed); an LRUD wall shot as a splay
 ev = eventsBetween(base, { ...base, log: [...base.log, { n: 3, kind: 'back', label: 'backsight A8 to A7', reading: leg, warnings: [], shot: 's1' }, { n: 4, kind: 'lrud', label: 'left wall at A8', reading: splay, warnings: [], shot: null }] } as Snapshot, 'connected', 'connected', 80);
-assert.deepEqual(ev.map((e) => e.kind), ['leg', 'splay']);
+assert.deepEqual(ev.map((e) => e.kind), ['leg'], 'back + lrud in one step: one leg event');
 
 // ---- commands ----
 const calls: string[] = [];
@@ -97,6 +101,7 @@ assert.deepEqual(parseInbound(JSON.stringify(fx('cmd-undo.json'))), fx('cmd-undo
 assert.deepEqual(parseInbound(JSON.stringify(fx('note.json'))), fx('note.json'));
 assert.deepEqual(parseInbound(JSON.stringify(fx('baro.json'))), fx('baro.json'));
 assert.deepEqual(parseInbound(JSON.stringify({ ...fx('cmd-undo.json'), v: 2 })), { error: 'version' });
+assert.deepEqual(parseInbound('[1]'), { error: 'bad message' });
 assert.deepEqual(parseInbound('not json'), { error: 'bad message' });
 assert.deepEqual(parseInbound(JSON.stringify({ v: 1, type: 'cmd', id: 'x', name: 'format_disk' })), { error: 'bad message' });
 

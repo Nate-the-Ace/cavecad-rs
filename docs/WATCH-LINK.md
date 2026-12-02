@@ -19,7 +19,7 @@ display text only.
 | standing | {id: string or null, label} or null | where the surveyor stands; id null for a station not yet in the cave |
 | waiting | 0, 1, 2 | close shots grouping toward a leg |
 | last | {distance, azimuth, inclination, kind: leg/splay/refused, text} or null | the latest thing written, or the refused reading |
-| splaysHere | int | splays written at the standing station this session |
+| splaysHere | int | splays at the standing station among the session's last 50 entries (the session log keeps 50) |
 | walls | {left, right, up, down: number or null} or null | dimensions at the standing station from its splays; null when the station has no line yet |
 | missing | string[] | wall names with no value (empty when `walls` is null) |
 | instruction | string | the session's next-step line |
@@ -35,6 +35,7 @@ display text only.
 ### event (`sendMessage`, only when reachable)
 
 `{ seq, kind: "splay" | "group" | "leg" | "refused" | "link_lost", n? }`; `n` is the group size for `group`.
+At most one shot event (leg wins over splay) per change; group only when two frontsights agree.
 The watch plays one haptic per seq and ignores a seq it has seen.
 
 ### reply (answer to a cmd, through the cmd's reply handler)

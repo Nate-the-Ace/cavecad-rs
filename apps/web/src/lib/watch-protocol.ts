@@ -137,9 +137,15 @@ export function eventsBetween(prev: Snapshot | null, next: Snapshot, prevLink: L
   const add = (kind: WatchEventKind, n?: number) => out.push(n === undefined ? { v: WATCH_V, type: 'event', seq: seq + out.length, kind } : { v: WATCH_V, type: 'event', seq: seq + out.length, kind, n });
   if (prev) {
     const seen = prev.log.length ? prev.log[prev.log.length - 1].n : 0;
-    for (const e of next.log) if (e.n > seen) add(kindOf(e));
-    if (next.waiting > prev.waiting && next.waiting > 0) add('group', next.waiting);
-    if (next.message && next.message !== prev.message) add('refused');
+    // One shot haptic per change: a leg wins over splays (a step can write a leg, a backsight and several splays).
+    const fresh = next.log.filter((e) => e.n > seen);
+    if (fresh.length) add(fresh.some((e) => kindOf(e) === 'leg') ? 'leg' : 'splay');
+    // A first shot always waits alone (waiting 1) before it settles; only two agreeing frontsights are worth a buzz.
+    if (next.waiting >= 2 && next.waiting > prev.waiting) add('group', next.waiting);
+    const a = prev.last;
+    const b = next.last;
+    const newReading = !!b && (!a || a.distance !== b.distance || a.azimuth !== b.azimuth || a.inclination !== b.inclination);
+    if (next.message && (next.message !== prev.message || newReading)) add('refused');
   }
   if (prevLink === 'connected' && nextLink !== 'connected') add('link_lost');
   return out;
@@ -180,6 +186,10 @@ export function runCommand(c: WatchCommand, a: WatchActions): WatchReply {
       return ok();
     case 'photo':
       return no('Photo comes in a later version');
+    default: {
+      const _never: never = c.name;
+      return no('Unknown command');
+    }
   }
 }
 
@@ -193,7 +203,7 @@ export function parseInbound(text: string): WatchInbound | { error: 'version' | 
   } catch {
     return { error: 'bad message' };
   }
-  if (!m || typeof m !== 'object') return { error: 'bad message' };
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return { error: 'bad message' };
   if (m.v !== WATCH_V) return { error: 'version' };
   if (m.type === 'cmd' && str(m.id) && (COMMANDS as readonly unknown[]).includes(m.name)) return m as unknown as WatchCommand;
   if (m.type === 'note' && str(m.id) && str(m.station) && str(m.text) && str(m.spokenAt)) return m as unknown as WatchNote;
