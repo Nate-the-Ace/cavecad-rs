@@ -12,7 +12,8 @@
   import { sharedProps, type AnySubject } from '../lib/property-defs';
 
   /** `only` limits what is drawn to one group (the phone's picked station, leg or scan shows just its Note here). */
-  let { subjects, only = '', undo = true }: { subjects: AnySubject[]; only?: string; undo?: boolean } = $props();
+  /** `onwrite` hears of each change with the histories it went to (the phone keeps Undo within reach after Done). */
+  let { subjects, only = '', undo = true, onwrite }: { subjects: AnySubject[]; only?: string; undo?: boolean; onwrite?: (scopes: { scope: Scope; label: string }[]) => void } = $props();
 
   const shared = $derived(sharedProps(subjects));
   const groups = $derived(byGroup(shared).filter((g) => !only || g.group === only));
@@ -50,6 +51,7 @@
     const r = engine.editGroup(() => writeAll(subjects, p, v));
     message = r === 'ok' ? '' : r.replace(/^error: /, '');
     changed();
+    onwrite?.(scopes);
   }
   const angleText = (p: Prop): string => {
     const sv = sharedValue(subjects, p);

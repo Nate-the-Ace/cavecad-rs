@@ -7,6 +7,8 @@
   // the bottom of the Sketch canvas: the same parts the ribbon's contextual tab shows on the desktop. It shows when
   // something is picked; Done puts it away (the object stays picked), and a long press on the object brings it back.
   import CommonProps from './CommonProps.svelte';
+  import PanelUndo from './PanelUndo.svelte';
+  import type { Scope } from '../lib/engine';
   import { loadSubjects } from '../lib/property-defs';
   import { cave, selectedIds, setPick } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
@@ -90,6 +92,12 @@
       vv.removeEventListener('scroll', measure);
     };
   });
+  // after a Note is written, Undo and Redo for the histories it went to stay within reach, also once Done has put the strip away
+  let saved = $state<{ scope: Scope; label: string }[]>([]);
+  $effect(() => {
+    void key;
+    saved = [];
+  });
   const done = () => (phone.objectSettings = false);
   const remove = () => {
     const doomed = selectedIds();
@@ -113,21 +121,37 @@
     </header>
     <div class="body" class:pick={mode === 'pick'}>
       {#if mode === 'selection'}
-        <section><CommonProps subjects={subjects} /></section>
+        <section><CommonProps subjects={subjects} onwrite={(s) => (saved = s)} /></section>
       {:else if mode === 'multi'}
         <section>
-          <CommonProps subjects={subjects} />
+          <CommonProps subjects={subjects} onwrite={(s) => (saved = s)} />
         </section>
       {:else if Inspector && pickKind}
-        {#if subjects.length}<section><CommonProps {subjects} only="Note" /></section>{/if}
+        {#if subjects.length}<section><CommonProps {subjects} only="Note" onwrite={(s) => (saved = s)} /></section>{/if}
         {#each INSPECTORS[pickKind].groups.filter((g) => g.part !== 'info' && !NOTE_PARTS.has(g.part)) as g (g.part)}<section><h4>{g.name}</h4><Inspector part={g.part} kind={pickKind} /></section>{/each}
       {/if}
     </div>
   </div>
 {/if}
 
+{#if mode && !phone.objectSettings && saved.length}
+  <div class="saved" role="status" style:bottom="{lift}px" transition:fly={slide}>
+    <span class="msg">Saved</span>
+    {#each saved as u (u.scope)}<span class="u"><PanelUndo scope={u.scope} label={u.label} /></span>{/each}
+    <button class="x" aria-label="Dismiss" onclick={() => (saved = [])}>×</button>
+  </div>
+{/if}
+
 <style>
   .strip { position: absolute; left: 0; right: 0; bottom: 0; max-height: 75%; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--line); z-index: 31; touch-action: pan-y; }
+  .saved { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 8px; min-height: var(--p-row); padding: 0 var(--p-gap) 0 var(--p-pad); background: var(--panel); border-top: 1px solid var(--line); z-index: 31; font-size: var(--p-font); }
+  .saved .msg { flex: 1; color: var(--muted); }
+  .saved .u { display: inline-flex; gap: 4px; }
+  .saved .u :global(button), .saved .x { min-width: var(--p-hit); min-height: var(--p-hit); border: 0; border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); display: inline-grid; place-items: center; font: inherit; }
+  /* the Sketch canvas hides its own Undo/Redo (the header has them); these two places show the per-scope ones, which the header cannot reach */
+  div.strip :global(button[aria-label^='Undo']), div.strip :global(button[aria-label^='Redo']), div.saved :global(button[aria-label^='Undo']), div.saved :global(button[aria-label^='Redo']) { display: inline-grid; place-items: center; min-width: var(--p-hit); min-height: var(--p-hit); border: 0; border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); }
+  div.strip :global(button[aria-label^='Undo']:disabled), div.strip :global(button[aria-label^='Redo']:disabled) { opacity: 0.4; }
+  .saved .u :global(button:disabled) { opacity: 0.4; }
   header { display: flex; align-items: center; justify-content: space-between; min-height: var(--p-row); padding: 0 var(--p-gap) 0 var(--p-pad); flex: none; font-size: var(--p-font); }
   /* the picked thing's name, elevation and legs sit on the title's line */
   .what { flex: 1 1 0; min-width: 0; margin: 0 var(--p-gap); color: var(--muted); font-size: var(--p-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
