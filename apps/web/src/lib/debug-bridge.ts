@@ -107,6 +107,28 @@ export function startDebugBridge(): void {
       for (const type of ['keydown', 'keyup'] as const) t.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
       return key;
     },
+    /** The survey session, so a test can drive the simulated instrument where the screen offers none (the phone
+     *  layout has no Simulator button): connect it, shoot (the simulator shoots a whole station), read the session. */
+    survey: {
+      simulator: async () => {
+        const s = await import('./survey.svelte');
+        await s.connect('simulator');
+        return s.survey.status;
+      },
+      shoot: async () => {
+        const s = await import('./survey.svelte');
+        s.takeShot();
+        return s.survey.log.map((e) => e.label);
+      },
+      state: async () => {
+        const s = await import('./survey.svelte');
+        return { status: s.survey.status, from: s.survey.state.from, to: s.survey.state.to, standing: s.survey.standing, waiting: s.survey.waiting, log: s.survey.log.map((e) => e.label) };
+      },
+    },
+    /** The Apple Watch link: what the page handed the plugin lately (status, events, replies, keep-awake). */
+    watch: {
+      sent: async () => (await import('./watch-link.svelte')).recentWatchCalls(),
+    },
     /** All visible text, trimmed: a quick read of what is on screen. */
     text: (max = 20000) => document.body.innerText.slice(0, max),
   };

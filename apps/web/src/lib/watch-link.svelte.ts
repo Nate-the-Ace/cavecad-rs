@@ -22,7 +22,16 @@ let statusTimer: ReturnType<typeof setTimeout> | undefined;
 let sentOn: boolean | null = null; // the last (on, dim) pair given to the phone
 let sentDim: boolean | null = null;
 
-const call = (cmd: string, args?: Record<string, unknown>) => invoke()?.(cmd, args).catch(() => undefined);
+/** The last messages handed to the plugin, newest last (read by the test-build debug bridge). */
+const recent: { cmd: string; args?: Record<string, unknown> }[] = [];
+/** What went to the plugin lately, for tests (the debug bridge's `watch.sent()`). */
+export const recentWatchCalls = () => recent.slice();
+
+const call = (cmd: string, args?: Record<string, unknown>) => {
+  recent.push({ cmd, args });
+  if (recent.length > 30) recent.shift();
+  return invoke()?.(cmd, args).catch(() => undefined);
+};
 
 /** The snapshot the survey store mirrors, rebuilt from its fields (the store keeps no copy of the raw one). */
 function snapshot(): Snapshot {
