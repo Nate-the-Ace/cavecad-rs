@@ -51,6 +51,7 @@ jni-utils = "0.1.1"
 
 [target."cfg(target_os = \"macos\")".dependencies]
 objc2 = "0.6"
+block2 = "0.6"
 
 # btleplug with one CaveCAD patch (vendor/btleplug-0.11.8/src/corebluetooth/internal.rs, start_discovery): a scan also
 # lists devices iOS/macOS already hold (an Osmo gimbal bonds as a keyboard and stops advertising).

@@ -180,7 +180,13 @@ fn handle(app: &AppHandle, op: &str, req: &serde_json::Value) -> Result<serde_js
         }
         "screenshot" => {
             let path = req.get("path").and_then(|p| p.as_str()).ok_or("screenshot needs `path`")?;
-            screenshot(&window, path)?;
+            // the webview's own snapshot first: it needs no focus, no Screen Recording permission and works while the
+            // window is covered or on another desktop; the window capture is the fallback
+            #[cfg(target_os = "macos")]
+            let done = snapshot(&window, path).or_else(|_| screenshot(&window, path));
+            #[cfg(not(target_os = "macos"))]
+            let done = screenshot(&window, path);
+            done?;
             Ok(serde_json::json!({ "path": path }))
         }
         _ => Err(format!("unknown op `{op}` (status, eval, screenshot)")),
@@ -214,6 +220,52 @@ fn wrap(id: u64, code: &str) -> String {
   }}
 }})();"#
     )
+}
+
+/// The page as WebKit draws it, as a PNG: no window capture, so nothing needs focus or permission, and a covered window
+/// or one on another desktop still gives the picture (test builds do not throttle a hidden page).
+#[cfg(target_os = "macos")]
+fn snapshot(window: &tauri::WebviewWindow, path: &str) -> Result<(), String> {
+    use block2::RcBlock;
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+    let (tx, rx) = mpsc::channel::<Result<Vec<u8>, String>>();
+    window
+        .with_webview(move |wv| {
+            let web = wv.inner() as *mut AnyObject;
+            let tx = tx.clone();
+            let done = RcBlock::new(move |image: *mut AnyObject, _error: *mut AnyObject| {
+                let result = unsafe {
+                    if image.is_null() {
+                        Err("WebKit gave no snapshot".to_string())
+                    } else {
+                        let tiff: *mut AnyObject = msg_send![image, TIFFRepresentation];
+                        let rep: *mut AnyObject = msg_send![objc2::class!(NSBitmapImageRep), imageRepWithData: tiff];
+                        let props: *mut AnyObject = msg_send![objc2::class!(NSDictionary), dictionary];
+                        if tiff.is_null() || rep.is_null() {
+                            Err("could not read the snapshot".to_string())
+                        } else {
+                            // 4 = NSBitmapImageFileTypePNG
+                            let png: *mut AnyObject = msg_send![rep, representationUsingType: 4usize, properties: props];
+                            if png.is_null() {
+                                Err("could not make a PNG".to_string())
+                            } else {
+                                let len: usize = msg_send![png, length];
+                                let bytes: *const u8 = msg_send![png, bytes];
+                                Ok(std::slice::from_raw_parts(bytes, len).to_vec())
+                            }
+                        }
+                    }
+                };
+                let _ = tx.send(result);
+            });
+            unsafe {
+                let _: () = msg_send![web, takeSnapshotWithConfiguration: std::ptr::null_mut::<AnyObject>(), completionHandler: &*done];
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    let bytes = rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "snapshot timed out".to_string())??;
+    std::fs::write(path, bytes).map_err(|e| e.to_string())
 }
 
 /// Captures the window itself (covered or not) to a PNG.

@@ -5,10 +5,10 @@
 // A dev test build must be running. Steps build on each other (the app keeps the state); what they remember between runs
 // is in a small JSON file (CAVECAD_TEST_STATE, default in the temp folder). The last steps put the app back as found and
 // remove every cave the test made.
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { readFileSync, writeFileSync, mkdtempSync, existsSync, mkdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 
 const STATE_FILE = process.env.CAVECAD_TEST_STATE || join(tmpdir(), 'cavecad-mcp-test-state.json');
@@ -137,26 +137,13 @@ const STEPS = [
   }),
 ];
 
-/** A PNG of the CaveCAD window with the system's screencapture (the page cannot take one itself). */
-function shoot(file) {
+/** A PNG of the page, taken by the app itself through the bridge (no window capture: nothing is brought to the front). */
+async function shoot(file) {
   mkdirSync(dirname(file), { recursive: true });
-  const swift = '/tmp/cavecad-winid.swift';
-  writeFileSync(swift, `import CoreGraphics
-import Foundation
-let ws = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
-var best = 0; var area = 0.0
-for w in ws {
-  let owner = (w[kCGWindowOwnerName as String] as? String) ?? ""
-  if !owner.lowercased().contains("cavecad") { continue }
-  let b = w[kCGWindowBounds as String] as! [String: Any]
-  let a = (b["Width"] as! Double) * (b["Height"] as! Double)
-  if a > area { area = a; best = w[kCGWindowNumber as String] as! Int }
-}
-print(best)
-`);
-  const id = execFileSync('swift', [swift], { encoding: 'utf8' }).trim();
-  if (!id || id === '0') throw new Error('no CaveCAD window on screen');
-  execFileSync('/usr/sbin/screencapture', ['-x', '-o', '-l', id, file]);
+  const info = JSON.parse(readFileSync(join(homedir(), 'Library', 'Application Support', 'app.cavecad.desktop', 'debug-bridge.json'), 'utf8'));
+  const r = await fetch(`http://127.0.0.1:${info.port}/screenshot`, { method: 'POST', headers: { 'X-Bridge-Key': info.key }, body: JSON.stringify({ path: file }) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || `bridge answered ${r.status}`);
 }
 
 const [cmd, arg, shotsDir = join(tmpdir(), 'cavecad-mcp-shots')] = process.argv.slice(2);
@@ -179,7 +166,7 @@ const runOne = async (i, shots) => {
   if (shots) {
     const f = join(shotsDir, `${String(i + 1).padStart(2, '0')}-${s.label}.png`);
     await sleep(700);
-    try { shoot(f); console.log(`  screenshot: ${f}`); } catch (e) { console.log(`  screenshot failed: ${e.message}`); }
+    try { await shoot(f); console.log(`  screenshot: ${f}`); } catch (e) { console.log(`  screenshot failed: ${e.message}`); }
   }
 };
 if (cmd === 'run') await runOne(Number(arg) - 1, true);
