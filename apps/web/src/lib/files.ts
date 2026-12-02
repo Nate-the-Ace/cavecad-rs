@@ -248,6 +248,11 @@ export async function openCave(): Promise<{ ok: boolean; message: string } | nul
   return openPicked(picked, null);
 }
 
+/** Opens a cave file's bytes as the cave (automation, and anything that already has the bytes). No dialog and no question: the caller checks for unsaved work. */
+export async function openBytes(name: string, bytes: Uint8Array): Promise<{ ok: boolean; message: string }> {
+  return openPicked({ bytes, name, handle: null }, null);
+}
+
 /** Opens the cave file in a cave's folder (New cave found one there). The folder becomes the open cave's. */
 export async function openFromHome(home: Home, asked = false): Promise<{ ok: boolean; message: string } | null> {
   if (!asked && !confirmDiscard()) return null;
@@ -363,6 +368,31 @@ export async function saveCave(saveAs = false): Promise<string | null> {
   return `Downloaded ${cave.fileName}`;
 }
 
+/** What an export would write, without writing it: the file's name, type and bytes, or why there is none. */
+export async function exportData(format: string): Promise<{ name: string; mime: string; bytes: Uint8Array } | { error: string }> {
+  if (!cave.hasCave) return { error: 'Nothing to export: no cave is open.' };
+  const base = safeName(stem(cave.fileName));
+  if (format === 'cavecad') return { name: `${base}${EXT}`, mime: 'application/zip', bytes: await caveBytes(option('saveScans', true), option('saveSurface', true)) };
+  if (format === 'dxf') {
+    const text = engine.saveDxf(cave.adjusted);
+    return text ? { name: `${base}.dxf`, mime: 'application/dxf', bytes: new TextEncoder().encode(text) } : { error: 'Nothing to export: no cave is open.' };
+  }
+  if (format === 'project') {
+    const entries = [
+      { name: `${base}/${base}${EXT}`, data: await caveBytes(false, option('saveSurface', true)) },
+      { name: `${base}/${base}.dxf`, data: new TextEncoder().encode(engine.saveDxf(cave.adjusted)) },
+    ];
+    for (const path of scans.paths) {
+      const f = fileOf(path);
+      if (f) entries.push({ name: `${base}/scans/${path}`, data: new Uint8Array(await f.arrayBuffer()) });
+    }
+    return { name: `${base}-project.zip`, mime: 'application/zip', bytes: zip(entries) };
+  }
+  const r = engine.exportSurvey(format);
+  if (!r.ok) return { error: r.message };
+  return { name: `${base}.${r.extension}`, mime: 'text/plain', bytes: new TextEncoder().encode(r.text) };
+}
+
 /** Exports the drawing as a DXF (for other CAD programs). It is not how a cave is saved. */
 export async function exportDxf(): Promise<string | null> {
   const text = engine.saveDxf(cave.adjusted);
@@ -380,6 +410,11 @@ export async function importSurvey(): Promise<{ ok: boolean; message: string } |
   const picked = await chooseSurveyFiles();
   if (!picked?.length) return null;
   if (!confirmDiscard()) return null;
+  return importPicked(picked);
+}
+
+/** Imports already-read survey files as the cave (the part of Import after the picking and the question). */
+export async function importPicked(picked: { name: string; bytes: Uint8Array }[]): Promise<{ ok: boolean; message: string }> {
   const archive = picked.find((f) => isArchiveFile(f.name));
   if (archive) return importArchive(archive.name, archive.bytes);
   const files = picked.map((f) => ({ name: f.name, text: decodeSurveyText(f.bytes) }));
