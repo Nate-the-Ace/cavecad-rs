@@ -72,6 +72,7 @@ export async function openKept(id: string): Promise<string | null> {
   if (!confirmDiscard()) return null;
   const rec = shelf.records.find((x) => x.id === id);
   const home = rec ? await homeOf(rec) : null;
+  let fileProblem: string | null = null; // why the folder's file could not be used, said if the shelf copy cannot be used either
   if (home && (await reachable(home, true))) {
     // the file in the cave's folder is the cave; the shelf copy is only the fallback
     const got = await openFileAt(home);
@@ -84,12 +85,13 @@ export async function openKept(id: string): Promise<string | null> {
       void openScans(home).then(() => adoptBundled(got));
       return null;
     }
+    fileProblem = got;
     engine.log('warn', 'file', `${got} Opened the copy this browser keeps instead.`);
   } else if (rec?.home) {
     engine.log('warn', 'file', `This cave's folder was not found (${rec.home.label}). Opened the copy this browser keeps; nothing is written to the folder until it is found again.`);
   }
   const kept = await imageOf(id);
-  if (!kept) return 'That cave is not on this shelf any more.';
+  if (!kept) return fileProblem ?? 'The copy of that cave this browser keeps could not be read.';
   if ('error' in kept) return kept.error;
   const opened = loadImage(kept.image);
   if (typeof opened === 'string') return opened;

@@ -51,7 +51,7 @@ export const STEPS: TourStep[] = [
   {
     id: 'shelf', title: 'This is your cave shelf', target: 'shelf', next: true, place: 'shelf', setup: 'openShelf',
     text: {
-      free: 'Every cave you work on is kept here, in this browser. It opens at startup so you can pick up where you left off. Let us look at its parts.',
+      free: 'Every cave you work on is kept here, on this device. It opens at startup so you can pick up where you left off. Let us look at its parts.',
       member: 'Every cave you work on is kept here, and synced to the CaveCAD server so it also opens on your other devices. It opens at startup so you can pick up where you left off. Let us look at its parts.',
     },
   },
@@ -79,8 +79,8 @@ export const STEPS: TourStep[] = [
     text: 'Open opens the cave. New trip from… opens it and starts a fresh survey trip at an open end. Start empty (Close, if a cave is already open) puts the shelf away without opening a cave.',
   },
   {
-    id: 'open', title: 'Open Pitfall Cave', target: 'shelf-open', click: true, hint: 'Click Open', place: 'shelf', setup: 'openShelf',
-    text: 'Open the sample to see the rest of the screen.',
+    id: 'open', title: 'Open Pitfall Cave', target: 'shelf-open', click: true, hint: 'Pick Pitfall Cave, then click Open', place: 'shelf', setup: 'openShelf',
+    text: 'Under Samples, pick Pitfall Cave, then click Open to see the rest of the screen.',
   },
   // ---- around the screen ----
   {
