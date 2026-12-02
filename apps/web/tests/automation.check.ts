@@ -59,5 +59,25 @@ check('list: no functions leak', list.every((x) => !('run' in x)) && JSON.string
 check('list: has the fields a tool needs', list.every((x) => x.id && x.title && x.description && x.input && typeof x.mutates === 'boolean' && typeof x.phase === 'number'));
 check('register: duplicate id is refused', (() => { try { reg.register(echo); return false; } catch { return true; } })());
 
+import { readFileSync, readdirSync } from 'node:fs';
+import { BUILT_PHASE, INVENTORY } from '../src/lib/automation/inventory.ts';
+
+const dir = new URL('../src/lib/automation/', import.meta.url);
+const actionFiles = readdirSync(dir).filter((f) => /^actions-.*\.ts$/.test(f));
+const registered = new Set<string>();
+for (const f of actionFiles) for (const m of readFileSync(new URL(f, dir), 'utf8').matchAll(/^\s*id: '([a-zA-Z]+\.[a-zA-Z]+)'/gm)) registered.add(m[1]);
+
+const ribbon = readFileSync(new URL('../src/components/Ribbon.svelte', import.meta.url), 'utf8');
+const ribbonLabels = [...new Set([...ribbon.matchAll(/label: '([^']+)'/g)].map((m) => m[1]))];
+const known = new Set(INVENTORY.map((e) => e.label));
+const missing = ribbonLabels.filter((l) => !known.has(l));
+check(`inventory covers every ribbon label (${ribbonLabels.length})${missing.length ? ': missing ' + missing.join(', ') : ''}`, missing.length === 0);
+const unbuilt = INVENTORY.filter((e) => e.phase <= BUILT_PHASE && !e.uiOnly && !(e.action && registered.has(e.action)));
+check(`entries up to phase ${BUILT_PHASE} have a registered action or a uiOnly reason${unbuilt.length ? ': ' + unbuilt.map((e) => e.label).join(', ') : ''}`, unbuilt.length === 0);
+const inInventory = new Set(INVENTORY.map((e) => e.action).filter(Boolean));
+const orphan = [...registered].filter((id) => !inInventory.has(id));
+check(`every registered action is in the inventory${orphan.length ? ': ' + orphan.join(', ') : ''}`, orphan.length === 0);
+check('inventory labels are unique', known.size === INVENTORY.length);
+
 console.log(failures ? `${failures} failed` : 'automation: all passed');
 process.exit(failures ? 1 : 0);
