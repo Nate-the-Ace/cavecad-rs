@@ -37,8 +37,8 @@ targets:
       path: ../../../../watch/CaveCADWatch/Info.plist
       properties:
         CFBundleDisplayName: CaveCAD
-        CFBundleShortVersionString: 0.0.1
-        CFBundleVersion: "0.0.1"
+        CFBundleShortVersionString: 0.2.0
+        CFBundleVersion: "0.2.0"
         WKApplication: true
         WKCompanionAppBundleIdentifier: app.cavecad.desktop
     settings:
