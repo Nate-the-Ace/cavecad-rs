@@ -4,7 +4,7 @@
 // a copy of each page it fetched, by its SHA-256, so it is fetched once. A cave that is not on the server (every
 // cave of a free user, a member's cave with no room) keeps its pages in this browser instead (`onServer` says
 // which; scans.svelte.ts and local-pages.ts do the local side).
-import { engine } from './engine';
+import { engine, loadEngine } from './engine';
 import { can } from './can.svelte';
 import { isSampleCave, room, serverAccess, signedIn, uploading } from './room.svelte';
 import { cave as openCave } from './cave.svelte';
@@ -82,6 +82,9 @@ const headersOf = (a: ServerAccess, type?: string): Record<string, string> => ({
 
 /** Reads the open cave's pages from the server again. */
 export async function refreshPages(): Promise<void> {
+  // Effects in the Map and the Scans panel call this on the first frame, before the engine has started: asking the engine
+  // which cave is open then throws (the wasm module is not there yet). Wait for it.
+  await loadEngine();
   const cave = engine.roomId();
   if (!cave) {
     pages.cave = '';
