@@ -104,6 +104,12 @@ public struct Note: Codable, Equatable, Sendable {
   public var station: String
   public var text: String
   public var spokenAt: String
+  public init(id: String = UUID().uuidString, station: String, text: String, spokenAt: String) {
+    self.id = id
+    self.station = station
+    self.text = text
+    self.spokenAt = spokenAt
+  }
 }
 
 public struct Baro: Codable, Equatable, Sendable {
@@ -111,6 +117,10 @@ public struct Baro: Codable, Equatable, Sendable {
   public var type: String = "baro"
   public var station: String
   public var metres: Double
+  public init(station: String, metres: Double) {
+    self.station = station
+    self.metres = metres
+  }
 }
 
 /** Any message, told apart by `type`. */
@@ -163,11 +173,12 @@ public func decodeAny(_ text: String) throws -> Message {
 
 /// A length for the watch: metres in, the View tab's units out, up to two decimals ("12.44 m", "3.9 ft"); "—" for none.
 public func formatLength(_ metres: Double?, units: String) -> String {
-  guard let m = metres else { return "—" }
+  guard let m = metres, m.isFinite else { return "—" }
   let imperial = units == "imperial"
   let v = imperial ? m / 0.3048 : m
   let digits = imperial ? 1 : 2
   var s = String(format: "%.\(digits)f", v)
   while s.contains(".") && (s.hasSuffix("0") || s.hasSuffix(".")) { s.removeLast() }
+  if s == "-0" { s = "0" }
   return "\(s) \(imperial ? "ft" : "m")"
 }
