@@ -33,8 +33,23 @@ class WatchLinkPlugin: Plugin, WCSessionDelegate {
   private var wantDim = false
   private static let savedKey = "watchLinkSavedBrightness"
 
+  // Everything starts here, not in load(webview:): Tauri calls load only for plugins registered before the webview
+  // exists, and this app registers its plugins after (seen on the simulator: load never ran, WCSession never
+  // activated). The webview is found when first needed instead (`webview()`).
+  override init() {
+    super.init()
+    DispatchQueue.main.async { self.start() }
+  }
+
   override func load(webview: WKWebView) {
     web = webview
+  }
+
+  private var started = false
+
+  private func start() {
+    guard !started else { return }
+    started = true
     // The app was killed while dimmed: put the screen back.
     if let b = UserDefaults.standard.object(forKey: Self.savedKey) as? Double {
       UIScreen.main.brightness = CGFloat(b)
@@ -51,12 +66,24 @@ class WatchLinkPlugin: Plugin, WCSessionDelegate {
       self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
   }
 
+  /// The app's webview (main queue): the one load(webview:) gave, else the first found under Tauri's view controller.
+  private func webview() -> WKWebView? {
+    if let w = web { return w }
+    func find(_ v: UIView) -> WKWebView? {
+      if let w = v as? WKWebView { return w }
+      for s in v.subviews { if let w = find(s) { return w } }
+      return nil
+    }
+    if let root = manager.viewController?.view, let w = find(root) { web = w }
+    return web
+  }
+
   // ---- into the page ----
 
   /// Puts `js` (re-serialized JSON) into the page; `done` says whether the page took it (main queue).
   private func deliver(_ js: String, done: ((Bool) -> Void)? = nil) {
     DispatchQueue.main.async {
-      guard let web = self.web else { done?(false); return }
+      guard let web = self.webview() else { done?(false); return }
       web.evaluateJavaScript(
         "(typeof window.__cavecadWatch === 'function') ? (window.__cavecadWatch(\(js)), true) : false"
       ) { result, error in
