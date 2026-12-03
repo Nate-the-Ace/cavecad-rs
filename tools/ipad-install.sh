@@ -23,7 +23,9 @@ export VITE_UPDATE_CHANNEL=dev VITE_SIGNOUT_URL=
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM="$TEAM" -derivedDataPath build/register build \
   >/dev/null 2>&1 || true)
 npx tauri ios build --debug --target aarch64
-APP=$(ls -dt ~/Library/Developer/Xcode/DerivedData/cavecad-desktop-*/Build/Products/debug-iphoneos/CaveCAD.app | head -1)
+# the Tauri CLI exports the signed app here (not into Xcode's DerivedData)
+APP=src-tauri/gen/apple/build/arm64/CaveCAD.ipa
+[ -f "$APP" ] || { echo "no built app at $APP"; exit 1; }
 xcrun devicectl device install app --device "$UDID" "$APP"
 xcrun devicectl device process launch --device "$UDID" --terminate-existing app.cavecad.desktop
 echo "installed and launched on $UDID"
