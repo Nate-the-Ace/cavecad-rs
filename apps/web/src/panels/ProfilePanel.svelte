@@ -41,6 +41,7 @@ import { planFrame } from '../lib/snap-types';
   import { drawScanOutline } from '../lib/scan-draw';
   import { captureShots, profileWalls } from '../lib/capture-shots.svelte';
   import { cssColor, onBand, tagSpot } from '../lib/capture-pure';
+  import { CAPTURE } from '../lib/capture-build';
 
   let wrap: HTMLDivElement;
   let canvas: HTMLCanvasElement;
@@ -94,6 +95,12 @@ import { planFrame } from '../lib/snap-types';
     ornament: (l) => ornamentFor(l.kind ?? '', l.id ?? '', smooth(l.points, null, 10, !!l.closed).pts, !!l.closed, (band?.stations ?? []).map((s) => [s.s, s.z] as [number, number])).lines,
     hidden: (kind) => !!kind && filter.hiddenTypes.includes(kind),
   });
+  // the Handbook's clip recorder (lib/handbook-clip.ts) finds the selected line's fit points on the page with this
+  if (CAPTURE)
+    (window as unknown as { __profileHandles: () => [number, number][] }).__profileHandles = () => {
+      const r = canvas.getBoundingClientRect();
+      return editor.handles().map((p) => [r.left + p[0], r.top + p[1]]);
+    };
 
   // Object snap, the same as on the map: markers, tooltip, guides, the one-pick menu (Shift or Ctrl right click).
   const psnap: PaneSnap = new PaneSnap({

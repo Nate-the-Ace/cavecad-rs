@@ -81,6 +81,7 @@
   .page { padding: 4px 16px 24px; line-height: 1.5; max-width: 760px; }
   .page :global(a) { color: var(--accent); }
   .page :global(img) { max-width: 100%; border: 1px solid var(--line); border-radius: 4px; }
+  .page :global(video) { display: block; width: 100%; max-width: 480px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); }
   .page :global(table) { border-collapse: collapse; }
   .page :global(th), .page :global(td) { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
 </style>

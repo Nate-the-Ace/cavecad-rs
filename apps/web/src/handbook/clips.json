@@ -1,0 +1,27 @@
+{
+  "erasing-eraser.mp4": {
+    "page": "erasing",
+    "title": "The Eraser: pick it on the Draw tab, drag across a line, and the part under the circle goes",
+    "script": "fe75737d7bebb469"
+  },
+  "erasing-trim.mp4": {
+    "page": "erasing",
+    "title": "Trim: tap the piece of a line you want gone, and it goes back to the lines that cross it",
+    "script": "e13a28719bf76198"
+  },
+  "symbols-place.mp4": {
+    "page": "symbols",
+    "title": "Placing symbols: a stalactite is dragged down from where it hangs, a stalagmite up from its base",
+    "script": "aa5ddda57e450ec7"
+  },
+  "notebook-add-shot.mp4": {
+    "page": "notebook",
+    "title": "Entering a shot: the To station, Enter, then tape, compass and clino with Tab between them",
+    "script": "189c9f15d3f0a76b"
+  },
+  "profile-edit-line.mp4": {
+    "page": "profile",
+    "title": "Editing a line: click it, drag a fit point, double-click the curve to add one, and lower Curve detail for fewer",
+    "script": "5494cd4f7da70b01"
+  }
+}

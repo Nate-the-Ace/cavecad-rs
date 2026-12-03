@@ -25,7 +25,10 @@ The Profile shows one run of the cave from the side, so you can see how the pass
 1. Click the line to select it. Its fit points appear.
 2. Drag a point to move it.
 3. Double-click on the curve to add a point.
-4. Press Delete to remove the selected line.
+4. For fewer points, lower **Curve detail** on the ribbon. The line is redrawn through fewer points and comes out smoother.
+5. Press Delete to remove the selected line.
+
+![Editing a line: click it, drag a fit point, double-click the curve to add one, and lower Curve detail for fewer](profile-edit-line.mp4)
 
 ### Cross sections beside stations
 

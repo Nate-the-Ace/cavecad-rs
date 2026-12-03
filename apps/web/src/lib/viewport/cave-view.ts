@@ -211,6 +211,33 @@ export class CaveView {
     this.controls.update();
     this.setSelected(id);
   }
+  /**
+   * Centres the Map on a station by its label and says where it now is on screen (page pixels), or null. Used by the
+   * Handbook's clip recorder (lib/handbook-clip.ts) to find its way round a cave whatever the panel's size.
+   */
+  centreOnLabel(label: string): [number, number] | null {
+    const st = this.data?.stations.find((s) => s.label === label);
+    if (!st) return null;
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    this.controls.target.set(st.at[0], st.at[1], st.at[2]);
+    this.camera.position.copy(this.controls.target).add(offset);
+    this.controls.update();
+    this.requestRender();
+    return this.labelOnScreen(label);
+  }
+  /** Where a station is on screen (page pixels), by its label, or null. */
+  labelOnScreen(label: string): [number, number] | null {
+    const st = this.data?.stations.find((s) => s.label === label);
+    const p = st && this.project(st.at);
+    if (!p) return null;
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return [r.left + p[0], r.top + p[1]];
+  }
+  /** How many screen pixels a metre takes at a station, by its label, or null. */
+  labelScale(label: string): number | null {
+    const st = this.data?.stations.find((s) => s.label === label);
+    return st ? this.pixelsPerMetreAt(st.at) : null;
+  }
   /** Fits a map line again at another curve detail (1 to 10), as one edit. */
   refitLine(id: string, detail: number): boolean {
     const line = this.mapLines.find((k) => k.id === id);
