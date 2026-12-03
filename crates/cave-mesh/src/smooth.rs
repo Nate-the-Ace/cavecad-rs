@@ -8,7 +8,7 @@ use crate::frame::{Frame, RingPoint, cross, dot, normalize};
 use cave_survey::Vec3;
 
 /// Points in every resampled ring.
-pub const RING_POINTS: usize = 64;
+pub(crate) const RING_POINTS: usize = 64;
 /// A sketch at a junction shapes a leg only when the leg runs within this of the sketch's normal.
 const JUNCTION_FACING_DEG: f64 = 30.0;
 
@@ -27,15 +27,15 @@ pub struct SectionWall {
 
 /// One station on a smooth run: where it is, the frame its ring is in, and the ring.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Knot {
+pub(crate) struct Knot {
     /// The station.
-    pub at: Vec3,
+    pub(crate) at: Vec3,
     /// The ring's plane (`right`, `up`) and the direction of travel.
-    pub frame: Frame,
+    pub(crate) frame: Frame,
     /// [`RING_POINTS`] offsets `[right, up]` from the station, counter-clockwise from straight up.
-    pub ring: Vec<[f64; 2]>,
+    pub(crate) ring: Vec<[f64; 2]>,
     /// The ring is the drawn wall, not the measured points.
-    pub drawn: bool,
+    pub(crate) drawn: bool,
 }
 
 pub(crate) fn scale(a: Vec3, k: f64) -> Vec3 {
@@ -89,7 +89,7 @@ fn start_at(p: &[[f64; 2]]) -> f64 {
     best.2
 }
 
-/// A closed ring resampled to [`RING_POINTS`] points evenly spaced along it, counter-clockwise,
+/// A closed ring resampled to 64 points (`RING_POINTS`) evenly spaced along it, counter-clockwise,
 /// starting where it is met straight up from the station. Order follows the ring (never re-sorted
 /// by angle), so ledges and overhangs that fold back keep their shape. `None` for fewer than three
 /// distinct points, no area, or a non-finite point.
@@ -189,7 +189,7 @@ fn wall_local(frame: &Frame, wall: &SectionWall) -> Vec<[f64; 2]> {
 
 /// The knot at a station: the drawn wall when there is one that makes a ring, else the measured
 /// points. `None` when neither makes a ring or the station is not a finite position.
-pub fn knot(
+pub(crate) fn knot(
     at: Vec3,
     frame: Frame,
     measured: &[RingPoint],
@@ -219,7 +219,7 @@ pub fn knot(
 
 /// True when a leg heading `dir` runs within 30° of the wall's normal (either way): at a junction
 /// only such a leg takes the drawn wall.
-pub fn faces(wall: &SectionWall, dir: Vec3) -> bool {
+pub(crate) fn faces(wall: &SectionWall, dir: Vec3) -> bool {
     match (normalize(cross(wall.across, wall.up)), normalize(dir)) {
         (Some(n), Some(d)) => dot(n, d).abs() >= JUNCTION_FACING_DEG.to_radians().cos(),
         _ => false,
@@ -240,7 +240,7 @@ fn to_segment(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
 /// The largest distance by which the drawn wall misses a measured wall point, counting only misses
 /// past `max(0.5 m, 25 % of the point's distance from the station)`; `None` when none is that far,
 /// or the wall has fewer than two finite points.
-pub fn worst_miss(
+pub(crate) fn worst_miss(
     at: Vec3,
     frame: &Frame,
     measured: &[RingPoint],
@@ -465,7 +465,12 @@ fn transported(c: &[Vec3], fa: &Frame, fb: &Frame) -> Vec<Frame> {
 /// bulges past either end ring. Exact at `a` and `b`. When the neighbouring legs are built with
 /// the same neighbours, the centreline and the ring offsets are C1 through `a` and `b`: the
 /// surface bends smoothly there, though its frame's turn rate can change.
-pub fn leg_rings(prev: Option<&Knot>, a: &Knot, b: &Knot, next: Option<&Knot>) -> Vec<Vec<Vec3>> {
+pub(crate) fn leg_rings(
+    prev: Option<&Knot>,
+    a: &Knot,
+    b: &Knot,
+    next: Option<&Knot>,
+) -> Vec<Vec<Vec3>> {
     let ghost = |near: &Knot, far: &Knot| -> ([f64; 3], Vec<[f64; 2]>) {
         (
             arr(near.at.plus(near.at.minus(far.at))),
