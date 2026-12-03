@@ -24,11 +24,42 @@
   let stored = $state<SheetDef[]>([]);
   let chosen = $state('');
   /** Pixels per inch and paper height of the stored sheet as last drawn (to turn a pointer into paper inches). */
-  let shown = { k: 1, h: 0 };
+  let shown = { k: 1, w: 0, h: 0, ox: 0, oy: 0 };
+  /** How the paper is looked at: zoom over the fit-to-panel size, and how far it is dragged (px). */
+  const view = { zoom: 1, pan: [0, 0] as [number, number], sheet: '' };
+  /** A drag of the paper itself (empty paper, outside it, or the middle button). */
+  let viewDrag: { x: number; y: number; pan: [number, number]; moved: boolean } | null = null;
   /** Paper inches (from the lower left) under a pointer. */
   function paperAt(e: PointerEvent | WheelEvent | MouseEvent): [number, number] {
     const r = canvas.getBoundingClientRect();
-    return [(e.clientX - r.left) / shown.k, shown.h - (e.clientY - r.top) / shown.k];
+    return [(e.clientX - r.left - shown.ox) / shown.k, shown.h - (e.clientY - r.top - shown.oy) / shown.k];
+  }
+  /** Pixels per inch and where the paper's top left sits for paper `w` x `h` inches, at the current zoom and pan. */
+  function place(w: number, h: number) {
+    const pad = 16;
+    const fit = Math.max(5, Math.min((size.w - pad * 2) / w, (size.h - pad * 2) / h));
+    const k = fit * view.zoom;
+    return { k, w, h, ox: (size.w - w * k) / 2 + view.pan[0], oy: (size.h - h * k) / 2 + view.pan[1] };
+  }
+  /** Back to the whole sheet in the panel. */
+  function fitView() {
+    view.zoom = 1;
+    view.pan = [0, 0];
+    paint();
+  }
+  /** Zooms the paper by `by` about a point of the canvas (px), keeping the paper under it in place. */
+  function zoomAt(sx: number, sy: number, by: number) {
+    const zoom = Math.min(40, Math.max(0.5, view.zoom * by));
+    const px = (sx - shown.ox) / shown.k;
+    const py = (sy - shown.oy) / shown.k;
+    view.zoom = zoom;
+    const n = place(shown.w, shown.h);
+    view.pan = [view.pan[0] + sx - (n.ox + px * n.k), view.pan[1] + sy - (n.oy + py * n.k)];
+    paint();
+  }
+  function beginView(e: PointerEvent) {
+    viewDrag = { x: e.clientX, y: e.clientY, pan: [...view.pan], moved: false };
+    canvas.setPointerCapture(e.pointerId);
   }
   /** The topmost viewframe under a paper point, from the stored sheet. */
   function frameAt(p: [number, number]) {
@@ -69,7 +100,13 @@
     return def && f ? { def, f } : null;
   }
   function onDown(e: PointerEvent) {
-    if (!chosen || e.button !== 0) return;
+    if (e.button === 1) {
+      e.preventDefault();
+      return beginView(e); // the middle button always moves the paper
+    }
+    if (e.button !== 0) return;
+    if (!chosen) return beginView(e); // the quick sheet has nothing to pick
+    box.focus();
     const p = paperAt(e);
     const cur = picked();
     const near = 7 / shown.k; // grip reach, in inches
@@ -86,9 +123,10 @@
     }
     const hit = frameAt(p);
     if (!hit) {
+      // empty paper (or off it): drag to move the paper; a click lets go of the picked frame
       pickFrame('', '');
       paint();
-      return;
+      return beginView(e);
     }
     pickFrame(chosen, hit.f.id);
     begin(e, 'move', -1, hit.f);
@@ -99,6 +137,14 @@
     canvas.setPointerCapture(e.pointerId);
   }
   function onMove(e: PointerEvent) {
+    if (viewDrag) {
+      const dx = e.clientX - viewDrag.x;
+      const dy = e.clientY - viewDrag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 2) viewDrag.moved = true;
+      view.pan = [viewDrag.pan[0] + dx, viewDrag.pan[1] + dy];
+      paint();
+      return;
+    }
     if (!drag) return;
     const cur = picked();
     if (!cur) return;
@@ -130,6 +176,10 @@
     paintLive(cur.def);
   }
   function onUp() {
+    if (viewDrag) {
+      viewDrag = null;
+      return;
+    }
     if (!drag) return;
     const moved = drag;
     drag = null;
@@ -148,8 +198,9 @@
   const isSectionFrame = (f: { shows: string }) => f.shows.startsWith('section:');
   /** Double-click inside a frame works inside it (its map has the focus); outside goes back to the paper. */
   function onDbl(e: MouseEvent) {
+    const hit = chosen ? frameAt(paperAt(e)) : null;
+    if (!hit && !vf.inside) return fitView(); // double-click empty paper: the whole sheet again
     if (!chosen) return;
-    const hit = frameAt(paperAt(e));
     if (hit) {
       pickFrame(chosen, hit.f.id);
       // a section grid's cell keeps the grid's one scale and its station in the middle: no working inside it
@@ -161,10 +212,17 @@
     } else vf.inside = false;
     paint();
   }
-  /** The wheel zooms the focused frame's map about the pointer (not when locked). */
+  /** The wheel zooms the paper about the pointer; with a frame focused (double-clicked), it zooms that frame's map instead (not when locked). */
   function onWheel(e: WheelEvent) {
     const cur = picked();
-    if (!chosen || !cur || !vf.inside || isSectionFrame(cur.f)) return;
+    if (!chosen || !cur || !vf.inside || isSectionFrame(cur.f)) {
+      e.preventDefault();
+      const r = canvas.getBoundingClientRect();
+      // a mouse wheel's notch or a trackpad's glide (pinch arrives as a wheel with Ctrl)
+      const step = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-step * (e.ctrlKey ? 0.01 : 0.002)));
+      return;
+    }
     e.preventDefault();
     if (cur.f.locked) return tellLocked();
     const f = cur.f;
@@ -202,7 +260,7 @@
   function drawPicked(g: CanvasRenderingContext2D, rects: Map<string, [number, number, number, number]>) {
     const r = vf.sheet === chosen ? rects.get(vf.frame) : undefined;
     if (!r) return;
-    const P = (q: [number, number]): [number, number] => [q[0] * shown.k, (shown.h - q[1]) * shown.k];
+    const P = (q: [number, number]): [number, number] => [q[0] * shown.k, (shown.h - q[1]) * shown.k]; // (drawn through the paper's offset)
     g.save();
     g.strokeStyle = '#188cff';
     if (vf.inside) {
@@ -377,42 +435,58 @@
   }
   loadEngine().then(() => (ready = true));
 
+  /** Sizes the canvas to the panel and draws the paper's shadow and white; returns a context whose
+   * origin is the paper's top left (so the sheet drawing needs no change for zoom and pan). */
+  function paper(w: number, h: number): CanvasRenderingContext2D | null {
+    if (view.sheet !== chosen) {
+      view.sheet = chosen; // another sheet starts whole
+      view.zoom = 1;
+      view.pan = [0, 0];
+    }
+    const at = place(w, h);
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(size.w * dpr);
+    canvas.height = Math.round(size.h * dpr);
+    canvas.style.width = `${size.w}px`;
+    canvas.style.height = `${size.h}px`;
+    const g = canvas.getContext('2d');
+    if (!g) return null;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, size.w, size.h);
+    g.save();
+    g.shadowColor = 'rgba(0, 0, 0, 0.35)';
+    g.shadowBlur = 14;
+    g.shadowOffsetY = 2;
+    g.fillStyle = '#fff';
+    g.fillRect(at.ox, at.oy, w * at.k, h * at.k);
+    g.restore();
+    g.setTransform(dpr, 0, 0, dpr, at.ox * dpr, at.oy * dpr);
+    shown = at;
+    return g;
+  }
+  const zoomText = () => (view.zoom === 1 ? '' : ` · zoom ${Math.round(view.zoom * 100)}%`);
+
   function paint() {
     if (!ready || !canvas) return;
     const { plan, scene, lines } = currentSheet();
     const rendered = chosen ? engine.sheetRender(chosen) : null;
     if (rendered) {
       // a stored sheet: the map through each of its viewframes
-      const pad = 16;
-      const k = Math.max(5, Math.min((size.w - pad * 2) / rendered.w, (size.h - pad * 2) / rendered.h));
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = Math.round(rendered.w * k * dpr);
-      canvas.height = Math.round(rendered.h * k * dpr);
-      canvas.style.width = `${rendered.w * k}px`;
-      canvas.style.height = `${rendered.h * k}px`;
-      const sg = canvas.getContext('2d');
+      const sg = paper(rendered.w, rendered.h);
       if (!sg) return;
-      sg.setTransform(dpr, 0, 0, dpr, 0, 0);
-      shown = { k, h: rendered.h };
+      const k = shown.k;
       drawStoredSheet(sg, rendered, scene, lines, k, looks(undefined, true), vf.sheet === chosen ? vf.frame : '', sheetInk.colour, sectionOf);
       drawPicked(sg, new Map(rendered.frames.map((f) => [f.id, f.rect])));
-      note = rendered.warnings.join(' ') || `${rendered.frames.length} viewframe${rendered.frames.length === 1 ? '' : 's'}`;
+      note = (rendered.warnings.join(' ') || `${rendered.frames.length} viewframe${rendered.frames.length === 1 ? '' : 's'}`) + zoomText();
       return;
     }
     // the whole sheet, as large as the panel allows
-    const pad = 16;
-    const k = Math.max(5, Math.min((size.w - pad * 2) / plan.w, (size.h - pad * 2) / plan.h));
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.round(plan.w * k * dpr);
-    canvas.height = Math.round(plan.h * k * dpr);
-    canvas.style.width = `${plan.w * k}px`;
-    canvas.style.height = `${plan.h * k}px`;
-    const g = canvas.getContext('2d');
+    const g = paper(plan.w, plan.h);
     if (!g) return;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const k = shown.k;
     drawSheet(g, plan, scene, lines, k, looks(undefined, true), sheetInk.colour);
     const per = plan.feet_per_inch;
-    note = overflows(plan, scene.bounds) ? 'The cave does not fit this paper at this scale: pick a bigger sheet or a smaller scale.' : sheet.feetPerInch === 0 && !plan.fits ? 'No scale fits this cave on this paper.' : `Plotted at ${scaleText(per, cave.units)}`;
+    note = (overflows(plan, scene.bounds) ? 'The cave does not fit this paper at this scale: pick a bigger sheet or a smaller scale.' : sheet.feetPerInch === 0 && !plan.fits ? 'No scale fits this cave on this paper.' : `Plotted at ${scaleText(per, cave.units)}`) + zoomText();
   }
 
   $effect(() => {
@@ -451,8 +525,10 @@
   onMount(() => {
     const ro = new ResizeObserver(() => (size = { w: box.clientWidth, h: box.clientHeight }));
     ro.observe(box);
+    canvas.addEventListener('wheel', onWheel, { passive: false }); // so the wheel zooms the paper, not the page
     const off = onTheme(() => untrack(paint));
     return () => {
+      canvas.removeEventListener('wheel', onWheel);
       ro.disconnect();
       off?.();
     };
@@ -469,6 +545,7 @@
       {#each stored as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
     </select>
     <button onclick={newSheet} title="A new sheet of your own, kept in the cave, at the paper and scale set on the Sheets tab">New sheet</button>
+    <button onclick={fitView} title="The whole sheet in the panel again (or double-click empty paper). The wheel zooms about the pointer; drag empty paper or with the middle button to move it">Fit</button>
     <button onclick={addViewframe} disabled={!chosen} title="Add a viewframe: a window onto the map at twice the detail. Click a frame to pick it (drag to move, grips to resize, scale in the Viewframe tab); double-click inside to pan and zoom its map, Esc to come out, in the sheet's free space beside the title block">Add viewframe</button>
   </div>
   {#if grid.picking && grid.group}
@@ -479,13 +556,13 @@
       {/each}
     </div>
   {/if}
-  <canvas bind:this={canvas} aria-label="The sheet" onpointerdown={onDown} onpointermove={onMove} onpointerup={onUp} onwheel={onWheel} ondblclick={onDbl}></canvas>
+  <canvas bind:this={canvas} aria-label="The sheet" onpointerdown={onDown} onpointermove={onMove} onpointerup={onUp} ondblclick={onDbl} onauxclick={(e) => e.preventDefault()}></canvas>
   <div class="note">{note}</div>
 </div>
 
 <style>
   .sheetpanel { position: relative; width: 100%; height: 100%; display: grid; place-items: center; background: var(--panel-2); overflow: hidden; }
-  canvas { box-shadow: 0 2px 14px rgba(0, 0, 0, 0.35); }
+  canvas { position: absolute; inset: 0; touch-action: none; }
   .bar { position: absolute; top: 8px; left: 8px; display: flex; gap: 6px; z-index: 2; }
   .bar select, .bar button { font-size: 12px; }
   .picklist { position: absolute; top: 40px; left: 8px; bottom: 28px; width: 120px; overflow: auto; z-index: 2; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
