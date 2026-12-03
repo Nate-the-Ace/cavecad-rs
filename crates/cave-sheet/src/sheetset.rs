@@ -634,6 +634,18 @@ pub fn section_cell(sections: &[SectionBox], feet_per_inch: f64) -> (f64, f64) {
     )
 }
 
+/// A section grid sheet's name: "Sections 3" for the first grid, "Sections 2.3" for sheet 3 of the
+/// grid whose group ends in `-2`, so two grids in one cave never share sheet names.
+pub fn section_sheet_name(group: &str, n: usize) -> String {
+    match group
+        .rsplit_once('-')
+        .and_then(|(_, k)| k.parse::<u32>().ok())
+    {
+        Some(k) if k > 1 => format!("Sections {k}.{n}"),
+        _ => format!("Sections {n}"),
+    }
+}
+
 fn section_sheet(g: &SectionGen, n: usize) -> SheetDef {
     let mut pieces = Vec::new();
     if g.title && n == 1 {
@@ -651,7 +663,7 @@ fn section_sheet(g: &SectionGen, n: usize) -> SheetDef {
     let tile = format!("S{n}");
     SheetDef {
         id: generated_id(g.group, &tile),
-        name: format!("Sections {n}"),
+        name: section_sheet_name(g.group, n),
         paper: g.paper.to_string(),
         turned: g.turned,
         frames: Vec::new(),

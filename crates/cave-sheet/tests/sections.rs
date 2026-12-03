@@ -298,3 +298,11 @@ fn a_section_grid_sheet_has_no_corner_sheet_name() {
             .any(|sh| matches!(sh, Shape::Text { s, .. } if s.starts_with("SHEET ")))
     );
 }
+
+#[test]
+fn a_second_section_grid_names_its_sheets_apart_from_the_first() {
+    use cave_sheet::sheetset::section_sheet_name;
+    assert_eq!(section_sheet_name("sections-1", 3), "Sections 3");
+    assert_eq!(section_sheet_name("sections-2", 3), "Sections 2.3");
+    assert_eq!(section_sheet_name("odd", 1), "Sections 1");
+}
