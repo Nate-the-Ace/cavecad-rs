@@ -124,14 +124,25 @@ Every ring is `N = 64` points in the station's local frame (`right`, `up` of `fr
   other way. A neighbour knot is faced by its own leg to the station, in this leg's sense of
   travel, so both legs at a station use identical knots. A junction's ring on a leg stands across
   that leg, its roll carried over from the station at the leg's other end. Between stations the
-  frame is carried along the centreline by the same transport, and the twist left over to the
-  next station's frame (only a closed loop leaves much) is spread linearly over the leg.
+  frame's facing eases from the station's own direction to the curve's tangent and back to the
+  next station's (each station's difference from the tangent faded out with a smoothstep, flat at
+  the station), never switching in one step: at a run end the curve leaves along the leg while
+  the station faces the mean of its legs (Plumbline Pit's A5, at the foot of a pitch with no ring,
+  faces 44° off its leg), and turning a 10 m ring that far in the first 0.5 m step folded the
+  passage back on itself. The roll is carried along these facings by the same transport, and the
+  twist left over to the next station's frame is spread linearly over the leg. Ordinary legs form
+  a tree, so the leftover comes from station frames having been carried in one step along the
+  straight chord while the rings follow the curve: small (median 0°, worst about 8° on the golden
+  caves, apart from one 0.4 m Pitfall leg whose station faces 90° off it).
 - **Ring offsets:** each of the 64 points' `(across, up)` offset is a monotone cubic Hermite on
   the centreline's knots, the slope at each station the three-point slope limited
   Fritsch-Carlson style (0 where the value turns, at most 3× the gentler secant). It depends only
-  on the station and its two neighbours, so the surface passes exactly through every station ring
-  with its slope continuous there, and never overshoots (a crawl between two chambers stays
-  between its end rings). A leg of no length (an equate) ends a run.
+  on the station and its two neighbours, so the surface passes exactly through every station
+  ring and never overshoots (a crawl between two chambers stays between its end rings). A leg of
+  no length (an equate) ends a run.
+- **Smoothness at a station:** the centreline and the ring offsets are C1 at stations; the surface
+  bends smoothly but its frame's turn rate can change at a station (the curve's curvature and each
+  leg's leftover twist differ from leg to leg).
 - **Sampling:** intermediate rings every 0.5 m of leg length, at least 2 and at most 40 per leg.
 
 ### 4. Triangles and colour
@@ -152,6 +163,10 @@ Quads between consecutive rings (point `i` to `i+1` on both), two triangles each
 - Smooth through a station: on a straight 3-station run with different rings, the cross-section
   area along the run has no slope jump at the middle station (central differences either side
   agree within 5 %).
+- No fold at a run end: a run starting on a ring tilted 45° to its leg (a shaft's foot) moves no
+  ring point backwards along the leg, and no point jumps further in a step than the leg's step,
+  size change and turn spread evenly allow (`build.rs`); Plumbline Pit and Stairstep with sample
+  sections stay within 0.3 m of their station rings' heights (`cave-samples/tests/passage.rs`).
 - Degenerate input: zero-length leg, NaN position, ring with fewer than 3 points → no panic, no
   NaN in any buffer, the run breaks there.
 - Shaft: on a vertical run point 0 stays on the north side from station to station (no spin).

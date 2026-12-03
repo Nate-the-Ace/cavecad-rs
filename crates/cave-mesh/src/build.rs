@@ -621,7 +621,9 @@ fn build_all(
     // by rotation-minimising transport (stations and their neighbours taken in id order, each
     // group's first station in its plain `frame_at` frame). Plain frames spin about a near-plumb
     // axis with the way it leans, and the leg between two of them would twist the passage by the
-    // difference; carried frames differ only by what a closed loop leaves over.
+    // difference. Carried frames still differ a little from what the curve between them carries
+    // (they are carried along the straight chord, the rings along the curve); that leftover twist
+    // is spread over the leg.
     let mut station_frames: HashMap<Id, Frame> = HashMap::new();
     if input.loft == LoftMode::Smooth {
         let natural: BTreeMap<Id, Vec3> = input
@@ -1057,7 +1059,7 @@ mod tests {
         assert_eq!(filled.filled, 0);
     }
 
-    use crate::frame::frame_at;
+    use crate::frame::{dot, frame_at};
     use crate::smooth::{SectionWall, scale};
     use cave_doc::{Field, Kind};
 
@@ -1357,5 +1359,65 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A shaft dropping 20 m into a big chamber that runs on north. The shaft's top has nothing
+    /// measured (each shot's walls are its far station's), so it has no ring and the smooth run
+    /// starts at its foot, P1, whose ring stands across the mean of the shaft and the passage:
+    /// tilted 45 degrees to the passage leg the run starts with (Plumbline Pit's A5).
+    const SHAFT_FOOT: &str = r#"{"unit":"m","name":"s","trips":[{"name":"s","startLrud":null}],"shots":[
+        {"from":"P0","to":"P1","distance":20,"inclination":-90,"azimuthOmitted":true,"left":8,"right":8,"up":8,"down":1},
+        {"from":"P1","to":"P2","distance":12,"azimuth":0,"inclination":0,"left":3,"right":3,"up":3,"down":1},
+        {"from":"P2","to":"P3","distance":12,"azimuth":0,"inclination":0,"left":3,"right":3,"up":3,"down":1}]}"#;
+
+    #[test]
+    fn smooth_a_run_starting_on_a_tilted_ring_does_not_fold_back() {
+        let (_, legs) = walls_rings(SHAFT_FOOT, &[]);
+        let (_, _, knots, rings) = leg_of(&legs, "P1", "P2");
+        let [prev, Some(a), Some(b), _] = knots else {
+            panic!("P1-P2 has both end knots")
+        };
+        assert!(prev.is_none(), "the run starts at P1");
+        let along = normalize(b.at.minus(a.at)).unwrap();
+        let tilt = dot(a.frame.forward, along).acos().to_degrees();
+        assert!(
+            tilt > 30.0,
+            "P1's ring is tilted to the leg: {tilt:.0} degrees"
+        );
+        let m = rings.len() - 1;
+        let step = b.at.minus(a.at).norm() / m as f64;
+        let change = a
+            .ring
+            .iter()
+            .zip(&b.ring)
+            .map(|(p, q)| (p[0] - q[0]).hypot(p[1] - q[1]))
+            .fold(0.0, f64::max);
+        let (mut jump, mut back): (f64, f64) = (0.0, 0.0);
+        for w in rings.windows(2) {
+            for (p, q) in w[0].iter().zip(&w[1]) {
+                let d = q.minus(*p);
+                jump = jump.max(d.norm());
+                back = back.max(-dot(d, along));
+            }
+        }
+        // Spread evenly over the leg's steps, a point moves at most: the centreline's step (twice,
+        // for the curve), its offset change (a monotone cubic's slope is at most 3 times the
+        // secant) and the ring's turn from P1's facing to the leg's (smoothstep's slope peaks at
+        // 1.5) at its radius. Switching the facing in the first step moved points 5.6 m here.
+        let radius = a
+            .ring
+            .iter()
+            .chain(&b.ring)
+            .map(|p| p[0].hypot(p[1]))
+            .fold(0.0, f64::max);
+        let bound = 2.0 * step + (3.0 * change + 1.5 * tilt.to_radians() * radius) / m as f64;
+        assert!(
+            back <= 0.25,
+            "a ring point moves {back:.2} m backwards along the leg"
+        );
+        assert!(
+            jump <= bound,
+            "a ring point jumps {jump:.2} m in one step (at most {bound:.2})"
+        );
     }
 }

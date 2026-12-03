@@ -1,7 +1,8 @@
 //! The smooth passage (`LoftMode::Smooth`): every station ring resampled to the same number of
 //! points, a drawn section wall used where a station has one, and the surface carried between
 //! stations on centripetal Catmull-Rom curves, so it passes exactly through each station ring and
-//! bends smoothly through it. Unlike `Full` this mode draws between measurements on purpose.
+//! bends smoothly through it (centreline and ring offsets C1; the frame's turn rate can change).
+//! Unlike `Full` this mode draws between measurements on purpose.
 
 use crate::frame::{Frame, RingPoint, cross, dot, normalize};
 use cave_survey::Vec3;
@@ -387,23 +388,49 @@ pub(crate) fn facing(f: &Frame, travel: Vec3) -> Frame {
     }
 }
 
-/// Frames along the centreline `c`: `fa` at the start, carried by rotation-minimising (double
-/// reflection) transport, with the twist left over at the end spread evenly so the last frame is
-/// exactly `fb`.
+/// Frames along the centreline `c`, from exactly `fa` to exactly `fb`. A station's ring stands
+/// across the station's own direction, which need not be the curve's (at a run end the curve leaves
+/// along the leg while the station faces the mean of its legs, perhaps a pitch with no ring), so
+/// each frame faces along the curve's tangent plus the stations' differences from it, eased out
+/// from `a` and in to `b` (smoothstep, flat at both ends) instead of switched in one step. The
+/// right axis is carried along these facings by rotation-minimising (double reflection) transport,
+/// and the twist left over at the end is spread evenly so the last frame is exactly `fb`.
 fn transported(c: &[Vec3], fa: &Frame, fb: &Frame) -> Vec<Frame> {
     let m = c.len() - 1;
-    let tangent = |i: usize| -> Vec3 {
-        if i == 0 {
-            fa.forward
-        } else if i == m {
-            fb.forward
-        } else {
-            normalize(c[i + 1].minus(c[i - 1])).unwrap_or(fa.forward)
+    let curve = |i: usize| -> Option<Vec3> {
+        match i {
+            0 => normalize(scale(c[1], 4.0).minus(scale(c[0], 3.0)).minus(c[2.min(m)]))
+                .or_else(|| normalize(c[1].minus(c[0]))),
+            i if i == m => normalize(
+                scale(c[m], 3.0)
+                    .minus(scale(c[m - 1], 4.0))
+                    .plus(c[m.saturating_sub(2)]),
+            )
+            .or_else(|| normalize(c[m].minus(c[m - 1]))),
+            _ => normalize(c[i + 1].minus(c[i - 1])),
         }
     };
+    let (da, db) = (
+        curve(0).map_or(Vec3::ZERO, |t| fa.forward.minus(t)),
+        curve(m).map_or(Vec3::ZERO, |t| fb.forward.minus(t)),
+    );
+    let facing: Vec<Vec3> = (0..=m)
+        .map(|i| {
+            if i == 0 {
+                return fa.forward;
+            }
+            if i == m {
+                return fb.forward;
+            }
+            let s = i as f64 / m as f64;
+            let w = s * s * (3.0 - 2.0 * s);
+            let t = curve(i).unwrap_or(fa.forward);
+            normalize(t.plus(scale(da, 1.0 - w)).plus(scale(db, w))).unwrap_or(t)
+        })
+        .collect();
     let mut rights = vec![fa.right];
     for i in 0..m {
-        let r = carry_right(rights[i], tangent(i), c[i + 1].minus(c[i]), tangent(i + 1));
+        let r = carry_right(rights[i], facing[i], c[i + 1].minus(c[i]), facing[i + 1]);
         rights.push(r);
     }
     let r = rights[m];
@@ -416,7 +443,7 @@ fn transported(c: &[Vec3], fa: &Frame, fb: &Frame) -> Vec<Frame> {
             if i == m {
                 return *fb;
             }
-            let t = tangent(i);
+            let t = facing[i];
             let th = twist * i as f64 / m as f64;
             let r = rights[i];
             let turned = scale(r, th.cos()).plus(scale(cross(t, r), th.sin()));
@@ -434,8 +461,9 @@ fn transported(c: &[Vec3], fa: &Frame, fb: &Frame) -> Vec<Frame> {
 /// `prev` is the station before `a` and `next` the one after `b` on the same run; where the run
 /// ends, a mirrored ghost stands in. The centreline is a centripetal Catmull-Rom curve; each ring
 /// offset is a monotone cubic on the same knots, so a narrow crawl between two wide chambers never
-/// bulges past either end ring. Exact at `a` and `b`; smooth through them when the neighbouring
-/// legs are built with the same neighbours.
+/// bulges past either end ring. Exact at `a` and `b`. When the neighbouring legs are built with
+/// the same neighbours, the centreline and the ring offsets are C1 through `a` and `b`: the
+/// surface bends smoothly there, though its frame's turn rate can change.
 pub fn leg_rings(prev: Option<&Knot>, a: &Knot, b: &Knot, next: Option<&Knot>) -> Vec<Vec<Vec3>> {
     let ghost = |near: &Knot, far: &Knot| -> ([f64; 3], Vec<[f64; 2]>) {
         (

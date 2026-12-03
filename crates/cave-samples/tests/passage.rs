@@ -136,3 +136,51 @@ fn pitfall_smooth_passage_builds_in_under_50_ms() {
     println!("best build time {best:?}");
     assert!(best.as_millis() < 50, "{best:?}");
 }
+
+/// How low and high the stations' own rings reach: the Full passage (measured walls) and every
+/// drawn section wall placed in its plane.
+fn station_reach(doc: &Document) -> (f64, f64) {
+    let f = ViewFilter::default();
+    let full = passage_mesh(doc, true, ColorMode::Trip, false, &f, LoftMode::Full);
+    let (lo, hi) = full.bounds.unwrap();
+    let (walls, _) = section_walls(doc, true, &f);
+    let mut reach = (lo.z, hi.z);
+    for ms in map_sections(doc, true, &f) {
+        let id: cave_id::Id = ms.id.parse().unwrap();
+        let (Some(wall), Some((right, up))) = (walls.get(&id), section_frame(doc, true, id)) else {
+            continue;
+        };
+        for p in &wall.points {
+            let z = ms.at[2] + p[0] * right[2] + p[1] * up[2];
+            reach = (reach.0.min(z), reach.1.max(z));
+        }
+    }
+    reach
+}
+
+#[test]
+fn vertical_caves_smooth_passage_stays_within_its_station_rings_heights() {
+    // Between stations the smooth passage eases from ring to ring; it must not swing past the
+    // lowest or highest station ring. A ring tilted to its leg at a run end (Plumbline Pit's A5,
+    // at the foot of a pitch with no ring) once turned in one 0.5 m step and folded the passage
+    // back on itself, reaching 1 m below anything measured or drawn.
+    for name in ["PlumblinePit", "StairstepCave"] {
+        let doc = with_samples(name);
+        let (lo, hi) = smooth(&doc).bounds.unwrap();
+        let (low, high) = station_reach(&doc);
+        println!(
+            "{name}: smooth z {:.2}..{:.2}, station rings {low:.2}..{high:.2}",
+            lo.z, hi.z
+        );
+        assert!(
+            lo.z >= low - 0.3,
+            "{name}: {:.2} m below the lowest ring",
+            low - lo.z
+        );
+        assert!(
+            hi.z <= high + 0.3,
+            "{name}: {:.2} m above the highest ring",
+            hi.z - high
+        );
+    }
+}
