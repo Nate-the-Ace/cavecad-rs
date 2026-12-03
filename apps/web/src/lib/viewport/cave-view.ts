@@ -190,6 +190,10 @@ export class CaveView {
   private drawOptions = { tolerancePx: 2.5, pressure: true, close: false, finger: true, symbolSize: 1.5, label: '' };
   /** Fingers on the map now: a second one means a gesture, so a stroke the first began is dropped. */
   private fingers = new Set<number>();
+  /** Where each finger on the map is now (page pixels), so the orbit controls can be told about one they never saw. */
+  private fingerAt = new Map<number, { x: number; y: number }>();
+  /** Fingers whose press reached the orbit controls (a stroke, an eraser drag or a handle drag keeps it from them). */
+  private orbitFingers = new Set<number>();
   setDrawOptions(o: { tolerancePx: number; pressure: boolean; close: boolean; finger: boolean; symbolSize: number; label: string }) {
     this.drawOptions = o;
   }
@@ -305,6 +309,7 @@ export class CaveView {
           if (this.fingers.size) {
             // A pen landing means what a resting hand started was never a gesture.
             this.fingers.clear();
+            this.fingerAt.clear();
             this.liveLine = null;
             this.lineEdit = null;
             this.controls.enabled = true;
@@ -322,13 +327,17 @@ export class CaveView {
           return;
         }
         this.fingers.add(e.pointerId);
-        if (this.fingers.size >= 2 && (this.liveLine || this.lineEdit || this.eraser.active)) {
-          // A second finger: that was the start of a pinch or pan, not a line. The gesture goes to the orbit controls.
-          this.liveLine = null;
-          this.lineEdit = null;
-          this.eraser.cancel();
+        this.fingerAt.set(e.pointerId, { x: e.pageX, y: e.pageY });
+        if (this.fingers.size >= 2) {
+          if (this.liveLine || this.lineEdit || this.eraser.active) {
+            // A second finger: that was the start of a pinch or pan, not a line. The gesture goes to the orbit controls.
+            this.liveLine = null;
+            this.lineEdit = null;
+            this.eraser.cancel();
+            this.requestRender();
+          }
           this.controls.enabled = true;
-          this.requestRender();
+          this.handFingersToOrbit(e.pointerId);
         }
       },
       true,
@@ -342,9 +351,23 @@ export class CaveView {
       e.stopPropagation();
     };
     for (const type of ['pointermove', 'pointerup', 'pointercancel'] as const) canvas.addEventListener(type, swallowIgnored, true);
+    // Which presses the orbit controls took: they listen on the canvas too, registered before this, so a press that
+    // gets here (not stopped by a stroke, an eraser or a handle) reached them as well, when they were on.
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch' && this.controls.enabled) this.orbitFingers.add(e.pointerId);
+    });
+    canvas.addEventListener(
+      'pointermove',
+      (e) => {
+        if (e.pointerType === 'touch' && this.fingerAt.has(e.pointerId)) this.fingerAt.set(e.pointerId, { x: e.pageX, y: e.pageY });
+      },
+      true,
+    );
     const lift = (e: PointerEvent) => {
       if (e.pointerType === 'touch') {
         this.fingers.delete(e.pointerId);
+        this.fingerAt.delete(e.pointerId);
+        this.orbitFingers.delete(e.pointerId);
         this.guard.touchUp(e);
       }
       if (e.pointerType === 'pen') this.guard.pen(e);
@@ -678,6 +701,24 @@ export class CaveView {
     canvas.addEventListener('pointerup', drop);
     canvas.addEventListener('pointercancel', drop);
     this.applyTheme();
+  }
+
+  /**
+   * A second finger landed. The first finger's press may never have reached the orbit controls (a stroke took it), and
+   * then they would see the second finger alone, take it for a one-finger drag and turn the view off the plan, where
+   * nothing can be drawn. So the controls are told now, before the second finger's press reaches them, about every
+   * finger they missed, at where it is now: they then see two fingers and pinch and pan as they should.
+   */
+  private handFingersToOrbit(landing: number) {
+    const down = (this.controls as unknown as { _onPointerDown?: (e: object) => void })._onPointerDown;
+    if (!down) return;
+    for (const id of this.fingers) {
+      if (id === landing || this.orbitFingers.has(id)) continue;
+      const at = this.fingerAt.get(id);
+      if (!at) continue;
+      this.orbitFingers.add(id);
+      down({ pointerId: id, pointerType: 'touch', pageX: at.x, pageY: at.y, clientX: at.x, clientY: at.y, button: 0, buttons: 1 });
+    }
   }
 
   /** Camera position relative to the target (for tests and the view cube). */
