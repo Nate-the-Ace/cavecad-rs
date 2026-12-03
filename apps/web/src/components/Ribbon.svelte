@@ -129,6 +129,7 @@
       { name: 'Paper and scale', items: [], custom: SheetGroup, props: { part: 'paper' } },
       { name: 'Title block', items: [], custom: SheetGroup, props: { part: 'title' } },
       { name: 'Show', items: [], custom: SheetGroup, props: { part: 'pieces' } },
+      { name: 'Section grid', items: [], custom: SheetGroup, props: { part: 'sections' } },
       { name: 'Save', items: [], custom: SheetGroup, props: { part: 'save' } },
     ],
     View: [
