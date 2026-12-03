@@ -113,7 +113,9 @@ Every ring is `N = 64` points in the station's local frame (`right`, `up` of `fr
 ### 3. Smooth loft along a run
 
 - **Centreline:** centripetal Catmull-Rom (alpha 0.5) through the run's station positions. The
-  end segments use a mirrored ghost point, so the tangent at an end follows the end leg.
+  end segments use a mirrored ghost point, so the tangent at an end follows the end leg. Its
+  height (z) is instead the monotone cubic used for ring offsets, on the same knots, so a flat
+  leg between a drop and a climb (Pitfall D3-D4) never sags below either end station.
 - **Frames:** each station has one frame for every leg that uses it, facing along its passage
   direction. Its roll is carried from station to station over the ordinary legs by
   rotation-minimising (double reflection) transport, stations and neighbours taken in id order,

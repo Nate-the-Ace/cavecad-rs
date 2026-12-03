@@ -459,7 +459,8 @@ fn transported(c: &[Vec3], fa: &Frame, fb: &Frame) -> Vec<Frame> {
 
 /// The rings along the leg from `a` to `b` (both included), [`RING_POINTS`] world points each.
 /// `prev` is the station before `a` and `next` the one after `b` on the same run; where the run
-/// ends, a mirrored ghost stands in. The centreline is a centripetal Catmull-Rom curve; each ring
+/// ends, a mirrored ghost stands in. The centreline is a centripetal Catmull-Rom curve in plan,
+/// its height a monotone cubic on the same knots (never above or below both ends); each ring
 /// offset is a monotone cubic on the same knots, so a narrow crawl between two wide chambers never
 /// bulges past either end ring. Exact at `a` and `b`. When the neighbouring legs are built with
 /// the same neighbours, the centreline and the ring offsets are C1 through `a` and `b`: the
@@ -506,8 +507,11 @@ pub fn leg_rings(prev: Option<&Knot>, a: &Knot, b: &Knot, next: Option<&Knot>) -
             0 => a.at,
             i if i == m => b.at,
             _ => {
+                // x and y on the Catmull-Rom curve; z on a monotone cubic on the same knots, so
+                // a flat leg between a drop and a climb never sags below either end.
                 let c = bg(pos, k, t);
-                Vec3::new(c[0], c[1], c[2])
+                let z = monotone(pos.map(|p| p[2]), k, t);
+                Vec3::new(c[0], c[1], z)
             }
         })
         .collect();
@@ -804,6 +808,26 @@ mod tests {
             ys.windows(2).all(|w| w[1] > w[0]),
             "the centreline runs forward: {ys:?}"
         );
+    }
+
+    #[test]
+    fn smooth_a_flat_leg_between_a_drop_and_a_climb_does_not_sag() {
+        // Pitfall's D2-D5: a 19.2 m plumb drop, 7.9 m nearly flat (0.41 m down), a 7.3 m plumb
+        // climb. A Catmull-Rom centreline swings below both ends of the flat leg.
+        let e = Vec3::new(1.0, 0.0, 0.0);
+        let d2 = knot_at(Vec3::new(0.0, 0.0, 19.2), e, square(1.0));
+        let d3 = knot_at(Vec3::ZERO, e, square(1.0));
+        let d4 = knot_at(Vec3::new(7.9, 0.0, -0.41), e, square(1.0));
+        let d5 = knot_at(Vec3::new(7.9, 0.0, 6.89), e, square(1.0));
+        let rings = leg_rings(Some(&d2), &d3, &d4, Some(&d5));
+        let floor = d3.at.z.min(d4.at.z);
+        for (i, r) in rings.iter().enumerate() {
+            let z = r.iter().map(|p| p.z).sum::<f64>() / r.len() as f64;
+            assert!(
+                z >= floor - 1e-9,
+                "ring {i} centre sags to {z:.3}, below the lower end {floor}"
+            );
+        }
     }
 
     #[test]
