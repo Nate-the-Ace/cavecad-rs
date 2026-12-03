@@ -27,7 +27,8 @@
     const paper = opts?.papers[sheet.paper]?.name ?? '';
     const g = newSectionGrid(paper, cave.units === 'metric');
     if (g.startsWith('error')) return tell(g);
-    grid.show = g;
+    // the Sheet panel shows its first sheet; a grid with no sections yet has none, so only its tab opens (to Pick stations)
+    if (engine.sheetsList().some((d) => d.auto?.group === g)) grid.show = g;
     openGrid(g);
     showPanel('sheet');
   }

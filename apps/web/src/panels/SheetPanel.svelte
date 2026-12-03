@@ -1,7 +1,7 @@
 <script lang="ts">
   // The sheet: the cave's map on a piece of paper at a plot scale, with a border, title block, scale bar
   // and north arrow. What is drawn here is what the Print and PNG buttons in the Sheets tab produce.
-  import { onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import { onTheme } from '../lib/theme';
   import { cave, changed, option, setPick } from '../lib/cave.svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
@@ -77,7 +77,7 @@
       const gi = grips(cur.f.rect).findIndex((g) => Math.abs(g[0] - p[0]) <= near && Math.abs(g[1] - p[1]) <= near);
       if (gi >= 0) return begin(e, 'grip', gi, cur.f);
     }
-    if (cur && vf.inside) {
+    if (cur && vf.inside && !isSectionFrame(cur.f)) {
       const r = cur.f.rect;
       if (p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]) {
         if (cur.f.locked) return tellLocked();
@@ -144,21 +144,27 @@
     readStored();
     paint();
   }
+  /** A cell of a section grid (its scale and centre come from the grid). */
+  const isSectionFrame = (f: { shows: string }) => f.shows.startsWith('section:');
   /** Double-click inside a frame works inside it (its map has the focus); outside goes back to the paper. */
   function onDbl(e: MouseEvent) {
     if (!chosen) return;
     const hit = frameAt(paperAt(e));
     if (hit) {
       pickFrame(chosen, hit.f.id);
-      vf.inside = true;
-      if (hit.f.locked) tellLocked();
+      // a section grid's cell keeps the grid's one scale and its station in the middle: no working inside it
+      if (isSectionFrame(hit.f)) vf.inside = false;
+      else {
+        vf.inside = true;
+        if (hit.f.locked) tellLocked();
+      }
     } else vf.inside = false;
     paint();
   }
   /** The wheel zooms the focused frame's map about the pointer (not when locked). */
   function onWheel(e: WheelEvent) {
     const cur = picked();
-    if (!chosen || !cur || !vf.inside) return;
+    if (!chosen || !cur || !vf.inside || isSectionFrame(cur.f)) return;
     e.preventDefault();
     if (cur.f.locked) return tellLocked();
     const f = cur.f;
@@ -183,9 +189,13 @@
       return;
     }
     if (e.key !== 'Escape') return;
-    if (vf.inside) vf.inside = false;
-    else if (grid.group) doneGrid(); // ends work on a section grid (and picking its stations)
-    else pickFrame('', '');
+    if (vf.inside) {
+      vf.inside = false;
+      e.stopPropagation(); // the ribbon's Escape would let go of the pick (and so of the section grid) too
+    } else if (grid.group) {
+      doneGrid(); // ends work on a section grid (and picking its stations)
+      e.stopPropagation();
+    } else pickFrame('', '');
     paint();
   }
   /** The picked frame's grips (or, focused inside, a heavy border), over the drawn sheet. */
@@ -244,6 +254,10 @@
     }
     // a sheet gone (a section grid laid out again on fewer sheets): the grid's first sheet, else the quick sheet
     if (chosen && !stored.some((d) => d.id === chosen)) chosen = (grid.group && stored.find((d) => d.auto?.group === grid.group)?.id) || '';
+    // the grid itself undone: work on it ends
+    if (grid.group && !gridParams(grid.group)) doneGrid();
+    // a grid asked for that has no sheet (no sections): nothing to show
+    if (grid.show && !stored.some((d) => d.auto?.group === grid.show)) grid.show = '';
   }
 
   // the ribbon asked to show a new section grid: choose its first sheet once it is stored
@@ -426,6 +440,11 @@
       readStored();
       paint();
     });
+  });
+
+  // picking a grid's stations needs this panel: closed, map clicks are the Map's own again
+  onDestroy(() => {
+    grid.picking = false;
   });
 
   onMount(() => {
