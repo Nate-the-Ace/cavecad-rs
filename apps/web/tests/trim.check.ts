@@ -86,4 +86,30 @@ const last = (p: Pt[]) => p[p.length - 1];
   ok(once.remove.length === 1, 'a closed line nothing crosses goes whole');
 }
 
+// A grid: once one line is trimmed back to a crossing, its end only touches the other line (and, once saved, sits a
+// hair off it). Trimming that other line must still stop there, not run past to the next crossing.
+{
+  const h: EraseLine = { id: 'h', kind: 'wall', points: [[0, 5], [10, 5]] };
+  // v was trimmed back to h: it now runs from h (a hair above, as saving leaves it) down to y=0
+  const v: EraseLine = { id: 'v', kind: 'wall', points: [[4, 5.0004], [4, 0]] };
+  const w: EraseLine = { id: 'w', kind: 'wall', points: [[7, 10], [7, 0]] };
+  const r = trimAt([h, v, w], [5.5, 5], 0.5);
+  ok(r.edits.length === 1 && r.adds.length === 1 && r.remove.length === 0, 'cut between the touching end and the crossing');
+  const pieces = [r.edits[0].points, r.adds[0].points];
+  const left = pieces.find((p) => first(p)[0] === 0)!;
+  const right = pieces.find((p) => last(p)[0] === 10)!;
+  near(last(left)[0], 4, 'stops at the line that only touches it', 1e-3);
+  near(first(right)[0], 7, 'and at the one that crosses it');
+  // the same touch a hair short of the line, from the other side
+  const v2: EraseLine = { id: 'v', kind: 'wall', points: [[4, 4.9996], [4, 0]] };
+  const r2 = trimAt([h, v2, w], [5.5, 5], 0.5);
+  near(last(r2.adds.concat(r2.edits).map((e) => e.points).find((p) => first(p)[0] === 0)!)[0], 4, 'a touch just short counts too', 1e-3);
+  // but a line ending clearly away from it does not
+  const v3: EraseLine = { id: 'v', kind: 'wall', points: [[4, 5.3], [4, 6]] };
+  const r3 = trimAt([h, v3, w], [5.5, 5], 0.5);
+  ok(r3.edits.length === 1 && r3.adds.length === 0, 'a line ending well clear is not a crossing');
+  near(last(r3.edits[0].points)[0], 10, 'kept piece runs to the end');
+  near(first(r3.edits[0].points)[0], 7, 'from the real crossing');
+}
+
 console.log('trim checks ok');

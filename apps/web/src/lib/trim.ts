@@ -112,6 +112,8 @@ export function trimAt(lines: EraseLine[], p: Pt, reach: number): EraseResult {
 
   // Every place along the target where something crosses it (arc lengths).
   const hits: number[] = [];
+  /** How near the target another line's end must be to count as touching it: a tenth of the tap's reach. */
+  const touch = reach / 10;
   for (const l of lines) {
     if (l.points.length < 2 || isStampKind(l.kind)) continue;
     const self = l === target;
@@ -125,6 +127,15 @@ export function trimAt(lines: EraseLine[], p: Pt, reach: number): EraseResult {
         }
         const t = crossAt(pts[i], pts[i + 1], other[k], other[k + 1]);
         if (t !== null) hits.push(s[i] + t * (s[i + 1] - s[i]));
+      }
+    }
+    // An open line that ends ON the target (a T, as a line trimmed back to it leaves) meets it there too. Saved, that
+    // end sits a hair off the target, either side, so a crossing test alone would miss it: an end within `touch` counts.
+    const ends = self || l.closed || isFillKind(l.kind) ? [] : [l.points[0], l.points[l.points.length - 1]];
+    for (const e of ends) {
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const pr = project(e, [pts[i], pts[i + 1]], [s[i], s[i + 1]]);
+        if (pr.d <= touch) hits.push(pr.at);
       }
     }
   }
