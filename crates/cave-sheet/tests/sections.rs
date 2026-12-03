@@ -108,17 +108,13 @@ fn cell(f: &Viewframe) -> [f64; 4] {
 }
 
 #[test]
-fn every_cell_shares_one_scale_and_one_centre_and_none_overlap() {
+fn every_cell_shares_one_scale_and_none_overlap() {
     let mut s = boxes(10, 1.0, 1.5, 2.0, 0.5);
     s[3].extent = [3.0, 1.0, 9.0, 1.0]; // one tall canyon
     let sheets = make(&s, 10.0);
     let frames: Vec<&Viewframe> = sheets.iter().flat_map(|d| &d.frames).collect();
     assert_eq!(frames.len(), 10);
-    assert!(
-        frames
-            .iter()
-            .all(|f| f.feet_per_inch == 10.0 && f.center == frames[0].center)
-    );
+    assert!(frames.iter().all(|f| f.feet_per_inch == 10.0));
     for d in &sheets {
         let area = default_rect(d, &effective_values(d, &Default::default())).unwrap();
         for (i, a) in d.frames.iter().enumerate() {
@@ -153,7 +149,7 @@ fn cells_fill_row_by_row_and_spill_to_a_second_sheet() {
     let first = &sheets[0].frames;
     assert_eq!(first[0].label, "A0");
     assert!(
-        first[1].rect[0] > first[0].rect[0] && (first[1].rect[3] - first[0].rect[3]).abs() < 1e-9,
+        first[1].rect[0] > first[0].rect[0] && (first[1].rect[1] - first[0].rect[1]).abs() < 1e-9,
         "second cell is not to the right"
     );
     let labels: Vec<&str> = sheets
@@ -177,9 +173,9 @@ fn best_fit_is_the_most_detailed_scale_that_leaves_three_columns() {
         10.0
     );
     let mut tall = small.clone();
-    tall[0].extent = [2.0, 2.0, 30.0, 1.0];
+    tall[0].extent = [2.0, 2.0, 40.0, 1.0];
     let fpi = best_section_scale(&tall, ansi_b(), false, false, true, &Values::new());
-    assert!(fpi > 10.0, "a 31 m canyon cannot be 1\"=10'");
+    assert!(fpi > 10.0, "a 41 m canyon cannot be 1\"=10'");
     let sheets = make(&tall, fpi);
     let d = &sheets[0];
     assert_first_three_share_a_row(d);
@@ -189,7 +185,7 @@ fn assert_first_three_share_a_row(d: &SheetDef) {
     let f = &d.frames;
     assert!(f.len() >= 3, "fewer than three cells");
     assert!(
-        (f[0].rect[3] - f[1].rect[3]).abs() < 1e-9 && (f[0].rect[3] - f[2].rect[3]).abs() < 1e-9,
+        (f[0].rect[1] - f[1].rect[1]).abs() < 1e-9 && (f[0].rect[1] - f[2].rect[1]).abs() < 1e-9,
         "first three cells are not in one row"
     );
     assert!(f[0].rect[0] < f[1].rect[0] && f[1].rect[0] < f[2].rect[0]);
@@ -305,4 +301,55 @@ fn a_second_section_grid_names_its_sheets_apart_from_the_first() {
     assert_eq!(section_sheet_name("sections-1", 3), "Sections 3");
     assert_eq!(section_sheet_name("sections-2", 3), "Sections 2.3");
     assert_eq!(section_sheet_name("odd", 1), "Sections 1");
+}
+
+#[test]
+fn each_cell_is_sized_to_its_own_section() {
+    let mut s = boxes(6, 1.0, 1.5, 2.0, 0.5);
+    s[3].extent = [3.0, 1.0, 9.0, 1.0]; // one tall canyon
+    let sheets = make(&s, 10.0);
+    let f: Vec<&Viewframe> = sheets.iter().flat_map(|d| &d.frames).collect();
+    let h = |v: &Viewframe| v.rect[3] - v.rect[1];
+    let w = |v: &Viewframe| v.rect[2] - v.rect[0];
+    // a small section's frame holds just its own reach at the scale, not the canyon's
+    let k = 3.280839895013123 / 10.0;
+    assert!(
+        (h(f[0]) - 2.5 * k).abs() < 1e-9,
+        "small cell height {}",
+        h(f[0])
+    );
+    assert!(
+        (w(f[0]) - 2.5 * k).abs() < 1e-9,
+        "small cell width {}",
+        w(f[0])
+    );
+    assert!(
+        (h(f[3]) - 10.0 * k).abs() < 1e-9,
+        "canyon cell height {}",
+        h(f[3])
+    );
+    // centred on its own reach
+    assert_eq!(f[0].center, [0.25, 0.75]);
+    assert_eq!(f[3].center, [-1.0, 4.0]);
+    // cells in one row keep their labels on one line
+    let row: Vec<&&Viewframe> = f
+        .iter()
+        .filter(|v| (v.rect[1] - f[0].rect[1]).abs() < 1e-9)
+        .collect();
+    assert!(
+        row.len() >= 4,
+        "first row should hold the canyon and its neighbours"
+    );
+}
+
+#[test]
+fn small_sections_pack_more_to_a_sheet_than_one_size_cells_would() {
+    let mut s = boxes(30, 1.0, 1.0, 1.5, 0.5);
+    s[0].extent = [2.0, 2.0, 9.0, 1.0];
+    let sheets = make(&s, 10.0);
+    assert_eq!(
+        sheets.len(),
+        1,
+        "30 small cells and one canyon fit one B sheet"
+    );
 }

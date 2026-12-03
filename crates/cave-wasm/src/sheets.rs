@@ -400,15 +400,9 @@ pub fn sheet_generate_sections(params: &str) -> String {
             hidden: &p.hidden,
             title: p.title,
         });
-        let (cw, ch) = sheetset::section_cell(&boxes, fpi);
-        // the same usable box layout uses (paper minus margins and the title band)
-        let too_big = !boxes.is_empty()
-            && made
-                .first()
-                .and_then(|m| {
-                    sheetset::default_rect(m, &sheetset::effective_values(m, &Default::default()))
-                })
-                .is_some_and(|r| cw > r[2] - r[0] || ch > r[3] - r[1]);
+        let too_big = made
+            .first()
+            .is_some_and(|m| sheetset::section_too_big(m, &boxes, fpi));
         let count = made.len();
         let (changes, kept) = sheetset::merge(&all(doc), made, &p.group);
         let mut actions = Vec::new();

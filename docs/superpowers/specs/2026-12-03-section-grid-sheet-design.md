@@ -128,9 +128,12 @@ pub fn generate_sections(g: &SectionGen) -> Vec<SheetDef>;
 pub fn best_section_scale(sections: &[SectionBox], paper: &Paper, turned: bool) -> f64;
 ```
 
-- **Cell size**: one size for every cell: the union box of all picked sections (largest `l`, `r`,
-  `u` and `d` taken separately) at the shared scale, plus padding and the label line. Every frame has
-  the same centre (the middle of that union box), so the station sits at the same place in every cell.
+- **Cell size** (changed 2026-12-03, Nathan: "size each cell to its own section but they need to
+  have the same scale"): each cell is its own section's reach at the shared scale, plus padding and
+  the label line (at least 0.6 in wide). The frame is centred on the middle of that section's reach.
+  Cells go left to right in rows, a row as tall as its tallest cell, labels on one line at the row's
+  bottom; a row that does not fit starts the next sheet. Best fit: every cell fits the sheet and the
+  three widest fit side by side.
 - **Grid**: as many columns and rows as fit inside the margin box above the footer band; cells
   are filled row by row in survey order; overflow starts a new sheet (`B1`, `B2`... like map tiles,
   ids from `generated_id(group, tile)`).
@@ -209,7 +212,6 @@ Before each commit: `cargo fmt -p <crate>` for touched crates, `cargo clippy --a
 
 ## Not in this step
 
-- Per-row cell heights (all cells are one size; a single tall canyon makes every cell tall).
 - Dragging a single cell to a new place on the sheet (frames can be edited through `ViewframeTab`
   like any frame; a drag tool comes later).
 - Sections on the map sheet itself (insets next to the plan), and leader lines from plan to section.
