@@ -231,8 +231,23 @@ export function toolStyle(): string {
   return cave.tool === 'fill-custom' && name ? `pat:${name}` : '';
 }
 
+/**
+ * Arms a drawing tool (a line type, a symbol, the Eraser, Trim), or puts it down with `''`. Arming one drops what was
+ * selected or picked: no drawing tool acts on the selection, and a selection left behind stays lit while drawing and
+ * comes back with its settings when the tool is put down. Commands that do act on the selection (Copy, Station swap,
+ * Flip side, Delete) are not tools and keep it.
+ */
+export function armTool(key: string) {
+  if (key && key !== cave.tool) {
+    selectIds([]);
+    setPick('', '');
+  }
+  cave.tool = key;
+}
+
+/** The ribbon's tool buttons: pressing the armed one again puts it down. */
 export function setTool(key: string) {
-  cave.tool = cave.tool === key ? '' : key;
+  armTool(cave.tool === key ? '' : key);
 }
 
 /** The cave's revision at the last open or save: what "nothing unsaved" means. */

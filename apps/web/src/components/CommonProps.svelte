@@ -4,6 +4,7 @@
   // differ. A change is written to every object that does not already have it, as undoable steps in the Stations history
   // (and the drawing's own). Nothing here is specific to a kind of object: a new property in the registry shows up here.
   import { untrack } from 'svelte';
+  import { FlipHorizontal2 } from '@lucide/svelte';
   import LengthField from './LengthField.svelte';
   import PanelUndo from './PanelUndo.svelte';
   import { cave, changed } from '../lib/cave.svelte';
@@ -100,7 +101,10 @@
           <div class="items">
             {#each g.props as p (p.id)}
               {@const sv = sharedValue(subjects, p)}
-              {#if p.control === 'toggle'}
+              {#if p.control === 'press'}
+                <!-- a switch as a button: each press changes it for every selected object (all go the same way: VARIOUS ones all flip on) -->
+                <button type="button" class="press" aria-pressed={sv.value === true} onclick={() => write(p, sv.various ? true : sv.value !== true)}><FlipHorizontal2 size={18} strokeWidth={1.6} />{p.label}</button>
+              {:else if p.control === 'toggle'}
                 <label class="chk"><input type="checkbox" checked={sv.value === true} indeterminate={sv.various} onchange={(e) => write(p, e.currentTarget.checked)} />{p.label}</label>
               {:else if p.control === 'note'}
                 <!-- a note can be long: a box that grows with its words, written when the caret leaves it (Done on the phone) -->
@@ -161,6 +165,8 @@
   .items :global(input[inputmode]) { width: 4.6em; }
   .common :global(input::placeholder) { color: var(--muted); font-size: 10px; letter-spacing: -0.2px; }
   .common :global(.msg) { display: none; }
+  .press { display: inline-flex; align-items: center; gap: 6px; min-height: var(--p-hit, 30px); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); font: inherit; cursor: pointer; touch-action: manipulation; }
+  .press[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
   .chk { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
   .txt { display: flex; align-items: center; gap: 8px; width: 100%; }
   .txt span, .num span { flex: none; min-width: 3.4em; color: var(--muted); }

@@ -9,8 +9,8 @@
 export type SubjectType = 'station' | 'shot' | 'drawn' | 'scan';
 /** A setting's value: a number (a length in metres, an angle in degrees), a switch, words, or nothing set. */
 export type Value = number | boolean | string | null;
-/** How a property is edited. */
-export type Control = 'length' | 'angle' | 'toggle' | 'text' | 'note' | 'select' | 'range' | 'color';
+/** How a property is edited. `press` is a switch shown as a button that changes it each press (Flip side). */
+export type Control = 'length' | 'angle' | 'toggle' | 'press' | 'text' | 'note' | 'select' | 'range' | 'color';
 
 /** One object in a selection, with what the engine says about it (read once, when the selection changes). */
 export interface Subject<D = unknown> {

@@ -10,6 +10,7 @@ import { commonProps, type Prop, type Subject, type Value } from './properties';
 import { ALIGN_LABELS, ARROW_LABELS, FONT_LABELS, FRAME_LABELS, LINETYPE_LABELS, SHAPE_LABELS, parseStyle, styleText, withFlag, type LineStyle } from './line-style-text';
 import { placedPoints, setShape, shapeOf } from './symbol-shape';
 import { isFillKind } from './fills';
+import { isShapedKind } from './shaped';
 import { isSymbolKind } from './symbols';
 
 export type DrawnInfo = NonNullable<ReturnType<typeof engine.lineInfo>>;
@@ -92,7 +93,6 @@ const isArea = (s: Subject): boolean => isDrawn(s) && isFillKind(kindOf(s)) && k
 const isPlainLine = (s: Subject): boolean => isDrawn(s) && !isStampKind(kindOf(s)) && !isFillKind(kindOf(s));
 const hasWords = (s: Subject): boolean => isDrawn(s) && isStampKind(kindOf(s)) && (kindOf(s) === 'text' || kindOf(s) === 'callout' || !!drawn(s).text);
 const isLeader = (s: Subject): boolean => isDrawn(s) && kindOf(s) === 'callout';
-const SHAPED = ['ledge', 'pit', 'flowstone', 'rimstone', 'slope', 'dripline', 'glyphs'];
 
 const styleOf = (s: Subject): LineStyle => parseStyle(drawn(s).style);
 const setStyle = (s: Subject, patch: Partial<LineStyle>): string => engine.setLineStyle(s.id, styleText({ ...styleOf(s), ...patch }));
@@ -204,10 +204,10 @@ export const DRAWN_PROPERTIES: Prop[] = [
   },
   {
     id: 'draw.flip',
-    label: 'Marks on the other side',
+    label: 'Flip side',
     group: 'Line',
-    control: 'toggle',
-    applies: (s) => isDrawn(s) && SHAPED.includes(kindOf(s)),
+    control: 'press', // a button, as on the desktop ribbon: each press puts the marks on the other side (a flowline's arrows the other way)
+    applies: (s) => isDrawn(s) && isShapedKind(kindOf(s)),
     read: (s) => drawn(s).flip,
     write: (s, v) => engine.setLineFlip(s.id, !!v),
   },

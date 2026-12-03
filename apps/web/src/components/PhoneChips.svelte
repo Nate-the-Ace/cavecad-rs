@@ -2,7 +2,7 @@
   // Up to six favorite symbols as one-tap round chips (40px) in a column along the left edge of the Sketch canvas,
   // shown only once any symbol is starred. Below the views' own top controls (Map's is the tallest, 117px). Tapping
   // one arms that symbol (set, not toggled).
-  import { cave } from '../lib/cave.svelte';
+  import { armTool, cave } from '../lib/cave.svelte';
   import type { SymbolDef } from '../lib/symbols';
   import { engine, loadEngine } from '../lib/engine';
   import { thumb } from '../lib/symbol-palette';
@@ -17,7 +17,7 @@
 {#if chips.length}
   <div class="chips" role="group" aria-label="Favorite symbols">
     {#each chips as s (s.key)}
-      <button class="chip" class:pressed={cave.tool === s.key} aria-pressed={cave.tool === s.key} aria-label={s.name} title={s.name} onclick={() => (cave.tool = s.key)}>
+      <button class="chip" class:pressed={cave.tool === s.key} aria-pressed={cave.tool === s.key} aria-label={s.name} title={s.name} onclick={() => armTool(s.key)}>
         <canvas use:thumb={s} aria-hidden="true"></canvas>
       </button>
     {/each}

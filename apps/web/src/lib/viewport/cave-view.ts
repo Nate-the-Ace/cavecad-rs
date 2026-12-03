@@ -15,7 +15,8 @@ import { drawAperture, drawSnap } from '../snap-draw';
 import { sceneThings } from '../snap-scene';
 import { cameraOf, planFrame, type SnapScene } from '../snap-types';
 import { withAttach } from '../line-style-text';
-import { drawStampHalo, liveWords, stampEditSpot, drawStamp, drawStationMarker, hitsLabelNote, hitsStamp, isStampKind, leaderLook, placement, withLabelSpots } from '../symbols';
+import { drawStampHalo, liveWords, stampEditSpot, drawStamp, drawStationMarker, hitsLabelNote, hitsStamp, isStampKind, leaderLook, placement, symbolDef, withLabelSpots } from '../symbols';
+import { placeSymbol } from '../symbol-placement';
 import { paintCopy } from '../copy-ghost';
 import type { ClipLine } from '../clip';
 import { drawMarks, drawsALoop, isFillKind, marksFor } from '../fills';
@@ -126,6 +127,8 @@ export class CaveView {
   /** A brush stroke (a `brush-` tool) has ended: its points in plan metres, as dragged. */
   onBrushDrawn: (points: [number, number][]) => void = () => {};
   private liveLine: { pts: [number, number][]; widths: number[]; pressure: boolean; z: number } | null = null;
+  /** A symbol being placed: where it was pressed and where the pointer is now (the live line shows it placed). */
+  private stamp: { press: [number, number]; release: [number, number] } | null = null;
   /** The line selected for editing (a feature id), shown with a halo and, for a map line, handles. */
   private selectedLine = '';
   /** Every selected line (a multiple selection shows a halo on each, but handles only on a lone one). */
@@ -492,7 +495,9 @@ export class CaveView {
           this.controls.enabled = false;
           canvas.setPointerCapture(e.pointerId);
           if (isStampKind(this.drawTool)) {
-            // A symbol: press where it goes, drag to say which way is up and how big.
+            // A symbol: press where it attaches (its middle, or the end it grows from: lib/symbol-placement.ts), drag
+            // to say which way it goes and how big.
+            this.stamp = { press: p, release: [p[0], p[1]] };
             this.liveLine = { pts: [p, [p[0], p[1]]], widths: [1, 1], pressure: false, z: this.controls.target.z };
             this.requestRender();
             return;
@@ -570,7 +575,10 @@ export class CaveView {
       const line = this.liveLine;
       if (line && isStampKind(this.drawTool)) {
         const p = here?.p ?? null;
-        if (p) line.pts[1] = p;
+        if (p && this.stamp) {
+          this.stamp.release = p;
+          line.pts = placeSymbol(this.drawTool, symbolDef(this.drawTool)?.prims, this.stamp.press, p, this.drawOptions.symbolSize);
+        }
         this.requestRender();
         return;
       }
@@ -661,12 +669,14 @@ export class CaveView {
           return;
         }
         if (isStampKind(this.drawTool) && line.pts.length === 2) {
-          const a = this.project([line.pts[0][0], line.pts[0][1], line.z]);
-          const b = this.project([line.pts[1][0], line.pts[1][1], line.z]);
-          // Just a click: a symbol of the chosen size, pointing north.
+          const st = this.stamp ?? { press: line.pts[0], release: line.pts[1] };
+          this.stamp = null;
+          const a = this.project([st.press[0], st.press[1], line.z]);
+          const b = this.project([st.release[0], st.release[1], line.z]);
+          // Just a click: a symbol of the chosen size, its usual way up (north), attached where it was clicked.
           const tap = !a || !b || Math.hypot(a[0] - b[0], a[1] - b[1]) < 6;
-          const p1: [number, number] = tap ? [line.pts[0][0], line.pts[0][1] + this.drawOptions.symbolSize] : line.pts[1];
-          this.onLineDrawn([line.pts[0], p1], null, false, this.drawOptions.label);
+          const placed = placeSymbol(this.drawTool, symbolDef(this.drawTool)?.prims, st.press, tap ? null : st.release, this.drawOptions.symbolSize);
+          this.onLineDrawn(placed, null, false, this.drawOptions.label);
           this.requestRender();
           return;
         }

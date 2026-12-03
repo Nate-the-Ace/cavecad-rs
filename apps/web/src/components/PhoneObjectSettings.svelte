@@ -71,10 +71,13 @@
 
   // a new thing picked shows its settings
   const key = $derived(mode === 'selection' ? `l:${ids.join(',')}` : mode === 'pick' ? `p:${cave.pick.kind}:${cave.pick.id}` : mode === 'multi' ? `m:${ids.join(',')}|${picks.map((p) => p.id).join(',')}` : '');
+  // (only a different pick: while a drawing tool runs the strip hides and `key` is empty, and when the tool ends the
+  // same selection comes back; that is not a new pick and must not slide the strip up)
   let last = '';
   $effect(() => {
     if (key && key !== last) phone.objectSettings = true;
-    last = key;
+    if (key) last = key;
+    else if (!cave.tool) last = ''; // nothing picked (not just a tool running): picking it again is a new pick
   });
 
   // a picked station, leg, splay or scan keeps its Note in the registry like everything else: the inspector's own

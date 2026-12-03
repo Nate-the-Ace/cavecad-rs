@@ -13,6 +13,7 @@
   import { fillDefs, isFillKind } from '../lib/fills';
   import { copyOp } from '../lib/view-clip.svelte';
   import { applyStationSwap, stationSwaps, stationSwapTitle } from '../lib/station-swap';
+  import { isShapedKind } from '../lib/shaped';
   import { ALIGN_LABELS, ARROW_LABELS, FONT_LABELS, FRAME_LABELS, LINETYPE_LABELS, PATTERN_PREFIX, SHAPE_LABELS, liveStyle, parseStyle, styleText, withFlag, type LineStyle } from '../lib/line-style.svelte';
 
   // Which part of the selection's settings this group of the tab shows (the ribbon folds a part at a time, not all of it at once).
@@ -23,7 +24,6 @@
   onMount(() => {
     loadEngine().then(() => (tools = engine.drawTools()));
   });
-  const shaped = ['ledge', 'pit', 'flowstone', 'rimstone', 'slope', 'dripline', 'glyphs'];
 
   // One or several selected lines. Several of one kind are edited together: a setting they share shows its value,
   // one they do not shows VARIOUS, and changing it changes it for every one of them. Several of different kinds
@@ -285,7 +285,7 @@
         <input class="num" type="number" min="0" max="360" step="1" use:numpad={{ integer: true, signed: true, enter: 'done' }} value={symbolTurn === null ? '' : Math.round(symbolTurn)} placeholder={symbolTurn === null ? 'VARIOUS' : ''} aria-label="Symbol rotation in degrees" onchange={(e) => { const v = Number(e.currentTarget.value); if (e.currentTarget.value !== '' && Number.isFinite(v)) shape({ rotation: ((v % 360) + 360) % 360 }); }} />
       </label>
     {/if}
-    {#if info && shaped.includes(info.kind)}
+    {#if info && isShapedKind(info.kind)}
       <button class="tool" class:pressed={infos.every((i) => i.flip)} aria-pressed={infos.every((i) => i.flip)} title="Put the marks on the other side of the line" onclick={() => each((id) => engine.setLineFlip(id, !infos.every((i) => i.flip)))}>
         <FlipHorizontal2 size={22} strokeWidth={1.6} />
         <span>Flip side</span>

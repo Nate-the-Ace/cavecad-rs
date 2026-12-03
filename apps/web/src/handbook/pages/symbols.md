@@ -20,6 +20,18 @@ The Symbols panel is a palette of cave-map symbols, shown as small pictures, tha
 6. To aim and size a symbol, click where it goes and drag, then let go.
 7. Press Esc when you are done placing symbols.
 
+### Where a symbol attaches
+
+Most symbols are placed by their middle: click the middle and drag out to its edge. Symbols with a blue dot on their tile attach by that end instead, and the drag runs to their other end:
+
+- **Hanging** (stalactite, soda straw, drapery, pendant, drip, root, rope, cable ladder): click where it hangs from, drag down to its tip.
+- **Standing** (stalagmite, column, pillar, clay tree, gypsum flower, helictite, karren, ladder, steps): click its base, drag up to its top. A column goes from floor to ceiling.
+- **Spanning** (rimstone dam, bridge, handrail, walkway, falls): click one end, drag to the other.
+- **Arrows** (water flow, stream flow, draught, spring, paleoflow, climb, entrance, dip, floor slope): click the tail, drag to where it points.
+- **Passage ends** (low end, narrow end, chokes): click at the wall, drag back into the passage.
+
+A click without a drag places the symbol at its usual size and way up, attached where you clicked: a stalactite hangs down from that point.
+
 ### Reading a tile
 
 - Hover a symbol to see its full name. If the other standard calls it something else, that name is shown too.

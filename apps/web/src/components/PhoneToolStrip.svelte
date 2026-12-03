@@ -3,7 +3,7 @@
   // first option None) and a Symbols button that opens the picker. It is a row, not a floating toolbar, because every
   // view (Map, Profile, Section) already floats its own controls at the top of the canvas. Both set `cave.tool`
   // directly: choosing the current type again does not toggle it off (None does). Favorite chips are PhoneChips.
-  import { cave } from '../lib/cave.svelte';
+  import { armTool, cave } from '../lib/cave.svelte';
   import type { SymbolDef } from '../lib/symbols';
   import { engine, loadEngine } from '../lib/engine';
 
@@ -22,7 +22,7 @@
   function choose(e: Event) {
     const el = e.currentTarget as HTMLSelectElement;
     if (el.value === SYM) return;
-    cave.tool = el.value;
+    armTool(el.value);
   }
 </script>
 

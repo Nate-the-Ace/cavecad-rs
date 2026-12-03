@@ -3,7 +3,7 @@
   // Favorites section on top, collapsible category sections, 4-across tiles with a star each. Picking a tile arms it
   // (like the desktop SymbolsPanel) and closes the sheet. A long press on a tile also toggles its favorite.
   import { onMount } from 'svelte';
-  import { cave, setTool } from '../lib/cave.svelte';
+  import { armTool, cave, setTool } from '../lib/cave.svelte';
   import { engine, loadEngine } from '../lib/engine';
   import type { SymbolDef } from '../lib/symbols';
   import { paletteGroups, symbolTitle, thumb, visibleSymbols } from '../lib/symbol-palette';
@@ -40,7 +40,7 @@
 
   function pick(key: string) {
     if (longPressed) { longPressed = false; return; }
-    cave.tool = key; // set, not toggled: an already armed symbol stays armed
+    armTool(key); // set, not toggled: an already armed symbol stays armed
     onClose();
   }
   const onKey = (e: KeyboardEvent) => {

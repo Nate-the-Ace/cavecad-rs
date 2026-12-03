@@ -3,6 +3,7 @@
 import { drawSymbol, type SymbolDef } from './symbols';
 import { onTheme } from './theme';
 import { favoriteItems } from './symbol-favorites';
+import { anchorAndTip, growsOf } from './symbol-placement';
 
 export interface SymbolGroup { name: string; items: SymbolDef[] }
 
@@ -62,6 +63,15 @@ export function thumb(canvas: HTMLCanvasElement, def: SymbolDef) {
     g.lineCap = 'round';
     g.lineJoin = 'round';
     drawSymbol(g, def.key, [size / 2, size / 2], [size / 2, size / 2 - size * REACH]);
+    // A symbol pressed by an end rather than its middle (a stalactite by its top): a dot where it attaches
+    if (growsOf(def.key) !== 'center') {
+      const [ax, ay] = anchorAndTip(def.key, def.prims).anchor;
+      const k = size * REACH;
+      g.fillStyle = getComputedStyle(canvas).getPropertyValue('--accent').trim() || '#2f81f7';
+      g.beginPath();
+      g.arc(size / 2 + ax * k, size / 2 - ay * k, Math.max(2, size / 14), 0, Math.PI * 2);
+      g.fill();
+    }
   };
   paint();
   const off = onTheme(() => paint(true));

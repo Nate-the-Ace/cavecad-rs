@@ -24,7 +24,8 @@ import { planFrame } from '../lib/snap-types';
   import { Touches } from '../lib/touch';
   import { PenGuard, SideButtonMenu, isEraser, widthFor } from '../lib/pen';
   import { EraserDrag, eraserRadiusPx, isEraseTool, paintEraser } from '../lib/eraser-drag';
-  import { drawStationMarker, isStampKind, leaderLook, liveWords, needsWords, stampEditSpot, withLabelSpot } from '../lib/symbols';
+  import { drawStationMarker, isStampKind, leaderLook, liveWords, needsWords, stampEditSpot, symbolDef, withLabelSpot } from '../lib/symbols';
+  import { placeSymbol } from '../lib/symbol-placement';
   import { drawsALoop, isFillKind } from '../lib/fills';
   import { cursorsFor, presence as room, reportCursor } from '../lib/presence.svelte';
   import { drawCursor } from '../lib/presence-draw';
@@ -151,6 +152,8 @@ import { planFrame } from '../lib/snap-types';
     return null;
   };
   let live: { pts: [number, number][]; widths: number[]; pressure: boolean } | null = null;
+  /** A symbol being placed: where it was pressed and where the pointer is (live shows it placed: lib/symbol-placement.ts). */
+  let stampRaw: [[number, number], [number, number]] | null = null;
 
   const toWorld = (x: number, y: number): [number, number] => [(x - ox) / scale, (oy - y) / scale];
   const toScreen = (s: number, z: number): [number, number] => [ox + s * scale, oy - z * scale];
@@ -596,6 +599,7 @@ import { planFrame } from '../lib/snap-types';
           schedule();
           return;
         }
+        stampRaw = [p, [p[0], p[1]]];
         live = { pts: [p, [p[0], p[1]]], widths: [1, 1], pressure: false };
       } else {
         live = { pts: [], widths: [], pressure: e.pointerType === 'pen' && option('pressure', true) };
@@ -693,7 +697,11 @@ import { planFrame } from '../lib/snap-types';
       // none (or no such method), so fall back to the event itself.
       if (isStampKind(cave.tool)) {
         const r2 = canvas.getBoundingClientRect();
-        live.pts[1] = psnap.pick(e.clientX - r2.left, e.clientY - r2.top)?.p ?? toWorld(e.clientX - r2.left, e.clientY - r2.top);
+        const at = psnap.pick(e.clientX - r2.left, e.clientY - r2.top)?.p ?? toWorld(e.clientX - r2.left, e.clientY - r2.top);
+        if (stampRaw) {
+          stampRaw[1] = at;
+          live.pts = placeSymbol(cave.tool, symbolDef(cave.tool)?.prims, stampRaw[0], at, option('symbolSize', 1.5));
+        } else live.pts[1] = at;
       } else {
         const samples = e.getCoalescedEvents?.() ?? [];
         for (const ev of samples.length > 0 ? samples : [e]) addPoint(ev);
@@ -813,11 +821,14 @@ import { planFrame } from '../lib/snap-types';
     }
     psnap.done();
     if (isStampKind(cave.tool) && stroked.pts.length === 2 && cave.run) {
-      const [p0, q] = stroked.pts;
+      const [press, q] = stampRaw ?? (stroked.pts as [[number, number], [number, number]]);
+      stampRaw = null;
+      const sa = toScreen(press[0], press[1]);
+      const sb = toScreen(q[0], q[1]);
+      // Just a click: a symbol of the chosen size, its usual way up, attached where it was clicked.
+      const tap = Math.hypot(sa[0] - sb[0], sa[1] - sb[1]) < 6;
+      const [p0, p1] = placeSymbol(cave.tool, symbolDef(cave.tool)?.prims, press, tap ? null : q, option('symbolSize', 1.5));
       const a = toScreen(p0[0], p0[1]);
-      const b = toScreen(q[0], q[1]);
-      // Just a click: a symbol of the chosen size, pointing up.
-      const p1: [number, number] = Math.hypot(a[0] - b[0], a[1] - b[1]) < 6 ? [p0[0], p0[1] + option('symbolSize', 1.5)] : q;
       if (needsWords(cave.tool) && !option('label', '').trim()) {
         // the words are typed in place, after the click and drag that set where, how big and which way
         const spot = stampEditSpot(cave.tool, [a, toScreen(p1[0], p1[1])], leaderLook('', (scale * drawing.scale) / 1000));
