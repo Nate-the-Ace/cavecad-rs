@@ -401,13 +401,14 @@ pub fn sheet_generate_sections(params: &str) -> String {
             title: p.title,
         });
         let (cw, ch) = sheetset::section_cell(&boxes, fpi);
-        let (pw, ph) = if p.turned {
-            (paper.h, paper.w)
-        } else {
-            (paper.w, paper.h)
-        };
-        let m = 2.0 * cave_sheet::MARGIN_INCHES;
-        let too_big = !boxes.is_empty() && (cw > pw - m || ch > ph - m);
+        // the same usable box layout uses (paper minus margins and the title band)
+        let too_big = !boxes.is_empty()
+            && made
+                .first()
+                .and_then(|m| {
+                    sheetset::default_rect(m, &sheetset::effective_values(m, &Default::default()))
+                })
+                .is_some_and(|r| cw > r[2] - r[0] || ch > r[3] - r[1]);
         let count = made.len();
         let (changes, kept) = sheetset::merge(&all(doc), made, &p.group);
         let mut actions = Vec::new();
@@ -564,5 +565,20 @@ mod section_grid_tests {
                 .len(),
             1
         );
+    }
+
+    #[test]
+    fn section_grid_too_big_uses_the_usable_box() {
+        open_pitfall();
+        let mut p: serde_json::Value = serde_json::from_str(&params("all", &[])).unwrap();
+        p["paper"] = "ANSI A -- 11 x 8.5".into();
+        p["feet_per_inch"] = 1.0.into();
+        let r: serde_json::Value =
+            serde_json::from_str(&sheet_generate_sections(&p.to_string())).unwrap();
+        assert_eq!(r["too_big"], true);
+        p["feet_per_inch"] = 0.0.into();
+        let r: serde_json::Value =
+            serde_json::from_str(&sheet_generate_sections(&p.to_string())).unwrap();
+        assert_eq!(r["too_big"], false);
     }
 }

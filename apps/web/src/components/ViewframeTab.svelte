@@ -20,6 +20,7 @@
     }
   });
   const fpi = $derived(picked?.f.feet_per_inch ?? 0);
+  const isSection = $derived(!!picked?.f.shows.startsWith('section:'));
   const locked = $derived(!!picked?.f.locked);
   const listed = $derived(scales.some((s) => Math.abs(s.feet_per_inch - fpi) < 1e-6));
 
@@ -36,6 +37,11 @@
 
 {#if !picked}
   <div class="row muted">No viewframe picked.</div>
+{:else if part === 'scale' && isSection}
+  <div class="col">
+    <div>Scale {scaleRatio(fpi)}</div>
+    <div class="muted">Set by the section grid</div>
+  </div>
 {:else if part === 'scale'}
   <div class="col">
     <label>Scale
@@ -50,6 +56,7 @@
   </div>
 {:else if part === 'lock'}
   <div class="row">
+    {#if !isSection}
     <button class="tool" class:pressed={locked} aria-pressed={locked} title={locked ? 'Unlock: let the scale and view change' : 'Lock the scale and view: the frame can still be moved and resized'} onclick={() => editFrame((f) => void (f.locked = !f.locked))}>
       {#if locked}<Lock size={22} strokeWidth={1.6} />{:else}<LockOpen size={22} strokeWidth={1.6} />{/if}
       <span>{locked ? 'Locked' : 'Unlocked'}</span>
@@ -57,6 +64,7 @@
     <button class="tool" class:pressed={vf.inside} aria-pressed={vf.inside} title="Work inside the frame: drag pans its map, the wheel zooms it (or double-click inside the frame). Esc to come back out" onclick={() => (vf.inside = !vf.inside)}>
       <Maximize2 size={22} strokeWidth={1.6} /><span>{vf.inside ? 'Inside' : 'Focus inside'}</span>
     </button>
+    {/if}
     <button class="tool" disabled={picked.f.id === 'main' && picked.def.frames.length === 1} title="Delete this viewframe" onclick={() => { const id = vf.frame; editFrame((f, def) => void (def.frames = def.frames.filter((q) => q.id !== id))); pickFrame('', ''); }}>
       <Trash2 size={22} strokeWidth={1.6} /><span>Delete</span>
     </button>

@@ -75,7 +75,7 @@
     const near = 7 / shown.k; // grip reach, in inches
     if (cur && !vf.inside) {
       const gi = grips(cur.f.rect).findIndex((g) => Math.abs(g[0] - p[0]) <= near && Math.abs(g[1] - p[1]) <= near);
-      if (gi >= 0) return begin(e, 'grip', gi, cur.f);
+      if (gi >= 0 && !isSectionFrame(cur.f)) return begin(e, 'grip', gi, cur.f);
     }
     if (cur && vf.inside && !isSectionFrame(cur.f)) {
       const r = cur.f.rect;
@@ -445,6 +445,7 @@
   // picking a grid's stations needs this panel: closed, map clicks are the Map's own again
   onDestroy(() => {
     grid.picking = false;
+    doneGrid(); // the Section grid tab must not stay editable once this panel is gone
   });
 
   onMount(() => {
