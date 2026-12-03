@@ -10,7 +10,9 @@
   import PanelUndo from './PanelUndo.svelte';
   import type { Scope } from '../lib/engine';
   import { loadSubjects } from '../lib/property-defs';
-  import { cave, selectedIds, setPick } from '../lib/cave.svelte';
+  import { cave, changed, selectedIds, setPick } from '../lib/cave.svelte';
+  import { ArrowUpDown } from '@lucide/svelte';
+  import { applyStationSwap, stationSwaps, stationSwapTitle } from '../lib/station-swap';
   import { engine } from '../lib/engine';
   import { INSPECTORS } from '../lib/inspectors';
   import { isStampKind } from '../lib/symbols';
@@ -106,6 +108,21 @@
     cave.version += 1;
   };
   const Inspector = $derived(pickKind ? INSPECTORS[pickKind].component : null);
+  // Station swap, as in the desktop line tab (lib/station-swap.ts): offered when a Map line is selected
+  const mapLines = $derived(infos.some((i) => i.view === 'map'));
+  const swaps = $derived.by(() => {
+    void cave.version;
+    return mapLines ? stationSwaps(ids, cave.adjusted) : [];
+  });
+  let swapMsg = $state('');
+  $effect(() => {
+    void key;
+    swapMsg = '';
+  });
+  function stationSwap() {
+    swapMsg = applyStationSwap(swaps, cave.adjusted);
+    changed();
+  }
 </script>
 
 {#if mode && phone.objectSettings}
@@ -122,6 +139,15 @@
     <div class="body" class:pick={mode === 'pick'}>
       {#if mode === 'selection'}
         <section><CommonProps subjects={subjects} onwrite={(s) => (saved = s)} /></section>
+        {#if mapLines}
+          <section class="swap">
+            <button class="tool" disabled={!swaps.length} title={stationSwapTitle(!!swaps.length)} onclick={stationSwap}>
+              <ArrowUpDown size={20} strokeWidth={1.6} />
+              <span>Station swap</span>
+            </button>
+            {#if swapMsg}<span class="msg" role="status">{swapMsg}</span>{/if}
+          </section>
+        {/if}
       {:else if mode === 'multi'}
         <section>
           <CommonProps subjects={subjects} onwrite={(s) => (saved = s)} />
@@ -200,5 +226,8 @@
   .body :global(.sliders input[type='range']) { flex: 1 1 0; width: auto; min-width: 0; }
   .body :global(.val) { min-width: 0; }
   .body :global(.tool) { height: var(--p-hit); min-height: 0; min-width: 0; flex-direction: row; gap: 6px; padding: 0 10px; }
+  .swap { display: flex; align-items: center; gap: 8px; }
+  .swap .tool { display: inline-flex; align-items: center; }
+  .swap .tool:disabled { opacity: 0.45; }
   h4 { margin: 0 0 2px; font-size: var(--p-font-small); font-weight: 600; color: var(--muted); }
 </style>
