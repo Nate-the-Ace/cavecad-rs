@@ -16,6 +16,7 @@ cave-capture = { path = "../cave-capture" }
 cave-doc = { path = "../cave-doc" }
 cave-oplog = { path = "../cave-oplog" }
 cave-fixture = { path = "../cave-fixture" }
+cave-samples = { path = "../cave-samples" }
 cave-formats = { path = "../cave-formats" }
 cave-th2 = { path = "../cave-th2" }
 cave-scene = { path = "../cave-scene" }
