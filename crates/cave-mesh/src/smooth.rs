@@ -141,35 +141,37 @@ pub fn resample(ring: &[[f64; 2]]) -> Option<Vec<[f64; 2]>> {
 }
 
 /// The measured wall points in `frame`'s plane, in angle order; where two share an angle the
-/// farther one wins (the wall is at least that far).
+/// farther one wins (the wall is at least that far). Angles are read in the plane's own
+/// `frame_at` roll, not `frame`'s, so which points share an angle (a point at the station has
+/// whatever angle rounding gives it) does not depend on how `frame` is rolled.
 fn measured_local(at: Vec3, frame: &Frame, measured: &[RingPoint]) -> Vec<[f64; 2]> {
-    let mut pts: Vec<[f64; 2]> = measured
+    let plain = crate::frame::frame_at(frame.forward).unwrap_or(*frame);
+    // (angle in the plain roll, point in `frame`)
+    let mut pts: Vec<(f64, [f64; 2])> = measured
         .iter()
         .map(|r| {
             let d = r.p.minus(at);
-            [dot(d, frame.right), dot(d, frame.up)]
+            (
+                dot(d, plain.up).atan2(dot(d, plain.right)),
+                [dot(d, frame.right), dot(d, frame.up)],
+            )
         })
-        .filter(|p| p[0].is_finite() && p[1].is_finite())
+        .filter(|(a, p)| a.is_finite() && p[0].is_finite() && p[1].is_finite())
         .collect();
-    let angle = |p: &[f64; 2]| p[1].atan2(p[0]);
-    pts.sort_by(|a, b| {
-        angle(a)
-            .partial_cmp(&angle(b))
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-    let mut out: Vec<[f64; 2]> = Vec::with_capacity(pts.len());
-    for p in pts {
+    pts.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    let mut out: Vec<(f64, [f64; 2])> = Vec::with_capacity(pts.len());
+    for (a, p) in pts {
         if let Some(last) = out.last_mut()
-            && (angle(last) - angle(&p)).abs() < 1e-9
+            && (last.0 - a).abs() < 1e-9
         {
-            if p[0].hypot(p[1]) > last[0].hypot(last[1]) {
-                *last = p;
+            if p[0].hypot(p[1]) > last.1[0].hypot(last.1[1]) {
+                *last = (a, p);
             }
             continue;
         }
-        out.push(p);
+        out.push((a, p));
     }
-    out
+    out.into_iter().map(|(_, p)| p).collect()
 }
 
 /// The drawn wall in `frame`'s plane: each point placed in the world by the plane it was drawn in,
@@ -617,6 +619,36 @@ mod tests {
         holey.points.push([f64::NAN, f64::NAN]);
         let miss = worst_miss(at, &north(), &measured, &holey).unwrap();
         assert!((miss - 1.0).abs() < 0.01, "a stray NaN is skipped: {miss}");
+    }
+
+    #[test]
+    fn smooth_the_roll_of_a_frame_does_not_change_what_is_measured() {
+        // A 0 m tick is on the station: it has no real angle, only what the signs of zero give,
+        // and it must share it with the same point however the frame is rolled (here the east
+        // tick, which is farther and wins, so the wall is not said to miss it).
+        let at = Vec3::new(3.0, 7.0, 2.0);
+        let mut measured = lrud_ring(at, 1.0);
+        measured.push(RingPoint { p: at, angle: 0.0 });
+        let wall = SectionWall {
+            label: "A2".into(),
+            across: Vec3::new(1.0, 0.0, 0.0),
+            up: Vec3::new(0.0, 0.0, 1.0),
+            points: circle(1.0, 64),
+        };
+        let plain = north();
+        let roll = |th: f64| Frame {
+            forward: plain.forward,
+            right: scale(plain.right, th.cos()).plus(scale(plain.up, th.sin())),
+            up: scale(plain.up, th.cos()).minus(scale(plain.right, th.sin())),
+        };
+        for th in [0.7, 2.0, -1.3] {
+            let f = roll(th);
+            assert_eq!(
+                worst_miss(at, &f, &measured, &wall),
+                worst_miss(at, &plain, &measured, &wall),
+                "roll {th}"
+            );
+        }
     }
 
     fn knot_at(at: Vec3, dir: Vec3, ring: Vec<[f64; 2]>) -> Knot {
