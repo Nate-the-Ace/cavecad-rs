@@ -96,6 +96,7 @@ fn make(sections: &[SectionBox], fpi: f64) -> Vec<SheetDef> {
         hidden: &[],
         title: true,
         filled: &Default::default(),
+        skip: &[],
     })
 }
 
@@ -247,6 +248,7 @@ fn best_fit_with_a_long_title_still_leaves_three_columns() {
         hidden: &[],
         title: true,
         filled: &Default::default(),
+        skip: &[],
     });
     let d = &sheets[0];
     assert_first_three_share_a_row(d);
@@ -340,18 +342,19 @@ fn each_cell_is_sized_to_its_own_section() {
     let w = |v: &Viewframe| v.rect[2] - v.rect[0];
     // a small section's frame holds just its own reach at the scale, not the canyon's
     let k = 3.280839895013123 / 10.0;
+    let e = 2.0 * CELL_EDGE; // room round the reach for the width of the lines
     assert!(
-        (h(f[0]) - 2.5 * k).abs() < 1e-9,
+        (h(f[0]) - 2.5 * k - e).abs() < 1e-9,
         "small cell height {}",
         h(f[0])
     );
     assert!(
-        (w(f[0]) - 2.5 * k).abs() < 1e-9,
+        (w(f[0]) - 2.5 * k - e).abs() < 1e-9,
         "small cell width {}",
         w(f[0])
     );
     assert!(
-        (h(f[3]) - 10.0 * k).abs() < 1e-9,
+        (h(f[3]) - 10.0 * k - e).abs() < 1e-9,
         "canyon cell height {}",
         h(f[3])
     );
@@ -426,6 +429,7 @@ fn cells_fill_the_space_beside_the_title_block_without_touching_it() {
         hidden: &[],
         title: true,
         filled: &filled,
+        skip: &[],
     });
     let d = &sheets[0];
     let band_top = default_rect(d, &effective_values(d, &filled)).unwrap()[1];
@@ -465,4 +469,25 @@ fn cells_fill_the_space_beside_the_title_block_without_touching_it() {
             || title[3] <= c[1] + 1e-9;
         assert!(apart, "cell {c:?} on the title block {title:?}");
     }
+}
+
+#[test]
+fn new_sheets_skip_the_numbers_of_kept_sheets() {
+    let s = boxes(40, 3.0, 3.0, 4.5, 1.5);
+    let sheets = generate_sections(&SectionGen {
+        sections: &s,
+        paper: ansi_b(),
+        turned: false,
+        feet_per_inch: 10.0,
+        group: "sections-1",
+        values: &Values::new(),
+        hidden: &[],
+        title: true,
+        filled: &Default::default(),
+        skip: &[2],
+    });
+    assert!(sheets.len() >= 2);
+    assert_eq!(sheets[0].name, "Sections 1");
+    assert_eq!(sheets[1].name, "Sections 3");
+    assert_eq!(sheets[1].id, generated_id("sections-1", "S3"));
 }

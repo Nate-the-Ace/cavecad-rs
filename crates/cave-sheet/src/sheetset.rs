@@ -613,18 +613,25 @@ pub struct SectionGen<'a> {
     /// What the notebook fills into the title block (cave name, length, depth...), so the
     /// furniture is laid out as it will be drawn.
     pub filled: &'a BTreeMap<String, String>,
+    /// Sheet numbers already taken by sheets of this grid a person changed by hand (kept as they
+    /// are), so new sheets do not reuse them.
+    pub skip: &'a [usize],
 }
 
 /// The narrowest a cell is made, inches, so a tiny section still has room for its label.
 pub const CELL_MIN_W: f64 = 0.6;
 
+/// Room left round a section's reach inside its frame, inches, so the width of its lines is not cut.
+pub const CELL_EDGE: f64 = 0.06;
+
 /// A section's cell size in inches `(w, h)` at a scale: its own reach, padding and label line.
 pub fn section_cell(section: &SectionBox, feet_per_inch: f64) -> (f64, f64) {
     let k = FT_PER_M / feet_per_inch;
     let [l, r, u, d] = section.extent.map(|v| v.max(0.05));
+    let edge = 2.0 * (CELL_PAD + CELL_EDGE);
     (
-        ((l + r) * k + 2.0 * CELL_PAD).max(CELL_MIN_W),
-        (u + d) * k + 2.0 * CELL_PAD + CELL_LABEL,
+        ((l + r) * k + edge).max(CELL_MIN_W),
+        (u + d) * k + edge + CELL_LABEL,
     )
 }
 
@@ -738,8 +745,13 @@ pub fn generate_sections(g: &SectionGen) -> Vec<SheetDef> {
     }
     let mut out = Vec::new();
     let mut rest = g.sections;
+    let mut n = 0;
     while !rest.is_empty() {
-        let mut def = section_sheet(g, out.len() + 1);
+        n += 1;
+        while g.skip.contains(&n) {
+            n += 1;
+        }
+        let mut def = section_sheet(g, n);
         let Some((pw, ph)) = paper_size(&def) else {
             return out;
         };
@@ -850,6 +862,7 @@ pub fn best_section_scale(
             hidden: &[],
             title,
             filled,
+            skip: &[],
         },
         1,
     );

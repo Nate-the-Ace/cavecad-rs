@@ -351,13 +351,22 @@ fn section_boxes(doc: &Document, p: &SectionGridParams) -> Vec<SectionBox> {
         })
         .filter_map(|s| {
             let sec = cave_scene::section_at(doc, true, &s.id, false, &f)?;
-            let pts = sec
-                .sketches
-                .iter()
-                .flat_map(|k| k.points.iter())
-                .chain(sec.measured.iter());
+            // what is drawn, not just the fit points: walls are smooth curves that bulge past their
+            // points, and a symbol reaches round its spot as far as its size point
+            let mut pts: Vec<[f64; 2]> = sec.measured.clone();
+            for k in &sec.sketches {
+                let stamp = k.kind.starts_with("sym-") || k.kind == "text" || k.kind == "callout";
+                if stamp && k.points.len() >= 2 {
+                    let [a, b] = [k.points[0], k.points[1]];
+                    let r = (b[0] - a[0]).hypot(b[1] - a[1]);
+                    pts.extend([[a[0] - r, a[1] - r], [a[0] + r, a[1] + r]]);
+                    pts.extend_from_slice(&k.points[2..]);
+                } else {
+                    pts.extend(cave_geom::spline::smooth(&k.points, k.closed, 10));
+                }
+            }
             let mut e = [0.3_f64; 4];
-            for q in pts {
+            for q in &pts {
                 e[0] = e[0].max(-q[0]);
                 e[1] = e[1].max(q[0]);
                 e[2] = e[2].max(q[1]);
@@ -384,7 +393,27 @@ pub fn sheet_generate_sections(params: &str) -> String {
             .into_iter()
             .find(|x| x.name == p.paper)
             .ok_or("unknown paper")?;
-        let boxes = section_boxes(doc, &p);
+        // sheets of this grid a person changed by hand stay as they are: their stations are not
+        // laid out again and their sheet numbers are not reused
+        let edited: Vec<SheetDef> = all(doc)
+            .into_iter()
+            .filter(|d| {
+                d.auto
+                    .as_ref()
+                    .is_some_and(|a| a.group == p.group && a.edited)
+            })
+            .collect();
+        let skip: Vec<usize> = edited
+            .iter()
+            .filter_map(|d| d.auto.as_ref()?.tile.strip_prefix('S')?.parse().ok())
+            .collect();
+        let on_edited: std::collections::BTreeSet<&str> = edited
+            .iter()
+            .flat_map(|d| d.frames.iter())
+            .filter_map(|f| f.shows.strip_prefix("section:"))
+            .collect();
+        let mut boxes = section_boxes(doc, &p);
+        boxes.retain(|b| !on_edited.contains(b.station.as_str()));
         let filled = context(doc).filled;
         let fpi = if p.feet_per_inch > 0.0 {
             p.feet_per_inch
@@ -403,6 +432,7 @@ pub fn sheet_generate_sections(params: &str) -> String {
             hidden: &p.hidden,
             title: p.title,
             filled: &filled,
+            skip: &skip,
         });
         let too_big = made
             .first()
@@ -489,6 +519,33 @@ mod section_grid_tests {
     }
 
     #[test]
+    fn section_boxes_hold_the_drawn_curves_not_just_their_points() {
+        open_pitfall();
+        DOC.with(|d| {
+            let doc = d.borrow();
+            let doc = doc.as_ref().unwrap();
+            let p: SectionGridParams = serde_json::from_str(&params("all", &[])).unwrap();
+            let f = cave_scene::ViewFilter::default();
+            for b in section_boxes(doc, &p) {
+                let sec = cave_scene::section_at(doc, true, &b.station, false, &f).unwrap();
+                for k in sec.sketches.iter().filter(|k| !k.kind.starts_with("sym-")) {
+                    for q in cave_geom::spline::smooth(&k.points, k.closed, 10) {
+                        let [l, r, u, dn] = b.extent;
+                        assert!(
+                            -q[0] <= l + 1e-9
+                                && q[0] <= r + 1e-9
+                                && q[1] <= u + 1e-9
+                                && -q[1] <= dn + 1e-9,
+                            "{} reaches past its box at {q:?}",
+                            b.label
+                        );
+                    }
+                }
+            }
+        });
+    }
+
+    #[test]
     fn section_grid_all_sketched_in_survey_order() {
         open_pitfall();
         let r: serde_json::Value =
@@ -563,6 +620,18 @@ mod section_grid_tests {
                 .len(),
             1
         );
+        // every section is on exactly one sheet: the kept one's station is not laid out again,
+        // and the ones taken off it are laid out on the others
+        let mut shown: Vec<String> = stored()
+            .into_iter()
+            .flat_map(|d| d.frames)
+            .map(|f| f.shows)
+            .collect();
+        let n = shown.len();
+        shown.sort();
+        shown.dedup();
+        assert_eq!(shown.len(), n, "a section is on two sheets");
+        assert_eq!(n as u64, r["sections"].as_u64().unwrap() + 1);
     }
 
     #[test]
