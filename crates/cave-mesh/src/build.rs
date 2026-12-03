@@ -558,7 +558,6 @@ fn build_all(
         {
             ring = r;
             inferred = true;
-            filled.insert(name);
         }
         if !junction {
             cache.insert(name, (ring.clone(), inferred));
@@ -748,6 +747,16 @@ fn build_all(
         let (dir_a, dir_b) = (dir_of(leg.from), dir_of(leg.to));
         let ((ring_a, inf_a), (ring_b, inf_b)) =
             (ring_for(leg.from, a, dir_a), ring_for(leg.to, b, dir_b));
+        // Smooth counts a station as filled only where its knot uses the inferred section (a
+        // drawn wall wins over it), below.
+        if input.loft != LoftMode::Smooth {
+            filled.extend(
+                [(leg.from, inf_a), (leg.to, inf_b)]
+                    .into_iter()
+                    .filter(|s| s.1)
+                    .map(|s| s.0),
+            );
+        }
         sink(&LegRings {
             shot: leg.shot,
             from: leg.from,
@@ -762,10 +771,6 @@ fn build_all(
             inferred_b: inf_b,
         });
         if input.loft == LoftMode::Smooth {
-            let (mut col_a, mut col_b) = (color_at(leg.from, a), color_at(leg.to, b));
-            if inf_a || inf_b {
-                (col_a, col_b) = (tint(col_a), tint(col_b));
-            }
             let ka = frame_of(leg.from, leg.to, along)
                 .and_then(|f| knot_of(leg.from, a, f, &ring_a, inf_a, &mut notes));
             let kb = frame_of(leg.to, leg.from, along)
@@ -773,6 +778,18 @@ fn build_all(
             let (Some(ka), Some(kb)) = (ka, kb) else {
                 continue;
             };
+            // A station whose knot is its drawn wall is not inferred, whatever its measurements.
+            let (inf_a, inf_b) = (inf_a && !ka.drawn, inf_b && !kb.drawn);
+            filled.extend(
+                [(leg.from, inf_a), (leg.to, inf_b)]
+                    .into_iter()
+                    .filter(|s| s.1)
+                    .map(|s| s.0),
+            );
+            let (mut col_a, mut col_b) = (color_at(leg.from, a), color_at(leg.to, b));
+            if inf_a || inf_b {
+                (col_a, col_b) = (tint(col_a), tint(col_b));
+            }
             // The station beyond `s` on the run, faced along its own leg to `s` in this leg's
             // sense of travel (the way that leg faces it when it is built itself).
             let mut side = |s: Id, other: Id| -> Option<smooth::Knot> {
@@ -1067,6 +1084,14 @@ mod tests {
     type SmoothLegs = Vec<(String, String, [Option<smooth::Knot>; 4], Vec<Vec<Vec3>>)>;
 
     fn walls_rings(json: &str, walls: &[(&str, SectionWall)]) -> (Mesh, SmoothLegs) {
+        walls_rings_filled(json, walls, false)
+    }
+
+    fn walls_rings_filled(
+        json: &str,
+        walls: &[(&str, SectionWall)],
+        fill_gaps: bool,
+    ) -> (Mesh, SmoothLegs) {
         let doc = cave_fixture::from_shot_list(json, ActorId(1)).unwrap();
         let ex = extract(&doc);
         let r = resolve(&ex.legs, &ex.fixed);
@@ -1098,7 +1123,7 @@ mod tests {
                 station_trip: &ex.station_trip,
                 color: ColorMode::Trip,
                 loft: LoftMode::Smooth,
-                fill_gaps: false,
+                fill_gaps,
                 section_walls: &section_walls,
             },
             &mut |_| {},
@@ -1187,6 +1212,33 @@ mod tests {
         );
         assert_eq!(wide.notes.len(), 1, "{:?}", wide.notes);
         assert!(wide.notes[0].starts_with("A2:"));
+    }
+
+    #[test]
+    fn smooth_a_drawn_wall_at_an_unmeasured_station_is_not_inferred() {
+        // GAP's A3 has no LRUD and no splays. Filled, it is inferred and paler; with a drawn wall
+        // the wall is its section, measured by the caver's hand, so neither.
+        let tinted = |m: &Mesh| {
+            m.colors
+                .chunks(3)
+                .filter(|c| {
+                    c.iter()
+                        .zip(TRIP_COLORS[0])
+                        .any(|(a, b)| (a - b).abs() > 1e-9)
+                })
+                .count()
+        };
+        let inferred = walls_rings_filled(GAP, &[], true).0;
+        assert_eq!(inferred.filled, 1);
+        assert!(tinted(&inferred) > 0);
+        let wall = SectionWall {
+            label: "A3".into(),
+            ..round_wall(2.0)
+        };
+        let drawn = walls_rings_filled(GAP, &[("A3", wall)], true).0;
+        assert!(drawn.triangles() > 0);
+        assert_eq!(drawn.filled, 0, "the drawn wall is not an inferred section");
+        assert_eq!(tinted(&drawn), 0, "no leg is drawn paler");
     }
 
     const TEE: &str = r#"{"unit":"m","name":"t","trips":[{"name":"t","startLrud":{"left":1,"right":1,"up":1,"down":1}}],"shots":[
