@@ -3,7 +3,7 @@
 // function draws the screen preview and the exported picture, so what you see is what you print. In black (the
 // default) everything is one ink; in colour each kind keeps its map colour, the light ones, as the paper is white.
 
-import type { Scene, SheetPlan, ProfileSketch3d, RenderedSheet, PlacedFrame, SheetShape } from './engine';
+import type { Scene, SheetPlan, ProfileSketch3d, RenderedSheet, PlacedFrame, SheetShape, StationSection } from './engine';
 import { drawStrokes } from './section-glyph';
 import type { Look } from './ink';
 
@@ -107,7 +107,7 @@ export function frameTransform(f: PlacedFrame): (x: number, y: number) => [numbe
  * at the frame's own scale and turn, with Ink style, fills and everything drawn on the map), then the
  * furniture. `px` is pixels per inch of paper. `chosen` outlines one frame (the one being worked on).
  */
-export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedSheet, scene: Scene | null, lines: ProfileSketch3d[], px: number, look: (kind: string, style?: string, pxPerM?: number) => Look, chosen = '', colour = false): void {
+export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedSheet, scene: Scene | null, lines: ProfileSketch3d[], px: number, look: (kind: string, style?: string, pxPerM?: number) => Look, chosen = '', colour = false, section: (station: string) => StationSection | null = () => null): void {
   const H = sheet.h * px;
   const P = (p: [number, number]): [number, number] => [p[0] * px, H - p[1] * px];
   g.save();
@@ -135,6 +135,51 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
     g.clip();
     const w = Math.max(1, px / 60);
     const hidden = new Set(f.hidden);
+    if (f.shows.startsWith('section:')) {
+      const sec = section(f.shows.slice('section:'.length));
+      if (sec) {
+        drawStrokes(
+          g,
+          sec.sketches.map((k) => ({ id: k.id, kind: k.kind, points: k.points, widths: k.widths, closed: k.closed, text: k.text, style: k.style })),
+          toPx,
+          printLook,
+          w,
+          '',
+          [],
+        );
+        if (!hidden.has('lrud')) {
+          g.lineWidth = Math.max(1, px / 120);
+          g.strokeStyle = colour ? look('passage-wall').color : ink;
+          for (const m of sec.measured) {
+            const [x, y] = toPx(m[0], m[1]);
+            g.beginPath();
+            g.arc(x, y, 0.025 * px, 0, Math.PI * 2);
+            g.stroke();
+          }
+        }
+        if (!hidden.has('mark')) {
+          const [x, y] = toPx(0, 0);
+          const s = 0.05 * px;
+          g.lineWidth = Math.max(1, px / 100);
+          g.strokeStyle = ink;
+          g.beginPath();
+          g.moveTo(x - s, y);
+          g.lineTo(x + s, y);
+          g.moveTo(x, y - s);
+          g.lineTo(x, y + s);
+          g.stroke();
+        }
+        g.strokeStyle = ink;
+      }
+      g.restore();
+      if (f.id === chosen) {
+        g.lineWidth = Math.max(1, px / 90);
+        g.strokeStyle = '#188cff';
+        g.strokeRect(f.rect[0] * px, H - f.rect[3] * px, (f.rect[2] - f.rect[0]) * px, (f.rect[3] - f.rect[1]) * px);
+        g.strokeStyle = ink;
+      }
+      continue;
+    }
     if (scene) {
       if (!hidden.has('passage-wall')) {
         g.lineWidth = w * 1.4;

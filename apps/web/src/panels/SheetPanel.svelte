@@ -206,6 +206,9 @@
     }
     g.restore();
   }
+  /** A station's cross section for a section frame (adjusted, gaps not filled, as the Cross Section panel shows it). */
+  const sectionOf = (station: string) => engine.sectionAt(true, station, false);
+
   /** Draws the sheet from a definition being dragged (not stored yet), so a drag is smooth and makes one undo step. */
   function paintLive(def: SheetDef) {
     const { scene, lines } = currentSheet();
@@ -223,7 +226,7 @@
     if (!g) return;
     const dpr = window.devicePixelRatio || 1;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawStoredSheet(g, r, scene, lines, shown.k, looks(undefined, true), vf.frame, sheetInk.colour);
+    drawStoredSheet(g, r, scene, lines, shown.k, looks(undefined, true), vf.frame, sheetInk.colour, sectionOf);
     drawPicked(g, new Map(def.frames.map((f) => [f.id, f.rect])));
   }
 
@@ -315,7 +318,7 @@
       if (!sg) return;
       sg.setTransform(dpr, 0, 0, dpr, 0, 0);
       shown = { k, h: rendered.h };
-      drawStoredSheet(sg, rendered, scene, lines, k, looks(undefined, true), vf.sheet === chosen ? vf.frame : '', sheetInk.colour);
+      drawStoredSheet(sg, rendered, scene, lines, k, looks(undefined, true), vf.sheet === chosen ? vf.frame : '', sheetInk.colour, sectionOf);
       drawPicked(sg, new Map(rendered.frames.map((f) => [f.id, f.rect])));
       note = rendered.warnings.join(' ') || `${rendered.frames.length} viewframe${rendered.frames.length === 1 ? '' : 's'}`;
       return;
