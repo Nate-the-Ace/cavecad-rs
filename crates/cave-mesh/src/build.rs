@@ -1,11 +1,11 @@
 //! Lofting the station rings into triangle strips.
 
-use crate::frame::{RingPoint, cross, dot, frame_at, normalize, ring_at};
+use crate::frame::{Frame, RingPoint, cross, frame_at, normalize, ring_at};
 use crate::smooth::{self, SectionWall};
 use cave_id::Id;
 use cave_survey::{LegKind, LegResult, Splay, StationLrud, Vec3};
 use cave_walls::{AXIS_TOLERANCE_DEG, Axes, plan_bearing, stations_axes};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::f64::consts::PI;
 
 /// A leg no longer than this (metres) has no direction: an equate, not a passage.
@@ -368,6 +368,19 @@ pub fn build(input: &MeshInput) -> Mesh {
 /// [`build`], also handing each ordinary leg's two end rings to `sink` (whether or not they are
 /// complete enough to draw), so a cross-section can be cut from the very same rings.
 pub fn build_with_rings(input: &MeshInput, sink: &mut dyn FnMut(&LegRings)) -> Mesh {
+    build_all(input, sink, &mut |_, _, _, _| {})
+}
+
+/// Where [`build_all`] hands each smooth leg.
+type SmoothSink<'a> = dyn FnMut(Id, Id, [Option<&smooth::Knot>; 4], &[Vec<Vec3>]) + 'a;
+
+/// [`build_with_rings`], also handing each smooth leg to `smooth_sink`: `from`, `to`, the knots its
+/// curve runs through (before `from`, `from`, `to`, after `to`) and its rings from `from` to `to`.
+fn build_all(
+    input: &MeshInput,
+    sink: &mut dyn FnMut(&LegRings),
+    smooth_sink: &mut SmoothSink,
+) -> Mesh {
     let mut mesh = Mesh::default();
     let axes = stations_axes(input.stations, input.legs, AXIS_TOLERANCE_DEG);
     let mut counts: HashMap<Id, usize> = HashMap::new();
@@ -604,29 +617,89 @@ pub fn build_with_rings(input: &MeshInput, sink: &mut dyn FnMut(&LegRings)) -> M
             .or_else(leg_dir)
         }
     };
+    // Smooth only: each station's ring frame, its roll carried station to station along the runs
+    // by rotation-minimising transport (stations and their neighbours taken in id order, each
+    // group's first station in its plain `frame_at` frame). Plain frames spin about a near-plumb
+    // axis with the way it leans, and the leg between two of them would twist the passage by the
+    // difference; carried frames differ only by what a closed loop leaves over.
+    let mut station_frames: HashMap<Id, Frame> = HashMap::new();
+    if input.loft == LoftMode::Smooth {
+        let natural: BTreeMap<Id, Vec3> = input
+            .stations
+            .keys()
+            .filter(|&&s| !branches(s))
+            .filter_map(|&s| {
+                let legs = legs_at.get(&s).map_or(&[][..], |v| v.as_slice());
+                Some((s, direction_at(s, legs, input.stations, &axes)?))
+            })
+            .collect();
+        let mut next_to: BTreeMap<Id, BTreeSet<Id>> = BTreeMap::new();
+        for l in input.legs.iter().filter(|l| l.kind == LegKind::New) {
+            let (Some(a), Some(b)) = (input.stations.get(&l.from), input.stations.get(&l.to))
+            else {
+                continue;
+            };
+            if natural.contains_key(&l.from)
+                && natural.contains_key(&l.to)
+                && b.minus(*a).norm() > ZERO_LEG
+            {
+                next_to.entry(l.from).or_default().insert(l.to);
+                next_to.entry(l.to).or_default().insert(l.from);
+            }
+        }
+        for (&root, &dir) in &natural {
+            if station_frames.contains_key(&root) {
+                continue;
+            }
+            let Some(f) = frame_at(dir) else { continue };
+            station_frames.insert(root, f);
+            let mut queue = VecDeque::from([root]);
+            while let Some(s) = queue.pop_front() {
+                let (from, at) = (station_frames[&s], input.stations[&s]);
+                for &n in next_to.get(&s).into_iter().flatten() {
+                    if station_frames.contains_key(&n) {
+                        continue;
+                    }
+                    if let Some(f) = smooth::carry(&from, input.stations[&n].minus(at), natural[&n])
+                    {
+                        station_frames.insert(n, f);
+                        queue.push_back(n);
+                    }
+                }
+            }
+        }
+    }
+    // The frame of `s`'s ring on its leg to `other`, faced along `travel` (that leg's direction of
+    // travel on the leg being built). A station on a run has one frame for every leg; a junction
+    // (or a station with no direction of its own) stands its ring across this leg, its roll
+    // carried over from `other`.
+    let frame_of = |s: Id, other: Id, travel: Vec3| -> Option<Frame> {
+        if let Some(f) = station_frames.get(&s) {
+            return Some(smooth::facing(f, travel));
+        }
+        let chord = input.stations.get(&s)?.minus(*input.stations.get(&other)?);
+        let base = match station_frames.get(&other) {
+            Some(fo) => smooth::carry(fo, chord, chord)?,
+            None => frame_at(chord)?,
+        };
+        Some(smooth::facing(&base, travel))
+    };
     let mut notes: Vec<String> = Vec::new();
     let mut checked: HashSet<Id> = HashSet::new();
-    // A station's knot on a leg heading `along`: its frame turned to face along the leg, so every
-    // ring of the leg winds the same way.
+    // A station's knot in `frame` (already faced along the leg, so every ring of the leg winds the
+    // same way).
     let mut knot_of = |s: Id,
                        at: Vec3,
-                       dir: Vec3,
-                       along: Vec3,
+                       frame: Frame,
                        measured: &[RingPoint],
                        inferred: bool,
                        notes: &mut Vec<String>|
      -> Option<smooth::Knot> {
-        let dir = if dot(dir, along) < 0.0 {
-            Vec3::ZERO.minus(dir)
-        } else {
-            dir
-        };
-        let frame = frame_at(dir)?;
         let junction = branches(s);
         let wall = input
             .section_walls
             .get(&s)
-            .filter(|w| !junction || smooth::faces(w, dir));
+            .filter(|w| !junction || smooth::faces(w, frame.forward));
         let k = smooth::knot(at, frame, measured, wall)?;
         // Measured points are checked against the wall in the wall's own station frame only.
         if k.drawn
@@ -691,21 +764,36 @@ pub fn build_with_rings(input: &MeshInput, sink: &mut dyn FnMut(&LegRings)) -> M
             if inf_a || inf_b {
                 (col_a, col_b) = (tint(col_a), tint(col_b));
             }
-            let ka = knot_of(leg.from, a, dir_a, along, &ring_a, inf_a, &mut notes);
-            let kb = knot_of(leg.to, b, dir_b, along, &ring_b, inf_b, &mut notes);
+            let ka = frame_of(leg.from, leg.to, along)
+                .and_then(|f| knot_of(leg.from, a, f, &ring_a, inf_a, &mut notes));
+            let kb = frame_of(leg.to, leg.from, along)
+                .and_then(|f| knot_of(leg.to, b, f, &ring_b, inf_b, &mut notes));
             let (Some(ka), Some(kb)) = (ka, kb) else {
                 continue;
             };
+            // The station beyond `s` on the run, faced along its own leg to `s` in this leg's
+            // sense of travel (the way that leg faces it when it is built itself).
             let mut side = |s: Id, other: Id| -> Option<smooth::Knot> {
                 let n = run_neighbour(s, other)?;
-                let at = *input.stations.get(&n)?;
-                let dir = dir_toward(n, s)?;
-                let (ring, inferred) = ring_for(n, at, dir);
-                knot_of(n, at, dir, along, &ring, inferred, &mut notes)
+                let (at, at_s) = (*input.stations.get(&n)?, *input.stations.get(&s)?);
+                let travel = if s == leg.from {
+                    at_s.minus(at)
+                } else {
+                    at.minus(at_s)
+                };
+                let frame = frame_of(n, s, travel)?;
+                let (ring, inferred) = ring_for(n, at, dir_toward(n, s)?);
+                knot_of(n, at, frame, &ring, inferred, &mut notes)
             };
             let prev = side(leg.from, leg.to);
             let next = side(leg.to, leg.from);
             let rings = smooth::leg_rings(prev.as_ref(), &ka, &kb, next.as_ref());
+            smooth_sink(
+                leg.from,
+                leg.to,
+                [prev.as_ref(), Some(&ka), Some(&kb), next.as_ref()],
+                &rings,
+            );
             let m = rings.len() - 1;
             for (i, pair) in rings.windows(2).enumerate() {
                 let c = if 2 * i + 1 < m { col_a } else { col_b };
@@ -970,10 +1058,13 @@ mod tests {
     }
 
     use crate::frame::frame_at;
-    use crate::smooth::SectionWall;
+    use crate::smooth::{SectionWall, scale};
     use cave_doc::{Field, Kind};
 
-    fn walls_mesh(json: &str, walls: &[(&str, SectionWall)]) -> Mesh {
+    /// Each smooth leg's rings, by its stations' labels.
+    type SmoothLegs = Vec<(String, String, [Option<smooth::Knot>; 4], Vec<Vec<Vec3>>)>;
+
+    fn walls_rings(json: &str, walls: &[(&str, SectionWall)]) -> (Mesh, SmoothLegs) {
         let doc = cave_fixture::from_shot_list(json, ActorId(1)).unwrap();
         let ex = extract(&doc);
         let r = resolve(&ex.legs, &ex.fixed);
@@ -984,22 +1075,59 @@ mod tests {
                 .find(|&id| doc.entity(id).unwrap().text(Field::StationLabel) == l)
                 .unwrap()
         };
+        let label = |id: Id| {
+            doc.entity(id)
+                .unwrap()
+                .text(Field::StationLabel)
+                .to_string()
+        };
         let section_walls: HashMap<Id, SectionWall> = walls
             .iter()
             .map(|(l, w)| (by_label(l), w.clone()))
             .collect();
-        build(&MeshInput {
-            stations: &stations,
-            legs: &r.legs,
-            splays: &ex.splays,
-            first_arrival_lruds: &ex.first_arrival_lruds,
-            start_lruds: &ex.start_lruds,
-            station_trip: &ex.station_trip,
-            color: ColorMode::Trip,
-            loft: LoftMode::Smooth,
-            fill_gaps: false,
-            section_walls: &section_walls,
-        })
+        let mut legs: SmoothLegs = Vec::new();
+        let mesh = build_all(
+            &MeshInput {
+                stations: &stations,
+                legs: &r.legs,
+                splays: &ex.splays,
+                first_arrival_lruds: &ex.first_arrival_lruds,
+                start_lruds: &ex.start_lruds,
+                station_trip: &ex.station_trip,
+                color: ColorMode::Trip,
+                loft: LoftMode::Smooth,
+                fill_gaps: false,
+                section_walls: &section_walls,
+            },
+            &mut |_| {},
+            &mut |a, b, knots, rings| {
+                legs.push((
+                    label(a),
+                    label(b),
+                    knots.map(|k| k.cloned()),
+                    rings.to_vec(),
+                ))
+            },
+        );
+        (mesh, legs)
+    }
+
+    fn walls_mesh(json: &str, walls: &[(&str, SectionWall)]) -> Mesh {
+        walls_rings(json, walls).0
+    }
+
+    fn leg_of<'a>(
+        legs: &'a SmoothLegs,
+        from: &str,
+        to: &str,
+    ) -> &'a (String, String, [Option<smooth::Knot>; 4], Vec<Vec<Vec3>>) {
+        legs.iter()
+            .find(|(a, b, _, _)| a == from && b == to)
+            .unwrap_or_else(|| panic!("no smooth leg {from}-{to}"))
+    }
+
+    fn rings_of<'a>(legs: &'a SmoothLegs, from: &str, to: &str) -> &'a [Vec<Vec3>] {
+        &leg_of(legs, from, to).3
     }
 
     fn round_wall(r: f64) -> SectionWall {
@@ -1108,5 +1236,126 @@ mod tests {
             .map(|v| Vec3::new(v.x, v.y - v.y.clamp(0.0, 20.0), v.z).norm())
             .fold(0.0, f64::max);
         assert!(far < 5.0, "a vertex is {far} m from the survey line");
+    }
+
+    /// A rift 4 m east-west by 1 m north-south, drawn looking down a pitch.
+    fn rift(label: &str) -> SectionWall {
+        SectionWall {
+            label: label.into(),
+            across: Vec3::new(1.0, 0.0, 0.0),
+            up: Vec3::new(0.0, 1.0, 0.0),
+            points: (0..64)
+                .map(|i| {
+                    let a = std::f64::consts::TAU * i as f64 / 64.0;
+                    [2.0 * a.cos(), 0.5 * a.sin()]
+                })
+                .collect(),
+        }
+    }
+
+    /// A 10 m pitch P1-P2 between legs `in_leg` (into P1) and `out_leg` (out of P2).
+    fn pitch(in_leg: &str, out_leg: &str) -> String {
+        format!(
+            r#"{{"unit":"m","name":"p","trips":[{{"name":"p","startLrud":{{"left":1,"right":1,"up":1,"down":1}}}}],"shots":[
+            {{"from":"P0","to":"P1","distance":5,{in_leg},"left":1,"right":1,"up":1,"down":1}},
+            {{"from":"P1","to":"P2","distance":10,"inclination":-90,"azimuthOmitted":true,"left":1,"right":1,"up":1,"down":1}},
+            {{"from":"P2","to":"P3","distance":5,{out_leg},"left":1,"right":1,"up":1,"down":1}}]}}"#
+        )
+    }
+
+    #[test]
+    fn smooth_a_rift_down_a_leaning_pitch_does_not_turn() {
+        let east = r#""azimuth":90,"inclination":-78"#;
+        let west = r#""azimuth":270,"inclination":-78"#;
+        let down = r#""inclination":-90,"azimuthOmitted":true"#;
+        // Ends leaning opposite ways (their plain frames are rolled half a turn apart), one end
+        // plumb and one leaning (a quarter turn), and a plumb shaft (Plumbline Pit's case).
+        for (name, json) in [
+            ("opposite leans", pitch(east, west)),
+            ("one plumb end", pitch(down, west)),
+            ("plumb shaft", pitch(down, down)),
+        ] {
+            let (_, legs) = walls_rings(&json, &[("P1", rift("P1")), ("P2", rift("P2"))]);
+            for (i, ring) in rings_of(&legs, "P1", "P2").iter().enumerate() {
+                let span = |f: fn(&Vec3) -> f64| {
+                    let (lo, hi) = ring
+                        .iter()
+                        .map(f)
+                        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| {
+                            (l.min(v), h.max(v))
+                        });
+                    hi - lo
+                };
+                let (ew, ns) = (span(|p| p.x), span(|p| p.y));
+                assert!(
+                    ew >= 3.5 && ns <= 1.5,
+                    "{name}: ring {i} turned: east-west {ew:.2} m, north-south {ns:.2} m"
+                );
+            }
+        }
+    }
+
+    /// A hairpin: north, then back south-east. The passage widens to the left (1, 2, 3 m) and
+    /// keeps 0.5 m on the right.
+    const HAIRPIN: &str = r#"{"unit":"m","name":"h","trips":[{"name":"h","startLrud":{"left":1,"right":0.5,"up":1,"down":1}}],"shots":[
+        {"from":"A1","to":"A2","distance":20,"azimuth":0,"inclination":0,"left":2,"right":0.5,"up":1,"down":1},
+        {"from":"A2","to":"A3","distance":20,"azimuth":135,"inclination":0,"left":3,"right":0.5,"up":1,"down":1}]}"#;
+
+    #[test]
+    fn smooth_a_hairpin_bends_smoothly_through_its_station() {
+        let (_, legs) = walls_rings(HAIRPIN, &[]);
+        let (into, out) = (leg_of(&legs, "A1", "A2"), leg_of(&legs, "A2", "A3"));
+        // Both legs run their curves through the same three knots, A1, A2 and A3, faced and
+        // numbered alike, so the slope at A2 (which depends on these three only) is the same.
+        for (k, (i, o)) in ["A1", "A2", "A3"].iter().zip([(1, 0), (2, 1), (3, 2)]) {
+            assert_eq!(into.2[i], out.2[o], "{k} is not the same knot in both legs");
+            assert!(into.2[i].is_some());
+        }
+        let (into, out) = (&into.3, &out.3);
+        let m = into.len() - 1;
+        assert_eq!(m, out.len() - 1, "equal legs, equal steps");
+        // Slopes at A2 from each side by second-order one-sided differences (the hairpin bends
+        // hard, so plain one-step chords differ by the curvature alone).
+        let (mut gap, mut size): (f64, f64) = (0.0, 0.0);
+        for j in 0..smooth::RING_POINTS {
+            assert!(
+                into[m][j].minus(out[0][j]).norm() < 1e-9,
+                "both legs number A2's ring alike"
+            );
+            // Third-order one-sided differences, times 6 steps.
+            let d = |p: [Vec3; 4]| {
+                scale(p[0], 11.0)
+                    .minus(scale(p[1], 18.0))
+                    .plus(scale(p[2], 9.0))
+                    .minus(scale(p[3], 2.0))
+            };
+            let before = d([into[m][j], into[m - 1][j], into[m - 2][j], into[m - 3][j]]);
+            let after = scale(d([out[0][j], out[1][j], out[2][j], out[3][j]]), -1.0);
+            gap = gap.max(before.minus(after).norm());
+            size = size.max(before.norm()).max(after.norm());
+        }
+        assert!(
+            gap < 0.02 * size,
+            "the surface kinks at A2: slopes differ by {gap:.3} (largest {size:.3})"
+        );
+        // The wide side is on the left of travel all along both legs. Ring point 0 is 1 m
+        // straight above the centreline at every station, so it marks the centre.
+        for rings in [into, out] {
+            let centre = |r: &[Vec3]| r[0].minus(Vec3::new(0.0, 0.0, 1.0));
+            for (i, w) in rings.windows(3).enumerate() {
+                let (c, t) = (centre(&w[1]), centre(&w[2]).minus(centre(&w[0])));
+                let lateral: Vec<f64> = w[1]
+                    .iter()
+                    .map(|p| cross(t, p.minus(c)).z / t.norm())
+                    .collect();
+                let left = lateral.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+                let right = -lateral.iter().copied().fold(f64::INFINITY, f64::min);
+                assert!(
+                    left > 0.9 && right < 0.6 && left > right,
+                    "ring {}: {left:.2} m to the left, {right:.2} m to the right",
+                    i + 1
+                );
+            }
+        }
     }
 }

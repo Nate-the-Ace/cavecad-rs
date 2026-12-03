@@ -114,13 +114,24 @@ Every ring is `N = 64` points in the station's local frame (`right`, `up` of `fr
 
 - **Centreline:** centripetal Catmull-Rom (alpha 0.5) through the run's station positions. The
   end segments use a mirrored ghost point, so the tangent at an end follows the end leg.
-- **Frames:** the station's own frame (`frame_at` along the passage direction) at each station.
-  Between stations, the frame is carried along the centreline by parallel transport, and the
-  remaining twist to the next station's frame is spread linearly over the leg, so each station
-  frame is met exactly. Shafts keep the north rule of `frame_at`.
-- **Ring offsets:** each of the 64 points' `(across, up)` offset is a Catmull-Rom (same
-  parameterisation as the centreline) across the run's stations. The surface passes exactly
-  through every station ring and its slope is continuous there.
+- **Frames:** each station has one frame for every leg that uses it, facing along its passage
+  direction. Its roll is carried from station to station over the ordinary legs by
+  rotation-minimising (double reflection) transport, stations and neighbours taken in id order,
+  each connected group starting from `frame_at` at its first station. (Plain `frame_at` frames
+  spin half a turn between two near-plumb stations leaning opposite ways, which twisted a rift
+  through 90° mid-pitch.) A leg uses each knot's frame mirrored left to right (forward and right
+  reversed, up kept) where it faces against the leg's travel: the same ring points, numbered the
+  other way. A neighbour knot is faced by its own leg to the station, in this leg's sense of
+  travel, so both legs at a station use identical knots. A junction's ring on a leg stands across
+  that leg, its roll carried over from the station at the leg's other end. Between stations the
+  frame is carried along the centreline by the same transport, and the twist left over to the
+  next station's frame (only a closed loop leaves much) is spread linearly over the leg.
+- **Ring offsets:** each of the 64 points' `(across, up)` offset is a monotone cubic Hermite on
+  the centreline's knots, the slope at each station the three-point slope limited
+  Fritsch-Carlson style (0 where the value turns, at most 3× the gentler secant). It depends only
+  on the station and its two neighbours, so the surface passes exactly through every station ring
+  with its slope continuous there, and never overshoots (a crawl between two chambers stays
+  between its end rings). A leg of no length (an equate) ends a run.
 - **Sampling:** intermediate rings every 0.5 m of leg length, at least 2 and at most 40 per leg.
 
 ### 4. Triangles and colour

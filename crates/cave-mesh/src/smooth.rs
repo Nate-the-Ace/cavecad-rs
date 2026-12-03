@@ -330,6 +330,63 @@ fn centripetal(p: [[f64; 3]; 4]) -> [f64; 4] {
     [0.0, k1, k2, k2 + gap(p[2], p[3])]
 }
 
+/// `right`, carried from a point heading `t0` to one `v1` away heading `t1` by one step of
+/// rotation-minimising (double reflection) transport: no spin about the axis is added.
+fn carry_right(r: Vec3, t0: Vec3, v1: Vec3, t1: Vec3) -> Vec3 {
+    let c1 = dot(v1, v1);
+    let (rl, tl) = if c1 < 1e-18 {
+        (r, t0)
+    } else {
+        (
+            r.minus(scale(v1, 2.0 * dot(v1, r) / c1)),
+            t0.minus(scale(v1, 2.0 * dot(v1, t0) / c1)),
+        )
+    };
+    let v2 = t1.minus(tl);
+    let c2 = dot(v2, v2);
+    if c2 < 1e-18 {
+        rl
+    } else {
+        rl.minus(scale(v2, 2.0 * dot(v2, rl) / c2))
+    }
+}
+
+/// `from` carried along `chord` to a station heading `forward` (turned to run with the chord) by
+/// one rotation-minimising step, so its roll about the passage follows on from `from`'s instead of
+/// being chosen afresh. `None` when `forward` has no direction.
+pub(crate) fn carry(from: &Frame, chord: Vec3, forward: Vec3) -> Option<Frame> {
+    let from = facing(from, chord);
+    let forward = normalize(forward)?;
+    let forward = if dot(forward, chord) < 0.0 {
+        scale(forward, -1.0)
+    } else {
+        forward
+    };
+    let r = carry_right(from.right, from.forward, chord, forward);
+    let right = normalize(r.minus(scale(forward, dot(r, forward))))
+        .or_else(|| crate::frame::frame_at(forward).map(|f| f.right))?;
+    Some(Frame {
+        forward,
+        right,
+        up: cross(right, forward),
+    })
+}
+
+/// `f` turned to face along `travel`: mirrored left to right (forward and right reversed, up kept)
+/// when it faces the other way. A ring resampled in the mirrored frame is the same set of world
+/// points, numbered the other way round, so every ring of a leg winds the same way.
+pub(crate) fn facing(f: &Frame, travel: Vec3) -> Frame {
+    if dot(f.forward, travel) < 0.0 {
+        Frame {
+            forward: scale(f.forward, -1.0),
+            right: scale(f.right, -1.0),
+            up: f.up,
+        }
+    } else {
+        *f
+    }
+}
+
 /// Frames along the centreline `c`: `fa` at the start, carried by rotation-minimising (double
 /// reflection) transport, with the twist left over at the end spread evenly so the last frame is
 /// exactly `fb`.
@@ -346,25 +403,8 @@ fn transported(c: &[Vec3], fa: &Frame, fb: &Frame) -> Vec<Frame> {
     };
     let mut rights = vec![fa.right];
     for i in 0..m {
-        let r = rights[i];
-        let (t0, t1) = (tangent(i), tangent(i + 1));
-        let v1 = c[i + 1].minus(c[i]);
-        let c1 = dot(v1, v1);
-        let (rl, tl) = if c1 < 1e-18 {
-            (r, t0)
-        } else {
-            (
-                r.minus(scale(v1, 2.0 * dot(v1, r) / c1)),
-                t0.minus(scale(v1, 2.0 * dot(v1, t0) / c1)),
-            )
-        };
-        let v2 = t1.minus(tl);
-        let c2 = dot(v2, v2);
-        rights.push(if c2 < 1e-18 {
-            rl
-        } else {
-            rl.minus(scale(v2, 2.0 * dot(v2, rl) / c2))
-        });
+        let r = carry_right(rights[i], tangent(i), c[i + 1].minus(c[i]), tangent(i + 1));
+        rights.push(r);
     }
     let r = rights[m];
     let twist = dot(cross(r, fb.right), fb.forward).atan2(dot(r, fb.right));
