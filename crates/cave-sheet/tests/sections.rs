@@ -2,7 +2,7 @@
 
 use cave_sheet::Shape;
 use cave_sheet::sheetset::*;
-use cave_sheet::title::Values;
+use cave_sheet::title::{Link, Value, Values};
 
 fn section_sheet(hidden: &[&str]) -> SheetDef {
     SheetDef {
@@ -173,16 +173,110 @@ fn cells_fill_row_by_row_and_spill_to_a_second_sheet() {
 fn best_fit_is_the_most_detailed_scale_that_leaves_three_columns() {
     let small = boxes(6, 1.0, 1.0, 2.0, 1.0);
     assert_eq!(
-        best_section_scale(&small, ansi_b(), false, false, true),
+        best_section_scale(&small, ansi_b(), false, false, true, &Values::new()),
         10.0
     );
     let mut tall = small.clone();
     tall[0].extent = [2.0, 2.0, 30.0, 1.0];
-    let fpi = best_section_scale(&tall, ansi_b(), false, false, true);
+    let fpi = best_section_scale(&tall, ansi_b(), false, false, true, &Values::new());
     assert!(fpi > 10.0, "a 31 m canyon cannot be 1\"=10'");
     let sheets = make(&tall, fpi);
     let d = &sheets[0];
+    assert_first_three_share_a_row(d);
+}
+
+fn assert_first_three_share_a_row(d: &SheetDef) {
+    let f = &d.frames;
+    assert!(f.len() >= 3, "fewer than three cells");
+    assert!(
+        (f[0].rect[3] - f[1].rect[3]).abs() < 1e-9 && (f[0].rect[3] - f[2].rect[3]).abs() < 1e-9,
+        "first three cells are not in one row"
+    );
+    assert!(f[0].rect[0] < f[1].rect[0] && f[1].rect[0] < f[2].rect[0]);
+}
+
+#[test]
+fn best_fit_with_a_long_title_still_leaves_three_columns() {
+    let mut values = Values::new();
+    for id in [
+        "location",
+        "surveyedBy",
+        "cartographyBy",
+        "caveName",
+        "sheetNumber",
+        "notes",
+    ] {
+        values.insert(
+            id.to_string(),
+            Value {
+                text: "a long line of title text that wraps onto several lines ".repeat(3),
+                link: Link::Manual,
+            },
+        );
+    }
+    let s = boxes(12, 1.0, 1.0, 2.0, 1.0);
+    let fpi = best_section_scale(&s, ansi_b(), false, false, true, &values);
+    let sheets = generate_sections(&SectionGen {
+        sections: &s,
+        paper: ansi_b(),
+        turned: false,
+        feet_per_inch: fpi,
+        group: "sections-1",
+        values: &values,
+        hidden: &[],
+        title: true,
+    });
+    let d = &sheets[0];
+    assert_first_three_share_a_row(d);
     let area = default_rect(d, &effective_values(d, &Default::default())).unwrap();
-    let (cw, _) = section_cell(&tall, fpi);
-    assert!(((area[2] - area[0] + CELL_GAP) / (cw + CELL_GAP)).floor() >= 3.0);
+    for f in &d.frames {
+        let c = cell(f);
+        assert!(
+            c[0] >= area[0] - 1e-9
+                && c[1] >= area[1] - 1e-9
+                && c[2] <= area[2] + 1e-9
+                && c[3] <= area[3] + 1e-9,
+            "cell outside the drawing area"
+        );
+    }
+}
+
+#[test]
+fn a_section_too_tall_for_any_scale_gets_the_coarsest() {
+    let s = boxes(1, 1.0, 1.0, 1000.0, 1000.0);
+    let fpi = best_section_scale(
+        &s,
+        cave_sheet::papers()[0].name,
+        false,
+        false,
+        true,
+        &Values::new(),
+    );
+    assert_eq!(fpi, 500.0);
+}
+
+#[test]
+fn a_long_label_shrinks_to_fit_its_cell() {
+    let mut d = section_sheet(&[]);
+    d.frames[0].rect = [2.0, 3.0, 5.5, 5.0];
+    d.frames[0].label = "X".repeat(40);
+    let r = render(&d, &Context::default()).unwrap();
+    let (h, len) = r
+        .shapes
+        .iter()
+        .find_map(|s| match s {
+            Shape::Text { h, s, .. } if s.starts_with('X') => {
+                Some((*h, s.chars().count() as f64 * h * cave_sheet::CHAR_WIDTH))
+            }
+            _ => None,
+        })
+        .expect("no label");
+    assert!(h < cave_sheet::TEXT.body, "label not shrunk: {h}");
+    let width = 3.5 + 2.0 * CELL_PAD;
+    assert!(len <= width, "label {len} wider than cell {width}");
+}
+
+#[test]
+fn a_nan_scale_makes_no_sheets() {
+    assert!(make(&boxes(3, 1.0, 1.0, 2.0, 1.0), f64::NAN).is_empty());
 }

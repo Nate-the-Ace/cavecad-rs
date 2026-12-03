@@ -388,7 +388,7 @@ pub fn sheet_generate_sections(params: &str) -> String {
         let fpi = if p.feet_per_inch > 0.0 {
             p.feet_per_inch
         } else {
-            sheetset::best_section_scale(&boxes, paper.name, p.turned, p.metric, p.title)
+            sheetset::best_section_scale(&boxes, paper.name, p.turned, p.metric, p.title, &p.values)
         };
         let made = sheetset::generate_sections(&SectionGen {
             sections: &boxes,

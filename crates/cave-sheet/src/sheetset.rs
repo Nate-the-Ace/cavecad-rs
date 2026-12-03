@@ -40,7 +40,8 @@ pub struct Viewframe {
     pub id: String,
     /// The box on the paper, `[x1, y1, x2, y2]` inches from the paper's lower left.
     pub rect: [f64; 4],
-    /// The map point at the box's middle, in metres.
+    /// The map point at the box's middle, in metres. For a section frame (see `shows`) it is instead in
+    /// the section plane, `[across, up]` metres from the station, not a map point.
     pub center: [f64; 2],
     /// Feet of cave per inch of paper.
     pub feet_per_inch: f64,
@@ -347,7 +348,12 @@ pub fn render(def: &SheetDef, ctx: &Context) -> Option<Rendered> {
                 });
             }
             if !hides("label") && !f.label.is_empty() {
-                let h = TEXT.body;
+                // Shrink a long label to the cell's inner width, but never below the small text.
+                let inner = f.rect[2] - f.rect[0] + 2.0 * CELL_PAD - 0.04;
+                let mut h = TEXT.body;
+                if text_len(&f.label, h) > inner {
+                    h = (inner / (f.label.chars().count() as f64 * CHAR_WIDTH)).max(TEXT.small);
+                }
                 let len = text_len(&f.label, h);
                 shapes.push(Shape::Text {
                     at: [
@@ -673,7 +679,7 @@ fn fit_cells(def: &SheetDef, cw: f64, ch: f64) -> Option<([f64; 4], usize, usize
 /// Sheets holding every section in one-size cells at one scale, row by row from the top left, the
 /// first with the title block, every one with a scale bar; as many sheets as the sections need.
 pub fn generate_sections(g: &SectionGen) -> Vec<SheetDef> {
-    if g.sections.is_empty() || g.feet_per_inch <= 0.0 {
+    if g.sections.is_empty() || !g.feet_per_inch.is_finite() || g.feet_per_inch <= 0.0 {
         return Vec::new();
     }
     let (cw, ch) = section_cell(g.sections, g.feet_per_inch);
@@ -723,6 +729,7 @@ pub fn best_section_scale(
     turned: bool,
     metric: bool,
     title: bool,
+    values: &Values,
 ) -> f64 {
     let mut rows: Vec<f64> = crate::scales()
         .into_iter()
@@ -737,7 +744,7 @@ pub fn best_section_scale(
             turned,
             feet_per_inch: 1.0,
             group: "probe",
-            values: &Values::new(),
+            values,
             hidden: &[],
             title,
         },
