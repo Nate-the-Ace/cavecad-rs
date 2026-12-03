@@ -21,6 +21,18 @@ fn yes() -> bool {
     true
 }
 
+/// Paper kept clear round a section's drawing inside its cell, inches.
+pub const CELL_PAD: f64 = 0.12;
+/// Height of the label line under a section's drawing, inches.
+pub const CELL_LABEL: f64 = 0.22;
+/// Gap between neighbouring section cells, inches.
+pub const CELL_GAP: f64 = 0.08;
+
+/// True when a frame shows a cross section rather than the map.
+pub fn is_section(f: &Viewframe) -> bool {
+    f.shows.starts_with("section:")
+}
+
 /// A window onto the map: what part of the cave shows in a box on the paper, at what scale and turn.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Viewframe {
@@ -47,6 +59,9 @@ pub struct Viewframe {
     /// A name shown on the frame (a detail's letter, "PROFILE").
     #[serde(default)]
     pub label: String,
+    /// What the frame shows: empty for the map, `section:<station id>` for that station's cross section.
+    #[serde(default)]
+    pub shows: String,
 }
 
 /// A piece of furniture on a sheet.
@@ -147,6 +162,8 @@ pub struct Placed {
     pub hidden: Vec<String>,
     /// Its name.
     pub label: String,
+    /// What the frame shows (see [`Viewframe::shows`]).
+    pub shows: String,
 }
 
 impl Placed {
@@ -279,6 +296,7 @@ pub fn render(def: &SheetDef, ctx: &Context) -> Option<Rendered> {
             twist: f.twist,
             hidden: f.hidden.clone(),
             label: f.label.clone(),
+            shows: f.shows.clone(),
         })
         .collect();
     for d in &def.pieces {
@@ -320,7 +338,27 @@ pub fn render(def: &SheetDef, ctx: &Context) -> Option<Rendered> {
         corner_and_matches(&mut shapes, def, a, w, h);
     }
     for f in &def.frames {
-        if !f.label.is_empty() {
+        let hides = |k: &str| f.hidden.iter().any(|h| h == k);
+        if is_section(f) {
+            if !hides("border") {
+                shapes.push(Shape::Rect {
+                    a: [f.rect[0] - CELL_PAD, f.rect[1] - CELL_PAD - CELL_LABEL],
+                    b: [f.rect[2] + CELL_PAD, f.rect[3] + CELL_PAD],
+                });
+            }
+            if !hides("label") && !f.label.is_empty() {
+                let h = TEXT.body;
+                let len = text_len(&f.label, h);
+                shapes.push(Shape::Text {
+                    at: [
+                        (f.rect[0] + f.rect[2]) / 2.0 - len / 2.0,
+                        f.rect[1] - CELL_PAD - CELL_LABEL + 0.05,
+                    ],
+                    h,
+                    s: f.label.clone(),
+                });
+            }
+        } else if !f.label.is_empty() {
             shapes.push(Shape::Text {
                 at: [f.rect[0] + 0.08, f.rect[3] - 0.08 - TEXT.heading],
                 h: TEXT.heading,
@@ -508,6 +546,7 @@ pub fn generate(g: &Gen) -> Vec<SheetDef> {
                     hidden: Vec::new(),
                     clip: Vec::new(),
                     label: String::new(),
+                    shows: String::new(),
                 }],
                 pieces,
                 values: g.values.clone(),
@@ -608,6 +647,7 @@ pub fn blank(
         hidden: Vec::new(),
         clip: Vec::new(),
         label: String::new(),
+        shows: String::new(),
     });
     Some(def)
 }
