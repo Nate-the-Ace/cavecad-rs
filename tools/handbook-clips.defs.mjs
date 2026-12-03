@@ -29,6 +29,29 @@ async function drawLine(s, tool, points, menu) {
 }
 
 const map = (s, fx, fy) => s.at('map', fx, fy);
+/** The box around some page points, for the camera. */
+const box = (pts) => {
+  const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+  return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+};
+/** A hand-drawn wall through some points, which it hits exactly: between each pair it bows by `bulge[i]` pixels
+ * (+ to the stroke's left) and wanders a few pixels either way, as a real wall does between stations. */
+function wallThrough(ends, bulge, wiggle = 7) {
+  const out = [ends[0]];
+  for (let i = 0; i < ends.length - 1; i++) {
+    const a = ends[i], b = ends[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const nx = (b[1] - a[1]) / len, ny = -(b[0] - a[0]) / len;
+    const steps = Math.max(4, Math.round(len / 9));
+    for (let j = 1; j <= steps; j++) {
+      const k = j / steps, env = Math.sin(k * Math.PI);
+      // two waves of different lengths, fixed per gap: irregular, but the same on every recording
+      const wave = 0.6 * Math.sin(k * Math.PI * 3 + i * 1.7) + 0.4 * Math.sin(k * Math.PI * 7 + i * 2.9);
+      const off = j === steps ? 0 : (bulge[i] ?? 0) * env + wiggle * wave * env;
+      out.push([a[0] + (b[0] - a[0]) * k + nx * off, a[1] + (b[1] - a[1]) * k + ny * off]);
+    }
+  }
+  return out;
+}
 /** The close-up of the passage around B6, for the camera. */
 const PASSAGE = { of: 'panel:map', at: [0.25, 0.3, 0.67, 0.7] };
 
@@ -74,7 +97,7 @@ export default [
   {
     id: 'map-draw-wall',
     page: 'map',
-    title: 'Drawing on the Map: pick a line type on the Draw tab, then draw with the mouse or a pen',
+    title: 'Drawing on the Map: pick a line type on the Draw tab, then draw the wall through the ends of the LRUD dimensions',
     async setup(s) {
       await mapCloseUp(s);
     },
@@ -83,9 +106,19 @@ export default [
       await s.click('Draw', { hold: 250 });
       await s.click('Linework', { hold: 250 });
       await s.click('Draw Wall', { hold: 300 });
-      await s.film(PASSAGE.of, { at: PASSAGE.at, ms: 700 });
-      await s.drag([await map(s, 0.56, 0.3), await map(s, 0.5, 0.39), await map(s, 0.47, 0.47), await map(s, 0.455, 0.57), await map(s, 0.445, 0.68)], 1800);
-      await s.hold(700);
+      // one wall of the passage, through where B5, B6 and B7's LRUD dimensions end on that side; it starts and stops
+      // part way to B4's and B8's, so it never runs out into the passage where it turns
+      const end = {};
+      for (const label of ['B4', 'B5', 'B6', 'B7', 'B8']) {
+        const lrud = await s.eval(`JSON.stringify(__view.lrudOnScreen(${JSON.stringify(label)}))`).then(JSON.parse);
+        end[label] = lrud.find((t) => t.side === 'left').at;
+      }
+      const part = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+      const ends = [part(end.B4, end.B5, 0.8), end.B5, end.B6, end.B7, part(end.B7, end.B8, 0.2)];
+      await s.film(box(ends.slice(1, 4)), { pad: 66, ms: 700 });
+      await s.hold(300);
+      await s.drag(wallThrough(ends, [0, 4, -3, 0]), 2800);
+      await s.hold(900);
       await s.key('Escape', 400);
     },
   },
@@ -155,19 +188,43 @@ export default [
   {
     id: 'section-sketch',
     page: 'section',
-    title: 'Sketching a cross section: pick a line type, then draw the real shape over the shaded guide',
-    layout: { panels: ['section'] },
+    title: 'Sketching a cross section: draw the real shape through the LRUD points, then hang a stalactite from the roof and stand a stalagmite on the floor',
+    layout: { panels: ['section', 'symbols'], side: ['left'], size: [340] },
     async steps(s) {
       await s.film('Draw', { zoom: 1.8 });
       await s.click('Draw', { hold: 250 });
       await s.click('Linework', { hold: 250 });
       await s.click('Draw Wall', { hold: 300 });
-      await s.film('panel:section', { at: [0.25, 0.1, 0.75, 0.9], ms: 700 });
-      const p = (fx, fy) => s.at('section', fx, fy);
-      await s.drag([await p(0.47, 0.6), await p(0.42, 0.62), await p(0.4, 0.55), await p(0.44, 0.42), await p(0.5, 0.3),
-        await p(0.56, 0.42), await p(0.61, 0.55), await p(0.58, 0.62), await p(0.53, 0.61), await p(0.47, 0.6)], 2600);
+      // the measured points: left, right and up from the station; down is the station itself here (on the floor)
+      const pts = await s.eval('JSON.stringify(__sectionWalls())').then(JSON.parse);
+      const L = pts.reduce((a, q) => (q[0] < a[0] ? q : a)), R = pts.reduce((a, q) => (q[0] > a[0] ? q : a));
+      const U = pts.reduce((a, q) => (q[1] < a[1] ? q : a)), D = pts.reduce((a, q) => (q[1] > a[1] ? q : a));
+      const cx = U[0], floor = D[1], H = floor - U[1];
+      // a cave's shape in fractions of the measured widths and height: it passes through L, U, R and D exactly
+      const at = ([fx, fy]) => [cx + fx * (fx > 0 ? R[0] - cx : cx - L[0]), floor - fy * H];
+      const shape = [[-1, 0], [-0.7, -0.04], [-0.35, 0.03], [0, 0], [0.35, -0.03], [0.7, 0.03], [1, 0], [1.05, 0.14], [0.97, 0.32],
+        [0.84, 0.52], [0.62, 0.72], [0.32, 0.92], [0, 1], [-0.24, 0.96], [-0.5, 0.86], [-0.74, 0.66], [-0.92, 0.42], [-1.04, 0.2], [-1, 0]];
+      await s.film(box(pts), { pad: 70, ms: 700 });
+      await s.drag(shape.map(at), 3000);
+      await s.hold(400);
+      await s.key('Escape', 200);
+      // then the symbols, each dragged from where it attaches: down from the roof, up from the floor
+      await s.film('panel:symbols', { at: [0, 0, 1, 0.4], ms: 600 });
+      await s.click('Search symbols', { hold: 100 });
+      await s.type('stala', 70);
+      await s.hold(250);
+      const place = async (name, from, to, first) => {
+        if (!first) await s.film('panel:symbols', { at: [0, 0, 1, 0.4], ms: 600 });
+        await s.click(name, { hold: 250 });
+        await s.film(box(pts), { pad: 70, ms: 600 });
+        await s.drag([at(from), at(to)], 700);
+        await s.hold(400);
+      };
+      await place('Stalactite', [0.3, 0.93], [0.3, 0.6], true);
+      await place('Stalagmite', [-0.45, 0.01], [-0.45, 0.34]);
+      await s.key('Escape', 200);
+      await s.move(at([0.75, 0.5]), 400); // out of the way, so the stalagmite shows
       await s.hold(900);
-      await s.key('Escape', 400);
     },
   },
   {

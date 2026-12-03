@@ -20,6 +20,8 @@ The Cross Section shows the passage cut across at one station, with its measured
 6. Click **Undo in this cross section** if you make a mistake.
 7. The arrow at bottom right says whether the picture's top is "up" or "north". The bar at bottom left gives the scale.
 
+![Sketching a cross section: draw the real shape through the LRUD points, then hang a stalactite from the roof and stand a stalagmite on the floor](section-sketch.mp4)
+
 ### Edit a sketch
 
 1. Click a line to select it and show its fit points.

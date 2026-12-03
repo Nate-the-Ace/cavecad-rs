@@ -233,6 +233,19 @@ export class CaveView {
     const r = this.renderer.domElement.getBoundingClientRect();
     return [r.left + p[0], r.top + p[1]];
   }
+  /** Where a station's LRUD dimensions end on screen (page pixels), by its label: one per side measured. */
+  lrudOnScreen(label: string): { side: string; at: [number, number] }[] {
+    const st = this.data?.stations.find((s) => s.label === label);
+    if (!st) return [];
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const out: { side: string; at: [number, number] }[] = [];
+    for (const t of this.data?.lrud ?? []) {
+      if (t.station !== st.id) continue;
+      const q = this.project(t.to);
+      if (q) out.push({ side: t.side, at: [r.left + q[0], r.top + q[1]] });
+    }
+    return out;
+  }
   /** How many screen pixels a metre takes at a station, by its label, or null. */
   labelScale(label: string): number | null {
     const st = this.data?.stations.find((s) => s.label === label);

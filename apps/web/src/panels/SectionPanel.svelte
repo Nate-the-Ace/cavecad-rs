@@ -1,5 +1,6 @@
 <script lang="ts">
   import { phone } from '../lib/phone.svelte';
+  import { CAPTURE } from '../lib/capture-build';
   // Cross Section: the passage cut across at a station, drawn from the walls measured there (the
   // same ring the 3D tube is built from), with a pen or mouse to sketch the real shape on top.
   // Sections live at stations: pick one here (or click a station on the map). Sketches belong to
@@ -144,6 +145,15 @@ import { planFrame } from '../lib/snap-types';
   const index = $derived(stations.findIndex((s) => s.id === cave.station));
   const toWorld = (x: number, y: number): [number, number] => [(x - ox) / scale, (oy - y) / scale];
   const toScreen = (u: number, v: number): [number, number] => [ox + u * scale, oy - v * scale];
+  // the Handbook's clip recorder (lib/handbook-clip.ts) finds the measured wall points (LRUD) on the page with this
+  if (CAPTURE)
+    (window as unknown as { __sectionWalls: () => [number, number][] }).__sectionWalls = () => {
+      const r = canvas.getBoundingClientRect();
+      return (section?.measured ?? []).map((p) => {
+        const [x, y] = toScreen(p[0], p[1]);
+        return [r.left + x, r.top + y];
+      });
+    };
 
   /** Scans placed on this section, drawn under the sketch. */
   let placed: ScanPlacement[] = [];

@@ -23,5 +23,15 @@
     "page": "profile",
     "title": "Editing a line: click it, drag a fit point, double-click the curve to add one, and lower Curve detail for fewer",
     "script": "5494cd4f7da70b01"
+  },
+  "map-draw-wall.mp4": {
+    "page": "map",
+    "title": "Drawing on the Map: pick a line type on the Draw tab, then draw the wall through the ends of the LRUD dimensions",
+    "script": "5e1326ec614683b5"
+  },
+  "section-sketch.mp4": {
+    "page": "section",
+    "title": "Sketching a cross section: draw the real shape through the LRUD points, then hang a stalactite from the roof and stand a stalagmite on the floor",
+    "script": "37d676cf813b06b8"
   }
 }
