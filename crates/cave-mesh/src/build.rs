@@ -8,6 +8,9 @@ use cave_walls::{AXIS_TOLERANCE_DEG, Axes, plan_bearing, stations_axes};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::f64::consts::PI;
 
+/// A leg no longer than this (metres) has no direction: an equate, not a passage.
+const ZERO_LEG: f64 = 1e-9;
+
 /// How the passage is coloured.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ColorMode {
@@ -551,7 +554,8 @@ pub fn build_with_rings(input: &MeshInput, sink: &mut dyn FnMut(&LegRings)) -> M
     };
 
     // The next station along a run from `s`, coming from `other`: its only other ordinary leg.
-    // None at a junction or a dead end, where the run ends.
+    // None at a junction or a dead end, where the run ends, and across a leg of no length (an
+    // equate), whose far station is in the same place and so gives the curve no direction.
     let run_neighbour = |s: Id, other: Id| -> Option<Id> {
         if branches(s) {
             return None;
@@ -563,7 +567,15 @@ pub fn build_with_rings(input: &MeshInput, sink: &mut dyn FnMut(&LegRings)) -> M
             .map(|l| if l.from == s { l.to } else { l.from })
             .filter(|&n| n != other && n != s);
         let n = ways.next()?;
-        ways.all(|m| m == n).then_some(n)
+        if !ways.all(|m| m == n) {
+            return None;
+        }
+        let gap = input
+            .stations
+            .get(&n)?
+            .minus(*input.stations.get(&s)?)
+            .norm();
+        (gap > ZERO_LEG).then_some(n)
     };
     // The direction `s`'s ring faces on its leg toward `other`: its own passage direction, or at a
     // junction that leg's (the same rule the leg loop uses).
@@ -1081,11 +1093,20 @@ mod tests {
     }
 
     #[test]
-    fn smooth_a_zero_length_leg_does_not_panic() {
+    fn smooth_a_zero_length_leg_ends_the_run() {
+        // A1 and A2 are one place (an equate): neither may stand in as the other's neighbour.
         let text = r#"{"unit":"m","name":"z","trips":[{"name":"z","startLrud":{"left":1,"right":1,"up":1,"down":1}}],"shots":[
-            {"from":"A1","to":"A2","distance":0,"azimuth":0,"inclination":0,"left":1,"right":1,"up":1,"down":1},
+            {"from":"A0","to":"A1","distance":10,"azimuth":0,"inclination":0,"left":1,"right":1,"up":1,"down":1},
+            {"from":"A1","to":"A2","distance":0,"azimuth":0,"inclination":0,"left":4,"right":0.5,"up":2,"down":0.5},
             {"from":"A2","to":"A3","distance":10,"azimuth":0,"inclination":0,"left":1,"right":1,"up":1,"down":1}]}"#;
         let m = walls_mesh(text, &[]);
+        assert!(m.triangles() > 0);
         assert!(m.positions.iter().all(|v| v.is_finite()));
+        // The survey line runs from (0, 0, 0) to (0, 20, 0); the widest wall is 4 m from it.
+        let far = vertices(&m)
+            .iter()
+            .map(|v| Vec3::new(v.x, v.y - v.y.clamp(0.0, 20.0), v.z).norm())
+            .fold(0.0, f64::max);
+        assert!(far < 5.0, "a vertex is {far} m from the survey line");
     }
 }
