@@ -70,6 +70,12 @@
   });
   /** Palette entries the cave has something of, in palette order. */
   const listed = $derived(palette.filter((p) => scene?.types.includes(p.key) && !isSymbolKind(p.key)));
+  /** The survey's own marks (survey line, splays, sweeps, walls and LRUD from the survey, stations, labels, loop
+   *  closures, ties): listed in their own group near the top, apart from drawings, so a cave with many drawn types
+   *  never pushes them out of sight. The keys are the survey block of the type palette (crates/cave-style). */
+  const SURVEY_KEYS = new Set(['centerline', 'centerline-behind', 'splay', 'sweep', 'splay-feature', 'splay-ridge', 'splay-generic', 'passage-wall', 'lrud', 'station', 'label', 'closure', 'tie', 'closure-note']);
+  const surveyListed = $derived(listed.filter((p) => SURVEY_KEYS.has(p.key)));
+  const drawnListed = $derived(listed.filter((p) => !SURVEY_KEYS.has(p.key)));
   /** Each type's colour now, for the swatches that make the Show menu the map's key (read again when it opens). */
   const swatch = $derived.by(() => {
     void showMenu;
@@ -824,6 +830,12 @@
           <label title="Draw a paler section through stations with no measurements"><input type="checkbox" bind:checked={fillGaps} onchange={loadPassage} /> Fill gaps</label>
           <label title="Show the plain tube between measured wall points instead of the smooth passage shaped by the drawn cross sections"><input type="checkbox" bind:checked={measuredTube} onchange={loadPassage} /> Measured tube</label>
           <label title="Draw the aligned scanned pages under the Map (only here: the Profile and the Cross Section have their own Scans switch)"><input type="checkbox" checked={option('showScans', true)} onchange={(e) => setOption('showScans', e.currentTarget.checked)} /> Scans</label>
+          {#if surveyListed.length > 0}
+            <h4>Survey</h4>
+            {#each surveyListed as t}
+              <label><input type="checkbox" checked={!filter.hiddenTypes.includes(t.key)} onchange={(e) => (setShown('types', t.key, e.currentTarget.checked), refresh())} /> <span class="sw" style:background={swatch(t.key).color}></span>{t.label}</label>
+            {/each}
+          {/if}
           {#if surfaceShown}
             <h4>Surface</h4>
             <label title="The aerial photo under the cave, at half strength"><input type="checkbox" checked={option('surfacePhoto', true)} onchange={(e) => setOption('surfacePhoto', e.currentTarget.checked)} /> Photo</label>
@@ -842,8 +854,8 @@
             <button title="Pick CaveCAD Capture's folder in Files (On My iPhone › Capture) so its rooms show here" onclick={() => void linkCaptureShots()}>{captureShots.linked ? 'Link again…' : 'Link Capture shots…'}</button>
             <p class="note">Read from CaveCAD Capture on this phone. Nothing is uploaded or saved into the cave.</p>
           {/if}
-          <h4>Types</h4>
-          {#each listed as t}
+          {#if drawnListed.length > 0}<h4>Types</h4>{/if}
+          {#each drawnListed as t}
             <label><input type="checkbox" checked={!filter.hiddenTypes.includes(t.key)} onchange={(e) => (setShown('types', t.key, e.currentTarget.checked), refresh())} /> <span class="sw" style:background={swatch(t.key).color}></span>{t.label}</label>
           {/each}
           {#if symbolTypes.length > 0}
