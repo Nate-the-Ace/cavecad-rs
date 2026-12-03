@@ -3,7 +3,8 @@
   // and north arrow. What is drawn here is what the Print and PNG buttons in the Sheets tab produce.
   import { onMount, untrack } from 'svelte';
   import { onTheme } from '../lib/theme';
-  import { cave, option } from '../lib/cave.svelte';
+  import { cave, changed, option } from '../lib/cave.svelte';
+  import PanelUndo from '../components/PanelUndo.svelte';
   import { engine, loadEngine } from '../lib/engine';
   import { looks } from '../lib/ink';
   import { followUnits, scaleText, sheet, sheetInk } from '../lib/sheet.svelte';
@@ -171,6 +172,14 @@
     paint();
   }
   function onKey(e: KeyboardEvent) {
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) engine.redo('sheets');
+      else engine.undo('sheets');
+      changed();
+      return;
+    }
     if (e.key !== 'Escape') return;
     if (vf.inside) vf.inside = false;
     else pickFrame('', '');
@@ -280,7 +289,7 @@
         aim = [st.at[0], st.at[1]];
       }
     }
-    def.frames.push({ id, rect: [w * 0.55, h * 0.14, w * 0.96, h * 0.56], center: aim, feet_per_inch: base ? base.feet_per_inch / 2 : 25, twist: 0, locked: false, hidden: [], clip: [], label: `Detail ${def.frames.length}` });
+    def.frames.push({ id, rect: [w * 0.55, h * 0.14, w * 0.96, h * 0.56], center: aim, feet_per_inch: base ? base.feet_per_inch / 2 : 25, twist: 0, locked: false, hidden: [], clip: [], shows: '', label: `Detail ${def.frames.length}` });
     const res = engine.sheetPut(def);
     if (res !== 'ok') return engine.log('warn', 'sheet', res);
     readStored();
@@ -369,6 +378,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="sheetpanel" bind:this={box} tabindex="0" role="application" aria-label="Sheet" onkeydown={onKey}>
   <div class="bar">
+    <PanelUndo scope="sheets" label="sheets" />
     <select bind:value={chosen} aria-label="Which sheet" title="The quick sheet of the Sheets tab, or a sheet of your own with viewframes">
       <option value="">Quick sheet</option>
       {#each stored as d (d.id)}<option value={d.id}>{d.name}</option>{/each}

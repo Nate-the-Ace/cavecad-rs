@@ -75,6 +75,7 @@ export const WRITES: readonly string[] = [
   'sheetRemove',
   'sheetNew',
   'sheetGenerate',
+  'sheetGenerateSections',
   'sheetSetValues',
   'geoSetLocation',
   'geoAddEntrance',
