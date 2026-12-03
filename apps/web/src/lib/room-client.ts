@@ -113,6 +113,9 @@ export type RoomClientOptions = {
    */
   holdOffline?: boolean;
   holdHeartbeatMs?: number;
+  /** While holding, whether a heartbeat may try the server at all: false with no network (Airplane Mode), so the
+   *  heartbeat waits again instead of sending a request that cannot arrive. `wake()` always tries. */
+  canTry?: () => boolean;
   /** The most locked text one entry may carry (the server takes 2 MB). */
   maxEntryBytes?: number;
 };
@@ -559,7 +562,9 @@ export class RoomClient {
       this.retry = null;
       f();
     };
-    this.retry = setTimeout(go, held ? this.heartbeat() : ms);
+    // holding: the heartbeat tries only when the device has a network; with none it waits another beat (no requests)
+    const beat = () => (this.o.canTry && !this.o.canTry() ? (this.retry = setTimeout(beat, this.heartbeat())) : go());
+    this.retry = setTimeout(held ? beat : go, held ? this.heartbeat() : ms);
     if (held) this.wakers.add(go);
   }
   /** Holding (the phone, and the server out of reach): wait for `wake()` instead of retrying on a timer. */
@@ -573,12 +578,15 @@ export class RoomClient {
   private rest(ms: number): Promise<void> {
     if (!this.holding()) return sleep(ms) as Promise<void>;
     return new Promise<void>((r) => {
+      let t: ReturnType<typeof setTimeout>;
       const done = () => {
         this.wakers.delete(done);
         clearTimeout(t);
         r();
       };
-      const t = setTimeout(done, this.heartbeat());
+      // no network (Airplane Mode): wait another beat instead of trying; wake() still ends the wait at once
+      const beat = () => (this.o.canTry && !this.o.canTry() ? (t = setTimeout(beat, this.heartbeat())) : done());
+      t = setTimeout(beat, this.heartbeat());
       this.wakers.add(done);
     });
   }

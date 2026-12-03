@@ -877,6 +877,34 @@ const storageOf = (id: string) => (db.prepare('SELECT storage FROM caves WHERE i
   hc.stop();
 }
 
+// H2: no network at all (Airplane Mode): while held, the heartbeat does not even try (canTry false), so not one
+// request goes out however many beats pass; with the network back, the next beat syncs.
+{
+  let airplane = true;
+  let tries = 0;
+  const net = faulty(() => {
+    if (!airplane) return undefined;
+    tries++;
+    throw new TypeError('no network');
+  });
+  const ae = fakeEngine();
+  ae.setRoomId(cave);
+  const as: RoomStatus[] = [];
+  const ac = client(ae, laptopDev, as, { fetch: net, holdOffline: true, holdHeartbeatMs: 40, canTry: () => !airplane, reconnectMs: 20, openRetryMs: 20, flushMs: 20 });
+  void ac.open();
+  ok(await until(() => as.includes('offline')), `H2: no network shows Offline (${as.join(',')})`);
+  await sleep(100);
+  const before = tries;
+  ae.add('surveyed in airplane mode');
+  await sleep(500); // a dozen heartbeats
+  ok(tries === before, `H2: in Airplane Mode the heartbeat sends nothing (${tries - before} tries over ~12 beats)`);
+  const n = rows(cave);
+  airplane = false;
+  ok(await until(() => as.at(-1) === 'synced'), `H2: network back, the next heartbeat syncs (${as.join(',')})`);
+  ok(await until(() => rows(cave) > n), 'H2: the edit made in Airplane Mode reaches the server');
+  ac.stop();
+}
+
 server.close();
 console.log(bad ? `roomclient: ${bad} failed` : 'roomclient: all ok');
 process.exit(bad ? 1 : 0);

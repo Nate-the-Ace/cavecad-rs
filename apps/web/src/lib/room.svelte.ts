@@ -12,6 +12,7 @@
 // on the shelf at once, so a reload or a reopen finds the same room. There is no "duplicate cave" yet; Save as writes
 // the same cave to another place (same room). A future copy-to-a-new-cave must clear `room-id` in the copy so it
 // gets a room of its own.
+import { noNetwork } from './network';
 import { untrack } from 'svelte';
 import { engine } from './engine';
 import { cave, changed } from './cave.svelte';
@@ -155,7 +156,7 @@ async function startClient(member: string, mine: number): Promise<void> {
     base: BASE,
     fetch: (...a) => fetch(...a),
     // the phone in a cave: no retrying on a timer while the server is out of reach, and fewer wake-ups with signal
-    ...(phone.on ? { holdOffline: true, holdHeartbeatMs: HOLD_HEARTBEAT_MS, pollMs: 10_000, flushMs: 1_000 } : {}),
+    ...(phone.on ? { holdOffline: true, holdHeartbeatMs: HOLD_HEARTBEAT_MS, pollMs: 10_000, flushMs: 1_000, canTry: () => !noNetwork() } : {}),
     engine: {
       roomId: engine.roomId,
       setRoomId: (id) => {

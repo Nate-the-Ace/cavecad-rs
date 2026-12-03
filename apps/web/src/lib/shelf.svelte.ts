@@ -4,6 +4,7 @@
 // edit, so closing the page or refreshing loses nothing. The shelf itself is never uploaded (a cave's room on the
 // server, with its locked copy, is room.svelte.ts; each record keeps that room's id so the shelf can tell which of
 // the member's caves on the server this browser already has).
+import { noNetwork } from './network';
 import { cave, changed, markSaved, unsaved } from './cave.svelte';
 import { readOnly } from './readonly';
 import { engine, loadBuildInfo, type CaveSummary } from './engine';
@@ -470,8 +471,9 @@ export function watchBuild(): void {
   if (stalePoll || typeof window === 'undefined') return;
   stalePoll = true;
   void checkBuild();
-  setInterval(() => void checkBuild(), 5 * 60 * 1000);
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void checkBuild());
+  // (not with no network at all, such as Airplane Mode in a cave: nothing could arrive)
+  setInterval(() => !noNetwork() && void checkBuild(), 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && !noNetwork() && void checkBuild());
 }
 
 let homeWriter: ((home: Home) => Promise<void>) | null = null;
