@@ -151,7 +151,7 @@
   const CONTEXT = '\u0000command';
   let toolLabels = $state<Record<string, string>>({});
   onMount(() => {
-    loadEngine().then(() => (toolLabels = { ...Object.fromEntries(engine.drawTools().map((t) => [t.key, t.label])), eraser: 'Eraser', 'brush-blocks': 'Boulder brush', 'brush-debris': 'Rubble brush' })); // the Eraser draws nothing, so the engine's list does not name it
+    loadEngine().then(() => (toolLabels = { ...Object.fromEntries(engine.drawTools().map((t) => [t.key, t.label])), eraser: 'Eraser', trim: 'Trim', 'brush-blocks': 'Boulder brush', 'brush-debris': 'Rubble brush' })); // the Eraser draws nothing, so the engine's list does not name it
   });
   // A selected line gets one too, with what can be done to it, so it is easy to adjust.
   let loaded = $state(false);

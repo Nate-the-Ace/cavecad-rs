@@ -23,7 +23,7 @@ import { snap, snapping } from '../lib/snap.svelte';
 import { planFrame } from '../lib/snap-types';
   import { Touches } from '../lib/touch';
   import { PenGuard, SideButtonMenu, isEraser, widthFor } from '../lib/pen';
-  import { EraserDrag, eraserRadiusPx, paintEraser } from '../lib/eraser-drag';
+  import { EraserDrag, eraserRadiusPx, isEraseTool, paintEraser } from '../lib/eraser-drag';
   import { drawStationMarker, isStampKind, leaderLook, liveWords, needsWords, stampEditSpot, withLabelSpot } from '../lib/symbols';
   import { drawsALoop, isFillKind } from '../lib/fills';
   import { cursorsFor, presence as room, reportCursor } from '../lib/presence.svelte';
@@ -100,7 +100,7 @@ import { planFrame } from '../lib/snap-types';
     extra: () => (band?.stations ?? []).map((st, i) => ({ id: `station-${i}`, kind: 'station' as const, frame: planFrame(0), geom: { type: 'point' as const, at: [st.s, st.z, 0] as [number, number, number] }, label: st.label ?? '' })),
     tf: () => ({ scale, tx: ox, ty: oy }),
     size: () => ({ w: width, h: height }),
-    wants: (): boolean => (!!cave.tool && cave.tool !== 'eraser') || (copyOp.on && copyOp.view === 'profile') || (pasteOp.on && pasteOp.view === 'profile') || editor.dragging || !!cave.arrowOp.op,
+    wants: (): boolean => (!!cave.tool && !isEraseTool(cave.tool)) || (copyOp.on && copyOp.view === 'profile') || (pasteOp.on && pasteOp.view === 'profile') || editor.dragging || !!cave.arrowOp.op,
     redraw: () => schedule(),
     stamp: (kind) => isStampKind(kind),
     hidden: (kind) => !!kind && filter.hiddenTypes.includes(kind),
@@ -111,7 +111,7 @@ import { planFrame } from '../lib/snap-types';
     void cave.tool;
     untrack(() => {
       psnap.done();
-      if (cave.tool !== 'eraser' && !eraser.active && eraserAt) {
+      if (!isEraseTool(cave.tool) && !eraser.active && eraserAt) {
         eraserAt = null;
         schedule();
       }
@@ -545,7 +545,7 @@ import { planFrame } from '../lib/snap-types';
       if (e.timeStamp - lastMiddle < 350) fit();
       lastMiddle = e.timeStamp;
     }
-    if (cave.tool === 'eraser') {
+    if (isEraseTool(cave.tool)) {
       // The Eraser never draws or selects: a press erases, and the middle button (or a finger, when fingers do not draw) pans.
       if (!middle && e.button === 0 && (e.pointerType !== 'touch' || option('finger', true)) && band) startErase(e);
       else panning = { x: e.clientX, y: e.clientY };
@@ -621,7 +621,7 @@ import { planFrame } from '../lib/snap-types';
   function startErase(e: PointerEvent) {
     const r = canvas.getBoundingClientRect();
     eraserAt = [e.clientX - r.left, e.clientY - r.top];
-    eraser.start(toWorld(eraserAt[0], eraserAt[1]));
+    eraser.start(toWorld(eraserAt[0], eraserAt[1]), cave.tool === 'trim' && !isEraser(e)); // a pen's eraser end always erases
     schedule();
   }
 
@@ -660,7 +660,7 @@ import { planFrame } from '../lib/snap-types';
       if (gesturing) return; // one finger left after a gesture: wait until all are lifted
     }
     const r = canvas.getBoundingClientRect();
-    if (eraser.active || cave.tool === 'eraser' || isEraser(e, option('penButtonErases', false))) {
+    if (eraser.active || isEraseTool(cave.tool) || isEraser(e, option('penButtonErases', false))) {
       // the circle follows the pointer; during a drag every sample the pointer gave extends the eraser's path
       eraserAt = [e.clientX - r.left, e.clientY - r.top];
       if (eraser.active) {
@@ -678,7 +678,7 @@ import { planFrame } from '../lib/snap-types';
       schedule(); // the markers follow the pointer
     }
     if (editor.move(e.clientX - r.left, e.clientY - r.top)) return;
-    if (!live && !panning && cave.tool && cave.tool !== 'eraser') showPickup(e.clientX - r.left, e.clientY - r.top);
+    if (!live && !panning && cave.tool && !isEraseTool(cave.tool)) showPickup(e.clientX - r.left, e.clientY - r.top);
     if (dragSection) {
       const s = band?.sections.find((k) => k.id === dragSection!.id);
       if (s) {
@@ -778,7 +778,7 @@ import { planFrame } from '../lib/snap-types';
       if (e?.type === 'pointercancel') eraser.cancel();
       else finishErase();
       sideMenu.lifted();
-      if (e?.pointerType !== 'mouse' && cave.tool !== 'eraser') eraserAt = null; // a pen or finger left: no circle stays behind
+      if (e?.pointerType !== 'mouse' && !isEraseTool(cave.tool)) eraserAt = null; // a pen or finger left: no circle stays behind
       schedule();
       return;
     }

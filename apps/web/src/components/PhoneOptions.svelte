@@ -15,7 +15,7 @@
 
   let labels = $state<Record<string, string>>({});
   loadEngine().then(() => {
-    const m: Record<string, string> = {};
+    const m: Record<string, string> = { eraser: 'Eraser', trim: 'Trim' }; // the Eraser and Trim draw nothing, so the engine's list does not name it
     for (const g of engine.drawToolGroups()) for (const t of g.tools) m[t.key] = t.label;
     for (const s of engine.symbols()) m[s.key] = s.name;
     labels = m;

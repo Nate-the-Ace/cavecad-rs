@@ -37,6 +37,8 @@
           {#each g.tools as t (t.key)}<option value={t.key}>{t.label}</option>{/each}
         </optgroup>
       {/each}
+      <!-- the Eraser and Trim draw nothing, so the engine's list does not have them: the desktop's Erase group (EraseTools) -->
+      <optgroup label="Erase"><option value="eraser">Eraser</option><option value="trim">Trim</option></optgroup>
     </select>
     </label>
     <button class="sym" class:pressed={isSym} aria-haspopup="dialog" onclick={onSymbols}>

@@ -4,10 +4,16 @@
 // pointer lifts, so a drag can be watched (the circle and its trail) before it counts.
 
 import { eraseLines, type EraseLine, type EraseResult, type Pt } from './erase';
+import { trimAt } from './trim';
 import { engine } from './engine';
 import { cave, option } from './cave.svelte';
 
 export type { EraseLine, EraseResult, Pt };
+
+/** The tools that run as an eraser drag in every view: the Eraser, and Trim (a tap cuts a line back to its crossings). */
+export function isEraseTool(tool: string): boolean {
+  return tool === 'eraser' || tool === 'trim';
+}
 
 /**
  * The eraser's radius in drawing metres. Its size (`eraserSize`) is the circle's width in millimetres on the printed
@@ -27,14 +33,17 @@ export class EraserDrag {
   path: Pt[] = [];
   /** The radius this drag erases with (metres), fixed when it starts so a changed setting never changes it halfway. */
   radius = 0;
+  /** What this drag does on release: erase what it swept, or trim the line under where it started (the Trim tool). */
+  mode: 'erase' | 'trim' = 'erase';
 
   get active(): boolean {
     return this.path.length > 0;
   }
 
-  /** The eraser touches down at `p` (view metres). */
-  start(p: Pt): void {
+  /** The eraser touches down at `p` (view metres); with `trim` the release trims the line there instead of erasing. */
+  start(p: Pt, trim = false): void {
     this.radius = eraserRadius();
+    this.mode = trim ? 'trim' : 'erase';
     this.path = [[p[0], p[1]]];
   }
 
@@ -57,7 +66,8 @@ export class EraserDrag {
     const path = this.path;
     this.path = [];
     if (!path.length) return null;
-    const r = eraseLines(lines, path, this.radius);
+    // Trim: the line nearest where the press began (within the eraser's reach, a little more for a fingertip)
+    const r = this.mode === 'trim' ? trimAt(lines, path[0], this.radius * 1.5) : eraseLines(lines, path, this.radius);
     return r.remove.length || r.edits.length || r.adds.length ? r : null;
   }
 

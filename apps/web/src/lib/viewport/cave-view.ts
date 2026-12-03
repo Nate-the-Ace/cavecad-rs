@@ -7,7 +7,7 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import type { MapSection, PassageBuffers, Pt, ProfileSketch3d, Scene, TypeStyle } from '../engine';
 import { PenGuard, SideButtonMenu, isEraser, widthFor } from '../pen';
-import { EraserDrag, eraserRadiusPx, paintEraser, type EraseLine } from '../eraser-drag';
+import { EraserDrag, eraserRadiusPx, isEraseTool, paintEraser, type EraseLine } from '../eraser-drag';
 import { option } from '../cave.svelte';
 import { arrowAt, attachOf, resolveLeaders, withArrow, withoutArrow } from '../leader-edit';
 import { acquireHover, chosen, clearPick, commit, overrideName, query, snap, snapping } from '../snap.svelte';
@@ -232,6 +232,8 @@ export class CaveView {
   onPalm: (why: string) => void = () => {};
   /** The Eraser is the running tool (it is not a drawing tool, so `drawTool` stays empty while it runs). */
   private eraserArmed = false;
+  /** The armed erase tool is Trim (a tap cuts a line back to its crossings), not the Eraser. */
+  private trimArmed = false;
   /** One eraser drag, by the Eraser tool or a pen's eraser end (or side button): its path is in plan metres. */
   private eraser = new EraserDrag();
   /** Where the eraser's circle is drawn (screen pixels), while erasing or while the Eraser waits. */
@@ -1386,7 +1388,8 @@ export class CaveView {
 
   /** The drawing tool picked on the Draw tab (a palette type), or empty for none. */
   setDrawTool(key: string) {
-    this.eraserArmed = key === 'eraser';
+    this.eraserArmed = isEraseTool(key);
+    this.trimArmed = key === 'trim';
     this.drawTool = this.eraserArmed ? '' : key;
     if (!this.eraserArmed && !this.eraser.active) this.eraserAt = null;
     this.canvas.style.cursor = key && this.canDrawHere ? 'crosshair' : '';
@@ -1680,7 +1683,7 @@ export class CaveView {
     this.canvas.setPointerCapture(e.pointerId);
     const rect = this.canvas.getBoundingClientRect();
     this.eraserAt = [e.clientX - rect.left, e.clientY - rect.top];
-    this.eraser.start(p);
+    this.eraser.start(p, this.trimArmed && !isEraser(e)); // a pen's eraser end always erases
     this.requestRender();
     return true;
   }

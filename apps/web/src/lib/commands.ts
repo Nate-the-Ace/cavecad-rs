@@ -151,10 +151,20 @@ export const ERASER_OPTIONS: OptionDef[] = [
   },
 ];
 
+/** Trim's one option: how near a line a tap must land to pick it (the Eraser's size, which it shares). */
+export const TRIM_OPTIONS: OptionDef[] = [
+  {
+    ...ERASER_OPTIONS[0],
+    label: 'Reach',
+    hint: 'How near a line a tap must land to trim it, on the printed page at the drawing scale. Shared with the Eraser size.',
+  },
+];
+
 /** The options of a running command (`wall`, `ledge`, ...), or none. */
 export function optionsFor(command: string): OptionDef[] {
   if (!command) return [];
   if (command === 'eraser') return ERASER_OPTIONS;
+  if (command === 'trim') return TRIM_OPTIONS;
   if (command === 'text' || command === 'callout') return TEXT_OPTIONS;
   if (command.startsWith('fill-')) return FILL_OPTIONS;
   if (command.startsWith('brush-')) return BRUSH_OPTIONS;
