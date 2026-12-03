@@ -24,6 +24,13 @@ fn with_samples(name: &str) -> Document {
 /// One sketch: kind, points rounded to 0.1 mm, closed.
 type Sketch = (String, Vec<[i64; 2]>, bool);
 
+fn round(points: &[[f64; 2]]) -> Vec<[i64; 2]> {
+    points
+        .iter()
+        .map(|p| [(p[0] * 1e4).round() as i64, (p[1] * 1e4).round() as i64])
+        .collect()
+}
+
 /// label -> sorted sketches
 fn sketches(doc: &Document) -> BTreeMap<String, Vec<Sketch>> {
     let f = ViewFilter::default();
@@ -33,14 +40,7 @@ fn sketches(doc: &Document) -> BTreeMap<String, Vec<Sketch>> {
         let mut v: Vec<_> = sec
             .sketches
             .iter()
-            .map(|k| {
-                let pts = k
-                    .points
-                    .iter()
-                    .map(|p| [(p[0] * 1e4).round() as i64, (p[1] * 1e4).round() as i64])
-                    .collect();
-                (k.kind.clone(), pts, k.closed)
-            })
+            .map(|k| (k.kind.clone(), round(&k.points), k.closed))
             .collect();
         v.sort();
         out.insert(sec.label, v);
@@ -79,7 +79,7 @@ fn every_outlined_pitfall_station_gets_a_wall_through_its_measured_outline() {
 }
 
 #[test]
-fn pitfall_shows_every_kind_of_feature() {
+fn pitfall_shows_each_feature_group() {
     let doc = with_samples("PitfallCave");
     let kinds: Vec<String> = sketches(&doc)
         .values()
@@ -117,13 +117,13 @@ fn a_stations_strokes_depend_only_on_that_station() {
         let sec = section_at(&plain, true, &s.id, false, &f).unwrap();
         let mut alone: Vec<_> = station_strokes(&s.id, &sec.outline, 1)
             .into_iter()
-            .map(|k| (k.kind, k.closed))
+            .map(|k| (k.kind, round(&k.points), k.closed))
             .collect();
         let after = section_at(&doc, true, &s.id, false, &f).unwrap();
         let mut stored: Vec<_> = after
             .sketches
             .iter()
-            .map(|k| (k.kind.clone(), k.closed))
+            .map(|k| (k.kind.clone(), round(&k.points), k.closed))
             .collect();
         alone.sort();
         stored.sort();
@@ -136,8 +136,16 @@ fn vertical_caves_get_sane_sketches() {
     let f = ViewFilter::default();
     for name in ["PlumblinePit", "StairstepCave"] {
         let doc = with_samples(name);
+        let mut walls = 0;
         for s in section_stations(&doc, true, false, &f) {
             let sec = section_at(&doc, true, &s.id, false, &f).unwrap();
+            let has_wall = sec.sketches.iter().any(|k| k.kind == "wall");
+            assert!(
+                has_wall || !s.outlined,
+                "{name} {} outlined but no wall",
+                sec.label
+            );
+            walls += usize::from(has_wall);
             for k in &sec.sketches {
                 // finite and within a kilometre of the station (a NaN fails is_finite)
                 assert!(
@@ -150,5 +158,6 @@ fn vertical_caves_get_sane_sketches() {
                 );
             }
         }
+        assert!(walls > 0, "{name} got no walls");
     }
 }
