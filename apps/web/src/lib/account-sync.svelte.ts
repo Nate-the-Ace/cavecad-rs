@@ -1,5 +1,5 @@
 // Settings that follow the person to every device they sign in on: their preferences (units, theme, drawing options, snaps,
-// symbol standard, favourite symbols, drawing scales, sheet set-up, compact ribbon, the cave shelf at startup) and the panel arrangement on
+// symbol standard, favourite symbols, the Symbols panel's grid or list and size, drawing scales, sheet set-up, compact ribbon, the cave shelf at startup) and the panel arrangement on
 // screen. Each is kept in this browser as before; this file watches those keeps and sends them to the account, and on sign-in
 // takes the account's copy when it is newer (Nathan's rule: the newer copy wins). Settings that belong to the hardware (draw
 // with a finger, pen pressure, the pen button) stay on each device.
@@ -10,8 +10,8 @@ import { snap } from './snap.svelte';
 import { sheet } from './sheet.svelte';
 import { FAVORITE_ROOMS_KEY, LAST_CAVE_KEY, applyFavoriteRooms, shelf } from './shelf.svelte';
 import { DOCK_KEY, applyDock } from './workspace.svelte';
-import { FAVORITES_KEY, parseFavorites } from './symbol-favorites';
-import { symbolFavorites } from './symbol-favorites.svelte';
+import { FAVORITES_KEY, VIEW_KEY, parseFavorites } from './symbol-favorites';
+import { applyStoredView, symbolFavorites } from './symbol-favorites.svelte';
 import { account } from './account.svelte';
 import { signedInPhase } from './gates';
 
@@ -31,6 +31,7 @@ const SETTINGS = [
   'cavecad.ribbon.compact',
   'cavecad.shelf.startup',
   FAVORITES_KEY, // the favourite symbols
+  VIEW_KEY, // the Symbols panel's grid or list and picture size
   FAVORITE_ROOMS_KEY, // the favourite caves (by their room on the server)
   LAST_CAVE_KEY, // the cave this account opened last (the Cave Shelf starts on it)
 ];
@@ -101,6 +102,7 @@ const settings: Pref = {
     shelf.startup = get('cavecad.shelf.startup') !== '0';
     // the favourite symbols the account sent show at once (the store reads its key only when the app starts)
     symbolFavorites.keys = parseFavorites(get(FAVORITES_KEY));
+    applyStoredView(); // and the Symbols panel's layout and size
     // and the favourite caves: the stars on this device's caves follow the account's list
     void applyFavoriteRooms();
   },
