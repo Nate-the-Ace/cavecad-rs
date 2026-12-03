@@ -22,9 +22,11 @@ Two parts, built in this order:
 
 ### Where
 
-New module `crates/cave-fixture/src/sections.rs`, public `sample_sections(doc, ids, seed) -> Vec<Action>`.
-`cave-fixture` gains dependencies on `cave-draw` (to build `section-sketch` features) and
-`cave-survey` (already a dev-dependency; needed for LRUD per station). Pure: no clock, no OS
+New crate `crates/cave-samples` ("sample drawings for the demo caves"), public
+`sample_sections(doc, ids, seed) -> Vec<Action>`. It depends on `cave-scene` (the section outline
+and frame at each station, so walls are in exactly the frame the Cross Section panel uses, shafts
+included) and `cave-draw` (to build `section-sketch` features). It is not put in `cave-fixture`
+because `cave-scene` dev-depends on `cave-fixture`, which would make a cycle. Pure: no clock, no OS
 entropy. Randomness is a small seeded PRNG (splitmix64 or similar) inside the module, seeded from
 `seed` and the **station id** (never the label, never list position).
 
@@ -38,23 +40,25 @@ generator's tests run on them (vertical-cave guard).
 
 ### Which stations
 
-Every station that has LRUD on the shot arriving at it (the same ring source the Cross Section
-panel uses: `cave-scene::section_at` / `cave-mesh::ring_at`). A station with fewer than three
-measured directions is skipped. An `*Open` side (leftOpen, etc.) is treated as "wall far away":
-the outline is left open on that side (open stroke, not closed), which is how a caver draws it.
+Every station `cave_scene::section_stations` lists as `outlined` (three or more measured wall
+directions: LRUD ticks and splay tips, the ring the Cross Section panel shows dashed). The anchors
+of the wall are the vertices of that station's measured outline (`section_at(...).outline`), so
+the LRUD points are always among them.
 
 ### The wall
 
 Points are `[across, up]` metres in the section frame (as `cave_draw::section_sketch` expects;
 LRUD converted from the trip's unit).
 
-1. Four anchors: R at `[r, 0]`, U at `[0, u]`, L at `[-l, 0]`, D at `[0, -d]`.
-2. Between each pair of anchors, 5 to 7 points on an arc whose radius blends the two anchor
-   distances, pushed outward by a seeded bulge (0 at the anchors, up to about 30 % of the smaller
-   distance in the middle) plus a low-amplitude seeded wobble.
-3. The wall stroke goes through the anchors exactly (tested to 1 mm); the spline the feature stores
-   (`cave_draw` spline) smooths between them.
-4. One closed `wall` stroke per station (or open across an `*Open` side).
+1. Anchors: the measured outline's vertices, in angle order (for a plain LRUD station these are
+   R `[r, 0]`, U `[0, u]`, L `[-l, 0]`, D `[0, -d]`).
+2. Between each pair of anchors, 3 points along the edge pushed outward (away from the station) by
+   a seeded bulge (0 at the anchors, 8 to 22 % of the edge length in the middle) plus a small seeded
+   wobble.
+3. The wall stroke goes through the anchors exactly (tested to 1 mm); the stored spline is a fit
+   spline, so the curve passes through every point.
+4. One closed `wall` stroke per station. (Open sides, `leftOpen` etc., are not shown differently in
+   this step.)
 
 ### Character and features
 
@@ -124,9 +128,9 @@ pub fn generate_sections(g: &SectionGen) -> Vec<SheetDef>;
 pub fn best_section_scale(sections: &[SectionBox], paper: &Paper, turned: bool) -> f64;
 ```
 
-- **Cell size**: one size for every cell: the widest `l + r` and tallest `u + d` of the picked
-  sections at the shared scale, plus padding and the label line (about 0.25 in). Each section sits in
-  its cell with the station at the same place relative to the largest section's extent.
+- **Cell size**: one size for every cell: the union box of all picked sections (largest `l`, `r`,
+  `u` and `d` taken separately) at the shared scale, plus padding and the label line. Every frame has
+  the same centre (the middle of that union box), so the station sits at the same place in every cell.
 - **Grid**: as many columns and rows as fit inside the margin box above the footer band; cells
   are filled row by row in survey order; overflow starts a new sheet (`B1`, `B2`... like map tiles,
   ids from `generated_id(group, tile)`).
@@ -174,8 +178,9 @@ same drawing, so nothing extra is needed there.
 - **Pick mode**: the Sheet panel shows a narrow station checklist (survey order) on its left; a plain
   click on a station in the Map ticks or unticks it while Pick is on. The checklist is stored in the
   `sheetgen:` params, so it is part of the cave and undoable.
-- **Undo**: every change is recorded with scope `sheets` (existing). `PanelUndo` is already in the
-  Sheet panel.
+- **Undo**: every change is recorded with scope `sheets` (the engine already does this). The Sheet
+  panel has no `PanelUndo` yet: this step adds `sheets` to `Scope`, a `PanelUndo` to the panel's bar
+  and Ctrl/Cmd+Z handling in its keydown.
 - **Units**: all lengths shown go through `formatLength`; no length is typed here (scales are picks).
 - **Property registry**: frames and sheets are not cave objects in `property-defs.ts` today (map
   viewframes are edited in `ViewframeTab`); section frames follow the same path. If viewframes move
