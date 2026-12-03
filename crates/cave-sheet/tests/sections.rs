@@ -280,3 +280,21 @@ fn a_long_label_shrinks_to_fit_its_cell() {
 fn a_nan_scale_makes_no_sheets() {
     assert!(make(&boxes(3, 1.0, 1.0, 2.0, 1.0), f64::NAN).is_empty());
 }
+
+#[test]
+fn a_section_grid_sheet_has_no_corner_sheet_name() {
+    let s: Vec<SectionBox> = (0..3)
+        .map(|i| SectionBox {
+            station: format!("id{i}"),
+            label: format!("A{i}"),
+            extent: [1.0, 1.0, 1.5, 0.5],
+        })
+        .collect();
+    let sheets = make(&s, 10.0);
+    let r = render(&sheets[0], &Context::default()).unwrap();
+    assert!(
+        !r.shapes
+            .iter()
+            .any(|sh| matches!(sh, Shape::Text { s, .. } if s.starts_with("SHEET ")))
+    );
+}

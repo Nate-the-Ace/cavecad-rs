@@ -335,7 +335,11 @@ pub fn render(def: &SheetDef, ctx: &Context) -> Option<Rendered> {
             warnings.push(format!("The {} runs past the margin.", d.kind));
         }
     }
-    if let Some(a) = &def.auto {
+    // A map grid's sheets name their tile in the corner so neighbours can be matched up; a section
+    // grid has no neighbours to match, so it carries no corner name.
+    if let Some(a) = &def.auto
+        && !def.frames.iter().all(is_section)
+    {
         corner_and_matches(&mut shapes, def, a, w, h);
     }
     for f in &def.frames {
