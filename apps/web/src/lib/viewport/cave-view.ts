@@ -31,7 +31,7 @@ import { isKindHidden, ornamentFor, refreshFlipped } from '../section-glyph';
 import { drawCursor } from '../presence-draw';
 import { defaultMapOffset, drawHandles, drawStrokes, glyphCurves, hits, leaderEnd } from '../section-glyph';
 import { FIT_SPACING, distanceToCurve, distanceToPolyline, fitStroke, insideCurve, nearestPoint, refit, smooth } from '../spline';
-import { PICKUP_REACH, joinFit } from '../line-editor';
+import { PICKUP_REACH, endsOnItsStart, joinFit } from '../line-editor';
 import { looks } from '../ink';
 import { elevationColor, inkColor, readTheme, type ViewTheme } from './theme';
 import { metresPer, niceNumber, unitName, type Units } from '../units';
@@ -719,7 +719,9 @@ export class CaveView {
             const joined = joinFit(own, fit, pickup.atStart);
             this.onLineEdited(pickup.line.id, joined.pts, joined.widths);
           } else {
-            const loop = this.drawOptions.close || drawsALoop(this.drawTool); // an area fill or a stone outline is always a loop
+            // an area fill or a stone outline is always a loop, and so is a line drawn back onto its own start
+            const onScreen = line.pts.map((q) => this.project([q[0], q[1], line.z])).filter((q): q is [number, number] => !!q);
+            const loop = this.drawOptions.close || drawsALoop(this.drawTool) || endsOnItsStart(onScreen);
             const fit = fitStroke(line.pts, line.pressure ? line.widths : null, this.drawOptions.tolerancePx / px, loop, FIT_SPACING);
             if (isFillKind(this.drawTool) && fit.pts.length < 3) {
               this.onLineDrawn([], null, false); // too small to enclose anything

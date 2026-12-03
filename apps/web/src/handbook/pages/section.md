@@ -15,7 +15,7 @@ The Cross Section shows the passage cut across at one station, with its measured
 1. Open the **Station** list at the top and pick a station. Or click a station on the [Map](map).
 2. Use **Previous station** and **Next station** to step along the survey.
 3. Look at the shaded area with a dashed edge. It is a guide to trace against, drawn from the walls measured there.
-4. Choose a drawing tool in the ribbon and sketch the real shape on top.
+4. Choose a drawing tool in the ribbon and sketch the real shape on top. Finish the line where you started it and it closes into a loop.
 5. Click **Fit (or double middle-click)** to frame the section. Scroll to zoom, and drag to pan.
 6. Click **Undo in this cross section** if you make a mistake.
 7. The arrow at bottom right says whether the picture's top is "up" or "north". The bar at bottom left gives the scale.

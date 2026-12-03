@@ -17,7 +17,7 @@ The Profile shows one run of the cave from the side, so you can see how the pass
 3. Scroll to zoom. Drag on empty space to pan.
 4. Click **Fit band (or double middle-click)** to frame the whole run.
 5. Click a station's triangle to pick it. The ribbon then shows that station.
-6. Choose a drawing tool in the ribbon, then draw with a pen or the mouse. A stroke becomes a smooth curve.
+6. Choose a drawing tool in the ribbon, then draw with a pen or the mouse. A stroke becomes a smooth curve. Finish where you started and it closes into a loop.
 7. Click **Undo in the profile** if you make a mistake. Ctrl or Cmd with Z works too.
 
 ### Edit a line you drew

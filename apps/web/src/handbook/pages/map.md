@@ -45,6 +45,8 @@ Click the palette button, titled **Colour by elevation**, to colour the passage 
 
 Click **Snap** (or press F3) to snap your drawing to the ends, middles and crossings of what is already drawn.
 
+A line you finish back where you started closes into a loop by itself, with or without Snap. You don't need **Close curve** for that.
+
 ## What can go wrong
 
 | Message or symptom | What it means | Do this |
