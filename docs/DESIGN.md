@@ -813,3 +813,29 @@ Nathan: removing a page in the app should not remove it from the filesystem, onl
 Where it is kept: in the cave, so it travels with it (rooms, `.cavecad`, DXF) and merges. Each hidden page is one drawing-wide setting, key `scan-hidden:<clean path>`, value `1` (hidden) or `0` (shown again); its id is `setting:<key>`, so two people hiding the same page write to the same record, and the value is last-writer-wins. No new op, kind or field: the sync path is strict (`sync_apply`, `sync_load`, `room_id_of_native` and the `.cavecad` reader parse `Vec<cave_doc::Op>` with serde, whose enums refuse unknown variants, so one op with a new `Field` would make an older CaveCAD drop a whole batch of room edits, or refuse the cave outright), while a `Setting` with a key it does not know is just kept. A version restore leaves settings alone, so it does not change what is hidden. Code: `cave-scans` `hidden.rs` (`hidden`, `is_hidden`, `set_hidden`, with convergence and undo tests), wasm `scan_hidden` / `scan_set_hidden` (one edit in the `scans` undo scope), `engine.scanHidden` / `scanSetHidden`.
 
 In the app: `removePage` (`lib/cave-pages.svelte.ts`) only hides. `scans.svelte.ts` is the one filter: `scans.paths` keeps every page (so a project export still has them), `scans.shown` is what the panel lists and counts, `have()` is false for a hidden page (so the Map, Profile, Cross Section and the phone's map do not draw it), `select` refuses one, a hidden page on show or picked in a view is let go of, and "N pages are only on this computer" leaves hidden pages out. The list is re-read whenever the cave changes (an undo, another device's edit). The pure helpers are `isHiddenPage` / `shownPages` in `lib/scan-tree.ts` (`tests/scantree.check.ts`). Links, matches, outlines and looks are untouched, so **Show** brings a page back as it was. A quiet **Hidden (N)** list at the bottom of the panel shows the hidden pages with a **Show** button each, only when there are some; adding a page again at a hidden path (the same file, or the same folder picked again) shows it again, but reading a folder (a cave's own `scans/`, the desktop app's remembered folder) does not. The server's `DELETE …/scans?path=` route and its tests stay, but the web app no longer calls it. Open: with nothing deleted, a local cave's 500 MB of pages in the browser can only grow (the messages no longer tell people to remove pages).
+
+## 2026-12-03: Section grid sheets
+
+- A viewframe can show a station's cross section (`Viewframe.shows = "section:<station id>"`; its
+  `center` is then `[across, up]` metres in the section plane). An old sheet without the field reads as
+  a map frame. A section grid is ordinary sheets of such frames made by
+  `cave_sheet::sheetset::generate_sections`: one cell size (the union of every picked section's reach)
+  and one scale for every cell, row by row in survey order, more sheets when they do not fit, title
+  block on the first, a scale bar on each, no north arrow and no corner sheet name (nothing to match up).
+  Best fit is the most detailed scale of the display unit's kind that leaves three columns with the
+  sheet's real title block. The grid's settings (all sketched / by trip / picked station ids, scale,
+  paper, hidden cell extras) are kept under `sheetgen:<group>`, so Regenerate repeats it and
+  hand-edited sheets are kept.
+- Section grid tab (contextual, while a grid's sheet is chosen): Sections, Scale, Paper, Cell (label,
+  station mark, LRUD ticks, border), Grid (Regenerate, Done/Escape). Pick shows a station checklist in
+  the Sheet panel; a map click on a station ticks it. A section cell cannot be panned or zoomed from
+  inside (that would break the shared scale). The Sheet panel now has its own Undo/Redo (scope `sheets`).
+- Demo Pitfall opens with sample cross-section sketches (`cave-samples`, seeded from station ids):
+  curvy walls through the measured outline, ledges, water with a flowline, breakdown, sediment and
+  formations. They are ordinary sketches (erasable); one Undo in the Cross Section panel removes them.
+- Checked in the browser on Pitfall: grid of 68 sketched stations over 6 sheets at best fit 1" = 20 ft,
+  scale override, cell toggles, Pick checklist, Sheet panel undo, grid kept across a reload. Not
+  checked: a map click while picking (synthetic clicks did not pick stations in the test browser even
+  outside the grid), PNG/Print output, Plumbline Pit in the browser (covered by Rust tests).
+- Not done: per-row cell heights or packing cells by each section's own size (one tall canyon makes
+  every cell tall, leaving most cells mostly empty), dragging one cell, sections inset on a map sheet.
