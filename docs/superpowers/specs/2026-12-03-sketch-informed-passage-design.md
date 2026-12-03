@@ -66,9 +66,11 @@ for its own output. `Full` and `Nearest` keep that rule unchanged.
 ### Check against measurements
 
 Each LRUD tick and splay tip at a sketched station is compared with the drawn wall (distance from
-the point to the closed polyline, in the section plane). If one lies more than
+the point to the closed polyline, in the ring's plane). If one lies more than
 `max(0.5 m, 25 % of its distance from the station)` off the wall, a note is added, for example
-`A12: drawn wall misses the measured right wall by 1.4 m`. The sketch is still used.
+`A12: the drawn wall misses a measured wall point by 1.4 m`. The sketch is still used. Junction
+stations are not checked: their rings stand along each leg, so the measured points are not in the
+plane the wall was drawn in. An inferred ring (fill gaps) is not a measurement and is not checked.
 
 ### Output
 
