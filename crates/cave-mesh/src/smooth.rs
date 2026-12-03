@@ -235,14 +235,18 @@ fn to_segment(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
 }
 
 /// The largest distance by which the drawn wall misses a measured wall point, counting only misses
-/// past `max(0.5 m, 25 % of the point's distance from the station)`; `None` when none is that far.
+/// past `max(0.5 m, 25 % of the point's distance from the station)`; `None` when none is that far,
+/// or the wall has fewer than two finite points.
 pub fn worst_miss(
     at: Vec3,
     frame: &Frame,
     measured: &[RingPoint],
     wall: &SectionWall,
 ) -> Option<f64> {
-    let w = wall_local(frame, wall);
+    let w: Vec<[f64; 2]> = wall_local(frame, wall)
+        .into_iter()
+        .filter(|p| p[0].is_finite() && p[1].is_finite())
+        .collect();
     if w.len() < 2 {
         return None;
     }
@@ -369,6 +373,17 @@ pub fn leg_rings(prev: Option<&Knot>, a: &Knot, b: &Knot, next: Option<&Knot>) -
                 .collect(),
         )
     };
+    for k in [prev, Some(a), Some(b), next].into_iter().flatten() {
+        debug_assert_eq!(
+            k.ring.len(),
+            RING_POINTS,
+            "a knot ring has RING_POINTS points"
+        );
+        debug_assert!(
+            k.at.x.is_finite() && k.at.y.is_finite() && k.at.z.is_finite(),
+            "a knot is at a finite position"
+        );
+    }
     let (p0, r0) = prev.map_or_else(|| ghost(a, b), |k| (arr(k.at), k.ring.clone()));
     let (p3, r3) = next.map_or_else(|| ghost(b, a), |k| (arr(k.at), k.ring.clone()));
     let pos = [p0, arr(a.at), arr(b.at), p3];
@@ -554,6 +569,19 @@ mod tests {
         assert_eq!(worst_miss(at, &north(), &measured, &wall(1.0)), None);
         let miss = worst_miss(at, &north(), &measured, &wall(2.0)).unwrap();
         assert!((miss - 1.0).abs() < 0.01, "{miss}");
+        let nan = SectionWall {
+            points: vec![[f64::NAN, 0.0]; 8],
+            ..wall(1.0)
+        };
+        assert_eq!(
+            worst_miss(at, &north(), &measured, &nan),
+            None,
+            "a wall with no finite points says nothing"
+        );
+        let mut holey = wall(2.0);
+        holey.points.push([f64::NAN, f64::NAN]);
+        let miss = worst_miss(at, &north(), &measured, &holey).unwrap();
+        assert!((miss - 1.0).abs() < 0.01, "a stray NaN is skipped: {miss}");
     }
 
     fn knot_at(at: Vec3, dir: Vec3, ring: Vec<[f64; 2]>) -> Knot {
