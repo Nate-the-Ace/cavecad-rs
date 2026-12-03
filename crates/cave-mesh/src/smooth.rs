@@ -281,6 +281,36 @@ fn bg<const D: usize>(p: [[f64; D]; 4], k: [f64; 4], t: f64) -> [f64; D] {
     mix(b1, b2, k[1], k[2])
 }
 
+/// The slope at the middle of three values at knots `k`: the three-point (Catmull-Rom) slope,
+/// limited Fritsch-Carlson style so a curve through them never overshoots: 0 where the value turns
+/// (the two secants differ in sign, or one is flat), and never more than three times the gentler
+/// secant. It depends on these three only, so the two segments meeting at the middle agree.
+fn limited_slope(y: [f64; 3], k: [f64; 3]) -> f64 {
+    let (h0, h1) = (k[1] - k[0], k[2] - k[1]);
+    let (d0, d1) = ((y[1] - y[0]) / h0, (y[2] - y[1]) / h1);
+    let turn = d0 * d1;
+    if turn.is_nan() || turn <= 0.0 {
+        return 0.0;
+    }
+    let m = (d0 * h1 + d1 * h0) / (h0 + h1);
+    m.abs().min(3.0 * d0.abs().min(d1.abs())).copysign(d0)
+}
+
+/// Cubic Hermite between `y[1]` (knot `k[1]`) and `y[2]` (knot `k[2]`) at `t`, each end's slope
+/// from [`limited_slope`] with its neighbours: exact at the ends, C1 through them, and within
+/// `[y[1], y[2]]` wherever the four values run one way.
+fn monotone(y: [f64; 4], k: [f64; 4], t: f64) -> f64 {
+    let h = k[2] - k[1];
+    let m1 = limited_slope([y[0], y[1], y[2]], [k[0], k[1], k[2]]);
+    let m2 = limited_slope([y[1], y[2], y[3]], [k[1], k[2], k[3]]);
+    let s = (t - k[1]) / h;
+    let (s2, s3) = (s * s, s * s * s);
+    (2.0 * s3 - 3.0 * s2 + 1.0) * y[1]
+        + (s3 - 2.0 * s2 + s) * h * m1
+        + (-2.0 * s3 + 3.0 * s2) * y[2]
+        + (s3 - s2) * h * m2
+}
+
 fn arr(v: Vec3) -> [f64; 3] {
     [v.x, v.y, v.z]
 }
@@ -360,8 +390,10 @@ fn transported(c: &[Vec3], fa: &Frame, fb: &Frame) -> Vec<Frame> {
 
 /// The rings along the leg from `a` to `b` (both included), [`RING_POINTS`] world points each.
 /// `prev` is the station before `a` and `next` the one after `b` on the same run; where the run
-/// ends, a mirrored ghost stands in. Exact at `a` and `b`; smooth through them when the
-/// neighbouring legs are built with the same neighbours.
+/// ends, a mirrored ghost stands in. The centreline is a centripetal Catmull-Rom curve; each ring
+/// offset is a monotone cubic on the same knots, so a narrow crawl between two wide chambers never
+/// bulges past either end ring. Exact at `a` and `b`; smooth through them when the neighbouring
+/// legs are built with the same neighbours.
 pub fn leg_rings(prev: Option<&Knot>, a: &Knot, b: &Knot, next: Option<&Knot>) -> Vec<Vec<Vec3>> {
     let ghost = |near: &Knot, far: &Knot| -> ([f64; 3], Vec<[f64; 2]>) {
         (
@@ -417,7 +449,10 @@ pub fn leg_rings(prev: Option<&Knot>, a: &Knot, b: &Knot, next: Option<&Knot>) -
                     let o = match i {
                         0 => a.ring[j],
                         i if i == m => b.ring[j],
-                        _ => bg([r0[j], a.ring[j], b.ring[j], r3[j]], k, ts[i]),
+                        _ => {
+                            let (q, r) = ([r0[j], a.ring[j], b.ring[j], r3[j]], ts[i]);
+                            [0, 1].map(|c| monotone([q[0][c], q[1][c], q[2][c], q[3][c]], k, r))
+                        }
                     };
                     centre[i]
                         .plus(scale(frames[i].right, o[0]))
@@ -640,6 +675,34 @@ mod tests {
         assert!(
             (before - after).abs() <= 0.10 * before.abs().max(after.abs()),
             "slope jumps at the station: {before} then {after}"
+        );
+    }
+
+    #[test]
+    fn smooth_a_crawl_between_chambers_stays_between_its_end_rings() {
+        // A 20 m crawl of radius 1 between two 20 m chambers 1 m beyond each end: the steep
+        // chamber walls must not fold the crawl through its own centreline.
+        let n = Vec3::new(0.0, 1.0, 0.0);
+        let chamber_a = knot_at(Vec3::new(0.0, -1.0, 0.0), n, circle(20.0, 64));
+        let a = knot_at(Vec3::ZERO, n, circle(1.0, 64));
+        let b = knot_at(Vec3::new(0.0, 20.0, 0.0), n, circle(1.0, 64));
+        let chamber_b = knot_at(Vec3::new(0.0, 21.0, 0.0), n, circle(20.0, 64));
+        let rings = leg_rings(Some(&chamber_a), &a, &b, Some(&chamber_b));
+        for (i, r) in rings.iter().enumerate() {
+            for (j, p) in r.iter().enumerate() {
+                let (ea, eb) = (placed(&a, j), placed(&b, j));
+                for (v, va, vb) in [(p.x, ea.x, eb.x), (p.z, ea.z, eb.z)] {
+                    assert!(
+                        v >= va.min(vb) - 1e-9 && v <= va.max(vb) + 1e-9,
+                        "ring {i} point {j} leaves its stations' range: {v} not in [{va}, {vb}]"
+                    );
+                }
+            }
+        }
+        let ys: Vec<f64> = rings.iter().map(|r| r[0].y).collect();
+        assert!(
+            ys.windows(2).all(|w| w[1] > w[0]),
+            "the centreline runs forward: {ys:?}"
         );
     }
 
