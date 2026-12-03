@@ -51,6 +51,7 @@
   let walls = $state(true);
   let passage = $state(false); // the passage surface starts hidden; the Show menu turns it on
   let fillGaps = $state(true);
+  let measuredTube = $state(false);
   let projection = $state<Projection>('perspective');
   let status = $state('');
   let loaded = $state(false);
@@ -530,11 +531,12 @@
 
   /** The passage surface follows the Adjusted and colour settings. */
   function loadPassage() {
-    const buffers = engine.passageMesh(cave.adjusted, depthColor ? 'depth' : 'trip', fillGaps, wireFilter());
+    const buffers = engine.passageMesh(cave.adjusted, depthColor ? 'depth' : 'trip', fillGaps, wireFilter(), measuredTube);
     view?.setPassage(buffers);
     if (buffers.filled > 0) {
       engine.log('info', 'passage', `${buffers.filled} unmeasured station${buffers.filled === 1 ? '' : 's'} filled in from the nearest measurements (shown paler)`);
     }
+    for (const n of buffers.notes) engine.log('warn', 'passage', n);
   }
 
   // LiDAR rooms from CaveCAD Capture on this phone: each sits on its station as the view shows it (Adjusted or not).
@@ -816,6 +818,7 @@
           <label title="Show the Profile's sketches standing up along their runs in a 3D view. Seen straight from above they are edge-on, so they fade out there."><input type="checkbox" checked={cave.showSections.profileSketches} onchange={(e) => setShowSections('profileSketches', e.currentTarget.checked)} /> Profile sketches (3D)</label>
           <label title="Show the cross sections drawn at stations, next to their stations (drag one to place it)"><input type="checkbox" checked={cave.showSections.map} onchange={(e) => setShowSections('map', e.currentTarget.checked)} /> Sections</label>
           <label title="Draw a paler section through stations with no measurements"><input type="checkbox" bind:checked={fillGaps} onchange={loadPassage} /> Fill gaps</label>
+          <label title="Show the plain tube between measured wall points instead of the smooth passage shaped by the drawn cross sections"><input type="checkbox" bind:checked={measuredTube} onchange={loadPassage} /> Measured tube</label>
           <label title="Draw the aligned scanned pages under the Map (only here: the Profile and the Cross Section have their own Scans switch)"><input type="checkbox" checked={option('showScans', true)} onchange={(e) => setOption('showScans', e.currentTarget.checked)} /> Scans</label>
           {#if surfaceShown}
             <h4>Surface</h4>
