@@ -258,6 +258,161 @@ pub fn worst_miss(
         .fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.max(x))))
 }
 
+/// Spacing of the rings added between stations, metres.
+const STEP: f64 = 0.5;
+const MIN_STEPS: usize = 2;
+const MAX_STEPS: usize = 40;
+
+/// Barry-Goldman evaluation of the Catmull-Rom segment between `p[1]` and `p[2]` with knots `k`.
+fn bg<const D: usize>(p: [[f64; D]; 4], k: [f64; 4], t: f64) -> [f64; D] {
+    let mix = |a: [f64; D], b: [f64; D], ta: f64, tb: f64| -> [f64; D] {
+        let (wa, wb) = ((tb - t) / (tb - ta), (t - ta) / (tb - ta));
+        std::array::from_fn(|i| a[i] * wa + b[i] * wb)
+    };
+    let a1 = mix(p[0], p[1], k[0], k[1]);
+    let a2 = mix(p[1], p[2], k[1], k[2]);
+    let a3 = mix(p[2], p[3], k[2], k[3]);
+    let b1 = mix(a1, a2, k[0], k[2]);
+    let b2 = mix(a2, a3, k[1], k[3]);
+    mix(b1, b2, k[1], k[2])
+}
+
+fn arr(v: Vec3) -> [f64; 3] {
+    [v.x, v.y, v.z]
+}
+
+/// Centripetal knots (alpha 0.5): never loops or overshoots on uneven leg lengths.
+fn centripetal(p: [[f64; 3]; 4]) -> [f64; 4] {
+    let gap = |a: [f64; 3], b: [f64; 3]| {
+        ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2))
+            .sqrt()
+            .sqrt()
+            .max(1e-6)
+    };
+    let k1 = gap(p[0], p[1]);
+    let k2 = k1 + gap(p[1], p[2]);
+    [0.0, k1, k2, k2 + gap(p[2], p[3])]
+}
+
+/// Frames along the centreline `c`: `fa` at the start, carried by rotation-minimising (double
+/// reflection) transport, with the twist left over at the end spread evenly so the last frame is
+/// exactly `fb`.
+fn transported(c: &[Vec3], fa: &Frame, fb: &Frame) -> Vec<Frame> {
+    let m = c.len() - 1;
+    let tangent = |i: usize| -> Vec3 {
+        if i == 0 {
+            fa.forward
+        } else if i == m {
+            fb.forward
+        } else {
+            normalize(c[i + 1].minus(c[i - 1])).unwrap_or(fa.forward)
+        }
+    };
+    let mut rights = vec![fa.right];
+    for i in 0..m {
+        let r = rights[i];
+        let (t0, t1) = (tangent(i), tangent(i + 1));
+        let v1 = c[i + 1].minus(c[i]);
+        let c1 = dot(v1, v1);
+        let (rl, tl) = if c1 < 1e-18 {
+            (r, t0)
+        } else {
+            (
+                r.minus(scale(v1, 2.0 * dot(v1, r) / c1)),
+                t0.minus(scale(v1, 2.0 * dot(v1, t0) / c1)),
+            )
+        };
+        let v2 = t1.minus(tl);
+        let c2 = dot(v2, v2);
+        rights.push(if c2 < 1e-18 {
+            rl
+        } else {
+            rl.minus(scale(v2, 2.0 * dot(v2, rl) / c2))
+        });
+    }
+    let r = rights[m];
+    let twist = dot(cross(r, fb.right), fb.forward).atan2(dot(r, fb.right));
+    (0..=m)
+        .map(|i| {
+            if i == 0 {
+                return *fa;
+            }
+            if i == m {
+                return *fb;
+            }
+            let t = tangent(i);
+            let th = twist * i as f64 / m as f64;
+            let r = rights[i];
+            let turned = scale(r, th.cos()).plus(scale(cross(t, r), th.sin()));
+            let right = normalize(turned.minus(scale(t, dot(turned, t)))).unwrap_or(r);
+            Frame {
+                forward: t,
+                right,
+                up: cross(right, t),
+            }
+        })
+        .collect()
+}
+
+/// The rings along the leg from `a` to `b` (both included), [`RING_POINTS`] world points each.
+/// `prev` is the station before `a` and `next` the one after `b` on the same run; where the run
+/// ends, a mirrored ghost stands in. Exact at `a` and `b`; smooth through them when the
+/// neighbouring legs are built with the same neighbours.
+pub fn leg_rings(prev: Option<&Knot>, a: &Knot, b: &Knot, next: Option<&Knot>) -> Vec<Vec<Vec3>> {
+    let ghost = |near: &Knot, far: &Knot| -> ([f64; 3], Vec<[f64; 2]>) {
+        (
+            arr(near.at.plus(near.at.minus(far.at))),
+            near.ring
+                .iter()
+                .zip(&far.ring)
+                .map(|(n, f)| [2.0 * n[0] - f[0], 2.0 * n[1] - f[1]])
+                .collect(),
+        )
+    };
+    let (p0, r0) = prev.map_or_else(|| ghost(a, b), |k| (arr(k.at), k.ring.clone()));
+    let (p3, r3) = next.map_or_else(|| ghost(b, a), |k| (arr(k.at), k.ring.clone()));
+    let pos = [p0, arr(a.at), arr(b.at), p3];
+    let k = centripetal(pos);
+    let len = b.at.minus(a.at).norm();
+    let m = if len.is_finite() {
+        ((len / STEP).ceil() as usize).clamp(MIN_STEPS, MAX_STEPS)
+    } else {
+        MIN_STEPS
+    };
+    let ts: Vec<f64> = (0..=m)
+        .map(|i| k[1] + (k[2] - k[1]) * i as f64 / m as f64)
+        .collect();
+    let centre: Vec<Vec3> = ts
+        .iter()
+        .enumerate()
+        .map(|(i, &t)| match i {
+            0 => a.at,
+            i if i == m => b.at,
+            _ => {
+                let c = bg(pos, k, t);
+                Vec3::new(c[0], c[1], c[2])
+            }
+        })
+        .collect();
+    let frames = transported(&centre, &a.frame, &b.frame);
+    (0..=m)
+        .map(|i| {
+            (0..RING_POINTS)
+                .map(|j| {
+                    let o = match i {
+                        0 => a.ring[j],
+                        i if i == m => b.ring[j],
+                        _ => bg([r0[j], a.ring[j], b.ring[j], r3[j]], k, ts[i]),
+                    };
+                    centre[i]
+                        .plus(scale(frames[i].right, o[0]))
+                        .plus(scale(frames[i].up, o[1]))
+                })
+                .collect()
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -399,5 +554,80 @@ mod tests {
         assert_eq!(worst_miss(at, &north(), &measured, &wall(1.0)), None);
         let miss = worst_miss(at, &north(), &measured, &wall(2.0)).unwrap();
         assert!((miss - 1.0).abs() < 0.01, "{miss}");
+    }
+
+    fn knot_at(at: Vec3, dir: Vec3, ring: Vec<[f64; 2]>) -> Knot {
+        Knot {
+            at,
+            frame: frame_at(dir).unwrap(),
+            ring: resample(&ring).unwrap(),
+            drawn: false,
+        }
+    }
+
+    fn placed(k: &Knot, j: usize) -> Vec3 {
+        k.at.plus(scale(k.frame.right, k.ring[j][0]))
+            .plus(scale(k.frame.up, k.ring[j][1]))
+    }
+
+    #[test]
+    fn smooth_a_leg_starts_and_ends_exactly_on_its_station_rings() {
+        let n = Vec3::new(0.0, 1.0, 0.0);
+        let a = knot_at(Vec3::ZERO, n, square(1.0));
+        let b = knot_at(Vec3::new(0.0, 10.0, 0.0), n, circle(2.0, 12));
+        let rings = leg_rings(None, &a, &b, None);
+        assert_eq!(rings.len(), 21, "10 m at 0.5 m");
+        assert_eq!(rings[0].len(), RING_POINTS);
+        for (j, p) in rings[0].iter().enumerate() {
+            assert!(p.minus(placed(&a, j)).norm() < 1e-9);
+        }
+        for (j, p) in rings[20].iter().enumerate() {
+            assert!(p.minus(placed(&b, j)).norm() < 1e-9);
+        }
+        assert!(
+            rings
+                .iter()
+                .flatten()
+                .all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite())
+        );
+        let short = knot_at(Vec3::new(0.0, 0.3, 0.0), n, square(1.0));
+        assert_eq!(
+            leg_rings(None, &a, &short, None).len(),
+            3,
+            "at least 2 steps"
+        );
+    }
+
+    #[test]
+    fn smooth_the_surface_bends_smoothly_through_a_station() {
+        let n = Vec3::new(0.0, 1.0, 0.0);
+        let a = knot_at(Vec3::ZERO, n, square(1.0));
+        let b = knot_at(Vec3::new(0.0, 10.0, 0.0), n, square(2.0));
+        let c = knot_at(Vec3::new(0.0, 20.0, 0.0), n, square(4.0));
+        let ab = leg_rings(None, &a, &b, Some(&c));
+        let bc = leg_rings(Some(&a), &b, &c, None);
+        let m = ab.len() - 1;
+        let before = ab[m][0].z - ab[m - 1][0].z;
+        let after = bc[1][0].z - bc[0][0].z;
+        assert!(
+            (before - after).abs() <= 0.10 * before.abs().max(after.abs()),
+            "slope jumps at the station: {before} then {after}"
+        );
+    }
+
+    #[test]
+    fn smooth_a_shaft_does_not_spin() {
+        let down = Vec3::new(0.0, 0.0, -1.0);
+        let a = knot_at(Vec3::ZERO, down, square(1.0));
+        let b = knot_at(Vec3::new(0.0, 0.0, -10.0), down, square(1.5));
+        let c = knot_at(Vec3::new(0.0, 0.0, -20.0), down, square(1.0));
+        for rings in [
+            leg_rings(None, &a, &b, Some(&c)),
+            leg_rings(Some(&a), &b, &c, None),
+        ] {
+            for r in &rings {
+                assert!(r[0].y > 0.5, "point 0 stays north: {:?}", r[0]);
+            }
+        }
     }
 }

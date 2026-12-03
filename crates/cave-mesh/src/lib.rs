@@ -25,4 +25,4 @@ pub use build::{
     ColorMode, LegRings, LoftMode, Mesh, MeshInput, build, build_with_rings, cut_outline,
 };
 pub use frame::{Frame, RingPoint, frame_at, ring_at};
-pub use smooth::{Knot, RING_POINTS, SectionWall, faces, knot, resample, worst_miss};
+pub use smooth::{Knot, RING_POINTS, SectionWall, faces, knot, leg_rings, resample, worst_miss};
