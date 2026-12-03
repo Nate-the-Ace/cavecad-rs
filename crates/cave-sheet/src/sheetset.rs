@@ -570,6 +570,192 @@ pub fn generate(g: &Gen) -> Vec<SheetDef> {
         .collect()
 }
 
+/// A section to lay on a grid: the station, its label and how far its drawing reaches from the
+/// station, `[left, right, up, down]` metres (all positive).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SectionBox {
+    /// The station's id as text.
+    pub station: String,
+    /// The station's label.
+    pub label: String,
+    /// `[left, right, up, down]` metres.
+    pub extent: [f64; 4],
+}
+
+/// What to lay out as a grid of sections.
+#[derive(Clone, Debug)]
+pub struct SectionGen<'a> {
+    /// The sections, in the order they go on the paper.
+    pub sections: &'a [SectionBox],
+    /// A paper's name from [`papers`].
+    pub paper: &'a str,
+    /// The paper is turned (portrait).
+    pub turned: bool,
+    /// Feet of cave per inch of paper, shared by every cell.
+    pub feet_per_inch: f64,
+    /// The set these sheets belong to.
+    pub group: &'a str,
+    /// The words of the title block.
+    pub values: &'a Values,
+    /// Cell extras switched off on every frame (`label`, `mark`, `lrud`, `border`).
+    pub hidden: &'a [String],
+    /// A title block on the first sheet.
+    pub title: bool,
+}
+
+/// The union of every section's reach, `[left, right, up, down]` metres (at least 0.1 m each).
+fn union(sections: &[SectionBox]) -> [f64; 4] {
+    let mut u = [0.1_f64; 4];
+    for s in sections {
+        for (i, v) in u.iter_mut().enumerate() {
+            *v = v.max(s.extent[i]);
+        }
+    }
+    u
+}
+
+/// A grid cell's size in inches `(w, h)` at a scale: the union of all sections, padding and label line.
+pub fn section_cell(sections: &[SectionBox], feet_per_inch: f64) -> (f64, f64) {
+    let k = FT_PER_M / feet_per_inch;
+    let u = union(sections);
+    (
+        (u[0] + u[1]) * k + 2.0 * CELL_PAD,
+        (u[2] + u[3]) * k + 2.0 * CELL_PAD + CELL_LABEL,
+    )
+}
+
+fn section_sheet(g: &SectionGen, n: usize) -> SheetDef {
+    let mut pieces = Vec::new();
+    if g.title && n == 1 {
+        pieces.push(PieceDef {
+            kind: "title".into(),
+            frame: String::new(),
+            at: None,
+        });
+    }
+    pieces.push(PieceDef {
+        kind: "bar".into(),
+        frame: String::new(),
+        at: None,
+    });
+    let tile = format!("S{n}");
+    SheetDef {
+        id: generated_id(g.group, &tile),
+        name: format!("Sections {n}"),
+        paper: g.paper.to_string(),
+        turned: g.turned,
+        frames: Vec::new(),
+        pieces,
+        values: g.values.clone(),
+        band: true,
+        auto: Some(Auto {
+            group: g.group.to_string(),
+            tile,
+            edited: false,
+            overlap_in: 0.0,
+            matches: Vec::new(),
+        }),
+    }
+}
+
+/// How many cells fit across and down the usable box of `def`, at least one each.
+fn fit_cells(def: &SheetDef, cw: f64, ch: f64) -> Option<([f64; 4], usize, usize)> {
+    let area = default_rect(def, &effective_values(def, &BTreeMap::new()))?;
+    let cols = (((area[2] - area[0]) + CELL_GAP) / (cw + CELL_GAP))
+        .floor()
+        .max(1.0) as usize;
+    let rows = (((area[3] - area[1]) + CELL_GAP) / (ch + CELL_GAP))
+        .floor()
+        .max(1.0) as usize;
+    Some((area, cols, rows))
+}
+
+/// Sheets holding every section in one-size cells at one scale, row by row from the top left, the
+/// first with the title block, every one with a scale bar; as many sheets as the sections need.
+pub fn generate_sections(g: &SectionGen) -> Vec<SheetDef> {
+    if g.sections.is_empty() || g.feet_per_inch <= 0.0 {
+        return Vec::new();
+    }
+    let (cw, ch) = section_cell(g.sections, g.feet_per_inch);
+    let u = union(g.sections);
+    let center = [(u[1] - u[0]) / 2.0, (u[2] - u[3]) / 2.0];
+    let mut out = Vec::new();
+    let mut rest = g.sections;
+    while !rest.is_empty() {
+        let mut def = section_sheet(g, out.len() + 1);
+        let Some((area, cols, rows)) = fit_cells(&def, cw, ch) else {
+            return out;
+        };
+        let take = (cols * rows).min(rest.len());
+        for (i, s) in rest[..take].iter().enumerate() {
+            let (c, r) = ((i % cols) as f64, (i / cols) as f64);
+            let x0 = area[0] + c * (cw + CELL_GAP);
+            let top = area[3] - r * (ch + CELL_GAP);
+            def.frames.push(Viewframe {
+                id: format!("s-{}", s.station),
+                rect: [
+                    x0 + CELL_PAD,
+                    top - ch + CELL_LABEL + CELL_PAD,
+                    x0 + cw - CELL_PAD,
+                    top - CELL_PAD,
+                ],
+                center,
+                feet_per_inch: g.feet_per_inch,
+                twist: 0.0,
+                locked: false,
+                hidden: g.hidden.to_vec(),
+                clip: Vec::new(),
+                label: s.label.clone(),
+                shows: format!("section:{}", s.station),
+            });
+        }
+        rest = &rest[take..];
+        out.push(def);
+    }
+    out
+}
+
+/// The most detailed plot scale (of the metric or imperial kind) at which the sections' cells leave at
+/// least three columns on the first sheet and a cell fits its height; the coarsest of that kind if none does.
+pub fn best_section_scale(
+    sections: &[SectionBox],
+    paper: &str,
+    turned: bool,
+    metric: bool,
+    title: bool,
+) -> f64 {
+    let mut rows: Vec<f64> = crate::scales()
+        .into_iter()
+        .filter(|s| s.metric == metric)
+        .map(|s| s.feet_per_inch)
+        .collect();
+    rows.sort_by(f64::total_cmp);
+    let probe = section_sheet(
+        &SectionGen {
+            sections,
+            paper,
+            turned,
+            feet_per_inch: 1.0,
+            group: "probe",
+            values: &Values::new(),
+            hidden: &[],
+            title,
+        },
+        1,
+    );
+    for fpi in &rows {
+        let (cw, ch) = section_cell(sections, *fpi);
+        if let Some((area, cols, _)) = fit_cells(&probe, cw, ch)
+            && cols >= 3
+            && ch <= area[3] - area[1] + 1e-9
+            && cw * 3.0 + CELL_GAP * 2.0 <= area[2] - area[0] + 1e-9
+        {
+            return *fpi;
+        }
+    }
+    rows.last().copied().unwrap_or(50.0)
+}
+
 /// A change to the stored sheets.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Change {
