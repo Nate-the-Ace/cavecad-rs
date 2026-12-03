@@ -1,6 +1,7 @@
 //! Lofting the station rings into triangle strips.
 
-use crate::frame::{RingPoint, cross, frame_at, normalize, ring_at};
+use crate::frame::{RingPoint, cross, dot, frame_at, normalize, ring_at};
+use crate::smooth::{self, SectionWall};
 use cave_id::Id;
 use cave_survey::{LegKind, LegResult, Splay, StationLrud, Vec3};
 use cave_walls::{AXIS_TOLERANCE_DEG, Axes, plan_bearing, stations_axes};
@@ -44,6 +45,10 @@ pub enum LoftMode {
     /// Every measured point of both rings becomes a vertex: strips run between the union of both
     /// rings' angles, each ring read by straight interpolation between its neighbouring points.
     Full,
+    /// The drawn section wall where a station has one, else its measured ring, every ring resampled
+    /// to the same points and carried smoothly between stations (see `smooth`). Draws between
+    /// measurements on purpose.
+    Smooth,
 }
 
 /// Everything the mesh is built from. Positions may be raw or adjusted.
@@ -67,6 +72,8 @@ pub struct MeshInput<'a> {
     /// Draw a section through a station with no measurements, blended from its nearest measured
     /// neighbours and drawn paler. An inference, never a measurement, so it is optional.
     pub fill_gaps: bool,
+    /// Drawn section walls by station, used by [`LoftMode::Smooth`] only.
+    pub section_walls: &'a HashMap<Id, SectionWall>,
 }
 
 /// Flat triangle buffers: every triangle has its own three vertices and a flat normal.
@@ -84,6 +91,8 @@ pub struct Mesh {
     pub filled: usize,
     /// `(min, max)` around the stations, rings and all, or `None` when empty.
     pub bounds: Option<(Vec3, Vec3)>,
+    /// Things a caver should check, in words (a drawn wall that misses its measurements).
+    pub notes: Vec<String>,
 }
 
 impl Mesh {
@@ -541,6 +550,88 @@ pub fn build_with_rings(input: &MeshInput, sink: &mut dyn FnMut(&LegRings)) -> M
         (ring, inferred)
     };
 
+    // The next station along a run from `s`, coming from `other`: its only other ordinary leg.
+    // None at a junction or a dead end, where the run ends.
+    let run_neighbour = |s: Id, other: Id| -> Option<Id> {
+        if branches(s) {
+            return None;
+        }
+        let mut ways = legs_at
+            .get(&s)?
+            .iter()
+            .filter(|l| l.kind == LegKind::New)
+            .map(|l| if l.from == s { l.to } else { l.from })
+            .filter(|&n| n != other && n != s);
+        let n = ways.next()?;
+        ways.all(|m| m == n).then_some(n)
+    };
+    // The direction `s`'s ring faces on its leg toward `other`: its own passage direction, or at a
+    // junction that leg's (the same rule the leg loop uses).
+    let dir_toward = |s: Id, other: Id| -> Option<Vec3> {
+        let leg_dir = || {
+            let l = legs_at
+                .get(&s)?
+                .iter()
+                .find(|l| l.kind == LegKind::New && (l.from == other || l.to == other))?;
+            normalize(
+                input
+                    .stations
+                    .get(&l.to)?
+                    .minus(*input.stations.get(&l.from)?),
+            )
+        };
+        if branches(s) {
+            leg_dir()
+        } else {
+            direction_at(
+                s,
+                legs_at.get(&s).map_or(&[][..], |v| v.as_slice()),
+                input.stations,
+                &axes,
+            )
+            .or_else(leg_dir)
+        }
+    };
+    let mut notes: Vec<String> = Vec::new();
+    let mut checked: HashSet<Id> = HashSet::new();
+    // A station's knot on a leg heading `along`: its frame turned to face along the leg, so every
+    // ring of the leg winds the same way.
+    let mut knot_of = |s: Id,
+                       at: Vec3,
+                       dir: Vec3,
+                       along: Vec3,
+                       measured: &[RingPoint],
+                       inferred: bool,
+                       notes: &mut Vec<String>|
+     -> Option<smooth::Knot> {
+        let dir = if dot(dir, along) < 0.0 {
+            Vec3::ZERO.minus(dir)
+        } else {
+            dir
+        };
+        let frame = frame_at(dir)?;
+        let junction = branches(s);
+        let wall = input
+            .section_walls
+            .get(&s)
+            .filter(|w| !junction || smooth::faces(w, dir));
+        let k = smooth::knot(at, frame, measured, wall)?;
+        // Measured points are checked against the wall in the wall's own station frame only.
+        if k.drawn
+            && !inferred
+            && !junction
+            && checked.insert(s)
+            && let Some(w) = wall
+            && let Some(miss) = smooth::worst_miss(at, &frame, measured, w)
+        {
+            notes.push(format!(
+                "{}: the drawn wall misses a measured wall point by {miss:.1} m",
+                w.label
+            ));
+        }
+        Some(k)
+    };
+
     for leg in input.legs {
         let (Some(&a), Some(&b)) = (input.stations.get(&leg.from), input.stations.get(&leg.to))
         else {
@@ -583,6 +674,40 @@ pub fn build_with_rings(input: &MeshInput, sink: &mut dyn FnMut(&LegRings)) -> M
             inferred_a: inf_a,
             inferred_b: inf_b,
         });
+        if input.loft == LoftMode::Smooth {
+            let (mut col_a, mut col_b) = (color_at(leg.from, a), color_at(leg.to, b));
+            if inf_a || inf_b {
+                (col_a, col_b) = (tint(col_a), tint(col_b));
+            }
+            let ka = knot_of(leg.from, a, dir_a, along, &ring_a, inf_a, &mut notes);
+            let kb = knot_of(leg.to, b, dir_b, along, &ring_b, inf_b, &mut notes);
+            let (Some(ka), Some(kb)) = (ka, kb) else {
+                continue;
+            };
+            let mut side = |s: Id, other: Id| -> Option<smooth::Knot> {
+                let n = run_neighbour(s, other)?;
+                let at = *input.stations.get(&n)?;
+                let dir = dir_toward(n, s)?;
+                let (ring, inferred) = ring_for(n, at, dir);
+                knot_of(n, at, dir, along, &ring, inferred, &mut notes)
+            };
+            let prev = side(leg.from, leg.to);
+            let next = side(leg.to, leg.from);
+            let rings = smooth::leg_rings(prev.as_ref(), &ka, &kb, next.as_ref());
+            let m = rings.len() - 1;
+            for (i, pair) in rings.windows(2).enumerate() {
+                let c = if 2 * i + 1 < m { col_a } else { col_b };
+                let (r0, r1) = (&pair[0], &pair[1]);
+                for j in 0..r0.len() {
+                    let k = (j + 1) % r0.len();
+                    mesh.quad([r0[j], r0[k], r1[k], r1[j]], c, c);
+                }
+            }
+            for p in rings.iter().flatten() {
+                mesh.grow(*p);
+            }
+            continue;
+        }
         if ring_a.len() >= 3 && ring_b.len() >= 3 {
             let (mut col_a, mut col_b) = (color_at(leg.from, a), color_at(leg.to, b));
             if inf_a || inf_b {
@@ -590,7 +715,8 @@ pub fn build_with_rings(input: &MeshInput, sink: &mut dyn FnMut(&LegRings)) -> M
             }
             match input.loft {
                 LoftMode::Nearest => loft(&mut mesh, &ring_a, &ring_b, col_a, col_b),
-                LoftMode::Full => loft_full(
+                // Smooth legs are drawn above and never reach here.
+                LoftMode::Full | LoftMode::Smooth => loft_full(
                     &mut mesh,
                     &envelope(&ring_a, a),
                     &envelope(&ring_b, b),
@@ -603,6 +729,7 @@ pub fn build_with_rings(input: &MeshInput, sink: &mut dyn FnMut(&LegRings)) -> M
             }
         }
     }
+    mesh.notes = notes;
     mesh.filled = filled.len();
     mesh
 }
@@ -628,6 +755,7 @@ mod tests {
             color,
             loft,
             fill_gaps,
+            section_walls: &HashMap::new(),
         })
     }
 
@@ -827,5 +955,137 @@ mod tests {
         );
         assert_eq!(plain.positions, filled.positions);
         assert_eq!(filled.filled, 0);
+    }
+
+    use crate::frame::frame_at;
+    use crate::smooth::SectionWall;
+    use cave_doc::{Field, Kind};
+
+    fn walls_mesh(json: &str, walls: &[(&str, SectionWall)]) -> Mesh {
+        let doc = cave_fixture::from_shot_list(json, ActorId(1)).unwrap();
+        let ex = extract(&doc);
+        let r = resolve(&ex.legs, &ex.fixed);
+        let stations: BTreeMap<Id, Vec3> = r.stations.iter().map(|(id, p)| (*id, p.pos)).collect();
+        let by_label = |l: &str| {
+            doc.ids_of(Kind::Station)
+                .into_iter()
+                .find(|&id| doc.entity(id).unwrap().text(Field::StationLabel) == l)
+                .unwrap()
+        };
+        let section_walls: HashMap<Id, SectionWall> = walls
+            .iter()
+            .map(|(l, w)| (by_label(l), w.clone()))
+            .collect();
+        build(&MeshInput {
+            stations: &stations,
+            legs: &r.legs,
+            splays: &ex.splays,
+            first_arrival_lruds: &ex.first_arrival_lruds,
+            start_lruds: &ex.start_lruds,
+            station_trip: &ex.station_trip,
+            color: ColorMode::Trip,
+            loft: LoftMode::Smooth,
+            fill_gaps: false,
+            section_walls: &section_walls,
+        })
+    }
+
+    fn round_wall(r: f64) -> SectionWall {
+        let f = frame_at(Vec3::new(0.0, 1.0, 0.0)).unwrap();
+        SectionWall {
+            label: "A2".into(),
+            across: f.right,
+            up: f.up,
+            points: (0..32)
+                .map(|i| {
+                    let a = std::f64::consts::TAU * i as f64 / 32.0;
+                    [r * a.cos(), r * a.sin()]
+                })
+                .collect(),
+        }
+    }
+
+    fn vertices(m: &Mesh) -> Vec<Vec3> {
+        m.positions
+            .chunks(3)
+            .map(|c| Vec3::new(c[0], c[1], c[2]))
+            .collect()
+    }
+
+    #[test]
+    fn smooth_a_plain_tube_builds_clean() {
+        let m = walls_mesh(TUBE, &[]);
+        assert!(m.triangles() > 0);
+        assert!(m.positions.iter().all(|v| v.is_finite()));
+        assert!(m.notes.is_empty());
+        assert!(
+            mesh_with(TUBE, ColorMode::Trip, LoftMode::Full, false)
+                .notes
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn smooth_a_drawn_wall_shapes_its_station_and_a_far_miss_is_noted() {
+        let at_a2 = |m: &Mesh| -> Vec<f64> {
+            vertices(m)
+                .into_iter()
+                .filter(|v| (v.y - 10.0).abs() < 1e-9)
+                .map(|v| v.minus(Vec3::new(0.0, 10.0, 0.0)).norm())
+                .collect()
+        };
+        let through = walls_mesh(TUBE, &[("A2", round_wall(1.0))]);
+        assert!(through.notes.is_empty(), "{:?}", through.notes);
+        let wide = walls_mesh(TUBE, &[("A2", round_wall(2.0))]);
+        let r = at_a2(&wide);
+        // A 32-gon of radius 2 sags up to ~0.01 m between its corners.
+        assert!(
+            !r.is_empty() && r.iter().all(|d| (d - 2.0).abs() < 0.02),
+            "ring at A2 is the drawn wall"
+        );
+        assert_eq!(wide.notes.len(), 1, "{:?}", wide.notes);
+        assert!(wide.notes[0].starts_with("A2:"));
+    }
+
+    const TEE: &str = r#"{"unit":"m","name":"t","trips":[{"name":"t","startLrud":{"left":1,"right":1,"up":1,"down":1}}],"shots":[
+        {"from":"A1","to":"A2","distance":10,"azimuth":0,"inclination":0,"left":1,"right":1,"up":1,"down":1},
+        {"from":"A2","to":"A3","distance":10,"azimuth":0,"inclination":0,"left":1,"right":1,"up":1,"down":1},
+        {"from":"A2","to":"B1","distance":10,"azimuth":90,"inclination":0,"left":1,"right":1,"up":1,"down":1}]}"#;
+
+    #[test]
+    fn smooth_a_junction_sketch_shapes_only_the_legs_it_faces() {
+        let m = walls_mesh(TEE, &[("A2", round_wall(3.0))]);
+        let a2 = Vec3::new(0.0, 10.0, 0.0);
+        let v = vertices(&m);
+        // Points in the plane y = 10 higher or lower than 1.5 m: only the north-south rings at A2
+        // can reach there (the east leg's points in that plane are its 1 m up and down ticks, and
+        // B1's ring, 10 m east, would otherwise pass on distance alone).
+        let facing = v
+            .iter()
+            .filter(|p| (p.y - 10.0).abs() < 1e-9 && p.z.abs() > 1.5)
+            .map(|p| p.minus(a2).norm())
+            .fold(0.0, f64::max);
+        assert!(facing > 2.9, "north-south legs take the wall: {facing}");
+        // The east leg's ring at A2 stands in the plane x = 0; its side points are at z = 0 (the
+        // north-south rings also touch x = 0, but only at their top and bottom, z != 0).
+        let east: Vec<f64> = v
+            .iter()
+            .filter(|p| p.x.abs() < 1e-9 && p.z.abs() < 1e-9 && (p.y - 10.0).abs() > 1e-6)
+            .map(|p| p.minus(a2).norm())
+            .collect();
+        assert!(!east.is_empty());
+        assert!(
+            east.iter().all(|d| *d > 0.5 && *d < 1.5),
+            "east leg keeps its measured ring: {east:?}"
+        );
+    }
+
+    #[test]
+    fn smooth_a_zero_length_leg_does_not_panic() {
+        let text = r#"{"unit":"m","name":"z","trips":[{"name":"z","startLrud":{"left":1,"right":1,"up":1,"down":1}}],"shots":[
+            {"from":"A1","to":"A2","distance":0,"azimuth":0,"inclination":0,"left":1,"right":1,"up":1,"down":1},
+            {"from":"A2","to":"A3","distance":10,"azimuth":0,"inclination":0,"left":1,"right":1,"up":1,"down":1}]}"#;
+        let m = walls_mesh(text, &[]);
+        assert!(m.positions.iter().all(|v| v.is_finite()));
     }
 }

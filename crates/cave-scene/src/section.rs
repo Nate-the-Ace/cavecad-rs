@@ -117,6 +117,7 @@ fn leg_rings(
             color: ColorMode::Trip,
             loft: LoftMode::Full,
             fill_gaps,
+            section_walls: &HashMap::new(),
         },
         &mut |r| out.push(r.clone()),
     );

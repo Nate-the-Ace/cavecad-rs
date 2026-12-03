@@ -5,6 +5,7 @@ use crate::solved::solve;
 use cave_doc::{Document, Field};
 pub use cave_mesh::{ColorMode, Mesh};
 use cave_mesh::{LoftMode, MeshInput, build};
+use std::collections::HashMap;
 
 /// Builds the passage mesh from the open cave (adjusted positions when asked and available).
 /// `fill_gaps` draws a paler inferred section through stations with no measurements. Shots of
@@ -42,6 +43,7 @@ pub fn passage_mesh(
         color,
         loft: LoftMode::Full,
         fill_gaps,
+        section_walls: &HashMap::new(),
     })
 }
 
