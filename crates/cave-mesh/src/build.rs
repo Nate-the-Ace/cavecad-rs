@@ -94,7 +94,8 @@ pub struct Mesh {
     pub filled: usize,
     /// `(min, max)` around the stations, rings and all, or `None` when empty.
     pub bounds: Option<(Vec3, Vec3)>,
-    /// Things a caver should check, in words (a drawn wall that misses its measurements).
+    /// Things a caver should check, in words (a drawn wall that misses its measurements, or that
+    /// could not be used).
     pub notes: Vec<String>,
 }
 
@@ -687,6 +688,7 @@ fn build_all(
     };
     let mut notes: Vec<String> = Vec::new();
     let mut checked: HashSet<Id> = HashSet::new();
+    let mut dropped: HashSet<Id> = HashSet::new();
     // A station's knot in `frame` (already faced along the leg, so every ring of the leg winds the
     // same way).
     let mut knot_of = |s: Id,
@@ -702,6 +704,17 @@ fn build_all(
             .get(&s)
             .filter(|w| !junction || smooth::faces(w, frame.forward));
         let k = smooth::knot(at, frame, measured, wall)?;
+        // A wall that makes no ring in this frame (it lies along the passage, or is degenerate)
+        // gives way to the measured walls: say so, once per station.
+        if !k.drawn
+            && let Some(w) = wall
+            && dropped.insert(s)
+        {
+            notes.push(format!(
+                "{}: the drawn wall could not be used for this passage; the measured walls are used",
+                w.label
+            ));
+        }
         // Measured points are checked against the wall in the wall's own station frame only.
         if k.drawn
             && !inferred
@@ -1239,6 +1252,32 @@ mod tests {
         assert!(drawn.triangles() > 0);
         assert_eq!(drawn.filled, 0, "the drawn wall is not an inferred section");
         assert_eq!(tinted(&drawn), 0, "no leg is drawn paler");
+    }
+
+    #[test]
+    fn smooth_a_drawn_wall_that_cannot_be_used_is_noted() {
+        // Drawn in the vertical plane along the passage (north-south): seen across the passage it
+        // has no area, so A2 falls back to its LRUD.
+        let along = SectionWall {
+            across: Vec3::new(0.0, 1.0, 0.0),
+            up: Vec3::new(0.0, 0.0, 1.0),
+            ..round_wall(2.0)
+        };
+        let (m, legs) = walls_rings(TUBE, &[("A2", along)]);
+        assert!(m.triangles() > 0);
+        assert!(
+            leg_of(&legs, "A1", "A2").2[2]
+                .as_ref()
+                .is_some_and(|k| !k.drawn)
+        );
+        assert_eq!(
+            m.notes,
+            vec![
+                "A2: the drawn wall could not be used for this passage; the measured walls are used"
+                    .to_string()
+            ],
+            "noted once, though A2 is on two legs"
+        );
     }
 
     const TEE: &str = r#"{"unit":"m","name":"t","trips":[{"name":"t","startLrud":{"left":1,"right":1,"up":1,"down":1}}],"shots":[
