@@ -319,6 +319,8 @@ export class CaveView {
           return;
         }
         if (e.pointerType !== 'touch') return;
+        // The first finger of a new touch: no other finger is on the glass, whatever was remembered.
+        if (e.isPrimary) this.dropStaleFingers(e.pointerId);
         if (!this.guard.touchDown(e)) {
           this.onPalm(this.guard.lastRejected);
           // A palm or a fist: keep it from the orbit controls too.
@@ -719,6 +721,38 @@ export class CaveView {
       this.orbitFingers.add(id);
       down({ pointerId: id, pointerType: 'touch', pageX: at.x, pageY: at.y, clientX: at.x, clientY: at.y, button: 0, buttons: 1 });
     }
+  }
+
+  /**
+   * A first finger landed (`isPrimary`: no other finger is touching), yet fingers are still remembered, here or in the
+   * orbit controls: their lift never arrived (a phone can lose it, for one when the app is sent away mid-touch). Left
+   * there, every new finger would count as a second one, so nothing could be drawn and one finger would pan the map.
+   * Each is cancelled as the system would have, which every listener (these and the orbit controls) already handles.
+   */
+  private dropStaleFingers(landing: number) {
+    const orbit = (this.controls as unknown as { _pointers?: number[] })._pointers ?? [];
+    const stale = new Set([...this.fingers, ...orbit].filter((id) => id !== landing));
+    if (!stale.size) return;
+    const canvas = this.canvas;
+    // the orbit controls release their capture of the last finger; for a finger already gone that throws
+    canvas.releasePointerCapture = (id: number) => {
+      try {
+        HTMLElement.prototype.releasePointerCapture.call(canvas, id);
+      } catch {
+        /* that finger is gone already */
+      }
+    };
+    try {
+      for (const id of stale) {
+        canvas.dispatchEvent(new PointerEvent('pointercancel', { pointerId: id, pointerType: 'touch', bubbles: true }));
+      }
+    } finally {
+      delete (canvas as { releasePointerCapture?: unknown }).releasePointerCapture; // back to the browser's own
+    }
+    // whatever a cancel did not reach
+    this.fingers.clear();
+    this.fingerAt.clear();
+    this.orbitFingers.clear();
   }
 
   /** Camera position relative to the target (for tests and the view cube). */
