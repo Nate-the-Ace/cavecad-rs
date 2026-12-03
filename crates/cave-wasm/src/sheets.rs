@@ -4,7 +4,7 @@
 use crate::{DOC, record_edit};
 use cave_doc::Document;
 use cave_draw::blobs;
-use cave_sheet::sheetset::{self, Change, Context, Gen, SheetDef};
+use cave_sheet::sheetset::{self, Change, Context, Gen, SectionBox, SectionGen, SheetDef};
 use cave_sheet::tile::{self, BBox, TileInput};
 use cave_sheet::title::{self, Notebook, Values};
 use serde::{Deserialize, Serialize};
@@ -295,6 +295,148 @@ pub fn sheet_generate(params: &str) -> String {
     }
 }
 
+fn sections_kind() -> String {
+    "sections".into()
+}
+
+fn yes_flag() -> bool {
+    true
+}
+
+/// How a grid of sections is made; kept in the cave (under `sheetgen:<group>`) so Regenerate repeats it.
+#[derive(Clone, Serialize, Deserialize)]
+struct SectionGridParams {
+    #[serde(default = "sections_kind")]
+    kind: String,
+    group: String,
+    paper: String,
+    #[serde(default)]
+    turned: bool,
+    /// Feet of cave per inch; 0 for the best fit.
+    #[serde(default)]
+    feet_per_inch: f64,
+    /// Best fit picks among metric scales (the display unit is metric).
+    #[serde(default)]
+    metric: bool,
+    /// `all` (every station with a sketch), `trip` (those of one trip) or `pick`.
+    mode: String,
+    /// The trip's id for `trip`.
+    #[serde(default)]
+    trip: String,
+    /// Station ids for `pick` (ids, never labels).
+    #[serde(default)]
+    stations: Vec<String>,
+    /// Cell extras switched off: `label`, `mark`, `lrud`, `border`.
+    #[serde(default)]
+    hidden: Vec<String>,
+    #[serde(default = "yes_flag")]
+    title: bool,
+    #[serde(default)]
+    values: Values,
+}
+
+/// The sections a grid holds, in survey order, with how far each drawing reaches from its station.
+fn section_boxes(doc: &Document, p: &SectionGridParams) -> Vec<SectionBox> {
+    let f = cave_scene::ViewFilter::default();
+    cave_scene::section_stations(doc, true, false, &f)
+        .into_iter()
+        .filter(|s| match p.mode.as_str() {
+            "pick" => p.stations.contains(&s.id),
+            "trip" => {
+                s.sketches > 0
+                    && cave_scene::section_trip(doc, true, &s.id)
+                        .is_some_and(|t| t.to_string() == p.trip)
+            }
+            _ => s.sketches > 0,
+        })
+        .filter_map(|s| {
+            let sec = cave_scene::section_at(doc, true, &s.id, false, &f)?;
+            let pts = sec
+                .sketches
+                .iter()
+                .flat_map(|k| k.points.iter())
+                .chain(sec.measured.iter());
+            let mut e = [0.3_f64; 4];
+            for q in pts {
+                e[0] = e[0].max(-q[0]);
+                e[1] = e[1].max(q[0]);
+                e[2] = e[2].max(q[1]);
+                e[3] = e[3].max(-q[1]);
+            }
+            Some(SectionBox {
+                station: s.id,
+                label: s.label,
+                extent: e,
+            })
+        })
+        .collect()
+}
+
+/// Lays the chosen cross sections in a grid at one scale over as many sheets as they need and stores
+/// them (see `SectionGridParams`, JSON). Sheets a person changed by hand are kept. Returns
+/// `{sheets, sections, scale, kept, too_big}` or `error: ...`.
+#[wasm_bindgen]
+pub fn sheet_generate_sections(params: &str) -> String {
+    let r = with_doc(|doc| {
+        let mut p = serde_json::from_str::<SectionGridParams>(params).map_err(|e| e.to_string())?;
+        p.kind = sections_kind();
+        let paper = cave_sheet::papers()
+            .into_iter()
+            .find(|x| x.name == p.paper)
+            .ok_or("unknown paper")?;
+        let boxes = section_boxes(doc, &p);
+        let fpi = if p.feet_per_inch > 0.0 {
+            p.feet_per_inch
+        } else {
+            sheetset::best_section_scale(&boxes, paper.name, p.turned, p.metric, p.title)
+        };
+        let made = sheetset::generate_sections(&SectionGen {
+            sections: &boxes,
+            paper: paper.name,
+            turned: p.turned,
+            feet_per_inch: fpi,
+            group: &p.group,
+            values: &p.values,
+            hidden: &p.hidden,
+            title: p.title,
+        });
+        let (cw, ch) = sheetset::section_cell(&boxes, fpi);
+        let (pw, ph) = if p.turned {
+            (paper.h, paper.w)
+        } else {
+            (paper.w, paper.h)
+        };
+        let m = 2.0 * cave_sheet::MARGIN_INCHES;
+        let too_big = !boxes.is_empty() && (cw > pw - m || ch > ph - m);
+        let count = made.len();
+        let (changes, kept) = sheetset::merge(&all(doc), made, &p.group);
+        let mut actions = Vec::new();
+        for c in changes {
+            match c {
+                Change::Put(s) => {
+                    let text = serde_json::to_string(&s).map_err(|e| e.to_string())?;
+                    actions.extend(blobs::put(doc, &format!("{PREFIX}{}", s.id), &text));
+                }
+                Change::Remove(id) => actions.extend(blobs::remove(doc, &format!("{PREFIX}{id}"))),
+            }
+        }
+        let kept_params = serde_json::to_string(&p).map_err(|e| e.to_string())?;
+        actions.extend(blobs::put(
+            doc,
+            &format!("{GEN_PREFIX}{}", p.group),
+            &kept_params,
+        ));
+        apply(doc, actions)?;
+        Ok(
+            serde_json::json!({"sheets": count, "sections": boxes.len(), "scale": fpi, "kept": kept, "too_big": too_big}),
+        )
+    });
+    match r {
+        Ok(v) => v.to_string(),
+        Err(e) => format!("error: {e}"),
+    }
+}
+
 /// Sets the title block's words on every sheet of a group (and in the settings it regenerates from).
 /// `values` is `{field id: {text, link}}` as JSON. Returns `ok` or `error: ...`.
 #[wasm_bindgen]
@@ -322,4 +464,105 @@ pub fn sheet_set_values(group: &str, values: &str) -> String {
         }
         apply(doc, actions)
     }))
+}
+
+#[cfg(test)]
+mod section_grid_tests {
+    use super::*;
+
+    fn open_pitfall() {
+        let text = include_str!("../../cave-survey/tests/golden/PitfallCave.json");
+        let mut v: serde_json::Value = serde_json::from_str(text).unwrap();
+        v["sampleSections"] = serde_json::Value::Bool(true);
+        assert!(!crate::open_demo(&v.to_string()).starts_with("error"));
+    }
+
+    fn params(mode: &str, stations: &[&str]) -> String {
+        serde_json::json!({
+            "group": "sections-1", "paper": "ANSI B -- 17 x 11", "turned": false, "feet_per_inch": 0.0,
+            "metric": false, "mode": mode, "trip": "", "stations": stations, "hidden": [], "title": true, "values": {}
+        })
+        .to_string()
+    }
+
+    fn stored() -> Vec<SheetDef> {
+        serde_json::from_str(&sheets_list()).unwrap()
+    }
+
+    #[test]
+    fn section_grid_all_sketched_in_survey_order() {
+        open_pitfall();
+        let r: serde_json::Value =
+            serde_json::from_str(&sheet_generate_sections(&params("all", &[]))).unwrap();
+        assert!(r["sheets"].as_u64().unwrap() >= 1);
+        assert!(r["scale"].as_f64().unwrap() > 0.0);
+        let sheets = stored();
+        let frames: Vec<_> = sheets.iter().flat_map(|s| s.frames.clone()).collect();
+        assert!(frames.iter().all(|f| f.shows.starts_with("section:")));
+        let order: Vec<String> = DOC.with(|d| {
+            let doc = d.borrow();
+            cave_scene::section_stations(
+                doc.as_ref().unwrap(),
+                true,
+                false,
+                &cave_scene::ViewFilter::default(),
+            )
+            .into_iter()
+            .filter(|s| s.sketches > 0)
+            .map(|s| s.label)
+            .collect()
+        });
+        let labels: Vec<String> = frames.iter().map(|f| f.label.clone()).collect();
+        assert_eq!(labels, order);
+        assert!(crate::undo("sheets"));
+        assert!(stored().is_empty());
+        assert_eq!(sheet_gen_params("sections-1"), "null");
+    }
+
+    #[test]
+    fn section_grid_pick_keeps_survey_order() {
+        open_pitfall();
+        let list = DOC.with(|d| {
+            cave_scene::section_stations(
+                d.borrow().as_ref().unwrap(),
+                true,
+                false,
+                &cave_scene::ViewFilter::default(),
+            )
+        });
+        let (a, b) = (&list[5].id, &list[2].id);
+        sheet_generate_sections(&params("pick", &[a, b]));
+        let frames: Vec<_> = stored().into_iter().flat_map(|s| s.frames).collect();
+        assert_eq!(frames.len(), 2);
+        assert_eq!(frames[0].shows, format!("section:{}", list[2].id));
+        assert_eq!(frames[1].shows, format!("section:{}", list[5].id));
+    }
+
+    #[test]
+    fn section_grid_keeps_a_hand_edited_sheet() {
+        open_pitfall();
+        sheet_generate_sections(&params("all", &[]));
+        let mut s = stored().remove(0);
+        s.auto.as_mut().unwrap().edited = true;
+        s.frames.truncate(1);
+        assert_eq!(sheet_put(&serde_json::to_string(&s).unwrap()), "ok");
+        let r: serde_json::Value =
+            serde_json::from_str(&sheet_generate_sections(&params("all", &[]))).unwrap();
+        assert!(
+            r["kept"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|k| k == &serde_json::Value::String(s.id.clone()))
+        );
+        assert_eq!(
+            stored()
+                .into_iter()
+                .find(|x| x.id == s.id)
+                .unwrap()
+                .frames
+                .len(),
+            1
+        );
+    }
 }
