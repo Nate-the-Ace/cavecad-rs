@@ -15,7 +15,8 @@ use crate::{ViewFilter, solved::solve};
 use cave_doc::{Document, Field, Kind, Value};
 use cave_id::Id;
 use cave_mesh::{
-    ColorMode, LegRings, LoftMode, MeshInput, RingPoint, build_with_rings, cut_outline, frame_at,
+    ColorMode, Frame, LegRings, LoftMode, MeshInput, RingPoint, build_with_rings, cut_outline,
+    frame_at,
 };
 use cave_survey::Vec3;
 use serde::Serialize;
@@ -134,7 +135,7 @@ fn pick(rings: &[LegRings], station: Id) -> Option<(&LegRings, bool)> {
         .or_else(|| rings.iter().find(|r| r.from == station).map(|r| (r, false)))
 }
 
-fn label(doc: &Document, id: Id) -> String {
+pub(crate) fn label(doc: &Document, id: Id) -> String {
     doc.entity(id)
         .map(|e| e.text(Field::StationLabel))
         .unwrap_or_default()
@@ -321,6 +322,25 @@ pub fn section_frame(
     let frame = frame_at(if at_end { leg.dir_b } else { leg.dir_a })?;
     let v = |p: Vec3| [p.x, p.y, p.z];
     Some((v(frame.right), v(frame.up)))
+}
+
+/// [`section_frame`] for every station at once, from one build of the rings: the frame each
+/// station's section is drawn in.
+pub(crate) fn section_frames(doc: &Document, use_adjustment: bool) -> HashMap<Id, Frame> {
+    let rings = leg_rings(doc, use_adjustment, false, &ViewFilter::default());
+    let mut out: HashMap<Id, Frame> = HashMap::new();
+    // The same choice as `pick`: the first leg arriving at a station, else the first leaving it.
+    for r in &rings {
+        if let Some(f) = frame_at(r.dir_b) {
+            out.entry(r.to).or_insert(f);
+        }
+    }
+    for r in &rings {
+        if let Some(f) = frame_at(r.dir_a) {
+            out.entry(r.from).or_insert(f);
+        }
+    }
+    out
 }
 
 /// The section at `station` (an id as text), or `None` when it is not a station on any leg.

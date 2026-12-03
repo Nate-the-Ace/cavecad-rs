@@ -2185,7 +2185,16 @@ pub fn passage_mesh(adjusted: bool, mode: &str, fill_gaps: bool, filter: &str) -
     let mesh = DOC.with(|d| {
         d.borrow()
             .as_ref()
-            .map(|doc| cave_scene::passage_mesh(doc, adjusted, color, fill_gaps, &filter))
+            .map(|doc| {
+                cave_scene::passage_mesh(
+                    doc,
+                    adjusted,
+                    color,
+                    fill_gaps,
+                    &filter,
+                    cave_scene::LoftMode::Full,
+                )
+            })
             .unwrap_or_default()
     });
     let f32s = |v: &[f64]| v.iter().map(|x| *x as f32).collect::<Vec<f32>>();
