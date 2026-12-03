@@ -325,7 +325,8 @@ pub fn section_frame(
 }
 
 /// [`section_frame`] for every station at once, from one build of the rings: the frame each
-/// station's section is drawn in.
+/// station's section is drawn in. It matches `pick` except that a leg with no direction is
+/// skipped (the next leg at the station is used instead).
 pub(crate) fn section_frames(doc: &Document, use_adjustment: bool) -> HashMap<Id, Frame> {
     let rings = leg_rings(doc, use_adjustment, false, &ViewFilter::default());
     let mut out: HashMap<Id, Frame> = HashMap::new();

@@ -36,7 +36,7 @@ pub fn section_walls(
         let name = label(doc, station);
         if drawn.len() > 1 {
             notes.push(format!(
-                "{name}: {} closed walls are drawn on this section; the newest shapes the passage",
+                "{name}: {} closed walls are drawn on this section; the most recently drawn or edited shapes the passage",
                 drawn.len()
             ));
         }
