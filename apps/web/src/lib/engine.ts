@@ -54,6 +54,8 @@ export interface ConsoleEvent {
 export type Pt = [number, number, number];
 export interface Scene {
   stations: { id: string; label: string; at: Pt; anchor: boolean; benchmark: boolean }[];
+  /** Whether the station markers are drawn (the Show menu's Station). The stations are listed either way. */
+  station_marks: boolean;
   /** Palette types with something in this cave, and its trips: what the filter can list. */
   types: string[];
   trips: { id: string; name: string }[];

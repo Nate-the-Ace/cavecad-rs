@@ -384,11 +384,14 @@ fn draw_scene(g: &mut Geometry, doc: &Document, scene: &Scene) {
         g.tags(&[("LRUD".into(), t.side.into()), ("At".into(), label)]);
     }
     for (seq, st) in scene.stations.iter().enumerate() {
-        g.point("station", st.anchor.then_some(Ink::Accent), st.at);
-        g.tags(&[
-            ("Station".into(), st.label.clone()),
-            ("Seq".into(), seq.to_string()),
-        ]);
+        // hiding the station markers hides only the points, not their labels
+        if scene.station_marks {
+            g.point("station", st.anchor.then_some(Ink::Accent), st.at);
+            g.tags(&[
+                ("Station".into(), st.label.clone()),
+                ("Seq".into(), seq.to_string()),
+            ]);
+        }
         if !st.label.is_empty() {
             g.text(
                 "label",

@@ -2742,7 +2742,7 @@ export class CaveView {
     const zspan = Math.max(1e-6, (s.bounds?.[5] ?? 0) - zmin);
     // stations: the survey point triangle (a dot in it when fixed), over the survey line
     g.lineWidth = 1.3;
-    for (const st of s.stations) {
+    for (const st of s.station_marks === false ? [] : s.stations) {
       const p = this.project(st.at);
       if (!p || p[0] < -20 || p[1] < -20 || p[0] > this.width + 20 || p[1] > this.height + 20) continue;
       g.strokeStyle = st.benchmark ? `#${this.theme.accent.getHexString()}` : this.elevationColors ? `#${elevationColor((st.at[2] - zmin) / zspan).getHexString()}` : css.text;

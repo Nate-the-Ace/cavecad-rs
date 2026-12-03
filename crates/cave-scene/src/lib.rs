@@ -116,8 +116,12 @@ pub struct SceneLrud {
 /// Everything to draw.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Scene {
-    /// Stations in survey order.
+    /// Stations in survey order. Always all of them the trip filter leaves: labels, picking, snapping and the
+    /// framing of the view need them even when their markers are hidden (see `station_marks`).
     pub stations: Vec<StationDot>,
+    /// Whether the station markers (the survey-point triangles) are drawn: the `station` type of the filter. Hiding
+    /// them hides only the markers, never the labels, lines or loop marks that sit at stations.
+    pub station_marks: bool,
     /// Survey legs.
     pub legs: Vec<SceneLeg>,
     /// Splay rays as `[x1, y1, z1, x2, y2, z2]`.
@@ -296,6 +300,7 @@ pub fn build_seen_from(
     let mut scene = Scene {
         adjusted: adj.is_some(),
         skipped: ex.skipped.len(),
+        station_marks: filter.type_shown("station"),
         ..Scene::default()
     };
     let has_leg = |k: LegKind| r.legs.iter().any(|l| l.kind == k);
@@ -373,7 +378,6 @@ pub fn build_seen_from(
     for (id, _) in ordered
         .iter()
         .filter(|(id, _)| touched_vis.contains(*id) || !touched_any.contains(*id))
-        .filter(|_| filter.type_shown("station"))
     {
         if let Some(p) = pos(**id) {
             scene.stations.push(StationDot {
@@ -757,7 +761,19 @@ mod tests {
         );
         assert_eq!(s.splays.len(), 1);
         let s = build_filtered(&doc, false, &filter(&["centerline", "station"], &[]));
-        assert!(s.legs.is_empty() && s.stations.is_empty() && !s.walls.is_empty());
+        assert!(s.legs.is_empty() && !s.station_marks && !s.walls.is_empty());
+        assert_eq!(
+            s.stations.len(),
+            all.stations.len(),
+            "hiding the markers keeps the stations: labels, loop marks and picking hang on them"
+        );
+        assert!(all.station_marks);
+        let s = build_filtered(&doc, false, &filter(&["station"], &[]));
+        assert_eq!(
+            (s.legs.len(), s.closures.len(), s.lrud.len()),
+            (all.legs.len(), all.closures.len(), all.lrud.len()),
+            "hiding stations hides nothing else"
+        );
     }
 
     #[test]
