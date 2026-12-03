@@ -95,6 +95,7 @@ fn make(sections: &[SectionBox], fpi: f64) -> Vec<SheetDef> {
         values: &Values::new(),
         hidden: &[],
         title: true,
+        filled: &Default::default(),
     })
 }
 
@@ -169,12 +170,28 @@ fn cells_fill_row_by_row_and_spill_to_a_second_sheet() {
 fn best_fit_is_the_most_detailed_scale_that_leaves_three_columns() {
     let small = boxes(6, 1.0, 1.0, 2.0, 1.0);
     assert_eq!(
-        best_section_scale(&small, ansi_b(), false, false, true, &Values::new()),
+        best_section_scale(
+            &small,
+            ansi_b(),
+            false,
+            false,
+            true,
+            &Values::new(),
+            &Default::default()
+        ),
         10.0
     );
     let mut tall = small.clone();
     tall[0].extent = [2.0, 2.0, 40.0, 1.0];
-    let fpi = best_section_scale(&tall, ansi_b(), false, false, true, &Values::new());
+    let fpi = best_section_scale(
+        &tall,
+        ansi_b(),
+        false,
+        false,
+        true,
+        &Values::new(),
+        &Default::default(),
+    );
     assert!(fpi > 10.0, "a 41 m canyon cannot be 1\"=10'");
     let sheets = make(&tall, fpi);
     let d = &sheets[0];
@@ -211,7 +228,15 @@ fn best_fit_with_a_long_title_still_leaves_three_columns() {
         );
     }
     let s = boxes(12, 1.0, 1.0, 2.0, 1.0);
-    let fpi = best_section_scale(&s, ansi_b(), false, false, true, &values);
+    let fpi = best_section_scale(
+        &s,
+        ansi_b(),
+        false,
+        false,
+        true,
+        &values,
+        &Default::default(),
+    );
     let sheets = generate_sections(&SectionGen {
         sections: &s,
         paper: ansi_b(),
@@ -221,6 +246,7 @@ fn best_fit_with_a_long_title_still_leaves_three_columns() {
         values: &values,
         hidden: &[],
         title: true,
+        filled: &Default::default(),
     });
     let d = &sheets[0];
     assert_first_three_share_a_row(d);
@@ -247,6 +273,7 @@ fn a_section_too_tall_for_any_scale_gets_the_coarsest() {
         false,
         true,
         &Values::new(),
+        &Default::default(),
     );
     assert_eq!(fpi, 500.0);
 }
@@ -352,4 +379,90 @@ fn small_sections_pack_more_to_a_sheet_than_one_size_cells_would() {
         1,
         "30 small cells and one canyon fit one B sheet"
     );
+}
+
+#[test]
+fn a_title_block_is_as_narrow_as_its_words() {
+    use cave_sheet::{TITLE_INCHES, TITLE_MIN_INCHES, Title, title_width};
+    let short = Title {
+        name: "Pit",
+        lines: &["Sheet: 1".to_string()],
+    };
+    assert_eq!(title_width(&short), TITLE_MIN_INCHES);
+    let long_line = "x".repeat(400);
+    let long = Title {
+        name: "Pitfall Cave",
+        lines: std::slice::from_ref(&long_line),
+    };
+    assert_eq!(title_width(&long), TITLE_INCHES);
+    let mid = Title {
+        name: "Pitfall Cave",
+        lines: &["Surveyed by: A. Caver, B. Caver".to_string()],
+    };
+    let w = title_width(&mid);
+    assert!(w > TITLE_MIN_INCHES && w < TITLE_INCHES, "{w}");
+}
+
+#[test]
+fn cells_fill_the_space_beside_the_title_block_without_touching_it() {
+    // the notebook's words make the drawn title block wider and taller than the stored ones alone
+    let filled: std::collections::BTreeMap<String, String> = [
+        ("caveName", "A Rather Long Cave Name"),
+        ("surveyedBy", "A. Caver, B. Caver, C. Caver, D. Caver"),
+        ("length", "2,458 ft"),
+        ("depth", "143 ft"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v.to_string()))
+    .collect();
+    let s = boxes(200, 1.0, 1.0, 1.5, 0.5);
+    let sheets = generate_sections(&SectionGen {
+        sections: &s,
+        paper: ansi_b(),
+        turned: false,
+        feet_per_inch: 10.0,
+        group: "sections-1",
+        values: &Values::new(),
+        hidden: &[],
+        title: true,
+        filled: &filled,
+    });
+    let d = &sheets[0];
+    let band_top = default_rect(d, &effective_values(d, &filled)).unwrap()[1];
+    let r = render(
+        d,
+        &Context {
+            filled: filled.clone(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    // the title block's box is the first rectangle after the margin box that is not a cell border
+    let cells: Vec<[f64; 4]> = d.frames.iter().map(cell).collect();
+    let title = r
+        .shapes
+        .iter()
+        .skip(1)
+        .find_map(|sh| match sh {
+            Shape::Rect { a, b }
+                if !cells
+                    .iter()
+                    .any(|c| (c[0] - a[0]).abs() < 1e-9 && (c[1] - a[1]).abs() < 1e-9) =>
+            {
+                Some([a[0], a[1], b[0], b[1]])
+            }
+            _ => None,
+        })
+        .expect("no title block");
+    assert!(
+        cells.iter().any(|c| c[1] < band_top - 1e-9),
+        "no cell beside the title block"
+    );
+    for c in &cells {
+        let apart = c[2] <= title[0] + 1e-9
+            || title[2] <= c[0] + 1e-9
+            || c[3] <= title[1] + 1e-9
+            || title[3] <= c[1] + 1e-9;
+        assert!(apart, "cell {c:?} on the title block {title:?}");
+    }
 }

@@ -302,6 +302,36 @@ pub const BAR_LIFT: f64 = BAR.tick * 2.0 + TEXT.small / 2.0 + 0.02;
 /// Packs the title block, scale bar and north arrow into the band under the map: one row when they
 /// fit, more when they do not; the arrow goes to the right margin and a bar between is centred.
 pub fn furniture(width_inches: f64, wants: Wants, title_height: f64) -> Furniture {
+    furniture_sized(width_inches, wants, title_height, TITLE_INCHES)
+}
+
+/// The narrowest a title block is made, inches.
+pub const TITLE_MIN_INCHES: f64 = 2.0;
+
+/// How wide a title block needs to be for its words: the longest line plus padding, no narrower than
+/// [`TITLE_MIN_INCHES`] and no wider than [`TITLE_INCHES`] (longer lines are already wrapped to that).
+pub fn title_width(title: &Title) -> f64 {
+    let len = |s: &str, h: f64| s.trim().chars().count() as f64 * h * CHAR_WIDTH;
+    let widest = title
+        .lines
+        .iter()
+        .map(|l| len(l, TEXT.body))
+        .fold(len(title.name, TEXT.cave_name), f64::max);
+    (widest + 0.3).clamp(TITLE_MIN_INCHES, TITLE_INCHES)
+}
+
+/// [`furniture`] with a title block as narrow as its words allow.
+pub fn furniture_for(width_inches: f64, wants: Wants, title: &Title) -> Furniture {
+    furniture_sized(width_inches, wants, title_height(title), title_width(title))
+}
+
+/// [`furniture`] with a title block of a given width.
+pub fn furniture_sized(
+    width_inches: f64,
+    wants: Wants,
+    title_height: f64,
+    title_width: f64,
+) -> Furniture {
     let (gap, vgap, pad) = (0.3, 0.2, 0.4);
     let usable = width_inches - MARGIN_INCHES * 2.0;
     let mut list: Vec<Piece> = Vec::new();
@@ -314,7 +344,7 @@ pub fn furniture(width_inches: f64, wants: Wants, title_height: f64) -> Furnitur
         pin,
     };
     if wants.title {
-        list.push(piece("title", TITLE_INCHES, title_height.max(0.5), None));
+        list.push(piece("title", title_width, title_height.max(0.5), None));
     }
     if wants.bar {
         list.push(piece(
@@ -665,8 +695,7 @@ pub fn layout(
     } else {
         (paper.w, paper.h)
     };
-    let th = title_height(title);
-    let f = furniture(w, wants, th);
+    let f = furniture_for(w, wants, title);
     let m = MARGIN_INCHES;
     Sheet {
         w,
@@ -680,7 +709,7 @@ pub fn layout(
 /// The footer band for one orientation of one paper (what [`fit`] has to reserve).
 pub fn footer_for(paper: &Paper, turned: bool, wants: Wants, title: &Title) -> f64 {
     let w = if turned { paper.h } else { paper.w };
-    furniture(w, wants, title_height(title)).footer
+    furniture_for(w, wants, title).footer
 }
 
 /// Feet in a metre, for callers that hold metres.

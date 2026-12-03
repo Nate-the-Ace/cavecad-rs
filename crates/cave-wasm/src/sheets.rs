@@ -385,10 +385,13 @@ pub fn sheet_generate_sections(params: &str) -> String {
             .find(|x| x.name == p.paper)
             .ok_or("unknown paper")?;
         let boxes = section_boxes(doc, &p);
+        let filled = context(doc).filled;
         let fpi = if p.feet_per_inch > 0.0 {
             p.feet_per_inch
         } else {
-            sheetset::best_section_scale(&boxes, paper.name, p.turned, p.metric, p.title, &p.values)
+            sheetset::best_section_scale(
+                &boxes, paper.name, p.turned, p.metric, p.title, &p.values, &filled,
+            )
         };
         let made = sheetset::generate_sections(&SectionGen {
             sections: &boxes,
@@ -399,10 +402,11 @@ pub fn sheet_generate_sections(params: &str) -> String {
             values: &p.values,
             hidden: &p.hidden,
             title: p.title,
+            filled: &filled,
         });
         let too_big = made
             .first()
-            .is_some_and(|m| sheetset::section_too_big(m, &boxes, fpi));
+            .is_some_and(|m| sheetset::section_too_big(m, &boxes, fpi, &filled));
         let count = made.len();
         let (changes, kept) = sheetset::merge(&all(doc), made, &p.group);
         let mut actions = Vec::new();
