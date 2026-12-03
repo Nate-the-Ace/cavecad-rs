@@ -351,6 +351,18 @@ export class LineEditor<T extends EditableLine = EditableLine> {
 /** How close, in pixels, a press must be to the end of an open line to carry that line on. */
 export const PICKUP_REACH = 12;
 
+/**
+ * Whether a stroke (in screen pixels) ends back on its own start, as the object snap would land it there: then it is
+ * drawn as a closed loop, without needing Close curve. A stroke that never got farther from its start than three
+ * reaches is a scribble or a tap, not a loop, and stays open.
+ */
+export function endsOnItsStart(pts: Pt[], reach = scaled(PICKUP_REACH)): boolean {
+  if (pts.length < 3) return false;
+  const [x0, y0] = pts[0], [x1, y1] = pts[pts.length - 1];
+  if (Math.hypot(x1 - x0, y1 - y0) > reach) return false;
+  return pts.some(([x, y]) => Math.hypot(x - x0, y - y0) > reach * 3);
+}
+
 /** The open line of kind `kind` with an end near screen (`x`, `y`): which line, which end, where on screen. */
 export function endpointNear<T extends EditableLine>(lines: T[], kind: string, toScreen: (p: Pt) => Pt, x: number, y: number, reach = scaled(PICKUP_REACH)): { line: T; atStart: boolean; at: Pt } | null {
   let best: { line: T; atStart: boolean; at: Pt } | null = null;

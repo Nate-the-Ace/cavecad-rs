@@ -21,6 +21,8 @@ The Map shows the whole cave from above or any other side, with its passage wall
 6. Click a leg or a splay to pick it and see its details.
 7. To draw, choose a drawing tool first. Then click the TOP face of the cube and draw on the map.
 
+![Drawing on the Map: pick a line type on the Draw tab, then draw the wall through the ends of the LRUD dimensions](map-draw-wall.mp4)
+
 ### Hide a trip or a kind of drawing
 
 1. Click **Show**.
@@ -44,6 +46,8 @@ Click the palette button, titled **Colour by elevation**, to colour the passage 
 ### Point-snapping
 
 Click **Snap** (or press F3) to snap your drawing to the ends, middles and crossings of what is already drawn.
+
+A line you finish back where you started closes into a loop by itself, with or without Snap. You don't need **Close curve** for that.
 
 ## What can go wrong
 

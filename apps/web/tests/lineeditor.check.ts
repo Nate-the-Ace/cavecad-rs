@@ -1,4 +1,4 @@
-import { LineEditor, endpointNear, joinFit, linesAt, topLineAt, type EditableLine } from '../src/lib/line-editor.ts';
+import { LineEditor, endpointNear, endsOnItsStart, joinFit, linesAt, topLineAt, type EditableLine } from '../src/lib/line-editor.ts';
 let bad = 0;
 const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log('FAIL', m); } };
 let selected = '';
@@ -139,5 +139,13 @@ ok(ed.wordsAt(100, 101) === null, 'a plain line has no words to edit');
   e2.press(100, 0);
   ok(e2.takeStack().length === 0, 'picking up a fit point of the selected line offers no list');
   e2.release();
+}
+// a stroke drawn back onto its own start closes; one that stops short, or never went anywhere, stays open
+{
+  const loop: [number, number][] = [[0, 0], [60, 0], [60, 60], [0, 60], [4, 5]];
+  ok(endsOnItsStart(loop), 'a loop ending within reach of its start closes');
+  ok(!endsOnItsStart([...loop.slice(0, 4), [0, 30]]), 'a stroke ending well short of its start stays open');
+  ok(!endsOnItsStart([[0, 0], [8, 3], [5, 6], [2, 2]]), 'a scribble that never left its start stays open');
+  ok(!endsOnItsStart([[0, 0], [3, 3]]), 'two points are never a loop');
 }
 console.log(bad ? 'FAILED' : 'line editor checks ok'); process.exit(bad ? 1 : 0);

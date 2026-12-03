@@ -31,7 +31,7 @@ import { isKindHidden, ornamentFor, refreshFlipped } from '../section-glyph';
 import { drawCursor } from '../presence-draw';
 import { defaultMapOffset, drawHandles, drawStrokes, glyphCurves, hits, leaderEnd } from '../section-glyph';
 import { FIT_SPACING, distanceToCurve, distanceToPolyline, fitStroke, insideCurve, nearestPoint, refit, smooth } from '../spline';
-import { PICKUP_REACH, joinFit } from '../line-editor';
+import { PICKUP_REACH, endsOnItsStart, joinFit } from '../line-editor';
 import { looks } from '../ink';
 import { elevationColor, inkColor, readTheme, type ViewTheme } from './theme';
 import { metresPer, niceNumber, unitName, type Units } from '../units';
@@ -210,6 +210,46 @@ export class CaveView {
     this.camera.position.copy(this.controls.target).add(offset);
     this.controls.update();
     this.setSelected(id);
+  }
+  /**
+   * Centres the Map on a station by its label and says where it now is on screen (page pixels), or null. Used by the
+   * Handbook's clip recorder (lib/handbook-clip.ts) to find its way round a cave whatever the panel's size.
+   */
+  centreOnLabel(label: string): [number, number] | null {
+    const st = this.data?.stations.find((s) => s.label === label);
+    if (!st) return null;
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    this.controls.target.set(st.at[0], st.at[1], st.at[2]);
+    this.camera.position.copy(this.controls.target).add(offset);
+    this.controls.update();
+    this.requestRender();
+    return this.labelOnScreen(label);
+  }
+  /** Where a station is on screen (page pixels), by its label, or null. */
+  labelOnScreen(label: string): [number, number] | null {
+    const st = this.data?.stations.find((s) => s.label === label);
+    const p = st && this.project(st.at);
+    if (!p) return null;
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return [r.left + p[0], r.top + p[1]];
+  }
+  /** Where a station's LRUD dimensions end on screen (page pixels), by its label: one per side measured. */
+  lrudOnScreen(label: string): { side: string; at: [number, number] }[] {
+    const st = this.data?.stations.find((s) => s.label === label);
+    if (!st) return [];
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const out: { side: string; at: [number, number] }[] = [];
+    for (const t of this.data?.lrud ?? []) {
+      if (t.station !== st.id) continue;
+      const q = this.project(t.to);
+      if (q) out.push({ side: t.side, at: [r.left + q[0], r.top + q[1]] });
+    }
+    return out;
+  }
+  /** How many screen pixels a metre takes at a station, by its label, or null. */
+  labelScale(label: string): number | null {
+    const st = this.data?.stations.find((s) => s.label === label);
+    return st ? this.pixelsPerMetreAt(st.at) : null;
   }
   /** Fits a map line again at another curve detail (1 to 10), as one edit. */
   refitLine(id: string, detail: number): boolean {
@@ -692,7 +732,9 @@ export class CaveView {
             const joined = joinFit(own, fit, pickup.atStart);
             this.onLineEdited(pickup.line.id, joined.pts, joined.widths);
           } else {
-            const loop = this.drawOptions.close || drawsALoop(this.drawTool); // an area fill or a stone outline is always a loop
+            // an area fill or a stone outline is always a loop, and so is a line drawn back onto its own start
+            const onScreen = line.pts.map((q) => this.project([q[0], q[1], line.z])).filter((q): q is [number, number] => !!q);
+            const loop = this.drawOptions.close || drawsALoop(this.drawTool) || endsOnItsStart(onScreen);
             const fit = fitStroke(line.pts, line.pressure ? line.widths : null, this.drawOptions.tolerancePx / px, loop, FIT_SPACING);
             if (isFillKind(this.drawTool) && fit.pts.length < 3) {
               this.onLineDrawn([], null, false); // too small to enclose anything

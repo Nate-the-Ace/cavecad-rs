@@ -6,11 +6,12 @@ import { pageAllowed, type Capability } from '../lib/capabilities';
 
 const raw = import.meta.glob('./pages/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const shots = import.meta.glob('./shots/*.png', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const clips = import.meta.glob('./clips/*.mp4', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 
 const texts = Object.fromEntries(Object.entries(raw).map(([path, text]) => [path.replace(/^.*\/(.*)\.md$/, '$1'), text]));
 export const catalog = makeCatalog(index as Entry[], texts);
-/** A screenshot's address by file name, or null. */
-export const shotUrl = (file: string): string | null => shots[`./shots/${file}`] ?? null;
+/** A screenshot's or a clip's address by file name, or null. */
+export const shotUrl = (file: string): string | null => shots[`./shots/${file}`] ?? clips[`./clips/${file}`] ?? null;
 
 /** The Handbook as this reader sees it: pages they may not have are not in it, and `:::member` text is only in it for members. */
 export function visibleCatalog(caps: ReadonlySet<Capability>) {

@@ -50,6 +50,7 @@
   import { startRooms } from './lib/room.svelte';
   import { signedInPhase } from './lib/gates';
   import { runShot, shotPanel } from './lib/handbook-shot';
+  import { clipMode, runClip } from './lib/handbook-clip';
 
   let version = $state('loading engine…');
   let info = $state<BuildInfo | null>(null);
@@ -185,6 +186,7 @@
         if (!phone.on && !cave.hasCave && shelf.startup && !moved) shelf.open = true;
         const shot = shotPanel(); // Handbook screenshot capture (development builds only)
         if (shot) await runShot(shot);
+        else if (clipMode()) await runClip(); // Handbook clip capture (development builds only)
       } catch (e) {
         failed = String(e);
       }
@@ -287,7 +289,7 @@
   // What's new: once after an update (what this device has not seen), and on asking from the build label
   let whatsNew = $state<Change[] | null>(null);
   $effect(() => {
-    if (account.phase === 'ready') untrack(() => {
+    if (account.phase === 'ready' && !shotPanel() && !clipMode()) untrack(() => {
       const fresh = unseenChanges();
       if (fresh.length > 0) whatsNew = fresh;
     });
