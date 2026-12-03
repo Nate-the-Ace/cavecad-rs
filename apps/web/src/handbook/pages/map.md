@@ -52,7 +52,7 @@ Click **Snap** (or press F3) to snap your drawing to the ends, middles and cross
 | "Snap to the Top view to draw on the map" | You chose a drawing tool, but the view is turned | Click the TOP face of the cube, then draw |
 | "A fill needs a loop: draw all the way around the area." | A filled area was drawn without closing it | Draw all the way round and finish where you started |
 | "N hidden drawing" button in the toolbar | Some drawings hang on shots that were deleted | Put the shot back, or click the button to delete them |
-| "Fix N line" button in the toolbar | Some lines hop between passages on different levels | Click it to re-attach each line to the level it starts on |
+| A line jumps from one passage to another on a different level | It hangs on stations of both levels | Select it and press **Station swap** in the line tab: it goes back to the level it starts on |
 | "Other level" button | A line starts where two passages overlap | Click it to move the line to the other level |
 | "Drag a bigger circle: at least …" | The circle round the entrance was too small | Drag a larger circle round the entrance |
 | Nothing shows, or the Show list is crowded | Types or trips are hidden | Click **Show**, then **Show everything** |

@@ -585,7 +585,6 @@
         view.setShowLabels(!filter.hiddenTypes.includes('label'));
         view.setScene(scene, false);
         loadPassage();
-        hopped = engine.hoppedLines(cave.adjusted).length;
         hidden = engine.hiddenDrawings(cave.adjusted).length;
       });
     });
@@ -593,7 +592,6 @@
 
   let levelChoice = $state<{ id: string; other: [string, string] } | null>(null);
   let levelTimer = 0;
-  let hopped = $state(0);
   /** Drawings nothing can show because the shot they hang on was deleted. */
   let hidden = $state(0);
 
@@ -625,12 +623,6 @@
     if (r !== 'ok') engine.log('warn', 'draw', r);
     changed();
     showLevel(id);
-  }
-
-  function fixHopped() {
-    const r = engine.fixHoppedLines(cave.adjusted);
-    if (!r.startsWith('ok')) engine.log('warn', 'draw', r);
-    changed();
   }
 
   /** The trips the survey timeline is playing through (in survey order), or null when it is closed. */
@@ -867,9 +859,6 @@
       {/if}
     </div>
     <!-- The elevation-colour (palette) button is out for now; `depthColor` and `setElevationColors` are kept. -->
-    {#if hopped > 0}
-      <button title="Some lines hop between passages on different levels. Re-attach each to the level it starts on." onclick={fixHopped}>Fix {hopped} line{hopped === 1 ? '' : 's'}</button>
-    {/if}
     {#if hidden > 0}
       <button class="warn" title="Drawings that hang on survey shots that were deleted, so nothing can show them. Putting the shot back brings them back; or delete them." onclick={deleteHidden}>{hidden} hidden drawing{hidden === 1 ? '' : 's'}</button>
     {/if}
