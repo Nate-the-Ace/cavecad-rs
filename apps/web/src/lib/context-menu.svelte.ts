@@ -23,6 +23,23 @@ export function closeContextMenu() {
   contextMenu.open = false;
 }
 
+/**
+ * A right click that nothing in the app answered: the browser's own page menu (Back, Reload, Inspect…) would open,
+ * which a desktop app never shows. It is kept off everywhere except where it does something here: in a text field
+ * (Cut, Copy, Paste, spelling), on text the person has selected (Copy, Look up), or with Shift held (a way back to
+ * the browser's menu when it is wanted, e.g. to inspect the page).
+ */
+export function suppressPageMenu(e: MouseEvent) {
+  if (e.defaultPrevented || e.shiftKey) return;
+  const el = e.target instanceof Element ? e.target : null;
+  if (el?.closest('textarea, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]')) return;
+  const input = el?.closest('input');
+  if (input && !['button', 'checkbox', 'radio', 'range', 'color', 'file', 'submit', 'reset', 'image'].includes(input.type)) return;
+  const sel = typeof getSelection === 'function' ? getSelection() : null;
+  if (sel && !sel.isCollapsed && sel.toString().trim() && el && sel.containsNode(el, true)) return;
+  e.preventDefault();
+}
+
 /** How a shortcut reads on this computer: ⌘ on a Mac, Ctrl elsewhere. */
 export const shortcut = (key: string, shift = false): string => {
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);

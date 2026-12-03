@@ -23,7 +23,7 @@
   import { findFolder, reachable, revealHome } from '../lib/cavefolder.svelte';
   import { folderExistsNative, isDesktop } from '../lib/desktop';
   import { formatLength } from '../lib/units';
-  import { openContextMenu } from '../lib/context-menu.svelte';
+  import { openContextMenu, type MenuEntry } from '../lib/context-menu.svelte';
   import CaveHistory from './CaveHistory.svelte';
 
   let { embedded = false }: { embedded?: boolean } = $props();
@@ -280,23 +280,86 @@
     removing = null;
   }
 
-  /** The right-click menu on a kept cave: the same things as the buttons beside it. */
+  /** What the shelf itself can do, wherever it is right-clicked: the buttons under the list and in the footer. */
+  function shelfItems(): MenuEntry[] {
+    return [
+      { label: 'New cave…', run: () => ((shelf.open = false), (cave.newDialog = true)) },
+      ...(!embedded ? [{ label: 'Import file…', run: () => void importFile() }] : []),
+      ...(shelf.records.length ? [{ label: 'Back up all caves…', run: () => void backup() }] : []),
+    ];
+  }
+
+  /**
+   * The right-click menu on any cave in the list (kept here, on the server, or a sample): the same things as the
+   * buttons beside it. The cave is picked first, so what the menu runs acts on it.
+   */
   function rightClick(e: MouseEvent, id: string) {
     e.preventDefault();
+    e.stopPropagation();
+    const was = picked === id;
+    chosen = true;
     picked = id;
+    // the open end shown belongs to the cave picked before: name it only when it is this cave's
+    const trip = { label: was && from ? `New trip from ${from}` : 'New trip', run: () => void newTrip() };
     const rec = shelf.records.find((r) => r.id === id);
-    if (!rec) return;
+    const srv = id.startsWith('server:') ? serverCaves.list.find((c) => `server:${c.id}` === id) : undefined;
+    const smp = id.startsWith('sample:') ? DEMOS.find((d) => `sample:${d.id}` === id) : undefined;
+    let items: MenuEntry[] = [];
+    if (rec) {
+      items = [
+        { heading: rec.name },
+        { label: 'Open', run: () => void open() },
+        trip,
+        'separator',
+        { label: rec.favorite ? 'Remove from favourites' : 'Add to favourites ★', run: () => void setFavorite(id, !rec.favorite) },
+        { label: 'Download a copy…', run: () => void download(id) },
+        ...(rec.home?.path && isDesktop() ? [{ label: 'Show its folder', run: () => void reveal(rec) }] : []),
+        ...(rec.home ? [{ label: 'Find its folder…', run: () => void find(rec) }] : []),
+        ...(can('server') && rec.roomId ? [{ label: 'An earlier version…', run: () => (history = { roomId: rec.roomId ?? '', name: rec.name }) }] : []),
+        'separator',
+        { label: 'Remove…', danger: true, run: () => remove(rec) },
+      ];
+    } else if (srv) {
+      const busy = !!serverCaves.opening;
+      items = [
+        { heading: srv.name ?? (srv.role === 'owner' ? 'A cave from another device' : 'A shared cave') },
+        { label: 'Open', disabled: busy, run: () => void open() },
+        { ...trip, disabled: busy || !srv.hasKey },
+        'separator',
+        { label: starred(srv.id) ? 'Remove from favourites' : 'Add to favourites ★', run: () => void setFavoriteRoom(srv.id, !starred(srv.id)) },
+        'separator',
+        { label: srv.role === 'owner' ? 'Delete…' : 'Leave…', danger: true, run: () => remove(null, srv) },
+      ];
+    } else if (smp) {
+      items = [{ heading: smp.title.replace(/ \(.*\)$/, '') }, { label: 'Open', run: () => void open() }, trip];
+    }
+    openContextMenu(e.clientX, e.clientY, [...items, 'separator', ...shelfItems()]);
+  }
+
+  /** A right click anywhere else on the shelf: what the shelf as a whole can do. */
+  function blankClick(e: MouseEvent) {
+    if (removing) return e.preventDefault(); // a removal is being asked about: nothing else until it is answered
+    if (e.defaultPrevented || (e.target as HTMLElement).closest('input, textarea, [contenteditable]')) return;
+    e.preventDefault();
+    openContextMenu(e.clientX, e.clientY, shelfItems());
+  }
+
+  /** A trip in the picked cave's table. */
+  function tripClick(e: MouseEvent, index: number, name: string) {
+    if (!record) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openContextMenu(e.clientX, e.clientY, [{ heading: name || 'Untitled trip' }, { label: 'Open the cave at this trip', run: () => void atTrip(index) }]);
+  }
+
+  /** An open end of the picked cave. */
+  function endClick(e: MouseEvent, station: string) {
+    e.preventDefault();
+    e.stopPropagation();
     openContextMenu(e.clientX, e.clientY, [
-      { heading: rec.name },
-      { label: 'Open', run: () => void open() },
-      { label: from ? `New trip from ${from}` : 'New trip', run: () => void newTrip() },
-      'separator',
-      { label: rec.favorite ? 'Remove from favourites' : 'Add to favourites ★', run: () => void setFavorite(id, !rec.favorite) },
-      { label: 'Download a copy…', run: () => void download(id) },
-      ...(rec.home?.path && isDesktop() ? [{ label: 'Show its folder', run: () => void reveal(rec) }] : []),
-      ...(rec.home ? [{ label: 'Find its folder…', run: () => void find(rec) }] : []),
-      'separator',
-      { label: 'Remove…', danger: true, run: () => remove(rec) },
+      { heading: station },
+      { label: `New trip from ${station}`, disabled: !!serverCaves.opening, run: () => ((from = station), void newTrip()) },
+      { label: from === station ? 'Do not start here' : 'Start the next trip here', run: () => (from = from === station ? '' : station) },
     ]);
   }
 
@@ -310,10 +373,10 @@
 
 {#if embedded}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Escape cancels a removal and Enter opens, as in the window -->
-  <div class="box embedded" role="region" aria-label="Caves" tabindex="-1" onkeydown={key}>{@render body()}</div>
+  <div class="box embedded" role="region" aria-label="Caves" tabindex="-1" onkeydown={key} oncontextmenu={blankClick}>{@render body()}</div>
 {:else if shelf.open}
-  <div class="veil" role="presentation" onclick={close}>
-    <div class="box" data-tour="shelf" role="dialog" aria-modal="true" aria-label="Caves" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={key}>{@render body()}</div>
+  <div class="veil" role="presentation" onclick={close} oncontextmenu={(e) => e.preventDefault()}>
+    <div class="box" data-tour="shelf" role="dialog" aria-modal="true" aria-label="Caves" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={key} oncontextmenu={blankClick}>{@render body()}</div>
   </div>
 {/if}
 
@@ -375,7 +438,7 @@
             <div class="group" title="Caves of other members that you are a guest of">Shared with you</div>
             {#each remoteShared as c (c.id)}
               <div class="caverow" role="none">
-                <button class="cave" class:sel={picked === `server:${c.id}`} role="option" aria-selected={picked === `server:${c.id}`} onclick={() => pick(`server:${c.id}`)} ondblclick={open}>
+                <button class="cave" class:sel={picked === `server:${c.id}`} role="option" aria-selected={picked === `server:${c.id}`} onclick={() => pick(`server:${c.id}`)} ondblclick={open} oncontextmenu={(e) => rightClick(e, `server:${c.id}`)}>
                 <span class="name">{c.name ?? 'A shared cave'}</span>
                 <span class="sub">{serverCaves.opening === c.id ? 'fetching…' : whose(c)}</span>
                 </button>
@@ -387,7 +450,7 @@
             <div class="group" title="Caves you keep on the CaveCAD server that this computer does not have yet">On your other devices</div>
             {#each remoteMine as c (c.id)}
               <div class="caverow" role="none">
-                <button class="cave" class:sel={picked === `server:${c.id}`} role="option" aria-selected={picked === `server:${c.id}`} onclick={() => pick(`server:${c.id}`)} ondblclick={open}>
+                <button class="cave" class:sel={picked === `server:${c.id}`} role="option" aria-selected={picked === `server:${c.id}`} onclick={() => pick(`server:${c.id}`)} ondblclick={open} oncontextmenu={(e) => rightClick(e, `server:${c.id}`)}>
                 <span class="name">{#if starred(c.id)}<Star size={12} fill="currentColor" />{/if} {c.name ?? 'A cave from another device'}</span>
                 <span class="sub">{serverCaves.opening === c.id ? 'fetching…' : !c.hasKey ? 'still coming over' : c.summary && !c.summary.empty ? `${c.summary.trips.length} trip${c.summary.trips.length === 1 ? '' : 's'} · ${length(c.summary.length_m)}` : 'on the server'}</span>
                 </button>
@@ -398,7 +461,7 @@
           <div class="group">Samples</div>
           {#each DEMOS as d}
             <div class="caverow" role="none">
-              <button class="cave" class:sel={picked === `sample:${d.id}`} onclick={() => pick(`sample:${d.id}`)} ondblclick={open}>
+              <button class="cave" class:sel={picked === `sample:${d.id}`} onclick={() => pick(`sample:${d.id}`)} ondblclick={open} oncontextmenu={(e) => rightClick(e, `sample:${d.id}`)}>
               <span class="name">{d.title.replace(/ \(.*\)$/, '')}</span>
               <span class="sub">sample cave</span>
               </button>
@@ -471,7 +534,7 @@
             <div class="ends">
               <span class="lead">Open ends</span>
               {#each summary.ends as e}
-                <button class="chip" class:on={from === e.station} title="Start the next trip here" onclick={() => (from = from === e.station ? '' : e.station)}>{e.station}</button>
+                <button class="chip" class:on={from === e.station} title="Start the next trip here" onclick={() => (from = from === e.station ? '' : e.station)} oncontextmenu={(ev) => endClick(ev, e.station)}>{e.station}</button>
               {/each}
             </div>
           {/if}
@@ -480,7 +543,7 @@
               <thead><tr><th>Trip</th><th>Date</th><th>Decl</th><th>Team</th><th>Shots</th><th>From</th><th>To</th><th>Ends at</th></tr></thead>
               <tbody>
                 {#each summary.trips as t}
-                  <tr ondblclick={() => atTrip(t.index)} title="Double-click to open the cave at this trip">
+                  <tr ondblclick={() => atTrip(t.index)} oncontextmenu={(e) => tripClick(e, t.index, t.name)} title="Double-click to open the cave at this trip">
                     <td>{t.name || 'Untitled trip'}</td><td>{t.date}</td><td class:grey={t.declination === null}>{t.declination === null ? '—' : `${t.declination > 0 ? '+' : ''}${t.declination}°`}</td><td>{t.team}</td><td class="num">{t.shots}</td><td>{t.start || '—'}</td><td>{t.end || '—'}</td><td>{t.ends.join(', ') || '—'}</td>
                   </tr>
                 {/each}

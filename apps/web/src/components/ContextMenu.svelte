@@ -2,7 +2,7 @@
   // The right-click menu (see lib/context-menu.svelte.ts): whatever list was opened, at the pointer, kept on
   // screen. Arrow keys move through it, Enter runs, Escape or a press outside closes it.
   import { tick } from 'svelte';
-  import { closeContextMenu, contextMenu, type MenuEntry } from '../lib/context-menu.svelte';
+  import { closeContextMenu, contextMenu, suppressPageMenu, type MenuEntry } from '../lib/context-menu.svelte';
 
   let box = $state<HTMLDivElement>();
   let w = $state(0);
@@ -39,7 +39,8 @@
   }
 </script>
 
-<svelte:window onkeydown={keys} onresize={closeContextMenu} />
+<!-- this menu is the app's only right-click menu: a right click nothing answered gets no browser page menu either -->
+<svelte:window onkeydown={keys} onresize={closeContextMenu} oncontextmenu={suppressPageMenu} />
 
 {#if contextMenu.open}
   <div class="veil" role="presentation" onpointerdown={closeContextMenu} oncontextmenu={(e) => { e.preventDefault(); closeContextMenu(); }}></div>
