@@ -7,7 +7,7 @@ use cave_id::Id;
 use cave_mesh::{ColorMode, LoftMode, Mesh, MeshInput, build};
 use cave_survey::{Vec3, extract, resolve};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 const FEET: f64 = 0.3048;
 
@@ -26,6 +26,7 @@ fn mesh_of(text: &str, color: ColorMode) -> Mesh {
         color,
         loft: LoftMode::Nearest,
         fill_gaps: false,
+        section_walls: &HashMap::new(),
     })
 }
 

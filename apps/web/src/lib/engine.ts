@@ -329,6 +329,8 @@ export interface PassageBuffers {
   colors: Float32Array;
   /** Unmeasured stations given an inferred (paler) section. */
   filled: number;
+  /** Things to check about the drawn section walls that shape the passage. */
+  notes: string[];
 }
 /** How one type looks (colour role, weight, linetype); the one table the viewer and the DXF export share. */
 export interface TypeStyle {
@@ -984,9 +986,9 @@ const rawEngine = {
   profileAxes: (run: string, adjusted: boolean): BandAxis[] | null => JSON.parse(profile_axes(run, adjusted)),
   /** Adds a stroke drawn on a run's band; every edit goes through the document's one edit path. */
   addSketch: (run: string, kind: string, points: [number, number][], widths: number[] | null, closed: boolean, adjusted: boolean, text = '', style = ''): string => add_profile_sketch(run, kind, JSON.stringify(points), widths ? JSON.stringify(widths) : '', closed, adjusted, text, style),
-  passageMesh: (adjusted: boolean, mode: 'trip' | 'depth', fillGaps: boolean, filter = '{}'): PassageBuffers => {
-    const m = passage_mesh(adjusted, mode, fillGaps, filter);
-    const out = { positions: m.positions, normals: m.normals, colors: m.colors, filled: m.filled };
+  passageMesh: (adjusted: boolean, mode: 'trip' | 'depth', fillGaps: boolean, filter = '{}', measured = false): PassageBuffers => {
+    const m = passage_mesh(adjusted, mode, fillGaps, filter, measured);
+    const out = { positions: m.positions, normals: m.normals, colors: m.colors, filled: m.filled, notes: JSON.parse(m.notes) as string[] };
     m.free();
     return out;
   },

@@ -252,6 +252,9 @@ export class CaveView {
   /** How each type looks; set once from the engine's palette. */
   private palette = new Map<string, TypeStyle>();
   private passage: THREE.Mesh | null = null;
+  /** The passage seen from above, for the plan overlays (depth shading, the wall glow) that walk every triangle on the 2D
+   *  canvas each frame: the light measured tube, never the dense smooth surface (which would take seconds a frame). */
+  private footprint: THREE.BufferAttribute | null = null;
   private showPassage = false;
   private readonly headlamp = new THREE.DirectionalLight(0xffffff, 2.2);
   /** Called after every render so the view cube can follow the camera. */
@@ -1251,7 +1254,11 @@ export class CaveView {
   }
 
   /** Shows the passage surface (or clears it with `null`). The buffers are flat triangles. */
-  setPassage(buffers: PassageBuffers | null) {
+  /** Shows the passage surface. `footprint` is a light version of it (the measured tube) for the plan overlays; without
+   *  one they use the surface itself. */
+  setPassage(buffers: PassageBuffers | null, footprint?: PassageBuffers | null) {
+    const plan = footprint ?? buffers;
+    this.footprint = plan && plan.positions.length > 0 ? new THREE.BufferAttribute(plan.positions, 3) : null;
     if (this.passage) {
       this.scene.remove(this.passage);
       this.passage.geometry.dispose();
@@ -2236,7 +2243,7 @@ export class CaveView {
   private drawDepthShade(g: CanvasRenderingContext2D) {
     const up = Math.abs(this.cameraOffset.clone().normalize().z);
     const strength = Math.min(1, Math.max(0, (up - 0.8) / 0.15));
-    const pos = this.passage?.geometry.getAttribute('position');
+    const pos = this.passage ? this.footprint : null;
     if (strength <= 0 || !pos || pos.count < 3) return;
     const v = new THREE.Vector3();
     let lo = Infinity;
@@ -2338,7 +2345,7 @@ export class CaveView {
     }
     // the passage surface, so the glow stays out of it (every triangle turned the same way so none cancels another)
     const inside: [number, number][][] = [];
-    const pos = this.passage?.geometry.getAttribute('position');
+    const pos = this.passage ? this.footprint : null;
     if (pos) {
       const v = new THREE.Vector3();
       const pt = (i: number): [number, number] => {

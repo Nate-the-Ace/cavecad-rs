@@ -89,6 +89,11 @@ impl Entity {
         }
     }
 
+    /// Stamp of the edit that last set the field, or `None` if it was never set.
+    pub fn stamp(&self, f: Field) -> Option<Stamp> {
+        self.fields.get(&f).map(|l| l.stamp)
+    }
+
     /// Tag-map field (empty if unset).
     pub fn map(&self, f: Field) -> std::collections::BTreeMap<String, String> {
         match self.get(f) {

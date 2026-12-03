@@ -59,6 +59,7 @@ fn every_view_of_an_empty_cave_answers_with_nothing() {
             ColorMode::Trip,
             true,
             &ViewFilter::default(),
+            cave_scene::LoftMode::Smooth,
         );
         assert_eq!(mesh.positions.len(), 0);
     }

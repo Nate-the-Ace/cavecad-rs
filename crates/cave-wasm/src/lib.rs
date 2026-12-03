@@ -2143,6 +2143,7 @@ pub struct PassageMesh {
     normals: Vec<f32>,
     colors: Vec<f32>,
     filled: usize,
+    notes: Vec<String>,
 }
 
 #[wasm_bindgen]
@@ -2170,22 +2171,40 @@ impl PassageMesh {
     pub fn filled(&self) -> usize {
         self.filled
     }
+
+    /// Things to check about the drawn walls, as a JSON list of sentences.
+    #[wasm_bindgen(getter)]
+    pub fn notes(&self) -> String {
+        serde_json::to_string(&self.notes).unwrap_or_else(|_| "[]".into())
+    }
 }
 
 /// Builds the open cave's passage mesh. `mode` is `depth` or `trip`; `fill_gaps` draws a paler
-/// inferred section through stations with no measurements.
+/// inferred section through stations with no measurements; `measured` draws the plain measured
+/// tube instead of the smooth passage shaped by the drawn section walls.
 #[wasm_bindgen]
-pub fn passage_mesh(adjusted: bool, mode: &str, fill_gaps: bool, filter: &str) -> PassageMesh {
+pub fn passage_mesh(
+    adjusted: bool,
+    mode: &str,
+    fill_gaps: bool,
+    filter: &str,
+    measured: bool,
+) -> PassageMesh {
     let filter = parse_filter(filter);
     let color = if mode == "depth" {
         cave_scene::ColorMode::Depth
     } else {
         cave_scene::ColorMode::Trip
     };
+    let loft = if measured {
+        cave_scene::LoftMode::Full
+    } else {
+        cave_scene::LoftMode::Smooth
+    };
     let mesh = DOC.with(|d| {
         d.borrow()
             .as_ref()
-            .map(|doc| cave_scene::passage_mesh(doc, adjusted, color, fill_gaps, &filter))
+            .map(|doc| cave_scene::passage_mesh(doc, adjusted, color, fill_gaps, &filter, loft))
             .unwrap_or_default()
     });
     let f32s = |v: &[f64]| v.iter().map(|x| *x as f32).collect::<Vec<f32>>();
@@ -2194,6 +2213,7 @@ pub fn passage_mesh(adjusted: bool, mode: &str, fill_gaps: bool, filter: &str) -
         normals: f32s(&mesh.normals),
         colors: f32s(&mesh.colors),
         filled: mesh.filled,
+        notes: mesh.notes,
     }
 }
 

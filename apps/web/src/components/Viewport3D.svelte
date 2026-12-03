@@ -34,6 +34,7 @@
   import { room as caveRoom } from '../lib/room.svelte';
   import { parseScanRef, piecePath, scanRefId } from '../lib/scan-ref';
   import { locateEntrance, entrancePick, pickEntrance, pickUndoable, surface, undoEntrancePick } from '../lib/surface.svelte';
+  import { passageLog } from '../lib/passage-log';
   import { terrainSampler } from '../lib/terrain';
   import { formatLength, unitName } from '../lib/units';
 
@@ -51,6 +52,7 @@
   let walls = $state(true);
   let passage = $state(false); // the passage surface starts hidden; the Show menu turns it on
   let fillGaps = $state(true);
+  let measuredTube = $state(false);
   let projection = $state<Projection>('perspective');
   let status = $state('');
   let loaded = $state(false);
@@ -516,6 +518,8 @@
     untrack(() => void refreshCavePages());
   });
 
+  // The passage is rebuilt on every edit: its notes reach the log only when they change.
+  const passageNotes = passageLog(engine.log);
   // A cave opened from a file replaces the one on screen.
   let seenOpen = 0;
   $effect(() => {
@@ -524,17 +528,19 @@
       if (n === seenOpen) return;
       seenOpen = n;
       status = '';
+      // a new cave's passage notes are logged afresh
+      passageNotes.reset();
       show();
     });
   });
 
   /** The passage surface follows the Adjusted and colour settings. */
   function loadPassage() {
-    const buffers = engine.passageMesh(cave.adjusted, depthColor ? 'depth' : 'trip', fillGaps, wireFilter());
-    view?.setPassage(buffers);
-    if (buffers.filled > 0) {
-      engine.log('info', 'passage', `${buffers.filled} unmeasured station${buffers.filled === 1 ? '' : 's'} filled in from the nearest measurements (shown paler)`);
-    }
+    const buffers = engine.passageMesh(cave.adjusted, depthColor ? 'depth' : 'trip', fillGaps, wireFilter(), measuredTube);
+    // The plan overlays walk every triangle each frame: they get the light measured tube, not the dense smooth surface.
+    const footprint = measuredTube ? buffers : engine.passageMesh(cave.adjusted, depthColor ? 'depth' : 'trip', fillGaps, wireFilter(), true);
+    view?.setPassage(buffers, footprint);
+    passageNotes.report(buffers);
   }
 
   // LiDAR rooms from CaveCAD Capture on this phone: each sits on its station as the view shows it (Adjusted or not).
@@ -816,6 +822,7 @@
           <label title="Show the Profile's sketches standing up along their runs in a 3D view. Seen straight from above they are edge-on, so they fade out there."><input type="checkbox" checked={cave.showSections.profileSketches} onchange={(e) => setShowSections('profileSketches', e.currentTarget.checked)} /> Profile sketches (3D)</label>
           <label title="Show the cross sections drawn at stations, next to their stations (drag one to place it)"><input type="checkbox" checked={cave.showSections.map} onchange={(e) => setShowSections('map', e.currentTarget.checked)} /> Sections</label>
           <label title="Draw a paler section through stations with no measurements"><input type="checkbox" bind:checked={fillGaps} onchange={loadPassage} /> Fill gaps</label>
+          <label title="Show the plain tube between measured wall points instead of the smooth passage shaped by the drawn cross sections"><input type="checkbox" bind:checked={measuredTube} onchange={loadPassage} /> Measured tube</label>
           <label title="Draw the aligned scanned pages under the Map (only here: the Profile and the Cross Section have their own Scans switch)"><input type="checkbox" checked={option('showScans', true)} onchange={(e) => setOption('showScans', e.currentTarget.checked)} /> Scans</label>
           {#if surfaceShown}
             <h4>Surface</h4>

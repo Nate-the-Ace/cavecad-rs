@@ -14,6 +14,7 @@ mod section;
 mod solved;
 mod stations;
 mod under;
+mod walls3d;
 
 pub use detail::{NoteField, ShotDetail, StationDetail, WallsOut, shot_detail, station_detail};
 pub use filter::{TripInfo, ViewFilter};
@@ -21,7 +22,7 @@ pub use hidden::hidden_drawings;
 pub use maplines::{
     LineLevel, PlacedLine, hopped_lines, line_level, map_frames, map_lines_3d, placed_line,
 };
-pub use mesh::{ColorMode, Mesh, passage_mesh};
+pub use mesh::{ColorMode, LoftMode, Mesh, passage_mesh};
 pub use profile::{
     BandAxis, BandSection, ProfileScene, RunInfo, Sketch3d, profile_axes, profile_frames,
     profile_scene, profile_sketches_3d, runs,
@@ -34,6 +35,7 @@ pub use stations::{
     KINDS as STATION_KINDS, LoopMark, Note, StationRow, compare_natural, says_closed, station_rows,
 };
 pub use under::Shading;
+pub use walls3d::section_walls;
 
 use cave_doc::{Document, Field, Kind};
 use cave_id::Id;
