@@ -537,7 +537,9 @@
   /** The passage surface follows the Adjusted and colour settings. */
   function loadPassage() {
     const buffers = engine.passageMesh(cave.adjusted, depthColor ? 'depth' : 'trip', fillGaps, wireFilter(), measuredTube);
-    view?.setPassage(buffers);
+    // The plan overlays walk every triangle each frame: they get the light measured tube, not the dense smooth surface.
+    const footprint = measuredTube ? buffers : engine.passageMesh(cave.adjusted, depthColor ? 'depth' : 'trip', fillGaps, wireFilter(), true);
+    view?.setPassage(buffers, footprint);
     passageNotes.report(buffers);
   }
 
