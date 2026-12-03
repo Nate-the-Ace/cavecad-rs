@@ -491,3 +491,29 @@ fn new_sheets_skip_the_numbers_of_kept_sheets() {
     assert_eq!(sheets[1].name, "Sections 3");
     assert_eq!(sheets[1].id, generated_id("sections-1", "S3"));
 }
+
+#[test]
+fn a_long_station_label_fits_inside_its_cell() {
+    let mut s = boxes(3, 0.3, 0.3, 0.5, 0.2);
+    s[1].label = "UPPERWESTMAZEJUNCTION".into();
+    let sheets = make(&s, 20.0);
+    let d = &sheets[0];
+    let r = render(d, &Context::default()).unwrap();
+    for f in &d.frames {
+        let c = cell(f);
+        let (at, h) = r
+            .shapes
+            .iter()
+            .find_map(|sh| match sh {
+                Shape::Text { at, h, s } if *s == f.label => Some((*at, *h)),
+                _ => None,
+            })
+            .expect("no label");
+        let len = f.label.chars().count() as f64 * h * cave_sheet::CHAR_WIDTH;
+        assert!(
+            at[0] >= c[0] - 1e-9 && at[0] + len <= c[2] + 1e-9,
+            "{} runs past its cell: {at:?} + {len} vs {c:?}",
+            f.label
+        );
+    }
+}
