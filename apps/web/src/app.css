@@ -11,6 +11,10 @@
 html, body, #app { height: 100%; margin: 0; background: var(--bg); }
 /* No rubber-band: scrolling over the app must never drag the whole window (the desktop app's WebKit view bounces the page otherwise). Panels scroll themselves. */
 html, body { overscroll-behavior: none; }
+/* The page itself never scrolls or zooms: every control fits on the screen and panels scroll themselves (full-screen
+   pages such as the landing and the privacy policy are fixed boxes with their own scrolling). manipulation also stops
+   double-tap zoom; a canvas with touch-action: none still gets every touch for its own pan and pinch. */
+html, body { overflow: hidden; touch-action: manipulation; }
 button { font: inherit; color: inherit; }
 .dv-actions { display: flex; align-items: center; height: 100%; gap: 2px; padding-right: 6px; }
 .dv-actions button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; background: none; border: 0; border-radius: 6px; color: var(--muted); cursor: pointer; }

@@ -16,6 +16,10 @@ if (import.meta.env.VITE_UPDATE_CHANNEL === 'dev' && '__TAURI_INTERNALS__' in wi
 // The desktop app has no Web Bluetooth: give the page the app's own (instrument code is the same as in Chrome).
 installNativeBluetooth();
 
+// iOS ignores user-scalable=no and pinch-zooms the whole page with its own gesture events: cancel those. The map and
+// panes pinch through pointer events, which these do not touch.
+for (const type of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+
 // The saved theme is applied before anything is drawn, so there is no flash of the wrong one.
 startTheme();
 

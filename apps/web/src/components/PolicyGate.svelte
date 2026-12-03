@@ -58,7 +58,9 @@
 {/if}
 
 <style>
-  .gate { position: fixed; inset: 0; z-index: 300; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 20px 16px; background: var(--bg); color: var(--text); overflow: auto; }
+  /* clear of a phone's notch or Dynamic Island and its home bar (env() is 0 on a desktop) */
+  .gate { position: fixed; inset: 0; z-index: 300; display: flex; flex-direction: column; align-items: center; gap: 12px;
+    padding: calc(env(safe-area-inset-top) + 16px) calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 16px); background: var(--bg); color: var(--text); overflow: auto; }
   .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; color: var(--text-strong); }
   h1 { margin: 0; font-size: 22px; color: var(--text-strong); letter-spacing: -0.02em; text-align: center; }
   .sub { margin: 0; color: var(--muted); text-align: center; }
@@ -72,6 +74,12 @@
   .meta { color: var(--muted); font-size: 12px; margin-top: 14px; }
   .foot { width: min(720px, 100%); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .hint { flex: 1; color: var(--muted); font-size: 12px; min-width: 160px; }
+  /* a phone: the hint on its own line, then Decline and I agree side by side, I agree the wider */
+  @media (max-width: 600px) {
+    .hint { flex-basis: 100%; }
+    .foot .btn { flex: 1; }
+    .foot .btn.primary { flex: 2; }
+  }
   .btn { padding: 10px 18px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--panel-2); font-weight: 600; cursor: pointer; font: inherit; font-weight: 600; color: var(--text); }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .btn:disabled { opacity: 0.45; cursor: not-allowed; }

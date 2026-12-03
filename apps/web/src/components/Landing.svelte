@@ -6,6 +6,7 @@
   import { account, startSignIn } from '../lib/account.svelte';
   import { shelf } from '../lib/shelf.svelte';
   import { requestInviteUi } from '../lib/request-invite.svelte';
+  import { isDesktop } from '../lib/desktop';
   import { apply, choose, load } from '../lib/theme';
 
   // a returning user's saved name (and colour) are filled in; a new visitor gets the device guess
@@ -43,7 +44,8 @@
   <div class="landing" role="dialog" aria-modal="true" aria-label="Welcome to CaveCAD" tabindex="-1" onkeydown={(e) => e.stopPropagation()} onkeyup={(e) => e.stopPropagation()}>
     <div class="l">
       <div class="brand"><img src="/favicon.svg" alt="" width="40" height="40" />CaveCAD</div>
-      <h1>Survey, sketch and map caves in your browser.</h1>
+      <!-- the apps (desktop, iPad, iPhone) are not a browser: say what is true there -->
+      <h1>Survey, sketch and map caves{isDesktop() ? ', online or off.' : ' in your browser.'}</h1>
       <ul>
         <li><span>1</span><div><b>Meet your cave shelf</b> and open a real sample cave.</div></li>
         <li><span>2</span><div><b>Draw the passage</b>: walls, symbols, and selecting many things at once.</div></li>
@@ -70,7 +72,9 @@
 {/if}
 
 <style>
-  .landing { position: fixed; inset: 0; z-index: 250; display: grid; grid-template-columns: 1.15fr 1fr; background: var(--bg); color: var(--text); overflow: auto; }
+  /* clear of a phone's notch or Dynamic Island and its home bar (env() is 0 on a desktop) */
+  .landing { position: fixed; inset: 0; z-index: 250; display: grid; grid-template-columns: 1.15fr 1fr; background: var(--bg); color: var(--text); overflow: auto;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   .l { padding: 36px 40px; display: flex; flex-direction: column; justify-content: center; gap: 16px; background: var(--panel); border-right: 1px solid var(--line); }
   .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; color: var(--text-strong); }
   h1 { margin: 0; font-size: 34px; line-height: 1.1; color: var(--text-strong); letter-spacing: -0.02em; }
