@@ -43,7 +43,7 @@ export function renderSheet(dpi: number): HTMLCanvasElement {
     c.width = Math.round(stored.w * dpi);
     c.height = Math.round(stored.h * dpi);
     const g = c.getContext('2d');
-    if (g) drawStoredSheet(g, stored, scene, lines, dpi, looks({ pxPerMm: dpi / 25.4 }, true), '', sheetInk.colour);
+    if (g) drawStoredSheet(g, stored, scene, lines, dpi, looks({ pxPerMm: dpi / 25.4 }, true), '', sheetInk.colour, (station) => engine.sectionAt(true, station, false));
     return c;
   }
   const c = document.createElement('canvas');

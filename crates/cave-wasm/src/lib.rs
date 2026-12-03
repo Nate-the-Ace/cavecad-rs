@@ -156,6 +156,23 @@ pub fn open_demo(json: &str) -> String {
             );
             tracing::info!(source = "import", "opened demo cave: {summary}");
             install(doc);
+            let wants_samples = serde_json::from_str::<serde_json::Value>(json)
+                .is_ok_and(|v| v["sampleSections"].as_bool() == Some(true));
+            if wants_samples {
+                DOC.with(|d| {
+                    let mut slot = d.borrow_mut();
+                    if let Some(doc) = slot.as_mut() {
+                        let actions = cave_samples::sample_sections(doc, &mut random_ids(), 1);
+                        match doc.edit(actions) {
+                            Ok(edit) => record_edit("section", &edit),
+                            Err(e) => tracing::warn!(
+                                source = "import",
+                                "sample sections not added: {e:?}"
+                            ),
+                        }
+                    }
+                });
+            }
             summary
         }
         Err(e) => {
@@ -2183,6 +2200,35 @@ pub fn passage_mesh(adjusted: bool, mode: &str, fill_gaps: bool, filter: &str) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn pitfall_json(samples: bool) -> String {
+        let text = include_str!("../../cave-survey/tests/golden/PitfallCave.json");
+        let mut v: serde_json::Value = serde_json::from_str(text).unwrap();
+        v["sampleSections"] = serde_json::Value::Bool(samples);
+        v.to_string()
+    }
+
+    fn section_sketch_count() -> usize {
+        let list: Vec<serde_json::Value> =
+            serde_json::from_str(&section_stations(true, false, "{}")).unwrap();
+        list.iter()
+            .map(|s| s["sketches"].as_u64().unwrap_or(0) as usize)
+            .sum()
+    }
+
+    #[test]
+    fn demo_with_sample_sections_has_sketches() {
+        assert!(!open_demo(&pitfall_json(true)).starts_with("error"));
+        assert!(section_sketch_count() > 20);
+        assert!(undo("section"));
+        assert_eq!(section_sketch_count(), 0);
+    }
+
+    #[test]
+    fn demo_without_the_flag_has_none() {
+        assert!(!open_demo(&pitfall_json(false)).starts_with("error"));
+        assert_eq!(section_sketch_count(), 0);
+    }
 
     fn map_wall_list() -> Vec<serde_json::Value> {
         serde_json::from_str(&map_lines(true)).unwrap()

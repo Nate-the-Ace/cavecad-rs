@@ -12,13 +12,25 @@ use crate::tile::{self, Layout};
 use crate::title::{self, Values};
 use crate::{
     CHAR_WIDTH, FT_PER_M, Furniture, MARGIN_INCHES, North, Piece, Shape, TEXT, Title, Wants,
-    bar_for, furniture, papers, piece_shapes, title_height,
+    bar_for, furniture_for, papers, piece_shapes,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 fn yes() -> bool {
     true
+}
+
+/// Paper kept clear round a section's drawing inside its cell, inches.
+pub const CELL_PAD: f64 = 0.12;
+/// Height of the label line under a section's drawing, inches.
+pub const CELL_LABEL: f64 = 0.22;
+/// Gap between neighbouring section cells, inches.
+pub const CELL_GAP: f64 = 0.08;
+
+/// True when a frame shows a cross section rather than the map.
+pub fn is_section(f: &Viewframe) -> bool {
+    f.shows.starts_with("section:")
 }
 
 /// A window onto the map: what part of the cave shows in a box on the paper, at what scale and turn.
@@ -28,7 +40,8 @@ pub struct Viewframe {
     pub id: String,
     /// The box on the paper, `[x1, y1, x2, y2]` inches from the paper's lower left.
     pub rect: [f64; 4],
-    /// The map point at the box's middle, in metres.
+    /// The map point at the box's middle, in metres. For a section frame (see `shows`) it is instead in
+    /// the section plane, `[across, up]` metres from the station, not a map point.
     pub center: [f64; 2],
     /// Feet of cave per inch of paper.
     pub feet_per_inch: f64,
@@ -47,6 +60,9 @@ pub struct Viewframe {
     /// A name shown on the frame (a detail's letter, "PROFILE").
     #[serde(default)]
     pub label: String,
+    /// What the frame shows: empty for the map, `section:<station id>` for that station's cross section.
+    #[serde(default)]
+    pub shows: String,
 }
 
 /// A piece of furniture on a sheet.
@@ -147,6 +163,8 @@ pub struct Placed {
     pub hidden: Vec<String>,
     /// Its name.
     pub label: String,
+    /// What the frame shows (see [`Viewframe::shows`]).
+    pub shows: String,
 }
 
 impl Placed {
@@ -220,16 +238,16 @@ fn title_words(values: &BTreeMap<String, String>) -> (String, Vec<String>) {
 }
 
 /// Where each piece goes on this sheet, and how tall the footer band is (0 when `band` is off).
-fn pack(def: &SheetDef, w: f64, th: f64) -> Furniture {
+fn pack(def: &SheetDef, w: f64, title: &Title) -> Furniture {
     let has = |k: &str| def.pieces.iter().any(|p| p.kind == k);
-    furniture(
+    furniture_for(
         w,
         Wants {
             title: has("title"),
             bar: has("bar"),
             north: has("north"),
         },
-        th,
+        title,
     )
 }
 
@@ -237,12 +255,12 @@ fn pack(def: &SheetDef, w: f64, th: f64) -> Furniture {
 pub fn default_rect(def: &SheetDef, values: &BTreeMap<String, String>) -> Option<[f64; 4]> {
     let (w, h) = paper_size(def)?;
     let (name, lines) = title_words(values);
-    let th = title_height(&Title {
+    let words = Title {
         name: &name,
         lines: &lines,
-    });
+    };
     let band = if def.band {
-        pack(def, w, th).footer
+        pack(def, w, &words).footer
     } else {
         0.0
     };
@@ -260,8 +278,7 @@ pub fn render(def: &SheetDef, ctx: &Context) -> Option<Rendered> {
         name: &name,
         lines: &lines,
     };
-    let th = title_height(&words);
-    let packed = pack(def, w, th);
+    let packed = pack(def, w, &words);
     let mut warnings = Vec::new();
     let mut shapes = vec![Shape::Rect {
         a: [m, m],
@@ -279,6 +296,7 @@ pub fn render(def: &SheetDef, ctx: &Context) -> Option<Rendered> {
             twist: f.twist,
             hidden: f.hidden.clone(),
             label: f.label.clone(),
+            shows: f.shows.clone(),
         })
         .collect();
     for d in &def.pieces {
@@ -316,11 +334,40 @@ pub fn render(def: &SheetDef, ctx: &Context) -> Option<Rendered> {
             warnings.push(format!("The {} runs past the margin.", d.kind));
         }
     }
-    if let Some(a) = &def.auto {
+    // A map grid's sheets name their tile in the corner so neighbours can be matched up; a section
+    // grid has no neighbours to match, so it carries no corner name.
+    if let Some(a) = &def.auto
+        && !def.frames.iter().all(is_section)
+    {
         corner_and_matches(&mut shapes, def, a, w, h);
     }
     for f in &def.frames {
-        if !f.label.is_empty() {
+        let hides = |k: &str| f.hidden.iter().any(|h| h == k);
+        if is_section(f) {
+            if !hides("border") {
+                shapes.push(Shape::Rect {
+                    a: [f.rect[0] - CELL_PAD, f.rect[1] - CELL_PAD - CELL_LABEL],
+                    b: [f.rect[2] + CELL_PAD, f.rect[3] + CELL_PAD],
+                });
+            }
+            if !hides("label") && !f.label.is_empty() {
+                // Shrink a long label to the cell's inner width, but never below the small text.
+                let inner = f.rect[2] - f.rect[0] + 2.0 * CELL_PAD - 0.04;
+                let mut h = TEXT.body;
+                if text_len(&f.label, h) > inner {
+                    h = (inner / (f.label.chars().count() as f64 * CHAR_WIDTH)).max(TEXT.small);
+                }
+                let len = text_len(&f.label, h);
+                shapes.push(Shape::Text {
+                    at: [
+                        (f.rect[0] + f.rect[2]) / 2.0 - len / 2.0,
+                        f.rect[1] - CELL_PAD - CELL_LABEL + 0.05,
+                    ],
+                    h,
+                    s: f.label.clone(),
+                });
+            }
+        } else if !f.label.is_empty() {
             shapes.push(Shape::Text {
                 at: [f.rect[0] + 0.08, f.rect[3] - 0.08 - TEXT.heading],
                 h: TEXT.heading,
@@ -508,6 +555,7 @@ pub fn generate(g: &Gen) -> Vec<SheetDef> {
                     hidden: Vec::new(),
                     clip: Vec::new(),
                     label: String::new(),
+                    shows: String::new(),
                 }],
                 pieces,
                 values: g.values.clone(),
@@ -529,6 +577,326 @@ pub fn generate(g: &Gen) -> Vec<SheetDef> {
             }
         })
         .collect()
+}
+
+/// A section to lay on a grid: the station, its label and how far its drawing reaches from the
+/// station, `[left, right, up, down]` metres (all positive).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SectionBox {
+    /// The station's id as text.
+    pub station: String,
+    /// The station's label.
+    pub label: String,
+    /// `[left, right, up, down]` metres.
+    pub extent: [f64; 4],
+}
+
+/// What to lay out as a grid of sections.
+#[derive(Clone, Debug)]
+pub struct SectionGen<'a> {
+    /// The sections, in the order they go on the paper.
+    pub sections: &'a [SectionBox],
+    /// A paper's name from [`papers`].
+    pub paper: &'a str,
+    /// The paper is turned (portrait).
+    pub turned: bool,
+    /// Feet of cave per inch of paper, shared by every cell.
+    pub feet_per_inch: f64,
+    /// The set these sheets belong to.
+    pub group: &'a str,
+    /// The words of the title block.
+    pub values: &'a Values,
+    /// Cell extras switched off on every frame (`label`, `mark`, `lrud`, `border`).
+    pub hidden: &'a [String],
+    /// A title block on the first sheet.
+    pub title: bool,
+    /// What the notebook fills into the title block (cave name, length, depth...), so the
+    /// furniture is laid out as it will be drawn.
+    pub filled: &'a BTreeMap<String, String>,
+    /// Sheet numbers already taken by sheets of this grid a person changed by hand (kept as they
+    /// are), so new sheets do not reuse them.
+    pub skip: &'a [usize],
+}
+
+/// The narrowest a cell is made, inches, so a tiny section still has room for its label.
+pub const CELL_MIN_W: f64 = 0.6;
+
+/// Room left round a section's reach inside its frame, inches, so the width of its lines is not cut.
+pub const CELL_EDGE: f64 = 0.06;
+
+/// A section's cell size in inches `(w, h)` at a scale: its own reach, padding and label line.
+pub fn section_cell(section: &SectionBox, feet_per_inch: f64) -> (f64, f64) {
+    let k = FT_PER_M / feet_per_inch;
+    let [l, r, u, d] = section.extent.map(|v| v.max(0.05));
+    let edge = 2.0 * (CELL_PAD + CELL_EDGE);
+    (
+        ((l + r) * k + edge).max(CELL_MIN_W),
+        (u + d) * k + edge + CELL_LABEL,
+    )
+}
+
+/// A section grid sheet's name: "Sections 3" for the first grid, "Sections 2.3" for sheet 3 of the
+/// grid whose group ends in `-2`, so two grids in one cave never share sheet names.
+pub fn section_sheet_name(group: &str, n: usize) -> String {
+    match group
+        .rsplit_once('-')
+        .and_then(|(_, k)| k.parse::<u32>().ok())
+    {
+        Some(k) if k > 1 => format!("Sections {k}.{n}"),
+        _ => format!("Sections {n}"),
+    }
+}
+
+fn section_sheet(g: &SectionGen, n: usize) -> SheetDef {
+    let mut pieces = Vec::new();
+    if g.title && n == 1 {
+        pieces.push(PieceDef {
+            kind: "title".into(),
+            frame: String::new(),
+            at: None,
+        });
+    }
+    pieces.push(PieceDef {
+        kind: "bar".into(),
+        frame: String::new(),
+        at: None,
+    });
+    let tile = format!("S{n}");
+    SheetDef {
+        id: generated_id(g.group, &tile),
+        name: section_sheet_name(g.group, n),
+        paper: g.paper.to_string(),
+        turned: g.turned,
+        frames: Vec::new(),
+        pieces,
+        values: g.values.clone(),
+        band: true,
+        auto: Some(Auto {
+            group: g.group.to_string(),
+            tile,
+            edited: false,
+            overlap_in: 0.0,
+            matches: Vec::new(),
+        }),
+    }
+}
+
+/// The usable box of a sheet (paper less margins and the title band), inches.
+fn usable(def: &SheetDef, filled: &BTreeMap<String, String>) -> Option<[f64; 4]> {
+    default_rect(def, &effective_values(def, filled))
+}
+
+/// The frame of one section whose cell has its lower left corner at `(x0, y0)`.
+fn section_frame(g: &SectionGen, s: &SectionBox, x0: f64, y0: f64) -> Viewframe {
+    let (cw, ch) = section_cell(s, g.feet_per_inch);
+    let [l, r, u, d] = s.extent.map(|v| v.max(0.05));
+    Viewframe {
+        id: format!("s-{}", s.station),
+        rect: [
+            x0 + CELL_PAD,
+            y0 + CELL_LABEL + CELL_PAD,
+            x0 + cw - CELL_PAD,
+            y0 + ch - CELL_PAD,
+        ],
+        // the middle of this section's own reach, so it sits centred in its cell
+        center: [(r - l) / 2.0, (u - d) / 2.0],
+        feet_per_inch: g.feet_per_inch,
+        twist: 0.0,
+        locked: false,
+        hidden: g.hidden.to_vec(),
+        clip: Vec::new(),
+        label: s.label.clone(),
+        shows: format!("section:{}", s.station),
+    }
+}
+
+/// The boxes the furniture of `def` takes on the paper (title block, scale bar, north arrow),
+/// `[x0, y0, x1, y1]` inches, where [`render`] puts them.
+fn furniture_boxes(def: &SheetDef, filled: &BTreeMap<String, String>) -> Vec<[f64; 4]> {
+    let Some((w, _)) = paper_size(def) else {
+        return Vec::new();
+    };
+    let values = effective_values(def, filled);
+    let (name, lines) = title_words(&values);
+    let words = Title {
+        name: &name,
+        lines: &lines,
+    };
+    let m = MARGIN_INCHES;
+    let packed = pack(def, w, &words);
+    def.pieces
+        .iter()
+        .filter_map(|d| {
+            let p = packed.pieces.iter().find(|p| p.kind == d.kind.as_str())?;
+            let [x, y] = d.at.unwrap_or([m + p.x, m + p.y]);
+            Some([x, y, x + p.w, y + p.h])
+        })
+        .collect()
+}
+
+/// Sheets holding every section at one scale, each in a cell sized to its own drawing. Cells go
+/// left to right in rows from the top, a row as tall as its tallest cell with every label on one
+/// line at the bottom. A row may reach down beside the title block and scale bar wherever they leave
+/// room; a cell that would land on them moves right past them. A row that does not fit starts the
+/// next sheet. The first sheet has the title block, every one a scale bar.
+pub fn generate_sections(g: &SectionGen) -> Vec<SheetDef> {
+    if g.sections.is_empty() || !g.feet_per_inch.is_finite() || g.feet_per_inch <= 0.0 {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut rest = g.sections;
+    let mut n = 0;
+    while !rest.is_empty() {
+        n += 1;
+        while g.skip.contains(&n) {
+            n += 1;
+        }
+        let mut def = section_sheet(g, n);
+        let Some((pw, ph)) = paper_size(&def) else {
+            return out;
+        };
+        let m = MARGIN_INCHES;
+        let area = [m, m, pw - m, ph - m];
+        let blocks: Vec<[f64; 4]> = furniture_boxes(&def, g.filled)
+            .into_iter()
+            .map(|b| [b[0] - CELL_GAP, b[1], b[2] + CELL_GAP, b[3] + CELL_GAP])
+            .collect();
+        // the furniture under the span [x0, x1]: the highest top, or the margin
+        let floor = |x0: f64, x1: f64| {
+            blocks
+                .iter()
+                .filter(|b| b[0] < x1 - 1e-9 && b[2] > x0 + 1e-9)
+                .map(|b| b[3])
+                .fold(area[1], f64::max)
+        };
+        // where a cell `cw` wide with its bottom at `bottom` first fits from `x` rightwards
+        let fit_at = |mut x: f64, cw: f64, bottom: f64| {
+            while x + cw <= area[2] + 1e-9 {
+                let under: Vec<&[f64; 4]> = blocks
+                    .iter()
+                    .filter(|b| b[0] < x + cw - 1e-9 && b[2] > x + 1e-9 && b[3] > bottom + 1e-9)
+                    .collect();
+                if under.is_empty() {
+                    return Some(x);
+                }
+                x = under.iter().map(|b| b[2]).fold(x, f64::max);
+            }
+            None
+        };
+        let mut top = area[3];
+        let mut used = 0;
+        loop {
+            let mut x = area[0];
+            let mut row_h: f64 = 0.0;
+            let mut row: Vec<(&SectionBox, f64, f64)> = Vec::new();
+            for s in &rest[used..] {
+                let (cw, ch) = section_cell(s, g.feet_per_inch);
+                let h = row_h.max(ch);
+                let bottom = top - h;
+                if bottom < area[1] - 1e-9 {
+                    break;
+                }
+                if row
+                    .iter()
+                    .any(|(_, x0, w)| floor(*x0, x0 + w) > bottom + 1e-9)
+                {
+                    break;
+                }
+                let Some(at) = fit_at(x, cw, bottom) else {
+                    break;
+                };
+                row.push((s, at, cw));
+                x = at + cw + CELL_GAP;
+                row_h = h;
+            }
+            if row.is_empty() {
+                if used > 0 {
+                    break;
+                }
+                // a cell too big for an empty sheet still goes on it, at the top left
+                row.push((&rest[0], area[0], 0.0));
+                row_h = section_cell(&rest[0], g.feet_per_inch).1;
+            }
+            let bottom = top - row_h;
+            for (s, x0, _) in &row {
+                def.frames.push(section_frame(g, s, *x0, bottom));
+            }
+            used += row.len();
+            top = bottom - CELL_GAP;
+            if used == rest.len() {
+                break;
+            }
+        }
+        rest = &rest[used..];
+        out.push(def);
+    }
+    out
+}
+
+/// The most detailed plot scale (of the metric or imperial kind) at which every section's cell fits
+/// the first sheet's usable box and the three widest cells fit side by side; the coarsest of that
+/// kind if none does.
+pub fn best_section_scale(
+    sections: &[SectionBox],
+    paper: &str,
+    turned: bool,
+    metric: bool,
+    title: bool,
+    values: &Values,
+    filled: &BTreeMap<String, String>,
+) -> f64 {
+    let mut rows: Vec<f64> = crate::scales()
+        .into_iter()
+        .filter(|s| s.metric == metric)
+        .map(|s| s.feet_per_inch)
+        .collect();
+    rows.sort_by(f64::total_cmp);
+    let probe = section_sheet(
+        &SectionGen {
+            sections,
+            paper,
+            turned,
+            feet_per_inch: 1.0,
+            group: "probe",
+            values,
+            hidden: &[],
+            title,
+            filled,
+            skip: &[],
+        },
+        1,
+    );
+    let Some(area) = usable(&probe, filled) else {
+        return rows.last().copied().unwrap_or(50.0);
+    };
+    for fpi in &rows {
+        let cells: Vec<(f64, f64)> = sections.iter().map(|s| section_cell(s, *fpi)).collect();
+        let mut widths: Vec<f64> = cells.iter().map(|c| c.0).collect();
+        widths.sort_by(|a, b| b.total_cmp(a));
+        let three: f64 = widths.iter().take(3).sum::<f64>()
+            + CELL_GAP * (widths.len().min(3).saturating_sub(1)) as f64;
+        if cells.iter().all(|c| c.1 <= area[3] - area[1] + 1e-9)
+            && three <= area[2] - area[0] + 1e-9
+        {
+            return *fpi;
+        }
+    }
+    rows.last().copied().unwrap_or(50.0)
+}
+
+/// True when some section's cell is bigger than the usable box of `def` at the scale.
+pub fn section_too_big(
+    def: &SheetDef,
+    sections: &[SectionBox],
+    feet_per_inch: f64,
+    filled: &BTreeMap<String, String>,
+) -> bool {
+    usable(def, filled).is_some_and(|r| {
+        sections.iter().any(|s| {
+            let (cw, ch) = section_cell(s, feet_per_inch);
+            cw > r[2] - r[0] + 1e-9 || ch > r[3] - r[1] + 1e-9
+        })
+    })
 }
 
 /// A change to the stored sheets.
@@ -608,6 +976,7 @@ pub fn blank(
         hidden: Vec::new(),
         clip: Vec::new(),
         label: String::new(),
+        shows: String::new(),
     });
     Some(def)
 }

@@ -10,6 +10,7 @@ import ShotTab from '../components/ShotTab.svelte';
 import HaloTab from '../components/HaloTab.svelte';
 import ViewframeTab from '../components/ViewframeTab.svelte';
 import ScanTab from '../components/ScanTab.svelte';
+import SectionGridTab from '../components/SectionGridTab.svelte';
 
 export interface Inspector {
   /** The tab's name. */
@@ -43,6 +44,18 @@ export const INSPECTORS: Record<Exclude<PickKind, ''>, Inspector> = {
   },
   halo: { title: 'Rock halo', groups: [{ name: 'Rock halo', part: 'main' }], component: HaloTab },
   viewframe: { title: 'Viewframe', groups: [{ name: 'Scale', part: 'scale' }, { name: 'Frame', part: 'lock' }], component: ViewframeTab },
+  // a grid of cross sections on sheets (picked by choosing one of its sheets in the Sheet panel)
+  sectiongrid: {
+    title: 'Section grid',
+    groups: [
+      { name: 'Sections', part: 'sections' },
+      { name: 'Scale', part: 'scale' },
+      { name: 'Paper', part: 'paper' },
+      { name: 'Cell', part: 'cell' },
+      { name: 'Grid', part: 'grid' },
+    ],
+    component: SectionGridTab,
+  },
   leg: shot('Survey leg'),
   splay: shot('Splay'),
   // a placed scan: its settings in that view come from the property registry

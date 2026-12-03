@@ -1,9 +1,10 @@
 <script lang="ts">
   // The sheet: the cave's map on a piece of paper at a plot scale, with a border, title block, scale bar
   // and north arrow. What is drawn here is what the Print and PNG buttons in the Sheets tab produce.
-  import { onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import { onTheme } from '../lib/theme';
-  import { cave, option } from '../lib/cave.svelte';
+  import { cave, changed, option, setPick } from '../lib/cave.svelte';
+  import PanelUndo from '../components/PanelUndo.svelte';
   import { engine, loadEngine } from '../lib/engine';
   import { looks } from '../lib/ink';
   import { followUnits, scaleText, sheet, sheetInk } from '../lib/sheet.svelte';
@@ -11,6 +12,8 @@
   import type { SheetDef } from '../lib/engine';
   import { vf, pickFrame } from '../lib/viewframe.svelte';
   import { currentSheet, shownSheet } from '../lib/sheet-export';
+  import { grid, isSectionGroup, openGrid, doneGrid, gridParams, toggleStation } from '../lib/section-grid.svelte';
+  import { showPanel } from '../lib/workspace.svelte';
 
   let canvas: HTMLCanvasElement;
   let box: HTMLDivElement;
@@ -21,11 +24,42 @@
   let stored = $state<SheetDef[]>([]);
   let chosen = $state('');
   /** Pixels per inch and paper height of the stored sheet as last drawn (to turn a pointer into paper inches). */
-  let shown = { k: 1, h: 0 };
+  let shown = { k: 1, w: 0, h: 0, ox: 0, oy: 0 };
+  /** How the paper is looked at: zoom over the fit-to-panel size, and how far it is dragged (px). */
+  const view = { zoom: 1, pan: [0, 0] as [number, number], sheet: '' };
+  /** A drag of the paper itself (empty paper, outside it, or the middle button). */
+  let viewDrag: { x: number; y: number; pan: [number, number]; moved: boolean } | null = null;
   /** Paper inches (from the lower left) under a pointer. */
   function paperAt(e: PointerEvent | WheelEvent | MouseEvent): [number, number] {
     const r = canvas.getBoundingClientRect();
-    return [(e.clientX - r.left) / shown.k, shown.h - (e.clientY - r.top) / shown.k];
+    return [(e.clientX - r.left - shown.ox) / shown.k, shown.h - (e.clientY - r.top - shown.oy) / shown.k];
+  }
+  /** Pixels per inch and where the paper's top left sits for paper `w` x `h` inches, at the current zoom and pan. */
+  function place(w: number, h: number) {
+    const pad = 16;
+    const fit = Math.max(5, Math.min((size.w - pad * 2) / w, (size.h - pad * 2) / h));
+    const k = fit * view.zoom;
+    return { k, w, h, ox: (size.w - w * k) / 2 + view.pan[0], oy: (size.h - h * k) / 2 + view.pan[1] };
+  }
+  /** Back to the whole sheet in the panel. */
+  function fitView() {
+    view.zoom = 1;
+    view.pan = [0, 0];
+    paint();
+  }
+  /** Zooms the paper by `by` about a point of the canvas (px), keeping the paper under it in place. */
+  function zoomAt(sx: number, sy: number, by: number) {
+    const zoom = Math.min(40, Math.max(0.5, view.zoom * by));
+    const px = (sx - shown.ox) / shown.k;
+    const py = (sy - shown.oy) / shown.k;
+    view.zoom = zoom;
+    const n = place(shown.w, shown.h);
+    view.pan = [view.pan[0] + sx - (n.ox + px * n.k), view.pan[1] + sy - (n.oy + py * n.k)];
+    paint();
+  }
+  function beginView(e: PointerEvent) {
+    viewDrag = { x: e.clientX, y: e.clientY, pan: [...view.pan], moved: false };
+    canvas.setPointerCapture(e.pointerId);
   }
   /** The topmost viewframe under a paper point, from the stored sheet. */
   function frameAt(p: [number, number]) {
@@ -66,15 +100,21 @@
     return def && f ? { def, f } : null;
   }
   function onDown(e: PointerEvent) {
-    if (!chosen || e.button !== 0) return;
+    if (e.button === 1) {
+      e.preventDefault();
+      return beginView(e); // the middle button always moves the paper
+    }
+    if (e.button !== 0) return;
+    if (!chosen) return beginView(e); // the quick sheet has nothing to pick
+    box.focus();
     const p = paperAt(e);
     const cur = picked();
     const near = 7 / shown.k; // grip reach, in inches
     if (cur && !vf.inside) {
       const gi = grips(cur.f.rect).findIndex((g) => Math.abs(g[0] - p[0]) <= near && Math.abs(g[1] - p[1]) <= near);
-      if (gi >= 0) return begin(e, 'grip', gi, cur.f);
+      if (gi >= 0) return begin(e, 'grip', gi, cur.f); // resizing keeps the scale, so a section cell may be resized too
     }
-    if (cur && vf.inside) {
+    if (cur && vf.inside && !isSectionFrame(cur.f)) {
       const r = cur.f.rect;
       if (p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]) {
         if (cur.f.locked) return tellLocked();
@@ -83,9 +123,10 @@
     }
     const hit = frameAt(p);
     if (!hit) {
+      // empty paper (or off it): drag to move the paper; a click lets go of the picked frame
       pickFrame('', '');
       paint();
-      return;
+      return beginView(e);
     }
     pickFrame(chosen, hit.f.id);
     begin(e, 'move', -1, hit.f);
@@ -96,6 +137,14 @@
     canvas.setPointerCapture(e.pointerId);
   }
   function onMove(e: PointerEvent) {
+    if (viewDrag) {
+      const dx = e.clientX - viewDrag.x;
+      const dy = e.clientY - viewDrag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 2) viewDrag.moved = true;
+      view.pan = [viewDrag.pan[0] + dx, viewDrag.pan[1] + dy];
+      paint();
+      return;
+    }
     if (!drag) return;
     const cur = picked();
     if (!cur) return;
@@ -127,6 +176,10 @@
     paintLive(cur.def);
   }
   function onUp() {
+    if (viewDrag) {
+      viewDrag = null;
+      return;
+    }
     if (!drag) return;
     const moved = drag;
     drag = null;
@@ -141,21 +194,35 @@
     readStored();
     paint();
   }
+  /** A cell of a section grid (its scale and centre come from the grid). */
+  const isSectionFrame = (f: { shows: string }) => f.shows.startsWith('section:');
   /** Double-click inside a frame works inside it (its map has the focus); outside goes back to the paper. */
   function onDbl(e: MouseEvent) {
+    const hit = chosen ? frameAt(paperAt(e)) : null;
+    if (!hit && !vf.inside) return fitView(); // double-click empty paper: the whole sheet again
     if (!chosen) return;
-    const hit = frameAt(paperAt(e));
     if (hit) {
       pickFrame(chosen, hit.f.id);
-      vf.inside = true;
-      if (hit.f.locked) tellLocked();
+      // a section grid's cell keeps the grid's one scale and its station in the middle: no working inside it
+      if (isSectionFrame(hit.f)) vf.inside = false;
+      else {
+        vf.inside = true;
+        if (hit.f.locked) tellLocked();
+      }
     } else vf.inside = false;
     paint();
   }
-  /** The wheel zooms the focused frame's map about the pointer (not when locked). */
+  /** The wheel zooms the paper about the pointer; with a frame focused (double-clicked), it zooms that frame's map instead (not when locked). */
   function onWheel(e: WheelEvent) {
     const cur = picked();
-    if (!chosen || !cur || !vf.inside) return;
+    if (!chosen || !cur || !vf.inside || isSectionFrame(cur.f)) {
+      e.preventDefault();
+      const r = canvas.getBoundingClientRect();
+      // a mouse wheel's notch or a trackpad's glide (pinch arrives as a wheel with Ctrl)
+      const step = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-step * (e.ctrlKey ? 0.01 : 0.002)));
+      return;
+    }
     e.preventDefault();
     if (cur.f.locked) return tellLocked();
     const f = cur.f;
@@ -171,16 +238,29 @@
     paint();
   }
   function onKey(e: KeyboardEvent) {
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) engine.redo('sheets');
+      else engine.undo('sheets');
+      changed();
+      return;
+    }
     if (e.key !== 'Escape') return;
-    if (vf.inside) vf.inside = false;
-    else pickFrame('', '');
+    if (vf.inside) {
+      vf.inside = false;
+      e.stopPropagation(); // the ribbon's Escape would let go of the pick (and so of the section grid) too
+    } else if (grid.group) {
+      doneGrid(); // ends work on a section grid (and picking its stations)
+      e.stopPropagation();
+    } else pickFrame('', '');
     paint();
   }
   /** The picked frame's grips (or, focused inside, a heavy border), over the drawn sheet. */
   function drawPicked(g: CanvasRenderingContext2D, rects: Map<string, [number, number, number, number]>) {
     const r = vf.sheet === chosen ? rects.get(vf.frame) : undefined;
     if (!r) return;
-    const P = (q: [number, number]): [number, number] => [q[0] * shown.k, (shown.h - q[1]) * shown.k];
+    const P = (q: [number, number]): [number, number] => [q[0] * shown.k, (shown.h - q[1]) * shown.k]; // (drawn through the paper's offset)
     g.save();
     g.strokeStyle = '#188cff';
     if (vf.inside) {
@@ -197,6 +277,9 @@
     }
     g.restore();
   }
+  /** A station's cross section for a section frame (adjusted, gaps not filled, as the Cross Section panel shows it). */
+  const sectionOf = (station: string) => engine.sectionAt(true, station, false);
+
   /** Draws the sheet from a definition being dragged (not stored yet), so a drag is smooth and makes one undo step. */
   function paintLive(def: SheetDef) {
     const { scene, lines } = currentSheet();
@@ -214,7 +297,7 @@
     if (!g) return;
     const dpr = window.devicePixelRatio || 1;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawStoredSheet(g, r, scene, lines, shown.k, looks(undefined, true), vf.frame, sheetInk.colour);
+    drawStoredSheet(g, r, scene, lines, shown.k, looks(undefined, true), vf.frame, sheetInk.colour, sectionOf);
     drawPicked(g, new Map(def.frames.map((f) => [f.id, f.rect])));
   }
 
@@ -227,8 +310,71 @@
     } catch {
       stored = [];
     }
-    if (chosen && !stored.some((d) => d.id === chosen)) chosen = '';
+    // a sheet gone (a section grid laid out again on fewer sheets): the grid's first sheet, else the quick sheet
+    if (chosen && !stored.some((d) => d.id === chosen)) chosen = (grid.group && stored.find((d) => d.auto?.group === grid.group)?.id) || '';
+    // the grid itself undone: work on it ends
+    if (grid.group && !gridParams(grid.group)) doneGrid();
+    // a grid asked for that has no sheet (no sections): nothing to show
+    if (grid.show && !stored.some((d) => d.auto?.group === grid.show)) grid.show = '';
   }
+
+  // the ribbon asked to show a new section grid: choose its first sheet once it is stored
+  $effect(() => {
+    const want = grid.show;
+    const list = stored;
+    if (!want) return;
+    const first = list.find((d) => d.auto?.group === want);
+    if (first)
+      untrack(() => {
+        grid.show = '';
+        chosen = first.id;
+      });
+  });
+  // choosing a sheet: a section grid's sheet shows the grid's tab, any other lets go of it
+  $effect(() => {
+    const id = chosen;
+    untrack(() => {
+      const g = stored.find((d) => d.id === id)?.auto?.group;
+      if (g && isSectionGroup(g)) openGrid(g);
+      else if (grid.group && !grid.show) doneGrid();
+    });
+  });
+  // picking a grid's stations: a station picked on the Map goes in or out of the grid, and the grid's tab and this panel come back
+  $effect(() => {
+    const { kind, id } = cave.pick;
+    if (!grid.picking || kind !== 'station' || !id) return;
+    untrack(() => {
+      const g = grid.group;
+      toggleStation(g, id);
+      setPick('sectiongrid', g);
+      showPanel('sheet'); // a single station click on the Map opens the Cross Section panel
+    });
+  });
+  // whatever is picked let go of: a cell of the grid's shown sheet let go of brings the grid's tab back; anything else ends work on the grid
+  let lastKind = '';
+  $effect(() => {
+    const kind = cave.pick.kind;
+    untrack(() => {
+      const was = lastKind;
+      lastKind = kind;
+      if (kind || !grid.group || grid.show) return;
+      const onGridSheet = stored.find((d) => d.id === chosen)?.auto?.group === grid.group;
+      if (was === 'viewframe' && onGridSheet) openGrid(grid.group);
+      else doneGrid();
+    });
+  });
+  /** The stations that can be cut (survey order) and whether each is in the grid, for the pick list. */
+  const pickList = $derived.by(() => {
+    void cave.version;
+    if (!grid.picking || !grid.group) return [];
+    const p = gridParams(grid.group);
+    const inGrid = new Set(p?.stations ?? []);
+    try {
+      return engine.sectionStations(true, false).map((s) => ({ ...s, on: inGrid.has(s.id) }));
+    } catch {
+      return [];
+    }
+  });
 
   /** A new stored sheet over the middle of the cave, at the quick sheet's paper and scale. */
   function newSheet() {
@@ -280,7 +426,7 @@
         aim = [st.at[0], st.at[1]];
       }
     }
-    def.frames.push({ id, rect: [w * 0.55, h * 0.14, w * 0.96, h * 0.56], center: aim, feet_per_inch: base ? base.feet_per_inch / 2 : 25, twist: 0, locked: false, hidden: [], clip: [], label: `Detail ${def.frames.length}` });
+    def.frames.push({ id, rect: [w * 0.55, h * 0.14, w * 0.96, h * 0.56], center: aim, feet_per_inch: base ? base.feet_per_inch / 2 : 25, twist: 0, locked: false, hidden: [], clip: [], shows: '', label: `Detail ${def.frames.length}` });
     const res = engine.sheetPut(def);
     if (res !== 'ok') return engine.log('warn', 'sheet', res);
     readStored();
@@ -289,42 +435,58 @@
   }
   loadEngine().then(() => (ready = true));
 
+  /** Sizes the canvas to the panel and draws the paper's shadow and white; returns a context whose
+   * origin is the paper's top left (so the sheet drawing needs no change for zoom and pan). */
+  function paper(w: number, h: number): CanvasRenderingContext2D | null {
+    if (view.sheet !== chosen) {
+      view.sheet = chosen; // another sheet starts whole
+      view.zoom = 1;
+      view.pan = [0, 0];
+    }
+    const at = place(w, h);
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(size.w * dpr);
+    canvas.height = Math.round(size.h * dpr);
+    canvas.style.width = `${size.w}px`;
+    canvas.style.height = `${size.h}px`;
+    const g = canvas.getContext('2d');
+    if (!g) return null;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, size.w, size.h);
+    g.save();
+    g.shadowColor = 'rgba(0, 0, 0, 0.35)';
+    g.shadowBlur = 14;
+    g.shadowOffsetY = 2;
+    g.fillStyle = '#fff';
+    g.fillRect(at.ox, at.oy, w * at.k, h * at.k);
+    g.restore();
+    g.setTransform(dpr, 0, 0, dpr, at.ox * dpr, at.oy * dpr);
+    shown = at;
+    return g;
+  }
+  const zoomText = () => (view.zoom === 1 ? '' : ` · zoom ${Math.round(view.zoom * 100)}%`);
+
   function paint() {
     if (!ready || !canvas) return;
     const { plan, scene, lines } = currentSheet();
     const rendered = chosen ? engine.sheetRender(chosen) : null;
     if (rendered) {
       // a stored sheet: the map through each of its viewframes
-      const pad = 16;
-      const k = Math.max(5, Math.min((size.w - pad * 2) / rendered.w, (size.h - pad * 2) / rendered.h));
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = Math.round(rendered.w * k * dpr);
-      canvas.height = Math.round(rendered.h * k * dpr);
-      canvas.style.width = `${rendered.w * k}px`;
-      canvas.style.height = `${rendered.h * k}px`;
-      const sg = canvas.getContext('2d');
+      const sg = paper(rendered.w, rendered.h);
       if (!sg) return;
-      sg.setTransform(dpr, 0, 0, dpr, 0, 0);
-      shown = { k, h: rendered.h };
-      drawStoredSheet(sg, rendered, scene, lines, k, looks(undefined, true), vf.sheet === chosen ? vf.frame : '', sheetInk.colour);
+      const k = shown.k;
+      drawStoredSheet(sg, rendered, scene, lines, k, looks(undefined, true), vf.sheet === chosen ? vf.frame : '', sheetInk.colour, sectionOf);
       drawPicked(sg, new Map(rendered.frames.map((f) => [f.id, f.rect])));
-      note = rendered.warnings.join(' ') || `${rendered.frames.length} viewframe${rendered.frames.length === 1 ? '' : 's'}`;
+      note = (rendered.warnings.join(' ') || `${rendered.frames.length} viewframe${rendered.frames.length === 1 ? '' : 's'}`) + zoomText();
       return;
     }
     // the whole sheet, as large as the panel allows
-    const pad = 16;
-    const k = Math.max(5, Math.min((size.w - pad * 2) / plan.w, (size.h - pad * 2) / plan.h));
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.round(plan.w * k * dpr);
-    canvas.height = Math.round(plan.h * k * dpr);
-    canvas.style.width = `${plan.w * k}px`;
-    canvas.style.height = `${plan.h * k}px`;
-    const g = canvas.getContext('2d');
+    const g = paper(plan.w, plan.h);
     if (!g) return;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const k = shown.k;
     drawSheet(g, plan, scene, lines, k, looks(undefined, true), sheetInk.colour);
     const per = plan.feet_per_inch;
-    note = overflows(plan, scene.bounds) ? 'The cave does not fit this paper at this scale: pick a bigger sheet or a smaller scale.' : sheet.feetPerInch === 0 && !plan.fits ? 'No scale fits this cave on this paper.' : `Plotted at ${scaleText(per, cave.units)}`;
+    note = (overflows(plan, scene.bounds) ? 'The cave does not fit this paper at this scale: pick a bigger sheet or a smaller scale.' : sheet.feetPerInch === 0 && !plan.fits ? 'No scale fits this cave on this paper.' : `Plotted at ${scaleText(per, cave.units)}`) + zoomText();
   }
 
   $effect(() => {
@@ -354,11 +516,19 @@
     });
   });
 
+  // picking a grid's stations needs this panel: closed, map clicks are the Map's own again
+  onDestroy(() => {
+    grid.picking = false;
+    doneGrid(); // the Section grid tab must not stay editable once this panel is gone
+  });
+
   onMount(() => {
     const ro = new ResizeObserver(() => (size = { w: box.clientWidth, h: box.clientHeight }));
     ro.observe(box);
+    canvas.addEventListener('wheel', onWheel, { passive: false }); // so the wheel zooms the paper, not the page
     const off = onTheme(() => untrack(paint));
     return () => {
+      canvas.removeEventListener('wheel', onWheel);
       ro.disconnect();
       off?.();
     };
@@ -369,21 +539,34 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="sheetpanel" bind:this={box} tabindex="0" role="application" aria-label="Sheet" onkeydown={onKey}>
   <div class="bar">
+    <PanelUndo scope="sheets" label="sheets" />
     <select bind:value={chosen} aria-label="Which sheet" title="The quick sheet of the Sheets tab, or a sheet of your own with viewframes">
       <option value="">Quick sheet</option>
       {#each stored as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
     </select>
     <button onclick={newSheet} title="A new sheet of your own, kept in the cave, at the paper and scale set on the Sheets tab">New sheet</button>
+    <button onclick={fitView} title="The whole sheet in the panel again (or double-click empty paper). The wheel zooms about the pointer; drag empty paper or with the middle button to move it">Fit</button>
     <button onclick={addViewframe} disabled={!chosen} title="Add a viewframe: a window onto the map at twice the detail. Click a frame to pick it (drag to move, grips to resize, scale in the Viewframe tab); double-click inside to pan and zoom its map, Esc to come out, in the sheet's free space beside the title block">Add viewframe</button>
   </div>
-  <canvas bind:this={canvas} aria-label="The sheet" onpointerdown={onDown} onpointermove={onMove} onpointerup={onUp} onwheel={onWheel} ondblclick={onDbl}></canvas>
+  {#if grid.picking && grid.group}
+    <div class="picklist" role="group" aria-label="Stations in the grid">
+      <div class="muted">Pick stations (or click them on the map)</div>
+      {#each pickList as s (s.id)}
+        <label title={s.sketches ? `${s.sketches} sketch${s.sketches === 1 ? '' : 'es'}` : 'No sketch yet'}><input type="checkbox" checked={s.on} onchange={() => toggleStation(grid.group, s.id)} /> {s.label}{s.sketches ? '' : ' ·'}</label>
+      {/each}
+    </div>
+  {/if}
+  <canvas bind:this={canvas} aria-label="The sheet" onpointerdown={onDown} onpointermove={onMove} onpointerup={onUp} ondblclick={onDbl} onauxclick={(e) => e.preventDefault()}></canvas>
   <div class="note">{note}</div>
 </div>
 
 <style>
   .sheetpanel { position: relative; width: 100%; height: 100%; display: grid; place-items: center; background: var(--panel-2); overflow: hidden; }
-  canvas { box-shadow: 0 2px 14px rgba(0, 0, 0, 0.35); }
+  canvas { position: absolute; inset: 0; touch-action: none; }
   .bar { position: absolute; top: 8px; left: 8px; display: flex; gap: 6px; z-index: 2; }
   .bar select, .bar button { font-size: 12px; }
+  .picklist { position: absolute; top: 40px; left: 8px; bottom: 28px; width: 120px; overflow: auto; z-index: 2; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
+  .picklist .muted { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+  .picklist label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
   .note { position: absolute; left: 12px; bottom: 8px; font-size: 12px; color: var(--muted); pointer-events: none; }
 </style>

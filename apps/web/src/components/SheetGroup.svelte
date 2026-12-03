@@ -1,14 +1,15 @@
 <script lang="ts">
   // The Sheets tab's groups: paper and scale, the title block's words, which pieces to show, and saving.
   import { onMount } from 'svelte';
-  import { Download, Printer, FileImage } from '@lucide/svelte';
+  import { Download, Printer, FileImage, Grid3x3 } from '@lucide/svelte';
   import { cave } from '../lib/cave.svelte';
   import { engine, loadEngine, type SheetOptions } from '../lib/engine';
   import { choosePaper, followUnits, orderedScales, sheet, setSheet, sheetInk, setSheetColour } from '../lib/sheet.svelte';
   import { downloadSheet, printSheet } from '../lib/sheet-export';
   import { showPanel } from '../lib/workspace.svelte';
+  import { grid, newSectionGrid, openGrid } from '../lib/section-grid.svelte';
 
-  let { part }: { part: 'paper' | 'title' | 'pieces' | 'save' } = $props();
+  let { part }: { part: 'paper' | 'title' | 'pieces' | 'save' | 'sections' } = $props();
   let opts = $state<SheetOptions | null>(null);
   onMount(() => {
     loadEngine().then(() => {
@@ -21,6 +22,16 @@
   const tell = (m: string) => engine.log('info', 'sheet', m);
   // the paper follows the units until one is picked
   $effect(() => followUnits(cave.units));
+  /** A grid of every sketched station at the best fit, on this tab's paper; the Sheet panel shows its first sheet and its tab opens. */
+  function newGrid() {
+    const paper = opts?.papers[sheet.paper]?.name ?? '';
+    const g = newSectionGrid(paper, cave.units === 'metric');
+    if (g.startsWith('error')) return tell(g);
+    // the Sheet panel shows its first sheet; a grid with no sections yet has none, so only its tab opens (to Pick stations)
+    if (engine.sheetsList().some((d) => d.auto?.group === g)) grid.show = g;
+    openGrid(g);
+    showPanel('sheet');
+  }
 </script>
 
 {#if part === 'paper'}
@@ -52,6 +63,10 @@
       <label class="row"><input type="checkbox" checked={sheet.bar} onchange={(e) => setSheet({ bar: e.currentTarget.checked })} /> Scale bar</label>
       <label class="row"><input type="checkbox" checked={sheet.north} onchange={(e) => setSheet({ north: e.currentTarget.checked })} /> North</label>
     </div>
+  </div>
+{:else if part === 'sections'}
+  <div class="btns">
+    <button class="tool" title="A sheet of cross sections in a grid, all at one scale: every station with a section sketch to start with" onclick={newGrid}><Grid3x3 size={22} strokeWidth={1.6} /><span>New section grid</span></button>
   </div>
 {:else}
   <div class="btns">
