@@ -6,7 +6,7 @@
   import { can } from '../lib/can.svelte';
   import { phone } from '../lib/phone.svelte';
   import { askSkip, backFromEnd, backStep, isLastStep, keepGoing, nextStep, redoTour, skipNow, startOwnCave, stopTour, tour } from '../lib/tour.svelte';
-  import { progressPct, textOf } from '../lib/tour';
+  import { placeClear, progressPct, textOf } from '../lib/tour';
   import { cave } from '../lib/cave.svelte';
   import { complete, ensurePanel, ensureTabShowing, find, runSetup } from '../lib/tour-ui';
 
@@ -128,19 +128,31 @@
       y = r.bottom + 14;
       if (y + ph > vh - 8) y = r.top - ph - 14;
     }
-    pos = { x: Math.max(8, Math.min(x, vw - PW - 8)), y: Math.max(8, Math.min(y, vh - ph - 8)) };
+    // never over what is lit (the person has to see and use it): a step's own spot if it is clear, else the side with the most room.
+    // The shelf steps sit on the shelf by design, and a popup the person dragged stays where they put it.
+    const lit = { left: next.x, top: next.y, right: next.x + next.w, bottom: next.y + next.h };
+    pos = moved || s.place === 'shelf' ? { x: Math.max(8, Math.min(x, vw - PW - 8)), y: Math.max(8, Math.min(y, vh - ph - 8)) } : placeClear({ x, y }, lit, PW, ph, vw, vh);
   }
 
   // Re-measure every frame while the tour runs (cheap: one rect and a compare), and watch for self-completing steps.
   $effect(() => {
     if (!tour.active) return;
     let raf = 0;
+    let lastError = '';
     const loop = () => {
-      place();
-      last = isLastStep();
-      const s = step;
-      if (s?.completeWhen && !tour.advancing && !tour.ended && !tour.confirming && complete(s.completeWhen)) advanceAfterClick();
+      // the next frame is asked for first: one frame that throws (a panel half torn down, a hot reload mid-edit) must never stop the
+      // tour following its targets, or the highlight and popup freeze where they were
       raf = requestAnimationFrame(loop);
+      try {
+        place();
+        last = isLastStep();
+        const s = step;
+        if (s?.completeWhen && !tour.advancing && !tour.ended && !tour.confirming && complete(s.completeWhen)) advanceAfterClick();
+      } catch (e) {
+        const msg = String(e);
+        if (msg !== lastError) console.error('tour: a frame failed', e); // once per distinct error, not 60 times a second
+        lastError = msg;
+      }
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
@@ -161,7 +173,7 @@
     const onClick = (e: MouseEvent) => {
       const s = step;
       if (!s?.click || tour.ended || tour.advancing) return;
-      const el = find(s.target);
+      const el = find(s.clickTarget ?? s.target);
       if (el && el.contains(e.target as Node)) advanceAfterClick();
     };
     const onKey = (e: KeyboardEvent) => {

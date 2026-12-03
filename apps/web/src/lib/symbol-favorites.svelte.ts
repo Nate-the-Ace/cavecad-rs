@@ -1,7 +1,7 @@
 // The user's favorite symbols as a small reactive store. This is a per-device preference kept in localStorage
 // (it travels with the WebView's web storage in the native apps). It is deliberately NOT stored in the cave
 // file: favorites are the user's preference, not survey data.
-import { COLLAPSED_KEY, FAVORITES_KEY, isCollapsed, parseCollapsed, parseFavorites, serializeFavorites, toggleCollapsed, toggleKey } from './symbol-favorites';
+import { COLLAPSED_KEY, FAVORITES_KEY, VIEW_KEY, isCollapsed, parseCollapsed, parseFavorites, parseView, serializeFavorites, toggleCollapsed, toggleKey, type SymbolView } from './symbol-favorites';
 
 function load(): string[] {
   try { return parseFavorites(localStorage.getItem(FAVORITES_KEY)); } catch { return []; }
@@ -28,6 +28,11 @@ function loadCollapsed(): string[] | null {
 }
 export const symbolSections = $state<{ collapsed: string[] | null }>({ collapsed: loadCollapsed() });
 
+/** Puts the kept folded sections on screen (the account sent newer ones). */
+export function reloadCollapsed(): void {
+  symbolSections.collapsed = loadCollapsed();
+}
+
 function saveCollapsed(): void {
   try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(symbolSections.collapsed)); } catch { /* storage unavailable */ }
 }
@@ -42,4 +47,25 @@ export function toggleSection(name: string, allNames: string[], phone: boolean):
 export function setAllSections(allNames: string[], collapse: boolean): void {
   symbolSections.collapsed = collapse ? [...allNames] : [];
   saveCollapsed();
+}
+
+// The Symbols panel's grid or list and picture size (kept with the account: account-sync.svelte.ts sends and applies it).
+function loadView(): SymbolView {
+  try { return parseView(localStorage.getItem(VIEW_KEY)); } catch { return parseView(null); }
+}
+export const symbolView = $state<SymbolView>(loadView());
+
+/** Changes the Symbols panel's layout or picture size and keeps it. */
+export function setSymbolView(change: Partial<SymbolView>): void {
+  const v = parseView(JSON.stringify({ ...symbolView, ...change }));
+  symbolView.layout = v.layout;
+  symbolView.size = v.size;
+  try { localStorage.setItem(VIEW_KEY, JSON.stringify(v)); } catch { /* storage unavailable: keep it for this session */ }
+}
+
+/** Puts the stored view on screen (the account sent a newer one). */
+export function applyStoredView(): void {
+  const v = loadView();
+  symbolView.layout = v.layout;
+  symbolView.size = v.size;
 }

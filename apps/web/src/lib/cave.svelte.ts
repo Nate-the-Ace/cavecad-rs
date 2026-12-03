@@ -28,7 +28,7 @@ function savedOptions(): Record<string, number | boolean> {
   return {};
 }
 
-const SECTIONS_KEY = 'cavecad.sections';
+export const SECTIONS_KEY = 'cavecad.sections';
 
 function savedSections(): { map: boolean; profile: boolean; profileSketches: boolean; planSketches: boolean } {
   try {
@@ -175,6 +175,11 @@ export function setShown(kind: 'types' | 'trips', key: string, on: boolean) {
 
 // strokes in the Profile, Cross Section and Map skip what the Show menu has hidden
 setHiddenTest((kind) => filter.hiddenTypes.includes(kind));
+
+/** Puts the kept sketch switches on screen (the account sent newer ones). */
+export function reloadShowSections() {
+  Object.assign(cave.showSections, savedSections());
+}
 
 /** Shows or hides sketches in a view (cross sections, profile sketches in 3D, the Map's own plan sketches), remembered on this machine. */
 export function setShowSections(view: 'map' | 'profile' | 'profileSketches' | 'planSketches', on: boolean) {

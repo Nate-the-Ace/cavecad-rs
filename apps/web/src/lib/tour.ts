@@ -8,7 +8,7 @@
 export type Place = 'below' | 'above' | 'side' | 'inside' | 'center' | 'corner' | 'shelf';
 
 /** Things the tour does to the app so a step's target is on screen (when going back, or if the person wandered off). */
-export type SetupName = 'openShelf' | 'drawTab' | 'homeTab' | 'openLinework' | 'endCommand' | 'clearSelection';
+export type SetupName = 'openShelf' | 'drawTab' | 'homeTab' | 'openLinework' | 'endCommand' | 'clearSelection' | 'showNotebook' | 'showScans';
 
 /** Conditions that end a step by themselves, watched while it shows. */
 /** 'mapStroke' = a drag on the Map that changes the drawing (the Wall tool); 'symbolDragged' = the same, at least 24 px long (place and scale a symbol). Both put the tool down on release. */
@@ -24,6 +24,10 @@ export interface TourStep {
   next?: boolean;
   /** The person must click the target; the click moves on. */
   click?: boolean;
+  /** With `click`: the element whose click moves on, when it is not the lit target (the Pitfall row inside the lit cave list). */
+  clickTarget?: string;
+  /** While this step shows, only this cave (a shelf pick id, e.g. `sample:pitfall`) can be picked on the cave shelf: the rest are greyed out. */
+  lockShelfTo?: string;
   /** Moves on by itself when this becomes true (a Next button is also shown, in case). */
   completeWhen?: CompleteName;
   /** Pressing Esc (putting the tool down) moves on. */
@@ -79,8 +83,12 @@ export const STEPS: TourStep[] = [
     text: 'Open opens the cave. New trip from… opens it and starts a fresh survey trip at an open end. Start empty (Close, if a cave is already open) puts the shelf away without opening a cave.',
   },
   {
-    id: 'open', title: 'Open Pitfall Cave', target: 'shelf-open', click: true, hint: 'Pick Pitfall Cave, then click Open', place: 'shelf', setup: 'openShelf',
-    text: 'Under Samples, pick Pitfall Cave, then click Open to see the rest of the screen.',
+    id: 'pick', title: 'Pick Pitfall Cave', target: 'shelf-list', also: 'shelf-sample-pitfall', clickTarget: 'shelf-sample-pitfall', click: true, hint: 'Click Pitfall Cave', place: 'shelf', setup: 'openShelf', lockShelfTo: 'sample:pitfall',
+    text: 'For this tour we will use Pitfall Cave, one of the Samples. Click it in the list.',
+  },
+  {
+    id: 'open', title: 'Open Pitfall Cave', target: 'shelf-open', click: true, hint: 'Click Open', place: 'shelf', setup: 'openShelf', lockShelfTo: 'sample:pitfall',
+    text: 'Now click Open to see the rest of the screen.',
   },
   // ---- around the screen ----
   {
@@ -90,6 +98,26 @@ export const STEPS: TourStep[] = [
   {
     id: 'notebook', title: 'Survey shots live in the Notebook', target: 'panel:Notebook', next: true, place: 'above',
     text: 'Each shot is a measured line: from station, to station, distance, compass, tilt. Type a new one at the bottom and a new leg appears on the Map.',
+  },
+  // ---- scans ----
+  {
+    id: 'scans-button', title: 'Your scanned pages', target: 'notebook-scans', click: true, hint: 'Click Scans', place: 'above', setup: 'showNotebook',
+    text: 'Field-book pages and sketches from the cave go in the Scans panel, next to the notes they belong to. Open it.',
+  },
+  {
+    id: 'scans-add', title: 'Add scans', target: 'scans-add', next: true, pulse: true, place: 'below', setup: 'showScans',
+    text: {
+      free: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave in this browser and go inside its file when you save it. Pick a page, then Link to trip ties it to the notebook page it belongs to.',
+      member: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave on the CaveCAD server, so your other devices and anyone you share the cave with see them too. Pick a page, then Link to trip ties it to the notebook page it belongs to.',
+    },
+  },
+  {
+    id: 'scans-link', title: 'Assign scans to your trip', target: 'scans-link', union: ['scans-trip'], next: true, pulse: true, place: 'below', setup: 'showScans',
+    text: 'Choose the trip in the Trip list, pick the page in the list on the left, then click Link to trip. The page and the notebook now stay together: turning to the trip brings up its page, and picking the page turns the notebook to its trip. (Pitfall Cave has no scans, so these buttons wake up once you add one.)',
+  },
+  {
+    id: 'scans-align', title: 'Put the page on the Map', target: 'scans-align', next: true, pulse: true, place: 'below', setup: 'showScans',
+    text: 'Align under map matches spots on the page to stations. Click a station mark on the scan, then click the same station on the Map (or choose it from the list). Two matches place the page under the Map; with three or more you can choose how it fits: Rigid, Stretch or Rubber sheet. Click Done (or press Esc) when it lines up, and trace over it with the Draw tools.',
   },
   // ---- drawing ----
   {
@@ -162,6 +190,41 @@ export function stepAfter(steps: TourStep[], from: number, skip: (s: TourStep) =
 export function stepBefore(steps: TourStep[], from: number, skip: (s: TourStep) => boolean): number {
   for (let i = from - 1; i > 0; i--) if (!skip(steps[i])) return i;
   return 0;
+}
+
+/** A box on screen, in px. */
+export interface Box { left: number; top: number; right: number; bottom: number }
+
+/** How many square px two boxes share. */
+export function overlapArea(a: Box, b: Box): number {
+  return Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+}
+
+/**
+ * Where the popup (pw x ph) goes so it covers as little of the lit box `lit` as it can: the step's own spot `pref` if that is clear,
+ * else beside the box on the side with the most room (right, left, below or above), kept inside the window (vw x vh, 8 px margin).
+ * When every spot covers some of it, the one that covers least wins.
+ */
+export function placeClear(pref: { x: number; y: number }, lit: Box, pw: number, ph: number, vw: number, vh: number, gap = 14): { x: number; y: number } {
+  const clamp = (p: { x: number; y: number }) => ({ x: Math.max(8, Math.min(p.x, vw - pw - 8)), y: Math.max(8, Math.min(p.y, vh - ph - 8)) });
+  const midX = (lit.left + lit.right) / 2 - pw / 2;
+  const midY = (lit.top + lit.bottom) / 2 - ph / 2;
+  const sides = [
+    { room: vw - lit.right, p: { x: lit.right + gap, y: midY } },
+    { room: lit.left, p: { x: lit.left - gap - pw, y: midY } },
+    { room: vh - lit.bottom, p: { x: midX, y: lit.bottom + gap } },
+    { room: lit.top, p: { x: midX, y: lit.top - gap - ph } },
+  ].sort((a, b) => b.room - a.room);
+  let best = clamp(pref);
+  const covers = (p: { x: number; y: number }) => overlapArea({ left: p.x, top: p.y, right: p.x + pw, bottom: p.y + ph }, lit);
+  let least = covers(best);
+  for (const s of sides) {
+    if (least === 0) break;
+    const p = clamp(s.p);
+    const c = covers(p);
+    if (c < least) [best, least] = [p, c];
+  }
+  return best;
 }
 
 /** How far through the tour step `index` is, as a whole percent. */

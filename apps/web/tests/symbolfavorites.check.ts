@@ -1,4 +1,4 @@
-import { favoriteItems, isCollapsed, parseCollapsed, parseFavorites, serializeFavorites, toggleCollapsed, toggleKey } from '../src/lib/symbol-favorites.ts';
+import { VIEW_DEFAULT, VIEW_MAX, VIEW_MIN, favoriteItems, isCollapsed, parseCollapsed, parseFavorites, parseView, serializeFavorites, toggleCollapsed, toggleKey } from '../src/lib/symbol-favorites.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log('FAIL', m); } };
@@ -31,6 +31,15 @@ ok(!isCollapsed(['Water'], 'Water', true, true) && !isCollapsed(null, 'Biology',
 ok(eq(toggleCollapsed(null, 'Biology', names, true), ['Water']), 'first phone toggle starts from the defaults (expanding Biology leaves Water collapsed)');
 ok(eq(toggleCollapsed(null, 'Water', names, false), ['Water']), 'first desktop toggle collapses just that section');
 ok(eq(toggleCollapsed(['Water'], 'Water', names, false), []), 'toggling again expands');
+
+// the Symbols panel's view (grid or list, picture size)
+ok(eq(parseView(null), VIEW_DEFAULT), 'nothing stored: the default view');
+ok(eq(parseView('not json'), VIEW_DEFAULT), 'unreadable: the default view');
+ok(eq(parseView('{"layout":"list","size":48}'), { layout: 'list', size: 48 }), 'a stored list view comes back');
+ok(parseView('{"layout":"tiles"}').layout === 'grid', 'an unknown layout is the grid');
+ok(parseView('{"size":500}').size === VIEW_MAX && parseView('{"size":2}').size === VIEW_MIN, 'the size stays inside the slider range');
+ok(parseView('{"size":"big"}').size === VIEW_DEFAULT.size, 'a size that is not a number is the default');
+ok(eq(parseView(JSON.stringify(parseView('{"layout":"list","size":30}'))), { layout: 'list', size: 30 }), 'a view survives a round trip');
 
 if (bad) { console.log(bad, 'failed'); process.exit(1); }
 console.log('symbol favorites ok');

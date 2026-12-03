@@ -12,6 +12,11 @@ function load(): boolean {
 
 export const notebookDisplay = $state({ backsights: load() });
 
+/** Puts the kept choice on screen (the account sent a newer one). */
+export function reloadNotebookDisplay(): void {
+  notebookDisplay.backsights = load();
+}
+
 /** Show or hide the backsight columns in the phone Notebook (the readings stay stored either way). */
 export function setBacksightsShown(on: boolean): void {
   notebookDisplay.backsights = on;

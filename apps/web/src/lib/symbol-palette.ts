@@ -28,25 +28,56 @@ export function symbolTitle(s: SymbolDef): string {
   return `${s.name}${s.uis !== s.name ? ` (UIS: ${s.uis})` : ''}${s.set !== 'nss' ? ` · ${s.set.toUpperCase()} set` : ''}`;
 }
 
-/** Svelte action: draws a symbol's picture into its tile canvas (44px square), following the theme. */
+/** How far a symbol reaches from the middle of its tile, as a share of the tile's width (18 px in a 44 px tile). */
+const REACH = 18 / 44;
+
+/**
+ * Svelte action: draws a symbol's picture into its tile canvas at whatever size CSS gives the canvas (the Symbols panel's
+ * size slider, the phone's tiles and chips), sharp on any screen, following the theme.
+ */
 export function thumb(canvas: HTMLCanvasElement, def: SymbolDef) {
-  const paint = () => {
-    const size = 44;
+  let wait = 0;
+  let drawn = '';
+  const paint = (force = false) => {
+    // A dock panel is mounted into a detached element and put on the page later (a background tab only when it is shown).
+    // Off the page the canvas has no computed colour, and an empty strokeStyle leaves the canvas default black: unreadable
+    // in dark mode. So wait until it is on the page and laid out, then read the theme's ink.
+    cancelAnimationFrame(wait);
+    const size = Math.round(canvas.getBoundingClientRect().width);
+    if (!canvas.isConnected || size <= 0) {
+      wait = requestAnimationFrame(() => paint(force));
+      return;
+    }
     const dpr = window.devicePixelRatio || 1;
+    const key = `${def.key} ${size} ${dpr}`;
+    if (!force && key === drawn) return; // a resize that did not change the size (the ResizeObserver's first call)
+    drawn = key;
     canvas.width = size * dpr;
     canvas.height = size * dpr;
     const g = canvas.getContext('2d')!;
     g.scale(dpr, dpr);
     g.clearRect(0, 0, size, size);
     g.strokeStyle = getComputedStyle(canvas).color;
-    g.lineWidth = 1.4;
+    g.lineWidth = Math.max(1.2, size / 32);
     g.lineCap = 'round';
     g.lineJoin = 'round';
-    drawSymbol(g, def.key, [size / 2, size / 2], [size / 2, size / 2 - 18]);
+    drawSymbol(g, def.key, [size / 2, size / 2], [size / 2, size / 2 - size * REACH]);
   };
   paint();
-  const off = onTheme(paint);
-  return { destroy: off };
+  const off = onTheme(() => paint(true));
+  const ro = new ResizeObserver(() => paint());
+  ro.observe(canvas);
+  return {
+    update(next: SymbolDef) {
+      def = next;
+      paint(true);
+    },
+    destroy: () => {
+      cancelAnimationFrame(wait);
+      ro.disconnect();
+      off();
+    },
+  };
 }
 
 /**

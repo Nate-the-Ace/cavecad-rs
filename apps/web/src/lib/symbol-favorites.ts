@@ -65,3 +65,27 @@ export function toggleCollapsed(stored: readonly string[] | null, name: string, 
   const base = stored ?? (phone ? allNames.filter((n) => n !== FAVORITES_SECTION) : []);
   return base.includes(name) ? base.filter((n) => n !== name) : [...base, name];
 }
+
+// How the Symbols panel shows its symbols: a grid of tiles or a list (picture beside its name), and the picture size.
+// Kept with the account (account-sync.svelte.ts), so it follows the person to every device they sign in on.
+export const VIEW_KEY = 'cavecad.symbols.view.v1';
+export type SymbolLayout = 'grid' | 'list';
+export interface SymbolView { layout: SymbolLayout; size: number }
+/** The picture sizes the slider moves between, in px. */
+export const VIEW_MIN = 24;
+export const VIEW_MAX = 72;
+export const VIEW_DEFAULT: SymbolView = { layout: 'grid', size: 36 };
+
+/** The stored view, or the default for anything missing or unreadable; the size is kept inside the slider's range. */
+export function parseView(text: string | null | undefined): SymbolView {
+  let v: unknown = null;
+  try {
+    v = text ? JSON.parse(text) : null;
+  } catch {
+    v = null;
+  }
+  const o = (v && typeof v === 'object' ? v : {}) as Partial<SymbolView>;
+  const layout: SymbolLayout = o.layout === 'list' ? 'list' : 'grid';
+  const size = typeof o.size === 'number' && Number.isFinite(o.size) ? Math.round(Math.min(VIEW_MAX, Math.max(VIEW_MIN, o.size))) : VIEW_DEFAULT.size;
+  return { layout, size };
+}

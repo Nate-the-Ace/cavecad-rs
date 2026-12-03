@@ -492,18 +492,18 @@
 <div class="panel" class:over role="region" aria-label="Scans" tabindex="-1" onkeydown={onKey} ondragover={(e) => { e.preventDefault(); over = true; }} ondragleave={() => (over = false)} ondrop={drop}>
   <div class="bar">
     <PanelUndo scope="scans" label="in the scans" />
-    <button onclick={open} disabled={room.role === 'watcher'} title={`Add scan pages (pictures or PDFs, or a whole folder of them) to this cave. ${caveOnServer() ? 'They are kept with the cave on the CaveCAD server, so your other devices and anyone you share it with see them too. ' : 'They are kept with the cave in this browser, and go inside its file when you save it. '}You can also drop them here.`}><ImagePlus size={14} /> Add scans…</button>
+    <button data-tour="scans-add" onclick={open} disabled={room.role === 'watcher'} title={`Add scan pages (pictures or PDFs, or a whole folder of them) to this cave. ${caveOnServer() ? 'They are kept with the cave on the CaveCAD server, so your other devices and anyone you share it with see them too. ' : 'They are kept with the cave in this browser, and go inside its file when you save it. '}You can also drop them here.`}><ImagePlus size={14} /> Add scans…</button>
     {#if scans.remembered}<button onclick={reopenRemembered} title="Read the folder you used last time again">Reopen “{scans.remembered}”</button>{/if}
-    <label>Trip
+    <label data-tour="scans-trip">Trip
       <select value={cave.trip} aria-label="Trip" onchange={(e) => (cave.trip = e.currentTarget.value)}>
         {#each trips as t}<option value={t.id}>{t.index + 1}. {t.name || 'Untitled trip'}{t.date ? ` (${t.date})` : ''}</option>{/each}
       </select>
     </label>
-    <button onclick={toggleLink} disabled={!scans.selected || !cave.trip} title={linkedHere ? 'Take this scan off the trip' : 'Link this scan to the trip, so the notebook page and the scan stay together'}>
+    <button data-tour="scans-link" onclick={toggleLink} disabled={!scans.selected || !cave.trip} title={linkedHere ? 'Take this scan off the trip' : 'Link this scan to the trip, so the notebook page and the scan stay together'}>
       {#if linkedHere}<Unlink2 size={14} /> Unlink{:else}<Link2 size={14} /> Link to trip{/if}
     </button>
     <button class:on={trimming.on} onclick={() => { trimming.on = !trimming.on; trimming.draft = []; if (trimming.on) align.on = false; }} disabled={!linkedHere} title={linkedHere ? 'Keep only the part of the scan you trace round (the sketch), so the rest does not clutter the views' : 'Link the scan to the trip first'}><Scissors size={14} /> Trim to outline</button>
-    <button class:on={align.on} onclick={() => { align.on = !align.on; if (align.on) stopTrim(); }} disabled={!linkedHere} title={linkedHere ? 'Match spots on this scan to stations so it lies under the Map and you can trace over it' : 'Link the scan to the trip first'}><Crosshair size={14} /> Align under map</button>
+    <button data-tour="scans-align" class:on={align.on} onclick={() => { align.on = !align.on; if (align.on) stopTrim(); }} disabled={!linkedHere} title={linkedHere ? 'Match spots on this scan to stations so it lies under the Map and you can trace over it' : 'Link the scan to the trip first'}><Crosshair size={14} /> Align under map</button>
     <label title="Draw aligned scans under the Map"><input type="checkbox" checked={showUnder} onchange={(e) => setOption('showScans', e.currentTarget.checked)} /> Show under map</label>
     <span class="hint" title="Click a scan in the Map, a Profile or a Cross Section: its own tab sets Clean paper and how strongly it shows, in that view">Click a scan in a view for its settings</span>
     {#if linkedHere}

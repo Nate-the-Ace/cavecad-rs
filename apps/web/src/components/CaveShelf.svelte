@@ -25,6 +25,7 @@
   import { formatLength } from '../lib/units';
   import { openContextMenu, type MenuEntry } from '../lib/context-menu.svelte';
   import CaveHistory from './CaveHistory.svelte';
+  import { tour } from '../lib/tour.svelte';
 
   let { embedded = false }: { embedded?: boolean } = $props();
   /** Showing: open as the window, or drawn inline. */
@@ -38,6 +39,10 @@
   /** A tap on a cave in the list: on the phone it opens the cave (its details are behind the three dots), in the window it picks it. */
   /** The person picked a cave themself: the shelf's own choice of where to start no longer moves it. */
   let chosen = false;
+  /** The tutorial's pick-and-open steps allow only their sample cave: every other cave is greyed out until the step moves on. */
+  const lockTo = $derived(tour.active ? tour.steps[tour.i]?.lockShelfTo : undefined);
+  const locked = (id: string) => !!lockTo && lockTo !== id;
+
   function pick(id: string) {
     chosen = true;
     picked = id;
@@ -421,11 +426,11 @@
         </div>
       {/if}
       <div class="rail" data-tour="shelf-rail">
-        <input type="search" placeholder="Search caves" bind:value={search} aria-label="Search caves" />
+        <input type="search" placeholder="Search caves" bind:value={search} aria-label="Search caves" disabled={!!lockTo} />
         <div class="list" data-tour="shelf-list" role="listbox" aria-label="Caves">
           {#each shown as r (r.id)}
             <div class="caverow" role="none">
-              <button class="cave" class:sel={picked === r.id} role="option" aria-selected={picked === r.id} onclick={() => pick(r.id)} ondblclick={open} oncontextmenu={(e) => rightClick(e, r.id)}>
+              <button class="cave" class:sel={picked === r.id} role="option" aria-selected={picked === r.id} onclick={() => pick(r.id)} ondblclick={lockTo ? undefined : open} disabled={locked(r.id)} oncontextmenu={(e) => rightClick(e, r.id)}>
               <span class="name">{#if r.favorite}<Star size={12} fill="currentColor" />{/if} {r.name}</span>
               <span class="sub">{r.summary ? (r.summary.empty ? 'nothing surveyed yet' : `${r.summary.trips.length} trip${r.summary.trips.length === 1 ? '' : 's'} · ${length(r.summary.length_m)}`) : '…'}{r.id === shelf.currentId ? ' · open now' : ''}{sharedOf(r.id) ? ` · ${whose(sharedOf(r.id)!)}` : ''}</span>
               </button>
@@ -438,7 +443,7 @@
             <div class="group" title="Caves of other members that you are a guest of">Shared with you</div>
             {#each remoteShared as c (c.id)}
               <div class="caverow" role="none">
-                <button class="cave" class:sel={picked === `server:${c.id}`} role="option" aria-selected={picked === `server:${c.id}`} onclick={() => pick(`server:${c.id}`)} ondblclick={open} oncontextmenu={(e) => rightClick(e, `server:${c.id}`)}>
+                <button class="cave" class:sel={picked === `server:${c.id}`} role="option" aria-selected={picked === `server:${c.id}`} onclick={() => pick(`server:${c.id}`)} ondblclick={lockTo ? undefined : open} disabled={locked(`server:${c.id}`)} oncontextmenu={(e) => rightClick(e, `server:${c.id}`)}>
                 <span class="name">{c.name ?? 'A shared cave'}</span>
                 <span class="sub">{serverCaves.opening === c.id ? 'fetching…' : whose(c)}</span>
                 </button>
@@ -450,7 +455,7 @@
             <div class="group" title="Caves you keep on the CaveCAD server that this computer does not have yet">On your other devices</div>
             {#each remoteMine as c (c.id)}
               <div class="caverow" role="none">
-                <button class="cave" class:sel={picked === `server:${c.id}`} role="option" aria-selected={picked === `server:${c.id}`} onclick={() => pick(`server:${c.id}`)} ondblclick={open} oncontextmenu={(e) => rightClick(e, `server:${c.id}`)}>
+                <button class="cave" class:sel={picked === `server:${c.id}`} role="option" aria-selected={picked === `server:${c.id}`} onclick={() => pick(`server:${c.id}`)} ondblclick={lockTo ? undefined : open} disabled={locked(`server:${c.id}`)} oncontextmenu={(e) => rightClick(e, `server:${c.id}`)}>
                 <span class="name">{#if starred(c.id)}<Star size={12} fill="currentColor" />{/if} {c.name ?? 'A cave from another device'}</span>
                 <span class="sub">{serverCaves.opening === c.id ? 'fetching…' : !c.hasKey ? 'still coming over' : c.summary && !c.summary.empty ? `${c.summary.trips.length} trip${c.summary.trips.length === 1 ? '' : 's'} · ${length(c.summary.length_m)}` : 'on the server'}</span>
                 </button>
@@ -461,7 +466,7 @@
           <div class="group">Samples</div>
           {#each DEMOS as d}
             <div class="caverow" role="none">
-              <button class="cave" class:sel={picked === `sample:${d.id}`} onclick={() => pick(`sample:${d.id}`)} ondblclick={open} oncontextmenu={(e) => rightClick(e, `sample:${d.id}`)}>
+              <button class="cave" data-tour={`shelf-sample-${d.id}`} class:sel={picked === `sample:${d.id}`} onclick={() => pick(`sample:${d.id}`)} ondblclick={lockTo ? undefined : open} disabled={locked(`sample:${d.id}`)} oncontextmenu={(e) => rightClick(e, `sample:${d.id}`)}>
               <span class="name">{d.title.replace(/ \(.*\)$/, '')}</span>
               <span class="sub">sample cave</span>
               </button>
@@ -581,7 +586,8 @@
   .list { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
   .group { font-size: 11px; font-weight: 600; color: var(--muted); padding: 10px 6px 2px; }
   .cave { text-align: left; display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border: none; background: none; border-radius: 6px; color: var(--text); cursor: pointer; font: inherit; }
-  .cave:hover { background: var(--panel-2); }
+  .cave:hover:not(:disabled) { background: var(--panel-2); }
+  .cave:disabled { opacity: 0.35; cursor: not-allowed; }
   .cave.sel { background: var(--accent-bg); }
   .cave .name { font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 4px; }
   .cave .sub { font-size: 11px; color: var(--muted); }

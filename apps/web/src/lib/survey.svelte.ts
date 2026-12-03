@@ -27,8 +27,8 @@ const SWEEP_MAX_SHOTS = 200;
 
 const EMPTY_STATE: SessionState = { mode: 'leg', backsights: readSurveyBacksights(), from: '', to: '', awaiting: null, last: null };
 
-const STANDARD_KEY = 'cavecad.surveyStandard';
-const ACCURACY_KEY = 'cavecad.accuracyCheck';
+export const STANDARD_KEY = 'cavecad.surveyStandard';
+export const ACCURACY_KEY = 'cavecad.accuracyCheck';
 /** How touchy CaveCAD is about the X1's accuracy complaints (its own limits are tight and cannot be changed). */
 export type AccuracyCheck = 'strict' | 'normal' | 'relaxed';
 
@@ -480,6 +480,17 @@ export function toggleRun() {
 }
 
 export const simulating = () => simulator;
+
+/**
+ * Puts the kept survey preferences on screen (the account sent newer ones): the standard, the accuracy check, the X1's
+ * default shot and sweep. The backsight choice is read when the next survey session starts.
+ */
+export function reloadSurveyPrefs() {
+  survey.standard = loadStandard();
+  survey.accuracy = loadAccuracy();
+  survey.shotType = loadKept(SHOT_TYPE_KEY, parseShotType);
+  survey.sweepDefault = loadKept(SWEEP_KIND_KEY, parseSweepKind);
+}
 
 // ---- what the surveyor does ----
 

@@ -53,6 +53,13 @@ export function runSetup(name: SetupName) {
     case 'endCommand':
       click('tool-Done'); // a running command (the Wall tool) has a Done button; it shows its own ribbon tab and hides the others
       break;
+    case 'showNotebook':
+      click('tool-Done'); // coming Back from drawing: a running tool would keep its own ribbon tab up
+      showPanel('notebook');
+      break;
+    case 'showScans':
+      showPanel('scans');
+      break;
     case 'openLinework':
       click('tool-Done'); // coming Back from drawing: the Wall tool may still be running
       setTimeout(() => click('tab-Draw'), 80);
@@ -73,7 +80,7 @@ export function complete(name: CompleteName): boolean {
 }
 
 // The dock panels the tour points at (by the title on their tab) and their ids in workspace.svelte.ts.
-const PANEL_IDS: Record<string, string> = { Map: 'map', Notebook: 'notebook', Symbols: 'symbols', Profile: 'profile' };
+const PANEL_IDS: Record<string, string> = { Map: 'map', Notebook: 'notebook', Symbols: 'symbols', Profile: 'profile', Scans: 'scans' };
 let lastActivate = 0;
 
 /**
