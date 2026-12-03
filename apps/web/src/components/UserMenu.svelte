@@ -9,13 +9,14 @@
   import { snapshotPage } from '../lib/snapshot';
   import { KIND_LABEL, buildReport, download, logText, send, type FeedbackKind } from '../lib/feedback';
   import { can } from '../lib/can.svelte';
-  import { account, saveProfile } from '../lib/account.svelte';
+  import { account, saveProfile, startAccount } from '../lib/account.svelte';
+  import { noNetwork } from '../lib/network';
   import AccountSection from './account/AccountSection.svelte';
   import AdminSection from './account/AdminSection.svelte';
   import Avatar from './Avatar.svelte';
   import EmoteBubble from './EmoteBubble.svelte';
   import { emoteUp, presence, setHand } from '../lib/presence.svelte';
-  import { ROOM_RING, ROOM_TEXT, UPLOAD_RING, room } from '../lib/room.svelte';
+  import { ROOM_RING, ROOM_TEXT, UPLOAD_RING, room, tryServerNow } from '../lib/room.svelte';
   import { pages } from '../lib/cave-pages.svelte';
   import { shelf } from '../lib/shelf.svelte';
   import { phone } from '../lib/phone.svelte';
@@ -29,7 +30,8 @@
   let tab = $state<'account' | 'options' | 'feedback' | 'admin'>('account');
   const isAdmin = $derived(can('admin'));
   // Drives is left out of this release: connecting cloud drives comes later (DrivesSection.svelte is kept for it).
-  const SECTIONS = [['account', 'Account'], ['options', 'Options'], ['feedback', 'Feedback']] as const;
+  // (the phone keeps its options in the Settings tab: here it shows only you, your account and feedback)
+  const SECTIONS = $derived(phone.on ? ([['account', 'Account'], ['feedback', 'Feedback']] as const) : ([['account', 'Account'], ['options', 'Options'], ['feedback', 'Feedback']] as const));
   let root: HTMLDivElement;
 
   /** Replay tutorial: close the menu, show the cave shelf, begin at step 1. */
@@ -44,7 +46,22 @@
   // members only: a free user is never shown sync state or a picture (no hint that a server or account exists)
   const member = $derived(can('server'));
   const sendingNow = $derived(member && room.uploading && room.status !== 'offline' && room.status !== 'error');
-  const ring = $derived(!member ? null : sendingNow ? UPLOAD_RING : room.status ? ROOM_RING[room.status] : null);
+  // the phone, offline over 30 days (it must reach the server soon): a red ring
+  const ring = $derived(!member ? null : phone.on && account.phase === 'offline-expired' ? { color: 'var(--danger)', pulse: false } : sendingNow ? UPLOAD_RING : room.status ? ROOM_RING[room.status] : null);
+
+  // The phone offline (in a cave, say): one quiet line in the window, never a banner or a prompt. In Airplane Mode
+  // nothing is tried until the network comes back; Try now asks the server at once, whatever the phone says.
+  const offlinePhase = $derived(member && phone.on && (account.phase === 'offline' || account.phase === 'offline-expired'));
+  let trying = $state(false);
+  async function tryNow() {
+    trying = true;
+    try {
+      await startAccount();
+      tryServerNow();
+    } finally {
+      trying = false;
+    }
+  }
   const syncText = $derived(!member ? '' : sendingNow ? (pages.total ? `Uploading scans (${pages.sent} of ${pages.total})` : 'Uploading…') : room.status ? ROOM_TEXT[room.status] : '');
 
   // ---- feedback ----
@@ -127,14 +144,20 @@
   {#if presence.myHand}<EmoteBubble emote="✋" pulse label="Your hand is up: click to lower it" onlower={() => setHand(false)} />{/if}
 
   {#if open}
-    <div class="win" role="dialog" aria-label="You, options and feedback">
+    <div class="win" class:phone={phone.on} role="dialog" aria-label="You, options and feedback">
       <div class="head">
         <Avatar name={me.name} color={me.color} avatar={member ? me.avatar : null} size={40} ring={ring?.color} pulse={ring?.pulse} />
         <div class="who">
           <input class="name" value={me.name} aria-label="Your name" maxlength="40" onchange={(e) => { rename(e.currentTarget.value); if (account.member && account.phase !== 'anonymous') void saveProfile({ displayName: e.currentTarget.value }).catch(() => {}); }} />
         </div>
-        {#if syncText}<span class="sync" role="status" style="--ring:{ring?.color}" title={room.reason || undefined}><i></i>{syncText}</span>{/if}
+        {#if syncText && !offlinePhase}<span class="sync" role="status" style="--ring:{ring?.color}" title={room.reason || undefined}><i></i>{syncText}</span>{/if}
       </div>
+      {#if offlinePhase}
+        <div class="offline" role="status">
+          <span>{noNetwork() ? 'No network (Airplane Mode?): your work stays on this phone and syncs when you are back in signal.' : account.phase === 'offline-expired' ? 'Offline over 30 days: connect once to keep editing.' : 'Offline: working on what is on this phone.'}</span>
+          <button class="btn small" disabled={trying} onclick={tryNow}>{trying ? 'Trying…' : 'Try now'}</button>
+        </div>
+      {/if}
       <div class="body">
       <div class="tabs" role="tablist" aria-orientation="vertical">
         {#each SECTIONS as [id, label]}
@@ -205,6 +228,10 @@
   .sync i { width: 8px; height: 8px; border-radius: 50%; background: var(--ring); flex: none; }
   .win { position: fixed; top: 44px; right: 8px; z-index: 60; width: 520px; max-width: calc(100vw - 16px); max-height: calc(100vh - 56px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 28px rgb(0 0 0 / 0.35); color: var(--text); font-size: 13px; }
   .head { display: flex; align-items: center; gap: 12px; padding: 14px 14px 10px; }
+  /* the phone: a sheet under the tab row, the full width, never past the home bar (only its contents scroll) */
+  .win.phone { top: calc(env(safe-area-inset-top) + 50px); left: 8px; right: 8px; width: auto; max-width: none; max-height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 66px); }
+  .offline { display: flex; align-items: center; gap: 10px; margin: 0 14px 10px; padding: 8px 10px; border-radius: var(--radius); background: var(--panel-2); font-size: 12px; color: var(--muted); }
+  .offline span { flex: 1; }
   .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
   .name { font: inherit; font-size: 15px; font-weight: 600; color: var(--text-strong); background: none; border: 1px solid transparent; border-radius: 6px; padding: 2px 6px; margin-left: -6px; }
   .name:hover, .name:focus { border-color: var(--line); background: var(--panel-2); outline: none; }

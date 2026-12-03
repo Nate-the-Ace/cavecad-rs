@@ -4,6 +4,7 @@
   // and Cross Section beside this panel redraw from the notebook, so the cave grows while it is being
   // surveyed. Everything here is sized for a tablet held in a glove: big targets, one thing to do next.
   // The rules (what a reading is, where the surveyor stands next) are Rust: crates/cave-session, tested there.
+  import AirplaneHint from '../components/AirplaneHint.svelte';
   import FeatureShotPicker from '../components/FeatureShotPicker.svelte';
   import { symbolDef } from '../lib/symbols';
   import X1Marks from '../components/X1Marks.svelte';
@@ -218,6 +219,8 @@
         {#each problems as l, i (i)}<p class={l.kind} role={l.kind === 'problem' ? 'alert' : 'status'}>{l.text}</p>{/each}
       </div>
     {/if}
+
+    <AirplaneHint {linked} />
 
     <div class="spacer"></div>
 

@@ -42,8 +42,9 @@
 {#if account.phase === 'anonymous'}
   <div class="pane">
     {#if account.expired}<p class="hint" role="status">Your sign-in expired. Sign in again. Your caves on this device are kept.</p>{/if}
+    {#if !account.expired}<p class="hint">Have an account or an invite? Sign in to open your caves on any of your devices.</p>{/if}
     <div class="row">
-      <button class="btn" onclick={startSignIn}>Sign in</button>
+      <button class="btn primary" onclick={startSignIn}>Sign in</button>
       <button class="btn" onclick={() => requestInviteUi.show()}>Request invite</button>
     </div>
   </div>
@@ -101,6 +102,8 @@
   .sw.on { outline: 2px solid var(--text-strong); outline-offset: 2px; }
   .btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font: inherit; font-size: 12px; }
   .btn:hover { background: var(--accent-bg); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.primary:hover { background: var(--accent); filter: brightness(1.08); }
   .hint { margin: 0; color: var(--muted); font-size: 12px; }
   .bad { color: var(--danger); }
 </style>

@@ -6,15 +6,14 @@
   // Each screen is made the first time it is opened and then kept (hidden, not destroyed), so switching back finds it
   // as it was, the Map's 3D view included. The ribbon is not shown: what the survey needs from it is in the Survey tab.
   import { untrack } from 'svelte';
-  import { CloudOff, Settings as SettingsIcon } from '@lucide/svelte';
+  import { Settings as SettingsIcon } from '@lucide/svelte';
   import '../phone.css';
   import CaveShelf from './CaveShelf.svelte';
   import PhoneSketch from './PhoneSketch.svelte';
   import PhoneNotebook from './PhoneNotebook.svelte';
   import PhoneSettings from './PhoneSettings.svelte';
   import SurveyPanel from '../panels/SurveyPanel.svelte';
-  import { account, startAccount } from '../lib/account.svelte';
-  import { tryServerNow } from '../lib/room.svelte';
+  import UserMenu from './UserMenu.svelte';
   import { cave, unsaved } from '../lib/cave.svelte';
   import { shelf } from '../lib/shelf.svelte';
   import { survey } from '../lib/survey.svelte';
@@ -86,17 +85,6 @@
     row?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   });
 
-  /** The offline cloud was tapped: ask the server now (account first, then the open cave's sync). */
-  let trying = $state(false);
-  async function retryNow() {
-    trying = true;
-    try {
-      await startAccount();
-      tryServerNow();
-    } finally {
-      trying = false;
-    }
-  }
 </script>
 
 <div class="phone shell-phone">
@@ -118,10 +106,9 @@
         </span>
       </button>
     {/each}
-    {#if account.phase === 'offline' || account.phase === 'offline-expired'}
-      <!-- offline: the phone holds its server work until signal returns; a tap tries now (a VPN switched on, say, tells it nothing) -->
-      <button class="offline" class:expired={account.phase === 'offline-expired'} class:trying aria-label={account.phase === 'offline' ? "Offline: working on what's on this device. Tap to try the server now" : 'Offline over 30 days. Tap to try the server now'} title="Offline: tap to try now" onclick={retryNow} disabled={trying}><CloudOff size={18} /></button>
-    {/if}
+    <!-- you: the same avatar and sync ring as the desktop's top-right icon, opening your account and feedback. Never
+         locked by a gate, so a new user can always sign in to reach their caves on the server. -->
+    <div class="me"><UserMenu /></div>
   </div>
 
   <main class="panes">
@@ -155,16 +142,18 @@
   .tabs::-webkit-scrollbar { display: none; }
   .tab { flex: none; min-height: var(--p-hit); min-width: var(--p-hit); padding: 0 1px; border: 0; background: none; color: var(--text); font: inherit; display: flex; align-items: center; touch-action: manipulation; cursor: pointer; }
   .tab:disabled { opacity: 0.35; cursor: default; }
-  .pill { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 34px; min-width: 34px; padding: 0 9px; border-radius: 999px; background: var(--panel-2); font-size: var(--p-font); font-weight: 500; white-space: nowrap; box-sizing: border-box; }
+  .pill { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 34px; min-width: 34px; padding: 0 7px; border-radius: 999px; background: var(--panel-2); font-size: var(--p-font); font-weight: 500; white-space: nowrap; box-sizing: border-box; }
   .tab.settings .pill { padding: 0 8px; }
   .tab[aria-selected='true'] .pill { background: var(--accent); color: #fff; }
-  .cname { max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
+  /* The row (5 pills and the avatar) always fits, down to a 375pt iPhone with a cave open: the cave pill takes the room
+     that is free and is the only one that gives way (its name shortens with an ellipsis); nothing scrolls off the edge. */
+  .tab.caves { flex: 0 1 auto; min-width: 0; }
+  .tab.caves .pill { min-width: 0; max-width: 100%; }
+  .cname { min-width: 0; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
   .unsaved { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
   .link { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid currentColor; opacity: 0.5; flex: none; box-sizing: border-box; }
   .link.on { background: var(--ok, #2fb36d); border-color: var(--ok, #2fb36d); opacity: 1; }
-  .offline { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: var(--p-hit); min-height: var(--p-hit); color: var(--muted); background: none; border: 0; padding: 0; font: inherit; }
-  .offline.trying { opacity: 0.5; }
-  .offline.expired { color: var(--danger); }
+  .me { flex: none; display: flex; align-items: center; margin-left: auto; padding: 0 2px 0 0; }
   .panes { flex: 1; min-height: 0; position: relative; }
   .pane { position: absolute; inset: 0; overflow: hidden; }
   .pane[hidden] { display: none; }
