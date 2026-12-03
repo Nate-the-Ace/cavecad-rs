@@ -34,6 +34,7 @@
   import { room as caveRoom } from '../lib/room.svelte';
   import { parseScanRef, piecePath, scanRefId } from '../lib/scan-ref';
   import { locateEntrance, entrancePick, pickEntrance, pickUndoable, surface, undoEntrancePick } from '../lib/surface.svelte';
+  import { passageLog } from '../lib/passage-log';
   import { terrainSampler } from '../lib/terrain';
   import { formatLength, unitName } from '../lib/units';
 
@@ -517,6 +518,8 @@
     untrack(() => void refreshCavePages());
   });
 
+  // The passage is rebuilt on every edit: its notes reach the log only when they change.
+  const passageNotes = passageLog(engine.log);
   // A cave opened from a file replaces the one on screen.
   let seenOpen = 0;
   $effect(() => {
@@ -525,6 +528,8 @@
       if (n === seenOpen) return;
       seenOpen = n;
       status = '';
+      // a new cave's passage notes are logged afresh
+      passageNotes.reset();
       show();
     });
   });
@@ -533,10 +538,7 @@
   function loadPassage() {
     const buffers = engine.passageMesh(cave.adjusted, depthColor ? 'depth' : 'trip', fillGaps, wireFilter(), measuredTube);
     view?.setPassage(buffers);
-    if (buffers.filled > 0) {
-      engine.log('info', 'passage', `${buffers.filled} unmeasured station${buffers.filled === 1 ? '' : 's'} filled in from the nearest measurements (shown paler)`);
-    }
-    for (const n of buffers.notes) engine.log('warn', 'passage', n);
+    passageNotes.report(buffers);
   }
 
   // LiDAR rooms from CaveCAD Capture on this phone: each sits on its station as the view shows it (Adjusted or not).
