@@ -72,7 +72,7 @@ export function setSheet(patch: Partial<SheetSetup>) {
 }
 
 // Colour or black: kept apart from the sheet's other settings, which go to the engine.
-const INK_KEY = 'cavecad.sheet.colour';
+export const INK_KEY = 'cavecad.sheet.colour';
 
 /** Print the sheet in colour (each kind of thing in its map colour) or in black. Black by default. */
 export const sheetInk = $state({
@@ -84,6 +84,15 @@ export const sheetInk = $state({
     }
   })(),
 });
+
+/** Puts the kept colour-or-black choice on screen (the account sent a newer one). */
+export function reloadSheetInk() {
+  try {
+    sheetInk.colour = localStorage.getItem(INK_KEY) === '1';
+  } catch {
+    // storage unavailable: keep what is showing
+  }
+}
 
 /** Chooses colour or black for the sheet, and remembers it. */
 export function setSheetColour(colour: boolean) {

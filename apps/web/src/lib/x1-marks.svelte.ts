@@ -14,7 +14,8 @@ export const MARK_CLASSES: { id: MarkClass; label: string; hint: string }[] = [
   { id: 'generic', label: 'Generic', hint: 'Whatever you choose' },
 ];
 
-const KEY = 'cavecad.x1Marks';
+export const X1_MARKS_KEY = 'cavecad.x1Marks';
+const KEY = X1_MARKS_KEY;
 /** '' draws nothing (the splay is coloured only); `sym-…` places that symbol; anything else is a line kind. */
 const DEFAULT: Record<MarkClass, string> = { feature: '', ridge: 'ledge', generic: '' };
 
@@ -30,6 +31,11 @@ function load(): Record<MarkClass, string> {
 
 /** What each class draws. */
 export const x1Marks = $state<Record<MarkClass, string>>(load());
+
+/** Puts the kept choices on screen (the account sent newer ones). */
+export function reloadX1Marks() {
+  Object.assign(x1Marks, load());
+}
 
 /** Chooses what a class draws, and remembers it. */
 export function setMarkAction(c: MarkClass, kind: string) {

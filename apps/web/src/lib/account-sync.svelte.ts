@@ -1,17 +1,23 @@
 // Settings that follow the person to every device they sign in on: their preferences (units, theme, drawing options, snaps,
-// symbol standard, favourite symbols, the Symbols panel's grid or list and size, drawing scales, sheet set-up, compact ribbon, the cave shelf at startup) and the panel arrangement on
+// symbol standard, favourite symbols, the Symbols panel's grid or list, size and folded sections, sketch switches, sheet ink,
+// survey preferences (standard, accuracy check, backsights, X1 shot and sweep, X1 marks), drawing scales, sheet set-up, compact ribbon, the cave shelf at startup) and the panel arrangement on
 // screen. Each is kept in this browser as before; this file watches those keeps and sends them to the account, and on sign-in
 // takes the account's copy when it is newer (Nathan's rule: the newer copy wins). Settings that belong to the hardware (draw
-// with a finger, pen pressure, the pen button) stay on each device.
+// with a finger, pen pressure, the pen button, the phone's hardware keys, the gimbal) stay on each device, and so do folder paths.
 import { phone } from './phone.svelte';
-import { cave, setCompactRibbon, setUnits } from './cave.svelte';
+import { SECTIONS_KEY, cave, reloadShowSections, setCompactRibbon, setUnits } from './cave.svelte';
 import { apply as applyTheme, load as loadTheme } from './theme';
 import { snap } from './snap.svelte';
-import { sheet } from './sheet.svelte';
+import { INK_KEY, reloadSheetInk, sheet } from './sheet.svelte';
 import { FAVORITE_ROOMS_KEY, LAST_CAVE_KEY, applyFavoriteRooms, shelf } from './shelf.svelte';
 import { DOCK_KEY, applyDock } from './workspace.svelte';
-import { FAVORITES_KEY, VIEW_KEY, parseFavorites } from './symbol-favorites';
-import { applyStoredView, symbolFavorites } from './symbol-favorites.svelte';
+import { COLLAPSED_KEY, FAVORITES_KEY, VIEW_KEY, parseFavorites } from './symbol-favorites';
+import { applyStoredView, reloadCollapsed, symbolFavorites } from './symbol-favorites.svelte';
+import { ACCURACY_KEY, STANDARD_KEY as SURVEY_STANDARD_KEY, reloadSurveyPrefs } from './survey.svelte';
+import { SHOT_TYPE_KEY, SWEEP_KIND_KEY } from './phone-survey';
+import { BACKSIGHTS_KEY, SURVEY_BACKSIGHTS_KEY } from './notebook-display';
+import { reloadNotebookDisplay } from './notebook-display.svelte';
+import { X1_MARKS_KEY, reloadX1Marks } from './x1-marks.svelte';
 import { account } from './account.svelte';
 import { signedInPhase } from './gates';
 
@@ -32,6 +38,16 @@ const SETTINGS = [
   'cavecad.shelf.startup',
   FAVORITES_KEY, // the favourite symbols
   VIEW_KEY, // the Symbols panel's grid or list and picture size
+  COLLAPSED_KEY, // the Symbols panel's folded sections
+  SECTIONS_KEY, // show sketches and cross sections in the Map, the Profile and 3D
+  INK_KEY, // print the sheet in colour or black
+  SURVEY_STANDARD_KEY, // manual or digital surveying
+  ACCURACY_KEY, // how touchy CaveCAD is about the X1's accuracy complaints
+  SURVEY_BACKSIGHTS_KEY, // ask for a backsight after each leg
+  BACKSIGHTS_KEY, // show backsights in the Notebook
+  SHOT_TYPE_KEY, // the X1's default shot
+  SWEEP_KIND_KEY, // the X1's default sweep
+  X1_MARKS_KEY, // what each X1 shot class draws
   FAVORITE_ROOMS_KEY, // the favourite caves (by their room on the server)
   LAST_CAVE_KEY, // the cave this account opened last (the Cave Shelf starts on it)
 ];
@@ -103,6 +119,12 @@ const settings: Pref = {
     // the favourite symbols the account sent show at once (the store reads its key only when the app starts)
     symbolFavorites.keys = parseFavorites(get(FAVORITES_KEY));
     applyStoredView(); // and the Symbols panel's layout and size
+    reloadCollapsed();
+    reloadShowSections();
+    reloadSheetInk();
+    reloadSurveyPrefs();
+    reloadNotebookDisplay();
+    reloadX1Marks();
     // and the favourite caves: the stars on this device's caves follow the account's list
     void applyFavoriteRooms();
   },

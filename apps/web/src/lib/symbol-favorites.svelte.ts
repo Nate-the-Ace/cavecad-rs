@@ -28,6 +28,11 @@ function loadCollapsed(): string[] | null {
 }
 export const symbolSections = $state<{ collapsed: string[] | null }>({ collapsed: loadCollapsed() });
 
+/** Puts the kept folded sections on screen (the account sent newer ones). */
+export function reloadCollapsed(): void {
+  symbolSections.collapsed = loadCollapsed();
+}
+
 function saveCollapsed(): void {
   try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(symbolSections.collapsed)); } catch { /* storage unavailable */ }
 }
