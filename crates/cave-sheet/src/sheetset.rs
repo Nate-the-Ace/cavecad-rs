@@ -624,13 +624,16 @@ pub const CELL_MIN_W: f64 = 0.6;
 /// Room left round a section's reach inside its frame, inches, so the width of its lines is not cut.
 pub const CELL_EDGE: f64 = 0.06;
 
-/// A section's cell size in inches `(w, h)` at a scale: its own reach, padding and label line.
+/// A section's cell size in inches `(w, h)` at a scale: its own reach, padding and label line, and at
+/// least as wide as its label at the smallest text size.
 pub fn section_cell(section: &SectionBox, feet_per_inch: f64) -> (f64, f64) {
     let k = FT_PER_M / feet_per_inch;
     let [l, r, u, d] = section.extent.map(|v| v.max(0.05));
     let edge = 2.0 * (CELL_PAD + CELL_EDGE);
+    // never narrower than the label at its smallest (render shrinks it to fit, down to small text)
+    let label = text_len(&section.label, TEXT.small) + 0.04;
     (
-        ((l + r) * k + edge).max(CELL_MIN_W),
+        ((l + r) * k + edge).max(CELL_MIN_W).max(label),
         (u + d) * k + edge + CELL_LABEL,
     )
 }
