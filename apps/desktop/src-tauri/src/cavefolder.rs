@@ -87,9 +87,17 @@ pub fn ensure(folder: &Path) -> io::Result<Vec<String>> {
 }
 
 /// Writes the cave file into its folder. Before an older copy is replaced it is copied into
-/// `backup/` (at most once in ten minutes), old backups are thinned, and the new bytes go in
-/// through a temporary file so a crash never leaves half a cave.
+/// `backup/` (at most once in ten minutes) and old backups are thinned; the new bytes go in
+/// through a temporary file that is on the disk before it takes the cave's name, so neither a
+/// crash nor a power cut leaves half a cave (or an empty one) under that name.
+///
+/// Backing up is best effort: a backup that cannot be made or thinned (a full `backup/`, one old
+/// copy held open by a sync program or a virus scanner) must never stop the cave itself from
+/// being saved.
 pub fn write(folder: &Path, file: &str, bytes: &[u8], now: Stamp) -> io::Result<()> {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SAVES: AtomicU64 = AtomicU64::new(0);
     let file = plain(file)?;
     if !cave_folder::is_cave_file(file) {
         return Err(io::Error::other("a cave file ends in .cavecad"));
@@ -99,11 +107,31 @@ pub fn write(folder: &Path, file: &str, bytes: &[u8], now: Stamp) -> io::Result<
     }
     let target = folder.join(file);
     if target.is_file() {
-        backup(folder, file, &target, now)?;
+        let _ = backup(folder, file, &target, now);
     }
-    let temp = folder.join(format!(".{file}.saving"));
-    fs::write(&temp, bytes)?;
-    fs::rename(&temp, &target)
+    // its own temporary file for every save: two saves at once never write into the same one
+    let temp = folder.join(format!(
+        ".{file}.{}-{}.saving",
+        std::process::id(),
+        SAVES.fetch_add(1, Ordering::Relaxed)
+    ));
+    let written = (|| {
+        let mut f = fs::File::create(&temp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?; // the bytes are on the disk before the name changes hands
+        drop(f);
+        fs::rename(&temp, &target)
+    })();
+    if written.is_err() {
+        let _ = fs::remove_file(&temp);
+        return written;
+    }
+    // the rename itself is on the disk once the folder is (not possible on Windows, where the rename is already durable enough)
+    #[cfg(unix)]
+    if let Ok(dir) = fs::File::open(folder) {
+        let _ = dir.sync_all();
+    }
+    Ok(())
 }
 
 fn backup(folder: &Path, file: &str, target: &Path, now: Stamp) -> io::Result<()> {
@@ -117,7 +145,8 @@ fn backup(folder: &Path, file: &str, target: &Path, now: Stamp) -> io::Result<()
     }
     let names = names_in(&dir)?.unwrap_or_default();
     for gone in cave_folder::prune(stem, &refs(&names)) {
-        fs::remove_file(dir.join(gone))?; // only ever this cave's own backups, inside backup/
+        // only ever this cave's own backups, inside backup/; one that will not go now is tried again at the next save
+        let _ = fs::remove_file(dir.join(gone));
     }
     Ok(())
 }
@@ -285,6 +314,33 @@ mod tests {
         // 33 backups: the newest 30 stay; the 3 older all fall on 2026-10-01 with kept ones
         assert_eq!(left.len(), 30 + 1);
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_backup_that_cannot_be_made_does_not_stop_the_save_and_no_part_file_is_left() {
+        let folder = temp("backup-blocked");
+        fs::write(folder.join("C.cavecad"), b"one").unwrap();
+        // `backup` is a file here, so no backup can be made at all
+        fs::write(folder.join("backup"), b"in the way").unwrap();
+        write(&folder, "C.cavecad", b"two", at("2026-10-26 1401")).unwrap();
+        write(&folder, "C.cavecad", b"three", at("2026-10-26 1430")).unwrap();
+        assert_eq!(fs::read(folder.join("C.cavecad")).unwrap(), b"three");
+        let left: Vec<String> = fs::read_dir(&folder)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".saving"))
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
+        // a save that fails (the cave's name is taken by a folder) leaves no part file either
+        fs::create_dir(folder.join("D.cavecad")).unwrap();
+        assert!(write(&folder, "D.cavecad", b"x", at("2026-10-26 1431")).is_err());
+        assert!(!fs::read_dir(&folder).unwrap().any(|e| {
+            e.unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".saving")
+        }));
+        let _ = fs::remove_dir_all(folder);
     }
 
     #[test]

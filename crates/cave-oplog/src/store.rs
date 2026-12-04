@@ -58,6 +58,8 @@ pub trait OpStore {
     async fn checkpoints(&self) -> Result<Vec<Checkpoint>, OplogError>;
     /// Adds a checkpoint.
     async fn put_checkpoint(&self, c: &Checkpoint) -> Result<(), OplogError>;
+    /// Removes the checkpoint at `up_to_n` (the mark at the end of the log moves forward with each save; see `seal`).
+    async fn drop_checkpoint(&self, up_to_n: u64) -> Result<(), OplogError>;
     /// What was refused.
     async fn quarantine(&self) -> Result<Vec<QuarantineRow>, OplogError>;
     /// The snapshot cache, if any.

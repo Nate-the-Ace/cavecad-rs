@@ -80,6 +80,27 @@ impl TxnBatch {
     }
 }
 
+/// How many ops a stored transaction should say it has after a batch for it was appended, or `None` when no
+/// transaction row is to be kept. `have` is what the stored row says now, `claimed` what the batch says, `sent` how many
+/// rows the batch carried and `held` how many rows this copy now holds under the transaction.
+///
+/// A reader applies a transaction only once it holds as many rows as the row says (a torn delivery waits for the rest).
+/// But an op this copy will never hold under this transaction must not make it wait for ever: one refused into
+/// quarantine, or one already held under another grouping (an op that came alone first, from a room, and then inside its
+/// transaction). So when the batch carries the whole transaction and speaks for at least as many ops as the stored row,
+/// the count becomes what is really held. A partial batch can excuse nothing and only ever raises the count. A batch
+/// that left no row under its transaction (every op already held elsewhere) makes no transaction row at all.
+pub fn settle_n_ops(have: Option<u32>, claimed: u32, sent: usize, held: u32) -> Option<u32> {
+    let whole = sent as u64 == u64::from(claimed);
+    match have {
+        None if held == 0 => None,
+        None if whole => Some(held),
+        None => Some(claimed),
+        Some(h) if whole && claimed >= h => Some(held.max(1)),
+        Some(h) => Some(h.max(claimed)),
+    }
+}
+
 /// Who an actor id was. Actor ids are random per opened session, so one person has many.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct ActorRow {

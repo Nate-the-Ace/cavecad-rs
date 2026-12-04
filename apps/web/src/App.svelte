@@ -19,8 +19,14 @@
   import { catalog } from './handbook/bundle';
   import { openHandbook } from './lib/handbook-open';
   import { engine, loadEngine, loadBuildInfo, type BuildInfo } from './lib/engine';
+  import { FAULT_WHY, onEngineFault } from './lib/readonly';
+  import RepairBench from './components/RepairBench.svelte';
+  import { openRepair, repair } from './lib/repair.svelte';
+  import { folder } from './lib/cavefolder.svelte';
+  import { retryStorage } from './lib/shelf.svelte';
   import { cave, setUnits, unsaved } from './lib/cave.svelte';
   import { guardUnload } from './lib/files';
+  import { saveBeforeClose } from './lib/desktop';
   import { installDiagnostics } from './lib/diagnostics';
   import { listenForHardwareKeys } from './lib/hardware-keys.svelte';
   import CaveShelf from './components/CaveShelf.svelte';
@@ -54,6 +60,17 @@
   let version = $state('loading engine…');
   let info = $state<BuildInfo | null>(null);
   let failed = $state<string | null>(null);
+  // The engine stopped (a panic in the Rust code): the cave on screen can no longer be changed or saved, and the person
+  // must know at once, whatever window is open (lib/readonly.ts).
+  let stopped = $state('');
+  // Whatever keeps the cave from being saved, and what its file's check found, is said here: over the workspace, on the
+  // phone too, whether or not the Cave Shelf is open. A message the person has acknowledged stays away until it changes.
+  let acknowledged = $state('');
+  const saveTrouble = $derived([shelf.problem, folder.problem].filter(Boolean).join(' '));
+  const fileTrouble = $derived(shelf.notice || shelf.usedPrevious);
+  const trouble = $derived(`${saveTrouble}\n${fileTrouble}`);
+
+  onEngineFault((said) => (stopped = said));
   let host = $state<HTMLDivElement | null>(null);
   /** Opened from an old live, class or join link: say where those went (MovedPage.svelte). */
   let moved = $state(isOldLiveLink(location.search));
@@ -170,6 +187,7 @@
     void checkRemembered(); // the folder of scans read last time is offered again
     const stopLocalScans = startLocalScans(); // a local cave's pages kept in this browser come back with it
     const unguard = guardUnload();
+    saveBeforeClose(flush); // the desktop app: closing the window or quitting saves the last edit first
     document.addEventListener('visibilitychange', keepNow);
     window.addEventListener('pagehide', keepNow);
     (async () => {
@@ -322,6 +340,18 @@
     <div class="banner">Rust build failed. The page is showing the last good build.<pre>{info.error}</pre></div>
   {/if}
   {#if failed}<p class="err">Engine failed to load: {failed}</p>{/if}
+  {#if !stopped && repair.pending && !repair.open}
+    <div class="banner trouble mend" role="status">
+      <p>{repair.pending} damaged change{repair.pending === 1 ? ' is' : 's are'} set aside from this recovered cave, waiting to be repaired{repair.section?.staged ? ` (${repair.section.staged} repair${repair.section.staged === 1 ? ' is' : 's are'} ready to put back)` : ''}. <button onclick={() => openRepair()}>Open Repair</button></p>
+    </div>
+  {/if}
+  {#if !stopped && (saveTrouble || fileTrouble) && acknowledged !== trouble}
+    <div class="banner trouble" role="alert">
+      {#if saveTrouble}<p>{saveTrouble} {#if shelf.problem}<button onclick={() => void retryStorage()}>Try saving again</button>{/if}</p>{/if}
+      {#if fileTrouble}<p>{fileTrouble} {#if shelf.notice.includes('Cave Shelf')}<button onclick={() => (shelf.open = true)}>Open the Cave Shelf</button>{/if}</p>{/if}
+      <button class="ok" onclick={() => (acknowledged = trouble)}>OK</button>
+    </div>
+  {/if}
   {#if phone.on}
     <div class="body phone"><PhoneShell /></div>
   {:else}
@@ -336,6 +366,14 @@
     <button class="news" onclick={() => (whatsNew = [])} title="What changed in CaveCAD">What's new</button>
   </footer>
 </div>
+{#if stopped}
+  <div class="banner stopped" role="alert">
+    <strong>{FAULT_WHY}</strong>
+    <button onclick={() => location.reload()}>Reload</button>
+    <pre>{stopped}</pre>
+  </div>
+{/if}
+<RepairBench />
 {#if whatsNew}<WhatsNew changes={whatsNew} onclose={() => (whatsNew = null)} />{/if}
 <AccountGate />
 <RequestInvite />
@@ -351,6 +389,12 @@
   .workspace { flex: 1; min-width: 0; min-height: 0; }
   .err, .banner { color: var(--danger); margin: 0; }
   .banner { background: var(--accent-bg); padding: 8px 12px; }
+  /* over everything, and outside the shell so it works while a dialog has the rest inert */
+  .banner.stopped { position: fixed; inset: 0 0 auto 0; z-index: 10000; border-bottom: 1px solid var(--danger); background: var(--panel); }
+  .banner.stopped button { margin-left: 12px; }
+  .banner.trouble { display: flex; gap: 12px; align-items: flex-start; }
+  .banner.trouble p { margin: 0; flex: 1; }
+  .banner.mend { color: var(--text); }
   .banner pre { margin: 4px 0 0; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
   .unsaved { color: var(--warn); font-weight: 600; }
   .body.phone { border-top: 0; }

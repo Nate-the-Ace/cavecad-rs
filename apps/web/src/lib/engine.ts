@@ -1,6 +1,6 @@
 // Loads the Rust engine (WASM) once and re-exports the few calls the UI uses.
 import type { FillDef as PatternFillDef, LineDef, Motif, PatternKind, PatternLibrary, PatternMarks, Prim } from './patterns';
-import init, { start, log, console_events, console_clear, engine_version, open_demo, scene, profile_runs, profile_band, add_profile_sketch, undo, redo, edit_state, passage_mesh, shading, palette, open_dxf, save_dxf, section_stations, section_at, add_section_sketch, map_sections, place_section, map_profile_sketches, add_map_line, paste_lines, last_added_id, map_lines, draw_tools, edit_line, edit_leader, delete_line, set_line_closed, set_line_kind, line_info, set_line_flip, set_line_style, drawing_scale, set_drawing_scale, room_id, set_room_id, linetypes, pattern_library, motif_from_drawing, save_pattern, remove_pattern, check_pattern, line_pattern_marks, fill_pattern_marks, line_pattern_marks_named, fill_pattern_marks_named, set_line_text, edit_line_text, ornament, callout, sheet_options, sheet_plan, flipped_lines, revision, station_rows, set_station_mark, station_detail, shot_detail, set_shot, set_station_walls, set_station_note, set_station_benchmark, symbols, fills, fill_marks, draw_tool_groups, sync_outbox, sync_apply, sync_snapshot, sync_load, notebook_trips, notebook_page, notebook_set_reading, notebook_set_walls, notebook_set_note, notebook_set_trip_field, notebook_set_declination, notebook_add_shot, notebook_remove_shot, notebook_rename_station, notebook_new_trip, notebook_remove_trip, notebook_trip_removal, scan_links, scan_link, scan_unlink, scan_placements, scan_alignment, scan_add_anchor, scan_remove_anchor, scan_set_mode, scan_trim, scan_set_trim, scan_look, scan_set_look, scan_view_stations, new_cave, scan_completed, scan_set_complete, scan_hidden, scan_set_hidden, shelf_summary, shelf_summarize, shelf_summarize_demo, shelf_summarize_native, folder_name, folder_plan, room_id_of_native, survey_sync_trip, survey_snapshot, survey_connect, survey_frame, survey_flush_link, survey_disconnect, survey_link_down, survey_sim_station, survey_settle_now, survey_accept, survey_discard, survey_memory_done, survey_add_stored, survey_discard_stored, survey_arm_feature, survey_cancel_feature, survey_undo_last, survey_set_mode, survey_set_backsights, survey_set_auto, survey_skip_backsight, survey_next_station, survey_set_names, survey_set_standing_wall, survey_start_sweep, survey_finish_sweep, survey_set_sweep_kind, survey_sim_sweep_shot, survey_set_standard, survey_previous_station, survey_sim_shot, survey_set_accuracy, survey_calibration_start, survey_calibration_stop, survey_calibration_reset_group, survey_sim_calibration_shot, instrument_catalog, instrument_identify, sketch_source, sketch_views, sketch_anchor, sketch_place, snap_pick, snap_commit, snap_session, snap_along, snap_catalog, survey_formats, import_survey, import_folder, import_topodroid, export_survey, geo_status, geo_set_location, surface_plan, surface_plan_for_record, surface_ground, surface_commit, set_contour_interval, surface_layers, surface_terrain, surface_pick, doc_serial, geo_entrance_xyz, geo_add_entrance, begin_edit_group, end_edit_group, restore_to_ops, preview_of_ops, map_line_level, reanchor_line, hopped_lines, fix_hopped_lines, hidden_drawings, delete_hidden_drawings, scan_keep_matches, erase_lines, brush_outlines, sheets_list, sheet_put, sheet_remove, sheet_new, sheet_render, sheet_title_values, sheet_gen_params, sheet_generate, sheet_generate_sections, sheet_set_values, read_pat, reattach_line, oplog_schema, oplog_format_version, oplog_pack, oplog_unpack, set_identity, file_image, sync_load_image, oplog_image_ops, oplog_verify_image, merge_image, set_line_note, set_station_team_note, scan_note, scan_set_note, profile_axes, capture_stations, capture_stations_of_native, x1fw_inspect, x1fw_hello_frame, x1fw_hello_answer, x1fw_begin, x1fw_bytes, x1fw_timeout, x1fw_progress } from '../wasm/cave_wasm.js';
+import init, { start, log, console_events, console_clear, engine_version, open_demo, scene, profile_runs, profile_band, add_profile_sketch, undo, redo, edit_state, passage_mesh, shading, palette, open_dxf, save_dxf, section_stations, section_at, add_section_sketch, map_sections, place_section, map_profile_sketches, add_map_line, paste_lines, last_added_id, map_lines, draw_tools, edit_line, edit_leader, delete_line, set_line_closed, set_line_kind, line_info, set_line_flip, set_line_style, drawing_scale, set_drawing_scale, room_id, set_room_id, linetypes, pattern_library, motif_from_drawing, save_pattern, remove_pattern, check_pattern, line_pattern_marks, fill_pattern_marks, line_pattern_marks_named, fill_pattern_marks_named, set_line_text, edit_line_text, ornament, callout, sheet_options, sheet_plan, flipped_lines, revision, station_rows, set_station_mark, station_detail, shot_detail, set_shot, set_station_walls, set_station_note, set_station_benchmark, symbols, fills, fill_marks, draw_tool_groups, sync_outbox, sync_apply, sync_snapshot, sync_load, notebook_trips, notebook_page, notebook_set_reading, notebook_set_walls, notebook_set_note, notebook_set_trip_field, notebook_set_declination, notebook_add_shot, notebook_remove_shot, notebook_rename_station, notebook_new_trip, notebook_remove_trip, notebook_trip_removal, scan_links, scan_link, scan_unlink, scan_placements, scan_alignment, scan_add_anchor, scan_remove_anchor, scan_set_mode, scan_trim, scan_set_trim, scan_look, scan_set_look, scan_view_stations, new_cave, scan_completed, scan_set_complete, scan_hidden, scan_set_hidden, shelf_summary, shelf_summarize, shelf_summarize_demo, shelf_summarize_native, folder_name, folder_plan, room_id_of_native, survey_sync_trip, survey_snapshot, survey_connect, survey_frame, survey_flush_link, survey_disconnect, survey_link_down, survey_sim_station, survey_settle_now, survey_accept, survey_discard, survey_memory_done, survey_add_stored, survey_discard_stored, survey_arm_feature, survey_cancel_feature, survey_undo_last, survey_set_mode, survey_set_backsights, survey_set_auto, survey_skip_backsight, survey_next_station, survey_set_names, survey_set_standing_wall, survey_start_sweep, survey_finish_sweep, survey_set_sweep_kind, survey_sim_sweep_shot, survey_set_standard, survey_previous_station, survey_sim_shot, survey_set_accuracy, survey_calibration_start, survey_calibration_stop, survey_calibration_reset_group, survey_sim_calibration_shot, instrument_catalog, instrument_identify, sketch_source, sketch_views, sketch_anchor, sketch_place, snap_pick, snap_commit, snap_session, snap_along, snap_catalog, survey_formats, import_survey, import_folder, import_topodroid, export_survey, geo_status, geo_set_location, surface_plan, surface_plan_for_record, surface_ground, surface_commit, set_contour_interval, surface_layers, surface_terrain, surface_pick, doc_serial, geo_entrance_xyz, geo_add_entrance, begin_edit_group, end_edit_group, restore_to_ops, preview_of_ops, map_line_level, reanchor_line, hopped_lines, fix_hopped_lines, hidden_drawings, delete_hidden_drawings, scan_keep_matches, erase_lines, brush_outlines, sheets_list, sheet_put, sheet_remove, sheet_new, sheet_render, sheet_title_values, sheet_gen_params, sheet_generate, sheet_generate_sections, sheet_set_values, read_pat, reattach_line, oplog_schema, oplog_format_version, oplog_pack, oplog_unpack, set_identity, file_image, sync_load_image, oplog_image_ops, oplog_verify_image, merge_image, file_cave_id, engine_panic, recover_image, damage_plan, set_cave_name, repair_section, repair_try_hash, repair_from_copy, repair_from_ops, repair_act, repair_clear, repair_plan, repair_put_back, repair_open, set_line_note, set_station_team_note, scan_note, scan_set_note, profile_axes, capture_stations, capture_stations_of_native, x1fw_inspect, x1fw_hello_frame, x1fw_hello_answer, x1fw_begin, x1fw_bytes, x1fw_timeout, x1fw_progress } from '../wasm/cave_wasm.js';
 import { wireCaveDb } from './cavedb-browser';
 
 // the cave file: SQLite in the browser, rows made by the engine
@@ -539,6 +539,94 @@ export function loadEngine(): Promise<void> {
   return ready;
 }
 
+const countOrWhy = (r: string): number | string => (r.startsWith('ok:') ? Number(r.slice(3)) : r.replace(/^error: /, ''));
+
+/** How a repair got onto the bench (`cave_oplog::bench::How`). */
+export type RepairHow = 'copy' | 'hash' | 'accepted' | 'retyped' | 'left-out';
+
+/** One change of a step of the damaged section. */
+export interface RepairChange {
+  /** The handle every bench action takes. */
+  key: string;
+  state: 'sound' | 'damaged' | 'staged';
+  how: RepairHow | null;
+  /** Where a staged repair came from. */
+  source: string;
+  kind: string;
+  /** The setting changed, in plain words. */
+  field: string;
+  /** The object's id. */
+  target: string;
+  /** The object in plain words. */
+  what: string;
+  /** The value as it reads now (what is left of a damaged one). */
+  value: string;
+  /** The value staged to go back. */
+  proposed: string | null;
+  /** A damaged change that still reads as a change (it can be accepted as it reads). */
+  reads: boolean;
+  /** Whether its value can be typed again, and as what. */
+  retype: 'text' | 'number' | null;
+}
+
+/** One step (one edit) of the damaged section. */
+export interface RepairStep {
+  actor: string;
+  txn: string;
+  /** The clock of its last change: the cave "at this step" is everything up to it. */
+  until: string;
+  label: string;
+  scope: string;
+  who: string;
+  when: number | null;
+  state: 'sound' | 'damaged' | 'staged';
+  changes: RepairChange[];
+  /** Sound changes not listed. */
+  more: number;
+}
+
+/** The damaged stretch of a recovered cave's log (`cave_oplog::bench::Section`). */
+export interface RepairSection {
+  /** Sound steps before the section: the cave builds cleanly from them. */
+  before: number;
+  after: number;
+  /** Damaged changes with nothing staged. */
+  open: number;
+  staged: number;
+  /** Changes the damaged file had lost altogether when the cave was recovered. */
+  missing: number;
+  steps: RepairStep[];
+}
+
+/** Parts of a cave marked on a damage plan, in plan metres (east, north). */
+export interface DamageMarks {
+  segs: number[][];
+  dots: number[][];
+  lines: number[][][];
+  /** Things with no place on a plan. */
+  unplaced: number;
+}
+
+/** The plan of a damaged cave (`cave_scene::DamagePlan`, plus the counts the door adds). */
+export interface DamagePlanData {
+  bounds: number[] | null;
+  legs: number[][];
+  drawn: number[][][];
+  damaged: DamageMarks;
+  /** What sound changes made after the damage belonged to. */
+  after: DamageMarks;
+  damagedCount: number;
+  afterCount: number;
+  /** Changes that still check out and can be recovered. */
+  readable?: number;
+  /** Changes the file no longer has at all. */
+  missingCount?: number;
+  /** The file could not be read as a database: its changes were read off its pages (set by `damagePlanOf`). */
+  pieced?: boolean;
+  /** Changes are gone from the file altogether. */
+  missing: boolean;
+}
+
 /** A survey data format (see `cave-formats`). */
 export interface SurveyFormat {
   id: string;
@@ -563,6 +651,10 @@ const rawEngine = {
   geoStatus: (): GeoStatus | { error: string } => { const t = geo_status(); return t.startsWith('error') ? { error: t.slice(7) } : JSON.parse(t); },
   /** Changes whenever the open cave is replaced (open, sync, new): compare readings to tell a job its cave went. */
   docSerial: (): number => doc_serial(),
+  /** The open cave's id as its file records it: '' until it has been written to a file once. Two files are copies of one cave only when their ids are equal. */
+  caveId: (): string => file_cave_id(),
+  /** What the engine said when it stopped (a panic), or '' while it is running (see `fault` in readonly.ts). */
+  enginePanic: (): string => engine_panic(),
   /** The entrance station's solved position `[x, y, z]` (cave metres), or empty when unknown. */
   geoEntranceXyz: (adjusted: boolean): number[] => Array.from(geo_entrance_xyz(adjusted)),
   /** Stores the cave's location (one undoable edit on `scope`'s history); `ok` or `error: ...`. */
@@ -816,10 +908,56 @@ const rawEngine = {
     const r = oplog_image_ops(image);
     return r.startsWith('error:') ? null : r;
   },
-  /** Merges another copy of the same cave (a stored file's tables) into the open one; returns how many ops were new, or null when it could not. */
+  /** Merges another copy of the same cave (a stored file's tables) into the open one; returns how many ops were new, or null when it could not (a copy of a different cave is refused). */
   mergeImage: (image: string): number | null => {
     const r = merge_image(image);
     return r.startsWith('ok:') ? Number(r.slice(3)) : null;
+  },
+  /**
+   * Rebuilds a cave file's tables from damaged ones, as a new cave (nothing is opened or changed). `keep`: `readable` for every
+   * change that still checks out, `last-good` for the cave as it was just before the first damaged or missing change.
+   */
+  recoverImage: (image: string, keep: 'readable' | 'last-good'): { image: string; kept: number; damaged: number; missing: number; after: number; upTo: number | null; vouched: boolean; snapshotLost: boolean } | { error: string } => {
+    const r = recover_image(image, keep, Date.now());
+    return r.startsWith('error:') ? { error: r.replace(/^error: /, '') } : JSON.parse(r);
+  },
+  // ---- the repair bench of a recovered cave (cave_oplog::bench; lib/repair.svelte.ts drives it) ----
+  /** The damaged stretch of the open cave's log, step by step, with what is staged; null when it cannot be read. */
+  repairSection: (): RepairSection | null => {
+    const r = repair_section();
+    return r.startsWith('error:') ? null : JSON.parse(r);
+  },
+  /** How many damaged changes the open cave still has set aside (0 for an ordinary cave). */
+  repairOpen: (): number => repair_open(),
+  /** Searches for the open damaged changes by their hashes and stages what it finds; how many, or a sentence. */
+  repairTryHash: (): number | string => countOrWhy(repair_try_hash(0)),
+  /** Stages what another copy of this cave (a file's tables) can give back; how many, or a sentence. */
+  repairFromCopy: (image: string, source: string): number | string => countOrWhy(repair_from_copy(image, source)),
+  /** Stages what the server's history of this cave (JSON ops) can give back; how many, or a sentence. */
+  repairFromOps: (ops: string, source: string): number | string => countOrWhy(repair_from_ops(ops, source)),
+  /** One bench action on a damaged change; '' or a sentence saying why not. */
+  repairAct: (action: 'accept' | 'retype' | 'leave-out' | 'unstage', key: string, text = ''): string => {
+    const r = repair_act(action, key, text);
+    return r === 'ok' ? '' : r.replace(/^error: /, '');
+  },
+  /** Takes everything off the repair bench. */
+  repairClear: (): void => repair_clear(),
+  /** A plan of the cave as it was at a step (every change up to `until`), with the given objects marked; null when it cannot be made. */
+  repairPlan: (until: string, marked: string[], also: string[]): DamagePlanData | null => {
+    const r = repair_plan(until, JSON.stringify(marked), JSON.stringify(also));
+    return r.startsWith('error:') ? null : { damagedCount: 0, afterCount: 0, missing: false, ...JSON.parse(r) };
+  },
+  /** Puts everything staged back into the open cave; what was done, or a sentence. */
+  repairPutBack: (): { restored: number; accepted: number; retyped: number; left_out: number } | string => {
+    const r = repair_put_back(Date.now());
+    return r.startsWith('error:') ? r.replace(/^error: /, '') : JSON.parse(r);
+  },
+  /** Renames the open cave; `ok` or `error: ...`. */
+  setCaveName: (name: string): string => set_cave_name(name),
+  /** A plan of a damaged cave (from its file's tables) with the damaged parts marked, for the Cave Shelf; null when it cannot be made. */
+  damagePlan: (image: string): DamagePlanData | null => {
+    const r = damage_plan(image);
+    return r.startsWith('error:') ? null : JSON.parse(r);
   },
   /** Checks a cave file's tables against their hashes. */
   verifyImage: (image: string): { rows: number; bad: [number, string][]; badCheckpoints: number[] } | null => {

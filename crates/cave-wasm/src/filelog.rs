@@ -36,12 +36,13 @@ pub(crate) struct Identity {
 #[derive(Default)]
 pub(crate) struct FileLog {
     store: MemoryOpStore,
-    mark: usize,
     pending: Vec<Pending>,
     undo: HashMap<String, Vec<(u64, u64)>>,
     redo: HashMap<String, Vec<(u64, u64)>>,
     group_start: Option<u64>,
     identity: Identity,
+    /// Repairs staged for this cave's damaged changes (`cave_oplog::bench`). Gone with the cave when another is opened.
+    bench: cave_oplog::bench::Bench,
 }
 
 thread_local! {
@@ -128,6 +129,22 @@ pub(crate) fn record(scope: &str, edit: &Edit, joins: bool, in_group: bool) {
             p.clocks.extend(clocks);
             return;
         }
+        if joins && let Some(step) = l.undo.get(scope).and_then(|u| u.last()).copied() {
+            // The step these ops join was already written to the log (a save came between the two halves of one
+            // gesture), and a written transaction is never reopened. They become a transaction of their own in that
+            // step's group, and stay ONE step of the panel's history: a second entry here would make the next Undo
+            // point at the wrong transaction, for good.
+            l.pending.push(Pending {
+                actor,
+                first,
+                scope: scope.into(),
+                label: String::new(),
+                grp: Some(step.1),
+                undoes: None,
+                clocks,
+            });
+            return;
+        }
         if in_group && l.group_start.is_none() {
             l.group_start = Some(first);
         }
@@ -195,8 +212,8 @@ pub(crate) fn image(
         block_on(init_store(&l.store, cave_id, name, generator)).map_err(fail)?;
         block_on(l.store.set_meta("name", name)).map_err(fail)?;
         block_on(l.store.set_meta("generator", generator)).map_err(fail)?;
-        let journal: Vec<Op> = doc.journal()[l.mark.min(doc.journal().len())..].to_vec();
-        l.mark = doc.journal().len();
+        // what has been applied since the last time; the journal keeps only what is not yet in the log
+        let journal: Vec<Op> = doc.take_journal();
         let mut used = vec![false; journal.len()];
         let pending = std::mem::take(&mut l.pending);
         for p in &pending {
@@ -258,6 +275,20 @@ pub(crate) fn image(
     })
 }
 
+/// What `merge` answers when the other copy is not this cave (or this cave has never been written to a file).
+pub(crate) const NOT_THIS_CAVE: &str = "that copy is a different cave";
+
+/// The open cave's id as its file records it: empty until the cave has been written to a file once (a new cave, an
+/// imported survey) or when it was opened from a file that has none.
+pub(crate) fn cave_id() -> String {
+    LOG.with(|l| {
+        block_on(l.borrow().store.meta("cave_id"))
+            .ok()
+            .flatten()
+            .unwrap_or_default()
+    })
+}
+
 /// Brings another copy of the same cave (a stored file's tables, written by another tab or an earlier session) into this
 /// one: its transactions, people and ops are added to the log, and the ops this copy did not have are applied to the
 /// open document. Ops commute, so nothing either copy did is lost. Returns how many ops were new.
@@ -266,8 +297,15 @@ pub(crate) fn merge(doc: &mut Document, image: &str) -> Result<u64, String> {
     let fail = |e: cave_oplog::OplogError| e.to_string();
     let theirs = MemoryOpStore::from_image(image).map_err(fail)?;
     block_on(cave_oplog::check_levels(&theirs)).map_err(fail)?;
+    let their_id = block_on(theirs.meta("cave_id")).map_err(fail)?;
     LOG.with(|l| {
         let l = l.borrow_mut();
+        // Only a copy of this very cave: ops from another cave (a different file of the same name, the survey
+        // imported again) would be mixed into this one for good, and an import's stamps would clash with it.
+        let our_id = block_on(l.store.meta("cave_id")).map_err(fail)?;
+        if our_id.is_none() || our_id != their_id {
+            return Err(NOT_THIS_CAVE.into());
+        }
         let before = block_on(l.store.head()).map_err(fail)?;
         let metas = block_on(theirs.txns()).map_err(fail)?;
         let rows = block_on(theirs.read_ops(0)).map_err(fail)?;
@@ -307,9 +345,116 @@ pub(crate) fn merge(doc: &mut Document, image: &str) -> Result<u64, String> {
         let up = Upcasters::builtin();
         for (_, r) in block_on(l.store.read_ops(before)).map_err(fail)? {
             if let Decoded::Known(op) = decode_row(&r, &up) {
-                doc.apply(&op).map_err(|e| format!("{e:?}"))?;
+                let _ = doc.apply(&op); // one that cannot be applied is left out, as on load
             }
         }
         Ok(added)
+    })
+}
+
+// ---- The repair bench (cave_oplog::bench): the damaged stretch of a recovered cave, worked on apart from it ----
+
+fn oplog_err(e: cave_oplog::OplogError) -> String {
+    e.to_string()
+}
+
+/// The damaged stretch of the open cave's log, step by step, with what is staged (JSON of `bench::Section`).
+pub(crate) fn repair_section(doc: &Document) -> Result<String, String> {
+    LOG.with(|l| {
+        let l = l.borrow();
+        let section = block_on(l.bench.section(&l.store, doc)).map_err(oplog_err)?;
+        serde_json::to_string(&section).map_err(|e| e.to_string())
+    })
+}
+
+/// Tries to find the open damaged changes again from their hashes; stages what it finds. Returns how many.
+pub(crate) fn repair_try_hash(work: u64) -> Result<u32, String> {
+    LOG.with(|l| {
+        let l = &mut *l.borrow_mut();
+        block_on(l.bench.try_hash(&l.store, work)).map_err(oplog_err)
+    })
+}
+
+/// Stages what another copy of this cave (a file's tables) can give back. Refused for a copy of a different cave.
+pub(crate) fn repair_from_copy(image: &str, source: &str) -> Result<u32, String> {
+    let theirs = MemoryOpStore::from_image(image).map_err(oplog_err)?;
+    let their_id = block_on(theirs.meta("cave_id")).map_err(oplog_err)?;
+    LOG.with(|l| {
+        let l = &mut *l.borrow_mut();
+        // the same cave: the one this was recovered from, or (a copy made since) this one itself
+        let ours = [
+            block_on(l.store.meta("recovered_from")).map_err(oplog_err)?,
+            block_on(l.store.meta("cave_id")).map_err(oplog_err)?,
+        ];
+        if let Some(id) = &their_id
+            && !ours.iter().flatten().any(|o| o == id)
+        {
+            return Err("that is a copy of a different cave".into());
+        }
+        block_on(l.bench.from_copy(&l.store, &theirs, source)).map_err(oplog_err)
+    })
+}
+
+/// Stages what a list of changes without hashes (the server's history of the cave, as JSON ops) can give back.
+pub(crate) fn repair_from_ops(ops_json: &str, source: &str) -> Result<u32, String> {
+    let ops = cave_oplog::ops_from_json(ops_json).map_err(oplog_err)?;
+    LOG.with(|l| {
+        let l = &mut *l.borrow_mut();
+        block_on(l.bench.from_ops(&l.store, &ops, source)).map_err(oplog_err)
+    })
+}
+
+/// One bench action on the damaged change `key` (`actor:clock`): `accept`, `retype` (with `text`), `leave-out`,
+/// `unstage`.
+pub(crate) fn repair_act(action: &str, key: &str, text: &str) -> Result<(), String> {
+    let key = cave_oplog::bench::parse_key(key).ok_or("no such change")?;
+    LOG.with(|l| {
+        let l = &mut *l.borrow_mut();
+        match action {
+            "accept" => block_on(l.bench.accept(&l.store, key)).map_err(oplog_err),
+            "retype" => block_on(l.bench.retype(&l.store, key, text)).map_err(oplog_err),
+            "leave-out" => block_on(l.bench.leave_out(&l.store, key)).map_err(oplog_err),
+            "unstage" => {
+                l.bench.unstage(key);
+                Ok(())
+            }
+            other => Err(format!("unknown repair action ({other})")),
+        }
+    })
+}
+
+/// How many damaged changes of the open cave are still open (nothing put back for them). Cheap when there are none.
+pub(crate) fn repair_open() -> usize {
+    LOG.with(|l| {
+        let l = l.borrow();
+        if block_on(l.store.quarantine()).map_or(true, |q| q.is_empty()) {
+            return 0;
+        }
+        block_on(cave_oplog::repair::open_parts(&l.store)).map_or(0, |p| p.len())
+    })
+}
+
+/// Takes everything off the bench.
+pub(crate) fn repair_clear() {
+    LOG.with(|l| l.borrow_mut().bench.clear());
+}
+
+/// The cave as it was at a step (every change up to `clock`), with what is staged counted in.
+pub(crate) fn repair_doc_at(clock: u64) -> Result<Document, String> {
+    LOG.with(|l| {
+        let l = l.borrow();
+        block_on(l.bench.doc_at(&l.store, clock)).map_err(oplog_err)
+    })
+}
+
+/// Puts everything staged back into the open cave and its log (JSON of `bench::PutBack`).
+pub(crate) fn repair_put_back(doc: &mut Document, now: i64) -> Result<String, String> {
+    LOG.with(|l| {
+        let l = &mut *l.borrow_mut();
+        let ctx = AppendCtx {
+            recorded_at: Some(now),
+        };
+        let done = block_on(l.bench.put_back(&l.store, doc, &ctx)).map_err(oplog_err)?;
+        serde_json::to_string(&done).map_err(|e| e.to_string())
     })
 }

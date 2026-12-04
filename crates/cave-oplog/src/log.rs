@@ -16,6 +16,9 @@ pub struct LoadReport {
     pub incomplete: Vec<(u64, u64)>,
     /// How many ops are in quarantine.
     pub quarantined: u64,
+    /// Ops that could be read but not applied (a value of the wrong type, an id that belongs to another kind of thing, a
+    /// stamp no editor makes): left out, and the rest of the cave loads. Each is `(actor, clock, why)`.
+    pub rejected: Vec<(u64, u64, String)>,
     /// Plain sentences for the person.
     pub warnings: Vec<String>,
 }
@@ -198,10 +201,22 @@ pub async fn load_report<S: OpStore>(
 ) -> Result<(Document, LoadReport), OplogError> {
     check_levels(store).await?;
     let (ops, rep) = read_all(store, &Upcasters::builtin()).await?;
+    let mut rep = rep;
     let mut doc = Document::new(actor);
-    for op in &ops {
-        doc.apply(op)
-            .map_err(|e| OplogError::Apply(format!("{e:?}")))?;
+    for op in ops {
+        // one op that cannot be applied must not take the whole cave with it
+        if let Err(e) = doc.apply(&op) {
+            rep.rejected
+                .push((op.stamp.actor.0, op.stamp.counter, format!("{e:?}")));
+        }
+    }
+    if !rep.rejected.is_empty() {
+        let n = rep.rejected.len();
+        rep.warnings.push(format!(
+            "{n} change{} in this file could not be used and {} left out (see the file check)",
+            if n == 1 { "" } else { "s" },
+            if n == 1 { "was" } else { "were" },
+        ));
     }
     Ok((doc, rep))
 }
@@ -223,8 +238,7 @@ pub async fn update_snapshot<S: OpStore>(store: &S) -> Result<(), OplogError> {
     let after = match &have {
         Some(s) => {
             for op in snapshot_ops(s)? {
-                doc.apply(&op)
-                    .map_err(|e| OplogError::Apply(format!("{e:?}")))?;
+                let _ = doc.apply(&op); // what cannot be applied is left out, as on load
             }
             s.up_to
         }
@@ -235,8 +249,7 @@ pub async fn update_snapshot<S: OpStore>(store: &S) -> Result<(), OplogError> {
         if n <= up_to
             && let Decoded::Known(op) = decode_row(&row, &up)
         {
-            doc.apply(&op)
-                .map_err(|e| OplogError::Apply(format!("{e:?}")))?;
+            let _ = doc.apply(&op);
         }
     }
     let payload = crate::ops_to_json(&doc.snapshot());
@@ -282,13 +295,26 @@ pub async fn prune<S: OpStore>(store: &S) -> Result<(), OplogError> {
     store.prune(s.up_to, count, sum).await
 }
 
+/// How many ops lie between the checkpoints that stay in the log for good.
+pub const CHECKPOINT_EVERY: u64 = 1024;
+
 /// Writes a checkpoint for the whole log now (and `meta.set_hash`, `meta.op_count`). Does nothing when the newest
-/// checkpoint already covers the log. Called on save and export.
+/// checkpoint already covers the log. Called on every save and export.
+///
+/// The checkpoint at the end of the log moves: a save replaces the one before it unless that one has become a fixed mark
+/// (it covers at least [`CHECKPOINT_EVERY`] ops more than the mark before it). So a cave saved after every edit keeps one
+/// checkpoint per thousand ops, not one per save.
 pub async fn seal<S: OpStore>(store: &S, ctx: &AppendCtx) -> Result<(), OplogError> {
     let head = store.head().await?;
     let cps = store.checkpoints().await?;
     if head == 0 || cps.last().is_some_and(|c| c.up_to_n >= head) {
         return Ok(());
+    }
+    if let Some(last) = cps.last() {
+        let mark = cps.len().checked_sub(2).map_or(0, |k| cps[k].op_count);
+        if last.op_count.saturating_sub(mark) < CHECKPOINT_EVERY {
+            store.drop_checkpoint(last.up_to_n).await?;
+        }
     }
     let (mut count, mut sum) = match store.snapshot().await? {
         Some(s) => (s.pruned_count, s.pruned_set_hash),
@@ -362,6 +388,264 @@ pub async fn verify<S: OpStore>(store: &S) -> Result<VerifyReport, OplogError> {
             rep.bad_checkpoints.push(c.up_to_n);
         }
     }
+    Ok(rep)
+}
+
+/// How much of a damaged log a recovery keeps.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Keep {
+    /// Every change whose own hash still matches its content, wherever it sits in the log: the most that can be saved.
+    /// History may have holes where damaged changes were.
+    Readable,
+    /// The cave as it was just before the damage: everything up to the last whole edit before the first damaged or
+    /// missing change. Everything after that point is left out, sound or not, so the result is a state the cave really
+    /// was in, with no holes.
+    LastGood,
+}
+
+/// What a recovery did.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Recovery {
+    /// Changes written to the new log.
+    pub kept: u64,
+    /// `(n, why)` for each change left out because it is damaged.
+    pub damaged: Vec<(u64, String)>,
+    /// The object each damaged change belonged to (its id as the row has it), for showing where the damage is.
+    pub damaged_targets: Vec<String>,
+    /// The object each change counted in `after` belonged to.
+    pub after_targets: Vec<String>,
+    /// Sound changes left out because they come after the point rolled back to ([`Keep::LastGood`] only).
+    pub after: u64,
+    /// The row the log was rolled back to ([`Keep::LastGood`] only; 0 when nothing before the damage could be kept).
+    pub up_to: Option<u64>,
+    /// True when a checkpoint of the damaged file sits exactly at the point rolled back to and still matches: the file
+    /// itself confirms that state. (False does not mean the state is wrong: checkpoints are a thousand changes apart.)
+    pub vouched: bool,
+    /// Changes taken from the file's snapshot (a compacted log keeps its oldest changes only there).
+    pub from_snapshot: u64,
+    /// True when the snapshot of a compacted log could not be read: its changes are lost.
+    pub snapshot_lost: bool,
+    /// Row numbers the damaged log no longer has at all (rows are numbered without gaps as they are written).
+    pub missing: u64,
+}
+
+/// Rebuilds a log from a damaged one: reads what `from` still holds, keeps what `keep` says, and writes it to `into`
+/// (an empty store) as a sound log with its transactions, people and a fresh checkpoint. `from` is never changed, and
+/// nothing is repaired in place: the recovered cave is a new file.
+///
+/// The new log is deliberately **not** the same cave as the damaged one: it carries no `cave_id` (whoever saves it
+/// gives it one) and records the old id as `recovered_from`. A copy of the damaged file must never be merged back into
+/// it, or what was rolled back would return.
+///
+/// A transaction that lost some of its changes keeps the ones that survived and says it has that many, so it is
+/// applied (a part of an edit is better than none of it, and the report says changes were lost).
+pub async fn recover<S: OpStore, T: OpStore>(
+    from: &S,
+    into: &T,
+    keep: Keep,
+    ctx: &AppendCtx,
+) -> Result<Recovery, OplogError> {
+    let mut rep = Recovery::default();
+    let rows = from.read_ops(0).await?;
+    let snapshot = from.snapshot().await.ok().flatten();
+    let numbered = from
+        .head()
+        .await
+        .unwrap_or(0)
+        .max(rows.last().map_or(0, |(n, _)| *n));
+    let pruned_to = snapshot
+        .as_ref()
+        .filter(|s| s.pruned_count > 0)
+        .map_or(0, |s| s.up_to);
+    rep.missing = numbered
+        .saturating_sub(pruned_to)
+        .saturating_sub(rows.len() as u64);
+    let (mut count, mut sum) = match &snapshot {
+        Some(s) => (s.pruned_count, s.pruned_set_hash),
+        None => (0, [0u8; 32]),
+    };
+    // each row: is it sound, and what the log's count and hash sum are after it
+    let mut sound: Vec<bool> = Vec::with_capacity(rows.len());
+    let mut running: Vec<(u64, u64, [u8; 32])> = Vec::with_capacity(rows.len());
+    let mut first_bad: Option<u64> = None;
+    for (n, r) in &rows {
+        let why = match r.compute_hash() {
+            Ok(h) if h == r.op_hash => None,
+            Ok(_) => Some("the hash does not match the content".to_string()),
+            Err(e) => Some(e.to_string()),
+        };
+        sound.push(why.is_none());
+        if let Some(why) = why {
+            first_bad.get_or_insert(*n);
+            rep.damaged.push((*n, why));
+            rep.damaged_targets.push(r.target_id.clone());
+        }
+        count += 1;
+        set_add(&mut sum, &r.op_hash);
+        running.push((*n, count, sum));
+    }
+    let metas: BTreeMap<(u64, u64), TxnMeta> = from
+        .txns()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|t| ((t.actor, t.txn), t))
+        .collect();
+    let cut: Option<u64> = match keep {
+        Keep::Readable => None,
+        Keep::LastGood => {
+            // Where the damage starts: the first damaged row, or the first row number that is missing (rows are numbered
+            // without gaps as they are written, so a gap is a row that is gone).
+            // (a compacted log starts after the rows its snapshot folded away)
+            let mut expect = snapshot
+                .as_ref()
+                .filter(|s| s.pruned_count > 0)
+                .map_or(0, |s| s.up_to)
+                + 1;
+            let mut first_gap: Option<u64> = None;
+            for (n, _) in &rows {
+                if *n != expect && first_gap.is_none() {
+                    first_gap = Some(expect);
+                }
+                expect = n + 1;
+            }
+            let damage = match (first_bad, first_gap) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            };
+            // The last row before it at which no transaction is half written: the cave as it was after a whole edit.
+            let mut open: BTreeMap<(u64, u64), u32> = BTreeMap::new();
+            let mut cut = 0;
+            for (n, r) in &rows {
+                if damage.is_some_and(|d| *n >= d) {
+                    break;
+                }
+                let key = (r.actor, r.txn);
+                let want = metas.get(&key).map_or(1, |m| m.n_ops.max(1));
+                let have = open.entry(key).or_default();
+                *have += 1;
+                if *have >= want {
+                    open.remove(&key);
+                }
+                if open.is_empty() {
+                    cut = *n;
+                }
+            }
+            // a checkpoint of the file that still matches the rows up to exactly that point vouches for it
+            let cps = from.checkpoints().await.unwrap_or_default();
+            rep.vouched = cps.iter().any(|c| {
+                c.up_to_n == cut
+                    && running
+                        .iter()
+                        .find(|(n, _, _)| *n == cut)
+                        .is_some_and(|(_, k, s)| *k == c.op_count && *s == c.set_hash)
+            });
+            rep.up_to = Some(cut);
+            Some(cut)
+        }
+    };
+    // a compacted log keeps its oldest changes only in the snapshot: they come first
+    if let Some(s) = &snapshot
+        && s.pruned_count > 0
+    {
+        match snapshot_ops(s) {
+            Ok(ops) => {
+                rep.from_snapshot = ops.len() as u64;
+                rep.kept += append_ops(into, &ops, ctx).await?.added;
+            }
+            Err(_) => rep.snapshot_lost = true,
+        }
+    }
+    // the surviving rows of each transaction, transactions in the order their first row was written
+    let mut order: Vec<(u64, u64)> = Vec::new();
+    let mut groups: BTreeMap<(u64, u64), Vec<OpRow>> = BTreeMap::new();
+    let mut aside: Vec<OpRow> = Vec::new();
+    for ((n, r), ok) in rows.into_iter().zip(sound) {
+        if !ok {
+            aside.push(r);
+            continue;
+        }
+        if cut.is_some_and(|c| n > c) {
+            rep.after += 1;
+            rep.after_targets.push(r.target_id.clone());
+            continue;
+        }
+        let key = (r.actor, r.txn);
+        if !groups.contains_key(&key) {
+            order.push(key);
+        }
+        groups.entry(key).or_default().push(r);
+    }
+    for key in order {
+        let rows = groups.remove(&key).unwrap_or_default();
+        let mut meta = metas.get(&key).cloned().unwrap_or(TxnMeta {
+            actor: key.0,
+            txn: key.1,
+            label: String::new(),
+            detail: String::new(),
+            scope: String::new(),
+            grp: None,
+            undoes: None,
+            n_ops: 0,
+            recorded_at: None,
+        });
+        meta.n_ops = rows.len() as u32; // what is left of it is all there will ever be
+        rep.kept += into.append_txn(&TxnBatch { meta, rows }, ctx).await?.added;
+    }
+    // The damaged rows go along, set aside: the new log refuses them (their hash does not match) and keeps them in its
+    // quarantine as they were read, where each can be repaired by itself later (`repair`). Not when rolling back: that
+    // is a promise of a state the cave was really in, with nothing pending.
+    if keep == Keep::Readable {
+        for row in aside {
+            // (offered as one op by itself, so the transaction it came from is not made to wait for it: what survived
+            // of that transaction is already in, and counted)
+            let meta = TxnMeta {
+                actor: row.actor,
+                txn: row.txn,
+                label: String::new(),
+                detail: String::new(),
+                scope: String::new(),
+                grp: None,
+                undoes: None,
+                n_ops: 1,
+                recorded_at: None,
+            };
+            into.append_txn(
+                &TxnBatch {
+                    meta,
+                    rows: vec![row],
+                },
+                ctx,
+            )
+            .await?;
+        }
+        if rep.missing > 0 {
+            into.set_meta("recovered_missing", &rep.missing.to_string())
+                .await?;
+        }
+    }
+    for u in from.users().await.unwrap_or_default() {
+        into.put_user(&u).await?;
+    }
+    for a in from.actors().await.unwrap_or_default() {
+        into.put_actor(&a).await?;
+    }
+    for (k, v) in [
+        ("format_version", FORMAT_VERSION.to_string()),
+        ("min_reader", MIN_READER.to_string()),
+        ("min_writer", MIN_WRITER.to_string()),
+    ] {
+        into.set_meta(k, &v).await?;
+    }
+    for k in ["name", "generator"] {
+        if let Ok(Some(v)) = from.meta(k).await {
+            into.set_meta(k, &v).await?;
+        }
+    }
+    if let Ok(Some(old)) = from.meta("cave_id").await {
+        into.set_meta("recovered_from", &old).await?;
+    }
+    seal(into, ctx).await?;
     Ok(rep)
 }
 

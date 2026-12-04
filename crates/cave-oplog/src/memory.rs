@@ -16,6 +16,8 @@ struct Inner {
     rows: BTreeMap<u64, OpRow>,
     by_hash: BTreeMap<[u8; 32], u64>,
     by_key: BTreeMap<SemKey, [u8; 32]>,
+    /// How many rows each transaction holds here.
+    per_txn: BTreeMap<(u64, u64), u32>,
     txns: BTreeMap<(u64, u64), TxnMeta>,
     meta: BTreeMap<String, String>,
     actors: BTreeMap<u64, ActorRow>,
@@ -65,21 +67,29 @@ impl MemoryOpStore {
     pub fn append_txn_sync(&self, batch: &TxnBatch, ctx: &AppendCtx) -> AppendReport {
         let mut i = self.lock();
         let mut rep = AppendReport::default();
+        // a refused row is kept once, however often it is offered again (every save merges the stored copy)
+        fn refuse(i: &mut Inner, q: QuarantineRow) {
+            if !i.quarantine.contains(&q) {
+                i.quarantine.push(q);
+            }
+        }
         for r in &batch.rows {
-            if r.compute_hash().ok() != Some(r.op_hash) {
-                i.quarantine
-                    .push(raw_of(r, "the hash does not match the content"));
-                rep.quarantined += 1;
-                continue;
-            }
-            if i.by_hash.contains_key(&r.op_hash) {
-                rep.duplicates += 1;
-                continue;
-            }
+            // the stamp decides first: the row already held under it is a repeat, whatever state it is in
             let key = r.semantic_key();
-            if i.by_key.contains_key(&key) {
-                i.quarantine
-                    .push(raw_of(r, "a different change under the same stamp"));
+            match i.by_key.get(&key) {
+                Some(h) if *h == r.op_hash => {
+                    rep.duplicates += 1;
+                    continue;
+                }
+                Some(_) => {
+                    refuse(&mut i, raw_of(r, "a different change under the same stamp"));
+                    rep.quarantined += 1;
+                    continue;
+                }
+                None => {}
+            }
+            if r.compute_hash().ok() != Some(r.op_hash) {
+                refuse(&mut i, raw_of(r, "the hash does not match the content"));
                 rep.quarantined += 1;
                 continue;
             }
@@ -89,17 +99,24 @@ impl MemoryOpStore {
             row.recorded_at = row.recorded_at.or(ctx.recorded_at);
             i.by_hash.insert(row.op_hash, n);
             i.by_key.insert(key, row.op_hash);
+            *i.per_txn.entry((row.actor, row.txn)).or_default() += 1;
             i.rows.insert(n, row);
             rep.added += 1;
         }
         let key = (batch.meta.actor, batch.meta.txn);
-        let mut meta = batch.meta.clone();
-        meta.recorded_at = meta.recorded_at.or(ctx.recorded_at);
-        match i.txns.get_mut(&key) {
-            Some(have) => have.n_ops = have.n_ops.max(meta.n_ops),
-            None => {
-                i.txns.insert(key, meta);
-            }
+        let held = i.per_txn.get(&key).copied().unwrap_or(0);
+        let have = i.txns.get(&key).map(|t| t.n_ops);
+        match crate::txn::settle_n_ops(have, batch.meta.n_ops, batch.rows.len(), held) {
+            None => {}
+            Some(n_ops) => match i.txns.get_mut(&key) {
+                Some(t) => t.n_ops = n_ops,
+                None => {
+                    let mut meta = batch.meta.clone();
+                    meta.n_ops = n_ops;
+                    meta.recorded_at = meta.recorded_at.or(ctx.recorded_at);
+                    i.txns.insert(key, meta);
+                }
+            },
         }
         rep
     }
@@ -249,6 +266,7 @@ impl MemoryOpStore {
             };
             i.by_hash.insert(h, n);
             i.by_key.insert(row.semantic_key(), h);
+            *i.per_txn.entry((row.actor, row.txn)).or_default() += 1;
             i.head = i.head.max(n);
             i.rows.insert(n, row);
         }
@@ -411,6 +429,11 @@ impl OpStore for MemoryOpStore {
         Ok(())
     }
 
+    async fn drop_checkpoint(&self, up_to_n: u64) -> Result<(), OplogError> {
+        self.lock().checkpoints.retain(|c| c.up_to_n != up_to_n);
+        Ok(())
+    }
+
     async fn quarantine(&self) -> Result<Vec<QuarantineRow>, OplogError> {
         Ok(self.lock().quarantine.clone())
     }
@@ -470,6 +493,11 @@ impl OpStore for MemoryOpStore {
             .values()
             .map(|r| (r.semantic_key(), r.op_hash))
             .collect();
+        let mut per_txn: BTreeMap<(u64, u64), u32> = BTreeMap::new();
+        for r in i.rows.values() {
+            *per_txn.entry((r.actor, r.txn)).or_default() += 1;
+        }
+        i.per_txn = per_txn;
         if let Some(s) = i.snapshot.as_mut() {
             s.pruned_count += removed_count;
             set_add(&mut s.pruned_set_hash, &removed_hash);

@@ -16,10 +16,12 @@
   import { DEMOS } from '../lib/demos';
   import { engine, loadEngine, type CaveSummary } from '../lib/engine';
   import { openCave } from '../lib/files';
-  import { openAtTrip, newTripOn, newTripOnSample, openKept, openSample, startTripAt } from '../lib/caves';
+  import DamagePlan from './DamagePlan.svelte';
+  import { openRepair } from '../lib/repair.svelte';
+  import { openAtTrip, newTripOn, newTripOnSample, openKept, openSample, recoverKept, startTripAt } from '../lib/caves';
   import { deleteEverywhere, leaveShared, openServerCave, refreshServerCaves, serverCaves, type OtherCave } from '../lib/server-caves.svelte';
   import { account } from '../lib/account.svelte';
-  import { backupAll, keptBytes, retryStorage, forgetCave, homeOf, loadShelf, readLastCave, setFavorite, setFavoriteRoom, setRecordHome, setStartup, shelf, summaryOf, type ShelfRecord } from '../lib/shelf.svelte';
+  import { backupAll, checkShelf, keptBytes, retryStorage, forgetCave, homeOf, loadShelf, readLastCave, setFavorite, setFavoriteRoom, setRecordHome, setStartup, shelf, summaryOf, type ShelfRecord } from '../lib/shelf.svelte';
   import { findFolder, reachable, revealHome } from '../lib/cavefolder.svelte';
   import { folderExistsNative, isDesktop } from '../lib/desktop';
   import { formatLength } from '../lib/units';
@@ -30,6 +32,10 @@
   let { embedded = false }: { embedded?: boolean } = $props();
   /** Showing: open as the window, or drawn inline. */
   const active = $derived(embedded || shelf.open);
+  // whenever the shelf is looked at, caves saved since their last file check are checked, so a damaged one is marked
+  $effect(() => {
+    if (active) void checkShelf();
+  });
 
   let search = $state('');
   /** The cave picked on the left: a record id, `sample:<id>`, or ''. */
@@ -151,6 +157,32 @@
     const problem = await job;
     message = problem ?? '';
   }
+
+  /** Opens a recovered cave (if it is not the one on screen) and its Repair window. */
+  async function repairIt(rec: ShelfRecord) {
+    if (shelf.currentId !== rec.id) {
+      const problem = await openKept(rec.id);
+      if (problem !== null) {
+        message = problem;
+        return;
+      }
+    }
+    shelf.open = false;
+    openRepair();
+  }
+
+  /** Recovering a damaged cave: which one is being worked on (its buttons wait), and how. */
+  let recovering = $state('');
+  async function recover(rec: ShelfRecord) {
+    if (recovering) return;
+    recovering = rec.id;
+    try {
+      await run(recoverKept(rec.id, 'readable'));
+    } finally {
+      recovering = '';
+    }
+  }
+
 
   /** The picked cave's folder is not where it was. A browser that has not been allowed to look yet is not asked here. */
   let lost = $state(false);
@@ -318,6 +350,8 @@
         'separator',
         { label: rec.favorite ? 'Remove from favourites' : 'Add to favourites ★', run: () => void setFavorite(id, !rec.favorite) },
         { label: 'Download a copy…', run: () => void download(id) },
+        ...(rec.damage ? [{ label: 'Repair…', run: () => void recover(rec) }] : []),
+        ...(rec.openRepairs ? [{ label: 'Repair…', run: () => void repairIt(rec) }] : []),
         ...(rec.home?.path && isDesktop() ? [{ label: 'Show its folder', run: () => void reveal(rec) }] : []),
         ...(rec.home ? [{ label: 'Find its folder…', run: () => void find(rec) }] : []),
         ...(can('server') && rec.roomId ? [{ label: 'An earlier version…', run: () => (history = { roomId: rec.roomId ?? '', name: rec.name }) }] : []),
@@ -431,7 +465,7 @@
           {#each shown as r (r.id)}
             <div class="caverow" role="none">
               <button class="cave" class:sel={picked === r.id} role="option" aria-selected={picked === r.id} onclick={() => pick(r.id)} ondblclick={lockTo ? undefined : open} disabled={locked(r.id)} oncontextmenu={(e) => rightClick(e, r.id)}>
-              <span class="name">{#if r.favorite}<Star size={12} fill="currentColor" />{/if} {r.name}</span>
+              <span class="name">{#if r.favorite}<Star size={12} fill="currentColor" />{/if} {r.name}{#if r.damage}<span class="damaged" title={r.damage.found}>Damaged</span>{/if}</span>
               <span class="sub">{r.summary ? (r.summary.empty ? 'nothing surveyed yet' : `${r.summary.trips.length} trip${r.summary.trips.length === 1 ? '' : 's'} · ${length(r.summary.length_m)}`) : '…'}{r.id === shelf.currentId ? ' · open now' : ''}{sharedOf(r.id) ? ` · ${whose(sharedOf(r.id)!)}` : ''}</span>
               </button>
               {@render more(r.id, r.name)}
@@ -526,6 +560,23 @@
             </div>
           {:else if record?.home}<p class="stored" title={record.home.label}>In its folder, {record.home.label} · last saved {when(record.updated)}</p>
           {:else if record}<p class="stored">Kept in this browser · last saved {when(record.updated)}</p>{:else}<p class="stored">A sample cave: your first change makes your own copy.</p>{/if}
+          {#if record?.damage}
+            <div class="damagebox" role="alert">
+              <div class="words">
+                <p title={record.damage.found}><strong>This cave is damaged.</strong></p>
+                <button class="repair" onclick={() => void recover(record!)} disabled={!!recovering} title="{record.damage.found} Repair opens on a copy of this cave: you choose what to keep and what to do with each damaged part. This cave stays here as it is.">{recovering === record.id ? 'Opening Repair…' : 'Repair'}</button>
+              </div>
+              <DamagePlan id={record.id} updated={record.updated} />
+            </div>
+          {/if}
+          {#if record?.openRepairs}
+            <div class="damagebox mend" role="status">
+              <div class="words">
+                <p><strong>{record.openRepairs} damaged change{record.openRepairs === 1 ? '' : 's'} set aside.</strong></p>
+                <button class="repair" onclick={() => void repairIt(record!)} title="This is a recovered cave. The Repair window walks through its damaged changes step by step: each can be found in another copy, found again by its hash, accepted, typed again or left out, and nothing changes until you put the repairs back.">Repair</button>
+              </div>
+            </div>
+          {/if}
           {#if record}
             <div class="actions">
               <button onclick={() => void setFavorite(record!.id, !record!.favorite)} title="Favourites stay at the top of the list"><Star size={13} fill={record.favorite ? 'currentColor' : 'none'} /> {record.favorite ? 'Favourite' : 'Add to favourites'}</button>
@@ -645,6 +696,14 @@
   .none.big { font-size: 14px; padding: 40px 0; text-align: center; }
   .wait { margin: 0; font-size: 12px; color: var(--text); background: var(--accent-bg); border: 1px solid var(--accent); border-radius: 6px; padding: 6px 10px; }
   .err { margin: 0; color: var(--danger); font-size: 12px; }
+  /* the words and choices on the left, the plan of where the damage is on the right (under them when there is no room) */
+  .damagebox { flex: none; padding: 8px 10px; border: 1px solid var(--danger); border-radius: 6px; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+  .damagebox .words { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .damagebox p { margin: 0; font-size: 12px; color: var(--danger); white-space: normal; overflow: visible; }
+  .damagebox .repair { flex: none; padding: 6px 18px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+  .damagebox.mend { border-color: var(--accent); }
+  .damagebox.mend p { color: var(--text); }
+  .damaged { margin-left: 6px; padding: 0 5px; border: 1px solid var(--danger); border-radius: 3px; color: var(--danger); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
   input[type='search'] { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); }
   button { font: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; }
   button:disabled { opacity: 0.5; cursor: default; }

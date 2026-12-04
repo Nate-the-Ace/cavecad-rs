@@ -10,12 +10,14 @@
 //! other SQLite (the browser's SQLite WASM). See `docs/superpowers/specs/2026-11-29-free-tier-and-oplog-design.md`.
 
 mod assets;
+pub mod bench;
 pub mod canon;
 pub mod container;
 mod error;
 mod legacy;
 mod log;
 mod memory;
+pub mod repair;
 mod row;
 mod store;
 mod txn;
@@ -24,16 +26,16 @@ pub use assets::{AssetCheck, AssetStatus, check_asset, sha256_hex};
 pub use error::OplogError;
 pub use legacy::{ops_from_json, ops_to_json};
 pub use log::{
-    Levels, LoadReport, RevertPlan, VerifyReport, append_ops, check_levels, drop_snapshot,
-    init_store, load_document, load_report, ops_of, plan_revert, prune, read_all, save_document,
-    seal, update_snapshot, verify,
+    CHECKPOINT_EVERY, Keep, Levels, LoadReport, Recovery, RevertPlan, VerifyReport, append_ops,
+    check_levels, drop_snapshot, init_store, load_document, load_report, ops_of, plan_revert,
+    prune, read_all, recover, save_document, seal, update_snapshot, verify,
 };
 pub use memory::MemoryOpStore;
 pub use row::{Decoded, OpKind, OpRow, PAYLOAD_VERSION, Upcasters, decode, decode_row, encode};
 pub use store::{OpStore, Snapshot};
 pub use txn::{
     ActorRow, AppendCtx, AppendReport, Checkpoint, QuarantineRow, TxnBatch, TxnMeta, UserRow,
-    effective,
+    effective, settle_n_ops,
 };
 
 /// Version of the stored layout this build writes. A file whose `min_reader` is above it is refused.

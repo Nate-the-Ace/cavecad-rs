@@ -89,6 +89,17 @@ export function isStale(loaded: { git?: string | null; builtAt?: string | null }
   return (loaded.git ?? '') !== (now.git ?? '') || (loaded.builtAt ?? '') !== (now.builtAt ?? '');
 }
 
+/** How long an earlier copy of a cave is kept before the copies move down (shelf.svelte.ts keeps two). */
+export const GENERATION_MS = 10 * 60 * 1000;
+
+/**
+ * Whether a cave's kept copies move down at this save: none has moved yet, or the last move is long enough ago. A time
+ * that cannot be used (not a number, or in the future because the device's clock was set back) counts as due.
+ */
+export function generationDue(movedAt: unknown, now: number): boolean {
+  return typeof movedAt !== 'number' || !(now - movedAt < GENERATION_MS) || movedAt > now;
+}
+
 /** The browser's own environment, for the app. */
 export function browserEnv(): StorageEnv {
   return typeof navigator === 'undefined' ? {} : ({ storage: navigator.storage, locks: (navigator as unknown as { locks?: StorageEnv['locks'] }).locks } as StorageEnv);

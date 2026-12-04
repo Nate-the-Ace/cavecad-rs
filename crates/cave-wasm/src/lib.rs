@@ -67,9 +67,48 @@ pub fn engine_version() -> String {
     format!("cave-wasm {}", env!("CARGO_PKG_VERSION"))
 }
 
+/// What the engine said when it stopped (the first panic's message), or empty while it is running.
+static PANIC: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// In the browser a panic ends the call with a trap and leaves the engine unusable (a borrow of the open cave may never be
+/// released). The hook keeps what it said, for `engine_panic` and the browser's own console, so the app can tell the
+/// person instead of failing silently. Native builds keep the standard hook (test output).
+#[cfg(target_arch = "wasm32")]
+fn install_panic_hook() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        std::panic::set_hook(Box::new(|info| {
+            let text = info.to_string();
+            let console = js_sys::Reflect::get(&js_sys::global(), &"console".into()).ok();
+            if let Some(c) = console
+                && let Ok(f) = js_sys::Reflect::get(&c, &"error".into())
+                && let Ok(f) = f.dyn_into::<js_sys::Function>()
+            {
+                let _ = f.call1(&c, &format!("CaveCAD engine stopped: {text}").into());
+            }
+            if let Ok(mut p) = PANIC.lock()
+                && p.is_empty()
+            {
+                *p = text; // the first one is the cause; later ones are its consequences
+            }
+        }));
+    });
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn install_panic_hook() {}
+
+/// Why the engine stopped (the message of the panic that ended a call), or empty while it is running. Once this is set
+/// the open cave can no longer be relied on: the app stops saving it and asks for a reload.
+#[wasm_bindgen]
+pub fn engine_panic() -> String {
+    PANIC.lock().map(|p| p.clone()).unwrap_or_default()
+}
+
 /// Starts the console and logs the first line. Safe to call more than once.
 #[wasm_bindgen]
 pub fn start() {
+    install_panic_hook();
     let _ = console();
     tracing::info!(source = "app", "engine ready");
 }
@@ -2822,8 +2861,16 @@ pub fn sync_load_image(image: &str) -> String {
         .to_string()
 }
 
+/// The open cave's id as its file records it (`meta.cave_id`): empty for a cave that has never been written to a file (a
+/// new cave, an imported survey). Two files are copies of one cave only when their ids are equal.
+#[wasm_bindgen]
+pub fn file_cave_id() -> String {
+    filelog::cave_id()
+}
+
 /// Merges another copy of the same cave (the tables of a stored file) into the open one: what the other copy has and this one
-/// lacks is added and applied, so two tabs (or a tab and an earlier session) never lose each other's edits. Returns
+/// lacks is added and applied, so two tabs (or a tab and an earlier session) never lose each other's edits. A copy of a
+/// different cave (another `cave_id`, or an open cave that has none yet) is refused and nothing changes. Returns
 /// `ok:<how many ops were new>` or `error: ...`.
 #[wasm_bindgen]
 pub fn merge_image(image: &str) -> String {
@@ -2865,6 +2912,193 @@ pub fn oplog_verify_image(image: &str) -> String {
         Ok(r) => serde_json::json!({"rows": r.rows, "bad": r.bad_rows, "badCheckpoints": r.bad_checkpoints}).to_string(),
         Err(e) => format!("error: {e}"),
     }
+}
+
+/// Rebuilds a cave file's tables from damaged ones (`cave_oplog::recover`). `keep` is `readable` (every change whose own
+/// hash still matches, the most that can be saved) or `last-good` (the cave as it was at the newest checkpoint the file
+/// can still vouch for). The damaged image is not changed and nothing is opened: the answer is JSON
+/// `{"image": the new tables, "kept": n, "damaged": n, "missing": n, "after": n, "upTo": n or null, "vouched": bool, "snapshotLost": bool}`
+/// for the app to open as a new cave, or `error: ...`. `now` is milliseconds since 1970, for display only.
+#[wasm_bindgen]
+pub fn recover_image(image: &str, keep: &str, now: f64) -> String {
+    let keep = match keep {
+        "readable" => cave_oplog::Keep::Readable,
+        "last-good" => cave_oplog::Keep::LastGood,
+        other => return format!("error: unknown way to recover ({other})"),
+    };
+    let from = match cave_oplog::MemoryOpStore::from_image(image) {
+        Ok(s) => s,
+        Err(e) => return format!("error: {e}"),
+    };
+    let into = cave_oplog::MemoryOpStore::new();
+    let ctx = cave_oplog::AppendCtx {
+        recorded_at: Some(now as i64),
+    };
+    match filelog::block_on(cave_oplog::recover(&from, &into, keep, &ctx)) {
+        Ok(r) => serde_json::json!({
+            "image": into.to_image(),
+            "kept": r.kept,
+            "damaged": r.damaged.len(),
+            "after": r.after,
+            "upTo": r.up_to,
+            "vouched": r.vouched,
+            "snapshotLost": r.snapshot_lost,
+            "missing": r.missing,
+        })
+        .to_string(),
+        Err(e) => format!("error: {e}"),
+    }
+}
+
+/// A plan of a damaged cave for the Cave Shelf: the survey as far as the file's tables (`image`) can still be read, with
+/// what the damaged changes belonged to marked on it, and what the sound changes made after the damage belonged to (what
+/// going back to before the damage gives up). JSON of `cave_scene::DamagePlan` plus `"damagedCount"`, `"afterCount"`,
+/// `"readable"` (changes that can be recovered), `"missingCount"` (changes the file no longer has) and `"missing"`
+/// (true when changes are gone from the file altogether, which no plan can place), or `error: ...`.
+#[wasm_bindgen]
+pub fn damage_plan(image: &str) -> String {
+    let from = match cave_oplog::MemoryOpStore::from_image(image) {
+        Ok(s) => s,
+        Err(e) => return format!("error: {e}"),
+    };
+    let ctx = cave_oplog::AppendCtx::default();
+    // the cave as far as it can be read, and where the damage starts
+    let readable = cave_oplog::MemoryOpStore::new();
+    let back = cave_oplog::MemoryOpStore::new();
+    let (all, cut) = match (
+        filelog::block_on(cave_oplog::recover(
+            &from,
+            &readable,
+            cave_oplog::Keep::Readable,
+            &ctx,
+        )),
+        filelog::block_on(cave_oplog::recover(
+            &from,
+            &back,
+            cave_oplog::Keep::LastGood,
+            &ctx,
+        )),
+    ) {
+        (Ok(a), Ok(b)) => (a, b),
+        (Err(e), _) | (_, Err(e)) => return format!("error: {e}"),
+    };
+    let doc = match filelog::block_on(cave_oplog::load_document(&readable, ActorId(1))) {
+        Ok(d) => d,
+        Err(e) => return format!("error: {e}"),
+    };
+    let ids =
+        |v: &[String]| -> Vec<cave_id::Id> { v.iter().filter_map(|t| t.parse().ok()).collect() };
+    let plan = cave_scene::damage_plan(&doc, &ids(&all.damaged_targets), &ids(&cut.after_targets));
+    let mut out = serde_json::to_value(&plan).unwrap_or_default();
+    out["damagedCount"] = all.damaged.len().into();
+    out["afterCount"] = cut.after.into();
+    // how much of the cave can be recovered, and how many changes the file no longer has at all
+    out["readable"] = all.kept.into();
+    out["missingCount"] = all.missing.into();
+    // changes gone altogether: the rollback point is short of the rows, yet no row is damaged before it
+    out["missing"] = (cut.after > 0 && all.damaged.is_empty()).into();
+    out.to_string()
+}
+
+// ---- Repairing a recovered cave (cave_oplog::bench) ----
+//
+// A cave recovered with "keep everything readable" carries its damaged changes set aside. These doors are the repair
+// bench for the open cave: the damaged stretch of its log step by step, repairs staged apart from the cave, the cave
+// previewed at a step, and everything put back at once. Only `repair_put_back` changes the cave.
+
+fn or_error<T: ToString>(r: Result<T, String>) -> String {
+    match r {
+        Ok(v) => v.to_string(),
+        Err(e) => format!("error: {e}"),
+    }
+}
+
+/// The damaged stretch of the open cave's log, step by step (JSON of `cave_oplog::bench::Section`), or `error: ...`.
+#[wasm_bindgen]
+pub fn repair_section() -> String {
+    DOC.with(|d| match d.borrow().as_ref() {
+        Some(doc) => or_error(filelog::repair_section(doc)),
+        None => "error: no cave is open".into(),
+    })
+}
+
+/// Tries to find the open damaged changes again from their hashes (`work` is about how many bytes may be hashed; 0 for
+/// the default) and stages the ones found. `ok:<how many>` or `error: ...`.
+#[wasm_bindgen]
+pub fn repair_try_hash(work: f64) -> String {
+    let work = if work > 0.0 {
+        work as u64
+    } else {
+        cave_oplog::repair::DEFAULT_WORK
+    };
+    or_error(filelog::repair_try_hash(work).map(|n| format!("ok:{n}")))
+}
+
+/// Stages what another copy of this cave (the tables of a file, as read or salvaged) can give back: damaged changes and
+/// ones that went missing. `source` says where the copy is from, for the person. `ok:<how many>` or `error: ...` (a copy
+/// of a different cave is refused).
+#[wasm_bindgen]
+pub fn repair_from_copy(image: &str, source: &str) -> String {
+    or_error(filelog::repair_from_copy(image, source).map(|n| format!("ok:{n}")))
+}
+
+/// Stages what the server's history of this cave (JSON ops, which carry no hashes) can give back. `ok:<how many>` or
+/// `error: ...`.
+#[wasm_bindgen]
+pub fn repair_from_ops(ops: &str, source: &str) -> String {
+    or_error(filelog::repair_from_ops(ops, source).map(|n| format!("ok:{n}")))
+}
+
+/// One action on a damaged change (`key` is its `actor:clock` from `repair_section`): `accept` it as it reads, `retype`
+/// its value as `text`, `leave-out` for good, or `unstage` what is staged for it. `ok` or `error: ...`.
+#[wasm_bindgen]
+pub fn repair_act(action: &str, key: &str, text: &str) -> String {
+    or_error(filelog::repair_act(action, key, text).map(|()| "ok"))
+}
+
+/// How many damaged changes the open cave still has set aside with nothing put back for them (0 for an ordinary cave).
+#[wasm_bindgen]
+pub fn repair_open() -> u32 {
+    filelog::repair_open() as u32
+}
+
+/// Takes everything off the repair bench (nothing was applied, so nothing changes).
+#[wasm_bindgen]
+pub fn repair_clear() {
+    filelog::repair_clear();
+}
+
+/// A plan of the cave as it was at a step of the section: every change up to clock `until` (as text), with what is
+/// staged counted in. `marked` and `also` are JSON arrays of object ids to mark on it (the step's damaged or repaired
+/// changes, and its sound ones). JSON of `cave_scene::DamagePlan` (`damaged` holds `marked`, `after` holds `also`), or
+/// `error: ...`.
+#[wasm_bindgen]
+pub fn repair_plan(until: &str, marked: &str, also: &str) -> String {
+    let Ok(clock) = until.parse::<u64>() else {
+        return "error: no such step".into();
+    };
+    let ids = |json: &str| -> Vec<cave_id::Id> {
+        serde_json::from_str::<Vec<String>>(json)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|t| t.parse().ok())
+            .collect()
+    };
+    match filelog::repair_doc_at(clock) {
+        Ok(doc) => serde_json::to_string(&cave_scene::damage_plan(&doc, &ids(marked), &ids(also)))
+            .unwrap_or_else(|e| format!("error: {e}")),
+        Err(e) => format!("error: {e}"),
+    }
+}
+
+/// Puts everything staged back into the open cave: restored and accepted changes go into its log where they belonged, a
+/// retyped value is made as a new edit. JSON `{"restored":n,"accepted":n,"retyped":n,"left_out":n}` or `error: ...`.
+#[wasm_bindgen]
+pub fn repair_put_back(now: f64) -> String {
+    DOC.with(|d| match d.borrow_mut().as_mut() {
+        Some(doc) => or_error(filelog::repair_put_back(doc, now as i64)),
+        None => "error: no cave is open".into(),
+    })
 }
 
 // ---- Survey Notebook ------------------------------------------------------------------------
@@ -2972,6 +3206,12 @@ pub fn notebook_set_note(source: &str, text: &str) -> String {
     scoped_edit("notebook", |doc| {
         cave_notebook::set_notes(doc, source, text)
     })
+}
+
+/// Renames the open cave (the name its shelf card, window title and files carry). `ok` or `error: ...`.
+#[wasm_bindgen]
+pub fn set_cave_name(name: &str) -> String {
+    scoped_edit("notebook", |doc| cave_notebook::set_cave_name(doc, name))
 }
 
 /// Sets a header field of a trip: `name`, `date`, `team` or `instruments`.
@@ -3740,6 +3980,41 @@ mod oplog_door_tests {
         );
         assert!(merge_image("nope").starts_with("error:"));
         assert!(sync_load_image("nope").starts_with("error:"));
+
+        // another cave is never merged in: not into a cave with another id, not into one that has no file yet
+        assert_eq!(file_cave_id(), "cave-1");
+        open_demo(&demo());
+        assert_eq!(
+            file_cave_id(),
+            "",
+            "a cave not yet written to a file has no id"
+        );
+        let fresh = sync_snapshot();
+        assert!(
+            merge_image(&merged).starts_with("error:"),
+            "a survey opened again is not a copy of the stored cave"
+        );
+        assert_eq!(sync_snapshot(), fresh, "and it is left as it was");
+        let other = file_image("cave-2", "Pitfall", "test", 1_700_000_000_003.0);
+        assert_eq!(file_cave_id(), "cave-2");
+        assert!(
+            merge_image(&merged).starts_with("error:"),
+            "another cave's file"
+        );
+        assert_eq!(
+            cave_oplog::MemoryOpStore::from_image(&file_image(
+                "cave-2",
+                "Pitfall",
+                "test",
+                1_700_000_000_004.0
+            ))
+            .map(|s| filelog::block_on(s.read_ops(0)).unwrap().len())
+            .ok(),
+            cave_oplog::MemoryOpStore::from_image(&other)
+                .map(|s| filelog::block_on(s.read_ops(0)).unwrap().len())
+                .ok(),
+            "nothing of the other cave reached this one's file"
+        );
         assert_eq!(oplog_format_version(), 2);
         assert!(oplog_schema().contains("cave_ops"));
         let mut db = b"SQLite format 3\0".to_vec();
@@ -3747,5 +4022,167 @@ mod oplog_door_tests {
         let packed = oplog_pack(&db);
         assert!(packed.len() < db.len() / 4);
         assert_eq!(oplog_unpack(&packed).ok(), Some(db));
+    }
+
+    #[test]
+    fn a_save_in_the_middle_of_a_gesture_keeps_one_undo_step_and_what_was_written_once() {
+        open_demo(&demo());
+        let station = DOC.with(|d| d.borrow().as_ref().unwrap().ids_of(cave_doc::Kind::Station)[0]);
+        let rename = |to: &str| {
+            DOC.with(|d| {
+                let mut slot = d.borrow_mut();
+                let e = slot
+                    .as_mut()
+                    .unwrap()
+                    .edit(vec![cave_doc::Action::Set {
+                        id: station,
+                        field: cave_doc::Field::StationLabel,
+                        value: cave_doc::Value::Text(to.into()),
+                    }])
+                    .unwrap();
+                record_edit("map", &e);
+            });
+        };
+        let txns = |image: &str| {
+            let store = cave_oplog::MemoryOpStore::from_image(image).unwrap();
+            let mut t: Vec<_> = filelog::block_on(store.txns())
+                .unwrap()
+                .into_iter()
+                .filter(|t| t.scope == "map")
+                .collect();
+            t.sort_by_key(|t| t.txn);
+            t
+        };
+        begin_edit_group();
+        rename("first half");
+        let early = file_image("cave-1", "Pitfall", "test", 1.0);
+        rename("second half");
+        end_edit_group();
+        let whole = file_image("cave-1", "Pitfall", "test", 2.0);
+        let (a, b) = (txns(&early), txns(&whole));
+        assert_eq!(a.len(), 1);
+        assert_eq!(b.len(), 2, "the second half is its own transaction");
+        assert_eq!(b[1].grp, Some(b[0].txn), "in the first one's group");
+        // the journal was handed over: nothing written twice, nothing left behind
+        let rows = |image: &str| {
+            filelog::block_on(
+                cave_oplog::MemoryOpStore::from_image(image)
+                    .unwrap()
+                    .read_ops(0),
+            )
+            .unwrap()
+            .len()
+        };
+        assert_eq!(rows(&whole), rows(&early) + 1);
+        assert_eq!(
+            DOC.with(|d| d.borrow().as_ref().unwrap().journal().len()),
+            0
+        );
+        // still ONE step of the panel's history, and its undo names the step, not the half written later
+        assert!(undo("map"));
+        assert!(!undo("map"), "one gesture, one undo");
+        let after = txns(&file_image("cave-1", "Pitfall", "test", 3.0));
+        let u = after.iter().find(|t| t.label == "undo").unwrap();
+        assert_eq!(u.undoes, Some((b[0].actor, b[0].txn)));
+    }
+
+    #[test]
+    fn a_recovered_cave_is_repaired_through_the_doors() {
+        open_demo(&demo());
+        let station = DOC.with(|d| d.borrow().as_ref().unwrap().ids_of(cave_doc::Kind::Station)[0]);
+        let note = |text: &str| {
+            DOC.with(|d| {
+                let mut slot = d.borrow_mut();
+                let e = slot
+                    .as_mut()
+                    .unwrap()
+                    .edit(vec![cave_doc::Action::Set {
+                        id: station,
+                        field: cave_doc::Field::StationTeamNote,
+                        value: cave_doc::Value::Text(text.into()),
+                    }])
+                    .unwrap();
+                record_edit("stations", &e);
+            });
+        };
+        note("NOTE-ONE");
+        let early = file_image("cave-1", "Pitfall", "test", 1.0);
+        note("NOTE-TWO");
+        let whole = file_image("cave-1", "Pitfall", "test", 2.0);
+        // the second note is damaged on disk by one byte
+        let hurt = whole.replace("NOTE-TWO", "NOTE-TWX");
+        let r: serde_json::Value =
+            serde_json::from_str(&recover_image(&hurt, "readable", 3.0)).unwrap();
+        assert_eq!(r["damaged"], 1, "{r}");
+        assert!(sync_load_image(r["image"].as_str().unwrap()).contains("true"));
+        let read = || {
+            DOC.with(|d| {
+                d.borrow()
+                    .as_ref()
+                    .unwrap()
+                    .entity(station)
+                    .unwrap()
+                    .text(cave_doc::Field::StationTeamNote)
+            })
+        };
+        assert_eq!(read(), "NOTE-ONE", "the damaged change is not in the cave");
+        let section = || serde_json::from_str::<serde_json::Value>(&repair_section()).unwrap();
+        let s = section();
+        assert_eq!(
+            (s["open"].as_u64(), s["steps"].as_array().unwrap().len()),
+            (Some(1), 1),
+            "{s}"
+        );
+        let change = s["steps"][0]["changes"][0].clone();
+        assert_eq!(change["value"], "NOTE-TWX");
+        assert_eq!(change["field"], "team note");
+        // a copy of another cave is refused; the earlier copy of this one does not have the change
+        let other = file_image_of_another_cave();
+        assert!(repair_from_copy(&other, "another").starts_with("error:"));
+        assert_eq!(repair_from_copy(&early, "the copy before"), "ok:0");
+        // its hash finds it; staged, the cave unchanged; the preview at that step shows it
+        assert_eq!(repair_try_hash(0.0), "ok:1");
+        assert_eq!(read(), "NOTE-ONE");
+        let s = section();
+        assert_eq!(
+            (s["open"].as_u64(), s["staged"].as_u64()),
+            (Some(0), Some(1))
+        );
+        assert_eq!(s["steps"][0]["changes"][0]["proposed"], "NOTE-TWO");
+        let until = s["steps"][0]["until"].as_str().unwrap().to_string();
+        let plan: serde_json::Value =
+            serde_json::from_str(&repair_plan(&until, &format!("[\"{station}\"]"), "[]")).unwrap();
+        assert_eq!(
+            plan["damaged"]["dots"].as_array().unwrap().len(),
+            1,
+            "the station is marked on the plan"
+        );
+        // taken off and put on again, then put back
+        let key = change["key"].as_str().unwrap().to_string();
+        assert_eq!(repair_act("unstage", &key, ""), "ok");
+        assert_eq!(section()["open"], 1);
+        assert_eq!(repair_try_hash(0.0), "ok:1");
+        let done: serde_json::Value = serde_json::from_str(&repair_put_back(4.0)).unwrap();
+        assert_eq!(done["restored"], 1, "{done}");
+        assert_eq!(read(), "NOTE-TWO");
+        assert!(section()["steps"].as_array().unwrap().is_empty());
+        // and the saved file is sound and holds it
+        let saved = file_image("cave-2", "Pitfall", "test", 5.0);
+        let check: serde_json::Value = serde_json::from_str(&oplog_verify_image(&saved)).unwrap();
+        assert_eq!(check["bad"].as_array().unwrap().len(), 0);
+        assert!(sync_load_image(&saved).contains("true"));
+        assert_eq!(read(), "NOTE-TWO");
+    }
+
+    fn file_image_of_another_cave() -> String {
+        let s = cave_oplog::MemoryOpStore::new();
+        filelog::block_on(cave_oplog::init_store(
+            &s,
+            "some-other-cave",
+            "Other",
+            "test",
+        ))
+        .unwrap();
+        s.to_image()
     }
 }
