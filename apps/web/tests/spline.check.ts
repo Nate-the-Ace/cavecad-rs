@@ -1,4 +1,4 @@
-import { resample, FIT_SPACING, simplify, smooth, fitStroke, nearestPoint, distanceToCurve, insertionAt, refit, detailFraction } from '../src/lib/spline.ts';
+import { straightFlags, straightText, insideCurve, resample, FIT_SPACING, simplify, smooth, fitStroke, nearestPoint, distanceToCurve, insertionAt, refit, detailFraction } from '../src/lib/spline.ts';
 let bad = 0; const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log('FAIL', m); } };
 // a dense arc simplifies to a handful of points that stay within tolerance
 const arc = Array.from({ length: 200 }, (_, i) => [i, Math.sin(i / 200 * Math.PI) * 40] as [number, number]);
@@ -64,5 +64,26 @@ ok(detailFraction(1) > detailFraction(5) && detailFraction(5) > detailFraction(1
   const ringStroke: [number, number][] = Array.from({ length: 300 }, (_, i) => [Math.cos(i / 299 * 2 * Math.PI) * 0.5, Math.sin(i / 299 * 2 * Math.PI) * 0.5]);
   const rf = fitStroke(ringStroke, null, 0.05, true, sp);
   ok(Math.hypot(rf.pts[0][0] - rf.pts[rf.pts.length - 1][0], rf.pts[0][1] - rf.pts[rf.pts.length - 1][1]) > sp * 0.5, 'a closed stroke drops the point beside its start');
+}
+// straight stretches: the marked ones lie on their chord, the others stay the curve; the sample count does not change
+{
+  const pts: [number, number][] = [[0, 0], [3, 2], [5, -1], [9, 4]];
+  const curved = smooth(pts, null, 10, false).pts;
+  const mixed = smooth(pts, null, 10, false, '0100').pts;
+  ok(mixed.length === curved.length, 'the same number of samples, so sample i * per is still fit point i');
+  ok(Array.from({ length: 11 }, (_, s) => mixed[10 + s]).every((q, s) => Math.abs(q[0] - (3 + (2 * s) / 10)) < 1e-12 && Math.abs(q[1] - (2 - (3 * s) / 10)) < 1e-12), 'a straight stretch is its chord, evenly sampled');
+  ok(mixed.slice(0, 10).every((q, i) => q[0] === curved[i][0] && q[1] === curved[i][1]) && mixed.slice(21).every((q, i) => q[0] === curved[21 + i][0] && q[1] === curved[21 + i][1]), 'the other stretches are the curve they were');
+  ok(Math.hypot(curved[15][0] - 4, curved[15][1] - 0.5) > 1e-3, 'and the curve does leave the chord there');
+  const w = smooth(pts, [1, 2, 4, 1], 10, false, '0100').widths!;
+  ok(w.length === mixed.length && Math.abs(w[15] - 3) < 1e-12, 'pen weight runs evenly along a straight stretch');
+  ok(smooth(pts, null, 10, false, '010').pts.every((q, i) => q[0] === curved[i][0] && q[1] === curved[i][1]), 'marks that do not fit the points are ignored');
+  ok(straightFlags('0100', 4).join() === 'false,true,false,false' && straightFlags('01x0', 4).length === 0 && straightFlags(undefined, 4).length === 0, 'flags are read only from text that fits');
+  ok(straightText([false, true, false]) === '010' && straightText([false, false]) === '', 'and written back; none is nothing');
+  const sq: [number, number][] = [[0, 0], [4, 0], [4, 4], [0, 4]];
+  const loop = smooth(sq, null, 4, true, '0001').pts;
+  ok(loop.length === 17 && loop[14][0] === 0 && loop[14][1] === 2 && loop[16][0] === 0 && loop[16][1] === 0, 'a loop can have its closing stretch straight');
+  ok(distanceToCurve(pts, 4, 0.5, false, '0100') < 1e-9 && distanceToCurve(pts, 4, 0.5, false) > 1e-3, 'a press is measured to the line as it is drawn');
+  // a square with all four sides straight: its corners are inside the outline only when it is drawn straight
+  ok(insideCurve(sq, 0.05, 0.05, '1111') && !insideCurve(sq, -0.3, 2, '1111') && insideCurve(sq, -0.3, 2), 'inside an area follows its straight sides');
 }
 console.log(bad ? 'FAILED' : 'spline checks ok'); process.exit(bad ? 1 : 0);

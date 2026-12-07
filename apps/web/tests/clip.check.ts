@@ -18,5 +18,16 @@ ok(decodeClip('cavecad-clip:{"v":1,"lines":[{"kind":"wall","points":[[0,0],[NaN,
 ok(decodeClip('cavecad-clip:{"v":1,"view":"map","lines":[{"kind":"wall","points":[[0,0],[1,1]],"widths":null,"closed":false,"text":"","style":""}]}')?.lines.length === 1, 'a good one is read');
 const lead = clipFrom('map', [{ kind: 'callout', points: [[0, 0], [5, 5]], style: ';1.00;1.00;arrow;;;1.00;0.0;;0=ABC#1', text: 'x' }]);
 ok(!lead.lines[0].style.includes('ABC'), 'a leader is not fastened to the original it was copied from');
+// straight stretches go with a copy, but only flags that fit its points
+{
+  const c = clipFrom('map', [
+    { kind: 'wall', points: [[0, 0, 5], [1, 0, 5], [2, 1, 5]], straight: '100' },
+    { kind: 'wall', points: [[0, 0], [1, 0]], straight: '100' },
+    { kind: 'wall', points: [[0, 0], [1, 0], [2, 0]], straight: '000' },
+    { kind: 'wall', points: [[0, 0], [1, 0], [2, 0]] },
+  ]);
+  ok(c.lines[0].straight === '100', 'a copy keeps which stretches are straight');
+  ok(c.lines[1].straight === undefined && c.lines[2].straight === undefined && c.lines[3].straight === undefined, 'flags that do not fit, or mark nothing, are left out');
+}
 console.log(bad ? 'FAILED' : 'clip checks ok');
 process.exit(bad ? 1 : 0);

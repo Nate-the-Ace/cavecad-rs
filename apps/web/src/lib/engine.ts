@@ -1,6 +1,6 @@
 // Loads the Rust engine (WASM) once and re-exports the few calls the UI uses.
 import type { FillDef as PatternFillDef, LineDef, Motif, PatternKind, PatternLibrary, PatternMarks, Prim } from './patterns';
-import init, { start, log, console_events, console_clear, engine_version, open_demo, scene, profile_runs, profile_band, add_profile_sketch, undo, redo, edit_state, passage_mesh, shading, palette, open_dxf, save_dxf, section_stations, section_at, add_section_sketch, map_sections, place_section, map_profile_sketches, add_map_line, paste_lines, last_added_id, map_lines, draw_tools, edit_line, edit_leader, delete_line, set_line_closed, set_line_kind, line_info, set_line_flip, set_line_style, drawing_scale, set_drawing_scale, room_id, set_room_id, linetypes, pattern_library, motif_from_drawing, save_pattern, remove_pattern, check_pattern, line_pattern_marks, fill_pattern_marks, line_pattern_marks_named, fill_pattern_marks_named, set_line_text, edit_line_text, ornament, callout, sheet_options, sheet_plan, flipped_lines, revision, station_rows, set_station_mark, station_detail, shot_detail, set_shot, set_station_walls, set_station_note, set_station_benchmark, symbols, fills, fill_marks, draw_tool_groups, sync_outbox, sync_apply, sync_snapshot, sync_load, notebook_trips, notebook_page, notebook_set_reading, notebook_set_walls, notebook_set_note, notebook_set_trip_field, notebook_set_declination, notebook_add_shot, notebook_remove_shot, notebook_rename_station, notebook_new_trip, notebook_remove_trip, notebook_trip_removal, scan_links, scan_link, scan_unlink, scan_placements, scan_alignment, scan_add_anchor, scan_remove_anchor, scan_set_mode, scan_trim, scan_set_trim, scan_look, scan_set_look, scan_view_stations, new_cave, scan_completed, scan_set_complete, scan_hidden, scan_set_hidden, shelf_summary, shelf_summarize, shelf_summarize_demo, shelf_summarize_native, folder_name, folder_plan, room_id_of_native, survey_sync_trip, survey_snapshot, survey_connect, survey_frame, survey_flush_link, survey_disconnect, survey_link_down, survey_sim_station, survey_settle_now, survey_accept, survey_discard, survey_memory_done, survey_add_stored, survey_discard_stored, survey_arm_feature, survey_cancel_feature, survey_undo_last, survey_set_mode, survey_set_backsights, survey_set_auto, survey_skip_backsight, survey_next_station, survey_set_names, survey_set_standing_wall, survey_start_sweep, survey_finish_sweep, survey_set_sweep_kind, survey_sim_sweep_shot, survey_set_standard, survey_previous_station, survey_sim_shot, survey_set_accuracy, survey_calibration_start, survey_calibration_stop, survey_calibration_reset_group, survey_sim_calibration_shot, instrument_catalog, instrument_identify, sketch_source, sketch_views, sketch_anchor, sketch_place, snap_pick, snap_commit, snap_session, snap_along, snap_catalog, survey_formats, import_survey, import_folder, import_topodroid, export_survey, geo_status, geo_set_location, surface_plan, surface_plan_for_record, surface_ground, surface_commit, set_contour_interval, surface_layers, surface_terrain, surface_pick, doc_serial, geo_entrance_xyz, geo_add_entrance, begin_edit_group, end_edit_group, restore_to_ops, preview_of_ops, map_line_level, reanchor_line, hopped_lines, fix_hopped_lines, hidden_drawings, delete_hidden_drawings, scan_keep_matches, erase_lines, brush_outlines, sheets_list, sheet_put, sheet_remove, sheet_new, sheet_render, sheet_title_values, sheet_gen_params, sheet_generate, sheet_generate_sections, sheet_set_values, read_pat, reattach_line, oplog_schema, oplog_format_version, oplog_pack, oplog_unpack, oplog_heal, set_identity, file_image, sync_load_image, oplog_image_ops, oplog_verify_image, merge_image, file_cave_id, engine_panic, recover_image, damage_plan, set_cave_name, repair_section, repair_try_hash, repair_from_copy, repair_from_ops, repair_act, repair_clear, repair_plan, repair_put_back, repair_open, set_line_note, set_station_team_note, scan_note, scan_set_note, profile_axes, capture_stations, capture_stations_of_native, x1fw_inspect, x1fw_hello_frame, x1fw_hello_answer, x1fw_begin, x1fw_bytes, x1fw_timeout, x1fw_progress } from '../wasm/cave_wasm.js';
+import init, { start, log, console_events, console_clear, engine_version, open_demo, scene, profile_runs, profile_band, add_profile_sketch, undo, redo, edit_state, passage_mesh, shading, palette, open_dxf, save_dxf, section_stations, section_at, add_section_sketch, map_sections, place_section, map_profile_sketches, add_map_line, paste_lines, last_added_id, map_lines, draw_tools, edit_line, edit_leader, delete_line, set_line_closed, set_line_kind, line_info, set_line_flip, set_line_straight, set_line_style, drawing_scale, set_drawing_scale, room_id, set_room_id, linetypes, pattern_library, motif_from_drawing, save_pattern, remove_pattern, check_pattern, line_pattern_marks, fill_pattern_marks, line_pattern_marks_named, fill_pattern_marks_named, set_line_text, edit_line_text, ornament, callout, sheet_options, sheet_plan, flipped_lines, revision, station_rows, set_station_mark, station_detail, shot_detail, set_shot, set_station_walls, set_station_note, set_station_benchmark, symbols, fills, fill_marks, draw_tool_groups, sync_outbox, sync_apply, sync_snapshot, sync_load, notebook_trips, notebook_page, notebook_set_reading, notebook_set_walls, notebook_set_note, notebook_set_trip_field, notebook_set_declination, notebook_add_shot, notebook_remove_shot, notebook_rename_station, notebook_new_trip, notebook_remove_trip, notebook_trip_removal, scan_links, scan_link, scan_unlink, scan_placements, scan_alignment, scan_add_anchor, scan_remove_anchor, scan_set_mode, scan_trim, scan_set_trim, scan_look, scan_set_look, scan_view_stations, new_cave, scan_completed, scan_set_complete, scan_hidden, scan_set_hidden, shelf_summary, shelf_summarize, shelf_summarize_demo, shelf_summarize_native, folder_name, folder_plan, room_id_of_native, survey_sync_trip, survey_snapshot, survey_connect, survey_frame, survey_flush_link, survey_disconnect, survey_link_down, survey_sim_station, survey_settle_now, survey_accept, survey_discard, survey_memory_done, survey_add_stored, survey_discard_stored, survey_arm_feature, survey_cancel_feature, survey_undo_last, survey_set_mode, survey_set_backsights, survey_set_auto, survey_skip_backsight, survey_next_station, survey_set_names, survey_set_standing_wall, survey_start_sweep, survey_finish_sweep, survey_set_sweep_kind, survey_sim_sweep_shot, survey_set_standard, survey_previous_station, survey_sim_shot, survey_set_accuracy, survey_calibration_start, survey_calibration_stop, survey_calibration_reset_group, survey_sim_calibration_shot, instrument_catalog, instrument_identify, sketch_source, sketch_views, sketch_anchor, sketch_place, snap_pick, snap_commit, snap_session, snap_along, snap_catalog, survey_formats, import_survey, import_folder, import_topodroid, export_survey, geo_status, geo_set_location, surface_plan, surface_plan_for_record, surface_ground, surface_commit, set_contour_interval, surface_layers, surface_terrain, surface_pick, doc_serial, geo_entrance_xyz, geo_add_entrance, begin_edit_group, end_edit_group, restore_to_ops, preview_of_ops, map_line_level, reanchor_line, hopped_lines, fix_hopped_lines, hidden_drawings, delete_hidden_drawings, scan_keep_matches, erase_lines, brush_outlines, sheets_list, sheet_put, sheet_remove, sheet_new, sheet_render, sheet_title_values, sheet_gen_params, sheet_generate, sheet_generate_sections, sheet_set_values, read_pat, reattach_line, oplog_schema, oplog_format_version, oplog_pack, oplog_unpack, oplog_heal, set_identity, file_image, sync_load_image, oplog_image_ops, oplog_verify_image, merge_image, file_cave_id, engine_panic, recover_image, damage_plan, set_cave_name, repair_section, repair_try_hash, repair_from_copy, repair_from_ops, repair_act, repair_clear, repair_plan, repair_put_back, repair_open, set_line_note, set_station_team_note, scan_note, scan_set_note, profile_axes, capture_stations, capture_stations_of_native, x1fw_inspect, x1fw_hello_frame, x1fw_hello_answer, x1fw_begin, x1fw_bytes, x1fw_timeout, x1fw_progress } from '../wasm/cave_wasm.js';
 import { wireCaveDb } from './cavedb-browser';
 
 // the cave file: SQLite in the browser, rows made by the engine
@@ -42,6 +42,21 @@ export interface SurfaceContour { level: number; major: boolean; closed: boolean
 export interface SurfaceLayers { photo_matrix: number[] | null; photo_size: [number, number] | null; contours: SurfaceContour[]; stale: boolean }
 
 /** The panels that keep their own undo history (`settings`: the cave's own settings, such as its location and surface). */
+/**
+ * Undo and redo for what is shown rather than what is in the cave (Freeze, Thaw all: lib/freeze-apply.ts). Asked before
+ * the cave's own history, in whichever panel Undo is pressed: what is hidden is the same in every panel.
+ */
+export interface ViewUndo {
+  undo: () => boolean;
+  redo: () => boolean;
+  can: () => { undo: boolean; redo: boolean };
+}
+let viewUndo: ViewUndo | null = null;
+/** Installs the view's undo and redo (once, when the app starts). */
+export function setViewUndo(v: ViewUndo | null): void {
+  viewUndo = v;
+}
+
 export type Scope = 'profile' | 'section' | 'map' | 'stations' | 'notebook' | 'scans' | 'settings' | 'sheets';
 
 export type Level = 'debug' | 'detail' | 'info' | 'warn' | 'error';
@@ -314,7 +329,7 @@ export interface ProfileScene {
   floor: [number, number][][];
   /** Near-level splays as [s, z] ticks. */
   flat: [number, number][];
-  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string }[];
+  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; straight?: string }[];
   /** Cross-section sketches of the stations on this band. */
   sections: BandSection[];
   /** Sketches that cannot be placed because a station they hang on is not on this band. */
@@ -353,7 +368,7 @@ export interface MapSection {
   label: string;
   /** The station in the map's metres. */
   at: Pt;
-  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string }[];
+  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; straight?: string }[];
   /** Offset from the station placed by hand (east, north, up), or null until placed. */
   placement: Pt | null;
 }
@@ -362,6 +377,8 @@ export interface ProfileSketch3d {
   /** Words that go with it (a symbol's label, or the text of a text stroke). */
   text?: string;
   style?: string;
+  /** Which stretches are straight instead of curved: one 0 or 1 per point (1: the stretch leaving that point), or none. */
+  straight?: string;
   id: string;
   closed: boolean;
   kind: string;
@@ -375,7 +392,7 @@ export interface BandSection {
   label: string;
   s: number;
   z: number;
-  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string }[];
+  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; straight?: string }[];
   /** Offset (along the band, elevation) placed by hand, or null until placed. */
   placement: [number, number] | null;
 }
@@ -398,6 +415,8 @@ export interface SectionSketch {
   widths: number[] | null;
   text?: string;
   style?: string;
+  /** Which stretches are straight instead of curved: one 0 or 1 per point, or none. */
+  straight?: string;
 }
 /** The cross section at one station. Points are [across, up] in metres from the station. */
 export interface StationSection {
@@ -1033,7 +1052,7 @@ const rawEngine = {
   /** The id of the line most recently added (map, profile or section). */
   lastAddedId: (): string => last_added_id(),
   /** Pastes lines into a view as one undoable edit (`target` is the run or station, empty on the map): the new ids, or an error text. */
-  pasteLines: (view: 'map' | 'profile' | 'section', target: string, adjusted: boolean, lines: { kind: string; points: number[][]; widths: number[] | null; closed: boolean; text: string; style: string }[]): { ids: string[] } | string => {
+  pasteLines: (view: 'map' | 'profile' | 'section', target: string, adjusted: boolean, lines: { kind: string; points: number[][]; widths: number[] | null; closed: boolean; text: string; style: string; straight?: string }[]): { ids: string[] } | string => {
     const r = paste_lines(view, target, adjusted, JSON.stringify(lines));
     return r.startsWith('error:') ? r : (JSON.parse(r) as { ids: string[] });
   },
@@ -1103,7 +1122,20 @@ const rawEngine = {
   sheetPlan: (width: number, height: number, p: SheetSetup): SheetPlan => JSON.parse(sheet_plan(width, height, p.paper, p.turned, p.feetPerInch, p.name, JSON.stringify(p.lines), p.title, p.bar, p.north)),
   ornament: (kind: string, curve: [number, number][], closed: boolean, flip: boolean, id: string, survey: [number, number][]): { spine: boolean; lines: [number, number][][] } => JSON.parse(ornament(kind, JSON.stringify(curve), closed, flip, id, JSON.stringify(survey))),
   flippedLines: (): string[] => JSON.parse(flipped_lines()),
-  lineInfo: (id: string): { kind: string; view: 'profile' | 'section' | 'map'; closed: boolean; flip: boolean; text: string; note: string; style: string } | null => JSON.parse(line_info(id)),
+  lineInfo: (id: string): { kind: string; view: 'profile' | 'section' | 'map'; closed: boolean; flip: boolean; text: string; note: string; style: string; straight: string } | null => JSON.parse(line_info(id)),
+  /** Says which stretches of a line are straight instead of curved: one 0 or 1 per fit point (1: the stretch leaving that point), '' for none. One undoable edit. */
+  setLineStraight: (id: string, flags: string): string => set_line_straight(id, flags),
+  /**
+   * Saves a line's fit points and, when `straight` is given, which of its stretches are straight, as ONE undo step
+   * (what a grip's menu does: adding or taking out a vertex moves the flags with the points).
+   */
+  commitLine: (id: string, points: [number, number][], widths: number[] | null, adjusted: boolean, straight?: string): string => {
+    if (straight === undefined) return engine.editLine(id, points, widths, adjusted);
+    return engine.editGroup(() => {
+      const r = engine.editLine(id, points, widths, adjusted);
+      return r === 'ok' ? engine.setLineStraight(id, straight) : r;
+    });
+  },
   /** Deletes a line drawn in a view. */
   deleteLine: (id: string): string => delete_line(id),
   /**
@@ -1135,9 +1167,14 @@ const rawEngine = {
     return out;
   },
   /** Undo and redo belong to a panel: each only touches what was done in that panel. */
-  undo: (scope: Scope): boolean => undo(scope),
-  redo: (scope: Scope): boolean => redo(scope),
-  editState: (scope: Scope): { undo: boolean; redo: boolean } => JSON.parse(edit_state(scope)),
+  // (a Freeze or Thaw all made since the last edit is taken back first: it is the last thing the person did)
+  undo: (scope: Scope): boolean => (viewUndo?.undo() ? true : undo(scope)),
+  redo: (scope: Scope): boolean => (viewUndo?.redo() ? true : redo(scope)),
+  editState: (scope: Scope): { undo: boolean; redo: boolean } => {
+    const s = JSON.parse(edit_state(scope)) as { undo: boolean; redo: boolean };
+    const v = viewUndo?.can();
+    return v ? { undo: s.undo || v.undo, redo: s.redo || v.redo } : s;
+  },
 };
 
 /** The engine, which refuses every write while this person is only watching a class (see `readonly.ts`). */

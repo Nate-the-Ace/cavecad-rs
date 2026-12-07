@@ -12,6 +12,8 @@ export interface ClipLine {
   closed: boolean;
   text: string;
   style: string;
+  /** Which stretches are straight instead of curved: one 0 or 1 per point, or absent for none. */
+  straight?: string;
 }
 
 export interface Clip {
@@ -32,6 +34,7 @@ export interface Drawn {
   closed?: boolean;
   text?: string;
   style?: string;
+  straight?: string;
 }
 
 /** A copy of drawn lines: plan or view coordinates only (no height), and a leader's fastenings dropped (they name the originals). */
@@ -46,6 +49,8 @@ export function clipFrom(view: string, lines: Drawn[]): Clip {
       closed: !!l.closed,
       text: l.text ?? '',
       style: l.kind === 'callout' && l.style ? withAttach(l.style, '') : (l.style ?? ''),
+      // straight stretches go with the copy (only flags that fit its points)
+      ...(l.straight && l.straight.length === l.points.length && /^[01]+$/.test(l.straight) && l.straight.includes('1') ? { straight: l.straight } : {}),
     })),
   };
 }
@@ -85,6 +90,7 @@ export function decodeClip(text: string | undefined | null): Clip | null {
       if (!l.points.every((p) => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]))) return null;
       if (l.widths !== null && (!Array.isArray(l.widths) || l.widths.length !== l.points.length || !l.widths.every(Number.isFinite))) return null;
       if (typeof l.text !== 'string' || typeof l.style !== 'string' || typeof l.closed !== 'boolean') return null;
+      if (l.straight !== undefined && (typeof l.straight !== 'string' || !/^[01]{0,20000}$/.test(l.straight))) return null;
     }
     return { v: 1, view: typeof c.view === 'string' ? c.view : '', lines: c.lines };
   } catch {

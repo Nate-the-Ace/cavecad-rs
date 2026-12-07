@@ -148,4 +148,55 @@ ok(ed.wordsAt(100, 101) === null, 'a plain line has no words to edit');
   ok(!endsOnItsStart([[0, 0], [8, 3], [5, 6], [2, 2]]), 'a scribble that never left its start stays open');
   ok(!endsOnItsStart([[0, 0], [3, 3]]), 'two points are never a loop');
 }
+// grips: the midpoint bar, the grip menu's actions, and straight stretches travelling with the points
+{
+  const { cancelPlacement } = await import('../src/lib/placing.ts');
+  let sel = 'w';
+  const kept: { id: string; pts: [number, number][]; straight?: string }[] = [];
+  const flagged: string[] = [];
+  const wall: EditableLine[] = [{ id: 'w', points: [[0, 0], [100, 0], [200, 0]], widths: null, straight: '100' }];
+  const g = new LineEditor({
+    lines: () => wall, toScreen: (p) => p, toWorld: (x, y) => [x, y],
+    selected: () => sel, select: (id) => (sel = id),
+    commit: (id, pts, _w, straight) => kept.push({ id, pts, straight }), setStraight: (_id, f) => flagged.push(f),
+    remove: () => {}, redraw: () => {},
+  });
+  const grips = g.grips();
+  ok(grips.filter((k) => k.kind === 'vertex').length === 3 && grips.filter((k) => k.kind === 'mid').length === 2, 'a selected line shows a square on each point and a bar on each stretch');
+  // a click on a bar with no drag adds nothing
+  ok(g.press(50, 0) === true && g.release() === true && kept.length === 0, 'a click on a midpoint bar saves nothing');
+  // a drag from a bar adds a vertex there, and a straight stretch stays straight either side of it
+  ok(g.press(50, 0) === true && g.move(50, 30) === true && g.release() === true && kept.length === 1 && kept[0].pts.length === 4 && kept[0].pts[1][1] === 30, 'dragging a bar pulls a new vertex out of it');
+  ok(kept[0].straight === '1100', 'both halves of a straight stretch stay straight');
+  // hovering names the grip and its menu
+  const h = g.hover(150, 0);
+  ok(h?.grip.kind === 'mid' && h.items.map((i) => i.id).join() === 'add,straighten' && g.hot?.index === 1, 'resting on a bar offers Add vertex and Make straight');
+  ok(g.hover(50, 0)?.items.map((i) => i.id).join() === 'add,curve', 'a straight stretch offers Make curved');
+  sel = '';
+  ok(g.hover(150, 0) === null && g.hot === null, 'nothing selected: no grip, and none stays lit');
+  sel = 'w';
+  // Make straight changes only the flags
+  g.act('straighten', g.hover(150, 0)!.grip, 150, 0);
+  ok(flagged.join() === '110' && kept.length === 1, 'Make straight saves the flags and moves nothing');
+  // Extend from the menu: the point follows the pointer with no button held, a lifted button does not put it down, the press does
+  const end = g.hover(200, 0)!;
+  ok(end.items.map((i) => i.id).join() === 'stretch,extend,add,remove', 'an end offers Extend');
+  g.act('extend', end.grip, 200, 0);
+  ok(g.placing && g.move(260, 20) === true && g.release() === false && kept.length === 1, 'a placed point follows the pointer and is not saved by a button lifting');
+  ok(g.press(260, 20) === true && !g.placing && g.release() === true && kept.length === 2 && kept[1].pts.length === 4 && kept[1].pts[3][0] === 260 && kept[1].pts[2][0] === 200, 'the press puts it down: the old end stays, the line runs on');
+  ok(kept[1].straight === '1000', 'the new stretch is curved, the others as they were');
+  // Escape drops a placement from anywhere
+  g.act('extend', g.hover(200, 0)!.grip, 200, 0);
+  ok(g.placing && cancelPlacement() === true && !g.placing && cancelPlacement() === false && g.release() === false && kept.length === 2, 'Escape drops a point being placed, saving nothing');
+  // Remove is saved at once, with the flags
+  g.act('remove', g.hover(100, 0)!.grip, 100, 0);
+  ok(kept.length === 3 && kept[2].pts.length === 2 && kept[2].straight === '', 'Remove vertex is saved at once; a straight and a curved stretch joined are curved');
+  // double-click add keeps the straight stretches too
+  ok(g.addPoint(40, 0) === true && kept.length === 4 && kept[3].pts.length === 4 && kept[3].straight === '1100', 'a double-click add keeps the straight stretches');
+  // a view that cannot save flags (the sketchpad) offers no Make straight and passes none
+  const plain: { straight?: string }[] = [];
+  const p2 = new LineEditor({ lines: () => wall, toScreen: (p) => p, toWorld: (x, y) => [x, y], selected: () => 'w', select: () => {}, commit: (_i, _p, _w, straight) => plain.push({ straight }), remove: () => {}, redraw: () => {} });
+  ok(p2.hover(150, 0)?.items.map((i) => i.id).join() === 'add', 'a view without straight stretches offers only Add vertex on a bar');
+  ok(p2.addPoint(40, 0) === true && plain[0].straight === undefined, 'and saves points alone');
+}
 console.log(bad ? 'FAILED' : 'line editor checks ok'); process.exit(bad ? 1 : 0);

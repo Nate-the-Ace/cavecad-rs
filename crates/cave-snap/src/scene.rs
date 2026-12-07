@@ -98,6 +98,9 @@ pub enum Geometry {
         /// The curve loops back.
         #[serde(default)]
         closed: bool,
+        /// Which stretches are straight instead of curved: one `0` or `1` per fit point, or empty for none.
+        #[serde(default)]
+        straight: String,
     },
     /// A full circle.
     Circle {

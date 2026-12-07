@@ -422,6 +422,8 @@ struct Stroke<'a> {
     text: &'a str,
     /// How this one line differs from its type's look (`linetype;scale;density`), empty for the type's own.
     style: &'a str,
+    /// Which stretches are straight instead of curved (`Field::FeatureStraight`), empty for none.
+    straight: &'a str,
     /// The survey's stations in the stroke's coordinates (wall glyphs go away from them).
     survey: &'a [[f64; 2]],
 }
@@ -429,13 +431,20 @@ struct Stroke<'a> {
 /// Samples per span when a curve is written out as a polyline.
 const PER_SPAN: usize = 10;
 
+/// The curve through the fit points as the screen draws it: smooth, but for the stretches marked straight.
+fn curve_of(pts: &[[f64; 2]], closed: bool, straight: &str) -> Vec<[f64; 2]> {
+    let flags = cave_geom::spline::straight_flags(straight, pts.len());
+    cave_geom::spline::smooth_mixed(pts, closed, PER_SPAN, &flags)
+}
+
 /// The curve through the fit points, with the pen weight at every sample (linear between fit points).
 fn curve_with_widths(
     pts: &[[f64; 2]],
     widths: Option<&[f64]>,
     closed: bool,
+    straight: &str,
 ) -> (Vec<[f64; 2]>, Option<Vec<f64>>) {
-    let curve = cave_geom::spline::smooth(pts, closed, PER_SPAN);
+    let curve = curve_of(pts, closed, straight);
     let n = pts.len();
     let w = widths.filter(|w| w.len() == n && n >= 3).map(|w| {
         let spans = if closed { n } else { n - 1 };
@@ -526,7 +535,7 @@ fn draw_stroke(g: &mut Geometry, doc: &Document, s: &Stroke, suffix: &str) {
     }
     if s.kind == "fill-custom" {
         // a fill of the caver's own: the outline, and the marks of the fill the line's style names
-        let curve = cave_geom::spline::smooth(s.points, true, PER_SPAN);
+        let curve = curve_of(s.points, true, s.straight);
         let mut outline = curve.clone();
         if let Some(first) = outline.first().copied() {
             outline.push(first);
@@ -557,7 +566,7 @@ fn draw_stroke(g: &mut Geometry, doc: &Document, s: &Stroke, suffix: &str) {
         return;
     }
     if cave_fill::is_fill_key(s.kind) {
-        let curve = cave_geom::spline::smooth(s.points, true, PER_SPAN);
+        let curve = curve_of(s.points, true, s.straight);
         let mut outline = curve.clone();
         if let Some(first) = outline.first().copied() {
             outline.push(first);
@@ -574,7 +583,7 @@ fn draw_stroke(g: &mut Geometry, doc: &Document, s: &Stroke, suffix: &str) {
         }
         return;
     }
-    let (curve, widths) = curve_with_widths(s.points, s.widths, s.closed);
+    let (curve, widths) = curve_with_widths(s.points, s.widths, s.closed, s.straight);
     let shape = cave_shape::shape(s.kind);
     // a line in a linetype of the caver's own: its dashes, dots and motifs as drawn marks instead of one continuous line
     let custom = cave_draw::patterns::pattern_style(s.style).and_then(|(name, scale, _)| {
@@ -698,6 +707,7 @@ fn draw_section<S: SectionLike>(
             closed: sk.closed,
             text: &sk.text,
             style: &sk.style,
+            straight: &sk.straight,
             survey: &[base], // the passage is around the station the section was cut at
         };
         draw_stroke(g, doc, &stroke, suffix);
@@ -747,6 +757,7 @@ fn draw_map_work(g: &mut Geometry, doc: &Document, adjusted: bool, survey: &[[f6
             closed: sk.closed,
             text: &sk.text,
             style: &sk.style,
+            straight: &sk.straight,
             survey,
         };
         draw_stroke(g, doc, &stroke, "MAP");
@@ -812,6 +823,7 @@ fn draw_profiles(g: &mut Geometry, doc: &Document, adjusted: bool, plan_min: [f6
                 closed: sk.closed,
                 text: &sk.text,
                 style: &sk.style,
+                straight: &sk.straight,
                 survey: &band_stations,
             };
             draw_stroke(g, doc, &stroke, "PROFILE");

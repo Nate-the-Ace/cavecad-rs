@@ -29,6 +29,9 @@ import { affineWarp, warpGrid, type Warp } from '../scan-warp';
 import { drawHalo, type HaloLine } from '../halo';
 import { isKindHidden, ornamentFor, refreshFlipped } from '../section-glyph';
 import { drawCursor } from '../presence-draw';
+import { drawGrips, gripAt, gripItems, gripsOf, sameGrip, startAction, type Grip } from '../grips';
+import { hoverGrip } from '../grip-menu.svelte';
+import { setPlacement } from '../placing';
 import { defaultMapOffset, drawHandles, drawStrokes, glyphCurves, hits, leaderEnd } from '../section-glyph';
 import { FIT_SPACING, distanceToCurve, distanceToPolyline, fitStroke, insideCurve, nearestPoint, refit, smooth } from '../spline';
 import { PICKUP_REACH, endsOnItsStart, joinFit } from '../line-editor';
@@ -136,14 +139,18 @@ export class CaveView {
   /** A fit point of a map line being moved: which line, which point, and the line's points now. */
   /** Where the finger went down on a handle: on a touch screen a tap there (no drag) takes the line out of the selection. */
   private lineEditFrom: { x: number; y: number } | null = null;
-  private lineEdit: { id: string; index: number; pts: [number, number, number][]; stamp: boolean; leader: boolean } | null = null;
+  private lineEdit: { id: string; index: number; pts: [number, number, number][]; stamp: boolean; leader: boolean; widths?: number[] | null; placing?: boolean; straight?: string; bar?: { x: number; y: number } } | null = null;
+  /** The grip of the selected map line the pointer is on (drawn filled), or null. */
+  private hotGrip: Grip | null = null;
   /** Called when a map line's fit points have been moved (plan metres) or a line is picked or put down. */
   /** A leader waiting for its next press to add or remove an arrow, and the call that says it was used. */
   arrowOp: () => { id: string; op: '' | 'add' | 'remove' } = () => ({ id: '', op: '' });
   onArrowDone: () => void = () => {};
   /** A leader's moved points and its style (where its arrows are fastened), saved as one edit. */
   onLeaderEdited: (id: string, points: [number, number][], style: string) => void = () => {};
-  onLineEdited: (id: string, points: [number, number][], widths: number[] | null) => void = () => {};
+  onLineEdited: (id: string, points: [number, number][], widths: number[] | null, straight?: string) => void = () => {};
+  /** Which stretches of a map line are straight changed (its points did not). */
+  onLineStraight: (id: string, straight: string) => void = () => {};
   /** A line clicked: `true` toggles it (a phone tap), `add`/`remove` change the selection (a desktop click / Shift-click), else it alone is selected (`''` clears). */
   onSelectLine: (id: string, how?: boolean | 'add' | 'remove') => void = () => {};
   /** The lines under the last press that selected, topmost first (see `takePressStack`). */
@@ -615,6 +622,7 @@ export class CaveView {
         this.requestRender();
         return;
       }
+      this.hoverGrips(e); // resting on a grip of the selected line opens its menu
       const line = this.liveLine;
       if (line && isStampKind(this.drawTool)) {
         const p = here?.p ?? null;
@@ -677,7 +685,8 @@ export class CaveView {
         return;
       }
       const edit = this.lineEdit;
-      if (edit) {
+      // (a point still following the pointer from a grip's menu is not put down by a button lifting: only by the press that places it)
+      if (edit && !edit.placing) {
         const from = this.lineEditFrom;
         this.lineEditFrom = null;
         if (this.appendSelect && from && Math.hypot(e.clientX - from.x, e.clientY - from.y) <= 10) {
@@ -691,9 +700,14 @@ export class CaveView {
         this.lineEdit = null;
         clearPick();
         this.controls.enabled = true;
+        if (edit.bar && Math.hypot(e.clientX - edit.bar.x, e.clientY - edit.bar.y) <= 4) {
+          // a click on a midpoint bar with no drag: nothing is added, nothing is saved
+          this.requestRender();
+          return;
+        }
         const was = this.mapLines.find((k) => k.id === edit.id);
         if (edit.leader) this.onLeaderEdited(edit.id, edit.pts.map((p) => [p[0], p[1]] as [number, number]), withAttach(was?.style, attachOf(edit.pts, this.displayMapLines(), edit.id)));
-        else this.onLineEdited(edit.id, edit.pts.map((p) => [p[0], p[1]] as [number, number]), was?.widths ?? null);
+        else this.onLineEdited(edit.id, edit.pts.map((p) => [p[0], p[1]] as [number, number]), edit.widths !== undefined ? edit.widths : (was?.widths ?? null), edit.straight);
         this.requestRender();
         return;
       }
@@ -1439,7 +1453,7 @@ export class CaveView {
     for (const w of this.data?.walls ?? []) out.push(w.map((p) => [p[0], p[1]] as [number, number]));
     for (const k of this.displayMapLines()) {
       if (k.kind !== 'wall' || k.points.length < 2) continue;
-      const pts = smooth(k.points.map((p) => [p[0], p[1]] as [number, number]), null, 8, k.closed).pts as [number, number][];
+      const pts = smooth(k.points.map((p) => [p[0], p[1]] as [number, number]), null, 8, k.closed, k.straight).pts as [number, number][];
       out.push(k.closed ? [...pts, pts[0]] : pts);
     }
     return out;
@@ -1670,10 +1684,65 @@ export class CaveView {
     return this.mapLines.some((k) => k.id === id);
   }
 
+  /** A map line's grips on screen (lib/grips.ts), or null while some of its points are out of the picture. */
+  private gripsOfLine(k: ProfileSketch3d): Grip[] | null {
+    const pts = this.screenPoints(k);
+    if (pts.some((p) => !p)) return null;
+    return gripsOf(pts as [number, number][], !!k.closed, isStampKind(k.kind), k.straight);
+  }
+
+  /** The pointer moved over the map with nothing pressed: tells the grip menu which grip of the selected line it is on. */
+  private hoverGrips(e: PointerEvent): void {
+    const sel = this.selectedLine && this.canDrawHere && !this.drawTool && !this.eraserArmed && !this.copyOn && !this.pasteOn && e.pointerType !== 'touch' && !e.buttons && this.selectedSet.size <= 1 ? this.displayMapLines().find((k) => k.id === this.selectedLine) : undefined;
+    const grips = sel && !isStampKind(sel.kind) ? this.gripsOfLine(sel) : null;
+    const r = this.canvas.getBoundingClientRect();
+    const grip = grips ? gripAt(grips, e.clientX - r.left, e.clientY - r.top, 10) : null;
+    if (!sameGrip(grip, this.hotGrip) && (grip || this.hotGrip)) {
+      this.hotGrip = grip;
+      this.requestRender();
+    }
+    if (!grip || !sel) return hoverGrip('');
+    const at: [number, number] = [r.left + grip.at[0], r.top + grip.at[1]];
+    hoverGrip(`map:${sel.id}:${grip.kind}:${grip.index}`, at[0], at[1], gripItems(grip, sel.points.length, !!sel.closed), (action) => this.gripAct(action, grip, at));
+  }
+
+  /**
+   * Does what a grip's menu item says to the selected map line. Remove is saved at once; the others leave a point
+   * following the pointer until the next press puts it down (`cancelPlacing` drops it). `at` is the grip in window pixels.
+   */
+  private gripAct(action: string, grip: Grip, at: [number, number]): void {
+    const sel = this.mapLines.find((k) => k.id === this.selectedLine);
+    if (!sel || isStampKind(sel.kind)) return;
+    const plan = this.planPoint(at[0], at[1]);
+    const z = sel.points[0][2];
+    const start: [number, number, number] = plan ? [plan[0], plan[1], z] : [...sel.points[Math.min(grip.index, sel.points.length - 1)]];
+    const r = startAction(action, grip, { points: sel.points.map((p) => [...p] as [number, number, number]), widths: sel.widths, straight: sel.straight }, !!sel.closed, start);
+    this.hotGrip = null;
+    const straight = r.fit.straight ?? '';
+    if (r.follow < 0) {
+      // done at once: only the flags changed (Make straight, Make curved), or a vertex went (Remove)
+      if (r.fit.points.length === sel.points.length) this.onLineStraight(sel.id, straight);
+      else this.onLineEdited(sel.id, r.fit.points.map((p) => [p[0], p[1]] as [number, number]), r.fit.widths, straight);
+    } else {
+      this.lineEdit = { id: sel.id, index: r.follow, pts: r.fit.points, stamp: false, leader: false, widths: r.fit.widths, placing: true, straight };
+      setPlacement(() => this.cancelPlacing()); // Escape drops it from anywhere (lib/placing.ts)
+    }
+    this.requestRender();
+  }
+
+  /** Drops a point that is being placed from a grip's menu (Escape). Returns true if there was one. */
+  cancelPlacing(): boolean {
+    if (!this.lineEdit?.placing) return false;
+    setPlacement(null);
+    this.lineEdit = null;
+    this.requestRender();
+    return true;
+  }
+
   /** The map lines to draw: the one being edited shows its live points. */
   private displayMapLines(): ProfileSketch3d[] {
     const e = this.lineEdit;
-    return resolveLeaders(this.mapLines.map((k) => (e && k.id === e.id ? { ...k, points: e.pts } : k)));
+    return resolveLeaders(this.mapLines.map((k) => (e && k.id === e.id ? { ...k, points: e.pts, widths: e.widths !== undefined ? e.widths : k.widths, straight: e.straight !== undefined ? e.straight : k.straight } : k)));
   }
 
   /**
@@ -1703,7 +1772,7 @@ export class CaveView {
     const stationsXY = (this.data?.stations ?? []).map((s) => [s.at[0], s.at[1]] as [number, number]);
     for (const k of lines) {
       if (out.includes(k) || isStampKind(k.kind) || isFillKind(k.kind) || k.points.length < 2) continue;
-      const plan = smooth(k.points.map((q) => [q[0], q[1]] as [number, number]), null, 10, k.closed).pts;
+      const plan = smooth(k.points.map((q) => [q[0], q[1]] as [number, number]), null, 10, k.closed, k.straight).pts;
       const z = k.points[0][2];
       for (const line of ornamentFor(k.kind, k.id, plan, k.closed, stationsXY).lines) {
         const screen = line.map((q) => this.project([q[0], q[1], z])).filter((q): q is [number, number] => !!q);
@@ -1756,6 +1825,16 @@ export class CaveView {
 
   /** A press in the Top or Bottom view with no tool: pick up a fit point of the selected map line, or select the line there. */
   private pressLine(e: PointerEvent) {
+    if (this.lineEdit?.placing && e.button === 0) {
+      // the click that puts down a point placed from a grip's menu: it is saved when the button lifts
+      e.stopImmediatePropagation();
+      e.stopPropagation();
+      this.controls.enabled = false;
+      this.canvas.setPointerCapture(e.pointerId);
+      this.lineEdit.placing = false;
+      setPlacement(null);
+      return;
+    }
     this.pressStack = [];
     this.tapPending = null;
     // Selecting a line works from any angle (its settings are edited in the ribbon); only moving its fit points needs the top view.
@@ -1815,6 +1894,23 @@ export class CaveView {
         this.lineEditFrom = { x: e.clientX, y: e.clientY };
         return;
       }
+      // a press on a midpoint bar puts a new vertex there and picks it up
+      // (not on a touch screen, where a tap on a selected line takes it out of the selection: Add vertex is in the grip's menu)
+      const grips = isStampKind(sel.kind) || this.appendSelect || e.pointerType === 'touch' ? null : this.gripsOfLine(sel);
+      const bar = grips ? gripAt(grips, x, y, 10) : null;
+      const plan = bar?.kind === 'mid' ? this.planPoint(e.clientX, e.clientY) : null;
+      if (bar && plan) {
+        const r = startAction('add', bar, { points: sel.points.map((p) => [...p] as [number, number, number]), widths: sel.widths, straight: sel.straight }, !!sel.closed, [plan[0], plan[1], sel.points[0][2]] as [number, number, number]);
+        if (r.follow >= 0) {
+          e.stopImmediatePropagation();
+          e.stopPropagation();
+          this.controls.enabled = false;
+          this.canvas.setPointerCapture(e.pointerId);
+          this.hotGrip = null;
+          this.lineEdit = { id: sel.id, index: r.follow, pts: r.fit.points, stamp: false, leader: false, widths: r.fit.widths, straight: r.fit.straight ?? '', bar: { x: e.clientX, y: e.clientY } };
+          return;
+        }
+      }
     }
     if (this.canDrawHere && !additive) {
       // a symbol's label note is picked up where it sits, selected or not
@@ -1835,8 +1931,9 @@ export class CaveView {
     const stack = this.linesAt(x, y);
     const k = stack[0];
     if (this.cadSelect) {
-      // the line under the press joins the selection (Shift takes it out); the stack tells the click a line was hit
-      this.pressStack = k ? [k] : [];
+      // the line under the press joins the selection (Shift takes it out); the stack tells the click what was hit: everything
+      // under an adding click, so the selection cycling list can offer the others, and only the line itself when taking out
+      this.pressStack = k ? (e.shiftKey ? [k] : stack) : [];
       if (k) this.onSelectLine(k.id, e.shiftKey ? 'remove' : 'add');
       return;
     }
@@ -2029,7 +2126,7 @@ export class CaveView {
       }
       // A curve through the fit points (straight where part of it is behind the camera).
       const whole = projected.every((p) => !!p);
-      let curve: { pts: ([number, number] | null)[]; widths: number[] | null } = whole ? smooth(projected as [number, number][], k.widths, 10, k.closed) : { pts: projected, widths: k.widths };
+      let curve: { pts: ([number, number] | null)[]; widths: number[] | null } = whole ? smooth(projected as [number, number][], k.widths, 10, k.closed, k.straight) : { pts: projected, widths: k.widths };
       if (whole && handInkOn() && !isFillKind(k.kind)) {
         // Ink style: the curve wobbles, swells and tapers as if inked by hand (the picture only)
         const pxPerMm = ((this.pixelsPerMetreAt(k.points[0]) ?? 0) * drawing.scale) / 1000;
@@ -2054,7 +2151,7 @@ export class CaveView {
       if (isFillKind(k.kind) && whole && k.points.length >= 3) {
         // An area fill drawn in plan: the marks are made in plan metres and lifted to the outline's height.
         const z = k.points[0][2];
-        const plan = smooth(k.points.map((p) => [p[0], p[1]] as [number, number]), null, 10, true).pts as [number, number][];
+        const plan = smooth(k.points.map((p) => [p[0], p[1]] as [number, number]), null, 10, true, k.straight).pts as [number, number][];
         g.setLineDash([]);
         g.lineWidth = Math.max(1, l.weight * 0.7);
         drawMarks(g, marksFor(k.kind, k.id, plan, parseStyle(style).density, fillLength(), patternName(parseStyle(style).lt), parseStyle(style).angle), (x, y) => this.project([x, y, z]) ?? [-1e5, -1e5], pts as [number, number][]);
@@ -2062,7 +2159,7 @@ export class CaveView {
       // A shaped line (ledge, pit, slope, glyphs...): its marks are made from the plan curve and drawn lifted to its height.
       let spine = true;
       if (whole && k.points.length >= 2) {
-        const plan = smooth(k.points.map((p) => [p[0], p[1]] as [number, number]), null, 10, k.closed).pts;
+        const plan = smooth(k.points.map((p) => [p[0], p[1]] as [number, number]), null, 10, k.closed, k.straight).pts;
         const orn = ornamentFor(k.kind, k.id, plan, k.closed, stationsXY);
         spine = orn.spine;
         if (orn.lines.length) {
@@ -2382,7 +2479,7 @@ export class CaveView {
       if (k.kind !== 'wall' || k.points.length < 2) continue;
       const pts = k.points.map((p) => this.project(p));
       if (pts.some((p) => !p)) continue;
-      const curve = smooth(pts as [number, number][], null, 8, k.closed);
+      const curve = smooth(pts as [number, number][], null, 8, k.closed, k.straight);
       lines.push({ pts: curve.pts as [number, number][], closed: k.closed });
     }
     // the passage surface, so the glow stays out of it (every triangle turned the same way so none cancels another)
@@ -2806,8 +2903,9 @@ export class CaveView {
     }
     const editing = this.displayMapLines().find((k) => k.id === this.selectedLine);
     if (editing) {
-      const hs = this.screenPoints(editing).filter((p): p is [number, number] => !!p);
-      drawHandles(g, hs, `#${this.theme.accent.getHexString()}`, `#${this.theme.bg.getHexString()}`);
+      const grips = this.gripsOfLine(editing);
+      if (grips) drawGrips(g, grips, `#${this.theme.accent.getHexString()}`, `#${this.theme.bg.getHexString()}`, this.hotGrip);
+      else drawHandles(g, this.screenPoints(editing).filter((p): p is [number, number] => !!p), `#${this.theme.accent.getHexString()}`, `#${this.theme.bg.getHexString()}`);
     }
     if (this.pickupAt && this.drawTool && !this.liveLine) {
       // the end of an open line the next stroke would carry on from

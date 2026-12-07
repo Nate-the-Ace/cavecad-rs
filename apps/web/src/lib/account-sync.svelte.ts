@@ -19,6 +19,7 @@ import { BACKSIGHTS_KEY, SURVEY_BACKSIGHTS_KEY } from './notebook-display';
 import { reloadNotebookDisplay } from './notebook-display.svelte';
 import { X1_MARKS_KEY, reloadX1Marks } from './x1-marks.svelte';
 import { account } from './account.svelte';
+import { aliasesForAccount, aliasesFromAccount } from './aliases.svelte';
 import { signedInPhase } from './gates';
 
 /** Only a member's settings go to an account: a free user's (or the app's while it is still asking who this is) never do. */
@@ -77,7 +78,7 @@ const parse = (t: string | null): unknown => {
   }
 };
 
-type Pref = { key: 'settings' | 'dock'; read(): unknown; write(v: unknown): void };
+type Pref = { key: 'settings' | 'dock' | 'aliases'; read(): unknown; write(v: unknown): void; /** A device with nothing of this kind (read gives null) sends nothing at all. */ silentWhenNone?: boolean };
 
 const settings: Pref = {
   key: 'settings',
@@ -138,7 +139,17 @@ const dock: Pref = {
   },
 };
 
-const PREFS = [settings, dock];
+// Aliases and keyboard shortcuts are kept apart from the other preferences, with their own "newer copy wins": they are
+// something a person builds up, and a change to units or theme on a device that is behind must never replace them. A
+// device that never had any sends null, which no device takes (lib/aliases.svelte.ts).
+const aliasPrefs: Pref = {
+  key: 'aliases',
+  read: () => aliasesForAccount(),
+  write: (v) => aliasesFromAccount(v),
+  silentWhenNone: true,
+};
+
+const PREFS = [settings, dock, aliasPrefs];
 const atKey = (p: Pref) => `cavecad.sync.${p.key}.at`;
 const seen: Record<string, string> = {};
 
@@ -149,6 +160,7 @@ async function access() {
 
 async function push(p: Pref): Promise<void> {
   if (!member()) return;
+  if (p.silentWhenNone && p.read() === null) return; // nothing to say: never a blank over another device's copy
   const a = await access();
   if (!a) return;
   try {
@@ -179,6 +191,7 @@ export async function syncAccountSettings(): Promise<void> {
         set(atKey(p), String(pref.updatedAt));
         seen[p.key] = JSON.stringify(p.read());
       } else if (!pref || mine > pref.updatedAt) {
+        if (p.silentWhenNone && p.read() === null) continue;
         if (!mine) set(atKey(p), String(Date.now()));
         await push(p);
       }

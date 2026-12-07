@@ -135,6 +135,7 @@ fn a_spline_has_one_midpoint_by_length() {
         Geometry::Spline {
             pts: vec![[0.0, 0.0], [2.0, 0.0], [10.0, 0.0]],
             closed: false,
+            straight: String::new(),
         },
     )]);
     let mut set = Settings::default();

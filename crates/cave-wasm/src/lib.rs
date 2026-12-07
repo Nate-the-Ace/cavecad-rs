@@ -499,6 +499,13 @@ pub fn set_line_flip(id: &str, flip: bool) -> String {
     change_line(id, |doc, line| cave_draw::set_stroke_flip(doc, line, flip))
 }
 
+/// Which stretches of a line are straight instead of curved: `flags` is one `0` or `1` per fit point (`1`: the stretch
+/// leaving that point is straight), or empty for all curved. One undoable edit. Returns `ok` or `error: ...`.
+#[wasm_bindgen]
+pub fn set_line_straight(id: &str, flags: &str) -> String {
+    change_line(id, |doc, line| cave_draw::set_stroke_straight(doc, line, flags))
+}
+
 /// The ornament of a shaped line: `curve` is `[[x, y], ...]` (the smooth curve, in metres), `flip`
 /// puts it on the other side, `id` seeds anything random (wall glyphs) and `survey` is the survey's
 /// stations in the curve's own coordinates (wall glyphs go on the side away from them). Returns
@@ -972,7 +979,7 @@ pub fn line_info(id: &str) -> String {
                 (_, cave_doc::Value::Anchored(Some(a))) => a.closed,
                 _ => false,
             };
-            Some(serde_json::json!({"kind": e.text(cave_doc::Field::FeatureType), "view": view, "closed": closed, "flip": e.flag(cave_doc::Field::FeatureFlip), "text": e.text(cave_doc::Field::FeatureText), "note": e.text(cave_doc::Field::FeatureNote), "style": e.text(cave_doc::Field::FeatureStyle)}))
+            Some(serde_json::json!({"kind": e.text(cave_doc::Field::FeatureType), "view": view, "closed": closed, "flip": e.flag(cave_doc::Field::FeatureFlip), "text": e.text(cave_doc::Field::FeatureText), "note": e.text(cave_doc::Field::FeatureNote), "style": e.text(cave_doc::Field::FeatureStyle), "straight": e.text(cave_doc::Field::FeatureStraight)}))
         });
         info.map_or_else(|| "null".to_string(), |v| v.to_string())
     })
@@ -1366,8 +1373,8 @@ pub fn last_added_id() -> String {
 
 /// Pastes several drawn lines into one view as ONE undoable edit. `view` is `map`, `profile` or `section`;
 /// `target` is the run (profile) or the station (section) they go on, empty for the map. `items` is JSON:
-/// `[{kind, points: [[x, y], ...], widths?: [...], closed?: bool, text?: string, style?: string}]` in that view's own
-/// space. Returns `{"ids": [...]}` (the new lines, in order) or `error: ...`.
+/// `[{kind, points: [[x, y], ...], widths?: [...], closed?: bool, text?: string, style?: string, straight?: string}]` in
+/// that view's own space (`straight`: which stretches are straight, one `0` or `1` per point; ignored unless it fits). Returns `{"ids": [...]}` (the new lines, in order) or `error: ...`.
 #[wasm_bindgen]
 pub fn paste_lines(view: &str, target: &str, adjusted: bool, items: &str) -> String {
     #[derive(serde::Deserialize)]
@@ -1382,6 +1389,8 @@ pub fn paste_lines(view: &str, target: &str, adjusted: bool, items: &str) -> Str
         text: String,
         #[serde(default)]
         style: String,
+        #[serde(default)]
+        straight: String,
     }
     let Ok(items) = serde_json::from_str::<Vec<Item>>(items) else {
         return "error: unreadable lines".into();
@@ -1432,6 +1441,7 @@ pub fn paste_lines(view: &str, target: &str, adjusted: bool, items: &str) -> Str
             let actions = cave_draw::with_text(actions, id, &it.text);
             let actions =
                 cave_draw::with_style(actions, id, &it.style).map_err(|e| format!("{e:?}"))?;
+            let actions = cave_draw::with_straight(actions, id, &it.straight, it.points.len());
             all.extend(actions);
             made.push(id.to_string());
         }

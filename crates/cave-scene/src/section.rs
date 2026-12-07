@@ -52,6 +52,9 @@ pub struct SectionSketch {
     pub text: String,
     /// How this one line differs from its type's look: `linetype;scale;density`, empty for the type's own.
     pub style: String,
+    /// Which stretches are straight instead of curved (`Field::FeatureStraight`): one `0` or `1` per point, or empty.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub straight: String,
 }
 
 /// The section at one station. Points are `[across, up]` in metres from the station.
@@ -168,6 +171,7 @@ pub fn sketches_by_station(
             closed: matches!(path, cave_geom::Path::Spline { closed: true, .. }),
             text: e.text(Field::FeatureText),
             style: e.text(Field::FeatureStyle),
+            straight: e.text(Field::FeatureStraight),
         });
     }
     out

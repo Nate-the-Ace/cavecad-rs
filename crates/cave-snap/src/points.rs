@@ -166,7 +166,7 @@ pub(crate) fn of_thing(ctx: &Ctx, thing: &Thing, flat: Option<&Flat>) -> Vec<Can
                 add(Mode::GeometricCenter, c, 0, 0.0, outline);
             }
         }
-        Geometry::Spline { pts, closed } => {
+        Geometry::Spline { pts, closed, .. } => {
             for (i, p) in pts.iter().enumerate() {
                 add(Mode::Endpoint, *p, i, 0.0, None);
             }

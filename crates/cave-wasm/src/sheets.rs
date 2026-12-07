@@ -362,7 +362,8 @@ fn section_boxes(doc: &Document, p: &SectionGridParams) -> Vec<SectionBox> {
                     pts.extend([[a[0] - r, a[1] - r], [a[0] + r, a[1] + r]]);
                     pts.extend_from_slice(&k.points[2..]);
                 } else {
-                    pts.extend(cave_geom::spline::smooth(&k.points, k.closed, 10));
+                    let flags = cave_geom::spline::straight_flags(&k.straight, k.points.len());
+                    pts.extend(cave_geom::spline::smooth_mixed(&k.points, k.closed, 10, &flags));
                 }
             }
             let mut e = [0.3_f64; 4];

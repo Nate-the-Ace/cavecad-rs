@@ -44,12 +44,29 @@ export function simplify(pts: Pt[], widths: number[] | null, tol: number): { pts
 }
 
 /**
+ * Which stretches of a line of `points` fit points are straight, from the text a line carries (`straight`): one flag
+ * per fit point, true when the stretch leaving that point is straight. Text of any other length than the points (an
+ * old or stale value), or with anything but 0 and 1 in it, means no stretch is straight. Same rule as the engine's.
+ */
+export function straightFlags(text: string | undefined, points: number): boolean[] {
+  if (!text || text.length !== points || /[^01]/.test(text)) return [];
+  return [...text].map((c) => c === '1');
+}
+
+/** Flags as the text a line carries: one 0 or 1 per fit point, or '' when no stretch is straight. */
+export function straightText(flags: boolean[]): string {
+  return flags.some(Boolean) ? flags.map((f) => (f ? '1' : '0')).join('') : '';
+}
+
+/**
  * Samples of the curve through `pts` (and the pen weight at each sample), `per` samples per span.
  * A closed curve also runs from the last point back to the first, smoothly, with no corner there.
+ * `straight` (see `straightFlags`) draws the stretches it marks as straight lines instead; the rest stay on the curve.
  */
-export function smooth(pts: Pt[], widths: number[] | null = null, per = 10, closed = false): { pts: Pt[]; widths: number[] | null } {
+export function smooth(pts: Pt[], widths: number[] | null = null, per = 10, closed = false, straight = ''): { pts: Pt[]; widths: number[] | null } {
   const n = pts.length;
   if (n < 3) return { pts, widths };
+  const flat = straightFlags(straight, n);
   const at = (i: number): Pt => pts[((i % n) + n) % n];
   const ext: Pt[] = closed
     ? [at(-1), ...pts, at(n), at(n + 1)]
@@ -60,6 +77,15 @@ export function smooth(pts: Pt[], widths: number[] | null = null, per = 10, clos
   const knot = (a: Pt, b: Pt) => Math.max(Math.pow(Math.hypot(b[0] - a[0], b[1] - a[1]), 0.5), 1e-6);
   for (let i = 0; i < spans; i++) {
     const [p0, p1, p2, p3] = [ext[i], ext[i + 1], ext[i + 2], ext[i + 3]];
+    if (flat[i]) {
+      // a straight stretch: its samples lie evenly along the chord (the same count, so sample i * per is still fit point i)
+      for (let s = 1; s <= per; s++) {
+        const f = s / per;
+        out.push([p1[0] + (p2[0] - p1[0]) * f, p1[1] + (p2[1] - p1[1]) * f]);
+        if (widths) w.push(widths[i] + ((widths[(i + 1) % n] ?? widths[i]) - widths[i]) * f);
+      }
+      continue;
+    }
     const t0 = 0;
     const t1 = t0 + knot(p0, p1);
     const t2 = t1 + knot(p1, p2);
@@ -94,9 +120,9 @@ export function nearestPoint(pts: Pt[], x: number, y: number, radius: number): n
 }
 
 /** True when (`x`, `y`) is inside the closed curve through `pts` (the smooth curve, not just the fit points). */
-export function insideCurve(pts: Pt[], x: number, y: number): boolean {
+export function insideCurve(pts: Pt[], x: number, y: number, straight = ''): boolean {
   if (pts.length < 3) return false;
-  const c = smooth(pts, null, 8, true).pts;
+  const c = smooth(pts, null, 8, true, straight).pts;
   let inside = false;
   for (let i = 0, j = c.length - 1; i < c.length; j = i++) {
     const [xi, yi] = c[i];
@@ -114,8 +140,8 @@ export function distanceToPolyline(pts: Pt[], x: number, y: number): number {
 }
 
 /** Distance from (`x`, `y`) to the curve through `pts`. */
-export function distanceToCurve(pts: Pt[], x: number, y: number, closed = false): number {
-  const c = smooth(pts, null, 10, closed).pts;
+export function distanceToCurve(pts: Pt[], x: number, y: number, closed = false, straight = ''): number {
+  const c = smooth(pts, null, 10, closed, straight).pts;
   let d = Infinity;
   for (let i = 1; i < c.length; i++) d = Math.min(d, segmentDistance([x, y], c[i - 1], c[i]));
   return c.length === 1 ? Math.hypot(c[0][0] - x, c[0][1] - y) : d;

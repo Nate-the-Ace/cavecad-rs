@@ -141,6 +141,8 @@ export const cave = $state({
   run: '',
   /** The New cave dialog is open. */
   newDialog: false,
+  /** A command is waiting for its objects (lib/pending.svelte.ts): a plain click adds to the selection instead of replacing it, and a click on nothing keeps it. */
+  gathering: false,
   /** A cave is open (false on a clean slate, before one is chosen from the Cave Shelf). */
   hasCave: false,
   /** The open cave's name, for the title of the map. */
@@ -310,6 +312,16 @@ export function selectIds(ids: string[]) {
   cave.alsoOf = cave.selected;
   cave.also = unique.slice(1);
 }
+
+/** A plain click while a command is gathering its objects: the line joins the selection; a click on nothing changes nothing. */
+export function gatherSelected(id: string) {
+  gatherAdded = id && !selectedIds().includes(id) ? id : '';
+  if (gatherAdded) selectIds([...selectedIds(), id]);
+}
+
+/** The line the last gathering click added ('' when it added none): what the selection cycling list may swap for another under the click. */
+let gatherAdded = '';
+export const lastGathered = (): string => gatherAdded;
 
 /** Adds a line to the selection, or takes it out if it is already in. */
 export function toggleSelected(id: string) {

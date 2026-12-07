@@ -51,7 +51,8 @@ pub fn section_walls(
             })
             .fold(0.0, f64::max);
         let per = ((longest / SAMPLE).ceil() as usize).clamp(4, 200);
-        let points = cave_geom::spline::smooth(pts, true, per);
+        let flags = cave_geom::spline::straight_flags(&newest.straight, pts.len());
+        let points = cave_geom::spline::smooth_mixed(pts, true, per, &flags);
         if resample(&points).is_none() {
             notes.push(format!(
                 "{name}: the drawn wall is too small to shape the passage; the measured walls are used"

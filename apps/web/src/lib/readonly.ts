@@ -71,6 +71,8 @@ export const WRITES: readonly string[] = [
   'setScanNote',
   'editLineText',
   'setLineFlip',
+  'setLineStraight',
+  'commitLine',
   'setLineStyle',
   'setDrawingScale',
   'sheetPut',
