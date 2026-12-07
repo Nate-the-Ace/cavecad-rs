@@ -11,7 +11,7 @@ import { closeRepair, countPending, openRepair, repairWhatIsSure } from './repai
 import { folder, openScans, readHome, reachable, setHome, type Home } from './cavefolder.svelte';
 import { EXT, pack, salvage, unpack } from './cavefile';
 import { caveFileOf, databaseOf } from './cavedb';
-import { damageLikeARealFailure, randomFrom } from './practice-damage';
+import { damageLikeARealFailure, randomFrom, garbleText } from './practice-damage';
 import { CAPTURE } from './capture-build';
 import { adoptBundled, clearScans } from './scans.svelte';
 import { typeOf } from './desktop';
@@ -418,6 +418,12 @@ function damageSeed(): number {
   return typeof asked === 'number' ? asked : Math.floor(Math.random() * 0xffffffff);
 }
 
+/** A recording (or a developer) may ask for one note to be garbled instead of random damage: the text of that note. */
+function damageNote(): string {
+  const asked = CAPTURE || import.meta.env.DEV ? (window as unknown as { __damageNote?: string }).__damageNote : undefined;
+  return typeof asked === 'string' ? asked : '';
+}
+
 /**
  * The practice cave for Repair. Builds a cave (the sample's survey, with a note written on four stations, saved after
  * each), damages its file the way a real failure would (`damageLikeARealFailure`: at random, differently every time), and
@@ -459,9 +465,10 @@ async function makeDamagedSample(json: string, name: string): Promise<string | n
     // next draw until the file check finds the cave damaged.
     const random = randomFrom(damageSeed());
     let kept = '';
+    const note = damageNote();
     for (let attempt = 0; attempt < 12; attempt++) {
       const hurt = whole.slice();
-      const did = damageLikeARealFailure(hurt, random);
+      const did = note ? (garbleText(hurt, note, random) ? 'a burst of garbage inside one note' : 'nothing') : damageLikeARealFailure(hurt, random);
       if (kept) await forgetCave(kept);
       kept = await keepCopies(name, summary, [caveFileOf(earlier), caveFileOf(hurt)]);
       if (await checkKept(kept)) {

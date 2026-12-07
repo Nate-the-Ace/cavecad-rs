@@ -20,7 +20,7 @@ Repair, below, is for damage too large for the file to fix by itself. It looks i
 
 ## The procedure
 
-![A damaged cave in the Caves window: the plan of where the damage is, then Repair and its report](repair-start.mp4)
+![A damaged cave in the Caves window, then one press of Repair and what it says](repair-start.mp4)
 
 1. **Press Repair** on the damaged cave. That is the whole job. CaveCAD reads every change that still checks out, looks in the earlier copies and the journal it keeps of the cave for the ones that do not, and puts back each one it finds whole. A change found this way is exact: its check value matches.
 2. **Read the summary.** It says what was wrong, how many changes were fine, how many were put back, and whether anything could not be saved. Most repairs end with "Nothing was lost".

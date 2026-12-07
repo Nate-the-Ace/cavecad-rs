@@ -28,15 +28,21 @@ async function drawLine(s, tool, points, menu) {
   await s.key('Escape');
 }
 
-/** Puts the practice cave for Repair in the Caves window, picked: the sample "Damaged Cave Test" (setup, unfilmed). */
-async function damagedCave(s) {
-  // the sample damages its file at random; a recording asks for the same damage every time (lib/caves.ts `damageSeed`):
-  // a destroyed stretch that took three notes, which an earlier copy still has, and garbled one change past reading
-  await s.eval('window.__damageSeed = 10; window.__hbClip.showShelf()');
+/**
+ * Puts the practice cave for Repair in the Caves window, picked: the sample "Damaged Cave Test" (setup, unfilmed). The
+ * sample damages its file at random; a recording asks for the same damage every time (lib/caves.ts): `how` is either a
+ * seed for the random damage, or the text of the one note to garble (a value that can then be typed in again).
+ */
+async function damagedCave(s, how) {
+  const ask = typeof how === 'number' ? `window.__damageSeed = ${how}` : `window.__damageNote = ${JSON.stringify(how)}`;
+  await s.eval(`${ask}; window.__hbClip.showShelf()`);
   await s.click('css:[data-tour="shelf-sample-damaged"]', { hold: 300 });
   await s.click('css:.foot .go', { hold: 300 }); // the Caves window's own Open, not the ribbon's
   await s.until("!!document.querySelector('.damagebox .repair') && !!document.querySelector('.damagebox svg')", 40000);
 }
+
+/** True once Repair has finished what it does by itself and its window says how it went. */
+const REPAIRED = "(document.querySelector('.bench .head')?.textContent ?? '').startsWith('Repaired')";
 
 const map = (s, fx, fy) => s.at('map', fx, fy);
 /** The box around some page points, for the camera. */
@@ -292,48 +298,48 @@ export default [
   {
     id: 'repair-start',
     page: 'repairing-a-damaged-cave',
-    title: 'A damaged cave in the Caves window: the plan of where the damage is, then Repair and its report',
+    title: 'A damaged cave in the Caves window, then one press of Repair and what it says',
     size: [720, 450],
     async setup(s) {
-      await damagedCave(s);
+      // a lost stretch of the newest part of the file: everything in it is found again in the copy kept before
+      await damagedCave(s, 11);
     },
     async steps(s) {
-      // the damaged cave's entry and its card: the badge, the plan, the one button
+      // the damaged cave's entry and its card: the badge, the plan of where the damage is, the one button
       await s.film(['css:.caverow .damaged', 'css:.damagebox'], { pad: 28, zoom: 1.2, lead: 900 });
-      await s.hold(900);
+      await s.hold(1100);
       await s.click('css:.damagebox .repair', { hold: 200 });
-      await s.until("!!document.querySelector('.bench table.entries')", 30000);
-      // the Repair window's report: what was wrong, and every damaged change with where it stands
-      await s.film(['css:.bench header', 'css:.bench table.entries'], { pad: 14, zoom: 1.1, ms: 900 });
-      await s.hold(2600);
+      await s.until(REPAIRED, 60000);
+      // the summary: what was wrong, what was put back, and that nothing was lost
+      await s.film('css:.bench .sum', { pad: 22, zoom: 1.25, ms: 900 });
+      await s.hold(3200);
     },
     tail: 1500,
   },
   {
     id: 'repair-decide',
     page: 'repairing-a-damaged-cave',
-    title: 'Deciding the change still open, then putting every repair back into the cave',
+    title: 'Typing a lost value in again',
     size: [720, 450],
     async setup(s) {
-      await damagedCave(s);
+      // one note garbled past what a copy or the hash search can give back: the one thing Repair leaves to the person
+      await damagedCave(s, 'Bolt needs replacing');
       await s.click('css:.damagebox .repair', { hold: 200 });
-      await s.until("!!document.querySelector('.bench table.entries tr.entry.damaged')", 30000);
+      await s.until(`${REPAIRED} && !!document.querySelector('.bench .lost input')`, 60000);
     },
     async steps(s) {
-      await s.film('css:.bench table.entries', { pad: 16, zoom: 1.1, lead: 800 });
-      await s.hold(900);
-      // the one still open: clicking it goes to its step
-      await s.click('css:.bench table.entries tr.entry.damaged', { hold: 500 });
-      await s.film(['css:.bench .nav', 'css:.bench .changes li.damaged'], { pad: 16, zoom: 1.3, ms: 800 });
-      await s.hold(700);
-      // nothing of it can be read, and no copy has it: it is left out
-      await s.click('Leave it out', { hold: 900 });
-      // everything is decided: put it back, and the report says the copy is whole
-      await s.film(['css:.bench .changes li', 'css:.bench footer'], { pad: 14, zoom: 1.1, ms: 800 });
-      await s.click('Put back into the cave', { hold: 300 });
-      await s.until("!document.querySelector('.bench .work') && !!document.querySelector('.bench table.report')", 30000);
-      await s.film(['css:.bench header', 'css:.bench footer'], { pad: 14, zoom: 1.1, ms: 800 });
-      await s.hold(2200);
+      // what Repair says, and the one change it could not save, with what is left of it
+      await s.film(['css:.bench .sum .head', 'css:.bench .lost li'], { pad: 20, zoom: 1.15, lead: 900 });
+      await s.hold(1400);
+      // the value is typed in again and saved: it goes into the cave as a new edit
+      await s.film('css:.bench .lost li', { pad: 26, zoom: 1.5, ms: 800 });
+      await s.click('css:.bench .lost input', { hold: 300 });
+      await s.type('Bolt needs replacing', 60);
+      await s.hold(400);
+      await s.click('css:.bench .lost .type button', { hold: 300 });
+      await s.until("!document.querySelector('.bench .lost')", 30000);
+      await s.film('css:.bench .sum', { pad: 22, zoom: 1.25, ms: 800 });
+      await s.hold(2400);
     },
     tail: 1500,
   },

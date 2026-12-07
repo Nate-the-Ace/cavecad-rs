@@ -288,7 +288,7 @@ export async function putBack(): Promise<void> {
     done.left_out ? `${many(done.left_out, 'change', 'changes')} left out` : '',
   ].filter(Boolean);
   say(parts.length ? `Put back: ${parts.join(', ')}.` : 'There was nothing to put back.');
-  if (done.restored) noteRepaired(how.copy ?? 0, how.hash ?? 0, how.journal ?? 0); // the summary says how many, also when opened again later
+  if (done.restored || done.retyped) noteRepaired(how.copy ?? 0, how.hash ?? 0, how.journal ?? 0, done.retyped); // the summary says how many, also when opened again later
   changed();
   refreshRepair();
   await storeOpenCave();
@@ -343,7 +343,7 @@ export function repairReportText(): string {
     if (was.fromEarlier) lines.push('Nothing could be read from the newest save: the cave was rebuilt from an earlier copy.');
     lines.push(was.pieced ? 'The file would not open as a database: its changes were read off its pages.' : was.damaged || was.missing ? 'The file opened; its check found damaged changes.' : 'The file check found nothing wrong.');
     if (was.wentBack !== undefined) lines.push(`Put back to before the damage; sound later changes given up: ${was.wentBack}`);
-    lines.push(`Changes read whole: ${was.kept}`, `Damaged: ${was.damaged}`, `Missing from the file: ${was.missing}`, `Put back from another copy: ${was.fromCopy ?? 0}`, `Of those, from the change journal: ${was.fromJournal ?? 0}`, `Put back by hash: ${was.byHash ?? 0}`);
+    lines.push(`Changes read whole: ${was.kept}`, `Damaged: ${was.damaged}`, `Missing from the file: ${was.missing}`, `Put back from another copy: ${was.fromCopy ?? 0}`, `Of those, from the change journal: ${was.fromJournal ?? 0}`, `Typed in again: ${was.typed ?? 0}`, `Put back by hash: ${was.byHash ?? 0}`);
   }
   if (s) lines.push(`Still damaged: ${s.open}`, `Still missing: ${s.missing}`, `Waiting to be put back: ${s.staged}`, `Steps: ${s.before} sound before, ${s.steps.length} in the damaged section, ${s.after} after`);
   const each = (s?.steps ?? []).flatMap((st) => st.changes.filter((c) => c.state !== 'sound'));

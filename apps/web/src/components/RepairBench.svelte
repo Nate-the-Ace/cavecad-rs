@@ -48,6 +48,8 @@
   const fixed = $derived((was?.fromCopy ?? 0) + (was?.byHash ?? 0));
   const stillMissing = $derived(section?.missing ?? 0);
   const whole = $derived(!!section && !section.open && !stillMissing && !section.staged && was?.wentBack === undefined);
+  /** Whole, but only because the person typed something in again: the headline does not claim nothing was lost. */
+  const byHand = $derived(whole && !!was?.typed);
   /** Something of the change can still be read (not only the marks left where its bytes were). */
   const legible = (c: RepairChange) => /[\p{L}\p{N}]{2,}/u.test(c.value);
   /** What a lost change was, as far as can be told. */
@@ -143,7 +145,7 @@
     </header>
 
     <div class="sum" class:good={whole} role="status">
-      <p class="head">{#if repair.busy || repair.working}Repairing…{:else if was?.wentBack !== undefined}Put back to before the damage.{:else if was?.fromEarlier && whole}Repaired from an earlier copy.{:else if !section}Nothing needs repair.{:else if whole}Repaired. Nothing was lost.{:else if section.open}Repaired, except {many(section.open, 'change', 'changes')}.{:else if section.staged}{many(section.staged, 'repair is', 'repairs are')} waiting in Details.{:else}Repaired, but {many(stillMissing, 'change is', 'changes are')} missing.{/if}</p>
+      <p class="head">{#if repair.busy || repair.working}Repairing…{:else if was?.wentBack !== undefined}Put back to before the damage.{:else if was?.fromEarlier && whole}Repaired from an earlier copy.{:else if !section}Nothing needs repair.{:else if byHand}Repaired.{:else if whole}Repaired. Nothing was lost.{:else if section.open}Repaired, except {many(section.open, 'change', 'changes')}.{:else if section.staged}{many(section.staged, 'repair is', 'repairs are')} waiting in Details.{:else}Repaired, but {many(stillMissing, 'change is', 'changes are')} missing.{/if}</p>
       {#if !repair.details}
       <ul>
         {#if was}
@@ -154,6 +156,7 @@
           {#if was.fromEarlier && !was.fromJournal}<li class="bad">Changes made after that copy, if there were any, could not be found.</li>{/if}
           {#if fixed - (was.fromJournal ?? 0) > 0}<li title="Exact: each one was found whole in an earlier copy of the cave, or found again until its hash matched, which proves it.">{many(fixed - (was.fromJournal ?? 0), 'damaged or missing change was', 'damaged or missing changes were')} put back exactly{was.fromCopy && was.byHash ? '' : was.fromCopy ? ', from an earlier copy' : ', proven by hash'}.</li>{/if}
         {/if}
+        {#if was?.typed}<li>{many(was.typed, 'lost value was', 'lost values were')} typed in again by hand.</li>{/if}
         {#if section?.open}<li class="bad">{many(section.open, 'change', 'changes')} could not be saved. {section.open === 1 ? 'It is' : 'They are'} listed below.</li>{/if}
         {#if stillMissing}<li class="bad" title="The damaged file no longer held these at all, so there is nothing of them to show. Only another copy of the cave can bring them back.">{many(stillMissing, 'change is', 'changes are')} gone from the file, and no copy here has {stillMissing === 1 ? 'it' : 'them'}.</li>{/if}
         {#if hasBackup}<li>The damaged original is kept as a backup on this cave's card in the Cave Shelf.</li>{/if}
@@ -179,7 +182,7 @@
             </li>
           {/each}
         </ul>
-        <p class="note">The cave works without {unsaved.length === 1 ? 'it' : 'them'}.{#if unsaved.some((e) => e.c.retype)} Type a value in if you know it, now or any time: this list stays on the cave's card.{/if}</p>
+        <p class="note">The cave works without {unsaved.length === 1 ? 'it' : 'them'}.{#if unsaved.some((e) => e.c.retype)}{' '}Type a value in if you know it, now or any time: this list stays on the cave's card.{/if}</p>
       </div>
     {/if}
     {#if (unsaved.length || stillMissing) && !repair.details}

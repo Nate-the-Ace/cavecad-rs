@@ -36,12 +36,12 @@
   },
   "repair-start.mp4": {
     "page": "repairing-a-damaged-cave",
-    "title": "A damaged cave in the Caves window: the plan of where the damage is, then Repair and its report",
-    "script": "b93d3657709f8ef8"
+    "title": "A damaged cave in the Caves window, then one press of Repair and what it says",
+    "script": "697aa6bbb1691eea"
   },
   "repair-decide.mp4": {
     "page": "repairing-a-damaged-cave",
-    "title": "Deciding the change still open, then putting every repair back into the cave",
-    "script": "6d375368dfdc6145"
+    "title": "Typing a lost value in again",
+    "script": "1737e248531ea104"
   }
 }

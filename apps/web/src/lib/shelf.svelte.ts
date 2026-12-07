@@ -398,6 +398,8 @@ export interface RecoveryReport {
   fromJournal?: number;
   /** Nothing could be read from the newest save: the cave was rebuilt from an earlier copy. */
   fromEarlier?: boolean;
+  /** Lost values the person has typed in again since. */
+  typed?: number;
   /**
    * Set when the cave was put back to before the damage instead: how many sound later changes were given up for it
    * (the damaged and missing ones are given up too).
@@ -565,11 +567,11 @@ export async function keepCopies(name: string, summary: CaveSummary | null, copi
 }
 
 /** Adds to what the open cave's record says its repair did (kept with the cave at its next save). */
-export function noteRepaired(fromCopy: number, byHash: number, fromJournal = 0): void {
+export function noteRepaired(fromCopy: number, byHash: number, fromJournal = 0, typed = 0): void {
   shelf.records = shelf.records.map((r) => {
     if (r.id !== shelf.currentId || !r.recoveredFrom?.was) return r;
     const was = r.recoveredFrom.was;
-    return { ...r, recoveredFrom: { ...r.recoveredFrom, was: { ...was, fromCopy: (was.fromCopy ?? 0) + fromCopy, byHash: (was.byHash ?? 0) + byHash, fromJournal: (was.fromJournal ?? 0) + fromJournal } } };
+    return { ...r, recoveredFrom: { ...r.recoveredFrom, was: { ...was, fromCopy: (was.fromCopy ?? 0) + fromCopy, byHash: (was.byHash ?? 0) + byHash, fromJournal: (was.fromJournal ?? 0) + fromJournal, typed: (was.typed ?? 0) + typed } } };
   });
 }
 

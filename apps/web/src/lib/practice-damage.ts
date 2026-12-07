@@ -59,3 +59,24 @@ export function damageLikeARealFailure(db: Uint8Array, random: () => number): st
   }
   return did.join(' and ');
 }
+
+/**
+ * Garbles the middle of one text in the file: a short burst of garbage inside a value, as a bad write leaves it. The
+ * change that held the text still reads as a change, but no longer as what was written, and too much of it is wrong for
+ * the hash search. For a recording that shows a lost value being typed in again. The last place the text occurs is hit
+ * (the newest change that wrote it). False when the text is not in the file.
+ */
+export function garbleText(db: Uint8Array, text: string, random: () => number): boolean {
+  const want = new TextEncoder().encode(text);
+  let at = -1;
+  for (let i = db.length - want.length; i >= 0 && at < 0; i--) {
+    let same = true;
+    for (let k = 0; k < want.length && same; k++) same = db[i + k] === want[k];
+    if (same) at = i;
+  }
+  if (at < 0 || want.length < 8) return false;
+  const marks = '#@%&*+=?!';
+  const from = at + Math.floor(want.length / 3);
+  for (let k = 0; k < 5; k++) db[from + k] = marks.charCodeAt(Math.floor(random() * marks.length));
+  return true;
+}
