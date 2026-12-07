@@ -28,6 +28,16 @@ async function drawLine(s, tool, points, menu) {
   await s.key('Escape');
 }
 
+/** Puts the practice cave for Repair in the Caves window, picked: the sample "Damaged Cave Test" (setup, unfilmed). */
+async function damagedCave(s) {
+  // the sample damages its file at random; a recording asks for the same damage every time (lib/caves.ts `damageSeed`):
+  // a destroyed stretch that took three notes, which an earlier copy still has, and garbled one change past reading
+  await s.eval('window.__damageSeed = 10; window.__hbClip.showShelf()');
+  await s.click('css:[data-tour="shelf-sample-damaged"]', { hold: 300 });
+  await s.click('css:.foot .go', { hold: 300 }); // the Caves window's own Open, not the ribbon's
+  await s.until("!!document.querySelector('.damagebox .repair') && !!document.querySelector('.damagebox svg')", 40000);
+}
+
 const map = (s, fx, fy) => s.at('map', fx, fy);
 /** The box around some page points, for the camera. */
 const box = (pts) => {
@@ -276,5 +286,55 @@ export default [
       await s.drag([at(5), at(1)], 1200);
       await s.hold(1800);
     },
+  },
+  // ---- Repairing a damaged cave. Both clips start from the sample "Damaged Cave Test", which puts a cave whose file is
+  // damaged on purpose in the Caves window (lib/caves.ts `makeDamagedSample`).
+  {
+    id: 'repair-start',
+    page: 'repairing-a-damaged-cave',
+    title: 'A damaged cave in the Caves window: the plan of where the damage is, then Repair and its report',
+    size: [720, 450],
+    async setup(s) {
+      await damagedCave(s);
+    },
+    async steps(s) {
+      // the damaged cave's entry and its card: the badge, the plan, the one button
+      await s.film(['css:.caverow .damaged', 'css:.damagebox'], { pad: 28, zoom: 1.2, lead: 900 });
+      await s.hold(900);
+      await s.click('css:.damagebox .repair', { hold: 200 });
+      await s.until("!!document.querySelector('.bench table.entries')", 30000);
+      // the Repair window's report: what was wrong, and every damaged change with where it stands
+      await s.film(['css:.bench header', 'css:.bench table.entries'], { pad: 14, zoom: 1.1, ms: 900 });
+      await s.hold(2600);
+    },
+    tail: 1500,
+  },
+  {
+    id: 'repair-decide',
+    page: 'repairing-a-damaged-cave',
+    title: 'Deciding the change still open, then putting every repair back into the cave',
+    size: [720, 450],
+    async setup(s) {
+      await damagedCave(s);
+      await s.click('css:.damagebox .repair', { hold: 200 });
+      await s.until("!!document.querySelector('.bench table.entries tr.entry.damaged')", 30000);
+    },
+    async steps(s) {
+      await s.film('css:.bench table.entries', { pad: 16, zoom: 1.1, lead: 800 });
+      await s.hold(900);
+      // the one still open: clicking it goes to its step
+      await s.click('css:.bench table.entries tr.entry.damaged', { hold: 500 });
+      await s.film(['css:.bench .nav', 'css:.bench .changes li.damaged'], { pad: 16, zoom: 1.3, ms: 800 });
+      await s.hold(700);
+      // nothing of it can be read, and no copy has it: it is left out
+      await s.click('Leave it out', { hold: 900 });
+      // everything is decided: put it back, and the report says the copy is whole
+      await s.film(['css:.bench .changes li', 'css:.bench footer'], { pad: 14, zoom: 1.1, ms: 800 });
+      await s.click('Put back into the cave', { hold: 300 });
+      await s.until("!document.querySelector('.bench .work') && !!document.querySelector('.bench table.report')", 30000);
+      await s.film(['css:.bench header', 'css:.bench footer'], { pad: 14, zoom: 1.1, ms: 800 });
+      await s.hold(2200);
+    },
+    tail: 1500,
   },
 ];

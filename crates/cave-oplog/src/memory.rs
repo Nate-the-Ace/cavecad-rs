@@ -225,6 +225,7 @@ impl MemoryOpStore {
                 },
             );
         }
+        let mut renumber: Vec<OpRow> = Vec::new();
         for r in v["ops"].as_array().ok_or_else(|| bad("operations"))? {
             let (
                 Some(n),
@@ -264,6 +265,12 @@ impl MemoryOpStore {
                 op_hash: h,
                 recorded_at: r[10].as_i64(),
             };
+            // A row's number is only where it sat in the file, never what it is. Damage can leave rows with no number
+            // or with one another row has: such a row is set aside and numbered after the rest, so none is dropped.
+            if n == 0 || i.rows.contains_key(&n) {
+                renumber.push(row);
+                continue;
+            }
             i.by_hash.insert(h, n);
             i.by_key.insert(row.semantic_key(), h);
             *i.per_txn.entry((row.actor, row.txn)).or_default() += 1;
@@ -315,6 +322,20 @@ impl MemoryOpStore {
             });
         }
         i.head = i.head.max(v["head"].as_u64().unwrap_or(0));
+        // they take the numbers the file left free (most likely their own), then the ones after its end, so the count of
+        // what is missing stays true
+        let mut free = 1u64;
+        for row in renumber {
+            while i.rows.contains_key(&free) {
+                free += 1;
+            }
+            let n = free;
+            i.head = i.head.max(n);
+            i.by_hash.insert(row.op_hash, n);
+            i.by_key.entry(row.semantic_key()).or_insert(row.op_hash);
+            *i.per_txn.entry((row.actor, row.txn)).or_default() += 1;
+            i.rows.insert(n, row);
+        }
         Ok(MemoryOpStore {
             inner: Mutex::new(i),
         })

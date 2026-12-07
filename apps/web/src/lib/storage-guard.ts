@@ -100,6 +100,70 @@ export function generationDue(movedAt: unknown, now: number): boolean {
   return typeof movedAt !== 'number' || !(now - movedAt < GENERATION_MS) || movedAt > now;
 }
 
+/**
+ * The copies kept of a cave beside its newest save, nearest first. The first two move every `GENERATION_MS`; the long
+ * ones are yesterday's, last week's and last month's, so damage noticed late still has a copy from before it. `hurt` is
+ * a newest save that was found damaged when the next one replaced it: never trusted, but Repair looks in it.
+ */
+export const COPIES = ['prev', 'old', 'day', 'week', 'month', 'hurt'] as const;
+export type Copy = (typeof COPIES)[number];
+
+/** What each kept copy is called when Repair says where a change came back from. */
+export const COPY_NAME: Record<Copy | 'newest', string> = {
+  newest: 'The newest kept copy',
+  prev: 'The copy kept before it',
+  old: 'The copy from before that',
+  day: "Yesterday's copy",
+  week: "Last week's copy",
+  month: "Last month's copy",
+  hurt: 'A damaged save that was set aside',
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** When each long copy was last replaced (kept beside the copies). */
+export interface CopyStamps {
+  day?: number;
+  week?: number;
+  month?: number;
+  hurt?: number;
+}
+
+const due = (at: unknown, now: number, span: number): boolean => typeof at !== 'number' || !(now - at < span) || at > now;
+
+/**
+ * Which long copies move when a save pushes the short ones down. The day copy is replaced once a day; the copy it
+ * replaces becomes the week copy once a week, and that one the month copy once a month. So a copy moves on only when
+ * the place it goes to is old enough to give up. A time that cannot be used counts as due (as `generationDue`).
+ */
+export function longMoves(stamps: CopyStamps | null | undefined, now: number): { day: boolean; week: boolean; month: boolean } {
+  const s = stamps && typeof stamps === 'object' ? stamps : {};
+  const day = due(s.day, now, DAY_MS);
+  const week = day && due(s.week, now, 7 * DAY_MS);
+  const month = week && due(s.month, now, 30 * DAY_MS);
+  return { day, week, month };
+}
+
+/**
+ * What a save does with the copy it replaces. `sound` is whether that copy was read and checked just now. A sound one
+ * moves down as an earlier copy when one is due. A damaged one is **never** moved down (it would push a good copy out):
+ * it is set aside as `hurt`, at most once per generation, and the good copies stay where they are.
+ */
+export function replacedCopy(sound: boolean, movedAt: unknown, stamps: CopyStamps | null | undefined, now: number): { moves: boolean; long: { day: boolean; week: boolean; month: boolean }; setAside: boolean } {
+  const none = { day: false, week: false, month: false };
+  if (!sound) return { moves: false, long: none, setAside: generationDue(stamps?.hurt, now) };
+  const moves = generationDue(movedAt, now);
+  return { moves, long: moves ? longMoves(stamps, now) : none, setAside: false };
+}
+
+/** How long a kept cave that has not been saved again goes before its file is checked again. */
+export const RECHECK_MS = 7 * DAY_MS;
+
+/** Whether a kept cave's file is due for another check (never checked, long ago, or at a time that cannot be used). */
+export function recheckDue(checkedAt: unknown, now: number): boolean {
+  return due(checkedAt, now, RECHECK_MS);
+}
+
 /** The browser's own environment, for the app. */
 export function browserEnv(): StorageEnv {
   return typeof navigator === 'undefined' ? {} : ({ storage: navigator.storage, locks: (navigator as unknown as { locks?: StorageEnv['locks'] }).locks } as StorageEnv);

@@ -434,3 +434,36 @@ fn a_change_dealt_with_by_hand_is_no_longer_open() {
         assert_eq!(run(Some((7, 8))), vec![], "{which}");
     }
 }
+
+#[test]
+fn rows_that_lost_their_number_are_all_kept() {
+    // Damage can zero a row's number, or leave two rows with the same one, while their content is whole. A row's number
+    // is only where it sat in the file: none of them may be dropped for it.
+    let (image, authored) = saved_four_times();
+    let mut v: serde_json::Value = serde_json::from_str(&image).unwrap();
+    {
+        let ops = v["ops"].as_array_mut().unwrap();
+        // rows 5, 6 and 7 all read back as number 0; row 8 reads as number 2 (which another row has)
+        for (i, n) in [(4, 0), (5, 0), (6, 0), (7, 2)] {
+            ops[i][0] = serde_json::json!(n);
+        }
+    }
+    let hurt = MemoryOpStore::from_image(&v.to_string()).unwrap();
+    assert_eq!(
+        block_on(hurt.read_ops(0)).unwrap().len(),
+        8,
+        "every row is still there"
+    );
+    for keep in [Keep::Readable, Keep::LastGood] {
+        let into = MemoryOpStore::new();
+        let r = block_on(recover(&hurt, &into, keep, &ctx())).unwrap();
+        assert_eq!(
+            (r.kept, r.damaged.len(), r.missing, r.after),
+            (8, 0, 0, 0),
+            "{keep:?}: nothing is lost, and nothing is called missing"
+        );
+        let (doc, load) = block_on(load_report(&into, ActorId(2))).unwrap();
+        assert!(load.incomplete.is_empty(), "{load:?}");
+        assert_eq!(doc, as_loaded(&authored), "{keep:?}: the cave is whole");
+    }
+}

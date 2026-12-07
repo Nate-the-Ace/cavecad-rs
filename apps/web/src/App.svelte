@@ -344,7 +344,7 @@
   {#if failed}<p class="err">Engine failed to load: {failed}</p>{/if}
   {#if !stopped && repair.pending && !repair.open}
     <div class="banner trouble mend" role="status">
-      <p>{repair.pending} damaged change{repair.pending === 1 ? ' is' : 's are'} set aside from this recovered cave, waiting to be repaired{repair.section?.staged ? ` (${repair.section.staged} repair${repair.section.staged === 1 ? ' is' : 's are'} ready to put back)` : ''}. <button onclick={() => openRepair()}>Open Repair</button></p>
+      <p>{#if repair.section?.staged}{repair.section.staged} repair{repair.section.staged === 1 ? ' is' : 's are'} waiting to be put back into this cave.{:else}Repair could not save {repair.pending} change{repair.pending === 1 ? '' : 's'} of this cave. It works without {repair.pending === 1 ? 'it' : 'them'}.{/if} <button onclick={() => openRepair()}>Show</button></p>
     </div>
   {/if}
   {#if !stopped && (saveTrouble || fileTrouble) && acknowledged !== trouble}

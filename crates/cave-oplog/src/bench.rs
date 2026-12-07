@@ -71,6 +71,9 @@ pub struct Change {
     pub key: String,
     /// `sound` (in the cave), `damaged` (open: nothing staged for it) or `staged`.
     pub state: &'static str,
+    /// What had happened to it in the damaged file: `damaged` (it was there, but its content no longer matched its
+    /// hash), `missing` (it was not there at all and another copy gave it back), or empty for a sound change.
+    pub lost: &'static str,
     /// How it was staged.
     pub how: Option<How>,
     /// Where the staged repair came from.
@@ -176,7 +179,7 @@ fn plain_field(field: &str, kind: Option<Kind>) -> String {
         }
         out.extend(c.to_lowercase());
     }
-    out
+    clip(&out)
 }
 
 /// The object a change belongs to, in plain words, from the cave as it is now.
@@ -220,10 +223,25 @@ fn plain_target(doc: &Document, target: &str) -> String {
     }
 }
 
+/// Is the object a change belongs to in the cave now?
+fn doc_has(doc: &Document, target: &str) -> bool {
+    target
+        .parse::<Id>()
+        .ok()
+        .and_then(|id| doc.entity(id))
+        .is_some()
+}
+
 /// A payload's value in a few words.
 fn plain_value(payload: &str) -> String {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(payload) else {
-        return clip(payload);
+        // damaged past reading as JSON: what is left of the value itself, without the wrapping it came in
+        let inner = payload
+            .strip_prefix("{\"v\":{\"")
+            .and_then(|rest| rest.split_once("\":"))
+            .map(|(_, value)| value.trim_end_matches('}').trim_matches('"'))
+            .unwrap_or(payload);
+        return clip(inner);
     };
     if let Some(k) = v.get("k").and_then(|k| k.as_str()) {
         return k.to_string();
@@ -249,10 +267,28 @@ fn plain_value(payload: &str) -> String {
     }
 }
 
+/// Text for showing: at most 120 characters, and what cannot be shown (control characters, bytes that are not text,
+/// which damage leaves behind) as one `·` per run, so a damaged value reads as damaged and not as noise.
 fn clip(s: &str) -> String {
-    let mut out: String = s.chars().take(120).collect();
-    if s.chars().count() > 120 {
-        out.push('…');
+    let mut out = String::new();
+    let mut shown = 0;
+    let mut in_run = false;
+    for c in s.chars() {
+        if shown >= 120 {
+            out.push('…');
+            break;
+        }
+        if c.is_control() || c == '\u{fffd}' {
+            if !in_run {
+                out.push('·');
+                shown += 1;
+            }
+            in_run = true;
+        } else {
+            out.push(c);
+            shown += 1;
+            in_run = false;
+        }
     }
     out
 }
@@ -533,6 +569,7 @@ impl Bench {
         // every step: (txn clock, actor) -> its rows, each with where it stands
         struct Line {
             row: OpRow,
+            lost: &'static str,
             state: &'static str,
             staged: Option<Staged>,
             key: (u64, u64),
@@ -542,6 +579,7 @@ impl Bench {
             let key = row.semantic_key();
             steps.entry((row.txn, row.actor)).or_default().push(Line {
                 row,
+                lost: "",
                 state: "sound",
                 staged: None,
                 key,
@@ -560,6 +598,7 @@ impl Bench {
             open += 1;
             steps.entry((part.txn, part.actor)).or_default().push(Line {
                 row: part,
+                lost: "damaged",
                 state: "damaged",
                 staged: None,
                 key,
@@ -579,8 +618,15 @@ impl Bench {
                 .as_ref()
                 .map(|m| (m.txn, m.actor))
                 .unwrap_or((row.txn, row.actor));
+            // it answers a damaged change when one is named or one sits under its stamp; otherwise the file had lost it
+            let lost = if s.of.is_some() || damaged.contains_key(key) {
+                "damaged"
+            } else {
+                "missing"
+            };
             steps.entry(place).or_default().push(Line {
                 row,
+                lost,
                 state: "staged",
                 staged: Some(s.clone()),
                 key: *key,
@@ -663,6 +709,7 @@ impl Bench {
                 changes.push(Change {
                     key: key_text(l.key),
                     state: l.state,
+                    lost: l.lost,
                     how: l.staged.as_ref().map(|s| s.how),
                     source: l
                         .staged
@@ -672,7 +719,14 @@ impl Bench {
                     kind: l.row.kind.clone(),
                     field: plain_field(&l.row.field, kind_of_target),
                     target: l.row.target_id.clone(),
-                    what: plain_target(doc, &l.row.target_id),
+                    what: match (doc_has(doc, &l.row.target_id), l.row.kind.as_str()) {
+                        (true, _) => plain_target(doc, &l.row.target_id),
+                        // not in the cave (yet): a change that makes it says what it makes
+                        (false, "create") => {
+                            format!("A new {}", plain_value(&l.row.payload).to_lowercase())
+                        }
+                        (false, _) => "Something not in the cave now".into(),
+                    },
                     proposed,
                     value,
                     reads,
@@ -743,6 +797,17 @@ impl Bench {
     ) -> Result<PutBack, OplogError> {
         let up = Upcasters::builtin();
         let mut done = PutBack::default();
+        // rows that answer no damaged change are ones the file had lost altogether: each put back is one less missing
+        let damaged: BTreeSet<(u64, u64)> = open_parts(store)
+            .await?
+            .iter()
+            .map(OpRow::semantic_key)
+            .collect();
+        let found_missing = self
+            .staged
+            .iter()
+            .filter(|(k, s)| s.row.is_some() && s.of.is_none() && !damaged.contains(k))
+            .count() as u64;
         let staged = std::mem::take(&mut self.staged);
         // the rows, by transaction, oldest first
         let mut batches: BTreeMap<(u64, u64), (Option<TxnMeta>, Vec<OpRow>)> = BTreeMap::new();
@@ -792,6 +857,19 @@ impl Bench {
                     let _ = doc.apply(&op);
                 }
             }
+        }
+        if found_missing > 0
+            && let Some(was) = store
+                .meta("recovered_missing")
+                .await?
+                .and_then(|m| m.parse::<u64>().ok())
+        {
+            store
+                .set_meta(
+                    "recovered_missing",
+                    &was.saturating_sub(found_missing).to_string(),
+                )
+                .await?;
         }
         if !accepted.is_empty() {
             let mut all: Vec<String> = store

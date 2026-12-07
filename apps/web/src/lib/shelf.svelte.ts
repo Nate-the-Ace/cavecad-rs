@@ -9,7 +9,7 @@ import { cave, changed, markSaved, unsaved } from './cave.svelte';
 import { FAULT_WHY, fault, readOnly } from './readonly';
 import { carryOfOpenCave, checkSentence, fileCheck, openCaveLocked } from './openfile';
 import { engine, loadBuildInfo, loadEngine, type CaveSummary } from './engine';
-import { NO_ROOM, acquireCave, generationDue, browserEnv, ensurePersistent, isQuotaError, isStale, roomFor, type CaveLock, type StorageState } from './storage-guard';
+import { COPIES, NO_ROOM, recheckDue, acquireCave, browserEnv, ensurePersistent, isQuotaError, isStale, replacedCopy, roomFor, type CaveLock, type Copy, type CopyStamps, type StorageState } from './storage-guard';
 import { zip, type ZipEntry } from './zip';
 import { currentHome, folder, type Home } from './cavefolder.svelte';
 import type { Dir } from './folder-handle';
@@ -18,7 +18,9 @@ import { idbPages } from './local-pages-idb';
 import { caveKeyOf, forgetRoot } from './local-pages';
 import { adopt, ownerForNew, visibleTo } from './shelf-owner';
 import { pack, unpack } from './cavefile';
+import { healedFile } from './cavedb';
 import { refreshIdentity } from './identity';
+import { journalDrop, journalTail, type JournalKey } from './journal';
 
 export interface ShelfRecord {
   id: string;
@@ -37,6 +39,8 @@ export interface ShelfRecord {
   owner?: string;
   /** The `updated` of the copy the file check last looked at (absent: not checked yet; a save makes it unchecked again). */
   checked?: number;
+  /** When that check ran (milliseconds since 1970): a cave left alone is checked again after `RECHECK_MS`. */
+  checkedAt?: number;
   /**
    * What that check found wrong, if anything: `damaged` when the cave opens but some of its changes do not check out,
    * `unreadable` when no kept copy of it opens at all. The shelf marks the cave and offers to recover it (caves.ts).
@@ -49,7 +53,18 @@ export interface ShelfRecord {
   recoveredFrom?: { id: string; room: string; was?: RecoveryReport };
   /** How many damaged changes it still has set aside with nothing put back for them (the Repair window works on these). */
   openRepairs?: number;
+  /**
+   * This record is the damaged original of that cave, kept as a backup when Repair put the repaired cave in its place
+   * (`takePlaceOf`). It is not listed on the shelf: the repaired cave's card shows it and can remove it.
+   */
+  backupOf?: string;
 }
+
+/** The caves the shelf lists: every record but the damaged originals kept as backups under a repaired cave. */
+export const listed = (list: ShelfRecord[]): ShelfRecord[] => list.filter((r) => !r.backupOf);
+
+/** The damaged originals kept as backups under a cave. */
+export const backupsOf = (id: string): ShelfRecord[] => shelf.records.filter((r) => r.backupOf === id);
 
 const DB = 'cavecad-shelf';
 const STARTUP_KEY = 'cavecad.shelf.startup';
@@ -139,6 +154,8 @@ export const shelf = $state({
   usedPrevious: '',
   /** What the file check found in the cave on screen when it was opened (damaged or missing changes), or ''. */
   notice: '',
+  /** A cave the shelf window should have picked the next time it looks (set by whoever just put it there). */
+  select: '',
 });
 
 fileCheck.hear = (message) => {
@@ -159,12 +176,13 @@ let opened: Promise<IDBDatabase> | null = null;
 /** The shelf's database: one connection for the page, opened on first use. */
 function db(): Promise<IDBDatabase> {
   opened ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const r = indexedDB.open(DB, 2);
+    const r = indexedDB.open(DB, 3);
     r.onupgradeneeded = () => {
       const names = r.result.objectStoreNames;
       if (!names.contains('meta')) r.result.createObjectStore('meta', { keyPath: 'id' });
       if (!names.contains('dxf')) r.result.createObjectStore('dxf');
       if (!names.contains('homes')) r.result.createObjectStore('homes'); // a browser's folder handles, by record id
+      if (!names.contains('journal')) r.result.createObjectStore('journal'); // each cave's newest changes, apart from its file (journal.ts)
     };
     r.onsuccess = () => {
       const d = r.result;
@@ -281,11 +299,18 @@ export function sorted(list: ShelfRecord[]): ShelfRecord[] {
  * and they move at most once in `GENERATION_MS` (storage-guard.ts): `@prev` is the cave as it was at the last move, `@old` as it was at the
  * move before. After a bad save there is always a copy at least that old to open.
  */
-const prevKey = (id: string): string => `${id}@prev`;
-const oldKey = (id: string): string => `${id}@old`;
+const copyKey = (id: string, copy: Copy): string => `${id}@${copy}`;
 const movedKey = (id: string): string => `${id}@moved`;
+const stampsKey = (id: string): string => `${id}@stamps`;
+/** Every key a cave has in the store of kept files: its newest save, its earlier copies and their times. */
+const fileKeys = (id: string): string[] => [id, ...COPIES.map((c) => copyKey(id, c)), movedKey(id), stampsKey(id)];
 
-async function put(rec: ShelfRecord, dxf: string | Uint8Array | null) {
+/**
+ * Writes a record and, with `dxf`, the cave's newest save. `sound` says whether the save being replaced was read and
+ * checked just now (storeNow does): a sound one moves down as an earlier copy when one is due, and once a day, a week and
+ * a month it is kept longer; a damaged one never moves down, so it cannot push a good copy out (`replacedCopy`).
+ */
+async function put(rec: ShelfRecord, dxf: string | Uint8Array | null, sound = true) {
   const d = await db();
   const tx = writing(d, ['meta', 'dxf']);
   tx.objectStore('meta').put(JSON.parse(JSON.stringify(rec)));
@@ -293,14 +318,41 @@ async function put(rec: ShelfRecord, dxf: string | Uint8Array | null) {
     const store = tx.objectStore('dxf');
     // the copies move down and the new one goes in, in this one transaction: all or nothing
     const had = store.get(rec.id);
-    const prev = store.get(prevKey(rec.id));
+    const prev = store.get(copyKey(rec.id, 'prev'));
+    const day = store.get(copyKey(rec.id, 'day'));
+    const week = store.get(copyKey(rec.id, 'week'));
     const moved = store.get(movedKey(rec.id));
-    moved.onsuccess = () => {
+    const stamped = store.get(stampsKey(rec.id));
+    stamped.onsuccess = () => {
       const now = Date.now();
-      if (had.result instanceof Uint8Array && generationDue(moved.result, now)) {
-        if (prev.result instanceof Uint8Array) store.put(prev.result, oldKey(rec.id));
-        store.put(had.result, prevKey(rec.id));
-        store.put(now, movedKey(rec.id));
+      const file = (r: IDBRequest): Uint8Array | null => (r.result instanceof Uint8Array ? r.result : null);
+      const stamps: CopyStamps = stamped.result && typeof stamped.result === 'object' ? { ...(stamped.result as CopyStamps) } : {};
+      const was = file(had);
+      if (was) {
+        const what = replacedCopy(sound, moved.result, stamps, now);
+        if (what.moves) {
+          if (file(prev)) store.put(file(prev), copyKey(rec.id, 'old'));
+          store.put(was, copyKey(rec.id, 'prev'));
+          store.put(now, movedKey(rec.id));
+          // the long copies, oldest first, so each gives its place up before it is written over
+          if (what.long.month && file(week)) {
+            store.put(file(week), copyKey(rec.id, 'month'));
+            stamps.month = now;
+          }
+          if (what.long.week && file(day)) {
+            store.put(file(day), copyKey(rec.id, 'week'));
+            stamps.week = now;
+          }
+          if (what.long.day) {
+            store.put(was, copyKey(rec.id, 'day'));
+            stamps.day = now;
+          }
+        }
+        if (what.setAside) {
+          store.put(was, copyKey(rec.id, 'hurt'));
+          stamps.hurt = now;
+        }
+        if (what.moves || what.setAside) store.put(stamps, stampsKey(rec.id));
       }
       store.put(dxf, rec.id);
     };
@@ -312,13 +364,13 @@ async function put(rec: ShelfRecord, dxf: string | Uint8Array | null) {
 /** True for a cave kept in CaveCAD's own format (JSON ops); older records are DXF text. */
 export const isNative = (text: string): boolean => text.trimStart().startsWith('[');
 
-/** The kept file's bytes (the cave file), or null; only for a cave on this person's shelf. `earlier`: 1 for the copy kept before the newest, 2 for the one before that. */
-export async function keptBytes(id: string, earlier: 0 | 1 | 2 = 0): Promise<Uint8Array | null> {
+/** The kept file's bytes (the cave file), or null; only for a cave on this person's shelf. `copy`: an earlier copy instead of the newest save. */
+export async function keptBytes(id: string, copy: Copy | 'newest' = 'newest'): Promise<Uint8Array | null> {
   if (!shelf.records.some((r) => r.id === id)) return null;
   try {
     const d = await db();
     const kept = await new Promise<unknown>((resolve) => {
-      const r = d.transaction('dxf').objectStore('dxf').get(earlier === 2 ? oldKey(id) : earlier === 1 ? prevKey(id) : id);
+      const r = d.transaction('dxf').objectStore('dxf').get(copy === 'newest' ? id : copyKey(id, copy));
       r.onsuccess = () => resolve(r.result ?? null);
       r.onerror = () => resolve(null);
     });
@@ -338,6 +390,48 @@ export interface RecoveryReport {
   damaged: number;
   /** Changes the file no longer had at all. */
   missing: number;
+  /** Damaged or missing changes Repair has put back exactly since: found whole in another copy. */
+  fromCopy?: number;
+  /** And those found again by their hash. */
+  byHash?: number;
+  /** Of `fromCopy`, the ones that came from the change journal (made after every kept copy). */
+  fromJournal?: number;
+  /** Nothing could be read from the newest save: the cave was rebuilt from an earlier copy. */
+  fromEarlier?: boolean;
+  /**
+   * Set when the cave was put back to before the damage instead: how many sound later changes were given up for it
+   * (the damaged and missing ones are given up too).
+   */
+  wentBack?: number;
+}
+
+/**
+ * A cave's newest save, mended when it has damage its own self-repair trailer can rebuild (crates/cave-shield): the
+ * whole file is then written back in its place, so the damage does not stay and grow. Nothing else about the cave
+ * changes (not its copies, not its record). Null when nothing is kept.
+ */
+async function keptWhole(id: string): Promise<Uint8Array | null> {
+  const bytes = await keptBytes(id);
+  if (!bytes) return null;
+  const healed = healedFile(bytes);
+  if (!healed) return bytes;
+  try {
+    const d = await db();
+    const tx = writing(d, ['dxf']);
+    const store = tx.objectStore('dxf');
+    // only over the very bytes that were read: a save made meanwhile is left alone
+    const now = store.get(id);
+    now.onsuccess = () => {
+      const kept = now.result;
+      if (kept instanceof Uint8Array && kept.length === bytes.length && kept.every((b, i) => b === bytes[i])) store.put(healed, id);
+    };
+    await done(tx);
+    const name = shelf.records.find((r) => r.id === id)?.name ?? 'A cave';
+    engine.log('info', 'file', `${name}: its saved file had damage and repaired itself. Nothing was lost.`);
+  } catch {
+    /* it is mended again the next time it is read */
+  }
+  return healed;
 }
 
 /** A kept cave's file as read: its tables, which cave it says it is, and its database when a save must add to it (cavedb.ts). */
@@ -347,6 +441,8 @@ export interface KeptImage {
   carry: Uint8Array | null;
   /** Said when this is an earlier copy, opened because the newest could not be read. */
   note?: string;
+  /** Set when this is not the newest save but an earlier copy (the newest could not be read). */
+  earlier?: Copy;
 }
 
 /**
@@ -355,7 +451,7 @@ export interface KeptImage {
  * (`quiet` false), and the cave still opens: the person decides what to do about it.
  */
 export async function imageOf(id: string, quiet = false): Promise<KeptImage | { error: string } | null> {
-  const bytes = await keptBytes(id);
+  const bytes = await keptWhole(id);
   if (!bytes) return null;
   const tryRead = async (b: Uint8Array): Promise<KeptImage | { error: string }> => {
     try {
@@ -369,15 +465,16 @@ export async function imageOf(id: string, quiet = false): Promise<KeptImage | { 
   if (!quiet) shelf.usedPrevious = '';
   const got = await tryRead(bytes);
   if (!('error' in got)) return got;
-  for (const earlier of [1, 2] as const) {
+  // the earlier copies, nearest first (never the one set aside as damaged)
+  for (const earlier of COPIES.filter((c) => c !== 'hurt')) {
     const before = await keptBytes(id, earlier);
     const prev = before ? await tryRead(before) : null;
     if (prev && 'image' in prev) {
       if (!quiet) {
-        shelf.usedPrevious = `The newest copy of this cave could not be read (${got.error}), so an earlier copy was opened. Changes made in the last minutes before that may be missing.`;
-        return { ...prev, note: shelf.usedPrevious };
+        shelf.usedPrevious = 'The newest save of this cave is damaged, so an earlier copy was opened. Changes made after that copy may be missing: press Repair on this cave in the Cave Shelf.';
+        return { ...prev, note: shelf.usedPrevious, earlier };
       }
-      return prev;
+      return { ...prev, earlier };
     }
   }
   return got;
@@ -394,7 +491,7 @@ export async function checkKept(id: string): Promise<ShelfRecord['damage'] | und
   let damage: ShelfRecord['damage'];
   try {
     await loadEngine();
-    const bytes = await keptBytes(id);
+    const bytes = await keptWhole(id);
     if (!bytes) return undefined; // nothing kept under it (a record of another kind): nothing to say
     const newest = await unpack(bytes).catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
     if (newest && !('error' in newest)) {
@@ -410,7 +507,7 @@ export async function checkKept(id: string): Promise<ShelfRecord['damage'] | und
   }
   const now = shelf.records.find((r) => r.id === id);
   if (!now || now.updated !== rec.updated) return damage; // saved again meanwhile: that copy is checked next time
-  const next: ShelfRecord = { ...now, checked: now.updated };
+  const next: ShelfRecord = { ...now, checked: now.updated, checkedAt: Date.now() };
   if (damage) next.damage = damage;
   else delete next.damage;
   await put(next, null).catch(() => {});
@@ -427,7 +524,8 @@ export async function checkShelf(): Promise<void> {
   checking = true;
   try {
     for (const rec of [...shelf.records]) {
-      if (rec.checked === rec.updated) continue;
+      // (a cave that has not been saved since is still checked again now and then: a disk can damage a file at rest)
+      if (rec.checked === rec.updated && !recheckDue(rec.checkedAt, Date.now())) continue;
       if (rec.id === shelf.currentId && unsaved()) continue; // about to be saved again
       await checkKept(rec.id);
     }
@@ -450,6 +548,156 @@ let nextOrigin: { serial: number; from: { id: string; room: string; was?: Recove
 /** Says that the cave open now (a recovered copy, not stored yet) was recovered from that record and room. */
 export function recoveredFrom(from: { id: string; room: string; was?: RecoveryReport }): void {
   nextOrigin = { serial: engine.docSerial(), from };
+}
+
+/**
+ * Keeps a cave on the shelf from its file's bytes alone, without opening it: `copies` are the saves to keep, oldest first
+ * (the last is the newest copy, the one before it becomes the copy kept before). For a cave made as bytes, not edited
+ * here: the practice cave that is damaged on purpose. Returns the new record's id.
+ */
+export async function keepCopies(name: string, summary: CaveSummary | null, copies: Uint8Array[]): Promise<string> {
+  const rec: ShelfRecord = { id: newId(), name, source: '', favorite: false, updated: Date.now(), summary, roomId: '' };
+  const owner = ownerForNew(viewer, 'local');
+  if (owner) rec.owner = owner;
+  for (const bytes of copies) await put(rec, bytes);
+  shelf.records = sorted([...shelf.records.filter((r) => r.id !== rec.id), rec]);
+  return rec.id;
+}
+
+/** Adds to what the open cave's record says its repair did (kept with the cave at its next save). */
+export function noteRepaired(fromCopy: number, byHash: number, fromJournal = 0): void {
+  shelf.records = shelf.records.map((r) => {
+    if (r.id !== shelf.currentId || !r.recoveredFrom?.was) return r;
+    const was = r.recoveredFrom.was;
+    return { ...r, recoveredFrom: { ...r.recoveredFrom, was: { ...was, fromCopy: (was.fromCopy ?? 0) + fromCopy, byHash: (was.byHash ?? 0) + byHash, fromJournal: (was.fromJournal ?? 0) + fromJournal } } };
+  });
+}
+
+/**
+ * Puts a repaired cave in the place of the cave it was repaired from. `temp` is the record the repaired cave was first
+ * kept under; `target` is the cave whose place it takes: it keeps its id (so its spot, star, folder and scan pages), and
+ * holds the repaired file from now on. When `target` is the damaged original, its kept copies move to a new record marked
+ * as its backup (not listed; Repair looks in them, and the cave's card can remove it). When `target` is itself a repaired
+ * cave being replaced (going back to before the damage), `backup` names the backup it already has, which stays.
+ *
+ * Everything moves in one transaction: either the repaired cave is in place and the original is its backup, or nothing
+ * changed. False when it could not be done (both caves are then still on the shelf as they were).
+ *
+ * It takes its turn among the saves: a save of the open cave that was under way when this was asked for finishes first
+ * (it would otherwise write the record this removes back again), and the next one finds the cave in its new place.
+ */
+export function takePlaceOf(target: string, temp: string, backup = ''): Promise<boolean> {
+  const run = saving.then(() => takePlaceNow(target, temp, backup)).catch(() => false);
+  saving = run;
+  return run;
+}
+
+async function takePlaceNow(target: string, temp: string, backup: string): Promise<boolean> {
+  const t = shelf.records.find((r) => r.id === target);
+  const n = shelf.records.find((r) => r.id === temp);
+  if (!t || !n || target === temp || !n.recoveredFrom) return false;
+  const keys = fileKeys;
+  const kept: ShelfRecord | null = backup
+    ? null
+    : { id: newId(), name: t.name, source: '', favorite: false, updated: t.updated, summary: t.summary, roomId: '', ...(t.owner ? { owner: t.owner } : {}), ...(t.checked ? { checked: t.checked } : {}), ...(t.damage ? { damage: t.damage } : {}), backupOf: target };
+  const next: ShelfRecord = { ...t, name: n.name, summary: n.summary, updated: n.updated, roomId: n.roomId, recoveredFrom: { ...n.recoveredFrom, id: kept?.id ?? backup } };
+  delete next.damage;
+  delete next.checked;
+  delete next.openRepairs;
+  if (n.openRepairs) next.openRepairs = n.openRepairs;
+  try {
+    const d = await db();
+    const tx = writing(d, ['meta', 'dxf']);
+    const store = tx.objectStore('dxf');
+    const meta = tx.objectStore('meta');
+    const had = keys(target).map((k) => store.get(k));
+    const fresh = store.get(temp);
+    fresh.onsuccess = () => {
+      if (!(fresh.result instanceof Uint8Array)) {
+        tx.abort(); // the repaired cave is not there to move: nothing is touched
+        return;
+      }
+      if (kept) {
+        keys(kept.id).forEach((k, i) => {
+          if (had[i].result !== undefined) store.put(had[i].result, k);
+        });
+        meta.put(JSON.parse(JSON.stringify(kept)));
+      }
+      for (const k of keys(target)) store.delete(k);
+      store.put(fresh.result, target);
+      for (const k of keys(temp)) store.delete(k);
+      meta.put(JSON.parse(JSON.stringify(next)));
+      meta.delete(temp);
+    };
+    await done(tx);
+  } catch {
+    return false;
+  }
+  if (shelf.currentId === temp) shelf.currentId = target;
+  shelf.records = sorted([...shelf.records.filter((r) => r.id !== target && r.id !== temp), next, ...(kept ? [kept] : [])]);
+  // (the journal of the cave whose place was taken stays: its changes are this cave's, and Repair looks there)
+  await journalForget(temp);
+  return true;
+}
+
+const journalRange = (id: string): IDBKeyRange => IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]);
+
+/** The keys of a cave's journal entries, oldest first. */
+async function journalKeys(id: string): Promise<JournalKey[]> {
+  const d = await db();
+  return new Promise<JournalKey[]>((resolve) => {
+    const r = d.transaction('journal').objectStore('journal').getAllKeys(journalRange(id));
+    r.onsuccess = () => resolve((r.result as unknown as JournalKey[]).filter((k) => Array.isArray(k) && k.length === 4));
+    r.onerror = () => resolve([]);
+  });
+}
+
+/**
+ * Writes the changes a save added into the cave's journal (journal.ts): a record of its own, in a transaction of its
+ * own, after the save itself. It never fails a save: a journal that cannot be written is only a net that is not there.
+ */
+async function journalAppend(id: string, image: string): Promise<void> {
+  try {
+    const keys = await journalKeys(id);
+    const last = keys[keys.length - 1];
+    const tail = journalTail(image, last ? last[2] : null);
+    if (!tail) return;
+    const key: JournalKey = [id, (last ? last[1] : 0) + 1, tail.to, tail.count];
+    const d = await db();
+    const tx = d.transaction('journal', 'readwrite');
+    const store = tx.objectStore('journal');
+    store.put(tail.image, key);
+    for (const old of journalDrop([...keys, key])) store.delete(old);
+    await done(tx);
+  } catch {
+    /* no journal this time */
+  }
+}
+
+/** A cave's journal entries as small cave images, oldest first; only for a cave on this person's shelf. */
+export async function journalImages(id: string): Promise<string[]> {
+  if (!shelf.records.some((r) => r.id === id)) return [];
+  try {
+    const d = await db();
+    return await new Promise<string[]>((resolve) => {
+      const r = d.transaction('journal').objectStore('journal').getAll(journalRange(id));
+      r.onsuccess = () => resolve((r.result as unknown[]).filter((v): v is string => typeof v === 'string'));
+      r.onerror = () => resolve([]);
+    });
+  } catch {
+    return [];
+  }
+}
+
+async function journalForget(id: string): Promise<void> {
+  try {
+    const d = await db();
+    const tx = d.transaction('journal', 'readwrite');
+    tx.objectStore('journal').delete(journalRange(id));
+    await done(tx);
+  } catch {
+    /* nothing kept */
+  }
 }
 
 /** The save now on its way (or the last one): saves run one at a time, in the order they were asked for. */
@@ -570,7 +818,11 @@ async function storeNow(source: string, serial: number): Promise<boolean> {
       warnedLow = true;
       engine.log('warn', 'file', 'This browser is nearly out of room for saved caves. Save a copy of your caves to files soon (Back up all caves).');
     }
-    await put(rec, bytes);
+    // The save this one replaces moves down as an earlier copy only when it was read whole just now and its changes
+    // check out. A damaged one never pushes a good copy out.
+    const sound = !!stored && 'image' in stored && !stored.earlier && !checkSentence(stored.image);
+    await put(rec, bytes, !existing || sound);
+    await journalAppend(rec.id, image);
     if (home?.kind === 'handle') await putHandle(rec.id, home.handle);
   } catch (e) {
     if (fault.message) shelf.problem = FAULT_WHY;
@@ -752,18 +1004,18 @@ export async function forgetCave(id: string) {
     const d = await db();
     const tx = d.transaction(['meta', 'dxf', 'homes'], 'readwrite');
     tx.objectStore('meta').delete(id);
-    tx.objectStore('dxf').delete(id);
-    tx.objectStore('dxf').delete(prevKey(id));
-    tx.objectStore('dxf').delete(oldKey(id));
-    tx.objectStore('dxf').delete(movedKey(id));
+    for (const k of fileKeys(id)) tx.objectStore('dxf').delete(k);
     tx.objectStore('homes').delete(id); // the folder on disk is untouched
     await done(tx);
   } catch {
     /* nothing to forget */
   }
+  await journalForget(id);
   await idbPages.clearCave(id).catch(() => {}); // the scan pages kept with it in this browser go too
   if (shelf.currentId === id) shelf.currentId = '';
   shelf.records = shelf.records.filter((r) => r.id !== id);
+  // the damaged originals kept under it as backups go with it (they are listed nowhere else)
+  for (const b of shelf.records.filter((r) => r.backupOf === id)) await forgetCave(b.id);
 }
 
 /** Stars or unstars a cave. */

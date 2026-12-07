@@ -33,5 +33,15 @@
     "page": "section",
     "title": "Sketching a cross section: draw the real shape through the LRUD points, then hang a stalactite from the roof and stand a stalagmite on the floor",
     "script": "37d676cf813b06b8"
+  },
+  "repair-start.mp4": {
+    "page": "repairing-a-damaged-cave",
+    "title": "A damaged cave in the Caves window: the plan of where the damage is, then Repair and its report",
+    "script": "b93d3657709f8ef8"
+  },
+  "repair-decide.mp4": {
+    "page": "repairing-a-damaged-cave",
+    "title": "Deciding the change still open, then putting every repair back into the cave",
+    "script": "6d375368dfdc6145"
   }
 }

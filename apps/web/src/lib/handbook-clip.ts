@@ -24,11 +24,14 @@ export function clearForCapture() {
   window.confirm = () => true;
   const keep = () => {
     account.phase = 'ready';
-    shelf.open = false;
+    if (!shelfShown) shelf.open = false;
   };
   keep();
   setInterval(keep, 200);
 }
+
+/** A clip about the Caves window itself lets it show (`__hbClip.showShelf()`); otherwise it is kept out of the way. */
+let shelfShown = false;
 
 type Box = { x: number; y: number; w: number; h: number };
 
@@ -100,6 +103,12 @@ const api = {
     return box(el);
   },
   frames,
+  /** Opens the Caves window and lets it stay open (for a clip that is about it). */
+  showShelf: async () => {
+    shelfShown = true;
+    shelf.open = true;
+    await frames();
+  },
   /** Runs a little setup code in the page (the recorder passes it as a string). */
   eval: (code: string) => (0, eval)(code),
 };

@@ -3,12 +3,16 @@
 import { engine, type DamagePlanData } from './engine';
 export type { DamagePlanData };
 import { cave, changed, filter, markSaved } from './cave.svelte';
-import { DEMOS } from './demos';
+import { DAMAGED_SAMPLE, DEMOS } from './demos';
 import { confirmDiscard, forgetFile } from './files';
-import { checkKept, flush, forgetCave, homeOf, imageOf, keptBytes, recoveredFrom, releaseCave, shelf, storeOpenCave } from './shelf.svelte';
-import { closeRepair, countPending, openRepair, tryTheSureWays } from './repair.svelte';
+import { checkKept, flush, forgetCave, homeOf, imageOf, keepCopies, keptBytes, recoveredFrom, releaseCave, shelf, storeOpenCave, takePlaceOf } from './shelf.svelte';
+import { COPIES } from './storage-guard';
+import { closeRepair, countPending, openRepair, repairWhatIsSure } from './repair.svelte';
 import { folder, openScans, readHome, reachable, setHome, type Home } from './cavefolder.svelte';
-import { EXT, salvage, unpack } from './cavefile';
+import { EXT, pack, salvage, unpack } from './cavefile';
+import { caveFileOf, databaseOf } from './cavedb';
+import { damageLikeARealFailure, randomFrom } from './practice-damage';
+import { CAPTURE } from './capture-build';
 import { adoptBundled, clearScans } from './scans.svelte';
 import { typeOf } from './desktop';
 import { workLayout } from './workspace.svelte';
@@ -100,7 +104,15 @@ export async function openKept(id: string): Promise<string | null> {
   if ('error' in kept) {
     // none of the kept copies opens: the shelf marks the cave and offers to recover what can still be read
     await checkKept(id);
-    return `${kept.error} This cave is damaged: use Recover here to open what can still be read from it as a new cave.`;
+    return `${kept.error} This cave is damaged: press Repair on it here.`;
+  }
+  if (kept.earlier) {
+    // The newest save cannot be read. Opening the earlier copy alone would leave out whatever was made after it, so
+    // the cave is repaired instead: what the damaged save still holds, the earlier copies and the change journal are
+    // all read, and the Repair window says what came of it.
+    shelf.usedPrevious = '';
+    markSaved();
+    return recoverKept(id, 'readable');
   }
   const opened = openImage(kept);
   if (typeof opened === 'string') return opened;
@@ -117,43 +129,57 @@ export async function openKept(id: string): Promise<string | null> {
 export type KeepWhat = 'readable' | 'last-good';
 
 /**
- * Puts a recovered cave on screen as a NEW cave: its own record on the shelf and, if the damaged one was on the server,
- * its own room (a copy that kept the room would be sent the very changes it was rolled back from, and would send its
- * older state over the cave it came from). The damaged file is not touched. A sentence when it could not, else null.
+ * Puts a recovered cave on screen and keeps it. From a cave on the shelf (`fromRecord`) it **takes that cave's place**:
+ * same name, same spot, and the damaged original becomes a backup kept under it (`takePlaceOf`). From a file alone it is
+ * a new cave called "(recovered)". Whatever can be repaired exactly (found whole in another copy, or again by its hash)
+ * is put back without asking; the Repair window then says what was done and lists what could not be saved.
+ *
+ * Keeping every change that still reads (`readable`) loses nothing the cave's room on the server has, so the cave keeps
+ * its room. Going back to before the damage (`last-good`) gives changes up: that cave gets a room of its own, or the
+ * server would send it the very changes it was rolled back from. `replaces` is the repaired cave being replaced by a
+ * `last-good` one (its backup is `fromRecord`). A sentence when it could not, else null.
  */
-async function landRecovered(damagedImage: string, keep: KeepWhat, name: string, short: string[], fromRecord = ''): Promise<string | null> {
+async function landRecovered(damagedImage: string, keep: KeepWhat, name: string, short: string[], fromRecord = '', replaces = '', fromEarlier = false): Promise<string | null> {
   const r = engine.recoverImage(damagedImage, keep);
   if ('error' in r) return `It could not be recovered (${r.error}).`;
   if (!r.kept) return 'Nothing in it could be recovered.';
+  const inPlace = !!fromRecord && shelf.records.some((x) => x.id === (replaces || fromRecord));
   const lost = [
     r.damaged ? `${r.damaged} damaged change${r.damaged === 1 ? ' was' : 's were'} ${keep === 'readable' ? 'set aside for repair' : 'left out'}` : '',
     r.after ? `${r.after} later change${r.after === 1 ? ' was' : 's were'} left out to go back to before the damage` : '',
     short.includes('cave_ops') ? 'the file could not be read as a whole and was pieced together from what its pages still hold, so changes may be missing' : '',
     r.snapshotLost ? 'its oldest changes could not be read' : '',
   ].filter(Boolean);
-  const said = `This is a recovered copy of ${name}: ${r.kept} change${r.kept === 1 ? '' : 's'} could be kept${lost.length ? `; ${lost.join(', ')}` : ', and nothing was found missing'}. It is a new cave; the damaged one is still there, untouched. Look it over before you rely on it.`;
+  const said = `This is a repaired copy of ${name}: ${r.kept} change${r.kept === 1 ? '' : 's'} could be kept${lost.length ? `; ${lost.join(', ')}` : ', and nothing was found missing'}. ${inPlace ? 'The damaged original is kept as a backup on its card in the Cave Shelf.' : 'It is a new cave; the damaged file is untouched.'}`;
   const problem = openImage({ image: r.image, carry: null, note: said });
   if (problem) return `What was recovered could not be opened (${problem}).`;
   const fromRoom = engine.roomId();
-  if (fromRoom) {
+  if (fromRoom && keep === 'last-good') {
     const own = 'cave_' + Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
     engine.setRoomId(own);
   }
-  // its own name too, so the two cards on the shelf can be told apart
-  const called = /\(recovered\)$/.test(name) ? name : `${name} (recovered)`;
+  // a cave recovered from a file alone is a new cave beside whatever the file was: its name says so
+  const called = inPlace || /\(recovered\)$/.test(name) ? name : `${name} (recovered)`;
   engine.setCaveName(called);
   shelf.currentId = '';
   landed(called);
   changed();
   // where it came from: the damaged cave's other copies, and its room's history, may hold what this one lacks
-  recoveredFrom({ id: fromRecord, room: fromRoom, was: { pieced: short.length > 0, kept: r.kept, damaged: r.damaged, missing: r.missing } });
-  if (!(await storeOpenCave())) return shelf.problem || 'The recovered cave opened but this browser would not keep it. Save a copy now.';
-  // The damaged changes are set aside with it. What can be found for them without asking is found now and waits in the
-  // Repair window, which opens when there is anything to work on; nothing is put into the cave unasked.
+  recoveredFrom({ id: fromRecord, room: fromRoom, was: { pieced: short.length > 0, kept: r.kept, damaged: r.damaged, missing: r.missing, ...(keep === 'last-good' ? { wentBack: r.after } : {}), ...(fromEarlier ? { fromEarlier: true } : {}) } });
+  if (!(await storeOpenCave())) return shelf.problem || 'The repaired cave opened but this browser would not keep it. Save a copy now.';
+  // What can be found exactly for the damaged and missing changes is found and put back now, without asking.
+  shelf.notice = ''; // the Repair window says it, with what happens next
   if (keep === 'readable') {
-    await tryTheSureWays();
-    openRepair(false); // what was just tried is said in the window
+    shelf.open = false;
+    openRepair(false); // it says "Repairing…" while the copies and the journal are read
+    await repairWhatIsSure();
   }
+  if (inPlace) {
+    const temp = shelf.currentId;
+    if (await takePlaceOf(replaces || fromRecord, temp, replaces ? fromRecord : '')) await storeOpenCave();
+    // (when the swap could not be made, the repaired cave stays a cave of its own beside the damaged one: nothing is lost)
+  }
+  openRepair(false); // says what was done, and what is left
   countPending();
   return null;
 }
@@ -162,7 +188,7 @@ async function landRecovered(damagedImage: string, keep: KeepWhat, name: string,
  * Recovers what can still be read from a damaged cave file and opens it as a new cave. `keep` defaults to everything that
  * still checks out. A sentence when nothing could be recovered, else null.
  */
-export async function recoverFile(bytes: Uint8Array, name: string, keep: KeepWhat = 'readable', fromRecord = ''): Promise<string | null> {
+export async function recoverFile(bytes: Uint8Array, name: string, keep: KeepWhat = 'readable', fromRecord = '', replaces = '', fromEarlier = false): Promise<string | null> {
   let got;
   try {
     got = await salvage(bytes);
@@ -171,7 +197,7 @@ export async function recoverFile(bytes: Uint8Array, name: string, keep: KeepWha
   }
   if (!got) return 'There is no cave file in it to recover.';
   if ('error' in got) return `It could not be read for recovery (${got.error}).`;
-  return landRecovered(got.image, keep, got.name || name, got.short, fromRecord);
+  return landRecovered(got.image, keep, (fromRecord && name) || got.name || name, got.short, fromRecord, replaces, fromEarlier);
 }
 
 /**
@@ -179,7 +205,7 @@ export async function recoverFile(bytes: Uint8Array, name: string, keep: KeepWha
  * (the Cave Shelf draws it). The newest kept copy that can be read at all is used. A sentence when no plan can be made.
  */
 export async function damagePlanOf(id: string): Promise<DamagePlanData | string> {
-  for (const earlier of [0, 1, 2] as const) {
+  for (const earlier of ['newest', ...COPIES] as const) {
     const bytes = await keptBytes(id, earlier);
     if (!bytes) continue;
     try {
@@ -195,21 +221,22 @@ export async function damagePlanOf(id: string): Promise<DamagePlanData | string>
 }
 
 /**
- * Recovers a damaged cave kept on the shelf and opens the result as a new cave; the damaged one stays on the shelf as it
- * is. `last-good` goes back to the cave as it was just before the first damaged or missing change; `readable` keeps every
- * change that still checks out. The newest kept copy is tried first, then the earlier ones. A sentence when nothing could
- * be recovered, else null.
+ * Repairs a damaged cave kept on the shelf: the repaired cave takes its place and the damaged original is kept under it
+ * as a backup. `last-good` goes back to the cave as it was just before the first damaged or missing change; `readable`
+ * keeps every change that still checks out. The newest kept copy is tried first, then the earlier ones. `replaces` is the
+ * repaired cave a `last-good` one replaces (then `id` is its backup). A sentence when nothing could be recovered, else null.
  */
-export async function recoverKept(id: string, keep: KeepWhat): Promise<string | null> {
+export async function recoverKept(id: string, keep: KeepWhat, replaces = ''): Promise<string | null> {
   const rec = shelf.records.find((x) => x.id === id);
   if (!rec) return 'That cave is not on this shelf any more.';
   await flush(); // what is open is kept before it is replaced
   if (!confirmDiscard()) return null;
   let why = 'This browser keeps no copy of it.';
-  for (const earlier of [0, 1, 2] as const) {
+  for (const earlier of ['newest', ...COPIES] as const) {
     const bytes = await keptBytes(id, earlier);
     if (!bytes) continue;
-    const failed = await recoverFile(bytes, rec.name, keep, id);
+    // (an earlier copy, when nothing at all could be read from the newest save: the summary says so)
+    const failed = await recoverFile(bytes, rec.name, keep, id, replaces, earlier !== 'newest' && !replaces);
     if (failed === null) return null;
     why = failed;
   }
@@ -217,21 +244,18 @@ export async function recoverKept(id: string, keep: KeepWhat): Promise<string | 
 }
 
 /**
- * The other thing to keep, chosen in the Repair window: instead of every change that still reads, only the cave as it
- * was just before the first damaged or missing change. The cave on screen (the recovered copy Repair made) is replaced by
- * that one and taken off the shelf; the damaged cave it came from stays as it is. A sentence when it could not, else null.
+ * The other thing to keep, chosen in the Repair window's details: instead of every change that still reads, only the cave
+ * as it was just before the first damaged or missing change. The repaired cave on screen is replaced, in its place, by
+ * that one; the damaged original stays its backup. A sentence when it could not, else null.
  */
 export async function goBackToBeforeTheDamage(): Promise<string | null> {
   const copy = shelf.records.find((r) => r.id === shelf.currentId);
   const from = copy?.recoveredFrom?.id;
-  if (!copy || !from || !shelf.records.some((r) => r.id === from)) return 'The damaged cave this was recovered from is not on the shelf any more.';
+  if (!copy || !from || !shelf.records.some((r) => r.id === from)) return 'The damaged original this was repaired from is not kept any more.';
   closeRepair();
   engine.repairClear();
   markSaved(); // nothing of the copy being replaced is asked about
-  const failed = await recoverKept(from, 'last-good');
-  if (failed !== null) return failed;
-  await forgetCave(copy.id);
-  return null;
+  return recoverKept(from, 'last-good', copy.id);
 }
 
 /** Loads the cave file from its folder, and gives back the scan pages inside it. A sentence when it could not. */
@@ -385,12 +409,85 @@ export async function openEarlierCopy(roomId: string, keep: number): Promise<str
   return null;
 }
 
+/** The notes the practice cave carries, each written and saved in turn (the Handbook lists them, to type one again). */
+export const PRACTICE_NOTES = ['Tight squeeze here', 'Good air, dry floor', 'Water rising in spring', 'Bolt needs replacing'];
+
+/** The seed a recording or a developer asks for (the Handbook's clips must show the same damage every time), or a fresh one. */
+function damageSeed(): number {
+  const asked = CAPTURE || import.meta.env.DEV ? (window as unknown as { __damageSeed?: number }).__damageSeed : undefined;
+  return typeof asked === 'number' ? asked : Math.floor(Math.random() * 0xffffffff);
+}
+
+/**
+ * The practice cave for Repair. Builds a cave (the sample's survey, with a note written on four stations, saved after
+ * each), damages its file the way a real failure would (`damageLikeARealFailure`: at random, differently every time), and
+ * puts it on the shelf **without opening it**, where it shows as damaged. The copy kept before (from just before the last
+ * note was written) is left whole, as an earlier save usually is: Repair finds there what that copy had, and what was
+ * written after it is for the person to decide.
+ *
+ * An earlier practice cave still damaged on the shelf is replaced. A sentence when it could not, else null.
+ */
+async function makeDamagedSample(json: string, name: string): Promise<string | null> {
+  const r = engine.openDemo(json);
+  if (r.startsWith('error')) return r.replace(/^error: /, '');
+  // the cave that was open is gone from the engine: nothing built here may be saved into its record
+  releaseCave();
+  shelf.currentId = '';
+  shelf.sample = '';
+  markSaved();
+  try {
+    const rows = engine.stationRows(false);
+    if (rows.length < 12) return 'The sample has too few stations to practise on.';
+    const at = [rows[4], rows[Math.floor(rows.length / 2)], rows[rows.length - 3], rows[rows.length - 8]];
+    const id = crypto.randomUUID();
+    const saved = async (): Promise<Uint8Array> => {
+      const image = engine.fileImage(id, name, `cavecad-rs ${engine.version()}`);
+      if (image.startsWith('error:')) throw new Error(image.replace(/^error: /, ''));
+      return databaseOf(await pack({ name, image })).slice();
+    };
+    let earlier: Uint8Array | null = null;
+    for (let i = 0; i < at.length; i++) {
+      const set = engine.setStationTeamNote(at[i].id, PRACTICE_NOTES[i]);
+      if (set !== 'ok') return set.replace(/^error: /, '');
+      if (i === 2) earlier = await saved(); // the copy kept before: it has the first three notes
+    }
+    const whole = await saved();
+    const summary = engine.shelfSummary();
+    if (!earlier) return 'The practice cave could not be made.';
+    for (const old of shelf.records.filter((x) => x.name === name && x.damage && !x.backupOf)) await forgetCave(old.id);
+    // Damage that happens to land where it changes nothing (unused space on a page) teaches nothing: try again with the
+    // next draw until the file check finds the cave damaged.
+    const random = randomFrom(damageSeed());
+    let kept = '';
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const hurt = whole.slice();
+      const did = damageLikeARealFailure(hurt, random);
+      if (kept) await forgetCave(kept);
+      kept = await keepCopies(name, summary, [caveFileOf(earlier), caveFileOf(hurt)]);
+      if (await checkKept(kept)) {
+        engine.log('info', 'file', `Damaged Cave Test: ${did}, in the part of the file written last.`);
+        break;
+      }
+    }
+    shelf.select = kept;
+    return null;
+  } catch (e) {
+    return `The practice cave could not be made (${e instanceof Error ? e.message : String(e)}).`;
+  } finally {
+    // the cave it was built in is not the practice cave (that one is on the shelf, damaged): nothing stays on screen
+    markSaved();
+    await closeOpenCave();
+    shelf.open = true;
+  }
+}
+
 /** Opens one of the sample caves. Nothing is kept until it is changed: the first change makes it the person's own copy on the shelf. */
 export async function openSample(id: string): Promise<string | null> {
   await flush();
   if (!confirmDiscard()) return null;
   const d = DEMOS.find((x) => x.id === id);
   if (!d) return 'No such sample.';
+  if (d.id === DAMAGED_SAMPLE) return makeDamagedSample(d.json, d.title);
   const r = engine.openDemo(d.json);
   if (r.startsWith('error')) return r.replace(/^error: /, '');
   shelf.currentId = '';

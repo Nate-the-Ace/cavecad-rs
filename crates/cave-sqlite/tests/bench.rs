@@ -462,3 +462,141 @@ fn only_a_text_or_a_number_can_be_typed_again() {
         Some(12.5)
     );
 }
+
+#[test]
+fn the_bench_says_whether_a_change_was_damaged_or_missing_and_shows_garbage_readably() {
+    let (image, _, _) = saved_six_times();
+    let store = MemoryOpStore::new();
+    block_on(recover(&damaged(&image), &store, Keep::Readable, &ctx())).unwrap();
+    let (doc, _) = block_on(load_report(&store, ActorId(2))).unwrap();
+    let mut bench = Bench::new();
+    let s = block_on(bench.section(&store, &doc)).unwrap();
+    assert_eq!(
+        (s.steps[0].changes[0].lost, s.steps[0].changes[1].lost),
+        ("", "damaged"),
+        "a sound change, and one whose content no longer matched"
+    );
+    // the copy gives back the damaged label and the two rows the file had lost altogether
+    block_on(bench.from_copy(&store, &earlier_copy(&image), "a copy")).unwrap();
+    let s = block_on(bench.section(&store, &doc)).unwrap();
+    let third = &s.steps[0].changes[1];
+    assert_eq!(
+        (third.state, third.lost, third.how),
+        ("staged", "damaged", Some(How::Copy)),
+        "restored from a copy, it is still a change that was damaged"
+    );
+    assert_eq!(
+        (third.value.as_str(), third.proposed.as_deref()),
+        ("STATION-X", Some("STATION-2"))
+    );
+    assert!(
+        s.steps[1].changes.iter().all(|c| c.lost == "missing"),
+        "the fourth save was not in the file at all"
+    );
+
+    // bytes that are not text, and control characters, are one dot per run
+    let garbage =
+        MemoryOpStore::from_image(&image.replace("STATION-2", "ST\\u0001\\u0002\\ufffd\\ufffdN-2"))
+            .unwrap();
+    let store = MemoryOpStore::new();
+    block_on(recover(&garbage, &store, Keep::Readable, &ctx())).unwrap();
+    let (doc, _) = block_on(load_report(&store, ActorId(2))).unwrap();
+    let s = block_on(Bench::new().section(&store, &doc)).unwrap();
+    assert_eq!(s.steps[0].changes[1].value, "ST·N-2");
+}
+
+#[test]
+fn changes_a_copy_gives_back_are_no_longer_counted_as_missing() {
+    let (image, _, _) = saved_six_times();
+    for which in ["memory", "sqlite"] {
+        let m = MemoryOpStore::new();
+        let f = CaveFile::memory("x").unwrap();
+        let run = |copy: &MemoryOpStore| -> (u64, u64) {
+            // (the same steps on either store)
+            macro_rules! go {
+                ($store:expr) => {{
+                    block_on(recover(&damaged(&image), $store, Keep::Readable, &ctx())).unwrap();
+                    let (mut doc, _) = block_on(load_report($store, ActorId(2))).unwrap();
+                    let mut bench = Bench::new();
+                    let before = block_on(bench.section($store, &doc)).unwrap().missing;
+                    block_on(bench.from_copy($store, copy, "a copy")).unwrap();
+                    block_on(bench.put_back($store, &mut doc, &ctx())).unwrap();
+                    (
+                        before,
+                        block_on(bench.section($store, &doc)).unwrap().missing,
+                    )
+                }};
+            }
+            if which == "memory" { go!(&m) } else { go!(&f) }
+        };
+        // the earlier copy has the two rows the file lost (and one of the two damaged labels)
+        assert_eq!(
+            run(&earlier_copy(&image)),
+            (2, 0),
+            "{which}: both were found, so nothing is missing any more"
+        );
+    }
+}
+
+/// The change journal (apps/web `journal.ts`) keeps the newest changes of a cave as a small image of their own: only
+/// those rows and the edits they belong to. Such an image must give back what a damaged file lost after its last good
+/// copy, the same way a whole copy does.
+#[test]
+fn a_journal_of_the_newest_changes_gives_back_what_no_copy_has() {
+    let (image, stations, states) = saved_six_times();
+    // the file lost its last save altogether (rows 11 and 12), which was made after the copy kept before
+    let mut v: serde_json::Value = serde_json::from_str(&image).unwrap();
+    v["ops"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|r| r[0].as_u64().unwrap() <= 10);
+    let hurt = MemoryOpStore::from_image(&v.to_string()).unwrap();
+    // the journal: the last two saves only, with their edits, and none of the file's other tables
+    let mut j: serde_json::Value = serde_json::from_str(&image).unwrap();
+    j["ops"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|r| r[0].as_u64().unwrap() > 8);
+    let edits: Vec<String> = j["ops"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| format!("{}:{}", r[1].as_str().unwrap(), r[3].as_str().unwrap()))
+        .collect();
+    j["txns"].as_array_mut().unwrap().retain(|t| {
+        edits.contains(&format!(
+            "{}:{}",
+            t[0].as_str().unwrap(),
+            t[1].as_str().unwrap()
+        ))
+    });
+    j["checkpoints"] = serde_json::json!([]);
+    j["quarantine"] = serde_json::json!([]);
+    j["snapshot"] = serde_json::Value::Null;
+    let journal = MemoryOpStore::from_image(&j.to_string()).unwrap();
+
+    let store = MemoryOpStore::new();
+    block_on(recover(&hurt, &store, Keep::Readable, &ctx())).unwrap();
+    let (mut doc, _) = block_on(load_report(&store, ActorId(2))).unwrap();
+    assert_eq!(
+        labels(&doc, &stations)[5],
+        "(none)",
+        "the last save is gone"
+    );
+    let mut bench = Bench::new();
+    assert_eq!(
+        block_on(bench.from_copy(&store, &earlier_copy(&image), "the copy kept before")).unwrap(),
+        0,
+        "the copy is older than what was lost"
+    );
+    assert_eq!(
+        block_on(bench.from_copy(&store, &journal, "the change journal")).unwrap(),
+        2,
+        "the journal has it"
+    );
+    block_on(bench.put_back(&store, &mut doc, &ctx())).unwrap();
+    assert_eq!(labels(&doc, &stations), labels(&states[5], &stations));
+    assert!(block_on(verify(&store)).unwrap().ok());
+    let s = block_on(bench.section(&store, &doc)).unwrap();
+    assert_eq!((s.open, s.missing), (0, 0), "nothing is left to repair");
+}

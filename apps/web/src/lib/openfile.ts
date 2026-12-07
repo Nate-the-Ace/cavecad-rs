@@ -40,7 +40,7 @@ export function openImage(file: { image: string; carry: Uint8Array | null; note?
   if (r.readOnly) engine.log('warn', 'file', fileLockedWhy(serial));
   // every cave file is checked as it opens, wherever it came from (the shelf, a folder, a picked file)
   const check = checkSentence(file.image);
-  const found = [file.note ?? '', check ? `${check} It opened as far as it could be read. To get a sound copy, pick it in the Cave Shelf and use Recover.` : ''].filter(Boolean).join(' ');
+  const found = [file.note ?? '', check ? `${check} It opened as far as it could be read. To get a sound copy, pick it in the Cave Shelf and press Repair.` : ''].filter(Boolean).join(' ');
   if (found) engine.log('warn', 'file', found);
   fileCheck.hear(found);
   return null;

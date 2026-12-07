@@ -483,8 +483,9 @@ fn the_file_at_rest_is_compressed_and_opens_back_to_the_same_cave() {
         block_on(save_document(&f, &doc, &ctx())).unwrap();
         let bare = f.to_bytes().unwrap();
         let packed = f.to_file_bytes().unwrap();
+        // (the self-repair trailer adds about a sixth to the compressed file: still well under half the database)
         assert!(
-            packed.len() * 3 < bare.len(),
+            packed.len() * 5 < bare.len() * 2,
             "{name}: {} bytes packed, {} bare",
             packed.len(),
             bare.len()
@@ -516,12 +517,20 @@ fn the_file_at_rest_is_compressed_and_opens_back_to_the_same_cave() {
     }
     // damage is refused with a reason, not a crash
     let f = new_file();
-    let mut packed = f.to_file_bytes().unwrap();
-    let n = packed.len();
-    packed.truncate(n - 10);
+    let whole = f.to_file_bytes().unwrap();
+    let mut packed = whole.clone();
+    packed.truncate(40); // cut inside the compressed database
     assert!(matches!(
         CaveFile::from_bytes(&packed),
         Err(OplogError::Decode(_))
     ));
+    // the end of the file is its self-repair trailer: losing some of that loses nothing of the cave
+    let mut tail = whole.clone();
+    tail.truncate(whole.len() - 10);
+    assert!(CaveFile::from_bytes(&tail).is_ok());
+    // and a lost sector in the compressed database is rebuilt as the file opens
+    let mut hurt = whole.clone();
+    hurt[20..60].fill(0);
+    assert!(CaveFile::from_bytes(&hurt).is_ok());
     std::fs::remove_dir_all(&dir).unwrap();
 }

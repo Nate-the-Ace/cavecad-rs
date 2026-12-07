@@ -302,6 +302,35 @@ Notes:
   fsync, rename" on desktop (the desktop `files.rs` already does temp + rename; add fsync).
 - `PRAGMA trusted_schema=OFF` and `PRAGMA ignore_check_constraints=OFF` are set explicitly on open.
 
+### D7. Damage at rest: self-repair, earlier copies, the change journal (added 2026-12-07)
+
+A cave file can be damaged where it lies: a failing disk, a write cut short, a browser's storage gone bad. Three nets, each
+independent of the others, and one rule for all of them: **only what a hash proves is put back; nothing sound is lost,
+nothing is invented.**
+
+1. **The file mends itself** (`crates/cave-shield`, wired in `cave_oplog::container`). After the compressed container comes
+   a trailer: the file cut into blocks (512 bytes up to 4 MiB, 4096 beyond), a CRC-32 per block, and for every group of up
+   to 64 blocks, 8 recovery blocks (Reed-Solomon over GF(256), a Cauchy matrix). Neighbouring blocks are in different
+   groups, so a burst is shared out. A group rebuilds up to 8 damaged blocks; the CRC table and the footer are written
+   twice. The trailer is found from the end of the file and the container's bytes are unchanged, so the container version
+   stays 1 and a reader from before it reads the file as ever (a raw deflate stream ends where it says). Cost: about a
+   sixth more bytes. `unpack` mends as it reads; `heal` gives the whole file to write back, which the shelf does. A stored
+   (uncompressed) container and a bare database get no trailer. Not covered: a file cut short (its footer is gone) and
+   bytes inserted or removed.
+2. **Earlier copies** (the shelf, `storage-guard.ts` `replacedCopy`). Beside the newest save: the copy from the last
+   10-minute generation and the one before it, yesterday's, last week's and last month's. A save that replaces one that
+   does not read whole, or whose changes do not check out, **never moves it down**: the good copies stay, and the damaged
+   save is set aside (`hurt`) for Repair to read. A cave at rest is checked again every week.
+3. **The change journal** (`lib/journal.ts`, store `journal`). At every save the changes it added are also written as a
+   small image of their own (those rows, their edits, the cave's settings), in another record and another transaction; the
+   newest 2000 changes are kept. It holds what was made after the newest good copy. Repair reads it as it reads a copy, and
+   a cave that has to open from an earlier copy has the journal's changes merged in as it opens.
+
+Repair's order is unchanged (another copy, the hash search, then the person); the journal and the long copies are more
+places for "another copy". `crates/cave-sqlite/tests/fuzz.rs` (`repair_fuzz`) damages caves at random on both stores and
+holds the rule above; `cave-shield` has its own random-damage test (what is rebuilt is what was written, or it says it
+cannot).
+
 ## 3a. LiDAR from CaveCAD Capture (attachments, like images)
 
 Owner (2026-12-01): LiDAR attaches to stations the way image attachments do, and Capture's details are to be worked out from

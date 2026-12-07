@@ -2797,6 +2797,26 @@ pub fn oplog_unpack(bytes: &[u8]) -> Result<Vec<u8>, JsError> {
         .map_err(|e| JsError::new(&e.to_string()))
 }
 
+/// What a cave file's self-repair trailer says about it (`cave_oplog::container::health`): `unguarded` (it has none),
+/// `sound`, `mended:<blocks rebuilt>` (it reads whole; write it again with `oplog_heal`) or `beyond:<blocks damaged>`.
+#[wasm_bindgen]
+pub fn oplog_health(bytes: &[u8]) -> String {
+    use cave_oplog::container::Health;
+    match cave_oplog::container::health(bytes) {
+        Health::Unguarded => "unguarded".into(),
+        Health::Sound => "sound".into(),
+        Health::Mended(n) => format!("mended:{n}"),
+        Health::Beyond(n) => format!("beyond:{n}"),
+    }
+}
+
+/// The cave file whole again, to write back in its place, when its self-repair trailer rebuilt damaged parts (or was
+/// itself damaged). Empty when there is nothing to do or nothing that can be done.
+#[wasm_bindgen]
+pub fn oplog_heal(bytes: &[u8]) -> Vec<u8> {
+    cave_oplog::container::heal(bytes).unwrap_or_default()
+}
+
 /// Says who is editing, for the cave file's history: the person's backend id (a UUID; a guest keeps theirs), whether they
 /// are a `member` or a `guest`, the name to show, the name a guest typed (kept for when the guest is invited), the member
 /// account id once there is one, the device's label, and the guest id this device used before signing in.
@@ -4018,9 +4038,18 @@ mod oplog_door_tests {
         assert_eq!(oplog_format_version(), 2);
         assert!(oplog_schema().contains("cave_ops"));
         let mut db = b"SQLite format 3\0".to_vec();
-        db.extend(std::iter::repeat_n(7u8, 10_000));
+        db.extend(std::iter::repeat_n(7u8, 100_000));
         let packed = oplog_pack(&db);
         assert!(packed.len() < db.len() / 4);
+        assert_eq!(oplog_health(&packed), "sound");
+        assert!(oplog_heal(&packed).is_empty(), "a sound file needs no healing");
+        // a damaged file reads whole, says so, and heals to the file as first written
+        let mut hurt = packed.clone();
+        hurt[40..80].fill(0);
+        assert!(oplog_health(&hurt).starts_with("mended:"));
+        assert_eq!(oplog_heal(&hurt), packed);
+        assert_eq!(oplog_unpack(&hurt).ok(), Some(db.clone()));
+        assert_eq!(oplog_health(&db), "unguarded");
         assert_eq!(oplog_unpack(&packed).ok(), Some(db));
     }
 
