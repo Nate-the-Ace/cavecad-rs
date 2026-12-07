@@ -18,6 +18,7 @@ import { PANELS, activePanelId, resetLayout, togglePanel } from './workspace.sve
 import { account } from './account.svelte';
 import { capabilitiesFor, panelAllowed } from './capabilities';
 import { pending, stopWaiting, wait } from './pending.svelte';
+import { cancelPlacement } from './placing';
 import { planJoin } from './join-apply';
 import { frozenBySelection } from './freeze-apply';
 
@@ -165,6 +166,7 @@ export const canRun = (fn: string): boolean => fn === 'edit.repeat' || fn in RUN
 /** Runs a shortcut: its options are set, then its function starts. Answers '' when it ran, else why not. */
 export function runShortcut(s: Shortcut): string {
   if (s.fn === 'edit.repeat') return lastRun ? runShortcut(lastRun) : 'Nothing has been run yet.';
+  cancelPlacement(); // a vertex still following the pointer from a grip's menu is dropped: the new command takes over
   // a function that acts on a selection, started with nothing it can act on: it waits for its objects
   const need = NEEDS[s.fn];
   if (need && !need.ready()) {

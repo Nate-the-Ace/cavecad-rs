@@ -101,6 +101,11 @@
     if (pending.shortcut && (cave.tool || cave.version !== pending.version || copyOp.on)) stopWaiting();
   });
 
+  // a tool picked while a vertex from a grip's menu is still following the pointer drops that vertex too
+  $effect(() => {
+    if (cave.tool) cancelPlacement();
+  });
+
   /** True while typing belongs to something else: a field, or a window over the app. */
   function elsewhere(e: KeyboardEvent): boolean {
     const t = e.target as HTMLElement | null;
