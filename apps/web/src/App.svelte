@@ -31,7 +31,7 @@
   import { copyNudgeDue, outsideCopyNeeded } from './lib/storage-guard';
   import { cave, setUnits, unsaved } from './lib/cave.svelte';
   import { guardUnload, saveCave } from './lib/files';
-  import { saveBeforeClose } from './lib/desktop';
+  import { saveBeforeClose, isDesktop } from './lib/desktop';
   import { installDiagnostics } from './lib/diagnostics';
   import { listenForHardwareKeys } from './lib/hardware-keys.svelte';
   import CaveShelf from './components/CaveShelf.svelte';
@@ -400,8 +400,13 @@
   {/if}
   {#if !stopped && copyNudge}
     <div class="banner trouble mend" role="status">
-      <p title="Everything CaveCAD keeps of this cave is in this browser's storage. A copy saved as a file is what brings the cave back if that storage is cleared or this computer is lost.">
-        {copyNudge === 'never' ? 'This cave is kept only in this browser. If the browser’s data is cleared, the cave is gone.' : 'This cave has changed since you last saved a copy outside this browser.'}
+      <!-- (the desktop app is not a browser: it says "this computer" and "the app's data") -->
+      <p title={isDesktop() ? "Everything CaveCAD keeps of this cave is in the app's own storage on this computer. A copy saved as a file is what brings the cave back if that storage is cleared or this computer is lost." : "Everything CaveCAD keeps of this cave is in this browser's storage. A copy saved as a file is what brings the cave back if that storage is cleared or this computer is lost."}>
+        {#if isDesktop()}
+          {copyNudge === 'never' ? 'This cave is kept only on this computer. If the app’s data is cleared or this computer is lost, the cave is gone.' : 'This cave has changed since you last saved a copy outside the app.'}
+        {:else}
+          {copyNudge === 'never' ? 'This cave is kept only in this browser. If the browser’s data is cleared, the cave is gone.' : 'This cave has changed since you last saved a copy outside this browser.'}
+        {/if}
         <button onclick={() => void saveCopyNow()}>Save a copy…</button>
         <button onclick={notNow}>Not now</button>
         {#if copyProblem}<span class="err">{copyProblem}</span>{/if}

@@ -129,6 +129,21 @@ export function noRoomForThisCave(): void {
   roomless = cave.opened;
 }
 
+/**
+ * The sample on screen was changed and is now the person's own copy on the shelf: it is a cave of theirs like any
+ * other, so it gets a room. For a member that starts now (it used to wait until the cave was closed and opened again,
+ * and until then it was kept only on this device although they were signed in); for anyone else it starts if they
+ * sign in while it is still open.
+ */
+export function sampleIsNowOwn(): void {
+  if (!cave.hasCave || cave.opened !== roomless) return;
+  roomless = -1;
+  const member = memberNow();
+  if (!member) return;
+  lastKey = `${cave.opened}|${member}`; // (what the watcher in `startRooms` would work out: it is not asked again for this)
+  void openRoom(member);
+}
+
 /** Starts syncing the cave now open, for this member. */
 async function openRoom(member: string): Promise<void> {
   closeRoom();

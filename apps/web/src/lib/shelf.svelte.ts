@@ -882,7 +882,11 @@ async function storeNow(source: string, serial: number): Promise<boolean> {
   }
   shelf.problem = '';
   // a changed sample is now the person's own copy on the shelf; the sample itself stays as it was
-  if (sample && !existing) engine.log('info', 'file', `Your changes to the sample are kept as your own copy: ${rec.name}`);
+  if (sample && !existing) {
+    engine.log('info', 'file', `Your changes to the sample are kept as your own copy: ${rec.name}`);
+    // their own cave now: a member's goes to the server like any other (lib/room.svelte.ts; loaded this way because it reads this file)
+    void import('./room.svelte').then((m) => m.sampleIsNowOwn()).catch(() => {});
+  }
   shelf.sample = '';
   shelf.currentId = rec.id;
   shelf.storedAt = rec.updated;
