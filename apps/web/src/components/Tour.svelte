@@ -9,6 +9,7 @@
   import { placeClear, progressPct, textOf } from '../lib/tour';
   import { cave } from '../lib/cave.svelte';
   import { complete, ensurePanel, ensureTabShowing, find, runSetup } from '../lib/tour-ui';
+  import { repair } from '../lib/repair.svelte';
 
   const PW = 310;
   const step = $derived(tour.active ? tour.steps[tour.i] : undefined);
@@ -56,7 +57,9 @@
       ring = null;
       if (s.setup) {
         floating = false;
-        if (Date.now() - triedAt > 1000) {
+        // (not while the Repair window is up: it has taken the screen, and a step that wants the Caves window open
+        // would put that window back behind it. The step's setup runs again when Repair is closed.)
+        if (!repair.open && Date.now() - triedAt > 1000) {
           triedAt = Date.now();
           runSetup(s.setup);
         }
