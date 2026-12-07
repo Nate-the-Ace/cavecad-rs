@@ -35,4 +35,9 @@ test('saved layouts follow the member, and an older copy never wins', () => {
   putPref(db, owner, 'dock', { grid: {} }, T, T);
   assert.deepEqual(getPref(db, owner, 'settings')?.value, { 'cavecad.units': 'imperial' });
   assert.throws(() => putPref(db, owner, 'layouts', 'x'.repeat(300 * 1024), T, T), /too-big/);
+  // aliases and keyboard shortcuts are kept on their own, so a change to another setting never replaces them
+  putPref(db, owner, 'aliases', { v: 1, mine: [{ id: 'u.1', fn: 'draw.line', alias: 'W', keys: '', options: { type: 'wall' } }], removed: [] }, T + 50, T + 50);
+  putPref(db, owner, 'settings', { 'cavecad.units': 'metric' }, T + 60, T + 60);
+  assert.equal((getPref(db, owner, 'aliases')?.value as { mine: unknown[] }).mine.length, 1, 'a newer settings copy leaves the aliases as they were');
+  assert.throws(() => putPref(db, owner, 'aliases', 'x'.repeat(70 * 1024), T, T), /too-big/);
 });

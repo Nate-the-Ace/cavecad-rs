@@ -100,3 +100,4 @@ LidarStationLabel LidarShot Text
 LidarCapturedAt LidarShot Number
 LidarDevice LidarShot Text
 LidarPose LidarShot Map
+FeatureStraight Feature Text

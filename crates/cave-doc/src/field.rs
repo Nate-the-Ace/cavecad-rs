@@ -256,6 +256,10 @@ pub enum Field {
     /// How this one line is drawn, when it differs from its type's own look: `linetype;scale;density` (see `cave-draw`).
     /// Empty means the type's look.
     FeatureStyle,
+    /// Which stretches of the stroke are straight instead of curved: one character per fit point, `1` when the stretch
+    /// that leaves that point (to the next, or from the last back to the first on a loop) is straight, `0` when it is
+    /// part of the smooth curve. Empty, or of another length than the points, means every stretch is curved.
+    FeatureStraight,
     /// Free-form tags.
     FeatureTags,
     /// Which symbol from the palette.
@@ -403,7 +407,7 @@ impl Field {
             FeatureFlip => (K::Feature, V::Flag),
             FeatureText | FeatureNote => (K::Feature, V::Text),
             FeatureAnchored => (K::Feature, V::Anchored),
-            FeatureStyle => (K::Feature, V::Text),
+            FeatureStyle | FeatureStraight => (K::Feature, V::Text),
             FeatureTags => (K::Feature, V::Map),
             SymbolName => (K::Symbol, V::Text),
             SymbolAt => (K::Symbol, V::Point),

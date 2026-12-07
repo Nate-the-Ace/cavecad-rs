@@ -37,7 +37,7 @@ export function sceneThings(lines: SnapLine[], stations: { id: string; label: st
       continue;
     }
     if (l.points.length < 2) continue;
-    out.push({ id: l.id, kind: 'line', frame, geom: { type: 'spline', pts: l.points.map((p) => [p[0], p[1]] as [number, number]), closed: !!l.closed }, label: l.kind });
+    out.push({ id: l.id, kind: 'line', frame, geom: { type: 'spline', pts: l.points.map((p) => [p[0], p[1]] as [number, number]), closed: !!l.closed, straight: (l as { straight?: string }).straight ?? '' }, label: l.kind });
   }
   for (const s of stations) out.push({ id: s.id, kind: 'station', frame: plan(s.at[2]), geom: { type: 'point', at: [s.at[0], s.at[1], s.at[2]] }, label: s.label });
   return out;

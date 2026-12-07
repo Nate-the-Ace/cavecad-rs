@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { drawGrips } from '../lib/grips';
+  import { paneGripHover } from '../lib/grip-menu.svelte';
   // One view of the sketchpad (plan, profile or cross section) as a dockable panel. It is the app's own way of
   // drawing, pointed at the survey: the ribbon's Draw tab picks the tool (`cave.tool`), its options tab sets curve
   // detail, close, finger and pressure (`option()`), its Edit tab changes a selected line, `PanelUndo` is the
@@ -325,7 +327,7 @@ import { planFrame } from '../lib/snap-types';
     const look = looks();
     const to = (u: number, v: number): [number, number] => toScreen([u, v]);
     drawStrokes(g, editor.display(), to, look, 1, cave.selected, stations.map((s) => s.p));
-    drawHandles(g, editor.handles(), c.accent, c.panel);
+    drawGrips(g, editor.grips(), c.accent, c.panel, editor.hot);
     if (pickupAt && cave.tool && !live) {
       g.strokeStyle = c.accent; // the end of an open line the next stroke would carry on from
       g.lineWidth = 2;
@@ -548,6 +550,7 @@ import { planFrame } from '../lib/snap-types';
       schedule(); // the markers follow the pointer
     }
     if (editor.move(e.clientX - r.left, e.clientY - r.top)) return;
+    paneGripHover('sketch', editor, e, r); // resting on a grip of the selected line opens its menu
     if (!live && !panning && cave.tool && !isEraseTool(cave.tool)) showPickup(e.clientX - r.left, e.clientY - r.top);
     if (live) {
       const samples = e.getCoalescedEvents?.() ?? [];

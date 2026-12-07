@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { drawGrips } from '../lib/grips';
+  import { paneGripHover } from '../lib/grip-menu.svelte';
   import { phone } from '../lib/phone.svelte';
   import { CAPTURE } from '../lib/capture-build';
   // Cross Section: the passage cut across at a station, drawn from the walls measured there (the
@@ -35,7 +37,7 @@ import { planFrame } from '../lib/snap-types';
   import { openNewText, openTextEdit } from '../lib/text-edit.svelte';
   import { openContextMenu } from '../lib/context-menu.svelte';
   import { lineItems, offerLineStack, viewItems } from '../lib/context-items';
-  import { cave, changed, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, filter, wireFilter, haloFade, haloReach, toolStyle } from '../lib/cave.svelte';
+  import { cave, changed, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, filter, wireFilter, haloFade, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
   import { drawScan } from '../lib/scan-draw';
   import { cleanScan, cleaned, givePoint, have, placedOutline, scanImage, scans, scansUnder, waitingForPoint } from '../lib/scans.svelte';
   import { piecePath, scanRefId } from '../lib/scan-ref';
@@ -81,10 +83,15 @@ import { planFrame } from '../lib/snap-types';
       message = r === 'ok' ? '' : r;
       changed();
     },
-    select: (id, additive) => (additive ? toggleSelected(id) : selectIds(id ? [id] : [])),
+    select: (id, additive) => (additive ? toggleSelected(id) : cave.gathering ? gatherSelected(id) : selectIds(id ? [id] : [])),
     append: () => phone.on && !cave.tool,
-    commit: (id, pts, widths) => {
-      const r = engine.editLine(id, pts, widths, cave.adjusted);
+    commit: (id, pts, widths, straight) => {
+      const r = engine.commitLine(id, pts, widths, cave.adjusted, straight);
+      message = r === 'ok' ? '' : r;
+      changed();
+    },
+    setStraight: (id, straight) => {
+      const r = engine.setLineStraight(id, straight);
       message = r === 'ok' ? '' : r;
       changed();
     },
@@ -95,7 +102,7 @@ import { planFrame } from '../lib/snap-types';
     redraw: () => schedule(),
     snap: (x, y, id) => psnap.pick(x, y, id)?.p ?? null,
     paperPx: () => (scale * drawing.scale) / 1000,
-    ornament: (l) => ornamentFor(l.kind ?? '', l.id ?? '', smooth(l.points, null, 10, !!l.closed).pts, !!l.closed, [[0, 0]] as [number, number][]).lines,
+    ornament: (l) => ornamentFor(l.kind ?? '', l.id ?? '', smooth(l.points, null, 10, !!l.closed, (l as { straight?: string }).straight).pts, !!l.closed, [[0, 0]] as [number, number][]).lines,
     hidden: (kind) => !!kind && filter.hiddenTypes.includes(kind),
   });
 
@@ -291,7 +298,7 @@ import { planFrame } from '../lib/snap-types';
       const drawn: HaloLine[] = editor
         .display()
         .filter((k) => k.kind === 'wall' && k.points.length >= 2)
-        .map((k) => ({ pts: smooth(k.points as [number, number][], null, 8, k.closed).pts.map((p) => toScreen(p[0], p[1])), closed: k.closed }));
+        .map((k) => ({ pts: smooth(k.points as [number, number][], null, 8, k.closed, k.straight).pts.map((p) => toScreen(p[0], p[1])), closed: k.closed }));
       const lines = drawn.length ? drawn : s.outline.length >= 3 ? [{ pts: s.outline.map((p) => toScreen(p[0], p[1])), closed: true }] : [];
       if (lines.length) drawHalo(g, width, height, lines, { reach: Math.min(Math.max(haloReach() * 0.3 * scale, 14), 300), fade: haloFade(), tint: c.accent, ink: c.muted, toWorld, toScreen });
     }
@@ -374,7 +381,7 @@ import { planFrame } from '../lib/snap-types';
     // what has been sketched
     const look = looks();
     drawStrokes(g, editor.display(), toScreen, look, 1, new Set(selectedIds()), [[0, 0]]);
-    drawHandles(g, editor.handles(), c.accent, c.panel);
+    drawGrips(g, editor.grips(), c.accent, c.panel, editor.hot);
     if (pasteOp.on && pasteOp.view === 'section' && cursorW) {
       paintCopy(g, null, toScreen(cursorW[0], cursorW[1]), pasteGhost('section', cursorW), (tg, lines) => drawStrokes(tg, lines.map((l) => ({ ...l, points: l.points as [number, number][] })), toScreen, look, 1, '', [[0, 0]]), true);
     }
@@ -649,6 +656,7 @@ import { planFrame } from '../lib/snap-types';
       schedule(); // the markers follow the pointer
     }
     if (editor.move(e.clientX - r.left, e.clientY - r.top)) return;
+    paneGripHover('section', editor, e, r); // resting on a grip of the selected line opens its menu
     if (!live && !panning && cave.tool && !isEraseTool(cave.tool)) showPickup(e.clientX - r.left, e.clientY - r.top);
     if (live) {
       if (isStampKind(cave.tool)) {

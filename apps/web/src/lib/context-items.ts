@@ -3,7 +3,7 @@
 // the actions are the ones the ribbon and the keyboard already have, so the menu is a shortcut, not a second way of working.
 
 import { cyclingOn, offerStack, setCycling, type Candidate } from './cycle.svelte';
-import { cave, changed, focusStation, selectIds, selectedIds, setPick } from './cave.svelte';
+import { cave, changed, focusStation, selectIds, selectedIds, setPick, lastGathered } from './cave.svelte';
 import { engine, type Scope } from './engine';
 import { type MenuEntry, shortcut } from './context-menu.svelte';
 import { copySelection, deleteSelection, pasteFromMenu, startCopy } from './view-clip.svelte';
@@ -119,9 +119,12 @@ export function lineCandidate(id: string, kind: string, text: string | undefined
  * cycling list. `lines` is what the view draws, to name each one.
  */
 export function offerLineStack(x: number, y: number, ids: string[], lines: { id: string; kind?: string; text?: string }[], extra: Candidate[] = []) {
+  // While a command waits for its objects (Join, Freeze, ...) a click adds to what is gathered, so a row swaps the line
+  // the click added for another one under it and keeps the rest; otherwise a row is the selection, as always.
+  const gathered = cave.gathering ? selectedIds().filter((id) => id !== lastGathered()) : null;
   const rows = ids.map((id) => {
     const k = lines.find((l) => l.id === id);
-    return lineCandidate(id, k?.kind ?? '', k?.text, () => (setPick('', ''), selectIds([id])));
+    return lineCandidate(id, k?.kind ?? '', k?.text, () => (gathered ? selectIds([...gathered.filter((g) => g !== id), id]) : (setPick('', ''), selectIds([id]))));
   });
   offerStack(x, y, [...rows, ...extra]);
 }

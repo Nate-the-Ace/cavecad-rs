@@ -386,7 +386,9 @@ pub(crate) fn acquirable(
                 );
             }
         }
-        Geometry::Spline { pts, closed: false } if pts.len() >= 2 && flat.uv.len() >= 2 => {
+        Geometry::Spline {
+            pts, closed: false, ..
+        } if pts.len() >= 2 && flat.uv.len() >= 2 => {
             let m = flat.uv.len();
             if near(flat.uv[0]) {
                 out.extend(end_of(flat.uv[0], flat.uv[1]));

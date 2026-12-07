@@ -7,11 +7,14 @@ import { isFillKind } from './fills.ts';
 import { hitsLabelNote, hitsStamp, isStampKind, leaderLook, stampEditSpot, withLabelSpots } from './symbols.ts';
 import { arrowAt, attachOf, nearestVertex, resolveLeaders, withArrow, withoutArrow } from './leader-edit.ts';
 import { withAttach } from './line-style-text.ts';
+import { gripAt, gripItems, gripsOf, startAction, type Grip, type GripAction } from './grips.ts';
+import { setPlacement } from './placing.ts';
+import { straightFlags, straightText } from './spline.ts';
 
 /** How near, in pixels, a point is to a line (a symbol counts as its whole body). */
-function reach(l: { points: Pt[]; closed?: boolean; kind?: string; text?: string; style?: string }, toScreen: (p: Pt) => Pt, x: number, y: number, paperPx?: number, ornament?: OrnamentOf): number {
+function reach(l: { points: Pt[]; closed?: boolean; kind?: string; text?: string; style?: string; straight?: string }, toScreen: (p: Pt) => Pt, x: number, y: number, paperPx?: number, ornament?: OrnamentOf): number {
   if (isStampKind(l.kind) && l.points.length >= 2) return hitsStamp(l.kind ?? '', l.text, toScreen(l.points[0]), toScreen(l.points[1]), x, y, 4, leaderLook(l.style, paperPx), l.points.slice(2).map(toScreen)) ? 0 : Infinity;
-  let d = distanceToCurve(l.points.map(toScreen), x, y, !!l.closed);
+  let d = distanceToCurve(l.points.map(toScreen), x, y, !!l.closed, l.straight);
   // a shaped line (ledge ticks, pit hachures, flowstone, slope, ...) is picked by any part of its marks, not only by the line itself
   if (ornament && d > 2) for (const line of ornament(l) ?? []) d = Math.min(d, distanceToPolyline(line.map(toScreen), x, y));
   return d;
@@ -25,7 +28,7 @@ export type OrnamentOf = (l: { points: Pt[]; closed?: boolean; kind?: string; id
  * inside, so the hatch of a fill can be clicked as well as its outline, while a click on a wall or symbol that lies over a
  * fill still gets the wall or symbol. Returns the index, or -1.
  */
-export function topLineAt<T extends { points: Pt[]; closed?: boolean; kind?: string; text?: string; style?: string }>(lines: T[], toScreen: (p: Pt) => Pt, x: number, y: number, reachPx: number, paperPx?: number, ornament?: OrnamentOf): number {
+export function topLineAt<T extends { points: Pt[]; closed?: boolean; kind?: string; text?: string; style?: string; straight?: string }>(lines: T[], toScreen: (p: Pt) => Pt, x: number, y: number, reachPx: number, paperPx?: number, ornament?: OrnamentOf): number {
   return linesAt(lines, toScreen, x, y, reachPx, paperPx, ornament)[0] ?? -1;
 }
 
@@ -33,10 +36,10 @@ export function topLineAt<T extends { points: Pt[]; closed?: boolean; kind?: str
  * Every line at a point, topmost first (the stack selection cycling lists): lines, symbols and area edges within reach in
  * drawing order from the top, then the areas the point is inside. The first is what `topLineAt` picks. Indices into `lines`.
  */
-export function linesAt<T extends { points: Pt[]; closed?: boolean; kind?: string; text?: string; style?: string }>(lines: T[], toScreen: (p: Pt) => Pt, x: number, y: number, reachPx: number, paperPx?: number, ornament?: OrnamentOf): number[] {
+export function linesAt<T extends { points: Pt[]; closed?: boolean; kind?: string; text?: string; style?: string; straight?: string }>(lines: T[], toScreen: (p: Pt) => Pt, x: number, y: number, reachPx: number, paperPx?: number, ornament?: OrnamentOf): number[] {
   const out: number[] = [];
   for (let i = lines.length - 1; i >= 0; i--) if (reach(lines[i], toScreen, x, y, paperPx, ornament) <= reachPx) out.push(i);
-  for (let i = lines.length - 1; i >= 0; i--) if (!out.includes(i) && isFillKind(lines[i].kind) && lines[i].points.length >= 3 && insideCurve(lines[i].points.map(toScreen), x, y)) out.push(i);
+  for (let i = lines.length - 1; i >= 0; i--) if (!out.includes(i) && isFillKind(lines[i].kind) && lines[i].points.length >= 3 && insideCurve(lines[i].points.map(toScreen), x, y, lines[i].straight)) out.push(i);
   return out;
 }
 
@@ -52,6 +55,8 @@ export interface EditableLine {
   text?: string;
   /** How this one line differs from its type's look (and a leader's arrow, line, frame and size). */
   style?: string;
+  /** Which stretches are straight instead of curved: one 0 or 1 per point (1: the stretch leaving that point), or none. */
+  straight?: string;
 }
 
 export interface Hooks<T extends EditableLine> {
@@ -66,8 +71,10 @@ export interface Hooks<T extends EditableLine> {
   append?: () => boolean;
   /** Every selected line, when more than one can be (`selected` then gives a line only while it is the only one). */
   ids?: () => string[];
-  /** Saves new fit points for a line (one undoable edit). */
-  commit: (id: string, points: Pt[], widths: number[] | null) => void;
+  /** Saves new fit points for a line and, when `straight` is given, which of its stretches are straight (one undoable edit). */
+  commit: (id: string, points: Pt[], widths: number[] | null, straight?: string) => void;
+  /** Saves which stretches of a line are straight, its points as they are (one undoable edit). A view without it offers no Make straight. */
+  setStraight?: (id: string, straight: string) => void;
   /** Deletes a line (one undoable edit). */
   remove: (id: string) => void;
   redraw: () => void;
@@ -92,6 +99,8 @@ export interface Hooks<T extends EditableLine> {
 /** How close, in pixels, a press must be to a line to select it, and to a fit point to pick it up. */
 const FINE_LINE_REACH = 7;
 const FINE_HANDLE_REACH = 10;
+/** How far, in pixels, a press on a midpoint bar must move before it adds a vertex (less is a click, which adds nothing). */
+const BAR_DRAG_PX = 4;
 /** How close, in pixels, a dragged arrow tip must come to another thing's point to fasten to it. */
 const FINE_SNAP_REACH = 10;
 
@@ -105,7 +114,9 @@ const snapReach = (): number => scaled(FINE_SNAP_REACH);
 
 export class LineEditor<T extends EditableLine = EditableLine> {
   /** A fit point being moved: the line, which point, and the line's points as they are right now. */
-  private drag: { id: string; index: number; points: Pt[]; widths: number[] | null; stamp: boolean; leader: boolean } | null = null;
+  private drag: { id: string; index: number; points: Pt[]; widths: number[] | null; stamp: boolean; leader: boolean; placing?: boolean; straight?: string; bar?: { x: number; y: number } } | null = null;
+  /** The grip of the selected line the pointer is on (drawn filled), or null. */
+  hot: Grip | null = null;
 
   private readonly h: Hooks<T>;
   /** The lines under the last plain press that selected, topmost first (what selection cycling offers). */
@@ -140,13 +151,60 @@ export class LineEditor<T extends EditableLine = EditableLine> {
   /** The lines to draw: the one being dragged shows its live points. */
   display(): T[] {
     const d = this.drag;
-    return this.shown().map((l) => (d && l.id === d.id ? { ...l, points: d.points, widths: d.widths } : l));
+    return this.shown().map((l) => (d && l.id === d.id ? { ...l, points: d.points, widths: d.widths, straight: d.straight !== undefined ? d.straight : l.straight } : l));
   }
 
   /** Screen positions of the selected line's fit points (empty when nothing is selected here). */
   handles(): Pt[] {
     const l = this.display().find((k) => k.id === this.h.selected());
     return l ? l.points.map(this.h.toScreen) : [];
+  }
+
+  /** The selected line's grips on screen (lib/grips.ts): a square on each fit point and a bar on each stretch between. None while several lines are selected. */
+  grips(): Grip[] {
+    if ((this.h.ids?.().length ?? 1) > 1) return [];
+    const l = this.selectedLine();
+    return l ? gripsOf(l.points.map(this.h.toScreen), !!l.closed, isStampKind(l.kind), l.straight) : [];
+  }
+
+  /** True while a point placed from a grip's menu is following the pointer, waiting for the click that puts it down. */
+  get placing(): boolean {
+    return !!this.drag?.placing;
+  }
+
+  /**
+   * The pointer rests at screen (`x`, `y`) with nothing pressed: the grip there and its menu, or null. Also remembers
+   * the grip so it is drawn filled. A symbol, a text or a note has no menu (its points are its own handles).
+   */
+  hover(x: number, y: number): { grip: Grip; key: string; items: GripAction[] } | null {
+    // nothing selected (the usual case as the pointer moves): no list of lines is built at all
+    const l = this.drag || !this.h.selected() ? undefined : this.selectedLine();
+    const grip = l && !isStampKind(l.kind) ? gripAt(this.grips(), x, y, handleReach()) : null;
+    const changed = (grip?.kind ?? '') !== (this.hot?.kind ?? '') || (grip?.index ?? -1) !== (this.hot?.index ?? -1);
+    this.hot = grip;
+    if (changed) this.h.redraw();
+    return grip && l ? { grip, key: `${l.id}:${grip.kind}:${grip.index}`, items: gripItems(grip, l.points.length, !!l.closed).filter((i) => this.h.setStraight || (i.id !== 'straighten' && i.id !== 'curve')) } : null;
+  }
+
+  /**
+   * Does what a grip's menu item says, with the pointer at screen (`x`, `y`). Remove is saved at once; the others
+   * leave a point following the pointer until the next press puts it down (Escape drops it, saving nothing).
+   */
+  act(action: string, grip: Grip, x: number, y: number): void {
+    const l = this.selectedLine();
+    if (!l || isStampKind(l.kind)) return;
+    const r = startAction(action, grip, { points: l.points, widths: l.widths, straight: l.straight }, !!l.closed, this.h.toWorld(x, y));
+    this.hot = null;
+    const straight = this.h.setStraight ? (r.fit.straight ?? '') : undefined;
+    if (r.follow < 0) {
+      // done at once: only the flags changed (Make straight, Make curved), or a vertex went (Remove)
+      if (r.fit.points.length === l.points.length) straight !== undefined && this.h.setStraight?.(l.id, straight);
+      else this.h.commit(l.id, r.fit.points, r.fit.widths, straight);
+    } else {
+      this.drag = { id: l.id, index: r.follow, points: r.fit.points, widths: r.fit.widths, stamp: false, leader: false, placing: true, straight };
+      setPlacement(() => this.cancel()); // Escape drops it from anywhere (lib/placing.ts)
+    }
+    this.h.redraw();
   }
 
   private selectedLine(): T | undefined {
@@ -181,6 +239,13 @@ export class LineEditor<T extends EditableLine = EditableLine> {
     this.pressed = [];
     this.tapPending = null;
     this.dragFrom = null;
+    if (this.drag?.placing) {
+      // the click that puts down a point placed from a grip's menu: it is saved when the button lifts
+      this.drag.placing = false;
+      setPlacement(null);
+      this.move(x, y);
+      return true;
+    }
     const append = !additive && !!this.h.append?.();
     const sel = additive || (append && (this.h.ids?.().length ?? 0) > 1) ? undefined : this.selectedLine();
     const op = sel?.kind === 'callout' ? this.h.arrowOp?.(sel.id) : '';
@@ -199,6 +264,18 @@ export class LineEditor<T extends EditableLine = EditableLine> {
         this.drag = { id: sel.id, index: i, points: sel.points.map((p) => [...p] as Pt), widths: sel.widths ? [...sel.widths] : null, stamp: isStampKind(sel.kind), leader: sel.kind === 'callout' };
         this.dragFrom = { id: sel.id, x, y };
         return true;
+      }
+      // a press on a midpoint bar puts a new vertex there and picks it up
+      // (not on a touch screen, where a tap on a selected line takes it out of the selection: Add vertex is in the grip's menu)
+      const bar = isStampKind(sel.kind) || append || coarse() ? null : gripAt(this.grips(), x, y, handleReach());
+      if (bar && bar.kind === 'mid') {
+        const r = startAction('add', bar, { points: sel.points, widths: sel.widths, straight: sel.straight }, !!sel.closed, this.h.toWorld(x, y));
+        if (r.follow >= 0) {
+          this.drag = { id: sel.id, index: r.follow, points: r.fit.points, widths: r.fit.widths, stamp: false, leader: false, straight: this.h.setStraight ? (r.fit.straight ?? '') : undefined, bar: { x, y } };
+          this.hot = null;
+          this.h.redraw();
+          return true;
+        }
       }
     }
     // a symbol's label note is picked up where it sits, selected or not
@@ -251,6 +328,7 @@ export class LineEditor<T extends EditableLine = EditableLine> {
 
   /** Lets go of a picked-up fit point without saving (a second finger arrived: it was a gesture). */
   cancel(): void {
+    if (this.drag?.placing) setPlacement(null);
     this.drag = null;
     this.h.redraw();
   }
@@ -264,6 +342,8 @@ export class LineEditor<T extends EditableLine = EditableLine> {
   /** Moves the picked-up fit point; returns true while one is being moved. */
   move(x: number, y: number): boolean {
     if (!this.drag) return false;
+    // a vertex pulled out of a midpoint bar only counts once the pointer has really moved
+    if (this.drag.bar && Math.hypot(x - this.drag.bar.x, y - this.drag.bar.y) > BAR_DRAG_PX) this.drag.bar = undefined;
     const to = this.h.toWorld(x, y);
     if (this.drag.stamp && this.drag.index === 0 && !this.drag.leader) {
       // A symbol's insertion point carries the whole symbol, its size and turn handle with it.
@@ -282,9 +362,15 @@ export class LineEditor<T extends EditableLine = EditableLine> {
   release(): boolean {
     const d = this.drag;
     if (!d) return false;
+    if (d.placing) return false; // still following the pointer from a grip's menu: only the press that places it ends that
     this.drag = null;
+    if (d.bar) {
+      // a click on a midpoint bar with no drag: nothing is added, nothing is saved
+      this.h.redraw();
+      return true;
+    }
     if (d.leader && this.h.commitLeader) this.saveLeader(d.id, d.points, this.selectedLine()?.style);
-    else this.h.commit(d.id, d.points, d.widths);
+    else this.h.commit(d.id, d.points, d.widths, d.straight);
     return true;
   }
 
@@ -293,13 +379,16 @@ export class LineEditor<T extends EditableLine = EditableLine> {
     const sel = this.selectedLine();
     if (!sel) return false;
     const screen = sel.points.map(this.h.toScreen);
-    if (distanceToCurve(screen, x, y, !!sel.closed) > lineReach() + 3) return false;
+    if (distanceToCurve(screen, x, y, !!sel.closed, sel.straight) > lineReach() + 3) return false;
     const { index, at } = insertionAt(screen, x, y, !!sel.closed);
     const points = [...sel.points];
     points.splice(index, 0, this.h.toWorld(at[0], at[1]));
     const widths = sel.widths ? [...sel.widths] : null;
     if (widths) widths.splice(index, 0, (widths[index - 1] + widths[index % widths.length]) / 2);
-    this.h.commit(sel.id, points, widths);
+    // straight stretches go with the points: the stretch the new point lands on becomes two of what it was
+    const flags = straightFlags(sel.straight, sel.points.length);
+    if (flags.length) flags.splice(index, 0, flags[index - 1]);
+    this.h.commit(sel.id, points, widths, flags.length && this.h.setStraight ? straightText(flags) : undefined);
     return true;
   }
 
@@ -332,6 +421,10 @@ export class LineEditor<T extends EditableLine = EditableLine> {
 
   /** Delete or Backspace removes the selected line; Escape lets go of it. Returns true if the key was used. */
   key(e: KeyboardEvent): boolean {
+    if (e.key === 'Escape' && this.drag?.placing) {
+      this.cancel(); // a point being placed from a grip's menu is dropped; the line stays selected
+      return true;
+    }
     const ids = this.h.ids ? this.h.ids() : this.h.selected() ? [this.h.selected()] : [];
     if (!ids.length) return false;
     if (e.key === 'Delete' || e.key === 'Backspace') {

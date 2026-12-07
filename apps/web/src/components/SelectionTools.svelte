@@ -4,7 +4,7 @@
   // Done sit in the tab's Command group.) Each is one undoable edit in the view the line was drawn in.
   import { openPatternFor, patternFor } from '../lib/pattern-focus.svelte';
   import { onMount } from 'svelte';
-  import { Spline, FlipHorizontal2, ArrowUpDown } from '@lucide/svelte';
+  import { Spline, FlipHorizontal2, ArrowUpDown, Merge } from '@lucide/svelte';
   import { cave, changed, option, requestRefit, selectedIds } from '../lib/cave.svelte';
   import { engine, loadEngine, type TypeStyle } from '../lib/engine';
   import { isStampKind, isSymbolKind } from '../lib/symbols';
@@ -14,6 +14,8 @@
   import { copyOp } from '../lib/view-clip.svelte';
   import { applyStationSwap, stationSwaps, stationSwapTitle } from '../lib/station-swap';
   import { isShapedKind } from '../lib/shaped';
+  import { applyJoin, planJoin } from '../lib/join-apply';
+  import { joinTitle } from '../lib/join';
   import { ALIGN_LABELS, ARROW_LABELS, FONT_LABELS, FRAME_LABELS, LINETYPE_LABELS, PATTERN_PREFIX, SHAPE_LABELS, liveStyle, parseStyle, styleText, withFlag, type LineStyle } from '../lib/line-style.svelte';
 
   // Which part of the selection's settings this group of the tab shows (the ribbon folds a part at a time, not all of it at once).
@@ -60,6 +62,14 @@
     return stationSwaps(ids, cave.adjusted);
   });
   const mapLines = $derived(infos.some((i) => i.view === 'map'));
+  /** Join (lib/join.ts): what it would make of the selected lines that meet end to end. */
+  const joins = $derived.by(() => {
+    void cave.version;
+    return multi ? planJoin(ids).flatMap((p) => p.result.made) : [];
+  });
+  function join() {
+    message = applyJoin(ids);
+  }
   /** Re-attaches the selected Map lines to the other level's stations (one undo step in the Map). Pressed again, a crossing line goes back. */
   function stationSwap() {
     message = applyStationSwap(swaps, cave.adjusted);
@@ -221,6 +231,10 @@
     <div class="curve">
       <span class="tip many">{ids.length} items of different kinds are selected.</span>
       <button class="small" onclick={resetStyle} title="Back to what each one's type gives it">Reset style</button>
+      <button class="tool" data-join disabled={!joins.length} title={joinTitle(ids.length, joins)} onclick={join}>
+        <Merge size={22} strokeWidth={1.6} />
+        <span>Join</span>
+      </button>
       {#if message}<span class="msg" role="status">{message}</span>{/if}
     </div>
     {/if}
@@ -295,6 +309,12 @@
       <button class="tool" disabled={!swaps.length} title={stationSwapTitle(!!swaps.length)} onclick={stationSwap}>
         <ArrowUpDown size={22} strokeWidth={1.6} />
         <span>Station swap</span>
+      </button>
+    {/if}
+    {#if multi && !isSymbol && !isFill}
+      <button class="tool" data-join disabled={!joins.length} title={joinTitle(ids.length, joins)} onclick={join}>
+        <Merge size={22} strokeWidth={1.6} />
+        <span>Join</span>
       </button>
     {/if}
     {#if message}<span class="msg" role="status">{message}</span>{/if}

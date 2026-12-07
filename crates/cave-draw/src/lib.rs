@@ -275,7 +275,63 @@ pub fn edit_stroke(
         anchored.closed = closed && pts.len() >= 3;
         (Field::FeatureAnchored, Value::Anchored(Some(anchored)))
     };
-    Ok(vec![Action::Set { id, field, value }])
+    let mut actions = vec![Action::Set { id, field, value }];
+    // Straight stretches are told off by point: flags that no longer fit the points (a point was added or taken out
+    // by something that does not know them: the eraser, Trim, Join, a refit) are cleared, never left to land on other
+    // stretches. An edit that keeps them sets them again after this, in the same edit (`set_stroke_straight`).
+    let kept = doc
+        .entity(id)
+        .map(|e| e.text(Field::FeatureStraight))
+        .unwrap_or_default();
+    if !kept.is_empty() && kept.len() != pts.len() {
+        actions.push(Action::Set {
+            id,
+            field: Field::FeatureStraight,
+            value: Value::Text(String::new()),
+        });
+    }
+    Ok(actions)
+}
+
+/// Actions that say which stretches of a stroke are straight instead of curved: `flags` is one `0` or `1` per fit
+/// point (`1`: the stretch leaving that point is straight). No `1` at all is stored as empty (all curved). Nothing
+/// when it is already so.
+pub fn set_stroke_straight(doc: &Document, id: Id, flags: &str) -> Result<Vec<Action>, DrawError> {
+    drawn_in(doc, id).ok_or(DrawError::NoStations)?;
+    if flags.len() > 100_000 || !flags.bytes().all(|b| b == b'0' || b == b'1') {
+        return Err(DrawError::BadStyle);
+    }
+    let flags = if flags.contains('1') { flags } else { "" };
+    if doc
+        .entity(id)
+        .map(|e| e.text(Field::FeatureStraight))
+        .unwrap_or_default()
+        == flags
+    {
+        return Ok(Vec::new());
+    }
+    Ok(vec![Action::Set {
+        id,
+        field: Field::FeatureStraight,
+        value: Value::Text(flags.into()),
+    }])
+}
+
+/// Adds which stretches are straight (see `set_stroke_straight`) to a new stroke's actions, so the stroke and its
+/// straight stretches are one edit (a pasted copy keeps them). Flags that do not fit the stroke's `points`, or mark
+/// nothing, add nothing.
+pub fn with_straight(mut actions: Vec<Action>, id: Id, flags: &str, points: usize) -> Vec<Action> {
+    if cave_geom::spline::straight_flags(flags, points)
+        .iter()
+        .any(|&f| f)
+    {
+        actions.push(Action::Set {
+            id,
+            field: Field::FeatureStraight,
+            value: Value::Text(flags.into()),
+        });
+    }
+    actions
 }
 
 /// Actions that re-anchor a map stroke at its current shape (`points`, plan metres) with its
@@ -968,6 +1024,84 @@ mod tests {
 
     fn stroke() -> Vec<[f64; 2]> {
         vec![[0.0, 0.0], [1.0, 0.5], [2.0, 0.0]]
+    }
+
+    #[test]
+    fn straight_stretches_are_set_kept_and_cleared_when_they_no_longer_fit() {
+        let (mut doc, frames, _) = cave();
+        let (id, actions) = map_line(
+            &doc,
+            &mut SeqIds::new(700),
+            "wall",
+            &stroke(),
+            None,
+            &frames,
+        )
+        .unwrap();
+        doc.edit(actions).unwrap();
+        let straight = |doc: &Document| doc.entity(id).unwrap().text(Field::FeatureStraight);
+        assert_eq!(straight(&doc), "");
+        // set: the first stretch straight
+        doc.edit(set_stroke_straight(&doc, id, "100").unwrap())
+            .unwrap();
+        assert_eq!(straight(&doc), "100");
+        // the same again is no edit at all
+        assert!(set_stroke_straight(&doc, id, "100").unwrap().is_empty());
+        // only 0 and 1
+        assert_eq!(
+            set_stroke_straight(&doc, id, "1x0"),
+            Err(DrawError::BadStyle)
+        );
+        // moving points keeps them (same number of points)
+        let moved = vec![[0.0, 0.0], [1.0, 0.8], [2.0, 0.0]];
+        doc.edit(edit_stroke(&doc, id, &moved, None, &frames).unwrap())
+            .unwrap();
+        assert_eq!(straight(&doc), "100");
+        // an edit that changes how many points there are clears them in the same edit ...
+        let longer = vec![[0.0, 0.0], [0.5, 0.2], [1.0, 0.8], [2.0, 0.0]];
+        doc.edit(edit_stroke(&doc, id, &longer, None, &frames).unwrap())
+            .unwrap();
+        assert_eq!(
+            straight(&doc),
+            "",
+            "flags that no longer fit never land on other stretches"
+        );
+        // ... unless the edit sets them again after it (what adding a vertex from a grip does)
+        doc.edit(set_stroke_straight(&doc, id, "1000").unwrap())
+            .unwrap();
+        let mut both = edit_stroke(&doc, id, &stroke(), None, &frames).unwrap();
+        both.push(Action::Set {
+            id,
+            field: Field::FeatureStraight,
+            value: Value::Text("010".into()),
+        });
+        doc.edit(both).unwrap();
+        assert_eq!(straight(&doc), "010");
+        // a new stroke can be made with its straight stretches (a pasted copy), but only flags that fit it
+        let (copy, made) = map_line(
+            &doc,
+            &mut SeqIds::new(800),
+            "wall",
+            &stroke(),
+            None,
+            &frames,
+        )
+        .unwrap();
+        assert_eq!(with_straight(made.clone(), copy, "01", 3).len(), made.len());
+        assert_eq!(
+            with_straight(made.clone(), copy, "000", 3).len(),
+            made.len()
+        );
+        doc.edit(with_straight(made, copy, "010", 3)).unwrap();
+        assert_eq!(
+            doc.entity(copy).unwrap().text(Field::FeatureStraight),
+            "010"
+        );
+        // all curved is stored as nothing
+        doc.edit(set_stroke_straight(&doc, id, "000").unwrap())
+            .unwrap();
+        assert_eq!(straight(&doc), "");
+        assert!(validate(&doc).is_empty());
     }
 
     #[test]

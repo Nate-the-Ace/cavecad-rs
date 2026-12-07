@@ -15,7 +15,7 @@ export interface SnapFrame {
 
 export type SnapGeometry =
   | { type: 'polyline'; pts: [number, number][]; bulges?: number[]; closed?: boolean }
-  | { type: 'spline'; pts: [number, number][]; closed?: boolean }
+  | { type: 'spline'; pts: [number, number][]; closed?: boolean; straight?: string }
   | { type: 'circle'; center: [number, number]; radius: number }
   | { type: 'arc'; center: [number, number]; radius: number; start: number; sweep: number }
   | { type: 'point'; at: V3 };

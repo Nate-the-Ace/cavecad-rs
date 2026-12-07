@@ -92,12 +92,17 @@ impl<'a> Flat<'a> {
                     src.push((pts.len() - 2, 1.0));
                 }
             }
-            Geometry::Spline { pts, closed: c } => {
+            Geometry::Spline {
+                pts,
+                closed: c,
+                straight,
+            } => {
                 if pts.len() < 2 {
                     return None;
                 }
                 closed = *c && pts.len() > 2;
-                let samples = spline::smooth(pts, closed, SPLINE_PER);
+                let flags = spline::straight_flags(straight, pts.len());
+                let samples = spline::smooth_mixed(pts, closed, SPLINE_PER, &flags);
                 let spans = if pts.len() < 3 { 1 } else { SPLINE_PER };
                 for (i, s) in samples.iter().enumerate() {
                     uv.push(*s);

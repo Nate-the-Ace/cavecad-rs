@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mapCommands } from '../lib/map-commands';
   import { looks } from '../lib/ink';
   import { onMount, untrack } from 'svelte';
   import { LocateFixed, ChevronDown, Home, Maximize, Box, Square, Eye, Library, Lock, LockOpen } from '@lucide/svelte';
@@ -25,7 +26,7 @@
   import { captureRooms, captureShots, captureWalls, linkCaptureShots } from '../lib/capture-shots.svelte';
   import { roomAt } from '../lib/capture-pure';
   import type { PickKind } from '../lib/cave.svelte';
-  import { cave, changed, filter, haloFade, haloReach, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, addPick, dropPick, setShowSections, setShown, wireFilter, toolStyle } from '../lib/cave.svelte';
+  import { gatherSelected, cave, changed, filter, haloFade, haloReach, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, addPick, dropPick, setShowSections, setShown, wireFilter, toolStyle } from '../lib/cave.svelte';
   import { tolerancePx } from '../lib/commands';
   import { CUBE_SIZES, ViewCube, cubePx } from '../lib/viewport/view-cube';
   import { onTheme } from '../lib/theme';
@@ -385,6 +386,7 @@
       showMenu = false;
       return;
     }
+    if (e.key === 'Escape' && view?.cancelPlacing()) return; // a point being placed from a grip's menu is dropped
     // Object snap: F3 switches it, Tab moves to the next thing in reach, Escape drops what a pick built up (track points, acquired points).
     if (e.key === 'F3') {
       e.preventDefault();
@@ -451,6 +453,8 @@
 
   // A plain click on a station picks it for the Cross Section panel (a drag orbits, as always).
   let down: { x: number; y: number } | null = null;
+  /** What was selected when the press began (before it added anything): what the selection cycling list builds on. */
+  let pressBase: { lines: string[]; picks: { kind: PickKind; id: string }[] } = { lines: [], picks: [] };
   function onDown(e: PointerEvent) {
     showMenu = false; // a press on the map closes the Show menu
     cubeMenu = false;
@@ -505,10 +509,51 @@
       closeCycle();
       return;
     }
+    if (!phone.on) {
+      // The desktop: a click adds the topmost thing to the selection (Shift takes out), and when several things are
+      // stacked under it the selection cycling list opens, as in AutoCAD, to add another of them instead. Each row
+      // puts back what was selected before the click plus that one thing, so trying rows never piles them up.
+      if (e.shiftKey || items.length < 2) {
+        if (!lines.length) top.choose(true); // a drawn line was already selected by the press
+        closeCycle();
+        return;
+      }
+      const base = pressBase;
+      const rows: Candidate[] = items.map((it) => {
+        const cut = it.key.indexOf(':');
+        const kind = it.key.slice(0, cut);
+        const rest = it.key.slice(cut + 1);
+        const line = kind === 'line' ? rest : '';
+        const picked: { kind: PickKind; id: string } | null = kind === 'line' ? null : kind === 'lrud' ? { kind: 'station', id: rest.slice(0, rest.lastIndexOf(':')) } : { kind: kind as PickKind, id: rest };
+        return {
+          key: it.key,
+          label: it.label,
+          detail: it.detail,
+          choose: (final: boolean) => {
+            selectIds(line ? [...base.lines.filter((id) => id !== line), line] : base.lines);
+            const picks = picked ? [...base.picks.filter((p) => !(p.kind === picked.kind && p.id === picked.id)), picked] : base.picks;
+            cave.picks = picks.map((p) => ({ ...p }));
+            cave.pick = picks[0] ? { ...picks[0] } : { kind: '', id: '' };
+            if (picked?.kind !== 'station') return;
+            cave.station = picked.id;
+            // a station chosen on its own opens its Cross Section, as a plain click on one does
+            if (final && picks.length + selectedIds().length === 1) {
+              showPanel('section');
+              engine.log('info', 'section', `cross section at ${it.label.replace(/^Station /, '')}`);
+            }
+          },
+        };
+      });
+      const zs = items.map((it) => it.z).filter(Number.isFinite);
+      if (zs.length && Math.max(...zs) - Math.min(...zs) > 0.5) rows.forEach((r, i) => Number.isFinite(items[i].z) && (r.detail = [r.detail, formatLength(items[i].z, cave.units, 1)].filter(Boolean).join(' · ')));
+      rows[0].choose(false); // the topmost, exactly as a row would select it (the press had added a line already)
+      offerStack(e.clientX, e.clientY, rows);
+      return;
+    }
     if (!lines.length) top.choose(true); // a drawn line was already selected by the press
-    // (a clicked line joins what is picked: nothing is let go)
-    if (lines.length || !phone.on) {
-      closeCycle(); // a click that adds to the selection offers no list to choose from
+    // (a tapped line joins what is picked: nothing is let go)
+    if (lines.length) {
+      closeCycle(); // a tap that adds to the selection offers no list to choose from
       return;
     }
     // when the things under the click are on different levels, each row says how high it is
@@ -653,7 +698,7 @@
   onMount(() => {
     const offSelectAll = registerSelectAll('map', () => selectIds(view?.mapLineIds() ?? []));
     const offClip = registerClipView('map', {
-      lines: () => (view?.ownedMapLines() ?? []).map((k) => ({ id: k.id, kind: k.kind, points: k.points, widths: k.widths, closed: k.closed, text: k.text, style: k.style })),
+      lines: () => (view?.ownedMapLines() ?? []).map((k) => ({ id: k.id, kind: k.kind, points: k.points, widths: k.widths, closed: k.closed, text: k.text, style: k.style, straight: k.straight })),
       target: () => '',
       cursor: () => view?.lastPlanPoint() ?? null,
       centre: () => view?.centreXY() ?? null,
@@ -671,6 +716,7 @@
       if (how === 'add') selectIds([...selectedIds(), id]);
       else if (how === 'remove') selectIds(selectedIds().filter((i) => i !== id));
       else if (how && id) toggleSelected(id);
+      else if (cave.gathering) gatherSelected(id);
       else selectIds(id ? [id] : []);
     };
     v.onLineMenu = (x, y, id, similar, editWords) => {
@@ -701,8 +747,13 @@
       if (r !== 'ok') engine.log('warn', 'draw', r);
       changed();
     };
-    v.onLineEdited = (id, points, widths) => {
-      const r = engine.editLine(id, points, widths, cave.adjusted);
+    v.onLineEdited = (id, points, widths, straight) => {
+      const r = engine.commitLine(id, points, widths, cave.adjusted, straight);
+      if (r !== 'ok') engine.log('warn', 'draw', r);
+      changed();
+    };
+    v.onLineStraight = (id, straight) => {
+      const r = engine.setLineStraight(id, straight);
       if (r !== 'ok') engine.log('warn', 'draw', r);
       changed();
     };
@@ -773,6 +824,8 @@
     viewReady = true;
     if (CAPTURE) (window as unknown as { __view: CaveView }).__view = v; // for tests and the Handbook's clips
     setActiveView(v);
+    mapCommands.fit = () => v.fit();
+    mapCommands.look = (dir) => v.snapTo(dir);
 
     const ro = new ResizeObserver(() => v.resize(wrap.clientWidth, wrap.clientHeight));
     ro.observe(wrap);
@@ -802,7 +855,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="vp" role="application" aria-label="Map" bind:this={wrap} bind:clientHeight={vpHeight} tabindex="-1" onkeydown={onKey} onpointerdowncapture={() => markViewUsed('map')}>
+<div class="vp" role="application" aria-label="Map" bind:this={wrap} bind:clientHeight={vpHeight} tabindex="-1" onkeydown={onKey} onpointerdowncapture={() => (markViewUsed('map'), (pressBase = { lines: selectedIds(), picks: cave.picks.map((p) => ({ ...p })) }))}>
   <canvas bind:this={gl} onpointerdown={onDown} onpointerup={onUp}></canvas>
   <canvas bind:this={overlay} class="overlay"></canvas>
   {#if timelineTrips}

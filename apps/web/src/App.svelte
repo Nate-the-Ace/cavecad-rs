@@ -14,6 +14,9 @@
   import Ribbon from './components/Ribbon.svelte';
   import NewCave from './components/NewCave.svelte';
   import SurfaceData from './components/SurfaceData.svelte';
+  import AliasEditor from './components/AliasEditor.svelte';
+  import DynamicInput from './components/DynamicInput.svelte';
+  import GripMenu from './components/GripMenu.svelte';
   import { recomputeLayers, resetEntrancePick, surface, surfaceKey, syncSurface } from './lib/surface.svelte';
   import { initWorkspace, showPanel } from './lib/workspace.svelte';
   import { catalog } from './handbook/bundle';
@@ -380,6 +383,7 @@
   <SnapMenu />
   <NewCave />
   <SurfaceData />
+  {#if !phone.on}<AliasEditor /><DynamicInput /><GripMenu />{/if}<!-- a keyboard's window and typed aliases: the phone layout has neither -->
   {#if !phone.on}<CaveShelf />{/if}<!-- the phone shows it as its Caves tab -->
   <MovedPage bind:open={moved} />
   <ContextMenu />

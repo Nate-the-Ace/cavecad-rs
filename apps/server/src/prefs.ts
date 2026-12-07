@@ -6,7 +6,7 @@ import type { Db } from './db.ts';
 import { readJson, send, sendBadBody } from './http.ts';
 
 /** The settings kept for a member, and the largest value each may be (JSON text). */
-const KEYS: Record<string, number> = { layouts: 256 * 1024, dock: 256 * 1024, settings: 64 * 1024 };
+const KEYS: Record<string, number> = { layouts: 256 * 1024, dock: 256 * 1024, settings: 64 * 1024, aliases: 64 * 1024 };
 
 export type Pref = { value: unknown; updatedAt: number } | null;
 

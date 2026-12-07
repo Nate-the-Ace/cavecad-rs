@@ -66,7 +66,7 @@ export function ornamentFor(kind: string, id: string, curve: [number, number][],
   return o;
 }
 
-export type Sketches = { points: [number, number][]; widths: number[] | null; closed?: boolean; text?: string; style?: string }[];
+export type Sketches = { points: [number, number][]; widths: number[] | null; closed?: boolean; text?: string; style?: string; straight?: string }[];
 
 /** `[minU, minV, maxU, maxV]` around the strokes (zeros when empty). */
 export function sketchBounds(sketches: Sketches): [number, number, number, number] {
@@ -160,11 +160,12 @@ export function drawStrokes(
       k.widths,
       10,
       !!k.closed,
+      k.straight,
     );
     // Ink style: the curve wobbles, swells and tapers as if inked by hand (the picture only)
     if (handInkOn() && !isFillKind(k.kind)) curve = inkCurve(curve.pts, curve.widths, k.id ?? `${k.kind}${k.points[0]}`, (pxPerM * drawing.scale) / 1000, !!k.closed);
     // Shaped lines: ornament is regenerated from the curve (in metres) every time it is drawn.
-    const metres = smooth(k.points, null, 10, !!k.closed).pts;
+    const metres = smooth(k.points, null, 10, !!k.closed, k.straight).pts;
     const orn = ornamentFor(k.kind, k.id ?? '', metres, !!k.closed, survey);
     const trace = (extra: number, color: string, alpha: number, dash: number[]) => {
       g.strokeStyle = color;
@@ -244,7 +245,7 @@ export function drawHandles(g: CanvasRenderingContext2D, pts: [number, number][]
 
 /** The smooth curves of a section's strokes on screen (what is actually drawn). */
 export function glyphCurves(sketches: Sketches, to: (u: number, v: number) => [number, number]): [number, number][][] {
-  return sketches.map((k) => smooth(k.points.map((p) => to(p[0], p[1])), null, 10, !!k.closed).pts);
+  return sketches.map((k) => smooth(k.points.map((p) => to(p[0], p[1])), null, 10, !!k.closed, k.straight).pts);
 }
 
 /**

@@ -136,6 +136,7 @@ pub fn map_lines_3d(doc: &Document, use_adjustment: bool) -> Vec<Sketch3d> {
                 closed: anchored.closed,
                 text: e.text(Field::FeatureText),
                 style: e.text(Field::FeatureStyle),
+                straight: e.text(Field::FeatureStraight),
             });
         }
     }

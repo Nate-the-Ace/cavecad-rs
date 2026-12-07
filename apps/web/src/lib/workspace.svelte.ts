@@ -350,6 +350,11 @@ export function togglePanel(id: string) {
   refreshOpen();
 }
 
+/** The panel in use now (the one last pressed in or brought to the front), or '' before the dock is up. */
+export function activePanelId(): string {
+  return api?.activePanel?.id ?? '';
+}
+
 /** Brings a panel to the front, opening it first if it is closed. */
 export function showPanel(id: string) {
   const fate = requestFate(account.phase, allowed(id));
