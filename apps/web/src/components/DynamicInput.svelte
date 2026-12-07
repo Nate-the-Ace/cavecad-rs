@@ -35,6 +35,9 @@
    */
   const NATIVE = new Map(DEFAULTS.filter((s) => ['d.undo', 'd.redo', 'd.copy', 'd.paste', 'd.selectall', 'd.delete', 'd.snap'].includes(s.id)).map((s) => [s.keys, s.fn]));
 
+  /** The panel-handled functions that are run from here when the keyboard is on no panel (copy, paste and select all are heard by the window itself). */
+  const UNHEARD = new Set(['edit.undo', 'edit.redo', 'edit.delete', 'snap.toggle']);
+
   let typed = $state('');
   let chosen = $state(0);
   let at = $state({ x: 0, y: 0 });
@@ -156,7 +159,10 @@
     const combo = comboOf(e, mac);
     if (combo && (mods || /^F\d+$/.test(combo) || !/^.$/.test(combo.replace(/^Shift\+/, '')))) {
       const s = matchKeys(list, combo);
-      if (s && NATIVE.get(combo) !== s.fn) {
+      // a combination a panel acts on itself is left to it, unless the keyboard is on no panel at all (the page body,
+      // after a click on a menu or a button that has gone): then nothing would hear it, so it runs from here
+      const unheard = e.target === document.body && UNHEARD.has(s?.fn ?? '');
+      if (s && (NATIVE.get(combo) !== s.fn || unheard)) {
         take(e);
         typed = '';
         tell(runShortcut(s));
