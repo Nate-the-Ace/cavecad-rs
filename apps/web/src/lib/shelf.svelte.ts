@@ -53,6 +53,14 @@ export interface ShelfRecord {
   recoveredFrom?: { id: string; room: string; was?: RecoveryReport };
   /** How many damaged changes it still has set aside with nothing put back for them (the Repair window works on these). */
   openRepairs?: number;
+  /** When the cave was first kept here (milliseconds since 1970; absent on records from before this was noted). */
+  keptSince?: number;
+  /**
+   * When a copy of the cave last left the browser: a downloaded file, Save a copy, Back up all caves. Absent: never.
+   * With no project folder and no server, that copy is all that survives the browser's data being cleared
+   * (`outsideCopyNeeded`, storage-guard.ts).
+   */
+  copiedOutAt?: number;
   /**
    * This record is the damaged original of that cave, kept as a backup when Repair put the repaired cave in its place
    * (`takePlaceOf`). It is not listed on the shelf: the repaired cave's card shows it and can remove it.
@@ -790,6 +798,9 @@ async function storeNow(source: string, serial: number): Promise<boolean> {
     roomId,
   };
   if (owner) rec.owner = owner;
+  if (existing?.keptSince) rec.keptSince = existing.keptSince;
+  else if (!existing) rec.keptSince = rec.updated;
+  if (existing?.copiedOutAt) rec.copiedOutAt = existing.copiedOutAt;
   const origin = existing?.recoveredFrom ?? (nextOrigin?.serial === serial ? nextOrigin.from : undefined);
   if (origin) rec.recoveredFrom = origin;
   const openRepairs = engine.repairOpen();
@@ -918,6 +929,23 @@ export async function retryStorage(): Promise<boolean> {
   const ok = await storeOpenCave();
   if (!ok && !shelf.full && !shelf.problem) shelf.problem = 'The cave could not be saved yet.';
   return ok;
+}
+
+/** Notes that a copy of these caves has just left the browser (a download, Save a copy, a backup of all). */
+export async function noteCopiedOut(ids: string[]): Promise<void> {
+  const now = Date.now();
+  for (const id of ids) {
+    const rec = shelf.records.find((r) => r.id === id);
+    if (!rec) continue;
+    const next: ShelfRecord = { ...rec, copiedOutAt: now };
+    try {
+      await put(next, null);
+    } catch {
+      continue; // not noted: the reminder comes again, which is the safe way to be wrong
+    }
+    shelf.records = shelf.records.map((r) => (r.id === id ? next : r));
+    if (held?.id === id) held = next;
+  }
 }
 
 /** Every kept cave as one zip of `.cavecad` files: a backup to keep somewhere else. Returns the bytes and how many caves. */

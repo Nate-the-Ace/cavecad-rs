@@ -24,8 +24,10 @@
   import { openRepair, repair } from './lib/repair.svelte';
   import { folder } from './lib/cavefolder.svelte';
   import { retryStorage } from './lib/shelf.svelte';
+  import { can } from './lib/can.svelte';
+  import { copyNudgeDue, outsideCopyNeeded } from './lib/storage-guard';
   import { cave, setUnits, unsaved } from './lib/cave.svelte';
-  import { guardUnload } from './lib/files';
+  import { guardUnload, saveCave } from './lib/files';
   import { saveBeforeClose } from './lib/desktop';
   import { installDiagnostics } from './lib/diagnostics';
   import { listenForHardwareKeys } from './lib/hardware-keys.svelte';
@@ -67,6 +69,51 @@
   // Whatever keeps the cave from being saved, and what its file's check found, is said here: over the workspace, on the
   // phone too, whether or not the Cave Shelf is open. A message the person has acknowledged stays away until it changes.
   let acknowledged = $state('');
+
+  // A cave with no copy outside this browser: said once in a while, over the workspace, with the one thing to do.
+  const NUDGE_KEY = 'cavecad.copyNudge';
+  const readPutOff = (): Record<string, number> => {
+    try {
+      const v = JSON.parse(localStorage.getItem(NUDGE_KEY) ?? '{}') as unknown;
+      return v && typeof v === 'object' ? (v as Record<string, number>) : {};
+    } catch {
+      return {};
+    }
+  };
+  let putOff = $state<Record<string, number>>(readPutOff());
+  let nudgeNow = $state(Date.now());
+  $effect(() => {
+    const t = setInterval(() => (nudgeNow = Date.now()), 60_000);
+    return () => clearInterval(t);
+  });
+  const openRecord = $derived(cave.hasCave ? shelf.records.find((r) => r.id === shelf.currentId) : undefined);
+  const copyNudge = $derived.by(() => {
+    const r = openRecord;
+    if (!r || r.damage || r.openRepairs || phone.on || tour.active || repair.open) return null;
+    const why = outsideCopyNeeded({ hasFolder: !!r.home, onServer: !!r.roomId && can('server'), copiedOutAt: r.copiedOutAt, updated: r.updated }, nudgeNow);
+    return why && copyNudgeDue(r.keptSince, putOff[r.id], nudgeNow) ? why : null;
+  });
+  function notNow() {
+    if (!openRecord) return;
+    // (the clock the reminder reads moves with it: a put-off time ahead of that clock would count as a clock set back)
+    nudgeNow = Date.now();
+    putOff = { ...putOff, [openRecord.id]: nudgeNow };
+    try {
+      localStorage.setItem(NUDGE_KEY, JSON.stringify(putOff));
+    } catch {
+      /* asked again next time */
+    }
+  }
+  let copyProblem = $state('');
+  async function saveCopyNow() {
+    copyProblem = '';
+    try {
+      const said = await saveCave(true);
+      if (said && !/^(Saved|Downloaded)/.test(said)) copyProblem = said;
+    } catch (e) {
+      copyProblem = `The copy could not be saved (${e instanceof Error ? e.message : String(e)}).`;
+    }
+  }
   const saveTrouble = $derived([shelf.problem, folder.problem].filter(Boolean).join(' '));
   const fileTrouble = $derived(shelf.notice || shelf.usedPrevious);
   const trouble = $derived(`${saveTrouble}\n${fileTrouble}`);
@@ -345,6 +392,16 @@
   {#if !stopped && repair.pending && !repair.open}
     <div class="banner trouble mend" role="status">
       <p>{#if repair.section?.staged}{repair.section.staged} repair{repair.section.staged === 1 ? ' is' : 's are'} waiting to be put back into this cave.{:else}Repair could not save {repair.pending} change{repair.pending === 1 ? '' : 's'} of this cave. It works without {repair.pending === 1 ? 'it' : 'them'}.{/if} <button onclick={() => openRepair()}>Show</button></p>
+    </div>
+  {/if}
+  {#if !stopped && copyNudge}
+    <div class="banner trouble mend" role="status">
+      <p title="Everything CaveCAD keeps of this cave is in this browser's storage. A copy saved as a file is what brings the cave back if that storage is cleared or this computer is lost.">
+        {copyNudge === 'never' ? 'This cave is kept only in this browser. If the browser’s data is cleared, the cave is gone.' : 'This cave has changed since you last saved a copy outside this browser.'}
+        <button onclick={() => void saveCopyNow()}>Save a copy…</button>
+        <button onclick={notNow}>Not now</button>
+        {#if copyProblem}<span class="err">{copyProblem}</span>{/if}
+      </p>
     </div>
   {/if}
   {#if !stopped && (saveTrouble || fileTrouble) && acknowledged !== trouble}

@@ -1,4 +1,4 @@
-import { COPIES, COPY_NAME, GENERATION_MS, NO_ROOM, acquireCave, ensurePersistent, generationDue, isQuotaError, isStale, longMoves, RECHECK_MS, recheckDue, replacedCopy, roomFor, type StorageEnv } from '../src/lib/storage-guard.ts';
+import { COPIES, COPY_NAME, GENERATION_MS, NO_ROOM, acquireCave, ensurePersistent, generationDue, isQuotaError, isStale, longMoves, COPY_OLD_MS, NUDGE_AFTER_MS, NUDGE_QUIET_MS, copyNudgeDue, outsideCopyNeeded, RECHECK_MS, recheckDue, replacedCopy, roomFor, type StorageEnv } from '../src/lib/storage-guard.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log('FAIL', m); } };
@@ -79,6 +79,25 @@ ok(isStale({ git: 'a', builtAt: '1' }, { git: 'b', builtAt: '2' }) && !isStale({
   ok(!r(false, undefined, { hurt: t - 1000 }).setAside && r(false, undefined, { hurt: t - GENERATION_MS }).setAside, 'at most once in a while (a damaged cave being edited is not copied at every save)');
   ok(recheckDue(undefined, t) && !recheckDue(t - D, t) && recheckDue(t - RECHECK_MS, t) && recheckDue(t + D, t), 'a kept cave is checked again after a week at rest');
   ok(COPIES.includes('hurt') && COPIES.every((c) => COPY_NAME[c]) && !!COPY_NAME.newest, 'every copy has a name to be said by');
+}
+
+// a cave with no copy outside the browser
+{
+  const t = 1_800_000_000_000;
+  const D = 24 * 60 * 60 * 1000;
+  const rec = (o: Partial<Parameters<typeof outsideCopyNeeded>[0]>) => outsideCopyNeeded({ hasFolder: false, onServer: false, updated: t - 1000, ...o }, t);
+  ok(rec({}) === 'never', 'a cave only in the browser, never copied out, is said to be');
+  ok(rec({ hasFolder: true }) === null && rec({ onServer: true }) === null, 'a project folder or the server is a copy elsewhere: nothing to say');
+  ok(rec({ copiedOutAt: t - 500 }) === null, 'a copy taken after the last change is enough');
+  ok(rec({ copiedOutAt: t - 2 * D }) === null, 'a copy a little behind the cave is not nagged about');
+  ok(rec({ copiedOutAt: t - COPY_OLD_MS }) === 'old', 'a copy a week old, with the cave changed since, is');
+  ok(rec({ copiedOutAt: t - 30 * D, updated: t - 40 * D }) === null, 'an old copy of a cave that has not changed since is still the cave');
+  ok(rec({ copiedOutAt: t + D }) === 'never' && rec({ copiedOutAt: 'x' }) === 'never', 'a time that cannot be used counts as never');
+
+  ok(!copyNudgeDue(t - 60_000, undefined, t), 'a cave just started is not reminded about');
+  ok(copyNudgeDue(t - NUDGE_AFTER_MS, undefined, t) && copyNudgeDue(undefined, undefined, t), 'one kept a while is (and one from before the time was noted)');
+  ok(!copyNudgeDue(t - D, t - D, t) && copyNudgeDue(t - 30 * D, t - NUDGE_QUIET_MS, t), '"Not now" keeps it quiet for two weeks, then it comes back');
+  ok(copyNudgeDue(t - D, t + D, t), 'a put-off time in the future (the clock was set back) does not silence it for ever');
 }
 
 if (bad) process.exit(1);

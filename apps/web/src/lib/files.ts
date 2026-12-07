@@ -10,7 +10,7 @@ import { cave, changed, markSaved, markUnsaved, option, unsaved } from './cave.s
 import { carryOfOpenCave, openCaveLocked, openImage } from './openfile';
 import { recoverFile } from './caves'; // (caves.ts imports this file too: both only call each other from functions)
 import { FAULT_WHY, fault } from './readonly';
-import { releaseCave, setHomeWriter, shelf as shelfState, storeOpenCave } from './shelf.svelte';
+import { noteCopiedOut, releaseCave, setHomeWriter, shelf as shelfState, storeOpenCave } from './shelf.svelte';
 import { canMakeFolders, choosePlace, currentHome, exportPlace, folder, look, make, openScans, readHome, revealHome, setHome, writeHome, type Home } from './cavefolder.svelte';
 import { EXT, pack, unpack, type SurfaceParts } from './cavefile';
 import { isCaveFile } from './cavedb';
@@ -359,6 +359,7 @@ export async function saveCave(saveAs = false): Promise<string | null> {
       await w.close();
       cave.fileName = handle.name;
       markSaved();
+      void noteCopiedOut([shelfState.currentId]); // a copy now exists outside the browser
       return `Saved ${handle.name}`;
     }
   } catch (e) {
@@ -367,6 +368,7 @@ export async function saveCave(saveAs = false): Promise<string | null> {
   }
   download(cave.fileName, bytes, 'application/zip');
   markSaved();
+  void noteCopiedOut([shelfState.currentId]);
   return `Downloaded ${cave.fileName}`;
 }
 
