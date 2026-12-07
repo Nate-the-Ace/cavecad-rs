@@ -47,7 +47,12 @@
       <button class="btn primary" onclick={startSignIn}>Sign in</button>
       <button class="btn" onclick={() => requestInviteUi.show()}>Request invite</button>
     </div>
+    <!-- the desktop app is for everyone, signed in or not (in the app itself there is nothing to get) -->
+    {#if !isDesktop() && !account.tailnet}
+      <div class="row"><span class="lab">Desktop app</span><button class="btn" onclick={() => (showDownloads = true)}>Get the desktop app</button></div>
+    {/if}
   </div>
+  {#if showDownloads}<DownloadsPanel onclose={() => (showDownloads = false)} />{/if}
 {:else if m}
   <div class="pane">
     <div class="row">
