@@ -10,6 +10,7 @@ You do not have to set any of this up.
 - **Earlier copies are kept.** Besides the newest save, CaveCAD keeps a copy from about ten minutes ago, one from yesterday, one from last week and one from last month. A save that turns out to be damaged never replaces a good copy.
 - **Your newest changes are written twice.** Each change also goes into a small journal kept apart from the cave's file, so the last few minutes of work are not only in one place.
 - **Kept caves are checked.** Each cave is checked after it is saved, and again every week while it rests.
+- **You are reminded to keep a copy elsewhere.** All of the above lives in this browser. If its data is cleared or the computer is lost, only a copy somewhere else brings a cave back: a downloaded file, a project folder, or the CaveCAD server. A cave with none of these says so on its card and, now and then, when you open it.
 
 Repair, below, is for damage too large for the file to fix by itself. It looks in all of these for you.
 

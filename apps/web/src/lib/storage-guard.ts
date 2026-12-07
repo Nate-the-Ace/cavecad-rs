@@ -156,6 +156,36 @@ export function replacedCopy(sound: boolean, movedAt: unknown, stamps: CopyStamp
   return { moves, long: moves ? longMoves(stamps, now) : none, setAside: false };
 }
 
+/** A copy of a cave taken out of the browser counts as recent for this long after the cave last changed it. */
+export const COPY_OLD_MS = 7 * DAY_MS;
+/** After "Not now", the reminder about a cave kept only in the browser stays quiet for this long. */
+export const NUDGE_QUIET_MS = 14 * DAY_MS;
+/** A cave is not reminded about until it has been kept this long (nobody wants it the minute they start). */
+export const NUDGE_AFTER_MS = 20 * 60 * 1000;
+
+/**
+ * Whether a cave has no copy outside this browser to fall back on. Every earlier copy, the journal and the newest save
+ * live in the same browser storage: cleared data or a dead disk takes them all, and only a copy somewhere else brings
+ * the cave back. A cave with a project folder, or on the CaveCAD server, has one. Otherwise: `never` when no copy was
+ * ever taken out (a downloaded file, Save a copy, Back up all caves), `old` when the last one is from before the cave's
+ * latest changes and more than `COPY_OLD_MS` ago. Null when nothing needs saying.
+ */
+export function outsideCopyNeeded(rec: { hasFolder: boolean; onServer: boolean; copiedOutAt?: unknown; updated: number }, now: number): 'never' | 'old' | null {
+  if (rec.hasFolder || rec.onServer) return null;
+  const at = rec.copiedOutAt;
+  if (typeof at !== 'number' || at > now) return 'never';
+  return rec.updated > at && now - at >= COPY_OLD_MS ? 'old' : null;
+}
+
+/**
+ * Whether to remind about it now, over the workspace: the cave has been kept a while (`keptSince`; a cave kept before
+ * that was recorded counts as old enough) and the reminder was not put off recently.
+ */
+export function copyNudgeDue(keptSince: unknown, putOffAt: unknown, now: number): boolean {
+  const oldEnough = typeof keptSince !== 'number' || keptSince > now || now - keptSince >= NUDGE_AFTER_MS;
+  return oldEnough && due(putOffAt, now, NUDGE_QUIET_MS);
+}
+
 /** How long a kept cave that has not been saved again goes before its file is checked again. */
 export const RECHECK_MS = 7 * DAY_MS;
 

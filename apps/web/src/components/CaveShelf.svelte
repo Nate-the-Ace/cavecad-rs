@@ -11,6 +11,7 @@
   import { room } from '../lib/room.svelte';
   import { untrack } from 'svelte';
   import { can } from '../lib/can.svelte';
+  import { outsideCopyNeeded } from '../lib/storage-guard';
   import { Copy, EllipsisVertical, Star, X } from '@lucide/svelte';
   import { cave } from '../lib/cave.svelte';
   import { DAMAGED_SAMPLE, DEMOS } from '../lib/demos';
@@ -21,7 +22,7 @@
   import { openAtTrip, newTripOn, newTripOnSample, openKept, openSample, recoverKept, startTripAt } from '../lib/caves';
   import { deleteEverywhere, leaveShared, openServerCave, refreshServerCaves, serverCaves, type OtherCave } from '../lib/server-caves.svelte';
   import { account } from '../lib/account.svelte';
-  import { backupAll, backupsOf, checkShelf, keptBytes, listed, retryStorage, forgetCave, homeOf, loadShelf, readLastCave, setFavorite, setFavoriteRoom, setRecordHome, setStartup, shelf, summaryOf, type ShelfRecord } from '../lib/shelf.svelte';
+  import { backupAll, backupsOf, checkShelf, keptBytes, listed, noteCopiedOut, retryStorage, forgetCave, homeOf, loadShelf, readLastCave, setFavorite, setFavoriteRoom, setRecordHome, setStartup, shelf, summaryOf, type ShelfRecord } from '../lib/shelf.svelte';
   import { findFolder, reachable, revealHome } from '../lib/cavefolder.svelte';
   import { folderExistsNative, isDesktop } from '../lib/desktop';
   import { formatLength } from '../lib/units';
@@ -287,6 +288,7 @@
     a.download = `cavecad-backup-${new Date().toISOString().slice(0, 10)}.zip`;
     a.click();
     URL.revokeObjectURL(url);
+    void noteCopiedOut(shelf.records.map((r) => r.id));
   }
 
   async function download(id: string) {
@@ -299,7 +301,11 @@
     a.download = `${rec.name}.cavecad`;
     a.click();
     URL.revokeObjectURL(url);
+    if (!rec.backupOf) void noteCopiedOut([id]);
   }
+
+  /** The picked cave has no copy outside this browser, or only an old one (storage-guard.ts `outsideCopyNeeded`). */
+  const exposed = $derived(record && !record.damage ? outsideCopyNeeded({ hasFolder: !!record.home, onServer: !!record.roomId && can('server'), copiedOutAt: record.copiedOutAt, updated: record.updated }, Date.now()) : null);
 
   /**
    * Removing a cave, one at a time and on purpose: a kept cave can come off this computer only; a cave of the member's
@@ -592,7 +598,13 @@
               <button onclick={() => keepHere(record!)}>Keep in this browser</button>
             </div>
           {:else if record?.home}<p class="stored" title={record.home.label}>In its folder, {record.home.label} · last saved {when(record.updated)}</p>
-          {:else if record}<p class="stored">Kept in this browser · last saved {when(record.updated)}</p>{:else}<p class="stored">A sample cave: your first change makes your own copy.</p>{/if}
+          {:else if record}<p class="stored">Kept in this browser · last saved {when(record.updated)}</p>
+            {#if exposed}
+              <p class="onlyhere" title="Everything CaveCAD keeps of this cave (its saves, its earlier copies, its change journal) is in this browser's storage. If that is cleared, or this computer is lost, the cave goes with it. A downloaded copy, a project folder or the CaveCAD server keeps it safe.">
+                <span>{exposed === 'never' ? 'Only in this browser. If its data is cleared, this cave is gone.' : `Your downloaded copy is from ${when(record.copiedOutAt ?? 0)}. The cave has changed since.`}</span>
+                <button onclick={() => void download(record!.id)}>Download a copy…</button>
+              </p>
+            {/if}{:else}<p class="stored">A sample cave: your first change makes your own copy.</p>{/if}
           {#if record?.damage}
             <div class="damagebox" role="alert">
               <div class="words">
@@ -734,6 +746,8 @@
   .lost { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--danger); }
   .lost span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .stored { margin: 0; color: var(--muted); font-size: 11px; }
+  .onlyhere { flex: none; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 12px; color: var(--warn); }
+  .onlyhere span { flex: 1 1 200px; }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; }
   .actions button { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 3px 8px; }
   .ends { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
