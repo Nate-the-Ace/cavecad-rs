@@ -11,6 +11,7 @@
   import { GRID_OPACITY_DEFAULT, gridChoice } from '../lib/sketch-grid';
   import { engine, loadEngine, SCAN_LOOK_DEFAULT, type Scene, type TypeStyle } from '../lib/engine';
   import { CaveView, type Projection } from '../lib/viewport/cave-view';
+  import { CAPTURE } from '../lib/capture-build';
   import { fitPlane, heightSurface } from '../lib/plane';
   import { markViewUsed, registerSelectAll } from '../lib/select-all';
   import { copyGhost, copyOp, copyPress, endCopy, endPaste, pasteGhost, pasteOp, pastePlace, registerClipView } from '../lib/view-clip.svelte';
@@ -770,7 +771,7 @@
     v.shadingFor = (dir, persp) => engine.shading(cave.adjusted, dir, persp, wireFilter());
     view = v;
     viewReady = true;
-    if (import.meta.env.DEV) (window as unknown as { __view: CaveView }).__view = v; // for tests
+    if (CAPTURE) (window as unknown as { __view: CaveView }).__view = v; // for tests and the Handbook's clips
     setActiveView(v);
 
     const ro = new ResizeObserver(() => v.resize(wrap.clientWidth, wrap.clientHeight));

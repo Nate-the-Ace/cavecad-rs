@@ -13,6 +13,8 @@ It works in the [Map](map), the [Profile](profile), the [Cross Section](section)
 
 One drag is one step: Undo brings back everything that drag took.
 
+![The Eraser: pick it on the Draw tab, drag across a line, and the part under the circle goes](erasing-eraser.mp4)
+
 ## Trim a line back to where it crosses
 
 **Trim** removes one piece of a line: the stretch between the lines that cross it on either side of where you tap.
@@ -22,6 +24,8 @@ One drag is one step: Undo brings back everything that drag took.
 3. Tap more pieces, or press Escape (or **Done**) to put Trim down.
 
 Any other line or area outline crossing it counts, and so does the line crossing itself. A line nothing crosses goes whole. Trim only cuts lines: areas, symbols and text stay. **Reach** in its options is how near the line a tap must land. Each tap is one Undo step.
+
+![Trim: tap the piece of a line you want gone, and it goes back to the lines that cross it](erasing-trim.mp4)
 
 ## Erase with a pen
 

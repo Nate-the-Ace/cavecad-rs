@@ -26,6 +26,7 @@ const panels = [...panelsBlock.matchAll(/^\s*(?:\.\.\.\(\w+ \? \{ )?(\w+): \{ ti
 check(panels.length >= 10 && panels.includes('survey') && panels.includes('map'), `PANELS parse looks wrong: ${panels.join()}`);
 const files = readdirSync(new URL('pages/', root)).filter((f) => f.endsWith('.md')).map((f) => f.replace(/\.md$/, ''));
 const shotFiles = existsSync(new URL('shots/', root)) ? readdirSync(new URL('shots/', root)) : [];
+const clipFiles = existsSync(new URL('clips/', root)) ? readdirSync(new URL('clips/', root)) : [];
 const ids = new Set(index.map((e) => e.id));
 for (const p of panels) check(index.some((e) => e.panel === p), `panel "${p}" has no Handbook page`);
 for (const e of index) if (e.panel) check(panels.includes(e.panel), `page "${e.id}" documents panel "${e.panel}", which is gone`);
@@ -35,7 +36,8 @@ for (const e of index) {
   if (!files.includes(e.id)) continue;
   const text = readFileSync(new URL(`pages/${e.id}.md`, root), 'utf8');
   for (const m of text.matchAll(/(!?)\[[^\]]*\]\(([^)\s]+)\)/g)) {
-    if (m[1]) check(shotFiles.includes(m[2]), `${e.id}: image ${m[2]} is not in shots/`);
+    if (m[1] && m[2].endsWith('.mp4')) check(clipFiles.includes(m[2]), `${e.id}: clip ${m[2]} is not in clips/ (record it: node tools/handbook-clips.mjs <dev url>)`);
+    else if (m[1]) check(shotFiles.includes(m[2]), `${e.id}: image ${m[2]} is not in shots/`);
     else if (!/^[a-z]+:|^#/.test(m[2])) check(ids.has(m[2]), `${e.id}: link to "${m[2]}" goes nowhere`);
   }
   if (e.panel) {

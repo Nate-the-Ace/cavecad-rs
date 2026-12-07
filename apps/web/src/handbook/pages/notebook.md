@@ -22,6 +22,8 @@ The Notebook lays one survey trip out like a field-book page, so you can type sh
 7. Under each station, type the passage dimensions in the L, R, U and D columns. These are left, right, up and down.
 8. Use **Undo in the notebook** if you make a mistake.
 
+![Entering a shot: the To station, Enter, then tape, compass and clino with Tab between them](notebook-add-shot.mp4)
+
 ### Backsights
 
 Tick **Backsights** to show the backsight columns. A trip that already has backsights shows them anyway.
