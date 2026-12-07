@@ -12,7 +12,8 @@
 {#if gripMenu.open}
   <div class="grip-menu" role="menu" tabindex="-1" aria-label="This grip" style:left="{x}px" style:top="{y}px" bind:clientWidth={w} bind:clientHeight={h} onpointerenter={() => overGripMenu(true)} onpointerleave={() => overGripMenu(false)}>
     {#each gripMenu.items as item (item.id)}
-      <button role="menuitem" title={item.hint} data-grip-action={item.id} onclick={() => pickGripItem(item.id)}>{item.label}</button>
+      <!-- (the press is kept from taking the keyboard off the view: Undo, Delete and Escape go on working there after a pick) -->
+      <button role="menuitem" title={item.hint} data-grip-action={item.id} onpointerdown={(e) => e.preventDefault()} onmousedown={(e) => e.preventDefault()} onclick={() => pickGripItem(item.id)}>{item.label}</button>
     {/each}
   </div>
 {/if}
