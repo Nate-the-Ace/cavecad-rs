@@ -7,7 +7,10 @@
 import { decodeSurveyText } from './text-decode';
 import { engine } from './engine';
 import { cave, changed, markSaved, markUnsaved, option, unsaved } from './cave.svelte';
-import { setHomeWriter, shelf as shelfState, storeOpenCave } from './shelf.svelte';
+import { carryOfOpenCave, openCaveLocked, openImage } from './openfile';
+import { recoverFile } from './caves'; // (caves.ts imports this file too: both only call each other from functions)
+import { FAULT_WHY, fault } from './readonly';
+import { releaseCave, setHomeWriter, shelf as shelfState, storeOpenCave } from './shelf.svelte';
 import { canMakeFolders, choosePlace, currentHome, exportPlace, folder, look, make, openScans, readHome, revealHome, setHome, writeHome, type Home } from './cavefolder.svelte';
 import { EXT, pack, unpack, type SurfaceParts } from './cavefile';
 import { isCaveFile } from './cavedb';
@@ -205,9 +208,13 @@ export function setSurfaceAdopter(fn: (p: SurfaceParts) => Promise<void>): void 
 export async function caveBytes(withScans: boolean, withSurface = true): Promise<Uint8Array> {
   refreshIdentity();
   const name = cave.name || stem(cave.fileName);
+  if (fault.message) throw new Error(FAULT_WHY); // what a stopped engine holds is not written over a good file
+  const locked = openCaveLocked();
+  if (locked) throw new Error(locked); // a file only a newer CaveCAD may write
+  const carry = carryOfOpenCave();
   const image = engine.fileImage(engine.roomId() || name, name, `cavecad-rs ${engine.version()}`);
   if (image.startsWith('error:')) throw new Error(image.replace(/^error: /, ''));
-  return pack({ name, image, scans: withScans ? await usedScans() : [], surface: withSurface ? await surfaceParts() : null });
+  return pack({ name, image, carry, scans: withScans ? await usedScans() : [], surface: withSurface ? await surfaceParts() : null });
 }
 
 // Every time the shelf keeps the open cave, a cave with a folder is written there as well.
@@ -284,14 +291,14 @@ async function openPicked(picked: { bytes: Uint8Array; name: string; handle: Han
       if (inner) bundle = await unpack(inner.data);
     }
     if (!bundle) return { ok: false, message: `${picked.name} is not a CaveCAD file.` };
-    if ('error' in bundle) return { ok: false, message: bundle.error };
-    const r = engine.syncLoadImage(bundle.image);
-    ok = r.ok;
-    message = r.ok ? `${bundle.manifest.name}` : r.error;
-    if (r.ok) {
-      for (const w of r.warnings) engine.log('warn', 'file', w);
-      if (r.readOnly) engine.log('warn', 'file', `This cave is read-only here: ${r.readOnly}.`);
+    if ('error' in bundle) {
+      // a damaged file: what can still be read from it opens as a new cave (the file itself is left as it is)
+      const failed = await recoverFile(picked.bytes, stem(picked.name));
+      return failed === null ? { ok: true, message: `Recovered what could be read from ${picked.name}` } : { ok: false, message: `${bundle.error} ${failed}` };
     }
+    const problem = openImage(bundle);
+    ok = problem === null;
+    message = problem ?? `${bundle.manifest.name}`;
     native = true;
     bundled = bundle.scans;
     bundledSurface = bundle.surface;
@@ -562,6 +569,9 @@ export async function caveFolder(): Promise<string | null> {
 
 /** A different cave is now open: it is not any record of the shelf until it is stored, and the last cave's scan pages go. */
 function shelf0() {
+  releaseCave(); // another tab may save the cave that was open here
   shelfState.currentId = '';
+  shelfState.usedPrevious = '';
+  shelfState.notice = '';
   clearScans();
 }

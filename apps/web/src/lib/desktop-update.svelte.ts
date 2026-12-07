@@ -5,7 +5,8 @@
 
 import { isDesktop, updateInstallNative, updatePrepareNative, type FoundUpdate } from './desktop';
 import { desktopBearer } from './desktop-signin';
-import { storeOpenCave } from './shelf.svelte';
+import { shelf, storeOpenCave } from './shelf.svelte';
+import { unsaved } from './cave.svelte';
 
 const BASE = (import.meta.env?.VITE_ACCOUNT_BASE as string | undefined) ?? '';
 const CHANNEL_KEY = 'cavecad.updateChannel';
@@ -77,7 +78,13 @@ export async function restartIntoUpdate(): Promise<void> {
   update.installing = true;
   update.problem = '';
   try {
-    await storeOpenCave();
+    const kept = await storeOpenCave();
+    if (!kept && unsaved()) {
+      // restarting now would throw away what is not saved
+      update.installing = false;
+      update.problem = `The open cave could not be saved first${shelf.problem ? ` (${shelf.problem})` : ''}, so CaveCAD was not restarted. Save a copy of the cave, then try again.`;
+      return;
+    }
     await updateInstallNative();
   } catch (e) {
     update.installing = false;

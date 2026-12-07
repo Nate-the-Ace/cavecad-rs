@@ -24,6 +24,20 @@ async function send<T>(cmd: string, bytes: Uint8Array, headers: Record<string, s
   return (await f(cmd, bytes, { headers: escaped })) as T;
 }
 
+/**
+ * The desktop app asks the page to save before its window closes or the app quits (`save_before_closing` in the app's
+ * lib.rs calls `window.__cavecadBeforeClose`): `save` runs, and the app is told it may go whether or not the save
+ * worked (it goes by itself after a few seconds if the page never answers). Nothing in a browser.
+ */
+export function saveBeforeClose(save: () => Promise<unknown>): void {
+  if (!isDesktop()) return;
+  (window as unknown as { __cavecadBeforeClose?: () => void }).__cavecadBeforeClose = () => {
+    void save()
+      .catch(() => {})
+      .finally(() => void call('close_now').catch(() => {}));
+  };
+}
+
 /** The person's Documents folder, or `null`. */
 export const documentsFolderNative = (): Promise<string | null> => call('documents_folder');
 

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { READS, REPLACES, WRITES, guardEngine, readOnly, setWatchLock } from '../src/lib/readonly.ts';
+import { FAULT_WHY, READS, REPLACES, WRITES, fault, fileLockedWhy, guardEngine, onEngineFault, readOnly, setFileLock, setWatchLock } from '../src/lib/readonly.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log('FAIL', m); } };
@@ -48,6 +48,59 @@ ok(calls.join() === 'openDxf,syncApply', 'and edits from the room still arrive')
 setWatchLock(false);
 calls.length = 0;
 ok(fake.addMapLine() === 'ok' && calls.join() === 'addMapLine', 'the lock comes off');
+
+// ---- a cave from a file this version may only read: locked until another cave replaces it -------------------------
+{
+  let serial = 7;
+  const seen: string[] = [];
+  const e = guardEngine({
+    docSerial: () => serial,
+    addMapLine: () => (seen.push('addMapLine'), 'ok'),
+    setRoomId: () => (seen.push('setRoomId'), 'ok'),
+    newCave: () => (seen.push('newCave'), (serial += 1), 'ok'),
+    scene: () => (seen.push('scene'), {}),
+    syncApply: () => (seen.push('syncApply'), 1),
+  });
+  setFileLock(7, 'it was saved by a newer CaveCAD; update the app to change it');
+  ok(fileLockedWhy(7).includes('newer CaveCAD') && fileLockedWhy(8) === '', 'the lock is on the cave it was set for');
+  ok(String(e.addMapLine()).startsWith('error: This cave is read-only here'), 'a cave saved by a newer version cannot be drawn on');
+  ok(String(e.setRoomId()).startsWith('error: '), 'nor given a room');
+  e.scene();
+  e.syncApply();
+  ok(seen.join() === 'scene,syncApply', 'it can still be looked at');
+  ok(e.newCave() === 'ok' && e.addMapLine() === 'ok', 'starting another cave is allowed, and that cave is not locked');
+  setFileLock(0, '');
+  ok(fileLockedWhy(7) === '', 'the lock comes off');
+}
+
+// ---- the engine stops (a Rust panic is a trap): said once, then nothing more is written --------------------------
+{
+  const heard: string[] = [];
+  onEngineFault((m) => heard.push(m));
+  const seen: string[] = [];
+  const e = guardEngine({
+    enginePanic: () => 'index out of bounds: the len is 3 but the index is 7',
+    docSerial: () => 1,
+    setShot: () => { throw new WebAssembly.RuntimeError('unreachable'); },
+    addMapLine: () => (seen.push('addMapLine'), 'ok'),
+    newCave: () => (seen.push('newCave'), 'ok'),
+    scene: () => (seen.push('scene'), {}),
+    fileImage: () => { throw new Error('not a trap'); },
+  });
+  let threw = false;
+  try { e.fileImage(); } catch { threw = true; }
+  ok(threw && fault.message === '' && heard.length === 0, 'an ordinary error is not the engine stopping');
+  threw = false;
+  try { e.setShot(); } catch (x) { threw = x instanceof WebAssembly.RuntimeError; }
+  ok(threw, 'the trap still reaches the caller');
+  ok(fault.message.includes('index out of bounds') && heard.length === 1 && heard[0] === fault.message, 'the app is told once, with what the engine said');
+  ok(e.addMapLine() === `error: ${FAULT_WHY}` && e.newCave() === `error: ${FAULT_WHY}` && seen.length === 0, 'after that no write reaches the engine, not even opening another cave');
+  e.scene();
+  ok(seen.join() === 'scene', 'reads are still tried');
+  try { e.setShot(); } catch { /* refused, not thrown */ }
+  ok(heard.length === 1, 'and it is not said twice');
+  fault.message = '';
+}
 
 if (bad) process.exit(1);
 console.log('readonly ok');

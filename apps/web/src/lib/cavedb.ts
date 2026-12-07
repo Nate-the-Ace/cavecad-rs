@@ -7,6 +7,7 @@
 // (cavedb-browser.ts) and the SQLite loader.
 
 import type sqlite3InitModule from '@sqlite.org/sqlite-wasm';
+import { metaOnPages, opsOnPages } from './sqlite-leaves.ts';
 
 export type Sqlite3 = Awaited<ReturnType<typeof sqlite3InitModule>>;
 
@@ -68,14 +69,65 @@ interface Image {
   head: number;
 }
 
-/** The bytes of a cave file holding this image (the engine's `fileImage`). */
-export async function writeCaveDb(imageJson: string): Promise<Uint8Array> {
+type Db = InstanceType<Sqlite3['oo1']['DB']>;
+
+/** Loads a SQLite database's bytes into an open (empty) connection. False when SQLite will not take them. */
+function loadInto(s: Sqlite3, db: Db, plain: Uint8Array): boolean {
+  const p = s.wasm.allocFromTypedArray(plain);
+  return s.capi.sqlite3_deserialize(db.pointer!, 'main', p, plain.length, plain.length, s.capi.SQLITE_DESERIALIZE_FREEONCLOSE | s.capi.SQLITE_DESERIALIZE_RESIZEABLE) === 0;
+}
+
+const thing = (r: Row): string => `${r[0]}\n${r[1]}\n${r[2]}`;
+const THINGS = "SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'";
+let ours: Set<string> | null = null;
+
+/** Every table, index and trigger this version's schema makes, as SQLite records them. */
+function ownThings(s: Sqlite3, c: Codec): Set<string> {
+  if (ours) return ours;
+  const db = new s.oo1.DB(':memory:');
+  try {
+    db.exec(c.schema());
+    ours = new Set((db.selectArrays(THINGS) as Row[]).map(thing));
+    return ours;
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * True when the database holds something this version's image does not carry: a table, column, index or trigger a newer
+ * CaveCAD added, a newer layout number, or rows in a table the image leaves out (`asset_checks`). Such a file is saved by
+ * adding to its own database (`carry`), never by building a new one, so none of that is lost (spec D4).
+ */
+function holdsMore(s: Sqlite3, c: Codec, db: Db): boolean {
+  const known = ownThings(s, c);
+  if ((db.selectArrays(THINGS) as Row[]).some((r) => !known.has(thing(r)))) return true;
+  if (Number(db.selectValue('PRAGMA user_version')) !== c.formatVersion()) return true;
+  try {
+    return Number(db.selectValue('SELECT count(*) FROM asset_checks')) > 0;
+  } catch {
+    return false; // no such table
+  }
+}
+
+/**
+ * The bytes of a cave file holding this image (the engine's `fileImage`). `carry` is the database the cave was opened from
+ * when it held more than the image does (`readCaveDb` gives it): the image is then written into that database, so what a
+ * newer CaveCAD put there stays as it was. Only for the cave that was opened from it.
+ */
+export async function writeCaveDb(imageJson: string, carry: Uint8Array | null = null): Promise<Uint8Array> {
   const s = await sqlite();
   const c = codec!;
   const img = JSON.parse(imageJson) as Image;
   const db = new s.oo1.DB(':memory:');
   try {
-    db.exec(c.schema());
+    let layout: number | null = null;
+    if (carry) {
+      if (!loadInto(s, db, carry)) throw new Error('the file this cave was opened from can no longer be read');
+      layout = Number(db.selectValue('PRAGMA user_version'));
+    }
+    db.exec(c.schema()); // makes only what is missing
+    if (layout !== null) db.exec(`PRAGMA user_version = ${Math.trunc(layout)}`); // a newer file keeps its own layout number
     db.exec('BEGIN');
     const run = (sql: string, rows: Row[], map: (r: Row) => unknown[]) => {
       if (!rows.length) return;
@@ -86,16 +138,24 @@ export async function writeCaveDb(imageJson: string): Promise<Uint8Array> {
         st.finalize();
       }
     };
-    for (const [k, v] of Object.entries(img.meta)) db.exec({ sql: 'INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', bind: [k, v] });
-    run('INSERT INTO users (user_id, kind, name, guest_name, member_id) VALUES (?,?,?,?,?)', img.users, (r) => r);
-    run('INSERT INTO actors (actor, user_id, name, device, first_seen, seen_at) VALUES (?,?,?,?,?,?)', img.actors, (r) => [sg(r[0] as string), r[1], r[2], r[3], r[4], r[5]]);
-    run('INSERT INTO txns (actor, txn, label, detail, scope, grp, undoes_actor, undoes_txn, n_ops, recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?)', img.txns, (r) => [sg(r[0] as string), sg(r[1] as string), r[2], r[3], r[4], sg(r[5] as string | null), sg(r[6] as string | null), sg(r[7] as string | null), r[8], r[9]]);
-    run('INSERT INTO cave_ops (n, actor, clock, txn, kind, field, target_id, pv, payload, op_hash, recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)', img.ops, (r) => [r[0], sg(r[1] as string), sg(r[2] as string), sg(r[3] as string), r[4], r[5], r[6], r[7], r[8], unhex(r[9] as string), r[10]]);
-    run('INSERT INTO checkpoints (up_to_n, op_count, set_hash, created_at) VALUES (?,?,?,?)', img.checkpoints, (r) => [r[0], r[1], unhex(r[2] as string), r[3]]);
-    run('INSERT INTO quarantine (reason, raw) VALUES (?,?)', img.quarantine, (r) => r);
-    if (img.snapshot) db.exec({ sql: 'INSERT INTO cave_snapshot (id, up_to, payload, pruned_count, pruned_set_hash) VALUES (1,?,?,?,?)', bind: [img.snapshot[0], img.snapshot[1], img.snapshot[2], unhex(img.snapshot[3] as string)] });
+    // Rows already in a carried database are updated in the columns this version knows and otherwise left alone; an op row
+    // is never rewritten (the log is append-only), so one already there is skipped. In a new database nothing conflicts.
+    const skip = carry ? ' ON CONFLICT DO NOTHING' : '';
+    for (const [k, v] of Object.entries(img.meta)) db.exec({ sql: 'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', bind: [k, v] });
+    run('INSERT INTO users (user_id, kind, name, guest_name, member_id) VALUES (?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET kind = excluded.kind, name = excluded.name, guest_name = excluded.guest_name, member_id = excluded.member_id', img.users, (r) => r);
+    run('INSERT INTO actors (actor, user_id, name, device, first_seen, seen_at) VALUES (?,?,?,?,?,?) ON CONFLICT(actor) DO UPDATE SET user_id = excluded.user_id, name = excluded.name, device = excluded.device, first_seen = excluded.first_seen, seen_at = excluded.seen_at', img.actors, (r) => [sg(r[0] as string), r[1], r[2], r[3], r[4], r[5]]);
+    run('INSERT INTO txns (actor, txn, label, detail, scope, grp, undoes_actor, undoes_txn, n_ops, recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(actor, txn) DO UPDATE SET label = excluded.label, detail = excluded.detail, scope = excluded.scope, grp = excluded.grp, undoes_actor = excluded.undoes_actor, undoes_txn = excluded.undoes_txn, n_ops = excluded.n_ops, recorded_at = excluded.recorded_at', img.txns, (r) => [sg(r[0] as string), sg(r[1] as string), r[2], r[3], r[4], sg(r[5] as string | null), sg(r[6] as string | null), sg(r[7] as string | null), r[8], r[9]]);
+    run(`INSERT INTO cave_ops (n, actor, clock, txn, kind, field, target_id, pv, payload, op_hash, recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)${skip}`, img.ops, (r) => [r[0], sg(r[1] as string), sg(r[2] as string), sg(r[3] as string), r[4], r[5], r[6], r[7], r[8], unhex(r[9] as string), r[10]]);
+    run(`INSERT INTO checkpoints (up_to_n, op_count, set_hash, created_at) VALUES (?,?,?,?)${skip}`, img.checkpoints, (r) => [r[0], r[1], unhex(r[2] as string), r[3]]);
+    // quarantine only grows: the rows a carried database has are the first of the image's
+    const kept = carry ? Number(db.selectValue('SELECT count(*) FROM quarantine')) : 0;
+    run('INSERT INTO quarantine (reason, raw) VALUES (?,?)', img.quarantine.slice(kept), (r) => r);
+    if (img.snapshot) db.exec({ sql: 'INSERT INTO cave_snapshot (id, up_to, payload, pruned_count, pruned_set_hash) VALUES (1,?,?,?,?) ON CONFLICT(id) DO UPDATE SET up_to = excluded.up_to, payload = excluded.payload, pruned_count = excluded.pruned_count, pruned_set_hash = excluded.pruned_set_hash', bind: [img.snapshot[0], img.snapshot[1], img.snapshot[2], unhex(img.snapshot[3] as string)] });
     // the numbering never goes back: a pruned row's number is not reused
-    if (img.head > 0) db.exec({ sql: "INSERT OR REPLACE INTO sqlite_sequence (name, seq) VALUES ('cave_ops', ?)", bind: [Math.max(img.head, ...img.ops.map((r) => Number(r[0])), 0)] });
+    // (a loop, not Math.max(...rows): one argument per op overflows the call stack on a large cave)
+    let head = img.head;
+    for (const r of img.ops) head = Math.max(head, Number(r[0]));
+    if (head > 0) db.exec({ sql: "INSERT OR REPLACE INTO sqlite_sequence (name, seq) VALUES ('cave_ops', ?)", bind: [head] });
     db.exec('COMMIT');
     return c.pack(s.capi.sqlite3_js_db_export(db));
   } finally {
@@ -103,8 +163,19 @@ export async function writeCaveDb(imageJson: string): Promise<Uint8Array> {
   }
 }
 
-/** Reads a cave file (compressed or bare): its tables as the engine's image JSON, plus its name, or why not. */
-export async function readCaveDb(bytes: Uint8Array): Promise<{ image: string; name: string } | { error: string }> {
+/** What reading a cave file gives: its tables, its name and id, and the database itself when a save must add to it. */
+export interface CaveDbRead {
+  /** The file's tables as the engine's image JSON. */
+  image: string;
+  name: string;
+  /** `meta.cave_id`: two files are copies of one cave only when these are equal ('' when the file has none). */
+  caveId: string;
+  /** The database, when it holds more than the image carries (see `writeCaveDb`); otherwise null. */
+  carry: Uint8Array | null;
+}
+
+/** Reads a cave file (compressed or bare), or says why not. */
+export async function readCaveDb(bytes: Uint8Array): Promise<CaveDbRead | { error: string }> {
   const s = await sqlite();
   const c = codec!;
   let plain: Uint8Array;
@@ -115,7 +186,7 @@ export async function readCaveDb(bytes: Uint8Array): Promise<{ image: string; na
   }
   const db = new s.oo1.DB(':memory:');
   try {
-    return await readTables(s, db, plain);
+    return await readTables(s, c, db, plain);
   } catch (e) {
     return { error: `This is not a readable CaveCAD file (${e instanceof Error ? e.message : String(e)}).` };
   } finally {
@@ -123,45 +194,174 @@ export async function readCaveDb(bytes: Uint8Array): Promise<{ image: string; na
   }
 }
 
-async function readTables(s: Sqlite3, db: InstanceType<Sqlite3['oo1']['DB']>, plain: Uint8Array): Promise<{ image: string; name: string } | { error: string }> {
-  {
-    const p = s.wasm.allocFromTypedArray(plain);
-    const rc = s.capi.sqlite3_deserialize(db.pointer!, 'main', p, plain.length, plain.length, s.capi.SQLITE_DESERIALIZE_FREEONCLOSE | s.capi.SQLITE_DESERIALIZE_RESIZEABLE);
-    if (rc !== 0) return { error: 'This is not a CaveCAD file.' };
+/** What could still be read out of a damaged cave file: its tables as far as they go, and which of them came up short. */
+export interface CaveDbSalvage {
+  /** The tables as the engine's image JSON. Not a sound file: give it to the engine's `recoverImage`, not to `syncLoadImage`. */
+  image: string;
+  name: string;
+  /** The tables that could not be read whole (`cave_ops` among them when changes are missing). */
+  short: string[];
+}
+
+/**
+ * Reads whatever a damaged cave file still holds, for recovery. Where `readCaveDb` refuses a damaged database, this goes
+ * on: each table is read as far as it can be, and the operations are read from both ends and then one by one across the
+ * damaged stretch, so only the rows on the damaged pages themselves are missing. Says why not only when the file cannot
+ * be unpacked or is not a SQLite database at all.
+ */
+export async function salvageCaveDb(bytes: Uint8Array): Promise<CaveDbSalvage | { error: string }> {
+  const s = await sqlite();
+  const c = codec!;
+  let plain: Uint8Array;
+  try {
+    plain = c.unpack(bytes);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+  const db = new s.oo1.DB(':memory:');
+  try {
+    const short = new Set<string>();
+    // rows read straight off the pages: what is left when a table cannot be walked at all (sqlite-leaves.ts)
+    const onPages = opsOnPages(plain);
+    const loaded = loadInto(s, db, plain);
+    if (!loaded && !onPages.size) return { error: 'This is not a CaveCAD file.' };
+    /** Rows of a query as far as they can be stepped through. */
+    const upTo = (sql: string, bind: unknown[] = []): Row[] => {
+      const rows: Row[] = [];
+      let st;
+      try {
+        st = db.prepare(sql);
+        if (bind.length) st.bind(bind as never);
+        while (st.step()) rows.push(st.get([]) as Row);
+      } catch {
+        /* the damaged page: what came before it is kept */
+      } finally {
+        try {
+          st?.finalize();
+        } catch {
+          /* already gone */
+        }
+      }
+      return rows;
+    };
     const all = (sql: string): Row[] => {
+      const table = / FROM (\w+)/.exec(sql)![1];
+      if (table === 'cave_ops') return ops(sql);
       try {
         return db.selectArrays(sql) as Row[];
       } catch {
-        return [];
+        short.add(table);
+        return upTo(sql);
       }
     };
-    let meta: Record<string, string>;
+    const ops = (sql: string): Row[] => {
+      try {
+        const whole = db.selectArrays(sql) as Row[];
+        // (a table that reads without error can still be short of rows that are on its pages: a damaged root)
+        if (whole.length >= onPages.size) return whole;
+      } catch {
+        /* walked below */
+      }
+      short.add('cave_ops');
+      // The log: from the start until the damage, from the end back until the damage, then row by row across the stretch
+      // between (a lookup by number reaches a row on a sound page beyond a damaged one).
+      const byN = new Map<number, Row>();
+      for (const r of upTo(sql)) byN.set(Number(r[0]), r);
+      const back = upTo(sql.replace('ORDER BY n', 'ORDER BY n DESC'));
+      for (const r of back) byN.set(Number(r[0]), r);
+      const ns = [...byN.keys()].sort((a, b) => a - b);
+      let from = 1, to = 0;
+      if (back.length) {
+        const tail = Number(back[back.length - 1][0]);
+        from = (ns.filter((n) => n < tail).pop() ?? 0) + 1;
+        to = tail - 1;
+      }
+      for (let n = from; n <= to && n - from < 200_000; n++) {
+        const one = upTo(sql.replace('ORDER BY n', 'WHERE n = ?'), [n])[0];
+        if (one) byN.set(n, one);
+      }
+      // and whatever the pages hold that the table did not give: a row read by SQLite is kept as SQLite read it
+      const read = [...byN.values()].map((r) => [r[0], us(r[1] as string), us(r[2] as string), us(r[3] as string), r[4], r[5], r[6], r[7], r[8], (r[9] as unknown) instanceof Uint8Array ? hex(r[9] as unknown as Uint8Array) : '', r[10]] as Row);
+      const merged = new Map<number, Row>(read.map((r) => [Number(r[0]), r]));
+      for (const [n, r] of onPages) if (!merged.has(n)) merged.set(n, r);
+      opsDone = [...merged.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+      return [];
+    };
+    /** The operations as the image has them, when they had to be put together from pieces (then `ops` gives none). */
+    let opsDone: Row[] | null = null;
+    let meta: Record<string, string> = {};
     try {
       meta = Object.fromEntries(db.selectArrays('SELECT key, value FROM meta') as [string, string][]);
     } catch {
-      return { error: 'This is not a CaveCAD file.' };
+      short.add('meta');
+      meta = { ...metaOnPages(plain), ...Object.fromEntries(upTo('SELECT key, value FROM meta') as [string, string][]) };
+    }
+    // enough for the engine to take the tables in; a recovered cave is written out as this version's file anyway
+    meta.format_version ??= String(c.formatVersion());
+    let head = 0;
+    try {
+      head = Number(db.selectValue("SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'cave_ops'), 0)") ?? 0);
+    } catch {
+      /* the rows' own numbers will do */
+    }
+    const img = imageOf(meta, all, head);
+    if (opsDone) img.ops = (opsDone as Row[]).filter((r) => typeof r[9] === 'string' && (r[9] as string).length === 64);
+    for (const r of img.ops) img.head = Math.max(img.head, Number(r[0]));
+    return { image: JSON.stringify(img), name: meta.name ?? '', short: [...short] };
+  } catch (e) {
+    return { error: `Nothing could be read from this file (${e instanceof Error ? e.message : String(e)}).` };
+  } finally {
+    db.close();
+  }
+}
+
+/** The image of a cave file's tables, read with `all` (which decides what a table that cannot be read gives). */
+function imageOf(meta: Record<string, string>, all: (sql: string) => Row[], head: number): Image {
+  const blob = (v: unknown): string => (v instanceof Uint8Array ? hex(v) : '');
+  return {
+    meta,
+    users: all('SELECT user_id, kind, name, guest_name, member_id FROM users'),
+    actors: all('SELECT CAST(actor AS TEXT), user_id, name, device, first_seen, seen_at FROM actors').map((r) => [us(r[0] as string), ...r.slice(1)]),
+    txns: all('SELECT CAST(actor AS TEXT), CAST(txn AS TEXT), label, detail, scope, CAST(grp AS TEXT), CAST(undoes_actor AS TEXT), CAST(undoes_txn AS TEXT), n_ops, recorded_at FROM txns').map((r) => [us(r[0] as string), us(r[1] as string), r[2], r[3], r[4], us(r[5] as string | null), us(r[6] as string | null), us(r[7] as string | null), r[8], r[9]]),
+    ops: all('SELECT n, CAST(actor AS TEXT), CAST(clock AS TEXT), CAST(txn AS TEXT), kind, field, target_id, pv, payload, op_hash, recorded_at FROM cave_ops ORDER BY n').map((r) => [r[0], us(r[1] as string), us(r[2] as string), us(r[3] as string), r[4], r[5], r[6], r[7], r[8], blob(r[9]), r[10]]),
+    checkpoints: all('SELECT up_to_n, op_count, set_hash, created_at FROM checkpoints ORDER BY up_to_n').map((r) => [r[0], r[1], blob(r[2]), r[3]]),
+    quarantine: all('SELECT reason, raw FROM quarantine ORDER BY n'),
+    snapshot: ((): (string | number)[] | null => {
+      const r = all('SELECT up_to, payload, pruned_count, pruned_set_hash FROM cave_snapshot WHERE id = 1')[0];
+      return r ? [r[0] as number, r[1] as string, r[2] as number, blob(r[3])] : null;
+    })(),
+    head,
+  };
+}
+
+async function readTables(s: Sqlite3, c: Codec, db: Db, plain: Uint8Array): Promise<CaveDbRead | { error: string }> {
+  {
+    if (!loadInto(s, db, plain)) return { error: 'This is not a CaveCAD file.' };
+    // (the bytes began as a cave file's do, or they would not have got here: what cannot be read now is damage)
+    const DAMAGED = 'This cave file is damaged: it can no longer be opened as it is.';
+    let tables: Set<string>;
+    let meta: Record<string, string>;
+    try {
+      tables = new Set((db.selectArrays("SELECT name FROM sqlite_master WHERE type = 'table'") as [string][]).map((r) => r[0]));
+    } catch {
+      return { error: DAMAGED };
+    }
+    if (!tables.has('meta')) return { error: tables.size ? 'This is not a CaveCAD file.' : DAMAGED };
+    try {
+      meta = Object.fromEntries(db.selectArrays('SELECT key, value FROM meta') as [string, string][]);
+    } catch {
+      return { error: DAMAGED };
     }
     if (!(Number(meta.format_version) >= 2)) return { error: 'This cave was made by an earlier test version of CaveCAD and cannot be opened.' };
-    const img: Image = {
-      meta,
-      users: all('SELECT user_id, kind, name, guest_name, member_id FROM users'),
-      actors: all('SELECT CAST(actor AS TEXT), user_id, name, device, first_seen, seen_at FROM actors').map((r) => [us(r[0] as string), ...r.slice(1)]),
-      txns: all('SELECT CAST(actor AS TEXT), CAST(txn AS TEXT), label, detail, scope, CAST(grp AS TEXT), CAST(undoes_actor AS TEXT), CAST(undoes_txn AS TEXT), n_ops, recorded_at FROM txns').map((r) => [us(r[0] as string), us(r[1] as string), r[2], r[3], r[4], us(r[5] as string | null), us(r[6] as string | null), us(r[7] as string | null), r[8], r[9]]),
-      ops: all('SELECT n, CAST(actor AS TEXT), CAST(clock AS TEXT), CAST(txn AS TEXT), kind, field, target_id, pv, payload, op_hash, recorded_at FROM cave_ops ORDER BY n').map((r) => [r[0], us(r[1] as string), us(r[2] as string), us(r[3] as string), r[4], r[5], r[6], r[7], r[8], hex(r[9] as unknown as Uint8Array), r[10]]),
-      checkpoints: all('SELECT up_to_n, op_count, set_hash, created_at FROM checkpoints ORDER BY up_to_n').map((r) => [r[0], r[1], hex(r[2] as unknown as Uint8Array), r[3]]),
-      quarantine: all('SELECT reason, raw FROM quarantine ORDER BY n'),
-      snapshot: ((): (string | number)[] | null => {
-        const r = all('SELECT up_to, payload, pruned_count, pruned_set_hash FROM cave_snapshot WHERE id = 1')[0];
-        return r ? [r[0] as number, r[1] as string, r[2] as number, hex(r[3] as unknown as Uint8Array)] : null;
-      })(),
-      head: ((): number => {
-        try {
-          return Number(db.selectValue("SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'cave_ops'), 0)") ?? 0);
-        } catch {
-          return 0; // no row has ever been numbered
-        }
-      })(),
-    };
-    return { image: JSON.stringify(img), name: meta.name ?? '' };
+    // A damaged database must be refused, never read as a smaller cave: an error from here on reaches the caller (which
+    // then falls back to the copy kept before), and SQLite's own check of the pages comes first because a damaged table
+    // can also read short without any error.
+    const sound = db.selectArrays('PRAGMA quick_check(1)') as [string][];
+    if (sound[0]?.[0] !== 'ok') return { error: `This cave file is damaged (${sound[0]?.[0] ?? 'it cannot be checked'}).` };
+    /** A table's rows; none only when the file has no such table (an older layout of this format). */
+    const all = (sql: string): Row[] => (tables.has(/ FROM (\w+)/.exec(sql)![1]) ? (db.selectArrays(sql) as Row[]) : []);
+    const img = imageOf(meta, all, tables.has('sqlite_sequence') ? Number(db.selectValue("SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'cave_ops'), 0)") ?? 0) : 0);
+    // (a copy: `plain` may be the caller's own bytes)
+    return { image: JSON.stringify(img), name: meta.name ?? '', caveId: meta.cave_id ?? '', carry: holdsMore(s, c, db) ? plain.slice() : null };
   }
 }

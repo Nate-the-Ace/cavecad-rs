@@ -16,6 +16,8 @@ pub enum ApplyError {
     NotFinite,
     /// The id already belongs to an entity of a different kind.
     KindMismatch(Id),
+    /// The op's stamp is beyond [`crate::MAX_COUNTER`]: no editor makes one, so the op is damaged or forged.
+    ClockOutOfRange,
 }
 
 /// The result of a local edit: the stamped ops to log or send, and the actions that undo it.
@@ -86,6 +88,15 @@ impl Document {
     /// The ops applied since `start_journal` (empty when not started).
     pub fn journal(&self) -> &[Op] {
         self.journal.as_deref().unwrap_or(&[])
+    }
+
+    /// Hands over the ops applied since `start_journal` or the last call, and keeps journaling. Whoever writes the log
+    /// takes them this way, so the journal holds only what is not yet written.
+    pub fn take_journal(&mut self) -> Vec<Op> {
+        self.journal
+            .as_mut()
+            .map(std::mem::take)
+            .unwrap_or_default()
     }
 
     /// The ops made locally (including by undo and redo) since the last call, oldest first.
@@ -221,6 +232,9 @@ impl Document {
     /// the later stamp wins per field.
     pub fn apply(&mut self, op: &Op) -> Result<(), ApplyError> {
         self.check(&op.action)?;
+        if op.stamp.counter > crate::clock::MAX_COUNTER {
+            return Err(ApplyError::ClockOutOfRange);
+        }
         self.clock.observe(op.stamp);
         let stamp = op.stamp;
         match &op.action {

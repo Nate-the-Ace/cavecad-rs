@@ -9,6 +9,8 @@
 /** Engine calls that change or replace the open cave. */
 export const WRITES: readonly string[] = [
   'setRoomId',
+  'repairPutBack', // puts staged repairs into the cave
+  'setCaveName',
   'openDemo',
   'setShot',
   'setStationWalls',
@@ -101,6 +103,19 @@ export const READS: readonly string[] = [
   'version',
   'geoStatus',
   'docSerial',
+  'caveId',
+  'recoverImage',
+  // the repair bench only stages: nothing reaches the cave until repairPutBack
+  'repairSection',
+  'repairOpen',
+  'repairTryHash',
+  'repairFromCopy',
+  'repairFromOps',
+  'repairAct',
+  'repairClear',
+  'repairPlan',
+  'damagePlan',
+  'enginePanic',
   'geoEntranceXyz',
   'notebookTripRemoval', // what removing a trip would take (a plan; nothing is changed)
   'previewOfOps', // a picture of an earlier version, built apart from the open cave
@@ -265,8 +280,60 @@ export function setWatchLock(on: boolean): void {
   watchLock.on = on;
 }
 
+/**
+ * The file's lock: the open cave came from a file that a newer CaveCAD saved and that this version may read but not
+ * change (its `min_writer` is above this version). It holds for that cave only, named by the engine's `docSerial` at the
+ * moment it was opened, so opening or starting another cave ends it by itself.
+ */
+export const fileLock = { serial: -1, why: '' };
+
+/** Locks the cave open now (`serial` is the engine's `docSerial`), or with an empty `why` takes the lock off. */
+export function setFileLock(serial: number, why: string): void {
+  fileLock.serial = why ? serial : -1;
+  fileLock.why = why;
+}
+
+/** Why the cave with this `docSerial` may not be changed or saved here, or '' when it may. */
+export function fileLockedWhy(serial: number): string {
+  return fileLock.why && fileLock.serial === serial ? `This cave is read-only here: ${fileLock.why}.` : '';
+}
+
+/**
+ * The engine stopped: a call into it ended in a trap (a Rust panic). After that the open cave cannot be relied on (an edit
+ * may be half made, and the engine may refuse every later call), so nothing more is written into it or saved from it; what
+ * was saved before stays as it is. `message` is what the engine said, '' while it is running.
+ */
+export const fault = { message: '' };
+let faultHeard: (message: string) => void = () => {};
+
+/** Where the app hears that the engine stopped (once, with what it said), so it can tell the person. */
+export function onEngineFault(hear: (message: string) => void): void {
+  faultHeard = hear;
+  if (fault.message) hear(fault.message);
+}
+
+/** What a write is told once the engine has stopped. */
+export const FAULT_WHY = 'CaveCAD has stopped working on this cave. Reload the page: everything up to the last save is kept.';
+
+const isTrap = (e: unknown): boolean => typeof WebAssembly !== 'undefined' && e instanceof WebAssembly.RuntimeError;
+
+function noteFault(target: object, e: unknown): void {
+  if (fault.message) return;
+  let said = '';
+  try {
+    const ask = (target as { enginePanic?: () => string }).enginePanic;
+    said = typeof ask === 'function' ? ask() : '';
+  } catch {
+    /* the engine cannot even say */
+  }
+  fault.message = said || (e instanceof Error ? e.message : String(e)) || 'unknown';
+  faultHeard(fault.message);
+}
+
 const writes = new Set(WRITES);
 const replaces = new Set(REPLACES);
+/** What a cave locked by its file still allows: replacing it with another cave (not giving this one a room). */
+const fileReplaces = new Set(REPLACES.filter((n) => n !== 'setRoomId'));
 
 /** What a refused call gives back, in the shape its caller expects. */
 function refusal(name: string, why: string): unknown {
@@ -275,25 +342,49 @@ function refusal(name: string, why: string): unknown {
   return `error: ${why}`;
 }
 
-/** Why a write is refused now, or '' when it may go ahead. */
-function refusedWhy(name: string): string {
+/** Why a write is refused now, or '' when it may go ahead. `serial` is the open cave's `docSerial`. */
+function refusedWhy(name: string, serial: number): string {
+  if (fault.message) return FAULT_WHY;
   if (readOnly.on) return readOnly.why || 'This cave is read-only.';
   if (watchLock.on && !replaces.has(name)) return watchLock.why;
+  if (!fileReplaces.has(name)) return fileLockedWhy(serial);
   return '';
 }
 
-/** Wraps the engine so that, while `readOnly.on` (or the watcher's lock), writes are refused. Reads pass straight through. */
+/**
+ * Wraps the engine so that, while `readOnly.on` (or the watcher's lock, or the file's), writes are refused. Reads pass
+ * through. Every call is also watched for a trap: the first one is reported (`onEngineFault`) and from then on writes are
+ * refused; the error itself still reaches the caller.
+ */
 export function guardEngine<T extends object>(raw: T): T {
+  const wrapped = new Map<string, unknown>();
+  const serialOf = (target: T): number => {
+    const f = (target as { docSerial?: () => number }).docSerial;
+    return typeof f === 'function' ? f() : -2;
+  };
   return new Proxy(raw, {
     get(target, prop, receiver) {
       const value = Reflect.get(target, prop, receiver);
-      if (typeof prop === 'string' && typeof value === 'function' && writes.has(prop)) {
-        return (...args: unknown[]) => {
-          const why = refusedWhy(prop);
-          return why ? refusal(prop, why) : (value as (...a: unknown[]) => unknown)(...args);
+      if (typeof prop !== 'string' || typeof value !== 'function') return value;
+      let fn = wrapped.get(prop);
+      if (!fn) {
+        const call = value as (...a: unknown[]) => unknown;
+        const isWrite = writes.has(prop);
+        fn = (...args: unknown[]) => {
+          try {
+            if (isWrite) {
+              const why = refusedWhy(prop, fault.message ? -2 : serialOf(target));
+              if (why) return refusal(prop, why);
+            }
+            return call(...args);
+          } catch (e) {
+            if (isTrap(e)) noteFault(target, e);
+            throw e;
+          }
         };
+        wrapped.set(prop, fn);
       }
-      return value;
+      return fn;
     },
   });
 }

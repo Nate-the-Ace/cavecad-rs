@@ -4,6 +4,7 @@
 //! Derived data only: [`build`] reads a [`Document`] and runs the survey math; nothing is stored
 //! back. The canvas stays dumb: it receives a [`Scene`] and draws it.
 
+mod damage;
 mod detail;
 mod filter;
 mod hidden;
@@ -16,6 +17,7 @@ mod stations;
 mod under;
 mod walls3d;
 
+pub use damage::{DamagePlan, Marks, damage_plan};
 pub use detail::{NoteField, ShotDetail, StationDetail, WallsOut, shot_detail, station_detail};
 pub use filter::{TripInfo, ViewFilter};
 pub use hidden::hidden_drawings;

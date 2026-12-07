@@ -20,7 +20,7 @@ mod op;
 
 pub use anchored::{AnchorError, AnchorPoint, AnchoredPath, Frame, anchor_stroke};
 pub use check::{Issue, validate};
-pub use clock::{ActorId, Clock, Stamp};
+pub use clock::{ActorId, Clock, MAX_COUNTER, Stamp};
 pub use document::{ApplyError, Document, Edit};
 pub use entity::{Entity, Lww};
 pub use field::{Field, Kind, Value, ValueType};

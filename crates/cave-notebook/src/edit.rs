@@ -126,6 +126,30 @@ fn is_date(s: &str) -> bool {
         })
 }
 
+/// Renames the cave. The cave's name is kept on its first trip (where the shelf and every title read it), so that is
+/// the trip changed. Nothing to do when the name is already that; refused when it is blank or the cave has no trip.
+pub fn set_cave_name(doc: &Document, name: &str) -> Result<Vec<Action>, EditError> {
+    let name: String = name.trim().chars().take(200).collect();
+    if name.is_empty() {
+        return Err(EditError::Invalid("a cave needs a name"));
+    }
+    let first = crate::trips(doc)
+        .first()
+        .map(|t| t.id)
+        .ok_or(EditError::NoSuchTrip)?;
+    if doc
+        .entity(first)
+        .is_some_and(|e| e.text(Field::TripCaveName) == name)
+    {
+        return Ok(Vec::new());
+    }
+    Ok(vec![Action::Set {
+        id: first,
+        field: Field::TripCaveName,
+        value: Value::Text(name),
+    }])
+}
+
 /// Sets a header field of a trip (only written when it changes).
 pub fn set_trip_field(
     doc: &Document,

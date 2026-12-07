@@ -412,3 +412,32 @@ fn deleting_the_first_trip_hands_the_cave_name_and_unit_on() {
         assert_eq!(e.text(Field::TripCaveName), name);
     }
 }
+
+#[test]
+fn a_cave_is_renamed_on_the_trip_its_name_is_read_from() {
+    use cave_doc::{ActorId, Field};
+    use cave_id::SeqIds;
+    let mut doc =
+        cave_notebook::new_cave(ActorId(1), &mut SeqIds::new(1), "Old Pit", "T1", "m").unwrap();
+    let first = cave_notebook::trips(&doc)[0].id;
+    assert!(
+        cave_notebook::set_cave_name(&doc, "  Old Pit ")
+            .unwrap()
+            .is_empty(),
+        "the same name changes nothing"
+    );
+    assert!(
+        cave_notebook::set_cave_name(&doc, "   ").is_err(),
+        "a cave needs a name"
+    );
+    let actions = cave_notebook::set_cave_name(&doc, " Old Pit (recovered) ").unwrap();
+    doc.edit(actions).unwrap();
+    assert_eq!(
+        doc.entity(first).unwrap().text(Field::TripCaveName),
+        "Old Pit (recovered)"
+    );
+    assert!(
+        cave_notebook::set_cave_name(&cave_doc::Document::new(ActorId(1)), "X").is_err(),
+        "no trip to keep the name on"
+    );
+}

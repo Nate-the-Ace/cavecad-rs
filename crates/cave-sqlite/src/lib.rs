@@ -373,7 +373,8 @@ impl CaveFile {
         ])
         .to_string();
         tx.execute(
-            "INSERT INTO quarantine (reason, raw) VALUES (?1, ?2)",
+            // kept once, however often the same row is offered again
+            "INSERT INTO quarantine (reason, raw) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM quarantine WHERE reason = ?1 AND raw = ?2)",
             params![why, raw],
         )
         .map(|_| ())
@@ -399,11 +400,7 @@ impl OpStore for CaveFile {
                 .prepare("INSERT INTO cave_ops (actor, clock, txn, kind, field, target_id, pv, payload, op_hash, recorded_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)")
                 .map_err(store_err)?;
             for r in &batch.rows {
-                if r.compute_hash().ok() != Some(r.op_hash) {
-                    Self::quarantine_row(&tx, r, "the hash does not match the content")?;
-                    rep.quarantined += 1;
-                    continue;
-                }
+                // the stamp decides first: the row already held under it is a repeat, whatever state it is in
                 let held: Option<Vec<u8>> = have_key
                     .query_row(params![i(r.actor), i(r.clock)], |x| x.get(0))
                     .optional()
@@ -419,6 +416,11 @@ impl OpStore for CaveFile {
                         continue;
                     }
                     None => {}
+                }
+                if r.compute_hash().ok() != Some(r.op_hash) {
+                    Self::quarantine_row(&tx, r, "the hash does not match the content")?;
+                    rep.quarantined += 1;
+                    continue;
                 }
                 ins.execute(params![
                     i(r.actor),
@@ -437,16 +439,34 @@ impl OpStore for CaveFile {
             }
         }
         let m = &batch.meta;
-        tx.execute(
-            "INSERT INTO txns (actor, txn, label, detail, scope, grp, undoes_actor, undoes_txn, n_ops, recorded_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
-             ON CONFLICT(actor, txn) DO UPDATE SET n_ops = max(n_ops, excluded.n_ops)",
-            params![
-                i(m.actor), i(m.txn), m.label, m.detail, m.scope, m.grp.map(i),
-                m.undoes.map(|x| i(x.0)), m.undoes.map(|x| i(x.1)), m.n_ops,
-                m.recorded_at.or(ctx.recorded_at)
-            ],
-        )
-        .map_err(store_err)?;
+        let held: u32 = tx
+            .query_row(
+                "SELECT count(*) FROM cave_ops WHERE actor=?1 AND txn=?2",
+                params![i(m.actor), i(m.txn)],
+                |x| x.get(0),
+            )
+            .map_err(store_err)?;
+        let have: Option<u32> = tx
+            .query_row(
+                "SELECT n_ops FROM txns WHERE actor=?1 AND txn=?2",
+                params![i(m.actor), i(m.txn)],
+                |x| x.get(0),
+            )
+            .optional()
+            .map_err(store_err)?;
+        // how many ops the transaction is said to have: see `settle_n_ops` (a row never held under it must not make it wait for ever)
+        if let Some(n_ops) = cave_oplog::settle_n_ops(have, m.n_ops, batch.rows.len(), held) {
+            tx.execute(
+                "INSERT INTO txns (actor, txn, label, detail, scope, grp, undoes_actor, undoes_txn, n_ops, recorded_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
+                 ON CONFLICT(actor, txn) DO UPDATE SET n_ops = excluded.n_ops",
+                params![
+                    i(m.actor), i(m.txn), m.label, m.detail, m.scope, m.grp.map(i),
+                    m.undoes.map(|x| i(x.0)), m.undoes.map(|x| i(x.1)), n_ops,
+                    m.recorded_at.or(ctx.recorded_at)
+                ],
+            )
+            .map_err(store_err)?;
+        }
         tx.commit().map_err(store_err)?;
         Ok(rep)
     }
@@ -619,6 +639,16 @@ impl OpStore for CaveFile {
             .execute(
                 "INSERT OR REPLACE INTO checkpoints (up_to_n, op_count, set_hash, created_at) VALUES (?1,?2,?3,?4)",
                 params![i(cp.up_to_n), i(cp.op_count), &cp.set_hash[..], cp.created_at],
+            )
+            .map(|_| ())
+            .map_err(store_err)
+    }
+
+    async fn drop_checkpoint(&self, up_to_n: u64) -> Result<(), OplogError> {
+        self.lock()
+            .execute(
+                "DELETE FROM checkpoints WHERE up_to_n = ?1",
+                params![i(up_to_n)],
             )
             .map(|_| ())
             .map_err(store_err)

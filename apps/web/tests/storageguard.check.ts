@@ -1,4 +1,4 @@
-import { NO_ROOM, acquireCave, ensurePersistent, isQuotaError, isStale, roomFor, type StorageEnv } from '../src/lib/storage-guard.ts';
+import { GENERATION_MS, NO_ROOM, acquireCave, ensurePersistent, generationDue, isQuotaError, isStale, roomFor, type StorageEnv } from '../src/lib/storage-guard.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log('FAIL', m); } };
@@ -45,6 +45,15 @@ ok((await acquireCave({}, 'x')).held, 'no Web Locks: let through (the merge on s
 
 // a stale tab
 ok(isStale({ git: 'a', builtAt: '1' }, { git: 'b', builtAt: '2' }) && !isStale({ git: 'a', builtAt: '1' }, { git: 'a', builtAt: '1' }) && !isStale(null, { git: 'a' }) && !isStale({ git: 'a' }, null), 'a page from an older build is noticed');
+
+// earlier copies of a cave move down at most once in a while, so the oldest is never seconds old
+{
+  const t = 1_800_000_000_000;
+  ok(generationDue(undefined, t) && generationDue(null, t) && generationDue('x', t), 'the first save keeps a copy at once');
+  ok(!generationDue(t - 1200, t) && !generationDue(t - GENERATION_MS + 1, t), 'a save a moment later does not push the copies down');
+  ok(generationDue(t - GENERATION_MS, t), 'after the interval they move');
+  ok(generationDue(t + 60_000, t), 'a time in the future (the clock was set back) does not freeze them');
+}
 
 if (bad) process.exit(1);
 console.log('storageguard ok');

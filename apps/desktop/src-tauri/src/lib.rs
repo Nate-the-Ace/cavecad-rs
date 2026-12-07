@@ -241,6 +241,48 @@ fn open_url(app: AppHandle, url: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Set once the page has been asked to save before the app goes away, so the request that follows is let through.
+#[derive(Default)]
+struct Closing(std::sync::atomic::AtomicBool);
+
+/// How long the page gets to save the open cave when the window is closed or the app is quit. The cave is saved a
+/// moment after every edit anyway; this covers the last second before.
+#[cfg(desktop)]
+const SAVE_BEFORE_CLOSE: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// The window is closing or the app is quitting. The first time, the page is asked to save the open cave and to answer
+/// with `close_now`; the app goes away when it answers, or after `SAVE_BEFORE_CLOSE` whatever happened to the page.
+/// Returns true when the close must wait.
+#[cfg(desktop)]
+fn save_before_closing(app: &AppHandle) -> bool {
+    use std::sync::atomic::Ordering;
+    if app.state::<Closing>().0.swap(true, Ordering::SeqCst) {
+        return false; // already asked: this is the answer, or the time is up
+    }
+    let asked = app.webview_windows().values().any(|w| {
+        w.eval("window.__cavecadBeforeClose ? window.__cavecadBeforeClose() : window.__TAURI_INTERNALS__.invoke('close_now')")
+            .is_ok()
+    });
+    if !asked {
+        return false; // no page to ask
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(SAVE_BEFORE_CLOSE);
+        app.exit(0);
+    });
+    true
+}
+
+/// The page has saved what it had (or has nothing to save): the app may go.
+#[tauri::command]
+fn close_now(app: AppHandle) {
+    app.state::<Closing>()
+        .0
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    app.exit(0);
+}
+
 /// Starts the app (the desktop app's `main`, or the iPad app's entry point).
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -252,8 +294,18 @@ pub fn run() {
     }));
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    // Closing the window must not lose the last edit: the page saves first (see `save_before_closing`).
+    #[cfg(desktop)]
+    let builder = builder.on_window_event(|window, event| {
+        if let tauri::WindowEvent::CloseRequested { api, .. } = event
+            && save_before_closing(window.app_handle())
+        {
+            api.prevent_close();
+        }
+    });
     builder
         .manage(Links::default())
+        .manage(Closing::default())
         .plugin(tauri_plugin_deep_link::init())
         .setup(|app| {
             #[cfg(any(windows, target_os = "linux"))]
@@ -297,6 +349,7 @@ pub fn run() {
             write_cave,
             read_cave,
             write_export,
+            close_now,
             update::update_prepare,
             update::update_install,
             bridge::bridge_result,
@@ -318,6 +371,16 @@ pub fn run() {
             capture::capture_profile_walls,
             capture::capture_section
         ])
-        .run(tauri::generate_context!())
-        .expect("the CaveCAD desktop app could not start");
+        .build(tauri::generate_context!())
+        .expect("the CaveCAD desktop app could not start")
+        .run(|_app, _event| {
+            // Quit (Cmd+Q, the menu, the dock) does not go through a window's close: the same save comes first.
+            #[cfg(desktop)]
+            if let tauri::RunEvent::ExitRequested { api, code, .. } = &_event
+                && code.is_none()
+                && save_before_closing(_app)
+            {
+                api.prevent_exit();
+            }
+        });
 }

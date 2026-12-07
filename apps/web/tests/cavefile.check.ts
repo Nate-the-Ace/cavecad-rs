@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { EXT, pack, unpack } from '../src/lib/cavefile.ts';
-import { isCaveFile, setCaveDb, type Codec, type Sqlite3 } from '../src/lib/cavedb.ts';
+import { isCaveFile, salvageCaveDb, setCaveDb, type Codec, type Sqlite3 } from '../src/lib/cavedb.ts';
 import { unzip } from '../src/lib/unzip.ts';
 import { zip } from '../src/lib/zip.ts';
 // the node build of sqlite-wasm is picked by the package's exports
@@ -67,6 +67,22 @@ const pruned = { ...image, ops: [image.ops[2]], head: 3 };
 const prunedBack = await unpack(await pack({ name: 'p', image: JSON.stringify(pruned) }));
 ok(!!prunedBack && !('error' in prunedBack) && (JSON.parse(prunedBack.image) as { head: number }).head === 3, 'the highest row number is kept');
 
+// a large cave saves: 200,000 ops is past what one function call takes as arguments in every browser
+{
+  const many = 200_000;
+  const ops = Array.from({ length: many }, (_, i) => [i + 1, '7', String(i + 1), '1', 'set', 'StationLabel', '0000000000000000000000000000000A', 1, '{"v":{"Text":"x"}}', hash(1), null]);
+  const big = { ...image, users: [], actors: [], txns: [['7', '1', '', '', 'map', null, null, null, many, null]], ops, checkpoints: [], quarantine: [], head: many };
+  let saved: Uint8Array | null = null;
+  try {
+    saved = await pack({ name: 'big', image: JSON.stringify(big) });
+  } catch (e) {
+    ok(false, `a cave of ${many} ops is saved (${e instanceof Error ? e.message : String(e)})`);
+  }
+  const bigBack = saved ? await unpack(saved) : null;
+  const read = bigBack && !('error' in bigBack) ? (JSON.parse(bigBack.image) as { head: number; ops: unknown[] }) : null;
+  ok(!!read && read.ops.length === many && read.head === many, 'a large cave reads back whole, numbered to its last op');
+}
+
 // sending a cave as one file: the package zipped, the database inside it, scans beside it
 const png = new Uint8Array([137, 80, 78, 71, 0, 1, 2, 255, 254, 0, 0, 7]);
 const pkg = await pack({ name: 'Truitt', image: imageText, scans: [{ path: '2024 Scans/Team A/page 1.png', data: png }] });
@@ -83,6 +99,61 @@ ok((await unpack(zip([{ name: 'readme.txt', data: new TextEncoder().encode('hi')
 // a damaged container is refused with a reason, not a crash
 const dm = await unpack(bytes.slice(0, bytes.length - 12));
 ok(!!dm && 'error' in dm, 'a cut-short file is refused with a reason');
+
+// a database damaged inside (the container still unpacks: it has a length, not a checksum) is refused with a reason,
+// never opened as a smaller or an empty cave
+{
+  const big = { ...image, users: [], actors: [], txns: [['7', '1', '', '', 'map', null, null, null, 4000, null]], ops: Array.from({ length: 4000 }, (_, i) => [i + 1, '7', String(i + 1), '1', 'set', 'StationLabel', '0000000000000000000000000000000A', 1, `{"v":{"Text":"station ${i}"}}`, hash(1), null]), checkpoints: [], quarantine: [], head: 4000 };
+  const good = codec.unpack(await pack({ name: 'd', image: JSON.stringify(big) }));
+  const pageSize = (good[16] << 8) | good[17] || 65536;
+  let refused = 0, opened = 0, short = 0, unreadable = 0, garbled = 0, unsaid = 0, fewest = 4000;
+  // every page, one at a time, overwritten with junk (the first keeps its 100-byte file header)
+  for (let page = 0; page * pageSize < good.length; page++) {
+    const hurt = good.slice();
+    for (let k = page === 0 ? 100 : 0; k < pageSize; k++) hurt[page * pageSize + k] = (k * 31 + page) & 255;
+    const r = await unpack(codec.pack(hurt));
+    if (r && 'error' in r) {
+      refused++;
+      // what recovery can still read out of it: everything but the rows on the damaged page itself
+      const got = await salvageCaveDb(codec.pack(hurt));
+      if ('error' in got) unreadable++;
+      else {
+        const ops = (JSON.parse(got.image) as { ops: (string | number)[][] }).ops;
+        const whole = ops.every((o) => o[8] === `{"v":{"Text":"station ${Number(o[0]) - 1}"}}`);
+        if (!whole) garbled++;
+        fewest = Math.min(fewest, ops.length);
+        if (ops.length < 4000 && !got.short.includes('cave_ops')) unsaid++;
+      }
+    } else if (r) {
+      opened++;
+      if ((JSON.parse(r.image) as { ops: unknown[] }).ops.length !== 4000) short++;
+    }
+  }
+  ok(refused > 0 && short === 0, `a damaged page is refused (${refused} refused, ${opened} unaffected), and no cave opens with ops missing (${short})`);
+  ok(unreadable === 0, `every damaged file can still be read for recovery (${unreadable} could not)`);
+  ok(fewest >= 4000 - 400, `recovery reads all but the damaged page's rows (at worst ${fewest} of 4000)`);
+  ok(garbled === 0 && unsaid === 0, `what it reads is the rows as written, and it says when rows are missing (${garbled} garbled, ${unsaid} unsaid)`);
+}
+
+// the worst damage: the page that says what tables there are is gone, so SQLite cannot open the file at all. The rows
+// are still on their pages, a long one (a drawn line, spread over several pages) included.
+{
+  const long = `{"v":{"Text":"${'wall '.repeat(5000)}"}}`;
+  const rows = Array.from({ length: 300 }, (_, i) => [i + 1, BIG, String(i + 1), '1', 'set', 'StationLabel', '0000000000000000000000000000000A', 1, i === 150 ? long : `{"v":{"Text":"s${i}"}}`, hash(i % 90), i % 2 ? 1700000000000 : null]);
+  const file = { ...image, users: [], actors: [], txns: [[BIG, '1', '', '', 'map', null, null, null, 300, null]], ops: rows, checkpoints: [], quarantine: [], head: 300 };
+  const plain = codec.unpack(await pack({ name: 'Deep', image: JSON.stringify(file) })).slice();
+  const size = (plain[16] << 8) | plain[17] || 65536;
+  for (let k = 100; k < size; k++) plain[k] = 0xee;
+  const closed = await unpack(codec.pack(plain));
+  ok(!!closed && 'error' in closed, 'a file whose first page is gone does not open');
+  const got = await salvageCaveDb(codec.pack(plain));
+  ok(!('error' in got), 'but recovery still reads it');
+  if (!('error' in got)) {
+    const back = (JSON.parse(got.image) as { ops: (string | number | null)[][] }).ops;
+    ok(back.length === 300 && JSON.stringify(back) === JSON.stringify(rows), 'every op comes back exactly as written: the largest u64, a row over several pages, nulls');
+    ok(got.short.includes('cave_ops'), 'and it says the table could not be read as a table');
+  }
+}
 
 // some other SQLite database is refused, not crashed on
 const sq = (await sqliteInit()) as Sqlite3;
@@ -132,6 +203,58 @@ if (withSurf && !('error' in withSurf)) {
 }
 const noSurfBack = await unpack(await pack({ name: 's', image: imageText }));
 ok(!!noSurfBack && !('error' in noSurfBack) && noSurfBack.surface === null, 'a file without surface unpacks with surface null');
+
+// ---- a file from a newer CaveCAD keeps what this version does not read (spec D4) ---------------------------------
+{
+  // an ordinary file of this version needs nothing carried
+  ok(!!back && !('error' in back) && back.carry === null && back.caveId === 'cave-1', 'a file of this version is rebuilt from its tables, and says which cave it is');
+
+  // what a newer version may add without locking older ones out: a table, a nullable column, rows this version leaves out,
+  // a newer layout number
+  const newer = new sq.oo1.DB(':memory:');
+  const from = codec.unpack(bytes);
+  const at = sq.wasm.allocFromTypedArray(from);
+  sq.capi.sqlite3_deserialize(newer.pointer!, 'main', at, from.length, from.length, sq.capi.SQLITE_DESERIALIZE_FREEONCLOSE | sq.capi.SQLITE_DESERIALIZE_RESIZEABLE);
+  newer.exec(`
+    CREATE TABLE milestones (id TEXT PRIMARY KEY, label TEXT NOT NULL) STRICT;
+    INSERT INTO milestones VALUES ('m1', 'Published 2027');
+    ALTER TABLE txns ADD COLUMN mood TEXT;
+    UPDATE txns SET mood = 'careful' WHERE label = 'draw-line';
+    INSERT INTO asset_checks VALUES ('scans/p1.png', 12, 'abc');
+    PRAGMA user_version = 3;
+  `);
+  const newerFile = codec.pack(sq.capi.sqlite3_js_db_export(newer));
+  newer.close();
+
+  const opened = await unpack(newerFile);
+  ok(!!opened && !('error' in opened) && opened.carry !== null, 'a file holding more than this version reads is carried whole');
+  if (opened && !('error' in opened)) {
+    ok(JSON.stringify(JSON.parse(opened.image)) === imageText, 'and what this version does read is the same');
+    // this version edits it: one more transaction and op, a renamed person
+    const edited = JSON.parse(opened.image) as typeof image;
+    edited.txns.push(['7', '11', '', '', 'map', null, null, null, 1, null]);
+    edited.ops.push([4, '7', '11', '11', 'set', 'StationLabel', '0000000000000000000000000000000A', 1, '{"v":{"Text":"y"}}', hash(4), null]);
+    edited.users[0][2] = 'Samantha';
+    edited.head = 4;
+    const saved = await pack({ name: 'Truitt', image: JSON.stringify(edited), carry: opened.carry });
+    const after = new sq.oo1.DB(':memory:');
+    const plain = codec.unpack(saved);
+    const ptr = sq.wasm.allocFromTypedArray(plain);
+    sq.capi.sqlite3_deserialize(after.pointer!, 'main', ptr, plain.length, plain.length, sq.capi.SQLITE_DESERIALIZE_FREEONCLOSE | sq.capi.SQLITE_DESERIALIZE_RESIZEABLE);
+    ok(after.selectValue("SELECT label FROM milestones WHERE id = 'm1'") === 'Published 2027', 'a table this version does not know is still there');
+    ok(after.selectValue("SELECT mood FROM txns WHERE label = 'draw-line'") === 'careful', 'a column this version does not know keeps its values');
+    ok(after.selectValue("SELECT sha256 FROM asset_checks WHERE path = 'scans/p1.png'") === 'abc', 'the asset checks are kept');
+    ok(Number(after.selectValue('PRAGMA user_version')) === 3, 'the newer layout number is kept');
+    ok(Number(after.selectValue('SELECT count(*) FROM cave_ops')) === 4 && Number(after.selectValue('SELECT count(*) FROM quarantine')) === 1, 'the new op is added, nothing is doubled');
+    ok(after.selectValue("SELECT name FROM users WHERE user_id = 'u-1'") === 'Samantha', 'a row this version changed is updated');
+    after.close();
+    const again = await unpack(saved);
+    ok(!!again && !('error' in again) && JSON.stringify(JSON.parse(again.image)) === JSON.stringify(edited) && again.carry !== null, 'it reads back with the edit, still carried');
+    // saved without the carry (what this version did before), the newer data would be gone: the check above is not vacuous
+    const lost = await unpack(await pack({ name: 'Truitt', image: JSON.stringify(edited) }));
+    ok(!!lost && !('error' in lost) && lost.carry === null, 'without the carry the file is this version only');
+  }
+}
 
 if (bad) process.exit(1);
 console.log('cavefile ok');

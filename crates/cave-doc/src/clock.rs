@@ -24,6 +24,11 @@ impl Stamp {
     };
 }
 
+/// The largest counter an op may carry. Far beyond any real cave (one edit a millisecond for a hundred million years),
+/// and far enough from `u64::MAX` that a clock which has seen it can still tick: an op stamped near the top (a damaged
+/// or hostile file) would otherwise win every field for ever and wrap the clock of whoever read it.
+pub const MAX_COUNTER: u64 = 1 << 62;
+
 /// Hands out stamps for one editor and moves forward when it sees other editors' stamps.
 #[derive(Clone, Debug)]
 pub struct Clock {
