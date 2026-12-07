@@ -3,6 +3,8 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { EXT, pack, unpack } from '../src/lib/cavefile.ts';
 import { isCaveFile, salvageCaveDb, setCaveDb, type Codec, type Sqlite3 } from '../src/lib/cavedb.ts';
 import { unzip } from '../src/lib/unzip.ts';
+import { damageLikeARealFailure, randomFrom } from '../src/lib/practice-damage.ts';
+import { opPages, pageSizeOf } from '../src/lib/sqlite-leaves.ts';
 import { zip } from '../src/lib/zip.ts';
 // the node build of sqlite-wasm is picked by the package's exports
 import sqliteInit from '@sqlite.org/sqlite-wasm';
@@ -153,6 +155,39 @@ ok(!!dm && 'error' in dm, 'a cut-short file is refused with a reason');
     ok(back.length === 300 && JSON.stringify(back) === JSON.stringify(rows), 'every op comes back exactly as written: the largest u64, a row over several pages, nulls');
     ok(got.short.includes('cave_ops'), 'and it says the table could not be read as a table');
   }
+}
+
+// the practice cave's damage: random, realistic, in the newest part of the log, and never more than recovery can read
+{
+  const big = { ...image, users: [], actors: [], txns: [['7', '1', '', '', 'map', null, null, null, 4000, null]], ops: Array.from({ length: 4000 }, (_, i) => [i + 1, '7', String(i + 1), '1', 'set', 'StationLabel', '0000000000000000000000000000000A', 1, `{"v":{"Text":"station ${i}"}}`, hash(1), null]), checkpoints: [], quarantine: [], head: 4000 };
+  const good = codec.unpack(await pack({ name: 'p', image: JSON.stringify(big) }));
+  const size = pageSizeOf(good);
+  const pages = opPages(good);
+  ok(pages.length > 10 && pages[pages.length - 1].last === 4000, 'the pages of the log are found, the newest last');
+  const newest = new Set(pages.slice(-2).map((p) => p.page));
+  const said = new Set<string>();
+  let outside = 0, unchanged = 0, unread = 0, fewest = 4000, refused = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const hurt = good.slice();
+    said.add(damageLikeARealFailure(hurt, randomFrom(seed)).replace(/\d+/g, 'n'));
+    let changed = 0;
+    for (let i = 0; i < hurt.length; i++) if (hurt[i] !== good[i]) { changed++; if (!newest.has(Math.floor(i / size))) outside++; }
+    if (!changed) unchanged++;
+    const again = good.slice();
+    damageLikeARealFailure(again, randomFrom(seed));
+    ok(again.every((b, i) => b === hurt[i]), `seed ${seed} damages the same way every time`);
+    const r = await unpack(codec.pack(hurt));
+    if (r && 'error' in r) refused++;
+    const got = await salvageCaveDb(codec.pack(hurt));
+    if ('error' in got) unread++;
+    else fewest = Math.min(fewest, (JSON.parse(got.image) as { ops: unknown[] }).ops.length);
+  }
+  ok(outside === 0, `the damage stays on the newest pages of the log (${outside} bytes elsewhere)`);
+  // (a lost sector that held only unused space changes nothing: the practice cave draws again until the check finds damage)
+  ok(unchanged <= 10, `most draws change the file (${unchanged} of 60 did not)`);
+  ok(said.size >= 4, `the kinds of damage vary: ${[...said].join(' | ')}`);
+  ok(refused > 20, `it is real damage: the file is refused as it is (${refused} of 60)`);
+  ok(unread === 0 && fewest >= 4000 - 200, `and recovery still reads all but what was hit (at worst ${fewest} of 4000, ${unread} unreadable)`);
 }
 
 // some other SQLite database is refused, not crashed on

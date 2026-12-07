@@ -13,7 +13,7 @@
   import { can } from '../lib/can.svelte';
   import { Copy, EllipsisVertical, Star, X } from '@lucide/svelte';
   import { cave } from '../lib/cave.svelte';
-  import { DEMOS } from '../lib/demos';
+  import { DAMAGED_SAMPLE, DEMOS } from '../lib/demos';
   import { engine, loadEngine, type CaveSummary } from '../lib/engine';
   import { openCave } from '../lib/files';
   import DamagePlan from './DamagePlan.svelte';
@@ -21,7 +21,7 @@
   import { openAtTrip, newTripOn, newTripOnSample, openKept, openSample, recoverKept, startTripAt } from '../lib/caves';
   import { deleteEverywhere, leaveShared, openServerCave, refreshServerCaves, serverCaves, type OtherCave } from '../lib/server-caves.svelte';
   import { account } from '../lib/account.svelte';
-  import { backupAll, checkShelf, keptBytes, retryStorage, forgetCave, homeOf, loadShelf, readLastCave, setFavorite, setFavoriteRoom, setRecordHome, setStartup, shelf, summaryOf, type ShelfRecord } from '../lib/shelf.svelte';
+  import { backupAll, backupsOf, checkShelf, keptBytes, listed, retryStorage, forgetCave, homeOf, loadShelf, readLastCave, setFavorite, setFavoriteRoom, setRecordHome, setStartup, shelf, summaryOf, type ShelfRecord } from '../lib/shelf.svelte';
   import { findFolder, reachable, revealHome } from '../lib/cavefolder.svelte';
   import { folderExistsNative, isDesktop } from '../lib/desktop';
   import { formatLength } from '../lib/units';
@@ -79,7 +79,7 @@
     return () => clearInterval(t);
   });
 
-  const shown = $derived(shelf.records.filter((r) => r.name.toLowerCase().includes(search.trim().toLowerCase())));
+  const shown = $derived(listed(shelf.records).filter((r) => r.name.toLowerCase().includes(search.trim().toLowerCase())));
   const record = $derived(shelf.records.find((r) => r.id === picked) ?? null);
   const sample = $derived(picked.startsWith('sample:') ? (DEMOS.find((d) => `sample:${d.id}` === picked) ?? null) : null);
   /** A cave on the server this browser does not keep yet. */
@@ -118,7 +118,7 @@
         shelf.records.find((r) => r.id === shelf.currentId)?.id ??
         (last ? (shelf.records.find((r) => r.roomId === last)?.id ?? (serverCaves.list.some((c) => c.id === last) ? `server:${last}` : undefined)) : undefined) ??
         (picked && (record || sample || remote) ? picked : undefined) ??
-        shelf.records[0]?.id ??
+        listed(shelf.records)[0]?.id ??
         `sample:${DEMOS[0].id}`;
     });
   });
@@ -169,6 +169,22 @@
     }
     shelf.open = false;
     openRepair();
+  }
+
+  // a cave just put on the shelf for the person to look at (the practice cave): pick it
+  $effect(() => {
+    if (shelf.select && shelf.records.some((r) => r.id === shelf.select)) {
+      picked = shelf.select;
+      shelf.select = '';
+    }
+  });
+
+  /** The damaged originals kept under the picked cave, and the one whose removal is being asked about. */
+  const backups = $derived(record ? (void shelf.records, backupsOf(record.id)) : []);
+  let removingBackup = $state('');
+  async function removeBackup(id: string) {
+    removingBackup = '';
+    await forgetCave(id);
   }
 
   /** Recovering a damaged cave: which one is being worked on (its buttons wait), and how. */
@@ -502,7 +518,7 @@
             <div class="caverow" role="none">
               <button class="cave" data-tour={`shelf-sample-${d.id}`} class:sel={picked === `sample:${d.id}`} onclick={() => pick(`sample:${d.id}`)} ondblclick={lockTo ? undefined : open} disabled={locked(`sample:${d.id}`)} oncontextmenu={(e) => rightClick(e, `sample:${d.id}`)}>
               <span class="name">{d.title.replace(/ \(.*\)$/, '')}</span>
-              <span class="sub">sample cave</span>
+              <span class="sub" title={d.id === DAMAGED_SAMPLE ? 'A practice cave for Repair. Opening it puts a cave on your shelf whose file is damaged the way a failing disk or a crash would damage it: at random, in the part written last, differently every time. Select it there and press Repair. See the Handbook: Repairing a damaged cave.' : undefined}>{d.id === DAMAGED_SAMPLE ? 'damaged on purpose · practise Repair' : 'sample cave'}</span>
               </button>
               {@render more(`sample:${d.id}`, d.title.replace(/ \(.*\)$/, ''))}
             </div>
@@ -564,7 +580,7 @@
             <div class="damagebox" role="alert">
               <div class="words">
                 <p title={record.damage.found}><strong>This cave is damaged.</strong></p>
-                <button class="repair" onclick={() => void recover(record!)} disabled={!!recovering} title="{record.damage.found} Repair opens on a copy of this cave: you choose what to keep and what to do with each damaged part. This cave stays here as it is.">{recovering === record.id ? 'Opening Repair…' : 'Repair'}</button>
+                <button class="repair" onclick={() => void recover(record!)} disabled={!!recovering} title="{record.damage.found} Repair reads everything that can still be read, puts back what it finds whole in the earlier copies kept of this cave, and tells you what it could not save. The repaired cave takes this one's place; the damaged file is kept under it as a backup.">{recovering === record.id ? 'Repairing…' : 'Repair'}</button>
               </div>
               <DamagePlan id={record.id} updated={record.updated} />
             </div>
@@ -572,11 +588,23 @@
           {#if record?.openRepairs}
             <div class="damagebox mend" role="status">
               <div class="words">
-                <p><strong>{record.openRepairs} damaged change{record.openRepairs === 1 ? '' : 's'} set aside.</strong></p>
-                <button class="repair" onclick={() => void repairIt(record!)} title="This is a recovered cave. The Repair window walks through its damaged changes step by step: each can be found in another copy, found again by its hash, accepted, typed again or left out, and nothing changes until you put the repairs back.">Repair</button>
+                <p><strong>Repaired, except {record.openRepairs} change{record.openRepairs === 1 ? '' : 's'}.</strong></p>
+                <button class="repair" onclick={() => void repairIt(record!)} title="Repair could not save {record.openRepairs === 1 ? 'this change' : 'these changes'}. The cave works without {record.openRepairs === 1 ? 'it' : 'them'}. Open the list to type a value in again, or to add another copy of the cave to look in.">Show</button>
               </div>
             </div>
           {/if}
+          {#each backups as b (b.id)}
+            <p class="backup" title="The file as it was before Repair, damage and all, with the earlier copies kept of it. Repair looks in it for changes. Remove it when you are sure of the repaired cave.">
+              <span>Damaged original kept as a backup · {when(b.updated)}</span>
+              {#if removingBackup === b.id}
+                <button class="danger" onclick={() => void removeBackup(b.id)}>Remove for good</button>
+                <button onclick={() => (removingBackup = '')}>Keep it</button>
+              {:else}
+                <button onclick={() => void download(b.id)} title="Save the damaged file, to keep or to send to CaveCAD">Download…</button>
+                <button onclick={() => (removingBackup = b.id)}>Remove…</button>
+              {/if}
+            </p>
+          {/each}
           {#if record}
             <div class="actions">
               <button onclick={() => void setFavorite(record!.id, !record!.favorite)} title="Favourites stay at the top of the list"><Star size={13} fill={record.favorite ? 'currentColor' : 'none'} /> {record.favorite ? 'Favourite' : 'Add to favourites'}</button>
@@ -702,6 +730,9 @@
   .damagebox p { margin: 0; font-size: 12px; color: var(--danger); white-space: normal; overflow: visible; }
   .damagebox .repair { flex: none; padding: 6px 18px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
   .damagebox.mend { border-color: var(--accent); }
+  .backup { flex: none; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
+  .backup span { flex: 1 1 160px; }
+  .backup .danger { border-color: var(--danger); color: var(--danger); }
   .damagebox.mend p { color: var(--text); }
   .damaged { margin-left: 6px; padding: 0 5px; border: 1px solid var(--danger); border-radius: 3px; color: var(--danger); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
   input[type='search'] { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); }

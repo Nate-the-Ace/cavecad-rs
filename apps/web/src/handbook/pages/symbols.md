@@ -32,6 +32,8 @@ Most symbols are placed by their middle: click the middle and drag out to its ed
 
 A click without a drag places the symbol at its usual size and way up, attached where you clicked: a stalactite hangs down from that point.
 
+![Placing symbols: a stalactite is dragged down from where it hangs, a stalagmite up from its base](symbols-place.mp4)
+
 ### Reading a tile
 
 - Hover a symbol to see its full name. If the other standard calls it something else, that name is shown too.

@@ -56,6 +56,7 @@
   import { startRooms } from './lib/room.svelte';
   import { signedInPhase } from './lib/gates';
   import { runShot, shotPanel } from './lib/handbook-shot';
+  import { clipMode, runClip } from './lib/handbook-clip';
 
   let version = $state('loading engine…');
   let info = $state<BuildInfo | null>(null);
@@ -203,6 +204,7 @@
         if (!phone.on && !cave.hasCave && shelf.startup && !moved) shelf.open = true;
         const shot = shotPanel(); // Handbook screenshot capture (development builds only)
         if (shot) await runShot(shot);
+        else if (clipMode()) await runClip(); // Handbook clip capture (development builds only)
       } catch (e) {
         failed = String(e);
       }
@@ -305,7 +307,7 @@
   // What's new: once after an update (what this device has not seen), and on asking from the build label
   let whatsNew = $state<Change[] | null>(null);
   $effect(() => {
-    if (account.phase === 'ready') untrack(() => {
+    if (account.phase === 'ready' && !shotPanel() && !clipMode()) untrack(() => {
       const fresh = unseenChanges();
       if (fresh.length > 0) whatsNew = fresh;
     });
@@ -342,7 +344,7 @@
   {#if failed}<p class="err">Engine failed to load: {failed}</p>{/if}
   {#if !stopped && repair.pending && !repair.open}
     <div class="banner trouble mend" role="status">
-      <p>{repair.pending} damaged change{repair.pending === 1 ? ' is' : 's are'} set aside from this recovered cave, waiting to be repaired{repair.section?.staged ? ` (${repair.section.staged} repair${repair.section.staged === 1 ? ' is' : 's are'} ready to put back)` : ''}. <button onclick={() => openRepair()}>Open Repair</button></p>
+      <p>{#if repair.section?.staged}{repair.section.staged} repair{repair.section.staged === 1 ? ' is' : 's are'} waiting to be put back into this cave.{:else}Repair could not save {repair.pending} change{repair.pending === 1 ? '' : 's'} of this cave. It works without {repair.pending === 1 ? 'it' : 'them'}.{/if} <button onclick={() => openRepair()}>Show</button></p>
     </div>
   {/if}
   {#if !stopped && (saveTrouble || fileTrouble) && acknowledged !== trouble}

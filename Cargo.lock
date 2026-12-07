@@ -274,6 +274,7 @@ dependencies = [
  "cave-doc",
  "cave-id",
  "cave-scans",
+ "cave-shield",
  "cave-store",
  "miniz_oxide",
  "pollster",
@@ -389,6 +390,10 @@ dependencies = [
  "cave-scene",
  "serde",
 ]
+
+[[package]]
+name = "cave-shield"
+version = "0.2.0"
 
 [[package]]
 name = "cave-sketch"

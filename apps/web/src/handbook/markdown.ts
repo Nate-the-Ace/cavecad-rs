@@ -1,5 +1,5 @@
 // The Handbook's Markdown: the small subset its pages use (headings, paragraphs, lists, bold, code, links between
-// pages, images, tables). Everything a page says is escaped, so a page can never put markup or script into the app.
+// pages, images and clips, tables). Everything a page says is escaped, so a page can never put markup or script into the app.
 // `resolve` turns a link's page id or an image's file name into its address, or null when there is none (the text
 // is kept, the link dropped: the Handbook check reports such links, the reader never meets a dead one).
 
@@ -61,7 +61,10 @@ function inline(text: string, resolve: Resolve): string {
     out += esc(text.slice(at, m.index));
     if (m[2] !== undefined) {
       const src = resolve('image', m[2]);
-      out += src ? `<img src="${esc(src)}" alt="${esc(m[1])}">` : esc(m[1]);
+      // a clip (an .mp4 from tools/handbook-clips.mjs) plays by itself, silent and looping, like a moving picture
+      if (src && /\.mp4$/i.test(m[2]))
+        out += `<video src="${esc(src)}" aria-label="${esc(m[1])}" title="${esc(m[1])}" autoplay loop muted playsinline preload="auto"></video>`;
+      else out += src ? `<img src="${esc(src)}" alt="${esc(m[1])}">` : esc(m[1]);
     } else if (m[4] !== undefined) {
       const href = resolve('link', m[4]);
       out += href ? `<a href="${esc(href)}" data-page="${esc(m[4])}">${esc(m[3])}</a>` : esc(m[3]);

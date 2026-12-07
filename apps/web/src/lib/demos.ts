@@ -9,9 +9,14 @@ import stairstep from '../../../../crates/cave-survey/tests/golden/StairstepCave
 const named = (json: string, title: string, samples: boolean) =>
   JSON.stringify({ ...JSON.parse(json), name: title.replace(/ \(.*\)$/, ''), ...(samples ? { sampleSections: true } : {}) });
 
+/** The practice cave for Repair: opening it puts a cave on the shelf that is damaged on purpose (caves.ts `makeDamagedSample`). */
+export const DAMAGED_SAMPLE = 'damaged';
+
 export const DEMOS: { id: string; title: string; json: string }[] = [
   { id: 'pitfall', title: 'Pitfall Cave (4 trips, 5 loops)', json: pitfall },
   { id: 'fingerprint', title: 'Fingerprint Cave', json: fingerprint },
   { id: 'plumbline', title: 'Plumbline Pit (vertical)', json: plumbline },
   { id: 'stairstep', title: 'Stairstep Cave', json: stairstep },
+  // (Pitfall Cave's survey under its own name: what matters about it is the damage done to its file)
+  { id: DAMAGED_SAMPLE, title: 'Damaged Cave Test', json: pitfall },
 ].map((d) => ({ ...d, json: named(d.json, d.title, d.id === 'pitfall') }));

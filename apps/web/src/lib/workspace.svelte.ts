@@ -27,6 +27,7 @@ import HandbookPanel from '../panels/HandbookPanel.svelte';
 import { showInstruments } from './features';
 import { capabilitiesFor, panelAllowed } from './capabilities';
 import { account, whenPhaseKnown } from './account.svelte';
+import { CAPTURE } from './capture-build';
 import { layoutKeeps, nonMemberPhase, requestFate } from './account-api';
 import { phone, showPhoneTab } from './phone.svelte';
 
@@ -240,7 +241,7 @@ export function initWorkspace(el: HTMLElement, help?: ConstructorParameters<type
     createRightHeaderActionComponent: () => new GroupActions(help),
   });
   const a = api;
-  if (import.meta.env.DEV) (window as unknown as { __dock: DockviewApi }).__dock = a; // for tests and debugging
+  if (CAPTURE) (window as unknown as { __dock: DockviewApi }).__dock = a; // for tests, debugging and the Handbook's captures
   if (!restore(a)) defaultLayout(a);
   refreshOpen();
   const offSnap = snapEdges(el, a);
@@ -360,6 +361,41 @@ export function showPanel(id: string) {
   if (existing) existing.api.setActive();
   else togglePanel(id);
   api.getPanel(id)?.api.setActive();
+}
+
+/**
+ * A layout for a Handbook clip: `panels[0]` fills the dock, each next panel is placed beside the one before it
+ * (`side`, default right) at `size` CSS pixels wide (or high, for above and below). Nothing else stays open.
+ */
+export type Arrange = { panels: string[]; side?: ('left' | 'right' | 'above' | 'below')[]; size?: number[] };
+
+/** Lays the dock out for a Handbook clip (handbook-clip.ts). Development and capture builds only. */
+export function arrangePanels(spec: Arrange) {
+  if (!CAPTURE || !api) return;
+  const a = api;
+  a.clear();
+  spec.panels.forEach((id, i) => {
+    const side = spec.side?.[i - 1] ?? 'right';
+    const size = spec.size?.[i - 1];
+    const across = side === 'left' || side === 'right';
+    a.addPanel({
+      id,
+      component: id,
+      title: PANELS[id].title,
+      position: i ? { referencePanel: spec.panels[i - 1], direction: side } : undefined,
+      ...(size ? (across ? { initialWidth: size } : { initialHeight: size }) : {}),
+    });
+  });
+  // initial sizes are only a hint to dockview; set them outright
+  spec.panels.forEach((id, i) => {
+    const size = spec.size?.[i - 1];
+    if (!i || !size) return;
+    const side = spec.side?.[i - 1] ?? 'right';
+    const g = a.getPanel(id)?.group;
+    if (side === 'left' || side === 'right') g?.api.setSize({ width: size });
+    else g?.api.setSize({ height: size });
+  });
+  refreshOpen();
 }
 
 /** Puts every panel back where it started. */

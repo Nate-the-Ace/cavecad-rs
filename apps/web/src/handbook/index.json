@@ -15,6 +15,11 @@
     "title": "Caves: opening, starting and surface data"
   },
   {
+    "id": "repairing-a-damaged-cave",
+    "group": "Tasks",
+    "title": "Repairing a damaged cave"
+  },
+  {
     "id": "options",
     "group": "Tasks",
     "title": "Options and the View tab"

@@ -1,7 +1,10 @@
 <script lang="ts">
-  // The Repair window: the damaged stretch of a recovered cave, worked on apart from the cave and then put back.
+  // The Repair window. By the time it opens, Repair has done everything that needs no decision (lib/repair.svelte.ts),
+  // so it opens on a plain summary: what was wrong, what was put back, and the few changes that could not be saved, each
+  // with a box to type its value in again. It asks for a report to be sent to CaveCAD. Nothing here has to be done: the
+  // cave is already open and usable.
   //
-  // On the left the section is walked one step (one edit) at a time, from the first damaged step to the last, with the
+  // Behind "Details" is the damaged stretch itself, worked on apart from the cave and then put back. On the left the section is walked one step (one edit) at a time, from the first damaged step to the last, with the
   // sound steps between them. For the step in view: a plan of the cave as it was at that step (with what is staged
   // counted in) and each of its changes, with what is left of a damaged one, what is ready to go back in its place, and
   // the ways still open for it. Nothing here changes the cave until "Put back into the cave".
@@ -10,7 +13,7 @@
   import type { RepairChange, RepairHow, RepairStep } from '../lib/engine';
   import { goBackToBeforeTheDamage } from '../lib/caves';
   import { shelf } from '../lib/shelf.svelte';
-  import { actOn, addCopy, closeRepair, goToStep, hasServerHistory, lookInKeptCopies, lookOnServer, putBack, recoveryReport, repair, searchByHash } from '../lib/repair.svelte';
+  import { actOn, addCopy, closeRepair, goToStep, hasServerHistory, lookInKeptCopies, lookOnServer, putBack, recoveryReport, repair, repairReportText, saveRepairReport, searchByHash, sendRepairReport, typeIn } from '../lib/repair.svelte';
 
   const section = $derived(repair.section);
   const steps = $derived(section?.steps ?? []);
@@ -20,10 +23,10 @@
   const was = $derived((void repair.section, repair.open ? recoveryReport() : null));
   /** Every damaged or restored change of the section, with the step it is in (the report lists them). */
   const entries = $derived(steps.flatMap((st, step) => st.changes.filter((c) => c.state !== 'sound').map((c) => ({ c, step, restored: false }))));
-  /** Changes that were damaged in the file (something was left of them to read). */
-  const damagedEntries = $derived(entries.filter((e) => e.c.state === 'damaged' || e.c.how !== 'copy' || e.c.value !== e.c.proposed));
-  /** Changes the file had lost altogether and a copy gave back (nothing was left of them: they read as they will go back). */
-  const missingEntries = $derived(entries.filter((e) => e.c.state === 'staged' && e.c.how === 'copy' && e.c.value === e.c.proposed));
+  /** Changes that were damaged in the file (something was left of them to read): the engine says which. */
+  const damagedEntries = $derived(entries.filter((e) => e.c.lost !== 'missing'));
+  /** Changes the file had lost altogether and a copy gave back. */
+  const missingEntries = $derived(entries.filter((e) => e.c.lost === 'missing'));
   /** Anything left to work on, look for or put back. */
   const work = $derived(!!section && (steps.length > 0 || section.missing > 0 || section.staged > 0));
 
@@ -38,6 +41,49 @@
   const stepTitle = (s: RepairStep) => (s.label === 'undo' ? 'An undo' : s.label === 'redo' ? 'A redo' : s.scope ? `An edit in ${s.scope}` : 'An edit');
   const when = (ms: number | null) => (ms ? new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
   const did = (c: RepairChange) => (c.kind === 'create' ? `${c.what}: made` : c.kind === 'remove' ? `${c.what}: removed` : `${c.what}: ${c.field || 'a setting'}`);
+
+  /** The changes Repair could not save: damaged, with nothing found for them. */
+  const unsaved = $derived(entries.filter((e) => e.c.state === 'damaged'));
+  /** Damaged or missing changes put back exactly, as far as this browser knows. */
+  const fixed = $derived((was?.fromCopy ?? 0) + (was?.byHash ?? 0));
+  const stillMissing = $derived(section?.missing ?? 0);
+  const whole = $derived(!!section && !section.open && !stillMissing && !section.staged && was?.wentBack === undefined);
+  /** Whole, but only because the person typed something in again: the headline does not claim nothing was lost. */
+  const byHand = $derived(whole && !!was?.typed);
+  /** Something of the change can still be read (not only the marks left where its bytes were). */
+  const legible = (c: RepairChange) => /[\p{L}\p{N}]{2,}/u.test(c.value);
+  /** What a lost change was, as far as can be told. */
+  const where = (c: RepairChange) =>
+    !c.reads && !c.retype && !legible(c) ? 'A change too damaged to tell what it was' : c.kind === 'create' ? `${c.what} (made here)` : c.kind === 'remove' ? `${c.what} (removed here)` : `${c.what}: ${c.field || 'a setting'}`;
+
+  let saving = $state('');
+  async function saveTyped(c: RepairChange) {
+    saving = c.key;
+    try {
+      refused = { ...refused, [c.key]: await typeIn(c.key, typing[c.key] ?? '') };
+    } finally {
+      saving = '';
+    }
+  }
+
+  /** The report for CaveCAD: shown on request, sent or saved. */
+  let showReport = $state(false);
+  let sending = $state(false);
+  let sent = $state<{ ok: boolean; message: string } | null>(null);
+  async function sendReport() {
+    sending = true;
+    try {
+      sent = await sendRepairReport();
+    } finally {
+      sending = false;
+    }
+  }
+  $effect(() => {
+    if (!repair.open) {
+      sent = null;
+      showReport = false;
+    }
+  });
 
   /** The value being typed for a change, by its key. */
   let typing = $state<Record<string, string>>({});
@@ -55,7 +101,11 @@
   }
 
   /** The cave this copy was recovered from is still on the shelf: going back to before the damage can be chosen instead. */
-  const canGoBack = $derived(!!shelf.records.find((r) => r.id === shelf.currentId)?.recoveredFrom?.id && steps.length > 0);
+  const hasBackup = $derived.by(() => {
+    const from = shelf.records.find((r) => r.id === shelf.currentId)?.recoveredFrom?.id;
+    return !!from && shelf.records.some((r) => r.id === from);
+  });
+  const canGoBack = $derived(hasBackup && steps.length > 0);
   let goBackAsked = $state(false);
   let goBackFailed = $state('');
   async function goBack() {
@@ -77,8 +127,8 @@
     if (!repair.open) return;
     const typingNow = (e.target as HTMLElement | null)?.tagName === 'INPUT';
     if (e.key === 'Escape') closeRepair();
-    else if (!typingNow && (e.key === 'ArrowDown' || e.key === 'ArrowRight')) goToStep(repair.at + 1);
-    else if (!typingNow && (e.key === 'ArrowUp' || e.key === 'ArrowLeft')) goToStep(repair.at - 1);
+    else if (repair.details && !typingNow && (e.key === 'ArrowDown' || e.key === 'ArrowRight')) goToStep(repair.at + 1);
+    else if (repair.details && !typingNow && (e.key === 'ArrowUp' || e.key === 'ArrowLeft')) goToStep(repair.at - 1);
     else return;
     e.preventDefault();
   }
@@ -88,12 +138,82 @@
 
 {#if repair.open}
   <div class="veil" onclick={closeRepair} role="presentation"></div>
-  <div class="bench" class:done={!steps.length} role="dialog" aria-modal="true" aria-label="Repair {cave.name}">
+  <div class="bench" class:done={!repair.details || !steps.length} class:plain={!repair.details} role="dialog" aria-modal="true" aria-label="Repair {cave.name}">
     <header>
       <h3>Repair {cave.name}</h3>
       <button class="x" onclick={closeRepair} aria-label="Close">Close</button>
     </header>
 
+    <div class="sum" class:good={whole} role="status">
+      <p class="head">{#if repair.busy || repair.working}Repairing…{:else if was?.wentBack !== undefined}Put back to before the damage.{:else if was?.fromEarlier && whole}Repaired from an earlier copy.{:else if !section}Nothing needs repair.{:else if byHand}Repaired.{:else if whole}Repaired. Nothing was lost.{:else if section.open}Repaired, except {many(section.open, 'change', 'changes')}.{:else if section.staged}{many(section.staged, 'repair is', 'repairs are')} waiting in Details.{:else}Repaired, but {many(stillMissing, 'change is', 'changes are')} missing.{/if}</p>
+      {#if !repair.details}
+      <ul>
+        {#if was}
+          <li>{was.fromEarlier ? 'The newest save could not be read at all, so the cave was rebuilt from an earlier copy.' : was.pieced ? 'The file would not open. Its changes were read straight off its pages.' : was.damaged || was.missing ? 'The file opened, but some of its changes were damaged.' : 'The file check found nothing wrong.'}</li>
+          <li>{many(was.kept, 'change was', 'changes were')} {was.wentBack !== undefined ? 'kept' : 'fine'}.</li>
+          {#if was.wentBack !== undefined}<li class="bad">Everything from the first damaged change on was left out{was.wentBack ? `, with ${many(was.wentBack, 'sound change', 'sound changes')} made after it` : ''}.</li>{/if}
+          {#if was.fromJournal}<li title="CaveCAD writes every change a second time, into a small journal kept apart from the cave's file. These changes were made after the newest good copy and came back from there, each checked by its hash.">{many(was.fromJournal, 'change', 'changes')} made after the last good copy came back from the change journal.</li>{/if}
+          {#if was.fromEarlier && !was.fromJournal}<li class="bad">Changes made after that copy, if there were any, could not be found.</li>{/if}
+          {#if fixed - (was.fromJournal ?? 0) > 0}<li title="Exact: each one was found whole in an earlier copy of the cave, or found again until its hash matched, which proves it.">{many(fixed - (was.fromJournal ?? 0), 'damaged or missing change was', 'damaged or missing changes were')} put back exactly{was.fromCopy && was.byHash ? '' : was.fromCopy ? ', from an earlier copy' : ', proven by hash'}.</li>{/if}
+        {/if}
+        {#if was?.typed}<li>{many(was.typed, 'lost value was', 'lost values were')} typed in again by hand.</li>{/if}
+        {#if section?.open}<li class="bad">{many(section.open, 'change', 'changes')} could not be saved. {section.open === 1 ? 'It is' : 'They are'} listed below.</li>{/if}
+        {#if stillMissing}<li class="bad" title="The damaged file no longer held these at all, so there is nothing of them to show. Only another copy of the cave can bring them back.">{many(stillMissing, 'change is', 'changes are')} gone from the file, and no copy here has {stillMissing === 1 ? 'it' : 'them'}.</li>{/if}
+        {#if hasBackup}<li>The damaged original is kept as a backup on this cave's card in the Cave Shelf.</li>{/if}
+      </ul>
+      {/if}
+    </div>
+
+    {#if unsaved.length && !repair.details}
+      <div class="lost" aria-label="Changes that could not be saved">
+        <h4>Could not be saved</h4>
+        <ul>
+          {#each unsaved as e (e.c.key)}
+            <li>
+              <span class="what">{where(e.c)}</span>
+              {#if legible(e.c)}<span class="reads" title="What is left of this change in the damaged file">reads <q>{e.c.value}</q></span>{/if}
+              {#if e.c.retype}
+                <span class="type">
+                  <input type={e.c.retype === 'number' ? 'number' : 'text'} step="any" placeholder="Type it in" bind:value={typing[e.c.key]} aria-label="Type the value in again" onkeydown={(ev) => ev.key === 'Enter' && typing[e.c.key] && void saveTyped(e.c)} />
+                  <button onclick={() => void saveTyped(e.c)} disabled={saving === e.c.key || typing[e.c.key] === undefined || typing[e.c.key] === ''} title="Puts your value into the cave as a new edit">Save</button>
+                </span>
+              {/if}
+              {#if refused[e.c.key]}<span class="err" role="alert">{refused[e.c.key]}</span>{/if}
+            </li>
+          {/each}
+        </ul>
+        <p class="note">The cave works without {unsaved.length === 1 ? 'it' : 'them'}.{#if unsaved.some((e) => e.c.retype)}{' '}Type a value in if you know it, now or any time: this list stays on the cave's card.{/if}</p>
+      </div>
+    {/if}
+    {#if (unsaved.length || stillMissing) && !repair.details}
+      <p class="note have">
+        Have another copy of this cave (a backup, a file you sent someone)?
+        <button onclick={() => picker?.click()} disabled={!!repair.busy} title="Any CaveCAD file of this cave. What it has whole is put back.">Add a copy from a file…</button>
+      </p>
+    {/if}
+    {#if (repair.busy || repair.working) && !repair.details}<p class="note working" role="status">{repair.busy || 'Working'}…</p>{/if}
+
+    {#if was && (was.damaged || was.missing || was.pieced || was.fromEarlier) && !repair.details}
+      <div class="tell">
+        <p title="The report says what was wrong with the file and how each damaged change was dealt with, with the app's log. Numbers and kinds of setting only: no names, no values, nothing from your cave.">
+          <b>Help make Repair better.</b> Send CaveCAD a report of what went wrong with this file. Nothing from your cave is in it.
+        </p>
+        <span class="acts">
+          {#if sent?.ok}<span class="good">{sent.message}</span>{:else}<button class="go" onclick={() => void sendReport()} disabled={sending}>{sending ? 'Sending…' : 'Send report'}</button>{/if}
+          <button onclick={() => (showReport = !showReport)}>{showReport ? 'Hide it' : 'See it'}</button>
+          {#if sent && !sent.ok}<button onclick={() => void saveRepairReport()}>Save report</button>{/if}
+        </span>
+        {#if sent && !sent.ok}<p class="err" role="alert">{sent.message}</p>{/if}
+        {#if showReport}<pre>{repairReportText()}</pre>{/if}
+      </div>
+    {/if}
+
+    <input bind:this={picker} type="file" accept=".cavecad,.zip" onchange={() => void picked()} hidden />
+    {#if section && (steps.length || section.missing)}
+      <button class="more" onclick={() => (repair.details = !repair.details)} aria-expanded={repair.details} title="The damaged stretch of the cave's history, step by step: where each change came back from, the other ways to deal with one, and going back to before the damage.">{repair.details ? '▾ Details' : '▸ Details'}</button>
+    {/if}
+
+    {#if repair.details}
     {#if was}
       <table class="report" aria-label="What was wrong and what was done">
         <thead>
@@ -102,7 +222,7 @@
             <th class="n" title="Changes read from the damaged file whose content still matches its hash. They are all in this copy.">Recovered</th>
             <th class="n" title="Changes whose content no longer matched their hash. Each is listed below until it is put back, accepted, retyped or left out.">Damaged</th>
             <th class="n" title="Changes the damaged file no longer held at all. Only another copy of the cave can bring them back: the ones found in a copy are listed below.">Missing</th>
-            <th title={work ? 'Something is still open, missing or waiting to be put back.' : 'Every change in this copy checks out and nothing is waiting. The damaged cave is still on the shelf, untouched.'}>This copy</th>
+            <th title={work ? 'Something is still open, missing or waiting to be put back.' : 'Every change in this cave checks out and nothing is waiting. The damaged original is kept as its backup.'}>This copy</th>
           </tr>
         </thead>
         <tbody>
@@ -148,7 +268,6 @@
         <button onclick={() => void lookInKeptCopies()} disabled={!!repair.busy} title="The copies this browser keeps of the damaged cave: a change damaged in one may be whole in another">Look in kept copies</button>
         <button onclick={() => picker?.click()} disabled={!!repair.busy} title="A backup, a file you sent someone, the copy on another computer: any CaveCAD file of this cave">Add a copy from a file…</button>
         {#if hasServerHistory()}<button onclick={() => void lookOnServer()} disabled={!!repair.busy} title="The server keeps every edit made to a cave it holds">Ask the server</button>{/if}
-        <input bind:this={picker} type="file" accept=".cavecad,.zip" onchange={() => void picked()} hidden />
       </span>
       <span class="way"><b>2</b> Its own hash
         <button onclick={() => void searchByHash()} disabled={!!repair.busy || !section?.open} title="Small damage (a flipped bit, one wrong byte) is searched for until the change's hash matches again. A match is proof.">Search</button>
@@ -238,20 +357,21 @@
       <div class="keep" aria-label="What to keep">
         <span title="This copy keeps every change that still reads, also the sound steps made after the damage began. The other choice keeps only the cave as it was before the damage: a state it was really in, but later work is given up."><b>Keeping:</b> everything that reads</span>
         {#if !goBackAsked}
-          <button onclick={() => (goBackAsked = true)} title="Keep only the cave as it was before the first damaged or missing change. Replaces this copy; the damaged cave stays on the shelf.">Go back to before the damage…</button>
+          <button onclick={() => (goBackAsked = true)} title="Keep only the cave as it was before the first damaged or missing change. Replaces this cave; the damaged original stays its backup.">Go back to before the damage…</button>
         {:else}
-          <button class="danger" onclick={() => void goBack()} title="Gives up everything from step {section!.before + 1} on, sound or not, and replaces this copy. The damaged cave stays on the shelf.">Go back to step {section!.before}</button>
-          <button onclick={() => (goBackAsked = false)}>Keep this copy</button>
+          <button class="danger" onclick={() => void goBack()} title="Gives up everything from step {section!.before + 1} on, sound or not, and replaces this cave. The damaged original stays its backup.">Go back to step {section!.before}</button>
+          <button onclick={() => (goBackAsked = false)}>Keep this cave</button>
         {/if}
       </div>
+    {/if}
     {/if}
     {#if goBackFailed}<p class="err" role="alert">{goBackFailed}</p>{/if}
     <footer>
       <span class="tally">
-        {#if section && work}{many(section.open, 'damaged change', 'damaged changes')} still open · {many(section.staged, 'repair', 'repairs')} ready{/if}
+        {#if section?.staged}{many(section.staged, 'repair', 'repairs')} ready to put back{/if}
       </span>
-      {#if work}<button class="go" onclick={() => void put()} disabled={putting || !section?.staged} title="Puts every repair that is ready into the cave, each where it belonged, and saves the cave">Put back into the cave</button>{/if}
-      <button class:go={!work} onclick={closeRepair}>{work ? 'Close' : 'Done'}</button>
+      {#if section?.staged}<button class="go" onclick={() => void put()} disabled={putting} title="Puts every repair that is ready into the cave, each where it belonged, and saves the cave">Put back into the cave</button>{/if}
+      <button class:go={!section?.staged} onclick={closeRepair} disabled={repair.working}>Done</button>
     </footer>
   </div>
 {/if}
@@ -264,6 +384,26 @@
   header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   h3 { margin: 0; font-size: 16px; }
   .note { margin: 0; color: var(--muted); font-size: 12px; }
+  .bench.plain { max-width: 640px; }
+  .sum { padding: 10px 12px; border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 8px; }
+  .sum.good { border-left-color: var(--accent); }
+  .sum .head { margin: 0; font-size: 15px; font-weight: 700; }
+  .sum ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+  .sum li.bad { color: var(--danger); }
+  .lost { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+  .lost h4 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--danger); }
+  .lost ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; max-height: 30vh; overflow: auto; }
+  .lost li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
+  .lost .what { font-weight: 600; flex: 1 1 180px; }
+  .lost .reads { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; flex: 1 1 160px; }
+  .have { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+  .tell { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; }
+  .tell p { margin: 0; flex: 1 1 280px; color: var(--muted); }
+  .tell p b { color: var(--text); }
+  .tell .good { color: var(--accent); font-weight: 600; }
+  .tell pre { flex: 1 1 100%; margin: 0; padding: 8px; max-height: 160px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font-size: 11px; white-space: pre-wrap; }
+  .more { align-self: flex-start; border: 0; background: none; padding: 2px 0; color: var(--muted); }
+  .more:hover { color: var(--text); }
   .report { width: 100%; border-collapse: collapse; font-size: 12px; border: 1px solid var(--line); }
   .report th, .report td { padding: 3px 10px; text-align: left; vertical-align: baseline; border: 1px solid var(--line); }
   .report th { font-size: 10px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }

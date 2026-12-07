@@ -20,6 +20,11 @@ export interface Codec {
   pack(sqlite: Uint8Array): Uint8Array;
   /** The database inside a `.cavecad` (container or bare); throws with the reason when damaged or too new. */
   unpack(bytes: Uint8Array): Uint8Array;
+  /**
+   * The file whole again when its self-repair trailer rebuilt damaged parts (crates/cave-shield); empty when there is
+   * nothing to do. `unpack` mends as it reads: this is for writing the mended file back where the damaged one is kept.
+   */
+  heal?(bytes: Uint8Array): Uint8Array;
 }
 
 let codec: Codec | null = null;
@@ -39,15 +44,43 @@ async function sqlite(): Promise<Sqlite3> {
   return loaded;
 }
 
+/** The SQLite database inside a cave file's bytes (the engine's unpacking; throws with the reason when it cannot). */
+export function databaseOf(bytes: Uint8Array): Uint8Array {
+  if (!codec) throw new Error('the cave file reader is not set up');
+  return codec.unpack(bytes);
+}
+
+/** A SQLite database as a cave file's bytes (the engine's packing). */
+export function caveFileOf(database: Uint8Array): Uint8Array {
+  if (!codec) throw new Error('the cave file reader is not set up');
+  return codec.pack(database);
+}
+
+/**
+ * A kept cave file that has damage its own self-repair trailer could rebuild, as the whole file to keep in its place;
+ * null when the file is as it was written (or is beyond what the trailer can do: then Repair is for it).
+ */
+export function healedFile(bytes: Uint8Array): Uint8Array | null {
+  try {
+    const healed = codec?.heal?.(bytes);
+    return healed && healed.length ? healed : null;
+  } catch {
+    return null;
+  }
+}
+
 const startsWith = (bytes: Uint8Array, magic: string): boolean => {
   if (bytes.length < magic.length) return false;
   for (let i = 0; i < magic.length; i++) if (bytes[i] !== magic.charCodeAt(i)) return false;
   return true;
 };
 
-/** True for the bytes of a CaveCAD file: the compressed container (`CAVECAD\0`), or a bare SQLite database. */
+/**
+ * True for the bytes of a CaveCAD file: the compressed container (`CAVECAD\0`), or a bare SQLite database. A container
+ * whose first bytes are damaged still counts when it ends in a self-repair trailer (the engine's unpacking mends it).
+ */
 export function isCaveFile(bytes: Uint8Array): boolean {
-  return startsWith(bytes, 'CAVECAD\0') || startsWith(bytes, 'SQLite format 3\0');
+  return startsWith(bytes, 'CAVECAD\0') || startsWith(bytes, 'SQLite format 3\0') || (bytes.length > 72 && startsWith(bytes.subarray(bytes.length - 36), 'CAVEGRD\0'));
 }
 
 /** u64 values arrive as text and are kept as the same bits in SQLite's signed integer. */
@@ -224,7 +257,13 @@ export async function salvageCaveDb(bytes: Uint8Array): Promise<CaveDbSalvage | 
     // rows read straight off the pages: what is left when a table cannot be walked at all (sqlite-leaves.ts)
     const onPages = opsOnPages(plain);
     const loaded = loadInto(s, db, plain);
-    if (!loaded && !onPages.size) return { error: 'This is not a CaveCAD file.' };
+    if (!loaded && !onPages.length) return { error: 'This is not a CaveCAD file.' };
+    // SQLite's own check of the pages: a file that fails it is damaged in its structure even when every row still reads
+    try {
+      if ((db.selectArrays('PRAGMA quick_check(1)') as [string][])[0]?.[0] !== 'ok') short.add('file');
+    } catch {
+      short.add('file');
+    }
     /** Rows of a query as far as they can be stepped through. */
     const upTo = (sql: string, bind: unknown[] = []): Row[] => {
       const rows: Row[] = [];
@@ -255,36 +294,47 @@ export async function salvageCaveDb(bytes: Uint8Array): Promise<CaveDbSalvage | 
       }
     };
     const ops = (sql: string): Row[] => {
+      // A row is told by what it is (who made it, when, and its hash), never by its number: damage can leave rows with
+      // no number or with another row's. Every distinct row found is kept; the engine numbers the ones that lost theirs.
+      const found = new Map<string, Row>();
+      const keep = (row: Row) => {
+        const sig = `${row[1]}:${row[2]}:${row[9]}`;
+        if (!found.has(sig)) found.set(sig, row);
+      };
+      /** Takes a row SQLite read (one whose numbers cannot be read as numbers is past using). */
+      const add = (r0: Row) => {
+        try {
+          keep(asImage(r0));
+        } catch {
+          short.add('cave_ops');
+        }
+      };
+      const asImage = (r0: Row): Row => [Number(r0[0]) > 0 ? r0[0] : 0, us(r0[1] as string), us(r0[2] as string), us(r0[3] as string), r0[4], r0[5], r0[6], r0[7], r0[8], (r0[9] as unknown) instanceof Uint8Array ? hex(r0[9] as unknown as Uint8Array) : '', r0[10]];
+      let whole = false;
       try {
-        const whole = db.selectArrays(sql) as Row[];
-        // (a table that reads without error can still be short of rows that are on its pages: a damaged root)
-        if (whole.length >= onPages.size) return whole;
+        for (const r0 of db.selectArrays(sql) as Row[]) add(r0);
+        whole = true;
       } catch {
         /* walked below */
       }
-      short.add('cave_ops');
-      // The log: from the start until the damage, from the end back until the damage, then row by row across the stretch
-      // between (a lookup by number reaches a row on a sound page beyond a damaged one).
-      const byN = new Map<number, Row>();
-      for (const r of upTo(sql)) byN.set(Number(r[0]), r);
-      const back = upTo(sql.replace('ORDER BY n', 'ORDER BY n DESC'));
-      for (const r of back) byN.set(Number(r[0]), r);
-      const ns = [...byN.keys()].sort((a, b) => a - b);
-      let from = 1, to = 0;
-      if (back.length) {
-        const tail = Number(back[back.length - 1][0]);
-        from = (ns.filter((n) => n < tail).pop() ?? 0) + 1;
-        to = tail - 1;
+      if (!whole) {
+        // from the start until the damage, from the end back until the damage, then row by row across the stretch between
+        // (a lookup by number reaches a row on a sound page beyond a damaged one)
+        const fwd = upTo(sql);
+        const back = upTo(sql.replace('ORDER BY n', 'ORDER BY n DESC'));
+        for (const r0 of [...fwd, ...back]) add(r0);
+        const from = Number(fwd[fwd.length - 1]?.[0] ?? 0) + 1;
+        const to = Number(back[back.length - 1]?.[0] ?? 0) - 1;
+        for (let n = from; n <= to && n - from < 200_000; n++) {
+          const one = upTo(sql.replace('ORDER BY n', 'WHERE n = ?'), [n])[0];
+          if (one) add(one);
+        }
       }
-      for (let n = from; n <= to && n - from < 200_000; n++) {
-        const one = upTo(sql.replace('ORDER BY n', 'WHERE n = ?'), [n])[0];
-        if (one) byN.set(n, one);
-      }
-      // and whatever the pages hold that the table did not give: a row read by SQLite is kept as SQLite read it
-      const read = [...byN.values()].map((r) => [r[0], us(r[1] as string), us(r[2] as string), us(r[3] as string), r[4], r[5], r[6], r[7], r[8], (r[9] as unknown) instanceof Uint8Array ? hex(r[9] as unknown as Uint8Array) : '', r[10]] as Row);
-      const merged = new Map<number, Row>(read.map((r) => [Number(r[0]), r]));
-      for (const [n, r] of onPages) if (!merged.has(n)) merged.set(n, r);
-      opsDone = [...merged.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+      // and whatever the pages hold that the table did not give (a row read by SQLite is kept as SQLite read it)
+      const before = found.size;
+      for (const row of onPages) keep(row);
+      if (!whole || found.size > before) short.add('cave_ops');
+      opsDone = [...found.values()].sort((x, y) => Number(x[0]) - Number(y[0]));
       return [];
     };
     /** The operations as the image has them, when they had to be put together from pieces (then `ops` gives none). */
@@ -305,7 +355,7 @@ export async function salvageCaveDb(bytes: Uint8Array): Promise<CaveDbSalvage | 
       /* the rows' own numbers will do */
     }
     const img = imageOf(meta, all, head);
-    if (opsDone) img.ops = (opsDone as Row[]).filter((r) => typeof r[9] === 'string' && (r[9] as string).length === 64);
+    if (opsDone) img.ops = (opsDone as Row[]).filter((row) => typeof row[9] === 'string' && (row[9] as string).length === 64);
     for (const r of img.ops) img.head = Math.max(img.head, Number(r[0]));
     return { image: JSON.stringify(img), name: meta.name ?? '', short: [...short] };
   } catch (e) {

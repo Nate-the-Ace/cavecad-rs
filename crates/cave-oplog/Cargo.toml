@@ -10,6 +10,7 @@ workspace = true
 [dependencies]
 cave-doc = { path = "../cave-doc" }
 cave-id = { path = "../cave-id" }
+cave-shield = { version = "0.2.0", path = "../cave-shield" }
 cave-scans = { version = "0.2.0", path = "../cave-scans" }
 cave-store = { version = "0.2.0", path = "../cave-store" }
 miniz_oxide = { version = "0.9.1", default-features = false, features = ["with-alloc"] }

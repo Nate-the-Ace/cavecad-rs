@@ -73,8 +73,8 @@ function record(p: Uint8Array): Cell[] {
 }
 
 /** Every row found on the table-leaf pages of `db`: its rowid and its values. Damaged pages and cells are skipped. */
-export function leafRows(db: Uint8Array): { rowid: number | bigint; values: Cell[] }[] {
-  const rows: { rowid: number | bigint; values: Cell[] }[] = [];
+export function leafRows(db: Uint8Array): { rowid: number | bigint; values: Cell[]; page: number }[] {
+  const rows: { rowid: number | bigint; values: Cell[]; page: number }[] = [];
   if (db.length < 512) return rows;
   let pageSize = (db[16] << 8) | db[17];
   if (pageSize === 1) pageSize = 65536;
@@ -121,7 +121,7 @@ export function leafRows(db: Uint8Array): { rowid: number | bigint; values: Cell
             next = u32(o);
           }
         }
-        rows.push({ rowid, values: record(payload) });
+        rows.push({ rowid, values: record(payload), page });
       } catch {
         /* a damaged cell: the next one */
       }
@@ -135,21 +135,42 @@ const u64 = (v: number | bigint): string => BigInt.asUintN(64, BigInt(v)).toStri
 const isInt = (v: Cell): v is number | bigint => typeof v === 'number' ? Number.isInteger(v) : typeof v === 'bigint';
 
 /**
- * The rows of `cave_ops` found on the pages of a cave file's database, by number. A row is taken for one when it has the
+ * The rows of `cave_ops` found on the pages of a cave file's database. A row is taken for one when it has the
  * table's shape: no stored first column (the row's number is its rowid), three integers, three texts, an integer, a text
  * and a 32-byte hash (columns a newer version added after those are ignored).
  */
-export function opsOnPages(db: Uint8Array): Map<number, OpRow> {
-  const out = new Map<number, OpRow>();
+export function opsOnPages(db: Uint8Array): OpRow[] {
+  const out: OpRow[] = [];
   for (const { rowid, values: v } of leafRows(db)) {
-    if (v.length < 11 || v[0] !== null || typeof rowid !== 'number' || rowid < 1) continue;
+    // (a row whose own number was damaged is still a row: it is given back with number 0 and numbered again later)
+    if (v.length < 11 || v[0] !== null) continue;
+    const n = typeof rowid === 'number' && rowid >= 1 && rowid < 2 ** 40 ? rowid : 0;
     const [, actor, clock, txn, kind, field, target, pv, payload, hash, at] = v;
     if (!isInt(actor) || !isInt(clock) || !isInt(txn) || typeof pv !== 'number') continue;
     if (typeof kind !== 'string' || typeof field !== 'string' || typeof target !== 'string' || typeof payload !== 'string') continue;
     if (!(hash instanceof Uint8Array) || hash.length !== 32 || !/^[a-z]{1,24}$/.test(kind)) continue;
-    out.set(rowid, [rowid, u64(actor), u64(clock), u64(txn), kind, field, target, pv, payload, hex(hash), typeof at === 'number' ? at : null]);
+    out.push([n, u64(actor), u64(clock), u64(txn), kind, field, target, pv, payload, hex(hash), typeof at === 'number' ? at : null]);
   }
   return out;
+}
+
+/** The size of a database's pages, read from its header (4096 when the header does not say). */
+export function pageSizeOf(db: Uint8Array): number {
+  const size = (db[16] << 8) | db[17];
+  return size === 1 ? 65536 : size >= 512 && !(size & (size - 1)) ? size : 4096;
+}
+
+/**
+ * The pages (numbered from 0) that hold rows of `cave_ops`, newest rows last: each with the highest row number on it.
+ * The last ones hold the changes written most recently.
+ */
+export function opPages(db: Uint8Array): { page: number; last: number }[] {
+  const last = new Map<number, number>();
+  for (const { rowid, values: v, page } of leafRows(db)) {
+    if (typeof rowid !== 'number' || v.length < 11 || v[0] !== null || !(v[9] instanceof Uint8Array) || v[9].length !== 32) continue;
+    last.set(page, Math.max(last.get(page) ?? 0, rowid));
+  }
+  return [...last.entries()].map(([page, n]) => ({ page, last: n })).sort((a, b) => a.last - b.last);
 }
 
 /** The `meta` table's rows found on the pages (a key in lower case and its text), for when the table cannot be read. */
