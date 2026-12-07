@@ -14,7 +14,8 @@ use std::path::PathBuf;
 /// Every format version that has shipped. Append only; never remove.
 // "v2-shield": format 2 with the self-repair trailer after the container (crates/cave-shield). The tables are the same;
 // the bytes of the file are not, so it has its own folder.
-const VERSIONS: &[&str] = &["v2", "v2-shield"];
+// "v2-shield2": the trailer's second layout (its copies kept apart, a group's recovery blocks spread out).
+const VERSIONS: &[&str] = &["v2", "v2-shield", "v2-shield2"];
 const CAVES: [&str; 4] = [
     "PitfallCave",
     "FingerprintCave",
