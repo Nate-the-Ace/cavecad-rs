@@ -19,7 +19,10 @@ test('downloads are for members', async () => {
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const get = (p: string, user?: string) => fetch(base + p, { headers: user ? { 'x-test-user': user } : {}, redirect: 'manual' });
   try {
-    assert.equal((await get('/api/downloads')).status, 401);
+    // the list and the regular installers are public: free users get the desktop app too
+    const open = await get('/api/downloads');
+    assert.equal(open.status, 200);
+    assert.deepEqual(Object.keys((await open.json()) as object).sort(), ['builtAt', 'files', 'version'], 'no test builds named to a visitor');
     assert.equal(((await (await get('/api/downloads', 'nathan@example.com')).json()) as { version: string }).version, '1.0.0');
     const r = await get('/downloads/CaveCAD_1.0.0_universal.dmg', 'nathan@example.com');
     assert.equal(r.status, 200);
@@ -28,9 +31,13 @@ test('downloads are for members', async () => {
     assert.equal((await get('/downloads/secret.txt', 'nathan@example.com')).status, 404);
     assert.equal((await get('/downloads/..%2Fdownloads.json', 'nathan@example.com')).status, 404);
     const out = await get('/downloads/CaveCAD_1.0.0_universal.dmg');
-    assert.equal(out.status, 302);
-    assert.equal(out.headers.get('location'), '/signin?return=%2Fdownloads%2FCaveCAD_1.0.0_universal.dmg');
-    assert.equal((await get('/api/downloads', 'stranger@example.com')).status, 403);
+    assert.equal(out.status, 200);
+    assert.equal(await out.text(), 'DMG');
+    assert.equal((await get('/downloads/secret.txt')).status, 404, 'still only the files the list names');
+    assert.equal((await get('/api/downloads', 'stranger@example.com')).status, 200);
+    // test builds stay behind sign-in, and are admins' only
+    assert.equal((await get('/downloads/dev/CaveCAD_1.0.0_universal.dmg')).status, 302);
+    assert.equal((await get('/downloads/dev/CaveCAD_1.0.0_universal.dmg', 'stranger@example.com')).status, 403);
   } finally {
     server.close();
   }
@@ -158,7 +165,7 @@ test('files kept on a GitHub release: members are sent there, the updater gets t
     const r = await fetch(root + '/downloads/CaveCAD_1.0.0_universal.dmg', { headers: { 'x-test-user': 'nathan@example.com' }, redirect: 'manual' });
     assert.equal(r.status, 302);
     assert.equal(r.headers.get('location'), base + 'CaveCAD_1.0.0_universal.dmg');
-    assert.equal((await fetch(root + '/downloads/CaveCAD_1.0.0_universal.dmg', { redirect: 'manual' })).headers.get('location')?.startsWith('/signin'), true);
+    assert.equal((await fetch(root + '/downloads/CaveCAD_1.0.0_universal.dmg', { redirect: 'manual' })).headers.get('location'), base + 'CaveCAD_1.0.0_universal.dmg', 'a visitor is sent to the release file too');
     assert.equal((await fetch(root + '/downloads/other.dmg', { headers: { 'x-test-user': 'nathan@example.com' }, redirect: 'manual' })).status, 404);
   } finally {
     server.close();

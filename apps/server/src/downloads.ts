@@ -1,5 +1,6 @@
-// Desktop installers for members: the files listed in DOWNLOADS_DIR/downloads.json (written by
-// deploy/update-downloads.sh), and nothing else in that folder. Also the desktop app's own updates: the
+// Desktop installers for anyone (Nathan, 2026-12-07: free users get the desktop app too, so the list and the regular
+// installers need no sign-in): the files listed in DOWNLOADS_DIR/downloads.json (written by
+// deploy/update-downloads.sh), and nothing else in that folder. The app's own updates are still for members. Also the desktop app's own updates: the
 // files listed in DOWNLOADS_DIR/update.json, and the question the app asks for them,
 // /api/desktop-update/<os>/<arch>/<its version> (the Tauri updater's URL shape).
 //
@@ -85,14 +86,19 @@ export async function handleDownloads(d: DownloadsDeps, req: IncomingMessage, re
   const who = await d.whoIs(req as unknown as RequestLike);
   const update = path.startsWith('/api/desktop-update/');
   const api = path === '/api/downloads' || update;
-  if (!who) {
-    if (api) return send(res, 401, { error: 'signed-out' });
-    res.writeHead(302, { Location: '/signin?return=' + encodeURIComponent(req.url ?? '/'), 'Cache-Control': 'no-store' }).end();
-    return;
-  }
-  if (M.mayLoadApp(d.db, who, { adminEmail: d.adminEmail, now: Date.now() }) !== 'yes') return send(res, 403, { error: 'not-a-member' });
-  const admin = M.isAdmin(d.db, who.email);
+  const member = !!who && M.mayLoadApp(d.db, who, { adminEmail: d.adminEmail, now: Date.now() }) === 'yes';
+  const admin = member && M.isAdmin(d.db, who!.email);
   const devDir = devDirOf(d);
+  const wantsDev = path.startsWith('/downloads/dev/');
+  // The regular installers and their list are public. Updates are for members; test builds for admins.
+  if (update || wantsDev) {
+    if (!who) {
+      if (api) return send(res, 401, { error: 'signed-out' });
+      res.writeHead(302, { Location: '/signin?return=' + encodeURIComponent(req.url ?? '/'), 'Cache-Control': 'no-store' }).end();
+      return;
+    }
+    if (!member) return send(res, 403, { error: 'not-a-member' });
+  }
   if (update) {
     const [os, arch, current] = path.slice('/api/desktop-update/'.length).split('/').map((x) => decodeURIComponent(x));
     const origin = originOf(req);
