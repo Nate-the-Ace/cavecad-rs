@@ -8,14 +8,15 @@
 //!
 //! ```text
 //! the data                      L bytes: N blocks of B bytes (the last one may be short; it counts as zero-filled)
-//! recovery blocks               G groups x M blocks of B bytes, group by group
 //! CRC table                     (N + G*M) x 4 bytes, little endian: the data blocks, then the recovery blocks
-//! CRC table, again              the same bytes (the table is what finds the damage: it must survive some itself)
 //! footer                        36 bytes
+//! recovery blocks               G groups x M blocks of B bytes: block j of every group, then block j+1 of every group
+//! CRC table, again              the same bytes
 //! footer, again                 the same bytes
+//! footer, a third time          the same bytes
 //!
 //! footer:  0  8  magic "CAVEGRD\0"
-//!          8  1  layout version (1)
+//!          8  1  layout version (2)
 //!          9  1  M, recovery blocks per group
 //!         10  2  reserved, zero
 //!         12  4  B, the block size
@@ -25,18 +26,29 @@
 //!         32  4  CRC of the footer's first 32 bytes
 //! ```
 //!
+//! Everything the trailer needs twice is kept far apart: the two CRC tables (they are what finds the damage) have all
+//! the recovery blocks between them, a footer sits with each, and a group's recovery blocks are spread through the
+//! recovery section as its data blocks are through the data. One burst of damage cannot take both copies of anything,
+//! nor more than one recovery block of a group per run of G blocks.
+//!
+//! Layout version 1 (written for a few hours on 2026-12-07) is still read: both CRC tables and both footers at the end,
+//! after the recovery blocks, which lay group by group.
+//!
 //! Block `i` of the data is in group `i % G`. Everything is found from the end of the file, so the data itself is
 //! exactly what it was without the trailer: a reader that knows nothing of this reads the data as before.
 //!
-//! What it cannot do: a file cut short has lost its footer and is read as a file without a trailer; bytes inserted or
-//! removed (not overwritten) shift every block. Those are for the other copies of a cave (see `cave-oplog`'s recovery).
+//! A file cut short (a write or a copy that stopped early) keeps what is left of its trailer, as long as all of the
+//! data, the first CRC table and the footer after it are there: the missing end counts as damaged.
+//!
+//! What it cannot do: bytes inserted or removed (not overwritten) shift every block, and a file cut inside its data
+//! has lost that data. Those are for the other copies of a cave (see `cave-oplog`'s recovery).
 //!
 //! Pure: no file, clock or entropy access.
 
 const MAGIC: &[u8; 8] = b"CAVEGRD\0";
 const FOOTER: usize = 36;
 /// Layout version this build writes and reads.
-pub const SHIELD_VERSION: u8 = 1;
+pub const SHIELD_VERSION: u8 = 2;
 /// Recovery blocks per group: a group rebuilds up to this many damaged blocks.
 const PARITY: usize = 8;
 /// The most data blocks in one group.
@@ -165,6 +177,8 @@ struct Shape {
     block: usize,
     len: usize,
     groups: usize,
+    /// The layout version of the trailer (where its parts are).
+    version: u8,
 }
 
 impl Shape {
@@ -175,6 +189,7 @@ impl Shape {
             block,
             len,
             groups: n.div_ceil(GROUP),
+            version: SHIELD_VERSION,
         }
     }
     fn blocks(&self) -> usize {
@@ -187,7 +202,42 @@ impl Shape {
         (self.blocks() + self.parity_blocks()) * 4
     }
     fn trailer_len(&self) -> usize {
-        self.parity_blocks() * self.block + 2 * self.table_len() + 2 * FOOTER
+        let footers = if self.version == 1 { 2 } else { 3 };
+        self.parity_blocks() * self.block + 2 * self.table_len() + footers * FOOTER
+    }
+    /// Where the recovery blocks begin in the file.
+    fn parity_start(&self) -> usize {
+        match self.version {
+            1 => self.len,
+            _ => self.len + self.table_len() + FOOTER,
+        }
+    }
+    /// Where recovery block `j` of group `g` is in the file.
+    fn parity_at(&self, g: usize, j: usize) -> usize {
+        let index = match self.version {
+            1 => g * PARITY + j,
+            _ => j * self.groups + g,
+        };
+        self.parity_start() + index * self.block
+    }
+    /// Where the two CRC tables are in the file.
+    fn tables_at(&self) -> (usize, usize) {
+        let after = self.parity_start() + self.parity_blocks() * self.block;
+        match self.version {
+            1 => (after, after + self.table_len()),
+            _ => (self.len, after),
+        }
+    }
+    /// Where the footers are in a file `total` bytes long: the last one first.
+    fn footers_at(&self, total: usize) -> Vec<usize> {
+        match self.version {
+            1 => vec![total - FOOTER, total - 2 * FOOTER],
+            _ => vec![
+                total - FOOTER,
+                total - 2 * FOOTER,
+                self.len + self.table_len(),
+            ],
+        }
     }
     /// Data block `i` of `data` (the last may be short).
     fn data<'a>(&self, data: &'a [u8], i: usize) -> &'a [u8] {
@@ -201,7 +251,7 @@ impl Shape {
     fn footer(&self, table_crc: u32) -> [u8; FOOTER] {
         let mut f = [0u8; FOOTER];
         f[..8].copy_from_slice(MAGIC);
-        f[8] = SHIELD_VERSION;
+        f[8] = self.version;
         f[9] = PARITY as u8;
         f[12..16].copy_from_slice(&(self.block as u32).to_le_bytes());
         f[16..24].copy_from_slice(&(self.len as u64).to_le_bytes());
@@ -240,18 +290,30 @@ pub fn guard(data: &[u8]) -> Vec<u8> {
         table.extend_from_slice(&crc32(p).to_le_bytes());
     }
     let footer = shape.footer(crc32(&table));
-    let mut out = parity;
-    out.reserve(2 * table.len() + 2 * FOOTER);
+    let mut out = Vec::with_capacity(shape.trailer_len());
     out.extend_from_slice(&table);
+    out.extend_from_slice(&footer);
+    // block j of every group, then block j + 1 of every group: a group's recovery blocks lie far apart
+    for j in 0..PARITY {
+        for g in 0..shape.groups {
+            let at = (g * PARITY + j) * shape.block;
+            out.extend_from_slice(&parity[at..at + shape.block]);
+        }
+    }
     out.extend_from_slice(&table);
     out.extend_from_slice(&footer);
     out.extend_from_slice(&footer);
+    debug_assert_eq!(out.len(), shape.trailer_len());
     out
 }
 
 /// Reads one footer: the shape it describes and the CRC its table must have.
 fn read_footer(f: &[u8]) -> Option<(Shape, u32)> {
-    if f.len() != FOOTER || &f[..8] != MAGIC || f[8] != SHIELD_VERSION || f[9] as usize != PARITY {
+    if f.len() != FOOTER
+        || &f[..8] != MAGIC
+        || !(1..=SHIELD_VERSION).contains(&f[8])
+        || f[9] as usize != PARITY
+    {
         return None;
     }
     let u32at = |at: usize| u32::from_le_bytes([f[at], f[at + 1], f[at + 2], f[at + 3]]);
@@ -263,6 +325,7 @@ fn read_footer(f: &[u8]) -> Option<(Shape, u32)> {
         block: u32at(12) as usize,
         len: usize::try_from(len).ok()?,
         groups: u32at(24) as usize,
+        version: f[8],
     };
     // only a shape this build would have made for that length: nothing else is trusted to index with
     let want = Shape::of(shape.len);
@@ -270,32 +333,96 @@ fn read_footer(f: &[u8]) -> Option<(Shape, u32)> {
 }
 
 /// The shape of a guarded file and its CRC table (whichever copy is whole), when its trailer can be read.
-fn layout(bytes: &[u8]) -> Option<(Shape, Option<&[u8]>)> {
+fn layout(bytes: &[u8]) -> Option<(Shape, Tables<'_>)> {
     if bytes.len() < 2 * FOOTER {
         return None;
     }
-    let last = &bytes[bytes.len() - FOOTER..];
-    let first = &bytes[bytes.len() - 2 * FOOTER..bytes.len() - FOOTER];
-    let (shape, table_crc) = read_footer(last).or_else(|| read_footer(first))?;
-    if shape.len.checked_add(shape.trailer_len())? != bytes.len() {
-        return None;
-    }
-    let at = shape.len + shape.parity_blocks() * shape.block;
+    let fits =
+        |found: &(Shape, u32)| found.0.len.checked_add(found.0.trailer_len()) == Some(bytes.len());
+    let at_end =
+        |back: usize| read_footer(&bytes[bytes.len() - back * FOOTER..][..FOOTER]).filter(fits);
+    // the footers at the end; when a burst took both, the one kept apart from them (looked for by its magic, and taken
+    // only where a trailer of the shape it describes would have put it)
+    let (shape, table_crc) = at_end(1).or_else(|| at_end(2)).or_else(|| {
+        (0..bytes.len() - FOOTER).find_map(|at| {
+            if bytes[at] != MAGIC[0] || &bytes[at..at + 8] != MAGIC {
+                return None;
+            }
+            read_footer(&bytes[at..at + FOOTER])
+                .filter(fits)
+                .filter(|(s, _)| s.footers_at(bytes.len()).contains(&at))
+        })
+    })?;
     let t = shape.table_len();
-    let (one, two) = (&bytes[at..at + t], &bytes[at + t..at + 2 * t]);
+    let (a, b) = shape.tables_at();
+    let (one, two) = (&bytes[a..a + t], &bytes[b..b + t]);
     let table = if crc32(one) == table_crc {
-        Some(one)
+        Tables::Whole(one)
     } else if crc32(two) == table_crc {
-        Some(two)
+        Tables::Whole(two)
     } else {
-        None
+        Tables::Both(one, two)
     };
     Some((shape, table))
 }
 
+/// The CRC table a trailer is read with.
+#[derive(Clone, Copy)]
+enum Tables<'a> {
+    /// A copy that is as it was written.
+    Whole(&'a [u8]),
+    /// Both copies have damage. They are far apart, so the damage is rarely in the same entry of both: a block is
+    /// taken as sound when its CRC is what either copy says. A block wrongly called damaged is only rebuilt to what
+    /// it already was.
+    Both(&'a [u8], &'a [u8]),
+}
+
+impl Tables<'_> {
+    fn entry(t: &[u8], i: usize) -> u32 {
+        u32::from_le_bytes([t[4 * i], t[4 * i + 1], t[4 * i + 2], t[4 * i + 3]])
+    }
+    /// Whether `crc` is the CRC block `i` was written with.
+    fn agrees(&self, i: usize, crc: u32) -> bool {
+        match self {
+            Tables::Whole(t) => Self::entry(t, i) == crc,
+            Tables::Both(a, b) => Self::entry(a, i) == crc || Self::entry(b, i) == crc,
+        }
+    }
+    /// Whether a rebuilt block `i` can be shown to be wrong. With both tables damaged an entry may be gone from
+    /// both: such a block cannot be checked here (what reads the data next checks it: the stream, the database, each
+    /// change's hash).
+    fn refutes(&self, i: usize, crc: u32) -> bool {
+        match self {
+            Tables::Whole(_) => !self.agrees(i, crc),
+            Tables::Both(a, b) => {
+                Self::entry(a, i) == Self::entry(b, i) && Self::entry(a, i) != crc
+            }
+        }
+    }
+}
+
 /// The length of the data in a guarded file (`bytes[..n]` is the file as it was before the trailer), if it has one.
 pub fn data_len(bytes: &[u8]) -> Option<usize> {
-    layout(bytes).map(|(s, _)| s.len)
+    layout(bytes)
+        .map(|(s, _)| s.len)
+        .or_else(|| cut_short(bytes).map(|(s, _)| s.len))
+}
+
+/// A guarded file whose end is missing (a write or a copy that stopped early): the shape its trailer had, read from
+/// the footer kept after the first CRC table. Only when all of the data and that footer are still there.
+fn cut_short(bytes: &[u8]) -> Option<(Shape, u32)> {
+    if bytes.len() < FOOTER {
+        return None;
+    }
+    (0..=bytes.len() - FOOTER).rev().find_map(|at| {
+        if bytes[at] != MAGIC[0] || &bytes[at..at + 8] != MAGIC {
+            return None;
+        }
+        let (shape, table_crc) = read_footer(&bytes[at..at + FOOTER])?;
+        let whole = shape.len.checked_add(shape.trailer_len())?;
+        (shape.version >= 2 && at == shape.len + shape.table_len() && bytes.len() < whole)
+            .then_some((shape, table_crc))
+    })
 }
 
 /// Solves `a * x = b` over GF(256) for the rows of `b` (each a block), in place. `a` is square and invertible.
@@ -332,42 +459,51 @@ fn solve(mut a: Vec<Vec<u8>>, b: &mut [Vec<u8>]) -> bool {
 /// Checks a guarded file and rebuilds what is damaged in its data. See [`Mend`].
 pub fn mend(bytes: &[u8]) -> Mend {
     let Some((shape, table)) = layout(bytes) else {
-        return Mend::None;
-    };
-    let data_len = shape.len;
-    let Some(table) = table else {
-        // both CRC tables are damaged: nothing says which blocks are, so the data is taken as it is
-        return Mend::Sound {
-            data_len,
-            worn: true,
+        // The end of the file may be missing. What is gone is trailer (recovery blocks, the second CRC table, the last
+        // footers): the file is filled out to its length, the missing part counts as damaged, and it is read as any
+        // other. Its trailer is worn at the least, so the caller writes it again.
+        let Some((shape, table_crc)) = cut_short(bytes) else {
+            return Mend::None;
+        };
+        let mut whole = bytes.to_vec();
+        whole.resize(shape.len + shape.trailer_len(), 0);
+        let footer = shape.footer(table_crc);
+        let end = whole.len();
+        whole[end - FOOTER..].copy_from_slice(&footer);
+        return match mend(&whole) {
+            Mend::Sound { data_len, .. } => Mend::Sound {
+                data_len,
+                worn: true,
+            },
+            other => other,
         };
     };
+    let data_len = shape.len;
     let data = &bytes[..data_len];
     let n = shape.blocks();
-    let crc_at = |i: usize| {
-        u32::from_le_bytes([
-            table[4 * i],
-            table[4 * i + 1],
-            table[4 * i + 2],
-            table[4 * i + 3],
-        ])
-    };
+    // (recovery blocks are numbered group by group here, wherever the layout keeps them)
     let parity = |p: usize| {
-        let at = data_len + p * shape.block;
+        let at = shape.parity_at(p / PARITY, p % PARITY);
         &bytes[at..at + shape.block]
     };
     let bad: Vec<usize> = (0..n)
-        .filter(|i| crc32(shape.data(data, *i)) != crc_at(*i))
+        .filter(|i| !table.agrees(*i, crc32(shape.data(data, *i))))
         .collect();
     let parity_ok: Vec<bool> = (0..shape.parity_blocks())
-        .map(|p| crc32(parity(p)) == crc_at(n + p))
+        .map(|p| table.agrees(n + p, crc32(parity(p))))
         .collect();
-    let one = &bytes[data_len + shape.parity_blocks() * shape.block..][..shape.table_len()];
-    let two = &bytes[data_len + shape.parity_blocks() * shape.block + shape.table_len()..]
-        [..shape.table_len()];
-    let footers = &bytes[bytes.len() - 2 * FOOTER..];
-    let worn =
-        parity_ok.iter().any(|ok| !ok) || one != two || footers[..FOOTER] != footers[FOOTER..];
+    let (a, b) = shape.tables_at();
+    let (one, two) = (
+        &bytes[a..][..shape.table_len()],
+        &bytes[b..][..shape.table_len()],
+    );
+    let footers = shape.footers_at(bytes.len());
+    let footer = |at: usize| &bytes[at..at + FOOTER];
+    let worn = parity_ok.iter().any(|ok| !ok)
+        || one != two
+        || footers
+            .iter()
+            .any(|at| footer(*at) != footer(footers[0]) || read_footer(footer(*at)).is_none());
     if bad.is_empty() {
         return Mend::Sound { data_len, worn };
     }
@@ -417,7 +553,9 @@ pub fn mend(bytes: &[u8]) -> Mend {
             let at = i * shape.block;
             let end = (at + shape.block).min(data_len);
             // the rebuilt block must be the one that was written: its CRC says so
-            if crc32(&b[r][..end - at]) != crc_at(i) || b[r][end - at..].iter().any(|x| *x != 0) {
+            if table.refutes(i, crc32(&b[r][..end - at]))
+                || b[r][end - at..].iter().any(|x| *x != 0)
+            {
                 return Mend::Beyond {
                     data_len,
                     bad: bad.len(),
@@ -554,42 +692,154 @@ mod tests {
         let (data, all) = file(50_000, 7);
         let len = data.len();
         let shape = Shape::of(len);
-        let parity_at = len;
-        let table_at = len + shape.parity_blocks() * shape.block;
+        let (table_one, table_two) = shape.tables_at();
+        let footers = shape.footers_at(all.len());
         let sound_but_worn = Mend::Sound {
             data_len: len,
             worn: true,
         };
-        // a recovery block, one CRC table, one footer: each alone leaves the data sound and says the trailer is worn
-        for at in [
-            parity_at + 100,
-            table_at + 5,
-            table_at + shape.table_len() + 5,
-            all.len() - 3,
-            all.len() - FOOTER - 3,
-        ] {
+        // a recovery block, either CRC table, any footer: each alone leaves the data sound and says the trailer is worn
+        let mut spots = vec![shape.parity_at(0, 0) + 100, table_one + 5, table_two + 5];
+        spots.extend(footers.iter().map(|at| at + 3));
+        for at in spots {
             let mut hurt = all.clone();
             hurt[at] ^= 0xff;
             assert_eq!(mend(&hurt), sound_but_worn, "at {at}");
         }
-        // data damage is still rebuilt with one table, one footer and some recovery blocks gone
+        // data damage is still rebuilt with one table, two footers and some recovery blocks gone
         let mut hurt = all.clone();
         hurt[1000] ^= 1;
-        hurt[parity_at + 100] ^= 1;
-        hurt[table_at + 5] ^= 1;
-        hurt[all.len() - 3] ^= 1;
+        hurt[shape.parity_at(1, 2) + 100] ^= 1;
+        hurt[table_one + 5] ^= 1;
+        hurt[footers[0] + 3] ^= 1;
+        hurt[footers[1] + 3] ^= 1;
         assert!(matches!(mend(&hurt), Mend::Mended { data: d, blocks: 1 } if d == data));
-        // both tables gone: nothing can say what is damaged, so the data is given as it is
+        // damage in both tables, in different entries: each block is still vouched for by one of them
         let mut hurt = all.clone();
-        hurt[table_at + 5] ^= 1;
-        hurt[table_at + shape.table_len() + 9] ^= 1;
+        hurt[table_one + 5] ^= 1;
+        hurt[table_two + 9] ^= 1;
         assert_eq!(mend(&hurt), sound_but_worn);
-        // both footers gone, or the file cut short: no trailer to read
+        hurt[20_000] ^= 0x40;
+        assert!(matches!(mend(&hurt), Mend::Mended { data: d, .. } if d == data));
+        // the same entry lost from both: that block is rebuilt (to what it was), since nothing vouches for it
         let mut hurt = all.clone();
-        hurt[all.len() - 3] ^= 1;
-        hurt[all.len() - FOOTER - 3] ^= 1;
+        hurt[table_one + 4 * 7] ^= 1;
+        hurt[table_two + 4 * 7] ^= 2;
+        assert!(matches!(mend(&hurt), Mend::Mended { data: d, blocks: 1 } if d == data));
+        // every footer gone: no trailer to read
+        let mut hurt = all.clone();
+        for at in &footers {
+            hurt[at + 3] ^= 1;
+        }
         assert_eq!(mend(&hurt), Mend::None);
-        assert_eq!(mend(&all[..all.len() - 10]), Mend::None);
+    }
+
+    #[test]
+    fn a_file_cut_short_still_has_its_data_and_what_is_left_of_its_trailer() {
+        let (data, all) = file(200_000, 13);
+        let len = data.len();
+        let shape = Shape::of(len);
+        let (_, table_two) = shape.tables_at();
+        let worn = Mend::Sound {
+            data_len: len,
+            worn: true,
+        };
+        // the last byte, the last footers, the second table, half the recovery blocks, all of them
+        let half = shape.parity_start() + shape.parity_blocks() * shape.block / 2;
+        for keep in [
+            all.len() - 1,
+            all.len() - 2 * FOOTER,
+            table_two + 7,
+            half,
+            shape.parity_start(),
+        ] {
+            let cut = &all[..keep];
+            assert_eq!(data_len(cut), Some(len), "cut to {keep}");
+            assert_eq!(mend(cut), worn, "cut to {keep}");
+        }
+        // cut after half the recovery blocks, and the data damaged too: what is left still rebuilds it
+        let mut hurt = all[..half].to_vec();
+        hurt[50_000..52_048].fill(0);
+        hurt[7] ^= 1;
+        assert!(matches!(mend(&hurt), Mend::Mended { data: d, .. } if d == data));
+        // with no recovery blocks left there is nothing to rebuild with: said, not guessed
+        let mut hurt = all[..shape.parity_start()].to_vec();
+        hurt[50_000] ^= 1;
+        assert!(matches!(mend(&hurt), Mend::Beyond { bad: 1, .. }));
+        // cut into the first table or the data: the trailer cannot be read (the data that is there is what it is)
+        assert_eq!(mend(&all[..len + 100]), Mend::None);
+        assert_eq!(mend(&all[..len - 100]), Mend::None);
+    }
+
+    #[test]
+    fn one_burst_anywhere_in_the_file_is_survived() {
+        // whatever a run of damage lands on (the data, a CRC table, a footer, recovery blocks, the very end of the
+        // file), the copy of it kept elsewhere is whole: the data is rebuilt or was never touched
+        let (data, all) = file(600_000, 9);
+        let shape = Shape::of(data.len());
+        let burst = shape.groups * shape.block; // one block of every group
+        let mut at = 0;
+        while at < all.len() {
+            let mut hurt = all.clone();
+            let end = (at + burst).min(all.len());
+            for (k, b) in hurt[at..end].iter_mut().enumerate() {
+                *b ^= 0xa5 ^ (k as u8);
+            }
+            match mend(&hurt) {
+                Mend::Mended { data: d, .. } => assert_eq!(d, data, "burst at {at}"),
+                Mend::Sound {
+                    data_len,
+                    worn: true,
+                } => {
+                    assert_eq!(&hurt[..data_len], data.as_slice(), "burst at {at}")
+                }
+                other => panic!("burst at {at}: {other:?}"),
+            }
+            at += burst / 2 + 37;
+        }
+    }
+
+    /// The trailer as layout version 1 wrote it: recovery blocks group by group, then both tables, then both footers.
+    fn guard_v1(data: &[u8]) -> Vec<u8> {
+        let shape = Shape {
+            version: 1,
+            ..Shape::of(data.len())
+        };
+        let parity = parity_of(&shape, data);
+        let mut table = Vec::new();
+        for i in 0..shape.blocks() {
+            table.extend_from_slice(&crc32(shape.data(data, i)).to_le_bytes());
+        }
+        for p in parity.chunks(shape.block) {
+            table.extend_from_slice(&crc32(p).to_le_bytes());
+        }
+        let footer = shape.footer(crc32(&table));
+        let mut out = parity;
+        out.extend_from_slice(&table);
+        out.extend_from_slice(&table);
+        out.extend_from_slice(&footer);
+        out.extend_from_slice(&footer);
+        out
+    }
+
+    #[test]
+    fn a_file_with_the_first_layout_is_still_read_and_mended() {
+        let mut r = Rng(21);
+        let data: Vec<u8> = (0..150_000).map(|_| r.next() as u8).collect();
+        let mut all = data.clone();
+        all.extend_from_slice(&guard_v1(&data));
+        assert_eq!(data_len(&all), Some(data.len()));
+        assert_eq!(
+            mend(&all),
+            Mend::Sound {
+                data_len: data.len(),
+                worn: false
+            }
+        );
+        let mut hurt = all.clone();
+        hurt[70_000..74_096].fill(0);
+        hurt[3] ^= 1;
+        assert!(matches!(mend(&hurt), Mend::Mended { data: d, .. } if d == data));
     }
 
     #[test]

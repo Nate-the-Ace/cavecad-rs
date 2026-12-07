@@ -311,8 +311,31 @@ nothing is invented.**
 1. **The file mends itself** (`crates/cave-shield`, wired in `cave_oplog::container`). After the compressed container comes
    a trailer: the file cut into blocks (512 bytes up to 4 MiB, 4096 beyond), a CRC-32 per block, and for every group of up
    to 64 blocks, 8 recovery blocks (Reed-Solomon over GF(256), a Cauchy matrix). Neighbouring blocks are in different
-   groups, so a burst is shared out. A group rebuilds up to 8 damaged blocks; the CRC table and the footer are written
-   twice. The trailer is found from the end of the file and the container's bytes are unchanged, so the container version
+   groups, so a burst is shared out. A group rebuilds up to 8 damaged blocks. Everything the trailer needs twice is kept
+   far apart (layout 2, 2026-12-07): one CRC table and a footer straight after the data, then the recovery blocks (block j
+   of every group, then block j+1 of every group), then the second CRC table and two more footers. One burst cannot take
+   both copies of anything; when both tables have scattered damage, a block is vouched for by either. Measured on a
+   2.6 MB file with random 0.2 to 20 KB garbage bursts, zeroed 4 KB sectors and 40 bit flips anywhere in the file: mended
+   every time up to 2.4% of the file destroyed, 39 of 40 at 3.2%, 27 of 40 at 4.8%. Layout 1 (both tables and footers at
+   the end, recovery blocks group by group; written for a few hours) is still read.
+
+   Limits found by stress test (2026-12-07; random data of 80 KB, 3 MB and 20 MB, 30 to 200 trials each, never a wrong
+   mend):
+
+   | damage | always mended up to | fails by |
+   |---|---|---|
+   | one continuous run, anywhere | 10% of the file | 12 to 13% (the recovery blocks are an eighth of the data) |
+   | 4 KB sectors zeroed at random, 3 MB file | 16 sectors (1.9%); 32 sectors 97 of 100 | 64 sectors (7%) |
+   | 4 KB sectors zeroed at random, 20 MB file | 128 sectors (2.3%) | 256 sectors (4.5%), about half |
+   | single flipped bits at random, 3 MB and 20 MB | 100 flips; 200 flips 93 to 97% | 400 flips |
+   | single flipped bits at random, 80 KB | 10 flips | 50 flips |
+   | mixed runs, sectors and flips, 3 MB | 2.2% of the file; 2.9% 99 of 100 | 5.6% (41 of 100), 8% |
+
+   Scattered damage costs a whole block per hit and a group holds eight, so many small hits exhaust it long before
+   one large run does, and a small file (few groups) has little to spend. A file cut short keeps what is left of its
+   trailer when all of the data, the first table and the footer after it are there (the missing end counts as damaged).
+   Bytes inserted or removed are not handled: every block shifts. Past these limits the earlier copies and the journal
+   take over. The trailer is found from the end of the file and the container's bytes are unchanged, so the container version
    stays 1 and a reader from before it reads the file as ever (a raw deflate stream ends where it says). Cost: about a
    sixth more bytes. `unpack` mends as it reads; `heal` gives the whole file to write back, which the shelf does. A stored
    (uncompressed) container and a bare database get no trailer. Not covered: a file cut short (its footer is gone) and
@@ -320,7 +343,9 @@ nothing is invented.**
 2. **Earlier copies** (the shelf, `storage-guard.ts` `replacedCopy`). Beside the newest save: the copy from the last
    10-minute generation and the one before it, yesterday's, last week's and last month's. A save that replaces one that
    does not read whole, or whose changes do not check out, **never moves it down**: the good copies stay, and the damaged
-   save is set aside (`hurt`) for Repair to read. A cave at rest is checked again every week.
+   save is set aside (`hurt`) for Repair to read. A cave at rest is checked again every week, and that check also
+   reads each earlier copy and writes back any that had to mend itself (damage at rest grows: found small, it is still
+   rebuildable when the copy is needed).
 3. **The change journal** (`lib/journal.ts`, store `journal`). At every save the changes it added are also written as a
    small image of their own (those rows, their edits, the cave's settings), in another record and another transaction; the
    newest 2000 changes are kept. It holds what was made after the newest good copy. Repair reads it as it reads a copy, and

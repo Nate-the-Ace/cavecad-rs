@@ -408,32 +408,44 @@ export interface RecoveryReport {
 }
 
 /**
- * A cave's newest save, mended when it has damage its own self-repair trailer can rebuild (crates/cave-shield): the
- * whole file is then written back in its place, so the damage does not stay and grow. Nothing else about the cave
- * changes (not its copies, not its record). Null when nothing is kept.
+ * A cave's newest save (or, with `copy`, one of its earlier copies), mended when it has damage its own self-repair
+ * trailer can rebuild (crates/cave-shield): the whole file is then written back in its place, so the damage does not
+ * stay and grow. Nothing else about the cave changes (not its other copies, not its record). Null when nothing is kept.
  */
-async function keptWhole(id: string): Promise<Uint8Array | null> {
-  const bytes = await keptBytes(id);
+async function keptWhole(id: string, copy: Copy | 'newest' = 'newest'): Promise<Uint8Array | null> {
+  const bytes = await keptBytes(id, copy);
   if (!bytes) return null;
   const healed = healedFile(bytes);
   if (!healed) return bytes;
   try {
+    const key = copy === 'newest' ? id : copyKey(id, copy);
     const d = await db();
     const tx = writing(d, ['dxf']);
     const store = tx.objectStore('dxf');
     // only over the very bytes that were read: a save made meanwhile is left alone
-    const now = store.get(id);
+    const now = store.get(key);
     now.onsuccess = () => {
       const kept = now.result;
-      if (kept instanceof Uint8Array && kept.length === bytes.length && kept.every((b, i) => b === bytes[i])) store.put(healed, id);
+      if (kept instanceof Uint8Array && kept.length === bytes.length && kept.every((b, i) => b === bytes[i])) store.put(healed, key);
     };
     await done(tx);
     const name = shelf.records.find((r) => r.id === id)?.name ?? 'A cave';
-    engine.log('info', 'file', `${name}: its saved file had damage and repaired itself. Nothing was lost.`);
+    engine.log('info', 'file', `${name}: ${copy === 'newest' ? 'its saved file' : 'an earlier copy kept of it'} had damage and repaired itself. Nothing was lost.`);
   } catch {
     /* it is mended again the next time it is read */
   }
   return healed;
+}
+
+/**
+ * Reads every earlier copy kept of a cave and writes back any that had to repair itself. The copies are only read when
+ * something has gone wrong with the newest save, which may be months after they were written: damage in a file at
+ * rest grows, and one found while it is still small enough to rebuild is one that is whole when it is needed.
+ */
+async function healCopies(id: string): Promise<void> {
+  for (const copy of COPIES) {
+    if (copy !== 'hurt') await keptWhole(id, copy).catch(() => null); // (the one set aside as damaged stays as it is)
+  }
 }
 
 /** A kept cave's file as read: its tables, which cave it says it is, and its database when a save must add to it (cavedb.ts). */
@@ -507,6 +519,8 @@ export async function checkKept(id: string): Promise<ShelfRecord['damage'] | und
   } catch {
     return rec.damage; // the check itself could not run (no engine yet): say nothing new
   }
+  // the earlier copies, once a week (not after every save: they have not changed since they were last read)
+  if (recheckDue(rec.checkedAt, Date.now())) await healCopies(id);
   const now = shelf.records.find((r) => r.id === id);
   if (!now || now.updated !== rec.updated) return damage; // saved again meanwhile: that copy is checked next time
   const next: ShelfRecord = { ...now, checked: now.updated, checkedAt: Date.now() };

@@ -179,6 +179,23 @@
     }
   });
 
+  /** The open ends as chips would take more than one row: they are offered as a dropdown instead. */
+  let endsRow = $state<HTMLElement | null>(null);
+  let endsWrap = $state(false);
+  $effect(() => {
+    const row = endsRow;
+    void summary?.ends.length;
+    if (!row) return;
+    const measure = () => {
+      const chips = row.querySelectorAll<HTMLElement>('.chip');
+      endsWrap = chips.length > 1 && chips[chips.length - 1].offsetTop > chips[0].offsetTop;
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(row);
+    return () => watch.disconnect();
+  });
+
   /** The damaged originals kept under the picked cave, and the one whose removal is being asked about. */
   const backups = $derived(record ? (void shelf.records, backupsOf(record.id)) : []);
   let removingBackup = $state('');
@@ -615,11 +632,25 @@
             </div>
           {/if}
           {#if summary.ends.length}
+            <!-- the chips as they would lie, never seen: it tells whether they fit on one row (a big cave has dozens) -->
+            <div class="endsbox">
+            <div class="ends measure" bind:this={endsRow} aria-hidden="true">
+              <span class="lead">Open ends</span>
+              {#each summary.ends as e}<span class="chip">{e.station}</span>{/each}
+            </div>
             <div class="ends">
               <span class="lead">Open ends</span>
-              {#each summary.ends as e}
-                <button class="chip" class:on={from === e.station} title="Start the next trip here" onclick={() => (from = from === e.station ? '' : e.station)} oncontextmenu={(ev) => endClick(ev, e.station)}>{e.station}</button>
-              {/each}
+              {#if endsWrap}
+                <select class="endpick" bind:value={from} title="Start the next trip here" aria-label="Open end to start the next trip from">
+                  <option value="">{summary.ends.length} open ends: pick one…</option>
+                  {#each summary.ends as e}<option value={e.station}>{e.station}</option>{/each}
+                </select>
+              {:else}
+                {#each summary.ends as e}
+                  <button class="chip" class:on={from === e.station} title="Start the next trip here" onclick={() => (from = from === e.station ? '' : e.station)} oncontextmenu={(ev) => endClick(ev, e.station)}>{e.station}</button>
+                {/each}
+              {/if}
+            </div>
             </div>
           {/if}
           <div class="table">
@@ -709,6 +740,10 @@
   .lead { font-size: 12px; color: var(--muted); }
   .chip { padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
   .chip.on { background: var(--accent-bg); border-color: var(--accent); }
+  /* laid out as the chips would be, taking no room and never shown */
+  .endsbox { position: relative; flex: none; }
+  .ends.measure { position: absolute; left: 0; right: 0; top: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+  .endpick { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); max-width: 100%; }
   .table { flex: 1; min-height: 80px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
   table { border-collapse: collapse; width: 100%; font-size: 12px; }
   th { position: sticky; top: 0; background: var(--panel); text-align: left; padding: 5px 8px; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); }
