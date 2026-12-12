@@ -370,6 +370,11 @@ Android phones estimate it (ARCore) and say so; measurements are kept with the c
     sightings (yellow "steadying", then green ✓); the hint naming the missing card shows while recording; when a clip
     plays in CaveCAD, its depth points appear in the Map and 3D as the camera passes over them, faint until the first
     card places the clip and then locked onto the survey; Depth colour is a see-through tint over the picture.
+  - **3D answers (Nathan, 2026-12-11; `depth-clips-3d-animated.html`):** a clip's points are coloured by distance from
+    the camera (viridis) by default; every card-placed clip's cloud shows in 3D at rest, like LiDAR shots, with a 3D
+    menu switch to hide them (the outline dots in Map, Profile and Cross Section follow the same switch); during
+    playback the camera is a short wire pyramid plus a long faint view cone; clouds are thinned by default and shown in
+    full when zoomed in close.
   - The placement is derived each time from the header and the survey, never stored; a person's override of the
     station is stored, as for LiDAR shots.
 - **Labels:** a clip with depth is marked "Depth · LiDAR" or "Depth · estimated" in the sheet, the full view and the

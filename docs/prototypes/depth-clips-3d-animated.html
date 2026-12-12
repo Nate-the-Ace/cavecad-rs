@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Depth clip in 3D</title>
+<style>
+  :root { --bg: #f4f5f7; --panel: #ffffff; --panel-2: #eceef2; --line: #d9dce3; --text: #1b1f27; --text-strong: #0d1017; --muted: #667085; --dir: #e8590c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; margin: 20px 24px 4px; color: var(--text-strong); }
+  .sub { margin: 0 24px 12px; color: var(--muted); max-width: 1000px; }
+  .ws { margin: 0 24px 30px; max-width: 1240px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 22px rgb(0 0 0 / .1); overflow: hidden; }
+  .bar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel-2); font-size: 12px; }
+  button { font: inherit; padding: 4px 12px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  button.p { background: var(--dir); color: #fff; border-color: var(--dir); font-weight: 600; min-width: 80px; }
+  input[type=range] { flex: 1; accent-color: var(--dir); }
+  .t { min-width: 70px; font-variant-numeric: tabular-nums; }
+  .phase { font-weight: 700; color: var(--text-strong); min-width: 250px; }
+  .main { display: grid; grid-template-columns: 1fr 280px; }
+  #view { height: 560px; position: relative; background: #f7f8fa; }
+  #view canvas { display: block; }
+  .hud { position: absolute; left: 10px; top: 10px; background: rgb(255 255 255 / .9); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; font-size: 12px; }
+  .hud b { color: var(--text-strong); }
+  .side { border-left: 1px solid var(--line); padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; font-size: 12px; }
+  .side h3 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .side label { display: flex; gap: 6px; align-items: center; }
+  .cards div { padding: 2px 0; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; padding: 8px 12px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
+  .err { padding: 20px; color: #c2331f; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<h1>Depth clip at A4, in the 3D view</h1>
+<p class="sub">Press Play. The phone records a 24-second LiDAR clip at A4, panning from A5 round to A3. The orange pyramid is the camera; depth points appear wherever it looks. Until the first station card is placed they are placed by compass (faint, slightly off); when a card is placed the whole cloud snaps onto the survey. Drag to orbit, scroll to zoom.</p>
+<div class="ws">
+  <div class="bar">
+    <button class="p" id="play">▶ Play</button>
+    <span class="phase" id="phase"></span>
+    <input type="range" id="scrub" min="0" max="24" step="0.01" value="0">
+    <span class="t" id="time"></span>
+  </div>
+  <div class="main">
+    <div id="view"><div class="hud" id="hud"></div></div>
+    <div class="side">
+      <h3>Cards</h3>
+      <div class="cards" id="cards"></div>
+      <h3>Show</h3>
+      <label><input type="checkbox" id="oPts" checked> Depth points</label>
+      <label><input type="checkbox" id="oPath" checked> Phone's path</label>
+      <label><input type="checkbox" id="oFr" checked> Camera and view cone</label>
+      <label><input type="checkbox" id="oDepthCol" checked> Colour points by distance (viridis)</label>
+      <label><input type="checkbox" id="oSpin" checked> Slowly turn the view</label>
+      <h3>Placement</h3>
+      <div id="place"></div>
+    </div>
+  </div>
+  <div class="legend">
+    <span><i style="background:#2563eb"></i>Stations and legs</span>
+    <span><i style="background:#16794a"></i>Station card placed</span>
+    <span><i style="background:#e8590c"></i>Depth points, camera now</span>
+    <span><i style="background:#98a2b3"></i>Phone's path</span>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const REC = 24, HFOV = 32, VFOV = 24, STEADY = 0.5;
+// Survey (metres, z up, y north). A4 is the origin.
+const ST = { A1: [-14, -9, -1.5], A2: [-9, -5, -1], A3: [-4.5, -4.2, -0.5], A4: [0, 0, 0], A5: [5.5, -0.6, 0.2], A6: [10, 4.5, 1.2], A7: [15, 4.2, 1.4] };
+const ORDER = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7'];
+const bearingTo = n => { const [x, y] = ST[n]; return (Math.atan2(x, y) * 180 / Math.PI + 360) % 360; };
+const KEYS = [[0, 96, -55], [2.5, 94, -10], [6, 96, -2], [11, 160, 8], [16, 210, 12], [20, bearingTo('A3'), -8], [24, bearingTo('A3') - 4, 0]];
+const ease = (a, b, u) => a + (b - a) * (0.5 - 0.5 * Math.cos(Math.PI * u));
+function at(t) { t = Math.max(0, Math.min(t, REC));
+  for (let i = 1; i < KEYS.length; i++) if (t <= KEYS[i][0]) { const [t0, h0, v0] = KEYS[i - 1], [t1, h1, v1] = KEYS[i], u = (t - t0) / (t1 - t0); return { h: ease(h0, h1, u), v: ease(v0, v1, u) }; }
+  return { h: KEYS.at(-1)[1], v: KEYS.at(-1)[2] }; }
+const rad = d => d * Math.PI / 180;
+const camPos = t => new THREE.Vector3(0.25 * Math.sin(t / 4) - 0.02 * t, -0.3 + 0.2 * Math.sin(t / 3), 1.5 + 0.05 * Math.sin(t));
+const forward = s => new THREE.Vector3(Math.sin(rad(s.h)) * Math.cos(rad(s.v)), Math.cos(rad(s.h)) * Math.cos(rad(s.v)), Math.sin(rad(s.v)));
+
+// ---------- chamber surface as points (made up): a lumpy tube from A3 past A4 to A5 ----------
+const PTS = [];
+const axisA = new THREE.Vector3(...ST.A3), axisB = new THREE.Vector3(...ST.A5);
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+for (let i = 0; i < 2600; i++) {
+  const u = rnd(), th = rnd() * Math.PI * 2;
+  const c = axisA.clone().lerp(axisB, u); c.z += 1.4;
+  const dir = axisB.clone().sub(axisA).normalize();
+  const side = new THREE.Vector3(-dir.y, dir.x, 0).normalize(), up = new THREE.Vector3(0, 0, 1);
+  const r = 2.6 + 0.9 * Math.sin(u * 7) + 0.35 * Math.sin(th * 5 + u * 9) + (rnd() - 0.5) * 0.15;
+  const rz = th > Math.PI ? r * 0.55 : r * 0.85; // flatter floor
+  const p = c.clone().addScaledVector(side, Math.cos(th) * r).addScaledVector(up, Math.sin(th) * rz);
+  PTS.push({ p, when: null });
+}
+// end walls
+for (let i = 0; i < 500; i++) { const end = i % 2 ? axisA : axisB, a = rnd() * Math.PI * 2, r = rnd() * 2.6;
+  const dir = axisB.clone().sub(axisA).normalize(), side = new THREE.Vector3(-dir.y, dir.x, 0);
+  const p = end.clone().addScaledVector(dir, i % 2 ? -0.8 : 0.8).addScaledVector(side, Math.cos(a) * r); p.z += 1.4 + Math.sin(a) * r * 0.6; PTS.push({ p, when: null }); }
+// reveal times: inside the view cone, within 9 m
+for (let t = 0; t <= REC; t += 0.05) { const s = at(t), o = camPos(t), f = forward(s);
+  const right = new THREE.Vector3(f.y, -f.x, 0).normalize(), upv = new THREE.Vector3().crossVectors(right, f);
+  for (const q of PTS) { if (q.when !== null) continue; const d = q.p.clone().sub(o), dist = d.length(); if (dist > 9) continue;
+    const x = d.dot(right), y = d.dot(upv), z = d.dot(f); if (z <= 0.2) continue;
+    if (Math.abs(Math.atan2(x, z)) < rad(HFOV) && Math.abs(Math.atan2(y, z)) < rad(VFOV)) q.when = t; } }
+// cards
+const CARDS = [
+  { id: 'CURRENT', st: 'A4', seen: s => s.v < -25 },
+  { id: 'FORWARD', st: 'A5', seen: s => Math.abs(s.h - bearingTo('A5')) < 18 && s.v > -25 },
+  { id: 'REAR', st: 'A3', seen: s => Math.abs(s.h - bearingTo('A3')) < 18 && s.v > -25 },
+];
+const firstSeen = {};
+for (let t = 0; t <= REC; t += 0.05) { const s = at(t); CARDS.forEach(c => { if (firstSeen[c.id] === undefined && c.seen(s)) firstSeen[c.id] = t; }); }
+const placedAt = c => firstSeen[c.id] === undefined ? Infinity : firstSeen[c.id] + STEADY;
+const firstPlaced = Math.min(...CARDS.map(placedAt));
+
+// ---------- scene ----------
+const view = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setClearColor(0xf7f8fa);
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+camera.up.set(0, 0, 1); camera.position.set(-6.5, -11, 8);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0, 1); controls.enableDamping = true;
+scene.add(new THREE.AmbientLight(0xffffff, 1));
+
+const grid = new THREE.GridHelper(40, 40, 0xd9dce3, 0xe9ebef); grid.rotation.x = Math.PI / 2; grid.position.z = -1.6; scene.add(grid);
+// legs and stations
+const legGeom = new THREE.BufferGeometry().setFromPoints(ORDER.map(n => new THREE.Vector3(...ST[n])));
+scene.add(new THREE.Line(legGeom, new THREE.LineBasicMaterial({ color: 0x1b1f27 })));
+const label = (text, pos, color = '#667085') => { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 48; const g = cv.getContext('2d'); g.font = '600 28px system-ui'; g.fillStyle = color; g.fillText(text, 6, 34);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false })); sp.scale.set(1.6, 0.6, 1); sp.position.copy(pos); scene.add(sp); return sp; };
+ORDER.forEach(n => { const m = new THREE.Mesh(new THREE.SphereGeometry(n === 'A4' ? 0.18 : 0.13, 16, 12), new THREE.MeshBasicMaterial({ color: 0x2563eb })); m.position.set(...ST[n]); scene.add(m); label(n, new THREE.Vector3(ST[n][0] + 0.6, ST[n][1], ST[n][2] + 0.5)); });
+// cards on the floor at their stations
+const cardMesh = {};
+CARDS.forEach(c => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshBasicMaterial({ color: 0x16794a, transparent: true, opacity: 0, side: THREE.DoubleSide })); m.position.set(ST[c.st][0], ST[c.st][1], ST[c.st][2] + 0.02); scene.add(m); cardMesh[c.id] = m; });
+
+// points
+const N = PTS.length, pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
+const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); pg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+const pm = new THREE.PointsMaterial({ size: 0.09, vertexColors: true, transparent: true, opacity: 1 });
+const cloud = new THREE.Points(pg, pm); scene.add(cloud);
+// compass placement error before the cards: turned 7° and shifted 0.35 m
+const errM = new THREE.Matrix4().makeRotationZ(rad(7)).setPosition(0.35, -0.25, 0.1);
+
+// path, camera frustum
+const pathLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x98a2b3 })); scene.add(pathLine);
+const frG = new THREE.BufferGeometry(); frG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(16 * 3), 3));
+const frustum = new THREE.LineSegments(frG, new THREE.LineBasicMaterial({ color: 0xe8590c })); scene.add(frustum);
+const coneG = new THREE.BufferGeometry(); coneG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(4 * 3 * 3), 3));
+const cone = new THREE.Mesh(coneG, new THREE.MeshBasicMaterial({ color: 0xe8590c, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false })); scene.add(cone);
+const dirLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xe8590c })); scene.add(dirLine);
+
+const viridis = d => { const stops = [[0.267, 0.005, 0.329], [0.231, 0.322, 0.545], [0.129, 0.569, 0.549], [0.369, 0.788, 0.384], [0.992, 0.906, 0.145]]; const u = Math.max(0, Math.min(1, 1 - (d - 0.5) / 7.5)) * 4, i = Math.min(3, Math.floor(u)), f = u - i; return stops[i].map((v, k) => v + (stops[i + 1][k] - v) * f); };
+const ORANGE = [0.91, 0.35, 0.05];
+
+const ui = { play: document.getElementById('play'), scrub: document.getElementById('scrub'), time: document.getElementById('time'), phase: document.getElementById('phase'), hud: document.getElementById('hud'), cards: document.getElementById('cards'), place: document.getElementById('place') };
+const opt = id => document.getElementById(id).checked;
+const fmt = t => `0:${String(Math.floor(t)).padStart(2, '0')}`;
+
+function draw(t) {
+  const s = at(t), o = camPos(t), f = forward(s);
+  const placed = CARDS.filter(c => t >= placedAt(c));
+  // snap from compass placement to card placement over 0.6 s after the first card
+  const k = Math.max(0, Math.min(1, (t - firstPlaced) / 0.6)), snap = k * k * (3 - 2 * k);
+  const tmp = new THREE.Vector3(), ident = new THREE.Matrix4();
+  const lerpPos = p => { const a = p.clone().applyMatrix4(errM); return a.lerp(p, snap); };
+  const byDist = opt('oDepthCol');
+  for (let i = 0; i < N; i++) { const q = PTS[i], on = opt('oPts') && q.when !== null && q.when <= t;
+    const p = on ? lerpPos(q.p) : new THREE.Vector3(0, 0, -999); pos.set([p.x, p.y, p.z], i * 3);
+    const c = byDist ? viridis(q.p.distanceTo(o)) : ORANGE; const fresh = on && t - q.when < 0.4 ? 1 : 0;
+    col.set(fresh ? [1, 0.82, 0.3] : c, i * 3); }
+  pg.attributes.position.needsUpdate = true; pg.attributes.color.needsUpdate = true;
+  pm.opacity = placed.length ? 1 : 0.35;
+  // path (moves with the placement too)
+  const pts = []; for (let u = 0; u <= t; u += 0.2) pts.push(lerpPos(camPos(u))); pts.push(lerpPos(o));
+  pathLine.geometry.dispose(); pathLine.geometry = new THREE.BufferGeometry().setFromPoints(pts); pathLine.visible = opt('oPath');
+  // camera frustum (1.2 m) and its cone (4 m)
+  const right = new THREE.Vector3(f.y, -f.x, 0).normalize(), upv = new THREE.Vector3().crossVectors(right, f);
+  const o2 = lerpPos(o), dirW = f.clone().applyMatrix4(new THREE.Matrix4().makeRotationZ(rad(7) * (1 - snap)));
+  const R = new THREE.Vector3(dirW.y, -dirW.x, 0).normalize(), U = new THREE.Vector3().crossVectors(R, dirW);
+  const corner = (len, sx, sy) => o2.clone().addScaledVector(dirW, len).addScaledVector(R, sx * len * Math.tan(rad(HFOV))).addScaledVector(U, sy * len * Math.tan(rad(VFOV)));
+  const c4 = [corner(1.2, -1, -1), corner(1.2, 1, -1), corner(1.2, 1, 1), corner(1.2, -1, 1)];
+  const seg = []; c4.forEach((c, i) => { seg.push(o2, c, c, c4[(i + 1) % 4]); });
+  frG.attributes.position.array.set(seg.flatMap(v => [v.x, v.y, v.z])); frG.attributes.position.needsUpdate = true;
+  const C4 = [corner(4, -1, -1), corner(4, 1, -1), corner(4, 1, 1), corner(4, -1, 1)];
+  const tri = []; C4.forEach((c, i) => tri.push(o2, c, C4[(i + 1) % 4]));
+  coneG.attributes.position.array.set(tri.flatMap(v => [v.x, v.y, v.z])); coneG.attributes.position.needsUpdate = true;
+  dirLine.geometry.setFromPoints([o2, o2.clone().addScaledVector(dirW, 6)]);
+  [frustum, cone, dirLine].forEach(m => m.visible = opt('oFr'));
+  CARDS.forEach(c => { cardMesh[c.id].material.opacity = t >= placedAt(c) ? 0.9 : firstSeen[c.id] !== undefined && t >= firstSeen[c.id] ? 0.35 : 0; });
+  // text
+  ui.scrub.value = t; ui.time.textContent = `${fmt(t)} / 0:24`;
+  ui.phase.textContent = t < 3 ? '1 · Point down at the CURRENT card' : t < 8 ? '2 · Pan to A5: FORWARD card' : t < 17 ? '3 · Pan round the chamber' : '4 · Find the REAR card at A3';
+  const shown = PTS.filter(q => q.when !== null && q.when <= t).length;
+  ui.hud.innerHTML = `<b>${Math.round(s.h)}°</b> · tilt ${s.v >= 0 ? '+' : ''}${Math.round(s.v)}° · ${shown.toLocaleString()} points`;
+  ui.cards.innerHTML = CARDS.map(c => t >= placedAt(c) ? `<div>✅ <b>${c.id}</b> on ${c.st}: placed</div>` : firstSeen[c.id] !== undefined && t >= firstSeen[c.id] ? `<div>⏳ <b>${c.id}</b> on ${c.st}: steadying…</div>` : `<div>· <b>${c.id}</b> on ${c.st}: not seen yet</div>`).join('');
+  ui.place.innerHTML = placed.length ? `<b style="color:#16794a">Placed by ${placed.length} card${placed.length === 1 ? '' : 's'}</b><br>Direction from the cards and the phone's tracking.${placed.length === 3 ? '<br>Cards agree within 3 cm.' : ''}` : `<b style="color:#a15c00">Placed by compass</b> (no card yet)<br>Points faint and a little off; they snap into place when a card is placed.`;
+}
+
+function resize() { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+let playing = false, t = 0, last = performance.now();
+ui.play.onclick = () => { if (playing) { playing = false; ui.play.textContent = '▶ Play'; return; } if (t >= REC) t = 0; playing = true; ui.play.textContent = '❚❚ Pause'; last = performance.now(); };
+ui.scrub.oninput = () => { t = +ui.scrub.value; draw(t); };
+['oPts', 'oPath', 'oFr', 'oDepthCol'].forEach(id => document.getElementById(id).onchange = () => draw(t));
+function loop(now) {
+  if (playing) { t += (now - last) / 1000; if (t >= REC) { t = REC; playing = false; ui.play.textContent = '↺ Replay'; } draw(t); }
+  last = now;
+  if (opt('oSpin')) { const a = 0.0012; const p = camera.position.clone().sub(controls.target); p.applyAxisAngle(new THREE.Vector3(0, 0, 1), a); camera.position.copy(controls.target).add(p); }
+  controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop);
+}
+draw(0); requestAnimationFrame(loop);
+window.__demo = { draw, set: v => { t = v; draw(t); } };
+</script>
+<noscript><p class="err">This demo needs JavaScript.</p></noscript>
+</body>
+</html>
