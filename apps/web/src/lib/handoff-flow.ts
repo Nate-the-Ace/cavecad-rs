@@ -5,7 +5,7 @@ import { cave, changed } from './cave.svelte';
 import { me } from './me.svelte';
 import { engine } from './engine';
 import { phone } from './phone.svelte';
-import { flush, homeOf, shelf, shelfCaveWithId, storeOpenCave } from './shelf.svelte';
+import { flush, homeOf, listed, shelf, shelfCaveWithId, storeOpenCave } from './shelf.svelte';
 import { openImageAsNew, openKept } from './caves';
 import { adoptSurfaceParts, confirmDiscard, projectBase, projectZipEntries, setSyncRouter } from './files';
 import { unpack, type Bundle } from './cavefile';
@@ -27,6 +27,7 @@ import {
   fileWords,
   handoffName,
   joinAnd,
+  ownCaveName,
   packagePathOf,
   parseHandoff,
   personOf,
@@ -317,7 +318,8 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
   const sync = await readSyncFile(name, bytes);
   if ('error' in sync) return { ok: false, message: sync.error };
   const from = sync.manifest?.from_device ?? '';
-  const caveName = sync.manifest?.cave_name || sync.bundle.manifest.name || name.replace(/( sync)?( \(from [^)]*\))?\.(zip|cavecad)$/i, '');
+  let sameNameAs = '';
+  let caveName = sync.manifest?.cave_name || sync.bundle.manifest.name || name.replace(/( sync)?( \(from [^)]*\))?\.(zip|cavecad)$/i, '');
   const rec = await shelfCaveWithId(sync.caveId);
   let changes = 0;
   let touched: Touched[] = [];
@@ -338,6 +340,12 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
   } else {
     await flush();
     if (!confirmDiscard()) return null;
+    // a different cave with the same name is never merged: it is added under its own name
+    const own = ownCaveName(caveName, from, listed(shelf.records).map((r) => r.name));
+    if (own.clash) {
+      sameNameAs = caveName;
+      caveName = own.name;
+    }
     const opened = openImageAsNew(sync.bundle, caveName);
     if (opened) return { ok: false, message: `${name}: ${opened}. Nothing was changed.` };
     if (sync.bundle.surface) await adoptSurfaceParts(sync.bundle.surface);
@@ -359,6 +367,7 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
     written: kept.written,
     from,
     newCave: rec ? '' : caveName,
+    sameNameAs,
     missing: kept.plan.missing,
     unproven: kept.plan.unproven,
     conflicting: kept.plan.conflicting,

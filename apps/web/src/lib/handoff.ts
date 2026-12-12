@@ -350,6 +350,8 @@ export interface SyncSummary {
   from: string;
   /** The cave's name when it was added to the shelf as a new cave, else ''. */
   newCave: string;
+  /** When a different cave with this name was already here (so the new one got its own name), that name, else ''. */
+  sameNameAs?: string;
   missing: string[];
   unproven: string[];
   conflicting: string[];
@@ -372,7 +374,9 @@ export interface SyncSummary {
 export function resultLine(s: SyncSummary): string {
   const parts = [...(s.changes ? [count(s.changes, 'new change')] : []), ...fileWords(s.written)];
   const from = s.from ? ` from ${s.from}` : '';
-  const line = s.newCave ? `Added ${s.newCave} to your caves${parts.length ? ` with ${joinAnd(parts)}` : ''}${from}` : parts.length ? `Synced: ${joinAnd(parts)}${from}` : 'Already in sync';
+  const line = s.newCave && s.sameNameAs
+    ? `This is a different ${s.sameNameAs} than yours (it was not synced before the trip), so it was added as its own cave: ${s.newCave}`
+    : s.newCave ? `Added ${s.newCave} to your caves${parts.length ? ` with ${joinAnd(parts)}` : ''}${from}` : parts.length ? `Synced: ${joinAnd(parts)}${from}` : 'Already in sync';
   const more: string[] = [];
   if (s.note) more.push(s.note);
   if (s.missing.length) more.push(`Not in the sync file, so skipped: ${some(s.missing)}.`);
@@ -381,7 +385,24 @@ export function resultLine(s: SyncSummary): string {
   if (s.notKept.length) more.push(`${s.notKeptWhy ? `${s.notKeptWhy} ` : ''}Not kept: ${some(s.notKept)}.`);
   more.push(...issueSentences(s.issues));
   if (s.tail) more.push(s.tail);
+  if (s.newCave && s.sameNameAs) return more.length ? `${line}. ${more.join(' ')}` : `${line}.`;
   return more.length ? `${line}. ${more.join(' ')}` : line;
+}
+
+/**
+ * The name a cave new to this device is added under. A cave on the shelf already has that name but is a different cave
+ * (another cave id: it was not synced before the trip): never merged, it is added as `<name> (from <device>)` (`… 2`, `… 3`
+ * when that is taken too), so the two are never confused. `clash` says when that happened.
+ */
+export function ownCaveName(name: string, from: string, taken: string[]): { name: string; clash: boolean } {
+  const key = (n: string) => n.trim().toLowerCase();
+  const have = new Set(taken.map(key));
+  if (!have.has(key(name))) return { name, clash: false };
+  const device = from.trim() || 'another device';
+  for (let n = 1; ; n++) {
+    const next = `${name} (from ${device}${n > 1 ? ` ${n}` : ''})`;
+    if (!have.has(key(next))) return { name: next, clash: true };
+  }
 }
 
 /** One object a sync's applied ops touched, as the engine's `merge_image_report` door lists it. */
