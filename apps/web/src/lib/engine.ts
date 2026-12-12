@@ -1138,8 +1138,10 @@ const rawEngine = {
   setPhotoCaption: (id: string, text: string, scope: Scope = 'photos'): string => photo_set_caption(id, text, scope),
   /** Takes photos out of the cave; their pictures stay in the package, so Undo brings them back whole. */
   photoRemove: (ids: string[], scope: Scope = 'photos'): string => photo_remove(JSON.stringify(ids), scope),
-  /** Which way each aim ([true heading, tilt]) looks in the Map, Profile and Cross Section at a station. */
-  photoViewDirections: (station: string, aims: [number | null, number | null][]): ViewDirection[] => JSON.parse(photo_view_directions(station, JSON.stringify(aims))),
+  /** Which way each aim ([true heading, tilt]) looks in the Map, Profile and Cross Section at a station. `along`: the
+   *  Profile band's plan direction there (`BandAxis.along`), so "forward" is the way the band runs; null: the first leg. */
+  photoViewDirections: (station: string, aims: [number | null, number | null][], along: [number, number] | null = null): ViewDirection[] =>
+    JSON.parse(photo_view_directions(station, JSON.stringify(aims), along ? JSON.stringify(along) : '')),
   /** Moves a line's points and sets its words, one undoable edit. */
   editLineText: (id: string, points: number[][], text: string, adjusted: boolean): string => edit_line_text(id, JSON.stringify(points), text, adjusted),
   setLineStyle: (id: string, style: string): string => set_line_style(id, style),

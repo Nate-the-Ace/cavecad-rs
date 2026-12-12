@@ -409,6 +409,31 @@ pub fn view_direction(
     }
 }
 
+/// The true bearing (degrees, 0 to 360) of a plan direction `[east, north]`, or `None` for a zero vector.
+pub fn bearing_of(along: [f64; 2]) -> Option<f64> {
+    (along[0].hypot(along[1]) > 1e-9)
+        .then(|| along[0].atan2(along[1]).to_degrees().rem_euclid(360.0))
+}
+
+/// [`view_direction`] for a Profile band: its "forward" is the way the band runs at the station (`along`, the plan
+/// direction in which the band's distance grows, `cave_scene::BandAxis::along`), which may be against the first leg.
+/// The Map, Cross Section and `along` parts keep the passage bearing. The pitch rule holds: without a passage bearing
+/// (`passage` is `None`) the Profile shows the tilt only, whatever the band says.
+pub fn view_direction_on_band(
+    heading: Option<f64>,
+    tilt: Option<f64>,
+    passage: Option<f64>,
+    along: Option<[f64; 2]>,
+) -> ViewDirection {
+    let mut v = view_direction(heading, tilt, passage);
+    if let (Some(_), Some(band)) = (passage, along.and_then(bearing_of)) {
+        let p = view_direction(heading, tilt, Some(band));
+        v.profile = p.profile;
+        v.profile_len = p.profile_len;
+    }
+    v
+}
+
 /// The passage's true bearing at a station: its first leg's azimuth plus the declination there. `None` for a pitch
 /// (inclination steeper than 80°), an omitted azimuth or no leg: a pitch has no bearing.
 pub fn passage_bearing(doc: &Document, station: Id) -> Option<f64> {
@@ -666,6 +691,45 @@ mod tests {
             view_direction(Some(40.0), Some(30.0), Some(40.0)).profile,
             30.0
         ));
+    }
+
+    #[test]
+    fn the_profile_projects_along_the_band_whichever_way_it_runs() {
+        // The first leg runs north (passage 0°); the camera looks north, 20° up.
+        let north = view_direction_on_band(Some(0.0), Some(20.0), Some(0.0), Some([0.0, 1.0]));
+        assert!(
+            (north.profile.unwrap() - 20.0).abs() < 1e-9,
+            "{:?}",
+            north.profile
+        );
+        // The same station on a band that runs south (its distance grows southward): the photo looks back along it.
+        let south = view_direction_on_band(Some(0.0), Some(20.0), Some(0.0), Some([0.0, -1.0]));
+        assert!(
+            (south.profile.unwrap() - 160.0).abs() < 1e-9,
+            "{:?}",
+            south.profile
+        );
+        assert!((south.profile_len - 1.0).abs() < 1e-9);
+        // Map and Cross Section are not the band's business.
+        assert_eq!(
+            (south.map, south.section, south.along),
+            (north.map, north.section, north.along)
+        );
+        // A band running east, a camera looking east: forward.
+        let east = view_direction_on_band(Some(90.0), Some(0.0), Some(0.0), Some([1.0, 0.0]));
+        assert!(east.profile.unwrap().abs() < 1e-9);
+        assert_eq!(bearing_of([0.0, -1.0]), Some(180.0));
+        assert_eq!(bearing_of([0.0, 0.0]), None);
+    }
+
+    #[test]
+    fn on_a_band_a_pitch_still_shows_tilt_only() {
+        // No passage bearing (a pitch): the band's direction does not invent one.
+        for along in [Some([0.0, 1.0]), Some([0.0, -1.0]), None] {
+            let d = view_direction_on_band(Some(120.0), Some(-60.0), None, along);
+            assert_eq!(d.profile, Some(-90.0));
+            assert_eq!(d, view_direction(Some(120.0), Some(-60.0), None));
+        }
     }
 
     #[test]
