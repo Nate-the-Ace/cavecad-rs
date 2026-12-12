@@ -1,5 +1,7 @@
 # CaveCAD Capture: gimbal-driven passes
 
+> Retired 2026-12-12: CaveCAD Capture removed; see `docs/superpowers/specs/2026-12-12-clip-lidar-design.md`.
+
 Status: design approved by Nathan, 2026-11-20. Build step 3 of
 `2026-11-17-lidar-room-capture-design.md`, revised after hand scans, station cards and supplemental passes
 shipped (`2026-11-20-supplemental-scans-design.md`). Branch `lidar-capture`, app `apps/capture-ios`.

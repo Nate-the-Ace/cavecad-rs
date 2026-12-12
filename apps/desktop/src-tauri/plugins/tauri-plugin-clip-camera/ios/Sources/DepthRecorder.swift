@@ -1,11 +1,11 @@
-// CaveCAD on a LiDAR iPhone or iPad: records a station clip with its depth, placed by Capture's station cards.
+// CaveCAD on a LiDAR iPhone or iPad: records a station clip with its depth, placed by the station cards.
 // An ARSession (scene depth, a north-aligned frame) gives each camera frame, its depth (256x192), its pose and its
 // intrinsics, and ARKit's own microphone audio. Frames go to an AVAssetWriter as H.264 960x720 with AAC, stopping at
 // 30 s. About 10 depth frames a second are kept as millimetres (raw DEFLATE) with the camera's pose. Every 0.2 s the
 // shared StationCards detector looks for the CURRENT, FORWARD and REAR cards; each found card is outlined with its
 // station, yellow while steadying and green with a tick once CardSteady accepts it, and a line names the cards still
 // missing. When recording stops, a `.depth` file (crates/cave-depth format 1) is written beside the clip with the lens
-// (scaled to the depth size), the clip's SHA-256, the cards in cave_capture's CardSeen form and when each was accepted.
+// (scaled to the depth size), the clip's SHA-256, the cards in cave-depth's CardSeen form and when each was accepted.
 // CoreMotion samples heading and tilt for the direction track on the same uptime clock ARKit's timestamps use; the
 // clip starts at its first frame's ARKit timestamp, so the track lines up with it exactly.
 //

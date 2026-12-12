@@ -1,5 +1,7 @@
 # CaveCAD Capture: gimbal-driven LiDAR room capture
 
+> Retired 2026-12-12: CaveCAD Capture removed; see `docs/superpowers/specs/2026-12-12-clip-lidar-design.md`.
+
 Date: 2026-11-17. Status: design approved by Nathan, not built.
 
 An iPhone app that sits in the Osmo Mobile 7, turns the phone through a room with the gimbal while the

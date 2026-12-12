@@ -1,5 +1,7 @@
 # Gimbal Capture Implementation Plan
 
+> Retired 2026-12-12: CaveCAD Capture removed; see `docs/superpowers/specs/2026-12-12-clip-lidar-design.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers-extended-cc:subagent-driven-development (recommended) or superpowers-extended-cc:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A gimbal pass in the iPhone capture app: the Osmo Mobile 7 sweeps the phone slowly through its whole range while ARKit scans, then aims at the holes it can reach, returns home, saves the pass and chimes; it holds for poor tracking or light and saves what it has on failure.

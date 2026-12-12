@@ -1,5 +1,5 @@
 // The station cards (AprilTag tag16h5, exact reads only) for CaveCAD's Android clip recorder: the same detector settings
-// as Capture's CardDetector. Gives 13 floats per detection: id, hamming, decision margin, centre x, y, then the four
+// as the iOS CardDetector (apps/station-cards). Gives 13 floats per detection: id, hamming, decision margin, centre x, y, then the four
 // corners x, y in the detector's order, in image pixels.
 #include <jni.h>
 #include <stdlib.h>

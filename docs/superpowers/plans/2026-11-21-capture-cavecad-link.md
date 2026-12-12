@@ -1,5 +1,7 @@
 # Plan: linking CaveCAD Capture and CaveCAD on one iPhone, offline
 
+> Retired 2026-12-12: CaveCAD Capture removed; see `docs/superpowers/specs/2026-12-12-clip-lidar-design.md`.
+
 Repo: /Users/nathanschonegg/Documents/github/cavecad-rs-lidar (branch lidar-capture, HEAD 52048af)
 
 ## What I found that shapes the plan

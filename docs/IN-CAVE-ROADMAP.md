@@ -66,10 +66,12 @@ To check on the real X1 next time it is in hand:
 - [ ] **X1 firmware:** download the X1 firmware source and see what changing it for CaveCAD would take (e.g. a
       remote scan-mode start, looser accuracy limits, sleep behaviour).
 - [ ] **Line colours by type,** so what is on screen is easy to tell apart at a glance.
-- [ ] **LiDAR capture on the gimbal (Nathan, 2026-11-16):** mount the iPhone 17 Pro Max in the Osmo and let CaveCAD
+- [ ] ~~**LiDAR capture on the gimbal (Nathan, 2026-11-16):** mount the iPhone 17 Pro Max in the Osmo and let CaveCAD
       turn it through a room while the phone's LiDAR scans, so a station's 3D capture is automatic and even (same
       `cave-osmo` library and sweep plans as the X1; the phone's own motion sensors say where it points, which the
-      X1 cannot). Note: the phone would both scan and drive the gimbal over Bluetooth, so it is an iOS-app job.
+      X1 cannot). Note: the phone would both scan and drive the gimbal over Bluetooth, so it is an iOS-app job.~~
+      Replaced 2026-12-12: CaveCAD Capture was removed; LiDAR now comes from station clips
+      (`docs/superpowers/specs/2026-12-12-clip-lidar-design.md`).
 - Learned 2026-11-16: the X1's accuracy limits are tight and an office of steel shelving trips them on every shot;
   CaveCAD now judges the figures itself (Accuracy check: Strict / Normal / Relaxed, Normal by default).
 
