@@ -183,10 +183,15 @@ export function startPhotos(): () => void {
   });
 }
 
-/** Keeps a picture where the open cave keeps its files. `kept` false when it is kept nowhere. */
-async function keepPicture(path: string, file: Blob, sha: string): Promise<{ kept: boolean; message: string }> {
+/**
+ * Keeps a picture where the open cave keeps its files. `kept` false when it is kept nowhere at `path`. `renamed`: the
+ * cave's images folder already had a different file by that name, so it was written under another one, which the
+ * photo's path would never find (it does not count as kept there).
+ */
+async function keepPicture(path: string, file: Blob, sha: string): Promise<{ kept: boolean; message: string; renamed: boolean }> {
   found.set(path, file);
   let kept = false;
+  let renamed = false;
   let message = '';
   if (onServer()) {
     kept = !!(await putPage(path, file));
@@ -210,13 +215,16 @@ async function keepPicture(path: string, file: Blob, sha: string): Promise<{ kep
     try {
       const name = photoFileName(path);
       const at = await writePhotoNative(homeImagesPath(home), name, new Uint8Array(await file.arrayBuffer()));
-      kept = true;
-      if (at !== name) message = `A different file already had this photo’s name in the images folder, so it was written as ${at}.`;
+      if (at === name) kept = true;
+      else {
+        renamed = true;
+        message = `A different file already had this photo’s name in the images folder, so it was written as ${at}.`;
+      }
     } catch {
       message ||= 'The photo could not be written to the cave’s images folder.';
     }
   }
-  return { kept, message };
+  return { kept, message, renamed };
 }
 
 /** What a recorder sampled while a clip recorded: on its own clock, with the moment the clip ended. */
@@ -272,8 +280,13 @@ export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, ai
       // The picture is kept first and the entry added after, with nothing awaited between: a picture kept nowhere adds
       // nothing, so there is never an undo to make (an undo after an await could take back another edit in `scope`,
       // a Bluetooth shot in the notebook).
-      const plan = engine.photoNew(ext);
-      const kept = await keepPicture(plan.path, f, sha);
+      // A different file already named like it in the images folder: a fresh id gives it a name of its own.
+      let plan = engine.photoNew(ext);
+      let kept = await keepPicture(plan.path, f, sha);
+      for (let tries = 0; kept.renamed && tries < 3; tries++) {
+        plan = engine.photoNew(ext);
+        kept = await keepPicture(plan.path, f, sha);
+      }
       if (!kept.kept) {
         said.push(kept.message || 'The photo could not be kept, so it was not added.');
         continue;
