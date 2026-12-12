@@ -31,6 +31,8 @@ the Bloomington Indiana Grotto (BIG), which supports CaveCAD's development.
 - **Photos tie to the current station** (where the surveyor stands) and can be moved to another station later.
 - **A photo keeps a caption and the camera's direction** (heading and tilt), when the phone can measure them.
 - **Photos show in a Photos panel and as markers on the Map.**
+- **Short video clips** are station photos that move (Nathan, 2026-12-11): up to 30 seconds, 720p, with sound; a phone
+  may free a clip's file, after asking, once the clip is known to be on another device.
 - **A BIG tab in the user popup**, with the grotto's logo at the very top, a short blurb and three links: Donate,
   Grotto website, National Speleological Society. No footer text. Its content lives in one data file so it can grow.
 - **Replay tutorial moves into the Options tab** (desktop, web, iPad). It leaves the popup's tab list.
@@ -133,6 +135,45 @@ Photos panel > Add photos: pick files, attached to the selected station. Drag an
   from its station when it has a heading (none for a photo without one). A toggle in the Map menu's survey group hides the markers (markers only, as with stations).
 - **Removing a photo** removes the entity (a `remove` op). The file stays in the package until the cave is tidied, so
   undo brings the photo back whole.
+
+### Video clips
+
+Mockup: `docs/prototypes/video-clips-mockup.html`. A clip is a `Kind::Photo` whose file is a video; everything above
+applies (button, sheet, station, trip, by, heading and tilt at the start, Photos view, Map mark, panel, sync).
+
+- **Fields:** `PhotoSeconds` (Number, the clip's length; `None` for a still) marks a clip. Its file is
+  `images/<photo id>.mp4` (or `.mov`, as recorded). No other new field.
+- **Capture:** the Photo button's camera offers Photo and Video. Up to **30 seconds** (stops by itself), **720p**, **with
+  sound**. 720p and the 30-second stop need the phone apps' own camera code (a Tauri command on iOS and Android); in the
+  plain browser the clip is what the camera records, and one longer than 30 seconds or larger than 100 MB is refused
+  with a reason.
+- **Direction track (Nathan, 2026-12-11):** while a clip records, the phone samples heading (magnetic) and tilt about
+  10 times a second and keeps them beside the clip as `images/<photo id>.track.json` (time, heading, tilt; a few KB),
+  a package file checked like the clip. Nothing is baked into the video. On playback a compass strip and a tilt bar
+  follow the track, drawn over the clip, showing **true** heading (the trip's declination applied when shown); the
+  overlay starts **on** and the person's last choice is kept on that device. While a clip plays in the desktop Photos
+  panel, its direction line on the Map sweeps with it. The sheet shows the range ("216°–262° true over the clip").
+  A clip with no sensor readings has no track and no overlay.
+- **Direction in the views (Nathan, 2026-12-11; mockups `media-direction-views-mockup.html` and
+  `media-direction-animated.html`):** a photo or clip shows which way it looks in the Map (heading), the Profile (tilt,
+  forward or back along the profile) and the Cross Section (the part across the passage, with ⊙ when it looks mostly
+  toward the viewer and ⊗ when mostly away). Each shows a direction line and a field-of-view cone (from the lens width);
+  a clip also shows the extent of its whole sweep as a light wedge, and while it plays the line and cone move in all
+  three views together. At rest, directions are drawn only for the selected station's photos and clips (camera marks
+  show everywhere). Direction marks are for the screen and online interactive maps; they are never printed or put in
+  PDF or DXF exports. Drawn in one orange, apart from the survey's blue.
+- **Sharing a clip outside CaveCAD** (share sheet, export) asks "With direction drawn in?"; only that shared copy is
+  re-encoded with the strip and tilt drawn into the picture. The clip in the cave stays clean.
+- **Sound:** kept. Where the device can transcribe on the device itself (Part F's rule), the clip's speech is offered as
+  its caption text; otherwise nothing about a transcript is shown.
+- **Viewing:** clips sit with the photos, marked "▶ 0:24"; tap to play full screen. The sheet after a clip shows its
+  length and size ("0:24 · 38 MB").
+- **Space on a phone:** Settings > Cave shows what photos, clips and voice notes take of the cave's room in this
+  browser. When a clip is known to be on another device (a sync file from that device listed it with the same hash),
+  the phone may offer "Free 230 MB of clips already on another device", **asking first**. A freed clip stays listed and
+  shows "On Nathan's Mac" instead of playing; this device remembers it freed the file (kept on the device, not in the
+  cave), so later syncs do not bring it back unless the person taps **Keep on this phone again**. A clip never synced
+  anywhere is never offered for freeing.
 
 ### Free-tier note
 

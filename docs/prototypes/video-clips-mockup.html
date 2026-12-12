@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Station video mockup</title>
+<style>
+  :root { --bg: #f4f5f7; --panel: #ffffff; --panel-2: #eceef2; --line: #d9dce3; --text: #1b1f27; --text-strong: #0d1017; --muted: #667085; --dim: #98a2b3; --accent: #2563eb; --accent-bg: #e6eefc; --rec: #d92d20; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; margin: 24px 24px 4px; color: var(--text-strong); }
+  .sub { margin: 0 24px 18px; color: var(--muted); max-width: 900px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 26px 24px 10px; }
+  .row { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; padding: 0 24px; }
+  .step { width: 300px; } .step.wide { width: 620px; }
+  .num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--text-strong); color: #fff; font-size: 12px; font-weight: 600; margin-right: 6px; }
+  .cap { font-weight: 600; color: var(--text-strong); margin: 0 0 4px; }
+  .why { color: var(--muted); font-size: 12px; margin: 0 0 10px; min-height: 34px; }
+  .phone { width: 300px; height: 600px; background: var(--panel); border: 1px solid var(--line); border-radius: 28px; box-shadow: 0 6px 22px rgb(0 0 0 / .14); overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .notch { height: 30px; display: flex; justify-content: space-between; align-items: center; padding: 0 20px; font-size: 11px; font-weight: 600; flex: none; }
+  .ptabs { display: flex; gap: 2px; padding: 2px 8px 8px; border-bottom: 1px solid var(--line); flex: none; }
+  .ptabs span { padding: 4px 9px; border-radius: 14px; font-size: 11px; color: var(--muted); }
+  .ptabs span.on { background: var(--accent-bg); color: var(--text-strong); font-weight: 600; }
+  .cam { position: absolute; inset: 0; background: #111; color: #fff; display: flex; flex-direction: column; }
+  .vf { flex: 1; margin-top: 40px; background: repeating-linear-gradient(135deg, #2a2a2a 0 18px, #262626 18px 36px); display: grid; place-items: center; color: #aaa; font-size: 12px; position: relative; }
+  .mode { display: flex; justify-content: center; gap: 18px; font-size: 12px; padding: 8px 0 0; color: #aaa; }
+  .mode b { color: #ffd60a; }
+  .shut { height: 100px; display: flex; align-items: center; justify-content: space-around; }
+  .shut i { width: 62px; height: 62px; border-radius: 50%; border: 4px solid #fff; display: grid; place-items: center; }
+  .shut i::after { content: ""; width: 46px; height: 46px; border-radius: 50%; background: var(--rec); }
+  .shut i.on::after { width: 22px; height: 22px; border-radius: 4px; }
+  .tagline { position: absolute; top: 10px; left: 10px; background: rgb(0 0 0 / .55); padding: 4px 8px; border-radius: 6px; font-size: 12px; }
+  .timer { position: absolute; top: 10px; right: 10px; background: var(--rec); padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; }
+  .ring { position: absolute; bottom: 10px; left: 10px; right: 10px; height: 4px; background: rgb(255 255 255 / .25); border-radius: 2px; }
+  .ring i { display: block; height: 100%; width: 40%; background: var(--rec); border-radius: 2px; }
+  .veil { position: absolute; inset: 0; background: rgb(0 0 0 / .4); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--panel); border-radius: 12px 12px 0 0; padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+  .sheet header { display: flex; justify-content: space-between; align-items: center; }
+  .done { background: var(--accent); color: #fff; border-radius: 6px; padding: 6px 14px; font-weight: 600; font-size: 13px; }
+  .ghost { color: var(--accent); font-size: 13px; }
+  .clip { height: 130px; border-radius: 8px; background: linear-gradient(160deg, #6b5b4a, #3d342b 60%, #1e1a16); position: relative; display: grid; place-items: center; }
+  .clip .pb { width: 40px; height: 40px; border-radius: 50%; background: rgb(255 255 255 / .85); display: grid; place-items: center; font-size: 14px; color: #111; }
+  .clip .dur { position: absolute; right: 6px; bottom: 6px; background: rgb(0 0 0 / .6); color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 4px; }
+  .f { display: flex; gap: 8px; align-items: center; }
+  .lab { flex: 0 0 62px; color: var(--muted); font-size: 12px; }
+  .in { flex: 1; min-height: 36px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); padding: 7px 9px; font-size: 14px; }
+  .in .ph { color: var(--dim); }
+  .meta { font-size: 12px; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 8px; }
+  .grid div { aspect-ratio: 1; border-radius: 6px; background: linear-gradient(160deg, #6b5b4a, #3d342b 60%, #1e1a16); position: relative; }
+  .grid div b { position: absolute; left: 4px; bottom: 3px; font-size: 10px; color: #fff; text-shadow: 0 1px 2px #000; }
+  .grid div .v { position: absolute; right: 4px; top: 4px; background: rgb(0 0 0 / .6); color: #fff; font-size: 10px; padding: 0 5px; border-radius: 4px; }
+  .gh { padding: 8px 10px 0; font-size: 11px; color: var(--muted); font-weight: 600; }
+  .warnline { margin: 0; font-size: 12px; color: #a15c00; background: #fdf1dc; padding: 6px 8px; border-radius: 6px; }
+  .play { position: absolute; inset: 0; background: #111; color: #fff; display: flex; flex-direction: column; }
+  .pv { flex: 1; margin-top: 30px; background: linear-gradient(160deg, #6b5b4a, #3d342b 60%, #1e1a16); position: relative; }
+  .comp { position: absolute; top: 10px; left: 10px; right: 10px; height: 34px; background: rgb(0 0 0 / .45); border-radius: 6px; overflow: hidden; }
+  .comp .ticks { position: absolute; inset: 0; display: flex; justify-content: space-around; align-items: flex-end; padding-bottom: 4px; font-size: 10px; color: #ddd; }
+  .comp .needle { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: #ffd60a; }
+  .comp .val { position: absolute; left: 50%; top: 2px; transform: translateX(-50%); font-size: 12px; font-weight: 700; color: #ffd60a; background: rgb(0 0 0 / .6); padding: 0 5px; border-radius: 4px; }
+  .tilt { position: absolute; right: 10px; top: 56px; bottom: 50px; width: 26px; background: rgb(0 0 0 / .45); border-radius: 6px; }
+  .tilt i { position: absolute; left: 3px; right: 3px; height: 2px; background: #ffd60a; top: 44%; }
+  .tilt span { position: absolute; right: 30px; top: 40%; font-size: 11px; font-weight: 700; color: #ffd60a; background: rgb(0 0 0 / .6); padding: 0 4px; border-radius: 4px; }
+  .scrub { position: absolute; left: 10px; right: 10px; bottom: 12px; height: 4px; background: rgb(255 255 255 / .3); border-radius: 2px; }
+  .scrub i { display: block; width: 45%; height: 100%; background: #fff; border-radius: 2px; }
+  .pctl { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px 18px; font-size: 12px; }
+  .tog { padding: 3px 9px; border: 1px solid #555; border-radius: 12px; }
+  .tog.on { border-color: #ffd60a; color: #ffd60a; }
+  .desk { width: 620px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 22px rgb(0 0 0 / .12); overflow: hidden; display: grid; grid-template-columns: 1fr 260px; height: 300px; }
+  .map { position: relative; background: #fbfbfc; border-right: 1px solid var(--line); }
+  .map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .side { padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .mini { height: 140px; border-radius: 6px; background: linear-gradient(160deg, #6b5b4a, #3d342b 60%, #1e1a16); position: relative; }
+  .q { margin: 30px 24px 40px; max-width: 900px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .q h3 { margin: 0 0 8px; font-size: 14px; } .q ol { margin: 0; padding-left: 20px; } .q li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<h1>Station video clips</h1>
+<p class="sub">Short clips show scale and how a passage fits together, which a still loses. A clip is a station photo that moves: same button, same sheet, same Photos view and Map mark, same sync. Only what differs is shown here.</p>
+
+<h2>Phone</h2>
+<div class="row">
+  <div class="step">
+    <p class="cap"><span class="num">1</span>Photo button, Video mode</p>
+    <p class="why">The phone's own camera, switched to Video. Heading and tilt are noted as it starts.</p>
+    <div class="phone">
+      <div class="cam">
+        <div class="vf"><span class="tagline">At A4 · facing 212° · tilt +5°</span>viewfinder</div>
+        <div class="mode"><span>PHOTO</span><b>VIDEO</b></div>
+        <div class="shut"><span>Library</span><i></i><span>Cancel</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="step">
+    <p class="cap"><span class="num">2</span>Recording, with a limit</p>
+    <p class="why">The bar fills toward the longest clip CaveCAD keeps; it stops there by itself.</p>
+    <div class="phone">
+      <div class="cam">
+        <div class="vf"><span class="tagline">At A4</span><span class="timer">0:12 / 0:30</span>recording<div class="ring"><i></i></div></div>
+        <div class="mode"><span>PHOTO</span><b>VIDEO</b></div>
+        <div class="shut"><span></span><i class="on"></i><span></span></div>
+      </div>
+    </div>
+  </div>
+  <div class="step">
+    <p class="cap"><span class="num">3</span>After the clip</p>
+    <p class="why">The photo sheet, with a player. A clip that comes out large says so, since it makes the sync file bigger.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="ptabs"><span class="on">Survey</span><span>Sketch</span><span>Notebook</span><span>Map</span><span>Settings</span></div>
+      <div class="veil"></div>
+      <div class="sheet">
+        <header><span class="ghost">Retake</span><b>Clip at A4</b><span class="done">Done</span></header>
+        <div class="clip"><span class="pb">▶</span><span class="dur">0:24 · 38 MB</span></div>
+        <div class="f"><span class="lab">Caption</span><span class="in"><span class="ph">Pan of the chamber from the pool</span></span></div>
+        <div class="f"><span class="lab">Station</span><span class="in">A4 ▾</span></div>
+        <div class="f"><span class="lab">By</span><span class="in">Ana Ruiz ▾</span></div>
+        <p class="meta" style="margin:0">Direction 216°–262° true over the clip · tilt −3° to +12°</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row" style="margin-top:22px">
+  <div class="step">
+    <p class="cap"><span class="num">4</span>Notebook &gt; Photos</p>
+    <p class="why">Clips sit with the photos, marked with their length. Tap to play full screen.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="ptabs"><span>Survey</span><span>Sketch</span><span class="on">Notebook</span><span>Map</span><span>Settings</span></div>
+      <div style="display:flex;gap:4px;padding:6px 10px;border-bottom:1px solid var(--line);font-size:11px"><span style="color:var(--muted);padding:3px 8px">Shots</span><span style="background:var(--accent-bg);border-radius:12px;padding:3px 8px;font-weight:600">Photos</span><span style="color:var(--muted);padding:3px 8px">Notes</span><span style="color:var(--muted);padding:3px 8px">Cavers</span></div>
+      <div class="gh">A4 · 2 photos, 1 clip</div>
+      <div class="grid"><div><b>Flowstone</b></div><div><b>Pan of the chamber</b><span class="v">▶ 0:24</span></div><div><b>Looking down</b></div></div>
+      <div class="gh">A6 · 1 clip</div>
+      <div class="grid"><div><b>Squeeze, for scale</b><span class="v">▶ 0:09</span></div></div>
+    </div>
+  </div>
+  <div class="step">
+    <p class="cap"><span class="num">5</span>Space on the phone</p>
+    <p class="why">Clips fill the cave's space in this browser fast. Settings &gt; Cave shows how much photos and clips take.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="ptabs"><span>Survey</span><span>Sketch</span><span>Notebook</span><span>Map</span><span class="on">Settings</span></div>
+      <div style="padding:14px;display:flex;flex-direction:column;gap:10px">
+        <b style="font-size:15px">Pitfall Cave</b>
+        <div class="meta">Kept with this cave on this phone</div>
+        <div style="height:10px;border-radius:5px;background:var(--panel-2);overflow:hidden;display:flex"><i style="width:18%;background:#2563eb"></i><i style="width:46%;background:#7a3fd0"></i><i style="width:4%;background:#16794a"></i></div>
+        <div class="meta">Photos 92 MB · Clips 230 MB · Notes 18 MB · 160 MB free of 500 MB</div>
+        <p class="warnline">Clips take most of the room. Sync them to another device, then you can free them here.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>Playback: direction as an overlay (not baked in)</h2>
+<div class="row">
+  <div class="step">
+    <p class="cap"><span class="num">6</span>Phone playback</p>
+    <p class="why">A compass strip and a tilt bar follow the phone's movement while recording, drawn over the clip. Overlay can be switched off.</p>
+    <div class="phone">
+      <div class="play">
+        <div class="pv">
+          <div class="comp"><div class="ticks"><span>180</span><span>SW</span><span>240</span><span>W</span><span>300</span></div><div class="needle"></div><div class="val">231° true</div></div>
+          <div class="tilt"><i></i><span>+12°</span></div>
+          <div class="scrub"><i></i></div>
+        </div>
+        <div class="pctl"><span>❚❚ 0:11 / 0:24</span><span class="tog on">Direction</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="step wide">
+    <p class="cap"><span class="num">7</span>Desktop: the Map follows the clip</p>
+    <p class="why">While the clip plays in the Photos panel, its direction line on the Map sweeps with it, so you see which way each part of the clip looks.</p>
+    <div class="desk">
+      <div class="map"><svg viewBox="0 0 360 300"><path d="M30 250 L90 205 L140 215 L200 150 L250 160 L300 95 L345 110" fill="none" stroke="#1b1f27" stroke-width="2"/><g fill="#2563eb"><circle cx="30" cy="250" r="3.5"/><circle cx="90" cy="205" r="3.5"/><circle cx="140" cy="215" r="3.5"/><circle cx="200" cy="150" r="5"/><circle cx="250" cy="160" r="3.5"/><circle cx="300" cy="95" r="3.5"/><circle cx="345" cy="110" r="3.5"/></g><path d="M200 150 L150 185" stroke="#2563eb" stroke-width="2" stroke-dasharray="4 3"/><path d="M200 150 L145 155 M200 150 L170 205" stroke="#2563eb" stroke-opacity=".25"/><path d="M168 158 A40 40 0 0 0 176 190" fill="none" stroke="#2563eb" stroke-opacity=".5"/><g font-size="10" fill="#667085" font-family="system-ui"><text x="190" y="140">A4</text><text x="120" y="182" fill="#2563eb">231°</text></g></svg></div>
+      <div class="side">
+        <b style="font-size:12px">Photos · A4</b>
+        <div class="mini"><div class="comp" style="height:26px"><div class="needle"></div><div class="val" style="font-size:11px">231°</div></div><div class="scrub"><i></i></div></div>
+        <div class="meta">Pan of the chamber from the pool · 0:11 / 0:24 · by Ana Ruiz</div>
+        <div class="meta">Direction: 216°–262° over the clip</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="q">
+  <h3>Decided (Nathan, 2026-12-11)</h3>
+  <ol>
+    <li>Longest clip: 30 seconds.</li>
+    <li>Quality: 720p (phone apps; the plain browser keeps what the camera records, refused past 30 s or 100 MB).</li>
+    <li>Sound: kept; on-device transcript where supported.</li>
+    <li>Direction: recorded as a track and drawn as an overlay (true heading), on by default and remembered; never baked in, except a shared copy when asked "With direction drawn in?".</li>
+    <li>Space: a phone may free clips already on another device, asking first; "Keep on this phone again" brings them back.</li>
+  </ol>
+</div>
+</body>
+</html>
