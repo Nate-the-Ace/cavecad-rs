@@ -322,19 +322,91 @@ pub(crate) fn merge(doc: &mut Document, image: &str) -> Result<u64, String> {
 
 /// [`merge`], also giving back the ops it applied to the open document (what a sync says came in).
 pub(crate) fn merge_report(doc: &mut Document, image: &str) -> Result<(u64, Vec<Op>), String> {
-    use cave_oplog::{Decoded, OpRow, Upcasters, decode_row};
     let fail = |e: cave_oplog::OplogError| e.to_string();
     let theirs = MemoryOpStore::from_image(image).map_err(fail)?;
     block_on(cave_oplog::check_levels(&theirs)).map_err(fail)?;
     let their_id = block_on(theirs.meta("cave_id")).map_err(fail)?;
+    // Only a copy of this very cave: ops from another cave (a different file of the same name, the survey imported
+    // again) would be mixed into this one for good, and an import's stamps would clash with it.
+    let our_id = LOG
+        .with(|l| block_on(l.borrow().store.meta("cave_id")))
+        .map_err(fail)?;
+    if our_id.is_none() || our_id != their_id {
+        return Err(NOT_THIS_CAVE.into());
+    }
+    add_their_log(doc, &theirs)
+}
+
+/// What `bring_in` answers for a copy of this very cave.
+pub(crate) const SAME_CAVE: &str = "that copy is this cave: sync it instead";
+
+/// Reads another cave's file tables for a bring-in: the store and its cave id (empty when it has none). Refuses a copy
+/// of this very cave ([`SAME_CAVE`]) and a file this version may not read.
+pub(crate) fn their_store(image: &str) -> Result<(MemoryOpStore, String), String> {
+    let fail = |e: cave_oplog::OplogError| e.to_string();
+    let theirs = MemoryOpStore::from_image(image).map_err(fail)?;
+    block_on(cave_oplog::check_levels(&theirs)).map_err(fail)?;
+    let their_id = block_on(theirs.meta("cave_id"))
+        .map_err(fail)?
+        .unwrap_or_default();
+    if !their_id.is_empty() && their_id == cave_id() {
+        return Err(SAME_CAVE.into());
+    }
+    Ok((theirs, their_id))
+}
+
+/// Brings another cave's log into this one (the person chose to): everything of theirs, as `merge` would add it.
+/// Refuses a copy of this very cave ([`SAME_CAVE`]).
+pub(crate) fn bring_in_log(
+    doc: &mut Document,
+    theirs: &MemoryOpStore,
+) -> Result<(u64, Vec<Op>), String> {
+    let fail = |e: cave_oplog::OplogError| e.to_string();
+    let their_id = block_on(theirs.meta("cave_id"))
+        .map_err(fail)?
+        .unwrap_or_default();
+    if !their_id.is_empty() && their_id == cave_id() {
+        return Err(SAME_CAVE.into());
+    }
+    add_their_log(doc, theirs)
+}
+
+/// Names the scope's newest transaction not yet written (a bring-in's "Bring in Pitfall Cave").
+pub(crate) fn label_last(scope: &str, label: &str) {
+    LOG.with(|l| {
+        if let Some(p) = l
+            .borrow_mut()
+            .pending
+            .iter_mut()
+            .rev()
+            .find(|p| p.scope == scope && p.undoes.is_none())
+        {
+            p.label = label.to_string();
+        }
+    });
+}
+
+/// Whether the open cave's log holds every op of `theirs` (by hash).
+pub(crate) fn holds_all(theirs: &MemoryOpStore) -> Result<bool, String> {
+    let fail = |e: cave_oplog::OplogError| e.to_string();
+    let rows = block_on(theirs.read_ops(0)).map_err(fail)?;
+    LOG.with(|l| {
+        let ours: std::collections::HashSet<[u8; 32]> = block_on(l.borrow().store.read_ops(0))
+            .map_err(fail)?
+            .into_iter()
+            .map(|(_, r)| r.op_hash)
+            .collect();
+        Ok(rows.iter().all(|(_, r)| ours.contains(&r.op_hash)))
+    })
+}
+
+/// Adds another copy's transactions, people and actors to the open cave's log and applies the ops this cave did not
+/// have. The caller has decided the copy may come in (the same cave, or a cave the person is bringing in).
+fn add_their_log(doc: &mut Document, theirs: &MemoryOpStore) -> Result<(u64, Vec<Op>), String> {
+    use cave_oplog::{Decoded, OpRow, Upcasters, decode_row};
+    let fail = |e: cave_oplog::OplogError| e.to_string();
     LOG.with(|l| {
         let l = l.borrow_mut();
-        // Only a copy of this very cave: ops from another cave (a different file of the same name, the survey
-        // imported again) would be mixed into this one for good, and an import's stamps would clash with it.
-        let our_id = block_on(l.store.meta("cave_id")).map_err(fail)?;
-        if our_id.is_none() || our_id != their_id {
-            return Err(NOT_THIS_CAVE.into());
-        }
         let before = block_on(l.store.head()).map_err(fail)?;
         let metas = block_on(theirs.txns()).map_err(fail)?;
         let rows = block_on(theirs.read_ops(0)).map_err(fail)?;

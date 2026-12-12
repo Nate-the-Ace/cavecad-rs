@@ -14,8 +14,9 @@ use wasm_bindgen::prelude::*;
 
 static CONSOLE: OnceLock<LogBuffer> = OnceLock::new();
 
-mod filelog;
 mod depth;
+mod filelog;
+mod fold;
 mod formats;
 mod geo;
 mod photos;
@@ -507,7 +508,9 @@ pub fn set_line_flip(id: &str, flip: bool) -> String {
 /// leaving that point is straight), or empty for all curved. One undoable edit. Returns `ok` or `error: ...`.
 #[wasm_bindgen]
 pub fn set_line_straight(id: &str, flags: &str) -> String {
-    change_line(id, |doc, line| cave_draw::set_stroke_straight(doc, line, flags))
+    change_line(id, |doc, line| {
+        cave_draw::set_stroke_straight(doc, line, flags)
+    })
 }
 
 /// The ornament of a shaped line: `curve` is `[[x, y], ...]` (the smooth curve, in metres), `flip`
@@ -3025,6 +3028,88 @@ fn touched_by(doc: &cave_doc::Document, ops: &[cave_doc::Op]) -> Vec<serde_json:
         .collect()
 }
 
+/// What bringing the cave in `image` into the open cave would do, with the ties given (JSON `[{"theirs","yours"}]`) and
+/// the prefix for clashing names (JSON string: `""` keeps both names; an empty argument means the offered prefix). JSON of
+/// `cave_fold::Preview`, or `error: ...`. Changes nothing.
+#[wasm_bindgen]
+pub fn bring_in_preview(image: &str, ties: &str, prefix: &str) -> String {
+    let ties: Vec<cave_fold::Tie> =
+        match serde_json::from_str(if ties.trim().is_empty() { "[]" } else { ties }) {
+            Ok(t) => t,
+            Err(e) => return format!("error: bad ties: {e}"),
+        };
+    let prefix: Option<String> = if prefix.trim().is_empty() {
+        None
+    } else {
+        match serde_json::from_str(prefix) {
+            Ok(p) => p,
+            Err(e) => return format!("error: bad prefix: {e}"),
+        }
+    };
+    DOC.with(|d| {
+        let slot = d.borrow();
+        let Some(doc) = slot.as_ref() else {
+            return "error: no cave is open".into();
+        };
+        match fold::preview(doc, image, &ties, prefix.as_deref()) {
+            Ok(p) => serde_json::to_string(&p).unwrap_or_else(|e| format!("error: {e}")),
+            Err(e) => format!("error: {e}"),
+        }
+    })
+}
+
+/// Runs a bring-in door on the open cave: JSON `{"added":n,"touched":[...]}` as `merge_image_report`, or `error: ...`.
+fn bring_in_door(
+    run: impl FnOnce(&mut cave_doc::Document) -> Result<(u64, Vec<cave_doc::Op>), String>,
+) -> String {
+    DOC.with(|d| {
+        let mut slot = d.borrow_mut();
+        let Some(doc) = slot.as_mut() else {
+            return "error: no cave is open".into();
+        };
+        match run(doc) {
+            Ok((added, ops)) => {
+                serde_json::json!({"added": added, "touched": touched_by(doc, &ops)}).to_string()
+            }
+            Err(e) => format!("error: {e}"),
+        }
+    })
+}
+
+/// Brings the cave in `image` into the open cave with the person's choices (JSON `cave_fold::Choices`): all their
+/// changes, then one step "Bring in <their name>" that no panel undoes. JSON `{"added","touched"}` as
+/// `merge_image_report`, or `error: ...` (a copy of this very cave, or a cave that needs a tie and has none).
+#[wasm_bindgen]
+pub fn bring_in(image: &str, choices: &str) -> String {
+    let choices: cave_fold::Choices = match serde_json::from_str(choices) {
+        Ok(c) => c,
+        Err(e) => return format!("error: bad choices: {e}"),
+    };
+    bring_in_door(|doc| fold::bring_in(doc, image, &choices))
+}
+
+/// Brings a later file of a cave already brought in into the open cave: their new changes, then the renames and ties
+/// they call for (when any). JSON `{"added","touched"}` as `merge_image_report`, or `error: ...`.
+#[wasm_bindgen]
+pub fn bring_in_again(image: &str) -> String {
+    bring_in_door(|doc| fold::bring_in_again(doc, image))
+}
+
+/// The ids of the caves the cave in `image` holds (its bring-in records), as a JSON array of strings, without opening
+/// it. `[]` when the image is unreadable.
+#[wasm_bindgen]
+pub fn fold_ids_of_image(image: &str) -> String {
+    let ids = fold::fold_ids_of_image(image).unwrap_or_default();
+    serde_json::to_string(&ids).unwrap_or_else(|_| "[]".into())
+}
+
+/// Whether the open cave holds every change of the cave in `image` (every op hash of it is in the open cave's log).
+/// False when the image is unreadable.
+#[wasm_bindgen]
+pub fn holds_all_of_image(image: &str) -> bool {
+    fold::holds_all_of_image(image).unwrap_or(false)
+}
+
 /// The ops a cave file's image holds that this version can read, as the JSON array `sync_snapshot` gives (for the shelf's
 /// summaries and the server). `error: ...` when the image is unreadable.
 #[wasm_bindgen]
@@ -4161,7 +4246,10 @@ mod oplog_door_tests {
         let packed = oplog_pack(&db);
         assert!(packed.len() < db.len() / 4);
         assert_eq!(oplog_health(&packed), "sound");
-        assert!(oplog_heal(&packed).is_empty(), "a sound file needs no healing");
+        assert!(
+            oplog_heal(&packed).is_empty(),
+            "a sound file needs no healing"
+        );
         // a damaged file reads whole, says so, and heals to the file as first written
         let mut hurt = packed.clone();
         hurt[40..80].fill(0);

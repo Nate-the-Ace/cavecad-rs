@@ -581,6 +581,7 @@ dependencies = [
  "cave-dxf",
  "cave-fill",
  "cave-fixture",
+ "cave-fold",
  "cave-folder",
  "cave-formats",
  "cave-geo",

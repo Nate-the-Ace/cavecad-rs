@@ -36,6 +36,7 @@ cave-survey = { path = "../cave-survey" }
 cave-voice = { path = "../cave-voice" }
 cave-shelf = { path = "../cave-shelf" }
 cave-folder = { path = "../cave-folder" }
+cave-fold = { path = "../cave-fold" }
 cave-shape = { path = "../cave-shape" }
 cave-sheet = { path = "../cave-sheet" }
 cave-symbols = { path = "../cave-symbols" }
