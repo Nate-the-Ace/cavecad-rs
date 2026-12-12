@@ -240,10 +240,9 @@ export class CaveView {
     this.requestRender();
     return this.labelOnScreen(label);
   }
-  /** Whether a station has a camera mark beside it, so its microphone mark sits right of the camera. The photos plan's
-   *  camera marks (its Task 13, `photoMarks`) are not in this branch yet: merge note, make this `this.photoMarks.has(id)`. */
-  private hasCameraMark(_id: string): boolean {
-    return false;
+  /** Whether a station has a camera mark beside it, so its microphone mark sits right of the camera. */
+  private hasCameraMark(id: string): boolean {
+    return this.photoMarks.has(id);
   }
 
   /** The stations with voice notes (station id to count), whose microphone marks are drawn beside them. */
