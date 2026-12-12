@@ -125,6 +125,14 @@ export function forgetFolded(store: KeyValueStorage | null, caveId: string): voi
   }
 }
 
+/** The shelf records whose Undo bring-in would bring back the copy `copyId` (its deletion forever ends their Undo). */
+export const undoesOf = (records: readonly { id: string; bringInUndo?: { copyId: string } }[], copyId: string): string[] =>
+  records.filter((r) => r.bringInUndo?.copyId === copyId).map((r) => r.id);
+
+/** What Undo bring-in says: their copy is back on the shelf only when it is (`copyBack`). */
+export const undoneLine = (theirName: string, yourName: string, copyBack: boolean): string =>
+  `Undid the bring-in of ${theirName}: ${yourName} is as it was, and ${copyBack ? `${theirName} is back on the shelf.` : `${theirName} was deleted forever, so it is not back on the shelf.`}`;
+
 /** The result line when a later sync file of a cave brought in went into yours. */
 export const againLine = (from: string, theirName: string, yourName: string, changes: number): string =>
   `${from} sent more of its own ${theirName} (${n(changes, 'change')}); it went into ${yourName}.`;

@@ -22,8 +22,9 @@
   import { openAtTrip, newTripOn, newTripOnSample, openKept, openSample, recoverKept, startTripAt } from '../lib/caves';
   import { deleteEverywhere, leaveShared, openServerCave, refreshServerCaves, serverCaves, type OtherCave } from '../lib/server-caves.svelte';
   import { account } from '../lib/account.svelte';
-  import { backupAll, backupsOf, checkShelf, keptBytes, listed, noteCopiedOut, retryStorage, forgetCave, homeOf, loadShelf, readLastCave, setFavorite, setFavoriteRoom, setRecordHome, setStartup, shelf, summaryOf, trashed, untrashCave, type ShelfRecord } from '../lib/shelf.svelte';
+  import { backupAll, backupsOf, checkShelf, keptBytes, listed, noteCopiedOut, retryStorage, forgetCave, homeOf, loadShelf, readLastCave, setFavorite, setFavoriteRoom, setRecordHome, setStartup, shelf, setBringInUndo, summaryOf, trashed, untrashCave, type ShelfRecord } from '../lib/shelf.svelte';
   import { openBringIn, splitCopyName, undoBringIn } from '../lib/bring-in.svelte';
+  import { undoesOf } from '../lib/bring-in';
   import { findFolder, reachable, revealHome } from '../lib/cavefolder.svelte';
   import { folderExistsNative, isDesktop } from '../lib/desktop';
   import { formatLength } from '../lib/units';
@@ -443,6 +444,8 @@
   async function deleteForever(rec: ShelfRecord) {
     if (!window.confirm(`Delete “${rec.name}” forever? It is removed from this computer and cannot be undone. A file you saved is not touched.`)) return;
     await forgetCave(rec.id);
+    // an Undo bring-in that would bring this copy back ends with it (the caves it went into keep their earlier copies)
+    for (const id of undoesOf(shelf.records, rec.id)) await setBringInUndo(id, null);
     if (picked === rec.id) picked = '';
   }
 

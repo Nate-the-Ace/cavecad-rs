@@ -8,7 +8,7 @@ import { engine, type BringInPreview, type BringInTie } from './engine';
 import { closeOpenCave, openKept } from './caves';
 import { reachable, writeHome } from './cavefolder.svelte';
 import { beforeBringInBytes, flush, keptBytes, headOfImage, homeOf, imageOf, keepBeforeBringIn, listed, putBackBeforeBringIn, setBringInUndo, shelf, storeOpenCave, trashCave, untrashCave } from './shelf.svelte';
-import { broughtInLine, checkBringInPrefix, forgetFolded, writeFolded } from './bring-in';
+import { broughtInLine, undoneLine, checkBringInPrefix, forgetFolded, writeFolded } from './bring-in';
 import { deviceStore, learnFoldedOf } from './folded-index';
 import { keepCopyFiles } from './handoff-flow';
 import { syncDetails } from './handoff';
@@ -264,6 +264,8 @@ export async function undoBringIn(yoursId: string): Promise<string> {
     await setBringInUndo(yoursId, null);
     return changedSince;
   }
+  // their copy may have been deleted forever since: yours is still put back, and the line says the copy is not
+  const copyThere = shelf.records.some((r) => r.id === u.copyId);
   const before = await beforeBringInBytes(yoursId);
   if (!before) return `The copy of ${rec.name} from before the bring-in is not kept any more; its earlier copies are in the shelf's history.`;
   // the cave's folder file is the cave in the desktop app: it is put back too, so it must be there
@@ -297,12 +299,12 @@ export async function undoBringIn(yoursId: string): Promise<string> {
     await reopen();
     return `Nothing was undone: ${rec.name} could not be put back in this browser's storage.`;
   }
-  await untrashCave(u.copyId);
+  const copyBack = copyThere && (await untrashCave(u.copyId));
   forgetFolded(deviceStore(), u.theirCaveId);
   const opened = await openKept(yoursId);
   if (opened) engine.log('warn', 'file', opened);
   else await storeOpenCave(); // its card on the shelf counts what it holds again
-  const message = `Undid the bring-in of ${u.theirName}: ${rec.name} is as it was, and ${u.theirName} is back on the shelf.`;
+  const message = undoneLine(u.theirName, rec.name, copyBack);
   noteSync({ message });
   return message;
 }

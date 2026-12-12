@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFolded, writeFolded, forgetFolded, foldedToLearn, headOfOps, liveFolded, broughtInLine, againLine, replaceQuestion, checkBringInPrefix } from '../src/lib/bring-in.ts';
+import { readFolded, writeFolded, forgetFolded, foldedToLearn, headOfOps, liveFolded, broughtInLine, againLine, replaceQuestion, checkBringInPrefix, undoesOf, undoneLine } from '../src/lib/bring-in.ts';
 
 const mem = new Map<string, string>();
 const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
@@ -55,4 +55,8 @@ assert.equal(h1, await headOfOps(JSON.stringify([b2, a1])));
 assert.notEqual(h1, await headOfOps(JSON.stringify([a1])));
 assert.match(h1, /^[0-9a-f]{64}$/);
 assert.equal(await headOfOps('not json'), '');
+// Delete forever of a trashed copy ends the Undo bring-in that would bring it back; Undo then never claims it is back
+assert.deepEqual(undoesOf([{ id: 'a', bringInUndo: { copyId: 'c' } }, { id: 'b' }, { id: 'd', bringInUndo: { copyId: 'x' } }], 'c'), ['a']);
+assert.equal(undoneLine('P (from T)', 'P', true), 'Undid the bring-in of P (from T): P is as it was, and P (from T) is back on the shelf.');
+assert.equal(undoneLine('P (from T)', 'P', false), 'Undid the bring-in of P (from T): P is as it was, and P (from T) was deleted forever, so it is not back on the shelf.');
 console.log('bringin: all checks passed');
