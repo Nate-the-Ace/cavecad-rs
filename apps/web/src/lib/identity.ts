@@ -75,9 +75,11 @@ export function refreshIdentity(): void {
   engine.setIdentity(currentIdentity());
 }
 
-/** Who is using this device, as a caver's name: the account's name, else the name typed as a guest, else the device's
- *  name ("Phone", as the Cavers list shows that editor). What a voice note recorded here is credited to (`NoteBy`). */
+/** Who is using this device, as a caver's name: the account's name, else the name typed as a guest, else '' (not
+ *  known). What a voice note recorded here is credited to (`NoteBy`). The device's name ("Phone", "Laptop") is never
+ *  used: it would make a caver of the device, and every phone would be one caver called "Phone". The Cavers list still
+ *  shows such an editor from the file's people table. */
 export function whoIsHere(): string {
   const id = currentIdentity();
-  return (id.kind === 'member' ? id.name : id.guestName).trim() || id.device;
+  return (id.kind === 'member' ? id.name : id.guestName).trim();
 }

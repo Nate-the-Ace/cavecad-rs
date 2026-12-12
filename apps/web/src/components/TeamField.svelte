@@ -1,8 +1,11 @@
 <script lang="ts">
   // A trip's team as chips (the trip sheet and the Notebook's trip header). Typing suggests known cavers: this cave's
   // first, the ones on recent trips first and not those already on the trip, then cavers from the other caves on this
-  // device (lib/caver-index.ts), each with its cave's name in grey. Tap or Enter picks the highlighted one; a name
-  // nobody has is offered as "Add …" and makes a new caver in this cave; a name from another cave makes a caver here
+  // device (lib/caver-index.ts), each with its cave's name in grey. Tap picks one; the arrow keys choose one for Enter.
+  // Enter with none chosen adds a caver whose name is exactly what was typed, else the typed text as a new caver (never a
+  // suggestion that only starts with it: Enter on "Ana" is not Ana Ruiz). Text typed and not yet added is added when the
+  // sheet's Done is tapped (`flush`), so it is never lost. A name nobody has is offered as "Add …" and makes a new caver
+  // in this cave; a name from another cave makes a caver here
   // with that name (the same id, if the caves were ever synced). × takes that person off this trip. Tapping a chip opens
   // that person's role on the trip: Instruments, Book, Sketch, Point, Photographer (a photo taken on the trip is theirs),
   // or another typed in (MemberRole is free text; "photo" typed in is kept as photographer).
@@ -11,7 +14,7 @@
   import { X } from '@lucide/svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, type Scope } from '../lib/engine';
-  import { allCavers, nameKey, suggestCavers, type CaverSuggestion, type IndexedCave } from '../lib/caver-index';
+  import { allCavers, enterChoice, nameKey, suggestCavers, type CaverSuggestion, type IndexedCave } from '../lib/caver-index';
   import { shelf } from '../lib/shelf.svelte';
 
   let { trip, scope = 'notebook' }: { trip: string; scope?: Scope } = $props();
@@ -23,7 +26,8 @@
   let editing = $state('');
   let typed = $state('');
   let focused = $state(false);
-  let active = $state(0);
+  /** The suggestion chosen with the arrow keys (-1: none; Enter then adds what was typed). */
+  let active = $state(-1);
   let message = $state('');
   let others = $state<IndexedCave[]>([]);
   allCavers()
@@ -62,12 +66,29 @@
     message = bad ? r.replace(/^error: /, '') : '';
     if (!bad) {
       typed = '';
-      active = 0;
+      active = -1;
       changed();
     }
   }
   function add(name: string) {
     if (name.trim()) done(engine.tripAddMember(trip, name.trim(), scope));
+  }
+  /** A suggestion picked: one of this cave's cavers goes on by id (a renamed caver, or two that share a name, are never
+   * mixed up by matching names); a name from another cave or a new one by name. */
+  function pick(r: CaverSuggestion) {
+    if (r.id) done(engine.tripAddCaver(trip, r.id, scope));
+    else add(r.name);
+  }
+  /** Adds what was typed (an exact name match, else a new caver). */
+  function addTyped() {
+    const c = enterChoice(typed, here, others, shelf.currentId);
+    if (c) pick(c);
+  }
+  /** Adds text typed and not yet added (the trip sheet's Done calls it). False when that failed: the reason is shown. */
+  export function flush(): boolean {
+    if (!typed.trim()) return true;
+    addTyped();
+    return !message;
   }
   const remove = (caver: string) => done(engine.tripRemoveMember(trip, caver, scope));
   function setRole(role: string) {
@@ -76,13 +97,14 @@
   function key(e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
     if (e.key === 'ArrowDown' && rows.length) {
       e.preventDefault();
-      active = (active + 1) % rows.length;
+      active = active < 0 ? 0 : (active + 1) % rows.length;
     } else if (e.key === 'ArrowUp' && rows.length) {
       e.preventDefault();
-      active = (active - 1 + rows.length) % rows.length;
+      active = active < 0 ? rows.length - 1 : (active - 1 + rows.length) % rows.length;
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      add(rows[active]?.name ?? typed);
+      if (active >= 0 && rows[active]) pick(rows[active]);
+      else addTyped();
     } else if (e.key === 'Backspace' && !typed && team.length) {
       remove(team[team.length - 1].caver);
     } else if (e.key === 'Escape') {
@@ -128,7 +150,7 @@
     value={typed}
     oninput={(e) => {
       typed = e.currentTarget.value;
-      active = 0;
+      active = -1;
     }}
     onfocus={() => (focused = true)}
     onblur={() => (focused = false)}
@@ -149,7 +171,7 @@
           class:on={i === active}
           onpointerdown={(e) => {
             e.preventDefault(); // keeps the field focused
-            add(r.name);
+            pick(r);
           }}
         >
           {r.isNew ? `Add “${r.name}” as a new caver` : r.name}{#if r.from}<span class="from">{r.from}</span>{:else if r.trips}<span class="from">{r.trips} {r.trips === 1 ? 'trip' : 'trips'}</span>{/if}

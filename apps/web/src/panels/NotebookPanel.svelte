@@ -28,6 +28,12 @@
   let { compact = false, lead }: { compact?: boolean; lead?: Snippet } = $props();
   /** The phone's sheet: the rarely used trip fields ('more'), or the note (and name) of the row at that index. */
   let sheet = $state<{ kind: 'more' } | { kind: 'row'; i: number } | null>(null);
+  /** The phone sheet's team field: a name typed and not yet added is added when the sheet closes (never lost). */
+  let moreTeam = $state<{ flush: () => boolean } | null>(null);
+  function closeSheet() {
+    if (sheet?.kind === 'more' && moreTeam && !moreTeam.flush()) return;
+    sheet = null;
+  }
 
   let ready = $state(false);
   let trips = $state<TripChoice[]>([]);
@@ -67,11 +73,13 @@
   let toTyped = false;
   /** After a shot is added: put the cursor in its tape cell once the page has redrawn. */
   let focusNewShot = false;
-  /** Which trip and last station From was worked out for: it is set again only when that changes (not on every redraw). */
+  /** Which trip and last station From was worked out for: it is set again only when that changes (not on every redraw).
+   * While the page has no rows, the trip's start and prefix count too, so setting them (on the trip sheet, by a sync or
+   * by undo) moves From at once. */
   let fromKey = '';
   $effect(() => {
     const last = [...(page?.rows ?? [])].reverse().find((r) => r.kind === 'station');
-    const key = `${page?.trip ?? ''}|${last?.label ?? ''}`;
+    const key = `${page?.trip ?? ''}|${last?.label ?? ''}` + (last ? '' : `|${page?.start_label ?? ''}|${page?.prefix ?? ''}`);
     untrack(() => {
       if (key === fromKey) return;
       fromKey = key;
@@ -447,7 +455,7 @@
       <button class="go" onclick={() => add(false)} disabled={!from.trim() || !to.trim()}>Add</button>
       <button onclick={() => add(true)} disabled={!from.trim()} aria-label="Add splay">Splay</button>
     </div>
-    <NotebookSheet open={sheet !== null} title={sheet?.kind === 'more' ? 'This trip' : sheetRow ? `${sheetRow.kind === 'splay' ? 'Splay' : 'Station'} ${sheetRow.label}` : ''} onclose={() => (sheet = null)}>
+    <NotebookSheet open={sheet !== null} title={sheet?.kind === 'more' ? 'This trip' : sheetRow ? `${sheetRow.kind === 'splay' ? 'Splay' : 'Station'} ${sheetRow.label}` : ''} onclose={closeSheet}>
       {#if sheet?.kind === 'more'}
         {#key redraw}
           <label class="fld">Name <input value={page.name} maxlength="200" onchange={(e) => field('name', e.currentTarget.value)} onkeydown={enter} /></label>
@@ -455,7 +463,7 @@
             <label class="fld">Date <input placeholder="YYYY-MM-DD" value={page.date} onchange={(e) => field('date', e.currentTarget.value)} onkeydown={enter} /></label>
             <label class="fld">Declination ° <input inputmode="text" value={page.declination ?? ''} onchange={(e) => declination(e.currentTarget.value)} onkeydown={enter} /></label>
           </div>
-          <div class="fld">Team <TeamField trip={page.trip} /></div>
+          <div class="fld">Team <TeamField bind:this={moreTeam} trip={page.trip} /></div>
           <label class="fld">Instruments <input value={page.instruments} maxlength="200" onchange={(e) => field('instruments', e.currentTarget.value)} onkeydown={enter} /></label>
         {/key}
         {#if page.closures.length}

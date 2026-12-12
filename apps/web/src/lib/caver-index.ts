@@ -25,6 +25,8 @@ export interface HereCaver {
 /** A suggestion: the name, its key, the other cave it comes from ('' for this cave), this cave's trip count, and whether it is a new name typed. */
 export interface CaverSuggestion {
   name: string;
+  /** This cave's caver id, for a pick from this cave (it is added by id, never by name); absent otherwise. */
+  id?: string;
   key: string;
   from: string;
   trips?: number;
@@ -58,7 +60,7 @@ export function suggestCavers(typed: string, here: readonly HereCaver[], others:
     const key = nameKey(c.name);
     if (!key || seen.has(key) || !matches(c.name, typed)) continue;
     seen.add(key);
-    out.push({ name: c.name.trim(), key, from: '', trips: c.trips });
+    out.push({ name: c.name.trim(), key, from: '', trips: c.trips, ...(c.id ? { id: c.id } : {}) });
   }
   const theirs: { name: string; key: string; from: string; last: string }[] = [];
   for (const cave of others) {
@@ -74,11 +76,33 @@ export function suggestCavers(typed: string, here: readonly HereCaver[], others:
   return out.slice(0, limit);
 }
 
-/** What the index keeps for a cave: each name once (the first of a key), none empty. */
+/**
+ * What Enter (or Done) adds for the typed text when no suggestion was chosen with the arrow keys: this cave's caver
+ * whose name is exactly that (case and spaces ignored; picked by id), else another cave's caver of exactly that name
+ * (its spelling), else the typed text as a new caver. A suggestion that only starts with the text is never taken: Enter
+ * on "Ana" adds Ana, not Ana Ruiz. `null` for nothing typed.
+ */
+export function enterChoice(typed: string, here: readonly HereCaver[], others: readonly IndexedCave[], thisCave: string): CaverSuggestion | null {
+  const name = typed.trim();
+  const key = nameKey(name);
+  if (!key) return null;
+  const mine = here.find((c) => c.id && nameKey(c.name) === key);
+  if (mine) return { name: mine.name.trim(), key, from: '', trips: mine.trips, id: mine.id ?? undefined };
+  for (const cave of others) {
+    if (cave.cave === thisCave) continue;
+    const theirs = cave.cavers.find((c) => nameKey(c.name) === key);
+    if (theirs) return { name: theirs.name.trim(), key, from: cave.caveName };
+  }
+  return { name, key, from: '', isNew: true };
+}
+
+/** What the index keeps for a cave: its cavers, each name once (the first of a key), none empty. Someone who only
+ * edited the cave (no caver id: a device name such as "Laptop" among them) is not a caver and is not kept. */
 export function indexEntry(cave: string, caveName: string, here: readonly HereCaver[]): IndexedCave {
   const seen = new Set<string>();
   const cavers: IndexedCaver[] = [];
   for (const c of here) {
+    if (!c.id) continue;
     const name = c.name.trim();
     const key = nameKey(name);
     if (!key || seen.has(key)) continue;

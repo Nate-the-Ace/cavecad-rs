@@ -105,6 +105,66 @@ fn removing_a_trip_takes_its_team_and_keeps_the_cavers() {
 }
 
 #[test]
+fn removing_a_trip_takes_every_place_on_it_even_one_under_a_merged_away_caver() {
+    let mut ids = SeqIds::new(43);
+    let mut doc = new_cave(ActorId(1), &mut ids, "T", "Trip 1", "m").unwrap();
+    let (t2, a) = new_trip(&doc, &mut ids, "Trip 2").unwrap();
+    commit(&mut doc, a);
+    add(&mut doc, t2, "Ana Ruiz");
+    add(&mut doc, t2, "Ana Ruis");
+    // the typo was merged into Ana Ruiz on another device before this place reached it: two places, one person
+    let (typo, ana) = (
+        cave_team::caver_id("Ana Ruis").unwrap(),
+        cave_team::caver_id("Ana Ruiz").unwrap(),
+    );
+    commit(
+        &mut doc,
+        vec![Action::Set {
+            id: typo,
+            field: Field::CaverMergedInto,
+            value: cave_doc::Value::Ref(Some(ana)),
+        }],
+    );
+    assert_eq!(cave_team::members(&doc, t2).len(), 1);
+    assert_eq!(doc.ids_of(Kind::TripMember).len(), 2);
+    let a = remove_trip(&doc, t2).unwrap();
+    commit(&mut doc, a);
+    assert!(doc.ids_of(Kind::TripMember).is_empty());
+}
+
+#[test]
+fn removing_a_trip_clears_another_trips_start_at_its_stations() {
+    let mut ids = SeqIds::new(47);
+    let mut doc = new_cave(ActorId(1), &mut ids, "T", "Trip 1", "m").unwrap();
+    let t1 = trips(&doc)[0].id;
+    let (_, a) = add_shot(&doc, &mut ids, t1, "A1", "A2", false).unwrap();
+    commit(&mut doc, a);
+    let t2 = plan_trip(&mut doc, &mut ids, "Team B", "B", "A2");
+    let b1 = survey_on(&mut doc, &mut ids, t2, "A2");
+    let t3 = plan_trip(&mut doc, &mut ids, "Team C", "C", &b1);
+    let a = remove_trip(&doc, t2).unwrap();
+    commit(&mut doc, a);
+    let p = page(&doc, t3).unwrap();
+    assert_eq!((p.start, p.start_label.as_str()), (None, ""));
+    assert!(
+        !validate(&doc)
+            .iter()
+            .any(|i| matches!(i, Issue::DanglingReference { .. }))
+    );
+    // a start removed on another device (no clearing set reached here) reads as no start, too
+    let t4 = plan_trip(&mut doc, &mut ids, "Team D", "D", "A2");
+    let a2 = station(&doc, "A2");
+    commit(
+        &mut doc,
+        vec![Action::Remove {
+            id: a2,
+            kind: Kind::Station,
+        }],
+    );
+    assert_eq!(page(&doc, t4).unwrap().start, None);
+}
+
+#[test]
 fn two_teams_from_one_tie_in_never_share_a_name_and_merge_in_any_order() {
     let mut ids = SeqIds::new(21);
     let mut desk = new_cave(ActorId(1), &mut ids, "Pitfall", "Trip 1", "m").unwrap();

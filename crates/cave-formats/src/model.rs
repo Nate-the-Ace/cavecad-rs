@@ -193,6 +193,11 @@ pub struct Trip {
     /// `point`, or typed text. Empty for most trips; writers with a place for roles use it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub roles: BTreeMap<String, String>,
+    /// The role words a Survex or Therion file gives its team members (`*team "Ana Ruiz" notes`), by name as written.
+    /// Import turns them into the members' roles; the parsers keep them apart from `roles` (and out of the serialized
+    /// survey) so reading a file and writing it straight back stays as the old app wrote it.
+    #[serde(skip)]
+    pub file_roles: BTreeMap<String, String>,
 }
 
 impl Default for Trip {
@@ -208,6 +213,7 @@ impl Default for Trip {
             start_note: String::new(),
             start_lrud: None,
             roles: BTreeMap::new(),
+            file_roles: BTreeMap::new(),
         }
     }
 }
@@ -233,6 +239,32 @@ pub(crate) fn team_role_word(role: &str, allowed: &[&str]) -> Option<String> {
         other => other,
     };
     (!word.is_empty() && allowed.contains(&word)).then(|| word.to_string())
+}
+
+/// The trip sheet's role for a role word read from a Survex or Therion `team` line: `notes` (and `book`) is book,
+/// `pictures` (`pics`) sketch, `station` point, `instruments` (`insts`) instruments; any other word (`tape`, `assistant`,
+/// ...) is kept as it is written.
+pub(crate) fn team_role_from_word(word: &str) -> String {
+    let w = word.trim().to_lowercase();
+    match w.as_str() {
+        "notes" | "book" => "book".into(),
+        "pictures" | "pics" => "sketch".into(),
+        "station" => "point".into(),
+        "instruments" | "insts" => "instruments".into(),
+        _ => w,
+    }
+}
+
+/// A trip's team as each writer splits it: the names (split on commas, semicolons and " and ", as crates/cave-team
+/// `split_team`), each with its role from `roles`, else the role written in brackets after it ("Ana Ruiz (book)").
+pub(crate) fn team_members(trip: &Trip) -> Vec<(String, String)> {
+    cave_team::split_team_roles(&trip.team)
+        .into_iter()
+        .map(|(name, written)| {
+            let role = trip.roles.get(&name).cloned().unwrap_or(written);
+            (name, role)
+        })
+        .collect()
 }
 
 /// A trip's team line for a format whose team is free text (Compass): each name with its role in brackets
@@ -415,6 +447,7 @@ impl Survey {
                 start_note: self.start_note.clone(),
                 start_lrud: self.start_lrud.clone(),
                 roles: BTreeMap::new(),
+                file_roles: BTreeMap::new(),
             });
         }
         let t0 = &mut self.trips[0];
@@ -461,6 +494,12 @@ impl Survey {
         let fp = record.fingerprint();
         if let Some(i) = self.trips.iter().position(|t| t.fingerprint() == fp) {
             let existing = &mut self.trips[i];
+            for (name, role) in &record.file_roles {
+                existing
+                    .file_roles
+                    .entry(name.clone())
+                    .or_insert_with(|| role.clone());
+            }
             let was = if existing.declination.is_nan() {
                 0.0
             } else {

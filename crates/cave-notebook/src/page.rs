@@ -458,9 +458,12 @@ pub fn page(doc: &Document, trip: Id) -> Option<Page> {
         },
         declination: t.number(Field::TripDeclination),
         prefix: t.text(Field::TripPrefix),
-        start: t.reference(Field::TripStartStation),
+        start: t
+            .reference(Field::TripStartStation)
+            .filter(|s| doc.entity(*s).is_some()),
         start_label: t
             .reference(Field::TripStartStation)
+            .filter(|s| doc.entity(*s).is_some())
             .map(|s| label(doc, Some(s)))
             .unwrap_or_default(),
         rows,
