@@ -5,6 +5,8 @@
   // Gates come first (lib/gates.ts): until a cave is open only the Caves tab works; opening one shows Survey.
   // Each screen is made the first time it is opened and then kept (hidden, not destroyed), so switching back finds it
   // as it was, the Map's 3D view included. The ribbon is not shown: what the survey needs from it is in the Survey tab.
+  import QuickRef from './QuickRef.svelte';
+  import { quickRef, closeQuickRef } from '../lib/quick-ref.svelte';
   import { untrack } from 'svelte';
   import { Settings as SettingsIcon } from '@lucide/svelte';
   import '../phone.css';
@@ -138,6 +140,8 @@
   {#if voice.sheet}
     <VoiceNoteSheet id={voice.sheet.id} scope={voice.sheet.scope} onrerecord={() => void rerecordSheet()} onclose={() => (voice.sheet = null)} />
   {/if}
+  <!-- the Handbook, full screen (the user popup's Handbook button) -->
+  {#if quickRef.open}<QuickRef page={quickRef.page} list={quickRef.list} onclose={closeQuickRef} />{/if}
 </div>
 
 <style>
