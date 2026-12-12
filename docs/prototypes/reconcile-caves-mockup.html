@@ -114,19 +114,19 @@
 <div class="narr" id="narr"></div>
 <div class="desk" id="desk"></div>
 
-<h2>Open refinement questions</h2>
+<h2>Decisions (Nathan, 2026-12-12)</h2>
 <div class="q">
 <ol>
-  <li><b>Direction.</b> The window brings the "(from device)" cave into the original by default, with a "Swap" link to go the other way. Keep the swap, or always bring the copy into the original?</li>
-  <li><b>Their history.</b> Shown: their edits come in as they were made (who did what, when, their own undo steps), and the bring-in itself is one new step by you (the ties and renames). The alternative is to bring in only the end result as one new step by you, losing who surveyed what. Keep their history?</li>
-  <li><b>A tie keeps both stations.</b> Shown: a tie says "their A1 is your A1" (an equate: one place, two entries, like Survex's <code>*equate</code>); their station stays, hidden behind yours in the Stations table. This keeps working if Ana's phone sends more edits about its A1 later. The alternative re-points their legs onto your station and deletes theirs. Equate, or merge into one?</li>
-  <li><b>At least one tie.</b> The window will not bring in a survey with no tie (it would float). A second tie is a loop and shows how well it closes. Should a cave with no survey at all (photos or notes only) be allowed with no tie?</li>
-  <li><b>Clashing station names.</b> Shown: their stations that use your names are renamed with a prefix you pick (suggested: the next free trip prefix, here N), so A2 becomes N2. Or "Keep both names", which leaves them marked in the Stations table. Default to the prefix?</li>
-  <li><b>Things that differ.</b> Shown: where both caves set the same drawing-wide setting differently (drawing scale here), yours is kept and theirs is listed; a pattern with the same name and a different look comes in as "name (from Ana's iPhone)". Is "yours wins, theirs is listed" right, or should each one be a choice?</li>
-  <li><b>Afterwards on this device.</b> Shown: the copy stays on the shelf greyed, marked "Brought into Pitfall Cave", with Remove (to Trash) beside it. Later sync files from Ana's phone for that copy are brought in by themselves, through the same ties and renames. Or remove the copy at once?</li>
-  <li><b>Afterwards on Ana's phone.</b> At her next sync from the desktop the phone gets the real Pitfall Cave, which says that her copy was brought into it. Shown: the phone asks "Replace your Pitfall Cave with the one from Nathan's Mac? Everything of yours is in it." Ask, or replace without asking?</li>
-  <li><b>Undo.</b> Shown: the bring-in is one step that "Undo bring-in" on the shelf takes back while nothing else has changed, and the shelf's earlier copies cover the rest. Is that enough, or should it be in the Map's undo too?</li>
-  <li><b>Phone.</b> Bringing in is desktop and web only; the phone only gets the result (question 8). Agreed?</li>
+  <li><b>Direction:</b> always the "(from device)" copy into the original. No Swap.</li>
+  <li><b>Her history:</b> kept. Her edits come in as she made them; the ties and renames are one step of yours.</li>
+  <li><b>A tie is an equate:</b> both stations stay, joined as one place.</li>
+  <li><b>No survey, no tie:</b> a cave with no legs (photos or notes only) needs no tie; one with legs needs at least one.</li>
+  <li><b>Clashing names:</b> renamed with a prefix by default (A2 becomes N2); "Keep both names" is the other choice. A name that is not letters then a number (Entrance) is left as is and marked as shared.</li>
+  <li><b>Settings and patterns:</b> yours wins, hers is listed. Drawing scale only changes how text and symbols print, never positions.</li>
+  <li><b>The copy:</b> removed at once, to the shelf's Trash.</li>
+  <li><b>Her phone:</b> asks before replacing its own copy.</li>
+  <li><b>Undo:</b> on the shelf only (the result line's Undo, and "Undo bring-in of …" in the cave's menu while nothing else has changed; it brings the copy back from Trash). Not in any panel's undo.</li>
+  <li><b>Where:</b> desktop and web only.</li>
 </ol>
 </div>
 
@@ -135,10 +135,10 @@ const DUR = 40;
 // scenes: [start, end, name, narration]
 const SCENES = [
   [0, 5, 'Sync arrives', 'The sync file from Ana\'s iPhone is a different Pitfall Cave (another cave id). It was added as its own cave. The result line now offers a way to bring it in.'],
-  [5, 10, 'What comes in', 'Step 1 lists both caves side by side: what theirs holds and what will come in. "Swap" would bring yours into theirs instead.'],
+  [5, 10, 'What comes in', 'Step 1 lists both caves side by side: what theirs holds and what will come in. The copy always comes into the original.'],
   [10, 21, 'Tie stations', 'Step 2: their survey floats until a station is tied. Same-name stations at the entrance are suggested. Tying their A1 to your A1 moves their survey into place; a second tie (their A11 is your B7) closes a loop and shows how well it fits.'],
-  [21, 31, 'Clashes', 'Step 3: everything the two caves disagree on, each with what will happen. Ten of their station names are yours too: they are renamed with prefix N. Your drawing scale is kept. Photos tied only by a typed name are tied to their station now.'],
-  [31, 40, 'Done', 'One step brings it all in. The copy stays on the shelf greyed, marked as brought in. Ana\'s phone gets the real Pitfall Cave at its next sync.'],
+  [21, 31, 'Clashes', 'Step 3: everything the two caves disagree on, each with what will happen. Ten of their station names are yours too: they are renamed with prefix N (a name with no number, like Entrance, is left as is and marked). Your drawing scale is kept (it only changes how text and symbols print). Photos tied only by a typed name are tied to their station now.'],
+  [31, 40, 'Done', 'One step brings it all in. The copy goes to the shelf\'s Trash. Undo is on the result line and, while nothing else has changed, in Pitfall Cave\'s shelf menu (it also brings the copy back). Ana\'s phone gets the real Pitfall Cave at its next sync and asks before replacing its own.'],
 ];
 const sceneAt = (t) => SCENES.findIndex(([a, b]) => t >= a && t < b) === -1 ? SCENES.length - 1 : SCENES.findIndex(([a, b]) => t >= a && t < b);
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -181,14 +181,15 @@ function planSvg(t, k, rename, tie2) {
 const ribbon = `<div class="ribbon"><span class="rtab">File</span><span class="rtab on">Home</span><span class="rtab">Survey</span><span class="rtab">Draw</span><span class="rtab">View</span></div>
 <div class="rbody"><div class="tool"><i></i>Open</div><div class="tool"><i></i>Import</div><div class="tool"><i></i>Sync</div><div class="tool"><i></i>Stations</div><div class="tool"><i></i>Trips</div></div>`;
 
-function shelf(t, state) {
+function shelf(t, state, menu) {
   const done = state === 'done';
   let s = `<div class="shelf"><div class="phead">Caves</div>`;
   s += `<div class="cave open"><div class="n">Pitfall Cave</div><div class="m">${done ? '23 stations · 4 trips · 9 photos' : '12 stations · 3 trips · 5 photos'}</div></div>`;
-  s += `<div class="cave theirs ${done ? 'done' : ''}"><div class="n">Pitfall Cave (from Ana's iPhone)</div><div class="m">11 stations · 1 trip · 4 photos · 2 voice notes</div>`;
-  s += done ? `<span class="badge ok">Brought into Pitfall Cave</span> <span class="m" style="margin-left:6px;text-decoration:underline">Remove</span> <span class="m" style="margin-left:6px;text-decoration:underline">Undo bring-in</span>` : `<span class="badge">Not synced before the trip</span>`;
+  if (!done) s += `<div class="cave theirs"><div class="n">Pitfall Cave (from Ana's iPhone)</div><div class="m">11 stations · 1 trip · 4 photos · 2 voice notes</div><span class="badge">Not synced before the trip</span></div>`;
+  s += `<div class="cave"><div class="n">Plumbline Pit</div><div class="m">30 stations · 2 trips</div></div>`;
+  if (done) s += `<div class="cave" style="border-style:dashed;color:var(--muted)"><div class="m">Trash: Pitfall Cave (from Ana's iPhone)</div></div>`;
   s += `</div>`;
-  s += `<div class="cave"><div class="n">Plumbline Pit</div><div class="m">30 stations · 2 trips</div></div></div>`;
+  if (done && menu) s += `<div class="cmenu" style="left:120px;top:60px"><div>Open</div><div>Rename…</div><div class="s"></div><div class="hi">Undo bring-in of Pitfall Cave (from Ana's iPhone)</div><div class="s"></div><div>Move to Trash</div></div>`;
   return s;
 }
 
@@ -217,7 +218,6 @@ function render(t) {
       <div class="cv t"><div class="h">Bring in</div><div class="n">Pitfall Cave (from Ana's iPhone)</div><ul><li>11 stations, 10 legs, 14 splays</li><li>1 trip: 12 Dec 2026, Ana Ruiz, Ben Ito</li><li>2 cavers (both already in yours)</li><li>4 photos, 1 clip, 2 voice notes</li><li>6 drawn lines, 3 symbols</li></ul></div>
       <div class="arrow">→</div>
       <div class="cv"><div class="h">Into</div><div class="n">Pitfall Cave</div><ul><li>12 stations, 3 trips</li><li>5 photos</li><li>Opened here, saved 2 min ago</li></ul></div></div>
-      <div class="swap">⇄ Swap: bring Pitfall Cave into the copy instead</div>
       <div class="note">Nothing changes until the last step. Their edits come in as they were made, under their own names; the ties and renames you choose here are one step of yours.</div></div>`;
     html += win(0, body, `<span class="btn">Cancel</span><span class="btn p ${u > 3.6 ? 'hi' : ''}">Next: tie stations</span>`);
     cur = [lerp(640, 820, ease((u - 1.5) / 2)), lerp(506, 508, ease((u - 1.5) / 2)), u > 3.8 && u < 4.4];
@@ -261,8 +261,8 @@ function render(t) {
       html += shelf(t, '') + mapPane(t, '');
       html += `<div class="scrim"></div><div class="win" style="left:280px;right:280px;top:180px;bottom:auto;padding:16px"><b>Bringing in Pitfall Cave (from Ana's iPhone)…</b><div class="prog"><i style="width:${p * 100}%"></i></div><div class="note">Ops, then photos, clips and voice notes.</div></div>`;
     } else {
-      const toast = `<div class="toast ok">Brought Pitfall Cave (from Ana's iPhone) into Pitfall Cave: 11 stations (2 tied, 10 renamed N2 to N11), 1 trip, 4 photos, 1 clip, 2 voice notes. Ana's iPhone gets this cave at its next sync.</div>`;
-      html += shelf(t, 'done') + `<div class="mapp">${planSvg(t, 1, 1, 1)}${toast}</div>`;
+      const toast = `<div class="toast ok">Brought Pitfall Cave (from Ana's iPhone) into Pitfall Cave: 11 stations (2 tied, 10 renamed N2 to N11), 1 trip, 4 photos, 1 clip, 2 voice notes. Ana's iPhone gets this cave at its next sync.<br><span class="act">Undo</span></div>`;
+      html += shelf(t, 'done', u > 5.5) + `<div class="mapp">${planSvg(t, 1, 1, 1)}${toast}</div>`;
     }
   }
   html += `</div>`;

@@ -9,19 +9,19 @@
 **Tech Stack:** Rust 2024 (cave-doc, cave-survey, new cave-fold, cave-wasm, cave-sqlite tests), wasm-bindgen, Svelte 5 runes, TypeScript checks under `node --experimental-strip-types`.
 
 **User decisions (already made):**
-- Mockup `docs/prototypes/reconcile-caves-mockup.html` approved with every default as shown (Nathan, 2026-12-12: "i love that mock up workflow. very nice. proceed.").
+- Mockup `docs/prototypes/reconcile-caves-mockup.html` approved (Nathan, 2026-12-12: "i love that mock up workflow. very nice. proceed."); refinement questions then answered in chat the same day (below).
 - Desktop and web only; the phone only gets the result.
-- Default direction: the "(from device)" copy into the original, with a Swap link.
+- Direction: always the "(from device)" copy into the original. No Swap.
 - Their edits come in as they were made (actor, clock, hash, people, transactions); the ties and renames are one transaction of the person's.
 - A tie is an equate: both stations stay.
 - A cave with legs needs at least one tie; a cave with no legs needs none. A second tie shows the loop misfit.
-- Station names both caves use: renamed with a prefix (default: next free trip prefix); "Keep both names" is the other choice.
-- Drawing-wide settings and patterns: yours is kept, theirs listed; a same-name different pattern comes in as "<name> (from <device>)".
+- Station names both caves use: renamed with a prefix (default: next free trip prefix); "Keep both names" is the other choice. A name that is not letters then a number ("Entrance") is left as is (marked as shared).
+- Drawing-wide settings and patterns: yours is kept, theirs listed; a same-name different pattern comes in as "<name> (from <device>)" and their lines use it.
 - Label-only photos, clips, voice notes and LiDAR shots are tied to their station by id.
-- Their copy stays on the shelf greyed, "Brought into <name>", with Remove and Undo bring-in.
+- Their copy is moved to the shelf's Trash at once.
 - Later sync files of theirs go into yours by themselves.
 - Their phone asks "Replace your <name> with the one from <device>? Everything of yours is in it."
-- Undo bring-in is on the shelf (earlier copy), not in a panel's undo.
+- Undo bring-in is on the result line and in your cave's shelf menu while nothing else changed (earlier copy; brings the copy back from Trash), not in a panel's undo.
 
 Spec: `docs/superpowers/specs/2026-12-11-photos-handoff-big-design.md`, Part B, "Bringing one cave into another".
 
@@ -45,7 +45,7 @@ Spec: `docs/superpowers/specs/2026-12-11-photos-handoff-big-design.md`, Part B, 
 | `apps/web/src/components/BringInPlan.svelte` (new) | The tie step's plan view (both surveys, ties, floating theirs). |
 | `apps/web/src/lib/handoff-flow.ts` | Route a folded cave's sync file into yours; phone replace prompt. |
 | `apps/web/src/lib/handoff.ts` | Result lines for "went into" and the button on the same-name line. |
-| `apps/web/src/components/CaveShelf.svelte` | Menu item, greyed "Brought into" state, Remove, Undo bring-in. |
+| `apps/web/src/components/CaveShelf.svelte` | Menu items "Bring into <name>…" and "Undo bring-in of <their name>". |
 | `apps/web/tests/bringin.check.ts` (new) | Checks for `lib/bring-in.ts`. |
 | `apps/web/src/handbook/pages/bring-cave-in.md` (new) | Handbook page with its clip. |
 
@@ -308,7 +308,7 @@ git commit -m "feat(survey): station ties are rigid zero-length legs"
 - Test: `crates/cave-fold/tests/fold.rs`
 
 **Acceptance Criteria:**
-- [ ] `rename_label("A2", "N") == "N2"`, `rename_label("14", "N") == "N14"`, `rename_label("LS3", "N") == "N3"`, `rename_label("Entrance", "N") == "NEntrance"`.
+- [ ] `rename_label("A2", "N") == Some("N2")`, `rename_label("14", "N") == Some("N14")`, `rename_label("LS3", "N") == Some("N3")`, `rename_label("Entrance", "N") == None` (left as is).
 - [ ] `suggest_ties` puts the entrance pair first (first station of each cave's first trip, when the labels match), then other same-label pairs by survey order; never suggests one station twice.
 - [ ] `preview` counts theirs (stations, legs, splays, trips, cavers, photos, clips, voice notes, features, symbols), lists clashes (`NameClash`, `SettingDiffers`, `PatternDiffers`, `LabelOnly`, `SameCaver`), says whether a tie is required and missing, and gives each loop's misfit for the chosen ties.
 - [ ] `bring_in_actions` produces: the `CaveFold` record; one `StationTie` per tie; label renames (prefix chosen) for every untied clashing station of theirs and `TripPrefix` on their trips; `PhotoStation`/`NoteStation`/`LidarStation` set and the label field cleared for their label-only items; your values set again for every `SettingDiffers`; a renamed pattern copy plus `FeatureStyle` rewrites for every `PatternDiffers`.
@@ -361,27 +361,26 @@ pub use rename::rename_label;
 use cave_fold::rename_label;
 #[test]
 fn renames_replace_the_leading_letters() {
-    assert_eq!(rename_label("A2", "N"), "N2");
-    assert_eq!(rename_label("14", "N"), "N14");
-    assert_eq!(rename_label("LS3", "N"), "N3");
-    assert_eq!(rename_label("Entrance", "N"), "NEntrance");
-    assert_eq!(rename_label(" a7 ", "n"), "N7");
+    assert_eq!(rename_label("A2", "N").as_deref(), Some("N2"));
+    assert_eq!(rename_label("14", "N").as_deref(), Some("N14"));
+    assert_eq!(rename_label("LS3", "N").as_deref(), Some("N3"));
+    assert_eq!(rename_label(" a7 ", "n").as_deref(), Some("N7"));
+    // not letters then a number: left as is (Nathan, 2026-12-12)
+    assert_eq!(rename_label("Entrance", "N"), None);
+    assert_eq!(rename_label("A2b", "N"), None);
 }
 ```
 
 `src/rename.rs`:
 
 ```rust
-/// A station name given a prefix: the leading letters of a letters-then-digits name are replaced (`A2` with `N` is `N2`),
-/// any other name gets the prefix in front (`Entrance` is `NEntrance`). The prefix is upper-cased; spaces are trimmed.
-pub fn rename_label(label: &str, prefix: &str) -> String {
+/// A station name given a prefix: the leading letters of a letters-then-digits name are replaced (`A2` with `N` is `N2`,
+/// `14` is `N14`). Any other name (`Entrance`) is left as is: `None` (Nathan, 2026-12-12). The prefix is upper-cased;
+/// spaces are trimmed.
+pub fn rename_label(label: &str, prefix: &str) -> Option<String> {
     let (label, prefix) = (label.trim(), prefix.trim().to_uppercase());
     let digits = label.trim_start_matches(|c: char| c.is_ascii_alphabetic());
-    if !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()) {
-        format!("{prefix}{digits}")
-    } else {
-        format!("{prefix}{label}")
-    }
+    (!digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit())).then(|| format!("{prefix}{digits}"))
 }
 ```
 
@@ -451,7 +450,7 @@ fn the_preview_lists_every_kind_of_clash() {
     theirs.photo_label_only("A5");
     let ties = vec![tie(&yours, &theirs, "A1", "A1")];
     let p = cave_fold::preview(&yours.doc, &theirs.doc, &ties);
-    assert!(p.clashes.iter().any(|c| matches!(c, Clash::NameClash { labels } if labels.len() == 10)));
+    assert!(p.clashes.iter().any(|c| matches!(c, Clash::NameClash { labels, left } if labels.len() == 10 && left.is_empty())));
     assert!(p.clashes.iter().any(|c| matches!(c, Clash::SettingDiffers { key, .. } if key == "drawing-scale")));
     assert!(p.clashes.iter().any(|c| matches!(c, Clash::PatternDiffers { name, .. } if name == "Breakdown")));
     assert!(p.clashes.iter().any(|c| matches!(c, Clash::SameCaver { name } if name == "Ana Ruiz")));
@@ -493,8 +492,9 @@ pub struct Counts { pub stations: u32, pub legs: u32, pub splays: u32, pub trips
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Clash {
-    /// Untied stations of theirs whose names this cave uses too.
-    NameClash { labels: Vec<String> },
+    /// Untied stations of theirs whose names this cave uses too: `labels` can take the prefix, `left` cannot (not letters
+    /// then a number) and stay shared.
+    NameClash { labels: Vec<String>, left: Vec<String> },
     /// A drawing-wide setting both set differently: yours is kept.
     SettingDiffers { key: String, yours: String, theirs: String },
     /// A pattern of the same kind and name with another definition: theirs comes in renamed.
@@ -523,7 +523,7 @@ pub struct Placed { pub id: Id, pub x: f64, pub y: f64, pub theirs: bool, pub la
 - [ ] **Step 5: Implement `suggest_ties` and `preview`.**
   - `suggest_ties`: first station of each cave's first trip (lowest `ShotOrder` leg's `ShotFrom`), paired when `cave_survey::order::label_key` matches; then every other same-key pair in theirs' survey order; skip any station already used.
   - Counts: `ids_of(Kind::...)`; legs vs splays by `Field::ShotSplay`; clips are photos with a `PhotoSeconds` value; features exclude `section-placement` records.
-  - `NameClash`: their stations not in any tie (`ties[].theirs`) whose `label_key` is a label key of yours; sorted by survey order.
+  - `NameClash`: their stations not in any tie (`ties[].theirs`) whose `label_key` is a label key of yours, sorted by survey order; split into `labels` (`rename_label(.., "X").is_some()`) and `left`.
   - `SettingDiffers`: for each `Kind::Setting` id in both docs (same id), compare `SettingValue`.
   - `PatternDiffers`: for each `Kind::Pattern` id in both, compare `PatternDef`.
   - `LabelOnly`: their `Photo` with `PhotoStation` empty and `PhotoStationLabel` set, likewise `VoiceNote` (`NoteStation`/`NoteStationLabel`) and `LidarShot` (`LidarStation`/`LidarStationLabel`); `station` = the station that label means in theirs, by the matching crate's own rule (`cave_photo`, `cave_voice`, `cave_lidar` match functions).
@@ -536,14 +536,14 @@ pub struct Placed { pub id: Id, pub x: f64, pub y: f64, pub theirs: bool, pub la
 - [ ] **Step 6: Implement `bring_in_actions(yours_after_merge, theirs, &Choices) -> Vec<Action>`.** `yours_after_merge` is yours with all their ops applied (the engine merges first, then asks for these). In order:
   1. `Create` `CaveFold` at `fold_id(cave_id)`; `Set` its four texts.
   2. For each tie: `Create` `StationTie` at `tie_id`; `Set` `TieStation`, `TieTo`, `TieFold`.
-  3. If `prefix` is not empty: for each `NameClash` label's station of theirs, `Set StationLabel = rename_label(old, prefix)`; for each `Kind::Trip` of theirs (ids from `theirs`), `Set TripPrefix = prefix`.
+  3. If `prefix` is not empty: for each `NameClash` station of theirs where `rename_label(old, prefix)` is `Some(new)`, `Set StationLabel = new` (the `left` ones are not touched); for each `Kind::Trip` of theirs (ids from `theirs`), `Set TripPrefix = prefix`.
   4. For each `LabelOnly` with a station: `Set PhotoStation/NoteStation/LidarStation = Ref(Some(station))` and the label field to `Text("")`. This uses `theirs` to decide the station, so it is computed before renames change anything (the order of actions in one transaction does not matter for this: the decision is made on `theirs`).
   5. For each `SettingDiffers`: `Set SettingValue = yours` (re-set so it is later than theirs).
   6. For each `PatternDiffers`: new name `format!("{name} (from {from_device})")`; `Create` a `Pattern` at `cave_draw::patterns::pattern_id(kind, new_name)` with their `PatternKind`/`PatternDef` and the new `PatternName`; `Set PatternDef` of the shared id to yours; for each of their `Feature`s whose `FeatureStyle` names the old pattern (`cave_draw::patterns::pattern_style`), `Set FeatureStyle` with `pat:<new name>` in place of `pat:<name>` (keep the `;scale;density` tail).
 
 - [ ] **Step 7: Implement `again_actions(yours_after_merge, theirs_new: &Document, fold: Id) -> Vec<Action>`.** Read the `CaveFold` record (`FoldPrefix`); compute `NameClash` and `LabelOnly` against `yours_after_merge` for stations and items of theirs that are not yet renamed or tied (their label still clashes with a station not in their tie group); produce steps 3 and 4 only. Nothing new: empty vec.
 
-- [ ] **Step 8: Action tests.** Add tests that apply `bring_in_actions` to a merged document and assert: their A2..A11 read N2..N11; their trip has `TripPrefix` "N"; the label-only photo has `PhotoStation` = their A5's id; the drawing scale reads yours; "Breakdown (from Ana's iPhone)" exists with their def and their feature's style names it; `cave_doc::validate` reports no `DuplicateLabel`. Add `bringing_in_twice_changes_nothing` (apply `bring_in_actions` again on the result: every `Set` equals the current value) and the convergence test from the Acceptance Criteria.
+- [ ] **Step 8: Action tests.** Add tests that apply `bring_in_actions` to a merged document and assert: their A2..A11 read N2..N11; a clashing "Entrance" of theirs keeps its name and is the one `DuplicateLabel` left; their trip has `TripPrefix` "N"; the label-only photo has `PhotoStation` = their A5's id; the drawing scale reads yours; "Breakdown (from Ana's iPhone)" exists with their def and their feature's style names it; `cave_doc::validate` reports no other `DuplicateLabel`. Add `bringing_in_twice_changes_nothing` (apply `bring_in_actions` again on the result: every `Set` equals the current value) and the convergence test from the Acceptance Criteria.
 
 - [ ] **Step 9: Run** `cargo test -p cave-fold`, `cargo clippy -p cave-fold --all-targets -- -D warnings`, `cargo fmt -p cave-fold`, `cargo build --target wasm32-unknown-unknown -p cave-fold` → all clean. Add `-p cave-fold` to the wasm32 build line in `CLAUDE.md`.
 
@@ -804,20 +804,19 @@ git commit -m "feat(web): bring-in rules, index and result lines"
 
 ### Task 6: The flow (lib/bring-in.svelte.ts) and sync routing
 
-**Goal:** The app can run a bring-in from a shelf copy, keep an earlier copy for Undo bring-in, mark the copy, and send later sync files of that cave into yours.
+**Goal:** The app can run a bring-in from a shelf copy, keep an earlier copy for Undo bring-in, move the copy to the Trash, and send later sync files of that cave into yours.
 
 **Files:**
 - Create: `apps/web/src/lib/bring-in.svelte.ts`
 - Modify: `apps/web/src/lib/handoff-flow.ts` (`syncFromBytes`, ~line 318)
 - Modify: `apps/web/src/lib/handoff.ts` (`SyncSummary`: `bringIn?: { copyId: string; into: string }`, `again?: ...`; the same-name line's button)
-- Modify: shelf record type (where `shelf.records` entries are defined; grep `interface ShelfRecord` / `records:` in `lib/caves.ts`): optional `broughtInto?: string`, `undoCopy?: string`
+- Modify: shelf record type (where `shelf.records` entries are defined; grep `interface ShelfRecord` / `records:` in `lib/caves.ts`): optional `bringInUndo?: { copyId: string; theirCaveId: string; theirName: string; earlierCopy: string; headAfter: string }` on YOUR cave's record
 
 **Acceptance Criteria:**
 - [ ] `bringIn.open(copyShelfId)` opens the window state: `theirs` = the copy's image and name, `yours` = the shelf cave whose name the copy carries (`ownCaveName`'s base), preview loaded with suggested ties.
-- [ ] `bringIn.swap()` swaps theirs and yours and reloads the preview.
-- [ ] `bringIn.run()`: opens yours, keeps an earlier copy named "Before bringing in <their name>" (the shelf's earlier-copy store), calls `engine.bringIn`, keeps the cave, writes their package files through the existing `keepFiles` (their files, `from` = their device), writes the folded index, marks the copy `broughtInto`, shows `broughtInLine`.
-- [ ] `bringIn.undo(copyShelfId)`: when yours' head is still the head right after the bring-in, puts the earlier copy back, clears `broughtInto` and the index; else says "Pitfall Cave changed since; its earlier copies are in the shelf's history." and changes nothing.
-- [ ] In `syncFromBytes`: a sync file whose cave id has a folded index entry (or whose shelf record has `broughtInto`) opens that target and calls `engine.bringInAgain`; the line is `againLine`. A same-name new cave's summary carries `bringIn: { copyId, into }` so the result line shows **Bring it into <name>…**.
+- [ ] `bringIn.run()`: opens yours, keeps an earlier copy named "Before bringing in <their name>" (the shelf's earlier-copy store), calls `engine.bringIn`, keeps the cave, writes their package files through the existing `keepFiles` (their files, `from` = their device), writes the folded index, moves the copy to the shelf's Trash, sets `bringInUndo` on yours, shows `broughtInLine` with an Undo button.
+- [ ] `bringIn.undo(yoursShelfId)`: when yours' head is still `bringInUndo.headAfter`, puts the earlier copy back, brings the copy back from the Trash, clears `bringInUndo` and the folded index; else says "Pitfall Cave changed since; its earlier copies are in the shelf's history." and changes nothing. Any later change to yours clears `bringInUndo` (the menu item goes away).
+- [ ] In `syncFromBytes`: a sync file whose cave id has a folded index entry opens that target and calls `engine.bringInAgain`; the line is `againLine`. A same-name new cave's summary carries `bringIn: { copyId, into }` so the result line shows **Bring it into <name>…**.
 
 **Verify:** `cd apps/web && npx svelte-check && npm run test:handoff && npm run test:bringin` → clean; then the manual run in Task 7.
 
@@ -832,18 +831,18 @@ export const bringIn = $state<{
 }>({ win: null });
 ```
 
-Functions: `openBringIn(copyId)`, `swapBringIn()`, `addTie(t)`, `removeTie(i)`, `setPrefix(p)`, `setKeepBoth(b)`, `refreshPreview()` (calls `engine.bringInPreview` with the open cave = yours; opening yours uses `openKept(yours.id)` as `syncFromBytes` does), `runBringIn()`, `undoBringIn(copyId)`, `closeBringIn()`. The copy's image comes from the shelf's stored bytes (the same reader `openKept` uses; grep `readKeptBytes` / `shelfBytes` in `lib/caves.ts`) turned into the image with `cavefile.ts`.
+Functions: `openBringIn(copyId)`, `addTie(t)`, `removeTie(i)`, `setPrefix(p)`, `setKeepBoth(b)`, `refreshPreview()` (calls `engine.bringInPreview` with the open cave = yours; opening yours uses `openKept(yours.id)` as `syncFromBytes` does), `runBringIn()`, `undoBringIn(yoursId)`, `closeBringIn()`. The copy's image comes from the shelf's stored bytes (the same reader `openKept` uses; grep `readKeptBytes` / `shelfBytes` in `lib/caves.ts`) turned into the image with `cavefile.ts`.
 
-- [ ] **Step 2: `runBringIn`** in this order: `await flush()`; open yours; `keepEarlierCopy(yours.id, \`Before bringing in ${theirs.name}\`)` (grep `storage-guard.ts` and `lib/caves.ts` for the function that writes an earlier copy; if earlier copies are only made on a timer, add a named one beside them, kept until the next bring-in or Undo); `engine.bringIn(image, { cave_id, cave_name, from_device, ties, prefix: keepBoth ? '' : prefix })`; `storeOpenCave()`; `keepFiles(yours.id, theirSyncLike, from)`; `writeFolded(deviceStore(), theirCaveId, { into: yours.id, name: yours.name, from })`; mark the copy's record `broughtInto = yours.id`, `undoCopy = <earlier copy id>`, and store `headAfter = engine.head()` on it; show the line (`broughtInLine`) through the same result display `syncFromBytes` uses; `closeBringIn()`.
+- [ ] **Step 2: `runBringIn`** in this order: `await flush()`; open yours; `keepEarlierCopy(yours.id, \`Before bringing in ${theirs.name}\`)` (grep `storage-guard.ts` and `lib/caves.ts` for the function that writes an earlier copy; if earlier copies are only made on a timer, add a named one beside them, kept until the next bring-in or Undo); `engine.bringIn(image, { cave_id, cave_name, from_device, ties, prefix: keepBoth ? '' : prefix })`; `storeOpenCave()`; `keepFiles(yours.id, theirSyncLike, from)`; `writeFolded(deviceStore(), theirCaveId, { into: yours.id, name: yours.name, from })`; move the copy's record to the shelf's Trash (the existing move-to-Trash function); set yours' `bringInUndo = { copyId, theirCaveId, theirName, earlierCopy, headAfter: engine.head() }`; show the line (`broughtInLine`) with an Undo button (`undoBringIn(yours.id)`) through the same result display `syncFromBytes` uses; `closeBringIn()`. Where the shelf stores a cave after an edit, clear `bringInUndo` when the head differs from `headAfter`.
 
 - [ ] **Step 3: Routing in `syncFromBytes`.** Before `const rec = await shelfCaveWithId(sync.caveId);`:
 
 ```ts
-  const folded = readFolded(deviceStore(), sync.caveId) ?? foldedFromShelf(sync.caveId);
+  const folded = readFolded(deviceStore(), sync.caveId);
   if (folded) return syncIntoFolded(name, sync, folded, tail);
 ```
 
-`syncIntoFolded` opens `folded.into` (`openKept`), calls `engine.bringInAgain(sync.bundle.image)`, keeps the cave, keeps files, and returns a `SyncResult` whose line is `againLine(from, sync.manifest?.cave_name ?? folded.name, folded.name, r.added)`. `foldedFromShelf` looks for a shelf record with that cave id and `broughtInto` set. In the `own.clash` branch, after the new cave is stored, set `summary.bringIn = { copyId: shelf.currentId, into: <the shelf id of the same-name cave> }`.
+`syncIntoFolded` opens `folded.into` (`openKept`), calls `engine.bringInAgain(sync.bundle.image)`, keeps the cave, keeps files, and returns a `SyncResult` whose line is `againLine(from, sync.manifest?.cave_name ?? folded.name, folded.name, r.added)`. In the `own.clash` branch, after the new cave is stored, set `summary.bringIn = { copyId: shelf.currentId, into: <the shelf id of the same-name cave> }`.
 
 - [ ] **Step 4: Result line button.** Where the sync result is shown (grep `sync-result.svelte.ts` and the component that renders `SyncResult`), when `bringIn` is set show a button "Bring it into <name>…" that calls `openBringIn(copyId)`.
 
@@ -864,13 +863,13 @@ git commit -m "feat(web): bring-in flow, undo, and later files of a cave brought
 
 **Files:**
 - Create: `apps/web/src/components/BringInWindow.svelte`, `apps/web/src/components/BringInPlan.svelte`
-- Modify: `apps/web/src/components/CaveShelf.svelte` (menu item "Bring into <name>…" on a copy whose name ends in "(from …)" and whose base name is on the shelf; greyed state with "Brought into <name>", Remove, Undo bring-in)
+- Modify: `apps/web/src/components/CaveShelf.svelte` (menu item "Bring into <name>…" on a copy whose name ends in "(from …)" and whose base name is on the shelf; "Undo bring-in of <their name>" on a cave with `bringInUndo`)
 - Modify: the app root that mounts dialogs (grep where another modal such as `AliasEditor` or the repair bench is mounted) to mount `BringInWindow` when `bringIn.win` is set
 
 **Acceptance Criteria:**
-- [ ] Step 1 shows both caves' counts side by side and "⇄ Swap"; Next goes to step 2.
+- [ ] Step 1 shows both caves' counts side by side (no Swap); Next goes to step 2.
 - [ ] Step 2 shows the plan of yours (solid) and theirs (dashed, beside yours) until a tie exists, then theirs in place; suggested ties listed with a Tie button; clicking one of theirs then one of yours adds a tie (picks go through `PaneSnap.pick`, so station snap works); each tie can be removed; loops show "Loop closes: … m apart over … m (…%)"; Next is disabled with "Tie at least one station" while `needs_tie`.
-- [ ] Step 3 lists every clash with its outcome text from the spec; the name clash has the two choices and the prefix field (`checkBringInPrefix` error shown under it); a small plan beside it shows the renamed labels; **Bring in** runs `runBringIn`.
+- [ ] Step 3 lists every clash with its outcome text from the spec; the name clash has the two choices and the prefix field (`checkBringInPrefix` error shown under it) and names the ones left as is ("Entrance stays a shared name"); a small plan beside it shows the renamed labels; **Bring in** runs `runBringIn`.
 - [ ] Escape and Cancel close the window with nothing changed.
 - [ ] The window is not offered on the phone layout.
 - [ ] Checked on Pitfall Cave (a copy with another id, made with the harness) and on Plumbline Pit (a tie at a pitch: the plan draws theirs in place and no bearing is invented).
@@ -883,9 +882,9 @@ git commit -m "feat(web): bring-in flow, undo, and later files of a cave brought
 
 - [ ] **Step 2: `BringInWindow.svelte`** follows the mockup's markup (`.win`, `.steps`, `.side`, `.clash`) with the app's tokens from `app.css`; text exactly as in the mockup and spec. Step 2's side list: suggested ties (dashed) with "Tie", made ties (green) with "×". Step 3's list: one card per clash kind, in this order: names, settings, label-only, patterns, cavers, files (files come from the sync file plan's `conflicting` for their package; when none, the card is not shown).
 
-- [ ] **Step 3: Shelf.** In `CaveShelf.svelte`'s per-cave menu add `{ label: \`Bring into ${base}…\`, run: () => openBringIn(rec.id) }` where `base` is the name without its "(from …)" tail and a shelf cave of that name exists. A record with `broughtInto` renders greyed with the badge "Brought into <name>" and two links: Remove (the shelf's existing move-to-Trash) and Undo bring-in (`undoBringIn`).
+- [ ] **Step 3: Shelf.** In `CaveShelf.svelte`'s per-cave menu add `{ label: \`Bring into ${base}…\`, run: () => openBringIn(rec.id) }` where `base` is the name without its "(from …)" tail and a shelf cave of that name exists. A record with `bringInUndo` gets `{ label: \`Undo bring-in of ${rec.bringInUndo.theirName}\`, run: () => undoBringIn(rec.id) }`.
 
-- [ ] **Step 4: Manual run.** `cd apps/web && npm run dev`; open Pitfall Cave; in the console, make a copy of Pitfall Cave with a new cave id and a short survey from A1 (use `npm run harness` on a fresh cave named "Pitfall Cave", survey A1→A2→A3, sync file out, then sync it into the dev app). Walk the window: suggested A1=A1, tie, clash list, prefix N, Bring in. Check: the Map shows theirs joined at A1; Stations table shows N2, N3 and no shared-name marks; the copy is greyed on the shelf; Undo bring-in restores Pitfall Cave; sync the same file again: "went into" line. Repeat with Plumbline Pit. Take screenshots of each step for the PR.
+- [ ] **Step 4: Manual run.** `cd apps/web && npm run dev`; open Pitfall Cave; in the console, make a copy of Pitfall Cave with a new cave id and a short survey from A1 (use `npm run harness` on a fresh cave named "Pitfall Cave", survey A1→A2→A3, sync file out, then sync it into the dev app). Walk the window: suggested A1=A1, tie, clash list, prefix N, Bring in. Check: the Map shows theirs joined at A1; Stations table shows N2, N3 and no shared-name marks; the copy is in the shelf's Trash; Undo (result line, then again from the shelf menu after a second bring-in) restores Pitfall Cave and the copy; an edit after a bring-in removes the menu item; sync the same file again: "went into" line. Repeat with Plumbline Pit. Take screenshots of each step for the PR.
 
 - [ ] **Step 5: Commit**
 
