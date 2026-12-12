@@ -18,6 +18,7 @@ import {
   personOf,
   planFiles,
   readPackage,
+  replaceTarget,
   resultLine,
   capNames,
   sha256Hex,
@@ -279,6 +280,15 @@ ok((await sha256Hex(enc.encode('abc'))) === 'ba7816bf8f01cfea414140de5dae2223b00
   same(ownCaveName('Pitfall Cave', '', ['Pitfall Cave']).name, 'Pitfall Cave (from another device)', 'no device name');
   const line = resultLine({ changes: 0, written: [], from: "Ana's iPhone", newCave: "Pitfall Cave (from Ana's iPhone)", sameNameAs: 'Pitfall Cave', missing: [], unproven: [], conflicting: [], notKept: [], notKeptWhy: '', note: '', issues: [], tail: '' });
   same(line, "This is a different Pitfall Cave than yours (it was not synced before the trip), so it was added as its own cave: Pitfall Cave (from Ana's iPhone).", 'the line says so');
+}
+
+// a phone whose own cave was brought into the cave it gets: which shelf cave that is (to replace, after asking)
+{
+  same(replaceTarget(['b-id'], [{ id: 's1', caveId: 'a-id' }, { id: 's2', caveId: 'b-id' }]), 's2', 'the shelf cave the incoming cave holds');
+  same(replaceTarget([], [{ id: 's1', caveId: 'a-id' }]), null, 'it holds none: nothing to replace');
+  same(replaceTarget(['b-id'], [{ id: 's1', caveId: 'a-id' }]), null, 'not on this shelf: nothing to replace');
+  same(replaceTarget(['b-id'], [{ id: 's1', caveId: 'b-id', trashedAt: 5 }]), null, 'a copy in the Trash is never replaced');
+  same(replaceTarget([''], [{ id: 's1', caveId: '' }]), null, 'an unknown cave id matches nothing');
 }
 
 console.log(bad ? 'FAILED' : 'handoff ok');

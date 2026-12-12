@@ -414,6 +414,16 @@ export function ownCaveName(name: string, from: string, taken: string[]): { name
   }
 }
 
+/**
+ * A phone's own cave brought into the cave it now gets (spec 2026-12-11, "On their phone"): the shelf id of the cave whose
+ * cave id is among the incoming cave's bring-in records (`foldIds`), to replace after asking; null when there is none. A cave
+ * in the shelf's Trash is never one.
+ */
+export function replaceTarget(foldIds: string[], shelf: { id: string; caveId: string; trashedAt?: number }[]): string | null {
+  const held = new Set(foldIds.filter(Boolean));
+  return shelf.find((r) => !r.trashedAt && r.caveId && held.has(r.caveId))?.id ?? null;
+}
+
 /** One object a sync's applied ops touched, as the engine's `merge_image_report` door lists it. */
 export interface Touched {
   id: string;
