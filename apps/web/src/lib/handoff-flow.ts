@@ -48,7 +48,7 @@ import {
   type Touched,
 } from './handoff';
 import { noteSync } from './sync-result.svelte';
-import { againLine, readFolded, replaceQuestion, type Folded } from './bring-in';
+import { againLine, liveFolded, replaceQuestion, type Folded } from './bring-in';
 import { deviceStore, learnFoldedOf } from './folded-index';
 import { freeOffer, freeQuestion, freeableClips, freedEntries, freedLabel, keepAgain, markFreed, noteHeard, noteHoldings, readFreed, readHeard, readHoldings, writeFreed, writeHeard, writeHoldings, type FreeableClip } from './sync-holdings';
 import { setClipElsewhere } from './photo-files';
@@ -326,7 +326,7 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
   // the same cave kept listed here merges as a normal sync; only when there is none does a cave brought into another (on
   // this device, or on one this device learned it from) send its later files into that one
   const rec = await shelfCaveWithId(sync.caveId);
-  const folded = rec ? null : readFolded(deviceStore(), sync.caveId);
+  const folded = rec ? null : liveFolded(deviceStore(), sync.caveId, shelf.records);
   const route = syncRoute(rec?.id ?? null, folded?.into ?? null, listed(shelf.records).map((r) => r.id));
   if (route.to === 'folded' && folded) return syncIntoFolded(name, sync, folded, tail);
   let changes = 0;
