@@ -12,7 +12,7 @@
   import { engine } from '../lib/engine';
   import { photos } from '../lib/photos.svelte';
   import { depthBadge } from '../lib/depth-view';
-  import { clipBox, clipElsewhere, facingShort, isClip, photoBy, photoDate, photoFileName, pictureNote } from '../lib/photo-files';
+  import { clipBox, clipElsewhere, facingShort, isClip, photoBy, photoDate, photoFileName, pictureNote, recentClips } from '../lib/photo-files';
   import { isDesktop } from '../lib/desktop';
   import { deliverFile } from '../lib/deliver-file';
   import { burnDirection } from '../lib/clip-burn';
@@ -35,18 +35,19 @@
       return [];
     }
   });
-  let videoEl = $state<HTMLVideoElement | null>(null);
+  // The last few clips shown keep their players (each with its clip loaded): flipping to another photo hides and pauses a
+  // clip's player instead of throwing it away, so flipping back shows it again at once instead of loading the clip anew.
+  let kept = $state<string[]>([]);
+  const players: Record<string, HTMLVideoElement> = $state({});
+  const dims: Record<string, [number, number]> = $state({});
   // The clip's box is sized here (the largest rectangle of the clip's shape that fits the picture area), never by the
   // video itself: a box sized by its own video is circular, and WebKit shrank it to a tiny box that crowded the overlays.
   let picW = $state(0);
   let picH = $state(0);
-  let clipW = $state(0);
-  let clipH = $state(0);
-  const box = $derived(clipBox(picW, picH, clipW, clipH));
-  function clipSized(e: Event) {
+  const box = $derived(clipBox(picW, picH, (p && dims[p.id]?.[0]) || 0, (p && dims[p.id]?.[1]) || 0));
+  function clipSized(id: string, e: Event) {
     const v = e.currentTarget as HTMLVideoElement;
-    clipW = v.videoWidth;
-    clipH = v.videoHeight;
+    dims[id] = [v.videoWidth, v.videoHeight];
   }
   let editing = $state(false);
   let moving = $state(false);
@@ -69,6 +70,28 @@
   let asking = $state(false);
   let burning = $state('');
   const clipNow = $derived(!!p && p.seconds !== null && isClip(p.path));
+  /** The clip shown now, playing in its kept player, or '' (a still, a missing clip, or a clip freed to another device). */
+  const shownClip = $derived(p && clipNow && !clipElsewhere(p.path) && !pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id]) ? p.id : '');
+  $effect(() => {
+    if (shownClip) kept = recentClips(untrack(() => kept), shownClip);
+  });
+  // The shown clip plays when it comes into view (from the start the first time, where it was paused after a flip back);
+  // the others are paused while hidden. Only a change of clip starts playback, so a clip the person paused stays paused.
+  let started = '';
+  $effect(() => {
+    const now = shownClip;
+    for (const id of kept) {
+      const v = players[id];
+      if (!v) continue;
+      if (id === now) {
+        if (started !== now) {
+          started = now;
+          if (v.paused && !v.ended) v.play().catch(() => {}); // a refused play leaves the controls for a tap
+        }
+      } else if (!v.paused) v.pause();
+    }
+    if (!now) started = '';
+  });
   /** Shares the clip: as kept, or a copy with its direction drawn in. */
   async function share(withDirection: boolean) {
     asking = false;
@@ -129,16 +152,24 @@
       <span>{Math.min(at, list.length - 1) + 1} of {list.length}</span>
     </header>
     <div class="pic" bind:clientWidth={picW} bind:clientHeight={picH}>
+      <!-- the kept clips' players: the shown one sized to the screen with its overlays, the others hidden and paused -->
+      {#each kept as id (id)}
+        {#if photos.urls[id]}
+          <!-- a clip plays full screen with its sound; swipe on the caption area to move on -->
+          <div class="vwrap" class:hidden={id !== shownClip} style:width="{box.w}px" style:height="{box.h}px">
+            <!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording -->
+            <video bind:this={players[id]} src={photos.urls[id]} controls playsinline preload="auto" onloadedmetadata={(e) => clipSized(id, e)}></video>
+            {#if id === shownClip && p.id === id}
+              {#if photos.tracks[id]}<ClipOverlay video={players[id] ?? null} track={photos.tracks[id]!} declination={p.declination} />{/if}
+              {#if photos.depth[id]}<ClipDepth video={players[id] ?? null} photo={id} info={photos.depth[id]!} />{/if}
+            {/if}
+          </div>
+        {/if}
+      {/each}
       {#if clipNow && clipElsewhere(p.path)}
         <div class="miss">{clipElsewhere(p.path)}</div>
-      {:else if !pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id]) && p.seconds !== null && isClip(p.path)}
-        <!-- a clip plays full screen with its sound; swipe on the caption area to move on -->
-        <!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording -->
-        <div class="vwrap" style:width="{box.w}px" style:height="{box.h}px">
-          {#key p.id}<video bind:this={videoEl} src={photos.urls[p.id]} controls autoplay playsinline onloadedmetadata={clipSized}></video>{/key}
-          {#if photos.tracks[p.id]}<ClipOverlay video={videoEl} track={photos.tracks[p.id]!} declination={p.declination} />{/if}
-          {#if photos.depth[p.id]}<ClipDepth video={videoEl} photo={p.id} info={photos.depth[p.id]!} />{/if}
-        </div>
+      {:else if shownClip}
+        <!-- shown by its kept player above -->
       {:else if !pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id])}
         <img src={photos.urls[p.id]} alt={p.caption || 'Station photo'} draggable="false" />
       {:else}
@@ -182,7 +213,9 @@
   header { display: flex; justify-content: space-between; align-items: center; padding: calc(6px + env(safe-area-inset-top)) 10px 6px; font-size: 13px; }
   header button, footer button { min-height: 40px; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: #fff; font: inherit; cursor: pointer; }
   .pic { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
-  .vwrap { position: relative; }
+  .vwrap { position: relative; grid-area: 1 / 1; }
+  .vwrap.hidden { display: none; }
+  .pic > img, .pic > .miss { grid-area: 1 / 1; }
   .vwrap video { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }
   .pic img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; }
   .miss { width: 80%; height: 50%; display: grid; place-items: center; border-radius: 8px; background: repeating-linear-gradient(135deg, #2a2a2a 0 6px, #333 6px 12px); color: #aaa; font-size: 12px; }

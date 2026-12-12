@@ -168,5 +168,20 @@ import { clipBox } from '../src/lib/photo-files.ts';
   ok(url > -1 && hash > -1 && url < hash, 'refreshPhotos: a picture can show before its checksum is worked out');
 }
 
+// The full view keeps the last few clips' players alive, so flipping away and back does not load the clip again.
+import { recentClips } from '../src/lib/photo-files.ts';
+{
+  let r: string[] = [];
+  r = recentClips(r, 'a');
+  r = recentClips(r, 'b');
+  ok(JSON.stringify(r) === '["a","b"]', 'clips shown are kept, oldest first');
+  r = recentClips(r, 'a');
+  ok(JSON.stringify(r) === '["b","a"]', 'showing one again moves it to the newest, no duplicate');
+  r = recentClips(r, 'c');
+  r = recentClips(r, 'd');
+  ok(JSON.stringify(r) === '["a","c","d"]', 'at most three are kept; the oldest goes');
+  ok(recentClips(r, 'd') === r, 'the newest shown again: unchanged (no needless update)');
+}
+
 if (bad) process.exit(1);
 console.log('photos ok');

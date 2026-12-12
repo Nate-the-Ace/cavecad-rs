@@ -295,3 +295,15 @@ export function clipBox(pw: number, ph: number, vw: number, vh: number): { w: nu
   const ar = vw / vh;
   return pw / ph > ar ? { w: ph * ar, h: ph } : { w: pw, h: pw / ar };
 }
+
+/** How many clips' players the full view keeps alive (each holds its loaded clip; more would cost the phone memory). */
+export const KEPT_CLIPS = 3;
+
+/**
+ * The clips whose players the full view keeps, oldest first, after `id` is shown: flipping away and back then shows the
+ * same player instead of loading the clip again. The same array comes back when `id` is already the newest.
+ */
+export function recentClips(kept: string[], id: string, max = KEPT_CLIPS): string[] {
+  if (kept[kept.length - 1] === id) return kept;
+  return [...kept.filter((k) => k !== id), id].slice(-max);
+}
