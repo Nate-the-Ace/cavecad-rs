@@ -190,9 +190,11 @@ export function profileDots(xyzd: Float32Array, bearing: number | null, s: numbe
 }
 
 /** Points (x y z d, relative to the station) in the Cross Section at that station (across to the right, up), keeping
- *  only a 1 m slice along the passage. With no bearing, east is "across". */
+ *  only a 1 m slice along the passage. A station with no bearing (a pitch) has no "across", and none is invented:
+ *  no dots (CLAUDE.md, Plumbline Pit). */
 export function sectionDots(xyzd: Float32Array, bearing: number | null, half = 0.5): Float32Array {
-  const b = (bearing ?? 90) * RAD;
+  if (bearing === null || !Number.isFinite(bearing)) return new Float32Array(0);
+  const b = bearing * RAD;
   const [fx, fy, rx, ry] = [Math.sin(b), Math.cos(b), Math.cos(b), -Math.sin(b)];
   const out: number[] = [];
   for (let i = 0; i + 3 < xyzd.length; i += 4) {

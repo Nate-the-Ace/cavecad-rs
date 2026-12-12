@@ -70,6 +70,7 @@ const pitch = profileDots(pts, null, 10, 100);
 ok(pitch[0] === 10 && pitch[2] === 10, 'a pitch: no bearing, the dots straight up and down at the station');
 const sd = sectionDots(pts, 90);
 ok(sd.length === 2 && Math.abs(sd[0] - -2) < 1e-6 && sd[1] === 0, `a 1 m slice across a passage running east: only the point 2 m to its left (got ${Array.from(sd)})`);
+ok(sectionDots(pts, null).length === 0, 'a pitch: no bearing, so no "across" is invented and no section dots are drawn');
 
 if (bad) process.exit(1);
 console.log('depthview ok');
