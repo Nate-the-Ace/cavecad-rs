@@ -489,6 +489,20 @@
       view.setClipClouds(on ? restingClouds(keep).flatMap((c) => { const at = shownAt(c.station, c.origin); return [{ id: c.id, at, points: c.points, colours: c.colours, faint: c.faint }]; }) : []);
     });
   });
+  // the selected clip's phone path at rest (Map and 3D; the playing clip draws its own as it goes)
+  $effect(() => {
+    const sel = photos.selected;
+    const place = sel ? photos.place[sel] : null;
+    const playing = photos.playing?.id === sel;
+    void scene;
+    void cave.version;
+    const ready = loaded;
+    untrack(() => {
+      if (!view || !ready) return;
+      if (!sel || !place?.origin || !place.station || playing) return view.setSelectedClipPath(null);
+      view.setSelectedClipPath({ at: shownAt(place.station, place.origin), path: engine.clipPath(sel, Infinity) });
+    });
+  });
   $effect(() => {
     const play = photos.playing;
     const on = option('showClipPoints', true);
