@@ -72,7 +72,7 @@
     {
       "id": 8,
       "subject": "Task 9: The photos store in the web app",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         5,
         6,

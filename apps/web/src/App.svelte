@@ -47,6 +47,7 @@
   import { syncDrawing } from './lib/drawing';
   import { autosaveSoon, flush, loadShelf, setShelfViewer, shelf } from './lib/shelf.svelte';
   import { checkRemembered, startLocalScans } from './lib/scans.svelte';
+  import { startPhotos } from './lib/photos.svelte';
   import { closeOpenCave } from './lib/caves';
   import AccountGate from './components/account/AccountGate.svelte';
   import RequestInvite from './components/account/RequestInvite.svelte';
@@ -237,6 +238,7 @@
     }); // in the desktop app, a link that opened it
     void checkRemembered(); // the folder of scans read last time is offered again
     const stopLocalScans = startLocalScans(); // a local cave's pages kept in this browser come back with it
+    const stopPhotos = startPhotos(); // the open cave's photos and their pictures
     const unguard = guardUnload();
     saveBeforeClose(flush); // the desktop app: closing the window or quitting saves the last edit first
     document.addEventListener('visibilitychange', keepNow);
@@ -263,6 +265,7 @@
     return () => {
       stopRooms();
       stopLocalScans();
+      stopPhotos();
       stopHwKeys();
       unguard();
       document.removeEventListener('visibilitychange', keepNow);

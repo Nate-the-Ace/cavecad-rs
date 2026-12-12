@@ -1,0 +1,279 @@
+// The open cave's station photos in this browser: the list from the engine, each picture found where the cave keeps it
+// (this browser's page store for a local cave, the cave's own `images/` folder in the desktop app, the CaveCAD server
+// for a member's cave) and checked against the size and SHA-256 the cave recorded, and adding photos: the entry is one
+// undoable edit in the panel that took it, the picture is kept beside the cave's scan pages. A picture that is missing
+// or changed is a status (the panel and the Map name the file), never damage. The rules are in photo-files.ts.
+import { untrack } from 'svelte';
+import { engine, type PhotoInfo, type Scope } from './engine';
+import { cave, changed } from './cave.svelte';
+import { shelf } from './shelf.svelte';
+import { idbPages } from './local-pages-idb';
+import { planAdd, storageMessage } from './local-pages';
+import { cannotAdd, fetchPage, onServer, pages, putPage, refreshPages } from './cave-pages.svelte';
+import { isDesktop, readPhotoNative, writePhotoNative } from './desktop';
+import { currentHome, homeImagesPath } from './cavefolder.svelte';
+import { clipProblem, isClip, photoExt, photoFileName, photoProblem, sha256Hex } from './photo-files';
+
+/** A clip's length in seconds, read by the browser from the file's own header; null when it cannot tell (8 s at most). */
+export function videoSeconds(blob: Blob): Promise<number | null> {
+  return new Promise((resolve) => {
+    const v = document.createElement('video');
+    const url = URL.createObjectURL(blob);
+    let settled = false;
+    const done = (s: number | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      v.removeAttribute('src');
+      resolve(s);
+    };
+    const timer = setTimeout(() => done(null), 8000);
+    v.preload = 'metadata';
+    v.muted = true;
+    v.onloadedmetadata = () => done(Number.isFinite(v.duration) && v.duration > 0 ? v.duration : null);
+    v.onerror = () => done(null);
+    v.src = url;
+  });
+}
+
+export type PhotoStatus = 'ok' | 'missing' | 'changed' | 'loading';
+
+export const photos = $state({
+  list: [] as PhotoInfo[],
+  /** Object URLs of the pictures found, by photo id. */
+  urls: {} as Record<string, string>,
+  status: {} as Record<string, PhotoStatus>,
+  /** What the last add said, or ''. */
+  message: '',
+  busy: false,
+  /** The photo looked at now (the Photos panel's large picture, the full view): the Map draws its direction. */
+  selected: '',
+});
+
+/** Pictures added before a new local cave had its shelf id, by path: held here and stored once it has one. */
+const pending = new Map<string, Blob>();
+/** Pictures found this session, by path. */
+const found = new Map<string, Blob>();
+
+async function findPicture(p: PhotoInfo): Promise<Blob | null> {
+  const mem = found.get(p.path) ?? pending.get(p.path);
+  if (mem) return mem;
+  if (!onServer() && shelf.currentId) {
+    try {
+      const got = await idbPages.get(shelf.currentId, p.path);
+      if (got) return got.blob;
+    } catch {
+      /* storage blocked: try the folder */
+    }
+  }
+  const home = currentHome();
+  if (isDesktop() && home?.kind === 'path') {
+    try {
+      return new Blob([await readPhotoNative(homeImagesPath(home), photoFileName(p.path))]);
+    } catch {
+      /* not in the folder */
+    }
+  }
+  const page = pages.photos.find((pg) => pg.path === p.path);
+  return page ? fetchPage(page) : null;
+}
+
+let seq = 0;
+
+/** Reads the photos again and finds (and checks) the pictures not found yet. */
+export async function refreshPhotos(): Promise<void> {
+  const mine = ++seq;
+  let list: PhotoInfo[] = [];
+  try {
+    list = engine.photoList();
+  } catch {
+    list = []; // the engine has not loaded yet
+  }
+  photos.list = list;
+  const settled = (id: string) => photos.status[id] === 'ok' || photos.status[id] === 'changed';
+  if (onServer() && list.some((p) => !settled(p.id) && !pages.photos.some((pg) => pg.path === p.path))) await refreshPages();
+  for (const p of list) {
+    if (settled(p.id)) continue;
+    photos.status[p.id] = 'loading';
+    const blob = await findPicture(p);
+    if (mine !== seq) return;
+    if (!blob) {
+      photos.status[p.id] = 'missing';
+      continue;
+    }
+    found.set(p.path, blob);
+    photos.status[p.id] = blob.size === p.size && (await sha256Hex(blob)) === p.sha ? 'ok' : 'changed';
+    photos.urls[p.id] ??= URL.createObjectURL(blob);
+  }
+}
+
+/** Forgets the pictures of the cave that was open. */
+function forget() {
+  for (const u of Object.values(photos.urls)) URL.revokeObjectURL(u);
+  photos.urls = {};
+  photos.status = {};
+  photos.list = [];
+  photos.message = '';
+  photos.selected = '';
+  found.clear();
+  pending.clear();
+}
+
+async function flushPending(key: string): Promise<void> {
+  if (!key || onServer() || !pending.size) return;
+  const todo = [...pending];
+  pending.clear();
+  for (const [path, blob] of todo) {
+    try {
+      await idbPages.put(key, path, blob, { sha: await sha256Hex(blob), type: blob.type });
+      found.set(path, blob);
+    } catch (e) {
+      photos.message = storageMessage(e);
+      pending.set(path, blob);
+    }
+  }
+}
+
+/**
+ * Follows the open cave: its photos are listed again after every change, and pictures added before a new local cave had
+ * its shelf id are kept under it once it has one. Call once, at start-up.
+ */
+export function startPhotos(): () => void {
+  let opened = -1;
+  return $effect.root(() => {
+    $effect(() => {
+      void cave.version;
+      const now = cave.opened;
+      untrack(() => {
+        if (now !== opened) {
+          forget();
+          opened = now;
+        }
+        void refreshPhotos();
+      });
+    });
+    $effect(() => {
+      const key = shelf.currentId;
+      untrack(() => void flushPending(key));
+    });
+  });
+}
+
+/** Keeps a picture where the open cave keeps its files. `kept` false when it is kept nowhere. */
+async function keepPicture(path: string, file: Blob, sha: string): Promise<{ kept: boolean; message: string }> {
+  found.set(path, file);
+  let kept = false;
+  let message = '';
+  if (onServer()) {
+    kept = !!(await putPage(path, file));
+    if (!kept) message = 'The photo could not be uploaded. Add it again to retry.';
+  } else if (!shelf.currentId) {
+    pending.set(path, file); // a cave just started: stored as soon as it has its shelf id
+    kept = true;
+  } else {
+    try {
+      const plan = planAdd(await idbPages.list(shelf.currentId), [{ path, size: file.size }]);
+      if (plan.accept.length) {
+        await idbPages.put(shelf.currentId, path, file, { sha, type: file.type });
+        kept = true;
+      } else message = plan.reason;
+    } catch (e) {
+      message = storageMessage(e);
+    }
+  }
+  const home = currentHome();
+  if (isDesktop() && home?.kind === 'path') {
+    try {
+      const name = photoFileName(path);
+      const at = await writePhotoNative(homeImagesPath(home), name, new Uint8Array(await file.arrayBuffer()));
+      kept = true;
+      if (at !== name) message = `A different file already had this photo’s name in the images folder, so it was written as ${at}.`;
+    } catch {
+      message ||= 'The photo could not be written to the cave’s images folder.';
+    }
+  }
+  return { kept, message };
+}
+
+/** Where new photos go: a station id (the Photos panel's picked station), or the label of the station stood at (the
+ *  phone), and the trip (the phone: the survey session's trip; '' for the trip that reached the station). */
+export interface PhotoTarget {
+  station: string;
+  label: string;
+  trip: string;
+}
+
+/**
+ * Adds photos to the open cave, each tied to `at`, each one undoable edit in `scope` (the panel it was added in).
+ * `aim`: the camera's heading and tilt when the shutter screen opened (the phone's camera button), else nothing measured.
+ * Gives back what to tell the person, or ''.
+ */
+export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, aim: { heading: number | null; tilt: number | null } = { heading: null, tilt: null }): Promise<{ ids: string[]; message: string }> {
+  const no = cannotAdd('photos');
+  if (no) return { ids: [], message: (photos.message = no) };
+  if (!at.station && !at.label.trim()) return { ids: [], message: (photos.message = 'Pick a station first: a photo is kept at a station.') };
+  const said: string[] = [];
+  const ids: string[] = [];
+  photos.busy = true;
+  try {
+    for (const f of files) {
+      const problem = photoProblem(f.name, f.size, f.type);
+      if (problem) {
+        said.push(problem);
+        continue;
+      }
+      const ext = photoExt(f.name, f.type)!;
+      const seconds = isClip(`x.${ext}`) ? await videoSeconds(f) : null;
+      const tooLong = isClip(`x.${ext}`) ? clipProblem(f.name, seconds) : '';
+      if (tooLong) {
+        said.push(tooLong); // over 30 s, or its length could not be read
+        continue;
+      }
+      const sha = await sha256Hex(f);
+      const r = engine.photoAdd(
+        { ext, sha, size: f.size, station: at.station, label: at.label, trip: at.trip, caption: '', heading: aim.heading, tilt: aim.tilt, taken_at: new Date(f.lastModified || Date.now()).toISOString(), seconds },
+        scope,
+      );
+      if (typeof r === 'string') {
+        said.push(r.replace(/^error: /, ''));
+        continue;
+      }
+      const kept = await keepPicture(r.path, f, sha);
+      if (!kept.kept) engine.undo(scope); // the picture is kept nowhere: the entry goes too
+      else ids.push(r.id);
+      if (kept.message) said.push(kept.message);
+    }
+  } finally {
+    photos.busy = false;
+    changed();
+  }
+  photos.message = said.join(' ');
+  await refreshPhotos(); // the sheet that opens next shows the new photo at once
+  return { ids, message: photos.message };
+}
+
+/**
+ * Retake: replaces the picture of photo `id` with `file` (same photo, station and caption), one undoable edit in `scope`.
+ * The picture it replaces stays in the package, so an undo brings it back. Gives back what to tell the person, or ''.
+ */
+export async function retakePhoto(id: string, file: File, scope: Scope, aim: { heading: number | null; tilt: number | null }): Promise<string> {
+  const problem = photoProblem(file.name, file.size, file.type);
+  if (problem) return problem;
+  const ext = photoExt(file.name, file.type)!;
+  const seconds = isClip(`x.${ext}`) ? await videoSeconds(file) : null;
+  const tooLong = isClip(`x.${ext}`) ? clipProblem(file.name, seconds) : '';
+  if (tooLong) return tooLong;
+  const sha = await sha256Hex(file);
+  const r = engine.photoRetake(id, { ext, sha, size: file.size, heading: aim.heading, tilt: aim.tilt, taken_at: new Date(file.lastModified || Date.now()).toISOString(), seconds }, scope);
+  if (typeof r === 'string') return r.replace(/^error: /, '');
+  const kept = await keepPicture(r.path, file, sha);
+  if (!kept.kept) engine.undo(scope);
+  const old = photos.urls[id];
+  if (old) URL.revokeObjectURL(old);
+  delete photos.urls[id];
+  delete photos.status[id]; // found afresh at its new path
+  changed();
+  await refreshPhotos();
+  return kept.message;
+}
