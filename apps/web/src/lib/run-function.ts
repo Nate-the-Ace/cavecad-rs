@@ -21,6 +21,10 @@ import { pending, stopWaiting, wait } from './pending.svelte';
 import { cancelPlacement } from './placing';
 import { planJoin } from './join-apply';
 import { frozenBySelection } from './freeze-apply';
+import { clipsAt, openClipWalls } from './clip-walls.svelte';
+
+/** The station picked now (the first one), or ''. */
+const pickedStation = (): string => (cave.pick.kind === 'station' ? cave.pick.id : (cave.picks.find((p) => p.kind === 'station')?.id ?? ''));
 
 type Options = Record<string, OptionValue>;
 
@@ -117,6 +121,7 @@ const RUN: Record<string, (o: Options) => string | void> = {
   'file.folder': () => say(caveFolder()),
   'file.surface': () => void (surface.dialog = true),
   'app.aliases': () => void (aliases.open = true),
+  'draw.clip-walls': (o) => (preset(o, []), openClipWalls(pickedStation())),
 };
 
 /**
@@ -128,6 +133,7 @@ const NEEDS: Record<string, { name: string; ask: string; ready: () => boolean }>
   'edit.join': { name: 'Join', ask: 'select the lines that meet end to end', ready: () => planJoin(selectedIds()).length > 0 },
   'edit.copy': { name: 'Copy', ask: 'select what to copy', ready: () => selectedIds().length > 0 },
   'edit.delete': { name: 'Delete', ask: 'select what to delete', ready: () => selectedIds().length > 0 },
+  'draw.clip-walls': { name: 'Walls from clips', ask: 'pick a station with clips', ready: () => clipsAt(pickedStation()).length > 0 },
 };
 
 /** How many things are selected now (lines and survey picks), for the waiting command's count. */

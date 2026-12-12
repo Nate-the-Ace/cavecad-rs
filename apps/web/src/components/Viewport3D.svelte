@@ -25,6 +25,8 @@
   import { photos } from '../lib/photos.svelte';
   import { lens, shownDirections } from '../lib/photo-directions.svelte';
   import { playingCloud, restingClouds } from '../lib/clip-clouds.svelte';
+  import { clipWalls, clipsAt, currentOptions, openClipWalls, shownGuides } from '../lib/clip-walls.svelte';
+  import type { MenuEntry } from '../lib/context-menu.svelte';
   import { snapEase, zoomKeep } from '../lib/depth-view';
   import { snap, clearPick, cycle, escapePick, pickBuiltUp, toggleSnap } from '../lib/snap.svelte';
   import SnapButton from './SnapButton.svelte';
@@ -489,6 +491,27 @@
       view.setClipClouds(on ? restingClouds(keep).flatMap((c) => { const at = shownAt(c.station, c.origin); return [{ id: c.id, at, points: c.points, colours: c.colours, faint: c.faint }]; }) : []);
     });
   });
+  // Walls from clips: the plan guides at the cut height over the station as the view shows it (the engine cuts them in
+  // the adjusted positions, so they move with the station when the view shows it unadjusted). Derived, never stored.
+  $effect(() => {
+    void scene;
+    void cave.version;
+    const station = clipWalls.station;
+    const ready = loaded;
+    const g = station && ready ? shownGuides() : null; // reads the options, the clips and the cave: a change redraws
+    untrack(() => {
+      if (!view || !ready) return;
+      const clip = station ? clipsAt(station).find((id) => photos.place[id]?.origin) : undefined;
+      const own = clip ? photos.place[clip]!.origin! : null;
+      if (!g || !own || !g.plan.length) return view.setClipGuides(null);
+      const at = shownAt(station, own);
+      const [dx, dy] = [at[0] - own[0], at[1] - own[1]];
+      view.setClipGuides({ lines: g.plan.map((l) => ({ points: l.points.map(([x, y]) => [x + dx, y + dy] as [number, number]), closed: l.closed })), z: at[2] + currentOptions().height, snap: g.snap });
+    });
+  });
+  /** "Walls from clips at A4…", where the station has clips with depth (none otherwise). */
+  const wallsItems = (station: string, label: string): MenuEntry[] => (clipsAt(station).length ? ['separator', { label: `Walls from clips at ${label}…`, run: () => void openClipWalls(station, label) }] : []);
+
   // the selected clip's phone path at rest (Map and 3D; the playing clip draws its own as it goes)
   $effect(() => {
     const sel = photos.selected;
@@ -826,7 +849,12 @@
       } else setPick('station', id);
       phone.objectSettings = true; // the phone has no right click: a long press shows the object's settings again
     };
-    v.onStationMenu = (x, y, id, label) => openContextMenu(x, y, stationItems(id, label));
+    v.onStationMenu = (x, y, id, label) => openContextMenu(x, y, [...stationItems(id, label), ...wallsItems(id, label)]);
+    v.onClipMenu = (x, y, id) => {
+      const station = photos.place[id]?.station ?? photos.list.find((p) => p.id === id)?.station ?? '';
+      const label = photos.list.find((p) => p.id === id)?.station_label ?? '';
+      if (station) openContextMenu(x, y, [{ heading: `Clip at ${label}` }, ...wallsItems(station, label).slice(1)]);
+    };
     v.onViewMenu = (x, y) => openContextMenu(x, y, viewItems('map', () => v.fit()));
     v.onEditText = (id, text, kind, x, y, size, angle) => openTextEdit(id, text, x, y, size, kind === 'text' ? 'Type the text' : kind === 'callout' ? 'Type the note' : 'Label', angle);
     v.copyLines = (cursor) => copyGhost('map', cursor)?.lines ?? null;

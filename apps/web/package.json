@@ -43,6 +43,7 @@
     "test:clip": "node --experimental-strip-types tests/clip.check.ts",
     "test:dash": "node --experimental-strip-types tests/dash.check.ts",
     "test:snap": "node --experimental-strip-types tests/snap.check.ts",
+    "test:clipwalls": "node --experimental-strip-types tests/clipwalls.check.ts",
     "test:account": "node --experimental-strip-types tests/account.check.ts",
     "test:roomcrypto": "node --experimental-strip-types tests/roomcrypto.check.ts",
     "test:roomclient": "node --experimental-strip-types tests/roomclient.check.ts",

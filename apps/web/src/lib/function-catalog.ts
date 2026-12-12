@@ -81,6 +81,7 @@ export function buildCatalog(src: CatalogSource): FunctionDef[] {
       { id: 'rock', label: 'Rock', hint: 'What the brush strews', kind: 'choice', choices: [{ value: 'blocks', label: 'Boulders' }, { value: 'debris', label: 'Rubble' }] },
       ...preset('brush-'),
     ]),
+    fn('draw.clip-walls', 'Walls from clips', 'Draw', 'Wall guides at the picked station from its clips with depth, in the Map, Profile and Cross Section, to snap to or to make into wall lines.', preset('clipWalls')),
   ];
 
   const edit: FunctionDef[] = [

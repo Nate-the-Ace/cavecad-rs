@@ -13,7 +13,8 @@ import { arrowAt, attachOf, resolveLeaders, withArrow, withoutArrow } from '../l
 import { acquireHover, chosen, clearPick, commit, overrideName, query, snap, snapping } from '../snap.svelte';
 import { drawAperture, drawSnap } from '../snap-draw';
 import { sceneThings } from '../snap-scene';
-import { cameraOf, planFrame, type SnapScene } from '../snap-types';
+import { cameraOf, planFrame, type SnapScene, type SnapThing } from '../snap-types';
+import { guideThings } from '../clip-walls';
 import { withAttach } from '../line-style-text';
 import { drawStampHalo, liveWords, stampEditSpot, drawStamp, drawStationMarker, hitsLabelNote, hitsStamp, isStampKind, leaderLook, placement, symbolDef, withLabelSpots } from '../symbols';
 import { placeSymbol } from '../symbol-placement';
@@ -60,6 +61,8 @@ export interface CameraState {
 }
 
 const FOV = 45;
+/** The colour of wall guides from clips (dashed; the approved mockup's guide colour). */
+const GUIDE_COLOUR = 0xd9480f;
 /** Default "home" view: straight down (plan), north up. Every cave opens here. */
 export const HOME_DIR: Dir = [0, 0, 1];
 
@@ -176,6 +179,8 @@ export class CaveView {
   onStationMenu: (x: number, y: number, id: string, label: string) => void = () => {};
   /** A finger held still on a line or a station (phone): which one. The phone shows its settings again. */
   onHold: (kind: 'line' | 'station', id: string) => void = () => {};
+  /** A right click on a clip's depth points (nothing drawn under the pointer): which clip. */
+  onClipMenu: (x: number, y: number, id: string) => void = () => {};
   /** A right click on empty space. */
   onViewMenu: (x: number, y: number) => void = () => {};
   /** Called when a right click (not a right drag, which pans) asks to end the running command. */
@@ -358,6 +363,7 @@ export class CaveView {
     this.scene.add(this.captureGroup);
     this.scene.add(this.clipGroup);
     this.scene.add(this.captureWallGroup);
+    this.scene.add(this.guideGroup);
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.9));
     this.scene.add(this.headlamp);
     this.controls = new OrbitControls(this.persp, canvas);
@@ -887,6 +893,7 @@ export class CaveView {
     for (const m of this.materials) m.resolution.set(this.width, this.height);
     for (const m of this.surfaceMaterials) m.resolution.set(this.width, this.height);
     for (const c of this.captureWallGroup.children) ((c as LineSegments2).material as LineMaterial).resolution.set(this.width, this.height);
+    for (const c of this.guideGroup.children) ((c as LineSegments2).material as LineMaterial).resolution.set(this.width, this.height);
     this.persp.aspect = this.width / this.height;
     this.persp.updateProjectionMatrix();
     this.setOrthoHeight(this.visibleHalfHeight());
@@ -1509,6 +1516,69 @@ export class CaveView {
     return g;
   }
 
+  /** Wall guides from clips (lib/clip-walls.svelte.ts): dashed, in the guide colour, drawn over everything. */
+  private guideGroup = new THREE.Group();
+  /** The guides as object snap sees them while their tab says to snap to them; empty otherwise. */
+  private guideSnap: SnapThing[] = [];
+
+  /**
+   * Shows the wall guides from clips: plan polylines (`[east, north]`, as the view draws the survey) at height `z`, or
+   * none. With `snap`, every pick in this view can land on them (nearest, end, middle, ...). Derived: never stored.
+   */
+  setClipGuides(g: { lines: { points: [number, number][]; closed: boolean }[]; z: number; snap: boolean } | null) {
+    for (const c of [...this.guideGroup.children]) {
+      this.guideGroup.remove(c);
+      (c as LineSegments2).geometry.dispose();
+      ((c as LineSegments2).material as LineMaterial).dispose();
+    }
+    this.guideSnap = [];
+    if (g) {
+      const segs: number[] = [];
+      for (const l of g.lines) {
+        const pts = l.closed ? [...l.points, l.points[0]] : l.points;
+        for (let i = 1; i < pts.length; i++) segs.push(pts[i - 1][0], pts[i - 1][1], g.z, pts[i][0], pts[i][1], g.z);
+      }
+      if (segs.length) {
+        const geo = new LineSegmentsGeometry();
+        geo.setPositions(segs);
+        const mat = new LineMaterial({ color: GUIDE_COLOUR, linewidth: 2, dashed: true, dashSize: 0.3, gapSize: 0.18, depthTest: false, depthWrite: false, transparent: true, opacity: 0.95 });
+        mat.resolution.set(this.width, this.height);
+        const line = new LineSegments2(geo, mat);
+        line.computeLineDistances();
+        line.name = 'guides';
+        line.renderOrder = 6;
+        line.frustumCulled = false;
+        this.guideGroup.add(line);
+      }
+      if (g.snap) this.guideSnap = guideThings(g.lines, planFrame(g.z));
+    }
+    this.requestRender();
+  }
+
+  /** The resting clip whose depth points are under the pointer (within a few pixels), or ''. */
+  private clipAt(x: number, y: number): string {
+    if (!this.showClipPoints) return '';
+    const v = new THREE.Vector3();
+    let best = '';
+    let bestD = 6;
+    for (const c of this.clipGroup.children) {
+      if (!c.name.startsWith('rest:')) continue;
+      const pos = (c as THREE.Points).geometry.getAttribute('position');
+      const step = Math.max(1, Math.floor(pos.count / 4000)); // a quick look: a cloud is thousands of points
+      for (let i = 0; i < pos.count; i += step) {
+        v.set(pos.getX(i) + c.position.x, pos.getY(i) + c.position.y, pos.getZ(i) + c.position.z);
+        const p = this.project([v.x, v.y, v.z]);
+        if (!p) continue;
+        const d = Math.hypot(p[0] - x, p[1] - y);
+        if (d < bestD) {
+          bestD = d;
+          best = c.name.slice(5);
+        }
+      }
+    }
+    return best;
+  }
+
   /** Map menu > Survey > Clip depth points. */
   setShowClipPoints(on: boolean) {
     this.showClipPoints = on;
@@ -1661,7 +1731,7 @@ export class CaveView {
     const lines = this.displayMapLines().filter((k) => k.id !== exclude && !isKindHidden(k.kind));
     return {
       camera: cameraOf(m.elements, this.width, this.height),
-      things: sceneThings(lines, this.data?.stations ?? [], { stamp: isStampKind }),
+      things: [...sceneThings(lines, this.data?.stations ?? [], { stamp: isStampKind }), ...this.guideSnap],
       plane: this.canDrawHere ? planFrame(this.controls.target.z) : null,
     };
   }
@@ -1793,7 +1863,9 @@ export class CaveView {
       return;
     }
     const st = this.pickStation(e.clientX, e.clientY);
+    const clip = st ? '' : this.clipAt(e.clientX - rect.left, e.clientY - rect.top);
     if (st) this.onStationMenu(e.clientX, e.clientY, st.id, st.label);
+    else if (clip) this.onClipMenu(e.clientX, e.clientY, clip);
     else this.onViewMenu(e.clientX, e.clientY);
   }
 
