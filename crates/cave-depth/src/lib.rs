@@ -7,6 +7,8 @@
 use miniz_oxide::deflate::compress_to_vec;
 use miniz_oxide::inflate::decompress_to_vec;
 use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
+use std::collections::VecDeque;
 
 /// The file's first bytes.
 pub const MAGIC: &[u8; 8] = b"CCDEPTH1";
@@ -154,12 +156,20 @@ fn write_frames<'a>(
     out
 }
 
-/// A read depth file: its header and its frames (kept compressed until asked for), in time order.
+/// How many decoded frames a [`DepthFile`] keeps, most recently asked for first (about 100 kB each at 256×192, so
+/// about 2.4 MB a clip): the Depth colour asks for the same frame on every screen refresh while a clip plays (depth
+/// comes 10 times a second, the screen 60), and measuring asks again for the frame on screen.
+pub const FRAMES_KEPT: usize = 24;
+
+/// A read depth file: its header and its frames (kept compressed until asked for), in time order. It keeps the last
+/// [`FRAMES_KEPT`] decoded frames, so asking again is cheap; nothing it keeps is ever written anywhere.
 #[derive(Clone, Debug)]
 pub struct DepthFile {
     /// The header.
     pub header: Header,
     frames: Vec<Frame>,
+    /// Decoded frames, least recently asked for first.
+    decoded: RefCell<VecDeque<(usize, Vec<u16>)>>,
 }
 
 #[derive(Clone, Debug)]
@@ -246,7 +256,11 @@ pub fn read(bytes: &[u8], clip_sha: Option<&str>) -> Result<DepthFile, DepthErro
         });
     }
     frames.sort_by(|a, b| a.t.total_cmp(&b.t));
-    Ok(DepthFile { header, frames })
+    Ok(DepthFile {
+        header,
+        frames,
+        decoded: RefCell::default(),
+    })
 }
 
 /// Whether point `index` survives thinning to about `keep` (0 to 1) of the points, decided by a seeded hash
@@ -329,8 +343,30 @@ impl DepthFile {
         )
     }
 
-    /// Frame `i`'s readings, millimetres row by row (0: no reading).
+    /// Frame `i`'s readings, millimetres row by row (0: no reading). The last [`FRAMES_KEPT`] asked for are kept
+    /// decoded; a damaged frame is never kept, so it is refused every time.
     pub fn frame(&self, i: usize) -> Result<Vec<u16>, DepthError> {
+        {
+            let mut d = self.decoded.borrow_mut();
+            if let Some(k) = d.iter().position(|(j, _)| *j == i)
+                && let Some(hit) = d.remove(k)
+            {
+                let out = hit.1.clone();
+                d.push_back(hit);
+                return Ok(out);
+            }
+        }
+        let mm = self.inflate(i)?;
+        let mut d = self.decoded.borrow_mut();
+        while d.len() >= FRAMES_KEPT {
+            d.pop_front();
+        }
+        d.push_back((i, mm.clone()));
+        Ok(mm)
+    }
+
+    /// Frame `i` decoded from its compressed bytes.
+    fn inflate(&self, i: usize) -> Result<Vec<u16>, DepthError> {
         let z = &self.frames.get(i).ok_or(DepthError::BadFrame)?.z;
         let raw = decompress_to_vec(z).map_err(|_| DepthError::BadFrame)?;
         let n = (self.header.width * self.header.height) as usize;
@@ -464,7 +500,7 @@ impl DepthFile {
             let Some(p) = self.frames[i].pose.filter(|_| self.frames[i].t <= upto) else {
                 continue;
             };
-            let mm = self.frame(i)?;
+            let mm = self.inflate(i)?; // not kept: a cloud reads every frame once and would push out the frames on screen
             for v in (0..h).step_by(stride.max(1)) {
                 for u in (0..w).step_by(stride.max(1)) {
                     let d = mm[v * w + u];
@@ -836,6 +872,54 @@ mod tests {
         assert!((n - 0.15).abs() < 0.01, "about 15 % kept (got {n})");
         assert_eq!(kept(42, 1.0).len(), 20_000, "in full when zoomed close");
         assert!(kept(42, 0.0).is_empty());
+    }
+
+    #[test]
+    fn decoded_frames_are_kept_a_bounded_few_and_read_the_same() {
+        let frames: Vec<(f64, Vec<u16>)> = (0..40u16)
+            .map(|i| (i as f64 * 0.1, wall(1000 + i * 10)))
+            .collect();
+        let f = read(&write(&header(Source::Lidar), &frames), None).unwrap();
+        let fresh = |i| f.inflate(i).unwrap();
+        assert_eq!(f.frame(3).unwrap(), fresh(3));
+        assert_eq!(f.frame(3).unwrap(), fresh(3), "asked again: the kept copy");
+        for i in 0..40 {
+            assert_eq!(f.frame(i).unwrap(), fresh(i));
+        }
+        let kept: Vec<usize> = f.decoded.borrow().iter().map(|e| e.0).collect();
+        assert_eq!(
+            kept,
+            (40 - FRAMES_KEPT..40).collect::<Vec<_>>(),
+            "the last few, bounded"
+        );
+        // asking for a kept frame makes it the most recent: it outlives the next new one
+        f.frame(40 - FRAMES_KEPT).unwrap();
+        f.frame(0).unwrap();
+        let kept: Vec<usize> = f.decoded.borrow().iter().map(|e| e.0).collect();
+        assert!(kept.contains(&(40 - FRAMES_KEPT)) && !kept.contains(&(41 - FRAMES_KEPT)));
+        assert_eq!(kept.len(), FRAMES_KEPT);
+        assert_eq!(f.frame(99), Err(DepthError::BadFrame), "no such frame");
+        // measuring reads the kept frame as it would a fresh one
+        let again = read(&write(&header(Source::Lidar), &frames), None).unwrap();
+        assert_eq!(
+            f.measure(0.0, (105.0, 360.0), Some((855.0, 360.0)))
+                .unwrap(),
+            again
+                .measure(0.0, (105.0, 360.0), Some((855.0, 360.0)))
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn a_damaged_frame_is_refused_every_time_and_never_kept() {
+        let mut b = write(&header(Source::Lidar), &[(0.0, wall(2000))]);
+        let n = b.len();
+        b[n - 20] ^= 0xff;
+        b[n - 10] ^= 0xff;
+        let f = read(&b, None).unwrap();
+        assert_eq!(f.frame(0), Err(DepthError::BadFrame));
+        assert_eq!(f.frame(0), Err(DepthError::BadFrame));
+        assert!(f.decoded.borrow().is_empty());
     }
 
     #[test]
