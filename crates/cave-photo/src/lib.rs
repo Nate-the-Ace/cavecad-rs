@@ -467,7 +467,8 @@ pub struct PhotoInfo {
     pub heading: Option<f64>,
     /// The heading shown: with the declination at its station.
     pub shown_heading: Option<f64>,
-    /// The declination added for the heading shown (`None`: none known; the heading is shown as measured).
+    /// The declination added for the heading shown: its trip's (`PhotoTrip`) when that trip has one, else the one at its
+    /// station (`None`: none known; the heading is shown as measured).
     pub declination: Option<f64>,
     /// The trip it was taken on, or `None`.
     pub trip: Option<String>,
@@ -563,7 +564,12 @@ impl<'a> Resolver<'a> {
                 .unwrap_or_default(),
             None => e.text(Field::PhotoStationLabel),
         };
-        let declination = station.and_then(|s| declination_at(self.doc, s));
+        // the trip it was taken on says first (its own declination); else the station's
+        let declination = e
+            .reference(Field::PhotoTrip)
+            .and_then(|t| self.doc.entity(t))
+            .and_then(|t| t.number(Field::TripDeclination))
+            .or_else(|| station.and_then(|s| declination_at(self.doc, s)));
         Some(PhotoInfo {
             id: photo.to_string(),
             path: e.text(Field::PhotoPath),
@@ -974,6 +980,51 @@ mod tests {
             (info.heading, info.shown_heading, info.tilt),
             (Some(358.0), Some(2.0), Some(-5.0))
         );
+        // Taken on a later trip with its own declination: that trip's, not the first leg's.
+        let (later, plain) = (Id::from_name("later-trip"), Id::from_name("plain-trip"));
+        go!(
+            doc,
+            vec![
+                Action::Create {
+                    id: later,
+                    kind: Kind::Trip
+                },
+                Action::Set {
+                    id: later,
+                    field: Field::TripDeclination,
+                    value: Value::Number(Some(-3.0))
+                },
+                Action::Create {
+                    id: plain,
+                    kind: Kind::Trip
+                },
+            ]
+        );
+        for (name, trip, shown, dec) in [
+            ("photo-later", later, 355.0, -3.0),
+            ("photo-plain", plain, 2.0, 4.0),
+        ] {
+            let q = Id::from_name(name);
+            go!(
+                doc,
+                add(
+                    &doc,
+                    q,
+                    &NewPhoto {
+                        heading: Some(358.0),
+                        trip: Some(trip),
+                        ..at(Some(a2), "")
+                    }
+                )
+                .unwrap()
+            );
+            let info = Resolver::new(&doc).info(q).unwrap();
+            assert_eq!(
+                (info.shown_heading, info.declination),
+                (Some(shown), Some(dec)),
+                "{name}"
+            );
+        }
     }
 
     #[test]
