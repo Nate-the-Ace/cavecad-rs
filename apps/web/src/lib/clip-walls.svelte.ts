@@ -151,7 +151,9 @@ export function makeWallLines(): string {
   const station = clipWalls.station;
   if (!station) return '';
   const o = currentOptions();
-  const lines = wallLinesFrom(shownGuides());
+  // every view's guides at the tab's station, the Section's too even when the Cross Section shows another station: the
+  // section door takes the station and the guides are in that station's own section frame
+  const lines = wallLinesFrom(guidesFor(currentWalls(), o, cave.run));
   const made = { map: o.plan ? 0 : null, profile: o.profile ? 0 : null, section: o.section ? 0 : null } as { map: number | null; profile: number | null; section: number | null };
   const errors: string[] = [];
   const count = (r: string, view: 'map' | 'profile' | 'section') => {
@@ -161,7 +163,7 @@ export function makeWallLines(): string {
   engine.editGroup(() => {
     for (const l of lines.map) count(engine.addMapLine('wall', l.points, null, l.closed, true), 'map');
     if (cave.run) for (const l of lines.profile) count(engine.addSketch(cave.run, 'wall', l.points, null, l.closed, true), 'profile');
-    if (cave.station === station) for (const l of lines.section) count(engine.addSectionSketch(station, 'wall', l.points, null, l.closed, true), 'section');
+    for (const l of lines.section) count(engine.addSectionSketch(station, 'wall', l.points, null, l.closed, true), 'section');
   });
   if (errors.length) engine.log('error', 'map', `Some wall lines could not be made: ${errors[0]}`);
   const said = madeLine(made, clipWalls.label);

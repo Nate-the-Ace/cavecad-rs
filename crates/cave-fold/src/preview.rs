@@ -578,7 +578,11 @@ pub fn preview(yours: &Document, theirs: &Document, ties: &[Tie], prefix: Option
             });
         }
     }
-    for w in label_only(theirs, theirs) {
+    // old CaveCAD Capture shots (retired, carried) are never shown: rebound silently by `bring_in_actions`
+    for w in label_only(theirs, theirs)
+        .into_iter()
+        .filter(|w| w.kind != Kind::LidarShot)
+    {
         clashes.push(Clash::LabelOnly {
             entity: w.entity,
             label: w.label,

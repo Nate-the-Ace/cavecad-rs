@@ -270,12 +270,33 @@ fn the_preview_lists_every_kind_of_clash() {
     yours.caver("Ana Ruiz");
     theirs.caver("Ana Ruiz");
     let photo = theirs.photo_label_only("A5");
+    // an old CaveCAD Capture shot waiting on a typed label: carried, never shown
+    let shot = Id::from_name("lidar-shot|shot-preview");
+    theirs.edit(vec![
+        create(shot, Kind::LidarShot),
+        set(shot, Field::LidarShotId, text("shot-preview")),
+        set(shot, Field::LidarStationLabel, text("A8")),
+    ]);
     let tt = theirs.trip("more");
     theirs.leg("A11", "Entrance", 3.0, 0.0, tt);
     let ty = yours.trip("more");
     yours.leg("A11", "Entrance", 3.0, 90.0, ty);
     let ties = vec![tie(&yours, &theirs, "A1", "A1")];
     let p = preview(&yours.doc, &theirs.doc, &ties, None);
+    assert!(
+        !p.clashes
+            .iter()
+            .any(|c| matches!(c, Clash::LabelOnly { entity, .. } if *entity == shot)),
+        "an old Capture shot is not listed"
+    );
+    assert_eq!(
+        p.clashes
+            .iter()
+            .filter(|c| matches!(c, Clash::LabelOnly { .. }))
+            .count(),
+        1,
+        "only the photo waits on a label"
+    );
     let a5 = find(&theirs.doc, "A5").unwrap();
     assert!(
         p.clashes
