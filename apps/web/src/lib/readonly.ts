@@ -111,6 +111,17 @@ export const WRITES: readonly string[] = [
   'setNoteTitle',
   'setNoteText',
   'noteRemove',
+  'tripAddMember',
+  'tripRemoveMember',
+  'tripSetRole',
+  'caverRename',
+  'setCaverNote',
+  'caverMerge',
+  'tripSetPrefix',
+  'tripSetStart',
+  'photoSetBy',
+  'noteSetBy',
+  'noteSetByName',
 ];
 
 /** Engine calls that only look. (`syncLoad` and `syncApply` are here on purpose: they are how a cave's edits
@@ -288,6 +299,14 @@ export const READS: readonly string[] = [
   'clipPoseTrack',
   'stationNeighbours',
   'passageBearing',
+  // a trip's team, the Cavers list and the prefix check only read the cave
+  'tripTeam',
+  'caverList',
+  'tripPrefixClashes',
+  'tripNextPrefix',
+  'photoByList',
+  'tripPhotographer',
+  'noteByList',
 ];
 
 /** Whether the engine refuses writes, and what it says. The account locks it (`setAccountLock`) while the

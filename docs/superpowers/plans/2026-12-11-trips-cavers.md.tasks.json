@@ -47,7 +47,7 @@
     {
       "id": 5,
       "subject": "Task 6: Engine bindings, cavers scope, Notebook prefix",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         2,
         4

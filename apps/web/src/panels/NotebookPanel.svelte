@@ -74,10 +74,11 @@
       if (key === fromKey) return;
       fromKey = key;
       // A new trip picked up from an open end starts there; a page with nothing on it otherwise starts at A1.
-      const hint = cave.tripFrom;
-      from = last?.label ?? (hint && page ? hint : page ? 'A1' : '');
+      // the trip's own start station (TripStartStation, set on the trip sheet or by a planned trip) when nothing was picked
+      const hint = cave.tripFrom || page?.start_label || '';
+      from = last?.label ?? (hint && page ? hint : page ? (page.prefix ? `${page.prefix}1` : 'A1') : '');
       toTyped = false;
-      if (!last && hint && page) cave.tripFrom = ''; // used once
+      if (!last && cave.tripFrom && page) cave.tripFrom = ''; // used once
     });
   });
   $effect(() => {
@@ -88,7 +89,7 @@
       if (toTyped || !ready) return; // the engine may not be loaded yet
       const taken = new Set(engine.scanViewStations('map', false).map((s) => s.label));
       for (const r of page?.rows ?? []) taken.add(r.label);
-      to = suggestNext(f, taken);
+      to = suggestNext(f, taken, page?.prefix ?? '');
     });
   });
 
