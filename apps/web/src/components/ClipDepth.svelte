@@ -214,7 +214,7 @@
 <style>
   .dp { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .dp.live { pointer-events: auto; cursor: crosshair; }
-  .scale { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; justify-content: space-between; height: 40%; padding: 4px 4px 4px 14px; font-size: 11px; color: #fff; background: linear-gradient(#fde725, #35b779, #31688e, #440154) left / 8px 100% no-repeat; text-shadow: 0 1px 2px #000; }
+  .scale { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; justify-content: space-between; height: 40%; padding: 4px 4px 4px 14px; font-size: 11px; color: #fff; background: linear-gradient(#fde725, #35b779, #31688e, #440154) left / 8px 100% no-repeat; text-shadow: 0 1px 2px #000; }
   .sw { position: absolute; right: 100px; bottom: 44px; z-index: 2; display: flex; gap: 6px; }
   .sw button { min-height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.6); background: rgba(0, 0, 0, 0.45); color: #fff; font: inherit; font-size: 12px; cursor: pointer; }
   .sw button.on { background: #2563eb; border-color: #2563eb; }
