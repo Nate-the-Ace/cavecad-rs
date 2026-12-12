@@ -587,6 +587,7 @@ dependencies = [
  "cave-style",
  "cave-survey",
  "cave-symbols",
+ "cave-team",
  "cave-th2",
  "cave-voice",
  "js-sys",

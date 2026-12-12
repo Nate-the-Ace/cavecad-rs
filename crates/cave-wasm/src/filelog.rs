@@ -289,6 +289,30 @@ pub(crate) fn cave_id() -> String {
     })
 }
 
+/// The names of everyone who has edited the open cave: the file's people table, and whoever is editing now (written
+/// into the table only when the cave is saved). Only empty names are left out: a guest still called by the device
+/// ("Laptop", "Phone") is listed like anyone else (Nathan, 2026-12-11).
+pub(crate) fn editor_names() -> Vec<String> {
+    let pick = |name: &str, guest: &str| {
+        if name.trim().is_empty() {
+            guest.to_string()
+        } else {
+            name.to_string()
+        }
+    };
+    LOG.with(|l| {
+        let l = l.borrow();
+        let mut out: Vec<String> = block_on(l.store.users())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|u| pick(&u.name, &u.guest_name))
+            .collect();
+        out.push(pick(&l.identity.name, &l.identity.guest_name));
+        out.retain(|n| !n.trim().is_empty());
+        out
+    })
+}
+
 /// Brings another copy of the same cave (a stored file's tables, written by another tab or an earlier session) into this
 /// one: its transactions, people and ops are added to the log, and the ops this copy did not have are applied to the
 /// open document. Ops commute, so nothing either copy did is lost. Returns how many ops were new.

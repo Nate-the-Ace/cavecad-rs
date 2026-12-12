@@ -22,6 +22,7 @@ mod photos;
 mod sheets;
 mod snap;
 mod survey;
+mod team;
 mod voice;
 mod x1fw;
 
@@ -4559,6 +4560,82 @@ mod handoff_tests {
             .find(|i| i["kind"] == "duplicateLabel" && i["label"] == "T99")
             .expect("T99 is reported");
         assert_eq!(t99["stations"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn three_teams_with_cavers_and_a_merge_synced_in_every_order_give_one_cave() {
+        use crate::team::{caver_list, caver_merge, trip_add_member, trip_set_role, trip_team};
+        open_demo(&demo());
+        let trips: serde_json::Value = serde_json::from_str(&notebook_trips()).unwrap();
+        let t1 = trips[0]["id"].as_str().unwrap().to_string();
+        let t2 = notebook_new_trip("Trip 2");
+        assert_eq!(trip_add_member(&t1, "Ana Ruis", "notebook"), "ok");
+        assert_eq!(trip_add_member(&t2, "Ana Ruiz", "notebook"), "ok");
+        let id_of = |name: &str| cave_team::caver_id(name).unwrap().to_string();
+        let (typo, ana, ben) = (id_of("Ana Ruis"), id_of("Ana Ruiz"), id_of("Ben Ott"));
+        let base = file_image("cave-1", "Pitfall", "test", 1_700_000_000_000.0);
+        let on = |actor: u64, at: f64, work: &dyn Fn()| {
+            assert!(sync_load_image(&base).contains("true"));
+            on_device(actor);
+            work();
+            file_image("cave-1", "Pitfall", "test", at)
+        };
+        // the desktop merges the misspelt name into Ana
+        let desktop = on(2, 1_700_000_000_001.0, &|| {
+            assert_eq!(caver_merge(&typo, &ana, "cavers"), "ok");
+        });
+        // Team A, offline, puts the misspelt name on trip 2 as the book, and Ben
+        let team_a = on(3, 1_700_000_000_002.0, &|| {
+            assert_eq!(trip_add_member(&t2, "Ana Ruis", "notebook"), "ok");
+            assert_eq!(trip_set_role(&t2, &typo, "book", "notebook"), "ok");
+            assert_eq!(trip_add_member(&t2, "Ben Ott", "notebook"), "ok");
+        });
+        // Team B, offline, types Ana and Ben on trip 1
+        let team_b = on(4, 1_700_000_000_003.0, &|| {
+            assert_eq!(trip_add_member(&t1, "ana ruiz", "notebook"), "ok");
+            assert_eq!(trip_add_member(&t1, "ben ott", "notebook"), "ok");
+        });
+        let files = [&desktop, &team_a, &team_b];
+        let orders = [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ];
+        let mut caves = Vec::new();
+        for order in orders {
+            assert!(sync_load_image(files[order[0]]).contains("true"));
+            for &i in &order[1..] {
+                assert!(merge_image(files[i]).starts_with("ok:"), "{order:?}");
+            }
+            caves.push(norm(&sync_snapshot()));
+            // whatever the order, one Ana (two trips) and one Ben (two trips); the misspelt name is not listed
+            let rows: Vec<serde_json::Value> = serde_json::from_str(&caver_list()).unwrap();
+            let cavers: Vec<(String, u64)> = rows
+                .iter()
+                .filter(|r| r["id"].is_string())
+                .map(|r| {
+                    (
+                        r["id"].as_str().unwrap().to_string(),
+                        r["trips"].as_u64().unwrap(),
+                    )
+                })
+                .collect();
+            assert_eq!(cavers, [(ana.clone(), 2), (ben.clone(), 2)], "{order:?}");
+            let team2: Vec<serde_json::Value> = serde_json::from_str(&trip_team(&t2)).unwrap();
+            let anas: Vec<&serde_json::Value> = team2
+                .iter()
+                .filter(|m| m["caver"] == ana.as_str())
+                .collect();
+            assert_eq!(anas.len(), 1, "one place for Ana on trip 2: {order:?}");
+            assert_eq!(anas[0]["role"], "book", "{order:?}");
+        }
+        assert!(
+            caves.windows(2).all(|w| w[0] == w[1]),
+            "every order gives the same cave"
+        );
     }
 
     #[test]

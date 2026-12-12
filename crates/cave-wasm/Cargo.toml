@@ -26,6 +26,7 @@ cave-draw = { path = "../cave-draw" }
 cave-notebook = { path = "../cave-notebook" }
 cave-instrument = { path = "../cave-instrument" }
 cave-session = { path = "../cave-session" }
+cave-team = { path = "../cave-team" }
 cave-sketch = { path = "../cave-sketch" }
 cave-snap = { path = "../cave-snap" }
 cave-scans = { path = "../cave-scans" }

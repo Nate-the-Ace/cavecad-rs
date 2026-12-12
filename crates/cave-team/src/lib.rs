@@ -915,6 +915,30 @@ pub fn set_note_by(
     Ok(actions)
 }
 
+/// Says `notes` were recorded by the caver called `name` (the person using the phone), making that caver when the cave
+/// has none of that name (a name merged into another caver lands on it). Only the notes that differ are written.
+pub fn set_note_by_name(
+    doc: &Document,
+    notes: &[Id],
+    name: &str,
+) -> Result<Vec<Action>, TeamError> {
+    let (caver, mut actions) = ensure_caver(doc, name)?;
+    for &note in notes {
+        let e = doc
+            .entity(note)
+            .filter(|e| e.kind() == Kind::VoiceNote)
+            .ok_or(TeamError::NoSuchNote)?;
+        if e.reference(Field::NoteBy) != Some(caver) {
+            actions.push(Action::Set {
+                id: note,
+                field: Field::NoteBy,
+                value: Value::Ref(Some(caver)),
+            });
+        }
+    }
+    Ok(actions)
+}
+
 /// The trip's members tagged `photographer`, by name.
 pub fn photographers(doc: &Document, trip: Id) -> Vec<Member> {
     team(doc, trip)
@@ -1320,6 +1344,18 @@ mod tests {
             "nothing to write"
         );
         assert_eq!(set_note_by(&d, &[t], Some(ana)), Err(TeamError::NoSuchNote));
+        let note2 = Id::from_name("test-note-2");
+        create(&mut d, note2, Kind::VoiceNote);
+        run(&mut d, |d| set_note_by_name(d, &[note2], "Dana Lee"));
+        assert_eq!(
+            note_by(&d, note2),
+            caver_id("Dana Lee"),
+            "the person on the phone becomes a caver"
+        );
+        assert_eq!(
+            set_note_by_name(&d, &[note2], " "),
+            Err(TeamError::EmptyName)
+        );
         run(&mut d, |d| merge(d, typo, ana));
         assert_eq!(d.entity(note).unwrap().reference(Field::NoteBy), Some(ana));
         assert_eq!(note_by(&d, note), Some(ana));

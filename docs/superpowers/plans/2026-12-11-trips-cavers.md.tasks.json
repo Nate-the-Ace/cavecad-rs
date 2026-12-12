@@ -38,7 +38,7 @@
     {
       "id": 4,
       "subject": "Task 5: Team and caver doors in cave-wasm",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         1
       ],
