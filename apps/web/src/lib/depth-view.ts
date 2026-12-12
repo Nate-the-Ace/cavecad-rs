@@ -39,18 +39,43 @@ export function viridis(k: number): [number, number, number] {
   return [0, 1, 2].map((c) => Math.round(STOPS[i][c] + (STOPS[i + 1][c] - STOPS[i][c]) * f)) as [number, number, number];
 }
 
+/** Steps in the colour table: finer than a viridis stop's 8 bits of change, so the table matches `viridis` within 2. */
+const TABLE_STEPS = 1024;
+let table: Uint8Array | null = null;
+/** viridis from near (0) to far (TABLE_STEPS - 1), rgb, worked out once. */
+function colourTable(): Uint8Array {
+  if (table) return table;
+  table = new Uint8Array(TABLE_STEPS * 3);
+  for (let i = 0; i < TABLE_STEPS; i++) table.set(viridis(1 - i / (TABLE_STEPS - 1)), i * 3);
+  return table;
+}
+
 /** A depth frame (millimetres, 0 = none) as RGBA: near yellow, far purple, holes see-through; `alpha` for the rest. The
- *  default is a see-through tint (about 43 %): the picture shows through it, as Nathan chose. */
-export function depthImage(mm: Uint16Array, w: number, h: number, alpha = 110): Uint8ClampedArray<ArrayBuffer> {
-  const out = new Uint8ClampedArray(w * h * 4);
-  for (let i = 0; i < w * h; i++) {
+ *  default is a see-through tint (about 43 %): the picture shows through it, as Nathan chose. Coloured through a table,
+ *  into `out` when given (reused while a clip plays): nothing is made per pixel, since on a phone that made the player
+ *  stutter and drift. */
+export function depthImage(mm: Uint16Array, w: number, h: number, alpha = 110, out?: Uint8ClampedArray<ArrayBuffer>): Uint8ClampedArray<ArrayBuffer> {
+  const n = w * h;
+  const img = out && out.length === n * 4 ? out : new Uint8ClampedArray(n * 4);
+  const lut = colourTable();
+  const near = DEPTH_NEAR * 1000;
+  const span = (DEPTH_FAR - DEPTH_NEAR) * 1000;
+  const top = TABLE_STEPS - 1;
+  for (let i = 0, o = 0; i < n; i++, o += 4) {
     const d = mm[i];
-    if (!d) continue;
-    const m = d / 1000;
-    const [r, g, b] = viridis(1 - (Math.min(DEPTH_FAR, Math.max(DEPTH_NEAR, m)) - DEPTH_NEAR) / (DEPTH_FAR - DEPTH_NEAR));
-    out.set([r, g, b, alpha], i * 4);
+    if (!d) {
+      img[o + 3] = 0;
+      continue;
+    }
+    let k = ((d - near) / span) * top;
+    k = k < 0 ? 0 : k > top ? top : k;
+    const t = (k + 0.5) | 0;
+    img[o] = lut[t * 3];
+    img[o + 1] = lut[t * 3 + 1];
+    img[o + 2] = lut[t * 3 + 2];
+    img[o + 3] = alpha;
   }
-  return out;
+  return img;
 }
 
 /** The scale's labels: near, middle (3 m) and far, in the chosen units. */

@@ -293,6 +293,7 @@ export const READS: readonly string[] = [
   'depthDrop',
   'measureList',
   'clipPlace',
+  'depthFrameIndex',
   'clipCloud',
   'clipCloudFaint',
   'clipSnap',

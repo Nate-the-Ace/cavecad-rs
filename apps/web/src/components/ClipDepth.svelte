@@ -29,6 +29,9 @@
   let message = $state('');
   let canvas: HTMLCanvasElement;
   let frame = 0;
+  /** The depth frame the tint was last built from (-1: none yet), and the reused pixels it was built into. */
+  let tintFrame = -1;
+  let tint: ImageData | null = null;
   const scratch = typeof document !== 'undefined' ? document.createElement('canvas') : null;
 
   /** The video's picture area on screen (object-fit: contain) and its pixel size. */
@@ -45,19 +48,35 @@
     if (!canvas || !video) return;
     const b = box();
     if (!b) return;
-    canvas.width = Math.round(b.w);
-    canvas.height = Math.round(b.h);
+    // resize only when the box changed: setting a canvas's size every frame reallocates it
+    const cw = Math.round(b.w);
+    const ch = Math.round(b.h);
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
     const g = canvas.getContext('2d');
     if (!g) return;
     g.clearRect(0, 0, canvas.width, canvas.height);
     if (colour && scratch) {
-      const mm = engine.depthFrame(photo, video.currentTime);
-      if (mm.length === info.width * info.height) {
-        scratch.width = info.width;
-        scratch.height = info.height;
+      // the tint is rebuilt only when the depth frame changes (about 10 times a second), into a reused buffer; between
+      // changes the same tint is drawn again
+      const at = engine.depthFrameIndex(photo, video.currentTime);
+      if (at !== tintFrame) {
+        const mm = engine.depthFrame(photo, video.currentTime);
         const sg = scratch.getContext('2d');
-        if (sg) {
-          sg.putImageData(new ImageData(depthImage(mm, info.width, info.height), info.width, info.height), 0, 0);
+        if (mm.length === info.width * info.height && sg) {
+          if (scratch.width !== info.width || scratch.height !== info.height) {
+            scratch.width = info.width;
+            scratch.height = info.height;
+          }
+          tint ??= new ImageData(info.width, info.height);
+          depthImage(mm, info.width, info.height, 110, tint.data);
+          sg.putImageData(tint, 0, 0);
+          tintFrame = at;
+        } else tintFrame = -1;
+      }
+      if (tintFrame >= 0) {
           g.imageSmoothingEnabled = true;
           // the depth is the sensor's way up and may cover more than the clip (a 16:9 clip is the middle of a 4:3
           // depth image): take the part under the clip, then turn it as the clip is shown (crates/cave-depth does the same
@@ -72,7 +91,6 @@
           g.rotate((info.rotation * Math.PI) / 180);
           g.drawImage(scratch, (info.width - sw) / 2, (info.height - sh) / 2, sw, sh, -dw / 2, -dh / 2, dw, dh);
           g.restore();
-        }
       }
     }
     // the picks and their labels

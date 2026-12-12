@@ -25,8 +25,13 @@
     const head = trueHeading(a.heading, declination);
     onaim?.(head, a.tilt);
     const r = video.getBoundingClientRect();
-    canvas.width = Math.max(1, Math.round(r.width));
-    canvas.height = Math.max(1, Math.round(r.height));
+    // resize only when the box changed: setting a canvas's size every frame reallocates it
+    const cw = Math.max(1, Math.round(r.width));
+    const ch = Math.max(1, Math.round(r.height));
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
     const g = canvas.getContext('2d');
     if (!g) return;
     g.clearRect(0, 0, canvas.width, canvas.height);

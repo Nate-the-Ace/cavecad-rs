@@ -77,4 +77,26 @@ ok(cameraAim(null, -80) === null && cameraAim(null, null) === null, 'a camera at
 ok(JSON.stringify(cameraAim(0, null)) === '{"heading":0,"tilt":0}' && JSON.stringify(cameraAim(135, -20)) === '{"heading":135,"tilt":-20}', 'a known heading (north included) is kept, an unknown tilt is level');
 
 if (bad) process.exit(1);
+
+// The tint is drawn every time the depth frame changes while a clip plays: it is coloured through a table into a
+// reused buffer (no objects made per pixel; on a phone those made the player stutter and drift), the same colours.
+{
+  const n = 4000;
+  const mm = new Uint16Array(n);
+  for (let i = 0; i < n; i++) mm[i] = i % 37 === 0 ? 0 : 300 + i * 7;
+  const reused = new Uint8ClampedArray(n * 4);
+  const fast = depthImage(mm, n, 1, 110, reused);
+  ok(fast === reused, 'the tint is drawn into the buffer it is given');
+  let worst = 0;
+  for (let i = 0; i < n; i++) {
+    const d = mm[i];
+    if (!d) { ok(fast[i * 4 + 3] === 0, 'no reading: see-through'); continue; }
+    const m = Math.min(DEPTH_FAR, Math.max(DEPTH_NEAR, d / 1000));
+    const want = viridis(1 - (m - DEPTH_NEAR) / (DEPTH_FAR - DEPTH_NEAR));
+    for (let c = 0; c < 3; c++) worst = Math.max(worst, Math.abs(fast[i * 4 + c] - want[c]));
+  }
+  ok(worst <= 2, `table colours match viridis within 2 (worst ${worst})`);
+  const again = depthImage(new Uint16Array([0, 0, 0, 0]), 4, 1, 110, new Uint8ClampedArray(16).fill(255));
+  ok(again[3] === 0 && again[15] === 0, 'a reused buffer is cleared where there is no reading');
+}
 console.log('depthview ok');

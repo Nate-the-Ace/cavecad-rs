@@ -39,6 +39,13 @@ pub fn depth_frame(key: &str, t: f64) -> Vec<u16> {
     })
 }
 
+/// Which frame (0-based) is nearest `t` seconds, or -1 when there is none: the Depth colour redraws its tint only
+/// when this changes (about 10 times a second), not on every animation frame.
+#[wasm_bindgen]
+pub fn depth_frame_index(key: &str, t: f64) -> i32 {
+    FILES.with(|m| m.borrow().get(key).and_then(|f| f.frame_at(t)).map_or(-1, |i| i as i32))
+}
+
 /// Measures at `t` seconds: the pick (`ax`, `ay`) and, unless `bx` is not a number, a second pick. JSON `Measure`
 /// (see `cave_depth::Measure`) or `null` (no reading there, or no depth loaded).
 #[wasm_bindgen]
