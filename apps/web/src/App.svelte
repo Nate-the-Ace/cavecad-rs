@@ -45,6 +45,7 @@
   import MovedPage from './components/MovedPage.svelte';
   import { isOldJoinUrl, isOldLiveLink } from './lib/moved-link';
   import { listenForLinks } from './lib/desktop';
+  import ClipSyncSelfTest from './components/ClipSyncSelfTest.svelte';
   import { syncDrawing } from './lib/drawing';
   import { autosaveSoon, flush, loadShelf, setShelfViewer, shelf } from './lib/shelf.svelte';
   import { checkRemembered, startLocalScans } from './lib/scans.svelte';
@@ -131,6 +132,8 @@
   let host = $state<HTMLDivElement | null>(null);
   /** Opened from an old live, class or join link: say where those went (MovedPage.svelte). */
   let moved = $state(isOldLiveLink(location.search));
+  /** The clip playback self-test, started by the link cavecad://selftest/clip-sync (lib/selftest-clip.ts). */
+  let selfTest = $state(false);
 
   // The drawing's scale (and who changed it) is read again whenever the cave changes or another opens.
   let engineReady = $state(false);
@@ -239,6 +242,10 @@
     installDiagnostics();
     const stopHwKeys = listenForHardwareKeys(); // the phone's action keys (PTT, SOS, Yellow, Camera, Focus) run the survey
     listenForLinks((url) => {
+      if (url.startsWith('cavecad://selftest/clip-sync')) {
+        selfTest = true;
+        return;
+      }
       void handleAuthLink(url).then((signIn) => { if (!signIn && isOldJoinUrl(url)) moved = true; });
     }); // in the desktop app, a link that opened it
     void checkRemembered(); // the folder of scans read last time is offered again
@@ -460,6 +467,7 @@
 {/if}
 <RepairBench />
 {#if whatsNew}<WhatsNew changes={whatsNew} onclose={() => (whatsNew = null)} />{/if}
+{#if selfTest}<ClipSyncSelfTest onclose={() => (selfTest = false)} />{/if}
 <AccountGate />
 <RequestInvite />
 <Landing />
