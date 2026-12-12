@@ -334,7 +334,7 @@ pub(crate) fn merge_report(doc: &mut Document, image: &str) -> Result<(u64, Vec<
     if our_id.is_none() || our_id != their_id {
         return Err(NOT_THIS_CAVE.into());
     }
-    add_their_log(doc, &theirs)
+    add_their_log(doc, &their_log(&theirs, None)?)
 }
 
 /// What `bring_in` answers for a copy of this very cave.
@@ -368,7 +368,7 @@ pub(crate) fn bring_in_log(
     if !their_id.is_empty() && their_id == cave_id() {
         return Err(SAME_CAVE.into());
     }
-    add_their_log(doc, &as_brought_in(theirs, &their_id)?)
+    add_their_log(doc, &their_log(theirs, Some(&their_id))?)
 }
 
 /// The actor every cave builder stamped a new cave's first ops with before 2026-12-12 (`new_cave`, imports, the demo
@@ -387,41 +387,63 @@ fn stand_in_actor(their_id: &str) -> u64 {
     if a == STARTER_ACTOR { 3 } else { a }
 }
 
-/// Another cave's log as it comes into this one: its [`STARTER_ACTOR`] ops, transactions and actor rows moved to the
-/// cave's own stand-in actor (each op re-hashed), so they never clash with this cave's starter stamps. Everything else,
-/// rows this version cannot read included, is carried as it is.
-fn as_brought_in(theirs: &MemoryOpStore, their_id: &str) -> Result<MemoryOpStore, String> {
+/// Another copy's log, read for adding to this one: its transactions with their rows, its people and its actors.
+struct TheirLog {
+    batches: Vec<TxnBatch>,
+    users: Vec<UserRow>,
+    actors: Vec<ActorRow>,
+    /// Whether any row's hash does not match its content (this log refuses it into quarantine, as anywhere).
+    damaged: bool,
+}
+
+/// Reads `theirs` for adding to this cave. For a bring-in (`brought_in`: their cave id) its [`STARTER_ACTOR`] ops,
+/// transactions and actor rows move to the cave's own stand-in actor (each op re-hashed), so they never clash with this
+/// cave's starter stamps. Everything else is carried as it is: rows this version cannot read, and damaged rows (left
+/// with their stamp and hash, for this log to quarantine).
+fn their_log(theirs: &MemoryOpStore, brought_in: Option<&str>) -> Result<TheirLog, String> {
+    use std::collections::BTreeMap;
     let fail = |e: cave_oplog::OplogError| e.to_string();
-    let to = stand_in_actor(their_id);
-    let swap = |a: u64| if a == STARTER_ACTOR { to } else { a };
-    let out = MemoryOpStore::new();
-    let ctx = AppendCtx::default();
-    let mut by: std::collections::BTreeMap<(u64, u64), Vec<cave_oplog::OpRow>> = Default::default();
+    let to = brought_in.map(stand_in_actor);
+    let swap = |a: u64| match to {
+        Some(to) if a == STARTER_ACTOR => to,
+        _ => a,
+    };
+    let mut damaged = false;
+    let mut by: BTreeMap<(u64, u64), Vec<cave_oplog::OpRow>> = BTreeMap::new();
     for (_, mut r) in block_on(theirs.read_ops(0)).map_err(fail)? {
-        // a damaged row keeps its stamp and hash, so it is refused here as it would be anywhere
-        if r.actor == STARTER_ACTOR && r.compute_hash().ok() == Some(r.op_hash) {
-            r.actor = to;
+        let sound = r.compute_hash().ok() == Some(r.op_hash);
+        damaged |= !sound;
+        if sound && swap(r.actor) != r.actor {
+            r.actor = swap(r.actor);
             r.op_hash = r.compute_hash().map_err(fail)?;
         }
         by.entry((r.actor, r.txn)).or_default().push(r);
     }
-    let mut metas = block_on(theirs.txns()).map_err(fail)?;
-    for m in &mut metas {
+    let mut metas: BTreeMap<(u64, u64), cave_oplog::TxnMeta> = BTreeMap::new();
+    for mut m in block_on(theirs.txns()).map_err(fail)? {
         m.actor = swap(m.actor);
         m.undoes = m.undoes.map(|(a, t)| (swap(a), t));
+        metas.insert((m.actor, m.txn), m);
     }
-    for (key, rows) in by {
-        let meta = meta_of(&metas, key, rows.len());
-        block_on(out.append_txn(&TxnBatch { meta, rows }, &ctx)).map_err(fail)?;
-    }
-    for u in block_on(theirs.users()).map_err(fail)? {
-        block_on(out.put_user(&u)).map_err(fail)?;
-    }
-    for mut a in block_on(theirs.actors()).map_err(fail)? {
+    let batches = by
+        .into_iter()
+        .map(|(key, rows)| TxnBatch {
+            meta: metas
+                .remove(&key)
+                .unwrap_or_else(|| bare_meta(key, rows.len())),
+            rows,
+        })
+        .collect();
+    let mut actors = block_on(theirs.actors()).map_err(fail)?;
+    for a in &mut actors {
         a.actor = swap(a.actor);
-        block_on(out.put_actor(&a)).map_err(fail)?;
     }
-    Ok(out)
+    Ok(TheirLog {
+        batches,
+        users: block_on(theirs.users()).map_err(fail)?,
+        actors,
+        damaged,
+    })
 }
 
 /// Names the scope's newest transaction not yet written (a bring-in's "Bring in Pitfall Cave").
@@ -440,75 +462,64 @@ pub(crate) fn label_last(scope: &str, label: &str) {
 }
 
 /// Whether the open cave's log holds every op of `theirs` (by hash), as a bring-in adds them when it is another cave.
+/// Never while one of their rows is damaged: that change could not come in.
 pub(crate) fn holds_all(theirs: &MemoryOpStore) -> Result<bool, String> {
     let fail = |e: cave_oplog::OplogError| e.to_string();
     let their_id = block_on(theirs.meta("cave_id"))
         .map_err(fail)?
         .unwrap_or_default();
-    let moved;
-    let theirs = if !their_id.is_empty() && their_id != cave_id() {
-        moved = as_brought_in(theirs, &their_id)?;
-        &moved
-    } else {
-        theirs
-    };
-    let rows = block_on(theirs.read_ops(0)).map_err(fail)?;
+    let other = !their_id.is_empty() && their_id != cave_id();
+    let log = their_log(theirs, other.then_some(their_id.as_str()))?;
+    if log.damaged {
+        return Ok(false);
+    }
     LOG.with(|l| {
         let ours: std::collections::HashSet<[u8; 32]> = block_on(l.borrow().store.read_ops(0))
             .map_err(fail)?
             .into_iter()
             .map(|(_, r)| r.op_hash)
             .collect();
-        Ok(rows.iter().all(|(_, r)| ours.contains(&r.op_hash)))
+        Ok(log
+            .batches
+            .iter()
+            .flat_map(|b| &b.rows)
+            .all(|r| ours.contains(&r.op_hash)))
     })
 }
 
-/// The transaction `key` among `metas`, or (ops written without one) a bare one of `n` ops.
-fn meta_of(metas: &[cave_oplog::TxnMeta], key: (u64, u64), n: usize) -> cave_oplog::TxnMeta {
-    metas
-        .iter()
-        .find(|m| (m.actor, m.txn) == key)
-        .cloned()
-        .unwrap_or_else(|| cave_oplog::TxnMeta {
-            actor: key.0,
-            txn: key.1,
-            label: String::new(),
-            detail: String::new(),
-            scope: String::new(),
-            grp: None,
-            undoes: None,
-            n_ops: n as u32,
-            recorded_at: None,
-        })
+/// A bare transaction of `n` ops, for ops written without one.
+fn bare_meta(key: (u64, u64), n: usize) -> cave_oplog::TxnMeta {
+    cave_oplog::TxnMeta {
+        actor: key.0,
+        txn: key.1,
+        label: String::new(),
+        detail: String::new(),
+        scope: String::new(),
+        grp: None,
+        undoes: None,
+        n_ops: n as u32,
+        recorded_at: None,
+    }
 }
 
 /// Adds another copy's transactions, people and actors to the open cave's log and applies the ops this cave did not
 /// have. The caller has decided the copy may come in (the same cave, or a cave the person is bringing in).
-fn add_their_log(doc: &mut Document, theirs: &MemoryOpStore) -> Result<(u64, Vec<Op>), String> {
-    use cave_oplog::{Decoded, OpRow, Upcasters, decode_row};
+fn add_their_log(doc: &mut Document, theirs: &TheirLog) -> Result<(u64, Vec<Op>), String> {
+    use cave_oplog::{Decoded, Upcasters, decode_row};
     let fail = |e: cave_oplog::OplogError| e.to_string();
     LOG.with(|l| {
         let l = l.borrow_mut();
         let before = block_on(l.store.head()).map_err(fail)?;
-        let metas = block_on(theirs.txns()).map_err(fail)?;
-        let rows = block_on(theirs.read_ops(0)).map_err(fail)?;
         let ctx = AppendCtx::default();
-        let mut by: std::collections::BTreeMap<(u64, u64), Vec<OpRow>> = Default::default();
-        for (_, r) in rows {
-            by.entry((r.actor, r.txn)).or_default().push(r);
-        }
         let mut added = 0;
-        for (key, rows) in by {
-            let meta = meta_of(&metas, key, rows.len());
-            added += block_on(l.store.append_txn(&TxnBatch { meta, rows }, &ctx))
-                .map_err(fail)?
-                .added;
+        for b in &theirs.batches {
+            added += block_on(l.store.append_txn(b, &ctx)).map_err(fail)?.added;
         }
-        for u in block_on(theirs.users()).map_err(fail)? {
-            block_on(l.store.put_user(&u)).map_err(fail)?;
+        for u in &theirs.users {
+            block_on(l.store.put_user(u)).map_err(fail)?;
         }
-        for a in block_on(theirs.actors()).map_err(fail)? {
-            block_on(l.store.put_actor(&a)).map_err(fail)?;
+        for a in &theirs.actors {
+            block_on(l.store.put_actor(a)).map_err(fail)?;
         }
         // the new rows are the ones after the old end of the log
         let up = Upcasters::builtin();

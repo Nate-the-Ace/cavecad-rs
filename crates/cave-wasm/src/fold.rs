@@ -571,4 +571,33 @@ mod tests {
         let again: serde_json::Value = serde_json::from_str(&bring_in_again(&image)).unwrap();
         assert_eq!(again["added"], 0, "{again}");
     }
+
+    #[test]
+    fn a_damaged_row_of_theirs_is_kept_in_quarantine_and_not_held() {
+        let theirs = two_caves();
+        let mut image: serde_json::Value =
+            serde_json::from_str(&theirs.image("their-cave")).unwrap();
+        // the last op's hash no longer matches its content
+        let ops = image["ops"].as_array_mut().unwrap();
+        let row = ops.last_mut().unwrap().as_array_mut().unwrap();
+        let hash = row[9].as_str().unwrap().to_string();
+        let flipped = if hash.starts_with('0') { "1" } else { "0" };
+        row[9] = format!("{flipped}{}", &hash[1..]).into();
+        let image = image.to_string();
+        let r = bring_in(&image, &choices(&theirs));
+        assert!(r.starts_with('{'), "{r}");
+        assert!(
+            !holds_all_of_image(&image),
+            "a damaged change of theirs is not held"
+        );
+        let saved = file_image("yours-cave", "Yours", "test", 6.0);
+        let store = MemoryOpStore::from_image(&saved).unwrap();
+        let quarantine = filelog::block_on(store.quarantine()).unwrap();
+        assert!(
+            quarantine
+                .iter()
+                .any(|q| q.reason == "the hash does not match the content"),
+            "{quarantine:?}"
+        );
+    }
 }
