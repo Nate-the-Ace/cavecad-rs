@@ -21,6 +21,8 @@ The Photos panel shows the photos taken at stations: a squeeze, a formation, a l
 
 On the Map, a small camera beside a station means it has photos, with a number when there is more than one. Click the camera to open them here. The photo you are looking at draws its direction as a dashed line from its station. Map menu > Survey > **Photos** hides the cameras.
 
+A clip filmed on a phone with depth is the cave's LiDAR: its points show at its station in 3D and in the Profile and Cross Section, and [Walls from station clips](walls-from-clips) turns them into wall guides.
+
 ## What can go wrong
 
 - **"… missing"** on a striped tile: the picture is not where the cave keeps it, for example the cave was copied without its `images` folder. The photo stays. Put the file back and it shows again.
@@ -34,3 +36,4 @@ On the Map, a small camera beside a station means it has photos, with a number w
 - [Stations](stations)
 - [Map](map)
 - [Scans](scans)
+- [Walls from station clips](walls-from-clips)

@@ -195,6 +195,15 @@ async function record(cdp, clip) {
       await s.up();
       await s.hold(opts.hold ?? 400);
     },
+    /** Moves to something and right-clicks it (a context menu opens), then holds `hold` ms. */
+    async rightclick(what, opts = {}) {
+      await s.move(what, opts.ms ?? 450, opts);
+      await s.hold(120);
+      await mouseEvent('mousePressed', mouse.x, mouse.y, { button: 'right', buttons: 2, clickCount: 1 });
+      await s.hold(60);
+      await mouseEvent('mouseReleased', mouse.x, mouse.y, { button: 'right', buttons: 0, clickCount: 1 });
+      await s.hold(opts.hold ?? 400);
+    },
     async dblclick(what, opts = {}) {
       await s.move(what, opts.ms ?? 450, opts);
       for (const c of [1, 2]) {
