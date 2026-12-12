@@ -1,0 +1,61 @@
+// Depth in clips without a browser (lib/depth-view.ts): the depth file's path, depth colour, the scale, the words of a
+// measurement and the badges. Run: npm run test:depthview
+import { DEPTH_FAR, DEPTH_NEAR, depthBadge, depthImage, depthOn, depthPathOf, isDepthPath, measureListLine, measureWords, scaleLabels, setDepthOn, sigmaText, viridis } from '../src/lib/depth-view.ts';
+
+let bad = 0;
+const ok = (c: boolean, m: string) => {
+  if (!c) {
+    bad++;
+    console.log('FAIL', m);
+  }
+};
+const ID = '01J9Z8Q4V6W2X3Y4Z5A6B7C8D9';
+
+ok(depthPathOf(`images/${ID}.mov`) === `images/${ID}.depth` && depthPathOf(`images/${ID}-cdcdcdcd.mp4`) === `images/${ID}-cdcdcdcd.depth`, 'depth sits beside its clip');
+ok(isDepthPath(`images/${ID}.depth`) && !isDepthPath(`images/${ID}.track.json`) && !isDepthPath('Trip 1/x.depth'), 'a depth key and nothing else');
+
+// colour: yellow near, purple far
+ok(JSON.stringify(viridis(0)) === '[68,1,84]' && JSON.stringify(viridis(1)) === '[253,231,37]', 'the ends of viridis');
+const img = depthImage(new Uint16Array([500, 8000, 20000, 0]), 4, 1);
+ok(img[0] === 253 && img[1] === 231 && img[2] === 37, 'near (0.5 m) is yellow');
+ok(img[4] === 68 && img[5] === 1 && img[6] === 84 && img[8] === 68, 'far (8 m) and beyond are purple');
+ok(img[15] === 0 && img[3] === 110, 'a hole is see-through; the rest a see-through tint over the picture');
+ok(DEPTH_NEAR === 0.5 && DEPTH_FAR === 8, 'the scale runs 0.5 m to 8 m');
+ok(scaleLabels('metric').join(' · ') === '0.5 m · 3 m · 8 m+', `metric scale (got ${scaleLabels('metric').join(' · ')})`);
+ok(scaleLabels('imperial').join(' · ') === '1.6 ft · 9.8 ft · 26.2 ft+', `imperial scale (got ${scaleLabels('imperial').join(' · ')})`);
+
+// words
+ok(sigmaText(0.05, 'metric') === '5 cm' && sigmaText(0.6, 'metric') === '0.6 m' && sigmaText(0.05, 'imperial') === '2 in', 'uncertainty in words');
+const lid = { source: 'lidar' as const, frame_time: 11, a: 2.1, a_sigma: 0.051, b: 2.4, b_sigma: 0.054, between: 3.6, between_sigma: 0.05 };
+const w = measureWords(lid, 'metric');
+ok(w.aLabel === '2.1 m away' && w.bLabel === '2.4 m away' && w.mid === 'width 3.6 m' && w.line === 'Width: 3.6 m · ± 5 cm', `LiDAR words (got ${JSON.stringify(w)})`);
+const est = measureWords({ source: 'estimated', frame_time: 4, a: 3.0, a_sigma: 0.6, b: null, b_sigma: null, between: null, between_sigma: null }, 'metric');
+ok(est.aLabel === '≈ 3 m away' && est.line === 'Distance: ≈ 3 m · ± 0.6 m (estimated)' && est.mid === '', `estimated words (got ${JSON.stringify(est)})`);
+ok(measureListLine('chamber', lid, 11, 'metric') === 'chamber width 3.6 m (0:11)', 'the panel’s line');
+ok(measureListLine('', { ...lid, b: null, between: null, between_sigma: null }, 4.2, 'metric') === '2.1 m away (0:04)', 'a distance from the camera, unnamed');
+ok(measureListLine('chamber', null, 11, 'metric') === 'chamber (no depth here) (0:11)', 'a pick with no reading says so');
+
+// badges and the switch
+ok(depthBadge('lidar') === 'Depth · LiDAR' && depthBadge('estimated') === 'Depth · estimated', 'the badges');
+const mem = new Map<string, string>();
+const st = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
+ok(depthOn(st) === false && depthOn(null) === false, 'Depth colour is off by default');
+setDepthOn(st, true);
+ok(depthOn(st) === true, 'the last choice is kept');
+
+// how a clip is placed, in words
+import { cloudColours, placeWords, type ClipPlace } from '../src/lib/depth-view.ts';
+const byCards: ClipPlace = {
+  by_cards: true, station: 'S4', label: 'A4', residual_m: 0.028, dropped: [], why: '',
+  used: [{ word: 'CURRENT', station: 'S4', label: 'A4', off_m: 0.01 }, { word: 'FORWARD', station: 'S5', label: 'A5', off_m: 0.028 }, { word: 'REAR', station: 'S3', label: 'A3', off_m: 0.02 }],
+};
+const pw = placeWords(byCards, 'A4');
+ok(pw.head === 'Placed by cards: A4 (CURRENT), A5 (FORWARD), A3 (REAR) · cards agree within 3 cm' && pw.sub === 'Direction and depth points follow the survey.', `placed by cards (got ${pw.head})`);
+ok(pw.stationNote === 'from the CURRENT card' && placeWords(byCards, 'A6').stationNote === 'from the CURRENT card, you were at A6', 'the CURRENT card’s station wins, and says so');
+const comp = placeWords({ by_cards: false, station: 'S6', label: 'A6', residual_m: 0, used: [], why: 'no station card seen', dropped: ['FORWARD card is 0.6 m from where A5 should be, so it was not used'] }, 'A6');
+ok(comp.head === 'Placed by compass at A6 (standing station): no station card seen.' && comp.sub === 'Direction is approximate; depth points are not placed in the survey.' && comp.extra.length === 1, `placed by compass (got ${comp.head})`);
+const cc = cloudColours(new Float32Array([0, 0, 0, 0.5, 1, 1, 1, 8]));
+ok(cc.length === 6 && Math.abs(cc[0] - 253 / 255) < 1e-6 && Math.abs(cc[3] - 68 / 255) < 1e-6, 'points coloured by distance from the camera: near yellow, far purple');
+
+if (bad) process.exit(1);
+console.log('depthview ok');

@@ -6,6 +6,7 @@ import {
   MemoryPageStore,
   caveRange,
   caveSpace,
+  limitOf,
   clipsCrowd,
   spaceText,
   cleanPath,
@@ -89,6 +90,9 @@ ok(scanPathOfKey('scans/x.png') === 'scans/x.png' && scanPathOfKey('scans/scans/
 ok(cleanPath('/scans/x.png') === 'scans/x.png', 'no kept page path can start with the reserved /');
 ok(scanPathOfKey(`images/${PID}.jpg`) === null && scanPathOfKey('lidar/s.cvcap') === null, 'a photo or LiDAR key is not a scan page');
 ok(cleanPath(`images/${PID}.jpg`) === `images/${PID}.jpg` && cleanPath('images/../../x.jpg') === null, 'an images/ path is kept; one that climbs out is refused');
+ok(storeKind(`images/${PID}.depth`) === 'depth' && scanStoreKey(`images/${PID}.depth`) === `/scans/images/${PID}.depth`, 'a clip’s depth has its own kind (the sync carries it); no scan page takes its key');
+ok(limitOf(`images/${PID}.depth`) === 40 * MB, 'a depth file up to 40 MB');
+ok(caveSpace([{ path: `images/${PID}.depth`, size: 9 * MB }]).clips === 9 * MB, 'depth counts with clips');
 ok(storeKind(`images/${PID}.track.json`) === 'track' && storeKind(`images/${PID}-cdcdcdcd.track.json`) === 'track', 'a clip’s direction track has its own kind (the sync carries it)');
 ok(scanStoreKey(`images/${PID}.track.json`) === `/scans/images/${PID}.track.json` && scanPathOfKey(`images/${PID}.track.json`) === null, 'a scan page can never take a track’s key');
 // voice notes (spec Part F): audio/ + note id (+ a Re-record mark) + a recording extension

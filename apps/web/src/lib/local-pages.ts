@@ -10,6 +10,8 @@ export const MAX_PAGE_BYTES = 25 * 1024 * 1024;
 /** The largest station clip kept (a video at `images/<id>.mp4` or `.mov`; crates/cave-photo `MAX_CLIP_BYTES`). */
 export const MAX_CLIP_BYTES = 100 * 1024 * 1024;
 /** How much one cave may keep in this browser: a soft cap, so one cave cannot fill the browser's storage. */
+/** The largest clip depth file kept (`images/<id>.depth`, crates/cave-depth). */
+export const MAX_DEPTH_BYTES = 40 * 1024 * 1024;
 export const MAX_TOTAL_BYTES = 500 * 1024 * 1024;
 
 /** One kept page, without its picture. */
@@ -70,6 +72,7 @@ export function cleanPath(path: string): string | null {
 }
 
 const PHOTO_KEY = /^images\/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\.(jpg|jpeg|png|heic|heif|webp|mp4|mov)$/i;
+const DEPTH_KEY = /^images\/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\.depth$/;
 const TRACK_KEY = /^images\/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\.track\.json$/;
 const LIDAR_KEY = /^lidar\/[A-Za-z0-9_:-][A-Za-z0-9_.:-]{0,99}\.cvcap$/;
 /** A voice note (crates/cave-voice): `audio/` + its 26-character note id (+ `-<8 hex>` after a Re-record) + the recording's extension. */
@@ -84,13 +87,15 @@ const SCAN_PREFIX = '/scans/';
 
 /**
  * What a store key holds, by its shape: `images/<photo id>.<ext>` is a station photo (crates/cave-photo),
- * `images/<photo id>.track.json` a clip's direction track (lib/clip-track.ts), `lidar/<shot id>.cvcap` a LiDAR shot
+ * `images/<photo id>.track.json` a clip's direction track (lib/clip-track.ts), `images/<photo id>.depth` a clip's
+ * depth (crates/cave-depth), `lidar/<shot id>.cvcap` a LiDAR shot
  * (crates/cave-lidar), `audio/<note id>.<ext>` a voice note (crates/cave-voice), anything else a scan page (kept at its
  * path inside `scans/`).
  */
-export function storeKind(key: string): 'photo' | 'lidar' | 'track' | 'audio' | 'scan' {
+export function storeKind(key: string): 'photo' | 'lidar' | 'track' | 'depth' | 'audio' | 'scan' {
   if (PHOTO_KEY.test(key)) return 'photo';
   if (TRACK_KEY.test(key)) return 'track';
+  if (DEPTH_KEY.test(key)) return 'depth';
   if (LIDAR_KEY.test(key)) return 'lidar';
   if (AUDIO_KEY.test(key)) return 'audio';
   return 'scan';
@@ -118,7 +123,7 @@ const MB = (n: number) => `${Math.round(n / (1024 * 1024))} MB`;
 const some = (paths: string[]) => `${paths.slice(0, 3).join(', ')}${paths.length > 3 ? '…' : ''}`;
 
 /** The largest file kept at a store key: a station clip (a photo key ending .mp4 or .mov) up to 100 MB, anything else 25 MB. */
-export const limitOf = (key: string): number => (storeKind(key) === 'photo' && /\.(mp4|mov)$/i.test(key) ? MAX_CLIP_BYTES : MAX_PAGE_BYTES);
+export const limitOf = (key: string): number => (storeKind(key) === 'depth' ? MAX_DEPTH_BYTES : storeKind(key) === 'photo' && /\.(mp4|mov)$/i.test(key) ? MAX_CLIP_BYTES : MAX_PAGE_BYTES);
 
 /**
  * Which pages go in when `incoming` is added to a cave that keeps `kept`: a page over 25 MB never does, and pages go
@@ -166,7 +171,7 @@ export function caveSpace(kept: { path: string; size: number }[]): CaveSpace {
   const s: CaveSpace = { photos: 0, clips: 0, notes: 0, other: 0, total: 0, free: 0 };
   for (const k of kept) {
     const kind = storeKind(k.path);
-    if (kind === 'track' || (kind === 'photo' && /\.(mp4|mov)$/i.test(k.path))) s.clips += k.size;
+    if (kind === 'track' || kind === 'depth' || (kind === 'photo' && /\.(mp4|mov)$/i.test(k.path))) s.clips += k.size;
     else if (kind === 'photo') s.photos += k.size;
     else if (kind === 'audio') s.notes += k.size;
     else s.other += k.size;

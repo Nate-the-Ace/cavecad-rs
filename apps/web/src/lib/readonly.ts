@@ -103,6 +103,9 @@ export const WRITES: readonly string[] = [
   'setPhotoCaption',
   'photoRemove',
   'noteAdd',
+  'measureAdd',
+  'setMeasureLabel',
+  'measureRemove',
   'noteRerecord',
   'noteMove',
   'setNoteTitle',
@@ -270,6 +273,17 @@ export const READS: readonly string[] = [
   'noteList',
   'noteNew', // a fresh id only: nothing is written
   'noteRerecordPath',
+  'depthLoad', // loading a file into the engine changes no cave
+  'depthFrame',
+  'depthMeasure',
+  'depthDrop',
+  'measureList',
+  'clipPlace',
+  'clipCloud',
+  'clipCloudFaint',
+  'clipSnap',
+  'clipPath',
+  'clipPoseTrack',
 ];
 
 /** Whether the engine refuses writes, and what it says. The account locks it (`setAccountLock`) while the

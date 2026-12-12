@@ -41,9 +41,12 @@ fn wanted(name: &str) -> bool {
     has_extension(name, EXTENSIONS)
 }
 
-/// A photo or clip, or a clip's direction track (`<name>.track.json`).
+/// A photo or clip, or a clip's direction track (`<name>.track.json`) or depth (`<name>.depth`).
 fn photo_file(name: &str) -> bool {
-    has_extension(name, PHOTO_EXTENSIONS) || name.to_ascii_lowercase().ends_with(".track.json")
+    let lower = name.to_ascii_lowercase();
+    has_extension(name, PHOTO_EXTENSIONS)
+        || lower.ends_with(".track.json")
+        || lower.ends_with(".depth")
 }
 
 fn audio_file(name: &str) -> bool {
@@ -292,6 +295,10 @@ mod tests {
             write_photo(&images, "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.track.json", b"{}").unwrap(),
             "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.track.json",
             "a clip's direction track"
+        );
+        assert!(
+            write_photo(&images, "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.depth", b"CCDEPTH1").is_ok(),
+            "a clip's depth"
         );
         assert!(
             write_photo(&images, "notes.txt", b"x").is_err(),

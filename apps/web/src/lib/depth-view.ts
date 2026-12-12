@@ -1,0 +1,159 @@
+// Depth in clips without a browser in it (spec Part G): the depth file's path beside its clip, depth colour (viridis:
+// yellow near, purple far), the scale in the chosen units, a measurement in words with its uncertainty ("estimated"
+// wherever ARCore's guess is shown), the panel's line, the badges and the remembered Depth switch. The file format
+// and the maths are in crates/cave-depth.
+import { formatLength, type Units } from './units.ts';
+
+/** Where depth colour starts (yellow) and ends (purple), metres. */
+export const DEPTH_NEAR = 0.5;
+export const DEPTH_FAR = 8;
+
+const DEPTH_PATH = /^images\/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\.depth$/;
+/** True for a depth file's package path and store key: `images/<photo id>.depth`. */
+export const isDepthPath = (path: string): boolean => DEPTH_PATH.test(path);
+/** The depth file beside a clip: the clip's path with `.depth` for its extension. */
+export const depthPathOf = (clipPath: string): string => clipPath.replace(/\.[^./]+$/, '.depth');
+
+/** The source of a clip's depth (crates/cave-depth `Source`). */
+export type DepthSource = 'lidar' | 'estimated';
+/** A measurement (crates/cave-depth `Measure`). */
+export interface DepthMeasure {
+  source: DepthSource;
+  frame_time: number;
+  a: number;
+  a_sigma: number;
+  b: number | null;
+  b_sigma: number | null;
+  between: number | null;
+  between_sigma: number | null;
+}
+
+const STOPS: [number, number, number][] = [
+  [68, 1, 84], [72, 40, 120], [62, 74, 137], [49, 104, 142], [38, 130, 142], [31, 158, 137], [53, 183, 121], [109, 205, 89], [253, 231, 37],
+];
+/** Viridis at `k` (0 purple … 1 yellow), as [r, g, b]. */
+export function viridis(k: number): [number, number, number] {
+  const x = Math.max(0, Math.min(1, k)) * (STOPS.length - 1);
+  const i = Math.min(STOPS.length - 2, Math.floor(x));
+  const f = x - i;
+  return [0, 1, 2].map((c) => Math.round(STOPS[i][c] + (STOPS[i + 1][c] - STOPS[i][c]) * f)) as [number, number, number];
+}
+
+/** A depth frame (millimetres, 0 = none) as RGBA: near yellow, far purple, holes see-through; `alpha` for the rest. The
+ *  default is a see-through tint (about 43 %): the picture shows through it, as Nathan chose. */
+export function depthImage(mm: Uint16Array, w: number, h: number, alpha = 110): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    const d = mm[i];
+    if (!d) continue;
+    const m = d / 1000;
+    const [r, g, b] = viridis(1 - (Math.min(DEPTH_FAR, Math.max(DEPTH_NEAR, m)) - DEPTH_NEAR) / (DEPTH_FAR - DEPTH_NEAR));
+    out.set([r, g, b, alpha], i * 4);
+  }
+  return out;
+}
+
+/** The scale's labels: near, middle (3 m) and far, in the chosen units. */
+export function scaleLabels(units: Units): string[] {
+  const one = (m: number) => formatLength(m, units, units === 'imperial' || m < 1 ? 1 : 0);
+  return [one(DEPTH_NEAR), one(3), `${one(DEPTH_FAR)}+`];
+}
+
+/** An uncertainty in words: centimetres or inches when small. */
+export function sigmaText(s: number, units: Units): string {
+  if (units === 'imperial') return s < 0.3048 ? `${Math.round(s / 0.0254)} in` : formatLength(s, units, 1);
+  return s < 1 ? (s < 0.1 ? `${Math.round(s * 100)} cm` : formatLength(s, units, 1)) : formatLength(s, units, 1);
+}
+
+const len = (m: number, units: Units) => formatLength(m, units, 1);
+
+/** A measurement's words: the labels at the picks, the one between them, and the line under the clip. */
+export function measureWords(m: DepthMeasure, units: Units): { aLabel: string; bLabel: string; mid: string; line: string } {
+  const est = m.source === 'estimated';
+  const about = est ? '≈ ' : '';
+  const tail = est ? ' (estimated)' : '';
+  const aLabel = `${about}${len(m.a, units)} away`;
+  const bLabel = m.b === null ? '' : `${about}${len(m.b, units)} away`;
+  if (m.between === null) return { aLabel, bLabel, mid: '', line: `Distance: ${about}${len(m.a, units)} · ± ${sigmaText(m.a_sigma, units)}${tail}` };
+  return { aLabel, bLabel, mid: `${about}width ${len(m.between, units)}`, line: `Width: ${about}${len(m.between, units)} · ± ${sigmaText(m.between_sigma ?? 0, units)}${tail}` };
+}
+
+const clock = (s: number) => {
+  const r = Math.round(s);
+  return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`;
+};
+/** The Photos panel's line for a saved measurement: `chamber width 3.6 m (0:11)` (the value worked out again from the depth). */
+export function measureListLine(label: string, m: DepthMeasure | null, at: number, units: Units): string {
+  const value = m === null ? '(no depth here)' : m.between !== null ? measureWords(m, units).mid : measureWords(m, units).aLabel;
+  return `${[label.trim(), value].filter(Boolean).join(' ')} (${clock(at)})`;
+}
+
+/** How a clip is placed (crates/cave-photo `place::ClipPlace`, with `origin` and `first_card` from the door). */
+export interface ClipPlace {
+  by_cards: boolean;
+  station: string | null;
+  label: string;
+  used: { word: string; station: string; label: string; off_m: number }[];
+  residual_m: number;
+  dropped: string[];
+  why: string;
+  origin?: [number, number, number];
+  first_card?: number | null;
+}
+
+/** The sheet's lines about placement: by cards (with how well they agree), or by the compass and why. */
+export function placeWords(p: ClipPlace, standingLabel: string): { head: string; sub: string; stationNote: string; extra: string[] } {
+  if (p.by_cards) {
+    const cm = Math.max(1, Math.round(p.residual_m * 100));
+    return {
+      head: `Placed by cards: ${p.used.map((u) => `${u.label} (${u.word})`).join(', ')} · cards agree within ${cm} cm`,
+      sub: 'Direction and depth points follow the survey.',
+      stationNote: p.label && standingLabel && p.label !== standingLabel ? `from the CURRENT card, you were at ${standingLabel}` : 'from the CURRENT card',
+      extra: p.dropped,
+    };
+  }
+  return {
+    head: `Placed by compass at ${p.label || standingLabel} (standing station): ${p.why}.`,
+    sub: 'Direction is approximate; depth points are not placed in the survey.',
+    stationNote: '',
+    extra: p.dropped,
+  };
+}
+
+/** Colours for a clip's points (x y z d per point, as `clip_cloud` gives them) by distance from the camera: rgb 0–1 per point. */
+export function cloudColours(xyzd: Float32Array): Float32Array {
+  const n = Math.floor(xyzd.length / 4);
+  const out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const d = xyzd[i * 4 + 3];
+    const [r, g, b] = viridis(1 - (Math.min(DEPTH_FAR, Math.max(DEPTH_NEAR, d)) - DEPTH_NEAR) / (DEPTH_FAR - DEPTH_NEAR));
+    out.set([r / 255, g / 255, b / 255], i * 3);
+  }
+  return out;
+}
+
+/** The badge a clip with depth carries. */
+export const depthBadge = (source: DepthSource): string => (source === 'lidar' ? 'Depth · LiDAR' : 'Depth · estimated');
+
+/** The part of `localStorage` used here (passed in, so this runs in node). */
+interface SwitchStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+const DEPTH_KEY = 'cavecad.clipDepth';
+/** Whether depth colour is shown on this device (off unless the person turned it on). */
+export function depthOn(storage: SwitchStorage | null): boolean {
+  try {
+    return storage?.getItem(DEPTH_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+/** Remembers the person's choice for depth colour on this device. */
+export function setDepthOn(storage: SwitchStorage | null, on: boolean): void {
+  try {
+    storage?.setItem(DEPTH_KEY, on ? '1' : '0');
+  } catch {
+    /* not remembered */
+  }
+}

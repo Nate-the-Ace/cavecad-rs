@@ -40,7 +40,7 @@
     {
       "id": 4,
       "subject": "Task 5: Web bindings, browser-free depth rules, the store...",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         3
       ],
