@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFolded, writeFolded, forgetFolded, foldedToLearn, headOfOps, broughtInLine, againLine, replaceQuestion, checkBringInPrefix } from '../src/lib/bring-in.ts';
+import { readFolded, writeFolded, forgetFolded, foldedToLearn, headOfOps, liveFolded, broughtInLine, againLine, replaceQuestion, checkBringInPrefix } from '../src/lib/bring-in.ts';
 
 const mem = new Map<string, string>();
 const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
@@ -26,9 +26,19 @@ assert.equal(
   'Brought X into Y. Phone gets this cave at its next sync.',
 );
 // learning the folded index: only ids not yet indexed, once each
-assert.deepEqual(foldedToLearn(['b', 'c', 'c', ''], 'shelf-z', 'Pitfall Cave', store), [{ id: 'c', folded: { into: 'shelf-z', name: 'Pitfall Cave', from: '' } }]);
-assert.deepEqual(foldedToLearn([], 'shelf-z', 'P', store), []);
-assert.deepEqual(foldedToLearn(['q'], 'shelf-z', 'P', null), [{ id: 'q', folded: { into: 'shelf-z', name: 'P', from: '' } }]);
+const recs = [{ id: 'shelf-a' }, { id: 'shelf-z' }];
+assert.deepEqual(foldedToLearn(['b', 'c', 'c', ''], 'shelf-z', 'Pitfall Cave', store, recs), [{ id: 'c', folded: { into: 'shelf-z', name: 'Pitfall Cave', from: '' } }]);
+assert.deepEqual(foldedToLearn([], 'shelf-z', 'P', store, recs), []);
+assert.deepEqual(foldedToLearn(['q'], 'shelf-z', 'P', null, recs), [{ id: 'q', folded: { into: 'shelf-z', name: 'P', from: '' } }]);
+// an entry pointing at a cave no longer kept, in the Trash or kept only as a backup counts as absent: replaced when learning
+assert.deepEqual(foldedToLearn(['b'], 'shelf-z', 'P', store, [{ id: 'shelf-z' }]), [{ id: 'b', folded: { into: 'shelf-z', name: 'P', from: '' } }]);
+assert.deepEqual(foldedToLearn(['b'], 'shelf-z', 'P', store, [{ id: 'shelf-a', trashedAt: 5 }, { id: 'shelf-z' }]).length, 1);
+assert.deepEqual(foldedToLearn(['b'], 'shelf-z', 'P', store, [{ id: 'shelf-a', backupOf: 'x' }, { id: 'shelf-z' }]).length, 1);
+// ... and ignored when routing
+assert.deepEqual(liveFolded(store, 'b', recs), { into: 'shelf-a', name: 'Pitfall Cave', from: "Ana's iPhone" });
+assert.equal(liveFolded(store, 'b', [{ id: 'shelf-z' }]), null);
+assert.equal(liveFolded(store, 'b', [{ id: 'shelf-a', trashedAt: 1 }]), null);
+assert.equal(liveFolded(store, 'nope', recs), null);
 forgetFolded(store, 'b');
 assert.equal(readFolded(store, 'b'), null);
 assert.equal(againLine("Ana's iPhone", 'Pitfall Cave', 'Pitfall Cave', 3), "Ana's iPhone sent more of its own Pitfall Cave (3 changes); it went into Pitfall Cave.");

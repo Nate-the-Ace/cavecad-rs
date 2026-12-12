@@ -3,11 +3,11 @@
 // own cave); yours is the shelf cave whose name the copy carries. The rules and the words are in bring-in.ts; the
 // engine does the merge (engine.bringIn). Undo bring-in is the copy kept just before it (shelf.svelte.ts), never a
 // panel's undo. Phones never open the window (they learn the folded index and bring later files in by themselves).
-import { changed } from './cave.svelte';
+import { changed, unsaved } from './cave.svelte';
 import { engine, type BringInPreview, type BringInTie } from './engine';
-import { openKept } from './caves';
+import { closeOpenCave, openKept } from './caves';
 import { reachable, writeHome } from './cavefolder.svelte';
-import { beforeBringInBytes, flush, headOfImage, homeOf, imageOf, keepBeforeBringIn, listed, putBackBeforeBringIn, setBringInUndo, shelf, storeOpenCave, trashCave, untrashCave } from './shelf.svelte';
+import { beforeBringInBytes, flush, keptBytes, headOfImage, homeOf, imageOf, keepBeforeBringIn, listed, putBackBeforeBringIn, setBringInUndo, shelf, storeOpenCave, trashCave, untrashCave } from './shelf.svelte';
 import { broughtInLine, checkBringInPrefix, forgetFolded, writeFolded } from './bring-in';
 import { deviceStore, learnFoldedOf } from './folded-index';
 import { keepCopyFiles } from './handoff-flow';
@@ -160,6 +160,12 @@ export function refreshPreview(): void {
 }
 
 /**
+ * Caves whose `@bringin` slot holds them as they were before a bring-in whose result was not kept yet (the store failed):
+ * a retry must not overwrite that slot with the merged cave. Cleared once the bring-in is kept.
+ */
+const beforeHeld = new Set<string>();
+
+/**
  * Brings their cave into yours: a copy of yours is kept first ("Before bringing in <their name>"), then their changes come
  * in with the ties and the prefix, yours is kept, their files are kept with it, this device remembers where their cave
  * went (so later files of it go into yours), their copy goes to the shelf's Trash, and the line says what came in with
@@ -168,77 +174,96 @@ export function refreshPreview(): void {
 export async function runBringIn(): Promise<string | null> {
   const w = bringIn.win;
   if (!w || w.busy) return null;
-  const fail = (why: string): null => {
-    w.problem = why;
-    w.busy = false;
-    return null;
-  };
   let prefix = '';
   if (!w.keepBoth) {
     const ok = checkBringInPrefix(w.prefix);
-    if (!ok.ok) return fail(ok.why);
+    if (!ok.ok) {
+      w.problem = ok.why;
+      return null;
+    }
     prefix = ok.prefix;
   }
   w.busy = true;
-  await flush();
-  const opened = await openYours(w.yours.id);
-  if (opened) return fail(opened);
-  refreshPreview(); // the counts the line gives are for exactly these ties and this prefix
-  const preview = w.preview;
-  if (!(await keepBeforeBringIn(w.yours.id))) return fail(`A copy of ${w.yours.name} from before could not be kept, so nothing was brought in.`);
-  const r = engine.bringIn(w.theirs.image, { cave_id: w.theirs.id, cave_name: w.theirs.name, from_device: w.theirs.from, ties: w.ties, prefix });
-  if (!r.ok) return fail(`${r.error}. Nothing was changed.`);
-  changed();
-  if (!(await storeOpenCave())) return fail(`${w.theirs.name} came in, but ${shelf.problem || `${w.yours.name} could not be kept`}`);
-  const kept = await keepCopyFiles(w.yours.id, w.copyId, w.theirs.id, w.theirs.from || 'another device');
-  if (kept.written.length) {
-    const o = await openKept(w.yours.id); // opened again: the photos, clips and voice notes that came in show
-    if (o) engine.log('warn', 'file', o);
+  try {
+    const fail = (why: string): null => {
+      w.problem = why;
+      return null;
+    };
+    await flush();
+    const opened = await openYours(w.yours.id);
+    if (opened) return fail(opened);
+    // what opening it set going (the shelf copy catching up with its folder file) is kept first, so the copy from
+    // before holds yours exactly as it is
+    await flush();
+    refreshPreview(); // the counts the line gives are for exactly these ties and this prefix
+    const preview = w.preview;
+    if (!beforeHeld.has(w.yours.id)) {
+      if (!(await keepBeforeBringIn(w.yours.id))) return fail(`A copy of ${w.yours.name} from before could not be kept, so nothing was brought in.`);
+      beforeHeld.add(w.yours.id);
+    }
+    const r = engine.bringIn(w.theirs.image, { cave_id: w.theirs.id, cave_name: w.theirs.name, from_device: w.theirs.from, ties: w.ties, prefix });
+    if (!r.ok) {
+      beforeHeld.delete(w.yours.id); // nothing came in: the next try keeps a fresh copy
+      return fail(`${r.error}. Nothing was changed.`);
+    }
+    changed();
+    if (!(await storeOpenCave()))
+      return fail(`${w.theirs.name} came into ${w.yours.name}, but it could not be kept: ${shelf.problem || 'the browser would not keep it'}. ${w.theirs.name} stays on the shelf and the copy of ${w.yours.name} from before is kept; press Bring in again to retry.`);
+    beforeHeld.delete(w.yours.id);
+    const kept = await keepCopyFiles(w.yours.id, w.copyId, w.theirs.id, w.theirs.from || 'another device');
+    if (kept.written.length) {
+      const o = await openKept(w.yours.id); // opened again: the photos, clips and voice notes that came in show
+      if (o) engine.log('warn', 'file', o);
+    }
+    writeFolded(deviceStore(), w.theirs.id, { into: w.yours.id, name: w.yours.name, from: w.theirs.from });
+    await learnFoldedOf(w.yours.id);
+    await trashCave(w.copyId);
+    await flush(); // a save started by opening it again finishes first, so it cannot write the record without Undo
+    const now = await imageOf(w.yours.id, true);
+    const head = now && 'image' in now ? await headOfImage(now.image) : '';
+    if (head) await setBringInUndo(w.yours.id, { copyId: w.copyId, theirCaveId: w.theirs.id, theirName: w.theirs.name, earlierCopy: `Before bringing in ${w.theirs.name}`, headAfter: head });
+    const named = preview?.clashes.find((c) => c.clash === 'name-clash');
+    const labels = !prefix || !named || named.clash !== 'name-clash' ? [] : named.labels;
+    const c = preview?.counts;
+    const line = broughtInLine({
+      theirName: w.theirs.name,
+      yourName: w.yours.name,
+      stations: c?.stations ?? 0,
+      tied: w.ties.length,
+      renamed: labels.length ? [`${prefix}${labels[0]}`, `${prefix}${labels[labels.length - 1]}`] : [],
+      renamedCount: labels.length,
+      trips: c?.trips ?? 0,
+      photos: c?.photos ?? 0,
+      clips: c?.clips ?? 0,
+      notes: c?.voice_notes ?? 0,
+      from: w.theirs.from || 'The other device',
+    });
+    const message = r.problem ? `${line} ${r.problem}` : line;
+    const details = syncDetails(r.touched, { written: kept.written, missing: [], unproven: [], conflicting: kept.plan.conflicting, notKept: kept.notKept, notKeptWhy: kept.why, issues: engine.checkIssues() });
+    noteSync({ message, details, ...(head ? { undo: w.yours.id } : {}) });
+    closeBringIn();
+    return message;
+  } finally {
+    w.busy = false;
   }
-  writeFolded(deviceStore(), w.theirs.id, { into: w.yours.id, name: w.yours.name, from: w.theirs.from });
-  await learnFoldedOf(w.yours.id);
-  await trashCave(w.copyId);
-  await flush(); // a save started by opening it again finishes first, so it cannot write the record without Undo
-  const now = await imageOf(w.yours.id, true);
-  const head = now && 'image' in now ? await headOfImage(now.image) : '';
-  if (head) await setBringInUndo(w.yours.id, { copyId: w.copyId, theirCaveId: w.theirs.id, theirName: w.theirs.name, earlierCopy: `Before bringing in ${w.theirs.name}`, headAfter: head });
-  const named = preview?.clashes.find((c) => c.clash === 'name-clash');
-  const labels = !prefix || !named || named.clash !== 'name-clash' ? [] : named.labels;
-  const c = preview?.counts;
-  const line = broughtInLine({
-    theirName: w.theirs.name,
-    yourName: w.yours.name,
-    stations: c?.stations ?? 0,
-    tied: w.ties.length,
-    renamed: labels.length ? [`${prefix}${labels[0]}`, `${prefix}${labels[labels.length - 1]}`] : [],
-    renamedCount: labels.length,
-    trips: c?.trips ?? 0,
-    photos: c?.photos ?? 0,
-    clips: c?.clips ?? 0,
-    notes: c?.voice_notes ?? 0,
-    from: w.theirs.from || 'The other device',
-  });
-  const message = r.problem ? `${line} ${r.problem}` : line;
-  const details = syncDetails(r.touched, { written: kept.written, missing: [], unproven: [], conflicting: kept.plan.conflicting, notKept: kept.notKept, notKeptWhy: kept.why, issues: engine.checkIssues() });
-  noteSync({ message, details, ...(head ? { undo: w.yours.id } : {}) });
-  closeBringIn();
-  return message;
 }
 
 /**
  * Undo bring-in of the last cave brought into shelf cave `yoursId`, while nothing else changed since: the copy kept
- * before it is put back (in its folder too, in the desktop app), their copy comes back from the Trash, and this device
- * forgets where their cave went. Otherwise nothing changes. What to tell the person.
+ * before it is put back (its folder file first, in the desktop app), their copy comes back from the Trash, and this
+ * device forgets where their cave went. Anything that stops it leaves everything as it was. What to tell the person.
  */
 export async function undoBringIn(yoursId: string): Promise<string> {
   const rec = shelf.records.find((r) => r.id === yoursId);
   const u = rec?.bringInUndo;
   if (!rec || !u) return 'There is no bring-in to undo.';
-  await flush();
-  const now = await imageOf(yoursId, true);
-  const head = now && 'image' in now ? await headOfImage(now.image) : '';
   const changedSince = `${rec.name} changed since; its earlier copies are in the shelf's history.`;
-  if (head !== u.headAfter) {
+  const headNow = async (): Promise<string> => {
+    const now = await imageOf(yoursId, true);
+    return now && 'image' in now ? headOfImage(now.image) : '';
+  };
+  await flush();
+  if ((await headNow()) !== u.headAfter) {
     await setBringInUndo(yoursId, null);
     return changedSince;
   }
@@ -246,14 +271,34 @@ export async function undoBringIn(yoursId: string): Promise<string> {
   if (!before) return `The copy of ${rec.name} from before the bring-in is not kept any more; its earlier copies are in the shelf's history.`;
   // the cave's folder file is the cave in the desktop app: it is put back too, so it must be there
   const home = await homeOf(rec).catch(() => null);
-  if (home && !(await reachable(home, true))) return `${rec.name}'s folder (${home.label}) was not found, so nothing was undone. Find it from the Cave Shelf, then try again.`;
-  if (!(await putBackBeforeBringIn(yoursId))) return `${rec.name} could not be put back. Nothing was changed.`;
+  if (home && !(await reachable(home, true))) return `Nothing was undone: ${rec.name}'s folder (${home.label}) was not found. Find it from the Cave Shelf, then try again.`;
+  // the cave is put away first, so nothing on screen can be saved over the copy put back
+  const wasOpen = shelf.currentId === yoursId;
+  const reopen = async () => {
+    if (wasOpen) await openKept(yoursId);
+  };
+  if (wasOpen) {
+    if (unsaved()) return changedSince; // an edit not kept yet: it is kept as usual, and the bring-in stays
+    await closeOpenCave();
+  }
+  if ((await headNow()) !== u.headAfter) {
+    await reopen();
+    return changedSince;
+  }
   if (home) {
     try {
       await writeHome(home, before);
     } catch (e) {
-      engine.log('error', 'file', `${rec.name} was put back in CaveCAD but not in its folder: ${e instanceof Error ? e.message : String(e)}`);
+      await reopen();
+      return `Nothing was undone: ${rec.name}'s folder could not be written (${e instanceof Error ? e.message : String(e)}).`;
     }
+  }
+  if (!(await putBackBeforeBringIn(yoursId))) {
+    // the folder file goes back to what the shelf still holds, so the two never disagree
+    const newest = home ? await keptBytes(yoursId) : null;
+    if (home && newest) await writeHome(home, newest).catch(() => {});
+    await reopen();
+    return `Nothing was undone: ${rec.name} could not be put back in this browser's storage.`;
   }
   await untrashCave(u.copyId);
   forgetFolded(deviceStore(), u.theirCaveId);

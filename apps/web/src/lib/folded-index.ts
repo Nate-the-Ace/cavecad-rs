@@ -26,7 +26,7 @@ export function learnFoldedFromImage(shelfId: string, name: string, image: strin
   }
   const store = deviceStore();
   let n = 0;
-  for (const l of foldedToLearn(ids, shelfId, name, store)) if (writeFolded(store, l.id, l.folded)) n++;
+  for (const l of foldedToLearn(ids, shelfId, name, store, shelf.records)) if (writeFolded(store, l.id, l.folded)) n++;
   return n;
 }
 

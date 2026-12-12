@@ -69,12 +69,30 @@ export function broughtInLine(o: {
   return `Brought ${o.theirName} into ${o.yourName}${what}. ${o.from} gets this cave at its next sync.`;
 }
 
-/** The ids in `foldIds` (the caves a kept cave holds) this device has not indexed yet; each should go into `shelfId`. */
-export function foldedToLearn(foldIds: string[], shelfId: string, name: string, store: KeyValueStorage | null): { id: string; folded: Folded }[] {
+/** A shelf record as far as the folded index cares: a cave in the Trash or kept only as a backup is no target. */
+export interface FoldTarget {
+  id: string;
+  trashedAt?: number;
+  backupOf?: string;
+}
+
+const isLive = (records: readonly FoldTarget[], id: string): boolean => records.some((r) => r.id === id && !r.trashedAt && !r.backupOf);
+
+/** Where the cave `caveId` was brought into, when that is still a listed shelf cave (not in the Trash, not a backup); else null. */
+export function liveFolded(store: KeyValueStorage | null, caveId: string, records: readonly FoldTarget[]): Folded | null {
+  const f = readFolded(store, caveId);
+  return f && isLive(records, f.into) ? f : null;
+}
+
+/**
+ * The ids in `foldIds` (the caves a kept cave holds) this device has no live index entry for, each to go into `shelfId`.
+ * An entry whose cave is no longer listed (forgotten, in the Trash, a backup) counts as absent and is replaced.
+ */
+export function foldedToLearn(foldIds: string[], shelfId: string, name: string, store: KeyValueStorage | null, records: readonly FoldTarget[]): { id: string; folded: Folded }[] {
   const seen = new Set<string>();
   const out: { id: string; folded: Folded }[] = [];
   for (const id of foldIds) {
-    if (!id || seen.has(id) || readFolded(store, id)) continue;
+    if (!id || seen.has(id) || liveFolded(store, id, records)) continue;
     seen.add(id);
     out.push({ id, folded: { into: shelfId, name, from: '' } });
   }
