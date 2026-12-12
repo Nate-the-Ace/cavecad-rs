@@ -167,9 +167,12 @@ export async function uploadPages(found: Map<string, File>): Promise<string[]> {
   return kept;
 }
 
-/** Keeps one file with the open cave on the server at `path` (a photo under `images/`, a voice note under `audio/`). The kept page, or null. */
-export async function putPage(path: string, file: Blob): Promise<CavePage | null> {
-  const cave = engine.roomId();
+/**
+ * Keeps one file with a cave on the server at `path` (a photo under `images/`, a voice note under `audio/`): the open cave,
+ * or the cave with server id `room` (an upload that waited for the network). The kept page, or null.
+ */
+export async function putPage(path: string, file: Blob, room = ''): Promise<CavePage | null> {
+  const cave = room || engine.roomId();
   const a = await serverAccess();
   if (!cave || !a) return null;
   return uploading(async () => {
@@ -178,6 +181,7 @@ export async function putPage(path: string, file: Blob): Promise<CavePage | null
       if (!res.ok) return null;
       const got = (await res.json()) as { scan: CavePage };
       await keepLocal(got.scan.sha, file);
+      if (room && cave !== pages.cave) return got.scan; // another cave than the one listed: its list is read when it opens
       if (isNotePath(got.scan.path)) pages.notes = [...pages.notes.filter((p) => p.path !== got.scan.path), got.scan];
       else pages.photos = [...pages.photos.filter((p) => p.path !== got.scan.path), got.scan];
       return got.scan;

@@ -16,6 +16,8 @@ import { deliverFile, downloadFile, isIOS } from './deliver-file';
 import { baseName, isDesktop, offerDeleteSyncFileNative, pickSyncFileNative, readAudioNative, readPhotoNative, readSyncFileNative, saveAsNative, typeOf, writePackageNative } from './desktop';
 import { currentHome, homeAudioPath, homeImagesPath } from './cavefolder.svelte';
 import { idbPages } from './local-pages-idb';
+import { fetchPage, onServer, pages } from './cave-pages.svelte';
+import { flushHeld } from './keep-file.svelte';
 import { planAdd, storageMessage, type PageMeta } from './local-pages';
 import {
   HANDOFF_FILE,
@@ -103,6 +105,25 @@ async function folderFiles(have: Set<string>, base: string): Promise<{ name: str
 }
 
 /**
+ * A server cave's photos, clips (with tracks and depth) and voice notes that are not in this device's page store: this
+ * device's copy of each (fetched once before), else fetched from the server when it can be. A member's phone with no
+ * signal still sends every file it has. Zip entries under `<base>/`, skipping names already in `have`.
+ */
+async function serverFiles(have: Set<string>, base: string): Promise<{ name: string; data: Uint8Array }[]> {
+  if (!onServer()) return [];
+  const out: { name: string; data: Uint8Array }[] = [];
+  for (const page of [...pages.photos, ...pages.notes]) {
+    const name = `${base}/${page.path}`;
+    if (have.has(name)) continue;
+    const got = await fetchPage(page).catch(() => null);
+    if (!got) continue;
+    out.push({ name, data: new Uint8Array(await got.arrayBuffer()) });
+    have.add(name);
+  }
+  return out;
+}
+
+/**
  * The open cave as a sync file for another device: one zip of the cave file, every package file this device holds for it
  * (scans on show and every file the page store keeps with it), and `handoff.json`. The whole package, every time. A cave
  * never written to a file has no `cave_id` yet: it is kept on the shelf first, which writes one. A sentence when no sync
@@ -112,6 +133,7 @@ export async function buildSyncFile(): Promise<{ name: string; bytes: Uint8Array
   if (!cave.hasCave) return 'No cave is open.';
   await flush();
   if (!shelf.currentId && !(await storeOpenCave())) return shelf.problem || 'The cave could not be kept on this device, so no sync file was made.';
+  await flushHeld(shelf.currentId); // photos and recordings made before the cave had its shelf id: stored, so they go too
   const caveId = engine.caveId(); // the id the cave's file records: written by the save above at the latest
   if (!caveId) return 'This cave has not been saved yet, so no sync file was made. Try again in a moment.';
   const base = projectBase();
@@ -124,6 +146,7 @@ export async function buildSyncFile(): Promise<{ name: string; bytes: Uint8Array
     have.add(name);
   }
   for (const f of await folderFiles(have, base)) entries.push(f);
+  for (const f of await serverFiles(have, base)) entries.push(f);
   const files: HandoffFile[] = [];
   for (const e of entries.slice(1)) files.push({ path: e.name.slice(base.length + 1), size: e.data.length, sha256: await sha256Hex(e.data) });
   const from = syncDeviceName();

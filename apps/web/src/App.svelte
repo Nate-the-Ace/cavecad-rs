@@ -49,6 +49,7 @@
   import { checkRemembered, startLocalScans } from './lib/scans.svelte';
   import { startPhotos } from './lib/photos.svelte';
   import { startVoice } from './lib/voice.svelte';
+  import { sendWaiting, startUploads } from './lib/keep-file.svelte';
   import { closeOpenCave } from './lib/caves';
   import { listenForDroppedSyncFiles } from './lib/handoff-flow'; // also plugs sync into Open
   import SyncDetails from './components/SyncDetails.svelte';
@@ -244,6 +245,7 @@
     const stopDrops = listenForDroppedSyncFiles((r) => engine.log(r.ok ? 'info' : 'error', 'file', r.message)); // a sync file dropped on the window is synced in
     const stopPhotos = startPhotos(); // the open cave's photos and their pictures
     const stopVoice = startVoice(); // the open cave's voice notes, their recordings and the on-device transcript
+    const stopUploads = startUploads(); // photos and notes kept here for a server cave go up when the network is there
     const unguard = guardUnload();
     saveBeforeClose(flush); // the desktop app: closing the window or quitting saves the last edit first
     document.addEventListener('visibilitychange', keepNow);
@@ -255,6 +257,7 @@
         engineReady = true;
         syncDrawing();
         await loadShelf();
+        void sendWaiting(); // the shelf names each waiting upload's cave on the server
         void startCaptureShare().then(startCaptureShots); // CaveCAD on iPhone/iPad: stations to Capture, its LiDAR rooms back
         // A clean slate: the shelf opens first (an old live link opens it from the moved page instead). The phone
         // layout does not ask: its Caves tab is the only thing it offers until a cave is open (lib/gates.ts).
@@ -273,6 +276,7 @@
       stopDrops();
       stopPhotos();
       stopVoice();
+      stopUploads();
       stopHwKeys();
       unguard();
       document.removeEventListener('visibilitychange', keepNow);

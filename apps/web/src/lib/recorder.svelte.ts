@@ -7,6 +7,7 @@
 import type { Scope } from './engine';
 import { MAX_NOTE_SECONDS, downsample, joinPcm, levelOf, recorderType } from './voice-files';
 import { rerecordNote, saveRecording, stopPlaying, transcribeNote, voice } from './voice.svelte';
+import { cannotAdd } from './cave-pages.svelte';
 
 export const recorder = $state({
   on: false,
@@ -18,7 +19,12 @@ export const recorder = $state({
   levels: [] as number[],
   /** Why it could not record, or what saving said; ''. */
   message: '',
+  /** A recording that could not be kept anywhere: held here (never dropped) until Retry keeps it or a new one replaces it. */
+  unsaved: false,
 });
+
+/** The recording that could not be kept, with what it was for. */
+let failed: { blob: Blob; ext: string; seconds: number; take: Take; samples: Int16Array } | null = null;
 
 /** What a recording is for: the station stood at, the trip, the panel it is saved in, and the note it replaces ('' for a new one). */
 export interface Take {
@@ -39,6 +45,8 @@ let kind: { mime: string; ext: string } | null = null;
 let started = 0;
 let timer: ReturnType<typeof setInterval> | undefined;
 let discard = false;
+/** True from the press until the microphone is open (or refused): a second press meanwhile starts nothing. */
+let starting = false;
 
 const typeHere = () => (typeof MediaRecorder === 'undefined' ? null : recorderType((t) => MediaRecorder.isTypeSupported(t)));
 
@@ -61,15 +69,26 @@ function release() {
 
 /** Starts recording a note. '' when it started, else why not (also in `recorder.message`). */
 export async function startNote(t: Take): Promise<string> {
-  if (recorder.on) return '';
+  if (recorder.on || starting) return '';
   kind = typeHere();
   if (!kind || !canRecord()) return (recorder.message = 'This device cannot record voice notes here.');
+  const no = cannotAdd('voice notes'); // asked before recording: never a note that then has nowhere to go
+  if (no) return (recorder.message = no);
   stopPlaying();
+  starting = true;
+  let got: MediaStream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    got = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   } catch {
     return (recorder.message = 'CaveCAD may not use the microphone. Allow it in the phone’s settings, then try again.');
+  } finally {
+    starting = false;
   }
+  if (recorder.on) {
+    for (const tr of got.getTracks()) tr.stop(); // started meanwhile: this stream is not needed
+    return '';
+  }
+  stream = got;
   take = t;
   chunks = [];
   pcm = [];
@@ -131,16 +150,40 @@ async function finished() {
   take = null;
   release();
   if (discard || !t || !k || !blob.size) return;
+  await keepTake(blob, k.ext, seconds, t, samples);
+}
+
+/** Keeps a recording as its note (or Re-record); when it could not be kept anywhere it is held for Retry. */
+async function keepTake(blob: Blob, ext: string, seconds: number, t: Take, samples: Int16Array): Promise<void> {
   let id = t.rerecord;
-  if (id) recorder.message = await rerecordNote(id, blob, k.ext, seconds, t.scope);
-  else {
-    const r = await saveRecording(blob, k.ext, seconds, { station: '', label: t.label, trip: t.trip }, t.scope);
+  let ok: boolean;
+  if (id) {
+    const r = await rerecordNote(id, blob, ext, seconds, t.scope);
+    recorder.message = r.message;
+    ok = r.ok;
+  } else {
+    const r = await saveRecording(blob, ext, seconds, { station: '', label: t.label, trip: t.trip }, t.scope);
     recorder.message = r.message;
     id = r.id;
+    ok = !!id;
   }
-  if (!id) return;
+  if (!ok) {
+    failed = { blob, ext, seconds, take: t, samples };
+    recorder.unsaved = true;
+    recorder.message = `${recorder.message || 'The voice note could not be kept.'} It is held here: tap Retry.`;
+    return;
+  }
+  failed = null;
+  recorder.unsaved = false;
   voice.sheet = { id, scope: t.scope };
   void transcribeNote(id, samples, t.scope);
+}
+
+/** Retry: tries again to keep the recording that could not be kept. */
+export async function retrySave(): Promise<void> {
+  const f = failed;
+  if (!f || recorder.on) return;
+  await keepTake(f.blob, f.ext, f.seconds, f.take, f.samples);
 }
 
 /** The sheet's Re-record: records again for the note on the sheet, keeping its title, station and trip. */

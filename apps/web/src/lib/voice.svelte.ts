@@ -9,8 +9,8 @@ import { engine, type Scope, type VoiceNoteInfo } from './engine';
 import { cave, changed } from './cave.svelte';
 import { shelf } from './shelf.svelte';
 import { idbPages } from './local-pages-idb';
-import { planAdd, storageMessage } from './local-pages';
-import { cannotAdd, fetchPage, onServer, pages, putPage, refreshPages } from './cave-pages.svelte';
+import { cannotAdd, fetchPage, onServer, pages, refreshPages } from './cave-pages.svelte';
+import { flushHeld, forgetHeld, heldFile, keepFile } from './keep-file.svelte';
 import { isDesktop, readAudioNative, speechAvailableNative, speechProgressNative, speechTranscribeNative, writeAudioNative } from './desktop';
 import { currentHome, homeAudioPath } from './cavefolder.svelte';
 import { setClipTranscriber, sha256Hex } from './photo-files';
@@ -41,17 +41,15 @@ export const voice = $state({
   clipText: {} as Record<string, string>,
 });
 
-/** Recordings added before a new local cave had its shelf id, by path: held here and stored once it has one. */
-const pending = new Map<string, Blob>();
 /** Recordings found this session, by path. */
 const found = new Map<string, Blob>();
 
 const typed = (blob: Blob, path: string): Blob => (blob.type ? blob : new Blob([blob], { type: noteMime(path) }));
 
 async function findRecording(n: VoiceNoteInfo): Promise<Blob | null> {
-  const mem = found.get(n.path) ?? pending.get(n.path);
+  const mem = found.get(n.path) ?? heldFile(n.path);
   if (mem) return mem;
-  if (!onServer() && shelf.currentId) {
+  if (shelf.currentId) {
     try {
       const got = await idbPages.get(shelf.currentId, n.path);
       if (got) return got.blob;
@@ -113,22 +111,7 @@ function forget() {
   found.clear();
   voice.clipText = {};
   clipsAsked.clear();
-  pending.clear();
-}
-
-async function flushPending(key: string): Promise<void> {
-  if (!key || onServer() || !pending.size) return;
-  const todo = [...pending];
-  pending.clear();
-  for (const [path, blob] of todo) {
-    try {
-      await idbPages.put(key, path, blob, { sha: await sha256Hex(blob), type: blob.type });
-      found.set(path, blob);
-    } catch (e) {
-      voice.message = storageMessage(e);
-      pending.set(path, blob);
-    }
-  }
+  forgetHeld();
 }
 
 /**
@@ -156,7 +139,7 @@ export function startVoice(): () => void {
     });
     $effect(() => {
       const key = shelf.currentId;
-      untrack(() => void flushPending(key));
+      untrack(() => void flushHeld(key).then((m) => m && (voice.message = m)));
     });
   });
 }
@@ -164,25 +147,8 @@ export function startVoice(): () => void {
 /** Keeps a recording where the open cave keeps its files. `kept` false when it is kept nowhere. */
 async function keepRecording(path: string, file: Blob, sha: string): Promise<{ kept: boolean; message: string }> {
   found.set(path, file);
-  let kept = false;
-  let message = '';
-  if (onServer()) {
-    kept = !!(await putPage(path, file));
-    if (!kept) message = 'The voice note could not be uploaded. Add it again to retry.';
-  } else if (!shelf.currentId) {
-    pending.set(path, file); // a cave just started: stored as soon as it has its shelf id
-    kept = true;
-  } else {
-    try {
-      const plan = planAdd(await idbPages.list(shelf.currentId), [{ path, size: file.size }]);
-      if (plan.accept.length) {
-        await idbPages.put(shelf.currentId, path, file, { sha, type: file.type });
-        kept = true;
-      } else message = plan.reason;
-    } catch (e) {
-      message = storageMessage(e);
-    }
-  }
+  // kept on this device first, always; a server cave has it uploaded from there (now, or when the network is back)
+  let { kept, message } = await keepFile(path, file, sha, 'voice note');
   const home = currentHome();
   if (isDesktop() && home?.kind === 'path') {
     try {
@@ -299,20 +265,21 @@ export async function addNotes(files: File[], to: NoteTarget, scope: Scope): Pro
 
 /**
  * Re-record: replaces the sound of note `id` with `blob` (same note, title, station and trip), one undoable edit in
- * `scope`. The recording it replaces stays in the package, so an undo brings it back. Gives back what to tell the
- * person, or ''.
+ * `scope`. The recording it replaces stays in the package, so an undo brings it back. `ok` false when nothing changed
+ * (the caller still has the recording and offers to try again); `message` is what to tell the person, or ''.
  */
-export async function rerecordNote(id: string, blob: Blob, ext: string, seconds: number, scope: Scope): Promise<string> {
+export async function rerecordNote(id: string, blob: Blob, ext: string, seconds: number, scope: Scope): Promise<{ ok: boolean; message: string }> {
+  const no = (message: string) => ({ ok: false, message });
   const problem = noteProblem(`note.${ext}`, blob.size, blob.type);
-  if (problem) return problem;
+  if (problem) return no(problem);
   const sha = await sha256Hex(blob);
   // The new recording is kept first, then the Re-record is made (no undo after an await: see keepNotes).
   const path = engine.noteRerecordPath(id, sha, ext);
-  if (path.startsWith('error')) return path.replace(/^error: /, '');
+  if (path.startsWith('error')) return no(path.replace(/^error: /, ''));
   const kept = await keepRecording(path, typed(blob, path), sha);
-  if (!kept.kept) return kept.message || 'The new recording could not be kept, so the note is unchanged.';
+  if (!kept.kept) return no(kept.message || 'The new recording could not be kept, so the note is unchanged.');
   const r = engine.noteRerecord(id, { ext, sha, size: blob.size, text: '', seconds, recorded_at: new Date().toISOString() }, scope);
-  if (typeof r === 'string') return r.replace(/^error: /, '');
+  if (typeof r === 'string') return no(r.replace(/^error: /, ''));
   if (voice.playing === id) stopPlaying();
   const old = voice.urls[id];
   if (old) URL.revokeObjectURL(old);
@@ -320,7 +287,7 @@ export async function rerecordNote(id: string, blob: Blob, ext: string, seconds:
   delete voice.status[id]; // found afresh at its new path
   changed();
   await refreshNotes();
-  return kept.message;
+  return { ok: true, message: kept.message };
 }
 
 /** A recording's sound as 16 kHz samples (decoded by the browser), for the on-device transcript; empty when it cannot be decoded. */
