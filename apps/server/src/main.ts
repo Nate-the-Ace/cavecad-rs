@@ -71,8 +71,7 @@ const whoIs = makeWhoIs({ db, tailnet, devIdentity, secure });
 const deps = {
   db, passKey, adminEmail, publicUrl, mailer, feedback, tailnet, whoIs,
   scansDir: resolve(env.SCANS_DIR ?? join(dirname(resolve(env.DB_PATH ?? 'cavecad.sqlite')), 'scans')),
-  capturesDir: resolve(env.CAPTURES_DIR ?? join(dirname(resolve(env.DB_PATH ?? 'cavecad.sqlite')), 'captures')),
-  // the admins' Storage view: the data folder (database, scans, captures, backups), the web app and the downloads
+  // the admins' Storage view: the data folder (database, scans, old LiDAR captures, backups), the web app and the downloads
   // lists; STORAGE_LIMIT_MB is the hosting plan's disk (e.g. 5120 on a 5 GB plan)
   storagePaths: [
     dirname(resolve(env.DB_PATH ?? 'cavecad.sqlite')),
