@@ -294,6 +294,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "cave-photo"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-fixture",
+ "cave-folder",
+ "cave-id",
+ "cave-lidar",
+ "serde",
+]
+
+[[package]]
 name = "cave-profile"
 version = "0.2.0"
 dependencies = [

@@ -1,0 +1,18 @@
+[package]
+name = "cave-photo"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cave-doc = { path = "../cave-doc" }
+cave-id = { path = "../cave-id" }
+cave-lidar = { path = "../cave-lidar" }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+cave-fixture = { path = "../cave-fixture" }
+cave-folder = { path = "../cave-folder" }

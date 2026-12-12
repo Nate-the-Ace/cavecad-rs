@@ -11,7 +11,7 @@
     {
       "id": 1,
       "subject": "Task 2: cave-photo crate rules with tests",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         0
       ],

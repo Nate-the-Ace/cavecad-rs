@@ -1,0 +1,1121 @@
+//! Station photos: a photo is an entry in the cave (a stable id, the path of its picture in the package's `images/`
+//! folder, the picture's size and SHA-256, and what the phone measured), tied to a station. The picture itself is never
+//! in the cave file: a missing or changed picture is a status, not damage. Pure rules, no file or clock access.
+//!
+//! **Which station a photo is at follows the LiDAR rule** (`cave-lidar`):
+//! - a photo with `PhotoStation` is matched by that id only, never by a label;
+//! - a photo with only `PhotoStationLabel` (taken before its station existed) is matched by that label, ignoring case
+//!   and spaces, and the first station in survey order wins a tie;
+//! - that match is derived each time and never written back, so the photo lands as soon as the station exists.
+//!
+//! Moving a photo sets `PhotoStation` and clears `PhotoStationLabel`. The heading people see is the stored magnetic
+//! heading plus the declination at the station, worked out when shown; a missing heading stays missing (a pitch has no
+//! bearing, and nothing may invent one).
+
+use cave_doc::{Action, Document, Entity, Field, Kind, Value};
+use cave_id::Id;
+use cave_lidar::{label_key, survey_order};
+use serde::Serialize;
+use std::collections::HashMap;
+
+/// The package folder photos are kept in (`cave-folder`'s `IMAGES`).
+pub const FOLDER: &str = "images";
+/// The largest picture kept, in bytes (the same as a scan page).
+pub const MAX_BYTES: u64 = 25 * 1024 * 1024;
+/// The picture types a photo may be, by extension (lower case).
+pub const EXTENSIONS: [&str; 6] = ["jpg", "jpeg", "png", "heic", "heif", "webp"];
+/// The video types a clip may be, by extension (lower case): what phone cameras record.
+pub const VIDEO_EXTENSIONS: [&str; 2] = ["mp4", "mov"];
+/// The largest clip kept, in bytes.
+pub const MAX_CLIP_BYTES: u64 = 100 * 1024 * 1024;
+/// The longest clip kept, in seconds (the phone apps' recorder stops itself there).
+pub const MAX_CLIP_SECONDS: f64 = 30.0;
+/// How far over [`MAX_CLIP_SECONDS`] a clip may read: a recorder's own stop rounds a little over.
+const CLIP_SLACK: f64 = 0.5;
+/// A heading is kept only while the camera points within this many degrees of level: straight up or down has no bearing.
+pub const MAX_TILT_FOR_HEADING: f64 = 80.0;
+
+/// True for a clip's extension (`mp4`, `mov`, any case).
+pub fn is_clip_ext(ext: &str) -> bool {
+    VIDEO_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())
+}
+
+/// Why a photo edit was refused.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PhotoError {
+    /// The file is not one of [`EXTENSIONS`] or [`VIDEO_EXTENSIONS`].
+    BadType,
+    /// The file is larger than [`MAX_BYTES`] (a still) or [`MAX_CLIP_BYTES`] (a clip).
+    TooBig,
+    /// A clip longer than [`MAX_CLIP_SECONDS`].
+    TooLong,
+    /// A clip without its length, or a still with one.
+    BadLength,
+    /// The SHA-256 is not 64 lower-case hex characters.
+    BadSha,
+    /// Neither a station nor a station label was given.
+    NoStation,
+    /// No such station in the cave.
+    NotAStation,
+    /// No such photo in the cave.
+    NotAPhoto,
+    /// No such trip in the cave.
+    NotATrip,
+}
+
+impl std::fmt::Display for PhotoError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            PhotoError::BadType => {
+                "that is not a photo or a clip (JPEG, PNG, HEIC, WebP, MP4 or MOV)"
+            }
+            PhotoError::TooBig => {
+                "the file is too large (a photo up to 25 MB, a clip up to 100 MB)"
+            }
+            PhotoError::TooLong => "the clip is over 30 seconds",
+            PhotoError::BadLength => "a clip needs its length, and a photo has none",
+            PhotoError::BadSha => "the photo's fingerprint is not valid",
+            PhotoError::NoStation => "a photo needs a station",
+            PhotoError::NotAStation => "no such station",
+            PhotoError::NotAPhoto => "no such photo",
+            PhotoError::NotATrip => "no such trip",
+        })
+    }
+}
+
+impl std::error::Error for PhotoError {}
+
+/// The photo or clip extension a file name or path ends in, lower case (`IMG_1.HEIC` gives `heic`); `None` for any other file.
+pub fn extension_of(name: &str) -> Option<String> {
+    let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
+    (EXTENSIONS.contains(&ext.as_str()) || is_clip_ext(&ext)).then_some(ext)
+}
+
+/// Where a photo's picture is, relative to the package folder: `images/<photo id>.<ext>`.
+pub fn path_of(photo: Id, ext: &str) -> String {
+    format!("{FOLDER}/{photo}.{}", ext.to_ascii_lowercase())
+}
+
+/// What is known about a photo when it is added.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NewPhoto {
+    /// The picture's extension (`jpg`, `heic`, ...).
+    pub ext: String,
+    /// SHA-256 of the picture, lower-case hex.
+    pub sha: String,
+    /// Its size in bytes.
+    pub size: u64,
+    /// The station it is tied to, when the cave has it.
+    pub station: Option<Id>,
+    /// The station's label as typed, kept only when `station` is `None` (taken before the station existed).
+    pub label: String,
+    /// The trip it was taken on, when known.
+    pub trip: Option<Id>,
+    /// The caption (may be empty).
+    pub caption: String,
+    /// Degrees magnetic, as measured.
+    pub heading: Option<f64>,
+    /// Degrees above (+) or below (-) level.
+    pub tilt: Option<f64>,
+    /// When it was taken (ISO 8601); display only.
+    pub taken_at: String,
+    /// A clip's length in seconds; `None` for a still.
+    pub seconds: Option<f64>,
+}
+
+fn station_entity(doc: &Document, s: Id) -> Result<&Entity, PhotoError> {
+    doc.entity(s)
+        .filter(|e| e.kind() == Kind::Station)
+        .ok_or(PhotoError::NotAStation)
+}
+
+fn photo_entity(doc: &Document, p: Id) -> Result<&Entity, PhotoError> {
+    doc.entity(p)
+        .filter(|e| e.kind() == Kind::Photo)
+        .ok_or(PhotoError::NotAPhoto)
+}
+
+fn set(id: Id, field: Field, value: Value) -> Action {
+    Action::Set { id, field, value }
+}
+
+/// Where a retaken picture goes: `images/<photo id>-<first 8 hex of its SHA-256>.<ext>`, so the picture it replaces stays
+/// in the package and an undo of the retake brings it back.
+pub fn retake_path(photo: Id, sha: &str, ext: &str) -> String {
+    let mark: String = sha.chars().take(8).collect();
+    format!("{FOLDER}/{photo}-{mark}.{}", ext.to_ascii_lowercase())
+}
+
+/// The file's extension (lower case) when its type, size, length (a clip's) and SHA-256 are acceptable.
+fn check_picture(p: &NewPhoto) -> Result<String, PhotoError> {
+    let ext = p.ext.to_ascii_lowercase();
+    let clip = is_clip_ext(&ext);
+    if !clip && !EXTENSIONS.contains(&ext.as_str()) {
+        return Err(PhotoError::BadType);
+    }
+    if p.size > if clip { MAX_CLIP_BYTES } else { MAX_BYTES } {
+        return Err(PhotoError::TooBig);
+    }
+    match (clip, p.seconds) {
+        (true, Some(s)) if s.is_finite() && s > 0.0 => {
+            if s > MAX_CLIP_SECONDS + CLIP_SLACK {
+                return Err(PhotoError::TooLong);
+            }
+        }
+        (false, None) => {}
+        _ => return Err(PhotoError::BadLength),
+    }
+    if p.sha.len() != 64
+        || !p
+            .sha
+            .chars()
+            .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+    {
+        return Err(PhotoError::BadSha);
+    }
+    Ok(ext)
+}
+
+/// Heading and tilt as kept: finite, tilt within ±90°, heading 0 to 360 and none beyond [`MAX_TILT_FOR_HEADING`].
+fn aim(p: &NewPhoto) -> (Option<f64>, Option<f64>) {
+    let tilt = p
+        .tilt
+        .filter(|t| t.is_finite())
+        .map(|t| t.clamp(-90.0, 90.0));
+    let heading = p
+        .heading
+        .filter(|h| h.is_finite() && tilt.is_none_or(|t| t.abs() <= MAX_TILT_FOR_HEADING))
+        .map(|h| h.rem_euclid(360.0));
+    (heading, tilt)
+}
+
+/// The actions that replace a photo's picture (Retake): the same photo, station and caption, with the new picture's
+/// path ([`retake_path`]), identity, time and the camera's aim. Checked like [`add`]. The photo's trip is kept.
+pub fn retake(doc: &Document, photo: Id, p: &NewPhoto) -> Result<Vec<Action>, PhotoError> {
+    photo_entity(doc, photo)?;
+    let ext = check_picture(p)?;
+    let (heading, tilt) = aim(p);
+    let taken: String = p.taken_at.chars().take(40).collect();
+    Ok(vec![
+        set(
+            photo,
+            Field::PhotoPath,
+            Value::Text(retake_path(photo, &p.sha, &ext)),
+        ),
+        set(photo, Field::PhotoSha, Value::Text(p.sha.clone())),
+        set(photo, Field::PhotoSize, Value::Number(Some(p.size as f64))),
+        set(photo, Field::PhotoHeading, Value::Number(heading)),
+        set(photo, Field::PhotoTilt, Value::Number(tilt)),
+        set(photo, Field::PhotoTakenAt, Value::Text(taken)),
+        set(photo, Field::PhotoSeconds, Value::Number(p.seconds)),
+    ])
+}
+
+/// The actions that add the photo `photo` (an id from the app's id source): its object, the path of its picture, the
+/// picture's identity, its station (by id, or by the typed label while the cave lacks it) and what the phone measured.
+/// A tilt beyond [`MAX_TILT_FOR_HEADING`] keeps no heading.
+pub fn add(doc: &Document, photo: Id, p: &NewPhoto) -> Result<Vec<Action>, PhotoError> {
+    let ext = check_picture(p)?;
+    if let Some(s) = p.station {
+        station_entity(doc, s)?;
+    }
+    if let Some(trip) = p.trip {
+        doc.entity(trip)
+            .filter(|e| e.kind() == Kind::Trip)
+            .ok_or(PhotoError::NotATrip)?;
+    }
+    let label = p.label.trim();
+    if p.station.is_none() && label.is_empty() {
+        return Err(PhotoError::NoStation);
+    }
+    let (heading, tilt) = aim(p);
+    let mut out = vec![
+        Action::Create {
+            id: photo,
+            kind: Kind::Photo,
+        },
+        set(photo, Field::PhotoPath, Value::Text(path_of(photo, &ext))),
+        set(photo, Field::PhotoSha, Value::Text(p.sha.clone())),
+        set(photo, Field::PhotoSize, Value::Number(Some(p.size as f64))),
+    ];
+    match p.station {
+        Some(s) => out.push(set(photo, Field::PhotoStation, Value::Ref(Some(s)))),
+        None => out.push(set(
+            photo,
+            Field::PhotoStationLabel,
+            Value::Text(label.into()),
+        )),
+    }
+    if p.trip.is_some() {
+        out.push(set(photo, Field::PhotoTrip, Value::Ref(p.trip)));
+    }
+    if p.seconds.is_some() {
+        out.push(set(photo, Field::PhotoSeconds, Value::Number(p.seconds)));
+    }
+    if !p.caption.trim().is_empty() {
+        out.push(set(
+            photo,
+            Field::PhotoCaption,
+            Value::Text(p.caption.trim().into()),
+        ));
+    }
+    if heading.is_some() {
+        out.push(set(photo, Field::PhotoHeading, Value::Number(heading)));
+    }
+    if tilt.is_some() {
+        out.push(set(photo, Field::PhotoTilt, Value::Number(tilt)));
+    }
+    if !p.taken_at.is_empty() {
+        let taken: String = p.taken_at.chars().take(40).collect();
+        out.push(set(photo, Field::PhotoTakenAt, Value::Text(taken)));
+    }
+    Ok(out)
+}
+
+/// Moves photos to a station: each gets `PhotoStation` and loses any waiting label. A photo already there is left.
+pub fn move_to(doc: &Document, photos: &[Id], station: Id) -> Result<Vec<Action>, PhotoError> {
+    station_entity(doc, station)?;
+    let mut out = Vec::new();
+    for &p in photos {
+        let e = photo_entity(doc, p)?;
+        if e.reference(Field::PhotoStation) != Some(station) {
+            out.push(set(p, Field::PhotoStation, Value::Ref(Some(station))));
+        }
+        if !e.text(Field::PhotoStationLabel).is_empty() {
+            out.push(set(p, Field::PhotoStationLabel, Value::Text(String::new())));
+        }
+    }
+    Ok(out)
+}
+
+/// Sets a photo's caption (trimmed); nothing when it is already that.
+pub fn set_caption(doc: &Document, photo: Id, text: &str) -> Result<Vec<Action>, PhotoError> {
+    let e = photo_entity(doc, photo)?;
+    let text = text.trim();
+    Ok(if e.text(Field::PhotoCaption) == text {
+        Vec::new()
+    } else {
+        vec![set(photo, Field::PhotoCaption, Value::Text(text.into()))]
+    })
+}
+
+/// Takes photos out of the cave (their pictures stay in the package, so an undo brings them back whole).
+pub fn remove(doc: &Document, photos: &[Id]) -> Result<Vec<Action>, PhotoError> {
+    photos
+        .iter()
+        .map(|&p| {
+            photo_entity(doc, p)?;
+            Ok(Action::Remove {
+                id: p,
+                kind: Kind::Photo,
+            })
+        })
+        .collect()
+}
+
+/// The first leg (by `ShotOrder`, then id) arriving at a station, else the first leaving it. Splays are not legs.
+fn first_leg(doc: &Document, station: Id) -> Option<Id> {
+    let legs: Vec<(f64, Id, bool)> = doc
+        .ids_of(Kind::Shot)
+        .into_iter()
+        .filter_map(|id| {
+            let e = doc.entity(id)?;
+            if e.flag(Field::ShotSplay) {
+                return None;
+            }
+            let arrives = e.reference(Field::ShotTo) == Some(station);
+            let leaves = e.reference(Field::ShotFrom) == Some(station);
+            (arrives || leaves)
+                .then(|| (e.number(Field::ShotOrder).unwrap_or(f64::MAX), id, arrives))
+        })
+        .collect();
+    let first = |arriving: bool| {
+        legs.iter()
+            .filter(|l| l.2 == arriving)
+            .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
+            .map(|l| l.1)
+    };
+    first(true).or_else(|| first(false))
+}
+
+/// The trip that reached a station: the trip of its [first leg](first_leg). What a photo added on the desktop is tied to.
+pub fn trip_at(doc: &Document, station: Id) -> Option<Id> {
+    doc.entity(first_leg(doc, station)?)?
+        .reference(Field::ShotTrip)
+}
+
+/// The declination at a station: of its first leg (by `ShotOrder`, then id, arriving before leaving); the leg's own
+/// `ShotDeclination` when it has one, else its trip's. `None` when nothing says.
+pub fn declination_at(doc: &Document, station: Id) -> Option<f64> {
+    let leg = doc.entity(first_leg(doc, station)?)?;
+    if let Some(d) = leg.number(Field::ShotDeclination) {
+        return Some(d);
+    }
+    doc.entity(leg.reference(Field::ShotTrip)?)?
+        .number(Field::TripDeclination)
+}
+
+/// The heading people see: magnetic plus declination, 0 to 360. A missing heading stays missing.
+pub fn display_heading(magnetic: Option<f64>, declination: Option<f64>) -> Option<f64> {
+    magnetic.map(|h| (h + declination.unwrap_or(0.0)).rem_euclid(360.0))
+}
+
+/// What the app shows about one photo.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PhotoInfo {
+    /// The photo's id.
+    pub id: String,
+    /// Where the picture is in the package: `images/<id>.<ext>`.
+    pub path: String,
+    /// The station it is at, or `None` while it waits (or its station is gone).
+    pub station: Option<String>,
+    /// That station's label, or the label it waits for.
+    pub station_label: String,
+    /// No station yet.
+    pub waiting: bool,
+    /// The caption.
+    pub caption: String,
+    /// Degrees magnetic as measured.
+    pub heading: Option<f64>,
+    /// The heading shown: with the declination at its station.
+    pub shown_heading: Option<f64>,
+    /// The declination added for the heading shown (`None`: none known; the heading is shown as measured).
+    pub declination: Option<f64>,
+    /// The trip it was taken on, or `None`.
+    pub trip: Option<String>,
+    /// Degrees above (+) or below (-) level.
+    pub tilt: Option<f64>,
+    /// When it was taken (display only).
+    pub taken_at: String,
+    /// A clip's length in seconds; `None` for a still.
+    pub seconds: Option<f64>,
+    /// SHA-256 of the picture when it was added.
+    pub sha: String,
+    /// Its size in bytes when it was added.
+    pub size: u64,
+}
+
+/// Answers "which station is this photo at" for a cave, with the survey order worked out once.
+pub struct Resolver<'a> {
+    doc: &'a Document,
+    order: Vec<(Id, String)>,
+}
+
+impl<'a> Resolver<'a> {
+    /// For this cave as it is now.
+    pub fn new(doc: &'a Document) -> Self {
+        Resolver {
+            doc,
+            order: survey_order(doc),
+        }
+    }
+
+    /// The station a label names now: the first in survey order whose label matches, ignoring case and spaces.
+    pub fn by_label(&self, label: &str) -> Option<Id> {
+        let want = label_key(label);
+        if want.is_empty() {
+            return None;
+        }
+        self.order
+            .iter()
+            .find(|(_, l)| label_key(l) == want)
+            .map(|(s, _)| *s)
+    }
+
+    /// The station a photo is at: its `PhotoStation` when that station is in the cave (by id only), else the station its
+    /// waiting label names. `None` while it waits.
+    pub fn station_of(&self, photo: Id) -> Option<Id> {
+        let e = photo_entity(self.doc, photo).ok()?;
+        match e.reference(Field::PhotoStation) {
+            Some(s) => station_entity(self.doc, s).ok().map(|_| s),
+            None => self.by_label(&e.text(Field::PhotoStationLabel)),
+        }
+    }
+
+    /// The photos at a station, oldest first.
+    pub fn photos_at(&self, station: Id) -> Vec<Id> {
+        let mut v: Vec<(String, Id)> = self
+            .doc
+            .ids_of(Kind::Photo)
+            .into_iter()
+            .filter(|p| self.station_of(*p) == Some(station))
+            .map(|p| {
+                (
+                    self.doc
+                        .entity(p)
+                        .map(|e| e.text(Field::PhotoTakenAt))
+                        .unwrap_or_default(),
+                    p,
+                )
+            })
+            .collect();
+        v.sort();
+        v.into_iter().map(|x| x.1).collect()
+    }
+
+    /// Photos with no station: waiting for one, or whose station is gone.
+    pub fn unplaced(&self) -> Vec<Id> {
+        self.doc
+            .ids_of(Kind::Photo)
+            .into_iter()
+            .filter(|p| self.station_of(*p).is_none())
+            .collect()
+    }
+
+    /// What the app shows about a photo, or `None` when it is not a photo of this cave.
+    pub fn info(&self, photo: Id) -> Option<PhotoInfo> {
+        let e = photo_entity(self.doc, photo).ok()?;
+        let station = self.station_of(photo);
+        let heading = e.number(Field::PhotoHeading);
+        let station_label = match station {
+            Some(s) => self
+                .doc
+                .entity(s)
+                .map(|st| st.text(Field::StationLabel))
+                .unwrap_or_default(),
+            None => e.text(Field::PhotoStationLabel),
+        };
+        let declination = station.and_then(|s| declination_at(self.doc, s));
+        Some(PhotoInfo {
+            id: photo.to_string(),
+            path: e.text(Field::PhotoPath),
+            station: station.map(|s| s.to_string()),
+            station_label,
+            waiting: station.is_none(),
+            caption: e.text(Field::PhotoCaption),
+            heading,
+            shown_heading: display_heading(heading, declination),
+            declination,
+            trip: e.reference(Field::PhotoTrip).map(|t| t.to_string()),
+            tilt: e.number(Field::PhotoTilt),
+            taken_at: e.text(Field::PhotoTakenAt),
+            seconds: e.number(Field::PhotoSeconds),
+            sha: e.text(Field::PhotoSha),
+            size: e.number(Field::PhotoSize).unwrap_or(0.0) as u64,
+        })
+    }
+
+    /// Every photo of the cave: by station in survey order (oldest first at each), then the ones with no station.
+    pub fn list(&self) -> Vec<PhotoInfo> {
+        let seq: HashMap<String, usize> = self
+            .order
+            .iter()
+            .enumerate()
+            .map(|(i, (s, _))| (s.to_string(), i))
+            .collect();
+        let rank = |p: &PhotoInfo| {
+            p.station
+                .as_ref()
+                .and_then(|s| seq.get(s).copied())
+                .unwrap_or(usize::MAX)
+        };
+        let mut v: Vec<PhotoInfo> = self
+            .doc
+            .ids_of(Kind::Photo)
+            .into_iter()
+            .filter_map(|p| self.info(p))
+            .collect();
+        v.sort_by(|a, b| {
+            rank(a)
+                .cmp(&rank(b))
+                .then_with(|| a.taken_at.cmp(&b.taken_at))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        v
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cave_doc::{Action, ActorId, Document, Field, Kind, Value};
+    use cave_id::Id;
+    use cave_lidar::survey_order;
+
+    fn cave() -> Document {
+        let path = format!(
+            "{}/../cave-survey/tests/golden/PlumblinePit.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        cave_fixture::from_shot_list(&std::fs::read_to_string(path).unwrap(), ActorId(1)).unwrap()
+    }
+
+    /// Applies actions as one edit (nothing when there are none).
+    macro_rules! go {
+        ($doc:ident, $actions:expr $(,)?) => {{
+            let actions: Vec<Action> = $actions;
+            if !actions.is_empty() {
+                $doc.edit(actions).unwrap();
+            }
+        }};
+    }
+
+    fn station(doc: &Document, label: &str) -> Id {
+        survey_order(doc)
+            .into_iter()
+            .find(|(_, l)| l == label)
+            .unwrap()
+            .0
+    }
+
+    fn at(station: Option<Id>, label: &str) -> NewPhoto {
+        NewPhoto {
+            ext: "jpg".into(),
+            sha: "ab".repeat(32),
+            size: 1000,
+            station,
+            label: label.into(),
+            ..NewPhoto::default()
+        }
+    }
+
+    #[test]
+    fn a_photo_follows_its_station_by_id_not_its_label() {
+        let mut doc = cave();
+        let a2 = station(&doc, "A2");
+        let p = Id::from_name("photo-id");
+        go!(doc, add(&doc, p, &at(Some(a2), "ignored")).unwrap());
+        assert_eq!(
+            doc.entity(p).unwrap().text(Field::PhotoStationLabel),
+            "",
+            "a photo with a station keeps no label"
+        );
+        go!(
+            doc,
+            vec![Action::Set {
+                id: a2,
+                field: Field::StationLabel,
+                value: Value::Text("renamed".into())
+            }]
+        );
+        let r = Resolver::new(&doc);
+        assert_eq!(r.station_of(p), Some(a2));
+        assert_eq!(r.photos_at(a2), vec![p]);
+        assert_eq!(r.info(p).unwrap().station_label, "renamed");
+    }
+
+    #[test]
+    fn a_waiting_photo_lands_when_its_labelled_station_appears() {
+        let mut doc = cave();
+        let p = Id::from_name("photo-wait");
+        go!(doc, add(&doc, p, &at(None, " Z Z 9 ")).unwrap());
+        assert_eq!(
+            Resolver::new(&doc).unplaced(),
+            vec![p],
+            "no station ZZ9 yet: waiting"
+        );
+        let info = Resolver::new(&doc).info(p).unwrap();
+        assert!(info.waiting && info.station.is_none());
+        assert_eq!(info.station_label, "Z Z 9");
+        let a4 = station(&doc, "A4");
+        let zz9 = Id::from_name("test-zz9");
+        let leg = Id::from_name("test-leg");
+        go!(
+            doc,
+            vec![
+                Action::Create {
+                    id: zz9,
+                    kind: Kind::Station
+                },
+                Action::Set {
+                    id: zz9,
+                    field: Field::StationLabel,
+                    value: Value::Text("zz9".into())
+                },
+                Action::Create {
+                    id: leg,
+                    kind: Kind::Shot
+                },
+                Action::Set {
+                    id: leg,
+                    field: Field::ShotFrom,
+                    value: Value::Ref(Some(a4))
+                },
+                Action::Set {
+                    id: leg,
+                    field: Field::ShotTo,
+                    value: Value::Ref(Some(zz9))
+                },
+                Action::Set {
+                    id: leg,
+                    field: Field::ShotDistance,
+                    value: Value::Number(Some(5.0))
+                },
+                Action::Set {
+                    id: leg,
+                    field: Field::ShotAzimuth,
+                    value: Value::Number(Some(90.0))
+                },
+                Action::Set {
+                    id: leg,
+                    field: Field::ShotInclination,
+                    value: Value::Number(Some(0.0))
+                },
+            ]
+        );
+        assert_eq!(
+            Resolver::new(&doc).station_of(p),
+            Some(zz9),
+            "case and spaces ignored; derived, nothing was written"
+        );
+        assert_eq!(doc.entity(p).unwrap().reference(Field::PhotoStation), None);
+    }
+
+    #[test]
+    fn a_label_tie_goes_to_the_first_station_in_survey_order() {
+        let mut doc = cave();
+        let order = survey_order(&doc);
+        let (first, second) = (order[0].0, order[1].0);
+        go!(
+            doc,
+            vec![
+                Action::Set {
+                    id: first,
+                    field: Field::StationLabel,
+                    value: Value::Text("DUP".into())
+                },
+                Action::Set {
+                    id: second,
+                    field: Field::StationLabel,
+                    value: Value::Text("dup".into())
+                },
+            ]
+        );
+        let p = Id::from_name("photo-tie");
+        go!(doc, add(&doc, p, &at(None, " Dup ")).unwrap());
+        assert_eq!(Resolver::new(&doc).station_of(p), Some(first));
+        assert_eq!(Resolver::new(&doc).by_label("dUP"), Some(first));
+    }
+
+    #[test]
+    fn moving_a_photo_ties_it_to_the_station_and_clears_the_waiting_label() {
+        let mut doc = cave();
+        let a4 = station(&doc, "A4");
+        let p = Id::from_name("photo-move");
+        go!(doc, add(&doc, p, &at(None, "not yet")).unwrap());
+        go!(doc, move_to(&doc, &[p], a4).unwrap());
+        let e = doc.entity(p).unwrap();
+        assert_eq!(
+            (
+                e.reference(Field::PhotoStation),
+                e.text(Field::PhotoStationLabel)
+            ),
+            (Some(a4), String::new())
+        );
+        assert_eq!(Resolver::new(&doc).station_of(p), Some(a4));
+        assert!(
+            move_to(&doc, &[p], a4).unwrap().is_empty(),
+            "already there: nothing to do"
+        );
+        go!(doc, set_caption(&doc, p, "  the squeeze ").unwrap());
+        assert_eq!(
+            doc.entity(p).unwrap().text(Field::PhotoCaption),
+            "the squeeze"
+        );
+        go!(doc, remove(&doc, &[p]).unwrap());
+        assert!(doc.entity(p).is_none());
+        assert_eq!(move_to(&doc, &[p], a4), Err(PhotoError::NotAPhoto));
+    }
+
+    #[test]
+    fn the_heading_shown_adds_the_trips_declination_and_a_missing_one_stays_missing() {
+        let mut doc = cave();
+        let a2 = station(&doc, "A2");
+        let trip = Id::from_name("test-trip");
+        let mut acts = vec![
+            Action::Create {
+                id: trip,
+                kind: Kind::Trip,
+            },
+            Action::Set {
+                id: trip,
+                field: Field::TripDeclination,
+                value: Value::Number(Some(4.0)),
+            },
+        ];
+        for leg in doc.ids_of(Kind::Shot) {
+            let e = doc.entity(leg).unwrap();
+            if e.reference(Field::ShotTo) == Some(a2) || e.reference(Field::ShotFrom) == Some(a2) {
+                acts.push(Action::Set {
+                    id: leg,
+                    field: Field::ShotTrip,
+                    value: Value::Ref(Some(trip)),
+                });
+                acts.push(Action::Set {
+                    id: leg,
+                    field: Field::ShotDeclination,
+                    value: Value::Number(None),
+                });
+            }
+        }
+        go!(doc, acts);
+        assert_eq!(declination_at(&doc, a2), Some(4.0));
+        assert_eq!(display_heading(Some(358.0), Some(4.0)), Some(2.0));
+        assert_eq!(display_heading(Some(10.0), None), Some(10.0));
+        assert_eq!(display_heading(None, Some(4.0)), None);
+        let p = Id::from_name("photo-dec");
+        go!(
+            doc,
+            add(
+                &doc,
+                p,
+                &NewPhoto {
+                    heading: Some(358.0),
+                    tilt: Some(-5.0),
+                    ..at(Some(a2), "")
+                }
+            )
+            .unwrap()
+        );
+        let info = Resolver::new(&doc).info(p).unwrap();
+        assert_eq!(
+            (info.heading, info.shown_heading, info.tilt),
+            (Some(358.0), Some(2.0), Some(-5.0))
+        );
+    }
+
+    #[test]
+    fn a_photo_down_a_pitch_keeps_its_tilt_and_never_an_invented_bearing() {
+        let mut doc = cave();
+        let a3 = station(&doc, "A3");
+        let p = Id::from_name("photo-pitch");
+        go!(
+            doc,
+            add(
+                &doc,
+                p,
+                &NewPhoto {
+                    heading: Some(120.0),
+                    tilt: Some(-88.0),
+                    ..at(Some(a3), "")
+                }
+            )
+            .unwrap()
+        );
+        let info = Resolver::new(&doc).info(p).unwrap();
+        assert_eq!(
+            (info.heading, info.shown_heading, info.tilt),
+            (None, None, Some(-88.0))
+        );
+        let q = Id::from_name("photo-nosensor");
+        go!(doc, add(&doc, q, &at(Some(a3), "")).unwrap());
+        let info = Resolver::new(&doc).info(q).unwrap();
+        assert_eq!(
+            (info.heading, info.tilt),
+            (None, None),
+            "no sensor: nothing measured, nothing invented"
+        );
+    }
+
+    #[test]
+    fn an_add_is_checked() {
+        let doc = cave();
+        let a1 = station(&doc, "A1");
+        let id = Id::from_name("photo-bad");
+        assert_eq!(
+            add(
+                &doc,
+                id,
+                &NewPhoto {
+                    ext: "gif".into(),
+                    ..at(Some(a1), "")
+                }
+            ),
+            Err(PhotoError::BadType)
+        );
+        assert_eq!(
+            add(
+                &doc,
+                id,
+                &NewPhoto {
+                    size: MAX_BYTES + 1,
+                    ..at(Some(a1), "")
+                }
+            ),
+            Err(PhotoError::TooBig)
+        );
+        assert_eq!(
+            add(
+                &doc,
+                id,
+                &NewPhoto {
+                    sha: "XYZ".into(),
+                    ..at(Some(a1), "")
+                }
+            ),
+            Err(PhotoError::BadSha)
+        );
+        assert_eq!(add(&doc, id, &at(None, "  ")), Err(PhotoError::NoStation));
+        assert_eq!(
+            add(&doc, id, &at(Some(id), "")),
+            Err(PhotoError::NotAStation)
+        );
+        let ok = add(
+            &doc,
+            id,
+            &NewPhoto {
+                ext: "HEIC".into(),
+                ..at(Some(a1), "")
+            },
+        )
+        .unwrap();
+        assert!(ok.contains(&Action::Set {
+            id,
+            field: Field::PhotoPath,
+            value: Value::Text(format!("images/{id}.heic"))
+        }));
+        assert_eq!(FOLDER, cave_folder::IMAGES);
+        assert_eq!(extension_of("IMG_0042.HEIC").as_deref(), Some("heic"));
+        assert_eq!(extension_of("notes.txt"), None);
+    }
+
+    #[test]
+    fn two_devices_editing_one_photo_agree() {
+        let base = cave();
+        let (a2, a3) = (station(&base, "A2"), station(&base, "A3"));
+        let mut a = Document::from_json(&base.to_json(), ActorId(10)).unwrap();
+        let mut b = Document::from_json(&base.to_json(), ActorId(20)).unwrap();
+        let p = Id::from_name("photo-merge");
+        go!(a, add(&a, p, &at(Some(a2), "")).unwrap());
+        for op in a.take_outbox() {
+            b.apply(&op).unwrap();
+        }
+        go!(a, set_caption(&a, p, "squeeze").unwrap());
+        go!(b, move_to(&b, &[p], a3).unwrap());
+        let (oa, ob) = (a.take_outbox(), b.take_outbox());
+        for op in &ob {
+            a.apply(op).unwrap();
+        }
+        for op in &oa {
+            b.apply(op).unwrap();
+        }
+        assert_eq!(a, b);
+        let r = Resolver::new(&a);
+        assert_eq!(r.station_of(p), Some(a3));
+        assert_eq!(r.info(p).unwrap().caption, "squeeze");
+    }
+
+    #[test]
+    fn the_list_goes_by_station_in_survey_order_then_waiting_photos() {
+        let mut doc = cave();
+        let (a1, a3) = (station(&doc, "A1"), station(&doc, "A3"));
+        let (p1, p2, p3) = (
+            Id::from_name("l1"),
+            Id::from_name("l2"),
+            Id::from_name("l3"),
+        );
+        go!(doc, add(&doc, p1, &at(None, "later")).unwrap());
+        go!(doc, add(&doc, p2, &at(Some(a3), "")).unwrap());
+        go!(doc, add(&doc, p3, &at(Some(a1), "")).unwrap());
+        let ids: Vec<String> = Resolver::new(&doc)
+            .list()
+            .into_iter()
+            .map(|i| i.id)
+            .collect();
+        assert_eq!(ids, vec![p3.to_string(), p2.to_string(), p1.to_string()]);
+    }
+
+    #[test]
+    fn a_retake_replaces_the_picture_of_the_same_photo_and_keeps_the_old_one_for_undo() {
+        let mut doc = cave();
+        let a2 = station(&doc, "A2");
+        let p = Id::from_name("photo-retake");
+        go!(
+            doc,
+            add(
+                &doc,
+                p,
+                &NewPhoto {
+                    caption: "flowstone".into(),
+                    ..at(Some(a2), "")
+                }
+            )
+            .unwrap()
+        );
+        let first = doc.entity(p).unwrap().text(Field::PhotoPath);
+        let sha2 = "cd".repeat(32);
+        go!(
+            doc,
+            retake(
+                &doc,
+                p,
+                &NewPhoto {
+                    ext: "heic".into(),
+                    sha: sha2.clone(),
+                    size: 2000,
+                    tilt: Some(5.0),
+                    ..NewPhoto::default()
+                }
+            )
+            .unwrap()
+        );
+        let info = Resolver::new(&doc).info(p).unwrap();
+        assert_eq!(info.path, format!("images/{p}-cdcdcdcd.heic"));
+        assert_ne!(info.path, first, "the old picture keeps its own name");
+        assert_eq!(
+            (
+                info.sha,
+                info.size,
+                info.tilt,
+                info.caption.as_str(),
+                info.station
+            ),
+            (sha2, 2000, Some(5.0), "flowstone", Some(a2.to_string()))
+        );
+        assert_eq!(doc.ids_of(Kind::Photo).len(), 1, "the same photo");
+        assert_eq!(
+            retake(&doc, Id::from_name("nope"), &at(None, "x")),
+            Err(PhotoError::NotAPhoto)
+        );
+    }
+
+    #[test]
+    fn a_clip_is_a_photo_with_a_length() {
+        let mut doc = cave();
+        let a4 = station(&doc, "A4");
+        let c = Id::from_name("clip-1");
+        let clip = |seconds: Option<f64>, size: u64| NewPhoto {
+            ext: "MOV".into(),
+            seconds,
+            size,
+            ..at(Some(a4), "")
+        };
+        go!(
+            doc,
+            add(&doc, c, &clip(Some(24.2), 38 * 1024 * 1024)).unwrap()
+        );
+        let info = Resolver::new(&doc).info(c).unwrap();
+        assert_eq!(
+            (info.path, info.seconds),
+            (format!("images/{c}.mov"), Some(24.2))
+        );
+        let x = Id::from_name("clip-x");
+        assert_eq!(add(&doc, x, &clip(Some(31.0), 5)), Err(PhotoError::TooLong));
+        assert_eq!(
+            add(&doc, x, &clip(Some(30.4), 5)).map(|_| ()),
+            Ok(()),
+            "a recorder's stop at 30 s reads a little over"
+        );
+        assert_eq!(add(&doc, x, &clip(None, 5)), Err(PhotoError::BadLength));
+        assert_eq!(
+            add(&doc, x, &clip(Some(10.0), MAX_CLIP_BYTES + 1)),
+            Err(PhotoError::TooBig)
+        );
+        assert_eq!(
+            add(
+                &doc,
+                x,
+                &NewPhoto {
+                    seconds: Some(3.0),
+                    ..at(Some(a4), "")
+                }
+            ),
+            Err(PhotoError::BadLength),
+            "a still has no length"
+        );
+        assert_eq!(extension_of("IMG_0001.MOV").as_deref(), Some("mov"));
+        go!(
+            doc,
+            retake(
+                &doc,
+                c,
+                &NewPhoto {
+                    ext: "jpg".into(),
+                    sha: "ef".repeat(32),
+                    size: 3,
+                    ..NewPhoto::default()
+                }
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            Resolver::new(&doc).info(c).unwrap().seconds,
+            None,
+            "retaken as a still: no longer a clip"
+        );
+    }
+
+    #[test]
+    fn a_photo_keeps_the_trip_it_was_taken_on() {
+        let mut doc = cave();
+        let a2 = station(&doc, "A2");
+        let trip = Id::from_name("trip-photo");
+        let mut acts = vec![Action::Create {
+            id: trip,
+            kind: Kind::Trip,
+        }];
+        for leg in doc.ids_of(Kind::Shot) {
+            if doc.entity(leg).unwrap().reference(Field::ShotTo) == Some(a2) {
+                acts.push(Action::Set {
+                    id: leg,
+                    field: Field::ShotTrip,
+                    value: Value::Ref(Some(trip)),
+                });
+            }
+        }
+        go!(doc, acts);
+        assert_eq!(
+            trip_at(&doc, a2),
+            Some(trip),
+            "the trip of the leg that reached the station"
+        );
+        let p = Id::from_name("photo-trip");
+        go!(
+            doc,
+            add(
+                &doc,
+                p,
+                &NewPhoto {
+                    trip: Some(trip),
+                    ..at(Some(a2), "")
+                }
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            doc.entity(p).unwrap().reference(Field::PhotoTrip),
+            Some(trip)
+        );
+        assert_eq!(
+            Resolver::new(&doc).info(p).unwrap().trip,
+            Some(trip.to_string())
+        );
+        go!(
+            doc,
+            retake(
+                &doc,
+                p,
+                &NewPhoto {
+                    ext: "jpg".into(),
+                    sha: "ef".repeat(32),
+                    size: 3,
+                    ..NewPhoto::default()
+                }
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            doc.entity(p).unwrap().reference(Field::PhotoTrip),
+            Some(trip),
+            "a retake keeps the trip"
+        );
+        let q = Id::from_name("photo-notrip");
+        go!(doc, add(&doc, q, &at(Some(a2), "")).unwrap());
+        assert_eq!(
+            Resolver::new(&doc).info(q).unwrap().trip,
+            None,
+            "no trip given: none stored"
+        );
+        assert_eq!(
+            add(
+                &doc,
+                Id::from_name("photo-badtrip"),
+                &NewPhoto {
+                    trip: Some(a2),
+                    ..at(Some(a2), "")
+                }
+            ),
+            Err(PhotoError::NotATrip)
+        );
+    }
+}
