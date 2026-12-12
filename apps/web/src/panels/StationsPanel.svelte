@@ -12,7 +12,7 @@
   import { openContextMenu } from '../lib/context-menu.svelte';
   import { stationItems } from '../lib/context-items';
   import { deliverExport } from '../lib/deliver-file';
-  import { KINDS, STATUSES, checklistCsv, checklistName, effectiveStatus, filterRows, kindCounts, type StationRow } from '../lib/station-table';
+  import { KINDS, STATUSES, checklistCsv, checklistName, effectiveStatus, filterRows, kindCounts, sharedLabels, type StationRow } from '../lib/station-table';
   import { formatLength } from '../lib/units';
 
   // `compact` is the phone layout (PhoneNotebook only): a fixed two-row header and one bounded list of two-line rows.
@@ -22,6 +22,8 @@
   let { compact = false, lead }: { compact?: boolean; lead?: Snippet } = $props();
 
   let rows = $state<StationRow[]>([]);
+  /** Labels two stations share (two teams' A8 after a sync): marked so one can be renamed. */
+  const shared = $derived(sharedLabels(rows));
   let ready = $state(false);
   let kinds = $state<string[]>([]);
   let text = $state('');
@@ -105,7 +107,7 @@
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the controls inside take the keys -->
         <div class="srow" class:sel={cave.pick.kind === 'station' && cave.pick.id === r.id} onclick={() => pick(r)} ondblclick={() => go(r)}>
           <div class="l1">
-            <b class="stn">{r.station}</b>
+            <b class="stn">{r.station}</b>{#if shared.has(r.station)}<span class="badge shared" title="Another station has this name too. Rename one of them.">shared name</span>{/if}
             <span class="kinds">{#each r.kinds as k}<span class="badge {k}">{KINDS.find((x) => x.key === k)?.label ?? k}</span>{/each}</span>
             <span class="num">{r.z === null ? '' : formatLength(r.z, cave.units, 1)}</span>
           </div>
@@ -150,7 +152,7 @@
       <tbody>
         {#each shown as r (r.id || r.station)}
           <tr onclick={() => pick(r)} ondblclick={() => go(r)} oncontextmenu={(e) => { if (!r.id) return; e.preventDefault(); pick(r); openContextMenu(e.clientX, e.clientY, stationItems(r.id, r.station)); }} class:sel={cave.pick.kind === 'station' && cave.pick.id === r.id} title="Double-click to go to this station">
-            <td class="st">{r.station}</td>
+            <td class="st">{r.station}{#if shared.has(r.station)} <span class="badge shared" title="Another station has this name too. Rename one of them.">shared name</span>{/if}</td>
             <td class="kinds">
               {#each r.kinds as k}<span class="badge {k}">{KINDS.find((x) => x.key === k)?.label ?? k}</span>{/each}
             </td>
@@ -205,6 +207,7 @@
   .badge.lead { border-color: var(--warn); color: var(--warn); }
   .badge.openEnd { border-color: var(--accent); color: var(--accent); }
   .badge.flagged { border-color: var(--danger); color: var(--danger); }
+  .badge.shared { border-color: var(--warn, #f0a020); color: var(--warn, #f0a020); font-weight: 600; }
   .hint { margin-left: 4px; font-size: 11px; padding: 0 5px; border: 1px dashed var(--warn); border-radius: 4px; background: none; color: var(--warn); cursor: pointer; }
   .none { color: var(--muted); padding: 14px; }
 

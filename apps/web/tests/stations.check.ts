@@ -1,4 +1,4 @@
-import { KINDS, checklistCsv, checklistName, effectiveStatus, filterRows, kindCounts, type StationRow } from '../src/lib/station-table.ts';
+import { KINDS, checklistCsv, checklistName, effectiveStatus, filterRows, kindCounts, sharedLabels, type StationRow } from '../src/lib/station-table.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log('FAIL', m); } };
@@ -30,4 +30,8 @@ ok(checklistName('Pitfall Cave.cavecad') === 'Pitfall Cave-stations.csv' && chec
 ok(checklistCsv(rows, 'imperial').split('\n')[0].includes('(ft)'), 'imperial says feet');
 ok(!/east|north|\bx\b|position/i.test(csv[0]), 'no position column');
 ok(KINDS.length === 7 && KINDS[0].key === 'lead', 'the kinds');
+// two teams syncing into one cave may both name a station A8: the table marks both
+const synced = [row('A8', []), row('A8', [], { id: 'other-a8' }), row('a8', []), row('B2', []), row('', []), row('', [], { id: 'x' })];
+const shared = sharedLabels(synced);
+ok(shared.has('A8') && shared.size === 1, 'a label two stations share is marked; case counts, as in cave_doc::validate; empty labels never');
 console.log(bad ? 'FAILED' : 'station table checks ok'); process.exit(bad ? 1 : 0);

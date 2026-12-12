@@ -72,7 +72,7 @@
   {
    "id": 8,
    "subject": "Task 9: Stations table marks shared station names",
-   "status": "pending",
+   "status": "completed",
    "blockedBy": [],
    "description": "**Goal:** After teams sync into one cave, stations whose label another station shares (`cave_doc::validate`'s `DuplicateLabel`: the same label exactly) are marked in the Stations table and its phone list, so they can be found and renamed. Kept small: one pure helper and a badge.\n\n**Files:**\n- Modify: `apps/web/src/lib/station-table.ts` (new `sharedLabels` after `kindCounts`, line 66)\n- Modify: `apps/web/src/panels/StationsPanel.svelte` (import, line 15; phone list name, line 107; table name cell, line 153; style, line 199)\n- Test: `apps/web/tests/stations.check.ts`\n\n**Acceptance Criteria:**\n- [ ] `sharedLabels(rows)` is the set of labels two or more rows share exactly (as `validate` groups them: case and spaces count); an empty label is never in it.\n- [ ] Every row whose name is shared shows a \"shared name\" badge beside it, in the table and the phone list, with a hover title saying to rename one.\n- [ ] `npm run test:stations` passes; `npx svelte-check` finds 0 errors.\n\n**Verify:** `cd apps/web && npm run test:stations` → `station table checks ok`\n\n```json:metadata\n{\"files\": [\"apps/web/src/lib/station-table.ts\", \"apps/web/src/panels/StationsPanel.svelte\", \"apps/web/tests/stations.check.ts\"], \"verifyCommand\": \"cd apps/web && npm run test:stations\", \"acceptanceCriteria\": [\"sharedLabels: labels two stations share exactly, never empty\", \"'shared name' badge in the table and the phone list\", \"test:stations passes; svelte-check 0 errors\"], \"modelTier\": \"standard\"}\n```"
   },
