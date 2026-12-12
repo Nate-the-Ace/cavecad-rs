@@ -63,7 +63,7 @@ function dir(name: string): Dir & { files: Map<string, Uint8Array>; dirs: Map<st
 
 const bytes = (t: string) => new TextEncoder().encode(t);
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
-const SUBS = ['scans', 'survey', 'images', 'lidar', 'surface', 'documents', 'trips', 'exports', 'backup', '.cavecad'];
+const SUBS = ['scans', 'survey', 'images', 'audio', 'lidar', 'surface', 'documents', 'trips', 'exports', 'backup', '.cavecad'];
 
 // a new cave in an empty place
 const docs = dir('Documents');
