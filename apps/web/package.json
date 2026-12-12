@@ -79,7 +79,7 @@
     "test:localpages": "node --experimental-strip-types tests/localpages.check.ts",
     "test:photos": "node --experimental-strip-types tests/photos.check.ts",
     "test:verified": "node --experimental-strip-types tests/verified.check.ts",
-    "test:cliptrack": "node --experimental-strip-types tests/cliptrack.check.ts",
+    "test:cliptrack": "node --experimental-strip-types --import ./tests/ts-resolve.mjs tests/cliptrack.check.ts",
     "test:depthview": "node --experimental-strip-types tests/depthview.check.ts",
     "test:voice": "node --experimental-strip-types tests/voice.check.ts",
     "test:scanroot": "node --experimental-strip-types tests/scanroot.check.ts",

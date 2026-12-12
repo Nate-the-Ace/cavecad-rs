@@ -3,6 +3,18 @@
 // copy with direction drawn in (clip-burn.ts) both draw with this, so they look the same.
 import { stripLabels } from './clip-track';
 
+/** Text that reads over anything (the picture, the depth tint): white with a dark edge. */
+function label(g: CanvasRenderingContext2D, text: string, x: number, y: number, u: number): void {
+  g.save();
+  g.lineJoin = 'round';
+  g.lineWidth = 3 * u;
+  g.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+  g.strokeText(text, x, y);
+  g.fillStyle = '#fff';
+  g.fillText(text, x, y);
+  g.restore();
+}
+
 /** Draws the overlay for `heading` (true, or null) and `tilt` (or null) onto a w×h canvas. */
 export function drawDirection(g: CanvasRenderingContext2D, w: number, h: number, heading: number | null, tilt: number | null): void {
   const u = Math.max(1, Math.min(w, h) / 360); // scale with the picture
@@ -32,7 +44,7 @@ export function drawDirection(g: CanvasRenderingContext2D, w: number, h: number,
     g.lineTo(w / 2 - 6 * u, 8 * u + stripH + 14 * u);
     g.lineTo(w / 2 + 6 * u, 8 * u + stripH + 14 * u);
     g.fill();
-    g.fillText(`${Math.round(heading)}° true`, w / 2, 8 * u + stripH + 28 * u);
+    label(g, `${Math.round(heading)}° true`, w / 2, 8 * u + stripH + 28 * u, u);
   }
   if (tilt !== null) {
     const barH = h * 0.5;
@@ -49,7 +61,7 @@ export function drawDirection(g: CanvasRenderingContext2D, w: number, h: number,
     g.fillStyle = '#ffd24a';
     g.fillRect(x - 8 * u, y - 2 * u, 16 * u, 4 * u);
     g.textAlign = 'right';
-    g.fillText(`${tilt > 0 ? '+' : tilt < 0 ? '−' : ''}${Math.abs(Math.round(tilt))}°`, x - 12 * u, y + 4 * u);
+    label(g, `${tilt > 0 ? '+' : tilt < 0 ? '−' : ''}${Math.abs(Math.round(tilt))}°`, x - 12 * u, y + 4 * u, u);
   }
   g.restore();
 }

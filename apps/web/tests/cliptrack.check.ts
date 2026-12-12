@@ -76,5 +76,29 @@ import { followIfPlaying } from '../src/lib/clip-track.ts';
   ok(started === 1, 'an ended clip: nothing to follow');
 }
 
+// The heading and tilt values read over anything, the depth tint included: white text over a dark edge.
+import { drawDirection } from '../src/lib/clip-overlay.ts';
+{
+  const said: { text: string; fill: string; kind: 'fill' | 'stroke' }[] = [];
+  const st: Record<string, unknown> = { fillStyle: '', strokeStyle: '' };
+  const stack: Record<string, unknown>[] = [];
+  const g = new Proxy(st, {
+    get(t, k: string) {
+      if (k === 'save') return () => stack.push({ ...t });
+      if (k === 'restore') return () => Object.assign(t, stack.pop());
+      if (k === 'fillText') return (text: string) => said.push({ text, fill: String(t.fillStyle), kind: 'fill' });
+      if (k === 'strokeText') return (text: string) => said.push({ text, fill: String(t.strokeStyle), kind: 'stroke' });
+      if (k in t) return t[k];
+      return () => {};
+    },
+    set(t, k: string, v) { t[k] = v; return true; },
+  }) as unknown as CanvasRenderingContext2D;
+  drawDirection(g, 360, 640, 329, -12);
+  const heading = said.filter((x) => x.text === '329° true');
+  const tilt = said.filter((x) => x.text === '−12°');
+  ok(heading.some((x) => x.kind === 'fill' && x.fill === '#fff') && heading.some((x) => x.kind === 'stroke'), 'heading value: white, with a dark edge');
+  ok(tilt.some((x) => x.kind === 'fill' && x.fill === '#fff') && tilt.some((x) => x.kind === 'stroke'), 'tilt value: white, with a dark edge');
+}
+
 if (bad) process.exit(1);
 console.log('cliptrack ok');
