@@ -312,6 +312,9 @@ later than theirs), and a record of the bring-in. Their package files are brough
   are added the same way and the same rules run again (new clashing names get the prefix, new label-only photos are
   tied by id). The result line says so ("Ana's iPhone sent more of its own Pitfall Cave; it went into Pitfall Cave").
   The device keeps a small index, their cave id to your shelf cave, so this works even after their copy is removed.
+  Every device fills that index from the bring-in records of the caves it keeps, so a phone that has the real cave and
+  gets the old copy's file from another phone in the cave (no signal) brings it in by itself too. Phones never open the
+  bring-in window; this is the only part of bringing in that runs on them (Nathan, 2026-12-12).
 - **On this device afterwards:** their copy is moved to the shelf's Trash at once.
 - **On their phone:** at its next sync from the desktop the phone gets your cave, which holds a `CaveFold` naming the
   phone's own cave. The phone asks "Replace your <name> with the one from <device>? Everything of yours is in it."; on
