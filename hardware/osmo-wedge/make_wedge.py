@@ -87,7 +87,7 @@ def build(angle, case_w, case_l, case_t):
 
 def write_stl(path, tris):
     with open(path, "wb") as f:
-        f.write(b"OM7 phone wedge (CaveCAD Capture)".ljust(80, b" "))
+        f.write(b"OM7 phone wedge (CaveCAD clips)".ljust(80, b" "))
         f.write(struct.pack("<I", len(tris)))
         for t in tris:
             n = cross(sub(t[1], t[0]), sub(t[2], t[0]))

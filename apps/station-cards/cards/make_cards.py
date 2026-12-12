@@ -1,4 +1,4 @@
-"""CaveCAD Capture station cards: CURRENT, FORWARD and REAR as AprilTag 16h5 glyphs #2, #12, #26.
+"""CaveCAD station cards (found by the depth-clip recorder): CURRENT, FORWARD and REAR as AprilTag 16h5 glyphs #2, #12, #26.
 
 Those three were picked from the 30 tags of the family as the most different: any two differ in at least 8 of
 their 16 squares in any rotation, and none looks like itself turned (at least 6 squares differ), so a card
@@ -74,7 +74,7 @@ def back(tid, word, note, side, glyph):
     for i, line in enumerate(lines):
         dr.text(((S - dr.textlength(line, font=small)) / 2, o + box * (0.52 + i * 0.09)), line, font=small, fill=0)
     tiny = font(round(box * 0.045), False)
-    tag = f"CaveCAD Capture  #{tid}"
+    tag = f"CaveCAD Capture  #{tid}"  # the printed cards still say this; the cards themselves are unchanged
     dr.text(((S - dr.textlength(tag, font=tiny)) / 2, o + box * 0.84), tag, font=tiny, fill=0)
     return img
 

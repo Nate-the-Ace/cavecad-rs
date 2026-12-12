@@ -4455,7 +4455,7 @@ python3 tools/make_code_index.py --check
 
 - [ ] **Step 2: LiDAR iPhone, Pitfall Cave.**
   1. `cd apps/desktop && npx tauri ios dev` on a LiDAR iPhone. Open Pitfall Cave (own copy).
-  2. Put the CURRENT, FORWARD and REAR cards (`apps/capture-ios/cards`) on A4, A5 and A3, in a real passage or a corridor standing in for one.
+  2. Put the CURRENT, FORWARD and REAR cards (`apps/station-cards/cards`) on A4, A5 and A3, in a real passage or a corridor standing in for one.
   3. Stand at A4, Photo > Video. Watch the outlines turn green and the hint; record a 15-second pan.
   4. Check the sheet's placement lines, the badge, depth colour (see-through) and the Direction overlay (from the pose).
   5. Measure the passage width with two taps against a tape.

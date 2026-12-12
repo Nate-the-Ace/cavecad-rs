@@ -15,7 +15,7 @@ comes from the compass. Placement from cards is the next build, after Nathan's t
 1. **Detector:** vendor AprilTag (github.com/AprilRobotics/apriltag, BSD-2) into
    `apps/capture-ios/Vendor/apriltag`: only the core sources and `tag16h5`. Compile it in the app target
    (C sources + a bridging header or a small module map). Keep its LICENSE file. Accept ONLY ids 2, 12, 26
-   with hamming 0 (CURRENT, FORWARD, REAR, see `apps/capture-ios/cards/make_cards.py`); everything else is
+   with hamming 0 (CURRENT, FORWARD, REAR, see `apps/station-cards/cards/make_cards.py`); everything else is
    noise (the range test saw stray ids 5, 14, 15, 27).
 2. **When:** during capture, on a serial background queue, at most one detection in flight, about 3 per
    second. Use the frame's luma plane (`capturedImage` plane 0) directly, no JPEG. Try ARKit's highest

@@ -1,6 +1,6 @@
 // swift-tools-version:5.9
-// Capture's station cards (AprilTag tag16h5 CURRENT, FORWARD, REAR): the detector and the per-card tracking, shared by
-// CaveCAD Capture and CaveCAD's own clip recorder (tauri-plugin-clip-camera), so both apps find and place cards alike.
+// The station cards (AprilTag tag16h5 CURRENT, FORWARD, REAR; printable sheets in cards/): the detector and the
+// per-card tracking used by CaveCAD's depth-clip recorder (tauri-plugin-clip-camera).
 import PackageDescription
 
 let package = Package(
@@ -8,7 +8,7 @@ let package = Package(
     platforms: [.iOS(.v15), .macOS(.v13)],
     products: [
         .library(name: "StationCards", targets: ["StationCards"]),
-        // the C detector itself, for Capture's card sheet (it draws the glyphs with apriltag_to_image)
+        // the C detector itself (it can also draw the glyphs with apriltag_to_image)
         .library(name: "CAprilTag", targets: ["CAprilTag"]),
     ],
     targets: [
