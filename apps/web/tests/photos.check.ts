@@ -1,7 +1,7 @@
 // Station photos without a browser (lib/photo-files.ts): which files are photos, where a photo's picture is kept, the
 // words for heading and tilt, the camera's aim from the orientation sensors, counts and groups for the Map and the panel.
 // Run: npm run test:photos
-import { standingTarget, MAX_CLIP_BYTES, MAX_PHOTO_BYTES, cameraAim, clipLength, clipProblem, clipTranscriptSlot, facingLine, isClip, sizeText, facingShort, groupPhotos, isFreshShot, isPhotoPath, photoBy, photoCounts, photoDate, photoExt, photoFileName, photoMeta, photoProblem, sha256Hex, shortPhotoPath } from '../src/lib/photo-files.ts';
+import { pictureKey, staleCached, standingTarget, MAX_CLIP_BYTES, MAX_PHOTO_BYTES, cameraAim, clipLength, clipProblem, clipTranscriptSlot, facingLine, isClip, sizeText, facingShort, groupPhotos, isFreshShot, isPhotoPath, photoBy, photoCounts, photoDate, photoExt, photoFileName, photoMeta, photoProblem, sha256Hex, shortPhotoPath } from '../src/lib/photo-files.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => {
@@ -101,6 +101,19 @@ ok(clipElsewhere(`images/${ID}.mov`) === '', 'the freed-clip hook is empty until
 // The standing station: by id once it exists (a repeated label never sends the photo elsewhere), by label before.
 ok(JSON.stringify(standingTarget({ standing: 'A2', standingStation: ID }, 'T')) === JSON.stringify({ station: ID, label: '', trip: 'T' }), 'a station in the cave: its id, not its label');
 ok(JSON.stringify(standingTarget({ standing: 'A3', standingStation: '' }, '')) === JSON.stringify({ station: '', label: 'A3', trip: '' }), 'no station yet: the label waits for it');
+
+// The cache of found pictures follows the picture, not the photo id: a retake, its undo, or either from another device
+// shows the picture the photo names now.
+{
+  const first = { id: ID, path: `images/${ID}.jpg`, sha: 'ab'.repeat(32) };
+  const retaken = { id: ID, path: `images/${ID}-cdcdcdcd.heic`, sha: 'cd'.repeat(32) };
+  const cached = { [ID]: pictureKey(first) };
+  ok(staleCached([first], cached).length === 0, 'the same picture: the cache stands');
+  ok(staleCached([retaken], cached)[0] === ID, 'retaken: found afresh');
+  ok(staleCached([first], { [ID]: pictureKey(retaken) })[0] === ID, 'the retake undone: the old picture is found again, not the new one shown');
+  ok(staleCached([{ ...first, sha: 'ee'.repeat(32) }], cached)[0] === ID, 'the same path with another fingerprint: found afresh');
+  ok(staleCached([first], {}).length === 0, 'nothing cached: nothing stale');
+}
 
 // Adding or retaking a photo never undoes: the picture is kept first, then the entry is made. An undo after an await
 // could take back another edit in the same panel's history (a Bluetooth shot recorded in the notebook meanwhile).

@@ -196,6 +196,17 @@ export function groupPhotos<P extends { station: string | null; station_label: s
   return [...groups.values()];
 }
 
+/** Which picture a photo names now: its path and fingerprint. What its cached status, URL and track were found for. */
+export const pictureKey = (p: { path: string; sha: string }): string => `${p.path}#${p.sha}`;
+
+/**
+ * The photos whose cached status, picture URL and track belong to another picture than the one they name now (a retake,
+ * its undo, or either from another device): to be found afresh. `cachedFor`: by photo id, the `pictureKey` cached.
+ */
+export function staleCached(list: { id: string; path: string; sha: string }[], cachedFor: Record<string, string>): string[] {
+  return list.filter((p) => p.id in cachedFor && cachedFor[p.id] !== pictureKey(p)).map((p) => p.id);
+}
+
 /**
  * Where a photo taken at the standing station goes: that station's id once it is in the cave (labels can repeat, so a
  * label alone could land on another station), else its label (it waits for the station, the waiting-label rule).

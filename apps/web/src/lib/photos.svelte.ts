@@ -13,7 +13,7 @@ import { cannotAdd, fetchPage, onServer, pages, putPage, refreshPages } from './
 import { isDesktop, readPhotoNative, writePhotoNative } from './desktop';
 import { currentHome, homeImagesPath } from './cavefolder.svelte';
 import { alignToClip, makeTrack, parseTrack, trackPathOf, type ClipTrack, type TimedSample } from './clip-track';
-import { clipProblem, isClip, photoExt, photoFileName, photoProblem, sha256Hex } from './photo-files';
+import { clipProblem, isClip, photoExt, photoFileName, photoProblem, pictureKey, sha256Hex, staleCached } from './photo-files';
 
 /** A clip's length in seconds, read by the browser from the file's own header; null when it cannot tell (8 s at most). */
 export function videoSeconds(blob: Blob): Promise<number | null> {
@@ -60,6 +60,8 @@ export const photos = $state({
 const pending = new Map<string, Blob>();
 /** Pictures found this session, by path. */
 const found = new Map<string, Blob>();
+/** By photo id, the picture (`pictureKey`) its status, URL and track were found for: the cache follows the picture. */
+let cachedFor: Record<string, string> = {};
 
 async function findPicture(p: PhotoInfo): Promise<Blob | null> {
   const mem = found.get(p.path) ?? pending.get(p.path);
@@ -96,11 +98,20 @@ export async function refreshPhotos(): Promise<void> {
     list = []; // the engine has not loaded yet
   }
   photos.list = list;
+  for (const id of staleCached(list, cachedFor)) {
+    const u = photos.urls[id];
+    if (u) URL.revokeObjectURL(u);
+    delete photos.urls[id];
+    delete photos.status[id];
+    delete photos.tracks[id];
+    delete cachedFor[id];
+  }
   const settled = (id: string) => photos.status[id] === 'ok' || photos.status[id] === 'changed';
   if (onServer() && list.some((p) => !settled(p.id) && !pages.photos.some((pg) => pg.path === p.path))) await refreshPages();
   for (const p of list) {
     if (settled(p.id)) continue;
     photos.status[p.id] = 'loading';
+    cachedFor[p.id] = pictureKey(p);
     const blob = await findPicture(p);
     if (mine !== seq) return;
     if (!blob) {
@@ -129,6 +140,7 @@ function forget() {
   photos.playing = null;
   found.clear();
   pending.clear();
+  cachedFor = {};
 }
 
 async function flushPending(key: string): Promise<void> {
@@ -307,12 +319,7 @@ export async function retakePhoto(id: string, file: File, scope: Scope, aim: { h
   const r = engine.photoRetake(id, { ext, sha, size: file.size, heading: aim.heading, tilt: aim.tilt, taken_at: new Date(file.lastModified || Date.now()).toISOString(), seconds }, scope);
   if (typeof r === 'string') return r.replace(/^error: /, '');
   if (seconds !== null) await keepTrack(r.path, sha, seconds, raw);
-  const old = photos.urls[id];
-  if (old) URL.revokeObjectURL(old);
-  delete photos.urls[id];
-  delete photos.status[id]; // found afresh at its new path
-  delete photos.tracks[id]; // a retake has its own track
-  changed();
+  changed(); // the refresh finds the new picture: the cache follows the picture, not the photo id
   await refreshPhotos();
   return kept.message;
 }
