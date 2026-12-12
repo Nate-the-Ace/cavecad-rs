@@ -1,8 +1,7 @@
 //! Survey data files in the browser -- Compass, Walls, Survex, Therion, CSV: thin doors onto
 //! `cave-formats`, which holds the readers, the writers and the document bridge and is tested natively.
 
-use crate::{DOC, OpenResult, install};
-use cave_doc::ActorId;
+use crate::{DOC, OpenResult, install_as, random_actor};
 use cave_formats::{FORMATS, Format, Survey};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -339,13 +338,14 @@ fn finish_import_with(
     read: Result<(String, Survey), String>,
     draw: impl FnOnce(&mut cave_doc::Document, &Survey) -> Vec<String>,
 ) -> String {
+    let actor = random_actor();
     let result = match read {
         Err(message) => OpenResult {
             ok: false,
             message,
             warnings: Vec::new(),
         },
-        Ok((label, survey)) => match cave_formats::to_document(&survey, ActorId(1)) {
+        Ok((label, survey)) => match cave_formats::to_document(&survey, actor) {
             Err(e) => OpenResult {
                 ok: false,
                 message: format!("{file_name} could not be turned into a cave ({e})."),
@@ -362,7 +362,7 @@ fn finish_import_with(
                     scene.closures.len()
                 );
                 tracing::info!(source = "import", "imported {file_name}: {message}");
-                install(doc);
+                install_as(doc, actor);
                 OpenResult {
                     ok: true,
                     message,

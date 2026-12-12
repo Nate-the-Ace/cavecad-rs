@@ -161,8 +161,14 @@ pub fn console_clear() {
 
 /// Makes `doc` the open cave. This device edits it under its own actor (so edits made on two
 /// devices never carry the same stamp), and what loading it did is not sent anywhere.
-fn install(mut doc: Document) {
-    doc.set_actor(random_actor());
+fn install(doc: Document) {
+    install_as(doc, random_actor());
+}
+
+/// Opens a cave this device has just made (a new cave, an import) and edits it as `actor`, the actor that stamped its
+/// first ops: a session's own random actor, so no two new caves share a stamp (see `filelog::STARTER_ACTOR`).
+fn install_as(mut doc: Document, actor: ActorId) {
+    doc.set_actor(actor);
     doc.take_outbox();
     filelog::reset(&mut doc);
     DOC.with(|d| *d.borrow_mut() = Some(doc));
@@ -189,7 +195,8 @@ fn random_actor() -> ActorId {
 #[wasm_bindgen]
 pub fn open_demo(json: &str) -> String {
     let _ = console();
-    match cave_fixture::from_shot_list(json, ActorId(1)) {
+    let actor = random_actor();
+    match cave_fixture::from_shot_list(json, actor) {
         Ok(doc) => {
             let scene = cave_scene::build(&doc, true);
             let summary = format!(
@@ -199,7 +206,7 @@ pub fn open_demo(json: &str) -> String {
                 scene.closures.len()
             );
             tracing::info!(source = "import", "opened demo cave: {summary}");
-            install(doc);
+            install_as(doc, actor);
             let wants_samples = serde_json::from_str::<serde_json::Value>(json)
                 .is_ok_and(|v| v["sampleSections"].as_bool() == Some(true));
             if wants_samples {
@@ -240,7 +247,8 @@ struct OpenResult {
 #[wasm_bindgen]
 pub fn open_dxf(text: &str) -> String {
     let _ = console();
-    let result = match cave_dxf::import(text, ActorId(1)) {
+    let actor = random_actor();
+    let result = match cave_dxf::import(text, actor) {
         Ok(imp) => {
             let warnings: Vec<String> = imp
                 .warnings
@@ -260,7 +268,7 @@ pub fn open_dxf(text: &str) -> String {
                         scene.closures.len()
                     );
                     tracing::info!(source = "file", "opened a DXF: {message}");
-                    install(doc);
+                    install_as(doc, actor);
                     OpenResult {
                         ok: true,
                         message,
@@ -3887,10 +3895,11 @@ pub fn scan_set_look(
 #[wasm_bindgen]
 pub fn new_cave(name: &str, trip: &str, unit: &str) -> String {
     let _ = console();
-    match cave_notebook::new_cave(ActorId(1), &mut random_ids(), name, trip, unit) {
+    let actor = random_actor();
+    match cave_notebook::new_cave(actor, &mut random_ids(), name, trip, unit) {
         Ok(doc) => {
             tracing::info!(source = "import", "started a new cave: {name}");
-            install(doc);
+            install_as(doc, actor);
             "ok".into()
         }
         Err(e) => format!("error: {e:?}"),

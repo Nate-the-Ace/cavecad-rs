@@ -481,4 +481,94 @@ mod tests {
                 .unwrap();
         assert!(r.get("problem").is_none(), "{r}");
     }
+
+    /// The open cave is now edited on device `actor` (native builds give every cave actor 1, as `handoff_tests` notes).
+    fn on_device(actor: u64) {
+        DOC.with(|d| d.borrow_mut().as_mut().unwrap().set_actor(ActorId(actor)));
+    }
+
+    /// Surveys `from` -> `to` in the open cave's only trip through the notebook's own doors: `dist` in metres, as the
+    /// notebook hands it over (it is stored in the trip's unit).
+    fn notebook_leg(from: &str, to: &str, dist: f64, az: f64) {
+        let trip = open(|d| d.ids_of(Kind::Trip)[0].to_string());
+        assert_eq!(crate::notebook_add_shot(&trip, from, to, false), "ok");
+        let shot = open(|d| {
+            let (f, t) = (station(d, from).unwrap(), station(d, to).unwrap());
+            d.ids_of(Kind::Shot)
+                .into_iter()
+                .find(|s| {
+                    let e = d.entity(*s).unwrap();
+                    e.reference(Field::ShotFrom) == Some(f) && e.reference(Field::ShotTo) == Some(t)
+                })
+                .unwrap()
+                .to_string()
+        });
+        for (which, v) in [("distance", dist), ("az_fs", az), ("inc_fs", 0.0)] {
+            assert_eq!(
+                crate::notebook_set_reading(&shot, which, &v.to_string()),
+                "ok"
+            );
+        }
+    }
+
+    #[test]
+    fn a_cave_started_like_a_phone_brings_its_trip_in() {
+        // theirs: started the way a phone starts a cave (name, first trip, feet), then two legs in the notebook
+        assert_eq!(crate::new_cave("Theirs", "Their trip", "ft"), "ok");
+        on_device(9);
+        notebook_leg("1", "2", 3.048, 0.0);
+        notebook_leg("2", "3", 3.048, 90.0);
+        let image = file_image("their-cave", "Theirs", "test", 1.0);
+        let their = doc_of_image(&image).unwrap();
+        let their_trip = their.ids_of(Kind::Trip)[0];
+        let their_leg = their
+            .ids_of(Kind::Shot)
+            .into_iter()
+            .find(|s| their.entity(*s).unwrap().reference(Field::ShotTo) == station(&their, "3"))
+            .unwrap();
+        // yours: started the same way, in metres, on another device
+        assert_eq!(crate::new_cave("Yours", "Your trip", "m"), "ok");
+        on_device(3);
+        notebook_leg("1", "2", 5.0, 180.0);
+        assert!(file_image("yours-cave", "Yours", "test", 2.0).starts_with('{'));
+        let tie = serde_json::json!({
+            "theirs": station(&their, "1").unwrap().to_string(),
+            "yours": open(|d| station(d, "1").unwrap().to_string()),
+        });
+        let choices = serde_json::json!({"cave_id": "their-cave", "cave_name": "Theirs",
+            "from_device": "", "ties": [tie], "prefix": "N"})
+        .to_string();
+        let r = bring_in(&image, &choices);
+        assert!(r.starts_with('{'), "{r}");
+        assert!(holds_all_of_image(&image), "nothing of theirs is left out");
+        let check = |d: &Document| {
+            let unit = d
+                .entity(their_trip)
+                .map(|e| e.text(Field::TripDistanceUnit));
+            assert_eq!(unit.as_deref(), Some("ft"), "their trip came in");
+            let dangling: Vec<_> = cave_doc::validate(d)
+                .into_iter()
+                .filter(|i| matches!(i, cave_doc::Issue::DanglingReference { .. }))
+                .collect();
+            assert!(dangling.is_empty(), "{dangling:?}");
+            let feet = d.entity(their_leg).unwrap().number(Field::ShotDistance);
+            assert!((feet.unwrap() - 10.0).abs() < 1e-9, "{feet:?}");
+            let legs = cave_survey::extract(d).legs;
+            let leg = legs.iter().find(|l| l.shot == their_leg).unwrap();
+            assert!((leg.distance - 3.048).abs() < 1e-9, "{}", leg.distance);
+        };
+        open(|d| {
+            check(d);
+            String::new()
+        });
+        // and the saved cave, opened again, is the same; a later copy of theirs brings nothing more
+        let saved = file_image("yours-cave", "Yours", "test", 3.0);
+        assert!(crate::sync_load_image(&saved).contains("true"));
+        open(|d| {
+            check(d);
+            String::new()
+        });
+        let again: serde_json::Value = serde_json::from_str(&bring_in_again(&image)).unwrap();
+        assert_eq!(again["added"], 0, "{again}");
+    }
 }

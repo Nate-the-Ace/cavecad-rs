@@ -368,7 +368,60 @@ pub(crate) fn bring_in_log(
     if !their_id.is_empty() && their_id == cave_id() {
         return Err(SAME_CAVE.into());
     }
-    add_their_log(doc, theirs)
+    add_their_log(doc, &as_brought_in(theirs, &their_id)?)
+}
+
+/// The actor every cave builder stamped a new cave's first ops with before 2026-12-12 (`new_cave`, imports, the demo
+/// caves): the same `(actor, clock)` stamps in every such cave, so two of them clash in one log.
+pub(crate) const STARTER_ACTOR: u64 = 1;
+
+/// The actor that stands in for [`STARTER_ACTOR`] when the cave `their_id` is brought into another one. Permanent: a
+/// later file of the same cave must give the same stamps, or its ops would come in twice.
+fn stand_in_actor(their_id: &str) -> u64 {
+    // FNV-1a, kept to 53 bits (a JavaScript number) and odd like a session's random actor
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in their_id.bytes() {
+        h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+    }
+    let a = (h & ((1 << 53) - 1)) | 1;
+    if a == STARTER_ACTOR { 3 } else { a }
+}
+
+/// Another cave's log as it comes into this one: its [`STARTER_ACTOR`] ops, transactions and actor rows moved to the
+/// cave's own stand-in actor (each op re-hashed), so they never clash with this cave's starter stamps. Everything else,
+/// rows this version cannot read included, is carried as it is.
+fn as_brought_in(theirs: &MemoryOpStore, their_id: &str) -> Result<MemoryOpStore, String> {
+    let fail = |e: cave_oplog::OplogError| e.to_string();
+    let to = stand_in_actor(their_id);
+    let swap = |a: u64| if a == STARTER_ACTOR { to } else { a };
+    let out = MemoryOpStore::new();
+    let ctx = AppendCtx::default();
+    let mut by: std::collections::BTreeMap<(u64, u64), Vec<cave_oplog::OpRow>> = Default::default();
+    for (_, mut r) in block_on(theirs.read_ops(0)).map_err(fail)? {
+        // a damaged row keeps its stamp and hash, so it is refused here as it would be anywhere
+        if r.actor == STARTER_ACTOR && r.compute_hash().ok() == Some(r.op_hash) {
+            r.actor = to;
+            r.op_hash = r.compute_hash().map_err(fail)?;
+        }
+        by.entry((r.actor, r.txn)).or_default().push(r);
+    }
+    let mut metas = block_on(theirs.txns()).map_err(fail)?;
+    for m in &mut metas {
+        m.actor = swap(m.actor);
+        m.undoes = m.undoes.map(|(a, t)| (swap(a), t));
+    }
+    for (key, rows) in by {
+        let meta = meta_of(&metas, key, rows.len());
+        block_on(out.append_txn(&TxnBatch { meta, rows }, &ctx)).map_err(fail)?;
+    }
+    for u in block_on(theirs.users()).map_err(fail)? {
+        block_on(out.put_user(&u)).map_err(fail)?;
+    }
+    for mut a in block_on(theirs.actors()).map_err(fail)? {
+        a.actor = swap(a.actor);
+        block_on(out.put_actor(&a)).map_err(fail)?;
+    }
+    Ok(out)
 }
 
 /// Names the scope's newest transaction not yet written (a bring-in's "Bring in Pitfall Cave").
@@ -386,9 +439,19 @@ pub(crate) fn label_last(scope: &str, label: &str) {
     });
 }
 
-/// Whether the open cave's log holds every op of `theirs` (by hash).
+/// Whether the open cave's log holds every op of `theirs` (by hash), as a bring-in adds them when it is another cave.
 pub(crate) fn holds_all(theirs: &MemoryOpStore) -> Result<bool, String> {
     let fail = |e: cave_oplog::OplogError| e.to_string();
+    let their_id = block_on(theirs.meta("cave_id"))
+        .map_err(fail)?
+        .unwrap_or_default();
+    let moved;
+    let theirs = if !their_id.is_empty() && their_id != cave_id() {
+        moved = as_brought_in(theirs, &their_id)?;
+        &moved
+    } else {
+        theirs
+    };
     let rows = block_on(theirs.read_ops(0)).map_err(fail)?;
     LOG.with(|l| {
         let ours: std::collections::HashSet<[u8; 32]> = block_on(l.borrow().store.read_ops(0))
@@ -398,6 +461,25 @@ pub(crate) fn holds_all(theirs: &MemoryOpStore) -> Result<bool, String> {
             .collect();
         Ok(rows.iter().all(|(_, r)| ours.contains(&r.op_hash)))
     })
+}
+
+/// The transaction `key` among `metas`, or (ops written without one) a bare one of `n` ops.
+fn meta_of(metas: &[cave_oplog::TxnMeta], key: (u64, u64), n: usize) -> cave_oplog::TxnMeta {
+    metas
+        .iter()
+        .find(|m| (m.actor, m.txn) == key)
+        .cloned()
+        .unwrap_or_else(|| cave_oplog::TxnMeta {
+            actor: key.0,
+            txn: key.1,
+            label: String::new(),
+            detail: String::new(),
+            scope: String::new(),
+            grp: None,
+            undoes: None,
+            n_ops: n as u32,
+            recorded_at: None,
+        })
 }
 
 /// Adds another copy's transactions, people and actors to the open cave's log and applies the ops this cave did not
@@ -417,21 +499,7 @@ fn add_their_log(doc: &mut Document, theirs: &MemoryOpStore) -> Result<(u64, Vec
         }
         let mut added = 0;
         for (key, rows) in by {
-            let meta = metas
-                .iter()
-                .find(|m| (m.actor, m.txn) == key)
-                .cloned()
-                .unwrap_or_else(|| cave_oplog::TxnMeta {
-                    actor: key.0,
-                    txn: key.1,
-                    label: String::new(),
-                    detail: String::new(),
-                    scope: String::new(),
-                    grp: None,
-                    undoes: None,
-                    n_ops: rows.len() as u32,
-                    recorded_at: None,
-                });
+            let meta = meta_of(&metas, key, rows.len());
             added += block_on(l.store.append_txn(&TxnBatch { meta, rows }, &ctx))
                 .map_err(fail)?
                 .added;
