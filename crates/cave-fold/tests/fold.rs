@@ -386,7 +386,8 @@ fn brought_in() -> Brought {
     let feature = theirs.feature_of("fill-custom", "pat:Breakdown;2;0.5");
     let photo = theirs.photo_label_only("A5");
     let note = theirs.note_label_only("a 7");
-    let shot = cave_lidar::entity_id("shot-1");
+    // an old CaveCAD Capture shot (retired, carried) waiting on a typed label
+    let shot = Id::from_name("lidar-shot|shot-1");
     theirs.edit(vec![
         create(shot, Kind::LidarShot),
         set(shot, Field::LidarShotId, text("shot-1")),

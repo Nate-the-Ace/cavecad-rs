@@ -21,6 +21,6 @@ cave-scene = { path = "../cave-scene" }
 cave-store = { path = "../cave-store" }
 proptest = "1.12.0"
 sha2 = { version = "0.11.3", default-features = false }
-cave-lidar = { path = "../cave-lidar" }
+cave-survey = { path = "../cave-survey" }
 cave-photo = { path = "../cave-photo" }
 cave-voice = { path = "../cave-voice" }

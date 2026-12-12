@@ -2,7 +2,7 @@
 //! folder, the recording's size and SHA-256, its length, title and transcript), tied to a station. The sound itself is
 //! never in the cave file: a missing or changed recording is a status, not damage. Pure rules, no file or clock access.
 //!
-//! **Which station a note is at follows the photo rule** (`cave-photo`, after `cave-lidar`):
+//! **Which station a note is at follows the photo rule** (`cave-photo`; the shared matching is in `cave-survey`):
 //! - a note with `NoteStation` is matched by that id only, never by a label;
 //! - a note with only `NoteStationLabel` (recorded before its station existed) is matched by that label, ignoring case
 //!   and spaces, the first station in survey order winning a tie;
@@ -13,7 +13,7 @@
 
 use cave_doc::{Action, Document, Entity, Field, Kind, Value};
 use cave_id::Id;
-use cave_lidar::{label_key, survey_order};
+use cave_survey::{label_key, survey_order};
 use serde::Serialize;
 use std::collections::HashMap;
 
@@ -483,7 +483,7 @@ mod tests {
 
     use super::*;
     use cave_doc::ActorId;
-    use cave_lidar::survey_order;
+    use cave_survey::survey_order;
 
     fn cave() -> Document {
         let path = format!(
