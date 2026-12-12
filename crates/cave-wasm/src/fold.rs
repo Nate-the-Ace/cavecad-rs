@@ -27,6 +27,12 @@ fn doc_of(store: &MemoryOpStore) -> Result<Document, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Their cave as it would come into this one: replayed from the rows a bring-in adds, with the stamps it adds them
+/// under (`their_id`: their cave id, empty when the file has none).
+fn their_doc(store: &MemoryOpStore, their_id: &str) -> Result<Document, String> {
+    filelog::their_doc(store, Some(their_id).filter(|id| !id.is_empty()))
+}
+
 /// The cave in an image, replayed apart from the open one.
 fn doc_of_image(image: &str) -> Result<Document, String> {
     let store = MemoryOpStore::from_image(image).map_err(|e| e.to_string())?;
@@ -40,8 +46,8 @@ pub(crate) fn preview(
     ties: &[Tie],
     prefix: Option<&str>,
 ) -> Result<Preview, String> {
-    let (store, _) = filelog::their_store(image)?;
-    let theirs = doc_of(&store)?;
+    let (store, their_id) = filelog::their_store(image)?;
+    let theirs = their_doc(&store, &their_id)?;
     Ok(cave_fold::preview(doc, &theirs, ties, prefix))
 }
 
@@ -98,7 +104,7 @@ pub(crate) fn bring_in(
     if their_id.is_empty() {
         return Err(NO_CAVE_ID.into());
     }
-    let theirs = doc_of(&store)?;
+    let theirs = their_doc(&store, &their_id)?;
     let mut choices = choices.clone();
     choices.cave_id = their_id; // the file's own id, so a later file finds the same record
     let p = cave_fold::preview(doc, &theirs, &choices.ties, Some(&choices.prefix));
@@ -131,7 +137,7 @@ pub(crate) fn bring_in_again(doc: &mut Document, image: &str) -> Result<Brought,
     else {
         return Err(NOT_BROUGHT_IN.into());
     };
-    let theirs = doc_of(&store)?;
+    let theirs = their_doc(&store, &their_id)?;
     let before = doc.clone();
     let (added, ops) = filelog::bring_in_log(doc, &store)?;
     let actions = cave_fold::again_actions(&before, doc, &theirs, fold);
@@ -691,5 +697,52 @@ mod tests {
             format!("error: {}", cave_fold::SHARED_IDS)
         );
         assert_eq!(sync_snapshot(), before, "nothing came in");
+    }
+
+    /// Opens "yours" and gives "theirs", both built the way every cave was before 2026-12-12: first ops stamped by the
+    /// starter actor 1 (ids apart). Only yours has a scale (1:500). Yours is then edited on device 3, as in the browser.
+    fn old_style_caves() -> Cave {
+        let mut yours = Cave::new(1);
+        yours.setting("scale", "1:500");
+        yours.leg("Entrance", "A1");
+        yours.leg("A1", "A2");
+        crate::install(yours.doc);
+        on_device(3);
+        assert!(file_image("yours-cave", "Yours", "test", 1.0).starts_with('{'));
+        let mut theirs = Cave::new(1);
+        theirs.n = 1000;
+        theirs.leg("Entrance", "A1");
+        theirs.leg("A1", "A2");
+        theirs.leg("A2", "A3");
+        theirs
+    }
+
+    #[test]
+    fn an_old_style_cave_is_judged_by_the_stamps_it_comes_in_with() {
+        let mut theirs = old_style_caves();
+        let image = theirs.image("their-cave");
+        let r = bring_in(&image, &choices(&theirs));
+        assert!(r.starts_with('{'), "{r}");
+        assert!(holds_all_of_image(&image));
+        // the same file again: previewed, it is not refused as sharing ids; brought in again, nothing new
+        let tie = serde_json::json!([{
+            "theirs": station(&theirs.doc, "Entrance").unwrap().to_string(),
+            "yours": open(|d| station(d, "Entrance").unwrap().to_string()),
+        }])
+        .to_string();
+        let p: serde_json::Value =
+            serde_json::from_str(&bring_in_preview(&image, &tie, "")).unwrap();
+        assert_eq!(p["needs_new_ids"], false, "{p}");
+        let again: serde_json::Value = serde_json::from_str(&bring_in_again(&image)).unwrap();
+        assert_eq!(again["added"], 0, "{again}");
+        // their later file sets a scale of its own; yours was written by YOUR starter actor, not theirs, so it is kept
+        for _ in 0..20 {
+            theirs.setting("scale", "1:250");
+        }
+        theirs.setting("scale", "1:200");
+        let later = theirs.image("their-cave");
+        let again: serde_json::Value = serde_json::from_str(&bring_in_again(&later)).unwrap();
+        assert!(again["added"].as_u64().unwrap() > 0, "{again}");
+        assert_eq!(scale(), "1:500");
     }
 }

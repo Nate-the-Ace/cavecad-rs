@@ -446,6 +446,45 @@ fn their_log(theirs: &MemoryOpStore, brought_in: Option<&str>) -> Result<TheirLo
     })
 }
 
+/// The cave `theirs` holds, replayed apart from the open one from the same rows a bring-in adds (`brought_in`: their
+/// cave id; see [`their_log`]), so what is decided about it compares the stamps that will be in this cave. A transaction
+/// that did not arrive whole is left out, as on load.
+pub(crate) fn their_doc(
+    theirs: &MemoryOpStore,
+    brought_in: Option<&str>,
+) -> Result<Document, String> {
+    use cave_oplog::{Decoded, Upcasters, decode_row};
+    let fail = |e: cave_oplog::OplogError| e.to_string();
+    let mut doc = Document::new(cave_doc::ActorId(STARTER_ACTOR));
+    // ops pruned into a snapshot are read from it, moved the same way
+    if let Some(snap) = block_on(theirs.snapshot()).map_err(fail)? {
+        let to = brought_in.map(stand_in_actor);
+        let ops: Vec<Op> = serde_json::from_str(&snap.payload)
+            .map_err(|e| format!("their snapshot is unreadable: {e}"))?;
+        for mut op in ops {
+            if let Some(to) = to
+                && op.stamp.actor.0 == STARTER_ACTOR
+            {
+                op.stamp.actor = cave_doc::ActorId(to);
+            }
+            let _ = doc.apply(&op);
+        }
+    }
+    let up = Upcasters::builtin();
+    for b in their_log(theirs, brought_in)?.batches {
+        if (b.rows.len() as u64) < u64::from(b.meta.n_ops) {
+            continue;
+        }
+        for r in &b.rows {
+            if let Decoded::Known(op) = decode_row(r, &up) {
+                // one that cannot be applied is left out, as on load
+                let _ = doc.apply(&op);
+            }
+        }
+    }
+    Ok(doc)
+}
+
 /// Names the scope's newest transaction not yet written (a bring-in's "Bring in Pitfall Cave").
 pub(crate) fn label_last(scope: &str, label: &str) {
     LOG.with(|l| {
