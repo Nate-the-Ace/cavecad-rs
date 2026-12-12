@@ -249,14 +249,78 @@ Several phones (different teams) may sync into one desktop cave in one session, 
 - **Every team starts from the same cave.** Before the trip, the desktop syncs the cave to each team's phone. A cave a
   phone started on its own has another cave id; it is never merged. It is added as its own cave (Nathan,
   2026-12-12), named "<name> (from <device>)" when a cave of that name is already here, and the result line says
-  why. Reconciling two such caves on the desktop and web app is a later feature (it should never be needed, but it
-  could be).
+  why. The desktop and web app can then bring that cave into the real one ("Bringing one cave into another" below).
 - **Clashes are shown, not hidden.** After a sync, problems the merge can leave are listed with `cave_doc::validate`
   (exposed through a `cave-wasm` door): two stations sharing a label (`DuplicateLabel`), or a reference to something
   another team deleted (`DanglingReference`). The result line adds them ("2 stations share a name: A8") and the
   Stations table marks them. Part E's station prefix keeps name clashes from happening in the first place.
 - **The device name** in file names and result lines is the person's name from `lib/me.svelte.ts` plus the device kind
   ("Ana's iPhone"), so two phones of the same model are told apart.
+
+### Bringing one cave into another
+
+Mockup: `docs/prototypes/reconcile-caves-mockup.html` (animated; approved by Nathan 2026-12-12 with every default as
+shown). Plan: `docs/superpowers/plans/2026-12-12-bring-cave-in.md`.
+
+It should never be needed, but it can happen: a team's phone started its own cave instead of syncing from the desktop
+before the trip, so its sync file came in as "Pitfall Cave (from Ana's iPhone)", another cave id. On the desktop and
+web app a person brings that cave ("theirs") into the real one ("yours"). The phone does not offer it; it only gets the
+result.
+
+**Where it starts.** The sync result line for a same-name cave gains a button, **Bring it into <name>…**; the copy's
+shelf menu has the same item. Both open one window with three steps. Nothing changes until the last button.
+
+1. **What comes in.** Theirs and yours side by side, with counts (stations, legs, splays, trips, cavers, photos, clips,
+   voice notes, drawn lines, symbols). "Swap" brings yours into theirs instead (the person picks which cave stays).
+2. **Tie stations.** A plan view of both surveys. Theirs floats (drawn dashed, beside yours) until one of its stations
+   is tied to one of yours. Same-label pairs are suggested, entrance first (the first station of each cave's first trip,
+   then any other same-label pair); the person clicks one of theirs, then one of yours, to tie any other pair. With one
+   tie their survey moves into place; a second tie closes a loop and the window shows how far apart the two ends were
+   and over what length ("0.4 m over 172 m (0.2%)"). A cave with a survey cannot be brought in with no tie (it would
+   float); a cave with no legs at all (photos or notes only) needs none.
+3. **Clashes.** Each thing the two caves disagree on, with what will happen:
+   - **Station names both caves use** (not tied): renamed with a prefix the person picks, by default the next free trip
+     prefix in yours (`cave_team::next_free_prefix`): the leading letters of the name are replaced, so A2 becomes N2
+     and 14 becomes N14; their trips take that prefix. The other choice, "Keep both names", leaves them as
+     `DuplicateLabel` issues, marked in the Stations table.
+   - **Drawing-wide settings and patterns** (same derived id, different value): yours is kept and theirs is listed. A
+     pattern of theirs with the same name and a different look comes in as "<name> (from <device>)", and their objects
+     that use it use the renamed one.
+   - **Photos, clips, voice notes and LiDAR shots tied only by a typed name** are tied to the station that name means in
+     theirs, by id, before anything is renamed, so they stay where the surveyor put them.
+   - **Cavers in both caves** (same name, same `caver_id`) are one caver: listed, no choice.
+   - **Package files at the same path with different bytes** (a scan page) are kept beside yours as
+     "name (from <device>).ext", the sync rule.
+
+**What happens.** Their edits come in as they were made: every op with its own actor, clock and hash, their people and
+their transactions (who did what, their own undo steps), exactly as a sync merge, except that the cave id check is
+replaced by the person's choice. Then one transaction of the person's own, labelled "Bring in <their name>", holds the
+ties, the renames, the label-to-id ties, the pattern copies and the "yours is kept" settings (set again, so they are
+later than theirs), and a record of the bring-in. Their package files are brought in by the sync file plan.
+
+- **A tie is an equate** (like Survex's `*equate`): a new kind, `StationTie`, with `TieStation` (theirs) and `TieTo`
+  (yours). Both stations stay; the survey treats the tie as a rigid zero-length leg, so they share one position and a
+  second tie closes a loop that the adjustment spreads. A tied station is shown under your name and does not count as
+  a shared name. Because their station stays, later edits from that phone about it still land.
+- **The record** is a new kind, `CaveFold`, whose id comes from their cave id (`Id::from_name("fold|<cave id>")`), with
+  `FoldCaveId`, `FoldCaveName`, `FoldFromDevice` and `FoldPrefix` (empty when "Keep both names" was chosen); each tie
+  points at it (`TieFold`). It travels with the cave, so every device knows the cave holds that other cave.
+- **Later sync files of theirs** (the phone kept surveying before it heard) are brought in by themselves: the new ops
+  are added the same way and the same rules run again (new clashing names get the prefix, new label-only photos are
+  tied by id). The result line says so ("Ana's iPhone sent more of its own Pitfall Cave; it went into Pitfall Cave").
+  The device keeps a small index, their cave id to your shelf cave, so this works even after their copy is removed.
+- **On this device afterwards:** their copy stays on the shelf, greyed, marked "Brought into <name>", with Remove (to
+  the shelf's Trash) and Undo bring-in.
+- **On their phone:** at its next sync from the desktop the phone gets your cave, which holds a `CaveFold` naming the
+  phone's own cave. The phone asks "Replace your <name> with the one from <device>? Everything of yours is in it."; on
+  yes it opens yours, brings in anything of its own copy that is not in it yet (the same rules, no window), and moves
+  its own copy to the Trash.
+- **Undo bring-in:** the shelf keeps an earlier copy of yours taken just before the bring-in; Undo bring-in puts it back
+  while nothing else has changed in the cave since (otherwise it says so and points at the earlier copies). It is not in
+  any panel's undo: the bring-in is recorded under its own scope, `cave`, which no panel undoes.
+- **Convergence:** bringing in then syncing, or syncing then bringing in, in any order and on any device, gives the same
+  cave: their ops are the same ops wherever they land, and the bring-in transaction is one set of ops with its own
+  stamps.
 
 ## Part C: Direct device-to-device sync (later spec)
 
