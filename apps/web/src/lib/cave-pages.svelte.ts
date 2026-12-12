@@ -13,6 +13,7 @@ import { MAX_PAGE_BYTES } from './local-pages';
 import type { ServerAccess } from './room-client';
 import { scanKind } from './scan-tree';
 import { isPhotoPath } from './photo-files';
+import { isTrackPath } from './clip-track';
 
 /** One page on the server. */
 export type CavePage = { path: string; sha: string; size: number; type: string; addedAt: number };
@@ -104,8 +105,9 @@ export async function refreshPages(): Promise<void> {
     const got = (await res.json()) as { scans: CavePage[] };
     if (engine.roomId() !== cave) return; // another cave opened meanwhile
     pages.cave = cave;
-    pages.list = got.scans.filter((s) => !isPhotoPath(s.path)); // photos share the route, never the Scans list
-    pages.photos = got.scans.filter((s) => isPhotoPath(s.path));
+    const photoish = (path: string) => isPhotoPath(path) || isTrackPath(path); // a clip's direction track goes with it
+    pages.list = got.scans.filter((s) => !photoish(s.path)); // photos share the route, never the Scans list
+    pages.photos = got.scans.filter((s) => photoish(s.path));
   } catch {
     // offline: the list stays as it was
   }

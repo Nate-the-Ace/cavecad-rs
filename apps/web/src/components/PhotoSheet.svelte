@@ -7,6 +7,7 @@
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, type Scope } from '../lib/engine';
   import { photos } from '../lib/photos.svelte';
+  import { rangeText } from '../lib/clip-track';
   import { clipLength, clipTranscriptSlot, facingLine, isClip, photoBy, shortPhotoPath, sizeText } from '../lib/photo-files';
 
   let { id, scope, onretake, onclose }: { id: string; scope: Scope; onretake?: () => void; onclose: () => void } = $props();
@@ -80,7 +81,7 @@
         {#each stations as s (s.id)}<option value={s.id}>{s.label}</option>{/each}
       </select>
     </label>
-    <p class="meta">{facingLine(p.heading, p.declination, p.tilt, clip)}</p>
+    <p class="meta">{clip && photos.tracks[p.id] ? rangeText(photos.tracks[p.id]!, p.declination) : facingLine(p.heading, p.declination, p.tilt, clip)}</p>
     <!-- the photo-by slot: empty until the trips plan (Part E) fills photoBy() -->
     {#if photoBy(p)}<p class="meta by" data-slot="photo-by">{photoBy(p)}</p>{/if}
     {#if message}<p class="msg" role="status">{message}</p>{/if}

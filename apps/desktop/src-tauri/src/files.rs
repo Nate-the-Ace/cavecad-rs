@@ -37,8 +37,9 @@ fn wanted(name: &str) -> bool {
     has_extension(name, EXTENSIONS)
 }
 
+/// A photo or clip, or a clip's direction track (`<name>.track.json`).
 fn photo_file(name: &str) -> bool {
-    has_extension(name, PHOTO_EXTENSIONS)
+    has_extension(name, PHOTO_EXTENSIONS) || name.to_ascii_lowercase().ends_with(".track.json")
 }
 
 /// Every page under `root`, at any depth, in path order. Hidden files and folders (a leading dot) and
@@ -263,6 +264,11 @@ mod tests {
             write_photo(&images, "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.mov", b"clip").unwrap(),
             "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.mov",
             "a clip too"
+        );
+        assert_eq!(
+            write_photo(&images, "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.track.json", b"{}").unwrap(),
+            "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.track.json",
+            "a clip's direction track"
         );
         assert!(
             write_photo(&images, "notes.txt", b"x").is_err(),

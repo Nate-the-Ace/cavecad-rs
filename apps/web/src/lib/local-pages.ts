@@ -70,16 +70,19 @@ export function cleanPath(path: string): string | null {
 }
 
 const PHOTO_KEY = /^images\/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\.(jpg|jpeg|png|heic|heif|webp|mp4|mov)$/i;
+const TRACK_KEY = /^images\/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\.track\.json$/;
 const LIDAR_KEY = /^lidar\/[A-Za-z0-9_:-][A-Za-z0-9_.:-]{0,99}\.cvcap$/;
 /** The reserved prefix of a scan page whose own path is shaped like a photo or LiDAR key (or starts with it). */
 const SCAN_PREFIX = 'scans/';
 
 /**
- * What a store key holds, by its shape: `images/<photo id>.<ext>` is a station photo (crates/cave-photo), `lidar/<shot
+ * What a store key holds, by its shape: `images/<photo id>.<ext>` is a station photo (crates/cave-photo),
+ * `images/<photo id>.track.json` a clip's direction track (lib/clip-track.ts), `lidar/<shot
  * id>.cvcap` a LiDAR shot (crates/cave-lidar), anything else a scan page (kept at its path inside `scans/`).
  */
-export function storeKind(key: string): 'photo' | 'lidar' | 'scan' {
+export function storeKind(key: string): 'photo' | 'lidar' | 'track' | 'scan' {
   if (PHOTO_KEY.test(key)) return 'photo';
+  if (TRACK_KEY.test(key)) return 'track';
   if (LIDAR_KEY.test(key)) return 'lidar';
   return 'scan';
 }

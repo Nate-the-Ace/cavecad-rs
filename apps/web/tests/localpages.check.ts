@@ -84,6 +84,8 @@ ok(scanStoreKey('scans/x.png') === 'scans/scans/x.png', 'a scan page under a sca
 ok(scanPathOfKey(`scans/images/${PID}.jpg`) === `images/${PID}.jpg` && scanPathOfKey('Trip 1/p.jpg') === 'Trip 1/p.jpg', 'and back');
 ok(scanPathOfKey(`images/${PID}.jpg`) === null && scanPathOfKey('lidar/s.cvcap') === null, 'a photo or LiDAR key is not a scan page');
 ok(cleanPath(`images/${PID}.jpg`) === `images/${PID}.jpg` && cleanPath('images/../../x.jpg') === null, 'an images/ path is kept; one that climbs out is refused');
+ok(storeKind(`images/${PID}.track.json`) === 'track' && storeKind(`images/${PID}-cdcdcdcd.track.json`) === 'track', 'a clip’s direction track has its own kind (the sync carries it)');
+ok(scanStoreKey(`images/${PID}.track.json`) === `scans/images/${PID}.track.json` && scanPathOfKey(`images/${PID}.track.json`) === null, 'a scan page can never take a track’s key');
 {
   ok(storeKind(`images/${PID}.mp4`) === 'photo' && storeKind(`images/${PID}.MOV`) === 'photo', 'a clip is kept as a photo (by its shape)');
   const c = planAdd([], [{ path: `images/${PID}.mp4`, size: 90 * MB }, { path: `images/${PID}-cdcdcdcd.mov`, size: 101 * MB }, { path: 'big.png', size: 26 * MB }]);

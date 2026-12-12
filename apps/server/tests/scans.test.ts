@@ -118,4 +118,6 @@ test('a phone photo (HEIC or HEIF) or clip (MP4 or MOV, up to 100 MB) is kept be
   assert.equal(maxBytesOf('Trip 1/p.png'), MAX_SCAN_BYTES);
   assert.equal(maxBytesOf(null), MAX_SCAN_BYTES);
   assert.throws(() => scanPath('images/notes.txt'), /bad-type/);
+  assert.equal(scanPath('images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.track.json'), 'images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.track.json');
+  assert.throws(() => scanPath('Trip 1/x.json'), /bad-type/);
 });

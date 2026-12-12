@@ -12,6 +12,7 @@ import { planAdd, storageMessage } from './local-pages';
 import { cannotAdd, fetchPage, onServer, pages, putPage, refreshPages } from './cave-pages.svelte';
 import { isDesktop, readPhotoNative, writePhotoNative } from './desktop';
 import { currentHome, homeImagesPath } from './cavefolder.svelte';
+import { alignToClip, makeTrack, parseTrack, trackPathOf, type ClipTrack, type TimedSample } from './clip-track';
 import { clipProblem, isClip, photoExt, photoFileName, photoProblem, sha256Hex } from './photo-files';
 
 /** A clip's length in seconds, read by the browser from the file's own header; null when it cannot tell (8 s at most). */
@@ -49,6 +50,10 @@ export const photos = $state({
   busy: false,
   /** The photo looked at now (the Photos panel's large picture, the full view): the Map draws its direction. */
   selected: '',
+  /** Each clip's direction track (null: none, or not this clip's), by photo id. */
+  tracks: {} as Record<string, ClipTrack | null>,
+  /** The clip playing in the Photos panel and its true heading now: the Map's line sweeps with it. Null: none playing. */
+  playing: null as { id: string; bearing: number } | null,
 });
 
 /** Pictures added before a new local cave had its shelf id, by path: held here and stored once it has one. */
@@ -105,6 +110,10 @@ export async function refreshPhotos(): Promise<void> {
     found.set(p.path, blob);
     photos.status[p.id] = blob.size === p.size && (await sha256Hex(blob)) === p.sha ? 'ok' : 'changed';
     photos.urls[p.id] ??= URL.createObjectURL(blob);
+    if (p.seconds !== null && !(p.id in photos.tracks)) {
+      const t = await findPicture({ ...p, path: trackPathOf(p.path) });
+      photos.tracks[p.id] = t ? parseTrack(await t.text(), p.sha) : null;
+    }
   }
 }
 
@@ -116,6 +125,8 @@ function forget() {
   photos.list = [];
   photos.message = '';
   photos.selected = '';
+  photos.tracks = {};
+  photos.playing = null;
   found.clear();
   pending.clear();
 }
@@ -196,6 +207,21 @@ async function keepPicture(path: string, file: Blob, sha: string): Promise<{ kep
   return { kept, message };
 }
 
+/** What a recorder sampled while a clip recorded: on its own clock, with the moment the clip ended. */
+export interface RawTrack {
+  samples: TimedSample[];
+  endAt: number;
+}
+
+/** Keeps a clip's direction track beside it (nothing when too few samples fall inside the clip). */
+async function keepTrack(clipPath: string, clipSha: string, seconds: number, raw: RawTrack | null | undefined): Promise<void> {
+  if (!raw) return;
+  const track = makeTrack(clipSha, alignToClip(raw.samples, raw.endAt, seconds));
+  if (!track) return;
+  const blob = new Blob([JSON.stringify(track)], { type: 'application/json' });
+  await keepPicture(trackPathOf(clipPath), blob, await sha256Hex(blob));
+}
+
 /** Where new photos go: a station id (the Photos panel's picked station), or the label of the station stood at (the
  *  phone), and the trip (the phone: the survey session's trip; '' for the trip that reached the station). */
 export interface PhotoTarget {
@@ -209,7 +235,7 @@ export interface PhotoTarget {
  * `aim`: the camera's heading and tilt when the shutter screen opened (the phone's camera button), else nothing measured.
  * Gives back what to tell the person, or ''.
  */
-export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, aim: { heading: number | null; tilt: number | null } = { heading: null, tilt: null }): Promise<{ ids: string[]; message: string }> {
+export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, aim: { heading: number | null; tilt: number | null } = { heading: null, tilt: null }, raw: RawTrack | null = null): Promise<{ ids: string[]; message: string }> {
   const no = cannotAdd('photos');
   if (no) return { ids: [], message: (photos.message = no) };
   if (!at.station && !at.label.trim()) return { ids: [], message: (photos.message = 'Pick a station first: a photo is kept at a station.') };
@@ -242,6 +268,7 @@ export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, ai
       const kept = await keepPicture(r.path, f, sha);
       if (!kept.kept) engine.undo(scope); // the picture is kept nowhere: the entry goes too
       else ids.push(r.id);
+      if (kept.kept && seconds !== null) await keepTrack(r.path, sha, seconds, raw);
       if (kept.message) said.push(kept.message);
     }
   } finally {
@@ -257,7 +284,7 @@ export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, ai
  * Retake: replaces the picture of photo `id` with `file` (same photo, station and caption), one undoable edit in `scope`.
  * The picture it replaces stays in the package, so an undo brings it back. Gives back what to tell the person, or ''.
  */
-export async function retakePhoto(id: string, file: File, scope: Scope, aim: { heading: number | null; tilt: number | null }): Promise<string> {
+export async function retakePhoto(id: string, file: File, scope: Scope, aim: { heading: number | null; tilt: number | null }, raw: RawTrack | null = null): Promise<string> {
   const problem = photoProblem(file.name, file.size, file.type);
   if (problem) return problem;
   const ext = photoExt(file.name, file.type)!;
@@ -268,11 +295,13 @@ export async function retakePhoto(id: string, file: File, scope: Scope, aim: { h
   const r = engine.photoRetake(id, { ext, sha, size: file.size, heading: aim.heading, tilt: aim.tilt, taken_at: new Date(file.lastModified || Date.now()).toISOString(), seconds }, scope);
   if (typeof r === 'string') return r.replace(/^error: /, '');
   const kept = await keepPicture(r.path, file, sha);
+  if (kept.kept && seconds !== null) await keepTrack(r.path, sha, seconds, raw);
   if (!kept.kept) engine.undo(scope);
   const old = photos.urls[id];
   if (old) URL.revokeObjectURL(old);
   delete photos.urls[id];
   delete photos.status[id]; // found afresh at its new path
+  delete photos.tracks[id]; // a retake has its own track
   changed();
   await refreshPhotos();
   return kept.message;
