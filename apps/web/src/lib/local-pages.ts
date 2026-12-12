@@ -7,6 +7,8 @@
 
 /** The largest page kept (the same limit the server has). */
 export const MAX_PAGE_BYTES = 25 * 1024 * 1024;
+/** The largest station clip kept (a video at `images/<id>.mp4` or `.mov`; crates/cave-photo `MAX_CLIP_BYTES`). */
+export const MAX_CLIP_BYTES = 100 * 1024 * 1024;
 /** How much one cave may keep in this browser: a soft cap, so one cave cannot fill the browser's storage. */
 export const MAX_TOTAL_BYTES = 500 * 1024 * 1024;
 

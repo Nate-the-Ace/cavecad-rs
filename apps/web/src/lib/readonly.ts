@@ -97,6 +97,11 @@ export const WRITES: readonly string[] = [
   'reattachLine',
   'deleteHiddenDrawings',
   'scanKeepMatches',
+  'photoAdd',
+  'photoRetake',
+  'photoMove',
+  'setPhotoCaption',
+  'photoRemove',
 ];
 
 /** Engine calls that only look. (`syncLoad` and `syncApply` are here on purpose: they are how a cave's edits
@@ -252,6 +257,7 @@ export const READS: readonly string[] = [
   'hoppedLines',
   'mapLineLevel',
   'hiddenDrawings',
+  'photoList',
 ];
 
 /** Whether the engine refuses writes, and what it says. The account locks it (`setAccountLock`) while the

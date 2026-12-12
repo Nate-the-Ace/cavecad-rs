@@ -38,7 +38,7 @@
     {
       "id": 4,
       "subject": "Task 5: Engine bindings and the browser-free photo rules",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         3
       ],

@@ -1,0 +1,87 @@
+// Station photos without a browser (lib/photo-files.ts): which files are photos, where a photo's picture is kept, the
+// words for heading and tilt, the camera's aim from the orientation sensors, counts and groups for the Map and the panel.
+// Run: npm run test:photos
+import { MAX_CLIP_BYTES, MAX_PHOTO_BYTES, cameraAim, clipLength, clipProblem, clipTranscriptSlot, facingLine, isClip, sizeText, facingShort, groupPhotos, isFreshShot, isPhotoPath, photoBy, photoCounts, photoDate, photoExt, photoFileName, photoMeta, photoProblem, sha256Hex, shortPhotoPath } from '../src/lib/photo-files.ts';
+
+let bad = 0;
+const ok = (c: boolean, m: string) => {
+  if (!c) {
+    bad++;
+    console.log('FAIL', m);
+  }
+};
+const ID = '01J9Z8Q4V6W2X3Y4Z5A6B7C8D9';
+
+// files
+ok(photoExt('IMG_0042.HEIC') === 'heic' && photoExt('a.jpeg') === 'jpeg' && photoExt('a.webp') === 'webp', 'photo extensions, any case');
+ok(photoExt('blob', 'image/jpeg') === 'jpg' && photoExt('blob', 'image/heic') === 'heic', 'a camera file with no extension goes by its type');
+ok(photoExt('notes.txt') === null && photoExt('scan.pdf', 'application/pdf') === null, 'anything else is not a photo');
+ok(isPhotoPath(`images/${ID}.jpg`) && isPhotoPath(`images/${ID}.HEIC`), 'a photo path: images/ + photo id + photo extension');
+ok(!isPhotoPath('images/holiday.jpg') && !isPhotoPath(`Trip 1/${ID}.jpg`) && !isPhotoPath(`images/../${ID}.jpg`), 'a scan page or an unsafe path is not a photo path');
+ok(photoFileName(`images/${ID}.jpg`) === `${ID}.jpg`, 'the name inside images/');
+ok(MAX_PHOTO_BYTES === 25 * 1024 * 1024, 'the same 25 MB as a scan page');
+ok(photoProblem('a.jpg', 26 * 1024 * 1024).includes('25 MB') && photoProblem('a.txt', 3).includes('not a photo') && photoProblem('a.jpg', 3) === '', 'what cannot be added says why');
+
+// words
+ok(facingLine(212, 4.2, 5) === 'Facing 216° true (212° magnetic + 4.2°) · tilt +5°', 'after the shot: true heading, with the magnetic one and the declination');
+ok(facingLine(10, -3.1, -8.2) === 'Facing 7° true (10° magnetic − 3.1°) · tilt -8°', 'a west declination is taken off');
+ok(facingLine(212, null, null) === 'Facing 212° magnetic', 'no declination known: the heading as measured, said so');
+ok(facingLine(null, 4.2, -88) === 'No heading · tilt -88°', 'a pitch: tilt, and no invented bearing');
+ok(facingShort(216.2, 5) === 'facing 216° · tilt +5°' && facingShort(null, null) === 'no heading', 'the short line');
+ok(isPhotoPath(`images/${ID}-cdcdcdcd.heic`) && !isPhotoPath(`images/${ID}-xyz.heic`), 'a retaken picture keeps the photo id and adds 8 hex');
+ok(shortPhotoPath(`images/${ID}.jpg`) === 'images/…D9.jpg', 'a missing picture is named short');
+ok(photoDate('2026-12-13T15:00:00Z', 'en-US') === 'Dec 13, 2026' && photoDate('', 'en-US') === '', 'the date taken');
+const P = { id: 'p1', trip: 't1', shown_heading: 216.2, tilt: 5, taken_at: '2026-12-13T15:00:00Z' };
+ok(photoMeta(P, 'en-US') === 'facing 216° · tilt +5° · Dec 13', `the meta line (got ${photoMeta(P, 'en-US')})`);
+ok(photoMeta({ ...P, taken_at: '' }, 'en-US') === 'facing 216° · tilt +5°', 'an unknown date is left out');
+ok(photoBy(P) === '', 'the photo-by slot is empty until the trips plan (Part E) fills it');
+const pressed = 1_000_000;
+ok(isFreshShot(pressed + 8000, pressed) && !isFreshShot(pressed - 3_600_000, pressed) && !isFreshShot(0, pressed), 'only a picture made after the press keeps the aim read at the press');
+
+// the camera's aim from the orientation sensors
+const north = cameraAim({ alpha: 0, beta: 90, gamma: 0, absolute: true });
+ok(north.heading === 0 && north.tilt === 0, `upright facing north (got ${JSON.stringify(north)})`);
+ok(cameraAim({ alpha: 270, beta: 90, gamma: 0, absolute: true }).heading === 90, 'facing east');
+ok(cameraAim({ alpha: 0, beta: 120, gamma: 0, absolute: true }).tilt === 30, 'tilted up 30°');
+const down = cameraAim({ alpha: 0, beta: 0, gamma: 0, absolute: true });
+ok(down.tilt === -90 && down.heading === null, 'flat, camera straight down: tilt -90 and no bearing');
+ok(cameraAim({ alpha: 10, beta: 90, gamma: 0, webkitCompassHeading: 123.4, webkitCompassAccuracy: 10 }).heading === 123.4, "Safari's compass when it has one");
+const rel = cameraAim({ alpha: 10, beta: 90, gamma: 0, absolute: false });
+ok(rel.heading === null && rel.tilt === 0, 'a relative reading gives tilt only');
+ok(JSON.stringify(cameraAim(null)) === '{"heading":null,"tilt":null}', 'no sensor: nothing measured');
+
+// counts and groups
+const L = [
+  { station: 'S1', station_label: 'A1', waiting: false },
+  { station: 'S1', station_label: 'A1', waiting: false },
+  { station: null, station_label: 'B9', waiting: true },
+  { station: 'S2', station_label: 'A2', waiting: false },
+];
+ok(JSON.stringify(photoCounts(L)) === '{"S1":2,"S2":1}', 'counts per station; waiting photos have none');
+ok(groupPhotos(L).map((g) => g.title).join('|') === 'A1 · 2 photos|Waiting for B9 · 1 photo|A2 · 1 photo', 'groups in the order given, titled with their counts');
+
+// clips
+const MB = 1024 * 1024;
+ok(photoExt('IMG_0001.MOV') === 'mov' && photoExt('blob', 'video/mp4') === 'mp4' && photoExt('blob', 'video/quicktime') === 'mov', 'clip extensions, by name or type');
+ok(isPhotoPath(`images/${ID}.mp4`) && isPhotoPath(`images/${ID}-cdcdcdcd.MOV`) && isClip(`images/${ID}.mp4`) && !isClip(`images/${ID}.jpg`), 'a clip lives beside the photos');
+ok(MAX_CLIP_BYTES === 100 * MB && photoProblem('c.mov', 90 * MB) === '' && photoProblem('c.mov', 101 * MB).includes('100 MB'), 'a clip may be up to 100 MB');
+ok(clipProblem('c.mov', 24.2) === '' && clipProblem('c.mov', 30.4) === '', 'a clip up to 30 s (a recorder rounds a little over) is kept');
+ok(clipProblem('c.mov', 45).includes('0:45') && clipProblem('c.mov', 45).includes('0:30'), 'a long clip is refused, saying how long it is and the limit');
+ok(clipProblem('c.mov', null).includes('length'), 'a clip whose length cannot be read is refused, saying so');
+ok(clipLength(24.2) === '0:24' && clipLength(9) === '0:09' && clipLength(61) === '1:01', 'a clip length as m:ss');
+ok(sizeText(38 * MB) === '38 MB' && sizeText(0.4 * MB) === '0.4 MB', 'a size in words');
+const LC = [
+  { station: 'S4', station_label: 'A4', waiting: false, seconds: null },
+  { station: 'S4', station_label: 'A4', waiting: false, seconds: 24 },
+  { station: 'S4', station_label: 'A4', waiting: false, seconds: null },
+  { station: 'S6', station_label: 'A6', waiting: false, seconds: 9 },
+];
+ok(groupPhotos(LC).map((g) => g.title).join('|') === 'A4 · 2 photos, 1 clip|A6 · 1 clip', 'groups count photos and clips apart');
+ok(facingLine(212, 4.2, 5, true) === 'Facing 216° true at the start · tilt +5°', 'a clip: the heading as it started');
+ok(clipTranscriptSlot({ id: 'c1', seconds: 24 }) === '', 'the clip transcript slot is empty until the voice notes plan fills it');
+
+// fingerprint
+ok((await sha256Hex(new Blob(['abc']))) === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 'SHA-256 of a picture');
+
+if (bad) process.exit(1);
+console.log('photos ok');
