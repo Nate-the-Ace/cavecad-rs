@@ -1099,15 +1099,15 @@ const rawEngine = {
     const r = bring_in_preview(image, JSON.stringify(ties), prefix === undefined ? '' : JSON.stringify(prefix));
     return r.startsWith('error:') ? { error: r.replace(/^error: /, '') } : (JSON.parse(r) as BringInPreview);
   },
-  /** Brings the cave in `image` into the open cave: all its changes, then one step "Bring in <name>" that no panel undoes. */
-  bringIn: (image: string, choices: BringInChoices): { ok: true; added: number; touched: Touched[] } | { ok: false; error: string } => {
+  /** Brings the cave in `image` into the open cave: all its changes, then one step "Bring in <name>" that no panel undoes. `problem`: their changes came in but that step could not be recorded. */
+  bringIn: (image: string, choices: BringInChoices): { ok: true; added: number; touched: Touched[]; problem?: string } | { ok: false; error: string } => {
     const r = bring_in(image, JSON.stringify(choices));
-    return r.startsWith('error:') ? { ok: false, error: r.replace(/^error: /, '') } : { ok: true, ...(JSON.parse(r) as { added: number; touched: Touched[] }) };
+    return r.startsWith('error:') ? { ok: false, error: r.replace(/^error: /, '') } : { ok: true, ...(JSON.parse(r) as { added: number; touched: Touched[]; problem?: string }) };
   },
-  /** Brings a later file of a cave already brought in: its new changes, then the renames and ties they call for. */
-  bringInAgain: (image: string): { ok: true; added: number; touched: Touched[] } | { ok: false; error: string } => {
+  /** Brings a later file of a cave already brought in: its new changes, then the renames and ties they call for. `problem` as `bringIn`. */
+  bringInAgain: (image: string): { ok: true; added: number; touched: Touched[]; problem?: string } | { ok: false; error: string } => {
     const r = bring_in_again(image);
-    return r.startsWith('error:') ? { ok: false, error: r.replace(/^error: /, '') } : { ok: true, ...(JSON.parse(r) as { added: number; touched: Touched[] }) };
+    return r.startsWith('error:') ? { ok: false, error: r.replace(/^error: /, '') } : { ok: true, ...(JSON.parse(r) as { added: number; touched: Touched[]; problem?: string }) };
   },
   /** The ids of the caves the cave in `image` holds (its bring-in records), without opening it. */
   foldIdsOf: (image: string): string[] => JSON.parse(fold_ids_of_image(image)),

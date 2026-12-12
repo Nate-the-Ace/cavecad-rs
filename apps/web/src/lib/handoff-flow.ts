@@ -42,24 +42,18 @@ import {
   type FilePlan,
   type Handoff,
   type HandoffFile,
+  type SyncSummary,
   type Touched,
 } from './handoff';
 import { noteSync } from './sync-result.svelte';
-import type { KeyValueStorage } from './local-pages';
+import { againLine, readFolded, type Folded } from './bring-in';
+import { deviceStore, learnFoldedOf } from './folded-index';
 import { freeOffer, freeQuestion, freeableClips, freedEntries, freedLabel, keepAgain, markFreed, noteHeard, noteHoldings, readFreed, readHeard, readHoldings, writeFreed, writeHeard, writeHoldings, type FreeableClip } from './sync-holdings';
 import { setClipElsewhere } from './photo-files';
 import { refreshPhotos } from './photos.svelte';
 
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-/** This device's own storage (what other devices hold, what this one freed: never in the cave), or null where there is none. */
-function deviceStore(): KeyValueStorage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
 
 /** This device's name in sync file names and result lines: `Ana's iPhone`, or `another device` before the person has a name. */
 export function syncDeviceName(): string {
@@ -200,7 +194,14 @@ export async function syncToFile(): Promise<string | null> {
 }
 
 /** What a sync did: one line for the person, whether it went through, and (when it did) its Details. */
-export type SyncResult = { ok: boolean; message: string; details?: string[]; complete?: boolean };
+export type SyncResult = {
+  ok: boolean;
+  message: string;
+  details?: string[];
+  complete?: boolean;
+  /** A same-name cave was added as its own: the line offers "Bring it into <name>…" (`copyId` the new cave's shelf id, `into` yours). */
+  bringIn?: { copyId: string; into: string; name: string };
+};
 
 /** A sync file, read and checked before anything is changed. */
 interface SyncPackage {
@@ -320,8 +321,12 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
   const from = sync.manifest?.from_device ?? '';
   let sameNameAs = '';
   let caveName = sync.manifest?.cave_name || sync.bundle.manifest.name || name.replace(/( sync)?( \(from [^)]*\))?\.(zip|cavecad)$/i, '');
+  // a cave brought into another on this device (or on one this device learned it from): its later files go into that one
+  const folded = readFolded(deviceStore(), sync.caveId);
+  if (folded && shelf.records.some((r) => r.id === folded.into && !r.trashedAt)) return syncIntoFolded(name, sync, folded, tail);
   const rec = await shelfCaveWithId(sync.caveId);
   let changes = 0;
+  let sameAsId = '';
   let touched: Touched[] = [];
   if (rec) {
     if (shelf.currentId !== rec.id) {
@@ -343,6 +348,8 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
     // a different cave with the same name is never merged: it is added under its own name
     const own = ownCaveName(caveName, from, listed(shelf.records).map((r) => r.name));
     if (own.clash) {
+      const key = (n: string) => n.trim().toLowerCase();
+      sameAsId = listed(shelf.records).find((r) => key(r.name) === key(caveName))?.id ?? '';
       sameNameAs = caveName;
       caveName = own.name;
     }
@@ -362,7 +369,8 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
     const r = await openKept(id); // opened again: the scans panel, photos, LiDAR and voice-note views read the files that came in
     if (r) engine.log('warn', 'file', r);
   }
-  const summary = {
+  await learnFoldedOf(id); // the caves this one holds, as brought in on any device: their later files go into it
+  const summary: SyncSummary = {
     changes,
     written: kept.written,
     from,
@@ -376,14 +384,64 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
     note: sync.manifestProblem,
     issues: engine.checkIssues(), // clashes are shown, not hidden: two teams' stations sharing a name, references to deleted things
     tail,
+    ...(sameAsId ? { bringIn: { copyId: id, into: sameAsId } } : {}),
   };
   // Details: from what the merge applied (a cave new to this device came in whole) and the file plan; nothing is stored
   const details = rec ? syncDetails(touched, summary) : ['The whole cave is new on this device.', ...syncDetails([], summary).filter((l) => l !== 'Nothing new.')];
   // the sync kept everything the file carried: nothing missing, skipped, unproven, conflicting or not kept
   const complete = !sync.manifestProblem && !kept.plan.missing.length && !kept.plan.unproven.length && !kept.plan.conflicting.length && !kept.notKept.length;
-  const result: SyncResult = { ok: true, message: resultLine(summary), details, complete };
+  const result: SyncResult = { ok: true, message: resultLine(summary), details, complete, ...(summary.bringIn ? { bringIn: { ...summary.bringIn, name: sameNameAs } } : {}) };
   noteSync(result); // the line and its Details link (components/SyncDetails.svelte; Settings > Cave on the phone)
   return result;
+}
+
+/**
+ * A later sync file of a cave brought into another (`folded`): that cave opens, the file's new changes come in with the
+ * renames and ties they call for (`engine.bringInAgain`), and its files are kept with it. Null when the person kept the
+ * cave on screen.
+ */
+async function syncIntoFolded(name: string, sync: SyncPackage, folded: Folded, tail: string): Promise<SyncResult | null> {
+  const into = folded.into;
+  if (shelf.currentId !== into) {
+    const r = await openKept(into);
+    if (r) return { ok: false, message: r };
+    if (shelf.currentId !== into) return null;
+  }
+  const from = sync.manifest?.from_device || folded.from || 'Another device';
+  const r = engine.bringInAgain(sync.bundle.image);
+  if (!r.ok) return { ok: false, message: `${name}: ${r.error}. Nothing was changed.` };
+  if (r.added) {
+    changed();
+    if (!(await storeOpenCave())) return { ok: false, message: `${r.added} new change${r.added === 1 ? '' : 's'} came in, but ${shelf.problem || 'the cave could not be kept'}` };
+  }
+  if (sync.manifest) {
+    writeHoldings(deviceStore(), sync.caveId, noteHoldings(readHoldings(deviceStore(), sync.caveId), sync.manifest));
+    writeHeard(deviceStore(), sync.caveId, noteHeard(readHeard(deviceStore(), sync.caveId), sync.manifest.from_device, Date.now()));
+  }
+  const kept = await keepFiles(into, sync, from);
+  if (kept.written.length) {
+    const o = await openKept(into);
+    if (o) engine.log('warn', 'file', o);
+  }
+  await learnFoldedOf(into);
+  const yourName = shelf.records.find((x) => x.id === into)?.name ?? folded.name;
+  const line = againLine(from, sync.manifest?.cave_name || folded.name, yourName, r.added);
+  const details = syncDetails(r.touched, { written: kept.written, missing: kept.plan.missing, unproven: kept.plan.unproven, conflicting: kept.plan.conflicting, notKept: kept.notKept, notKeptWhy: kept.why, issues: engine.checkIssues() });
+  const message = [line, r.problem ?? '', tail].filter(Boolean).join(' ');
+  const complete = !sync.manifestProblem && !kept.plan.missing.length && !kept.plan.unproven.length && !kept.plan.conflicting.length && !kept.notKept.length;
+  const result: SyncResult = { ok: true, message, details, complete };
+  noteSync(result);
+  return result;
+}
+
+/**
+ * Bring-in: the package files kept on this device with shelf cave `copyId` (their copy) are kept with `intoId` (yours),
+ * by the same plan as a sync file's (a different file under a taken name is kept beside it, after `from`). What was written.
+ */
+export async function keepCopyFiles(intoId: string, copyId: string, caveId: string, from: string): Promise<{ written: string[]; notKept: string[]; why: string; plan: FilePlan }> {
+  const files: SyncPackage['files'] = [];
+  for (const f of await keptFiles(copyId)) files.push({ path: f.path, data: f.data, sha256: await sha256Hex(f.data) });
+  return keepFiles(intoId, { bundle: null as unknown as Bundle, caveId, manifest: null, manifestProblem: '', files }, from);
 }
 
 /** Asks for a sync file in a browser (a .zip or a .cavecad). */

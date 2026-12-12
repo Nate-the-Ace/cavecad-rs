@@ -371,6 +371,8 @@ export interface SyncSummary {
   issues: CaveIssue[];
   /** A last sentence (on the phone: where the sync file can be deleted), or ''. */
   tail: string;
+  /** A same-name cave added as its own (`sameNameAs`): its shelf id and the shelf id of yours, for "Bring it into <name>…". */
+  bringIn?: { copyId: string; into: string };
 }
 
 /**

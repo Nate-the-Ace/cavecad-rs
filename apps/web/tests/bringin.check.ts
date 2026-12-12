@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFolded, writeFolded, broughtInLine, againLine, replaceQuestion, checkBringInPrefix } from '../src/lib/bring-in.ts';
+import { readFolded, writeFolded, forgetFolded, foldedToLearn, headOfOps, broughtInLine, againLine, replaceQuestion, checkBringInPrefix } from '../src/lib/bring-in.ts';
 
 const mem = new Map<string, string>();
 const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
@@ -17,10 +17,32 @@ assert.equal(
   broughtInLine({ theirName: 'X', yourName: 'Y', stations: 0, tied: 0, renamed: [], renamedCount: 0, trips: 0, photos: 3, clips: 0, notes: 0, from: 'Phone' }),
   'Brought X into Y: 3 photos. Phone gets this cave at its next sync.',
 );
+assert.equal(
+  broughtInLine({ theirName: 'X', yourName: 'Y', stations: 4, tied: 0, renamed: [], renamedCount: 2, trips: 0, photos: 0, clips: 0, notes: 0, from: 'Phone' }),
+  'Brought X into Y: 4 stations (2 renamed). Phone gets this cave at its next sync.',
+);
+assert.equal(
+  broughtInLine({ theirName: 'X', yourName: 'Y', stations: 0, tied: 0, renamed: [], renamedCount: 0, trips: 0, photos: 0, clips: 0, notes: 0, from: 'Phone' }),
+  'Brought X into Y. Phone gets this cave at its next sync.',
+);
+// learning the folded index: only ids not yet indexed, once each
+assert.deepEqual(foldedToLearn(['b', 'c', 'c', ''], 'shelf-z', 'Pitfall Cave', store), [{ id: 'c', folded: { into: 'shelf-z', name: 'Pitfall Cave', from: '' } }]);
+assert.deepEqual(foldedToLearn([], 'shelf-z', 'P', store), []);
+assert.deepEqual(foldedToLearn(['q'], 'shelf-z', 'P', null), [{ id: 'q', folded: { into: 'shelf-z', name: 'P', from: '' } }]);
+forgetFolded(store, 'b');
+assert.equal(readFolded(store, 'b'), null);
 assert.equal(againLine("Ana's iPhone", 'Pitfall Cave', 'Pitfall Cave', 3), "Ana's iPhone sent more of its own Pitfall Cave (3 changes); it went into Pitfall Cave.");
 assert.equal(replaceQuestion('Pitfall Cave', "Nathan's Mac"), "Replace your Pitfall Cave with the one from Nathan's Mac? Everything of yours is in it.");
 assert.deepEqual(checkBringInPrefix(' n '), { ok: true, prefix: 'N' });
 assert.equal(checkBringInPrefix('').ok, false);
 assert.equal(checkBringInPrefix('N2').ok, false);
 assert.equal(checkBringInPrefix('ABCDEFGHI').ok, false);
+// the head of a cave: which changes it holds, whatever order its file lists them in
+const a1 = { stamp: { actor: 'a', clock: 1 }, action: { x: 1 } };
+const b2 = { stamp: { actor: 'b', clock: 2 }, action: { y: 2 } };
+const h1 = await headOfOps(JSON.stringify([a1, b2]));
+assert.equal(h1, await headOfOps(JSON.stringify([b2, a1])));
+assert.notEqual(h1, await headOfOps(JSON.stringify([a1])));
+assert.match(h1, /^[0-9a-f]{64}$/);
+assert.equal(await headOfOps('not json'), '');
 console.log('bringin: all checks passed');

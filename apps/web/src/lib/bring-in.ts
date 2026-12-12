@@ -55,7 +55,7 @@ export function broughtInLine(o: {
   if (o.stations) {
     const how = [
       o.tied ? `${o.tied} tied` : '',
-      o.renamedCount ? `${o.renamedCount} renamed ${o.renamed[0]} to ${o.renamed[o.renamed.length - 1]}` : '',
+      !o.renamedCount ? '' : o.renamed.length ? `${o.renamedCount} renamed ${o.renamed[0]} to ${o.renamed[o.renamed.length - 1]}` : `${o.renamedCount} renamed`,
     ]
       .filter(Boolean)
       .join(', ');
@@ -65,7 +65,46 @@ export function broughtInLine(o: {
   if (o.photos) parts.push(n(o.photos, 'photo'));
   if (o.clips) parts.push(n(o.clips, 'clip'));
   if (o.notes) parts.push(n(o.notes, 'voice note'));
-  return `Brought ${o.theirName} into ${o.yourName}: ${parts.join(', ')}. ${o.from} gets this cave at its next sync.`;
+  const what = parts.length ? `: ${parts.join(', ')}` : '';
+  return `Brought ${o.theirName} into ${o.yourName}${what}. ${o.from} gets this cave at its next sync.`;
+}
+
+/** The ids in `foldIds` (the caves a kept cave holds) this device has not indexed yet; each should go into `shelfId`. */
+export function foldedToLearn(foldIds: string[], shelfId: string, name: string, store: KeyValueStorage | null): { id: string; folded: Folded }[] {
+  const seen = new Set<string>();
+  const out: { id: string; folded: Folded }[] = [];
+  for (const id of foldIds) {
+    if (!id || seen.has(id) || readFolded(store, id)) continue;
+    seen.add(id);
+    out.push({ id, folded: { into: shelfId, name, from: '' } });
+  }
+  return out;
+}
+
+/**
+ * Which changes a cave holds, whatever order its file lists them in: a SHA-256 of its ops' stamps (actor and logical
+ * clock, unique per op), sorted. `opsJson` is `engine.imageOps(image)`. '' when it cannot be read.
+ */
+export async function headOfOps(opsJson: string): Promise<string> {
+  let ops: unknown;
+  try {
+    ops = JSON.parse(opsJson);
+  } catch {
+    return '';
+  }
+  if (!Array.isArray(ops)) return '';
+  const stamps = ops.map((o) => JSON.stringify((o as { stamp?: unknown })?.stamp ?? o)).sort();
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${stamps.length}\n${stamps.join('\n')}`));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Forgets where the cave `caveId` was brought into (Undo bring-in). */
+export function forgetFolded(store: KeyValueStorage | null, caveId: string): void {
+  try {
+    store?.removeItem(foldedKey(caveId));
+  } catch {
+    /* nothing kept */
+  }
 }
 
 /** The result line when a later sync file of a cave brought in went into yours. */

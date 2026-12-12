@@ -23,6 +23,7 @@ import { syncedHash } from './device-key';
 import { closeContextMenu } from './context-menu.svelte';
 import { describeEntry } from './history-summary';
 import { openImage } from './openfile';
+import { learnFoldedOf } from './folded-index';
 
 /** A different cave is now on screen: everything that belonged to the last one is let go. */
 function landed(name: string, home: Home | null = null) {
@@ -103,7 +104,7 @@ export async function openKept(id: string): Promise<string | null> {
       shelf.currentId = id;
       landed(rec?.name ?? engine.shelfSummary()?.name ?? 'Cave', home);
       markSaved();
-      void storeOpenCave(); // the shelf copy catches up with the file
+      void storeOpenCave().then(() => learnFoldedOf(id)); // the shelf copy catches up with the file; the caves it holds are indexed
       // the Scans panel shows the folder's scans/, plus any page that is only inside the file
       void openScans(home).then(() => adoptBundled(got));
       return null;
@@ -136,6 +137,7 @@ export async function openKept(id: string): Promise<string | null> {
   countPending(); // a recovered cave may still have damaged changes set aside: the Repair window works on them
   if (rec?.home) folder.problem = `This cave's folder was not found (${rec.home.label}), so changes are kept in this browser only. Find it from the Cave Shelf.`;
   markSaved();
+  void learnFoldedOf(id); // the caves this one holds (brought in, here or on another device) are indexed on this device
   return null;
 }
 

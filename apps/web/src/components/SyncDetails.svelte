@@ -3,8 +3,24 @@
   // shows the line in Settings > Cave, with its own Details button), and the Details sheet: what came in, worked out from
   // what the merge applied (lib/handoff.ts `syncDetails`), nothing stored.
   import { X } from '@lucide/svelte';
-  import { lastSync } from '../lib/sync-result.svelte';
+  import { lastSync, noteSync } from '../lib/sync-result.svelte';
   import { phone } from '../lib/phone.svelte';
+  import { openBringIn, undoBringIn } from '../lib/bring-in.svelte';
+
+  // "Bring it into <name>…" on a same-name cave added as its own, and Undo on a bring-in's line (lib/bring-in.svelte.ts)
+  async function bringItIn() {
+    const b = lastSync.bringIn;
+    if (!b) return;
+    const why = await openBringIn(b.copyId, b.into);
+    if (why) noteSync({ message: why });
+  }
+  async function undo() {
+    const id = lastSync.undo;
+    if (!id) return;
+    lastSync.undo = '';
+    const said = await undoBringIn(id);
+    if (lastSync.message !== said) noteSync({ message: said });
+  }
 
   const close = () => {
     lastSync.shown = false;
@@ -20,6 +36,8 @@
   <div class="syncbar" role="status">
     <span class="msg">{lastSync.message}</span>
     {#if lastSync.details.length}<button class="link" onclick={() => (lastSync.open = true)}>Details</button>{/if}
+    {#if lastSync.bringIn}<button class="link" onclick={() => void bringItIn()}>Bring it into {lastSync.bringIn.name}…</button>{/if}
+    {#if lastSync.undo}<button class="link" onclick={() => void undo()}>Undo</button>{/if}
     <button class="x" title="Close" aria-label="Close" onclick={close}><X size={14} /></button>
   </div>
 {/if}

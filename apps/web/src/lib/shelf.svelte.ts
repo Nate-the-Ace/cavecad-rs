@@ -23,6 +23,7 @@ import { pack, unpack } from './cavefile';
 import { healedFile } from './cavedb';
 import { refreshIdentity } from './identity';
 import { journalDrop, journalTail, type JournalKey } from './journal';
+import { headOfOps } from './bring-in';
 
 export interface ShelfRecord {
   id: string;
@@ -74,10 +75,33 @@ export interface ShelfRecord {
    * once from the file (`caveIdOf`).
    */
   caveId?: string;
+  /** When the cave went to the shelf's Trash (ms since 1970; absent: not in the Trash). A cave in the Trash is not listed. */
+  trashedAt?: number;
+  /**
+   * Set on YOUR cave right after another cave was brought into it (bring-in.svelte.ts), while nothing else changed since:
+   * Undo bring-in puts the copy kept before it back. Dropped by the first save whose ops differ from `headAfter`.
+   */
+  bringInUndo?: BringInUndo;
 }
 
-/** The caves the shelf lists: every record but the damaged originals kept as backups under a repaired cave. */
-export const listed = (list: ShelfRecord[]): ShelfRecord[] => list.filter((r) => !r.backupOf);
+/** What Undo bring-in needs (`ShelfRecord.bringInUndo`). */
+export interface BringInUndo {
+  /** The shelf id of their copy, now in the Trash. */
+  copyId: string;
+  /** Their cave's `cave_id` (its entry in the folded index). */
+  theirCaveId: string;
+  theirName: string;
+  /** The name of the earlier copy kept before the bring-in: `Before bringing in <their name>`. */
+  earlierCopy: string;
+  /** `headOfOps` of your cave right after the bring-in was kept. */
+  headAfter: string;
+}
+
+/** The caves the shelf lists: every record but the damaged originals kept as backups under a repaired cave, and the Trash. */
+export const listed = (list: ShelfRecord[]): ShelfRecord[] => list.filter((r) => !r.backupOf && !r.trashedAt);
+
+/** The caves in the shelf's Trash, newest first. */
+export const trashed = (list: ShelfRecord[]): ShelfRecord[] => list.filter((r) => r.trashedAt).sort((a, b) => (b.trashedAt ?? 0) - (a.trashedAt ?? 0));
 
 /** The damaged originals kept as backups under a cave. */
 export const backupsOf = (id: string): ShelfRecord[] => shelf.records.filter((r) => r.backupOf === id);
@@ -318,8 +342,10 @@ export function sorted(list: ShelfRecord[]): ShelfRecord[] {
 const copyKey = (id: string, copy: Copy): string => `${id}@${copy}`;
 const movedKey = (id: string): string => `${id}@moved`;
 const stampsKey = (id: string): string => `${id}@stamps`;
+/** The copy kept just before another cave was brought in (beside the timed copies, never in their place): until the next bring-in or Undo. */
+const beforeBringInKey = (id: string): string => `${id}@bringin`;
 /** Every key a cave has in the store of kept files: its newest save, its earlier copies and their times. */
-const fileKeys = (id: string): string[] => [id, ...COPIES.map((c) => copyKey(id, c)), movedKey(id), stampsKey(id)];
+const fileKeys = (id: string): string[] => [id, ...COPIES.map((c) => copyKey(id, c)), movedKey(id), stampsKey(id), beforeBringInKey(id)];
 
 /**
  * Writes a record and, with `dxf`, the cave's newest save. `sound` says whether the save being replaced was read and
@@ -809,6 +835,7 @@ async function storeNow(source: string, serial: number): Promise<boolean> {
   if (existing?.keptSince) rec.keptSince = existing.keptSince;
   else if (!existing) rec.keptSince = rec.updated;
   if (existing?.copiedOutAt) rec.copiedOutAt = existing.copiedOutAt;
+  if (existing?.trashedAt) rec.trashedAt = existing.trashedAt;
   const origin = existing?.recoveredFrom ?? (nextOrigin?.serial === serial ? nextOrigin.from : undefined);
   if (origin) rec.recoveredFrom = origin;
   const openRepairs = engine.repairOpen();
@@ -850,6 +877,8 @@ async function storeNow(source: string, serial: number): Promise<boolean> {
     const cavers = engine.caverList();
     const caveId = engine.caveId(); // written by the image above at the latest
     if (caveId) rec.caveId = caveId; // what a sync file from another device finds this cave by (handoff-flow.ts)
+    // Undo bring-in is offered only while nothing else changed since: the first save with other ops drops it
+    if (existing?.bringInUndo && (await headOfImage(image)) === existing.bringInUndo.headAfter) rec.bringInUndo = existing.bringInUndo;
     // From here on the save works from what it has in hand (the image), so it is finished even if another cave is opened
     // meanwhile: that cave's own save comes after it.
     const bytes = await pack({ name: rec.name, image, carry });
@@ -1192,6 +1221,112 @@ export async function flush() {
   clearTimeout(timer);
   if (cave.hasCave && (shelf.currentId || shelf.sample) && unsaved()) await storeOpenCave();
   else await saving; // a save already on its way finishes first
+}
+
+/** `headOfOps` of a cave file image: which changes it holds, whatever their order ('' when unreadable). */
+export async function headOfImage(image: string): Promise<string> {
+  const ops = engine.imageOps(image);
+  return ops === null ? '' : headOfOps(ops);
+}
+
+/** Writes a record's metadata only (no file) and puts it in `shelf.records`. False when the browser would not keep it. */
+async function putMeta(next: ShelfRecord): Promise<boolean> {
+  try {
+    await put(next, null);
+  } catch {
+    return false;
+  }
+  shelf.records = sorted([...shelf.records.filter((r) => r.id !== next.id), next]);
+  if (held?.id === next.id) held = next;
+  return true;
+}
+
+/** Moves a cave to the shelf's Trash: kept as it is, no longer listed (nor matched by a sync file). False when it could not. */
+export async function trashCave(id: string): Promise<boolean> {
+  const rec = shelf.records.find((r) => r.id === id);
+  if (!rec) return false;
+  if (rec.trashedAt) return true;
+  return putMeta({ ...rec, trashedAt: Date.now() });
+}
+
+/** Brings a cave back from the shelf's Trash. False when it is not kept here any more. */
+export async function untrashCave(id: string): Promise<boolean> {
+  const rec = shelf.records.find((r) => r.id === id);
+  if (!rec) return false;
+  const next = { ...rec };
+  delete next.trashedAt;
+  return putMeta(next);
+}
+
+/** Sets (or, with null, clears) Undo bring-in on a cave's record. */
+export async function setBringInUndo(id: string, undo: BringInUndo | null): Promise<boolean> {
+  const rec = shelf.records.find((r) => r.id === id);
+  if (!rec) return false;
+  const next = { ...rec };
+  if (undo) next.bringInUndo = undo;
+  else delete next.bringInUndo;
+  return putMeta(next);
+}
+
+/**
+ * Keeps the cave's newest save as the copy from before a bring-in, beside its timed earlier copies (none of them moves:
+ * a good copy is never pushed out). It replaces the one from an earlier bring-in. False when there is no sound save to keep.
+ */
+export async function keepBeforeBringIn(id: string): Promise<boolean> {
+  const bytes = await keptBytes(id);
+  if (!bytes) return false;
+  const bundle = await unpack(bytes).catch(() => null);
+  if (!bundle || 'error' in bundle) return false; // a save that does not open is no copy to go back to
+  try {
+    const d = await db();
+    const tx = writing(d, ['dxf']);
+    tx.objectStore('dxf').put(bytes, beforeBringInKey(id));
+    await done(tx);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The copy kept before the last bring-in into this cave, or null. */
+export async function beforeBringInBytes(id: string): Promise<Uint8Array | null> {
+  if (!shelf.records.some((r) => r.id === id)) return null;
+  try {
+    const d = await db();
+    const got = await new Promise<unknown>((resolve) => {
+      const r = d.transaction('dxf').objectStore('dxf').get(beforeBringInKey(id));
+      r.onsuccess = () => resolve(r.result ?? null);
+      r.onerror = () => resolve(null);
+    });
+    return got instanceof Uint8Array ? got : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Undo bring-in, on the shelf: the copy from before the bring-in becomes the cave's newest save again (the save it
+ * replaces moves down as an earlier copy, as any sound save does) and is let go of, and the record forgets the bring-in.
+ * The cave must not be open while this runs (the caller opens it again after). False when nothing could be put back.
+ */
+export async function putBackBeforeBringIn(id: string): Promise<boolean> {
+  const rec = shelf.records.find((r) => r.id === id);
+  const bytes = await beforeBringInBytes(id);
+  if (!rec || !bytes) return false;
+  const next: ShelfRecord = { ...rec, updated: Date.now() };
+  delete next.bringInUndo;
+  delete next.checked; // a new newest save: checked again
+  try {
+    await put(next, bytes, true);
+    const d = await db();
+    const tx = writing(d, ['dxf']);
+    tx.objectStore('dxf').delete(beforeBringInKey(id));
+    await done(tx);
+  } catch {
+    return false;
+  }
+  shelf.records = sorted(shelf.records.map((r) => (r.id === id ? next : r)));
+  return true;
 }
 
 // Dev-only handle for tests and debugging in the browser console.
