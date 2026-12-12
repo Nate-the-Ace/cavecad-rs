@@ -42,7 +42,7 @@
   {
    "id": 5,
    "subject": "Task 6: Sync to a file (send)",
-   "status": "pending",
+   "status": "completed",
    "blockedBy": [
     1,
     2,
