@@ -238,7 +238,8 @@ async function keepNotes(sounds: Sound[], to: NoteTarget, scope: Scope): Promise
         said.push(kept.message || 'The voice note could not be kept, so it was not added.');
         continue;
       }
-      // the note and who recorded it (the person using this device; changeable) are one undo step (nothing awaited between)
+      // the note and who recorded it (the person using this device; changeable) are one undo step (nothing awaited between);
+      // with no account name and no typed name, NoteBy stays empty: a device name never becomes a caver
       const by = whoIsHere();
       const r = engine.editGroup(() => {
         const made = engine.noteAdd(
