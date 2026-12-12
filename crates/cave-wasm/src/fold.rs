@@ -60,13 +60,40 @@ fn record(
     Ok(edit.ops)
 }
 
+/// What a bring-in did: how many ops were new, every op applied (theirs, then ours), and why its own step could not
+/// be recorded, if it could not (their ops are in the cave all the same).
+pub(crate) type Brought = (u64, Vec<Op>, Option<String>);
+
+/// Records a bring-in's own step after their ops came in. A failure cannot take theirs back out, so it is reported as
+/// the `problem` beside what did come in (and logged), never as an error.
+fn record_after(
+    doc: &mut Document,
+    added: u64,
+    mut ops: Vec<Op>,
+    actions: Vec<cave_doc::Action>,
+    label: &str,
+) -> Brought {
+    match record(doc, actions, label) {
+        Ok(mine) => {
+            ops.extend(mine);
+            (added, ops, None)
+        }
+        Err(e) => {
+            let problem =
+                format!("their changes came in, but \"{label}\" could not be recorded: {e}");
+            tracing::warn!(source = "edit", "{problem}");
+            (added, ops, Some(problem))
+        }
+    }
+}
+
 /// Brings the cave in `image` into `doc` with the person's choices: all their transactions, people and actors, then one
-/// transaction "Bring in <their name>". Returns how many ops were new and every op applied (theirs, then ours).
+/// transaction "Bring in <their name>".
 pub(crate) fn bring_in(
     doc: &mut Document,
     image: &str,
     choices: &Choices,
-) -> Result<(u64, Vec<Op>), String> {
+) -> Result<Brought, String> {
     let (store, their_id) = filelog::their_store(image)?;
     if their_id.is_empty() {
         return Err(NO_CAVE_ID.into());
@@ -78,20 +105,16 @@ pub(crate) fn bring_in(
         return Err(NEEDS_TIE.into());
     }
     let before = doc.clone();
-    let (added, mut ops) = filelog::bring_in_log(doc, &store)?;
+    let (added, ops) = filelog::bring_in_log(doc, &store)?;
     // decided on this cave as it was before their ops came in; stamped after them (applying theirs moved the clock on)
     let actions = cave_fold::bring_in_actions(&before, &theirs, &choices);
-    ops.extend(record(
-        doc,
-        actions,
-        &format!("Bring in {}", choices.cave_name),
-    )?);
-    Ok((added, ops))
+    let label = format!("Bring in {}", choices.cave_name);
+    Ok(record_after(doc, added, ops, actions, &label))
 }
 
 /// Brings a later file of a cave already brought into `doc`: their new ops, then (only when something needs it) one
 /// transaction "Bring in <their name> again" with the renames and ties the new ops call for.
-pub(crate) fn bring_in_again(doc: &mut Document, image: &str) -> Result<(u64, Vec<Op>), String> {
+pub(crate) fn bring_in_again(doc: &mut Document, image: &str) -> Result<Brought, String> {
     let (store, their_id) = filelog::their_store(image)?;
     if their_id.is_empty() {
         return Err(NO_CAVE_ID.into());
@@ -106,10 +129,15 @@ pub(crate) fn bring_in_again(doc: &mut Document, image: &str) -> Result<(u64, Ve
     };
     let theirs = doc_of(&store)?;
     let before = doc.clone();
-    let (added, mut ops) = filelog::bring_in_log(doc, &store)?;
+    let (added, ops) = filelog::bring_in_log(doc, &store)?;
     let actions = cave_fold::again_actions(&before, doc, &theirs, fold);
-    ops.extend(record(doc, actions, &format!("Bring in {name} again"))?);
-    Ok((added, ops))
+    Ok(record_after(
+        doc,
+        added,
+        ops,
+        actions,
+        &format!("Bring in {name} again"),
+    ))
 }
 
 /// The cave ids of every bring-in record the cave in `image` holds.
@@ -395,5 +423,62 @@ mod tests {
             .map(|t| t.label)
             .collect();
         assert_eq!(labels, ["Bring in Theirs", "Bring in Theirs again"]);
+    }
+
+    #[test]
+    fn no_panel_not_even_cave_undoes_a_bring_in() {
+        let theirs = two_caves();
+        assert!(bring_in(&theirs.image("their-cave"), &choices(&theirs)).starts_with('{'));
+        let before = sync_snapshot();
+        assert!(!undo(SCOPE));
+        assert!(!crate::redo(SCOPE));
+        assert!(!undo("map"));
+        assert_eq!(sync_snapshot(), before, "nothing changed");
+        assert_eq!(label_of(station(&theirs.doc, "A2").unwrap()), "N2");
+    }
+
+    #[test]
+    fn a_step_that_cannot_be_recorded_is_a_problem_beside_what_came_in() {
+        // their cave holds a station at the very id the bring-in record would take: the record cannot be made
+        let mut theirs = two_caves();
+        let clash = cave_fold::fold_id("their-cave");
+        theirs
+            .doc
+            .edit(vec![
+                Action::Create {
+                    id: clash,
+                    kind: Kind::Station,
+                },
+                Cave::set(clash, Field::StationLabel, Value::Text("Z1".into())),
+            ])
+            .unwrap();
+        let image = theirs.image("their-cave");
+        let r: serde_json::Value =
+            serde_json::from_str(&bring_in(&image, &choices(&theirs))).unwrap();
+        assert!(r["added"].as_u64().unwrap() > 0, "{r}");
+        assert!(
+            r["problem"].as_str().unwrap().contains("Bring in Theirs"),
+            "{r}"
+        );
+        assert!(
+            holds_all_of_image(&image),
+            "their changes are in all the same"
+        );
+        let saved = file_image("yours-cave", "Yours", "test", 5.0);
+        let store = MemoryOpStore::from_image(&saved).unwrap();
+        let txns = filelog::block_on(store.txns()).unwrap();
+        assert!(
+            txns.iter().all(|t| t.scope != SCOPE),
+            "no step was recorded"
+        );
+    }
+
+    #[test]
+    fn a_problem_is_only_reported_when_there_is_one() {
+        let theirs = two_caves();
+        let r: serde_json::Value =
+            serde_json::from_str(&bring_in(&theirs.image("their-cave"), &choices(&theirs)))
+                .unwrap();
+        assert!(r.get("problem").is_none(), "{r}");
     }
 }

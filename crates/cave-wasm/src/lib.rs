@@ -2123,9 +2123,12 @@ pub(crate) fn record_edit(scope: &str, edit: &cave_doc::Edit) {
 }
 
 /// Undoes this person's last edit in a panel (`profile`, `section` or `map`). Returns whether
-/// anything changed.
+/// anything changed. Never in `cave`: a bring-in is taken back only by the shelf's earlier copy.
 #[wasm_bindgen]
 pub fn undo(scope: &str) -> bool {
+    if scope == fold::SCOPE {
+        return false; // a bring-in is taken back only by the shelf's earlier copy
+    }
     DOC.with(|d| {
         let mut slot = d.borrow_mut();
         let Some(doc) = slot.as_mut() else {
@@ -2151,9 +2154,12 @@ pub fn undo(scope: &str) -> bool {
     })
 }
 
-/// Redoes the last undone edit in a panel. Returns whether anything changed.
+/// Redoes the last undone edit in a panel. Returns whether anything changed. Never in `cave`.
 #[wasm_bindgen]
 pub fn redo(scope: &str) -> bool {
+    if scope == fold::SCOPE {
+        return false;
+    }
     DOC.with(|d| {
         let mut slot = d.borrow_mut();
         let Some(doc) = slot.as_mut() else {
@@ -3058,9 +3064,11 @@ pub fn bring_in_preview(image: &str, ties: &str, prefix: &str) -> String {
     })
 }
 
-/// Runs a bring-in door on the open cave: JSON `{"added":n,"touched":[...]}` as `merge_image_report`, or `error: ...`.
+/// Runs a bring-in door on the open cave: JSON `{"added":n,"touched":[...]}` as `merge_image_report`, with
+/// `"problem": why` when their changes came in but the bring-in's own step could not be recorded; or `error: ...` when
+/// nothing changed.
 fn bring_in_door(
-    run: impl FnOnce(&mut cave_doc::Document) -> Result<(u64, Vec<cave_doc::Op>), String>,
+    run: impl FnOnce(&mut cave_doc::Document) -> Result<fold::Brought, String>,
 ) -> String {
     DOC.with(|d| {
         let mut slot = d.borrow_mut();
@@ -3068,8 +3076,12 @@ fn bring_in_door(
             return "error: no cave is open".into();
         };
         match run(doc) {
-            Ok((added, ops)) => {
-                serde_json::json!({"added": added, "touched": touched_by(doc, &ops)}).to_string()
+            Ok((added, ops, problem)) => {
+                let mut out = serde_json::json!({"added": added, "touched": touched_by(doc, &ops)});
+                if let Some(p) = problem {
+                    out["problem"] = p.into();
+                }
+                out.to_string()
             }
             Err(e) => format!("error: {e}"),
         }
