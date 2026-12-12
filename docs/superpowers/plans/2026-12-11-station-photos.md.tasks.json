@@ -93,7 +93,7 @@
     {
       "id": 10,
       "subject": "Task 11: The Photos panel, the photo sheet and the full view",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         8,
         9

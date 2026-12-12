@@ -67,6 +67,12 @@
     "panel": "scans"
   },
   {
+    "id": "photos",
+    "group": "Panels",
+    "title": "Photos",
+    "panel": "photos"
+  },
+  {
     "id": "sheet",
     "group": "Panels",
     "title": "Sheet",

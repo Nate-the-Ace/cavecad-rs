@@ -27,6 +27,10 @@
     "source": "apps/web/src/panels/ScansPanel.svelte",
     "hash": "8aca86d1400596440d8f9dead6e39ffdce86be7d3fd771c5442a3b2eb37d944c"
   },
+  "photos.png": {
+    "source": "apps/web/src/panels/PhotosPanel.svelte",
+    "hash": "510e66e63415d66d967ada27c7117fa45668641f6622eb1845d9b3d824701a36"
+  },
   "sheet.png": {
     "source": "apps/web/src/panels/SheetPanel.svelte",
     "hash": "7d48f942cf35ba2050c72d5d0b7d3237c0b52414a1a9d63253d92f1f3a63c16d"
