@@ -48,6 +48,12 @@ pub enum Kind {
     /// the station does not exist yet). Like a photo it is an entry that references a file: the sound is never in the
     /// cave file.
     VoiceNote,
+    /// A person who worked on the cave. Its id comes from the name with case and spaces ignored (`cave_team::caver_id`),
+    /// so two devices that type the same name offline make one caver; a rename keeps the id.
+    Caver,
+    /// One person on one trip. Its id comes from the trip and the caver (`cave_team::member_id`), so two devices adding
+    /// the same person to the same trip agree, and people added on different devices are all kept.
+    TripMember,
 }
 
 /// The type of value a field holds.
@@ -403,6 +409,32 @@ pub enum Field {
     NoteSha,
     /// The recording's size in bytes when it was added.
     NoteSize,
+    /// The caver's name as typed. Display only: the id came from the name when the caver was first made, and a rename
+    /// keeps it.
+    CaverName,
+    /// A note about the caver (optional).
+    CaverNote,
+    /// The caver this one was merged into (Merge in the Cavers view). A merged caver is not removed: it stays as this
+    /// record, so a trip place another device gave it before the sync is shown under the caver it was merged into
+    /// (`cave_team::resolve`). None for a caver that was never merged.
+    CaverMergedInto,
+    /// The trip the member was on.
+    MemberTrip,
+    /// The caver the member is.
+    MemberCaver,
+    /// What they did on the trip (`instruments`, `book`, `sketch`, `point`, `photographer`, or free text); empty when
+    /// not said.
+    MemberRole,
+    /// The trip's station prefix: the next-station suggestion counts `<prefix>1`, `<prefix>2`, ... so teams surveying
+    /// offline from one tie-in station never hand out the same names. Empty for none.
+    TripPrefix,
+    /// The station the trip starts from (its tie-in), by id; none when not set. An empty page starts there.
+    TripStartStation,
+    /// Who took the photo: the caver, set at capture from the photo's trip (its member tagged `photographer`,
+    /// `cave_team::capture_photographer`), on the after-shot sheet, or in the property registry. None when not known.
+    PhotoBy,
+    /// Who recorded the voice note: the caver using the phone when it was recorded (changeable). None when not known.
+    NoteBy,
 }
 
 impl Field {
@@ -518,6 +550,14 @@ impl Field {
             }
             NoteStation | NoteTrip => (K::VoiceNote, V::Ref),
             NoteSeconds | NoteSize => (K::VoiceNote, V::Number),
+            CaverName | CaverNote => (K::Caver, V::Text),
+            CaverMergedInto => (K::Caver, V::Ref),
+            MemberTrip | MemberCaver => (K::TripMember, V::Ref),
+            MemberRole => (K::TripMember, V::Text),
+            TripPrefix => (K::Trip, V::Text),
+            TripStartStation => (K::Trip, V::Ref),
+            PhotoBy => (K::Photo, V::Ref),
+            NoteBy => (K::VoiceNote, V::Ref),
         }
     }
 

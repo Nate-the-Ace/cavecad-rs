@@ -335,3 +335,163 @@ fn voice_note_edits_in_any_order_give_the_same_document() {
     assert_eq!(Field::NoteTrip.value_type(), cave_doc::ValueType::Ref);
     assert_eq!(Field::NoteSeconds.value_type(), cave_doc::ValueType::Number);
 }
+
+/// Three editors edit cavers and trip members on their own copies: make a caver (the same person typed two ways gives
+/// one id), put someone on a trip, take them off, set a role, merge a caver into another, remove a caver.
+fn random_team_ops(seed: u64) -> Vec<Op> {
+    let mut rng = Rng(seed);
+    let names = ["Ana Ruiz", "ana ruiz", "Ben Ott", "C. Hale"];
+    let trips: Vec<Id> = (0..2)
+        .map(|i| Id::from_name(&format!("test-trip-{i}")))
+        .collect();
+    let key = |n: &str| -> String {
+        n.chars()
+            .filter(|c| !c.is_whitespace())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    let caver = |n: &str| Id::from_name(&format!("caver|{}", key(n)));
+    let member = |t: Id, c: Id| Id::from_name(&format!("trip-member|{t}|{c}"));
+    let mut all = Vec::new();
+    for actor in 1..=3 {
+        let mut d = Document::new(ActorId(actor));
+        for _ in 0..25 {
+            let name = names[rng.below(names.len())];
+            let c = caver(name);
+            let t = trips[rng.below(trips.len())];
+            let m = member(t, c);
+            let actions = match rng.below(6) {
+                0 => vec![
+                    Action::Create {
+                        id: c,
+                        kind: Kind::Caver,
+                    },
+                    Action::Set {
+                        id: c,
+                        field: Field::CaverName,
+                        value: Value::Text(name.into()),
+                    },
+                ],
+                1 => vec![
+                    Action::Create {
+                        id: m,
+                        kind: Kind::TripMember,
+                    },
+                    Action::Set {
+                        id: m,
+                        field: Field::MemberTrip,
+                        value: Value::Ref(Some(t)),
+                    },
+                    Action::Set {
+                        id: m,
+                        field: Field::MemberCaver,
+                        value: Value::Ref(Some(c)),
+                    },
+                ],
+                2 => vec![Action::Remove {
+                    id: m,
+                    kind: Kind::TripMember,
+                }],
+                3 => {
+                    let role = ["book", "sketch", "instruments"][rng.below(3)];
+                    vec![Action::Set {
+                        id: m,
+                        field: Field::MemberRole,
+                        value: Value::Text(role.into()),
+                    }]
+                }
+                4 => vec![Action::Set {
+                    id: c,
+                    field: Field::CaverMergedInto,
+                    value: Value::Ref(Some(caver(names[rng.below(names.len())]))),
+                }],
+                _ => vec![Action::Remove {
+                    id: c,
+                    kind: Kind::Caver,
+                }],
+            };
+            all.extend(d.edit(actions).unwrap().ops);
+        }
+    }
+    all
+}
+
+#[test]
+fn team_edits_in_any_order_give_the_same_document() {
+    for seed in 1..=40u64 {
+        let ops = random_team_ops(seed);
+        let mut rng = Rng(seed * 7_919);
+        let mut reference = Document::new(ActorId(99));
+        for op in &ops {
+            reference.apply(op).unwrap();
+        }
+        for _ in 0..10 {
+            let mut d = Document::new(ActorId(98));
+            for op in shuffled(&ops, &mut rng) {
+                d.apply(&op).unwrap();
+            }
+            assert_eq!(d, reference, "seed {seed}");
+        }
+    }
+    assert_eq!(Field::MemberCaver.kind(), Kind::TripMember);
+    assert_eq!(Field::MemberCaver.value_type(), cave_doc::ValueType::Ref);
+    assert_eq!(Field::TripPrefix.kind(), Kind::Trip);
+    assert_eq!(
+        Field::TripStartStation.value_type(),
+        cave_doc::ValueType::Ref
+    );
+    assert_eq!(Field::CaverMergedInto.kind(), Kind::Caver);
+    assert_eq!(Field::PhotoBy.kind(), Kind::Photo);
+    assert_eq!(Field::PhotoBy.value_type(), cave_doc::ValueType::Ref);
+    assert_eq!(Field::NoteBy.kind(), Kind::VoiceNote);
+    assert_eq!(Field::NoteBy.value_type(), cave_doc::ValueType::Ref);
+}
+
+#[test]
+fn a_trip_place_of_a_removed_caver_is_reported() {
+    let mut d = Document::new(ActorId(1));
+    let (t, c, m) = (
+        Id::from_name("test-trip"),
+        Id::from_name("caver|ana"),
+        Id::from_name("test-member"),
+    );
+    d.edit(vec![
+        Action::Create {
+            id: t,
+            kind: Kind::Trip,
+        },
+        Action::Create {
+            id: c,
+            kind: Kind::Caver,
+        },
+        Action::Create {
+            id: m,
+            kind: Kind::TripMember,
+        },
+        Action::Set {
+            id: m,
+            field: Field::MemberTrip,
+            value: Value::Ref(Some(t)),
+        },
+        Action::Set {
+            id: m,
+            field: Field::MemberCaver,
+            value: Value::Ref(Some(c)),
+        },
+    ])
+    .unwrap();
+    assert!(cave_doc::validate(&d).is_empty());
+    d.edit(vec![Action::Remove {
+        id: c,
+        kind: Kind::Caver,
+    }])
+    .unwrap();
+    assert_eq!(
+        cave_doc::validate(&d),
+        vec![cave_doc::Issue::DanglingReference {
+            entity: m,
+            field: Field::MemberCaver,
+            target: c,
+        }]
+    );
+}

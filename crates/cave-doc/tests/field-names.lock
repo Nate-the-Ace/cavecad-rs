@@ -128,3 +128,13 @@ NoteSeconds VoiceNote Number
 NoteRecordedAt VoiceNote Text
 NoteSha VoiceNote Text
 NoteSize VoiceNote Number
+CaverName Caver Text
+CaverNote Caver Text
+CaverMergedInto Caver Ref
+MemberTrip TripMember Ref
+MemberCaver TripMember Ref
+MemberRole TripMember Text
+TripPrefix Trip Text
+TripStartStation Trip Ref
+PhotoBy Photo Ref
+NoteBy VoiceNote Ref

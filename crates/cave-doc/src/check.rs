@@ -44,6 +44,12 @@ const REFS: &[(Field, Kind)] = &[
     (Field::SymbolTrip, Kind::Trip),
     (Field::TextTrip, Kind::Trip),
     (Field::TextTrip, Kind::Trip),
+    (Field::MemberTrip, Kind::Trip),
+    (Field::MemberCaver, Kind::Caver),
+    (Field::CaverMergedInto, Kind::Caver),
+    (Field::TripStartStation, Kind::Station),
+    (Field::PhotoBy, Kind::Caver),
+    (Field::NoteBy, Kind::Caver),
 ];
 
 /// Fields every entity of the kind must have filled in.
@@ -60,6 +66,10 @@ const KINDS: &[Kind] = &[
     Kind::Feature,
     Kind::Symbol,
     Kind::Text,
+    Kind::Photo,
+    Kind::VoiceNote,
+    Kind::Caver,
+    Kind::TripMember,
 ];
 
 fn is_empty(v: &crate::field::Value) -> bool {
