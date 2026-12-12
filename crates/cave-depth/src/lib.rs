@@ -464,6 +464,11 @@ impl DepthFile {
 
     fn point_in(&self, mm: &[u16], x: f64, y: f64) -> Option<[f64; 3]> {
         let (u, v) = self.depth_px(x, y);
+        self.point_px(mm, u, v)
+    }
+
+    /// The point at depth pixel (u, v) of `mm`, in the camera's frame (as [`Self::point_at`]).
+    fn point_px(&self, mm: &[u16], u: f64, v: f64) -> Option<[f64; 3]> {
         let z = self.median_at(mm, u, v)?;
         let l = self.header.lens;
         // the pick's centre in depth pixels: the pixel's middle is at +0.5
@@ -590,6 +595,74 @@ impl DepthFile {
         Ok(out)
     }
 
+    /// The camera's turn at `t` seconds (camera to capture frame, 3×3 row-major): the posed frames either side of `t`
+    /// blended (held at the first and last); `None` when the file is not posed.
+    pub fn turn_at(&self, t: f64) -> Option<[f64; 9]> {
+        let rot = |i: usize| {
+            self.pose(i)
+                .map(|p| [p[0], p[1], p[2], p[4], p[5], p[6], p[8], p[9], p[10]])
+        };
+        let n = self.frames.len();
+        if n == 0 {
+            return None;
+        }
+        let i = self.frames.partition_point(|f| f.t <= t);
+        if i == 0 {
+            return rot(0);
+        }
+        if i == n {
+            return rot(n - 1);
+        }
+        let (t0, t1) = (self.frames[i - 1].t, self.frames[i].t);
+        let k = if t1 > t0 { (t - t0) / (t1 - t0) } else { 0.0 };
+        Some(quat_to_rot(nlerp(
+            rot_to_quat(&rot(i - 1)?),
+            rot_to_quat(&rot(i)?),
+            k,
+        )))
+    }
+
+    /// Where frame `i`'s depth image sits on the picture at `t` seconds, as an affine map of depth pixels
+    /// `[a, b, c, d, e, f]` (x' = a·x + c·y + e, y' = b·x + d·y + f: a canvas `transform`). Depth comes 10 times a
+    /// second and the picture 30 to 60, so a frame's tint is shown for a tenth of a second while the camera turns; this
+    /// moves it by that turn (rotation only, fitted at the image centre), so the tint follows a pan instead of trailing
+    /// it and jumping. The identity when the file is not posed or the turn looks away from the frame.
+    pub fn warp_at(&self, i: usize, t: f64) -> [f64; 6] {
+        const SAME: [f64; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+        let (Some(p), Some(rt)) = (self.pose(i), self.turn_at(t)) else {
+            return SAME;
+        };
+        let ri = [p[0], p[1], p[2], p[4], p[5], p[6], p[8], p[9], p[10]];
+        let l = self.header.lens;
+        // a depth pixel's ray in frame i's camera (ARKit/ARCore: x right, y up, looking down −z), into the capture frame,
+        // into the camera at t, and back onto its pixels
+        let to = |u: f64, v: f64| -> Option<(f64, f64)> {
+            let c = [(u - l.cx) / l.fx, -(v - l.cy) / l.fy, -1.0];
+            let w = [
+                ri[0] * c[0] + ri[1] * c[1] + ri[2] * c[2],
+                ri[3] * c[0] + ri[4] * c[1] + ri[5] * c[2],
+                ri[6] * c[0] + ri[7] * c[1] + ri[8] * c[2],
+            ];
+            let d = [
+                rt[0] * w[0] + rt[3] * w[1] + rt[6] * w[2],
+                rt[1] * w[0] + rt[4] * w[1] + rt[7] * w[2],
+                rt[2] * w[0] + rt[5] * w[1] + rt[8] * w[2],
+            ];
+            (d[2] < -1e-6).then(|| (l.cx + l.fx * d[0] / -d[2], l.cy - l.fy * d[1] / -d[2]))
+        };
+        let (mx, my) = (
+            self.header.width as f64 / 2.0,
+            self.header.height as f64 / 2.0,
+        );
+        let s = mx.max(1.0) / 2.0;
+        let (Some(o), Some(x), Some(y)) = (to(mx, my), to(mx + s, my), to(mx, my + s)) else {
+            return SAME;
+        };
+        let (a, b) = ((x.0 - o.0) / s, (x.1 - o.1) / s);
+        let (c, d) = ((y.0 - o.0) / s, (y.1 - o.1) / s);
+        [a, b, c, d, o.0 - a * mx - c * my, o.1 - b * mx - d * my]
+    }
+
     /// Measures at `t` seconds: the first pick's distance from the camera, and with a second pick, the distance between
     /// them. `None` when the first pick (or the second, when given) has no reading.
     pub fn measure(
@@ -604,7 +677,21 @@ impl DepthFile {
         let mm = self.frame(i)?;
         let src = self.header.source;
         let norm = |p: [f64; 3]| (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
-        let Some(pa) = self.point_in(&mm, a.0, a.1) else {
+        // a pick is on the picture at t, where the tint is shown moved by the camera's turn ([`Self::warp_at`]): undo that
+        // move to find the depth pixel under it in frame i
+        let [wa, wb, wc, wd, we, wf] = self.warp_at(i, t);
+        let det = wa * wd - wb * wc;
+        let under = |x: f64, y: f64| -> Option<[f64; 3]> {
+            let (u, v) = self.depth_px(x, y);
+            let (u, v) = if det.abs() > 1e-9 {
+                let (du, dv) = (u - we, v - wf);
+                ((wd * du - wc * dv) / det, (wa * dv - wb * du) / det)
+            } else {
+                (u, v)
+            };
+            self.point_px(&mm, u, v)
+        };
+        let Some(pa) = under(a.0, a.1) else {
             return Ok(None);
         };
         let da = norm(pa);
@@ -619,7 +706,7 @@ impl DepthFile {
             between_sigma: None,
         };
         if let Some(b) = b {
-            let Some(pb) = self.point_in(&mm, b.0, b.1) else {
+            let Some(pb) = under(b.0, b.1) else {
                 return Ok(None);
             };
             let db = norm(pb);
@@ -630,6 +717,71 @@ impl DepthFile {
         }
         Ok(Some(m))
     }
+}
+
+/// A rotation (3×3 row-major) as a unit quaternion (w, x, y, z).
+fn rot_to_quat(m: &[f64; 9]) -> [f64; 4] {
+    let tr = m[0] + m[4] + m[8];
+    let q = if tr > 0.0 {
+        let s = (tr + 1.0).sqrt() * 2.0;
+        [
+            s / 4.0,
+            (m[7] - m[5]) / s,
+            (m[2] - m[6]) / s,
+            (m[3] - m[1]) / s,
+        ]
+    } else if m[0] > m[4] && m[0] > m[8] {
+        let s = (1.0 + m[0] - m[4] - m[8]).sqrt() * 2.0;
+        [
+            (m[7] - m[5]) / s,
+            s / 4.0,
+            (m[1] + m[3]) / s,
+            (m[2] + m[6]) / s,
+        ]
+    } else if m[4] > m[8] {
+        let s = (1.0 + m[4] - m[0] - m[8]).sqrt() * 2.0;
+        [
+            (m[2] - m[6]) / s,
+            (m[1] + m[3]) / s,
+            s / 4.0,
+            (m[5] + m[7]) / s,
+        ]
+    } else {
+        let s = (1.0 + m[8] - m[0] - m[4]).sqrt() * 2.0;
+        [
+            (m[3] - m[1]) / s,
+            (m[2] + m[6]) / s,
+            (m[5] + m[7]) / s,
+            s / 4.0,
+        ]
+    };
+    let n = q.iter().map(|v| v * v).sum::<f64>().sqrt().max(1e-12);
+    q.map(|v| v / n)
+}
+
+/// Blends two unit quaternions by `k` (0 the first, 1 the second) the short way round, normalised.
+fn nlerp(a: [f64; 4], b: [f64; 4], k: f64) -> [f64; 4] {
+    let dot: f64 = a.iter().zip(&b).map(|(x, y)| x * y).sum();
+    let b = if dot < 0.0 { b.map(|v| -v) } else { b };
+    let q = [0, 1, 2, 3].map(|i| a[i] + (b[i] - a[i]) * k);
+    let n = q.iter().map(|v| v * v).sum::<f64>().sqrt().max(1e-12);
+    q.map(|v| v / n)
+}
+
+/// A unit quaternion (w, x, y, z) as a rotation (3×3 row-major).
+fn quat_to_rot(q: [f64; 4]) -> [f64; 9] {
+    let [w, x, y, z] = q;
+    [
+        1.0 - 2.0 * (y * y + z * z),
+        2.0 * (x * y - w * z),
+        2.0 * (x * z + w * y),
+        2.0 * (x * y + w * z),
+        1.0 - 2.0 * (x * x + z * z),
+        2.0 * (y * z - w * x),
+        2.0 * (x * z - w * y),
+        2.0 * (y * z + w * x),
+        1.0 - 2.0 * (x * x + y * y),
+    ]
 }
 
 #[cfg(test)]
@@ -881,6 +1033,108 @@ mod tests {
         let sb = sigma(Source::Lidar, two.b.unwrap());
         assert!((two.between_sigma.unwrap() - sa.hypot(sb)).abs() < 1e-12);
         assert_eq!(two.source, Source::Lidar);
+    }
+
+    /// A camera pose (3×4 row-major) turned `deg` about its own up axis (positive: to the left, seen from above).
+    fn yawed(deg: f64) -> [f32; 12] {
+        let (s, c) = deg.to_radians().sin_cos();
+        [c, 0.0, s, 0.0, 0.0, 1.0, 0.0, 0.0, -s, 0.0, c, 0.0].map(|v| v as f32)
+    }
+
+    #[test]
+    fn the_tint_follows_the_camera_turn_between_depth_frames() {
+        let posed = Header {
+            posed: true,
+            ..header(Source::Lidar)
+        };
+        let f = read(
+            &write_posed(
+                &posed,
+                &[(0.0, yawed(0.0), wall(2000)), (0.1, yawed(6.0), wall(2000))],
+            ),
+            None,
+        )
+        .unwrap();
+        let close = |a: [f64; 6], b: [f64; 6]| a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 0.05);
+        // at its own time a frame sits where it is
+        assert!(close(f.warp_at(0, 0.0), [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]));
+        // halfway to the next frame the camera has turned 3° left, so the scene (and the tint) moves right by about
+        // fx·tan 3° = 10.5 depth pixels, and not up or down
+        let w = f.warp_at(0, 0.05);
+        let shift = 200.0 * 3f64.to_radians().tan();
+        let centre = (
+            w[0] * 128.0 + w[2] * 96.0 + w[4],
+            w[1] * 128.0 + w[3] * 96.0 + w[5],
+        );
+        assert!((centre.0 - (128.0 + shift)).abs() < 0.3, "{centre:?}");
+        assert!((centre.1 - 96.0).abs() < 0.3, "{centre:?}");
+        // the next frame shown early is moved back the other way
+        let back = f.warp_at(1, 0.05);
+        let c1 = (
+            back[0] * 128.0 + back[2] * 96.0 + back[4],
+            back[1] * 128.0 + back[3] * 96.0 + back[5],
+        );
+        assert!((c1.0 - (128.0 - shift)).abs() < 0.3, "{c1:?}");
+        // held past the ends, never extrapolated
+        assert!(close(f.warp_at(1, 5.0), [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]));
+        // a pick on the picture reads the depth under the moved tint: a wall 2 m away on the left half only, picked just
+        // right of where its edge was in frame 0; by t = 0.05 the tint (and the wall in the picture) moved right 10.5
+        // depth pixels, so the pick lands on the wall
+        let half: Vec<u16> = (0..256 * 192)
+            .map(|k| if k % 256 < 128 { 2000 } else { 0 })
+            .collect();
+        let edge = read(
+            &write_posed(
+                &posed,
+                &[(0.0, yawed(0.0), half.clone()), (0.1, yawed(6.0), half)],
+            ),
+            None,
+        )
+        .unwrap();
+        // depth pixel 133 (5 right of the edge) is clip pixel 133 · 960/256
+        let pick = (133.5 * 960.0 / 256.0, 96.0 * 720.0 / 192.0);
+        assert_eq!(
+            edge.measure(0.0, pick, None).unwrap(),
+            None,
+            "at frame 0's own time it is off the wall"
+        );
+        let m = edge
+            .measure(0.04, pick, None)
+            .unwrap()
+            .expect("moved with the turn, it is on the wall");
+        assert!((m.a - 2.0).abs() < 0.05, "{}", m.a);
+        // a file without poses is drawn as it is
+        let plain = read(
+            &write(
+                &header(Source::Lidar),
+                &[(0.0, wall(2000)), (0.1, wall(2000))],
+            ),
+            None,
+        )
+        .unwrap();
+        assert_eq!(plain.warp_at(0, 0.05), [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn quaternions_round_trip_and_blend_the_short_way() {
+        for deg in [0.0, 30.0, 179.0, -120.0] {
+            let p = yawed(deg).map(f64::from);
+            let m = [p[0], p[1], p[2], p[4], p[5], p[6], p[8], p[9], p[10]];
+            let back = quat_to_rot(rot_to_quat(&m));
+            assert!(
+                m.iter().zip(&back).all(|(a, b)| (a - b).abs() < 1e-6),
+                "{deg}"
+            );
+        }
+        let q = |d: f64| {
+            let p = yawed(d).map(f64::from);
+            rot_to_quat(&[p[0], p[1], p[2], p[4], p[5], p[6], p[8], p[9], p[10]])
+        };
+        let mid = quat_to_rot(nlerp(q(170.0), q(-170.0), 0.5));
+        assert!(
+            (mid[0] + 1.0).abs() < 1e-6,
+            "halfway from 170° to −170° is 180°, not 0°"
+        );
     }
 
     #[test]

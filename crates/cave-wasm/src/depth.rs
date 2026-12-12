@@ -43,7 +43,24 @@ pub fn depth_frame(key: &str, t: f64) -> Vec<u16> {
 /// when this changes (about 10 times a second), not on every animation frame.
 #[wasm_bindgen]
 pub fn depth_frame_index(key: &str, t: f64) -> i32 {
-    FILES.with(|m| m.borrow().get(key).and_then(|f| f.frame_at(t)).map_or(-1, |i| i as i32))
+    FILES.with(|m| {
+        m.borrow()
+            .get(key)
+            .and_then(|f| f.frame_at(t))
+            .map_or(-1, |i| i as i32)
+    })
+}
+
+/// Where depth frame `i` sits on the picture at `t` seconds: `[a, b, c, d, e, f]` in depth pixels, a canvas
+/// `transform` (see `cave_depth::DepthFile::warp_at`); the identity when nothing is loaded.
+#[wasm_bindgen]
+pub fn depth_warp(key: &str, i: u32, t: f64) -> Vec<f64> {
+    FILES.with(|m| {
+        m.borrow()
+            .get(key)
+            .map_or([1.0, 0.0, 0.0, 1.0, 0.0, 0.0], |f| f.warp_at(i as usize, t))
+            .to_vec()
+    })
 }
 
 /// Measures at `t` seconds: the pick (`ax`, `ay`) and, unless `bx` is not a number, a second pick. JSON `Measure`

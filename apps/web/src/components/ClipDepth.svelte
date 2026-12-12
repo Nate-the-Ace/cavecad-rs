@@ -44,8 +44,11 @@
     return { left: (r.width - vw * k) / 2, top: (r.height - vh * k) / 2, k, vw, vh, w: r.width, h: r.height };
   }
 
-  function draw() {
+  /** Draws for the picture at `t` seconds (the frame on screen, from the video's frame callback), or where the clip
+   *  stands now. */
+  function draw(t?: number) {
     if (!canvas || !video) return;
+    const now = t ?? video.currentTime;
     const b = box();
     if (!b) return;
     // resize only when the box changed: setting a canvas's size every frame reallocates it
@@ -61,9 +64,9 @@
     if (colour && scratch) {
       // the tint is rebuilt only when the depth frame changes (about 10 times a second), into a reused buffer; between
       // changes the same tint is drawn again
-      const at = engine.depthFrameIndex(photo, video.currentTime);
+      const at = engine.depthFrameIndex(photo, now);
       if (at !== tintFrame) {
-        const mm = engine.depthFrame(photo, video.currentTime);
+        const mm = engine.depthFrame(photo, now);
         const sg = scratch.getContext('2d');
         if (mm.length === info.width * info.height && sg) {
           if (scratch.width !== info.width || scratch.height !== info.height) {
@@ -87,9 +90,18 @@
           const turned = info.rotation % 180 !== 0;
           const [dw, dh] = turned ? [b.vh * b.k, b.vw * b.k] : [b.vw * b.k, b.vh * b.k];
           g.save();
+          g.beginPath(); // only over the picture
+          g.rect(b.left, b.top, b.vw * b.k, b.vh * b.k);
+          g.clip();
           g.translate(b.left + (b.vw * b.k) / 2, b.top + (b.vh * b.k) / 2);
           g.rotate((info.rotation * Math.PI) / 180);
-          g.drawImage(scratch, (info.width - sw) / 2, (info.height - sh) / 2, sw, sh, -dw / 2, -dh / 2, dw, dh);
+          g.scale(dw / sw, dh / sh);
+          g.translate(-info.width / 2, -info.height / 2);
+          // the frame's tint moved by the camera's turn since it was taken (depth comes 10 times a second, the picture
+          // 30 to 60), so it follows a pan instead of trailing it and jumping
+          const [wa, wb, wc, wd, we, wf] = engine.depthWarp(photo, tintFrame, now);
+          g.transform(wa, wb, wc, wd, we, wf);
+          g.drawImage(scratch, 0, 0);
           g.restore();
       }
     }
@@ -120,22 +132,45 @@
       if (w?.mid) g.fillText(w.mid, (x0 + x1) / 2 + 6, (y0 + y1) / 2 - 8);
     }
   }
+  // While playing, draw for each frame the video puts on screen, at that frame's own time (requestVideoFrameCallback);
+  // where there is none, on each screen refresh at the clip's clock.
+  type FrameVideo = HTMLVideoElement & { requestVideoFrameCallback?: (cb: (now: number, m: { mediaTime: number }) => void) => number; cancelVideoFrameCallback?: (h: number) => void };
+  let byFrame = 0;
+  function stopLoop() {
+    cancelAnimationFrame(frame);
+    const v = video as FrameVideo | null;
+    if (byFrame && v?.cancelVideoFrameCallback) v.cancelVideoFrameCallback(byFrame);
+    byFrame = 0;
+  }
   function loop() {
+    const v = video as FrameVideo | null;
+    if (!v) return;
+    if (v.requestVideoFrameCallback) {
+      const next = (_now: number, m: { mediaTime: number }) => {
+        draw(m.mediaTime);
+        byFrame = !v.paused && !v.ended ? v.requestVideoFrameCallback!(next) : 0;
+      };
+      draw();
+      byFrame = v.requestVideoFrameCallback(next);
+      return;
+    }
     draw();
-    if (video && !video.paused && !video.ended) frame = requestAnimationFrame(loop);
+    if (!v.paused && !v.ended) frame = requestAnimationFrame(loop);
   }
   $effect(() => {
     const v = video;
     if (!v) return;
     const play = () => {
-      cancelAnimationFrame(frame);
+      stopLoop();
       picks = [];
       result = null;
       loop();
     };
     v.addEventListener('play', play);
-    v.addEventListener('seeked', draw);
-    v.addEventListener('loadeddata', draw);
+    const still = () => draw();
+    v.addEventListener('seeked', still);
+    v.addEventListener('loadeddata', still);
+    v.addEventListener('pause', still); // where it stopped, by the clip's clock
     // the box changes size while paused too (its size arrives with the clip's, the phone turns): draw to the new size
     const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => draw());
     sized?.observe(v);
@@ -143,10 +178,11 @@
     followIfPlaying(v, play); // it may appear after the clip began playing
     return () => {
       v.removeEventListener('play', play);
-      v.removeEventListener('seeked', draw);
-      v.removeEventListener('loadeddata', draw);
+      v.removeEventListener('seeked', still);
+      v.removeEventListener('loadeddata', still);
+      v.removeEventListener('pause', still);
       sized?.disconnect();
-      cancelAnimationFrame(frame);
+      stopLoop();
     };
   });
   $effect(() => {
@@ -155,7 +191,7 @@
     void result;
     draw();
   });
-  onDestroy(() => cancelAnimationFrame(frame));
+  onDestroy(stopLoop);
 
   function toggleColour() {
     colour = !colour;
