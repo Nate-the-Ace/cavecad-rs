@@ -7,7 +7,7 @@
   import { directionOn, setDirectionOn, trackAt, trueHeading, type ClipTrack } from '../lib/clip-track';
   import { drawDirection } from '../lib/clip-overlay';
 
-  let { video, track, declination, onaim }: { video: HTMLVideoElement | null; track: ClipTrack; declination: number | null; onaim?: (trueHeading: number | null) => void } = $props();
+  let { video, track, declination, onaim }: { video: HTMLVideoElement | null; track: ClipTrack; declination: number | null; onaim?: (trueHeading: number | null, tilt: number | null) => void } = $props();
   const storage = (() => {
     try {
       return localStorage;
@@ -23,7 +23,7 @@
     if (!video || !canvas) return;
     const a = trackAt(track, video.currentTime);
     const head = trueHeading(a.heading, declination);
-    onaim?.(head);
+    onaim?.(head, a.tilt);
     const r = video.getBoundingClientRect();
     canvas.width = Math.max(1, Math.round(r.width));
     canvas.height = Math.max(1, Math.round(r.height));

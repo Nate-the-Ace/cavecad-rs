@@ -158,3 +158,19 @@ export function setDirectionOn(storage: SwitchStorage | null, on: boolean): void
     /* not remembered */
   }
 }
+
+/** The extent of a sweep of angles (degrees, nulls skipped), following the turns: `[low, high]` with high ≥ low (may pass 360). Null with fewer than two. */
+export function sweepOf(values: (number | null)[]): [number, number] | null {
+  const v = values.filter((x): x is number => x !== null);
+  if (v.length < 2) return null;
+  let acc = v[0];
+  let lo = acc;
+  let hi = acc;
+  for (let i = 1; i < v.length; i++) {
+    acc += turn(v[i - 1], v[i]);
+    lo = Math.min(lo, acc);
+    hi = Math.max(hi, acc);
+  }
+  const base = Math.round(norm(lo));
+  return [base, base + Math.round(hi - lo)];
+}

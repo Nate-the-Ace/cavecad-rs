@@ -258,6 +258,7 @@ export const READS: readonly string[] = [
   'mapLineLevel',
   'hiddenDrawings',
   'photoList',
+  'photoViewDirections',
 ];
 
 /** Whether the engine refuses writes, and what it says. The account locks it (`setAccountLock`) while the

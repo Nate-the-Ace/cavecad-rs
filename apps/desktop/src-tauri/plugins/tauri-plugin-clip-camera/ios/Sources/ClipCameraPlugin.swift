@@ -65,7 +65,11 @@ class ClipCameraPlugin: Plugin, UIImagePickerControllerDelegate, UINavigationCon
     do {
       try FileManager.default.moveItem(at: url, to: dest)  // out of the picker's folder, which iOS may clear
       let seconds = CMTimeGetSeconds(AVURLAsset(url: dest).duration)
-      invoke.resolve(["path": dest.path, "seconds": seconds, "samples": samples, "ended": ended])
+      var hfov: Any = NSNull()  // the back camera's horizontal field of view, for the direction cones
+      if let f = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)?.activeFormat.videoFieldOfView {
+        hfov = Double(f)
+      }
+      invoke.resolve(["path": dest.path, "seconds": seconds, "samples": samples, "ended": ended, "hfov": hfov])
     } catch {
       invoke.reject(error.localizedDescription)
     }

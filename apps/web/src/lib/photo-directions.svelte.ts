@@ -1,0 +1,66 @@
+// Which way photos and clips look, for the Map, the Profile and the Cross Section (spec "Direction in the views"). At
+// rest: the selected station's photos and clips (the picked station, else the station of the photo looked at), each
+// with its heading and tilt (true), and a clip's whole sweep from its track. While a clip plays in the desktop Photos
+// panel: its direction now. The engine projects (cave_photo::view_direction, with the passage bearing at the station),
+// so a pitch with no bearing gets tilt only. Read inside a `$derived` so the views redraw when it changes.
+import { cave } from './cave.svelte';
+import { engine, type ViewDirection } from './engine';
+import { photos } from './photos.svelte';
+import { sweepOf, trueHeading } from './clip-track';
+import { lensHalfWidths } from './photo-files';
+
+/** One photo's or clip's direction in the three views, and a clip's sweep (degrees, per view). */
+export interface DirShown {
+  photo: string;
+  station: string;
+  label: string;
+  now: ViewDirection;
+  mapSweep: [number, number] | null;
+  profileSweep: [number, number] | null;
+  sectionSweep: [number, number] | null;
+}
+
+const deg = (r: number) => (r * 180) / Math.PI;
+
+/** The directions to draw now. */
+export function shownDirections(): DirShown[] {
+  void cave.version;
+  const picked = cave.picks.find((p) => p.kind === 'station')?.id;
+  const looked = photos.list.find((p) => p.id === photos.selected);
+  const station = picked ?? looked?.station ?? null;
+  const play = photos.playing;
+  const out: DirShown[] = [];
+  for (const p of photos.list) {
+    const playing = !!play && play.id === p.id;
+    if (!p.station || (p.station !== station && !playing)) continue;
+    const aims: [number | null, number | null][] = [playing ? [play!.heading, play!.tilt] : [p.shown_heading, p.tilt]];
+    const track = p.seconds !== null ? photos.tracks[p.id] : null;
+    if (track) for (const [, h, t] of track.samples) aims.push([trueHeading(h, p.declination), t]);
+    let dirs: ViewDirection[];
+    try {
+      dirs = engine.photoViewDirections(p.station, aims);
+    } catch {
+      continue; // the engine is not ready
+    }
+    const [now, ...sweep] = dirs;
+    out.push({
+      photo: p.id,
+      station: p.station,
+      label: p.station_label,
+      now,
+      mapSweep: track ? sweepOf(sweep.map((d) => d.map)) : null,
+      profileSweep: track ? sweepOf(sweep.map((d) => d.profile)) : null,
+      sectionSweep: track ? sweepOf(sweep.map((d) => (d.section && d.along !== null ? deg(Math.atan2(d.section[1], d.section[0])) : null))) : null,
+    });
+  }
+  return out;
+}
+
+/** This device's lens half-widths (degrees). */
+export function lens(): { h: number; v: number } {
+  try {
+    return lensHalfWidths(localStorage);
+  } catch {
+    return lensHalfWidths(null);
+  }
+}

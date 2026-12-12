@@ -28,6 +28,9 @@ pub struct Recorded {
     /// When the clip ended, on the samples' clock.
     #[serde(default)]
     pub ended: Option<f64>,
+    /// The back camera's full horizontal field of view in degrees, when the platform says.
+    #[serde(default)]
+    pub hfov: Option<f64>,
 }
 
 /// The plugin's handle, kept in the app's state.

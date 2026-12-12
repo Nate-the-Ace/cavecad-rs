@@ -12,7 +12,7 @@
   import { survey } from '../lib/survey.svelte';
   import { cave } from '../lib/cave.svelte';
   import { addPhotos, photos, retakePhoto, type RawTrack } from '../lib/photos.svelte';
-  import { cameraAim, isClip, isFreshShot, type OrientationSample } from '../lib/photo-files';
+  import { cameraAim, isClip, isFreshShot, setLensFromFov, type OrientationSample } from '../lib/photo-files';
   import type { TimedSample } from '../lib/clip-track';
   import { clipRecorderAvailable, recordClipNative, takeClipNative } from '../lib/desktop';
 
@@ -113,6 +113,7 @@
     const aim = readAim();
     try {
       const r = await recordClipNative();
+      if (r.hfov) setLensFromFov((() => { try { return localStorage; } catch { return null; } })(), r.hfov);
       if (!r.path) return; // cancelled
       const bytes = await takeClipNative(r.path);
       const ext = r.path.toLowerCase().endsWith('.mov') ? 'mov' : 'mp4';

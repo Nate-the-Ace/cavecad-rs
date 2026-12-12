@@ -57,5 +57,10 @@ ok(directionOn(st) === true && directionOn(null) === true, 'on by default');
 setDirectionOn(st, false);
 ok(directionOn(st) === false, 'the last choice is kept');
 
+import { sweepOf } from '../src/lib/clip-track.ts';
+ok(JSON.stringify(sweepOf([216, 231, 262, 250])) === '[216,262]', 'a sweep: lowest to highest, following the turns');
+ok(JSON.stringify(sweepOf([350, 10, 20])) === '[350,380]', 'through north: 350° on to 20° (380)');
+ok(sweepOf([null, null]) === null && sweepOf([5]) === null, 'no sweep from nothing or one value');
+
 if (bad) process.exit(1);
 console.log('cliptrack ok');

@@ -87,7 +87,7 @@ export const readPhotoNative = (root: string, rel: string): Promise<ArrayBuffer>
 export const clipRecorderAvailable = async (): Promise<boolean> => isDesktop() && (await call<boolean>('clip_recorder_available').catch(() => false));
 
 /** Records a clip with the phone's camera: its temporary file (null: cancelled), length and the direction samples. */
-export const recordClipNative = (): Promise<{ path: string | null; seconds: number | null; samples: [number, number | null, number | null][]; ended: number | null }> => call('record_clip');
+export const recordClipNative = (): Promise<{ path: string | null; seconds: number | null; samples: [number, number | null, number | null][]; ended: number | null; hfov: number | null }> => call('record_clip');
 
 /** A recorded clip's bytes (the temporary file is removed after). */
 export const takeClipNative = (path: string): Promise<ArrayBuffer> => call('take_clip', { path });

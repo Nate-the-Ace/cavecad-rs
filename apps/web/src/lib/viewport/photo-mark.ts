@@ -44,3 +44,59 @@ export function drawCameraMark(g: CanvasRenderingContext2D, x: number, y: number
     g.fillStyle = fill;
   }
 }
+
+/** Direction marks are one orange, apart from the survey's blue (screen and online maps only: never printed or exported). */
+export const DIRECTION_INK = '#e8590c';
+
+/**
+ * A direction at (x, y): its line (`angle` radians counter-clockwise from screen right, `len` pixels), its field-of-view
+ * cone (`half` radians either side), a clip's sweep as a light wedge (`wedge` [low, high] radians), and ⊙ (`toward`)
+ * or ⊗ (`away`) at the point.
+ */
+export function drawViewDirection(g: CanvasRenderingContext2D, x: number, y: number, d: { angle: number; len: number; half: number | null; wedge: [number, number] | null; mark: 'toward' | 'away' | null }): void {
+  g.save();
+  g.strokeStyle = DIRECTION_INK;
+  g.fillStyle = DIRECTION_INK;
+  if (d.wedge) {
+    g.globalAlpha = 0.12;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.arc(x, y, Math.max(d.len, 24) * 1.15, -d.wedge[1], -d.wedge[0]);
+    g.closePath();
+    g.fill();
+  }
+  if (d.half !== null && d.len > 2) {
+    g.globalAlpha = 0.22;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.arc(x, y, d.len, -(d.angle + d.half), -(d.angle - d.half));
+    g.closePath();
+    g.fill();
+  }
+  g.globalAlpha = 1;
+  g.lineWidth = 1.8;
+  if (d.len > 2) {
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + d.len * Math.cos(d.angle), y - d.len * Math.sin(d.angle));
+    g.stroke();
+  }
+  if (d.mark) {
+    const r = 5.5;
+    g.beginPath();
+    g.arc(x, y, r + 2.5, 0, Math.PI * 2);
+    g.stroke();
+    g.beginPath();
+    if (d.mark === 'toward') {
+      g.arc(x, y, 1.8, 0, Math.PI * 2);
+      g.fill();
+    } else {
+      g.moveTo(x - r * 0.7, y - r * 0.7);
+      g.lineTo(x + r * 0.7, y + r * 0.7);
+      g.moveTo(x + r * 0.7, y - r * 0.7);
+      g.lineTo(x - r * 0.7, y + r * 0.7);
+      g.stroke();
+    }
+  }
+  g.restore();
+}

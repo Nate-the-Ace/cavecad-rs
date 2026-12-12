@@ -8,7 +8,7 @@
   import { engine, type Scope } from '../lib/engine';
   import { photos } from '../lib/photos.svelte';
   import { rangeText } from '../lib/clip-track';
-  import { clipLength, clipTranscriptSlot, facingLine, isClip, photoBy, shortPhotoPath, sizeText } from '../lib/photo-files';
+  import { clipElsewhere, clipLength, clipTranscriptSlot, facingLine, isClip, photoBy, shortPhotoPath, sizeText } from '../lib/photo-files';
 
   let { id, scope, onretake, onclose }: { id: string; scope: Scope; onretake?: () => void; onclose: () => void } = $props();
   const p = $derived(photos.list.find((x) => x.id === id) ?? null);
@@ -59,7 +59,9 @@
       <b>{clip ? 'Clip' : 'Photo'} at {p.station_label || 'no station'}</b>
       <button class="done" onclick={done}>Done</button>
     </header>
-    {#if photos.urls[p.id] && photos.status[p.id] !== 'missing' && clip}
+    {#if clip && clipElsewhere(p.path)}
+      <div class="miss">{clipElsewhere(p.path)}</div>
+    {:else if photos.urls[p.id] && photos.status[p.id] !== 'missing' && clip}
       <!-- svelte-ignore a11y_media_has_caption: the clip is the surveyor's own recording; its caption is the field below -->
       <video src={photos.urls[p.id]} controls playsinline preload="metadata"></video>
       <span class="dur">{clipLength(p.seconds ?? 0)} · {sizeText(p.size)}</span>

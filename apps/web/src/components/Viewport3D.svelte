@@ -23,6 +23,7 @@
   import { phone } from '../lib/phone.svelte';
   import { photoCounts } from '../lib/photo-files';
   import { photos } from '../lib/photos.svelte';
+  import { lens, shownDirections } from '../lib/photo-directions.svelte';
   import { snap, clearPick, cycle, escapePick, pickBuiltUp, toggleSnap } from '../lib/snap.svelte';
   import SnapButton from './SnapButton.svelte';
   import { captureRooms, captureShots, captureWalls, linkCaptureShots } from '../lib/capture-shots.svelte';
@@ -453,21 +454,19 @@
     view?.setPicked(cave.picks.filter((p) => p.kind === 'station').map((p) => p.id), cave.picks.filter((p) => p.kind === 'leg' || p.kind === 'splay').map((p) => p.id));
   });
 
-  // Camera marks (with counts) beside the stations that have photos, and the shown photo's direction as a dashed line;
-  // Map menu > Survey > Photos hides both, never the stations.
+  // Camera marks (with counts) beside stations that have photos; the selected station's photo and clip directions
+  // (following a playing clip). Map menu > Survey > Photos hides both, never the stations.
+  const photoDirs = $derived.by(() => shownDirections());
   $effect(() => {
     const list = photos.list;
-    const sel = photos.selected;
-    const playing = photos.playing;
+    const dirs = photoDirs;
     const on = option('showPhotos', true);
     const ready = loaded;
     untrack(() => {
       if (!view || !ready) return;
       view.setPhotoMarks(on ? photoCounts(list) : {});
-      const p = list.find((x) => x.id === sel);
-      // a playing clip sweeps the line with its track; otherwise the photo's (or clip's starting) heading
-      const bearing = playing && playing.id === p?.id ? playing.bearing : (p?.shown_heading ?? null);
-      view.setPhotoAim(on && p?.station && bearing !== null ? { station: p.station, bearing } : null);
+      const half = lens().h;
+      view.setPhotoDirections(on ? dirs.filter((d) => d.now.map !== null).map((d) => ({ station: d.station, bearing: d.now.map!, half, wedge: d.mapSweep })) : []);
     });
   });
 

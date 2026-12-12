@@ -360,6 +360,69 @@ pub fn display_heading(magnetic: Option<f64>, declination: Option<f64>) -> Optio
     magnetic.map(|h| (h + declination.unwrap_or(0.0)).rem_euclid(360.0))
 }
 
+/// Which way a photo looks in the three views (spec "Direction in the views"). Angles are degrees; the Profile's is
+/// counter-clockwise from "forward along the profile", the Cross Section's vector is (across to the right, up).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ViewDirection {
+    /// The Map: the true heading, or `None`.
+    pub map: Option<f64>,
+    /// The Profile: the angle in its plane (tilt only, ±90, when the forward part is not known), or `None`.
+    pub profile: Option<f64>,
+    /// How much of the view lies in the Profile's plane (0 to 1): the line's length.
+    pub profile_len: f64,
+    /// The Cross Section: `[across, up]`, or `None`.
+    pub section: Option<[f64; 2]>,
+    /// How much it looks down the passage (+1) or back toward the viewer (−1); `None` when not known.
+    pub along: Option<f64>,
+}
+
+/// Projects a true heading `h` and tilt `t` into the three views, with `passage` the passage's true bearing at the
+/// station. Profile angle `atan2(sin t, cos t·cos(h−P))`, Cross Section `(cos t·sin(h−P), sin t)`, along
+/// `cos t·cos(h−P)`. Without a heading or a passage bearing (a pitch has none) only the tilt is shown there: nothing
+/// invents a bearing.
+pub fn view_direction(
+    heading: Option<f64>,
+    tilt: Option<f64>,
+    passage: Option<f64>,
+) -> ViewDirection {
+    let t = tilt.map(f64::to_radians);
+    match (heading, passage) {
+        (Some(h), Some(p)) => {
+            let t = t.unwrap_or(0.0);
+            let dh = (h - p).to_radians();
+            let fwd = t.cos() * dh.cos();
+            ViewDirection {
+                map: Some(h),
+                profile: Some(t.sin().atan2(fwd).to_degrees()),
+                profile_len: fwd.hypot(t.sin()),
+                section: Some([t.cos() * dh.sin(), t.sin()]),
+                along: Some(fwd),
+            }
+        }
+        _ => ViewDirection {
+            map: heading,
+            profile: t.map(|t| if t >= 0.0 { 90.0 } else { -90.0 }),
+            profile_len: t.map_or(0.0, |t| t.sin().abs()),
+            section: t.map(|t| [0.0, t.sin()]),
+            along: None,
+        },
+    }
+}
+
+/// The passage's true bearing at a station: its first leg's azimuth plus the declination there. `None` for a pitch
+/// (inclination steeper than 80°), an omitted azimuth or no leg: a pitch has no bearing.
+pub fn passage_bearing(doc: &Document, station: Id) -> Option<f64> {
+    let e = doc.entity(first_leg(doc, station)?)?;
+    if e.flag(Field::ShotAzimuthOmitted)
+        || e.number(Field::ShotInclination)
+            .is_some_and(|i| i.abs() > 80.0)
+    {
+        return None;
+    }
+    let az = e.number(Field::ShotAzimuth)?;
+    Some((az + declination_at(doc, station).unwrap_or(0.0)).rem_euclid(360.0))
+}
+
 /// What the app shows about one photo.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PhotoInfo {
@@ -567,6 +630,81 @@ mod tests {
             label: label.into(),
             ..NewPhoto::default()
         }
+    }
+
+    fn close(a: Option<f64>, b: f64) -> bool {
+        a.is_some_and(|a| (a - b).abs() < 1e-9)
+    }
+
+    #[test]
+    fn the_projection_into_the_three_views() {
+        // looking down the passage, level: straight ahead in the Profile, away (⊗) in the Cross Section
+        let d = view_direction(Some(40.0), Some(0.0), Some(40.0));
+        assert!(close(d.map, 40.0) && close(d.profile, 0.0) && (d.profile_len - 1.0).abs() < 1e-9);
+        assert!(
+            close(d.along, 1.0)
+                && d.section
+                    .is_some_and(|s| s[0].abs() < 1e-9 && s[1].abs() < 1e-9)
+        );
+        // looking back up the passage: 180° in the Profile, toward the viewer (⊙)
+        let d = view_direction(Some(220.0), Some(0.0), Some(40.0));
+        assert!(close(d.profile, 180.0) && close(d.along, -1.0));
+        // looking across to the right, tilted up 30°: across in the Cross Section, straight up in the Profile's plane
+        let d = view_direction(Some(130.0), Some(30.0), Some(40.0));
+        let s = d.section.unwrap();
+        assert!(
+            (s[0] - 30f64.to_radians().cos()).abs() < 1e-9
+                && (s[1] - 0.5).abs() < 1e-9
+                && close(d.along, 0.0)
+        );
+        assert!(
+            close(d.profile, 90.0),
+            "the forward part is zero: the Profile sees only the tilt"
+        );
+        // tilted up 30° down the passage
+        assert!(close(
+            view_direction(Some(40.0), Some(30.0), Some(40.0)).profile,
+            30.0
+        ));
+    }
+
+    #[test]
+    fn a_pitch_with_no_bearing_shows_tilt_only_and_invents_nothing() {
+        let d = view_direction(None, Some(-88.0), Some(40.0));
+        assert!(d.map.is_none() && d.along.is_none());
+        assert!(close(d.profile, -90.0) && (d.profile_len - 88f64.to_radians().sin()).abs() < 1e-9);
+        assert!(
+            d.section
+                .is_some_and(|s| s[0] == 0.0 && (s[1] + 88f64.to_radians().sin()).abs() < 1e-9)
+        );
+        let d = view_direction(Some(120.0), Some(-60.0), None);
+        assert!(
+            close(d.map, 120.0) && close(d.profile, -90.0) && d.along.is_none(),
+            "no passage bearing: tilt only in the Profile and Section"
+        );
+        let none = view_direction(None, None, Some(40.0));
+        assert!(none.map.is_none() && none.profile.is_none() && none.section.is_none());
+    }
+
+    #[test]
+    fn plumbline_pits_vertical_legs_have_no_passage_bearing() {
+        let doc = cave(); // Plumbline Pit
+        let mut vertical = 0;
+        for (s, _) in survey_order(&doc) {
+            let leg = first_leg(&doc, s).and_then(|l| doc.entity(l));
+            let steep = leg
+                .and_then(|e| e.number(Field::ShotInclination))
+                .is_some_and(|i| i.abs() > 80.0);
+            if steep {
+                vertical += 1;
+                assert_eq!(passage_bearing(&doc, s), None, "a pitch has no bearing");
+            } else if leg.is_some_and(|e| {
+                e.number(Field::ShotAzimuth).is_some() && !e.flag(Field::ShotAzimuthOmitted)
+            }) {
+                assert!(passage_bearing(&doc, s).is_some());
+            }
+        }
+        assert!(vertical > 0, "Plumbline Pit has pitches");
     }
 
     #[test]

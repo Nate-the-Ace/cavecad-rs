@@ -15,7 +15,7 @@
   import { engine, type PhotoInfo } from '../lib/engine';
   import { phone } from '../lib/phone.svelte';
   import { addPhotos, photos } from '../lib/photos.svelte';
-  import { clipLength, groupPhotos, isClip, photoFileName, photoMeta, shortPhotoPath } from '../lib/photo-files';
+  import { clipElsewhere, clipLength, groupPhotos, isClip, photoFileName, photoMeta, shortPhotoPath } from '../lib/photo-files';
 
   let { compact = false, lead }: { compact?: boolean; lead?: Snippet } = $props();
 
@@ -87,7 +87,7 @@
     {#if !missing(p) && clipOf(p)}<video src={photos.urls[p.id]} muted playsinline preload="metadata"></video>
     {:else if !missing(p)}<img src={photos.urls[p.id]} alt={p.caption || 'Station photo'} loading="lazy" />{/if}
     {#if clipOf(p)}<span class="v">▶ {clipLength(p.seconds ?? 0)}</span>{/if}
-    <b>{missing(p) ? (photos.status[p.id] === 'loading' ? 'Loading…' : `${shortPhotoPath(p.path)} missing`) : p.caption}</b>
+    <b>{clipOf(p) && clipElsewhere(p.path) ? clipElsewhere(p.path) : missing(p) ? (photos.status[p.id] === 'loading' ? 'Loading…' : `${shortPhotoPath(p.path)} missing`) : p.caption}</b>
   </button>
 {/snippet}
 
@@ -120,7 +120,8 @@
     {#if wide}
       {#if current}
         <button class="big" class:miss={missing(current)} ondblclick={() => (view = { ids: here.map((p) => p.id), start: current.id })} title="Double-click for the full view">
-          {#if !missing(current) && clipOf(current)}<!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording --><div class="vwrap">{#key current.id}<video bind:this={bigVideo} src={photos.urls[current.id]} controls playsinline preload="metadata"></video>{/key}{#if photos.tracks[current.id]}<ClipOverlay video={bigVideo} track={photos.tracks[current.id]!} declination={current.declination} onaim={(b) => (photos.playing = b === null ? null : { id: current.id, bearing: b })} />{/if}</div>
+          {#if clipOf(current) && clipElsewhere(current.path)}<span>{clipElsewhere(current.path)}</span>
+          {:else if !missing(current) && clipOf(current)}<!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording --><div class="vwrap">{#key current.id}<video bind:this={bigVideo} src={photos.urls[current.id]} controls playsinline preload="metadata"></video>{/key}{#if photos.tracks[current.id]}<ClipOverlay video={bigVideo} track={photos.tracks[current.id]!} declination={current.declination} onaim={(h, t) => (photos.playing = { id: current.id, heading: h, tilt: t })} />{/if}</div>
           {:else if !missing(current)}<img src={photos.urls[current.id]} alt={current.caption || 'Station photo'} />{:else}<span>{`${shortPhotoPath(current.path)} missing`}</span>{/if}
         </button>
         <div class="cap2">{#if current.caption}<b>{current.caption}</b><br />{/if}<span class="meta">{photoMeta(current)}</span></div>

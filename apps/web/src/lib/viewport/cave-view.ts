@@ -29,7 +29,7 @@ import { affineWarp, warpGrid, type Warp } from '../scan-warp';
 import { drawHalo, type HaloLine } from '../halo';
 import { isKindHidden, ornamentFor, refreshFlipped } from '../section-glyph';
 import { drawCursor } from '../presence-draw';
-import { PHOTO_AIM_PX, PHOTO_MARK_DX, PHOTO_MARK_DY, aimSegment, drawCameraMark, onPhotoMark } from './photo-mark';
+import { PHOTO_AIM_PX, PHOTO_MARK_DX, PHOTO_MARK_DY, drawCameraMark, drawViewDirection, onPhotoMark } from './photo-mark';
 import { drawGrips, gripAt, gripItems, gripsOf, sameGrip, startAction, type Grip } from '../grips';
 import { hoverGrip } from '../grip-menu.svelte';
 import { setPlacement } from '../placing';
@@ -113,8 +113,8 @@ export class CaveView {
   private showLabels = true;
   /** Stations with photos and how many: a camera mark is drawn beside each (empty when Map menu > Photos is off). */
   private photoMarks = new Map<string, number>();
-  /** The selected photo's station and true bearing (degrees): drawn as a dashed line. Null: none. */
-  private photoAim: { station: string; bearing: number } | null = null;
+  /** Directions to draw: the station, its true bearing, the cone's half-width and a clip's sweep (degrees). */
+  private photoDirs: { station: string; bearing: number; half: number; wedge: [number, number] | null }[] = [];
   private selected = '';
   /** Every station and every leg or splay picked (a touch screen picks several), each lit on the map. */
   private pickedStations = new Set<string>();
@@ -2376,10 +2376,19 @@ export class CaveView {
     this.requestRender();
   }
 
-  /** The selected photo's direction, drawn as a dashed line from its station (null: none, e.g. no heading). */
-  setPhotoAim(aim: { station: string; bearing: number } | null) {
-    this.photoAim = aim;
+  /** The photo and clip directions drawn on the Map (none: an empty list). */
+  setPhotoDirections(dirs: { station: string; bearing: number; half: number; wedge: [number, number] | null }[]) {
+    this.photoDirs = dirs;
     this.requestRender();
+  }
+
+  /** The screen angle (radians, counter-clockwise from right) of a true bearing at a point, or null when it points at the viewer. */
+  private bearingAngle(at: [number, number, number], bearing: number): number | null {
+    const b = (bearing * Math.PI) / 180; // y is north, x is east
+    const p0 = this.project(at);
+    const p1 = this.project([at[0] + Math.sin(b), at[1] + Math.cos(b), at[2]]);
+    if (!p0 || !p1 || Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) < 1e-6) return null;
+    return Math.atan2(-(p1[1] - p0[1]), p1[0] - p0[0]);
   }
 
   /** The station whose camera mark is under a screen point, or null. */
@@ -2919,25 +2928,22 @@ export class CaveView {
       g.strokeStyle = st.benchmark ? `#${this.theme.accent.getHexString()}` : this.elevationColors ? `#${elevationColor((st.at[2] - zmin) / zspan).getHexString()}` : css.text;
       drawStationMarker(g, p[0], p[1], st.benchmark, 5);
     }
-    // the selected photo's direction: a dashed line from its station along its true heading (none without a heading)
-    const aimed = this.photoAim;
-    const aimAt = aimed ? s.stations.find((st) => st.id === aimed.station) : undefined;
-    if (aimed && aimAt) {
-      const b = (aimed.bearing * Math.PI) / 180; // y is north, x is east
-      const p0 = this.project(aimAt.at);
-      const p1 = this.project([aimAt.at[0] + Math.sin(b), aimAt.at[1] + Math.cos(b), aimAt.at[2]]);
-      const seg = p0 && p1 ? aimSegment([p0[0], p0[1]], [p1[0], p1[1]], PHOTO_AIM_PX) : null;
-      if (seg) {
-        g.save();
-        g.setLineDash([4, 3]);
-        g.lineWidth = 1.5;
-        g.strokeStyle = `#${this.theme.accent.getHexString()}`;
-        g.beginPath();
-        g.moveTo(seg[0], seg[1]);
-        g.lineTo(seg[2], seg[3]);
-        g.stroke();
-        g.restore();
+    // the selected station's photo and clip directions: line, cone and a clip's sweep, in orange (screen only)
+    for (const d of this.photoDirs) {
+      const st = s.stations.find((x) => x.id === d.station);
+      const p = st ? this.project(st.at) : null;
+      const a = st ? this.bearingAngle(st.at, d.bearing) : null;
+      if (!st || !p || a === null) continue;
+      const left = this.bearingAngle(st.at, d.bearing - d.half);
+      const right = this.bearingAngle(st.at, d.bearing + d.half);
+      const half = left !== null && right !== null ? Math.abs(Math.atan2(Math.sin(left - right), Math.cos(left - right))) / 2 : null;
+      let wedge: [number, number] | null = null;
+      if (d.wedge) {
+        // bearings turn clockwise, screen angles counter-clockwise: the sweep runs from the highest bearing's angle on
+        const aHi = this.bearingAngle(st.at, d.wedge[1]);
+        if (aHi !== null) wedge = [aHi, aHi + ((d.wedge[1] - d.wedge[0]) * Math.PI) / 180];
       }
+      drawViewDirection(g, p[0], p[1], { angle: a, len: PHOTO_AIM_PX, half, wedge, mark: null });
     }
     // camera marks beside stations that have photos (drawn even when the station markers are hidden)
     if (this.photoMarks.size) {

@@ -201,3 +201,39 @@ export async function sha256Hex(blob: Blob): Promise<string> {
   const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
   return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, '0')).join('');
 }
+
+/** The part of `localStorage` used here (passed in, so this runs in node). */
+interface LensStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+const LENS_KEY = 'cavecad.lens';
+/** The camera's half-widths (degrees) for the direction cones: what this device's lens reported, else 32° by 24°. */
+export function lensHalfWidths(storage: LensStorage | null): { h: number; v: number } {
+  try {
+    const v = JSON.parse(storage?.getItem(LENS_KEY) ?? 'null') as { h: number; v: number } | null;
+    if (v && v.h > 0 && v.h < 90 && v.v > 0 && v.v < 90) return v;
+  } catch {
+    /* the default */
+  }
+  return { h: 32, v: 24 };
+}
+/** Keeps the half-widths of a lens whose full horizontal field of view is `fov` degrees (4:3 picture). */
+export function setLensFromFov(storage: LensStorage | null, fov: number): void {
+  if (!(fov > 0 && fov < 180)) return;
+  const h = fov / 2;
+  const v = (Math.atan(Math.tan((h * Math.PI) / 180) * 0.75) * 180) / Math.PI;
+  try {
+    storage?.setItem(LENS_KEY, JSON.stringify({ h: Math.round(h), v: Math.round(v) }));
+  } catch {
+    /* not kept */
+  }
+}
+
+/**
+ * The freed-clip hook: where a clip freed from this device still is ("On Nathan's Mac"), shown by the clip views in
+ * place of a player; '' here. The sync plan (Task 10, `freedClipLabel`) makes this return its label.
+ */
+export function clipElsewhere(_path: string): string {
+  return '';
+}

@@ -53,7 +53,7 @@ export const photos = $state({
   /** Each clip's direction track (null: none, or not this clip's), by photo id. */
   tracks: {} as Record<string, ClipTrack | null>,
   /** The clip playing in the Photos panel and its true heading now: the Map's line sweeps with it. Null: none playing. */
-  playing: null as { id: string; bearing: number } | null,
+  playing: null as { id: string; heading: number | null; tilt: number | null } | null,
 });
 
 /** Pictures added before a new local cave had its shelf id, by path: held here and stored once it has one. */

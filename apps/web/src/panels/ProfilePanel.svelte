@@ -7,6 +7,8 @@
   import { onTheme } from '../lib/theme';
   import { Maximize } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
+  import { lens, shownDirections } from '../lib/photo-directions.svelte';
+  import { drawViewDirection } from '../lib/viewport/photo-mark';
   import { GRID_OPACITY_DEFAULT, drawGrid, gridChoice } from '../lib/sketch-grid';
   import { looks } from '../lib/ink';
   import { markViewUsed, registerSelectAll } from '../lib/select-all';
@@ -272,6 +274,12 @@ import { planFrame } from '../lib/snap-types';
     schedule();
   });
 
+  const photoDirs = $derived.by(() => shownDirections());
+  $effect(() => {
+    void photoDirs;
+    untrack(schedule);
+  });
+
   function schedule() {
     if (!frame) frame = requestAnimationFrame(() => ((frame = 0), draw()));
   }
@@ -465,6 +473,14 @@ import { planFrame } from '../lib/snap-types';
       g.fillStyle = c.muted;
       g.fillText(st.label, x + 5, y - 6);
       g.fillStyle = c.text;
+    }
+    // the selected station's photo and clip directions: tilt, forward or back along the profile (orange, screen only)
+    const rad = (d: number) => (d * Math.PI) / 180;
+    for (const d of photoDirs) {
+      const st = band.stations.find((x) => x.label === d.label);
+      if (!st || d.now.profile === null) continue;
+      const [x, y] = toScreen(st.s, st.z);
+      drawViewDirection(g, x, y, { angle: rad(d.now.profile), len: 40 * d.now.profile_len, half: rad(lens().v), wedge: d.profileSweep ? [rad(d.profileSweep[0]), rad(d.profileSweep[1])] : null, mark: null });
     }
     psnap.draw(g);
   }

@@ -9,6 +9,8 @@
   // their station and follow it when the survey is adjusted.
   import { drawHalo, type HaloLine } from '../lib/halo';
   import { onMount, untrack } from 'svelte';
+  import { lens, shownDirections } from '../lib/photo-directions.svelte';
+  import { drawViewDirection } from '../lib/viewport/photo-mark';
   import { onTheme } from '../lib/theme';
   import { Maximize, ChevronLeft, ChevronRight } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
@@ -268,6 +270,12 @@ import { planFrame } from '../lib/snap-types';
     schedule();
   });
 
+  const photoDirs = $derived.by(() => shownDirections());
+  $effect(() => {
+    void photoDirs;
+    untrack(schedule);
+  });
+
   function schedule() {
     if (!frame) frame = requestAnimationFrame(() => ((frame = 0), draw()));
   }
@@ -322,6 +330,14 @@ import { planFrame } from '../lib/snap-types';
     g.strokeStyle = c.text;
     g.lineWidth = 1.6;
     drawStationMarker(g, cx, cy, fixedHere, 9);
+    // the photo and clip directions at this station: across the passage, ⊙ toward you or ⊗ away (orange, screen only)
+    const rad = (d: number) => (d * Math.PI) / 180;
+    for (const d of photoDirs) {
+      if (d.station !== cave.station || !d.now.section) continue;
+      const [sx, sy] = d.now.section;
+      const mark = d.now.along !== null && Math.abs(d.now.along) > 0.5 ? (d.now.along > 0 ? 'away' : 'toward') : null;
+      drawViewDirection(g, cx, cy, { angle: Math.atan2(sy, sx), len: 40 * Math.hypot(sx, sy), half: rad(lens().h), wedge: d.sectionSweep ? [rad(d.sectionSweep[0]), rad(d.sectionSweep[1])] : null, mark });
+    }
 
     // the measured outline: a guide to trace against, never the passage itself
     if (s.outline.length >= 3) {

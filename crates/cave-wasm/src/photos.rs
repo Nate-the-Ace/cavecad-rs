@@ -196,6 +196,25 @@ pub fn photo_remove(photos: &str, scope: &str) -> String {
     }))
 }
 
+/// Which way the given aims look in the Map, Profile and Cross Section at `station` (JSON `[[heading|null, tilt|null], …]`,
+/// true headings): JSON `[ViewDirection]` (see `cave_photo::view_direction`), with the passage bearing at the station.
+#[wasm_bindgen]
+pub fn photo_view_directions(station: &str, aims: &str) -> String {
+    let aims: Vec<(Option<f64>, Option<f64>)> = serde_json::from_str(aims).unwrap_or_default();
+    DOC.with(|d| {
+        let slot = d.borrow();
+        let passage = slot
+            .as_ref()
+            .zip(parse_id(station))
+            .and_then(|(doc, s)| cave_photo::passage_bearing(doc, s));
+        let out: Vec<_> = aims
+            .into_iter()
+            .map(|(h, t)| cave_photo::view_direction(h, t, passage))
+            .collect();
+        serde_json::to_string(&out).unwrap_or_else(|_| "[]".into())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -342,6 +361,35 @@ mod tests {
                 "photos"
             )
             .starts_with("error")
+        );
+    }
+
+    #[test]
+    fn direction_marks_are_never_printed_or_exported() {
+        open_pitfall();
+        let [(a, _), _] = two_stations();
+        let sheet = crate::sheets::sheet_new("check", "ANSI B -- 17 x 11", false, 0.0, 0.0, 0.0);
+        assert!(!sheet.starts_with("error"), "{sheet}");
+        let layers = |dxf: &str| dxf.matches("\nLAYER\n").count();
+        let (sheet_before, layers_before) = (
+            crate::sheets::sheet_render(&sheet),
+            layers(&crate::save_dxf(true)),
+        );
+        let r = photo_add(&json!({"ext": "jpg", "sha": sha(), "size": 5, "station": a, "heading": 231.0, "tilt": 12.0}).to_string(), "photos");
+        assert!(!r.starts_with("error"), "{r}");
+        let dirs: Vec<Value> =
+            serde_json::from_str(&photo_view_directions(&a, "[[231.0, 12.0]]")).unwrap();
+        assert_eq!(dirs[0]["map"], 231.0, "the screen gets a direction");
+        assert_eq!(
+            crate::sheets::sheet_render(&sheet),
+            sheet_before,
+            "a sheet (print, PDF) draws no direction"
+        );
+        let dxf = crate::save_dxf(true);
+        assert_eq!(layers(&dxf), layers_before, "the DXF gains no layer");
+        assert!(
+            !dxf.contains("photo-direction"),
+            "no direction entities in the DXF"
         );
     }
 

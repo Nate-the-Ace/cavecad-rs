@@ -90,5 +90,13 @@ const seg = aimSegment([100, 100], [103, 96], PHOTO_AIM_PX);
 ok(!!seg && seg[0] === 100 && seg[1] === 100 && Math.abs(seg[2] - 124) < 1e-9 && Math.abs(seg[3] - 68) < 1e-9, `the direction line runs ${PHOTO_AIM_PX} px along the projected bearing`);
 ok(aimSegment([100, 100], [100, 100], PHOTO_AIM_PX) === null, 'a bearing pointing at the viewer draws nothing');
 
+import { clipElsewhere, lensHalfWidths, setLensFromFov } from '../src/lib/photo-files.ts';
+const lensMem = new Map<string, string>();
+const lensStore = { getItem: (k: string) => lensMem.get(k) ?? null, setItem: (k: string, v: string) => void lensMem.set(k, v), removeItem: (k: string) => void lensMem.delete(k) };
+ok(JSON.stringify(lensHalfWidths(lensStore)) === '{"h":32,"v":24}' && JSON.stringify(lensHalfWidths(null)) === '{"h":32,"v":24}', 'the lens: 32° by 24° half-widths unless the device says');
+setLensFromFov(lensStore, 70);
+ok(JSON.stringify(lensHalfWidths(lensStore)) === '{"h":35,"v":28}', `a reported 70° field of view: 35° wide, 28° tall (got ${JSON.stringify(lensHalfWidths(lensStore))})`);
+ok(clipElsewhere(`images/${ID}.mov`) === '', 'the freed-clip hook is empty until the sync plan points it at freedClipLabel');
+
 if (bad) process.exit(1);
 console.log('photos ok');

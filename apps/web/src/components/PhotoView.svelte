@@ -10,7 +10,7 @@
   import { cave, changed } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
   import { photos } from '../lib/photos.svelte';
-  import { facingShort, isClip, photoBy, photoDate, photoFileName, shortPhotoPath } from '../lib/photo-files';
+  import { clipElsewhere, facingShort, isClip, photoBy, photoDate, photoFileName, shortPhotoPath } from '../lib/photo-files';
   import { isDesktop } from '../lib/desktop';
   import { deliverFile } from '../lib/deliver-file';
   import { burnDirection } from '../lib/clip-burn';
@@ -115,7 +115,9 @@
       <span>{Math.min(at, list.length - 1) + 1} of {list.length}</span>
     </header>
     <div class="pic">
-      {#if photos.urls[p.id] && photos.status[p.id] !== 'missing' && p.seconds !== null && isClip(p.path)}
+      {#if clipNow && clipElsewhere(p.path)}
+        <div class="miss">{clipElsewhere(p.path)}</div>
+      {:else if photos.urls[p.id] && photos.status[p.id] !== 'missing' && p.seconds !== null && isClip(p.path)}
         <!-- a clip plays full screen with its sound; swipe on the caption area to move on -->
         <!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording -->
         <div class="vwrap">
