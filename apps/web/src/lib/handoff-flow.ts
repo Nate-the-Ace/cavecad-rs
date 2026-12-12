@@ -12,7 +12,7 @@ import { unpack, type Bundle } from './cavefile';
 import { isCaveFile } from './cavedb';
 import { unzip } from './unzip';
 import { zip } from './zip';
-import { deliverFile, downloadFile, isIOS } from './deliver-file';
+import { deliverFile, downloadFile, isMobile } from './deliver-file';
 import { baseName, isDesktop, offerDeleteSyncFileNative, pickSyncFileNative, readAudioNative, readPhotoNative, readSyncFileNative, saveAsNative, typeOf, writePackageNative } from './desktop';
 import { currentHome, homeAudioPath, homeImagesPath } from './cavefolder.svelte';
 import { idbPages } from './local-pages-idb';
@@ -160,7 +160,7 @@ export async function buildSyncFile(): Promise<{ name: string; bytes: Uint8Array
 /** Hands the sync file over: the share sheet on a phone or iPad, the Save dialog in the desktop app, else the browser's own. Null when cancelled. */
 async function deliverSyncFile(name: string, data: Uint8Array): Promise<'Shared' | 'Saved' | 'Downloaded' | null> {
   const type = 'application/zip';
-  if (phone.on || isIOS()) {
+  if (phone.on || isMobile()) {
     const how = await deliverFile(name, data, type);
     return how === null ? null : how === 'shared' ? 'Shared' : 'Downloaded';
   }
@@ -393,7 +393,8 @@ function pickInBrowser(): Promise<{ name: string; bytes: Uint8Array } | null> {
  * Keep); on the phone the line says where the file can be deleted. Null when the person cancelled.
  */
 export async function syncFromFile(): Promise<SyncResult | null> {
-  const native = isDesktop() && !isIOS();
+  // the app's own open dialog only on a real desktop: on a phone or tablet (iOS and Android) the page's file picker
+  const native = isDesktop() && !isMobile();
   let picked: { name: string; bytes: Uint8Array } | null;
   try {
     if (native) {
