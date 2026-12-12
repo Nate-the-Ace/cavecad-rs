@@ -143,7 +143,7 @@
             <span class="path" title={where}><bdi>{where}</bdi></span>
             <button onclick={choose} disabled={busy}>Choose…</button>
           </div>
-          <span class="small">A folder named after the cave, with scans, survey, images, lidar, surface, documents, trips, exports and backup inside. The cave file goes in it.</span>
+          <span class="small">A folder named after the cave, with scans, survey, images, audio, surface, documents, trips, exports and backup inside. The cave file goes in it.</span>
           {#if browser}<span class="small">The browser can't use Documents itself: choose a folder inside it, such as Documents/Caves, or make one there with New Folder. A folder you make with the cave's name is used as the cave's folder.</span>{/if}
         </div>
       {:else}

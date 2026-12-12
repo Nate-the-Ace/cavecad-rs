@@ -245,7 +245,7 @@ pub fn write_photo(root: &Path, rel: &str, bytes: &[u8]) -> io::Result<String> {
     write_checked(root, rel, bytes, photo_file, "photo")
 }
 
-/// A LiDAR shot from CaveCAD Capture: a `.cvcap` file.
+/// A LiDAR shot from CaveCAD Capture (retired 2026-12-12): a `.cvcap` file, still written when a cave carries one.
 fn lidar_file(name: &str) -> bool {
     Path::new(name)
         .extension()

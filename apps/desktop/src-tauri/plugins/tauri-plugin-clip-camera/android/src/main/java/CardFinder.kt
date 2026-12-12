@@ -1,7 +1,7 @@
-// Capture's station cards on Android (estimated): the AprilTag detector through the NDK (apriltag_jni.c), each exact
+// The station cards on Android (estimated): the AprilTag detector through the NDK (apriltag_jni.c), each exact
 // read with a decision margin of 50 or more accepted as CURRENT, FORWARD or REAR. A card's distance comes from its
-// printed glyph (GLYPH_SIDE_M, as Capture's StationCard.glyphSide) and the camera's focal length; its place in ARCore's
-// world from the camera's pose. Sightings are summarised as cave_capture's CardSeen (median point, spread), and a card
+// printed glyph (GLYPH_SIDE_M, as StationCards' StationCard.glyphSide) and the camera's focal length; its place in ARCore's
+// world from the camera's pose. Sightings are summarised as cave-depth's CardSeen (median point, spread), and a card
 // is accepted once STEADY_SECONDS of good sightings have gone by (as StationCards' CardSteady).
 package app.cavecad.clipcamera
 
@@ -21,9 +21,9 @@ object CardFinder {
     const val FORWARD = 12
     const val REAR = 26
     val WORDS = mapOf(CURRENT to "CURRENT", FORWARD to "FORWARD", REAR to "REAR")
-    /** The printed glyph's black square, edge to edge, metres (Capture's StationCard.glyphSide). */
+    /** The printed glyph's black square, edge to edge, metres (StationCards' StationCard.glyphSide). */
     const val GLYPH_SIDE_M = 0.0762
-    /** A read below this decision margin is not a card (Capture's StationCard.minMargin). */
+    /** A read below this decision margin is not a card (StationCards' StationCard.minMargin). */
     const val MIN_MARGIN = 50.0
     /** Seconds of good sightings that accept a card (StationCards' CardSteady.seconds). */
     const val STEADY_SECONDS = 0.5
@@ -73,7 +73,7 @@ object CardFinder {
 
         private fun median(v: List<Double>): Double = v.sorted()[v.size / 2]
 
-        /** The header's `cards`: cave_capture CardSeen JSON (median point, spread), accepted cards only. */
+        /** The header's `cards`: cave-depth CardSeen JSON (median point, spread), accepted cards only. */
         fun cardsJson(): String = seen.filterKeys { accepted.containsKey(it) }.entries.sortedBy { it.key }.joinToString(",", "[", "]") { (id, list) ->
             val m = DoubleArray(3) { k -> median(list.map { it.second[k] }) }
             val spread = list.maxOf { Math.sqrt((0 until 3).sumOf { k -> (it.second[k] - m[k]) * (it.second[k] - m[k]) }) }

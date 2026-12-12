@@ -1,5 +1,7 @@
 # Capture field test: Sullivan Cave, 2026-11-21
 
+> Retired 2026-12-12: CaveCAD Capture removed; see `docs/superpowers/specs/2026-12-12-clip-lidar-design.md`.
+
 ## Before you lose signal
 - Phone charged; gimbal charged; a light that can sit on or beside the rig (LiDAR needs light to track).
 - The three cards: CURRENT, FORWARD, REAR (plus the laser target if you use it).

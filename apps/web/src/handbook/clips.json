@@ -48,5 +48,10 @@
     "page": "bring-cave-in",
     "title": "Bringing a phone's own Pitfall Cave into yours: what comes in, tie A1 and A2, rename the other names with a prefix, Bring in",
     "script": "774b0ccf4bb05c99"
+  },
+  "walls-from-clips.mp4": {
+    "page": "walls-from-clips",
+    "title": "Walls from clips at A4: right-click the clip's points, the guides in the Map, Profile and Cross Section, Make wall lines, Done",
+    "script": "6f220110f461861d"
   }
 }

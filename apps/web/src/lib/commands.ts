@@ -160,9 +160,26 @@ export const TRIM_OPTIONS: OptionDef[] = [
   },
 ];
 
+/** The command id of Walls from clips (its contextual tab and its function in the catalogue). */
+export const CLIP_WALLS = 'clipWalls';
+
+/**
+ * The options of Walls from clips (spec 2026-12-12-clip-lidar, Decision 2): which views get guides, where the cut is
+ * (metres; the ribbon asks for them with `LengthField`s in the person's units) and whether picks snap to the guides.
+ */
+export const CLIP_WALLS_OPTIONS: OptionDef[] = [
+  { id: 'wallsPlan', label: 'Plan', hint: 'Wall guides on the Map: the clips\' points at the cut height, as the walls either side of the passage.', kind: 'toggle', default: true },
+  { id: 'wallsProfile', label: 'Profile', hint: 'Floor and ceiling guides in the Profile, along the passage through the station.', kind: 'toggle', default: true },
+  { id: 'wallsSection', label: 'Section', hint: 'The passage outline in the Cross Section at the station.', kind: 'toggle', default: true },
+  { id: 'wallsHeight', label: 'Height above station', hint: 'How far above the station the plan cut is taken.', kind: 'range', min: -5, max: 10, step: 0.1, default: 1, show: (v, units) => formatLength(v, units, 2) },
+  { id: 'wallsSlice', label: 'Slice', hint: 'How thick the cut is: the points within half of it above and below the height (and either side of the section plane).', kind: 'range', min: 0.05, max: 3, step: 0.05, default: 0.3, show: (v, units) => formatLength(v, units, 2) },
+  { id: 'wallsSnap', label: 'Snap to guides', hint: 'Points you pick in the Map, Profile and Cross Section snap to the guides.', kind: 'toggle', default: true },
+];
+
 /** The options of a running command (`wall`, `ledge`, ...), or none. */
 export function optionsFor(command: string): OptionDef[] {
   if (!command) return [];
+  if (command === CLIP_WALLS) return CLIP_WALLS_OPTIONS;
   if (command === 'eraser') return ERASER_OPTIONS;
   if (command === 'trim') return TRIM_OPTIONS;
   if (command === 'text' || command === 'callout') return TEXT_OPTIONS;

@@ -477,7 +477,7 @@ public struct CardTrack: Sendable {
     }
 }
 
-/// What the header records for one card (`cave_capture::CardSeen`).
+/// What a depth clip records for one card (`CardSeen` in the engine).
 public struct CardSeenRecord: Equatable, Sendable {
     public let id: Int, word: String
     public let point: [Double]

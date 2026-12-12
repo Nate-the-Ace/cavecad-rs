@@ -25,11 +25,11 @@
   import { photos } from '../lib/photos.svelte';
   import { lens, shownDirections } from '../lib/photo-directions.svelte';
   import { playingCloud, restingClouds } from '../lib/clip-clouds.svelte';
+  import { clipsAt, currentOptions, guideSets, openClipWalls } from '../lib/clip-walls.svelte';
+  import type { MenuEntry } from '../lib/context-menu.svelte';
   import { snapEase, zoomKeep } from '../lib/depth-view';
   import { snap, clearPick, cycle, escapePick, pickBuiltUp, toggleSnap } from '../lib/snap.svelte';
   import SnapButton from './SnapButton.svelte';
-  import { captureRooms, captureShots, captureWalls, linkCaptureShots } from '../lib/capture-shots.svelte';
-  import { roomAt } from '../lib/capture-pure';
   import type { PickKind } from '../lib/cave.svelte';
   import { gatherSelected, cave, changed, filter, haloFade, haloReach, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, addPick, dropPick, setShowSections, setShown, wireFilter, toolStyle } from '../lib/cave.svelte';
   import { tolerancePx } from '../lib/commands';
@@ -489,6 +489,31 @@
       view.setClipClouds(on ? restingClouds(keep).flatMap((c) => { const at = shownAt(c.station, c.origin); return [{ id: c.id, at, points: c.points, colours: c.colours, faint: c.faint }]; }) : []);
     });
   });
+  // Walls from clips: the plan guides at the cut height over each station as the view shows it (the engine cuts them in
+  // the adjusted positions, so they move with the station when the view shows it unadjusted). The open station's, and
+  // those kept while the Clip depth points layer is on. Derived, never stored.
+  $effect(() => {
+    void scene;
+    const ready = loaded;
+    const sets = ready ? guideSets() : []; // reads the options, the clips, the layer and the cave: a change redraws
+    const height = currentOptions().height;
+    untrack(() => {
+      if (!view || !ready) return;
+      view.setClipGuides(
+        sets.flatMap((g) => {
+          const clip = clipsAt(g.station).find((id) => photos.place[id]?.origin);
+          const own = clip ? photos.place[clip]!.origin! : null;
+          if (!own || !g.plan.length) return [];
+          const at = shownAt(g.station, own);
+          const [dx, dy] = [at[0] - own[0], at[1] - own[1]];
+          return [{ lines: g.plan.map((l) => ({ points: l.points.map(([x, y]) => [x + dx, y + dy] as [number, number]), closed: l.closed })), z: at[2] + height, snap: g.snap }];
+        }),
+      );
+    });
+  });
+  /** "Walls from clips at A4…", where the station has clips with depth (none otherwise). */
+  const wallsItems = (station: string, label: string): MenuEntry[] => (clipsAt(station).length ? ['separator', { label: `Walls from clips at ${label}…`, run: () => void openClipWalls(station, label) }] : []);
+
   // the selected clip's phone path at rest (Map and 3D; the playing clip draws its own as it goes)
   $effect(() => {
     const sel = photos.selected;
@@ -690,40 +715,6 @@
     passageNotes.report(buffers);
   }
 
-  // LiDAR rooms from CaveCAD Capture on this phone: each sits on its station as the view shows it (Adjusted or not).
-  $effect(() => {
-    const list = captureRooms.layers;
-    const sc = scene;
-    const on = option('captureRooms', true);
-    if (!viewReady || !view) return;
-    const shown = new Map((sc?.stations ?? []).map((s) => [s.id, s.at] as [string, [number, number, number]]));
-    const rooms = list.flatMap((l) => {
-      const at = roomAt(l, shown);
-      return at ? [{ key: l.key, at, points: l.points, color: l.color }] : [];
-    });
-    untrack(() => {
-      view?.setCaptureRooms(rooms);
-      view?.setShowCaptureRooms(on);
-    });
-  });
-
-  // Their LiDAR plan walls, cut at each room's station height, follow the station the same way.
-  $effect(() => {
-    const list = captureWalls.layers;
-    const sc = scene;
-    const on = option('captureWalls', true);
-    if (!viewReady || !view) return;
-    const shown = new Map((sc?.stations ?? []).map((s) => [s.id, s.at] as [string, [number, number, number]]));
-    const walls = list.flatMap((l) => {
-      const at = roomAt(l, shown);
-      return at ? [{ key: l.key, at, lines: l.lines, color: l.color }] : [];
-    });
-    untrack(() => {
-      view?.setCaptureWalls(walls);
-      view?.setShowCaptureWalls(on);
-    });
-  });
-
   // Every edit (a notebook reading, a station, an undo) redraws the survey, without re-framing it.
   let rereadFrame = 0;
   $effect(() => {
@@ -826,7 +817,12 @@
       } else setPick('station', id);
       phone.objectSettings = true; // the phone has no right click: a long press shows the object's settings again
     };
-    v.onStationMenu = (x, y, id, label) => openContextMenu(x, y, stationItems(id, label));
+    v.onStationMenu = (x, y, id, label) => openContextMenu(x, y, [...stationItems(id, label), ...wallsItems(id, label)]);
+    v.onClipMenu = (x, y, id) => {
+      const station = photos.place[id]?.station ?? photos.list.find((p) => p.id === id)?.station ?? '';
+      const label = photos.list.find((p) => p.id === id)?.station_label ?? '';
+      if (station) openContextMenu(x, y, [{ heading: `Clip at ${label}` }, ...wallsItems(station, label).slice(1)]);
+    };
     v.onViewMenu = (x, y) => openContextMenu(x, y, viewItems('map', () => v.fit()));
     v.onEditText = (id, text, kind, x, y, size, angle) => openTextEdit(id, text, x, y, size, kind === 'text' ? 'Type the text' : kind === 'callout' ? 'Type the note' : 'Label', angle);
     v.copyLines = (cursor) => copyGhost('map', cursor)?.lines ?? null;
@@ -988,7 +984,7 @@
               {#if t.key === 'station'}
                 <label title="The camera marks beside stations that have photos (the photos stay; only the marks hide)"><input type="checkbox" checked={option('showPhotos', true)} onchange={(e) => setOption('showPhotos', e.currentTarget.checked)} /> Photos</label>
                 <label title="The microphone marks beside stations that have voice notes (the notes stay; only the marks hide)"><input type="checkbox" checked={option('showNotes', true)} onchange={(e) => setOption('showNotes', e.currentTarget.checked)} /> Notes</label>
-                <label title="The depth points of station clips placed by their cards: in 3D, and as dots in the Profile and Cross Section (screen only)"><input type="checkbox" checked={option('showClipPoints', true)} onchange={(e) => setOption('showClipPoints', e.currentTarget.checked)} /> Clip depth points</label>
+                <label title="The depth points of station clips: in 3D, and as dots in the Profile and Cross Section (screen only). Clips placed by the compass alone are paler."><input type="checkbox" checked={option('showClipPoints', true)} onchange={(e) => setOption('showClipPoints', e.currentTarget.checked)} /> Clip depth points</label>
               {/if}
             {/each}
           {/if}
@@ -997,18 +993,6 @@
             <label title="The aerial photo under the cave, at half strength"><input type="checkbox" checked={option('surfacePhoto', true)} onchange={(e) => setOption('surfacePhoto', e.currentTarget.checked)} /> Photo</label>
             <label title="Contour lines of the ground; the thicker ones are labelled with their height"><input type="checkbox" checked={option('surfaceContours', true)} onchange={(e) => setOption('surfaceContours', e.currentTarget.checked)} /> Contours</label>
             <label title="The ground as a see-through surface, best seen from the side"><input type="checkbox" checked={option('surfaceTerrain', false)} onchange={(e) => setOption('surfaceTerrain', e.currentTarget.checked)} /> Terrain</label>
-          {/if}
-          {#if captureShots.available}
-            {@const n = captureShots.rows}
-            <h4>LiDAR rooms</h4>
-            {#if captureShots.linked}
-              <label title="The rooms scanned with CaveCAD Capture on this phone, each on its station"><input type="checkbox" checked={option('captureRooms', true)} onchange={(e) => setOption('captureRooms', e.currentTarget.checked)} /> Rooms</label>
-              <label title="Each room's walls, cut level at its station's height, drawn solid in the room's colour"><input type="checkbox" checked={option('captureWalls', true)} onchange={(e) => setOption('captureWalls', e.currentTarget.checked)} /> LiDAR walls</label>
-              <p class="note">{n.filter((r) => r.status === 'placed').length} placed · {n.filter((r) => r.status === 'waiting').length} waiting for station · {n.filter((r) => r.status === 'gone').length} station gone</p>
-            {/if}
-            {#if captureShots.problem}<p class="note warn">{captureShots.problem}</p>{/if}
-            <button title="Pick CaveCAD Capture's folder in Files (On My iPhone › Capture) so its rooms show here" onclick={() => void linkCaptureShots()}>{captureShots.linked ? 'Link again…' : 'Link Capture shots…'}</button>
-            <p class="note">Read from CaveCAD Capture on this phone. Nothing is uploaded or saved into the cave.</p>
           {/if}
           {#if drawnListed.length > 0}<h4>Types</h4>{/if}
           {#each drawnListed as t}
@@ -1099,6 +1083,4 @@
   .showlist { display: flex; flex-direction: column; gap: 4px; max-height: 55vh; overflow: auto; }
   .pop h4 { margin: 4px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
   .pop label { color: var(--text); }
-  .pop .note { margin: 0; font-size: 11px; color: var(--muted); max-width: 220px; }
-  .pop .note.warn { color: var(--warn, #c60); }
 </style>

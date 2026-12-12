@@ -1,5 +1,7 @@
 # CaveCAD Capture, Phase 1 (app shell + one handheld shot) Implementation Plan
 
+> Retired 2026-12-12: CaveCAD Capture removed; see `docs/superpowers/specs/2026-12-12-clip-lidar-design.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers-extended-cc:subagent-driven-development (recommended) or superpowers-extended-cc:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A separate iPhone app, CaveCAD Capture, that signs in with the CaveCAD account, downloads a cave, lets the person pick a station and tap the forward station, records one handheld LiDAR shot, saves it as a versioned capture bundle on the phone, and shows it placed in survey coordinates.

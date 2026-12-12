@@ -5,7 +5,6 @@
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(AppIdentifierPrefix)app.cavecad.desktop</string>
-		<string>$(AppIdentifierPrefix)app.cavecad.shared</string>
 	</array>
 </dict>
 </plist>

@@ -24,6 +24,7 @@ pub enum Kind {
     /// A scanned page the team keeps track of (which pages have been dealt with). Its id comes from
     /// its path, so two people marking the same page write to the same entity and agree.
     Scan,
+    /// Retired (CaveCAD Capture removed 2026-12-12): kept so older caves read and carry it.
     /// One LiDAR shot from CaveCAD Capture (a `.cvcap` file in the package's `lidar/` folder), attached to a station. Like a scan
     /// page it is an entry that references a file: nothing of the shot's data is in the cave file. Its id comes from the shot's
     /// own id, so every device that attaches the same shot writes to the same object.
@@ -306,25 +307,35 @@ pub enum Field {
     ScanNote,
     /// The page has been dealt with (typed up, traced). Unmarked means it still needs attention.
     ScanComplete,
+    /// Retired (CaveCAD Capture removed 2026-12-12): kept so older caves read and carry it.
     /// The shot's own id, from the Capture file's header (what makes the same shot the same object everywhere).
     LidarShotId,
+    /// Retired (CaveCAD Capture removed 2026-12-12): kept so older caves read and carry it.
     /// Where the file is in the package, relative to it: `lidar/<shot id>.cvcap`.
     LidarPath,
+    /// Retired (CaveCAD Capture removed 2026-12-12): kept so older caves read and carry it.
     /// SHA-256 (lowercase hex) of the file: its content identity; a new file for the same shot (it was placed on a station in Capture) is a new value.
     LidarSha,
+    /// Retired (CaveCAD Capture removed 2026-12-12): kept so older caves read and carry it.
     /// The file's size in bytes when it was attached.
     LidarSize,
+    /// Retired (CaveCAD Capture removed 2026-12-12): kept so older caves read and carry it.
     /// The station the shot is attached to; empty while it waits for one. Stations are named by id, so renaming a station keeps
     /// its shots.
     LidarStation,
+    /// Retired (CaveCAD Capture removed 2026-12-12): kept so older caves read and carry it.
     /// The station id the Capture file's header named (kept as written, to tell a newly placed shot from one a person moved).
     LidarHeaderStation,
+    /// Retired (CaveCAD Capture removed 2026-12-12): kept so older caves read and carry it.
     /// The station label the Capture file's header wrote (display, and the fallback for matching).
     LidarStationLabel,
+    /// Retired (CaveCAD Capture removed 2026-12-12): kept so older caves read and carry it.
     /// When the shot was taken, milliseconds since 1970 (display only).
     LidarCapturedAt,
+    /// Retired (CaveCAD Capture removed 2026-12-12): kept so older caves read and carry it.
     /// The device that took it (display only).
     LidarDevice,
+    /// Retired (CaveCAD Capture removed 2026-12-12): kept so older caves read and carry it.
     /// How the shot sits at its station: `x`, `y`, `z` (metres), `rotation` (degrees), `scale`, as text numbers; whatever else
     /// the shot needs to be placed. Empty means as Capture placed it.
     LidarPose,

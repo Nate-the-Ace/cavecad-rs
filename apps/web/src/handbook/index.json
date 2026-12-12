@@ -25,6 +25,11 @@
     "title": "Bring one cave into another"
   },
   {
+    "id": "walls-from-clips",
+    "group": "Tasks",
+    "title": "Walls from station clips"
+  },
+  {
     "id": "options",
     "group": "Tasks",
     "title": "Options and the View tab"

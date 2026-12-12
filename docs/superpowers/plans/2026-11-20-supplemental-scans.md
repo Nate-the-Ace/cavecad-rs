@@ -1,5 +1,7 @@
 # Supplemental Scans Implementation Plan
 
+> Retired 2026-12-12: CaveCAD Capture removed; see `docs/superpowers/specs/2026-12-12-clip-lidar-design.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers-extended-cc:subagent-driven-development (recommended) or superpowers-extended-cc:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Scan more at a station on the same visit: the earlier scan shows as a grey low-poly ghost with red hole edges, the new pass is added into the station's one shot file, lined up by kept ARKit tracking or, after a restart, by the station cards; card work backs off once cards settle.

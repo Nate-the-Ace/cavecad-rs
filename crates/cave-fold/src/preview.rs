@@ -407,11 +407,27 @@ pub(crate) fn label_only(theirs: &Document, current: &Document) -> Vec<Waiting> 
         })
         .collect();
     if !shots.is_empty() {
-        let r = cave_lidar::Resolver::new(theirs);
+        // old CaveCAD Capture shots (retired, carried): a chosen station in the cave, else the first station in survey
+        // order whose label matches the typed one (case and spaces ignored), as Capture resolved them
+        let order = survey_order(theirs);
+        let station_of = |shot: Id| -> Option<Id> {
+            let e = theirs.entity(shot)?;
+            if let Some(chosen) = e.reference(Field::LidarStation) {
+                return order.iter().any(|(s, _)| *s == chosen).then_some(chosen);
+            }
+            let want = label_key(&e.text(Field::LidarStationLabel));
+            if want.is_empty() {
+                return None;
+            }
+            order
+                .iter()
+                .find(|(_, l)| label_key(l) == want)
+                .map(|(s, _)| *s)
+        };
         out.extend(shots.into_iter().map(|(entity, label)| Waiting {
             entity,
             kind: Kind::LidarShot,
-            station: r.station_of(entity),
+            station: station_of(entity),
             label,
         }));
     }
@@ -562,7 +578,11 @@ pub fn preview(yours: &Document, theirs: &Document, ties: &[Tie], prefix: Option
             });
         }
     }
-    for w in label_only(theirs, theirs) {
+    // old CaveCAD Capture shots (retired, carried) are never shown: rebound silently by `bring_in_actions`
+    for w in label_only(theirs, theirs)
+        .into_iter()
+        .filter(|w| w.kind != Kind::LidarShot)
+    {
         clashes.push(Clash::LabelOnly {
             entity: w.entity,
             label: w.label,

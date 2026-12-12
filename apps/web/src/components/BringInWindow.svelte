@@ -238,7 +238,7 @@
           {/each}
           {#if labelOnly.count}
             <div class="clash">
-              <div class="ct">{labelOnly.count === 1 ? '1 photo, clip, voice note or LiDAR shot was' : `${labelOnly.count} photos, clips, voice notes or LiDAR shots were`} tied only by a typed name</div>
+              <div class="ct">{labelOnly.count === 1 ? '1 photo, clip or voice note was' : `${labelOnly.count} photos, clips or voice notes were`} tied only by a typed name</div>
               <div class="cd">
                 {#if labelOnly.at.length}They are tied to their station now ({listAnd(labelOnly.at.map(([a]) => a))}{#if labelOnly.at.some(([a, b]) => a !== b)}, which become {listAnd(labelOnly.at.map(([, b]) => b))}{/if}), so they stay where {win.theirs.from || 'the surveyor'} put them.{/if}
                 {#if labelOnly.waiting}{' '}{labelOnly.waiting === 1 ? 'One names' : `${labelOnly.waiting} name`} a station theirs does not have yet: {labelOnly.waiting === 1 ? 'it keeps' : 'they keep'} waiting for it.{/if}

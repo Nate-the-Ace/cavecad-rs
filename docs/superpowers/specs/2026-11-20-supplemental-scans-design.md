@@ -1,5 +1,7 @@
 # CaveCAD Capture: supplemental scans
 
+> Retired 2026-12-12: CaveCAD Capture removed; see `docs/superpowers/specs/2026-12-12-clip-lidar-design.md`.
+
 Status: design approved by Nathan, 2026-11-20. Extends `2026-11-17-lidar-room-capture-design.md`
 (section "Station cards" and build step 4). Branch `lidar-capture`, app `apps/capture-ios`, core
 `crates/cave-capture`.

@@ -88,8 +88,7 @@ const SCAN_PREFIX = '/scans/';
 /**
  * What a store key holds, by its shape: `images/<photo id>.<ext>` is a station photo (crates/cave-photo),
  * `images/<photo id>.track.json` a clip's direction track (lib/clip-track.ts), `images/<photo id>.depth` a clip's
- * depth (crates/cave-depth), `lidar/<shot id>.cvcap` a LiDAR shot
- * (crates/cave-lidar), `audio/<note id>.<ext>` a voice note (crates/cave-voice), anything else a scan page (kept at its
+ * depth (crates/cave-depth), `lidar/<shot id>.cvcap` an old CaveCAD Capture shot, carried, `audio/<note id>.<ext>` a voice note (crates/cave-voice), anything else a scan page (kept at its
  * path inside `scans/`).
  */
 export function storeKind(key: string): 'photo' | 'lidar' | 'track' | 'depth' | 'audio' | 'scan' {

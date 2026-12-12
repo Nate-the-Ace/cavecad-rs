@@ -192,7 +192,7 @@ ok('error' in readPackage([{ name: 'a/b.png', data: enc.encode('x') }]), 'no cav
 
 // ---- words and the result line -------------------------------------------------------------------------------
 ok(joinAnd([]) === '' && joinAnd(['a']) === 'a' && joinAnd(['a', 'b']) === 'a and b' && joinAnd(['a', 'b', 'c']) === 'a, b and c', 'lists in words');
-same(fileWords([`images/${PID}.jpg`, NOTE, NOTE2, 'scans/x.png', 'scans/y.png', SHOT]), ['1 photo', '2 voice notes', '2 scan pages', '1 LiDAR shot'], 'files counted by kind');
+same(fileWords([`images/${PID}.jpg`, NOTE, NOTE2, 'scans/x.png', 'scans/y.png', SHOT]), ['1 photo', '2 voice notes', '2 scan pages'], 'files counted by kind; old Capture shots are carried silently');
 same(fileWords([CLIP, TRACK, DEPTH]), ['1 clip'], "a clip's track and depth files are part of the clip, not counted apart");
 const none = { changes: 0, written: [] as string[], from: '', newCave: '', missing: [] as string[], unproven: [] as string[], conflicting: [] as string[], notKept: [] as string[], notKeptWhy: '', note: '', issues: [] as CaveIssue[], tail: '' };
 ok(resultLine({ ...none, changes: 4, written: [`images/${PID}.jpg`, NOTE, NOTE2], from: "Ana's iPhone" }) === "Synced: 4 new changes, 1 photo and 2 voice notes from Ana's iPhone", 'voice notes are counted');
@@ -200,7 +200,7 @@ ok(resultLine({ ...none, written: [`images/${PID}.jpg`, `images/${PID2}.jpg`, CL
 const three = [`images/${PID}.jpg`, `images/${PID2}.jpg`, `images/${PID3}.jpg`];
 ok(resultLine({ ...none, changes: 42, written: three, from: "Nathan's iPhone" }) === "Synced: 42 new changes and 3 photos from Nathan's iPhone", 'the line after a sync');
 ok(resultLine(none) === 'Already in sync', 'nothing new');
-ok(resultLine({ ...none, changes: 1, written: ['scans/p.png', SHOT] }) === 'Synced: 1 new change, 1 scan page and 1 LiDAR shot', 'singular words, no device');
+ok(resultLine({ ...none, changes: 1, written: ['scans/p.png', SHOT] }) === 'Synced: 1 new change and 1 scan page', 'singular words, no device; an old Capture shot is not named');
 ok(resultLine({ ...none, newCave: 'Fingerprint Cave', written: three, from: "Nathan's iPhone" }) === "Added Fingerprint Cave to your caves with 3 photos from Nathan's iPhone", 'a cave new to this device');
 ok(resultLine({ ...none, tail: 'You can delete the sync file in Files.' }) === 'Already in sync. You can delete the sync file in Files.', 'the phone says where the sync file can be deleted');
 ok(

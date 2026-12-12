@@ -88,7 +88,7 @@ extension DepthGrid {
 /// Finds the station cards (AprilTag tag16h5) in camera frames, on its own serial queue. The caller keeps at
 /// most one detection in flight; the C detector is only ever touched from that queue.
 public final class CardDetector: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "app.cavecad.capture.cards", qos: .utility)
+    private let queue = DispatchQueue(label: "app.cavecad.cards", qos: .utility)
     private let detector: UnsafeMutablePointer<apriltag_detector_t>
     private let family: UnsafeMutablePointer<apriltag_family_t>
 

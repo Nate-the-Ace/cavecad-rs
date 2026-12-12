@@ -7,7 +7,6 @@ mod ble;
 #[cfg(target_os = "android")]
 mod ble_android;
 mod bridge;
-mod capture;
 mod cavefolder;
 mod clips;
 mod files;
@@ -535,11 +534,8 @@ pub fn run() {
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_capture_link::init())
         .plugin(tauri_plugin_clip_camera::init())
         .plugin(tauri_plugin_speech_local::init())
-        .manage(capture::Shared::default())
-        .manage(capture::Linked::default())
         .manage(update::Pending::default())
         .manage(ble::Ble::default())
         .manage(bridge::Waiting::default())
@@ -583,19 +579,9 @@ pub fn run() {
             clips::clip_recorder_available,
             clips::record_clip,
             clips::take_clip,
-            capture::capture_link_available,
             speech::speech_available,
             speech::speech_progress,
-            speech::speech_transcribe,
-            capture::capture_share_stations,
-            capture::capture_forget_stations,
-            capture::capture_link_state,
-            capture::capture_link,
-            capture::capture_shots,
-            capture::capture_shot_points,
-            capture::capture_plan_walls,
-            capture::capture_profile_walls,
-            capture::capture_section
+            speech::speech_transcribe
         ])
         .build(tauri::generate_context!())
         .expect("the CaveCAD desktop app could not start")

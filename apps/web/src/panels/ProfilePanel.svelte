@@ -21,7 +21,9 @@
   import { closeCycle, type Candidate } from '../lib/cycle.svelte';
   import { photos } from '../lib/photos.svelte';
   import { playingCloud, restingClouds } from '../lib/clip-clouds.svelte';
-  import { profileDots } from '../lib/depth-view';
+  import { guideSets } from '../lib/clip-walls.svelte';
+  import { drawGuides, guideThings } from '../lib/clip-walls';
+  import { cloudOpacity, profileDots } from '../lib/depth-view';
   import { cave, changed, filter, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, setShowSections, haloFade, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
   import { defaultBandOffset, drawHandles, drawStrokes, glyphCurves, hits, leaderEnd, ornamentFor } from '../lib/section-glyph';
   import { LineEditor, endpointNear, endsOnItsStart, joinFit } from '../lib/line-editor';
@@ -46,8 +48,6 @@ import { planFrame } from '../lib/snap-types';
   import { cleanScan, cleaned, givePoint, have, placedOutline, scanImage, scans, scansUnder, waitingForPoint } from '../lib/scans.svelte';
   import { piecePath, scanRefId } from '../lib/scan-ref';
   import { drawScanOutline } from '../lib/scan-draw';
-  import { captureShots, profileWalls } from '../lib/capture-shots.svelte';
-  import { cssColor, onBand, tagSpot } from '../lib/capture-pure';
   import { CAPTURE } from '../lib/capture-build';
 
   let wrap: HTMLDivElement;
@@ -117,7 +117,7 @@ import { planFrame } from '../lib/snap-types';
   // Object snap, the same as on the map: markers, tooltip, guides, the one-pick menu (Shift or Ctrl right click).
   const psnap: PaneSnap = new PaneSnap({
     lines: () => (band?.sketches ?? []).map((k) => ({ id: k.id ?? '', kind: k.kind ?? '', points: k.points as number[][], closed: !!k.closed, text: k.text })),
-    extra: () => (band?.stations ?? []).map((st, i) => ({ id: `station-${i}`, kind: 'station' as const, frame: planFrame(0), geom: { type: 'point' as const, at: [st.s, st.z, 0] as [number, number, number] }, label: st.label ?? '' })),
+    extra: () => [...((band?.stations ?? []).map((st, i) => ({ id: `station-${i}`, kind: 'station' as const, frame: planFrame(0), geom: { type: 'point' as const, at: [st.s, st.z, 0] as [number, number, number] }, label: st.label ?? '' }))), ...guideThings(wallSnap, planFrame(0))],
     tf: () => ({ scale, tx: ox, ty: oy }),
     size: () => ({ w: width, h: height }),
     wants: (): boolean => (!!cave.tool && !isEraseTool(cave.tool)) || (copyOp.on && copyOp.view === 'profile') || (pasteOp.on && pasteOp.view === 'profile') || editor.dragging || !!cave.arrowOp.op,
@@ -216,35 +216,6 @@ import { planFrame } from '../lib/snap-types';
     // refresh() both reads and writes panel state; only the three values above may re-trigger it.
     untrack(refresh);
   });
-  // LiDAR profile walls from CaveCAD Capture on this phone: each room on the band cut upright along the band at its
-  // station, then put where the band puts that station, so they follow the band when the survey changes.
-  let lidar: { lines: [number, number][][]; color: number }[] = [];
-  let lidarSeq = 0;
-  function loadLidar() {
-    const seq = ++lidarSeq;
-    const run = cave.run;
-    const axes = captureShots.linked && option('captureProfileWalls', true) && run ? engine.profileAxes(run, cave.adjusted) : null;
-    if (!axes) {
-      lidar = [];
-      schedule();
-      return;
-    }
-    void profileWalls(run, axes).then((walls) => {
-      if (seq !== lidarSeq) return;
-      lidar = walls.map((w) => ({ lines: onBand(w.lines, w.at), color: w.color }));
-      schedule();
-    });
-  }
-  $effect(() => {
-    void cave.version;
-    void cave.adjusted;
-    void cave.run;
-    void captureShots.rows;
-    void captureShots.linked;
-    void option('captureProfileWalls', true);
-    untrack(loadLidar);
-  });
-
   // Frame the band only when the run itself changes, not after every sketch.
   let framed = '';
   $effect(() => {
@@ -296,6 +267,15 @@ import { planFrame } from '../lib/snap-types';
   });
   $effect(() => {
     void clipDots;
+    untrack(schedule);
+  });
+  // wall guides from clips (lib/clip-walls.svelte.ts): the open station's, and those kept while the clip layer is on;
+  // dashed, snapped to; derived, never stored
+  const wallSets = $derived(guideSets());
+  const wallGuides = $derived(wallSets.flatMap((w) => w.profile));
+  const wallSnap = $derived(wallSets.flatMap((w) => (w.snap ? w.profile : [])));
+  $effect(() => {
+    void wallGuides;
     untrack(schedule);
   });
 
@@ -408,18 +388,6 @@ import { planFrame } from '../lib/snap-types';
       g.fillRect(x - 1.5, y - 1.5, 3, 3);
     }
     g.setLineDash([]);
-    // LiDAR walls: solid, in each room's own colour (the colour of its points on the map), with a small tag
-    for (const w of lidar) {
-      const col = cssColor(w.color);
-      for (const line of w.lines) stroke(g, line, null, col, 2.4);
-      const tag = tagSpot(w.lines);
-      if (tag) {
-        const [x, y] = toScreen(tag[0], tag[1]);
-        g.fillStyle = col;
-        g.font = '600 10px system-ui, sans-serif';
-        g.fillText('LiDAR', x + 4, y - 4);
-      }
-    }
     for (const l of band.legs) stroke(g, [[l[0], l[1]], [l[2], l[3]]], null, c.text, 2);
     const look = looks();
     drawStrokes(g, editor.display(), toScreen, look, 1, new Set(selectedIds()), (band?.stations ?? []).map((s) => [s.s, s.z] as [number, number]));
@@ -505,13 +473,14 @@ import { planFrame } from '../lib/snap-types';
     for (const c of clipDots) {
       const st = band?.stations.find((x) => x.label === c.label);
       if (!st) continue;
-      g.fillStyle = c.faint ? 'rgba(232, 89, 12, 0.15)' : 'rgba(232, 89, 12, 0.45)'; // faint until the first card
+      g.fillStyle = `rgba(232, 89, 12, ${cloudOpacity(0.45, c.faint)})`; // faint: placed by the compass, or before the first card
       const d = profileDots(c.points, engine.passageBearing(c.station), st.s, st.z);
       for (let i = 0; i + 1 < d.length; i += 2) {
         const [x, y] = toScreen(d[i], d[i + 1]);
         g.fillRect(x - 1, y - 1, 2, 2);
       }
     }
+    drawGuides(g, wallGuides, toScreen);
     psnap.draw(g);
   }
 
@@ -1063,7 +1032,6 @@ import { planFrame } from '../lib/snap-types';
       {#each runs as r}<option value={r.key}>{r.key} · {r.stations} stations · {formatLength(r.length, cave.units)}{r.tie ? ` · from ${r.tie}` : ''}</option>{/each}
     </select>
     <label class="show" title="Show the cross sections drawn at stations, next to their stations (drag one to place it)"><input type="checkbox" checked={cave.showSections.profile} onchange={(e) => (setShowSections('profile', e.currentTarget.checked), schedule())} /> Sections</label>
-    {#if captureShots.linked}<label class="show" title="The LiDAR rooms on this run, cut upright along the passage at their stations: floor and ceiling, solid in each room's colour"><input type="checkbox" checked={option('captureProfileWalls', true)} onchange={(e) => setOption('captureProfileWalls', e.currentTarget.checked)} /> LiDAR walls</label>{/if}
     <!-- this Profile's own scans switch: the Map and the Cross Section keep theirs -->
     <label class="show" title="Show the scanned profile pages aligned under this Profile (only here; the Map and the Cross Section have their own)"><input type="checkbox" checked={option('showScansProfile', true)} onchange={(e) => setOption('showScansProfile', e.currentTarget.checked)} /> Scans</label>
     <PanelUndo scope="profile" label="in the profile" />

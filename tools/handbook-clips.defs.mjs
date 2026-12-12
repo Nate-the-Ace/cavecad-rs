@@ -448,4 +448,41 @@ export default [
     },
     tail: 1200,
   },
+  // The clip for "Walls from station clips" (record against the dev server: window.__clipWallsDemo, which adds a
+  // synthetic clip with depth at a station, exists in dev builds only, lib/clip-walls-dev.ts).
+  {
+    id: 'walls-from-clips',
+    page: 'walls-from-clips',
+    title: 'Walls from clips at A4: right-click the clip\'s points, the guides in the Map, Profile and Cross Section, Make wall lines, Done',
+    size: [720, 450],
+    layout: { panels: ['map', 'profile', 'section'], side: ['right', 'below'], size: [460, 300] },
+    async setup(s) {
+      // the reminder that a cave is kept only in this browser is not what the clip is about
+      await s.eval("[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Not now')?.click()");
+      const id = await s.eval("window.__clipWallsDemo('A4')");
+      if (!/^[0-9A-Z]{26}$/.test(id)) throw new Error('walls-from-clips: ' + id);
+      const a4 = await s.eval("JSON.stringify(__view.centreOnLabel('A4'))").then(JSON.parse);
+      await s.wheel(a4, -240, 30);
+      // the Profile close on A4, where the passage drops
+      await s.wheel(await s.at('profile', 0.24, 0.6), -240, 12);
+    },
+    async steps(s) {
+      const a4 = await s.eval("JSON.stringify(__view.labelOnScreen('A4'))").then(JSON.parse);
+      // the clip's points round A4 on the Map; right-click them
+      await s.film({ x: a4[0] - 170, y: a4[1] - 110, w: 340, h: 220 }, { pad: 0, lead: 600 });
+      await s.hold(700);
+      await s.rightclick([a4[0] + 3, a4[1] + 3], { hold: 900 });
+      await s.click('Walls from clips at A4', { hold: 500 });
+      // the tab, and the guides in all three views
+      await s.film({ x: 0, y: 0, w: 1280, h: 760 }, { pad: 0, ms: 900 });
+      await s.hold(1500);
+      await s.film(['Plan', 'Done'], { pad: 30, zoom: 1.3, ms: 800 });
+      await s.hold(1200);
+      await s.click('Make wall lines', { hold: 1600 });
+      await s.film({ x: 0, y: 0, w: 1280, h: 760 }, { pad: 0, ms: 900 });
+      await s.hold(1600);
+      await s.click('Done', { hold: 1200 });
+    },
+    tail: 1000,
+  },
 ];

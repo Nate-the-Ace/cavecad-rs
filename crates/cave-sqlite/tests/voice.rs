@@ -23,7 +23,7 @@ fn cave() -> Document {
 #[test]
 fn voice_notes_survive_the_file_and_their_recordings_are_checked_not_stored() {
     let mut doc = cave();
-    let stations: Vec<Id> = cave_lidar::survey_order(&doc)
+    let stations: Vec<Id> = cave_survey::survey_order(&doc)
         .into_iter()
         .map(|s| s.0)
         .collect();

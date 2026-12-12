@@ -124,6 +124,22 @@ export interface ClipPlace {
   why: string;
   origin?: [number, number, number];
   first_card?: number | null;
+  /** Its direction is known: by the cards, a north-aligned frame (iPhone) or the heading measured when it started
+   *  (Android). False with no heading at all (as on a pitch): its points are not placed. */
+  direction?: boolean;
+}
+
+/** How much paler a clip's points are drawn when only the compass places them (or before a playing clip's first card):
+ *  this share of their normal opacity, in the 3D view, Profile and Cross Section alike. */
+export const FAINT_OPACITY = 0.35;
+/** A clip cloud's opacity: `normal`, or `FAINT_OPACITY` of it when faint. */
+export const cloudOpacity = (normal: number, faint: boolean): number => (faint ? normal * FAINT_OPACITY : normal);
+
+/** The short note beside a clip's name: '' when its cards place it, 'no direction measured' when it has no heading
+ *  (no points are placed: no bearing is invented), else 'placed by compass'. */
+export function clipPlaceNote(p: ClipPlace | null | undefined): string {
+  if (!p || p.by_cards) return '';
+  return p.direction === false ? 'no direction measured' : 'placed by compass';
 }
 
 /** The sheet's lines about placement: by cards (with how well they agree), or by the compass and why. */
@@ -139,7 +155,7 @@ export function placeWords(p: ClipPlace, standingLabel: string): { head: string;
   }
   return {
     head: `Placed by compass at ${p.label || standingLabel} (standing station): ${p.why}.`,
-    sub: 'Direction is approximate; depth points are not placed in the survey.',
+    sub: p.direction === false ? 'No direction measured: depth points are not placed in the survey.' : 'Direction is approximate; depth points are placed by the compass (drawn paler).',
     stationNote: '',
     extra: p.dropped,
   };
@@ -191,8 +207,8 @@ export function snapEase(t: number, firstCard: number | null, dur = 0.6): number
   return k * k * (3 - 2 * k);
 }
 
-/** Whether a playing clip's points are drawn faint at `t` seconds: always when the cards do not place it (it then has
- *  no points), and before its first card is accepted when they do (spec Part G: faint until the first card). */
+/** Whether a playing clip's points are drawn faint at `t` seconds: always when the cards do not place it (the compass
+ *  places them, approximately), and before its first card is accepted when they do (faint until the first card). */
 export function playingFaint(t: number, firstCard: number | null, byCards: boolean): boolean {
   return !byCards || (firstCard !== null && t < firstCard);
 }

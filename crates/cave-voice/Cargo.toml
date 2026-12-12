@@ -11,7 +11,7 @@ workspace = true
 cave-doc = { path = "../cave-doc" }
 cave-id = { path = "../cave-id" }
 cave-team = { path = "../cave-team" }
-cave-lidar = { path = "../cave-lidar" }
+cave-survey = { path = "../cave-survey" }
 cave-photo = { path = "../cave-photo" }
 serde = { version = "1", features = ["derive"] }
 

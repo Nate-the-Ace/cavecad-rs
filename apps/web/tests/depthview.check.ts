@@ -53,7 +53,13 @@ const pw = placeWords(byCards, 'A4');
 ok(pw.head === 'Placed by cards: A4 (CURRENT), A5 (FORWARD), A3 (REAR) · cards agree within 3 cm' && pw.sub === 'Direction and depth points follow the survey.', `placed by cards (got ${pw.head})`);
 ok(pw.stationNote === 'from the CURRENT card' && placeWords(byCards, 'A6').stationNote === 'from the CURRENT card, you were at A6', 'the CURRENT card’s station wins, and says so');
 const comp = placeWords({ by_cards: false, station: 'S6', label: 'A6', residual_m: 0, used: [], why: 'no station card seen', dropped: ['FORWARD card is 0.6 m from where A5 should be, so it was not used'] }, 'A6');
-ok(comp.head === 'Placed by compass at A6 (standing station): no station card seen.' && comp.sub === 'Direction is approximate; depth points are not placed in the survey.' && comp.extra.length === 1, `placed by compass (got ${comp.head})`);
+ok(comp.head === 'Placed by compass at A6 (standing station): no station card seen.' && comp.sub === 'Direction is approximate; depth points are placed by the compass (drawn paler).' && comp.extra.length === 1, `placed by compass (got ${comp.head})`);
+const noNorth = placeWords({ by_cards: false, station: 'S6', label: 'A6', residual_m: 0, used: [], why: 'no station card seen', dropped: [], direction: false }, 'A6');
+ok(noNorth.sub === 'No direction measured: depth points are not placed in the survey.', `no heading: nothing placed (got ${noNorth.sub})`);
+import { FAINT_OPACITY, cloudOpacity, clipPlaceNote } from '../src/lib/depth-view.ts';
+ok(FAINT_OPACITY === 0.35 && cloudOpacity(0.85, false) === 0.85 && Math.abs(cloudOpacity(0.85, true) - 0.2975) < 1e-9 && Math.abs(cloudOpacity(0.45, true) - 0.1575) < 1e-9, 'faint clouds: 0.35 of normal, everywhere');
+const pl = (by_cards: boolean, direction?: boolean) => ({ by_cards, station: 'S6', label: 'A6', residual_m: 0, used: [], why: '', dropped: [], direction });
+ok(clipPlaceNote(pl(true, true)) === '' && clipPlaceNote(null) === '' && clipPlaceNote(pl(false, true)) === 'placed by compass' && clipPlaceNote(pl(false)) === 'placed by compass' && clipPlaceNote(pl(false, false)) === 'no direction measured', 'the note beside a clip: cards none, compass "placed by compass", no heading "no direction measured"');
 const cc = cloudColours(new Float32Array([0, 0, 0, 0.5, 1, 1, 1, 8]));
 ok(cc.length === 6 && Math.abs(cc[0] - 253 / 255) < 1e-6 && Math.abs(cc[3] - 68 / 255) < 1e-6, 'points coloured by distance from the camera: near yellow, far purple');
 
@@ -62,7 +68,7 @@ ok(snapEase(0.5, 1.0) === 0 && Math.abs(snapEase(1.3, 1.0) - 0.5) < 1e-9 && snap
 ok(zoomKeep(20) === 0.15 && zoomKeep(80) === 1, 'thinned unless zoomed close');
 import { playingFaint } from '../src/lib/depth-view.ts';
 ok(playingFaint(0.5, 1.0, true) && !playingFaint(1.0, 1.0, true) && !playingFaint(2, 1.0, true), 'a card-placed clip: faint only before its first card');
-ok(playingFaint(2, null, false) && playingFaint(2, 1.0, false), 'a clip the cards do not place: never locked (and it has no points)');
+ok(playingFaint(2, null, false) && playingFaint(2, 1.0, false), 'a clip the cards do not place: always faint (placed by the compass)');
 const pts = new Float32Array([3, 0, -1, 2.5, /* 3 m east, 1 m down */ 0, 2, 0, 1.0 /* 2 m north */]);
 const pd = profileDots(pts, 90, 10, 100);
 ok(Math.abs(pd[0] - 13) < 1e-6 && Math.abs(pd[1] - 99) < 1e-6 && Math.abs(pd[2] - 10) < 1e-6, `along a passage running east (got ${Array.from(pd)})`);

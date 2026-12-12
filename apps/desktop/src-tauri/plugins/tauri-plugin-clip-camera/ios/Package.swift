@@ -14,7 +14,7 @@ let package = Package(
   ],
   dependencies: [
     .package(name: "Tauri", path: "../.tauri/tauri-api"),
-    // Capture's station cards (apps/station-cards): the same detector finds the cards while a depth clip records
+    // The station cards (apps/station-cards): the same detector finds the cards while a depth clip records
     .package(name: "StationCards", path: "../../../../../station-cards"),
   ],
   targets: [

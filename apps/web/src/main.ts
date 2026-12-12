@@ -10,6 +10,9 @@ if (import.meta.env.DEV && 'serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister()));
 }
 
+// Dev builds: `__clipWallsDemo('A4')` adds a synthetic clip with depth for trying Walls from clips (lib/clip-walls-dev.ts).
+if (import.meta.env.DEV) void import('./lib/clip-walls-dev').then((m) => m.installClipWallsDemo());
+
 // Test builds of the desktop app: the page half of the debug bridge, started first so it hears the whole log.
 if (import.meta.env.VITE_UPDATE_CHANNEL === 'dev' && '__TAURI_INTERNALS__' in window) startDebugBridge();
 

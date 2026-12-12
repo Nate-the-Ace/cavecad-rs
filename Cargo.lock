@@ -89,13 +89,9 @@ name = "cave-brush"
 version = "0.2.0"
 
 [[package]]
-name = "cave-capture"
+name = "cave-cloudwalls"
 version = "0.2.0"
 dependencies = [
- "cave-doc",
- "cave-fixture",
- "cave-id",
- "cave-survey",
  "serde",
  "serde_json",
 ]
@@ -104,7 +100,7 @@ dependencies = [
 name = "cave-depth"
 version = "0.2.0"
 dependencies = [
- "cave-capture",
+ "cave-survey",
  "miniz_oxide",
  "serde",
  "serde_json",
@@ -178,7 +174,6 @@ dependencies = [
  "cave-doc",
  "cave-draw",
  "cave-id",
- "cave-lidar",
  "cave-pattern",
  "cave-photo",
  "cave-survey",
@@ -252,18 +247,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cave-lidar"
-version = "0.2.0"
-dependencies = [
- "cave-doc",
- "cave-fixture",
- "cave-id",
- "cave-survey",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "cave-log"
 version = "0.2.0"
 dependencies = [
@@ -327,13 +310,12 @@ dependencies = [
 name = "cave-photo"
 version = "0.2.0"
 dependencies = [
- "cave-capture",
+ "cave-depth",
  "cave-doc",
  "cave-fixture",
  "cave-folder",
  "cave-geom",
  "cave-id",
- "cave-lidar",
  "cave-survey",
  "cave-team",
  "serde",
@@ -468,11 +450,11 @@ dependencies = [
  "cave-doc",
  "cave-fixture",
  "cave-id",
- "cave-lidar",
  "cave-oplog",
  "cave-photo",
  "cave-scene",
  "cave-store",
+ "cave-survey",
  "cave-voice",
  "pollster",
  "proptest",
@@ -554,8 +536,8 @@ dependencies = [
  "cave-fixture",
  "cave-folder",
  "cave-id",
- "cave-lidar",
  "cave-photo",
+ "cave-survey",
  "cave-team",
  "serde",
 ]
@@ -576,7 +558,7 @@ name = "cave-wasm"
 version = "0.2.0"
 dependencies = [
  "cave-brush",
- "cave-capture",
+ "cave-cloudwalls",
  "cave-depth",
  "cave-doc",
  "cave-draw",

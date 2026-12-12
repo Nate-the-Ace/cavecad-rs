@@ -63,6 +63,9 @@
   import { entrancePick, surface } from '../lib/surface.svelte';
   import { aliases } from '../lib/aliases.svelte';
   import { anyFrozen, applyFreeze, thawAll } from '../lib/freeze-apply';
+  import ClipWallsTab from './ClipWallsTab.svelte';
+  import { clipWalls, closeClipWalls, makeWallLines } from '../lib/clip-walls.svelte';
+  import { BrickWall, Magnet } from '@lucide/svelte';
 
   /**
    * The app shows the ribbon as it is. A host that is only a part of the app (the survey harness) can give its own
@@ -91,7 +94,7 @@
 
   const own: Record<string, Group[]> = $derived({
     Home: [
-      { name: 'File', items: [{ label: 'Caves', icon: Library, run: () => (shelf.open = true) }, { label: 'New', icon: FilePlus, run: () => (cave.newDialog = true) }, { label: 'Open', icon: FolderOpen, run: open }, { label: 'Save a copy', icon: Save, title: 'Your cave is kept as you work. This saves a copy of it as a CaveCAD file wherever you choose.', run: saveAs }, { label: 'Sync to phone…', icon: Send, title: 'The whole cave (its file, scans, photos, LiDAR shots and voice notes) as one sync file, to open on a phone with Sync from another device', run: () => run(syncToFile()), disabled: () => !cave.hasCave }, { label: 'Sync from phone…', icon: FolderInput, title: 'A sync file made on a phone (Sync to another device): its changes and files go into the same cave here, or it is added as a new cave', run: () => run(syncFromFile()) }, { label: 'Folder', icon: FolderTree, title: "Give the cave a folder on this computer (or show the one it has)", run: () => run(caveFolder()), pressed: () => folder.label !== '' }] },
+      { name: 'File', items: [{ label: 'Caves', icon: Library, run: () => (shelf.open = true) }, { label: 'New', icon: FilePlus, run: () => (cave.newDialog = true) }, { label: 'Open', icon: FolderOpen, run: open }, { label: 'Save a copy', icon: Save, title: 'Your cave is kept as you work. This saves a copy of it as a CaveCAD file wherever you choose.', run: saveAs }, { label: 'Sync to phone…', icon: Send, title: 'The whole cave (its file, scans, photos, clips and voice notes) as one sync file, to open on a phone with Sync from another device', run: () => run(syncToFile()), disabled: () => !cave.hasCave }, { label: 'Sync from phone…', icon: FolderInput, title: 'A sync file made on a phone (Sync to another device): its changes and files go into the same cave here, or it is added as a new cave', run: () => run(syncFromFile()) }, { label: 'Folder', icon: FolderTree, title: "Give the cave a folder on this computer (or show the one it has)", run: () => run(caveFolder()), pressed: () => folder.label !== '' }] },
       { name: 'Import and export', items: [], custom: ProjectFiles },
       {
         name: 'Surface',
@@ -193,13 +196,14 @@
     return loadSubjects({ stations: of('station'), shots: of('leg', 'splay'), drawn: lineIds, scans: of('scan'), photos: of('photo'), voiceNotes: of('voice'), measures: of('measure') });
   });
   // lines and survey things selected together (a desktop click adds either) share the Selection tab
-  const mode = $derived(cave.tool ? 'command' : selection && !cave.picks.length ? 'selection' : cave.pick.kind || severalPicks ? 'pick' : '');
+  // Walls from clips keeps its tab while it is open, behind a running tool (drawing walls along its guides) and a selection
+  const mode = $derived(cave.tool ? 'command' : selection && !cave.picks.length ? 'selection' : cave.pick.kind || severalPicks ? 'pick' : clipWalls.station ? 'walls' : '');
   // a tool takes over from what is picked
   $effect(() => {
     if (cave.tool) clearPick();
   });
   const contextName = $derived(
-    mode === 'command' ? (toolLabels[cave.tool] ?? symbolDef(cave.tool)?.name ?? fillLabel(cave.tool) ?? cave.tool) : mode === 'pick' ? (severalPicks ? `Selection (${pickCount})` : INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].title) : mode === 'selection' ? (several && !alike ? 'MULTIPLE' : `Edit ${toolLabels[selection!.kind] ?? symbolDef(selection!.kind)?.name ?? fillLabel(selection!.kind) ?? selection!.kind}${several ? ` (${selections.length})` : ''}`) : '',
+    mode === 'command' ? (toolLabels[cave.tool] ?? symbolDef(cave.tool)?.name ?? fillLabel(cave.tool) ?? cave.tool) : mode === 'pick' ? (severalPicks ? `Selection (${pickCount})` : INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].title) : mode === 'selection' ? (several && !alike ? 'MULTIPLE' : `Edit ${toolLabels[selection!.kind] ?? symbolDef(selection!.kind)?.name ?? fillLabel(selection!.kind) ?? selection!.kind}${several ? ` (${selections.length})` : ''}`) : mode === 'walls' ? `Walls from clips at ${clipWalls.label}` : '',
   );
   const commandGroups: Group[] = [
     { name: 'Settings', items: [], custom: ContextOptions },
@@ -223,6 +227,21 @@
       { label: 'Done', icon: Check, run: () => { endCopy(); cave.selected = ''; } },
     ],
   };
+  // Walls from clips (spec 2026-12-12-clip-lidar, Decision 2): which views get guides, the cut, snapping and Make wall lines
+  const wallToggle = (id: string, label: string, icon: Component<any>, title: string): Item => ({ label, icon, title, run: () => setOption(id, !option(id, true)), pressed: () => option(id, true) });
+  const wallsGroups: Group[] = $derived([
+    { name: 'Views', items: [wallToggle('wallsPlan', 'Plan', MapIcon, 'Wall guides on the Map'), wallToggle('wallsProfile', 'Profile', Activity, 'Floor and ceiling guides in the Profile'), wallToggle('wallsSection', 'Section', Scissors, 'The outline in the Cross Section')] },
+    { name: 'Cut', items: [], custom: ClipWallsTab, props: { part: 'cut' } },
+    {
+      name: 'Use',
+      items: [
+        wallToggle('wallsSnap', 'Snap to guides', Magnet, 'Points you pick in the Map, Profile and Cross Section snap to the guides'),
+        { label: 'Make wall lines', icon: BrickWall, title: 'Turn the guides into wall lines you can edit: one undo step in each panel', run: () => void makeWallLines() },
+      ],
+    },
+    ...(clipWalls.message ? [{ name: 'Result', items: [], custom: ClipWallsTab, props: { part: 'result' } }] : []),
+    { name: 'Command', items: [{ label: 'Done', icon: Check, run: closeClipWalls }] },
+  ]);
   // A selection's tab is several groups (what it is, its text format, its leader, its line style), so a narrow window folds one
   // of them, not all of its settings at once.
   const selectionGroups = $derived.by<Group[]>(() => {
@@ -244,7 +263,20 @@
     ...byGroup(sharedProps(pickSubjects)).map((g) => ({ name: g.group, items: [], custom: PicksTab, props: { part: g.group, subjects: pickSubjects } })),
   ] : cave.pick.kind ? INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].groups.map((g) => ({ name: g.name, items: [], custom: INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].component, props: { part: g.part, kind: cave.pick.kind } })) : []);
   let before = firstTab;
+  // Walls from clips' tab comes to the front when it opens (or comes back after a tool), but other tabs can be opened
+  // while it stays open: the Draw tab's Wall tool draws along its guides.
+  let wallsFront = false;
   $effect(() => {
+    if (mode === 'walls') {
+      if (!wallsFront)
+        untrack(() => {
+          if (active !== CONTEXT) before = active;
+          active = CONTEXT;
+        });
+      wallsFront = true;
+      return;
+    }
+    wallsFront = false;
     if (mode) {
       if (active !== CONTEXT) before = active;
       active = CONTEXT;
@@ -252,7 +284,7 @@
       active = before;
     }
   });
-  const shownGroups = $derived(active === CONTEXT ? (mode === 'selection' ? selectionGroups : mode === 'pick' ? pickGroups : commandGroups) : (tabs[active] ?? []));
+  const shownGroups = $derived(active === CONTEXT ? (mode === 'selection' ? selectionGroups : mode === 'pick' ? pickGroups : mode === 'walls' ? wallsGroups : commandGroups) : (tabs[active] ?? []));
 
   // Groups that do not fit the width fold into one button each (the rightmost first); the button opens
   // a popup under it with the group's buttons, two to a row.
@@ -336,6 +368,10 @@
     if (e.key === 'Escape' && (cave.selected || cave.pick.kind) && !(e.target as Element | null)?.closest?.('input, select, textarea')) {
       cave.selected = '';
       clearPick();
+      return;
+    }
+    if (e.key === 'Escape' && clipWalls.station && !(e.target as Element | null)?.closest?.('input, select, textarea')) {
+      closeClipWalls(); // Walls from clips is the last thing Escape ends
       return;
     }
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;

@@ -13,7 +13,8 @@ import { arrowAt, attachOf, resolveLeaders, withArrow, withoutArrow } from '../l
 import { acquireHover, chosen, clearPick, commit, overrideName, query, snap, snapping } from '../snap.svelte';
 import { drawAperture, drawSnap } from '../snap-draw';
 import { sceneThings } from '../snap-scene';
-import { cameraOf, planFrame, type SnapScene } from '../snap-types';
+import { cameraOf, planFrame, type SnapScene, type SnapThing } from '../snap-types';
+import { guideThings } from '../clip-walls';
 import { withAttach } from '../line-style-text';
 import { drawStampHalo, liveWords, stampEditSpot, drawStamp, drawStationMarker, hitsLabelNote, hitsStamp, isStampKind, leaderLook, placement, symbolDef, withLabelSpots } from '../symbols';
 import { placeSymbol } from '../symbol-placement';
@@ -40,7 +41,7 @@ import { looks } from '../ink';
 import { elevationColor, inkColor, readTheme, type ViewTheme } from './theme';
 import { metresPer, niceNumber, unitName, type Units } from '../units';
 import { thinTerrain, type Terrain } from '../terrain';
-import { cameraAim } from '../depth-view';
+import { cameraAim, cloudOpacity } from '../depth-view';
 import { VOICE_COLOR, VOICE_MARK_DY, drawMicMark, onVoiceMark, voiceMarkDx } from './voice-mark';
 
 export type Projection = 'perspective' | 'orthographic';
@@ -60,6 +61,8 @@ export interface CameraState {
 }
 
 const FOV = 45;
+/** The colour of wall guides from clips (dashed; the approved mockup's guide colour). */
+const GUIDE_COLOUR = 0xd9480f;
 /** Default "home" view: straight down (plan), north up. Every cave opens here. */
 export const HOME_DIR: Dir = [0, 0, 1];
 
@@ -176,6 +179,8 @@ export class CaveView {
   onStationMenu: (x: number, y: number, id: string, label: string) => void = () => {};
   /** A finger held still on a line or a station (phone): which one. The phone shows its settings again. */
   onHold: (kind: 'line' | 'station', id: string) => void = () => {};
+  /** A right click on a clip's depth points (nothing drawn under the pointer): which clip. */
+  onClipMenu: (x: number, y: number, id: string) => void = () => {};
   /** A right click on empty space. */
   onViewMenu: (x: number, y: number) => void = () => {};
   /** Called when a right click (not a right drag, which pans) asks to end the running command. */
@@ -355,9 +360,8 @@ export class CaveView {
     this.scene.add(this.content);
     this.scene.add(this.gridGroup);
     this.scene.add(this.surfaceGroup);
-    this.scene.add(this.captureGroup);
     this.scene.add(this.clipGroup);
-    this.scene.add(this.captureWallGroup);
+    this.scene.add(this.guideGroup);
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.9));
     this.scene.add(this.headlamp);
     this.controls = new OrbitControls(this.persp, canvas);
@@ -886,7 +890,7 @@ export class CaveView {
     this.overlay.style.height = `${this.height}px`;
     for (const m of this.materials) m.resolution.set(this.width, this.height);
     for (const m of this.surfaceMaterials) m.resolution.set(this.width, this.height);
-    for (const c of this.captureWallGroup.children) ((c as LineSegments2).material as LineMaterial).resolution.set(this.width, this.height);
+    for (const c of this.guideGroup.children) ((c as LineSegments2).material as LineMaterial).resolution.set(this.width, this.height);
     this.persp.aspect = this.width / this.height;
     this.persp.updateProjectionMatrix();
     this.setOrthoHeight(this.visibleHalfHeight());
@@ -943,7 +947,7 @@ export class CaveView {
     ray.setFromCamera(new THREE.Vector2(0, 0), this.camera);
     const targets: THREE.Object3D[] = [this.content];
     if (this.passage) targets.push(this.passage);
-    if (this.captureGroup.visible && this.captureGroup.children.length) targets.push(this.captureGroup);
+    if (this.clipGroup.visible && this.clipGroup.children.length) targets.push(this.clipGroup); // the clips' depth points (the LiDAR)
     const hit = ray.intersectObjects(targets, true).find((h) => h.object.visible);
     if (!hit) return;
     const offset = this.camera.position.clone().sub(this.controls.target);
@@ -1371,11 +1375,7 @@ export class CaveView {
     this.requestRender();
   }
 
-  // ---- LiDAR rooms from CaveCAD Capture on the same phone (lib/capture-shots.svelte.ts) ----
-
-  /** The rooms: one THREE.Points each, its points relative to its object position (its station). Kept out of fit(). */
-  private captureGroup = new THREE.Group();
-  private showCapture = true;
+  // ---- depth points of station clips (lib/clip-clouds.svelte.ts): the LiDAR. Kept out of fit(). ----
   private clipGroup = new THREE.Group();
   private showClipPoints = true;
 
@@ -1390,7 +1390,7 @@ export class CaveView {
         ((c as THREE.Points).material as THREE.Material).dispose();
       }
     }
-    for (const r of list) this.clipGroup.add(this.cloudObject(`rest:${r.id}`, r.at, r.points, r.colours, r.faint ? 0.3 : 0.85));
+    for (const r of list) this.clipGroup.add(this.cloudObject(`rest:${r.id}`, r.at, r.points, r.colours, cloudOpacity(0.85, r.faint)));
     this.clipGroup.visible = this.showClipPoints;
     this.requestRender();
   }
@@ -1456,7 +1456,7 @@ export class CaveView {
         holder.rotation.z = -p.snap.yaw * u;
         holder.position.add(new THREE.Vector3(-p.snap.shift[0] * u, -p.snap.shift[1] * u, -p.snap.shift[2] * u));
       }
-      holder.add(this.cloudObject('play:points', [0, 0, 0], p.points, p.colours, p.faint || p.k < 1 ? 0.35 : 0.95));
+      holder.add(this.cloudObject('play:points', [0, 0, 0], p.points, p.colours, cloudOpacity(0.95, p.faint || p.k < 1)));
       const n = Math.floor(p.path.length / 3);
       if (n >= 1) {
         const line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p.path, 3)), new THREE.LineBasicMaterial({ color: 0x8a8f98 }));
@@ -1509,6 +1509,69 @@ export class CaveView {
     return g;
   }
 
+  /** Wall guides from clips (lib/clip-walls.svelte.ts): dashed, in the guide colour, drawn over everything. */
+  private guideGroup = new THREE.Group();
+  /** The guides as object snap sees them while their tab says to snap to them; empty otherwise. */
+  private guideSnap: SnapThing[] = [];
+
+  /**
+   * Shows the wall guides from clips: for each station, plan polylines (`[east, north]`, as the view draws the survey) at
+   * height `z`. With `snap`, every pick in this view can land on them (nearest, end, middle, ...). Derived: never stored.
+   */
+  setClipGuides(sets: { lines: { points: [number, number][]; closed: boolean }[]; z: number; snap: boolean }[]) {
+    for (const c of [...this.guideGroup.children]) {
+      this.guideGroup.remove(c);
+      (c as LineSegments2).geometry.dispose();
+      ((c as LineSegments2).material as LineMaterial).dispose();
+    }
+    this.guideSnap = [];
+    const segs: number[] = [];
+    sets.forEach((g, k) => {
+      for (const l of g.lines) {
+        const pts = l.closed ? [...l.points, l.points[0]] : l.points;
+        for (let i = 1; i < pts.length; i++) segs.push(pts[i - 1][0], pts[i - 1][1], g.z, pts[i][0], pts[i][1], g.z);
+      }
+      if (g.snap) this.guideSnap.push(...guideThings(g.lines, planFrame(g.z), `guide${k}`));
+    });
+    if (segs.length) {
+      const geo = new LineSegmentsGeometry();
+      geo.setPositions(segs);
+      const mat = new LineMaterial({ color: GUIDE_COLOUR, linewidth: 2, dashed: true, dashSize: 0.3, gapSize: 0.18, depthTest: false, depthWrite: false, transparent: true, opacity: 0.95 });
+      mat.resolution.set(this.width, this.height);
+      const line = new LineSegments2(geo, mat);
+      line.computeLineDistances();
+      line.name = 'guides';
+      line.renderOrder = 6;
+      line.frustumCulled = false;
+      this.guideGroup.add(line);
+    }
+    this.requestRender();
+  }
+
+  /** The resting clip whose depth points are under the pointer (within a few pixels), or ''. */
+  private clipAt(x: number, y: number): string {
+    if (!this.showClipPoints) return '';
+    const v = new THREE.Vector3();
+    let best = '';
+    let bestD = 6;
+    for (const c of this.clipGroup.children) {
+      if (!c.name.startsWith('rest:')) continue;
+      const pos = (c as THREE.Points).geometry.getAttribute('position');
+      const step = Math.max(1, Math.floor(pos.count / 4000)); // a quick look: a cloud is thousands of points
+      for (let i = 0; i < pos.count; i += step) {
+        v.set(pos.getX(i) + c.position.x, pos.getY(i) + c.position.y, pos.getZ(i) + c.position.z);
+        const p = this.project([v.x, v.y, v.z]);
+        if (!p) continue;
+        const d = Math.hypot(p[0] - x, p[1] - y);
+        if (d < bestD) {
+          bestD = d;
+          best = c.name.slice(5);
+        }
+      }
+    }
+    return best;
+  }
+
   /** Map menu > Survey > Clip depth points. */
   setShowClipPoints(on: boolean) {
     this.showClipPoints = on;
@@ -1516,85 +1579,6 @@ export class CaveView {
     this.requestRender();
   }
 
-
-  /** Shows the LiDAR rooms. A room whose key is unchanged keeps its geometry and only moves to `at`. */
-  setCaptureRooms(list: { key: string; at: [number, number, number]; points: Float32Array; color: number }[]) {
-    const want = new Map(list.map((r) => [r.key, r]));
-    for (const c of [...this.captureGroup.children]) {
-      if (want.has(c.name)) continue;
-      const p = c as THREE.Points;
-      this.captureGroup.remove(p);
-      p.geometry.dispose();
-      (p.material as THREE.Material).dispose();
-    }
-    const have = new Map(this.captureGroup.children.map((c) => [c.name, c]));
-    for (const r of list) {
-      let p = have.get(r.key);
-      if (!p) {
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(r.points, 3));
-        g.computeBoundingSphere();
-        const m = new THREE.PointsMaterial({ color: r.color, size: 2.5, sizeAttenuation: false });
-        p = new THREE.Points(g, m);
-        p.name = r.key;
-        this.captureGroup.add(p);
-      }
-      p.position.set(r.at[0], r.at[1], r.at[2]);
-    }
-    this.captureGroup.visible = this.showCapture;
-    this.requestRender();
-  }
-
-  /** The rooms' LiDAR plan walls: one fat line set each, solid, in its room's colour, drawn over everything (depth off) so they
-   *  read on a phone over the points and the passage. Points relative to the object position (its station). */
-  private captureWallGroup = new THREE.Group();
-  private showCaptureWalls = true;
-
-  /** Shows the LiDAR plan walls. `lines` are `[east, north]` metres from `at`, at its height. A set whose key is unchanged only moves. */
-  setCaptureWalls(list: { key: string; at: [number, number, number]; lines: [number, number][][]; color: number }[]) {
-    const want = new Map(list.map((r) => [r.key, r]));
-    for (const c of [...this.captureWallGroup.children]) {
-      if (want.has(c.name)) continue;
-      const m = c as LineSegments2;
-      this.captureWallGroup.remove(m);
-      m.geometry.dispose();
-      (m.material as LineMaterial).dispose();
-    }
-    const have = new Map(this.captureWallGroup.children.map((c) => [c.name, c]));
-    for (const r of list) {
-      let m = have.get(r.key);
-      if (!m) {
-        const segs: number[] = [];
-        for (const l of r.lines) for (let i = 1; i < l.length; i++) segs.push(l[i - 1][0], l[i - 1][1], 0, l[i][0], l[i][1], 0);
-        if (!segs.length) continue;
-        const geo = new LineSegmentsGeometry();
-        geo.setPositions(segs);
-        const mat = new LineMaterial({ color: r.color, linewidth: 2.6, depthTest: false, depthWrite: false });
-        mat.resolution.set(this.width, this.height);
-        const line = new LineSegments2(geo, mat);
-        line.name = r.key;
-        line.renderOrder = 5;
-        line.frustumCulled = false;
-        this.captureWallGroup.add(line);
-        m = line;
-      }
-      m.position.set(r.at[0], r.at[1], r.at[2]);
-    }
-    this.captureWallGroup.visible = this.showCaptureWalls;
-    this.requestRender();
-  }
-
-  setShowCaptureWalls(on: boolean) {
-    this.showCaptureWalls = on;
-    this.captureWallGroup.visible = on;
-    this.requestRender();
-  }
-
-  setShowCaptureRooms(on: boolean) {
-    this.showCapture = on;
-    this.captureGroup.visible = on;
-    this.requestRender();
-  }
 
   setShowPassage(on: boolean) {
     this.showPassage = on;
@@ -1661,7 +1645,7 @@ export class CaveView {
     const lines = this.displayMapLines().filter((k) => k.id !== exclude && !isKindHidden(k.kind));
     return {
       camera: cameraOf(m.elements, this.width, this.height),
-      things: sceneThings(lines, this.data?.stations ?? [], { stamp: isStampKind }),
+      things: [...sceneThings(lines, this.data?.stations ?? [], { stamp: isStampKind }), ...this.guideSnap],
       plane: this.canDrawHere ? planFrame(this.controls.target.z) : null,
     };
   }
@@ -1793,7 +1777,9 @@ export class CaveView {
       return;
     }
     const st = this.pickStation(e.clientX, e.clientY);
+    const clip = st ? '' : this.clipAt(e.clientX - rect.left, e.clientY - rect.top);
     if (st) this.onStationMenu(e.clientX, e.clientY, st.id, st.label);
+    else if (clip) this.onClipMenu(e.clientX, e.clientY, clip);
     else this.onViewMenu(e.clientX, e.clientY);
   }
 
@@ -3345,8 +3331,6 @@ export class CaveView {
   }
 
   dispose() {
-    this.setCaptureRooms([]);
-    this.setCaptureWalls([]);
     cancelAnimationFrame(this.pending);
     cancelAnimationFrame(this.anim);
     this.controls.dispose();
