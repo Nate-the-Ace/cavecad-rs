@@ -183,6 +183,7 @@ dependencies = [
  "cave-team",
  "cave-voice",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

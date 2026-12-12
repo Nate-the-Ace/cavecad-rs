@@ -4,6 +4,7 @@
 #![warn(missing_docs)]
 
 mod actions;
+mod kept;
 mod preview;
 mod rename;
 

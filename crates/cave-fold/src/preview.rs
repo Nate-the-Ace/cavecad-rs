@@ -1,6 +1,7 @@
 //! What the bring-in window shows before anything changes: counts, suggested ties, clashes, loops and positions.
 
 use crate::actions::{Tie, tie_actions};
+use crate::kept::{pattern_plan, setting_clashes};
 use crate::rename::rename_label;
 use cave_doc::{Document, Entity, Field, Kind, tie_groups};
 use cave_id::Id;
@@ -171,7 +172,12 @@ pub(crate) type Renamed = Vec<(Id, String, String)>;
 /// name: a new name is accepted only if no other place uses it, whether a station of yours, another of theirs (as it
 /// will read) or another new name. The renames are decided as a set, so two new names that collide are both refused
 /// and the order stations arrive in never decides a name. An empty prefix ("Keep both names") leaves every clash.
-pub(crate) fn name_clashes(merged: &Document, theirs: &[Id], prefix: &str) -> (Renamed, Named) {
+pub(crate) fn name_clashes(
+    merged: &Document,
+    their_doc: &Document,
+    theirs: &[Id],
+    prefix: &str,
+) -> (Renamed, Named) {
     let ours: HashSet<Id> = theirs.iter().copied().collect();
     let groups = tie_groups(merged);
     let place = |s: Id| *groups.get(&s).unwrap_or(&s);
@@ -187,23 +193,40 @@ pub(crate) fn name_clashes(merged: &Document, theirs: &[Id], prefix: &str) -> (R
             yours.entry(key).or_default().insert(place(*s));
         }
     }
+    // names given to stations of theirs by an earlier bring-in (their own file still has the old name)
+    let mut given: BTreeMap<String, BTreeSet<Id>> = BTreeMap::new();
+    for &s in theirs {
+        let name = label_of(merged, s);
+        if live(merged, s, Kind::Station).is_some()
+            && label_key(&name) != label_key(&label_of(their_doc, s))
+        {
+            given.entry(label_key(&name)).or_default().insert(place(s));
+        }
+    }
     let mut clashing: Vec<(Id, String)> = Vec::new();
+    let mut forced: BTreeSet<Id> = BTreeSet::new();
     for &s in theirs {
         if live(merged, s, Kind::Station).is_none() {
             continue;
         }
         let name = label_of(merged, s);
-        if yours
-            .get(&label_key(&name))
-            .is_some_and(|places| places.iter().any(|p| *p != place(s)))
-        {
+        let other = |m: &BTreeMap<String, BTreeSet<Id>>| {
+            m.get(&label_key(&name))
+                .is_some_and(|places| places.iter().any(|p| *p != place(s)))
+        };
+        if other(&yours) {
+            clashing.push((s, name));
+        } else if other(&given) {
+            // their phone later named a station what an earlier bring-in renamed one of theirs to (A3 became N3,
+            // then they surveyed an N3): accepted as a shared name rather than undoing a rename others have seen
+            forced.insert(s);
             clashing.push((s, name));
         }
     }
     // the candidates, refused one round at a time until every accepted name is used by its own place only
     let mut accepted: BTreeMap<Id, String> = clashing
         .iter()
-        .filter(|_| !prefix.is_empty())
+        .filter(|(s, _)| !prefix.is_empty() && !forced.contains(s))
         .filter_map(|(s, name)| Some((*s, rename_label(name, prefix)?)))
         .collect();
     loop {
@@ -337,44 +360,6 @@ pub(crate) fn label_only(theirs: &Document, current: &Document) -> Vec<Waiting> 
     out
 }
 
-/// Settings both caves hold with different values: (id, key, yours, theirs).
-pub(crate) fn setting_clashes(
-    yours: &Document,
-    theirs: &Document,
-) -> Vec<(Id, String, String, String)> {
-    theirs
-        .ids_of(Kind::Setting)
-        .into_iter()
-        .filter_map(|id| {
-            let (y, t) = (
-                live(yours, id, Kind::Setting)?,
-                live(theirs, id, Kind::Setting)?,
-            );
-            let (yv, tv) = (y.text(Field::SettingValue), t.text(Field::SettingValue));
-            let key = Some(y.text(Field::SettingKey))
-                .filter(|k| !k.is_empty())
-                .unwrap_or_else(|| t.text(Field::SettingKey));
-            (yv != tv).then_some((id, key, yv, tv))
-        })
-        .collect()
-}
-
-/// Patterns both caves hold (same kind and name) with different definitions: (id, kind, name).
-pub(crate) fn pattern_clashes(yours: &Document, theirs: &Document) -> Vec<(Id, String, String)> {
-    theirs
-        .ids_of(Kind::Pattern)
-        .into_iter()
-        .filter_map(|id| {
-            let (y, t) = (
-                live(yours, id, Kind::Pattern)?,
-                live(theirs, id, Kind::Pattern)?,
-            );
-            (y.text(Field::PatternDef) != t.text(Field::PatternDef))
-                .then(|| (id, t.text(Field::PatternKind), t.text(Field::PatternName)))
-        })
-        .collect()
-}
-
 /// The station the first trip of a cave starts from: the FROM of its earliest leg.
 fn first_station(doc: &Document) -> Option<Id> {
     doc.ids_of(Kind::Shot)
@@ -482,22 +467,28 @@ pub fn preview(yours: &Document, theirs: &Document, ties: &[Tie], prefix: Option
     let mut clashes = Vec::new();
     let next_prefix = cave_team::next_free_prefix(&merged, Id::from_name("fold|no trip"));
     let prefix = prefix.map_or(next_prefix.clone(), |p| p.trim().to_uppercase());
-    let (renamable, left) = name_clashes(&merged, &theirs_order, &prefix);
+    let (renamable, left) = name_clashes(&merged, theirs, &theirs_order, &prefix);
     if !renamable.is_empty() || !left.is_empty() {
         clashes.push(Clash::NameClash {
             labels: renamable.into_iter().map(|x| x.1).collect(),
             left: left.into_iter().map(|x| x.1).collect(),
         });
     }
-    for (_, key, y, t) in setting_clashes(yours, theirs) {
+    let none = HashSet::new();
+    for (_, key, y, t) in setting_clashes(yours, theirs, &none) {
         clashes.push(Clash::SettingDiffers {
             key,
             yours: y,
             theirs: t,
         });
     }
-    for (_, kind, name) in pattern_clashes(yours, theirs) {
-        clashes.push(Clash::PatternDiffers { kind, name });
+    for p in pattern_plan(yours, theirs, &none, "") {
+        if p.yours.is_some() {
+            clashes.push(Clash::PatternDiffers {
+                kind: p.kind,
+                name: p.name,
+            });
+        }
     }
     for w in label_only(theirs, theirs) {
         clashes.push(Clash::LabelOnly {

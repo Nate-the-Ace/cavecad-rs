@@ -1,12 +1,11 @@
 //! The edits of a bring-in: one transaction of the person's own, after their ops came in.
 
-use crate::preview::{
-    label_only, live, name_clashes, pattern_clashes, scratch, setting_clashes, their_stations,
-};
+use crate::kept::{actors_of, pattern_actions, pattern_plan, setting_clashes};
+use crate::preview::{label_only, live, name_clashes, scratch, their_stations};
 use cave_doc::{Action, Document, Field, Kind, Value};
-use cave_draw::patterns::{pattern_id, pattern_style};
 use cave_id::Id;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 /// One tie the person made: their station is the same place as yours.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,7 +74,7 @@ fn renames_and_label_ties(
     out: &mut Vec<Action>,
 ) {
     if !prefix.is_empty() {
-        let (renamed, _) = name_clashes(merged, &their_stations(theirs), prefix);
+        let (renamed, _) = name_clashes(merged, theirs, &their_stations(theirs), prefix);
         for (s, _, new) in renamed {
             out.push(set(s, Field::StationLabel, text(&new)));
         }
@@ -94,29 +93,6 @@ fn renames_and_label_ties(
         };
         out.push(set(w.entity, station_field, Value::Ref(Some(station))));
         out.push(set(w.entity, label_field, text("")));
-    }
-}
-
-/// A pattern copy's name: `<name> (from <device>)`.
-fn copy_name(name: &str, device: &str) -> String {
-    format!("{name} (from {device})")
-}
-
-/// Their features (as `current` holds them) whose style names the pattern `name`, restyled to name `new` instead.
-fn restyle(theirs: &Document, current: &Document, name: &str, new: &str, out: &mut Vec<Action>) {
-    for f in theirs.ids_of(Kind::Feature) {
-        let Some(e) = live(current, f, Kind::Feature) else {
-            continue;
-        };
-        let style = e.text(Field::FeatureStyle);
-        if pattern_style(&style).is_some_and(|(n, _, _)| n == name) {
-            let tail = style.find(';').map_or("", |i| &style[i..]);
-            out.push(set(
-                f,
-                Field::FeatureStyle,
-                text(&format!("pat:{new}{tail}")),
-            ));
-        }
     }
 }
 
@@ -143,58 +119,45 @@ pub fn bring_in_actions(yours: &Document, theirs: &Document, c: &Choices) -> Vec
     // decided on theirs as it is (its own names), before any rename
     let merged = scratch(yours, theirs, fold, &c.ties);
     renames_and_label_ties(&merged, theirs, &prefix, &mut out);
-    for (id, _, value, _) in setting_clashes(yours, theirs) {
+    let none = HashSet::new();
+    for (id, _, value, _) in setting_clashes(yours, theirs, &none) {
         out.push(set(id, Field::SettingValue, text(&value)));
     }
-    for (id, kind, name) in pattern_clashes(yours, theirs) {
-        let new = copy_name(&name, &c.from_device);
-        let copy = pattern_id(&kind, &new);
-        let def = live(theirs, id, Kind::Pattern)
-            .map(|e| e.text(Field::PatternDef))
-            .unwrap_or_default();
-        let mine = live(yours, id, Kind::Pattern)
-            .map(|e| e.text(Field::PatternDef))
-            .unwrap_or_default();
-        out.push(Action::Create {
-            id: copy,
-            kind: Kind::Pattern,
-        });
-        out.push(set(copy, Field::PatternKind, text(&kind)));
-        out.push(set(copy, Field::PatternName, text(&new)));
-        out.push(set(copy, Field::PatternDef, text(&def)));
-        out.push(set(id, Field::PatternDef, text(&mine)));
-        restyle(theirs, theirs, &name, &new, &mut out);
-    }
+    let plan = pattern_plan(yours, theirs, &none, &c.from_device);
+    pattern_actions(&plan, theirs, theirs, &mut out);
     out
 }
-
-/// The actions for a later file of theirs, once their new ops are in `yours` (which already holds the bring-in record
-/// `fold`): new clashing names take the prefix, new trips of theirs take it too, new label-only items are tied by id,
-/// and new features that name a pattern brought in renamed use the copy. Empty when nothing new needs it, or when
-/// `yours` holds no record `fold`.
-pub fn again_actions(yours: &Document, theirs: &Document, fold: Id) -> Vec<Action> {
-    let Some(record) = live(yours, fold, Kind::CaveFold) else {
+/// The actions for a later file of theirs. `before` is this cave just before the file's ops came in, `after` just after
+/// (it holds the bring-in record `fold`). New clashing names take the prefix, new trips of theirs take it too, new
+/// label-only items are tied by id, and every setting and pattern of theirs is checked again against yours (as `before`
+/// holds it: a value an editor of theirs wrote is theirs, not yours), so a new clash, or their phone changing a shared
+/// one again, ends as it would have had the file come before the bring-in. Only what `after` does not already hold
+/// is given: empty when nothing new needs it, or when `after` holds no record `fold`.
+pub fn again_actions(
+    before: &Document,
+    after: &Document,
+    theirs: &Document,
+    fold: Id,
+) -> Vec<Action> {
+    let Some(record) = live(after, fold, Kind::CaveFold) else {
         return Vec::new();
     };
     let prefix = norm_prefix(&record.text(Field::FoldPrefix));
     let device = record.text(Field::FoldFromDevice);
+    let actors = actors_of(theirs);
     let mut out = Vec::new();
-    renames_and_label_ties(yours, theirs, &prefix, &mut out);
-    let names: Vec<String> = theirs
-        .ids_of(Kind::Pattern)
-        .into_iter()
-        .filter_map(|p| live(theirs, p, Kind::Pattern))
-        .filter(|e| {
-            let copy = pattern_id(
-                &e.text(Field::PatternKind),
-                &copy_name(&e.text(Field::PatternName), &device),
-            );
-            live(yours, copy, Kind::Pattern).is_some()
-        })
-        .map(|e| e.text(Field::PatternName))
-        .collect();
-    for name in names {
-        restyle(theirs, yours, &name, &copy_name(&name, &device), &mut out);
+    renames_and_label_ties(after, theirs, &prefix, &mut out);
+    for (id, _, value, _) in setting_clashes(before, theirs, &actors) {
+        out.push(set(id, Field::SettingValue, text(&value)));
     }
+    let plan = pattern_plan(before, theirs, &actors, &device);
+    pattern_actions(&plan, theirs, after, &mut out);
+    out.retain(|a| match a {
+        Action::Create { id, kind } => after.entity(*id).is_none_or(|e| e.kind() != *kind),
+        Action::Set { id, field, value } => {
+            after.entity(*id).is_none_or(|e| e.get(*field) != *value)
+        }
+        Action::Remove { .. } => true,
+    });
     out
 }

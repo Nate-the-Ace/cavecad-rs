@@ -130,10 +130,13 @@ impl Cave {
         ]);
     }
     fn feature(&mut self, style: &str) -> Id {
+        self.feature_of("wall", style)
+    }
+    fn feature_of(&mut self, kind: &str, style: &str) -> Id {
         let id = self.id("feature");
         self.edit(vec![
             create(id, Kind::Feature),
-            set(id, Field::FeatureType, text("wall")),
+            set(id, Field::FeatureType, text(kind)),
             set(id, Field::FeatureStyle, text(style)),
         ]);
         id
@@ -380,7 +383,7 @@ fn brought_in() -> Brought {
     theirs.setting("drawing-scale", "250");
     yours.pattern("fill", "Breakdown", "a");
     theirs.pattern("fill", "Breakdown", "b");
-    let feature = theirs.feature("pat:Breakdown;2;0.5");
+    let feature = theirs.feature_of("fill-custom", "pat:Breakdown;2;0.5");
     let photo = theirs.photo_label_only("A5");
     let note = theirs.note_label_only("a 7");
     let shot = cave_lidar::entity_id("shot-1");
@@ -502,9 +505,17 @@ fn bringing_in_twice_changes_nothing() {
 #[test]
 fn a_later_file_with_nothing_new_gives_nothing() {
     let b = brought_in();
-    assert!(again_actions(&b.doc, &b.theirs.doc, fold_id("cave-of-ana")).is_empty());
+    assert!(again_actions(&b.doc, &b.doc, &b.theirs.doc, fold_id("cave-of-ana")).is_empty());
     // with no bring-in record there is nothing to repeat
-    assert!(again_actions(&b.yours.doc, &b.theirs.doc, fold_id("cave-of-ana")).is_empty());
+    assert!(
+        again_actions(
+            &b.yours.doc,
+            &b.yours.doc,
+            &b.theirs.doc,
+            fold_id("cave-of-ana")
+        )
+        .is_empty()
+    );
 }
 
 /// Their phone kept surveying: a new station A12 (a name yours uses too) and a photo waiting for it.
@@ -515,6 +526,11 @@ fn later_ops(theirs: &mut Cave) -> Vec<Op> {
     theirs.photo_label_only("A12");
     let nt = theirs.trip("next day");
     theirs.leg("A12", "A13", 5.0, 0.0, nt);
+    // their phone changes a shared setting and pattern again, adds a setting yours also has, and draws with the pattern
+    theirs.setting("drawing-scale", "100");
+    theirs.setting("grid", "1");
+    theirs.pattern("fill", "Breakdown", "c");
+    theirs.feature_of("fill-custom", "pat:Breakdown;1;1");
     theirs.doc.take_outbox()
 }
 
@@ -545,22 +561,45 @@ fn summary(d: &Document) -> Summary {
     (stations, d.ids_of(Kind::StationTie), photos, trips)
 }
 
+/// Setting values, pattern definitions and line styles.
+type Drawing = (
+    BTreeMap<Id, String>,
+    BTreeMap<Id, String>,
+    BTreeMap<Id, String>,
+);
+
+fn drawing(d: &Document) -> Drawing {
+    let of = |kind: Kind, field: Field| {
+        d.ids_of(kind)
+            .into_iter()
+            .map(|i| (i, d.entity(i).unwrap().text(field)))
+            .collect()
+    };
+    (
+        of(Kind::Setting, Field::SettingValue),
+        of(Kind::Pattern, Field::PatternDef),
+        of(Kind::Feature, Field::FeatureStyle),
+    )
+}
+
 #[test]
 fn bringing_in_then_a_later_file_is_the_same_as_the_later_file_first() {
     let b = brought_in();
     let mut yours = b.yours;
     let ty = yours.trip("yours again");
     yours.leg("A11", "A12", 10.0, 90.0, ty);
+    yours.setting("grid", "2");
     let mut theirs = b.theirs;
     let later = later_ops(&mut theirs);
     let c = b.choices;
 
     // bring in, then the later file comes in and the rules run again
-    let mut one = merged(&yours.doc, &b.doc);
+    let before = merged(&yours.doc, &b.doc);
+    let mut one = before.clone();
     for op in &later {
         one.apply(op).unwrap();
     }
-    let acts = again_actions(&one, &theirs.doc, fold_id("cave-of-ana"));
+    let acts = again_actions(&before, &one, &theirs.doc, fold_id("cave-of-ana"));
     assert!(acts.iter().any(|a| matches!(a, Action::Set { field: Field::StationLabel, value, .. } if *value == text("N12"))));
     one.edit(acts).unwrap();
 
@@ -570,6 +609,14 @@ fn bringing_in_then_a_later_file_is_the_same_as_the_later_file_first() {
         .unwrap();
 
     assert_eq!(summary(&one), summary(&two));
+    assert_eq!(drawing(&one), drawing(&two));
+    assert_eq!(
+        cave_draw::blobs::get(&one, "drawing-scale").as_deref(),
+        Some("500")
+    );
+    assert_eq!(cave_draw::blobs::get(&one, "grid").as_deref(), Some("2"));
+    let copy = cave_draw::patterns::pattern_id("fill", "Breakdown (from Ana's iPhone)");
+    assert_eq!(one.entity(copy).unwrap().text(Field::PatternDef), "c");
     let a12 = find(&yours.doc, "A12").unwrap();
     let their_a12 = theirs
         .doc
@@ -691,11 +738,17 @@ fn a_later_station_is_renamed_only_when_its_new_name_is_free() {
     let t = theirs.doc.ids_of(Kind::Trip)[0];
     theirs.doc.take_outbox();
     theirs.leg("A3", "A12", 4.0, 0.0, t);
+    let before = d.clone();
     for op in theirs.doc.take_outbox() {
         d.apply(&op).unwrap();
     }
-    d.edit(again_actions(&d, &theirs.doc, fold_id("cave-of-ana")))
-        .unwrap();
+    d.edit(again_actions(
+        &before,
+        &d,
+        &theirs.doc,
+        fold_id("cave-of-ana"),
+    ))
+    .unwrap();
     let a12 = |th: &Cave| {
         th.doc
             .ids_of(Kind::Station)
@@ -719,10 +772,11 @@ fn a_later_station_is_renamed_only_when_its_new_name_is_free() {
     let t = theirs.doc.ids_of(Kind::Trip)[0];
     theirs.doc.take_outbox();
     theirs.leg("A3", "A12", 4.0, 0.0, t);
+    let before = d.clone();
     for op in theirs.doc.take_outbox() {
         d.apply(&op).unwrap();
     }
-    let acts = again_actions(&d, &theirs.doc, fold_id("cave-of-ana"));
+    let acts = again_actions(&before, &d, &theirs.doc, fold_id("cave-of-ana"));
     assert!(
         !acts.iter().any(|a| matches!(
             a,
@@ -735,4 +789,158 @@ fn a_later_station_is_renamed_only_when_its_new_name_is_free() {
     );
     d.edit(acts).unwrap();
     assert_eq!(label(&d, a12(&theirs)), "A12");
+}
+
+#[test]
+fn a_name_their_phone_later_gives_that_a_rename_already_took_stays_shared() {
+    // A3 of theirs became N3 at the bring-in; their phone, not knowing, then names a new station N3
+    let (yours, mut theirs) = small_pair(&[], &[]);
+    let mut d = bring(&yours, &theirs);
+    let a3 = find(&theirs.doc, "A3").unwrap();
+    assert_eq!(label(&d, a3), "N3");
+    let t = theirs.doc.ids_of(Kind::Trip)[0];
+    theirs.doc.take_outbox();
+    theirs.leg("A3", "N3", 4.0, 0.0, t);
+    let before = d.clone();
+    for op in theirs.doc.take_outbox() {
+        d.apply(&op).unwrap();
+    }
+    let acts = again_actions(&before, &d, &theirs.doc, fold_id("cave-of-ana"));
+    // accepted: neither is renamed back or again; the two are a shared name, marked
+    assert!(
+        !acts.iter().any(|a| matches!(
+            a,
+            Action::Set {
+                field: Field::StationLabel,
+                ..
+            }
+        )),
+        "{acts:?}"
+    );
+    d.edit(acts).unwrap();
+    let n3 = find(&theirs.doc, "N3").unwrap();
+    assert_eq!(
+        (label(&d, a3), label(&d, n3)),
+        ("N3".to_string(), "N3".to_string())
+    );
+    assert!(
+        validate(&d)
+            .iter()
+            .any(|i| matches!(i, Issue::DuplicateLabel { label, .. } if label == "N3"))
+    );
+    // and the window, asked again, lists it as left
+    let p = preview(&before, &theirs.doc, &[], Some("N"));
+    assert!(
+        name_clash(&p).1.contains(&"N3".to_string()),
+        "{:?}",
+        name_clash(&p)
+    );
+}
+
+fn motif(name: &str, look: f64) -> String {
+    format!(r#"{{"name":"{name}","strokes":[[[0,0],[{look},1]]]}}"#)
+}
+
+fn line_using(name: &str, motif: &str) -> String {
+    format!(
+        r#"{{"name":"{name}","elements":[{{"Motif":{{"motif":"{motif}","size_mm":2}}}}],"rows":[]}}"#
+    )
+}
+
+fn motifs_named(def: &str) -> Vec<String> {
+    fn walk(v: &serde_json::Value, out: &mut Vec<String>) {
+        match v {
+            serde_json::Value::Object(m) => m.iter().for_each(|(k, x)| match x {
+                serde_json::Value::String(s) if k == "motif" => out.push(s.clone()),
+                _ => walk(x, out),
+            }),
+            serde_json::Value::Array(a) => a.iter().for_each(|x| walk(x, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk(&serde_json::from_str(def).unwrap(), &mut out);
+    out
+}
+
+#[test]
+fn their_lines_keep_drawing_with_their_motif() {
+    let (mut yours, mut theirs) = pitfall_pair();
+    yours.pattern("motif", "Rock", &motif("Rock", 1.0));
+    yours.pattern("line", "Wall", &line_using("Wall", "Rock"));
+    theirs.pattern("motif", "Rock", &motif("Rock", 2.0));
+    theirs.pattern("line", "Wall", &line_using("Wall", "Rock"));
+    theirs.pattern("line", "Edge", &line_using("Edge", "Rock"));
+    let wall = theirs.feature("pat:Wall;1;1");
+    let edge = theirs.feature("pat:Edge;1;1");
+    let c = choices(vec![tie(&yours, &theirs, "A1", "A1")], "N");
+    let mut d = merged(&yours.doc, &theirs.doc);
+    d.edit(bring_in_actions(&yours.doc, &theirs.doc, &c))
+        .unwrap();
+    let def = |kind: &str, name: &str| {
+        d.entity(cave_draw::patterns::pattern_id(kind, name))
+            .unwrap()
+            .text(Field::PatternDef)
+    };
+    let rock = "Rock (from Ana's iPhone)";
+    assert_eq!(def("motif", "Rock"), motif("Rock", 1.0));
+    let copied: serde_json::Value = serde_json::from_str(&def("motif", rock)).unwrap();
+    assert_eq!(copied["name"], rock);
+    // their Wall equalled yours, but it draws with their motif: it comes in as a copy that names their motif
+    assert_eq!(def("line", "Wall"), line_using("Wall", "Rock"));
+    let their_wall = def("line", "Wall (from Ana's iPhone)");
+    assert_eq!(motifs_named(&their_wall), vec![rock.to_string()]);
+    assert_eq!(
+        d.entity(wall).unwrap().text(Field::FeatureStyle),
+        "pat:Wall (from Ana's iPhone);1;1"
+    );
+    // Edge is theirs alone: kept under its name, now naming their motif
+    assert_eq!(motifs_named(&def("line", "Edge")), vec![rock.to_string()]);
+    assert_eq!(
+        d.entity(edge).unwrap().text(Field::FeatureStyle),
+        "pat:Edge;1;1"
+    );
+    // the copy goes by its new name inside its definition too, so the library holds both
+    let w: serde_json::Value = serde_json::from_str(&their_wall).unwrap();
+    assert_eq!(w["name"], "Wall (from Ana's iPhone)");
+}
+
+#[test]
+fn only_features_of_the_clashing_kind_are_restyled() {
+    let (mut yours, mut theirs) = pitfall_pair();
+    yours.pattern("fill", "Breakdown", "a");
+    theirs.pattern("fill", "Breakdown", "b");
+    theirs.pattern("line", "Breakdown", "same");
+    yours.pattern("line", "Breakdown", "same");
+    let area = theirs.feature_of("fill-custom", "pat:Breakdown;1;1");
+    let line = theirs.feature("pat:Breakdown;1;1");
+    let c = choices(vec![tie(&yours, &theirs, "A1", "A1")], "N");
+    let mut d = merged(&yours.doc, &theirs.doc);
+    d.edit(bring_in_actions(&yours.doc, &theirs.doc, &c))
+        .unwrap();
+    assert_eq!(
+        d.entity(area).unwrap().text(Field::FeatureStyle),
+        "pat:Breakdown (from Ana's iPhone);1;1"
+    );
+    assert_eq!(
+        d.entity(line).unwrap().text(Field::FeatureStyle),
+        "pat:Breakdown;1;1"
+    );
+}
+
+#[test]
+fn a_device_name_never_breaks_a_style() {
+    let (mut yours, mut theirs) = pitfall_pair();
+    yours.pattern("fill", "Breakdown", "a");
+    theirs.pattern("fill", "Breakdown", "b");
+    let area = theirs.feature_of("fill-custom", "pat:Breakdown;1;1");
+    let mut c = choices(vec![tie(&yours, &theirs, "A1", "A1")], "N");
+    c.from_device = " Ana;s phone ".into();
+    let mut d = merged(&yours.doc, &theirs.doc);
+    d.edit(bring_in_actions(&yours.doc, &theirs.doc, &c))
+        .unwrap();
+    assert_eq!(
+        d.entity(area).unwrap().text(Field::FeatureStyle),
+        "pat:Breakdown (from Anas phone);1;1"
+    );
 }
