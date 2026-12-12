@@ -1,11 +1,12 @@
 // Depth points of clips placed by their cards, for the 3D view and the Profile and Cross Section (screen only, never
-// printed). At rest: every card-placed clip, thinned unless zoomed close. While a clip plays in the Photos panel: its
-// points up to the playing time (they fill in as the camera's view passes), its path and the camera, and the snap from
-// its compass placement (faint) onto its card placement when the first card is accepted.
+// printed). A clip not placed by its cards has no points anywhere (spec Part G: the engine gives none), only its path. At rest: every card-placed clip, thinned
+// unless zoomed close. While a card-placed clip plays in the Photos panel: its points up to the playing time (they fill
+// in as the camera's view passes), faint until its first card is accepted, its path and the camera, and the snap from
+// its compass placement onto its card placement at that moment.
 import { cave } from './cave.svelte';
 import { engine } from './engine';
 import { photos } from './photos.svelte';
-import { cloudColours } from './depth-view';
+import { cloudColours, playingFaint } from './depth-view';
 
 /** One clip's points, relative to its station (`origin`, survey metres), with colours by distance from the camera. */
 export interface ClipCloud {
@@ -15,6 +16,7 @@ export interface ClipCloud {
   origin: [number, number, number];
   points: Float32Array;
   colours: Float32Array;
+  /** Drawn faint: a playing clip before its first card is accepted. */
   faint: boolean;
   firstCard: number | null;
 }
@@ -29,7 +31,7 @@ function cloudOf(id: string, upto: number, keep: number): ClipCloud | null {
   const hit = cache.get(key);
   if (hit) return hit;
   const points = engine.clipCloud(id, upto, keep);
-  const c: ClipCloud = { id, station: p.station, label: p.station_label, origin: place.origin, points, colours: cloudColours(points), faint: engine.clipCloudFaint(id), firstCard: place.first_card ?? null };
+  const c: ClipCloud = { id, station: p.station, label: p.station_label, origin: place.origin, points, colours: cloudColours(points), faint: false, firstCard: place.first_card ?? null };
   if (cache.size > 64) cache.clear();
   cache.set(key, c);
   return c;
@@ -44,7 +46,8 @@ export function restingClouds(keep: number): ClipCloud[] {
 /** The playing clip: its points so far, its path so far and where the camera is, or null. */
 export function playingCloud(keep: number): { cloud: ClipCloud; path: Float32Array; t: number } | null {
   const play = photos.playing;
-  if (!play || !photos.place[play.id]) return null;
+  const place = play ? photos.place[play.id] : null;
+  if (!play || !place) return null;
   const cloud = cloudOf(play.id, play.t, keep);
-  return cloud ? { cloud, path: engine.clipPath(play.id, play.t), t: play.t } : null;
+  return cloud ? { cloud: { ...cloud, faint: playingFaint(play.t, cloud.firstCard, place.by_cards) }, path: engine.clipPath(play.id, play.t), t: play.t } : null;
 }

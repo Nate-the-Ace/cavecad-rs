@@ -164,10 +164,11 @@ fn mapping(key: &str) -> Option<(cave_capture::Rigid, Vec3, bool)> {
 
 /// The clip's depth points from frames up to `upto` seconds (every `every`-th frame, every `stride`-th depth pixel,
 /// thinned to about `keep` of them, seeded by the clip), survey metres relative to its station, each with its distance
-/// from the camera: x y z d per point. Empty when they cannot be placed.
+/// from the camera: x y z d per point. Empty unless the cards place the clip: a clip placed by the compass alone has
+/// no points in the survey (spec Part G, "No card, or cards that disagree").
 #[wasm_bindgen]
 pub fn clip_cloud(key: &str, upto: f64, every: usize, stride: usize, keep: f64) -> Vec<f32> {
-    let Some((r, o, _)) = mapping(key) else {
+    let Some((r, o, false)) = mapping(key) else {
         return Vec::new();
     };
     let pts = FILES
@@ -190,7 +191,7 @@ pub fn clip_cloud(key: &str, upto: f64, every: usize, stride: usize, keep: f64) 
         .collect()
 }
 
-/// True when the clip's points are only approximate: placed by the compass, not by cards.
+/// True when the clip is not placed by its cards (it then has no points: see `clip_cloud`).
 #[wasm_bindgen]
 pub fn clip_cloud_faint(key: &str) -> bool {
     mapping(key).is_none_or(|m| m.2)
@@ -467,5 +468,31 @@ mod tests {
             before,
             "depth points are never printed or exported"
         );
+
+        // the same recording with no cards: placed at the standing station by the compass, no points in the survey
+        let sha2 = "cd".repeat(32);
+        let r2: serde_json::Value = serde_json::from_str(&crate::photos::photo_add(&serde_json::json!({"ext": "mov", "sha": sha2, "size": 5, "station": b.to_string(), "seconds": 3.0}).to_string(), "photos")).unwrap();
+        let pid2 = r2["id"].as_str().unwrap().to_string();
+        let h2 = Header {
+            clip_sha: sha2.clone(),
+            cards: Vec::new(),
+            card_times: Vec::new(),
+            ..h
+        };
+        let bytes2 = cave_depth::write_posed(
+            &h2,
+            &[
+                (0.5, pose, vec![2000u16; 256 * 192]),
+                (2.0, pose, vec![2000u16; 256 * 192]),
+            ],
+        );
+        assert!(!depth_load(&pid2, &bytes2, &sha2).starts_with("error"));
+        let place2: serde_json::Value = serde_json::from_str(&clip_place(&pid2)).unwrap();
+        assert_eq!(place2["by_cards"].as_bool(), Some(false));
+        assert!(
+            clip_cloud(&pid2, 2.5, 1, 64, 1.0).is_empty(),
+            "not placed by cards: no depth points in the survey"
+        );
+        assert!(clip_cloud_faint(&pid2));
     }
 }

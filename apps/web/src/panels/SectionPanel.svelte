@@ -356,9 +356,9 @@ import { planFrame } from '../lib/snap-types';
     }
 
     // depth points of the clips at this station, a 1 m slice across the passage, as outline dots (screen only)
-    g.fillStyle = 'rgba(232, 89, 12, 0.45)';
     for (const c of clipDots) {
       if (c.station !== cave.station) continue;
+      g.fillStyle = c.faint ? 'rgba(232, 89, 12, 0.15)' : 'rgba(232, 89, 12, 0.45)'; // faint until the first card
       const d = sectionDots(c.points, engine.passageBearing(c.station));
       for (let i = 0; i + 1 < d.length; i += 2) {
         const [x, y] = toScreen(d[i], d[i + 1]);

@@ -166,6 +166,12 @@ export function snapEase(t: number, firstCard: number | null, dur = 0.6): number
   return k * k * (3 - 2 * k);
 }
 
+/** Whether a playing clip's points are drawn faint at `t` seconds: always when the cards do not place it (it then has
+ *  no points), and before its first card is accepted when they do (spec Part G: faint until the first card). */
+export function playingFaint(t: number, firstCard: number | null, byCards: boolean): boolean {
+  return !byCards || (firstCard !== null && t < firstCard);
+}
+
 /** The share of a clip's points to draw: thinned (15 %) until the view is close (60 px a metre at the clip), then all. */
 export const zoomKeep = (pxPerMetre: number): number => (pxPerMetre > 60 ? 1 : 0.15);
 
