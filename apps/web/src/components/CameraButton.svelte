@@ -9,7 +9,7 @@
   import { onMount } from 'svelte';
   import { Camera, Video } from '@lucide/svelte';
   import PhotoSheet from './PhotoSheet.svelte';
-  import type { Scope } from '../lib/engine';
+  import { engine, type Scope } from '../lib/engine';
   import { survey } from '../lib/survey.svelte';
   import { cave } from '../lib/cave.svelte';
   import { addPhotos, photos, retakePhoto, type RawTrack } from '../lib/photos.svelte';
@@ -63,12 +63,12 @@
   }
 
   /** Saves a picture or clip: a new photo at the standing station (then the sheet), or the retake of `photo`. */
-  async function save(file: File, aim: Aim, photo: string, raw: RawTrack | null) {
+  async function save(file: File, aim: Aim, photo: string, raw: RawTrack | null, depth: Uint8Array | null = null) {
     if (photo) {
-      message = await retakePhoto(photo, file, scope, aim, raw);
+      message = await retakePhoto(photo, file, scope, aim, raw, depth);
       return;
     }
-    const r = await addPhotos([file], standingTarget(survey, cave.trip), scope, aim, raw);
+    const r = await addPhotos([file], standingTarget(survey, cave.trip), scope, aim, raw, depth);
     message = r.message;
     if (r.ids[0]) sheet = r.ids[0]; // saved already: the sheet only adds a caption or changes the station
     else if (message) setTimeout(() => (message = ''), 6000);
@@ -90,16 +90,17 @@
     choosing = false;
     const aim = readAim();
     try {
-      // the cards' stations for the depth recorder's outlines and hints: the rear station comes with the depth plan's
-      // neighbours door (station_neighbours), not built yet, so only CURRENT and FORWARD are named for now
-      const r = await recordClipNative({ current: survey.standing, forward: survey.state.to.trim(), rear: '' });
+      // the cards' stations for the depth recorder's outlines and hints ("REAR: turn toward A3")
+      const n = engine.stationNeighbours(survey.standing);
+      const r = await recordClipNative({ current: survey.standing, forward: survey.state.to.trim() || n.forward, rear: n.rear });
       if (r.hfov) setLensFromFov((() => { try { return localStorage; } catch { return null; } })(), r.hfov);
       if (!r.path) return; // cancelled
       const bytes = await takeClipNative(r.path);
+      const depth = r.depth_path ? new Uint8Array(await takeClipNative(r.depth_path)) : null; // a phone that senses depth
       const ext = r.path.toLowerCase().endsWith('.mov') ? 'mov' : 'mp4';
       const file = new File([bytes], `clip.${ext}`, { type: ext === 'mov' ? 'video/quicktime' : 'video/mp4', lastModified: Date.now() });
       const raw = r.ended !== null && r.samples.length >= 2 ? { samples: r.samples.map(([at, heading, tilt]) => ({ at, heading, tilt })), endAt: r.ended } : null;
-      await save(file, await aim, photo, raw);
+      await save(file, await aim, photo, raw, depth);
     } catch (e) {
       message = e instanceof Error ? e.message : String(e);
     }

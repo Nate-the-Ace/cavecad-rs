@@ -85,7 +85,7 @@
     {
       "id": 9,
       "subject": "Task 10: iOS: the ARKit depth clip recorder, with cards",
-      "status": "in_progress",
+      "status": "completed",
       "blockedBy": [
         4,
         8

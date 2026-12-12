@@ -336,6 +336,39 @@ pub fn measure_remove(ids_json: &str, scope: &str) -> String {
     }))
 }
 
+/// The stations next to the one labelled `label` along the survey, for the recorder's card outlines and hints: JSON
+/// `{forward, rear}` labels (the first leg leaving it, the first leg arriving; '' when none).
+#[wasm_bindgen]
+pub fn station_neighbours(label: &str) -> String {
+    DOC.with(|d| {
+        let slot = d.borrow();
+        let found = slot.as_ref().and_then(|doc| {
+            let s = Resolver::new(doc).by_label(label)?;
+            let (stations, legs) = cave_photo::place::survey_stations(doc);
+            let name = |id: Id| {
+                stations
+                    .iter()
+                    .find(|x| x.id == id)
+                    .map(|x| x.label.clone())
+                    .unwrap_or_default()
+            };
+            let forward = legs
+                .iter()
+                .find(|l| l.0 == s)
+                .map(|l| name(l.1))
+                .unwrap_or_default();
+            let rear = legs
+                .iter()
+                .find(|l| l.1 == s)
+                .map(|l| name(l.0))
+                .unwrap_or_default();
+            Some((forward, rear))
+        });
+        let (forward, rear) = found.unwrap_or_default();
+        serde_json::json!({ "forward": forward, "rear": rear }).to_string()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -631,6 +664,22 @@ mod tests {
                 "photos"
             )
             .starts_with("error")
+        );
+    }
+
+    #[test]
+    fn a_stations_neighbours_name_the_forward_and_rear_cards() {
+        open_pitfall();
+        let [(_, label), _] = two_stations();
+        let n: Value = serde_json::from_str(&station_neighbours(&label)).unwrap();
+        assert!(n["forward"].is_string() && n["rear"].is_string(), "{n}");
+        assert!(
+            !n["forward"].as_str().unwrap().is_empty() || !n["rear"].as_str().unwrap().is_empty(),
+            "a surveyed station has a neighbour: {n}"
+        );
+        assert_eq!(
+            station_neighbours("no such station"),
+            r#"{"forward":"","rear":""}"#
         );
     }
 }
