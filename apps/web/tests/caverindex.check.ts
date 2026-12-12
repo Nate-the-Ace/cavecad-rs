@@ -50,6 +50,8 @@ const e = indexEntry('k9', 'Stairstep Cave', [
   { id: 'c3', name: '  ', last: '', trips: 0 },
 ]);
 ok(e.cave === 'k9' && e.caveName === 'Stairstep Cave' && e.cavers.length === 1 && e.cavers[0].name === 'Ana Ruiz', 'the index keeps one entry per name, none empty');
+const editorsOnly = indexEntry('k8', 'Plumbline Pit', [{ id: null, name: 'Laptop', last: '', trips: 0 }, { id: null, name: 'Nathan', last: '', trips: 0 }]);
+ok(editorsOnly.cavers.length === 0, 'someone who only edited the cave (a device name too) is not kept as a caver');
 
 console.log(bad ? 'FAILED' : 'caverindex ok');
 if (bad) process.exit(1);

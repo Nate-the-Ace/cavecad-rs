@@ -65,8 +65,12 @@
       return '';
     }
   });
-  /** The first station the prefix gives from the trip's start (the rule of lib/notebook.ts `suggestNext`). */
-  const nextStation = $derived(prefix.trim() ? suggestNext(page?.start_label || 'A1', new Set(stations.map((s) => s.label)), prefix) : '');
+  /** Whether the prefix typed can be kept (crates/cave-team `check_prefix`): letters, digits, - and _, at most 8, not
+   * ending in a digit. Stored in capitals. */
+  const prefixOk = $derived(/^[A-Za-z0-9_-]{0,7}[A-Za-z_-]$/.test(prefix.trim()));
+  /** The first station the prefix gives from the trip's start (the rule of lib/notebook.ts `suggestNext`); none while
+   * the prefix cannot be kept. */
+  const nextStation = $derived(prefix.trim() && prefixOk ? suggestNext(page?.start_label || 'A1', new Set(stations.map((s) => s.label)), prefix.trim().toUpperCase()) : '');
 
   function run(r: string): boolean {
     const bad = r.startsWith('error');
@@ -79,7 +83,7 @@
   const follow = () => page && cave.trip === page.trip && syncToTrip();
   function setPrefix(text: string) {
     if (page && run(engine.tripSetPrefix(page.trip, text))) {
-      prefix = text.trim();
+      prefix = text.trim().toUpperCase();
       follow();
     }
   }
@@ -109,7 +113,7 @@
       <!-- The free letter is worked out from the trips this device has seen: two phones offline both offer the same one. -->
       <p class="hint agree">Agree letters with the other teams before you split up: this {phone.on ? 'phone' : 'device'} only knows the trips it has synced.</p>
     {/if}
-    <p class="hint">{prefix.trim() ? `Next station ${nextStation}. Each team gets its own letter.` : 'With a prefix (B, or LS for Lower Stream), each team names its own stations (B1, B2, …), so two teams never use the same names.'}</p>
+    <p class="hint">{prefix.trim() ? (nextStation ? `Next station ${nextStation}. Each team gets its own letter.` : 'Letters and digits, up to 8, not ending in a digit (B, LS).') : 'With a prefix (B, or LS for Lower Stream), each team names its own stations (B1, B2, …), so two teams never use the same names.'}</p>
     {#if clashes.length}
       <p class="warn" role="alert">
         {clashes.join(', ')} already {clashes.length === 1 ? 'uses' : 'use'} {prefix.trim()}. Both trips would name their stations {prefix.trim()}1, {prefix.trim()}2, …, so the same name would mean two different stations. Pick another letter, unless this trip carries on that line.

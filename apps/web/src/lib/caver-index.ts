@@ -96,11 +96,13 @@ export function enterChoice(typed: string, here: readonly HereCaver[], others: r
   return { name, key, from: '', isNew: true };
 }
 
-/** What the index keeps for a cave: each name once (the first of a key), none empty. */
+/** What the index keeps for a cave: its cavers, each name once (the first of a key), none empty. Someone who only
+ * edited the cave (no caver id: a device name such as "Laptop" among them) is not a caver and is not kept. */
 export function indexEntry(cave: string, caveName: string, here: readonly HereCaver[]): IndexedCave {
   const seen = new Set<string>();
   const cavers: IndexedCaver[] = [];
   for (const c of here) {
+    if (!c.id) continue;
     const name = c.name.trim();
     const key = nameKey(name);
     if (!key || seen.has(key)) continue;

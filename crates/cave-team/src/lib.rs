@@ -356,9 +356,11 @@ pub fn ensure_caver(doc: &Document, name: &str) -> Result<(Id, Vec<Action>), Tea
     ))
 }
 
-fn member_actions(trip: Id, caver: Id) -> Vec<Action> {
+/// Makes `caver`'s place on `trip`. A place taken away before keeps its old fields; its role is cleared, so someone
+/// put back on a trip does not come back with the role they had before.
+fn member_actions(doc: &Document, trip: Id, caver: Id) -> Vec<Action> {
     let id = member_id(trip, caver);
-    vec![
+    let mut out = vec![
         Action::Create {
             id,
             kind: Kind::TripMember,
@@ -373,7 +375,27 @@ fn member_actions(trip: Id, caver: Id) -> Vec<Action> {
             field: Field::MemberCaver,
             value: Value::Ref(Some(caver)),
         },
-    ]
+    ];
+    if doc.was_removed(id) {
+        out.push(Action::Set {
+            id,
+            field: Field::MemberRole,
+            value: Value::Text(String::new()),
+        });
+    }
+    out
+}
+
+/// Every live place on the trip (`TripMember` entities), whoever they stand for now: two places may stand for one
+/// caver (one under a caver merged away on another device), so this is what removing a trip's team removes.
+pub fn places(doc: &Document, trip: Id) -> Vec<Id> {
+    doc.ids_of(Kind::TripMember)
+        .into_iter()
+        .filter(|id| {
+            doc.entity(*id)
+                .is_some_and(|m| m.reference(Field::MemberTrip) == Some(trip))
+        })
+        .collect()
 }
 
 /// The trip's members (live, with a live caver), each under the caver it stands for now ([`resolve`]), by name. Two
@@ -505,6 +527,13 @@ pub fn team_text(doc: &Document, trip: Id) -> String {
 }
 
 /// Sets `TripTeam` to `names` (so an older CaveCAD still reads the team), when it differs.
+///
+/// The team text is one field written whole, so two devices that change a trip's team before a sync each write their
+/// own text and the later write wins. That is kept on purpose: an older CaveCAD reads only `TripTeam`, so member edits
+/// must keep writing it. Nothing is lost by it: the members are the team (a name missing from the winning text is
+/// still a member and shows), and a name the winning text has that no member has shows as a written chip ([`team`])
+/// and becomes a member on the next team edit. A person taken off on one device can so come back as a written chip
+/// from the other device's text; taking them off again removes it.
 fn team_text_actions(doc: &Document, trip: Id, names: &[String]) -> Vec<Action> {
     let text = names.join(", ");
     match doc.entity(trip) {
@@ -528,7 +557,7 @@ fn import_except(doc: &Document, trip: Id, except: Option<Id>) -> Vec<Action> {
             continue;
         }
         actions.extend(made);
-        actions.extend(member_actions(trip, caver));
+        actions.extend(member_actions(doc, trip, caver));
         if !role.is_empty() {
             actions.push(Action::Set {
                 id: member_id(trip, caver),
@@ -580,7 +609,7 @@ fn put_on_trip(
         .map(|c| c.text(Field::CaverName))
         .unwrap_or(typed);
     actions.extend(made);
-    actions.extend(member_actions(trip, caver));
+    actions.extend(member_actions(doc, trip, caver));
     let mut names: Vec<String> = before.into_iter().map(|m| m.name).collect();
     names.push(shown);
     actions.extend(team_text_actions(doc, trip, &names));
@@ -699,7 +728,7 @@ pub fn merge(doc: &Document, from: Id, into: Id) -> Result<Vec<Action>, TeamErro
         let target_role = match doc.entity(target) {
             Some(e) => e.text(Field::MemberRole),
             None => {
-                actions.extend(member_actions(trip, into));
+                actions.extend(member_actions(doc, trip, into));
                 String::new()
             }
         };
@@ -859,7 +888,8 @@ pub fn contributors(doc: &Document, editors: &[String]) -> Vec<Contributor> {
     out
 }
 
-/// A station prefix as it is kept (trimmed), or why it cannot be one: letters, digits, `-` and `_`, at most
+/// A station prefix as it is kept (trimmed, in capitals: `b` is kept as `B`, so the stations it names, the clash
+/// warning and the next free letter all agree whatever was typed), or why it cannot be one: letters, digits, `-` and `_`, at most
 /// [`MAX_PREFIX`] characters, not ending in a digit (`B2` would read as `B` and 2). Empty is no prefix.
 pub fn check_prefix(prefix: &str) -> Result<String, TeamError> {
     let p = prefix.trim();
@@ -884,7 +914,7 @@ pub fn check_prefix(prefix: &str) -> Result<String, TeamError> {
             "a station prefix must not end in a digit (B, not B2): the numbers come after it",
         ));
     }
-    Ok(p.to_string())
+    Ok(p.to_ascii_uppercase())
 }
 
 /// Sets the trip's station prefix (empty clears it).
@@ -1316,6 +1346,26 @@ mod tests {
     }
 
     #[test]
+    fn someone_put_back_on_a_trip_comes_back_without_their_old_role() {
+        let (mut d, t) = cave();
+        run(&mut d, |d| add_member(d, t, "Ana Ruiz"));
+        let ana = caver_id("Ana Ruiz").unwrap();
+        run(&mut d, |d| set_role(d, t, ana, "book"));
+        run(&mut d, |d| remove_member(d, t, ana));
+        run(&mut d, |d| add_member(d, t, "Ana Ruiz"));
+        assert_eq!(team(&d, t)[0].role, "");
+    }
+
+    #[test]
+    fn a_station_prefix_is_kept_in_capitals() {
+        assert_eq!(check_prefix(" ls ").unwrap(), "LS");
+        let (mut d, t) = cave();
+        run(&mut d, |d| set_prefix(d, t, "b"));
+        assert_eq!(d.entity(t).unwrap().text(Field::TripPrefix), "B");
+        assert!(set_prefix(&d, t, "B").unwrap().is_empty());
+    }
+
+    #[test]
     fn a_name_key_ignores_case_and_spaces() {
         assert_eq!(name_key(" Ana  Ruiz "), "anaruiz");
         assert_eq!(caver_id("Ana Ruiz"), caver_id("ana ruiz"));
@@ -1689,7 +1739,7 @@ mod tests {
 
     #[test]
     fn a_station_prefix_is_checked_and_clashes_are_named() {
-        assert_eq!(check_prefix(" b "), Ok("b".to_string()));
+        assert_eq!(check_prefix(" b "), Ok("B".to_string()));
         assert_eq!(check_prefix(""), Ok(String::new()));
         assert!(matches!(check_prefix("B2"), Err(TeamError::BadPrefix(_))));
         assert!(matches!(check_prefix("B 1x"), Err(TeamError::BadPrefix(_))));
