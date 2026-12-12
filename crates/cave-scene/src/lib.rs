@@ -251,7 +251,12 @@ pub fn build_seen_from(
     filter: &ViewFilter,
 ) -> Scene {
     let ex = extract(doc);
-    let r = resolve(&ex.legs, &ex.fixed);
+    let mut r = resolve(&ex.legs, &ex.fixed);
+    let adj = use_adjustment
+        .then(|| solved::adjusted(&ex.legs, &ex.fixed, &r))
+        .filter(|a| a.adjusted);
+    // A station tie (a brought-in cave) places stations but is no passage: it draws no leg, wall or tube.
+    r.legs.retain(|l| !ex.ties.contains(&l.shot));
     let trip_of = |shot: Id| doc.entity(shot).and_then(|e| e.reference(Field::ShotTrip));
     // What the view filter leaves: shots of hidden trips take no part in the picture at all, so
     // they neither draw nor shade, and walls are built only from what stays.
@@ -275,9 +280,6 @@ pub fn build_seen_from(
     };
     let touched_any = touched(&r.legs, &ex.splays);
     let touched_vis = touched(&legs, &vis_splays);
-    let adj = use_adjustment
-        .then(|| solved::adjusted(&ex.legs, &ex.fixed, &r))
-        .filter(|a| a.adjusted);
     let pos = |id: Id| -> Option<cave_survey::Vec3> {
         match &adj {
             Some(a) => a.stations.get(&id).copied(),

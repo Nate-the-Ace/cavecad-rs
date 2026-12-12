@@ -40,9 +40,12 @@ pub fn survey_stations(doc: &Document) -> (Vec<Station>, Vec<(Id, Id)>) {
             pos: s.pos,
         })
         .collect();
-    let legs = cave_survey::extract(doc)
+    let ex = cave_survey::extract(doc);
+    // A station tie is no passage: a clip is never placed along one.
+    let legs = ex
         .legs
         .iter()
+        .filter(|l| !ex.ties.contains(&l.shot))
         .map(|l| (l.from, l.to))
         .collect();
     (stations, legs)

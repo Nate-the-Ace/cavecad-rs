@@ -59,10 +59,13 @@ pub(crate) fn adjusted(legs: &[Leg], fixed: &[Fixed], resolved: &Resolved) -> Ad
 
 pub(crate) fn solve(doc: &Document, use_adjustment: bool) -> Solved {
     let ex = extract(doc);
-    let resolved = resolve(&ex.legs, &ex.fixed);
+    let mut resolved = resolve(&ex.legs, &ex.fixed);
     let adj = use_adjustment
         .then(|| adjusted(&ex.legs, &ex.fixed, &resolved))
         .filter(|a| a.adjusted);
+    // A station tie (a brought-in cave) places stations but is no passage: the views draw no leg, wall, tube or
+    // profile segment for it, so it leaves the resolved legs once the positions are known.
+    resolved.legs.retain(|l| !ex.ties.contains(&l.shot));
     let positions: BTreeMap<Id, Vec3> = match &adj {
         Some(a) => a.stations.clone(),
         None => resolved
