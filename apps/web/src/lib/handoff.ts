@@ -6,6 +6,16 @@
 
 import { cleanPath, mergeAction, scanPathOfKey, scanStoreKey, storeKind } from './local-pages.ts';
 
+/**
+ * Which shelf cave a sync file of cave id `caveId` goes into: among the listed caves (a backup kept of a damaged original
+ * never counts) with that id, the one open now, else the newest (`updated`). Null when none has it.
+ */
+export function chooseCaveRecord<R extends { id: string; updated: number; backupOf?: string }>(records: R[], caveIdOf: (r: R) => string, caveId: string, currentId: string): R | null {
+  if (!caveId) return null;
+  const matches = records.filter((r) => !r.backupOf && caveIdOf(r) === caveId);
+  return matches.find((r) => r.id === currentId) ?? matches.sort((a, b) => b.updated - a.updated)[0] ?? null;
+}
+
 /** The manifest version this app writes and reads. */
 export const HANDOFF_VERSION = 1;
 /** The manifest's file name in a sync file, beside the cave file. */
@@ -144,6 +154,8 @@ export function packagePathOf(key: string): string {
 export interface CopyFile {
   path: string;
   data: Uint8Array;
+  /** Its bytes failed the zip's CRC-32 check: never written, listed as unproven. */
+  damaged?: boolean;
 }
 
 /** What a sync file holds: the cave file, its manifest's text when it has one, and the package files beside them. */
@@ -164,7 +176,7 @@ const depth = (name: string): number => name.split('/').length;
  * it at the top). Only the package files `storePathOf` takes in that folder are kept; anything else (a DXF, notes, a path
  * that climbs out) is left out. A sentence when there is no cave file.
  */
-export function readPackage(entries: { name: string; data: Uint8Array }[]): CopyParts | { error: string } {
+export function readPackage(entries: { name: string; data: Uint8Array; crcOk?: boolean }[]): CopyParts | { error: string } {
   const manifest = entries.filter((e) => e.name === HANDOFF_FILE || e.name.endsWith(`/${HANDOFF_FILE}`)).sort((a, b) => depth(a.name) - depth(b.name))[0];
   const root = manifest ? dirOf(manifest.name) : null;
   const cave = entries.filter((e) => e.name.toLowerCase().endsWith('.cavecad') && e.data.length > 0 && (root === null || dirOf(e.name) === root)).sort((a, b) => depth(a.name) - depth(b.name))[0];
@@ -174,7 +186,7 @@ export function readPackage(entries: { name: string; data: Uint8Array }[]): Copy
   for (const e of entries) {
     if (e === cave || e === manifest || !e.name.startsWith(base)) continue;
     const at = storePathOf(e.name.slice(base.length));
-    if (at !== null) files.push({ path: packagePathOf(at), data: e.data });
+    if (at !== null) files.push({ path: packagePathOf(at), data: e.data, ...(e.crcOk === false ? { damaged: true } : {}) });
   }
   return { cave: cave.data, caveEntry: cave.name, manifest: manifest ? new TextDecoder().decode(manifest.data) : null, files };
 }
@@ -187,6 +199,8 @@ export interface Incoming {
   path: string;
   size: number;
   sha256: string;
+  /** Failed the zip's CRC-32 check: always unproven. */
+  damaged?: boolean;
 }
 
 /** One file to write: the sync file's file `from`, kept at `to`. */
@@ -224,7 +238,9 @@ export interface FilePlan {
 export function planFiles(kept: { path: string; size: number; sha?: string }[], incoming: Incoming[], listed: HandoffFile[] | null, device: string, freedHere: ReadonlySet<string> = new Set()): FilePlan {
   const plan: FilePlan = { write: [], same: [], missing: [], unproven: [], conflicting: [], stayFreed: [] };
   const have = new Map(kept.map((k) => [k.path, { size: k.size, sha: k.sha }] as const));
-  let proven: Incoming[] = incoming;
+  for (const f of incoming) if (f.damaged) plan.unproven.push(f.path); // the zip says its bytes are damaged
+  const sound = incoming.filter((f) => !f.damaged);
+  let proven: Incoming[] = sound;
   if (listed) {
     const inFile = new Map(incoming.map((f) => [f.path, f] as const));
     const named = new Set(listed.map((l) => l.path));
@@ -233,10 +249,11 @@ export function planFiles(kept: { path: string; size: number; sha?: string }[], 
       if (l.freed) continue; // the sender freed it: not sent, not expected
       const f = inFile.get(l.path);
       if (!f) plan.missing.push(l.path);
+      else if (f.damaged) continue; // unproven already
       else if (f.size !== l.size || f.sha256 !== l.sha256) plan.unproven.push(l.path);
       else proven.push(f);
     }
-    for (const f of incoming) if (!named.has(f.path)) plan.unproven.push(f.path);
+    for (const f of sound) if (!named.has(f.path)) plan.unproven.push(f.path);
   }
   for (const f of proven) {
     if (freedHere.has(f.path)) {
@@ -340,6 +357,8 @@ export interface SyncSummary {
   from: string;
   /** The cave's name when it was added to the shelf as a new cave, else ''. */
   newCave: string;
+  /** When a different cave with this name was already here (so the new one got its own name), that name, else ''. */
+  sameNameAs?: string;
   missing: string[];
   unproven: string[];
   conflicting: string[];
@@ -362,7 +381,9 @@ export interface SyncSummary {
 export function resultLine(s: SyncSummary): string {
   const parts = [...(s.changes ? [count(s.changes, 'new change')] : []), ...fileWords(s.written)];
   const from = s.from ? ` from ${s.from}` : '';
-  const line = s.newCave ? `Added ${s.newCave} to your caves${parts.length ? ` with ${joinAnd(parts)}` : ''}${from}` : parts.length ? `Synced: ${joinAnd(parts)}${from}` : 'Already in sync';
+  const line = s.newCave && s.sameNameAs
+    ? `This is a different ${s.sameNameAs} than yours (it was not synced before the trip), so it was added as its own cave: ${s.newCave}`
+    : s.newCave ? `Added ${s.newCave} to your caves${parts.length ? ` with ${joinAnd(parts)}` : ''}${from}` : parts.length ? `Synced: ${joinAnd(parts)}${from}` : 'Already in sync';
   const more: string[] = [];
   if (s.note) more.push(s.note);
   if (s.missing.length) more.push(`Not in the sync file, so skipped: ${some(s.missing)}.`);
@@ -371,7 +392,24 @@ export function resultLine(s: SyncSummary): string {
   if (s.notKept.length) more.push(`${s.notKeptWhy ? `${s.notKeptWhy} ` : ''}Not kept: ${some(s.notKept)}.`);
   more.push(...issueSentences(s.issues));
   if (s.tail) more.push(s.tail);
+  if (s.newCave && s.sameNameAs) return more.length ? `${line}. ${more.join(' ')}` : `${line}.`;
   return more.length ? `${line}. ${more.join(' ')}` : line;
+}
+
+/**
+ * The name a cave new to this device is added under. A cave on the shelf already has that name but is a different cave
+ * (another cave id: it was not synced before the trip): never merged, it is added as `<name> (from <device>)` (`… 2`, `… 3`
+ * when that is taken too), so the two are never confused. `clash` says when that happened.
+ */
+export function ownCaveName(name: string, from: string, taken: string[]): { name: string; clash: boolean } {
+  const key = (n: string) => n.trim().toLowerCase();
+  const have = new Set(taken.map(key));
+  if (!have.has(key(name))) return { name, clash: false };
+  const device = from.trim() || 'another device';
+  for (let n = 1; ; n++) {
+    const next = `${name} (from ${device}${n > 1 ? ` ${n}` : ''})`;
+    if (!have.has(key(next))) return { name: next, clash: true };
+  }
 }
 
 /** One object a sync's applied ops touched, as the engine's `merge_image_report` door lists it. */

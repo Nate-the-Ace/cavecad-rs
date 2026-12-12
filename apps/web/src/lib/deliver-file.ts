@@ -24,6 +24,14 @@ export function isIOSDevice(userAgent: string, platform: string, maxTouchPoints:
 /** This device is an iPhone or iPad. */
 export const isIOS = (): boolean => typeof navigator !== 'undefined' && isIOSDevice(navigator.userAgent, navigator.platform ?? '', navigator.maxTouchPoints ?? 0);
 
+/** A phone or tablet (iPhone, iPad, Android), from what the browser says. Pure, for tests. */
+export function isMobileDevice(userAgent: string, platform: string, maxTouchPoints: number): boolean {
+  return isIOSDevice(userAgent, platform, maxTouchPoints) || /Android/i.test(userAgent);
+}
+
+/** This device is a phone or tablet: the app's own native dialogs (pick a file, Save As) are only for a real desktop. */
+export const isMobile = (): boolean => typeof navigator !== 'undefined' && isMobileDevice(navigator.userAgent, navigator.platform ?? '', navigator.maxTouchPoints ?? 0);
+
 /** An export from the dock: the share sheet on iOS (falling back to a download), a plain download elsewhere. */
 export async function deliverExport(name: string, data: Uint8Array | string, type: string): Promise<Delivery | null> {
   if (isIOS()) return deliverFile(name, data, type);

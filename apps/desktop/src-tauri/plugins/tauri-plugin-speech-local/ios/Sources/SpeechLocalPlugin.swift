@@ -13,15 +13,40 @@ struct TranscribeArgs: Decodable {
   let raw: Bool
 }
 
+/// The longest a transcript may take: a note is at most five minutes, so ten is a recognizer that hung (as on the Mac).
+/// Past it the task is cancelled and the text so far is given back, so the app's one-at-a-time lock is always released.
+private let transcribeTimeout: TimeInterval = 600
+
 class SpeechLocalPlugin: Plugin {
   private let lock = NSLock()
   private var partial = ""
   private var task: SFSpeechRecognitionTask?
+  /// Counts transcripts: a late result from a cancelled one never writes over the text of the one being made now.
+  private var generation = 0
 
   private func said(_ text: String) {
     lock.lock()
     partial = text
     lock.unlock()
+  }
+
+  private func said(_ text: String, ifCurrent gen: Int) {
+    lock.lock()
+    if gen == generation { partial = text }
+    lock.unlock()
+  }
+
+  private func currentGeneration() -> Int {
+    lock.lock()
+    defer { lock.unlock() }
+    return generation
+  }
+
+  private func nextGeneration() -> Int {
+    lock.lock()
+    defer { lock.unlock() }
+    generation += 1
+    return generation
   }
 
   private func soFar() -> String {
@@ -62,18 +87,32 @@ class SpeechLocalPlugin: Plugin {
         if #available(iOS 16, *) { req.addsPunctuation = true }
         var finished = false
         self.task?.cancel()
-        self.task = r.recognitionTask(with: req) { result, error in
+        let gen = self.nextGeneration()
+        // always answers once: the final result, an error, or the timeout (on the main queue, as the results are)
+        var text = ""  // this transcript's own text (the shared `partial` is only the newest one's)
+        let finish = {
+          if finished { return }
+          finished = true
+          invoke.resolve(text.isEmpty ? [:] : ["text": text])
+        }
+        let task = r.recognitionTask(with: req) { result, error in
           if finished { return }
           if let result = result {
-            self.said(result.bestTranscription.formattedString)
+            text = result.bestTranscription.formattedString
+            self.said(text, ifCurrent: gen)
             if !result.isFinal { return }
           } else if error == nil {
             return
           }
-          finished = true
-          self.task = nil
-          let t = self.soFar()
-          invoke.resolve(t.isEmpty ? [:] : ["text": t])
+          if gen == self.currentGeneration() { self.task = nil }
+          finish()
+        }
+        self.task = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + transcribeTimeout) {
+          if finished { return }
+          task.cancel()
+          if self.task === task { self.task = nil }
+          finish()
         }
       }
     }

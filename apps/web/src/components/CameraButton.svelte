@@ -63,18 +63,28 @@
     input.click(); // in the same tap: the browser only opens the camera from a person's press
   }
 
+  /** A picture or clip that could not be kept anywhere: held (never dropped) until Retry keeps it or a new one replaces it. */
+  let unkept = $state<{ file: File; aim: Aim; photo: string; raw: RawTrack | null; depth: Uint8Array | null } | null>(null);
+
   /** Saves a picture or clip: a new photo at the standing station (then the sheet), or the retake of `photo`. */
   async function save(file: File, aim: Aim, photo: string, raw: RawTrack | null, depth: Uint8Array | null = null) {
     if (photo) {
       message = await retakePhoto(photo, file, scope, aim, raw, depth);
+      unkept = photos.unkept ? { file, aim, photo, raw, depth } : null;
       return;
     }
     // who took it: the trip's photographer; of several, the one picked last here for this trip (crates/cave-team)
     const by = cave.trip ? engine.tripPhotographer(cave.trip, rememberedFor(deviceStorage(), cave.trip)) : '';
     const r = await addPhotos([file], { ...standingTarget(survey, cave.trip), by }, scope, aim, raw, depth);
     message = r.message;
+    unkept = photos.unkept ? { file, aim, photo, raw, depth } : null;
     if (r.ids[0]) sheet = r.ids[0]; // saved already: the sheet only adds a caption or changes the station
-    else if (message) setTimeout(() => (message = ''), 6000);
+    else if (message && !unkept) setTimeout(() => (message = ''), 6000);
+  }
+
+  function retry() {
+    const u = unkept;
+    if (u) void save(u.file, u.aim, u.photo, u.raw, u.depth);
   }
 
   async function got() {
@@ -131,7 +141,7 @@
     </span>
   {/if}
   <input bind:this={input} type="file" accept="image/*,video/*" hidden onchange={() => void got()} />
-  {#if message && !sheet}<span class="msg" role="status">{message}</span>{/if}
+  {#if message && !sheet}<span class="msg" role="status">{message}{#if unkept}<button class="retry" onclick={retry}>Retry</button>{/if}</span>{/if}
 </span>
 {#if sheet}<PhotoSheet id={sheet} {scope} onretake={() => retake(sheet)} onclose={() => ((sheet = ''), (message = ''))} />{/if}
 
@@ -144,5 +154,6 @@
   .cam button:disabled { opacity: 0.35; }
   .choose { position: absolute; bottom: 100%; right: 0; z-index: 6; display: flex; gap: 6px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }
   .choose button { min-height: 40px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; }
+  .msg .retry { margin-left: 6px; min-height: 0; padding: 2px 8px; }
   .msg { position: absolute; bottom: 100%; left: 0; z-index: 5; width: max-content; max-width: 260px; padding: 4px 8px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); font-size: 12px; }
 </style>

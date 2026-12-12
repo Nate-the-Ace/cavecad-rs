@@ -371,17 +371,27 @@ async fn read_sync_file(picked: State<'_, SyncFile>) -> Result<Response, String>
         .map_err(|e| e.to_string())
 }
 
-/// After a sync from the picked file went through: asks once "Delete the sync file?" (Delete / Keep) and deletes it on
-/// Delete ([`files::delete_sync_file`]). Only that one file, and only once: the pick is forgotten either way. True when
+/// After a sync from the picked file kept everything: asks once "Delete the sync file?" (Delete / Keep) and deletes it on
+/// Delete ([`files::delete_sync_file`]). Never asked for a file that is not a sync zip, nor one of `protected` (the shelf
+/// caves' home files and folders) or inside any cave folder. Only that one file, and only once: the pick is forgotten either way. True when
 /// it was deleted.
 #[tauri::command]
 async fn offer_delete_sync_file(
     app: AppHandle,
     picked: State<'_, SyncFile>,
+    protected: Vec<String>,
 ) -> Result<bool, String> {
     let Some(path) = picked.0.lock().unwrap().take() else {
         return Ok(false);
     };
+    let protected: Vec<PathBuf> = protected
+        .into_iter()
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from)
+        .collect();
+    if files::sync_file_deletable(&path, &protected).is_err() {
+        return Ok(false); // not a sync file, or one of a cave's own files: never offered
+    }
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -389,7 +399,7 @@ async fn offer_delete_sync_file(
     if !ask_delete(&app, &name) {
         return Ok(false);
     }
-    files::delete_sync_file(&path).map_err(|e| e.to_string())?;
+    files::delete_sync_file(&path, &protected).map_err(|e| e.to_string())?;
     Ok(true)
 }
 

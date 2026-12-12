@@ -9,7 +9,7 @@
   import { survey } from '../lib/survey.svelte';
   import { cave } from '../lib/cave.svelte';
   import { phonePrefs } from '../lib/phone-prefs.svelte';
-  import { canRecord, cancelNote, recorder, startNote, stopNote } from '../lib/recorder.svelte';
+  import { canRecord, cancelNote, recorder, retrySave, startNote, stopNote } from '../lib/recorder.svelte';
   import { MIN_HOLD_MS, pressAction } from '../lib/voice-files';
 
   let { scope, strip = false }: { scope: Scope; strip?: boolean } = $props();
@@ -66,7 +66,7 @@
   >
     {#if recorder.on}<Square size={16} />{#if strip}<span>Stop</span>{/if}{:else}<Mic size={18} />{#if strip}<span>Note</span>{/if}{/if}
   </button>
-  {#if hint || (recorder.message && !recorder.on)}<span class="msg" role="status">{hint || recorder.message}</span>{/if}
+  {#if hint || (recorder.message && !recorder.on)}<span class="msg" role="status">{hint || recorder.message}{#if recorder.unsaved && !hint}<button class="retry" onclick={() => void retrySave()}>Retry</button>{/if}</span>{/if}
 </span>
 
 <style>
@@ -77,5 +77,6 @@
   .note.strip button { flex: 1; }
   .note button.rec { background: #d92d20; border-color: #d92d20; color: #fff; font-weight: 600; }
   .note button:disabled { opacity: 0.35; }
+  .msg .retry { margin-left: 6px; min-height: 0; padding: 2px 8px; }
   .msg { position: absolute; bottom: 100%; right: 0; z-index: 5; width: max-content; max-width: 260px; padding: 4px 8px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); font-size: 12px; }
 </style>

@@ -5,17 +5,19 @@ import { cave, changed } from './cave.svelte';
 import { me } from './me.svelte';
 import { engine } from './engine';
 import { phone } from './phone.svelte';
-import { flush, homeOf, shelf, shelfCaveWithId, storeOpenCave } from './shelf.svelte';
+import { flush, homeOf, listed, shelf, shelfCaveWithId, storeOpenCave } from './shelf.svelte';
 import { openImageAsNew, openKept } from './caves';
 import { adoptSurfaceParts, confirmDiscard, projectBase, projectZipEntries, setSyncRouter } from './files';
 import { unpack, type Bundle } from './cavefile';
 import { isCaveFile } from './cavedb';
 import { unzip } from './unzip';
 import { zip } from './zip';
-import { deliverFile, downloadFile, isIOS } from './deliver-file';
+import { deliverFile, downloadFile, isMobile } from './deliver-file';
 import { baseName, isDesktop, offerDeleteSyncFileNative, pickSyncFileNative, readAudioNative, readPhotoNative, readSyncFileNative, saveAsNative, typeOf, writePackageNative } from './desktop';
 import { currentHome, homeAudioPath, homeImagesPath } from './cavefolder.svelte';
 import { idbPages } from './local-pages-idb';
+import { fetchPage, onServer, pages } from './cave-pages.svelte';
+import { flushHeld } from './keep-file.svelte';
 import { planAdd, storageMessage, type PageMeta } from './local-pages';
 import {
   HANDOFF_FILE,
@@ -25,6 +27,7 @@ import {
   fileWords,
   handoffName,
   joinAnd,
+  ownCaveName,
   packagePathOf,
   parseHandoff,
   personOf,
@@ -43,7 +46,7 @@ import {
 } from './handoff';
 import { noteSync } from './sync-result.svelte';
 import type { KeyValueStorage } from './local-pages';
-import { freeOffer, freeQuestion, freeableClips, freedEntries, freedLabel, keepAgain, markFreed, noteHoldings, readFreed, readHoldings, writeFreed, writeHoldings, type FreeableClip } from './sync-holdings';
+import { freeOffer, freeQuestion, freeableClips, freedEntries, freedLabel, keepAgain, markFreed, noteHeard, noteHoldings, readFreed, readHeard, readHoldings, writeFreed, writeHeard, writeHoldings, type FreeableClip } from './sync-holdings';
 import { setClipElsewhere } from './photo-files';
 import { refreshPhotos } from './photos.svelte';
 
@@ -103,6 +106,25 @@ async function folderFiles(have: Set<string>, base: string): Promise<{ name: str
 }
 
 /**
+ * A server cave's photos, clips (with tracks and depth) and voice notes that are not in this device's page store: this
+ * device's copy of each (fetched once before), else fetched from the server when it can be. A member's phone with no
+ * signal still sends every file it has. Zip entries under `<base>/`, skipping names already in `have`.
+ */
+async function serverFiles(have: Set<string>, base: string): Promise<{ name: string; data: Uint8Array }[]> {
+  if (!onServer()) return [];
+  const out: { name: string; data: Uint8Array }[] = [];
+  for (const page of [...pages.photos, ...pages.notes]) {
+    const name = `${base}/${page.path}`;
+    if (have.has(name)) continue;
+    const got = await fetchPage(page).catch(() => null);
+    if (!got) continue;
+    out.push({ name, data: new Uint8Array(await got.arrayBuffer()) });
+    have.add(name);
+  }
+  return out;
+}
+
+/**
  * The open cave as a sync file for another device: one zip of the cave file, every package file this device holds for it
  * (scans on show and every file the page store keeps with it), and `handoff.json`. The whole package, every time. A cave
  * never written to a file has no `cave_id` yet: it is kept on the shelf first, which writes one. A sentence when no sync
@@ -112,6 +134,7 @@ export async function buildSyncFile(): Promise<{ name: string; bytes: Uint8Array
   if (!cave.hasCave) return 'No cave is open.';
   await flush();
   if (!shelf.currentId && !(await storeOpenCave())) return shelf.problem || 'The cave could not be kept on this device, so no sync file was made.';
+  await flushHeld(shelf.currentId); // photos and recordings made before the cave had its shelf id: stored, so they go too
   const caveId = engine.caveId(); // the id the cave's file records: written by the save above at the latest
   if (!caveId) return 'This cave has not been saved yet, so no sync file was made. Try again in a moment.';
   const base = projectBase();
@@ -124,6 +147,7 @@ export async function buildSyncFile(): Promise<{ name: string; bytes: Uint8Array
     have.add(name);
   }
   for (const f of await folderFiles(have, base)) entries.push(f);
+  for (const f of await serverFiles(have, base)) entries.push(f);
   const files: HandoffFile[] = [];
   for (const e of entries.slice(1)) files.push({ path: e.name.slice(base.length + 1), size: e.data.length, sha256: await sha256Hex(e.data) });
   const from = syncDeviceName();
@@ -137,7 +161,7 @@ export async function buildSyncFile(): Promise<{ name: string; bytes: Uint8Array
 /** Hands the sync file over: the share sheet on a phone or iPad, the Save dialog in the desktop app, else the browser's own. Null when cancelled. */
 async function deliverSyncFile(name: string, data: Uint8Array): Promise<'Shared' | 'Saved' | 'Downloaded' | null> {
   const type = 'application/zip';
-  if (phone.on || isIOS()) {
+  if (phone.on || isMobile()) {
     const how = await deliverFile(name, data, type);
     return how === null ? null : how === 'shared' ? 'Shared' : 'Downloaded';
   }
@@ -176,7 +200,7 @@ export async function syncToFile(): Promise<string | null> {
 }
 
 /** What a sync did: one line for the person, whether it went through, and (when it did) its Details. */
-export type SyncResult = { ok: boolean; message: string; details?: string[] };
+export type SyncResult = { ok: boolean; message: string; details?: string[]; complete?: boolean };
 
 /** A sync file, read and checked before anything is changed. */
 interface SyncPackage {
@@ -245,7 +269,7 @@ async function keepFiles(id: string, sync: SyncPackage, from: string): Promise<{
   const listed = sync.manifest ? sync.manifest.files : sync.manifestProblem ? [] : null;
   const plan = planFiles(
     keptMeta.map((m) => ({ path: packagePathOf(m.path), size: m.size, sha: m.sha })),
-    sync.files.map((f) => ({ path: f.path, size: f.data.length, sha256: f.sha256 })),
+    sync.files.map((f) => ({ path: f.path, size: f.data.length, sha256: f.sha256, ...(f.damaged ? { damaged: true } : {}) })),
     listed,
     from,
     new Set(Object.keys(readFreed(deviceStore(), sync.caveId))), // a clip freed here stays freed
@@ -294,7 +318,8 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
   const sync = await readSyncFile(name, bytes);
   if ('error' in sync) return { ok: false, message: sync.error };
   const from = sync.manifest?.from_device ?? '';
-  const caveName = sync.manifest?.cave_name || sync.bundle.manifest.name || name.replace(/( sync)?( \(from [^)]*\))?\.(zip|cavecad)$/i, '');
+  let sameNameAs = '';
+  let caveName = sync.manifest?.cave_name || sync.bundle.manifest.name || name.replace(/( sync)?( \(from [^)]*\))?\.(zip|cavecad)$/i, '');
   const rec = await shelfCaveWithId(sync.caveId);
   let changes = 0;
   let touched: Touched[] = [];
@@ -315,13 +340,22 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
   } else {
     await flush();
     if (!confirmDiscard()) return null;
+    // a different cave with the same name is never merged: it is added under its own name
+    const own = ownCaveName(caveName, from, listed(shelf.records).map((r) => r.name));
+    if (own.clash) {
+      sameNameAs = caveName;
+      caveName = own.name;
+    }
     const opened = openImageAsNew(sync.bundle, caveName);
     if (opened) return { ok: false, message: `${name}: ${opened}. Nothing was changed.` };
     if (sync.bundle.surface) await adoptSurfaceParts(sync.bundle.surface);
     if (!(await storeOpenCave(`sync:${sync.caveId}`))) return { ok: false, message: `${caveName} opened, but ${shelf.problem || 'it could not be kept on this device'}` };
   }
   // what the sending device holds, for offering to free clips it keeps (kept on this device, never in the cave)
-  if (sync.manifest) writeHoldings(deviceStore(), sync.caveId, noteHoldings(readHoldings(deviceStore(), sync.caveId), sync.manifest));
+  if (sync.manifest) {
+    writeHoldings(deviceStore(), sync.caveId, noteHoldings(readHoldings(deviceStore(), sync.caveId), sync.manifest));
+    writeHeard(deviceStore(), sync.caveId, noteHeard(readHeard(deviceStore(), sync.caveId), sync.manifest.from_device, Date.now()));
+  }
   const id = shelf.currentId;
   const kept = await keepFiles(id, sync, from);
   if (kept.written.length) {
@@ -333,6 +367,7 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
     written: kept.written,
     from,
     newCave: rec ? '' : caveName,
+    sameNameAs,
     missing: kept.plan.missing,
     unproven: kept.plan.unproven,
     conflicting: kept.plan.conflicting,
@@ -344,7 +379,9 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
   };
   // Details: from what the merge applied (a cave new to this device came in whole) and the file plan; nothing is stored
   const details = rec ? syncDetails(touched, summary) : ['The whole cave is new on this device.', ...syncDetails([], summary).filter((l) => l !== 'Nothing new.')];
-  const result: SyncResult = { ok: true, message: resultLine(summary), details };
+  // the sync kept everything the file carried: nothing missing, skipped, unproven, conflicting or not kept
+  const complete = !sync.manifestProblem && !kept.plan.missing.length && !kept.plan.unproven.length && !kept.plan.conflicting.length && !kept.notKept.length;
+  const result: SyncResult = { ok: true, message: resultLine(summary), details, complete };
   noteSync(result); // the line and its Details link (components/SyncDetails.svelte; Settings > Cave on the phone)
   return result;
 }
@@ -364,13 +401,26 @@ function pickInBrowser(): Promise<{ name: string; bytes: Uint8Array } | null> {
   });
 }
 
+/** Every shelf cave's home folder and home file on this computer: a sync file there is never offered for deletion. */
+async function shelfHomePaths(): Promise<string[]> {
+  const out: string[] = [];
+  for (const rec of shelf.records) {
+    const home = await homeOf(rec).catch(() => null);
+    if (home?.kind !== 'path') continue;
+    out.push(home.path);
+    if (home.file) out.push(`${home.path.replace(/[\\/]+$/, '')}/${home.file}`);
+  }
+  return out;
+}
+
 /**
  * Sync from another device (phone) / Sync from phone… (desktop, web): asks for the sync file and syncs it in. In the desktop
  * app the file comes from its own open dialog, and once the sync went through the app offers to delete it (Delete /
  * Keep); on the phone the line says where the file can be deleted. Null when the person cancelled.
  */
 export async function syncFromFile(): Promise<SyncResult | null> {
-  const native = isDesktop() && !isIOS();
+  // the app's own open dialog only on a real desktop: on a phone or tablet (iOS and Android) the page's file picker
+  const native = isDesktop() && !isMobile();
   let picked: { name: string; bytes: Uint8Array } | null;
   try {
     if (native) {
@@ -387,7 +437,7 @@ export async function syncFromFile(): Promise<SyncResult | null> {
   } catch (e) {
     return { ok: false, message: `${picked.name} could not be synced: ${msg(e)}` };
   }
-  if (r?.ok && native && (await offerDeleteSyncFileNative().catch(() => false))) r = { ...r, message: `${r.message}${/[.…]$/.test(r.message) ? '' : '.'} Deleted ${picked.name}.` };
+  if (r?.ok && r.complete && native && (await offerDeleteSyncFileNative(await shelfHomePaths()).catch(() => false))) r = { ...r, message: `${r.message}${/[.…]$/.test(r.message) ? '' : '.'} Deleted ${picked.name}.` };
   return r;
 }
 
@@ -396,8 +446,8 @@ export async function clipsToFree(): Promise<{ clips: FreeableClip[]; offer: str
   const id = shelf.currentId;
   const caveId = engine.caveId();
   if (!id || !caveId) return { clips: [], offer: '' };
-  const kept = (await idbPages.list(id).catch((): PageMeta[] => [])).map((m) => ({ path: packagePathOf(m.path), size: m.size, sha: m.sha }));
-  const clips = freeableClips(kept, readHoldings(deviceStore(), caveId), readFreed(deviceStore(), caveId), syncDeviceName());
+  const kept = (await idbPages.list(id).catch((): PageMeta[] => [])).map((m) => ({ path: packagePathOf(m.path), size: m.size, sha: m.sha, addedAt: m.addedAt }));
+  const clips = freeableClips(kept, readHoldings(deviceStore(), caveId), readFreed(deviceStore(), caveId), syncDeviceName(), readHeard(deviceStore(), caveId));
   return { clips, offer: freeOffer(clips) };
 }
 

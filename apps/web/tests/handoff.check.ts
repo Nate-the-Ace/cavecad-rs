@@ -4,6 +4,8 @@ import {
   HANDOFF_FILE,
   NOT_THIS_CAVE,
   buildHandoff,
+  ownCaveName,
+  chooseCaveRecord,
   deviceKind,
   deviceLabel,
   fileWords,
@@ -252,6 +254,32 @@ for (const s of [resultLine({ ...none, changes: 2 }), resultLine({ ...none, newC
 
 // ---- hashes -------------------------------------------------------------------------------------------------
 ok((await sha256Hex(enc.encode('abc'))) === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 'SHA-256 in hex');
+
+// which shelf cave a sync file goes into: never a backup; the open one, else the newest
+{
+  const recs = [
+    { id: 'old', updated: 100, cave: 'C' },
+    { id: 'bak', updated: 900, cave: 'C', backupOf: 'old' },
+    { id: 'new', updated: 500, cave: 'C' },
+    { id: 'other', updated: 999, cave: 'D' },
+  ];
+  const of = (r: { cave: string }) => r.cave;
+  ok(chooseCaveRecord(recs, of, 'C', '')?.id === 'new', 'the newest listed cave with the id, never the newer backup');
+  ok(chooseCaveRecord(recs, of, 'C', 'old')?.id === 'old', 'the open cave first');
+  ok(chooseCaveRecord(recs, of, 'C', 'bak')?.id === 'new', 'a backup is never it, even open');
+  ok(chooseCaveRecord(recs, of, 'E', '') === null && chooseCaveRecord(recs, of, '', '') === null, 'none has it');
+  ok(chooseCaveRecord([recs[1]], of, 'C', '') === null, 'only a backup has it: none');
+}
+
+// a different cave with the same name (another cave id) is added under its own name, never merged
+{
+  same(ownCaveName('Pitfall Cave', "Ana's iPhone", ['Plumbline Pit']), { name: 'Pitfall Cave', clash: false }, 'no cave by that name: its own name');
+  same(ownCaveName('Pitfall Cave', "Ana's iPhone", ['pitfall cave ']), { name: "Pitfall Cave (from Ana's iPhone)", clash: true }, 'the same name here: named from the device');
+  same(ownCaveName('Pitfall Cave', "Ana's iPhone", ['Pitfall Cave', "Pitfall Cave (from Ana's iPhone)"]).name, "Pitfall Cave (from Ana's iPhone 2)", 'that taken too: numbered');
+  same(ownCaveName('Pitfall Cave', '', ['Pitfall Cave']).name, 'Pitfall Cave (from another device)', 'no device name');
+  const line = resultLine({ changes: 0, written: [], from: "Ana's iPhone", newCave: "Pitfall Cave (from Ana's iPhone)", sameNameAs: 'Pitfall Cave', missing: [], unproven: [], conflicting: [], notKept: [], notKeptWhy: '', note: '', issues: [], tail: '' });
+  same(line, "This is a different Pitfall Cave than yours (it was not synced before the trip), so it was added as its own cave: Pitfall Cave (from Ana's iPhone).", 'the line says so');
+}
 
 console.log(bad ? 'FAILED' : 'handoff ok');
 process.exit(bad ? 1 : 0);

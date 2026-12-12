@@ -167,11 +167,14 @@ mod mac {
         SFSpeechRecognizerAuthorizationStatus as Status, SFSpeechURLRecognitionRequest,
     };
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::mpsc;
     use std::time::Duration;
 
     /// The text so far of the transcript being made.
     static PARTIAL: Mutex<String> = Mutex::new(String::new());
+    /// Counts transcripts: a late result from one that was cancelled (it hung) never writes over a newer one's text.
+    static GENERATION: AtomicU64 = AtomicU64::new(0);
 
     /// The recognizer for the person's language, only when it can work on the Mac itself.
     fn recognizer() -> Option<Retained<SFSpeechRecognizer>> {
@@ -225,6 +228,7 @@ mod mac {
         };
         let (tx, rx) = mpsc::channel::<()>();
         let tx = Mutex::new(Some(tx));
+        let mine = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
         // SAFETY: every object here is made and kept on this thread until the task has ended (or is cancelled); the
         // result handler runs on its own operation queue and only reads the result it is given and sends on a channel.
         unsafe {
@@ -242,6 +246,9 @@ mod mac {
             }
             let block = RcBlock::new(
                 move |result: *mut SFSpeechRecognitionResult, error: *mut NSError| {
+                    if GENERATION.load(Ordering::SeqCst) != mine {
+                        return; // a task that was cancelled: its late results are not this transcript's
+                    }
                     let done = match result.as_ref() {
                         Some(res) => {
                             *PARTIAL.lock().unwrap() =
@@ -257,6 +264,7 @@ mod mac {
             );
             let task = r.recognitionTaskWithRequest_resultHandler(&req, &block);
             if rx.recv_timeout(Duration::from_secs(600)).is_err() {
+                GENERATION.fetch_add(1, Ordering::SeqCst); // from now on its callbacks are ignored
                 task.cancel(); // a note is at most five minutes: ten is a recognizer that hung
             }
         }

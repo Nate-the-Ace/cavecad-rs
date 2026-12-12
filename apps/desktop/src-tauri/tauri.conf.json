@@ -38,6 +38,9 @@
     "createUpdaterArtifacts": true,
     "iOS": {
       "minimumSystemVersion": "16.0"
+    },
+    "macOS": {
+      "entitlements": "Entitlements.plist"
     }
   },
   "plugins": {

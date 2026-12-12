@@ -9,8 +9,8 @@ import { depthPathOf, type ClipPlace } from './depth-view';
 import { cave, changed } from './cave.svelte';
 import { shelf } from './shelf.svelte';
 import { idbPages } from './local-pages-idb';
-import { planAdd, storageMessage } from './local-pages';
-import { cannotAdd, fetchPage, onServer, pages, putPage, refreshPages } from './cave-pages.svelte';
+import { cannotAdd, fetchPage, onServer, pages, refreshPages } from './cave-pages.svelte';
+import { flushHeld, forgetHeld, heldFile, keepFile } from './keep-file.svelte';
 import { isDesktop, readPhotoNative, writePhotoNative } from './desktop';
 import { currentHome, homeImagesPath } from './cavefolder.svelte';
 import { alignToClip, makeTrack, parseTrack, trackPathOf, type ClipTrack, type TimedSample } from './clip-track';
@@ -48,6 +48,8 @@ export const photos = $state({
   status: {} as Record<string, PhotoStatus>,
   /** What the last add said, or ''. */
   message: '',
+  /** The last add or retake had a picture that could not be kept anywhere (the caller still has it and offers Retry). */
+  unkept: false,
   busy: false,
   /** The photo looked at now (the Photos panel's large picture, the full view): the Map draws its direction. */
   selected: '',
@@ -61,17 +63,15 @@ export const photos = $state({
   place: {} as Record<string, ClipPlace | null>,
 });
 
-/** Pictures added before a new local cave had its shelf id, by path: held here and stored once it has one. */
-const pending = new Map<string, Blob>();
 /** Pictures found this session, by path. */
 const found = new Map<string, Blob>();
 /** By photo id, the picture (`pictureKey`) its status, URL and track were found for: the cache follows the picture. */
 let cachedFor: Record<string, string> = {};
 
 async function findPicture(p: PhotoInfo): Promise<Blob | null> {
-  const mem = found.get(p.path) ?? pending.get(p.path);
+  const mem = found.get(p.path) ?? heldFile(p.path);
   if (mem) return mem;
-  if (!onServer() && shelf.currentId) {
+  if (shelf.currentId) {
     try {
       const got = await idbPages.get(shelf.currentId, p.path);
       if (got) return got.blob;
@@ -168,23 +168,8 @@ function forget() {
   photos.depth = {};
   photos.place = {};
   found.clear();
-  pending.clear();
+  forgetHeld();
   cachedFor = {};
-}
-
-async function flushPending(key: string): Promise<void> {
-  if (!key || onServer() || !pending.size) return;
-  const todo = [...pending];
-  pending.clear();
-  for (const [path, blob] of todo) {
-    try {
-      await idbPages.put(key, path, blob, { sha: await sha256Hex(blob), type: blob.type });
-      found.set(path, blob);
-    } catch (e) {
-      photos.message = storageMessage(e);
-      pending.set(path, blob);
-    }
-  }
 }
 
 /**
@@ -207,7 +192,7 @@ export function startPhotos(): () => void {
     });
     $effect(() => {
       const key = shelf.currentId;
-      untrack(() => void flushPending(key));
+      untrack(() => void flushHeld(key).then((m) => m && (photos.message = m)));
     });
   });
 }
@@ -219,26 +204,9 @@ export function startPhotos(): () => void {
  */
 async function keepPicture(path: string, file: Blob, sha: string): Promise<{ kept: boolean; message: string; renamed: boolean }> {
   found.set(path, file);
-  let kept = false;
   let renamed = false;
-  let message = '';
-  if (onServer()) {
-    kept = !!(await putPage(path, file));
-    if (!kept) message = 'The photo could not be uploaded. Add it again to retry.';
-  } else if (!shelf.currentId) {
-    pending.set(path, file); // a cave just started: stored as soon as it has its shelf id
-    kept = true;
-  } else {
-    try {
-      const plan = planAdd(await idbPages.list(shelf.currentId), [{ path, size: file.size }]);
-      if (plan.accept.length) {
-        await idbPages.put(shelf.currentId, path, file, { sha, type: file.type });
-        kept = true;
-      } else message = plan.reason;
-    } catch (e) {
-      message = storageMessage(e);
-    }
-  }
+  // kept on this device first, always; a server cave has it uploaded from there (now, or when the network is back)
+  let { kept, message } = await keepFile(path, file, sha, 'photo');
   const home = currentHome();
   if (isDesktop() && home?.kind === 'path') {
     try {
@@ -294,6 +262,7 @@ export interface PhotoTarget {
  * Gives back what to tell the person, or ''.
  */
 export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, aim: { heading: number | null; tilt: number | null } = { heading: null, tilt: null }, raw: RawTrack | null = null, depth: Uint8Array | null = null): Promise<{ ids: string[]; message: string }> {
+  photos.unkept = false;
   const no = cannotAdd('photos');
   if (no) return { ids: [], message: (photos.message = no) };
   if (!at.station && !at.label.trim()) return { ids: [], message: (photos.message = 'Pick a station first: a photo is kept at a station.') };
@@ -326,6 +295,7 @@ export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, ai
         kept = await keepPicture(plan.path, f, sha);
       }
       if (!kept.kept) {
+        photos.unkept = true;
         said.push(kept.message || 'The photo could not be kept, so it was not added.');
         continue;
       }
@@ -361,6 +331,7 @@ export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, ai
  * The picture it replaces stays in the package, so an undo brings it back. Gives back what to tell the person, or ''.
  */
 export async function retakePhoto(id: string, file: File, scope: Scope, aim: { heading: number | null; tilt: number | null }, raw: RawTrack | null = null, depth: Uint8Array | null = null): Promise<string> {
+  photos.unkept = false;
   const problem = photoProblem(file.name, file.size, file.type);
   if (problem) return problem;
   const ext = photoExt(file.name, file.type)!;
@@ -372,7 +343,10 @@ export async function retakePhoto(id: string, file: File, scope: Scope, aim: { h
   const path = engine.photoRetakePath(id, sha, ext);
   if (path.startsWith('error')) return path.replace(/^error: /, '');
   const kept = await keepPicture(path, file, sha);
-  if (!kept.kept) return kept.message || 'The new picture could not be kept, so the photo is unchanged.';
+  if (!kept.kept) {
+    photos.unkept = true;
+    return kept.message || 'The new picture could not be kept, so the photo is unchanged.';
+  }
   const r = engine.photoRetake(id, { ext, sha, size: file.size, heading: aim.heading, tilt: aim.tilt, taken_at: new Date(file.lastModified || Date.now()).toISOString(), seconds }, scope);
   if (typeof r === 'string') return r.replace(/^error: /, '');
   if (seconds !== null) await keepTrack(r.path, sha, seconds, raw);

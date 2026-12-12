@@ -69,18 +69,39 @@ export function noteHoldings(h: Holdings, m: Pick<Handoff, 'from_device' | 'file
   return { ...h, [m.from_device]: held };
 }
 
+/** For each other device, when this device last heard from it (a sync file of it came in), in milliseconds since 1970. */
+export type Heard = Record<string, number>;
+
+const heardKey = (caveId: string): string => `cavecad.sync.heard:${caveId}`;
+/** When this device last heard from each other device about cave `caveId`. */
+export const readHeard = (storage: KeyValueStorage | null, caveId: string): Heard => read<Heard>(storage, heardKey(caveId));
+/** Keeps when this device last heard from each other device. False when nothing was kept. */
+export const writeHeard = (storage: KeyValueStorage | null, caveId: string, h: Heard): boolean => write(storage, heardKey(caveId), h);
+/** A sync file of `device` came in at `now`: it is heard from then (a sync file with no device name teaches nothing). */
+export const noteHeard = (h: Heard, device: string, now: number): Heard => (device ? { ...h, [device]: now } : h);
+
+/**
+ * True for a device that never frees a clip, so a clip it holds stays there: a desktop or laptop (`Nathan's Mac`). A
+ * phone or tablet may free its clips too, and a device with no name (`another device`) may be one, so neither counts.
+ */
+export function keepsForGood(device: string): boolean {
+  return /'s (Mac|Windows PC|Linux PC|Chromebook)$/.test(device);
+}
+
 /**
  * The clips this device keeps (package paths, with their hash) that another device holds byte for byte: the only ones it
  * may offer to free. A clip never synced anywhere, one whose hash differs, or one already freed is never offered. `self`
- * is this device's own name, which is never "another device".
+ * is this device's own name, which is never "another device". The holder must be a device that never frees
+ * (`keepsForGood`: two phones that each hold a clip would otherwise each free it, each counting on the other), and what
+ * this device heard from it must be newer than this device's own last change to that clip (`addedAt`, when known).
  */
-export function freeableClips(kept: { path: string; size: number; sha?: string }[], h: Holdings, freed: FreedMap, self: string): FreeableClip[] {
+export function freeableClips(kept: { path: string; size: number; sha?: string; addedAt?: number }[], h: Holdings, freed: FreedMap, self: string, heard: Heard = {}): FreeableClip[] {
   const out: FreeableClip[] = [];
   for (const k of kept) {
     if (!isClip(k.path) || !k.sha || freed[k.path]) continue;
     const on = Object.keys(h)
       .sort()
-      .find((d) => d !== self && h[d][k.path] === k.sha);
+      .find((d) => d !== self && keepsForGood(d) && h[d][k.path] === k.sha && (heard[d] ?? 0) >= (k.addedAt ?? 0));
     if (on) out.push({ path: k.path, size: k.size, sha256: k.sha, on });
   }
   return out;

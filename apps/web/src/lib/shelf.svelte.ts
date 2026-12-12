@@ -17,6 +17,7 @@ import { captureForgetStations, isDesktop } from './desktop';
 import { idbPages } from './local-pages-idb';
 import { forgetCavers, indexEntry, noteCavers } from './caver-index';
 import { caveKeyOf, forgetRoot } from './local-pages';
+import { chooseCaveRecord } from './handoff';
 import { adopt, ownerForNew, visibleTo } from './shelf-owner';
 import { pack, unpack } from './cavefile';
 import { healedFile } from './cavedb';
@@ -1139,13 +1140,16 @@ export async function caveIdOf(rec: ShelfRecord): Promise<string> {
   return id;
 }
 
-/** The kept cave whose file is cave `caveId` (only caves this person may see), or null. */
+/**
+ * The kept cave whose file is cave `caveId` (only caves this person may see), or null. Backups are never it; when
+ * several listed caves share the id, the open one, else the newest.
+ */
 export async function shelfCaveWithId(caveId: string): Promise<ShelfRecord | null> {
   if (!caveId) return null;
-  for (const rec of [...shelf.records]) {
-    if ((await caveIdOf(rec)) === caveId) return shelf.records.find((r) => r.id === rec.id) ?? rec;
-  }
-  return null;
+  const ids = new Map<string, string>();
+  for (const rec of listed([...shelf.records])) ids.set(rec.id, await caveIdOf(rec));
+  const now = listed(shelf.records).filter((r) => ids.has(r.id)); // read again: caveIdOf may have updated records
+  return chooseCaveRecord(now, (r) => ids.get(r.id) ?? '', caveId, shelf.currentId);
 }
 
 /**
