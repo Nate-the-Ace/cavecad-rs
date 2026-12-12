@@ -57,8 +57,6 @@
 	<string>CaveCAD uses your location to place the cave entrance on the map and find the likely entrance nearby.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>CaveCAD uses your location to place the cave entrance on the map and find the likely entrance nearby.</string>
-	<key>AppIdentifierPrefix</key>
-	<string>$(AppIdentifierPrefix)</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>CaveCAD records sound with a station clip you take, and voice notes at the station you stand at when you press Note.</string>
 	<key>NSMotionUsageDescription</key>
