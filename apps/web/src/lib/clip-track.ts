@@ -174,3 +174,11 @@ export function sweepOf(values: (number | null)[]): [number, number] | null {
   const base = Math.round(norm(lo));
   return [base, base + Math.round(hi - lo)];
 }
+
+/**
+ * Starts an overlay following a clip that is already playing. An overlay can appear after playback began (its depth
+ * file or direction track loads after the clip autoplays), and then the `play` event it waits for has already gone by.
+ */
+export function followIfPlaying(video: { paused: boolean; ended: boolean }, start: () => void): void {
+  if (!video.paused && !video.ended) start();
+}

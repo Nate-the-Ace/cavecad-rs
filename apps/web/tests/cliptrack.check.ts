@@ -62,5 +62,19 @@ ok(JSON.stringify(sweepOf([216, 231, 262, 250])) === '[216,262]', 'a sweep: lowe
 ok(JSON.stringify(sweepOf([350, 10, 20])) === '[350,380]', 'through north: 350° on to 20° (380)');
 ok(sweepOf([null, null]) === null && sweepOf([5]) === null, 'no sweep from nothing or one value');
 
+// An overlay that appears on a clip already playing (its depth file or track loaded after autoplay began) starts
+// following it at once: the play event it would have waited for has already gone by.
+import { followIfPlaying } from '../src/lib/clip-track.ts';
+{
+  let started = 0;
+  const start = () => { started++; };
+  followIfPlaying({ paused: false, ended: false }, start);
+  ok(started === 1, 'a clip already playing: the overlay starts following now');
+  followIfPlaying({ paused: true, ended: false }, start);
+  ok(started === 1, 'a paused clip: it waits for play');
+  followIfPlaying({ paused: false, ended: true }, start);
+  ok(started === 1, 'an ended clip: nothing to follow');
+}
+
 if (bad) process.exit(1);
 console.log('cliptrack ok');

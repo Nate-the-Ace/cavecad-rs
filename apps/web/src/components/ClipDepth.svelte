@@ -8,6 +8,7 @@
   import { onDestroy } from 'svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, type DepthInfo } from '../lib/engine';
+  import { followIfPlaying } from '../lib/clip-track';
   import { depthImage, depthOn, measureWords, scaleLabels, setDepthOn, type DepthMeasure } from '../lib/depth-view';
 
   let { video, photo, info }: { video: HTMLVideoElement | null; photo: string; info: DepthInfo } = $props();
@@ -121,6 +122,7 @@
     const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => draw());
     sized?.observe(v);
     draw();
+    followIfPlaying(v, play); // it may appear after the clip began playing
     return () => {
       v.removeEventListener('play', play);
       v.removeEventListener('seeked', draw);

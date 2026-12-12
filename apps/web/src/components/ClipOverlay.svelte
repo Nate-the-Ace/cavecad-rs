@@ -4,7 +4,7 @@
   // The Direction toggle is on by default and remembered on this device. `onaim` hears the true heading now (the
   // desktop Photos panel moves the Map's line with it).
   import { onDestroy } from 'svelte';
-  import { directionOn, setDirectionOn, trackAt, trueHeading, type ClipTrack } from '../lib/clip-track';
+  import { directionOn, setDirectionOn, trackAt, trueHeading, type ClipTrack, followIfPlaying } from '../lib/clip-track';
   import { drawDirection } from '../lib/clip-overlay';
 
   let { video, track, declination, onaim }: { video: HTMLVideoElement | null; track: ClipTrack; declination: number | null; onaim?: (trueHeading: number | null, tilt: number | null) => void } = $props();
@@ -50,6 +50,7 @@
     const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => draw());
     sized?.observe(v);
     draw();
+    followIfPlaying(v, play); // it may appear after the clip began playing
     return () => {
       v.removeEventListener('play', play);
       v.removeEventListener('seeked', draw);
