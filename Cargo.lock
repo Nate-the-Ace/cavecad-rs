@@ -449,6 +449,7 @@ dependencies = [
  "cave-photo",
  "cave-scene",
  "cave-store",
+ "cave-voice",
  "pollster",
  "proptest",
  "rusqlite",
@@ -513,6 +514,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "cave-voice"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-fixture",
+ "cave-folder",
+ "cave-id",
+ "cave-lidar",
+ "cave-photo",
+ "serde",
+]
+
+[[package]]
 name = "cave-walls"
 version = "0.2.0"
 dependencies = [
@@ -558,6 +572,7 @@ dependencies = [
  "cave-style",
  "cave-symbols",
  "cave-th2",
+ "cave-voice",
  "js-sys",
  "serde",
  "serde_json",

@@ -1,6 +1,6 @@
 // Settings that follow the person to every device they sign in on: their preferences (units, theme, drawing options, snaps,
 // symbol standard, favourite symbols, the Symbols panel's grid or list, size and folded sections, sketch switches, sheet ink,
-// survey preferences (standard, accuracy check, backsights, X1 shot and sweep, X1 marks), drawing scales, sheet set-up, compact ribbon, the cave shelf at startup) and the panel arrangement on
+// survey preferences (standard, accuracy check, backsights, X1 shot and sweep, X1 marks, hold to talk for voice notes), drawing scales, sheet set-up, compact ribbon, the cave shelf at startup) and the panel arrangement on
 // screen. Each is kept in this browser as before; this file watches those keeps and sends them to the account, and on sign-in
 // takes the account's copy when it is newer (Nathan's rule: the newer copy wins). Settings that belong to the hardware (draw
 // with a finger, pen pressure, the pen button, the phone's hardware keys, the gimbal) stay on each device, and so do folder paths.
@@ -18,6 +18,7 @@ import { SHOT_TYPE_KEY, SWEEP_KIND_KEY } from './phone-survey';
 import { BACKSIGHTS_KEY, SURVEY_BACKSIGHTS_KEY } from './notebook-display';
 import { reloadNotebookDisplay } from './notebook-display.svelte';
 import { X1_MARKS_KEY, reloadX1Marks } from './x1-marks.svelte';
+import { HOLD_TO_TALK_KEY, reloadPhonePrefs } from './phone-prefs.svelte';
 import { account } from './account.svelte';
 import { aliasesForAccount, aliasesFromAccount } from './aliases.svelte';
 import { signedInPhase } from './gates';
@@ -49,6 +50,7 @@ const SETTINGS = [
   SHOT_TYPE_KEY, // the X1's default shot
   SWEEP_KIND_KEY, // the X1's default sweep
   X1_MARKS_KEY, // what each X1 shot class draws
+  HOLD_TO_TALK_KEY, // the Note button: tap to start and stop, or hold to talk
   FAVORITE_ROOMS_KEY, // the favourite caves (by their room on the server)
   LAST_CAVE_KEY, // the cave this account opened last (the Cave Shelf starts on it)
 ];
@@ -126,6 +128,7 @@ const settings: Pref = {
     reloadSurveyPrefs();
     reloadNotebookDisplay();
     reloadX1Marks();
+    reloadPhonePrefs();
     // and the favourite caves: the stars on this device's caves follow the account's list
     void applyFavoriteRooms();
   },

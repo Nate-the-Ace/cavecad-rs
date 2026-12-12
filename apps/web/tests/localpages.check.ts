@@ -91,12 +91,16 @@ ok(scanPathOfKey(`images/${PID}.jpg`) === null && scanPathOfKey('lidar/s.cvcap')
 ok(cleanPath(`images/${PID}.jpg`) === `images/${PID}.jpg` && cleanPath('images/../../x.jpg') === null, 'an images/ path is kept; one that climbs out is refused');
 ok(storeKind(`images/${PID}.track.json`) === 'track' && storeKind(`images/${PID}-cdcdcdcd.track.json`) === 'track', 'a clip’s direction track has its own kind (the sync carries it)');
 ok(scanStoreKey(`images/${PID}.track.json`) === `/scans/images/${PID}.track.json` && scanPathOfKey(`images/${PID}.track.json`) === null, 'a scan page can never take a track’s key');
+// voice notes (spec Part F): audio/ + note id (+ a Re-record mark) + a recording extension
+ok(storeKind(`audio/${PID}.m4a`) === 'audio' && storeKind(`audio/${PID}.WEBM`) === 'audio' && storeKind(`audio/${PID}-cdcdcdcd.mp3`) === 'audio', 'audio/ + note id + a recording extension is a voice note');
+ok(storeKind('audio/interview.m4a') === 'scan' && storeKind(`audio/${PID}.txt`) === 'scan', 'any other audio/ name is a scan page');
+ok(scanStoreKey(`audio/${PID}.m4a`) === `/scans/audio/${PID}.m4a` && scanPathOfKey(`audio/${PID}.m4a`) === null && scanPathOfKey(`/scans/audio/${PID}.m4a`) === `audio/${PID}.m4a`, 'a scan page shaped like a voice note goes under /scans/; a voice note is not a scan page');
 {
   ok(storeKind(`images/${PID}.mp4`) === 'photo' && storeKind(`images/${PID}.MOV`) === 'photo', 'a clip is kept as a photo (by its shape)');
   const c = planAdd([], [{ path: `images/${PID}.mp4`, size: 90 * MB }, { path: `images/${PID}-cdcdcdcd.mov`, size: 101 * MB }, { path: 'big.png', size: 26 * MB }]);
   ok(c.accept.join() === `images/${PID}.mp4` && c.tooBig.length === 2 && /100 MB for a clip/.test(c.reason), 'a clip may be up to 100 MB; a page or photo still 25 MB');
   const p = planAdd([{ path: `images/${PID}.jpg`, size: 495 * MB }], [{ path: 'p.jpg', size: 10 * MB }]);
-  ok(p.noRoom.join() === 'p.jpg' && /scans and photos/.test(p.reason), 'photos count toward the cave’s 500 MB, and the reason says so');
+  ok(p.noRoom.join() === 'p.jpg' && /scans, photos and voice notes/.test(p.reason), 'photos count toward the cave’s 500 MB, and the reason says so');
 }
 
 // the cave's space in this browser (Settings > Cave)
@@ -105,7 +109,7 @@ ok(scanStoreKey(`images/${PID}.track.json`) === `/scans/images/${PID}.track.json
     { path: `images/${PID}.jpg`, size: 92 * MB },
     { path: `images/${PID}-cdcdcdcd.mov`, size: 229 * MB },
     { path: `images/${PID}-cdcdcdcd.track.json`, size: 1 * MB },
-    { path: 'audio/n1.m4a', size: 18 * MB },
+    { path: `audio/${PID}.m4a`, size: 18 * MB },
   ]);
   ok(s.photos === 92 * MB && s.clips === 230 * MB && s.notes === 18 * MB && s.other === 0 && s.free === 160 * MB, 'photos, clips (with tracks) and notes apart, and the room left');
   ok(spaceText(s) === 'Photos 92 MB · Clips 230 MB · Notes 18 MB · 160 MB free of 500 MB', `the space in words (got ${spaceText(s)})`);

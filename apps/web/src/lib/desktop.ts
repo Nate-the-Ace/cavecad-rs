@@ -93,6 +93,20 @@ export const recordClipNative = (labels: { current: string; forward: string; rea
 
 /** A recorded clip's bytes (the temporary file is removed after). */
 export const takeClipNative = (path: string): Promise<ArrayBuffer> => call('take_clip', { path });
+/** Writes a voice note's recording into a cave's `audio/` folder (never replacing a different file). Gives back its name there. */
+export const writeAudioNative = (root: string, rel: string, bytes: Uint8Array): Promise<string> => send('write_audio', bytes, { 'x-root': root, 'x-rel': rel });
+
+/** A voice note's recording, straight from a cave's `audio/` folder. */
+export const readAudioNative = (root: string, rel: string): Promise<ArrayBuffer> => call('read_audio', { root, rel });
+
+/** True when this device can turn speech into text on the device itself (the iPhone, iPad, Android 13+ and Mac apps where the OS can). False in a browser, on Windows and on Linux. */
+export const speechAvailableNative = async (): Promise<boolean> => isDesktop() && (await call<boolean>('speech_available').catch(() => false));
+
+/** The text of a note's sound (16-bit mono samples at `rate` Hz), made on the device; null when nothing was recognised. */
+export const speechTranscribeNative = (pcm: Uint8Array, rate: number): Promise<string | null> => send('speech_transcribe', pcm, { 'x-rate': String(rate) });
+
+/** The text so far of the transcript being made. */
+export const speechProgressNative = (): Promise<string> => call('speech_progress');
 
 /** Opens Finder or Explorer on the real file, selected (an empty `rel` is the folder itself). */
 /** Opens an https address in the system browser (the desktop sign-in). */

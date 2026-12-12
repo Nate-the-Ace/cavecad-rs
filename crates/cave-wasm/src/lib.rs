@@ -21,6 +21,7 @@ mod photos;
 mod sheets;
 mod snap;
 mod survey;
+mod voice;
 mod x1fw;
 
 thread_local! {

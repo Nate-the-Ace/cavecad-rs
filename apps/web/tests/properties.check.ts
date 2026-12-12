@@ -35,6 +35,7 @@ const io = {
   setLineNote: (id: string, t: string) => (calls.push(`lineNote ${id}=${t}`), 'ok'),
   setScanNote: (p: string, t: string) => (calls.push(`scanNote ${p}=${t}`), 'ok'),
   setPhotoCaption: (id: string, t: string) => (calls.push(`photoCaption ${id}=${t}`), 'ok'),
+  setNoteTitle: (id: string, t: string) => (calls.push(`noteTitle ${id}=${t}`), 'ok'),
   scanNote: (p: string) => (p === 'a/p1.png' ? 'smudged' : ''),
 };
 type N = Subject<NoteData>;
@@ -82,6 +83,39 @@ ok(stationP.read(ph('p4', null)) === '', 'a waiting photo has no station yet');
 writeAll([ph('p1', 'A'), ph('p2', 'B')], stationP, 'B');
 ok(moved.join('|') === 'p1>B', 'only the photo not already there is moved');
 ok(commonProps([ph('p1', 'A'), { type: 'station', id: 's', data: { station: null } }], [stationP]).length === 0, 'a station has no Station setting');
+
+// A voice note: its Note is its title (lib/note-prop.ts); its Station moves it and its Text is the transcript (lib/voice-props.ts)
+const voiceN = (id: string, title = ''): N => ({ type: 'voice', id, data: { voice: { title } } });
+ok(real.read(voiceN('v1', 'Lead on the right')) === 'Lead on the right', 'a voice note reads its title as its Note');
+calls.length = 0;
+writeAll([voiceN('v2', 'old'), voiceN('v3', 'new')], real, 'new');
+ok(calls.join('|') === 'noteTitle v2=new', `a title change goes to each note that differs (got ${calls.join('|')})`);
+ok(commonProps([voiceN('v4'), photoN('p9')], [real]).map((p) => p.id).join() === 'note', 'a voice note and a photo share the Note');
+
+import { voiceStationProp, voiceTextProp, type VoiceData } from '../src/lib/voice-props.ts';
+type V = Subject<VoiceData>;
+const vcalls: string[] = [];
+const vio = {
+  noteMove: (ids: string[], st: string) => (vcalls.push(`${ids.join()}>${st}`), 'ok'),
+  setNoteText: (id: string, t: string) => (vcalls.push(`text ${id}=${t}`), 'ok'),
+};
+let transcribes = false;
+const vStation = voiceStationProp<V>(vio, (s) => s.data, () => [['A', 'A1'], ['B', 'A2']]);
+const vText = voiceTextProp<V>(vio, (s) => s.data, () => transcribes);
+const vn = (id: string, at: string | null, text = ''): V => ({ type: 'voice', id, data: { station: at, text } });
+ok(commonProps([vn('v1', 'A'), vn('v2', 'B')], [vStation]).length === 1, 'two notes share the Station setting');
+ok(sharedValue([vn('v1', 'A'), vn('v2', 'B')], vStation).various, 'notes at different stations read VARIOUS');
+writeAll([vn('v1', 'A'), vn('v2', 'B')], vStation, 'B');
+ok(vcalls.join('|') === 'v1>B', 'only the note not already there is moved');
+ok(vStation.read(vn('v3', null)) === '', 'a waiting note has no station yet');
+ok(commonProps([vn('v1', 'A'), { type: 'station', id: 's', data: { station: null, text: '' } }], [vStation]).length === 0, 'a station has no voice-note Station');
+ok(!vText.applies(vn('v1', 'A')), 'no transcript on this device and none kept: nothing about a transcript is shown');
+ok(vText.applies(vn('v1', 'A', 'bat roost on the ceiling')), 'a transcript made on another phone is shown, and can be corrected');
+transcribes = true;
+ok(vText.applies(vn('v1', 'A')), 'a device that makes transcripts offers the Text');
+vcalls.length = 0;
+writeAll([vn('v1', 'A', 'old')], vText, 'corrected');
+ok(vcalls.join('|') === 'text v1=corrected', 'the text is written through setNoteText');
 
 if (bad) process.exit(1);
 console.log('properties ok');

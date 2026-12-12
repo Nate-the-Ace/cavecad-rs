@@ -4,21 +4,21 @@
     {
       "id": 0,
       "subject": "Task 1: Kind::VoiceNote and its fields in cave-doc",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [],
       "description": "**Goal:** The cave knows a new kind of authored object, `VoiceNote`, with ten permanent fields, and voice-note edits merge in any order.\n\n**Files:**\n- Modify: `crates/cave-doc/src/field.rs` (enum `Kind` after `Photo` (added by the photos plan); enum `Field` after the photos plan's last `Photo*` field (`PhotoSeconds`, from its clip work); `Field::meta` after the `Photo*` arms)\n- Modify: `crates/cave-doc/tests/field-names.lock` (append ten lines)\n- Modify: `crates/cave-doc/tests/convergence.rs`\n- Modify: `docs/CODE-INDEX.md` (regenerated)\n- Test: `crates/cave-doc/tests/convergence.rs`, `crates/cave-doc/tests/field_names.rs`\n\n**Acceptance Criteria:**\n- [ ] `Kind::VoiceNote` exists; `Field::NoteStation.kind() == Kind::VoiceNote`; `NoteStation` and `NoteTrip` are `Ref`; `NoteSeconds` and `NoteSize` are `Number`.\n- [ ] `field-names.lock` ends with the ten `Note*` lines, and `cargo test -p cave-doc --test field_names` passes.\n- [ ] `voice_note_edits_in_any_order_give_the_same_document` passes for 40 seeds.\n- [ ] `cargo clippy -p cave-doc --all-targets -- -D warnings` and `cargo fmt -p cave-doc --check` are clean.\n\n**Verify:** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-doc` \u2192 all pass, including `voice_note_edits_in_any_order_give_the_same_document`\n\n```json:metadata\n{\"files\": [\"crates/cave-doc/src/field.rs\", \"crates/cave-doc/tests/field-names.lock\", \"crates/cave-doc/tests/convergence.rs\", \"docs/CODE-INDEX.md\", \"crates/cave-doc/tests/field_names.rs\"], \"verifyCommand\": \"export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-doc\", \"acceptanceCriteria\": [\"`Kind::VoiceNote` exists; `Field::NoteStation.kind() == Kind::VoiceNote`; `NoteStation` and `NoteTrip` are `Ref`; `NoteSeconds` and `NoteSize` are `Number`.\", \"`field-names.lock` ends with the ten `Note*` lines, and `cargo test -p cave-doc --test field_names` passes.\", \"`voice_note_edits_in_any_order_give_the_same_document` passes for 40 seeds.\", \"`cargo clippy -p cave-doc --all-targets -- -D warnings` and `cargo fmt -p cave-doc --check` are clean.\"], \"modelTier\": \"standard\"}\n```"
     },
     {
       "id": 1,
       "subject": "Task 2: The package's audio/ folder",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [],
       "description": "**Goal:** Every cave folder gets an `audio/` subfolder for voice notes, made with the others and counted as location data.\n\n**Files:**\n- Modify: `crates/cave-folder/src/lib.rs` (`SUBFOLDERS` line 15, constants after `LIDAR` line 25, `LOCATION_DATA` line 43, test `finds_subfolders_in_any_casing_and_the_old_pdf_folder` near line 276)\n- Modify: `apps/web/tests/newcave.check.ts` (`SUBS`, line 66)\n- Test: `crates/cave-folder/src/lib.rs` (`mod tests`), `apps/desktop/src-tauri/src/cavefolder.rs` (`makes_the_folder_with_every_subfolder`, unchanged: it reads `SUBFOLDERS`), `apps/web/tests/newcave.check.ts`\n\n**Acceptance Criteria:**\n- [ ] `cave_folder::AUDIO == \"audio\"`, in `SUBFOLDERS` right after `IMAGES`, and in `LOCATION_DATA`.\n- [ ] `missing(&[\"Scans\", \"PDF\", \"images\", \"backup\", \"lidar\"])` is `[\"survey\", \"audio\", \"surface\", \"documents\", \"trips\"]`.\n- [ ] `npm run test:newcave` passes with `audio` among the made subfolders; the desktop app's cavefolder test passes.\n\n**Verify:** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-folder && (cd apps/web && npm run test:newcave)` \u2192 all pass\n\n```json:metadata\n{\"files\": [\"crates/cave-folder/src/lib.rs\", \"apps/web/tests/newcave.check.ts\", \"apps/desktop/src-tauri/src/cavefolder.rs\"], \"verifyCommand\": \"export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-folder && (cd apps/web && npm run test:newcave)\", \"acceptanceCriteria\": [\"`cave_folder::AUDIO == \\\"audio\\\"`, in `SUBFOLDERS` right after `IMAGES`, and in `LOCATION_DATA`.\", \"`missing(&[\\\"Scans\\\", \\\"PDF\\\", \\\"images\\\", \\\"backup\\\", \\\"lidar\\\"])` is `[\\\"survey\\\", \\\"audio\\\", \\\"surface\\\", \\\"documents\\\", \\\"trips\\\"]`.\", \"`npm run test:newcave` passes with `audio` among the made subfolders; the desktop app's cavefolder test passes.\"], \"modelTier\": \"fast\"}\n```"
     },
     {
       "id": 2,
       "subject": "Task 3: cave-voice crate rules with tests",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         0,
         1
@@ -28,7 +28,7 @@
     {
       "id": 3,
       "subject": "Task 4: Voice notes survive the v2 cave file",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         2
       ],
@@ -37,7 +37,7 @@
     {
       "id": 4,
       "subject": "Task 5: Voice-note doors in cave-wasm",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         2
       ],
@@ -46,7 +46,7 @@
     {
       "id": 5,
       "subject": "Task 6: Engine bindings and the browser-free voice-note r...",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         4
       ],
@@ -55,7 +55,7 @@
     {
       "id": 6,
       "subject": "Task 7: The audio store-key kind, server caves and the pa...",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         5
       ],
@@ -64,7 +64,7 @@
     {
       "id": 7,
       "subject": "Task 8: Desktop audio file commands",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         5
       ],
@@ -73,7 +73,7 @@
     {
       "id": 8,
       "subject": "Task 9: On-device speech to text (Tauri plugin and app co...",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         7
       ],
@@ -82,7 +82,7 @@
     {
       "id": 9,
       "subject": "Task 10: The voice-notes store in the web app",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         6,
         7,
@@ -93,7 +93,7 @@
     {
       "id": 10,
       "subject": "Task 11: The recorder and the hold-to-talk setting",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         9
       ],
@@ -102,7 +102,7 @@
     {
       "id": 11,
       "subject": "Task 12: Title, station and text in the property registry",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         9
       ],
@@ -111,7 +111,7 @@
     {
       "id": 12,
       "subject": "Task 13: The voice-note sheet, the Notes panel and Notebo...",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         10,
         11
@@ -121,7 +121,7 @@
     {
       "id": 13,
       "subject": "Task 14: The Note button, the red bar and the after-note...",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         12
       ],
@@ -130,7 +130,7 @@
     {
       "id": 14,
       "subject": "Task 15: Microphone marks on the Map and the Notes toggle",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         9
       ],
@@ -139,7 +139,7 @@
     {
       "id": 15,
       "subject": "Task 16: The words heard in a video clip (the photos plan...",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         9
       ],

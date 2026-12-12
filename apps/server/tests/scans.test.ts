@@ -121,3 +121,8 @@ test('a phone photo (HEIC or HEIF) or clip (MP4 or MOV, up to 100 MB) is kept be
   assert.equal(scanPath('images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.track.json'), 'images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.track.json');
   assert.throws(() => scanPath('Trip 1/x.json'), /bad-type/);
 });
+
+test('a voice note recording is kept beside the scans', () => {
+  for (const ext of ['m4a', 'webm', 'mp3', 'wav', 'ogg', 'aac', 'flac']) assert.equal(scanPath(`audio/01J9Z8Q4V6W2X3Y4Z5A6B7C83K.${ext}`), `audio/01J9Z8Q4V6W2X3Y4Z5A6B7C83K.${ext}`);
+  assert.throws(() => scanPath('audio/notes.txt'), /bad-type/);
+});

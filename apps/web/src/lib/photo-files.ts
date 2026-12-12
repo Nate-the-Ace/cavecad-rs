@@ -66,13 +66,21 @@ export function clipProblem(name: string, seconds: number | null): string {
   return '';
 }
 
+type ClipTranscriber = (p: { id: string; seconds: number | null }) => string;
+let clipTranscriber: ClipTranscriber | null = null;
+
+/** Sets who fills the clip transcript slot: the voice notes' on-device transcript (voice.svelte.ts), only where this device can make one; null for nobody. */
+export function setClipTranscriber(fn: ClipTranscriber | null): void {
+  clipTranscriber = fn;
+}
+
 /**
- * The clip transcript slot: words heard in a clip, offered as its caption. Empty in this plan: the voice notes plan
- * (Part F) fills it where the device can transcribe on the device itself. The clip sheet's Caption field shows an offer
- * only when this gives something.
+ * The clip transcript slot: words heard in a clip, offered as its caption. Filled by the voice notes plan (Part F,
+ * `setClipTranscriber` in voice.svelte.ts) where the device can transcribe on the device itself; '' everywhere else. The
+ * clip sheet's Caption field shows an offer only when this gives something.
  */
-export function clipTranscriptSlot(_p: { id: string; seconds: number | null }): string {
-  return '';
+export function clipTranscriptSlot(p: { id: string; seconds: number | null }): string {
+  return clipTranscriber ? clipTranscriber(p) : '';
 }
 
 const deg = (v: number) => `${Math.round(v)}°`;

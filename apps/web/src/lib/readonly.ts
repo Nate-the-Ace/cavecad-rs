@@ -102,6 +102,12 @@ export const WRITES: readonly string[] = [
   'photoMove',
   'setPhotoCaption',
   'photoRemove',
+  'noteAdd',
+  'noteRerecord',
+  'noteMove',
+  'setNoteTitle',
+  'setNoteText',
+  'noteRemove',
 ];
 
 /** Engine calls that only look. (`syncLoad` and `syncApply` are here on purpose: they are how a cave's edits
@@ -261,6 +267,7 @@ export const READS: readonly string[] = [
   'photoViewDirections',
   'photoNew', // a fresh id only: nothing is written
   'photoRetakePath',
+  'noteList',
 ];
 
 /** Whether the engine refuses writes, and what it says. The account locks it (`setAccountLock`) while the

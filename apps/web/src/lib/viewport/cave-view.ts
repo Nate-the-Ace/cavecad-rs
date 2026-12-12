@@ -40,6 +40,7 @@ import { looks } from '../ink';
 import { elevationColor, inkColor, readTheme, type ViewTheme } from './theme';
 import { metresPer, niceNumber, unitName, type Units } from '../units';
 import { thinTerrain, type Terrain } from '../terrain';
+import { VOICE_COLOR, VOICE_MARK_DY, drawMicMark, onVoiceMark, voiceMarkDx } from './voice-mark';
 
 export type Projection = 'perspective' | 'orthographic';
 /** Tilt from straight down (degrees) the plan grid stays at full strength up to... */
@@ -99,6 +100,8 @@ export class CaveView {
   /** Where each major contour's level is written (its run's middle point) and what it says. */
   private contourLabels: { at: [number, number, number]; text: string }[] = [];
   private data: Scene | null = null;
+  /** Stations with voice notes and how many: a microphone mark is drawn beside each (empty when Map menu > Notes is off). */
+  private voiceMarks = new Map<string, number>();
   private theme: ViewTheme = readTheme();
   private width = 1;
   private height = 1;
@@ -237,6 +240,33 @@ export class CaveView {
     this.requestRender();
     return this.labelOnScreen(label);
   }
+  /** Whether a station has a camera mark beside it, so its microphone mark sits right of the camera. The photos plan's
+   *  camera marks (its Task 13, `photoMarks`) are not in this branch yet: merge note, make this `this.photoMarks.has(id)`. */
+  private hasCameraMark(_id: string): boolean {
+    return false;
+  }
+
+  /** The stations with voice notes (station id to count), whose microphone marks are drawn beside them. */
+  setVoiceMarks(counts: Record<string, number>) {
+    this.voiceMarks = new Map(Object.entries(counts));
+    this.requestRender();
+  }
+
+  /** The station whose microphone mark is under a screen point, or null. */
+  voiceMarkAt(clientX: number, clientY: number): { id: string; label: string } | null {
+    const s = this.data;
+    if (!s || !this.voiceMarks.size) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    for (const st of s.stations) {
+      if (!this.voiceMarks.has(st.id)) continue;
+      const p = this.project(st.at);
+      if (p && onVoiceMark(x, y, p[0], p[1], this.hasCameraMark(st.id))) return { id: st.id, label: st.label };
+    }
+    return null;
+  }
+
   /** Where a station is on screen (page pixels), by its label, or null. */
   labelOnScreen(label: string): [number, number] | null {
     const st = this.data?.stations.find((s) => s.label === label);
@@ -2961,6 +2991,21 @@ export class CaveView {
       g.restore();
     }
     if (pxPerM > 3 && this.showLabels) this.drawStationLabels(g, s, css.muted, pxPerM > 1.2);
+    // microphone marks beside stations that have voice notes (right of the camera mark where there is one)
+    if (this.voiceMarks.size) {
+      g.save();
+      g.lineWidth = 1.4;
+      g.strokeStyle = VOICE_COLOR;
+      g.fillStyle = `#${this.theme.bg.getHexString()}`;
+      for (const st of s.stations) {
+        const n = this.voiceMarks.get(st.id);
+        if (!n) continue;
+        const p = this.project(st.at);
+        if (!p || p[0] < -20 || p[1] < -20 || p[0] > this.width + 60 || p[1] > this.height + 20) continue;
+        drawMicMark(g, p[0] + voiceMarkDx(this.hasCameraMark(st.id)), p[1] + VOICE_MARK_DY, n);
+      }
+      g.restore();
+    }
     const seen = this.verticalDrawingVisibility;
     if (this.showProfileSketches && seen > 0) {
       g.save();

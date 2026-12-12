@@ -72,31 +72,36 @@ export function cleanPath(path: string): string | null {
 const PHOTO_KEY = /^images\/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\.(jpg|jpeg|png|heic|heif|webp|mp4|mov)$/i;
 const TRACK_KEY = /^images\/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\.track\.json$/;
 const LIDAR_KEY = /^lidar\/[A-Za-z0-9_:-][A-Za-z0-9_.:-]{0,99}\.cvcap$/;
+/** A voice note (crates/cave-voice): `audio/` + its 26-character note id (+ `-<8 hex>` after a Re-record) + the recording's extension. */
+const AUDIO_KEY = /^audio\/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\.(m4a|aac|mp4|caf|wav|ogg|opus|webm|3gp|amr|mp3|flac)$/i;
+
 /**
- * The reserved prefix of a scan page whose own path is shaped like a photo, track or LiDAR key. It starts with `/`,
- * which no page path kept before (or now) can: every one went through `cleanPath`, which drops a leading slash. So a
- * key kept earlier, such as `scans/x.png` (a page in a `scans` folder of its own), still reads back as itself.
+ * The reserved prefix of a scan page whose own path is shaped like a photo, track, LiDAR or voice note key. It starts
+ * with `/`, which no page path kept before (or now) can: every one went through `cleanPath`, which drops a leading
+ * slash. So a key kept earlier, such as `scans/x.png` (a page in a `scans` folder of its own), still reads back as itself.
  */
 const SCAN_PREFIX = '/scans/';
 
 /**
  * What a store key holds, by its shape: `images/<photo id>.<ext>` is a station photo (crates/cave-photo),
- * `images/<photo id>.track.json` a clip's direction track (lib/clip-track.ts), `lidar/<shot
- * id>.cvcap` a LiDAR shot (crates/cave-lidar), anything else a scan page (kept at its path inside `scans/`).
+ * `images/<photo id>.track.json` a clip's direction track (lib/clip-track.ts), `lidar/<shot id>.cvcap` a LiDAR shot
+ * (crates/cave-lidar), `audio/<note id>.<ext>` a voice note (crates/cave-voice), anything else a scan page (kept at its
+ * path inside `scans/`).
  */
-export function storeKind(key: string): 'photo' | 'lidar' | 'track' | 'scan' {
+export function storeKind(key: string): 'photo' | 'lidar' | 'track' | 'audio' | 'scan' {
   if (PHOTO_KEY.test(key)) return 'photo';
   if (TRACK_KEY.test(key)) return 'track';
   if (LIDAR_KEY.test(key)) return 'lidar';
+  if (AUDIO_KEY.test(key)) return 'audio';
   return 'scan';
 }
 
-/** The store key of a scan page: its path, or `/scans/` + its path when that path would read as a photo, a track or a LiDAR shot. */
+/** The store key of a scan page: its path, or `/scans/` + its path when that path would read as a photo, a track, a LiDAR shot or a voice note. */
 export function scanStoreKey(path: string): string {
   return storeKind(path) !== 'scan' || path.startsWith(SCAN_PREFIX) ? `${SCAN_PREFIX}${path}` : path;
 }
 
-/** The scan page a store key holds (its path in `scans/`), or null for a photo, track or LiDAR key. */
+/** The scan page a store key holds (its path in `scans/`), or null for a photo, track, LiDAR or voice note key. */
 export function scanPathOfKey(key: string): string | null {
   if (storeKind(key) !== 'scan') return null;
   return key.startsWith(SCAN_PREFIX) ? key.slice(SCAN_PREFIX.length) : key;
@@ -142,7 +147,7 @@ export function planAdd(kept: { path: string; size: number }[], incoming: { path
   }
   const said: string[] = [];
   if (tooBig.length) said.push(`${tooBig.length} file${tooBig.length === 1 ? ' is' : 's are'} over ${MB(MAX_PAGE_BYTES)} (${MB(MAX_CLIP_BYTES)} for a clip) and ${tooBig.length === 1 ? 'was' : 'were'} not added (${some(tooBig)}).`);
-  if (noRoom.length) said.push(`This cave already keeps ${MB(MAX_TOTAL_BYTES)} of scans and photos in this browser, so ${noRoom.length} file${noRoom.length === 1 ? ' was' : 's were'} not added (${some(noRoom)}). Hidden pages still count, because hiding deletes nothing.`);
+  if (noRoom.length) said.push(`This cave already keeps ${MB(MAX_TOTAL_BYTES)} of scans, photos and voice notes in this browser, so ${noRoom.length} file${noRoom.length === 1 ? ' was' : 's were'} not added (${some(noRoom)}). Hidden pages still count, because hiding deletes nothing.`);
   return { accept, tooBig, noRoom, reason: said.join(' ') };
 }
 
@@ -163,7 +168,7 @@ export function caveSpace(kept: { path: string; size: number }[]): CaveSpace {
     const kind = storeKind(k.path);
     if (kind === 'track' || (kind === 'photo' && /\.(mp4|mov)$/i.test(k.path))) s.clips += k.size;
     else if (kind === 'photo') s.photos += k.size;
-    else if (k.path.startsWith('audio/')) s.notes += k.size;
+    else if (kind === 'audio') s.notes += k.size;
     else s.other += k.size;
     s.total += k.size;
   }

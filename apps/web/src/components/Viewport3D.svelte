@@ -34,6 +34,8 @@
   import { CUBE_SIZES, ViewCube, cubePx } from '../lib/viewport/view-cube';
   import { onTheme } from '../lib/theme';
   import { panelState, showPanel } from '../lib/workspace.svelte';
+  import { noteCounts } from '../lib/voice-files';
+  import { voice } from '../lib/voice.svelte';
   import { setActiveView } from '../lib/snapshot';
   import { cleanUrl, cleaned, have, mapUrl, refreshCavePages, scans } from '../lib/scans.svelte';
   import { room as caveRoom } from '../lib/room.svelte';
@@ -155,6 +157,18 @@
       // the grid's 0,0 is the entrance station when the engine knows it; the view falls back to the first station
       const e = loaded ? engine.geoEntranceXyz(cave.adjusted) : [];
       view?.setGrid(spec, opacity, e.length >= 2 ? [e[0], e[1]] : null);
+    });
+  });
+
+  // Microphone marks (with counts) beside the stations that have voice notes; Map menu > Survey > Notes hides them,
+  // never the stations.
+  $effect(() => {
+    const list = voice.list;
+    const on = option('showNotes', true);
+    const ready = loaded;
+    untrack(() => {
+      if (!view || !ready) return;
+      view.setVoiceMarks(on ? noteCounts(list) : {});
     });
   });
 
@@ -510,6 +524,11 @@
       ...(() => {
         const m = view.photoMarkAt(e.clientX, e.clientY);
         return m ? [{ key: `photos:${m.id}`, label: `Photos at ${m.label}`, choose: () => ((cave.station = m.id), pick('station', m.id), showPanel('photos')), z: Infinity }] : [];
+      })(),
+      // a station's microphone mark: picks the station and shows its voice notes
+      ...(() => {
+        const m = view.voiceMarkAt(e.clientX, e.clientY);
+        return m ? [{ key: `notes:${m.id}`, label: `Voice notes at ${m.label}`, choose: () => ((cave.station = m.id), pick('station', m.id), showPanel('notes')), z: Infinity }] : [];
       })(),
       ...lines.map((k) => ({ ...lineCandidate(k.id, k.kind ?? '', k.text, () => (setPick('', ''), selectIds([k.id]))), z: k.points[0]?.[2] ?? 0 })),
       ...stations.map((st) => ({ key: `station:${st.id}`, label: `Station ${st.label}`, choose: (final: boolean) => pickStationNow(st.id, st.label, final), z: st.at[2] })),
@@ -914,6 +933,7 @@
               <label><input type="checkbox" checked={!filter.hiddenTypes.includes(t.key)} onchange={(e) => (setShown('types', t.key, e.currentTarget.checked), refresh())} /> <span class="sw" style:background={swatch(t.key).color}></span>{t.label}</label>
               {#if t.key === 'station'}
                 <label title="The camera marks beside stations that have photos (the photos stay; only the marks hide)"><input type="checkbox" checked={option('showPhotos', true)} onchange={(e) => setOption('showPhotos', e.currentTarget.checked)} /> Photos</label>
+                <label title="The microphone marks beside stations that have voice notes (the notes stay; only the marks hide)"><input type="checkbox" checked={option('showNotes', true)} onchange={(e) => setOption('showNotes', e.currentTarget.checked)} /> Notes</label>
               {/if}
             {/each}
           {/if}

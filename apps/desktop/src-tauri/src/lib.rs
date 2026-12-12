@@ -11,6 +11,7 @@ mod capture;
 mod cavefolder;
 mod clips;
 mod files;
+mod speech;
 // The app updating itself is desktop only: on the iPad, Xcode (or later the App Store) installs updates.
 #[cfg(desktop)]
 mod update;
@@ -130,6 +131,23 @@ fn write_photo(request: Request) -> Result<String, String> {
 #[tauri::command]
 async fn read_photo(root: String, rel: String) -> Result<Response, String> {
     files::read_photo(&PathBuf::from(root), &rel)
+        .map(Response::new)
+        .map_err(|e| e.to_string())
+}
+
+/// Writes a voice note's recording into a cave's `audio/` folder (bytes in the body; `x-root`, the folder, and
+/// `x-rel`, the recording's name in it, in headers). Never replaces anything. Gives back the name it is at.
+#[tauri::command]
+fn write_audio(request: Request) -> Result<String, String> {
+    let root = header(&request, "x-root")?;
+    let rel = header(&request, "x-rel")?;
+    files::write_audio(&PathBuf::from(root), &rel, body(&request)?).map_err(|e| e.to_string())
+}
+
+/// One voice note's recording, straight from a cave's `audio/` folder (never from outside it).
+#[tauri::command]
+async fn read_audio(root: String, rel: String) -> Result<Response, String> {
+    files::read_audio(&PathBuf::from(root), &rel)
         .map(Response::new)
         .map_err(|e| e.to_string())
 }
@@ -347,6 +365,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_capture_link::init())
         .plugin(tauri_plugin_clip_camera::init())
+        .plugin(tauri_plugin_speech_local::init())
         .manage(capture::Shared::default())
         .manage(capture::Linked::default())
         .manage(update::Pending::default())
@@ -359,6 +378,8 @@ pub fn run() {
             write_scan,
             write_photo,
             read_photo,
+            write_audio,
+            read_audio,
             reveal,
             open_url,
             take_links,
@@ -385,6 +406,9 @@ pub fn run() {
             clips::record_clip,
             clips::take_clip,
             capture::capture_link_available,
+            speech::speech_available,
+            speech::speech_progress,
+            speech::speech_transcribe,
             capture::capture_share_stations,
             capture::capture_forget_stations,
             capture::capture_link_state,

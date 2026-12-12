@@ -118,3 +118,13 @@ MeasureA ClipMeasure Point
 MeasureB ClipMeasure Point
 MeasureLabel ClipMeasure Text
 PhotoStationChosen Photo Flag
+NotePath VoiceNote Text
+NoteStation VoiceNote Ref
+NoteStationLabel VoiceNote Text
+NoteTrip VoiceNote Ref
+NoteTitle VoiceNote Text
+NoteText VoiceNote Text
+NoteSeconds VoiceNote Number
+NoteRecordedAt VoiceNote Text
+NoteSha VoiceNote Text
+NoteSize VoiceNote Number

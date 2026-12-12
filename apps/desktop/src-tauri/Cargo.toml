@@ -32,6 +32,8 @@ cave-survey = { path = "../../../crates/cave-survey" }
 memmap2 = "0.9"
 tauri-plugin-capture-link = { path = "plugins/tauri-plugin-capture-link" }
 tauri-plugin-clip-camera = { path = "plugins/tauri-plugin-clip-camera" }
+# On-device speech to text for voice notes, iPhone/iPad and Android 13+ (src/speech.rs). Unavailable elsewhere.
+tauri-plugin-speech-local = { path = "plugins/tauri-plugin-speech-local" }
 # Bluetooth for surveying instruments (src/ble.rs): the app's web view has no Web Bluetooth.
 btleplug = "0.11"
 futures = "0.3"
@@ -52,6 +54,11 @@ jni-utils = "0.1.1"
 
 [target."cfg(target_os = \"macos\")".dependencies]
 objc2 = "0.6"
+# The Mac's on-device speech to text for voice notes and clips (src/speech.rs, mod mac). Pinned: checked against
+# these versions' SFSpeechRecognizer / SFSpeechURLRecognitionRequest bindings.
+objc2-foundation = "=0.3.2"
+objc2-speech = "=0.3.2"
+block2 = "=0.6.2"
 
 # btleplug with one CaveCAD patch (vendor/btleplug-0.11.8/src/corebluetooth/internal.rs, start_discovery): a scan also
 # lists devices iOS/macOS already hold (an Osmo gimbal bonds as a keyboard and stops advertising).
