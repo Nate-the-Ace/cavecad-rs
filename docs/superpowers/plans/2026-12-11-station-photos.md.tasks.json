@@ -29,7 +29,7 @@
     {
       "id": 3,
       "subject": "Task 4: Photo doors in cave-wasm",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         1
       ],

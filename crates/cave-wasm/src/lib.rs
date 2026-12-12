@@ -17,6 +17,7 @@ static CONSOLE: OnceLock<LogBuffer> = OnceLock::new();
 mod filelog;
 mod formats;
 mod geo;
+mod photos;
 mod sheets;
 mod snap;
 mod survey;

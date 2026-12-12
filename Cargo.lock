@@ -535,6 +535,7 @@ dependencies = [
  "cave-notebook",
  "cave-oplog",
  "cave-pattern",
+ "cave-photo",
  "cave-samples",
  "cave-scans",
  "cave-scene",
