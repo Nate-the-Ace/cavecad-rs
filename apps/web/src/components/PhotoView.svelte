@@ -12,7 +12,7 @@
   import { engine } from '../lib/engine';
   import { photos } from '../lib/photos.svelte';
   import { depthBadge } from '../lib/depth-view';
-  import { clipElsewhere, facingShort, isClip, photoBy, photoDate, photoFileName, pictureNote } from '../lib/photo-files';
+  import { clipBox, clipElsewhere, facingShort, isClip, photoBy, photoDate, photoFileName, pictureNote } from '../lib/photo-files';
   import { isDesktop } from '../lib/desktop';
   import { deliverFile } from '../lib/deliver-file';
   import { burnDirection } from '../lib/clip-burn';
@@ -36,6 +36,18 @@
     }
   });
   let videoEl = $state<HTMLVideoElement | null>(null);
+  // The clip's box is sized here (the largest rectangle of the clip's shape that fits the picture area), never by the
+  // video itself: a box sized by its own video is circular, and WebKit shrank it to a tiny box that crowded the overlays.
+  let picW = $state(0);
+  let picH = $state(0);
+  let clipW = $state(0);
+  let clipH = $state(0);
+  const box = $derived(clipBox(picW, picH, clipW, clipH));
+  function clipSized(e: Event) {
+    const v = e.currentTarget as HTMLVideoElement;
+    clipW = v.videoWidth;
+    clipH = v.videoHeight;
+  }
   let editing = $state(false);
   let moving = $state(false);
   let message = $state('');
@@ -116,14 +128,14 @@
       <button onclick={onclose}><ChevronLeft size={18} /> Photos</button>
       <span>{Math.min(at, list.length - 1) + 1} of {list.length}</span>
     </header>
-    <div class="pic">
+    <div class="pic" bind:clientWidth={picW} bind:clientHeight={picH}>
       {#if clipNow && clipElsewhere(p.path)}
         <div class="miss">{clipElsewhere(p.path)}</div>
       {:else if !pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id]) && p.seconds !== null && isClip(p.path)}
         <!-- a clip plays full screen with its sound; swipe on the caption area to move on -->
         <!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording -->
-        <div class="vwrap">
-          {#key p.id}<video bind:this={videoEl} src={photos.urls[p.id]} controls autoplay playsinline></video>{/key}
+        <div class="vwrap" style:width="{box.w}px" style:height="{box.h}px">
+          {#key p.id}<video bind:this={videoEl} src={photos.urls[p.id]} controls autoplay playsinline onloadedmetadata={clipSized}></video>{/key}
           {#if photos.tracks[p.id]}<ClipOverlay video={videoEl} track={photos.tracks[p.id]!} declination={p.declination} />{/if}
           {#if photos.depth[p.id]}<ClipDepth video={videoEl} photo={p.id} info={photos.depth[p.id]!} />{/if}
         </div>
@@ -169,9 +181,10 @@
   .full { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; background: #111; color: #fff; outline: none; touch-action: pan-y; }
   header { display: flex; justify-content: space-between; align-items: center; padding: calc(6px + env(safe-area-inset-top)) 10px 6px; font-size: 13px; }
   header button, footer button { min-height: 40px; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: #fff; font: inherit; cursor: pointer; }
-  .pic { flex: 1; min-height: 0; display: grid; place-items: center; }
-  .vwrap { position: relative; display: grid; place-items: center; max-width: 100%; max-height: 100%; }
-  .pic img, .pic video { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; }
+  .pic { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+  .vwrap { position: relative; }
+  .vwrap video { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }
+  .pic img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; }
   .miss { width: 80%; height: 50%; display: grid; place-items: center; border-radius: 8px; background: repeating-linear-gradient(135deg, #2a2a2a 0 6px, #333 6px 12px); color: #aaa; font-size: 12px; }
   .text { padding: 12px; font-size: 12px; line-height: 1.6; }
   .text b { font-size: 14px; }

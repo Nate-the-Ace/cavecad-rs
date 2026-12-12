@@ -141,5 +141,21 @@ ok(pictureNote('missing', `images/${ID}.jpg`, false) === 'images/…D9.jpg missi
   ok(retake.indexOf('keepPicture(') > -1 && retake.indexOf('keepPicture(') < retake.indexOf('engine.photoRetake('), 'a retake: the new picture is kept before the entry changes');
 }
 
+// A clip in the full view: its box is the largest rectangle of the clip's shape that fits the space (never sized by
+// the video itself, which WebKit resolves to a tiny box), so the overlays and their buttons have room.
+import { clipBox } from '../src/lib/photo-files.ts';
+{
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
+  const tall = clipBox(390, 600, 720, 960); // an upright 3:4 clip on a phone: fills the width
+  ok(near(tall.w, 390) && near(tall.h, 520), `upright clip fills the width (${tall.w}×${tall.h})`);
+  const wide = clipBox(390, 600, 1280, 720); // a landscape 16:9 clip: fills the width, shorter
+  ok(near(wide.w, 390) && near(wide.h, 219.38), `landscape clip fills the width (${wide.w}×${wide.h})`);
+  const short = clipBox(800, 300, 720, 1280); // little height: fills the height
+  ok(near(short.h, 300) && near(short.w, 168.75), `limited by the height (${short.w}×${short.h})`);
+  const unknown = clipBox(390, 600, 0, 0); // before the clip's size is known: the whole space
+  ok(unknown.w === 390 && unknown.h === 600, 'before metadata: the whole space');
+  ok(clipBox(0, 0, 720, 960).w === 0, 'no space: nothing');
+}
+
 if (bad) process.exit(1);
 console.log('photos ok');

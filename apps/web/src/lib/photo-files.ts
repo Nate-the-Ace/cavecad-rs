@@ -283,3 +283,15 @@ export function clipElsewhere(path: string): string {
 export function setClipElsewhere(fn: (path: string) => string): void {
   elsewhere = fn;
 }
+
+/**
+ * The on-screen box for a clip in the full view: the largest rectangle with the clip's shape (`vw`×`vh`, its pixels)
+ * that fits `pw`×`ph`. The box is sized from this, never by the video element itself (a box sized by its own video is
+ * circular, and WebKit resolves it to a tiny box that crowds the overlays). Before the clip's size is known: the whole space.
+ */
+export function clipBox(pw: number, ph: number, vw: number, vh: number): { w: number; h: number } {
+  if (pw <= 0 || ph <= 0) return { w: 0, h: 0 };
+  if (vw <= 0 || vh <= 0) return { w: pw, h: ph };
+  const ar = vw / vh;
+  return pw / ph > ar ? { w: ph * ar, h: ph } : { w: pw, h: pw / ar };
+}

@@ -46,11 +46,15 @@
     v.addEventListener('play', play);
     v.addEventListener('seeked', draw);
     v.addEventListener('loadeddata', draw);
+    // the box changes size while paused too (its size arrives with the clip's, the phone turns): draw to the new size
+    const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => draw());
+    sized?.observe(v);
     draw();
     return () => {
       v.removeEventListener('play', play);
       v.removeEventListener('seeked', draw);
       v.removeEventListener('loadeddata', draw);
+      sized?.disconnect();
       cancelAnimationFrame(frame);
     };
   });
