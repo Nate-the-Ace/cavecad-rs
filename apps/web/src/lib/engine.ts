@@ -80,6 +80,10 @@ export type BringInPreview = {
   loops: { misfit: number; length: number }[];
   next_prefix: string;
   positions: { id: string; x: number; y: number; theirs: boolean; label: string }[];
+  /** The two caves share ids that must not be shared (both imported from files): it cannot come in. */
+  needs_new_ids: boolean;
+  /** Why, in a sentence, when `needs_new_ids`. */
+  new_ids_note: string;
 };
 /** One person on a trip (crates/cave-team `Member`); `written` is a name only written on the trip so far (no caver yet). */
 export interface TeamMember {

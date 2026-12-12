@@ -1026,3 +1026,72 @@ fn a_copy_name_already_used_takes_a_number() {
         Some("yours too")
     );
 }
+
+/// Two caves built with the same sequence of ids, as two survey files imported before every import drew fresh ids.
+fn imported_pair() -> (Cave, Cave) {
+    let mut y = Cave::new(5);
+    let ty = y.trip("Your trip");
+    y.leg("1", "2", 10.0, 0.0, ty);
+    y.leg("2", "3", 10.0, 90.0, ty);
+    let mut t = Cave::new(5);
+    let tt = t.trip("Their trip");
+    t.leg("1", "2", 7.0, 180.0, tt);
+    t.leg("2", "3", 7.0, 270.0, tt);
+    (y, restamped(&t, 6))
+}
+
+/// `c` as another device made it: the same ids, every write stamped by `actor`.
+fn restamped(c: &Cave, actor: u64) -> Cave {
+    let mut doc = Document::new(ActorId(actor));
+    for mut op in c.doc.snapshot() {
+        op.stamp.actor = ActorId(actor);
+        doc.apply(&op).unwrap();
+    }
+    Cave {
+        doc,
+        n: c.n,
+        order: c.order,
+    }
+}
+
+#[test]
+fn caves_that_share_station_shot_or_trip_ids_need_new_ids() {
+    let (y, t) = imported_pair();
+    let p = preview(&y.doc, &t.doc, &[], None);
+    assert!(p.needs_new_ids, "{p:?}");
+    assert_eq!(p.new_ids_note, cave_fold::SHARED_IDS);
+    assert!(!p.needs_tie, "the refusal is the only thing to say");
+    // the same with only the trip shared
+    let mut y = Cave::new(5);
+    y.trip("Your trip");
+    let mut t = Cave::new(5);
+    t.trip("Their trip");
+    assert!(preview(&y.doc, &restamped(&t, 6).doc, &[], None).needs_new_ids);
+}
+
+#[test]
+fn an_id_of_one_kind_in_yours_and_another_in_theirs_needs_new_ids() {
+    let (y, _) = pitfall_pair();
+    let shot = y.doc.ids_of(Kind::Shot)[0];
+    let mut t = Cave::new(2);
+    t.edit(vec![
+        create(shot, Kind::Station),
+        set(shot, Field::StationLabel, text("Z1")),
+    ]);
+    let p = preview(&y.doc, &t.doc, &[], None);
+    assert!(p.needs_new_ids, "{p:?}");
+}
+
+#[test]
+fn shared_derived_ids_do_not_need_new_ids() {
+    // the same caver, setting and pattern in both: their ids come from their names, so sharing them is meant
+    let (mut y, mut t) = pitfall_pair();
+    for c in [&mut y, &mut t] {
+        c.caver("Ana Lopez");
+        c.setting("scale", "1:500");
+        c.pattern("motif", "Rock", &motif("Rock", 1.0));
+    }
+    let p = preview(&y.doc, &t.doc, &[], None);
+    assert!(!p.needs_new_ids, "{p:?}");
+    assert!(p.new_ids_note.is_empty());
+}

@@ -23,12 +23,19 @@ fn finite(v: Option<f64>) -> Value {
     Value::Number(v.filter(|x| x.is_finite()))
 }
 
-/// Builds a document from a survey, edited by `actor`. Trips with no name are named by their date,
-/// or "Trip N".
+/// [`to_document_with`] from a fixed id sequence (same survey, same ids): for tests and fixtures, never Import.
 pub fn to_document(survey: &Survey, actor: ActorId) -> Result<Document, String> {
+    to_document_with(survey, actor, &mut SeqIds::new(0x5eed))
+}
+
+/// Builds a document from a survey, edited by `actor`, its ids from `ids`; an unnamed trip takes its date or "Trip N".
+pub fn to_document_with(
+    survey: &Survey,
+    actor: ActorId,
+    ids: &mut dyn IdSource,
+) -> Result<Document, String> {
     let mut survey = survey.clone();
     survey.ensure_trips();
-    let mut ids = SeqIds::new(0x5eed);
     let mut doc = Document::new(actor);
     let unit = survey.unit().to_string();
     let edit = |doc: &mut Document, actions: Vec<Action>| {
@@ -131,28 +138,29 @@ pub fn to_document(survey: &Survey, actor: ActorId) -> Result<Document, String> 
     }
 
     let mut stations: HashMap<String, Id> = HashMap::new();
-    let mut station = |doc: &mut Document, name: &str, ids: &mut SeqIds| -> Result<Id, String> {
-        if let Some(id) = stations.get(name) {
-            return Ok(*id);
-        }
-        let id = ids.next_id();
-        edit(
-            doc,
-            vec![
-                Action::Create {
-                    id,
-                    kind: Kind::Station,
-                },
-                Action::Set {
-                    id,
-                    field: Field::StationLabel,
-                    value: Value::Text(name.into()),
-                },
-            ],
-        )?;
-        stations.insert(name.to_string(), id);
-        Ok(id)
-    };
+    let mut station =
+        |doc: &mut Document, name: &str, ids: &mut dyn IdSource| -> Result<Id, String> {
+            if let Some(id) = stations.get(name) {
+                return Ok(*id);
+            }
+            let id = ids.next_id();
+            edit(
+                doc,
+                vec![
+                    Action::Create {
+                        id,
+                        kind: Kind::Station,
+                    },
+                    Action::Set {
+                        id,
+                        field: Field::StationLabel,
+                        value: Value::Text(name.into()),
+                    },
+                ],
+            )?;
+            stations.insert(name.to_string(), id);
+            Ok(id)
+        };
 
     for (i, s) in survey.shots.iter().enumerate() {
         let id = ids.next_id();
@@ -170,7 +178,7 @@ pub fn to_document(survey: &Survey, actor: ActorId) -> Result<Document, String> 
         ];
         for (name, field) in [(&s.from, Field::ShotFrom), (&s.to, Field::ShotTo)] {
             if !name.is_empty() {
-                let st = station(&mut doc, name, &mut ids)?;
+                let st = station(&mut doc, name, &mut *ids)?;
                 actions.push(set(field, Value::Ref(Some(st))));
             }
         }
@@ -219,7 +227,7 @@ pub fn to_document(survey: &Survey, actor: ActorId) -> Result<Document, String> 
     let mut fixed: Vec<(&str, &Fixed)> = survey.fixed.iter().collect();
     fixed.sort_by(|a, b| a.0.cmp(b.0));
     for (name, p) in fixed {
-        let st = station(&mut doc, name, &mut ids)?;
+        let st = station(&mut doc, name, &mut *ids)?;
         let m = |v: Option<f64>| finite(v.map(|v| v * to_m));
         edit(
             &mut doc,
@@ -429,6 +437,34 @@ pub fn from_document(doc: &Document) -> Survey {
 mod tests {
     use super::*;
     use crate::Format;
+
+    /// Every trip, station and shot id of a document.
+    fn survey_ids(doc: &Document) -> Vec<Id> {
+        [Kind::Trip, Kind::Station, Kind::Shot]
+            .into_iter()
+            .flat_map(|k| doc.ids_of(k))
+            .collect()
+    }
+
+    #[test]
+    fn ids_come_from_the_source_given() {
+        let svx = "*begin a\n1 2 10 0 0\n2 3 10 90 0\n*end a\n";
+        let survey = Format::Survex.parse(svx);
+        let one = to_document_with(&survey, ActorId(1), &mut SeqIds::new(1)).unwrap();
+        let two = to_document_with(&survey, ActorId(1), &mut SeqIds::new(2)).unwrap();
+        let (one, two) = (survey_ids(&one), survey_ids(&two));
+        assert_eq!(one.len(), 6);
+        assert!(
+            one.iter().all(|id| !two.contains(id)),
+            "two imports share no id"
+        );
+        // the fixed sequence stays for tests and fixtures: the same survey, the same ids
+        let fixed = survey_ids(&to_document(&survey, ActorId(1)).unwrap());
+        assert_eq!(
+            fixed,
+            survey_ids(&to_document(&survey, ActorId(2)).unwrap())
+        );
+    }
 
     fn one_shot(survey: &mut Survey) {
         survey.shots.push(Shot {

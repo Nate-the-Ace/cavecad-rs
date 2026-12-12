@@ -11,8 +11,22 @@ use cave_doc::{ActorId, Document};
 use cave_formats::Survey;
 use serde_json::Value as Json;
 
-/// Parses the JSON and builds a document edited by `actor` (through the same builder Import uses).
+/// [`from_shot_list_with`] from a fixed id sequence (same file, same ids): for tests and fixtures, never the app.
 pub fn from_shot_list(text: &str, actor: ActorId) -> Result<Document, String> {
+    cave_formats::to_document(&survey_of(text)?, actor)
+}
+
+/// Parses the JSON and builds a document edited by `actor`, its ids from `ids` (through the same builder Import uses).
+pub fn from_shot_list_with(
+    text: &str,
+    actor: ActorId,
+    ids: &mut dyn cave_id::IdSource,
+) -> Result<Document, String> {
+    cave_formats::to_document_with(&survey_of(text)?, actor, ids)
+}
+
+/// The survey a shot list holds.
+fn survey_of(text: &str) -> Result<Survey, String> {
     let json: Json = serde_json::from_str(text).map_err(|e| e.to_string())?;
     if !json["shots"].is_array() {
         return Err("no shots".into());
@@ -44,7 +58,7 @@ pub fn from_shot_list(text: &str, actor: ActorId) -> Result<Document, String> {
             survey.start_lrud = None;
         }
     }
-    cave_formats::to_document(&survey, actor)
+    Ok(survey)
 }
 
 #[cfg(test)]
@@ -93,5 +107,18 @@ mod tests {
     fn bad_json_is_an_error_not_a_panic() {
         assert!(from_shot_list("not json", ActorId(1)).is_err());
         assert!(from_shot_list("{}", ActorId(1)).is_err());
+    }
+
+    #[test]
+    fn ids_come_from_the_source_given() {
+        let text = r#"{"unit":"m","name":"T","shots":[{"from":"A","to":"B","distance":10,"azimuth":0,"inclination":0}]}"#;
+        let ids = |doc: &Document| doc.ids_of(Kind::Station);
+        let fixed = from_shot_list(text, ActorId(1)).unwrap();
+        assert_eq!(ids(&fixed), ids(&from_shot_list(text, ActorId(2)).unwrap()));
+        let fresh = from_shot_list_with(text, ActorId(1), &mut cave_id::SeqIds::new(42)).unwrap();
+        assert!(
+            ids(&fresh).iter().all(|i| !ids(&fixed).contains(i)),
+            "ids come from the source given"
+        );
     }
 }

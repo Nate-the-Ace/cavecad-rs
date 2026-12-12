@@ -286,8 +286,8 @@ fn draw_sketches(
         .iter()
         .map(|s| s.label.clone())
         .collect();
-    // a fresh cave, so a fixed sequence (as `to_document` gives its survey) cannot collide
-    let mut ids = cave_id::SeqIds::new(0x5ce7);
+    // fresh ids: a fixed sequence would give two imported caves the same lines
+    let mut ids = crate::random_ids();
     for (key, name, scope) in pages {
         let sketch = cave_formats::th2::parse(&files[&key]);
         out.extend(
@@ -345,36 +345,39 @@ fn finish_import_with(
             message,
             warnings: Vec::new(),
         },
-        Ok((label, survey)) => match cave_formats::to_document(&survey, actor) {
-            Err(e) => OpenResult {
-                ok: false,
-                message: format!("{file_name} could not be turned into a cave ({e})."),
-                warnings: Vec::new(),
-            },
-            Ok(mut doc) => {
-                let drawn = draw(&mut doc, &survey);
-                let scene = cave_scene::build(&doc, true);
-                let message = format!(
-                    "{}: {} stations, {} legs, {} loop closures",
-                    label,
-                    scene.stations.len(),
-                    scene.legs.len(),
-                    scene.closures.len()
-                );
-                tracing::info!(source = "import", "imported {file_name}: {message}");
-                install_as(doc, actor);
-                OpenResult {
-                    ok: true,
-                    message,
-                    warnings: survey
-                        .findings()
-                        .iter()
-                        .map(|f| f.message.clone())
-                        .chain(drawn)
-                        .collect(),
+        // fresh ids: two caves imported from files never share one (a bring-in would mistake theirs for yours)
+        Ok((label, survey)) => {
+            match cave_formats::to_document_with(&survey, actor, &mut crate::random_ids()) {
+                Err(e) => OpenResult {
+                    ok: false,
+                    message: format!("{file_name} could not be turned into a cave ({e})."),
+                    warnings: Vec::new(),
+                },
+                Ok(mut doc) => {
+                    let drawn = draw(&mut doc, &survey);
+                    let scene = cave_scene::build(&doc, true);
+                    let message = format!(
+                        "{}: {} stations, {} legs, {} loop closures",
+                        label,
+                        scene.stations.len(),
+                        scene.legs.len(),
+                        scene.closures.len()
+                    );
+                    tracing::info!(source = "import", "imported {file_name}: {message}");
+                    install_as(doc, actor);
+                    OpenResult {
+                        ok: true,
+                        message,
+                        warnings: survey
+                            .findings()
+                            .iter()
+                            .map(|f| f.message.clone())
+                            .chain(drawn)
+                            .collect(),
+                    }
                 }
             }
-        },
+        }
     };
     if !result.ok {
         tracing::warn!(
@@ -418,7 +421,7 @@ fn draw_plots(
     shift: f64,
 ) -> Vec<String> {
     let mut out = Vec::new();
-    let mut ids = cave_id::SeqIds::new(0x5ce7);
+    let mut ids = crate::random_ids();
     let mut sections = 0;
     let mut sections_missed: Vec<String> = Vec::new();
     for p in plots {

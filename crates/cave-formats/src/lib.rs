@@ -25,7 +25,7 @@ pub mod therion;
 pub mod topodroid;
 pub mod walls;
 
-pub use document::{from_document, to_document};
+pub use document::{from_document, to_document, to_document_with};
 pub use model::{
     FEET_PER_METER, Finding, Fixed, GeoRef, Lrud, LrudEntry, PLUMB_DEG, Shot, SketchInput, Survey,
     Trip, applied_declination, convert, lrud_entry_text, normalize_azimuth, parse_lrud_entry,

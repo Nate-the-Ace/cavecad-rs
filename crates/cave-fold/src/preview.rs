@@ -3,7 +3,7 @@
 use crate::actions::{Tie, tie_actions};
 use crate::kept::{pattern_plan, setting_clashes};
 use crate::rename::rename_label;
-use cave_doc::{Document, Entity, Field, Kind, tie_groups};
+use cave_doc::{Document, Entity, Field, Kind, Stamp, tie_groups};
 use cave_id::Id;
 use cave_survey::{Params, adjust, extract, label_key, resolve, survey_order};
 use serde::Serialize;
@@ -119,6 +119,64 @@ pub struct Preview {
     pub next_prefix: String,
     /// Every station of both caves, for the plan view.
     pub positions: Vec<Placed>,
+    /// The two caves share ids that must not be shared (both were imported from files): it cannot come in.
+    pub needs_new_ids: bool,
+    /// Why, in a sentence ([`SHARED_IDS`]), when `needs_new_ids`; empty otherwise.
+    pub new_ids_note: String,
+}
+
+/// Why two caves that share ids cannot be brought together.
+pub const SHARED_IDS: &str = "These two caves share objects with the same id (both were imported from files), so they cannot be brought together safely.";
+
+/// Kinds whose ids are drawn at random when made, so one in both caves is a collision, never the same thing. The rest
+/// (cavers, settings, patterns, scans, LiDAR shots, trip members, ties, bring-in records...) take ids from what they
+/// are, and are meant to be shared.
+const FRESH_ID_KINDS: [Kind; 6] = [
+    Kind::Trip,
+    Kind::Station,
+    Kind::Shot,
+    Kind::Feature,
+    Kind::Symbol,
+    Kind::Text,
+];
+
+/// Ids of theirs that would land on something else of yours (another kind, or a fresh-id object you hold apart), in id order.
+///
+/// An id of one kind in yours and another in theirs always counts. A trip, station, shot or drawn thing counts when
+/// both hold it yet share no write of it: an object brought in before shares its writes, two imports with one id do not.
+pub fn shared_ids(yours: &Document, theirs: &Document) -> Vec<Id> {
+    let id_of = |op: &cave_doc::Op| match op.action {
+        cave_doc::Action::Create { id, kind } | cave_doc::Action::Remove { id, kind } => (id, kind),
+        cave_doc::Action::Set { id, field, .. } => (id, field.kind()),
+    };
+    let mut kinds: BTreeMap<Id, (Kind, Vec<Stamp>)> = BTreeMap::new();
+    for op in theirs.snapshot() {
+        let (id, kind) = id_of(&op);
+        kinds
+            .entry(id)
+            .or_insert((kind, Vec::new()))
+            .1
+            .push(op.stamp);
+    }
+    let mut written: HashSet<(Id, Stamp)> = HashSet::new();
+    for op in yours.snapshot() {
+        let (id, _) = id_of(&op);
+        if kinds.contains_key(&id) {
+            written.insert((id, op.stamp));
+        }
+    }
+    kinds
+        .into_iter()
+        .filter(|(id, (kind, stamps))| {
+            let fresh = FRESH_ID_KINDS.contains(kind)
+                && !stamps.iter().any(|s| written.contains(&(*id, *s)));
+            match yours.entity(*id) {
+                Some(e) => e.kind() != *kind || fresh,
+                None => yours.was_removed(*id) && fresh,
+            }
+        })
+        .map(|(id, _)| id)
+        .collect()
 }
 
 /// A live entity of `kind`, or `None`.
@@ -460,6 +518,20 @@ fn counts(theirs: &Document) -> Counts {
 /// Everything the window shows for bringing `theirs` into `yours` (yours as it is, before their edits came in) with
 /// the ties made so far and the prefix chosen (`None`: the one offered, `next_prefix`; `Some("")`: keep both names).
 pub fn preview(yours: &Document, theirs: &Document, ties: &[Tie], prefix: Option<&str>) -> Preview {
+    if !shared_ids(yours, theirs).is_empty() {
+        // their ops would land on your objects: nothing else is worked out, the refusal is all there is to say
+        return Preview {
+            counts: counts(theirs),
+            suggested: Vec::new(),
+            clashes: Vec::new(),
+            needs_tie: false,
+            loops: Vec::new(),
+            next_prefix: String::new(),
+            positions: Vec::new(),
+            needs_new_ids: true,
+            new_ids_note: SHARED_IDS.to_string(),
+        };
+    }
     let merged = scratch(yours, theirs, Id::from_name("fold|preview"), ties);
     let theirs_order = their_stations(theirs);
     let theirs_set: HashSet<Id> = theirs_order.iter().copied().collect();
@@ -556,5 +628,7 @@ pub fn preview(yours: &Document, theirs: &Document, ties: &[Tie], prefix: Option
         // a trip id no trip has, so every trip's prefix counts as used
         next_prefix,
         positions,
+        needs_new_ids: false,
+        new_ids_note: String::new(),
     }
 }

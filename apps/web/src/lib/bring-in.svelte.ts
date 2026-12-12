@@ -203,6 +203,7 @@ export async function runBringIn(): Promise<string | null> {
     await flush();
     refreshPreview(); // the counts the line gives are for exactly these ties and this prefix
     const preview = w.preview;
+    if (preview?.needs_new_ids) return fail(preview.new_ids_note);
     if (!beforeHeld.has(w.yours.id)) {
       if (!(await keepBeforeBringIn(w.yours.id))) return fail(`A copy of ${w.yours.name} from before could not be kept, so nothing was brought in.`);
       beforeHeld.add(w.yours.id);
@@ -210,7 +211,7 @@ export async function runBringIn(): Promise<string | null> {
     const r = engine.bringIn(w.theirs.image, { cave_id: w.theirs.id, cave_name: w.theirs.name, from_device: w.theirs.from, ties: w.ties, prefix });
     if (!r.ok) {
       beforeHeld.delete(w.yours.id); // nothing came in: the next try keeps a fresh copy
-      return fail(`${r.error}. Nothing was changed.`);
+      return fail(`${r.error.replace(/\.$/, '')}. Nothing was changed.`);
     }
     changed();
     if (!(await storeOpenCave()))

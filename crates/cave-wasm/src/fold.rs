@@ -101,7 +101,11 @@ pub(crate) fn bring_in(
     let theirs = doc_of(&store)?;
     let mut choices = choices.clone();
     choices.cave_id = their_id; // the file's own id, so a later file finds the same record
-    if cave_fold::preview(doc, &theirs, &choices.ties, Some(&choices.prefix)).needs_tie {
+    let p = cave_fold::preview(doc, &theirs, &choices.ties, Some(&choices.prefix));
+    if p.needs_new_ids {
+        return Err(cave_fold::SHARED_IDS.into());
+    }
+    if p.needs_tie {
         return Err(NEEDS_TIE.into());
     }
     let before = doc.clone();
@@ -599,5 +603,93 @@ mod tests {
                 .any(|q| q.reason == "the hash does not match the content"),
             "{quarantine:?}"
         );
+    }
+
+    /// Opens the Survex text `svx` the way Import does.
+    fn import(name: &str, svx: &str) {
+        let r: serde_json::Value =
+            serde_json::from_str(&crate::formats::import_survey(name, svx, "{}")).unwrap();
+        assert_eq!(r["ok"], true, "{r}");
+    }
+
+    #[test]
+    fn two_imported_caves_never_share_ids() {
+        import(
+            "theirs.svx",
+            "*begin cave\n1 2 10 0 0\n2 3 10 90 0\n3 4 10 90 0\n*end cave\n",
+        );
+        let image = file_image("their-cave", "Theirs", "test", 1.0);
+        let their = doc_of_image(&image).unwrap();
+        import(
+            "yours.svx",
+            "*begin cave\n1 2 5 180 0\n2 3 5 270 0\n*end cave\n",
+        );
+        assert!(file_image("yours-cave", "Yours", "test", 2.0).starts_with('{'));
+        let shared = open(|d| {
+            let ids: Vec<Id> = their
+                .ids_of(Kind::Station)
+                .into_iter()
+                .chain(their.ids_of(Kind::Shot))
+                .chain(their.ids_of(Kind::Trip))
+                .filter(|id| d.entity(*id).is_some())
+                .collect();
+            format!("{ids:?}")
+        });
+        assert_eq!(shared, "[]", "shared ids");
+        // the suggested tie is their 1 to your 1, and both are named
+        let p: serde_json::Value =
+            serde_json::from_str(&bring_in_preview(&image, "[]", "")).unwrap();
+        assert_eq!(p["needs_new_ids"], false, "{p}");
+        let tie = &p["suggested"][0];
+        assert_ne!(tie["theirs"], tie["yours"], "{p}");
+        let r = bring_in(
+            &image,
+            &serde_json::json!({"cave_id": "their-cave", "cave_name": "Theirs", "from_device": "",
+                "ties": [tie], "prefix": "N"})
+            .to_string(),
+        );
+        assert!(r.starts_with('{'), "{r}");
+        assert_eq!(
+            open(|d| d.ids_of(Kind::Station).len().to_string()),
+            "7",
+            "their four and your three, tied at 1"
+        );
+    }
+
+    #[test]
+    fn caves_that_share_ids_are_refused_and_nothing_changes() {
+        // yours, opened; theirs: the same ids written by another device (two files imported with one fixed sequence)
+        let mut yours = Cave::new(3);
+        yours.leg("1", "2");
+        yours.leg("2", "3");
+        let mut theirs = Cave {
+            doc: Document::new(ActorId(9)),
+            n: 0,
+            trip: None,
+        };
+        for mut op in yours.doc.snapshot() {
+            op.stamp.actor = ActorId(9);
+            theirs.doc.apply(&op).unwrap();
+        }
+        crate::install(yours.doc.clone());
+        assert!(file_image("yours-cave", "Yours", "test", 1.0).starts_with('{'));
+        let image = theirs.image("their-cave");
+        let p: serde_json::Value =
+            serde_json::from_str(&bring_in_preview(&image, "[]", "")).unwrap();
+        assert_eq!(p["needs_new_ids"], true, "{p}");
+        assert_eq!(p["new_ids_note"], cave_fold::SHARED_IDS);
+        let tie = serde_json::json!({
+            "theirs": station(&theirs.doc, "1").unwrap().to_string(),
+            "yours": open(|d| station(d, "1").unwrap().to_string()),
+        });
+        let choices = serde_json::json!({"cave_id": "their-cave", "cave_name": "Theirs",
+            "from_device": "", "ties": [tie], "prefix": "N"})
+        .to_string();
+        let before = sync_snapshot();
+        assert_eq!(
+            bring_in(&image, &choices),
+            format!("error: {}", cave_fold::SHARED_IDS)
+        );
+        assert_eq!(sync_snapshot(), before, "nothing came in");
     }
 }

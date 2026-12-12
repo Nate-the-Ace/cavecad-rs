@@ -124,8 +124,9 @@
   const clashCount = $derived((names ? 1 : 0) + of('setting-differs').length + (of('label-only').length ? 1 : 0) + of('pattern-differs').length + (sameCavers ? 1 : 0) + files.length);
 
   // ---- moving between steps ----
-  const canNext = $derived(!!p && !(win?.step === 1 && p.needs_tie));
-  const canBring = $derived(!!p && !win?.busy && !p.needs_tie && (win?.keepBoth || !!prefixCheck?.ok));
+  // two caves that share ids (both imported from files) cannot come together: the window says so and goes no further
+  const canNext = $derived(!!p && !p.needs_new_ids && !(win?.step === 1 && p.needs_tie));
+  const canBring = $derived(!!p && !win?.busy && !p.needs_new_ids && !p.needs_tie && (win?.keepBoth || !!prefixCheck?.ok));
   function go(step: 0 | 1 | 2) {
     if (!win) return;
     armed = '';
@@ -190,7 +191,7 @@
               </ul>
             </div>
           </div>
-          <p class="note">Nothing changes until the last step. Their edits come in as they were made, under their own names; the ties and renames you choose here are one step of yours.</p>
+          {#if p.needs_new_ids}<p class="err">{p.new_ids_note}</p>{:else}<p class="note">Nothing changes until the last step. Their edits come in as they were made, under their own names; the ties and renames you choose here are one step of yours.</p>{/if}
         </div>
       {:else if win.step === 1}
         <div class="side">

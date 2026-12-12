@@ -196,7 +196,8 @@ fn random_actor() -> ActorId {
 pub fn open_demo(json: &str) -> String {
     let _ = console();
     let actor = random_actor();
-    match cave_fixture::from_shot_list(json, actor) {
+    // fresh ids, as an import's: two samples (or a sample and a cave imported from a file) never share one
+    match cave_fixture::from_shot_list_with(json, actor, &mut random_ids()) {
         Ok(doc) => {
             let scene = cave_scene::build(&doc, true);
             let summary = format!(

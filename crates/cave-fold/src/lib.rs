@@ -9,5 +9,7 @@ mod preview;
 mod rename;
 
 pub use actions::{Choices, Tie, again_actions, bring_in_actions, fold_id};
-pub use preview::{Clash, Counts, Loop, Placed, Preview, preview, suggest_ties};
+pub use preview::{
+    Clash, Counts, Loop, Placed, Preview, SHARED_IDS, preview, shared_ids, suggest_ties,
+};
 pub use rename::rename_label;
