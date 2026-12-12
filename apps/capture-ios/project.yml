@@ -2,6 +2,10 @@ name: CaveCADCapture
 options:
   bundleIdPrefix: app.cavecad
   deploymentTarget: { iOS: "18.0" }
+packages:
+  # Capture's station cards (detector, tracking, the vendored AprilTag), shared with CaveCAD's clip recorder
+  StationCards:
+    path: ../station-cards
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -13,10 +17,6 @@ targets:
     platform: iOS
     sources:
       - Sources
-      # AprilTag (BSD-2): the station cards' detector, tag16h5 only
-      - path: Vendor/apriltag
-        excludes: ["LICENSE.md", "VENDORED.txt", "**/*.h"]
-        compilerFlags: ["-w", "-O2"]
       # The app icon (XcodeGen has no `resources:` key: it was silently ignored, so the icon never reached the app)
       - path: Resources/Assets.xcassets
         buildPhase: resources
@@ -29,6 +29,10 @@ targets:
           - $(AppIdentifierPrefix)app.cavecad.capture
           - $(AppIdentifierPrefix)app.cavecad.shared
     dependencies:
+      - package: StationCards
+        product: StationCards
+      - package: StationCards
+        product: CAprilTag
       - framework: CaptureCore.xcframework
         embed: false
       # the core's Bluetooth (btleplug, for the gimbal) calls CoreBluetooth; a static library does not bring it
@@ -40,8 +44,6 @@ targets:
         PRODUCT_NAME: CaveCAD Capture
         INFOPLIST_FILE: Resources/Info.plist
         TARGETED_DEVICE_FAMILY: "1,2"  # iPhone + iPad (iPads without LiDAR are viewers)
-        SWIFT_OBJC_BRIDGING_HEADER: Sources/CaveCADCapture-Bridging-Header.h
-        HEADER_SEARCH_PATHS: "$(SRCROOT)/Vendor/apriltag"
         # Info.plist goes through the C preprocessor so the test URL scheme is registered in Debug only;
         # -C keeps "//" (the server URL) from being read as a comment
         INFOPLIST_PREPROCESS: "YES"

@@ -1,6 +1,7 @@
 import XCTest
 import simd
 @testable import CaveCAD_Capture
+@testable import StationCards
 
 final class CoverageTests: XCTestCase {
     func box(without missingWall: Int? = nil) -> MeshSnapshot {

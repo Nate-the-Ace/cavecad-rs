@@ -1,5 +1,6 @@
 import CaptureCore
 import Foundation
+import StationCards
 
 struct Station: Codable, Hashable, Identifiable {
     let id: String

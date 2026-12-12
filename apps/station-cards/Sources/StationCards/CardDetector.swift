@@ -1,15 +1,16 @@
+import CAprilTag
 import CoreVideo
 import Foundation
 import simd
 
 /// An 8-bit grey image owned by Swift (rows packed, stride = width).
-struct GreyImage: Sendable {
-    let width: Int, height: Int
-    var pixels: [UInt8]
+public struct GreyImage: Sendable {
+    public let width: Int, height: Int
+    public var pixels: [UInt8]
 
     /// Copies plane 0 (luma) of a camera buffer out, so ARKit gets its buffer back at once instead of
     /// waiting for a full-resolution detection (holding pool buffers stalls the camera).
-    init?(lumaOf buffer: CVPixelBuffer) {
+    public init?(lumaOf buffer: CVPixelBuffer) {
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) else { return nil }
@@ -23,34 +24,38 @@ struct GreyImage: Sendable {
         self.init(width: w, height: h, pixels: out)
     }
 
-    init(width: Int, height: Int, pixels: [UInt8]) { self.width = width; self.height = height; self.pixels = pixels }
+    public init(width: Int, height: Int, pixels: [UInt8]) { self.width = width; self.height = height; self.pixels = pixels }
 }
 
 /// A camera frame's luma and depth, as handed to the detector queue: both already copied out, so neither the
 /// ARFrame nor its pixel buffers are held.
-struct CardFrame: Sendable {
-    var luma: GreyImage
-    let depth: DepthGrid?
-    let intrinsics: simd_float3x3
-    let camera: simd_float4x4
+public struct CardFrame: Sendable {
+    public var luma: GreyImage
+    public let depth: DepthGrid?
+    public let intrinsics: simd_float3x3
+    public let camera: simd_float4x4
+
+    public init(luma: GreyImage, depth: DepthGrid?, intrinsics: simd_float3x3, camera: simd_float4x4) {
+        self.luma = luma; self.depth = depth; self.intrinsics = intrinsics; self.camera = camera
+    }
 }
 
-struct CardResult: Sendable {
-    let found: [CardSighting]
-    let noRange: [StationCard]
+public struct CardResult: Sendable {
+    public let found: [CardSighting]
+    public let noRange: [StationCard]
     /// Card ids read too weakly to trust (`StationCard.minMargin`).
-    let weak: [StationCard]
+    public let weak: [StationCard]
     /// How long the detector took on this frame, milliseconds.
-    let millis: Double
-    let width: Int, height: Int
+    public let millis: Double
+    public let width: Int, height: Int
     /// The depth map's size (0 x 0 when the frame had none); its aspect should match the image's.
-    let depthWidth: Int, depthHeight: Int
+    public let depthWidth: Int, depthHeight: Int
 }
 
 extension DepthGrid {
     /// Copies an ARKit depth map (32-bit float metres) and its confidence map (8-bit, 0-2) out; nil for any
     /// other depth layout. A confidence map of another size or layout is left out.
-    init?(copying buffer: CVPixelBuffer, confidence conf: CVPixelBuffer? = nil) {
+    public init?(copying buffer: CVPixelBuffer, confidence conf: CVPixelBuffer? = nil) {
         guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_DepthFloat32 else { return nil }
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
@@ -82,12 +87,12 @@ extension DepthGrid {
 
 /// Finds the station cards (AprilTag tag16h5) in camera frames, on its own serial queue. The caller keeps at
 /// most one detection in flight; the C detector is only ever touched from that queue.
-final class CardDetector: @unchecked Sendable {
+public final class CardDetector: @unchecked Sendable {
     private let queue = DispatchQueue(label: "app.cavecad.capture.cards", qos: .utility)
     private let detector: UnsafeMutablePointer<apriltag_detector_t>
     private let family: UnsafeMutablePointer<apriltag_family_t>
 
-    init() {
+    public init() {
         family = tag16h5_create()
         detector = apriltag_detector_create()
         // bits_corrected 0: only an exact read counts as a card, and it is faster.
@@ -103,7 +108,7 @@ final class CardDetector: @unchecked Sendable {
         tag16h5_destroy(family)
     }
 
-    func detect(_ frame: CardFrame, decimate: Float = 1, threads: Int32 = 2, done: @escaping @Sendable (CardResult) -> Void) {
+    public func detect(_ frame: CardFrame, decimate: Float = 1, threads: Int32 = 2, done: @escaping @Sendable (CardResult) -> Void) {
         queue.async { [self] in
             detector.pointee.quad_decimate = decimate
             detector.pointee.nthreads = threads
@@ -123,7 +128,7 @@ final class CardDetector: @unchecked Sendable {
     }
 
     /// Runs the detector on an image and copies the results out.
-    static func detections(_ td: UnsafeMutablePointer<apriltag_detector_t>, _ im: UnsafeMutablePointer<image_u8_t>) -> [RawDetection] {
+    public static func detections(_ td: UnsafeMutablePointer<apriltag_detector_t>, _ im: UnsafeMutablePointer<image_u8_t>) -> [RawDetection] {
         guard let list = apriltag_detector_detect(td, im) else { return [] }
         defer { apriltag_detections_destroy(list) }
         var out: [RawDetection] = []
@@ -140,7 +145,7 @@ final class CardDetector: @unchecked Sendable {
     }
 
     /// Test hook: detect on an 8-bit grey image held by the caller.
-    func detectGrey(_ pixels: inout [UInt8], width: Int, height: Int) -> [RawDetection] {
+    public func detectGrey(_ pixels: inout [UInt8], width: Int, height: Int) -> [RawDetection] {
         pixels.withUnsafeMutableBufferPointer { p in
             var im = image_u8_t(width: Int32(width), height: Int32(height), stride: Int32(width), buf: p.baseAddress)
             return queue.sync { Self.detections(detector, &im) }

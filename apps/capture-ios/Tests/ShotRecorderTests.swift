@@ -2,6 +2,7 @@ import ARKit
 import XCTest
 import simd
 @testable import CaveCAD_Capture
+@testable import StationCards
 
 final class ShotRecorderTests: XCTestCase {
     func testKeyframeRule() {

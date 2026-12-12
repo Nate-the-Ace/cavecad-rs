@@ -2,19 +2,19 @@ import Foundation
 import simd
 
 /// The three station cards (`cards/make_cards.py`): AprilTag tag16h5 glyphs.
-enum StationCard: Int, CaseIterable, Sendable {
+public enum StationCard: Int, CaseIterable, Sendable {
     case current = 2, forward = 12, rear = 26
 
     /// The printed glyph's black square, edge to edge, metres: the large cards, measured at exactly 3 in.
     /// The card's distance is worked out from this size as well as from LiDAR.
-    static let glyphSide = 0.0762
+    public static let glyphSide = 0.0762
 
-    var word: String {
+    public var word: String {
         switch self { case .current: "CURRENT"; case .forward: "FORWARD"; case .rear: "REAR" }
     }
 
     /// What the card is for, printed on its back.
-    var note: String {
+    public var note: String {
         switch self {
         case .current: "Put on the station you capture from."
         case .forward: "Put on the next station."
@@ -24,37 +24,37 @@ enum StationCard: Int, CaseIterable, Sendable {
 
     /// A read below this decision margin is not a card: on a cluttered desk clutter decoded as FORWARD at
     /// margin 0.6-0.8, while real cards read 77-174.
-    static let minMargin = 50.0
+    public static let minMargin = 50.0
 
     /// Only these ids, read with no bit errors, are cards; anything else the detector finds is noise
     /// (the range test saw stray ids 5, 14, 15, 27).
-    static func accepting(id: Int, hamming: Int) -> StationCard? { hamming == 0 ? StationCard(rawValue: id) : nil }
+    public static func accepting(id: Int, hamming: Int) -> StationCard? { hamming == 0 ? StationCard(rawValue: id) : nil }
 }
 
 /// One tag as the detector reports it, in image pixels (x right, y down). Corners in the detector's order.
-struct RawDetection: Equatable, Sendable {
-    var id: Int
-    var hamming: Int
-    var margin: Double
-    var center: SIMD2<Double>
-    var corners: [SIMD2<Double>]
+public struct RawDetection: Equatable, Sendable {
+    public var id: Int
+    public var hamming: Int
+    public var margin: Double
+    public var center: SIMD2<Double>
+    public var corners: [SIMD2<Double>]
 }
 
 /// The depth map copied out of ARKit (metres along the optical axis), so the frame is not held.
-struct DepthGrid: Sendable {
-    let width: Int, height: Int
-    let values: [Float]
+public struct DepthGrid: Sendable {
+    public let width: Int, height: Int
+    public let values: [Float]
     /// ARKit's confidence per value (0 low, 1 medium, 2 high), or nil when not known. Only high counts:
     /// low-confidence depth (edges, shiny laminate, far surfaces) is what put cards metres off.
-    let confidence: [UInt8]?
+    public let confidence: [UInt8]?
 
-    init(width: Int, height: Int, values: [Float], confidence: [UInt8]? = nil) {
+    public init(width: Int, height: Int, values: [Float], confidence: [UInt8]? = nil) {
         self.width = width; self.height = height; self.values = values; self.confidence = confidence
     }
 
     /// Median of the usable values in the 3x3 block round the pixel (u, v) of an image `imageW` x `imageH`;
     /// nil when none is usable (LiDAR sees about 5 m and not every surface).
-    func depth(atImagePixel u: Double, _ v: Double, imageW: Int, imageH: Int) -> Double? {
+    public func depth(atImagePixel u: Double, _ v: Double, imageW: Int, imageH: Int) -> Double? {
         guard width > 0, height > 0, values.count >= width * height, imageW > 0, imageH > 0 else { return nil }
         let conf = confidence.flatMap { $0.count >= width * height ? $0 : nil }
         let cx = Int((u * Double(width) / Double(imageW)).rounded(.down))
@@ -75,39 +75,39 @@ struct DepthGrid: Sendable {
 }
 
 /// Where a card's distance came from.
-enum RangeSource: Sendable { case mesh, lidar, size }
+public enum RangeSource: Sendable { case mesh, lidar, size }
 
 /// One accepted card detection: the sight line from the camera through the glyph's centre, and the distances
 /// along it that this frame offers. The point itself is decided later, so a better mesh can move it.
-struct CardSighting: Equatable, Sendable {
-    let card: StationCard
+public struct CardSighting: Equatable, Sendable {
+    public let card: StationCard
     /// Camera position, capture frame.
-    let eye: SIMD3<Double>
+    public let eye: SIMD3<Double>
     /// Unit direction from the camera through the glyph's centre, capture frame.
-    let dir: SIMD3<Double>
+    public let dir: SIMD3<Double>
     /// Eye to card centre from the glyph's printed size; nil when the corners gave no pose.
-    let sizeRange: Double?
+    public let sizeRange: Double?
     /// The four corners from the printed size (capture frame), or empty.
-    let sizeCorners: [SIMD3<Double>]
+    public let sizeCorners: [SIMD3<Double>]
     /// Eye to card centre from high-confidence LiDAR depth in this frame; nil when there was none.
-    let lidarRange: Double?
-    let margin: Double
+    public let lidarRange: Double?
+    public let margin: Double
     /// Eye to card centre along the sight line where it meets the scanned mesh; filled in (and refreshed)
     /// as the mesh improves.
-    var meshRange: Double? = nil
+    public var meshRange: Double? = nil
     /// Order of arrival in the shot, so mesh results can be matched back.
-    var seq: Int = 0
+    public var seq: Int = 0
     /// The mesh pass that last set `meshRange`; nil when none has yet.
-    var meshedPass: Int? = nil
+    public var meshedPass: Int? = nil
 
     /// Two ranges agree when within 8 % (at least 10 cm): what the printed size can vouch for. At 4K a 3 in
     /// glyph is still about 50 px wide at 4.5 m, so its range holds to a few percent; the retest's 4.6 m card
     /// had size and mesh 3 % apart.
-    static func agree(_ r: Double, _ size: Double) -> Bool { abs(r - size) <= max(0.10, 0.08 * size) }
+    public static func agree(_ r: Double, _ size: Double) -> Bool { abs(r - size) <= max(0.10, 0.08 * size) }
 
     /// The best distance: the mesh, then LiDAR depth, each only when the printed size agrees with it; else the
     /// size alone. With no size, the mesh or the depth as they are.
-    var range: (value: Double, source: RangeSource)? {
+    public var range: (value: Double, source: RangeSource)? {
         if let s = sizeRange {
             if let m = meshRange, Self.agree(m, s) { return (m, .mesh) }
             if let l = lidarRange, Self.agree(l, s) { return (l, .lidar) }
@@ -118,10 +118,10 @@ struct CardSighting: Equatable, Sendable {
         return nil
     }
 
-    var point: SIMD3<Double>? { range.map { eye + dir * $0.value } }
+    public var point: SIMD3<Double>? { range.map { eye + dir * $0.value } }
 
     /// The same sighting with its sight line and corners moved by `m` (a rigid transform); distances unchanged.
-    func transformed(_ m: simd_double4x4) -> CardSighting {
+    public func transformed(_ m: simd_double4x4) -> CardSighting {
         func p(_ v: SIMD3<Double>) -> SIMD3<Double> { let w = m * SIMD4(v, 1); return SIMD3(w.x, w.y, w.z) }
         let d = m * SIMD4(dir, 0)
         var s = CardSighting(card: card, eye: p(eye), dir: simd_normalize(SIMD3(d.x, d.y, d.z)), sizeRange: sizeRange,
@@ -131,16 +131,16 @@ struct CardSighting: Equatable, Sendable {
     }
 
     /// The corners moved along their own sight lines to agree with `range`.
-    var corners: [SIMD3<Double>] {
+    public var corners: [SIMD3<Double>] {
         guard let s = sizeRange, s > 0, let r = range?.value, sizeCorners.count == 4 else { return [] }
         return sizeCorners.map { eye + ($0 - eye) * (r / s) }
     }
 }
 
-enum CardMath {
+public enum CardMath {
     /// A pixel with its depth to the capture frame. ARKit's camera looks down -z with y up; image pixels have y
     /// down, and `intrinsics` (fx, fy, cx, cy) are in the same pixels. `depth` is metres along the optical axis.
-    static func unproject(pixel: SIMD2<Double>, depth: Double, intrinsics k: simd_float3x3,
+    public static func unproject(pixel: SIMD2<Double>, depth: Double, intrinsics k: simd_float3x3,
                           camera: simd_float4x4) -> SIMD3<Double> {
         let fx = Double(k.columns.0.x), fy = Double(k.columns.1.y)
         let cx = Double(k.columns.2.x), cy = Double(k.columns.2.y)
@@ -149,20 +149,20 @@ enum CardMath {
     }
 
     /// A point in ARKit camera axes (x right, y up, looking down -z) to the capture frame.
-    static func toWorld(_ p: SIMD3<Double>, _ camera: simd_float4x4) -> SIMD3<Double> {
+    public static func toWorld(_ p: SIMD3<Double>, _ camera: simd_float4x4) -> SIMD3<Double> {
         let m = simd_double4x4(SIMD4<Double>(camera.columns.0), SIMD4<Double>(camera.columns.1),
                                SIMD4<Double>(camera.columns.2), SIMD4<Double>(camera.columns.3))
         let w = m * SIMD4(p, 1)
         return SIMD3(w.x, w.y, w.z)
     }
 
-    static func eye(_ camera: simd_float4x4) -> SIMD3<Double> {
+    public static func eye(_ camera: simd_float4x4) -> SIMD3<Double> {
         SIMD3(Double(camera.columns.3.x), Double(camera.columns.3.y), Double(camera.columns.3.z))
     }
 
     /// The glyph's centre and corners in ARKit camera axes from its four image corners and printed side: the
     /// plane-to-image homography, scaled by the known size. Nil when the corners do not make a square in front.
-    static func glyphPose(corners px: [SIMD2<Double>], side: Double, intrinsics k: simd_float3x3)
+    public static func glyphPose(corners px: [SIMD2<Double>], side: Double, intrinsics k: simd_float3x3)
         -> (center: SIMD3<Double>, corners: [SIMD3<Double>])? {
         guard px.count == 4, side > 0 else { return nil }
         let fx = Double(k.columns.0.x), fy = Double(k.columns.1.y)
@@ -192,7 +192,7 @@ enum CardMath {
     }
 
     /// Solves a small square linear system by Gaussian elimination with partial pivoting; nil when singular.
-    static func solve(_ a0: [[Double]], _ b0: [Double]) -> [Double]? {
+    public static func solve(_ a0: [[Double]], _ b0: [Double]) -> [Double]? {
         var a = a0, b = b0
         let n = b.count
         for c in 0..<n {
@@ -216,7 +216,7 @@ enum CardMath {
 
     /// Cards among the detections, as sight lines with their size and LiDAR ranges. `noRange` lists cards seen
     /// with neither (no usable corners and no confident depth); `weak` card ids read below `minMargin`.
-    static func sightings(from dets: [RawDetection], depth: DepthGrid?, imageW: Int, imageH: Int,
+    public static func sightings(from dets: [RawDetection], depth: DepthGrid?, imageW: Int, imageH: Int,
                           intrinsics: simd_float3x3, camera: simd_float4x4)
         -> (found: [CardSighting], noRange: [StationCard], weak: [StationCard]) {
         var found: [CardSighting] = [], missed: [StationCard] = [], weak: [StationCard] = []
@@ -241,18 +241,30 @@ enum CardMath {
     }
 }
 
-/// The scanned mesh as world-space triangles with a box per anchor, for meeting sight lines.
-struct MeshSnapshot: Sendable {
-    struct Part: Sendable {
-        let lo: SIMD3<Float>, hi: SIMD3<Float>
-        let v: [SIMD3<Float>]
-        let tri: [UInt32]
+/// One anchor's mesh, pulled out of ARKit so merging can be tested without a device.
+public struct MeshPart: Sendable {
+    public var positions: [SIMD3<Float>]
+    public var normals: [SIMD3<Float>]
+    public var indices: [UInt32]
+    public var transform: simd_float4x4
+
+    public init(positions: [SIMD3<Float>], normals: [SIMD3<Float>], indices: [UInt32], transform: simd_float4x4) {
+        self.positions = positions; self.normals = normals; self.indices = indices; self.transform = transform
     }
-    let parts: [Part]
+}
+
+/// The scanned mesh as world-space triangles with a box per anchor, for meeting sight lines.
+public struct MeshSnapshot: Sendable {
+    public struct Part: Sendable {
+        public let lo: SIMD3<Float>, hi: SIMD3<Float>
+        public let v: [SIMD3<Float>]
+        public let tri: [UInt32]
+    }
+    public let parts: [Part]
 
     /// `near`: keep only the parts whose box comes within `radius` of one of these points (the cards as now
     /// placed), so a long walk's mesh does not slow every pass; nil keeps everything.
-    init(_ meshes: [MeshPart], near: [SIMD3<Double>]? = nil, radius: Float = 1) {
+    public init(_ meshes: [MeshPart], near: [SIMD3<Double>]? = nil, radius: Float = 1) {
         let points = near?.map { SIMD3<Float>($0) }
         parts = meshes.compactMap { m in
             guard !m.positions.isEmpty, m.indices.count >= 3 else { return nil }
@@ -265,7 +277,7 @@ struct MeshSnapshot: Sendable {
     }
 
     /// Distances along the ray (origin, unit dir) where it meets the mesh, beyond `minT`, nearest first.
-    func hits(origin o: SIMD3<Double>, dir d: SIMD3<Double>, minT: Double = 0.1) -> [Double] {
+    public func hits(origin o: SIMD3<Double>, dir d: SIMD3<Double>, minT: Double = 0.1) -> [Double] {
         let of = SIMD3<Float>(o), df = SIMD3<Float>(d)
         var out: [Double] = []
         for p in parts where Self.boxHit(of, df, p.lo, p.hi) {
@@ -285,14 +297,14 @@ struct MeshSnapshot: Sendable {
 
     /// The mesh range for a sighting: the hit nearest the printed-size range when there is one (a hole in the
     /// mesh in front of the card lets the line through to the wall behind; the size spots that), else the first.
-    func range(for s: CardSighting) -> Double? {
+    public func range(for s: CardSighting) -> Double? {
         let h = hits(origin: s.eye, dir: s.dir)
         guard !h.isEmpty else { return nil }
         guard let size = s.sizeRange else { return h[0] }
         return h.min { abs($0 - size) < abs($1 - size) }
     }
 
-    static func boxHit(_ o: SIMD3<Float>, _ d: SIMD3<Float>, _ lo: SIMD3<Float>, _ hi: SIMD3<Float>) -> Bool {
+    public static func boxHit(_ o: SIMD3<Float>, _ d: SIMD3<Float>, _ lo: SIMD3<Float>, _ hi: SIMD3<Float>) -> Bool {
         var t0: Float = 0, t1: Float = .greatestFiniteMagnitude
         for k in 0..<3 {
             if abs(d[k]) < 1e-9 {
@@ -308,7 +320,7 @@ struct MeshSnapshot: Sendable {
     }
 
     /// Möller–Trumbore: distance along the ray to the triangle, or nil.
-    static func triHit(_ o: SIMD3<Float>, _ d: SIMD3<Float>, _ a: SIMD3<Float>, _ b: SIMD3<Float>, _ c: SIMD3<Float>) -> Float? {
+    public static func triHit(_ o: SIMD3<Float>, _ d: SIMD3<Float>, _ a: SIMD3<Float>, _ b: SIMD3<Float>, _ c: SIMD3<Float>) -> Float? {
         let e1 = b - a, e2 = c - a
         let p = simd_cross(d, e2)
         let det = simd_dot(e1, p)
@@ -326,18 +338,18 @@ struct MeshSnapshot: Sendable {
 }
 
 /// Median of a list (mean of the middle two when even).
-func medianOf(_ v: [Double]) -> Double {
+public func medianOf(_ v: [Double]) -> Double {
     guard !v.isEmpty else { return 0 }
     let s = v.sorted()
     return s.count % 2 == 1 ? s[s.count / 2] : (s[s.count / 2 - 1] + s[s.count / 2]) / 2
 }
 
-func medianPoint(_ v: [SIMD3<Double>]) -> SIMD3<Double> {
+public func medianPoint(_ v: [SIMD3<Double>]) -> SIMD3<Double> {
     SIMD3(medianOf(v.map(\.x)), medianOf(v.map(\.y)), medianOf(v.map(\.z)))
 }
 
 /// The value where the running weight (in value order) first reaches half the total.
-func weightedMedian(_ v: [(value: Double, weight: Double)]) -> Double {
+public func weightedMedian(_ v: [(value: Double, weight: Double)]) -> Double {
     let s = v.sorted { $0.value < $1.value }
     let half = s.reduce(0) { $0 + $1.weight } / 2
     var run = 0.0
@@ -346,33 +358,33 @@ func weightedMedian(_ v: [(value: Double, weight: Double)]) -> Double {
 }
 
 /// Per-axis weighted median of points.
-func weightedMedianPoint(_ v: [(point: SIMD3<Double>, weight: Double)]) -> SIMD3<Double> {
+public func weightedMedianPoint(_ v: [(point: SIMD3<Double>, weight: Double)]) -> SIMD3<Double> {
     SIMD3(weightedMedian(v.map { ($0.point.x, $0.weight) }), weightedMedian(v.map { ($0.point.y, $0.weight) }),
           weightedMedian(v.map { ($0.point.z, $0.weight) }))
 }
 
 /// A card's place worked out from all its sightings as they stand now.
-struct CardEstimate: Equatable, Sendable {
-    let point: SIMD3<Double>
+public struct CardEstimate: Equatable, Sendable {
+    public let point: SIMD3<Double>
     /// Median per corner over the kept sightings; empty when none had a pose.
-    let corners: [SIMD3<Double>]
+    public let corners: [SIMD3<Double>]
     /// Sightings kept, and those thrown out for lying more than `CardEstimate.reject` from the rest.
-    let kept: Int, rejected: Int
+    public let kept: Int, rejected: Int
     /// Typical distance of a kept sighting from the point (median), metres.
-    let spread: Double
+    public let spread: Double
     /// How many kept sightings took their distance from the mesh, LiDAR depth and the printed size alone.
-    let fromMesh: Int, fromLidar: Int, fromSize: Int
+    public let fromMesh: Int, fromLidar: Int, fromSize: Int
     /// Nearest and farthest camera-to-card distance among the kept sightings.
-    let nearest: Double, farthest: Double
+    public let nearest: Double, farthest: Double
 
     /// A sighting this far from the median of all of them is a bad reading, metres.
-    static let reject = 0.25
+    public static let reject = 0.25
 
     /// How much a sighting counts: one over its distance squared (the printed size's error grows with the
     /// square of the distance, depth's at least linearly), so close looks outweigh ones from across the room.
-    static func weight(_ range: Double) -> Double { 1 / pow(max(range, 0.5), 2) }
+    public static func weight(_ range: Double) -> Double { 1 / pow(max(range, 0.5), 2) }
 
-    init?(_ sightings: [CardSighting]) {
+    public init?(_ sightings: [CardSighting]) {
         let placed = sightings.compactMap { s in s.range.flatMap { r in s.point.map { (s, r, $0) } } }
         guard !placed.isEmpty else { return nil }
         let w = placed.map { Self.weight($0.1.value) }
@@ -403,28 +415,28 @@ struct CardEstimate: Equatable, Sendable {
 }
 
 /// One card's sightings over a shot.
-struct CardTrack: Sendable {
-    let card: StationCard
+public struct CardTrack: Sendable {
+    public let card: StationCard
     /// The sightings in the card anchor's own frame (the capture frame until an anchor is pinned).
     private var local: [CardSighting] = []
     private var marginSum = 0.0
     /// Detections with no distance at all to place them.
-    var noRange = 0
+    public var noRange = 0
     /// Where the card's ARKit anchor is now (capture frame from anchor); nil until one is pinned. ARKit moves
     /// anchors when it corrects its map, and the sightings move with it.
-    private(set) var anchor: simd_double4x4?
+    public private(set) var anchor: simd_double4x4?
 
-    init(card: StationCard) { self.card = card }
+    public init(card: StationCard) { self.card = card }
 
     /// The sightings in the capture frame as the map stands now.
-    var sightings: [CardSighting] { anchor.map { a in local.map { $0.transformed(a) } } ?? local }
-    var count: Int { local.count }
-    var meanMargin: Double { local.isEmpty ? 0 : marginSum / Double(local.count) }
+    public var sightings: [CardSighting] { anchor.map { a in local.map { $0.transformed(a) } } ?? local }
+    public var count: Int { local.count }
+    public var meanMargin: Double { local.isEmpty ? 0 : marginSum / Double(local.count) }
     /// The placed card, worked out again only when the track changes (it is costly, and read every frame).
-    private(set) var estimate: CardEstimate?
+    public private(set) var estimate: CardEstimate?
     /// Enough close agreement that more looks will not move it: settles at 8+ kept sightings within 1 cm,
     /// and stays settled until the spread reaches 1.5 cm or fewer than 8 are kept (no flicker at the edge).
-    private(set) var settled = false
+    public private(set) var settled = false
 
     private mutating func refresh() {
         estimate = CardEstimate(sightings)
@@ -433,14 +445,14 @@ struct CardTrack: Sendable {
     }
 
     /// Adds a sighting made in the capture frame as the map stands now.
-    mutating func add(_ s: CardSighting) {
+    public mutating func add(_ s: CardSighting) {
         local.append(anchor.map { s.transformed($0.inverse) } ?? s)
         marginSum += s.margin
         refresh()
     }
 
     /// Ties the sightings to an anchor just placed at `m`, without moving them.
-    mutating func pin(_ m: simd_double4x4) {
+    public mutating func pin(_ m: simd_double4x4) {
         let world = sightings
         anchor = m
         local = world.map { $0.transformed(m.inverse) }
@@ -449,7 +461,7 @@ struct CardTrack: Sendable {
 
     /// ARKit moved the anchor to `m`: the sightings move with it. Returns how far its origin moved, metres.
     @discardableResult
-    mutating func moveAnchor(_ m: simd_double4x4) -> Double {
+    public mutating func moveAnchor(_ m: simd_double4x4) -> Double {
         guard let old = anchor else { return 0 }
         anchor = m
         refresh()
@@ -457,7 +469,7 @@ struct CardTrack: Sendable {
     }
 
     /// Takes the mesh ranges just worked out (by sighting `seq`); a sighting missing from `ranges` keeps its own.
-    mutating func applyMesh(_ ranges: [Int: Double?], pass: Int) {
+    public mutating func applyMesh(_ ranges: [Int: Double?], pass: Int) {
         for i in local.indices {
             if let r = ranges[local[i].seq] { local[i].meshRange = r; local[i].meshedPass = pass }
         }
@@ -466,26 +478,28 @@ struct CardTrack: Sendable {
 }
 
 /// What the header records for one card (`cave_capture::CardSeen`).
-struct CardSeenRecord: Equatable, Sendable {
-    let id: Int, word: String
-    let point: [Double]
-    let corners: [[Double]]
-    let sightings: Int
-    let spreadM: Double
+public struct CardSeenRecord: Equatable, Sendable {
+    public let id: Int, word: String
+    public let point: [Double]
+    public let corners: [[Double]]
+    public let sightings: Int
+    public let spreadM: Double
 
-    var json: [String: Any] {
+    public var json: [String: Any] {
         ["id": id, "word": word, "point": point, "corners": corners, "sightings": sightings, "spread_m": spreadM]
     }
 }
 
 /// Running record of every card seen in one shot.
-struct CardTracker: Sendable {
-    private(set) var tracks: [StationCard: CardTrack] = [:]
+public struct CardTracker: Sendable {
+    public private(set) var tracks: [StationCard: CardTrack] = [:]
     private var nextSeq = 0
+
+    public init() {}
 
     /// True when this is the card's first sighting.
     @discardableResult
-    mutating func add(_ s: CardSighting) -> Bool {
+    public mutating func add(_ s: CardSighting) -> Bool {
         let first = (tracks[s.card]?.count ?? 0) == 0
         var s = s
         s.seq = nextSeq; nextSeq += 1
@@ -493,48 +507,48 @@ struct CardTracker: Sendable {
         return first
     }
 
-    mutating func addMissed(_ c: StationCard) { tracks[c, default: CardTrack(card: c)].noRange += 1 }
+    public mutating func addMissed(_ c: StationCard) { tracks[c, default: CardTrack(card: c)].noRange += 1 }
 
     /// Ties a card's sightings to its ARKit anchor, just placed at `m`.
-    mutating func pin(_ c: StationCard, _ m: simd_double4x4) { tracks[c]?.pin(m) }
+    public mutating func pin(_ c: StationCard, _ m: simd_double4x4) { tracks[c]?.pin(m) }
 
     /// ARKit moved a card's anchor to `m`; returns how far, metres (0 for a card with no track or anchor).
     @discardableResult
-    mutating func moveAnchor(_ c: StationCard, _ m: simd_double4x4) -> Double { tracks[c]?.moveAnchor(m) ?? 0 }
+    public mutating func moveAnchor(_ c: StationCard, _ m: simd_double4x4) -> Double { tracks[c]?.moveAnchor(m) ?? 0 }
 
     /// Every sighting so far, for meeting with the mesh.
     /// Every card seen so far is settled (false before any is seen, and while any card has been read but not placed).
-    var allSettled: Bool { !tracks.isEmpty && tracks.values.allSatisfy(\.settled) }
-    var allSightings: [CardSighting] { tracks.values.flatMap(\.sightings) }
+    public var allSettled: Bool { !tracks.isEmpty && tracks.values.allSatisfy(\.settled) }
+    public var allSightings: [CardSighting] { tracks.values.flatMap(\.sightings) }
 
     /// Mesh ranges by sighting `seq`, nil where the line met no mesh, from mesh pass `pass`.
-    mutating func applyMesh(_ ranges: [Int: Double?], pass: Int = 0) {
+    public mutating func applyMesh(_ ranges: [Int: Double?], pass: Int = 0) {
         for k in tracks.keys { tracks[k]?.applyMesh(ranges, pass: pass) }
     }
 
     /// The sightings for the next mesh pass, at most `limit`: never met with the mesh first (oldest first),
     /// then those met longest ago. Keeps each pass short however long the walk.
-    func meshBatch(limit: Int, skipSettled: Bool = false) -> [CardSighting] {
+    public func meshBatch(limit: Int, skipSettled: Bool = false) -> [CardSighting] {
         let pool = skipSettled ? tracks.values.filter { !$0.settled }.flatMap(\.sightings) : allSightings
         return Array(pool.sorted { ($0.meshedPass ?? -1, $0.seq) < ($1.meshedPass ?? -1, $1.seq) }.prefix(limit))
     }
 
     /// Meets every sighting with this mesh (call off the main thread for a big mesh).
-    static func meshRanges(_ sightings: [CardSighting], _ mesh: MeshSnapshot) -> [Int: Double?] {
+    public static func meshRanges(_ sightings: [CardSighting], _ mesh: MeshSnapshot) -> [Int: Double?] {
         var out: [Int: Double?] = [:]
         for s in sightings { out[s.seq] = .some(mesh.range(for: s)) }
         return out
     }
 
     /// Where the cards are now placed, for keeping only the mesh near them.
-    var points: [SIMD3<Double>] { seen.map(\.estimate.point) }
+    public var points: [SIMD3<Double>] { seen.map(\.estimate.point) }
 
     /// Cards with a placed estimate, in id order.
-    var seen: [(track: CardTrack, estimate: CardEstimate)] {
+    public var seen: [(track: CardTrack, estimate: CardEstimate)] {
         tracks.values.compactMap { t in t.estimate.map { (t, $0) } }.sorted { $0.track.card.rawValue < $1.track.card.rawValue }
     }
 
-    var records: [CardSeenRecord] {
+    public var records: [CardSeenRecord] {
         seen.map { t, e in
             CardSeenRecord(id: t.card.rawValue, word: t.card.word, point: [e.point.x, e.point.y, e.point.z],
                            corners: e.corners.map { [$0.x, $0.y, $0.z] }, sightings: e.kept, spreadM: e.spread)
@@ -544,11 +558,24 @@ struct CardTracker: Sendable {
     /// One log line per seen card: id, word, position (capture frame, metres), nearest and farthest distance,
     /// sightings kept and where their distance came from, rejected readings, typical spread in mm, mean
     /// detector margin, detections with no distance at all.
-    var logLines: [String] {
+    public var logLines: [String] {
         seen.map { t, e in
             String(format: "card %d %@ at (%.2f, %.2f, %.2f) dist %.2f-%.2f m, %d sightings (mesh %d, lidar %d, size %d), %d rejected, spread %.0f mm, margin %.1f, %d without range",
                    t.card.rawValue, t.card.word, e.point.x, e.point.y, e.point.z, e.nearest, e.farthest, e.kept,
                    e.fromMesh, e.fromLidar, e.fromSize, e.rejected, e.spread * 1000, t.meanMargin, t.noRange)
         }
+    }
+}
+
+/// When a card counts as found while a clip records (Nathan, 2026-12-11): after about half a second of good sightings.
+/// Before that the recording screen outlines it in yellow ("steadying"), after it in green with a tick.
+public enum CardSteady {
+    /// Seconds of good sightings, first to last, that accept a card.
+    public static let seconds = 0.5
+
+    /// True once three or more good sightings (`times`, seconds, any order) span at least `seconds`.
+    public static func accepted(times: [Double]) -> Bool {
+        guard times.count >= 3, let lo = times.min(), let hi = times.max() else { return false }
+        return hi - lo >= seconds
     }
 }
