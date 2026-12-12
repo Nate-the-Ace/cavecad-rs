@@ -10,7 +10,7 @@
     {
       "id": 1,
       "subject": "Task 2: Bundle the grotto's logo",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** `apps/web/src/assets/big-logo.png` is the grotto's logo, bundled with the app.\n\n**Files:**\n- Create: `apps/web/src/assets/big-logo.png`\n\n**Acceptance Criteria:**\n- [ ] `file apps/web/src/assets/big-logo.png` reports a PNG or JPEG image at least 192 px wide.\n- [ ] The file is under 300 KB.\n\n**Verify:** `file apps/web/src/assets/big-logo.png && du -k apps/web/src/assets/big-logo.png` \u2192 an image, under 300 KB.\n\n```json:metadata\n{\"files\": [\"apps/web/src/assets/big-logo.png\"], \"verifyCommand\": \"`file apps/web/src/assets/big-logo.png && du -k apps/web/src/assets/big-logo.png` \\u2192 an image, under 300 KB.\", \"acceptanceCriteria\": [\"`file apps/web/src/assets/big-logo.png` reports a PNG or JPEG image at least 192 px wide.\", \"The file is under 300 KB.\"], \"modelTier\": \"standard\"}\n```"
     },
     {
