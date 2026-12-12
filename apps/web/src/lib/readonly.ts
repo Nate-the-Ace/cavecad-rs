@@ -112,6 +112,7 @@ export const WRITES: readonly string[] = [
   'setNoteText',
   'noteRemove',
   'tripAddMember',
+  'tripAddCaver',
   'tripRemoveMember',
   'tripSetRole',
   'caverRename',
