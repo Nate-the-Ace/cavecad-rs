@@ -164,8 +164,12 @@ import { clipBox } from '../src/lib/photo-files.ts';
   const src = readFileSync(new URL('../src/lib/photos.svelte.ts', import.meta.url), 'utf8');
   const body = src.slice(src.indexOf('export async function refreshPhotos'), src.indexOf('const placedAt'));
   const url = body.indexOf('createObjectURL(');
-  const hash = body.indexOf('sha256Hex(');
+  const hash = body.indexOf('checkPicture(');
   ok(url > -1 && hash > -1 && url < hash, 'refreshPhotos: a picture can show before its checksum is worked out');
+  // and a clip's track and depth are loaded before the checksums too, so its overlays are not held behind them
+  const track = body.indexOf('trackPathOf(');
+  const depth = body.indexOf('engine.depthLoad(');
+  ok(track > -1 && depth > -1 && track < hash && depth < hash, 'refreshPhotos: track and depth before the checksums');
 }
 
 // The full view keeps the last few clips' players alive, so flipping away and back does not load the clip again.

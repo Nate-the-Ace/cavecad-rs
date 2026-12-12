@@ -15,6 +15,16 @@ import { isDesktop, readPhotoNative, writePhotoNative } from './desktop';
 import { currentHome, homeImagesPath } from './cavefolder.svelte';
 import { alignToClip, makeTrack, parseTrack, trackPathOf, type ClipTrack, type TimedSample } from './clip-track';
 import { clipProblem, isClip, photoExt, photoFileName, photoProblem, pictureKey, sha256Hex, staleCached } from './photo-files';
+import { checkPicture, type VerifiedStore } from './verified-files';
+
+/** This browser's storage for which picture files were already checked (verified-files.ts), or null when blocked. */
+const verifiedStore: VerifiedStore | null = (() => {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+})();
 
 /** A clip's length in seconds, read by the browser from the file's own header; null when it cannot tell (8 s at most). */
 export function videoSeconds(blob: Blob): Promise<number | null> {
@@ -69,12 +79,17 @@ const found = new Map<string, Blob>();
 let cachedFor: Record<string, string> = {};
 
 async function findPicture(p: PhotoInfo): Promise<Blob | null> {
+  return (await findPictureFrom(p))?.blob ?? null;
+}
+
+/** The picture and where its bytes were read (what a remembered check is tied to: verified-files.ts). */
+async function findPictureFrom(p: PhotoInfo): Promise<{ blob: Blob; from: string } | null> {
   const mem = found.get(p.path) ?? heldFile(p.path);
-  if (mem) return mem;
+  if (mem) return { blob: mem, from: 'session' };
   if (shelf.currentId) {
     try {
       const got = await idbPages.get(shelf.currentId, p.path);
-      if (got) return got.blob;
+      if (got) return { blob: got.blob, from: `shelf:${shelf.currentId}` };
     } catch {
       /* storage blocked: try the folder */
     }
@@ -82,13 +97,15 @@ async function findPicture(p: PhotoInfo): Promise<Blob | null> {
   const home = currentHome();
   if (isDesktop() && home?.kind === 'path') {
     try {
-      return new Blob([await readPhotoNative(homeImagesPath(home), photoFileName(p.path))]);
+      const dir = homeImagesPath(home);
+      return { blob: new Blob([await readPhotoNative(dir, photoFileName(p.path))]), from: `folder:${dir}` };
     } catch {
       /* not in the folder */
     }
   }
   const page = pages.photos.find((pg) => pg.path === p.path);
-  return page ? fetchPage(page) : null;
+  const got = page ? await fetchPage(page) : null;
+  return got ? { blob: got, from: 'server' } : null;
 }
 
 let seq = 0;
@@ -117,26 +134,26 @@ export async function refreshPhotos(): Promise<void> {
   }
   const settled = (id: string) => photos.status[id] === 'ok' || photos.status[id] === 'changed';
   if (onServer() && list.some((p) => !settled(p.id) && !pages.photos.some((pg) => pg.path === p.path))) await refreshPages();
-  // First every picture gets its URL as soon as its file is found, so a clip opens and plays at once; the checksum
-  // (a full read of up to 100 MB in the phone's WebView) and the clip's track and depth come after, one by one.
-  const pending: { p: PhotoInfo; blob: Blob }[] = [];
+  // First every picture gets its URL as soon as its file is found, so a clip opens and plays at once; then every clip's
+  // track and depth, so its overlays are not held behind checksums; then the checksums (a full read of up to 100 MB
+  // in the phone's WebView), skipped for a file this device checked within the last days (verified-files.ts). A
+  // picture stays 'loading' until its check is done.
+  const pending: { p: PhotoInfo; blob: Blob; from: string }[] = [];
   for (const p of list) {
     if (settled(p.id)) continue;
     photos.status[p.id] = 'loading';
     cachedFor[p.id] = pictureKey(p);
-    const blob = await findPicture(p);
+    const got = await findPictureFrom(p);
     if (mine !== seq) return;
-    if (!blob) {
+    if (!got) {
       photos.status[p.id] = 'missing';
       continue;
     }
-    found.set(p.path, blob);
-    photos.urls[p.id] ??= URL.createObjectURL(blob);
-    pending.push({ p, blob });
+    found.set(p.path, got.blob);
+    photos.urls[p.id] ??= URL.createObjectURL(got.blob);
+    pending.push({ p, ...got });
   }
-  for (const { p, blob } of pending) {
-    photos.status[p.id] = blob.size === p.size && (await sha256Hex(blob)) === p.sha ? 'ok' : 'changed';
-    if (mine !== seq) return;
+  for (const { p } of pending) {
     if (p.seconds !== null && !(p.id in photos.tracks)) {
       const t = await findPicture({ ...p, path: trackPathOf(p.path) });
       photos.tracks[p.id] = t ? parseTrack(await t.text(), p.sha) : null;
@@ -152,6 +169,11 @@ export async function refreshPhotos(): Promise<void> {
         changed();
       }
     }
+  }
+  for (const { p, blob, from } of pending) {
+    const status = await checkPicture(verifiedStore, from, p.path, blob, p.size, p.sha, sha256Hex);
+    if (mine !== seq) return;
+    photos.status[p.id] = status;
   }
   // the placement is derived from the survey as it is now: a survey edit or a chosen station moves it (once per clip
   // and cave version, so redraws cost nothing)
