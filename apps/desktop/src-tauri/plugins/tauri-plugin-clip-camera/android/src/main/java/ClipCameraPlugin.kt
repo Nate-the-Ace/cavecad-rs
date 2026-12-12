@@ -23,6 +23,7 @@ import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
+import org.json.JSONObject
 
 @TauriPlugin
 class ClipCameraPlugin(private val activity: Activity) : Plugin(activity), SensorEventListener {
@@ -37,7 +38,7 @@ class ClipCameraPlugin(private val activity: Activity) : Plugin(activity), Senso
         while (i + 2 < flat.size) {
             val s = JSArray()
             s.put(flat[i])
-            if (flat[i + 1].isNaN()) s.put(JSObject.NULL) else s.put(flat[i + 1])
+            if (flat[i + 1].isNaN()) s.put(JSONObject.NULL) else s.put(flat[i + 1])
             s.put(flat[i + 2])
             out.put(s)
             i += 3
@@ -63,7 +64,7 @@ class ClipCameraPlugin(private val activity: Activity) : Plugin(activity), Senso
                 invoke.resolve(out)
             }
             Activity.RESULT_FIRST_USER -> fallback(invoke) // CameraX could not open the camera
-            else -> invoke.resolve(JSObject().apply { put("path", JSObject.NULL) }) // cancelled
+            else -> invoke.resolve(JSObject().apply { put("path", JSONObject.NULL) }) // cancelled
         }
     }
 
@@ -86,7 +87,7 @@ class ClipCameraPlugin(private val activity: Activity) : Plugin(activity), Senso
         sensors.unregisterListener(this)
         val uri = result.data?.data
         if (result.resultCode != Activity.RESULT_OK || uri == null) {
-            invoke.resolve(JSObject().apply { put("path", JSObject.NULL) })
+            invoke.resolve(JSObject().apply { put("path", JSONObject.NULL) })
             return
         }
         val type = activity.contentResolver.getType(uri) ?: "video/mp4"
@@ -99,7 +100,7 @@ class ClipCameraPlugin(private val activity: Activity) : Plugin(activity), Senso
         meta.release()
         val out = JSObject()
         out.put("path", file.absolutePath)
-        out.put("seconds", if (ms == null) JSObject.NULL else ms / 1000.0)
+        out.put("seconds", if (ms == null) JSONObject.NULL else ms / 1000.0)
         out.put("samples", samplesOf(fallbackSamples.toDoubleArray()))
         out.put("ended", ended)
         invoke.resolve(out)
