@@ -264,6 +264,166 @@ fn write_export(request: Request) -> Result<String, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Where the last Save dialog said a sync file goes (`pick_save_target` sets it, `write_saved` writes there once). The
+/// page never names a path itself.
+#[derive(Default)]
+struct SaveTarget(Mutex<Option<PathBuf>>);
+
+/// The sync file the person last picked in the app's own open dialog (`pick_sync_file`): the only file
+/// `read_sync_file` reads and `offer_delete_sync_file` may delete.
+#[derive(Default)]
+struct SyncFile(Mutex<Option<PathBuf>>);
+
+/// Shows the system's Save dialog for a sync file named `name` (a zip). True when a place was chosen; the bytes follow
+/// with `write_saved`. The iPad has no Save dialog (the page uses the share sheet there): always false.
+#[tauri::command]
+async fn pick_save_target(
+    app: AppHandle,
+    target: State<'_, SaveTarget>,
+    name: String,
+) -> Result<bool, String> {
+    let picked = save_from(
+        app.dialog()
+            .file()
+            .set_title("Sync to phone")
+            .set_file_name(name)
+            .add_filter("CaveCAD sync file", &["zip"]),
+    );
+    let chosen = picked.is_some();
+    *target.0.lock().unwrap() = picked;
+    Ok(chosen)
+}
+
+#[cfg(desktop)]
+fn save_from<R: tauri::Runtime>(
+    dialog: tauri_plugin_dialog::FileDialogBuilder<R>,
+) -> Option<PathBuf> {
+    dialog.blocking_save_file().and_then(|p| p.into_path().ok())
+}
+
+#[cfg(mobile)]
+fn save_from<R: tauri::Runtime>(
+    _dialog: tauri_plugin_dialog::FileDialogBuilder<R>,
+) -> Option<PathBuf> {
+    None
+}
+
+/// Writes `bytes` where the last Save dialog chose, once. Gives back that path.
+fn write_saved_to(target: &SaveTarget, bytes: &[u8]) -> Result<String, String> {
+    let path = target
+        .0
+        .lock()
+        .unwrap()
+        .take()
+        .ok_or("no place was chosen")?;
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Writes the sync file's bytes (the body) where the last Save dialog chose. Gives back where it went.
+#[tauri::command]
+fn write_saved(target: State<SaveTarget>, request: Request) -> Result<String, String> {
+    write_saved_to(&target, body(&request)?)
+}
+
+/// Shows the system's open dialog for a sync file (`.zip` or `.cavecad`) and remembers the pick. Its real path, or
+/// `None` when cancelled (always on the iPad, where the page uses its own file picker).
+#[tauri::command]
+async fn pick_sync_file(
+    app: AppHandle,
+    picked: State<'_, SyncFile>,
+) -> Result<Option<String>, String> {
+    let path = open_from(
+        app.dialog()
+            .file()
+            .set_title("Sync from phone")
+            .add_filter("CaveCAD sync file", &["zip", "cavecad"]),
+    );
+    *picked.0.lock().unwrap() = path.clone();
+    Ok(path.map(|p| p.to_string_lossy().into_owned()))
+}
+
+#[cfg(desktop)]
+fn open_from<R: tauri::Runtime>(
+    dialog: tauri_plugin_dialog::FileDialogBuilder<R>,
+) -> Option<PathBuf> {
+    dialog.blocking_pick_file().and_then(|p| p.into_path().ok())
+}
+
+#[cfg(mobile)]
+fn open_from<R: tauri::Runtime>(
+    _dialog: tauri_plugin_dialog::FileDialogBuilder<R>,
+) -> Option<PathBuf> {
+    None
+}
+
+/// The bytes of the sync file `pick_sync_file` remembered.
+#[tauri::command]
+async fn read_sync_file(picked: State<'_, SyncFile>) -> Result<Response, String> {
+    let path = picked
+        .0
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or("no sync file was chosen")?;
+    std::fs::read(path)
+        .map(Response::new)
+        .map_err(|e| e.to_string())
+}
+
+/// After a sync from the picked file went through: asks once "Delete the sync file?" (Delete / Keep) and deletes it on
+/// Delete ([`files::delete_sync_file`]). Only that one file, and only once: the pick is forgotten either way. True when
+/// it was deleted.
+#[tauri::command]
+async fn offer_delete_sync_file(
+    app: AppHandle,
+    picked: State<'_, SyncFile>,
+) -> Result<bool, String> {
+    let Some(path) = picked.0.lock().unwrap().take() else {
+        return Ok(false);
+    };
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if !ask_delete(&app, &name) {
+        return Ok(false);
+    }
+    files::delete_sync_file(&path).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[cfg(desktop)]
+fn ask_delete(app: &AppHandle, name: &str) -> bool {
+    use tauri_plugin_dialog::MessageDialogButtons;
+    app.dialog()
+        .message(format!(
+            "{name} has been synced into CaveCAD. You do not need it any more."
+        ))
+        .title("Delete the sync file?")
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Delete".into(),
+            "Keep".into(),
+        ))
+        .blocking_show()
+}
+
+#[cfg(mobile)]
+fn ask_delete(_app: &AppHandle, _name: &str) -> bool {
+    false
+}
+
+/// Writes a file of the cave's package into its folder (bytes in the body; `x-folder`, `x-sub` (`scans`, `images`,
+/// `lidar` or `audio`) and `x-rel` in headers), never replacing anything. Gives back its path from that subfolder.
+#[tauri::command]
+fn write_package(request: Request) -> Result<String, String> {
+    let folder = header(&request, "x-folder")?;
+    let sub = header(&request, "x-sub")?;
+    let rel = header(&request, "x-rel")?;
+    cavefolder::write_package(&PathBuf::from(folder), &sub, &rel, body(&request)?)
+        .map_err(|e| e.to_string())
+}
+
 /// Opens an address in the system browser (the desktop sign-in). Only https addresses.
 #[tauri::command]
 fn open_url(app: AppHandle, url: String) -> Result<(), String> {
@@ -341,6 +501,8 @@ pub fn run() {
     });
     builder
         .manage(Links::default())
+        .manage(SaveTarget::default())
+        .manage(SyncFile::default())
         .manage(Closing::default())
         .plugin(tauri_plugin_deep_link::init())
         .setup(|app| {
@@ -392,6 +554,12 @@ pub fn run() {
             read_cave,
             write_export,
             close_now,
+            pick_save_target,
+            write_saved,
+            pick_sync_file,
+            read_sync_file,
+            offer_delete_sync_file,
+            write_package,
             update::update_prepare,
             update::update_install,
             bridge::bridge_result,
@@ -431,4 +599,29 @@ pub fn run() {
                 api.prevent_exit();
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_save_target_is_written_once() {
+        let dir = std::env::temp_dir().join(format!("cavecad-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = SaveTarget::default();
+        *target.0.lock().unwrap() = Some(dir.join("Pit sync (from Phone).zip"));
+        let wrote = write_saved_to(&target, b"zip").unwrap();
+        assert!(wrote.ends_with("Pit sync (from Phone).zip"));
+        assert_eq!(
+            std::fs::read(dir.join("Pit sync (from Phone).zip")).unwrap(),
+            b"zip"
+        );
+        assert_eq!(
+            write_saved_to(&target, b"again").unwrap_err(),
+            "no place was chosen"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

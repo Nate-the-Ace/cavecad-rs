@@ -62,6 +62,24 @@ export const readCaveNative = (folder: string, file: string): Promise<ArrayBuffe
 /** Writes an export into the cave folder's `exports/`. Where it went. */
 export const writeExportNative = (folder: string, file: string, bytes: Uint8Array): Promise<string> => send('write_export', bytes, { 'x-folder': folder, 'x-file': file });
 
+/** Saves a sync file where the person chooses with the system's Save dialog. Where it went, or `null` if cancelled. */
+export async function saveAsNative(name: string, bytes: Uint8Array): Promise<string | null> {
+  if (!(await call<boolean>('pick_save_target', { name }))) return null;
+  return send<string>('write_saved', bytes, {});
+}
+
+/** Asks for a sync file with the system's open dialog. Its real path (the app remembers it), or `null` if cancelled. */
+export const pickSyncFileNative = (): Promise<string | null> => call('pick_sync_file');
+
+/** The bytes of the sync file just picked. */
+export const readSyncFileNative = (): Promise<ArrayBuffer> => call('read_sync_file');
+
+/** Offers once to delete the sync file just picked ("Delete the sync file?" Delete / Keep). True when it was deleted. */
+export const offerDeleteSyncFileNative = (): Promise<boolean> => call('offer_delete_sync_file');
+
+/** Writes a file of the cave's package into its folder's `scans/`, `images/`, `lidar/` or `audio/` (`sub`), never replacing anything. Its path from that subfolder. */
+export const writePackageNative = (folder: string, sub: string, rel: string, bytes: Uint8Array): Promise<string> => send('write_package', bytes, { 'x-folder': folder, 'x-sub': sub, 'x-rel': rel });
+
 /** Asks which folder, with the system's own dialog. The real path, or `null` if cancelled. */
 export const pickFolderNative = (): Promise<string | null> => call<string | null>('pick_folder');
 

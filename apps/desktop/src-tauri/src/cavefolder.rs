@@ -176,6 +176,37 @@ pub fn write_export(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<PathB
     Ok(path)
 }
 
+/// Writes a file of the cave's package (a scan page, a photo, a LiDAR shot, a voice note) into the cave folder's `scans/`,
+/// `images/`, `lidar/` or `audio/` (`sub`), found whatever its case and made when missing, at `rel` inside it, through the
+/// writer for that kind ([`crate::files::write`], [`crate::files::write_photo`], [`crate::files::write_lidar`],
+/// [`crate::files::write_audio`]): nothing is ever replaced. Gives back its path from that subfolder.
+pub fn write_package(folder: &Path, sub: &str, rel: &str, bytes: &[u8]) -> io::Result<String> {
+    let Some(sub) = [
+        cave_folder::SCANS,
+        cave_folder::IMAGES,
+        cave_folder::LIDAR,
+        cave_folder::AUDIO,
+    ]
+    .into_iter()
+    .find(|s| *s == sub) else {
+        return Err(io::Error::other(
+            "only scans, images, lidar and audio take package files",
+        ));
+    };
+    if !folder.is_dir() {
+        return Err(io::Error::other("the cave's folder is not there"));
+    }
+    let top = names_in(folder)?.unwrap_or_default();
+    let dir = folder.join(cave_folder::find(&refs(&top), sub).unwrap_or(sub));
+    fs::create_dir_all(&dir)?;
+    match sub {
+        cave_folder::IMAGES => crate::files::write_photo(&dir, rel, bytes),
+        cave_folder::LIDAR => crate::files::write_lidar(&dir, rel, bytes),
+        cave_folder::AUDIO => crate::files::write_audio(&dir, rel, bytes),
+        _ => crate::files::write(&dir, rel, bytes),
+    }
+}
+
 /// Undoes `%xx` escapes (headers carry folder and file names this way, as `encodeURIComponent`
 /// writes them).
 pub fn unescape(text: &str) -> Option<String> {
@@ -369,5 +400,52 @@ mod tests {
         assert_eq!(unescape("plain").as_deref(), Some("plain"));
         assert_eq!(unescape("bad%2"), None);
         assert_eq!(unescape("bad%zz"), None);
+    }
+
+    #[test]
+    fn package_files_go_into_their_subfolder() {
+        const PID: &str = "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9";
+        let root = temp("package");
+        let folder = root.join("Pit");
+        fs::create_dir_all(folder.join("Scans")).unwrap();
+        let photo = format!("{PID}.heic");
+        assert_eq!(
+            write_package(&folder, "images", &photo, b"photo").unwrap(),
+            photo
+        );
+        assert_eq!(
+            fs::read(folder.join("images").join(&photo)).unwrap(),
+            b"photo"
+        );
+        assert_eq!(
+            write_package(&folder, "scans", "Trip 1/p.png", b"page").unwrap(),
+            "Trip 1/p.png"
+        );
+        assert_eq!(
+            fs::read(folder.join("Scans/Trip 1/p.png")).unwrap(),
+            b"page",
+            "an existing Scans folder is used whatever its case"
+        );
+        assert_eq!(
+            write_package(&folder, "lidar", "s.cvcap", b"shot").unwrap(),
+            "s.cvcap"
+        );
+        let note = format!("{PID}.m4a");
+        assert_eq!(
+            write_package(&folder, "audio", &note, b"voice").unwrap(),
+            note
+        );
+        assert_eq!(
+            fs::read(folder.join("audio").join(&note)).unwrap(),
+            b"voice"
+        );
+        assert!(
+            write_package(&folder, "images", "notes.txt", b"x").is_err(),
+            "images/ takes photos only"
+        );
+        assert!(write_package(&folder, "exports", "x.zip", b"x").is_err());
+        assert!(write_package(&folder, "images", "../x.jpg", b"x").is_err());
+        assert!(write_package(&root.join("missing"), "images", &photo, b"x").is_err());
+        let _ = fs::remove_dir_all(root);
     }
 }

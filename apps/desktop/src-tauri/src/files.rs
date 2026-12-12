@@ -245,6 +245,41 @@ pub fn write_photo(root: &Path, rel: &str, bytes: &[u8]) -> io::Result<String> {
     write_checked(root, rel, bytes, photo_file, "photo")
 }
 
+/// A LiDAR shot from CaveCAD Capture: a `.cvcap` file.
+fn lidar_file(name: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("cvcap"))
+}
+
+/// Writes a LiDAR shot into a cave's `lidar/` folder `root`, never replacing anything (see [`write_checked`]). `lidar/`
+/// is made when the cave folder holding it exists; a cave folder that is not there is never made.
+pub fn write_lidar(root: &Path, rel: &str, bytes: &[u8]) -> io::Result<String> {
+    if !root.exists() && root.parent().is_some_and(Path::is_dir) {
+        fs::create_dir(root)?;
+    }
+    write_checked(root, rel, bytes, lidar_file, "LiDAR shot")
+}
+
+/// Deletes a sync file the person picked in the app's own open dialog, after they said so: only a plain file (not a
+/// folder, not a link) named `.zip` or `.cavecad`.
+pub fn delete_sync_file(path: &Path) -> io::Result<()> {
+    let named = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("zip") || e.eq_ignore_ascii_case("cavecad"));
+    if !named {
+        return Err(io::Error::other(
+            "only a .zip or .cavecad sync file is deleted",
+        ));
+    }
+    if !fs::symlink_metadata(path)?.is_file() {
+        return Err(io::Error::other("that is not a plain file"));
+    }
+    fs::remove_file(path)
+}
+
 /// One voice note's recording, from a cave's `audio/` folder.
 pub fn read_audio(root: &Path, rel: &str) -> io::Result<Vec<u8>> {
     read_checked(root, rel, audio_file, "recording")
@@ -529,5 +564,71 @@ mod tests {
             "a recording is not a scan page"
         );
         let _ = fs::remove_dir_all(cave);
+    }
+
+    #[test]
+    fn lidar_shots_are_written_and_nothing_else() {
+        let root = tree("lidar");
+        let lidar = root.join("lidar");
+        assert_eq!(
+            write_lidar(&lidar, "s1.cvcap", b"shot").unwrap(),
+            "s1.cvcap"
+        );
+        assert_eq!(
+            write_lidar(&lidar, "s1.cvcap", b"shot").unwrap(),
+            "s1.cvcap",
+            "the same bytes are left"
+        );
+        assert_eq!(
+            write_lidar(&lidar, "s1.cvcap", b"other").unwrap(),
+            "s1 (2).cvcap",
+            "never replaced"
+        );
+        assert_eq!(fs::read(lidar.join("s1.cvcap")).unwrap(), b"shot");
+        assert!(
+            write_lidar(&lidar, "notes.txt", b"x").is_err(),
+            "not a LiDAR shot"
+        );
+        assert!(
+            write_lidar(&lidar, "../s.cvcap", b"x").is_err(),
+            "outside the folder"
+        );
+        assert!(
+            write_lidar(&root.join("gone/lidar"), "s.cvcap", b"x").is_err(),
+            "a cave folder that is not there is never made"
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn only_a_picked_sync_file_is_deleted() {
+        let root = tree("syncdel");
+        let zip = root.join("Pit sync (from Phone).zip");
+        fs::write(&zip, b"zip").unwrap();
+        delete_sync_file(&zip).unwrap();
+        assert!(!zip.exists());
+        assert!(
+            delete_sync_file(&root.join("cover.JPG")).is_err(),
+            "only a .zip or .cavecad"
+        );
+        assert!(root.join("cover.JPG").exists());
+        fs::create_dir(root.join("folder.zip")).unwrap();
+        assert!(
+            delete_sync_file(&root.join("folder.zip")).is_err(),
+            "never a folder"
+        );
+        #[cfg(unix)]
+        {
+            let target = root.join("real.cavecad");
+            fs::write(&target, b"cave").unwrap();
+            std::os::unix::fs::symlink(&target, root.join("link.cavecad")).unwrap();
+            assert!(
+                delete_sync_file(&root.join("link.cavecad")).is_err(),
+                "never through a link"
+            );
+            assert!(target.exists());
+        }
+        assert!(delete_sync_file(&root.join("gone.zip")).is_err());
+        let _ = fs::remove_dir_all(root);
     }
 }
