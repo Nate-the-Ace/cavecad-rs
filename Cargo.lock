@@ -307,10 +307,12 @@ dependencies = [
 name = "cave-photo"
 version = "0.2.0"
 dependencies = [
+ "cave-capture",
  "cave-doc",
  "cave-fixture",
  "cave-folder",
  "cave-id",
+ "cave-lidar",
  "cave-survey",
  "serde",
 ]

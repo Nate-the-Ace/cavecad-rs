@@ -8,8 +8,10 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+cave-capture = { path = "../cave-capture" }
 cave-doc = { path = "../cave-doc" }
 cave-id = { path = "../cave-id" }
+cave-lidar = { path = "../cave-lidar" }
 cave-survey = { path = "../cave-survey" }
 serde = { version = "1", features = ["derive"] }
 

@@ -18,6 +18,8 @@ use cave_survey::{label_key, survey_order};
 use serde::Serialize;
 use std::collections::HashMap;
 
+pub mod place;
+
 /// The package folder photos are kept in (`cave-folder`'s `IMAGES`).
 pub const FOLDER: &str = "images";
 /// The largest picture kept, in bytes (the same as a scan page).
@@ -283,6 +285,9 @@ pub fn move_to(doc: &Document, photos: &[Id], station: Id) -> Result<Vec<Action>
         }
         if !e.text(Field::PhotoStationLabel).is_empty() {
             out.push(set(p, Field::PhotoStationLabel, Value::Text(String::new())));
+        }
+        if !e.flag(Field::PhotoStationChosen) {
+            out.push(set(p, Field::PhotoStationChosen, Value::Flag(true))); // a person's choice: cards never overrule it
         }
     }
     Ok(out)
