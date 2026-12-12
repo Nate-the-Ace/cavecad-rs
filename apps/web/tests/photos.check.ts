@@ -157,5 +157,16 @@ import { clipBox } from '../src/lib/photo-files.ts';
   ok(clipBox(0, 0, 720, 960).w === 0, 'no space: nothing');
 }
 
+// Opening a clip must not wait for its checksum: every picture gets its URL as soon as its file is found, and the
+// SHA-256 check (a full read of up to 100 MB in the phone's WebView) runs afterwards.
+{
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/lib/photos.svelte.ts', import.meta.url), 'utf8');
+  const body = src.slice(src.indexOf('export async function refreshPhotos'), src.indexOf('const placedAt'));
+  const url = body.indexOf('createObjectURL(');
+  const hash = body.indexOf('sha256Hex(');
+  ok(url > -1 && hash > -1 && url < hash, 'refreshPhotos: a picture can show before its checksum is worked out');
+}
+
 if (bad) process.exit(1);
 console.log('photos ok');

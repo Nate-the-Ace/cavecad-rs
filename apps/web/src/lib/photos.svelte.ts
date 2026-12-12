@@ -117,6 +117,9 @@ export async function refreshPhotos(): Promise<void> {
   }
   const settled = (id: string) => photos.status[id] === 'ok' || photos.status[id] === 'changed';
   if (onServer() && list.some((p) => !settled(p.id) && !pages.photos.some((pg) => pg.path === p.path))) await refreshPages();
+  // First every picture gets its URL as soon as its file is found, so a clip opens and plays at once; the checksum
+  // (a full read of up to 100 MB in the phone's WebView) and the clip's track and depth come after, one by one.
+  const pending: { p: PhotoInfo; blob: Blob }[] = [];
   for (const p of list) {
     if (settled(p.id)) continue;
     photos.status[p.id] = 'loading';
@@ -128,8 +131,12 @@ export async function refreshPhotos(): Promise<void> {
       continue;
     }
     found.set(p.path, blob);
-    photos.status[p.id] = blob.size === p.size && (await sha256Hex(blob)) === p.sha ? 'ok' : 'changed';
     photos.urls[p.id] ??= URL.createObjectURL(blob);
+    pending.push({ p, blob });
+  }
+  for (const { p, blob } of pending) {
+    photos.status[p.id] = blob.size === p.size && (await sha256Hex(blob)) === p.sha ? 'ok' : 'changed';
+    if (mine !== seq) return;
     if (p.seconds !== null && !(p.id in photos.tracks)) {
       const t = await findPicture({ ...p, path: trackPathOf(p.path) });
       photos.tracks[p.id] = t ? parseTrack(await t.text(), p.sha) : null;
