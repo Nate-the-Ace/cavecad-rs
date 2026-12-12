@@ -51,8 +51,6 @@ import { planFrame } from '../lib/snap-types';
   import { drawScanOutline } from '../lib/scan-draw';
   import { engine, loadEngine, SCAN_LOOK_DEFAULT, type ScanPlacement, type SectionStation, type StationSection } from '../lib/engine';
   import { metresPer, niceNumber, unitName } from '../lib/units';
-  import { captureShots, sectionCut } from '../lib/capture-shots.svelte';
-  import { LIDAR_SECTION_COLOR, cssColor, tagSpot } from '../lib/capture-pure';
 
   let wrap: HTMLDivElement;
   let canvas: HTMLCanvasElement;
@@ -183,7 +181,6 @@ import { planFrame } from '../lib/snap-types';
     placed = cave.station ? engine.scanPlacements(`section:${cave.station}`, cave.adjusted).filter((p) => !filter.hiddenTrips.includes(p.trip) && have(p.path)) : [];
     fixedHere = !!cave.station && engine.scene(cave.adjusted).stations.some((x) => x.id === cave.station && x.benchmark);
     frameOnce();
-    loadLidar();
     schedule();
   }
 
@@ -216,34 +213,6 @@ import { planFrame } from '../lib/snap-types';
     void height;
     untrack(frameOnce);
     schedule();
-  });
-
-  // The LiDAR cross section from CaveCAD Capture on this phone: every room within 3 m of the station, cut in the very
-  // plane this panel draws in (the section's own right and up), [across, up] metres from the station.
-  let lidar: [number, number][][] = [];
-  let lidarSeq = 0;
-  function loadLidar() {
-    const seq = ++lidarSeq;
-    const s = section;
-    if (!s || !captureShots.linked || !option('captureSection', true)) {
-      lidar = [];
-      schedule();
-      return;
-    }
-    sectionCut(s.id, s.label, s.right, s.up)
-      .then((cut) => {
-        if (seq !== lidarSeq) return;
-        lidar = cut?.lines ?? [];
-        schedule();
-      })
-      .catch((e) => engine.log('warn', 'capture', `LiDAR section at ${s.label} not cut: ${String(e)}`));
-  }
-  // (refresh() cuts it again whenever the section itself is read again)
-  $effect(() => {
-    void captureShots.rows;
-    void captureShots.linked;
-    void option('captureSection', true);
-    untrack(loadLidar);
   });
 
   /** Frames the section whenever a different station is shown (not after every stroke). */
@@ -399,30 +368,6 @@ import { planFrame } from '../lib/snap-types';
       g.stroke();
       g.globalAlpha = 1;
       g.setLineDash([]);
-    }
-    // the LiDAR section: solid magenta (rooms merge here, so one colour), with a small tag
-    if (lidar.length) {
-      const col = cssColor(LIDAR_SECTION_COLOR);
-      g.strokeStyle = col;
-      g.lineWidth = 2.4;
-      g.lineJoin = 'round';
-      g.lineCap = 'round';
-      for (const l of lidar) {
-        g.beginPath();
-        l.forEach((p, i) => {
-          const [x, y] = toScreen(p[0], p[1]);
-          if (i === 0) g.moveTo(x, y);
-          else g.lineTo(x, y);
-        });
-        g.stroke();
-      }
-      const tag = tagSpot(lidar);
-      if (tag) {
-        const [x, y] = toScreen(tag[0], tag[1]);
-        g.fillStyle = col;
-        g.font = '600 10px system-ui, sans-serif';
-        g.fillText('LiDAR', x + 4, y - 4);
-      }
     }
     g.fillStyle = c.muted;
     for (const p of s.measured) {
@@ -994,7 +939,6 @@ import { planFrame } from '../lib/snap-types';
       {#each stations as s}<option value={s.id}>{s.label}{s.outlined ? '' : ' (no walls)'}{s.sketches ? ` · ${s.sketches} sketch${s.sketches === 1 ? '' : 'es'}` : ''}</option>{/each}
     </select>
     <button title="Next station" disabled={index < 0 || index >= stations.length - 1} onclick={() => step(1)}><ChevronRight size={15} /></button>
-    {#if captureShots.linked}<label class="show" title="The LiDAR rooms within 3 m of this station, cut in this section's plane (solid magenta)"><input type="checkbox" checked={option('captureSection', true)} onchange={(e) => setOption('captureSection', e.currentTarget.checked)} /> LiDAR section</label>{/if}
     <!-- this Cross Section's own scans switch: the Map and the Profile keep theirs -->
     <label class="show" title="Show the scanned section pages aligned under this Cross Section (only here; the Map and the Profile have their own)"><input type="checkbox" checked={option('showScansSection', true)} onchange={(e) => setOption('showScansSection', e.currentTarget.checked)} /> Scans</label>
     <PanelUndo scope="section" label="in this cross section" />

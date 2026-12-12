@@ -13,7 +13,6 @@ import { COPIES, NO_ROOM, recheckDue, acquireCave, browserEnv, ensurePersistent,
 import { zip, type ZipEntry } from './zip';
 import { currentHome, folder, type Home } from './cavefolder.svelte';
 import type { Dir } from './folder-handle';
-import { captureForgetStations, isDesktop } from './desktop';
 import { idbPages } from './local-pages-idb';
 import { forgetCavers, indexEntry, noteCavers } from './caver-index';
 import { caveKeyOf, forgetRoot } from './local-pages';
@@ -1089,8 +1088,6 @@ export async function setRecordHome(id: string, home: Home | null) {
 export async function forgetCave(id: string) {
   const rec = shelf.records.find((r) => r.id === id);
   if (!rec) return; // only a cave on this person's shelf
-  // CaveCAD on iPhone/iPad: Capture on this device no longer gets this cave's stations (a no-op elsewhere)
-  if (rec.roomId && isDesktop()) void captureForgetStations(rec.roomId).catch(() => {});
   try {
     // the desktop app's remembered scans folder for this cave goes too (the folder itself is untouched)
     forgetRoot(localStorage, caveKeyOf('local', id));

@@ -290,22 +290,22 @@ export function joinAnd(parts: string[]): string {
 const count = (k: number, one: string): string => `${k} ${one}${k === 1 ? '' : 's'}`;
 
 /**
- * Package files counted by kind, in words: `3 photos`, `1 clip`, `2 voice notes`, `12 scan pages`, `1 LiDAR shot`. A
- * clip's direction track and depth file are part of the clip and not counted apart.
+ * Package files counted by kind, in words: `3 photos`, `1 clip`, `2 voice notes`, `12 scan pages`. A clip's direction
+ * track and depth file are part of the clip and not counted apart. Old CaveCAD Capture shots (`lidar/`) are carried
+ * silently: not counted.
  */
 export function fileWords(paths: string[]): string[] {
   let photos = 0;
   let clips = 0;
   let notes = 0;
   let scans = 0;
-  let lidar = 0;
   for (const p of paths) {
     const top = p.split('/')[0];
     if (top === 'images' && ['track', 'depth'].includes(storeKind(p))) continue;
     if (isClip(p)) clips++;
     else if (top === 'images') photos++;
     else if (top === 'audio') notes++;
-    else if (top === 'lidar') lidar++;
+    else if (top === 'lidar') continue;
     else scans++;
   }
   return [
@@ -313,7 +313,6 @@ export function fileWords(paths: string[]): string[] {
     ...(clips ? [count(clips, 'clip')] : []),
     ...(notes ? [count(notes, 'voice note')] : []),
     ...(scans ? [count(scans, 'scan page')] : []),
-    ...(lidar ? [count(lidar, 'LiDAR shot')] : []),
   ];
 }
 
@@ -324,7 +323,7 @@ export type CaveIssue =
   | { kind: 'missingRequired'; entity: string; entityKind: string; field: string };
 
 /** How an object of a kind (`cave_doc::Kind`) is called in a sentence. */
-const KIND_WORDS: Record<string, string> = { Trip: 'trip', Station: 'station', Shot: 'shot', Feature: 'drawn line', Symbol: 'symbol', Text: 'text', Scan: 'scan page', LidarShot: 'LiDAR shot', ScanTrim: 'scan outline', Pattern: 'pattern', Photo: 'photo', VoiceNote: 'voice note' };
+const KIND_WORDS: Record<string, string> = { Trip: 'trip', Station: 'station', Shot: 'shot', Feature: 'drawn line', Symbol: 'symbol', Text: 'text', Scan: 'scan page', ScanTrim: 'scan outline', Pattern: 'pattern', Photo: 'photo', VoiceNote: 'voice note' };
 
 /**
  * What a sync left for the person to look at, in plain words: stations that share a name (two teams each made `A8`),
@@ -336,7 +335,8 @@ export function issueSentences(issues: CaveIssue[]): string[] {
   if (dup.length === 1) out.push(`${dup[0].stations.length} stations share a name: ${dup[0].label}.`);
   else if (dup.length > 1) out.push(`Stations share names: ${joinAnd(dup.slice(0, 5).map((d) => `${d.label} (${d.stations.length})`))}${dup.length > 5 ? ' and more' : ''}.`);
   const by = new Map<string, number>();
-  for (const i of issues) if (i.kind === 'danglingReference') by.set(i.entityKind, (by.get(i.entityKind) ?? 0) + 1);
+  // old CaveCAD Capture shots (LidarShot) are carried silently: nothing is said about them
+  for (const i of issues) if (i.kind === 'danglingReference' && i.entityKind !== 'LidarShot') by.set(i.entityKind, (by.get(i.entityKind) ?? 0) + 1);
   if (by.size) {
     const total = [...by.values()].reduce((a, b) => a + b, 0);
     const words = [...by].map(([k, n]) => count(n, KIND_WORDS[k] ?? k.toLowerCase()));

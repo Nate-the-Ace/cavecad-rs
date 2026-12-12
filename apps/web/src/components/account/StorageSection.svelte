@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Admin: what each person's work takes up on the server (a donut by person and a bar per person split into scans,
-  // captures and cave data), so a filling disk can be traced to who and which cave. The server works it out
+  // Admin: what each person's work takes up on the server (a donut by person and a bar per person split into scans
+  // and cave data; files of the retired CaveCAD Capture app still kept for old caves count as cave data), so a filling disk can be traced to who and which cave. The server works it out
   // (apps/server/src/storage.ts); this only draws it.
   import { onMount } from 'svelte';
   import { api } from '../../lib/account.svelte';
@@ -14,9 +14,11 @@
   const SYSTEM = '#b4b2a9';
   const KINDS = [
     { key: 'scans', label: 'Scans', colour: '#185fa5' },
-    { key: 'captures', label: 'LiDAR captures', colour: '#378add' },
     { key: 'caveData', label: 'Cave data and history', colour: '#85b7eb' },
   ] as const;
+
+  /** A person's bytes of one kind (old Capture files, still kept, count as cave data). */
+  const bytesOf = (p: { scans: number; captures: number; caveData: number }, key: 'scans' | 'caveData'): number => (key === 'caveData' ? p.caveData + p.captures : p.scans);
 
   /** A size people read: KB under a megabyte, MB under a gigabyte, then GB. */
   function size(n: number): string {
@@ -112,11 +114,11 @@
         <button class="person" aria-expanded={open === p.memberId} onclick={() => (open = open === p.memberId ? null : p.memberId)}>
           <span class="who">
             <span><span class="sw" style="background: {colours.get(p.memberId) ?? p.colour}"></span> {p.name}</span>
-            <span class="hint">{p.caves.length} {p.caves.length === 1 ? 'cave' : 'caves'}{p.scanCount ? ` · ${p.scanCount} scans` : ''}{p.captureCount ? ` · ${p.captureCount} captures` : ''}{p.edits ? ` · ${p.edits} edits` : ''}</span>
+            <span class="hint">{p.caves.length} {p.caves.length === 1 ? 'cave' : 'caves'}{p.scanCount ? ` · ${p.scanCount} scans` : ''}{p.edits ? ` · ${p.edits} edits` : ''}</span>
           </span>
-          <span class="bar" title="{size(p.scans)} scans, {size(p.captures)} captures, {size(p.caveData)} cave data">
+          <span class="bar" title="{size(p.scans)} scans, {size(bytesOf(p, 'caveData'))} cave data">
             {#each KINDS as k (k.key)}
-              {#if p[k.key] > 0}<span style="width: {Math.max(0.6, pct(p[k.key], report.people[0]?.total || 1))}%; background: {k.colour}"></span>{/if}
+              {#if bytesOf(p, k.key) > 0}<span style="width: {Math.max(0.6, pct(bytesOf(p, k.key), report.people[0]?.total || 1))}%; background: {k.colour}"></span>{/if}
             {/each}
           </span>
           <span class="num">{size(p.total)}</span>
