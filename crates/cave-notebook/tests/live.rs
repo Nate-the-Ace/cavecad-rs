@@ -5,7 +5,7 @@ use cave_doc::{ActorId, Document, History};
 use cave_id::SeqIds;
 use cave_notebook::{
     Measured, Reading, RowKind, Side, add_measured_shot, new_cave, page, set_readings,
-    set_station_wall, station_walls, stations_in_use, suggest_next, trips,
+    set_station_wall, station_walls, stations_in_use, suggest_next, suggest_next_prefixed, trips,
 };
 use std::collections::HashSet;
 
@@ -245,4 +245,15 @@ fn stations_in_use_are_the_ones_a_shot_touches() {
         add_measured_shot(&doc, &mut ids, trip, "A1", "A2", false, Measured::default()).unwrap();
     apply(&mut doc, &mut h, a);
     assert_eq!(stations_in_use(&doc), set(&["A1", "A2"]));
+}
+
+#[test]
+fn a_prefix_starts_its_own_names_at_the_tie_in() {
+    let none = HashSet::new();
+    assert_eq!(suggest_next_prefixed("A7", "B", &none), "B1");
+    assert_eq!(suggest_next_prefixed("B3", "B", &none), "B4");
+    assert_eq!(suggest_next_prefixed("A7", "B", &set(&["B1", "B2"])), "B3");
+    assert_eq!(suggest_next_prefixed("BX3", "B", &none), "B1");
+    assert_eq!(suggest_next_prefixed("A7", "", &none), "A8");
+    assert_eq!(suggest_next_prefixed("A7", "  ", &none), "A8");
 }

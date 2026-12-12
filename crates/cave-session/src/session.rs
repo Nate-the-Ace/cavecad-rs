@@ -11,13 +11,14 @@ use crate::rules::{
     self, Decision, Mode, Plan, PlanKind, SessionState, advance, applied, decide, decide_event,
     next_step, skip_back, standing, start, with_mode,
 };
-use cave_doc::{Action, Document};
+use cave_doc::{Action, Document, Field};
 use cave_id::{Id, IdSource};
 use cave_instrument::legs::{LegAssembler, LegEvent};
 use cave_instrument::{Mark, Reading, Side};
 use cave_notebook::{
     EditError, Measured, Reading as Cell, add_measured_shot, remove_shot, set_readings,
     set_station_wall, set_station_walls, station_named, station_walls, stations_in_use,
+    suggest_next_prefixed,
 };
 use cave_sweep::{Check, Kind as SweepKind, Standard, splay_vector};
 use serde::Serialize;
@@ -350,26 +351,58 @@ impl Session {
         self.trip
     }
 
-    /// Sets the session up for `trip`: standing at the last station on its page (or A1 on an empty one),
-    /// keeping the surveyor's mode and backsight choice. Does nothing when it is already set up for it.
+    /// Sets the session up for `trip`: standing at the last station on its page, or on an empty page at the trip's
+    /// start station (else `A1`, or `<prefix>1` with a prefix), keeping the surveyor's mode and backsight choice. The next
+    /// name follows the trip's station prefix. Called again for the same trip it only takes up a changed prefix.
     pub fn sync_to_trip(&mut self, host: &dyn Host, trip: Id) {
+        let doc = host.doc();
+        let prefix = doc
+            .entity(trip)
+            .map(|t| t.text(Field::TripPrefix))
+            .unwrap_or_default();
         if self.trip == Some(trip) {
+            // the trip sheet changed the prefix: the next name follows it from now on
+            if prefix != self.state.prefix {
+                self.state.prefix = prefix;
+                if self.state.awaiting.is_none() {
+                    let mut names = stations_in_use(doc);
+                    names.insert(self.state.from.trim().to_string());
+                    self.state.to =
+                        suggest_next_prefixed(&self.state.from, &self.state.prefix, &names);
+                }
+            }
             return;
         }
         self.trip = Some(trip);
-        let doc = host.doc();
-        let last = cave_notebook::page(doc, trip).and_then(|p| {
+        let page = cave_notebook::page(doc, trip);
+        let last = page.as_ref().and_then(|p| {
             p.rows
-                .into_iter()
+                .iter()
                 .rev()
                 .find(|r| r.kind == cave_notebook::RowKind::Station)
-                .map(|r| r.label)
+                .map(|r| r.label.clone())
         });
+        let begin = page
+            .as_ref()
+            .map(|p| p.start_label.clone())
+            .filter(|l| !l.is_empty());
+        let first = last.or(begin).unwrap_or_else(|| {
+            if prefix.is_empty() {
+                "A1".to_string()
+            } else {
+                format!("{prefix}1")
+            }
+        });
+        let taken = stations_in_use(doc);
         self.state = start(
-            last.as_deref().unwrap_or("A1"),
-            &stations_in_use(doc),
+            &first,
+            &taken,
             Some((self.state.mode, self.state.backsights)),
         );
+        let mut names = taken;
+        names.insert(first.clone());
+        self.state.to = suggest_next_prefixed(&first, &prefix, &names);
+        self.state.prefix = prefix;
         self.log.clear();
         self.held.clear();
         self.message.clear();

@@ -1107,3 +1107,61 @@ fn discarded_memory_shots_write_nothing() {
     assert!(s.snapshot(&book).stored.is_empty());
     assert_eq!(book.rows().len(), before);
 }
+
+#[test]
+fn a_trip_with_a_prefix_names_its_stations_from_it() {
+    use cave_doc::{Field, Kind, Value};
+    let mut book = Book::new();
+    // the first trip surveys A1 to A2
+    let mut s = session(&book, false, false);
+    s.set_mode(&book, Mode::Leg);
+    s.reading(&mut book, r(5.0, 100.0, 2.0));
+    assert_eq!(book.leg_names(), "A1-A2");
+    // Team B's trip, planned from A2 with prefix B
+    let (trip_b, made) = cave_notebook::new_trip(&book.doc, &mut book.ids, "Team B").unwrap();
+    book.commit(made).unwrap();
+    let a2 = book
+        .doc
+        .ids_of(Kind::Station)
+        .into_iter()
+        .find(|id| {
+            book.doc
+                .entity(*id)
+                .is_some_and(|e| e.text(Field::StationLabel) == "A2")
+        })
+        .unwrap();
+    book.commit(vec![
+        Action::Set {
+            id: trip_b,
+            field: Field::TripPrefix,
+            value: Value::Text("B".into()),
+        },
+        Action::Set {
+            id: trip_b,
+            field: Field::TripStartStation,
+            value: Value::Ref(Some(a2)),
+        },
+    ])
+    .unwrap();
+    book.trip = trip_b;
+    let mut s = session(&book, false, false);
+    assert_eq!(
+        (s.state().from.as_str(), s.state().to.as_str()),
+        ("A2", "B1")
+    );
+    s.set_mode(&book, Mode::Leg);
+    s.reading(&mut book, r(4.0, 45.0, 1.0));
+    assert_eq!(
+        (s.state().from.as_str(), s.state().to.as_str()),
+        ("B1", "B2")
+    );
+    // the trip sheet changes the prefix: the next name follows it at once
+    book.commit(vec![Action::Set {
+        id: trip_b,
+        field: Field::TripPrefix,
+        value: Value::Text("C".into()),
+    }])
+    .unwrap();
+    s.sync_to_trip(&book, trip_b);
+    assert_eq!(s.state().to, "C1");
+}

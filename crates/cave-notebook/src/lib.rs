@@ -21,7 +21,7 @@ pub use edit::{
 };
 pub use live::{
     Measured, Side, add_measured_shot, set_readings, set_station_wall, set_station_walls,
-    station_named, station_walls, stations_in_use, suggest_next,
+    station_named, station_walls, stations_in_use, suggest_next, suggest_next_prefixed,
 };
 pub use page::{ClosureRow, Lrud, Page, Row, RowKind, Totals, TripChoice, page, trips};
 

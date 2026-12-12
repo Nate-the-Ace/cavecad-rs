@@ -511,6 +511,15 @@ pub fn remove_trip(doc: &Document, trip: Id) -> Result<Vec<Action>, EditError> {
         id,
         kind: Kind::Station,
     }));
+    // the trip's team goes with it; the cavers stay in the cave
+    actions.extend(
+        cave_team::members(doc, trip)
+            .into_iter()
+            .map(|m| Action::Remove {
+                id: m.id,
+                kind: Kind::TripMember,
+            }),
+    );
     actions.push(Action::Remove {
         id: trip,
         kind: Kind::Trip,

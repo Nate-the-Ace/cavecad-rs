@@ -20,7 +20,7 @@
     {
       "id": 2,
       "subject": "Task 3: Prefix and start in notebook and Survey session",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         1
       ],
