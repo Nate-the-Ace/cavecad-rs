@@ -47,7 +47,7 @@
     {
       "id": 5,
       "subject": "Task 6: The local store accepts images/ (and lidar/) besi...",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         4
       ],

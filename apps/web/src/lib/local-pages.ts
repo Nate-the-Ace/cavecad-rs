@@ -1,4 +1,4 @@
-// Scan pages kept in this browser with a local cave (a cave that is not on the CaveCAD server: every cave of a free
+// Scan pages, station photos and LiDAR shots kept in this browser with a local cave (a cave that is not on the CaveCAD server: every cave of a free
 // user, and a member's cave that has no room). The pages live in IndexedDB beside the cave on the shelf, keyed by
 // the shelf record's id, travel inside the .cavecad file, and are written into the cave's `scans/` folder when it
 // has one. This file is the part with no browser in it: keys, paths, the size rules and what happens when a path is
@@ -69,6 +69,32 @@ export function cleanPath(path: string): string | null {
   return parts.join('/');
 }
 
+const PHOTO_KEY = /^images\/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\.(jpg|jpeg|png|heic|heif|webp|mp4|mov)$/i;
+const LIDAR_KEY = /^lidar\/[A-Za-z0-9_:-][A-Za-z0-9_.:-]{0,99}\.cvcap$/;
+/** The reserved prefix of a scan page whose own path is shaped like a photo or LiDAR key (or starts with it). */
+const SCAN_PREFIX = 'scans/';
+
+/**
+ * What a store key holds, by its shape: `images/<photo id>.<ext>` is a station photo (crates/cave-photo), `lidar/<shot
+ * id>.cvcap` a LiDAR shot (crates/cave-lidar), anything else a scan page (kept at its path inside `scans/`).
+ */
+export function storeKind(key: string): 'photo' | 'lidar' | 'scan' {
+  if (PHOTO_KEY.test(key)) return 'photo';
+  if (LIDAR_KEY.test(key)) return 'lidar';
+  return 'scan';
+}
+
+/** The store key of a scan page: its path, or `scans/` + its path when that path would read as a photo, a LiDAR shot or a prefixed key. */
+export function scanStoreKey(path: string): string {
+  return storeKind(path) !== 'scan' || path.startsWith(SCAN_PREFIX) ? `${SCAN_PREFIX}${path}` : path;
+}
+
+/** The scan page a store key holds (its path in `scans/`), or null for a photo or LiDAR key. */
+export function scanPathOfKey(key: string): string | null {
+  if (storeKind(key) !== 'scan') return null;
+  return key.startsWith(SCAN_PREFIX) ? key.slice(SCAN_PREFIX.length) : key;
+}
+
 /** What adding a page at a path already kept does: `add` (new), `same` (already kept, nothing to do) or `replace`. */
 export function mergeAction(kept: { size: number; sha?: string } | undefined, incoming: { size: number; sha?: string }): 'add' | 'same' | 'replace' {
   if (!kept) return 'add';
@@ -78,6 +104,9 @@ export function mergeAction(kept: { size: number; sha?: string } | undefined, in
 
 const MB = (n: number) => `${Math.round(n / (1024 * 1024))} MB`;
 const some = (paths: string[]) => `${paths.slice(0, 3).join(', ')}${paths.length > 3 ? '…' : ''}`;
+
+/** The largest file kept at a store key: a station clip (a photo key ending .mp4 or .mov) up to 100 MB, anything else 25 MB. */
+export const limitOf = (key: string): number => (storeKind(key) === 'photo' && /\.(mp4|mov)$/i.test(key) ? MAX_CLIP_BYTES : MAX_PAGE_BYTES);
 
 /**
  * Which pages go in when `incoming` is added to a cave that keeps `kept`: a page over 25 MB never does, and pages go
@@ -91,7 +120,7 @@ export function planAdd(kept: { path: string; size: number }[], incoming: { path
   const tooBig: string[] = [];
   const noRoom: string[] = [];
   for (const p of incoming) {
-    if (p.size > MAX_PAGE_BYTES) {
+    if (p.size > limitOf(p.path)) {
       tooBig.push(p.path);
       continue;
     }
@@ -105,8 +134,8 @@ export function planAdd(kept: { path: string; size: number }[], incoming: { path
     accept.push(p.path);
   }
   const said: string[] = [];
-  if (tooBig.length) said.push(`${tooBig.length} file${tooBig.length === 1 ? ' is' : 's are'} over ${MB(MAX_PAGE_BYTES)} and ${tooBig.length === 1 ? 'was' : 'were'} not added (${some(tooBig)}).`);
-  if (noRoom.length) said.push(`This cave already keeps ${MB(MAX_TOTAL_BYTES)} of scans in this browser, so ${noRoom.length} page${noRoom.length === 1 ? ' was' : 's were'} not added (${some(noRoom)}). Hidden pages still count, because hiding deletes nothing.`);
+  if (tooBig.length) said.push(`${tooBig.length} file${tooBig.length === 1 ? ' is' : 's are'} over ${MB(MAX_PAGE_BYTES)} (${MB(MAX_CLIP_BYTES)} for a clip) and ${tooBig.length === 1 ? 'was' : 'were'} not added (${some(tooBig)}).`);
+  if (noRoom.length) said.push(`This cave already keeps ${MB(MAX_TOTAL_BYTES)} of scans and photos in this browser, so ${noRoom.length} file${noRoom.length === 1 ? ' was' : 's were'} not added (${some(noRoom)}). Hidden pages still count, because hiding deletes nothing.`);
   return { accept, tooBig, noRoom, reason: said.join(' ') };
 }
 

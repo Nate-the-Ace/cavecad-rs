@@ -12,6 +12,7 @@ import { shelf } from './shelf.svelte';
 import { MAX_PAGE_BYTES } from './local-pages';
 import type { ServerAccess } from './room-client';
 import { scanKind } from './scan-tree';
+import { isPhotoPath } from './photo-files';
 
 /** One page on the server. */
 export type CavePage = { path: string; sha: string; size: number; type: string; addedAt: number };
@@ -19,7 +20,6 @@ export type CavePage = { path: string; sha: string; size: number; type: string; 
 /** The largest page the server (and this browser, for a local cave) takes. */
 export { MAX_PAGE_BYTES };
 
-const SAMPLE = 'Sample caves can’t keep scans. Start or open your own cave, then add them.';
 
 /**
  * True when the open cave's pages are kept on the CaveCAD server: a member's cave that has a room, or that is being
@@ -40,6 +40,8 @@ export const pages = $state({
   cave: '',
   /** The pages on the server, by path. */
   list: [] as CavePage[],
+  /** The cave's station photos on the server (files at `images/<id>.<ext>`), by path. */
+  photos: [] as CavePage[],
   /** Pages uploaded so far and in all, while an upload runs. */
   sent: 0,
   total: 0,
@@ -47,17 +49,19 @@ export const pages = $state({
   problem: '',
 });
 
-/** Why pages cannot be added to the open cave right now, or '' when they can. */
-export function cannotAdd(): string {
-  if (!openCave.hasCave) return 'Open or start a cave first: scans are kept with a cave.';
-  // A local cave (always, for a free user): the pages are kept in this browser, and nothing here mentions the server.
-  if (!onServer()) return localSample() ? SAMPLE : '';
-  if (!signedIn()) return 'Sign in to add scans: they are kept with the cave on the CaveCAD server.';
-  if (isSampleCave()) return SAMPLE;
-  if (room.role === 'watcher') return 'You can look at this cave’s scans but not add them.';
-  if (room.status === 'error') return 'This cave is not syncing, so scans cannot be added to it now.';
+const sample = (what: string) => `Sample caves can’t keep ${what}. Start or open your own cave, then add them.`;
+
+/** Why `what` (scans, photos) cannot be added to the open cave right now, or '' when they can. */
+export function cannotAdd(what = 'scans'): string {
+  if (!openCave.hasCave) return `Open or start a cave first: ${what} are kept with a cave.`;
+  // A local cave (always, for a free user): the files are kept in this browser, and nothing here mentions the server.
+  if (!onServer()) return localSample() ? sample(what) : '';
+  if (!signedIn()) return `Sign in to add ${what}: they are kept with the cave on the CaveCAD server.`;
+  if (isSampleCave()) return sample(what);
+  if (room.role === 'watcher') return `You can look at this cave’s ${what} but not add them.`;
+  if (room.status === 'error') return `This cave is not syncing, so ${what} cannot be added to it now.`;
   if (!engine.roomId()) {
-    if (room.status === 'offline') return 'Can’t reach the CaveCAD server, so scans can’t be added yet. Try again once it shows Synced.';
+    if (room.status === 'offline') return `Can’t reach the CaveCAD server, so ${what} can’t be added yet. Try again once it shows Synced.`;
     return 'This cave is still being put on the CaveCAD server. Try again in a moment.';
   }
   return '';
@@ -67,10 +71,10 @@ export function cannotAdd(): string {
  * Waits (up to `ms`) for the open cave to be on the server, when the only thing in the way is that it is still
  * being put there. Gives back what `cannotAdd` says after waiting.
  */
-export async function waitUntilAddable(ms = 20_000): Promise<string> {
+export async function waitUntilAddable(ms = 20_000, what = 'scans'): Promise<string> {
   const end = Date.now() + ms;
   for (;;) {
-    const no = cannotAdd();
+    const no = cannotAdd(what);
     if (!no || !onServer() || engine.roomId() || Date.now() >= end) return no; // a local cave never waits
     if (!signedIn() || isSampleCave() || !openCave.hasCave || room.status === 'error' || room.role === 'watcher') return no;
     await new Promise((r) => setTimeout(r, 400));
@@ -89,6 +93,7 @@ export async function refreshPages(): Promise<void> {
   if (!cave) {
     pages.cave = '';
     pages.list = [];
+    pages.photos = [];
     return;
   }
   const a = await serverAccess();
@@ -99,7 +104,8 @@ export async function refreshPages(): Promise<void> {
     const got = (await res.json()) as { scans: CavePage[] };
     if (engine.roomId() !== cave) return; // another cave opened meanwhile
     pages.cave = cave;
-    pages.list = got.scans;
+    pages.list = got.scans.filter((s) => !isPhotoPath(s.path)); // photos share the route, never the Scans list
+    pages.photos = got.scans.filter((s) => isPhotoPath(s.path));
   } catch {
     // offline: the list stays as it was
   }
@@ -152,6 +158,25 @@ export async function uploadPages(found: Map<string, File>): Promise<string[]> {
   pages.problem = said.join(' ');
   await refreshPages();
   return kept;
+}
+
+/** Keeps one file with the open cave on the server at `path` (a photo under `images/`). The kept page, or null. */
+export async function putPage(path: string, file: Blob): Promise<CavePage | null> {
+  const cave = engine.roomId();
+  const a = await serverAccess();
+  if (!cave || !a) return null;
+  return uploading(async () => {
+    try {
+      const res = await a.fetch(a.base + pathOf(cave, path), { method: 'PUT', headers: headersOf(a, 'application/octet-stream'), body: file, credentials: 'same-origin' });
+      if (!res.ok) return null;
+      const got = (await res.json()) as { scan: CavePage };
+      await keepLocal(got.scan.sha, file);
+      pages.photos = [...pages.photos.filter((p) => p.path !== got.scan.path), got.scan];
+      return got.scan;
+    } catch {
+      return null;
+    }
+  });
 }
 
 /**

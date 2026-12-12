@@ -9,6 +9,9 @@ import {
   mergeAction,
   pageKey,
   planAdd,
+  scanPathOfKey,
+  scanStoreKey,
+  storeKind,
   splitKey,
   storageMessage,
   type LocalPageStore,
@@ -70,24 +73,44 @@ ok(/no space/i.test(storageMessage(Object.assign(new Error('x'), { name: 'QuotaE
 ok(storageMessage(new Error('boom')).length > 0, 'any other error still says something plain');
 ok(!/server|account|member|room/i.test(storageMessage(new Error('boom')) + storageMessage(Object.assign(new Error('x'), { name: 'QuotaExceededError' }))), 'storage messages never mention the server');
 
+// photos and LiDAR shots kept beside the scan pages: a key's kind is its shape
+const PID = '01J9Z8Q4V6W2X3Y4Z5A6B7C8D9';
+ok(storeKind(`images/${PID}.jpg`) === 'photo' && storeKind(`images/${PID}.HEIC`) === 'photo' && storeKind(`images/${PID}-cdcdcdcd.jpg`) === 'photo', 'images/ + photo id (+ a retake mark) + photo extension is a photo');
+ok(storeKind('lidar/188bed09-3d95-48c0-ae27-27fb48823382.cvcap') === 'lidar', 'lidar/ + shot id + .cvcap is a LiDAR shot');
+ok(storeKind('images/holiday.jpg') === 'scan' && storeKind('Trip 1/p.jpg') === 'scan' && storeKind('lidar/notes.png') === 'scan', 'anything else is a scan page (a scans folder may have its own images/)');
+ok(scanStoreKey('Trip 1/p.jpg') === 'Trip 1/p.jpg' && scanStoreKey('images/holiday.jpg') === 'images/holiday.jpg', 'scan pages keep their paths');
+ok(scanStoreKey(`images/${PID}.jpg`) === `scans/images/${PID}.jpg`, 'a scan page shaped like a photo key goes under scans/');
+ok(scanStoreKey('scans/x.png') === 'scans/scans/x.png', 'a scan page under a scans/ folder of its own keeps the prefix rule unambiguous');
+ok(scanPathOfKey(`scans/images/${PID}.jpg`) === `images/${PID}.jpg` && scanPathOfKey('Trip 1/p.jpg') === 'Trip 1/p.jpg', 'and back');
+ok(scanPathOfKey(`images/${PID}.jpg`) === null && scanPathOfKey('lidar/s.cvcap') === null, 'a photo or LiDAR key is not a scan page');
+ok(cleanPath(`images/${PID}.jpg`) === `images/${PID}.jpg` && cleanPath('images/../../x.jpg') === null, 'an images/ path is kept; one that climbs out is refused');
+{
+  ok(storeKind(`images/${PID}.mp4`) === 'photo' && storeKind(`images/${PID}.MOV`) === 'photo', 'a clip is kept as a photo (by its shape)');
+  const c = planAdd([], [{ path: `images/${PID}.mp4`, size: 90 * MB }, { path: `images/${PID}-cdcdcdcd.mov`, size: 101 * MB }, { path: 'big.png', size: 26 * MB }]);
+  ok(c.accept.join() === `images/${PID}.mp4` && c.tooBig.length === 2 && /100 MB for a clip/.test(c.reason), 'a clip may be up to 100 MB; a page or photo still 25 MB');
+  const p = planAdd([{ path: `images/${PID}.jpg`, size: 495 * MB }], [{ path: 'p.jpg', size: 10 * MB }]);
+  ok(p.noRoom.join() === 'p.jpg' && /scans and photos/.test(p.reason), 'photos count toward the cave’s 500 MB, and the reason says so');
+}
+
 // the store contract
 async function contract(store: LocalPageStore) {
   const blob = (s: string) => new Blob([s], { type: 'image/png' });
   await store.put('c1', 'Trip 1/a.png', blob('aaaa'), { sha: 'x' });
   await store.put('c1', 'b.png', blob('bb'));
   await store.put('c2', 'a.png', blob('zzzzzz'));
+  await store.put('c1', `images/${PID}.jpg`, blob('photo'));
   const list = await store.list('c1');
-  ok(list.map((p) => p.path).sort().join() === 'Trip 1/a.png,b.png', 'a cave lists only its own pages');
+  ok(list.map((p) => p.path).sort().join() === `Trip 1/a.png,b.png,images/${PID}.jpg`, 'a cave lists only its own pages (and photos)');
   ok(list.find((p) => p.path === 'Trip 1/a.png')?.size === 4 && list[0].type === 'image/png' && list[0].addedAt > 0, 'a listed page has size, type and when it was added');
   ok(list.find((p) => p.path === 'Trip 1/a.png')?.sha === 'x', 'a fingerprint given is kept');
   const got = await store.get('c1', 'Trip 1/a.png');
   ok(!!got && (await got.blob.text()) === 'aaaa' && got.path === 'Trip 1/a.png', 'a page comes back whole');
   ok((await store.get('c2', 'b.png')) === null, 'another cave’s page is not there');
-  ok((await store.usage('c1')) === 6 && (await store.usage('c2')) === 6 && (await store.usage()) === 12, 'usage per cave and in all');
+  ok((await store.usage('c1')) === 11 && (await store.usage('c2')) === 6 && (await store.usage()) === 17, 'usage per cave and in all');
   await store.put('c1', 'b.png', blob('bbbbbbbb'));
-  ok((await store.list('c1')).length === 2 && (await store.usage('c1')) === 12, 'putting the same path again replaces it');
+  ok((await store.list('c1')).length === 3 && (await store.usage('c1')) === 17, 'putting the same path again replaces it');
   await store.remove('c1', 'b.png');
-  ok((await store.list('c1')).map((p) => p.path).join() === 'Trip 1/a.png', 'a removed page is gone');
+  ok((await store.list('c1')).map((p) => p.path).sort().join() === `Trip 1/a.png,images/${PID}.jpg`, 'a removed page is gone');
   await store.remove('c1', 'never.png');
   ok(true, 'removing a page that is not there is fine');
   await store.clearCave('c1');

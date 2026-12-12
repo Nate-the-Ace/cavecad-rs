@@ -17,7 +17,7 @@ import { MAX_PAGE_BYTES, cannotAdd, onServer, waitUntilAddable, fetchPage, pages
 import { cave, changed, clearPick } from './cave.svelte';
 import { shelf } from './shelf.svelte';
 import { currentHome, homeScansPath, writeScans } from './cavefolder.svelte';
-import { LEGACY_ROOT_KEY, caveKeyOf, cleanPath, mergeAction, planAdd, readRoot, scanWriteRoot, storageMessage, writeRoot, type KeyValueStorage } from './local-pages';
+import { LEGACY_ROOT_KEY, caveKeyOf, cleanPath, mergeAction, planAdd, readRoot, scanPathOfKey, scanStoreKey, scanWriteRoot, storageMessage, writeRoot, type KeyValueStorage } from './local-pages';
 import { allPages, idbPages, scansDb } from './local-pages-idb';
 
 interface DirHandle {
@@ -205,11 +205,12 @@ async function shaOf(blob: Blob): Promise<string | undefined> {
 /** Keeps pages in this browser under the cave `key` (a page already kept, byte for byte, is left). A sentence when it could not, or ''. */
 async function storeLocal(key: string, found: Map<string, File>): Promise<string> {
   try {
-    const kept = new Map((await idbPages.list(key)).map((p) => [p.path, p] as const));
+    const kept = new Map((await idbPages.list(key)).map((p) => [p.path, p] as const)); // store keys
     for (const [path, f] of found) {
       const sha = await shaOf(f);
-      if (mergeAction(kept.get(path), { size: f.size, sha }) === 'same') continue;
-      await idbPages.put(key, path, f, { sha, type: f.type || typeOf(path) });
+      const at = scanStoreKey(path);
+      if (mergeAction(kept.get(at), { size: f.size, sha }) === 'same') continue;
+      await idbPages.put(key, at, f, { sha, type: f.type || typeOf(path) });
     }
     return '';
   } catch (e) {
@@ -257,7 +258,7 @@ async function addLocal(found: Map<string, File>, source = ''): Promise<string> 
   let kept: { path: string; size: number }[] = [...pendingLocal].map(([path, f]) => ({ path, size: f.size }));
   if (key) {
     try {
-      kept = [...kept.filter((k) => !fromLocal.has(k.path)), ...(await idbPages.list(key))];
+      kept = [...kept.filter((k) => !fromLocal.has(k.path)), ...(await idbPages.list(key)).map((p) => ({ path: scanPathOfKey(p.path) ?? p.path, size: p.size }))];
     } catch {
       /* counted as empty: the write below says what is wrong */
     }
@@ -346,7 +347,10 @@ async function follow(): Promise<void> {
     if (id && id !== shownLocalFor) {
       shownLocalFor = id;
       try {
-        const stored = await allPages(id);
+        const stored = (await allPages(id)).flatMap((pg) => {
+          const path = scanPathOfKey(pg.path);
+          return path ? [{ ...pg, path }] : [];
+        });
         if (cave.opened !== opened) return;
         for (const pg of stored) if (!files.has(pg.path)) files.set(pg.path, fileFrom(pg.path, pg.blob, pg.type));
         syncPaths();
@@ -365,7 +369,10 @@ async function follow(): Promise<void> {
   if (before) for (const p of fromLocal) if (files.has(p) && !pendingLocal.has(p)) pendingLocal.set(p, files.get(p)!);
   let stored: Awaited<ReturnType<typeof allPages>> = [];
   try {
-    stored = await allPages(id);
+    stored = (await allPages(id)).flatMap((pg) => {
+      const path = scanPathOfKey(pg.path);
+      return path ? [{ ...pg, path }] : [];
+    });
   } catch {
     /* nothing kept, or storage blocked: pages added now say so */
   }
