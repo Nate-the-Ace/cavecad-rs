@@ -63,7 +63,7 @@
     {
       "id": 7,
       "subject": "Task 8: Desktop: photos written into the cave folder's im...",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         4
       ],

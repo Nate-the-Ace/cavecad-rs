@@ -11,6 +11,9 @@ const EXTENSIONS: &[&str] = &[
     "png", "jpg", "jpeg", "webp", "gif", "bmp", "svg", "avif", "pdf",
 ];
 
+/// Photos and clips a cave keeps in its `images/` folder: what phone cameras write, HEIC and MOV included.
+const PHOTO_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "heic", "heif", "webp", "mp4", "mov"];
+
 /// Most pages one folder may hold (a guard against pointing at the whole disk).
 pub const MAX_FILES: usize = 20_000;
 
@@ -23,11 +26,19 @@ pub struct Entry {
     pub size: u64,
 }
 
-fn wanted(name: &str) -> bool {
+fn has_extension(name: &str, list: &[&str]) -> bool {
     Path::new(name)
         .extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+        .is_some_and(|e| list.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+fn wanted(name: &str) -> bool {
+    has_extension(name, EXTENSIONS)
+}
+
+fn photo_file(name: &str) -> bool {
+    has_extension(name, PHOTO_EXTENSIONS)
 }
 
 /// Every page under `root`, at any depth, in path order. Hidden files and folders (a leading dot) and
@@ -81,14 +92,24 @@ pub fn safe_join(root: &Path, rel: &str) -> Option<PathBuf> {
     Some(path)
 }
 
-/// One page's bytes.
-pub fn read(root: &Path, rel: &str) -> io::Result<Vec<u8>> {
+/// One file's bytes, when `ok` accepts its name (a scan page, or a photo).
+fn read_checked(root: &Path, rel: &str, ok: fn(&str) -> bool, what: &str) -> io::Result<Vec<u8>> {
     let path = safe_join(root, rel)
-        .ok_or_else(|| io::Error::other("that path is outside the scans folder"))?;
-    if !wanted(rel) {
-        return Err(io::Error::other("that is not a scan"));
+        .ok_or_else(|| io::Error::other(format!("that path is outside the {what}s folder")))?;
+    if !ok(rel) {
+        return Err(io::Error::other(format!("that is not a {what}")));
     }
     fs::read(path)
+}
+
+/// One page's bytes.
+pub fn read(root: &Path, rel: &str) -> io::Result<Vec<u8>> {
+    read_checked(root, rel, wanted, "scan")
+}
+
+/// One photo's bytes, from a cave's `images/` folder.
+pub fn read_photo(root: &Path, rel: &str) -> io::Result<Vec<u8>> {
+    read_checked(root, rel, photo_file, "photo")
 }
 
 /// Most other names tried for one page before giving up (`name (2).jpg` … `name (1000).jpg`).
@@ -130,11 +151,17 @@ fn place(temp: &Path, target: &Path) -> io::Result<bool> {
 /// itself must exist (a drive that is not plugged in is never recreated on this disk), and no folder
 /// on the way may be a link, so a page can never land outside `root`. The bytes go in through a
 /// hidden `.part` file, so a crash never leaves half a page under the real name.
-pub fn write(root: &Path, rel: &str, bytes: &[u8]) -> io::Result<String> {
+fn write_checked(
+    root: &Path,
+    rel: &str,
+    bytes: &[u8],
+    ok: fn(&str) -> bool,
+    what: &str,
+) -> io::Result<String> {
     let outside = || io::Error::other("that path is outside the scans folder");
     safe_join(root, rel).ok_or_else(outside)?;
-    if !wanted(rel) {
-        return Err(io::Error::other("that is not a scan"));
+    if !ok(rel) {
+        return Err(io::Error::other(format!("that is not a {what}")));
     }
     let parts: Vec<&str> = rel.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
     let (name, dirs) = parts.split_last().ok_or_else(outside)?;
@@ -192,6 +219,20 @@ pub fn write(root: &Path, rel: &str, bytes: &[u8]) -> io::Result<String> {
     Err(io::Error::other("too many pages with that name"))
 }
 
+/// Writes a page into the scans folder `root` (see [`write_checked`]: never replaces anything).
+pub fn write(root: &Path, rel: &str, bytes: &[u8]) -> io::Result<String> {
+    write_checked(root, rel, bytes, wanted, "scan")
+}
+
+/// Writes a photo into a cave's `images/` folder `root`, never replacing anything. `images/` is made when the cave folder
+/// holding it exists (a cave made before it had one); a cave folder that is not there is never made.
+pub fn write_photo(root: &Path, rel: &str, bytes: &[u8]) -> io::Result<String> {
+    if !root.exists() && root.parent().is_some_and(Path::is_dir) {
+        fs::create_dir(root)?;
+    }
+    write_checked(root, rel, bytes, photo_file, "photo")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -209,6 +250,38 @@ mod tests {
         fs::write(root.join("2024 Scans/p2.png"), b"22").unwrap();
         fs::write(root.join("2024 Scans/Team A/p1.pdf"), b"pdf!").unwrap();
         root
+    }
+
+    #[test]
+    fn writes_and_reads_a_photo_in_images_heic_included() {
+        let cave = tree("photo");
+        let images = cave.join("images");
+        let name = "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.heic";
+        assert_eq!(write_photo(&images, name, b"heic").unwrap(), name);
+        assert_eq!(read_photo(&images, name).unwrap(), b"heic");
+        assert_eq!(
+            write_photo(&images, "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.mov", b"clip").unwrap(),
+            "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.mov",
+            "a clip too"
+        );
+        assert!(
+            write_photo(&images, "notes.txt", b"x").is_err(),
+            "not a photo"
+        );
+        assert!(
+            write_photo(&images, "../out.jpg", b"x").is_err(),
+            "outside the folder"
+        );
+        assert!(
+            write_photo(&cave.join("gone/images"), "a.jpg", b"x").is_err(),
+            "a cave folder that is not there is never made"
+        );
+        assert!(!cave.join("gone").exists());
+        assert!(
+            read(&images, name).is_err(),
+            "a HEIC photo is not a scan page"
+        );
+        let _ = fs::remove_dir_all(cave);
     }
 
     #[test]

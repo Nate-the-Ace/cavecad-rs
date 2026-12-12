@@ -77,6 +77,12 @@ export const readScanNative = (root: string, rel: string): Promise<ArrayBuffer> 
  */
 export const writeScanNative = (root: string, rel: string, bytes: Uint8Array): Promise<string> => send('write_scan', bytes, { 'x-root': root, 'x-rel': rel });
 
+/** Writes a photo into a cave's `images/` folder (never replacing a different file). Gives back its name there. */
+export const writePhotoNative = (root: string, rel: string, bytes: Uint8Array): Promise<string> => send('write_photo', bytes, { 'x-root': root, 'x-rel': rel });
+
+/** A photo's bytes, straight from a cave's `images/` folder. */
+export const readPhotoNative = (root: string, rel: string): Promise<ArrayBuffer> => call('read_photo', { root, rel });
+
 /** Opens Finder or Explorer on the real file, selected (an empty `rel` is the folder itself). */
 /** Opens an https address in the system browser (the desktop sign-in). */
 export const openUrlNative = (url: string): Promise<void> => call('open_url', { url });

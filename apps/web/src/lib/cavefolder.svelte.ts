@@ -7,6 +7,7 @@
 // handle. Safari and Firefox have neither (`canMakeFolders()` is false), and keep the shelf only.
 import { engine } from './engine';
 import { EXT } from './cavefile';
+import { PHOTO_DIR } from './photo-files';
 import {
   documentsFolderNative,
   folderExistsNative,
@@ -157,6 +158,9 @@ export async function reachable(home: Home, ask: boolean): Promise<boolean> {
 
 /** The real path of the cave's `scans/` (desktop app), or '' for a browser folder. */
 export const homeScansPath = (home: Home): string => (home.kind === 'path' ? join(home.path, engine.folderPlan([], [], '', '').scans) : '');
+
+/** The real path of the cave's `images/` (desktop app: its photos), or '' for a browser folder. */
+export const homeImagesPath = (home: Home): string => (home.kind === 'path' ? join(home.path, PHOTO_DIR) : '');
 
 /** Opens the Scans panel on the cave's `scans/`. */
 export async function openScans(home: Home): Promise<boolean> {

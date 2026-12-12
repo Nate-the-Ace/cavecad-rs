@@ -116,6 +116,23 @@ fn write_scan(request: Request) -> Result<String, String> {
     files::write(&PathBuf::from(root), &rel, body(&request)?).map_err(|e| e.to_string())
 }
 
+/// Writes a photo into a cave's `images/` folder (bytes in the body; `x-root`, the folder, and `x-rel`, the photo's
+/// name in it, in headers). Never replaces anything, as `write_scan`. Gives back the name it is at.
+#[tauri::command]
+fn write_photo(request: Request) -> Result<String, String> {
+    let root = header(&request, "x-root")?;
+    let rel = header(&request, "x-rel")?;
+    files::write_photo(&PathBuf::from(root), &rel, body(&request)?).map_err(|e| e.to_string())
+}
+
+/// One photo's bytes, straight from a cave's `images/` folder (never from outside it).
+#[tauri::command]
+async fn read_photo(root: String, rel: String) -> Result<Response, String> {
+    files::read_photo(&PathBuf::from(root), &rel)
+        .map(Response::new)
+        .map_err(|e| e.to_string())
+}
+
 /// Opens Finder or Explorer on the real file, selected (an empty `rel` is the folder itself).
 #[tauri::command]
 fn reveal(root: String, rel: String) -> Result<(), String> {
@@ -338,6 +355,8 @@ pub fn run() {
             list_scans,
             read_scan,
             write_scan,
+            write_photo,
+            read_photo,
             reveal,
             open_url,
             take_links,
