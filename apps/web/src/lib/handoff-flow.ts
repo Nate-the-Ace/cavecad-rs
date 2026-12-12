@@ -5,7 +5,7 @@ import { cave, changed } from './cave.svelte';
 import { me } from './me.svelte';
 import { engine } from './engine';
 import { phone } from './phone.svelte';
-import { caveIdOf, flush, homeOf, imageOf, listed, shelf, shelfCaveWithId, storeOpenCave, trashCave } from './shelf.svelte';
+import { caveIdOf, flush, homeOf, imageOf, listed, setCopyOf, shelf, shelfCaveWithId, storeOpenCave, trashCave } from './shelf.svelte';
 import { openImageAsNew, openKept } from './caves';
 import { adoptSurfaceParts, confirmDiscard, projectBase, projectZipEntries, setSyncRouter } from './files';
 import { unpack, type Bundle } from './cavefile';
@@ -49,7 +49,7 @@ import {
   type Touched,
 } from './handoff';
 import { noteSync } from './sync-result.svelte';
-import { againLine, liveFolded, replaceQuestion, type Folded } from './bring-in';
+import { againLine, copyOfName, liveFolded, replaceQuestion, shownName, type Folded } from './bring-in';
 import { deviceStore, learnFoldedOf } from './folded-index';
 import { freeOffer, freeQuestion, freeableClips, freedEntries, freedLabel, keepAgain, markFreed, noteHeard, noteHoldings, readFreed, readHeard, readHoldings, writeFreed, writeHeard, writeHoldings, type FreeableClip } from './sync-holdings';
 import { setClipElsewhere } from './photo-files';
@@ -356,10 +356,10 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
     replaced = await askReplace(sync.bundle.image, from);
     if (replaced) caveName = replaced.name;
     // a different cave with the same name is never merged: it is added under its own name
-    const own = replaced ? { name: caveName, clash: false } : ownCaveName(caveName, from, listed(shelf.records).map((r) => r.name));
+    const own = replaced ? { name: caveName, clash: false } : ownCaveName(caveName, from, listed(shelf.records).map(shownName));
     if (own.clash) {
       const key = (n: string) => n.trim().toLowerCase();
-      sameAsId = listed(shelf.records).find((r) => key(r.name) === key(caveName))?.id ?? '';
+      sameAsId = listed(shelf.records).find((r) => key(shownName(r)) === key(caveName))?.id ?? '';
       sameNameAs = caveName;
       caveName = own.name;
     }
@@ -377,6 +377,9 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
       } else problem = r.error;
     }
     if (!(await storeOpenCave(`sync:${sync.caveId}`))) return { ok: false, message: `${caveName} opened, but ${shelf.problem || 'it could not be kept on this device'}` };
+    // shown on this device as "<name> (from <device>)"; the cave itself keeps its name (a rename would sync to everyone)
+    const copyOf = own.clash ? copyOfName(sameNameAs, caveName) : null;
+    if (copyOf) await setCopyOf(shelf.currentId, copyOf);
     if (replaced) {
       const own = problem ? null : await keepCopyFiles(shelf.currentId, replaced.id, replaced.caveId, syncDeviceName());
       ownWritten = own?.written.length ?? 0;
@@ -386,7 +389,9 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
       else if (!may.trash) {
         replaced.kept = may.why;
         // both stay listed: this one is named for where it came from, as for any cave that shares a name
-        caveName = ownCaveName(replaced.name, from, listed(shelf.records).filter((r) => r.id !== shelf.currentId).map((r) => r.name)).name;
+        caveName = ownCaveName(replaced.name, from, listed(shelf.records).filter((r) => r.id !== shelf.currentId).map(shownName)).name;
+        const copyOf = copyOfName(replaced.name, caveName);
+        if (copyOf) await setCopyOf(shelf.currentId, copyOf);
         cave.name = caveName;
         cave.fileName = `${caveName}.cavecad`;
       }

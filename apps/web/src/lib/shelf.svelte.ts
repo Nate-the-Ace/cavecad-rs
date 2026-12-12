@@ -23,7 +23,7 @@ import { pack, unpack } from './cavefile';
 import { healedFile } from './cavedb';
 import { refreshIdentity } from './identity';
 import { journalDrop, journalTail, type JournalKey } from './journal';
-import { headOfOps } from './bring-in';
+import { headOfOps, type CopyOf } from './bring-in';
 
 export interface ShelfRecord {
   id: string;
@@ -82,6 +82,12 @@ export interface ShelfRecord {
    * Undo bring-in puts the copy kept before it back. Dropped by the first save whose ops differ from `headAfter`.
    */
   bringInUndo?: BringInUndo;
+  /**
+   * This device's name for a cave a sync added beside a different cave of the same name (another cave id): it is shown as
+   * `<base> (from <device>)` (`shownName` in bring-in.ts) while the cave itself keeps its own name, so nothing renamed
+   * syncs to anyone. Kept across saves.
+   */
+  copyOf?: CopyOf;
 }
 
 /** What Undo bring-in needs (`ShelfRecord.bringInUndo`). */
@@ -836,6 +842,7 @@ async function storeNow(source: string, serial: number): Promise<boolean> {
   else if (!existing) rec.keptSince = rec.updated;
   if (existing?.copiedOutAt) rec.copiedOutAt = existing.copiedOutAt;
   if (existing?.trashedAt) rec.trashedAt = existing.trashedAt;
+  if (existing?.copyOf) rec.copyOf = existing.copyOf;
   const origin = existing?.recoveredFrom ?? (nextOrigin?.serial === serial ? nextOrigin.from : undefined);
   if (origin) rec.recoveredFrom = origin;
   const openRepairs = engine.repairOpen();
@@ -1255,6 +1262,16 @@ export async function untrashCave(id: string): Promise<boolean> {
   if (!rec) return false;
   const next = { ...rec };
   delete next.trashedAt;
+  return putMeta(next);
+}
+
+/** Sets (or, with null, clears) the name this device shows a same-name copy under (`ShelfRecord.copyOf`). */
+export async function setCopyOf(id: string, copyOf: CopyOf | null): Promise<boolean> {
+  const rec = shelf.records.find((r) => r.id === id);
+  if (!rec) return false;
+  const next = { ...rec };
+  if (copyOf) next.copyOf = copyOf;
+  else delete next.copyOf;
   return putMeta(next);
 }
 

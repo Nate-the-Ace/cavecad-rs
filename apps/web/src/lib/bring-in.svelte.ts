@@ -8,7 +8,7 @@ import { engine, type BringInPreview, type BringInTie } from './engine';
 import { closeOpenCave, openKept } from './caves';
 import { reachable, writeHome } from './cavefolder.svelte';
 import { beforeBringInBytes, flush, keptBytes, headOfImage, homeOf, imageOf, keepBeforeBringIn, listed, putBackBeforeBringIn, setBringInUndo, shelf, storeOpenCave, trashCave, untrashCave } from './shelf.svelte';
-import { broughtInLine, undoneLine, checkBringInPrefix, forgetFolded, writeFolded } from './bring-in';
+import { broughtInLine, shownName, undoneLine, type CopyOf, checkBringInPrefix, forgetFolded, writeFolded } from './bring-in';
 import { deviceStore, learnFoldedOf } from './folded-index';
 import { keepCopyFiles } from './handoff-flow';
 import { syncDetails } from './handoff';
@@ -52,6 +52,14 @@ export function splitCopyName(name: string): { base: string; from: string } {
   return m ? { base: m[1], from: m[2] } : { base: name.trim(), from: '' };
 }
 
+/**
+ * The name a copy shares with the cave it came beside, and the device it came from: from the shelf's `copyOf` (a sync
+ * added it under the same name as yours), else from a name that really reads `<name> (from <device>)`; `from` is '' for neither.
+ */
+export function copyOfParts(rec: { name: string; copyOf?: CopyOf }): { base: string; from: string } {
+  return rec.copyOf ? { base: rec.copyOf.base, from: rec.copyOf.from.replace(/ \d+$/, '') } : splitCopyName(rec.name);
+}
+
 /** Your cave is the one on screen (opened when it is not). A sentence when it could not be opened. */
 async function openYours(id: string): Promise<string | null> {
   if (shelf.currentId === id) return null;
@@ -67,16 +75,17 @@ async function openYours(id: string): Promise<string | null> {
 export async function openBringIn(copyId: string, into = ''): Promise<string | null> {
   const copy = shelf.records.find((r) => r.id === copyId);
   if (!copy) return 'That cave is not on this shelf any more.';
-  const { base, from } = splitCopyName(copy.name);
-  const yours = into ? shelf.records.find((r) => r.id === into) : listed(shelf.records).find((r) => r.id !== copyId && key(r.name) === key(base));
-  if (!yours) return `There is no cave named ${base} on this shelf to bring ${copy.name} into.`;
+  const copyName = shownName(copy);
+  const { base, from } = copyOfParts(copy);
+  const yours = into ? shelf.records.find((r) => r.id === into) : listed(shelf.records).find((r) => r.id !== copyId && key(shownName(r)) === key(base));
+  if (!yours) return `There is no cave named ${base} on this shelf to bring ${copyName} into.`;
   const got = await imageOf(copyId, true);
-  if (!got || !('image' in got)) return `${copy.name} could not be read${got && 'error' in got ? ` (${got.error})` : ''}.`;
-  if (!got.caveId) return `${copy.name} has no cave id, so it cannot be brought in.`;
+  if (!got || !('image' in got)) return `${copyName} could not be read${got && 'error' in got ? ` (${got.error})` : ''}.`;
+  if (!got.caveId) return `${copyName} has no cave id, so it cannot be brought in.`;
   bringIn.win = {
     copyId,
-    theirs: { id: got.caveId, name: copy.name, image: got.image, from },
-    yours: { id: yours.id, name: yours.name },
+    theirs: { id: got.caveId, name: copyName, image: got.image, from },
+    yours: { id: yours.id, name: shownName(yours) },
     ties: [],
     prefix: '',
     keepBoth: false,

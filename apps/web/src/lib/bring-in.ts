@@ -125,6 +125,26 @@ export function forgetFolded(store: KeyValueStorage | null, caveId: string): voi
   }
 }
 
+/**
+ * A cave a sync added beside a different cave of the same name, as this device knows it (`ShelfRecord.copyOf`): the name
+ * the two share and where it came from, with `ownCaveName`'s number (`Ana's iPhone 2`). Never written into the cave.
+ */
+export interface CopyOf {
+  base: string;
+  from: string;
+}
+
+/** What `ownCaveName` made of `base` (`<base> (from <device>[ n])`) as a `CopyOf`; null when `named` is not that. */
+export function copyOfName(base: string, named: string): CopyOf | null {
+  const head = `${base} (from `;
+  if (!named.startsWith(head) || !named.endsWith(')')) return null;
+  const from = named.slice(head.length, -1);
+  return from ? { base, from } : null;
+}
+
+/** The name a shelf record is shown under: `<base> (from <device>)` for a copy a sync added beside a same-name cave. */
+export const shownName = (rec: { name: string; copyOf?: CopyOf }): string => (rec.copyOf ? `${rec.copyOf.base} (from ${rec.copyOf.from})` : rec.name);
+
 /** The shelf records whose Undo bring-in would bring back the copy `copyId` (its deletion forever ends their Undo). */
 export const undoesOf = (records: readonly { id: string; bringInUndo?: { copyId: string } }[], copyId: string): string[] =>
   records.filter((r) => r.bringInUndo?.copyId === copyId).map((r) => r.id);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFolded, writeFolded, forgetFolded, foldedToLearn, headOfOps, liveFolded, broughtInLine, againLine, replaceQuestion, checkBringInPrefix, undoesOf, undoneLine } from '../src/lib/bring-in.ts';
+import { readFolded, writeFolded, forgetFolded, foldedToLearn, headOfOps, liveFolded, broughtInLine, againLine, replaceQuestion, checkBringInPrefix, undoesOf, undoneLine, copyOfName, shownName } from '../src/lib/bring-in.ts';
 
 const mem = new Map<string, string>();
 const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
@@ -59,4 +59,10 @@ assert.equal(await headOfOps('not json'), '');
 assert.deepEqual(undoesOf([{ id: 'a', bringInUndo: { copyId: 'c' } }, { id: 'b' }, { id: 'd', bringInUndo: { copyId: 'x' } }], 'c'), ['a']);
 assert.equal(undoneLine('P (from T)', 'P', true), 'Undid the bring-in of P (from T): P is as it was, and P (from T) is back on the shelf.');
 assert.equal(undoneLine('P (from T)', 'P', false), 'Undid the bring-in of P (from T): P is as it was, and P (from T) was deleted forever, so it is not back on the shelf.');
+// a copy a sync added beside a same-name cave is shown under its own name on this device only (the cave keeps its name)
+assert.deepEqual(copyOfName('Pitfall Cave', "Pitfall Cave (from Ana's iPhone 2)"), { base: 'Pitfall Cave', from: "Ana's iPhone 2" });
+assert.equal(copyOfName('Pitfall Cave', 'Pitfall Cave'), null);
+assert.equal(copyOfName('Pitfall Cave', 'Other (from X)'), null);
+assert.equal(shownName({ name: 'Pitfall Cave', copyOf: { base: 'Pitfall Cave', from: "Ana's iPhone 2" } }), "Pitfall Cave (from Ana's iPhone 2)");
+assert.equal(shownName({ name: 'Pitfall Cave' }), 'Pitfall Cave');
 console.log('bringin: all checks passed');
