@@ -102,7 +102,7 @@
     {
       "id": 11,
       "subject": "Task 12: Title, station and text in the property registry",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         9
       ],
