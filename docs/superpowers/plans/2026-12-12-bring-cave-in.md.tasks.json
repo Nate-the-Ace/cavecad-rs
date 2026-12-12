@@ -4,14 +4,14 @@
     {
       "id": 0,
       "subject": "Task 1: StationTie and CaveFold kinds in cave-doc",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [],
       "description": "**Goal:** The cave knows ties and bring-in records as authored objects with permanent fields, and tied stations sharing a label are not reported as a clash.\n\n**Files:**\n- Modify: `crates/cave-doc/src/field.rs` (enum `Kind` after `TripMember`; enum `Field` after `NoteBy`; `Field::meta` match after `NoteBy => (K::VoiceNote, V::Ref)`)\n- Modify: `crates/cave-doc/src/check.rs` (`REFS`, `KINDS`, `validate`)\n- Modify: `crates/cave-doc/tests/field-names.lock`\n- Test: `crates/cave-doc/tests/convergence.rs`, `crates/cave-doc/src/check.rs` (unit tests module)\n\n**Acceptance Criteria:**\n- [ ] `Kind::StationTie` and `Kind::CaveFold` exist with `///` docs.\n- [ ] Fields `TieStation`, `TieTo`, `TieFold` (Ref), `FoldCaveId`, `FoldCaveName`, `FoldFromDevice`, `FoldPrefix` (Text) exist and are in `field-names.lock`.\n- [ ] `validate` gives no `DuplicateLabel` for two stations with the same label that a `StationTie` joins (directly or through a chain); still gives one for a third untied station of that label.\n- [ ] `validate` gives `DanglingReference` for a tie whose `TieStation` or `TieTo` station was removed.\n- [ ] A convergence test: a tie and a fold record created on two copies in either order give the same document.\n\n**Verify:** `cargo test -p cave-doc` \u2192 all pass, including `field_names` and the new tests.\n\n```json:metadata\n{\"files\": [\"crates/cave-doc/src/field.rs\", \"crates/cave-doc/src/check.rs\", \"crates/cave-doc/tests/field-names.lock\", \"crates/cave-doc/tests/convergence.rs\"], \"verifyCommand\": \"`cargo test -p cave-doc` \\u2192 all pass, including `field_names` and the new tests.\", \"acceptanceCriteria\": [\"`Kind::StationTie` and `Kind::CaveFold` exist with `///` docs.\", \"Fields `TieStation`, `TieTo`, `TieFold` (Ref), `FoldCaveId`, `FoldCaveName`, `FoldFromDevice`, `FoldPrefix` (Text) exist and are in `field-names.lock`.\", \"`validate` gives no `DuplicateLabel` for two stations with the same label that a `StationTie` joins (directly or through a chain); still gives one for a third untied station of that label.\", \"`validate` gives `DanglingReference` for a tie whose `TieStation` or `TieTo` station was removed.\", \"A convergence test: a tie and a fold record created on two copies in either order give the same document.\"], \"modelTier\": \"standard\"}\n```"
     },
     {
       "id": 1,
       "subject": "Task 2: Ties join the survey",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         0
       ],
@@ -20,7 +20,7 @@
     {
       "id": 2,
       "subject": "Task 3: cave-fold crate (the rules)",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         1
       ],
@@ -29,7 +29,7 @@
     {
       "id": 3,
       "subject": "Task 4: cave-wasm doors and the `cave` scope",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         2
       ],
@@ -38,7 +38,7 @@
     {
       "id": 4,
       "subject": "Task 5: Browser-free rules (lib/bring-in.ts)",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         3
       ],
@@ -47,7 +47,7 @@
     {
       "id": 5,
       "subject": "Task 6: The flow (lib/bring-in.svelte.ts) and sync routing",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         4
       ],
@@ -56,7 +56,7 @@
     {
       "id": 6,
       "subject": "Task 7: The window",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         5
       ],
@@ -65,7 +65,7 @@
     {
       "id": 7,
       "subject": "Task 8: The phone gets the result",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         6
       ],
@@ -74,7 +74,7 @@
     {
       "id": 8,
       "subject": "Task 9: Handbook page with its clip",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         7
       ],
@@ -83,12 +83,12 @@
     {
       "id": 9,
       "subject": "Task 10: Index and full checks",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         8
       ],
       "description": "**Goal:** The code index is current and every hand-run check passes.\n\n**Files:**\n- Modify: `docs/CODE-INDEX.md` (regenerated)\n\n**Acceptance Criteria:**\n- [ ] `python3 tools/make_code_index.py --check` passes.\n- [ ] `cargo fmt --check` on the changed crates, `cargo clippy --all-targets -- -D warnings`, `cargo test`, the wasm32 build line from `CLAUDE.md` (with `-p cave-fold`), and `npx svelte-check` and `npm test` in `apps/web` all pass.\n\n**Verify:** the commands above \u2192 all succeed.\n\n```json:metadata\n{\"files\": [\"docs/CODE-INDEX.md\"], \"verifyCommand\": \"the commands above \\u2192 all succeed.\", \"acceptanceCriteria\": [\"`python3 tools/make_code_index.py --check` passes.\", \"`cargo fmt --check` on the changed crates, `cargo clippy --all-targets -- -D warnings`, `cargo test`, the wasm32 build line from `CLAUDE.md` (with `-p cave-fold`), and `npx svelte-check` and `npm test` in `apps/web` all pass.\"], \"modelTier\": \"standard\"}\n```"
     }
   ],
-  "lastUpdated": "2026-12-12T01:55:48.667172"
+  "lastUpdated": "2026-12-12T03:22:11.929532"
 }
