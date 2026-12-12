@@ -79,6 +79,12 @@
     "panel": "notes"
   },
   {
+    "id": "cavers",
+    "group": "Panels",
+    "title": "Cavers",
+    "panel": "cavers"
+  },
+  {
     "id": "sheet",
     "group": "Panels",
     "title": "Sheet",

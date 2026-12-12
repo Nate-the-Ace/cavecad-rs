@@ -58,5 +58,9 @@
   "notes.png": {
     "source": "apps/web/src/panels/NotesPanel.svelte",
     "hash": "eb216d8326067b1a8822a805eaac380efd0039e81abca07a51529288978a4d1e"
+  },
+  "cavers.png": {
+    "source": "apps/web/src/panels/CaversPanel.svelte",
+    "hash": "894e8cda61510758e0b262876313a7ae6abcd2a54f47cb10b11bdfff7abc8b0f"
   }
 }

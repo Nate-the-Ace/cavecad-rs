@@ -94,7 +94,7 @@
     {
       "id": 10,
       "subject": "Task 11: Cavers panel and the phone's Cavers view",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         6,
         9

@@ -14,7 +14,7 @@ The Notebook lays one survey trip out like a field-book page, so you can type sh
 ## How to use it
 
 1. Open the **Trip** list at the top and pick a trip. Click **New trip** to start a new page.
-2. Fill in **Name**, **Date** (as YYYY-MM-DD), **Team** and **Instruments**. Press Enter to keep each one.
+2. Fill in **Name**, **Date** (as YYYY-MM-DD) and **Instruments**, pressing Enter to keep each one. Type each person in **Team** and pick them from the list, or press Enter to add a new name.
 3. Type the station where the shot starts in **From**. It is filled in for you after the first shot.
 4. Type the station where it ends in **To**, then press Enter or click **Add shot**.
 5. The new shot appears with the cursor in its tape cell. Type the tape, then the compass, then the clino. Tab moves to the next cell.
@@ -23,6 +23,10 @@ The Notebook lays one survey trip out like a field-book page, so you can type sh
 8. Use **Undo in the notebook** if you make a mistake.
 
 ![Entering a shot: the To station, Enter, then tape, compass and clino with Tab between them](notebook-add-shot.mp4)
+
+### Trip settings and station prefix
+
+Click **Trip settings** (the sliders button beside the trip list) to open the trip sheet: name, date, team, the station the trip starts from, and a **station prefix** (short text: `B`, or `LS` for Lower Stream). The sheet offers the next free letter. With prefix `B` the next station after the starting station is `B1`, then `B2`, and so on. Give each team its own prefix before it goes underground and two teams surveying from the same station never use the same names. The sheet warns (but does not stop you) when another trip already uses the prefix. A new trip's team starts empty. Tap a name in the team to give them a role (photos taken on the trip are credited to its photographer). On the phone the same sheet is under Survey > More > **Edit trip**.
 
 ### Backsights
 
@@ -75,3 +79,4 @@ Loop closures appear as buttons at the foot. Click one to jump to its row. It sa
 - [Map](map)
 - [Scans](scans)
 - [Bringing survey data in](bringing-survey-data-in)
+- [Cavers](cavers)

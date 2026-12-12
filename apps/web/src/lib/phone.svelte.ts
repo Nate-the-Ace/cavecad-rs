@@ -13,7 +13,7 @@ const TAB_KEY = 'cavecad.phoneTab';
 export const PHONE_TABS = ['caves', 'survey', 'sketch', 'notebook', 'settings'] as const;
 export type PhoneTab = (typeof PHONE_TABS)[number];
 export type SketchView = 'map' | 'profile' | 'section';
-export type NotebookView = 'notebook' | 'stations' | 'photos' | 'notes';
+export type NotebookView = 'notebook' | 'stations' | 'photos' | 'notes' | 'cavers';
 
 /** Where a workspace panel id (or an old stored tab) lands on the phone. */
 const PANEL_TO_TAB: Record<string, { tab: PhoneTab; sketch?: SketchView; notebook?: NotebookView }> = {
@@ -28,6 +28,7 @@ const PANEL_TO_TAB: Record<string, { tab: PhoneTab; sketch?: SketchView; noteboo
   stations: { tab: 'notebook', notebook: 'stations' },
   photos: { tab: 'notebook', notebook: 'photos' },
   notes: { tab: 'notebook', notebook: 'notes' },
+  cavers: { tab: 'notebook', notebook: 'cavers' },
   settings: { tab: 'settings' },
 };
 
