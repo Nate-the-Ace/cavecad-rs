@@ -74,3 +74,10 @@ export function currentIdentity() {
 export function refreshIdentity(): void {
   engine.setIdentity(currentIdentity());
 }
+
+/** Who is using this device, as a caver's name: the account's name, else the name typed as a guest, else the device's
+ *  name ("Phone", as the Cavers list shows that editor). What a voice note recorded here is credited to (`NoteBy`). */
+export function whoIsHere(): string {
+  const id = currentIdentity();
+  return (id.kind === 'member' ? id.name : id.guestName).trim() || id.device;
+}

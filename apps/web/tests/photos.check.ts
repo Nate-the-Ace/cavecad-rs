@@ -2,6 +2,7 @@
 // words for heading and tilt, the camera's aim from the orientation sensors, counts and groups for the Map and the panel.
 // Run: npm run test:photos
 import { pictureNote, pictureKey, staleCached, standingTarget, MAX_CLIP_BYTES, MAX_PHOTO_BYTES, cameraAim, clipLength, clipProblem, clipTranscriptSlot, facingLine, isClip, sizeText, facingShort, groupPhotos, isFreshShot, isPhotoPath, photoBy, photoCounts, photoDate, photoExt, photoFileName, photoMeta, photoProblem, sha256Hex, shortPhotoPath } from '../src/lib/photo-files.ts';
+import { remember, rememberedFor } from '../src/lib/photo-credit.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => {
@@ -34,7 +35,15 @@ ok(photoDate('2026-12-13T15:00:00Z', 'en-US') === 'Dec 13, 2026' && photoDate(''
 const P = { id: 'p1', trip: 't1', shown_heading: 216.2, tilt: 5, taken_at: '2026-12-13T15:00:00Z' };
 ok(photoMeta(P, 'en-US') === 'facing 216° · tilt +5° · Dec 13', `the meta line (got ${photoMeta(P, 'en-US')})`);
 ok(photoMeta({ ...P, taken_at: '' }, 'en-US') === 'facing 216° · tilt +5°', 'an unknown date is left out');
-ok(photoBy(P) === '', 'the photo-by slot is empty until the trips plan (Part E) fills it');
+ok(photoBy(P) === '' && photoBy({ by_name: 'Ana Ruiz' }) === 'by Ana Ruiz', 'the photo-by slot names who took it, or nothing');
+ok(photoMeta({ ...P, by_name: 'Ana Ruiz' }, 'en-US').endsWith(' · by Ana Ruiz'), 'the meta line ends with who took it');
+
+const kept = new Map<string, string>();
+const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+ok(rememberedFor(store, 't1') === '', 'nobody remembered for a trip at first');
+remember(store, 't1', 'c2');
+ok(rememberedFor(store, 't1') === 'c2' && rememberedFor(store, 't2') === '', 'the photographer picked last is remembered per trip');
+ok(rememberedFor(null, 't1') === '', 'no storage: nothing remembered, nothing breaks');
 const pressed = 1_000_000;
 ok(isFreshShot(pressed + 8000, pressed) && !isFreshShot(pressed - 3_600_000, pressed) && !isFreshShot(0, pressed), 'only a picture made after the press keeps the aim read at the press');
 

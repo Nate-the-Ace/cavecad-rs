@@ -284,6 +284,8 @@ export interface PhotoTarget {
   station: string;
   label: string;
   trip: string;
+  /** Who took it (a caver id: the trip's photographer, crates/cave-team `capture_photographer`), or nothing. */
+  by?: string;
 }
 
 /**
@@ -327,10 +329,15 @@ export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, ai
         said.push(kept.message || 'The photo could not be kept, so it was not added.');
         continue;
       }
-      const r = engine.photoAdd(
-        { id: plan.id, ext, sha, size: f.size, station: at.station, label: at.label, trip: at.trip, caption: '', heading: aim.heading, tilt: aim.tilt, taken_at: new Date(f.lastModified || Date.now()).toISOString(), seconds },
-        scope,
-      );
+      // the photo and who took it are one undo step (nothing awaited between)
+      const r = engine.editGroup(() => {
+        const made = engine.photoAdd(
+          { id: plan.id, ext, sha, size: f.size, station: at.station, label: at.label, trip: at.trip, caption: '', heading: aim.heading, tilt: aim.tilt, taken_at: new Date(f.lastModified || Date.now()).toISOString(), seconds },
+          scope,
+        );
+        if (typeof made !== 'string' && at.by) engine.photoSetBy([made.id], at.by, scope);
+        return made;
+      });
       if (typeof r === 'string') {
         said.push(r.replace(/^error: /, '')); // the picture stays kept, unused: never damage
         continue;

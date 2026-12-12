@@ -104,7 +104,7 @@
     {
       "id": 11,
       "subject": "Task 12: Who took a photo: PhotoBy, By picker, registry",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         5,
         9

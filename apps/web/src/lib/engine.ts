@@ -103,6 +103,10 @@ export interface PhotoInfo {
   declination: number | null;
   /** The trip it was taken on, or null. */
   trip: string | null;
+  /** Who took it (a caver id; crates/cave-team `photo_by`), or null. */
+  by: string | null;
+  /** Their name, or ''. */
+  by_name: string;
   /** A clip's length in seconds; null for a still. */
   seconds: number | null;
   tilt: number | null;
@@ -130,6 +134,10 @@ export interface VoiceNoteInfo {
   seconds: number | null;
   /** The trip it was recorded on, or null. */
   trip: string | null;
+  /** Who recorded it (a caver id; crates/cave-team `note_by`), or null. */
+  by: string | null;
+  /** Their name, or ''. */
+  by_name: string;
   recorded_at: string;
   sha: string;
   size: number;

@@ -12,6 +12,7 @@ cave-capture = { path = "../cave-capture" }
 cave-doc = { path = "../cave-doc" }
 cave-geom = { path = "../cave-geom" }
 cave-id = { path = "../cave-id" }
+cave-team = { path = "../cave-team" }
 cave-lidar = { path = "../cave-lidar" }
 cave-survey = { path = "../cave-survey" }
 serde = { version = "1", features = ["derive"] }

@@ -94,7 +94,7 @@ writeAll([voiceN('v2', 'old'), voiceN('v3', 'new')], real, 'new');
 ok(calls.join('|') === 'noteTitle v2=new', `a title change goes to each note that differs (got ${calls.join('|')})`);
 ok(commonProps([voiceN('v4'), photoN('p9')], [real]).map((p) => p.id).join() === 'note', 'a voice note and a photo share the Note');
 
-import { caverNameProp, type CaverData } from '../src/lib/caver-props.ts';
+import { caverNameProp, noteByProp, photoByProp, type CaverData, type PhotoByData } from '../src/lib/caver-props.ts';
 import { voiceStationProp, voiceTextProp, type VoiceData } from '../src/lib/voice-props.ts';
 type V = Subject<VoiceData>;
 const vcalls: string[] = [];
@@ -144,6 +144,26 @@ ok(nameP.write(cv('c1', 'Ana'), '  ').startsWith('error'), 'a caver cannot be re
 writeAll([cv('c1', 'Ana'), cv('c2', 'Ana Ruiz')], nameP, 'Ana Ruiz');
 ok(renamed.join('|') === 'c1=Ana Ruiz', 'only the caver whose name differs is renamed');
 ok(commonProps([cv('c1', 'Ana'), { type: 'station', id: 's', data: { name: '' } }], [nameP]).length === 0, 'a station has no caver Name');
+
+// Who took a photo (lib/caver-props.ts): a choice of the cave's cavers, bulk-editable
+type PB = Subject<PhotoByData>;
+const credited: string[] = [];
+const byP = photoByProp<PB>({ photoSetBy: (ids, c) => (credited.push(`${ids.join()}>${c}`), 'ok') }, (s) => s.data, () => [['c1', 'Ana Ruiz'], ['c2', 'Ben Ott']]);
+const pic = (id: string, by: string | null): PB => ({ type: 'photo', id, data: { by } });
+ok(sharedValue([pic('p1', 'c1'), pic('p2', 'c2')], byP).various, 'photos by different people read VARIOUS');
+ok(byP.read(pic('p3', null)) === '', 'a photo nobody is credited with reads Not known');
+writeAll([pic('p1', 'c1'), pic('p2', 'c2')], byP, 'c1');
+ok(credited.join('|') === 'p2>c1', 'a bulk change credits only the photos that differ');
+ok(byP.options!()[0][1] === 'Not known', 'Not known is a choice');
+ok(commonProps([pic('p1', 'c1'), { type: 'station', id: 's', data: { by: null } }], [byP]).length === 0, 'a station has no By');
+
+// Who recorded a voice note (lib/caver-props.ts): changeable, bulk-editable
+const noted: string[] = [];
+const nbP = noteByProp<PB>({ noteSetBy: (ids, c) => (noted.push(`${ids.join()}>${c}`), 'ok') }, (s) => s.data, () => [['c1', 'Ana Ruiz']]);
+const vnote = (id: string, by: string | null): PB => ({ type: 'voice', id, data: { by } });
+writeAll([vnote('v1', 'c1'), vnote('v2', null)], nbP, 'c1');
+ok(noted.join('|') === 'v2>c1', 'a note credit goes only to the notes that differ');
+ok(commonProps([pic('p1', 'c1')], [nbP]).length === 0, 'a photo has no voice note By');
 
 if (bad) process.exit(1);
 console.log('properties ok');

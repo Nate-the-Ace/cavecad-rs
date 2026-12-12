@@ -72,14 +72,15 @@ function noteDate(iso: string, locale?: string): string {
   return new Date(t).toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 }
 
-/** What the `note-by` slot shows for a note: who recorded it. Empty in this plan: the trips plan (Part E) makes it the
- *  caver in `NoteBy` (the person using the phone, changeable). Every place that names who recorded a note calls this. */
-export function noteBy(_n: { id: string; trip: string | null }): string {
-  return '';
+/** What the `note-by` slot shows for a note: who recorded it (`NoteBy`: the person using the phone when it was recorded,
+ *  changeable; crates/cave-team), `by Dana Lee`, or '' when not known. Every place that names who recorded a note calls
+ *  this. */
+export function noteBy(n: { by_name?: string }): string {
+  return n.by_name ? `by ${n.by_name}` : '';
 }
 
 /** The meta line under a note's title: `0:41 · Dec 13`, then the `note-by` slot when it has something. */
-export function noteMeta(n: { id: string; trip: string | null; seconds: number | null; recorded_at: string }, locale?: string): string {
+export function noteMeta(n: { id: string; trip: string | null; by_name?: string; seconds: number | null; recorded_at: string }, locale?: string): string {
   return [clock(n.seconds), noteDate(n.recorded_at, locale), noteBy(n)].filter(Boolean).join(' · ');
 }
 

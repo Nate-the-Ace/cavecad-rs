@@ -14,6 +14,7 @@
   import { cave } from '../lib/cave.svelte';
   import { addPhotos, photos, retakePhoto, type RawTrack } from '../lib/photos.svelte';
   import { cameraAim, isFreshShot, setLensFromFov, standingTarget, type OrientationSample } from '../lib/photo-files';
+  import { deviceStorage, rememberedFor } from '../lib/photo-credit';
   import { clipRecorderAvailable, recordClipNative, takeClipNative } from '../lib/desktop';
 
   let { scope, strip = false }: { scope: Scope; strip?: boolean } = $props();
@@ -68,7 +69,9 @@
       message = await retakePhoto(photo, file, scope, aim, raw, depth);
       return;
     }
-    const r = await addPhotos([file], standingTarget(survey, cave.trip), scope, aim, raw, depth);
+    // who took it: the trip's photographer; of several, the one picked last here for this trip (crates/cave-team)
+    const by = cave.trip ? engine.tripPhotographer(cave.trip, rememberedFor(deviceStorage(), cave.trip)) : '';
+    const r = await addPhotos([file], { ...standingTarget(survey, cave.trip), by }, scope, aim, raw, depth);
     message = r.message;
     if (r.ids[0]) sheet = r.ids[0]; // saved already: the sheet only adds a caption or changes the station
     else if (message) setTimeout(() => (message = ''), 6000);

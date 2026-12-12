@@ -2,7 +2,7 @@
 // expose, classified into groups so a selection can show what it shares. A property that two kinds both have (the Note,
 // for instance) is ONE property here, which is what lets stations, legs and symbols be changed together.
 import { engine, SCAN_LOOK_DEFAULT, type ScanLook, type ShotDetail, type ShotEdit, type StationDetail, type PhotoInfo, type VoiceNoteInfo, type MeasureInfo, type CaverRow } from './engine';
-import { caverNameProp } from './caver-props';
+import { caverNameProp, noteByProp, photoByProp } from './caver-props';
 import { photoStationProp } from './photo-props';
 import { voiceStationProp, voiceTextProp } from './voice-props';
 import { voice } from './voice.svelte';
@@ -36,6 +36,14 @@ const station = (s: Subject): StationDetail => s.data as StationDetail;
 const shot = (s: Subject): ShotDetail => s.data as ShotDetail;
 const drawn = (s: Subject): DrawnInfo => s.data as DrawnInfo;
 const caverOf = (s: Subject): CaverRow => s.data as CaverRow;
+/** The cave's cavers as choices ([id, name]), for a photo's By. */
+const caverChoices = (): [string, string][] => {
+  try {
+    return engine.caverList().flatMap((c) => (c.id ? [[c.id, c.name] as [string, string]] : []));
+  } catch {
+    return [];
+  }
+};
 const photoOf = (s: Subject): PhotoInfo => s.data as PhotoInfo;
 const voiceOf = (s: Subject): VoiceNoteInfo => s.data as VoiceNoteInfo;
 /** The cave's stations as choices ([id, label]), for a photo's Station. */
@@ -292,8 +300,10 @@ export const PROPERTIES: Prop[] = [
   ...DRAWN_PROPERTIES,
   ...SCAN_PROPERTIES,
   photoStationProp(engine, (s) => ({ station: photoOf(s).station }), stationChoices),
+  photoByProp(engine, (s) => ({ by: photoOf(s).by }), caverChoices),
   voiceStationProp(engine, (s) => ({ station: voiceOf(s).station, text: voiceOf(s).text }), stationChoices),
   caverNameProp(engine, (s) => ({ name: caverOf(s).name })),
+  noteByProp(engine, (s) => ({ by: voiceOf(s).by }), caverChoices),
   voiceTextProp(engine, (s) => ({ station: voiceOf(s).station, text: voiceOf(s).text }), () => voice.speech),
   // Note: every kind of object has one (see `note-prop.ts`), so any selection shares at least this
   noteProp(

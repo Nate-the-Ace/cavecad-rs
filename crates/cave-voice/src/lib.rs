@@ -309,6 +309,10 @@ pub struct NoteInfo {
     pub seconds: Option<f64>,
     /// The trip it was recorded on, or `None`.
     pub trip: Option<String>,
+    /// Who recorded it (`NoteBy`, as the caver it stands for now: crates/cave-team `note_by`), or `None`.
+    pub by: Option<String>,
+    /// Their name, or empty.
+    pub by_name: String,
     /// When it was recorded (display only).
     pub recorded_at: String,
     /// SHA-256 of the recording when it was added.
@@ -395,6 +399,7 @@ impl<'a> Resolver<'a> {
                 .unwrap_or_default(),
             None => e.text(Field::NoteStationLabel),
         };
+        let by = cave_team::note_by(self.doc, note);
         Some(NoteInfo {
             id: note.to_string(),
             path: e.text(Field::NotePath),
@@ -405,6 +410,11 @@ impl<'a> Resolver<'a> {
             text: e.text(Field::NoteText),
             seconds: e.number(Field::NoteSeconds),
             trip: e.reference(Field::NoteTrip).map(|t| t.to_string()),
+            by: by.map(|c| c.to_string()),
+            by_name: by
+                .and_then(|c| self.doc.entity(c))
+                .map(|c| c.text(Field::CaverName))
+                .unwrap_or_default(),
             recorded_at: e.text(Field::NoteRecordedAt),
             sha: e.text(Field::NoteSha),
             size: e.number(Field::NoteSize).unwrap_or(0.0) as u64,
@@ -443,6 +453,34 @@ impl<'a> Resolver<'a> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_note_names_who_recorded_it() {
+        use cave_doc::{Action, ActorId, Document, Field, Kind, Value};
+        let mut doc = Document::new(ActorId(1));
+        let note = cave_id::Id::from_name("test-note-by");
+        doc.edit(vec![
+            Action::Create {
+                id: note,
+                kind: Kind::VoiceNote,
+            },
+            Action::Set {
+                id: note,
+                field: Field::NotePath,
+                value: Value::Text("audio/x.m4a".into()),
+            },
+        ])
+        .unwrap();
+        assert_eq!(crate::Resolver::new(&doc).info(note).unwrap().by, None);
+        let a = cave_team::set_note_by_name(&doc, &[note], "Dana Lee").unwrap();
+        doc.edit(a).unwrap();
+        let info = crate::Resolver::new(&doc).info(note).unwrap();
+        let dana = cave_team::caver_id("Dana Lee").unwrap();
+        assert_eq!(
+            (info.by, info.by_name.as_str()),
+            (Some(dana.to_string()), "Dana Lee")
+        );
+    }
+
     use super::*;
     use cave_doc::ActorId;
     use cave_lidar::survey_order;

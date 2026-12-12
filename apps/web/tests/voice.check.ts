@@ -31,7 +31,8 @@ const N = { id: 'n1', trip: 't1', title: '', seconds: 41.3, recorded_at: '2026-1
 ok(noteTitle(N) === 'Voice note' && noteTitle({ ...N, title: ' Bat roost ' }) === 'Bat roost', 'a note with no title reads Voice note');
 ok(noteMeta(N, 'en-US') === '0:41 · Dec 13', `the meta line (got ${noteMeta(N, 'en-US')})`);
 ok(noteMeta({ ...N, seconds: null, recorded_at: '' }, 'en-US') === '', 'what is unknown is left out');
-ok(noteBy(N) === '', 'the note-by slot is empty until the trips plan (Part E) fills it');
+ok(noteBy(N) === '' && noteBy({ by_name: 'Dana Lee' }) === 'by Dana Lee', 'the note-by slot names who recorded it, or nothing');
+ok(noteMeta({ ...N, by_name: 'Dana Lee' }, 'en-US') === '0:41 · Dec 13 · by Dana Lee', 'the meta line ends with who recorded it');
 
 // counts and groups
 const L = [

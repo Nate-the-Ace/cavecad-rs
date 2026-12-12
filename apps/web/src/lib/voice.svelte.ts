@@ -5,6 +5,7 @@
 // device itself where the phone can (`speechAvailableNative`), never anywhere else. A missing or changed recording is a
 // status (the list names the file), never damage. The rules are in voice-files.ts; the microphone is recorder.svelte.ts.
 import { untrack } from 'svelte';
+import { whoIsHere } from './identity';
 import { engine, type Scope, type VoiceNoteInfo } from './engine';
 import { cave, changed } from './cave.svelte';
 import { shelf } from './shelf.svelte';
@@ -237,10 +238,16 @@ async function keepNotes(sounds: Sound[], to: NoteTarget, scope: Scope): Promise
         said.push(kept.message || 'The voice note could not be kept, so it was not added.');
         continue;
       }
-      const r = engine.noteAdd(
-        { id: plan.id, ext, sha, size: s.file.size, station: to.station, label: to.label, trip: to.trip, title: '', text: '', seconds: s.seconds, recorded_at: new Date(s.at).toISOString() },
-        scope,
-      );
+      // the note and who recorded it (the person using this device; changeable) are one undo step (nothing awaited between)
+      const by = whoIsHere();
+      const r = engine.editGroup(() => {
+        const made = engine.noteAdd(
+          { id: plan.id, ext, sha, size: s.file.size, station: to.station, label: to.label, trip: to.trip, title: '', text: '', seconds: s.seconds, recorded_at: new Date(s.at).toISOString() },
+          scope,
+        );
+        if (typeof made !== 'string' && by) engine.noteSetByName([made.id], by, scope);
+        return made;
+      });
       if (typeof r === 'string') {
         said.push(r.replace(/^error: /, '')); // the recording stays kept, unused: never damage
         continue;

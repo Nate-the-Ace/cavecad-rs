@@ -117,14 +117,15 @@ export function photoDate(iso: string, locale?: string, year = true): string {
   return new Date(t).toLocaleDateString(locale, year ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' });
 }
 
-/** What the `photo-by` slot shows for a photo: who took it. Empty in this plan: the trips plan (Part E) makes it the
- *  trip team member tagged photographer (`PhotoBy`), from `p.trip`. Every place that names a photographer calls this. */
-export function photoBy(_p: { id: string; trip: string | null }): string {
-  return '';
+/** What the `photo-by` slot shows for a photo: who took it (`PhotoBy`: the trip member tagged photographer when it was
+ *  taken, or the one picked on the after-shot sheet; crates/cave-team), `by Ana Ruiz`, or '' when not known. Every
+ *  place that names a photographer calls this. */
+export function photoBy(p: { by_name?: string }): string {
+  return p.by_name ? `by ${p.by_name}` : '';
 }
 
 /** The meta line under a caption: `facing 216° · tilt +5° · Dec 13`, then the `photo-by` slot when it has something. */
-export function photoMeta(p: { id: string; trip: string | null; shown_heading: number | null; tilt: number | null; taken_at: string }, locale?: string): string {
+export function photoMeta(p: { id: string; trip: string | null; by_name?: string; shown_heading: number | null; tilt: number | null; taken_at: string }, locale?: string): string {
   return [facingShort(p.shown_heading, p.tilt), photoDate(p.taken_at, locale, false), photoBy(p)].filter(Boolean).join(' · ');
 }
 

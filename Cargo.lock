@@ -317,6 +317,7 @@ dependencies = [
  "cave-id",
  "cave-lidar",
  "cave-survey",
+ "cave-team",
  "serde",
 ]
 
@@ -537,6 +538,7 @@ dependencies = [
  "cave-id",
  "cave-lidar",
  "cave-photo",
+ "cave-team",
  "serde",
 ]
 

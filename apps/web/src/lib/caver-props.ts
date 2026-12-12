@@ -26,3 +26,45 @@ export function caverNameProp<S extends Subject>(io: CaverIO, data: (s: S) => Ca
     },
   };
 }
+
+/** The engine call the photo By write goes through. */
+export interface PhotoByIO {
+  photoSetBy(ids: string[], caver: string): string;
+}
+/** What the By reads from a photo subject. */
+export interface PhotoByData {
+  by: string | null;
+}
+
+/** Who took a photo: a choice of the cave's cavers ('' for not known); several photos can be credited at once. */
+export function photoByProp<S extends Subject>(io: PhotoByIO, data: (s: S) => PhotoByData, cavers: () => [string, string][]): Prop<S> {
+  return {
+    id: 'photo.by',
+    label: 'By',
+    group: 'Photo',
+    control: 'select',
+    options: () => [['', 'Not known'], ...cavers()],
+    applies: (s) => s.type === 'photo',
+    read: (s) => data(s).by ?? '',
+    write: (s, v) => io.photoSetBy([s.id], String(v ?? '')),
+  };
+}
+
+/** The engine call the voice note By write goes through. */
+export interface NoteByIO {
+  noteSetBy(ids: string[], caver: string): string;
+}
+
+/** Who recorded a voice note: a choice of the cave's cavers ('' for not known); several notes can be changed at once. */
+export function noteByProp<S extends Subject>(io: NoteByIO, data: (s: S) => PhotoByData, cavers: () => [string, string][]): Prop<S> {
+  return {
+    id: 'voice.by',
+    label: 'By',
+    group: 'Voice note',
+    control: 'select',
+    options: () => [['', 'Not known'], ...cavers()],
+    applies: (s) => s.type === 'voice',
+    read: (s) => data(s).by ?? '',
+    write: (s, v) => io.noteSetBy([s.id], String(v ?? '')),
+  };
+}

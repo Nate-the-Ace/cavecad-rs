@@ -595,6 +595,10 @@ pub struct PhotoInfo {
     pub declination: Option<f64>,
     /// The trip it was taken on, or `None`.
     pub trip: Option<String>,
+    /// Who took it (`PhotoBy`, as the caver it stands for now: crates/cave-team `photo_by`), or `None`.
+    pub by: Option<String>,
+    /// Their name, or empty.
+    pub by_name: String,
     /// Degrees above (+) or below (-) level.
     pub tilt: Option<f64>,
     /// When it was taken (display only).
@@ -684,6 +688,7 @@ impl<'a> Resolver<'a> {
             .and_then(|t| self.doc.entity(t))
             .and_then(|t| t.number(Field::TripDeclination))
             .or_else(|| station.and_then(|s| declination_at(self.doc, s)));
+        let by = cave_team::photo_by(self.doc, photo);
         Some(PhotoInfo {
             id: photo.to_string(),
             path: e.text(Field::PhotoPath),
@@ -695,6 +700,11 @@ impl<'a> Resolver<'a> {
             shown_heading: display_heading(heading, declination),
             declination,
             trip: e.reference(Field::PhotoTrip).map(|t| t.to_string()),
+            by: by.map(|c| c.to_string()),
+            by_name: by
+                .and_then(|c| self.doc.entity(c))
+                .map(|c| c.text(Field::CaverName))
+                .unwrap_or_default(),
             tilt: e.number(Field::PhotoTilt),
             taken_at: e.text(Field::PhotoTakenAt),
             seconds: e.number(Field::PhotoSeconds),
@@ -731,6 +741,42 @@ impl<'a> Resolver<'a> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_photo_names_who_took_it() {
+        use cave_doc::{Action, ActorId, Document, Field, Kind, Value};
+        let mut doc = Document::new(ActorId(1));
+        let (photo, trip) = (
+            cave_id::Id::from_name("test-photo-by"),
+            cave_id::Id::from_name("test-trip-by"),
+        );
+        doc.edit(vec![
+            Action::Create {
+                id: trip,
+                kind: Kind::Trip,
+            },
+            Action::Create {
+                id: photo,
+                kind: Kind::Photo,
+            },
+            Action::Set {
+                id: photo,
+                field: Field::PhotoPath,
+                value: Value::Text("images/x.jpg".into()),
+            },
+        ])
+        .unwrap();
+        let a = cave_team::add_member(&doc, trip, "Ana Ruiz").unwrap();
+        doc.edit(a).unwrap();
+        let ana = cave_team::caver_id("Ana Ruiz").unwrap();
+        let a = cave_team::set_photo_by(&doc, &[photo], Some(ana)).unwrap();
+        doc.edit(a).unwrap();
+        let info = crate::Resolver::new(&doc).info(photo).unwrap();
+        assert_eq!(
+            (info.by, info.by_name.as_str()),
+            (Some(ana.to_string()), "Ana Ruiz")
+        );
+    }
+
     use super::*;
     use cave_doc::{Action, ActorId, Document, Field, Kind, Value};
     use cave_id::Id;
