@@ -142,6 +142,42 @@ export function planAdd(kept: { path: string; size: number }[], incoming: { path
   return { accept, tooBig, noRoom, reason: said.join(' ') };
 }
 
+/** What a cave keeps in this browser, by kind (bytes), and the room left of its 500 MB. */
+export interface CaveSpace {
+  photos: number;
+  clips: number;
+  notes: number;
+  other: number;
+  total: number;
+  free: number;
+}
+
+/** The cave's space: station photos; clips with their direction tracks; voice notes (`audio/`); everything else (scan pages, LiDAR). */
+export function caveSpace(kept: { path: string; size: number }[]): CaveSpace {
+  const s: CaveSpace = { photos: 0, clips: 0, notes: 0, other: 0, total: 0, free: 0 };
+  for (const k of kept) {
+    const kind = storeKind(k.path);
+    if (kind === 'track' || (kind === 'photo' && /\.(mp4|mov)$/i.test(k.path))) s.clips += k.size;
+    else if (kind === 'photo') s.photos += k.size;
+    else if (k.path.startsWith('audio/')) s.notes += k.size;
+    else s.other += k.size;
+    s.total += k.size;
+  }
+  s.free = Math.max(0, MAX_TOTAL_BYTES - s.total);
+  return s;
+}
+
+/** The space in words: `Photos 92 MB · Clips 230 MB · Notes 18 MB · 160 MB free of 500 MB` (scans named when any). */
+export function spaceText(s: CaveSpace): string {
+  const parts = [`Photos ${MB(s.photos)}`, `Clips ${MB(s.clips)}`, `Notes ${MB(s.notes)}`];
+  if (s.other) parts.push(`Scans ${MB(s.other)}`);
+  parts.push(`${MB(s.free)} free of ${MB(MAX_TOTAL_BYTES)}`);
+  return parts.join(' · ');
+}
+
+/** True when clips take more than half of what the cave keeps here. */
+export const clipsCrowd = (s: CaveSpace): boolean => s.clips > 0 && s.clips > s.total / 2;
+
 /** A storage error in plain words. */
 export function storageMessage(e: unknown): string {
   const name = (e as { name?: string } | null)?.name ?? '';

@@ -5,6 +5,9 @@ import {
   MAX_TOTAL_BYTES,
   MemoryPageStore,
   caveRange,
+  caveSpace,
+  clipsCrowd,
+  spaceText,
   cleanPath,
   mergeAction,
   pageKey,
@@ -92,6 +95,21 @@ ok(scanStoreKey(`images/${PID}.track.json`) === `scans/images/${PID}.track.json`
   ok(c.accept.join() === `images/${PID}.mp4` && c.tooBig.length === 2 && /100 MB for a clip/.test(c.reason), 'a clip may be up to 100 MB; a page or photo still 25 MB');
   const p = planAdd([{ path: `images/${PID}.jpg`, size: 495 * MB }], [{ path: 'p.jpg', size: 10 * MB }]);
   ok(p.noRoom.join() === 'p.jpg' && /scans and photos/.test(p.reason), 'photos count toward the cave’s 500 MB, and the reason says so');
+}
+
+// the cave's space in this browser (Settings > Cave)
+{
+  const s = caveSpace([
+    { path: `images/${PID}.jpg`, size: 92 * MB },
+    { path: `images/${PID}-cdcdcdcd.mov`, size: 229 * MB },
+    { path: `images/${PID}-cdcdcdcd.track.json`, size: 1 * MB },
+    { path: 'audio/n1.m4a', size: 18 * MB },
+  ]);
+  ok(s.photos === 92 * MB && s.clips === 230 * MB && s.notes === 18 * MB && s.other === 0 && s.free === 160 * MB, 'photos, clips (with tracks) and notes apart, and the room left');
+  ok(spaceText(s) === 'Photos 92 MB · Clips 230 MB · Notes 18 MB · 160 MB free of 500 MB', `the space in words (got ${spaceText(s)})`);
+  ok(clipsCrowd(s), 'clips taking most of the room are named');
+  const t = caveSpace([{ path: 'Trip 1/p.jpg', size: 10 * MB }]);
+  ok(spaceText(t) === 'Photos 0 MB · Clips 0 MB · Notes 0 MB · Scans 10 MB · 490 MB free of 500 MB' && !clipsCrowd(t), 'scan pages are counted too');
 }
 
 // the store contract
