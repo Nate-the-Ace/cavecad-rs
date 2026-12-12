@@ -6,6 +6,7 @@
   import { untrack } from 'svelte';
   import { ChevronLeft } from '@lucide/svelte';
   import PhotoSheet from './PhotoSheet.svelte';
+  import ClipOverlay from './ClipOverlay.svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
   import { photos } from '../lib/photos.svelte';
@@ -29,6 +30,7 @@
       return [];
     }
   });
+  let videoEl = $state<HTMLVideoElement | null>(null);
   let editing = $state(false);
   let moving = $state(false);
   let message = $state('');
@@ -80,7 +82,10 @@
       {#if photos.urls[p.id] && photos.status[p.id] !== 'missing' && p.seconds !== null && isClip(p.path)}
         <!-- a clip plays full screen with its sound; swipe on the caption area to move on -->
         <!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording -->
-        {#key p.id}<video src={photos.urls[p.id]} controls autoplay playsinline></video>{/key}
+        <div class="vwrap">
+          {#key p.id}<video bind:this={videoEl} src={photos.urls[p.id]} controls autoplay playsinline></video>{/key}
+          {#if photos.tracks[p.id]}<ClipOverlay video={videoEl} track={photos.tracks[p.id]!} declination={p.declination} />{/if}
+        </div>
       {:else if photos.urls[p.id] && photos.status[p.id] !== 'missing'}
         <img src={photos.urls[p.id]} alt={p.caption || 'Station photo'} draggable="false" />
       {:else}
@@ -113,6 +118,7 @@
   header { display: flex; justify-content: space-between; align-items: center; padding: calc(6px + env(safe-area-inset-top)) 10px 6px; font-size: 13px; }
   header button, footer button { min-height: 40px; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: #fff; font: inherit; cursor: pointer; }
   .pic { flex: 1; min-height: 0; display: grid; place-items: center; }
+  .vwrap { position: relative; display: grid; place-items: center; max-width: 100%; max-height: 100%; }
   .pic img, .pic video { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; }
   .miss { width: 80%; height: 50%; display: grid; place-items: center; border-radius: 8px; background: repeating-linear-gradient(135deg, #2a2a2a 0 6px, #333 6px 12px); color: #aaa; font-size: 12px; }
   .text { padding: 12px; font-size: 12px; line-height: 1.6; }

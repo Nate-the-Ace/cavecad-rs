@@ -9,6 +9,8 @@
   import { ImagePlus, Trash2 } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
   import PhotoView from '../components/PhotoView.svelte';
+  import ClipOverlay from '../components/ClipOverlay.svelte';
+  import { rangeText } from '../lib/clip-track';
   import { cave, changed, clearPick, setPick } from '../lib/cave.svelte';
   import { engine, type PhotoInfo } from '../lib/engine';
   import { phone } from '../lib/phone.svelte';
@@ -43,6 +45,11 @@
   const groups = $derived(groupPhotos(photos.list));
   const picked = $derived(cave.picks.filter((p) => p.kind === 'photo').map((p) => p.id));
   let view = $state<{ ids: string[]; start: string } | null>(null);
+  let bigVideo = $state<HTMLVideoElement | null>(null);
+  $effect(() => {
+    void current?.id;
+    return () => (photos.playing = null); // the sweep ends when another photo (or none) is shown
+  });
   let input: HTMLInputElement;
   let message = $state('');
 
@@ -113,10 +120,11 @@
     {#if wide}
       {#if current}
         <button class="big" class:miss={missing(current)} ondblclick={() => (view = { ids: here.map((p) => p.id), start: current.id })} title="Double-click for the full view">
-          {#if !missing(current) && clipOf(current)}<!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording -->{#key current.id}<video src={photos.urls[current.id]} controls playsinline preload="metadata"></video>{/key}
+          {#if !missing(current) && clipOf(current)}<!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording --><div class="vwrap">{#key current.id}<video bind:this={bigVideo} src={photos.urls[current.id]} controls playsinline preload="metadata"></video>{/key}{#if photos.tracks[current.id]}<ClipOverlay video={bigVideo} track={photos.tracks[current.id]!} declination={current.declination} onaim={(b) => (photos.playing = b === null ? null : { id: current.id, bearing: b })} />{/if}</div>
           {:else if !missing(current)}<img src={photos.urls[current.id]} alt={current.caption || 'Station photo'} />{:else}<span>{`${shortPhotoPath(current.path)} missing`}</span>{/if}
         </button>
         <div class="cap2">{#if current.caption}<b>{current.caption}</b><br />{/if}<span class="meta">{photoMeta(current)}</span></div>
+        {#if clipOf(current) && photos.tracks[current.id]}<p class="meta">{rangeText(photos.tracks[current.id]!, current.declination)}</p>{/if}
         <div class="strip2">
           {#each here as p (p.id)}
             <button class="th" class:on={p.id === current.id} class:miss={missing(p)} aria-label={p.caption || photoFileName(p.path)} onclick={() => show(p.id)}>
@@ -160,6 +168,7 @@
   .miss { background: repeating-linear-gradient(135deg, #e5e7eb 0 6px, #f3f4f6 6px 12px); }
   .tile.miss b { color: var(--muted); text-shadow: none; white-space: normal; }
   .big { width: 100%; height: 220px; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: #1e1a16; cursor: zoom-in; display: grid; place-items: center; color: var(--muted); font-size: 12px; }
+  .vwrap { position: relative; width: 100%; height: 100%; }
   .big img, .big video { width: 100%; height: 100%; object-fit: contain; }
   .cap2 { font-size: 12px; }
   .meta { margin: 0; font-size: 12px; color: var(--muted); }

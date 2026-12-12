@@ -458,13 +458,16 @@
   $effect(() => {
     const list = photos.list;
     const sel = photos.selected;
+    const playing = photos.playing;
     const on = option('showPhotos', true);
     const ready = loaded;
     untrack(() => {
       if (!view || !ready) return;
       view.setPhotoMarks(on ? photoCounts(list) : {});
       const p = list.find((x) => x.id === sel);
-      view.setPhotoAim(on && p?.station && p.shown_heading !== null ? { station: p.station, bearing: p.shown_heading } : null);
+      // a playing clip sweeps the line with its track; otherwise the photo's (or clip's starting) heading
+      const bearing = playing && playing.id === p?.id ? playing.bearing : (p?.shown_heading ?? null);
+      view.setPhotoAim(on && p?.station && bearing !== null ? { station: p.station, bearing } : null);
     });
   });
 
