@@ -4,7 +4,7 @@
     {
       "id": 0,
       "subject": "Task 1: BIG content module with tests",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** `lib/big.ts` holds the page's content and `shownLinks()` hides any link with an empty address.\n\n**Files:**\n- Create: `apps/web/src/lib/big.ts`\n- Create: `apps/web/tests/big.check.ts`\n- Modify: `apps/web/package.json` (scripts: add `test:big`, append `&& npm run test:big` to `test`)\n\n**Acceptance Criteria:**\n- [ ] `npm run test:big` prints `big ok` and exits 0.\n- [ ] `shownLinks()` on a list with one empty `url` returns the others, in order.\n- [ ] Every link in `BIG.links` starts with `https://`.\n- [ ] The first link is the donation link and is the only one with `primary: true`.\n\n**Verify:** `cd apps/web && npm run test:big` \u2192 `big ok`\n\n```json:metadata\n{\"files\": [\"apps/web/package.json\", \"apps/web/src/lib/big.ts\", \"apps/web/tests/big.check.ts\"], \"verifyCommand\": \"`cd apps/web && npm run test:big` \\u2192 `big ok`\", \"acceptanceCriteria\": [\"`npm run test:big` prints `big ok` and exits 0.\", \"`shownLinks()` on a list with one empty `url` returns the others, in order.\", \"Every link in `BIG.links` starts with `https://`.\", \"The first link is the donation link and is the only one with `primary: true`.\"], \"modelTier\": \"standard\"}\n```"
     },
     {
