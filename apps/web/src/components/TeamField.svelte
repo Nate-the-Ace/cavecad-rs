@@ -69,6 +69,12 @@
   function add(name: string) {
     if (name.trim()) done(engine.tripAddMember(trip, name.trim(), scope));
   }
+  /** A suggestion picked: one of this cave's cavers goes on by id (a renamed caver, or two that share a name, are never
+   * mixed up by matching names); a name from another cave or a new one by name. */
+  function pick(r: CaverSuggestion) {
+    if (r.id) done(engine.tripAddCaver(trip, r.id, scope));
+    else add(r.name);
+  }
   const remove = (caver: string) => done(engine.tripRemoveMember(trip, caver, scope));
   function setRole(role: string) {
     if (editingMember) done(engine.tripSetRole(trip, editingMember.caver, role.trim(), scope));
@@ -82,7 +88,8 @@
       active = (active - 1 + rows.length) % rows.length;
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      add(rows[active]?.name ?? typed);
+      if (rows[active]) pick(rows[active]);
+      else add(typed);
     } else if (e.key === 'Backspace' && !typed && team.length) {
       remove(team[team.length - 1].caver);
     } else if (e.key === 'Escape') {
@@ -149,7 +156,7 @@
           class:on={i === active}
           onpointerdown={(e) => {
             e.preventDefault(); // keeps the field focused
-            add(r.name);
+            pick(r);
           }}
         >
           {r.isNew ? `Add “${r.name}” as a new caver` : r.name}{#if r.from}<span class="from">{r.from}</span>{:else if r.trips}<span class="from">{r.trips} {r.trips === 1 ? 'trip' : 'trips'}</span>{/if}

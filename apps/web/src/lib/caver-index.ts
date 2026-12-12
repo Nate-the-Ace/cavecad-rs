@@ -25,6 +25,8 @@ export interface HereCaver {
 /** A suggestion: the name, its key, the other cave it comes from ('' for this cave), this cave's trip count, and whether it is a new name typed. */
 export interface CaverSuggestion {
   name: string;
+  /** This cave's caver id, for a pick from this cave (it is added by id, never by name); absent otherwise. */
+  id?: string;
   key: string;
   from: string;
   trips?: number;
@@ -58,7 +60,7 @@ export function suggestCavers(typed: string, here: readonly HereCaver[], others:
     const key = nameKey(c.name);
     if (!key || seen.has(key) || !matches(c.name, typed)) continue;
     seen.add(key);
-    out.push({ name: c.name.trim(), key, from: '', trips: c.trips });
+    out.push({ name: c.name.trim(), key, from: '', trips: c.trips, ...(c.id ? { id: c.id } : {}) });
   }
   const theirs: { name: string; key: string; from: string; last: string }[] = [];
   for (const cave of others) {

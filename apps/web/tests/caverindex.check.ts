@@ -26,6 +26,8 @@ const all = suggestCavers('', here, others, new Set(), 'here');
 ok(all.map((s) => s.name).join() === 'Ben Ott,Ana Ruiz,Nathan,Dan Ott,Dana Lee', `this cave first by last trip, then other caves (got ${all.map((s) => s.name).join()})`);
 ok(all.find((s) => s.name === 'Dana Lee')?.from === 'Fingerprint Cave', "another cave's caver carries that cave's name");
 ok(all.find((s) => s.name === 'Ben Ott')?.from === '', "this cave's caver carries no cave name");
+ok(all.find((s) => s.name === 'Ben Ott')?.id === 'c2', "this cave's caver is picked by its id (a renamed caver is not matched by name)");
+ok(all.find((s) => s.name === 'Nathan')?.id === undefined && all.find((s) => s.name === 'Dana Lee')?.id === undefined, 'an editor with no caver, and another cave\'s caver, carry no id');
 ok(!all.some((s) => s.name === 'Old Name'), "this cave's own index entry is never read (the cave itself is)");
 const da = suggestCavers('da', here, others, new Set(), 'here');
 ok(da.map((s) => s.name).join() === 'Dan Ott,Dana Lee', `typing matches the start of a name or a word (got ${da.map((s) => s.name).join()})`);

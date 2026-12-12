@@ -73,6 +73,15 @@ pub fn trip_add_member(trip: &str, name: &str, scope: &str) -> String {
     team_edit(scope, |doc| cave_team::add_member(doc, trip, name))
 }
 
+/// Puts one of the cave's cavers on the trip by id (a pick from this cave's own list: no name is matched).
+#[wasm_bindgen]
+pub fn trip_add_caver(trip: &str, caver: &str, scope: &str) -> String {
+    let (Some(trip), Some(caver)) = (id(trip), id(caver)) else {
+        return "error: there is no such trip or caver".into();
+    };
+    team_edit(scope, |doc| cave_team::add_caver(doc, trip, caver))
+}
+
 /// Takes a caver off a trip.
 #[wasm_bindgen]
 pub fn trip_remove_member(trip: &str, caver: &str, scope: &str) -> String {

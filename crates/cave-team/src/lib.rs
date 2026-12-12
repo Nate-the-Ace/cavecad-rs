@@ -224,7 +224,8 @@ pub fn resolve(doc: &Document, caver: Id) -> Id {
 /// show two slips over and over, and only those are flagged: one letter wrong, missing or extra ("Ana Ruis",
 /// "Anna Ruiz"), on names of five letters or more so short names (Al Li, Al Lu) are not paired; and an initial in place
 /// of the first name with the same surname ("A. Ruiz", "N. Schonegg"). Anything further apart is more often two
-/// people. Names with the same key are not "alike": they are already one caver.
+/// people. Names with the same key are not "alike" here: typed, they are one caver; two cavers that came to share one
+/// (a rename onto a name another device had typed) are paired for Merge by [`contributors`].
 pub fn looks_alike(a: &str, b: &str) -> bool {
     let (ka, kb) = (name_key(a), name_key(b));
     if ka == kb || ka.is_empty() || kb.is_empty() {
@@ -270,14 +271,53 @@ fn within_one_edit(a: &str, b: &str) -> bool {
     }
 }
 
-/// The actions that make sure a caver called `name` is in the cave: none when one with that name key is (its name as
-/// first typed is kept), else make it with the name as typed. Returns its id too.
+/// The live caver (not merged away) whose name is now `name`, case and spaces ignored. A renamed caver keeps the id
+/// its first name gave it, so typing its new name must find it here, not hash the name into a second caver. Of several
+/// with that name (two devices named two cavers alike before a sync), the one whose id the name gives, else the
+/// smallest id: the same on every device.
+fn caver_named(doc: &Document, name: &str) -> Option<Id> {
+    let key = name_key(name);
+    if key.is_empty() {
+        return None;
+    }
+    let hashed = caver_id(name);
+    let found: Vec<Id> = doc
+        .ids_of(Kind::Caver)
+        .into_iter()
+        .filter(|id| resolve(doc, *id) == *id)
+        .filter(|id| {
+            doc.entity(*id)
+                .is_some_and(|c| name_key(&c.text(Field::CaverName)) == key)
+        })
+        .collect();
+    match hashed {
+        Some(h) if found.contains(&h) => Some(h),
+        _ => found.into_iter().min(),
+    }
+}
+
+/// The caver a typed `name` stands for, without making one: a live caver called that now ([`caver_named`]), else the
+/// caver the name's own id is (as it stands now, [`resolve`]), else the id a new caver of that name would get.
+fn caver_for_name(doc: &Document, name: &str) -> Option<Id> {
+    if let Some(found) = caver_named(doc, name) {
+        return Some(found);
+    }
+    let id = caver_id(name)?;
+    Some(if caver_of(doc, id).is_ok() {
+        resolve(doc, id)
+    } else {
+        id
+    })
+}
+
+/// The actions that make sure a caver called `name` is in the cave: none when a live caver is called that now (a
+/// renamed caver is found by its new name) or the name's own id is a caver (its name as first typed is kept), else
+/// make it with the name as typed. Returns its id too.
 pub fn ensure_caver(doc: &Document, name: &str) -> Result<(Id, Vec<Action>), TeamError> {
     let name = clean(name);
-    let id = caver_id(&name).ok_or(TeamError::EmptyName)?;
+    let id = caver_for_name(doc, &name).ok_or(TeamError::EmptyName)?;
     if caver_of(doc, id).is_ok() {
-        // a name that was merged into another caver is that caver now
-        return Ok((resolve(doc, id), Vec::new()));
+        return Ok((id, Vec::new()));
     }
     Ok((
         id,
@@ -379,12 +419,7 @@ pub fn team(doc: &Document, trip: Id) -> Vec<Member> {
         return typed
             .into_iter()
             .filter_map(|name| {
-                let caver = caver_id(&name)?;
-                let caver = if caver_of(doc, caver).is_ok() {
-                    resolve(doc, caver)
-                } else {
-                    caver
-                };
+                let caver = caver_for_name(doc, &name)?;
                 Some(Member {
                     id: member_id(trip, caver),
                     caver,
@@ -469,19 +504,38 @@ pub fn import_team(doc: &Document, trip: Id) -> Vec<Action> {
     import_except(doc, trip, None)
 }
 
-/// Puts the caver called `name` on the trip (making the caver when the cave has none of that name). Nothing when they
-/// are on it already.
+/// Puts the caver called `name` on the trip (making the caver when the cave has none of that name; a renamed caver is
+/// found by its new name). Nothing when they are on it already.
 pub fn add_member(doc: &Document, trip: Id, name: &str) -> Result<Vec<Action>, TeamError> {
     trip_of(doc, trip)?;
+    let (caver, made) = ensure_caver(doc, name)?;
+    put_on_trip(doc, trip, caver, made, clean(name))
+}
+
+/// Puts the cave's caver `caver` on the trip, by id (a pick from this cave's own cavers: no name is matched, so two
+/// cavers that share a name are never mixed up). Nothing when they are on it already.
+pub fn add_caver(doc: &Document, trip: Id, caver: Id) -> Result<Vec<Action>, TeamError> {
+    trip_of(doc, trip)?;
+    caver_of(doc, caver)?;
+    let caver = resolve(doc, caver);
+    put_on_trip(doc, trip, caver, Vec::new(), String::new())
+}
+
+fn put_on_trip(
+    doc: &Document,
+    trip: Id,
+    caver: Id,
+    made: Vec<Action>,
+    typed: String,
+) -> Result<Vec<Action>, TeamError> {
     let before = team(doc, trip);
     let mut actions = import_team(doc, trip);
-    let (caver, made) = ensure_caver(doc, name)?;
     if before.iter().any(|m| m.caver == caver) {
         return Ok(actions);
     }
     let shown = caver_of(doc, caver)
         .map(|c| c.text(Field::CaverName))
-        .unwrap_or_else(|_| clean(name));
+        .unwrap_or(typed);
     actions.extend(made);
     actions.extend(member_actions(trip, caver));
     let mut names: Vec<String> = before.into_iter().map(|m| m.name).collect();
@@ -654,7 +708,8 @@ pub fn merge(doc: &Document, from: Id, into: Id) -> Result<Vec<Action>, TeamErro
 /// their trip count, first and last trip dates and roles, then each of `editors` (the names in the file's people table)
 /// marked `edited`: on the caver of that name, or a row of its own. Every editor is listed, default device names
 /// ("Laptop", "Phone") included (Nathan, 2026-12-11). By name; a caver whose name looks like a slip of another's
-/// ([`looks_alike`]) and who has fewer trips gets `like`. Derived each time; nothing is stored.
+/// ([`looks_alike`]), or is the same name on a caver with another id (a rename onto a name another device had typed),
+/// and who has fewer trips gets `like`. Derived each time; nothing is stored.
 pub fn contributors(doc: &Document, editors: &[String]) -> Vec<Contributor> {
     // per caver: the trips (each once), first and last dates, roles
     type Tally = (BTreeSet<Id>, String, String, BTreeSet<String>);
@@ -745,7 +800,8 @@ pub fn contributors(doc: &Document, editors: &[String]) -> Vec<Contributor> {
                 .filter(|&j| {
                     j != i
                         && out[j].id.is_some()
-                        && looks_alike(&out[i].name, &out[j].name)
+                        && (looks_alike(&out[i].name, &out[j].name)
+                            || name_key(&out[i].name) == name_key(&out[j].name))
                         && rank(&out[j]) > rank(&out[i])
                 })
                 .max_by_key(|&j| rank(&out[j]))
@@ -1052,6 +1108,64 @@ mod tests {
 
     fn names(d: &Document, t: Id) -> Vec<String> {
         team(d, t).into_iter().map(|m| m.name).collect()
+    }
+
+    #[test]
+    fn a_renamed_caver_is_found_by_its_new_name() {
+        let (mut d, t) = cave();
+        let t2 = Id::from_name("test-trip-2");
+        create(&mut d, t2, Kind::Trip);
+        run(&mut d, |d| add_member(d, t, "Ana Ruiz"));
+        let ana = caver_id("Ana Ruiz").unwrap();
+        run(&mut d, |d| rename(d, ana, "Ana Smith"));
+        run(&mut d, |d| add_member(d, t2, "ana  smith"));
+        assert_eq!(
+            d.ids_of(Kind::Caver),
+            [ana],
+            "no second caver for the new name"
+        );
+        assert_eq!(team(&d, t2)[0].caver, ana);
+        // a written name on an imported trip finds her by her new name too
+        let t3 = Id::from_name("test-trip-3");
+        create(&mut d, t3, Kind::Trip);
+        set(&mut d, t3, Field::TripTeam, Value::Text("Ana Smith".into()));
+        assert_eq!(team(&d, t3)[0].caver, ana);
+        run(&mut d, |d| Ok(import_team(d, t3)));
+        assert_eq!(d.ids_of(Kind::Caver), [ana]);
+        // a pick from this cave goes by id
+        let t4 = Id::from_name("test-trip-4");
+        create(&mut d, t4, Kind::Trip);
+        run(&mut d, |d| add_caver(d, t4, ana));
+        assert_eq!(team(&d, t4)[0].caver, ana);
+        assert_eq!(
+            add_caver(&d, t4, Id::from_name("nobody")),
+            Err(TeamError::NoSuchCaver)
+        );
+    }
+
+    #[test]
+    fn two_cavers_that_come_to_share_a_name_are_offered_merge() {
+        // Ben Ott was typed on one device; on another, "Benny O" was renamed to "Ben Ott": after the sync two cavers
+        // (two ids) share one name key
+        let (mut d, t) = cave();
+        run(&mut d, |d| add_member(d, t, "Ben Ott"));
+        run(&mut d, |d| add_member(d, t, "Benny O"));
+        let (ben, b) = (caver_id("Ben Ott").unwrap(), caver_id("Benny O").unwrap());
+        assert!(contributors(&d, &[]).iter().all(|r| r.like.is_none()));
+        run(&mut d, |d| rename(d, b, "Ben Ott"));
+        let rows = contributors(&d, &[]);
+        assert_eq!(rows.len(), 2);
+        assert!(
+            rows.iter().any(|r| r.like.is_some()),
+            "one of the pair is offered Merge into the other"
+        );
+        // typing the name now lands on the one whose id the name gives
+        let (found, made) = ensure_caver(&d, "ben ott").unwrap();
+        assert_eq!((found, made.len()), (ben, 0));
+        let loser = rows.iter().find(|r| r.like.is_some()).unwrap();
+        let (from, into) = (loser.id.unwrap(), loser.like.unwrap());
+        run(&mut d, |d| merge(d, from, into));
+        assert!(contributors(&d, &[]).iter().all(|r| r.like.is_none()));
     }
 
     #[test]
