@@ -11,7 +11,7 @@
     {
       "id": 1,
       "subject": "Task 2: cave-depth: the .depth format, lookup and measure...",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         0
       ],

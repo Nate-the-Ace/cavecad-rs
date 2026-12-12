@@ -101,6 +101,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "cave-depth"
+version = "0.2.0"
+dependencies = [
+ "cave-capture",
+ "miniz_oxide",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cave-doc"
 version = "0.2.0"
 dependencies = [
