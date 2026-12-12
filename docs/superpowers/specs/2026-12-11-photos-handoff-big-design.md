@@ -1,4 +1,4 @@
-# Station photos, phone-desktop handoff, and the BIG page
+# Station photos, phone-desktop sync, trips and cavers, and the BIG page
 
 Date: 2026-12-11. Status: design approved by Nathan in chat, spec awaiting his review.
 
@@ -11,9 +11,17 @@ the Bloomington Indiana Grotto (BIG), which supports CaveCAD's development.
 
 ## Product decisions (Nathan, 2026-12-11)
 
-- **Handoff first, Wi-Fi sync later.** Step one is a file handoff that works anywhere. Same-Wi-Fi sync with a QR pairing
+- **Sync by file first, Wi-Fi sync later.** Step one is a sync file that works anywhere. Same-Wi-Fi sync with a QR pairing
   comes after, in its own spec, on the same merge.
-- **Two-way.** Phone and desktop both send and both bring in. Either side merges the other's copy.
+- **Two-way.** Phone and desktop both send and both bring in. Either side merges the other's work in.
+- **It is sync, never a copy.** Labels: Sync to desktop / Sync from desktop (phone), Sync to phone / Sync from phone
+  (desktop). Bringing a sync file in never makes a second cave.
+- **Several teams, one cave.** Several phones may sync into one cave in one session (different teams); the result is
+  the same whatever order they arrive in.
+- **Trips and teams can be set up on the phone or the desktop**, with a station prefix per trip so teams never hand out
+  the same station names.
+- **The cave keeps a list of the cavers who worked on it.** Typing a team member suggests known names: this cave's
+  cavers first, then cavers from the other caves on this device.
 - **The whole cave travels.** One handoff carries the cave file and every file beside it (scans, photos, LiDAR shots).
 - **Photos tie to the current station** (where the surveyor stands) and can be moved to another station later.
 - **A photo keeps a caption and the camera's direction** (heading and tilt), when the phone can measure them.
@@ -27,9 +35,10 @@ the Bloomington Indiana Grotto (BIG), which supports CaveCAD's development.
 ## Order of work
 
 1. Part A, station photos (the handoff then carries them from the start).
-2. Part B, handoff.
-3. Part D, BIG page and Replay tutorial move (small and independent; may go first if wanted out early).
-4. Part C, Wi-Fi QR sync: a later spec.
+2. Part B, sync by file.
+3. Part E, trips, teams and cavers (builds on B: teams sync through it).
+4. Part D, BIG page and Replay tutorial move (small and independent; may go first if wanted out early).
+5. Part C, Wi-Fi QR sync: a later spec.
 
 ## Part A: Station photos
 
@@ -109,12 +118,17 @@ Photos panel > Add photos: pick files, attached to the selected station. Drag an
 `cannotAdd()` in `lib/cave-pages.svelte.ts` already lets local caves keep files. Photos follow the same rules, including
 the sample-cave case ("Start or open your own cave, then add them").
 
-## Part B: Handoff between phone and desktop
+## Part B: Sync between phone and desktop
 
-### Send cave
+Mockup: `docs/prototypes/handoff-mockup.html`. It is sync, never a copy (Nathan, 2026-12-11): a sync file is merged
+into the one cave it belongs to, files already kept are skipped, and no second cave is made. User-facing text never
+calls it a copy.
 
-- Phone: Settings > Cave > **Send cave**. Desktop and web: the project files menu (`components/ProjectFiles.svelte`, beside Project export) > **Send cave**.
-- Builds one zip: the `.cavecad` file, every package file this device holds for the cave (`scans/`, `images/`,
+### Sync to desktop / Sync to phone (send)
+
+- Phone: Settings > Cave > **Sync to desktop**. Desktop and web: **Sync to phone…**, a button of its own in the Home
+  tab's File group (`components/Ribbon.svelte`), beside **Sync from phone…**. Export > Whole project is unchanged.
+- Builds one sync file (a zip): the `.cavecad` file, every package file this device holds for the cave (`scans/`, `images/`,
   `lidar/`, ...), and `handoff.json`:
 
   ```json
@@ -122,26 +136,31 @@ the sample-cave case ("Start or open your own cave, then add them").
     "files": [ { "path": "images/….jpg", "size": 1234567, "sha256": "…" } ] }
   ```
 
-- It reuses the Project export zip code (`lib/files.ts`) without the DXF. File name: `<Cave name> (from <device>).zip`.
+- It reuses the Project export zip code (`lib/files.ts`) without the DXF. File name: `<Cave name> sync (from <device>).zip`.
 - Phone: handed to the share sheet (`lib/deliver-file.ts`: AirDrop, Files, Mail, USB). Desktop: a Save dialog.
 - A cave that has never been written to a file (no `cave_id`) is written first, so it has one.
 
-### Bring in a copy
+### Sync from desktop / Sync from phone (bring in)
 
-- Phone: Settings > Cave > **Bring in a copy**. Desktop and web: the same project files menu > **Bring in a copy**, and dropping
-  the zip onto the window.
+- Phone: Settings > Cave > **Sync from desktop** (the phone's file picker). Desktop and web: **Sync from phone…** in the
+  Home tab's File group, and dropping the sync file onto the window.
 - The zip is read; the `.cavecad` inside is opened (`container::unpack` mends a damaged one as it reads).
-- **Its `cave_id` matches a cave on the shelf:** that cave opens and the copy is merged (`merge_image` /
+- **Its `cave_id` matches a cave on the shelf:** that cave opens and the sync file's ops are merged (`merge_image` /
   `filelog::merge`): every op either side has is kept, ops commute, nothing is lost. Then each listed file is checked
   against this device's store: missing ones are added; the same path with the same hash is skipped; the same path with
   a different hash keeps both, the incoming one renamed `name (from <device>).ext`, and the photo or scan entries that
   pointed at it are left alone (the person chooses which to use).
 - **No cave on the shelf has that id:** it becomes a new cave on the shelf, with its files.
-- **The zip has no `handoff.json`** (an ordinary Project export, or an old copy): treated the same, using the
+- **The zip has no `handoff.json`** (an ordinary Project export): treated the same, using the
   `.cavecad`'s own `cave_id`; files are added by path.
-- Afterwards one line says what came in: "42 new changes and 3 photos from Nathan's iPhone", or "Already up to date".
+- Afterwards one line says what came in: "Synced: 42 new changes and 3 photos from Nathan's iPhone", or "Already in
+  sync". A cave new to this device: "Added Fingerprint Cave to your caves with 3 photos from Nathan's iPhone".
+- **Desktop app only:** after a sync that went through, it offers once to delete the sync file (Delete / Keep), so the
+  file is not left taking space. The phone's result line ends "You can delete the sync file in Files."
+- Each sync carries the whole package; the receiver skips what it has. Sending only what is new since the last sync
+  is a later step.
 - **Open** (the existing file picker) does the same when it is given a zip whose cave is already on the shelf, so a
-  second copy of the same cave is never made by accident.
+  second cave is never made by accident.
 
 ### Errors
 
@@ -151,6 +170,24 @@ the sample-cave case ("Start or open your own cave, then add them").
   file is skipped and named in the result line. Nothing unproven is written (the repair rule).
 - The store is full (`MAX_TOTAL_BYTES` or the browser's quota): the ops still merge; the files that did not fit are
   named, using `storageMessage`.
+
+### Several teams, one cave
+
+Several phones (different teams) may sync into one desktop cave in one session, and phones may sync with each other.
+
+- **What makes it safe (exists today):** every device edits under its own random editor id (`install` in
+  `crates/cave-wasm/src/lib.rs`), so no two devices stamp an op the same; ops commute, so the order the teams' sync files
+  arrive in does not change the result; undo reverses only this device's own edits (`History`).
+- **Repeats and old files are harmless:** bringing in a sync file already brought in, or an older one from the same
+  team, changes nothing ("Already in sync").
+- **Every team starts from the same cave.** Before the trip, the desktop syncs the cave to each team's phone. A cave a
+  phone started on its own has another cave id and is refused with the different-cave message.
+- **Clashes are shown, not hidden.** After a sync, problems the merge can leave are listed with `cave_doc::validate`
+  (exposed through a `cave-wasm` door): two stations sharing a label (`DuplicateLabel`), or a reference to something
+  another team deleted (`DanglingReference`). The result line adds them ("2 stations share a name: A8") and the
+  Stations table marks them. Part E's station prefix keeps name clashes from happening in the first place.
+- **The device name** in file names and result lines is the person's name from `lib/me.svelte.ts` plus the device kind
+  ("Ana's iPhone"), so two phones of the same model are told apart.
 
 ## Part C: Wi-Fi QR sync (later spec)
 
@@ -189,12 +226,65 @@ Mockup: `docs/prototypes/big-page-mockup.html`.
 - The phone is unchanged: it has no Options tab and never showed Replay tutorial.
 - The tour step that points at the user popup, if any, is updated to the new place (`lib/tour.svelte.ts`).
 
+## Part E: Trips, teams and cavers
+
+### Cavers in the cave file
+
+- A new kind, `Kind::Caver`: one entity per person who worked on the cave. Fields: `CaverName` (Text, as typed, display
+  only) and `CaverNote` (Text, optional). Its id comes from the name with case and spaces ignored
+  (`Id::from_name("caver|" + key)`), the way `Pattern` and `Setting` ids come from their names, so two devices that type
+  "Ana Ruiz" and "ana ruiz" offline make one caver.
+- A new kind, `Kind::TripMember`: one entity per person on a trip. Fields: `MemberTrip` (Ref to the trip), `MemberCaver`
+  (Ref to the caver), `MemberRole` (Text, optional: instruments, book, sketch, point, or free text). Its id comes from
+  trip and caver, so two devices adding Ana to the same trip agree, and Ana added on one phone and Ben on another are
+  both kept. Removing someone from a trip removes that member entity.
+- `TripTeam` (free text) stays, unchanged in meaning: survey imports (Compass, Walls, Survex, Therion) fill it as now
+  and also make cavers and members from it (split on commas, semicolons and "and"). Exports write the members' names
+  when a trip has members, otherwise `TripTeam` as it is.
+- Renaming a caver sets `CaverName`; the id does not change. A typo makes a second caver: the Cavers view's **Merge**
+  moves every member of one caver onto the other (new member entities, old ones removed) and removes the merged caver.
+- New fields go in the permanent field-name list; rules (name key, import split, merge) in a small core crate
+  `crates/cave-team` (wasm32-safe), doors in `cave-wasm`.
+
+### The contributors list
+
+A **Cavers** view (desktop: a panel; phone: a view in the Notebook tab, beside Photos) lists everyone who has been on a
+trip in this cave, with their trip count and first and last trip dates, plus everyone who edited the cave (the file's
+people table, `UserRow`) marked "edited". It is derived each time; nothing extra is stored. Caver name and note are
+properties in `lib/property-defs.ts`.
+
+### Typing a team member
+
+- The trip's Team field (phone and desktop) holds names as chips. Typing suggests known cavers:
+  1. this cave's cavers, the ones on recent trips first, skipping those already on this trip;
+  2. then cavers from the other caves on this device, each with its cave's name in grey.
+- Tap or Enter picks one; Enter on a new name makes a new caver in this cave. Picking a name from another cave makes a
+  caver in this cave with the same name (and so the same id, if the other cave was ever synced with this one).
+- The other caves' names come from a small device-wide index (`lib/caver-index.ts`, in IndexedDB), updated whenever a
+  cave is saved on this device; no other cave is opened to read it. Its contents never go into a cave file or a sync
+  file unless picked.
+
+### Trip setup
+
+- A **trip sheet** on the phone (Survey > More > Trip > New trip, and Edit trip) and the desktop (the cave shelf's New
+  trip, and a trip's properties): name, date, team (the field above), starting station, and **station prefix**.
+- With a prefix (say `B`), the next-station suggestion (`suggestNext` in `lib/notebook.ts`) starts at `B1` and counts
+  from there, so teams surveying offline from the same tie-in station never hand out the same names. The prefix is a
+  trip setting (`TripPrefix`, Text). The phone warns when another trip it knows already uses the prefix.
+- A trip can be planned on the desktop before the trip ("Team B, from A7, prefix B") and synced to that team's phone,
+  which then picks it; or a team starts or fixes its trip on the phone in the field.
+
 ## Tests
 
 - **Rust (`cave-photo`, `cave-doc`):** photo ops merged in either order give the same document (convergence); a photo
   follows its station's id, not its label; a waiting photo lands when its labelled station appears and the first
   station in survey order wins a tie; the display heading adds the trip's declination and a missing heading stays
   missing. The new field names are added to the permanent list.
+- **Rust (`cave-team`, `cave-doc`):** caver name key ignores case and spaces; two devices adding the same caver and
+  member offline converge to one of each; different members on two devices are both kept; Merge moves members and is
+  order-independent; the import split makes the expected cavers.
+- **Rust (`cave-wasm`, several devices):** three copies (desktop, Team A, Team B) synced in every order give the same
+  cave; bringing a sync file in twice, or an older one, changes nothing; duplicate labels after a merge are reported.
 - **Rust (`cave-wasm`):** a handoff round trip: copy A and copy B each edited, B merged into A equals A merged into B;
   a copy of another cave is refused (`NOT_THIS_CAVE`).
 - **Web checks:** `local-pages` accepts `images/` paths and keeps refusing unsafe ones; the bring-in file plan (add,

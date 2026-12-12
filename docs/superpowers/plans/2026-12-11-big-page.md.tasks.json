@@ -1,0 +1,44 @@
+{
+  "planPath": "docs/superpowers/plans/2026-12-11-big-page.md",
+  "tasks": [
+    {
+      "id": 0,
+      "subject": "Task 1: BIG content module with tests",
+      "status": "pending",
+      "description": "**Goal:** `lib/big.ts` holds the page's content and `shownLinks()` hides any link with an empty address.\n\n**Files:**\n- Create: `apps/web/src/lib/big.ts`\n- Create: `apps/web/tests/big.check.ts`\n- Modify: `apps/web/package.json` (scripts: add `test:big`, append `&& npm run test:big` to `test`)\n\n**Acceptance Criteria:**\n- [ ] `npm run test:big` prints `big ok` and exits 0.\n- [ ] `shownLinks()` on a list with one empty `url` returns the others, in order.\n- [ ] Every link in `BIG.links` starts with `https://`.\n- [ ] The first link is the donation link and is the only one with `primary: true`.\n\n**Verify:** `cd apps/web && npm run test:big` \u2192 `big ok`\n\n```json:metadata\n{\"files\": [\"apps/web/package.json\", \"apps/web/src/lib/big.ts\", \"apps/web/tests/big.check.ts\"], \"verifyCommand\": \"`cd apps/web && npm run test:big` \\u2192 `big ok`\", \"acceptanceCriteria\": [\"`npm run test:big` prints `big ok` and exits 0.\", \"`shownLinks()` on a list with one empty `url` returns the others, in order.\", \"Every link in `BIG.links` starts with `https://`.\", \"The first link is the donation link and is the only one with `primary: true`.\"], \"modelTier\": \"standard\"}\n```"
+    },
+    {
+      "id": 1,
+      "subject": "Task 2: Bundle the grotto's logo",
+      "status": "pending",
+      "description": "**Goal:** `apps/web/src/assets/big-logo.png` is the grotto's logo, bundled with the app.\n\n**Files:**\n- Create: `apps/web/src/assets/big-logo.png`\n\n**Acceptance Criteria:**\n- [ ] `file apps/web/src/assets/big-logo.png` reports a PNG or JPEG image at least 192 px wide.\n- [ ] The file is under 300 KB.\n\n**Verify:** `file apps/web/src/assets/big-logo.png && du -k apps/web/src/assets/big-logo.png` \u2192 an image, under 300 KB.\n\n```json:metadata\n{\"files\": [\"apps/web/src/assets/big-logo.png\"], \"verifyCommand\": \"`file apps/web/src/assets/big-logo.png && du -k apps/web/src/assets/big-logo.png` \\u2192 an image, under 300 KB.\", \"acceptanceCriteria\": [\"`file apps/web/src/assets/big-logo.png` reports a PNG or JPEG image at least 192 px wide.\", \"The file is under 300 KB.\"], \"modelTier\": \"standard\"}\n```"
+    },
+    {
+      "id": 2,
+      "subject": "Task 3: BIG tab in the user popup",
+      "status": "pending",
+      "description": "**Goal:** The user popup has a BIG tab after Feedback on desktop, web, iPad and phone, drawing the logo at the very top, then title, blurb and the three buttons, with nothing below.\n\n**Files:**\n- Create: `apps/web/src/components/account/BigSection.svelte`\n- Modify: `apps/web/src/components/UserMenu.svelte:30` (tab type), `:34` (`SECTIONS`), `:175-188` (tab body)\n\n**Acceptance Criteria:**\n- [ ] `npx svelte-check` in `apps/web` reports 0 errors.\n- [ ] In `npm run dev` (http://localhost:5173), the popup's tab list reads Account, Options, Feedback, BIG on desktop and Account, Feedback, BIG at phone width (\u2264 600 px).\n- [ ] The BIG tab shows the round logo first, then \"Bloomington Indiana Grotto\", the blurb and three buttons; nothing below the buttons.\n- [ ] In the browser each button opens its address in a new tab; in the desktop app it opens the system browser (`openUrlNative`).\n\n**Verify:** `cd apps/web && npx svelte-check --tsconfig ./tsconfig.json` \u2192 `0 errors`; then the dev-server check above.\n\n```json:metadata\n{\"files\": [\"apps/web\", \"apps/web/src/components/UserMenu.svelte\", \"apps/web/src/components/account/BigSection.svelte\"], \"verifyCommand\": \"`cd apps/web && npx svelte-check --tsconfig ./tsconfig.json` \\u2192 `0 errors`; then the dev-server check above.\", \"acceptanceCriteria\": [\"`npx svelte-check` in `apps/web` reports 0 errors.\", \"In `npm run dev` (http://localhost:5173), the popup's tab list reads Account, Options, Feedback, BIG on desktop and Account, Feedback, BIG at phone width (\\u2264 600 px).\", \"The BIG tab shows the round logo first, then \\\"Bloomington Indiana Grotto\\\", the blurb and three buttons; nothing below the buttons.\", \"In the browser each button opens its address in a new tab; in the desktop app it opens the system browser (`openUrlNative`).\"], \"modelTier\": \"standard\"}\n```",
+      "blockedBy": [
+        0,
+        1
+      ]
+    },
+    {
+      "id": 3,
+      "subject": "Task 4: Replay tutorial moves into Options",
+      "status": "pending",
+      "description": "**Goal:** Replay tutorial is a \"Tutorial\" section at the end of the Options tab (desktop, web, iPad) and no longer a button in the popup's tab list.\n\n**Files:**\n- Create: `apps/web/src/components/DockSettingsTutorial.svelte`\n- Modify: `apps/web/src/lib/settings-default.ts:15-16` (import), `:32-33` (register)\n- Modify: `apps/web/src/components/UserMenu.svelte:37-42` (`replayTutorial` removed), `:127-134` (close event), `:166-168` (tab button removed); drop the now-unused `startTour` and `shelf` imports only if nothing else in the file uses them\n\n**Acceptance Criteria:**\n- [ ] `npm run test:registry` and `npm run test:tour` still pass.\n- [ ] `npx svelte-check` reports 0 errors.\n- [ ] On desktop the popup's tab list has no Replay tutorial; Options ends with a \"Tutorial\" heading and a Replay tutorial button.\n- [ ] Clicking it closes the popup, opens the cave shelf and starts the tutorial at step 1.\n- [ ] At phone width nothing about the tutorial appears in the popup (as before).\n\n**Verify:** `cd apps/web && npm run test:registry && npm run test:tour && npx svelte-check --tsconfig ./tsconfig.json` \u2192 both checks pass, `0 errors`; then the dev-server check.\n\n```json:metadata\n{\"files\": [\"apps/web/src/components/DockSettingsTutorial.svelte\", \"apps/web/src/components/UserMenu.svelte\", \"apps/web/src/lib/settings-default.ts\"], \"verifyCommand\": \"`cd apps/web && npm run test:registry && npm run test:tour && npx svelte-check --tsconfig ./tsconfig.json` \\u2192 both checks pass, `0 errors`; then the dev-server check.\", \"acceptanceCriteria\": [\"`npm run test:registry` and `npm run test:tour` still pass.\", \"`npx svelte-check` reports 0 errors.\", \"On desktop the popup's tab list has no Replay tutorial; Options ends with a \\\"Tutorial\\\" heading and a Replay tutorial button.\", \"Clicking it closes the popup, opens the cave shelf and starts the tutorial at step 1.\", \"At phone width nothing about the tutorial appears in the popup (as before).\"], \"modelTier\": \"standard\"}\n```"
+    },
+    {
+      "id": 4,
+      "subject": "Task 5: Full checks and the apps",
+      "status": "pending",
+      "description": "**Goal:** The branch passes the standing checks and the BIG tab works in the desktop app.\n\n**Files:** none changed (fixes, if any, go in the file the failing check names, in their own commit).\n\n**Acceptance Criteria:**\n- [ ] `cd apps/web && npm test` ends with every check's ok line and exits 0.\n- [ ] `cd apps/web && npx svelte-check --tsconfig ./tsconfig.json` reports 0 errors.\n- [ ] `python3 tools/make_code_index.py --check` passes (no Rust public items changed, so it should be unchanged).\n- [ ] In a desktop debug build, BIG > Donate opens the dues page in the system browser, not in the CaveCAD window.\n\n**Verify:** the three commands above \u2192 all pass; then the desktop check.\n\n```json:metadata\n{\"files\": [], \"verifyCommand\": \"the three commands above \\u2192 all pass; then the desktop check.\", \"acceptanceCriteria\": [\"`cd apps/web && npm test` ends with every check's ok line and exits 0.\", \"`cd apps/web && npx svelte-check --tsconfig ./tsconfig.json` reports 0 errors.\", \"`python3 tools/make_code_index.py --check` passes (no Rust public items changed, so it should be unchanged).\", \"In a desktop debug build, BIG > Donate opens the dues page in the system browser, not in the CaveCAD window.\"], \"modelTier\": \"standard\"}\n```",
+      "blockedBy": [
+        2,
+        3
+      ]
+    }
+  ],
+  "lastUpdated": "2026-12-11"
+}
