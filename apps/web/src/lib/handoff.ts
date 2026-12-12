@@ -6,6 +6,16 @@
 
 import { cleanPath, mergeAction, scanPathOfKey, scanStoreKey, storeKind } from './local-pages.ts';
 
+/**
+ * Which shelf cave a sync file of cave id `caveId` goes into: among the listed caves (a backup kept of a damaged original
+ * never counts) with that id, the one open now, else the newest (`updated`). Null when none has it.
+ */
+export function chooseCaveRecord<R extends { id: string; updated: number; backupOf?: string }>(records: R[], caveIdOf: (r: R) => string, caveId: string, currentId: string): R | null {
+  if (!caveId) return null;
+  const matches = records.filter((r) => !r.backupOf && caveIdOf(r) === caveId);
+  return matches.find((r) => r.id === currentId) ?? matches.sort((a, b) => b.updated - a.updated)[0] ?? null;
+}
+
 /** The manifest version this app writes and reads. */
 export const HANDOFF_VERSION = 1;
 /** The manifest's file name in a sync file, beside the cave file. */
