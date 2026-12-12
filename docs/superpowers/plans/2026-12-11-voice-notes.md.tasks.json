@@ -18,7 +18,7 @@
     {
       "id": 2,
       "subject": "Task 3: cave-voice crate rules with tests",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         0,
         1

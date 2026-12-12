@@ -503,6 +503,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "cave-voice"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-fixture",
+ "cave-folder",
+ "cave-id",
+ "cave-lidar",
+ "cave-photo",
+ "serde",
+]
+
+[[package]]
 name = "cave-walls"
 version = "0.2.0"
 dependencies = [
