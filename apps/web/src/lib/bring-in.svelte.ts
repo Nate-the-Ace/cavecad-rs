@@ -92,12 +92,9 @@ export async function openBringIn(copyId: string, into = ''): Promise<string | n
   }
   refreshPreview();
   const w = bringIn.win;
-  if (w?.preview) {
-    // the suggested ties and the offered prefix, then the preview again with them
-    w.ties = [...w.preview.suggested];
-    w.prefix = w.preview.next_prefix;
-    if (w.ties.length) refreshPreview();
-  }
+  // the offered prefix; the suggested ties are offered in the window (Tie), never made for the person: a same name in
+  // two caves surveyed apart is often not the same place
+  if (w?.preview) w.prefix = w.preview.next_prefix;
   return null;
 }
 
@@ -230,7 +227,7 @@ export async function runBringIn(): Promise<string | null> {
       yourName: w.yours.name,
       stations: c?.stations ?? 0,
       tied: w.ties.length,
-      renamed: labels.length ? [`${prefix}${labels[0]}`, `${prefix}${labels[labels.length - 1]}`] : [],
+      renamed: labels.length ? [labels[0], labels[labels.length - 1]].map((l) => l.replace(/^[A-Za-z]*/, prefix)) : [], // A2 becomes N2
       renamedCount: labels.length,
       trips: c?.trips ?? 0,
       photos: c?.photos ?? 0,
