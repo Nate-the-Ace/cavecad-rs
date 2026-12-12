@@ -95,7 +95,7 @@
     {
       "id": 10,
       "subject": "Task 11: Android: the ARCore depth recorder, with cards",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         3,
         4

@@ -1,4 +1,5 @@
-// The Tauri side of CaveCAD's Android clip recorder. `record` opens ClipRecordActivity (CameraX: 720p, sound, 30 s, the
+// The Tauri side of CaveCAD's Android clip recorder. `record` opens DepthRecordActivity (ARCore depth and the station
+// cards) and, where ARCore depth is missing, ClipRecordActivity (CameraX: 720p, sound, 30 s, the
 // direction samples on the recording's own clock). When CameraX cannot open the camera it falls back to the phone's
 // camera app (ACTION_VIDEO_CAPTURE: high quality, 30 s, 100 MB). That clip has no direction track: the camera app
 // does not say when it started or stopped recording (it hands the clip back only after its own review screen), so a
@@ -12,6 +13,7 @@ import android.provider.MediaStore
 import androidx.activity.result.ActivityResult
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
+import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSArray
@@ -19,6 +21,14 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
 import org.json.JSONObject
+
+/** The stations the cards stand on, from the page ('' when unknown). */
+@InvokeArg
+class RecordArgs {
+    var current: String = ""
+    var forward: String = ""
+    var rear: String = ""
+}
 
 @TauriPlugin
 class ClipCameraPlugin(private val activity: Activity) : Plugin(activity) {
@@ -40,7 +50,19 @@ class ClipCameraPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun record(invoke: Invoke) {
-        startActivityForResult(invoke, Intent(activity, ClipRecordActivity::class.java), "recorded")
+        val a = invoke.parseArgs(RecordArgs::class.java)
+        val i = Intent(activity, DepthRecordActivity::class.java).putExtra("current", a.current).putExtra("forward", a.forward).putExtra("rear", a.rear)
+        startActivityForResult(invoke, i, "recordedWithDepth")
+    }
+
+    @ActivityCallback
+    fun recordedWithDepth(invoke: Invoke, result: ActivityResult) {
+        if (result.resultCode == Activity.RESULT_FIRST_USER) {
+            // no ARCore depth here: the CameraX recorder (and, after it, the camera app)
+            startActivityForResult(invoke, Intent(activity, ClipRecordActivity::class.java), "recorded")
+            return
+        }
+        recorded(invoke, result)
     }
 
     @ActivityCallback
@@ -53,6 +75,7 @@ class ClipCameraPlugin(private val activity: Activity) : Plugin(activity) {
                 out.put("seconds", data?.getDoubleExtra("seconds", 0.0))
                 out.put("ended", data?.getDoubleExtra("ended", 0.0))
                 out.put("samples", samplesOf(data?.getDoubleArrayExtra("samples") ?: DoubleArray(0)))
+                out.put("depth_path", data?.getStringExtra("depth_path") ?: JSONObject.NULL)
                 invoke.resolve(out)
             }
             Activity.RESULT_FIRST_USER -> fallback(invoke) // CameraX could not open the camera

@@ -365,10 +365,11 @@ impl DepthFile {
             270 => (vw - y, x),
             _ => (x, y),
         };
-        (
-            x * h.width as f64 / h.video_width as f64,
-            y * h.height as f64 / h.video_height as f64,
-        )
+        // the clip is the centre of the depth's picture: the same where their shapes agree (iPhone 4:3), the middle band
+        // of a 4:3 depth image for a 16:9 clip (Android: Camera2 crops other outputs from the same sensor picture)
+        let (dw, dh) = (h.width as f64, h.height as f64);
+        let s = (dw / vw).min(dh / vh);
+        (x * s + (dw - vw * s) / 2.0, y * s + (dh - vh * s) / 2.0)
     }
 
     /// The median of the valid readings in the 3×3 around depth pixel (u, v) of `mm`, in metres.
@@ -597,6 +598,41 @@ mod tests {
             Some([0.5, 1.2000000476837158, -0.30000001192092896])
         );
         assert_eq!(f.depth_at(0, 360.0, 480.0).unwrap(), Some(1.5));
+    }
+
+    #[test]
+    fn a_wide_clip_is_the_middle_of_a_four_by_three_depth_picture() {
+        // Android: ARCore's 160x120 depth (4:3) under a 1280x720 clip (16:9), a wall 2 m ahead
+        let h = Header {
+            source: Source::Estimated,
+            width: 160,
+            height: 120,
+            video_width: 1280,
+            video_height: 720,
+            lens: Lens {
+                fx: 100.0,
+                fy: 100.0,
+                cx: 80.0,
+                cy: 60.0,
+            },
+            ..header(Source::Estimated)
+        };
+        let f = read(&write(&h, &[(0.0, vec![2000u16; 160 * 120])]), None).unwrap();
+        let p = f.point_at(0, 640.0, 360.0).unwrap().unwrap();
+        assert!(
+            p[0].abs() < 1e-9 && p[1].abs() < 1e-9,
+            "the centres agree: {p:?}"
+        );
+        let p = f.point_at(0, 1040.0, 360.0).unwrap().unwrap();
+        assert!(
+            (p[0] - 1.0).abs() < 1e-9,
+            "the clip's width is the depth's width: {p:?}"
+        );
+        let p = f.point_at(0, 640.0, 0.0).unwrap().unwrap();
+        assert!(
+            (p[1] + 0.9).abs() < 1e-9,
+            "the clip's top edge is 15 depth rows down: {p:?}"
+        );
     }
 
     #[test]
