@@ -13,6 +13,10 @@ const EXTENSIONS: &[&str] = &[
 
 /// Photos and clips a cave keeps in its `images/` folder: what phone cameras write, HEIC and MOV included.
 const PHOTO_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "heic", "heif", "webp", "mp4", "mov"];
+/// Voice notes a cave keeps in its `audio/` folder: what phones record, and audio files added on the desktop.
+const AUDIO_EXTENSIONS: &[&str] = &[
+    "m4a", "aac", "mp4", "caf", "wav", "ogg", "opus", "webm", "3gp", "amr", "mp3", "flac",
+];
 
 /// Most pages one folder may hold (a guard against pointing at the whole disk).
 pub const MAX_FILES: usize = 20_000;
@@ -39,6 +43,10 @@ fn wanted(name: &str) -> bool {
 
 fn photo_file(name: &str) -> bool {
     has_extension(name, PHOTO_EXTENSIONS)
+}
+
+fn audio_file(name: &str) -> bool {
+    has_extension(name, AUDIO_EXTENSIONS)
 }
 
 /// Every page under `root`, at any depth, in path order. Hidden files and folders (a leading dot) and
@@ -231,6 +239,21 @@ pub fn write_photo(root: &Path, rel: &str, bytes: &[u8]) -> io::Result<String> {
         fs::create_dir(root)?;
     }
     write_checked(root, rel, bytes, photo_file, "photo")
+}
+
+/// One voice note's recording, from a cave's `audio/` folder.
+pub fn read_audio(root: &Path, rel: &str) -> io::Result<Vec<u8>> {
+    read_checked(root, rel, audio_file, "recording")
+}
+
+/// Writes a voice note's recording into a cave's `audio/` folder `root`, never replacing anything (as `write_checked`).
+/// `audio/` is made when the cave folder holding it exists (a cave made before it had one); a cave folder that is not
+/// there is never made.
+pub fn write_audio(root: &Path, rel: &str, bytes: &[u8]) -> io::Result<String> {
+    if !root.exists() && root.parent().is_some_and(Path::is_dir) {
+        fs::create_dir(root)?;
+    }
+    write_checked(root, rel, bytes, audio_file, "recording")
 }
 
 #[cfg(test)]
@@ -456,5 +479,42 @@ mod tests {
         assert_eq!(fs::read(away.join("p.png")).unwrap(), b"theirs");
         let _ = fs::remove_dir_all(root);
         let _ = fs::remove_dir_all(away);
+    }
+
+    #[test]
+    fn writes_and_reads_a_voice_note_in_audio() {
+        let cave = tree("voice");
+        let audio = cave.join("audio");
+        let name = "01J9Z8Q4V6W2X3Y4Z5A6B7C83K.m4a";
+        assert_eq!(write_audio(&audio, name, b"m4a").unwrap(), name);
+        assert_eq!(read_audio(&audio, name).unwrap(), b"m4a");
+        assert_eq!(
+            write_audio(&audio, name, b"m4a").unwrap(),
+            name,
+            "the same bytes: left as they are"
+        );
+        assert_ne!(
+            write_audio(&audio, name, b"other").unwrap(),
+            name,
+            "a different file never replaces it"
+        );
+        assert!(
+            write_audio(&audio, "notes.txt", b"x").is_err(),
+            "not a recording"
+        );
+        assert!(
+            write_audio(&audio, "../out.m4a", b"x").is_err(),
+            "outside the folder"
+        );
+        assert!(
+            write_audio(&cave.join("gone/audio"), "a.m4a", b"x").is_err(),
+            "a cave folder that is not there is never made"
+        );
+        assert!(!cave.join("gone").exists());
+        assert!(
+            read(&audio, name).is_err(),
+            "a recording is not a scan page"
+        );
+        let _ = fs::remove_dir_all(cave);
     }
 }

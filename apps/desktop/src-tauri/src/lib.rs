@@ -133,6 +133,23 @@ async fn read_photo(root: String, rel: String) -> Result<Response, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Writes a voice note's recording into a cave's `audio/` folder (bytes in the body; `x-root`, the folder, and
+/// `x-rel`, the recording's name in it, in headers). Never replaces anything. Gives back the name it is at.
+#[tauri::command]
+fn write_audio(request: Request) -> Result<String, String> {
+    let root = header(&request, "x-root")?;
+    let rel = header(&request, "x-rel")?;
+    files::write_audio(&PathBuf::from(root), &rel, body(&request)?).map_err(|e| e.to_string())
+}
+
+/// One voice note's recording, straight from a cave's `audio/` folder (never from outside it).
+#[tauri::command]
+async fn read_audio(root: String, rel: String) -> Result<Response, String> {
+    files::read_audio(&PathBuf::from(root), &rel)
+        .map(Response::new)
+        .map_err(|e| e.to_string())
+}
+
 /// Opens Finder or Explorer on the real file, selected (an empty `rel` is the folder itself).
 #[tauri::command]
 fn reveal(root: String, rel: String) -> Result<(), String> {
@@ -357,6 +374,8 @@ pub fn run() {
             write_scan,
             write_photo,
             read_photo,
+            write_audio,
+            read_audio,
             reveal,
             open_url,
             take_links,

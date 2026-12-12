@@ -8,6 +8,7 @@
 import { engine } from './engine';
 import { EXT } from './cavefile';
 import { PHOTO_DIR } from './photo-files';
+import { NOTE_DIR } from './voice-files';
 import {
   documentsFolderNative,
   folderExistsNative,
@@ -161,6 +162,9 @@ export const homeScansPath = (home: Home): string => (home.kind === 'path' ? joi
 
 /** The real path of the cave's `images/` (desktop app: its photos), or '' for a browser folder. */
 export const homeImagesPath = (home: Home): string => (home.kind === 'path' ? join(home.path, PHOTO_DIR) : '');
+
+/** The real path of the cave's `audio/` (desktop app: its voice notes), or '' for a browser folder. */
+export const homeAudioPath = (home: Home): string => (home.kind === 'path' ? join(home.path, NOTE_DIR) : '');
 
 /** Opens the Scans panel on the cave's `scans/`. */
 export async function openScans(home: Home): Promise<boolean> {

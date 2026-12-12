@@ -83,6 +83,12 @@ export const writePhotoNative = (root: string, rel: string, bytes: Uint8Array): 
 /** A photo's bytes, straight from a cave's `images/` folder. */
 export const readPhotoNative = (root: string, rel: string): Promise<ArrayBuffer> => call('read_photo', { root, rel });
 
+/** Writes a voice note's recording into a cave's `audio/` folder (never replacing a different file). Gives back its name there. */
+export const writeAudioNative = (root: string, rel: string, bytes: Uint8Array): Promise<string> => send('write_audio', bytes, { 'x-root': root, 'x-rel': rel });
+
+/** A voice note's recording, straight from a cave's `audio/` folder. */
+export const readAudioNative = (root: string, rel: string): Promise<ArrayBuffer> => call('read_audio', { root, rel });
+
 /** Opens Finder or Explorer on the real file, selected (an empty `rel` is the folder itself). */
 /** Opens an https address in the system browser (the desktop sign-in). */
 export const openUrlNative = (url: string): Promise<void> => call('open_url', { url });
