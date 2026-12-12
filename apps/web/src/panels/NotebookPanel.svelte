@@ -28,6 +28,12 @@
   let { compact = false, lead }: { compact?: boolean; lead?: Snippet } = $props();
   /** The phone's sheet: the rarely used trip fields ('more'), or the note (and name) of the row at that index. */
   let sheet = $state<{ kind: 'more' } | { kind: 'row'; i: number } | null>(null);
+  /** The phone sheet's team field: a name typed and not yet added is added when the sheet closes (never lost). */
+  let moreTeam = $state<{ flush: () => boolean } | null>(null);
+  function closeSheet() {
+    if (sheet?.kind === 'more' && moreTeam && !moreTeam.flush()) return;
+    sheet = null;
+  }
 
   let ready = $state(false);
   let trips = $state<TripChoice[]>([]);
@@ -449,7 +455,7 @@
       <button class="go" onclick={() => add(false)} disabled={!from.trim() || !to.trim()}>Add</button>
       <button onclick={() => add(true)} disabled={!from.trim()} aria-label="Add splay">Splay</button>
     </div>
-    <NotebookSheet open={sheet !== null} title={sheet?.kind === 'more' ? 'This trip' : sheetRow ? `${sheetRow.kind === 'splay' ? 'Splay' : 'Station'} ${sheetRow.label}` : ''} onclose={() => (sheet = null)}>
+    <NotebookSheet open={sheet !== null} title={sheet?.kind === 'more' ? 'This trip' : sheetRow ? `${sheetRow.kind === 'splay' ? 'Splay' : 'Station'} ${sheetRow.label}` : ''} onclose={closeSheet}>
       {#if sheet?.kind === 'more'}
         {#key redraw}
           <label class="fld">Name <input value={page.name} maxlength="200" onchange={(e) => field('name', e.currentTarget.value)} onkeydown={enter} /></label>
@@ -457,7 +463,7 @@
             <label class="fld">Date <input placeholder="YYYY-MM-DD" value={page.date} onchange={(e) => field('date', e.currentTarget.value)} onkeydown={enter} /></label>
             <label class="fld">Declination ° <input inputmode="text" value={page.declination ?? ''} onchange={(e) => declination(e.currentTarget.value)} onkeydown={enter} /></label>
           </div>
-          <div class="fld">Team <TeamField trip={page.trip} /></div>
+          <div class="fld">Team <TeamField bind:this={moreTeam} trip={page.trip} /></div>
           <label class="fld">Instruments <input value={page.instruments} maxlength="200" onchange={(e) => field('instruments', e.currentTarget.value)} onkeydown={enter} /></label>
         {/key}
         {#if page.closures.length}

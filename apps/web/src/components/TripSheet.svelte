@@ -34,6 +34,12 @@
     }
   });
   let prefix = $state('');
+  let teamField = $state<{ flush: () => boolean } | null>(null);
+  /** Closes the sheet, adding a team member typed and not yet added first (kept open if that failed: it says why). */
+  function finish() {
+    if (teamField && !teamField.flush()) return;
+    closeTripSheet();
+  }
   let message = $state('');
   $effect(() => {
     void tripSheet.trip;
@@ -83,12 +89,12 @@
 </script>
 
 {#if page}
-  <div class="veil" role="presentation" onclick={closeTripSheet}></div>
+  <div class="veil" role="presentation" onclick={finish}></div>
   <div class="sheet" class:phone={phone.on} role="dialog" aria-label="Trip">
-    <header><b>Trip</b><button class="done" onclick={closeTripSheet}>Done</button></header>
+    <header><b>Trip</b><button class="done" onclick={finish}>Done</button></header>
     <label class="row"><span class="lab">Name</span><input value={page.name} maxlength="200" onchange={(e) => field('name', e.currentTarget.value)} /></label>
     <label class="row"><span class="lab">Date</span><input type="date" value={page.date} onchange={(e) => field('date', e.currentTarget.value)} /></label>
-    <div class="row"><span class="lab">Team</span><TeamField trip={page.trip} /></div>
+    <div class="row"><span class="lab">Team</span><TeamField bind:this={teamField} trip={page.trip} /></div>
     <label class="row"><span class="lab">Start</span>
       <select value={page.start ?? ''} onchange={(e) => setStart(e.currentTarget.value)} aria-label="Starting station">
         <option value="">Not set</option>

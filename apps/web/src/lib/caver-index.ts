@@ -76,6 +76,26 @@ export function suggestCavers(typed: string, here: readonly HereCaver[], others:
   return out.slice(0, limit);
 }
 
+/**
+ * What Enter (or Done) adds for the typed text when no suggestion was chosen with the arrow keys: this cave's caver
+ * whose name is exactly that (case and spaces ignored; picked by id), else another cave's caver of exactly that name
+ * (its spelling), else the typed text as a new caver. A suggestion that only starts with the text is never taken: Enter
+ * on "Ana" adds Ana, not Ana Ruiz. `null` for nothing typed.
+ */
+export function enterChoice(typed: string, here: readonly HereCaver[], others: readonly IndexedCave[], thisCave: string): CaverSuggestion | null {
+  const name = typed.trim();
+  const key = nameKey(name);
+  if (!key) return null;
+  const mine = here.find((c) => c.id && nameKey(c.name) === key);
+  if (mine) return { name: mine.name.trim(), key, from: '', trips: mine.trips, id: mine.id ?? undefined };
+  for (const cave of others) {
+    if (cave.cave === thisCave) continue;
+    const theirs = cave.cavers.find((c) => nameKey(c.name) === key);
+    if (theirs) return { name: theirs.name.trim(), key, from: cave.caveName };
+  }
+  return { name, key, from: '', isNew: true };
+}
+
 /** What the index keeps for a cave: each name once (the first of a key), none empty. */
 export function indexEntry(cave: string, caveName: string, here: readonly HereCaver[]): IndexedCave {
   const seen = new Set<string>();

@@ -1,5 +1,5 @@
 // The device-wide caver index (lib/caver-index.ts): the ranking that orders team suggestions, and what is kept per cave.
-import { indexEntry, nameKey, suggestCavers, type HereCaver, type IndexedCave } from '../src/lib/caver-index.ts';
+import { enterChoice, indexEntry, nameKey, suggestCavers, type HereCaver, type IndexedCave } from '../src/lib/caver-index.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => {
@@ -34,6 +34,15 @@ ok(da.map((s) => s.name).join() === 'Dan Ott,Dana Lee', `typing matches the star
 const ott = suggestCavers('ott', here, others, new Set(['benott']), 'here');
 ok(ott.map((s) => s.name).join() === 'Dan Ott', 'someone already on this trip is not suggested');
 ok(suggestCavers('', here, others, new Set(), 'here', 2).length === 2, 'the list is cut to the limit');
+
+// Enter with no suggestion chosen by the arrow keys: an exact name, else the typed text (never a longer suggestion)
+ok(enterChoice('ana', here, others, 'here')?.isNew === true && enterChoice('ana', here, others, 'here')?.name === 'ana', 'Enter on "ana" adds ana, not Ana Ruiz');
+ok(enterChoice(' ben  OTT ', here, others, 'here')?.id === 'c2', "an exact name (case and spaces ignored) is this cave's caver, by id");
+const dana = enterChoice('dana lee', here, others, 'here');
+ok(dana?.name === 'Dana Lee' && dana.from === 'Fingerprint Cave' && !dana.id, "an exact name from another cave keeps that cave's spelling");
+ok(enterChoice('Old Name', here, others, 'here')?.isNew === true, "this cave's own index entry is not read for Enter either");
+ok(enterChoice('Nathan', here, others, 'here')?.isNew === true, 'an editor with no caver is added as a new caver by name');
+ok(enterChoice('   ', here, others, 'here') === null, 'nothing typed adds nothing');
 
 const e = indexEntry('k9', 'Stairstep Cave', [
   { id: 'c1', name: 'Ana Ruiz', last: '2026-01-01', trips: 1 },
