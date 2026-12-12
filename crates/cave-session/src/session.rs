@@ -17,7 +17,7 @@ use cave_instrument::legs::{LegAssembler, LegEvent};
 use cave_instrument::{Mark, Reading, Side};
 use cave_notebook::{
     EditError, Measured, Reading as Cell, add_measured_shot, remove_shot, set_readings,
-    set_station_wall, set_station_walls, station_walls, stations_in_use,
+    set_station_wall, set_station_walls, station_named, station_walls, stations_in_use,
 };
 use cave_sweep::{Check, Kind as SweepKind, Standard, splay_vector};
 use serde::Serialize;
@@ -158,6 +158,9 @@ pub struct Snapshot {
     pub instruction: String,
     /// The station the surveyor is physically at (the new one while a backsight is awaited).
     pub standing: String,
+    /// The id of the standing station once it is in the cave (the station the notebook writes to under that label);
+    /// `None` before its first shot. A photo taken there goes to this id, never to another station with the label.
+    pub standing_station: Option<Id>,
     /// Write each thing at once (default, as TopoDroid does) or hold it for an Accept.
     pub auto: bool,
     /// The instrument sends single shots that must be grouped (an X1).
@@ -1157,6 +1160,7 @@ impl Session {
             state: self.state.clone(),
             instruction: next_step(&self.state),
             standing: standing(&self.state),
+            standing_station: station_named(host.doc(), &standing(&self.state)),
             auto: self.auto,
             groups_legs: self.groups_legs,
             held: self.held.iter().map(|h| self.preview(host, h)).collect(),

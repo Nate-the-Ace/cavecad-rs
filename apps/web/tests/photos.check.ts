@@ -1,7 +1,7 @@
 // Station photos without a browser (lib/photo-files.ts): which files are photos, where a photo's picture is kept, the
 // words for heading and tilt, the camera's aim from the orientation sensors, counts and groups for the Map and the panel.
 // Run: npm run test:photos
-import { MAX_CLIP_BYTES, MAX_PHOTO_BYTES, cameraAim, clipLength, clipProblem, clipTranscriptSlot, facingLine, isClip, sizeText, facingShort, groupPhotos, isFreshShot, isPhotoPath, photoBy, photoCounts, photoDate, photoExt, photoFileName, photoMeta, photoProblem, sha256Hex, shortPhotoPath } from '../src/lib/photo-files.ts';
+import { standingTarget, MAX_CLIP_BYTES, MAX_PHOTO_BYTES, cameraAim, clipLength, clipProblem, clipTranscriptSlot, facingLine, isClip, sizeText, facingShort, groupPhotos, isFreshShot, isPhotoPath, photoBy, photoCounts, photoDate, photoExt, photoFileName, photoMeta, photoProblem, sha256Hex, shortPhotoPath } from '../src/lib/photo-files.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => {
@@ -97,6 +97,10 @@ ok(JSON.stringify(lensHalfWidths(lensStore)) === '{"h":32,"v":24}' && JSON.strin
 setLensFromFov(lensStore, 70);
 ok(JSON.stringify(lensHalfWidths(lensStore)) === '{"h":35,"v":28}', `a reported 70° field of view: 35° wide, 28° tall (got ${JSON.stringify(lensHalfWidths(lensStore))})`);
 ok(clipElsewhere(`images/${ID}.mov`) === '', 'the freed-clip hook is empty until the sync plan points it at freedClipLabel');
+
+// The standing station: by id once it exists (a repeated label never sends the photo elsewhere), by label before.
+ok(JSON.stringify(standingTarget({ standing: 'A2', standingStation: ID }, 'T')) === JSON.stringify({ station: ID, label: '', trip: 'T' }), 'a station in the cave: its id, not its label');
+ok(JSON.stringify(standingTarget({ standing: 'A3', standingStation: '' }, '')) === JSON.stringify({ station: '', label: 'A3', trip: '' }), 'no station yet: the label waits for it');
 
 // Adding or retaking a photo never undoes: the picture is kept first, then the entry is made. An undo after an await
 // could take back another edit in the same panel's history (a Bluetooth shot recorded in the notebook meanwhile).

@@ -165,7 +165,8 @@ impl Side {
     }
 }
 
-fn station_named(doc: &Document, name: &str) -> Option<Id> {
+/// The station named `name` (exact label) that the notebook writes shots and walls to: the first such station.
+pub fn station_named(doc: &Document, name: &str) -> Option<Id> {
     doc.ids_of(Kind::Station).into_iter().find(|id| {
         doc.entity(*id)
             .is_some_and(|e| e.text(Field::StationLabel) == name)

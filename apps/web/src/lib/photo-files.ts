@@ -196,6 +196,14 @@ export function groupPhotos<P extends { station: string | null; station_label: s
   return [...groups.values()];
 }
 
+/**
+ * Where a photo taken at the standing station goes: that station's id once it is in the cave (labels can repeat, so a
+ * label alone could land on another station), else its label (it waits for the station, the waiting-label rule).
+ */
+export function standingTarget(s: { standing: string; standingStation: string }, trip: string): { station: string; label: string; trip: string } {
+  return s.standingStation ? { station: s.standingStation, label: '', trip } : { station: '', label: s.standing, trip };
+}
+
 /** SHA-256 of a picture, lower-case hex. */
 export async function sha256Hex(blob: Blob): Promise<string> {
   const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
