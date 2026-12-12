@@ -1,7 +1,7 @@
 // Walls from clips, the pure part: option defaults, views asked for, guides per panel, wall lines made, the result line,
 // and guides as snap things. Run: npm run test:clipwalls
 import { CLIP_WALLS, CLIP_WALLS_OPTIONS, optionsFor } from '../src/lib/commands.ts';
-import { WALL_DEFAULTS, guideThings, guidesFor, madeLine, viewsOf, wallLinesFrom, wallOptions, type WallsFromClips } from '../src/lib/clip-walls.ts';
+import { WALL_DEFAULTS, guideThings, shiftGuides, guidesFor, madeLine, viewsOf, wallLinesFrom, wallOptions, type WallsFromClips } from '../src/lib/clip-walls.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => {
@@ -64,6 +64,11 @@ const frame = { origin: [0, 0, 3] as [number, number, number], u: [1, 0, 0] as [
 const things = guideThings(g.plan, frame);
 ok(things.length === 2 && things.every((t) => t.kind === 'line' && t.geom.type === 'polyline' && t.frame === frame), 'guides snap as polylines in their plane');
 ok(things[1].geom.type === 'polyline' && things[1].geom.closed === true && new Set(things.map((t) => t.id)).size === 2, 'closed kept, ids unique');
+
+// a station drawn unadjusted: its guides move with it
+const moved = shiftGuides(g.profile, [0.5, -0.25]);
+ok(moved[0].points[0][0] === 0.5 && moved[0].points[0][1] === 0.75 && g.profile[0].points[0][0] === 0, 'guides move with their station, the cut ones unchanged');
+ok(shiftGuides(g.profile, [0, 0]) === g.profile, 'no move gives the same guides');
 
 console.log(bad ? 'FAILED' : 'clip walls checks ok');
 process.exit(bad ? 1 : 0);

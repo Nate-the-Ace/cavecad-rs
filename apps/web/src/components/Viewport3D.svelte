@@ -25,7 +25,7 @@
   import { photos } from '../lib/photos.svelte';
   import { lens, shownDirections } from '../lib/photo-directions.svelte';
   import { playingCloud, restingClouds } from '../lib/clip-clouds.svelte';
-  import { clipWalls, clipsAt, currentOptions, openClipWalls, shownGuides } from '../lib/clip-walls.svelte';
+  import { clipsAt, currentOptions, guideSets, openClipWalls } from '../lib/clip-walls.svelte';
   import type { MenuEntry } from '../lib/context-menu.svelte';
   import { snapEase, zoomKeep } from '../lib/depth-view';
   import { snap, clearPick, cycle, escapePick, pickBuiltUp, toggleSnap } from '../lib/snap.svelte';
@@ -491,22 +491,26 @@
       view.setClipClouds(on ? restingClouds(keep).flatMap((c) => { const at = shownAt(c.station, c.origin); return [{ id: c.id, at, points: c.points, colours: c.colours, faint: c.faint }]; }) : []);
     });
   });
-  // Walls from clips: the plan guides at the cut height over the station as the view shows it (the engine cuts them in
-  // the adjusted positions, so they move with the station when the view shows it unadjusted). Derived, never stored.
+  // Walls from clips: the plan guides at the cut height over each station as the view shows it (the engine cuts them in
+  // the adjusted positions, so they move with the station when the view shows it unadjusted). The open station's, and
+  // those kept while the Clip depth points layer is on. Derived, never stored.
   $effect(() => {
     void scene;
-    void cave.version;
-    const station = clipWalls.station;
     const ready = loaded;
-    const g = station && ready ? shownGuides() : null; // reads the options, the clips and the cave: a change redraws
+    const sets = ready ? guideSets() : []; // reads the options, the clips, the layer and the cave: a change redraws
+    const height = currentOptions().height;
     untrack(() => {
       if (!view || !ready) return;
-      const clip = station ? clipsAt(station).find((id) => photos.place[id]?.origin) : undefined;
-      const own = clip ? photos.place[clip]!.origin! : null;
-      if (!g || !own || !g.plan.length) return view.setClipGuides(null);
-      const at = shownAt(station, own);
-      const [dx, dy] = [at[0] - own[0], at[1] - own[1]];
-      view.setClipGuides({ lines: g.plan.map((l) => ({ points: l.points.map(([x, y]) => [x + dx, y + dy] as [number, number]), closed: l.closed })), z: at[2] + currentOptions().height, snap: g.snap });
+      view.setClipGuides(
+        sets.flatMap((g) => {
+          const clip = clipsAt(g.station).find((id) => photos.place[id]?.origin);
+          const own = clip ? photos.place[clip]!.origin! : null;
+          if (!own || !g.plan.length) return [];
+          const at = shownAt(g.station, own);
+          const [dx, dy] = [at[0] - own[0], at[1] - own[1]];
+          return [{ lines: g.plan.map((l) => ({ points: l.points.map(([x, y]) => [x + dx, y + dy] as [number, number]), closed: l.closed })), z: at[2] + height, snap: g.snap }];
+        }),
+      );
     });
   });
   /** "Walls from clips at A4…", where the station has clips with depth (none otherwise). */

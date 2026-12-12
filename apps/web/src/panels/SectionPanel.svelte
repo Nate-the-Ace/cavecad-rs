@@ -41,7 +41,7 @@ import { planFrame } from '../lib/snap-types';
   import { lineItems, offerLineStack, viewItems } from '../lib/context-items';
   import { photos } from '../lib/photos.svelte';
   import { playingCloud, restingClouds } from '../lib/clip-clouds.svelte';
-  import { clipWalls, shownGuides } from '../lib/clip-walls.svelte';
+  import { guideSets } from '../lib/clip-walls.svelte';
   import { drawGuides, guideThings } from '../lib/clip-walls';
   import { cloudOpacity, sectionDots } from '../lib/depth-view';
   import { cave, changed, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, filter, wireFilter, haloFade, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
@@ -116,7 +116,7 @@ import { planFrame } from '../lib/snap-types';
   // Object snap, the same as on the map: markers, tooltip, guides, the one-pick menu (Shift or Ctrl right click).
   const psnap: PaneSnap = new PaneSnap({
     lines: () => (section?.sketches ?? []).map((k) => ({ id: k.id ?? '', kind: k.kind ?? '', points: k.points as number[][], closed: !!k.closed, text: k.text })),
-    extra: () => [...(section ? [{ id: 'station', kind: 'station' as const, frame: planFrame(0), geom: { type: 'point' as const, at: [0, 0, 0] as [number, number, number] }, label: section.label }, ...section.measured.map((p, i) => ({ id: `measured-${i}`, kind: 'node' as const, frame: planFrame(0), geom: { type: 'point' as const, at: [p[0], p[1], 0] as [number, number, number] }, label: '' }))] : []), ...(wallGuides?.snap ? guideThings(wallGuides.section, planFrame(0)) : [])],
+    extra: () => [...(section ? [{ id: 'station', kind: 'station' as const, frame: planFrame(0), geom: { type: 'point' as const, at: [0, 0, 0] as [number, number, number] }, label: section.label }, ...section.measured.map((p, i) => ({ id: `measured-${i}`, kind: 'node' as const, frame: planFrame(0), geom: { type: 'point' as const, at: [p[0], p[1], 0] as [number, number, number] }, label: '' }))] : []), ...guideThings(wallSnap, planFrame(0))],
     tf: () => ({ scale, tx: ox, ty: oy }),
     size: () => ({ w: width, h: height }),
     wants: (): boolean => (!!cave.tool && !isEraseTool(cave.tool)) || (copyOp.on && copyOp.view === 'section') || (pasteOp.on && pasteOp.view === 'section') || editor.dragging || !!cave.arrowOp.op,
@@ -293,8 +293,11 @@ import { planFrame } from '../lib/snap-types';
     void clipDots;
     untrack(schedule);
   });
-  // wall guides from clips while Walls from clips is open (lib/clip-walls.svelte.ts): dashed, snapped to; derived
-  const wallGuides = $derived(clipWalls.station ? shownGuides() : null);
+  // wall guides from clips (lib/clip-walls.svelte.ts): the open station's, and those kept while the clip layer is on;
+  // dashed, snapped to; derived, never stored
+  const wallSets = $derived(guideSets());
+  const wallGuides = $derived(wallSets.flatMap((w) => w.section));
+  const wallSnap = $derived(wallSets.flatMap((w) => (w.snap ? w.section : [])));
   $effect(() => {
     void wallGuides;
     untrack(schedule);
@@ -485,7 +488,7 @@ import { planFrame } from '../lib/snap-types';
     g.lineTo(16 + len * per * scale, height - 44);
     g.stroke();
     g.fillText(`${len} ${unitName(cave.units)}`, 16, height - 50);
-    if (wallGuides) drawGuides(g, wallGuides.section, toScreen);
+    drawGuides(g, wallGuides, toScreen);
     psnap.draw(g);
   }
 

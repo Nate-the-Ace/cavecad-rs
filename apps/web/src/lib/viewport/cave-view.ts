@@ -1522,35 +1522,35 @@ export class CaveView {
   private guideSnap: SnapThing[] = [];
 
   /**
-   * Shows the wall guides from clips: plan polylines (`[east, north]`, as the view draws the survey) at height `z`, or
-   * none. With `snap`, every pick in this view can land on them (nearest, end, middle, ...). Derived: never stored.
+   * Shows the wall guides from clips: for each station, plan polylines (`[east, north]`, as the view draws the survey) at
+   * height `z`. With `snap`, every pick in this view can land on them (nearest, end, middle, ...). Derived: never stored.
    */
-  setClipGuides(g: { lines: { points: [number, number][]; closed: boolean }[]; z: number; snap: boolean } | null) {
+  setClipGuides(sets: { lines: { points: [number, number][]; closed: boolean }[]; z: number; snap: boolean }[]) {
     for (const c of [...this.guideGroup.children]) {
       this.guideGroup.remove(c);
       (c as LineSegments2).geometry.dispose();
       ((c as LineSegments2).material as LineMaterial).dispose();
     }
     this.guideSnap = [];
-    if (g) {
-      const segs: number[] = [];
+    const segs: number[] = [];
+    sets.forEach((g, k) => {
       for (const l of g.lines) {
         const pts = l.closed ? [...l.points, l.points[0]] : l.points;
         for (let i = 1; i < pts.length; i++) segs.push(pts[i - 1][0], pts[i - 1][1], g.z, pts[i][0], pts[i][1], g.z);
       }
-      if (segs.length) {
-        const geo = new LineSegmentsGeometry();
-        geo.setPositions(segs);
-        const mat = new LineMaterial({ color: GUIDE_COLOUR, linewidth: 2, dashed: true, dashSize: 0.3, gapSize: 0.18, depthTest: false, depthWrite: false, transparent: true, opacity: 0.95 });
-        mat.resolution.set(this.width, this.height);
-        const line = new LineSegments2(geo, mat);
-        line.computeLineDistances();
-        line.name = 'guides';
-        line.renderOrder = 6;
-        line.frustumCulled = false;
-        this.guideGroup.add(line);
-      }
-      if (g.snap) this.guideSnap = guideThings(g.lines, planFrame(g.z));
+      if (g.snap) this.guideSnap.push(...guideThings(g.lines, planFrame(g.z), `guide${k}`));
+    });
+    if (segs.length) {
+      const geo = new LineSegmentsGeometry();
+      geo.setPositions(segs);
+      const mat = new LineMaterial({ color: GUIDE_COLOUR, linewidth: 2, dashed: true, dashSize: 0.3, gapSize: 0.18, depthTest: false, depthWrite: false, transparent: true, opacity: 0.95 });
+      mat.resolution.set(this.width, this.height);
+      const line = new LineSegments2(geo, mat);
+      line.computeLineDistances();
+      line.name = 'guides';
+      line.renderOrder = 6;
+      line.frustumCulled = false;
+      this.guideGroup.add(line);
     }
     this.requestRender();
   }
