@@ -20,6 +20,8 @@
   import { ROOM_RING, ROOM_TEXT, UPLOAD_RING, room, tryServerNow } from '../lib/room.svelte';
   import { pages } from '../lib/cave-pages.svelte';
   import { phone } from '../lib/phone.svelte';
+  import { openQuickRef } from '../lib/quick-ref.svelte';
+  import { BookOpenText } from '@lucide/svelte';
 
   // Options: the settings sections flagged for the dock (Display, Symbols), from the same registry as the phone's Settings tab
   registerDefaultSettings();
@@ -158,6 +160,10 @@
         {#each SECTIONS as [id, label]}
           <button role="tab" aria-selected={tab === id} class:on={tab === id} onclick={() => (tab = id)}>{label}</button>
         {/each}
+        {#if phone.on}
+          <hr />
+          <button class="hb" onclick={() => { open = false; openQuickRef(); }}><BookOpenText size={16} /> Handbook</button>
+        {/if}
         {#if isAdmin}
           <hr />
           <button role="tab" aria-selected={tab === 'admin'} class:on={tab === 'admin'} onclick={() => (tab = 'admin')}>Admin</button>
@@ -234,6 +240,7 @@
   .tabs hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; width: 100%; }
   .tabs button { background: none; border: 0; padding: 6px 10px; color: var(--muted); cursor: pointer; border-radius: var(--radius); text-align: left; font: inherit; }
   .tabs button.on { color: var(--text-strong); background: var(--accent-bg); }
+  .tabs .hb { display: inline-flex; align-items: center; gap: 5px; color: var(--text); }
   .content { min-width: 0; }
   @media (max-width: 560px) {
     .body { grid-template-columns: minmax(0, 1fr); }
