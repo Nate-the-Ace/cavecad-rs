@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BIG page mockup</title>
+<style>
+  :root { --bg: #f4f5f7; --panel: #ffffff; --panel-2: #eceef2; --line: #d9dce3; --text: #1b1f27; --text-strong: #0d1017; --muted: #667085; --accent: #2563eb; --accent-bg: #e6eefc; --radius: 6px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .stage { display: flex; gap: 40px; align-items: flex-start; justify-content: center; flex-wrap: wrap; padding: 28px 16px 40px; }
+  .cap { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+
+  .win { width: 520px; max-width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 28px rgb(0 0 0 / .18); }
+  .head { display: flex; align-items: center; gap: 12px; padding: 14px 14px 10px; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: #0e7c66; color: #fff; display: grid; place-items: center; font-weight: 600; font-size: 15px; flex: none; }
+  .name { font-size: 15px; font-weight: 600; color: var(--text-strong); }
+  .body { display: grid; grid-template-columns: 120px minmax(0, 1fr); border-top: 1px solid var(--line); }
+  .tabs { display: flex; flex-direction: column; gap: 2px; padding: 8px 6px; border-right: 1px solid var(--line); }
+  .tabs span { padding: 6px 10px; color: var(--muted); border-radius: var(--radius); }
+  .tabs span.on { color: var(--text-strong); background: var(--accent-bg); }
+
+  .pane { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 16px 16px; text-align: center; }
+  .logo { width: 112px; height: 112px; border-radius: 50%; display: block; }
+  h2 { margin: 2px 0 0; font-size: 16px; color: var(--text-strong); }
+  .blurb { margin: 0; color: var(--muted); font-size: 12px; max-width: 320px; }
+  .links { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 300px; margin-top: 4px; }
+  .btn { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 7px 10px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; text-decoration: none; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .btn svg { width: 13px; height: 13px; flex: none; opacity: .8; }
+  .later { margin-top: 4px; padding: 6px 10px; border: 1px dashed var(--line); border-radius: var(--radius); color: var(--muted); font-size: 11px; }
+  .later b { color: var(--text); font-weight: 600; }
+  .foot { margin: 2px 0 0; color: var(--muted); font-size: 11px; }
+
+  .phone { width: 360px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 28px rgb(0 0 0 / .18); }
+  .phone .body { grid-template-columns: minmax(0, 1fr); }
+  .phone .tabs { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); }
+  .opts { display: flex; flex-direction: column; gap: 14px; padding: 12px 14px 14px; }
+  .optsec h3 { margin: 0 0 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .hint { margin: 0; color: var(--muted); font-size: 12px; }
+  .note { max-width: 940px; margin: 0 auto; padding: 0 16px 32px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div>
+    <p class="cap">Desktop and web: user popup, BIG tab</p>
+    <div class="win">
+      <div class="head"><div class="avatar">N</div><div class="name">Nathan</div></div>
+      <div class="body">
+        <div class="tabs"><span>Account</span><span>Options</span><span>Feedback</span><span class="on">BIG</span></div>
+        <div class="pane" id="big"></div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <p class="cap">Phone: same page, tabs on top</p>
+    <div class="phone">
+      <div class="head"><div class="avatar">N</div><div class="name">Nathan</div></div>
+      <div class="body">
+        <div class="tabs"><span>Account</span><span>Feedback</span><span class="on">BIG</span></div>
+        <div class="pane" id="big-phone"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="stage" style="padding-top:0">
+  <div>
+    <p class="cap">Desktop and web: Options tab, Replay tutorial moved here</p>
+    <div class="win">
+      <div class="head"><div class="avatar">N</div><div class="name">Nathan</div></div>
+      <div class="body">
+        <div class="tabs"><span>Account</span><span class="on">Options</span><span>Feedback</span><span>BIG</span></div>
+        <div class="opts">
+          <div class="optsec"><h3>Display</h3><p class="hint">(existing Display settings, unchanged)</p></div>
+          <div class="optsec"><h3>Symbols</h3><p class="hint">(existing Symbols settings, unchanged)</p></div>
+          <div class="optsec"><h3>Tutorial</h3><span class="btn" style="display:inline-flex">Replay tutorial</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<template id="page">
+  <img class="logo" src="https://www.bloomingtonindianagrotto.com/wp-content/uploads/2026/03/cropped-NSSBIG-Logo-Color-Combined-Lower-Resolution-scaled-2-192x192.jpg" alt="Bloomington Indiana Grotto logo">
+  <h2>Bloomington Indiana Grotto</h2>
+  <p class="blurb">CaveCAD is built in Bloomington with the Bloomington Indiana Grotto (BIG), a chapter of the National Speleological Society. Gifts to the grotto keep CaveCAD in development.</p>
+  <div class="links">
+    <a class="btn primary" href="https://www.bloomingtonindianagrotto.com/pay-dues-one-time-payment/">Donate to the grotto <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3h7v7M10 14 21 3M21 14v7H3V3h7"/></svg></a>
+    <a class="btn" href="https://www.bloomingtonindianagrotto.com/">Grotto website <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3h7v7M10 14 21 3M21 14v7H3V3h7"/></svg></a>
+    <a class="btn" href="https://caves.org/">National Speleological Society <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3h7v7M10 14 21 3M21 14v7H3V3h7"/></svg></a>
+  </div>
+</template>
+<script>
+  const t = document.getElementById('page');
+  for (const id of ['big', 'big-phone']) document.getElementById(id).append(t.content.cloneNode(true));
+</script>
+</body>
+</html>
