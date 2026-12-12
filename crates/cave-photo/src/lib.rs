@@ -521,25 +521,16 @@ impl<'a> Resolver<'a> {
         }
     }
 
-    /// The photos at a station, oldest first.
+    /// The photos at a station, by id (wall-clock time never orders anything: `PhotoTakenAt` is display only).
     pub fn photos_at(&self, station: Id) -> Vec<Id> {
-        let mut v: Vec<(String, Id)> = self
+        let mut v: Vec<Id> = self
             .doc
             .ids_of(Kind::Photo)
             .into_iter()
             .filter(|p| self.station_of(*p) == Some(station))
-            .map(|p| {
-                (
-                    self.doc
-                        .entity(p)
-                        .map(|e| e.text(Field::PhotoTakenAt))
-                        .unwrap_or_default(),
-                    p,
-                )
-            })
             .collect();
         v.sort();
-        v.into_iter().map(|x| x.1).collect()
+        v
     }
 
     /// Photos with no station: waiting for one, or whose station is gone.
@@ -589,7 +580,8 @@ impl<'a> Resolver<'a> {
         })
     }
 
-    /// Every photo of the cave: by station in survey order (oldest first at each), then the ones with no station.
+    /// Every photo of the cave: by station in survey order (by id at each), then the ones with no station. The time a
+    /// photo was taken never orders it (a phone's clock is display metadata).
     pub fn list(&self) -> Vec<PhotoInfo> {
         let seq: HashMap<String, usize> = self
             .order
@@ -609,12 +601,7 @@ impl<'a> Resolver<'a> {
             .into_iter()
             .filter_map(|p| self.info(p))
             .collect();
-        v.sort_by(|a, b| {
-            rank(a)
-                .cmp(&rank(b))
-                .then_with(|| a.taken_at.cmp(&b.taken_at))
-                .then_with(|| a.id.cmp(&b.id))
-        });
+        v.sort_by(|a, b| rank(a).cmp(&rank(b)).then_with(|| a.id.cmp(&b.id)));
         v
     }
 }
@@ -1166,6 +1153,29 @@ mod tests {
             .map(|i| i.id)
             .collect();
         assert_eq!(ids, vec![p3.to_string(), p2.to_string(), p1.to_string()]);
+    }
+
+    #[test]
+    fn the_time_a_photo_was_taken_never_orders_it() {
+        let mut doc = cave();
+        let a1 = station(&doc, "A1");
+        let mut ps = [Id::from_name("t1"), Id::from_name("t2")];
+        ps.sort();
+        // the photo with the smaller id says it was taken later (a phone's clock is wrong, or another device's)
+        for (p, when) in ps
+            .iter()
+            .zip(["2026-12-11T12:00:00Z", "2026-01-01T00:00:00Z"])
+        {
+            let new = NewPhoto {
+                taken_at: when.into(),
+                ..at(Some(a1), "")
+            };
+            go!(doc, add(&doc, *p, &new).unwrap());
+        }
+        let r = Resolver::new(&doc);
+        assert_eq!(r.photos_at(a1), ps.to_vec(), "by id");
+        let ids: Vec<String> = r.list().into_iter().map(|i| i.id).collect();
+        assert_eq!(ids, ps.map(|p| p.to_string()).to_vec(), "by id");
     }
 
     #[test]
