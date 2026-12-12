@@ -59,5 +59,11 @@ ok(downsample(new Float32Array(48000).fill(1), 48000).length === 16000, 'one sec
 ok(downsample(new Float32Array([2, -2]), 16000).join() === '32767,-32767', 'clipped to 16 bits');
 ok(joinPcm([new Int16Array([1, 2]), new Int16Array([3])]).join() === '1,2,3', 'the parts joined in order');
 
+import { VOICE_MARK_DY, onVoiceMark, voiceMarkDx } from '../src/lib/viewport/voice-mark.ts';
+ok(voiceMarkDx(false) === 12 && voiceMarkDx(true) === 40, 'the microphone sits where the camera would, or right of it');
+ok(onVoiceMark(112, 100 + VOICE_MARK_DY, 100, 100, false), 'a click on the microphone mark hits it');
+ok(onVoiceMark(140, 100 + VOICE_MARK_DY, 100, 100, true) && !onVoiceMark(112, 100 + VOICE_MARK_DY, 100, 100, true), 'beside a camera mark, the camera place is not the microphone');
+ok(!onVoiceMark(100, 100, 100, 100, false), 'a click on the station itself is not the mark');
+
 if (bad) process.exit(1);
 console.log('voice ok');
