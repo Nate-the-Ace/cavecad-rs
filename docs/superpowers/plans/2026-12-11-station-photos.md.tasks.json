@@ -151,7 +151,7 @@
     {
       "id": 16,
       "subject": "Task 17: Sharing a clip: \"With direction drawn in?\"",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         15
       ],

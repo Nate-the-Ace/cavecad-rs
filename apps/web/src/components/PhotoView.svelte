@@ -10,7 +10,10 @@
   import { cave, changed } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
   import { photos } from '../lib/photos.svelte';
-  import { facingShort, isClip, photoBy, photoDate, shortPhotoPath } from '../lib/photo-files';
+  import { facingShort, isClip, photoBy, photoDate, photoFileName, shortPhotoPath } from '../lib/photo-files';
+  import { isDesktop } from '../lib/desktop';
+  import { deliverFile } from '../lib/deliver-file';
+  import { burnDirection } from '../lib/clip-burn';
 
   let { ids, start, onclose }: { ids: string[]; start: string; onclose: () => void } = $props();
   let at = $state(Math.max(0, untrack(() => ids.indexOf(start)))); // where it opens; then the swipes move it
@@ -48,6 +51,39 @@
     if (!p) return;
     said(engine.photoRemove([p.id]));
     changed();
+  }
+  let asking = $state(false);
+  let burning = $state('');
+  const clipNow = $derived(!!p && p.seconds !== null && isClip(p.path));
+  /** Shares the clip: as kept, or a copy with its direction drawn in. */
+  async function share(withDirection: boolean) {
+    asking = false;
+    if (!p) return;
+    const url = photos.urls[p.id];
+    if (!url) {
+      message = 'The clip is not on this device.';
+      return;
+    }
+    const clip = await (await fetch(url)).blob();
+    const base = (p.caption || `clip-${p.station_label || 'station'}`).replace(/[^\w .-]+/g, '').trim() || 'clip';
+    if (withDirection && photos.tracks[p.id]) {
+      burning = 'Drawing the direction in… 0%';
+      try {
+        const out = await burnDirection(clip, photos.tracks[p.id]!, p.declination, (k) => (burning = `Drawing the direction in… ${Math.round(k * 100)}%`));
+        await deliverFile(`${base} (direction).${out.ext}`, new Uint8Array(await out.blob.arrayBuffer()), out.blob.type);
+      } catch (e) {
+        message = e instanceof Error ? e.message : String(e);
+      } finally {
+        burning = '';
+      }
+      return;
+    }
+    const ext = photoFileName(p.path).split('.').pop() ?? 'mp4';
+    await deliverFile(`${base}.${ext}`, new Uint8Array(await clip.arrayBuffer()), clip.type || (ext === 'mov' ? 'video/quicktime' : 'video/mp4'));
+  }
+  function askShare() {
+    if (isDesktop() && p && photos.tracks[p.id]) asking = true; // the apps: drawn in, or clean
+    else void share(false); // the plain browser, or no track: the clean clip
   }
   function onKey(e: KeyboardEvent) {
     if (e.key === 'ArrowRight') go(1);
@@ -104,9 +140,19 @@
       </select>
     {/if}
     {#if message}<p class="msg" role="status">{message}</p>{/if}
+    {#if asking}
+      <div class="ask" role="dialog" aria-label="With direction drawn in?">
+        <p>With direction drawn in?</p>
+        <button onclick={() => void share(true)}>With direction</button>
+        <button onclick={() => void share(false)}>Clean clip</button>
+        <button onclick={() => (asking = false)}>Cancel</button>
+      </div>
+    {/if}
+    {#if burning}<p class="msg" role="status">{burning}</p>{/if}
     <footer>
       <button onclick={() => (editing = true)}>Edit</button>
       <button onclick={() => (moving = !moving)}>Move to station</button>
+      {#if clipNow}<button onclick={askShare}>Share</button>{/if}
       <button class="rm" onclick={remove}>Remove</button>
     </footer>
   </div>
@@ -126,6 +172,9 @@
   .dim { color: #aaa; }
   .move { margin: 0 12px; min-height: 40px; font: inherit; }
   .msg { margin: 0 12px; font-size: 12px; color: #ffb4a8; }
+  .ask { margin: 0 12px; padding: 10px; border-radius: 10px; background: #222; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .ask p { margin: 0; width: 100%; }
+  .ask button { min-height: 40px; padding: 0 12px; }
   footer { display: flex; justify-content: space-around; padding: 10px 0 calc(18px + env(safe-area-inset-bottom)); font-size: 13px; }
   footer .rm { color: #ff6b5a; }
 </style>
