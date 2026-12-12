@@ -8,7 +8,8 @@
   // bearings the survey keeps. The page is worked out from the survey every time and every cell is a real,
   // undoable edit of it (this panel has its own Undo and Redo).
   import { tick, untrack, type Snippet } from 'svelte';
-  import { Plus, ScanLine, Trash2 } from '@lucide/svelte';
+  import { Plus, ScanLine, SlidersHorizontal, Trash2 } from '@lucide/svelte';
+  import { openTripSheet } from '../lib/trip-sheet.svelte';
   import { showPanel } from '../lib/workspace.svelte';
   import { openContextMenu } from '../lib/context-menu.svelte';
   import { stationItems } from '../lib/context-items';
@@ -166,6 +167,7 @@
     if (r.startsWith('error')) return void run(r);
     cave.trip = r;
     changed();
+    openTripSheet(r);
   }
 
   /** Deletes the trip on screen with everything it owns, after a confirm that says what goes. One undo step. */
@@ -290,6 +292,7 @@
     </select>
     <button class="icon" title="Start a new trip (a new page)" aria-label="New trip" onclick={newTrip}><Plus size={15} /></button>
     <button class="icon" title={trips.length < 2 ? 'A cave needs at least one trip' : 'Delete this trip, its shots and what is drawn on them (Undo brings it back)'} aria-label="Delete trip" disabled={trips.length < 2 || !page} onclick={deleteTrip}><Trash2 size={15} /></button>
+    <button class="icon" title="Trip settings: name, date, team, starting station and station prefix" aria-label="Trip settings" disabled={!page} onclick={() => page && openTripSheet(page.trip)}><SlidersHorizontal size={15} /></button>
     {#if page}
       <button class="scan" data-tour="notebook-scans" onclick={() => showPanel('scans')} title="Show this trip's scanned pages beside the notes"><ScanLine size={14} /> Scans</button>
       {#key redraw}

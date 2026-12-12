@@ -361,8 +361,23 @@ impl Session {
             .map(|t| t.text(Field::TripPrefix))
             .unwrap_or_default();
         if self.trip == Some(trip) {
+            // the trip sheet changed the start station of a trip with nothing on its page yet: stand there
+            let page = cave_notebook::page(doc, trip);
+            let empty = page.as_ref().is_some_and(|p| {
+                !p.rows
+                    .iter()
+                    .any(|r| r.kind == cave_notebook::RowKind::Station)
+            });
+            let begin = page.map(|p| p.start_label).unwrap_or_default();
+            let moved = empty
+                && self.state.awaiting.is_none()
+                && !begin.is_empty()
+                && begin != self.state.from;
+            if moved {
+                self.state.from = begin;
+            }
             // the trip sheet changed the prefix: the next name follows it from now on
-            if prefix != self.state.prefix {
+            if prefix != self.state.prefix || moved {
                 self.state.prefix = prefix;
                 if self.state.awaiting.is_none() {
                     let mut names = stations_in_use(doc);

@@ -1165,3 +1165,45 @@ fn a_trip_with_a_prefix_names_its_stations_from_it() {
     s.sync_to_trip(&book, trip_b);
     assert_eq!(s.state().to, "C1");
 }
+
+#[test]
+fn a_start_station_set_after_the_trip_was_opened_is_where_an_empty_page_stands() {
+    use cave_doc::{Field, Kind, Value};
+    let mut book = Book::new();
+    let mut s = session(&book, false, false);
+    s.set_mode(&book, Mode::Leg);
+    s.reading(&mut book, r(5.0, 100.0, 2.0));
+    let (trip_b, made) = cave_notebook::new_trip(&book.doc, &mut book.ids, "Team B").unwrap();
+    book.commit(made).unwrap();
+    book.trip = trip_b;
+    let mut s = session(&book, false, false);
+    let a2 = book
+        .doc
+        .ids_of(Kind::Station)
+        .into_iter()
+        .find(|id| {
+            book.doc
+                .entity(*id)
+                .is_some_and(|e| e.text(Field::StationLabel) == "A2")
+        })
+        .unwrap();
+    // the trip sheet, opened on the new trip, sets its start and prefix
+    book.commit(vec![
+        Action::Set {
+            id: trip_b,
+            field: Field::TripStartStation,
+            value: Value::Ref(Some(a2)),
+        },
+        Action::Set {
+            id: trip_b,
+            field: Field::TripPrefix,
+            value: Value::Text("B".into()),
+        },
+    ])
+    .unwrap();
+    s.sync_to_trip(&book, trip_b);
+    assert_eq!(
+        (s.state().from.as_str(), s.state().to.as_str()),
+        ("A2", "B1")
+    );
+}

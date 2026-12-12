@@ -35,6 +35,7 @@
   import { installDiagnostics } from './lib/diagnostics';
   import { listenForHardwareKeys } from './lib/hardware-keys.svelte';
   import CaveShelf from './components/CaveShelf.svelte';
+  import TripSheet from './components/TripSheet.svelte';
   import PhoneShell from './components/PhoneShell.svelte';
   import { phone } from './lib/phone.svelte';
   import UpdateBar from './components/UpdateBar.svelte';
@@ -395,6 +396,7 @@
   <SurfaceData />
   {#if !phone.on}<AliasEditor /><DynamicInput /><GripMenu />{/if}<!-- a keyboard's window and typed aliases: the phone layout has neither -->
   {#if !phone.on}<CaveShelf />{/if}<!-- the phone shows it as its Caves tab -->
+  <TripSheet /><!-- one trip sheet for the phone and the desktop -->
   <MovedPage bind:open={moved} />
   <ContextMenu />
   <SelectionCycle />

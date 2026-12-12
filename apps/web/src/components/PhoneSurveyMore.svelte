@@ -3,8 +3,9 @@
   // to, the X1's laser, starting a sweep (the kind chosen in Settings > Survey), a feature shot, stepping back a station) and the session's shots, the one
   // list here that scrolls. A sheet from the bottom, closed by Done or a tap above it.
   import { untrack } from 'svelte';
-  import { ChevronLeft, Flashlight, FlashlightOff, Radar, ScanLine, Star } from '@lucide/svelte';
-  import { cave } from '../lib/cave.svelte';
+  import { ChevronLeft, Flashlight, FlashlightOff, Pencil, Plus, Radar, ScanLine, Star } from '@lucide/svelte';
+  import { cave, changed } from '../lib/cave.svelte';
+  import { openTripSheet } from '../lib/trip-sheet.svelte';
   import { engine, loadEngine } from '../lib/engine';
   import type { TripChoice } from '../lib/notebook';
   import { angleText } from '../lib/notebook';
@@ -33,6 +34,14 @@
     f();
     onclose();
   };
+  /** A new trip (a new page), picked at once, with its sheet open to name it and set its team and prefix. */
+  function newTrip() {
+    const made = engine.notebookNewTrip(`Trip ${trips.length + 1}`);
+    if (made.startsWith('error')) return;
+    cave.trip = made;
+    changed();
+    openTripSheet(made);
+  }
 </script>
 
 <div class="veil" role="presentation" onclick={onclose}></div>
@@ -43,6 +52,10 @@
       {#each trips as t (t.id)}<option value={t.id}>{t.name || 'Untitled trip'}</option>{/each}
     </select>
   </label>
+  <div class="row">
+    <button onclick={act(newTrip)}><Plus size={18} /> New trip</button>
+    <button onclick={act(() => openTripSheet(cave.trip))} disabled={!cave.trip}><Pencil size={18} /> Edit trip</button>
+  </div>
   {#if survey.canLaser}
     <div class="row">
       <button onclick={() => live.laser(true)}><Flashlight size={18} /> Laser on</button>

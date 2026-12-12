@@ -16,6 +16,7 @@ import { CAPTURE } from './capture-build';
 import { adoptBundled, clearScans } from './scans.svelte';
 import { typeOf } from './desktop';
 import { workLayout } from './workspace.svelte';
+import { openTripSheet } from './trip-sheet.svelte';
 import { noRoomForThisCave, serverAccess } from './room.svelte';
 import { downloadCave } from './room-client';
 import { syncedHash } from './device-key';
@@ -540,10 +541,14 @@ function startTrip(station: string): string | null {
   const trips = engine.notebookTrips();
   const made = engine.notebookNewTrip(`Trip ${trips.length + 1}`);
   if (made.startsWith('error')) return made.replace(/^error: /, '');
+  // the trip starts where it was picked up, kept on the trip so a phone it is synced to starts there too
+  const at = station ? engine.stationRows(cave.adjusted).find((r) => r.station === station)?.id : undefined;
+  if (at) engine.tripSetStart(made, at);
   cave.tripFrom = station; // before the trip is shown, so the Notebook finds it
   cave.trip = made;
   changed();
   workLayout(); // the scans and the notebook side by side, ready to type
+  openTripSheet(made); // its name, date, team and station prefix, before the first shot
   void storeOpenCave();
   return null;
 }
