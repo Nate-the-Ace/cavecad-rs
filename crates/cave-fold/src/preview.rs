@@ -37,8 +37,8 @@ pub struct Counts {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "clash", rename_all = "kebab-case")]
 pub enum Clash {
-    /// Untied stations of theirs whose names this cave uses too: `labels` can take the prefix, `left` cannot (not
-    /// letters then a number) and stay shared.
+    /// Untied stations of theirs whose names this cave uses too: `labels` take the prefix, `left` stay shared (not
+    /// letters then a number, or the new name would be shared too, or no prefix).
     NameClash {
         /// Names that take the prefix, in their survey order.
         labels: Vec<String>,
@@ -163,37 +163,81 @@ pub(crate) fn their_stations(theirs: &Document) -> Vec<Id> {
 /// Stations with their names.
 pub(crate) type Named = Vec<(Id, String)>;
 
+/// A station of theirs, its current name and the name it is given.
+pub(crate) type Renamed = Vec<(Id, String, String)>;
+
 /// Theirs' stations whose current name in `merged` is used by a station of yours that is not the same place (not in
-/// its tie group): those that can take a prefix and those left as is, with their current names.
-pub(crate) fn name_clashes(merged: &Document, theirs: &[Id]) -> (Named, Named) {
+/// its tie group), split into those renamed with `prefix` and those left as is. A rename never makes a new shared
+/// name: a new name is accepted only if no other place uses it, whether a station of yours, another of theirs (as it
+/// will read) or another new name. The renames are decided as a set, so two new names that collide are both refused
+/// and the order stations arrive in never decides a name. An empty prefix ("Keep both names") leaves every clash.
+pub(crate) fn name_clashes(merged: &Document, theirs: &[Id], prefix: &str) -> (Renamed, Named) {
     let ours: HashSet<Id> = theirs.iter().copied().collect();
     let groups = tie_groups(merged);
     let place = |s: Id| *groups.get(&s).unwrap_or(&s);
+    let stations: Vec<(Id, String)> = merged
+        .ids_of(Kind::Station)
+        .into_iter()
+        .map(|s| (s, label_of(merged, s)))
+        .collect();
     let mut yours: BTreeMap<String, BTreeSet<Id>> = BTreeMap::new();
-    for s in merged.ids_of(Kind::Station) {
-        let key = label_key(&label_of(merged, s));
-        if !ours.contains(&s) && !key.is_empty() {
-            yours.entry(key).or_default().insert(place(s));
+    for (s, name) in &stations {
+        let key = label_key(name);
+        if !ours.contains(s) && !key.is_empty() {
+            yours.entry(key).or_default().insert(place(*s));
         }
     }
-    let (mut renamable, mut left) = (Vec::new(), Vec::new());
+    let mut clashing: Vec<(Id, String)> = Vec::new();
     for &s in theirs {
         if live(merged, s, Kind::Station).is_none() {
             continue;
         }
         let name = label_of(merged, s);
-        let clashes = yours
+        if yours
             .get(&label_key(&name))
-            .is_some_and(|places| places.iter().any(|p| *p != place(s)));
-        if clashes {
-            if rename_label(&name, "X").is_some() {
-                renamable.push((s, name));
-            } else {
-                left.push((s, name));
-            }
+            .is_some_and(|places| places.iter().any(|p| *p != place(s)))
+        {
+            clashing.push((s, name));
         }
     }
-    (renamable, left)
+    // the candidates, refused one round at a time until every accepted name is used by its own place only
+    let mut accepted: BTreeMap<Id, String> = clashing
+        .iter()
+        .filter(|_| !prefix.is_empty())
+        .filter_map(|(s, name)| Some((*s, rename_label(name, prefix)?)))
+        .collect();
+    loop {
+        let mut used: BTreeMap<String, BTreeSet<Id>> = BTreeMap::new();
+        for (s, name) in &stations {
+            let name = accepted.get(s).unwrap_or(name);
+            let key = label_key(name);
+            if !key.is_empty() {
+                used.entry(key).or_default().insert(place(*s));
+            }
+        }
+        let refused: Vec<Id> = accepted
+            .iter()
+            .filter(|(s, new)| {
+                used.get(&label_key(new))
+                    .is_some_and(|places| places.iter().any(|p| *p != place(**s)))
+            })
+            .map(|(s, _)| *s)
+            .collect();
+        if refused.is_empty() {
+            break;
+        }
+        for s in refused {
+            accepted.remove(&s);
+        }
+    }
+    let (mut renamed, mut left) = (Vec::new(), Vec::new());
+    for (s, name) in clashing {
+        match accepted.remove(&s) {
+            Some(new) => renamed.push((s, name, new)),
+            None => left.push((s, name)),
+        }
+    }
+    (renamed, left)
 }
 
 /// A photo, clip, voice note or LiDAR shot waiting for a station by name.
@@ -429,19 +473,20 @@ fn counts(theirs: &Document) -> Counts {
 }
 
 /// Everything the window shows for bringing `theirs` into `yours` (yours as it is, before their edits came in) with
-/// the ties made so far.
-pub fn preview(yours: &Document, theirs: &Document, ties: &[Tie]) -> Preview {
+/// the ties made so far and the prefix chosen (`None`: the one offered, `next_prefix`; `Some("")`: keep both names).
+pub fn preview(yours: &Document, theirs: &Document, ties: &[Tie], prefix: Option<&str>) -> Preview {
     let merged = scratch(yours, theirs, Id::from_name("fold|preview"), ties);
     let theirs_order = their_stations(theirs);
     let theirs_set: HashSet<Id> = theirs_order.iter().copied().collect();
 
     let mut clashes = Vec::new();
-    let (renamable, left) = name_clashes(&merged, &theirs_order);
+    let next_prefix = cave_team::next_free_prefix(&merged, Id::from_name("fold|no trip"));
+    let prefix = prefix.map_or(next_prefix.clone(), |p| p.trim().to_uppercase());
+    let (renamable, left) = name_clashes(&merged, &theirs_order, &prefix);
     if !renamable.is_empty() || !left.is_empty() {
-        let names = |v: Vec<(Id, String)>| v.into_iter().map(|x| x.1).collect();
         clashes.push(Clash::NameClash {
-            labels: names(renamable),
-            left: names(left),
+            labels: renamable.into_iter().map(|x| x.1).collect(),
+            left: left.into_iter().map(|x| x.1).collect(),
         });
     }
     for (_, key, y, t) in setting_clashes(yours, theirs) {
@@ -518,7 +563,7 @@ pub fn preview(yours: &Document, theirs: &Document, ties: &[Tie]) -> Preview {
         needs_tie: has_legs && ties.is_empty(),
         loops,
         // a trip id no trip has, so every trip's prefix counts as used
-        next_prefix: cave_team::next_free_prefix(&merged, Id::from_name("fold|no trip")),
+        next_prefix,
         positions,
     }
 }

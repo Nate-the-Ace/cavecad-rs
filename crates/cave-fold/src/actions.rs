@@ -3,7 +3,6 @@
 use crate::preview::{
     label_only, live, name_clashes, pattern_clashes, scratch, setting_clashes, their_stations,
 };
-use crate::rename::rename_label;
 use cave_doc::{Action, Document, Field, Kind, Value};
 use cave_draw::patterns::{pattern_id, pattern_style};
 use cave_id::Id;
@@ -76,11 +75,9 @@ fn renames_and_label_ties(
     out: &mut Vec<Action>,
 ) {
     if !prefix.is_empty() {
-        let (renamable, _) = name_clashes(merged, &their_stations(theirs));
-        for (s, old) in renamable {
-            if let Some(new) = rename_label(&old, prefix) {
-                out.push(set(s, Field::StationLabel, text(&new)));
-            }
+        let (renamed, _) = name_clashes(merged, &their_stations(theirs), prefix);
+        for (s, _, new) in renamed {
+            out.push(set(s, Field::StationLabel, text(&new)));
         }
         for t in theirs.ids_of(Kind::Trip) {
             if live(merged, t, Kind::Trip).is_some_and(|e| e.text(Field::TripPrefix) != prefix) {

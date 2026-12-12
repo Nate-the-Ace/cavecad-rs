@@ -242,7 +242,7 @@ fn the_preview_counts_what_comes_in() {
     theirs.feature("solid");
     theirs.caver("Ana Ruiz");
     let yours = Cave::new(1);
-    let c = preview(&yours.doc, &theirs.doc, &[]).counts;
+    let c = preview(&yours.doc, &theirs.doc, &[], None).counts;
     assert_eq!((c.stations, c.legs, c.splays, c.trips), (11, 10, 10, 1));
     assert_eq!(
         (
@@ -272,7 +272,7 @@ fn the_preview_lists_every_kind_of_clash() {
     let ty = yours.trip("more");
     yours.leg("A11", "Entrance", 3.0, 90.0, ty);
     let ties = vec![tie(&yours, &theirs, "A1", "A1")];
-    let p = preview(&yours.doc, &theirs.doc, &ties);
+    let p = preview(&yours.doc, &theirs.doc, &ties, None);
     let a5 = find(&theirs.doc, "A5").unwrap();
     assert!(
         p.clashes
@@ -311,7 +311,7 @@ fn the_preview_lists_every_kind_of_clash() {
 #[test]
 fn a_survey_with_no_tie_cannot_come_in() {
     let (yours, theirs) = pitfall_pair();
-    assert!(preview(&yours.doc, &theirs.doc, &[]).needs_tie);
+    assert!(preview(&yours.doc, &theirs.doc, &[], None).needs_tie);
 }
 
 #[test]
@@ -319,7 +319,7 @@ fn notes_only_need_no_tie() {
     let (yours, _) = pitfall_pair();
     let mut theirs = Cave::new(9);
     theirs.photo_label_only("A5");
-    assert!(!preview(&yours.doc, &theirs.doc, &[]).needs_tie);
+    assert!(!preview(&yours.doc, &theirs.doc, &[], None).needs_tie);
 }
 
 #[test]
@@ -329,7 +329,7 @@ fn a_second_tie_reports_the_loop() {
         tie(&yours, &theirs, "A1", "A1"),
         tie(&yours, &theirs, "A11", "B7"),
     ];
-    let p = preview(&yours.doc, &theirs.doc, &ties);
+    let p = preview(&yours.doc, &theirs.doc, &ties, None);
     assert_eq!(p.loops.len(), 1);
     assert!((p.loops[0].misfit - 0.4).abs() < 0.05, "{:?}", p.loops);
     assert!((p.loops[0].length - 200.0).abs() < 0.5, "{:?}", p.loops);
@@ -343,14 +343,19 @@ fn untied_theirs_floats_at_its_own_origin_and_one_tie_moves_it_into_place() {
         (s.x, s.y, s.theirs)
     };
     let t11 = find(&theirs.doc, "A11").unwrap();
-    let p = preview(&yours.doc, &theirs.doc, &[]);
+    let p = preview(&yours.doc, &theirs.doc, &[], None);
     assert_eq!(p.positions.len(), 11 + 18);
     let (x, y, th) = at(&p, t11);
     assert!(th);
     // theirs starts at its own origin
     let t1 = at(&p, find(&theirs.doc, "A1").unwrap());
     assert!((y - t1.1 - 100.0).abs() < 1e-6 && (x - t1.0).abs() < 1e-6);
-    let p = preview(&yours.doc, &theirs.doc, &[tie(&yours, &theirs, "A1", "B1")]);
+    let p = preview(
+        &yours.doc,
+        &theirs.doc,
+        &[tie(&yours, &theirs, "A1", "B1")],
+        None,
+    );
     let b1 = at(&p, find(&yours.doc, "B1").unwrap());
     let (x, y, _) = at(&p, t11);
     assert!((x - b1.0).abs() < 1e-6 && (y - b1.1 - 100.0).abs() < 1e-6);
@@ -573,4 +578,161 @@ fn bringing_in_then_a_later_file_is_the_same_as_the_later_file_first() {
         .find(|s| *s != a12 && label(&theirs.doc, *s) == "A12")
         .unwrap();
     assert_eq!(label(&one, their_a12), "N12");
+}
+
+/// Yours A1..A3 and theirs A1..A3 with B1..B2 off A1, tied at A1; both caves use the names given.
+fn small_pair(yours_extra: &[&str], theirs_extra: &[&str]) -> (Cave, Cave) {
+    let mut y = Cave::new(1);
+    let ty = y.trip("yours");
+    y.leg("A1", "A2", 5.0, 90.0, ty);
+    y.leg("A2", "A3", 5.0, 90.0, ty);
+    for (i, name) in yours_extra.iter().enumerate() {
+        y.leg("A1", name, 3.0 + i as f64, 180.0, ty);
+    }
+    let mut t = Cave::new(2);
+    let tt = t.trip("theirs");
+    t.leg("A1", "A2", 5.0, 0.0, tt);
+    t.leg("A2", "A3", 5.0, 0.0, tt);
+    for (i, name) in theirs_extra.iter().enumerate() {
+        t.leg("A1", name, 3.0 + i as f64, 270.0, tt);
+    }
+    (y, t)
+}
+
+fn bring(yours: &Cave, theirs: &Cave) -> Document {
+    let c = choices(vec![tie(yours, theirs, "A1", "A1")], "N");
+    let mut doc = merged(&yours.doc, &theirs.doc);
+    doc.edit(bring_in_actions(&yours.doc, &theirs.doc, &c))
+        .unwrap();
+    doc
+}
+
+fn name_clash(p: &cave_fold::Preview) -> (Vec<String>, Vec<String>) {
+    p.clashes
+        .iter()
+        .find_map(|c| match c {
+            Clash::NameClash { labels, left } => Some((labels.clone(), left.clone())),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn two_renames_that_would_collide_are_both_left() {
+    let (yours, theirs) = small_pair(&["B2"], &["B2"]);
+    let ties = vec![tie(&yours, &theirs, "A1", "A1")];
+    // A2 and B2 would both become N2: neither is renamed, whatever order they arrive in
+    let p = preview(&yours.doc, &theirs.doc, &ties, Some("N"));
+    assert_eq!(
+        name_clash(&p),
+        (
+            vec!["A3".to_string()],
+            vec!["A2".to_string(), "B2".to_string()]
+        )
+    );
+    let d = bring(&yours, &theirs);
+    assert_eq!(label(&d, find(&theirs.doc, "A2").unwrap()), "A2");
+    assert_eq!(label(&d, find(&theirs.doc, "B2").unwrap()), "B2");
+    assert_eq!(label(&d, find(&theirs.doc, "A3").unwrap()), "N3");
+}
+
+#[test]
+fn a_new_name_yours_already_uses_is_refused() {
+    let (yours, theirs) = small_pair(&["N2"], &[]);
+    let p = preview(
+        &yours.doc,
+        &theirs.doc,
+        &[tie(&yours, &theirs, "A1", "A1")],
+        Some("N"),
+    );
+    assert_eq!(
+        name_clash(&p),
+        (vec!["A3".to_string()], vec!["A2".to_string()])
+    );
+    let d = bring(&yours, &theirs);
+    assert_eq!(label(&d, find(&theirs.doc, "A2").unwrap()), "A2");
+    assert_eq!(label(&d, find(&theirs.doc, "A3").unwrap()), "N3");
+}
+
+#[test]
+fn a_new_name_another_of_theirs_uses_is_refused() {
+    let (yours, theirs) = small_pair(&[], &["N3"]);
+    let d = bring(&yours, &theirs);
+    assert_eq!(label(&d, find(&theirs.doc, "A2").unwrap()), "N2");
+    assert_eq!(label(&d, find(&theirs.doc, "A3").unwrap()), "A3");
+    let p = preview(
+        &yours.doc,
+        &theirs.doc,
+        &[tie(&yours, &theirs, "A1", "A1")],
+        Some("N"),
+    );
+    assert_eq!(
+        name_clash(&p),
+        (vec!["A2".to_string()], vec!["A3".to_string()])
+    );
+    // keep both names: every clash is left
+    let p = preview(
+        &yours.doc,
+        &theirs.doc,
+        &[tie(&yours, &theirs, "A1", "A1")],
+        Some(""),
+    );
+    assert_eq!(
+        name_clash(&p),
+        (vec![], vec!["A2".to_string(), "A3".to_string()])
+    );
+}
+
+#[test]
+fn a_later_station_is_renamed_only_when_its_new_name_is_free() {
+    // N12 free: renamed
+    let (yours, mut theirs) = small_pair(&["A12"], &[]);
+    let mut d = bring(&yours, &theirs);
+    let t = theirs.doc.ids_of(Kind::Trip)[0];
+    theirs.doc.take_outbox();
+    theirs.leg("A3", "A12", 4.0, 0.0, t);
+    for op in theirs.doc.take_outbox() {
+        d.apply(&op).unwrap();
+    }
+    d.edit(again_actions(&d, &theirs.doc, fold_id("cave-of-ana")))
+        .unwrap();
+    let a12 = |th: &Cave| {
+        th.doc
+            .ids_of(Kind::Station)
+            .into_iter()
+            .find(|s| label(&th.doc, *s) == "A12")
+            .unwrap()
+    };
+    assert_eq!(label(&d, a12(&theirs)), "N12");
+
+    // N12 taken (yours made it after the bring-in): left as is
+    let (y2, mut theirs) = small_pair(&["A12"], &[]);
+    let mut d = bring(&y2, &theirs);
+    let mut y3 = Cave {
+        doc: d.clone(),
+        n: 1000,
+        order: 100.0,
+    };
+    let ty = y3.trip("later");
+    y3.leg("A1", "N12", 2.0, 45.0, ty);
+    d = y3.doc.clone();
+    let t = theirs.doc.ids_of(Kind::Trip)[0];
+    theirs.doc.take_outbox();
+    theirs.leg("A3", "A12", 4.0, 0.0, t);
+    for op in theirs.doc.take_outbox() {
+        d.apply(&op).unwrap();
+    }
+    let acts = again_actions(&d, &theirs.doc, fold_id("cave-of-ana"));
+    assert!(
+        !acts.iter().any(|a| matches!(
+            a,
+            Action::Set {
+                field: Field::StationLabel,
+                ..
+            }
+        )),
+        "{acts:?}"
+    );
+    d.edit(acts).unwrap();
+    assert_eq!(label(&d, a12(&theirs)), "A12");
 }
