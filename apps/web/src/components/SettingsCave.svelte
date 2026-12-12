@@ -4,7 +4,7 @@
   // (lib/handoff-flow.ts: the share sheet to send it, the file picker to bring one in), and the exports: the drawing as
   // DXF and the station checklist as CSV (lib/phone-export.ts: the share sheet where there is one, otherwise a download).
   import { untrack } from 'svelte';
-  import { Download, FolderInput, Mountain, Send, Table } from '@lucide/svelte';
+  import { Download, FolderInput, HardDrive, Mountain, Send, Table, Undo2 } from '@lucide/svelte';
   import { shelf } from '../lib/shelf.svelte';
   import { onServer } from '../lib/cave-pages.svelte';
   import { idbPages } from '../lib/local-pages-idb';
@@ -12,7 +12,8 @@
   import { cave, unsaved } from '../lib/cave.svelte';
   import { surface } from '../lib/surface.svelte';
   import { exportCaveDxf, exportStationsCsv } from '../lib/phone-export';
-  import { syncFromFile, syncToFile } from '../lib/handoff-flow';
+  import { clipsToFree, freeClips, freedCount, keepClipsAgain, syncFromFile, syncToFile } from '../lib/handoff-flow';
+  import type { FreeableClip } from '../lib/sync-holdings';
   import { lastSync } from '../lib/sync-result.svelte';
   import './settings.css';
 
@@ -31,6 +32,27 @@
   }
   const syncIn = async () => (await syncFromFile())?.message ?? null;
   const dirty = $derived(cave.hasCave && unsaved());
+  let free = $state<{ clips: FreeableClip[]; offer: string }>({ clips: [], offer: '' });
+  let freed = $state(0);
+  async function refresh() {
+    free = await clipsToFree();
+    freed = freedCount();
+  }
+  $effect(() => {
+    void cave.opened;
+    void lastSync.message; // a sync may have taught this device what another one holds
+    void refresh();
+  });
+  const freeUp = async () => {
+    const m = await freeClips(free.clips);
+    await refresh();
+    return m;
+  };
+  const keepAll = async () => {
+    const m = keepClipsAgain();
+    await refresh();
+    return m;
+  };
   // the cave's space in this browser (a cave kept here: every free user's, a member's cave with no room)
   let space = $state<CaveSpace | null>(null);
   $effect(() => {
@@ -60,6 +82,8 @@
   <button class="big" onclick={() => run(exportStationsCsv)} disabled={!cave.hasCave || busy}><Table size={18} /> Export stations (CSV)</button>
   {#if message}<p class="line" role="status">{message}</p>{/if}
   {#if message && lastSync.shown && lastSync.message === message && lastSync.details.length}<button class="big" onclick={() => (lastSync.open = true)}>Details</button>{/if}
+  {#if free.offer}<button class="big" onclick={() => run(freeUp)} disabled={busy}><HardDrive size={18} /> {free.offer}</button>{/if}
+  {#if freed}<button class="big" onclick={() => run(keepAll)} disabled={busy}><Undo2 size={18} /> Keep freed clips on this phone again</button>{/if}
   {#if space}
     <div class="space" aria-label="Space used by this cave on this device">
       <p class="line">Kept with this cave on this device</p>

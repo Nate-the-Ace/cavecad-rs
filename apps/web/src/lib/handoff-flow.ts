@@ -42,8 +42,21 @@ import {
   type Touched,
 } from './handoff';
 import { noteSync } from './sync-result.svelte';
+import type { KeyValueStorage } from './local-pages';
+import { freeOffer, freeQuestion, freeableClips, freedEntries, freedLabel, keepAgain, markFreed, noteHoldings, readFreed, readHoldings, writeFreed, writeHoldings, type FreeableClip } from './sync-holdings';
+import { setClipElsewhere } from './photo-files';
+import { refreshPhotos } from './photos.svelte';
 
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** This device's own storage (what other devices hold, what this one freed: never in the cave), or null where there is none. */
+function deviceStore(): KeyValueStorage | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
 
 /** This device's name in sync file names and result lines: `Ana's iPhone`, or `another device` before the person has a name. */
 export function syncDeviceName(): string {
@@ -115,7 +128,9 @@ export async function buildSyncFile(): Promise<{ name: string; bytes: Uint8Array
   for (const e of entries.slice(1)) files.push({ path: e.name.slice(base.length + 1), size: e.data.length, sha256: await sha256Hex(e.data) });
   const from = syncDeviceName();
   const caveName = cave.name || base;
-  entries.push({ name: `${base}/${HANDOFF_FILE}`, data: new TextEncoder().encode(buildHandoff({ caveId, caveName, fromDevice: from, files })) });
+  // a clip this device freed is not sent; it is listed as freed, so the receiver neither expects it nor says it is missing
+  const listed = [...files, ...freedEntries(readFreed(deviceStore(), caveId))];
+  entries.push({ name: `${base}/${HANDOFF_FILE}`, data: new TextEncoder().encode(buildHandoff({ caveId, caveName, fromDevice: from, files: listed })) });
   return { name: handoffName(caveName, from), bytes: zip(entries), files };
 }
 
@@ -233,6 +248,7 @@ async function keepFiles(id: string, sync: SyncPackage, from: string): Promise<{
     sync.files.map((f) => ({ path: f.path, size: f.data.length, sha256: f.sha256 })),
     listed,
     from,
+    new Set(Object.keys(readFreed(deviceStore(), sync.caveId))), // a clip freed here stays freed
   );
   const data = new Map(sync.files.map((f) => [f.path, f] as const));
   const steps = plan.write.flatMap((s) => {
@@ -304,6 +320,8 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
     if (sync.bundle.surface) await adoptSurfaceParts(sync.bundle.surface);
     if (!(await storeOpenCave(`sync:${sync.caveId}`))) return { ok: false, message: `${caveName} opened, but ${shelf.problem || 'it could not be kept on this device'}` };
   }
+  // what the sending device holds, for offering to free clips it keeps (kept on this device, never in the cave)
+  if (sync.manifest) writeHoldings(deviceStore(), sync.caveId, noteHoldings(readHoldings(deviceStore(), sync.caveId), sync.manifest));
   const id = shelf.currentId;
   const kept = await keepFiles(id, sync, from);
   if (kept.written.length) {
@@ -372,6 +390,59 @@ export async function syncFromFile(): Promise<SyncResult | null> {
   if (r?.ok && native && (await offerDeleteSyncFileNative().catch(() => false))) r = { ...r, message: `${r.message}${/[.…]$/.test(r.message) ? '' : '.'} Deleted ${picked.name}.` };
   return r;
 }
+
+/** The clips of the open cave this device may free (another device holds each one byte for byte), with the offer ('' for none). */
+export async function clipsToFree(): Promise<{ clips: FreeableClip[]; offer: string }> {
+  const id = shelf.currentId;
+  const caveId = engine.caveId();
+  if (!id || !caveId) return { clips: [], offer: '' };
+  const kept = (await idbPages.list(id).catch((): PageMeta[] => [])).map((m) => ({ path: packagePathOf(m.path), size: m.size, sha: m.sha }));
+  const clips = freeableClips(kept, readHoldings(deviceStore(), caveId), readFreed(deviceStore(), caveId), syncDeviceName());
+  return { clips, offer: freeOffer(clips) };
+}
+
+/**
+ * Frees these clips on this device, after asking: each file leaves this browser's store, then is noted as freed with where
+ * it still is (on this device only). What to tell the person, or null when they said no.
+ */
+export async function freeClips(clips: FreeableClip[]): Promise<string | null> {
+  if (!clips.length) return 'There are no clips to free.';
+  if (!window.confirm(freeQuestion(clips))) return null;
+  const id = shelf.currentId;
+  const caveId = engine.caveId();
+  const done: FreeableClip[] = [];
+  for (const c of clips) {
+    const key = storePathOf(c.path);
+    if (!key) continue;
+    try {
+      await idbPages.remove(id, key);
+      done.push(c);
+    } catch {
+      /* left as it is: not noted as freed */
+    }
+  }
+  writeFreed(deviceStore(), caveId, markFreed(readFreed(deviceStore(), caveId), done));
+  void refreshPhotos(); // a freed clip now shows where it is
+  return done.length ? `Freed ${done.length} clip${done.length === 1 ? '' : 's'}. ${done.length === 1 ? 'It shows' : 'They show'} where ${done.length === 1 ? 'it is' : 'they are'}.` : 'No clip could be freed.';
+}
+
+/** Keep on this phone again: the freed mark goes (one clip, or every freed clip of the open cave), so the next sync that carries it brings it back. */
+export function keepClipsAgain(path?: string): string {
+  const caveId = engine.caveId();
+  const freed = readFreed(deviceStore(), caveId);
+  const n = path === undefined ? Object.keys(freed).length : freed[path] ? 1 : 0;
+  if (!n) return 'No clip is freed on this phone.';
+  writeFreed(deviceStore(), caveId, keepAgain(freed, path));
+  void refreshPhotos();
+  return `The next sync that carries ${n === 1 ? 'it' : `these ${n} clips`} brings ${n === 1 ? 'it' : 'them'} back to this phone.`;
+}
+
+/** How many clips of the open cave this device has freed. */
+export const freedCount = (): number => Object.keys(readFreed(deviceStore(), engine.caveId())).length;
+
+/** Where a freed clip of the open cave is (`On Nathan's Mac`), shown by the clip view instead of playing it; '' when it is not freed. */
+export const freedClipLabel = (path: string): string => freedLabel(readFreed(deviceStore(), engine.caveId()), path);
+setClipElsewhere(freedClipLabel); // the clip views show where a freed clip is instead of a player
 
 /**
  * Open was given a zip: a sync file of a cave this shelf keeps, or any sync file (it has a handoff.json), is synced in

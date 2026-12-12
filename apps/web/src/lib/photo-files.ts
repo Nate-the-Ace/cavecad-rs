@@ -267,10 +267,18 @@ export function setLensFromFov(storage: LensStorage | null, fov: number): void {
   }
 }
 
+let elsewhere: (path: string) => string = () => '';
+
 /**
  * The freed-clip hook: where a clip freed from this device still is ("On Nathan's Mac"), shown by the clip views in
- * place of a player; '' here. The sync plan (Task 10, `freedClipLabel`) makes this return its label.
+ * place of a player; '' when it is not freed. Sync (lib/handoff-flow.ts `freedClipLabel`) plugs in through
+ * `setClipElsewhere`, so this file stays free of the browser.
  */
-export function clipElsewhere(_path: string): string {
-  return '';
+export function clipElsewhere(path: string): string {
+  return elsewhere(path);
+}
+
+/** Sets what `clipElsewhere` answers (lib/handoff-flow.ts does when it loads). */
+export function setClipElsewhere(fn: (path: string) => string): void {
+  elsewhere = fn;
 }
