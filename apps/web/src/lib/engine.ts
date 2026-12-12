@@ -111,7 +111,7 @@ export interface VoiceNoteInfo {
   size: number;
 }
 /** What adding a voice note needs (`station`: a station id, or '' to use `label`, the station stood at; `trip`: the session's trip, or '' for the trip that reached the station). */
-export interface DepthInfo { source: 'lidar' | 'estimated'; frames: number; width: number; height: number }
+export interface DepthInfo { source: 'lidar' | 'estimated'; frames: number; width: number; height: number; video_width: number; video_height: number; rotation: number }
 /** A saved measurement (crates/cave-photo `MeasureInfo`). */
 export interface MeasureInfo { id: string; photo: string; at: number; a: [number, number]; b: [number, number] | null; label: string }
 export interface NewVoiceNote { id?: string; ext: string; sha: string; size: number; station: string; label: string; trip: string; title: string; text: string; seconds: number | null; recorded_at: string }

@@ -41,7 +41,7 @@ export function viridis(k: number): [number, number, number] {
 
 /** A depth frame (millimetres, 0 = none) as RGBA: near yellow, far purple, holes see-through; `alpha` for the rest. The
  *  default is a see-through tint (about 43 %): the picture shows through it, as Nathan chose. */
-export function depthImage(mm: Uint16Array, w: number, h: number, alpha = 110): Uint8ClampedArray {
+export function depthImage(mm: Uint16Array, w: number, h: number, alpha = 110): Uint8ClampedArray<ArrayBuffer> {
   const out = new Uint8ClampedArray(w * h * 4);
   for (let i = 0; i < w * h; i++) {
     const d = mm[i];

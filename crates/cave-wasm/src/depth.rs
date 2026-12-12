@@ -13,12 +13,14 @@ thread_local! {
 }
 
 /// Loads a clip's depth file under `key` (the photo id), checked against the clip's SHA-256. Gives back
-/// `{source, frames, width, height}` or `error: ...`.
+/// `{source, frames, width, height, video_width, video_height, rotation}` (the clip's sensor-way-up size and how it is
+/// turned for showing, so the page can lay a depth frame over the clip as shown) or `error: ...`.
 #[wasm_bindgen]
 pub fn depth_load(key: &str, bytes: &[u8], clip_sha: &str) -> String {
     match cave_depth::read(bytes, Some(clip_sha)) {
         Ok(f) => {
-            let out = serde_json::json!({ "source": f.header.source, "frames": f.len(), "width": f.header.width, "height": f.header.height }).to_string();
+            let h = &f.header;
+            let out = serde_json::json!({ "source": h.source, "frames": f.len(), "width": h.width, "height": h.height, "video_width": h.video_width, "video_height": h.video_height, "rotation": h.video_rotation }).to_string();
             FILES.with(|m| m.borrow_mut().insert(key.to_string(), f));
             out
         }
@@ -298,6 +300,10 @@ mod tests {
         assert_eq!(
             (info["source"].as_str(), info["frames"].as_u64()),
             (Some("lidar"), Some(1))
+        );
+        assert_eq!(
+            (info["video_width"].as_u64(), info["rotation"].as_u64()),
+            (Some(960), Some(0))
         );
         assert_eq!(depth_frame("k", 0.3).len(), 256 * 192);
         let m: serde_json::Value =

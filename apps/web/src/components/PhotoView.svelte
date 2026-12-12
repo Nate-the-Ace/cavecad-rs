@@ -7,6 +7,7 @@
   import { ChevronLeft } from '@lucide/svelte';
   import PhotoSheet from './PhotoSheet.svelte';
   import ClipOverlay from './ClipOverlay.svelte';
+  import ClipDepth from './ClipDepth.svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
   import { photos } from '../lib/photos.svelte';
@@ -124,6 +125,7 @@
         <div class="vwrap">
           {#key p.id}<video bind:this={videoEl} src={photos.urls[p.id]} controls autoplay playsinline></video>{/key}
           {#if photos.tracks[p.id]}<ClipOverlay video={videoEl} track={photos.tracks[p.id]!} declination={p.declination} />{/if}
+          {#if photos.depth[p.id]}<ClipDepth video={videoEl} photo={p.id} info={photos.depth[p.id]!} />{/if}
         </div>
       {:else if !pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id])}
         <img src={photos.urls[p.id]} alt={p.caption || 'Station photo'} draggable="false" />

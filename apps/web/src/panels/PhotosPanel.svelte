@@ -10,12 +10,13 @@
   import PanelUndo from '../components/PanelUndo.svelte';
   import PhotoView from '../components/PhotoView.svelte';
   import ClipOverlay from '../components/ClipOverlay.svelte';
+  import ClipDepth from '../components/ClipDepth.svelte';
   import { rangeText } from '../lib/clip-track';
   import { cave, changed, clearPick, setPick } from '../lib/cave.svelte';
   import { engine, type PhotoInfo } from '../lib/engine';
   import { phone } from '../lib/phone.svelte';
   import { addPhotos, photos } from '../lib/photos.svelte';
-  import { depthBadge } from '../lib/depth-view';
+  import { depthBadge, measureListLine } from '../lib/depth-view';
   import { clipElsewhere, clipLength, groupPhotos, isClip, photoFileName, photoMeta, pictureNote } from '../lib/photo-files';
 
   let { compact = false, lead }: { compact?: boolean; lead?: Snippet } = $props();
@@ -124,11 +125,25 @@
       {#if current}
         <button class="big" class:miss={missing(current)} ondblclick={() => (view = { ids: here.map((p) => p.id), start: current.id })} title="Double-click for the full view">
           {#if clipOf(current) && clipElsewhere(current.path)}<span>{clipElsewhere(current.path)}</span>
-          {:else if !missing(current) && clipOf(current)}<!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording --><div class="vwrap">{#key current.id}<video bind:this={bigVideo} src={photos.urls[current.id]} controls playsinline preload="metadata"></video>{/key}{#if photos.tracks[current.id]}<ClipOverlay video={bigVideo} track={photos.tracks[current.id]!} declination={current.declination} onaim={(h, t) => (photos.playing = { id: current.id, heading: h, tilt: t })} />{/if}</div>
+          {:else if !missing(current) && clipOf(current)}<!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording --><div class="vwrap">{#key current.id}<video bind:this={bigVideo} src={photos.urls[current.id]} controls playsinline preload="metadata"></video>{/key}{#if photos.tracks[current.id]}<ClipOverlay video={bigVideo} track={photos.tracks[current.id]!} declination={current.declination} onaim={(h, t) => (photos.playing = { id: current.id, heading: h, tilt: t })} />{/if}{#if photos.depth[current.id]}<ClipDepth video={bigVideo} photo={current.id} info={photos.depth[current.id]!} />{/if}</div>
           {:else if !missing(current)}<img src={photos.urls[current.id]} alt={current.caption || 'Station photo'} />{:else}<span>{note(current)}</span>{/if}
         </button>
         <div class="cap2">{#if current.caption}<b>{current.caption}</b><br />{/if}<span class="meta">{photoMeta(current)}</span>{#if photos.depth[current.id]}<span class="meta"> · {depthBadge(photos.depth[current.id]!.source)}</span>{/if}</div>
         {#if clipOf(current) && photos.tracks[current.id]}<p class="meta">{rangeText(photos.tracks[current.id]!, current.declination)}</p>{/if}
+          {#if photos.depth[current.id]}
+            {@const measures = (void cave.version, engine.measureList(current.id))}
+            {#if measures.length}
+              <div class="meas">
+                <span class="meta">Measurements saved:</span>
+                {#each measures as m (m.id)}
+                  <button class="mline" class:on={cave.picks.some((k) => k.kind === 'measure' && k.id === m.id)} onclick={() => { if (bigVideo) bigVideo.currentTime = m.at; setPick('measure', m.id); }}>
+                    {measureListLine(m.label, engine.depthMeasure(current.id, m.at, m.a, m.b), m.at, cave.units)}
+                  </button>
+                {/each}
+                {#if cave.picks.some((k) => k.kind === 'measure')}<button class="mline rm" onclick={() => { const r = engine.measureRemove(cave.picks.filter((k) => k.kind === 'measure').map((k) => k.id)); if (r !== 'ok') photos.message = r.replace(/^error: /, ''); clearPick(); changed(); }}>Remove the picked measurement</button>{/if}
+              </div>
+            {/if}
+          {/if}
         <div class="strip2">
           {#each here as p (p.id)}
             <button class="th" class:on={p.id === current.id} class:miss={missing(p)} aria-label={p.caption || photoFileName(p.path)} onclick={() => show(p.id)}>
@@ -173,6 +188,11 @@
   .tile.miss b { color: var(--muted); text-shadow: none; white-space: normal; }
   .big { width: 100%; height: 220px; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: #1e1a16; cursor: zoom-in; display: grid; place-items: center; color: var(--muted); font-size: 12px; }
   .vwrap { position: relative; width: 100%; height: 100%; }
+  .meas { display: flex; flex-direction: column; gap: 2px; }
+  .mline { text-align: left; border: 0; background: none; padding: 2px 0; font: inherit; font-size: 12px; color: var(--text); cursor: pointer; }
+  .mline:hover { text-decoration: underline; }
+  .mline.on { font-weight: 600; }
+  .mline.rm { color: var(--muted); }
   .big img, .big video { width: 100%; height: 100%; object-fit: contain; }
   .cap2 { font-size: 12px; }
   .meta { margin: 0; font-size: 12px; color: var(--muted); }
