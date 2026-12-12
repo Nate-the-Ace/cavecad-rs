@@ -240,9 +240,12 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
         ready = false
         sensors.unregisterListener(this)
         try { recorder?.stop() } catch (_: RuntimeException) { /* too short: nothing written */ }
+        // GLSurfaceView.onPause returns once the GL thread has left onDrawFrame, so session.update() is never running
+        // while the session pauses (and lens, depth size and frames are no longer being written)
+        gl.onPause()
+        session?.pause()
         capture?.close()
         device?.close()
-        session?.pause()
         val seconds = clipSeconds(file)
         if (seconds == null) {
             // stopped within about a second: MediaRecorder wrote no playable file, so there is no clip to give
