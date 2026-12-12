@@ -20,6 +20,11 @@
     "title": "Repairing a damaged cave"
   },
   {
+    "id": "bring-cave-in",
+    "group": "Tasks",
+    "title": "Bring one cave into another"
+  },
+  {
     "id": "options",
     "group": "Tasks",
     "title": "Options and the View tab"
