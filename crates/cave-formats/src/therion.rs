@@ -1192,7 +1192,15 @@ pub fn write(survey: &mut Survey) -> String {
                 if !t.team.is_empty() {
                     for m in split_commas(&t.team) {
                         if !m.is_empty() {
-                            out.push(format!("    team \"{m}\""));
+                            // a role goes out only as one of Therion's own role words
+                            match t
+                                .roles
+                                .get(m.trim())
+                                .and_then(|r| crate::model::team_role_word(r, TEAM_ROLES))
+                            {
+                                Some(w) => out.push(format!("    team \"{m}\" {w}")),
+                                None => out.push(format!("    team \"{m}\"")),
+                            }
                         }
                     }
                 }

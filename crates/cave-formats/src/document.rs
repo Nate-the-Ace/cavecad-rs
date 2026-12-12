@@ -7,11 +7,13 @@
 //! Out of it: trips and shots in their own order, every distance in trip 0's unit (other trips are
 //! converted), fixed coordinates back from metres, and a horizontal-tape trip's distances turned into
 //! the slope distances every survey format expects (the same leg, measured the way the formats read).
+//! A trip's team goes out as written while it names exactly the trip's members, else as the members' names now, with
+//! their roles where the format has a place for them (crates/cave-team).
 
 use crate::model::{Fixed, Lrud, Shot, Survey, Trip, convert};
 use cave_doc::{Action, ActorId, Document, Field, Kind, Value};
 use cave_id::{Id, IdSource, SeqIds};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 const FEET_TO_METRES: f64 = 0.3048;
 
@@ -100,6 +102,11 @@ pub fn to_document(survey: &Survey, actor: ActorId) -> Result<Document, String> 
             }
         }
         edit(&mut doc, actions)?;
+        // the people written on the trip become the cave's cavers and the trip's members (TripTeam stays as written)
+        let team = cave_team::import_team(&doc, id);
+        if !team.is_empty() {
+            edit(&mut doc, team)?;
+        }
         trips.push(id);
     }
 
@@ -290,16 +297,34 @@ pub fn from_document(doc: &Document) -> Survey {
         if i == 0 {
             survey.cave_name = t.text(Field::TripCaveName);
         }
+        // A trip whose members have roles goes out as its members' names joined with ", " and each one's role, so a
+        // writer can put every role beside its name; otherwise its team line as written (crates/cave-team team_text).
+        let members = cave_team::team(doc, tid);
+        let roles: BTreeMap<String, String> = members
+            .iter()
+            .filter(|m| !m.written && !m.role.is_empty())
+            .map(|m| (m.name.clone(), m.role.clone()))
+            .collect();
+        let team = if roles.is_empty() {
+            cave_team::team_text(doc, tid)
+        } else {
+            members
+                .iter()
+                .map(|m| m.name.clone())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
         survey.trips.push(Trip {
             name: t.text(Field::TripName),
             date: t.text(Field::TripDate),
-            team: t.text(Field::TripTeam),
+            team,
             instruments: t.text(Field::TripInstruments),
             declination: t.number(Field::TripDeclination).unwrap_or(0.0),
             declination_source: t.text(Field::TripDeclinationSource),
             distance_unit: Some(unit.into()),
             start_note: t.text(Field::TripStartNote),
             start_lrud: has_start.then_some(start),
+            roles,
         });
     }
 
@@ -392,6 +417,133 @@ pub fn from_document(doc: &Document) -> Survey {
 mod tests {
     use super::*;
     use crate::Format;
+
+    fn one_shot(survey: &mut Survey) {
+        survey.shots.push(Shot {
+            from: "A".into(),
+            to: "B".into(),
+            distance: 10.0,
+            ..Shot::default()
+        });
+    }
+
+    #[test]
+    fn a_written_team_becomes_cavers_and_goes_out_as_it_came_in() {
+        let mut survey = Survey {
+            trips: vec![
+                Trip {
+                    name: "One".into(),
+                    date: "2026-03-01".into(),
+                    team: "N. SCHONEGG, R. WEBB".into(),
+                    ..Trip::default()
+                },
+                Trip {
+                    name: "Two".into(),
+                    date: "2026-04-01".into(),
+                    team: "N. Schonegg and T. Hale".into(),
+                    ..Trip::default()
+                },
+            ],
+            ..Survey::default()
+        };
+        one_shot(&mut survey);
+        let doc = to_document(&survey, ActorId(1)).unwrap();
+        assert_eq!(
+            doc.ids_of(Kind::Caver).len(),
+            3,
+            "N. Schonegg is one caver on both trips"
+        );
+        assert_eq!(doc.ids_of(Kind::TripMember).len(), 4);
+        let back = from_document(&doc);
+        assert_eq!(back.trips[0].team, "N. SCHONEGG, R. WEBB");
+        assert_eq!(back.trips[1].team, "N. Schonegg and T. Hale");
+        assert!(back.trips.iter().all(|t| t.roles.is_empty()));
+    }
+
+    #[test]
+    fn an_export_names_the_trips_members_as_they_are_now() {
+        let mut survey = Survey {
+            trips: vec![Trip {
+                name: "One".into(),
+                team: "Ana Ruis".into(),
+                ..Trip::default()
+            }],
+            ..Survey::default()
+        };
+        one_shot(&mut survey);
+        let mut doc = to_document(&survey, ActorId(1)).unwrap();
+        let trip = doc.ids_of(Kind::Trip)[0];
+        let ana = cave_team::caver_id("Ana Ruis").unwrap();
+        let a = cave_team::rename(&doc, ana, "Ana Ruiz").unwrap();
+        doc.edit(a).unwrap();
+        let a = cave_team::add_member(&doc, trip, "Ben Ott").unwrap();
+        doc.edit(a).unwrap();
+        assert_eq!(from_document(&doc).trips[0].team, "Ana Ruiz, Ben Ott");
+    }
+
+    #[test]
+    fn team_roles_go_out_where_the_format_has_a_place_for_them() {
+        let mut survey = Survey {
+            trips: vec![Trip {
+                name: "One".into(),
+                team: "Ana Ruiz, Ben Ott, Cy Dee, Di Eve, Ed Fay, Flo Gil".into(),
+                ..Trip::default()
+            }],
+            ..Survey::default()
+        };
+        one_shot(&mut survey);
+        let mut doc = to_document(&survey, ActorId(1)).unwrap();
+        let trip = doc.ids_of(Kind::Trip)[0];
+        for (name, role) in [
+            ("Ana Ruiz", "book"),
+            ("Ben Ott", "sketch"),
+            ("Cy Dee", "instruments"),
+            ("Di Eve", "point"),
+            ("Ed Fay", "rigging"),
+            ("Flo Gil", "Assistant"),
+        ] {
+            let c = cave_team::caver_id(name).unwrap();
+            let a = cave_team::set_role(&doc, trip, c, role).unwrap();
+            doc.edit(a).unwrap();
+        }
+        let back = from_document(&doc);
+        assert_eq!(
+            back.trips[0].team,
+            "Ana Ruiz, Ben Ott, Cy Dee, Di Eve, Ed Fay, Flo Gil"
+        );
+        assert_eq!(
+            back.trips[0].roles.get("Ed Fay").map(String::as_str),
+            Some("rigging")
+        );
+        let has = |text: &str, line: &str| text.lines().any(|l| l.trim() == line);
+        let svx = Format::Survex.write(&mut back.clone());
+        for line in [
+            r#"*team "Ana Ruiz" notes"#,
+            r#"*team "Ben Ott" pictures"#,
+            r#"*team "Cy Dee" instruments"#,
+            r#"*team "Di Eve" station"#,
+            r#"*team "Ed Fay""#,
+            r#"*team "Flo Gil" assistant"#,
+        ] {
+            assert!(has(&svx, line), "survex: {line}\n{svx}");
+        }
+        let th = Format::Therion.write(&mut back.clone());
+        for line in [
+            r#"team "Ana Ruiz" notes"#,
+            r#"team "Di Eve" station"#,
+            r#"team "Ed Fay""#,
+        ] {
+            assert!(has(&th, line), "therion: {line}\n{th}");
+        }
+        let dat = Format::Compass.write(&mut back.clone());
+        assert!(
+            has(
+                &dat,
+                "Ana Ruiz (book), Ben Ott (sketch), Cy Dee (instruments), Di Eve (point), Ed Fay (rigging), Flo Gil (Assistant)"
+            ),
+            "compass:\n{dat}"
+        );
+    }
 
     fn pitfall() -> Survey {
         let path = format!("{}/tests/golden/cases.json", env!("CARGO_MANIFEST_DIR"));

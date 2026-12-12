@@ -14,7 +14,9 @@
 //! the station rather than becoming a shot. Compass stores decimal feet, always.
 
 use crate::js::{JsObj, parse_float, split_lines, split_ws, to_fixed, trim};
-use crate::model::{Lrud, Shot, Survey, Trip, applied_declination, convert, normalize_azimuth};
+use crate::model::{
+    Lrud, Shot, Survey, Trip, applied_declination, convert, normalize_azimuth, team_with_roles,
+};
 
 /// A reading Compass writes as "not taken": -999 (and 999, from Karst). Anything beyond 639 is
 /// outside every real compass or clino reading even after a correction, which is Survex's test.
@@ -611,7 +613,7 @@ pub fn write(survey: &mut Survey) -> String {
         ));
         out.push(format!("SURVEY DATE: {date_line}  COMMENT:"));
         out.push("SURVEY TEAM:".into());
-        out.push(trip.team.clone());
+        out.push(team_with_roles(trip)); // free text: each role in brackets
         out.push(format!(
             "DECLINATION: {}  FORMAT: DDDDLRUD{}F  CORRECTIONS: 0.00 0.00 0.00",
             to_fixed(decl, 2),

@@ -1511,7 +1511,15 @@ pub fn write(survey: &mut Survey) -> String {
                 for m in trip.team.split(',') {
                     let m = trim(m);
                     if !m.is_empty() {
-                        out.push(format!("*team \"{m}\""));
+                        // a role goes out only as one of Survex's own role words
+                        match trip
+                            .roles
+                            .get(m)
+                            .and_then(|r| crate::model::team_role_word(r, TEAM_ROLES))
+                        {
+                            Some(w) => out.push(format!("*team \"{m}\" {w}")),
+                            None => out.push(format!("*team \"{m}\"")),
+                        }
                     }
                 }
             }

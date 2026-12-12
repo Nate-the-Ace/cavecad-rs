@@ -186,6 +186,7 @@ dependencies = [
  "cave-geomag",
  "cave-id",
  "cave-survey",
+ "cave-team",
  "serde",
  "serde_json",
 ]

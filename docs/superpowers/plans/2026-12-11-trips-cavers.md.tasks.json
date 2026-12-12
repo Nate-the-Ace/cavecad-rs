@@ -29,7 +29,7 @@
     {
       "id": 3,
       "subject": "Task 4: Imports make cavers; exports write names and roles",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         1
       ],
