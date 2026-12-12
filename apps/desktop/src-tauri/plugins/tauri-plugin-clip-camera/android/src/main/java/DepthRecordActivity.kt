@@ -120,6 +120,12 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
         overlay = CardFinder.Overlay(this)
         root.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         setContentView(root)
+        // Back while recording stops and keeps the clip, as Stop does; before recording it cancels
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (recording) stop() else { setResult(RESULT_CANCELED); finish() }
+            }
+        })
         intent.getStringExtra("current")?.let { labels[CardFinder.CURRENT] = it }
         intent.getStringExtra("forward")?.let { labels[CardFinder.FORWARD] = it }
         intent.getStringExtra("rear")?.let { labels[CardFinder.REAR] = it }
