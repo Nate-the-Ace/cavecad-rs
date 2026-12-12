@@ -199,7 +199,7 @@ export async function syncToFile(): Promise<string | null> {
 }
 
 /** What a sync did: one line for the person, whether it went through, and (when it did) its Details. */
-export type SyncResult = { ok: boolean; message: string; details?: string[] };
+export type SyncResult = { ok: boolean; message: string; details?: string[]; complete?: boolean };
 
 /** A sync file, read and checked before anything is changed. */
 interface SyncPackage {
@@ -367,7 +367,9 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
   };
   // Details: from what the merge applied (a cave new to this device came in whole) and the file plan; nothing is stored
   const details = rec ? syncDetails(touched, summary) : ['The whole cave is new on this device.', ...syncDetails([], summary).filter((l) => l !== 'Nothing new.')];
-  const result: SyncResult = { ok: true, message: resultLine(summary), details };
+  // the sync kept everything the file carried: nothing missing, skipped, unproven, conflicting or not kept
+  const complete = !sync.manifestProblem && !kept.plan.missing.length && !kept.plan.unproven.length && !kept.plan.conflicting.length && !kept.notKept.length;
+  const result: SyncResult = { ok: true, message: resultLine(summary), details, complete };
   noteSync(result); // the line and its Details link (components/SyncDetails.svelte; Settings > Cave on the phone)
   return result;
 }
@@ -385,6 +387,18 @@ function pickInBrowser(): Promise<{ name: string; bytes: Uint8Array } | null> {
     input.oncancel = () => resolve(null);
     input.click();
   });
+}
+
+/** Every shelf cave's home folder and home file on this computer: a sync file there is never offered for deletion. */
+async function shelfHomePaths(): Promise<string[]> {
+  const out: string[] = [];
+  for (const rec of shelf.records) {
+    const home = await homeOf(rec).catch(() => null);
+    if (home?.kind !== 'path') continue;
+    out.push(home.path);
+    if (home.file) out.push(`${home.path.replace(/[\\/]+$/, '')}/${home.file}`);
+  }
+  return out;
 }
 
 /**
@@ -411,7 +425,7 @@ export async function syncFromFile(): Promise<SyncResult | null> {
   } catch (e) {
     return { ok: false, message: `${picked.name} could not be synced: ${msg(e)}` };
   }
-  if (r?.ok && native && (await offerDeleteSyncFileNative().catch(() => false))) r = { ...r, message: `${r.message}${/[.…]$/.test(r.message) ? '' : '.'} Deleted ${picked.name}.` };
+  if (r?.ok && r.complete && native && (await offerDeleteSyncFileNative(await shelfHomePaths()).catch(() => false))) r = { ...r, message: `${r.message}${/[.…]$/.test(r.message) ? '' : '.'} Deleted ${picked.name}.` };
   return r;
 }
 

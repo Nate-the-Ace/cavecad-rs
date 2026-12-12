@@ -74,8 +74,12 @@ export const pickSyncFileNative = (): Promise<string | null> => call('pick_sync_
 /** The bytes of the sync file just picked. */
 export const readSyncFileNative = (): Promise<ArrayBuffer> => call('read_sync_file');
 
-/** Offers once to delete the sync file just picked ("Delete the sync file?" Delete / Keep). True when it was deleted. */
-export const offerDeleteSyncFileNative = (): Promise<boolean> => call('offer_delete_sync_file');
+/**
+ * Offers once to delete the sync file just picked ("Delete the sync file?" Delete / Keep). Never offered for a zip with no
+ * handoff.json, nor for one of `protected` (the shelf caves' home files and folders) or a file inside any cave folder.
+ * True when it was deleted.
+ */
+export const offerDeleteSyncFileNative = (protectedPaths: string[]): Promise<boolean> => call('offer_delete_sync_file', { protected: protectedPaths });
 
 /** Writes a file of the cave's package into its folder's `scans/`, `images/`, `lidar/` or `audio/` (`sub`), never replacing anything. Its path from that subfolder. */
 export const writePackageNative = (folder: string, sub: string, rel: string, bytes: Uint8Array): Promise<string> => send('write_package', bytes, { 'x-folder': folder, 'x-sub': sub, 'x-rel': rel });

@@ -262,21 +262,98 @@ pub fn write_lidar(root: &Path, rel: &str, bytes: &[u8]) -> io::Result<String> {
     write_checked(root, rel, bytes, lidar_file, "LiDAR shot")
 }
 
-/// Deletes a sync file the person picked in the app's own open dialog, after they said so: only a plain file (not a
-/// folder, not a link) named `.zip` or `.cavecad`.
-pub fn delete_sync_file(path: &Path) -> io::Result<()> {
+/// The entry names of a zip, read from its central directory (nothing is unpacked). `None` when it is not a zip this can
+/// read (no end-of-central-directory record, or one that points outside the file).
+pub fn zip_names(bytes: &[u8]) -> Option<Vec<String>> {
+    const EOCD: [u8; 4] = [0x50, 0x4b, 0x05, 0x06];
+    const CEN: [u8; 4] = [0x50, 0x4b, 0x01, 0x02];
+    let u16_at = |at: usize| -> Option<usize> {
+        Some(u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?) as usize)
+    };
+    let u32_at = |at: usize| -> Option<usize> {
+        Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?) as usize)
+    };
+    // the record is at least 22 bytes from the end, with up to 64 KiB of comment after it
+    let lowest = bytes.len().saturating_sub(22 + 0xffff);
+    let end = (lowest..=bytes.len().checked_sub(22)?)
+        .rev()
+        .find(|&i| bytes[i..i + 4] == EOCD)?;
+    let count = u16_at(end + 10)?;
+    let mut at = u32_at(end + 16)?;
+    let mut names = Vec::with_capacity(count);
+    for _ in 0..count {
+        if bytes.get(at..at + 4)? != CEN {
+            return None;
+        }
+        let name_len = u16_at(at + 28)?;
+        let extra = u16_at(at + 30)?;
+        let comment = u16_at(at + 32)?;
+        let name = bytes.get(at + 46..at + 46 + name_len)?;
+        names.push(String::from_utf8_lossy(name).into_owned());
+        at += 46 + name_len + extra + comment;
+    }
+    Some(names)
+}
+
+/// True when a zip holds a `handoff.json` (at its top or in its one folder): a sync file, not some other zip.
+pub fn is_sync_zip(bytes: &[u8]) -> bool {
+    zip_names(bytes).is_some_and(|names| {
+        names.iter().any(|n| {
+            n == "handoff.json" || (n.ends_with("/handoff.json") && n.matches('/').count() == 1)
+        })
+    })
+}
+
+/// The path as the file system has it (links and `..` resolved), or as given when it cannot be resolved.
+fn real(path: &Path) -> PathBuf {
+    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// Whether the sync file at `path` may be offered for deletion: a plain `.zip` file (not a folder, not a link) that holds
+/// a `handoff.json`; not one of `protected` (each shelf cave's home file and folder) nor inside a protected folder; and
+/// not inside any cave folder (a folder holding a cave file, at any level above it). An error says why not.
+pub fn sync_file_deletable(path: &Path, protected: &[PathBuf]) -> io::Result<()> {
     let named = path
         .extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("zip") || e.eq_ignore_ascii_case("cavecad"));
+        .is_some_and(|e| e.eq_ignore_ascii_case("zip"));
     if !named {
-        return Err(io::Error::other(
-            "only a .zip or .cavecad sync file is deleted",
-        ));
+        return Err(io::Error::other("only a .zip sync file is deleted"));
     }
     if !fs::symlink_metadata(path)?.is_file() {
         return Err(io::Error::other("that is not a plain file"));
     }
+    let me = real(path);
+    for p in protected {
+        let p = real(p);
+        if me == p || me.starts_with(&p) {
+            return Err(io::Error::other("that file belongs to a cave on the shelf"));
+        }
+    }
+    for dir in me.ancestors().skip(1) {
+        let Ok(items) = fs::read_dir(dir) else {
+            continue;
+        };
+        let in_cave = items.flatten().any(|i| {
+            let name = i.file_name().to_string_lossy().into_owned();
+            cave_folder::is_cave_file(&name) && i.file_type().is_ok_and(|t| t.is_file())
+        });
+        if in_cave {
+            return Err(io::Error::other("that file is inside a cave's folder"));
+        }
+    }
+    if !is_sync_zip(&fs::read(path)?) {
+        return Err(io::Error::other(
+            "that zip is not a sync file (it has no handoff.json)",
+        ));
+    }
+    Ok(())
+}
+
+/// Deletes a sync file the person picked in the app's own open dialog, after they said so, only when
+/// [`sync_file_deletable`] allows it.
+pub fn delete_sync_file(path: &Path, protected: &[PathBuf]) -> io::Result<()> {
+    sync_file_deletable(path, protected)?;
     fs::remove_file(path)
 }
 
@@ -600,35 +677,144 @@ mod tests {
         let _ = fs::remove_dir_all(root);
     }
 
+    /// A stored (not compressed) zip of these named entries, enough for `zip_names`.
+    fn tiny_zip(names: &[&str]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut central = Vec::new();
+        for n in names {
+            let at = out.len() as u32;
+            out.extend_from_slice(&[0x50, 0x4b, 0x03, 0x04]);
+            out.extend_from_slice(&[0; 22]);
+            out.extend_from_slice(&(n.len() as u16).to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(n.as_bytes());
+            central.extend_from_slice(&[0x50, 0x4b, 0x01, 0x02]);
+            central.extend_from_slice(&[0; 24]);
+            central.extend_from_slice(&(n.len() as u16).to_le_bytes());
+            central.extend_from_slice(&[0; 12]);
+            central.extend_from_slice(&at.to_le_bytes());
+            central.extend_from_slice(n.as_bytes());
+        }
+        let start = out.len() as u32;
+        out.extend_from_slice(&central);
+        out.extend_from_slice(&[0x50, 0x4b, 0x05, 0x06, 0, 0, 0, 0]);
+        out.extend_from_slice(&(names.len() as u16).to_le_bytes());
+        out.extend_from_slice(&(names.len() as u16).to_le_bytes());
+        out.extend_from_slice(&(central.len() as u32).to_le_bytes());
+        out.extend_from_slice(&start.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out
+    }
+
+    #[test]
+    fn a_sync_zip_is_one_with_a_handoff() {
+        let names = zip_names(&tiny_zip(&["Pit/Pit.cavecad", "Pit/handoff.json"])).unwrap();
+        assert_eq!(names, vec!["Pit/Pit.cavecad", "Pit/handoff.json"]);
+        assert!(is_sync_zip(&tiny_zip(&[
+            "Pit/Pit.cavecad",
+            "Pit/handoff.json"
+        ])));
+        assert!(is_sync_zip(&tiny_zip(&["handoff.json"])));
+        assert!(
+            !is_sync_zip(&tiny_zip(&["Pit/Pit.cavecad", "Pit/scans/x.png"])),
+            "a project zip with no handoff"
+        );
+        assert!(
+            !is_sync_zip(&tiny_zip(&["a/b/handoff.json"])),
+            "a handoff buried deeper is not the sync file's"
+        );
+        assert!(!is_sync_zip(b"not a zip at all"));
+        assert!(zip_names(&[]).is_none());
+    }
+
     #[test]
     fn only_a_picked_sync_file_is_deleted() {
         let root = tree("syncdel");
+        let sync = tiny_zip(&["Pit/Pit.cavecad", "Pit/handoff.json"]);
         let zip = root.join("Pit sync (from Phone).zip");
-        fs::write(&zip, b"zip").unwrap();
-        delete_sync_file(&zip).unwrap();
+        fs::write(&zip, &sync).unwrap();
+        delete_sync_file(&zip, &[]).unwrap();
         assert!(!zip.exists());
         assert!(
-            delete_sync_file(&root.join("cover.JPG")).is_err(),
-            "only a .zip or .cavecad"
+            delete_sync_file(&root.join("cover.JPG"), &[]).is_err(),
+            "only a .zip"
         );
         assert!(root.join("cover.JPG").exists());
+        let other = root.join("photos.zip");
+        fs::write(&other, tiny_zip(&["a.jpg"])).unwrap();
+        assert!(
+            delete_sync_file(&other, &[]).is_err(),
+            "never a zip that is not a sync file"
+        );
+        assert!(other.exists());
         fs::create_dir(root.join("folder.zip")).unwrap();
         assert!(
-            delete_sync_file(&root.join("folder.zip")).is_err(),
+            delete_sync_file(&root.join("folder.zip"), &[]).is_err(),
             "never a folder"
         );
         #[cfg(unix)]
         {
-            let target = root.join("real.cavecad");
-            fs::write(&target, b"cave").unwrap();
-            std::os::unix::fs::symlink(&target, root.join("link.cavecad")).unwrap();
+            let target = root.join("real.zip");
+            fs::write(&target, &sync).unwrap();
+            std::os::unix::fs::symlink(&target, root.join("link.zip")).unwrap();
             assert!(
-                delete_sync_file(&root.join("link.cavecad")).is_err(),
+                delete_sync_file(&root.join("link.zip"), &[]).is_err(),
                 "never through a link"
             );
             assert!(target.exists());
         }
-        assert!(delete_sync_file(&root.join("gone.zip")).is_err());
+        assert!(delete_sync_file(&root.join("gone.zip"), &[]).is_err());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_caves_own_files_are_never_deleted() {
+        let root = tree("syncdel-cave");
+        let sync = tiny_zip(&["Pit/Pit.cavecad", "Pit/handoff.json"]);
+        // never a cave file, even one holding a sync file's contents
+        let loose = root.join("loose");
+        fs::create_dir_all(&loose).unwrap();
+        let named_cave = loose.join("cave.cavecad");
+        fs::write(&named_cave, &sync).unwrap();
+        assert!(
+            delete_sync_file(&named_cave, &[]).is_err(),
+            "never a .cavecad"
+        );
+        // a shelf cave's home file, and anything inside its home folder
+        let home = root.join("Home");
+        fs::create_dir_all(home.join("exports")).unwrap();
+        let in_home = home.join("exports").join("Pit sync.zip");
+        fs::write(&in_home, &sync).unwrap();
+        assert!(
+            delete_sync_file(&in_home, std::slice::from_ref(&home)).is_err(),
+            "inside a shelf cave's folder"
+        );
+        fs::create_dir_all(root.join("hf")).unwrap();
+        let home_file = root.join("hf").join("Pit home.zip");
+        fs::write(&home_file, &sync).unwrap();
+        assert!(
+            delete_sync_file(&home_file, std::slice::from_ref(&home_file)).is_err(),
+            "a shelf cave's home file"
+        );
+        assert!(in_home.exists() && home_file.exists());
+        // inside any cave folder, at any depth, even one the shelf does not list
+        let cave = root.join("Other");
+        fs::create_dir_all(cave.join("exports")).unwrap();
+        fs::write(cave.join("Other.cavecad"), b"cave").unwrap();
+        let deep = cave.join("exports").join("Other sync.zip");
+        fs::write(&deep, &sync).unwrap();
+        assert!(
+            delete_sync_file(&deep, &[]).is_err(),
+            "inside a cave folder"
+        );
+        assert!(deep.exists());
+        // a sync file beside nothing of a cave's is deleted
+        let free = root.join("Downloads");
+        fs::create_dir_all(&free).unwrap();
+        let ok = free.join("Pit sync.zip");
+        fs::write(&ok, &sync).unwrap();
+        delete_sync_file(&ok, std::slice::from_ref(&home)).unwrap();
+        assert!(!ok.exists());
         let _ = fs::remove_dir_all(root);
     }
 }
