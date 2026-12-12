@@ -1,0 +1,384 @@
+// The open cave's voice notes in this browser: the list from the engine, each recording found where the cave keeps it
+// (this browser's page store for a local cave, the cave's own `audio/` folder in the desktop app, the CaveCAD server for
+// a member's cave) and checked against the size and SHA-256 the cave recorded; keeping new recordings (the entry is one
+// undoable edit in the panel that made it); Re-record; playing one note at a time; and the transcript, made on the
+// device itself where the phone can (`speechAvailableNative`), never anywhere else. A missing or changed recording is a
+// status (the list names the file), never damage. The rules are in voice-files.ts; the microphone is recorder.svelte.ts.
+import { untrack } from 'svelte';
+import { engine, type Scope, type VoiceNoteInfo } from './engine';
+import { cave, changed } from './cave.svelte';
+import { shelf } from './shelf.svelte';
+import { idbPages } from './local-pages-idb';
+import { planAdd, storageMessage } from './local-pages';
+import { cannotAdd, fetchPage, onServer, pages, putPage, refreshPages } from './cave-pages.svelte';
+import { isDesktop, readAudioNative, speechAvailableNative, speechProgressNative, speechTranscribeNative, writeAudioNative } from './desktop';
+import { currentHome, homeAudioPath } from './cavefolder.svelte';
+import { sha256Hex } from './photo-files';
+import { SPEECH_RATE, downsample, noteExt, noteFileName, noteMime, noteProblem } from './voice-files';
+
+export type NoteStatus = 'ok' | 'missing' | 'changed' | 'loading';
+
+export const voice = $state({
+  list: [] as VoiceNoteInfo[],
+  /** Object URLs of the recordings found, by note id. */
+  urls: {} as Record<string, string>,
+  status: {} as Record<string, NoteStatus>,
+  /** What the last add said, or ''. */
+  message: '',
+  busy: false,
+  /** This device can make a transcript on the device itself (the phone apps where the OS can). */
+  speech: false,
+  /** The note whose transcript is being made ('' for none), and its text so far. */
+  transcribing: '',
+  partial: '',
+  /** The note playing ('' for none) and how far in (seconds). */
+  playing: '',
+  position: 0,
+  /** The note sheet shown by the phone shell after a recording, and the panel it was recorded in. */
+  sheet: null as { id: string; scope: Scope } | null,
+});
+
+/** Recordings added before a new local cave had its shelf id, by path: held here and stored once it has one. */
+const pending = new Map<string, Blob>();
+/** Recordings found this session, by path. */
+const found = new Map<string, Blob>();
+
+const typed = (blob: Blob, path: string): Blob => (blob.type ? blob : new Blob([blob], { type: noteMime(path) }));
+
+async function findRecording(n: VoiceNoteInfo): Promise<Blob | null> {
+  const mem = found.get(n.path) ?? pending.get(n.path);
+  if (mem) return mem;
+  if (!onServer() && shelf.currentId) {
+    try {
+      const got = await idbPages.get(shelf.currentId, n.path);
+      if (got) return got.blob;
+    } catch {
+      /* storage blocked: try the folder */
+    }
+  }
+  const home = currentHome();
+  if (isDesktop() && home?.kind === 'path') {
+    try {
+      return new Blob([await readAudioNative(homeAudioPath(home), noteFileName(n.path))], { type: noteMime(n.path) });
+    } catch {
+      /* not in the folder */
+    }
+  }
+  const page = pages.notes.find((pg) => pg.path === n.path);
+  return page ? fetchPage(page) : null;
+}
+
+let seq = 0;
+
+/** Reads the notes again and finds (and checks) the recordings not found yet. */
+export async function refreshNotes(): Promise<void> {
+  const mine = ++seq;
+  let list: VoiceNoteInfo[] = [];
+  try {
+    list = engine.noteList();
+  } catch {
+    list = []; // the engine has not loaded yet
+  }
+  voice.list = list;
+  const settled = (id: string) => voice.status[id] === 'ok' || voice.status[id] === 'changed';
+  if (onServer() && list.some((n) => !settled(n.id) && !pages.notes.some((pg) => pg.path === n.path))) await refreshPages();
+  for (const n of list) {
+    if (settled(n.id)) continue;
+    voice.status[n.id] = 'loading';
+    const blob = await findRecording(n);
+    if (mine !== seq) return;
+    if (!blob) {
+      voice.status[n.id] = 'missing';
+      continue;
+    }
+    const sound = typed(blob, n.path);
+    found.set(n.path, sound);
+    voice.status[n.id] = sound.size === n.size && (await sha256Hex(sound)) === n.sha ? 'ok' : 'changed';
+    voice.urls[n.id] ??= URL.createObjectURL(sound);
+  }
+}
+
+/** Forgets the recordings of the cave that was open. */
+function forget() {
+  stopPlaying();
+  for (const u of Object.values(voice.urls)) URL.revokeObjectURL(u);
+  voice.urls = {};
+  voice.status = {};
+  voice.list = [];
+  voice.message = '';
+  voice.sheet = null;
+  found.clear();
+  pending.clear();
+}
+
+async function flushPending(key: string): Promise<void> {
+  if (!key || onServer() || !pending.size) return;
+  const todo = [...pending];
+  pending.clear();
+  for (const [path, blob] of todo) {
+    try {
+      await idbPages.put(key, path, blob, { sha: await sha256Hex(blob), type: blob.type });
+      found.set(path, blob);
+    } catch (e) {
+      voice.message = storageMessage(e);
+      pending.set(path, blob);
+    }
+  }
+}
+
+/**
+ * Follows the open cave: its notes are listed again after every change, and recordings added before a new local cave
+ * had its shelf id are kept under it once it has one. Asks once whether this device can make transcripts. Call once,
+ * at start-up.
+ */
+export function startVoice(): () => void {
+  void speechAvailableNative().then((on) => (voice.speech = on));
+  let opened = -1;
+  return $effect.root(() => {
+    $effect(() => {
+      void cave.version;
+      const now = cave.opened;
+      untrack(() => {
+        if (now !== opened) {
+          forget();
+          opened = now;
+        }
+        void refreshNotes();
+      });
+    });
+    $effect(() => {
+      const key = shelf.currentId;
+      untrack(() => void flushPending(key));
+    });
+  });
+}
+
+/** Keeps a recording where the open cave keeps its files. `kept` false when it is kept nowhere. */
+async function keepRecording(path: string, file: Blob, sha: string): Promise<{ kept: boolean; message: string }> {
+  found.set(path, file);
+  let kept = false;
+  let message = '';
+  if (onServer()) {
+    kept = !!(await putPage(path, file));
+    if (!kept) message = 'The voice note could not be uploaded. Add it again to retry.';
+  } else if (!shelf.currentId) {
+    pending.set(path, file); // a cave just started: stored as soon as it has its shelf id
+    kept = true;
+  } else {
+    try {
+      const plan = planAdd(await idbPages.list(shelf.currentId), [{ path, size: file.size }]);
+      if (plan.accept.length) {
+        await idbPages.put(shelf.currentId, path, file, { sha, type: file.type });
+        kept = true;
+      } else message = plan.reason;
+    } catch (e) {
+      message = storageMessage(e);
+    }
+  }
+  const home = currentHome();
+  if (isDesktop() && home?.kind === 'path') {
+    try {
+      const name = noteFileName(path);
+      const at = await writeAudioNative(homeAudioPath(home), name, new Uint8Array(await file.arrayBuffer()));
+      kept = true;
+      if (at !== name) message = `A different file already had this note’s name in the audio folder, so it was written as ${at}.`;
+    } catch {
+      message ||= 'The voice note could not be written to the cave’s audio folder.';
+    }
+  }
+  return { kept, message };
+}
+
+/** Where new notes go: a station id (the Notes panel's picked station), or the label of the station stood at (the
+ *  phone), and the trip (the phone: the survey session's trip; '' for the trip that reached the station). */
+export interface NoteTarget {
+  station: string;
+  label: string;
+  trip: string;
+}
+
+/** One recording to keep as a note: the file, its extension, its length (null: unknown) and when it was made. */
+interface Sound {
+  file: Blob;
+  name: string;
+  seconds: number | null;
+  at: number;
+}
+
+async function keepNotes(sounds: Sound[], to: NoteTarget, scope: Scope): Promise<{ ids: string[]; message: string }> {
+  const no = cannotAdd('voice notes');
+  if (no) return { ids: [], message: (voice.message = no) };
+  if (!to.station && !to.label.trim()) return { ids: [], message: (voice.message = 'Pick a station first: a voice note is kept at a station.') };
+  const said: string[] = [];
+  const ids: string[] = [];
+  voice.busy = true;
+  try {
+    for (const s of sounds) {
+      const problem = noteProblem(s.name, s.file.size, s.file.type);
+      if (problem) {
+        said.push(problem);
+        continue;
+      }
+      const sha = await sha256Hex(s.file);
+      const r = engine.noteAdd(
+        { ext: noteExt(s.name, s.file.type)!, sha, size: s.file.size, station: to.station, label: to.label, trip: to.trip, title: '', text: '', seconds: s.seconds, recorded_at: new Date(s.at).toISOString() },
+        scope,
+      );
+      if (typeof r === 'string') {
+        said.push(r.replace(/^error: /, ''));
+        continue;
+      }
+      const kept = await keepRecording(r.path, typed(s.file, r.path), sha);
+      if (!kept.kept) engine.undo(scope); // the recording is kept nowhere: the entry goes too
+      else ids.push(r.id);
+      if (kept.message) said.push(kept.message);
+    }
+  } finally {
+    voice.busy = false;
+    changed();
+  }
+  voice.message = said.join(' ');
+  await refreshNotes(); // the sheet that opens next shows the new note at once
+  return { ids, message: voice.message };
+}
+
+/** Keeps what the Note button recorded as a note at `to`, one undoable edit in `scope`. Its id (or '') and what to say. */
+export async function saveRecording(blob: Blob, ext: string, seconds: number, to: NoteTarget, scope: Scope): Promise<{ id: string; message: string }> {
+  const r = await keepNotes([{ file: blob, name: `note.${ext}`, seconds, at: Date.now() }], to, scope);
+  return { id: r.ids[0] ?? '', message: r.message };
+}
+
+/** How long a recording is (seconds), from the browser's own player; null when it cannot tell. */
+function lengthOf(file: Blob): Promise<number | null> {
+  return new Promise((resolve) => {
+    const a = new Audio();
+    const url = URL.createObjectURL(file);
+    const done = (v: number | null) => {
+      URL.revokeObjectURL(url);
+      clearTimeout(timer);
+      resolve(v);
+    };
+    const timer = setTimeout(() => done(null), 4000);
+    a.preload = 'metadata';
+    a.onloadedmetadata = () => done(Number.isFinite(a.duration) ? a.duration : null);
+    a.onerror = () => done(null);
+    a.src = url;
+  });
+}
+
+/** Adds audio files (the Notes panel's Add audio files…, or a drop) as notes at `to`, each one undoable edit in `scope`;
+ *  where this device can, each one's text is made on the device. Gives back what to tell the person, or ''. */
+export async function addNotes(files: File[], to: NoteTarget, scope: Scope): Promise<string> {
+  const sounds: Sound[] = [];
+  for (const f of files) sounds.push({ file: f, name: f.name, seconds: await lengthOf(f), at: f.lastModified || Date.now() });
+  const r = await keepNotes(sounds, to, scope);
+  if (voice.speech) {
+    for (const id of r.ids) {
+      const n = voice.list.find((x) => x.id === id);
+      const blob = n ? found.get(n.path) : undefined;
+      if (blob) await transcribeNote(id, await samplesOf(blob), scope);
+    }
+  }
+  return r.message;
+}
+
+/**
+ * Re-record: replaces the sound of note `id` with `blob` (same note, title, station and trip), one undoable edit in
+ * `scope`. The recording it replaces stays in the package, so an undo brings it back. Gives back what to tell the
+ * person, or ''.
+ */
+export async function rerecordNote(id: string, blob: Blob, ext: string, seconds: number, scope: Scope): Promise<string> {
+  const problem = noteProblem(`note.${ext}`, blob.size, blob.type);
+  if (problem) return problem;
+  const sha = await sha256Hex(blob);
+  const r = engine.noteRerecord(id, { ext, sha, size: blob.size, text: '', seconds, recorded_at: new Date().toISOString() }, scope);
+  if (typeof r === 'string') return r.replace(/^error: /, '');
+  const kept = await keepRecording(r.path, typed(blob, r.path), sha);
+  if (!kept.kept) engine.undo(scope);
+  if (voice.playing === id) stopPlaying();
+  const old = voice.urls[id];
+  if (old) URL.revokeObjectURL(old);
+  delete voice.urls[id];
+  delete voice.status[id]; // found afresh at its new path
+  changed();
+  await refreshNotes();
+  return kept.message;
+}
+
+/** A recording's sound as 16 kHz samples (decoded by the browser), for the on-device transcript; empty when it cannot be decoded. */
+export async function samplesOf(blob: Blob): Promise<Int16Array> {
+  const ctx = new AudioContext();
+  try {
+    const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
+    return downsample(buf.getChannelData(0), buf.sampleRate);
+  } catch {
+    return new Int16Array(0);
+  } finally {
+    void ctx.close().catch(() => {});
+  }
+}
+
+/**
+ * The on-device transcript of `pcm` (16 kHz samples), with the text so far in `onPartial` while it is made. Null where
+ * this device cannot make one, when nothing was recognised, or when another is being made. Never sends the sound anywhere.
+ */
+export async function transcribeSamples(pcm: Int16Array, onPartial: (text: string) => void): Promise<string | null> {
+  if (!voice.speech || !pcm.length) return null;
+  const poll = setInterval(() => void speechProgressNative().then(onPartial, () => {}), 400);
+  try {
+    return await speechTranscribeNative(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength), SPEECH_RATE);
+  } catch {
+    return null;
+  } finally {
+    clearInterval(poll);
+  }
+}
+
+/** Makes note `id`'s text on the device (nothing where it cannot) and writes it, one undoable edit in `scope`; while it
+ *  is made the sheet shows `voice.partial`. */
+export async function transcribeNote(id: string, pcm: Int16Array, scope: Scope): Promise<void> {
+  if (!voice.speech || !pcm.length) return;
+  voice.transcribing = id;
+  voice.partial = '';
+  const text = await transcribeSamples(pcm, (t) => {
+    if (voice.transcribing === id) voice.partial = t;
+  });
+  voice.transcribing = '';
+  voice.partial = '';
+  if (text?.trim() && voice.list.some((n) => n.id === id)) {
+    engine.setNoteText(id, text, scope);
+    changed();
+    await refreshNotes();
+  }
+}
+
+let player: HTMLAudioElement | null = null;
+
+/** Plays note `id` (or stops it when it is the one playing). One note plays at a time. */
+export function playNote(id: string): void {
+  if (voice.playing === id) {
+    stopPlaying();
+    return;
+  }
+  const url = voice.urls[id];
+  if (!url) return;
+  player ??= new Audio();
+  player.pause();
+  player.ontimeupdate = () => (voice.position = player?.currentTime ?? 0);
+  player.onended = () => ((voice.playing = ''), (voice.position = 0));
+  player.onerror = () => {
+    voice.playing = '';
+    voice.message = 'This device cannot play that recording’s type.';
+  };
+  player.src = url;
+  voice.position = 0;
+  voice.playing = id;
+  void player.play().catch(() => (voice.playing = ''));
+}
+
+/** Stops whatever note is playing. */
+export function stopPlaying(): void {
+  player?.pause();
+  voice.playing = '';
+  voice.position = 0;
+}

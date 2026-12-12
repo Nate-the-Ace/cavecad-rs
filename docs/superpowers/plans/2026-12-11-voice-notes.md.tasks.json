@@ -82,7 +82,7 @@
     {
       "id": 9,
       "subject": "Task 10: The voice-notes store in the web app",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         6,
         7,
