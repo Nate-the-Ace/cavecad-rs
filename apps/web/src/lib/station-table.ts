@@ -74,6 +74,18 @@ const cell = (v: unknown): string => {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
+/** The station labels two or more stations share exactly (what `cave_doc::validate` reports as `DuplicateLabel`): after a sync, two teams' `A8`. */
+export function sharedLabels(rows: Pick<StationRow, 'station'>[]): Set<string> {
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  for (const r of rows) {
+    if (!r.station) continue;
+    if (seen.has(r.station)) shared.add(r.station);
+    seen.add(r.station);
+  }
+  return shared;
+}
+
 /** The checklist's file name, from the cave's file name ("Pitfall Cave.cavecad" -> "Pitfall Cave-stations.csv"). */
 export const checklistName = (fileName: string): string => fileName.replace(/\.[^.]+$/, '') + '-stations.csv';
 

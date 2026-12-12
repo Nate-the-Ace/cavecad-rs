@@ -20,6 +20,7 @@ use crate::model::{
     normalize_azimuth, unknown_elevation_note,
 };
 use crate::survex::{Units, field_alias, into_survey_unit, read_date};
+use std::collections::BTreeMap;
 
 const TEAM_ROLES: &[&str] = &[
     "tape",
@@ -435,6 +436,8 @@ fn parse_inner(content: &str, input_findings: Vec<InputFinding>) -> Survey {
     let mut team_dirty = false;
     let mut cur_date = String::new();
     let mut cur_team = String::new();
+    // each team member's role word, by name (`team "Ana Ruiz" notes`)
+    let mut cur_roles: BTreeMap<String, String> = BTreeMap::new();
     let mut reported_input = false;
     let mut reported_style: Vec<String> = Vec::new();
 
@@ -611,6 +614,7 @@ fn parse_inner(content: &str, input_findings: Vec<InputFinding>) -> Survey {
             "date" if tokens.len() > 1 => {
                 if team_dirty {
                     cur_team.clear();
+                    cur_roles.clear();
                     survey.team.clear();
                     team_dirty = false;
                 }
@@ -623,17 +627,21 @@ fn parse_inner(content: &str, input_findings: Vec<InputFinding>) -> Survey {
                 if cmd == "explo-team" {
                     continue;
                 }
-                let member = if tokens[1].chars().any(crate::js::is_space) {
-                    tokens[1].clone()
+                let is_role = |t: &str| TEAM_ROLES.contains(&t.to_lowercase().as_str());
+                let n = if tokens[1].chars().any(crate::js::is_space) {
+                    1
                 } else {
-                    tokens[1..]
-                        .iter()
-                        .take_while(|t| !TEAM_ROLES.contains(&t.to_lowercase().as_str()))
-                        .cloned()
-                        .collect::<Vec<_>>()
-                        .join(" ")
+                    tokens[1..].iter().take_while(|t| !is_role(t)).count()
                 };
+                let member = tokens[1..1 + n].join(" ");
+                let role = tokens[1 + n..]
+                    .iter()
+                    .find(|t| is_role(t))
+                    .map(|t| t.to_lowercase());
                 if !member.is_empty() {
+                    if let Some(r) = role {
+                        cur_roles.entry(member.clone()).or_insert(r);
+                    }
                     cur_team = if cur_team.is_empty() {
                         member
                     } else {
@@ -870,6 +878,7 @@ fn parse_inner(content: &str, input_findings: Vec<InputFinding>) -> Survey {
                 date: cur_date.clone(),
                 team: cur_team.clone(),
                 declination: sc.declination,
+                file_roles: cur_roles.clone(),
                 ..Trip::default()
             });
             team_dirty = true;
@@ -1189,11 +1198,12 @@ pub fn write(survey: &mut Survey) -> String {
                 if !t.date.is_empty() {
                     out.push(format!("    date {}", t.date.replace('-', ".")));
                 }
-                if !t.team.is_empty() {
-                    for m in split_commas(&t.team) {
-                        if !m.is_empty() {
-                            out.push(format!("    team \"{m}\""));
-                        }
+                // one line per name (split on commas, semicolons and " and "); a role goes out only as one of
+                // Therion's own role words
+                for (m, role) in crate::model::team_members(t) {
+                    match crate::model::team_role_word(&role, TEAM_ROLES) {
+                        Some(w) => out.push(format!("    team \"{m}\" {w}")),
+                        None => out.push(format!("    team \"{m}\"")),
                     }
                 }
             }
@@ -1262,21 +1272,6 @@ pub fn write(survey: &mut Survey) -> String {
     out.push("endsurvey".into());
     out.push(String::new());
     out.join("\n")
-}
-
-/// `s.split(/\s*,\s*/)`.
-fn split_commas(s: &str) -> Vec<String> {
-    let parts: Vec<&str> = s.split(',').collect();
-    let last = parts.len() - 1;
-    parts
-        .iter()
-        .enumerate()
-        .map(|(i, p)| {
-            let p = if i > 0 { trim_start(p) } else { p };
-            let p = if i < last { trim_end(p) } else { p };
-            p.to_string()
-        })
-        .collect()
 }
 
 /// `declination` arguments: `[value units]`, `value units`, `[date value date value ... units]`

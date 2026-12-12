@@ -29,6 +29,7 @@ import { affineWarp, warpGrid, type Warp } from '../scan-warp';
 import { drawHalo, type HaloLine } from '../halo';
 import { isKindHidden, ornamentFor, refreshFlipped } from '../section-glyph';
 import { drawCursor } from '../presence-draw';
+import { PHOTO_AIM_PX, PHOTO_MARK_DX, PHOTO_MARK_DY, drawCameraMark, drawViewDirection, onPhotoMark } from './photo-mark';
 import { drawGrips, gripAt, gripItems, gripsOf, sameGrip, startAction, type Grip } from '../grips';
 import { hoverGrip } from '../grip-menu.svelte';
 import { setPlacement } from '../placing';
@@ -39,6 +40,8 @@ import { looks } from '../ink';
 import { elevationColor, inkColor, readTheme, type ViewTheme } from './theme';
 import { metresPer, niceNumber, unitName, type Units } from '../units';
 import { thinTerrain, type Terrain } from '../terrain';
+import { cameraAim } from '../depth-view';
+import { VOICE_COLOR, VOICE_MARK_DY, drawMicMark, onVoiceMark, voiceMarkDx } from './voice-mark';
 
 export type Projection = 'perspective' | 'orthographic';
 /** Tilt from straight down (degrees) the plan grid stays at full strength up to... */
@@ -98,6 +101,8 @@ export class CaveView {
   /** Where each major contour's level is written (its run's middle point) and what it says. */
   private contourLabels: { at: [number, number, number]; text: string }[] = [];
   private data: Scene | null = null;
+  /** Stations with voice notes and how many: a microphone mark is drawn beside each (empty when Map menu > Notes is off). */
+  private voiceMarks = new Map<string, number>();
   private theme: ViewTheme = readTheme();
   private width = 1;
   private height = 1;
@@ -110,6 +115,10 @@ export class CaveView {
   private haloReachM = 5;
   private haloFade = 0.5;
   private showLabels = true;
+  /** Stations with photos and how many: a camera mark is drawn beside each (empty when Map menu > Photos is off). */
+  private photoMarks = new Map<string, number>();
+  /** Directions to draw: the station, its true bearing, the cone's half-width and a clip's sweep (degrees). */
+  private photoDirs: { station: string; bearing: number; half: number; wedge: [number, number] | null }[] = [];
   private selected = '';
   /** Every station and every leg or splay picked (a touch screen picks several), each lit on the map. */
   private pickedStations = new Set<string>();
@@ -232,6 +241,32 @@ export class CaveView {
     this.requestRender();
     return this.labelOnScreen(label);
   }
+  /** Whether a station has a camera mark beside it, so its microphone mark sits right of the camera. */
+  private hasCameraMark(id: string): boolean {
+    return this.photoMarks.has(id);
+  }
+
+  /** The stations with voice notes (station id to count), whose microphone marks are drawn beside them. */
+  setVoiceMarks(counts: Record<string, number>) {
+    this.voiceMarks = new Map(Object.entries(counts));
+    this.requestRender();
+  }
+
+  /** The station whose microphone mark is under a screen point, or null. */
+  voiceMarkAt(clientX: number, clientY: number): { id: string; label: string } | null {
+    const s = this.data;
+    if (!s || !this.voiceMarks.size) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    for (const st of s.stations) {
+      if (!this.voiceMarks.has(st.id)) continue;
+      const p = this.project(st.at);
+      if (p && onVoiceMark(x, y, p[0], p[1], this.hasCameraMark(st.id))) return { id: st.id, label: st.label };
+    }
+    return null;
+  }
+
   /** Where a station is on screen (page pixels), by its label, or null. */
   labelOnScreen(label: string): [number, number] | null {
     const st = this.data?.stations.find((s) => s.label === label);
@@ -321,6 +356,7 @@ export class CaveView {
     this.scene.add(this.gridGroup);
     this.scene.add(this.surfaceGroup);
     this.scene.add(this.captureGroup);
+    this.scene.add(this.clipGroup);
     this.scene.add(this.captureWallGroup);
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.9));
     this.scene.add(this.headlamp);
@@ -1340,6 +1376,146 @@ export class CaveView {
   /** The rooms: one THREE.Points each, its points relative to its object position (its station). Kept out of fit(). */
   private captureGroup = new THREE.Group();
   private showCapture = true;
+  private clipGroup = new THREE.Group();
+  private showClipPoints = true;
+
+  // ---- depth points of station clips (screen only, never printed) ----
+
+  /** The resting clouds: one THREE.Points each, coloured by distance from the camera, faint when compass-placed. */
+  setClipClouds(list: { id: string; at: [number, number, number]; points: Float32Array; colours: Float32Array; faint: boolean }[]) {
+    for (const c of [...this.clipGroup.children]) {
+      if (c.name.startsWith('rest:')) {
+        this.clipGroup.remove(c);
+        (c as THREE.Points).geometry.dispose();
+        ((c as THREE.Points).material as THREE.Material).dispose();
+      }
+    }
+    for (const r of list) this.clipGroup.add(this.cloudObject(`rest:${r.id}`, r.at, r.points, r.colours, r.faint ? 0.3 : 0.85));
+    this.clipGroup.visible = this.showClipPoints;
+    this.requestRender();
+  }
+
+  private cloudObject(name: string, at: [number, number, number], xyzd: Float32Array, colours: Float32Array, opacity: number): THREE.Points {
+    const n = Math.floor(xyzd.length / 4);
+    const pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) pos.set([xyzd[i * 4], xyzd[i * 4 + 1], xyzd[i * 4 + 2]], i * 3);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+    g.computeBoundingSphere();
+    const p = new THREE.Points(g, new THREE.PointsMaterial({ size: 2.5, sizeAttenuation: false, vertexColors: true, transparent: opacity < 1, opacity, depthWrite: opacity >= 0.8 }));
+    p.name = name;
+    p.position.set(at[0], at[1], at[2]);
+    return p;
+  }
+
+  /** The selected clip's whole phone path at rest (grey line, start dot), relative to `at`; null clears it. Only the
+   *  selected clip shows one (spec Part G, Views); a playing clip draws its own. */
+  setSelectedClipPath(p: null | { at: [number, number, number]; path: Float32Array }) {
+    for (const c of [...this.clipGroup.children]) {
+      if (!c.name.startsWith('sel:')) continue;
+      this.clipGroup.remove(c);
+      c.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        (m.material as THREE.Material | undefined)?.dispose();
+      });
+    }
+    if (p && p.path.length >= 3) {
+      const holder = new THREE.Group();
+      holder.name = 'sel:path';
+      holder.position.set(p.at[0], p.at[1], p.at[2]);
+      holder.add(new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p.path, 3)), new THREE.LineBasicMaterial({ color: 0x8a8f98 })));
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), new THREE.MeshBasicMaterial({ color: 0x8a8f98 }));
+      dot.position.set(p.path[0], p.path[1], p.path[2]);
+      holder.add(dot);
+      this.clipGroup.add(holder);
+    }
+    this.requestRender();
+  }
+
+  /** The playing clip: its points so far, its path (grey, a start dot), the camera as a short wire pyramid and a long faint
+   *  cone along its true heading and tilt (half-widths in degrees), and the snap (0 compass … 1 cards). Null clears it. */
+  setClipPlayback(p: null | { id: string; at: [number, number, number]; points: Float32Array; colours: Float32Array; faint: boolean; path: Float32Array; heading: number | null; tilt: number | null; half: [number, number]; snap: { yaw: number; shift: [number, number, number] } | null; k: number }) {
+    for (const c of [...this.clipGroup.children]) {
+      if (!c.name.startsWith('play:')) continue;
+      this.clipGroup.remove(c);
+      c.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        (m.material as THREE.Material | undefined)?.dispose();
+      });
+    }
+    if (p) {
+      const holder = new THREE.Group();
+      holder.name = 'play:holder';
+      holder.position.set(p.at[0], p.at[1], p.at[2]);
+      // before the first card: shown where the compass put it; eased onto the cards' place (k: 0 → 1)
+      if (p.snap) {
+        const u = 1 - p.k;
+        holder.rotation.z = -p.snap.yaw * u;
+        holder.position.add(new THREE.Vector3(-p.snap.shift[0] * u, -p.snap.shift[1] * u, -p.snap.shift[2] * u));
+      }
+      holder.add(this.cloudObject('play:points', [0, 0, 0], p.points, p.colours, p.faint || p.k < 1 ? 0.35 : 0.95));
+      const n = Math.floor(p.path.length / 3);
+      if (n >= 1) {
+        const line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p.path, 3)), new THREE.LineBasicMaterial({ color: 0x8a8f98 }));
+        holder.add(line);
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), new THREE.MeshBasicMaterial({ color: 0x8a8f98 }));
+        dot.position.set(p.path[0], p.path[1], p.path[2]);
+        holder.add(dot);
+        if (p.heading !== null || p.tilt !== null) {
+          const cam = new THREE.Vector3(p.path[(n - 1) * 3], p.path[(n - 1) * 3 + 1], p.path[(n - 1) * 3 + 2]);
+          holder.add(this.cameraMarks(cam, cameraAim(p.heading, p.tilt), p.half));
+        }
+      }
+      this.clipGroup.add(holder);
+    }
+    this.requestRender();
+  }
+
+  /** A short wire pyramid (0.5 m) and a long faint cone (6 m) from `at`, looking along true `aim`. With no aim (the
+   *  heading is unknown, as at a pitch) only a small wire diamond at `at`: no direction is invented. */
+  private cameraMarks(at: THREE.Vector3, aim: { heading: number; tilt: number } | null, half: [number, number]): THREE.Group {
+    const g = new THREE.Group();
+    g.name = 'play:camera';
+    if (!aim) {
+      const d = 0.15;
+      const ends = [[d, 0, 0], [-d, 0, 0], [0, d, 0], [0, -d, 0], [0, 0, d], [0, 0, -d]].map(([x, y, z]) => [at.x + x, at.y + y, at.z + z]);
+      const wire: number[] = [];
+      for (const [a, b] of [[0, 2], [2, 1], [1, 3], [3, 0], [0, 4], [1, 4], [2, 4], [3, 4], [0, 5], [1, 5], [2, 5], [3, 5]]) wire.push(...ends[a], ...ends[b]);
+      g.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)), new THREE.LineBasicMaterial({ color: 0xe8590c })));
+      return g;
+    }
+    const { heading, tilt } = aim;
+    const r = Math.PI / 180;
+    const dir = (h: number, t: number) => new THREE.Vector3(Math.sin(h * r) * Math.cos(t * r), Math.cos(h * r) * Math.cos(t * r), Math.sin(t * r));
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => dir(heading + a * half[0], tilt + b * half[1]));
+    const wire: number[] = [];
+    const tip = (d: THREE.Vector3, len: number) => at.clone().addScaledVector(d, len);
+    for (let i = 0; i < 4; i++) {
+      const a = tip(corners[i], 0.5);
+      const b = tip(corners[(i + 1) % 4], 0.5);
+      wire.push(at.x, at.y, at.z, a.x, a.y, a.z, a.x, a.y, a.z, b.x, b.y, b.z);
+    }
+    g.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)), new THREE.LineBasicMaterial({ color: 0xe8590c })));
+    const cone: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      const a = tip(corners[i], 6);
+      const b = tip(corners[(i + 1) % 4], 6);
+      cone.push(at.x, at.y, at.z, a.x, a.y, a.z, b.x, b.y, b.z);
+    }
+    g.add(new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(cone, 3)), new THREE.MeshBasicMaterial({ color: 0xe8590c, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false })));
+    return g;
+  }
+
+  /** Map menu > Survey > Clip depth points. */
+  setShowClipPoints(on: boolean) {
+    this.showClipPoints = on;
+    this.clipGroup.visible = on;
+    this.requestRender();
+  }
+
 
   /** Shows the LiDAR rooms. A room whose key is unchanged keeps its geometry and only moves to `at`. */
   setCaptureRooms(list: { key: string; at: [number, number, number]; points: Float32Array; color: number }[]) {
@@ -1996,7 +2172,8 @@ export class CaveView {
   }
 
   /** Pixels per metre across the screen at a world point (it varies with depth in perspective). */
-  private pixelsPerMetreAt(p: [number, number, number]): number | null {
+  /** How many screen pixels a metre takes at `p` (scene metres), or null. */
+  pixelsPerMetreAt(p: [number, number, number]): number | null {
     const a = this.project(p);
     const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
     const b = this.project([p[0] + right.x, p[1] + right.y, p[2] + right.z]);
@@ -2363,6 +2540,42 @@ export class CaveView {
       }
     }
     return best;
+  }
+
+  /** The stations with photos (station id to count), whose camera marks are drawn beside them. */
+  setPhotoMarks(counts: Record<string, number>) {
+    this.photoMarks = new Map(Object.entries(counts));
+    this.requestRender();
+  }
+
+  /** The photo and clip directions drawn on the Map (none: an empty list). */
+  setPhotoDirections(dirs: { station: string; bearing: number; half: number; wedge: [number, number] | null }[]) {
+    this.photoDirs = dirs;
+    this.requestRender();
+  }
+
+  /** The screen angle (radians, counter-clockwise from right) of a true bearing at a point, or null when it points at the viewer. */
+  private bearingAngle(at: [number, number, number], bearing: number): number | null {
+    const b = (bearing * Math.PI) / 180; // y is north, x is east
+    const p0 = this.project(at);
+    const p1 = this.project([at[0] + Math.sin(b), at[1] + Math.cos(b), at[2]]);
+    if (!p0 || !p1 || Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) < 1e-6) return null;
+    return Math.atan2(-(p1[1] - p0[1]), p1[0] - p0[0]);
+  }
+
+  /** The station whose camera mark is under a screen point, or null. */
+  photoMarkAt(clientX: number, clientY: number): { id: string; label: string } | null {
+    const s = this.data;
+    if (!s || !this.photoMarks.size) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    for (const st of s.stations) {
+      if (!this.photoMarks.has(st.id)) continue;
+      const p = this.project(st.at);
+      if (p && onPhotoMark(x, y, p[0], p[1])) return { id: st.id, label: st.label };
+    }
+    return null;
   }
 
   /** Units for the scale bar. */
@@ -2887,7 +3100,54 @@ export class CaveView {
       g.strokeStyle = st.benchmark ? `#${this.theme.accent.getHexString()}` : this.elevationColors ? `#${elevationColor((st.at[2] - zmin) / zspan).getHexString()}` : css.text;
       drawStationMarker(g, p[0], p[1], st.benchmark, 5);
     }
+    // the selected station's photo and clip directions: line, cone and a clip's sweep, in orange (screen only)
+    for (const d of this.photoDirs) {
+      const st = s.stations.find((x) => x.id === d.station);
+      const p = st ? this.project(st.at) : null;
+      const a = st ? this.bearingAngle(st.at, d.bearing) : null;
+      if (!st || !p || a === null) continue;
+      const left = this.bearingAngle(st.at, d.bearing - d.half);
+      const right = this.bearingAngle(st.at, d.bearing + d.half);
+      const half = left !== null && right !== null ? Math.abs(Math.atan2(Math.sin(left - right), Math.cos(left - right))) / 2 : null;
+      let wedge: [number, number] | null = null;
+      if (d.wedge) {
+        // bearings turn clockwise, screen angles counter-clockwise: the sweep runs from the highest bearing's angle on
+        const aHi = this.bearingAngle(st.at, d.wedge[1]);
+        if (aHi !== null) wedge = [aHi, aHi + ((d.wedge[1] - d.wedge[0]) * Math.PI) / 180];
+      }
+      drawViewDirection(g, p[0], p[1], { angle: a, len: PHOTO_AIM_PX, half, wedge, mark: null });
+    }
+    // camera marks beside stations that have photos (drawn even when the station markers are hidden)
+    if (this.photoMarks.size) {
+      g.save();
+      g.lineWidth = 1.4;
+      g.strokeStyle = `#${this.theme.accent.getHexString()}`;
+      g.fillStyle = `#${this.theme.bg.getHexString()}`;
+      for (const st of s.stations) {
+        const n = this.photoMarks.get(st.id);
+        if (!n) continue;
+        const p = this.project(st.at);
+        if (!p || p[0] < -20 || p[1] < -20 || p[0] > this.width + 20 || p[1] > this.height + 20) continue;
+        drawCameraMark(g, p[0] + PHOTO_MARK_DX, p[1] + PHOTO_MARK_DY, n);
+      }
+      g.restore();
+    }
     if (pxPerM > 3 && this.showLabels) this.drawStationLabels(g, s, css.muted, pxPerM > 1.2);
+    // microphone marks beside stations that have voice notes (right of the camera mark where there is one)
+    if (this.voiceMarks.size) {
+      g.save();
+      g.lineWidth = 1.4;
+      g.strokeStyle = VOICE_COLOR;
+      g.fillStyle = `#${this.theme.bg.getHexString()}`;
+      for (const st of s.stations) {
+        const n = this.voiceMarks.get(st.id);
+        if (!n) continue;
+        const p = this.project(st.at);
+        if (!p || p[0] < -20 || p[1] < -20 || p[0] > this.width + 60 || p[1] > this.height + 20) continue;
+        drawMicMark(g, p[0] + voiceMarkDx(this.hasCameraMark(st.id)), p[1] + VOICE_MARK_DY, n);
+      }
+      g.restore();
+    }
     const seen = this.verticalDrawingVisibility;
     if (this.showProfileSketches && seen > 0) {
       g.save();

@@ -11,6 +11,13 @@ const EXTENSIONS: &[&str] = &[
     "png", "jpg", "jpeg", "webp", "gif", "bmp", "svg", "avif", "pdf",
 ];
 
+/// Photos and clips a cave keeps in its `images/` folder: what phone cameras write, HEIC and MOV included.
+const PHOTO_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "heic", "heif", "webp", "mp4", "mov"];
+/// Voice notes a cave keeps in its `audio/` folder: what phones record, and audio files added on the desktop.
+const AUDIO_EXTENSIONS: &[&str] = &[
+    "m4a", "aac", "mp4", "caf", "wav", "ogg", "opus", "webm", "3gp", "amr", "mp3", "flac",
+];
+
 /// Most pages one folder may hold (a guard against pointing at the whole disk).
 pub const MAX_FILES: usize = 20_000;
 
@@ -23,11 +30,27 @@ pub struct Entry {
     pub size: u64,
 }
 
-fn wanted(name: &str) -> bool {
+fn has_extension(name: &str, list: &[&str]) -> bool {
     Path::new(name)
         .extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+        .is_some_and(|e| list.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+fn wanted(name: &str) -> bool {
+    has_extension(name, EXTENSIONS)
+}
+
+/// A photo or clip, or a clip's direction track (`<name>.track.json`) or depth (`<name>.depth`).
+fn photo_file(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    has_extension(name, PHOTO_EXTENSIONS)
+        || lower.ends_with(".track.json")
+        || lower.ends_with(".depth")
+}
+
+fn audio_file(name: &str) -> bool {
+    has_extension(name, AUDIO_EXTENSIONS)
 }
 
 /// Every page under `root`, at any depth, in path order. Hidden files and folders (a leading dot) and
@@ -81,14 +104,24 @@ pub fn safe_join(root: &Path, rel: &str) -> Option<PathBuf> {
     Some(path)
 }
 
-/// One page's bytes.
-pub fn read(root: &Path, rel: &str) -> io::Result<Vec<u8>> {
+/// One file's bytes, when `ok` accepts its name (a scan page, or a photo).
+fn read_checked(root: &Path, rel: &str, ok: fn(&str) -> bool, what: &str) -> io::Result<Vec<u8>> {
     let path = safe_join(root, rel)
-        .ok_or_else(|| io::Error::other("that path is outside the scans folder"))?;
-    if !wanted(rel) {
-        return Err(io::Error::other("that is not a scan"));
+        .ok_or_else(|| io::Error::other(format!("that path is outside the {what}s folder")))?;
+    if !ok(rel) {
+        return Err(io::Error::other(format!("that is not a {what}")));
     }
     fs::read(path)
+}
+
+/// One page's bytes.
+pub fn read(root: &Path, rel: &str) -> io::Result<Vec<u8>> {
+    read_checked(root, rel, wanted, "scan")
+}
+
+/// One photo's bytes, from a cave's `images/` folder.
+pub fn read_photo(root: &Path, rel: &str) -> io::Result<Vec<u8>> {
+    read_checked(root, rel, photo_file, "photo")
 }
 
 /// Most other names tried for one page before giving up (`name (2).jpg` … `name (1000).jpg`).
@@ -130,11 +163,17 @@ fn place(temp: &Path, target: &Path) -> io::Result<bool> {
 /// itself must exist (a drive that is not plugged in is never recreated on this disk), and no folder
 /// on the way may be a link, so a page can never land outside `root`. The bytes go in through a
 /// hidden `.part` file, so a crash never leaves half a page under the real name.
-pub fn write(root: &Path, rel: &str, bytes: &[u8]) -> io::Result<String> {
+fn write_checked(
+    root: &Path,
+    rel: &str,
+    bytes: &[u8],
+    ok: fn(&str) -> bool,
+    what: &str,
+) -> io::Result<String> {
     let outside = || io::Error::other("that path is outside the scans folder");
     safe_join(root, rel).ok_or_else(outside)?;
-    if !wanted(rel) {
-        return Err(io::Error::other("that is not a scan"));
+    if !ok(rel) {
+        return Err(io::Error::other(format!("that is not a {what}")));
     }
     let parts: Vec<&str> = rel.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
     let (name, dirs) = parts.split_last().ok_or_else(outside)?;
@@ -192,6 +231,147 @@ pub fn write(root: &Path, rel: &str, bytes: &[u8]) -> io::Result<String> {
     Err(io::Error::other("too many pages with that name"))
 }
 
+/// Writes a page into the scans folder `root` (see [`write_checked`]: never replaces anything).
+pub fn write(root: &Path, rel: &str, bytes: &[u8]) -> io::Result<String> {
+    write_checked(root, rel, bytes, wanted, "scan")
+}
+
+/// Writes a photo into a cave's `images/` folder `root`, never replacing anything. `images/` is made when the cave folder
+/// holding it exists (a cave made before it had one); a cave folder that is not there is never made.
+pub fn write_photo(root: &Path, rel: &str, bytes: &[u8]) -> io::Result<String> {
+    if !root.exists() && root.parent().is_some_and(Path::is_dir) {
+        fs::create_dir(root)?;
+    }
+    write_checked(root, rel, bytes, photo_file, "photo")
+}
+
+/// A LiDAR shot from CaveCAD Capture: a `.cvcap` file.
+fn lidar_file(name: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("cvcap"))
+}
+
+/// Writes a LiDAR shot into a cave's `lidar/` folder `root`, never replacing anything (see [`write_checked`]). `lidar/`
+/// is made when the cave folder holding it exists; a cave folder that is not there is never made.
+pub fn write_lidar(root: &Path, rel: &str, bytes: &[u8]) -> io::Result<String> {
+    if !root.exists() && root.parent().is_some_and(Path::is_dir) {
+        fs::create_dir(root)?;
+    }
+    write_checked(root, rel, bytes, lidar_file, "LiDAR shot")
+}
+
+/// The entry names of a zip, read from its central directory (nothing is unpacked). `None` when it is not a zip this can
+/// read (no end-of-central-directory record, or one that points outside the file).
+pub fn zip_names(bytes: &[u8]) -> Option<Vec<String>> {
+    const EOCD: [u8; 4] = [0x50, 0x4b, 0x05, 0x06];
+    const CEN: [u8; 4] = [0x50, 0x4b, 0x01, 0x02];
+    let u16_at = |at: usize| -> Option<usize> {
+        Some(u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?) as usize)
+    };
+    let u32_at = |at: usize| -> Option<usize> {
+        Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?) as usize)
+    };
+    // the record is at least 22 bytes from the end, with up to 64 KiB of comment after it
+    let lowest = bytes.len().saturating_sub(22 + 0xffff);
+    let end = (lowest..=bytes.len().checked_sub(22)?)
+        .rev()
+        .find(|&i| bytes[i..i + 4] == EOCD)?;
+    let count = u16_at(end + 10)?;
+    let mut at = u32_at(end + 16)?;
+    let mut names = Vec::with_capacity(count);
+    for _ in 0..count {
+        if bytes.get(at..at + 4)? != CEN {
+            return None;
+        }
+        let name_len = u16_at(at + 28)?;
+        let extra = u16_at(at + 30)?;
+        let comment = u16_at(at + 32)?;
+        let name = bytes.get(at + 46..at + 46 + name_len)?;
+        names.push(String::from_utf8_lossy(name).into_owned());
+        at += 46 + name_len + extra + comment;
+    }
+    Some(names)
+}
+
+/// True when a zip holds a `handoff.json` (at its top or in its one folder): a sync file, not some other zip.
+pub fn is_sync_zip(bytes: &[u8]) -> bool {
+    zip_names(bytes).is_some_and(|names| {
+        names.iter().any(|n| {
+            n == "handoff.json" || (n.ends_with("/handoff.json") && n.matches('/').count() == 1)
+        })
+    })
+}
+
+/// The path as the file system has it (links and `..` resolved), or as given when it cannot be resolved.
+fn real(path: &Path) -> PathBuf {
+    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// Whether the sync file at `path` may be offered for deletion: a plain `.zip` file (not a folder, not a link) that holds
+/// a `handoff.json`; not one of `protected` (each shelf cave's home file and folder) nor inside a protected folder; and
+/// not inside any cave folder (a folder holding a cave file, at any level above it). An error says why not.
+pub fn sync_file_deletable(path: &Path, protected: &[PathBuf]) -> io::Result<()> {
+    let named = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("zip"));
+    if !named {
+        return Err(io::Error::other("only a .zip sync file is deleted"));
+    }
+    if !fs::symlink_metadata(path)?.is_file() {
+        return Err(io::Error::other("that is not a plain file"));
+    }
+    let me = real(path);
+    for p in protected {
+        let p = real(p);
+        if me == p || me.starts_with(&p) {
+            return Err(io::Error::other("that file belongs to a cave on the shelf"));
+        }
+    }
+    for dir in me.ancestors().skip(1) {
+        let Ok(items) = fs::read_dir(dir) else {
+            continue;
+        };
+        let in_cave = items.flatten().any(|i| {
+            let name = i.file_name().to_string_lossy().into_owned();
+            cave_folder::is_cave_file(&name) && i.file_type().is_ok_and(|t| t.is_file())
+        });
+        if in_cave {
+            return Err(io::Error::other("that file is inside a cave's folder"));
+        }
+    }
+    if !is_sync_zip(&fs::read(path)?) {
+        return Err(io::Error::other(
+            "that zip is not a sync file (it has no handoff.json)",
+        ));
+    }
+    Ok(())
+}
+
+/// Deletes a sync file the person picked in the app's own open dialog, after they said so, only when
+/// [`sync_file_deletable`] allows it.
+pub fn delete_sync_file(path: &Path, protected: &[PathBuf]) -> io::Result<()> {
+    sync_file_deletable(path, protected)?;
+    fs::remove_file(path)
+}
+
+/// One voice note's recording, from a cave's `audio/` folder.
+pub fn read_audio(root: &Path, rel: &str) -> io::Result<Vec<u8>> {
+    read_checked(root, rel, audio_file, "recording")
+}
+
+/// Writes a voice note's recording into a cave's `audio/` folder `root`, never replacing anything (as `write_checked`).
+/// `audio/` is made when the cave folder holding it exists (a cave made before it had one); a cave folder that is not
+/// there is never made.
+pub fn write_audio(root: &Path, rel: &str, bytes: &[u8]) -> io::Result<String> {
+    if !root.exists() && root.parent().is_some_and(Path::is_dir) {
+        fs::create_dir(root)?;
+    }
+    write_checked(root, rel, bytes, audio_file, "recording")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -209,6 +389,47 @@ mod tests {
         fs::write(root.join("2024 Scans/p2.png"), b"22").unwrap();
         fs::write(root.join("2024 Scans/Team A/p1.pdf"), b"pdf!").unwrap();
         root
+    }
+
+    #[test]
+    fn writes_and_reads_a_photo_in_images_heic_included() {
+        let cave = tree("photo");
+        let images = cave.join("images");
+        let name = "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.heic";
+        assert_eq!(write_photo(&images, name, b"heic").unwrap(), name);
+        assert_eq!(read_photo(&images, name).unwrap(), b"heic");
+        assert_eq!(
+            write_photo(&images, "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.mov", b"clip").unwrap(),
+            "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.mov",
+            "a clip too"
+        );
+        assert_eq!(
+            write_photo(&images, "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.track.json", b"{}").unwrap(),
+            "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.track.json",
+            "a clip's direction track"
+        );
+        assert!(
+            write_photo(&images, "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.depth", b"CCDEPTH1").is_ok(),
+            "a clip's depth"
+        );
+        assert!(
+            write_photo(&images, "notes.txt", b"x").is_err(),
+            "not a photo"
+        );
+        assert!(
+            write_photo(&images, "../out.jpg", b"x").is_err(),
+            "outside the folder"
+        );
+        assert!(
+            write_photo(&cave.join("gone/images"), "a.jpg", b"x").is_err(),
+            "a cave folder that is not there is never made"
+        );
+        assert!(!cave.join("gone").exists());
+        assert!(
+            read(&images, name).is_err(),
+            "a HEIC photo is not a scan page"
+        );
+        let _ = fs::remove_dir_all(cave);
     }
 
     #[test]
@@ -383,5 +604,217 @@ mod tests {
         assert_eq!(fs::read(away.join("p.png")).unwrap(), b"theirs");
         let _ = fs::remove_dir_all(root);
         let _ = fs::remove_dir_all(away);
+    }
+
+    #[test]
+    fn writes_and_reads_a_voice_note_in_audio() {
+        let cave = tree("voice");
+        let audio = cave.join("audio");
+        let name = "01J9Z8Q4V6W2X3Y4Z5A6B7C83K.m4a";
+        assert_eq!(write_audio(&audio, name, b"m4a").unwrap(), name);
+        assert_eq!(read_audio(&audio, name).unwrap(), b"m4a");
+        assert_eq!(
+            write_audio(&audio, name, b"m4a").unwrap(),
+            name,
+            "the same bytes: left as they are"
+        );
+        assert_ne!(
+            write_audio(&audio, name, b"other").unwrap(),
+            name,
+            "a different file never replaces it"
+        );
+        assert!(
+            write_audio(&audio, "notes.txt", b"x").is_err(),
+            "not a recording"
+        );
+        assert!(
+            write_audio(&audio, "../out.m4a", b"x").is_err(),
+            "outside the folder"
+        );
+        assert!(
+            write_audio(&cave.join("gone/audio"), "a.m4a", b"x").is_err(),
+            "a cave folder that is not there is never made"
+        );
+        assert!(!cave.join("gone").exists());
+        assert!(
+            read(&audio, name).is_err(),
+            "a recording is not a scan page"
+        );
+        let _ = fs::remove_dir_all(cave);
+    }
+
+    #[test]
+    fn lidar_shots_are_written_and_nothing_else() {
+        let root = tree("lidar");
+        let lidar = root.join("lidar");
+        assert_eq!(
+            write_lidar(&lidar, "s1.cvcap", b"shot").unwrap(),
+            "s1.cvcap"
+        );
+        assert_eq!(
+            write_lidar(&lidar, "s1.cvcap", b"shot").unwrap(),
+            "s1.cvcap",
+            "the same bytes are left"
+        );
+        assert_eq!(
+            write_lidar(&lidar, "s1.cvcap", b"other").unwrap(),
+            "s1 (2).cvcap",
+            "never replaced"
+        );
+        assert_eq!(fs::read(lidar.join("s1.cvcap")).unwrap(), b"shot");
+        assert!(
+            write_lidar(&lidar, "notes.txt", b"x").is_err(),
+            "not a LiDAR shot"
+        );
+        assert!(
+            write_lidar(&lidar, "../s.cvcap", b"x").is_err(),
+            "outside the folder"
+        );
+        assert!(
+            write_lidar(&root.join("gone/lidar"), "s.cvcap", b"x").is_err(),
+            "a cave folder that is not there is never made"
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    /// A stored (not compressed) zip of these named entries, enough for `zip_names`.
+    fn tiny_zip(names: &[&str]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut central = Vec::new();
+        for n in names {
+            let at = out.len() as u32;
+            out.extend_from_slice(&[0x50, 0x4b, 0x03, 0x04]);
+            out.extend_from_slice(&[0; 22]);
+            out.extend_from_slice(&(n.len() as u16).to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(n.as_bytes());
+            central.extend_from_slice(&[0x50, 0x4b, 0x01, 0x02]);
+            central.extend_from_slice(&[0; 24]);
+            central.extend_from_slice(&(n.len() as u16).to_le_bytes());
+            central.extend_from_slice(&[0; 12]);
+            central.extend_from_slice(&at.to_le_bytes());
+            central.extend_from_slice(n.as_bytes());
+        }
+        let start = out.len() as u32;
+        out.extend_from_slice(&central);
+        out.extend_from_slice(&[0x50, 0x4b, 0x05, 0x06, 0, 0, 0, 0]);
+        out.extend_from_slice(&(names.len() as u16).to_le_bytes());
+        out.extend_from_slice(&(names.len() as u16).to_le_bytes());
+        out.extend_from_slice(&(central.len() as u32).to_le_bytes());
+        out.extend_from_slice(&start.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out
+    }
+
+    #[test]
+    fn a_sync_zip_is_one_with_a_handoff() {
+        let names = zip_names(&tiny_zip(&["Pit/Pit.cavecad", "Pit/handoff.json"])).unwrap();
+        assert_eq!(names, vec!["Pit/Pit.cavecad", "Pit/handoff.json"]);
+        assert!(is_sync_zip(&tiny_zip(&[
+            "Pit/Pit.cavecad",
+            "Pit/handoff.json"
+        ])));
+        assert!(is_sync_zip(&tiny_zip(&["handoff.json"])));
+        assert!(
+            !is_sync_zip(&tiny_zip(&["Pit/Pit.cavecad", "Pit/scans/x.png"])),
+            "a project zip with no handoff"
+        );
+        assert!(
+            !is_sync_zip(&tiny_zip(&["a/b/handoff.json"])),
+            "a handoff buried deeper is not the sync file's"
+        );
+        assert!(!is_sync_zip(b"not a zip at all"));
+        assert!(zip_names(&[]).is_none());
+    }
+
+    #[test]
+    fn only_a_picked_sync_file_is_deleted() {
+        let root = tree("syncdel");
+        let sync = tiny_zip(&["Pit/Pit.cavecad", "Pit/handoff.json"]);
+        let zip = root.join("Pit sync (from Phone).zip");
+        fs::write(&zip, &sync).unwrap();
+        delete_sync_file(&zip, &[]).unwrap();
+        assert!(!zip.exists());
+        assert!(
+            delete_sync_file(&root.join("cover.JPG"), &[]).is_err(),
+            "only a .zip"
+        );
+        assert!(root.join("cover.JPG").exists());
+        let other = root.join("photos.zip");
+        fs::write(&other, tiny_zip(&["a.jpg"])).unwrap();
+        assert!(
+            delete_sync_file(&other, &[]).is_err(),
+            "never a zip that is not a sync file"
+        );
+        assert!(other.exists());
+        fs::create_dir(root.join("folder.zip")).unwrap();
+        assert!(
+            delete_sync_file(&root.join("folder.zip"), &[]).is_err(),
+            "never a folder"
+        );
+        #[cfg(unix)]
+        {
+            let target = root.join("real.zip");
+            fs::write(&target, &sync).unwrap();
+            std::os::unix::fs::symlink(&target, root.join("link.zip")).unwrap();
+            assert!(
+                delete_sync_file(&root.join("link.zip"), &[]).is_err(),
+                "never through a link"
+            );
+            assert!(target.exists());
+        }
+        assert!(delete_sync_file(&root.join("gone.zip"), &[]).is_err());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_caves_own_files_are_never_deleted() {
+        let root = tree("syncdel-cave");
+        let sync = tiny_zip(&["Pit/Pit.cavecad", "Pit/handoff.json"]);
+        // never a cave file, even one holding a sync file's contents
+        let loose = root.join("loose");
+        fs::create_dir_all(&loose).unwrap();
+        let named_cave = loose.join("cave.cavecad");
+        fs::write(&named_cave, &sync).unwrap();
+        assert!(
+            delete_sync_file(&named_cave, &[]).is_err(),
+            "never a .cavecad"
+        );
+        // a shelf cave's home file, and anything inside its home folder
+        let home = root.join("Home");
+        fs::create_dir_all(home.join("exports")).unwrap();
+        let in_home = home.join("exports").join("Pit sync.zip");
+        fs::write(&in_home, &sync).unwrap();
+        assert!(
+            delete_sync_file(&in_home, std::slice::from_ref(&home)).is_err(),
+            "inside a shelf cave's folder"
+        );
+        fs::create_dir_all(root.join("hf")).unwrap();
+        let home_file = root.join("hf").join("Pit home.zip");
+        fs::write(&home_file, &sync).unwrap();
+        assert!(
+            delete_sync_file(&home_file, std::slice::from_ref(&home_file)).is_err(),
+            "a shelf cave's home file"
+        );
+        assert!(in_home.exists() && home_file.exists());
+        // inside any cave folder, at any depth, even one the shelf does not list
+        let cave = root.join("Other");
+        fs::create_dir_all(cave.join("exports")).unwrap();
+        fs::write(cave.join("Other.cavecad"), b"cave").unwrap();
+        let deep = cave.join("exports").join("Other sync.zip");
+        fs::write(&deep, &sync).unwrap();
+        assert!(
+            delete_sync_file(&deep, &[]).is_err(),
+            "inside a cave folder"
+        );
+        assert!(deep.exists());
+        // a sync file beside nothing of a cave's is deleted
+        let free = root.join("Downloads");
+        fs::create_dir_all(&free).unwrap();
+        let ok = free.join("Pit sync.zip");
+        fs::write(&ok, &sync).unwrap();
+        delete_sync_file(&ok, std::slice::from_ref(&home)).unwrap();
+        assert!(!ok.exists());
+        let _ = fs::remove_dir_all(root);
     }
 }

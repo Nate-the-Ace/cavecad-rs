@@ -62,6 +62,28 @@ export const readCaveNative = (folder: string, file: string): Promise<ArrayBuffe
 /** Writes an export into the cave folder's `exports/`. Where it went. */
 export const writeExportNative = (folder: string, file: string, bytes: Uint8Array): Promise<string> => send('write_export', bytes, { 'x-folder': folder, 'x-file': file });
 
+/** Saves a sync file where the person chooses with the system's Save dialog. Where it went, or `null` if cancelled. */
+export async function saveAsNative(name: string, bytes: Uint8Array): Promise<string | null> {
+  if (!(await call<boolean>('pick_save_target', { name }))) return null;
+  return send<string>('write_saved', bytes, {});
+}
+
+/** Asks for a sync file with the system's open dialog. Its real path (the app remembers it), or `null` if cancelled. */
+export const pickSyncFileNative = (): Promise<string | null> => call('pick_sync_file');
+
+/** The bytes of the sync file just picked. */
+export const readSyncFileNative = (): Promise<ArrayBuffer> => call('read_sync_file');
+
+/**
+ * Offers once to delete the sync file just picked ("Delete the sync file?" Delete / Keep). Never offered for a zip with no
+ * handoff.json, nor for one of `protected` (the shelf caves' home files and folders) or a file inside any cave folder.
+ * True when it was deleted.
+ */
+export const offerDeleteSyncFileNative = (protectedPaths: string[]): Promise<boolean> => call('offer_delete_sync_file', { protected: protectedPaths });
+
+/** Writes a file of the cave's package into its folder's `scans/`, `images/`, `lidar/` or `audio/` (`sub`), never replacing anything. Its path from that subfolder. */
+export const writePackageNative = (folder: string, sub: string, rel: string, bytes: Uint8Array): Promise<string> => send('write_package', bytes, { 'x-folder': folder, 'x-sub': sub, 'x-rel': rel });
+
 /** Asks which folder, with the system's own dialog. The real path, or `null` if cancelled. */
 export const pickFolderNative = (): Promise<string | null> => call<string | null>('pick_folder');
 
@@ -76,6 +98,37 @@ export const readScanNative = (root: string, rel: string): Promise<ArrayBuffer> 
  * different file at that name sends the page to `name (2).ext`, `(3)`, …. The path from the folder it is at.
  */
 export const writeScanNative = (root: string, rel: string, bytes: Uint8Array): Promise<string> => send('write_scan', bytes, { 'x-root': root, 'x-rel': rel });
+
+/** Writes a photo into a cave's `images/` folder (never replacing a different file). Gives back its name there. */
+export const writePhotoNative = (root: string, rel: string, bytes: Uint8Array): Promise<string> => send('write_photo', bytes, { 'x-root': root, 'x-rel': rel });
+
+/** A photo's bytes, straight from a cave's `images/` folder. */
+export const readPhotoNative = (root: string, rel: string): Promise<ArrayBuffer> => call('read_photo', { root, rel });
+
+/** True in the phone apps, where clips record at 720p and stop at 30 s by themselves. */
+export const clipRecorderAvailable = async (): Promise<boolean> => isDesktop() && (await call<boolean>('clip_recorder_available').catch(() => false));
+
+/** Records a clip with the phone's camera: its temporary file (null: cancelled), length, the direction samples and, on
+ * a phone that senses depth, its depth file. `labels`: the stations the CURRENT, FORWARD and REAR cards stand on ('' when
+ * unknown), for the depth recorder's card outlines and hints. */
+export const recordClipNative = (labels: { current: string; forward: string; rear: string }): Promise<{ path: string | null; seconds: number | null; samples: [number, number | null, number | null][]; ended: number | null; hfov: number | null; depth_path: string | null }> => call('record_clip', labels);
+
+/** A recorded clip's bytes (the temporary file is removed after). */
+export const takeClipNative = (path: string): Promise<ArrayBuffer> => call('take_clip', { path });
+/** Writes a voice note's recording into a cave's `audio/` folder (never replacing a different file). Gives back its name there. */
+export const writeAudioNative = (root: string, rel: string, bytes: Uint8Array): Promise<string> => send('write_audio', bytes, { 'x-root': root, 'x-rel': rel });
+
+/** A voice note's recording, straight from a cave's `audio/` folder. */
+export const readAudioNative = (root: string, rel: string): Promise<ArrayBuffer> => call('read_audio', { root, rel });
+
+/** True when this device can turn speech into text on the device itself (the iPhone, iPad, Android 13+ and Mac apps where the OS can). False in a browser, on Windows and on Linux. */
+export const speechAvailableNative = async (): Promise<boolean> => isDesktop() && (await call<boolean>('speech_available').catch(() => false));
+
+/** The text of a note's sound (16-bit mono samples at `rate` Hz), made on the device; null when nothing was recognised. */
+export const speechTranscribeNative = (pcm: Uint8Array, rate: number): Promise<string | null> => send('speech_transcribe', pcm, { 'x-rate': String(rate) });
+
+/** The text so far of the transcript being made. */
+export const speechProgressNative = (): Promise<string> => call('speech_progress');
 
 /** Opens Finder or Explorer on the real file, selected (an empty `rel` is the folder itself). */
 /** Opens an https address in the system browser (the desktop sign-in). */

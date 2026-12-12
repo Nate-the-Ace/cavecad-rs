@@ -20,6 +20,11 @@
     "title": "Repairing a damaged cave"
   },
   {
+    "id": "bring-cave-in",
+    "group": "Tasks",
+    "title": "Bring one cave into another"
+  },
+  {
     "id": "options",
     "group": "Tasks",
     "title": "Options and the View tab"
@@ -65,6 +70,24 @@
     "group": "Panels",
     "title": "Scans",
     "panel": "scans"
+  },
+  {
+    "id": "photos",
+    "group": "Panels",
+    "title": "Photos",
+    "panel": "photos"
+  },
+  {
+    "id": "notes",
+    "group": "Panels",
+    "title": "Notes",
+    "panel": "notes"
+  },
+  {
+    "id": "cavers",
+    "group": "Panels",
+    "title": "Cavers",
+    "panel": "cavers"
   },
   {
     "id": "sheet",

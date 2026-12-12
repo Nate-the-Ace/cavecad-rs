@@ -2,16 +2,9 @@ import ARKit
 import AudioToolbox
 import CoreImage
 import Foundation
+import StationCards
 import simd
 import UIKit
-
-/// One anchor's mesh, pulled out of ARKit so merging can be tested without a device.
-struct MeshPart: Sendable {
-    var positions: [SIMD3<Float>]
-    var normals: [SIMD3<Float>]
-    var indices: [UInt32]
-    var transform: simd_float4x4
-}
 
 struct MergedMesh: Sendable { var positions: [Float]; var normals: [Float]; var indices: [UInt32] }
 

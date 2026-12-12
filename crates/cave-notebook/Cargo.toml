@@ -12,6 +12,7 @@ cave-id = { path = "../cave-id" }
 cave-doc = { path = "../cave-doc" }
 cave-draw = { path = "../cave-draw" }
 cave-survey = { path = "../cave-survey" }
+cave-team = { path = "../cave-team" }
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]

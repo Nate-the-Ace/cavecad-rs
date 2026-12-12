@@ -17,12 +17,12 @@ export function capabilitiesFor(phase: string, role: string | undefined): Readon
 }
 
 /** Panels everyone gets (keys of PANELS in workspace.svelte.ts). */
-export const FREE_PANELS: string[] = ['map', 'profile', 'section', 'symbols', 'stations', 'notebook', 'survey', 'scans', 'sheet', 'console', 'handbook', 'patterns'];
+export const FREE_PANELS: string[] = ['map', 'profile', 'section', 'symbols', 'stations', 'notebook', 'survey', 'scans', 'sheet', 'console', 'handbook', 'patterns', 'photos', 'notes', 'cavers'];
 /** Panels only members get. */
 export const MEMBER_ONLY_PANELS: string[] = ['rooms', 'chat'];
 /** Handbook pages (file names without .md) everyone reads. */
 export const FREE_HANDBOOK: string[] = [
-  'bringing-survey-data-in', 'caves', 'repairing-a-damaged-cave', 'cavway-x1', 'console', 'erasing', 'map', 'notebook', 'options', 'profile', 'scans', 'section', 'sheet', 'stations', 'survey', 'symbols', 'patterns',
+  'bringing-survey-data-in', 'caves', 'repairing-a-damaged-cave', 'bring-cave-in', 'cavway-x1', 'console', 'erasing', 'map', 'notebook', 'options', 'profile', 'scans', 'section', 'sheet', 'stations', 'survey', 'symbols', 'patterns', 'photos', 'notes', 'cavers',
 ];
 /** Handbook pages only members read: they describe member-only features. */
 export const MEMBER_ONLY_HANDBOOK: string[] = ['rooms', 'chat'];

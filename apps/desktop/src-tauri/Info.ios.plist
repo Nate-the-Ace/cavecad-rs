@@ -5,6 +5,12 @@
 	<!-- Merged into the iPad app's Info.plist by tauri ios: the Cavway X1 and other instruments connect over Bluetooth. -->
 	<key>NSCameraUsageDescription</key>
 	<string>CaveCAD uses the camera when you take a photo yourself: your profile picture, or a sketch or notebook page to add as a scan.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>CaveCAD records sound with a station clip you take, and voice notes at the station you stand at when you press Note.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>CaveCAD notes which way the camera points while you take a station photo or clip.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>CaveCAD turns your voice notes into text on this device. The recording never leaves it.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>CaveCAD connects to your survey instrument (such as a Cavway X1) over Bluetooth to take shots straight into the notebook.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

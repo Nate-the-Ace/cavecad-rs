@@ -1,0 +1,205 @@
+<script lang="ts">
+  // The Photos panel. On the desktop with a station picked (on the Map, in Stations, or by its camera mark): that
+  // station's photos as a large picture, its caption and meta line (facing, tilt, date, the photo-by slot), a strip of
+  // thumbnails, Add photos… and the panel's own Undo and Redo; pictures dropped on the panel are added to that station.
+  // With nothing picked, and always on the phone (Notebook > Photos): every photo grouped by station ("A4 · 3 photos"),
+  // a missing picture as a striped tile naming its file. A photo opens in the full view (swipe between a station's
+  // photos; Edit, Move to station, Remove). A picked photo's Station and caption are also on the ribbon (registry).
+  import type { Snippet } from 'svelte';
+  import { ImagePlus, Trash2 } from '@lucide/svelte';
+  import PanelUndo from '../components/PanelUndo.svelte';
+  import PhotoView from '../components/PhotoView.svelte';
+  import ClipOverlay from '../components/ClipOverlay.svelte';
+  import ClipDepth from '../components/ClipDepth.svelte';
+  import { rangeText } from '../lib/clip-track';
+  import { cave, changed, clearPick, setPick } from '../lib/cave.svelte';
+  import { engine, type PhotoInfo } from '../lib/engine';
+  import { phone } from '../lib/phone.svelte';
+  import { addPhotos, photos } from '../lib/photos.svelte';
+  import { depthBadge, measureListLine } from '../lib/depth-view';
+  import { clipElsewhere, clipLength, groupPhotos, isClip, photoFileName, photoMeta, pictureNote } from '../lib/photo-files';
+
+  let { compact = false, lead }: { compact?: boolean; lead?: Snippet } = $props();
+
+  /** The station whose photos are shown large ('' for every photo): follows the picked station, kept while a photo is picked. */
+  let at = $state('');
+  $effect(() => {
+    const picks = cave.picks;
+    const s = picks.find((p) => p.kind === 'station')?.id;
+    if (s) at = s;
+    else if (!picks.length) at = '';
+  });
+  const atLabel = $derived.by(() => {
+    void cave.version;
+    try {
+      return at ? (engine.stationDetail(at, cave.adjusted)?.label ?? '') : '';
+    } catch {
+      return '';
+    }
+  });
+  const wide = $derived(!compact && !phone.on && !!at);
+  const here = $derived(at ? photos.list.filter((p) => p.station === at) : []);
+  let sel = $state('');
+  const current = $derived(here.find((p) => p.id === sel) ?? here[0] ?? null);
+  $effect(() => {
+    if (wide) photos.selected = current?.id ?? '';
+  });
+  const groups = $derived(groupPhotos(photos.list));
+  const picked = $derived(cave.picks.filter((p) => p.kind === 'photo').map((p) => p.id));
+  let view = $state<{ ids: string[]; start: string } | null>(null);
+  let bigVideo = $state<HTMLVideoElement | null>(null);
+  $effect(() => {
+    void current?.id;
+    return () => (photos.playing = null); // the sweep ends when another photo (or none) is shown
+  });
+  let input: HTMLInputElement;
+  let message = $state('');
+
+  async function add(files: FileList | File[] | null | undefined) {
+    if (!files?.length) return;
+    message = (await addPhotos([...files], { station: at, label: '', trip: '' }, 'photos') /* '': the trip that reached the station */).message;
+  }
+  function show(id: string) {
+    sel = id;
+    setPick('photo', id); // its Station and caption on the ribbon
+  }
+  function open(p: PhotoInfo, ids: string[]) {
+    if (!compact && !phone.on && p.station) {
+      at = p.station; // the desktop shows the station large, this photo first
+      show(p.id);
+    } else view = { ids, start: p.id };
+  }
+  function remove(ids: string[]) {
+    const r = engine.photoRemove(ids);
+    message = r === 'ok' ? '' : r.replace(/^error: /, '');
+    clearPick();
+    changed();
+  }
+  function onKey(e: KeyboardEvent) {
+    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return;
+    e.preventDefault();
+    if (e.shiftKey ? engine.redo('photos') : engine.undo('photos')) changed();
+  }
+  /** The placeholder naming the file when the picture is not shown (loading, missing or changed), or ''. */
+  const note = (p: PhotoInfo) => pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id]);
+  const missing = (p: PhotoInfo) => note(p) !== '';
+  const clipOf = (p: PhotoInfo) => p.seconds !== null && isClip(p.path);
+</script>
+
+{#snippet tile(p: PhotoInfo, ids: string[])}
+  <button class="tile" class:miss={missing(p)} title={p.caption || photoFileName(p.path)} onclick={() => open(p, ids)}>
+    {#if !missing(p) && clipOf(p)}<video src={photos.urls[p.id]} muted playsinline preload="metadata"></video>
+    {:else if !missing(p)}<img src={photos.urls[p.id]} alt={p.caption || 'Station photo'} loading="lazy" />{/if}
+    {#if clipOf(p)}<span class="v">▶ {clipLength(p.seconds ?? 0)}</span>{/if}
+    <b>{clipOf(p) && clipElsewhere(p.path) ? clipElsewhere(p.path) : missing(p) ? note(p) : p.caption}</b>
+  </button>
+{/snippet}
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions: the panel takes Ctrl/Cmd+Z for its own history; pictures can be dropped on it -->
+<div
+  class="panel"
+  class:compact
+  role="region"
+  aria-label="Photos"
+  tabindex="-1"
+  onkeydown={onKey}
+  ondragover={(e) => e.preventDefault()}
+  ondrop={(e) => {
+    e.preventDefault();
+    void add(e.dataTransfer?.files);
+  }}
+>
+  <div class="bar">
+    {#if lead}{@render lead()}{/if}
+    <span class="pt">Photos {#if at}<span>{atLabel} · {here.length}</span>{/if}</span>
+    {#if at}<button onclick={() => (at = '')}>All</button>{/if}
+    <span class="grow"></span>
+    {#if picked.length}<button onclick={() => remove(picked)} title="Take the picked photos out of the cave (Undo brings them back)"><Trash2 size={15} /> Remove</button>{/if}
+    <button disabled={photos.busy} onclick={() => input.click()} title="Add pictures to the picked station (or drop them here)"><ImagePlus size={15} /> Add photos…</button>
+    <PanelUndo scope="photos" label="in Photos" />
+    <input bind:this={input} type="file" accept="image/*,.heic,.heif" multiple hidden onchange={(e) => { void add(e.currentTarget.files); e.currentTarget.value = ''; }} />
+  </div>
+  {#if message || photos.message}<p class="msg" role="status">{message || photos.message}</p>{/if}
+  <div class="body">
+    {#if wide}
+      {#if current}
+        <button class="big" class:miss={missing(current)} ondblclick={() => (view = { ids: here.map((p) => p.id), start: current.id })} title="Double-click for the full view">
+          {#if clipOf(current) && clipElsewhere(current.path)}<span>{clipElsewhere(current.path)}</span>
+          {:else if !missing(current) && clipOf(current)}<!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording --><div class="vwrap">{#key current.id}<video bind:this={bigVideo} src={photos.urls[current.id]} controls playsinline preload="metadata"></video>{/key}{#if photos.tracks[current.id]}<ClipOverlay video={bigVideo} track={photos.tracks[current.id]!} declination={current.declination} onaim={(h, t) => (photos.playing = { id: current.id, heading: h, tilt: t, t: bigVideo?.currentTime ?? 0 })} />{/if}{#if photos.depth[current.id]}<ClipDepth video={bigVideo} photo={current.id} info={photos.depth[current.id]!} />{/if}</div>
+          {:else if !missing(current)}<img src={photos.urls[current.id]} alt={current.caption || 'Station photo'} />{:else}<span>{note(current)}</span>{/if}
+        </button>
+        <div class="cap2">{#if current.caption}<b>{current.caption}</b><br />{/if}<span class="meta">{photoMeta(current)}</span>{#if photos.depth[current.id]}<span class="meta"> · {depthBadge(photos.depth[current.id]!.source)}</span>{/if}</div>
+        {#if clipOf(current) && photos.tracks[current.id]}<p class="meta">{rangeText(photos.tracks[current.id]!, current.declination)}</p>{/if}
+          {#if photos.depth[current.id]}
+            {@const measures = (void cave.version, engine.measureList(current.id))}
+            {#if measures.length}
+              <div class="meas">
+                <span class="meta">Measurements saved:</span>
+                {#each measures as m (m.id)}
+                  <button class="mline" class:on={cave.picks.some((k) => k.kind === 'measure' && k.id === m.id)} onclick={() => { if (bigVideo) bigVideo.currentTime = m.at; setPick('measure', m.id); }}>
+                    {measureListLine(m.label, engine.depthMeasure(current.id, m.at, m.a, m.b), m.at, cave.units)}
+                  </button>
+                {/each}
+                {#if cave.picks.some((k) => k.kind === 'measure')}<button class="mline rm" onclick={() => { const r = engine.measureRemove(cave.picks.filter((k) => k.kind === 'measure').map((k) => k.id)); if (r !== 'ok') photos.message = r.replace(/^error: /, ''); clearPick(); changed(); }}>Remove the picked measurement</button>{/if}
+              </div>
+            {/if}
+          {/if}
+        <div class="strip2">
+          {#each here as p (p.id)}
+            <button class="th" class:on={p.id === current.id} class:miss={missing(p)} aria-label={p.caption || photoFileName(p.path)} onclick={() => show(p.id)}>
+              {#if !missing(p) && clipOf(p)}<video src={photos.urls[p.id]} muted playsinline preload="metadata"></video><span class="v">▶</span>
+              {:else if !missing(p)}<img src={photos.urls[p.id]} alt="" loading="lazy" />{/if}
+            </button>
+          {/each}
+        </div>
+      {:else}
+        <p class="empty">No photos at {atLabel} yet.</p>
+      {/if}
+      <p class="meta">Drop pictures here to add them to {atLabel}.</p>
+    {:else if !photos.list.length}
+      <p class="empty">No photos yet. Pick a station and choose Add photos…, or take one with the Photo button on the phone’s Survey or Sketch screen.</p>
+    {:else}
+      {#each groups as g (g.key)}
+        <div class="gh">{g.title}</div>
+        <div class="grid">{#each g.photos as p (p.id)}{@render tile(p, g.photos.map((x) => x.id))}{/each}</div>
+      {/each}
+    {/if}
+  </div>
+</div>
+{#if view}<PhotoView ids={view.ids} start={view.start} onclose={() => (view = null)} />{/if}
+
+<style>
+  .panel { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; outline: none; }
+  .bar { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--line); flex: none; }
+  .bar button { display: inline-flex; align-items: center; gap: 4px; }
+  .pt { font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .pt span { font-weight: 400; color: var(--muted); }
+  .grow { flex: 1; }
+  .msg { margin: 4px 8px; font-size: 12px; color: var(--muted); }
+  .body { flex: 1; min-height: 0; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+  .gh { font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 4px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+  .tile { position: relative; aspect-ratio: 1; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: #3d342b; cursor: pointer; }
+  .tile img, .tile video, .th video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  .v { position: absolute; top: 3px; right: 4px; padding: 0 4px; border-radius: 3px; font-size: 10px; background: rgba(0, 0, 0, 0.6); color: #fff; }
+  .th { position: relative; }
+  .tile b { position: absolute; left: 4px; right: 4px; bottom: 3px; font-size: 10px; color: #fff; text-shadow: 0 1px 2px #000; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .miss { background: repeating-linear-gradient(135deg, #e5e7eb 0 6px, #f3f4f6 6px 12px); }
+  .tile.miss b { color: var(--muted); text-shadow: none; white-space: normal; }
+  .big { width: 100%; height: 220px; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: #1e1a16; cursor: zoom-in; display: grid; place-items: center; color: var(--muted); font-size: 12px; }
+  .vwrap { position: relative; width: 100%; height: 100%; }
+  .meas { display: flex; flex-direction: column; gap: 2px; }
+  .mline { text-align: left; border: 0; background: none; padding: 2px 0; font: inherit; font-size: 12px; color: var(--text); cursor: pointer; }
+  .mline:hover { text-decoration: underline; }
+  .mline.on { font-weight: 600; }
+  .mline.rm { color: var(--muted); }
+  .big img, .big video { width: 100%; height: 100%; object-fit: contain; }
+  .cap2 { font-size: 12px; }
+  .meta { margin: 0; font-size: 12px; color: var(--muted); }
+  .strip2 { display: flex; gap: 4px; flex-wrap: wrap; }
+  .th { width: 46px; height: 46px; padding: 0; border: 0; border-radius: 5px; overflow: hidden; background: #3d342b; cursor: pointer; }
+  .th img { width: 100%; height: 100%; object-fit: cover; }
+  .th.on { outline: 2px solid var(--accent); }
+  .empty { font-size: 12px; color: var(--muted); }
+  .compact .bar { min-height: var(--p-hit, 40px); }
+</style>

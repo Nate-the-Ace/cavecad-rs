@@ -9,6 +9,7 @@ workspace = true
 
 [dependencies]
 cave-doc = { path = "../cave-doc" }
+cave-team = { path = "../cave-team" }
 cave-id = { path = "../cave-id" }
 cave-geomag = { path = "../cave-geomag" }
 cave-geo = { path = "../cave-geo" }

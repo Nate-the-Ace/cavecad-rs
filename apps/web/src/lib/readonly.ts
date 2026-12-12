@@ -97,6 +97,34 @@ export const WRITES: readonly string[] = [
   'reattachLine',
   'deleteHiddenDrawings',
   'scanKeepMatches',
+  'photoAdd',
+  'photoRetake',
+  'photoMove',
+  'setPhotoCaption',
+  'photoRemove',
+  'noteAdd',
+  'measureAdd',
+  'setMeasureLabel',
+  'measureRemove',
+  'noteRerecord',
+  'noteMove',
+  'setNoteTitle',
+  'setNoteText',
+  'noteRemove',
+  'tripAddMember',
+  'tripAddCaver',
+  'bringIn', // brings another cave in and records the person's own step (ties, renames)
+  'bringInAgain', // a later file of a cave brought in: its changes and, when needed, a step of renames
+  'tripRemoveMember',
+  'tripSetRole',
+  'caverRename',
+  'setCaverNote',
+  'caverMerge',
+  'tripSetPrefix',
+  'tripSetStart',
+  'photoSetBy',
+  'noteSetBy',
+  'noteSetByName',
 ];
 
 /** Engine calls that only look. (`syncLoad` and `syncApply` are here on purpose: they are how a cave's edits
@@ -220,6 +248,11 @@ export const READS: readonly string[] = [
   'syncSnapshot',
   'syncLoad',
   'mergeImage', // brings another copy's edits into the open cave
+  'mergeCopy', // brings a sync file's changes into the open cave, as mergeImage
+  'checkIssues',
+  'bringInPreview', // works out what a bring-in would do; changes nothing
+  'foldIdsOf',
+  'holdsAllOf',
   'syncLoadImage', // opening a cave file replaces the cave; the offline-lock check is on the open path, as for syncLoad
   'setIdentity',
   'fileImage',
@@ -252,6 +285,36 @@ export const READS: readonly string[] = [
   'hoppedLines',
   'mapLineLevel',
   'hiddenDrawings',
+  'photoList',
+  'photoViewDirections',
+  'photoNew', // a fresh id only: nothing is written
+  'photoRetakePath',
+  'noteList',
+  'noteNew', // a fresh id only: nothing is written
+  'noteRerecordPath',
+  'depthLoad', // loading a file into the engine changes no cave
+  'depthFrame',
+  'depthMeasure',
+  'depthDrop',
+  'measureList',
+  'clipPlace',
+  'depthFrameIndex',
+  'depthWarp',
+  'clipCloud',
+  'clipCloudFaint',
+  'clipSnap',
+  'clipPath',
+  'clipPoseTrack',
+  'stationNeighbours',
+  'passageBearing',
+  // a trip's team, the Cavers list and the prefix check only read the cave
+  'tripTeam',
+  'caverList',
+  'tripPrefixClashes',
+  'tripNextPrefix',
+  'photoByList',
+  'tripPhotographer',
+  'noteByList',
 ];
 
 /** Whether the engine refuses writes, and what it says. The account locks it (`setAccountLock`) while the

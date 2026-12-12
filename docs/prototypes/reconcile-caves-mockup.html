@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bring one cave into another</title>
+<style>
+  :root { --bg: #f4f5f7; --panel: #ffffff; --panel-2: #eceef2; --line: #d9dce3; --text: #1b1f27; --text-strong: #0d1017; --muted: #667085; --accent: #2563eb; --accent-bg: #e6eefc; --ok: #16794a; --ok-bg: #e3f4ea; --warn: #a15c00; --warn-bg: #fdf1dc; --theirs: #d9480f; --theirs-bg: #fff0e8; --radius: 6px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; margin: 24px 24px 4px; color: var(--text-strong); }
+  .sub { margin: 0 24px 14px; color: var(--muted); max-width: 940px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 26px 24px 10px; }
+  .controls { display: flex; gap: 10px; align-items: center; margin: 0 24px 12px; max-width: 940px; }
+  .controls button { font: inherit; padding: 5px 12px; border: 1px solid var(--line); background: var(--panel); border-radius: 5px; cursor: pointer; }
+  .controls button.p { background: var(--accent); color: #fff; border-color: var(--accent); min-width: 84px; }
+  .controls input { flex: 1; }
+  .controls .time { font-variant-numeric: tabular-nums; color: var(--muted); width: 84px; text-align: right; }
+  .chapters { display: flex; gap: 6px; margin: 0 24px 12px; flex-wrap: wrap; }
+  .chapters button { font: inherit; font-size: 12px; padding: 3px 9px; border: 1px solid var(--line); background: var(--panel); border-radius: 12px; cursor: pointer; color: var(--muted); }
+  .chapters button.on { background: var(--accent-bg); color: var(--text-strong); border-color: var(--accent); }
+  .narr { margin: 0 24px 12px; max-width: 940px; min-height: 40px; padding: 8px 12px; background: var(--panel); border-left: 3px solid var(--accent); border-radius: 4px; }
+
+  .desk { width: 940px; height: 560px; margin: 0 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 22px rgb(0 0 0 / .12); overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .ribbon { display: flex; gap: 2px; align-items: flex-end; padding: 6px 8px 0; border-bottom: 1px solid var(--line); }
+  .rtab { padding: 5px 12px; font-size: 12px; color: var(--muted); }
+  .rtab.on { color: var(--text-strong); border-bottom: 2px solid var(--accent); font-weight: 600; }
+  .rbody { height: 64px; border-bottom: 1px solid var(--line); display: flex; gap: 4px; padding: 6px 8px; }
+  .tool { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 62px; font-size: 11px; color: var(--text); border-radius: 5px; text-align: center; line-height: 1.15; }
+  .tool i { width: 20px; height: 20px; border: 1.5px solid #8a93a6; border-radius: 4px; margin-bottom: 3px; }
+  .work { flex: 1; display: flex; min-height: 0; }
+  .shelf { width: 290px; border-right: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; }
+  .phead { font-size: 11px; font-weight: 600; padding: 6px 10px; background: var(--panel-2); border-bottom: 1px solid var(--line); }
+  .cave { margin: 8px 8px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; position: relative; transition: opacity .3s; }
+  .cave .n { font-weight: 600; color: var(--text-strong); }
+  .cave .m { font-size: 11px; color: var(--muted); }
+  .cave.theirs { border-color: #f3c3a8; background: var(--theirs-bg); }
+  .cave.open { outline: 2px solid var(--accent); }
+  .cave.done { opacity: .55; }
+  .badge { display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); margin-top: 4px; }
+  .badge.ok { background: var(--ok-bg); color: var(--ok); }
+  .cmenu { position: absolute; left: 150px; top: 36px; width: 230px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 22px rgb(0 0 0 / .18); padding: 4px; z-index: 4; font-size: 12px; }
+  .cmenu div { padding: 5px 8px; border-radius: 4px; }
+  .cmenu div.hi { background: var(--accent-bg); font-weight: 600; }
+  .cmenu .s { height: 1px; background: var(--line); margin: 3px 4px; padding: 0; }
+  .mapp { flex: 1; position: relative; background: #fbfbfc; }
+  .toast { position: absolute; right: 12px; bottom: 12px; max-width: 430px; padding: 9px 12px; border-radius: 7px; font-size: 12px; box-shadow: 0 4px 14px rgb(0 0 0 / .12); z-index: 3; }
+  .toast.ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #b8e2c8; }
+  .toast.warn { background: var(--warn-bg); color: var(--warn); border: 1px solid #f1d6a8; }
+  .toast .act { display: inline-block; margin-top: 6px; padding: 3px 9px; border-radius: 4px; background: var(--panel); border: 1px solid #f1d6a8; color: var(--text-strong); font-weight: 600; }
+  .toast .act.hi { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* the bring-in window */
+  .scrim { position: absolute; inset: 0; background: rgb(15 20 30 / .28); z-index: 5; }
+  .win { position: absolute; left: 40px; right: 40px; top: 36px; bottom: 24px; background: var(--panel); border-radius: 9px; box-shadow: 0 16px 40px rgb(0 0 0 / .3); z-index: 6; display: flex; flex-direction: column; overflow: hidden; }
+  .wt { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .wt b { font-size: 14px; color: var(--text-strong); }
+  .steps { display: flex; gap: 6px; }
+  .steps span { font-size: 11px; padding: 2px 9px; border-radius: 10px; color: var(--muted); background: var(--panel-2); }
+  .steps span.on { background: var(--accent); color: #fff; }
+  .steps span.done { background: var(--ok-bg); color: var(--ok); }
+  .wb { flex: 1; display: flex; min-height: 0; }
+  .wf { display: flex; justify-content: space-between; align-items: center; padding: 9px 14px; border-top: 1px solid var(--line); background: var(--panel-2); }
+  .btn { padding: 5px 14px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); font-size: 12px; }
+  .btn.p { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.hi { box-shadow: 0 0 0 3px rgb(37 99 235 / .35); }
+  .side { width: 300px; border-right: 1px solid var(--line); padding: 12px; overflow: hidden; }
+  .two { display: flex; gap: 10px; align-items: stretch; }
+  .cv { flex: 1; border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; }
+  .cv.t { border-color: #f3c3a8; background: var(--theirs-bg); }
+  .cv .h { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .cv .n { font-weight: 600; color: var(--text-strong); margin-bottom: 4px; }
+  .cv ul { margin: 0; padding-left: 16px; font-size: 12px; }
+  .arrow { display: grid; place-items: center; font-size: 20px; color: var(--muted); }
+  .swap { font-size: 11px; color: var(--accent); margin-top: 8px; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 10px; }
+  .tie { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; margin-top: 6px; font-size: 12px; }
+  .tie .tl { color: var(--theirs); font-weight: 600; }
+  .tie .yl { color: var(--accent); font-weight: 600; }
+  .tie .x { margin-left: auto; color: var(--muted); font-size: 11px; }
+  .tie.sugg { border-style: dashed; background: #fafbff; }
+  .tie.set { border-color: #b8e2c8; background: var(--ok-bg); }
+  .fit { margin-top: 10px; font-size: 12px; padding: 6px 8px; border-radius: 6px; background: var(--ok-bg); color: var(--ok); }
+  .clash { border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; margin-bottom: 8px; font-size: 12px; }
+  .clash .ct { font-weight: 600; color: var(--text-strong); }
+  .clash .cd { color: var(--muted); font-size: 11.5px; }
+  .clash.need { border-color: #f1d6a8; background: #fffaf0; }
+  .opt { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
+  .rad { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #8a93a6; flex: none; }
+  .rad.on { border: 4px solid var(--accent); }
+  .pref { display: inline-block; border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; background: #fff; font-weight: 600; }
+  .clist { flex: 1; padding: 12px; overflow: hidden; }
+  .prog { height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+  .prog i { display: block; height: 100%; background: var(--accent); }
+  svg.plan { width: 100%; height: 100%; }
+  .cursor { position: absolute; width: 16px; height: 16px; border-radius: 50%; background: rgb(37 99 235 / .25); border: 2px solid var(--accent); z-index: 20; pointer-events: none; transform: translate(-50%, -50%); transition: none; }
+  .cursor.click { background: rgb(37 99 235 / .6); }
+
+  .q { max-width: 940px; margin: 0 24px 40px; }
+  .q ol { padding-left: 20px; }
+  .q li { margin-bottom: 10px; }
+  .q li b { color: var(--text-strong); }
+</style>
+</head>
+<body>
+<h1>Bring one cave into another (reconcile two caves that share a name)</h1>
+<p class="sub">Ana's team forgot to sync before the trip, so her phone started its own Pitfall Cave. Her sync file came in on the desktop as <b>Pitfall Cave (from Ana's iPhone)</b>: a different cave id, never merged. This demo walks through bringing it into the real Pitfall Cave: what comes in, which stations tie the two surveys together, what clashes and what is done about each. Same window on desktop and web. Press Play or drag the slider.</p>
+<div class="controls">
+  <button class="p" id="play">▶ Play</button>
+  <input type="range" id="scrub" min="0" max="40" step="0.01" value="0">
+  <span class="time" id="time">0:00 / 0:40</span>
+</div>
+<div class="chapters" id="chapters"></div>
+<div class="narr" id="narr"></div>
+<div class="desk" id="desk"></div>
+
+<h2>Decisions (Nathan, 2026-12-12)</h2>
+<div class="q">
+<ol>
+  <li><b>Direction:</b> always the "(from device)" copy into the original. No Swap.</li>
+  <li><b>Her history:</b> kept. Her edits come in as she made them; the ties and renames are one step of yours.</li>
+  <li><b>A tie is an equate:</b> both stations stay, joined as one place.</li>
+  <li><b>No survey, no tie:</b> a cave with no legs (photos or notes only) needs no tie; one with legs needs at least one.</li>
+  <li><b>Clashing names:</b> renamed with a prefix by default (A2 becomes N2); "Keep both names" is the other choice. A name that is not letters then a number (Entrance) is left as is and marked as shared.</li>
+  <li><b>Settings and patterns:</b> yours wins, hers is listed. Drawing scale only changes how text and symbols print, never positions.</li>
+  <li><b>The copy:</b> removed at once, to the shelf's Trash.</li>
+  <li><b>Her phone:</b> asks before replacing its own copy.</li>
+  <li><b>Undo:</b> on the shelf only (the result line's Undo, and "Undo bring-in of …" in the cave's menu while nothing else has changed; it brings the copy back from Trash). Not in any panel's undo.</li>
+  <li><b>Where:</b> desktop and web only.</li>
+</ol>
+</div>
+
+<script>
+const DUR = 40;
+// scenes: [start, end, name, narration]
+const SCENES = [
+  [0, 5, 'Sync arrives', 'The sync file from Ana\'s iPhone is a different Pitfall Cave (another cave id). It was added as its own cave. The result line now offers a way to bring it in.'],
+  [5, 10, 'What comes in', 'Step 1 lists both caves side by side: what theirs holds and what will come in. The copy always comes into the original.'],
+  [10, 21, 'Tie stations', 'Step 2: their survey floats until a station is tied. Same-name stations at the entrance are suggested. Tying their A1 to your A1 moves their survey into place; a second tie (their A11 is your B7) closes a loop and shows how well it fits.'],
+  [21, 31, 'Clashes', 'Step 3: everything the two caves disagree on, each with what will happen. Ten of their station names are yours too: they are renamed with prefix N (a name with no number, like Entrance, is left as is and marked). Your drawing scale is kept (it only changes how text and symbols print). Photos tied only by a typed name are tied to their station now.'],
+  [31, 40, 'Done', 'One step brings it all in. The copy goes to the shelf\'s Trash. Undo is on the result line and, while nothing else has changed, in Pitfall Cave\'s shelf menu (it also brings the copy back). Ana\'s phone gets the real Pitfall Cave at its next sync and asks before replacing its own.'],
+];
+const sceneAt = (t) => SCENES.findIndex(([a, b]) => t >= a && t < b) === -1 ? SCENES.length - 1 : SCENES.findIndex(([a, b]) => t >= a && t < b);
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const ease = (x) => { x = clamp(x); return x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; };
+const lerp = (a, b, k) => a + (b - a) * k;
+
+// your survey (plan coords in the SVG)
+const YOURS = [['A1',60,50],['A2',100,62],['A3',140,70],['A4',180,90],['A5',220,96],['A6',260,110],['A7',300,120],['A8',340,140]];
+const YOURS_B = [['A4',180,90],['B1',190,128],['B2',205,168],['B3',240,193],['B4',280,203],['B5',320,208],['B6',360,213],['B7',398,218]];
+// theirs, relative to their A1
+const THEIRS = [[0,0],[14,38],[26,76],[38,112],[66,140],[106,155],[146,160],[186,163],[226,166],[264,168],[340,168.6]];
+const FLOAT = [430, 30], HOME = [60, 50];
+
+function planSvg(t, k, rename, tie2) {
+  const ox = lerp(FLOAT[0], HOME[0], k), oy = lerp(FLOAT[1], HOME[1], k);
+  const yp = (pts) => pts.map(([, x, y]) => `${x},${y}`).join(' ');
+  let s = `<svg class="plan" viewBox="0 0 800 300">`;
+  s += `<text x="12" y="20" font-size="11" fill="#667085">Plan · N up</text>`;
+  s += `<polyline points="${yp(YOURS)}" fill="none" stroke="#2563eb" stroke-width="2"/>`;
+  s += `<polyline points="${yp(YOURS_B)}" fill="none" stroke="#2563eb" stroke-width="2"/>`;
+  for (const [n, x, y] of [...YOURS, ...YOURS_B.slice(1)]) s += `<circle cx="${x}" cy="${y}" r="3" fill="#2563eb"/><text x="${x + 5}" y="${y - 5}" font-size="10" fill="#2563eb">${n}</text>`;
+  const tp = THEIRS.map(([x, y]) => [x + ox, y + oy]);
+  s += `<polyline points="${tp.map(p => p.join(',')).join(' ')}" fill="none" stroke="#d9480f" stroke-width="2" stroke-dasharray="${k < 1 ? '5 3' : ''}"/>`;
+  tp.forEach(([x, y], i) => {
+    const lab = i === 0 ? 'A1' : (rename > 0 ? (rename >= 1 ? 'N' : 'A') + (i + 1) : 'A' + (i + 1));
+    s += `<circle cx="${x}" cy="${y}" r="3" fill="#d9480f"/>`;
+    if (i > 0 || k < 1) s += `<text x="${x - 6}" y="${y + 15}" font-size="10" fill="#d9480f" text-anchor="end" opacity="${rename > 0 && rename < 1 ? 1 - Math.abs(rename - .5) * 2 * 0 : 1}">${lab}</text>`;
+  });
+  if (k >= 1) s += `<circle cx="${HOME[0]}" cy="${HOME[1]}" r="8" fill="none" stroke="#16794a" stroke-width="2"/><text x="${HOME[0] - 10}" y="${HOME[1] - 10}" font-size="10" fill="#16794a" text-anchor="end">tied</text>`;
+  if (tie2 > 0) {
+    const [x, y] = tp[tp.length - 1];
+    s += `<circle cx="398" cy="218" r="${8 + 4 * (1 - tie2)}" fill="none" stroke="#16794a" stroke-width="2" opacity="${tie2}"/>`;
+    if (tie2 >= 1) s += `<text x="404" y="242" font-size="10" fill="#16794a">loop closes, 0.4 m apart</text>`;
+  }
+  if (k < 1) s += `<text x="${ox + 40}" y="${oy - 10}" font-size="11" fill="#d9480f">theirs, not tied yet</text>`;
+  s += `</svg>`;
+  return s;
+}
+
+const ribbon = `<div class="ribbon"><span class="rtab">File</span><span class="rtab on">Home</span><span class="rtab">Survey</span><span class="rtab">Draw</span><span class="rtab">View</span></div>
+<div class="rbody"><div class="tool"><i></i>Open</div><div class="tool"><i></i>Import</div><div class="tool"><i></i>Sync</div><div class="tool"><i></i>Stations</div><div class="tool"><i></i>Trips</div></div>`;
+
+function shelf(t, state, menu) {
+  const done = state === 'done';
+  let s = `<div class="shelf"><div class="phead">Caves</div>`;
+  s += `<div class="cave open"><div class="n">Pitfall Cave</div><div class="m">${done ? '23 stations · 4 trips · 9 photos' : '12 stations · 3 trips · 5 photos'}</div></div>`;
+  if (!done) s += `<div class="cave theirs"><div class="n">Pitfall Cave (from Ana's iPhone)</div><div class="m">11 stations · 1 trip · 4 photos · 2 voice notes</div><span class="badge">Not synced before the trip</span></div>`;
+  s += `<div class="cave"><div class="n">Plumbline Pit</div><div class="m">30 stations · 2 trips</div></div>`;
+  if (done) s += `<div class="cave" style="border-style:dashed;color:var(--muted)"><div class="m">Trash: Pitfall Cave (from Ana's iPhone)</div></div>`;
+  s += `</div>`;
+  if (done && menu) s += `<div class="cmenu" style="left:120px;top:60px"><div>Open</div><div>Rename…</div><div class="s"></div><div class="hi">Undo bring-in of Pitfall Cave (from Ana's iPhone)</div><div class="s"></div><div>Move to Trash</div></div>`;
+  return s;
+}
+
+function mapPane(t, toast) { return `<div class="mapp">${planSvg(t, 1, 0, 0).replace(/<polyline points="[^"]*" fill="none" stroke="#d9480f"[\s\S]*?(?=<\/svg>)/, '')}${toast}</div>`; }
+
+function win(step, body, foot) {
+  const names = ['What comes in', 'Tie stations', 'Clashes'];
+  const st = names.map((n, i) => `<span class="${i < step ? 'done' : i === step ? 'on' : ''}">${i + 1} ${n}</span>`).join('');
+  return `<div class="scrim"></div><div class="win"><div class="wt"><b>Bring a cave into Pitfall Cave</b><div class="steps">${st}</div></div><div class="wb">${body}</div><div class="wf">${foot}</div></div>`;
+}
+
+let cursor = null;
+function render(t) {
+  const sc = sceneAt(t);
+  const [a, b] = SCENES[sc];
+  const u = t - a;
+  let html = ribbon + `<div class="work">`;
+  let cur = null; // [x, y, click]
+  if (sc === 0) {
+    const toast = u > 1 ? `<div class="toast warn">This is a different Pitfall Cave than yours (it was not synced before the trip), so it was added as its own cave: Pitfall Cave (from Ana's iPhone).<br><span class="act ${u > 3.6 ? 'hi' : ''}">Bring it into Pitfall Cave…</span></div>` : '';
+    html += shelf(t, '') + mapPane(t, toast);
+    cur = [lerp(700, 640, ease((u - 2) / 1.5)), lerp(300, 506, ease((u - 2) / 1.5)), u > 3.6 && u < 4.2];
+  } else if (sc === 1) {
+    html += shelf(t, '') + mapPane(t, '');
+    const body = `<div style="flex:1;padding:14px"><div class="two">
+      <div class="cv t"><div class="h">Bring in</div><div class="n">Pitfall Cave (from Ana's iPhone)</div><ul><li>11 stations, 10 legs, 14 splays</li><li>1 trip: 12 Dec 2026, Ana Ruiz, Ben Ito</li><li>2 cavers (both already in yours)</li><li>4 photos, 1 clip, 2 voice notes</li><li>6 drawn lines, 3 symbols</li></ul></div>
+      <div class="arrow">→</div>
+      <div class="cv"><div class="h">Into</div><div class="n">Pitfall Cave</div><ul><li>12 stations, 3 trips</li><li>5 photos</li><li>Opened here, saved 2 min ago</li></ul></div></div>
+      <div class="note">Nothing changes until the last step. Their edits come in as they were made, under their own names; the ties and renames you choose here are one step of yours.</div></div>`;
+    html += win(0, body, `<span class="btn">Cancel</span><span class="btn p ${u > 3.6 ? 'hi' : ''}">Next: tie stations</span>`);
+    cur = [lerp(640, 820, ease((u - 1.5) / 2)), lerp(506, 508, ease((u - 1.5) / 2)), u > 3.8 && u < 4.4];
+  } else if (sc === 2) {
+    html += shelf(t, '') + mapPane(t, '');
+    const k = ease((u - 2.6) / 2.2);
+    const tie2 = ease((u - 6.5) / 1.2);
+    const tie1set = u > 2.4;
+    const t2set = u > 6.4;
+    let side = `<div class="side"><div style="font-weight:600;color:var(--text-strong)">Which of their stations are yours?</div><div class="note" style="margin-top:2px">Click one of theirs, then the station of yours it is. Same names near the entrance are suggested.</div>`;
+    side += `<div class="tie ${tie1set ? 'set' : 'sugg'}"><span class="tl">A1</span> theirs = <span class="yl">A1</span> yours<span class="x">${tie1set ? 'tied ✓' : 'suggested · Tie'}</span></div>`;
+    if (u > 4.8) side += `<div class="tie ${t2set ? 'set' : 'sugg'}"><span class="tl">A11</span> theirs = <span class="yl">B7</span> yours<span class="x">${t2set ? 'tied ✓' : 'you picked · Tie'}</span></div>`;
+    if (t2set && u > 7.8) side += `<div class="fit">Loop closes: their A11 and your B7 are 0.4 m apart over 172 m (0.2%). Good.</div>`;
+    if (!tie1set) side += `<div class="note">Their survey is not tied yet, so it is drawn where it would float.</div>`;
+    side += `</div>`;
+    const body = side + `<div style="flex:1;position:relative">${planSvg(t, k, 0, t2set ? tie2 : 0)}</div>`;
+    html += win(1, body, `<span class="btn">Back</span><span class="btn p ${u > 9.6 ? 'hi' : ''}">Next: clashes</span>`);
+    if (u < 2.6) cur = [lerp(820, 300, ease(u / 2)), lerp(508, 196, ease(u / 2)), u > 2.1 && u < 2.6];
+    else if (u < 6.6) cur = [lerp(300, 700, ease((u - 5) / 1.2)), lerp(196, 388, ease((u - 5) / 1.2)), u > 6.1 && u < 6.6];
+    else cur = [lerp(700, 820, ease((u - 8) / 1.4)), lerp(388, 508, ease((u - 8) / 1.4)), u > 9.7 && u < 10.3];
+  } else if (sc === 3) {
+    html += shelf(t, '') + mapPane(t, '');
+    const rename = u > 4.2 ? 1 : 0;
+    let list = `<div class="clist">`;
+    list += `<div class="clash need"><div class="ct">10 of their station names are in your cave too: A2 to A11</div>
+      <div class="opt"><span class="rad on"></span>Rename theirs with prefix <span class="pref">N</span> → N2 to N11 <span class="cd">(next free trip prefix)</span></div>
+      <div class="opt"><span class="rad"></span>Keep both names (marked in the Stations table)</div></div>`;
+    list += `<div class="clash"><div class="ct">Drawing scale: yours 1:500, theirs 1:250</div><div class="cd">Yours is kept.</div></div>`;
+    list += `<div class="clash"><div class="ct">2 photos and 1 voice note were tied only by a typed name</div><div class="cd">They are tied to their station now (A5 and A8, which become N5 and N8), so they stay where Ana put them.</div></div>`;
+    list += `<div class="clash"><div class="ct">Pattern "Breakdown" looks different in theirs</div><div class="cd">Theirs comes in as "Breakdown from Anas iPhone".</div></div>`;
+    list += `<div class="clash"><div class="ct">Ana Ruiz and Ben Ito are in both caves</div><div class="cd">One caver each (same name).</div></div>`;
+    list += `<div class="clash"><div class="ct">Scan page sketch-p3.jpg differs</div><div class="cd">Theirs is kept beside yours as sketch-p3 (from Ana's iPhone).jpg.</div></div>`;
+    list += `</div>`;
+    const body = list + `<div style="width:380px;border-left:1px solid var(--line);position:relative">${planSvg(t, 1, rename, 1)}</div>`;
+    html += win(2, body, `<span class="btn">Back</span><span><span class="cd" style="margin-right:10px;color:var(--muted);font-size:11px">1 choice made · 5 shown</span><span class="btn p ${u > 8.4 ? 'hi' : ''}">Bring in</span></span>`);
+    if (u < 4) cur = [lerp(820, 120, ease((u - 1) / 2)), lerp(508, 168, ease((u - 1) / 2)), u > 3.4 && u < 4];
+    else cur = [lerp(120, 860, ease((u - 6) / 2)), lerp(168, 508, ease((u - 6) / 2)), u > 8.6 && u < 9.2];
+  } else {
+    const p = clamp(u / 1.6);
+    if (u < 1.8) {
+      html += shelf(t, '') + mapPane(t, '');
+      html += `<div class="scrim"></div><div class="win" style="left:280px;right:280px;top:180px;bottom:auto;padding:16px"><b>Bringing in Pitfall Cave (from Ana's iPhone)…</b><div class="prog"><i style="width:${p * 100}%"></i></div><div class="note">Ops, then photos, clips and voice notes.</div></div>`;
+    } else {
+      const toast = `<div class="toast ok">Brought Pitfall Cave (from Ana's iPhone) into Pitfall Cave: 11 stations (2 tied, 10 renamed N2 to N11), 1 trip, 4 photos, 1 clip, 2 voice notes. Ana's iPhone gets this cave at its next sync.<br><span class="act">Undo</span></div>`;
+      html += shelf(t, 'done', u > 5.5) + `<div class="mapp">${planSvg(t, 1, 1, 1)}${toast}</div>`;
+    }
+  }
+  html += `</div>`;
+  if (cur) html += `<div class="cursor ${cur[2] ? 'click' : ''}" style="left:${cur[0]}px;top:${cur[1]}px"></div>`;
+  return { html, sc };
+}
+
+const desk = document.getElementById('desk');
+const narr = document.getElementById('narr');
+const scrub = document.getElementById('scrub');
+const time = document.getElementById('time');
+const chapters = document.getElementById('chapters');
+SCENES.forEach(([a, , n], i) => { const b = document.createElement('button'); b.textContent = `${i + 1}. ${n}`; b.onclick = () => { t = a + .01; draw(); }; chapters.appendChild(b); });
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+let t = 0, playing = false, last = 0;
+function draw() {
+  const { html, sc } = render(t);
+  desk.innerHTML = html;
+  narr.textContent = SCENES[sc][3];
+  [...chapters.children].forEach((c, i) => c.classList.toggle('on', i === sc));
+  scrub.value = t; time.textContent = `${fmt(t)} / ${fmt(DUR)}`;
+}
+function frame(now) { if (!playing) return; t += (now - last) / 1000; last = now; if (t >= DUR) { t = DUR - .001; playing = false; btn.textContent = '▶ Play'; } draw(); if (playing) requestAnimationFrame(frame); }
+const btn = document.getElementById('play');
+btn.onclick = () => { if (playing) { playing = false; btn.textContent = '▶ Play'; return; } if (t >= DUR - .01) t = 0; playing = true; btn.textContent = '❚❚ Pause'; last = performance.now(); requestAnimationFrame(frame); };
+scrub.oninput = () => { t = +scrub.value; draw(); };
+draw();
+</script>
+</body>
+</html>

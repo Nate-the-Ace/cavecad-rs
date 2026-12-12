@@ -35,14 +35,17 @@
   const stationIds = $derived(picks.filter((p) => p.kind === 'station').map((p) => p.id));
   const shotIds = $derived(picks.filter((p) => p.kind === 'leg' || p.kind === 'splay').map((p) => p.id));
   const scanIds = $derived(picks.filter((p) => p.kind === 'scan').map((p) => p.id));
+  const photoIds = $derived(picks.filter((p) => p.kind === 'photo').map((p) => p.id));
+  const voiceIds = $derived(picks.filter((p) => p.kind === 'voice').map((p) => p.id));
+  const measureIds = $derived(picks.filter((p) => p.kind === 'measure').map((p) => p.id));
   const mode = $derived(cave.tool ? '' : infos.length + picks.length === 0 ? '' : picks.length === 0 ? 'selection' : infos.length === 0 && picks.length === 1 ? 'pick' : 'multi');
   /** Everything in a mixed selection, as the property registry reads it (lib/property-defs.ts). */
   const subjects = $derived.by(() => {
     void cave.version;
-    return mode !== '' ? loadSubjects({ stations: stationIds, shots: shotIds, drawn: ids, scans: scanIds }) : [];
+    return mode !== '' ? loadSubjects({ stations: stationIds, shots: shotIds, drawn: ids, scans: scanIds, photos: photoIds, voiceNotes: voiceIds, measures: measureIds }) : [];
   });
   const count = (n: number, one: string, many: string) => (n ? [`${n} ${n === 1 ? one : many}`] : []);
-  const multiTitle = $derived([...count(stationIds.length, 'station', 'stations'), ...count(shotIds.length, 'leg or splay', 'legs and splays'), ...count(infos.length, 'drawn object', 'drawn objects'), ...count(scanIds.length, 'scan', 'scans')].join(', '));
+  const multiTitle = $derived([...count(stationIds.length, 'station', 'stations'), ...count(shotIds.length, 'leg or splay', 'legs and splays'), ...count(infos.length, 'drawn object', 'drawn objects'), ...count(scanIds.length, 'scan', 'scans'), ...count(photoIds.length, 'photo', 'photos'), ...count(voiceIds.length, 'voice note', 'voice notes'), ...count(measureIds.length, 'measurement', 'measurements')].join(', '));
   const alike = $derived(infos.every((i) => i.kind === infos[0]?.kind));
   const kind = $derived(infos[0]?.kind ?? '');
   // what the thing is called: a symbol is a "Symbol" and which one it is, a line is a "Line" and which type, and so on

@@ -10,7 +10,7 @@
 use cave_id::Id;
 use cave_instrument::legs::LegEvent;
 use cave_instrument::{Mark, Reading, Side, angle_gap, mod360};
-use cave_notebook::suggest_next;
+use cave_notebook::{suggest_next, suggest_next_prefixed};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -53,6 +53,10 @@ pub struct SessionState {
     pub awaiting: Option<Awaiting>,
     /// The last leg written: what a backsight marked on the instrument belongs to when none is awaited.
     pub last: Option<Awaiting>,
+    /// The trip's station prefix (`TripPrefix`): new names count `<prefix>1`, `<prefix>2`, ... Empty for none (and then
+    /// left out of the JSON, so the state reads as before).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub prefix: String,
 }
 
 /// What to write to the notebook.
@@ -411,7 +415,7 @@ pub fn advance(state: &SessionState, taken: &HashSet<String>) -> SessionState {
     names.insert(stand.clone());
     SessionState {
         from: stand.clone(),
-        to: suggest_next(&stand, &names),
+        to: suggest_next_prefixed(&stand, &state.prefix, &names),
         awaiting: None,
         ..state.clone()
     }
@@ -543,6 +547,7 @@ pub fn start(from: &str, taken: &HashSet<String>, keep: Option<(Mode, bool)>) ->
         to: suggest_next(from, &names),
         awaiting: None,
         last: None,
+        prefix: String::new(),
     }
 }
 

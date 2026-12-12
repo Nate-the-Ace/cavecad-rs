@@ -9,6 +9,8 @@
   // their station and follow it when the survey is adjusted.
   import { drawHalo, type HaloLine } from '../lib/halo';
   import { onMount, untrack } from 'svelte';
+  import { lens, shownDirections } from '../lib/photo-directions.svelte';
+  import { drawViewDirection } from '../lib/viewport/photo-mark';
   import { onTheme } from '../lib/theme';
   import { Maximize, ChevronLeft, ChevronRight } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
@@ -37,6 +39,9 @@ import { planFrame } from '../lib/snap-types';
   import { openNewText, openTextEdit } from '../lib/text-edit.svelte';
   import { openContextMenu } from '../lib/context-menu.svelte';
   import { lineItems, offerLineStack, viewItems } from '../lib/context-items';
+  import { photos } from '../lib/photos.svelte';
+  import { playingCloud, restingClouds } from '../lib/clip-clouds.svelte';
+  import { sectionDots } from '../lib/depth-view';
   import { cave, changed, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, filter, wireFilter, haloFade, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
   import { drawScan } from '../lib/scan-draw';
   import { cleanScan, cleaned, givePoint, have, placedOutline, scanImage, scans, scansUnder, waitingForPoint } from '../lib/scans.svelte';
@@ -268,6 +273,25 @@ import { planFrame } from '../lib/snap-types';
     schedule();
   });
 
+  const photoDirs = $derived.by(() => shownDirections());
+  $effect(() => {
+    void photoDirs;
+    untrack(schedule);
+  });
+
+  // depth points of station clips placed by their cards, as outline dots (screen only; Map menu > Clip depth points)
+  const clipDots = $derived.by(() => {
+    void photos.playing;
+    void photos.place;
+    if (!option('showClipPoints', true)) return [];
+    const play = playingCloud(0.15);
+    return [...restingClouds(0.15), ...(play ? [play.cloud] : [])];
+  });
+  $effect(() => {
+    void clipDots;
+    untrack(schedule);
+  });
+
   function schedule() {
     if (!frame) frame = requestAnimationFrame(() => ((frame = 0), draw()));
   }
@@ -322,6 +346,25 @@ import { planFrame } from '../lib/snap-types';
     g.strokeStyle = c.text;
     g.lineWidth = 1.6;
     drawStationMarker(g, cx, cy, fixedHere, 9);
+    // the photo and clip directions at this station: across the passage, ⊙ toward you or ⊗ away (orange, screen only)
+    const rad = (d: number) => (d * Math.PI) / 180;
+    for (const d of photoDirs) {
+      if (d.station !== cave.station || !d.now.section) continue;
+      const [sx, sy] = d.now.section;
+      const mark = d.now.along !== null && Math.abs(d.now.along) > 0.5 ? (d.now.along > 0 ? 'away' : 'toward') : null;
+      drawViewDirection(g, cx, cy, { angle: Math.atan2(sy, sx), len: 40 * Math.hypot(sx, sy), half: rad(lens().h), wedge: d.sectionSweep ? [rad(d.sectionSweep[0]), rad(d.sectionSweep[1])] : null, mark });
+    }
+
+    // depth points of the clips at this station, a 1 m slice across the passage, as outline dots (screen only)
+    for (const c of clipDots) {
+      if (c.station !== cave.station) continue;
+      g.fillStyle = c.faint ? 'rgba(232, 89, 12, 0.15)' : 'rgba(232, 89, 12, 0.45)'; // faint until the first card
+      const d = sectionDots(c.points, engine.passageBearing(c.station));
+      for (let i = 0; i + 1 < d.length; i += 2) {
+        const [x, y] = toScreen(d[i], d[i + 1]);
+        g.fillRect(x - 1, y - 1, 2, 2);
+      }
+    }
 
     // the measured outline: a guide to trace against, never the passage itself
     if (s.outline.length >= 3) {

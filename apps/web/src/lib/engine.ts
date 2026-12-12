@@ -1,7 +1,8 @@
 // Loads the Rust engine (WASM) once and re-exports the few calls the UI uses.
 import type { FillDef as PatternFillDef, LineDef, Motif, PatternKind, PatternLibrary, PatternMarks, Prim } from './patterns';
-import init, { start, log, console_events, console_clear, engine_version, open_demo, scene, profile_runs, profile_band, add_profile_sketch, undo, redo, edit_state, passage_mesh, shading, palette, open_dxf, save_dxf, section_stations, section_at, add_section_sketch, map_sections, place_section, map_profile_sketches, add_map_line, paste_lines, last_added_id, map_lines, draw_tools, edit_line, edit_leader, delete_line, set_line_closed, set_line_kind, line_info, set_line_flip, set_line_straight, set_line_style, drawing_scale, set_drawing_scale, room_id, set_room_id, linetypes, pattern_library, motif_from_drawing, save_pattern, remove_pattern, check_pattern, line_pattern_marks, fill_pattern_marks, line_pattern_marks_named, fill_pattern_marks_named, set_line_text, edit_line_text, ornament, callout, sheet_options, sheet_plan, flipped_lines, revision, station_rows, set_station_mark, station_detail, shot_detail, set_shot, set_station_walls, set_station_note, set_station_benchmark, symbols, fills, fill_marks, draw_tool_groups, sync_outbox, sync_apply, sync_snapshot, sync_load, notebook_trips, notebook_page, notebook_set_reading, notebook_set_walls, notebook_set_note, notebook_set_trip_field, notebook_set_declination, notebook_add_shot, notebook_remove_shot, notebook_rename_station, notebook_new_trip, notebook_remove_trip, notebook_trip_removal, scan_links, scan_link, scan_unlink, scan_placements, scan_alignment, scan_add_anchor, scan_remove_anchor, scan_set_mode, scan_trim, scan_set_trim, scan_look, scan_set_look, scan_view_stations, new_cave, scan_completed, scan_set_complete, scan_hidden, scan_set_hidden, shelf_summary, shelf_summarize, shelf_summarize_demo, shelf_summarize_native, folder_name, folder_plan, room_id_of_native, survey_sync_trip, survey_snapshot, survey_connect, survey_frame, survey_flush_link, survey_disconnect, survey_link_down, survey_sim_station, survey_settle_now, survey_accept, survey_discard, survey_memory_done, survey_add_stored, survey_discard_stored, survey_arm_feature, survey_cancel_feature, survey_undo_last, survey_set_mode, survey_set_backsights, survey_set_auto, survey_skip_backsight, survey_next_station, survey_set_names, survey_set_standing_wall, survey_start_sweep, survey_finish_sweep, survey_set_sweep_kind, survey_sim_sweep_shot, survey_set_standard, survey_previous_station, survey_sim_shot, survey_set_accuracy, survey_calibration_start, survey_calibration_stop, survey_calibration_reset_group, survey_sim_calibration_shot, instrument_catalog, instrument_identify, sketch_source, sketch_views, sketch_anchor, sketch_place, snap_pick, snap_commit, snap_session, snap_along, snap_catalog, survey_formats, import_survey, import_folder, import_topodroid, export_survey, geo_status, geo_set_location, surface_plan, surface_plan_for_record, surface_ground, surface_commit, set_contour_interval, surface_layers, surface_terrain, surface_pick, doc_serial, geo_entrance_xyz, geo_add_entrance, begin_edit_group, end_edit_group, restore_to_ops, preview_of_ops, map_line_level, reanchor_line, hopped_lines, fix_hopped_lines, hidden_drawings, delete_hidden_drawings, scan_keep_matches, erase_lines, brush_outlines, sheets_list, sheet_put, sheet_remove, sheet_new, sheet_render, sheet_title_values, sheet_gen_params, sheet_generate, sheet_generate_sections, sheet_set_values, read_pat, reattach_line, oplog_schema, oplog_format_version, oplog_pack, oplog_unpack, oplog_heal, set_identity, file_image, sync_load_image, oplog_image_ops, oplog_verify_image, merge_image, file_cave_id, engine_panic, recover_image, damage_plan, set_cave_name, repair_section, repair_try_hash, repair_from_copy, repair_from_ops, repair_act, repair_clear, repair_plan, repair_put_back, repair_open, set_line_note, set_station_team_note, scan_note, scan_set_note, profile_axes, capture_stations, capture_stations_of_native, x1fw_inspect, x1fw_hello_frame, x1fw_hello_answer, x1fw_begin, x1fw_bytes, x1fw_timeout, x1fw_progress } from '../wasm/cave_wasm.js';
+import init, { start, log, console_events, console_clear, engine_version, open_demo, scene, profile_runs, profile_band, add_profile_sketch, undo, redo, edit_state, passage_mesh, shading, palette, open_dxf, save_dxf, section_stations, section_at, add_section_sketch, map_sections, place_section, map_profile_sketches, add_map_line, paste_lines, last_added_id, map_lines, draw_tools, edit_line, edit_leader, delete_line, set_line_closed, set_line_kind, line_info, set_line_flip, set_line_straight, set_line_style, drawing_scale, set_drawing_scale, room_id, set_room_id, linetypes, pattern_library, motif_from_drawing, save_pattern, remove_pattern, check_pattern, line_pattern_marks, fill_pattern_marks, line_pattern_marks_named, fill_pattern_marks_named, set_line_text, edit_line_text, ornament, callout, sheet_options, sheet_plan, flipped_lines, revision, station_rows, set_station_mark, station_detail, shot_detail, set_shot, set_station_walls, set_station_note, set_station_benchmark, symbols, fills, fill_marks, draw_tool_groups, sync_outbox, sync_apply, sync_snapshot, sync_load, notebook_trips, notebook_page, notebook_set_reading, notebook_set_walls, notebook_set_note, notebook_set_trip_field, notebook_set_declination, notebook_add_shot, notebook_remove_shot, notebook_rename_station, notebook_new_trip, notebook_remove_trip, notebook_trip_removal, trip_team, caver_list, trip_add_member, trip_add_caver, trip_remove_member, trip_set_role, caver_rename, caver_set_note, caver_merge, trip_set_prefix, trip_set_start, trip_prefix_clashes, trip_next_prefix, photo_by_list, photo_set_by, trip_photographer, note_by_list, note_set_by, note_set_by_name, scan_links, scan_link, scan_unlink, scan_placements, scan_alignment, scan_add_anchor, scan_remove_anchor, scan_set_mode, scan_trim, scan_set_trim, scan_look, scan_set_look, scan_view_stations, new_cave, scan_completed, scan_set_complete, scan_hidden, scan_set_hidden, shelf_summary, shelf_summarize, shelf_summarize_demo, shelf_summarize_native, folder_name, folder_plan, room_id_of_native, survey_sync_trip, survey_snapshot, survey_connect, survey_frame, survey_flush_link, survey_disconnect, survey_link_down, survey_sim_station, survey_settle_now, survey_accept, survey_discard, survey_memory_done, survey_add_stored, survey_discard_stored, survey_arm_feature, survey_cancel_feature, survey_undo_last, survey_set_mode, survey_set_backsights, survey_set_auto, survey_skip_backsight, survey_next_station, survey_set_names, survey_set_standing_wall, survey_start_sweep, survey_finish_sweep, survey_set_sweep_kind, survey_sim_sweep_shot, survey_set_standard, survey_previous_station, survey_sim_shot, survey_set_accuracy, survey_calibration_start, survey_calibration_stop, survey_calibration_reset_group, survey_sim_calibration_shot, instrument_catalog, instrument_identify, sketch_source, sketch_views, sketch_anchor, sketch_place, snap_pick, snap_commit, snap_session, snap_along, snap_catalog, survey_formats, import_survey, import_folder, import_topodroid, export_survey, geo_status, geo_set_location, surface_plan, surface_plan_for_record, surface_ground, surface_commit, set_contour_interval, surface_layers, surface_terrain, surface_pick, doc_serial, geo_entrance_xyz, geo_add_entrance, begin_edit_group, end_edit_group, restore_to_ops, preview_of_ops, map_line_level, reanchor_line, hopped_lines, fix_hopped_lines, hidden_drawings, delete_hidden_drawings, scan_keep_matches, erase_lines, brush_outlines, sheets_list, sheet_put, sheet_remove, sheet_new, sheet_render, sheet_title_values, sheet_gen_params, sheet_generate, sheet_generate_sections, sheet_set_values, read_pat, reattach_line, oplog_schema, oplog_format_version, oplog_pack, oplog_unpack, oplog_heal, set_identity, file_image, sync_load_image, oplog_image_ops, oplog_verify_image, merge_image, file_cave_id, check_issues, merge_image_report, bring_in_preview, bring_in, bring_in_again, fold_ids_of_image, holds_all_of_image, engine_panic, recover_image, damage_plan, set_cave_name, repair_section, repair_try_hash, repair_from_copy, repair_from_ops, repair_act, repair_clear, repair_plan, repair_put_back, repair_open, set_line_note, set_station_team_note, scan_note, scan_set_note, profile_axes, capture_stations, capture_stations_of_native, x1fw_inspect, x1fw_hello_frame, x1fw_hello_answer, x1fw_begin, x1fw_bytes, x1fw_timeout, x1fw_progress, photo_list, photo_add, photo_retake, photo_move, photo_set_caption, photo_remove, photo_view_directions, photo_new, photo_retake_path, note_list, note_add, note_rerecord, note_new, note_rerecord_path, depth_load, depth_frame, depth_frame_index, depth_warp, depth_measure, depth_drop, measure_add, measure_list, measure_set_label, measure_remove, clip_place, clip_cloud, clip_cloud_faint, clip_snap, clip_path, clip_pose_track, station_neighbours, passage_bearing_at, note_move, note_set_title, note_set_text, note_remove } from '../wasm/cave_wasm.js';
 import { wireCaveDb } from './cavedb-browser';
+import { NOT_THIS_CAVE, type CaveIssue, type Touched } from './handoff';
 
 // the cave file: SQLite in the browser, rows made by the engine
 wireCaveDb({ schema: () => oplog_schema(), formatVersion: () => oplog_format_version(), pack: (b) => oplog_pack(b), unpack: (b) => oplog_unpack(b), heal: (b) => oplog_heal(b) });
@@ -57,7 +58,121 @@ export function setViewUndo(v: ViewUndo | null): void {
   viewUndo = v;
 }
 
-export type Scope = 'profile' | 'section' | 'map' | 'stations' | 'notebook' | 'scans' | 'settings' | 'sheets';
+/** A panel's undo history. `cave` is the bring-in's: no panel undoes it. */
+export type Scope = 'profile' | 'section' | 'map' | 'stations' | 'notebook' | 'scans' | 'settings' | 'sheets' | 'photos' | 'notes' | 'cavers' | 'cave';
+/** One tie of a bring-in (crates/cave-fold `Tie`): their station is the same place as yours (ids as text). */
+export type BringInTie = { theirs: string; yours: string };
+/** What the person chose in the bring-in window (crates/cave-fold `Choices`); `prefix` '' keeps both names. */
+export type BringInChoices = { cave_id: string; cave_name: string; from_device: string; ties: BringInTie[]; prefix: string };
+/** One thing the two caves disagree on (crates/cave-fold `Clash`). */
+export type BringInClash =
+  | { clash: 'name-clash'; labels: string[]; left: string[] }
+  | { clash: 'setting-differs'; key: string; yours: string; theirs: string }
+  | { clash: 'pattern-differs'; kind: string; name: string }
+  | { clash: 'label-only'; entity: string; label: string; station: string | null }
+  | { clash: 'same-caver'; name: string };
+/** What a bring-in would do (crates/cave-fold `Preview`); lengths in metres. */
+export type BringInPreview = {
+  counts: { stations: number; legs: number; splays: number; trips: number; cavers: number; photos: number; clips: number; voice_notes: number; features: number; symbols: number };
+  suggested: BringInTie[];
+  clashes: BringInClash[];
+  needs_tie: boolean;
+  loops: { misfit: number; length: number }[];
+  next_prefix: string;
+  positions: { id: string; x: number; y: number; theirs: boolean; label: string }[];
+  /** The two caves share ids that must not be shared (both imported from files): it cannot come in. */
+  needs_new_ids: boolean;
+  /** Why, in a sentence, when `needs_new_ids`. */
+  new_ids_note: string;
+};
+/** One person on a trip (crates/cave-team `Member`); `written` is a name only written on the trip so far (no caver yet). */
+export interface TeamMember {
+  id: string;
+  caver: string;
+  name: string;
+  role: string;
+  written: boolean;
+}
+/** One person in the Cavers list (crates/cave-team `Contributor`): a caver of this cave, or (`id` null) someone who only edited it. */
+export interface CaverRow {
+  id: string | null;
+  name: string;
+  note: string;
+  trips: number;
+  first: string;
+  last: string;
+  /** The roles they had on trips (instruments, book, sketch, point, or typed). */
+  roles: string[];
+  edited: boolean;
+  /** A caver whose name looks like a slip of this one's (crates/cave-team `looks_alike`): offer "like …? · Merge". */
+  like: string | null;
+  like_name: string;
+}
+/** Which way a photo looks in the three views (crates/cave-photo `ViewDirection`). */
+export interface ViewDirection { map: number | null; profile: number | null; profile_len: number; section: [number, number] | null; along: number | null }
+/** One station photo (crates/cave-photo `PhotoInfo`). */
+export interface PhotoInfo {
+  id: string;
+  /** Where the picture is in the package: `images/<id>.<ext>`. */
+  path: string;
+  /** The station it is at, or null while it waits for one (or its station is gone). */
+  station: string | null;
+  /** That station's label, or the label it waits for. */
+  station_label: string;
+  waiting: boolean;
+  caption: string;
+  /** Degrees magnetic as measured, or null. */
+  heading: number | null;
+  /** The heading shown: with the declination at its station. */
+  shown_heading: number | null;
+  /** The declination added for the heading shown, or null when none is known. */
+  declination: number | null;
+  /** The trip it was taken on, or null. */
+  trip: string | null;
+  /** Who took it (a caver id; crates/cave-team `photo_by`), or null. */
+  by: string | null;
+  /** Their name, or ''. */
+  by_name: string;
+  /** A clip's length in seconds; null for a still. */
+  seconds: number | null;
+  tilt: number | null;
+  taken_at: string;
+  sha: string;
+  size: number;
+}
+/** What adding a photo needs (`station`: a station id, or '' to use `label`, the station stood at; `trip`: the session's trip, or '' for the trip that reached the station). */
+export interface NewPhoto { id?: string; ext: string; sha: string; size: number; station: string; label: string; trip: string; caption: string; heading: number | null; tilt: number | null; taken_at: string; seconds: number | null }
+/** One voice note (crates/cave-voice `NoteInfo`). */
+export interface VoiceNoteInfo {
+  id: string;
+  /** Where the recording is in the package: `audio/<id>.<ext>`. */
+  path: string;
+  /** The station it is at, or null while it waits for one (or its station is gone). */
+  station: string | null;
+  /** That station's label, or the label it waits for. */
+  station_label: string;
+  waiting: boolean;
+  /** The title ('' when none: shown as "Voice note"). */
+  title: string;
+  /** What was said, as text: the on-device transcript or a person's correction ('' when none). */
+  text: string;
+  /** Its length in seconds, or null. */
+  seconds: number | null;
+  /** The trip it was recorded on, or null. */
+  trip: string | null;
+  /** Who recorded it (a caver id; crates/cave-team `note_by`), or null. */
+  by: string | null;
+  /** Their name, or ''. */
+  by_name: string;
+  recorded_at: string;
+  sha: string;
+  size: number;
+}
+/** What adding a voice note needs (`station`: a station id, or '' to use `label`, the station stood at; `trip`: the session's trip, or '' for the trip that reached the station). */
+export interface DepthInfo { source: 'lidar' | 'estimated'; frames: number; width: number; height: number; video_width: number; video_height: number; rotation: number }
+/** A saved measurement (crates/cave-photo `MeasureInfo`). */
+export interface MeasureInfo { id: string; photo: string; at: number; a: [number, number]; b: [number, number] | null; label: string }
+export interface NewVoiceNote { id?: string; ext: string; sha: string; size: number; station: string; label: string; trip: string; title: string; text: string; seconds: number | null; recorded_at: string }
 
 export type Level = 'debug' | 'detail' | 'info' | 'warn' | 'error';
 export interface ConsoleEvent {
@@ -783,6 +898,45 @@ const rawEngine = {
     const r = notebook_trip_removal(trip);
     return r.startsWith('error') ? null : JSON.parse(r);
   },
+  // ---- trips' teams and the cave's cavers (crates/cave-team) ----
+  /** A trip's team as its chips show it. */
+  tripTeam: (trip: string): TeamMember[] => JSON.parse(trip_team(trip)),
+  /** Everyone who worked on the cave: its cavers (trip count, first and last trip) and whoever edited it. */
+  caverList: (): CaverRow[] => JSON.parse(caver_list()),
+  /** Puts the caver called `name` on the trip (making the caver when the cave has none of that name). */
+  tripAddMember: (trip: string, name: string, scope: Scope = 'notebook'): string => trip_add_member(trip, name, scope),
+  /** Puts one of this cave's cavers on the trip by id (a pick from this cave's list; no name is matched). */
+  tripAddCaver: (trip: string, caver: string, scope: Scope = 'notebook'): string => trip_add_caver(trip, caver, scope),
+  /** Takes a caver off a trip (the caver stays in the cave). */
+  tripRemoveMember: (trip: string, caver: string, scope: Scope = 'notebook'): string => trip_remove_member(trip, caver, scope),
+  /** What a caver did on a trip (`instruments`, `book`, `sketch`, `point`, or free text). */
+  tripSetRole: (trip: string, caver: string, role: string, scope: Scope = 'notebook'): string => trip_set_role(trip, caver, role, scope),
+  /** Renames a caver; the id stays. */
+  caverRename: (caver: string, name: string, scope: Scope = 'cavers'): string => caver_rename(caver, name, scope),
+  /** The note kept about a caver (a caver's Note in the property registry). */
+  setCaverNote: (caver: string, note: string, scope: Scope = 'cavers'): string => caver_set_note(caver, note, scope),
+  /** Folds caver `from` into `into`: every trip moves, `from` is kept as a record that it is `into` now. */
+  caverMerge: (from: string, into: string, scope: Scope = 'cavers'): string => caver_merge(from, into, scope),
+  /** A trip's station prefix (empty clears it). */
+  tripSetPrefix: (trip: string, prefix: string, scope: Scope = 'notebook'): string => trip_set_prefix(trip, prefix, scope),
+  /** The station a trip starts from (id; empty clears it). */
+  tripSetStart: (trip: string, station: string, scope: Scope = 'notebook'): string => trip_set_start(trip, station, scope),
+  /** The names of the other trips already using `prefix`. */
+  tripPrefixClashes: (trip: string, prefix: string): string[] => JSON.parse(trip_prefix_clashes(trip, prefix)),
+  /** The prefix to suggest for a trip: the first letter no other trip or station name uses ('' when none is left). */
+  tripNextPrefix: (trip: string): string => trip_next_prefix(trip),
+  /** Who took each photo (photos with no credit left out). */
+  photoByList: (): { photo: string; caver: string; name: string }[] => JSON.parse(photo_by_list()),
+  /** Credits photos to a caver ('' for not known). */
+  photoSetBy: (ids: string[], caver: string, scope: Scope = 'photos'): string => photo_set_by(JSON.stringify(ids), caver, scope),
+  /** Who a photo taken now on `trip` is credited to (caver id or ''): its photographer, or of several the `remembered` one. */
+  tripPhotographer: (trip: string, remembered = ''): string => trip_photographer(trip, remembered),
+  /** Who recorded each voice note (notes with no one recorded left out). */
+  noteByList: (): { note: string; caver: string; name: string }[] => JSON.parse(note_by_list()),
+  /** Says voice notes were recorded by a caver ('' for not known). */
+  noteSetBy: (ids: string[], caver: string, scope: Scope = 'notes'): string => note_set_by(JSON.stringify(ids), caver, scope),
+  /** Says voice notes were recorded by the caver called `name` (the person using the phone; made when the cave has none). */
+  noteSetByName: (ids: string[], name: string, scope: Scope = 'notes'): string => note_set_by_name(JSON.stringify(ids), name, scope),
   // ---- the in-cave Survey (cave-session, cave-instrument): every call answers with one step ----
   /** Makes the Survey session ready for a trip. */
   surveySyncTrip: (trip: string): Step => JSON.parse(survey_sync_trip(trip)),
@@ -934,6 +1088,37 @@ const rawEngine = {
     const r = merge_image(image);
     return r.startsWith('ok:') ? Number(r.slice(3)) : null;
   },
+  /** Merges the cave of a sync file from another device into the open one: how many changes were new, or why not (`otherCave`: it is another cave's, and nothing changed). */
+  mergeCopy: (image: string): { ok: true; added: number; touched: Touched[] } | { ok: false; error: string; otherCave: boolean } => {
+    const r = merge_image_report(image);
+    if (!r.startsWith('error:')) {
+      const j = JSON.parse(r) as { added: number; touched: Touched[] };
+      return { ok: true, added: j.added, touched: j.touched }; // what the applied ops touched: the sync's Details
+    }
+    const error = r.replace(/^error: /, '');
+    return { ok: false, error, otherCave: error === NOT_THIS_CAVE };
+  },
+  /** What bringing the cave in `image` in would do (crates/cave-fold `Preview`), with these ties and prefix (omitted: the offered one; '' keeps both names). Changes nothing. */
+  bringInPreview: (image: string, ties: BringInTie[], prefix?: string): BringInPreview | { error: string } => {
+    const r = bring_in_preview(image, JSON.stringify(ties), prefix === undefined ? '' : JSON.stringify(prefix));
+    return r.startsWith('error:') ? { error: r.replace(/^error: /, '') } : (JSON.parse(r) as BringInPreview);
+  },
+  /** Brings the cave in `image` into the open cave: all its changes, then one step "Bring in <name>" that no panel undoes. `problem`: their changes came in but that step could not be recorded. */
+  bringIn: (image: string, choices: BringInChoices): { ok: true; added: number; touched: Touched[]; problem?: string } | { ok: false; error: string } => {
+    const r = bring_in(image, JSON.stringify(choices));
+    return r.startsWith('error:') ? { ok: false, error: r.replace(/^error: /, '') } : { ok: true, ...(JSON.parse(r) as { added: number; touched: Touched[]; problem?: string }) };
+  },
+  /** Brings a later file of a cave already brought in: its new changes, then the renames and ties they call for. `problem` as `bringIn`. */
+  bringInAgain: (image: string): { ok: true; added: number; touched: Touched[]; problem?: string } | { ok: false; error: string } => {
+    const r = bring_in_again(image);
+    return r.startsWith('error:') ? { ok: false, error: r.replace(/^error: /, '') } : { ok: true, ...(JSON.parse(r) as { added: number; touched: Touched[]; problem?: string }) };
+  },
+  /** The ids of the caves the cave in `image` holds (its bring-in records), without opening it. */
+  foldIdsOf: (image: string): string[] => JSON.parse(fold_ids_of_image(image)),
+  /** Whether the open cave holds every change of the cave in `image`. */
+  holdsAllOf: (image: string): boolean => holds_all_of_image(image),
+  /** What the open cave holds that a person should look at after a sync (`cave_doc::validate`): shared station names, references to deleted things, empty required fields. */
+  checkIssues: (): CaveIssue[] => JSON.parse(check_issues()),
   /**
    * Rebuilds a cave file's tables from damaged ones, as a new cave (nothing is opened or changed). `keep`: `readable` for every
    * change that still checks out, `last-good` for the cave as it was just before the first damaged or missing change.
@@ -1086,6 +1271,99 @@ const rawEngine = {
   /** The team's note on a scanned page (path relative to the scans folder). */
   scanNote: (path: string): string => scan_note(path),
   setScanNote: (path: string, text: string): string => scan_set_note(path, text),
+  /** The cave's photos, each with its station (or the label it waits for), caption, heading and tilt. */
+  photoList: (): PhotoInfo[] => JSON.parse(photo_list()),
+  /** Adds a photo as one undoable edit in `scope` (the panel it was taken or added in): its id and where its picture goes, or `error: ...`. */
+  photoAdd: (p: NewPhoto, scope: Scope): { id: string; path: string } | string => {
+    const r = photo_add(JSON.stringify(p), scope);
+    return r.startsWith('error') ? r : (JSON.parse(r) as { id: string; path: string });
+  },
+  /** A fresh photo id and where its picture goes: the picture is kept there first, then added with `photoAdd({ id, ... })`. */
+  photoNew: (ext: string): { id: string; path: string } => JSON.parse(photo_new(ext)),
+  /** Where a retake of photo `id` with this picture goes (what `photoRetake` sets), or `error: ...`: kept there first. */
+  photoRetakePath: (id: string, sha: string, ext: string): string => photo_retake_path(id, sha, ext),
+  /** Replaces a photo's picture (Retake), one undoable edit in `scope`: where the new picture goes, or `error: ...`. */
+  photoRetake: (id: string, p: Omit<NewPhoto, 'station' | 'label' | 'trip' | 'caption'>, scope: Scope): { path: string } | string => {
+    const r = photo_retake(id, JSON.stringify(p), scope);
+    return r.startsWith('error') ? r : (JSON.parse(r) as { path: string });
+  },
+  /** Moves photos to a station (and out of waiting for a label). */
+  photoMove: (ids: string[], station: string, scope: Scope = 'photos'): string => photo_move(JSON.stringify(ids), station, scope),
+  /** A photo's caption (its Note in the property registry). */
+  setPhotoCaption: (id: string, text: string, scope: Scope = 'photos'): string => photo_set_caption(id, text, scope),
+  /** Takes photos out of the cave; their pictures stay in the package, so Undo brings them back whole. */
+  photoRemove: (ids: string[], scope: Scope = 'photos'): string => photo_remove(JSON.stringify(ids), scope),
+  /** Which way each aim ([true heading, tilt]) looks in the Map, Profile and Cross Section at a station. `along`: the
+   *  Profile band's plan direction there (`BandAxis.along`), so "forward" is the way the band runs; null: the first leg. */
+  photoViewDirections: (station: string, aims: [number | null, number | null][], along: [number, number] | null = null): ViewDirection[] =>
+    JSON.parse(photo_view_directions(station, JSON.stringify(aims), along ? JSON.stringify(along) : '')),
+  depthLoad: (id: string, bytes: Uint8Array, clipSha: string): DepthInfo | string => {
+    const r = depth_load(id, bytes, clipSha);
+    return r.startsWith('error') ? r : (JSON.parse(r) as DepthInfo);
+  },
+  /** The millimetres of the depth frame nearest `t` seconds (empty: none). */
+  depthFrame: (id: string, t: number): Uint16Array => depth_frame(id, t),
+  /** The depth frame nearest `t` seconds (-1: none): the tint is redrawn only when it changes. */
+  depthFrameIndex: (id: string, t: number): number => depth_frame_index(id, t),
+  /** Where depth frame `i` sits on the picture at `t` seconds: a canvas transform in depth pixels (camera turn between). */
+  depthWarp: (id: string, i: number, t: number): number[] => Array.from(depth_warp(id, i, t)),
+  /** A measurement at `t` seconds from one or two picks (clip pixels), or null where nothing was read. */
+  depthMeasure: (id: string, t: number, a: [number, number], b: [number, number] | null): import('./depth-view').DepthMeasure | null => JSON.parse(depth_measure(id, t, a[0], a[1], b ? b[0] : NaN, b ? b[1] : NaN)),
+  /** Forgets a loaded depth file. */
+  depthDrop: (id: string): void => depth_drop(id),
+  /** Saves a measurement on a clip; its id, or `error: ...`. */
+  measureAdd: (m: { photo: string; at: number; a: [number, number]; b: [number, number] | null; label: string }, scope: Scope = 'photos'): { id: string } | string => {
+    const r = measure_add(JSON.stringify(m), scope);
+    return r.startsWith('error') ? r : (JSON.parse(r) as { id: string });
+  },
+  /** A clip's saved measurements, by time. */
+  measureList: (photo: string): MeasureInfo[] => JSON.parse(measure_list(photo)),
+  /** A measurement's words (its Note in the property registry). */
+  setMeasureLabel: (id: string, label: string, scope: Scope = 'photos'): string => measure_set_label(id, label, scope),
+  /** Takes measurements out of the cave. */
+  measureRemove: (ids: string[], scope: Scope = 'photos'): string => measure_remove(JSON.stringify(ids), scope),
+  clipPlace: (id: string): import('./depth-view').ClipPlace | null => JSON.parse(clip_place(id)),
+  /** A clip's depth points up to `upto` seconds, relative to its station, x y z d per point (d: from the camera); `keep` thins (1: in full). */
+  clipCloud: (id: string, upto: number, keep: number, every = 2, stride = 4): Float32Array => clip_cloud(id, upto, every, stride, keep),
+  /** True when the clip's points are only placed by the compass (faint). */
+  clipCloudFaint: (id: string): boolean => clip_cloud_faint(id),
+  /** The compass-to-cards change for the 3D snap, or null. */
+  clipSnap: (id: string): { yaw: number; shift: [number, number, number] } | null => JSON.parse(clip_snap(id)),
+  /** The phone's path up to `upto` seconds, relative to its station, x y z per point. */
+  clipPath: (id: string, upto: number): Float32Array => clip_path(id, upto),
+  /** The clip's direction from its tracked pose (true heading), when placed by cards. */
+  clipPoseTrack: (id: string): [number, number | null, number][] => JSON.parse(clip_pose_track(id)),
+  /** The FORWARD and REAR cards' stations next to the station labelled `label` (the first leg leaving, the first arriving; '' when none). */
+  /** The passage's true bearing at a station (null: a pitch, or none). */
+  passageBearing: (station: string): number | null => {
+    const b = passage_bearing_at(station);
+    return Number.isFinite(b) ? b : null;
+  },
+  stationNeighbours: (label: string): { forward: string; rear: string } => JSON.parse(station_neighbours(label)),
+  /** The cave's voice notes, each with its station (or the label it waits for), title, text and length. */
+  noteList: (): VoiceNoteInfo[] => JSON.parse(note_list()),
+  /** Adds a voice note as one undoable edit in `scope` (the panel it was recorded or added in): its id and where its recording goes, or `error: ...`. */
+  noteAdd: (n: NewVoiceNote, scope: Scope): { id: string; path: string } | string => {
+    const r = note_add(JSON.stringify(n), scope);
+    return r.startsWith('error') ? r : (JSON.parse(r) as { id: string; path: string });
+  },
+  /** A fresh note id and where its recording goes: the recording is kept there first, then added with `noteAdd({ id, ... })`. */
+  noteNew: (ext: string): { id: string; path: string } => JSON.parse(note_new(ext)),
+  /** Where a Re-record of note `id` with this recording goes (what `noteRerecord` sets), or `error: ...`: kept there first. */
+  noteRerecordPath: (id: string, sha: string, ext: string): string => note_rerecord_path(id, sha, ext),
+  /** Replaces a note's sound (Re-record), one undoable edit in `scope`: where the new recording goes, or `error: ...`. */
+  noteRerecord: (id: string, n: Pick<NewVoiceNote, 'ext' | 'sha' | 'size' | 'text' | 'seconds' | 'recorded_at'>, scope: Scope): { path: string } | string => {
+    const r = note_rerecord(id, JSON.stringify(n), scope);
+    return r.startsWith('error') ? r : (JSON.parse(r) as { path: string });
+  },
+  /** Moves voice notes to a station (and out of waiting for a label). */
+  noteMove: (ids: string[], station: string, scope: Scope = 'notes'): string => note_move(JSON.stringify(ids), station, scope),
+  /** A voice note's title (its Note in the property registry). */
+  setNoteTitle: (id: string, text: string, scope: Scope = 'notes'): string => note_set_title(id, text, scope),
+  /** What a voice note says as text (the on-device transcript, or a person's correction). */
+  setNoteText: (id: string, text: string, scope: Scope = 'notes'): string => note_set_text(id, text, scope),
+  /** Takes voice notes out of the cave; their recordings stay in the package, so Undo brings them back whole. */
+  noteRemove: (ids: string[], scope: Scope = 'notes'): string => note_remove(JSON.stringify(ids), scope),
   /** Moves a line's points and sets its words, one undoable edit. */
   editLineText: (id: string, points: number[][], text: string, adjusted: boolean): string => edit_line_text(id, JSON.stringify(points), text, adjusted),
   setLineStyle: (id: string, style: string): string => set_line_style(id, style),

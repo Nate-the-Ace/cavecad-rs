@@ -1,0 +1,15 @@
+[package]
+name = "tauri-plugin-speech-local"
+version = "0.0.1"
+edition = "2024"
+publish = false
+links = "tauri-plugin-speech-local"
+description = "CaveCAD on iPhone, iPad and Android: turns a voice note's sound into text on the device itself (never sent anywhere). Unavailable everywhere else."
+
+[dependencies]
+tauri = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

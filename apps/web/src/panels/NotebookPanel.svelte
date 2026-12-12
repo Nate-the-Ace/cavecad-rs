@@ -8,12 +8,14 @@
   // bearings the survey keeps. The page is worked out from the survey every time and every cell is a real,
   // undoable edit of it (this panel has its own Undo and Redo).
   import { tick, untrack, type Snippet } from 'svelte';
-  import { Plus, ScanLine, Trash2 } from '@lucide/svelte';
+  import { Plus, ScanLine, SlidersHorizontal, Trash2 } from '@lucide/svelte';
+  import { openTripSheet } from '../lib/trip-sheet.svelte';
   import { showPanel } from '../lib/workspace.svelte';
   import { openContextMenu } from '../lib/context-menu.svelte';
   import { stationItems } from '../lib/context-items';
   import PanelUndo from '../components/PanelUndo.svelte';
   import NotebookSheet from '../components/NotebookSheet.svelte';
+  import TeamField from '../components/TeamField.svelte';
   import { cave, changed, setPick } from '../lib/cave.svelte';
   import { engine, loadEngine } from '../lib/engine';
   import { notebookDisplay } from '../lib/notebook-display.svelte';
@@ -26,6 +28,12 @@
   let { compact = false, lead }: { compact?: boolean; lead?: Snippet } = $props();
   /** The phone's sheet: the rarely used trip fields ('more'), or the note (and name) of the row at that index. */
   let sheet = $state<{ kind: 'more' } | { kind: 'row'; i: number } | null>(null);
+  /** The phone sheet's team field: a name typed and not yet added is added when the sheet closes (never lost). */
+  let moreTeam = $state<{ flush: () => boolean } | null>(null);
+  function closeSheet() {
+    if (sheet?.kind === 'more' && moreTeam && !moreTeam.flush()) return;
+    sheet = null;
+  }
 
   let ready = $state(false);
   let trips = $state<TripChoice[]>([]);
@@ -65,19 +73,22 @@
   let toTyped = false;
   /** After a shot is added: put the cursor in its tape cell once the page has redrawn. */
   let focusNewShot = false;
-  /** Which trip and last station From was worked out for: it is set again only when that changes (not on every redraw). */
+  /** Which trip and last station From was worked out for: it is set again only when that changes (not on every redraw).
+   * While the page has no rows, the trip's start and prefix count too, so setting them (on the trip sheet, by a sync or
+   * by undo) moves From at once. */
   let fromKey = '';
   $effect(() => {
     const last = [...(page?.rows ?? [])].reverse().find((r) => r.kind === 'station');
-    const key = `${page?.trip ?? ''}|${last?.label ?? ''}`;
+    const key = `${page?.trip ?? ''}|${last?.label ?? ''}` + (last ? '' : `|${page?.start_label ?? ''}|${page?.prefix ?? ''}`);
     untrack(() => {
       if (key === fromKey) return;
       fromKey = key;
       // A new trip picked up from an open end starts there; a page with nothing on it otherwise starts at A1.
-      const hint = cave.tripFrom;
-      from = last?.label ?? (hint && page ? hint : page ? 'A1' : '');
+      // the trip's own start station (TripStartStation, set on the trip sheet or by a planned trip) when nothing was picked
+      const hint = cave.tripFrom || page?.start_label || '';
+      from = last?.label ?? (hint && page ? hint : page ? (page.prefix ? `${page.prefix}1` : 'A1') : '');
       toTyped = false;
-      if (!last && hint && page) cave.tripFrom = ''; // used once
+      if (!last && cave.tripFrom && page) cave.tripFrom = ''; // used once
     });
   });
   $effect(() => {
@@ -88,7 +99,7 @@
       if (toTyped || !ready) return; // the engine may not be loaded yet
       const taken = new Set(engine.scanViewStations('map', false).map((s) => s.label));
       for (const r of page?.rows ?? []) taken.add(r.label);
-      to = suggestNext(f, taken);
+      to = suggestNext(f, taken, page?.prefix ?? '');
     });
   });
 
@@ -164,6 +175,7 @@
     if (r.startsWith('error')) return void run(r);
     cave.trip = r;
     changed();
+    openTripSheet(r);
   }
 
   /** Deletes the trip on screen with everything it owns, after a confirm that says what goes. One undo step. */
@@ -288,12 +300,13 @@
     </select>
     <button class="icon" title="Start a new trip (a new page)" aria-label="New trip" onclick={newTrip}><Plus size={15} /></button>
     <button class="icon" title={trips.length < 2 ? 'A cave needs at least one trip' : 'Delete this trip, its shots and what is drawn on them (Undo brings it back)'} aria-label="Delete trip" disabled={trips.length < 2 || !page} onclick={deleteTrip}><Trash2 size={15} /></button>
+    <button class="icon" title="Trip settings: name, date, team, starting station and station prefix" aria-label="Trip settings" disabled={!page} onclick={() => page && openTripSheet(page.trip)}><SlidersHorizontal size={15} /></button>
     {#if page}
       <button class="scan" data-tour="notebook-scans" onclick={() => showPanel('scans')} title="Show this trip's scanned pages beside the notes"><ScanLine size={14} /> Scans</button>
       {#key redraw}
         <label>Name <input class="wide" value={page.name} maxlength="200" onchange={(e) => field('name', e.currentTarget.value)} onkeydown={enter} /></label>
         <label>Date <input class="date" value={page.date} placeholder="YYYY-MM-DD" onchange={(e) => field('date', e.currentTarget.value)} onkeydown={enter} /></label>
-        <label>Team <input class="wide" value={page.team} maxlength="200" onchange={(e) => field('team', e.currentTarget.value)} onkeydown={enter} /></label>
+        <div class="teamcell">Team <TeamField trip={page.trip} /></div>
         <label>Instruments <input value={page.instruments} maxlength="200" onchange={(e) => field('instruments', e.currentTarget.value)} onkeydown={enter} /></label>
         <label title="Readings taken back from the far station. Shows the backsight columns; a trip that has any backsights shows them anyway."><input type="checkbox" checked={backsights} disabled={hasBacksights} onchange={(e) => page && (backsightsSet[page.trip] = e.currentTarget.checked)} /> Backsights</label>
         <label title="Magnetic declination, degrees east. Changing it turns every bearing in this trip; the compass cells keep what was read.">Decl. <input class="num" use:numpad={{ signed: true, enter: 'done' }} value={page.declination ?? ''} onchange={(e) => declination(e.currentTarget.value)} onkeydown={enter} />°</label>
@@ -442,7 +455,7 @@
       <button class="go" onclick={() => add(false)} disabled={!from.trim() || !to.trim()}>Add</button>
       <button onclick={() => add(true)} disabled={!from.trim()} aria-label="Add splay">Splay</button>
     </div>
-    <NotebookSheet open={sheet !== null} title={sheet?.kind === 'more' ? 'This trip' : sheetRow ? `${sheetRow.kind === 'splay' ? 'Splay' : 'Station'} ${sheetRow.label}` : ''} onclose={() => (sheet = null)}>
+    <NotebookSheet open={sheet !== null} title={sheet?.kind === 'more' ? 'This trip' : sheetRow ? `${sheetRow.kind === 'splay' ? 'Splay' : 'Station'} ${sheetRow.label}` : ''} onclose={closeSheet}>
       {#if sheet?.kind === 'more'}
         {#key redraw}
           <label class="fld">Name <input value={page.name} maxlength="200" onchange={(e) => field('name', e.currentTarget.value)} onkeydown={enter} /></label>
@@ -450,7 +463,7 @@
             <label class="fld">Date <input placeholder="YYYY-MM-DD" value={page.date} onchange={(e) => field('date', e.currentTarget.value)} onkeydown={enter} /></label>
             <label class="fld">Declination ° <input inputmode="text" value={page.declination ?? ''} onchange={(e) => declination(e.currentTarget.value)} onkeydown={enter} /></label>
           </div>
-          <label class="fld">Team <input value={page.team} maxlength="200" onchange={(e) => field('team', e.currentTarget.value)} onkeydown={enter} /></label>
+          <div class="fld">Team <TeamField bind:this={moreTeam} trip={page.trip} /></div>
           <label class="fld">Instruments <input value={page.instruments} maxlength="200" onchange={(e) => field('instruments', e.currentTarget.value)} onkeydown={enter} /></label>
         {/key}
         {#if page.closures.length}
@@ -573,4 +586,5 @@
   .fld input { width: 100%; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--p-gap, 4px); }
   .compact .none { padding: var(--p-pad, 6px); }
+  .teamcell { display: inline-flex; align-items: center; gap: 4px; }
 </style>

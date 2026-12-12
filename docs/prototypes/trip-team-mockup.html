@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trip sheet mockup</title>
+<style>
+  :root { --bg: #f4f5f7; --panel: #ffffff; --panel-2: #eceef2; --line: #d9dce3; --text: #1b1f27; --text-strong: #0d1017; --muted: #667085; --dim: #98a2b3; --accent: #2563eb; --accent-bg: #e6eefc; --warn: #a15c00; --warn-bg: #fdf1dc; --radius: 6px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; margin: 24px 24px 4px; color: var(--text-strong); }
+  .sub { margin: 0 24px 18px; color: var(--muted); max-width: 900px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 26px 24px 10px; }
+  .row { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; padding: 0 24px; }
+  .step { width: 300px; } .step.wide { width: 600px; }
+  .num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--text-strong); color: #fff; font-size: 12px; font-weight: 600; margin-right: 6px; }
+  .cap { font-weight: 600; color: var(--text-strong); margin: 0 0 4px; }
+  .why { color: var(--muted); font-size: 12px; margin: 0 0 10px; min-height: 34px; }
+
+  .phone { width: 300px; height: 600px; background: var(--panel); border: 1px solid var(--line); border-radius: 28px; box-shadow: 0 6px 22px rgb(0 0 0 / .14); overflow: hidden; position: relative; }
+  .notch { height: 30px; display: flex; justify-content: space-between; align-items: center; padding: 0 20px; font-size: 11px; font-weight: 600; }
+  .behind { padding: 10px 14px; color: var(--muted); font-size: 12px; }
+  .veil { position: absolute; inset: 0; background: rgb(0 0 0 / .4); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--panel); border-radius: 12px 12px 0 0; border-top: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+  .sheet header { display: flex; justify-content: space-between; align-items: center; }
+  .sheet header b { font-size: 15px; }
+  .done { background: var(--accent); color: #fff; border-radius: 6px; padding: 6px 14px; font-weight: 600; font-size: 13px; }
+  .ghost { color: var(--accent); font-size: 13px; }
+  .f { display: flex; gap: 8px; align-items: center; }
+  .lab { flex: 0 0 62px; color: var(--muted); font-size: 12px; }
+  .in { flex: 1; min-height: 36px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); padding: 7px 9px; font-size: 14px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .in.focus { border-color: var(--accent); background: #fff; box-shadow: 0 0 0 3px var(--accent-bg); }
+  .in .ph { color: var(--dim); }
+  .in .caret { display: inline-block; width: 1px; height: 16px; background: var(--accent); vertical-align: middle; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--accent-bg); color: #1d3f91; border-radius: 12px; padding: 2px 4px 2px 9px; font-size: 12px; font-weight: 500; }
+  .chip i { font-style: normal; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; color: #1d3f91; opacity: .7; font-size: 11px; }
+  .chip .role { color: #4b63a8; font-weight: 400; }
+  .short { flex: 0 0 70px; }
+  .hint { margin: -3px 0 0 70px; font-size: 11px; color: var(--muted); }
+  .hint.warn { color: var(--warn); }
+  .sugg { border: 1px solid var(--line); border-radius: 8px; background: #fff; box-shadow: 0 6px 18px rgb(0 0 0 / .14); overflow: hidden; }
+  .sh { padding: 5px 10px 2px; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); background: #fafbfc; }
+  .si { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-top: 1px solid #f0f1f4; font-size: 14px; }
+  .si.hl { background: var(--accent-bg); }
+  .si b { font-weight: 600; }
+  .si small { color: var(--dim); font-size: 11px; }
+  .si.add { color: var(--accent); }
+  .kbd { position: absolute; left: 0; right: 0; bottom: 0; height: 170px; background: #d1d4da; display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; padding: 8px 4px; }
+  .kbd span { background: #fff; border-radius: 4px; }
+
+  .desk { width: 600px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 22px rgb(0 0 0 / .12); overflow: hidden; }
+  .dh { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .dh b { font-size: 14px; }
+  .db { padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; }
+  .db .lab { flex: 0 0 90px; font-size: 12px; }
+  .db .in { min-height: 30px; font-size: 13px; padding: 4px 8px; }
+  .db .hint { margin-left: 98px; }
+  .df { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
+  .btn { padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); font-size: 12px; }
+  .btn.p { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .rel { position: relative; }
+  .drop { position: absolute; left: 98px; right: 14px; top: 100%; margin-top: 4px; z-index: 2; }
+  .drop .si { font-size: 13px; padding: 6px 10px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 7px 8px; border-bottom: 1px solid #f0f1f4; }
+  tr.sel td { background: var(--accent-bg); }
+  .tag { font-size: 10px; padding: 1px 6px; border-radius: 8px; background: var(--panel-2); color: var(--muted); }
+  .tag.warn { background: var(--warn-bg); color: var(--warn); }
+  .q { margin: 30px 24px 40px; max-width: 900px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .q h3 { margin: 0 0 8px; font-size: 14px; } .q ol { margin: 0; padding-left: 20px; } .q li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<h1>Trips, teams and cavers</h1>
+<p class="sub">Set up a team's trip on the phone or the desktop. The team field offers cavers this cave already knows, then cavers from other caves on this device. A station prefix keeps two teams from handing out the same station names.</p>
+
+<h2>Phone</h2>
+<div class="row">
+  <div class="step">
+    <p class="cap"><span class="num">1</span>Survey &gt; More &gt; Trip</p>
+    <p class="why">The trip picker gets New trip and Edit beside it.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="behind">Survey · A7 → ?</div>
+      <div class="veil"></div>
+      <div class="sheet">
+        <header><b>Survey</b><span class="done">Done</span></header>
+        <div class="f"><span class="lab">Trip</span><span class="in">Upper Borehole · Team A ▾</span></div>
+        <div class="f"><span class="lab"></span><span class="in" style="justify-content:center;background:var(--accent-bg);border-color:var(--accent);color:var(--accent);font-weight:600">+ New trip</span><span class="in" style="justify-content:center;flex:0 0 80px">Edit</span></div>
+        <div class="f"><span class="in" style="justify-content:center">Laser on</span><span class="in" style="justify-content:center">Laser off</span></div>
+        <div class="f"><span class="in" style="justify-content:center">Sweep · Room</span></div>
+        <div class="f"><span class="in" style="justify-content:center">★ Feature shot</span><span class="in" style="justify-content:center">‹ Previous station</span></div>
+        <p style="margin:0;color:var(--muted);font-size:12px;border-top:1px solid var(--line);padding-top:6px">No shots yet</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <p class="cap"><span class="num">2</span>New trip sheet</p>
+    <p class="why">Team starts empty. Prefix is short text (B, or LS for Lower Stream); the next free letter is suggested.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="veil"></div>
+      <div class="sheet" style="top:60px">
+        <header><span class="ghost">Cancel</span><b>New trip</b><span class="done">Save</span></header>
+        <div class="f"><span class="lab">Name</span><span class="in">Lower Stream Crawl</span></div>
+        <div class="f"><span class="lab">Date</span><span class="in">Dec 13, 2026</span></div>
+        <div class="f"><span class="lab">Team</span><span class="in"><span class="chip">Ana Ruiz <span class="role">· book</span> <i>✕</i></span><span class="ph">Add caver</span></span></div>
+        <div class="f"><span class="lab">From</span><span class="in">A7</span></div>
+        <div class="f"><span class="lab">Prefix</span><span class="in short">B</span><span style="font-size:12px;color:var(--muted)">next station B1</span></div>
+        <p class="hint">Team A uses A. Each team gets its own letter.</p>
+        <div class="f"><span class="lab">Declination</span><span class="in">−4.2° (from the entrance)</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <p class="cap"><span class="num">3</span>Typing a team member</p>
+    <p class="why">"jo" matches. This cave's cavers first, then other caves on this phone (cave name in grey). Enter on a new name adds them.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="veil"></div>
+      <div class="sheet" style="top:60px;bottom:170px;border-radius:12px">
+        <header><span class="ghost">Cancel</span><b>New trip</b><span class="done">Save</span></header>
+        <div class="f"><span class="lab">Name</span><span class="in">Lower Stream Crawl</span></div>
+        <div class="f"><span class="lab">Team</span><span class="in focus"><span class="chip">Nathan S. <i>✕</i></span><span class="chip">Ana Ruiz <i>✕</i></span>jo<span class="caret"></span></span></div>
+        <div class="sugg">
+          <div class="sh">This cave</div>
+          <div class="si hl"><span><b>Jo</b>rdan Pike</span><small>6 trips</small></div>
+          <div class="si"><span><b>Jo</b>sh Wells</span><small>2 trips</small></div>
+          <div class="sh">Other caves</div>
+          <div class="si"><span><b>Jo</b>anna Lee</span><small>Plumbline Pit</small></div>
+          <div class="si add"><span>Add "jo" as a new caver</span></div>
+        </div>
+      </div>
+      <div class="kbd"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    </div>
+  </div>
+</div>
+
+<div class="row" style="margin-top:22px">
+  <div class="step">
+    <p class="cap"><span class="num">4</span>Tap a chip: role</p>
+    <p class="why">Optional. Five buttons, or type another role. Photographer is who station photos on this trip are credited to.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="veil"></div>
+      <div class="sheet" style="top:300px">
+        <header><b>Ana Ruiz</b><span class="done">Done</span></header>
+        <div class="f"><span class="in" style="justify-content:center">Instruments</span><span class="in" style="justify-content:center;background:var(--accent-bg);border-color:var(--accent);font-weight:600">Book</span></div>
+        <div class="f"><span class="in" style="justify-content:center">Sketch</span><span class="in" style="justify-content:center">Point</span></div>
+        <div class="f"><span class="in" style="justify-content:center">Photographer</span></div>
+        <div class="f"><span class="lab" style="flex-basis:40px">Other</span><span class="in"><span class="ph">rigging, bolting…</span></span></div>
+        <div class="f"><span class="in" style="justify-content:center;color:#c2331f">Remove from trip</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="step">
+    <p class="cap"><span class="num">5</span>Prefix already taken</p>
+    <p class="why">Warns, never blocks: the team may be continuing Team A's line on purpose.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="veil"></div>
+      <div class="sheet" style="top:120px">
+        <header><span class="ghost">Cancel</span><b>New trip</b><span class="done">Save</span></header>
+        <div class="f"><span class="lab">Name</span><span class="in">Lower Stream Crawl</span></div>
+        <div class="f"><span class="lab">From</span><span class="in">A7</span></div>
+        <div class="f"><span class="lab">Prefix</span><span class="in short" style="border-color:var(--warn)">A</span><span style="font-size:12px;color:var(--muted)">next station A23</span></div>
+        <p class="hint warn">Upper Borehole (Team A) already uses A. Two teams with one letter may both make A23. Use B?</p>
+      </div>
+    </div>
+  </div>
+  <div class="step">
+    <p class="cap"><span class="num">6</span>Notebook &gt; Cavers</p>
+    <p class="why">Everyone who worked on this cave. A view in the Notebook tab, beside Photos.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div style="display:flex;gap:4px;padding:4px 10px 8px;border-bottom:1px solid var(--line)"><span class="chip" style="background:none;color:var(--muted)">Shots</span><span class="chip" style="background:none;color:var(--muted)">Photos</span><span class="chip">Cavers</span></div>
+      <table>
+        <tr><th>Caver</th><th>Trips</th><th>Last</th></tr>
+        <tr><td>Nathan S. <span class="tag">edited</span></td><td>9</td><td>Dec 13</td></tr>
+        <tr><td>Ana Ruiz</td><td>7</td><td>Dec 13</td></tr>
+        <tr><td>Jordan Pike</td><td>6</td><td>Nov 22</td></tr>
+        <tr><td>Josh Wells</td><td>2</td><td>Oct 4</td></tr>
+        <tr><td>Anna Ruiz <span class="tag warn">like Ana Ruiz? · Merge</span></td><td>1</td><td>Sep 1</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+
+<h2>Desktop</h2>
+<div class="row">
+  <div class="step wide">
+    <p class="cap"><span class="num">7</span>Plan a team's trip before going in</p>
+    <p class="why">Cave Shelf &gt; New trip (or a trip's properties). Plan Team A and Team B here, then Sync to phone for each team; each phone picks its trip.</p>
+    <div class="desk">
+      <div class="dh"><b>New trip · Pitfall Cave</b><span style="color:var(--muted)">✕</span></div>
+      <div class="db">
+        <div class="f"><span class="lab">Name</span><span class="in">Lower Stream Crawl</span></div>
+        <div class="f"><span class="lab">Date</span><span class="in">Dec 13, 2026</span></div>
+        <div class="f rel"><span class="lab">Team</span><span class="in focus"><span class="chip">Nathan S. <i>✕</i></span><span class="chip">Ana Ruiz <span class="role">· book</span> <i>✕</i></span>jo<span class="caret"></span></span>
+          <div class="sugg drop">
+            <div class="sh">This cave</div>
+            <div class="si hl"><span><b>Jo</b>rdan Pike</span><small>6 trips</small></div>
+            <div class="si"><span><b>Jo</b>sh Wells</span><small>2 trips</small></div>
+            <div class="sh">Other caves</div>
+            <div class="si"><span><b>Jo</b>anna Lee</span><small>Plumbline Pit</small></div>
+            <div class="si add"><span>Add "jo" as a new caver</span></div>
+          </div>
+        </div>
+        <div style="height:172px"></div>
+        <div class="f"><span class="lab">Start from</span><span class="in">A7</span></div>
+        <div class="f"><span class="lab">Prefix</span><span class="in short">B</span><span style="font-size:12px;color:var(--muted)">next station B1</span></div>
+      </div>
+      <div class="df"><span class="btn">Cancel</span><span class="btn p">Create trip</span></div>
+    </div>
+  </div>
+  <div class="step wide">
+    <p class="cap"><span class="num">8</span>Cavers panel</p>
+    <p class="why">Dockable panel. Select two cavers to merge a typo ("Anna Ruiz" into "Ana Ruiz"): every trip moves to the one kept.</p>
+    <div class="desk">
+      <div class="dh"><b>Cavers</b><span style="display:flex;gap:6px"><span class="btn p">Merge 2 cavers…</span></span></div>
+      <table>
+        <tr><th>Caver</th><th>Trips</th><th>Roles</th><th>First trip</th><th>Last trip</th></tr>
+        <tr><td>Nathan S. <span class="tag">edited</span></td><td>9</td><td>instruments, sketch</td><td>Mar 2, 2026</td><td>Dec 13, 2026</td></tr>
+        <tr class="sel"><td>Ana Ruiz</td><td>7</td><td>book</td><td>Apr 19, 2026</td><td>Dec 13, 2026</td></tr>
+        <tr><td>Jordan Pike</td><td>6</td><td>point</td><td>Mar 2, 2026</td><td>Nov 22, 2026</td></tr>
+        <tr><td>Josh Wells</td><td>2</td><td>—</td><td>Sep 1, 2026</td><td>Oct 4, 2026</td></tr>
+        <tr class="sel"><td>Anna Ruiz <span class="tag warn">like Ana Ruiz? · Merge</span></td><td>1</td><td>book</td><td>Sep 1, 2026</td><td>Sep 1, 2026</td></tr>
+      </table>
+      <div style="padding:10px 14px;font-size:12px;color:var(--muted)">Merge keeps "Ana Ruiz" and moves Anna Ruiz's 1 trip to her.</div>
+    </div>
+  </div>
+</div>
+
+<div class="q">
+  <h3>Decided (Nathan, 2026-12-11)</h3>
+  <ol>
+    <li>Prefix: short text, up to 8 characters (B, LS), next free letter suggested.</li>
+    <li>New trip: team starts empty.</li>
+    <li>Roles: instruments, book, sketch, point, photographer, or type another. Station photos are credited to the trip's photographer.</li>
+    <li>Near-duplicate names are flagged with a one-tap Merge; every editor shows in the Cavers list.</li>
+  </ol>
+</div>
+</body>
+</html>

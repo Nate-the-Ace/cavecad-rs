@@ -21,6 +21,11 @@
   import { lineCandidate, lineItems, stationItems, viewItems } from '../lib/context-items';
   import { closeCycle, offerStack, type Candidate } from '../lib/cycle.svelte';
   import { phone } from '../lib/phone.svelte';
+  import { photoCounts } from '../lib/photo-files';
+  import { photos } from '../lib/photos.svelte';
+  import { lens, shownDirections } from '../lib/photo-directions.svelte';
+  import { playingCloud, restingClouds } from '../lib/clip-clouds.svelte';
+  import { snapEase, zoomKeep } from '../lib/depth-view';
   import { snap, clearPick, cycle, escapePick, pickBuiltUp, toggleSnap } from '../lib/snap.svelte';
   import SnapButton from './SnapButton.svelte';
   import { captureRooms, captureShots, captureWalls, linkCaptureShots } from '../lib/capture-shots.svelte';
@@ -31,6 +36,8 @@
   import { CUBE_SIZES, ViewCube, cubePx } from '../lib/viewport/view-cube';
   import { onTheme } from '../lib/theme';
   import { panelState, showPanel } from '../lib/workspace.svelte';
+  import { noteCounts } from '../lib/voice-files';
+  import { voice } from '../lib/voice.svelte';
   import { setActiveView } from '../lib/snapshot';
   import { cleanUrl, cleaned, have, mapUrl, refreshCavePages, scans } from '../lib/scans.svelte';
   import { room as caveRoom } from '../lib/room.svelte';
@@ -152,6 +159,18 @@
       // the grid's 0,0 is the entrance station when the engine knows it; the view falls back to the first station
       const e = loaded ? engine.geoEntranceXyz(cave.adjusted) : [];
       view?.setGrid(spec, opacity, e.length >= 2 ? [e[0], e[1]] : null);
+    });
+  });
+
+  // Microphone marks (with counts) beside the stations that have voice notes; Map menu > Survey > Notes hides them,
+  // never the stations.
+  $effect(() => {
+    const list = voice.list;
+    const on = option('showNotes', true);
+    const ready = loaded;
+    untrack(() => {
+      if (!view || !ready) return;
+      view.setVoiceMarks(on ? noteCounts(list) : {});
     });
   });
 
@@ -451,6 +470,72 @@
     view?.setPicked(cave.picks.filter((p) => p.kind === 'station').map((p) => p.id), cave.picks.filter((p) => p.kind === 'leg' || p.kind === 'splay').map((p) => p.id));
   });
 
+  // Depth points of station clips: every card-placed clip at rest, the playing one filling in with its camera and path.
+  // Thinned until zoomed close. Map menu > Survey > Clip depth points hides them (and the Profile's and Section's dots).
+  let clipKeep = $state(0.15);
+  /** Where a clip's station is drawn (as the view shows it: adjusted or not); its own survey position otherwise. */
+  const shownAt = (station: string, own: [number, number, number]): [number, number, number] => scene?.stations.find((s) => s.id === station)?.at ?? own;
+  const snaps = new Map<string, { yaw: number; shift: [number, number, number] } | null>();
+  $effect(() => {
+    void photos.list;
+    void photos.place;
+    void scene;
+    const on = option('showClipPoints', true);
+    const keep = clipKeep;
+    const ready = loaded;
+    untrack(() => {
+      if (!view || !ready) return;
+      view.setShowClipPoints(on);
+      view.setClipClouds(on ? restingClouds(keep).flatMap((c) => { const at = shownAt(c.station, c.origin); return [{ id: c.id, at, points: c.points, colours: c.colours, faint: c.faint }]; }) : []);
+    });
+  });
+  // the selected clip's phone path at rest (Map and 3D; the playing clip draws its own as it goes)
+  $effect(() => {
+    const sel = photos.selected;
+    const place = sel ? photos.place[sel] : null;
+    const playing = photos.playing?.id === sel;
+    void scene;
+    void cave.version;
+    const ready = loaded;
+    untrack(() => {
+      if (!view || !ready) return;
+      if (!sel || !place?.origin || !place.station || playing) return view.setSelectedClipPath(null);
+      view.setSelectedClipPath({ at: shownAt(place.station, place.origin), path: engine.clipPath(sel, Infinity) });
+    });
+  });
+  $effect(() => {
+    const play = photos.playing;
+    const on = option('showClipPoints', true);
+    const keep = clipKeep;
+    untrack(() => {
+      if (!view) return;
+      const pc = on && play ? playingCloud(keep) : null;
+      if (!pc || !play) return view.setClipPlayback(null);
+      if (!snaps.has(play.id)) snaps.set(play.id, engine.clipSnap(play.id));
+      const half = lens();
+      view.setClipPlayback({
+        id: play.id, at: shownAt(pc.cloud.station, pc.cloud.origin), points: pc.cloud.points, colours: pc.cloud.colours, faint: pc.cloud.faint, path: pc.path,
+        heading: play.heading, tilt: play.tilt, half: [half.h, half.v], snap: snaps.get(play.id) ?? null, k: snapEase(pc.t, pc.cloud.firstCard),
+      });
+    });
+  });
+
+  // Camera marks (with counts) beside stations that have photos; the selected station's photo and clip directions
+  // (following a playing clip). Map menu > Survey > Photos hides both, never the stations.
+  const photoDirs = $derived.by(() => shownDirections());
+  $effect(() => {
+    const list = photos.list;
+    const dirs = photoDirs;
+    const on = option('showPhotos', true);
+    const ready = loaded;
+    untrack(() => {
+      if (!view || !ready) return;
+      view.setPhotoMarks(on ? photoCounts(list) : {});
+      const half = lens().h;
+      view.setPhotoDirections(on ? dirs.filter((d) => d.now.map !== null).map((d) => ({ station: d.station, bearing: d.now.map!, half, wedge: d.mapSweep })) : []);
+    });
+  });
+
   // A plain click on a station picks it for the Cross Section panel (a drag orbits, as always).
   let down: { x: number; y: number } | null = null;
   /** What was selected when the press began (before it added anything): what the selection cycling list builds on. */
@@ -487,6 +572,16 @@
       engine.log('info', 'section', `cross section at ${label}`);
     };
     const items: (Candidate & { z: number })[] = [
+      // a station's camera mark: picks the station and shows its photos
+      ...(() => {
+        const m = view.photoMarkAt(e.clientX, e.clientY);
+        return m ? [{ key: `photos:${m.id}`, label: `Photos at ${m.label}`, choose: () => ((cave.station = m.id), pick('station', m.id), showPanel('photos')), z: Infinity }] : [];
+      })(),
+      // a station's microphone mark: picks the station and shows its voice notes
+      ...(() => {
+        const m = view.voiceMarkAt(e.clientX, e.clientY);
+        return m ? [{ key: `notes:${m.id}`, label: `Voice notes at ${m.label}`, choose: () => ((cave.station = m.id), pick('station', m.id), showPanel('notes')), z: Infinity }] : [];
+      })(),
       ...lines.map((k) => ({ ...lineCandidate(k.id, k.kind ?? '', k.text, () => (setPick('', ''), selectIds([k.id]))), z: k.points[0]?.[2] ?? 0 })),
       ...stations.map((st) => ({ key: `station:${st.id}`, label: `Station ${st.label}`, choose: (final: boolean) => pickStationNow(st.id, st.label, final), z: st.at[2] })),
       ...shots.map((sh) => ({ key: `${sh.kind}:${sh.id}`, label: sh.kind === 'leg' ? `Leg ${labelAt(sh.from)} – ${labelAt(sh.to)}` : `Splay from ${labelAt(sh.from)}`, choose: () => pick(sh.kind, sh.id), z: (sh.from[2] + sh.to[2]) / 2 })),
@@ -711,6 +806,8 @@
       cubeView.sync(camera, target);
       const hint = cave.tool && !v.canDrawHere ? 'Snap to the Top view to draw on the map' : '';
       if (hint !== drawHint) drawHint = hint;
+      const k = zoomKeep(v.pixelsPerMetreAt([target.x, target.y, target.z]) ?? 0); // clip depth points in full when close
+      if (k !== clipKeep) clipKeep = k;
     };
     v.onSelectLine = (id, how) => {
       if (how === 'add') selectIds([...selectedIds(), id]);
@@ -888,6 +985,11 @@
             <h4>Survey</h4>
             {#each surveyListed as t}
               <label><input type="checkbox" checked={!filter.hiddenTypes.includes(t.key)} onchange={(e) => (setShown('types', t.key, e.currentTarget.checked), refresh())} /> <span class="sw" style:background={swatch(t.key).color}></span>{t.label}</label>
+              {#if t.key === 'station'}
+                <label title="The camera marks beside stations that have photos (the photos stay; only the marks hide)"><input type="checkbox" checked={option('showPhotos', true)} onchange={(e) => setOption('showPhotos', e.currentTarget.checked)} /> Photos</label>
+                <label title="The microphone marks beside stations that have voice notes (the notes stay; only the marks hide)"><input type="checkbox" checked={option('showNotes', true)} onchange={(e) => setOption('showNotes', e.currentTarget.checked)} /> Notes</label>
+                <label title="The depth points of station clips placed by their cards: in 3D, and as dots in the Profile and Cross Section (screen only)"><input type="checkbox" checked={option('showClipPoints', true)} onchange={(e) => setOption('showClipPoints', e.currentTarget.checked)} /> Clip depth points</label>
+              {/if}
             {/each}
           {/if}
           {#if surfaceShown}

@@ -28,6 +28,7 @@
 <script lang="ts">
   import { engine, loadEngine } from '../lib/engine';
   import { caveFolder, openCave, saveCave } from '../lib/files';
+  import { syncFromFile, syncToFile } from '../lib/handoff-flow';
   import { folder } from '../lib/cavefolder.svelte';
   import ProjectFiles from './ProjectFiles.svelte';
   import { shelf } from '../lib/shelf.svelte';
@@ -58,7 +59,7 @@
   import { fillLabel, isFillKind } from '../lib/fills';
   import { onMount, untrack } from 'svelte';
   import { PANELS, panelState, resetLayout, showPanel, surveyLayout, togglePanel, workLayout } from '../lib/workspace.svelte';
-  import { Check, Trash2, Library, FilePlus, FolderOpen, FolderTree, Save, Ruler, Footprints, Scissors, Map as MapIcon, Terminal, LayoutDashboard, Activity, Shapes, Table2, BookOpen, ScanLine, FileText, ChevronDown, Mountain, SlidersHorizontal, Crosshair, Tent, Lock, Cloud, MessageSquare, PenTool, Brush, SprayCan, Layers, Keyboard, EyeOff, Eye } from '@lucide/svelte';
+  import { Check, Trash2, Library, FilePlus, FolderOpen, FolderTree, Save, Ruler, Footprints, Scissors, Map as MapIcon, Terminal, LayoutDashboard, Activity, Shapes, Table2, BookOpen, ScanLine, FileText, ChevronDown, Mountain, SlidersHorizontal, Crosshair, Tent, Lock, Cloud, MessageSquare, PenTool, Brush, SprayCan, Layers, Keyboard, EyeOff, Eye, Send, FolderInput } from '@lucide/svelte';
   import { entrancePick, surface } from '../lib/surface.svelte';
   import { aliases } from '../lib/aliases.svelte';
   import { anyFrozen, applyFreeze, thawAll } from '../lib/freeze-apply';
@@ -90,7 +91,7 @@
 
   const own: Record<string, Group[]> = $derived({
     Home: [
-      { name: 'File', items: [{ label: 'Caves', icon: Library, run: () => (shelf.open = true) }, { label: 'New', icon: FilePlus, run: () => (cave.newDialog = true) }, { label: 'Open', icon: FolderOpen, run: open }, { label: 'Save a copy', icon: Save, title: 'Your cave is kept as you work. This saves a copy of it as a CaveCAD file wherever you choose.', run: saveAs }, { label: 'Folder', icon: FolderTree, title: "Give the cave a folder on this computer (or show the one it has)", run: () => run(caveFolder()), pressed: () => folder.label !== '' }] },
+      { name: 'File', items: [{ label: 'Caves', icon: Library, run: () => (shelf.open = true) }, { label: 'New', icon: FilePlus, run: () => (cave.newDialog = true) }, { label: 'Open', icon: FolderOpen, run: open }, { label: 'Save a copy', icon: Save, title: 'Your cave is kept as you work. This saves a copy of it as a CaveCAD file wherever you choose.', run: saveAs }, { label: 'Sync to phone…', icon: Send, title: 'The whole cave (its file, scans, photos, LiDAR shots and voice notes) as one sync file, to open on a phone with Sync from another device', run: () => run(syncToFile()), disabled: () => !cave.hasCave }, { label: 'Sync from phone…', icon: FolderInput, title: 'A sync file made on a phone (Sync to another device): its changes and files go into the same cave here, or it is added as a new cave', run: () => run(syncFromFile()) }, { label: 'Folder', icon: FolderTree, title: "Give the cave a folder on this computer (or show the one it has)", run: () => run(caveFolder()), pressed: () => folder.label !== '' }] },
       { name: 'Import and export', items: [], custom: ProjectFiles },
       {
         name: 'Surface',
@@ -189,7 +190,7 @@
     void cave.version; // read again after a change
     if (!severalPicks) return [];
     const of = (...k: string[]) => cave.picks.filter((p) => k.includes(p.kind)).map((p) => p.id);
-    return loadSubjects({ stations: of('station'), shots: of('leg', 'splay'), drawn: lineIds, scans: of('scan') });
+    return loadSubjects({ stations: of('station'), shots: of('leg', 'splay'), drawn: lineIds, scans: of('scan'), photos: of('photo'), voiceNotes: of('voice'), measures: of('measure') });
   });
   // lines and survey things selected together (a desktop click adds either) share the Selection tab
   const mode = $derived(cave.tool ? 'command' : selection && !cave.picks.length ? 'selection' : cave.pick.kind || severalPicks ? 'pick' : '');

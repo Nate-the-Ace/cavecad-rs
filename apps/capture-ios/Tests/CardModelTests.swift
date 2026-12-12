@@ -1,6 +1,7 @@
 import SceneKit
 import XCTest
 @testable import CaveCAD_Capture
+@testable import StationCards
 
 final class CardModelTests: XCTestCase {
     /// The 3D card's front is the real glyph: the app's own detector reads it as that card.

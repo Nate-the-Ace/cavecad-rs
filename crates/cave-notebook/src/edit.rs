@@ -507,10 +507,34 @@ pub fn remove_trip(doc: &Document, trip: Id) -> Result<Vec<Action>, EditError> {
         id,
         kind: Kind::Shot,
     }));
+    // another trip that starts at a station going with this one no longer has a start (never a dangling reference)
+    for other in doc.ids_of(Kind::Trip) {
+        if other != trip
+            && doc
+                .entity(other)
+                .and_then(|e| e.reference(Field::TripStartStation))
+                .is_some_and(|s| r.stations.contains(&s))
+        {
+            actions.push(Action::Set {
+                id: other,
+                field: Field::TripStartStation,
+                value: Value::Ref(None),
+            });
+        }
+    }
     actions.extend(r.stations.into_iter().map(|id| Action::Remove {
         id,
         kind: Kind::Station,
     }));
+    // the trip's team goes with it, every place on it (one under a merged-away caver too); the cavers stay in the cave
+    actions.extend(
+        cave_team::places(doc, trip)
+            .into_iter()
+            .map(|id| Action::Remove {
+                id,
+                kind: Kind::TripMember,
+            }),
+    );
     actions.push(Action::Remove {
         id: trip,
         kind: Kind::Trip,

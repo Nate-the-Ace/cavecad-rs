@@ -19,7 +19,7 @@ mod level_anchor;
 mod op;
 
 pub use anchored::{AnchorError, AnchorPoint, AnchoredPath, Frame, anchor_stroke};
-pub use check::{Issue, validate};
+pub use check::{Issue, tie_groups, validate};
 pub use clock::{ActorId, Clock, MAX_COUNTER, Stamp};
 pub use document::{ApplyError, Document, Edit};
 pub use entity::{Entity, Lww};

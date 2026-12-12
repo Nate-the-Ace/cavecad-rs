@@ -15,7 +15,7 @@ use crate::model::{
     Cs, Fixed, Lrud, Shot, Survey, Trip, applied_declination, convert, grads_to_degrees,
     normalize_azimuth, unknown_elevation_note,
 };
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 pub(crate) fn field_alias(w: &str) -> &str {
     match w {
@@ -679,6 +679,8 @@ pub fn parse(content: &str) -> Survey {
     let mut cur_date = String::new();
     let mut reported_styles: Vec<String> = Vec::new();
     let mut cur_team = String::new();
+    // each team member's role word, by name (`*team "Ana Ruiz" notes`)
+    let mut cur_roles: BTreeMap<String, String> = BTreeMap::new();
     // A station's full name, with Survex's *case applied: by default (tolower) names differ only
     // in case are one station, shown as first written; toupper shows them upper case; preserve
     // keeps them apart.
@@ -757,6 +759,7 @@ pub fn parse(content: &str) -> Survey {
                             .is_some_and(|d| !cur_date.is_empty() && *d != cur_date)
                     {
                         cur_team.clear();
+                        cur_roles.clear();
                         survey.team.clear();
                         team_dirty = false;
                     }
@@ -764,16 +767,27 @@ pub fn parse(content: &str) -> Survey {
                     survey.date = cur_date.clone();
                 }
                 "*team" if tokens.len() > 1 => {
-                    let member = match quoted(line) {
-                        Some(q) => q,
-                        None => tokens[1..]
-                            .iter()
-                            .take_while(|t| !TEAM_ROLES.contains(&t.to_lowercase().as_str()))
-                            .cloned()
-                            .collect::<Vec<_>>()
-                            .join(" "),
+                    let is_role = |t: &str| TEAM_ROLES.contains(&t.to_lowercase().as_str());
+                    let (member, role) = match quoted(line) {
+                        Some(q) => (
+                            q,
+                            after_quoted(line)
+                                .split_whitespace()
+                                .find(|w| is_role(w))
+                                .map(str::to_lowercase),
+                        ),
+                        None => {
+                            let n = tokens[1..].iter().take_while(|t| !is_role(t)).count();
+                            (
+                                tokens[1..1 + n].join(" "),
+                                tokens.get(1 + n).map(|t| t.to_lowercase()),
+                            )
+                        }
                     };
                     if !member.is_empty() {
+                        if let Some(r) = role {
+                            cur_roles.entry(member.clone()).or_insert(r);
+                        }
                         cur_team = if cur_team.is_empty() {
                             member
                         } else {
@@ -1187,6 +1201,7 @@ pub fn parse(content: &str) -> Survey {
                 date: cur_date.clone(),
                 team: cur_team.clone(),
                 declination: st.declination,
+                file_roles: cur_roles.clone(),
                 ..Trip::default()
             });
             team_dirty = true;
@@ -1233,6 +1248,7 @@ pub fn parse(content: &str) -> Survey {
                     date: cur_date.clone(),
                     team: cur_team.clone(),
                     declination: st.declination,
+                    file_roles: cur_roles.clone(),
                     ..Trip::default()
                 }),
                 ..Shot::default()
@@ -1451,6 +1467,17 @@ pub(crate) fn quoted(line: &str) -> Option<String> {
     Some(line[start..start + len].to_string())
 }
 
+/// What follows the first quoted text on a line (`*team "Ana Ruiz" notes` gives ` notes`), or "".
+fn after_quoted(line: &str) -> &str {
+    let Some(start) = line.find('"').map(|i| i + 1) else {
+        return "";
+    };
+    match line[start..].find('"') {
+        Some(len) => &line[start + len + 1..],
+        None => "",
+    }
+}
+
 /// Writes a survey as a Survex .svx file. `*date`/`*team` go before each trip's legs;
 /// `*declination` follows the leg (it is running state in Survex); bearings go back out magnetic;
 /// splays become ".." stations; excluded shots become comments; LRUD is written per station.
@@ -1507,12 +1534,12 @@ pub fn write(survey: &mut Survey) -> String {
             if !trip.date.is_empty() {
                 out.push(format!("*date {}", trip.date));
             }
-            if !trip.team.is_empty() {
-                for m in trip.team.split(',') {
-                    let m = trim(m);
-                    if !m.is_empty() {
-                        out.push(format!("*team \"{m}\""));
-                    }
+            // one line per name (split on commas, semicolons and " and "); a role goes out only as one of Survex's own
+            // role words
+            for (m, role) in crate::model::team_members(trip) {
+                match crate::model::team_role_word(&role, TEAM_ROLES) {
+                    Some(w) => out.push(format!("*team \"{m}\" {w}")),
+                    None => out.push(format!("*team \"{m}\"")),
                 }
             }
         }

@@ -157,6 +157,9 @@ pub struct Extracted {
     pub station_trip: HashMap<Id, usize>,
     /// Shots not used, with reasons.
     pub skipped: Vec<Skipped>,
+    /// The station ties among `legs` (by their `shot`, a `StationTie` id): rigid equates of no length that place a
+    /// brought-in cave, with no reading and no passage. Draw nothing for them (no centreline, wall, tube or profile).
+    pub ties: std::collections::HashSet<Id>,
 }
 
 /// Collects legs, fixed stations and skipped shots from a document.
@@ -311,6 +314,35 @@ pub fn extract(doc: &Document) -> Extracted {
         }
     }
 
+    // A tie (a cave brought into this one) is an equate: a rigid leg of no length, so both stations are one place and
+    // a second tie closes a loop the adjustment spreads. It has no direction, so it never gives a station a bearing:
+    // no reading, no walls, and `azimuth_omitted` so the adjustment weighs it as a pitch, never by a bearing.
+    let mut ties = std::collections::HashSet::new();
+    let is_station =
+        |s: Option<Id>| s.filter(|s| doc.entity(*s).is_some_and(|x| x.kind() == Kind::Station));
+    for t in doc.ids_of(Kind::StationTie) {
+        let Some(e) = doc.entity(t) else { continue };
+        let (Some(theirs), Some(yours)) = (
+            is_station(e.reference(Field::TieStation)),
+            is_station(e.reference(Field::TieTo)),
+        ) else {
+            continue;
+        };
+        if theirs == yours {
+            continue;
+        }
+        ties.insert(t);
+        legs.push(Leg {
+            shot: t,
+            from: yours,
+            to: theirs,
+            offset: Vec3::ZERO,
+            distance: 0.0,
+            no_adjust: true,
+            azimuth_omitted: true,
+        });
+    }
+
     let fixed = doc
         .ids_of(Kind::Station)
         .into_iter()
@@ -404,5 +436,6 @@ pub fn extract(doc: &Document) -> Extracted {
         last_arrival_lruds,
         station_trip,
         skipped,
+        ties,
     }
 }

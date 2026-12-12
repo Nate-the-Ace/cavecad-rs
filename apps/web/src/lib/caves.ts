@@ -16,12 +16,14 @@ import { CAPTURE } from './capture-build';
 import { adoptBundled, clearScans } from './scans.svelte';
 import { typeOf } from './desktop';
 import { workLayout } from './workspace.svelte';
+import { openTripSheet } from './trip-sheet.svelte';
 import { noRoomForThisCave, serverAccess } from './room.svelte';
 import { downloadCave } from './room-client';
 import { syncedHash } from './device-key';
 import { closeContextMenu } from './context-menu.svelte';
 import { describeEntry } from './history-summary';
 import { openImage } from './openfile';
+import { learnFoldedOf } from './folded-index';
 
 /** A different cave is now on screen: everything that belonged to the last one is let go. */
 function landed(name: string, home: Home | null = null) {
@@ -42,6 +44,19 @@ function landed(name: string, home: Home | null = null) {
   cave.opened += 1; // the views re-read and re-frame
   changed();
   shelf.open = false;
+}
+
+/**
+ * Puts a cave file's tables on screen as a cave this shelf does not keep yet (synced in from another device), as
+ * a recovered cave is landed: through `openImage`, then with no record until the caller keeps it (`storeOpenCave`). A
+ * sentence when it could not; the cave on screen is then left as it was.
+ */
+export function openImageAsNew(file: { image: string; carry: Uint8Array | null }, name: string): string | null {
+  const opened = openImage(file);
+  if (opened) return opened;
+  shelf.currentId = '';
+  landed(name);
+  return null;
 }
 
 /**
@@ -89,7 +104,7 @@ export async function openKept(id: string): Promise<string | null> {
       shelf.currentId = id;
       landed(rec?.name ?? engine.shelfSummary()?.name ?? 'Cave', home);
       markSaved();
-      void storeOpenCave(); // the shelf copy catches up with the file
+      void storeOpenCave().then(() => learnFoldedOf(id)); // the shelf copy catches up with the file; the caves it holds are indexed
       // the Scans panel shows the folder's scans/, plus any page that is only inside the file
       void openScans(home).then(() => adoptBundled(got));
       return null;
@@ -122,6 +137,7 @@ export async function openKept(id: string): Promise<string | null> {
   countPending(); // a recovered cave may still have damaged changes set aside: the Repair window works on them
   if (rec?.home) folder.problem = `This cave's folder was not found (${rec.home.label}), so changes are kept in this browser only. Find it from the Cave Shelf.`;
   markSaved();
+  void learnFoldedOf(id); // the caves this one holds (brought in, here or on another device) are indexed on this device
   return null;
 }
 
@@ -527,10 +543,14 @@ function startTrip(station: string): string | null {
   const trips = engine.notebookTrips();
   const made = engine.notebookNewTrip(`Trip ${trips.length + 1}`);
   if (made.startsWith('error')) return made.replace(/^error: /, '');
+  // the trip starts where it was picked up, kept on the trip so a phone it is synced to starts there too
+  const at = station ? engine.stationRows(cave.adjusted).find((r) => r.station === station)?.id : undefined;
+  if (at) engine.tripSetStart(made, at);
   cave.tripFrom = station; // before the trip is shown, so the Notebook finds it
   cave.trip = made;
   changed();
   workLayout(); // the scans and the notebook side by side, ready to type
+  openTripSheet(made); // its name, date, team and station prefix, before the first shot
   void storeOpenCave();
   return null;
 }

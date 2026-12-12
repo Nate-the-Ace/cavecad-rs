@@ -12,8 +12,8 @@ pub const EXT: &str = ".cavecad";
 
 /// The folders every cave folder has, made at once even when empty. Lowercase English, never
 /// translated: a folder made in one language must be found by the app running in another.
-pub const SUBFOLDERS: [&str; 9] = [
-    SCANS, SURVEY, IMAGES, LIDAR, SURFACE, DOCUMENTS, TRIPS, EXPORTS, BACKUP,
+pub const SUBFOLDERS: [&str; 10] = [
+    SCANS, SURVEY, IMAGES, AUDIO, LIDAR, SURFACE, DOCUMENTS, TRIPS, EXPORTS, BACKUP,
 ];
 
 /// Scanned notebook pages.
@@ -22,6 +22,8 @@ pub const SCANS: &str = "scans";
 pub const SURVEY: &str = "survey";
 /// Photographs.
 pub const IMAGES: &str = "images";
+/// Voice notes: recordings made at stations (`crates/cave-voice`), and audio files added to the cave.
+pub const AUDIO: &str = "audio";
 /// 3D captures.
 pub const LIDAR: &str = "lidar";
 /// Aerial imagery, elevation models, GPS tracks.
@@ -40,7 +42,7 @@ pub const CACHE: &str = ".cavecad";
 pub const OLD_EXPORTS: &str = "PDF";
 
 /// The folders that are location data: left out of a sanitized package unless asked for by name.
-pub const LOCATION_DATA: [&str; 6] = [SCANS, SURVEY, IMAGES, LIDAR, SURFACE, DOCUMENTS];
+pub const LOCATION_DATA: [&str; 7] = [SCANS, SURVEY, IMAGES, AUDIO, LIDAR, SURFACE, DOCUMENTS];
 
 /// The newest backups always kept; older ones are thinned to one a day.
 pub const KEEP_RECENT: usize = 30;
@@ -278,13 +280,14 @@ mod tests {
         let old = ["Scans", "PDF", "images", "backup", "lidar"];
         assert_eq!(
             missing(&old),
-            ["survey", "surface", "documents", "trips"],
+            ["survey", "audio", "surface", "documents", "trips"],
             "PDF stands in for exports"
         );
         assert_eq!(exports_folder(&old), "PDF");
         assert_eq!(exports_folder(&["Exports", "PDF"]), "Exports");
         assert_eq!(exports_folder(&[]), "exports");
         assert_eq!(find(&old, "scans"), Some("Scans"));
+        assert_eq!(AUDIO, "audio");
     }
 
     #[test]

@@ -13,33 +13,25 @@
   import { noNetwork } from '../lib/network';
   import AccountSection from './account/AccountSection.svelte';
   import AdminSection from './account/AdminSection.svelte';
+  import BigSection from './account/BigSection.svelte';
   import Avatar from './Avatar.svelte';
   import EmoteBubble from './EmoteBubble.svelte';
   import { emoteUp, presence, setHand } from '../lib/presence.svelte';
   import { ROOM_RING, ROOM_TEXT, UPLOAD_RING, room, tryServerNow } from '../lib/room.svelte';
   import { pages } from '../lib/cave-pages.svelte';
-  import { shelf } from '../lib/shelf.svelte';
   import { phone } from '../lib/phone.svelte';
-  import { startTour } from '../lib/tour.svelte';
 
   // Options: the settings sections flagged for the dock (Display, Symbols), from the same registry as the phone's Settings tab
   registerDefaultSettings();
   const optionSections = settingsSectionsFor('dock');
 
   let open = $state(false);
-  let tab = $state<'account' | 'options' | 'feedback' | 'admin'>('account');
+  let tab = $state<'account' | 'options' | 'feedback' | 'big' | 'admin'>('account');
   const isAdmin = $derived(can('admin'));
   // Drives is left out of this release: connecting cloud drives comes later (DrivesSection.svelte is kept for it).
-  // (the phone keeps its options in the Settings tab: here it shows only you, your account and feedback)
-  const SECTIONS = $derived(phone.on ? ([['account', 'Account'], ['feedback', 'Feedback']] as const) : ([['account', 'Account'], ['options', 'Options'], ['feedback', 'Feedback']] as const));
+  // (the phone keeps its options in the Settings tab: here it shows only you, your account, feedback and BIG)
+  const SECTIONS = $derived(phone.on ? ([['account', 'Account'], ['feedback', 'Feedback'], ['big', 'BIG']] as const) : ([['account', 'Account'], ['options', 'Options'], ['feedback', 'Feedback'], ['big', 'BIG']] as const));
   let root: HTMLDivElement;
-
-  /** Replay tutorial: close the menu, show the cave shelf, begin at step 1. */
-  function replayTutorial() {
-    open = false;
-    shelf.open = true;
-    startTour();
-  }
 
   // how the open cave is syncing: a ring round the icon, and the words beside your name in the window
   // (blue while something is being sent; offline or stopped still win, since what is sent then is not arriving)
@@ -126,9 +118,12 @@
   }
   onMount(() => {
     const show = (e: Event) => { open = true; tab = (e as CustomEvent).detail ?? 'account'; };
+    const hide = () => { open = false; };
     addEventListener('cavecad:open-user', show);
+    addEventListener('cavecad:close-user', hide);
     return () => {
       removeEventListener('cavecad:open-user', show);
+      removeEventListener('cavecad:close-user', hide);
       if (shotUrl) URL.revokeObjectURL(shotUrl);
     };
   });
@@ -163,9 +158,6 @@
         {#each SECTIONS as [id, label]}
           <button role="tab" aria-selected={tab === id} class:on={tab === id} onclick={() => (tab = id)}>{label}</button>
         {/each}
-        {#if !phone.on}
-          <button role="tab" aria-selected="false" onclick={replayTutorial}>Replay tutorial</button>
-        {/if}
         {#if isAdmin}
           <hr />
           <button role="tab" aria-selected={tab === 'admin'} class:on={tab === 'admin'} onclick={() => (tab = 'admin')}>Admin</button>
@@ -176,6 +168,8 @@
         <AccountSection />
       {:else if tab === 'admin' && isAdmin}
         <AdminSection />
+      {:else if tab === 'big'}
+        <BigSection />
       {:else if tab === 'options'}
         <div class="pane opts">
           {#each optionSections as s (s.id)}

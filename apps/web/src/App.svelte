@@ -15,6 +15,7 @@
   import NewCave from './components/NewCave.svelte';
   import SurfaceData from './components/SurfaceData.svelte';
   import AliasEditor from './components/AliasEditor.svelte';
+  import BringInWindow from './components/BringInWindow.svelte';
   import DynamicInput from './components/DynamicInput.svelte';
   import GripMenu from './components/GripMenu.svelte';
   import { recomputeLayers, resetEntrancePick, surface, surfaceKey, syncSurface } from './lib/surface.svelte';
@@ -35,6 +36,7 @@
   import { installDiagnostics } from './lib/diagnostics';
   import { listenForHardwareKeys } from './lib/hardware-keys.svelte';
   import CaveShelf from './components/CaveShelf.svelte';
+  import TripSheet from './components/TripSheet.svelte';
   import PhoneShell from './components/PhoneShell.svelte';
   import { phone } from './lib/phone.svelte';
   import UpdateBar from './components/UpdateBar.svelte';
@@ -44,10 +46,16 @@
   import MovedPage from './components/MovedPage.svelte';
   import { isOldJoinUrl, isOldLiveLink } from './lib/moved-link';
   import { listenForLinks } from './lib/desktop';
+  import ClipSyncSelfTest from './components/ClipSyncSelfTest.svelte';
   import { syncDrawing } from './lib/drawing';
   import { autosaveSoon, flush, loadShelf, setShelfViewer, shelf } from './lib/shelf.svelte';
   import { checkRemembered, startLocalScans } from './lib/scans.svelte';
+  import { startPhotos } from './lib/photos.svelte';
+  import { startVoice } from './lib/voice.svelte';
+  import { sendWaiting, startUploads } from './lib/keep-file.svelte';
   import { closeOpenCave } from './lib/caves';
+  import { listenForDroppedSyncFiles } from './lib/handoff-flow'; // also plugs sync into Open
+  import SyncDetails from './components/SyncDetails.svelte';
   import AccountGate from './components/account/AccountGate.svelte';
   import RequestInvite from './components/account/RequestInvite.svelte';
   import PolicyGate from './components/PolicyGate.svelte';
@@ -125,6 +133,8 @@
   let host = $state<HTMLDivElement | null>(null);
   /** Opened from an old live, class or join link: say where those went (MovedPage.svelte). */
   let moved = $state(isOldLiveLink(location.search));
+  /** The clip playback self-test, started by the link cavecad://selftest/clip-sync (lib/selftest-clip.ts). */
+  let selfTest = $state(false);
 
   // The drawing's scale (and who changed it) is read again whenever the cave changes or another opens.
   let engineReady = $state(false);
@@ -233,10 +243,18 @@
     installDiagnostics();
     const stopHwKeys = listenForHardwareKeys(); // the phone's action keys (PTT, SOS, Yellow, Camera, Focus) run the survey
     listenForLinks((url) => {
+      if (url.startsWith('cavecad://selftest/clip-sync')) {
+        selfTest = true;
+        return;
+      }
       void handleAuthLink(url).then((signIn) => { if (!signIn && isOldJoinUrl(url)) moved = true; });
     }); // in the desktop app, a link that opened it
     void checkRemembered(); // the folder of scans read last time is offered again
     const stopLocalScans = startLocalScans(); // a local cave's pages kept in this browser come back with it
+    const stopDrops = listenForDroppedSyncFiles((r) => engine.log(r.ok ? 'info' : 'error', 'file', r.message)); // a sync file dropped on the window is synced in
+    const stopPhotos = startPhotos(); // the open cave's photos and their pictures
+    const stopVoice = startVoice(); // the open cave's voice notes, their recordings and the on-device transcript
+    const stopUploads = startUploads(); // photos and notes kept here for a server cave go up when the network is there
     const unguard = guardUnload();
     saveBeforeClose(flush); // the desktop app: closing the window or quitting saves the last edit first
     document.addEventListener('visibilitychange', keepNow);
@@ -248,6 +266,7 @@
         engineReady = true;
         syncDrawing();
         await loadShelf();
+        void sendWaiting(); // the shelf names each waiting upload's cave on the server
         void startCaptureShare().then(startCaptureShots); // CaveCAD on iPhone/iPad: stations to Capture, its LiDAR rooms back
         // A clean slate: the shelf opens first (an old live link opens it from the moved page instead). The phone
         // layout does not ask: its Caves tab is the only thing it offers until a cave is open (lib/gates.ts).
@@ -263,6 +282,10 @@
     return () => {
       stopRooms();
       stopLocalScans();
+      stopDrops();
+      stopPhotos();
+      stopVoice();
+      stopUploads();
       stopHwKeys();
       unguard();
       document.removeEventListener('visibilitychange', keepNow);
@@ -385,10 +408,13 @@
   <SurfaceData />
   {#if !phone.on}<AliasEditor /><DynamicInput /><GripMenu />{/if}<!-- a keyboard's window and typed aliases: the phone layout has neither -->
   {#if !phone.on}<CaveShelf />{/if}<!-- the phone shows it as its Caves tab -->
+  {#if !phone.on}<BringInWindow />{/if}<!-- bringing one cave into another: desktop and web only -->
+  <TripSheet /><!-- one trip sheet for the phone and the desktop -->
   <MovedPage bind:open={moved} />
   <ContextMenu />
   <SelectionCycle />
   <TextEditor />
+  <SyncDetails />
   {#if info?.error}
     <div class="banner">Rust build failed. The page is showing the last good build.<pre>{info.error}</pre></div>
   {/if}
@@ -443,6 +469,7 @@
 {/if}
 <RepairBench />
 {#if whatsNew}<WhatsNew changes={whatsNew} onclose={() => (whatsNew = null)} />{/if}
+{#if selfTest}<ClipSyncSelfTest onclose={() => (selfTest = false)} />{/if}
 <AccountGate />
 <RequestInvite />
 <Landing />

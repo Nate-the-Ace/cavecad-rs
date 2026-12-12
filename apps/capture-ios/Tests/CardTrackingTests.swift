@@ -1,7 +1,9 @@
+import CAprilTag
 import SceneKit
 import XCTest
 import simd
 @testable import CaveCAD_Capture
+@testable import StationCards
 
 final class CardTrackingTests: XCTestCase {
     static let k = simd_float3x3(columns: (SIMD3(1000, 0, 0), SIMD3(0, 1000, 0), SIMD3(960, 540, 1)))

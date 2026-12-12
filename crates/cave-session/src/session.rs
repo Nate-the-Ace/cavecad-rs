@@ -11,13 +11,14 @@ use crate::rules::{
     self, Decision, Mode, Plan, PlanKind, SessionState, advance, applied, decide, decide_event,
     next_step, skip_back, standing, start, with_mode,
 };
-use cave_doc::{Action, Document};
+use cave_doc::{Action, Document, Field};
 use cave_id::{Id, IdSource};
 use cave_instrument::legs::{LegAssembler, LegEvent};
 use cave_instrument::{Mark, Reading, Side};
 use cave_notebook::{
     EditError, Measured, Reading as Cell, add_measured_shot, remove_shot, set_readings,
-    set_station_wall, set_station_walls, station_walls, stations_in_use,
+    set_station_wall, set_station_walls, station_named, station_walls, stations_in_use,
+    suggest_next_prefixed,
 };
 use cave_sweep::{Check, Kind as SweepKind, Standard, splay_vector};
 use serde::Serialize;
@@ -158,6 +159,9 @@ pub struct Snapshot {
     pub instruction: String,
     /// The station the surveyor is physically at (the new one while a backsight is awaited).
     pub standing: String,
+    /// The id of the standing station once it is in the cave (the station the notebook writes to under that label);
+    /// `None` before its first shot. A photo taken there goes to this id, never to another station with the label.
+    pub standing_station: Option<Id>,
     /// Write each thing at once (default, as TopoDroid does) or hold it for an Accept.
     pub auto: bool,
     /// The instrument sends single shots that must be grouped (an X1).
@@ -347,26 +351,73 @@ impl Session {
         self.trip
     }
 
-    /// Sets the session up for `trip`: standing at the last station on its page (or A1 on an empty one),
-    /// keeping the surveyor's mode and backsight choice. Does nothing when it is already set up for it.
+    /// Sets the session up for `trip`: standing at the last station on its page, or on an empty page at the trip's
+    /// start station (else `A1`, or `<prefix>1` with a prefix), keeping the surveyor's mode and backsight choice. The next
+    /// name follows the trip's station prefix. Called again for the same trip it only takes up a changed prefix.
     pub fn sync_to_trip(&mut self, host: &dyn Host, trip: Id) {
+        let doc = host.doc();
+        let prefix = doc
+            .entity(trip)
+            .map(|t| t.text(Field::TripPrefix))
+            .unwrap_or_default();
         if self.trip == Some(trip) {
+            // the trip sheet changed the start station of a trip with nothing on its page yet: stand there
+            let page = cave_notebook::page(doc, trip);
+            let empty = page.as_ref().is_some_and(|p| {
+                !p.rows
+                    .iter()
+                    .any(|r| r.kind == cave_notebook::RowKind::Station)
+            });
+            let begin = page.map(|p| p.start_label).unwrap_or_default();
+            let moved = empty
+                && self.state.awaiting.is_none()
+                && !begin.is_empty()
+                && begin != self.state.from;
+            if moved {
+                self.state.from = begin;
+            }
+            // the trip sheet changed the prefix: the next name follows it from now on
+            if prefix != self.state.prefix || moved {
+                self.state.prefix = prefix;
+                if self.state.awaiting.is_none() {
+                    let mut names = stations_in_use(doc);
+                    names.insert(self.state.from.trim().to_string());
+                    self.state.to =
+                        suggest_next_prefixed(&self.state.from, &self.state.prefix, &names);
+                }
+            }
             return;
         }
         self.trip = Some(trip);
-        let doc = host.doc();
-        let last = cave_notebook::page(doc, trip).and_then(|p| {
+        let page = cave_notebook::page(doc, trip);
+        let last = page.as_ref().and_then(|p| {
             p.rows
-                .into_iter()
+                .iter()
                 .rev()
                 .find(|r| r.kind == cave_notebook::RowKind::Station)
-                .map(|r| r.label)
+                .map(|r| r.label.clone())
         });
+        let begin = page
+            .as_ref()
+            .map(|p| p.start_label.clone())
+            .filter(|l| !l.is_empty());
+        let first = last.or(begin).unwrap_or_else(|| {
+            if prefix.is_empty() {
+                "A1".to_string()
+            } else {
+                format!("{prefix}1")
+            }
+        });
+        let taken = stations_in_use(doc);
         self.state = start(
-            last.as_deref().unwrap_or("A1"),
-            &stations_in_use(doc),
+            &first,
+            &taken,
             Some((self.state.mode, self.state.backsights)),
         );
+        let mut names = taken;
+        names.insert(first.clone());
+        self.state.to = suggest_next_prefixed(&first, &prefix, &names);
+        self.state.prefix = prefix;
         self.log.clear();
         self.held.clear();
         self.message.clear();
@@ -1157,6 +1208,7 @@ impl Session {
             state: self.state.clone(),
             instruction: next_step(&self.state),
             standing: standing(&self.state),
+            standing_station: station_named(host.doc(), &standing(&self.state)),
             auto: self.auto,
             groups_legs: self.groups_legs,
             held: self.held.iter().map(|h| self.preview(host, h)).collect(),

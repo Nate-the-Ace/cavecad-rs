@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cave sync mockup</title>
+<style>
+  :root { --bg: #f4f5f7; --panel: #ffffff; --panel-2: #eceef2; --line: #d9dce3; --text: #1b1f27; --text-strong: #0d1017; --muted: #667085; --accent: #2563eb; --accent-bg: #e6eefc; --ok: #16794a; --ok-bg: #e3f4ea; --warn: #a15c00; --warn-bg: #fdf1dc; --radius: 6px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; margin: 24px 24px 4px; color: var(--text-strong); }
+  .sub { margin: 0 24px 18px; color: var(--muted); max-width: 900px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 26px 24px 10px; }
+  .row { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; padding: 0 24px; }
+  .step { width: 300px; }
+  .step.wide { width: 560px; }
+  .num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--text-strong); color: #fff; font-size: 12px; font-weight: 600; margin-right: 6px; }
+  .cap { font-weight: 600; color: var(--text-strong); margin: 0 0 4px; }
+  .why { color: var(--muted); font-size: 12px; margin: 0 0 10px; min-height: 34px; }
+
+  /* phone */
+  .phone { width: 300px; height: 560px; background: var(--panel); border: 1px solid var(--line); border-radius: 28px; box-shadow: 0 6px 22px rgb(0 0 0 / .14); overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .notch { height: 30px; display: flex; justify-content: space-between; align-items: center; padding: 0 20px; font-size: 11px; font-weight: 600; }
+  .tabs { display: flex; gap: 2px; padding: 4px 8px 8px; overflow: hidden; border-bottom: 1px solid var(--line); }
+  .tabs span { padding: 4px 9px; border-radius: 14px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .tabs span.on { background: var(--accent-bg); color: var(--text-strong); font-weight: 600; }
+  .set { padding: 14px; display: flex; flex-direction: column; gap: 9px; }
+  .cname { font-size: 15px; font-weight: 600; color: var(--text-strong); margin-bottom: 4px; }
+  .big { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); font-size: 13px; }
+  .big.new { border-color: var(--accent); background: var(--accent-bg); font-weight: 600; }
+  .ic { width: 18px; height: 18px; flex: none; }
+  .gap { height: 6px; }
+  .line { margin: 4px 2px 0; padding: 8px 10px; border-radius: 8px; font-size: 12px; }
+  .line.ok { background: var(--ok-bg); color: var(--ok); }
+  .line.warn { background: var(--warn-bg); color: var(--warn); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #f2f2f6; border-radius: 16px 16px 0 0; padding: 12px 14px 18px; box-shadow: 0 -4px 18px rgb(0 0 0 / .18); }
+  .dim { position: absolute; inset: 0; background: rgb(0 0 0 / .25); }
+  .file { display: flex; gap: 10px; align-items: center; padding-bottom: 10px; border-bottom: 1px solid #ddd; }
+  .zip { width: 34px; height: 40px; border-radius: 4px; background: #fff; border: 1px solid #ccc; display: grid; place-items: center; font-size: 9px; font-weight: 700; color: #777; }
+  .fn { font-size: 12px; font-weight: 600; }
+  .fs { font-size: 11px; color: var(--muted); }
+  .apps { display: flex; gap: 14px; padding: 12px 0; }
+  .app { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 10px; }
+  .app i { width: 44px; height: 44px; border-radius: 11px; display: block; }
+  .acts { background: #fff; border-radius: 10px; }
+  .acts div { padding: 10px 12px; border-bottom: 1px solid #eee; font-size: 12px; }
+  .acts div:last-child { border: 0; }
+  .picker { position: absolute; inset: 30px 0 0; background: #f2f2f6; display: flex; flex-direction: column; }
+  .ph { display: flex; justify-content: space-between; padding: 10px 14px; font-size: 13px; }
+  .ph b { color: var(--accent); font-weight: 500; }
+  .frow { display: flex; gap: 10px; align-items: center; margin: 0 12px 6px; padding: 9px 10px; background: #fff; border-radius: 10px; }
+  .frow.sel { outline: 2px solid var(--accent); }
+
+  /* desktop */
+  .desk { width: 560px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 22px rgb(0 0 0 / .12); overflow: hidden; position: relative; }
+  .ribbon { display: flex; gap: 2px; align-items: flex-end; padding: 6px 8px 0; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .rtab { padding: 5px 12px; font-size: 12px; color: var(--muted); }
+  .rtab.on { color: var(--text-strong); border-bottom: 2px solid var(--accent); font-weight: 600; }
+  .rbody { display: flex; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); height: 64px; }
+  .tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 60px; text-align: center; line-height: 1.15; border-radius: 5px; font-size: 11px; color: var(--text); }
+  .tool.pressed { background: var(--accent-bg); }
+  .tool svg { width: 22px; height: 22px; }
+  .canvas { height: 250px; background: #fbfbfc; position: relative; }
+  .canvas svg.map { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .menu { position: absolute; top: 106px; left: 296px; width: 254px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 22px rgb(0 0 0 / .18); padding: 4px; z-index: 3; }
+  .menu.imp { left: 264px; }
+  .sep { width: 1px; background: var(--line); margin: 4px 6px; }
+  .mh { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 6px 8px 2px; }
+  .mi { display: flex; justify-content: space-between; padding: 5px 8px; border-radius: 4px; font-size: 12px; }
+  .mi .ext { color: var(--muted); font-size: 11px; }
+  .mi.new { background: var(--accent-bg); font-weight: 600; }
+  .mi.dimmed { color: var(--muted); }
+  .drop { position: absolute; inset: 0; background: rgb(37 99 235 / .10); border: 2px dashed var(--accent); border-radius: 8px; display: grid; place-items: center; z-index: 4; }
+  .drop div { background: var(--panel); padding: 12px 16px; border-radius: 8px; border: 1px solid var(--line); text-align: center; box-shadow: 0 4px 14px rgb(0 0 0 / .1); }
+  .toast { position: absolute; right: 10px; bottom: 10px; max-width: 340px; padding: 9px 12px; border-radius: 7px; font-size: 12px; box-shadow: 0 4px 14px rgb(0 0 0 / .12); z-index: 3; }
+  .toast.ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #b8e2c8; }
+  .toast.warn { background: var(--warn-bg); color: var(--warn); border: 1px solid #f1d6a8; }
+  .save { position: absolute; left: 70px; right: 70px; top: 40px; background: #ececec; border: 1px solid #bbb; border-radius: 9px; box-shadow: 0 12px 34px rgb(0 0 0 / .28); padding: 14px; z-index: 5; font-size: 12px; }
+  .save .fld { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+  .save .in { flex: 1; background: #fff; border: 1px solid #bbb; border-radius: 4px; padding: 4px 7px; }
+  .save .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+  .save .b { padding: 3px 12px; border-radius: 5px; background: #fff; border: 1px solid #bbb; }
+  .save .b.p { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .q { margin: 30px 24px 40px; max-width: 900px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .q h3 { margin: 0 0 8px; font-size: 14px; }
+  .q ol { margin: 0; padding-left: 20px; }
+  .q li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<h1>Cave sync: phone and desktop</h1>
+<p class="sub">Free users sync a cave between the phone and the desktop app through one sync file. It is always the same cave: each side merges in only what it lacks, and files it already has are skipped. Blue items are new.</p>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></symbol>
+  <symbol id="bring" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 10l5 5 5-5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></symbol>
+  <symbol id="mtn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></symbol>
+  <symbol id="dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></symbol>
+  <symbol id="tbl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></symbol>
+  <symbol id="fin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v5h5M19 8v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6M14 3H7a2 2 0 0 0-2 2v4M2 15h10M9 12l3 3-3 3"/></symbol>
+  <symbol id="fout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v5h5M19 14v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v2M12 15h10M19 12l3 3-3 3"/></symbol>
+  <symbol id="cave" viewBox="0 0 560 250"><path d="M60 190 L140 150 L210 165 L290 110 L360 120 L430 70 L500 85" fill="none" stroke="#1b1f27" stroke-width="2"/><path d="M60 175 C120 130,180 140,210 150 C260 100,330 95,360 105 C400 60,470 55,500 70" fill="none" stroke="#7a8597" stroke-width="1.3"/><path d="M60 205 C120 175,180 185,210 180 C260 135,330 140,360 135 C400 95,470 100,500 100" fill="none" stroke="#7a8597" stroke-width="1.3"/><g fill="#2563eb"><circle cx="60" cy="190" r="3.5"/><circle cx="140" cy="150" r="3.5"/><circle cx="210" cy="165" r="3.5"/><circle cx="290" cy="110" r="3.5"/><circle cx="360" cy="120" r="3.5"/><circle cx="430" cy="70" r="3.5"/><circle cx="500" cy="85" r="3.5"/></g><g font-size="10" fill="#667085" font-family="system-ui"><text x="52" y="210">A1</text><text x="132" y="140">A2</text><text x="203" y="183">A3</text><text x="283" y="100">A4</text><text x="352" y="139">A5</text><text x="423" y="60">A6</text><text x="493" y="104">A7</text></g></symbol>
+</svg>
+
+<h2>Phone → desktop (after a trip)</h2>
+<div class="row">
+  <div class="step">
+    <p class="cap"><span class="num">1</span>Phone: Settings &gt; Cave</p>
+    <p class="why">Two new buttons under the existing exports. Sync to another device carries everything: survey, sketches, photos, scans, LiDAR.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="tabs"><span>Connection</span><span>Survey</span><span>Sketch</span><span class="on">Cave</span><span>Display</span></div>
+      <div class="set">
+        <div class="cname">Pitfall Cave</div>
+        <div class="big"><svg class="ic"><use href="#mtn"/></svg>Surface Data</div>
+        <div class="big"><svg class="ic"><use href="#dl"/></svg>Export cave (DXF)</div>
+        <div class="big"><svg class="ic"><use href="#tbl"/></svg>Export stations (CSV)</div>
+        <div class="gap"></div>
+        <div class="big new"><svg class="ic"><use href="#send"/></svg>Sync to another device</div>
+        <div class="big new"><svg class="ic"><use href="#bring"/></svg>Sync from another device</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <p class="cap"><span class="num">2</span>Phone: share sheet</p>
+    <p class="why">The phone's own share sheet: AirDrop to the Mac, save to Files, email, or a USB cable to Windows.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="tabs"><span>Connection</span><span>Survey</span><span>Sketch</span><span class="on">Cave</span><span>Display</span></div>
+      <div class="set"><div class="cname">Pitfall Cave</div><div class="big">Surface Data</div><div class="big">Export cave (DXF)</div></div>
+      <div class="dim"></div>
+      <div class="sheet">
+        <div class="file"><div class="zip">ZIP</div><div><div class="fn">Pitfall Cave sync (from Nathan's iPhone).zip</div><div class="fs">18.4 MB · 214 stations · 12 photos</div></div></div>
+        <div class="apps">
+          <div class="app"><i style="background:#3b82f6"></i>AirDrop</div>
+          <div class="app"><i style="background:#34c759"></i>Messages</div>
+          <div class="app"><i style="background:#0a84ff"></i>Mail</div>
+          <div class="app"><i style="background:#8e8e93"></i>More</div>
+        </div>
+        <div class="acts"><div>Save to Files</div><div>Copy</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step wide">
+    <p class="cap"><span class="num">3</span>Desktop: Home &gt; Sync from phone… (or drop the sync file on the window)</p>
+    <p class="why">The sync file lands in Downloads. Sync from phone finds Pitfall Cave on the shelf by its cave id, opens it and merges the phone's work in. No second cave is made.</p>
+    <div class="desk">
+      <div class="ribbon"><span class="rtab on">Home</span><span class="rtab">View</span></div>
+      <div class="rbody"><div class="tool">Caves</div><div class="tool">New</div><div class="tool">Open</div><div class="tool">Save a copy</div><div class="tool pressed"><svg><use href="#bring"/></svg>Sync from phone</div><div class="tool"><svg><use href="#send"/></svg>Sync to phone</div><div class="sep"></div>
+        <div class="tool"><svg><use href="#fin"/></svg>Import ▾</div>
+        <div class="tool"><svg><use href="#fout"/></svg>Export ▾</div>
+      </div>
+      <div class="canvas"><svg class="map"><use href="#cave"/></svg></div>
+    </div>
+  </div>
+</div>
+
+<div class="row" style="margin-top:22px">
+  <div class="step wide">
+    <p class="cap"><span class="num">3b</span>Desktop: or drop it on the window</p>
+    <p class="why">Same as Sync from phone. A zip that is not a sync file goes to the existing Open path.</p>
+    <div class="desk">
+      <div class="ribbon"><span class="rtab on">Home</span><span class="rtab">View</span></div>
+      <div class="rbody"><div class="tool">Caves</div><div class="tool">New</div><div class="tool">Open</div><div class="tool">Save a copy</div><div class="tool"><svg><use href="#bring"/></svg>Sync from phone</div><div class="tool"><svg><use href="#send"/></svg>Sync to phone</div><div class="sep"></div><div class="tool"><svg><use href="#fin"/></svg>Import ▾</div><div class="tool"><svg><use href="#fout"/></svg>Export ▾</div></div>
+      <div class="canvas"><svg class="map"><use href="#cave"/></svg></div>
+      <div class="drop"><div><b>Drop to sync</b><br><span style="color:var(--muted)">Pitfall Cave sync (from Nathan's iPhone).zip</span></div></div>
+    </div>
+  </div>
+  <div class="step wide">
+    <p class="cap"><span class="num">4</span>Desktop: one line says what came in</p>
+    <p class="why">The cave stays open with the new legs, sketches and photos in place. Then it offers to delete the sync file, so nothing is left taking space.</p>
+    <div class="desk">
+      <div class="ribbon"><span class="rtab on">Home</span><span class="rtab">View</span></div>
+      <div class="rbody"><div class="tool">Caves</div><div class="tool">New</div><div class="tool">Open</div><div class="tool">Save a copy</div><div class="tool"><svg><use href="#bring"/></svg>Sync from phone</div><div class="tool"><svg><use href="#send"/></svg>Sync to phone</div><div class="sep"></div><div class="tool"><svg><use href="#fin"/></svg>Import ▾</div><div class="tool"><svg><use href="#fout"/></svg>Export ▾</div></div>
+      <div class="canvas"><svg class="map"><use href="#cave"/></svg>
+        <div class="toast ok">Synced: 42 new changes and 3 photos from Nathan's iPhone<div style="margin-top:8px;color:var(--text)">Delete the sync file? <span style="margin-left:8px;padding:2px 9px;border:1px solid var(--line);border-radius:5px;background:#fff">Delete</span> <span style="padding:2px 9px;border:1px solid var(--line);border-radius:5px;background:#fff">Keep</span></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>Desktop → phone (before the next trip). Phone → phone works the same way in the cave, by AirDrop or Quick Share</h2>
+<div class="row">
+  <div class="step wide">
+    <p class="cap"><span class="num">5</span>Desktop: Home &gt; Sync to phone…</p>
+    <p class="why">Its own button in the Home tab's File group, beside Sync from phone. Export &gt; Whole project is unchanged (a zip with a DXF for other programs).</p>
+    <div class="desk">
+      <div class="ribbon"><span class="rtab on">Home</span><span class="rtab">View</span></div>
+      <div class="rbody"><div class="tool">Caves</div><div class="tool">New</div><div class="tool">Open</div><div class="tool">Save a copy</div><div class="tool"><svg><use href="#bring"/></svg>Sync from phone</div><div class="tool pressed"><svg><use href="#send"/></svg>Sync to phone</div><div class="sep"></div><div class="tool"><svg><use href="#fin"/></svg>Import ▾</div><div class="tool"><svg><use href="#fout"/></svg>Export ▾</div></div>
+      <div class="canvas"><svg class="map"><use href="#cave"/></svg></div>
+    </div>
+  </div>
+  <div class="step wide">
+    <p class="cap"><span class="num">6</span>Desktop: Save dialog</p>
+    <p class="why">Name already filled in. Save to a folder the phone can reach (iCloud Drive, Google Drive, a USB drive), or AirDrop it from Finder.</p>
+    <div class="desk">
+      <div class="ribbon"><span class="rtab on">Home</span><span class="rtab">View</span></div>
+      <div class="rbody"><div class="tool">Caves</div><div class="tool">New</div><div class="tool">Open</div><div class="tool">Save a copy</div><div class="tool"><svg><use href="#bring"/></svg>Sync from phone</div><div class="tool"><svg><use href="#send"/></svg>Sync to phone</div><div class="sep"></div><div class="tool"><svg><use href="#fin"/></svg>Import ▾</div><div class="tool"><svg><use href="#fout"/></svg>Export ▾</div></div>
+      <div class="canvas"><svg class="map"><use href="#cave"/></svg></div>
+      <div class="save">
+        <div class="fld"><span>Save As:</span><span class="in">Pitfall Cave sync (from Nathan's MacBook).zip</span></div>
+        <div class="fld"><span>Where:</span><span class="in">iCloud Drive › CaveCAD</span></div>
+        <div class="btns"><span class="b">Cancel</span><span class="b p">Save</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row" style="margin-top:22px">
+  <div class="step">
+    <p class="cap"><span class="num">7</span>Phone: Sync from another device</p>
+    <p class="why">Opens the phone's file picker on the sync file. (Later: AirDrop straight to "Open in CaveCAD".)</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="picker">
+        <div class="ph"><b>Cancel</b><span style="font-weight:600">iCloud Drive › CaveCAD</span><b>Open</b></div>
+        <div class="frow sel"><div class="zip">ZIP</div><div><div class="fn">Pitfall Cave sync (from Nathan's MacBook).zip</div><div class="fs">Today 8:02 PM · 19.1 MB</div></div></div>
+        <div class="frow"><div class="zip">ZIP</div><div><div class="fn">Plumbline Pit sync (from Nathan's MacBook).zip</div><div class="fs">Dec 3 · 6.2 MB</div></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="step">
+    <p class="cap"><span class="num">8</span>Phone: result</p>
+    <p class="why">Both sides now hold the same cave. Work done on the phone since it last synced is kept too.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="tabs"><span>Connection</span><span>Survey</span><span>Sketch</span><span class="on">Cave</span><span>Display</span></div>
+      <div class="set">
+        <div class="cname">Pitfall Cave</div>
+        <div class="big"><svg class="ic"><use href="#mtn"/></svg>Surface Data</div>
+        <div class="big"><svg class="ic"><use href="#dl"/></svg>Export cave (DXF)</div>
+        <div class="big"><svg class="ic"><use href="#tbl"/></svg>Export stations (CSV)</div>
+        <div class="gap"></div>
+        <div class="big"><svg class="ic"><use href="#send"/></svg>Sync to another device</div>
+        <div class="big"><svg class="ic"><use href="#bring"/></svg>Sync from another device</div>
+        <p class="line ok">Synced: 18 new changes from Nathan's MacBook. You can delete the sync file in Files.</p>
+      </div>
+    </div>
+  </div>
+  <div class="step">
+    <p class="cap"><span class="num">9</span>Other results you can see</p>
+    <p class="why">What the one line says in the other cases.</p>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <p class="line ok" style="margin:0">Already in sync</p>
+      <p class="line ok" style="margin:0">Added Fingerprint Cave to your caves with 3 photos from Nathan's iPhone</p>
+      <p class="line warn" style="margin:0">Synced: 42 new changes and 2 photos from Nathan's iPhone. Kept both: images/A4 (from Nathan's iPhone).jpg</p>
+      <p class="line warn" style="margin:0">That sync file is for a different cave. Open it from Import to keep it as its own cave.</p>
+      <p class="line warn" style="margin:0">Synced: 12 new changes from Nathan's iPhone. Missing from the sync file, so skipped: images/A7.jpg</p>
+    </div>
+  </div>
+</div>
+
+<div class="q">
+  <h3>Decided (Nathan, 2026-12-11)</h3>
+  <ol>
+    <li>Names: Sync to another device / Sync from another device (phone); Sync to phone / Sync from phone (desktop), in the Home tab's File group.</li>
+    <li>After a sync: one line plus a Details link listing what came in.</li>
+    <li>Same file id, different contents: keep this device's file, name the skipped one.</li>
+    <li>Remember the last device: with direct sync (Part C).</li>
+  </ol>
+</div>
+</body>
+</html>

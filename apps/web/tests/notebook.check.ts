@@ -23,5 +23,11 @@ ok(suggestNext('A93', new Set(['A94', 'A95'])) === 'A96', 'a taken name is skipp
 ok(suggestNext('D07', new Set()) === 'D08' && suggestNext('C09', new Set()) === 'C10', 'zero padding is kept');
 ok(suggestNext('ENT', new Set()) === '' && suggestNext('', new Set()) === '', 'no number, no suggestion');
 
+ok(suggestNext('A7', new Set(), 'B') === 'B1', 'a prefix starts its own names at the tie-in');
+ok(suggestNext('B3', new Set(), 'B') === 'B4', 'within the prefix the number goes on');
+ok(suggestNext('A7', new Set(['B1', 'B2']), 'B') === 'B3', 'a prefixed name already taken is skipped');
+ok(suggestNext('BX3', new Set(), 'B') === 'B1', 'a name that only starts with the prefix letters is not one of its stations');
+ok(suggestNext('A7', new Set(), '') === 'A8' && suggestNext('A7', new Set(), ' ') === 'A8', 'no prefix, as before');
+
 if (bad) process.exit(1);
 console.log('notebook ok');

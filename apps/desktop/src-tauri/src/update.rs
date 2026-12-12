@@ -46,6 +46,11 @@ pub async fn update_prepare(
     token: String,
     channel: Option<String>,
 ) -> Result<Option<Found>, String> {
+    // A debug build is a local test build: it must never be replaced by the release, whatever VITE_NO_UPDATE was
+    // set to when it was built.
+    if cfg!(debug_assertions) {
+        return Ok(None);
+    }
     if !base.starts_with("https://") && !base.starts_with("http://localhost") {
         return Err("the update address must be https".into());
     }

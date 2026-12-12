@@ -8,6 +8,7 @@
 
 use crate::js::JsObj;
 use serde::{Deserialize, Deserializer, Serialize};
+use std::collections::BTreeMap;
 
 /// `null` (or a missing field) reads as the type's default -- JavaScript's surveys were built by hand
 /// in places, and `undefined` and `null` meant "not set" there.
@@ -188,6 +189,15 @@ pub struct Trip {
     #[serde(deserialize_with = "nd")]
     pub start_note: String,
     pub start_lrud: Option<Lrud>,
+    /// Each team member's role on the trip, by the name as the team line writes it: `instruments`, `book`, `sketch`,
+    /// `point`, or typed text. Empty for most trips; writers with a place for roles use it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub roles: BTreeMap<String, String>,
+    /// The role words a Survex or Therion file gives its team members (`*team "Ana Ruiz" notes`), by name as written.
+    /// Import turns them into the members' roles; the parsers keep them apart from `roles` (and out of the serialized
+    /// survey) so reading a file and writing it straight back stays as the old app wrote it.
+    #[serde(skip)]
+    pub file_roles: BTreeMap<String, String>,
 }
 
 impl Default for Trip {
@@ -202,6 +212,8 @@ impl Default for Trip {
             distance_unit: Some("ft".into()),
             start_note: String::new(),
             start_lrud: None,
+            roles: BTreeMap::new(),
+            file_roles: BTreeMap::new(),
         }
     }
 }
@@ -211,6 +223,66 @@ impl Trip {
     pub fn fingerprint(&self) -> String {
         format!("{}|{}", self.date, self.team)
     }
+}
+
+/// What a team role is called in a format that names roles from a fixed list (Survex, Therion: `allowed`). The trip
+/// sheet's four roles map to that list's words (instruments → `instruments`, book → `notes`, sketch → `pictures`,
+/// point → `station`, the person who sets the stations ahead); `photographer` and a typed role go as themselves only when
+/// the word already is one of the format's ("assistant"); anything else is `None` and left out (no free text there).
+pub(crate) fn team_role_word(role: &str, allowed: &[&str]) -> Option<String> {
+    let r = role.trim().to_lowercase();
+    let word = match r.as_str() {
+        "instruments" => "instruments",
+        "book" => "notes",
+        "sketch" => "pictures",
+        "point" => "station",
+        other => other,
+    };
+    (!word.is_empty() && allowed.contains(&word)).then(|| word.to_string())
+}
+
+/// The trip sheet's role for a role word read from a Survex or Therion `team` line: `notes` (and `book`) is book,
+/// `pictures` (`pics`) sketch, `station` point, `instruments` (`insts`) instruments; any other word (`tape`, `assistant`,
+/// ...) is kept as it is written.
+pub(crate) fn team_role_from_word(word: &str) -> String {
+    let w = word.trim().to_lowercase();
+    match w.as_str() {
+        "notes" | "book" => "book".into(),
+        "pictures" | "pics" => "sketch".into(),
+        "station" => "point".into(),
+        "instruments" | "insts" => "instruments".into(),
+        _ => w,
+    }
+}
+
+/// A trip's team as each writer splits it: the names (split on commas, semicolons and " and ", as crates/cave-team
+/// `split_team`), each with its role from `roles`, else the role written in brackets after it ("Ana Ruiz (book)").
+pub(crate) fn team_members(trip: &Trip) -> Vec<(String, String)> {
+    cave_team::split_team_roles(&trip.team)
+        .into_iter()
+        .map(|(name, written)| {
+            let role = trip.roles.get(&name).cloned().unwrap_or(written);
+            (name, role)
+        })
+        .collect()
+}
+
+/// A trip's team line for a format whose team is free text (Compass): each name with its role in brackets
+/// ("Ana Ruiz (book), Ben Ott"); the team exactly as it is when nobody has a role.
+pub(crate) fn team_with_roles(trip: &Trip) -> String {
+    if trip.roles.is_empty() {
+        return trip.team.clone();
+    }
+    trip.team
+        .split(',')
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(|n| match trip.roles.get(n) {
+            Some(r) => format!("{n} ({r})"),
+            None => n.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// A station whose position is known outright.
@@ -374,6 +446,8 @@ impl Survey {
                 distance_unit: self.distance_unit.clone(),
                 start_note: self.start_note.clone(),
                 start_lrud: self.start_lrud.clone(),
+                roles: BTreeMap::new(),
+                file_roles: BTreeMap::new(),
             });
         }
         let t0 = &mut self.trips[0];
@@ -420,6 +494,12 @@ impl Survey {
         let fp = record.fingerprint();
         if let Some(i) = self.trips.iter().position(|t| t.fingerprint() == fp) {
             let existing = &mut self.trips[i];
+            for (name, role) in &record.file_roles {
+                existing
+                    .file_roles
+                    .entry(name.clone())
+                    .or_insert_with(|| role.clone());
+            }
             let was = if existing.declination.is_nan() {
                 0.0
             } else {
@@ -804,5 +884,34 @@ impl Cs {
     /// Whether this reader converts it.
     pub(crate) fn known(&self) -> bool {
         !matches!(self, Cs::Other(_))
+    }
+}
+
+#[cfg(test)]
+mod team_role_tests {
+    use super::team_role_word;
+
+    const WORDS: &[&str] = &["instruments", "notes", "pictures", "station", "assistant"];
+
+    #[test]
+    fn the_four_roles_map_and_a_typed_one_goes_only_when_the_format_knows_it() {
+        assert_eq!(
+            team_role_word("instruments", WORDS).as_deref(),
+            Some("instruments")
+        );
+        assert_eq!(team_role_word("Book", WORDS).as_deref(), Some("notes"));
+        assert_eq!(team_role_word("sketch", WORDS).as_deref(), Some("pictures"));
+        assert_eq!(team_role_word(" point ", WORDS).as_deref(), Some("station"));
+        assert_eq!(
+            team_role_word("Assistant", WORDS).as_deref(),
+            Some("assistant")
+        );
+        assert_eq!(team_role_word("rigging", WORDS), None);
+        assert_eq!(
+            team_role_word("photographer", WORDS),
+            None,
+            "neither format has a word for it"
+        );
+        assert_eq!(team_role_word("", WORDS), None);
     }
 }

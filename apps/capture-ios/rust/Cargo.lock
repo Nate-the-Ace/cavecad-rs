@@ -111,7 +111,7 @@ dependencies = [
 
 [[package]]
 name = "cave-capture"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-id",
@@ -122,7 +122,7 @@ dependencies = [
 
 [[package]]
 name = "cave-doc"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-geom",
  "cave-id",
@@ -132,7 +132,7 @@ dependencies = [
 
 [[package]]
 name = "cave-fixture"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-formats",
@@ -141,7 +141,7 @@ dependencies = [
 
 [[package]]
 name = "cave-formats"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-geo",
@@ -153,7 +153,7 @@ dependencies = [
 
 [[package]]
 name = "cave-geo"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-geomag",
@@ -164,18 +164,18 @@ dependencies = [
 
 [[package]]
 name = "cave-geom"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "cave-geomag"
-version = "0.0.1"
+version = "0.2.0"
 
 [[package]]
 name = "cave-id"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]
@@ -192,7 +192,7 @@ dependencies = [
 
 [[package]]
 name = "cave-survey"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-id",
@@ -201,7 +201,7 @@ dependencies = [
 
 [[package]]
 name = "cave-sweep"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]

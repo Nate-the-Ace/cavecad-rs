@@ -26,11 +26,17 @@ cave-draw = { path = "../cave-draw" }
 cave-notebook = { path = "../cave-notebook" }
 cave-instrument = { path = "../cave-instrument" }
 cave-session = { path = "../cave-session" }
+cave-team = { path = "../cave-team" }
 cave-sketch = { path = "../cave-sketch" }
 cave-snap = { path = "../cave-snap" }
 cave-scans = { path = "../cave-scans" }
+cave-photo = { path = "../cave-photo" }
+cave-depth = { path = "../cave-depth" }
+cave-survey = { path = "../cave-survey" }
+cave-voice = { path = "../cave-voice" }
 cave-shelf = { path = "../cave-shelf" }
 cave-folder = { path = "../cave-folder" }
+cave-fold = { path = "../cave-fold" }
 cave-shape = { path = "../cave-shape" }
 cave-sheet = { path = "../cave-sheet" }
 cave-symbols = { path = "../cave-symbols" }

@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice notes mockup</title>
+<style>
+  :root { --bg: #f4f5f7; --panel: #ffffff; --panel-2: #eceef2; --line: #d9dce3; --text: #1b1f27; --text-strong: #0d1017; --muted: #667085; --dim: #98a2b3; --accent: #2563eb; --accent-bg: #e6eefc; --rec: #d92d20; --rec-bg: #fdecea; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; margin: 24px 24px 4px; color: var(--text-strong); }
+  .sub { margin: 0 24px 18px; color: var(--muted); max-width: 900px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 26px 24px 10px; }
+  .row { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; padding: 0 24px; }
+  .step { width: 300px; } .step.wide { width: 620px; }
+  .num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--text-strong); color: #fff; font-size: 12px; font-weight: 600; margin-right: 6px; }
+  .cap { font-weight: 600; color: var(--text-strong); margin: 0 0 4px; }
+  .why { color: var(--muted); font-size: 12px; margin: 0 0 10px; min-height: 34px; }
+  .phone { width: 300px; height: 600px; background: var(--panel); border: 1px solid var(--line); border-radius: 28px; box-shadow: 0 6px 22px rgb(0 0 0 / .14); overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .notch { height: 30px; display: flex; justify-content: space-between; align-items: center; padding: 0 20px; font-size: 11px; font-weight: 600; flex: none; }
+  .ptabs { display: flex; gap: 2px; padding: 2px 8px 8px; border-bottom: 1px solid var(--line); flex: none; }
+  .ptabs span { padding: 4px 9px; border-radius: 14px; font-size: 11px; color: var(--muted); }
+  .ptabs span.on { background: var(--accent-bg); color: var(--text-strong); font-weight: 600; }
+  .stand { padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); }
+  .stand b { font-size: 22px; }
+  .meta { font-size: 12px; color: var(--muted); }
+  .reading { padding: 14px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .reading div { background: var(--panel-2); border-radius: 8px; padding: 8px; text-align: center; }
+  .reading small { display: block; color: var(--muted); font-size: 10px; } .reading b { font-size: 16px; }
+  .strip { margin-top: auto; display: flex; gap: 5px; padding: 10px; border-top: 1px solid var(--line); }
+  .strip span { flex: 1; min-height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); font-size: 11px; }
+  .strip span.new { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .strip span.rec { background: var(--rec); border-color: var(--rec); color: #fff; font-weight: 600; }
+  .recbar { margin: 0 10px; padding: 12px; border-radius: 10px; background: var(--rec-bg); display: flex; flex-direction: column; gap: 8px; }
+  .recbar .top { display: flex; justify-content: space-between; align-items: center; color: var(--rec); font-weight: 600; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--rec); display: inline-block; margin-right: 6px; }
+  .wave { height: 34px; display: flex; align-items: center; gap: 2px; }
+  .wave i { flex: 1; background: var(--rec); border-radius: 2px; opacity: .75; }
+  .veil { position: absolute; inset: 0; background: rgb(0 0 0 / .4); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--panel); border-radius: 12px 12px 0 0; padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+  .sheet header { display: flex; justify-content: space-between; align-items: center; }
+  .done { background: var(--accent); color: #fff; border-radius: 6px; padding: 6px 14px; font-weight: 600; font-size: 13px; }
+  .ghost { color: var(--accent); font-size: 13px; }
+  .player { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+  .play { width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 12px; flex: none; }
+  .bar { flex: 1; height: 26px; display: flex; align-items: center; gap: 2px; }
+  .bar i { flex: 1; background: var(--accent); opacity: .5; border-radius: 2px; }
+  .bar i.p { opacity: 1; }
+  .f { display: flex; gap: 8px; align-items: center; }
+  .lab { flex: 0 0 62px; color: var(--muted); font-size: 12px; }
+  .in { flex: 1; min-height: 36px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); padding: 7px 9px; font-size: 14px; }
+  .in .ph { color: var(--dim); }
+  .list .gh { padding: 8px 12px 2px; font-size: 11px; color: var(--muted); font-weight: 600; }
+  .item { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #f0f1f4; }
+  .item .play { width: 28px; height: 28px; font-size: 11px; }
+  .item div { flex: 1; min-width: 0; }
+  .item b { display: block; font-size: 13px; font-weight: 600; }
+  .item small { color: var(--muted); font-size: 11px; }
+  .desk { width: 620px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 22px rgb(0 0 0 / .12); overflow: hidden; }
+  .dock { display: grid; grid-template-columns: 1fr 250px; height: 330px; }
+  .map { position: relative; background: #fbfbfc; border-right: 1px solid var(--line); }
+  .map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .pt { display: flex; justify-content: space-between; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; background: var(--panel-2); }
+  .pt span { font-weight: 400; color: var(--muted); }
+  .q { margin: 30px 24px 40px; max-width: 900px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .q h3 { margin: 0 0 8px; font-size: 14px; } .q ol { margin: 0; padding-left: 20px; } .q li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<h1>Voice notes</h1>
+<p class="sub">Say what you see instead of writing it with muddy hands. A voice note attaches to the station you are standing at, like a photo, and travels with the cave when it syncs. Blue and red items are new.</p>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="cave" viewBox="0 0 370 330"><path d="M30 280 L90 230 L140 242 L200 170 L250 180 L300 110 L350 125" fill="none" stroke="#1b1f27" stroke-width="2"/><g fill="#2563eb"><circle cx="30" cy="280" r="3.5"/><circle cx="90" cy="230" r="3.5"/><circle cx="140" cy="242" r="3.5"/><circle cx="200" cy="170" r="5"/><circle cx="250" cy="180" r="3.5"/><circle cx="300" cy="110" r="3.5"/><circle cx="350" cy="125" r="3.5"/></g><g font-size="10" fill="#667085" font-family="system-ui"><text x="22" y="300">A1</text><text x="82" y="220">A2</text><text x="133" y="260">A3</text><text x="188" y="160">A4</text><text x="243" y="198">A5</text><text x="292" y="100">A6</text><text x="342" y="145">A7</text></g>
+  <g transform="translate(206,146)"><rect width="18" height="13" rx="3" fill="#fff" stroke="#2563eb" stroke-width="1.4"/><circle cx="9" cy="7" r="3.2" fill="none" stroke="#2563eb" stroke-width="1.4"/></g>
+  <g transform="translate(228,146)"><rect width="13" height="13" rx="6.5" fill="#fff" stroke="#7a3fd0" stroke-width="1.4"/><rect x="5" y="3" width="3" height="5" rx="1.5" fill="#7a3fd0"/><path d="M4 7 a2.5 2.5 0 0 0 5 0" fill="none" stroke="#7a3fd0" stroke-width="1"/><text x="16" y="10" font-size="9" fill="#7a3fd0" font-family="system-ui">2</text></g>
+  <g transform="translate(96,206)"><rect width="13" height="13" rx="6.5" fill="#fff" stroke="#7a3fd0" stroke-width="1.4"/><rect x="5" y="3" width="3" height="5" rx="1.5" fill="#7a3fd0"/></g></symbol>
+</svg>
+
+<h2>Phone</h2>
+<div class="row">
+  <div class="step">
+    <p class="cap"><span class="num">1</span>Survey screen: Note button</p>
+    <p class="why">Beside Photo in the bottom strip. Tap once to start, tap again to stop. Standing at A4.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="ptabs"><span class="on">Survey</span><span>Sketch</span><span>Notebook</span><span>Map</span><span>Settings</span></div>
+      <div class="stand"><span class="meta">Standing at</span><b>A4</b><span class="meta">next A5</span></div>
+      <div class="reading"><div><small>Distance</small><b>6.42 m</b></div><div><small>Azimuth</small><b>214.3°</b></div><div><small>Incl.</small><b>−8.1°</b></div></div>
+      <div class="strip"><span>Shot</span><span>Splay</span><span>More</span><span>📷 Photo</span><span class="new">🎙 Note</span></div>
+    </div>
+  </div>
+  <div class="step">
+    <p class="cap"><span class="num">2</span>Recording</p>
+    <p class="why">Surveying keeps working while it records: a shot from the instrument still lands. Stops by itself at 5 minutes.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="ptabs"><span class="on">Survey</span><span>Sketch</span><span>Notebook</span><span>Map</span><span>Settings</span></div>
+      <div class="stand"><span class="meta">Standing at</span><b>A4</b><span class="meta">next A5</span></div>
+      <div class="reading"><div><small>Distance</small><b>6.42 m</b></div><div><small>Azimuth</small><b>214.3°</b></div><div><small>Incl.</small><b>−8.1°</b></div></div>
+      <div class="recbar">
+        <div class="top"><span><span class="dot"></span>Recording at A4</span><span>0:23</span></div>
+        <div class="wave"><i style="height:30%"></i><i style="height:60%"></i><i style="height:90%"></i><i style="height:50%"></i><i style="height:75%"></i><i style="height:35%"></i><i style="height:80%"></i><i style="height:55%"></i><i style="height:25%"></i><i style="height:65%"></i><i style="height:85%"></i><i style="height:40%"></i><i style="height:20%"></i><i style="height:70%"></i><i style="height:45%"></i><i style="height:15%"></i></div>
+      </div>
+      <div class="strip"><span>Shot</span><span>Splay</span><span>More</span><span>📷 Photo</span><span class="rec">■ Stop</span></div>
+    </div>
+  </div>
+  <div class="step">
+    <p class="cap"><span class="num">3</span>After stopping</p>
+    <p class="why">Saved already. Optional title; play it back; Done returns to surveying. Same pattern as the photo sheet.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="ptabs"><span class="on">Survey</span><span>Sketch</span><span>Notebook</span><span>Map</span><span>Settings</span></div>
+      <div class="veil"></div>
+      <div class="sheet">
+        <header><span class="ghost">Re-record</span><b>Voice note at A4</b><span class="done">Done</span></header>
+        <div class="player"><span class="play">▶</span><div class="bar"><i class="p" style="height:30%"></i><i class="p" style="height:60%"></i><i class="p" style="height:90%"></i><i style="height:50%"></i><i style="height:75%"></i><i style="height:35%"></i><i style="height:80%"></i><i style="height:55%"></i><i style="height:25%"></i><i style="height:65%"></i><i style="height:85%"></i><i style="height:40%"></i></div><span class="meta">0:41</span></div>
+        <div class="f"><span class="lab">Title</span><span class="in"><span class="ph">Lead on the right, needs rope</span></span></div>
+        <div class="f"><span class="lab">Station</span><span class="in">A4 ▾</span></div>
+        <div class="f"><span class="lab">Text</span><span class="in" style="font-size:12px">There&#39;s a lead on the right going up, needs a rope, maybe 8 metres.<span class="ph"> (on-device transcript, editable)</span></span></div>
+        <div class="f"><span class="lab">By</span><span class="in">Nathan S. ▾</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row" style="margin-top:22px">
+  <div class="step">
+    <p class="cap"><span class="num">4</span>Notebook &gt; Notes</p>
+    <p class="why">Grouped by station, newest first. Tap ▶ to play. A missing file shows its name and cannot play.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="ptabs"><span>Survey</span><span>Sketch</span><span class="on">Notebook</span><span>Map</span><span>Settings</span></div>
+      <div style="display:flex;gap:4px;padding:6px 10px;border-bottom:1px solid var(--line);font-size:11px"><span style="color:var(--muted);padding:3px 8px">Shots</span><span style="color:var(--muted);padding:3px 8px">Photos</span><span style="background:var(--accent-bg);border-radius:12px;padding:3px 8px;font-weight:600">Notes</span><span style="color:var(--muted);padding:3px 8px">Cavers</span></div>
+      <div class="list">
+        <div class="gh">A4 · 2 notes</div>
+        <div class="item"><span class="play">▶</span><div><b>Lead on the right, needs rope</b><small>0:41 · Dec 13 · Nathan S.</small></div></div>
+        <div class="item"><span class="play">▶</span><div><b>Voice note</b><small>0:12 · Dec 13 · Ana Ruiz</small></div></div>
+        <div class="gh">A2 · 1 note</div>
+        <div class="item"><span class="play" style="background:var(--dim)">▶</span><div><b>Bat roost on ceiling</b><small>audio/…3K.m4a missing</small></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>Desktop</h2>
+<div class="row">
+  <div class="step wide">
+    <p class="cap"><span class="num">5</span>Map marks and the Notes panel</p>
+    <p class="why">A microphone mark beside stations with notes (purple, next to the camera mark). Click to play from the Notes panel. Map menu &gt; Survey gets a Notes toggle beside Photos.</p>
+    <div class="desk">
+      <div class="dock">
+        <div class="map"><svg><use href="#cave"/></svg></div>
+        <div>
+          <div class="pt">Notes <span>A4 · 2</span></div>
+          <div class="list">
+            <div class="item"><span class="play">▶</span><div><b>Lead on the right, needs rope</b><small>0:41 · Dec 13 · Nathan S.</small></div></div>
+            <div class="item"><span class="play">▶</span><div><b>Voice note</b><small>0:12 · Dec 13 · Ana Ruiz</small></div></div>
+          </div>
+          <div style="padding:10px;display:flex;gap:6px"><span class="in" style="min-height:28px;font-size:12px;text-align:center;flex:1">Add audio files…</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="q">
+  <h3>Decided (Nathan, 2026-12-11)</h3>
+  <ol>
+    <li>Tap to start, tap to stop by default; hold-to-talk is a setting that follows the person (Settings &gt; Survey).</li>
+    <li>Title sheet after every note.</li>
+    <li>Transcript only where the device can do it on the device itself; otherwise no transcript is offered and only the audio is kept.</li>
+    <li>By: the person using the phone, changeable on the sheet. Longest note 5 minutes.</li>
+  </ol>
+</div>
+</body>
+</html>

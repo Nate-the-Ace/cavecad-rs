@@ -168,7 +168,7 @@ pub struct Page {
     pub name: String,
     /// Date as `YYYY-MM-DD`, or empty.
     pub date: String,
-    /// Who was on the trip.
+    /// Who was on the trip: the members' names (crates/cave-team `team_text`), or the team as written.
     pub team: String,
     /// What they measured with.
     pub instruments: String,
@@ -176,6 +176,12 @@ pub struct Page {
     pub unit: String,
     /// Magnetic declination the compass cells are corrected by, degrees east.
     pub declination: Option<f64>,
+    /// The trip's station prefix (`B`: new stations are `B1`, `B2`, ...), or empty.
+    pub prefix: String,
+    /// The station the trip starts from, if set.
+    pub start: Option<Id>,
+    /// That station's label, or empty.
+    pub start_label: String,
     /// The lines, top to bottom.
     pub rows: Vec<Row>,
     /// Running totals.
@@ -444,13 +450,22 @@ pub fn page(doc: &Document, trip: Id) -> Option<Page> {
         index,
         name: t.text(Field::TripName),
         date: t.text(Field::TripDate),
-        team: t.text(Field::TripTeam),
+        team: cave_team::team_text(doc, trip),
         instruments: t.text(Field::TripInstruments),
         unit: match t.text(Field::TripDistanceUnit).as_str() {
             "ft" => "ft".into(),
             _ => "m".into(),
         },
         declination: t.number(Field::TripDeclination),
+        prefix: t.text(Field::TripPrefix),
+        start: t
+            .reference(Field::TripStartStation)
+            .filter(|s| doc.entity(*s).is_some()),
+        start_label: t
+            .reference(Field::TripStartStation)
+            .filter(|s| doc.entity(*s).is_some())
+            .map(|s| label(doc, Some(s)))
+            .unwrap_or_default(),
         rows,
         totals,
         closures,

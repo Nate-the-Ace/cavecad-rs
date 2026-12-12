@@ -1,0 +1,15 @@
+[package]
+name = "tauri-plugin-clip-camera"
+version = "0.0.1"
+edition = "2024"
+publish = false
+links = "tauri-plugin-clip-camera"
+description = "CaveCAD on iPhone, iPad and Android: records a station clip with the phone's camera (720p, sound, stops at 30 s) while sampling heading and tilt. A no-op everywhere else."
+
+[dependencies]
+tauri = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

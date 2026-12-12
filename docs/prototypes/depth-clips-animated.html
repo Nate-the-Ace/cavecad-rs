@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Depth clip, animated</title>
+<style>
+  :root { --bg: #f4f5f7; --panel: #ffffff; --panel-2: #eceef2; --line: #d9dce3; --text: #1b1f27; --text-strong: #0d1017; --muted: #667085; --accent: #2563eb; --dir: #e8590c; --ok: #16794a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; margin: 20px 24px 4px; color: var(--text-strong); }
+  .sub { margin: 0 24px 12px; color: var(--muted); max-width: 1000px; }
+  .ws { margin: 0 24px 30px; max-width: 1240px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 22px rgb(0 0 0 / .1); overflow: hidden; }
+  .bar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel-2); font-size: 12px; }
+  button { font: inherit; padding: 4px 12px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  button.p { background: var(--dir); color: #fff; border-color: var(--dir); font-weight: 600; min-width: 80px; }
+  input[type=range] { flex: 1; accent-color: var(--dir); }
+  .t { min-width: 70px; font-variant-numeric: tabular-nums; }
+  .phase { font-weight: 700; color: var(--text-strong); min-width: 220px; }
+  .grid { display: grid; grid-template-columns: 320px 1fr 300px; }
+  .col { border-right: 1px solid var(--line); }
+  .col:last-child { border-right: 0; }
+  .ph { display: flex; justify-content: space-between; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; }
+  .ph span { font-weight: 400; color: var(--muted); }
+  .phoneWrap { padding: 12px; display: flex; justify-content: center; background: #fbfbfc; }
+  .phone { width: 280px; height: 540px; border-radius: 26px; background: #111; overflow: hidden; position: relative; color: #fff; box-shadow: 0 6px 18px rgb(0 0 0 / .2); }
+  .phone svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .views svg { display: block; width: 100%; height: 300px; background: #fbfbfc; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; padding: 8px 12px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
+  .steps { padding: 8px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
+  .steps b { color: var(--text-strong); }
+  text { font-family: system-ui, -apple-system, sans-serif; }
+</style>
+</head>
+<body>
+<h1>Depth clip at A4: recording, placing, reviewing</h1>
+<p class="sub">Press Play. 0–24 s: a LiDAR clip is recorded at A4. The phone pans from A5 round to A3, finds the station cards on the way, and the Map and 3D views fill with the depth points it sees, placed by the cards. 24–36 s: the clip is reviewed with Depth colour and Measure. Drag the slider to scrub any moment.</p>
+
+<div class="ws">
+  <div class="bar">
+    <button class="p" id="play">▶ Play</button>
+    <span class="phase" id="phase"></span>
+    <input type="range" id="scrub" min="0" max="36" step="0.01" value="0">
+    <span class="t" id="time"></span>
+  </div>
+  <div class="grid">
+    <div class="col"><div class="ph">Phone <span id="phoneLabel"></span></div><div class="phoneWrap"><div class="phone"><svg viewBox="0 0 280 540" id="cam"></svg></div></div></div>
+    <div class="col views"><div class="ph">Map <span id="mapLabel">plan · north up</span></div><svg viewBox="0 0 640 300" id="map"></svg>
+      <div class="ph" style="border-top:1px solid var(--line)">Cards <span>as CaveCAD will use them</span></div>
+      <div class="steps" id="cards"></div></div>
+    <div class="col views"><div class="ph">3D <span>A4, looking north-east and down</span></div><svg viewBox="0 0 300 300" id="iso"></svg>
+      <div class="steps" id="sheet" style="min-height:220px"></div></div>
+  </div>
+  <div class="legend">
+    <span><i style="background:#2563eb"></i>Survey stations</span>
+    <span><i style="background:#16794a"></i>Station card found</span>
+    <span><i style="background:#e8590c;opacity:.5"></i>Depth points placed by the cards</span>
+    <span><i style="background:#98a2b3"></i>Phone's path (selected clip)</span>
+    <span><i style="background:#e8590c"></i>Direction now and view cone</span>
+  </div>
+</div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; };
+const rad = d => d * Math.PI / 180;
+const REC = 24, END = 36, HFOV = 32;
+// Direction track: starts looking down at the CURRENT card, pans from A5 (096°) round to A3 (230°).
+const KEYS = [[0, 100, -40], [2.5, 98, -8], [6, 100, -2], [11, 160, 6], [16, 215, 10], [20, 232, -6], [24, 228, 0]];
+const ease = (a, b, u) => a + (b - a) * (0.5 - 0.5 * Math.cos(Math.PI * u));
+function at(t) { t = Math.min(t, REC);
+  for (let i = 1; i < KEYS.length; i++) if (t <= KEYS[i][0]) { const [t0, h0, v0] = KEYS[i - 1], [t1, h1, v1] = KEYS[i], u = (t - t0) / (t1 - t0); return { h: ease(h0, h1, u), v: ease(v0, v1, u) }; }
+  return { h: KEYS.at(-1)[1], v: KEYS.at(-1)[2] }; }
+
+// ---------- survey on the Map ----------
+const ST = [['A1', 60, 250], ['A2', 170, 210], ['A3', 260, 218], ['A4', 340, 150], ['A5', 420, 158], ['A6', 500, 95], ['A7', 590, 100]];
+const A4 = { x: 340, y: 150 };
+const bearing = (x, y) => (Math.atan2(x - A4.x, -(y - A4.y)) * 180 / Math.PI + 360) % 360;
+const CARDS = [
+  { id: 'CURRENT', st: 'A4', x: 340, y: 150, seen: s => s.v < -18 },
+  { id: 'FORWARD', st: 'A5', x: 420, y: 158, seen: s => Math.abs(s.h - bearing(420, 158)) < 20 && s.v > -20 },
+  { id: 'REAR', st: 'A3', x: 260, y: 218, seen: s => Math.abs(s.h - bearing(260, 218)) < 20 && s.v > -20 },
+];
+// The chamber walls round A4 as points (made up): two walls and the far ends.
+const PTS = [];
+for (let i = 0; i <= 26; i++) { const x = 250 + i * 7; PTS.push({ x, y: 104 + 10 * Math.sin(i / 4) - (x > 380 ? (x - 380) * .3 : 0), z: Math.sin(i) }); PTS.push({ x, y: 214 - 9 * Math.cos(i / 3) - (x > 380 ? (x - 380) * .35 : 0), z: Math.cos(i) }); }
+for (let j = 0; j < 8; j++) { PTS.push({ x: 246 - (j % 2) * 4, y: 118 + j * 12, z: 0 }); PTS.push({ x: 438 + (j % 2) * 4, y: 112 + j * 11, z: 0 }); }
+PTS.forEach(p => { p.b = bearing(p.x, p.y); p.when = null; });
+// When each point is first seen (the camera's cone passes over it) and when each card is first placed.
+const firstSeen = {}; const DT = 0.05;
+for (let t = 0; t <= REC; t += DT) { const s = at(t);
+  PTS.forEach(p => { if (p.when === null && s.v > -25) { let d = Math.abs(((p.b - s.h + 540) % 360) - 180); if (d < HFOV) p.when = t; } });
+  CARDS.forEach(c => { if (firstSeen[c.id] === undefined && c.seen(s)) firstSeen[c.id] = t; }); }
+const placedAt = c => firstSeen[c.id] === undefined ? Infinity : firstSeen[c.id] + 0.5; // seen well enough after ~0.5 s (Nathan: faster)
+
+// ---------- phone camera ----------
+const cam = document.getElementById('cam');
+cam.innerHTML = `<defs><linearGradient id="rock" x1="0" x2="1"><stop offset="0" stop-color="#5a4c3e"/><stop offset=".5" stop-color="#3d342b"/><stop offset="1" stop-color="#6b5b4a"/></linearGradient>
+<radialGradient id="dep" cx=".5" cy=".5" r=".65"><stop offset="0" stop-color="#440154"/><stop offset=".35" stop-color="#3b528b"/><stop offset=".6" stop-color="#21918c"/><stop offset=".82" stop-color="#5ec962"/><stop offset="1" stop-color="#fde725"/></radialGradient>
+<symbol id="tag" viewBox="0 0 40 40"><rect width="40" height="40" fill="#fff"/><rect x="4" y="4" width="32" height="32" fill="#111"/><rect x="9" y="9" width="7" height="7" fill="#fff"/><rect x="20" y="9" width="11" height="5" fill="#fff"/><rect x="9" y="22" width="5" height="9" fill="#fff"/><rect x="19" y="20" width="9" height="9" fill="#fff"/></symbol></defs>`;
+const world = el('g', {}, cam);
+el('rect', { x: -2000, y: -400, width: 4000, height: 1400, fill: 'url(#rock)' }, world);
+for (let b = 0; b < 360; b += 15) el('rect', { x: b * 6 - 20, y: 60 + (b % 45), width: 40 + (b % 30), height: 300 - (b % 60), fill: b % 30 ? '#2e2822' : '#4a3f34', opacity: .7 }, world); // passage openings and rock texture
+el('rect', { x: -2000, y: 420, width: 4000, height: 300, fill: '#4a3f34' }, world);
+const cardEls = {};
+CARDS.forEach(c => { if (c.id === 'CURRENT') return; const g = el('g', {}, world); el('use', { href: '#tag', width: 34, height: 34 }, g); cardEls[c.id] = g; });
+const curG = el('g', {}, cam); el('use', { href: '#tag', width: 70, height: 70 }, curG); cardEls.CURRENT = curG;
+const depthLayer = el('rect', { x: 0, y: 0, width: 280, height: 540, fill: 'url(#dep)', opacity: 0 }, cam);
+const outlineG = el('g', {}, cam);
+const topChip = el('text', { x: 14, y: 30, 'font-size': 12, 'font-weight': 700, fill: '#fff' }, cam);
+const depthChip = el('text', { x: 266, y: 30, 'font-size': 11, 'font-weight': 700, fill: '#fff', 'text-anchor': 'end' }, cam);
+el('text', { x: 266, y: 30, 'font-size': 11, fill: '#fff', 'text-anchor': 'end' }, cam);
+const recBar = el('rect', { x: 14, y: 40, height: 4, rx: 2, fill: '#d92d20' }, cam);
+const found = el('g', {}, cam);
+const measureG = el('g', {}, cam);
+const shutter = el('g', {}, cam);
+el('circle', { cx: 140, cy: 500, r: 26, fill: 'none', stroke: '#fff', 'stroke-width': 4 }, shutter);
+const shutIn = el('rect', { x: 128, y: 488, width: 24, height: 24, rx: 4, fill: '#d92d20' }, shutter);
+const ctl = el('text', { x: 140, y: 470, 'font-size': 12, fill: '#ffd60a', 'text-anchor': 'middle' }, cam);
+
+function camPose(s) { const k = 6; return { dx: 140 - s.h * k, dy: 200 + s.v * 9 }; }
+function cardScreen(c, s) {
+  const { dx, dy } = camPose(s);
+  if (c.id === 'CURRENT') return { x: 105, y: 250 + (s.v + 40) * 14, size: 70 }; // on the floor under the phone: slides down out of view as the phone tilts up
+  const b = bearing(c.x, c.y); return { x: dx + b * 6 - 17, y: dy + 30, size: 34 };
+}
+
+// ---------- Map ----------
+const map = document.getElementById('map');
+el('path', { d: 'M' + ST.map(s => s[1] + ' ' + s[2]).join(' L'), fill: 'none', stroke: '#1b1f27', 'stroke-width': 2 }, map);
+const ptsG = el('g', { fill: '#e8590c', 'fill-opacity': .45 }, map);
+const ptEls = PTS.map(p => el('circle', { cx: p.x, cy: p.y, r: 1.8, opacity: 0 }, ptsG));
+const pathEl = el('path', { fill: 'none', stroke: '#98a2b3', 'stroke-width': 2 }, map);
+el('circle', { cx: A4.x + 2, cy: A4.y + 6, r: 3, fill: '#98a2b3' }, map);
+const coneM = el('path', { fill: '#e8590c', 'fill-opacity': .2 }, map);
+const lineM = el('line', { x1: A4.x, y1: A4.y, stroke: '#e8590c', 'stroke-width': 2.5 }, map);
+ST.forEach(([n, x, y]) => { el('circle', { cx: x, cy: y, r: n === 'A4' ? 5 : 3.5, fill: '#2563eb' }, map); el('text', { x: x + 6, y: y + 16, 'font-size': 10, fill: '#667085' }, map).textContent = n; });
+const cardMap = {}; CARDS.forEach(c => { cardMap[c.id] = el('rect', { x: c.x - 6, y: c.y - 20, width: 12, height: 12, rx: 2, fill: '#16794a', opacity: 0 }, map); });
+const wedge = (cx, cy, r, a0, a1) => { const p = a => [cx + r * Math.cos(a), cy - r * Math.sin(a)]; const [x0, y0] = p(a0), [x1, y1] = p(a1); return `M${cx} ${cy} L${x0} ${y0} A${r} ${r} 0 0 0 ${x1} ${y1} Z`; };
+const scr = h => rad(90 - h);
+const pathPt = t => ({ x: A4.x + 2 - 10 * Math.sin(t / 5) - t * .4, y: A4.y + 6 + 6 * Math.sin(t / 3) });
+
+// ---------- 3D (simple oblique view) ----------
+const iso = document.getElementById('iso');
+const P3 = (x, y, z) => ({ X: 95 + (x - 340) * 0.5 + (y - 150) * 0.28, Y: 170 + (y - 150) * 0.35 - z * 14 - (x - 340) * 0.12 });
+el('path', { d: 'M' + ST.map(s => { const q = P3(s[1], s[2], 0); return q.X + ' ' + q.Y; }).join(' L'), fill: 'none', stroke: '#1b1f27', 'stroke-width': 2 }, iso);
+const isoPts = PTS.map(p => { const q = P3(p.x, p.y, p.z * .6 + 1); return el('circle', { cx: q.X, cy: q.Y, r: 1.6, fill: '#e8590c', 'fill-opacity': .55, opacity: 0 }, iso); });
+const isoPath = el('path', { fill: 'none', stroke: '#98a2b3', 'stroke-width': 2 }, iso);
+const isoFr = el('path', { fill: 'none', stroke: '#e8590c', 'stroke-width': 1.5 }, iso);
+ST.forEach(([n, x, y]) => { const q = P3(x, y, 0); el('circle', { cx: q.X, cy: q.Y, r: n === 'A4' ? 4.5 : 3, fill: '#2563eb' }, iso); if (n === 'A4' || n === 'A3' || n === 'A5') el('text', { x: q.X + 5, y: q.Y + 13, 'font-size': 10, fill: '#667085' }, iso).textContent = n; });
+
+// ---------- drawing one moment ----------
+const ui = { phase: document.getElementById('phase'), time: document.getElementById('time'), scrub: document.getElementById('scrub'), cards: document.getElementById('cards'), sheet: document.getElementById('sheet'), phoneLabel: document.getElementById('phoneLabel'), mapLabel: document.getElementById('mapLabel') };
+const fmt = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function draw(t) {
+  const rec = t <= REC, s = at(t);
+  ui.scrub.value = t; ui.time.textContent = rec ? `${fmt(t)} / 0:24` : `review ${fmt(t - REC)}`;
+  // camera view
+  const showT = rec ? t : 11; const sv = at(showT);
+  const { dx, dy } = camPose(sv);
+  world.setAttribute('transform', `translate(${dx},${dy - 200})`);
+  CARDS.forEach(c => { const p = cardScreen(c, sv); cardEls[c.id].setAttribute('transform', c.id === 'CURRENT' ? `translate(${p.x},${p.y})` : `translate(${bearing(c.x, c.y) * 6 - 17},230)`); });
+  outlineG.innerHTML = ''; found.innerHTML = '';
+  if (rec) CARDS.forEach(c => { if (!c.seen(s)) return; const p = cardScreen(c, s); if (p.x < -40 || p.x > 300) return;
+    const ok = t >= placedAt(c);
+    el('rect', { x: p.x - 3, y: p.y - 3, width: p.size + 6, height: p.size + 6, fill: 'none', stroke: ok ? '#7ee2a8' : '#ffd60a', 'stroke-width': 3 }, outlineG);
+    const lab = el('text', { x: p.x, y: p.y - 9, 'font-size': 11, 'font-weight': 700, fill: ok ? '#7ee2a8' : '#ffd60a' }, outlineG); lab.textContent = `${c.id} · ${c.st}${ok ? ' ✓' : ' …'}`; });
+  topChip.textContent = rec ? `● ${fmt(t)}` : '❚❚ 0:11 / 0:24'; topChip.setAttribute('fill', rec ? '#ff6b5a' : '#fff');
+  depthChip.textContent = 'Depth · LiDAR';
+  recBar.setAttribute('width', rec ? (t / REC) * 252 : 0);
+  const placed = CARDS.filter(c => t >= placedAt(c));
+  if (rec) {
+    el('rect', { x: 12, y: 404, width: 256, height: 46, rx: 8, fill: '#000', 'fill-opacity': .6 }, found);
+    el('text', { x: 22, y: 423, 'font-size': 12, 'font-weight': 700, fill: '#7ee2a8' }, found).textContent = `${placed.length} card${placed.length === 1 ? '' : 's'} placed${placed.length ? ': ' + placed.map(c => c.st).join(', ') : ''}`;
+    const missing = CARDS.filter(c => t < placedAt(c)).map(c => c.id === 'REAR' ? 'REAR: turn toward A3' : c.id === 'FORWARD' ? 'FORWARD: turn toward A5' : 'CURRENT: point down at A4');
+    el('text', { x: 22, y: 440, 'font-size': 11, fill: '#bbb' }, found).textContent = missing.length ? missing[0] : 'All three cards placed';
+  }
+  shutter.style.display = rec ? '' : 'none'; shutIn.setAttribute('rx', rec ? 4 : 12);
+  // review: depth colour 25–29 s, measure 29–36 s
+  const depthOn = !rec && t < 29.5; depthLayer.setAttribute('opacity', depthOn ? Math.min(1, (t - REC) / 0.6) * 0.55 : 0);
+  measureG.innerHTML = '';
+  ctl.textContent = rec ? '' : depthOn ? 'Depth on' : 'Measure on';
+  if (!rec && t >= 29.5) {
+    const tap = (x, y, k) => { el('circle', { cx: x, cy: y, r: 7, fill: 'none', stroke: '#fff', 'stroke-width': 2.5 }, measureG); if (k < 0.5) el('circle', { cx: x, cy: y, r: 7 + k * 40, fill: 'none', stroke: '#fff', opacity: 1 - k * 2 }, measureG); };
+    const label = (x, y, txt, bg) => { const w = txt.length * 6.6 + 12; el('rect', { x, y: y - 14, width: w, height: 19, rx: 5, fill: bg || '#fff' }, measureG); el('text', { x: x + 6, y: y, 'font-size': 12, 'font-weight': 700, fill: '#111' }, measureG).textContent = txt; };
+    tap(40, 300, t - 29.5); label(14, 280, '2.1 m away');
+    if (t >= 31) { tap(244, 290, t - 31); label(186, 270, '2.4 m away'); }
+    if (t >= 32) { el('line', { x1: 47, y1: 299, x2: 237, y2: 291, stroke: '#fff', 'stroke-width': 2, 'stroke-dasharray': '6 4' }, measureG); label(92, 322, 'width 3.6 m ± 5 cm', '#ffd60a'); }
+    if (t >= 33.5) { el('rect', { x: 40, y: 360, width: 200, height: 26, rx: 8, fill: '#16794a' }, measureG); el('text', { x: 140, y: 377, 'font-size': 12, 'font-weight': 700, fill: '#fff', 'text-anchor': 'middle' }, measureG).textContent = 'Saved as note: chamber width'; }
+  }
+  ui.phoneLabel.textContent = rec ? 'recording at A4' : 'reviewing the clip';
+  ui.phase.textContent = rec ? (t < 3 ? '1 · Point down at the CURRENT card' : t < 8 ? '2 · Pan to A5: FORWARD card' : t < 17 ? '3 · Pan round the chamber' : '4 · Find the REAR card at A3') : (depthOn ? '5 · Review: Depth colour' : '6 · Review: tap to measure');
+  // map
+  const sm = rec ? s : at(11);
+  const a = scr(sm.h);
+  lineM.setAttribute('x2', A4.x + 70 * Math.cos(a)); lineM.setAttribute('y2', A4.y - 70 * Math.sin(a));
+  coneM.setAttribute('d', wedge(A4.x, A4.y, 64, a + rad(HFOV), a - rad(HFOV)));
+  const tt = rec ? t : REC; let d = ''; for (let u = 0; u <= tt; u += 0.25) { const p = pathPt(u); d += (u ? ' L' : 'M') + p.x.toFixed(1) + ' ' + p.y.toFixed(1); } pathEl.setAttribute('d', d);
+  const anyPlaced = placed.length > 0;
+  PTS.forEach((p, i) => { const on = p.when !== null && p.when <= tt; ptEls[i].setAttribute('opacity', on ? (anyPlaced ? 1 : .25) : 0); isoPts[i].setAttribute('opacity', on ? (anyPlaced ? 1 : .2) : 0); });
+  CARDS.forEach(c => cardMap[c.id].setAttribute('opacity', t >= placedAt(c) ? .9 : 0));
+  ui.mapLabel.textContent = anyPlaced ? `clip placed by ${placed.length} card${placed.length === 1 ? '' : 's'}` : 'waiting for a card · points not placed yet';
+  // 3D path and frame
+  let d3 = ''; for (let u = 0; u <= tt; u += 0.25) { const p = pathPt(u), q = P3(p.x, p.y, 1.2); d3 += (u ? ' L' : 'M') + q.X.toFixed(1) + ' ' + q.Y.toFixed(1); } isoPath.setAttribute('d', d3);
+  const pe = pathPt(tt), e = P3(pe.x, pe.y, 1.2), fx = 26 * Math.sin(rad(sm.h)), fy = -26 * Math.cos(rad(sm.h)), f1 = P3(pe.x + fx - fy * .4, pe.y + fy + fx * .4, 1.2 + sm.v / 30), f2 = P3(pe.x + fx + fy * .4, pe.y + fy - fx * .4, 1.2 + sm.v / 30);
+  isoFr.setAttribute('d', `M${e.X} ${e.Y} L${f1.X} ${f1.Y} L${f2.X} ${f2.Y} Z`);
+  // card list and sheet
+  ui.cards.innerHTML = CARDS.map(c => t >= placedAt(c) ? `<div>✅ <b>${c.id}</b> on ${c.st}: placed (first seen ${fmt(firstSeen[c.id])})</div>` : firstSeen[c.id] !== undefined && t >= firstSeen[c.id] ? `<div>⏳ <b>${c.id}</b> on ${c.st}: seen, steadying…</div>` : `<div>· <b>${c.id}</b> on ${c.st}: not seen yet</div>`).join('');
+  ui.sheet.innerHTML = rec ? `<b>While recording</b><br>Points appear on the Map and in 3D as the camera's cone passes over the walls. They show faint until the first card places the clip, then lock onto the survey.<br><br>Direction: ${anyPlaced ? '<b>from the cards</b>' : 'compass (until a card is placed)'} · ${Math.round(s.h)}° · ${s.v >= 0 ? '+' : ''}${Math.round(s.v)}°`
+    : `<b>Clip at A4</b> · 0:24 · 46 MB · Depth · LiDAR<br><span style="color:#16794a"><b>Placed by cards</b>: ${placed.map(c => `${c.st} (${c.id})`).join(', ')} · cards agree within 3 cm</span><br>Station: A4, from the CURRENT card<br><br>${t >= 33.5 ? 'Notes: <b>chamber width 3.6 m (0:11)</b>' : ''}`;
+}
+
+let playing = false, t = 0, last = 0;
+const btn = document.getElementById('play');
+function frame(now) { if (!playing) return; t += (now - last) / 1000; last = now; if (t >= END) { t = END; playing = false; btn.textContent = '↺ Replay'; } draw(t); requestAnimationFrame(frame); }
+btn.onclick = () => { if (playing) { playing = false; btn.textContent = '▶ Play'; return; } if (t >= END) t = 0; playing = true; btn.textContent = '❚❚ Pause'; last = performance.now(); requestAnimationFrame(frame); };
+ui.scrub.oninput = () => { t = +ui.scrub.value; draw(t); };
+draw(0);
+</script>
+</body>
+</html>

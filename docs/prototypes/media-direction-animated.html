@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Media direction, animated</title>
+<style>
+  :root { --bg: #f4f5f7; --panel: #ffffff; --panel-2: #eceef2; --line: #d9dce3; --text: #1b1f27; --text-strong: #0d1017; --muted: #667085; --dir: #e8590c; --accent: #2563eb; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; margin: 20px 24px 4px; color: var(--text-strong); }
+  .sub { margin: 0 24px 14px; color: var(--muted); max-width: 980px; }
+  .ws { margin: 0 24px 30px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 22px rgb(0 0 0 / .1); overflow: hidden; max-width: 1240px; }
+  .bar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel-2); font-size: 12px; }
+  .bar b { color: var(--text-strong); }
+  button { font: inherit; padding: 4px 12px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  button.p { background: var(--dir); color: #fff; border-color: var(--dir); font-weight: 600; min-width: 74px; }
+  input[type=range] { flex: 1; accent-color: var(--dir); }
+  .readout { color: var(--dir); font-weight: 700; min-width: 150px; text-align: right; font-variant-numeric: tabular-nums; }
+  .t { min-width: 80px; font-variant-numeric: tabular-nums; }
+  .top { display: grid; grid-template-columns: 300px 1fr; border-bottom: 1px solid var(--line); }
+  .video { background: #111; position: relative; height: 210px; overflow: hidden; }
+  .scene { position: absolute; inset: 0; width: 600%; height: 100%; background: linear-gradient(90deg, #4a3f34 0%, #6b5b4a 12%, #2e2822 22%, #7a6a55 33%, #3d342b 45%, #8a7861 55%, #2a241f 66%, #6b5b4a 78%, #3d342b 90%, #5a4c3e 100%); }
+  .scene::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 60px, rgb(255 255 255 / .04) 60px 62px); }
+  .comp { position: absolute; top: 8px; left: 8px; right: 8px; height: 30px; background: rgb(0 0 0 / .5); border-radius: 6px; overflow: hidden; }
+  .ticks { position: absolute; top: 0; bottom: 0; white-space: nowrap; font-size: 10px; color: #ddd; }
+  .ticks span { position: absolute; bottom: 3px; transform: translateX(-50%); }
+  .ticks i { position: absolute; top: 0; width: 1px; height: 6px; background: #aaa; }
+  .needle { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: #ffd60a; }
+  .val { position: absolute; left: 50%; top: 2px; transform: translateX(-50%); font-size: 11px; font-weight: 700; color: #ffd60a; background: rgb(0 0 0 / .6); padding: 0 5px; border-radius: 4px; }
+  .tilt { position: absolute; right: 8px; top: 46px; bottom: 10px; width: 22px; background: rgb(0 0 0 / .5); border-radius: 6px; }
+  .tilt i { position: absolute; left: 3px; right: 3px; height: 2px; background: #ffd60a; }
+  .tilt span { position: absolute; right: 26px; font-size: 10px; font-weight: 700; color: #ffd60a; background: rgb(0 0 0 / .6); padding: 0 4px; border-radius: 4px; transform: translateY(-50%); white-space: nowrap; }
+  .chart { padding: 8px 12px; }
+  .chart svg { width: 100%; height: 194px; display: block; }
+  .panes { display: grid; grid-template-columns: 1.35fr 1fr 0.8fr; }
+  .pane { border-right: 1px solid var(--line); }
+  .pane:last-child { border-right: 0; }
+  .ph { display: flex; justify-content: space-between; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; }
+  .ph span { font-weight: 400; color: var(--muted); }
+  .pane svg { display: block; width: 100%; height: 330px; background: #fbfbfc; }
+  text { font-family: system-ui, -apple-system, sans-serif; }
+  .opts { display: flex; gap: 14px; padding: 8px 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .opts label { display: flex; gap: 5px; align-items: center; }
+</style>
+</head>
+<body>
+<h1>Photo and clip direction, animated</h1>
+<p class="sub">Press Play. A 24-second clip at A4 pans left and right and tilts up and down. The overlay on the clip, the Map, the Profile and the Cross Section all follow the same direction track. The light wedges are the clip's whole sweep (its extent); the line and cone are where the camera points now. Drag the slider to scrub.</p>
+
+<div class="ws">
+  <div class="bar">
+    <button class="p" id="play">▶ Play</button>
+    <b>Pan of the chamber</b><span>A4 · by Ana Ruiz</span>
+    <input type="range" id="scrub" min="0" max="24" step="0.01" value="0">
+    <span class="t" id="time">0:00 / 0:24</span>
+    <span class="readout" id="readout"></span>
+  </div>
+  <div class="top">
+    <div class="video">
+      <div class="scene" id="scene"></div>
+      <div class="comp"><div class="ticks" id="ticks"></div><div class="needle"></div><div class="val" id="cval"></div></div>
+      <div class="tilt"><i id="tbar"></i><span id="tval"></span></div>
+    </div>
+    <div class="chart">
+      <svg viewBox="0 0 900 194" id="chart" preserveAspectRatio="none"></svg>
+    </div>
+  </div>
+  <div class="panes">
+    <div class="pane"><div class="ph">Map <span>plan · north up</span></div><svg viewBox="0 0 470 330" id="map"></svg></div>
+    <div class="pane"><div class="ph">Profile <span>extended · A1 → A7</span></div><svg viewBox="0 0 360 330" id="prof"></svg></div>
+    <div class="pane"><div class="ph">Cross Section <span id="secname">at A4</span></div><svg viewBox="0 0 290 330" id="sec"></svg></div>
+  </div>
+  <div class="opts">
+    <label><input type="checkbox" id="optCone" checked> Field of view cone</label>
+    <label><input type="checkbox" id="optExt" checked> Sweep extent</label>
+    <label><input type="checkbox" id="optOverlay" checked> Overlay on the clip</label>
+    <span style="margin-left:auto">Screen and online interactive maps only; never printed.</span>
+  </div>
+</div>
+
+<script>
+const DUR = 24, DECL = 0;            // track already in true degrees for the demo
+const HFOV = 32, VFOV = 24;          // half angles of the phone camera's view
+// A made-up direction track: pans from 216° to 262° and back to 238°, tilts from −3° to +12°.
+const KEYS = [[0, 216, 0], [5, 224, -3], [11, 231, 12], [16, 262, 6], [20, 250, 2], [24, 238, 4]];
+const ease = (a, b, u) => a + (b - a) * (0.5 - 0.5 * Math.cos(Math.PI * u));
+function at(t) {
+  for (let i = 1; i < KEYS.length; i++) if (t <= KEYS[i][0]) {
+    const [t0, h0, v0] = KEYS[i - 1], [t1, h1, v1] = KEYS[i], u = (t - t0) / (t1 - t0);
+    return { h: ease(h0, h1, u), v: ease(v0, v1, u) };
+  }
+  const k = KEYS[KEYS.length - 1]; return { h: k[1], v: k[2] };
+}
+const SAMPLES = Array.from({ length: 241 }, (_, i) => at(i * DUR / 240));
+const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; };
+const wedge = (cx, cy, r, a0, a1) => { // angles in screen radians (0 = +x, counter-clockwise up)
+  const p = a => [cx + r * Math.cos(a), cy - r * Math.sin(a)];
+  const [x0, y0] = p(a0), [x1, y1] = p(a1), large = Math.abs(a1 - a0) > Math.PI ? 1 : 0, sweep = a1 > a0 ? 0 : 1;
+  return `M${cx} ${cy} L${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 ${large} ${sweep} ${x1.toFixed(1)} ${y1.toFixed(1)} Z`;
+};
+const unwrapRange = angs => { let lo = angs[0], hi = angs[0], prev = angs[0], acc = angs[0];
+  for (const a of angs.slice(1)) { let d = a - prev; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; acc += d; prev = a; lo = Math.min(lo, acc); hi = Math.max(hi, acc); } return [lo, hi]; };
+
+// ---------- Map ----------
+const map = document.getElementById('map');
+map.innerHTML = `<g stroke="#7a8597" stroke-width="1.2" fill="none"><path d="M40 285 C100 240,150 245,175 250 C215 185,270 180,290 190 C330 120,390 120,430 128"/><path d="M40 310 C100 280,150 290,175 286 C215 225,270 226,290 222 C330 160,390 168,430 166"/></g>
+<path d="M40 298 L110 262 L175 268 L240 200 L290 206 L350 145 L430 148" fill="none" stroke="#1b1f27" stroke-width="2"/>
+<g fill="#2563eb"><circle cx="40" cy="298" r="3.5"/><circle cx="110" cy="262" r="3.5"/><circle cx="175" cy="268" r="3.5"/><circle cx="290" cy="206" r="3.5"/><circle cx="350" cy="145" r="3.5"/><circle cx="430" cy="148" r="3.5"/></g>
+<g font-size="10" fill="#667085"><text x="32" y="318">A1</text><text x="102" y="252">A2</text><text x="168" y="286">A3</text><text x="246" y="196">A4</text><text x="283" y="224">A5</text><text x="343" y="135">A6</text><text x="424" y="168">A7</text></g>
+<g transform="translate(440,30)"><path d="M0 12 L0 -10 M-4 -5 L0 -10 L4 -5" stroke="#667085" fill="none"/><text x="-3" y="24" font-size="10" fill="#667085">N</text></g>`;
+const MX = 240, MY = 200, MR = 100;
+const bearingToScreen = h => rad(90 - h);
+const mExt = el('path', { fill: '#e8590c', 'fill-opacity': .12, stroke: '#e8590c', 'stroke-opacity': .5, 'stroke-dasharray': '4 3' }, map);
+const mCone = el('path', { fill: '#e8590c', 'fill-opacity': .26 }, map);
+const mLine = el('line', { x1: MX, y1: MY, stroke: '#e8590c', 'stroke-width': 2.5 }, map);
+el('circle', { cx: MX, cy: MY, r: 5, fill: '#2563eb' }, map);
+const mLabLo = el('text', { 'font-size': 10, fill: '#e8590c' }, map), mLabHi = el('text', { 'font-size': 10, fill: '#e8590c' }, map);
+{ const hs = SAMPLES.map(s => s.h), lo = Math.min(...hs), hi = Math.max(...hs);
+  mExt.setAttribute('d', wedge(MX, MY, MR, bearingToScreen(lo), bearingToScreen(hi)));
+  const lab = (e, h) => { const a = bearingToScreen(h); e.setAttribute('x', (MX + (MR + 14) * Math.cos(a) - 12).toFixed(0)); e.setAttribute('y', (MY - (MR + 14) * Math.sin(a) + 4).toFixed(0)); e.textContent = Math.round(h) + '°'; };
+  lab(mLabLo, lo); lab(mLabHi, hi); }
+
+// passage direction at A4 (toward A5) for the profile and section
+const P = deg(Math.atan2(290 - 240, -(206 - 200))); // bearing of A4→A5 on the map
+document.getElementById('secname').textContent = `at A4 · looking ${String(Math.round((P + 360) % 360)).padStart(3, '0')}°`;
+
+// ---------- Profile ----------
+const prof = document.getElementById('prof');
+prof.innerHTML = `<g stroke="#7a8597" stroke-width="1.2" fill="none"><path d="M20 230 L80 215 L130 205 L190 165 L240 170 L300 120 L340 118"/><path d="M20 268 L80 255 L130 250 L190 215 L240 222 L300 178 L340 176"/></g>
+<path d="M20 250 L80 235 L130 228 L190 190 L240 196 L300 150 L340 148" fill="none" stroke="#1b1f27" stroke-width="2"/>
+<g fill="#2563eb"><circle cx="20" cy="250" r="3.5"/><circle cx="80" cy="235" r="3.5"/><circle cx="130" cy="228" r="3.5"/><circle cx="240" cy="196" r="3.5"/><circle cx="300" cy="150" r="3.5"/><circle cx="340" cy="148" r="3.5"/></g>
+<g font-size="10" fill="#667085"><text x="14" y="270">A1</text><text x="74" y="255">A2</text><text x="124" y="246">A3</text><text x="194" y="210">A4</text><text x="234" y="214">A5</text><text x="294" y="168">A6</text><text x="334" y="166">A7</text></g>
+<text x="12" y="20" font-size="10" fill="#667085">up ↑   forward (toward A7) →</text>`;
+const PX = 190, PY = 190, PR = 90;
+const profAng = s => { const dh = rad(s.h - P), t = rad(s.v); return Math.atan2(Math.sin(t), Math.cos(t) * Math.cos(dh)); };
+const profLen = s => { const dh = rad(s.h - P), t = rad(s.v); return Math.hypot(Math.cos(t) * Math.cos(dh), Math.sin(t)); };
+const pExt = el('path', { fill: '#e8590c', 'fill-opacity': .12, stroke: '#e8590c', 'stroke-opacity': .5, 'stroke-dasharray': '4 3' }, prof);
+const pCone = el('path', { fill: '#e8590c', 'fill-opacity': .26 }, prof);
+const pLine = el('line', { x1: PX, y1: PY, stroke: '#e8590c', 'stroke-width': 2.5 }, prof);
+el('circle', { cx: PX, cy: PY, r: 5, fill: '#2563eb' }, prof);
+{ const [lo, hi] = unwrapRange(SAMPLES.map(profAng)); pExt.setAttribute('d', wedge(PX, PY, PR, lo, hi)); }
+
+// ---------- Cross Section ----------
+const sec = document.getElementById('sec');
+sec.innerHTML = `<path d="M60 230 C40 170,70 90,145 80 C225 75,250 150,235 220 C225 265,95 270,60 230 Z" fill="none" stroke="#1b1f27" stroke-width="1.8"/>
+<path d="M60 230 L235 220" stroke="#7a8597" stroke-dasharray="2 3"/>
+<g font-size="10" fill="#667085"><text x="156" y="207">A4</text><text x="14" y="250">left</text><text x="240" y="250">right</text></g>`;
+const SX = 150, SY = 185, SR = 75;
+const secProj = s => { const dh = rad(s.h - P), t = rad(s.v); return { x: Math.cos(t) * Math.sin(dh), y: Math.sin(t), along: Math.cos(t) * Math.cos(dh) }; };
+const sExt = el('path', { fill: '#e8590c', 'fill-opacity': .12, stroke: '#e8590c', 'stroke-opacity': .5, 'stroke-dasharray': '4 3' }, sec);
+const sLine = el('line', { x1: SX, y1: SY, stroke: '#e8590c', 'stroke-width': 2.5 }, sec);
+const sMark = el('g', {}, sec);
+el('circle', { cx: SX, cy: SY, r: 3, fill: '#2563eb' }, sec);
+const sWord = el('text', { x: 20, y: 30, 'font-size': 11, fill: '#e8590c' }, sec);
+{ const [lo, hi] = unwrapRange(SAMPLES.map(s => { const q = secProj(s); return Math.atan2(q.y, q.x); })); sExt.setAttribute('d', wedge(SX, SY, SR, lo, hi)); }
+
+// ---------- chart of the track ----------
+const chart = document.getElementById('chart');
+const cx = t => 30 + t / DUR * 860;
+const hy = h => 10 + (270 - h) / 60 * 80, vy = v => 110 + (15 - v) / 20 * 74;
+chart.innerHTML = `<text x="0" y="14" font-size="11" fill="#667085">heading</text><text x="0" y="114" font-size="11" fill="#667085">tilt</text>
+<path d="${SAMPLES.map((s, i) => (i ? 'L' : 'M') + cx(i * DUR / 240).toFixed(1) + ' ' + hy(s.h).toFixed(1)).join(' ')}" fill="none" stroke="#e8590c" stroke-width="2"/>
+<path d="${SAMPLES.map((s, i) => (i ? 'L' : 'M') + cx(i * DUR / 240).toFixed(1) + ' ' + vy(s.v).toFixed(1)).join(' ')}" fill="none" stroke="#7a3fd0" stroke-width="2"/>
+<line x1="30" x2="890" y1="${vy(0)}" y2="${vy(0)}" stroke="#d9dce3"/>`;
+const cur = el('line', { y1: 0, y2: 194, stroke: '#1b1f27', 'stroke-width': 1 }, chart);
+
+// ---------- clip overlay ticks ----------
+const ticks = document.getElementById('ticks');
+for (let d = 150; d <= 330; d += 10) {
+  const x = (d - 150) * 6; const i = document.createElement('i'); i.style.left = x + 'px'; ticks.appendChild(i);
+  if (d % 30 === 0) { const s = document.createElement('span'); s.style.left = x + 'px'; s.textContent = ({ 180: 'S', 270: 'W' })[d] || d; ticks.appendChild(s); }
+}
+
+// ---------- draw one moment ----------
+const ui = { scrub: document.getElementById('scrub'), time: document.getElementById('time'), readout: document.getElementById('readout'), cval: document.getElementById('cval'), tbar: document.getElementById('tbar'), tval: document.getElementById('tval'), scene: document.getElementById('scene') };
+const opt = id => document.getElementById(id).checked;
+const fmt = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function draw(t) {
+  const s = at(t);
+  const cone = opt('optCone'), ext = opt('optExt'), over = opt('optOverlay');
+  ui.scrub.value = t; ui.time.textContent = `${fmt(t)} / ${fmt(DUR)}`;
+  ui.readout.textContent = `${Math.round(s.h)}° true · ${s.v >= 0 ? '+' : ''}${Math.round(s.v)}°`;
+  // clip
+  ui.scene.style.transform = `translateX(${-(s.h - 150) * 6 + 150}px) translateY(${s.v * 3}px)`;
+  document.querySelector('.comp').style.display = document.querySelector('.tilt').style.display = over ? '' : 'none';
+  ticks.style.left = `${document.querySelector('.comp').clientWidth / 2 - (s.h - 150) * 6}px`;
+  ui.cval.textContent = `${Math.round(s.h)}°`;
+  const ty = 50 - s.v * 3; ui.tbar.style.top = ty + '%'; ui.tval.style.top = ty + '%'; ui.tval.textContent = `${s.v >= 0 ? '+' : ''}${Math.round(s.v)}°`;
+  // map
+  const a = bearingToScreen(s.h);
+  mLine.setAttribute('x2', (MX + 82 * Math.cos(a)).toFixed(1)); mLine.setAttribute('y2', (MY - 82 * Math.sin(a)).toFixed(1));
+  mCone.setAttribute('d', cone ? wedge(MX, MY, 80, a - rad(HFOV), a + rad(HFOV)) : '');
+  [mExt, mLabLo, mLabHi].forEach(e => e.style.display = ext ? '' : 'none');
+  // profile
+  const pa = profAng(s), pl = Math.max(profLen(s), 0.2) * 78;
+  pLine.setAttribute('x2', (PX + pl * Math.cos(pa)).toFixed(1)); pLine.setAttribute('y2', (PY - pl * Math.sin(pa)).toFixed(1));
+  pCone.setAttribute('d', cone ? wedge(PX, PY, pl * 0.92, pa - rad(VFOV), pa + rad(VFOV)) : '');
+  pExt.style.display = ext ? '' : 'none';
+  // section
+  const q = secProj(s), sl = Math.hypot(q.x, q.y) * SR;
+  sLine.setAttribute('x2', (SX + q.x * SR).toFixed(1)); sLine.setAttribute('y2', (SY - q.y * SR).toFixed(1));
+  sExt.style.display = ext ? '' : 'none';
+  sMark.innerHTML = '';
+  if (Math.abs(q.along) > 0.5) {
+    el('circle', { cx: SX, cy: SY, r: 9, fill: '#fff', stroke: '#e8590c', 'stroke-width': 1.8 }, sMark);
+    if (q.along > 0) el('path', { d: `M${SX - 5.5} ${SY - 5.5} L${SX + 5.5} ${SY + 5.5} M${SX + 5.5} ${SY - 5.5} L${SX - 5.5} ${SY + 5.5}`, stroke: '#e8590c', 'stroke-width': 1.8 }, sMark);
+    else el('circle', { cx: SX, cy: SY, r: 2.4, fill: '#e8590c' }, sMark);
+  }
+  sWord.textContent = Math.abs(q.along) > 0.5 ? (q.along > 0 ? 'looking away, down the passage ⊗' : 'looking back toward you ⊙') : (q.x > 0 ? 'looking across, to the right' : 'looking across, to the left');
+  // chart cursor
+  cur.setAttribute('x1', cx(t)); cur.setAttribute('x2', cx(t));
+}
+
+let playing = false, t = 0, last = 0;
+const btn = document.getElementById('play');
+function frame(now) {
+  if (!playing) return;
+  t += (now - last) / 1000; last = now;
+  if (t >= DUR) { t = DUR; playing = false; btn.textContent = '↺ Replay'; }
+  draw(t); requestAnimationFrame(frame);
+}
+btn.onclick = () => { if (playing) { playing = false; btn.textContent = '▶ Play'; return; } if (t >= DUR) t = 0; playing = true; btn.textContent = '❚❚ Pause'; last = performance.now(); requestAnimationFrame(frame); };
+ui.scrub.oninput = () => { t = +ui.scrub.value; draw(t); };
+['optCone', 'optExt', 'optOverlay'].forEach(id => document.getElementById(id).onchange = () => draw(t));
+draw(0);
+</script>
+</body>
+</html>

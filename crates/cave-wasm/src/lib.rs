@@ -14,12 +14,17 @@ use wasm_bindgen::prelude::*;
 
 static CONSOLE: OnceLock<LogBuffer> = OnceLock::new();
 
+mod depth;
 mod filelog;
+mod fold;
 mod formats;
 mod geo;
+mod photos;
 mod sheets;
 mod snap;
 mod survey;
+mod team;
+mod voice;
 mod x1fw;
 
 thread_local! {
@@ -156,8 +161,14 @@ pub fn console_clear() {
 
 /// Makes `doc` the open cave. This device edits it under its own actor (so edits made on two
 /// devices never carry the same stamp), and what loading it did is not sent anywhere.
-fn install(mut doc: Document) {
-    doc.set_actor(random_actor());
+fn install(doc: Document) {
+    install_as(doc, random_actor());
+}
+
+/// Opens a cave this device has just made (a new cave, an import) and edits it as `actor`, the actor that stamped its
+/// first ops: a session's own random actor, so no two new caves share a stamp (see `filelog::STARTER_ACTOR`).
+fn install_as(mut doc: Document, actor: ActorId) {
+    doc.set_actor(actor);
     doc.take_outbox();
     filelog::reset(&mut doc);
     DOC.with(|d| *d.borrow_mut() = Some(doc));
@@ -184,7 +195,9 @@ fn random_actor() -> ActorId {
 #[wasm_bindgen]
 pub fn open_demo(json: &str) -> String {
     let _ = console();
-    match cave_fixture::from_shot_list(json, ActorId(1)) {
+    let actor = random_actor();
+    // fresh ids, as an import's: two samples (or a sample and a cave imported from a file) never share one
+    match cave_fixture::from_shot_list_with(json, actor, &mut random_ids()) {
         Ok(doc) => {
             let scene = cave_scene::build(&doc, true);
             let summary = format!(
@@ -194,7 +207,7 @@ pub fn open_demo(json: &str) -> String {
                 scene.closures.len()
             );
             tracing::info!(source = "import", "opened demo cave: {summary}");
-            install(doc);
+            install_as(doc, actor);
             let wants_samples = serde_json::from_str::<serde_json::Value>(json)
                 .is_ok_and(|v| v["sampleSections"].as_bool() == Some(true));
             if wants_samples {
@@ -235,7 +248,8 @@ struct OpenResult {
 #[wasm_bindgen]
 pub fn open_dxf(text: &str) -> String {
     let _ = console();
-    let result = match cave_dxf::import(text, ActorId(1)) {
+    let actor = random_actor();
+    let result = match cave_dxf::import(text, actor) {
         Ok(imp) => {
             let warnings: Vec<String> = imp
                 .warnings
@@ -255,7 +269,7 @@ pub fn open_dxf(text: &str) -> String {
                         scene.closures.len()
                     );
                     tracing::info!(source = "file", "opened a DXF: {message}");
-                    install(doc);
+                    install_as(doc, actor);
                     OpenResult {
                         ok: true,
                         message,
@@ -503,7 +517,9 @@ pub fn set_line_flip(id: &str, flip: bool) -> String {
 /// leaving that point is straight), or empty for all curved. One undoable edit. Returns `ok` or `error: ...`.
 #[wasm_bindgen]
 pub fn set_line_straight(id: &str, flags: &str) -> String {
-    change_line(id, |doc, line| cave_draw::set_stroke_straight(doc, line, flags))
+    change_line(id, |doc, line| {
+        cave_draw::set_stroke_straight(doc, line, flags)
+    })
 }
 
 /// The ornament of a shaped line: `curve` is `[[x, y], ...]` (the smooth curve, in metres), `flip`
@@ -2116,9 +2132,12 @@ pub(crate) fn record_edit(scope: &str, edit: &cave_doc::Edit) {
 }
 
 /// Undoes this person's last edit in a panel (`profile`, `section` or `map`). Returns whether
-/// anything changed.
+/// anything changed. Never in `cave`: a bring-in is taken back only by the shelf's earlier copy.
 #[wasm_bindgen]
 pub fn undo(scope: &str) -> bool {
+    if scope == fold::SCOPE {
+        return false; // a bring-in is taken back only by the shelf's earlier copy
+    }
     DOC.with(|d| {
         let mut slot = d.borrow_mut();
         let Some(doc) = slot.as_mut() else {
@@ -2144,9 +2163,12 @@ pub fn undo(scope: &str) -> bool {
     })
 }
 
-/// Redoes the last undone edit in a panel. Returns whether anything changed.
+/// Redoes the last undone edit in a panel. Returns whether anything changed. Never in `cave`.
 #[wasm_bindgen]
 pub fn redo(scope: &str) -> bool {
+    if scope == fold::SCOPE {
+        return false;
+    }
     DOC.with(|d| {
         let mut slot = d.borrow_mut();
         let Some(doc) = slot.as_mut() else {
@@ -2916,6 +2938,199 @@ pub fn merge_image(image: &str) -> String {
     })
 }
 
+/// What the open cave holds that a person should look at after a merge (`cave_doc::validate`), as a JSON array:
+/// `{"kind":"duplicateLabel","label","stations":[ids]}`, `{"kind":"danglingReference","entity","entityKind","field",
+/// "target"}`, `{"kind":"missingRequired","entity","entityKind","field"}` (ids as text, kinds and fields by their Rust
+/// names). `[]` with no cave open.
+#[wasm_bindgen]
+pub fn check_issues() -> String {
+    DOC.with(|d| {
+        let slot = d.borrow();
+        let Some(doc) = slot.as_ref() else {
+            return "[]".into();
+        };
+        let kind_of = |id: cave_id::Id| {
+            doc.entity(id)
+                .map(|e| format!("{:?}", e.kind()))
+                .unwrap_or_default()
+        };
+        let out: Vec<serde_json::Value> = cave_doc::validate(doc)
+            .into_iter()
+            .map(|issue| match issue {
+                cave_doc::Issue::DuplicateLabel { label, stations } => serde_json::json!({
+                    "kind": "duplicateLabel",
+                    "label": label,
+                    "stations": stations.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+                }),
+                cave_doc::Issue::DanglingReference {
+                    entity,
+                    field,
+                    target,
+                } => serde_json::json!({
+                    "kind": "danglingReference",
+                    "entity": entity.to_string(),
+                    "entityKind": kind_of(entity),
+                    "field": format!("{field:?}"),
+                    "target": target.to_string(),
+                }),
+                cave_doc::Issue::MissingRequired { entity, field } => serde_json::json!({
+                    "kind": "missingRequired",
+                    "entity": entity.to_string(),
+                    "entityKind": kind_of(entity),
+                    "field": format!("{field:?}"),
+                }),
+            })
+            .collect();
+        serde_json::Value::Array(out).to_string()
+    })
+}
+/// Merges a sync file's cave (its file's tables) into the open one, as `merge_image`, and says what came in: JSON
+/// `{"added":n,"touched":[{"id","kind","change","name"}]}`, one entry per object the applied ops touched, in the order
+/// first touched. `change` is `new` (created), `removed`, or `changed`; `name` is a station's label or a trip's name as
+/// the cave has it now, else ''. Derived from the ops alone: nothing is stored. `error: ...` as `merge_image`.
+#[wasm_bindgen]
+pub fn merge_image_report(image: &str) -> String {
+    DOC.with(|d| {
+        let mut slot = d.borrow_mut();
+        let Some(doc) = slot.as_mut() else {
+            return "error: no cave is open".into();
+        };
+        match filelog::merge_report(doc, image) {
+            Ok((added, ops)) => {
+                serde_json::json!({"added": added, "touched": touched_by(doc, &ops)}).to_string()
+            }
+            Err(e) => format!("error: {e}"),
+        }
+    })
+}
+
+/// What a list of applied ops touched, one entry per object in the order first touched (see `merge_image_report`). A
+/// create or remove says more than a change, so it wins.
+fn touched_by(doc: &cave_doc::Document, ops: &[cave_doc::Op]) -> Vec<serde_json::Value> {
+    use cave_doc::{Action, Field, Kind};
+    let mut order: Vec<cave_id::Id> = Vec::new();
+    let mut seen: std::collections::HashMap<cave_id::Id, (Kind, &'static str)> =
+        std::collections::HashMap::new();
+    for op in ops {
+        let (id, kind, change) = match &op.action {
+            Action::Create { id, kind } => (*id, *kind, "new"),
+            Action::Remove { id, kind } => (*id, *kind, "removed"),
+            Action::Set { id, field, .. } => (*id, field.kind(), "changed"),
+        };
+        match seen.get_mut(&id) {
+            None => {
+                order.push(id);
+                seen.insert(id, (kind, change));
+            }
+            Some(was) if change != "changed" => was.1 = change,
+            Some(_) => {}
+        }
+    }
+    order
+        .into_iter()
+        .map(|id| {
+            let (kind, change) = seen[&id];
+            let name = doc
+                .entity(id)
+                .map(|e| match kind {
+                    Kind::Station => e.text(Field::StationLabel),
+                    Kind::Trip => e.text(Field::TripName),
+                    _ => String::new(),
+                })
+                .unwrap_or_default();
+            serde_json::json!({"id": id.to_string(), "kind": format!("{kind:?}"), "change": change, "name": name})
+        })
+        .collect()
+}
+
+/// What bringing the cave in `image` into the open cave would do, with the ties given (JSON `[{"theirs","yours"}]`) and
+/// the prefix for clashing names (JSON string: `""` keeps both names; an empty argument means the offered prefix). JSON of
+/// `cave_fold::Preview`, or `error: ...`. Changes nothing.
+#[wasm_bindgen]
+pub fn bring_in_preview(image: &str, ties: &str, prefix: &str) -> String {
+    let ties: Vec<cave_fold::Tie> =
+        match serde_json::from_str(if ties.trim().is_empty() { "[]" } else { ties }) {
+            Ok(t) => t,
+            Err(e) => return format!("error: bad ties: {e}"),
+        };
+    let prefix: Option<String> = if prefix.trim().is_empty() {
+        None
+    } else {
+        match serde_json::from_str(prefix) {
+            Ok(p) => p,
+            Err(e) => return format!("error: bad prefix: {e}"),
+        }
+    };
+    DOC.with(|d| {
+        let slot = d.borrow();
+        let Some(doc) = slot.as_ref() else {
+            return "error: no cave is open".into();
+        };
+        match fold::preview(doc, image, &ties, prefix.as_deref()) {
+            Ok(p) => serde_json::to_string(&p).unwrap_or_else(|e| format!("error: {e}")),
+            Err(e) => format!("error: {e}"),
+        }
+    })
+}
+
+/// Runs a bring-in door on the open cave: JSON `{"added":n,"touched":[...]}` as `merge_image_report`, with
+/// `"problem": why` when their changes came in but the bring-in's own step could not be recorded; or `error: ...` when
+/// nothing changed.
+fn bring_in_door(
+    run: impl FnOnce(&mut cave_doc::Document) -> Result<fold::Brought, String>,
+) -> String {
+    DOC.with(|d| {
+        let mut slot = d.borrow_mut();
+        let Some(doc) = slot.as_mut() else {
+            return "error: no cave is open".into();
+        };
+        match run(doc) {
+            Ok((added, ops, problem)) => {
+                let mut out = serde_json::json!({"added": added, "touched": touched_by(doc, &ops)});
+                if let Some(p) = problem {
+                    out["problem"] = p.into();
+                }
+                out.to_string()
+            }
+            Err(e) => format!("error: {e}"),
+        }
+    })
+}
+
+/// Brings the cave in `image` into the open cave with the person's choices (JSON `cave_fold::Choices`): all their
+/// changes, then one step "Bring in <their name>" that no panel undoes. JSON `{"added","touched"}` as
+/// `merge_image_report`, or `error: ...` (a copy of this very cave, or a cave that needs a tie and has none).
+#[wasm_bindgen]
+pub fn bring_in(image: &str, choices: &str) -> String {
+    let choices: cave_fold::Choices = match serde_json::from_str(choices) {
+        Ok(c) => c,
+        Err(e) => return format!("error: bad choices: {e}"),
+    };
+    bring_in_door(|doc| fold::bring_in(doc, image, &choices))
+}
+
+/// Brings a later file of a cave already brought in into the open cave: their new changes, then the renames and ties
+/// they call for (when any). JSON `{"added","touched"}` as `merge_image_report`, or `error: ...`.
+#[wasm_bindgen]
+pub fn bring_in_again(image: &str) -> String {
+    bring_in_door(|doc| fold::bring_in_again(doc, image))
+}
+
+/// The ids of the caves the cave in `image` holds (its bring-in records), as a JSON array of strings, without opening
+/// it. `[]` when the image is unreadable.
+#[wasm_bindgen]
+pub fn fold_ids_of_image(image: &str) -> String {
+    let ids = fold::fold_ids_of_image(image).unwrap_or_default();
+    serde_json::to_string(&ids).unwrap_or_else(|_| "[]".into())
+}
+
+/// Whether the open cave holds every change of the cave in `image` (every op hash of it is in the open cave's log).
+/// False when the image is unreadable.
+#[wasm_bindgen]
+pub fn holds_all_of_image(image: &str) -> bool {
+    fold::holds_all_of_image(image).unwrap_or(false)
+}
+
 /// The ops a cave file's image holds that this version can read, as the JSON array `sync_snapshot` gives (for the shelf's
 /// summaries and the server). `error: ...` when the image is unreadable.
 #[wasm_bindgen]
@@ -3681,10 +3896,11 @@ pub fn scan_set_look(
 #[wasm_bindgen]
 pub fn new_cave(name: &str, trip: &str, unit: &str) -> String {
     let _ = console();
-    match cave_notebook::new_cave(ActorId(1), &mut random_ids(), name, trip, unit) {
+    let actor = random_actor();
+    match cave_notebook::new_cave(actor, &mut random_ids(), name, trip, unit) {
         Ok(doc) => {
             tracing::info!(source = "import", "started a new cave: {name}");
-            install(doc);
+            install_as(doc, actor);
             "ok".into()
         }
         Err(e) => format!("error: {e:?}"),
@@ -4052,7 +4268,10 @@ mod oplog_door_tests {
         let packed = oplog_pack(&db);
         assert!(packed.len() < db.len() / 4);
         assert_eq!(oplog_health(&packed), "sound");
-        assert!(oplog_heal(&packed).is_empty(), "a sound file needs no healing");
+        assert!(
+            oplog_heal(&packed).is_empty(),
+            "a sound file needs no healing"
+        );
         // a damaged file reads whole, says so, and heals to the file as first written
         let mut hurt = packed.clone();
         hurt[40..80].fill(0);
@@ -4223,5 +4442,350 @@ mod oplog_door_tests {
         ))
         .unwrap();
         s.to_image()
+    }
+}
+
+#[cfg(test)]
+mod handoff_tests {
+    //! A cave synced from one device to another and back, and from several teams at once (spec 2026-12-11, Part B,
+    //! "Several teams, one cave"): every order gives the same cave, a repeat or an older sync file changes nothing, and
+    //! a sync file of another cave is refused and changes nothing.
+    use super::*;
+
+    fn demo() -> String {
+        std::fs::read_to_string(format!(
+            "{}/../cave-survey/tests/golden/PitfallCave.json",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap()
+    }
+
+    /// The open cave's ops, sorted, so two caves can be compared whatever order their ops arrived in.
+    fn norm(s: &str) -> Vec<String> {
+        let mut v: Vec<String> = serde_json::from_str::<Vec<serde_json::Value>>(s)
+            .unwrap()
+            .iter()
+            .map(|o| o.to_string())
+            .collect();
+        v.sort();
+        v
+    }
+
+    /// The open copy is now edited on device `actor`. Native builds give every opened cave actor 1 (`random_actor`), so
+    /// two devices must be told apart by hand, as their random actors do in the browser.
+    fn on_device(actor: u64) {
+        DOC.with(|d| d.borrow_mut().as_mut().unwrap().set_actor(ActorId(actor)));
+    }
+
+    /// One edit on the open cave, recorded on `scope`'s history as a panel would.
+    fn set(id: cave_id::Id, field: cave_doc::Field, value: cave_doc::Value, scope: &str) {
+        DOC.with(|d| {
+            let mut slot = d.borrow_mut();
+            let doc = slot.as_mut().unwrap();
+            let e = doc
+                .edit(vec![cave_doc::Action::Set { id, field, value }])
+                .unwrap();
+            record_edit(scope, &e);
+        });
+    }
+
+    #[test]
+    fn copies_edited_on_two_devices_merge_to_the_same_cave_either_way() {
+        open_demo(&demo());
+        let stations = DOC.with(|d| d.borrow().as_ref().unwrap().ids_of(cave_doc::Kind::Station));
+        let (s1, s2) = (stations[0], stations[1]);
+        let base = file_image("cave-1", "Pitfall", "test", 1_700_000_000_000.0);
+        assert!(base.starts_with('{'), "{base}");
+
+        // the phone's copy renames a station
+        assert!(sync_load_image(&base).contains("true"));
+        on_device(2);
+        set(
+            s1,
+            cave_doc::Field::StationLabel,
+            cave_doc::Value::Text("phone".into()),
+            "map",
+        );
+        let a = file_image("cave-1", "Pitfall", "test", 1_700_000_000_001.0);
+
+        // the desktop's copy renames the same station and marks another
+        assert!(sync_load_image(&base).contains("true"));
+        on_device(3);
+        set(
+            s1,
+            cave_doc::Field::StationLabel,
+            cave_doc::Value::Text("desktop".into()),
+            "stations",
+        );
+        set(
+            s2,
+            cave_doc::Field::StationBenchmark,
+            cave_doc::Value::Flag(true),
+            "stations",
+        );
+        let b = file_image("cave-1", "Pitfall", "test", 1_700_000_000_002.0);
+
+        // B brought into A, and A brought into B
+        assert!(sync_load_image(&a).contains("true"));
+        assert_eq!(merge_image(&b), "ok:2");
+        let a_with_b = norm(&sync_snapshot());
+        assert!(sync_load_image(&b).contains("true"));
+        assert_eq!(merge_image(&a), "ok:1");
+        let b_with_a = norm(&sync_snapshot());
+        assert_eq!(
+            a_with_b, b_with_a,
+            "the same cave whichever way it was merged"
+        );
+        assert_eq!(
+            merge_image(&a),
+            "ok:0",
+            "bringing the same copy in again adds nothing"
+        );
+
+        // the merged cave goes through its file and back unchanged
+        let merged = file_image("cave-1", "Pitfall", "test", 1_700_000_000_003.0);
+        assert!(sync_load_image(&merged).contains("true"));
+        assert_eq!(norm(&sync_snapshot()), b_with_a);
+    }
+
+    #[test]
+    fn a_sync_file_of_another_cave_is_refused_and_changes_nothing() {
+        open_demo(&demo());
+        let other = file_image("cave-2", "Pitfall", "test", 1_700_000_000_000.0);
+        open_demo(&demo());
+        let mine = file_image("cave-1", "Pitfall", "test", 1_700_000_000_001.0);
+        assert!(sync_load_image(&mine).contains("true"));
+        let before = norm(&sync_snapshot());
+        assert_eq!(
+            merge_image(&other),
+            format!("error: {}", filelog::NOT_THIS_CAVE)
+        );
+        assert_eq!(
+            norm(&sync_snapshot()),
+            before,
+            "nothing of the other cave came in"
+        );
+        let after = file_image("cave-1", "Pitfall", "test", 1_700_000_000_002.0);
+        let store = cave_oplog::MemoryOpStore::from_image(&after).unwrap();
+        assert_eq!(
+            filelog::block_on(cave_oplog::OpStore::meta(&store, "cave_id"))
+                .unwrap()
+                .as_deref(),
+            Some("cave-1")
+        );
+    }
+
+    /// One device's sync file: the base cave opened on device `actor`, these edits made, the file written.
+    fn device_file(
+        base: &str,
+        actor: u64,
+        edits: &[(cave_id::Id, cave_doc::Field, cave_doc::Value)],
+        at: f64,
+    ) -> String {
+        assert!(sync_load_image(base).contains("true"));
+        on_device(actor);
+        for (id, field, value) in edits {
+            set(*id, *field, value.clone(), "stations");
+        }
+        file_image("cave-1", "Pitfall", "test", at)
+    }
+
+    #[test]
+    fn three_teams_synced_in_every_order_give_one_cave() {
+        use cave_doc::{Field, Value};
+        open_demo(&demo());
+        let st = DOC.with(|d| d.borrow().as_ref().unwrap().ids_of(cave_doc::Kind::Station));
+        let base = file_image("cave-1", "Pitfall", "test", 1_700_000_000_000.0);
+        let label = |s: &str| Value::Text(s.into());
+        // the desktop, Team A and Team B each edit the same cave; both teams name a station T99 (a name the cave has not used)
+        let desktop = device_file(
+            &base,
+            2,
+            &[(st[0], Field::StationLabel, label("desk"))],
+            1_700_000_000_001.0,
+        );
+        let team_a_old = device_file(
+            &base,
+            3,
+            &[(st[1], Field::StationLabel, label("T99"))],
+            1_700_000_000_002.0,
+        );
+        let team_a = {
+            assert!(sync_load_image(&team_a_old).contains("true"));
+            on_device(3);
+            set(
+                st[0],
+                Field::StationBenchmark,
+                Value::Flag(true),
+                "stations",
+            );
+            file_image("cave-1", "Pitfall", "test", 1_700_000_000_003.0)
+        };
+        let team_b = device_file(
+            &base,
+            4,
+            &[
+                (st[2], Field::StationLabel, label("T99")),
+                (st[0], Field::StationLabel, label("team b")),
+            ],
+            1_700_000_000_004.0,
+        );
+        let files = [&desktop, &team_a, &team_b];
+        let orders = [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ];
+        let mut caves = Vec::new();
+        for order in orders {
+            assert!(sync_load_image(files[order[0]]).contains("true"));
+            for &i in &order[1..] {
+                assert!(merge_image(files[i]).starts_with("ok:"), "{order:?}");
+            }
+            caves.push(norm(&sync_snapshot()));
+        }
+        assert!(
+            caves.windows(2).all(|w| w[0] == w[1]),
+            "every order gives the same cave"
+        );
+
+        // the same sync file again, or Team A's older one, changes nothing
+        let merged = caves[5].clone();
+        assert_eq!(merge_image(&team_b), "ok:0");
+        assert_eq!(merge_image(&team_a), "ok:0");
+        assert_eq!(
+            merge_image(&team_a_old),
+            "ok:0",
+            "an older sync file from the same team"
+        );
+        assert_eq!(norm(&sync_snapshot()), merged);
+
+        // both teams' T99 is shown, not hidden
+        let issues: Vec<serde_json::Value> = serde_json::from_str(&check_issues()).unwrap();
+        let t99 = issues
+            .iter()
+            .find(|i| i["kind"] == "duplicateLabel" && i["label"] == "T99")
+            .expect("T99 is reported");
+        assert_eq!(t99["stations"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn three_teams_with_cavers_and_a_merge_synced_in_every_order_give_one_cave() {
+        use crate::team::{caver_list, caver_merge, trip_add_member, trip_set_role, trip_team};
+        open_demo(&demo());
+        let trips: serde_json::Value = serde_json::from_str(&notebook_trips()).unwrap();
+        let t1 = trips[0]["id"].as_str().unwrap().to_string();
+        let t2 = notebook_new_trip("Trip 2");
+        assert_eq!(trip_add_member(&t1, "Ana Ruis", "notebook"), "ok");
+        assert_eq!(trip_add_member(&t2, "Ana Ruiz", "notebook"), "ok");
+        let id_of = |name: &str| cave_team::caver_id(name).unwrap().to_string();
+        let (typo, ana, ben) = (id_of("Ana Ruis"), id_of("Ana Ruiz"), id_of("Ben Ott"));
+        let base = file_image("cave-1", "Pitfall", "test", 1_700_000_000_000.0);
+        let on = |actor: u64, at: f64, work: &dyn Fn()| {
+            assert!(sync_load_image(&base).contains("true"));
+            on_device(actor);
+            work();
+            file_image("cave-1", "Pitfall", "test", at)
+        };
+        // the desktop merges the misspelt name into Ana
+        let desktop = on(2, 1_700_000_000_001.0, &|| {
+            assert_eq!(caver_merge(&typo, &ana, "cavers"), "ok");
+        });
+        // Team A, offline, puts the misspelt name on trip 2 as the book, and Ben
+        let team_a = on(3, 1_700_000_000_002.0, &|| {
+            assert_eq!(trip_add_member(&t2, "Ana Ruis", "notebook"), "ok");
+            assert_eq!(trip_set_role(&t2, &typo, "book", "notebook"), "ok");
+            assert_eq!(trip_add_member(&t2, "Ben Ott", "notebook"), "ok");
+        });
+        // Team B, offline, types Ana and Ben on trip 1
+        let team_b = on(4, 1_700_000_000_003.0, &|| {
+            assert_eq!(trip_add_member(&t1, "ana ruiz", "notebook"), "ok");
+            assert_eq!(trip_add_member(&t1, "ben ott", "notebook"), "ok");
+        });
+        let files = [&desktop, &team_a, &team_b];
+        let orders = [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ];
+        let mut caves = Vec::new();
+        for order in orders {
+            assert!(sync_load_image(files[order[0]]).contains("true"));
+            for &i in &order[1..] {
+                assert!(merge_image(files[i]).starts_with("ok:"), "{order:?}");
+            }
+            caves.push(norm(&sync_snapshot()));
+            // whatever the order, one Ana (two trips) and one Ben (two trips); the misspelt name is not listed
+            let rows: Vec<serde_json::Value> = serde_json::from_str(&caver_list()).unwrap();
+            let cavers: Vec<(String, u64)> = rows
+                .iter()
+                .filter(|r| r["id"].is_string())
+                .map(|r| {
+                    (
+                        r["id"].as_str().unwrap().to_string(),
+                        r["trips"].as_u64().unwrap(),
+                    )
+                })
+                .collect();
+            assert_eq!(cavers, [(ana.clone(), 2), (ben.clone(), 2)], "{order:?}");
+            let team2: Vec<serde_json::Value> = serde_json::from_str(&trip_team(&t2)).unwrap();
+            let anas: Vec<&serde_json::Value> = team2
+                .iter()
+                .filter(|m| m["caver"] == ana.as_str())
+                .collect();
+            assert_eq!(anas.len(), 1, "one place for Ana on trip 2: {order:?}");
+            assert_eq!(anas[0]["role"], "book", "{order:?}");
+        }
+        assert!(
+            caves.windows(2).all(|w| w[0] == w[1]),
+            "every order gives the same cave"
+        );
+    }
+
+    #[test]
+    fn a_sync_says_what_came_in() {
+        use cave_doc::{Field, Value};
+        open_demo(&demo());
+        let st = DOC.with(|d| d.borrow().as_ref().unwrap().ids_of(cave_doc::Kind::Station));
+        let base = file_image("cave-1", "Pitfall", "test", 1_700_000_000_000.0);
+        let team = device_file(
+            &base,
+            5,
+            &[
+                (st[2], Field::StationLabel, Value::Text("T99".into())),
+                (st[2], Field::StationBenchmark, Value::Flag(true)),
+            ],
+            1_700_000_000_001.0,
+        );
+        assert!(sync_load_image(&base).contains("true"));
+        let r: serde_json::Value = serde_json::from_str(&merge_image_report(&team)).unwrap();
+        assert_eq!(r["added"], 2);
+        let touched = r["touched"].as_array().unwrap();
+        assert_eq!(
+            touched.len(),
+            1,
+            "two changes to one station are one entry: {touched:?}"
+        );
+        assert_eq!(
+            (
+                &touched[0]["kind"],
+                &touched[0]["change"],
+                &touched[0]["name"]
+            ),
+            (&"Station".into(), &"changed".into(), &"T99".into())
+        );
+        let again: serde_json::Value = serde_json::from_str(&merge_image_report(&team)).unwrap();
+        assert_eq!(again["added"], 0);
+        assert!(
+            again["touched"].as_array().unwrap().is_empty(),
+            "nothing new: nothing listed"
+        );
+        assert!(merge_image_report("nope").starts_with("error:"));
     }
 }

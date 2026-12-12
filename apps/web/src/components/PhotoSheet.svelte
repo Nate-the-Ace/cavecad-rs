@@ -1,0 +1,120 @@
+<script lang="ts">
+  // "Photo at <station>": the sheet shown after a photo is taken (it is already saved) and from the full view's Edit.
+  // The picture, an optional Caption, the Station (changeable), the heading line (true: the measured magnetic heading
+  // plus the declination at the station) and tilt. Retake (when offered) replaces the picture of this same photo; Done
+  // closes it, back to surveying. Caption and station are written as edits in `scope`: the same settings the property
+  // registry edits (lib/property-defs.ts), so nothing here is a setting of its own.
+  import { cave, changed } from '../lib/cave.svelte';
+  import { engine, type Scope } from '../lib/engine';
+  import { photos } from '../lib/photos.svelte';
+  import { rangeText } from '../lib/clip-track';
+  import { depthBadge, placeWords } from '../lib/depth-view';
+  import { survey } from '../lib/survey.svelte';
+  import PhotoByPicker from './PhotoByPicker.svelte';
+  import { clipElsewhere, clipLength, clipTranscriptSlot, facingLine, isClip, photoBy, pictureNote, sizeText } from '../lib/photo-files';
+
+  let { id, scope, onretake, onclose }: { id: string; scope: Scope; onretake?: () => void; onclose: () => void } = $props();
+  const p = $derived(photos.list.find((x) => x.id === id) ?? null);
+  const clip = $derived(!!p && p.seconds !== null && isClip(p.path));
+  /** Words heard in the clip, offered as its caption (the clipTranscriptSlot hook: '' until the voice notes plan). */
+  const heard = $derived(p && clip ? clipTranscriptSlot(p) : '');
+  let caption = $state('');
+  let seeded = '';
+  $effect(() => {
+    // the box starts from the photo's caption (again when another photo is shown)
+    if (p && seeded !== p.id) {
+      seeded = p.id;
+      caption = p.caption;
+    }
+  });
+  const stations = $derived.by(() => {
+    void cave.version;
+    try {
+      return engine.stationRows(cave.adjusted).map((r) => ({ id: r.id, label: r.station }));
+    } catch {
+      return [];
+    }
+  });
+  let message = $state('');
+  const said = (r: string) => (message = r === 'ok' ? '' : r.replace(/^error: /, ''));
+
+  function saveCaption() {
+    if (!p || caption.trim() === p.caption) return;
+    said(engine.setPhotoCaption(p.id, caption, scope));
+    changed();
+  }
+  function move(station: string) {
+    if (!p || !station || station === p.station) return;
+    said(engine.photoMove([p.id], station, scope));
+    changed();
+  }
+  function done() {
+    saveCaption();
+    onclose();
+  }
+</script>
+
+{#if p}
+  <div class="veil" role="presentation" onclick={done}></div>
+  <div class="sheet" role="dialog" aria-label="{clip ? 'Clip' : 'Photo'} at {p.station_label}">
+    <header>
+      {#if onretake}<button class="ghost" onclick={onretake}>Retake</button>{:else}<span></span>{/if}
+      <b>{clip ? 'Clip' : 'Photo'} at {p.station_label || 'no station'}</b>
+      <button class="done" onclick={done}>Done</button>
+    </header>
+    {#if photos.place[p.id]}
+      {@const pw = placeWords(photos.place[p.id]!, survey.standing || p.station_label)}
+      <p class="meta"><b>{pw.head}</b><br />{pw.sub}</p>
+      {#each pw.extra as line}<p class="meta warn">{line}</p>{/each}
+    {/if}
+    {#if clip && clipElsewhere(p.path)}
+      <div class="miss">{clipElsewhere(p.path)}</div>
+    {:else if !pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id]) && clip}
+      <!-- svelte-ignore a11y_media_has_caption: the clip is the surveyor's own recording; its caption is the field below -->
+      <video src={photos.urls[p.id]} controls playsinline preload="metadata"></video>
+      <span class="dur">{clipLength(p.seconds ?? 0)} · {sizeText(p.size)}</span>
+      {#if photos.depth[p.id]}<span class="badge">{depthBadge(photos.depth[p.id]!.source)}</span>{/if}
+    {:else if !pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id])}
+      <img src={photos.urls[p.id]} alt={p.caption || 'Station photo'} />
+    {:else}
+      <div class="miss">{pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id])}</div>
+    {/if}
+    <label class="f">
+      <span>Caption</span>
+      <input bind:value={caption} placeholder="Optional" onblur={saveCaption} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+      <!-- the clipTranscriptSlot hook: the voice notes plan (Part F) fills clipTranscriptSlot(); nothing shows until then -->
+      {#if heard}<button class="offer" data-slot="clip-transcript" onclick={() => (caption = heard)}>Use the words heard: “{heard}”</button>{/if}
+    </label>
+    <label class="f">
+      <span>Station</span>
+      <select value={p.station ?? ''} onchange={(e) => move(e.currentTarget.value)}>
+        {#if !p.station}<option value="">{p.station_label ? `Waiting for ${p.station_label}` : 'Pick a station'}</option>{/if}
+        {#each stations as s (s.id)}<option value={s.id}>{s.label}</option>{/each}
+      </select>
+      {#if photos.place[p.id]?.by_cards}<span class="meta">{placeWords(photos.place[p.id]!, survey.standing || p.station_label).stationNote}</span>{/if}
+    </label>
+    <p class="meta">{clip && photos.tracks[p.id] ? rangeText(photos.tracks[p.id]!, p.declination) : facingLine(p.heading, p.declination, p.tilt, clip)}</p>
+    <!-- the photo-by slot: empty until the trips plan (Part E) fills photoBy() -->
+    {#if photoBy(p)}<p class="meta by" data-slot="photo-by">{photoBy(p)}</p>{/if}
+    <PhotoByPicker {p} {scope} />
+    {#if message}<p class="msg" role="status">{message}</p>{/if}
+  </div>
+{/if}
+
+<style>
+  .badge { align-self: flex-start; font-size: 11px; padding: 1px 6px; border-radius: 8px; background: var(--panel-2); color: var(--muted); }
+  .warn { color: var(--warn, #a15c00); }
+  .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 40; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 88%; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px calc(16px + env(safe-area-inset-bottom)); background: var(--panel); border-radius: 14px 14px 0 0; box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.2); max-width: 560px; margin: 0 auto; }
+  header { display: flex; justify-content: space-between; align-items: center; }
+  header button { min-height: 40px; padding: 0 10px; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+  header .done { font-weight: 700; }
+  img, video { width: 100%; max-height: 40vh; object-fit: contain; border-radius: 8px; background: #111; }
+  .dur { align-self: flex-end; margin-top: -6px; font-size: 12px; color: var(--muted); }
+  .offer { align-self: flex-start; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; padding: 2px 0; cursor: pointer; text-align: left; }
+  .miss { height: 140px; display: grid; place-items: center; border-radius: 8px; background: repeating-linear-gradient(135deg, var(--panel-2) 0 6px, var(--panel) 6px 12px); color: var(--muted); font-size: 12px; }
+  .f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  .f input, .f select { min-height: 40px; font: inherit; font-size: 15px; color: var(--text); }
+  .meta { margin: 0; font-size: 12px; color: var(--muted); }
+  .msg { margin: 0; font-size: 12px; }
+</style>

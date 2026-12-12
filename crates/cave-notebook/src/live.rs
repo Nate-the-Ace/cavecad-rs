@@ -36,6 +36,28 @@ pub fn suggest_next(from: &str, taken: &HashSet<String>) -> String {
     String::new()
 }
 
+/// The next station name on a trip with a station prefix (`TripPrefix`): standing at one of the prefix's stations
+/// (`B3`, the prefix then only digits) it is the usual next one (`B4`); standing anywhere else (the tie-in `A7`) it is
+/// the first `<prefix><n>` not taken (`B1`). With no prefix it is [`suggest_next`]. This is what keeps two teams
+/// surveying offline from one tie-in from handing out the same names.
+pub fn suggest_next_prefixed(from: &str, prefix: &str, taken: &HashSet<String>) -> String {
+    let p = prefix.trim();
+    if p.is_empty() {
+        return suggest_next(from, taken);
+    }
+    let from = from.trim();
+    if let Some(rest) = from.strip_prefix(p)
+        && !rest.is_empty()
+        && rest.chars().all(|c| c.is_ascii_digit())
+    {
+        return suggest_next(from, taken);
+    }
+    (1..=1000)
+        .map(|n| format!("{p}{n}"))
+        .find(|name| !taken.contains(name))
+        .unwrap_or_default()
+}
+
 /// The names of the stations any shot of the cave starts or ends at: the names a new station must not reuse
 /// by accident.
 pub fn stations_in_use(doc: &Document) -> HashSet<String> {
@@ -165,7 +187,8 @@ impl Side {
     }
 }
 
-fn station_named(doc: &Document, name: &str) -> Option<Id> {
+/// The station named `name` (exact label) that the notebook writes shots and walls to: the first such station.
+pub fn station_named(doc: &Document, name: &str) -> Option<Id> {
     doc.ids_of(Kind::Station).into_iter().find(|id| {
         doc.entity(*id)
             .is_some_and(|e| e.text(Field::StationLabel) == name)

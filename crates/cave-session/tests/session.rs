@@ -743,6 +743,41 @@ fn the_standing_station_takes_dimensions_by_hand() {
 }
 
 #[test]
+fn the_standing_station_is_known_by_id_once_it_is_in_the_cave() {
+    let mut book = Book::new();
+    let mut s = session(&book, false, false);
+    s.set_mode(&book, Mode::Leg);
+    s.reading(&mut book, r(5.0, 100.0, 2.0));
+    let snap = s.snapshot(&book);
+    assert_eq!(snap.standing, "A2");
+    let leg = book
+        .doc
+        .ids_of(cave_doc::Kind::Shot)
+        .into_iter()
+        .find(|id| {
+            book.doc
+                .entity(*id)
+                .is_some_and(|e| e.reference(cave_doc::Field::ShotTo).is_some())
+        })
+        .unwrap();
+    let to = book
+        .doc
+        .entity(leg)
+        .unwrap()
+        .reference(cave_doc::Field::ShotTo);
+    assert_eq!(
+        snap.standing_station, to,
+        "the station the shot was written to, by id"
+    );
+    s.next_station(&book);
+    assert_eq!(
+        s.snapshot(&book).standing_station,
+        None,
+        "a station with no shot yet waits by label"
+    );
+}
+
+#[test]
 fn the_session_follows_a_real_cave_and_never_reuses_a_name() {
     // Pitfall Cave: open its last trip and carry on from where the page ends.
     let path = format!(
@@ -1029,7 +1064,12 @@ fn shots_from_the_instruments_memory_wait_for_the_surveyor() {
     s.open_memory();
     // what the X1 had stored arrives as it connects: nothing is written at the station the surveyor stands at
     let before = book.rows().len();
-    for x in [r(3.0, 10.0, 1.0), r(3.0, 10.2, 1.1), r(3.0, 10.1, 0.9), r(2.0, 200.0, 5.0)] {
+    for x in [
+        r(3.0, 10.0, 1.0),
+        r(3.0, 10.2, 1.1),
+        r(3.0, 10.1, 0.9),
+        r(2.0, 200.0, 5.0),
+    ] {
         s.reading(&mut book, x);
     }
     assert_eq!(book.rows().len(), before, "nothing written");
@@ -1066,4 +1106,104 @@ fn discarded_memory_shots_write_nothing() {
     s.memory_done();
     assert!(s.snapshot(&book).stored.is_empty());
     assert_eq!(book.rows().len(), before);
+}
+
+#[test]
+fn a_trip_with_a_prefix_names_its_stations_from_it() {
+    use cave_doc::{Field, Kind, Value};
+    let mut book = Book::new();
+    // the first trip surveys A1 to A2
+    let mut s = session(&book, false, false);
+    s.set_mode(&book, Mode::Leg);
+    s.reading(&mut book, r(5.0, 100.0, 2.0));
+    assert_eq!(book.leg_names(), "A1-A2");
+    // Team B's trip, planned from A2 with prefix B
+    let (trip_b, made) = cave_notebook::new_trip(&book.doc, &mut book.ids, "Team B").unwrap();
+    book.commit(made).unwrap();
+    let a2 = book
+        .doc
+        .ids_of(Kind::Station)
+        .into_iter()
+        .find(|id| {
+            book.doc
+                .entity(*id)
+                .is_some_and(|e| e.text(Field::StationLabel) == "A2")
+        })
+        .unwrap();
+    book.commit(vec![
+        Action::Set {
+            id: trip_b,
+            field: Field::TripPrefix,
+            value: Value::Text("B".into()),
+        },
+        Action::Set {
+            id: trip_b,
+            field: Field::TripStartStation,
+            value: Value::Ref(Some(a2)),
+        },
+    ])
+    .unwrap();
+    book.trip = trip_b;
+    let mut s = session(&book, false, false);
+    assert_eq!(
+        (s.state().from.as_str(), s.state().to.as_str()),
+        ("A2", "B1")
+    );
+    s.set_mode(&book, Mode::Leg);
+    s.reading(&mut book, r(4.0, 45.0, 1.0));
+    assert_eq!(
+        (s.state().from.as_str(), s.state().to.as_str()),
+        ("B1", "B2")
+    );
+    // the trip sheet changes the prefix: the next name follows it at once
+    book.commit(vec![Action::Set {
+        id: trip_b,
+        field: Field::TripPrefix,
+        value: Value::Text("C".into()),
+    }])
+    .unwrap();
+    s.sync_to_trip(&book, trip_b);
+    assert_eq!(s.state().to, "C1");
+}
+
+#[test]
+fn a_start_station_set_after_the_trip_was_opened_is_where_an_empty_page_stands() {
+    use cave_doc::{Field, Kind, Value};
+    let mut book = Book::new();
+    let mut s = session(&book, false, false);
+    s.set_mode(&book, Mode::Leg);
+    s.reading(&mut book, r(5.0, 100.0, 2.0));
+    let (trip_b, made) = cave_notebook::new_trip(&book.doc, &mut book.ids, "Team B").unwrap();
+    book.commit(made).unwrap();
+    book.trip = trip_b;
+    let mut s = session(&book, false, false);
+    let a2 = book
+        .doc
+        .ids_of(Kind::Station)
+        .into_iter()
+        .find(|id| {
+            book.doc
+                .entity(*id)
+                .is_some_and(|e| e.text(Field::StationLabel) == "A2")
+        })
+        .unwrap();
+    // the trip sheet, opened on the new trip, sets its start and prefix
+    book.commit(vec![
+        Action::Set {
+            id: trip_b,
+            field: Field::TripStartStation,
+            value: Value::Ref(Some(a2)),
+        },
+        Action::Set {
+            id: trip_b,
+            field: Field::TripPrefix,
+            value: Value::Text("B".into()),
+        },
+    ])
+    .unwrap();
+    s.sync_to_trip(&book, trip_b);
+    assert_eq!(
+        (s.state().from.as_str(), s.state().to.as_str()),
+        ("A2", "B1")
+    );
 }

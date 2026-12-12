@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Card-placed clips mockup</title>
+<style>
+  :root { --bg: #f4f5f7; --panel: #ffffff; --panel-2: #eceef2; --line: #d9dce3; --text: #1b1f27; --text-strong: #0d1017; --muted: #667085; --accent: #2563eb; --accent-bg: #e6eefc; --ok: #16794a; --ok-bg: #e3f4ea; --warn: #a15c00; --warn-bg: #fdf1dc; --dir: #e8590c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; margin: 24px 24px 4px; color: var(--text-strong); }
+  .sub { margin: 0 24px 18px; color: var(--muted); max-width: 980px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 26px 24px 10px; }
+  .row { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; padding: 0 24px; }
+  .step { width: 300px; } .step.wide { width: 640px; }
+  .num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--text-strong); color: #fff; font-size: 12px; font-weight: 600; margin-right: 6px; }
+  .cap { font-weight: 600; color: var(--text-strong); margin: 0 0 4px; }
+  .why { color: var(--muted); font-size: 12px; margin: 0 0 10px; min-height: 34px; }
+  .phone { width: 300px; height: 600px; background: #111; border: 1px solid var(--line); border-radius: 28px; box-shadow: 0 6px 22px rgb(0 0 0 / .14); overflow: hidden; position: relative; display: flex; flex-direction: column; color: #fff; }
+  .phone.light { background: var(--panel); color: var(--text); }
+  .notch { height: 30px; display: flex; justify-content: space-between; align-items: center; padding: 0 20px; font-size: 11px; font-weight: 600; flex: none; }
+  .frame { position: relative; flex: 1; overflow: hidden; }
+  .frame svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .chip { position: absolute; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; background: rgb(0 0 0 / .6); }
+  .found { position: absolute; left: 10px; right: 10px; bottom: 10px; background: rgb(0 0 0 / .65); border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.6; }
+  .found b { color: #7ee2a8; }
+  .found span.m { color: #aaa; }
+  .shut { height: 90px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .shut i { width: 58px; height: 58px; border-radius: 50%; border: 4px solid #fff; display: grid; place-items: center; }
+  .shut i::after { content: ""; width: 22px; height: 22px; border-radius: 4px; background: #d92d20; }
+  .veil { position: absolute; inset: 0; background: rgb(0 0 0 / .4); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--panel); color: var(--text); border-radius: 12px 12px 0 0; padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+  .sheet header { display: flex; justify-content: space-between; align-items: center; }
+  .done { background: var(--accent); color: #fff; border-radius: 6px; padding: 6px 14px; font-weight: 600; font-size: 13px; }
+  .ghost { color: var(--accent); font-size: 13px; }
+  .clip { height: 110px; border-radius: 8px; background: linear-gradient(160deg, #6b5b4a, #3d342b 60%, #1e1a16); position: relative; }
+  .clip span { position: absolute; right: 6px; bottom: 6px; background: rgb(0 0 0 / .6); color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 4px; }
+  .placed { padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.5; }
+  .placed.ok { background: var(--ok-bg); color: var(--ok); }
+  .placed.warn { background: var(--warn-bg); color: var(--warn); }
+  .f { display: flex; gap: 8px; align-items: center; }
+  .lab { flex: 0 0 62px; color: var(--muted); font-size: 12px; }
+  .in { flex: 1; min-height: 34px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); padding: 6px 9px; font-size: 14px; }
+  .desk { width: 640px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 22px rgb(0 0 0 / .12); overflow: hidden; }
+  .ph { display: flex; justify-content: space-between; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; background: var(--panel-2); }
+  .ph span { font-weight: 400; color: var(--muted); }
+  .desk svg { display: block; width: 100%; height: 300px; background: #fbfbfc; }
+  .q { margin: 30px 24px 40px; max-width: 980px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .q h3 { margin: 0 0 8px; font-size: 14px; } .q ol { margin: 0; padding-left: 20px; } .q li { margin: 4px 0; }
+  text { font-family: system-ui, -apple-system, sans-serif; }
+</style>
+</head>
+<body>
+<h1>Clips placed by station cards</h1>
+<p class="sub">The same CURRENT, FORWARD and REAR cards Capture uses. While a depth clip records, CaveCAD finds the cards in the picture, knows where each one is from the depth and the phone's own tracking, and uses them to place the whole clip, with its path, direction and depth points, exactly in the survey. No cards seen: the clip is placed at the standing station by compass, as before.</p>
+
+<svg width="0" height="0" style="position:absolute"><defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6b5b4a"/><stop offset=".5" stop-color="#3d342b"/><stop offset="1" stop-color="#7a6a55"/></linearGradient></defs>
+  <symbol id="room" viewBox="0 0 300 470"><rect width="300" height="470" fill="url(#g1)"/><path d="M0 0 L300 0 L230 150 L70 150 Z" fill="#2e2822"/><path d="M0 470 L300 470 L220 320 L80 320 Z" fill="#4a3f34"/><path d="M0 0 L70 150 L80 320 L0 470 Z" fill="#5a4c3e"/><path d="M300 0 L230 150 L220 320 L300 470 Z" fill="#54473a"/><rect x="70" y="150" width="160" height="170" fill="#1e1a16"/></symbol>
+  <symbol id="card" viewBox="0 0 40 40"><rect width="40" height="40" fill="#fff"/><rect x="4" y="4" width="32" height="32" fill="#111"/><rect x="9" y="9" width="7" height="7" fill="#fff"/><rect x="20" y="9" width="11" height="5" fill="#fff"/><rect x="9" y="22" width="5" height="9" fill="#fff"/><rect x="19" y="20" width="9" height="9" fill="#fff"/></symbol>
+</svg>
+
+<h2>Recording</h2>
+<div class="row">
+  <div class="step">
+    <p class="cap"><span class="num">1</span>Cards found while recording</p>
+    <p class="why">Each card is outlined when found, with its station. A tick once it has been seen well enough to place by.</p>
+    <div class="phone">
+      <div class="frame"><svg viewBox="0 0 300 510" preserveAspectRatio="xMidYMid slice"><use href="#room" width="300" height="510"/>
+        <g transform="translate(60,370) skewX(-8)"><use href="#card" width="46" height="46"/></g><path d="M58 368 L108 368 L101 418 L51 418 Z" fill="none" stroke="#7ee2a8" stroke-width="3"/>
+        <g transform="translate(176,250)"><use href="#card" width="26" height="26"/></g><path d="M174 248 L204 248 L204 278 L174 278 Z" fill="none" stroke="#7ee2a8" stroke-width="2.5"/></svg>
+        <span class="chip" style="top:10px;left:10px;background:#d92d20">● 0:08</span><span class="chip" style="top:10px;right:10px">Depth · LiDAR</span>
+        <span class="chip" style="top:342px;left:52px;background:#16794a">CURRENT · A4 ✓</span><span class="chip" style="top:224px;left:150px;background:#16794a">FORWARD · A5 ✓</span>
+        <div class="found"><b>2 cards placed</b> · A4 (here), A5 (next)<br><span class="m">REAR not seen yet · turn toward A3 to add it</span></div></div>
+      <div class="shut"><i></i></div>
+    </div>
+  </div>
+  <div class="step">
+    <p class="cap"><span class="num">2</span>After the clip: placed by cards</p>
+    <p class="why">The sheet says how it was placed and how well the cards agreed. Station is set from the CURRENT card.</p>
+    <div class="phone light">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="veil"></div>
+      <div class="sheet">
+        <header><span class="ghost">Retake</span><b>Clip at A4</b><span class="done">Done</span></header>
+        <div class="clip"><span>0:24 · 46 MB · Depth · LiDAR</span></div>
+        <div class="placed ok"><b>Placed by cards</b>: A4 (CURRENT), A5 (FORWARD), A3 (REAR) · cards agree within 3 cm<br>Direction and depth points follow the survey.</div>
+        <div class="f"><span class="lab">Caption</span><span class="in" style="color:#98a2b3">Pan of the chamber</span></div>
+        <div class="f"><span class="lab">Station</span><span class="in">A4 · from the CURRENT card</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="step">
+    <p class="cap"><span class="num">3</span>No cards, or cards that disagree</p>
+    <p class="why">Falls back to the compass at the standing station, and says why. Cards that disagree are not used.</p>
+    <div class="phone light">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="veil"></div>
+      <div class="sheet">
+        <header><span class="ghost">Retake</span><b>Clip at A6</b><span class="done">Done</span></header>
+        <div class="clip"><span>0:12 · 21 MB · Depth · LiDAR</span></div>
+        <div class="placed warn"><b>Placed by compass</b> at A6 (standing station): no station card seen. Direction is approximate; depth points are not placed in the survey.</div>
+        <div class="placed warn"><b>Cards disagree</b> (example): FORWARD card is 0.6 m from where A5 should be, so it was not used. Check the card is on A5.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>In CaveCAD after the sync</h2>
+<div class="row">
+  <div class="step wide">
+    <p class="cap"><span class="num">4</span>Map: the clip's path and its depth points</p>
+    <p class="why">The phone's path during the clip (grey with a start dot), the direction now, and the clip's depth points in light orange, lined up on the survey because the cards placed it.</p>
+    <div class="desk">
+      <div class="ph">Map <span>clip at A4 · 0:11 / 0:24 · placed by 3 cards</span></div>
+      <svg viewBox="0 0 640 300">
+        <path d="M60 250 L170 210 L260 218 L340 150 L420 158 L500 95 L590 100" fill="none" stroke="#1b1f27" stroke-width="2"/>
+        <g fill="#e8590c" fill-opacity=".35">
+          <circle cx="290" cy="105" r="1.6"/><circle cx="300" cy="100" r="1.6"/><circle cx="312" cy="97" r="1.6"/><circle cx="325" cy="96" r="1.6"/><circle cx="338" cy="97" r="1.6"/><circle cx="352" cy="101" r="1.6"/><circle cx="366" cy="104" r="1.6"/><circle cx="380" cy="108" r="1.6"/><circle cx="392" cy="113" r="1.6"/>
+          <circle cx="280" cy="196" r="1.6"/><circle cx="292" cy="203" r="1.6"/><circle cx="305" cy="207" r="1.6"/><circle cx="320" cy="209" r="1.6"/><circle cx="336" cy="207" r="1.6"/><circle cx="350" cy="203" r="1.6"/><circle cx="364" cy="199" r="1.6"/><circle cx="378" cy="196" r="1.6"/><circle cx="392" cy="192" r="1.6"/>
+          <circle cx="276" cy="120" r="1.6"/><circle cx="271" cy="134" r="1.6"/><circle cx="268" cy="150" r="1.6"/><circle cx="268" cy="166" r="1.6"/><circle cx="271" cy="181" r="1.6"/>
+        </g>
+        <path d="M336 158 C330 154,326 150,322 152 C318 156,322 162,328 162" fill="none" stroke="#98a2b3" stroke-width="2"/><circle cx="336" cy="158" r="3" fill="#98a2b3"/>
+        <path d="M328 162 L282 192" stroke="#e8590c" stroke-width="2.5"/>
+        <g fill="#2563eb"><circle cx="60" cy="250" r="3.5"/><circle cx="170" cy="210" r="3.5"/><circle cx="260" cy="218" r="3.5"/><circle cx="340" cy="150" r="5"/><circle cx="420" cy="158" r="3.5"/><circle cx="500" cy="95" r="3.5"/><circle cx="590" cy="100" r="3.5"/></g>
+        <g fill="#16794a"><rect x="335" y="144" width="10" height="10" rx="2" fill-opacity=".85"/><rect x="415" y="152" width="10" height="10" rx="2" fill-opacity=".85"/><rect x="255" y="212" width="10" height="10" rx="2" fill-opacity=".85"/></g>
+        <g font-size="10" fill="#667085"><text x="52" y="270">A1</text><text x="162" y="200">A2</text><text x="252" y="238">A3</text><text x="346" y="146">A4</text><text x="426" y="176">A5</text><text x="492" y="85">A6</text><text x="582" y="120">A7</text></g>
+        <g font-size="10" fill="#16794a"><text x="430" y="150">FORWARD</text><text x="352" y="134">CURRENT</text><text x="190" y="226">REAR</text></g>
+      </svg>
+    </div>
+  </div>
+  <div class="step">
+    <p class="cap"><span class="num">5</span>3D view</p>
+    <p class="why">The clip's points as a light cloud and the phone's path as a thin line, with the frame being shown now.</p>
+    <div class="desk" style="width:300px">
+      <div class="ph">3D <span>A4</span></div>
+      <svg viewBox="0 0 300 300">
+        <g stroke="#1b1f27" stroke-width="2" fill="none"><path d="M30 240 L110 200 L170 205 L230 140 L280 130"/></g>
+        <g fill="#e8590c" fill-opacity=".3"><ellipse cx="200" cy="160" rx="70" ry="45"/></g>
+        <g fill="#e8590c" fill-opacity=".55">
+          <circle cx="150" cy="135" r="1.4"/><circle cx="165" cy="125" r="1.4"/><circle cx="180" cy="119" r="1.4"/><circle cx="198" cy="116" r="1.4"/><circle cx="216" cy="118" r="1.4"/><circle cx="234" cy="124" r="1.4"/><circle cx="250" cy="133" r="1.4"/>
+          <circle cx="150" cy="190" r="1.4"/><circle cx="168" cy="198" r="1.4"/><circle cx="188" cy="202" r="1.4"/><circle cx="210" cy="203" r="1.4"/><circle cx="232" cy="199" r="1.4"/><circle cx="250" cy="190" r="1.4"/>
+        </g>
+        <path d="M232 140 C226 146,222 150,218 152" stroke="#98a2b3" stroke-width="2" fill="none"/>
+        <path d="M218 152 L196 140 L196 166 Z" fill="none" stroke="#e8590c" stroke-width="1.5"/>
+        <circle cx="230" cy="140" r="4" fill="#2563eb"/>
+        <text x="236" y="136" font-size="10" fill="#667085">A4</text>
+      </svg>
+    </div>
+  </div>
+</div>
+
+<div class="q">
+  <h3>Decided (Nathan, 2026-12-11)</h3>
+  <ol>
+    <li>Placed clips' depth points show in 3D and as outline dots in Map, Profile and Cross Section.</li>
+    <li>Cards set the direction when they place a clip; the compass track is the fallback.</li>
+    <li>The phone's path shows for the selected clip only.</li>
+    <li>The CURRENT card's station wins, and the sheet says so.</li>
+    <li>Android clips are placed by cards too, marked estimated.</li>
+  </ol>
+</div>
+</body>
+</html>

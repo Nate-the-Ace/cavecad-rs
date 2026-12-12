@@ -1,4 +1,4 @@
-// Scan pages kept in this browser with a local cave (a cave that is not on the CaveCAD server: every cave of a free
+// Scan pages, station photos and LiDAR shots kept in this browser with a local cave (a cave that is not on the CaveCAD server: every cave of a free
 // user, and a member's cave that has no room). The pages live in IndexedDB beside the cave on the shelf, keyed by
 // the shelf record's id, travel inside the .cavecad file, and are written into the cave's `scans/` folder when it
 // has one. This file is the part with no browser in it: keys, paths, the size rules and what happens when a path is
@@ -7,7 +7,11 @@
 
 /** The largest page kept (the same limit the server has). */
 export const MAX_PAGE_BYTES = 25 * 1024 * 1024;
+/** The largest station clip kept (a video at `images/<id>.mp4` or `.mov`; crates/cave-photo `MAX_CLIP_BYTES`). */
+export const MAX_CLIP_BYTES = 100 * 1024 * 1024;
 /** How much one cave may keep in this browser: a soft cap, so one cave cannot fill the browser's storage. */
+/** The largest clip depth file kept (`images/<id>.depth`, crates/cave-depth). */
+export const MAX_DEPTH_BYTES = 40 * 1024 * 1024;
 export const MAX_TOTAL_BYTES = 500 * 1024 * 1024;
 
 /** One kept page, without its picture. */
@@ -67,6 +71,47 @@ export function cleanPath(path: string): string | null {
   return parts.join('/');
 }
 
+const PHOTO_KEY = /^images\/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\.(jpg|jpeg|png|heic|heif|webp|mp4|mov)$/i;
+const DEPTH_KEY = /^images\/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\.depth$/;
+const TRACK_KEY = /^images\/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\.track\.json$/;
+const LIDAR_KEY = /^lidar\/[A-Za-z0-9_:-][A-Za-z0-9_.:-]{0,99}\.cvcap$/;
+/** A voice note (crates/cave-voice): `audio/` + its 26-character note id (+ `-<8 hex>` after a Re-record) + the recording's extension. */
+const AUDIO_KEY = /^audio\/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\.(m4a|aac|mp4|caf|wav|ogg|opus|webm|3gp|amr|mp3|flac)$/i;
+
+/**
+ * The reserved prefix of a scan page whose own path is shaped like a photo, track, LiDAR or voice note key. It starts
+ * with `/`, which no page path kept before (or now) can: every one went through `cleanPath`, which drops a leading
+ * slash. So a key kept earlier, such as `scans/x.png` (a page in a `scans` folder of its own), still reads back as itself.
+ */
+const SCAN_PREFIX = '/scans/';
+
+/**
+ * What a store key holds, by its shape: `images/<photo id>.<ext>` is a station photo (crates/cave-photo),
+ * `images/<photo id>.track.json` a clip's direction track (lib/clip-track.ts), `images/<photo id>.depth` a clip's
+ * depth (crates/cave-depth), `lidar/<shot id>.cvcap` a LiDAR shot
+ * (crates/cave-lidar), `audio/<note id>.<ext>` a voice note (crates/cave-voice), anything else a scan page (kept at its
+ * path inside `scans/`).
+ */
+export function storeKind(key: string): 'photo' | 'lidar' | 'track' | 'depth' | 'audio' | 'scan' {
+  if (PHOTO_KEY.test(key)) return 'photo';
+  if (TRACK_KEY.test(key)) return 'track';
+  if (DEPTH_KEY.test(key)) return 'depth';
+  if (LIDAR_KEY.test(key)) return 'lidar';
+  if (AUDIO_KEY.test(key)) return 'audio';
+  return 'scan';
+}
+
+/** The store key of a scan page: its path, or `/scans/` + its path when that path would read as a photo, a track, a LiDAR shot or a voice note. */
+export function scanStoreKey(path: string): string {
+  return storeKind(path) !== 'scan' || path.startsWith(SCAN_PREFIX) ? `${SCAN_PREFIX}${path}` : path;
+}
+
+/** The scan page a store key holds (its path in `scans/`), or null for a photo, track, LiDAR or voice note key. */
+export function scanPathOfKey(key: string): string | null {
+  if (storeKind(key) !== 'scan') return null;
+  return key.startsWith(SCAN_PREFIX) ? key.slice(SCAN_PREFIX.length) : key;
+}
+
 /** What adding a page at a path already kept does: `add` (new), `same` (already kept, nothing to do) or `replace`. */
 export function mergeAction(kept: { size: number; sha?: string } | undefined, incoming: { size: number; sha?: string }): 'add' | 'same' | 'replace' {
   if (!kept) return 'add';
@@ -76,6 +121,9 @@ export function mergeAction(kept: { size: number; sha?: string } | undefined, in
 
 const MB = (n: number) => `${Math.round(n / (1024 * 1024))} MB`;
 const some = (paths: string[]) => `${paths.slice(0, 3).join(', ')}${paths.length > 3 ? '…' : ''}`;
+
+/** The largest file kept at a store key: a station clip (a photo key ending .mp4 or .mov) up to 100 MB, anything else 25 MB. */
+export const limitOf = (key: string): number => (storeKind(key) === 'depth' ? MAX_DEPTH_BYTES : storeKind(key) === 'photo' && /\.(mp4|mov)$/i.test(key) ? MAX_CLIP_BYTES : MAX_PAGE_BYTES);
 
 /**
  * Which pages go in when `incoming` is added to a cave that keeps `kept`: a page over 25 MB never does, and pages go
@@ -89,7 +137,7 @@ export function planAdd(kept: { path: string; size: number }[], incoming: { path
   const tooBig: string[] = [];
   const noRoom: string[] = [];
   for (const p of incoming) {
-    if (p.size > MAX_PAGE_BYTES) {
+    if (p.size > limitOf(p.path)) {
       tooBig.push(p.path);
       continue;
     }
@@ -103,10 +151,46 @@ export function planAdd(kept: { path: string; size: number }[], incoming: { path
     accept.push(p.path);
   }
   const said: string[] = [];
-  if (tooBig.length) said.push(`${tooBig.length} file${tooBig.length === 1 ? ' is' : 's are'} over ${MB(MAX_PAGE_BYTES)} and ${tooBig.length === 1 ? 'was' : 'were'} not added (${some(tooBig)}).`);
-  if (noRoom.length) said.push(`This cave already keeps ${MB(MAX_TOTAL_BYTES)} of scans in this browser, so ${noRoom.length} page${noRoom.length === 1 ? ' was' : 's were'} not added (${some(noRoom)}). Hidden pages still count, because hiding deletes nothing.`);
+  if (tooBig.length) said.push(`${tooBig.length} file${tooBig.length === 1 ? ' is' : 's are'} over ${MB(MAX_PAGE_BYTES)} (${MB(MAX_CLIP_BYTES)} for a clip) and ${tooBig.length === 1 ? 'was' : 'were'} not added (${some(tooBig)}).`);
+  if (noRoom.length) said.push(`This cave already keeps ${MB(MAX_TOTAL_BYTES)} of scans, photos and voice notes in this browser, so ${noRoom.length} file${noRoom.length === 1 ? ' was' : 's were'} not added (${some(noRoom)}). Hidden pages still count, because hiding deletes nothing.`);
   return { accept, tooBig, noRoom, reason: said.join(' ') };
 }
+
+/** What a cave keeps in this browser, by kind (bytes), and the room left of its 500 MB. */
+export interface CaveSpace {
+  photos: number;
+  clips: number;
+  notes: number;
+  other: number;
+  total: number;
+  free: number;
+}
+
+/** The cave's space: station photos; clips with their direction tracks; voice notes (`audio/`); everything else (scan pages, LiDAR). */
+export function caveSpace(kept: { path: string; size: number }[]): CaveSpace {
+  const s: CaveSpace = { photos: 0, clips: 0, notes: 0, other: 0, total: 0, free: 0 };
+  for (const k of kept) {
+    const kind = storeKind(k.path);
+    if (kind === 'track' || kind === 'depth' || (kind === 'photo' && /\.(mp4|mov)$/i.test(k.path))) s.clips += k.size;
+    else if (kind === 'photo') s.photos += k.size;
+    else if (kind === 'audio') s.notes += k.size;
+    else s.other += k.size;
+    s.total += k.size;
+  }
+  s.free = Math.max(0, MAX_TOTAL_BYTES - s.total);
+  return s;
+}
+
+/** The space in words: `Photos 92 MB · Clips 230 MB · Notes 18 MB · 160 MB free of 500 MB` (scans named when any). */
+export function spaceText(s: CaveSpace): string {
+  const parts = [`Photos ${MB(s.photos)}`, `Clips ${MB(s.clips)}`, `Notes ${MB(s.notes)}`];
+  if (s.other) parts.push(`Scans ${MB(s.other)}`);
+  parts.push(`${MB(s.free)} free of ${MB(MAX_TOTAL_BYTES)}`);
+  return parts.join(' · ');
+}
+
+/** True when clips take more than half of what the cave keeps here. */
+export const clipsCrowd = (s: CaveSpace): boolean => s.clips > 0 && s.clips > s.total / 2;
 
 /** A storage error in plain words. */
 export function storageMessage(e: unknown): string {

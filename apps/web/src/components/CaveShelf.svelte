@@ -22,7 +22,9 @@
   import { openAtTrip, newTripOn, newTripOnSample, openKept, openSample, recoverKept, startTripAt } from '../lib/caves';
   import { deleteEverywhere, leaveShared, openServerCave, refreshServerCaves, serverCaves, type OtherCave } from '../lib/server-caves.svelte';
   import { account } from '../lib/account.svelte';
-  import { backupAll, backupsOf, checkShelf, keptBytes, listed, noteCopiedOut, retryStorage, forgetCave, homeOf, loadShelf, readLastCave, setFavorite, setFavoriteRoom, setRecordHome, setStartup, shelf, summaryOf, type ShelfRecord } from '../lib/shelf.svelte';
+  import { backupAll, backupsOf, checkShelf, keptBytes, listed, noteCopiedOut, retryStorage, forgetCave, homeOf, loadShelf, readLastCave, setFavorite, setFavoriteRoom, setRecordHome, setStartup, shelf, setBringInUndo, summaryOf, trashed, untrashCave, type ShelfRecord } from '../lib/shelf.svelte';
+  import { copyOfParts, openBringIn, undoBringIn } from '../lib/bring-in.svelte';
+  import { shownName, undoesOf } from '../lib/bring-in';
   import { findFolder, reachable, revealHome } from '../lib/cavefolder.svelte';
   import { folderExistsNative, isDesktop } from '../lib/desktop';
   import { formatLength } from '../lib/units';
@@ -80,7 +82,7 @@
     return () => clearInterval(t);
   });
 
-  const shown = $derived(listed(shelf.records).filter((r) => r.name.toLowerCase().includes(search.trim().toLowerCase())));
+  const shown = $derived(listed(shelf.records).filter((r) => shownName(r).toLowerCase().includes(search.trim().toLowerCase())));
   const record = $derived(shelf.records.find((r) => r.id === picked) ?? null);
   const sample = $derived(picked.startsWith('sample:') ? (DEMOS.find((d) => `sample:${d.id}` === picked) ?? null) : null);
   /** A cave on the server this browser does not keep yet. */
@@ -318,7 +320,7 @@
   /** The cave on the server for a kept record, when it has one. A free user's records keep their roomId after a sign-out, but server wording is for members only. */
   const onServer = (rec: ShelfRecord | null) => (can('server') && rec?.roomId ? (serverCaves.all.find((c) => c.id === rec.roomId) ?? null) : null);
   /** What the person types to delete: the cave's name, or DELETE when the server has no readable name. */
-  const removingName = $derived(removing ? (removing.rec?.name ?? removing.server?.name ?? '') : '');
+  const removingName = $derived(removing ? ((removing.rec ? shownName(removing.rec) : undefined) ?? removing.server?.name ?? '') : '');
   const typedOk = $derived(typed.trim().toLowerCase() === (removingName || 'delete').trim().toLowerCase());
 
   function remove(rec: ShelfRecord | null, server: OtherCave | null = onServer(rec)) {
@@ -383,7 +385,7 @@
     let items: MenuEntry[] = [];
     if (rec) {
       items = [
-        { heading: rec.name },
+        { heading: shownName(rec) },
         { label: 'Open', run: () => void open() },
         trip,
         'separator',
@@ -394,6 +396,7 @@
         ...(rec.home?.path && isDesktop() ? [{ label: 'Show its folder', run: () => void reveal(rec) }] : []),
         ...(rec.home ? [{ label: 'Find its folder…', run: () => void find(rec) }] : []),
         ...(can('server') && rec.roomId ? [{ label: 'An earlier version…', run: () => (history = { roomId: rec.roomId ?? '', name: rec.name }) }] : []),
+        ...bringInItems(rec),
         'separator',
         { label: 'Remove…', danger: true, run: () => remove(rec) },
       ];
@@ -412,6 +415,38 @@
       items = [{ heading: smp.title.replace(/ \(.*\)$/, '') }, { label: 'Open', run: () => void open() }, trip];
     }
     openContextMenu(e.clientX, e.clientY, [...items, 'separator', ...shelfItems()]);
+  }
+
+  /**
+   * Bringing one cave into another (desktop and web only): "Bring into <name>…" on a "<name> (from <device>)" copy whose
+   * cave is on the shelf, and "Undo bring-in of <their name>" on a cave while its bring-in can still be undone.
+   */
+  function bringInItems(rec: ShelfRecord): MenuEntry[] {
+    if (embedded || phone.on) return [];
+    const out: MenuEntry[] = [];
+    const { base, from } = copyOfParts(rec);
+    const into = from ? listed(shelf.records).find((r) => r.id !== rec.id && !r.copyOf && shownName(r).trim().toLowerCase() === base.trim().toLowerCase()) : undefined;
+    if (into) out.push({ label: `Bring into ${shownName(into)}…`, run: () => void bringItIn(rec.id, into.id) });
+    if (rec.bringInUndo) out.push({ label: `Undo bring-in of ${rec.bringInUndo.theirName}`, run: () => void undoIt(rec.id) });
+    return out.length ? ['separator', ...out] : [];
+  }
+  async function bringItIn(copyId: string, into: string) {
+    const why = await openBringIn(copyId, into);
+    if (why) message = why;
+    else shelf.open = false;
+  }
+  async function undoIt(id: string) {
+    message = await undoBringIn(id);
+  }
+
+  /** The shelf's Trash (a copy brought into another cave goes there): put back, or deleted for good after a confirm. */
+  const trash = $derived(trashed(shelf.records));
+  async function deleteForever(rec: ShelfRecord) {
+    if (!window.confirm(`Delete “${shownName(rec)}” forever? It is removed from this computer and cannot be undone. A file you saved is not touched.`)) return;
+    await forgetCave(rec.id);
+    // an Undo bring-in that would bring this copy back ends with it (the caves it went into keep their earlier copies)
+    for (const id of undoesOf(shelf.records, rec.id)) await setBringInUndo(id, null);
+    if (picked === rec.id) picked = '';
   }
 
   /** A right click anywhere else on the shelf: what the shelf as a whole can do. */
@@ -504,10 +539,10 @@
           {#each shown as r (r.id)}
             <div class="caverow" role="none">
               <button class="cave" class:sel={picked === r.id} role="option" aria-selected={picked === r.id} onclick={() => pick(r.id)} ondblclick={lockTo ? undefined : open} disabled={locked(r.id)} oncontextmenu={(e) => rightClick(e, r.id)}>
-              <span class="name">{#if r.favorite}<Star size={12} fill="currentColor" />{/if} {r.name}{#if r.damage}<span class="damaged" title={r.damage.found}>Damaged</span>{/if}</span>
+              <span class="name">{#if r.favorite}<Star size={12} fill="currentColor" />{/if} {shownName(r)}{#if r.damage}<span class="damaged" title={r.damage.found}>Damaged</span>{/if}</span>
               <span class="sub">{r.summary ? (r.summary.empty ? 'nothing surveyed yet' : `${r.summary.trips.length} trip${r.summary.trips.length === 1 ? '' : 's'} · ${length(r.summary.length_m)}`) : '…'}{r.id === shelf.currentId ? ' · open now' : ''}{sharedOf(r.id) ? ` · ${whose(sharedOf(r.id)!)}` : ''}</span>
               </button>
-              {@render more(r.id, r.name)}
+              {@render more(r.id, shownName(r))}
             </div>
           {:else}
             <p class="none">{shelf.records.length ? 'No cave matches.' : 'No caves yet. Start one, or bring one in from a file.'}</p>
@@ -546,6 +581,16 @@
               {@render more(`sample:${d.id}`, d.title.replace(/ \(.*\)$/, ''))}
             </div>
           {/each}
+          {#if !embedded && trash.length}
+            <div class="group" title="Caves brought into another cave go here. Put one back, or delete it for good.">Trash</div>
+            {#each trash as t (t.id)}
+              <div class="trashrow">
+                <span class="tname" title={shownName(t)}>{shownName(t)}</span>
+                <button class="tbtn" onclick={() => void untrashCave(t.id)}>Put back</button>
+                <button class="tbtn danger" onclick={() => void deleteForever(t)}>Delete forever</button>
+              </div>
+            {/each}
+          {/if}
         </div>
         <div class="row" data-tour="shelf-new">
           <button onclick={() => { shelf.open = false; cave.newDialog = true; }}>New cave…</button>
@@ -584,7 +629,7 @@
             <p class="stored">Open it to bring it here.</p>
           {/if}
         {:else if (record || sample || remote) && summary}
-          <h2>{sample ? sample.title.replace(/ \(.*\)$/, '') : summary.name}</h2>
+          <h2>{sample ? sample.title.replace(/ \(.*\)$/, '') : record ? shownName(record) : summary.name}</h2>
           <p class="stats">
             {#if summary.empty}Nothing surveyed yet.{:else}{length(summary.length_m)} surveyed · {summary.stations} stations · {summary.trips.length} trip{summary.trips.length === 1 ? '' : 's'}{#if summary.depth_m !== null && summary.depth_m > 0}{' · '}{length(summary.depth_m)} deep{/if} · <span class="health" title={HEALTH_HINT}>{health(summary)}</span>{/if}
           </p>
@@ -728,6 +773,10 @@
   .embedded .cave { min-height: var(--p-hit); justify-content: center; padding: 2px var(--p-pad); flex: 1; min-width: 0; }
   /* each cave in the list: its name, and on the phone the three dots that open its details */
   .caverow { display: contents; }
+  .trashrow { display: flex; align-items: center; gap: 4px; padding: 3px 8px; font-size: 12px; color: var(--muted); }
+  .tname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tbtn { flex: none; font-size: 11px; padding: 1px 6px; border: 1px solid var(--line); background: var(--panel); border-radius: 4px; cursor: pointer; }
+  .tbtn.danger { color: var(--danger); }
   .embedded .caverow { display: flex; align-items: center; gap: 2px; }
   .more { flex: none; width: var(--p-hit, 44px); min-height: var(--p-hit, 44px); padding: 0; display: inline-flex; align-items: center; justify-content: center; border: none; background: none; color: var(--muted); border-radius: 6px; }
   .more:hover { background: var(--panel-2); color: var(--text); }

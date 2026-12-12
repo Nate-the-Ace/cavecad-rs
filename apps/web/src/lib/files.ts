@@ -16,7 +16,7 @@ import { EXT, pack, unpack, type SurfaceParts } from './cavefile';
 import { isCaveFile } from './cavedb';
 import { refreshIdentity } from './identity';
 import { unzip } from './unzip';
-import { zip } from './zip';
+import { zip, type ZipEntry } from './zip';
 import { deliverFile, isIOS } from './deliver-file';
 import { adoptBundled, clearScans, fileOf, localPaths, scans } from './scans.svelte';
 
@@ -204,6 +204,19 @@ export function setSurfacePartsSource(fn: () => Promise<SurfaceParts | null>): v
 /** Where the surface module takes the surface files that came inside an opened file. */
 export function setSurfaceAdopter(fn: (p: SurfaceParts) => Promise<void>): void { adoptSurface = fn; }
 
+/** Adopts surface files that came with a cave synced in from another device (as Open does with a file's own). */
+export async function adoptSurfaceParts(p: SurfaceParts): Promise<void> {
+  await adoptSurface(p);
+}
+
+// The seam sync plugs into (handoff-flow.ts sets it when it loads), so this file never imports it: a sync file of a cave
+// this shelf keeps, or any sync file, is synced in instead of opened as a second cave.
+let routeSync: (name: string, bytes: Uint8Array) => Promise<{ ok: boolean; message: string } | null> = async () => null;
+/** Where Open asks first what to do with a zip (null: open it as before). */
+export function setSyncRouter(fn: (name: string, bytes: Uint8Array) => Promise<{ ok: boolean; message: string } | null>): void {
+  routeSync = fn;
+}
+
 /** The bytes of the open cave as a CaveCAD file, with its scans when asked. */
 export async function caveBytes(withScans: boolean, withSurface = true): Promise<Uint8Array> {
   refreshIdentity();
@@ -277,6 +290,11 @@ async function openPicked(picked: { bytes: Uint8Array; name: string; handle: Han
   let bundled: { path: string; data: Uint8Array }[] = [];
   let bundledSurface: SurfaceParts | null = null;
   const topodroid = picked.bytes[0] === 0x50 && picked.bytes[1] === 0x4b ? topodroidFiles(await unzip(picked.bytes)) : null;
+  if (!topodroid && !home && picked.bytes[0] === 0x50 && picked.bytes[1] === 0x4b) {
+    // a sync file of a cave already on the shelf is merged into it: a second cave of one cave is never made by accident
+    const routed = await routeSync(picked.name, picked.bytes);
+    if (routed) return routed;
+  }
   if (topodroid) {
     // TopoDroid's survey ZIP: the shots and every sketch
     const r = engine.importTopodroid(picked.name, topodroid);
@@ -524,18 +542,28 @@ export async function exportSurvey(format: string): Promise<string | null> {
   return name ? `Exported ${name} (${label})${r.message ? ` -- ${r.message}` : ''}` : null;
 }
 
-/** Exports the whole project: the cave, its DXF and everything in the scans folder, as one zip. */
-export async function exportProject(): Promise<string | null> {
-  if (!cave.hasCave) return 'Nothing to export: no cave is open.';
-  const base = safeName(stem(cave.fileName));
-  const entries = [
-    { name: `${base}/${base}${EXT}`, data: await caveBytes(false, option('saveSurface', true)) },
-    { name: `${base}/${base}.dxf`, data: new TextEncoder().encode(engine.saveDxf(cave.adjusted)) },
-  ];
+/** The folder name a whole-project zip and a sync file use: the cave's file name without its extension, made safe. */
+export const projectBase = (): string => safeName(stem(cave.fileName));
+
+/**
+ * The Project export's files, all under `<base>/`: the cave file (without scans: they go beside it), its DXF when asked,
+ * and every scan page on show at `scans/<path>`. Sync uses them without the DXF.
+ */
+export async function projectZipEntries(base: string, withDxf: boolean): Promise<ZipEntry[]> {
+  const entries: ZipEntry[] = [{ name: `${base}/${base}${EXT}`, data: await caveBytes(false, option('saveSurface', true)) }];
+  if (withDxf) entries.push({ name: `${base}/${base}.dxf`, data: new TextEncoder().encode(engine.saveDxf(cave.adjusted)) });
   for (const path of scans.paths) {
     const f = fileOf(path);
     if (f) entries.push({ name: `${base}/scans/${path}`, data: new Uint8Array(await f.arrayBuffer()) });
   }
+  return entries;
+}
+
+/** Exports the whole project: the cave, its DXF and everything in the scans folder, as one zip. */
+export async function exportProject(): Promise<string | null> {
+  if (!cave.hasCave) return 'Nothing to export: no cave is open.';
+  const base = projectBase();
+  const entries = await projectZipEntries(base, true);
   const name = await writeNew(`${base}-project.zip`, zip(entries), 'application/zip', [{ description: 'Project folder (zip)', accept: { 'application/zip': ['.zip'] } }]);
   return name ? `Exported ${name}: the cave, its DXF and ${entries.length - 2} scan page${entries.length === 3 ? '' : 's'}` : null;
 }

@@ -101,6 +101,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "cave-depth"
+version = "0.2.0"
+dependencies = [
+ "cave-capture",
+ "miniz_oxide",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cave-doc"
 version = "0.2.0"
 dependencies = [
@@ -156,7 +166,25 @@ version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-formats",
+ "cave-id",
  "cave-survey",
+ "serde_json",
+]
+
+[[package]]
+name = "cave-fold"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-draw",
+ "cave-id",
+ "cave-lidar",
+ "cave-pattern",
+ "cave-photo",
+ "cave-survey",
+ "cave-team",
+ "cave-voice",
+ "serde",
  "serde_json",
 ]
 
@@ -176,6 +204,7 @@ dependencies = [
  "cave-geomag",
  "cave-id",
  "cave-survey",
+ "cave-team",
  "serde",
  "serde_json",
 ]
@@ -263,6 +292,7 @@ dependencies = [
  "cave-fixture",
  "cave-id",
  "cave-survey",
+ "cave-team",
  "serde",
  "serde_json",
 ]
@@ -291,6 +321,22 @@ dependencies = [
  "cave-symbols",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "cave-photo"
+version = "0.2.0"
+dependencies = [
+ "cave-capture",
+ "cave-doc",
+ "cave-fixture",
+ "cave-folder",
+ "cave-geom",
+ "cave-id",
+ "cave-lidar",
+ "cave-survey",
+ "cave-team",
+ "serde",
 ]
 
 [[package]]
@@ -424,8 +470,10 @@ dependencies = [
  "cave-id",
  "cave-lidar",
  "cave-oplog",
+ "cave-photo",
  "cave-scene",
  "cave-store",
+ "cave-voice",
  "pollster",
  "proptest",
  "rusqlite",
@@ -474,6 +522,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cave-team"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-id",
+ "serde",
+]
+
+[[package]]
 name = "cave-th2"
 version = "0.2.0"
 dependencies = [
@@ -487,6 +544,20 @@ dependencies = [
  "cave-symbols",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "cave-voice"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-fixture",
+ "cave-folder",
+ "cave-id",
+ "cave-lidar",
+ "cave-photo",
+ "cave-team",
+ "serde",
 ]
 
 [[package]]
@@ -506,11 +577,13 @@ version = "0.2.0"
 dependencies = [
  "cave-brush",
  "cave-capture",
+ "cave-depth",
  "cave-doc",
  "cave-draw",
  "cave-dxf",
  "cave-fill",
  "cave-fixture",
+ "cave-fold",
  "cave-folder",
  "cave-formats",
  "cave-geo",
@@ -522,6 +595,7 @@ dependencies = [
  "cave-notebook",
  "cave-oplog",
  "cave-pattern",
+ "cave-photo",
  "cave-samples",
  "cave-scans",
  "cave-scene",
@@ -532,8 +606,11 @@ dependencies = [
  "cave-sketch",
  "cave-snap",
  "cave-style",
+ "cave-survey",
  "cave-symbols",
+ "cave-team",
  "cave-th2",
+ "cave-voice",
  "js-sys",
  "serde",
  "serde_json",

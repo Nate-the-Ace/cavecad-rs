@@ -53,6 +53,12 @@ export interface NotebookPage {
   instruments: string;
   unit: 'ft' | 'm';
   declination: number | null;
+  /** The trip's station prefix (`B`: new stations are B1, B2, ...), or ''. */
+  prefix: string;
+  /** The station the trip starts from (id), or null. */
+  start: string | null;
+  /** That station's label, or ''. */
+  start_label: string;
   rows: NotebookRow[];
   totals: { length: number; shots: number; splays: number; stations: number; warnings: number };
   closures: NotebookClosure[];
@@ -112,9 +118,19 @@ export function withSide(l: Lrud | null, side: Side, value: number | null, open:
  * The station a surveyor writes next: the same name with its trailing number one higher (`A93` is
  * followed by `A94`, `B2a` by... nothing, a name that does not end in a number has no obvious next).
  * Skips names already taken, so a suggestion never silently joins an existing station and closes
- * a loop. Empty when there is no suggestion.
+ * a loop. Empty when there is no suggestion. With the trip's station `prefix` (crates/cave-notebook
+ * `suggest_next_prefixed`), standing anywhere but one of the prefix's stations gives the first free
+ * `<prefix><n>`: two teams surveying from one tie-in never hand out the same names.
  */
-export function suggestNext(from: string, taken: ReadonlySet<string>): string {
+export function suggestNext(from: string, taken: ReadonlySet<string>, prefix = ''): string {
+  const p = prefix.trim();
+  if (p) {
+    const f = from.trim();
+    if (!(f.startsWith(p) && /^\d+$/.test(f.slice(p.length)))) {
+      for (let n = 1; n <= 1000; n++) if (!taken.has(`${p}${n}`)) return `${p}${n}`;
+      return '';
+    }
+  }
   const m = /^(.*?)(\d+)$/.exec(from.trim());
   if (!m) return '';
   const width = m[2].length;

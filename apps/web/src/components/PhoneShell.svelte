@@ -14,6 +14,10 @@
   import PhoneSettings from './PhoneSettings.svelte';
   import SurveyPanel from '../panels/SurveyPanel.svelte';
   import UserMenu from './UserMenu.svelte';
+  import RecordingBar from './RecordingBar.svelte';
+  import VoiceNoteSheet from './VoiceNoteSheet.svelte';
+  import { recorder, rerecordSheet } from '../lib/recorder.svelte';
+  import { voice } from '../lib/voice.svelte';
   import { cave, unsaved } from '../lib/cave.svelte';
   import { shelf } from '../lib/shelf.svelte';
   import { survey } from '../lib/survey.svelte';
@@ -111,6 +115,9 @@
     <div class="me"><UserMenu /></div>
   </div>
 
+  <!-- a voice note being recorded: shown on every screen, so surveying and sketching carry on (Note button) -->
+  {#if recorder.on}<RecordingBar />{/if}
+
   <main class="panes">
     {#if tab === 'caves'}
       <section class="pane caves" aria-label="Caves">
@@ -127,6 +134,10 @@
     {#if made.notebook}<section class="pane" aria-label="Notebook" hidden={tab !== 'notebook'}><PhoneNotebook /></section>{/if}
     {#if made.settings}<section class="pane" aria-label="Settings" hidden={tab !== 'settings'}><PhoneSettings /></section>{/if}
   </main>
+  <!-- the sheet after a voice note: on every screen, since the note may have been started on another -->
+  {#if voice.sheet}
+    <VoiceNoteSheet id={voice.sheet.id} scope={voice.sheet.scope} onrerecord={() => void rerecordSheet()} onclose={() => (voice.sheet = null)} />
+  {/if}
 </div>
 
 <style>

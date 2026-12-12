@@ -59,5 +59,11 @@
 	<string>CaveCAD uses your location to place the cave entrance on the map and find the likely entrance nearby.</string>
 	<key>AppIdentifierPrefix</key>
 	<string>$(AppIdentifierPrefix)</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>CaveCAD records sound with a station clip you take, and voice notes at the station you stand at when you press Note.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>CaveCAD notes which way the camera points while you take a station photo or clip.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>CaveCAD turns your voice notes into text on this device. The recording never leaves it.</string>
 </dict>
 </plist>

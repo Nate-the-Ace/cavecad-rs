@@ -34,6 +34,10 @@ const io = {
   setLineText: (id: string, t: string) => (calls.push(`lineText ${id}=${t}`), 'ok'),
   setLineNote: (id: string, t: string) => (calls.push(`lineNote ${id}=${t}`), 'ok'),
   setScanNote: (p: string, t: string) => (calls.push(`scanNote ${p}=${t}`), 'ok'),
+  setPhotoCaption: (id: string, t: string) => (calls.push(`photoCaption ${id}=${t}`), 'ok'),
+  setNoteTitle: (id: string, t: string) => (calls.push(`noteTitle ${id}=${t}`), 'ok'),
+  setCaverNote: (id: string, t: string) => (calls.push(`caverNote ${id}=${t}`), 'ok'),
+  setMeasureLabel: (id: string, t: string) => (calls.push(`measure ${id}=${t}`), 'ok'),
   scanNote: (p: string) => (p === 'a/p1.png' ? 'smudged' : ''),
 };
 type N = Subject<NoteData>;
@@ -60,6 +64,106 @@ ok(
   calls.join('|') === 'stationNote sh9=new|teamNote s6=new|lineNote w8=new|lineText l3=new|stationNote h2=new|scanNote a/p2.png=new',
   `one change writes to every object through its own door (got ${calls.join('|')})`,
 );
+
+// A photo: its Note is its caption (lib/note-prop.ts), and its Station moves it (lib/photo-props.ts)
+const photoN = (id: string, caption = ''): N => ({ type: 'photo', id, data: { photo: { caption } } });
+ok(real.read(photoN('p1', 'the squeeze')) === 'the squeeze', 'a photo reads its caption as its Note');
+calls.length = 0;
+writeAll([photoN('p2', 'old'), photoN('p3', 'new')], real, 'new');
+ok(calls.join('|') === 'photoCaption p2=new', `a caption change goes to each photo that differs (got ${calls.join('|')})`);
+ok(commonProps([photoN('p4'), station('s7', [])], [real]).map((p) => p.id).join() === 'note', 'a photo and a station share the Note');
+
+import { photoStationProp, type PhotoData } from '../src/lib/photo-props.ts';
+type P = Subject<PhotoData>;
+const moved: string[] = [];
+const stationP = photoStationProp<P>({ photoMove: (ids, st) => (moved.push(`${ids.join()}>${st}`), 'ok') }, (s) => s.data, () => [['A', 'A1'], ['B', 'A2']]);
+const ph = (id: string, at: string | null): P => ({ type: 'photo', id, data: { station: at } });
+ok(commonProps([ph('p1', 'A'), ph('p2', 'B')], [stationP]).length === 1, 'two photos share the Station setting');
+ok(sharedValue([ph('p1', 'A'), ph('p2', 'B')], stationP).various, 'photos at different stations read VARIOUS');
+ok(sharedValue([ph('p1', 'A'), ph('p3', 'A')], stationP).value === 'A', 'photos at one station show it');
+ok(stationP.read(ph('p4', null)) === '', 'a waiting photo has no station yet');
+writeAll([ph('p1', 'A'), ph('p2', 'B')], stationP, 'B');
+ok(moved.join('|') === 'p1>B', 'only the photo not already there is moved');
+ok(commonProps([ph('p1', 'A'), { type: 'station', id: 's', data: { station: null } }], [stationP]).length === 0, 'a station has no Station setting');
+
+// A voice note: its Note is its title (lib/note-prop.ts); its Station moves it and its Text is the transcript (lib/voice-props.ts)
+const voiceN = (id: string, title = ''): N => ({ type: 'voice', id, data: { voice: { title } } });
+ok(real.read(voiceN('v1', 'Lead on the right')) === 'Lead on the right', 'a voice note reads its title as its Note');
+calls.length = 0;
+writeAll([voiceN('v2', 'old'), voiceN('v3', 'new')], real, 'new');
+ok(calls.join('|') === 'noteTitle v2=new', `a title change goes to each note that differs (got ${calls.join('|')})`);
+ok(commonProps([voiceN('v4'), photoN('p9')], [real]).map((p) => p.id).join() === 'note', 'a voice note and a photo share the Note');
+
+import { caverNameProp, noteByProp, photoByProp, type CaverData, type PhotoByData } from '../src/lib/caver-props.ts';
+import { voiceStationProp, voiceTextProp, type VoiceData } from '../src/lib/voice-props.ts';
+type V = Subject<VoiceData>;
+const vcalls: string[] = [];
+const vio = {
+  noteMove: (ids: string[], st: string) => (vcalls.push(`${ids.join()}>${st}`), 'ok'),
+  setNoteText: (id: string, t: string) => (vcalls.push(`text ${id}=${t}`), 'ok'),
+};
+let transcribes = false;
+const vStation = voiceStationProp<V>(vio, (s) => s.data, () => [['A', 'A1'], ['B', 'A2']]);
+const vText = voiceTextProp<V>(vio, (s) => s.data, () => transcribes);
+const vn = (id: string, at: string | null, text = ''): V => ({ type: 'voice', id, data: { station: at, text } });
+ok(commonProps([vn('v1', 'A'), vn('v2', 'B')], [vStation]).length === 1, 'two notes share the Station setting');
+ok(sharedValue([vn('v1', 'A'), vn('v2', 'B')], vStation).various, 'notes at different stations read VARIOUS');
+writeAll([vn('v1', 'A'), vn('v2', 'B')], vStation, 'B');
+ok(vcalls.join('|') === 'v1>B', 'only the note not already there is moved');
+ok(vStation.read(vn('v3', null)) === '', 'a waiting note has no station yet');
+ok(commonProps([vn('v1', 'A'), { type: 'station', id: 's', data: { station: null, text: '' } }], [vStation]).length === 0, 'a station has no voice-note Station');
+ok(!vText.applies(vn('v1', 'A')), 'no transcript on this device and none kept: nothing about a transcript is shown');
+ok(vText.applies(vn('v1', 'A', 'bat roost on the ceiling')), 'a transcript made on another phone is shown, and can be corrected');
+transcribes = true;
+ok(vText.applies(vn('v1', 'A')), 'a device that makes transcripts offers the Text');
+vcalls.length = 0;
+writeAll([vn('v1', 'A', 'old')], vText, 'corrected');
+ok(vcalls.join('|') === 'text v1=corrected', 'the text is written through setNoteText');
+
+const measureN = (id: string, label = ''): N => ({ type: 'measure', id, data: { measure: { label } } });
+ok(real.read(measureN('m1', 'chamber')) === 'chamber', 'a measurement reads its label as its Note');
+calls.length = 0;
+writeAll([measureN('m2', 'old'), measureN('m3', 'hall')], real, 'hall');
+ok(calls.join('|') === 'measure m2=hall', `a label change goes to each measurement that differs (got ${calls.join('|')})`);
+ok(commonProps([measureN('m4'), photoN('p9')], [real]).map((p) => p.id).join() === 'note', 'a measurement and a photo share the Note');
+
+// A caver: its Note is its note (lib/note-prop.ts), and its Name renames it (lib/caver-props.ts)
+const caverN = (id: string, note = ''): N => ({ type: 'caver', id, data: { caver: { note } } });
+ok(real.read(caverN('c1', 'rigs the drop')) === 'rigs the drop', 'a caver reads its note as its Note');
+calls.length = 0;
+writeAll([caverN('c2', 'old'), caverN('c3', 'new')], real, 'new');
+ok(calls.join('|') === 'caverNote c2=new', `a note change goes to each caver that differs (got ${calls.join('|')})`);
+
+type C = Subject<CaverData>;
+const renamed: string[] = [];
+const nameP = caverNameProp<C>({ caverRename: (id, n) => (renamed.push(`${id}=${n}`), 'ok') }, (s) => s.data);
+const cv = (id: string, name: string): C => ({ type: 'caver', id, data: { name } });
+ok(commonProps([cv('c1', 'Ana'), cv('c2', 'Ben')], [nameP]).length === 1, 'two cavers share the Name');
+ok(sharedValue([cv('c1', 'Ana'), cv('c2', 'Ben')], nameP).various, 'cavers with different names read VARIOUS');
+ok(nameP.write(cv('c1', 'Ana'), '  ').startsWith('error'), 'a caver cannot be renamed to nothing');
+writeAll([cv('c1', 'Ana'), cv('c2', 'Ana Ruiz')], nameP, 'Ana Ruiz');
+ok(renamed.join('|') === 'c1=Ana Ruiz', 'only the caver whose name differs is renamed');
+ok(commonProps([cv('c1', 'Ana'), { type: 'station', id: 's', data: { name: '' } }], [nameP]).length === 0, 'a station has no caver Name');
+
+// Who took a photo (lib/caver-props.ts): a choice of the cave's cavers, bulk-editable
+type PB = Subject<PhotoByData>;
+const credited: string[] = [];
+const byP = photoByProp<PB>({ photoSetBy: (ids, c) => (credited.push(`${ids.join()}>${c}`), 'ok') }, (s) => s.data, () => [['c1', 'Ana Ruiz'], ['c2', 'Ben Ott']]);
+const pic = (id: string, by: string | null): PB => ({ type: 'photo', id, data: { by } });
+ok(sharedValue([pic('p1', 'c1'), pic('p2', 'c2')], byP).various, 'photos by different people read VARIOUS');
+ok(byP.read(pic('p3', null)) === '', 'a photo nobody is credited with reads Not known');
+writeAll([pic('p1', 'c1'), pic('p2', 'c2')], byP, 'c1');
+ok(credited.join('|') === 'p2>c1', 'a bulk change credits only the photos that differ');
+ok(byP.options!()[0][1] === 'Not known', 'Not known is a choice');
+ok(commonProps([pic('p1', 'c1'), { type: 'station', id: 's', data: { by: null } }], [byP]).length === 0, 'a station has no By');
+
+// Who recorded a voice note (lib/caver-props.ts): changeable, bulk-editable
+const noted: string[] = [];
+const nbP = noteByProp<PB>({ noteSetBy: (ids, c) => (noted.push(`${ids.join()}>${c}`), 'ok') }, (s) => s.data, () => [['c1', 'Ana Ruiz']]);
+const vnote = (id: string, by: string | null): PB => ({ type: 'voice', id, data: { by } });
+writeAll([vnote('v1', 'c1'), vnote('v2', null)], nbP, 'c1');
+ok(noted.join('|') === 'v2>c1', 'a note credit goes only to the notes that differ');
+ok(commonProps([pic('p1', 'c1')], [nbP]).length === 0, 'a photo has no voice note By');
 
 if (bad) process.exit(1);
 console.log('properties ok');

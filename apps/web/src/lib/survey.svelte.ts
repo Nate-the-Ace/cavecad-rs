@@ -95,6 +95,8 @@ export const survey = $state({
   state: EMPTY_STATE,
   instruction: '',
   standing: '',
+  /** The standing station's id once it is in the cave, or '' (then only its label is known). */
+  standingStation: '',
   auto: true,
   groupsLegs: false,
   held: [] as HeldView[],
@@ -163,6 +165,7 @@ function mirror(s: Snapshot) {
   survey.state = s.state;
   survey.instruction = s.instruction;
   survey.standing = s.standing;
+  survey.standingStation = s.standing_station ?? '';
   survey.auto = s.auto;
   survey.groupsLegs = s.groups_legs;
   survey.held = s.held;
@@ -285,6 +288,20 @@ export function apply(step: Step): boolean {
  * Sets the session up for the open trip: standing at the last station on its page (or A1 on an empty one),
  * keeping the surveyor's mode and backsight choice. Called when the trip changes, not on every edit.
  */
+/** What of the open trip the Survey session is set up from: its station prefix and start station. The Survey tab and
+ * the live strip set the session up again when this changes, however it changed (the trip sheet, a sync, undo), not on
+ * every edit (that would move the surveyor back to the page's end). Read inside a `$derived` that also reads
+ * `cave.version`. */
+export function tripSetupKey(): string {
+  if (!cave.trip) return '';
+  try {
+    const p = engine.notebookPage(cave.trip);
+    return p ? `${cave.trip}|${p.prefix}|${p.start ?? ''}|${p.start_label}` : '';
+  } catch {
+    return '';
+  }
+}
+
 export function syncToTrip() {
   // the Notebook's rule, here too: a phone shows the Capture panel without the Notebook ever having opened to choose
   if (cave.hasCave && !engine.notebookTrips().some((t) => t.id === cave.trip)) cave.trip = engine.notebookTrips()[0]?.id ?? '';

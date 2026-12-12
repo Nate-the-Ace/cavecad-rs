@@ -200,6 +200,11 @@ impl Document {
         self.entities.get(&id).filter(|e| e.is_live())
     }
 
+    /// Whether `id` was an entity once and is removed now (re-creating it brings back the fields it had then).
+    pub fn was_removed(&self, id: Id) -> bool {
+        self.entities.get(&id).is_some_and(|e| !e.is_live())
+    }
+
     /// Ids of all live entities of one kind, in id order.
     pub fn ids_of(&self, kind: Kind) -> Vec<Id> {
         self.entities

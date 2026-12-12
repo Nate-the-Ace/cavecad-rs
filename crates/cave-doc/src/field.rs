@@ -37,6 +37,30 @@ pub enum Kind {
     /// A drawing-wide setting (the drawing's scale, ...), one entity per named setting. Its id comes from its name, so two
     /// people changing the same setting write to the same entity and agree.
     Setting,
+    /// A station photo: a picture in the package's `images/` folder, tied to a station (by id, or by a typed label while
+    /// the station does not exist yet). Like a scan page it is an entry that references a file: the picture is never in
+    /// the cave file.
+    Photo,
+    /// A measurement saved on a clip with depth: where in the clip it was taken and the one or two points picked. The
+    /// distance itself is never stored: it is worked out from the clip's depth file each time (source vs derived).
+    ClipMeasure,
+    /// A voice note: a recording in the package's `audio/` folder, tied to a station (by id, or by a typed label while
+    /// the station does not exist yet). Like a photo it is an entry that references a file: the sound is never in the
+    /// cave file.
+    VoiceNote,
+    /// A person who worked on the cave. Its id comes from the name with case and spaces ignored (`cave_team::caver_id`),
+    /// so two devices that type the same name offline make one caver; a rename keeps the id.
+    Caver,
+    /// One person on one trip. Its id comes from the trip and the caver (`cave_team::member_id`), so two devices adding
+    /// the same person to the same trip agree, and people added on different devices are all kept.
+    TripMember,
+    /// One station of a cave brought into this one is the same place as a station of this one (an equate, like
+    /// Survex's `*equate`). Both stations stay; the survey joins them with a rigid zero-length leg.
+    StationTie,
+    /// The record that another cave (another cave id) was brought into this one: which cave, from which device, and
+    /// the prefix its clashing station names were given. Its id comes from that cave's id, so the record is one object
+    /// wherever the bring-in is repeated.
+    CaveFold,
 }
 
 /// The type of value a field holds.
@@ -331,6 +355,107 @@ pub enum Field {
     TextHeight,
     /// Rotation in degrees counter-clockwise.
     TextRotation,
+    /// Where the photo's picture is in the package, relative to it: `images/<photo id>.<ext>` (the extension of the file
+    /// taken).
+    PhotoPath,
+    /// The station the photo is tied to, by id. Empty while it waits for a station that does not exist yet.
+    PhotoStation,
+    /// The station label typed when the photo was taken before its station existed: the photo is matched by this label
+    /// (case and spaces ignored, first in survey order) until it is moved, which clears it.
+    PhotoStationLabel,
+    /// The caption (optional).
+    PhotoCaption,
+    /// Where the camera pointed, degrees magnetic, as the phone measured it; `None` when not measured. Shown with the
+    /// trip's declination added.
+    PhotoHeading,
+    /// Degrees above (+) or below (-) level the camera pointed; `None` when not measured.
+    PhotoTilt,
+    /// When it was taken (ISO 8601, from the phone or the file). Display only: never orders anything.
+    PhotoTakenAt,
+    /// SHA-256 (lowercase hex) of the picture when it was added: what tells the right file from a changed one.
+    PhotoSha,
+    /// The picture's size in bytes when it was added.
+    PhotoSize,
+    /// The trip the photo was taken on (the survey session's trip on the phone; on the desktop the trip that reached its
+    /// station). What the trip's team says about the photo (who took it) hangs on this.
+    PhotoTrip,
+    /// A clip's length in seconds: set, the photo is a video clip (its picture is `.mp4` or `.mov`); `None` for a still.
+    PhotoSeconds,
+    /// The clip (a `Photo` with depth) the measurement is on.
+    MeasurePhoto,
+    /// Seconds into the clip where it was measured.
+    MeasureAt,
+    /// The first point picked, in clip pixels from the top left (x right, y down).
+    MeasureA,
+    /// The second point picked, in clip pixels; `None` for a distance from the camera.
+    MeasureB,
+    /// The person's words for it ("chamber"), shown before the value.
+    MeasureLabel,
+    /// A person chose the photo's station (moved it): card placement keeps it, as a LiDAR shot keeps `LidarStation`.
+    PhotoStationChosen,
+    /// Where the voice note's recording is in the package: `audio/<note id>.<ext>` (the recording's own type: `m4a` on
+    /// an iPhone, `webm` on Android, the file's type when added on the desktop).
+    NotePath,
+    /// The station the voice note is tied to, by id. Empty while it waits for a station that does not exist yet.
+    NoteStation,
+    /// The station label typed when the note was recorded before its station existed: matched by this label (case and
+    /// spaces ignored, first in survey order) until the note is moved, which clears it.
+    NoteStationLabel,
+    /// The trip the note was recorded on (the survey session's trip on the phone; on the desktop the trip that reached
+    /// its station). Who recorded it hangs on this.
+    NoteTrip,
+    /// The note's title (optional).
+    NoteTitle,
+    /// What was said, as text: the transcript the phone made on the device itself, where it can; editable. Empty when none.
+    NoteText,
+    /// How long the recording is, in seconds; `None` when not known.
+    NoteSeconds,
+    /// When it was recorded (ISO 8601). Display only: never orders anything.
+    NoteRecordedAt,
+    /// SHA-256 (lowercase hex) of the recording when it was added: what tells the right file from a changed one.
+    NoteSha,
+    /// The recording's size in bytes when it was added.
+    NoteSize,
+    /// The caver's name as typed. Display only: the id came from the name when the caver was first made, and a rename
+    /// keeps it.
+    CaverName,
+    /// A note about the caver (optional).
+    CaverNote,
+    /// The caver this one was merged into (Merge in the Cavers view). A merged caver is not removed: it stays as this
+    /// record, so a trip place another device gave it before the sync is shown under the caver it was merged into
+    /// (`cave_team::resolve`). None for a caver that was never merged.
+    CaverMergedInto,
+    /// The trip the member was on.
+    MemberTrip,
+    /// The caver the member is.
+    MemberCaver,
+    /// What they did on the trip (`instruments`, `book`, `sketch`, `point`, `photographer`, or free text); empty when
+    /// not said.
+    MemberRole,
+    /// The trip's station prefix: the next-station suggestion counts `<prefix>1`, `<prefix>2`, ... so teams surveying
+    /// offline from one tie-in station never hand out the same names. Empty for none.
+    TripPrefix,
+    /// The station the trip starts from (its tie-in), by id; none when not set. An empty page starts there.
+    TripStartStation,
+    /// Who took the photo: the caver, set at capture from the photo's trip (its member tagged `photographer`,
+    /// `cave_team::capture_photographer`), on the after-shot sheet, or in the property registry. None when not known.
+    PhotoBy,
+    /// Who recorded the voice note: the caver using the phone when it was recorded (changeable). None when not known.
+    NoteBy,
+    /// The brought-in cave's station this tie joins.
+    TieStation,
+    /// This cave's station it is the same place as.
+    TieTo,
+    /// The bring-in this tie was made by.
+    TieFold,
+    /// The id of the cave that was brought in (as its file records it).
+    FoldCaveId,
+    /// Its name when it was brought in.
+    FoldCaveName,
+    /// The device its sync file came from ("Ana's iPhone").
+    FoldFromDevice,
+    /// The prefix its clashing station names were given; empty when both names were kept.
+    FoldPrefix,
 }
 
 impl Field {
@@ -431,6 +556,31 @@ impl Field {
             TextAt => (K::Text, V::Point),
             TextHeight => (K::Text, V::Number),
             TextRotation => (K::Text, V::Number),
+            PhotoPath | PhotoStationLabel | PhotoCaption | PhotoTakenAt | PhotoSha => {
+                (K::Photo, V::Text)
+            }
+            PhotoStation | PhotoTrip => (K::Photo, V::Ref),
+            PhotoHeading | PhotoTilt | PhotoSize | PhotoSeconds => (K::Photo, V::Number),
+            MeasurePhoto => (K::ClipMeasure, V::Ref),
+            MeasureAt => (K::ClipMeasure, V::Number),
+            MeasureA | MeasureB => (K::ClipMeasure, V::Point),
+            MeasureLabel => (K::ClipMeasure, V::Text),
+            PhotoStationChosen => (K::Photo, V::Flag),
+            NotePath | NoteStationLabel | NoteTitle | NoteText | NoteRecordedAt | NoteSha => {
+                (K::VoiceNote, V::Text)
+            }
+            NoteStation | NoteTrip => (K::VoiceNote, V::Ref),
+            NoteSeconds | NoteSize => (K::VoiceNote, V::Number),
+            CaverName | CaverNote => (K::Caver, V::Text),
+            CaverMergedInto => (K::Caver, V::Ref),
+            MemberTrip | MemberCaver => (K::TripMember, V::Ref),
+            MemberRole => (K::TripMember, V::Text),
+            TripPrefix => (K::Trip, V::Text),
+            TripStartStation => (K::Trip, V::Ref),
+            PhotoBy => (K::Photo, V::Ref),
+            NoteBy => (K::VoiceNote, V::Ref),
+            TieStation | TieTo | TieFold => (K::StationTie, V::Ref),
+            FoldCaveId | FoldCaveName | FoldFromDevice | FoldPrefix => (K::CaveFold, V::Text),
         }
     }
 
