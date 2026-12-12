@@ -121,7 +121,7 @@
     {
       "id": 13,
       "subject": "Task 14: The Note button, the red bar and the after-note...",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         12
       ],

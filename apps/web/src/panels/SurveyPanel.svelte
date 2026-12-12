@@ -20,6 +20,7 @@
   import { Bluetooth, Ellipsis, Undo2, Unplug } from '@lucide/svelte';
   import PhoneSurveyMore from '../components/PhoneSurveyMore.svelte';
   import CameraButton from '../components/CameraButton.svelte';
+  import NoteButton from '../components/NoteButton.svelte';
   import { phone, showSettings } from '../lib/phone.svelte';
   import { linkLabel, problemLines, shotEnabled, shotLabel, shotPress, sweepName } from '../lib/phone-survey';
   import LengthField from '../components/LengthField.svelte';
@@ -288,6 +289,7 @@
         <button onclick={live.nextStation} disabled={survey.state.mode === 'splay'}>Next station <ChevronRight size={18} /></button>
       {/if}
       <CameraButton scope="notebook" strip />
+      <NoteButton scope="notebook" strip />
     </div>
   </footer>
 </div>

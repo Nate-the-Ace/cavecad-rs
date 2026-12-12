@@ -1,0 +1,81 @@
+<script lang="ts">
+  // The phone's Note button (Survey action strip, beside Photo; Sketch bar). Tap to start and tap again to stop, or,
+  // with Settings > Survey > Hold to talk, record while it is held. It records at the station stood at
+  // (`survey.standing`) on the session's trip, saved as one undo step in `scope`. While recording it is a red Stop, and
+  // the red bar (RecordingBar.svelte, shown by the phone shell) shows the station, the level and the time; surveying
+  // keeps working. When it stops the note is saved and its sheet opens (VoiceNoteSheet.svelte, shown by the phone shell).
+  import { Mic, Square } from '@lucide/svelte';
+  import type { Scope } from '../lib/engine';
+  import { survey } from '../lib/survey.svelte';
+  import { cave } from '../lib/cave.svelte';
+  import { phonePrefs } from '../lib/phone-prefs.svelte';
+  import { canRecord, cancelNote, recorder, startNote, stopNote } from '../lib/recorder.svelte';
+  import { MIN_HOLD_MS, pressAction } from '../lib/voice-files';
+
+  let { scope, strip = false }: { scope: Scope; strip?: boolean } = $props();
+  const able = canRecord();
+  let downAt = 0;
+  let held = false;
+  let hint = $state('');
+  let hintTimer: ReturnType<typeof setTimeout> | undefined;
+  const say = (m: string) => {
+    hint = m;
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => (hint = ''), 5000);
+  };
+  $effect(() => () => clearTimeout(hintTimer));
+
+  async function act(phase: 'down' | 'up' | 'click') {
+    const hold = phonePrefs.holdToTalk;
+    if (phase === 'down') held = true;
+    if (phase === 'up') held = false;
+    const what = pressAction(hold, phase, recorder.on);
+    if (what === 'start') {
+      downAt = Date.now();
+      const no = await startNote({ label: survey.standing, trip: cave.trip, scope, rerecord: '' });
+      if (no) say(no);
+      else if (hold && !held) {
+        cancelNote(); // let go while the phone asked for the microphone
+        say('Hold the button while you talk.');
+      }
+    } else if (what === 'stop') {
+      if (hold && Date.now() - downAt < MIN_HOLD_MS) {
+        cancelNote();
+        say('Hold the button while you talk.');
+      } else stopNote();
+    }
+  }
+</script>
+
+<span class="note" class:strip>
+  <button
+    class:rec={recorder.on}
+    aria-pressed={recorder.on}
+    aria-label={recorder.on ? 'Stop recording' : `Record a voice note at ${survey.standing || 'the station'}`}
+    title={!able ? 'This browser cannot record voice notes' : phonePrefs.holdToTalk ? 'Hold while you talk' : recorder.on ? 'Stop recording' : 'Record a voice note at the station you stand at'}
+    disabled={!able || (!recorder.on && !survey.standing)}
+    onclick={() => void act('click')}
+    onpointerdown={(e) => {
+      if (!phonePrefs.holdToTalk) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      void act('down');
+    }}
+    onpointerup={() => void act('up')}
+    onpointercancel={() => void act('up')}
+    oncontextmenu={(e) => e.preventDefault()}
+  >
+    {#if recorder.on}<Square size={16} />{#if strip}<span>Stop</span>{/if}{:else}<Mic size={18} />{#if strip}<span>Note</span>{/if}{/if}
+  </button>
+  {#if hint || (recorder.message && !recorder.on)}<span class="msg" role="status">{hint || recorder.message}</span>{/if}
+</span>
+
+<style>
+  .note { position: relative; display: inline-flex; flex: none; }
+  .note.strip { flex: 1 1 0; min-width: 0; }
+  .note button { min-width: var(--p-hit, 40px); min-height: var(--p-hit, 40px); display: inline-flex; align-items: center; justify-content: center; gap: 6px; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: pointer; }
+  .note:not(.strip) button { padding: 0; border: 0; border-radius: var(--p-radius, 6px); background: none; color: var(--text); }
+  .note.strip button { flex: 1; }
+  .note button.rec { background: #d92d20; border-color: #d92d20; color: #fff; font-weight: 600; }
+  .note button:disabled { opacity: 0.35; }
+  .msg { position: absolute; bottom: 100%; right: 0; z-index: 5; width: max-content; max-width: 260px; padding: 4px 8px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); font-size: 12px; }
+</style>

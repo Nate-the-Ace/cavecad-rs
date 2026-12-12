@@ -16,6 +16,7 @@
   import LiveStrip from './LiveStrip.svelte';
   import PanelUndo from './PanelUndo.svelte';
   import CameraButton from './CameraButton.svelte';
+  import NoteButton from './NoteButton.svelte';
   import MapPanel from '../panels/MapPanel.svelte';
   import ProfilePanel from '../panels/ProfilePanel.svelte';
   import SectionPanel from '../panels/SectionPanel.svelte';
@@ -44,7 +45,7 @@
         <button role="tab" aria-selected={current.id === v.id} class:on={current.id === v.id} onclick={() => showPhoneTab(v.id)}>{v.title}</button>
       {/each}
     </div>
-    <div class="tools"><CameraButton scope={current.id} /></div>
+    <div class="tools"><CameraButton scope={current.id} /><NoteButton scope={current.id} /></div>
     {#key current.id}<div class="undo"><PanelUndo scope={current.id} label={current.label} /></div>{/key}
   </div>
   <PhoneToolStrip onSymbols={() => (picker = true)} />
