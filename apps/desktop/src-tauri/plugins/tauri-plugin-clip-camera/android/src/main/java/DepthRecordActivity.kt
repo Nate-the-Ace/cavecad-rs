@@ -11,7 +11,8 @@
 // the depth header says the same turn (`video_rotation`). ARCore's camera image is 4:3 while the clip is 16:9: the
 // clip is the centre of the same picture, which is how crates/cave-depth maps clip pixels onto depth pixels (checked
 // by hand in the cave test, Task 13). The clip's start on the samples' clock (elapsedRealtime) is taken just after
-// MediaRecorder.start() returns, so the track may lead the clip by a frame or so.
+// MediaRecorder.start() returns, so the track may lead the clip by a frame or so. Depth frames and card times count
+// from the first ARCore frame after the recorder starts, on ARCore's own camera clock (not always elapsedRealtime).
 package app.cavecad.clipcamera
 
 import android.Manifest
@@ -80,7 +81,10 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
     private var program = 0
     private var ready = false
     @Volatile private var recording = false
-    private var startAt = Double.NaN
+    private var startAt = Double.NaN // the clip's start on the samples' clock (elapsedRealtime): `ended` only
+    /** Time zero for depth frames and card times: the first ARCore frame after the recorder starts. ARCore's camera
+     *  clock need not be elapsedRealtime, so the two clocks are never mixed. */
+    @Volatile private var arZero = Double.NaN
     private var lastDepth = -1.0
     private val frames = ArrayList<Triple<Double, FloatArray, ByteArray>>() // t, pose (3x4 row-major), deflated mm
     private var depthW = 0
@@ -116,18 +120,40 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
         overlay = CardFinder.Overlay(this)
         root.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         setContentView(root)
+        // Back while recording stops and keeps the clip, as Stop does; before recording it cancels
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (recording) stop() else { setResult(RESULT_CANCELED); finish() }
+            }
+        })
         intent.getStringExtra("current")?.let { labels[CardFinder.CURRENT] = it }
         intent.getStringExtra("forward")?.let { labels[CardFinder.FORWARD] = it }
         intent.getStringExtra("rear")?.let { labels[CardFinder.REAR] = it }
-        if (ArCoreApk.getInstance().checkAvailability(this) != ArCoreApk.Availability.SUPPORTED_INSTALLED) return giveUp("no ARCore")
+        checkArCore(0)
+    }
+
+    /** ARCore may still be checking (UNKNOWN_CHECKING) on the first ask: look again every 200 ms for up to 2 s
+     *  before falling back to the plain recorder. */
+    private fun checkArCore(tries: Int) {
+        if (isFinishing || isDestroyed) return
+        when (val a = ArCoreApk.getInstance().checkAvailability(this)) {
+            ArCoreApk.Availability.SUPPORTED_INSTALLED -> askAndOpen()
+            else -> if (a.isTransient && tries < 10) button.postDelayed({ checkArCore(tries + 1) }, 200) else giveUp("no ARCore")
+        }
+    }
+
+    private fun askAndOpen() {
         val need = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-        if (need.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) open()
+        if (need.all { granted(it) }) open()
         else ActivityCompat.requestPermissions(this, need, 1)
     }
 
+    private fun granted(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
+
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
-        if (results.isNotEmpty() && results.all { it == PackageManager.PERMISSION_GRANTED }) open()
+        // the camera is needed; without the microphone the clip records silently (as ClipRecordActivity does)
+        if (granted(Manifest.permission.CAMERA)) open()
         else { setResult(RESULT_CANCELED); finish() }
     }
 
@@ -137,6 +163,7 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
             if (!s.isDepthModeSupported(Config.DepthMode.AUTOMATIC)) { s.close(); return giveUp("no ARCore depth") }
             s.configure(s.config.apply { depthMode = Config.DepthMode.AUTOMATIC; focusMode = Config.FocusMode.AUTO })
             session = s
+            showGeometry()
             shared = s.sharedCamera
             cameraId = s.cameraConfig.cameraId
             file = File(cacheDir, "cavecad-clip-${System.currentTimeMillis()}.mp4")
@@ -151,9 +178,10 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
             }
             rotation = (sensor - held + 360) % 360 // the back camera's turn for showing
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED // the hint stays right while it records
+            val sound = granted(Manifest.permission.RECORD_AUDIO)
             @Suppress("DEPRECATION")
             val r = (if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else MediaRecorder()).apply {
-                setAudioSource(MediaRecorder.AudioSource.MIC)
+                if (sound) setAudioSource(MediaRecorder.AudioSource.MIC)
                 setVideoSource(MediaRecorder.VideoSource.SURFACE)
                 setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                 setOutputFile(file.absolutePath)
@@ -161,7 +189,7 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
                 setVideoFrameRate(30)
                 setVideoSize(1280, 720)
                 setVideoEncoder(MediaRecorder.VideoEncoder.H264)
-                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                if (sound) setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                 setMaxDuration(30_000)
                 setMaxFileSize(100L * 1024 * 1024)
                 setOrientationHint(rotation)
@@ -209,6 +237,7 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
         frames.clear()
         lastDepth = -1.0
         sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        arZero = Double.NaN
         r.start()
         startAt = now()
         recording = true
@@ -229,14 +258,19 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
         ready = false
         sensors.unregisterListener(this)
         try { recorder?.stop() } catch (_: RuntimeException) { /* too short: nothing written */ }
+        // GLSurfaceView.onPause returns once the GL thread has left onDrawFrame, so session.update() is never running
+        // while the session pauses (and lens, depth size and frames are no longer being written)
+        gl.onPause()
+        session?.pause()
         capture?.close()
         device?.close()
-        session?.pause()
-        val seconds = android.media.MediaMetadataRetriever().run {
-            setDataSource(file.absolutePath)
-            val ms = extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toDoubleOrNull()
-            release()
-            (ms ?: 0.0) / 1000.0
+        val seconds = clipSeconds(file)
+        if (seconds == null) {
+            // stopped within about a second: MediaRecorder wrote no playable file, so there is no clip to give
+            file.delete()
+            setResult(RESULT_CANCELED)
+            finish()
+            return
         }
         val depth = writeDepth()
         setResult(
@@ -267,8 +301,20 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
 
     override fun onSurfaceChanged(unused: GL10?, w: Int, h: Int) {
         GLES20.glViewport(0, 0, w, h)
+        viewW = w
+        viewH = h
+        showGeometry()
+    }
+
+    @Volatile private var viewW = 0
+    @Volatile private var viewH = 0
+
+    /** Tells ARCore the view's size and turn; also called when the session opens after the permission prompt, when
+     *  the surface may already have been sized with no session to tell. */
+    private fun showGeometry() {
+        if (viewW == 0 || viewH == 0) return
         @Suppress("DEPRECATION")
-        session?.setDisplayGeometry(windowManager.defaultDisplay.rotation, w, h)
+        session?.setDisplayGeometry(windowManager.defaultDisplay.rotation, viewW, viewH)
     }
 
     private val quad: FloatBuffer = floats(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
@@ -289,10 +335,11 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
         GLES20.glEnableVertexAttribArray(p)
         GLES20.glEnableVertexAttribArray(uv)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        if (recording && arZero.isNaN()) arZero = frame.timestamp / 1e9
         findCards(frame)
         if (!recording) return
-        val t = frame.timestamp / 1e9 - startAt
-        if (t < 0 || t - lastDepth < 0.1) return
+        val t = frame.timestamp / 1e9 - arZero // never negative: time zero is this clock's first frame
+        if (t - lastDepth < 0.1) return
         try {
             frame.acquireDepthImage16Bits().use { img ->
                 val plane = img.planes[0]
@@ -331,7 +378,7 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
         val now = frame.timestamp / 1e9
         if (now - lastCards < 0.2) return
         lastCards = now
-        val t = if (recording) now - startAt else -1.0
+        val t = if (recording && !arZero.isNaN()) now - arZero else -1.0
         try {
             frame.acquireCameraImage().use { img ->
                 val y = img.planes[0]
@@ -341,7 +388,7 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
                 for (r in 0 until h) { y.buffer.position(r * y.rowStride); y.buffer.get(grey, r * w, w) }
                 val k = frame.camera.imageIntrinsics
                 val found = CardFinder.find(grey, w, h, k.focalLength, k.principalPoint, frame.camera.pose)
-                if (recording) synchronized(cards) { found.forEach { cards.add(it, t) } }
+                if (recording && t >= 0) synchronized(cards) { found.forEach { cards.add(it, t) } }
                 // corners on the screen now: the frame is only good until the next update
                 val shown = found.map { s -> FloatArray(8).also { frame.transformCoordinates2d(Coordinates2d.IMAGE_PIXELS, s.corners, Coordinates2d.VIEW, it) } }
                 val accepted = synchronized(cards) { cards.accepted.keys.toSet() }
@@ -369,6 +416,21 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
         val depth = File(cacheDir, file.name.replace(".mp4", ".depth"))
         depth.writeBytes(out.toByteArray())
         return depth
+    }
+
+    /** The clip's length in seconds, or null when the file is missing, empty or unreadable. */
+    private fun clipSeconds(f: File): Double? {
+        if (!f.exists() || f.length() == 0L) return null
+        val meta = android.media.MediaMetadataRetriever()
+        return try {
+            meta.setDataSource(f.absolutePath)
+            meta.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toDoubleOrNull()
+                ?.let { it / 1000.0 }?.takeIf { it > 0 && it.isFinite() }
+        } catch (_: RuntimeException) {
+            null
+        } finally {
+            try { meta.release() } catch (_: Exception) {}
+        }
     }
 
     private fun deflate(raw: ByteArray): ByteArray {

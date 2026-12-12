@@ -34,6 +34,7 @@ final class DepthRecorder: UIViewController, ARSessionDelegate {
     private let hint = UILabel()
     private let timer = UILabel()
     private let button = UIButton(type: .system)
+    private let cancel = UIButton(type: .system)
     private let detector = CardDetector()
     private var tracker = CardTracker()
     private var goodTimes: [StationCard: [Double]] = [:]
@@ -86,7 +87,6 @@ final class DepthRecorder: UIViewController, ARSessionDelegate {
         button.addTarget(self, action: #selector(toggle), for: .touchUpInside)
         button.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(button)
-        let cancel = UIButton(type: .system)
         cancel.setTitle("Cancel", for: .normal)
         cancel.addTarget(self, action: #selector(cancelled), for: .touchUpInside)
         cancel.translatesAutoresizingMaskIntoConstraints = false
@@ -107,12 +107,26 @@ final class DepthRecorder: UIViewController, ARSessionDelegate {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        // no microphone permission: a silent clip rather than none (as ClipRecorder does); not yet asked: ask first
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized: run(withSound: true)
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .audio) { ok in DispatchQueue.main.async { self.run(withSound: ok) } }
+        default: run(withSound: false)
+        }
+    }
+
+    private func run(withSound sound: Bool) {
         let c = ARWorldTrackingConfiguration()
         c.frameSemantics = [.sceneDepth]
         c.worldAlignment = .gravityAndHeading // x east, y up, z south: the clip is north-aligned
-        c.providesAudioData = true
+        c.providesAudioData = sound
+        withSound = sound
         arView.session.run(c)
     }
+
+    /// The clip records sound only when the microphone may be used.
+    private var withSound = false
 
     func session(_ session: ARSession, didFailWithError error: Error) {
         recording = false
@@ -154,10 +168,13 @@ final class DepthRecorder: UIViewController, ARSessionDelegate {
         let t = turn()
         v.transform = t.transform
         rotation = t.degrees
-        let a = AVAssetWriterInput(mediaType: .audio, outputSettings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVNumberOfChannelsKey: 1, AVSampleRateKey: 44100])
-        a.expectsMediaDataInRealTime = true
         if w.canAdd(v) { w.add(v) }
-        if w.canAdd(a) { w.add(a) }
+        var a: AVAssetWriterInput?
+        if withSound {
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVNumberOfChannelsKey: 1, AVSampleRateKey: 44100])
+            input.expectsMediaDataInRealTime = true
+            if w.canAdd(input) { w.add(input); a = input }
+        }
         adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: v, sourcePixelBufferAttributes: nil)
         w.startWriting()
         writer = w
@@ -191,8 +208,25 @@ final class DepthRecorder: UIViewController, ARSessionDelegate {
         }
     }
 
+    /// Everything the `.depth` file and the result need, copied on the main thread when recording stops, so the
+    /// writer's completion (on its own queue) never reads what the main thread is still changing.
+    private struct Taken {
+        let clipURL: URL
+        let start: Double
+        let frames: [(Double, [Float], Data)]
+        let lens: [String: Double]?
+        let depthSize: (w: Int, h: Int)
+        let startCamera: [Double]
+        let cards: [[String: Any]]
+        let cardTimes: [[Any]]
+        let samples: [[Any]]
+        let rotation: Int
+    }
+
     private func stop() {
         guard recording, let w = writer else { return }
+        button.isEnabled = false // at once: a second tap must not stop twice
+        cancel.isEnabled = false
         guard let start else {
             cancelled()  // stopped before ARKit gave a single frame: nothing was recorded
             return
@@ -202,13 +236,27 @@ final class DepthRecorder: UIViewController, ARSessionDelegate {
         motion.stopDeviceMotionUpdates()
         adaptor?.assetWriterInput.markAsFinished()
         audioIn?.markAsFinished()
+        let taken = Taken(
+            clipURL: clipURL, start: start, frames: frames, lens: lens, depthSize: depthSize, startCamera: startCamera,
+            // accepted cards only (steady for about 0.5 s while recording), as Android's CardFinder writes them
+            cards: tracker.records.filter { r in acceptedAt.keys.contains { $0.rawValue == r.id } }.map(\.json), cardTimes: acceptedAt.map { [$0.key.rawValue, $0.value] },
+            samples: samples, rotation: rotation)
         w.finishWriting {
-            let seconds = CMTimeGetSeconds(AVURLAsset(url: self.clipURL).duration)
-            let depthURL = self.writeDepth()
+            let seconds = CMTimeGetSeconds(AVURLAsset(url: taken.clipURL).duration)
+            guard w.status == .completed, seconds.isFinite, seconds > 0 else {
+                // the file stays where it is (it may hold something worth rescuing); the page is told why
+                let why = w.error?.localizedDescription ?? (seconds.isFinite ? "the clip is empty" : "the clip has no length")
+                DispatchQueue.main.async {
+                    self.arView.session.pause()
+                    self.dismiss(animated: true) { self.onFail?("The clip could not be saved: \(why)") }
+                }
+                return
+            }
+            let depthURL = Self.writeDepth(taken)
             let result: [String: Any] = [
-                "path": self.clipURL.path, "seconds": seconds, "samples": self.samples,
-                "ended": start + seconds,
-                "hfov": self.lens.map { 2 * atan(Double(self.depthSize.w) / (2 * $0["fx"]!)) * 180 / .pi } ?? NSNull(),
+                "path": taken.clipURL.path, "seconds": seconds, "samples": taken.samples,
+                "ended": taken.start + seconds,
+                "hfov": Self.hfov(taken) ?? NSNull(),
                 "depth_path": depthURL?.path ?? NSNull(),
             ]
             DispatchQueue.main.async {
@@ -338,17 +386,24 @@ final class DepthRecorder: UIViewController, ARSessionDelegate {
         return try? (raw as NSData).compressed(using: .zlib) as Data // Apple's zlib is raw DEFLATE
     }
 
+    /// The clip's horizontal field of view as shown, degrees: the sensor's long side when held landscape, its narrow
+    /// side (height, fy) when the clip is shown upright (turned 90 or 270).
+    private static func hfov(_ k: Taken) -> Double? {
+        guard let lens = k.lens, let fx = lens["fx"], let fy = lens["fy"] else { return nil }
+        let upright = k.rotation == 90 || k.rotation == 270
+        let (side, f) = upright ? (Double(k.depthSize.h), fy) : (Double(k.depthSize.w), fx)
+        return 2 * atan(side / (2 * f)) * 180 / .pi
+    }
+
     /// Writes the `.depth` file beside the clip (crates/cave-depth format 1, posed); nil when no depth was recorded.
-    private func writeDepth() -> URL? {
-        guard !frames.isEmpty, let lens, let clip = try? Data(contentsOf: clipURL) else { return nil }
+    private static func writeDepth(_ k: Taken) -> URL? {
+        guard !k.frames.isEmpty, let lens = k.lens, let clip = try? Data(contentsOf: k.clipURL) else { return nil }
         let sha = SHA256.hash(data: clip).map { String(format: "%02x", $0) }.joined()
-        let cards = tracker.records.map(\.json)
-        let times: [[Any]] = acceptedAt.map { [$0.key.rawValue, $0.value] }
         let header: [String: Any] = [
-            "version": 1, "source": "lidar", "width": depthSize.w, "height": depthSize.h,
+            "version": 1, "source": "lidar", "width": k.depthSize.w, "height": k.depthSize.h,
             "video_width": 960, "video_height": 720, "lens": lens, "clip_sha": sha,
-            "north_aligned": true, "start_camera": startCamera, "cards": cards, "card_times": times, "posed": true,
-            "video_rotation": rotation,
+            "north_aligned": true, "start_camera": k.startCamera, "cards": k.cards, "card_times": k.cardTimes, "posed": true,
+            "video_rotation": k.rotation,
         ]
         guard let json = try? JSONSerialization.data(withJSONObject: header) else { return nil }
         var out = Data("CCDEPTH1".utf8)
@@ -357,14 +412,14 @@ final class DepthRecorder: UIViewController, ARSessionDelegate {
         func f32(_ v: Float) { var x = v.bitPattern.littleEndian; out.append(Data(bytes: &x, count: 4)) }
         u32(json.count)
         out.append(json)
-        u32(frames.count)
-        for (t, pose, z) in frames {
+        u32(k.frames.count)
+        for (t, pose, z) in k.frames {
             f64(t)
             pose.forEach(f32)
             u32(z.count)
             out.append(z)
         }
-        let url = clipURL.deletingPathExtension().appendingPathExtension("depth")
+        let url = k.clipURL.deletingPathExtension().appendingPathExtension("depth")
         return (try? out.write(to: url)) != nil ? url : nil
     }
 }

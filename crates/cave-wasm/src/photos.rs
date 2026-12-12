@@ -670,6 +670,27 @@ mod tests {
         assert!(list().is_empty());
         assert!(crate::undo("photos"));
         assert_eq!(list()[0]["label"], "hall");
+        // a retake drops the old picture's measurements in the same edit; one undo brings both back
+        let first = serde_json::from_str::<Vec<Value>>(&photo_list()).unwrap()[0]["path"].clone();
+        assert!(
+            !photo_retake(
+                &pid,
+                &json!({"ext": "mov", "sha": "cd".repeat(32), "size": 9, "seconds": 20.0})
+                    .to_string(),
+                "photos"
+            )
+            .starts_with("error")
+        );
+        assert!(list().is_empty(), "the picks were on the old picture");
+        assert!(crate::undo("photos"));
+        assert_eq!(
+            (
+                list()[0]["label"].clone(),
+                serde_json::from_str::<Vec<Value>>(&photo_list()).unwrap()[0]["path"].clone()
+            ),
+            (json!("hall"), first),
+            "the old picture and its measurements come back together"
+        );
         assert!(
             measure_add(
                 &json!({"photo": pid, "at": 99.0, "a": [1.0, 1.0]}).to_string(),

@@ -112,6 +112,7 @@ export async function refreshPhotos(): Promise<void> {
     if (id in photos.depth) engine.depthDrop(id);
     delete photos.depth[id];
     delete photos.place[id];
+    placedAt.delete(id);
     delete cachedFor[id];
   }
   const settled = (id: string) => photos.status[id] === 'ok' || photos.status[id] === 'changed';
@@ -139,19 +140,49 @@ export async function refreshPhotos(): Promise<void> {
       const info = d ? engine.depthLoad(p.id, new Uint8Array(await d.arrayBuffer()), p.sha) : null;
       photos.depth[p.id] = info && typeof info !== 'string' ? info : null;
       if (photos.depth[p.id]) {
-        const place = engine.clipPlace(p.id);
-        photos.place[p.id] = place;
-        if (place?.by_cards) {
-          // placed by cards: the direction comes from the tracked pose (true heading); stored as a track whose headings
-          // are taken back to magnetic with this photo's declination, so every view adds it again the same way
-          const pose = engine.clipPoseTrack(p.id).map(([t, h, tilt]) => [t, h === null ? null : h - (p.declination ?? 0), tilt] as [number, number | null, number | null]);
-          photos.tracks[p.id] = makeTrack(p.sha, pose);
-        }
+        placeClip(p);
         photos.list = engine.photoList(); // a card-placed clip is listed at the CURRENT card's station
         changed();
       }
     }
   }
+  // the placement is derived from the survey as it is now: a survey edit or a chosen station moves it (once per clip
+  // and cave version, so redraws cost nothing)
+  let moved = false;
+  for (const p of photos.list) {
+    if (photos.depth[p.id] && placedAt.get(p.id) !== cave.version) moved = placeClip(p) || moved;
+  }
+  if (moved) photos.list = engine.photoList(); // and listed at the CURRENT card's station once it is known
+}
+
+/** The cave version each clip was last placed at, by photo id. */
+const placedAt = new Map<string, number>();
+
+/** Places a clip with depth against the survey as it is now, and its direction from the tracked pose when the cards
+ *  place it. True when where it is placed changed. */
+function placeClip(p: PhotoInfo): boolean {
+  placedAt.set(p.id, cave.version);
+  const before = photos.place[p.id];
+  const place = engine.clipPlace(p.id);
+  const same = JSON.stringify(before ?? null) === JSON.stringify(place ?? null);
+  if (!same) photos.place[p.id] = place;
+  const hadPose = !!before?.by_cards;
+  if (place?.by_cards && (!same || !hadPose)) {
+    // placed by cards: the direction comes from the tracked pose (true heading); stored as a track whose headings
+    // are taken back to magnetic with this photo's declination, so every view adds it again the same way
+    const pose = engine.clipPoseTrack(p.id).map(([t, h, tilt]) => [t, h === null ? null : h - (p.declination ?? 0), tilt] as [number, number | null, number | null]);
+    photos.tracks[p.id] = makeTrack(p.sha, pose);
+  } else if (!place?.by_cards && hadPose) {
+    delete photos.tracks[p.id]; // no longer placed by cards: the compass track is read again
+    if (photos.status[p.id] === 'ok' || photos.status[p.id] === 'changed') void reloadTrack(p);
+  }
+  return !same;
+}
+
+/** Reads a clip's compass track again (after its card placement stopped standing). */
+async function reloadTrack(p: PhotoInfo): Promise<void> {
+  const t = await findPicture({ ...p, path: trackPathOf(p.path) });
+  photos.tracks[p.id] = t ? parseTrack(await t.text(), p.sha) : null;
 }
 
 /** Forgets the pictures of the cave that was open. */
@@ -167,6 +198,7 @@ function forget() {
   for (const id of Object.keys(photos.depth)) engine.depthDrop(id);
   photos.depth = {};
   photos.place = {};
+  placedAt.clear();
   found.clear();
   forgetHeld();
   cachedFor = {};

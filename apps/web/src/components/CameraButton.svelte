@@ -108,8 +108,17 @@
       const r = await recordClipNative({ current: survey.standing, forward: survey.state.to.trim() || n.forward, rear: n.rear });
       if (r.hfov) setLensFromFov((() => { try { return localStorage; } catch { return null; } })(), r.hfov);
       if (!r.path) return; // cancelled
+      // the depth first (a phone that senses depth): taking a file deletes it, and a depth file that cannot be read
+      // must never cost the clip, which is then kept without depth
+      let depth: Uint8Array | null = null;
+      if (r.depth_path) {
+        try {
+          depth = new Uint8Array(await takeClipNative(r.depth_path));
+        } catch {
+          depth = null;
+        }
+      }
       const bytes = await takeClipNative(r.path);
-      const depth = r.depth_path ? new Uint8Array(await takeClipNative(r.depth_path)) : null; // a phone that senses depth
       const ext = r.path.toLowerCase().endsWith('.mov') ? 'mov' : 'mp4';
       const file = new File([bytes], `clip.${ext}`, { type: ext === 'mov' ? 'video/quicktime' : 'video/mp4', lastModified: Date.now() });
       const raw = r.ended !== null && r.samples.length >= 2 ? { samples: r.samples.map(([at, heading, tilt]) => ({ at, heading, tilt })), endAt: r.ended } : null;

@@ -1408,6 +1408,31 @@ export class CaveView {
     return p;
   }
 
+  /** The selected clip's whole phone path at rest (grey line, start dot), relative to `at`; null clears it. Only the
+   *  selected clip shows one (spec Part G, Views); a playing clip draws its own. */
+  setSelectedClipPath(p: null | { at: [number, number, number]; path: Float32Array }) {
+    for (const c of [...this.clipGroup.children]) {
+      if (!c.name.startsWith('sel:')) continue;
+      this.clipGroup.remove(c);
+      c.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        (m.material as THREE.Material | undefined)?.dispose();
+      });
+    }
+    if (p && p.path.length >= 3) {
+      const holder = new THREE.Group();
+      holder.name = 'sel:path';
+      holder.position.set(p.at[0], p.at[1], p.at[2]);
+      holder.add(new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p.path, 3)), new THREE.LineBasicMaterial({ color: 0x8a8f98 })));
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), new THREE.MeshBasicMaterial({ color: 0x8a8f98 }));
+      dot.position.set(p.path[0], p.path[1], p.path[2]);
+      holder.add(dot);
+      this.clipGroup.add(holder);
+    }
+    this.requestRender();
+  }
+
   /** The playing clip: its points so far, its path (grey, a start dot), the camera as a short wire pyramid and a long faint
    *  cone along its true heading and tilt (half-widths in degrees), and the snap (0 compass … 1 cards). Null clears it. */
   setClipPlayback(p: null | { id: string; at: [number, number, number]; points: Float32Array; colours: Float32Array; faint: boolean; path: Float32Array; heading: number | null; tilt: number | null; half: [number, number]; snap: { yaw: number; shift: [number, number, number] } | null; k: number }) {

@@ -201,13 +201,20 @@ fn aim(p: &NewPhoto) -> (Option<f64>, Option<f64>) {
 }
 
 /// The actions that replace a photo's picture (Retake): the same photo, station and caption, with the new picture's
-/// path ([`retake_path`]), identity, time and the camera's aim. Checked like [`add`]. The photo's trip is kept.
+/// path ([`retake_path`]), identity, time and the camera's aim. Checked like [`add`]. The photo's trip is kept. A
+/// clip's saved measurements are removed in the same edit: their picks were on the old picture (an undo brings both
+/// back together).
 pub fn retake(doc: &Document, photo: Id, p: &NewPhoto) -> Result<Vec<Action>, PhotoError> {
     photo_entity(doc, photo)?;
     let ext = check_picture(p)?;
     let (heading, tilt) = aim(p);
     let taken: String = p.taken_at.chars().take(40).collect();
-    Ok(vec![
+    let stale: Vec<Id> = measures_of(doc, photo)
+        .iter()
+        .filter_map(|m| m.id.parse().ok())
+        .collect();
+    let mut out = remove_measures(doc, &stale)?;
+    out.extend([
         set(
             photo,
             Field::PhotoPath,
@@ -219,7 +226,8 @@ pub fn retake(doc: &Document, photo: Id, p: &NewPhoto) -> Result<Vec<Action>, Ph
         set(photo, Field::PhotoTilt, Value::Number(tilt)),
         set(photo, Field::PhotoTakenAt, Value::Text(taken)),
         set(photo, Field::PhotoSeconds, Value::Number(p.seconds)),
-    ])
+    ]);
+    Ok(out)
 }
 
 /// The actions that add the photo `photo` (an id from the app's id source): its object, the path of its picture, the
@@ -1610,6 +1618,18 @@ mod tests {
         );
         go!(doc, set_measure_label(&doc, m1, "pool").unwrap());
         assert_eq!(measures_of(&doc, clip)[0].label, "pool");
+        let mut retaken = doc.clone();
+        let again = NewPhoto {
+            ext: "mov".into(),
+            sha: "cd".repeat(32),
+            seconds: Some(20.0),
+            ..at(Some(a4), "")
+        };
+        go!(retaken, retake(&retaken, clip, &again).unwrap());
+        assert!(
+            measures_of(&retaken, clip).is_empty() && retaken.entity(m1).is_none(),
+            "a retake takes the old picture's measurements with it"
+        );
         go!(doc, remove(&doc, &[clip]).unwrap());
         assert!(
             measures_of(&doc, clip).is_empty(),

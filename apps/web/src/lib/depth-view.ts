@@ -166,6 +166,12 @@ export function snapEase(t: number, firstCard: number | null, dur = 0.6): number
   return k * k * (3 - 2 * k);
 }
 
+/** Whether a playing clip's points are drawn faint at `t` seconds: always when the cards do not place it (it then has
+ *  no points), and before its first card is accepted when they do (spec Part G: faint until the first card). */
+export function playingFaint(t: number, firstCard: number | null, byCards: boolean): boolean {
+  return !byCards || (firstCard !== null && t < firstCard);
+}
+
 /** The share of a clip's points to draw: thinned (15 %) until the view is close (60 px a metre at the clip), then all. */
 export const zoomKeep = (pxPerMetre: number): number => (pxPerMetre > 60 ? 1 : 0.15);
 
@@ -184,9 +190,11 @@ export function profileDots(xyzd: Float32Array, bearing: number | null, s: numbe
 }
 
 /** Points (x y z d, relative to the station) in the Cross Section at that station (across to the right, up), keeping
- *  only a 1 m slice along the passage. With no bearing, east is "across". */
+ *  only a 1 m slice along the passage. A station with no bearing (a pitch) has no "across", and none is invented:
+ *  no dots (CLAUDE.md, Plumbline Pit). */
 export function sectionDots(xyzd: Float32Array, bearing: number | null, half = 0.5): Float32Array {
-  const b = (bearing ?? 90) * RAD;
+  if (bearing === null || !Number.isFinite(bearing)) return new Float32Array(0);
+  const b = bearing * RAD;
   const [fx, fy, rx, ry] = [Math.sin(b), Math.cos(b), Math.cos(b), -Math.sin(b)];
   const out: number[] = [];
   for (let i = 0; i + 3 < xyzd.length; i += 4) {

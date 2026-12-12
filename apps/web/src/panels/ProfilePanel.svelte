@@ -502,10 +502,10 @@ import { planFrame } from '../lib/snap-types';
       drawViewDirection(g, x, y, { angle: rad(d.now.profile), len: 40 * d.now.profile_len, half: rad(lens().v), wedge: d.profileSweep ? [rad(d.profileSweep[0]), rad(d.profileSweep[1])] : null, mark: null });
     }
     // depth points of station clips as outline dots (screen only)
-    g.fillStyle = 'rgba(232, 89, 12, 0.45)';
     for (const c of clipDots) {
       const st = band?.stations.find((x) => x.label === c.label);
       if (!st) continue;
+      g.fillStyle = c.faint ? 'rgba(232, 89, 12, 0.15)' : 'rgba(232, 89, 12, 0.45)'; // faint until the first card
       const d = profileDots(c.points, engine.passageBearing(c.station), st.s, st.z);
       for (let i = 0; i + 1 < d.length; i += 2) {
         const [x, y] = toScreen(d[i], d[i + 1]);
