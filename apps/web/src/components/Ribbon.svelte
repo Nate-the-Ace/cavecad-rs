@@ -189,7 +189,7 @@
     void cave.version; // read again after a change
     if (!severalPicks) return [];
     const of = (...k: string[]) => cave.picks.filter((p) => k.includes(p.kind)).map((p) => p.id);
-    return loadSubjects({ stations: of('station'), shots: of('leg', 'splay'), drawn: lineIds, scans: of('scan') });
+    return loadSubjects({ stations: of('station'), shots: of('leg', 'splay'), drawn: lineIds, scans: of('scan'), photos: of('photo') });
   });
   // lines and survey things selected together (a desktop click adds either) share the Selection tab
   const mode = $derived(cave.tool ? 'command' : selection && !cave.picks.length ? 'selection' : cave.pick.kind || severalPicks ? 'pick' : '');

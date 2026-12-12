@@ -11,6 +11,7 @@ import HaloTab from '../components/HaloTab.svelte';
 import ViewframeTab from '../components/ViewframeTab.svelte';
 import ScanTab from '../components/ScanTab.svelte';
 import SectionGridTab from '../components/SectionGridTab.svelte';
+import PhotoTab from '../components/PhotoTab.svelte';
 
 export interface Inspector {
   /** The tab's name. */
@@ -60,4 +61,6 @@ export const INSPECTORS: Record<Exclude<PickKind, ''>, Inspector> = {
   splay: shot('Splay'),
   // a placed scan: its settings in that view come from the property registry
   scan: { title: 'Scan', groups: [{ name: 'Scan', part: 'info' }, { name: 'Clean paper', part: 'clean' }, { name: 'Show', part: 'show' }], component: ScanTab },
+  // a station photo: its Station and caption come from the property registry
+  photo: { title: 'Photo', groups: [{ name: 'Photo', part: 'info' }, { name: 'Station', part: 'Photo' }, { name: 'Caption', part: 'Note' }], component: PhotoTab },
 };

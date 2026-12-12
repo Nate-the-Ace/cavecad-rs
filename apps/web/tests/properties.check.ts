@@ -34,6 +34,7 @@ const io = {
   setLineText: (id: string, t: string) => (calls.push(`lineText ${id}=${t}`), 'ok'),
   setLineNote: (id: string, t: string) => (calls.push(`lineNote ${id}=${t}`), 'ok'),
   setScanNote: (p: string, t: string) => (calls.push(`scanNote ${p}=${t}`), 'ok'),
+  setPhotoCaption: (id: string, t: string) => (calls.push(`photoCaption ${id}=${t}`), 'ok'),
   scanNote: (p: string) => (p === 'a/p1.png' ? 'smudged' : ''),
 };
 type N = Subject<NoteData>;
@@ -60,6 +61,27 @@ ok(
   calls.join('|') === 'stationNote sh9=new|teamNote s6=new|lineNote w8=new|lineText l3=new|stationNote h2=new|scanNote a/p2.png=new',
   `one change writes to every object through its own door (got ${calls.join('|')})`,
 );
+
+// A photo: its Note is its caption (lib/note-prop.ts), and its Station moves it (lib/photo-props.ts)
+const photoN = (id: string, caption = ''): N => ({ type: 'photo', id, data: { photo: { caption } } });
+ok(real.read(photoN('p1', 'the squeeze')) === 'the squeeze', 'a photo reads its caption as its Note');
+calls.length = 0;
+writeAll([photoN('p2', 'old'), photoN('p3', 'new')], real, 'new');
+ok(calls.join('|') === 'photoCaption p2=new', `a caption change goes to each photo that differs (got ${calls.join('|')})`);
+ok(commonProps([photoN('p4'), station('s7', [])], [real]).map((p) => p.id).join() === 'note', 'a photo and a station share the Note');
+
+import { photoStationProp, type PhotoData } from '../src/lib/photo-props.ts';
+type P = Subject<PhotoData>;
+const moved: string[] = [];
+const stationP = photoStationProp<P>({ photoMove: (ids, st) => (moved.push(`${ids.join()}>${st}`), 'ok') }, (s) => s.data, () => [['A', 'A1'], ['B', 'A2']]);
+const ph = (id: string, at: string | null): P => ({ type: 'photo', id, data: { station: at } });
+ok(commonProps([ph('p1', 'A'), ph('p2', 'B')], [stationP]).length === 1, 'two photos share the Station setting');
+ok(sharedValue([ph('p1', 'A'), ph('p2', 'B')], stationP).various, 'photos at different stations read VARIOUS');
+ok(sharedValue([ph('p1', 'A'), ph('p3', 'A')], stationP).value === 'A', 'photos at one station show it');
+ok(stationP.read(ph('p4', null)) === '', 'a waiting photo has no station yet');
+writeAll([ph('p1', 'A'), ph('p2', 'B')], stationP, 'B');
+ok(moved.join('|') === 'p1>B', 'only the photo not already there is moved');
+ok(commonProps([ph('p1', 'A'), { type: 'station', id: 's', data: { station: null } }], [stationP]).length === 0, 'a station has no Station setting');
 
 if (bad) process.exit(1);
 console.log('properties ok');

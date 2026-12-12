@@ -83,7 +83,7 @@
     {
       "id": 9,
       "subject": "Task 10: Photo caption and station in the property registry",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         4,
         8

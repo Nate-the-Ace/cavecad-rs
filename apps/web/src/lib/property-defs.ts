@@ -1,7 +1,8 @@
 // The properties of every kind of object (see `properties.ts`): what a station, a leg or splay, and a drawn object each
 // expose, classified into groups so a selection can show what it shares. A property that two kinds both have (the Note,
 // for instance) is ONE property here, which is what lets stations, legs and symbols be changed together.
-import { engine, SCAN_LOOK_DEFAULT, type ScanLook, type ShotDetail, type ShotEdit, type StationDetail } from './engine';
+import { engine, SCAN_LOOK_DEFAULT, type ScanLook, type ShotDetail, type ShotEdit, type StationDetail, type PhotoInfo } from './engine';
+import { photoStationProp } from './photo-props';
 import { parseScanRef, type ScanRef } from './scan-ref';
 import { cave } from './cave.svelte';
 import { isStampKind } from './symbols';
@@ -19,11 +20,22 @@ export type ShotSubject = Subject<ShotDetail> & { type: 'shot' };
 export type DrawnSubject = Subject<DrawnInfo> & { type: 'drawn' };
 /** A placed scan in one view, with how it is drawn there. */
 export type ScanSubject = Subject<{ ref: ScanRef; look: ScanLook }> & { type: 'scan' };
-export type AnySubject = StationSubject | ShotSubject | DrawnSubject | ScanSubject;
+/** A station photo (its Note is its caption). */
+export type PhotoSubject = Subject<PhotoInfo> & { type: 'photo' };
+export type AnySubject = StationSubject | ShotSubject | DrawnSubject | ScanSubject | PhotoSubject;
 
 const station = (s: Subject): StationDetail => s.data as StationDetail;
 const shot = (s: Subject): ShotDetail => s.data as ShotDetail;
 const drawn = (s: Subject): DrawnInfo => s.data as DrawnInfo;
+const photoOf = (s: Subject): PhotoInfo => s.data as PhotoInfo;
+/** The cave's stations as choices ([id, label]), for a photo's Station. */
+const stationChoices = (): [string, string][] => {
+  try {
+    return engine.stationRows(cave.adjusted).map((r) => [r.id, r.station] as [string, string]);
+  } catch {
+    return [];
+  }
+};
 
 type Edge = 'left' | 'right' | 'up' | 'down';
 const EDGES: Edge[] = ['left', 'right', 'up', 'down'];
@@ -269,6 +281,7 @@ export const SCAN_PROPERTIES: Prop[] = [
 export const PROPERTIES: Prop[] = [
   ...DRAWN_PROPERTIES,
   ...SCAN_PROPERTIES,
+  photoStationProp(engine, (s) => ({ station: photoOf(s).station }), stationChoices),
   // Note: every kind of object has one (see `note-prop.ts`), so any selection shares at least this
   noteProp(
     engine,
@@ -277,6 +290,7 @@ export const PROPERTIES: Prop[] = [
       shot: s.type === 'shot' ? shot(s) : undefined,
       drawn: s.type === 'drawn' ? drawn(s) : undefined,
       scan: s.type === 'scan' ? { path: (s as ScanSubject).data.ref.path } : undefined,
+      photo: s.type === 'photo' ? { caption: photoOf(s).caption } : undefined,
     }),
     (kind) => isStampKind(kind) || kind === 'text' || kind === 'callout',
   ),
@@ -302,7 +316,7 @@ export const PROPERTIES: Prop[] = [
 ];
 
 /** What a selection is made of: survey things picked (`stations`, `shots`: ids), drawn objects selected (ids), placed scans picked (scan pick ids). */
-export function loadSubjects(sel: { stations: string[]; shots: string[]; drawn: string[]; scans?: string[] }): AnySubject[] {
+export function loadSubjects(sel: { stations: string[]; shots: string[]; drawn: string[]; scans?: string[]; photos?: string[] }): AnySubject[] {
   const out: AnySubject[] = [];
   for (const id of sel.stations) {
     const data = engine.stationDetail(id, cave.adjusted);
@@ -319,6 +333,13 @@ export function loadSubjects(sel: { stations: string[]; shots: string[]; drawn: 
   for (const id of sel.scans ?? []) {
     const ref = parseScanRef(id);
     if (ref) out.push({ type: 'scan', id, data: { ref, look: engine.scanLook(ref.trip, ref.view, ref.path) ?? SCAN_LOOK_DEFAULT } });
+  }
+  if (sel.photos?.length) {
+    const all = engine.photoList();
+    for (const id of sel.photos) {
+      const data = all.find((p) => p.id === id);
+      if (data) out.push({ type: 'photo', id, data });
+    }
   }
   return out;
 }

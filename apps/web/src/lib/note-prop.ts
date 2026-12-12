@@ -6,6 +6,7 @@
 //  - a symbol, text or callout: its words (the label drawn on the map)
 //  - any other drawn line or area (wall, ledge, fill ...): its own note, apart from the words drawn on the map
 //  - a placed scan: the team's note on that page
+//  - a station photo: its caption
 // This file knows no engine (the engine comes in as `NoteIO`), so the rules are testable without the browser build.
 import type { Prop, Subject } from './properties';
 
@@ -17,6 +18,7 @@ export interface NoteIO {
   setLineNote(id: string, text: string): string;
   setScanNote(path: string, text: string): string;
   scanNote(path: string): string;
+  setPhotoCaption(id: string, text: string): string;
 }
 
 /** What the Note reads from each kind of subject (loaded with the selection). */
@@ -25,6 +27,7 @@ export interface NoteData {
   shot?: { note: string };
   drawn?: { kind: string; text: string; note: string };
   scan?: { path: string };
+  photo?: { caption: string };
 }
 
 /** A drawn kind whose words ARE its note: a symbol's label, a text, a callout. */
@@ -46,6 +49,7 @@ export function noteProp<S extends Subject>(io: NoteIO, data: (s: S) => NoteData
       const d = data(s);
       if (s.type === 'station') return d.station!.notes[0]?.text ?? d.station!.team_note;
       if (s.type === 'shot') return d.shot!.note;
+      if (s.type === 'photo') return d.photo!.caption;
       if (s.type === 'scan') return io.scanNote(scanPage(d.scan!.path));
       return isWords(d.drawn!.kind) ? d.drawn!.text : d.drawn!.note;
     },
@@ -53,6 +57,7 @@ export function noteProp<S extends Subject>(io: NoteIO, data: (s: S) => NoteData
       const d = data(s);
       if (s.type === 'station') return d.station!.notes.length ? io.setStationNote(d.station!.notes[0].source, text(v)) : io.setStationTeamNote(s.id, text(v));
       if (s.type === 'shot') return io.setStationNote(s.id, text(v));
+      if (s.type === 'photo') return io.setPhotoCaption(s.id, text(v));
       if (s.type === 'scan') return io.setScanNote(scanPage(d.scan!.path), text(v));
       return isWords(d.drawn!.kind) ? io.setLineText(s.id, text(v)) : io.setLineNote(s.id, text(v));
     },
