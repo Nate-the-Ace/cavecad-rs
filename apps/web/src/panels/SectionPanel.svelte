@@ -39,6 +39,9 @@ import { planFrame } from '../lib/snap-types';
   import { openNewText, openTextEdit } from '../lib/text-edit.svelte';
   import { openContextMenu } from '../lib/context-menu.svelte';
   import { lineItems, offerLineStack, viewItems } from '../lib/context-items';
+  import { photos } from '../lib/photos.svelte';
+  import { playingCloud, restingClouds } from '../lib/clip-clouds.svelte';
+  import { sectionDots } from '../lib/depth-view';
   import { cave, changed, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, filter, wireFilter, haloFade, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
   import { drawScan } from '../lib/scan-draw';
   import { cleanScan, cleaned, givePoint, have, placedOutline, scanImage, scans, scansUnder, waitingForPoint } from '../lib/scans.svelte';
@@ -276,6 +279,19 @@ import { planFrame } from '../lib/snap-types';
     untrack(schedule);
   });
 
+  // depth points of station clips placed by their cards, as outline dots (screen only; Map menu > Clip depth points)
+  const clipDots = $derived.by(() => {
+    void photos.playing;
+    void photos.place;
+    if (!option('showClipPoints', true)) return [];
+    const play = playingCloud(0.15);
+    return [...restingClouds(0.15), ...(play ? [play.cloud] : [])];
+  });
+  $effect(() => {
+    void clipDots;
+    untrack(schedule);
+  });
+
   function schedule() {
     if (!frame) frame = requestAnimationFrame(() => ((frame = 0), draw()));
   }
@@ -337,6 +353,17 @@ import { planFrame } from '../lib/snap-types';
       const [sx, sy] = d.now.section;
       const mark = d.now.along !== null && Math.abs(d.now.along) > 0.5 ? (d.now.along > 0 ? 'away' : 'toward') : null;
       drawViewDirection(g, cx, cy, { angle: Math.atan2(sy, sx), len: 40 * Math.hypot(sx, sy), half: rad(lens().h), wedge: d.sectionSweep ? [rad(d.sectionSweep[0]), rad(d.sectionSweep[1])] : null, mark });
+    }
+
+    // depth points of the clips at this station, a 1 m slice across the passage, as outline dots (screen only)
+    g.fillStyle = 'rgba(232, 89, 12, 0.45)';
+    for (const c of clipDots) {
+      if (c.station !== cave.station) continue;
+      const d = sectionDots(c.points, engine.passageBearing(c.station));
+      for (let i = 0; i + 1 < d.length; i += 2) {
+        const [x, y] = toScreen(d[i], d[i + 1]);
+        g.fillRect(x - 1, y - 1, 2, 2);
+      }
     }
 
     // the measured outline: a guide to trace against, never the passage itself

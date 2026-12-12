@@ -285,6 +285,7 @@ export const READS: readonly string[] = [
   'clipPath',
   'clipPoseTrack',
   'stationNeighbours',
+  'passageBearing',
 ];
 
 /** Whether the engine refuses writes, and what it says. The account locks it (`setAccountLock`) while the

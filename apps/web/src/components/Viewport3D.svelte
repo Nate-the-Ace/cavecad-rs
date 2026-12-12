@@ -24,6 +24,8 @@
   import { photoCounts } from '../lib/photo-files';
   import { photos } from '../lib/photos.svelte';
   import { lens, shownDirections } from '../lib/photo-directions.svelte';
+  import { playingCloud, restingClouds } from '../lib/clip-clouds.svelte';
+  import { snapEase, zoomKeep } from '../lib/depth-view';
   import { snap, clearPick, cycle, escapePick, pickBuiltUp, toggleSnap } from '../lib/snap.svelte';
   import SnapButton from './SnapButton.svelte';
   import { captureRooms, captureShots, captureWalls, linkCaptureShots } from '../lib/capture-shots.svelte';
@@ -468,6 +470,42 @@
     view?.setPicked(cave.picks.filter((p) => p.kind === 'station').map((p) => p.id), cave.picks.filter((p) => p.kind === 'leg' || p.kind === 'splay').map((p) => p.id));
   });
 
+  // Depth points of station clips: every card-placed clip at rest, the playing one filling in with its camera and path.
+  // Thinned until zoomed close. Map menu > Survey > Clip depth points hides them (and the Profile's and Section's dots).
+  let clipKeep = $state(0.15);
+  /** Where a clip's station is drawn (as the view shows it: adjusted or not); its own survey position otherwise. */
+  const shownAt = (station: string, own: [number, number, number]): [number, number, number] => scene?.stations.find((s) => s.id === station)?.at ?? own;
+  const snaps = new Map<string, { yaw: number; shift: [number, number, number] } | null>();
+  $effect(() => {
+    void photos.list;
+    void photos.place;
+    void scene;
+    const on = option('showClipPoints', true);
+    const keep = clipKeep;
+    const ready = loaded;
+    untrack(() => {
+      if (!view || !ready) return;
+      view.setShowClipPoints(on);
+      view.setClipClouds(on ? restingClouds(keep).flatMap((c) => { const at = shownAt(c.station, c.origin); return [{ id: c.id, at, points: c.points, colours: c.colours, faint: c.faint }]; }) : []);
+    });
+  });
+  $effect(() => {
+    const play = photos.playing;
+    const on = option('showClipPoints', true);
+    const keep = clipKeep;
+    untrack(() => {
+      if (!view) return;
+      const pc = on && play ? playingCloud(keep) : null;
+      if (!pc || !play) return view.setClipPlayback(null);
+      if (!snaps.has(play.id)) snaps.set(play.id, engine.clipSnap(play.id));
+      const half = lens();
+      view.setClipPlayback({
+        id: play.id, at: shownAt(pc.cloud.station, pc.cloud.origin), points: pc.cloud.points, colours: pc.cloud.colours, faint: pc.cloud.faint, path: pc.path,
+        heading: play.heading, tilt: play.tilt, half: [half.h, half.v], snap: snaps.get(play.id) ?? null, k: snapEase(pc.t, pc.cloud.firstCard),
+      });
+    });
+  });
+
   // Camera marks (with counts) beside stations that have photos; the selected station's photo and clip directions
   // (following a playing clip). Map menu > Survey > Photos hides both, never the stations.
   const photoDirs = $derived.by(() => shownDirections());
@@ -754,6 +792,8 @@
       cubeView.sync(camera, target);
       const hint = cave.tool && !v.canDrawHere ? 'Snap to the Top view to draw on the map' : '';
       if (hint !== drawHint) drawHint = hint;
+      const k = zoomKeep(v.pixelsPerMetreAt([target.x, target.y, target.z]) ?? 0); // clip depth points in full when close
+      if (k !== clipKeep) clipKeep = k;
     };
     v.onSelectLine = (id, how) => {
       if (how === 'add') selectIds([...selectedIds(), id]);
@@ -934,6 +974,7 @@
               {#if t.key === 'station'}
                 <label title="The camera marks beside stations that have photos (the photos stay; only the marks hide)"><input type="checkbox" checked={option('showPhotos', true)} onchange={(e) => setOption('showPhotos', e.currentTarget.checked)} /> Photos</label>
                 <label title="The microphone marks beside stations that have voice notes (the notes stay; only the marks hide)"><input type="checkbox" checked={option('showNotes', true)} onchange={(e) => setOption('showNotes', e.currentTarget.checked)} /> Notes</label>
+                <label title="The depth points of station clips placed by their cards: in 3D, and as dots in the Profile and Cross Section (screen only)"><input type="checkbox" checked={option('showClipPoints', true)} onchange={(e) => setOption('showClipPoints', e.currentTarget.checked)} /> Clip depth points</label>
               {/if}
             {/each}
           {/if}

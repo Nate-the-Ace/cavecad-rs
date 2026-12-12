@@ -157,3 +157,42 @@ export function setDepthOn(storage: SwitchStorage | null, on: boolean): void {
     /* not remembered */
   }
 }
+
+/** How far a clip's cloud has snapped from its compass placement onto its card placement at `t` seconds (0 to 1):
+ *  eased over `dur` seconds from the first card's acceptance; 1 when there is no compass stage. */
+export function snapEase(t: number, firstCard: number | null, dur = 0.6): number {
+  if (firstCard === null) return 1;
+  const k = Math.max(0, Math.min(1, (t - firstCard) / dur));
+  return k * k * (3 - 2 * k);
+}
+
+/** The share of a clip's points to draw: thinned (15 %) until the view is close (60 px a metre at the clip), then all. */
+export const zoomKeep = (pxPerMetre: number): number => (pxPerMetre > 60 ? 1 : 0.15);
+
+const RAD = Math.PI / 180;
+/** Points (x y z d, relative to the clip's station) as Profile positions (s, z per point): along the passage bearing
+ *  `bearing` from the station's `s` and `z`. A station with no bearing (a pitch) puts them straight up and down. */
+export function profileDots(xyzd: Float32Array, bearing: number | null, s: number, z: number): Float32Array {
+  const n = Math.floor(xyzd.length / 4);
+  const out = new Float32Array(n * 2);
+  const [fx, fy] = bearing === null ? [0, 0] : [Math.sin(bearing * RAD), Math.cos(bearing * RAD)];
+  for (let i = 0; i < n; i++) {
+    out[i * 2] = s + xyzd[i * 4] * fx + xyzd[i * 4 + 1] * fy;
+    out[i * 2 + 1] = z + xyzd[i * 4 + 2];
+  }
+  return out;
+}
+
+/** Points (x y z d, relative to the station) in the Cross Section at that station (across to the right, up), keeping
+ *  only a 1 m slice along the passage. With no bearing, east is "across". */
+export function sectionDots(xyzd: Float32Array, bearing: number | null, half = 0.5): Float32Array {
+  const b = (bearing ?? 90) * RAD;
+  const [fx, fy, rx, ry] = [Math.sin(b), Math.cos(b), Math.cos(b), -Math.sin(b)];
+  const out: number[] = [];
+  for (let i = 0; i + 3 < xyzd.length; i += 4) {
+    const along = xyzd[i] * fx + xyzd[i + 1] * fy;
+    if (Math.abs(along) > half) continue;
+    out.push(xyzd[i] * rx + xyzd[i + 1] * ry, xyzd[i + 2]);
+  }
+  return new Float32Array(out);
+}

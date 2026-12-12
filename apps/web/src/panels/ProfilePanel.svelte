@@ -19,6 +19,9 @@
   import { openContextMenu } from '../lib/context-menu.svelte';
   import { lineItems, offerLineStack, viewItems } from '../lib/context-items';
   import { closeCycle, type Candidate } from '../lib/cycle.svelte';
+  import { photos } from '../lib/photos.svelte';
+  import { playingCloud, restingClouds } from '../lib/clip-clouds.svelte';
+  import { profileDots } from '../lib/depth-view';
   import { cave, changed, filter, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, setShowSections, haloFade, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
   import { defaultBandOffset, drawHandles, drawStrokes, glyphCurves, hits, leaderEnd, ornamentFor } from '../lib/section-glyph';
   import { LineEditor, endpointNear, endsOnItsStart, joinFit } from '../lib/line-editor';
@@ -283,6 +286,19 @@ import { planFrame } from '../lib/snap-types';
     untrack(schedule);
   });
 
+  // depth points of station clips placed by their cards, as outline dots (screen only; Map menu > Clip depth points)
+  const clipDots = $derived.by(() => {
+    void photos.playing;
+    void photos.place;
+    if (!option('showClipPoints', true)) return [];
+    const play = playingCloud(0.15);
+    return [...restingClouds(0.15), ...(play ? [play.cloud] : [])];
+  });
+  $effect(() => {
+    void clipDots;
+    untrack(schedule);
+  });
+
   function schedule() {
     if (!frame) frame = requestAnimationFrame(() => ((frame = 0), draw()));
   }
@@ -484,6 +500,17 @@ import { planFrame } from '../lib/snap-types';
       if (!st || d.now.profile === null) continue;
       const [x, y] = toScreen(st.s, st.z);
       drawViewDirection(g, x, y, { angle: rad(d.now.profile), len: 40 * d.now.profile_len, half: rad(lens().v), wedge: d.profileSweep ? [rad(d.profileSweep[0]), rad(d.profileSweep[1])] : null, mark: null });
+    }
+    // depth points of station clips as outline dots (screen only)
+    g.fillStyle = 'rgba(232, 89, 12, 0.45)';
+    for (const c of clipDots) {
+      const st = band?.stations.find((x) => x.label === c.label);
+      if (!st) continue;
+      const d = profileDots(c.points, engine.passageBearing(c.station), st.s, st.z);
+      for (let i = 0; i + 1 < d.length; i += 2) {
+        const [x, y] = toScreen(d[i], d[i + 1]);
+        g.fillRect(x - 1, y - 1, 2, 2);
+      }
     }
     psnap.draw(g);
   }

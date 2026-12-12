@@ -57,5 +57,16 @@ ok(comp.head === 'Placed by compass at A6 (standing station): no station card se
 const cc = cloudColours(new Float32Array([0, 0, 0, 0.5, 1, 1, 1, 8]));
 ok(cc.length === 6 && Math.abs(cc[0] - 253 / 255) < 1e-6 && Math.abs(cc[3] - 68 / 255) < 1e-6, 'points coloured by distance from the camera: near yellow, far purple');
 
+import { profileDots, sectionDots, snapEase, zoomKeep } from '../src/lib/depth-view.ts';
+ok(snapEase(0.5, 1.0) === 0 && Math.abs(snapEase(1.3, 1.0) - 0.5) < 1e-9 && snapEase(1.6, 1.0) === 1 && snapEase(3, null) === 1, 'the snap: none before the first card, eased over 0.6 s, done after');
+ok(zoomKeep(20) === 0.15 && zoomKeep(80) === 1, 'thinned unless zoomed close');
+const pts = new Float32Array([3, 0, -1, 2.5, /* 3 m east, 1 m down */ 0, 2, 0, 1.0 /* 2 m north */]);
+const pd = profileDots(pts, 90, 10, 100);
+ok(Math.abs(pd[0] - 13) < 1e-6 && Math.abs(pd[1] - 99) < 1e-6 && Math.abs(pd[2] - 10) < 1e-6, `along a passage running east (got ${Array.from(pd)})`);
+const pitch = profileDots(pts, null, 10, 100);
+ok(pitch[0] === 10 && pitch[2] === 10, 'a pitch: no bearing, the dots straight up and down at the station');
+const sd = sectionDots(pts, 90);
+ok(sd.length === 2 && Math.abs(sd[0] - -2) < 1e-6 && sd[1] === 0, `a 1 m slice across a passage running east: only the point 2 m to its left (got ${Array.from(sd)})`);
+
 if (bad) process.exit(1);
 console.log('depthview ok');

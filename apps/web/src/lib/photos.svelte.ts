@@ -54,7 +54,7 @@ export const photos = $state({
   /** Each clip's direction track (null: none, or not this clip's), by photo id. */
   tracks: {} as Record<string, ClipTrack | null>,
   /** The clip playing in the Photos panel and its true heading now: the Map's line sweeps with it. Null: none playing. */
-  playing: null as { id: string; heading: number | null; tilt: number | null } | null,
+  playing: null as { id: string; heading: number | null; tilt: number | null; t: number } | null,
   /** Each clip's loaded depth (null: none, or another clip's), by photo id. */
   depth: {} as Record<string, DepthInfo | null>,
   /** How each clip with depth is placed (by cards or compass), by photo id. */

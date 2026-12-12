@@ -355,6 +355,7 @@ export class CaveView {
     this.scene.add(this.gridGroup);
     this.scene.add(this.surfaceGroup);
     this.scene.add(this.captureGroup);
+    this.scene.add(this.clipGroup);
     this.scene.add(this.captureWallGroup);
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.9));
     this.scene.add(this.headlamp);
@@ -1374,6 +1375,111 @@ export class CaveView {
   /** The rooms: one THREE.Points each, its points relative to its object position (its station). Kept out of fit(). */
   private captureGroup = new THREE.Group();
   private showCapture = true;
+  private clipGroup = new THREE.Group();
+  private showClipPoints = true;
+
+  // ---- depth points of station clips (screen only, never printed) ----
+
+  /** The resting clouds: one THREE.Points each, coloured by distance from the camera, faint when compass-placed. */
+  setClipClouds(list: { id: string; at: [number, number, number]; points: Float32Array; colours: Float32Array; faint: boolean }[]) {
+    for (const c of [...this.clipGroup.children]) {
+      if (c.name.startsWith('rest:')) {
+        this.clipGroup.remove(c);
+        (c as THREE.Points).geometry.dispose();
+        ((c as THREE.Points).material as THREE.Material).dispose();
+      }
+    }
+    for (const r of list) this.clipGroup.add(this.cloudObject(`rest:${r.id}`, r.at, r.points, r.colours, r.faint ? 0.3 : 0.85));
+    this.clipGroup.visible = this.showClipPoints;
+    this.requestRender();
+  }
+
+  private cloudObject(name: string, at: [number, number, number], xyzd: Float32Array, colours: Float32Array, opacity: number): THREE.Points {
+    const n = Math.floor(xyzd.length / 4);
+    const pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) pos.set([xyzd[i * 4], xyzd[i * 4 + 1], xyzd[i * 4 + 2]], i * 3);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+    g.computeBoundingSphere();
+    const p = new THREE.Points(g, new THREE.PointsMaterial({ size: 2.5, sizeAttenuation: false, vertexColors: true, transparent: opacity < 1, opacity, depthWrite: opacity >= 0.8 }));
+    p.name = name;
+    p.position.set(at[0], at[1], at[2]);
+    return p;
+  }
+
+  /** The playing clip: its points so far, its path (grey, a start dot), the camera as a short wire pyramid and a long faint
+   *  cone along its true heading and tilt (half-widths in degrees), and the snap (0 compass … 1 cards). Null clears it. */
+  setClipPlayback(p: null | { id: string; at: [number, number, number]; points: Float32Array; colours: Float32Array; faint: boolean; path: Float32Array; heading: number | null; tilt: number | null; half: [number, number]; snap: { yaw: number; shift: [number, number, number] } | null; k: number }) {
+    for (const c of [...this.clipGroup.children]) {
+      if (!c.name.startsWith('play:')) continue;
+      this.clipGroup.remove(c);
+      c.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        (m.material as THREE.Material | undefined)?.dispose();
+      });
+    }
+    if (p) {
+      const holder = new THREE.Group();
+      holder.name = 'play:holder';
+      holder.position.set(p.at[0], p.at[1], p.at[2]);
+      // before the first card: shown where the compass put it; eased onto the cards' place (k: 0 → 1)
+      if (p.snap) {
+        const u = 1 - p.k;
+        holder.rotation.z = -p.snap.yaw * u;
+        holder.position.add(new THREE.Vector3(-p.snap.shift[0] * u, -p.snap.shift[1] * u, -p.snap.shift[2] * u));
+      }
+      holder.add(this.cloudObject('play:points', [0, 0, 0], p.points, p.colours, p.faint || p.k < 1 ? 0.35 : 0.95));
+      const n = Math.floor(p.path.length / 3);
+      if (n >= 1) {
+        const line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p.path, 3)), new THREE.LineBasicMaterial({ color: 0x8a8f98 }));
+        holder.add(line);
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), new THREE.MeshBasicMaterial({ color: 0x8a8f98 }));
+        dot.position.set(p.path[0], p.path[1], p.path[2]);
+        holder.add(dot);
+        if (p.heading !== null || p.tilt !== null) {
+          const cam = new THREE.Vector3(p.path[(n - 1) * 3], p.path[(n - 1) * 3 + 1], p.path[(n - 1) * 3 + 2]);
+          holder.add(this.cameraMarks(cam, p.heading ?? 0, p.tilt ?? 0, p.half));
+        }
+      }
+      this.clipGroup.add(holder);
+    }
+    this.requestRender();
+  }
+
+  /** A short wire pyramid (0.5 m) and a long faint cone (6 m) from `at`, looking along true `heading` and `tilt`. */
+  private cameraMarks(at: THREE.Vector3, heading: number, tilt: number, half: [number, number]): THREE.Group {
+    const r = Math.PI / 180;
+    const dir = (h: number, t: number) => new THREE.Vector3(Math.sin(h * r) * Math.cos(t * r), Math.cos(h * r) * Math.cos(t * r), Math.sin(t * r));
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => dir(heading + a * half[0], tilt + b * half[1]));
+    const g = new THREE.Group();
+    g.name = 'play:camera';
+    const wire: number[] = [];
+    const tip = (d: THREE.Vector3, len: number) => at.clone().addScaledVector(d, len);
+    for (let i = 0; i < 4; i++) {
+      const a = tip(corners[i], 0.5);
+      const b = tip(corners[(i + 1) % 4], 0.5);
+      wire.push(at.x, at.y, at.z, a.x, a.y, a.z, a.x, a.y, a.z, b.x, b.y, b.z);
+    }
+    g.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)), new THREE.LineBasicMaterial({ color: 0xe8590c })));
+    const cone: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      const a = tip(corners[i], 6);
+      const b = tip(corners[(i + 1) % 4], 6);
+      cone.push(at.x, at.y, at.z, a.x, a.y, a.z, b.x, b.y, b.z);
+    }
+    g.add(new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(cone, 3)), new THREE.MeshBasicMaterial({ color: 0xe8590c, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false })));
+    return g;
+  }
+
+  /** Map menu > Survey > Clip depth points. */
+  setShowClipPoints(on: boolean) {
+    this.showClipPoints = on;
+    this.clipGroup.visible = on;
+    this.requestRender();
+  }
+
 
   /** Shows the LiDAR rooms. A room whose key is unchanged keeps its geometry and only moves to `at`. */
   setCaptureRooms(list: { key: string; at: [number, number, number]; points: Float32Array; color: number }[]) {
@@ -2030,7 +2136,8 @@ export class CaveView {
   }
 
   /** Pixels per metre across the screen at a world point (it varies with depth in perspective). */
-  private pixelsPerMetreAt(p: [number, number, number]): number | null {
+  /** How many screen pixels a metre takes at `p` (scene metres), or null. */
+  pixelsPerMetreAt(p: [number, number, number]): number | null {
     const a = this.project(p);
     const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
     const b = this.project([p[0] + right.x, p[1] + right.y, p[2] + right.z]);

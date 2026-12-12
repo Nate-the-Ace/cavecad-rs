@@ -369,6 +369,18 @@ pub fn station_neighbours(label: &str) -> String {
     })
 }
 
+/// The passage's true bearing at a station (its first leg's azimuth plus the declination), or NaN for a pitch or none.
+#[wasm_bindgen]
+pub fn passage_bearing_at(station: &str) -> f64 {
+    DOC.with(|d| {
+        d.borrow()
+            .as_ref()
+            .zip(parse_id(station))
+            .and_then(|(doc, s)| cave_photo::passage_bearing(doc, s))
+            .unwrap_or(f64::NAN)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -681,5 +693,14 @@ mod tests {
             station_neighbours("no such station"),
             r#"{"forward":"","rear":""}"#
         );
+    }
+
+    #[test]
+    fn the_passage_bearing_at_a_station() {
+        open_pitfall();
+        let [(a, _), _] = two_stations();
+        let b = passage_bearing_at(&a);
+        assert!(b.is_nan() || (0.0..360.0).contains(&b), "{b}");
+        assert!(passage_bearing_at("nope").is_nan());
     }
 }
