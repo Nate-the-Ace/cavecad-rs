@@ -83,5 +83,12 @@ ok(clipTranscriptSlot({ id: 'c1', seconds: 24 }) === '', 'the clip transcript sl
 // fingerprint
 ok((await sha256Hex(new Blob(['abc']))) === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 'SHA-256 of a picture');
 
+import { PHOTO_AIM_PX, PHOTO_MARK_DX, PHOTO_MARK_DY, aimSegment, onPhotoMark } from '../src/lib/viewport/photo-mark.ts';
+ok(onPhotoMark(100 + PHOTO_MARK_DX, 100 + PHOTO_MARK_DY, 100, 100), 'a click on the camera mark hits it');
+ok(!onPhotoMark(100, 100, 100, 100), 'a click on the station itself is not the mark');
+const seg = aimSegment([100, 100], [103, 96], PHOTO_AIM_PX);
+ok(!!seg && seg[0] === 100 && seg[1] === 100 && Math.abs(seg[2] - 124) < 1e-9 && Math.abs(seg[3] - 68) < 1e-9, `the direction line runs ${PHOTO_AIM_PX} px along the projected bearing`);
+ok(aimSegment([100, 100], [100, 100], PHOTO_AIM_PX) === null, 'a bearing pointing at the viewer draws nothing');
+
 if (bad) process.exit(1);
 console.log('photos ok');

@@ -21,6 +21,8 @@
   import { lineCandidate, lineItems, stationItems, viewItems } from '../lib/context-items';
   import { closeCycle, offerStack, type Candidate } from '../lib/cycle.svelte';
   import { phone } from '../lib/phone.svelte';
+  import { photoCounts } from '../lib/photo-files';
+  import { photos } from '../lib/photos.svelte';
   import { snap, clearPick, cycle, escapePick, pickBuiltUp, toggleSnap } from '../lib/snap.svelte';
   import SnapButton from './SnapButton.svelte';
   import { captureRooms, captureShots, captureWalls, linkCaptureShots } from '../lib/capture-shots.svelte';
@@ -451,6 +453,21 @@
     view?.setPicked(cave.picks.filter((p) => p.kind === 'station').map((p) => p.id), cave.picks.filter((p) => p.kind === 'leg' || p.kind === 'splay').map((p) => p.id));
   });
 
+  // Camera marks (with counts) beside the stations that have photos, and the shown photo's direction as a dashed line;
+  // Map menu > Survey > Photos hides both, never the stations.
+  $effect(() => {
+    const list = photos.list;
+    const sel = photos.selected;
+    const on = option('showPhotos', true);
+    const ready = loaded;
+    untrack(() => {
+      if (!view || !ready) return;
+      view.setPhotoMarks(on ? photoCounts(list) : {});
+      const p = list.find((x) => x.id === sel);
+      view.setPhotoAim(on && p?.station && p.shown_heading !== null ? { station: p.station, bearing: p.shown_heading } : null);
+    });
+  });
+
   // A plain click on a station picks it for the Cross Section panel (a drag orbits, as always).
   let down: { x: number; y: number } | null = null;
   /** What was selected when the press began (before it added anything): what the selection cycling list builds on. */
@@ -487,6 +504,11 @@
       engine.log('info', 'section', `cross section at ${label}`);
     };
     const items: (Candidate & { z: number })[] = [
+      // a station's camera mark: picks the station and shows its photos
+      ...(() => {
+        const m = view.photoMarkAt(e.clientX, e.clientY);
+        return m ? [{ key: `photos:${m.id}`, label: `Photos at ${m.label}`, choose: () => ((cave.station = m.id), pick('station', m.id), showPanel('photos')), z: Infinity }] : [];
+      })(),
       ...lines.map((k) => ({ ...lineCandidate(k.id, k.kind ?? '', k.text, () => (setPick('', ''), selectIds([k.id]))), z: k.points[0]?.[2] ?? 0 })),
       ...stations.map((st) => ({ key: `station:${st.id}`, label: `Station ${st.label}`, choose: (final: boolean) => pickStationNow(st.id, st.label, final), z: st.at[2] })),
       ...shots.map((sh) => ({ key: `${sh.kind}:${sh.id}`, label: sh.kind === 'leg' ? `Leg ${labelAt(sh.from)} – ${labelAt(sh.to)}` : `Splay from ${labelAt(sh.from)}`, choose: () => pick(sh.kind, sh.id), z: (sh.from[2] + sh.to[2]) / 2 })),
@@ -888,6 +910,9 @@
             <h4>Survey</h4>
             {#each surveyListed as t}
               <label><input type="checkbox" checked={!filter.hiddenTypes.includes(t.key)} onchange={(e) => (setShown('types', t.key, e.currentTarget.checked), refresh())} /> <span class="sw" style:background={swatch(t.key).color}></span>{t.label}</label>
+              {#if t.key === 'station'}
+                <label title="The camera marks beside stations that have photos (the photos stay; only the marks hide)"><input type="checkbox" checked={option('showPhotos', true)} onchange={(e) => setOption('showPhotos', e.currentTarget.checked)} /> Photos</label>
+              {/if}
             {/each}
           {/if}
           {#if surfaceShown}

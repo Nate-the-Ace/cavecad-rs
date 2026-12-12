@@ -29,6 +29,7 @@ import { affineWarp, warpGrid, type Warp } from '../scan-warp';
 import { drawHalo, type HaloLine } from '../halo';
 import { isKindHidden, ornamentFor, refreshFlipped } from '../section-glyph';
 import { drawCursor } from '../presence-draw';
+import { PHOTO_AIM_PX, PHOTO_MARK_DX, PHOTO_MARK_DY, aimSegment, drawCameraMark, onPhotoMark } from './photo-mark';
 import { drawGrips, gripAt, gripItems, gripsOf, sameGrip, startAction, type Grip } from '../grips';
 import { hoverGrip } from '../grip-menu.svelte';
 import { setPlacement } from '../placing';
@@ -110,6 +111,10 @@ export class CaveView {
   private haloReachM = 5;
   private haloFade = 0.5;
   private showLabels = true;
+  /** Stations with photos and how many: a camera mark is drawn beside each (empty when Map menu > Photos is off). */
+  private photoMarks = new Map<string, number>();
+  /** The selected photo's station and true bearing (degrees): drawn as a dashed line. Null: none. */
+  private photoAim: { station: string; bearing: number } | null = null;
   private selected = '';
   /** Every station and every leg or splay picked (a touch screen picks several), each lit on the map. */
   private pickedStations = new Set<string>();
@@ -2365,6 +2370,33 @@ export class CaveView {
     return best;
   }
 
+  /** The stations with photos (station id to count), whose camera marks are drawn beside them. */
+  setPhotoMarks(counts: Record<string, number>) {
+    this.photoMarks = new Map(Object.entries(counts));
+    this.requestRender();
+  }
+
+  /** The selected photo's direction, drawn as a dashed line from its station (null: none, e.g. no heading). */
+  setPhotoAim(aim: { station: string; bearing: number } | null) {
+    this.photoAim = aim;
+    this.requestRender();
+  }
+
+  /** The station whose camera mark is under a screen point, or null. */
+  photoMarkAt(clientX: number, clientY: number): { id: string; label: string } | null {
+    const s = this.data;
+    if (!s || !this.photoMarks.size) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    for (const st of s.stations) {
+      if (!this.photoMarks.has(st.id)) continue;
+      const p = this.project(st.at);
+      if (p && onPhotoMark(x, y, p[0], p[1])) return { id: st.id, label: st.label };
+    }
+    return null;
+  }
+
   /** Units for the scale bar. */
   setUnits(u: Units) {
     this.units = u;
@@ -2886,6 +2918,41 @@ export class CaveView {
       if (!p || p[0] < -20 || p[1] < -20 || p[0] > this.width + 20 || p[1] > this.height + 20) continue;
       g.strokeStyle = st.benchmark ? `#${this.theme.accent.getHexString()}` : this.elevationColors ? `#${elevationColor((st.at[2] - zmin) / zspan).getHexString()}` : css.text;
       drawStationMarker(g, p[0], p[1], st.benchmark, 5);
+    }
+    // the selected photo's direction: a dashed line from its station along its true heading (none without a heading)
+    const aimed = this.photoAim;
+    const aimAt = aimed ? s.stations.find((st) => st.id === aimed.station) : undefined;
+    if (aimed && aimAt) {
+      const b = (aimed.bearing * Math.PI) / 180; // y is north, x is east
+      const p0 = this.project(aimAt.at);
+      const p1 = this.project([aimAt.at[0] + Math.sin(b), aimAt.at[1] + Math.cos(b), aimAt.at[2]]);
+      const seg = p0 && p1 ? aimSegment([p0[0], p0[1]], [p1[0], p1[1]], PHOTO_AIM_PX) : null;
+      if (seg) {
+        g.save();
+        g.setLineDash([4, 3]);
+        g.lineWidth = 1.5;
+        g.strokeStyle = `#${this.theme.accent.getHexString()}`;
+        g.beginPath();
+        g.moveTo(seg[0], seg[1]);
+        g.lineTo(seg[2], seg[3]);
+        g.stroke();
+        g.restore();
+      }
+    }
+    // camera marks beside stations that have photos (drawn even when the station markers are hidden)
+    if (this.photoMarks.size) {
+      g.save();
+      g.lineWidth = 1.4;
+      g.strokeStyle = `#${this.theme.accent.getHexString()}`;
+      g.fillStyle = `#${this.theme.bg.getHexString()}`;
+      for (const st of s.stations) {
+        const n = this.photoMarks.get(st.id);
+        if (!n) continue;
+        const p = this.project(st.at);
+        if (!p || p[0] < -20 || p[1] < -20 || p[0] > this.width + 20 || p[1] > this.height + 20) continue;
+        drawCameraMark(g, p[0] + PHOTO_MARK_DX, p[1] + PHOTO_MARK_DY, n);
+      }
+      g.restore();
     }
     if (pxPerM > 3 && this.showLabels) this.drawStationLabels(g, s, css.muted, pxPerM > 1.2);
     const seen = this.verticalDrawingVisibility;

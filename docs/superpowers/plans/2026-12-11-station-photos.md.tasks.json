@@ -112,7 +112,7 @@
     {
       "id": 12,
       "subject": "Task 13: Camera marks on the Map, the photo's direction, ...",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         10
       ],
