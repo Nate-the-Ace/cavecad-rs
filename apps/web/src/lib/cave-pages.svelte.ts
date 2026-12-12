@@ -13,6 +13,7 @@ import { MAX_PAGE_BYTES } from './local-pages';
 import type { ServerAccess } from './room-client';
 import { scanKind } from './scan-tree';
 import { isPhotoPath } from './photo-files';
+import { isNotePath } from './voice-files';
 
 /** One page on the server. */
 export type CavePage = { path: string; sha: string; size: number; type: string; addedAt: number };
@@ -42,6 +43,8 @@ export const pages = $state({
   list: [] as CavePage[],
   /** The cave's station photos on the server (files at `images/<id>.<ext>`), by path. */
   photos: [] as CavePage[],
+  /** The cave's voice-note recordings on the server (files at `audio/<id>.<ext>`), by path. */
+  notes: [] as CavePage[],
   /** Pages uploaded so far and in all, while an upload runs. */
   sent: 0,
   total: 0,
@@ -94,6 +97,7 @@ export async function refreshPages(): Promise<void> {
     pages.cave = '';
     pages.list = [];
     pages.photos = [];
+    pages.notes = [];
     return;
   }
   const a = await serverAccess();
@@ -104,8 +108,9 @@ export async function refreshPages(): Promise<void> {
     const got = (await res.json()) as { scans: CavePage[] };
     if (engine.roomId() !== cave) return; // another cave opened meanwhile
     pages.cave = cave;
-    pages.list = got.scans.filter((s) => !isPhotoPath(s.path)); // photos share the route, never the Scans list
+    pages.list = got.scans.filter((s) => !isPhotoPath(s.path) && !isNotePath(s.path)); // photos and voice notes share the route, never the Scans list
     pages.photos = got.scans.filter((s) => isPhotoPath(s.path));
+    pages.notes = got.scans.filter((s) => isNotePath(s.path));
   } catch {
     // offline: the list stays as it was
   }
@@ -160,7 +165,7 @@ export async function uploadPages(found: Map<string, File>): Promise<string[]> {
   return kept;
 }
 
-/** Keeps one file with the open cave on the server at `path` (a photo under `images/`). The kept page, or null. */
+/** Keeps one file with the open cave on the server at `path` (a photo under `images/`, a voice note under `audio/`). The kept page, or null. */
 export async function putPage(path: string, file: Blob): Promise<CavePage | null> {
   const cave = engine.roomId();
   const a = await serverAccess();
@@ -171,7 +176,8 @@ export async function putPage(path: string, file: Blob): Promise<CavePage | null
       if (!res.ok) return null;
       const got = (await res.json()) as { scan: CavePage };
       await keepLocal(got.scan.sha, file);
-      pages.photos = [...pages.photos.filter((p) => p.path !== got.scan.path), got.scan];
+      if (isNotePath(got.scan.path)) pages.notes = [...pages.notes.filter((p) => p.path !== got.scan.path), got.scan];
+      else pages.photos = [...pages.photos.filter((p) => p.path !== got.scan.path), got.scan];
       return got.scan;
     } catch {
       return null;

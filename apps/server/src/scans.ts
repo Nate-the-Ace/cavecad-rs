@@ -16,8 +16,8 @@ export const MAX_SCAN_BYTES = 25 * 1024 * 1024;
 export const MAX_CLIP_BYTES = 100 * 1024 * 1024;
 /** The largest file kept at a path: a clip (`.mp4`, `.mov`) up to 100 MB, anything else 25 MB. */
 export const maxBytesOf = (path: unknown): number => (typeof path === 'string' && /\.(mp4|mov)$/i.test(path) ? MAX_CLIP_BYTES : MAX_SCAN_BYTES);
-/** The kinds of file a page, a station photo or a clip can be, by extension. */
-const TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', tif: 'image/tiff', tiff: 'image/tiff', pdf: 'application/pdf', heic: 'image/heic', heif: 'image/heif', mp4: 'video/mp4', mov: 'video/quicktime' };
+/** The kinds of file a page, a station photo, a clip or a voice note can be, by extension (`.mp4` is served as video: a voice note in it plays the same). */
+const TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', tif: 'image/tiff', tiff: 'image/tiff', pdf: 'application/pdf', heic: 'image/heic', heif: 'image/heif', mp4: 'video/mp4', mov: 'video/quicktime', m4a: 'audio/mp4', aac: 'audio/aac', caf: 'audio/x-caf', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/ogg', webm: 'audio/webm', '3gp': 'audio/3gpp', amr: 'audio/amr', mp3: 'audio/mpeg', flac: 'audio/flac' };
 
 /** One page of a cave's scans. */
 export type ScanPage = { path: string; sha: string; size: number; type: string; addedAt: number };

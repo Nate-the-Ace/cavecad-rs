@@ -84,12 +84,16 @@ ok(scanStoreKey('scans/x.png') === 'scans/scans/x.png', 'a scan page under a sca
 ok(scanPathOfKey(`scans/images/${PID}.jpg`) === `images/${PID}.jpg` && scanPathOfKey('Trip 1/p.jpg') === 'Trip 1/p.jpg', 'and back');
 ok(scanPathOfKey(`images/${PID}.jpg`) === null && scanPathOfKey('lidar/s.cvcap') === null, 'a photo or LiDAR key is not a scan page');
 ok(cleanPath(`images/${PID}.jpg`) === `images/${PID}.jpg` && cleanPath('images/../../x.jpg') === null, 'an images/ path is kept; one that climbs out is refused');
+// voice notes (spec Part F): audio/ + note id (+ a Re-record mark) + a recording extension
+ok(storeKind(`audio/${PID}.m4a`) === 'audio' && storeKind(`audio/${PID}.WEBM`) === 'audio' && storeKind(`audio/${PID}-cdcdcdcd.mp3`) === 'audio', 'audio/ + note id + a recording extension is a voice note');
+ok(storeKind('audio/interview.m4a') === 'scan' && storeKind(`audio/${PID}.txt`) === 'scan', 'any other audio/ name is a scan page');
+ok(scanStoreKey(`audio/${PID}.m4a`) === `scans/audio/${PID}.m4a` && scanPathOfKey(`audio/${PID}.m4a`) === null && scanPathOfKey(`scans/audio/${PID}.m4a`) === `audio/${PID}.m4a`, 'a scan page shaped like a voice note goes under scans/; a voice note is not a scan page');
 {
   ok(storeKind(`images/${PID}.mp4`) === 'photo' && storeKind(`images/${PID}.MOV`) === 'photo', 'a clip is kept as a photo (by its shape)');
   const c = planAdd([], [{ path: `images/${PID}.mp4`, size: 90 * MB }, { path: `images/${PID}-cdcdcdcd.mov`, size: 101 * MB }, { path: 'big.png', size: 26 * MB }]);
   ok(c.accept.join() === `images/${PID}.mp4` && c.tooBig.length === 2 && /100 MB for a clip/.test(c.reason), 'a clip may be up to 100 MB; a page or photo still 25 MB');
   const p = planAdd([{ path: `images/${PID}.jpg`, size: 495 * MB }], [{ path: 'p.jpg', size: 10 * MB }]);
-  ok(p.noRoom.join() === 'p.jpg' && /scans and photos/.test(p.reason), 'photos count toward the cave’s 500 MB, and the reason says so');
+  ok(p.noRoom.join() === 'p.jpg' && /scans, photos and voice notes/.test(p.reason), 'photos count toward the cave’s 500 MB, and the reason says so');
 }
 
 // the store contract
