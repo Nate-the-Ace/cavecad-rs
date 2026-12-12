@@ -45,7 +45,7 @@ import {
 } from './handoff';
 import { noteSync } from './sync-result.svelte';
 import type { KeyValueStorage } from './local-pages';
-import { freeOffer, freeQuestion, freeableClips, freedEntries, freedLabel, keepAgain, markFreed, noteHoldings, readFreed, readHoldings, writeFreed, writeHoldings, type FreeableClip } from './sync-holdings';
+import { freeOffer, freeQuestion, freeableClips, freedEntries, freedLabel, keepAgain, markFreed, noteHeard, noteHoldings, readFreed, readHeard, readHoldings, writeFreed, writeHeard, writeHoldings, type FreeableClip } from './sync-holdings';
 import { setClipElsewhere } from './photo-files';
 import { refreshPhotos } from './photos.svelte';
 
@@ -344,7 +344,10 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
     if (!(await storeOpenCave(`sync:${sync.caveId}`))) return { ok: false, message: `${caveName} opened, but ${shelf.problem || 'it could not be kept on this device'}` };
   }
   // what the sending device holds, for offering to free clips it keeps (kept on this device, never in the cave)
-  if (sync.manifest) writeHoldings(deviceStore(), sync.caveId, noteHoldings(readHoldings(deviceStore(), sync.caveId), sync.manifest));
+  if (sync.manifest) {
+    writeHoldings(deviceStore(), sync.caveId, noteHoldings(readHoldings(deviceStore(), sync.caveId), sync.manifest));
+    writeHeard(deviceStore(), sync.caveId, noteHeard(readHeard(deviceStore(), sync.caveId), sync.manifest.from_device, Date.now()));
+  }
   const id = shelf.currentId;
   const kept = await keepFiles(id, sync, from);
   if (kept.written.length) {
@@ -434,8 +437,8 @@ export async function clipsToFree(): Promise<{ clips: FreeableClip[]; offer: str
   const id = shelf.currentId;
   const caveId = engine.caveId();
   if (!id || !caveId) return { clips: [], offer: '' };
-  const kept = (await idbPages.list(id).catch((): PageMeta[] => [])).map((m) => ({ path: packagePathOf(m.path), size: m.size, sha: m.sha }));
-  const clips = freeableClips(kept, readHoldings(deviceStore(), caveId), readFreed(deviceStore(), caveId), syncDeviceName());
+  const kept = (await idbPages.list(id).catch((): PageMeta[] => [])).map((m) => ({ path: packagePathOf(m.path), size: m.size, sha: m.sha, addedAt: m.addedAt }));
+  const clips = freeableClips(kept, readHoldings(deviceStore(), caveId), readFreed(deviceStore(), caveId), syncDeviceName(), readHeard(deviceStore(), caveId));
   return { clips, offer: freeOffer(clips) };
 }
 

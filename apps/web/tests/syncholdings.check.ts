@@ -1,7 +1,7 @@
 // What other devices hold of a cave, and freeing clips on a phone (lib/sync-holdings.ts). Run: npm run test:syncholdings
 import type { KeyValueStorage } from '../src/lib/local-pages.ts';
 import { buildHandoff, parseHandoff, planFiles } from '../src/lib/handoff.ts';
-import { freeOffer, freeQuestion, freeableClips, freedEntries, freedLabel, keepAgain, markFreed, noteHoldings, readFreed, readHoldings, writeFreed, writeHoldings } from '../src/lib/sync-holdings.ts';
+import { freeOffer, freeQuestion, freeableClips, freedEntries, freedLabel, keepAgain, keepsForGood, markFreed, noteHeard, noteHoldings, readFreed, readHeard, readHoldings, writeFreed, writeHeard, writeHoldings } from '../src/lib/sync-holdings.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log('FAIL', m); } };
@@ -51,6 +51,27 @@ same(keepAgain(markFreed(freed, [{ ...can[0], path: CLIP2 }])), {}, 'keep all on
   ok(!('error' in fromPhone) && fromPhone.files[1].freed === true, 'the manifest marks a freed file');
   const onDesktop = planFiles([], [{ path: PHOTO, size: 3, sha256: H('e') }], 'error' in fromPhone ? [] : fromPhone.files, 'Phone');
   ok(onDesktop.missing.length === 0 && onDesktop.unproven.length === 0 && onDesktop.write.length === 1, 'the receiver neither expects a freed file nor says it is missing');
+}
+
+// two phones that each hold a clip never free it against each other (each would count on the other: the clip is lost)
+{
+  const ANA = "Ana's iPhone";
+  const BEN = "Ben's Android";
+  const clip = [{ path: CLIP, size: 200 * MB, sha: H('a'), addedAt: 1000 }];
+  const anaKnows = noteHoldings({}, { from_device: BEN, files: [{ path: CLIP, size: 200 * MB, sha256: H('a') }] });
+  const benKnows = noteHoldings({}, { from_device: ANA, files: [{ path: CLIP, size: 200 * MB, sha256: H('a') }] });
+  same(freeableClips(clip, anaKnows, {}, ANA, { [BEN]: 2000 }), [], 'Ana may not free against Ben (a phone)');
+  same(freeableClips(clip, benKnows, {}, BEN, { [ANA]: 2000 }), [], 'Ben may not free against Ana (a phone)');
+  ok(keepsForGood("Nathan's Mac") && keepsForGood("Jo's Windows PC") && !keepsForGood(ANA) && !keepsForGood("Ana's iPad") && !keepsForGood('another device'), 'only a desktop keeps clips for good');
+  const withMac = noteHoldings(anaKnows, { from_device: "Nathan's Mac", files: [{ path: CLIP, size: 200 * MB, sha256: H('a') }] });
+  same(freeableClips(clip, withMac, {}, ANA, { [BEN]: 2000, "Nathan's Mac": 2000 }).map((c) => c.on), ["Nathan's Mac"], 'a desktop that holds it: free against the desktop');
+  same(freeableClips(clip, withMac, {}, ANA, { "Nathan's Mac": 500 }), [], 'heard from the desktop before this device last changed the clip: not offered');
+  same(freeableClips(clip, withMac, {}, ANA, {}), [], 'never heard when: not offered');
+  same(noteHeard({}, "Nathan's Mac", 7), { "Nathan's Mac": 7 }, 'heard from a device');
+  same(noteHeard({}, '', 7), {}, 'a sync file with no device name teaches nothing');
+  const st = mem();
+  ok(writeHeard(st, 'c1', { a: 1 }), 'heard kept');
+  same(readHeard(st, 'c1'), { a: 1 }, 'heard read back');
 }
 
 // kept on this device, per cave
