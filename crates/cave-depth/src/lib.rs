@@ -70,6 +70,11 @@ pub struct Header {
     /// Each frame carries the camera's pose (camera to capture frame, 3×4 row-major, f32) after its time.
     #[serde(default)]
     pub posed: bool,
+    /// How the clip's picture is turned for showing, clockwise degrees (0, 90, 180 or 270): the depth frames and
+    /// `video_width` × `video_height` are the camera sensor's own (landscape) way up, while a clip recorded with the
+    /// phone upright plays turned 90°. Picks are in the clip as shown, and are turned back before the lookup.
+    #[serde(default)]
+    pub video_rotation: u32,
 }
 
 /// Why a depth file could not be used.
@@ -340,9 +345,26 @@ impl DepthFile {
             .collect())
     }
 
-    /// The depth pixel under clip pixel (x, y).
+    /// The clip's picture size as shown (turned by `video_rotation`).
+    pub fn shown_size(&self) -> (u32, u32) {
+        let h = &self.header;
+        match h.video_rotation % 360 {
+            90 | 270 => (h.video_height, h.video_width),
+            _ => (h.video_width, h.video_height),
+        }
+    }
+
+    /// The depth pixel under clip pixel (x, y) of the clip as shown.
     fn depth_px(&self, x: f64, y: f64) -> (f64, f64) {
         let h = &self.header;
+        let (vw, vh) = (h.video_width as f64, h.video_height as f64);
+        // turned back to the sensor's way up: showing turns (u, v) clockwise by the rotation
+        let (x, y) = match h.video_rotation % 360 {
+            90 => (y, vh - x),
+            180 => (vw - x, vh - y),
+            270 => (vw - y, x),
+            _ => (x, y),
+        };
         (
             x * h.width as f64 / h.video_width as f64,
             y * h.height as f64 / h.video_height as f64,
@@ -536,7 +558,78 @@ mod tests {
             cards: Vec::new(),
             card_times: Vec::new(),
             posed: false,
+            video_rotation: 0,
         }
+    }
+
+    /// The bytes as the phone recorders put them together by hand (DepthRecorder.swift): JSONSerialization's header
+    /// with the cards in Capture's `CardSeenRecord.json` form, then per frame the time, 12 f32 of pose and the length.
+    #[test]
+    fn a_file_as_the_phone_recorders_write_it() {
+        let header = r#"{"version":1,"source":"lidar","width":256,"height":192,"video_width":960,"video_height":720,
+            "lens":{"fx":200,"fy":200,"cx":128,"cy":96},"clip_sha":"abababababababababababababababababababababababababababababababab",
+            "north_aligned":true,"start_camera":[0.5,1.2,-0.3],
+            "cards":[{"id":2,"word":"CURRENT","point":[0.1,-1.4,-1.0],"corners":[],"sightings":9,"spread_m":0.004}],
+            "card_times":[[2,0.8]],"posed":true,"video_rotation":90}"#;
+        let mut b = MAGIC.to_vec();
+        b.extend((header.len() as u32).to_le_bytes());
+        b.extend(header.as_bytes());
+        b.extend(1u32.to_le_bytes());
+        b.extend(0.25f64.to_le_bytes());
+        for v in [
+            1.0f32, 0.0, 0.0, 0.5, 0.0, 1.0, 0.0, 1.2, 0.0, 0.0, 1.0, -0.3,
+        ] {
+            b.extend(v.to_le_bytes());
+        }
+        let raw: Vec<u8> = wall(1500).iter().flat_map(|v| v.to_le_bytes()).collect();
+        let z = compress_to_vec(&raw, 6);
+        b.extend((z.len() as u32).to_le_bytes());
+        b.extend(z);
+        let f = read(&b, Some(SHA)).unwrap();
+        let h = &f.header;
+        assert!(h.posed && h.north_aligned && h.video_rotation == 90);
+        assert_eq!(
+            (h.cards.len(), h.cards[0].id, h.card_times.clone()),
+            (1, 2, vec![(2, 0.8)])
+        );
+        assert_eq!(
+            f.position(0),
+            Some([0.5, 1.2000000476837158, -0.30000001192092896])
+        );
+        assert_eq!(f.depth_at(0, 360.0, 480.0).unwrap(), Some(1.5));
+    }
+
+    #[test]
+    fn a_clip_shown_turned_is_picked_as_shown() {
+        // the same pick as `depth_at_a_clip_pixel_and_its_point_in_3d` (sensor 855, 360: 1 m right at 2 m), on a
+        // clip shown turned: upright (90), upside down (180) and the other way (270)
+        for (rot, at, size) in [
+            (90, (360.0, 855.0), (720, 960)),
+            (180, (105.0, 360.0), (960, 720)),
+            (270, (360.0, 105.0), (720, 960)),
+        ] {
+            let h = Header {
+                video_rotation: rot,
+                ..header(Source::Lidar)
+            };
+            let f = read(&write(&h, &[(0.0, wall(2000))]), None).unwrap();
+            assert_eq!(f.shown_size(), size, "{rot}");
+            let p = f.point_at(0, at.0, at.1).unwrap().unwrap();
+            assert!(
+                (p[0] - 1.0).abs() < 1e-9 && p[1].abs() < 1e-9 && (p[2] - 2.0).abs() < 1e-9,
+                "{rot}: {p:?}"
+            );
+        }
+        let old: Header = serde_json::from_str(
+            &serde_json::to_string(&header(Source::Lidar))
+                .unwrap()
+                .replace(",\"video_rotation\":0", ""),
+        )
+        .unwrap();
+        assert_eq!(
+            old.video_rotation, 0,
+            "a file without it is shown as recorded"
+        );
     }
 
     /// A flat wall `mm` millimetres straight ahead, with a hole in the top-left corner.

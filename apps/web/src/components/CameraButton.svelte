@@ -90,7 +90,9 @@
     choosing = false;
     const aim = readAim();
     try {
-      const r = await recordClipNative();
+      // the cards' stations for the depth recorder's outlines and hints: the rear station comes with the depth plan's
+      // neighbours door (station_neighbours), not built yet, so only CURRENT and FORWARD are named for now
+      const r = await recordClipNative({ current: survey.standing, forward: survey.state.to.trim(), rear: '' });
       if (r.hfov) setLensFromFov((() => { try { return localStorage; } catch { return null; } })(), r.hfov);
       if (!r.path) return; // cancelled
       const bytes = await takeClipNative(r.path);

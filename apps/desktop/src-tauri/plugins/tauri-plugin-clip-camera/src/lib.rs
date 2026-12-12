@@ -31,6 +31,9 @@ pub struct Recorded {
     /// The back camera's full horizontal field of view in degrees, when the platform says.
     #[serde(default)]
     pub hfov: Option<f64>,
+    /// The clip's depth file (`cavecad-clip-*.depth`, `crates/cave-depth` format), when the phone recorded depth.
+    #[serde(default)]
+    pub depth_path: Option<String>,
 }
 
 /// The plugin's handle, kept in the app's state.
@@ -42,12 +45,19 @@ impl<R: Runtime> ClipCamera<R> {
         self.0.is_some()
     }
 
-    /// Opens the camera in video mode and waits for the clip. Blocks: never call it on the main thread.
-    pub fn record(&self) -> Result<Recorded, String> {
+    /// Opens the camera in video mode and waits for the clip. `current`, `forward` and `rear` are the labels of the
+    /// stations the CURRENT, FORWARD and REAR cards stand on ('' when unknown), for the depth recorder's card outlines
+    /// and hints. Blocks: never call it on the main thread.
+    pub fn record(&self, current: &str, forward: &str, rear: &str) -> Result<Recorded, String> {
+        #[cfg(not(mobile))]
+        let _ = (current, forward, rear);
         match &self.0 {
             #[cfg(mobile)]
             Some(h) => h
-                .run_mobile_plugin("record", serde_json::json!({}))
+                .run_mobile_plugin(
+                    "record",
+                    serde_json::json!({ "current": current, "forward": forward, "rear": rear }),
+                )
                 .map_err(|e| e.to_string()),
             #[cfg(not(mobile))]
             Some(_) => Err(NOT_HERE.into()),
@@ -81,7 +91,7 @@ mod tests {
     fn off_the_phones_there_is_no_recorder() {
         let c: ClipCamera<tauri::Wry> = ClipCamera(None);
         assert!(!c.available());
-        assert_eq!(c.record().unwrap_err(), NOT_HERE);
+        assert_eq!(c.record("A4", "A5", "A3").unwrap_err(), NOT_HERE);
         let r: Recorded = serde_json::from_str(r#"{"path":null}"#).unwrap();
         assert!(r.path.is_none() && r.samples.is_empty(), "a cancel");
         let r: Recorded = serde_json::from_str(r#"{"path":"/tmp/cavecad-clip-1.mov","seconds":24.0,"samples":[[1.0,212.0,5.0],[1.1,null,4.0]],"ended":25.0}"#).unwrap();
@@ -89,5 +99,11 @@ mod tests {
             (r.seconds, r.samples.len(), r.samples[1].1),
             (Some(24.0), 2, None)
         );
+        assert!(r.depth_path.is_none(), "no depth from a phone without it");
+        let r: Recorded = serde_json::from_str(
+            r#"{"path":"/tmp/cavecad-clip-2.mp4","depth_path":"/tmp/cavecad-clip-2.depth"}"#,
+        )
+        .unwrap();
+        assert_eq!(r.depth_path.as_deref(), Some("/tmp/cavecad-clip-2.depth"));
     }
 }

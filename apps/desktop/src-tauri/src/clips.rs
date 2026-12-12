@@ -11,12 +11,21 @@ pub fn clip_recorder_available(app: AppHandle) -> bool {
     app.state::<ClipCamera<tauri::Wry>>().available()
 }
 
-/// Records a clip with the phone's camera (waits for the person).
+/// Records a clip with the phone's camera (waits for the person). `current`, `forward` and `rear` are the stations the
+/// cards stand on, for the depth recorder's outlines and hints ('' when unknown).
 #[tauri::command]
-pub async fn record_clip(app: AppHandle) -> Result<Recorded, String> {
-    tauri::async_runtime::spawn_blocking(move || app.state::<ClipCamera<tauri::Wry>>().record())
-        .await
-        .map_err(|e| e.to_string())?
+pub async fn record_clip(
+    app: AppHandle,
+    current: String,
+    forward: String,
+    rear: String,
+) -> Result<Recorded, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<ClipCamera<tauri::Wry>>()
+            .record(&current, &forward, &rear)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// True for a file the recorder made (`cavecad-clip-*`): the only files `take_clip` reads.

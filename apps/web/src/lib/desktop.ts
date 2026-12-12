@@ -86,8 +86,10 @@ export const readPhotoNative = (root: string, rel: string): Promise<ArrayBuffer>
 /** True in the phone apps, where clips record at 720p and stop at 30 s by themselves. */
 export const clipRecorderAvailable = async (): Promise<boolean> => isDesktop() && (await call<boolean>('clip_recorder_available').catch(() => false));
 
-/** Records a clip with the phone's camera: its temporary file (null: cancelled), length and the direction samples. */
-export const recordClipNative = (): Promise<{ path: string | null; seconds: number | null; samples: [number, number | null, number | null][]; ended: number | null; hfov: number | null }> => call('record_clip');
+/** Records a clip with the phone's camera: its temporary file (null: cancelled), length, the direction samples and, on
+ * a phone that senses depth, its depth file. `labels`: the stations the CURRENT, FORWARD and REAR cards stand on ('' when
+ * unknown), for the depth recorder's card outlines and hints. */
+export const recordClipNative = (labels: { current: string; forward: string; rear: string }): Promise<{ path: string | null; seconds: number | null; samples: [number, number | null, number | null][]; ended: number | null; hfov: number | null; depth_path: string | null }> => call('record_clip', labels);
 
 /** A recorded clip's bytes (the temporary file is removed after). */
 export const takeClipNative = (path: string): Promise<ArrayBuffer> => call('take_clip', { path });

@@ -148,7 +148,8 @@ final class ClipRecorderController: UIViewController, AVCaptureFileOutputRecordi
   // Recording really began: the time the direction track is lined up on.
   func fileOutput(_ output: AVCaptureFileOutput, didStartRecordingTo fileURL: URL, from connections: [AVCaptureConnection]) {
     let at = ProcessInfo.processInfo.systemUptime
-    DispatchQueue.main.async {
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
       self.started = at
       self.button.setTitle("Stop", for: .normal)
       self.button.isEnabled = true
