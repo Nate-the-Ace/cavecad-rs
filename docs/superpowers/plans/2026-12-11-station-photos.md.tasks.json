@@ -20,7 +20,7 @@
     {
       "id": 2,
       "subject": "Task 3: Photos survive the v2 cave file",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         1
       ],

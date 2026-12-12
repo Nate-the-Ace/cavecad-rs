@@ -436,6 +436,7 @@ dependencies = [
  "cave-id",
  "cave-lidar",
  "cave-oplog",
+ "cave-photo",
  "cave-scene",
  "cave-store",
  "pollster",
