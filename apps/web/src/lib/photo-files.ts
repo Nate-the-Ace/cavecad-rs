@@ -127,6 +127,16 @@ export function shortPhotoPath(path: string): string {
   return `${PHOTO_DIR}/…${name.slice(Math.max(0, (dot < 0 ? name.length : dot) - 2))}`;
 }
 
+/**
+ * What stands in for a picture that is not shown, naming its file ('' when the picture is shown): it is still loading,
+ * missing, or changed (not the picture the cave recorded: never shown as if it were). A status, never damage.
+ */
+export function pictureNote(status: string | undefined, path: string, hasUrl: boolean): string {
+  if (status === 'changed') return `${shortPhotoPath(path)} changed`;
+  if (status === 'missing' || !hasUrl) return status === 'loading' ? 'Loading…' : `${shortPhotoPath(path)} missing`;
+  return '';
+}
+
 /** True when a picture was made after the Photo button was pressed (a new shot, not one picked from the library): only then is the aim read at the press kept. */
 export function isFreshShot(lastModified: number, pressedAt: number): boolean {
   return lastModified > 0 && lastModified >= pressedAt - 2000;
@@ -194,6 +204,25 @@ export function groupPhotos<P extends { station: string | null; station_label: s
     g.title = `${name} · ${parts.join(', ')}`;
   }
   return [...groups.values()];
+}
+
+/** Which picture a photo names now: its path and fingerprint. What its cached status, URL and track were found for. */
+export const pictureKey = (p: { path: string; sha: string }): string => `${p.path}#${p.sha}`;
+
+/**
+ * The photos whose cached status, picture URL and track belong to another picture than the one they name now (a retake,
+ * its undo, or either from another device): to be found afresh. `cachedFor`: by photo id, the `pictureKey` cached.
+ */
+export function staleCached(list: { id: string; path: string; sha: string }[], cachedFor: Record<string, string>): string[] {
+  return list.filter((p) => p.id in cachedFor && cachedFor[p.id] !== pictureKey(p)).map((p) => p.id);
+}
+
+/**
+ * Where a photo taken at the standing station goes: that station's id once it is in the cave (labels can repeat, so a
+ * label alone could land on another station), else its label (it waits for the station, the waiting-label rule).
+ */
+export function standingTarget(s: { standing: string; standingStation: string }, trip: string): { station: string; label: string; trip: string } {
+  return s.standingStation ? { station: s.standingStation, label: '', trip } : { station: '', label: s.standing, trip };
 }
 
 /** SHA-256 of a picture, lower-case hex. */

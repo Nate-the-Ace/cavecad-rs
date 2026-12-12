@@ -95,6 +95,8 @@ export const survey = $state({
   state: EMPTY_STATE,
   instruction: '',
   standing: '',
+  /** The standing station's id once it is in the cave, or '' (then only its label is known). */
+  standingStation: '',
   auto: true,
   groupsLegs: false,
   held: [] as HeldView[],
@@ -163,6 +165,7 @@ function mirror(s: Snapshot) {
   survey.state = s.state;
   survey.instruction = s.instruction;
   survey.standing = s.standing;
+  survey.standingStation = s.standing_station ?? '';
   survey.auto = s.auto;
   survey.groupsLegs = s.groups_legs;
   survey.held = s.held;

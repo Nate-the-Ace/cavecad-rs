@@ -2,7 +2,7 @@
 //! folder, the picture's size and SHA-256, and what the phone measured), tied to a station. The picture itself is never
 //! in the cave file: a missing or changed picture is a status, not damage. Pure rules, no file or clock access.
 //!
-//! **Which station a photo is at follows the LiDAR rule** (`cave-lidar`):
+//! **Which station a photo is at follows the LiDAR rule** (`cave-lidar`; the shared matching is in `cave-survey`):
 //! - a photo with `PhotoStation` is matched by that id only, never by a label;
 //! - a photo with only `PhotoStationLabel` (taken before its station existed) is matched by that label, ignoring case
 //!   and spaces, and the first station in survey order wins a tie;
@@ -14,7 +14,7 @@
 
 use cave_doc::{Action, Document, Entity, Field, Kind, Value};
 use cave_id::Id;
-use cave_lidar::{label_key, survey_order};
+use cave_survey::{label_key, survey_order};
 use serde::Serialize;
 use std::collections::HashMap;
 
@@ -409,6 +409,31 @@ pub fn view_direction(
     }
 }
 
+/// The true bearing (degrees, 0 to 360) of a plan direction `[east, north]`, or `None` for a zero vector.
+pub fn bearing_of(along: [f64; 2]) -> Option<f64> {
+    (along[0].hypot(along[1]) > 1e-9)
+        .then(|| along[0].atan2(along[1]).to_degrees().rem_euclid(360.0))
+}
+
+/// [`view_direction`] for a Profile band: its "forward" is the way the band runs at the station (`along`, the plan
+/// direction in which the band's distance grows, `cave_scene::BandAxis::along`), which may be against the first leg.
+/// The Map, Cross Section and `along` parts keep the passage bearing. The pitch rule holds: without a passage bearing
+/// (`passage` is `None`) the Profile shows the tilt only, whatever the band says.
+pub fn view_direction_on_band(
+    heading: Option<f64>,
+    tilt: Option<f64>,
+    passage: Option<f64>,
+    along: Option<[f64; 2]>,
+) -> ViewDirection {
+    let mut v = view_direction(heading, tilt, passage);
+    if let (Some(_), Some(band)) = (passage, along.and_then(bearing_of)) {
+        let p = view_direction(heading, tilt, Some(band));
+        v.profile = p.profile;
+        v.profile_len = p.profile_len;
+    }
+    v
+}
+
 /// The passage's true bearing at a station: its first leg's azimuth plus the declination there. `None` for a pitch
 /// (inclination steeper than 80°), an omitted azimuth or no leg: a pitch has no bearing.
 pub fn passage_bearing(doc: &Document, station: Id) -> Option<f64> {
@@ -442,7 +467,8 @@ pub struct PhotoInfo {
     pub heading: Option<f64>,
     /// The heading shown: with the declination at its station.
     pub shown_heading: Option<f64>,
-    /// The declination added for the heading shown (`None`: none known; the heading is shown as measured).
+    /// The declination added for the heading shown: its trip's (`PhotoTrip`) when that trip has one, else the one at its
+    /// station (`None`: none known; the heading is shown as measured).
     pub declination: Option<f64>,
     /// The trip it was taken on, or `None`.
     pub trip: Option<String>,
@@ -495,25 +521,16 @@ impl<'a> Resolver<'a> {
         }
     }
 
-    /// The photos at a station, oldest first.
+    /// The photos at a station, by id (wall-clock time never orders anything: `PhotoTakenAt` is display only).
     pub fn photos_at(&self, station: Id) -> Vec<Id> {
-        let mut v: Vec<(String, Id)> = self
+        let mut v: Vec<Id> = self
             .doc
             .ids_of(Kind::Photo)
             .into_iter()
             .filter(|p| self.station_of(*p) == Some(station))
-            .map(|p| {
-                (
-                    self.doc
-                        .entity(p)
-                        .map(|e| e.text(Field::PhotoTakenAt))
-                        .unwrap_or_default(),
-                    p,
-                )
-            })
             .collect();
         v.sort();
-        v.into_iter().map(|x| x.1).collect()
+        v
     }
 
     /// Photos with no station: waiting for one, or whose station is gone.
@@ -538,7 +555,12 @@ impl<'a> Resolver<'a> {
                 .unwrap_or_default(),
             None => e.text(Field::PhotoStationLabel),
         };
-        let declination = station.and_then(|s| declination_at(self.doc, s));
+        // the trip it was taken on says first (its own declination); else the station's
+        let declination = e
+            .reference(Field::PhotoTrip)
+            .and_then(|t| self.doc.entity(t))
+            .and_then(|t| t.number(Field::TripDeclination))
+            .or_else(|| station.and_then(|s| declination_at(self.doc, s)));
         Some(PhotoInfo {
             id: photo.to_string(),
             path: e.text(Field::PhotoPath),
@@ -558,7 +580,8 @@ impl<'a> Resolver<'a> {
         })
     }
 
-    /// Every photo of the cave: by station in survey order (oldest first at each), then the ones with no station.
+    /// Every photo of the cave: by station in survey order (by id at each), then the ones with no station. The time a
+    /// photo was taken never orders it (a phone's clock is display metadata).
     pub fn list(&self) -> Vec<PhotoInfo> {
         let seq: HashMap<String, usize> = self
             .order
@@ -578,12 +601,7 @@ impl<'a> Resolver<'a> {
             .into_iter()
             .filter_map(|p| self.info(p))
             .collect();
-        v.sort_by(|a, b| {
-            rank(a)
-                .cmp(&rank(b))
-                .then_with(|| a.taken_at.cmp(&b.taken_at))
-                .then_with(|| a.id.cmp(&b.id))
-        });
+        v.sort_by(|a, b| rank(a).cmp(&rank(b)).then_with(|| a.id.cmp(&b.id)));
         v
     }
 }
@@ -593,7 +611,7 @@ mod tests {
     use super::*;
     use cave_doc::{Action, ActorId, Document, Field, Kind, Value};
     use cave_id::Id;
-    use cave_lidar::survey_order;
+    use cave_survey::survey_order;
 
     fn cave() -> Document {
         let path = format!(
@@ -666,6 +684,45 @@ mod tests {
             view_direction(Some(40.0), Some(30.0), Some(40.0)).profile,
             30.0
         ));
+    }
+
+    #[test]
+    fn the_profile_projects_along_the_band_whichever_way_it_runs() {
+        // The first leg runs north (passage 0°); the camera looks north, 20° up.
+        let north = view_direction_on_band(Some(0.0), Some(20.0), Some(0.0), Some([0.0, 1.0]));
+        assert!(
+            (north.profile.unwrap() - 20.0).abs() < 1e-9,
+            "{:?}",
+            north.profile
+        );
+        // The same station on a band that runs south (its distance grows southward): the photo looks back along it.
+        let south = view_direction_on_band(Some(0.0), Some(20.0), Some(0.0), Some([0.0, -1.0]));
+        assert!(
+            (south.profile.unwrap() - 160.0).abs() < 1e-9,
+            "{:?}",
+            south.profile
+        );
+        assert!((south.profile_len - 1.0).abs() < 1e-9);
+        // Map and Cross Section are not the band's business.
+        assert_eq!(
+            (south.map, south.section, south.along),
+            (north.map, north.section, north.along)
+        );
+        // A band running east, a camera looking east: forward.
+        let east = view_direction_on_band(Some(90.0), Some(0.0), Some(0.0), Some([1.0, 0.0]));
+        assert!(east.profile.unwrap().abs() < 1e-9);
+        assert_eq!(bearing_of([0.0, -1.0]), Some(180.0));
+        assert_eq!(bearing_of([0.0, 0.0]), None);
+    }
+
+    #[test]
+    fn on_a_band_a_pitch_still_shows_tilt_only() {
+        // No passage bearing (a pitch): the band's direction does not invent one.
+        for along in [Some([0.0, 1.0]), Some([0.0, -1.0]), None] {
+            let d = view_direction_on_band(Some(120.0), Some(-60.0), None, along);
+            assert_eq!(d.profile, Some(-90.0));
+            assert_eq!(d, view_direction(Some(120.0), Some(-60.0), None));
+        }
     }
 
     #[test]
@@ -910,6 +967,51 @@ mod tests {
             (info.heading, info.shown_heading, info.tilt),
             (Some(358.0), Some(2.0), Some(-5.0))
         );
+        // Taken on a later trip with its own declination: that trip's, not the first leg's.
+        let (later, plain) = (Id::from_name("later-trip"), Id::from_name("plain-trip"));
+        go!(
+            doc,
+            vec![
+                Action::Create {
+                    id: later,
+                    kind: Kind::Trip
+                },
+                Action::Set {
+                    id: later,
+                    field: Field::TripDeclination,
+                    value: Value::Number(Some(-3.0))
+                },
+                Action::Create {
+                    id: plain,
+                    kind: Kind::Trip
+                },
+            ]
+        );
+        for (name, trip, shown, dec) in [
+            ("photo-later", later, 355.0, -3.0),
+            ("photo-plain", plain, 2.0, 4.0),
+        ] {
+            let q = Id::from_name(name);
+            go!(
+                doc,
+                add(
+                    &doc,
+                    q,
+                    &NewPhoto {
+                        heading: Some(358.0),
+                        trip: Some(trip),
+                        ..at(Some(a2), "")
+                    }
+                )
+                .unwrap()
+            );
+            let info = Resolver::new(&doc).info(q).unwrap();
+            assert_eq!(
+                (info.shown_heading, info.declination),
+                (Some(shown), Some(dec)),
+                "{name}"
+            );
+        }
     }
 
     #[test]
@@ -1051,6 +1153,29 @@ mod tests {
             .map(|i| i.id)
             .collect();
         assert_eq!(ids, vec![p3.to_string(), p2.to_string(), p1.to_string()]);
+    }
+
+    #[test]
+    fn the_time_a_photo_was_taken_never_orders_it() {
+        let mut doc = cave();
+        let a1 = station(&doc, "A1");
+        let mut ps = [Id::from_name("t1"), Id::from_name("t2")];
+        ps.sort();
+        // the photo with the smaller id says it was taken later (a phone's clock is wrong, or another device's)
+        for (p, when) in ps
+            .iter()
+            .zip(["2026-12-11T12:00:00Z", "2026-01-01T00:00:00Z"])
+        {
+            let new = NewPhoto {
+                taken_at: when.into(),
+                ..at(Some(a1), "")
+            };
+            go!(doc, add(&doc, *p, &new).unwrap());
+        }
+        let r = Resolver::new(&doc);
+        assert_eq!(r.photos_at(a1), ps.to_vec(), "by id");
+        let ids: Vec<String> = r.list().into_iter().map(|i| i.id).collect();
+        assert_eq!(ids, ps.map(|p| p.to_string()).to_vec(), "by id");
     }
 
     #[test]

@@ -72,8 +72,12 @@ export function cleanPath(path: string): string | null {
 const PHOTO_KEY = /^images\/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\.(jpg|jpeg|png|heic|heif|webp|mp4|mov)$/i;
 const TRACK_KEY = /^images\/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\.track\.json$/;
 const LIDAR_KEY = /^lidar\/[A-Za-z0-9_:-][A-Za-z0-9_.:-]{0,99}\.cvcap$/;
-/** The reserved prefix of a scan page whose own path is shaped like a photo or LiDAR key (or starts with it). */
-const SCAN_PREFIX = 'scans/';
+/**
+ * The reserved prefix of a scan page whose own path is shaped like a photo, track or LiDAR key. It starts with `/`,
+ * which no page path kept before (or now) can: every one went through `cleanPath`, which drops a leading slash. So a
+ * key kept earlier, such as `scans/x.png` (a page in a `scans` folder of its own), still reads back as itself.
+ */
+const SCAN_PREFIX = '/scans/';
 
 /**
  * What a store key holds, by its shape: `images/<photo id>.<ext>` is a station photo (crates/cave-photo),
@@ -87,12 +91,12 @@ export function storeKind(key: string): 'photo' | 'lidar' | 'track' | 'scan' {
   return 'scan';
 }
 
-/** The store key of a scan page: its path, or `scans/` + its path when that path would read as a photo, a LiDAR shot or a prefixed key. */
+/** The store key of a scan page: its path, or `/scans/` + its path when that path would read as a photo, a track or a LiDAR shot. */
 export function scanStoreKey(path: string): string {
   return storeKind(path) !== 'scan' || path.startsWith(SCAN_PREFIX) ? `${SCAN_PREFIX}${path}` : path;
 }
 
-/** The scan page a store key holds (its path in `scans/`), or null for a photo or LiDAR key. */
+/** The scan page a store key holds (its path in `scans/`), or null for a photo, track or LiDAR key. */
 export function scanPathOfKey(key: string): string | null {
   if (storeKind(key) !== 'scan') return null;
   return key.startsWith(SCAN_PREFIX) ? key.slice(SCAN_PREFIX.length) : key;

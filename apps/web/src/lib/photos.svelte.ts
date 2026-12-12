@@ -13,7 +13,7 @@ import { cannotAdd, fetchPage, onServer, pages, putPage, refreshPages } from './
 import { isDesktop, readPhotoNative, writePhotoNative } from './desktop';
 import { currentHome, homeImagesPath } from './cavefolder.svelte';
 import { alignToClip, makeTrack, parseTrack, trackPathOf, type ClipTrack, type TimedSample } from './clip-track';
-import { clipProblem, isClip, photoExt, photoFileName, photoProblem, sha256Hex } from './photo-files';
+import { clipProblem, isClip, photoExt, photoFileName, photoProblem, pictureKey, sha256Hex, staleCached } from './photo-files';
 
 /** A clip's length in seconds, read by the browser from the file's own header; null when it cannot tell (8 s at most). */
 export function videoSeconds(blob: Blob): Promise<number | null> {
@@ -60,6 +60,8 @@ export const photos = $state({
 const pending = new Map<string, Blob>();
 /** Pictures found this session, by path. */
 const found = new Map<string, Blob>();
+/** By photo id, the picture (`pictureKey`) its status, URL and track were found for: the cache follows the picture. */
+let cachedFor: Record<string, string> = {};
 
 async function findPicture(p: PhotoInfo): Promise<Blob | null> {
   const mem = found.get(p.path) ?? pending.get(p.path);
@@ -96,11 +98,20 @@ export async function refreshPhotos(): Promise<void> {
     list = []; // the engine has not loaded yet
   }
   photos.list = list;
+  for (const id of staleCached(list, cachedFor)) {
+    const u = photos.urls[id];
+    if (u) URL.revokeObjectURL(u);
+    delete photos.urls[id];
+    delete photos.status[id];
+    delete photos.tracks[id];
+    delete cachedFor[id];
+  }
   const settled = (id: string) => photos.status[id] === 'ok' || photos.status[id] === 'changed';
   if (onServer() && list.some((p) => !settled(p.id) && !pages.photos.some((pg) => pg.path === p.path))) await refreshPages();
   for (const p of list) {
     if (settled(p.id)) continue;
     photos.status[p.id] = 'loading';
+    cachedFor[p.id] = pictureKey(p);
     const blob = await findPicture(p);
     if (mine !== seq) return;
     if (!blob) {
@@ -129,6 +140,7 @@ function forget() {
   photos.playing = null;
   found.clear();
   pending.clear();
+  cachedFor = {};
 }
 
 async function flushPending(key: string): Promise<void> {
@@ -171,10 +183,15 @@ export function startPhotos(): () => void {
   });
 }
 
-/** Keeps a picture where the open cave keeps its files. `kept` false when it is kept nowhere. */
-async function keepPicture(path: string, file: Blob, sha: string): Promise<{ kept: boolean; message: string }> {
+/**
+ * Keeps a picture where the open cave keeps its files. `kept` false when it is kept nowhere at `path`. `renamed`: the
+ * cave's images folder already had a different file by that name, so it was written under another one, which the
+ * photo's path would never find (it does not count as kept there).
+ */
+async function keepPicture(path: string, file: Blob, sha: string): Promise<{ kept: boolean; message: string; renamed: boolean }> {
   found.set(path, file);
   let kept = false;
+  let renamed = false;
   let message = '';
   if (onServer()) {
     kept = !!(await putPage(path, file));
@@ -198,13 +215,16 @@ async function keepPicture(path: string, file: Blob, sha: string): Promise<{ kep
     try {
       const name = photoFileName(path);
       const at = await writePhotoNative(homeImagesPath(home), name, new Uint8Array(await file.arrayBuffer()));
-      kept = true;
-      if (at !== name) message = `A different file already had this photo’s name in the images folder, so it was written as ${at}.`;
+      if (at === name) kept = true;
+      else {
+        renamed = true;
+        message = `A different file already had this photo’s name in the images folder, so it was written as ${at}.`;
+      }
     } catch {
       message ||= 'The photo could not be written to the cave’s images folder.';
     }
   }
-  return { kept, message };
+  return { kept, message, renamed };
 }
 
 /** What a recorder sampled while a clip recorded: on its own clock, with the moment the clip ended. */
@@ -257,18 +277,30 @@ export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, ai
         continue;
       }
       const sha = await sha256Hex(f);
+      // The picture is kept first and the entry added after, with nothing awaited between: a picture kept nowhere adds
+      // nothing, so there is never an undo to make (an undo after an await could take back another edit in `scope`,
+      // a Bluetooth shot in the notebook).
+      // A different file already named like it in the images folder: a fresh id gives it a name of its own.
+      let plan = engine.photoNew(ext);
+      let kept = await keepPicture(plan.path, f, sha);
+      for (let tries = 0; kept.renamed && tries < 3; tries++) {
+        plan = engine.photoNew(ext);
+        kept = await keepPicture(plan.path, f, sha);
+      }
+      if (!kept.kept) {
+        said.push(kept.message || 'The photo could not be kept, so it was not added.');
+        continue;
+      }
       const r = engine.photoAdd(
-        { ext, sha, size: f.size, station: at.station, label: at.label, trip: at.trip, caption: '', heading: aim.heading, tilt: aim.tilt, taken_at: new Date(f.lastModified || Date.now()).toISOString(), seconds },
+        { id: plan.id, ext, sha, size: f.size, station: at.station, label: at.label, trip: at.trip, caption: '', heading: aim.heading, tilt: aim.tilt, taken_at: new Date(f.lastModified || Date.now()).toISOString(), seconds },
         scope,
       );
       if (typeof r === 'string') {
-        said.push(r.replace(/^error: /, ''));
+        said.push(r.replace(/^error: /, '')); // the picture stays kept, unused: never damage
         continue;
       }
-      const kept = await keepPicture(r.path, f, sha);
-      if (!kept.kept) engine.undo(scope); // the picture is kept nowhere: the entry goes too
-      else ids.push(r.id);
-      if (kept.kept && seconds !== null) await keepTrack(r.path, sha, seconds, raw);
+      ids.push(r.id);
+      if (seconds !== null) await keepTrack(r.path, sha, seconds, raw);
       if (kept.message) said.push(kept.message);
     }
   } finally {
@@ -292,17 +324,15 @@ export async function retakePhoto(id: string, file: File, scope: Scope, aim: { h
   const tooLong = isClip(`x.${ext}`) ? clipProblem(file.name, seconds) : '';
   if (tooLong) return tooLong;
   const sha = await sha256Hex(file);
+  // The new picture is kept first, then the retake is made (no undo after an await: see addPhotos).
+  const path = engine.photoRetakePath(id, sha, ext);
+  if (path.startsWith('error')) return path.replace(/^error: /, '');
+  const kept = await keepPicture(path, file, sha);
+  if (!kept.kept) return kept.message || 'The new picture could not be kept, so the photo is unchanged.';
   const r = engine.photoRetake(id, { ext, sha, size: file.size, heading: aim.heading, tilt: aim.tilt, taken_at: new Date(file.lastModified || Date.now()).toISOString(), seconds }, scope);
   if (typeof r === 'string') return r.replace(/^error: /, '');
-  const kept = await keepPicture(r.path, file, sha);
-  if (kept.kept && seconds !== null) await keepTrack(r.path, sha, seconds, raw);
-  if (!kept.kept) engine.undo(scope);
-  const old = photos.urls[id];
-  if (old) URL.revokeObjectURL(old);
-  delete photos.urls[id];
-  delete photos.status[id]; // found afresh at its new path
-  delete photos.tracks[id]; // a retake has its own track
-  changed();
+  if (seconds !== null) await keepTrack(r.path, sha, seconds, raw);
+  changed(); // the refresh finds the new picture: the cache follows the picture, not the photo id
   await refreshPhotos();
   return kept.message;
 }

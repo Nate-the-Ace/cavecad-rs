@@ -22,8 +22,9 @@ export interface DirShown {
 
 const deg = (r: number) => (r * 180) / Math.PI;
 
-/** The directions to draw now. */
-export function shownDirections(): DirShown[] {
+/** The directions to draw now. `alongOf`: the Profile's band direction at a station (by id), so its part is projected
+ *  forward along the band as drawn; the other views leave it out. */
+export function shownDirections(alongOf?: (station: string) => [number, number] | null): DirShown[] {
   void cave.version;
   const picked = cave.picks.find((p) => p.kind === 'station')?.id;
   const looked = photos.list.find((p) => p.id === photos.selected);
@@ -38,7 +39,7 @@ export function shownDirections(): DirShown[] {
     if (track) for (const [, h, t] of track.samples) aims.push([trueHeading(h, p.declination), t]);
     let dirs: ViewDirection[];
     try {
-      dirs = engine.photoViewDirections(p.station, aims);
+      dirs = engine.photoViewDirections(p.station, aims, alongOf?.(p.station) ?? null);
     } catch {
       continue; // the engine is not ready
     }

@@ -13,7 +13,7 @@
   import { survey } from '../lib/survey.svelte';
   import { cave } from '../lib/cave.svelte';
   import { addPhotos, photos, retakePhoto, type RawTrack } from '../lib/photos.svelte';
-  import { cameraAim, isFreshShot, setLensFromFov, type OrientationSample } from '../lib/photo-files';
+  import { cameraAim, isFreshShot, setLensFromFov, standingTarget, type OrientationSample } from '../lib/photo-files';
   import { clipRecorderAvailable, recordClipNative, takeClipNative } from '../lib/desktop';
 
   let { scope, strip = false }: { scope: Scope; strip?: boolean } = $props();
@@ -68,7 +68,7 @@
       message = await retakePhoto(photo, file, scope, aim, raw);
       return;
     }
-    const r = await addPhotos([file], { station: '', label: survey.standing, trip: cave.trip }, scope, aim, raw);
+    const r = await addPhotos([file], standingTarget(survey, cave.trip), scope, aim, raw);
     message = r.message;
     if (r.ids[0]) sheet = r.ids[0]; // saved already: the sheet only adds a caption or changes the station
     else if (message) setTimeout(() => (message = ''), 6000);

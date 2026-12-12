@@ -10,7 +10,7 @@ workspace = true
 [dependencies]
 cave-doc = { path = "../cave-doc" }
 cave-id = { path = "../cave-id" }
-cave-lidar = { path = "../cave-lidar" }
+cave-survey = { path = "../cave-survey" }
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]

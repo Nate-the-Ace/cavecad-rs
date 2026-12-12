@@ -12,6 +12,7 @@
 mod adjust;
 mod extract;
 mod network;
+mod order;
 mod sweeps;
 mod traverse;
 mod vec3;
@@ -24,6 +25,7 @@ pub use extract::{Extracted, ShotClass, SkipReason, Skipped, Splay, StationLrud,
 pub use network::{
     Closure, ClosureKind, Fixed, Leg, LegKind, LegResult, Placed, Resolved, resolve,
 };
+pub use order::{label_key, survey_order};
 pub use traverse::{
     Offset, PLUMB_DEG, Reading, TapeMode, effective_azimuth, effective_inclination, is_plumb,
     offset,

@@ -12,6 +12,9 @@ use wasm_bindgen::prelude::*;
 /// `trip` the survey session's trip or empty.
 #[derive(Deserialize)]
 struct Wire {
+    /// The photo's id from [`photo_new`] (its picture was kept first), or empty for a fresh one.
+    #[serde(default)]
+    id: String,
     ext: String,
     sha: String,
     size: u64,
@@ -111,7 +114,25 @@ pub fn photo_retake(photo: &str, json: &str, scope: &str) -> String {
     }
 }
 
-/// Adds a photo (JSON: `ext`, `sha`, `size`, `station`, `label`, `trip`, `caption`, `heading`, `tilt`, `taken_at`) as
+/// A fresh photo id and where its picture goes (JSON `{"id", "path"}`): the app keeps the picture there first, then adds
+/// the photo with that `id`, so a picture that could not be kept never needs an undo.
+#[wasm_bindgen]
+pub fn photo_new(ext: &str) -> String {
+    let id = random_ids().next_id();
+    serde_json::json!({ "id": id.to_string(), "path": cave_photo::path_of(id, ext) }).to_string()
+}
+
+/// Where a retake of photo `photo` with this picture goes (the path [`photo_retake`] will set), or `error: ...`: the app
+/// keeps the new picture there before the retake.
+#[wasm_bindgen]
+pub fn photo_retake_path(photo: &str, sha: &str, ext: &str) -> String {
+    match parse_id(photo) {
+        Some(id) => cave_photo::retake_path(id, sha, ext),
+        None => "error: no such photo".into(),
+    }
+}
+
+/// Adds a photo (JSON: `id` (from [`photo_new`], or empty), `ext`, `sha`, `size`, `station`, `label`, `trip`, `caption`, `heading`, `tilt`, `taken_at`) as
 /// one undoable edit in `scope` (the panel it was taken or added in). Its station is the one with id `station`; else the
 /// station named `label` (first in survey order); else it waits for `label`. Its trip is `trip`, else the trip that
 /// reached its station. Gives back `{"id", "path"}` (where the
@@ -122,9 +143,19 @@ pub fn photo_add(json: &str, scope: &str) -> String {
         Ok(w) => w,
         Err(e) => return format!("error: {e}"),
     };
-    let id = random_ids().next_id();
+    let id = if w.id.is_empty() {
+        random_ids().next_id()
+    } else {
+        match parse_id(&w.id) {
+            Some(id) => id,
+            None => return "error: not a photo id".into(),
+        }
+    };
     let mut path = String::new();
     let r = apply(scope, |doc| {
+        if doc.entity(id).is_some() {
+            return Err("that photo is already in the cave".into());
+        }
         let station = if w.station.is_empty() {
             Resolver::new(doc).by_label(&w.label)
         } else {
@@ -197,10 +228,13 @@ pub fn photo_remove(photos: &str, scope: &str) -> String {
 }
 
 /// Which way the given aims look in the Map, Profile and Cross Section at `station` (JSON `[[heading|null, tilt|null], …]`,
-/// true headings): JSON `[ViewDirection]` (see `cave_photo::view_direction`), with the passage bearing at the station.
+/// true headings): JSON `[ViewDirection]` (see `cave_photo::view_direction_on_band`), with the passage bearing at the
+/// station. `along`: JSON `[east, north]`, the way the Profile's band runs there (its `BandAxis::along`), or empty when
+/// no band is drawn: then the Profile part is forward along the first leg.
 #[wasm_bindgen]
-pub fn photo_view_directions(station: &str, aims: &str) -> String {
+pub fn photo_view_directions(station: &str, aims: &str, along: &str) -> String {
     let aims: Vec<(Option<f64>, Option<f64>)> = serde_json::from_str(aims).unwrap_or_default();
+    let along: Option<[f64; 2]> = serde_json::from_str(along).ok();
     DOC.with(|d| {
         let slot = d.borrow();
         let passage = slot
@@ -209,7 +243,7 @@ pub fn photo_view_directions(station: &str, aims: &str) -> String {
             .and_then(|(doc, s)| cave_photo::passage_bearing(doc, s));
         let out: Vec<_> = aims
             .into_iter()
-            .map(|(h, t)| cave_photo::view_direction(h, t, passage))
+            .map(|(h, t)| cave_photo::view_direction_on_band(h, t, passage, along))
             .collect();
         serde_json::to_string(&out).unwrap_or_else(|_| "[]".into())
     })
@@ -273,6 +307,52 @@ mod tests {
         assert_eq!(l[0]["tilt"], -10.0);
         assert!(crate::undo("notebook"));
         assert!(list().is_empty());
+    }
+
+    #[test]
+    fn a_photo_added_after_its_picture_was_kept_takes_the_planned_id_and_path() {
+        open_pitfall();
+        let [(a, _), _] = two_stations();
+        let plan: Value = serde_json::from_str(&photo_new("JPG")).unwrap();
+        let pid = plan["id"].as_str().unwrap().to_string();
+        let add = || {
+            photo_add(
+                &json!({"id": pid, "ext": "JPG", "sha": sha(), "size": 5, "station": a})
+                    .to_string(),
+                "photos",
+            )
+        };
+        let r: Value = serde_json::from_str(&add()).unwrap();
+        assert_eq!(
+            (r["id"].clone(), r["path"].clone()),
+            (plan["id"].clone(), plan["path"].clone())
+        );
+        assert_eq!(
+            list()[0]["path"],
+            plan["path"],
+            "the picture is where it was kept"
+        );
+        assert!(add().starts_with("error"), "the same id twice is refused");
+        assert!(
+            photo_add(
+                &json!({"id": "nope", "ext": "jpg", "sha": sha(), "size": 5, "station": a})
+                    .to_string(),
+                "photos"
+            )
+            .starts_with("error")
+        );
+        let to = photo_retake_path(&pid, &"cd".repeat(32), "HEIC");
+        let back: Value = serde_json::from_str(&photo_retake(
+            &pid,
+            &json!({"ext": "HEIC", "sha": "cd".repeat(32), "size": 9}).to_string(),
+            "photos",
+        ))
+        .unwrap();
+        assert_eq!(
+            back["path"], to,
+            "a retake lands where its picture was kept"
+        );
+        assert!(photo_retake_path("nope", &sha(), "jpg").starts_with("error"));
     }
 
     #[test]
@@ -378,7 +458,7 @@ mod tests {
         let r = photo_add(&json!({"ext": "jpg", "sha": sha(), "size": 5, "station": a, "heading": 231.0, "tilt": 12.0}).to_string(), "photos");
         assert!(!r.starts_with("error"), "{r}");
         let dirs: Vec<Value> =
-            serde_json::from_str(&photo_view_directions(&a, "[[231.0, 12.0]]")).unwrap();
+            serde_json::from_str(&photo_view_directions(&a, "[[231.0, 12.0]]", "")).unwrap();
         assert_eq!(dirs[0]["map"], 231.0, "the screen gets a direction");
         assert_eq!(
             crate::sheets::sheet_render(&sheet),

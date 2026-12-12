@@ -96,6 +96,8 @@ export interface Snapshot {
   message: string;
   warnings: string[];
   standing_walls: StandingWalls | null;
+  /** The standing station's id once it is in the cave (null before its first shot). */
+  standing_station?: string | null;
   edits: number;
   /** The sweep being taken, with its live check. */
   sweep: SweepView | null;

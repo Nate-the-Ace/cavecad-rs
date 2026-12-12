@@ -8,7 +8,7 @@
   import { engine, type Scope } from '../lib/engine';
   import { photos } from '../lib/photos.svelte';
   import { rangeText } from '../lib/clip-track';
-  import { clipElsewhere, clipLength, clipTranscriptSlot, facingLine, isClip, photoBy, shortPhotoPath, sizeText } from '../lib/photo-files';
+  import { clipElsewhere, clipLength, clipTranscriptSlot, facingLine, isClip, photoBy, pictureNote, sizeText } from '../lib/photo-files';
 
   let { id, scope, onretake, onclose }: { id: string; scope: Scope; onretake?: () => void; onclose: () => void } = $props();
   const p = $derived(photos.list.find((x) => x.id === id) ?? null);
@@ -61,14 +61,14 @@
     </header>
     {#if clip && clipElsewhere(p.path)}
       <div class="miss">{clipElsewhere(p.path)}</div>
-    {:else if photos.urls[p.id] && photos.status[p.id] !== 'missing' && clip}
+    {:else if !pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id]) && clip}
       <!-- svelte-ignore a11y_media_has_caption: the clip is the surveyor's own recording; its caption is the field below -->
       <video src={photos.urls[p.id]} controls playsinline preload="metadata"></video>
       <span class="dur">{clipLength(p.seconds ?? 0)} · {sizeText(p.size)}</span>
-    {:else if photos.urls[p.id] && photos.status[p.id] !== 'missing'}
+    {:else if !pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id])}
       <img src={photos.urls[p.id]} alt={p.caption || 'Station photo'} />
     {:else}
-      <div class="miss">{photos.status[p.id] === 'loading' ? 'Loading…' : `${shortPhotoPath(p.path)} missing`}</div>
+      <div class="miss">{pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id])}</div>
     {/if}
     <label class="f">
       <span>Caption</span>

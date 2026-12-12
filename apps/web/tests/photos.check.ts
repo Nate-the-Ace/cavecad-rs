@@ -1,7 +1,7 @@
 // Station photos without a browser (lib/photo-files.ts): which files are photos, where a photo's picture is kept, the
 // words for heading and tilt, the camera's aim from the orientation sensors, counts and groups for the Map and the panel.
 // Run: npm run test:photos
-import { MAX_CLIP_BYTES, MAX_PHOTO_BYTES, cameraAim, clipLength, clipProblem, clipTranscriptSlot, facingLine, isClip, sizeText, facingShort, groupPhotos, isFreshShot, isPhotoPath, photoBy, photoCounts, photoDate, photoExt, photoFileName, photoMeta, photoProblem, sha256Hex, shortPhotoPath } from '../src/lib/photo-files.ts';
+import { pictureNote, pictureKey, staleCached, standingTarget, MAX_CLIP_BYTES, MAX_PHOTO_BYTES, cameraAim, clipLength, clipProblem, clipTranscriptSlot, facingLine, isClip, sizeText, facingShort, groupPhotos, isFreshShot, isPhotoPath, photoBy, photoCounts, photoDate, photoExt, photoFileName, photoMeta, photoProblem, sha256Hex, shortPhotoPath } from '../src/lib/photo-files.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => {
@@ -97,6 +97,40 @@ ok(JSON.stringify(lensHalfWidths(lensStore)) === '{"h":32,"v":24}' && JSON.strin
 setLensFromFov(lensStore, 70);
 ok(JSON.stringify(lensHalfWidths(lensStore)) === '{"h":35,"v":28}', `a reported 70° field of view: 35° wide, 28° tall (got ${JSON.stringify(lensHalfWidths(lensStore))})`);
 ok(clipElsewhere(`images/${ID}.mov`) === '', 'the freed-clip hook is empty until the sync plan points it at freedClipLabel');
+
+// The standing station: by id once it exists (a repeated label never sends the photo elsewhere), by label before.
+ok(JSON.stringify(standingTarget({ standing: 'A2', standingStation: ID }, 'T')) === JSON.stringify({ station: ID, label: '', trip: 'T' }), 'a station in the cave: its id, not its label');
+ok(JSON.stringify(standingTarget({ standing: 'A3', standingStation: '' }, '')) === JSON.stringify({ station: '', label: 'A3', trip: '' }), 'no station yet: the label waits for it');
+
+// The cache of found pictures follows the picture, not the photo id: a retake, its undo, or either from another device
+// shows the picture the photo names now.
+{
+  const first = { id: ID, path: `images/${ID}.jpg`, sha: 'ab'.repeat(32) };
+  const retaken = { id: ID, path: `images/${ID}-cdcdcdcd.heic`, sha: 'cd'.repeat(32) };
+  const cached = { [ID]: pictureKey(first) };
+  ok(staleCached([first], cached).length === 0, 'the same picture: the cache stands');
+  ok(staleCached([retaken], cached)[0] === ID, 'retaken: found afresh');
+  ok(staleCached([first], { [ID]: pictureKey(retaken) })[0] === ID, 'the retake undone: the old picture is found again, not the new one shown');
+  ok(staleCached([{ ...first, sha: 'ee'.repeat(32) }], cached)[0] === ID, 'the same path with another fingerprint: found afresh');
+  ok(staleCached([first], {}).length === 0, 'nothing cached: nothing stale');
+}
+
+// A picture not shown is a placeholder naming its file: missing, or changed (never shown as if it were the one recorded).
+ok(pictureNote('ok', `images/${ID}.jpg`, true) === '', 'a checked picture is shown');
+ok(pictureNote('changed', `images/${ID}.jpg`, true) === 'images/…D9.jpg changed', `a changed picture names its file (got ${pictureNote('changed', `images/${ID}.jpg`, true)})`);
+ok(pictureNote('missing', `images/${ID}.jpg`, false) === 'images/…D9.jpg missing' && pictureNote('loading', `images/${ID}.jpg`, false) === 'Loading…', 'missing and loading');
+
+// Adding or retaking a photo never undoes: the picture is kept first, then the entry is made. An undo after an await
+// could take back another edit in the same panel's history (a Bluetooth shot recorded in the notebook meanwhile).
+{
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/lib/photos.svelte.ts', import.meta.url), 'utf8');
+  ok(!/engine\.undo\(/.test(src), 'photos.svelte.ts never calls engine.undo');
+  const add = src.slice(src.indexOf('export async function addPhotos'), src.indexOf('export async function retakePhoto'));
+  const retake = src.slice(src.indexOf('export async function retakePhoto'));
+  ok(add.indexOf('keepPicture(') > -1 && add.indexOf('keepPicture(') < add.indexOf('engine.photoAdd('), 'a new photo: the picture is kept before the entry is added');
+  ok(retake.indexOf('keepPicture(') > -1 && retake.indexOf('keepPicture(') < retake.indexOf('engine.photoRetake('), 'a retake: the new picture is kept before the entry changes');
+}
 
 if (bad) process.exit(1);
 console.log('photos ok');

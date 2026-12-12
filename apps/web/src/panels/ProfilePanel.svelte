@@ -38,7 +38,7 @@ import { planFrame } from '../lib/snap-types';
   import { tolerancePx } from '../lib/commands';
   import type { BandSection } from '../lib/engine';
   import { formatLength, inUnits, metresPer, niceNumber, unitName } from '../lib/units';
-  import { engine, loadEngine, SCAN_LOOK_DEFAULT, type ProfileScene, type RunInfo, type ScanPlacement } from '../lib/engine';
+  import { engine, loadEngine, SCAN_LOOK_DEFAULT, type BandAxis, type ProfileScene, type RunInfo, type ScanPlacement } from '../lib/engine';
   import { drawScan } from '../lib/scan-draw';
   import { cleanScan, cleaned, givePoint, have, placedOutline, scanImage, scans, scansUnder, waitingForPoint } from '../lib/scans.svelte';
   import { piecePath, scanRefId } from '../lib/scan-ref';
@@ -181,6 +181,7 @@ import { planFrame } from '../lib/snap-types';
     runs = engine.profileRuns(cave.adjusted);
     if (!runs.some((r) => r.key === cave.run)) cave.run = runs[0]?.key ?? '';
     band = cave.run ? engine.profileBand(cave.run, cave.adjusted) : null;
+    axes = cave.run ? engine.profileAxes(cave.run, cave.adjusted) : null;
     placed = cave.run ? engine.scanPlacements(`profile:${cave.run}`, cave.adjusted).filter((p) => !filter.hiddenTrips.includes(p.trip) && have(p.path)) : [];
     const dots = band ? engine.scene(cave.adjusted).stations : [];
     fixed = new Set(dots.filter((x) => x.benchmark).map((x) => x.label));
@@ -274,7 +275,9 @@ import { planFrame } from '../lib/snap-types';
     schedule();
   });
 
-  const photoDirs = $derived.by(() => shownDirections());
+  // each band station's ground direction (by id): the photo directions are projected forward along the band
+  let axes = $state<BandAxis[] | null>(null);
+  const photoDirs = $derived.by(() => shownDirections((id) => axes?.find((a) => a.id === id)?.along ?? null));
   $effect(() => {
     void photoDirs;
     untrack(schedule);
@@ -477,7 +480,7 @@ import { planFrame } from '../lib/snap-types';
     // the selected station's photo and clip directions: tilt, forward or back along the profile (orange, screen only)
     const rad = (d: number) => (d * Math.PI) / 180;
     for (const d of photoDirs) {
-      const st = band.stations.find((x) => x.label === d.label);
+      const st = axes?.find((x) => x.id === d.station); // by id: labels can repeat
       if (!st || d.now.profile === null) continue;
       const [x, y] = toScreen(st.s, st.z);
       drawViewDirection(g, x, y, { angle: rad(d.now.profile), len: 40 * d.now.profile_len, half: rad(lens().v), wedge: d.profileSweep ? [rad(d.profileSweep[0]), rad(d.profileSweep[1])] : null, mark: null });
