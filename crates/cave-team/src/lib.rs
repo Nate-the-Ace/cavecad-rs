@@ -8,8 +8,8 @@
 //!   ([`member_id`]), so two devices adding Ana to the same trip agree, and Ana added on one phone and Ben on another
 //!   are both kept. Taking someone off a trip removes that member entity.
 //! - `TripTeam` (free text) keeps its meaning. Imports fill it and [`import_team`] makes cavers and members from it
-//!   (split on commas, semicolons and "and"); a trip with a written team and no members yet shows the written names
-//!   ([`team`]) and its first team edit makes them, so no name is lost; team edits rewrite `TripTeam` so an older
+//!   (split on commas, semicolons and "and"); a written name no member stands for yet shows as a written chip
+//!   ([`team`]) and the trip's next team edit makes it a member, so no name is lost; team edits rewrite `TripTeam` so an older
 //!   CaveCAD still reads the team; exports write [`team_text`].
 //! - **Merge** ([`merge`]) moves every place of one caver onto another (new member entities, the old ones removed) and
 //!   records `CaverMergedInto` on the merged caver instead of removing it. [`resolve`] follows that record, so a place
@@ -407,33 +407,56 @@ pub fn members(doc: &Document, trip: Id) -> Vec<Member> {
     out
 }
 
-/// The trip's team as people see it: its members in the order the trip's written team names them (the rest after,
-/// by name), or, for a trip with no members yet, the written names marked `written`.
+/// The names in the trip's written team (`TripTeam`) that no member stands for yet, each with the caver it would be
+/// ([`caver_for_name`]), in written order, each caver once. A name matches a member by name key or by caver (a written
+/// name a caver was since renamed from still names that caver).
+fn written_only(doc: &Document, trip: Id, live: &[Member]) -> Vec<(String, Id)> {
+    let Ok(t) = trip_of(doc, trip) else {
+        return Vec::new();
+    };
+    let keys: BTreeSet<String> = live.iter().map(|m| name_key(&m.name)).collect();
+    let mut cavers: BTreeSet<Id> = live.iter().map(|m| m.caver).collect();
+    split_team(&t.text(Field::TripTeam))
+        .into_iter()
+        .filter_map(|name| {
+            if keys.contains(&name_key(&name)) {
+                return None;
+            }
+            let caver = caver_for_name(doc, &name)?;
+            cavers.insert(caver).then_some((name, caver))
+        })
+        .collect()
+}
+
+/// The trip's team as people see it: its members and, marked `written`, the names its written team (`TripTeam`) has
+/// that no member stands for yet (an import, an older CaveCAD, or another device's team text); in the order the written
+/// team names them, the rest of the members after, by name. A written name is never dropped from view: the trip's next
+/// team edit makes it a member. (A person taken off on one device while another device rewrote the team text before
+/// the sync can come back as a written name; taking them off again removes it.)
 pub fn team(doc: &Document, trip: Id) -> Vec<Member> {
     let Ok(t) = trip_of(doc, trip) else {
         return Vec::new();
     };
     let typed = split_team(&t.text(Field::TripTeam));
     let mut live = members(doc, trip);
-    if live.is_empty() {
-        return typed
-            .into_iter()
-            .filter_map(|name| {
-                let caver = caver_for_name(doc, &name)?;
-                Some(Member {
-                    id: member_id(trip, caver),
-                    caver,
-                    name,
-                    role: String::new(),
-                    written: true,
-                })
-            })
-            .collect();
-    }
+    let mut extra = written_only(doc, trip, &live);
     let mut out = Vec::new();
     for n in &typed {
         let k = name_key(n);
         if let Some(i) = live.iter().position(|m| name_key(&m.name) == k) {
+            out.push(live.remove(i));
+        } else if let Some(i) = extra.iter().position(|(w, _)| name_key(w) == k) {
+            let (name, caver) = extra.remove(i);
+            out.push(Member {
+                id: member_id(trip, caver),
+                caver,
+                name,
+                role: String::new(),
+                written: true,
+            });
+        } else if let Some(caver) = caver_for_name(doc, n)
+            && let Some(i) = live.iter().position(|m| m.caver == caver)
+        {
             out.push(live.remove(i));
         }
     }
@@ -478,14 +501,9 @@ fn team_text_actions(doc: &Document, trip: Id, names: &[String]) -> Vec<Action> 
 }
 
 fn import_except(doc: &Document, trip: Id, except: Option<Id>) -> Vec<Action> {
-    let Ok(t) = trip_of(doc, trip) else {
-        return Vec::new();
-    };
-    if !members(doc, trip).is_empty() {
-        return Vec::new();
-    }
+    let live = members(doc, trip);
     let mut actions = Vec::new();
-    for name in split_team(&t.text(Field::TripTeam)) {
+    for (name, _) in written_only(doc, trip, &live) {
         let Ok((caver, made)) = ensure_caver(doc, &name) else {
             continue;
         };
@@ -498,8 +516,9 @@ fn import_except(doc: &Document, trip: Id, except: Option<Id>) -> Vec<Action> {
     actions
 }
 
-/// The actions that turn a trip's written team (`TripTeam`) into cavers and members, for a trip with no members yet;
-/// nothing otherwise. Imports call it for every trip; the team edits call it first so no written name is lost.
+/// The actions that turn the names of a trip's written team (`TripTeam`) that no member stands for yet into cavers and
+/// members; nothing when every name has a member. Imports call it for every trip; the team edits call it first so no
+/// written name is lost (never overwritten away by the team text the edit writes).
 pub fn import_team(doc: &Document, trip: Id) -> Vec<Action> {
     import_except(doc, trip, None)
 }
@@ -1166,6 +1185,72 @@ mod tests {
         let (from, into) = (loser.id.unwrap(), loser.like.unwrap());
         run(&mut d, |d| merge(d, from, into));
         assert!(contributors(&d, &[]).iter().all(|r| r.like.is_none()));
+    }
+
+    #[test]
+    fn a_written_name_beside_members_shows_and_is_made_a_member_never_dropped() {
+        // the trip has members; then an older CaveCAD (or another device's team text) writes a name no member has
+        let (mut d, t) = cave();
+        run(&mut d, |d| add_member(d, t, "Ana Ruiz"));
+        set(
+            &mut d,
+            t,
+            Field::TripTeam,
+            Value::Text("Ana Ruiz, Ben Ott".into()),
+        );
+        let shown = team(&d, t);
+        assert_eq!(names(&d, t), ["Ana Ruiz", "Ben Ott"]);
+        assert!(
+            !shown[0].written && shown[1].written,
+            "Ben shows as a written chip"
+        );
+        assert_eq!(
+            team_text(&d, t),
+            "Ana Ruiz, Ben Ott",
+            "and goes out in exports"
+        );
+        // the next team edit makes him a member and keeps him in the team text
+        run(&mut d, |d| add_member(d, t, "Carl Hale"));
+        assert_eq!(names(&d, t), ["Ana Ruiz", "Ben Ott", "Carl Hale"]);
+        assert!(team(&d, t).iter().all(|m| !m.written));
+        assert_eq!(d.ids_of(Kind::TripMember).len(), 3);
+        assert_eq!(
+            d.entity(t).unwrap().text(Field::TripTeam),
+            "Ana Ruiz, Ben Ott, Carl Hale"
+        );
+        // taking a written name off is the edit that drops it
+        set(
+            &mut d,
+            t,
+            Field::TripTeam,
+            Value::Text("Ana Ruiz, Ben Ott, Carl Hale, Dee Fox".into()),
+        );
+        let dee = caver_id("Dee Fox").unwrap();
+        run(&mut d, |d| remove_member(d, t, dee));
+        assert_eq!(names(&d, t), ["Ana Ruiz", "Ben Ott", "Carl Hale"]);
+        assert!(d.entity(dee).is_none());
+        // a role given to a written chip makes the member with it
+        set(
+            &mut d,
+            t,
+            Field::TripTeam,
+            Value::Text("Ana Ruiz, Ben Ott, Carl Hale, Eve Ng".into()),
+        );
+        let eve = caver_id("Eve Ng").unwrap();
+        run(&mut d, |d| set_role(d, t, eve, "sketch"));
+        assert_eq!(team(&d, t)[3].role, "sketch");
+        assert!(!team(&d, t)[3].written);
+    }
+
+    #[test]
+    fn a_written_name_a_caver_was_renamed_from_is_that_member() {
+        let (mut d, t) = cave();
+        set(&mut d, t, Field::TripTeam, Value::Text("Ana Ruis".into()));
+        run(&mut d, |d| Ok(import_team(d, t)));
+        let ana = caver_id("Ana Ruis").unwrap();
+        run(&mut d, |d| rename(d, ana, "Ana Ruiz"));
+        assert_eq!(team(&d, t).len(), 1, "no written chip for her old name");
+        assert!(import_team(&d, t).is_empty());
     }
 
     #[test]
