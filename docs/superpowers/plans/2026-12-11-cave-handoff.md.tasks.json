@@ -54,7 +54,7 @@
   {
    "id": 6,
    "subject": "Task 7: Sync from a file, Open routing, drop, delete offer",
-   "status": "pending",
+   "status": "completed",
    "blockedBy": [
     5
    ],

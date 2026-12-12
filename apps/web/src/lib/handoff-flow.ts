@@ -1,19 +1,47 @@
 // Syncing a cave between devices with one file (spec 2026-12-11, Part B): writing the open cave as a sync file, and
 // bringing one in. The rules are in handoff.ts (browser-free, checked by tests/handoff.check.ts); this file does the work:
 // the zip, the shelf, the merge, the page store and the cave's folder.
-import { cave } from './cave.svelte';
+import { cave, changed } from './cave.svelte';
 import { me } from './me.svelte';
-import { phone } from './phone.svelte';
 import { engine } from './engine';
-import { flush, shelf, storeOpenCave } from './shelf.svelte';
-import { projectBase, projectZipEntries } from './files';
+import { phone } from './phone.svelte';
+import { flush, homeOf, shelf, shelfCaveWithId, storeOpenCave } from './shelf.svelte';
+import { openImageAsNew, openKept } from './caves';
+import { adoptSurfaceParts, confirmDiscard, projectBase, projectZipEntries, setSyncRouter } from './files';
+import { unpack, type Bundle } from './cavefile';
+import { isCaveFile } from './cavedb';
+import { unzip } from './unzip';
 import { zip } from './zip';
 import { deliverFile, downloadFile, isIOS } from './deliver-file';
-import { isDesktop, readAudioNative, readPhotoNative, saveAsNative } from './desktop';
+import { baseName, isDesktop, offerDeleteSyncFileNative, pickSyncFileNative, readAudioNative, readPhotoNative, readSyncFileNative, saveAsNative, typeOf, writePackageNative } from './desktop';
 import { currentHome, homeAudioPath, homeImagesPath } from './cavefolder.svelte';
 import { idbPages } from './local-pages-idb';
-import type { PageMeta } from './local-pages';
-import { HANDOFF_FILE, buildHandoff, deviceKind, deviceLabel, fileWords, handoffName, joinAnd, packagePathOf, personOf, sha256Hex, type HandoffFile } from './handoff';
+import { planAdd, storageMessage, type PageMeta } from './local-pages';
+import {
+  HANDOFF_FILE,
+  buildHandoff,
+  deviceKind,
+  deviceLabel,
+  fileWords,
+  handoffName,
+  joinAnd,
+  packagePathOf,
+  parseHandoff,
+  personOf,
+  planFiles,
+  readPackage,
+  resultLine,
+  sha256Hex,
+  storePathOf,
+  syncDetails,
+  type CopyFile,
+  type CopyParts,
+  type FilePlan,
+  type Handoff,
+  type HandoffFile,
+  type Touched,
+} from './handoff';
+import { noteSync } from './sync-result.svelte';
 
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -132,5 +160,266 @@ export async function syncToFile(): Promise<string | null> {
   return `${how} ${made.name}: the cave${words.length ? ` with ${joinAnd(words)}` : ''}`;
 }
 
+/** What a sync did: one line for the person, whether it went through, and (when it did) its Details. */
+export type SyncResult = { ok: boolean; message: string; details?: string[] };
+
+/** A sync file, read and checked before anything is changed. */
+interface SyncPackage {
+  bundle: Bundle;
+  caveId: string;
+  manifest: Handoff | null;
+  /** Why the sync file's handoff.json is not used ('' when it is, or there is none): then none of its files are proven. */
+  manifestProblem: string;
+  files: (CopyFile & { sha256: string })[];
+}
+
+/** Said when the sync file is of another cave than the one with its id on this shelf (the engine refused it). */
+const OTHER_CAVE = 'That sync file is for a different cave. Open it from Import to keep it as its own cave.';
+
+/** Reads a sync file (or a Project export, or a packed or bare cave file). A sentence naming the file when it cannot be read: nothing is changed then. */
+async function readSyncFile(name: string, bytes: Uint8Array): Promise<SyncPackage | { error: string }> {
+  let parts: CopyParts;
+  if (isCaveFile(bytes)) parts = { cave: bytes, caveEntry: name, manifest: null, files: [] };
+  else {
+    const entries = await unzip(bytes);
+    if (!entries) return { error: `${name} could not be read as a zip or a CaveCAD file (it may be damaged). Nothing was changed.` };
+    const got = readPackage(entries);
+    if ('error' in got) return { error: `${name}: ${got.error} Nothing was changed.` };
+    parts = got;
+  }
+  let bundle;
+  try {
+    bundle = await unpack(parts.cave); // a damaged container is mended as it is read, where it can be (cave-shield)
+  } catch (e) {
+    return { error: `${name}: ${msg(e)} Nothing was changed.` };
+  }
+  if (!bundle) return { error: `${name} holds no readable CaveCAD file. Nothing was changed.` };
+  if ('error' in bundle) return { error: `${name}: ${bundle.error} Nothing was changed. Open it (Home > Open) to recover what can still be read.` };
+  const caveId = bundle.caveId;
+  if (!caveId) return { error: `${name} holds a cave file with no cave id, so it cannot be matched to a cave. Nothing was changed.` };
+  let manifest: Handoff | null = null;
+  let manifestProblem = '';
+  if (parts.manifest !== null) {
+    const m = parseHandoff(parts.manifest);
+    if ('error' in m) manifestProblem = m.error;
+    else if (m.cave_id !== caveId) manifestProblem = 'Its handoff.json is for another cave, so its files were not brought in.';
+    else manifest = m;
+  }
+  // scan pages packed inside the cave file itself count as the sync file's scans
+  const inside = bundle.scans.map((s) => ({ path: `scans/${s.path}`, data: s.data })).filter((i) => !parts.files.some((p) => p.path === i.path));
+  const files: SyncPackage['files'] = [];
+  for (const f of [...parts.files, ...inside]) files.push({ ...f, sha256: await sha256Hex(f.data) });
+  return { bundle, caveId, manifest, manifestProblem, files };
+}
+
+/** The real path of cave `id`'s folder in the desktop app, or ''. */
+async function desktopFolderOf(id: string): Promise<string> {
+  if (!isDesktop()) return '';
+  const rec = shelf.records.find((r) => r.id === id);
+  const home = rec ? await homeOf(rec) : null;
+  return home?.kind === 'path' ? home.path : '';
+}
+
+/**
+ * Writes a sync file's files for cave `id` by the file plan: into this browser's page store at their store keys (within
+ * its 25 MB file and 500 MB cave limits), and into the cave's folder in the desktop app (never replacing a file there).
+ * Unproven files are never written.
+ */
+async function keepFiles(id: string, sync: SyncPackage, from: string): Promise<{ plan: FilePlan; written: string[]; notKept: string[]; why: string }> {
+  const keptMeta = await idbPages.list(id).catch((): PageMeta[] => []);
+  const listed = sync.manifest ? sync.manifest.files : sync.manifestProblem ? [] : null;
+  const plan = planFiles(
+    keptMeta.map((m) => ({ path: packagePathOf(m.path), size: m.size, sha: m.sha })),
+    sync.files.map((f) => ({ path: f.path, size: f.data.length, sha256: f.sha256 })),
+    listed,
+    from,
+  );
+  const data = new Map(sync.files.map((f) => [f.path, f] as const));
+  const steps = plan.write.flatMap((s) => {
+    const at = storePathOf(s.to);
+    return at === null ? [] : [{ ...s, at }];
+  });
+  const fit = planAdd(keptMeta.map((m) => ({ path: m.path, size: m.size })), steps.map((s) => ({ path: s.at, size: data.get(s.from)!.data.length })));
+  const accept = new Set(fit.accept);
+  const notKept = steps.filter((s) => !accept.has(s.at)).map((s) => s.to);
+  let why = fit.reason;
+  const written: string[] = [];
+  const folder = await desktopFolderOf(id);
+  for (const s of steps) {
+    if (!accept.has(s.at)) continue;
+    const f = data.get(s.from)!;
+    try {
+      await idbPages.put(id, s.at, new Blob([f.data as BlobPart], { type: typeOf(s.at) }), { sha: f.sha256, type: typeOf(s.at) });
+    } catch (e) {
+      notKept.push(s.to);
+      why ||= storageMessage(e);
+      continue;
+    }
+    written.push(s.to);
+    if (folder) {
+      const [sub, ...rest] = s.to.split('/');
+      try {
+        await writePackageNative(folder, sub, rest.join('/'), f.data);
+      } catch (e) {
+        engine.log('warn', 'file', `${s.to} is kept in CaveCAD but could not be written to the cave's folder: ${msg(e)}`);
+      }
+    }
+  }
+  return { plan, written, notKept, why };
+}
+
+/**
+ * Syncs a file in. Its cave on the shelf (same `cave_id`): that cave opens and the file is merged (every op either side
+ * has is kept). No such cave: it becomes a new cave on the shelf. Then its files are brought in by the file plan, the cave
+ * opens again so every view shows them, and what the merge left to look at is read. The one line says what came in;
+ * `tail` is a last sentence for it. Null when the person kept the cave on screen.
+ */
+export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''): Promise<SyncResult | null> {
+  const sync = await readSyncFile(name, bytes);
+  if ('error' in sync) return { ok: false, message: sync.error };
+  const from = sync.manifest?.from_device ?? '';
+  const caveName = sync.manifest?.cave_name || sync.bundle.manifest.name || name.replace(/( sync)?( \(from [^)]*\))?\.(zip|cavecad)$/i, '');
+  const rec = await shelfCaveWithId(sync.caveId);
+  let changes = 0;
+  let touched: Touched[] = [];
+  if (rec) {
+    if (shelf.currentId !== rec.id) {
+      const r = await openKept(rec.id);
+      if (r) return { ok: false, message: r };
+      if (shelf.currentId !== rec.id) return null; // the person kept the cave on screen
+    }
+    const merged = engine.mergeCopy(sync.bundle.image);
+    if (!merged.ok) return { ok: false, message: merged.otherCave ? OTHER_CAVE : `${name}: ${merged.error}. Nothing was changed.` };
+    changes = merged.added;
+    touched = merged.touched;
+    if (changes) {
+      changed();
+      if (!(await storeOpenCave())) return { ok: false, message: `${changes} new change${changes === 1 ? '' : 's'} came in, but ${shelf.problem || 'the cave could not be kept'}` };
+    }
+  } else {
+    await flush();
+    if (!confirmDiscard()) return null;
+    const opened = openImageAsNew(sync.bundle, caveName);
+    if (opened) return { ok: false, message: `${name}: ${opened}. Nothing was changed.` };
+    if (sync.bundle.surface) await adoptSurfaceParts(sync.bundle.surface);
+    if (!(await storeOpenCave(`sync:${sync.caveId}`))) return { ok: false, message: `${caveName} opened, but ${shelf.problem || 'it could not be kept on this device'}` };
+  }
+  const id = shelf.currentId;
+  const kept = await keepFiles(id, sync, from);
+  if (kept.written.length) {
+    const r = await openKept(id); // opened again: the scans panel, photos, LiDAR and voice-note views read the files that came in
+    if (r) engine.log('warn', 'file', r);
+  }
+  const summary = {
+    changes,
+    written: kept.written,
+    from,
+    newCave: rec ? '' : caveName,
+    missing: kept.plan.missing,
+    unproven: kept.plan.unproven,
+    conflicting: kept.plan.conflicting,
+    notKept: kept.notKept,
+    notKeptWhy: kept.why,
+    note: sync.manifestProblem,
+    issues: engine.checkIssues(), // clashes are shown, not hidden: two teams' stations sharing a name, references to deleted things
+    tail,
+  };
+  // Details: from what the merge applied (a cave new to this device came in whole) and the file plan; nothing is stored
+  const details = rec ? syncDetails(touched, summary) : ['The whole cave is new on this device.', ...syncDetails([], summary).filter((l) => l !== 'Nothing new.')];
+  const result: SyncResult = { ok: true, message: resultLine(summary), details };
+  noteSync(result); // the line and its Details link (components/SyncDetails.svelte; Settings > Cave on the phone)
+  return result;
+}
+
+/** Asks for a sync file in a browser (a .zip or a .cavecad). */
+function pickInBrowser(): Promise<{ name: string; bytes: Uint8Array } | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.zip,.cavecad,application/zip';
+    input.onchange = async () => {
+      const f = input.files?.[0];
+      resolve(f ? { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) } : null);
+    };
+    input.oncancel = () => resolve(null);
+    input.click();
+  });
+}
+
+/**
+ * Sync from another device (phone) / Sync from phone… (desktop, web): asks for the sync file and syncs it in. In the desktop
+ * app the file comes from its own open dialog, and once the sync went through the app offers to delete it (Delete /
+ * Keep); on the phone the line says where the file can be deleted. Null when the person cancelled.
+ */
+export async function syncFromFile(): Promise<SyncResult | null> {
+  const native = isDesktop() && !isIOS();
+  let picked: { name: string; bytes: Uint8Array } | null;
+  try {
+    if (native) {
+      const path = await pickSyncFileNative();
+      picked = path ? { name: baseName(path), bytes: new Uint8Array(await readSyncFileNative()) } : null;
+    } else picked = await pickInBrowser();
+  } catch (e) {
+    return { ok: false, message: `The sync file could not be read: ${msg(e)}` };
+  }
+  if (!picked) return null;
+  let r: SyncResult | null;
+  try {
+    r = await syncFromBytes(picked.name, picked.bytes, phone.on ? 'You can delete the sync file in Files.' : '');
+  } catch (e) {
+    return { ok: false, message: `${picked.name} could not be synced: ${msg(e)}` };
+  }
+  if (r?.ok && native && (await offerDeleteSyncFileNative().catch(() => false))) r = { ...r, message: `${r.message}${/[.…]$/.test(r.message) ? '' : '.'} Deleted ${picked.name}.` };
+  return r;
+}
+
+/**
+ * Open was given a zip: a sync file of a cave this shelf keeps, or any sync file (it has a handoff.json), is synced in
+ * rather than opened as a second cave. Null lets Open go on as before (a damaged file included: Open recovers it).
+ */
+async function routeOpened(name: string, bytes: Uint8Array): Promise<SyncResult | null> {
+  const entries = await unzip(bytes);
+  if (!entries) return null;
+  const parts = readPackage(entries);
+  if ('error' in parts) return null;
+  const bundle = await unpack(parts.cave).catch(() => null);
+  if (!bundle || 'error' in bundle) return null;
+  if (parts.manifest === null && !(bundle.caveId && (await shelfCaveWithId(bundle.caveId)))) return null;
+  return (await syncFromBytes(name, bytes)) ?? { ok: true, message: 'Nothing was synced.' };
+}
+setSyncRouter(routeOpened);
+
+/**
+ * Syncs in a sync file (a .zip or .cavecad) dropped anywhere on the window. A panel that takes drops of its own (Scans)
+ * keeps them: it marks the drop handled first. Returns the function that stops listening.
+ */
+export function listenForDroppedSyncFiles(tell: (r: SyncResult) => void): () => void {
+  const hasFiles = (e: DragEvent) => [...(e.dataTransfer?.items ?? [])].some((i) => i.kind === 'file');
+  const over = (e: DragEvent) => {
+    if (!e.defaultPrevented && hasFiles(e)) e.preventDefault(); // a file dropped elsewhere never replaces the app's page
+  };
+  const drop = (e: DragEvent) => {
+    if (e.defaultPrevented) return;
+    const files = [...(e.dataTransfer?.files ?? [])];
+    if (!files.length) return;
+    e.preventDefault();
+    const f = files.find((x) => /\.(zip|cavecad)$/i.test(x.name));
+    if (!f) return;
+    void f
+      .arrayBuffer()
+      .then((b) => syncFromBytes(f.name, new Uint8Array(b)))
+      .then(
+        (r) => r && tell(r),
+        (err) => tell({ ok: false, message: `${f.name} could not be synced: ${msg(err)}` }),
+      );
+  };
+  window.addEventListener('dragover', over);
+  window.addEventListener('drop', drop);
+  return () => {
+    window.removeEventListener('dragover', over);
+    window.removeEventListener('drop', drop);
+  };
+}
+
 // Dev-only handle for checks in the browser console.
-if (import.meta.env.DEV) (window as unknown as { __handoff: unknown }).__handoff = { buildSyncFile };
+if (import.meta.env.DEV) (window as unknown as { __handoff: unknown }).__handoff = { buildSyncFile, syncFromBytes };
