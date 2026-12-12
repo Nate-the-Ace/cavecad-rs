@@ -5,7 +5,7 @@ import { cave, changed } from './cave.svelte';
 import { me } from './me.svelte';
 import { engine } from './engine';
 import { phone } from './phone.svelte';
-import { caveIdOf, flush, homeOf, imageOf, listed, setCopyOf, shelf, shelfCaveWithId, storeOpenCave, trashCave } from './shelf.svelte';
+import { caveIdOf, flush, homeOf, imageOf, listed, setCopyOf, shelf, shelfCaveWithId, storeOpenCave, trashCave, untrashCave } from './shelf.svelte';
 import { openImageAsNew, openKept } from './caves';
 import { adoptSurfaceParts, confirmDiscard, projectBase, projectZipEntries, setSyncRouter } from './files';
 import { unpack, type Bundle } from './cavefile';
@@ -37,6 +37,7 @@ import {
   replaceTarget,
   resultLine,
   syncRoute,
+  trashedCopyOf,
   sha256Hex,
   storePathOf,
   syncDetails,
@@ -326,10 +327,17 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
   let caveName = sync.manifest?.cave_name || sync.bundle.manifest.name || name.replace(/( sync)?( \(from [^)]*\))?\.(zip|cavecad)$/i, '');
   // the same cave kept listed here merges as a normal sync; only when there is none does a cave brought into another (on
   // this device, or on one this device learned it from) send its later files into that one
-  const rec = await shelfCaveWithId(sync.caveId);
+  let rec = await shelfCaveWithId(sync.caveId);
   const folded = rec ? null : liveFolded(deviceStore(), sync.caveId, shelf.records);
   const route = syncRoute(rec?.id ?? null, folded?.into ?? null, listed(shelf.records).map((r) => r.id));
   if (route.to === 'folded' && folded) return syncIntoFolded(name, sync, folded, tail);
+  // its copy in the Trash comes back with the new changes (never merged into silently, never a second copy)
+  let revived = '';
+  const inTrash = rec ? null : trashedCopyOf(sync.caveId, shelf.records);
+  if (inTrash && (await untrashCave(inTrash))) {
+    rec = shelf.records.find((r) => r.id === inTrash) ?? null;
+    revived = rec ? shownName(rec) : '';
+  }
   let changes = 0;
   let sameAsId = '';
   let touched: Touched[] = [];
@@ -349,6 +357,13 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
       changed();
       if (!(await storeOpenCave())) return { ok: false, message: `${changes} new change${changes === 1 ? '' : 's'} came in, but ${shelf.problem || 'the cave could not be kept'}` };
     }
+    // this cave was here already, and the phone's own cave was brought into it elsewhere: the same offer as for a new one
+    replaced = await askReplace(sync.bundle.image, from, rec.id);
+    if (replaced) {
+      const problem = bringOwnIn(replaced);
+      if (replaced.added && !(await storeOpenCave())) return { ok: false, message: `${replaced.added} change${replaced.added === 1 ? '' : 's'} of your own ${replaced.name} came in, but ${shelf.problem || 'the cave could not be kept'}` };
+      ownWritten = await settleOwn(replaced, problem);
+    }
   } else {
     await flush();
     if (!confirmDiscard()) return null;
@@ -366,28 +381,14 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
     const opened = openImageAsNew(sync.bundle, caveName);
     if (opened) return { ok: false, message: `${name}: ${opened}. Nothing was changed.` };
     if (sync.bundle.surface) await adoptSurfaceParts(sync.bundle.surface);
-    // anything of the own copy not in it yet comes in by the bring-in rules (no window); none when it holds it all
-    let problem = '';
-    if (replaced && !engine.holdsAllOf(replaced.image)) {
-      const r = engine.bringInAgain(replaced.image);
-      if (r.ok) {
-        replaced.added = r.added;
-        if (r.added) changed();
-        problem = r.problem ?? '';
-      } else problem = r.error;
-    }
+    const problem = replaced ? bringOwnIn(replaced) : '';
     if (!(await storeOpenCave(`sync:${sync.caveId}`))) return { ok: false, message: `${caveName} opened, but ${shelf.problem || 'it could not be kept on this device'}` };
     // shown on this device as "<name> (from <device>)"; the cave itself keeps its name (a rename would sync to everyone)
     const copyOf = own.clash ? copyOfName(sameNameAs, caveName) : null;
     if (copyOf) await setCopyOf(shelf.currentId, copyOf);
     if (replaced) {
-      const own = problem ? null : await keepCopyFiles(shelf.currentId, replaced.id, replaced.caveId, syncDeviceName());
-      ownWritten = own?.written.length ?? 0;
-      // the own copy goes to the Trash only when everything of it is in this one (checked again now), else it stays listed
-      const may = mayTrashOwn({ holdsAll: engine.holdsAllOf(replaced.image), notKept: own?.notKept ?? [], problem });
-      if (may.trash && !(await trashCave(replaced.id))) replaced.kept = 'it could not be moved to the Trash';
-      else if (!may.trash) {
-        replaced.kept = may.why;
+      ownWritten = await settleOwn(replaced, problem);
+      if (replaced.kept) {
         // both stay listed: this one is named for where it came from, as for any cave that shares a name
         caveName = ownCaveName(replaced.name, from, listed(shelf.records).filter((r) => r.id !== shelf.currentId).map(shownName)).name;
         const copyOf = copyOfName(replaced.name, caveName);
@@ -422,7 +423,7 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
     notKeptWhy: kept.why,
     note: sync.manifestProblem,
     issues: engine.checkIssues(), // clashes are shown, not hidden: two teams' stations sharing a name, references to deleted things
-    tail: replaced ? replacedTail(replaced, tail) : tail,
+    tail: [revived ? `${revived} was in the Trash; it is back on the shelf with the new changes.` : '', replaced ? replacedTail(replaced, tail) : tail].filter(Boolean).join(' '),
     ...(sameAsId ? { bringIn: { copyId: id, into: sameAsId } } : {}),
   };
   // Details: from what the merge applied (a cave new to this device came in whole) and the file plan; nothing is stored
@@ -450,7 +451,7 @@ interface Replacing {
  * When the cave in `image` holds a cave kept on this shelf (it was brought in on another device), asks
  * `replaceQuestion`; the own copy to replace on yes, else null (no such cave, it cannot be read, or the person said no).
  */
-async function askReplace(image: string, from: string): Promise<Replacing | null> {
+async function askReplace(image: string, from: string, except = ''): Promise<Replacing | null> {
   let foldIds: string[];
   try {
     foldIds = engine.foldIdsOf(image);
@@ -461,13 +462,35 @@ async function askReplace(image: string, from: string): Promise<Replacing | null
   const recs = listed(shelf.records); // never a backup, never a cave in the Trash
   const ids: { id: string; caveId: string }[] = [];
   for (const r of recs) ids.push({ id: r.id, caveId: await caveIdOf(r).catch(() => '') });
-  const target = replaceTarget(foldIds, ids);
+  const target = replaceTarget(foldIds, ids, except);
   const rec = target ? recs.find((r) => r.id === target) : undefined;
   if (!rec) return null;
   const got = await imageOf(rec.id, true).catch(() => null);
   if (!got || !('image' in got)) return null; // its own copy cannot be read: nothing could prove it is all in, so no offer
   if (!window.confirm(replaceQuestion(rec.name, from || 'another device'))) return null;
   return { id: rec.id, caveId: got.caveId, name: rec.name, image: got.image, added: 0, kept: '' };
+}
+
+/** Brings into the open cave anything of the own copy not in it yet, by the bring-in rules (no window; none when it holds it all). The problem, or ''. */
+function bringOwnIn(r: Replacing): string {
+  if (engine.holdsAllOf(r.image)) return '';
+  const got = engine.bringInAgain(r.image);
+  if (!got.ok) return got.error;
+  r.added = got.added;
+  if (got.added) changed();
+  return got.problem ?? '';
+}
+
+/**
+ * Once the open cave is kept: the own copy's files are kept with it, and the own copy goes to the Trash only when everything
+ * of it is in the open cave (checked again now); else it stays listed and `r.kept` says why. How many files were written.
+ */
+async function settleOwn(r: Replacing, problem: string): Promise<number> {
+  const own = problem ? null : await keepCopyFiles(shelf.currentId, r.id, r.caveId, syncDeviceName());
+  const may = mayTrashOwn({ holdsAll: engine.holdsAllOf(r.image), notKept: own?.notKept ?? [], problem });
+  if (!may.trash) r.kept = may.why;
+  else if (!(await trashCave(r.id))) r.kept = 'it could not be moved to the Trash';
+  return own?.written.length ?? 0;
 }
 
 /** What follows the line of a sync that replaced the own copy. */

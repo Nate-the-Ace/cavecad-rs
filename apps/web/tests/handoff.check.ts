@@ -21,6 +21,7 @@ import {
   readPackage,
   replaceTarget,
   syncRoute,
+  trashedCopyOf,
   resultLine,
   capNames,
   sha256Hex,
@@ -307,6 +308,26 @@ ok((await sha256Hex(enc.encode('abc'))) === 'ba7816bf8f01cfea414140de5dae2223b00
   same(mayTrashOwn({ holdsAll: false, notKept: [], problem: '' }), { trash: false, why: 'not every change of it is in the cave that came' }, 'changes missing: kept');
   same(mayTrashOwn({ holdsAll: true, notKept: ['images/a.jpg'], problem: '' }), { trash: false, why: 'a file of it could not be kept with the cave that came (images/a.jpg)' }, 'a file not kept: kept');
   same(mayTrashOwn({ holdsAll: true, notKept: [], problem: 'A tie could not be recorded.' }), { trash: false, why: 'A tie could not be recorded' }, 'the bring-in had a problem: kept');
+}
+
+// a sync that merged into a cave already here still offers to replace the own copy, never the cave it merged into
+{
+  same(replaceTarget(['b-id'], [{ id: 's1', caveId: 'a-id' }, { id: 's2', caveId: 'b-id' }], 's1'), 's2', 'merged into s1: s2 is still the own copy');
+  same(replaceTarget(['b-id'], [{ id: 's2', caveId: 'b-id' }], 's2'), null, 'the cave merged into is never its own replacement');
+}
+
+// a sync file of a cave whose copy is in the Trash brings that copy back instead of adding a second one
+{
+  const recs = [
+    { id: 'b', source: 'sync:c1', trashedAt: 1, backupOf: 'x' },
+    { id: 't', source: 'sync:c1', trashedAt: 1 },
+    { id: 'l', source: 'sync:c2' },
+    { id: 'k', caveId: 'c3', trashedAt: 2 },
+  ];
+  same(trashedCopyOf('c1', recs), 't', 'found by the sync source, never the backup');
+  same(trashedCopyOf('c3', recs), 'k', 'found by its cave id');
+  same(trashedCopyOf('c2', recs), null, 'listed (not in the Trash): not this rule');
+  same(trashedCopyOf('', recs), null, 'no cave id: none');
 }
 
 console.log(bad ? 'FAILED' : 'handoff ok');

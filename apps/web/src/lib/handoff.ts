@@ -419,9 +419,19 @@ export function ownCaveName(name: string, from: string, taken: string[]): { name
  * cave id is among the incoming cave's bring-in records (`foldIds`), to replace after asking; null when there is none. A cave
  * in the shelf's Trash is never one.
  */
-export function replaceTarget(foldIds: string[], shelf: { id: string; caveId: string; trashedAt?: number }[]): string | null {
+export function replaceTarget(foldIds: string[], shelf: { id: string; caveId: string; trashedAt?: number }[], except = ''): string | null {
   const held = new Set(foldIds.filter(Boolean));
-  return shelf.find((r) => !r.trashedAt && r.caveId && held.has(r.caveId))?.id ?? null;
+  return shelf.find((r) => r.id !== except && !r.trashedAt && r.caveId && held.has(r.caveId))?.id ?? null;
+}
+
+/**
+ * A sync file of cave `caveId` with no listed cave and no live bring-in here: the copy of it in the shelf's Trash (kept from
+ * an earlier sync of it, or known by its cave id), which comes back with the new changes instead of a second copy; null
+ * when there is none. Backups are never it.
+ */
+export function trashedCopyOf(caveId: string, records: readonly { id: string; source?: string; caveId?: string; trashedAt?: number; backupOf?: string }[]): string | null {
+  if (!caveId) return null;
+  return records.find((r) => r.trashedAt && !r.backupOf && (r.caveId === caveId || r.source === `sync:${caveId}`))?.id ?? null;
 }
 
 /**
