@@ -41,7 +41,7 @@ import { planFrame } from '../lib/snap-types';
   import { lineItems, offerLineStack, viewItems } from '../lib/context-items';
   import { photos } from '../lib/photos.svelte';
   import { playingCloud, restingClouds } from '../lib/clip-clouds.svelte';
-  import { sectionDots } from '../lib/depth-view';
+  import { cloudOpacity, sectionDots } from '../lib/depth-view';
   import { cave, changed, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, filter, wireFilter, haloFade, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
   import { drawScan } from '../lib/scan-draw';
   import { cleanScan, cleaned, givePoint, have, placedOutline, scanImage, scans, scansUnder, waitingForPoint } from '../lib/scans.svelte';
@@ -358,7 +358,7 @@ import { planFrame } from '../lib/snap-types';
     // depth points of the clips at this station, a 1 m slice across the passage, as outline dots (screen only)
     for (const c of clipDots) {
       if (c.station !== cave.station) continue;
-      g.fillStyle = c.faint ? 'rgba(232, 89, 12, 0.15)' : 'rgba(232, 89, 12, 0.45)'; // faint until the first card
+      g.fillStyle = `rgba(232, 89, 12, ${cloudOpacity(0.45, c.faint)})`; // faint: placed by the compass, or before the first card
       const d = sectionDots(c.points, engine.passageBearing(c.station));
       for (let i = 0; i + 1 < d.length; i += 2) {
         const [x, y] = toScreen(d[i], d[i + 1]);

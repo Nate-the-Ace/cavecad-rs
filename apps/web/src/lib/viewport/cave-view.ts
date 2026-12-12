@@ -40,7 +40,7 @@ import { looks } from '../ink';
 import { elevationColor, inkColor, readTheme, type ViewTheme } from './theme';
 import { metresPer, niceNumber, unitName, type Units } from '../units';
 import { thinTerrain, type Terrain } from '../terrain';
-import { cameraAim } from '../depth-view';
+import { cameraAim, cloudOpacity } from '../depth-view';
 import { VOICE_COLOR, VOICE_MARK_DY, drawMicMark, onVoiceMark, voiceMarkDx } from './voice-mark';
 
 export type Projection = 'perspective' | 'orthographic';
@@ -1390,7 +1390,7 @@ export class CaveView {
         ((c as THREE.Points).material as THREE.Material).dispose();
       }
     }
-    for (const r of list) this.clipGroup.add(this.cloudObject(`rest:${r.id}`, r.at, r.points, r.colours, r.faint ? 0.3 : 0.85));
+    for (const r of list) this.clipGroup.add(this.cloudObject(`rest:${r.id}`, r.at, r.points, r.colours, cloudOpacity(0.85, r.faint)));
     this.clipGroup.visible = this.showClipPoints;
     this.requestRender();
   }
@@ -1456,7 +1456,7 @@ export class CaveView {
         holder.rotation.z = -p.snap.yaw * u;
         holder.position.add(new THREE.Vector3(-p.snap.shift[0] * u, -p.snap.shift[1] * u, -p.snap.shift[2] * u));
       }
-      holder.add(this.cloudObject('play:points', [0, 0, 0], p.points, p.colours, p.faint || p.k < 1 ? 0.35 : 0.95));
+      holder.add(this.cloudObject('play:points', [0, 0, 0], p.points, p.colours, cloudOpacity(0.95, p.faint || p.k < 1)));
       const n = Math.floor(p.path.length / 3);
       if (n >= 1) {
         const line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p.path, 3)), new THREE.LineBasicMaterial({ color: 0x8a8f98 }));

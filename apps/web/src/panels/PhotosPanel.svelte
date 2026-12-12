@@ -16,7 +16,7 @@
   import { engine, type PhotoInfo } from '../lib/engine';
   import { phone } from '../lib/phone.svelte';
   import { addPhotos, photos } from '../lib/photos.svelte';
-  import { depthBadge, measureListLine } from '../lib/depth-view';
+  import { clipPlaceNote, depthBadge, measureListLine } from '../lib/depth-view';
   import { clipElsewhere, clipLength, groupPhotos, isClip, photoFileName, photoMeta, pictureNote } from '../lib/photo-files';
 
   let { compact = false, lead }: { compact?: boolean; lead?: Snippet } = $props();
@@ -128,7 +128,7 @@
           {:else if !missing(current) && clipOf(current)}<!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording --><div class="vwrap">{#key current.id}<video bind:this={bigVideo} src={photos.urls[current.id]} controls playsinline preload="metadata"></video>{/key}{#if photos.tracks[current.id]}<ClipOverlay video={bigVideo} track={photos.tracks[current.id]!} declination={current.declination} onaim={(h, t) => (photos.playing = { id: current.id, heading: h, tilt: t, t: bigVideo?.currentTime ?? 0 })} />{/if}{#if photos.depth[current.id]}<ClipDepth video={bigVideo} photo={current.id} info={photos.depth[current.id]!} />{/if}</div>
           {:else if !missing(current)}<img src={photos.urls[current.id]} alt={current.caption || 'Station photo'} />{:else}<span>{note(current)}</span>{/if}
         </button>
-        <div class="cap2">{#if current.caption}<b>{current.caption}</b><br />{/if}<span class="meta">{photoMeta(current)}</span>{#if photos.depth[current.id]}<span class="meta"> · {depthBadge(photos.depth[current.id]!.source)}</span>{/if}</div>
+        <div class="cap2">{#if current.caption}<b>{current.caption}</b><br />{/if}<span class="meta">{photoMeta(current)}</span>{#if photos.depth[current.id]}<span class="meta"> · {depthBadge(photos.depth[current.id]!.source)}</span>{/if}{#if clipPlaceNote(photos.place[current.id])}<span class="meta"> · {clipPlaceNote(photos.place[current.id])}</span>{/if}</div>
         {#if clipOf(current) && photos.tracks[current.id]}<p class="meta">{rangeText(photos.tracks[current.id]!, current.declination)}</p>{/if}
           {#if photos.depth[current.id]}
             {@const measures = (void cave.version, engine.measureList(current.id))}

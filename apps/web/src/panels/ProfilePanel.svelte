@@ -21,7 +21,7 @@
   import { closeCycle, type Candidate } from '../lib/cycle.svelte';
   import { photos } from '../lib/photos.svelte';
   import { playingCloud, restingClouds } from '../lib/clip-clouds.svelte';
-  import { profileDots } from '../lib/depth-view';
+  import { cloudOpacity, profileDots } from '../lib/depth-view';
   import { cave, changed, filter, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, setShowSections, haloFade, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
   import { defaultBandOffset, drawHandles, drawStrokes, glyphCurves, hits, leaderEnd, ornamentFor } from '../lib/section-glyph';
   import { LineEditor, endpointNear, endsOnItsStart, joinFit } from '../lib/line-editor';
@@ -505,7 +505,7 @@ import { planFrame } from '../lib/snap-types';
     for (const c of clipDots) {
       const st = band?.stations.find((x) => x.label === c.label);
       if (!st) continue;
-      g.fillStyle = c.faint ? 'rgba(232, 89, 12, 0.15)' : 'rgba(232, 89, 12, 0.45)'; // faint until the first card
+      g.fillStyle = `rgba(232, 89, 12, ${cloudOpacity(0.45, c.faint)})`; // faint: placed by the compass, or before the first card
       const d = profileDots(c.points, engine.passageBearing(c.station), st.s, st.z);
       for (let i = 0; i + 1 < d.length; i += 2) {
         const [x, y] = toScreen(d[i], d[i + 1]);
