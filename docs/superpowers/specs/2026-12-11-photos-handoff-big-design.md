@@ -247,7 +247,10 @@ Several phones (different teams) may sync into one desktop cave in one session, 
 - **Repeats and old files are harmless:** bringing in a sync file already brought in, or an older one from the same
   team, changes nothing ("Already in sync").
 - **Every team starts from the same cave.** Before the trip, the desktop syncs the cave to each team's phone. A cave a
-  phone started on its own has another cave id and is refused with the different-cave message.
+  phone started on its own has another cave id; it is never merged. It is added as its own cave (Nathan,
+  2026-12-12), named "<name> (from <device>)" when a cave of that name is already here, and the result line says
+  why. Reconciling two such caves on the desktop and web app is a later feature (it should never be needed, but it
+  could be).
 - **Clashes are shown, not hidden.** After a sync, problems the merge can leave are listed with `cave_doc::validate`
   (exposed through a `cave-wasm` door): two stations sharing a label (`DuplicateLabel`), or a reference to something
   another team deleted (`DanglingReference`). The result line adds them ("2 stations share a name: A8") and the
