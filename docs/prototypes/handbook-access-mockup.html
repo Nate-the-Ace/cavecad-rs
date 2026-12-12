@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handbook access mockup</title>
+<style>
+  /* the app's dark tokens (apps/web/src/app.css) */
+  :root { --bg: #11151c; --panel: #1a1f29; --panel-2: #232a36; --line: #2f3746; --text: #d7dce5; --text-strong: #f2f4f8; --muted: #8b94a5; --accent: #3b82f6; --accent-bg: #1e3a64; --ok: #4ade80; --radius: 6px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0e13; color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; margin: 24px 24px 4px; color: var(--text-strong); }
+  .sub { margin: 0 24px 18px; color: var(--muted); max-width: 980px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 28px 24px 10px; }
+  .row { display: flex; gap: 26px; flex-wrap: wrap; align-items: flex-start; padding: 0 24px; }
+  .step { width: 300px; }
+  .num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; margin-right: 6px; }
+  .cap { font-weight: 600; color: var(--text-strong); margin: 0 0 4px; }
+  .why { color: var(--muted); font-size: 12px; margin: 0 0 10px; min-height: 52px; }
+  .rec { display: inline-block; font-size: 10px; font-weight: 700; color: #0b0e13; background: var(--ok); border-radius: 4px; padding: 1px 6px; margin-left: 6px; vertical-align: 2px; }
+
+  /* phone */
+  .phone { width: 300px; height: 600px; background: var(--bg); border: 1px solid var(--line); border-radius: 30px; box-shadow: 0 8px 26px rgb(0 0 0 / .5); overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .notch { height: 30px; display: flex; justify-content: space-between; align-items: center; padding: 0 22px; font-size: 11px; font-weight: 600; color: var(--text-strong); }
+  .tabs { display: flex; gap: 4px; align-items: center; padding: 2px 8px 8px; border-bottom: 1px solid var(--line); }
+  .pill { height: 28px; display: inline-flex; align-items: center; padding: 0 8px; border-radius: 999px; background: var(--panel-2); font-size: 11px; white-space: nowrap; }
+  .pill.on { background: var(--accent); color: #fff; }
+  .pill.cave { max-width: 70px; overflow: hidden; text-overflow: ellipsis; }
+  .av { margin-left: auto; width: 28px; height: 28px; border-radius: 50%; background: #c2410c; color: #fff; display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+  .av.ring { outline: 2px solid var(--ok); outline-offset: 2px; }
+  .seg { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 8px; }
+  .seg span { height: 34px; display: grid; place-items: center; border-radius: 8px; background: var(--panel-2); font-size: 11px; }
+  .seg span.on { background: var(--accent); color: #fff; }
+  .seg span.new { outline: 2px dashed var(--ok); outline-offset: -2px; }
+  .body { padding: 6px 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
+  .search { height: 34px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--muted); display: flex; align-items: center; padding: 0 10px; font-size: 12px; }
+  .list { flex: 1; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .list .grp { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 7px 10px 3px; }
+  .list .it { padding: 8px 10px; border-top: 1px solid var(--line); font-size: 12.5px; display: flex; justify-content: space-between; }
+  .list .it i { color: var(--muted); font-style: normal; }
+  .list .it.hot { background: var(--accent-bg); }
+  .hint { font-size: 10.5px; color: var(--muted); }
+
+  /* sketch screen */
+  .sketchbar { display: flex; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); align-items: center; }
+  .sb { height: 30px; min-width: 30px; padding: 0 7px; border-radius: 7px; background: var(--panel-2); display: grid; place-items: center; font-size: 11px; }
+  .sb.help { margin-left: auto; width: 30px; padding: 0; border-radius: 50%; font-weight: 700; outline: 2px dashed var(--ok); outline-offset: 1px; }
+  .canvas { flex: 1; background: radial-gradient(circle at 50% 45%, #1d3550 0 22%, transparent 23%), linear-gradient(var(--bg), var(--bg)); position: relative; }
+  .canvas::after { content: ''; position: absolute; left: 42%; top: 20%; width: 3px; height: 55%; background: #ef4444; transform: rotate(18deg); border-radius: 2px; }
+
+  /* the page sheet (QuickRef, full screen on a phone) */
+  .qr { position: absolute; inset: 30px 0 0; background: var(--panel); display: flex; flex-direction: column; }
+  .qrh { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  .qrh b { flex: 1; font-size: 13px; color: var(--text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .btn { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); display: inline-flex; align-items: center; font-size: 11.5px; white-space: nowrap; }
+  .btn.new { outline: 2px dashed var(--ok); outline-offset: 1px; }
+  .page { flex: 1; overflow: hidden; padding: 6px 14px; font-size: 12px; line-height: 1.5; }
+  .page h3 { font-size: 15px; margin: 6px 0; color: var(--text-strong); }
+  .page h4 { font-size: 12.5px; margin: 10px 0 4px; color: var(--text-strong); }
+  .page p { margin: 0 0 6px; }
+  .vid { height: 120px; border-radius: 6px; background: linear-gradient(135deg, #1d3550, #0f1a28); display: grid; place-items: center; color: var(--muted); font-size: 11px; margin: 6px 0; }
+  .scrollnote { font-size: 10px; color: var(--muted); text-align: center; padding: 4px; border-top: 1px solid var(--line); }
+
+  /* user popup */
+  .pop { position: absolute; top: 72px; right: 8px; left: 30px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / .6); padding: 10px; }
+  .ptabs { display: flex; gap: 4px; margin-bottom: 8px; }
+  .ptabs span { flex: 1; height: 32px; display: grid; place-items: center; border-radius: 7px; background: var(--panel-2); font-size: 11px; }
+  .ptabs span.on { background: var(--accent); color: #fff; }
+  .ptabs span.new { outline: 2px dashed var(--ok); outline-offset: -2px; }
+
+  /* desktop */
+  .desk { width: 760px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .rt { display: flex; gap: 2px; padding: 6px 8px 0; border-bottom: 1px solid var(--line); }
+  .rt span { padding: 5px 12px; font-size: 12px; color: var(--muted); }
+  .rt span.on { color: var(--text-strong); border-bottom: 2px solid var(--accent); font-weight: 600; }
+  .rb { display: flex; gap: 2px; padding: 6px 8px 0; height: 74px; }
+  .tool { width: 52px; height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 10px; border-radius: 5px; }
+  .tool .g { width: 16px; height: 16px; border: 1.5px solid currentColor; border-radius: 3px; opacity: .8; }
+  .tool.on { background: var(--accent-bg); }
+  .tool.new { outline: 2px dashed var(--ok); outline-offset: -2px; }
+  .tool.new .g { border-radius: 50%; }
+  .gname { font-size: 10px; color: var(--muted); text-align: center; padding: 2px 0 4px; border-top: 1px solid var(--line); }
+
+  .qs { margin: 10px 24px 40px; max-width: 980px; }
+  .qs li { margin-bottom: 8px; }
+  .legend { margin: 0 24px; color: var(--muted); font-size: 12px; }
+  .legend i { display: inline-block; width: 14px; height: 10px; outline: 2px dashed var(--ok); margin: 0 4px -1px 0; }
+</style>
+</head>
+<body>
+<h1>Getting to the Handbook</h1>
+<p class="sub">Today the Handbook opens only from a panel's small <b>?</b> (then Contents) and a few "Learn more" links. It is missing from View &gt; Panels, and a phone has no way in at all. Below: the desktop fix (already in the branch) and three phone entry points. Recommended for the phone: <b>B and C together</b>.</p>
+<p class="legend"><i></i>new</p>
+
+<h2>Desktop and web: View &gt; Panels</h2>
+<div class="row">
+  <div>
+    <p class="cap"><span class="num">D</span>Handbook joins the Panels group</p>
+    <p class="why" style="min-height:0">A toggle like every other panel. It opens beside Profile, where it opens today; pressed while it is open. Same icon as the panel header's ?.</p>
+    <div class="desk">
+      <div class="rt"><span>Home</span><span>Draw</span><span>Annotation</span><span>Sheets</span><span class="on">View</span></div>
+      <div class="rb">
+        <div class="tool on"><div class="g"></div>Map</div><div class="tool on"><div class="g"></div>Profile</div><div class="tool"><div class="g"></div>Section</div><div class="tool"><div class="g"></div>Symbols</div><div class="tool"><div class="g"></div>Patterns</div><div class="tool on"><div class="g"></div>Stations</div><div class="tool on"><div class="g"></div>Notebook</div><div class="tool"><div class="g"></div>Scans</div><div class="tool"><div class="g"></div>Sheet</div><div class="tool on"><div class="g"></div>Console</div><div class="tool new"><div class="g"></div>Handbook</div>
+      </div>
+      <div class="gname">Panels</div>
+    </div>
+  </div>
+</div>
+
+<h2>Phone: three ways in</h2>
+<div class="row">
+  <div class="step">
+    <p class="cap"><span class="num">A</span>Settings &gt; Help</p>
+    <p class="why">A ninth section in Settings (the switcher becomes two rows of five). Search and the contents list fit the screen; only the list scrolls, inside its box. Tap a page: it opens full screen.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●● 82%</span></div>
+      <div class="tabs"><span class="pill cave">Pitfall</span><span class="pill">Survey</span><span class="pill">Sketch</span><span class="pill">Notebook</span><span class="pill on">⚙</span><span class="av">L</span></div>
+      <div class="seg"><span>Connection</span><span>Survey</span><span>Notebook</span><span>Sketch</span><span>Cave</span><span>Display</span><span>Account</span><span>About</span><span class="on new">Help</span><span style="visibility:hidden"></span></div>
+      <div class="body">
+        <div class="search">Search the Handbook</div>
+        <div class="list">
+          <div class="grp">In the cave</div>
+          <div class="it">Survey with an instrument <i>›</i></div>
+          <div class="it">Notebook <i>›</i></div>
+          <div class="it">Sketching on the phone <i>›</i></div>
+          <div class="it hot">Photos and clips <i>›</i></div>
+          <div class="it">Walls from station clips <i>›</i></div>
+          <div class="grp">Caves</div>
+          <div class="it">Caves and the shelf <i>›</i></div>
+          <div class="it">Bring one cave into another <i>›</i></div>
+        </div>
+        <div class="hint">Free, and works offline: the pages are inside the app.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <p class="cap"><span class="num">B</span>A ? on each screen <span class="rec">RECOMMENDED</span></p>
+    <p class="why">Like the desktop panel's ?: a round ? at the end of the Sketch bar (and the Survey and Notebook headers) opens that screen's page. Help right where the question comes up.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●● 82%</span></div>
+      <div class="tabs"><span class="pill cave">Pitfall</span><span class="pill">Survey</span><span class="pill on">Sketch</span><span class="pill">Notebook</span><span class="pill">⚙</span><span class="av">L</span></div>
+      <div class="sketchbar"><span class="sb">✎</span><span class="sb">⌫</span><span class="sb">Wall</span><span class="sb">↶</span><span class="sb">↷</span><span class="sb help">?</span></div>
+      <div class="canvas"></div>
+    </div>
+  </div>
+
+  <div class="step">
+    <p class="cap"><span class="num">C</span>The page, full screen <span class="rec">RECOMMENDED</span></p>
+    <p class="why">What B (and A) opens: the existing quick-look sheet, full screen on a phone. New: <b>All pages</b> goes to the contents, so one ? reaches the whole Handbook. The page scrolls inside the sheet; the app never does.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●● 82%</span></div>
+      <div class="qr">
+        <div class="qrh"><b>Sketching on the phone</b><span class="btn new">All pages</span><span class="btn">✕ Close</span></div>
+        <div class="page">
+          <h3>Sketching on the phone</h3>
+          <p>Draw walls, floor details and symbols round the station you are standing at, as you survey.</p>
+          <div class="vid">▶ clip</div>
+          <h4>When you reach for it</h4>
+          <p>Between shots, to draw what you see while it is in front of you.</p>
+          <h4>Wall guides from clips</h4>
+          <p>Settings &gt; Sketch &gt; Wall guides from clips shows the station's clip walls dashed...</p>
+        </div>
+        <div class="scrollnote">scrolls inside the sheet</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <p class="cap"><span class="num">E</span>Or: Handbook in the user popup</p>
+    <p class="why">Another option: a Handbook tab beside Account, Feedback and BIG in the avatar's popup, with the same search and list as A. One place, but less found than a ?.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●● 82%</span></div>
+      <div class="tabs"><span class="pill cave">Pitfall</span><span class="pill">Survey</span><span class="pill on">Sketch</span><span class="pill">Notebook</span><span class="pill">⚙</span><span class="av ring">L</span></div>
+      <div class="canvas" style="opacity:.35"></div>
+      <div class="pop">
+        <div class="ptabs"><span>Account</span><span>Feedback</span><span>BIG</span><span class="on new">Handbook</span></div>
+        <div class="search">Search the Handbook</div>
+        <div class="list" style="margin-top:6px">
+          <div class="it">Survey with an instrument <i>›</i></div>
+          <div class="it">Sketching on the phone <i>›</i></div>
+          <div class="it">Photos and clips <i>›</i></div>
+          <div class="it">Walls from station clips <i>›</i></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>Open questions</h2>
+<ol class="qs">
+  <li>Phone: B + C (a ? on each screen, and the page sheet gets All pages), A (Settings &gt; Help), E (user popup), or a mix?</li>
+  <li>If B: which screens get a ? — Sketch, Survey, Notebook, Caves? (Settings would point at its section's page.)</li>
+  <li>Should the phone's contents list only the pages that matter in a cave (survey, sketch, photos, clips, notebook), or every page?</li>
+  <li>Desktop: also add a Handbook entry outside View &gt; Panels (e.g. F1, or the user popup), or is the Panels toggle enough?</li>
+</ol>
+</body>
+</html>
