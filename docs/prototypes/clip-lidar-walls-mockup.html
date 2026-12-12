@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clip LiDAR and walls</title>
+<style>
+  :root { --bg: #f4f5f7; --panel: #ffffff; --panel-2: #eceef2; --line: #d9dce3; --text: #1b1f27; --text-strong: #0d1017; --muted: #667085; --accent: #2563eb; --accent-bg: #e6eefc; --ok: #16794a; --ok-bg: #e3f4ea; --warn: #a15c00; --warn-bg: #fdf1dc; --cloud: #0e9f9a; --guide: #d9480f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; margin: 24px 24px 4px; color: var(--text-strong); }
+  .sub { margin: 0 24px 14px; color: var(--muted); max-width: 980px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 26px 24px 10px; }
+  .controls { display: flex; gap: 10px; align-items: center; margin: 0 24px 12px; max-width: 980px; }
+  .controls button { font: inherit; padding: 5px 12px; border: 1px solid var(--line); background: var(--panel); border-radius: 5px; cursor: pointer; }
+  .controls button.p { background: var(--accent); color: #fff; border-color: var(--accent); min-width: 84px; }
+  .controls input { flex: 1; }
+  .time { font-variant-numeric: tabular-nums; color: var(--muted); width: 84px; text-align: right; }
+  .chapters { display: flex; gap: 6px; margin: 0 24px 12px; flex-wrap: wrap; }
+  .chapters button { font: inherit; font-size: 12px; padding: 3px 9px; border: 1px solid var(--line); background: var(--panel); border-radius: 12px; cursor: pointer; color: var(--muted); }
+  .chapters button.on { background: var(--accent-bg); color: var(--text-strong); border-color: var(--accent); }
+  .narr { margin: 0 24px 12px; max-width: 980px; min-height: 40px; padding: 8px 12px; background: var(--panel); border-left: 3px solid var(--accent); border-radius: 4px; }
+  .desk { width: 980px; height: 600px; margin: 0 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 22px rgb(0 0 0 / .12); overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .ribbon { display: flex; gap: 2px; align-items: flex-end; padding: 6px 8px 0; border-bottom: 1px solid var(--line); }
+  .rtab { padding: 5px 12px; font-size: 12px; color: var(--muted); }
+  .rtab.on { color: var(--text-strong); border-bottom: 2px solid var(--accent); font-weight: 600; }
+  .rtab.ctx { color: var(--guide); font-weight: 600; }
+  .rtab.ctx.on { border-bottom-color: var(--guide); }
+  .rbody { height: 72px; border-bottom: 1px solid var(--line); display: flex; gap: 0; padding: 4px 6px; }
+  .grp { display: flex; flex-direction: column; padding: 0 8px; border-right: 1px solid var(--line); }
+  .grp .ctl { flex: 1; display: flex; gap: 4px; align-items: center; flex-wrap: wrap; align-content: center; max-width: 260px; }
+  .grp .gn { font-size: 10px; color: var(--muted); text-align: center; }
+  .tb { padding: 3px 8px; border: 1px solid var(--line); border-radius: 4px; font-size: 11px; background: var(--panel); }
+  .tb.on { background: var(--accent-bg); border-color: var(--accent); color: var(--text-strong); font-weight: 600; }
+  .tb.go { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .fld { font-size: 11px; display: flex; gap: 4px; align-items: center; }
+  .fld i { font-style: normal; border: 1px solid var(--line); border-radius: 3px; padding: 1px 6px; background: #fff; min-width: 54px; }
+  .tool { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 58px; font-size: 11px; text-align: center; line-height: 1.15; }
+  .tool i { width: 18px; height: 18px; border: 1.5px solid #8a93a6; border-radius: 4px; margin-bottom: 3px; }
+  .panes { flex: 1; display: grid; grid-template-columns: 1.35fr 1fr; grid-template-rows: 1fr 1fr; gap: 1px; background: var(--line); min-height: 0; }
+  .pane { background: #fbfbfc; position: relative; overflow: hidden; }
+  .pane.big { grid-row: 1 / span 2; }
+  .ph { position: absolute; top: 0; left: 0; right: 0; font-size: 11px; font-weight: 600; padding: 4px 8px; background: var(--panel-2); border-bottom: 1px solid var(--line); z-index: 2; }
+  svg.v { position: absolute; inset: 22px 0 0 0; width: 100%; height: calc(100% - 22px); }
+  .menu { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 22px rgb(0 0 0 / .18); padding: 4px; z-index: 5; font-size: 12px; width: 210px; }
+  .menu div { padding: 5px 8px; border-radius: 4px; }
+  .menu div.hi { background: var(--accent-bg); font-weight: 600; }
+  .menu .h { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 4px 8px 2px; }
+  .menu .s { height: 1px; background: var(--line); margin: 3px 4px; padding: 0; }
+  .toast { position: absolute; right: 12px; bottom: 12px; max-width: 420px; padding: 9px 12px; border-radius: 7px; font-size: 12px; z-index: 4; background: var(--ok-bg); color: var(--ok); border: 1px solid #b8e2c8; }
+  .legend { position: absolute; left: 8px; bottom: 8px; font-size: 10.5px; background: rgb(255 255 255 / .9); border: 1px solid var(--line); border-radius: 5px; padding: 4px 7px; z-index: 3; }
+  .legend span { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+  .cursor { position: absolute; width: 16px; height: 16px; border-radius: 50%; background: rgb(37 99 235 / .25); border: 2px solid var(--accent); z-index: 20; transform: translate(-50%, -50%); pointer-events: none; }
+  .cursor.click { background: rgb(37 99 235 / .6); }
+  .q { max-width: 980px; margin: 0 24px 40px; }
+  .q li { margin-bottom: 10px; }
+  .q b { color: var(--text-strong); }
+</style>
+</head>
+<body>
+<h1>Station clips are the LiDAR: shown in 3D, and walls taken from them on request</h1>
+<p class="sub">CaveCAD Capture goes away. A station video clip with depth (measured by the phone's LiDAR, or estimated) is the cave's LiDAR: it shows in the 3D view as a point cloud tied to its station, and in Profile and Cross Section as dots. When you choose, a clip's walls are taken out of it: a cut at a height you set gives wall guides in plan, the floor and ceiling in Profile, and the outline in Cross Section. Guides are things to snap to while you draw; "Make wall lines" turns them into real, editable wall lines. Press Play or drag the slider.</p>
+<div class="controls"><button class="p" id="play">▶ Play</button><input type="range" id="scrub" min="0" max="34" step="0.01" value="0"><span class="time" id="time">0:00 / 0:34</span></div>
+<div class="chapters" id="chapters"></div>
+<div class="narr" id="narr"></div>
+<div class="desk" id="desk"></div>
+
+<h2>Open refinement questions</h2>
+<div class="q"><ol>
+  <li><b>Clips placed by compass only</b> (no station card in view): shown in 3D too, drawn paler and marked "placed by compass", or only clips the cards placed? (Shown: both; compass ones paler. Today a compass-only clip shows nothing, which is likely why your clip did not appear.)</li>
+  <li><b>What "walls from this clip" makes:</b> guides you snap to while drawing (shown first), and a "Make wall lines" button that turns them into real wall lines you can edit. Both, guides only, or lines only?</li>
+  <li><b>Where it applies:</b> Plan (Map), Profile and Cross Section, each a toggle in the ribbon tab, all on by default. Right?</li>
+  <li><b>The cut:</b> plan walls from a slice at a height above the station (default 1.0 m, thickness 0.3 m, both in the ribbon tab, in your units). Profile: floor and ceiling along the clip's passage. Section: the outline across the passage at the section's station. Good defaults?</li>
+  <li><b>Several clips at one place:</b> each clip is its own cloud and its own walls (shown). Or merge all clips near a station into one set of walls?</li>
+  <li><b>Phone:</b> the in-cave sketchpad shows a clip's plan guides too (snap while sketching in the cave), or desktop and web only for now?</li>
+  <li><b>Old Capture data</b> already in caves (LiDAR shots and their <code>lidar/*.cvcap</code> files): kept and carried untouched (the format rule) but never shown. Should the cave say so once ("This cave has 3 old CaveCAD Capture shots; they are kept but no longer shown"), or stay silent?</li>
+  <li><b>Server:</b> the server's "LiDAR captures" storage and the Account page's "LiDAR captures" line go too? Captures already uploaded there: delete them, or leave them until the person removes their account?</li>
+  <li><b>The Capture app's source</b> (<code>apps/capture-ios</code>) is deleted from the repo (git history keeps it); the printable station cards move to <code>apps/station-cards/cards</code>. OK?</li>
+</ol></div>
+
+<script>
+const DUR = 34;
+const SCENES = [
+  [0, 6, 'Clips are LiDAR', 'Each station clip with depth shows in the 3D view as a point cloud at its station, like a LiDAR shot did. The clip at A4 was placed by the station cards; the one at A7 by compass only, so it is drawn paler and marked so. Profile and Cross Section show the same points as dots.'],
+  [6, 10, 'Walls from a clip', 'Right-click a clip\'s cloud (or its marker): "Walls from this clip…". Nothing is taken out of a clip unless you ask.'],
+  [10, 22, 'The cut', 'A contextual ribbon tab opens with the cut\'s settings: which views, the height above the station and the thickness of the slice. The slice sweeps through the cloud; plan wall guides appear on the Map, floor and ceiling in Profile, the outline in Cross Section. They are guides: the pen snaps to them while you draw.'],
+  [22, 28, 'Make wall lines', '"Make wall lines" turns the guides into real wall lines, with grips like any drawn line. It is one step in each panel\'s own Undo.'],
+  [28, 34, 'Done', 'Done (or Escape) closes the tab. The guides stay while the clip\'s layer is on; they are worked out again from the clip each time (never stored).'],
+];
+const sceneAt = (t) => { const i = SCENES.findIndex(([a, b]) => t >= a && t < b); return i < 0 ? SCENES.length - 1 : i; };
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const ease = (x) => { x = clamp(x); return x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; };
+const lerp = (a, b, k) => a + (b - a) * k;
+// deterministic random
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+// passage: centre line points (plan x,y) and widths
+const SURVEY = [['A1', 40, 70], ['A2', 120, 90], ['A3', 200, 110], ['A4', 290, 150], ['A5', 380, 170], ['A6', 450, 210], ['A7', 520, 250]];
+const halfW = (x) => 18 + 10 * Math.sin(x / 40);
+function centreAt(x) { for (let i = 0; i < SURVEY.length - 1; i++) { const [, x0, y0] = SURVEY[i], [, x1, y1] = SURVEY[i + 1]; if (x >= x0 && x <= x1) return y0 + (y1 - y0) * (x - x0) / (x1 - x0); } return SURVEY[SURVEY.length - 1][2]; }
+// cloud near A4 (x 230..350) and A7 (x 470..560)
+function cloud(x0, x1, n) { const pts = []; for (let i = 0; i < n; i++) { const x = lerp(x0, x1, rnd()); const side = rnd() < .5 ? -1 : 1; const w = halfW(x) * (0.9 + rnd() * .2); const z = rnd(); pts.push([x, centreAt(x) + side * w * (z < .7 ? 1 : rnd()), z]); } return pts; }
+seed = 7; const CLOUD_A4 = cloud(225, 355, 420); const CLOUD_A7 = cloud(470, 560, 220);
+const iso = ([x, y], h = 0) => [x * 1.2 - y * 0.45 + 40, y * 1.0 + x * 0.2 + 10 - h * 1.6];
+function plan3d(t, sweep, guides, made) {
+  let s = `<svg class="v" viewBox="0 0 620 440">`;
+  const pts = SURVEY.map(([, x, y]) => iso([x, y], 0).join(',')).join(' ');
+  s += `<polyline points="${pts}" fill="none" stroke="#2563eb" stroke-width="2"/>`;
+  for (const [n, x, y] of SURVEY) { const [a, b] = iso([x, y]); s += `<circle cx="${a}" cy="${b}" r="3" fill="#2563eb"/><text x="${a + 5}" y="${b - 5}" font-size="10" fill="#2563eb">${n}</text>`; }
+  const dot = (p, col, op) => { const h = p[2] * 30; const [a, b] = iso([p[0], p[1]], h); return `<circle cx="${a.toFixed(1)}" cy="${b.toFixed(1)}" r="1.4" fill="${col}" opacity="${op}"/>`; };
+  CLOUD_A4.forEach((p) => (s += dot(p, '#0e9f9a', .85)));
+  CLOUD_A7.forEach((p) => (s += dot(p, '#0e9f9a', .3)));
+  const [la, lb] = iso([290, 150], 40); s += `<text x="${la + 10}" y="${lb - 10}" font-size="10.5" fill="#0e9f9a" font-weight="600">clip at A4 · placed by cards</text>`;
+  const [ma, mb] = iso([520, 250], 40); s += `<text x="${ma - 120}" y="${mb + 40}" font-size="10.5" fill="#0e9f9a" opacity=".7">clip at A7 · placed by compass</text>`;
+  if (sweep >= 0) {
+    const h = 30 * 0.33; const x = lerp(225, 355, sweep);
+    const p1 = iso([225, centreAt(225) - 40], h), p2 = iso([x, centreAt(x) - 40], h), p3 = iso([x, centreAt(x) + 40], h), p4 = iso([225, centreAt(225) + 40], h);
+    s += `<polygon points="${[p1, p2, p3, p4].map((p) => p.join(',')).join(' ')}" fill="#d9480f" opacity=".12" stroke="#d9480f" stroke-dasharray="4 3"/>`;
+  }
+  if (guides > 0) s += wallLines((x) => iso([x, centreAt(x) - halfW(x)], 10), (x) => iso([x, centreAt(x) + halfW(x)], 10), guides, made);
+  s += `</svg>`;
+  return s;
+}
+function wallLines(left, right, k, made) {
+  const xs = []; for (let x = 225; x <= lerp(225, 355, k); x += 6) xs.push(x);
+  if (xs.length < 2) return '';
+  const st = made ? 'stroke="#1b1f27" stroke-width="2.2"' : 'stroke="#d9480f" stroke-width="1.8" stroke-dasharray="6 3"';
+  let s = `<polyline points="${xs.map((x) => left(x).join(',')).join(' ')}" fill="none" ${st}/>`;
+  s += `<polyline points="${xs.map((x) => right(x).join(',')).join(' ')}" fill="none" ${st}/>`;
+  if (made) for (const x of [xs[0], xs[Math.floor(xs.length / 2)], xs[xs.length - 1]]) for (const f of [left, right]) { const [a, b] = f(x); s += `<rect x="${a - 3}" y="${b - 3}" width="6" height="6" fill="#fff" stroke="#2563eb"/>`; }
+  return s;
+}
+function profile(t, guides, made) {
+  let s = `<svg class="v" viewBox="0 0 400 230">`;
+  const yOf = (x) => 70 + x * 0.12; // passage gently descending
+  s += `<polyline points="${SURVEY.map(([, x]) => `${x * 0.7},${yOf(x)}`).join(' ')}" fill="none" stroke="#2563eb" stroke-width="2"/>`;
+  seed = 11; for (let i = 0; i < 260; i++) { const x = lerp(225, 355, rnd()); const up = rnd() < .5; const y = yOf(x) + (up ? -(22 + 8 * Math.sin(x / 25)) : 16 + 5 * Math.cos(x / 30)) * (0.92 + rnd() * .16); s += `<circle cx="${(x * 0.7).toFixed(1)}" cy="${y.toFixed(1)}" r="1.2" fill="#0e9f9a" opacity=".8"/>`; }
+  if (guides > 0) s += wallLines((x) => [x * 0.7, yOf(x) - (22 + 8 * Math.sin(x / 25))], (x) => [x * 0.7, yOf(x) + 16 + 5 * Math.cos(x / 30)], guides, made);
+  s += `<text x="8" y="16" font-size="10" fill="#667085">Profile · along A3 → A5</text></svg>`;
+  return s;
+}
+function section(t, guides, made) {
+  let s = `<svg class="v" viewBox="0 0 400 230">`;
+  const cx = 200, cy = 120;
+  const r = (a) => 70 + 18 * Math.sin(a * 3) + 10 * Math.cos(a * 5);
+  seed = 21; for (let i = 0; i < 240; i++) { const a = rnd() * Math.PI * 2; const rr = r(a) * (0.93 + rnd() * .14); s += `<circle cx="${(cx + Math.cos(a) * rr * 1.2).toFixed(1)}" cy="${(cy + Math.sin(a) * rr * .8).toFixed(1)}" r="1.2" fill="#0e9f9a" opacity=".8"/>`; }
+  s += `<circle cx="${cx}" cy="${cy}" r="3" fill="#2563eb"/><text x="${cx + 6}" y="${cy - 6}" font-size="10" fill="#2563eb">A4</text>`;
+  if (guides > 0) { const n = Math.floor(72 * guides); const pts = []; for (let i = 0; i <= n; i++) { const a = i / 72 * Math.PI * 2; pts.push(`${(cx + Math.cos(a) * r(a) * 1.2).toFixed(1)},${(cy + Math.sin(a) * r(a) * .8).toFixed(1)}`); } s += `<polyline points="${pts.join(' ')}" fill="none" ${made ? 'stroke="#1b1f27" stroke-width="2.2"' : 'stroke="#d9480f" stroke-width="1.8" stroke-dasharray="6 3"'}/>`; }
+  s += `<text x="8" y="16" font-size="10" fill="#667085">Cross Section · at A4</text></svg>`;
+  return s;
+}
+function ribbon(ctx, made) {
+  let s = `<div class="ribbon"><span class="rtab">File</span><span class="rtab ${ctx ? '' : 'on'}">Home</span><span class="rtab">Draw</span><span class="rtab">Survey</span><span class="rtab">View</span>${ctx ? '<span class="rtab ctx on">Walls from clip at A4</span>' : ''}</div>`;
+  if (!ctx) return s + `<div class="rbody"><div class="tool"><i></i>Line</div><div class="tool"><i></i>Wall</div><div class="tool"><i></i>Symbol</div><div class="tool"><i></i>Text</div><div class="tool"><i></i>Clips</div></div>`;
+  return s + `<div class="rbody">
+    <div class="grp"><div class="ctl"><span class="tb on">Plan</span><span class="tb on">Profile</span><span class="tb on">Section</span></div><div class="gn">Views</div></div>
+    <div class="grp"><div class="ctl"><span class="fld">Height above station <i>1.0 m</i></span><span class="fld">Slice <i>0.3 m</i></span></div><div class="gn">Cut</div></div>
+    <div class="grp"><div class="ctl"><span class="tb on">Snap to guides</span><span class="tb ${made ? 'on' : 'go'}">Make wall lines</span></div><div class="gn">Use</div></div>
+    <div class="grp"><div class="ctl"><span class="tb">Done</span></div><div class="gn">&nbsp;</div></div></div>`;
+}
+function render(t) {
+  const sc = sceneAt(t), u = t - SCENES[sc][0];
+  const ctx = sc >= 2 && sc <= 3 || (sc === 4 && u < 3);
+  const made = sc >= 3 && !(sc === 3 && u < 2.2);
+  const guides = sc < 2 ? 0 : sc === 2 ? ease((u - 3.5) / 6) : 1;
+  const sweep = sc === 2 ? ease((u - 1) / 6) : -1;
+  let h = ribbon(ctx, made);
+  h += `<div class="panes"><div class="pane big"><div class="ph">Map · 3D</div>${plan3d(t, sweep, guides, made)}<div class="legend"><span style="background:#0e9f9a"></span>clip LiDAR (cards) <span style="background:#0e9f9a;opacity:.3;margin-left:8px"></span>compass only <span style="background:#d9480f;border-radius:0;height:2px;width:14px;margin-left:8px"></span>guide</div></div>
+    <div class="pane"><div class="ph">Profile</div>${profile(t, guides, made)}</div>
+    <div class="pane"><div class="ph">Cross Section</div>${section(t, guides, made)}</div></div>`;
+  let cur = null;
+  if (sc === 1) {
+    if (u > 1.4) h += `<div class="menu" style="left:300px;top:250px"><div class="h">Clip at A4 · 0:24</div><div>Play clip</div><div class="${u > 2.6 ? 'hi' : ''}">Walls from this clip…</div><div class="s"></div><div>Hide this clip's points</div></div>`;
+    cur = [lerp(560, 320, ease(u / 1.3)), lerp(420, 260, ease(u / 1.3)), u > 1.1 && u < 1.4];
+    if (u > 2.4) cur = [345, 300, u > 3.2 && u < 3.6];
+  }
+  if (sc === 3) cur = [lerp(400, 520, ease(u / 1.6)), lerp(300, 66, ease(u / 1.6)), u > 1.8 && u < 2.3];
+  if (sc === 3 && u > 2.4) h += `<div class="toast">Made 2 wall lines on the Map, 2 in Profile and 1 in Cross Section from the clip at A4. Undo in each panel takes them back.</div>`;
+  if (sc === 4) cur = [lerp(520, 640, ease(u / 1.4)), lerp(66, 66, 1), u > 1.6 && u < 2.1];
+  if (cur) h += `<div class="cursor ${cur[2] ? 'click' : ''}" style="left:${cur[0]}px;top:${cur[1]}px"></div>`;
+  return { h, sc };
+}
+const desk = document.getElementById('desk'), narr = document.getElementById('narr'), scrub = document.getElementById('scrub'), time = document.getElementById('time'), chapters = document.getElementById('chapters');
+SCENES.forEach(([a, , n], i) => { const b = document.createElement('button'); b.textContent = `${i + 1}. ${n}`; b.onclick = () => { t = a + .01; draw(); }; chapters.appendChild(b); });
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+let t = 0, playing = false, last = 0;
+function draw() { const { h, sc } = render(t); desk.innerHTML = h; narr.textContent = SCENES[sc][3]; [...chapters.children].forEach((c, i) => c.classList.toggle('on', i === sc)); scrub.value = t; time.textContent = `${fmt(t)} / ${fmt(DUR)}`; }
+function frame(now) { if (!playing) return; t += (now - last) / 1000; last = now; if (t >= DUR) { t = DUR - .001; playing = false; btn.textContent = '▶ Play'; } draw(); if (playing) requestAnimationFrame(frame); }
+const btn = document.getElementById('play');
+btn.onclick = () => { if (playing) { playing = false; btn.textContent = '▶ Play'; return; } if (t >= DUR - .01) t = 0; playing = true; btn.textContent = '❚❚ Pause'; last = performance.now(); requestAnimationFrame(frame); };
+scrub.oninput = () => { t = +scrub.value; draw(); };
+draw();
+</script>
+</body>
+</html>
