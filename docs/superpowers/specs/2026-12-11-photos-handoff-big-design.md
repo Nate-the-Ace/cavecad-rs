@@ -88,12 +88,18 @@ access), with its doors in `cave-wasm`. It is added to the wasm32 build line in 
 
 ### Taking a photo (phone)
 
-- A camera button in the survey and sketch screens. It opens the phone's own camera
+Mockup (approved as shown, 2026-12-11): `docs/prototypes/photos-mockup.html`.
+
+- A **Photo** button in the bottom action strip of the Survey screen (beside Shot, Splay, More), and on the Sketch
+  screen. It opens the phone's own camera
   (`<input type="file" accept="image/*" capture="environment">`); a second choice picks an existing photo.
 - The photo attaches to the session's standing station (`cave_session::rules::standing`). If that station has no
   entity yet, the photo keeps its label (`PhotoStationLabel`).
 - Heading and tilt are read from the device's orientation sensors at the moment the shutter screen opens, when the
   platform allows it (iOS asks for permission once). No sensor, no permission: both stay `None`.
+- The photo is saved as soon as it is taken. Then a sheet **Photo at <station>** shows the picture, an optional
+  caption, the station (changeable) and the heading line ("Facing 216° true (212° magnetic + 4.2°) · tilt +5°").
+  **Retake** replaces the picture on the same photo; **Done** goes back to surveying.
 - One undo step in the panel that took it (`record_edit` with that panel's scope).
 
 ### Adding a photo (desktop)
@@ -102,14 +108,19 @@ Photos panel > Add photos: pick files, attached to the selected station. Drag an
 
 ### Viewing and editing
 
-- A new dockable **Photos** panel (`PANELS` in `lib/workspace.svelte.ts`; on the phone, a tab beside the others).
-  It lists the selected station's photos, or every photo grouped by station when nothing is selected. Tap a photo for
-  a full-size view with caption, station, heading and tilt.
+- A new dockable **Photos** panel (`PANELS` in `lib/workspace.svelte.ts`).
+  It lists the selected station's photos, or every photo grouped by station when nothing is selected. On the phone it
+  is a view in the Notebook tab (Shots, Photos, Cavers), grouped by station ("A4 · 3 photos"). Tap a photo for a
+  full view: swipe between the station's photos ("1 of 3"), with caption, station, heading and tilt, date, and who
+  took it, plus Edit, Move to station and Remove.
+- **Who took it** is the person behind the op that added the photo (the file's people table), shown by name; it is
+  not a stored field.
 - Caption and station are properties in `lib/property-defs.ts`, so several photos can be edited at once and the phone's
   properties panel shows them without extra code. Photo is added to `loadSubjects` and `PROPERTIES` in the same change.
 - The Photos panel has its own Undo and Redo (`Scope` gains `photos`; `<PanelUndo scope="photos" ...>`).
-- **Map markers:** a small camera marker beside each station that has photos; clicking it selects the station and
-  shows the Photos panel. A toggle in the Map menu's survey group hides the markers (markers only, as with stations).
+- **Map markers:** a small camera marker beside each station that has photos, with the count when more than one;
+  clicking it selects the station and shows the Photos panel. The selected photo's direction is drawn as a dashed line
+  from its station when it has a heading (none for a photo without one). A toggle in the Map menu's survey group hides the markers (markers only, as with stations).
 - **Removing a photo** removes the entity (a `remove` op). The file stays in the package until the cave is tidied, so
   undo brings the photo back whole.
 

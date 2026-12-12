@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Station photos mockup</title>
+<style>
+  :root { --bg: #f4f5f7; --panel: #ffffff; --panel-2: #eceef2; --line: #d9dce3; --text: #1b1f27; --text-strong: #0d1017; --muted: #667085; --dim: #98a2b3; --accent: #2563eb; --accent-bg: #e6eefc; --warn: #a15c00; --warn-bg: #fdf1dc; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; margin: 24px 24px 4px; color: var(--text-strong); }
+  .sub { margin: 0 24px 18px; color: var(--muted); max-width: 900px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 26px 24px 10px; }
+  .row { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; padding: 0 24px; }
+  .step { width: 300px; } .step.wide { width: 620px; }
+  .num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--text-strong); color: #fff; font-size: 12px; font-weight: 600; margin-right: 6px; }
+  .cap { font-weight: 600; color: var(--text-strong); margin: 0 0 4px; }
+  .why { color: var(--muted); font-size: 12px; margin: 0 0 10px; min-height: 34px; }
+  .phone { width: 300px; height: 600px; background: var(--panel); border: 1px solid var(--line); border-radius: 28px; box-shadow: 0 6px 22px rgb(0 0 0 / .14); overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .notch { height: 30px; display: flex; justify-content: space-between; align-items: center; padding: 0 20px; font-size: 11px; font-weight: 600; flex: none; }
+  .ptabs { display: flex; gap: 2px; padding: 2px 8px 8px; border-bottom: 1px solid var(--line); flex: none; }
+  .ptabs span { padding: 4px 9px; border-radius: 14px; font-size: 11px; color: var(--muted); }
+  .ptabs span.on { background: var(--accent-bg); color: var(--text-strong); font-weight: 600; }
+  .stand { padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); }
+  .stand b { font-size: 22px; }
+  .reading { padding: 14px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .reading div { background: var(--panel-2); border-radius: 8px; padding: 8px; text-align: center; }
+  .reading small { display: block; color: var(--muted); font-size: 10px; }
+  .reading b { font-size: 16px; }
+  .strip { margin-top: auto; display: flex; gap: 6px; padding: 10px; border-top: 1px solid var(--line); }
+  .strip span { flex: 1; min-height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); font-size: 12px; }
+  .strip span.new { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .cam { position: absolute; inset: 0; background: #111; color: #fff; display: flex; flex-direction: column; }
+  .vf { flex: 1; margin: 40px 0 0; background: repeating-linear-gradient(135deg, #2a2a2a 0 18px, #262626 18px 36px); display: grid; place-items: center; color: #aaa; font-size: 12px; }
+  .shut { height: 110px; display: flex; align-items: center; justify-content: space-around; }
+  .shut i { width: 62px; height: 62px; border-radius: 50%; border: 4px solid #fff; background: #fff; box-shadow: inset 0 0 0 3px #111; }
+  .shut span { font-size: 13px; }
+  .tagline { position: absolute; top: 50px; left: 10px; background: rgb(0 0 0 / .55); padding: 4px 8px; border-radius: 6px; font-size: 12px; }
+  .veil { position: absolute; inset: 0; background: rgb(0 0 0 / .4); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--panel); border-radius: 12px 12px 0 0; padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+  .sheet header { display: flex; justify-content: space-between; align-items: center; }
+  .done { background: var(--accent); color: #fff; border-radius: 6px; padding: 6px 14px; font-weight: 600; font-size: 13px; }
+  .ghost { color: var(--accent); font-size: 13px; }
+  .thumb { height: 120px; border-radius: 8px; background: linear-gradient(160deg, #6b5b4a, #3d342b 60%, #1e1a16); display: grid; place-items: center; color: #d8cbb8; font-size: 11px; }
+  .f { display: flex; gap: 8px; align-items: center; }
+  .lab { flex: 0 0 62px; color: var(--muted); font-size: 12px; }
+  .in { flex: 1; min-height: 36px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); padding: 7px 9px; font-size: 14px; }
+  .in .ph { color: var(--dim); }
+  .meta { font-size: 12px; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 8px; }
+  .grid div { aspect-ratio: 1; border-radius: 6px; background: linear-gradient(160deg, #6b5b4a, #3d342b 60%, #1e1a16); position: relative; }
+  .grid div b { position: absolute; left: 4px; bottom: 3px; font-size: 10px; color: #fff; text-shadow: 0 1px 2px #000; }
+  .grid div.miss { background: repeating-linear-gradient(135deg, #e5e7eb 0 6px, #f3f4f6 6px 12px); }
+  .grid div.miss b { color: var(--muted); text-shadow: none; }
+  .gh { padding: 8px 10px 0; font-size: 11px; color: var(--muted); font-weight: 600; }
+  .desk { width: 620px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 22px rgb(0 0 0 / .12); overflow: hidden; }
+  .dock { display: grid; grid-template-columns: 1fr 230px; height: 360px; }
+  .map { position: relative; background: #fbfbfc; border-right: 1px solid var(--line); }
+  .map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .pt { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; background: var(--panel-2); }
+  .pt span { font-weight: 400; color: var(--muted); }
+  .pbody { padding: 8px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+  .pbody .big { height: 120px; border-radius: 6px; background: linear-gradient(160deg, #6b5b4a, #3d342b 60%, #1e1a16); }
+  .pbody .cap2 { font-size: 12px; }
+  .strip2 { display: flex; gap: 4px; }
+  .strip2 i { width: 46px; height: 46px; border-radius: 5px; background: linear-gradient(160deg, #6b5b4a, #3d342b 60%, #1e1a16); }
+  .strip2 i.on { outline: 2px solid var(--accent); }
+  .btn { padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); font-size: 12px; text-align: center; }
+  .menu { position: absolute; top: 10px; left: 10px; width: 190px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 22px rgb(0 0 0 / .15); padding: 4px; font-size: 12px; }
+  .mh { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 5px 8px 2px; }
+  .mi { padding: 4px 8px; border-radius: 4px; display: flex; gap: 6px; }
+  .mi.new { background: var(--accent-bg); font-weight: 600; }
+  .q { margin: 30px 24px 40px; max-width: 900px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .q h3 { margin: 0 0 8px; font-size: 14px; } .q ol { margin: 0; padding-left: 20px; } .q li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<h1>Station photos</h1>
+<p class="sub">Take a photo in the cave and it attaches to the station you are standing at. A caption and the camera's direction are kept with it. Photos show in a Photos view and as camera marks on the Map. Blue items are new.</p>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="cave" viewBox="0 0 390 360"><path d="M30 300 L90 250 L140 262 L200 190 L250 200 L300 130 L360 145" fill="none" stroke="#1b1f27" stroke-width="2"/><path d="M30 285 C80 225,120 235,140 248 C180 170,230 175,250 185 C280 110,330 112,360 128" fill="none" stroke="#7a8597" stroke-width="1.2"/><path d="M30 315 C80 270,120 278,140 276 C180 210,230 218,250 214 C280 150,330 160,360 162" fill="none" stroke="#7a8597" stroke-width="1.2"/><g fill="#2563eb"><circle cx="30" cy="300" r="3.5"/><circle cx="90" cy="250" r="3.5"/><circle cx="140" cy="262" r="3.5"/><circle cx="200" cy="190" r="5"/><circle cx="250" cy="200" r="3.5"/><circle cx="300" cy="130" r="3.5"/><circle cx="360" cy="145" r="3.5"/></g><g font-size="10" fill="#667085" font-family="system-ui"><text x="22" y="320">A1</text><text x="82" y="240">A2</text><text x="133" y="280">A3</text><text x="190" y="178">A4</text><text x="243" y="218">A5</text><text x="292" y="120">A6</text><text x="352" y="165">A7</text></g>
+  <g transform="translate(206,166)"><rect width="18" height="13" rx="3" fill="#fff" stroke="#2563eb" stroke-width="1.4"/><circle cx="9" cy="7" r="3.2" fill="none" stroke="#2563eb" stroke-width="1.4"/><text x="21" y="10" font-size="9" fill="#2563eb" font-family="system-ui">3</text></g>
+  <g transform="translate(306,106)"><rect width="18" height="13" rx="3" fill="#fff" stroke="#2563eb" stroke-width="1.4"/><circle cx="9" cy="7" r="3.2" fill="none" stroke="#2563eb" stroke-width="1.4"/></g>
+  <g transform="translate(96,226)"><rect width="18" height="13" rx="3" fill="#fff" stroke="#2563eb" stroke-width="1.4"/><circle cx="9" cy="7" r="3.2" fill="none" stroke="#2563eb" stroke-width="1.4"/></g>
+  <path d="M200 190 L232 168" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="3 2"/><path d="M200 190 L226 160 M200 190 L236 176" stroke="#2563eb" stroke-opacity=".35"/></symbol>
+</svg>
+
+<h2>Phone</h2>
+<div class="row">
+  <div class="step">
+    <p class="cap"><span class="num">1</span>Survey screen: camera button</p>
+    <p class="why">Next to the other survey actions, on the Survey and Sketch screens. Standing at A4.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="ptabs"><span class="on">Survey</span><span>Sketch</span><span>Notebook</span><span>Map</span><span>Settings</span></div>
+      <div class="stand"><span class="meta">Standing at</span><b>A4</b><span class="meta">next A5</span></div>
+      <div class="reading"><div><small>Distance</small><b>6.42 m</b></div><div><small>Azimuth</small><b>214.3°</b></div><div><small>Incl.</small><b>−8.1°</b></div></div>
+      <div class="strip"><span>Shot</span><span>Splay</span><span>More</span><span class="new">📷 Photo</span></div>
+    </div>
+  </div>
+  <div class="step">
+    <p class="cap"><span class="num">2</span>The phone's own camera</p>
+    <p class="why">CaveCAD notes the heading and tilt as the camera opens. Library picks an existing photo instead.</p>
+    <div class="phone">
+      <div class="cam">
+        <div class="tagline">At A4 · facing 212° · tilt +5°</div>
+        <div class="vf">viewfinder</div>
+        <div class="shut"><span>Library</span><i></i><span>Cancel</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="step">
+    <p class="cap"><span class="num">3</span>After the shot</p>
+    <p class="why">Saved already; caption is optional. Station can be changed here or later. Done goes straight back to surveying.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="ptabs"><span class="on">Survey</span><span>Sketch</span><span>Notebook</span><span>Map</span><span>Settings</span></div>
+      <div class="veil"></div>
+      <div class="sheet">
+        <header><span class="ghost">Retake</span><b>Photo at A4</b><span class="done">Done</span></header>
+        <div class="thumb">photo</div>
+        <div class="f"><span class="lab">Caption</span><span class="in"><span class="ph">Flowstone on the left wall</span></span></div>
+        <div class="f"><span class="lab">Station</span><span class="in">A4 ▾</span></div>
+        <p class="meta" style="margin:0">Facing 216° true (212° magnetic + 4.2°) · tilt +5°</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row" style="margin-top:22px">
+  <div class="step">
+    <p class="cap"><span class="num">4</span>Notebook &gt; Photos</p>
+    <p class="why">Grouped by station. A photo whose file is missing shows a striped placeholder and its file name.</p>
+    <div class="phone">
+      <div class="notch"><span>9:41</span><span>●●●</span></div>
+      <div class="ptabs"><span>Survey</span><span>Sketch</span><span class="on">Notebook</span><span>Map</span><span>Settings</span></div>
+      <div style="display:flex;gap:4px;padding:6px 10px;border-bottom:1px solid var(--line);font-size:11px"><span style="color:var(--muted);padding:3px 8px">Shots</span><span style="background:var(--accent-bg);border-radius:12px;padding:3px 8px;font-weight:600">Photos</span><span style="color:var(--muted);padding:3px 8px">Cavers</span></div>
+      <div class="gh">A4 · 3 photos</div>
+      <div class="grid"><div><b>Flowstone</b></div><div><b>Looking down</b></div><div></div></div>
+      <div class="gh">A6 · 1 photo</div>
+      <div class="grid"><div class="miss"><b>images/…7Q.jpg missing</b></div></div>
+      <div class="gh">A2 · 1 photo</div>
+      <div class="grid"><div><b>Entrance</b></div></div>
+    </div>
+  </div>
+  <div class="step">
+    <p class="cap"><span class="num">5</span>Full view</p>
+    <p class="why">Swipe between a station's photos. Edit caption or station; Remove can be undone.</p>
+    <div class="phone" style="background:#111;color:#fff">
+      <div class="notch" style="color:#fff"><span>‹ Photos</span><span>1 of 3</span></div>
+      <div style="flex:1;background:linear-gradient(160deg,#6b5b4a,#3d342b 60%,#1e1a16)"></div>
+      <div style="padding:12px;font-size:12px;line-height:1.6"><b style="font-size:14px">Flowstone on the left wall</b><br>A4 · facing 216° · tilt +5°<br><span style="color:#aaa">Dec 13, 2026 · Ana Ruiz</span></div>
+      <div style="display:flex;justify-content:space-around;padding:10px 0 18px;font-size:13px"><span>Edit</span><span>Move to station</span><span style="color:#ff6b5a">Remove</span></div>
+    </div>
+  </div>
+</div>
+
+<h2>Desktop</h2>
+<div class="row">
+  <div class="step wide">
+    <p class="cap"><span class="num">6</span>Map camera marks and the Photos panel</p>
+    <p class="why">A camera mark beside stations with photos (count when more than one); the selected photo's direction is drawn as a dashed line. Click a mark to select the station and show its photos.</p>
+    <div class="desk">
+      <div class="dock">
+        <div class="map"><svg><use href="#cave"/></svg></div>
+        <div>
+          <div class="pt">Photos <span>A4 · 3</span></div>
+          <div class="pbody">
+            <div class="big"></div>
+            <div class="cap2"><b>Flowstone on the left wall</b><br><span class="meta">facing 216° · tilt +5° · Dec 13 · Ana Ruiz</span></div>
+            <div class="strip2"><i class="on"></i><i></i><i></i></div>
+            <div style="display:flex;gap:6px"><span class="btn" style="flex:1">Add photos…</span><span class="btn">↶</span><span class="btn">↷</span></div>
+            <p class="meta" style="margin:0">Drop pictures here to add them to A4.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="step">
+    <p class="cap"><span class="num">7</span>Map menu: hide the marks</p>
+    <p class="why">In the survey group at the top of the Map menu, beside Stations. Hides the marks only.</p>
+    <div class="desk" style="width:300px;height:220px;position:relative">
+      <div class="menu">
+        <div class="mh">Survey</div>
+        <div class="mi">☑ Stations</div>
+        <div class="mi">☑ Station names</div>
+        <div class="mi">☑ Splays</div>
+        <div class="mi new">☑ Photos</div>
+        <div class="mh">Drawing</div>
+        <div class="mi">☑ Walls</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="q">
+  <h3>Workflow questions</h3>
+  <ol>
+    <li>Camera button: in the bottom action strip (shown), or a floating button over the screen?</li>
+    <li>After the shot: show the caption sheet every time (shown), or save silently and caption later?</li>
+    <li>Several photos at one station in a row: stay in the camera until Done, or back to surveying after each?</li>
+    <li>Show who took a photo (name from the cave's cavers)?</li>
+  </ol>
+</div>
+</body>
+</html>
