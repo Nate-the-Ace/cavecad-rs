@@ -37,7 +37,7 @@
     {
       "id": 4,
       "subject": "Task 5: Voice-note doors in cave-wasm",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         2
       ],

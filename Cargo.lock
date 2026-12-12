@@ -562,6 +562,7 @@ dependencies = [
  "cave-style",
  "cave-symbols",
  "cave-th2",
+ "cave-voice",
  "js-sys",
  "serde",
  "serde_json",
