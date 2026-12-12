@@ -158,18 +158,39 @@ fn clean(text: &str) -> String {
 }
 
 /// The names in a written team, split on commas, semicolons and the word "and" (any case, standing alone), each once.
+/// A role written after a name in brackets ("Ana Ruiz (book)", as Compass files carry it) is not part of the name.
 pub fn split_team(text: &str) -> Vec<String> {
+    split_team_roles(text).into_iter().map(|(n, _)| n).collect()
+}
+
+/// The names in a written team with the role written after each in brackets ("Ana Ruiz (book), Ben Ott" gives
+/// `("Ana Ruiz", "book")` and `("Ben Ott", "")`), split as [`split_team`] splits them, each name once.
+pub fn split_team_roles(text: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut seen = BTreeSet::new();
     for part in text.split([',', ';']) {
         for piece in split_and(part) {
-            let name = clean(&piece);
+            let (name, role) = strip_role(&piece);
             if !name.is_empty() && seen.insert(name_key(&name)) {
-                out.push(name);
+                out.push((name, role));
             }
         }
     }
     out
+}
+
+/// A written name and the role in brackets at its end, if any: "Ana Ruiz (book)" is Ana Ruiz, book.
+fn strip_role(piece: &str) -> (String, String) {
+    let p = piece.trim();
+    if let Some(body) = p.strip_suffix(')')
+        && let Some(open) = body.rfind('(')
+    {
+        let name = clean(&body[..open]);
+        if !name.is_empty() {
+            return (name, clean(&body[open + 1..]));
+        }
+    }
+    (clean(p), String::new())
 }
 
 /// `part` split on the word "and": "Ana and Ben" is two names, "Andy Sandal" one.
@@ -410,20 +431,22 @@ pub fn members(doc: &Document, trip: Id) -> Vec<Member> {
 /// The names in the trip's written team (`TripTeam`) that no member stands for yet, each with the caver it would be
 /// ([`caver_for_name`]), in written order, each caver once. A name matches a member by name key or by caver (a written
 /// name a caver was since renamed from still names that caver).
-fn written_only(doc: &Document, trip: Id, live: &[Member]) -> Vec<(String, Id)> {
+fn written_only(doc: &Document, trip: Id, live: &[Member]) -> Vec<(String, Id, String)> {
     let Ok(t) = trip_of(doc, trip) else {
         return Vec::new();
     };
     let keys: BTreeSet<String> = live.iter().map(|m| name_key(&m.name)).collect();
     let mut cavers: BTreeSet<Id> = live.iter().map(|m| m.caver).collect();
-    split_team(&t.text(Field::TripTeam))
+    split_team_roles(&t.text(Field::TripTeam))
         .into_iter()
-        .filter_map(|name| {
+        .filter_map(|(name, role)| {
             if keys.contains(&name_key(&name)) {
                 return None;
             }
             let caver = caver_for_name(doc, &name)?;
-            cavers.insert(caver).then_some((name, caver))
+            cavers
+                .insert(caver)
+                .then(|| (name, caver, canonical_role(&role)))
         })
         .collect()
 }
@@ -445,13 +468,13 @@ pub fn team(doc: &Document, trip: Id) -> Vec<Member> {
         let k = name_key(n);
         if let Some(i) = live.iter().position(|m| name_key(&m.name) == k) {
             out.push(live.remove(i));
-        } else if let Some(i) = extra.iter().position(|(w, _)| name_key(w) == k) {
-            let (name, caver) = extra.remove(i);
+        } else if let Some(i) = extra.iter().position(|(w, _, _)| name_key(w) == k) {
+            let (name, caver, role) = extra.remove(i);
             out.push(Member {
                 id: member_id(trip, caver),
                 caver,
                 name,
-                role: String::new(),
+                role,
                 written: true,
             });
         } else if let Some(caver) = caver_for_name(doc, n)
@@ -464,21 +487,15 @@ pub fn team(doc: &Document, trip: Id) -> Vec<Member> {
     out
 }
 
-/// What a survey file's team line says for the trip: the written team while it names exactly the members (so an
-/// imported file goes out as it came in), else the members' names as they are called now, joined with ", ".
+/// What a survey file's team line says for the trip: whenever the trip has members, its team's names as they are
+/// called now ([`team`], written names no member has yet included), joined with ", " so every writer can split them;
+/// the written team as it is for a trip with no members.
 pub fn team_text(doc: &Document, trip: Id) -> String {
     let Ok(t) = trip_of(doc, trip) else {
         return String::new();
     };
-    let written = t.text(Field::TripTeam);
-    let live = members(doc, trip);
-    if live.is_empty() {
-        return written;
-    }
-    let typed: BTreeSet<String> = split_team(&written).iter().map(|n| name_key(n)).collect();
-    let have: BTreeSet<String> = live.iter().map(|m| name_key(&m.name)).collect();
-    if typed == have {
-        return written;
+    if members(doc, trip).is_empty() {
+        return t.text(Field::TripTeam);
     }
     team(doc, trip)
         .into_iter()
@@ -503,7 +520,7 @@ fn team_text_actions(doc: &Document, trip: Id, names: &[String]) -> Vec<Action> 
 fn import_except(doc: &Document, trip: Id, except: Option<Id>) -> Vec<Action> {
     let live = members(doc, trip);
     let mut actions = Vec::new();
-    for (name, _) in written_only(doc, trip, &live) {
+    for (name, _, role) in written_only(doc, trip, &live) {
         let Ok((caver, made)) = ensure_caver(doc, &name) else {
             continue;
         };
@@ -512,6 +529,13 @@ fn import_except(doc: &Document, trip: Id, except: Option<Id>) -> Vec<Action> {
         }
         actions.extend(made);
         actions.extend(member_actions(trip, caver));
+        if !role.is_empty() {
+            actions.push(Action::Set {
+                id: member_id(trip, caver),
+                field: Field::MemberRole,
+                value: Value::Text(role),
+            });
+        }
     }
     actions
 }
@@ -1254,6 +1278,44 @@ mod tests {
     }
 
     #[test]
+    fn a_role_written_in_brackets_is_the_members_role() {
+        assert_eq!(
+            split_team_roles("Ana Ruiz (book), Ben Ott and Cy (photo)"),
+            [
+                ("Ana Ruiz".to_string(), "book".to_string()),
+                ("Ben Ott".to_string(), String::new()),
+                ("Cy".to_string(), "photo".to_string())
+            ]
+        );
+        assert_eq!(
+            split_team("(book)"),
+            ["(book)"],
+            "a bracket alone is a name"
+        );
+        let (mut d, t) = cave();
+        set(
+            &mut d,
+            t,
+            Field::TripTeam,
+            Value::Text("Ana Ruiz (book), Cy Dee (photo)".into()),
+        );
+        assert_eq!(team(&d, t)[0].role, "book", "the written chip shows it");
+        run(&mut d, |d| Ok(import_team(d, t)));
+        let shown = team(&d, t);
+        assert_eq!(
+            shown
+                .iter()
+                .map(|m| (m.name.as_str(), m.role.as_str(), m.written))
+                .collect::<Vec<_>>(),
+            [("Ana Ruiz", "book", false), ("Cy Dee", PHOTOGRAPHER, false)]
+        );
+        assert!(
+            import_team(&d, t).is_empty(),
+            "no written leftover for a bracketed name"
+        );
+    }
+
+    #[test]
     fn a_name_key_ignores_case_and_spaces() {
         assert_eq!(name_key(" Ana  Ruiz "), "anaruiz");
         assert_eq!(caver_id("Ana Ruiz"), caver_id("ana ruiz"));
@@ -1299,8 +1361,8 @@ mod tests {
         );
         assert_eq!(
             team_text(&d, t),
-            "Ana Ruiz and Ben Ott",
-            "the written team is kept while it names the members"
+            "Ana Ruiz, Ben Ott",
+            "a trip with members goes out as its members' names, split for every writer"
         );
     }
 
