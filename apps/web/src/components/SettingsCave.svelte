@@ -1,9 +1,10 @@
 <script lang="ts">
   // Settings > Cave (phone): the open cave's name (with the unsaved dot), Surface Data (the same dialog the desktop
-  // ribbon opens: App mounts it, this only raises it), and the exports: the drawing as DXF and the station checklist
-  // as CSV (lib/phone-export.ts: the share sheet where there is one, otherwise a download).
+  // ribbon opens: App mounts it, this only raises it), syncing with the desktop or another phone through one file
+  // (lib/handoff-flow.ts: the share sheet to send it, the file picker to bring one in), and the exports: the drawing as
+  // DXF and the station checklist as CSV (lib/phone-export.ts: the share sheet where there is one, otherwise a download).
   import { untrack } from 'svelte';
-  import { Download, Mountain, Table } from '@lucide/svelte';
+  import { Download, FolderInput, Mountain, Send, Table } from '@lucide/svelte';
   import { shelf } from '../lib/shelf.svelte';
   import { onServer } from '../lib/cave-pages.svelte';
   import { idbPages } from '../lib/local-pages-idb';
@@ -11,6 +12,8 @@
   import { cave, unsaved } from '../lib/cave.svelte';
   import { surface } from '../lib/surface.svelte';
   import { exportCaveDxf, exportStationsCsv } from '../lib/phone-export';
+  import { syncFromFile, syncToFile } from '../lib/handoff-flow';
+  import { lastSync } from '../lib/sync-result.svelte';
   import './settings.css';
 
   let message = $state('');
@@ -26,6 +29,7 @@
       busy = false;
     }
   }
+  const syncIn = async () => (await syncFromFile())?.message ?? null;
   const dirty = $derived(cave.hasCave && unsaved());
   // the cave's space in this browser (a cave kept here: every free user's, a member's cave with no room)
   let space = $state<CaveSpace | null>(null);
@@ -50,9 +54,12 @@
     {#if dirty}<i class="dot" title="Unsaved changes"></i>{/if}
   </div>
   <button class="big" onclick={() => (surface.dialog = true)} disabled={!cave.hasCave}><Mountain size={18} /> Surface Data</button>
+  <button class="big" onclick={() => run(syncToFile)} disabled={!cave.hasCave || busy}><Send size={18} /> Sync to another device</button>
+  <button class="big" onclick={() => run(syncIn)} disabled={busy}><FolderInput size={18} /> Sync from another device</button>
   <button class="big" onclick={() => run(exportCaveDxf)} disabled={!cave.hasCave || busy}><Download size={18} /> Export cave (DXF)</button>
   <button class="big" onclick={() => run(exportStationsCsv)} disabled={!cave.hasCave || busy}><Table size={18} /> Export stations (CSV)</button>
   {#if message}<p class="line" role="status">{message}</p>{/if}
+  {#if message && lastSync.shown && lastSync.message === message && lastSync.details.length}<button class="big" onclick={() => (lastSync.open = true)}>Details</button>{/if}
   {#if space}
     <div class="space" aria-label="Space used by this cave on this device">
       <p class="line">Kept with this cave on this device</p>

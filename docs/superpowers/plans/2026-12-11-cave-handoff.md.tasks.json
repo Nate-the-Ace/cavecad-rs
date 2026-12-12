@@ -63,7 +63,7 @@
   {
    "id": 7,
    "subject": "Task 8: Sync buttons, Details sheet, window drop",
-   "status": "pending",
+   "status": "completed",
    "blockedBy": [
     6
    ],

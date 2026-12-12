@@ -50,6 +50,8 @@
   import { startPhotos } from './lib/photos.svelte';
   import { startVoice } from './lib/voice.svelte';
   import { closeOpenCave } from './lib/caves';
+  import { listenForDroppedSyncFiles } from './lib/handoff-flow'; // also plugs sync into Open
+  import SyncDetails from './components/SyncDetails.svelte';
   import AccountGate from './components/account/AccountGate.svelte';
   import RequestInvite from './components/account/RequestInvite.svelte';
   import PolicyGate from './components/PolicyGate.svelte';
@@ -239,6 +241,7 @@
     }); // in the desktop app, a link that opened it
     void checkRemembered(); // the folder of scans read last time is offered again
     const stopLocalScans = startLocalScans(); // a local cave's pages kept in this browser come back with it
+    const stopDrops = listenForDroppedSyncFiles((r) => engine.log(r.ok ? 'info' : 'error', 'file', r.message)); // a sync file dropped on the window is synced in
     const stopPhotos = startPhotos(); // the open cave's photos and their pictures
     const stopVoice = startVoice(); // the open cave's voice notes, their recordings and the on-device transcript
     const unguard = guardUnload();
@@ -267,6 +270,7 @@
     return () => {
       stopRooms();
       stopLocalScans();
+      stopDrops();
       stopPhotos();
       stopVoice();
       stopHwKeys();
@@ -395,6 +399,7 @@
   <ContextMenu />
   <SelectionCycle />
   <TextEditor />
+  <SyncDetails />
   {#if info?.error}
     <div class="banner">Rust build failed. The page is showing the last good build.<pre>{info.error}</pre></div>
   {/if}
