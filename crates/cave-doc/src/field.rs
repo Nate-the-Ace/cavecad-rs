@@ -37,6 +37,10 @@ pub enum Kind {
     /// A drawing-wide setting (the drawing's scale, ...), one entity per named setting. Its id comes from its name, so two
     /// people changing the same setting write to the same entity and agree.
     Setting,
+    /// A station photo: a picture in the package's `images/` folder, tied to a station (by id, or by a typed label while
+    /// the station does not exist yet). Like a scan page it is an entry that references a file: the picture is never in
+    /// the cave file.
+    Photo,
 }
 
 /// The type of value a field holds.
@@ -331,6 +335,32 @@ pub enum Field {
     TextHeight,
     /// Rotation in degrees counter-clockwise.
     TextRotation,
+    /// Where the photo's picture is in the package, relative to it: `images/<photo id>.<ext>` (the extension of the file
+    /// taken).
+    PhotoPath,
+    /// The station the photo is tied to, by id. Empty while it waits for a station that does not exist yet.
+    PhotoStation,
+    /// The station label typed when the photo was taken before its station existed: the photo is matched by this label
+    /// (case and spaces ignored, first in survey order) until it is moved, which clears it.
+    PhotoStationLabel,
+    /// The caption (optional).
+    PhotoCaption,
+    /// Where the camera pointed, degrees magnetic, as the phone measured it; `None` when not measured. Shown with the
+    /// trip's declination added.
+    PhotoHeading,
+    /// Degrees above (+) or below (-) level the camera pointed; `None` when not measured.
+    PhotoTilt,
+    /// When it was taken (ISO 8601, from the phone or the file). Display only: never orders anything.
+    PhotoTakenAt,
+    /// SHA-256 (lowercase hex) of the picture when it was added: what tells the right file from a changed one.
+    PhotoSha,
+    /// The picture's size in bytes when it was added.
+    PhotoSize,
+    /// The trip the photo was taken on (the survey session's trip on the phone; on the desktop the trip that reached its
+    /// station). What the trip's team says about the photo (who took it) hangs on this.
+    PhotoTrip,
+    /// A clip's length in seconds: set, the photo is a video clip (its picture is `.mp4` or `.mov`); `None` for a still.
+    PhotoSeconds,
 }
 
 impl Field {
@@ -431,6 +461,11 @@ impl Field {
             TextAt => (K::Text, V::Point),
             TextHeight => (K::Text, V::Number),
             TextRotation => (K::Text, V::Number),
+            PhotoPath | PhotoStationLabel | PhotoCaption | PhotoTakenAt | PhotoSha => {
+                (K::Photo, V::Text)
+            }
+            PhotoStation | PhotoTrip => (K::Photo, V::Ref),
+            PhotoHeading | PhotoTilt | PhotoSize | PhotoSeconds => (K::Photo, V::Number),
         }
     }
 

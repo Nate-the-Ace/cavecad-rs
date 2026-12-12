@@ -101,3 +101,14 @@ LidarCapturedAt LidarShot Number
 LidarDevice LidarShot Text
 LidarPose LidarShot Map
 FeatureStraight Feature Text
+PhotoPath Photo Text
+PhotoStation Photo Ref
+PhotoStationLabel Photo Text
+PhotoCaption Photo Text
+PhotoHeading Photo Number
+PhotoTilt Photo Number
+PhotoTakenAt Photo Text
+PhotoSha Photo Text
+PhotoSize Photo Number
+PhotoTrip Photo Ref
+PhotoSeconds Photo Number

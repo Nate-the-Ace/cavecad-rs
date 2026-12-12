@@ -92,3 +92,87 @@ fn replaying_everything_twice_changes_nothing() {
     }
     assert_eq!(d, once);
 }
+
+/// Three editors edit photos on their own copies: create, remove, caption, move to a station, set the trip, clear the
+/// waiting label, set the heading. (Any id stands in for a trip: the document does not check what a Ref points at.)
+fn random_photo_ops(seed: u64) -> Vec<Op> {
+    let mut rng = Rng(seed);
+    let mut ids = SeqIds::new(11);
+    let photos: Vec<Id> = (0..4).map(|_| ids.next_id()).collect();
+    let stations: Vec<Id> = (0..3).map(|_| ids.next_id()).collect();
+    let mut all = Vec::new();
+    for actor in 1..=3 {
+        let mut d = Document::new(ActorId(actor));
+        for _ in 0..25 {
+            let id = photos[rng.below(photos.len())];
+            let action = match rng.below(8) {
+                0 => Action::Create {
+                    id,
+                    kind: Kind::Photo,
+                },
+                1 => Action::Remove {
+                    id,
+                    kind: Kind::Photo,
+                },
+                2 => Action::Set {
+                    id,
+                    field: Field::PhotoCaption,
+                    value: Value::Text(format!("c{}", rng.below(5))),
+                },
+                3 => Action::Set {
+                    id,
+                    field: Field::PhotoStation,
+                    value: Value::Ref(Some(stations[rng.below(stations.len())])),
+                },
+                4 => Action::Set {
+                    id,
+                    field: Field::PhotoTrip,
+                    value: Value::Ref(Some(stations[rng.below(stations.len())])),
+                },
+                5 => Action::Set {
+                    id,
+                    field: Field::PhotoStationLabel,
+                    value: Value::Text(String::new()),
+                },
+                6 => Action::Set {
+                    id,
+                    field: Field::PhotoSeconds,
+                    value: Value::Number(Some((1 + rng.below(30)) as f64)),
+                },
+                _ => Action::Set {
+                    id,
+                    field: Field::PhotoHeading,
+                    value: Value::Number(Some(rng.below(360) as f64)),
+                },
+            };
+            all.extend(d.edit(vec![action]).unwrap().ops);
+        }
+    }
+    all
+}
+
+#[test]
+fn photo_edits_in_any_order_give_the_same_document() {
+    for seed in 1..=40u64 {
+        let ops = random_photo_ops(seed);
+        let mut rng = Rng(seed * 104_729);
+        let mut reference = Document::new(ActorId(99));
+        for op in &ops {
+            reference.apply(op).unwrap();
+        }
+        for _ in 0..10 {
+            let mut d = Document::new(ActorId(98));
+            for op in shuffled(&ops, &mut rng) {
+                d.apply(&op).unwrap();
+            }
+            assert_eq!(d, reference, "seed {seed}");
+        }
+    }
+    assert_eq!(Field::PhotoStation.kind(), Kind::Photo);
+    assert_eq!(Field::PhotoStation.value_type(), cave_doc::ValueType::Ref);
+    assert_eq!(Field::PhotoTrip.value_type(), cave_doc::ValueType::Ref);
+    assert_eq!(
+        Field::PhotoSeconds.value_type(),
+        cave_doc::ValueType::Number
+    );
+}
