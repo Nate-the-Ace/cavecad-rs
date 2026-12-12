@@ -41,6 +41,10 @@ pub enum Kind {
     /// the station does not exist yet). Like a scan page it is an entry that references a file: the picture is never in
     /// the cave file.
     Photo,
+    /// A voice note: a recording in the package's `audio/` folder, tied to a station (by id, or by a typed label while
+    /// the station does not exist yet). Like a photo it is an entry that references a file: the sound is never in the
+    /// cave file.
+    VoiceNote,
 }
 
 /// The type of value a field holds.
@@ -361,6 +365,29 @@ pub enum Field {
     PhotoTrip,
     /// A clip's length in seconds: set, the photo is a video clip (its picture is `.mp4` or `.mov`); `None` for a still.
     PhotoSeconds,
+    /// Where the voice note's recording is in the package: `audio/<note id>.<ext>` (the recording's own type: `m4a` on
+    /// an iPhone, `webm` on Android, the file's type when added on the desktop).
+    NotePath,
+    /// The station the voice note is tied to, by id. Empty while it waits for a station that does not exist yet.
+    NoteStation,
+    /// The station label typed when the note was recorded before its station existed: matched by this label (case and
+    /// spaces ignored, first in survey order) until the note is moved, which clears it.
+    NoteStationLabel,
+    /// The trip the note was recorded on (the survey session's trip on the phone; on the desktop the trip that reached
+    /// its station). Who recorded it hangs on this.
+    NoteTrip,
+    /// The note's title (optional).
+    NoteTitle,
+    /// What was said, as text: the transcript the phone made on the device itself, where it can; editable. Empty when none.
+    NoteText,
+    /// How long the recording is, in seconds; `None` when not known.
+    NoteSeconds,
+    /// When it was recorded (ISO 8601). Display only: never orders anything.
+    NoteRecordedAt,
+    /// SHA-256 (lowercase hex) of the recording when it was added: what tells the right file from a changed one.
+    NoteSha,
+    /// The recording's size in bytes when it was added.
+    NoteSize,
 }
 
 impl Field {
@@ -466,6 +493,11 @@ impl Field {
             }
             PhotoStation | PhotoTrip => (K::Photo, V::Ref),
             PhotoHeading | PhotoTilt | PhotoSize | PhotoSeconds => (K::Photo, V::Number),
+            NotePath | NoteStationLabel | NoteTitle | NoteText | NoteRecordedAt | NoteSha => {
+                (K::VoiceNote, V::Text)
+            }
+            NoteStation | NoteTrip => (K::VoiceNote, V::Ref),
+            NoteSeconds | NoteSize => (K::VoiceNote, V::Number),
         }
     }
 

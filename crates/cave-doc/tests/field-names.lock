@@ -112,3 +112,13 @@ PhotoSha Photo Text
 PhotoSize Photo Number
 PhotoTrip Photo Ref
 PhotoSeconds Photo Number
+NotePath VoiceNote Text
+NoteStation VoiceNote Ref
+NoteStationLabel VoiceNote Text
+NoteTrip VoiceNote Ref
+NoteTitle VoiceNote Text
+NoteText VoiceNote Text
+NoteSeconds VoiceNote Number
+NoteRecordedAt VoiceNote Text
+NoteSha VoiceNote Text
+NoteSize VoiceNote Number
