@@ -28,7 +28,7 @@
     {
       "id": 3,
       "subject": "Task 4: Voice notes survive the v2 cave file",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         2
       ],

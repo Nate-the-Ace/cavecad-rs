@@ -439,6 +439,7 @@ dependencies = [
  "cave-photo",
  "cave-scene",
  "cave-store",
+ "cave-voice",
  "pollster",
  "proptest",
  "rusqlite",
