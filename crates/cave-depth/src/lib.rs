@@ -170,6 +170,22 @@ pub struct DepthFile {
     frames: Vec<Frame>,
     /// Decoded frames, least recently asked for first.
     decoded: RefCell<VecDeque<(usize, Vec<u16>)>>,
+    /// The points each frame keeps for a cloud, by how it was thinned, least recently used first.
+    kept: RefCell<VecDeque<Kept>>,
+}
+
+/// How many ways of thinning (stride, share kept, seed) a [`DepthFile`] keeps each frame's points for: the 3D view asks
+/// for one share far off and all of them close up.
+pub const THINNINGS_KEPT: usize = 2;
+
+/// The depth pixels a cloud keeps from each frame for one way of thinning: (pixel index, millimetres), filled in as
+/// frames are first asked for. A few bytes a point (about 0.6 MB for a 30 s clip at 15 %), device memory only.
+#[derive(Clone, Debug)]
+struct Kept {
+    stride: usize,
+    keep: u64,
+    seed: u64,
+    frames: Vec<Option<Vec<(u32, u16)>>>,
 }
 
 #[derive(Clone, Debug)]
@@ -260,6 +276,7 @@ pub fn read(bytes: &[u8], clip_sha: Option<&str>) -> Result<DepthFile, DepthErro
         header,
         frames,
         decoded: RefCell::default(),
+        kept: RefCell::default(),
     })
 }
 
@@ -484,7 +501,8 @@ impl DepthFile {
     /// posed frame up to `upto` seconds, every `stride`-th depth pixel each way, thinned to about `keep` of them
     /// ([`thin_keep`], seeded by `seed`: the same clip always keeps the same points). A pixel (u, v) at depth z is
     /// (u − cx)/fx·z right, (v − cy)/fy·z down, z ahead in the camera; ARKit and ARCore cameras have y up and look down
-    /// −z, so that is (x, −y, −z) before the pose.
+    /// −z, so that is (x, −y, −z) before the pose. Each frame's kept pixels are worked out once per way of thinning
+    /// (the last [`THINNINGS_KEPT`] are kept), so a cloud asked for again as a clip plays costs only its arithmetic.
     pub fn cloud(
         &self,
         upto: f64,
@@ -493,34 +511,79 @@ impl DepthFile {
         keep: f64,
         seed: u64,
     ) -> Result<Vec<([f64; 3], f64)>, DepthError> {
-        let (w, h) = (self.header.width as usize, self.header.height as usize);
+        let w = self.header.width as usize;
         let l = self.header.lens;
+        let mut sets = self.kept.borrow_mut();
+        let k = match sets
+            .iter()
+            .position(|s| s.stride == stride && s.keep == keep.to_bits() && s.seed == seed)
+        {
+            Some(k) => k,
+            None => {
+                while sets.len() >= THINNINGS_KEPT {
+                    sets.pop_front();
+                }
+                sets.push_back(Kept {
+                    stride,
+                    keep: keep.to_bits(),
+                    seed,
+                    frames: vec![None; self.frames.len()],
+                });
+                sets.len() - 1
+            }
+        };
+        if let Some(set) = sets.remove(k) {
+            sets.push_back(set);
+        }
+        let Some(set) = sets.back_mut() else {
+            return Ok(Vec::new());
+        };
         let mut out = Vec::new();
         for i in (0..self.frames.len()).step_by(every.max(1)) {
             let Some(p) = self.frames[i].pose.filter(|_| self.frames[i].t <= upto) else {
                 continue;
             };
-            let mm = self.inflate(i)?; // not kept: a cloud reads every frame once and would push out the frames on screen
-            for v in (0..h).step_by(stride.max(1)) {
-                for u in (0..w).step_by(stride.max(1)) {
-                    let d = mm[v * w + u];
-                    if d == 0 || !thin_keep(((i as u64) << 32) | (v * w + u) as u64, seed, keep) {
-                        continue;
-                    }
-                    let z = d as f64 / 1000.0;
-                    let c = [
-                        (u as f64 - l.cx) / l.fx * z,
-                        -((v as f64 - l.cy) / l.fy * z),
-                        -z,
-                    ];
-                    out.push((
-                        [
-                            p[0] * c[0] + p[1] * c[1] + p[2] * c[2] + p[3],
-                            p[4] * c[0] + p[5] * c[1] + p[6] * c[2] + p[7],
-                            p[8] * c[0] + p[9] * c[1] + p[10] * c[2] + p[11],
-                        ],
-                        (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt(),
-                    ));
+            if set.frames[i].is_none() {
+                set.frames[i] = Some(self.kept_pixels(i, stride, keep, seed)?);
+            }
+            for &(px, d) in set.frames[i].as_deref().unwrap_or_default() {
+                let (u, v) = (px as usize % w, px as usize / w);
+                let z = d as f64 / 1000.0;
+                let c = [
+                    (u as f64 - l.cx) / l.fx * z,
+                    -((v as f64 - l.cy) / l.fy * z),
+                    -z,
+                ];
+                out.push((
+                    [
+                        p[0] * c[0] + p[1] * c[1] + p[2] * c[2] + p[3],
+                        p[4] * c[0] + p[5] * c[1] + p[6] * c[2] + p[7],
+                        p[8] * c[0] + p[9] * c[1] + p[10] * c[2] + p[11],
+                    ],
+                    (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt(),
+                ));
+            }
+        }
+        Ok(out)
+    }
+
+    /// The depth pixels of frame `i` a cloud keeps: every `stride`-th each way, with a reading, surviving thinning;
+    /// (pixel index, millimetres) row by row.
+    fn kept_pixels(
+        &self,
+        i: usize,
+        stride: usize,
+        keep: f64,
+        seed: u64,
+    ) -> Result<Vec<(u32, u16)>, DepthError> {
+        let (w, h) = (self.header.width as usize, self.header.height as usize);
+        let mm = self.inflate(i)?; // not kept: a cloud reads every frame once and would push out the frames on screen
+        let mut out = Vec::new();
+        for v in (0..h).step_by(stride.max(1)) {
+            for u in (0..w).step_by(stride.max(1)) {
+                let d = mm[v * w + u];
+                if d != 0 && thin_keep(((i as u64) << 32) | (v * w + u) as u64, seed, keep) {
+                    out.push(((v * w + u) as u32, d));
                 }
             }
         }
@@ -910,6 +973,112 @@ mod tests {
         );
     }
 
+    /// The cloud as it was worked out before each frame's points were kept: every frame decoded on every call.
+    fn cloud_uncached(
+        f: &DepthFile,
+        upto: f64,
+        every: usize,
+        stride: usize,
+        keep: f64,
+        seed: u64,
+    ) -> Vec<([f64; 3], f64)> {
+        let (w, h) = (f.header.width as usize, f.header.height as usize);
+        let l = f.header.lens;
+        let mut out = Vec::new();
+        for i in (0..f.len()).step_by(every.max(1)) {
+            let Some(p) = f.pose(i).filter(|_| f.time_of(i) <= upto) else {
+                continue;
+            };
+            let mm = f.inflate(i).unwrap();
+            for v in (0..h).step_by(stride.max(1)) {
+                for u in (0..w).step_by(stride.max(1)) {
+                    let d = mm[v * w + u];
+                    if d == 0 || !thin_keep(((i as u64) << 32) | (v * w + u) as u64, seed, keep) {
+                        continue;
+                    }
+                    let z = d as f64 / 1000.0;
+                    let c = [
+                        (u as f64 - l.cx) / l.fx * z,
+                        -((v as f64 - l.cy) / l.fy * z),
+                        -z,
+                    ];
+                    out.push((
+                        [
+                            p[0] * c[0] + p[1] * c[1] + p[2] * c[2] + p[3],
+                            p[4] * c[0] + p[5] * c[1] + p[6] * c[2] + p[7],
+                            p[8] * c[0] + p[9] * c[1] + p[10] * c[2] + p[11],
+                        ],
+                        (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt(),
+                    ));
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn a_cloud_from_kept_points_is_the_cloud_worked_out_afresh() {
+        let h = Header {
+            posed: true,
+            ..header(Source::Lidar)
+        };
+        // a turning camera over an uneven wall with holes, 3 frames a second for 4 s
+        let frames: Vec<(f64, [f32; 12], Vec<u16>)> = (0..12u32)
+            .map(|i| {
+                let (s, c) = (i as f32 * 0.1).sin_cos();
+                let pose = [
+                    c,
+                    0.0,
+                    s,
+                    0.5,
+                    0.0,
+                    1.0,
+                    0.0,
+                    1.2,
+                    -s,
+                    0.0,
+                    c,
+                    i as f32 * 0.05,
+                ];
+                let mm = (0..256u32 * 192)
+                    .map(|k| {
+                        if (k * 7 + i) % 53 == 0 {
+                            0
+                        } else {
+                            (1500 + (k % 256) * 3 + (k / 256) * 2 + i * 11) as u16
+                        }
+                    })
+                    .collect();
+                (i as f64 / 3.0, pose, mm)
+            })
+            .collect();
+        let f = read(&write_posed(&h, &frames), None).unwrap();
+        // as a clip plays: growing `upto`, the same thinning, then the 3D view zooming in and out
+        let mut asks = Vec::new();
+        for k in 0..=17 {
+            asks.push((k as f64 * 0.25, 2, 4, 0.15, 9));
+        }
+        asks.extend([
+            (f64::INFINITY, 2, 4, 0.15, 9),
+            (f64::INFINITY, 2, 4, 1.0, 9),
+            (f64::INFINITY, 1, 4, 1.0, 9),
+            (2.0, 3, 8, 0.5, 9),
+            (f64::INFINITY, 2, 4, 0.15, 9),
+            (f64::INFINITY, 2, 4, 0.15, 10),
+            (1.0, 1, 1, 1.0, 9),
+            (f64::INFINITY, 2, 4, 0.15, 9),
+        ]);
+        for (upto, every, stride, keep, seed) in asks {
+            assert_eq!(
+                f.cloud(upto, every, stride, keep, seed).unwrap(),
+                cloud_uncached(&f, upto, every, stride, keep, seed),
+                "upto {upto}, every {every}, stride {stride}, keep {keep}, seed {seed}"
+            );
+            assert!(f.kept.borrow().len() <= THINNINGS_KEPT, "bounded");
+        }
+        assert!(!f.cloud(f64::INFINITY, 2, 4, 0.15, 9).unwrap().is_empty());
+    }
+
     #[test]
     fn a_damaged_frame_is_refused_every_time_and_never_kept() {
         let mut b = write(&header(Source::Lidar), &[(0.0, wall(2000))]);
@@ -920,6 +1089,17 @@ mod tests {
         assert_eq!(f.frame(0), Err(DepthError::BadFrame));
         assert_eq!(f.frame(0), Err(DepthError::BadFrame));
         assert!(f.decoded.borrow().is_empty());
+        let posed = Header {
+            posed: true,
+            ..header(Source::Lidar)
+        };
+        let mut b = write_posed(&posed, &[(0.0, [0.0; 12], wall(2000))]);
+        let n = b.len();
+        b[n - 20] ^= 0xff;
+        b[n - 10] ^= 0xff;
+        let f = read(&b, None).unwrap();
+        assert_eq!(f.cloud(9.0, 1, 4, 1.0, 1), Err(DepthError::BadFrame));
+        assert_eq!(f.cloud(9.0, 1, 4, 1.0, 1), Err(DepthError::BadFrame));
     }
 
     #[test]
