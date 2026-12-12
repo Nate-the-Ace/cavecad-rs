@@ -557,6 +557,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-capture-link",
+ "tauri-plugin-clip-camera",
  "tauri-plugin-deep-link",
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
@@ -4211,6 +4212,16 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-capture-link"
+version = "0.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
+name = "tauri-plugin-clip-camera"
 version = "0.0.1"
 dependencies = [
  "serde",

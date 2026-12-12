@@ -9,6 +9,7 @@ mod ble_android;
 mod bridge;
 mod capture;
 mod cavefolder;
+mod clips;
 mod files;
 // The app updating itself is desktop only: on the iPad, Xcode (or later the App Store) installs updates.
 #[cfg(desktop)]
@@ -345,6 +346,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_capture_link::init())
+        .plugin(tauri_plugin_clip_camera::init())
         .manage(capture::Shared::default())
         .manage(capture::Linked::default())
         .manage(update::Pending::default())
@@ -379,6 +381,9 @@ pub fn run() {
             ble::ble_read,
             ble::ble_write,
             ble::ble_subscribe,
+            clips::clip_recorder_available,
+            clips::record_clip,
+            clips::take_clip,
             capture::capture_link_available,
             capture::capture_share_stations,
             capture::capture_forget_stations,

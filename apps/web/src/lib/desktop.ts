@@ -83,6 +83,15 @@ export const writePhotoNative = (root: string, rel: string, bytes: Uint8Array): 
 /** A photo's bytes, straight from a cave's `images/` folder. */
 export const readPhotoNative = (root: string, rel: string): Promise<ArrayBuffer> => call('read_photo', { root, rel });
 
+/** True in the phone apps, where clips record at 720p and stop at 30 s by themselves. */
+export const clipRecorderAvailable = async (): Promise<boolean> => isDesktop() && (await call<boolean>('clip_recorder_available').catch(() => false));
+
+/** Records a clip with the phone's camera: its temporary file (null: cancelled), length and the direction samples. */
+export const recordClipNative = (): Promise<{ path: string | null; seconds: number | null; samples: [number, number | null, number | null][]; ended: number | null }> => call('record_clip');
+
+/** A recorded clip's bytes (the temporary file is removed after). */
+export const takeClipNative = (path: string): Promise<ArrayBuffer> => call('take_clip', { path });
+
 /** Opens Finder or Explorer on the real file, selected (an empty `rel` is the folder itself). */
 /** Opens an https address in the system browser (the desktop sign-in). */
 export const openUrlNative = (url: string): Promise<void> => call('open_url', { url });
