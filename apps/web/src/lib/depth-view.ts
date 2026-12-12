@@ -172,6 +172,12 @@ export function playingFaint(t: number, firstCard: number | null, byCards: boole
   return !byCards || (firstCard !== null && t < firstCard);
 }
 
+/** Where a playing clip's camera mark looks: its true heading and tilt (level when the tilt is unknown), or null when
+ *  the heading is unknown (a pitch has no bearing, so the mark is drawn without a direction rather than due north). */
+export function cameraAim(heading: number | null, tilt: number | null): { heading: number; tilt: number } | null {
+  return heading === null ? null : { heading, tilt: tilt ?? 0 };
+}
+
 /** The share of a clip's points to draw: thinned (15 %) until the view is close (60 px a metre at the clip), then all. */
 export const zoomKeep = (pxPerMetre: number): number => (pxPerMetre > 60 ? 1 : 0.15);
 

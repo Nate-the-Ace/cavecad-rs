@@ -72,5 +72,9 @@ const sd = sectionDots(pts, 90);
 ok(sd.length === 2 && Math.abs(sd[0] - -2) < 1e-6 && sd[1] === 0, `a 1 m slice across a passage running east: only the point 2 m to its left (got ${Array.from(sd)})`);
 ok(sectionDots(pts, null).length === 0, 'a pitch: no bearing, so no "across" is invented and no section dots are drawn');
 
+import { cameraAim } from '../src/lib/depth-view.ts';
+ok(cameraAim(null, -80) === null && cameraAim(null, null) === null, 'a camera at a pitch with no heading: no direction (never north)');
+ok(JSON.stringify(cameraAim(0, null)) === '{"heading":0,"tilt":0}' && JSON.stringify(cameraAim(135, -20)) === '{"heading":135,"tilt":-20}', 'a known heading (north included) is kept, an unknown tilt is level');
+
 if (bad) process.exit(1);
 console.log('depthview ok');

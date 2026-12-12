@@ -40,6 +40,7 @@ import { looks } from '../ink';
 import { elevationColor, inkColor, readTheme, type ViewTheme } from './theme';
 import { metresPer, niceNumber, unitName, type Units } from '../units';
 import { thinTerrain, type Terrain } from '../terrain';
+import { cameraAim } from '../depth-view';
 import { VOICE_COLOR, VOICE_MARK_DY, drawMicMark, onVoiceMark, voiceMarkDx } from './voice-mark';
 
 export type Projection = 'perspective' | 'orthographic';
@@ -1465,7 +1466,7 @@ export class CaveView {
         holder.add(dot);
         if (p.heading !== null || p.tilt !== null) {
           const cam = new THREE.Vector3(p.path[(n - 1) * 3], p.path[(n - 1) * 3 + 1], p.path[(n - 1) * 3 + 2]);
-          holder.add(this.cameraMarks(cam, p.heading ?? 0, p.tilt ?? 0, p.half));
+          holder.add(this.cameraMarks(cam, cameraAim(p.heading, p.tilt), p.half));
         }
       }
       this.clipGroup.add(holder);
@@ -1473,13 +1474,23 @@ export class CaveView {
     this.requestRender();
   }
 
-  /** A short wire pyramid (0.5 m) and a long faint cone (6 m) from `at`, looking along true `heading` and `tilt`. */
-  private cameraMarks(at: THREE.Vector3, heading: number, tilt: number, half: [number, number]): THREE.Group {
+  /** A short wire pyramid (0.5 m) and a long faint cone (6 m) from `at`, looking along true `aim`. With no aim (the
+   *  heading is unknown, as at a pitch) only a small wire diamond at `at`: no direction is invented. */
+  private cameraMarks(at: THREE.Vector3, aim: { heading: number; tilt: number } | null, half: [number, number]): THREE.Group {
+    const g = new THREE.Group();
+    g.name = 'play:camera';
+    if (!aim) {
+      const d = 0.15;
+      const ends = [[d, 0, 0], [-d, 0, 0], [0, d, 0], [0, -d, 0], [0, 0, d], [0, 0, -d]].map(([x, y, z]) => [at.x + x, at.y + y, at.z + z]);
+      const wire: number[] = [];
+      for (const [a, b] of [[0, 2], [2, 1], [1, 3], [3, 0], [0, 4], [1, 4], [2, 4], [3, 4], [0, 5], [1, 5], [2, 5], [3, 5]]) wire.push(...ends[a], ...ends[b]);
+      g.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)), new THREE.LineBasicMaterial({ color: 0xe8590c })));
+      return g;
+    }
+    const { heading, tilt } = aim;
     const r = Math.PI / 180;
     const dir = (h: number, t: number) => new THREE.Vector3(Math.sin(h * r) * Math.cos(t * r), Math.cos(h * r) * Math.cos(t * r), Math.sin(t * r));
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => dir(heading + a * half[0], tilt + b * half[1]));
-    const g = new THREE.Group();
-    g.name = 'play:camera';
     const wire: number[] = [];
     const tip = (d: THREE.Vector3, len: number) => at.clone().addScaledVector(d, len);
     for (let i = 0; i < 4; i++) {
