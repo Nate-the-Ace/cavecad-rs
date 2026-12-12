@@ -129,7 +129,20 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
         intent.getStringExtra("current")?.let { labels[CardFinder.CURRENT] = it }
         intent.getStringExtra("forward")?.let { labels[CardFinder.FORWARD] = it }
         intent.getStringExtra("rear")?.let { labels[CardFinder.REAR] = it }
-        if (ArCoreApk.getInstance().checkAvailability(this) != ArCoreApk.Availability.SUPPORTED_INSTALLED) return giveUp("no ARCore")
+        checkArCore(0)
+    }
+
+    /** ARCore may still be checking (UNKNOWN_CHECKING) on the first ask: look again every 200 ms for up to 2 s
+     *  before falling back to the plain recorder. */
+    private fun checkArCore(tries: Int) {
+        if (isFinishing || isDestroyed) return
+        when (val a = ArCoreApk.getInstance().checkAvailability(this)) {
+            ArCoreApk.Availability.SUPPORTED_INSTALLED -> askAndOpen()
+            else -> if (a.isTransient && tries < 10) button.postDelayed({ checkArCore(tries + 1) }, 200) else giveUp("no ARCore")
+        }
+    }
+
+    private fun askAndOpen() {
         val need = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (need.all { granted(it) }) open()
         else ActivityCompat.requestPermissions(this, need, 1)
@@ -150,6 +163,7 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
             if (!s.isDepthModeSupported(Config.DepthMode.AUTOMATIC)) { s.close(); return giveUp("no ARCore depth") }
             s.configure(s.config.apply { depthMode = Config.DepthMode.AUTOMATIC; focusMode = Config.FocusMode.AUTO })
             session = s
+            showGeometry()
             shared = s.sharedCamera
             cameraId = s.cameraConfig.cameraId
             file = File(cacheDir, "cavecad-clip-${System.currentTimeMillis()}.mp4")
@@ -287,8 +301,20 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
 
     override fun onSurfaceChanged(unused: GL10?, w: Int, h: Int) {
         GLES20.glViewport(0, 0, w, h)
+        viewW = w
+        viewH = h
+        showGeometry()
+    }
+
+    @Volatile private var viewW = 0
+    @Volatile private var viewH = 0
+
+    /** Tells ARCore the view's size and turn; also called when the session opens after the permission prompt, when
+     *  the surface may already have been sized with no session to tell. */
+    private fun showGeometry() {
+        if (viewW == 0 || viewH == 0) return
         @Suppress("DEPRECATION")
-        session?.setDisplayGeometry(windowManager.defaultDisplay.rotation, w, h)
+        session?.setDisplayGeometry(windowManager.defaultDisplay.rotation, viewW, viewH)
     }
 
     private val quad: FloatBuffer = floats(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
