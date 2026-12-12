@@ -5,7 +5,7 @@
 pub mod frame;
 pub mod rigid;
 
-pub use frame::{Placement, bearing_deg, capture_to_survey, from_compass};
+pub use frame::{Placement, bearing_deg, capture_to_survey, from_compass, from_heading};
 pub use rigid::{MISFIT_FLOOR_M, MISFIT_SHARE, Rigid, fit_turn_shift, misfit_limit};
 
 use serde::{Deserialize, Serialize};

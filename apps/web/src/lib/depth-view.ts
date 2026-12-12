@@ -124,8 +124,9 @@ export interface ClipPlace {
   why: string;
   origin?: [number, number, number];
   first_card?: number | null;
-  /** The recording measured north (false: no heading, as on a pitch, so the compass cannot place its points). */
-  north?: boolean;
+  /** Its direction is known: by the cards, a north-aligned frame (iPhone) or the heading measured when it started
+   *  (Android). False with no heading at all (as on a pitch): its points are not placed. */
+  direction?: boolean;
 }
 
 /** How much paler a clip's points are drawn when only the compass places them (or before a playing clip's first card):
@@ -138,7 +139,7 @@ export const cloudOpacity = (normal: number, faint: boolean): number => (faint ?
  *  (no points are placed: no bearing is invented), else 'placed by compass'. */
 export function clipPlaceNote(p: ClipPlace | null | undefined): string {
   if (!p || p.by_cards) return '';
-  return p.north === false ? 'no direction measured' : 'placed by compass';
+  return p.direction === false ? 'no direction measured' : 'placed by compass';
 }
 
 /** The sheet's lines about placement: by cards (with how well they agree), or by the compass and why. */
@@ -154,7 +155,7 @@ export function placeWords(p: ClipPlace, standingLabel: string): { head: string;
   }
   return {
     head: `Placed by compass at ${p.label || standingLabel} (standing station): ${p.why}.`,
-    sub: p.north === false ? 'No direction measured: depth points are not placed in the survey.' : 'Direction is approximate; depth points are placed by the compass (drawn paler).',
+    sub: p.direction === false ? 'No direction measured: depth points are not placed in the survey.' : 'Direction is approximate; depth points are placed by the compass (drawn paler).',
     stationNote: '',
     extra: p.dropped,
   };

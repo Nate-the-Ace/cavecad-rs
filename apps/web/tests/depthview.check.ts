@@ -54,11 +54,11 @@ ok(pw.head === 'Placed by cards: A4 (CURRENT), A5 (FORWARD), A3 (REAR) · cards 
 ok(pw.stationNote === 'from the CURRENT card' && placeWords(byCards, 'A6').stationNote === 'from the CURRENT card, you were at A6', 'the CURRENT card’s station wins, and says so');
 const comp = placeWords({ by_cards: false, station: 'S6', label: 'A6', residual_m: 0, used: [], why: 'no station card seen', dropped: ['FORWARD card is 0.6 m from where A5 should be, so it was not used'] }, 'A6');
 ok(comp.head === 'Placed by compass at A6 (standing station): no station card seen.' && comp.sub === 'Direction is approximate; depth points are placed by the compass (drawn paler).' && comp.extra.length === 1, `placed by compass (got ${comp.head})`);
-const noNorth = placeWords({ by_cards: false, station: 'S6', label: 'A6', residual_m: 0, used: [], why: 'no station card seen', dropped: [], north: false }, 'A6');
+const noNorth = placeWords({ by_cards: false, station: 'S6', label: 'A6', residual_m: 0, used: [], why: 'no station card seen', dropped: [], direction: false }, 'A6');
 ok(noNorth.sub === 'No direction measured: depth points are not placed in the survey.', `no heading: nothing placed (got ${noNorth.sub})`);
 import { FAINT_OPACITY, cloudOpacity, clipPlaceNote } from '../src/lib/depth-view.ts';
 ok(FAINT_OPACITY === 0.35 && cloudOpacity(0.85, false) === 0.85 && Math.abs(cloudOpacity(0.85, true) - 0.2975) < 1e-9 && Math.abs(cloudOpacity(0.45, true) - 0.1575) < 1e-9, 'faint clouds: 0.35 of normal, everywhere');
-const pl = (by_cards: boolean, north?: boolean) => ({ by_cards, station: 'S6', label: 'A6', residual_m: 0, used: [], why: '', dropped: [], north });
+const pl = (by_cards: boolean, direction?: boolean) => ({ by_cards, station: 'S6', label: 'A6', residual_m: 0, used: [], why: '', dropped: [], direction });
 ok(clipPlaceNote(pl(true, true)) === '' && clipPlaceNote(null) === '' && clipPlaceNote(pl(false, true)) === 'placed by compass' && clipPlaceNote(pl(false)) === 'placed by compass' && clipPlaceNote(pl(false, false)) === 'no direction measured', 'the note beside a clip: cards none, compass "placed by compass", no heading "no direction measured"');
 const cc = cloudColours(new Float32Array([0, 0, 0, 0.5, 1, 1, 1, 8]));
 ok(cc.length === 6 && Math.abs(cc[0] - 253 / 255) < 1e-6 && Math.abs(cc[3] - 68 / 255) < 1e-6, 'points coloured by distance from the camera: near yellow, far purple');

@@ -65,6 +65,32 @@ pub fn from_compass(station: Vec3, start: [f64; 3], height_m: f64) -> Option<Pla
     })
 }
 
+/// Places a recording whose capture frame is NOT north-aligned (ARCore, or ARKit `.gravity`): turned so the camera's
+/// look at the start (`forward`, capture frame) points along `heading` (degrees true, as measured when it started),
+/// the phone `height_m` above `station`, recording started with the camera at `start`. `None` when any input is not
+/// finite or the camera looked within 10° of straight up or down at the start (its look then has no bearing to turn
+/// by: none is invented).
+pub fn from_heading(
+    station: Vec3,
+    start: [f64; 3],
+    height_m: f64,
+    forward: [f64; 3],
+    heading: f64,
+) -> Option<Placement> {
+    let f = capture_to_survey(forward);
+    let flat = f.x.hypot(f.y);
+    if !heading.is_finite()
+        || !flat.is_finite()
+        || flat < f.z.abs() * 10f64.to_radians().tan()
+        || flat < 1e-9
+    {
+        return None;
+    }
+    let mut p = from_compass(station, start, height_m)?;
+    p.turn_deg = (heading - bearing_deg(f.x, f.y)).rem_euclid(360.0);
+    Some(p)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -79,6 +105,19 @@ mod tests {
             capture_to_survey([1.0, 2.0, 3.0]),
             Vec3::new(1.0, -3.0, 2.0)
         ));
+    }
+
+    #[test]
+    fn a_frame_without_north_is_turned_by_the_start_heading() {
+        // the camera looked along capture −z (survey "north" before turning) while the phone read 90° true: east
+        let st = Vec3::new(10.0, 20.0, 5.0);
+        let p = from_heading(st, [0.0, 0.0, 0.0], 1.5, [0.0, 0.0, -1.0], 90.0).unwrap();
+        assert!((p.turn_deg - 90.0).abs() < 1e-9);
+        // 2 m ahead of the camera lands 2 m east of the phone
+        assert!(close(p.apply([0.0, 0.0, -2.0]), Vec3::new(12.0, 20.0, 6.5)));
+        // a look straight down has no bearing: nothing is placed
+        assert!(from_heading(st, [0.0; 3], 1.5, [0.0, -1.0, 0.0], 90.0).is_none());
+        assert!(from_heading(st, [0.0; 3], 1.5, [0.0, 0.0, -1.0], f64::NAN).is_none());
     }
 
     #[test]

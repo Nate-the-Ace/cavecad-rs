@@ -141,48 +141,65 @@ fn seed_of(key: &str) -> u64 {
 }
 
 /// How the clip `key` is placed: JSON `ClipPlace` (see `cave_photo::place`) with `origin` ([x, y, z]: its station's
-/// survey position), `first_card` (seconds into the clip when the first card was accepted, or null) and `north` (the
-/// recording measured north, so the compass can place it; false for a pitch-style clip with no heading). `null` when no
+/// survey position), `first_card` (seconds into the clip when the first card was accepted, or null) and `direction`
+/// (its direction is known: by the cards, a north-aligned frame or the heading measured at the start; false with no
+/// heading, as on a pitch, and then it has no points). `null` when no
 /// depth is loaded for it or its station is not in the survey.
 #[wasm_bindgen]
 pub fn clip_place(key: &str) -> String {
-    let (first, north) = FILES.with(|m| {
-        m.borrow().get(key).map_or((None, false), |f| {
-            (
-                f.header.card_times.iter().map(|c| c.1).reduce(f64::min),
-                f.header.north_aligned,
-            )
-        })
+    let first = FILES.with(|m| {
+        m.borrow()
+            .get(key)
+            .and_then(|f| f.header.card_times.iter().map(|c| c.1).reduce(f64::min))
     });
     match placed(key) {
         Some((p, o)) => {
             let mut v = serde_json::to_value(&p.place).unwrap_or_default();
             v["origin"] = serde_json::json!([o.x, o.y, o.z]);
             v["first_card"] = serde_json::json!(first);
-            v["north"] = serde_json::json!(north);
+            v["direction"] = serde_json::json!(p.place.by_cards || compass_rigid(key, o).is_some());
             v.to_string()
         }
         None => "null".into(),
     }
 }
 
-/// The compass placement at the standing station (a north-aligned frame only), as a turn-and-shift on survey axes of the
-/// capture frame. `None` without north.
+/// The heading (degrees true: magnetic plus the declination, as photos show it) measured when the clip started.
+fn start_heading(key: &str) -> Option<f64> {
+    DOC.with(|d| {
+        let slot = d.borrow();
+        let doc = slot.as_ref()?;
+        cave_photo::Resolver::new(doc)
+            .info(key.parse().ok()?)?
+            .shown_heading
+    })
+}
+
+/// The compass placement at the standing station, as a turn-and-shift on survey axes of the capture frame: as it
+/// stands in a north-aligned frame (ARKit `.gravityAndHeading`, iPhone), else turned by the heading measured when the
+/// clip started (ARCore, Android). `None` with neither: no heading means no bearing, and none is invented.
 fn compass_rigid(key: &str, origin: Vec3) -> Option<cave_depth::cards::Rigid> {
-    let (north, start) = FILES.with(|m| {
+    let (north, start, forward) = FILES.with(|m| {
         m.borrow()
             .get(key)
-            .map(|f| (f.header.north_aligned, f.header.start_camera))
+            .map(|f| (f.header.north_aligned, f.header.start_camera, f.forward(0)))
     })?;
-    if !north {
-        return None;
-    }
-    let c = cave_depth::cards::from_compass(origin, start, HANDHELD_HEIGHT_M)?;
+    let c = if north {
+        cave_depth::cards::from_compass(origin, start, HANDHELD_HEIGHT_M)?
+    } else {
+        cave_depth::cards::from_heading(
+            origin,
+            start,
+            HANDHELD_HEIGHT_M,
+            forward?,
+            start_heading(key)?,
+        )?
+    };
     Some(cave_depth::cards::Rigid::of_placement(&c))
 }
 
 /// How capture-frame points reach the survey: by the cards when they place the clip (locked), else by the compass in a
-/// north-aligned frame (faint, approximate). `None` when neither.
+/// north-aligned frame or by the start heading (faint, approximate). `None` when neither.
 fn mapping(key: &str) -> Option<(cave_depth::cards::Rigid, Vec3, bool)> {
     let (p, origin) = placed(key)?;
     match p.rigid.filter(|_| p.place.by_cards) {
@@ -194,8 +211,9 @@ fn mapping(key: &str) -> Option<(cave_depth::cards::Rigid, Vec3, bool)> {
 /// The clip's depth points from frames up to `upto` seconds (every `every`-th frame, every `stride`-th depth pixel,
 /// thinned to about `keep` of them, seeded by the clip), survey metres relative to its station, each with its distance
 /// from the camera: x y z d per point. Placed by the cards when they place the clip, else by the compass pose at the
-/// standing station (drawn faint: see `clip_cloud_faint`). Empty when the recording measured no north (no heading,
-/// as on a pitch): no bearing is invented (CLAUDE.md, the vertical bearing trap).
+/// standing station (drawn faint: see `clip_cloud_faint`): as it stands in a north-aligned frame (iPhone), else turned
+/// by the heading measured when it started (Android). Empty with no heading at all (as on a pitch): no bearing is
+/// invented (CLAUDE.md, the vertical bearing trap).
 #[wasm_bindgen]
 pub fn clip_cloud(key: &str, upto: f64, every: usize, stride: usize, keep: f64) -> Vec<f32> {
     let Some((r, o, _)) = mapping(key) else {
@@ -221,7 +239,7 @@ pub fn clip_cloud(key: &str, upto: f64, every: usize, stride: usize, keep: f64) 
         .collect()
 }
 
-/// True when the clip is not placed by its cards: its points (if it measured north) are placed by the compass alone,
+/// True when the clip is not placed by its cards: its points (if its direction is known) are placed by the compass alone,
 /// approximate, and drawn faint.
 #[wasm_bindgen]
 pub fn clip_cloud_faint(key: &str) -> bool {
@@ -520,7 +538,7 @@ mod tests {
         assert!(!depth_load(&pid2, &bytes2, &sha2).starts_with("error"));
         let place2: serde_json::Value = serde_json::from_str(&clip_place(&pid2)).unwrap();
         assert_eq!(place2["by_cards"].as_bool(), Some(false));
-        assert_eq!(place2["north"].as_bool(), Some(true));
+        assert_eq!(place2["direction"].as_bool(), Some(true));
         let compass = clip_cloud(&pid2, 2.5, 1, 64, 1.0);
         assert_eq!(
             compass.len(),
@@ -543,25 +561,56 @@ mod tests {
             "the card-placed clip is unchanged"
         );
 
-        // a recording that measured no north (a pitch: no heading): nothing is placed, no bearing invented
-        let sha3 = "ef".repeat(32);
-        let r3: serde_json::Value = serde_json::from_str(&crate::photos::photo_add(&serde_json::json!({"ext": "mov", "sha": sha3, "size": 5, "station": b.to_string(), "seconds": 3.0}).to_string(), "photos")).unwrap();
-        let pid3 = r3["id"].as_str().unwrap().to_string();
-        let h3 = Header {
-            clip_sha: sha3.clone(),
-            north_aligned: false,
-            ..h2
+        // a recording whose frame is not north-aligned (Android): turned by the heading measured when it started.
+        // The phone read 90° (magnetic) with the camera looking along capture −z, so capture "north" is survey east.
+        let unaligned = |sha: &str, heading: Option<f64>| {
+            let r: serde_json::Value = serde_json::from_str(&crate::photos::photo_add(&serde_json::json!({"ext": "mov", "sha": sha, "size": 5, "station": b.to_string(), "seconds": 3.0, "heading": heading, "tilt": 0.0}).to_string(), "photos")).unwrap();
+            let pid = r["id"].as_str().unwrap().to_string();
+            let h = Header {
+                clip_sha: sha.to_string(),
+                north_aligned: false,
+                cards: Vec::new(),
+                card_times: Vec::new(),
+                ..h2.clone()
+            };
+            let bytes = cave_depth::write_posed(
+                &h,
+                &[
+                    (0.5, pose, vec![2000u16; 256 * 192]),
+                    (2.0, pose, vec![2000u16; 256 * 192]),
+                ],
+            );
+            assert!(!depth_load(&pid, &bytes, sha).starts_with("error"));
+            pid
         };
-        let bytes3 = cave_depth::write_posed(
-            &h3,
-            &[
-                (0.5, pose, vec![2000u16; 256 * 192]),
-                (2.0, pose, vec![2000u16; 256 * 192]),
-            ],
+        let pid4 = unaligned(&"12".repeat(32), Some(90.0));
+        let place4: serde_json::Value = serde_json::from_str(&clip_place(&pid4)).unwrap();
+        assert_eq!(place4["direction"].as_bool(), Some(true));
+        let turned = clip_cloud(&pid4, 2.5, 1, 64, 1.0);
+        assert!(
+            clip_cloud_faint(&pid4),
+            "placed by the start heading: faint"
         );
-        assert!(!depth_load(&pid3, &bytes3, &sha3).starts_with("error"));
+        assert_eq!(turned.len(), all.len());
+        let dec = DOC
+            .with(|d| cave_photo::declination_at(d.borrow().as_ref().unwrap(), b).unwrap_or(0.0));
+        let (s, c) = (-dec).to_radians().sin_cos(); // the north-aligned cloud turned clockwise by 90° + declination
+        for (k, (t, n)) in turned.chunks(4).zip(all.chunks(4)).enumerate() {
+            // the north-aligned cloud has the camera looking north; turning bearings by 90°+dec: (x, y) -> (y, -x) then by dec
+            let (x, y) = (n[1] as f64, -(n[0] as f64));
+            let want = (x * c - y * s, x * s + y * c);
+            assert!(
+                (t[0] as f64 - want.0).abs() < 1e-3
+                    && (t[1] as f64 - want.1).abs() < 1e-3
+                    && (t[2] - n[2]).abs() < 1e-3,
+                "point {k}: turned by the start heading ({t:?} vs {n:?}, declination {dec})"
+            );
+        }
+
+        // no heading at all (a pitch) and no north: nothing is placed, no bearing invented
+        let pid3 = unaligned(&"ef".repeat(32), None);
         let place3: serde_json::Value = serde_json::from_str(&clip_place(&pid3)).unwrap();
-        assert_eq!(place3["north"].as_bool(), Some(false));
+        assert_eq!(place3["direction"].as_bool(), Some(false));
         assert!(
             clip_cloud(&pid3, 2.5, 1, 64, 1.0).is_empty(),
             "no heading measured: no cloud rather than a made-up direction"
