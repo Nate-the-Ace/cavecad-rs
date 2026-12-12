@@ -202,10 +202,54 @@ fn compass_rigid(key: &str, origin: Vec3) -> Option<cave_depth::cards::Rigid> {
 /// north-aligned frame or by the start heading (faint, approximate). `None` when neither.
 fn mapping(key: &str) -> Option<(cave_depth::cards::Rigid, Vec3, bool)> {
     let (p, origin) = placed(key)?;
+    mapping_of(key, p, origin)
+}
+
+/// [`mapping`] for a placement already made.
+fn mapping_of(
+    key: &str,
+    p: Placed,
+    origin: Vec3,
+) -> Option<(cave_depth::cards::Rigid, Vec3, bool)> {
     match p.rigid.filter(|_| p.place.by_cards) {
         Some(r) => Some((r, origin, false)),
         None => compass_rigid(key, origin).map(|r| (r, origin, true)),
     }
+}
+
+/// Every loaded clip placed at `station` (an id as text: the CURRENT card's station when placed by cards, else the
+/// standing one) whose direction is known, merged: all their depth points (every 2nd frame, every 4th depth pixel,
+/// none thinned) in absolute survey metres, how many clips gave them and how many of those are placed by the compass
+/// alone (faint). Clips in id order, so the merge never depends on load order.
+pub(crate) fn station_cloud(station: &str) -> (Vec<[f64; 3]>, usize, usize) {
+    let mut keys: Vec<String> = FILES.with(|m| m.borrow().keys().cloned().collect());
+    keys.sort();
+    let (mut pts, mut clips, mut faint) = (Vec::new(), 0, 0);
+    for key in keys {
+        let Some((p, origin)) = placed(&key) else {
+            continue;
+        };
+        if p.place.station.as_deref() != Some(station) {
+            continue;
+        }
+        let Some((r, _, dim)) = mapping_of(&key, p, origin) else {
+            continue;
+        };
+        let cloud = FILES
+            .with(|m| {
+                m.borrow()
+                    .get(&key)
+                    .and_then(|f| f.cloud(f64::INFINITY, 2, 4, 1.0, seed_of(&key)).ok())
+            })
+            .unwrap_or_default();
+        clips += 1;
+        faint += usize::from(dim);
+        pts.extend(cloud.into_iter().map(|(q, _)| {
+            let v = r.apply(cave_depth::cards::capture_to_survey(q));
+            [v.x, v.y, v.z]
+        }));
+    }
+    (pts, clips, faint)
 }
 
 /// The clip's depth points from frames up to `upto` seconds (every `every`-th frame, every `stride`-th depth pixel,

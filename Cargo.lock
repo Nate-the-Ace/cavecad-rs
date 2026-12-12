@@ -584,6 +584,7 @@ version = "0.2.0"
 dependencies = [
  "cave-brush",
  "cave-capture",
+ "cave-cloudwalls",
  "cave-depth",
  "cave-doc",
  "cave-draw",

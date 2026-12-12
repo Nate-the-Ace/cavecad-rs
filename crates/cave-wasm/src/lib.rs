@@ -14,6 +14,7 @@ use wasm_bindgen::prelude::*;
 
 static CONSOLE: OnceLock<LogBuffer> = OnceLock::new();
 
+mod cloudwalls;
 mod depth;
 mod filelog;
 mod fold;
