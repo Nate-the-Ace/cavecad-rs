@@ -27,6 +27,7 @@ import {
   fileWords,
   handoffName,
   joinAnd,
+  mayTrashOwn,
   ownCaveName,
   packagePathOf,
   parseHandoff,
@@ -366,19 +367,29 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
     if (opened) return { ok: false, message: `${name}: ${opened}. Nothing was changed.` };
     if (sync.bundle.surface) await adoptSurfaceParts(sync.bundle.surface);
     // anything of the own copy not in it yet comes in by the bring-in rules (no window); none when it holds it all
+    let problem = '';
     if (replaced && !engine.holdsAllOf(replaced.image)) {
       const r = engine.bringInAgain(replaced.image);
       if (r.ok) {
         replaced.added = r.added;
         if (r.added) changed();
-        if (r.problem) replaced.note = r.problem;
-      } else replaced.failed = r.error;
+        problem = r.problem ?? '';
+      } else problem = r.error;
     }
     if (!(await storeOpenCave(`sync:${sync.caveId}`))) return { ok: false, message: `${caveName} opened, but ${shelf.problem || 'it could not be kept on this device'}` };
-    if (replaced && !replaced.failed) {
-      const own = await keepCopyFiles(shelf.currentId, replaced.id, replaced.caveId, syncDeviceName());
-      ownWritten = own.written.length;
-      if (await trashCave(replaced.id)) replaced.note = [replaced.note, `Your own copy is in the Trash.`].filter(Boolean).join(' ');
+    if (replaced) {
+      const own = problem ? null : await keepCopyFiles(shelf.currentId, replaced.id, replaced.caveId, syncDeviceName());
+      ownWritten = own?.written.length ?? 0;
+      // the own copy goes to the Trash only when everything of it is in this one (checked again now), else it stays listed
+      const may = mayTrashOwn({ holdsAll: engine.holdsAllOf(replaced.image), notKept: own?.notKept ?? [], problem });
+      if (may.trash && !(await trashCave(replaced.id))) replaced.kept = 'it could not be moved to the Trash';
+      else if (!may.trash) {
+        replaced.kept = may.why;
+        // both stay listed: this one is named for where it came from, as for any cave that shares a name
+        caveName = ownCaveName(replaced.name, from, listed(shelf.records).filter((r) => r.id !== shelf.currentId).map((r) => r.name)).name;
+        cave.name = caveName;
+        cave.fileName = `${caveName}.cavecad`;
+      }
     }
   }
   // what the sending device holds, for offering to free clips it keeps (kept on this device, never in the cave)
@@ -426,10 +437,8 @@ interface Replacing {
   image: string;
   /** How many of its changes were not in the cave that came (brought in). */
   added: number;
-  /** Said after the line (the bring-in's problem, the Trash). */
-  note: string;
-  /** Why what was only in the own copy could not be brought in ('' when it was); the own copy is then kept as it is. */
-  failed: string;
+  /** Why the own copy stays listed instead of going to the Trash ('' when it went). */
+  kept: string;
 }
 
 /**
@@ -453,15 +462,16 @@ async function askReplace(image: string, from: string): Promise<Replacing | null
   const got = await imageOf(rec.id, true).catch(() => null);
   if (!got || !('image' in got)) return null; // its own copy cannot be read: nothing could prove it is all in, so no offer
   if (!window.confirm(replaceQuestion(rec.name, from || 'another device'))) return null;
-  return { id: rec.id, caveId: got.caveId, name: rec.name, image: got.image, added: 0, note: '', failed: '' };
+  return { id: rec.id, caveId: got.caveId, name: rec.name, image: got.image, added: 0, kept: '' };
 }
 
 /** What follows the line of a sync that replaced the own copy. */
 function replacedTail(r: Replacing, tail: string): string {
-  const head = r.failed
-    ? `Your own ${r.name} is kept beside it: what was only in yours could not be brought in (${r.failed}).`
-    : `It replaces your own ${r.name}${r.added ? `; ${r.added} change${r.added === 1 ? '' : 's'} of yours that ${r.added === 1 ? 'was' : 'were'} not in it came in` : ', which it holds in full'}.`;
-  return [head, r.note, tail].filter(Boolean).join(' ');
+  const brought = r.added ? `${r.added} change${r.added === 1 ? '' : 's'} of yours that ${r.added === 1 ? 'was' : 'were'} not in it came in` : '';
+  const head = r.kept
+    ? `${brought ? `${brought.charAt(0).toUpperCase()}${brought.slice(1)}. ` : ''}Your own ${r.name} is kept: ${r.kept}.`
+    : `It replaces your own ${r.name}${brought ? `; ${brought}` : ', which it holds in full'}. Your own copy is in the Trash.`;
+  return [head, tail].filter(Boolean).join(' ');
 }
 
 /**

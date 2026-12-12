@@ -425,6 +425,18 @@ export function replaceTarget(foldIds: string[], shelf: { id: string; caveId: st
 }
 
 /**
+ * Whether the phone's own copy may go to the Trash once the cave that came replaced it: only when the open cave now holds
+ * every change of it (`holdsAll`), every file of it was kept with the cave (`notKept` empty) and the bring-in reported no
+ * `problem`. Else why it is kept (said as "Your own <name> is kept: <why>.").
+ */
+export function mayTrashOwn(s: { holdsAll: boolean; notKept: string[]; problem: string }): { trash: true } | { trash: false; why: string } {
+  if (s.problem) return { trash: false, why: s.problem.replace(/\.$/, '') };
+  if (!s.holdsAll) return { trash: false, why: 'not every change of it is in the cave that came' };
+  if (s.notKept.length) return { trash: false, why: `${s.notKept.length === 1 ? 'a file' : 'files'} of it could not be kept with the cave that came (${some(s.notKept)})` };
+  return { trash: true };
+}
+
+/**
  * Where a sync file goes: into the shelf cave that is the same cave (`ownId`, a listed one: never a backup or a cave in the
  * Trash) as a normal sync, even when that cave was brought into another elsewhere (the Replace question is what moves a
  * phone off it); else, when this device knows the cave was brought into `foldedInto` and that cave is listed here, into

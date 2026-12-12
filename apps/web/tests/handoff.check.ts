@@ -12,6 +12,7 @@ import {
   fromDeviceName,
   handoffName,
   issueSentences,
+  mayTrashOwn,
   joinAnd,
   packagePathOf,
   parseHandoff,
@@ -298,6 +299,14 @@ ok((await sha256Hex(enc.encode('abc'))) === 'ba7816bf8f01cfea414140de5dae2223b00
   same(syncRoute(null, 'y', ['y']), { to: 'folded', id: 'y' }, 'own cave gone (replaced or trashed): into the cave it was brought into');
   same(syncRoute(null, 'y', ['z']), { to: 'new' }, 'the cave it went into is not listed here: new');
   same(syncRoute(null, null, ['y']), { to: 'new' }, 'nothing known: new');
+}
+
+// the phone's own copy goes to the Trash only when everything of it is in the cave that came
+{
+  same(mayTrashOwn({ holdsAll: true, notKept: [], problem: '' }), { trash: true }, 'all of it in, every file kept: to the Trash');
+  same(mayTrashOwn({ holdsAll: false, notKept: [], problem: '' }), { trash: false, why: 'not every change of it is in the cave that came' }, 'changes missing: kept');
+  same(mayTrashOwn({ holdsAll: true, notKept: ['images/a.jpg'], problem: '' }), { trash: false, why: 'a file of it could not be kept with the cave that came (images/a.jpg)' }, 'a file not kept: kept');
+  same(mayTrashOwn({ holdsAll: true, notKept: [], problem: 'A tie could not be recorded.' }), { trash: false, why: 'A tie could not be recorded' }, 'the bring-in had a problem: kept');
 }
 
 console.log(bad ? 'FAILED' : 'handoff ok');
