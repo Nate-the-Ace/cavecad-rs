@@ -176,3 +176,86 @@ fn photo_edits_in_any_order_give_the_same_document() {
         cave_doc::ValueType::Number
     );
 }
+
+/// Three editors save, relabel, move and remove clip measurements on their own copies.
+fn random_measure_ops(seed: u64) -> Vec<Op> {
+    let mut rng = Rng(seed);
+    let mut ids = SeqIds::new(13);
+    let measures: Vec<Id> = (0..4).map(|_| ids.next_id()).collect();
+    let clip = ids.next_id();
+    let mut all = Vec::new();
+    for actor in 1..=3 {
+        let mut d = Document::new(ActorId(actor));
+        for _ in 0..25 {
+            let id = measures[rng.below(measures.len())];
+            let action = match rng.below(7) {
+                0 => Action::Create {
+                    id,
+                    kind: Kind::ClipMeasure,
+                },
+                1 => Action::Remove {
+                    id,
+                    kind: Kind::ClipMeasure,
+                },
+                2 => Action::Set {
+                    id,
+                    field: Field::MeasureLabel,
+                    value: Value::Text(format!("m{}", rng.below(5))),
+                },
+                3 => Action::Set {
+                    id,
+                    field: Field::MeasurePhoto,
+                    value: Value::Ref(Some(clip)),
+                },
+                4 => Action::Set {
+                    id,
+                    field: Field::MeasureAt,
+                    value: Value::Number(Some(rng.below(30) as f64)),
+                },
+                5 => Action::Set {
+                    id,
+                    field: Field::MeasureB,
+                    value: Value::Point(None),
+                },
+                _ => Action::Set {
+                    id,
+                    field: Field::MeasureA,
+                    value: Value::Point(Some(cave_geom::Point::new(
+                        rng.below(960) as f64,
+                        rng.below(720) as f64,
+                    ))),
+                },
+            };
+            all.extend(d.edit(vec![action]).unwrap().ops);
+        }
+    }
+    all
+}
+
+#[test]
+fn measure_edits_in_any_order_give_the_same_document() {
+    for seed in 1..=40u64 {
+        let ops = random_measure_ops(seed);
+        let mut rng = Rng(seed * 15_485_863);
+        let mut reference = Document::new(ActorId(99));
+        for op in &ops {
+            reference.apply(op).unwrap();
+        }
+        for _ in 0..10 {
+            let mut d = Document::new(ActorId(98));
+            for op in shuffled(&ops, &mut rng) {
+                d.apply(&op).unwrap();
+            }
+            assert_eq!(d, reference, "seed {seed}");
+        }
+    }
+    assert_eq!(Field::MeasureB.value_type(), cave_doc::ValueType::Point);
+    assert_eq!(Field::MeasurePhoto.kind(), Kind::ClipMeasure);
+    assert_eq!(
+        (
+            Field::PhotoStationChosen.kind(),
+            Field::PhotoStationChosen.value_type()
+        ),
+        (Kind::Photo, cave_doc::ValueType::Flag)
+    );
+}

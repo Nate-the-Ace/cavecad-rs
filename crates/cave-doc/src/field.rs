@@ -41,6 +41,9 @@ pub enum Kind {
     /// the station does not exist yet). Like a scan page it is an entry that references a file: the picture is never in
     /// the cave file.
     Photo,
+    /// A measurement saved on a clip with depth: where in the clip it was taken and the one or two points picked. The
+    /// distance itself is never stored: it is worked out from the clip's depth file each time (source vs derived).
+    ClipMeasure,
 }
 
 /// The type of value a field holds.
@@ -361,6 +364,18 @@ pub enum Field {
     PhotoTrip,
     /// A clip's length in seconds: set, the photo is a video clip (its picture is `.mp4` or `.mov`); `None` for a still.
     PhotoSeconds,
+    /// The clip (a `Photo` with depth) the measurement is on.
+    MeasurePhoto,
+    /// Seconds into the clip where it was measured.
+    MeasureAt,
+    /// The first point picked, in clip pixels from the top left (x right, y down).
+    MeasureA,
+    /// The second point picked, in clip pixels; `None` for a distance from the camera.
+    MeasureB,
+    /// The person's words for it ("chamber"), shown before the value.
+    MeasureLabel,
+    /// A person chose the photo's station (moved it): card placement keeps it, as a LiDAR shot keeps `LidarStation`.
+    PhotoStationChosen,
 }
 
 impl Field {
@@ -466,6 +481,11 @@ impl Field {
             }
             PhotoStation | PhotoTrip => (K::Photo, V::Ref),
             PhotoHeading | PhotoTilt | PhotoSize | PhotoSeconds => (K::Photo, V::Number),
+            MeasurePhoto => (K::ClipMeasure, V::Ref),
+            MeasureAt => (K::ClipMeasure, V::Number),
+            MeasureA | MeasureB => (K::ClipMeasure, V::Point),
+            MeasureLabel => (K::ClipMeasure, V::Text),
+            PhotoStationChosen => (K::Photo, V::Flag),
         }
     }
 

@@ -112,3 +112,9 @@ PhotoSha Photo Text
 PhotoSize Photo Number
 PhotoTrip Photo Ref
 PhotoSeconds Photo Number
+MeasurePhoto ClipMeasure Ref
+MeasureAt ClipMeasure Number
+MeasureA ClipMeasure Point
+MeasureB ClipMeasure Point
+MeasureLabel ClipMeasure Text
+PhotoStationChosen Photo Flag
