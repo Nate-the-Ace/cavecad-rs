@@ -11,7 +11,8 @@
 // the depth header says the same turn (`video_rotation`). ARCore's camera image is 4:3 while the clip is 16:9: the
 // clip is the centre of the same picture, which is how crates/cave-depth maps clip pixels onto depth pixels (checked
 // by hand in the cave test, Task 13). The clip's start on the samples' clock (elapsedRealtime) is taken just after
-// MediaRecorder.start() returns, so the track may lead the clip by a frame or so.
+// MediaRecorder.start() returns, so the track may lead the clip by a frame or so. Depth frames and card times count
+// from the first ARCore frame after the recorder starts, on ARCore's own camera clock (not always elapsedRealtime).
 package app.cavecad.clipcamera
 
 import android.Manifest
@@ -80,7 +81,10 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
     private var program = 0
     private var ready = false
     @Volatile private var recording = false
-    private var startAt = Double.NaN
+    private var startAt = Double.NaN // the clip's start on the samples' clock (elapsedRealtime): `ended` only
+    /** Time zero for depth frames and card times: the first ARCore frame after the recorder starts. ARCore's camera
+     *  clock need not be elapsedRealtime, so the two clocks are never mixed. */
+    @Volatile private var arZero = Double.NaN
     private var lastDepth = -1.0
     private val frames = ArrayList<Triple<Double, FloatArray, ByteArray>>() // t, pose (3x4 row-major), deflated mm
     private var depthW = 0
@@ -209,6 +213,7 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
         frames.clear()
         lastDepth = -1.0
         sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        arZero = Double.NaN
         r.start()
         startAt = now()
         recording = true
@@ -289,10 +294,11 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
         GLES20.glEnableVertexAttribArray(p)
         GLES20.glEnableVertexAttribArray(uv)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        if (recording && arZero.isNaN()) arZero = frame.timestamp / 1e9
         findCards(frame)
         if (!recording) return
-        val t = frame.timestamp / 1e9 - startAt
-        if (t < 0 || t - lastDepth < 0.1) return
+        val t = frame.timestamp / 1e9 - arZero // never negative: time zero is this clock's first frame
+        if (t - lastDepth < 0.1) return
         try {
             frame.acquireDepthImage16Bits().use { img ->
                 val plane = img.planes[0]
@@ -331,7 +337,7 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
         val now = frame.timestamp / 1e9
         if (now - lastCards < 0.2) return
         lastCards = now
-        val t = if (recording) now - startAt else -1.0
+        val t = if (recording && !arZero.isNaN()) now - arZero else -1.0
         try {
             frame.acquireCameraImage().use { img ->
                 val y = img.planes[0]
@@ -341,7 +347,7 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
                 for (r in 0 until h) { y.buffer.position(r * y.rowStride); y.buffer.get(grey, r * w, w) }
                 val k = frame.camera.imageIntrinsics
                 val found = CardFinder.find(grey, w, h, k.focalLength, k.principalPoint, frame.camera.pose)
-                if (recording) synchronized(cards) { found.forEach { cards.add(it, t) } }
+                if (recording && t >= 0) synchronized(cards) { found.forEach { cards.add(it, t) } }
                 // corners on the screen now: the frame is only good until the next update
                 val shown = found.map { s -> FloatArray(8).also { frame.transformCoordinates2d(Coordinates2d.IMAGE_PIXELS, s.corners, Coordinates2d.VIEW, it) } }
                 val accepted = synchronized(cards) { cards.accepted.keys.toSet() }
