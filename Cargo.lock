@@ -104,7 +104,7 @@ dependencies = [
 name = "cave-depth"
 version = "0.2.0"
 dependencies = [
- "cave-capture",
+ "cave-survey",
  "miniz_oxide",
  "serde",
  "serde_json",
@@ -327,13 +327,12 @@ dependencies = [
 name = "cave-photo"
 version = "0.2.0"
 dependencies = [
- "cave-capture",
+ "cave-depth",
  "cave-doc",
  "cave-fixture",
  "cave-folder",
  "cave-geom",
  "cave-id",
- "cave-lidar",
  "cave-survey",
  "cave-team",
  "serde",

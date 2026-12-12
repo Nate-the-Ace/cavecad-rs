@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::VecDeque;
 
+pub mod cards;
+
 /// The file's first bytes.
 pub const MAGIC: &[u8; 8] = b"CCDEPTH1";
 /// The format version this crate writes and reads.
@@ -63,9 +65,9 @@ pub struct Header {
     /// The camera's position in the capture frame when recording started.
     #[serde(default)]
     pub start_camera: [f64; 3],
-    /// Station cards seen while recording, capture frame (`cave_capture::CardSeen`, as a LiDAR shot lists them).
+    /// Station cards seen while recording, capture frame ([`cards::CardSeen`], the form Capture's shots used).
     #[serde(default)]
-    pub cards: Vec<cave_capture::CardSeen>,
+    pub cards: Vec<cards::CardSeen>,
     /// When each card was first accepted (steady), seconds into the clip: `(card id, t)`.
     #[serde(default)]
     pub card_times: Vec<(u32, f64)>,
@@ -812,6 +814,31 @@ mod tests {
             posed: false,
             video_rotation: 0,
         }
+    }
+
+    /// The header JSON (with cards) exactly as the code wrote it while `cards` were `cave_capture::CardSeen`, captured
+    /// before the move into [`cards`]: it must read and write back byte for byte.
+    #[test]
+    fn cards_json_is_unchanged_by_the_move() {
+        const OLD: &str = r#"{"version":1,"source":"lidar","width":256,"height":192,"video_width":960,"video_height":720,"lens":{"fx":200.0,"fy":200.0,"cx":128.0,"cy":96.0},"clip_sha":"ab","north_aligned":true,"start_camera":[0.5,1.2,-0.3],"cards":[{"id":2,"word":"CURRENT","point":[0.1,-1.4,-1.0],"corners":[],"sightings":9,"spread_m":0.004},{"id":12,"word":"FORWARD","point":[2.345678901234567,0.0,-3.1],"corners":[[1.0,2.0,3.0],[0.1,0.2,0.3],[-1.5,1e-7,4.0],[7.0,8.0,9.25]],"sightings":31,"spread_m":0.0125}],"card_times":[[2,0.8],[12,1.25]],"posed":true,"video_rotation":90}"#;
+        let h: Header = serde_json::from_str(OLD).unwrap();
+        assert_eq!(
+            h.cards[1],
+            cards::CardSeen {
+                id: cards::CARD_FORWARD,
+                word: "FORWARD".into(),
+                point: [2.345678901234567, 0.0, -3.1],
+                corners: vec![
+                    [1.0, 2.0, 3.0],
+                    [0.1, 0.2, 0.3],
+                    [-1.5, 1e-7, 4.0],
+                    [7.0, 8.0, 9.25]
+                ],
+                sightings: 31,
+                spread_m: 0.0125,
+            }
+        );
+        assert_eq!(serde_json::to_string(&h).unwrap(), OLD);
     }
 
     /// The bytes as the phone recorders put them together by hand (DepthRecorder.swift): JSONSerialization's header

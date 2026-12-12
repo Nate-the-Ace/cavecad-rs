@@ -163,7 +163,7 @@ pub fn clip_place(key: &str) -> String {
 
 /// The compass placement at the standing station (a north-aligned frame only), as a turn-and-shift on survey axes of the
 /// capture frame. `None` without north.
-fn compass_rigid(key: &str, origin: Vec3) -> Option<cave_capture::Rigid> {
+fn compass_rigid(key: &str, origin: Vec3) -> Option<cave_depth::cards::Rigid> {
     let (north, start) = FILES.with(|m| {
         m.borrow()
             .get(key)
@@ -172,13 +172,13 @@ fn compass_rigid(key: &str, origin: Vec3) -> Option<cave_capture::Rigid> {
     if !north {
         return None;
     }
-    let c = cave_capture::from_compass(origin, start, HANDHELD_HEIGHT_M)?;
-    Some(cave_capture::Rigid::of_placement(&c))
+    let c = cave_depth::cards::from_compass(origin, start, HANDHELD_HEIGHT_M)?;
+    Some(cave_depth::cards::Rigid::of_placement(&c))
 }
 
 /// How capture-frame points reach the survey: by the cards when they place the clip (locked), else by the compass in a
 /// north-aligned frame (faint, approximate). `None` when neither.
-fn mapping(key: &str) -> Option<(cave_capture::Rigid, Vec3, bool)> {
+fn mapping(key: &str) -> Option<(cave_depth::cards::Rigid, Vec3, bool)> {
     let (p, origin) = placed(key)?;
     match p.rigid.filter(|_| p.place.by_cards) {
         Some(r) => Some((r, origin, false)),
@@ -204,7 +204,7 @@ pub fn clip_cloud(key: &str, upto: f64, every: usize, stride: usize, keep: f64) 
         .unwrap_or_default();
     pts.into_iter()
         .flat_map(|(p, d)| {
-            let v = r.apply(cave_capture::capture_to_survey(p));
+            let v = r.apply(cave_depth::cards::capture_to_survey(p));
             [
                 (v.x - o.x) as f32,
                 (v.y - o.y) as f32,
@@ -252,7 +252,7 @@ pub fn clip_path(key: &str, upto: f64) -> Vec<f32> {
     path.into_iter()
         .filter(|(t, _)| *t <= upto)
         .flat_map(|(_, p)| {
-            let v = r.apply(cave_capture::capture_to_survey(p));
+            let v = r.apply(cave_depth::cards::capture_to_survey(p));
             [(v.x - o.x) as f32, (v.y - o.y) as f32, (v.z - o.z) as f32]
         })
         .collect()
@@ -271,13 +271,13 @@ pub fn clip_pose_track(key: &str) -> String {
             .map(|f| {
                 (0..f.len())
                     .filter_map(|i| {
-                        let d = r.turn(cave_capture::capture_to_survey(f.forward(i)?));
+                        let d = r.turn(cave_depth::cards::capture_to_survey(f.forward(i)?));
                         let tilt = (d.z / d.norm().max(1e-12))
                             .clamp(-1.0, 1.0)
                             .asin()
                             .to_degrees();
                         let heading =
-                            (tilt.abs() <= 80.0).then(|| cave_capture::bearing_deg(d.x, d.y));
+                            (tilt.abs() <= 80.0).then(|| cave_depth::cards::bearing_deg(d.x, d.y));
                         Some((f.time_of(i), heading, tilt))
                     })
                     .collect()
@@ -374,7 +374,7 @@ mod tests {
         let pid = r["id"].as_str().unwrap().to_string();
         let off = Vec3::new(0.4, -0.3, 0.0);
         let cap = |p: Vec3| [p.x + off.x, p.z + off.z, -(p.y + off.y)];
-        let card = |id: u32, p: Vec3| cave_capture::CardSeen {
+        let card = |id: u32, p: Vec3| cave_depth::cards::CardSeen {
             id,
             word: String::new(),
             point: cap(p),
@@ -548,7 +548,7 @@ mod tests {
         let r: serde_json::Value = serde_json::from_str(&crate::photos::photo_add(&serde_json::json!({"ext": "mov", "sha": sha, "size": 5, "station": b.to_string(), "seconds": n as f64 / 10.0}).to_string(), "photos")).unwrap();
         let pid = r["id"].as_str().unwrap().to_string();
         let cap = |p: Vec3| [p.x, p.z, -p.y];
-        let card = |id: u32, p: Vec3| cave_capture::CardSeen {
+        let card = |id: u32, p: Vec3| cave_depth::cards::CardSeen {
             id,
             word: String::new(),
             point: cap(p),

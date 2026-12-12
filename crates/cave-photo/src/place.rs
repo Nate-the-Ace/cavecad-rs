@@ -1,22 +1,23 @@
 //! Placing a depth clip by Capture's station cards (spec Part G, "Placed by station cards"). While a depth clip records,
 //! the phone finds the CURRENT, FORWARD and REAR cards and keeps each one's place in its own tracked frame (the depth
-//! file's `cards`, in `cave_capture::CardSeen` form). Here those places are matched to the survey's stations:
+//! file's `cards`, in `cave_depth::cards::CardSeen` form). Here those places are matched to the survey's stations:
 //! - CURRENT on the station the clip was taken at: the standing station, or one of its neighbours when the cards fit
 //!   that better (a person's chosen station is the only one tried);
 //! - FORWARD and REAR on that station's neighbours along a leg.
 //!
-//! Every assignment is tried and the best fit kept (`cave_capture::fit_turn_shift`, scale locked); a north-aligned frame
+//! Every assignment is tried and the best fit kept (`cave_depth::cards::fit_turn_shift`, scale locked); a north-aligned frame
 //! (ARKit `.gravityAndHeading`) needs only a shift, so one card is enough there. A card farther from its station than
-//! `cave_capture::misfit_limit` allows is not used and is named. With no usable card the clip is placed by the compass at
+//! `cave_depth::cards::misfit_limit` allows is not used and is named. With no usable card the clip is placed by the compass at
 //! its standing station and the reason is given. The placement is derived each time from the depth file and the survey,
 //! never stored; only a person's choice of station is (`PhotoStationChosen`).
 
-use cave_capture::chain::{fit_turn_shift, misfit_limit};
-use cave_capture::{CardSeen, Rigid, capture_to_survey};
+use cave_depth::cards::{
+    CARD_CURRENT, CARD_FORWARD, CARD_REAR, CardSeen, Rigid, capture_to_survey, fit_turn_shift,
+    misfit_limit,
+};
 use cave_doc::Document;
 use cave_id::Id;
-use cave_lidar::{CARD_CURRENT, CARD_FORWARD, CARD_REAR};
-use cave_survey::Vec3;
+use cave_survey::{Params, Vec3};
 use serde::Serialize;
 
 /// A station as placement sees it: its id, label and survey position.
@@ -30,17 +31,28 @@ pub struct Station {
     pub pos: Vec3,
 }
 
-/// The cave's stations with their positions (as Capture places by them) and the station pairs joined by a leg.
+/// The cave's stations with their positions (loop-closure adjusted, raw where the adjustment does not converge; in
+/// survey order) and the station pairs joined by a leg.
 pub fn survey_stations(doc: &Document) -> (Vec<Station>, Vec<(Id, Id)>) {
-    let stations = cave_capture::stations(doc)
+    let ex = cave_survey::extract(doc);
+    let r = cave_survey::resolve(&ex.legs, &ex.fixed);
+    let adj = Some(cave_survey::adjust(&ex.legs, &r, &Params::default())).filter(|a| a.adjusted);
+    let mut placed: Vec<_> = r.stations.iter().collect();
+    placed.sort_by_key(|(_, p)| p.seq);
+    let stations = placed
         .into_iter()
-        .map(|s| Station {
-            id: s.id,
-            label: s.label,
-            pos: s.pos,
+        .map(|(id, p)| Station {
+            id: *id,
+            label: doc
+                .entity(*id)
+                .map(|e| e.text(cave_doc::Field::StationLabel))
+                .unwrap_or_default(),
+            pos: adj
+                .as_ref()
+                .and_then(|a| a.stations.get(id).copied())
+                .unwrap_or(p.pos),
         })
         .collect();
-    let ex = cave_survey::extract(doc);
     // A station tie is no passage: a clip is never placed along one.
     let legs = ex
         .legs
@@ -84,7 +96,7 @@ pub struct ClipPlace {
 }
 
 /// A placement and, when placed by cards, the transform from the survey axes of the capture frame
-/// (`cave_capture::capture_to_survey`) to the survey.
+/// (`cave_depth::cards::capture_to_survey`) to the survey.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placed {
     /// The placement.
@@ -93,7 +105,7 @@ pub struct Placed {
     pub rigid: Option<Rigid>,
 }
 
-/// Two cards must be at least this far apart sideways to fix the direction between them (as in `cave_capture`).
+/// Two cards must be at least this far apart sideways to fix the direction between them (as Capture's card chaining used).
 const SIDEWAYS_M: f64 = 0.30;
 
 fn word(id: u32) -> &'static str {
