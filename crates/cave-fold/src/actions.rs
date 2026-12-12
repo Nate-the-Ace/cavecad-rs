@@ -123,7 +123,7 @@ pub fn bring_in_actions(yours: &Document, theirs: &Document, c: &Choices) -> Vec
     for (id, _, value, _) in setting_clashes(yours, theirs, &none) {
         out.push(set(id, Field::SettingValue, text(&value)));
     }
-    let plan = pattern_plan(yours, theirs, &none, &c.from_device);
+    let plan = pattern_plan(yours, theirs, &none, &c.from_device, None);
     pattern_actions(&plan, theirs, theirs, &mut out);
     out
 }
@@ -150,7 +150,8 @@ pub fn again_actions(
     for (id, _, value, _) in setting_clashes(before, theirs, &actors) {
         out.push(set(id, Field::SettingValue, text(&value)));
     }
-    let plan = pattern_plan(before, theirs, &actors, &device);
+    let since = record.stamp(Field::FoldCaveId);
+    let plan = pattern_plan(before, theirs, &actors, &device, since);
     pattern_actions(&plan, theirs, after, &mut out);
     out.retain(|a| match a {
         Action::Create { id, kind } => after.entity(*id).is_none_or(|e| e.kind() != *kind),

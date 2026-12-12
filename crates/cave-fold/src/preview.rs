@@ -482,7 +482,7 @@ pub fn preview(yours: &Document, theirs: &Document, ties: &[Tie], prefix: Option
             theirs: t,
         });
     }
-    for p in pattern_plan(yours, theirs, &none, "") {
+    for p in pattern_plan(yours, theirs, &none, "", None) {
         if p.yours.is_some() {
             clashes.push(Clash::PatternDiffers {
                 kind: p.kind,

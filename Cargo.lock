@@ -178,6 +178,7 @@ dependencies = [
  "cave-draw",
  "cave-id",
  "cave-lidar",
+ "cave-pattern",
  "cave-photo",
  "cave-survey",
  "cave-team",

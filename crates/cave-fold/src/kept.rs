@@ -1,7 +1,7 @@
 //! Drawing-wide settings and patterns both caves hold: yours is kept, theirs' patterns come in renamed.
 
 use crate::preview::live;
-use cave_doc::{Action, ActorId, Document, Entity, Field, Kind, Value};
+use cave_doc::{Action, ActorId, Document, Entity, Field, Kind, Stamp, Value};
 use cave_draw::patterns::{FILL, LINE, MOTIF, pattern_id, pattern_style};
 use cave_id::Id;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -46,11 +46,47 @@ pub(crate) fn setting_clashes(
         .collect()
 }
 
-/// A pattern's name with the device it came from: `<name> (from <device>)`. A `;` would end the name inside a line's
-/// style, so it is dropped from the device name.
-pub(crate) fn copy_name(name: &str, device: &str) -> String {
-    let device = device.replace(';', "");
-    format!("{name} (from {})", device.trim())
+/// The longest name a pattern may have (`cave_pattern::valid_name`).
+const NAME_MAX: usize = 40;
+
+/// A name cut to `n` characters, with no space at either end.
+fn cut(s: &str, n: usize) -> String {
+    s.chars().take(n).collect::<String>().trim().to_string()
+}
+
+/// The name a copy of their pattern `name` takes: `<name> from <device>`, holding only what a pattern name may (letters,
+/// digits, spaces, `-`, `_`, `.`; so "Ana's iPhone" is "Anas iPhone" and a `;` never ends the name inside a line's style),
+/// at most 40 characters. When that is empty or `taken`, `" 2"`, `" 3"`, ... is added (the base cut so the whole fits).
+pub(crate) fn copy_name(name: &str, device: &str, taken: &dyn Fn(&str) -> bool) -> String {
+    let allowed = |c: char| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.');
+    let clean = |s: &str| {
+        s.chars()
+            .filter(|c| allowed(*c))
+            .collect::<String>()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let device = clean(device);
+    let base = clean(&if device.is_empty() {
+        name.to_string()
+    } else {
+        format!("{name} from {device}")
+    });
+    let first = cut(&base, NAME_MAX);
+    if !first.is_empty() && !taken(&first) {
+        return first;
+    }
+    (2u32..)
+        .map(|k| {
+            let suffix = format!(" {k}");
+            cut(
+                &format!("{}{suffix}", cut(&base, NAME_MAX - suffix.len())),
+                NAME_MAX,
+            )
+        })
+        .find(|n| !n.is_empty() && !taken(n))
+        .unwrap_or_default()
 }
 
 /// What happens to one pattern of theirs.
@@ -130,6 +166,7 @@ pub(crate) fn pattern_plan(
     theirs: &Document,
     theirs_actors: &HashSet<ActorId>,
     device: &str,
+    since: Option<Stamp>,
 ) -> Vec<PatternPlan> {
     let mine = |id: Id| {
         live(yours, id, Kind::Pattern)
@@ -150,40 +187,65 @@ pub(crate) fn pattern_plan(
         })
         .collect();
     let differs = |id: Id, def: &str| mine(id).is_some_and(|m| m != def);
-    let motifs: BTreeMap<String, String> = pats
+    let copied_motifs: BTreeSet<String> = pats
         .iter()
         .filter(|(id, kind, _, def)| kind == MOTIF && differs(*id, def))
-        .map(|(_, _, name, _)| (name.clone(), copy_name(name, device)))
+        .map(|(_, _, name, _)| name.clone())
         .collect();
     let uses_copied = |def: &str| {
         let mut used = BTreeSet::new();
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(def) {
             motifs_in(&v, &mut used);
         }
-        used.iter().any(|m| motifs.contains_key(m))
+        used.iter().any(|m| copied_motifs.contains(m))
     };
-    let mut out = Vec::new();
-    for (id, kind, name, def) in pats {
-        let cascade = (kind == LINE || kind == FILL) && uses_copied(&def);
-        if !differs(id, &def) && !cascade {
+    let chosen: Vec<_> = pats
+        .into_iter()
+        .filter(|(id, kind, _, def)| {
+            differs(*id, def) || ((kind == LINE || kind == FILL) && uses_copied(def))
+        })
+        .collect();
+    // a name is taken by a pattern of the same kind in either cave, or by a copy chosen before it here; a copy an
+    // earlier bring-in of this cave made (`since`: made after its record, and not theirs) is this copy, not a clash
+    let mut names: BTreeMap<Id, String> = BTreeMap::new();
+    let mut picked: BTreeSet<Id> = BTreeSet::new();
+    for (id, kind, name, _) in &chosen {
+        if mine(*id).is_none() {
             continue;
         }
-        let yours = mine(id);
-        let new_name = if yours.is_some() {
-            copy_name(&name, device)
-        } else {
-            name.clone()
+        let taken = |n: &str| {
+            let p = pattern_id(kind, n);
+            let earlier_copy = |e: &Entity| {
+                live(theirs, p, Kind::Pattern).is_none()
+                    && since.is_some_and(|s| e.stamp(Field::PatternName).is_some_and(|t| t > s))
+            };
+            picked.contains(&p)
+                || live(theirs, p, Kind::Pattern).is_some()
+                || live(yours, p, Kind::Pattern).is_some_and(|e| !earlier_copy(e))
         };
-        out.push(PatternPlan {
-            id,
-            def: rewrite(&def, &new_name, &motifs),
-            kind,
-            name,
-            yours,
-            new_name,
-        });
+        let n = copy_name(name, device, &taken);
+        picked.insert(pattern_id(kind, &n));
+        names.insert(*id, n);
     }
-    out
+    let motifs: BTreeMap<String, String> = chosen
+        .iter()
+        .filter(|(_, kind, _, _)| kind == MOTIF)
+        .filter_map(|(id, _, name, _)| Some((name.clone(), names.get(id)?.clone())))
+        .collect();
+    chosen
+        .into_iter()
+        .map(|(id, kind, name, def)| {
+            let new_name = names.get(&id).cloned().unwrap_or_else(|| name.clone());
+            PatternPlan {
+                id,
+                def: rewrite(&def, &new_name, &motifs),
+                yours: mine(id),
+                kind,
+                name,
+                new_name,
+            }
+        })
+        .collect()
 }
 
 /// Whether a feature draws with a pattern of `kind`: a fill of the caver's own is a `fill-custom` area, a linetype any

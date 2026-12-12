@@ -287,7 +287,7 @@ shelf menu has the same item. Both open one window with three steps. Nothing cha
    - **Drawing-wide settings and patterns** (same derived id, different value): yours is kept and theirs is listed.
      These only change how the map prints (the drawing scale sizes text, symbols and line widths); positions are
      always real metres. A
-     pattern of theirs with the same name and a different look comes in as "<name> (from <device>)", and their objects
+     pattern of theirs with the same name and a different look comes in as "<name> from <device>" (a pattern name allows only letters, digits, spaces, - _ .), and their objects
      that use it use the renamed one.
    - **Photos, clips, voice notes and LiDAR shots tied only by a typed name** are tied to the station that name means in
      theirs, by id, before anything is renamed, so they stay where the surveyor put them.

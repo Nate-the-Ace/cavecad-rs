@@ -454,17 +454,14 @@ fn bringing_in_renames_ties_and_keeps_yours() {
     let copy = d
         .entity(cave_draw::patterns::pattern_id(
             "fill",
-            "Breakdown (from Ana's iPhone)",
+            "Breakdown from Anas iPhone",
         ))
         .unwrap();
     assert_eq!(copy.text(Field::PatternDef), "b");
-    assert_eq!(
-        copy.text(Field::PatternName),
-        "Breakdown (from Ana's iPhone)"
-    );
+    assert_eq!(copy.text(Field::PatternName), "Breakdown from Anas iPhone");
     assert_eq!(
         d.entity(b.feature).unwrap().text(Field::FeatureStyle),
-        "pat:Breakdown (from Ana's iPhone);2;0.5"
+        "pat:Breakdown from Anas iPhone;2;0.5"
     );
     let fold = d.entity(fold_id("cave-of-ana")).unwrap();
     assert_eq!(fold.kind(), Kind::CaveFold);
@@ -610,12 +607,13 @@ fn bringing_in_then_a_later_file_is_the_same_as_the_later_file_first() {
 
     assert_eq!(summary(&one), summary(&two));
     assert_eq!(drawing(&one), drawing(&two));
+    assert_names_valid(&one);
     assert_eq!(
         cave_draw::blobs::get(&one, "drawing-scale").as_deref(),
         Some("500")
     );
     assert_eq!(cave_draw::blobs::get(&one, "grid").as_deref(), Some("2"));
-    let copy = cave_draw::patterns::pattern_id("fill", "Breakdown (from Ana's iPhone)");
+    let copy = cave_draw::patterns::pattern_id("fill", "Breakdown from Anas iPhone");
     assert_eq!(one.entity(copy).unwrap().text(Field::PatternDef), "c");
     let a12 = find(&yours.doc, "A12").unwrap();
     let their_a12 = theirs
@@ -882,17 +880,17 @@ fn their_lines_keep_drawing_with_their_motif() {
             .unwrap()
             .text(Field::PatternDef)
     };
-    let rock = "Rock (from Ana's iPhone)";
+    let rock = "Rock from Anas iPhone";
     assert_eq!(def("motif", "Rock"), motif("Rock", 1.0));
     let copied: serde_json::Value = serde_json::from_str(&def("motif", rock)).unwrap();
     assert_eq!(copied["name"], rock);
     // their Wall equalled yours, but it draws with their motif: it comes in as a copy that names their motif
     assert_eq!(def("line", "Wall"), line_using("Wall", "Rock"));
-    let their_wall = def("line", "Wall (from Ana's iPhone)");
+    let their_wall = def("line", "Wall from Anas iPhone");
     assert_eq!(motifs_named(&their_wall), vec![rock.to_string()]);
     assert_eq!(
         d.entity(wall).unwrap().text(Field::FeatureStyle),
-        "pat:Wall (from Ana's iPhone);1;1"
+        "pat:Wall from Anas iPhone;1;1"
     );
     // Edge is theirs alone: kept under its name, now naming their motif
     assert_eq!(motifs_named(&def("line", "Edge")), vec![rock.to_string()]);
@@ -902,7 +900,7 @@ fn their_lines_keep_drawing_with_their_motif() {
     );
     // the copy goes by its new name inside its definition too, so the library holds both
     let w: serde_json::Value = serde_json::from_str(&their_wall).unwrap();
-    assert_eq!(w["name"], "Wall (from Ana's iPhone)");
+    assert_eq!(w["name"], "Wall from Anas iPhone");
 }
 
 #[test]
@@ -920,7 +918,7 @@ fn only_features_of_the_clashing_kind_are_restyled() {
         .unwrap();
     assert_eq!(
         d.entity(area).unwrap().text(Field::FeatureStyle),
-        "pat:Breakdown (from Ana's iPhone);1;1"
+        "pat:Breakdown from Anas iPhone;1;1"
     );
     assert_eq!(
         d.entity(line).unwrap().text(Field::FeatureStyle),
@@ -941,6 +939,90 @@ fn a_device_name_never_breaks_a_style() {
         .unwrap();
     assert_eq!(
         d.entity(area).unwrap().text(Field::FeatureStyle),
-        "pat:Breakdown (from Anas phone);1;1"
+        "pat:Breakdown from Anas phone;1;1"
+    );
+}
+
+/// Every pattern name in the cave is one a pattern may have.
+fn assert_names_valid(d: &Document) {
+    for p in d.ids_of(Kind::Pattern) {
+        let name = d.entity(p).unwrap().text(Field::PatternName);
+        assert!(cave_pattern::valid_name(&name), "{name:?}");
+    }
+}
+
+#[test]
+fn every_copy_made_has_a_valid_pattern_name() {
+    assert_names_valid(&brought_in().doc);
+    for device in [
+        " Ana;s phone ",
+        "Ana's iPhone",
+        "",
+        "';()",
+        "An extremely long device name that goes on and on",
+    ] {
+        let (mut yours, mut theirs) = pitfall_pair();
+        yours.pattern("motif", "Rock", &motif("Rock", 1.0));
+        yours.pattern("line", "Wall", &line_using("Wall", "Rock"));
+        theirs.pattern("motif", "Rock", &motif("Rock", 2.0));
+        theirs.pattern("line", "Wall", &line_using("Wall", "Rock"));
+        yours.pattern("fill", "A rather long fill name of 33 chr", "a");
+        theirs.pattern("fill", "A rather long fill name of 33 chr", "b");
+        let mut c = choices(vec![tie(&yours, &theirs, "A1", "A1")], "N");
+        c.from_device = device.into();
+        let mut d = merged(&yours.doc, &theirs.doc);
+        d.edit(bring_in_actions(&yours.doc, &theirs.doc, &c))
+            .unwrap();
+        // two copies per clash kind at least: none lost to a name collision
+        assert_eq!(d.ids_of(Kind::Pattern).len(), 6, "{device:?}");
+        assert_names_valid(&d);
+    }
+}
+
+#[test]
+fn a_copy_name_already_used_takes_a_number() {
+    let (mut yours, mut theirs) = pitfall_pair();
+    yours.pattern("fill", "Breakdown", "a");
+    yours.pattern("fill", "Breakdown from Anas iPhone", "yours too");
+    theirs.pattern("fill", "Breakdown", "b");
+    let area = theirs.feature_of("fill-custom", "pat:Breakdown;1;1");
+    let fold = fold_id("cave-of-ana");
+    let c = choices(vec![tie(&yours, &theirs, "A1", "A1")], "N");
+    let mut d = merged(&yours.doc, &theirs.doc);
+    d.edit(bring_in_actions(&yours.doc, &theirs.doc, &c))
+        .unwrap();
+    let def = |d: &Document, n: &str| {
+        d.entity(cave_draw::patterns::pattern_id("fill", n))
+            .map(|e| e.text(Field::PatternDef))
+    };
+    assert_eq!(
+        def(&d, "Breakdown from Anas iPhone").as_deref(),
+        Some("yours too")
+    );
+    assert_eq!(
+        def(&d, "Breakdown from Anas iPhone 2").as_deref(),
+        Some("b")
+    );
+    assert_eq!(
+        d.entity(area).unwrap().text(Field::FeatureStyle),
+        "pat:Breakdown from Anas iPhone 2;1;1"
+    );
+    // a later file changing their pattern again updates that same copy, never a third name
+    theirs.doc.take_outbox();
+    theirs.pattern("fill", "Breakdown", "c");
+    let before = d.clone();
+    for op in theirs.doc.take_outbox() {
+        d.apply(&op).unwrap();
+    }
+    d.edit(again_actions(&before, &d, &theirs.doc, fold))
+        .unwrap();
+    assert_eq!(
+        def(&d, "Breakdown from Anas iPhone 2").as_deref(),
+        Some("c")
+    );
+    assert_eq!(def(&d, "Breakdown from Anas iPhone 3"), None);
+    assert_eq!(
+        def(&d, "Breakdown from Anas iPhone").as_deref(),
+        Some("yours too")
     );
 }
