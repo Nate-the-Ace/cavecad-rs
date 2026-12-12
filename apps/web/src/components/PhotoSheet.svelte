@@ -8,6 +8,8 @@
   import { engine, type Scope } from '../lib/engine';
   import { photos } from '../lib/photos.svelte';
   import { rangeText } from '../lib/clip-track';
+  import { depthBadge, placeWords } from '../lib/depth-view';
+  import { survey } from '../lib/survey.svelte';
   import { clipElsewhere, clipLength, clipTranscriptSlot, facingLine, isClip, photoBy, pictureNote, sizeText } from '../lib/photo-files';
 
   let { id, scope, onretake, onclose }: { id: string; scope: Scope; onretake?: () => void; onclose: () => void } = $props();
@@ -59,12 +61,18 @@
       <b>{clip ? 'Clip' : 'Photo'} at {p.station_label || 'no station'}</b>
       <button class="done" onclick={done}>Done</button>
     </header>
+    {#if photos.place[p.id]}
+      {@const pw = placeWords(photos.place[p.id]!, survey.standing || p.station_label)}
+      <p class="meta"><b>{pw.head}</b><br />{pw.sub}</p>
+      {#each pw.extra as line}<p class="meta warn">{line}</p>{/each}
+    {/if}
     {#if clip && clipElsewhere(p.path)}
       <div class="miss">{clipElsewhere(p.path)}</div>
     {:else if !pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id]) && clip}
       <!-- svelte-ignore a11y_media_has_caption: the clip is the surveyor's own recording; its caption is the field below -->
       <video src={photos.urls[p.id]} controls playsinline preload="metadata"></video>
       <span class="dur">{clipLength(p.seconds ?? 0)} · {sizeText(p.size)}</span>
+      {#if photos.depth[p.id]}<span class="badge">{depthBadge(photos.depth[p.id]!.source)}</span>{/if}
     {:else if !pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id])}
       <img src={photos.urls[p.id]} alt={p.caption || 'Station photo'} />
     {:else}
@@ -82,6 +90,7 @@
         {#if !p.station}<option value="">{p.station_label ? `Waiting for ${p.station_label}` : 'Pick a station'}</option>{/if}
         {#each stations as s (s.id)}<option value={s.id}>{s.label}</option>{/each}
       </select>
+      {#if photos.place[p.id]?.by_cards}<span class="meta">{placeWords(photos.place[p.id]!, survey.standing || p.station_label).stationNote}</span>{/if}
     </label>
     <p class="meta">{clip && photos.tracks[p.id] ? rangeText(photos.tracks[p.id]!, p.declination) : facingLine(p.heading, p.declination, p.tilt, clip)}</p>
     <!-- the photo-by slot: empty until the trips plan (Part E) fills photoBy() -->
@@ -91,6 +100,8 @@
 {/if}
 
 <style>
+  .badge { align-self: flex-start; font-size: 11px; padding: 1px 6px; border-radius: 8px; background: var(--panel-2); color: var(--muted); }
+  .warn { color: var(--warn, #a15c00); }
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 40; }
   .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 88%; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px calc(16px + env(safe-area-inset-bottom)); background: var(--panel); border-radius: 14px 14px 0 0; box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.2); max-width: 560px; margin: 0 auto; }
   header { display: flex; justify-content: space-between; align-items: center; }

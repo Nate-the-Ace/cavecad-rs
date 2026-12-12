@@ -10,6 +10,7 @@
   import { cave, changed } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
   import { photos } from '../lib/photos.svelte';
+  import { depthBadge } from '../lib/depth-view';
   import { clipElsewhere, facingShort, isClip, photoBy, photoDate, photoFileName, pictureNote } from '../lib/photo-files';
   import { isDesktop } from '../lib/desktop';
   import { deliverFile } from '../lib/deliver-file';
@@ -133,6 +134,7 @@
     <div class="text">
       {#if p.caption}<b>{p.caption}</b><br />{/if}
       {p.station_label || 'No station'} · {facingShort(p.shown_heading, p.tilt)}<br />
+      {#if photos.depth[p.id]}<span class="dim">{depthBadge(photos.depth[p.id]!.source)}</span><br />{/if}
       <span class="dim">{photoDate(p.taken_at)}{#if photoBy(p)}<span data-slot="photo-by"> · {photoBy(p)}</span>{/if}</span>
     </div>
     {#if moving}

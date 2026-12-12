@@ -49,7 +49,7 @@
     {
       "id": 5,
       "subject": "Task 6: A clip's depth kept, loaded and labelled",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         4
       ],

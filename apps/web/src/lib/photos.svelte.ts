@@ -4,7 +4,8 @@
 // undoable edit in the panel that took it, the picture is kept beside the cave's scan pages. A picture that is missing
 // or changed is a status (the panel and the Map name the file), never damage. The rules are in photo-files.ts.
 import { untrack } from 'svelte';
-import { engine, type PhotoInfo, type Scope } from './engine';
+import { engine, type DepthInfo, type PhotoInfo, type Scope } from './engine';
+import { depthPathOf, type ClipPlace } from './depth-view';
 import { cave, changed } from './cave.svelte';
 import { shelf } from './shelf.svelte';
 import { idbPages } from './local-pages-idb';
@@ -54,6 +55,10 @@ export const photos = $state({
   tracks: {} as Record<string, ClipTrack | null>,
   /** The clip playing in the Photos panel and its true heading now: the Map's line sweeps with it. Null: none playing. */
   playing: null as { id: string; heading: number | null; tilt: number | null } | null,
+  /** Each clip's loaded depth (null: none, or another clip's), by photo id. */
+  depth: {} as Record<string, DepthInfo | null>,
+  /** How each clip with depth is placed (by cards or compass), by photo id. */
+  place: {} as Record<string, ClipPlace | null>,
 });
 
 /** Pictures added before a new local cave had its shelf id, by path: held here and stored once it has one. */
@@ -104,6 +109,9 @@ export async function refreshPhotos(): Promise<void> {
     delete photos.urls[id];
     delete photos.status[id];
     delete photos.tracks[id];
+    if (id in photos.depth) engine.depthDrop(id);
+    delete photos.depth[id];
+    delete photos.place[id];
     delete cachedFor[id];
   }
   const settled = (id: string) => photos.status[id] === 'ok' || photos.status[id] === 'changed';
@@ -125,6 +133,24 @@ export async function refreshPhotos(): Promise<void> {
       const t = await findPicture({ ...p, path: trackPathOf(p.path) });
       photos.tracks[p.id] = t ? parseTrack(await t.text(), p.sha) : null;
     }
+    if (p.seconds !== null && !(p.id in photos.depth)) {
+      const d = await findPicture({ ...p, path: depthPathOf(p.path) });
+      if (mine !== seq) return;
+      const info = d ? engine.depthLoad(p.id, new Uint8Array(await d.arrayBuffer()), p.sha) : null;
+      photos.depth[p.id] = info && typeof info !== 'string' ? info : null;
+      if (photos.depth[p.id]) {
+        const place = engine.clipPlace(p.id);
+        photos.place[p.id] = place;
+        if (place?.by_cards) {
+          // placed by cards: the direction comes from the tracked pose (true heading); stored as a track whose headings
+          // are taken back to magnetic with this photo's declination, so every view adds it again the same way
+          const pose = engine.clipPoseTrack(p.id).map(([t, h, tilt]) => [t, h === null ? null : h - (p.declination ?? 0), tilt] as [number, number | null, number | null]);
+          photos.tracks[p.id] = makeTrack(p.sha, pose);
+        }
+        photos.list = engine.photoList(); // a card-placed clip is listed at the CURRENT card's station
+        changed();
+      }
+    }
   }
 }
 
@@ -138,6 +164,9 @@ function forget() {
   photos.selected = '';
   photos.tracks = {};
   photos.playing = null;
+  for (const id of Object.keys(photos.depth)) engine.depthDrop(id);
+  photos.depth = {};
+  photos.place = {};
   found.clear();
   pending.clear();
   cachedFor = {};
@@ -234,6 +263,13 @@ export interface RawTrack {
 }
 
 /** Keeps a clip's direction track beside it (nothing when too few samples fall inside the clip). */
+/** Keeps a clip's depth file beside it (the native recorder's; crates/cave-depth checks it names this clip when loaded). */
+async function keepDepth(clipPath: string, bytes: Uint8Array | null | undefined): Promise<void> {
+  if (!bytes || !bytes.length) return;
+  const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/octet-stream' });
+  await keepPicture(depthPathOf(clipPath), blob, await sha256Hex(blob));
+}
+
 async function keepTrack(clipPath: string, clipSha: string, seconds: number, raw: RawTrack | null | undefined): Promise<void> {
   if (!raw) return;
   const track = makeTrack(clipSha, alignToClip(raw.samples, raw.endAt, seconds));
@@ -255,7 +291,7 @@ export interface PhotoTarget {
  * `aim`: the camera's heading and tilt when the shutter screen opened (the phone's camera button), else nothing measured.
  * Gives back what to tell the person, or ''.
  */
-export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, aim: { heading: number | null; tilt: number | null } = { heading: null, tilt: null }, raw: RawTrack | null = null): Promise<{ ids: string[]; message: string }> {
+export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, aim: { heading: number | null; tilt: number | null } = { heading: null, tilt: null }, raw: RawTrack | null = null, depth: Uint8Array | null = null): Promise<{ ids: string[]; message: string }> {
   const no = cannotAdd('photos');
   if (no) return { ids: [], message: (photos.message = no) };
   if (!at.station && !at.label.trim()) return { ids: [], message: (photos.message = 'Pick a station first: a photo is kept at a station.') };
@@ -301,6 +337,7 @@ export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, ai
       }
       ids.push(r.id);
       if (seconds !== null) await keepTrack(r.path, sha, seconds, raw);
+      if (seconds !== null) await keepDepth(r.path, depth);
       if (kept.message) said.push(kept.message);
     }
   } finally {
@@ -316,7 +353,7 @@ export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, ai
  * Retake: replaces the picture of photo `id` with `file` (same photo, station and caption), one undoable edit in `scope`.
  * The picture it replaces stays in the package, so an undo brings it back. Gives back what to tell the person, or ''.
  */
-export async function retakePhoto(id: string, file: File, scope: Scope, aim: { heading: number | null; tilt: number | null }, raw: RawTrack | null = null): Promise<string> {
+export async function retakePhoto(id: string, file: File, scope: Scope, aim: { heading: number | null; tilt: number | null }, raw: RawTrack | null = null, depth: Uint8Array | null = null): Promise<string> {
   const problem = photoProblem(file.name, file.size, file.type);
   if (problem) return problem;
   const ext = photoExt(file.name, file.type)!;
@@ -332,6 +369,7 @@ export async function retakePhoto(id: string, file: File, scope: Scope, aim: { h
   const r = engine.photoRetake(id, { ext, sha, size: file.size, heading: aim.heading, tilt: aim.tilt, taken_at: new Date(file.lastModified || Date.now()).toISOString(), seconds }, scope);
   if (typeof r === 'string') return r.replace(/^error: /, '');
   if (seconds !== null) await keepTrack(r.path, sha, seconds, raw);
+  if (seconds !== null) await keepDepth(r.path, depth);
   changed(); // the refresh finds the new picture: the cache follows the picture, not the photo id
   await refreshPhotos();
   return kept.message;
