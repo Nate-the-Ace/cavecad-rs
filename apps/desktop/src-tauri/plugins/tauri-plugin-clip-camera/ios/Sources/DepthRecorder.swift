@@ -238,7 +238,8 @@ final class DepthRecorder: UIViewController, ARSessionDelegate {
         audioIn?.markAsFinished()
         let taken = Taken(
             clipURL: clipURL, start: start, frames: frames, lens: lens, depthSize: depthSize, startCamera: startCamera,
-            cards: tracker.records.map(\.json), cardTimes: acceptedAt.map { [$0.key.rawValue, $0.value] },
+            // accepted cards only (steady for about 0.5 s while recording), as Android's CardFinder writes them
+            cards: tracker.records.filter { r in acceptedAt.keys.contains { $0.rawValue == r.id } }.map(\.json), cardTimes: acceptedAt.map { [$0.key.rawValue, $0.value] },
             samples: samples, rotation: rotation)
         w.finishWriting {
             let seconds = CMTimeGetSeconds(AVURLAsset(url: taken.clipURL).duration)
