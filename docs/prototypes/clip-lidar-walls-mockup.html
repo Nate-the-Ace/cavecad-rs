@@ -65,17 +65,16 @@
 <div class="narr" id="narr"></div>
 <div class="desk" id="desk"></div>
 
-<h2>Open refinement questions</h2>
+<h2>Decisions (Nathan, 2026-12-12)</h2>
 <div class="q"><ol>
-  <li><b>Clips placed by compass only</b> (no station card in view): shown in 3D too, drawn paler and marked "placed by compass", or only clips the cards placed? (Shown: both; compass ones paler. Today a compass-only clip shows nothing, which is likely why your clip did not appear.)</li>
-  <li><b>What "walls from this clip" makes:</b> guides you snap to while drawing (shown first), and a "Make wall lines" button that turns them into real wall lines you can edit. Both, guides only, or lines only?</li>
-  <li><b>Where it applies:</b> Plan (Map), Profile and Cross Section, each a toggle in the ribbon tab, all on by default. Right?</li>
-  <li><b>The cut:</b> plan walls from a slice at a height above the station (default 1.0 m, thickness 0.3 m, both in the ribbon tab, in your units). Profile: floor and ceiling along the clip's passage. Section: the outline across the passage at the section's station. Good defaults?</li>
-  <li><b>Several clips at one place:</b> each clip is its own cloud and its own walls (shown). Or merge all clips near a station into one set of walls?</li>
-  <li><b>Phone:</b> the in-cave sketchpad shows a clip's plan guides too (snap while sketching in the cave), or desktop and web only for now?</li>
-  <li><b>Old Capture data</b> already in caves (LiDAR shots and their <code>lidar/*.cvcap</code> files): kept and carried untouched (the format rule) but never shown. Should the cave say so once ("This cave has 3 old CaveCAD Capture shots; they are kept but no longer shown"), or stay silent?</li>
-  <li><b>Server:</b> the server's "LiDAR captures" storage and the Account page's "LiDAR captures" line go too? Captures already uploaded there: delete them, or leave them until the person removes their account?</li>
-  <li><b>The Capture app's source</b> (<code>apps/capture-ios</code>) is deleted from the repo (git history keeps it); the printable station cards move to <code>apps/station-cards/cards</code>. OK?</li>
+  <li><b>Compass-placed clips</b> show as LiDAR too, paler and marked "placed by compass".</li>
+  <li><b>Walls from clips</b> give snap guides (worked out each time, never stored) and a "Make wall lines" button that makes real, editable wall lines (one undo step in each panel).</li>
+  <li><b>Views:</b> Plan, Profile and Cross Section, each a toggle in the contextual ribbon tab, all on.</li>
+  <li><b>The cut:</b> 1.0 m above the station, 0.3 m thick by default (in the person's units). <b>All clips at the station are cut together</b> into one set of walls.</li>
+  <li><b>Phone:</b> the in-cave sketchpad shows the plan guides too and snaps to them.</li>
+  <li><b>Old Capture data</b> in caves is kept and carried, never shown, nothing said.</li>
+  <li><b>Server:</b> the LiDAR captures route, upload code and the Account line go; captures already uploaded stay untouched.</li>
+  <li><b>The Capture app's source</b> is deleted from the repo; the printable station cards move to <code>apps/station-cards/cards</code>.</li>
 </ol></div>
 
 <script>
@@ -149,7 +148,7 @@ function section(t, guides, made) {
   return s;
 }
 function ribbon(ctx, made) {
-  let s = `<div class="ribbon"><span class="rtab">File</span><span class="rtab ${ctx ? '' : 'on'}">Home</span><span class="rtab">Draw</span><span class="rtab">Survey</span><span class="rtab">View</span>${ctx ? '<span class="rtab ctx on">Walls from clip at A4</span>' : ''}</div>`;
+  let s = `<div class="ribbon"><span class="rtab">File</span><span class="rtab ${ctx ? '' : 'on'}">Home</span><span class="rtab">Draw</span><span class="rtab">Survey</span><span class="rtab">View</span>${ctx ? '<span class="rtab ctx on">Walls from clips at A4</span>' : ''}</div>`;
   if (!ctx) return s + `<div class="rbody"><div class="tool"><i></i>Line</div><div class="tool"><i></i>Wall</div><div class="tool"><i></i>Symbol</div><div class="tool"><i></i>Text</div><div class="tool"><i></i>Clips</div></div>`;
   return s + `<div class="rbody">
     <div class="grp"><div class="ctl"><span class="tb on">Plan</span><span class="tb on">Profile</span><span class="tb on">Section</span></div><div class="gn">Views</div></div>
