@@ -45,6 +45,19 @@ function landed(name: string, home: Home | null = null) {
 }
 
 /**
+ * Puts a cave file's tables on screen as a cave this shelf does not keep yet (synced in from another device), as
+ * a recovered cave is landed: through `openImage`, then with no record until the caller keeps it (`storeOpenCave`). A
+ * sentence when it could not; the cave on screen is then left as it was.
+ */
+export function openImageAsNew(file: { image: string; carry: Uint8Array | null }, name: string): string | null {
+  const opened = openImage(file);
+  if (opened) return opened;
+  shelf.currentId = '';
+  landed(name);
+  return null;
+}
+
+/**
  * Puts the open cave away: nothing is on screen, nothing can write it back to the shelf, and its room (the live link
  * to the server) closes, as when the app starts with no cave. What was unsaved is kept on the shelf first, so a delete
  * that then fails loses nothing. The engine is given a blank scratch cave so the closed one is not left in memory;

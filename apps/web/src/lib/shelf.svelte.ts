@@ -66,6 +66,12 @@ export interface ShelfRecord {
    * (`takePlaceOf`). It is not listed on the shelf: the repaired cave's card shows it and can remove it.
    */
   backupOf?: string;
+  /**
+   * The `cave_id` written in the kept file (not always this record's id: a cave opened from a file keeps the file's id),
+   * which a sync file from another device is matched by. Absent on records kept before sync files were matched: read
+   * once from the file (`caveIdOf`).
+   */
+  caveId?: string;
 }
 
 /** The caves the shelf lists: every record but the damaged originals kept as backups under a repaired cave. */
@@ -838,6 +844,8 @@ async function storeNow(source: string, serial: number): Promise<boolean> {
     refreshIdentity();
     const image = engine.fileImage(rec.id, rec.name, `cavecad-rs ${engine.version()}`);
     if (image.startsWith('error:')) throw new Error(image);
+    const caveId = engine.caveId(); // written by the image above at the latest
+    if (caveId) rec.caveId = caveId; // what a sync file from another device finds this cave by (handoff-flow.ts)
     // From here on the save works from what it has in hand (the image), so it is finished even if another cave is opened
     // meanwhile: that cave's own save comes after it.
     const bytes = await pack({ name: rec.name, image, carry });
@@ -1104,6 +1112,34 @@ export async function summaryOf(rec: ShelfRecord): Promise<CaveSummary | null> {
     shelf.records = sorted(shelf.records.map((r) => (r.id === rec.id ? next : r)));
   }
   return summary;
+}
+
+/**
+ * The `cave_id` written in a kept cave's file. A record kept before cave ids were noted is read once from its file and
+ * remembered. '' when the file cannot be read (it is tried again next time).
+ */
+export async function caveIdOf(rec: ShelfRecord): Promise<string> {
+  if (rec.caveId !== undefined) return rec.caveId;
+  const got = await imageOf(rec.id, true);
+  if (!got || !('image' in got)) return '';
+  const id = got.caveId;
+  const next: ShelfRecord = { ...rec, caveId: id };
+  try {
+    await put(next, null);
+  } catch {
+    /* read again next time */
+  }
+  shelf.records = shelf.records.map((r) => (r.id === rec.id ? next : r));
+  return id;
+}
+
+/** The kept cave whose file is cave `caveId` (only caves this person may see), or null. */
+export async function shelfCaveWithId(caveId: string): Promise<ShelfRecord | null> {
+  if (!caveId) return null;
+  for (const rec of [...shelf.records]) {
+    if ((await caveIdOf(rec)) === caveId) return shelf.records.find((r) => r.id === rec.id) ?? rec;
+  }
+  return null;
 }
 
 /**
