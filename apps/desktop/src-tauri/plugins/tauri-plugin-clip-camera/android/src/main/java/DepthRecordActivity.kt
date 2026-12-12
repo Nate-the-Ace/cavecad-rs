@@ -237,11 +237,13 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
         capture?.close()
         device?.close()
         session?.pause()
-        val seconds = android.media.MediaMetadataRetriever().run {
-            setDataSource(file.absolutePath)
-            val ms = extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toDoubleOrNull()
-            release()
-            (ms ?: 0.0) / 1000.0
+        val seconds = clipSeconds(file)
+        if (seconds == null) {
+            // stopped within about a second: MediaRecorder wrote no playable file, so there is no clip to give
+            file.delete()
+            setResult(RESULT_CANCELED)
+            finish()
+            return
         }
         val depth = writeDepth()
         setResult(
@@ -375,6 +377,21 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
         val depth = File(cacheDir, file.name.replace(".mp4", ".depth"))
         depth.writeBytes(out.toByteArray())
         return depth
+    }
+
+    /** The clip's length in seconds, or null when the file is missing, empty or unreadable. */
+    private fun clipSeconds(f: File): Double? {
+        if (!f.exists() || f.length() == 0L) return null
+        val meta = android.media.MediaMetadataRetriever()
+        return try {
+            meta.setDataSource(f.absolutePath)
+            meta.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toDoubleOrNull()
+                ?.let { it / 1000.0 }?.takeIf { it > 0 && it.isFinite() }
+        } catch (_: RuntimeException) {
+            null
+        } finally {
+            try { meta.release() } catch (_: Exception) {}
+        }
     }
 
     private fun deflate(raw: ByteArray): ByteArray {
