@@ -54,5 +54,9 @@
   "chat.png": {
     "source": "apps/web/src/panels/ChatPanel.svelte",
     "hash": "03bcc93bcd7efdda344f1c935903cab7c2b79d736334691972cf1d3e4e1f32ac"
+  },
+  "notes.png": {
+    "source": "apps/web/src/panels/NotesPanel.svelte",
+    "hash": "eb216d8326067b1a8822a805eaac380efd0039e81abca07a51529288978a4d1e"
   }
 }

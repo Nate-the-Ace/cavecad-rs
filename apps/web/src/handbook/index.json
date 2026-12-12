@@ -73,6 +73,12 @@
     "panel": "photos"
   },
   {
+    "id": "notes",
+    "group": "Panels",
+    "title": "Notes",
+    "panel": "notes"
+  },
+  {
     "id": "sheet",
     "group": "Panels",
     "title": "Sheet",
