@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Depth clips mockup</title>
+<style>
+  :root { --bg: #f4f5f7; --panel: #ffffff; --panel-2: #eceef2; --line: #d9dce3; --text: #1b1f27; --text-strong: #0d1017; --muted: #667085; --dim: #98a2b3; --accent: #2563eb; --accent-bg: #e6eefc; --warn: #a15c00; --warn-bg: #fdf1dc; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; margin: 24px 24px 4px; color: var(--text-strong); }
+  .sub { margin: 0 24px 18px; color: var(--muted); max-width: 960px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 26px 24px 10px; }
+  .row { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; padding: 0 24px; }
+  .step { width: 300px; } .step.wide { width: 620px; }
+  .num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--text-strong); color: #fff; font-size: 12px; font-weight: 600; margin-right: 6px; }
+  .cap { font-weight: 600; color: var(--text-strong); margin: 0 0 4px; }
+  .why { color: var(--muted); font-size: 12px; margin: 0 0 10px; min-height: 34px; }
+  .phone { width: 300px; height: 600px; background: #111; border: 1px solid var(--line); border-radius: 28px; box-shadow: 0 6px 22px rgb(0 0 0 / .14); overflow: hidden; position: relative; display: flex; flex-direction: column; color: #fff; }
+  .phone.light { background: var(--panel); color: var(--text); }
+  .notch { height: 30px; display: flex; justify-content: space-between; align-items: center; padding: 0 20px; font-size: 11px; font-weight: 600; flex: none; }
+  .frame { position: relative; flex: 1; overflow: hidden; }
+  .frame svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .chip { position: absolute; top: 10px; left: 10px; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; background: rgb(0 0 0 / .55); }
+  .chip.est { background: #a15c00; }
+  .legend { position: absolute; right: 10px; top: 40px; bottom: 60px; width: 14px; border-radius: 7px; background: linear-gradient(#fde725, #5ec962, #21918c, #3b528b, #440154); }
+  .legend span { position: absolute; right: 18px; font-size: 10px; white-space: nowrap; text-shadow: 0 1px 2px #000; }
+  .ctl { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px 18px; font-size: 12px; gap: 6px; }
+  .tog { padding: 3px 9px; border: 1px solid #555; border-radius: 12px; }
+  .tog.on { border-color: #ffd60a; color: #ffd60a; }
+  .tag { position: absolute; font-size: 12px; font-weight: 700; background: #fff; color: #111; padding: 2px 7px; border-radius: 6px; box-shadow: 0 2px 6px rgb(0 0 0 / .4); white-space: nowrap; }
+  .sheetbar { padding: 10px 14px; background: #1c1c1e; font-size: 12px; line-height: 1.5; }
+  .cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin: 0 24px; max-width: 1000px; }
+  .opt { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .opt h3 { margin: 0 0 6px; font-size: 14px; }
+  .opt ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; }
+  .opt .mini { display: flex; gap: 10px; margin-top: 8px; }
+  .mini .ph { width: 140px; height: 250px; border-radius: 18px; border: 1px solid var(--line); background: #111; color: #fff; position: relative; overflow: hidden; font-size: 10px; }
+  .mini .ph.l { background: #fff; color: var(--text); }
+  .mode { position: absolute; bottom: 44px; left: 0; right: 0; display: flex; justify-content: center; gap: 8px; color: #aaa; }
+  .mode b { color: #ffd60a; }
+  .shut { position: absolute; bottom: 8px; left: 50%; width: 30px; height: 30px; margin-left: -15px; border-radius: 50%; border: 3px solid #fff; }
+  .shut::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: #d92d20; }
+  .q { margin: 30px 24px 40px; max-width: 960px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .q h3 { margin: 0 0 8px; font-size: 14px; } .q ol { margin: 0; padding-left: 20px; } .q li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<h1>Depth in station clips</h1>
+<p class="sub">On a phone that can sense depth, a clip also records how far away every part of the picture is. In CaveCAD that shows as depth colour while it plays and lets you measure by tapping. LiDAR iPhones and iPads measure depth; Android phones estimate it from movement, and those clips say "estimated" everywhere a number appears.</p>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6b5b4a"/><stop offset=".5" stop-color="#3d342b"/><stop offset="1" stop-color="#7a6a55"/></linearGradient>
+    <radialGradient id="dep" cx=".5" cy=".55" r=".6"><stop offset="0" stop-color="#440154"/><stop offset=".35" stop-color="#3b528b"/><stop offset=".6" stop-color="#21918c"/><stop offset=".82" stop-color="#5ec962"/><stop offset="1" stop-color="#fde725"/></radialGradient>
+  </defs>
+  <symbol id="room" viewBox="0 0 300 470"><rect width="300" height="470" fill="url(#g1)"/><path d="M0 0 L300 0 L230 150 L70 150 Z" fill="#2e2822"/><path d="M0 470 L300 470 L220 320 L80 320 Z" fill="#4a3f34"/><path d="M0 0 L70 150 L80 320 L0 470 Z" fill="#5a4c3e"/><path d="M300 0 L230 150 L220 320 L300 470 Z" fill="#54473a"/><rect x="70" y="150" width="160" height="170" fill="#1e1a16"/><path d="M110 330 L130 260 L150 330 Z" fill="#8a7861"/></symbol>
+  <symbol id="roomdepth" viewBox="0 0 300 470"><rect width="300" height="470" fill="url(#dep)"/><path d="M0 0 L300 0 L230 150 L70 150 Z" fill="#5ec962" opacity=".55"/><path d="M0 470 L300 470 L220 320 L80 320 Z" fill="#fde725" opacity=".55"/><path d="M0 0 L70 150 L80 320 L0 470 Z" fill="#b5de2b" opacity=".55"/><path d="M300 0 L230 150 L220 320 L300 470 Z" fill="#b5de2b" opacity=".5"/><rect x="70" y="150" width="160" height="170" fill="#440154"/><path d="M110 330 L130 260 L150 330 Z" fill="#35b779"/></symbol>
+</svg>
+
+<h2>Playing a clip with depth</h2>
+<div class="row">
+  <div class="step">
+    <p class="cap"><span class="num">1</span>Plain playback</p>
+    <p class="why">A LiDAR clip is marked "Depth". Direction overlay as before (hidden here to keep it readable).</p>
+    <div class="phone">
+      <div class="notch"><span>‹ Photos</span><span>A4</span></div>
+      <div class="frame"><svg><use href="#room"/></svg><span class="chip">Depth · LiDAR</span></div>
+      <div class="ctl"><span>❚❚ 0:11 / 0:24</span><span class="tog">Depth</span><span class="tog">Measure</span><span class="tog on">Direction</span></div>
+    </div>
+  </div>
+  <div class="step">
+    <p class="cap"><span class="num">2</span>Depth colour on</p>
+    <p class="why">Near is yellow, far is purple, with a scale on the right in the chosen units. It plays with the clip.</p>
+    <div class="phone">
+      <div class="notch"><span>‹ Photos</span><span>A4</span></div>
+      <div class="frame"><svg><use href="#roomdepth"/></svg><span class="chip">Depth · LiDAR</span>
+        <div class="legend"><span style="top:-4px">0.5 m</span><span style="top:45%">3 m</span><span style="bottom:-4px">8 m+</span></div></div>
+      <div class="ctl"><span>❚❚ 0:11 / 0:24</span><span class="tog on">Depth</span><span class="tog">Measure</span><span class="tog">Direction</span></div>
+    </div>
+  </div>
+  <div class="step">
+    <p class="cap"><span class="num">3</span>Tap to measure</p>
+    <p class="why">Paused, Measure on. One tap: distance from the camera. Second tap: the distance between the two points.</p>
+    <div class="phone">
+      <div class="notch"><span>‹ Photos</span><span>A4</span></div>
+      <div class="frame"><svg><use href="#room"/><circle cx="40" cy="260" r="7" fill="none" stroke="#fff" stroke-width="2.5"/><circle cx="262" cy="250" r="7" fill="none" stroke="#fff" stroke-width="2.5"/><path d="M47 259 L255 251" stroke="#fff" stroke-width="2" stroke-dasharray="6 4"/></svg><span class="chip">Depth · LiDAR</span>
+        <span class="tag" style="left:16px;top:226px">2.1 m away</span><span class="tag" style="left:200px;top:216px">2.4 m away</span><span class="tag" style="left:100px;top:268px;background:#ffd60a">width 3.6 m</span></div>
+      <div class="sheetbar">Wall to wall: <b>3.6 m</b> · ± 5 cm<br><span style="color:#aaa">Tap again to start over · Save as note</span></div>
+      <div class="ctl"><span>▶ 0:11 / 0:24</span><span class="tog">Depth</span><span class="tog on">Measure</span><span class="tog">Direction</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="row" style="margin-top:22px">
+  <div class="step">
+    <p class="cap"><span class="num">4</span>Android: estimated depth</p>
+    <p class="why">Same views, marked "estimated" with a wider error, since the phone guessed depth from its own movement.</p>
+    <div class="phone">
+      <div class="notch"><span>‹ Photos</span><span>A6</span></div>
+      <div class="frame"><svg><use href="#room"/><circle cx="130" cy="300" r="7" fill="none" stroke="#fff" stroke-width="2.5"/></svg><span class="chip est">Depth · estimated</span>
+        <span class="tag" style="left:96px;top:266px">≈ 3.0 m away</span></div>
+      <div class="sheetbar">Distance: <b>≈ 3.0 m</b> · ± 0.6 m (estimated)<br><span style="color:#aaa">Estimated from the phone's movement</span></div>
+      <div class="ctl"><span>▶ 0:04 / 0:09</span><span class="tog">Depth</span><span class="tog on">Measure</span><span class="tog">Direction</span></div>
+    </div>
+  </div>
+  <div class="step wide">
+    <p class="cap"><span class="num">5</span>Desktop: same in the Photos panel</p>
+    <p class="why">Depth colour and Measure work on the desktop too, with the mouse. "Save as note" keeps a measurement as the clip's caption text so it is not lost.</p>
+    <div style="background:var(--panel);border:1px solid var(--line);border-radius:8px;display:grid;grid-template-columns:1fr 220px;overflow:hidden;height:300px">
+      <div style="position:relative;background:#111"><svg viewBox="0 0 300 470" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%"><use href="#roomdepth"/></svg><div class="legend" style="top:20px;bottom:20px"><span style="top:-4px;color:#fff">0.5 m</span><span style="bottom:-4px;color:#fff">8 m+</span></div></div>
+      <div style="padding:10px;font-size:12px;display:flex;flex-direction:column;gap:6px"><b>Pan of the chamber</b><span style="color:var(--muted)">A4 · 0:24 · by Ana Ruiz · Depth · LiDAR</span><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="tog on" style="border-color:var(--accent);color:var(--accent)">Depth</span><span class="tog" style="border-color:var(--line);color:var(--text)">Measure</span><span class="tog" style="border-color:var(--line);color:var(--text)">Direction</span></div><span style="color:var(--muted);margin-top:6px">Measurements saved: chamber width 3.6 m (0:11)</span></div>
+    </div>
+  </div>
+</div>
+
+<h2>Where a depth clip is recorded: two choices</h2>
+<div class="cmp">
+  <div class="opt">
+    <h3>A · CaveCAD's own Photo &gt; Video</h3>
+    <div class="mini">
+      <div class="ph"><div style="padding:8px">viewfinder</div><span class="chip" style="top:24px">Depth on</span><div class="mode"><span>PHOTO</span><b>VIDEO</b></div><div class="shut"></div></div>
+      <div style="font-size:12px;color:var(--muted)">One button for every photo and clip. On a LiDAR iPhone or a depth-capable Android, Video records depth too; elsewhere it is an ordinary clip.</div>
+    </div>
+    <ul><li>One place, one habit in the cave</li><li>New native camera code in CaveCAD (iPhone LiDAR, Android ARCore)</li><li>Clip, depth and direction track in one recording</li></ul>
+  </div>
+  <div class="opt">
+    <h3>B · CaveCAD Capture gains a video mode</h3>
+    <div class="mini">
+      <div class="ph"><div style="padding:8px">Capture · A4</div><div class="mode"><span>SHOT</span><b>CLIP</b></div><div class="shut"></div></div>
+      <div style="font-size:12px;color:var(--muted)">Capture already records LiDAR shots with station cards. A clip mode there adds depth video; CaveCAD imports it with the shot.</div>
+    </div>
+    <ul><li>Builds on Capture's existing LiDAR and placement code</li><li>A second app to open; iPhone only (Capture has no Android version)</li><li>Android estimated depth would still need CaveCAD's own camera</li></ul>
+  </div>
+</div>
+
+<div class="q">
+  <h3>Refinement questions (also asked in chat)</h3>
+  <ol>
+    <li>Where is a depth clip recorded: A (CaveCAD's Photo &gt; Video) or B (Capture's clip mode)?</li>
+    <li>Depth colours: near yellow to far purple (shown, readable for colour-blind people), or near red to far blue?</li>
+    <li>Measure: keep measurements with the clip (Save as note, shown), or only show them while looking?</li>
+    <li>Depth adds roughly 5–15 MB to a 30-second clip. Record depth always when the phone can, or only when Depth is switched on in the camera?</li>
+  </ol>
+</div>
+</body>
+</html>

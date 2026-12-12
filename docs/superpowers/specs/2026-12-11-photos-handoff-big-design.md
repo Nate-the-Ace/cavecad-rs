@@ -316,8 +316,9 @@ here, Part A's rule applies.
     instrument still lands). Stops by itself at 5 minutes.
   - When it stops it is saved, then a sheet **Voice note at <station>**: play back, optional title, station
     (changeable), by; **Re-record** and **Done**.
-- **Transcript, on the device only:** when the device can turn speech into text on the device itself (iOS and macOS
-  speech recognition with on-device support; Android's on-device recognizer, Android 12 and later), the sheet shows the
+- **Transcript, on the device only:** when the device can turn speech into text on the device itself (iPhone and iPad
+  through the phone app; the Mac desktop app through Apple's speech framework from Rust; Android 13 and later; never
+  Windows or the plain browser), the sheet shows the
   text as it is made and keeps it in `NoteText`, editable. Where that is not available, nothing about a transcript is
   shown and only the audio is kept. Audio is never sent anywhere to be transcribed.
 - **Viewing:** Notebook > Notes on the phone (grouped by station, play inline); a **Notes** panel on the desktop with

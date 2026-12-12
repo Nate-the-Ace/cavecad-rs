@@ -35,6 +35,12 @@
 14. **Retake keeps the photo, not the picture's name:** a retaken picture goes to `images/<photo id>-<first 8 hex of its SHA-256>.<ext>`, so the picture it replaces stays in the package and an undo of the retake brings it back (the desktop folder never overwrites a file). Photo key shapes allow that suffix.
 15. **"Library" is the phone's own chooser:** the file input has `accept="image/*"` and no `capture`, so iOS and Android offer Take Photo or the photo library themselves. The heading and tilt read as the button is pressed are kept only for a picture made after the press (`isFreshShot`), never for one picked from the library.
 16. **The mockup's phone tab names** (Shots / Photos / Cavers, a Map tab) come from other plans; this plan adds Photos as the third Notebook segment beside the two that exist now.
+17. **Video clips** (spec "### Video clips", mockup `docs/prototypes/video-clips-mockup.html`): a clip is a `Photo` whose picture is `.mp4`/`.mov` and that has `PhotoSeconds`. Limits: 30 s (half a second of slack for a recorder's own stop), 100 MB per clip (stills stay 25 MB); the local store's per-file limit and the server's follow the file type. The 720p, 30-second, with-sound recorder is a new Tauri plugin, `tauri-plugin-clip-camera`: on iOS `UIImagePickerController` at `.type1280x720` with `videoMaximumDuration = 30`; on Android an in-app CameraX recorder (`Quality.HD`, audio, 30 s / 100 MB limits; CameraX 1.3.4 pinned), with the phone's camera app (`ACTION_VIDEO_CAPTURE`, which cannot be told 720p) only as the fallback when CameraX cannot open the camera. In the plain browser the file input offers photo or video through the system chooser, and the clip's length is read from the file.
+18. **Not in this plan:** freeing clips (the sync plan, which knows what another device holds) and transcribing a clip (the voice notes plan, which owns the on-device transcript). The clip sheet's Caption field has an empty **`clipTranscriptSlot`** hook (`clipTranscriptSlot()` in `lib/photo-files.ts`, '' here) for the voice notes plan to fill. Settings > Cave shows the space bar only (photos, clips, notes, for a cave kept in this browser); its warning line names the problem without promising the freeing step.
+19. **The direction track's alignment:** on Android (CameraX) the samples and the recording's start event share one clock, so the track lines up exactly. The iOS picker and the Android camera-app fallback do not say when recording started; there samples are placed on the clip by its end (the moment the clip is handed over, minus its length) and may lead by the hand-over lag, a fraction of a second. In the plain browser the page is usually paused under the camera (iOS Safari), so a clip there usually has no track and no overlay, as the spec allows ("A clip with no sensor readings has no track"). The track file adds `clip_sha` beside `version` and `samples`, so a track is checked against its clip. A retaken clip gets its own track beside its own file (`<id>-<8 hex>.track.json`).
+20. **"With direction drawn in" re-encodes in the app's web view** (canvas + `MediaRecorder` + the clip's sound through Web Audio) on the phone and desktop apps alike, not in per-platform native video code. It takes as long as the clip, and the copy is MP4 where the web view records MP4 (Safari/WKWebView), else WebM. The plain browser offers only the clean clip.
+21. **Direction in the views is screen-only by construction:** directions are drawn by the Map, Profile and Cross Section canvases from `shownDirections()`. Nothing about them is in the cave's drawing, so sheets (print, PDF) and the DXF cannot include them; a cave-wasm test asserts it. The lens's field of view comes from iOS (`videoFieldOfView`); Android and the browser use the 32°/24° defaults. A station whose first leg is steeper than 80° has no passage bearing (`passage_bearing`), so its photos show tilt only in the Profile and Cross Section.
+22. **The freed-clip hook** is `clipElsewhere(path)` in `lib/photo-files.ts` (''); the sync plan makes it return its `freedClipLabel(path)`. The clip sheet, the full view and the Photos panel show that text in place of a player.
 
 ---
 
@@ -42,8 +48,8 @@
 
 | File | Job |
 | --- | --- |
-| Modify `crates/cave-doc/src/field.rs` | `Kind::Photo` and the ten `Photo*` fields with kinds and value types. |
-| Modify `crates/cave-doc/tests/field-names.lock` | The ten new permanent field names. |
+| Modify `crates/cave-doc/src/field.rs` | `Kind::Photo` and the eleven `Photo*` fields with kinds and value types. |
+| Modify `crates/cave-doc/tests/field-names.lock` | The eleven new permanent field names. |
 | Modify `crates/cave-doc/tests/convergence.rs` | Photo edits merged in any order give one document. |
 | Create `crates/cave-photo/Cargo.toml` | The new core crate. |
 | Create `crates/cave-photo/src/lib.rs` | Photo rules: add (checks), move, caption, remove, station match, declination, display heading, `PhotoInfo` list; unit tests. |
@@ -98,24 +104,35 @@
 | Create `apps/web/src/lib/viewport/photo-mark.ts` | Camera mark: offset, hit test, drawing. |
 | Modify `apps/web/src/lib/viewport/cave-view.ts` | Draw marks; `setPhotoMarks`, `photoMarkAt`. |
 | Modify `apps/web/src/components/Viewport3D.svelte` | Marks fed from the engine; click on a mark; Map menu > Survey > Photos. |
+| Create `apps/desktop/src-tauri/plugins/tauri-plugin-clip-camera/` (`Cargo.toml`, `build.rs`, `.gitignore`, `src/lib.rs`, `ios/Package.swift`, `ios/Sources/ClipCameraPlugin.swift`, `android/build.gradle.kts`, `android/src/main/AndroidManifest.xml`, `android/src/main/java/ClipCameraPlugin.kt`, `android/src/main/java/ClipRecordActivity.kt`) | The phone apps' clip recorder: 720p, sound, stops at 30 s (iOS picker; Android CameraX, camera-app fallback). |
+| Create `apps/desktop/src-tauri/src/clips.rs` | `clip_recorder_available`, `record_clip`, `take_clip` commands. |
+| Modify `apps/desktop/src-tauri/Cargo.toml`, `src/lib.rs`, `Info.ios.plist` | The plugin, the commands, the microphone permission text. |
+| Modify `apps/web/src/components/SettingsCave.svelte` | The cave's space in this browser: photos, clips, notes. |
+| Create `apps/web/src/lib/clip-track.ts` | A clip's direction track: format, path, make/read/check, direction at a time, range in words, sweep, strip labels, the Direction switch. |
+| Create `apps/web/tests/cliptrack.check.ts` | Checks for `clip-track.ts`. |
+| Create `apps/web/src/lib/clip-overlay.ts` | Draws the compass strip and tilt bar (shared by playback and the shared copy). |
+| Create `apps/web/src/components/ClipOverlay.svelte` | The overlay over a playing clip, with the remembered Direction toggle. |
+| Create `apps/web/src/lib/clip-burn.ts` | A shared copy with the direction drawn in. |
+| Create `apps/web/src/lib/photo-directions.svelte.ts` | Which photo and clip directions the Map, Profile and Cross Section draw now. |
+| Modify `apps/web/src/panels/ProfilePanel.svelte`, `apps/web/src/panels/SectionPanel.svelte` | Draw the directions (and ⊙/⊗ in the Cross Section). |
 
 ---
 
 ### Task 1: Kind::Photo and its fields in cave-doc
 
-**Goal:** The cave knows a new kind of authored object, `Photo`, with ten permanent fields, and photo edits merge in any order.
+**Goal:** The cave knows a new kind of authored object, `Photo`, with eleven permanent fields, and photo edits merge in any order.
 
 **Files:**
 - Modify: `crates/cave-doc/src/field.rs` (enum `Kind` at its end after `Setting`; enum `Field` at its end after `TextRotation`; `Field::meta` match)
-- Modify: `crates/cave-doc/tests/field-names.lock` (append ten lines)
+- Modify: `crates/cave-doc/tests/field-names.lock` (append eleven lines)
 - Modify: `crates/cave-doc/tests/convergence.rs` (new generator and test)
 - Modify: `docs/CODE-INDEX.md` (regenerated)
 - Test: `crates/cave-doc/tests/convergence.rs`, `crates/cave-doc/tests/field_names.rs`
 
 **Acceptance Criteria:**
 - [ ] `Kind::Photo` exists; `Field::PhotoStation.kind() == Kind::Photo`; `PhotoStation` and `PhotoTrip` are `Ref`.
-- [ ] `field-names.lock` ends with the ten `Photo*` lines, and `cargo test -p cave-doc --test field_names` passes.
-- [ ] `photo_edits_in_any_order_give_the_same_document` (create, remove, caption, station, trip, label, heading) passes for 40 seeds.
+- [ ] `field-names.lock` ends with the eleven `Photo*` lines, and `cargo test -p cave-doc --test field_names` passes.
+- [ ] `photo_edits_in_any_order_give_the_same_document` (create, remove, caption, station, trip, label, clip length, heading) passes for 40 seeds.
 - [ ] `cargo clippy -p cave-doc --all-targets -- -D warnings` and `cargo fmt -p cave-doc --check` are clean.
 
 **Verify:** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-doc` → all tests pass, including `photo_edits_in_any_order_give_the_same_document`
@@ -137,7 +154,7 @@ fn random_photo_ops(seed: u64) -> Vec<Op> {
         let mut d = Document::new(ActorId(actor));
         for _ in 0..25 {
             let id = photos[rng.below(photos.len())];
-            let action = match rng.below(7) {
+            let action = match rng.below(8) {
                 0 => Action::Create {
                     id,
                     kind: Kind::Photo,
@@ -165,6 +182,11 @@ fn random_photo_ops(seed: u64) -> Vec<Op> {
                     id,
                     field: Field::PhotoStationLabel,
                     value: Value::Text(String::new()),
+                },
+                6 => Action::Set {
+                    id,
+                    field: Field::PhotoSeconds,
+                    value: Value::Number(Some((1 + rng.below(30)) as f64)),
                 },
                 _ => Action::Set {
                     id,
@@ -198,6 +220,7 @@ fn photo_edits_in_any_order_give_the_same_document() {
     assert_eq!(Field::PhotoStation.kind(), Kind::Photo);
     assert_eq!(Field::PhotoStation.value_type(), cave_doc::ValueType::Ref);
     assert_eq!(Field::PhotoTrip.value_type(), cave_doc::ValueType::Ref);
+    assert_eq!(Field::PhotoSeconds.value_type(), cave_doc::ValueType::Number);
 }
 ```
 
@@ -239,6 +262,8 @@ fn photo_edits_in_any_order_give_the_same_document() {
     /// The trip the photo was taken on (the survey session's trip on the phone; on the desktop the trip that reached its
     /// station). What the trip's team says about the photo (who took it) hangs on this.
     PhotoTrip,
+    /// A clip's length in seconds: set, the photo is a video clip (its picture is `.mp4` or `.mov`); `None` for a still.
+    PhotoSeconds,
 ```
 
 In `Field::meta`, after the line `TextRotation => (K::Text, V::Number),` add:
@@ -248,7 +273,7 @@ In `Field::meta`, after the line `TextRotation => (K::Text, V::Number),` add:
                 (K::Photo, V::Text)
             }
             PhotoStation | PhotoTrip => (K::Photo, V::Ref),
-            PhotoHeading | PhotoTilt | PhotoSize => (K::Photo, V::Number),
+            PhotoHeading | PhotoTilt | PhotoSize | PhotoSeconds => (K::Photo, V::Number),
 ```
 
 - [ ] **Step 5: See the lock test ask for the names, then add them.** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-doc --test field_names` → FAIL: `add these lines to crates/cave-doc/tests/field-names.lock`. Then `FIELD_LOCK_ADD=1 cargo test -p cave-doc --test field_names` and confirm the file now ends with exactly:
@@ -264,6 +289,7 @@ PhotoTakenAt Photo Text
 PhotoSha Photo Text
 PhotoSize Photo Number
 PhotoTrip Photo Ref
+PhotoSeconds Photo Number
 ```
 
 - [ ] **Step 6: Run everything for the crate.** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-doc && cargo fmt -p cave-doc --check && cargo clippy -p cave-doc --all-targets -- -D warnings && python3 tools/make_code_index.py` → tests pass, fmt and clippy silent, index rewritten.
@@ -298,9 +324,10 @@ git commit -m "cave-doc: Kind::Photo and its fields (station photos)" -m "Co-Aut
 - [ ] Two devices editing one photo (caption on one, move on the other) agree after exchanging ops.
 - [ ] `retake` keeps the photo (one entity, same station and caption) and points it at `images/<id>-<8 hex>.<ext>`.
 - [ ] `add` records `PhotoTrip` when given (refusing an id that is not a trip); `trip_at` gives the trip of the first leg arriving at a station; `retake` keeps the trip; `PhotoInfo.trip` and `PhotoInfo.declination` are filled.
+- [ ] A clip (`.mp4`/`.mov`) records `PhotoSeconds`; one over 30 s (beyond half a second of slack), over 100 MB, or without a length is refused; a still with a length is refused; retaking a clip as a still clears its length.
 - [ ] `cargo build --target wasm32-unknown-unknown -p cave-photo` succeeds; fmt and clippy clean.
 
-**Verify:** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-photo` → `test result: ok. 11 passed`
+**Verify:** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-photo` → `test result: ok. 12 passed`
 
 **Steps:**
 
@@ -608,6 +635,29 @@ mod tests {
     }
 
     #[test]
+    fn a_clip_is_a_photo_with_a_length() {
+        let mut doc = cave();
+        let a4 = station(&doc, "A4");
+        let c = Id::from_name("clip-1");
+        let clip = |seconds: Option<f64>, size: u64| NewPhoto { ext: "MOV".into(), seconds, size, ..at(Some(a4), "") };
+        go!(doc, add(&doc, c, &clip(Some(24.2), 38 * 1024 * 1024)).unwrap());
+        let info = Resolver::new(&doc).info(c).unwrap();
+        assert_eq!((info.path, info.seconds), (format!("images/{c}.mov"), Some(24.2)));
+        let x = Id::from_name("clip-x");
+        assert_eq!(add(&doc, x, &clip(Some(31.0), 5)), Err(PhotoError::TooLong));
+        assert_eq!(add(&doc, x, &clip(Some(30.4), 5)).map(|_| ()), Ok(()), "a recorder's stop at 30 s reads a little over");
+        assert_eq!(add(&doc, x, &clip(None, 5)), Err(PhotoError::BadLength));
+        assert_eq!(add(&doc, x, &clip(Some(10.0), MAX_CLIP_BYTES + 1)), Err(PhotoError::TooBig));
+        assert_eq!(add(&doc, x, &NewPhoto { seconds: Some(3.0), ..at(Some(a4), "") }), Err(PhotoError::BadLength), "a still has no length");
+        assert_eq!(extension_of("IMG_0001.MOV").as_deref(), Some("mov"));
+        go!(
+            doc,
+            retake(&doc, c, &NewPhoto { ext: "jpg".into(), sha: "ef".repeat(32), size: 3, ..NewPhoto::default() }).unwrap()
+        );
+        assert_eq!(Resolver::new(&doc).info(c).unwrap().seconds, None, "retaken as a still: no longer a clip");
+    }
+
+    #[test]
     fn a_photo_keeps_the_trip_it_was_taken_on() {
         let mut doc = cave();
         let a2 = station(&doc, "A2");
@@ -671,16 +721,33 @@ pub const FOLDER: &str = "images";
 pub const MAX_BYTES: u64 = 25 * 1024 * 1024;
 /// The picture types a photo may be, by extension (lower case).
 pub const EXTENSIONS: [&str; 6] = ["jpg", "jpeg", "png", "heic", "heif", "webp"];
+/// The video types a clip may be, by extension (lower case): what phone cameras record.
+pub const VIDEO_EXTENSIONS: [&str; 2] = ["mp4", "mov"];
+/// The largest clip kept, in bytes.
+pub const MAX_CLIP_BYTES: u64 = 100 * 1024 * 1024;
+/// The longest clip kept, in seconds (the phone apps' recorder stops itself there).
+pub const MAX_CLIP_SECONDS: f64 = 30.0;
+/// How far over [`MAX_CLIP_SECONDS`] a clip may read: a recorder's own stop rounds a little over.
+const CLIP_SLACK: f64 = 0.5;
 /// A heading is kept only while the camera points within this many degrees of level: straight up or down has no bearing.
 pub const MAX_TILT_FOR_HEADING: f64 = 80.0;
+
+/// True for a clip's extension (`mp4`, `mov`, any case).
+pub fn is_clip_ext(ext: &str) -> bool {
+    VIDEO_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())
+}
 
 /// Why a photo edit was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PhotoError {
-    /// The picture is not one of [`EXTENSIONS`].
+    /// The file is not one of [`EXTENSIONS`] or [`VIDEO_EXTENSIONS`].
     BadType,
-    /// The picture is larger than [`MAX_BYTES`].
+    /// The file is larger than [`MAX_BYTES`] (a still) or [`MAX_CLIP_BYTES`] (a clip).
     TooBig,
+    /// A clip longer than [`MAX_CLIP_SECONDS`].
+    TooLong,
+    /// A clip without its length, or a still with one.
+    BadLength,
     /// The SHA-256 is not 64 lower-case hex characters.
     BadSha,
     /// Neither a station nor a station label was given.
@@ -696,8 +763,10 @@ pub enum PhotoError {
 impl std::fmt::Display for PhotoError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            PhotoError::BadType => "that is not a photo (JPEG, PNG, HEIC or WebP)",
-            PhotoError::TooBig => "the photo is over 25 MB",
+            PhotoError::BadType => "that is not a photo or a clip (JPEG, PNG, HEIC, WebP, MP4 or MOV)",
+            PhotoError::TooBig => "the file is too large (a photo up to 25 MB, a clip up to 100 MB)",
+            PhotoError::TooLong => "the clip is over 30 seconds",
+            PhotoError::BadLength => "a clip needs its length, and a photo has none",
             PhotoError::BadSha => "the photo's fingerprint is not valid",
             PhotoError::NoStation => "a photo needs a station",
             PhotoError::NotAStation => "no such station",
@@ -709,10 +778,10 @@ impl std::fmt::Display for PhotoError {
 
 impl std::error::Error for PhotoError {}
 
-/// The photo extension a file name or path ends in, lower case (`IMG_1.HEIC` gives `heic`); `None` for any other file.
+/// The photo or clip extension a file name or path ends in, lower case (`IMG_1.HEIC` gives `heic`); `None` for any other file.
 pub fn extension_of(name: &str) -> Option<String> {
     let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
-    EXTENSIONS.contains(&ext.as_str()).then_some(ext)
+    (EXTENSIONS.contains(&ext.as_str()) || is_clip_ext(&ext)).then_some(ext)
 }
 
 /// Where a photo's picture is, relative to the package folder: `images/<photo id>.<ext>`.
@@ -743,6 +812,8 @@ pub struct NewPhoto {
     pub tilt: Option<f64>,
     /// When it was taken (ISO 8601); display only.
     pub taken_at: String,
+    /// A clip's length in seconds; `None` for a still.
+    pub seconds: Option<f64>,
 }
 
 fn station_entity(doc: &Document, s: Id) -> Result<&Entity, PhotoError> {
@@ -768,14 +839,24 @@ pub fn retake_path(photo: Id, sha: &str, ext: &str) -> String {
     format!("{FOLDER}/{photo}-{mark}.{}", ext.to_ascii_lowercase())
 }
 
-/// The picture's extension (lower case) when its type, size and SHA-256 are acceptable.
+/// The file's extension (lower case) when its type, size, length (a clip's) and SHA-256 are acceptable.
 fn check_picture(p: &NewPhoto) -> Result<String, PhotoError> {
     let ext = p.ext.to_ascii_lowercase();
-    if !EXTENSIONS.contains(&ext.as_str()) {
+    let clip = is_clip_ext(&ext);
+    if !clip && !EXTENSIONS.contains(&ext.as_str()) {
         return Err(PhotoError::BadType);
     }
-    if p.size > MAX_BYTES {
+    if p.size > if clip { MAX_CLIP_BYTES } else { MAX_BYTES } {
         return Err(PhotoError::TooBig);
+    }
+    match (clip, p.seconds) {
+        (true, Some(s)) if s.is_finite() && s > 0.0 => {
+            if s > MAX_CLIP_SECONDS + CLIP_SLACK {
+                return Err(PhotoError::TooLong);
+            }
+        }
+        (false, None) => {}
+        _ => return Err(PhotoError::BadLength),
     }
     if p.sha.len() != 64 || !p.sha.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)) {
         return Err(PhotoError::BadSha);
@@ -807,6 +888,7 @@ pub fn retake(doc: &Document, photo: Id, p: &NewPhoto) -> Result<Vec<Action>, Ph
         set(photo, Field::PhotoHeading, Value::Number(heading)),
         set(photo, Field::PhotoTilt, Value::Number(tilt)),
         set(photo, Field::PhotoTakenAt, Value::Text(taken)),
+        set(photo, Field::PhotoSeconds, Value::Number(p.seconds)),
     ])
 }
 
@@ -838,6 +920,9 @@ pub fn add(doc: &Document, photo: Id, p: &NewPhoto) -> Result<Vec<Action>, Photo
     }
     if p.trip.is_some() {
         out.push(set(photo, Field::PhotoTrip, Value::Ref(p.trip)));
+    }
+    if p.seconds.is_some() {
+        out.push(set(photo, Field::PhotoSeconds, Value::Number(p.seconds)));
     }
     if !p.caption.trim().is_empty() {
         out.push(set(photo, Field::PhotoCaption, Value::Text(p.caption.trim().into())));
@@ -965,6 +1050,8 @@ pub struct PhotoInfo {
     pub tilt: Option<f64>,
     /// When it was taken (display only).
     pub taken_at: String,
+    /// A clip's length in seconds; `None` for a still.
+    pub seconds: Option<f64>,
     /// SHA-256 of the picture when it was added.
     pub sha: String,
     /// Its size in bytes when it was added.
@@ -1047,6 +1134,7 @@ impl<'a> Resolver<'a> {
             trip: e.reference(Field::PhotoTrip).map(|t| t.to_string()),
             tilt: e.number(Field::PhotoTilt),
             taken_at: e.text(Field::PhotoTakenAt),
+            seconds: e.number(Field::PhotoSeconds),
             sha: e.text(Field::PhotoSha),
             size: e.number(Field::PhotoSize).unwrap_or(0.0) as u64,
         })
@@ -1080,7 +1168,7 @@ impl<'a> Resolver<'a> {
 
 In the test module, the `use cave_doc::{...}` and `use cave_id::Id;` lines duplicate names already in scope through `use super::*`; keep only `use super::*; use cave_doc::ActorId; use cave_lidar::survey_order;` if the compiler warns about unused or redundant imports.
 
-- [ ] **Step 5: Run the tests.** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-photo` → `test result: ok. 11 passed`.
+- [ ] **Step 5: Run the tests.** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-photo` → `test result: ok. 12 passed`.
 
 - [ ] **Step 6: Add the crate to the wasm32 line in `CLAUDE.md`** (append ` -p cave-photo` after `-p cave-shield` in the `cargo build --target wasm32-unknown-unknown ...` line), and after the sentence on LiDAR shots in "The cave file" section add: `Station photos attach the same way (`crates/cave-photo`: a `Photo` entity that references `images/<photo id>.<ext>`; by station id, or by a typed label until that station exists).`
 
@@ -1176,6 +1264,7 @@ fn photos_survive_the_file_and_their_pictures_are_checked_not_stored() {
             heading: Some(90.0),
             tilt: Some(-3.0),
             taken_at: "2026-12-11T10:00:00Z".into(),
+            seconds: None,
         };
         let e = doc.edit(add(&doc, *id, &p).unwrap()).unwrap();
         let batch = TxnBatch::from_ops(&e.ops, "add-photo", "photos").unwrap();
@@ -1242,7 +1331,7 @@ git commit -m "cave-sqlite: station photos survive the v2 file; pictures checked
 - [ ] `photo_add` with an empty `station` and the standing label returns `{id, path}` with `path == images/<id>.jpg`, ties the photo to that station, and `undo("notebook")` removes it.
 - [ ] A label the cave lacks gives a waiting photo (`station: null`, `waiting: true`).
 - [ ] Caption, move and remove in `photos` work, and `undo("photos")` brings a removed photo back with its caption.
-- [ ] A bad type, a bad station id and an unknown photo each return `error: ...`.
+- [ ] A bad type, a bad station id, an unknown photo and a clip with no `seconds` each return `error: ...`; a clip with `seconds` is added.
 - [ ] `photo_add` records `PhotoTrip`: the `trip` sent (the phone's session trip), else the trip of the first leg arriving at its station (desktop), else none.
 - [ ] `photo_retake` keeps the photo and gives back the new picture's path; `undo` in its scope restores the old path.
 
@@ -1285,6 +1374,9 @@ struct Wire {
     tilt: Option<f64>,
     #[serde(default)]
     taken_at: String,
+    /// A clip's length in seconds (read from the file by the app); absent for a still.
+    #[serde(default)]
+    seconds: Option<f64>,
 }
 
 /// Runs a photo edit as one undoable edit in `scope`.
@@ -1350,6 +1442,7 @@ pub fn photo_retake(photo: &str, json: &str, scope: &str) -> String {
         heading: w.heading,
         tilt: w.tilt,
         taken_at: w.taken_at,
+        seconds: w.seconds,
         ..NewPhoto::default()
     };
     let path = cave_photo::retake_path(id, &p.sha, &p.ext);
@@ -1394,6 +1487,7 @@ pub fn photo_add(json: &str, scope: &str) -> String {
             heading: w.heading,
             tilt: w.tilt,
             taken_at: w.taken_at.clone(),
+            seconds: w.seconds,
         };
         path = cave_photo::path_of(id, &p.ext);
         cave_photo::add(doc, id, &p).map_err(|e| e.to_string())
@@ -1528,6 +1622,8 @@ mod tests {
         assert!(photo_add(&json!({"ext": "jpg", "sha": sha(), "size": 5, "station": "nope"}).to_string(), "photos").starts_with("error"));
         assert!(photo_move(r#"["nope"]"#, &a, "photos").starts_with("error"));
         assert!(photo_set_caption("nope", "x", "photos").starts_with("error"));
+        assert!(photo_add(&json!({"ext": "mp4", "sha": sha(), "size": 5, "station": a}).to_string(), "photos").starts_with("error"), "a clip needs its length");
+        assert!(!photo_add(&json!({"ext": "mp4", "sha": sha(), "size": 5, "station": a, "seconds": 24.0}).to_string(), "photos").starts_with("error"));
         assert!(photo_retake("nope", &json!({"ext": "jpg", "sha": sha(), "size": 5}).to_string(), "photos").starts_with("error"));
     }
 
@@ -1593,6 +1689,7 @@ git commit -m "cave-wasm: photo doors (list, add with its trip, retake, move, ca
 - Modify: `apps/web/src/lib/engine.ts` (import list line 3; `Scope` line 60; new interfaces after `Scope`; methods after `setScanNote` near line 1088)
 - Modify: `apps/web/src/lib/readonly.ts` (end of `WRITES`, line 100; end of `READS`, line 255)
 - Create: `apps/web/src/lib/photo-files.ts`
+- Modify: `apps/web/src/lib/local-pages.ts` (`MAX_CLIP_BYTES` after `MAX_PAGE_BYTES`)
 - Create: `apps/web/tests/photos.check.ts`
 - Modify: `apps/web/package.json` (`test:photos` script after `test:localpages`; chain)
 - Test: `apps/web/tests/photos.check.ts`, `apps/web/tests/readonly.check.ts`
@@ -1605,6 +1702,7 @@ git commit -m "cave-wasm: photo doors (list, add with its trip, retake, move, ca
 - [ ] `facingLine(212, 4.2, 5)` is `Facing 216° true (212° magnetic + 4.2°) · tilt +5°`; `facingLine(null, 4.2, -88)` is `No heading · tilt -88°`; `facingShort(216.2, 5)` is `facing 216° · tilt +5°`.
 - [ ] Group titles read `A4 · 3 photos` / `A6 · 1 photo`; `photoMeta` reads `facing 216° · tilt +5° · Dec 13` and drops what is unknown; `photoBy` (the `photo-by` slot) is '' until the trips plan fills it; `shortPhotoPath` gives `images/…D9.jpg`.
 - [ ] `isPhotoPath` also accepts a retaken picture `images/<id>-<8 hex>.<ext>`; `isFreshShot` is false for a library picture older than the press.
+- [ ] Clips: `photoExt('IMG_1.MOV') === 'mov'`, `photoExt('blob', 'video/mp4') === 'mp4'`; `isPhotoPath('images/<id>.mp4')`; `photoProblem` allows a clip up to 100 MB; `clipProblem` refuses an unreadable length and one over 30 s with the reason; `clipLength(24.2) === '0:24'`, `sizeText(38 MB) === '38 MB'`; groups read `A4 · 2 photos, 1 clip`; a clip's heading line says `at the start`; `clipTranscriptSlot` is ''.
 - [ ] `npm run test:readonly` passes (every new engine method classified).
 
 **Verify:** `cd apps/web && npm run test:photos && npm run test:readonly` → `photos ok` and the readonly check passes
@@ -1617,7 +1715,7 @@ git commit -m "cave-wasm: photo doors (list, add with its trip, retake, move, ca
 // Station photos without a browser (lib/photo-files.ts): which files are photos, where a photo's picture is kept, the
 // words for heading and tilt, the camera's aim from the orientation sensors, counts and groups for the Map and the panel.
 // Run: npm run test:photos
-import { MAX_PHOTO_BYTES, cameraAim, facingLine, facingShort, groupPhotos, isFreshShot, isPhotoPath, photoBy, photoCounts, photoDate, photoExt, photoFileName, photoMeta, photoProblem, sha256Hex, shortPhotoPath } from '../src/lib/photo-files.ts';
+import { MAX_CLIP_BYTES, MAX_PHOTO_BYTES, cameraAim, clipLength, clipProblem, clipTranscriptSlot, facingLine, isClip, sizeText, facingShort, groupPhotos, isFreshShot, isPhotoPath, photoBy, photoCounts, photoDate, photoExt, photoFileName, photoMeta, photoProblem, sha256Hex, shortPhotoPath } from '../src/lib/photo-files.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => {
@@ -1676,6 +1774,26 @@ const L = [
 ok(JSON.stringify(photoCounts(L)) === '{"S1":2,"S2":1}', 'counts per station; waiting photos have none');
 ok(groupPhotos(L).map((g) => g.title).join('|') === 'A1 · 2 photos|Waiting for B9 · 1 photo|A2 · 1 photo', 'groups in the order given, titled with their counts');
 
+// clips
+const MB = 1024 * 1024;
+ok(photoExt('IMG_0001.MOV') === 'mov' && photoExt('blob', 'video/mp4') === 'mp4' && photoExt('blob', 'video/quicktime') === 'mov', 'clip extensions, by name or type');
+ok(isPhotoPath(`images/${ID}.mp4`) && isPhotoPath(`images/${ID}-cdcdcdcd.MOV`) && isClip(`images/${ID}.mp4`) && !isClip(`images/${ID}.jpg`), 'a clip lives beside the photos');
+ok(MAX_CLIP_BYTES === 100 * MB && photoProblem('c.mov', 90 * MB) === '' && photoProblem('c.mov', 101 * MB).includes('100 MB'), 'a clip may be up to 100 MB');
+ok(clipProblem('c.mov', 24.2) === '' && clipProblem('c.mov', 30.4) === '', 'a clip up to 30 s (a recorder rounds a little over) is kept');
+ok(clipProblem('c.mov', 45).includes('0:45') && clipProblem('c.mov', 45).includes('0:30'), 'a long clip is refused, saying how long it is and the limit');
+ok(clipProblem('c.mov', null).includes('length'), 'a clip whose length cannot be read is refused, saying so');
+ok(clipLength(24.2) === '0:24' && clipLength(9) === '0:09' && clipLength(61) === '1:01', 'a clip length as m:ss');
+ok(sizeText(38 * MB) === '38 MB' && sizeText(0.4 * MB) === '0.4 MB', 'a size in words');
+const LC = [
+  { station: 'S4', station_label: 'A4', waiting: false, seconds: null },
+  { station: 'S4', station_label: 'A4', waiting: false, seconds: 24 },
+  { station: 'S4', station_label: 'A4', waiting: false, seconds: null },
+  { station: 'S6', station_label: 'A6', waiting: false, seconds: 9 },
+];
+ok(groupPhotos(LC).map((g) => g.title).join('|') === 'A4 · 2 photos, 1 clip|A6 · 1 clip', 'groups count photos and clips apart');
+ok(facingLine(212, 4.2, 5, true) === 'Facing 216° true at the start · tilt +5°', 'a clip: the heading as it started');
+ok(clipTranscriptSlot({ id: 'c1', seconds: 24 }) === '', 'the clip transcript slot is empty until the voice notes plan fills it');
+
 // fingerprint
 ok((await sha256Hex(new Blob(['abc']))) === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 'SHA-256 of a picture');
 
@@ -1685,6 +1803,13 @@ console.log('photos ok');
 
 - [ ] **Step 2: Add the script and see it fail.** In `apps/web/package.json` add after the `"test:localpages"` line: `"test:photos": "node --experimental-strip-types tests/photos.check.ts",` and append ` && npm run test:photos` at the end of the `"test"` chain (just before its closing quote). `cd apps/web && npm run test:photos` → `ERR_MODULE_NOT_FOUND ... photo-files.ts`.
 
+- [ ] **Step 2b: The clip size limit beside the page limit.** In `apps/web/src/lib/local-pages.ts`, after `MAX_PAGE_BYTES`, add:
+
+```ts
+/** The largest station clip kept (a video at `images/<id>.mp4` or `.mov`; crates/cave-photo `MAX_CLIP_BYTES`). */
+export const MAX_CLIP_BYTES = 100 * 1024 * 1024;
+```
+
 - [ ] **Step 3: Write** `apps/web/src/lib/photo-files.ts`:
 
 ```ts
@@ -1692,7 +1817,7 @@ console.log('photos ok');
 // words shown for heading and tilt, reading the camera's direction from the orientation sensors, and counting and
 // grouping photos for the Map and the Photos panel. `photos.svelte.ts` does the browser side; the rules that change
 // the cave are in crates/cave-photo.
-import { MAX_PAGE_BYTES } from './local-pages.ts';
+import { MAX_CLIP_BYTES, MAX_PAGE_BYTES } from './local-pages.ts';
 
 /** The package folder photos are kept in (crates/cave-photo `FOLDER`). */
 export const PHOTO_DIR = 'images';
@@ -1700,17 +1825,25 @@ export const PHOTO_DIR = 'images';
 export const MAX_PHOTO_BYTES = MAX_PAGE_BYTES;
 /** The picture types a photo may be (crates/cave-photo `EXTENSIONS`). */
 export const PHOTO_EXTS = ['jpg', 'jpeg', 'png', 'heic', 'heif', 'webp'] as const;
-const BY_TYPE: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'image/heif': 'heif', 'image/webp': 'webp' };
+/** The video types a clip may be (crates/cave-photo `VIDEO_EXTENSIONS`). */
+export const CLIP_EXTS = ['mp4', 'mov'] as const;
+/** The largest clip kept (crates/cave-photo `MAX_CLIP_BYTES`). */
+export { MAX_CLIP_BYTES };
+/** The longest clip kept, in seconds, and how far over it a recorder's own stop may read (crates/cave-photo). */
+export const MAX_CLIP_SECONDS = 30;
+const CLIP_SLACK = 0.5;
+const BY_TYPE: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'image/heif': 'heif', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/quicktime': 'mov' };
+const ALL_EXTS: readonly string[] = [...PHOTO_EXTS, ...CLIP_EXTS];
 
-/** A picked or taken file's photo extension, from its name, else its type; null when it is not a photo. */
+/** A picked or taken file's photo or clip extension, from its name, else its type; null for anything else. */
 export function photoExt(name: string, type = ''): string | null {
   const dot = name.lastIndexOf('.');
   const ext = dot >= 0 ? name.slice(dot + 1).toLowerCase() : '';
-  if ((PHOTO_EXTS as readonly string[]).includes(ext)) return ext;
+  if (ALL_EXTS.includes(ext)) return ext;
   return BY_TYPE[type.toLowerCase()] ?? null;
 }
 
-const PHOTO_PATH = new RegExp(`^${PHOTO_DIR}/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\\.(${PHOTO_EXTS.join('|')})$`, 'i');
+const PHOTO_PATH = new RegExp(`^${PHOTO_DIR}/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\\.(${ALL_EXTS.join('|')})$`, 'i');
 /** True for a photo's picture as the cave names it (`images/<photo id>.<ext>`, or `images/<photo id>-<8 hex>.<ext>` after a retake). */
 export const isPhotoPath = (path: string): boolean => PHOTO_PATH.test(path);
 
@@ -1719,8 +1852,41 @@ export const photoFileName = (path: string): string => path.slice(path.lastIndex
 
 /** Why a picture cannot be added, in words, or ''. */
 export function photoProblem(name: string, size: number, type = ''): string {
-  if (!photoExt(name, type)) return `${name} is not a photo (JPEG, PNG, HEIC or WebP).`;
+  const ext = photoExt(name, type);
+  if (!ext) return `${name} is not a photo or a clip (JPEG, PNG, HEIC, WebP, MP4 or MOV).`;
+  if ((CLIP_EXTS as readonly string[]).includes(ext)) return size > MAX_CLIP_BYTES ? `${name} is over 100 MB, the largest clip kept, and was not added.` : '';
   if (size > MAX_PHOTO_BYTES) return `${name} is over 25 MB and was not added.`;
+  return '';
+}
+
+/** True for a clip's file (`images/<id>.mp4` or `.mov`), by its extension. */
+export const isClip = (path: string): boolean => /\.(mp4|mov)$/i.test(path);
+
+/** A clip's length as m:ss (`0:24`). */
+export function clipLength(seconds: number): string {
+  const s = Math.round(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** A file size in words (`38 MB`, `0.4 MB`). */
+export function sizeText(bytes: number): string {
+  const mb = bytes / (1024 * 1024);
+  return mb < 1 ? `${mb.toFixed(1)} MB` : `${Math.round(mb)} MB`;
+}
+
+/** Why a clip of this length cannot be kept, in words, or '' (`seconds` null: the browser could not read it). */
+export function clipProblem(name: string, seconds: number | null): string {
+  if (seconds === null || !Number.isFinite(seconds) || seconds <= 0) return `${name}: its length could not be read, so it was not added.`;
+  if (seconds > MAX_CLIP_SECONDS + CLIP_SLACK) return `${name} is ${clipLength(seconds)} long; clips are kept up to ${clipLength(MAX_CLIP_SECONDS)}, so it was not added.`;
+  return '';
+}
+
+/**
+ * The clip transcript slot: words heard in a clip, offered as its caption. Empty in this plan: the voice notes plan
+ * (Part F) fills it where the device can transcribe on the device itself. The clip sheet's Caption field shows an offer
+ * only when this gives something.
+ */
+export function clipTranscriptSlot(_p: { id: string; seconds: number | null }): string {
   return '';
 }
 
@@ -1731,11 +1897,14 @@ const norm = (v: number) => ((v % 360) + 360) % 360;
 /**
  * The heading line after the shot: `Facing 216° true (212° magnetic + 4.2°) · tilt +5°` (the stored magnetic heading
  * plus the declination at the station). No declination known: `Facing 212° magnetic`. No heading (no sensor, or a pitch):
- * `No heading`, never an invented bearing.
+ * `No heading`, never an invented bearing. A clip (`clip`): `Facing 216° true at the start · tilt +5°`.
  */
-export function facingLine(magnetic: number | null, declination: number | null, tilt: number | null): string {
+export function facingLine(magnetic: number | null, declination: number | null, tilt: number | null, clip = false): string {
   let head = 'No heading';
-  if (magnetic !== null && declination) {
+  if (clip && magnetic !== null) {
+    // a clip: the heading as it started (the mockup's short form)
+    head = declination ? `Facing ${deg(norm(magnetic + declination))} true at the start` : `Facing ${deg(magnetic)} magnetic at the start`;
+  } else if (magnetic !== null && declination) {
     const d = Math.abs(declination).toFixed(1);
     head = `Facing ${deg(norm(magnetic + declination))} true (${deg(magnetic)} magnetic ${declination > 0 ? '+' : '−'} ${d}°)`;
   } else if (magnetic !== null) head = `Facing ${deg(magnetic)} magnetic`;
@@ -1824,7 +1993,7 @@ export function photoCounts(list: { station: string | null }[]): Record<string, 
 }
 
 /** Photos grouped for the Photos panel, in the order given (the engine lists them by station in survey order). */
-export function groupPhotos<P extends { station: string | null; station_label: string; waiting: boolean }>(list: P[]): { key: string; title: string; photos: P[] }[] {
+export function groupPhotos<P extends { station: string | null; station_label: string; waiting: boolean; seconds?: number | null }>(list: P[]): { key: string; title: string; photos: P[] }[] {
   const groups = new Map<string, { key: string; title: string; photos: P[] }>();
   for (const p of list) {
     const key = p.station ?? `waiting:${p.station_label}`;
@@ -1834,7 +2003,10 @@ export function groupPhotos<P extends { station: string | null; station_label: s
   for (const g of groups.values()) {
     const p = g.photos[0];
     const name = p.station ? p.station_label : p.station_label ? `Waiting for ${p.station_label}` : 'No station';
-    g.title = `${name} · ${g.photos.length} photo${g.photos.length === 1 ? '' : 's'}`;
+    const clips = g.photos.filter((x) => x.seconds != null).length;
+    const stills = g.photos.length - clips;
+    const parts = [stills ? `${stills} photo${stills === 1 ? '' : 's'}` : '', clips ? `${clips} clip${clips === 1 ? '' : 's'}` : ''].filter(Boolean);
+    g.title = `${name} · ${parts.join(', ')}`;
   }
   return [...groups.values()];
 }
@@ -1873,13 +2045,15 @@ export interface PhotoInfo {
   declination: number | null;
   /** The trip it was taken on, or null. */
   trip: string | null;
+  /** A clip's length in seconds; null for a still. */
+  seconds: number | null;
   tilt: number | null;
   taken_at: string;
   sha: string;
   size: number;
 }
 /** What adding a photo needs (`station`: a station id, or '' to use `label`, the station stood at; `trip`: the session's trip, or '' for the trip that reached the station). */
-export interface NewPhoto { ext: string; sha: string; size: number; station: string; label: string; trip: string; caption: string; heading: number | null; tilt: number | null; taken_at: string }
+export interface NewPhoto { ext: string; sha: string; size: number; station: string; label: string; trip: string; caption: string; heading: number | null; tilt: number | null; taken_at: string; seconds: number | null }
 ```
 
   - After the `setScanNote: ...` line in `rawEngine` add:
@@ -1941,7 +2115,7 @@ Run again → passes.
 - [ ] **Step 8: Commit.**
 
 ```bash
-git add apps/web/src/lib/engine.ts apps/web/src/lib/readonly.ts apps/web/src/lib/photo-files.ts apps/web/tests/photos.check.ts apps/web/package.json
+git add apps/web/src/lib/engine.ts apps/web/src/lib/readonly.ts apps/web/src/lib/local-pages.ts apps/web/src/lib/photo-files.ts apps/web/tests/photos.check.ts apps/web/package.json
 git commit -m "web: photo engine bindings, photos undo scope, browser-free photo rules" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
@@ -1984,6 +2158,9 @@ ok(scanPathOfKey(`scans/images/${PID}.jpg`) === `images/${PID}.jpg` && scanPathO
 ok(scanPathOfKey(`images/${PID}.jpg`) === null && scanPathOfKey('lidar/s.cvcap') === null, 'a photo or LiDAR key is not a scan page');
 ok(cleanPath(`images/${PID}.jpg`) === `images/${PID}.jpg` && cleanPath('images/../../x.jpg') === null, 'an images/ path is kept; one that climbs out is refused');
 {
+  ok(storeKind(`images/${PID}.mp4`) === 'photo' && storeKind(`images/${PID}.MOV`) === 'photo', 'a clip is kept as a photo (by its shape)');
+  const c = planAdd([], [{ path: `images/${PID}.mp4`, size: 90 * MB }, { path: `images/${PID}-cdcdcdcd.mov`, size: 101 * MB }, { path: 'big.png', size: 26 * MB }]);
+  ok(c.accept.join() === `images/${PID}.mp4` && c.tooBig.length === 2 && /100 MB for a clip/.test(c.reason), 'a clip may be up to 100 MB; a page or photo still 25 MB');
   const p = planAdd([{ path: `images/${PID}.jpg`, size: 495 * MB }], [{ path: 'p.jpg', size: 10 * MB }]);
   ok(p.noRoom.join() === 'p.jpg' && /scans and photos/.test(p.reason), 'photos count toward the cave’s 500 MB, and the reason says so');
 }
@@ -1996,7 +2173,7 @@ In `contract`, after the line that puts `'c2', 'a.png'`, add `await store.put('c
 - [ ] **Step 2: Implement in `apps/web/src/lib/local-pages.ts`.** Change the first line of the header comment to `// Scan pages, station photos and LiDAR shots kept in this browser with a local cave (a cave that is not on the CaveCAD server: every cave of a free`, and add after `cleanPath`:
 
 ```ts
-const PHOTO_KEY = /^images\/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\.(jpg|jpeg|png|heic|heif|webp)$/i;
+const PHOTO_KEY = /^images\/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\.(jpg|jpeg|png|heic|heif|webp|mp4|mov)$/i;
 const LIDAR_KEY = /^lidar\/[A-Za-z0-9_:-][A-Za-z0-9_.:-]{0,99}\.cvcap$/;
 /** The reserved prefix of a scan page whose own path is shaped like a photo or LiDAR key (or starts with it). */
 const SCAN_PREFIX = 'scans/';
@@ -2024,6 +2201,13 @@ export function scanPathOfKey(key: string): string | null {
 ```
 
 In `planAdd` replace `This cave already keeps ${MB(MAX_TOTAL_BYTES)} of scans in this browser, so ${noRoom.length} page${noRoom.length === 1 ? ' was' : 's were'} not added` with `This cave already keeps ${MB(MAX_TOTAL_BYTES)} of scans and photos in this browser, so ${noRoom.length} file${noRoom.length === 1 ? ' was' : 's were'} not added`.
+
+Also in `planAdd`, give each file its own limit (a clip up to 100 MB, anything else 25 MB): replace `if (p.size > MAX_PAGE_BYTES) {` with `if (p.size > limitOf(p.path)) {`, replace `over ${MB(MAX_PAGE_BYTES)} and` with `over ${MB(MAX_PAGE_BYTES)} (${MB(MAX_CLIP_BYTES)} for a clip) and`, and add above `planAdd`:
+
+```ts
+/** The largest file kept at a store key: a station clip (a photo key ending .mp4 or .mov) up to 100 MB, anything else 25 MB. */
+export const limitOf = (key: string): number => (storeKind(key) === 'photo' && /\.(mp4|mov)$/i.test(key) ? MAX_CLIP_BYTES : MAX_PAGE_BYTES);
+```
 
 Run `npm run test:localpages` → passes.
 
@@ -2137,17 +2321,18 @@ git commit -m "web: local page store keeps photos and LiDAR keys beside scan pag
 
 ---
 
-### Task 7: The server keeps HEIC photos
+### Task 7: The server keeps HEIC photos and clips
 
-**Goal:** A member's server cave can keep a phone's HEIC/HEIF photos through the existing scan-file route.
+**Goal:** A member's server cave can keep a phone's HEIC/HEIF photos and MP4/MOV clips (up to 100 MB) through the existing scan-file route.
 
 **Files:**
-- Modify: `apps/server/src/scans.ts` (`TYPES`, line 16)
+- Modify: `apps/server/src/scans.ts` (`TYPES`, line 16; `putScan` size check, line 57; the PUT body read, line 151)
 - Modify: `apps/server/tests/scans.test.ts`
 - Test: `apps/server/tests/scans.test.ts`
 
 **Acceptance Criteria:**
-- [ ] `scanPath('images/<id>.heic')` and `.HEIF` are accepted; a `.txt` is still `bad-type`.
+- [ ] `scanPath('images/<id>.heic')`, `.HEIF`, `.mp4` and `.MOV` are accepted; a `.txt` is still `bad-type`.
+- [ ] `maxBytesOf` gives 100 MB for a clip path and 25 MB for anything else; a 30 MB page is still refused (`too-big`).
 - [ ] The whole server suite passes.
 
 **Verify:** `cd apps/server && node --test tests/scans.test.ts` → all tests pass
@@ -2157,9 +2342,14 @@ git commit -m "web: local page store keeps photos and LiDAR keys beside scan pag
 - [ ] **Step 1: Write the failing test.** Append to `apps/server/tests/scans.test.ts`:
 
 ```ts
-test('a phone photo (HEIC or HEIF) is kept beside the scans', () => {
+test('a phone photo (HEIC or HEIF) or clip (MP4 or MOV, up to 100 MB) is kept beside the scans', () => {
   assert.equal(scanPath('images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.heic'), 'images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.heic');
   assert.equal(scanPath('images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.HEIF'), 'images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.HEIF');
+  assert.equal(scanPath('images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.mp4'), 'images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.mp4');
+  assert.equal(scanPath('images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.MOV'), 'images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.MOV');
+  assert.equal(maxBytesOf('images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.mov'), 100 * 1024 * 1024);
+  assert.equal(maxBytesOf('Trip 1/p.png'), MAX_SCAN_BYTES);
+  assert.equal(maxBytesOf(null), MAX_SCAN_BYTES);
   assert.throws(() => scanPath('images/notes.txt'), /bad-type/);
 });
 ```
@@ -2169,10 +2359,19 @@ test('a phone photo (HEIC or HEIF) is kept beside the scans', () => {
 - [ ] **Step 2: Implement.** In `apps/server/src/scans.ts` replace the `TYPES` line with:
 
 ```ts
-const TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', tif: 'image/tiff', tiff: 'image/tiff', pdf: 'application/pdf', heic: 'image/heic', heif: 'image/heif' };
+const TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', tif: 'image/tiff', tiff: 'image/tiff', pdf: 'application/pdf', heic: 'image/heic', heif: 'image/heif', mp4: 'video/mp4', mov: 'video/quicktime' };
 ```
 
-and change its doc comment to `/** The kinds of file a page or a station photo can be, by extension. */`.
+After `MAX_SCAN_BYTES` add:
+
+```ts
+/** The largest station clip kept (a video under `images/`). */
+export const MAX_CLIP_BYTES = 100 * 1024 * 1024;
+/** The largest file kept at a path: a clip (`.mp4`, `.mov`) up to 100 MB, anything else 25 MB. */
+export const maxBytesOf = (path: unknown): number => (typeof path === 'string' && /\.(mp4|mov)$/i.test(path) ? MAX_CLIP_BYTES : MAX_SCAN_BYTES);
+```
+
+In `putScan` replace `if (bytes.length > MAX_SCAN_BYTES) fail('too-big');` with `if (bytes.length > maxBytesOf(path)) fail('too-big');`, and in the PUT handler replace `const bytes = await readBytes(req, MAX_SCAN_BYTES);` with `const bytes = await readBytes(req, maxBytesOf(url.searchParams.get('path')));`. In the test file add `MAX_SCAN_BYTES, maxBytesOf,` to the import from `../src/scans.ts`. Change the `TYPES` doc comment to `/** The kinds of file a page, a station photo or a clip can be, by extension. */`.
 
 - [ ] **Step 3: Run.** `cd apps/server && node --test tests/scans.test.ts && npm test` → all pass.
 
@@ -2180,7 +2379,7 @@ and change its doc comment to `/** The kinds of file a page or a station photo c
 
 ```bash
 git add apps/server/src/scans.ts apps/server/tests/scans.test.ts
-git commit -m "server: keep HEIC/HEIF station photos with a cave" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "server: keep HEIC/HEIF photos and MP4/MOV clips (100 MB) with a cave" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -2216,6 +2415,7 @@ git commit -m "server: keep HEIC/HEIF station photos with a cave" -m "Co-Authore
         let name = "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.heic";
         assert_eq!(write_photo(&images, name, b"heic").unwrap(), name);
         assert_eq!(read_photo(&images, name).unwrap(), b"heic");
+        assert_eq!(write_photo(&images, "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.mov", b"clip").unwrap(), "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.mov", "a clip too");
         assert!(write_photo(&images, "notes.txt", b"x").is_err(), "not a photo");
         assert!(write_photo(&images, "../out.jpg", b"x").is_err(), "outside the folder");
         assert!(
@@ -2233,8 +2433,8 @@ git commit -m "server: keep HEIC/HEIF station photos with a cave" -m "Co-Authore
 - [ ] **Step 2: Implement in `files.rs`.** After the `EXTENSIONS` constant add:
 
 ```rust
-/// Photos a cave keeps in its `images/` folder: what phone cameras write, HEIC included.
-const PHOTO_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "heic", "heif", "webp"];
+/// Photos and clips a cave keeps in its `images/` folder: what phone cameras write, HEIC and MOV included.
+const PHOTO_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "heic", "heif", "webp", "mp4", "mov"];
 ```
 
 Replace `fn wanted` with:
@@ -2348,12 +2548,12 @@ git commit -m "desktop: write and read station photos in the cave folder's image
 
 ### Task 9: The photos store in the web app
 
-**Goal:** One module lists the open cave's photos after every change, finds each picture where the cave keeps it, checks it against the recorded size and SHA-256 (ok, changed, missing), and adds photos: the entry is one undoable edit in the given panel, the picture is kept with the cave.
+**Goal:** One module lists the open cave's photos and clips after every change, finds each picture where the cave keeps it, checks it against the recorded size and SHA-256 (ok, changed, missing), and adds photos: the entry is one undoable edit in the given panel, the picture is kept with the cave.
 
 **Files:**
 - Create: `apps/web/src/lib/photos.svelte.ts`
 - Modify: `apps/web/src/App.svelte` (import near line 49; start near line 239; stop near line 265)
-- Test: `npx svelte-check`; behaviour checked by hand in Task 14
+- Test: `npx svelte-check`; behaviour checked by hand in Task 20
 
 **Acceptance Criteria:**
 - [ ] `photos.list` follows `cave.version`; `photos.status[id]` is `ok`, `changed` or `missing`; `photos.urls[id]` is an object URL for a found picture.
@@ -2361,6 +2561,7 @@ git commit -m "desktop: write and read station photos in the cave folder's image
 - [ ] Local cave: picture stored in the page store at `images/<id>.<ext>` (or held until the cave has its shelf id); desktop cave folder: also written to `<cave>/images/`; server cave: `putPage`.
 - [ ] `addPhotos` gives back the ids it saved (the sheet opens on them: the photo is saved before the sheet shows).
 - [ ] `retakePhoto` keeps the photo and its caption and station, keeps the new picture beside the old one, and is one undo step.
+- [ ] A clip's length is read from the file (`videoSeconds`) and sent as `seconds`; one over 30 s, or whose length cannot be read, is refused with its reason; one over 100 MB is refused by `photoProblem`.
 - [ ] `photos.selected` holds the photo being looked at (for the Map's direction line).
 - [ ] `npx svelte-check` 0 errors.
 
@@ -2385,7 +2586,30 @@ import { planAdd, storageMessage } from './local-pages';
 import { cannotAdd, fetchPage, onServer, pages, putPage, refreshPages } from './cave-pages.svelte';
 import { isDesktop, readPhotoNative, writePhotoNative } from './desktop';
 import { currentHome, homeImagesPath } from './cavefolder.svelte';
-import { photoExt, photoFileName, photoProblem, sha256Hex } from './photo-files';
+import { clipProblem, isClip, photoExt, photoFileName, photoProblem, sha256Hex } from './photo-files';
+
+/** A clip's length in seconds, read by the browser from the file's own header; null when it cannot tell (8 s at most). */
+export function videoSeconds(blob: Blob): Promise<number | null> {
+  return new Promise((resolve) => {
+    const v = document.createElement('video');
+    const url = URL.createObjectURL(blob);
+    let settled = false;
+    const done = (s: number | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      v.removeAttribute('src');
+      resolve(s);
+    };
+    const timer = setTimeout(() => done(null), 8000);
+    v.preload = 'metadata';
+    v.muted = true;
+    v.onloadedmetadata = () => done(Number.isFinite(v.duration) && v.duration > 0 ? v.duration : null);
+    v.onerror = () => done(null);
+    v.src = url;
+  });
+}
 
 export type PhotoStatus = 'ok' | 'missing' | 'changed' | 'loading';
 
@@ -2573,9 +2797,16 @@ export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, ai
         said.push(problem);
         continue;
       }
+      const ext = photoExt(f.name, f.type)!;
+      const seconds = isClip(`x.${ext}`) ? await videoSeconds(f) : null;
+      const tooLong = isClip(`x.${ext}`) ? clipProblem(f.name, seconds) : '';
+      if (tooLong) {
+        said.push(tooLong); // over 30 s, or its length could not be read
+        continue;
+      }
       const sha = await sha256Hex(f);
       const r = engine.photoAdd(
-        { ext: photoExt(f.name, f.type)!, sha, size: f.size, station: at.station, label: at.label, trip: at.trip, caption: '', heading: aim.heading, tilt: aim.tilt, taken_at: new Date(f.lastModified || Date.now()).toISOString() },
+        { ext, sha, size: f.size, station: at.station, label: at.label, trip: at.trip, caption: '', heading: aim.heading, tilt: aim.tilt, taken_at: new Date(f.lastModified || Date.now()).toISOString(), seconds },
         scope,
       );
       if (typeof r === 'string') {
@@ -2603,8 +2834,12 @@ export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, ai
 export async function retakePhoto(id: string, file: File, scope: Scope, aim: { heading: number | null; tilt: number | null }): Promise<string> {
   const problem = photoProblem(file.name, file.size, file.type);
   if (problem) return problem;
+  const ext = photoExt(file.name, file.type)!;
+  const seconds = isClip(`x.${ext}`) ? await videoSeconds(file) : null;
+  const tooLong = isClip(`x.${ext}`) ? clipProblem(file.name, seconds) : '';
+  if (tooLong) return tooLong;
   const sha = await sha256Hex(file);
-  const r = engine.photoRetake(id, { ext: photoExt(file.name, file.type)!, sha, size: file.size, heading: aim.heading, tilt: aim.tilt, taken_at: new Date(file.lastModified || Date.now()).toISOString() }, scope);
+  const r = engine.photoRetake(id, { ext, sha, size: file.size, heading: aim.heading, tilt: aim.tilt, taken_at: new Date(file.lastModified || Date.now()).toISOString(), seconds }, scope);
   if (typeof r === 'string') return r.replace(/^error: /, '');
   const kept = await keepPicture(r.path, file, sha);
   if (!kept.kept) engine.undo(scope);
@@ -2833,6 +3068,7 @@ git commit -m "web: photo caption and station in the property registry; photos c
 - [ ] The full view swipes (and arrow keys) between the station's photos. It shows `1 of 3`, the caption, `A4 · facing 216° · tilt +5°`, and `Dec 13, 2026` (then the `photo-by` slot, empty in this plan). Its buttons are Edit (opens the sheet), Move to station (a station list) and Remove. Remove is undoable with the Photos panel's Undo, or Ctrl/Cmd+Z in the panel.
 - [ ] The sheet shows `Photo at A4`, the picture, an optional Caption, a Station picker that changes the station, and `Facing 216° true (212° magnetic + 4.2°) · tilt +5°` (or `No heading · tilt -88°` at a pitch).
 - [ ] `photos.selected` follows the large picture or the full view.
+- [ ] Clips: tiles show a frame of the clip and a `▶ 0:24` badge (Notebook > Photos and the panel); group headers count clips apart (`A4 · 2 photos, 1 clip`); the full view plays a clip full screen with sound; the panel's large view plays it inline; the sheet is titled `Clip at A4` with a player, `0:24 · 38 MB` and `Facing 216° true at the start · tilt +5°`; the Caption field carries the `clipTranscriptSlot` hook (`data-slot="clip-transcript"`), which shows nothing in this plan.
 - [ ] `npm run test:capabilities` and `npm run test:handbook` pass; `npx svelte-check` 0 errors.
 
 **Verify:** `cd apps/web && npm run test:capabilities && npm run test:handbook && npx svelte-check` → all pass, `0 errors`
@@ -2853,10 +3089,13 @@ git commit -m "web: photo caption and station in the property registry; photos c
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, type Scope } from '../lib/engine';
   import { photos } from '../lib/photos.svelte';
-  import { facingLine, photoBy, shortPhotoPath } from '../lib/photo-files';
+  import { clipLength, clipTranscriptSlot, facingLine, isClip, photoBy, shortPhotoPath, sizeText } from '../lib/photo-files';
 
   let { id, scope, onretake, onclose }: { id: string; scope: Scope; onretake?: () => void; onclose: () => void } = $props();
   const p = $derived(photos.list.find((x) => x.id === id) ?? null);
+  const clip = $derived(!!p && p.seconds !== null && isClip(p.path));
+  /** Words heard in the clip, offered as its caption (the clipTranscriptSlot hook: '' until the voice notes plan). */
+  const heard = $derived(p && clip ? clipTranscriptSlot(p) : '');
   let caption = $state('');
   let seeded = '';
   $effect(() => {
@@ -2895,18 +3134,27 @@ git commit -m "web: photo caption and station in the property registry; photos c
 
 {#if p}
   <div class="veil" role="presentation" onclick={done}></div>
-  <div class="sheet" role="dialog" aria-label="Photo at {p.station_label}">
+  <div class="sheet" role="dialog" aria-label="{clip ? 'Clip' : 'Photo'} at {p.station_label}">
     <header>
       {#if onretake}<button class="ghost" onclick={onretake}>Retake</button>{:else}<span></span>{/if}
-      <b>Photo at {p.station_label || 'no station'}</b>
+      <b>{clip ? 'Clip' : 'Photo'} at {p.station_label || 'no station'}</b>
       <button class="done" onclick={done}>Done</button>
     </header>
-    {#if photos.urls[p.id] && photos.status[p.id] !== 'missing'}
+    {#if photos.urls[p.id] && photos.status[p.id] !== 'missing' && clip}
+      <!-- svelte-ignore a11y_media_has_caption: the clip is the surveyor's own recording; its caption is the field below -->
+      <video src={photos.urls[p.id]} controls playsinline preload="metadata"></video>
+      <span class="dur">{clipLength(p.seconds ?? 0)} · {sizeText(p.size)}</span>
+    {:else if photos.urls[p.id] && photos.status[p.id] !== 'missing'}
       <img src={photos.urls[p.id]} alt={p.caption || 'Station photo'} />
     {:else}
       <div class="miss">{photos.status[p.id] === 'loading' ? 'Loading…' : `${shortPhotoPath(p.path)} missing`}</div>
     {/if}
-    <label class="f"><span>Caption</span><input bind:value={caption} placeholder="Optional" onblur={saveCaption} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
+    <label class="f">
+      <span>Caption</span>
+      <input bind:value={caption} placeholder="Optional" onblur={saveCaption} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+      <!-- the clipTranscriptSlot hook: the voice notes plan (Part F) fills clipTranscriptSlot(); nothing shows until then -->
+      {#if heard}<button class="offer" data-slot="clip-transcript" onclick={() => (caption = heard)}>Use the words heard: “{heard}”</button>{/if}
+    </label>
     <label class="f">
       <span>Station</span>
       <select value={p.station ?? ''} onchange={(e) => move(e.currentTarget.value)}>
@@ -2914,7 +3162,7 @@ git commit -m "web: photo caption and station in the property registry; photos c
         {#each stations as s (s.id)}<option value={s.id}>{s.label}</option>{/each}
       </select>
     </label>
-    <p class="meta">{facingLine(p.heading, p.declination, p.tilt)}</p>
+    <p class="meta">{facingLine(p.heading, p.declination, p.tilt, clip)}</p>
     <!-- the photo-by slot: empty until the trips plan (Part E) fills photoBy() -->
     {#if photoBy(p)}<p class="meta by" data-slot="photo-by">{photoBy(p)}</p>{/if}
     {#if message}<p class="msg" role="status">{message}</p>{/if}
@@ -2927,7 +3175,9 @@ git commit -m "web: photo caption and station in the property registry; photos c
   header { display: flex; justify-content: space-between; align-items: center; }
   header button { min-height: 40px; padding: 0 10px; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
   header .done { font-weight: 700; }
-  img { width: 100%; max-height: 40vh; object-fit: contain; border-radius: 8px; background: #111; }
+  img, video { width: 100%; max-height: 40vh; object-fit: contain; border-radius: 8px; background: #111; }
+  .dur { align-self: flex-end; margin-top: -6px; font-size: 12px; color: var(--muted); }
+  .offer { align-self: flex-start; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; padding: 2px 0; cursor: pointer; text-align: left; }
   .miss { height: 140px; display: grid; place-items: center; border-radius: 8px; background: repeating-linear-gradient(135deg, var(--panel-2) 0 6px, var(--panel) 6px 12px); color: var(--muted); font-size: 12px; }
   .f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   .f input, .f select { min-height: 40px; font: inherit; font-size: 15px; color: var(--text); }
@@ -2949,7 +3199,7 @@ git commit -m "web: photo caption and station in the property registry; photos c
   import { cave, changed } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
   import { photos } from '../lib/photos.svelte';
-  import { facingShort, photoBy, photoDate, shortPhotoPath } from '../lib/photo-files';
+  import { facingShort, isClip, photoBy, photoDate, shortPhotoPath } from '../lib/photo-files';
 
   let { ids, start, onclose }: { ids: string[]; start: string; onclose: () => void } = $props();
   let at = $state(Math.max(0, ids.indexOf(start)));
@@ -3017,7 +3267,11 @@ git commit -m "web: photo caption and station in the property registry; photos c
       <span>{Math.min(at, list.length - 1) + 1} of {list.length}</span>
     </header>
     <div class="pic">
-      {#if photos.urls[p.id] && photos.status[p.id] !== 'missing'}
+      {#if photos.urls[p.id] && photos.status[p.id] !== 'missing' && p.seconds !== null && isClip(p.path)}
+        <!-- a clip plays full screen with its sound; swipe on the caption area to move on -->
+        <!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording -->
+        {#key p.id}<video src={photos.urls[p.id]} controls autoplay playsinline></video>{/key}
+      {:else if photos.urls[p.id] && photos.status[p.id] !== 'missing'}
         <img src={photos.urls[p.id]} alt={p.caption || 'Station photo'} draggable="false" />
       {:else}
         <div class="miss">{`${shortPhotoPath(p.path)} missing`}</div>
@@ -3049,7 +3303,7 @@ git commit -m "web: photo caption and station in the property registry; photos c
   header { display: flex; justify-content: space-between; align-items: center; padding: calc(6px + env(safe-area-inset-top)) 10px 6px; font-size: 13px; }
   header button, footer button { min-height: 40px; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: #fff; font: inherit; cursor: pointer; }
   .pic { flex: 1; min-height: 0; display: grid; place-items: center; }
-  .pic img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; }
+  .pic img, .pic video { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; }
   .miss { width: 80%; height: 50%; display: grid; place-items: center; border-radius: 8px; background: repeating-linear-gradient(135deg, #2a2a2a 0 6px, #333 6px 12px); color: #aaa; font-size: 12px; }
   .text { padding: 12px; font-size: 12px; line-height: 1.6; }
   .text b { font-size: 14px; }
@@ -3079,7 +3333,7 @@ git commit -m "web: photo caption and station in the property registry; photos c
   import { engine, type PhotoInfo } from '../lib/engine';
   import { phone } from '../lib/phone.svelte';
   import { addPhotos, photos } from '../lib/photos.svelte';
-  import { groupPhotos, photoFileName, photoMeta, shortPhotoPath } from '../lib/photo-files';
+  import { clipLength, groupPhotos, isClip, photoFileName, photoMeta, shortPhotoPath } from '../lib/photo-files';
 
   let { compact = false, lead }: { compact?: boolean; lead?: Snippet } = $props();
 
@@ -3138,11 +3392,14 @@ git commit -m "web: photo caption and station in the property registry; photos c
     if (e.shiftKey ? engine.redo('photos') : engine.undo('photos')) changed();
   }
   const missing = (p: PhotoInfo) => photos.status[p.id] === 'missing' || !photos.urls[p.id];
+  const clipOf = (p: PhotoInfo) => p.seconds !== null && isClip(p.path);
 </script>
 
 {#snippet tile(p: PhotoInfo, ids: string[])}
   <button class="tile" class:miss={missing(p)} title={p.caption || photoFileName(p.path)} onclick={() => open(p, ids)}>
-    {#if !missing(p)}<img src={photos.urls[p.id]} alt={p.caption || 'Station photo'} loading="lazy" />{/if}
+    {#if !missing(p) && clipOf(p)}<video src={photos.urls[p.id]} muted playsinline preload="metadata"></video>
+    {:else if !missing(p)}<img src={photos.urls[p.id]} alt={p.caption || 'Station photo'} loading="lazy" />{/if}
+    {#if clipOf(p)}<span class="v">▶ {clipLength(p.seconds ?? 0)}</span>{/if}
     <b>{missing(p) ? (photos.status[p.id] === 'loading' ? 'Loading…' : `${shortPhotoPath(p.path)} missing`) : p.caption}</b>
   </button>
 {/snippet}
@@ -3176,13 +3433,15 @@ git commit -m "web: photo caption and station in the property registry; photos c
     {#if wide}
       {#if current}
         <button class="big" class:miss={missing(current)} ondblclick={() => (view = { ids: here.map((p) => p.id), start: current.id })} title="Double-click for the full view">
-          {#if !missing(current)}<img src={photos.urls[current.id]} alt={current.caption || 'Station photo'} />{:else}<span>{`${shortPhotoPath(current.path)} missing`}</span>{/if}
+          {#if !missing(current) && clipOf(current)}<!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording -->{#key current.id}<video src={photos.urls[current.id]} controls playsinline preload="metadata"></video>{/key}
+          {:else if !missing(current)}<img src={photos.urls[current.id]} alt={current.caption || 'Station photo'} />{:else}<span>{`${shortPhotoPath(current.path)} missing`}</span>{/if}
         </button>
         <div class="cap2">{#if current.caption}<b>{current.caption}</b><br />{/if}<span class="meta">{photoMeta(current)}</span></div>
         <div class="strip2">
           {#each here as p (p.id)}
             <button class="th" class:on={p.id === current.id} class:miss={missing(p)} aria-label={p.caption || photoFileName(p.path)} onclick={() => show(p.id)}>
-              {#if !missing(p)}<img src={photos.urls[p.id]} alt="" loading="lazy" />{/if}
+              {#if !missing(p) && clipOf(p)}<video src={photos.urls[p.id]} muted playsinline preload="metadata"></video><span class="v">▶</span>
+              {:else if !missing(p)}<img src={photos.urls[p.id]} alt="" loading="lazy" />{/if}
             </button>
           {/each}
         </div>
@@ -3214,12 +3473,14 @@ git commit -m "web: photo caption and station in the property registry; photos c
   .gh { font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 4px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
   .tile { position: relative; aspect-ratio: 1; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: #3d342b; cursor: pointer; }
-  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile img, .tile video, .th video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  .v { position: absolute; top: 3px; right: 4px; padding: 0 4px; border-radius: 3px; font-size: 10px; background: rgba(0, 0, 0, 0.6); color: #fff; }
+  .th { position: relative; }
   .tile b { position: absolute; left: 4px; right: 4px; bottom: 3px; font-size: 10px; color: #fff; text-shadow: 0 1px 2px #000; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .miss { background: repeating-linear-gradient(135deg, #e5e7eb 0 6px, #f3f4f6 6px 12px); }
   .tile.miss b { color: var(--muted); text-shadow: none; white-space: normal; }
   .big { width: 100%; height: 220px; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: #1e1a16; cursor: zoom-in; display: grid; place-items: center; color: var(--muted); font-size: 12px; }
-  .big img { width: 100%; height: 100%; object-fit: contain; }
+  .big img, .big video { width: 100%; height: 100%; object-fit: contain; }
   .cap2 { font-size: 12px; }
   .meta { margin: 0; font-size: 12px; color: var(--muted); }
   .strip2 { display: flex; gap: 4px; flex-wrap: wrap; }
@@ -3315,11 +3576,11 @@ git commit -m "web: Photos panel, photo sheet and full view (desktop dock, phone
 - Create: `apps/web/src/components/CameraButton.svelte`
 - Modify: `apps/web/src/panels/SurveyPanel.svelte` (the phone's `<footer class="pdock">`, its `<div class="two">` row)
 - Modify: `apps/web/src/components/PhoneSketch.svelte` (`<div class="tools"></div>`)
-- Test: `npx svelte-check`; behaviour by hand in Task 14
+- Test: `npx svelte-check`; behaviour by hand in Task 20
 
 **Acceptance Criteria:**
 - [ ] The Survey screen's action strip shows **Photo** beside Undo last shot and Next station (or No backsight). The Sketch bar shows a camera button.
-- [ ] Pressing it opens the system chooser: the camera, or the photo library. iOS asks for motion permission once.
+- [ ] Pressing it opens the system chooser: the camera (photo or video), or the photo library. iOS asks for motion permission once. In the plain browser a video longer than 30 s or over 100 MB is refused with its reason (Task 9).
 - [ ] A new shot is saved at `survey.standing` before the sheet opens. The photo keeps the heading and tilt read at the press; a library pick keeps none.
 - [ ] The sheet: Retake replaces the picture of the same photo (one entity, caption and station kept); Done returns to the survey screen.
 - [ ] The add is undoable with the Survey bar's Undo (scope `notebook`), or on Sketch with the active view's Undo.
@@ -3409,7 +3670,7 @@ git commit -m "web: Photos panel, photo sheet and full view (desktop dock, phone
   <button aria-label="Take a photo at {survey.standing || 'the station'}" title="Take a photo at the station you stand at" disabled={!survey.standing} onclick={() => open()}>
     <Camera size={18} />{#if strip}<span>Photo</span>{/if}
   </button>
-  <input bind:this={input} type="file" accept="image/*" hidden onchange={() => void got()} />
+  <input bind:this={input} type="file" accept="image/*,video/*" hidden onchange={() => void got()} />
   {#if message && !sheet}<span class="msg" role="status">{message}</span>{/if}
 </span>
 {#if sheet}<PhotoSheet id={sheet} {scope} onretake={() => open(sheet)} onclose={() => ((sheet = ''), (message = ''))} />{/if}
@@ -3677,7 +3938,2306 @@ git commit -m "web: Map camera marks with counts, the shown photo's direction, M
 
 ---
 
-### Task 14: Full checks and the hand check on Pitfall Cave and Plumbline Pit
+### Task 14: The clip direction track: format, reader, and kept beside the clip
+
+**Goal:** A clip may have a direction track: heading (magnetic) and tilt about 10 times a second while it recorded. The track is kept beside the clip as `images/<photo id>.track.json` (a package file like the clip, written where the clip is written and checked against the clip it belongs to). Its store key has its own shape (`storeKind` → `'track'`), so the sync plan carries it. A browser-free reader gives the direction at any time in the clip, the range in words, and the true heading.
+
+**Files:**
+- Create: `apps/web/src/lib/clip-track.ts`
+- Create: `apps/web/tests/cliptrack.check.ts`
+- Modify: `apps/web/package.json` (`test:cliptrack` script after `test:photos`; chain)
+- Modify: `apps/web/src/lib/local-pages.ts` (`TRACK_KEY`, `storeKind` gains `'track'`)
+- Modify: `apps/web/tests/localpages.check.ts`
+- Modify: `apps/web/src/lib/photos.svelte.ts` (`addPhotos` / `retakePhoto` take the raw samples and write the track; `refreshPhotos` loads tracks; `photos.tracks`, `photos.playing`)
+- Modify: `apps/server/src/scans.ts`, `apps/server/tests/scans.test.ts` (a `.track.json` under `images/` is accepted; no other JSON)
+- Modify: `apps/desktop/src-tauri/src/files.rs` (`photo_file` accepts `<name>.track.json`)
+- Test: `apps/web/tests/cliptrack.check.ts`, `apps/web/tests/localpages.check.ts`, `apps/server/tests/scans.test.ts`, `apps/desktop/src-tauri/src/files.rs`
+
+**Acceptance Criteria:**
+- [ ] `npm run test:cliptrack` prints `cliptrack ok`.
+- [ ] `trackPathOf('images/<id>.mov') === 'images/<id>.track.json'`, and the same with the `-<8 hex>` mark after a retake. `isTrackPath` accepts those and refuses anything else.
+- [ ] `makeTrack` sorts, rounds and drops unusable samples, and needs two or more. `parseTrack` refuses another version, another clip (`clip_sha`), and a malformed file.
+- [ ] `trackAt` interpolates heading the short way round (350° → 10° passes 0°) and tilt linearly, and holds the end values outside the samples.
+- [ ] `trackRange` follows the turns. `rangeText` reads `Direction 216°–262° true over the clip · tilt −3° to +12°`. Without a declination it says `magnetic`; with no heading samples it says `No heading · tilt …`.
+- [ ] `alignToClip` places native or browser samples on the clip's own time (anchored at its end) and keeps only those inside it.
+- [ ] `storeKind` gives `'track'` for a track key. The server accepts `images/<id>.track.json` but no other JSON. The desktop writes a track into `images/`.
+- [ ] A clip added with samples gets its track kept beside it. `photos.tracks[id]` holds the parsed track, or null when it is missing or belongs to another clip.
+
+**Verify:** `cd apps/web && npm run test:cliptrack && npm run test:localpages && npx svelte-check` → `cliptrack ok`, localpages ok, `0 errors`
+
+**Steps:**
+
+- [ ] **Step 1: Write the failing check** `apps/web/tests/cliptrack.check.ts`:
+
+```ts
+// A clip's direction track (lib/clip-track.ts): its path, making and reading it, the direction at a time, the range in
+// words, and placing samples on the clip's own time. Run: npm run test:cliptrack
+import { TRACK_VERSION, alignToClip, directionOn, isTrackPath, makeTrack, parseTrack, rangeText, setDirectionOn, stripLabels, trackAt, trackPathOf, trackRange, trueHeading } from '../src/lib/clip-track.ts';
+
+let bad = 0;
+const ok = (c: boolean, m: string) => {
+  if (!c) {
+    bad++;
+    console.log('FAIL', m);
+  }
+};
+const near = (a: number | null, b: number) => a !== null && Math.abs(a - b) < 1e-6;
+const ID = '01J9Z8Q4V6W2X3Y4Z5A6B7C8D9';
+const SHA = 'ab'.repeat(32);
+
+// paths
+ok(trackPathOf(`images/${ID}.mov`) === `images/${ID}.track.json` && trackPathOf(`images/${ID}-cdcdcdcd.mp4`) === `images/${ID}-cdcdcdcd.track.json`, 'the track sits beside its clip');
+ok(isTrackPath(`images/${ID}.track.json`) && isTrackPath(`images/${ID}-cdcdcdcd.track.json`), 'a track key');
+ok(!isTrackPath(`images/${ID}.json`) && !isTrackPath(`Trip 1/${ID}.track.json`) && !isTrackPath('images/notes.track.json'), 'anything else is not a track');
+
+// making and reading
+const tr = makeTrack(SHA, [[1.004, 230.04, 5.04], [0, 216, -3], [2, 262, 12], [Number.NaN, 1, 1], [3, null, null]])!;
+ok(tr.version === TRACK_VERSION && tr.clip_sha === SHA, 'a track names its version and its clip');
+ok(JSON.stringify(tr.samples) === '[[0,216,-3],[1,230,5],[2,262,12]]', `sorted, rounded, unusable samples dropped (got ${JSON.stringify(tr.samples)})`);
+ok(makeTrack(SHA, [[0, 1, 1]]) === null, 'one sample is not a track');
+ok(JSON.stringify(parseTrack(JSON.stringify(tr), SHA)) === JSON.stringify(tr), 'read back as written');
+ok(parseTrack(JSON.stringify(tr), 'cd'.repeat(32)) === null, 'a track of another clip (a retake) is not used');
+ok(parseTrack(JSON.stringify({ ...tr, version: 2 }), SHA) === null && parseTrack('nope', SHA) === null && parseTrack(JSON.stringify({ ...tr, samples: [[0, 'x', 1], [1, 2, 3]] }), SHA) === null, 'a newer, broken or malformed file is refused');
+
+// the direction at a time
+ok(near(trackAt(tr, 0.5).heading, 223) && near(trackAt(tr, 0.5).tilt, 1), 'between samples: interpolated');
+ok(near(trackAt(tr, -1).heading, 216) && near(trackAt(tr, 9).heading, 262), 'outside the samples: the end values');
+const north = makeTrack(SHA, [[0, 350, 0], [1, 10, 0]])!;
+ok(near(trackAt(north, 0.5).heading, 0), 'a pan through north goes the short way round');
+ok(near(trueHeading(358, 4), 2) && trueHeading(null, 4) === null && near(trueHeading(10, null), 10), 'true heading: magnetic plus the declination');
+
+// range in words
+ok(rangeText(tr, null) === 'Direction 216°–262° magnetic over the clip · tilt −3° to +12°', `magnetic (got ${rangeText(tr, null)})`);
+ok(rangeText(makeTrack(SHA, [[0, 212, -3], [1, 258, 12]])!, 4.2) === 'Direction 216°–262° true over the clip · tilt −3° to +12°', 'true, with the declination');
+const r = trackRange(north, 0)!;
+ok(r.from === 350 && r.to === 10, `a pan through north reads 350°–10° (got ${r.from}–${r.to})`);
+ok(rangeText(makeTrack(SHA, [[0, null, -80], [1, null, -85]])!, 4) === 'No heading · tilt −85° to −80°', 'a pitch: tilt only');
+
+// samples onto the clip's time: the clip ended at endAt and lasted `seconds`
+// the clip ran from 106 s to 130 s on the recorder's clock: 100 s and 131 s fall outside it, 117 s is 11 s in
+const al = alignToClip([{ at: 100, heading: 1, tilt: 2 }, { at: 117, heading: 3, tilt: 4 }, { at: 131, heading: 5, tilt: 6 }], 130, 24);
+ok(JSON.stringify(al) === '[[11,3,4]]', `only samples inside the clip, on its time (got ${JSON.stringify(al)})`);
+
+// the compass strip's labels
+const labels = stripLabels(231, 120).map((l) => l.label).join(' ');
+ok(labels.includes('SW') && labels.includes('W') && labels.includes('240'), `the strip around 231° (got ${labels})`);
+
+// the Direction switch, remembered on this device (on by default)
+const mem = new Map<string, string>();
+const st = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+ok(directionOn(st) === true && directionOn(null) === true, 'on by default');
+setDirectionOn(st, false);
+ok(directionOn(st) === false, 'the last choice is kept');
+
+if (bad) process.exit(1);
+console.log('cliptrack ok');
+```
+
+Add `"test:cliptrack": "node --experimental-strip-types tests/cliptrack.check.ts",` after `"test:photos"` in `apps/web/package.json` and append ` && npm run test:cliptrack` to the `test` chain. `cd apps/web && npm run test:cliptrack` → `ERR_MODULE_NOT_FOUND ... clip-track.ts`.
+
+- [ ] **Step 2: Write** `apps/web/src/lib/clip-track.ts`:
+
+```ts
+// A clip's direction track (spec "Video clips", direction track): heading (magnetic) and tilt sampled about 10 times a
+// second while the clip records, kept beside the clip as `images/<photo id>.track.json`, a package file the sync carries.
+// Nothing is baked into the video; the playback overlay, the sheet's range line and the Map draw from this. This file
+// has no browser in it: the format, its path, making and reading it, the direction at a time, the range in words, the
+// compass strip's labels and the device's Direction switch.
+
+/** The format's version. */
+export const TRACK_VERSION = 1;
+/** One sample: seconds from the clip's start, heading (degrees magnetic, or null), tilt (degrees, or null). */
+export type TrackSample = [number, number | null, number | null];
+/** A track as stored: its version, the SHA-256 of the clip it was recorded with, and its samples in time order. */
+export interface ClipTrack {
+  version: number;
+  clip_sha: string;
+  samples: TrackSample[];
+}
+/** A sample as a recorder took it: `at` on the recorder's own clock (seconds). */
+export interface TimedSample {
+  at: number;
+  heading: number | null;
+  tilt: number | null;
+}
+
+const TRACK_PATH = /^images\/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\.track\.json$/;
+/** True for a track's package path and store key: `images/<photo id>.track.json` (or with `-<8 hex>` after a retake). */
+export const isTrackPath = (path: string): boolean => TRACK_PATH.test(path);
+/** The track beside a clip: the clip's path with `.track.json` in place of its extension. */
+export const trackPathOf = (clipPath: string): string => clipPath.replace(/\.[^./]+$/, '.track.json');
+
+const norm = (v: number) => ((v % 360) + 360) % 360;
+const r1 = (v: number) => Math.round(v * 10) / 10 + 0;
+/** The shortest turn from a to b, degrees (-180..180]. */
+const turn = (a: number, b: number) => {
+  const d = ((((b - a) % 360) + 540) % 360) - 180;
+  return d === -180 ? 180 : d;
+};
+
+/** A track for the clip with SHA-256 `clipSha`: samples in time order, rounded, unusable ones dropped (at most 1200). Null with fewer than two. */
+export function makeTrack(clipSha: string, raw: TrackSample[]): ClipTrack | null {
+  const samples = raw
+    .filter(([t]) => Number.isFinite(t) && t >= 0)
+    .map(([t, h, a]): TrackSample => [Math.round(t * 100) / 100, h !== null && Number.isFinite(h) ? r1(norm(h)) : null, a !== null && Number.isFinite(a) ? r1(Math.max(-90, Math.min(90, a))) : null])
+    .filter(([, h, a]) => h !== null || a !== null)
+    .sort((x, y) => x[0] - y[0])
+    .slice(0, 1200);
+  return samples.length >= 2 ? { version: TRACK_VERSION, clip_sha: clipSha, samples } : null;
+}
+
+/** Reads a track file: null when it is not one, is another version, is malformed, or belongs to another clip. */
+export function parseTrack(text: string, clipSha: string): ClipTrack | null {
+  try {
+    const v = JSON.parse(text) as Partial<ClipTrack>;
+    if (v.version !== TRACK_VERSION || v.clip_sha !== clipSha || !Array.isArray(v.samples) || v.samples.length < 2) return null;
+    const num = (x: unknown) => x === null || (typeof x === 'number' && Number.isFinite(x));
+    const fine = v.samples.every((s) => Array.isArray(s) && s.length === 3 && typeof s[0] === 'number' && num(s[1]) && num(s[2]));
+    return fine ? (v as ClipTrack) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Heading (magnetic) and tilt at `t` seconds: interpolated between samples (heading the short way round), the end values outside them. */
+export function trackAt(track: ClipTrack, t: number): { heading: number | null; tilt: number | null } {
+  const s = track.samples;
+  const last = s[s.length - 1];
+  if (t <= s[0][0]) return { heading: s[0][1], tilt: s[0][2] };
+  if (t >= last[0]) return { heading: last[1], tilt: last[2] };
+  let i = 1;
+  while (s[i][0] < t) i++;
+  const [t0, h0, a0] = s[i - 1];
+  const [t1, h1, a1] = s[i];
+  const k = t1 > t0 ? (t - t0) / (t1 - t0) : 0;
+  const heading = h0 === null || h1 === null ? (h0 ?? h1) : norm(h0 + turn(h0, h1) * k);
+  const tilt = a0 === null || a1 === null ? (a0 ?? a1) : a0 + (a1 - a0) * k;
+  return { heading, tilt };
+}
+
+/** A true heading: magnetic plus the declination at the station (none known: as measured). */
+export const trueHeading = (magnetic: number | null, declination: number | null): number | null => (magnetic === null ? null : norm(magnetic + (declination ?? 0)));
+
+/** The headings swept (true when a declination is given), following the turns, and the tilts, over the whole clip. */
+export function trackRange(track: ClipTrack, declination: number | null): { from: number | null; to: number | null; tiltMin: number | null; tiltMax: number | null } {
+  let acc: number | null = null;
+  let prev = 0;
+  let lo = 0;
+  let hi = 0;
+  const tilts: number[] = [];
+  for (const [, h, a] of track.samples) {
+    if (a !== null) tilts.push(a);
+    if (h === null) continue;
+    if (acc === null) {
+      acc = lo = hi = h;
+    } else {
+      acc += turn(prev, h);
+      lo = Math.min(lo, acc);
+      hi = Math.max(hi, acc);
+    }
+    prev = h;
+  }
+  const d = declination ?? 0;
+  return {
+    from: acc === null ? null : Math.round(norm(lo + d)),
+    to: acc === null ? null : Math.round(norm(hi + d)),
+    tiltMin: tilts.length ? Math.round(Math.min(...tilts)) : null,
+    tiltMax: tilts.length ? Math.round(Math.max(...tilts)) : null,
+  };
+}
+
+const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}°`;
+/** The range in words: `Direction 216°–262° true over the clip · tilt −3° to +12°` (magnetic when no declination is known). */
+export function rangeText(track: ClipTrack, declination: number | null): string {
+  const r = trackRange(track, declination);
+  const head = r.from === null ? 'No heading' : `Direction ${r.from}°–${r.to}° ${declination ? 'true' : 'magnetic'} over the clip`;
+  return r.tiltMin === null ? head : `${head} · tilt ${signed(r.tiltMin)} to ${signed(r.tiltMax!)}`;
+}
+
+/**
+ * Samples a recorder took (on its own clock) placed on the clip's time. The clip ended at `endAt` and lasted `seconds`,
+ * so it started at `endAt - seconds`. Only samples inside the clip are kept.
+ */
+export function alignToClip(samples: TimedSample[], endAt: number, seconds: number): TrackSample[] {
+  const start = endAt - seconds;
+  return samples.map((s): TrackSample => [s.at - start, s.heading, s.tilt]).filter(([t]) => t >= 0 && t <= seconds);
+}
+
+const NAMES: Record<number, string> = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
+/** The compass strip's labels within `span` degrees around `center` (true): every 15°, compass points at the eighths, numbers at other 30s. `offset` is degrees from the centre. */
+export function stripLabels(center: number, span = 120): { deg: number; offset: number; label: string }[] {
+  const out: { deg: number; offset: number; label: string }[] = [];
+  const first = Math.ceil((center - span / 2) / 15) * 15;
+  for (let d = first; d <= center + span / 2; d += 15) {
+    const deg = norm(d);
+    const label = NAMES[deg] ?? (deg % 30 === 0 ? String(deg) : '');
+    out.push({ deg, offset: d - center, label });
+  }
+  return out;
+}
+
+/** The part of `localStorage` the Direction switch uses (passed in, so this runs in node). */
+export interface SwitchStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+const DIRECTION_KEY = 'cavecad.clipDirection';
+/** Whether the direction overlay is shown on this device (on unless the person turned it off). */
+export function directionOn(storage: SwitchStorage | null): boolean {
+  try {
+    return storage?.getItem(DIRECTION_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+/** Remembers the person's choice for the direction overlay on this device. */
+export function setDirectionOn(storage: SwitchStorage | null, on: boolean): void {
+  try {
+    storage?.setItem(DIRECTION_KEY, on ? '1' : '0');
+  } catch {
+    /* not remembered */
+  }
+}
+```
+
+Run `npm run test:cliptrack` → `cliptrack ok`.
+
+- [ ] **Step 3: The store key.** In `apps/web/src/lib/local-pages.ts` after `LIDAR_KEY` add `const TRACK_KEY = /^images\/[0-7][0-9A-HJKMNP-TV-Z]{25}(-[0-9a-f]{8})?\.track\.json$/;`. Make `storeKind` return `'photo' | 'lidar' | 'track' | 'scan'`, with `if (TRACK_KEY.test(key)) return 'track';` before the LiDAR test. Update its doc comment to: "… `images/<photo id>.track.json` a clip's direction track …". In `apps/web/tests/localpages.check.ts` add:
+
+```ts
+ok(storeKind(`images/${PID}.track.json`) === 'track' && storeKind(`images/${PID}-cdcdcdcd.track.json`) === 'track', 'a clip’s direction track has its own kind (the sync carries it)');
+ok(scanStoreKey(`images/${PID}.track.json`) === `scans/images/${PID}.track.json` && scanPathOfKey(`images/${PID}.track.json`) === null, 'a scan page can never take a track’s key');
+```
+
+- [ ] **Step 4: Server and desktop accept a track file.** In `apps/server/src/scans.ts`, add `json: 'application/json'` to `TYPES`, and in `scanPath` before `return s;` add `if (s.toLowerCase().endsWith('.json') && !/^images\/[^/]+\.track\.json$/.test(s)) fail('bad-type'); // only a clip's direction track`. In the server test add `assert.equal(scanPath('images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.track.json'), 'images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.track.json'); assert.throws(() => scanPath('Trip 1/x.json'), /bad-type/);`. In `apps/desktop/src-tauri/src/files.rs` change `photo_file` to `has_extension(name, PHOTO_EXTENSIONS) || name.to_ascii_lowercase().ends_with(".track.json")`, and add to the photo test `assert_eq!(write_photo(&images, "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.track.json", b"{}").unwrap(), "01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.track.json", "a clip's direction track");`.
+
+- [ ] **Step 5: Keep and load tracks in `apps/web/src/lib/photos.svelte.ts`.**
+  - Import `{ alignToClip, makeTrack, parseTrack, trackPathOf, type ClipTrack, type TimedSample } from './clip-track';`.
+  - Add to the `photos` state:
+
+```ts
+  /** Each clip's direction track (null: none, or not this clip's), by photo id. */
+  tracks: {} as Record<string, ClipTrack | null>,
+  /** The clip playing in the Photos panel and its true heading now: the Map's line sweeps with it. Null: none playing. */
+  playing: null as { id: string; bearing: number } | null,
+```
+
+  - In `forget()` add `photos.tracks = {}; photos.playing = null;`.
+  - Add the raw samples a recorder hands over, and keeping the track:
+
+```ts
+/** What a recorder sampled while a clip recorded: on its own clock, with the moment the clip ended. */
+export interface RawTrack {
+  samples: TimedSample[];
+  endAt: number;
+}
+
+/** Keeps a clip's direction track beside it (nothing when too few samples fall inside the clip). */
+async function keepTrack(clipPath: string, clipSha: string, seconds: number, raw: RawTrack | null | undefined): Promise<void> {
+  if (!raw) return;
+  const track = makeTrack(clipSha, alignToClip(raw.samples, raw.endAt, seconds));
+  if (!track) return;
+  const blob = new Blob([JSON.stringify(track)], { type: 'application/json' });
+  await keepPicture(trackPathOf(clipPath), blob, await sha256Hex(blob));
+}
+```
+
+  - `addPhotos` gains a last parameter `raw: RawTrack | null = null`. After `else ids.push(r.id);` add `if (kept.kept && seconds !== null) await keepTrack(r.path, sha, seconds, raw);`.
+  - `retakePhoto` gains `raw: RawTrack | null = null`. After `const kept = await keepPicture(r.path, file, sha);` add `if (kept.kept && seconds !== null) await keepTrack(r.path, sha, seconds, raw);`.
+  - In `refreshPhotos`, after the line `photos.urls[p.id] ??= URL.createObjectURL(blob);`, load the track:
+
+```ts
+    if (p.seconds !== null && !(p.id in photos.tracks)) {
+      const t = await findPicture({ ...p, path: trackPathOf(p.path) });
+      photos.tracks[p.id] = t ? parseTrack(await t.text(), p.sha) : null;
+    }
+```
+
+  - In `retakePhoto`, after `delete photos.status[id];` add `delete photos.tracks[id];` (a retake has its own track).
+
+- [ ] **Step 6: The sheet shows the range.** In `apps/web/src/components/PhotoSheet.svelte`, import `{ rangeText } from '../lib/clip-track'` and replace `<p class="meta">{facingLine(p.heading, p.declination, p.tilt, clip)}</p>` with:
+
+```svelte
+    <p class="meta">{clip && photos.tracks[p.id] ? rangeText(photos.tracks[p.id]!, p.declination) : facingLine(p.heading, p.declination, p.tilt, clip)}</p>
+```
+
+- [ ] **Step 7: Checks.**
+
+```bash
+cd apps/web && npm run test:cliptrack && npm run test:localpages && npx svelte-check
+cd ../server && node --test tests/scans.test.ts
+cd ../desktop/src-tauri && cargo test files:: && cargo clippy --all-targets -- -D warnings
+```
+Expected: all pass, `0 errors`, no warnings.
+
+- [ ] **Step 8: Commit.**
+
+```bash
+git add apps/web/src/lib/clip-track.ts apps/web/tests/cliptrack.check.ts apps/web/package.json apps/web/src/lib/local-pages.ts apps/web/tests/localpages.check.ts apps/web/src/lib/photos.svelte.ts apps/web/src/components/PhotoSheet.svelte apps/server/src/scans.ts apps/server/tests/scans.test.ts apps/desktop/src-tauri/src/files.rs
+git commit -m "Clip direction track: images/<id>.track.json beside the clip, reader, range, kept and loaded" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+---
+
+### Task 15: The phone apps' clip recorder (720p, sound, 30 s) with its direction samples
+
+**Goal:** In CaveCAD's iPhone, iPad and Android apps, the Photo button offers **Photo** and **Video**. Video records at 720p with sound and stops by itself at 30 seconds: on iOS through the system camera picker, on Android in the app with CameraX (`Quality.HD`), falling back to the phone's camera app only when CameraX cannot open the camera. While it records, the native side samples heading (magnetic) and tilt about 10 times a second (on Android CameraX, on the recording's own clock). The clip is then saved like a photo with its direction track. In the plain browser the file input offers photo or video through the system chooser; the page samples `deviceorientation` while it can (iOS Safari usually pauses the page under the camera, and then there is no track).
+
+**Files:**
+- Create: `apps/desktop/src-tauri/plugins/tauri-plugin-clip-camera/Cargo.toml`, `build.rs`, `.gitignore`, `src/lib.rs`, `ios/Package.swift`, `ios/Sources/ClipCameraPlugin.swift`, `android/build.gradle.kts`, `android/src/main/AndroidManifest.xml`, `android/src/main/java/ClipCameraPlugin.kt`, `android/src/main/java/ClipRecordActivity.kt`
+- Create: `apps/desktop/src-tauri/src/clips.rs`
+- Modify: `apps/desktop/src-tauri/Cargo.toml` (dependency after `tauri-plugin-capture-link`), `apps/desktop/src-tauri/src/lib.rs` (`mod clips;`, `.plugin(tauri_plugin_clip_camera::init())` after the capture-link plugin, the three commands in `generate_handler!`), `apps/desktop/src-tauri/Info.ios.plist` (`NSMicrophoneUsageDescription`, `NSMotionUsageDescription`)
+- Modify: `apps/web/src/lib/desktop.ts` (after `readPhotoNative`)
+- Modify: `apps/web/src/components/CameraButton.svelte` (rewritten whole)
+- Test: `apps/desktop/src-tauri/plugins/tauri-plugin-clip-camera/src/lib.rs` (off the phones), `apps/desktop/src-tauri/src/clips.rs`
+
+**Acceptance Criteria:**
+- [ ] On the iPhone/iPad and Android builds, the Photo button shows **Photo** and **Video**. Video records 1280×720 (iOS picker `.type1280x720`; Android CameraX `Quality.HD`) with sound, and stops by itself at 30 s. On Android the recorder shows a `0:12 / 0:30` timer and a Record/Stop button; if CameraX cannot open the camera, the phone's camera app opens instead.
+- [ ] The clip lands as a photo with `PhotoSeconds`, and the "Clip at <station>" sheet opens. When the phone sampled, the track `images/<id>.track.json` is kept beside it.
+- [ ] Off the phones, `clip_recorder_available` is false and `record_clip` fails with `only in CaveCAD's phone apps`. `take_clip` reads only files named `cavecad-clip-*` and deletes them after.
+- [ ] In the plain browser, Photo is one button opening the system chooser (photo or video). A clip over 30 s or 100 MB is refused with its reason, and samples are kept only for the part of the clip the page was awake for.
+- [ ] Retake on a clip records a new clip (same photo).
+- [ ] On Android (CameraX) the track's samples share the recording's clock, so the overlay lines up with the clip exactly; only the camera-app fallback is anchored at the clip's end.
+- [ ] `cargo test` and `cargo clippy --all-targets -- -D warnings` pass in `apps/desktop/src-tauri` and in the plugin; `npm run build:debug` builds; `npx tauri ios build` and `npx tauri android build` compile the plugin (CameraX 1.3.4 pinned in its `build.gradle.kts`).
+
+**Verify:** `cd apps/desktop/src-tauri && cargo test && cargo clippy --all-targets -- -D warnings && cd plugins/tauri-plugin-clip-camera && cargo test` → all pass
+
+**Steps:**
+
+- [ ] **Step 1: The plugin's Rust side, test first.** Create `apps/desktop/src-tauri/plugins/tauri-plugin-clip-camera/Cargo.toml`:
+
+```toml
+[package]
+name = "tauri-plugin-clip-camera"
+version = "0.0.1"
+edition = "2024"
+publish = false
+links = "tauri-plugin-clip-camera"
+description = "CaveCAD on iPhone, iPad and Android: records a station clip with the phone's camera (720p, sound, stops at 30 s) while sampling heading and tilt. A no-op everywhere else."
+
+[dependencies]
+tauri = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+```
+
+`build.rs`:
+
+```rust
+fn main() {
+    tauri_plugin::Builder::new(&[]).ios_path("ios").android_path("android").build();
+}
+```
+
+`.gitignore` (as capture-link's):
+
+```
+/.tauri
+/ios/.build
+/ios/.swiftpm
+/android/build
+/permissions/autogenerated
+/target
+```
+
+`src/lib.rs`:
+
+```rust
+//! CaveCAD on iPhone, iPad and Android: records a station clip with the phone's own camera (720p on iOS, sound, stops by
+//! itself at 30 seconds) and samples heading (magnetic) and tilt about 10 times a second while it records. The Swift side
+//! is `ios/Sources/ClipCameraPlugin.swift`, the Kotlin side `android/src/main/java/ClipCameraPlugin.kt`. The app's own
+//! commands (`src/clips.rs`) call [`ClipCamera`]; off the phones every call fails with [`NOT_HERE`].
+
+use serde::{Deserialize, Serialize};
+use tauri::plugin::{Builder, TauriPlugin};
+use tauri::{Manager, Runtime};
+
+#[cfg(target_os = "ios")]
+tauri::ios_plugin_binding!(init_plugin_clip_camera);
+
+/// The error every call gives off the phones.
+pub const NOT_HERE: &str = "only in CaveCAD's phone apps";
+
+/// A recorded clip. `path` is `None` when the person cancelled. `samples` are `[at, heading, tilt]` on the recorder's
+/// own clock (seconds), and `ended` is when the clip ended on that clock, so the page can place them on the clip.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct Recorded {
+    /// The clip file, in the app's temporary folder (named `cavecad-clip-*`).
+    pub path: Option<String>,
+    /// Its length in seconds.
+    #[serde(default)]
+    pub seconds: Option<f64>,
+    /// Heading (degrees magnetic) and tilt (degrees) samples while it recorded.
+    #[serde(default)]
+    pub samples: Vec<(f64, Option<f64>, Option<f64>)>,
+    /// When the clip ended, on the samples' clock.
+    #[serde(default)]
+    pub ended: Option<f64>,
+}
+
+/// The plugin's handle, kept in the app's state.
+pub struct ClipCamera<R: Runtime>(#[allow(dead_code)] Option<tauri::plugin::PluginHandle<R>>);
+
+impl<R: Runtime> ClipCamera<R> {
+    /// True where the recorder exists (the phone apps).
+    pub fn available(&self) -> bool {
+        self.0.is_some()
+    }
+
+    /// Opens the camera in video mode and waits for the clip. Blocks: never call it on the main thread.
+    pub fn record(&self) -> Result<Recorded, String> {
+        match &self.0 {
+            #[cfg(mobile)]
+            Some(h) => h.run_mobile_plugin("record", serde_json::json!({})).map_err(|e| e.to_string()),
+            #[cfg(not(mobile))]
+            Some(_) => Err(NOT_HERE.into()),
+            None => Err(NOT_HERE.into()),
+        }
+    }
+}
+
+/// The plugin: registers the Swift or Kotlin side and puts a [`ClipCamera`] in the app's state.
+pub fn init<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("clip-camera")
+        .setup(|app, _api| {
+            #[cfg(target_os = "ios")]
+            let h = Some(_api.register_ios_plugin(init_plugin_clip_camera)?);
+            #[cfg(target_os = "android")]
+            let h = Some(_api.register_android_plugin("app.cavecad.clipcamera", "ClipCameraPlugin")?);
+            #[cfg(not(mobile))]
+            let h = None;
+            app.manage(ClipCamera::<R>(h));
+            Ok(())
+        })
+        .build()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn off_the_phones_there_is_no_recorder() {
+        let c: ClipCamera<tauri::Wry> = ClipCamera(None);
+        assert!(!c.available());
+        assert_eq!(c.record().unwrap_err(), NOT_HERE);
+        let r: Recorded = serde_json::from_str(r#"{"path":null}"#).unwrap();
+        assert!(r.path.is_none() && r.samples.is_empty(), "a cancel");
+        let r: Recorded = serde_json::from_str(r#"{"path":"/tmp/cavecad-clip-1.mov","seconds":24.0,"samples":[[1.0,212.0,5.0],[1.1,null,4.0]],"ended":25.0}"#).unwrap();
+        assert_eq!((r.seconds, r.samples.len(), r.samples[1].1), (Some(24.0), 2, None));
+    }
+}
+```
+
+`cd apps/desktop/src-tauri/plugins/tauri-plugin-clip-camera && cargo test` → `test result: ok. 1 passed`.
+
+- [ ] **Step 2: The Swift recorder.** `ios/Package.swift` is the same as capture-link's, with `tauri-plugin-clip-camera` in place of `tauri-plugin-capture-link` in the `name`, the product `name` and the target `name`. Create `ios/Sources/ClipCameraPlugin.swift`:
+
+```swift
+// CaveCAD on iPhone and iPad: a station clip from the phone's camera. UIImagePickerController in video mode at 1280x720,
+// with sound, stopping itself at 30 s. While the picker is up, CoreMotion samples the device's attitude 10 times a
+// second against magnetic north. The camera's heading (clockwise from magnetic north) and tilt (above level) come from
+// the back camera's axis: device -Z. The clip's end on the same clock is when the picker hands it over.
+
+import AVFoundation
+import CoreMotion
+import Tauri
+import UIKit
+import UniformTypeIdentifiers
+
+class ClipCameraPlugin: Plugin, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+  private var pending: Invoke?
+  private let motion = CMMotionManager()
+  private var samples: [[Any]] = []
+
+  private func startMotion() {
+    samples = []
+    guard motion.isDeviceMotionAvailable else { return }
+    motion.deviceMotionUpdateInterval = 0.1
+    motion.startDeviceMotionUpdates(using: .xMagneticNorthZVertical, to: .main) { [weak self] m, _ in
+      guard let self, let m else { return }
+      // r maps the reference frame (x magnetic north, y west, z up) into the device frame; the device's -Z in the
+      // reference frame is minus the third row of r.
+      let r = m.attitude.rotationMatrix
+      let north = -r.m31, west = -r.m32, up = -r.m33
+      let tilt = asin(max(-1, min(1, up))) * 180 / .pi
+      let heading: Any = abs(tilt) > 80 ? NSNull() : (atan2(-west, north) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
+      self.samples.append([m.timestamp, heading, tilt])
+    }
+  }
+
+  @objc public func record(_ invoke: Invoke) {
+    DispatchQueue.main.async {
+      guard UIImagePickerController.isSourceTypeAvailable(.camera), let vc = self.manager.viewController else {
+        invoke.reject("no camera here")
+        return
+      }
+      self.pending?.resolve(["path": NSNull()])
+      self.pending = invoke
+      let p = UIImagePickerController()
+      p.sourceType = .camera
+      p.mediaTypes = [UTType.movie.identifier]
+      p.cameraCaptureMode = .video
+      p.videoQuality = .type1280x720
+      p.videoMaximumDuration = 30
+      p.delegate = self
+      self.startMotion()
+      vc.present(p, animated: true)
+    }
+  }
+
+  func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+    let ended = ProcessInfo.processInfo.systemUptime  // the clock CMDeviceMotion.timestamp uses
+    motion.stopDeviceMotionUpdates()
+    picker.dismiss(animated: true)
+    guard let invoke = pending else { return }
+    pending = nil
+    guard let url = info[.mediaURL] as? URL else {
+      invoke.reject("no clip")
+      return
+    }
+    let dest = FileManager.default.temporaryDirectory
+      .appendingPathComponent("cavecad-clip-\(UUID().uuidString).\(url.pathExtension.lowercased())")
+    do {
+      try FileManager.default.moveItem(at: url, to: dest)  // out of the picker's folder, which iOS may clear
+      let seconds = CMTimeGetSeconds(AVURLAsset(url: dest).duration)
+      invoke.resolve(["path": dest.path, "seconds": seconds, "samples": samples, "ended": ended])
+    } catch {
+      invoke.reject(error.localizedDescription)
+    }
+  }
+
+  func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+    motion.stopDeviceMotionUpdates()
+    picker.dismiss(animated: true)
+    pending?.resolve(["path": NSNull()])
+    pending = nil
+  }
+}
+
+@_cdecl("init_plugin_clip_camera")
+func initPlugin() -> Plugin {
+  return ClipCameraPlugin()
+}
+```
+
+The picker hands the clip over a moment after recording stops. The track is anchored at that moment, so it may lead by that fraction of a second (Deviation 19). If `invoke.resolve` rejects the nested `samples` array, convert each sample to `[String: Any]`-compatible `[Double]` with NaN for no heading, and map NaN to null on the web side.
+
+- [ ] **Step 3: The Android recorder (CameraX, with the camera intent as a fallback).** CameraX records in the app at 720p (`Quality.HD`), with sound, and stops at 30 s and 100 MB. Its rotation-vector samples share the clock of the recording's own start event, so the track lines up exactly. Only when CameraX cannot open the camera does the plugin fall back to the phone's camera app (`ACTION_VIDEO_CAPTURE`). That path keeps the end-anchored track and cannot ask for 720p.
+
+Create `android/build.gradle.kts`, with CameraX pinned:
+
+```kotlin
+plugins {
+    id("com.android.library")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "app.cavecad.clipcamera"
+    compileSdk = 34
+    defaultConfig { minSdk = 24 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
+    }
+    kotlinOptions { jvmTarget = "1.8" }
+}
+
+val camerax = "1.3.4" // pinned: CameraX's video API (Recorder, QualitySelector) as of this plan
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.9.0")
+    implementation("androidx.appcompat:appcompat:1.6.0")
+    implementation("androidx.camera:camera-core:$camerax")
+    implementation("androidx.camera:camera-camera2:$camerax")
+    implementation("androidx.camera:camera-lifecycle:$camerax")
+    implementation("androidx.camera:camera-video:$camerax")
+    implementation("androidx.camera:camera-view:$camerax")
+    implementation(project(":tauri-android"))
+}
+```
+
+`android/src/main/AndroidManifest.xml`:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <queries>
+        <intent>
+            <action android:name="android.media.action.VIDEO_CAPTURE" />
+        </intent>
+    </queries>
+    <application>
+        <activity
+            android:name="app.cavecad.clipcamera.ClipRecordActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified"
+            android:theme="@style/Theme.AppCompat.NoActionBar" />
+    </application>
+</manifest>
+```
+
+`android/src/main/java/ClipRecordActivity.kt` (the in-app recorder):
+
+```kotlin
+// CaveCAD on Android: records a station clip in the app with CameraX: the back camera at 720p (Quality.HD, or the
+// nearest the phone has), with sound, stopping itself at 30 s or 100 MB. While it records, the rotation-vector sensor
+// (magnetic north) is sampled 10 times a second. The back camera looks along the device's -Z; in the world frame
+// (x east, y north, z up) that is minus the third column of R. Samples and the recording's start share one clock
+// (elapsedRealtimeNanos), so the track lines up with the clip exactly. When CameraX cannot open the camera, the
+// activity answers RESULT_FIRST_USER and the plugin falls back to the phone's camera app.
+package app.cavecad.clipcamera
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.video.FallbackStrategy
+import androidx.camera.video.FileOutputOptions
+import androidx.camera.video.Quality
+import androidx.camera.video.QualitySelector
+import androidx.camera.video.Recorder
+import androidx.camera.video.Recording
+import androidx.camera.video.VideoCapture
+import androidx.camera.video.VideoRecordEvent
+import androidx.camera.view.PreviewView
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import java.io.File
+
+class ClipRecordActivity : AppCompatActivity(), SensorEventListener {
+    private lateinit var preview: PreviewView
+    private lateinit var button: Button
+    private lateinit var timer: TextView
+    private lateinit var sensors: SensorManager
+    private var capture: VideoCapture<Recorder>? = null
+    private var recording: Recording? = null
+    private var file: File? = null
+    private var startAt = Double.NaN
+    private var lastAt = 0.0
+    private val samples = ArrayList<Double>() // at, heading (NaN: none), tilt; flattened
+
+    private fun now() = SystemClock.elapsedRealtimeNanos() / 1e9
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        sensors = getSystemService(SENSOR_SERVICE) as SensorManager
+        preview = PreviewView(this)
+        timer = TextView(this).apply { textSize = 18f; setTextColor(0xFFFFFFFF.toInt()); text = "0:00 / 0:30" }
+        button = Button(this).apply { text = "Record"; isEnabled = false; setOnClickListener { toggle() } }
+        val root = FrameLayout(this)
+        root.addView(preview, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        root.addView(timer, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = 48 })
+        root.addView(button, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = 64 })
+        setContentView(root)
+        val need = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+        if (need.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) open()
+        else ActivityCompat.requestPermissions(this, need, 1)
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (results.isNotEmpty() && results.all { it == PackageManager.PERMISSION_GRANTED }) open()
+        else { setResult(RESULT_CANCELED); finish() } // no permission: nothing recorded (the person said no)
+    }
+
+    private fun open() {
+        val future = ProcessCameraProvider.getInstance(this)
+        future.addListener({
+            try {
+                val provider = future.get()
+                val recorder = Recorder.Builder()
+                    .setQualitySelector(QualitySelector.from(Quality.HD, FallbackStrategy.lowerQualityOrHigherThan(Quality.HD)))
+                    .build()
+                val video = VideoCapture.withOutput(recorder)
+                val shown = Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
+                provider.unbindAll()
+                provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, shown, video)
+                capture = video
+                button.isEnabled = true
+            } catch (e: Exception) {
+                setResult(RESULT_FIRST_USER, Intent().putExtra("error", e.message ?: "camera")) // the plugin falls back
+                finish()
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun toggle() {
+        val r = recording
+        if (r != null) r.stop() else start()
+    }
+
+    @SuppressLint("MissingPermission") // asked for in onCreate
+    private fun start() {
+        val video = capture ?: return
+        val out = File(cacheDir, "cavecad-clip-${System.currentTimeMillis()}.mp4")
+        file = out
+        val options = FileOutputOptions.Builder(out).setDurationLimitMillis(30_000).setFileSizeLimit(100L * 1024 * 1024).build()
+        samples.clear()
+        lastAt = 0.0
+        sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        recording = video.output.prepareRecording(this, options).withAudioEnabled().start(ContextCompat.getMainExecutor(this)) { e ->
+            when (e) {
+                is VideoRecordEvent.Start -> {
+                    startAt = now()
+                    button.text = "Stop"
+                }
+                is VideoRecordEvent.Status -> {
+                    val s = (e.recordingStats.recordedDurationNanos / 1_000_000_000L).toInt()
+                    timer.text = "0:%02d / 0:30".format(s)
+                }
+                is VideoRecordEvent.Finalize -> done(e)
+                else -> {}
+            }
+        }
+    }
+
+    private fun done(e: VideoRecordEvent.Finalize) {
+        sensors.unregisterListener(this)
+        recording = null
+        val stopped = !e.hasError() ||
+            e.error == VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED ||
+            e.error == VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED
+        val out = file
+        if (!stopped || out == null || startAt.isNaN()) {
+            setResult(RESULT_FIRST_USER, Intent().putExtra("error", "recording failed (${e.error})"))
+            finish()
+            return
+        }
+        val seconds = e.recordingStats.recordedDurationNanos / 1e9
+        setResult(
+            RESULT_OK,
+            Intent()
+                .putExtra("path", out.absolutePath)
+                .putExtra("seconds", seconds)
+                .putExtra("ended", startAt + seconds) // the clip's end on the samples' clock: they line up exactly
+                .putExtra("samples", samples.toDoubleArray()),
+        )
+        finish()
+    }
+
+    override fun onSensorChanged(e: SensorEvent) {
+        val at = e.timestamp / 1e9 // elapsedRealtimeNanos, the clock startAt uses
+        if (at - lastAt < 0.09) return
+        lastAt = at
+        val r = FloatArray(9)
+        SensorManager.getRotationMatrixFromVector(r, e.values)
+        val east = -r[2].toDouble()
+        val north = -r[5].toDouble()
+        val up = -r[8].toDouble()
+        val tilt = Math.toDegrees(Math.asin(up.coerceIn(-1.0, 1.0)))
+        val heading = if (Math.abs(tilt) > 80) Double.NaN else (Math.toDegrees(Math.atan2(east, north)) + 360) % 360
+        samples.add(at); samples.add(heading); samples.add(tilt)
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
+    override fun onDestroy() {
+        sensors.unregisterListener(this)
+        recording?.stop()
+        super.onDestroy()
+    }
+}
+```
+
+`android/src/main/java/ClipCameraPlugin.kt` (opens the recorder, or the camera app when CameraX cannot):
+
+```kotlin
+// The Tauri side of CaveCAD's Android clip recorder. `record` opens ClipRecordActivity (CameraX: 720p, sound, 30 s, the
+// direction samples on the recording's own clock). When CameraX cannot open the camera it falls back to the phone's
+// camera app (ACTION_VIDEO_CAPTURE: high quality, 30 s, 100 MB), sampling the rotation vector here; that track is
+// anchored at the clip's end (when the camera app hands it back).
+package app.cavecad.clipcamera
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.media.MediaMetadataRetriever
+import android.os.SystemClock
+import android.provider.MediaStore
+import androidx.activity.result.ActivityResult
+import app.tauri.annotation.ActivityCallback
+import app.tauri.annotation.Command
+import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSArray
+import app.tauri.plugin.JSObject
+import app.tauri.plugin.Plugin
+import java.io.File
+
+@TauriPlugin
+class ClipCameraPlugin(private val activity: Activity) : Plugin(activity), SensorEventListener {
+    private val sensors = activity.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+    private val fallbackSamples = ArrayList<Double>()
+    private var lastAt = 0.0
+
+    /** Flattened [at, heading (NaN: none), tilt] samples as the page expects them: [[at, heading|null, tilt], …]. */
+    private fun samplesOf(flat: DoubleArray): JSArray {
+        val out = JSArray()
+        var i = 0
+        while (i + 2 < flat.size) {
+            val s = JSArray()
+            s.put(flat[i])
+            if (flat[i + 1].isNaN()) s.put(JSObject.NULL) else s.put(flat[i + 1])
+            s.put(flat[i + 2])
+            out.put(s)
+            i += 3
+        }
+        return out
+    }
+
+    @Command
+    fun record(invoke: Invoke) {
+        startActivityForResult(invoke, Intent(activity, ClipRecordActivity::class.java), "recorded")
+    }
+
+    @ActivityCallback
+    fun recorded(invoke: Invoke, result: ActivityResult) {
+        val data = result.data
+        when (result.resultCode) {
+            Activity.RESULT_OK -> {
+                val out = JSObject()
+                out.put("path", data?.getStringExtra("path"))
+                out.put("seconds", data?.getDoubleExtra("seconds", 0.0))
+                out.put("ended", data?.getDoubleExtra("ended", 0.0))
+                out.put("samples", samplesOf(data?.getDoubleArrayExtra("samples") ?: DoubleArray(0)))
+                invoke.resolve(out)
+            }
+            Activity.RESULT_FIRST_USER -> fallback(invoke) // CameraX could not open the camera
+            else -> invoke.resolve(JSObject().apply { put("path", JSObject.NULL) }) // cancelled
+        }
+    }
+
+    /** The phone's camera app: no 720p setting, but the 30 s and 100 MB limits hold. */
+    private fun fallback(invoke: Invoke) {
+        val intent = Intent(MediaStore.ACTION_VIDEO_CAPTURE).apply {
+            putExtra(MediaStore.EXTRA_DURATION_LIMIT, 30)
+            putExtra(MediaStore.EXTRA_SIZE_LIMIT, 100L * 1024 * 1024)
+            putExtra(MediaStore.EXTRA_VIDEO_QUALITY, 1)
+        }
+        fallbackSamples.clear()
+        lastAt = 0.0
+        sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        startActivityForResult(invoke, intent, "recordedByCameraApp")
+    }
+
+    @ActivityCallback
+    fun recordedByCameraApp(invoke: Invoke, result: ActivityResult) {
+        val ended = SystemClock.elapsedRealtimeNanos() / 1e9 // when the camera app handed the clip back
+        sensors.unregisterListener(this)
+        val uri = result.data?.data
+        if (result.resultCode != Activity.RESULT_OK || uri == null) {
+            invoke.resolve(JSObject().apply { put("path", JSObject.NULL) })
+            return
+        }
+        val type = activity.contentResolver.getType(uri) ?: "video/mp4"
+        val ext = if (type.contains("quicktime")) "mov" else "mp4"
+        val file = File(activity.cacheDir, "cavecad-clip-${System.currentTimeMillis()}.$ext")
+        activity.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
+        val meta = MediaMetadataRetriever()
+        meta.setDataSource(file.absolutePath)
+        val ms = meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toDoubleOrNull()
+        meta.release()
+        val out = JSObject()
+        out.put("path", file.absolutePath)
+        out.put("seconds", if (ms == null) JSObject.NULL else ms / 1000.0)
+        out.put("samples", samplesOf(fallbackSamples.toDoubleArray()))
+        out.put("ended", ended)
+        invoke.resolve(out)
+    }
+
+    override fun onSensorChanged(e: SensorEvent) {
+        val at = e.timestamp / 1e9
+        if (at - lastAt < 0.09) return
+        lastAt = at
+        val r = FloatArray(9)
+        SensorManager.getRotationMatrixFromVector(r, e.values)
+        val tilt = Math.toDegrees(Math.asin((-r[8].toDouble()).coerceIn(-1.0, 1.0)))
+        val heading = if (Math.abs(tilt) > 80) Double.NaN else (Math.toDegrees(Math.atan2(-r[2].toDouble(), -r[5].toDouble())) + 360) % 360
+        fallbackSamples.add(at); fallbackSamples.add(heading); fallbackSamples.add(tilt)
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+}
+```
+
+Then from `apps/desktop`, run `npx tauri android build --debug`. If Gradle cannot find `:tauri-android`, compare `android/build.gradle.kts` with the one `npx tauri plugin android init` writes into a scratch folder, and take its `dependencies` and `android` blocks (keep the pinned CameraX lines). If the app's theme has no AppCompat parent, change the activity's theme to `@android:style/Theme.Material.NoActionBar` and make `ClipRecordActivity` extend `androidx.activity.ComponentActivity` (also a lifecycle owner CameraX binds to).
+
+- [ ] **Step 4: The app's commands.** Create `apps/desktop/src-tauri/src/clips.rs`:
+
+```rust
+//! Station clips from the phone apps' own recorder (`tauri-plugin-clip-camera`): record, then hand the clip's bytes to
+//! the page and remove the temporary file. Off the phones nothing is available and the page uses its file input.
+
+use tauri::ipc::Response;
+use tauri::{AppHandle, Manager};
+use tauri_plugin_clip_camera::{ClipCamera, Recorded};
+
+/// Whether this build has the clip recorder (the phone apps).
+#[tauri::command]
+pub fn clip_recorder_available(app: AppHandle) -> bool {
+    app.state::<ClipCamera<tauri::Wry>>().available()
+}
+
+/// Records a clip with the phone's camera (waits for the person).
+#[tauri::command]
+pub async fn record_clip(app: AppHandle) -> Result<Recorded, String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<ClipCamera<tauri::Wry>>().record())
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// True for a file the recorder made (`cavecad-clip-*`): the only files `take_clip` reads.
+fn is_recorded(path: &std::path::Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.starts_with("cavecad-clip-") && !n.contains(['/', '\\']))
+}
+
+/// A recorded clip's bytes; the temporary file is deleted after.
+#[tauri::command]
+pub fn take_clip(path: String) -> Result<Response, String> {
+    let p = std::path::PathBuf::from(path);
+    if !is_recorded(&p) {
+        return Err("not a recorded clip".into());
+    }
+    let bytes = std::fs::read(&p).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&p);
+    Ok(Response::new(bytes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_recorders_own_files_are_taken() {
+        let dir = std::env::temp_dir();
+        let f = dir.join(format!("cavecad-clip-test-{}.mov", std::process::id()));
+        std::fs::write(&f, b"clip").unwrap();
+        assert!(is_recorded(&f));
+        assert!(!is_recorded(&dir.join("notes.mov")));
+        assert!(take_clip(dir.join("notes.mov").to_string_lossy().into_owned()).is_err());
+        assert!(take_clip(f.to_string_lossy().into_owned()).is_ok());
+        assert!(!f.exists(), "taken once, then gone");
+    }
+}
+```
+
+In `apps/desktop/src-tauri/Cargo.toml` add `tauri-plugin-clip-camera = { path = "plugins/tauri-plugin-clip-camera" }`. In `src/lib.rs` add `mod clips;`, `.plugin(tauri_plugin_clip_camera::init())` after `.plugin(tauri_plugin_capture_link::init())`, and in `generate_handler!` add `clips::clip_recorder_available, clips::record_clip, clips::take_clip,`. In `Info.ios.plist` add:
+
+```xml
+	<key>NSMicrophoneUsageDescription</key>
+	<string>CaveCAD records sound with a station clip you take.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>CaveCAD notes which way the camera points while you take a station photo or clip.</string>
+```
+
+- [ ] **Step 5: The web door.** In `apps/web/src/lib/desktop.ts` after `readPhotoNative` add:
+
+```ts
+/** True in the phone apps, where clips record at 720p and stop at 30 s by themselves. */
+export const clipRecorderAvailable = async (): Promise<boolean> => isDesktop() && (await call<boolean>('clip_recorder_available').catch(() => false));
+
+/** Records a clip with the phone's camera: its temporary file (null: cancelled), length and the direction samples. */
+export const recordClipNative = (): Promise<{ path: string | null; seconds: number | null; samples: [number, number | null, number | null][]; ended: number | null }> => call('record_clip');
+
+/** A recorded clip's bytes (the temporary file is removed after). */
+export const takeClipNative = (path: string): Promise<ArrayBuffer> => call('take_clip', { path });
+```
+
+- [ ] **Step 6: The button, rewritten.** Replace `apps/web/src/components/CameraButton.svelte` with:
+
+```svelte
+<script lang="ts">
+  // The phone's Photo button (Survey action strip, Sketch bar). In the phone apps it offers Photo and Video. Video
+  // records with the phone's camera at 720p, with sound, stopping at 30 s, while the app samples heading and tilt (the
+  // direction track). In the plain browser it opens the system chooser (camera for a photo or a video, or the
+  // library), and the page samples orientation while it stays awake. The aim at the press is kept only for a picture
+  // made after it (`isFreshShot`). The photo or clip is saved at the station stood at (`survey.standing`) on the
+  // session's trip, as one undo step in `scope`, then the sheet shows (caption, station, Retake, Done).
+  import { onMount } from 'svelte';
+  import { Camera, Video } from '@lucide/svelte';
+  import PhotoSheet from './PhotoSheet.svelte';
+  import type { Scope } from '../lib/engine';
+  import { survey } from '../lib/survey.svelte';
+  import { cave } from '../lib/cave.svelte';
+  import { addPhotos, photos, retakePhoto, type RawTrack } from '../lib/photos.svelte';
+  import { cameraAim, isClip, isFreshShot, type OrientationSample } from '../lib/photo-files';
+  import type { TimedSample } from '../lib/clip-track';
+  import { clipRecorderAvailable, recordClipNative, takeClipNative } from '../lib/desktop';
+
+  let { scope, strip = false }: { scope: Scope; strip?: boolean } = $props();
+  type Aim = { heading: number | null; tilt: number | null };
+  const NONE: Aim = { heading: null, tilt: null };
+  let input: HTMLInputElement;
+  let pressedAt = 0;
+  let aimNow: Promise<Aim> | null = null;
+  let retaking = '';
+  let sheet = $state('');
+  let message = $state('');
+  let recorder = $state(false);
+  let choosing = $state(false);
+  onMount(() => void clipRecorderAvailable().then((v) => (recorder = v)));
+
+  // the browser's samples while the chooser is open (the page may be paused under the camera: then there are none)
+  let samples: TimedSample[] = [];
+  let listening: ((e: Event) => void) | null = null;
+  function startSampling() {
+    stopSampling();
+    samples = [];
+    listening = (e) => {
+      const at = performance.now() / 1000;
+      if (samples.length && at - samples[samples.length - 1].at < 0.09) return; // about 10 a second
+      const a = cameraAim(e as unknown as OrientationSample);
+      samples.push({ at, heading: a.heading, tilt: a.tilt });
+    };
+    window.addEventListener('deviceorientation', listening);
+  }
+  function stopSampling() {
+    if (listening) window.removeEventListener('deviceorientation', listening);
+    listening = null;
+  }
+
+  type Permission = { requestPermission?: () => Promise<'granted' | 'denied'> };
+  /** One reading of the orientation sensors (nothing after `ms` with none). Asks iOS for permission the first time. */
+  async function readAim(ms = 600): Promise<Aim> {
+    try {
+      const D = (globalThis as unknown as { DeviceOrientationEvent?: Permission }).DeviceOrientationEvent;
+      if (!D) return NONE;
+      if (typeof D.requestPermission === 'function' && (await D.requestPermission()) !== 'granted') return NONE;
+      const sample = await new Promise<OrientationSample | null>((resolve) => {
+        const done = (s: OrientationSample | null) => {
+          window.removeEventListener('deviceorientation', on);
+          clearTimeout(timer);
+          resolve(s);
+        };
+        const on = (e: Event) => done(e as unknown as OrientationSample);
+        const timer = setTimeout(() => done(null), ms);
+        window.addEventListener('deviceorientation', on);
+      });
+      return cameraAim(sample);
+    } catch {
+      return NONE;
+    }
+  }
+
+  /** Opens the file chooser (`accept`: what it offers), reading the aim as it opens. `photo`: the photo to retake. */
+  function open(photo: string, accept: string) {
+    choosing = false;
+    retaking = photo;
+    pressedAt = Date.now();
+    aimNow = readAim();
+    startSampling();
+    input.accept = accept;
+    input.click(); // in the same tap: the browser only opens the camera from a person's press
+  }
+
+  /** Saves a picture or clip: a new photo at the standing station (then the sheet), or the retake of `photo`. */
+  async function save(file: File, aim: Aim, photo: string, raw: RawTrack | null) {
+    if (photo) {
+      message = await retakePhoto(photo, file, scope, aim, raw);
+      return;
+    }
+    const r = await addPhotos([file], { station: '', label: survey.standing, trip: cave.trip }, scope, aim, raw);
+    message = r.message;
+    if (r.ids[0]) sheet = r.ids[0]; // saved already: the sheet only adds a caption or changes the station
+    else if (message) setTimeout(() => (message = ''), 6000);
+  }
+
+  async function got() {
+    const file = input.files?.[0];
+    input.value = '';
+    const endAt = performance.now() / 1000;
+    stopSampling();
+    if (!file) return;
+    const measured = (await aimNow) ?? NONE;
+    aimNow = null;
+    const fresh = isFreshShot(file.lastModified, pressedAt);
+    const raw = fresh && isClip(file.name || `x.${file.type.includes('quicktime') ? 'mov' : 'mp4'}`) && samples.length >= 2 ? { samples, endAt } : null;
+    await save(file, fresh ? measured : NONE, retaking, raw);
+  }
+
+  /** The phone apps: records a clip with the native recorder and its direction samples. */
+  async function recordVideo(photo: string) {
+    choosing = false;
+    const aim = readAim();
+    try {
+      const r = await recordClipNative();
+      if (!r.path) return; // cancelled
+      const bytes = await takeClipNative(r.path);
+      const ext = r.path.toLowerCase().endsWith('.mov') ? 'mov' : 'mp4';
+      const file = new File([bytes], `clip.${ext}`, { type: ext === 'mov' ? 'video/quicktime' : 'video/mp4', lastModified: Date.now() });
+      const raw = r.ended !== null && r.samples.length >= 2 ? { samples: r.samples.map(([at, heading, tilt]) => ({ at, heading, tilt })), endAt: r.ended } : null;
+      await save(file, await aim, photo, raw);
+    } catch (e) {
+      message = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  function press() {
+    if (recorder) choosing = !choosing;
+    else open('', 'image/*,video/*');
+  }
+  function retake(id: string) {
+    const p = photos.list.find((x) => x.id === id);
+    if (p && p.seconds !== null && recorder) void recordVideo(id);
+    else open(id, p && p.seconds !== null ? 'video/*' : 'image/*');
+  }
+</script>
+
+<span class="cam" class:strip>
+  <button aria-label="Take a photo or clip at {survey.standing || 'the station'}" title="Take a photo or a clip at the station you stand at" disabled={!survey.standing} onclick={press}>
+    <Camera size={18} />{#if strip}<span>Photo</span>{/if}
+  </button>
+  {#if choosing}
+    <span class="choose" role="group" aria-label="Photo or video">
+      <button onclick={() => open('', 'image/*')}><Camera size={16} /> Photo</button>
+      <button onclick={() => void recordVideo('')}><Video size={16} /> Video</button>
+    </span>
+  {/if}
+  <input bind:this={input} type="file" accept="image/*,video/*" hidden onchange={() => void got()} />
+  {#if message && !sheet}<span class="msg" role="status">{message}</span>{/if}
+</span>
+{#if sheet}<PhotoSheet id={sheet} {scope} onretake={() => retake(sheet)} onclose={() => ((sheet = ''), (message = ''))} />{/if}
+
+<style>
+  .cam { position: relative; display: inline-flex; flex: none; }
+  .cam.strip { flex: 1 1 0; min-width: 0; }
+  .cam > button { min-width: var(--p-hit, 40px); min-height: var(--p-hit, 40px); display: inline-flex; align-items: center; justify-content: center; gap: 6px; touch-action: manipulation; cursor: pointer; }
+  .cam:not(.strip) > button { padding: 0; border: 0; border-radius: var(--p-radius, 6px); background: none; color: var(--text); }
+  .cam.strip > button { flex: 1; }
+  .cam button:disabled { opacity: 0.35; }
+  .choose { position: absolute; bottom: 100%; right: 0; z-index: 6; display: flex; gap: 6px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }
+  .choose button { min-height: 40px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; }
+  .msg { position: absolute; bottom: 100%; left: 0; z-index: 5; width: max-content; max-width: 260px; padding: 4px 8px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); font-size: 12px; }
+</style>
+```
+
+- [ ] **Step 7: Checks.**
+
+```bash
+cd apps/desktop/src-tauri && cargo test && cargo clippy --all-targets -- -D warnings
+cd plugins/tauri-plugin-clip-camera && cargo test && cargo clippy --all-targets -- -D warnings
+cd ../../../ && npm run build:debug
+npx tauri ios build --debug && npx tauri android build --debug
+cd ../web && npx svelte-check
+```
+Expected: tests pass, no warnings, the desktop `.app` builds, both phone builds compile the plugin, `0 errors`.
+
+- [ ] **Step 8: Commit.**
+
+```bash
+git add apps/desktop/src-tauri/plugins/tauri-plugin-clip-camera apps/desktop/src-tauri/src/clips.rs apps/desktop/src-tauri/src/lib.rs apps/desktop/src-tauri/Cargo.toml apps/desktop/src-tauri/Cargo.lock apps/desktop/src-tauri/Info.ios.plist apps/web/src/lib/desktop.ts apps/web/src/components/CameraButton.svelte
+git commit -m "Phone apps: clip recorder (720p, sound, 30 s) with direction samples; Photo or Video" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+---
+
+### Task 16: Direction overlay on playback, and the Map line sweeping with the clip
+
+**Goal:** A playing clip shows a compass strip and a tilt bar drawn over it from its track, with true heading (the trip's declination applied). A **Direction** toggle switches the overlay; it starts on and the last choice is kept on this device. While a clip plays in the desktop Photos panel, its direction line on the Map sweeps with it. A clip with no track has no overlay.
+
+**Files:**
+- Create: `apps/web/src/lib/clip-overlay.ts` (canvas drawing, shared with the shared-copy burn-in of Task 17)
+- Create: `apps/web/src/components/ClipOverlay.svelte`
+- Modify: `apps/web/src/components/PhotoView.svelte` (clip playback)
+- Modify: `apps/web/src/panels/PhotosPanel.svelte` (the large clip; the range line)
+- Modify: `apps/web/src/components/Viewport3D.svelte` (the photo-aim effect of Task 13)
+- Test: `npx svelte-check`; by hand in Task 20
+
+**Acceptance Criteria:**
+- [ ] A clip with a track plays with a compass strip and a tilt bar. The strip is centred on the true heading at that moment, with `231° true`; the tilt bar reads e.g. `+12°`. Without a track there is no overlay and no toggle.
+- [ ] The **Direction** toggle hides or shows the overlay. It starts on, and the choice survives a reload on this device (`cavecad.clipDirection`).
+- [ ] In the desktop Photos panel, the line from the clip's station turns as the clip plays (and stays where a pause leaves it). Under the clip it shows `Direction: 216°–262° true over the clip`. The line goes back to the clip's starting heading when the clip is no longer shown.
+- [ ] `npx svelte-check` 0 errors.
+
+**Verify:** `cd apps/web && npx svelte-check` → `0 errors`
+
+**Steps:**
+
+- [ ] **Step 1: Write** `apps/web/src/lib/clip-overlay.ts`:
+
+```ts
+// Draws a clip's direction over a picture of it: a compass strip along the top (true heading, centred, labels from
+// clip-track.ts `stripLabels`) and a tilt bar along the right edge. The live overlay (ClipOverlay.svelte) and the shared
+// copy with direction drawn in (clip-burn.ts) both draw with this, so they look the same.
+import { stripLabels } from './clip-track';
+
+/** Draws the overlay for `heading` (true, or null) and `tilt` (or null) onto a w×h canvas. */
+export function drawDirection(g: CanvasRenderingContext2D, w: number, h: number, heading: number | null, tilt: number | null): void {
+  const u = Math.max(1, Math.min(w, h) / 360); // scale with the picture
+  g.save();
+  g.font = `${Math.round(12 * u)}px system-ui, sans-serif`;
+  g.textAlign = 'center';
+  g.lineWidth = 1.5 * u;
+  if (heading !== null) {
+    const stripH = 34 * u;
+    const span = 120;
+    const pxPerDeg = (w * 0.8) / span;
+    g.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    g.fillRect(w * 0.1, 8 * u, w * 0.8, stripH);
+    g.strokeStyle = '#fff';
+    g.fillStyle = '#fff';
+    for (const l of stripLabels(heading, span)) {
+      const x = w / 2 + l.offset * pxPerDeg;
+      g.beginPath();
+      g.moveTo(x, 8 * u + stripH - (l.label ? 10 : 6) * u);
+      g.lineTo(x, 8 * u + stripH);
+      g.stroke();
+      if (l.label) g.fillText(l.label, x, 8 * u + 14 * u);
+    }
+    g.fillStyle = '#ffd24a';
+    g.beginPath(); // the centre mark
+    g.moveTo(w / 2, 8 * u + stripH + 6 * u);
+    g.lineTo(w / 2 - 6 * u, 8 * u + stripH + 14 * u);
+    g.lineTo(w / 2 + 6 * u, 8 * u + stripH + 14 * u);
+    g.fill();
+    g.fillText(`${Math.round(heading)}° true`, w / 2, 8 * u + stripH + 28 * u);
+  }
+  if (tilt !== null) {
+    const barH = h * 0.5;
+    const x = w - 22 * u;
+    const y0 = h / 2 - barH / 2;
+    g.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    g.fillRect(x - 8 * u, y0, 16 * u, barH);
+    g.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+    g.beginPath(); // level
+    g.moveTo(x - 8 * u, h / 2);
+    g.lineTo(x + 8 * u, h / 2);
+    g.stroke();
+    const y = h / 2 - (Math.max(-90, Math.min(90, tilt)) / 90) * (barH / 2);
+    g.fillStyle = '#ffd24a';
+    g.fillRect(x - 8 * u, y - 2 * u, 16 * u, 4 * u);
+    g.textAlign = 'right';
+    g.fillText(`${tilt > 0 ? '+' : tilt < 0 ? '−' : ''}${Math.abs(Math.round(tilt))}°`, x - 12 * u, y + 4 * u);
+  }
+  g.restore();
+}
+```
+
+- [ ] **Step 2: Write** `apps/web/src/components/ClipOverlay.svelte`:
+
+```svelte
+<script lang="ts">
+  // The direction overlay over a playing clip: a canvas the size of the video, redrawn every frame while it plays (and
+  // when it seeks), from the clip's track at the video's current time, in true heading (the declination at its station).
+  // The Direction toggle is on by default and remembered on this device. `onaim` hears the true heading now (the
+  // desktop Photos panel moves the Map's line with it).
+  import { onDestroy } from 'svelte';
+  import { directionOn, setDirectionOn, trackAt, trueHeading, type ClipTrack } from '../lib/clip-track';
+  import { drawDirection } from '../lib/clip-overlay';
+
+  let { video, track, declination, onaim }: { video: HTMLVideoElement | null; track: ClipTrack; declination: number | null; onaim?: (trueHeading: number | null) => void } = $props();
+  const storage = (() => {
+    try {
+      return localStorage;
+    } catch {
+      return null;
+    }
+  })();
+  let on = $state(directionOn(storage));
+  let canvas: HTMLCanvasElement;
+  let frame = 0;
+
+  function draw() {
+    if (!video || !canvas) return;
+    const a = trackAt(track, video.currentTime);
+    const head = trueHeading(a.heading, declination);
+    onaim?.(head);
+    const r = video.getBoundingClientRect();
+    canvas.width = Math.max(1, Math.round(r.width));
+    canvas.height = Math.max(1, Math.round(r.height));
+    const g = canvas.getContext('2d');
+    if (!g) return;
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    if (on) drawDirection(g, canvas.width, canvas.height, head, a.tilt);
+  }
+  function loop() {
+    draw();
+    if (video && !video.paused && !video.ended) frame = requestAnimationFrame(loop);
+  }
+  $effect(() => {
+    const v = video;
+    if (!v) return;
+    const play = () => {
+      cancelAnimationFrame(frame);
+      loop();
+    };
+    v.addEventListener('play', play);
+    v.addEventListener('seeked', draw);
+    v.addEventListener('loadeddata', draw);
+    draw();
+    return () => {
+      v.removeEventListener('play', play);
+      v.removeEventListener('seeked', draw);
+      v.removeEventListener('loadeddata', draw);
+      cancelAnimationFrame(frame);
+    };
+  });
+  $effect(() => {
+    void on;
+    draw();
+  });
+  onDestroy(() => cancelAnimationFrame(frame));
+  function toggle() {
+    on = !on;
+    setDirectionOn(storage, on);
+  }
+</script>
+
+<canvas class="ov" bind:this={canvas} aria-hidden="true"></canvas>
+<button class="tog" class:on aria-pressed={on} onclick={toggle}>Direction</button>
+
+<style>
+  .ov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .tog { position: absolute; right: 8px; bottom: 44px; z-index: 2; min-height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.6); background: rgba(0, 0, 0, 0.45); color: #fff; font: inherit; font-size: 12px; cursor: pointer; }
+  .tog.on { background: #2563eb; border-color: #2563eb; }
+</style>
+```
+
+- [ ] **Step 3: The full view.** In `PhotoView.svelte`:
+  - Import `ClipOverlay from './ClipOverlay.svelte'`.
+  - Add `let videoEl = $state<HTMLVideoElement | null>(null);`.
+  - Give the clip's `<video>` `bind:this={videoEl}`, and wrap the `{#key p.id}…{/key}` block in `<div class="vwrap">…</div>`.
+  - After the video inside `.vwrap` add `{#if photos.tracks[p.id]}<ClipOverlay video={videoEl} track={photos.tracks[p.id]!} declination={p.declination} />{/if}`.
+  - Add the style `.vwrap { position: relative; display: grid; place-items: center; max-width: 100%; max-height: 100%; }`.
+
+- [ ] **Step 4: The desktop panel.** In `PhotosPanel.svelte`:
+  - Import `ClipOverlay from '../components/ClipOverlay.svelte'` and `{ rangeText } from '../lib/clip-track'`.
+  - Add `let bigVideo = $state<HTMLVideoElement | null>(null);`.
+  - Give the large clip's `<video>` `bind:this={bigVideo}`, and wrap it in `<div class="vwrap">` together with `{#if photos.tracks[current.id]}<ClipOverlay video={bigVideo} track={photos.tracks[current.id]!} declination={current.declination} onaim={(b) => (photos.playing = b === null ? null : { id: current.id, bearing: b })} />{/if}`.
+  - Under the caption block add `{#if clipOf(current) && photos.tracks[current.id]}<p class="meta">{rangeText(photos.tracks[current.id]!, current.declination)}</p>{/if}`.
+  - Add `$effect(() => { void current?.id; return () => (photos.playing = null); });` so the sweep ends when another photo (or none) is shown.
+  - Add the style `.vwrap { position: relative; width: 100%; height: 100%; }`.
+
+- [ ] **Step 5: The Map follows the playing clip.** In `apps/web/src/components/Viewport3D.svelte`, in the photo-aim effect from Task 13, replace
+
+```ts
+    const sel = photos.selected;
+```
+
+with
+
+```ts
+    const sel = photos.selected;
+    const playing = photos.playing;
+```
+
+and replace
+
+```ts
+      view.setPhotoAim(on && p?.station && p.shown_heading !== null ? { station: p.station, bearing: p.shown_heading } : null);
+```
+
+with
+
+```ts
+      // a playing clip sweeps the line with its track; otherwise the photo's (or clip's starting) heading
+      const bearing = playing && playing.id === p?.id ? playing.bearing : (p?.shown_heading ?? null);
+      view.setPhotoAim(on && p?.station && bearing !== null ? { station: p.station, bearing } : null);
+```
+
+- [ ] **Step 6: Checks.** `cd apps/web && npx svelte-check && npm run test:cliptrack` → `0 errors`, `cliptrack ok`.
+
+- [ ] **Step 7: Commit.**
+
+```bash
+git add apps/web/src/lib/clip-overlay.ts apps/web/src/components/ClipOverlay.svelte apps/web/src/components/PhotoView.svelte apps/web/src/panels/PhotosPanel.svelte apps/web/src/components/Viewport3D.svelte
+git commit -m "Clips: direction overlay on playback (remembered toggle); the Map line sweeps with the playing clip" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+---
+
+### Task 17: Sharing a clip: "With direction drawn in?"
+
+**Goal:** Sharing or exporting a clip from its full view asks "With direction drawn in?" in the CaveCAD apps when the clip has a track. Only the shared copy is re-encoded, with the overlay drawn into the picture; the clip in the cave stays clean. The plain browser offers only the clean clip.
+
+**Files:**
+- Create: `apps/web/src/lib/clip-burn.ts`
+- Modify: `apps/web/src/components/PhotoView.svelte` (Share button and its question)
+- Test: `npx svelte-check`; by hand in Task 20
+
+**Acceptance Criteria:**
+- [ ] The full view of a clip has **Share**. In the apps (`isDesktop()`), with a track, it asks "With direction drawn in?" with **With direction**, **Clean clip** and Cancel. In the plain browser, or without a track, it shares the clean clip straight away.
+- [ ] **With direction** re-encodes a copy as it plays, with a progress line, using the same drawing as the overlay and keeping the sound. It hands that copy to the share sheet or a download; the cave's clip file is unchanged (same SHA-256).
+- [ ] **Clean clip** shares the file as kept.
+- [ ] `npx svelte-check` 0 errors.
+
+**Verify:** `cd apps/web && npx svelte-check` → `0 errors`
+
+**Steps:**
+
+- [ ] **Step 1: Write** `apps/web/src/lib/clip-burn.ts`:
+
+```ts
+// A shared copy of a clip with its direction drawn into the picture (asked for when sharing from the CaveCAD apps). The
+// clip plays once, unseen, into a canvas that draws each frame and the overlay (clip-overlay.ts); a MediaRecorder
+// records the canvas and the clip's sound. It takes as long as the clip. The clip in the cave is never changed.
+import { trackAt, trueHeading, type ClipTrack } from './clip-track';
+import { drawDirection } from './clip-overlay';
+
+/** The copy with direction drawn in: its bytes and its type (MP4 where the web view records it, else WebM). */
+export async function burnDirection(clip: Blob, track: ClipTrack, declination: number | null, onProgress?: (part: number) => void): Promise<{ blob: Blob; ext: 'mp4' | 'webm' }> {
+  const url = URL.createObjectURL(clip);
+  const video = document.createElement('video');
+  video.src = url;
+  video.playsInline = true;
+  await new Promise<void>((resolve, reject) => {
+    video.onloadedmetadata = () => resolve();
+    video.onerror = () => reject(new Error('The clip could not be read.'));
+  });
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const g = canvas.getContext('2d');
+  if (!g) throw new Error('This app cannot draw the clip.');
+  const audio = new AudioContext();
+  const sound = audio.createMediaStreamDestination();
+  audio.createMediaElementSource(video).connect(sound); // the sound goes to the copy, not the speaker
+  const stream = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...sound.stream.getAudioTracks()]);
+  const mime = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
+  const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 5_000_000 } : undefined);
+  const parts: Blob[] = [];
+  rec.ondataavailable = (e) => {
+    if (e.data.size) parts.push(e.data);
+  };
+  const stopped = new Promise<void>((resolve) => (rec.onstop = () => resolve()));
+  const draw = () => {
+    g.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const a = trackAt(track, video.currentTime);
+    drawDirection(g, canvas.width, canvas.height, trueHeading(a.heading, declination), a.tilt);
+    onProgress?.(video.duration ? video.currentTime / video.duration : 0);
+    if (!video.ended) requestAnimationFrame(draw);
+  };
+  const ended = new Promise<void>((resolve) => (video.onended = () => resolve()));
+  rec.start(1000);
+  await video.play();
+  draw();
+  await ended;
+  rec.stop();
+  await stopped;
+  await audio.close();
+  URL.revokeObjectURL(url);
+  const type = rec.mimeType || mime || 'video/webm';
+  return { blob: new Blob(parts, { type }), ext: type.includes('mp4') ? 'mp4' : 'webm' };
+}
+```
+
+- [ ] **Step 2: Share in the full view.** In `PhotoView.svelte`:
+  - Import `{ isDesktop } from '../lib/desktop'`, `{ deliverFile } from '../lib/deliver-file'`, `{ burnDirection } from '../lib/clip-burn'` and `{ photoFileName } from '../lib/photo-files'` (add to that import). Add:
+
+```ts
+  let asking = $state(false);
+  let burning = $state('');
+  const clipNow = $derived(!!p && p.seconds !== null && isClip(p.path));
+  /** Shares the clip: as kept, or a copy with its direction drawn in. */
+  async function share(withDirection: boolean) {
+    asking = false;
+    if (!p) return;
+    const url = photos.urls[p.id];
+    if (!url) {
+      message = 'The clip is not on this device.';
+      return;
+    }
+    const clip = await (await fetch(url)).blob();
+    const base = (p.caption || `clip-${p.station_label || 'station'}`).replace(/[^\w .-]+/g, '').trim() || 'clip';
+    if (withDirection && photos.tracks[p.id]) {
+      burning = 'Drawing the direction in… 0%';
+      try {
+        const out = await burnDirection(clip, photos.tracks[p.id]!, p.declination, (k) => (burning = `Drawing the direction in… ${Math.round(k * 100)}%`));
+        await deliverFile(`${base} (direction).${out.ext}`, new Uint8Array(await out.blob.arrayBuffer()), out.blob.type);
+      } catch (e) {
+        message = e instanceof Error ? e.message : String(e);
+      } finally {
+        burning = '';
+      }
+      return;
+    }
+    const ext = photoFileName(p.path).split('.').pop() ?? 'mp4';
+    await deliverFile(`${base}.${ext}`, new Uint8Array(await clip.arrayBuffer()), clip.type || (ext === 'mov' ? 'video/quicktime' : 'video/mp4'));
+  }
+  function askShare() {
+    if (isDesktop() && p && photos.tracks[p.id]) asking = true; // the apps: drawn in, or clean
+    else void share(false); // the plain browser, or no track: the clean clip
+  }
+```
+
+  - In `<footer>` before `Remove`, add `{#if clipNow}<button onclick={askShare}>Share</button>{/if}`.
+  - Before `<footer>` add:
+
+```svelte
+    {#if asking}
+      <div class="ask" role="dialog" aria-label="With direction drawn in?">
+        <p>With direction drawn in?</p>
+        <button onclick={() => void share(true)}>With direction</button>
+        <button onclick={() => void share(false)}>Clean clip</button>
+        <button onclick={() => (asking = false)}>Cancel</button>
+      </div>
+    {/if}
+    {#if burning}<p class="msg" role="status">{burning}</p>{/if}
+```
+
+  - Add the style `.ask { margin: 0 12px; padding: 10px; border-radius: 10px; background: #222; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .ask p { margin: 0; width: 100%; } .ask button { min-height: 40px; padding: 0 12px; }`.
+
+- [ ] **Step 3: Checks.** `cd apps/web && npx svelte-check` → `0 errors`.
+
+- [ ] **Step 4: Commit.**
+
+```bash
+git add apps/web/src/lib/clip-burn.ts apps/web/src/components/PhotoView.svelte
+git commit -m "Clips: share or export, with direction drawn into the shared copy in the apps" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+---
+
+### Task 18: Settings > Cave: the cave's space in this browser
+
+**Goal:** On the phone, Settings > Cave shows what the open cave's photos, clips (with their tracks) and voice notes take of its 500 MB in this browser, as a bar and a line of words. This is display only: freeing clips is the sync plan's.
+
+**Files:**
+- Modify: `apps/web/src/lib/local-pages.ts` (`caveSpace`, `spaceText`, `clipsCrowd`)
+- Modify: `apps/web/tests/localpages.check.ts`
+- Modify: `apps/web/src/components/SettingsCave.svelte`
+- Test: `apps/web/tests/localpages.check.ts`
+
+**Acceptance Criteria:**
+- [ ] `caveSpace` counts photos, clips (and tracks), notes (`audio/`) and everything else apart, and the room left of 500 MB.
+- [ ] `spaceText` reads `Photos 92 MB · Clips 230 MB · Notes 18 MB · 160 MB free of 500 MB` (with `Scans … MB` only when there are any).
+- [ ] With clips over half the room used, the line `Clips take most of the room.` shows.
+- [ ] Settings > Cave shows the bar for a cave kept in this browser. It shows nothing for a server cave or with no cave open.
+- [ ] `npm run test:localpages` passes; `npx svelte-check` 0 errors.
+
+**Verify:** `cd apps/web && npm run test:localpages && npx svelte-check` → passes, `0 errors`
+
+**Steps:**
+
+- [ ] **Step 1: Failing check.** In `apps/web/tests/localpages.check.ts` add `caveSpace, clipsCrowd, spaceText,` to the import and before `// the store contract` add:
+
+```ts
+// the cave's space in this browser (Settings > Cave)
+{
+  const s = caveSpace([
+    { path: `images/${PID}.jpg`, size: 92 * MB },
+    { path: `images/${PID}-cdcdcdcd.mov`, size: 229 * MB },
+    { path: `images/${PID}-cdcdcdcd.track.json`, size: 1 * MB },
+    { path: 'audio/n1.m4a', size: 18 * MB },
+  ]);
+  ok(s.photos === 92 * MB && s.clips === 230 * MB && s.notes === 18 * MB && s.other === 0 && s.free === 160 * MB, 'photos, clips (with tracks) and notes apart, and the room left');
+  ok(spaceText(s) === 'Photos 92 MB · Clips 230 MB · Notes 18 MB · 160 MB free of 500 MB', `the space in words (got ${spaceText(s)})`);
+  ok(clipsCrowd(s), 'clips taking most of the room are named');
+  const t = caveSpace([{ path: 'Trip 1/p.jpg', size: 10 * MB }]);
+  ok(spaceText(t) === 'Photos 0 MB · Clips 0 MB · Notes 0 MB · Scans 10 MB · 490 MB free of 500 MB' && !clipsCrowd(t), 'scan pages are counted too');
+}
+```
+
+`npm run test:localpages` → FAIL (`caveSpace` not exported).
+
+- [ ] **Step 2: Implement** in `apps/web/src/lib/local-pages.ts` after `planAdd`:
+
+```ts
+/** What a cave keeps in this browser, by kind (bytes), and the room left of its 500 MB. */
+export interface CaveSpace {
+  photos: number;
+  clips: number;
+  notes: number;
+  other: number;
+  total: number;
+  free: number;
+}
+
+/** The cave's space: station photos; clips with their direction tracks; voice notes (`audio/`); everything else (scan pages, LiDAR). */
+export function caveSpace(kept: { path: string; size: number }[]): CaveSpace {
+  const s: CaveSpace = { photos: 0, clips: 0, notes: 0, other: 0, total: 0, free: 0 };
+  for (const k of kept) {
+    const kind = storeKind(k.path);
+    if (kind === 'track' || (kind === 'photo' && /\.(mp4|mov)$/i.test(k.path))) s.clips += k.size;
+    else if (kind === 'photo') s.photos += k.size;
+    else if (k.path.startsWith('audio/')) s.notes += k.size;
+    else s.other += k.size;
+    s.total += k.size;
+  }
+  s.free = Math.max(0, MAX_TOTAL_BYTES - s.total);
+  return s;
+}
+
+/** The space in words: `Photos 92 MB · Clips 230 MB · Notes 18 MB · 160 MB free of 500 MB` (scans named when any). */
+export function spaceText(s: CaveSpace): string {
+  const parts = [`Photos ${MB(s.photos)}`, `Clips ${MB(s.clips)}`, `Notes ${MB(s.notes)}`];
+  if (s.other) parts.push(`Scans ${MB(s.other)}`);
+  parts.push(`${MB(s.free)} free of ${MB(MAX_TOTAL_BYTES)}`);
+  return parts.join(' · ');
+}
+
+/** True when clips take more than half of what the cave keeps here. */
+export const clipsCrowd = (s: CaveSpace): boolean => s.clips > 0 && s.clips > s.total / 2;
+```
+
+(`MB` is the file's existing helper, which rounds to whole MB.) Run `npm run test:localpages` → passes.
+
+- [ ] **Step 3: Settings > Cave.** In `apps/web/src/components/SettingsCave.svelte`, make these changes:
+  - Import `{ untrack } from 'svelte'`, `{ shelf } from '../lib/shelf.svelte'`, `{ onServer } from '../lib/cave-pages.svelte'`, `{ idbPages } from '../lib/local-pages-idb'` and `{ MAX_TOTAL_BYTES, caveSpace, clipsCrowd, spaceText, type CaveSpace } from '../lib/local-pages'`.
+  - In the script add:
+
+```ts
+  // the cave's space in this browser (a cave kept here: every free user's, a member's cave with no room)
+  let space = $state<CaveSpace | null>(null);
+  $effect(() => {
+    void cave.version;
+    const id = shelf.currentId;
+    const here = cave.hasCave && !onServer();
+    untrack(() => {
+      if (!here || !id) {
+        space = null;
+        return;
+      }
+      idbPages.list(id).then((k) => (space = caveSpace(k))).catch(() => (space = null));
+    });
+  });
+  const pct = (n: number) => `${Math.min(100, (n / MAX_TOTAL_BYTES) * 100)}%`;
+```
+
+  - After the Export buttons add:
+
+```svelte
+  {#if space}
+    <div class="space" aria-label="Space used by this cave on this device">
+      <p class="line">Kept with this cave on this device</p>
+      <div class="bar"><i style:width={pct(space.photos)} class="ph"></i><i style:width={pct(space.clips)} class="cl"></i><i style:width={pct(space.notes)} class="nt"></i><i style:width={pct(space.other)} class="ot"></i></div>
+      <p class="line">{spaceText(space)}</p>
+      {#if clipsCrowd(space)}<p class="line warn">Clips take most of the room.</p>{/if}
+    </div>
+  {/if}
+```
+
+  - Add the styles `.space { padding: 0 var(--p-pad); } .bar { height: 10px; border-radius: 5px; background: var(--panel-2); overflow: hidden; display: flex; } .bar i { display: block; height: 100%; } .bar .ph { background: #2563eb; } .bar .cl { background: #7a3fd0; } .bar .nt { background: #16794a; } .bar .ot { background: #98a2b3; } .warn { color: var(--warn, #a15c00); }`.
+
+- [ ] **Step 4: Checks.** `cd apps/web && npm run test:localpages && npx svelte-check` → passes, `0 errors`.
+
+- [ ] **Step 5: Commit.**
+
+```bash
+git add apps/web/src/lib/local-pages.ts apps/web/tests/localpages.check.ts apps/web/src/components/SettingsCave.svelte
+git commit -m "Settings > Cave: the cave's space in this browser (photos, clips, notes)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+---
+
+### Task 19: Direction in the Map, the Profile and the Cross Section
+
+**Goal:** Each photo and clip shows which way it looks, in all three views. The Map shows its heading. The Profile shows tilt, forward or back along the profile. The Cross Section shows the part across the passage, with ⊙ when it looks mostly toward the viewer and ⊗ when mostly away. Each view draws a direction line and a field-of-view cone (lens half-widths from the device, defaults 32°/24°). A clip also gets its whole sweep as a light wedge, and while it plays in the desktop Photos panel all three views follow it together.
+
+At rest, directions are drawn only for the selected station's photos and clips (camera marks show everywhere), in one orange. Directions are never printed or put in PDF or DXF exports. The projection is Rust (`cave_photo::view_direction`, with the passage bearing at the station). A pitch with no bearing gets tilt only, and nothing invents a bearing. This task also leaves the `clipElsewhere` hook for the sync plan's `freedClipLabel`.
+
+**Files:**
+- Modify: `crates/cave-photo/src/lib.rs` (`ViewDirection`, `view_direction`, `passage_bearing`; tests)
+- Modify: `crates/cave-wasm/src/photos.rs` (`photo_view_directions`; the export test)
+- Modify: `apps/web/src/lib/engine.ts` (`ViewDirection`, `photoViewDirections`), `apps/web/src/lib/readonly.ts` (READS)
+- Modify: `apps/web/src/lib/clip-track.ts` (`sweepOf`), `apps/web/tests/cliptrack.check.ts`
+- Modify: `apps/web/src/lib/photo-files.ts` (`lensHalfWidths`, `setLensFromFov`, `clipElsewhere`), `apps/web/tests/photos.check.ts`
+- Create: `apps/web/src/lib/photo-directions.svelte.ts`
+- Modify: `apps/web/src/lib/viewport/photo-mark.ts` (`DIRECTION_INK`, `drawViewDirection`)
+- Modify: `apps/web/src/lib/viewport/cave-view.ts` (`setPhotoAim` replaced by `setPhotoDirections`)
+- Modify: `apps/web/src/components/Viewport3D.svelte` (the photo-aim effect)
+- Modify: `apps/web/src/panels/ProfilePanel.svelte`, `apps/web/src/panels/SectionPanel.svelte` (draw the directions)
+- Modify: `apps/web/src/lib/photos.svelte.ts` (`photos.playing` carries heading and tilt), `apps/web/src/components/ClipOverlay.svelte`, `apps/web/src/panels/PhotosPanel.svelte` (`onaim` with tilt)
+- Modify: `apps/desktop/src-tauri/plugins/tauri-plugin-clip-camera/src/lib.rs`, `ios/Sources/ClipCameraPlugin.swift` (the lens's field of view), `apps/web/src/lib/desktop.ts`, `apps/web/src/components/CameraButton.svelte` (keep it)
+- Modify: `apps/web/src/components/PhotoView.svelte`, `apps/web/src/panels/PhotosPanel.svelte`, `apps/web/src/components/PhotoSheet.svelte` (the `clipElsewhere` hook)
+- Test: `crates/cave-photo/src/lib.rs`, `crates/cave-wasm/src/photos.rs`, `apps/web/tests/cliptrack.check.ts`, `apps/web/tests/photos.check.ts`
+
+**Acceptance Criteria:**
+- [ ] `view_direction` (true heading h, tilt t, passage bearing P) gives:
+  - Map: h.
+  - Profile angle: `atan2(sin t, cos t·cos(h−P))`, with length `hypot(cos t·cos(h−P), sin t)`.
+  - Section: `(cos t·sin(h−P), sin t)`, and `along = cos t·cos(h−P)`.
+  - Looking down the passage gives along 1 (⊗); looking back gives −1 (⊙); looking across gives along 0.
+- [ ] With no heading, or no passage bearing (a pitch), the Profile and Cross Section show tilt only: straight up or down, length |sin t|. `along` is none, there is no ⊙/⊗, and nothing invents a bearing. `passage_bearing` is none at Plumbline Pit's vertical legs.
+- [ ] In the Map, Profile and Cross Section, the selected station's photos and clips show an orange direction line and cone. A clip also shows a light wedge for its sweep. Other stations show none.
+- [ ] While a clip plays in the desktop Photos panel, the line and cone move in all three views together.
+- [ ] The Cross Section shows ⊙ or ⊗ at its station when |along| > 0.5.
+- [ ] The lens half-widths are 32°/24° by default, or what the phone app reports, kept per device.
+- [ ] A sheet (print, PDF) renders the same with or without photos, and the DXF export gains no layer for them (cave-wasm test).
+- [ ] `clipElsewhere(path)` is '' here. Where the sync plan makes it say "On Nathan's Mac", the clip views show that text instead of a player.
+- [ ] `cargo test -p cave-photo`, `cargo test -p cave-wasm photos::`, `npm run test:cliptrack`, `npm run test:photos` and `npx svelte-check` pass.
+
+**Verify:** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-photo && cargo test -p cave-wasm photos:: && cd apps/web && npm run test:cliptrack && npm run test:photos && npx svelte-check` → all pass, `0 errors`
+
+**Steps:**
+
+- [ ] **Step 1: Failing Rust tests.** Add to the test module of `crates/cave-photo/src/lib.rs`:
+
+```rust
+    fn close(a: Option<f64>, b: f64) -> bool {
+        a.is_some_and(|a| (a - b).abs() < 1e-9)
+    }
+
+    #[test]
+    fn the_projection_into_the_three_views() {
+        // looking down the passage, level: straight ahead in the Profile, away (⊗) in the Cross Section
+        let d = view_direction(Some(40.0), Some(0.0), Some(40.0));
+        assert!(close(d.map, 40.0) && close(d.profile, 0.0) && (d.profile_len - 1.0).abs() < 1e-9);
+        assert!(close(d.along, 1.0) && d.section.is_some_and(|s| s[0].abs() < 1e-9 && s[1].abs() < 1e-9));
+        // looking back up the passage: 180° in the Profile, toward the viewer (⊙)
+        let d = view_direction(Some(220.0), Some(0.0), Some(40.0));
+        assert!(close(d.profile, 180.0) && close(d.along, -1.0));
+        // looking across to the right, tilted up 30°: across in the Cross Section, straight up in the Profile's plane
+        let d = view_direction(Some(130.0), Some(30.0), Some(40.0));
+        let s = d.section.unwrap();
+        assert!((s[0] - 30f64.to_radians().cos()).abs() < 1e-9 && (s[1] - 0.5).abs() < 1e-9 && close(d.along, 0.0));
+        assert!(close(d.profile, 90.0), "the forward part is zero: the Profile sees only the tilt");
+        // tilted up 30° down the passage
+        assert!(close(view_direction(Some(40.0), Some(30.0), Some(40.0)).profile, 30.0));
+    }
+
+    #[test]
+    fn a_pitch_with_no_bearing_shows_tilt_only_and_invents_nothing() {
+        let d = view_direction(None, Some(-88.0), Some(40.0));
+        assert!(d.map.is_none() && d.along.is_none());
+        assert!(close(d.profile, -90.0) && (d.profile_len - 88f64.to_radians().sin()).abs() < 1e-9);
+        assert!(d.section.is_some_and(|s| s[0] == 0.0 && (s[1] + 88f64.to_radians().sin()).abs() < 1e-9));
+        let d = view_direction(Some(120.0), Some(-60.0), None);
+        assert!(close(d.map, 120.0) && close(d.profile, -90.0) && d.along.is_none(), "no passage bearing: tilt only in the Profile and Section");
+        let none = view_direction(None, None, Some(40.0));
+        assert!(none.map.is_none() && none.profile.is_none() && none.section.is_none());
+    }
+
+    #[test]
+    fn plumbline_pits_vertical_legs_have_no_passage_bearing() {
+        let doc = cave(); // Plumbline Pit
+        let mut vertical = 0;
+        for (s, _) in survey_order(&doc) {
+            let leg = first_leg(&doc, s).and_then(|l| doc.entity(l));
+            let steep = leg.and_then(|e| e.number(Field::ShotInclination)).is_some_and(|i| i.abs() > 80.0);
+            if steep {
+                vertical += 1;
+                assert_eq!(passage_bearing(&doc, s), None, "a pitch has no bearing");
+            } else if leg.is_some_and(|e| e.number(Field::ShotAzimuth).is_some() && !e.flag(Field::ShotAzimuthOmitted)) {
+                assert!(passage_bearing(&doc, s).is_some());
+            }
+        }
+        assert!(vertical > 0, "Plumbline Pit has pitches");
+    }
+```
+
+`export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-photo` → compile error `cannot find function 'view_direction'`.
+
+- [ ] **Step 2: Implement** in `crates/cave-photo/src/lib.rs` after `display_heading`:
+
+```rust
+/// Which way a photo looks in the three views (spec "Direction in the views"). Angles are degrees; the Profile's is
+/// counter-clockwise from "forward along the profile", the Cross Section's vector is (across to the right, up).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ViewDirection {
+    /// The Map: the true heading, or `None`.
+    pub map: Option<f64>,
+    /// The Profile: the angle in its plane (tilt only, ±90, when the forward part is not known), or `None`.
+    pub profile: Option<f64>,
+    /// How much of the view lies in the Profile's plane (0 to 1): the line's length.
+    pub profile_len: f64,
+    /// The Cross Section: `[across, up]`, or `None`.
+    pub section: Option<[f64; 2]>,
+    /// How much it looks down the passage (+1) or back toward the viewer (−1); `None` when not known.
+    pub along: Option<f64>,
+}
+
+/// Projects a true heading `h` and tilt `t` into the three views, with `passage` the passage's true bearing at the
+/// station. Profile angle `atan2(sin t, cos t·cos(h−P))`, Cross Section `(cos t·sin(h−P), sin t)`, along
+/// `cos t·cos(h−P)`. Without a heading or a passage bearing (a pitch has none) only the tilt is shown there: nothing
+/// invents a bearing.
+pub fn view_direction(heading: Option<f64>, tilt: Option<f64>, passage: Option<f64>) -> ViewDirection {
+    let t = tilt.map(f64::to_radians);
+    match (heading, passage) {
+        (Some(h), Some(p)) => {
+            let t = t.unwrap_or(0.0);
+            let dh = (h - p).to_radians();
+            let fwd = t.cos() * dh.cos();
+            ViewDirection {
+                map: Some(h),
+                profile: Some(t.sin().atan2(fwd).to_degrees()),
+                profile_len: fwd.hypot(t.sin()),
+                section: Some([t.cos() * dh.sin(), t.sin()]),
+                along: Some(fwd),
+            }
+        }
+        _ => ViewDirection {
+            map: heading,
+            profile: t.map(|t| if t >= 0.0 { 90.0 } else { -90.0 }),
+            profile_len: t.map_or(0.0, |t| t.sin().abs()),
+            section: t.map(|t| [0.0, t.sin()]),
+            along: None,
+        },
+    }
+}
+
+/// The passage's true bearing at a station: its first leg's azimuth plus the declination there. `None` for a pitch
+/// (inclination steeper than 80°), an omitted azimuth or no leg: a pitch has no bearing.
+pub fn passage_bearing(doc: &Document, station: Id) -> Option<f64> {
+    let e = doc.entity(first_leg(doc, station)?)?;
+    if e.flag(Field::ShotAzimuthOmitted) || e.number(Field::ShotInclination).is_some_and(|i| i.abs() > 80.0) {
+        return None;
+    }
+    let az = e.number(Field::ShotAzimuth)?;
+    Some((az + declination_at(doc, station).unwrap_or(0.0)).rem_euclid(360.0))
+}
+```
+
+Make `first_leg` visible to the test module (it already is: tests use `super::*`). Run `cargo test -p cave-photo` → `test result: ok. 15 passed`.
+
+- [ ] **Step 3: The door and the export check.** In `crates/cave-wasm/src/photos.rs` add:
+
+```rust
+/// Which way the given aims look in the Map, Profile and Cross Section at `station` (JSON `[[heading|null, tilt|null], …]`,
+/// true headings): JSON `[ViewDirection]` (see `cave_photo::view_direction`), with the passage bearing at the station.
+#[wasm_bindgen]
+pub fn photo_view_directions(station: &str, aims: &str) -> String {
+    let aims: Vec<(Option<f64>, Option<f64>)> = serde_json::from_str(aims).unwrap_or_default();
+    DOC.with(|d| {
+        let slot = d.borrow();
+        let passage = slot.as_ref().zip(parse_id(station)).and_then(|(doc, s)| cave_photo::passage_bearing(doc, s));
+        let out: Vec<_> = aims.into_iter().map(|(h, t)| cave_photo::view_direction(h, t, passage)).collect();
+        serde_json::to_string(&out).unwrap_or_else(|_| "[]".into())
+    })
+}
+```
+
+and to its tests:
+
+```rust
+    #[test]
+    fn direction_marks_are_never_printed_or_exported() {
+        open_pitfall();
+        let [(a, _), _] = two_stations();
+        let sheet = crate::sheets::sheet_new("check", "ANSI B -- 17 x 11", false, 0.0, 0.0, 0.0);
+        let layers = |dxf: &str| dxf.matches("\nLAYER\n").count();
+        let (sheet_before, layers_before) = (crate::sheets::sheet_render(&sheet), layers(&crate::save_dxf(true)));
+        let r = photo_add(&json!({"ext": "jpg", "sha": sha(), "size": 5, "station": a, "heading": 231.0, "tilt": 12.0}).to_string(), "photos");
+        assert!(!r.starts_with("error"), "{r}");
+        let dirs: Vec<Value> = serde_json::from_str(&photo_view_directions(&a, "[[231.0, 12.0]]")).unwrap();
+        assert_eq!(dirs[0]["map"], 231.0, "the screen gets a direction");
+        assert_eq!(crate::sheets::sheet_render(&sheet), sheet_before, "a sheet (print, PDF) draws no direction");
+        let dxf = crate::save_dxf(true);
+        assert_eq!(layers(&dxf), layers_before, "the DXF gains no layer");
+        assert!(!dxf.contains("photo-direction"), "no direction entities in the DXF");
+    }
+```
+
+Run `cargo test -p cave-wasm photos::` → `test result: ok. 6 passed`. Then run `cargo fmt -p cave-photo -p cave-wasm --check`, `cargo clippy -p cave-photo -p cave-wasm --all-targets -- -D warnings`, the wasm32 build line and `python3 tools/make_code_index.py`.
+
+- [ ] **Step 4: Web bindings.** In `engine.ts`:
+  - Add `photo_view_directions` to the import list.
+  - Add the interface:
+
+```ts
+/** Which way a photo looks in the three views (crates/cave-photo `ViewDirection`). */
+export interface ViewDirection { map: number | null; profile: number | null; profile_len: number; section: [number, number] | null; along: number | null }
+```
+
+  - After `photoRemove` add:
+
+```ts
+  /** Which way each aim ([true heading, tilt]) looks in the Map, Profile and Cross Section at a station. */
+  photoViewDirections: (station: string, aims: [number | null, number | null][]): ViewDirection[] => JSON.parse(photo_view_directions(station, JSON.stringify(aims))),
+```
+
+  - Add `'photoViewDirections',` to `READS` in `readonly.ts`.
+
+- [ ] **Step 5: Sweep, lens and the freed-clip hook (browser-free), tests first.** Append to `apps/web/tests/cliptrack.check.ts` before `if (bad)`:
+
+```ts
+import { sweepOf } from '../src/lib/clip-track.ts';
+ok(JSON.stringify(sweepOf([216, 231, 262, 250])) === '[216,262]', 'a sweep: lowest to highest, following the turns');
+ok(JSON.stringify(sweepOf([350, 10, 20])) === '[350,380]', 'through north: 350° on to 20° (380)');
+ok(sweepOf([null, null]) === null && sweepOf([5]) === null, 'no sweep from nothing or one value');
+```
+
+Append to `apps/web/tests/photos.check.ts` before `if (bad)`:
+
+```ts
+import { clipElsewhere, lensHalfWidths, setLensFromFov } from '../src/lib/photo-files.ts';
+const lensMem = new Map<string, string>();
+const lensStore = { getItem: (k: string) => lensMem.get(k) ?? null, setItem: (k: string, v: string) => void lensMem.set(k, v), removeItem: (k: string) => void lensMem.delete(k) };
+ok(JSON.stringify(lensHalfWidths(lensStore)) === '{"h":32,"v":24}' && JSON.stringify(lensHalfWidths(null)) === '{"h":32,"v":24}', 'the lens: 32° by 24° half-widths unless the device says');
+setLensFromFov(lensStore, 70);
+ok(JSON.stringify(lensHalfWidths(lensStore)) === '{"h":35,"v":28}', `a reported 70° field of view: 35° wide, 28° tall (got ${JSON.stringify(lensHalfWidths(lensStore))})`);
+ok(clipElsewhere(`images/${ID}.mov`) === '', 'the freed-clip hook is empty until the sync plan points it at freedClipLabel');
+```
+
+In `apps/web/src/lib/clip-track.ts` add:
+
+```ts
+/** The extent of a sweep of angles (degrees, nulls skipped), following the turns: `[low, high]` with high ≥ low (may pass 360). Null with fewer than two. */
+export function sweepOf(values: (number | null)[]): [number, number] | null {
+  const v = values.filter((x): x is number => x !== null);
+  if (v.length < 2) return null;
+  let acc = v[0];
+  let lo = acc;
+  let hi = acc;
+  for (let i = 1; i < v.length; i++) {
+    acc += turn(v[i - 1], v[i]);
+    lo = Math.min(lo, acc);
+    hi = Math.max(hi, acc);
+  }
+  const base = Math.round(norm(lo));
+  return [base, base + Math.round(hi - lo)];
+}
+```
+
+In `apps/web/src/lib/photo-files.ts` add:
+
+```ts
+/** The part of `localStorage` used here (passed in, so this runs in node). */
+interface LensStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+const LENS_KEY = 'cavecad.lens';
+/** The camera's half-widths (degrees) for the direction cones: what this device's lens reported, else 32° by 24°. */
+export function lensHalfWidths(storage: LensStorage | null): { h: number; v: number } {
+  try {
+    const v = JSON.parse(storage?.getItem(LENS_KEY) ?? 'null') as { h: number; v: number } | null;
+    if (v && v.h > 0 && v.h < 90 && v.v > 0 && v.v < 90) return v;
+  } catch {
+    /* the default */
+  }
+  return { h: 32, v: 24 };
+}
+/** Keeps the half-widths of a lens whose full horizontal field of view is `fov` degrees (4:3 picture). */
+export function setLensFromFov(storage: LensStorage | null, fov: number): void {
+  if (!(fov > 0 && fov < 180)) return;
+  const h = fov / 2;
+  const v = (Math.atan(Math.tan((h * Math.PI) / 180) * 0.75) * 180) / Math.PI;
+  try {
+    storage?.setItem(LENS_KEY, JSON.stringify({ h: Math.round(h), v: Math.round(v) }));
+  } catch {
+    /* not kept */
+  }
+}
+
+/**
+ * The freed-clip hook: where a clip freed from this device still is ("On Nathan's Mac"), shown by the clip views in
+ * place of a player; '' here. The sync plan (Task 10, `freedClipLabel`) makes this return its label.
+ */
+export function clipElsewhere(_path: string): string {
+  return '';
+}
+```
+
+Check: 70° gives h = 35 and v = atan(tan 35° × 0.75) = 27.7° → 28. Run `npm run test:cliptrack && npm run test:photos` → both ok.
+
+- [ ] **Step 6: Which directions are shown.** Create `apps/web/src/lib/photo-directions.svelte.ts`:
+
+```ts
+// Which way photos and clips look, for the Map, the Profile and the Cross Section (spec "Direction in the views"). At
+// rest: the selected station's photos and clips (the picked station, else the station of the photo looked at), each
+// with its heading and tilt (true), and a clip's whole sweep from its track. While a clip plays in the desktop Photos
+// panel: its direction now. The engine projects (cave_photo::view_direction, with the passage bearing at the station),
+// so a pitch with no bearing gets tilt only. Read inside a `$derived` so the views redraw when it changes.
+import { cave } from './cave.svelte';
+import { engine, type ViewDirection } from './engine';
+import { photos } from './photos.svelte';
+import { sweepOf, trueHeading } from './clip-track';
+import { lensHalfWidths } from './photo-files';
+
+/** One photo's or clip's direction in the three views, and a clip's sweep (degrees, per view). */
+export interface DirShown {
+  photo: string;
+  station: string;
+  label: string;
+  now: ViewDirection;
+  mapSweep: [number, number] | null;
+  profileSweep: [number, number] | null;
+  sectionSweep: [number, number] | null;
+}
+
+const deg = (r: number) => (r * 180) / Math.PI;
+
+/** The directions to draw now. */
+export function shownDirections(): DirShown[] {
+  void cave.version;
+  const picked = cave.picks.find((p) => p.kind === 'station')?.id;
+  const looked = photos.list.find((p) => p.id === photos.selected);
+  const station = picked ?? looked?.station ?? null;
+  const play = photos.playing;
+  const out: DirShown[] = [];
+  for (const p of photos.list) {
+    const playing = !!play && play.id === p.id;
+    if (!p.station || (p.station !== station && !playing)) continue;
+    const aims: [number | null, number | null][] = [playing ? [play!.heading, play!.tilt] : [p.shown_heading, p.tilt]];
+    const track = p.seconds !== null ? photos.tracks[p.id] : null;
+    if (track) for (const [, h, t] of track.samples) aims.push([trueHeading(h, p.declination), t]);
+    let dirs: ViewDirection[];
+    try {
+      dirs = engine.photoViewDirections(p.station, aims);
+    } catch {
+      continue; // the engine is not ready
+    }
+    const [now, ...sweep] = dirs;
+    out.push({
+      photo: p.id,
+      station: p.station,
+      label: p.station_label,
+      now,
+      mapSweep: track ? sweepOf(sweep.map((d) => d.map)) : null,
+      profileSweep: track ? sweepOf(sweep.map((d) => d.profile)) : null,
+      sectionSweep: track ? sweepOf(sweep.map((d) => (d.section && d.along !== null ? deg(Math.atan2(d.section[1], d.section[0])) : null))) : null,
+    });
+  }
+  return out;
+}
+
+/** This device's lens half-widths (degrees). */
+export function lens(): { h: number; v: number } {
+  try {
+    return lensHalfWidths(localStorage);
+  } catch {
+    return lensHalfWidths(null);
+  }
+}
+```
+
+- [ ] **Step 7: Playing carries heading and tilt.**
+  - In `apps/web/src/lib/photos.svelte.ts` change `playing: null as { id: string; bearing: number } | null,` to `playing: null as { id: string; heading: number | null; tilt: number | null } | null,`.
+  - In `ClipOverlay.svelte` change the prop type to `onaim?: (trueHeading: number | null, tilt: number | null) => void` and the call to `onaim?.(head, a.tilt);`.
+  - In `PhotosPanel.svelte` change the `onaim` handler to `onaim={(h, t) => (photos.playing = { id: current.id, heading: h, tilt: t })}`.
+
+- [ ] **Step 8: The drawing (orange).** In `apps/web/src/lib/viewport/photo-mark.ts` add:
+
+```ts
+/** Direction marks are one orange, apart from the survey's blue (screen and online maps only: never printed or exported). */
+export const DIRECTION_INK = '#e8590c';
+
+/**
+ * A direction at (x, y): its line (`angle` radians counter-clockwise from screen right, `len` pixels), its field-of-view
+ * cone (`half` radians either side), a clip's sweep as a light wedge (`wedge` [low, high] radians), and ⊙ (`toward`)
+ * or ⊗ (`away`) at the point.
+ */
+export function drawViewDirection(g: CanvasRenderingContext2D, x: number, y: number, d: { angle: number; len: number; half: number | null; wedge: [number, number] | null; mark: 'toward' | 'away' | null }): void {
+  g.save();
+  g.strokeStyle = DIRECTION_INK;
+  g.fillStyle = DIRECTION_INK;
+  if (d.wedge) {
+    g.globalAlpha = 0.12;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.arc(x, y, Math.max(d.len, 24) * 1.15, -d.wedge[1], -d.wedge[0]);
+    g.closePath();
+    g.fill();
+  }
+  if (d.half !== null && d.len > 2) {
+    g.globalAlpha = 0.22;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.arc(x, y, d.len, -(d.angle + d.half), -(d.angle - d.half));
+    g.closePath();
+    g.fill();
+  }
+  g.globalAlpha = 1;
+  g.lineWidth = 1.8;
+  if (d.len > 2) {
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + d.len * Math.cos(d.angle), y - d.len * Math.sin(d.angle));
+    g.stroke();
+  }
+  if (d.mark) {
+    const r = 5.5;
+    g.beginPath();
+    g.arc(x, y, r + 2.5, 0, Math.PI * 2);
+    g.stroke();
+    g.beginPath();
+    if (d.mark === 'toward') {
+      g.arc(x, y, 1.8, 0, Math.PI * 2);
+      g.fill();
+    } else {
+      g.moveTo(x - r * 0.7, y - r * 0.7);
+      g.lineTo(x + r * 0.7, y + r * 0.7);
+      g.moveTo(x + r * 0.7, y - r * 0.7);
+      g.lineTo(x - r * 0.7, y + r * 0.7);
+      g.stroke();
+    }
+  }
+  g.restore();
+}
+```
+
+- [ ] **Step 9: The Map.** In `apps/web/src/lib/viewport/cave-view.ts`:
+  - Import `drawViewDirection` (and drop `aimSegment` from the `./photo-mark` import).
+  - Replace the `photoAim` field and `setPhotoAim` with:
+
+```ts
+  /** Directions to draw: the station, its true bearing, the cone's half-width and a clip's sweep (degrees). */
+  private photoDirs: { station: string; bearing: number; half: number; wedge: [number, number] | null }[] = [];
+
+  /** The photo and clip directions drawn on the Map (none: an empty list). */
+  setPhotoDirections(dirs: { station: string; bearing: number; half: number; wedge: [number, number] | null }[]) {
+    this.photoDirs = dirs;
+    this.requestRender();
+  }
+
+  /** The screen angle (radians, counter-clockwise from right) of a true bearing at a point, or null when it points at the viewer. */
+  private bearingAngle(at: [number, number, number], bearing: number): number | null {
+    const b = (bearing * Math.PI) / 180; // y is north, x is east
+    const p0 = this.project(at);
+    const p1 = this.project([at[0] + Math.sin(b), at[1] + Math.cos(b), at[2]]);
+    if (!p0 || !p1 || Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) < 1e-6) return null;
+    return Math.atan2(-(p1[1] - p0[1]), p1[0] - p0[0]);
+  }
+```
+
+  - Replace the whole `// the selected photo's direction: …` drawing block (from `const aimed = this.photoAim;` to the end of its `if (aimed && aimAt) { … }`) with:
+
+```ts
+    // the selected station's photo and clip directions: line, cone and a clip's sweep, in orange (screen only)
+    for (const d of this.photoDirs) {
+      const st = s.stations.find((x) => x.id === d.station);
+      const p = st ? this.project(st.at) : null;
+      const a = st ? this.bearingAngle(st.at, d.bearing) : null;
+      if (!st || !p || a === null) continue;
+      const left = this.bearingAngle(st.at, d.bearing - d.half);
+      const right = this.bearingAngle(st.at, d.bearing + d.half);
+      const half = left !== null && right !== null ? Math.abs(Math.atan2(Math.sin(left - right), Math.cos(left - right))) / 2 : null;
+      let wedge: [number, number] | null = null;
+      if (d.wedge) {
+        // bearings turn clockwise, screen angles counter-clockwise: the sweep runs from the highest bearing's angle on
+        const aHi = this.bearingAngle(st.at, d.wedge[1]);
+        if (aHi !== null) wedge = [aHi, aHi + ((d.wedge[1] - d.wedge[0]) * Math.PI) / 180];
+      }
+      drawViewDirection(g, p[0], p[1], { angle: a, len: PHOTO_AIM_PX, half, wedge, mark: null });
+    }
+```
+
+- [ ] **Step 10: Feed the Map.** In `Viewport3D.svelte` import `{ lens, shownDirections } from '../lib/photo-directions.svelte'` and replace the Task 13/16 photo effect body with:
+
+```ts
+  // Camera marks (with counts) beside stations that have photos; the selected station's photo and clip directions
+  // (following a playing clip). Map menu > Survey > Photos hides both, never the stations.
+  const photoDirs = $derived.by(() => shownDirections());
+  $effect(() => {
+    const list = photos.list;
+    const dirs = photoDirs;
+    const on = option('showPhotos', true);
+    const ready = loaded;
+    untrack(() => {
+      if (!view || !ready) return;
+      view.setPhotoMarks(on ? photoCounts(list) : {});
+      const half = lens().h;
+      view.setPhotoDirections(on ? dirs.filter((d) => d.now.map !== null).map((d) => ({ station: d.station, bearing: d.now.map!, half, wedge: d.mapSweep })) : []);
+    });
+  });
+```
+
+- [ ] **Step 11: The Profile.** In `ProfilePanel.svelte`:
+  - Import `{ lens, shownDirections } from '../lib/photo-directions.svelte'` and `{ drawViewDirection } from '../lib/viewport/photo-mark'`.
+  - Add:
+
+```ts
+  const photoDirs = $derived.by(() => shownDirections());
+  $effect(() => {
+    void photoDirs;
+    untrack(schedule);
+  });
+```
+
+  - Immediately before `    psnap.draw(g);` in `draw()` add:
+
+```ts
+    // the selected station's photo and clip directions: tilt, forward or back along the profile (orange, screen only)
+    const rad = (d: number) => (d * Math.PI) / 180;
+    for (const d of photoDirs) {
+      const st = band.stations.find((x) => x.label === d.label);
+      if (!st || d.now.profile === null) continue;
+      const [x, y] = toScreen(st.s, st.z);
+      drawViewDirection(g, x, y, { angle: rad(d.now.profile), len: 40 * d.now.profile_len, half: rad(lens().v), wedge: d.profileSweep ? [rad(d.profileSweep[0]), rad(d.profileSweep[1])] : null, mark: null });
+    }
+```
+
+- [ ] **Step 12: The Cross Section.** In `SectionPanel.svelte`:
+  - Add the same imports and the same `photoDirs` derived value and effect.
+  - Immediately after `drawStationMarker(g, cx, cy, fixedHere, 9);` add:
+
+```ts
+    // the photo and clip directions at this station: across the passage, ⊙ toward you or ⊗ away (orange, screen only)
+    const rad = (d: number) => (d * Math.PI) / 180;
+    for (const d of photoDirs) {
+      if (d.station !== cave.station || !d.now.section) continue;
+      const [sx, sy] = d.now.section;
+      const mark = d.now.along !== null && Math.abs(d.now.along) > 0.5 ? (d.now.along > 0 ? 'away' : 'toward') : null;
+      drawViewDirection(g, cx, cy, { angle: Math.atan2(sy, sx), len: 40 * Math.hypot(sx, sy), half: rad(lens().h), wedge: d.sectionSweep ? [rad(d.sectionSweep[0]), rad(d.sectionSweep[1])] : null, mark });
+    }
+```
+
+- [ ] **Step 13: The lens from the phone.**
+  - In the clip-camera plugin's `Recorded` struct add:
+
+```rust
+    /// The back camera's full horizontal field of view in degrees, when the platform says.
+    #[serde(default)]
+    pub hfov: Option<f64>,
+```
+
+  - In the Swift `imagePickerController(_:didFinishPickingMediaWithInfo:)`, add `"hfov": AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)?.activeFormat.videoFieldOfView ?? NSNull()` to the resolved dictionary.
+  - In `desktop.ts` add `hfov: number | null` to `recordClipNative`'s result type.
+  - In `CameraButton.svelte`'s `recordVideo`, after `const r = await recordClipNative();`, add:
+
+```ts
+      if (r.hfov) setLensFromFov((() => { try { return localStorage; } catch { return null; } })(), r.hfov);
+```
+
+  - Add `setLensFromFov` to its `photo-files` import.
+
+- [ ] **Step 14: The freed-clip hook in the clip views.** Where a clip is played, show the hook's text instead when it has one:
+  - In `PhotoView.svelte`, import `clipElsewhere` and put `{#if clipNow && clipElsewhere(p.path)}<div class="miss">{clipElsewhere(p.path)}</div>{:else …}` first in the picture's `{#if}` chain.
+  - In `PhotosPanel.svelte` do the same before the large clip's `<video>`, and in the tile show `clipElsewhere(p.path)` as the `<b>` text when it has one.
+  - In `PhotoSheet.svelte` do the same before the clip's `<video>`.
+
+- [ ] **Step 15: Checks.**
+
+```bash
+export PATH=/opt/homebrew/opt/rustup/bin:$PATH
+cargo test -p cave-photo && cargo test -p cave-wasm photos:: && cargo clippy -p cave-photo -p cave-wasm --all-targets -- -D warnings
+cargo build --target wasm32-unknown-unknown -p cave-id -p cave-store -p cave-log -p cave-geom -p cave-doc -p cave-survey -p cave-notebook -p cave-scans -p cave-pattern -p cave-snap -p cave-geo -p cave-oplog -p cave-lidar -p cave-shield -p cave-photo
+python3 tools/make_code_index.py
+cd apps/desktop/src-tauri/plugins/tauri-plugin-clip-camera && cargo test && cd ../../../../web && npm run test:cliptrack && npm run test:photos && npx svelte-check
+```
+Expected: all pass, no warnings, `0 errors`.
+
+- [ ] **Step 16: Commit.**
+
+```bash
+git add crates/cave-photo/src/lib.rs crates/cave-wasm/src/photos.rs docs/CODE-INDEX.md apps/web/src/lib/engine.ts apps/web/src/lib/readonly.ts apps/web/src/lib/clip-track.ts apps/web/tests/cliptrack.check.ts apps/web/src/lib/photo-files.ts apps/web/tests/photos.check.ts apps/web/src/lib/photo-directions.svelte.ts apps/web/src/lib/viewport/photo-mark.ts apps/web/src/lib/viewport/cave-view.ts apps/web/src/components/Viewport3D.svelte apps/web/src/panels/ProfilePanel.svelte apps/web/src/panels/SectionPanel.svelte apps/web/src/lib/photos.svelte.ts apps/web/src/components/ClipOverlay.svelte apps/web/src/panels/PhotosPanel.svelte apps/web/src/components/PhotoView.svelte apps/web/src/components/PhotoSheet.svelte apps/web/src/components/CameraButton.svelte apps/web/src/lib/desktop.ts apps/desktop/src-tauri/plugins/tauri-plugin-clip-camera
+git commit -m "Photo and clip direction in the Map, Profile and Cross Section (line, cone, sweep; tilt only at a pitch)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+---
+
+### Task 20: Full checks and the hand check on Pitfall Cave and Plumbline Pit
 
 **Goal:** Every standing check passes, and photos work by hand on the default test cave and on the vertical guard cave.
 
@@ -3693,6 +6253,10 @@ git commit -m "web: Map camera marks with counts, the shown photo's direction, M
 - [ ] Plumbline Pit (a pitch): a photo with the phone flat (camera straight down) shows `No heading · tilt -90°` and the Map draws no direction line for it; a photo held level shows `Facing … true (… magnetic + …°)` when the trip has a declination.
 - [ ] Desktop app with a cave folder: the picture is in `<cave>/images/`; a HEIC shows a "No preview" placeholder in the desktop webview rather than breaking.
 - [ ] A free (signed-out) user can add photos to a local cave; a sample cave says "Sample caves can’t keep photos…".
+- [ ] Clips (iPhone app): Photo > Video records 720p with sound and stops at 0:30. The sheet reads "Clip at A4", plays, and shows `0:24 · 38 MB` and `Direction …° –…° true over the clip`. Notebook > Photos shows `▶ 0:24` and "A4 · 2 photos, 1 clip". The full view plays full screen with the compass strip and tilt bar; the Direction toggle is remembered after a reload. Share asks "With direction drawn in?", and the shared copy shows the strip while the cave's clip stays unchanged.
+- [ ] Clips (plain browser): a 45-second video is refused with "… is 0:45 long; clips are kept up to 0:30 …", and a 120 MB one is refused for size.
+- [ ] Desktop: playing a clip in the Photos panel turns the orange direction line and cone in the Map, Profile and Cross Section together. The Cross Section shows ⊗ when the clip looks down the passage and ⊙ when it looks back. Only the selected station's photos show directions. A printed sheet and a DXF export show none.
+- [ ] Settings > Cave (phone): the space bar and line `Photos … · Clips … · Notes … · … free of 500 MB`.
 
 **Verify:** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test && cd apps/web && npm test && npx svelte-check` → all pass, `0 errors`
 
@@ -3710,6 +6274,8 @@ python3 tools/make_code_index.py --check
 (cd apps/web && npm test && npx svelte-check)
 (cd apps/server && npm test)
 (cd apps/desktop/src-tauri && cargo test && cargo clippy --all-targets -- -D warnings)
+(cd apps/desktop/src-tauri/plugins/tauri-plugin-clip-camera && cargo test && cargo clippy --all-targets -- -D warnings)
+(cd apps/desktop && npx tauri ios build --debug && npx tauri android build --debug)
 (cd apps/desktop && npm run build:debug)
 ```
 Expected: every command succeeds.
@@ -3738,6 +6304,14 @@ Expected: every command succeeds.
 - [ ] **Step 5: Plumbline Pit (vertical guard), on a real phone.** The aim is kept only for a picture made after the press, so a file picked in a desktop browser never carries one; use an iPhone on the same network (`cd apps/web && npm run dev -- --host`, open the shown address in Safari). Open Plumbline Pit (own copy), stand at a pitch station, press **Photo** (allow motion access once), and photograph straight down the pitch: the sheet says `No heading · tilt -90°` (or close to it), the full view says `<station> · no heading · tilt -…°`, and the Map draws no direction line for it. Hold the phone level and take another: the sheet says `Facing …° true (…° magnetic + …°) · tilt …` when the trip has a declination, `Facing …° magnetic` otherwise. Check the Profile and Map still draw the pitch as before.
 
 - [ ] **Step 6: Desktop app.** Run the debug `.app`, open a cave with a folder, add a HEIC and a JPEG: both files appear in `<cave folder>/images/` named `<photo id>.heic/.jpg`; a retaken photo's new picture appears beside the old one as `<photo id>-<8 hex>.<ext>`. Delete a JPEG from Finder and reopen the cave: its tile is striped and reads `images/…xx.jpg missing`, and the cave opens normally.
+
+- [ ] **Step 6b: Clips, tracks and direction in the views.**
+  1. Run the iPhone build (`cd apps/desktop && npx tauri ios dev`). Record a clip at A4 of Pitfall Cave while panning left to right: check the sheet, `▶` badges, full-screen playback with the overlay, and the Direction toggle surviving a reload.
+  2. Share the clip "With direction" to Files, and check the copy shows the strip and keeps the sound.
+  3. On the desktop (synced copy, or the same cave with the clip added through Add photos… from that file), pick A4 and play the clip in Photos. The Map, Profile and Cross Section lines move together.
+  4. Open Plumbline Pit, take a photo straight down a pitch station, and pick it. The Profile and Cross Section show a straight-down line only, and the Map shows no line.
+  5. Print a sheet and export a DXF: no orange marks.
+  6. Compare a recorded clip's start heading with a compass app held the same way. A wrong sign or a 90° offset means the plugin's axis formula needs fixing (Task 15, Step 2 or 3). On an Android phone, also record a clip with CameraX: the file is 1280×720 (check its properties) and the overlay turns exactly with the picture.
 
 - [ ] **Step 7: Record the result.** No commit unless a fix was needed (commit the fix in the owning task's files with its own message ending `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`).
 
@@ -3785,5 +6359,25 @@ Expected: every command succeeds.
 | 7. Desktop Map: camera mark with count when more than one; click selects the station and shows Photos; selected photo's direction dashed, none without a heading | 13 |
 | 8. Desktop Photos panel: large picture, caption + meta line, thumbnail strip, Add photos…, own Undo/Redo, drop to add to the selected station | 11 |
 | 9. Map menu Survey group: Photos beside Stations, hides marks only | 13 |
+
+| Video clips (spec "### Video clips", `video-clips-mockup.html`, `media-direction-*` mockups) | Task |
+| --- | --- |
+| `PhotoSeconds` marks a clip (convergence, lock line); `.mp4`/`.mov` in the path, extension and store-key rules | 1, 2, 5, 6 |
+| 30 s, 100 MB, refused with the reason in the browser; the clip's length read from the file | 2, 5, 9 |
+| Server and desktop keep clips | 7, 8 |
+| Photo / Video choice; native 720p, sound, stops at 30 s (iOS, Android) | 15 (Deviation 17) |
+| Sheet "Clip at A4" with a player and `0:24 · 38 MB`; `clipTranscriptSlot` in the caption field | 11 (Deviation 18) |
+| `▶ 0:24` badges in Notebook > Photos and the panel; full-screen playback | 11 |
+| Direction track ~10/s (native, browser where it can), `images/<id>.track.json` checked and kept like the clip, store-key kind `track` for the sync | 14, 15 (Deviation 19) |
+| Track reader: interpolation, range ("216°–262° true over the clip"), true heading via declination; checks | 14 |
+| Playback overlay (compass strip, tilt bar), Direction toggle on by default and remembered | 16 |
+| Desktop Map line sweeping with the playing clip | 16, 19 |
+| Share/export "With direction drawn in?", only the shared copy re-encoded; plain browser clean only | 17 (Deviation 20) |
+| Settings > Cave space bar (photos, clips, notes), display only | 18 |
+| Direction line + field-of-view cone in Map, Profile and Cross Section; clip sweep wedge; all three follow the playing clip; ⊙/⊗ when \|along\| > 0.5; selected station only at rest; one orange | 19 |
+| Projection in Rust (`view_direction`, `passage_bearing`) with tests incl. Plumbline Pit (tilt only, no invented bearing) | 19 |
+| Excluded from print, PDF and DXF (asserted in a cave-wasm export check) | 19 (Deviation 21) |
+| Hook for the sync plan's `freedClipLabel` ("On Nathan's Mac") | 19 (`clipElsewhere`, Deviation 22) |
+| Not here: freeing clips (sync plan), the transcript (voice notes plan) | Deviation 18 |
 
 Out of scope here and left to the handoff plan: carrying photos between devices (Part B), which must adopt the key rule of Deviation 10.

@@ -4,9 +4,9 @@
 
 **Goal:** A surveyor taps (or holds) **Note** on the phone and talks; the recording is a voice note in the cave, tied to the station they stand at, with a title, a length and, where the phone can make one on the device itself, an editable transcript. Its audio is a file in the package's new `audio/` folder. People play notes in Notebook > Notes on the phone and in a Notes panel on the desktop (which also adds audio files), and see microphone marks on the Map. The same on-device transcript is offered for a video clip's sound.
 
-**Architecture:** This plan runs after the station photos plan (`docs/superpowers/plans/2026-12-11-station-photos.md`) and follows it exactly. `Kind::VoiceNote` and ten `Note*` fields in `cave-doc`; `audio/` joins `cave-folder`'s subfolders; a new wasm32-safe crate `crates/cave-voice` holds the rules (station match by id or waiting label, the checks of an add, Re-record, title, text, move, remove, the list) and a thin `cave-wasm/src/voice.rs` exposes them. In the web app, `lib/voice-files.ts` holds the browser-free rules (paths, recording types, the clock, what a press does in tap or hold mode, the level meter, 16 kHz samples), `lib/voice.svelte.ts` finds and keeps recordings where the cave keeps files (the local page store under the `audio` store-key kind defined here, the desktop cave folder's `audio/` through new `write_audio`/`read_audio` commands, the server's file route), `lib/recorder.svelte.ts` records with the browser's `MediaRecorder` while surveying carries on, and the UI is a Note button, a red recording bar, a "Voice note at <station>" sheet, a Notes panel and microphone marks. The on-device transcript is a new Tauri plugin, `apps/desktop/src-tauri/plugins/tauri-plugin-speech-local` (Swift: `SFSpeechRecognizer` with `requiresOnDeviceRecognition = true`; Kotlin: `SpeechRecognizer.createOnDeviceSpeechRecognizer`, fed from a file), reached through app commands in `src-tauri/src/speech.rs` and the one door `lib/desktop.ts`. Where it is not available (the plain browser, the desktop, older phones) nothing about a transcript is shown.
+**Architecture:** This plan runs after the station photos plan (`docs/superpowers/plans/2026-12-11-station-photos.md`) and follows it exactly. `Kind::VoiceNote` and ten `Note*` fields in `cave-doc`; `audio/` joins `cave-folder`'s subfolders; a new wasm32-safe crate `crates/cave-voice` holds the rules (station match by id or waiting label, the checks of an add, Re-record, title, text, move, remove, the list) and a thin `cave-wasm/src/voice.rs` exposes them. In the web app, `lib/voice-files.ts` holds the browser-free rules (paths, recording types, the clock, what a press does in tap or hold mode, the level meter, 16 kHz samples), `lib/voice.svelte.ts` finds and keeps recordings where the cave keeps files (the local page store under the `audio` store-key kind defined here, the desktop cave folder's `audio/` through new `write_audio`/`read_audio` commands, the server's file route), `lib/recorder.svelte.ts` records with the browser's `MediaRecorder` while surveying carries on, and the UI is a Note button, a red recording bar, a "Voice note at <station>" sheet, a Notes panel and microphone marks. The on-device transcript is a new Tauri plugin, `apps/desktop/src-tauri/plugins/tauri-plugin-speech-local` (Swift: `SFSpeechRecognizer` with `requiresOnDeviceRecognition = true`; Kotlin: `SpeechRecognizer.createOnDeviceSpeechRecognizer`, fed from a file), reached through app commands in `src-tauri/src/speech.rs` and the one door `lib/desktop.ts`; on macOS the same commands call Apple's Speech framework directly from Rust (objc2). Where it is not available (the plain browser, Windows, Linux, older phones, a Mac without on-device recognition) nothing about a transcript is shown.
 
-**Tech Stack:** Rust 2024 (cave-doc, cave-folder, cave-voice, cave-wasm, cave-sqlite tests), wasm-bindgen, Svelte 5 runes, TypeScript checks under `node --experimental-strip-types`, Tauri 2 (desktop and mobile commands, a mobile plugin), Swift (Speech framework, iOS 15+), Kotlin (Android `SpeechRecognizer`, API 33+ for file input), node:test (server).
+**Tech Stack:** Rust 2024 (cave-doc, cave-folder, cave-voice, cave-wasm, cave-sqlite tests), wasm-bindgen, Svelte 5 runes, TypeScript checks under `node --experimental-strip-types`, Tauri 2 (desktop and mobile commands, a mobile plugin), Swift (Speech framework, iOS 15+), Kotlin (Android `SpeechRecognizer`, API 33+ for file input), objc2-speech 0.3.2 / objc2-foundation 0.3.2 / block2 0.6.2 (macOS Speech framework from Rust), node:test (server).
 
 **User decisions (already made):**
 - Note button beside Photo in the Survey bottom strip and on the Sketch screen.
@@ -19,7 +19,9 @@
 - A Notes panel on the desktop with Add audio files….
 - Microphone marks on the Map, with a Notes toggle in the Map menu's Survey group.
 - `audio/` is a new package subfolder (`crates/cave-folder`).
-- Transcript ONLY by on-device recognition where the hardware and OS support it (iOS/macOS `SFSpeechRecognizer` with `supportsOnDeviceRecognition` and `requiresOnDeviceRecognition = true`; Android `createOnDeviceSpeechRecognizer`, API 31+), through a Tauri plugin or command in `apps/desktop/src-tauri`.
+- Transcript ONLY by on-device recognition where the hardware and OS support it (iOS/macOS `SFSpeechRecognizer` with `supportsOnDeviceRecognition` and `requiresOnDeviceRecognition = true`; Android `createOnDeviceSpeechRecognizer`), through a Tauri plugin or command in `apps/desktop/src-tauri`.
+- Android 13+ for transcripts is fine (Nathan, 2026-12-11).
+- The Mac transcribes too: a desktop-only Rust command (macOS) using Apple's on-device recognizer through objc2 bindings, requiring on-device recognition, for a voice note's or a clip's sound; offered only where on-device recognition is available; Windows: none.
 - Where on-device recognition is unsupported (including the plain browser) nothing about a transcript is shown and only the audio is kept; audio is never sent off the device.
 - `NoteText` is an editable authored field.
 - A video clip's sound gets the same on-device transcript, offered in the clip sheet's caption through the photos plan's `clipTranscriptSlot` hook; nothing is shown where recognition is unavailable.
@@ -30,7 +32,7 @@
 
 1. **`NoteBy` is not added here.** The trips plan (Part E, `docs/superpowers/plans/2026-12-11-trips-cavers.md`) adds `Kind::Caver` and runs after this plan, so it adds `NoteBy` (a Ref to a caver) as it adds `PhotoBy`. This plan keeps `NoteTrip` (the trip the note was recorded on, which is what "the person using the phone on this trip" hangs on) and renders an empty **`note-by` slot** in the sheet, the Notes panel rows and Notebook > Notes: `noteBy()` in `lib/voice-files.ts` returns `''` until the trips plan fills it. One function, three marked places (`data-slot="note-by"`).
 2. **Android needs 13 (API 33), not 12.** `createOnDeviceSpeechRecognizer` exists from API 31, but a recognizer can only be fed recorded sound (rather than open the microphone itself) through `RecognizerIntent.EXTRA_AUDIO_SOURCE`, which is API 33. The web view already holds the microphone while recording, so on Android 12 the transcript is unavailable and nothing about it is shown.
-3. **macOS: no transcript in this plan.** The Note button is on the phone only (Nathan's decision), so the Mac never records a note; transcribing audio files added on the Mac would need a macOS Speech bridge (the plugin system has a Swift bridge on iOS only). The Mac app shows a transcript made on a phone (it is the note's Text) and can edit it, and offers nothing else. The iPad runs the iOS code and is covered.
+3. **The Mac transcribes from Rust, not through the plugin** (Nathan, 2026-12-11): Tauri's plugin system has a Swift bridge on iOS only, so on macOS `src-tauri/src/speech.rs` calls Apple's Speech framework directly through `objc2-speech 0.3.2` / `objc2-foundation 0.3.2` / `block2 0.6.2` (pinned; checked against the crates: `SFSpeechRecognizer::{authorizationStatus, requestAuthorization, init, supportsOnDeviceRecognition, isAvailable, setQueue, recognitionTaskWithRequest_resultHandler}`, `SFSpeechURLRecognitionRequest::{initWithURL, setRequiresOnDeviceRecognition, setShouldReportPartialResults, setAddsPunctuation}`). The Mac makes text for audio files added in Notes and for clips' sound; the Note button stays on the phone only. The sound reaches the recognizer the same way as on the phones: the page decodes the file to 16 kHz samples, the app writes a WAV in its cache, the recognizer reads it with `requiresOnDeviceRecognition = true`, the WAV is deleted. A recording the Mac's web view cannot decode (WebM from Android on an older macOS) gets no text. Windows and Linux: none (`speech_available` false). The iPad runs the iOS code.
 4. **The transcript is made just after the note stops, from the recording's own sound**, not live from the microphone: the web view records with `MediaRecorder` and at the same time keeps the sound as 16 kHz samples, which go to the phone's recognizer the moment the note stops. The sheet shows the text growing as the recognizer works ("as it is made"), read-only until it is done, then editable. Writing the finished text is its own undo step in the panel that recorded the note (Undo takes the text off first, then the note).
 5. **A voice note's Note (property registry) is its title**, as a photo's Note is its caption (photos plan Deviation 4): every object has exactly one Note (`note-prop.ts`). Station (`voice.station`) and Text (`voice.text`) are in a new `Voice note` group. The Text setting applies only where this device can transcribe or the note already has text, so a device that cannot transcribe shows nothing about a transcript for a note without one.
 6. **Recording types:** whatever the platform's `MediaRecorder` writes: `audio/mp4` (`.m4a`) on iPhone and iPad, `audio/webm;codecs=opus` (`.webm`) on Android. The spec's "or the platform's recording type" covers this. A WebM note may not play on an old iPhone (iOS before 17.4); the row says so ("This device cannot play that recording's type").
@@ -88,9 +90,10 @@
 | Create `apps/desktop/src-tauri/plugins/tauri-plugin-speech-local/android/consumer-rules.pro` | Keep rule file (empty of rules). |
 | Create `apps/desktop/src-tauri/plugins/tauri-plugin-speech-local/android/src/main/AndroidManifest.xml` | Recognition-service query. |
 | Create `apps/desktop/src-tauri/plugins/tauri-plugin-speech-local/android/src/main/java/SpeechLocalPlugin.kt` | On-device recognition of a raw PCM file (API 33+). |
-| Create `apps/desktop/src-tauri/src/speech.rs` | `speech_available`, `speech_progress`, `speech_transcribe` (sound to a cache file, then deleted); `wav`, `check_pcm`; tests. |
-| Modify `apps/desktop/src-tauri/Cargo.toml` | The plugin dependency. |
+| Create `apps/desktop/src-tauri/src/speech.rs` | `speech_available`, `speech_progress`, `speech_transcribe` (sound to a cache file, then deleted); `wav`, `check_pcm`; the macOS recognizer (`mod mac`, objc2); tests. |
+| Modify `apps/desktop/src-tauri/Cargo.toml` | The plugin dependency; macOS-only `objc2-foundation`, `objc2-speech`, `block2` (pinned). |
 | Modify `apps/desktop/src-tauri/Info.ios.plist` | Microphone and speech-recognition usage strings. |
+| Modify `apps/desktop/src-tauri/Info.plist` | The macOS speech-recognition usage string. |
 | Modify `apps/desktop/src-tauri/gen/android/app/src/main/AndroidManifest.xml` | `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`. |
 | Create `apps/web/src/lib/voice.svelte.ts` | The open cave's notes: list, recordings found and checked, add, Re-record, transcript, playback, the sheet. |
 | Modify `apps/web/src/App.svelte` | `startVoice()` at start-up. |
@@ -2091,14 +2094,15 @@ git commit -m "desktop: write and read voice-note recordings in the cave folder'
 ---
 ### Task 9: On-device speech to text (Tauri plugin and app commands)
 
-**Goal:** The phone apps can turn a note's sound into text on the device itself, and nothing else can: an iPhone or iPad whose Speech framework supports on-device recognition (`requiresOnDeviceRecognition = true`), and an Android 13+ phone with an on-device recognizer. The page asks `speech_available`, sends 16 kHz samples to `speech_transcribe`, and reads the text so far from `speech_progress`. The sound goes into a file in the app's cache for the recognizer and is deleted after; it never leaves the device. On the desktop, in the plain browser and on unsupported phones `speech_available` is false.
+**Goal:** The apps can turn a note's (or a clip's) sound into text on the device itself, and nothing else can: an iPhone or iPad whose Speech framework supports on-device recognition (`requiresOnDeviceRecognition = true`), an Android 13+ phone with an on-device recognizer, and a Mac whose Speech framework supports on-device recognition (called from Rust through objc2). The page asks `speech_available`, sends 16 kHz samples to `speech_transcribe`, and reads the text so far from `speech_progress`. The sound goes into a file in the app's cache for the recognizer and is deleted after; it never leaves the device. On Windows, Linux, in the plain browser and on unsupported phones and Macs `speech_available` is false.
 
 **Files:**
 - Create: `apps/desktop/src-tauri/plugins/tauri-plugin-speech-local/Cargo.toml`, `build.rs`, `.gitignore`, `src/lib.rs`
 - Create: `apps/desktop/src-tauri/plugins/tauri-plugin-speech-local/ios/Package.swift`, `ios/Sources/SpeechLocalPlugin.swift`
 - Create: `apps/desktop/src-tauri/plugins/tauri-plugin-speech-local/android/build.gradle.kts`, `android/settings.gradle`, `android/consumer-rules.pro`, `android/src/main/AndroidManifest.xml`, `android/src/main/java/SpeechLocalPlugin.kt`
 - Create: `apps/desktop/src-tauri/src/speech.rs`
-- Modify: `apps/desktop/src-tauri/Cargo.toml` (dependency after `tauri-plugin-capture-link`)
+- Modify: `apps/desktop/src-tauri/Cargo.toml` (dependency after `tauri-plugin-capture-link`; three crates in the `cfg(target_os = "macos")` section after `objc2`)
+- Modify: `apps/desktop/src-tauri/Info.plist` (macOS usage string)
 - Modify: `apps/desktop/src-tauri/src/lib.rs` (`mod speech;` after `mod files;`; `.plugin(tauri_plugin_speech_local::init())` after the capture-link plugin; handler entries)
 - Modify: `apps/desktop/src-tauri/Info.ios.plist` (two usage strings)
 - Modify: `apps/desktop/src-tauri/gen/android/app/src/main/AndroidManifest.xml` (two permissions)
@@ -2110,7 +2114,8 @@ git commit -m "desktop: write and read voice-note recordings in the cave folder'
 - [ ] `check_pcm` refuses half a sample, nothing, a rate outside 8–48 kHz and more than a little over five minutes at 16 kHz.
 - [ ] Off iOS and Android the plugin's `available()` is false and `transcribe` fails with `NOT_HERE`.
 - [ ] The Swift side sets `requiresOnDeviceRecognition = true` and only reports available when `supportsOnDeviceRecognition`; the Kotlin side only on API 33+ with `isOnDeviceRecognitionAvailable`, feeding the file through `EXTRA_AUDIO_SOURCE` in a segmented session.
-- [ ] The iOS app has `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription`; the Android app declares `RECORD_AUDIO` and `MODIFY_AUDIO_SETTINGS`.
+- [ ] On macOS, `speech_available` is true only when speech recognition is not refused and `SFSpeechRecognizer.supportsOnDeviceRecognition && isAvailable`; `speech_transcribe` reads the WAV with `setRequiresOnDeviceRecognition(true)` and `speech_progress` gives the text so far. On Windows and Linux `speech_available` is false.
+- [ ] The iOS app has `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription`; the macOS app has `NSSpeechRecognitionUsageDescription`; the Android app declares `RECORD_AUDIO` and `MODIFY_AUDIO_SETTINGS`.
 - [ ] `cargo test`, `cargo test -p tauri-plugin-speech-local` and `cargo clippy --all-targets -- -D warnings` in `apps/desktop/src-tauri` pass; the desktop `.app` builds; `npx svelte-check` 0 errors.
 
 **Verify:** `cd apps/desktop/src-tauri && cargo test speech:: && cargo test -p tauri-plugin-speech-local && cargo clippy --all-targets -- -D warnings` → tests pass, no warnings
@@ -2625,16 +2630,18 @@ class SpeechLocalPlugin(private val activity: Activity) : Plugin(activity) {
 - [ ] **Step 3: The app commands.** Replace the first line of `apps/desktop/src-tauri/src/speech.rs` (`//! On-device speech to text (filled in by Step 3).`) with:
 
 ```rust
-//! On-device speech to text for voice notes (`tauri-plugin-speech-local`). The page sends a note's sound as 16-bit
-//! samples; they are written to a file in the app's cache (a WAV on iPhone and iPad, the bare samples on Android), the
-//! phone's own recognizer reads it with on-device recognition required, and the file is deleted. Nothing is sent
-//! anywhere. On the desktop, and on a phone that cannot do it on the device, `speech_available` is false and the page
-//! shows nothing about a transcript.
+//! On-device speech to text for voice notes and clips. The page sends the sound as 16-bit samples; they are written to a
+//! file in the app's cache (a WAV on iPhone, iPad and Mac, the bare samples on Android), the device's own recognizer
+//! reads it with on-device recognition required, and the file is deleted. Nothing is sent anywhere. Phones go through
+//! `tauri-plugin-speech-local`; the Mac calls Apple's Speech framework directly (`mod mac`, objc2), since the plugin
+//! system has no Swift bridge on macOS. On Windows and Linux, and on a device that cannot do it on the device,
+//! `speech_available` is false and the page shows nothing about a transcript.
 
 use std::fs;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Manager};
+#[cfg(not(target_os = "macos"))]
 use tauri_plugin_speech_local::SpeechLocal;
 
 /// The most sound taken: a little over five minutes at 16 kHz (a note stops at five).
@@ -2677,19 +2684,54 @@ pub fn wav(pcm: &[u8], rate: u32) -> Vec<u8> {
 }
 
 /// True when this device can make a transcript on the device itself.
+fn available_here(app: &AppHandle) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app;
+        mac::available()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        app.state::<SpeechLocal<tauri::Wry>>().available()
+    }
+}
+
+/// The text so far of the transcript being made.
+fn progress_here(app: &AppHandle) -> String {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app;
+        mac::progress()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        app.state::<SpeechLocal<tauri::Wry>>().progress()
+    }
+}
+
+/// The text of the sound in `file` (a WAV, or with `raw` the bare samples) at `rate` Hz, made on the device.
+fn transcribe_here(app: &AppHandle, file: &str, rate: u32, raw: bool) -> Result<Option<String>, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (app, rate, raw);
+        mac::transcribe(file)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        app.state::<SpeechLocal<tauri::Wry>>().transcribe(file, rate, raw)
+    }
+}
+
+/// True when this device can make a transcript on the device itself.
 #[tauri::command]
 pub async fn speech_available(app: AppHandle) -> bool {
-    tauri::async_runtime::spawn_blocking(move || app.state::<SpeechLocal<tauri::Wry>>().available())
-        .await
-        .unwrap_or(false)
+    tauri::async_runtime::spawn_blocking(move || available_here(&app)).await.unwrap_or(false)
 }
 
 /// The text so far of the transcript being made ('' when none).
 #[tauri::command]
 pub async fn speech_progress(app: AppHandle) -> String {
-    tauri::async_runtime::spawn_blocking(move || app.state::<SpeechLocal<tauri::Wry>>().progress())
-        .await
-        .unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(move || progress_here(&app)).await.unwrap_or_default()
 }
 
 /// The text of a note's sound (16-bit little-endian mono samples in the body; `x-rate`, Hz, in a header), made on the
@@ -2716,7 +2758,7 @@ pub async fn speech_transcribe(app: AppHandle, request: Request<'_>) -> Result<O
         let raw = cfg!(target_os = "android");
         let file = dir.join(if raw { "note.pcm" } else { "note.wav" });
         fs::write(&file, if raw { pcm } else { wav(&pcm, rate) }).map_err(|e| e.to_string())?;
-        let text = app.state::<SpeechLocal<tauri::Wry>>().transcribe(&file.to_string_lossy(), rate, raw);
+        let text = transcribe_here(&app, &file.to_string_lossy(), rate, raw);
         let _ = fs::remove_file(&file); // the sound is not kept here: the note's own recording is in the cave's audio/
         text
     })
@@ -2725,15 +2767,130 @@ pub async fn speech_transcribe(app: AppHandle, request: Request<'_>) -> Result<O
     BUSY.store(false, Ordering::SeqCst);
     done?
 }
+
+/// The Mac: Apple's on-device speech recognizer, called straight from Rust (objc2-speech), since Tauri's plugin system
+/// has no Swift bridge on macOS. Recognition is REQUIRED to happen on the Mac (`setRequiresOnDeviceRecognition(true)`),
+/// so the sound never leaves it; where the Mac cannot recognise on the device, `available` is false.
+#[cfg(target_os = "macos")]
+mod mac {
+    use block2::RcBlock;
+    use objc2::AllocAnyThread;
+    use objc2::rc::Retained;
+    use objc2_foundation::{NSError, NSOperationQueue, NSString, NSURL};
+    use objc2_speech::{
+        SFSpeechRecognitionResult, SFSpeechRecognizer, SFSpeechRecognizerAuthorizationStatus as Status,
+        SFSpeechURLRecognitionRequest,
+    };
+    use std::sync::Mutex;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    /// The text so far of the transcript being made.
+    static PARTIAL: Mutex<String> = Mutex::new(String::new());
+
+    /// The recognizer for the person's language, only when it can work on the Mac itself.
+    fn recognizer() -> Option<Retained<SFSpeechRecognizer>> {
+        // SAFETY: Speech framework calls on an object this thread made and owns.
+        unsafe {
+            let r = SFSpeechRecognizer::init(SFSpeechRecognizer::alloc())?;
+            (r.supportsOnDeviceRecognition() && r.isAvailable()).then_some(r)
+        }
+    }
+
+    /// Whether the person allows speech recognition, asking once with the system's own prompt when not asked yet.
+    fn authorized() -> bool {
+        // SAFETY: a class method with no arguments.
+        let now = unsafe { SFSpeechRecognizer::authorizationStatus() };
+        if now != Status::NotDetermined {
+            return now == Status::Authorized;
+        }
+        let (tx, rx) = mpsc::channel();
+        let tx = Mutex::new(Some(tx));
+        let block = RcBlock::new(move |s: Status| {
+            if let Some(t) = tx.lock().unwrap().take() {
+                let _ = t.send(s);
+            }
+        });
+        // SAFETY: the block lives until the answer has come (we wait for it below) and only sends on a channel.
+        unsafe { SFSpeechRecognizer::requestAuthorization(&block) };
+        rx.recv_timeout(Duration::from_secs(120)).is_ok_and(|s| s == Status::Authorized)
+    }
+
+    /// True when the Mac can make a transcript on the device and the person has not refused speech recognition.
+    pub fn available() -> bool {
+        // SAFETY: a class method with no arguments.
+        let s = unsafe { SFSpeechRecognizer::authorizationStatus() };
+        s != Status::Denied && s != Status::Restricted && recognizer().is_some()
+    }
+
+    /// The text so far of the transcript being made.
+    pub fn progress() -> String {
+        PARTIAL.lock().unwrap().clone()
+    }
+
+    /// The text of the WAV at `path`, made on the Mac; `None` when not allowed, not possible or nothing was recognised.
+    pub fn transcribe(path: &str) -> Result<Option<String>, String> {
+        PARTIAL.lock().unwrap().clear();
+        if !authorized() {
+            return Ok(None);
+        }
+        let Some(r) = recognizer() else { return Ok(None) };
+        let (tx, rx) = mpsc::channel::<()>();
+        let tx = Mutex::new(Some(tx));
+        // SAFETY: every object here is made and kept on this thread until the task has ended (or is cancelled); the
+        // result handler runs on its own operation queue and only reads the result it is given and sends on a channel.
+        unsafe {
+            let queue = NSOperationQueue::new();
+            r.setQueue(&queue); // results arrive on this queue, never the window's main thread
+            let url = NSURL::fileURLWithPath(&NSString::from_str(path));
+            let req = SFSpeechURLRecognitionRequest::initWithURL(SFSpeechURLRecognitionRequest::alloc(), &url);
+            req.setRequiresOnDeviceRecognition(true); // never sent to a server
+            req.setShouldReportPartialResults(true);
+            if objc2::available!(macos = 13.0) {
+                req.setAddsPunctuation(true);
+            }
+            let block = RcBlock::new(move |result: *mut SFSpeechRecognitionResult, error: *mut NSError| {
+                let done = match result.as_ref() {
+                    Some(res) => {
+                        *PARTIAL.lock().unwrap() = res.bestTranscription().formattedString().to_string();
+                        res.isFinal()
+                    }
+                    None => !error.is_null(),
+                };
+                if done {
+                    if let Some(t) = tx.lock().unwrap().take() {
+                        let _ = t.send(());
+                    }
+                }
+            });
+            let task = r.recognitionTaskWithRequest_resultHandler(&req, &block);
+            if rx.recv_timeout(Duration::from_secs(600)).is_err() {
+                task.cancel(); // a note is at most five minutes: ten is a recognizer that hung
+            }
+        }
+        let text = std::mem::take(&mut *PARTIAL.lock().unwrap());
+        Ok(Some(text).filter(|t| !t.trim().is_empty()))
+    }
+}
 ```
 
-(Keep the `#[cfg(test)] mod tests` from Step 1 at the end of the file.)
+(Keep the `#[cfg(test)] mod tests` from Step 1 at the end of the file. The `mac` module has no unit test: any call can show the system's speech-recognition prompt, so it is checked by clippy here and by hand in Task 17.)
 
 - [ ] **Step 4: Register.** In `apps/desktop/src-tauri/Cargo.toml` after the capture-link line add:
 
 ```toml
 # On-device speech to text for voice notes, iPhone/iPad and Android 13+ (src/speech.rs). Unavailable elsewhere.
 tauri-plugin-speech-local = { path = "plugins/tauri-plugin-speech-local" }
+```
+
+and in the `[target."cfg(target_os = \"macos\")".dependencies]` section, after `objc2 = "0.6"`, add:
+
+```toml
+# The Mac's on-device speech to text for voice notes and clips (src/speech.rs, mod mac). Pinned: checked against
+# these versions' SFSpeechRecognizer / SFSpeechURLRecognitionRequest bindings.
+objc2-foundation = "=0.3.2"
+objc2-speech = "=0.3.2"
+block2 = "=0.6.2"
 ```
 
 In `src/lib.rs` add `.plugin(tauri_plugin_speech_local::init())` right after `.plugin(tauri_plugin_capture_link::init())`, and in `generate_handler![` add `speech::speech_available,`, `speech::speech_progress,`, `speech::speech_transcribe,` after `capture::capture_link_available,`.
@@ -2745,6 +2902,13 @@ In `src/lib.rs` add `.plugin(tauri_plugin_speech_local::init())` right after `.p
 	<string>CaveCAD records voice notes at the station you stand at when you press Note.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>CaveCAD turns your voice notes into text on this device. The recording never leaves it.</string>
+```
+
+In `apps/desktop/src-tauri/Info.plist` (the Mac app), after the `NSBluetoothAlwaysUsageDescription` string add:
+
+```xml
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>CaveCAD turns voice notes and clips into text on this Mac. The sound never leaves it.</string>
 ```
 
 In `apps/desktop/src-tauri/gen/android/app/src/main/AndroidManifest.xml`, after the Bluetooth `uses-feature` line add:
@@ -2759,7 +2923,7 @@ In `apps/desktop/src-tauri/gen/android/app/src/main/AndroidManifest.xml`, after 
 - [ ] **Step 6: The page's doors.** In `apps/web/src/lib/desktop.ts` after `readAudioNative` add:
 
 ```ts
-/** True when this device can turn speech into text on the device itself (the iPhone, iPad and Android 13+ apps where the OS can). False in a browser and on the desktop. */
+/** True when this device can turn speech into text on the device itself (the iPhone, iPad, Android 13+ and Mac apps where the OS can). False in a browser, on Windows and on Linux. */
 export const speechAvailableNative = async (): Promise<boolean> => isDesktop() && (await call<boolean>('speech_available').catch(() => false));
 
 /** The text of a note's sound (16-bit mono samples at `rate` Hz), made on the device; null when nothing was recognised. */
@@ -2776,13 +2940,13 @@ cd apps/desktop/src-tauri && cargo test && cargo test -p tauri-plugin-speech-loc
 cd ../../web && npx svelte-check
 cd ../desktop && npm run build:debug
 ```
-Expected: tests pass (`speech::` 2, the plugin 1), clippy clean, `0 errors`, the `.app` builds. The iOS and Android builds are checked by hand in Task 17 (`tools/ipad-install.sh`, `tools/android-install.sh`).
+Expected: tests pass (`speech::` 2, the plugin 1), clippy clean (it compiles `mod mac` on this Mac), `0 errors`, the `.app` builds. Then a first Mac check: run `target/debug/bundle/macos/CaveCAD.app`, open the web inspector console and run `await window.__TAURI_INTERNALS__.invoke('speech_available')`: `true` on a Mac with on-device dictation for its language (System Settings > Keyboard > Dictation languages downloaded), `false` otherwise. The iOS, Android and full Mac checks are by hand in Task 17 (`tools/ipad-install.sh`, `tools/android-install.sh`).
 
 - [ ] **Step 8: Commit.**
 
 ```bash
-git add apps/desktop/src-tauri/plugins/tauri-plugin-speech-local apps/desktop/src-tauri/src/speech.rs apps/desktop/src-tauri/src/lib.rs apps/desktop/src-tauri/Cargo.toml apps/desktop/src-tauri/Cargo.lock apps/desktop/src-tauri/Info.ios.plist apps/desktop/src-tauri/gen/android/app/src/main/AndroidManifest.xml apps/web/src/lib/desktop.ts
-git commit -m "phone apps: on-device speech to text for voice notes (iOS Speech, Android 13+), never sent off the device" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git add apps/desktop/src-tauri/plugins/tauri-plugin-speech-local apps/desktop/src-tauri/src/speech.rs apps/desktop/src-tauri/src/lib.rs apps/desktop/src-tauri/Cargo.toml apps/desktop/src-tauri/Cargo.lock apps/desktop/src-tauri/Info.ios.plist apps/desktop/src-tauri/Info.plist apps/desktop/src-tauri/gen/android/app/src/main/AndroidManifest.xml apps/web/src/lib/desktop.ts
+git commit -m "apps: on-device speech to text for voice notes and clips (iOS and macOS Speech, Android 13+), never sent off the device" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -4010,9 +4174,9 @@ The Notes panel holds the voice notes recorded at stations: say what you see ins
 
 1. On the phone, press **Note** at the bottom of the Survey screen (or in the Sketch bar) and talk. Press it again to stop. With **Settings > Survey > Hold to talk** on, hold the button while you talk instead. A red bar shows the station, how loud it hears you and the time. You can keep surveying while it records; a shot from the instrument still lands. A note stops by itself after 5 minutes.
 2. When it stops, the note is saved, and a sheet opens: play it back, type a title if you like, change the station if it is wrong, press **Re-record** to say it again, or **Done** to go back to surveying.
-3. Where your phone can turn speech into text on the phone itself (an iPhone or iPad that supports it, or an Android phone with Android 13 or later), the sheet also shows **Text**: the words appear while the phone makes them, and you can correct them. The recording never leaves the phone to be transcribed. Where the phone cannot do this, only the recording is kept.
+3. Where your device can turn speech into text on the device itself (an iPhone, iPad or Mac that supports it, or an Android phone with Android 13 or later), the sheet also shows **Text**: the words appear while the device makes them, and you can correct them. The recording never leaves the device to be transcribed. Where the device cannot do this, only the recording is kept.
 4. To hear notes on the phone, open [Notebook](notebook) and choose the microphone button. Notes are grouped by station, newest first. Press ▶ to play one.
-5. On the desktop, open **Notes** from the View tab. Pick a station on the [Map](map) or in [Stations](stations) to see its notes. Choose **Add audio files…** (or drop recordings on the panel) to attach recordings to that station.
+5. On the desktop, open **Notes** from the View tab. Pick a station on the [Map](map) or in [Stations](stations) to see its notes. Choose **Add audio files…** (or drop recordings on the panel) to attach recordings to that station. A Mac that can make text on the Mac itself makes it for these too.
 6. Tap a note to open it: change its title, station or text, or **Remove** it. **Undo** in the panel brings it back. A picked note's **Station**, **Text** and its **Note** (the title) are also on the ribbon.
 
 On the Map, a small purple microphone beside a station means it has voice notes, with a number when there is more than one. Click it to open them here. Map menu > Survey > **Notes** hides the microphones.
@@ -4450,7 +4614,7 @@ git commit -m "web: Map microphone marks with counts, Map menu > Survey > Notes"
 
 **Acceptance Criteria:**
 - [ ] With no provider set, `clipTranscriptSlot(p)` is '' (the photos plan's check passes unchanged); after `setClipTranscriber(fn)`, it gives `fn(p)`; `setClipTranscriber(null)` restores ''.
-- [ ] `startVoice` sets the provider only when `speechAvailableNative()` is true; in the browser and on the desktop the clip sheet shows no offer.
+- [ ] `startVoice` sets the provider only when `speechAvailableNative()` is true; in the browser, on Windows and Linux, and on a Mac without on-device recognition the clip sheet shows no offer.
 - [ ] On a supporting phone, opening a clip's sheet starts one transcript of that clip (never twice for one clip in a session); when it is done, the offer shows the words; a clip with no recognisable speech shows nothing.
 - [ ] The clip's sound never leaves the device (it goes through `speechTranscribeNative` only).
 - [ ] `npm run test:voice`, `npm run test:photos` and `npx svelte-check` pass.
@@ -4567,7 +4731,8 @@ git commit -m "web: words heard in a video clip offered as its caption, on-devic
 - [ ] Hold to talk (Settings > Survey): press and hold records, release stops; a quick tap records nothing and says "Hold the button while you talk."; signed in as a member, turning it on one phone turns it on the other after a sync of settings.
 - [ ] A note left recording stops by itself at 5:00 and is saved; locking the phone mid-note keeps what was said.
 - [ ] Plumbline Pit (vertical guard): a note at a pitch station records and plays; a note recorded at a label the cave lacks waits ("Waiting for …"), then lands when the leg to that station is added; the Profile and Map still draw the pitch as before, and the microphone mark sits beside the pitch station.
-- [ ] Desktop app (macOS): Notes with A4 picked shows `Notes  A4 · n`; Add audio files… adds an `.m4a` and an `.mp3` into `<cave folder>/audio/`; a `.txt` is refused in words; no Text row for a note without text (the Mac makes no transcripts); a note with text from a phone shows and edits its Text; Map microphone marks and Map menu > Survey > Notes work; Undo in Notes never touches Map or Photos edits and vice versa.
+- [ ] Desktop app (macOS with on-device dictation): Notes with A4 picked shows `Notes  A4 · n`; Add audio files… adds an `.m4a` and an `.mp3` into `<cave folder>/audio/` and each gets its Text made on the Mac (also with Wi-Fi off); a clip's sheet offers the words heard; with System Settings > Privacy & Security > Speech Recognition off for CaveCAD, no Text row for a note without text and no clip offer; a `.txt` is refused in words; a note with text from a phone shows and edits its Text; Map microphone marks and Map menu > Survey > Notes work; Undo in Notes never touches Map or Photos edits and vice versa.
+- [ ] Windows desktop app (when a Windows build is at hand): no Text row and no clip offer anywhere.
 - [ ] Plain browser (Chrome and Safari on a laptop, phone layout): Note records; no Text row anywhere; a video clip's sheet shows no words offer.
 - [ ] A free (signed-out) user can record notes in a local cave; a sample cave says "Sample caves can’t keep voice notes…".
 
@@ -4608,7 +4773,7 @@ Expected: every command succeeds.
 
 - [ ] **Step 5: Android build and checks.** Connect an Android 13+ phone with an on-device recognizer (Pixel 6 or later) and run `tools/android-install.sh`. Allow the microphone when asked. Repeat Step 3 items 2–6 and 8 on Pitfall Cave and Step 4 on Plumbline Pit: recordings are `.webm` (Notes' missing-file line, if forced by deleting the store, reads `audio/…xx.webm missing`), the Text is made in airplane mode. Then install on an Android 12 (or older) phone, or one whose Settings > System > Languages > On-device speech recognition has no language installed: record a note: no Text row appears anywhere and the note plays. If a recognizer ignores the recorded file and the text comes back empty or unrelated on a supported phone, note the phone model: the 20-second-plus timer in `SpeechLocalPlugin.kt` must end it, and the note keeps its audio.
 
-- [ ] **Step 6: Desktop app.** Run the debug `.app`, open Pitfall Cave with a folder, pick A4, open View > Notes: `Notes  A4 · 0`. Add audio files… with a `.m4a` and an `.mp3`: both appear in `<cave folder>/audio/` as `<note id>.m4a/.mp3` and play; a `.txt` is refused in words. No Text row on their sheets. Bring a note with text from a phone (the sync plan, once in, or by copying the cave file and its `audio/` folder): its Text shows and can be corrected. Check the Map microphone at A4 and Map menu > Survey > Notes. Make a Map edit and a Notes edit: Undo in Notes undoes only the Notes edit, Undo in Map only the Map edit. Delete one recording from Finder and reopen the cave: its row shows a grey ▶ and `audio/…xx.m4a missing`, and the cave opens normally.
+- [ ] **Step 6: Desktop app (Mac).** Make sure the Mac has on-device dictation for its language (System Settings > Keyboard > Dictation, the language downloaded). Run the debug `.app`, open Pitfall Cave with a folder, pick A4, open View > Notes: `Notes  A4 · 0`. Turn Wi-Fi off. Add audio files… with an `.m4a` and an `.mp3` of someone talking: both appear in `<cave folder>/audio/` as `<note id>.m4a/.mp3` and play; the Mac asks once for speech recognition (allow); each sheet's Text fills in while "(being made on this device…)" shows, with Wi-Fi off, then can be corrected. A `.txt` is refused in words. Open a station video clip (photos plan) recorded with speech: its sheet offers "Use the words heard: “…”". Then turn CaveCAD off in System Settings > Privacy & Security > Speech Recognition, restart the app and add another recording: no Text row on its sheet, and the clip sheet offers nothing. Bring a note with text from a phone (the sync plan, once in, or by copying the cave file and its `audio/` folder): its Text shows and can be corrected. Check the Map microphone at A4 and Map menu > Survey > Notes. Make a Map edit and a Notes edit: Undo in Notes undoes only the Notes edit, Undo in Map only the Map edit. Delete one recording from Finder and reopen the cave: its row shows a grey ▶ and `audio/…xx.m4a missing`, and the cave opens normally.
 
 - [ ] **Step 7: Plain browser.** `cd apps/web && npm run dev`, open http://localhost:5173 in Chrome and in Safari at phone size: Note records (the browser asks for the microphone), the sheet has no Text row, Notes rows have no text, and a video clip's sheet (photos plan) shows no "Use the words heard" offer.
 
@@ -4633,7 +4798,7 @@ Expected: every command succeeds.
 | Surveying keeps working while recording (a shot still lands) | 11 (nothing modal), 14, 17 |
 | Stops by itself at 5 minutes | 6 (`MAX_NOTE_SECONDS`), 11, 17 |
 | Saved when it stops, then the sheet: play back, title, station, by, Re-record, Done | 10, 11, 13, 14 (by: Deviation 1; Re-record: Deviation 8) |
-| On-device transcript only: iOS/macOS Speech with on-device support, Android on-device recognizer; text shown as made, kept in `NoteText`, editable | 9, 10, 11, 13 (Deviations 2, 3, 4) |
+| On-device transcript only: iOS/macOS Speech with on-device support (macOS from Rust through objc2), Android on-device recognizer; text shown as made, kept in `NoteText`, editable; Windows none | 9, 10, 11, 13, 16, 17 (Deviations 2, 3, 4) |
 | Where unavailable nothing about a transcript is shown, only audio kept; audio never sent anywhere | 9 (`available` false off-device), 10 (`voice.speech`), 12 (`voice.text` applies), 13, 17 |
 | Notebook > Notes on the phone, grouped by station, play inline | 13 |
 | Notes panel on the desktop with Add audio files… | 13 |
