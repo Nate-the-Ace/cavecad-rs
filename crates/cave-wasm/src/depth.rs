@@ -495,4 +495,150 @@ mod tests {
         );
         assert!(clip_cloud_faint(&pid2));
     }
+
+    /// A clip like a real LiDAR recording: `n` posed frames 0.1 s apart (10 a second), 256×192, a rough wall 1–3 m away
+    /// with a few millimetres of sensor noise and some holes (so the frames deflate to tens of kB, as real ones do),
+    /// the camera turning slowly. Placed by two cards on Pitfall Cave. Gives the photo id and the file's bytes.
+    fn lidar_clip(n: usize, sha: &str) -> (String, Vec<u8>) {
+        assert!(
+            !crate::open_demo(include_str!(
+                "../../cave-survey/tests/golden/PitfallCave.json"
+            ))
+            .starts_with("error")
+        );
+        let (b, pa, pb) = DOC.with(|d| {
+            let slot = d.borrow();
+            let doc = slot.as_ref().unwrap();
+            let (st, legs) = survey_stations(doc);
+            let pos = |i: cave_id::Id| st.iter().find(|s| s.id == i).map(|s| s.pos);
+            let &(x, y) = legs
+                .iter()
+                .find(|(x, y)| {
+                    pos(*x)
+                        .zip(pos(*y))
+                        .is_some_and(|(p, q)| q.minus(p).horizontal() > 1.0)
+                })
+                .unwrap();
+            (y, pos(x).unwrap(), pos(y).unwrap())
+        });
+        let r: serde_json::Value = serde_json::from_str(&crate::photos::photo_add(&serde_json::json!({"ext": "mov", "sha": sha, "size": 5, "station": b.to_string(), "seconds": n as f64 / 10.0}).to_string(), "photos")).unwrap();
+        let pid = r["id"].as_str().unwrap().to_string();
+        let cap = |p: Vec3| [p.x, p.z, -p.y];
+        let card = |id: u32, p: Vec3| cave_capture::CardSeen {
+            id,
+            word: String::new(),
+            point: cap(p),
+            corners: Vec::new(),
+            sightings: 12,
+            spread_m: 0.01,
+        };
+        let c = cap(Vec3::new(pa.x, pa.y, pa.z + 1.5));
+        let h = Header {
+            version: VERSION,
+            source: Source::Lidar,
+            width: 256,
+            height: 192,
+            video_width: 1920,
+            video_height: 1440,
+            lens: Lens {
+                fx: 210.0,
+                fy: 210.0,
+                cx: 128.0,
+                cy: 96.0,
+            },
+            clip_sha: sha.to_string(),
+            north_aligned: true,
+            start_camera: c,
+            cards: vec![card(2, pa), card(12, pb)],
+            card_times: vec![(2, 1.0), (12, 1.4)],
+            posed: true,
+            video_rotation: 90,
+        };
+        let mut seed = 0x2545_F491_4F6C_DD1Du64;
+        let mut rnd = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let frames: Vec<(f64, [f32; 12], Vec<u16>)> = (0..n)
+            .map(|i| {
+                let a = i as f32 * 0.01;
+                let (s, co) = a.sin_cos();
+                let pose = [
+                    co,
+                    0.0,
+                    s,
+                    c[0] as f32,
+                    0.0,
+                    1.0,
+                    0.0,
+                    c[1] as f32,
+                    -s,
+                    0.0,
+                    co,
+                    c[2] as f32,
+                ];
+                let mm = (0..256 * 192)
+                    .map(|k| {
+                        let (u, v) = ((k % 256) as f64, (k / 256) as f64);
+                        let r = rnd();
+                        if r % 211 == 0 {
+                            return 0;
+                        }
+                        let wall =
+                            2000.0 + 700.0 * ((u + i as f64 * 2.0) / 23.0).sin() * (v / 17.0).cos();
+                        ((wall as i64 / 4) * 4 + if (r >> 8) % 4 == 0 { 4 } else { 0 }) as u16
+                    })
+                    .collect();
+                (i as f64 / 10.0, pose, mm)
+            })
+            .collect();
+        (pid, cave_depth::write_posed(&h, &frames))
+    }
+
+    /// Timings for a 30 s LiDAR clip (300 frames). `cargo test -p cave-wasm --release -- --ignored --nocapture clip_timings`.
+    #[test]
+    #[ignore]
+    fn clip_timings() {
+        use std::time::Instant;
+        let sha = "ef".repeat(32);
+        let (pid, bytes) = lidar_clip(300, &sha);
+        let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
+        println!("depth file: {:.1} MB", bytes.len() as f64 / 1e6);
+        let t = Instant::now();
+        let f = cave_depth::read(&bytes, Some(&sha)).unwrap();
+        println!("cave_depth::read: {:.2} ms", ms(t));
+        let t = Instant::now();
+        for i in 0..f.len() {
+            std::hint::black_box(f.frame(i).unwrap());
+        }
+        println!("frame(i) average: {:.3} ms", ms(t) / f.len() as f64);
+        assert!(!depth_load(&pid, &bytes, &sha).starts_with("error"));
+        // the Depth colour while the clip plays: one call per screen refresh (60 a second) for the whole 30 s
+        let t = Instant::now();
+        for k in 0..1800 {
+            std::hint::black_box(depth_frame(&pid, k as f64 / 60.0));
+        }
+        println!(
+            "depth_frame while playing, 1800 calls: {:.1} ms total, {:.3} ms each",
+            ms(t),
+            ms(t) / 1800.0
+        );
+        let t = Instant::now();
+        let place = clip_place(&pid);
+        println!("clip_place: {:.2} ms", ms(t));
+        assert!(place.contains("\"by_cards\":true"), "{place}");
+        for upto in [1.0, 5.0, 15.0, 30.0, f64::INFINITY] {
+            let t = Instant::now();
+            let n = clip_cloud(&pid, upto, 2, 4, 0.15).len() / 4;
+            println!("clip_cloud upto={upto}: {:.2} ms ({n} points)", ms(t));
+        }
+        // playback: a call about every 0.25 s of the clip (cloudOf's key), 30 s
+        let t = Instant::now();
+        for k in 1..=120 {
+            std::hint::black_box(clip_cloud(&pid, k as f64 * 0.25, 2, 4, 0.15));
+        }
+        println!("playback, 120 calls (0.25 s apart): {:.1} ms total", ms(t));
+    }
 }
