@@ -14,6 +14,7 @@
   import { stationItems } from '../lib/context-items';
   import PanelUndo from '../components/PanelUndo.svelte';
   import NotebookSheet from '../components/NotebookSheet.svelte';
+  import TeamField from '../components/TeamField.svelte';
   import { cave, changed, setPick } from '../lib/cave.svelte';
   import { engine, loadEngine } from '../lib/engine';
   import { notebookDisplay } from '../lib/notebook-display.svelte';
@@ -294,7 +295,7 @@
       {#key redraw}
         <label>Name <input class="wide" value={page.name} maxlength="200" onchange={(e) => field('name', e.currentTarget.value)} onkeydown={enter} /></label>
         <label>Date <input class="date" value={page.date} placeholder="YYYY-MM-DD" onchange={(e) => field('date', e.currentTarget.value)} onkeydown={enter} /></label>
-        <label>Team <input class="wide" value={page.team} maxlength="200" onchange={(e) => field('team', e.currentTarget.value)} onkeydown={enter} /></label>
+        <div class="teamcell">Team <TeamField trip={page.trip} /></div>
         <label>Instruments <input value={page.instruments} maxlength="200" onchange={(e) => field('instruments', e.currentTarget.value)} onkeydown={enter} /></label>
         <label title="Readings taken back from the far station. Shows the backsight columns; a trip that has any backsights shows them anyway."><input type="checkbox" checked={backsights} disabled={hasBacksights} onchange={(e) => page && (backsightsSet[page.trip] = e.currentTarget.checked)} /> Backsights</label>
         <label title="Magnetic declination, degrees east. Changing it turns every bearing in this trip; the compass cells keep what was read.">Decl. <input class="num" use:numpad={{ signed: true, enter: 'done' }} value={page.declination ?? ''} onchange={(e) => declination(e.currentTarget.value)} onkeydown={enter} />°</label>
@@ -451,7 +452,7 @@
             <label class="fld">Date <input placeholder="YYYY-MM-DD" value={page.date} onchange={(e) => field('date', e.currentTarget.value)} onkeydown={enter} /></label>
             <label class="fld">Declination ° <input inputmode="text" value={page.declination ?? ''} onchange={(e) => declination(e.currentTarget.value)} onkeydown={enter} /></label>
           </div>
-          <label class="fld">Team <input value={page.team} maxlength="200" onchange={(e) => field('team', e.currentTarget.value)} onkeydown={enter} /></label>
+          <div class="fld">Team <TeamField trip={page.trip} /></div>
           <label class="fld">Instruments <input value={page.instruments} maxlength="200" onchange={(e) => field('instruments', e.currentTarget.value)} onkeydown={enter} /></label>
         {/key}
         {#if page.closures.length}
@@ -574,4 +575,5 @@
   .fld input { width: 100%; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--p-gap, 4px); }
   .compact .none { padding: var(--p-pad, 6px); }
+  .teamcell { display: inline-flex; align-items: center; gap: 4px; }
 </style>
