@@ -67,11 +67,13 @@
   let toTyped = false;
   /** After a shot is added: put the cursor in its tape cell once the page has redrawn. */
   let focusNewShot = false;
-  /** Which trip and last station From was worked out for: it is set again only when that changes (not on every redraw). */
+  /** Which trip and last station From was worked out for: it is set again only when that changes (not on every redraw).
+   * While the page has no rows, the trip's start and prefix count too, so setting them (on the trip sheet, by a sync or
+   * by undo) moves From at once. */
   let fromKey = '';
   $effect(() => {
     const last = [...(page?.rows ?? [])].reverse().find((r) => r.kind === 'station');
-    const key = `${page?.trip ?? ''}|${last?.label ?? ''}`;
+    const key = `${page?.trip ?? ''}|${last?.label ?? ''}` + (last ? '' : `|${page?.start_label ?? ''}|${page?.prefix ?? ''}`);
     untrack(() => {
       if (key === fromKey) return;
       fromKey = key;
