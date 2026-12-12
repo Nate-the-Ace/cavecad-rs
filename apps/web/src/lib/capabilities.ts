@@ -22,7 +22,7 @@ export const FREE_PANELS: string[] = ['map', 'profile', 'section', 'symbols', 's
 export const MEMBER_ONLY_PANELS: string[] = ['rooms', 'chat'];
 /** Handbook pages (file names without .md) everyone reads. */
 export const FREE_HANDBOOK: string[] = [
-  'bringing-survey-data-in', 'caves', 'repairing-a-damaged-cave', 'cavway-x1', 'console', 'erasing', 'map', 'notebook', 'options', 'profile', 'scans', 'section', 'sheet', 'stations', 'survey', 'symbols', 'patterns', 'photos', 'notes', 'cavers',
+  'bringing-survey-data-in', 'caves', 'repairing-a-damaged-cave', 'bring-cave-in', 'cavway-x1', 'console', 'erasing', 'map', 'notebook', 'options', 'profile', 'scans', 'section', 'sheet', 'stations', 'survey', 'symbols', 'patterns', 'photos', 'notes', 'cavers',
 ];
 /** Handbook pages only members read: they describe member-only features. */
 export const MEMBER_ONLY_HANDBOOK: string[] = ['rooms', 'chat'];

@@ -71,6 +71,76 @@ function wallThrough(ends, bulge, wiggle = 7) {
 /** The close-up of the passage around B6, for the camera. */
 const PASSAGE = { of: 'panel:map', at: [0.25, 0.3, 0.67, 0.7] };
 
+// The clip for the Handbook page "Bring one cave into another" (record against the dev server:
+// window.__handoff exists in dev builds only).
+//
+// Setup (unfilmed): the Pitfall sample is kept on the shelf ("yours"). A phone's own Pitfall Cave ("theirs": Ana's
+// iPhone re-surveyed A1 to A3 and went on down a side passage, naming its stations A4 to A7 too) is made, kept, and
+// turned into a sync file by the app's own buildSyncFile, then taken off the shelf again, as if it had been made on the
+// phone. Pitfall is opened again and the sync file goes in through syncFromBytes, the real sync path: a same-name cave
+// with another cave id is added as its own copy and the line offers "Bring it into Pitfall Cave…".
+
+// theirs: A1 to A3 surveyed again (the readings differ a little), then a side passage off A3, named A4 to A7 as well
+const THEIRS = [
+  ['A1', 'A2', 28.3, 205.5, -11],
+  ['A2', 'A3', 33.3, 218, -8.5],
+  ['A3', 'A4', 21, 150, -4],
+  ['A4', 'A5', 26, 128, -2],
+  ['A5', 'A6', 18.5, 104, 3],
+  ['A6', 'A7', 23, 131, -6],
+];
+
+/** Runs in the page: see the note at the top. */
+const MAKE = `async (theirs) => {
+  // the app's own module instances: Vite may serve an edited module under a ?t= URL, and only the URL the app imported
+  // shares its state, so the URLs are read from what the app's own modules import
+  const src = await (await fetch('/src/lib/handoff-flow.ts')).text() + await (await fetch('/src/lib/caves.ts')).text() + await (await fetch('/src/lib/shelf.svelte.ts')).text();
+  const urlOf = (p) => { const m = src.match(new RegExp('["\\'](/src/lib/' + p.replace(/\\./g, '\\\\.') + '(?:\\\\?[^"\\']*)?)["\\']')); return m ? m[1] : '/src/lib/' + p; };
+  const [shelfM, caveM, meM, engineM] = await Promise.all(['shelf.svelte.ts', 'cave.svelte.ts', 'me.svelte.ts', 'engine.ts'].map((p) => import(urlOf(p))));
+  const { shelf, storeOpenCave, releaseCave, forgetCave } = shelfM;
+  const { cave, markSaved } = caveM;
+  const { me } = meM;
+  const { engine } = engineM;
+  const { buildSyncFile, syncFromBytes } = window.__handoff;
+  const myName = me.name;
+  // yours: the Pitfall sample, kept on the shelf
+  if (!(await storeOpenCave())) throw new Error('Pitfall was not kept: ' + shelf.problem);
+  const yours = shelf.currentId;
+  // theirs: started on the phone as a new cave (the app's own New: ids of its own), its trip typed into the Notebook
+  const { startCave } = await import(urlOf('files.ts'));
+  const started = startCave('Pitfall Cave', 'ft', null, true);
+  if (!started?.ok) throw new Error('new cave: ' + started?.message);
+  const trip = engine.notebookTrips()[0].id;
+  engine.notebookSetTripField(trip, 'name', 'Side passage');
+  for (const [from, to, ft, az, inc] of theirs) {
+    const r = engine.notebookAddShot(trip, from, to, false);
+    if (r !== 'ok') throw new Error('shot ' + from + '-' + to + ': ' + r);
+    const rows = engine.notebookPage(trip).rows.filter((x) => x.kind === 'shot');
+    const shot = rows[rows.length - 1].shot;
+    for (const [w, v] of [['distance', ft * 0.3048], ['az_fs', az], ['inc_fs', inc]]) {
+      const r2 = engine.notebookSetReading(shot, w, v);
+      if (r2 !== 'ok') throw new Error('reading ' + w + ': ' + r2);
+    }
+  }
+  me.name = 'Ana';
+  const ua = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' });
+  let file;
+  try { file = await buildSyncFile(); } finally {
+    if (ua) Object.defineProperty(navigator, 'userAgent', ua); else delete navigator.userAgent;
+    me.name = myName;
+  }
+  if (typeof file === 'string') throw new Error(file);
+  const theirsId = shelf.currentId;
+  // back to yours; theirs leaves this shelf (it was only ever on the phone)
+  const { openKept } = await import(urlOf('caves.ts'));
+  const r1 = await openKept(yours);
+  if (r1) throw new Error(r1);
+  await forgetCave(theirsId);
+  const r = await syncFromBytes(file.name, file.bytes);
+  return r ? r.message : 'nothing';
+}`;
+
 export default [
   {
     id: 'erasing-eraser',
@@ -342,5 +412,40 @@ export default [
       await s.hold(2400);
     },
     tail: 1500,
+  },
+  {
+    id: 'bring-cave-in',
+    page: 'bring-cave-in',
+    title: "Bringing a phone's own Pitfall Cave into yours: what comes in, tie A1 and A2, rename the other names with a prefix, Bring in",
+    size: [720, 450],
+    async setup(s) {
+      const said = await s.eval(`(${MAKE})(${JSON.stringify(THEIRS)})`);
+      // the reminder that a cave is kept only in this browser is not what the clip is about
+      await s.eval("[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Not now')?.click()");
+      await s.until("!!document.querySelector('.syncbar') && /Bring it into/.test(document.querySelector('.syncbar').textContent)", 30000);
+    },
+    async steps(s) {
+      // the sync line: a same-name cave came in as its own, and the line offers to bring it in
+      await s.film('css:.syncbar', { pad: 24, zoom: 1.3, lead: 900 });
+      await s.hold(1200);
+      await s.click('Bring it into', { hold: 300 });
+      await s.until("!!document.querySelector('.win .cv')", 20000);
+      // step 1: what comes in, side by side
+      await s.film('css:.win', { pad: 6, zoom: 1, ms: 800 });
+      await s.hold(2200);
+      await s.click('Next: tie stations', { hold: 600 });
+      // step 2: the suggested ties; the entrance first, then A2 closes a loop
+      await s.hold(900);
+      await s.click('css:.win .tie.sugg .mini', { hold: 1200 });
+      await s.click('css:.win .tie.sugg .mini', { hold: 1800 });
+      await s.click('Next: clashes', { hold: 600 });
+      // step 3: the clashes, with the prefix offered; then Bring in
+      await s.hold(2600);
+      await s.click('Bring in', { hold: 300 });
+      await s.until("/Brought/.test(document.querySelector('.syncbar')?.textContent ?? '')", 30000);
+      await s.film('css:.syncbar', { pad: 24, zoom: 1.3, ms: 800 });
+      await s.hold(3000);
+    },
+    tail: 1200,
   },
 ];
