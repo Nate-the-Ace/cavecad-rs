@@ -1,7 +1,8 @@
 // The properties of every kind of object (see `properties.ts`): what a station, a leg or splay, and a drawn object each
 // expose, classified into groups so a selection can show what it shares. A property that two kinds both have (the Note,
 // for instance) is ONE property here, which is what lets stations, legs and symbols be changed together.
-import { engine, SCAN_LOOK_DEFAULT, type ScanLook, type ShotDetail, type ShotEdit, type StationDetail, type PhotoInfo, type VoiceNoteInfo, type MeasureInfo } from './engine';
+import { engine, SCAN_LOOK_DEFAULT, type ScanLook, type ShotDetail, type ShotEdit, type StationDetail, type PhotoInfo, type VoiceNoteInfo, type MeasureInfo, type CaverRow } from './engine';
+import { caverNameProp } from './caver-props';
 import { photoStationProp } from './photo-props';
 import { voiceStationProp, voiceTextProp } from './voice-props';
 import { voice } from './voice.svelte';
@@ -27,11 +28,14 @@ export type PhotoSubject = Subject<PhotoInfo> & { type: 'photo' };
 export type VoiceSubject = Subject<VoiceNoteInfo> & { type: 'voice' };
 /** A measurement saved on a clip (its Note is its label). */
 export type MeasureSubject = Subject<MeasureInfo> & { type: 'measure' };
-export type AnySubject = StationSubject | ShotSubject | DrawnSubject | ScanSubject | PhotoSubject | VoiceSubject | MeasureSubject;
+/** A caver of the cave, picked in the Cavers view (its Note is the note kept about them). */
+export type CaverSubject = Subject<CaverRow> & { type: 'caver' };
+export type AnySubject = StationSubject | ShotSubject | DrawnSubject | ScanSubject | PhotoSubject | VoiceSubject | MeasureSubject | CaverSubject;
 
 const station = (s: Subject): StationDetail => s.data as StationDetail;
 const shot = (s: Subject): ShotDetail => s.data as ShotDetail;
 const drawn = (s: Subject): DrawnInfo => s.data as DrawnInfo;
+const caverOf = (s: Subject): CaverRow => s.data as CaverRow;
 const photoOf = (s: Subject): PhotoInfo => s.data as PhotoInfo;
 const voiceOf = (s: Subject): VoiceNoteInfo => s.data as VoiceNoteInfo;
 /** The cave's stations as choices ([id, label]), for a photo's Station. */
@@ -289,6 +293,7 @@ export const PROPERTIES: Prop[] = [
   ...SCAN_PROPERTIES,
   photoStationProp(engine, (s) => ({ station: photoOf(s).station }), stationChoices),
   voiceStationProp(engine, (s) => ({ station: voiceOf(s).station, text: voiceOf(s).text }), stationChoices),
+  caverNameProp(engine, (s) => ({ name: caverOf(s).name })),
   voiceTextProp(engine, (s) => ({ station: voiceOf(s).station, text: voiceOf(s).text }), () => voice.speech),
   // Note: every kind of object has one (see `note-prop.ts`), so any selection shares at least this
   noteProp(
@@ -301,6 +306,7 @@ export const PROPERTIES: Prop[] = [
       photo: s.type === 'photo' ? { caption: photoOf(s).caption } : undefined,
       voice: s.type === 'voice' ? { title: voiceOf(s).title } : undefined,
       measure: s.type === 'measure' ? { label: (s.data as MeasureInfo).label } : undefined,
+      caver: s.type === 'caver' ? { note: caverOf(s).note } : undefined,
     }),
     (kind) => isStampKind(kind) || kind === 'text' || kind === 'callout',
   ),
@@ -326,7 +332,7 @@ export const PROPERTIES: Prop[] = [
 ];
 
 /** What a selection is made of: survey things picked (`stations`, `shots`: ids), drawn objects selected (ids), placed scans picked (scan pick ids). */
-export function loadSubjects(sel: { stations: string[]; shots: string[]; drawn: string[]; scans?: string[]; photos?: string[]; voiceNotes?: string[]; measures?: string[] }): AnySubject[] {
+export function loadSubjects(sel: { stations: string[]; shots: string[]; drawn: string[]; scans?: string[]; photos?: string[]; voiceNotes?: string[]; measures?: string[]; cavers?: string[] }): AnySubject[] {
   const out: AnySubject[] = [];
   for (const id of sel.stations) {
     const data = engine.stationDetail(id, cave.adjusted);
@@ -366,6 +372,13 @@ export function loadSubjects(sel: { stations: string[]; shots: string[]; drawn: 
         const data = list.find((m) => m.id === id);
         if (data) out.push({ type: 'measure', id, data });
       }
+    }
+  }
+  if (sel.cavers?.length) {
+    const all = engine.caverList();
+    for (const id of sel.cavers) {
+      const data = all.find((c) => c.id === id);
+      if (data) out.push({ type: 'caver', id, data });
     }
   }
   return out;

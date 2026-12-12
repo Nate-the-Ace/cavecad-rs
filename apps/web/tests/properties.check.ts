@@ -36,6 +36,7 @@ const io = {
   setScanNote: (p: string, t: string) => (calls.push(`scanNote ${p}=${t}`), 'ok'),
   setPhotoCaption: (id: string, t: string) => (calls.push(`photoCaption ${id}=${t}`), 'ok'),
   setNoteTitle: (id: string, t: string) => (calls.push(`noteTitle ${id}=${t}`), 'ok'),
+  setCaverNote: (id: string, t: string) => (calls.push(`caverNote ${id}=${t}`), 'ok'),
   setMeasureLabel: (id: string, t: string) => (calls.push(`measure ${id}=${t}`), 'ok'),
   scanNote: (p: string) => (p === 'a/p1.png' ? 'smudged' : ''),
 };
@@ -93,6 +94,7 @@ writeAll([voiceN('v2', 'old'), voiceN('v3', 'new')], real, 'new');
 ok(calls.join('|') === 'noteTitle v2=new', `a title change goes to each note that differs (got ${calls.join('|')})`);
 ok(commonProps([voiceN('v4'), photoN('p9')], [real]).map((p) => p.id).join() === 'note', 'a voice note and a photo share the Note');
 
+import { caverNameProp, type CaverData } from '../src/lib/caver-props.ts';
 import { voiceStationProp, voiceTextProp, type VoiceData } from '../src/lib/voice-props.ts';
 type V = Subject<VoiceData>;
 const vcalls: string[] = [];
@@ -124,6 +126,24 @@ calls.length = 0;
 writeAll([measureN('m2', 'old'), measureN('m3', 'hall')], real, 'hall');
 ok(calls.join('|') === 'measure m2=hall', `a label change goes to each measurement that differs (got ${calls.join('|')})`);
 ok(commonProps([measureN('m4'), photoN('p9')], [real]).map((p) => p.id).join() === 'note', 'a measurement and a photo share the Note');
+
+// A caver: its Note is its note (lib/note-prop.ts), and its Name renames it (lib/caver-props.ts)
+const caverN = (id: string, note = ''): N => ({ type: 'caver', id, data: { caver: { note } } });
+ok(real.read(caverN('c1', 'rigs the drop')) === 'rigs the drop', 'a caver reads its note as its Note');
+calls.length = 0;
+writeAll([caverN('c2', 'old'), caverN('c3', 'new')], real, 'new');
+ok(calls.join('|') === 'caverNote c2=new', `a note change goes to each caver that differs (got ${calls.join('|')})`);
+
+type C = Subject<CaverData>;
+const renamed: string[] = [];
+const nameP = caverNameProp<C>({ caverRename: (id, n) => (renamed.push(`${id}=${n}`), 'ok') }, (s) => s.data);
+const cv = (id: string, name: string): C => ({ type: 'caver', id, data: { name } });
+ok(commonProps([cv('c1', 'Ana'), cv('c2', 'Ben')], [nameP]).length === 1, 'two cavers share the Name');
+ok(sharedValue([cv('c1', 'Ana'), cv('c2', 'Ben')], nameP).various, 'cavers with different names read VARIOUS');
+ok(nameP.write(cv('c1', 'Ana'), '  ').startsWith('error'), 'a caver cannot be renamed to nothing');
+writeAll([cv('c1', 'Ana'), cv('c2', 'Ana Ruiz')], nameP, 'Ana Ruiz');
+ok(renamed.join('|') === 'c1=Ana Ruiz', 'only the caver whose name differs is renamed');
+ok(commonProps([cv('c1', 'Ana'), { type: 'station', id: 's', data: { name: '' } }], [nameP]).length === 0, 'a station has no caver Name');
 
 if (bad) process.exit(1);
 console.log('properties ok');

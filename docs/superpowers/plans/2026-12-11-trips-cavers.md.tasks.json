@@ -85,7 +85,7 @@
     {
       "id": 9,
       "subject": "Task 10: Caver name and note in the property registry",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         5
       ],
