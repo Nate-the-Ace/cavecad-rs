@@ -18,7 +18,8 @@
 
 use cave_doc::{Action, Document, Field, Kind, Value};
 use cave_id::Id;
-use cave_survey::{extract, resolve};
+/// Matching by label and survey order live in `cave-survey` (shared with `cave-photo`); re-exported for callers.
+pub use cave_survey::{label_key, survey_order};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -37,15 +38,6 @@ pub fn path_of(shot_id: &str) -> String {
 /// The stable id of the cave object for a Capture shot: the same on every device, so attaching one shot twice is one object.
 pub fn entity_id(shot_id: &str) -> Id {
     Id::from_name(&format!("lidar-shot|{shot_id}"))
-}
-
-/// A station label as matched against a typed one: lower case, every space removed (`" A 7"` and `"zz9"` are the same station).
-pub fn label_key(label: &str) -> String {
-    label
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .flat_map(char::to_lowercase)
-        .collect()
 }
 
 /// Why a header was not usable.
@@ -173,25 +165,6 @@ pub fn parse_header(json: &str, cave_id: Option<&str>) -> Result<Header, LidarEr
     cut(&mut h.device);
     h.captured_at_ms = h.captured_at_ms.trunc();
     Ok(h)
-}
-
-/// The stations of the cave in survey order (the order the survey reaches them: what breaks a tie between equal labels).
-pub fn survey_order(doc: &Document) -> Vec<(Id, String)> {
-    let ex = extract(doc);
-    let r = resolve(&ex.legs, &ex.fixed);
-    let mut placed: Vec<_> = r.stations.iter().collect();
-    placed.sort_by_key(|(_, p)| p.seq);
-    placed
-        .into_iter()
-        .map(|(id, _)| {
-            (
-                *id,
-                doc.entity(*id)
-                    .map(|e| e.text(Field::StationLabel))
-                    .unwrap_or_default(),
-            )
-        })
-        .collect()
 }
 
 /// Which station a header's shot stands over, as Capture resolves it. `None` when the cave does not have it (yet).

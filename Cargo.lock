@@ -301,7 +301,7 @@ dependencies = [
  "cave-fixture",
  "cave-folder",
  "cave-id",
- "cave-lidar",
+ "cave-survey",
  "serde",
 ]
 

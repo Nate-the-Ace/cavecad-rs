@@ -2,7 +2,7 @@
 //! folder, the picture's size and SHA-256, and what the phone measured), tied to a station. The picture itself is never
 //! in the cave file: a missing or changed picture is a status, not damage. Pure rules, no file or clock access.
 //!
-//! **Which station a photo is at follows the LiDAR rule** (`cave-lidar`):
+//! **Which station a photo is at follows the LiDAR rule** (`cave-lidar`; the shared matching is in `cave-survey`):
 //! - a photo with `PhotoStation` is matched by that id only, never by a label;
 //! - a photo with only `PhotoStationLabel` (taken before its station existed) is matched by that label, ignoring case
 //!   and spaces, and the first station in survey order wins a tie;
@@ -14,7 +14,7 @@
 
 use cave_doc::{Action, Document, Entity, Field, Kind, Value};
 use cave_id::Id;
-use cave_lidar::{label_key, survey_order};
+use cave_survey::{label_key, survey_order};
 use serde::Serialize;
 use std::collections::HashMap;
 
@@ -611,7 +611,7 @@ mod tests {
     use super::*;
     use cave_doc::{Action, ActorId, Document, Field, Kind, Value};
     use cave_id::Id;
-    use cave_lidar::survey_order;
+    use cave_survey::survey_order;
 
     fn cave() -> Document {
         let path = format!(
