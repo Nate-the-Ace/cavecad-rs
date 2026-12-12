@@ -7,6 +7,7 @@
   // favorite chips down the left edge (PhoneChips), the symbol picker as a bottom sheet, and the armed tool's options
   // as a slim strip over the canvas bottom, lifted above the live shot strip (LiveStrip: tape/compass/clino, dot, Take
   // shot; 6px + 40px at the very bottom, an overlay; Settings > Sketch can turn it off, and the options strip drops to the bottom). `.tools` (bar) and `.overlay` stay free for later.
+  // The Map shows the standing station's wall guides from its clips (Settings > Sketch: "Wall guides from clips").
   import type { Component } from 'svelte';
   import PhoneToolStrip from './PhoneToolStrip.svelte';
   import PhoneChips from './PhoneChips.svelte';
@@ -23,6 +24,11 @@
   import { phonePrefs } from '../lib/phone-prefs.svelte';
   import type { Scope } from '../lib/engine';
   import { phone, showPhoneTab, showSettings, type SketchView } from '../lib/phone.svelte';
+  import { untrack } from 'svelte';
+  import { cave, option } from '../lib/cave.svelte';
+  import { survey } from '../lib/survey.svelte';
+  import { clipsAt, followPhone } from '../lib/clip-walls.svelte';
+  import { PHONE_GUIDES, phoneGuideStation } from '../lib/phone-guides';
 
   const VIEWS: { id: SketchView & Scope; title: string; label: string; panel: Component }[] = [
     { id: 'map', title: 'Map', label: 'on the map', panel: MapPanel },
@@ -36,6 +42,15 @@
   $effect(() => {
     if (!made[current.id]) made = { ...made, [current.id]: true };
   });
+
+  // Wall guides from clips (spec 2026-12-12-clip-lidar, Decision 7): the standing station's (else the picked one's) plan
+  // guides on the Map, snapped to, while Settings > Sketch has the switch on; they follow the survey as it moves on.
+  const guideStation = $derived(phoneGuideStation(option(PHONE_GUIDES, true), survey.standingStation, cave.station, (s) => clipsAt(s).length > 0));
+  $effect(() => {
+    const st = guideStation;
+    untrack(() => followPhone(st));
+  });
+  $effect(() => () => followPhone(''));
 </script>
 
 <div class="sketch">

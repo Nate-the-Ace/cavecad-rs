@@ -107,20 +107,6 @@ export function guideThings(guides: Guide[], frame: SnapFrame, prefix = 'guide')
   return guides.filter(drawable).map((g, i) => ({ id: `${prefix}:${i}`, kind: 'line' as const, frame, geom: { type: 'polyline' as const, pts: g.points.map((p) => [p[0], p[1]] as [number, number]), closed: g.closed }, label: 'wall guide' }));
 }
 
-/** The phone's switch "Wall guides from clips" (Settings > Sketch; spec Decision 7): an option id, on by default. */
-export const PHONE_GUIDES = 'wallsPhone';
-
-/** The station whose guides the phone's sketchpad shows: the standing station of the survey session, else the one
- *  picked, when the switch is on and that station has clips with depth; '' for none. */
-export function phoneGuideStation(on: boolean, standing: string, picked: string, hasClips: (station: string) => boolean): string {
-  if (!on) return '';
-  const st = standing || picked;
-  return st && hasClips(st) ? st : '';
-}
-
-/** The options on the phone (no ribbon there): plan guides only, always snapped to, at the person's height and slice. */
-export const phoneOptions = (o: WallOptions): WallOptions => ({ ...o, plan: true, profile: false, section: false, snap: true });
-
 /** The guide colour (the approved mockup's), used by every view. */
 export const GUIDE_CSS = '#d9480f';
 

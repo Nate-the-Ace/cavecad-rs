@@ -9,11 +9,13 @@
 import { cave, changed, clearPick, option } from './cave.svelte';
 import { engine, type ClipWalls } from './engine';
 import { photos } from './photos.svelte';
+import { phoneOptions } from './phone-guides';
 import { guidesFor, madeLine, shiftGuides, viewsOf, wallLinesFrom, wallOptions, type Guide, type WallOptions } from './clip-walls';
 
 /** The open Walls from clips: the station (id and label), what the last Make wall lines said, and the stations opened
- *  before whose guides stay while the clip layer is on (this session only). */
-export const clipWalls = $state({ station: '', label: '', message: '', kept: [] as string[] });
+ *  before whose guides stay while the clip layer is on (this session only); `phone`: the phone's sketchpad opened it
+ *  (`followPhone`: plan guides only, no ribbon tab). */
+export const clipWalls = $state({ station: '', label: '', message: '', kept: [] as string[], phone: false });
 
 /** The clips with depth tied to a station (by where each is placed, else where it is listed). */
 export function clipsAt(station: string): string[] {
@@ -50,7 +52,11 @@ export function closeClipWalls() {
  *  `openClipWalls` it leaves the armed tool alone, so a wall can be drawn along the guides while the survey moves on. */
 export function followPhone(station: string) {
   if (!station) {
-    if (clipWalls.phone) closeClipWalls();
+    if (!clipWalls.phone) return;
+    clipWalls.station = ''; // not kept: the guides follow the survey on, and go when it has none
+    clipWalls.label = '';
+    clipWalls.message = '';
+    clipWalls.phone = false;
     return;
   }
   if (clipWalls.station === station && clipWalls.phone) return;

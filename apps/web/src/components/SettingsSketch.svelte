@@ -1,13 +1,17 @@
 <script lang="ts">
   // Settings > Sketch (phone): the drawing preferences every drawing tool reads (from the ribbon's own defs in
   // lib/commands.ts, so ids, ranges and defaults stay in step), which symbol standard the picker shows, clearing the
-  // favorite symbols (a second tap confirms), and whether the Sketch screen shows the live shot strip.
+  // favorite symbols (a second tap confirms), whether the Sketch screen shows the live shot strip, and the wall guides
+  // from the standing station's clips (switch, cut height and slice: the same options the desktop's Walls from clips tab sets).
   import { cave, option, setOption } from '../lib/cave.svelte';
   import { drawingDefaults } from '../lib/commands';
   import { clearFavorites, symbolFavorites } from '../lib/symbol-favorites.svelte';
   import { phonePrefs, setLiveStrip, setSymbolStandard } from '../lib/phone-prefs.svelte';
   import GridSettings from './GridSettings.svelte';
   import SnapSettings from './SnapSettings.svelte';
+  import LengthField from './LengthField.svelte';
+  import { WALL_DEFAULTS } from '../lib/clip-walls';
+  import { PHONE_GUIDES } from '../lib/phone-guides';
   import './settings.css';
 
   const defs = drawingDefaults();
@@ -53,6 +57,17 @@
     {confirming ? 'Tap again to clear' : `Clear favorites (${symbolFavorites.keys.length})`}
   </button>
   <label class="chk"><input type="checkbox" checked={phonePrefs.liveStrip} onchange={(e) => setLiveStrip(e.currentTarget.checked)} /> Show live shot strip</label>
+  <label class="chk"><input type="checkbox" checked={option(PHONE_GUIDES, true)} onchange={(e) => setOption(PHONE_GUIDES, e.currentTarget.checked)} /> Wall guides from clips</label>
+  {#if option(PHONE_GUIDES, true)}
+    <div class="row">
+      <label class="lab" for="phone-walls-height">Height above station</label>
+      <LengthField id="phone-walls-height" bind:value={() => option('wallsHeight', WALL_DEFAULTS.height), (v) => v !== null && setOption('wallsHeight', v)} />
+    </div>
+    <div class="row">
+      <label class="lab" for="phone-walls-slice">Slice</label>
+      <LengthField id="phone-walls-slice" min={0.01} bind:value={() => option('wallsSlice', WALL_DEFAULTS.thickness), (v) => v !== null && setOption('wallsSlice', v)} />
+    </div>
+  {/if}
 </div>
 
 <style>
