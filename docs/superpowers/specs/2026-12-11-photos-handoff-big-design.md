@@ -46,7 +46,8 @@ the Bloomington Indiana Grotto (BIG), which supports CaveCAD's development.
 3. Part B, sync by file.
 4. Part E, trips, teams and cavers (builds on B: teams sync through it).
 5. Part D, BIG page and Replay tutorial move (small and independent; may go first if wanted out early).
-6. Part C, direct device-to-device sync: a later spec.
+6. Part G, depth in clips (after Part A's clips).
+7. Part C, direct device-to-device sync: a later spec.
 
 ## Part A: Station photos
 
@@ -325,6 +326,54 @@ here, Part A's rule applies.
   Add audio files…; a microphone mark beside stations with notes on the Map, with a **Notes** toggle in the Map menu's
   Survey group. Title, station and by are properties in the registry. The panel has its own Undo and Redo (`notes`).
 - **Free users and sync:** kept in the local store under `audio/` like photos; Part B carries them.
+
+## Part G: Depth in clips
+
+Mockup: `docs/prototypes/depth-clips-mockup.html`. Nathan's answers (2026-12-11): recorded by CaveCAD's own Photo >
+Video, always when the phone can; depth colour on playback and tap to measure; LiDAR iPhones and iPads measure depth,
+Android phones estimate it (ARCore) and say so; measurements are kept with the clip. Builds on Part A's clips.
+
+- **Recording:** on a LiDAR iPhone or iPad the clip recorder (Part A's native camera) also records the LiDAR depth
+  frames (about 256×192 per frame) and the camera's lens values. On an Android phone with ARCore depth it records
+  ARCore's estimated depth. Elsewhere a clip has no depth and nothing about depth is shown. Depth is kept beside the
+  clip as `images/<photo id>.depth` (compressed 16-bit depth frames with their times, a lens header, and a source:
+  `lidar` or `estimated`), a package file checked like the clip; it adds roughly 5–15 MB to a 30-second clip and the
+  sync carries it.
+- **Depth colour:** a **Depth** switch on playback (phone and desktop) tints the clip by distance, yellow near to purple
+  far (viridis), with a distance scale in the chosen units (`formatLength`). Off by default; the last choice is kept per
+  device.
+- **Measure:** a **Measure** switch; on a paused clip, one tap shows the distance from the camera ("2.1 m away"), a
+  second tap the distance between the two points ("width 3.6 m"), each with its uncertainty (LiDAR about ±5 cm near,
+  growing with distance; estimated depth wider and marked "≈ … (estimated)"). **Save as note** keeps a measurement on the
+  clip: a new authored object `Kind::ClipMeasure` (stable id; `MeasurePhoto` Ref, `MeasureAt` seconds, the two picked
+  points in clip pixels, `MeasureLabel` Text), so the panel lists "chamber width 3.6 m (0:11)" and the value is
+  recomputed from the depth file each time (source vs derived: the picks are stored, the distance is not).
+- **Placed by station cards (Nathan, 2026-12-11; mockup `depth-clips-cards-mockup.html`):** while a depth clip records,
+  the recorder looks for Capture's CURRENT, FORWARD and REAR cards (the same AprilTag cards and detector as CaveCAD
+  Capture: `apps/capture-ios/Sources/CardDetector.swift`, `CardTracking.swift`, moved into code both apps share), and
+  keeps each card's sightings with the phone's tracked pose per frame (ARKit on iPhone and iPad; ARCore on Android,
+  where cards are found by their printed size and marked estimated). The clip's header lists the cards seen, in
+  `cave_capture`'s `CardSeen` form, so CaveCAD places the clip with the same rules as a LiDAR shot (`cave_capture`
+  fits, `cave_lidar` matching: id first). The recording screen outlines each card found with its station and a tick
+  ("CURRENT · A4 ✓") and says which card is still missing.
+  - **Placed by cards:** the clip's path, its direction (from the tracked pose, not the compass) and its depth points
+    follow the survey. The sheet says "Placed by cards: A4 (CURRENT), A5 (FORWARD), A3 (REAR) · cards agree within
+    3 cm". The station comes from the CURRENT card; when that differs from the standing station the sheet says so
+    ("from the CURRENT card, you were at A4") and it can be changed.
+  - **No card, or cards that disagree** (a card farther than the shot rules allow from its station): not used; the clip
+    is placed at the standing station by the compass track, its depth points are not placed in the survey, and the
+    sheet says why.
+  - **Views:** a placed clip's depth points show as a light point cloud in 3D and as outline dots in Map, Profile and
+    Cross Section (screen and online interactive maps only, never printed); the phone's path during the clip (grey
+    line, start dot) shows on the Map and in 3D for the selected clip only.
+  - **Demo answers (Nathan, 2026-12-11; `depth-clips-animated.html`):** a card is accepted after about 0.5 s of good
+    sightings (yellow "steadying", then green ✓); the hint naming the missing card shows while recording; when a clip
+    plays in CaveCAD, its depth points appear in the Map and 3D as the camera passes over them, faint until the first
+    card places the clip and then locked onto the survey; Depth colour is a see-through tint over the picture.
+  - The placement is derived each time from the header and the survey, never stored; a person's override of the
+    station is stored, as for LiDAR shots.
+- **Labels:** a clip with depth is marked "Depth · LiDAR" or "Depth · estimated" in the sheet, the full view and the
+  panel.
 
 ## Part E: Trips, teams and cavers
 
