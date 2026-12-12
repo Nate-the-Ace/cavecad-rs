@@ -15,6 +15,7 @@ import { currentHome, folder, type Home } from './cavefolder.svelte';
 import type { Dir } from './folder-handle';
 import { captureForgetStations, isDesktop } from './desktop';
 import { idbPages } from './local-pages-idb';
+import { forgetCavers, indexEntry, noteCavers } from './caver-index';
 import { caveKeyOf, forgetRoot } from './local-pages';
 import { adopt, ownerForNew, visibleTo } from './shelf-owner';
 import { pack, unpack } from './cavefile';
@@ -844,6 +845,8 @@ async function storeNow(source: string, serial: number): Promise<boolean> {
     refreshIdentity();
     const image = engine.fileImage(rec.id, rec.name, `cavecad-rs ${engine.version()}`);
     if (image.startsWith('error:')) throw new Error(image);
+    // read with the image: from here on another cave may be opened while this one is stored
+    const cavers = engine.caverList();
     const caveId = engine.caveId(); // written by the image above at the latest
     if (caveId) rec.caveId = caveId; // what a sync file from another device finds this cave by (handoff-flow.ts)
     // From here on the save works from what it has in hand (the image), so it is finished even if another cave is opened
@@ -858,6 +861,8 @@ async function storeNow(source: string, serial: number): Promise<boolean> {
     const sound = !!stored && 'image' in stored && !stored.earlier && !checkSentence(stored.image);
     await put(rec, bytes, !existing || sound);
     await journalAppend(rec.id, image);
+    // the device-wide caver index (lib/caver-index.ts): what other caves' team fields suggest from this one
+    void noteCavers(indexEntry(rec.id, rec.name, cavers)).catch(() => {});
     if (home?.kind === 'handle') await putHandle(rec.id, home.handle);
   } catch (e) {
     if (fault.message) shelf.problem = FAULT_WHY;
@@ -1067,6 +1072,7 @@ export async function forgetCave(id: string) {
     /* nothing to forget */
   }
   await journalForget(id);
+  await forgetCavers(id).catch(() => {}); // its names leave the caver index too
   await idbPages.clearCave(id).catch(() => {}); // the scan pages kept with it in this browser go too
   if (shelf.currentId === id) shelf.currentId = '';
   shelf.records = shelf.records.filter((r) => r.id !== id);
