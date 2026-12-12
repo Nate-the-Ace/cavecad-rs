@@ -19,7 +19,7 @@
 
 ## Deviations from spec
 
-1. **Picture identity lives on the photo entity too** (`PhotoSha`, `PhotoSize`, two fields beyond the spec's seven), as `LidarSha`/`LidarSize` do. The web app's file image does not carry `asset_checks` (`apps/web/src/lib/cavedb.ts` only notes that table when a file already has rows), so the browser could not record or read the check. Native files still record it (`cave-sqlite` test, Task 3); the browser checks a picture against `PhotoSha`/`PhotoSize`.
+1. **Picture identity lives on the photo entity too** (`PhotoSha`, `PhotoSize`, two fields beyond the spec's seven; `PhotoTrip` is the third, see 13), as `LidarSha`/`LidarSize` do. The web app's file image does not carry `asset_checks` (`apps/web/src/lib/cavedb.ts` only notes that table when a file already has rows), so the browser could not record or read the check. Native files still record it (`cave-sqlite` test, Task 3); the browser checks a picture against `PhotoSha`/`PhotoSize`.
 2. **cave-wasm has no LiDAR doors** to copy; the photo doors follow the Scans doors (`DOC` + `record_edit`) in a new module `cave-wasm/src/photos.rs`. cave-wasm has no list of scopes, so `photos` is added to `Scope` in `engine.ts` only.
 3. **Phone: Photos is a third view of the Notebook tab** (beside Notebook and Stations), not a sixth top tab: the top row is built to fit exactly five pills on a 375pt iPhone (`PhoneShell.svelte`).
 4. **A photo's caption is its Note** in the property registry: every object has exactly one Note (`note-prop.ts`, `applies: () => true`), so a separate Caption would be the same setting twice. The station is `photo.station` in a new `Photo` group.
@@ -30,8 +30,8 @@
 9. **A Handbook page `photos`** is added: `tests/handbook.check.ts` requires one for every panel, and `tests/capabilities.check.ts` requires the panel and page to be classified (`FREE_PANELS`, `FREE_HANDBOOK`).
 10. **Store key collision (ruling asked for):** photos are kept at `images/<photo id>.<ext>` and LiDAR shots at `lidar/<shot id>.cvcap` in the local page store, and scan pages keep their current paths. What a key is, is decided by its **shape**: `images/` + a 26-character Crockford id + a photo extension is a photo; `lidar/` + a Capture shot id + `.cvcap` is a LiDAR shot; anything else is a scan page. A scan page whose own path has one of those two shapes (a scans sub-folder named `images` holding a file named exactly like a photo id) is stored under a reserved `scans/` prefix, and any stored key starting with `scans/` is that scan page with the prefix taken off. Existing stores need no migration (a scan page kept today at `images/foo.jpg` is not photo-shaped, so it stays a scan page). Functions: `storeKind`, `scanStoreKey`, `scanPathOfKey` in `local-pages.ts` (Task 6). **Effect on the handoff plan:** its `storePathOf('scans/x')` must return `scanStoreKey(x)` (not plain `x`) and `packagePathOf` must use `scanPathOfKey`.
 11. **Removing a photo leaves its picture** in the package; nothing tidies the package yet (the spec's "until the cave is tidied" has no tidy step to hook into).
-12. **The approved mockup** (`docs/prototypes/photos-mockup.html`, approved "as shown") adds to the spec: a sheet after the shot (caption, station picker, the corrected heading line, Retake, Done), a swipeable full view with Edit / Move to station / Remove, "who took it", a photo count on the Map mark, and the selected photo's direction drawn on the Map. All are in Tasks 2, 4, 5, 9, 11, 12 and 13.
-13. **Who took a photo is derived, not stored:** the actor stamped on the photo's `PhotoSha` (set when the picture is taken or retaken), named through the file's people table (`ActorRow.user_id` → `UserRow.name`, else the actor's session name, else this session's person for its own unsaved edits). Nothing known: nothing shown.
+12. **The approved mockup** (`docs/prototypes/photos-mockup.html`, approved "as shown") adds to the spec: a sheet after the shot (caption, station picker, the corrected heading line, Retake, Done; shown after every photo, then back to surveying), a swipeable full view with Edit / Move to station / Remove, a photo count on the Map mark, and the selected photo's direction drawn on the Map. All are in Tasks 2, 4, 5, 9, 11, 12 and 13.
+13. **Who took a photo is not in this plan (Nathan, 2026-12-11):** the photographer is the trip team member tagged "photographer", added by the trips plan (Part E) as `PhotoBy` (a Ref to a caver). This plan stores what that needs: **`PhotoTrip`**, a permanent Ref to the trip the photo was taken on (the survey session's current trip on the phone; on the desktop the trip of the first leg arriving at the station, or none). Nothing about the photographer is shown here; the after-shot sheet, the full view and the Photos panel each render an empty **`photo-by` slot** (`photoBy()` in `lib/photo-files.ts`, which returns '' until Part E fills it), so the trips plan has one function and three marked places to target.
 14. **Retake keeps the photo, not the picture's name:** a retaken picture goes to `images/<photo id>-<first 8 hex of its SHA-256>.<ext>`, so the picture it replaces stays in the package and an undo of the retake brings it back (the desktop folder never overwrites a file). Photo key shapes allow that suffix.
 15. **"Library" is the phone's own chooser:** the file input has `accept="image/*"` and no `capture`, so iOS and Android offer Take Photo or the photo library themselves. The heading and tilt read as the button is pressed are kept only for a picture made after the press (`isFreshShot`), never for one picked from the library.
 16. **The mockup's phone tab names** (Shots / Photos / Cavers, a Map tab) come from other plans; this plan adds Photos as the third Notebook segment beside the two that exist now.
@@ -42,8 +42,8 @@
 
 | File | Job |
 | --- | --- |
-| Modify `crates/cave-doc/src/field.rs` | `Kind::Photo` and the nine `Photo*` fields with kinds and value types. |
-| Modify `crates/cave-doc/tests/field-names.lock` | The nine new permanent field names. |
+| Modify `crates/cave-doc/src/field.rs` | `Kind::Photo` and the ten `Photo*` fields with kinds and value types. |
+| Modify `crates/cave-doc/tests/field-names.lock` | The ten new permanent field names. |
 | Modify `crates/cave-doc/tests/convergence.rs` | Photo edits merged in any order give one document. |
 | Create `crates/cave-photo/Cargo.toml` | The new core crate. |
 | Create `crates/cave-photo/src/lib.rs` | Photo rules: add (checks), move, caption, remove, station match, declination, display heading, `PhotoInfo` list; unit tests. |
@@ -84,7 +84,6 @@
 | Create `apps/web/src/panels/PhotosPanel.svelte` | The Photos panel: groups by station, or a station's large picture, caption and meta line, thumbnail strip, Add photos…, Undo/Redo, drop to add. |
 | Create `apps/web/src/components/PhotoSheet.svelte` | The "Photo at <station>" sheet: picture, Caption, Station picker, heading line, Retake, Done. |
 | Create `apps/web/src/components/PhotoView.svelte` | Full view: swipe between a station's photos, "1 of 3", caption, station, heading, date, who; Edit, Move to station, Remove. |
-| Modify `crates/cave-wasm/src/filelog.rs` | `person_name`: the person behind an actor, from the file's people table. |
 | Modify `apps/web/src/lib/workspace.svelte.ts` | `photos` in `PANELS`. |
 | Modify `apps/web/src/lib/capabilities.ts` | `photos` in `FREE_PANELS` and `FREE_HANDBOOK`. |
 | Modify `apps/web/src/lib/phone.svelte.ts` | `NotebookView` gains `photos`; `PANEL_TO_TAB.photos`. |
@@ -104,19 +103,19 @@
 
 ### Task 1: Kind::Photo and its fields in cave-doc
 
-**Goal:** The cave knows a new kind of authored object, `Photo`, with nine permanent fields, and photo edits merge in any order.
+**Goal:** The cave knows a new kind of authored object, `Photo`, with ten permanent fields, and photo edits merge in any order.
 
 **Files:**
 - Modify: `crates/cave-doc/src/field.rs` (enum `Kind` at its end after `Setting`; enum `Field` at its end after `TextRotation`; `Field::meta` match)
-- Modify: `crates/cave-doc/tests/field-names.lock` (append nine lines)
+- Modify: `crates/cave-doc/tests/field-names.lock` (append ten lines)
 - Modify: `crates/cave-doc/tests/convergence.rs` (new generator and test)
 - Modify: `docs/CODE-INDEX.md` (regenerated)
 - Test: `crates/cave-doc/tests/convergence.rs`, `crates/cave-doc/tests/field_names.rs`
 
 **Acceptance Criteria:**
-- [ ] `Kind::Photo` exists; `Field::PhotoStation.kind() == Kind::Photo` and its value type is `Ref`.
-- [ ] `field-names.lock` ends with the nine `Photo*` lines, and `cargo test -p cave-doc --test field_names` passes.
-- [ ] `photo_edits_in_any_order_give_the_same_document` passes for 40 seeds.
+- [ ] `Kind::Photo` exists; `Field::PhotoStation.kind() == Kind::Photo`; `PhotoStation` and `PhotoTrip` are `Ref`.
+- [ ] `field-names.lock` ends with the ten `Photo*` lines, and `cargo test -p cave-doc --test field_names` passes.
+- [ ] `photo_edits_in_any_order_give_the_same_document` (create, remove, caption, station, trip, label, heading) passes for 40 seeds.
 - [ ] `cargo clippy -p cave-doc --all-targets -- -D warnings` and `cargo fmt -p cave-doc --check` are clean.
 
 **Verify:** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-doc` → all tests pass, including `photo_edits_in_any_order_give_the_same_document`
@@ -126,8 +125,8 @@
 - [ ] **Step 1: Write the failing convergence test.** Append to `crates/cave-doc/tests/convergence.rs`:
 
 ```rust
-/// Three editors edit photos on their own copies: create, remove, caption, move to a station, clear the waiting label,
-/// set the heading.
+/// Three editors edit photos on their own copies: create, remove, caption, move to a station, set the trip, clear the
+/// waiting label, set the heading. (Any id stands in for a trip: the document does not check what a Ref points at.)
 fn random_photo_ops(seed: u64) -> Vec<Op> {
     let mut rng = Rng(seed);
     let mut ids = SeqIds::new(11);
@@ -138,7 +137,7 @@ fn random_photo_ops(seed: u64) -> Vec<Op> {
         let mut d = Document::new(ActorId(actor));
         for _ in 0..25 {
             let id = photos[rng.below(photos.len())];
-            let action = match rng.below(6) {
+            let action = match rng.below(7) {
                 0 => Action::Create {
                     id,
                     kind: Kind::Photo,
@@ -158,6 +157,11 @@ fn random_photo_ops(seed: u64) -> Vec<Op> {
                     value: Value::Ref(Some(stations[rng.below(stations.len())])),
                 },
                 4 => Action::Set {
+                    id,
+                    field: Field::PhotoTrip,
+                    value: Value::Ref(Some(stations[rng.below(stations.len())])),
+                },
+                5 => Action::Set {
                     id,
                     field: Field::PhotoStationLabel,
                     value: Value::Text(String::new()),
@@ -193,6 +197,7 @@ fn photo_edits_in_any_order_give_the_same_document() {
     }
     assert_eq!(Field::PhotoStation.kind(), Kind::Photo);
     assert_eq!(Field::PhotoStation.value_type(), cave_doc::ValueType::Ref);
+    assert_eq!(Field::PhotoTrip.value_type(), cave_doc::ValueType::Ref);
 }
 ```
 
@@ -231,6 +236,9 @@ fn photo_edits_in_any_order_give_the_same_document() {
     PhotoSha,
     /// The picture's size in bytes when it was added.
     PhotoSize,
+    /// The trip the photo was taken on (the survey session's trip on the phone; on the desktop the trip that reached its
+    /// station). What the trip's team says about the photo (who took it) hangs on this.
+    PhotoTrip,
 ```
 
 In `Field::meta`, after the line `TextRotation => (K::Text, V::Number),` add:
@@ -239,7 +247,7 @@ In `Field::meta`, after the line `TextRotation => (K::Text, V::Number),` add:
             PhotoPath | PhotoStationLabel | PhotoCaption | PhotoTakenAt | PhotoSha => {
                 (K::Photo, V::Text)
             }
-            PhotoStation => (K::Photo, V::Ref),
+            PhotoStation | PhotoTrip => (K::Photo, V::Ref),
             PhotoHeading | PhotoTilt | PhotoSize => (K::Photo, V::Number),
 ```
 
@@ -255,6 +263,7 @@ PhotoTilt Photo Number
 PhotoTakenAt Photo Text
 PhotoSha Photo Text
 PhotoSize Photo Number
+PhotoTrip Photo Ref
 ```
 
 - [ ] **Step 6: Run everything for the crate.** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-doc && cargo fmt -p cave-doc --check && cargo clippy -p cave-doc --all-targets -- -D warnings && python3 tools/make_code_index.py` → tests pass, fmt and clippy silent, index rewritten.
@@ -288,7 +297,7 @@ git commit -m "cave-doc: Kind::Photo and its fields (station photos)" -m "Co-Aut
 - [ ] `add` refuses a bad type, more than 25 MB, a bad SHA-256, no station, and an id that is not a station.
 - [ ] Two devices editing one photo (caption on one, move on the other) agree after exchanging ops.
 - [ ] `retake` keeps the photo (one entity, same station and caption) and points it at `images/<id>-<8 hex>.<ext>`.
-- [ ] `PhotoInfo.taken_by_actor` is the actor who set the picture (add or retake), unchanged by someone else's caption; `PhotoInfo.declination` is the declination used.
+- [ ] `add` records `PhotoTrip` when given (refusing an id that is not a trip); `trip_at` gives the trip of the first leg arriving at a station; `retake` keeps the trip; `PhotoInfo.trip` and `PhotoInfo.declination` are filled.
 - [ ] `cargo build --target wasm32-unknown-unknown -p cave-photo` succeeds; fmt and clippy clean.
 
 **Verify:** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-photo` → `test result: ok. 11 passed`
@@ -599,27 +608,33 @@ mod tests {
     }
 
     #[test]
-    fn who_took_a_photo_is_the_author_of_its_picture_not_a_stored_name() {
-        let mut doc = cave(); // edited as actor 1
+    fn a_photo_keeps_the_trip_it_was_taken_on() {
+        let mut doc = cave();
         let a2 = station(&doc, "A2");
-        let p = Id::from_name("photo-who");
-        go!(doc, add(&doc, p, &at(Some(a2), "")).unwrap());
-        assert_eq!(Resolver::new(&doc).info(p).unwrap().taken_by_actor, Some(1));
-        let mut other = Document::from_json(&doc.to_json(), ActorId(7)).unwrap();
-        go!(other, set_caption(&other, p, "x").unwrap());
-        assert_eq!(
-            Resolver::new(&other).info(p).unwrap().taken_by_actor,
-            Some(1),
-            "a caption by someone else does not change who took it"
-        );
+        let trip = Id::from_name("trip-photo");
+        let mut acts = vec![Action::Create { id: trip, kind: Kind::Trip }];
+        for leg in doc.ids_of(Kind::Shot) {
+            if doc.entity(leg).unwrap().reference(Field::ShotTo) == Some(a2) {
+                acts.push(Action::Set { id: leg, field: Field::ShotTrip, value: Value::Ref(Some(trip)) });
+            }
+        }
+        go!(doc, acts);
+        assert_eq!(trip_at(&doc, a2), Some(trip), "the trip of the leg that reached the station");
+        let p = Id::from_name("photo-trip");
+        go!(doc, add(&doc, p, &NewPhoto { trip: Some(trip), ..at(Some(a2), "") }).unwrap());
+        assert_eq!(doc.entity(p).unwrap().reference(Field::PhotoTrip), Some(trip));
+        assert_eq!(Resolver::new(&doc).info(p).unwrap().trip, Some(trip.to_string()));
         go!(
-            other,
-            retake(&other, p, &NewPhoto { ext: "jpg".into(), sha: "ef".repeat(32), size: 3, ..NewPhoto::default() }).unwrap()
+            doc,
+            retake(&doc, p, &NewPhoto { ext: "jpg".into(), sha: "ef".repeat(32), size: 3, ..NewPhoto::default() }).unwrap()
         );
+        assert_eq!(doc.entity(p).unwrap().reference(Field::PhotoTrip), Some(trip), "a retake keeps the trip");
+        let q = Id::from_name("photo-notrip");
+        go!(doc, add(&doc, q, &at(Some(a2), "")).unwrap());
+        assert_eq!(Resolver::new(&doc).info(q).unwrap().trip, None, "no trip given: none stored");
         assert_eq!(
-            Resolver::new(&other).info(p).unwrap().taken_by_actor,
-            Some(7),
-            "a retake is taken by whoever retook it"
+            add(&doc, Id::from_name("photo-badtrip"), &NewPhoto { trip: Some(a2), ..at(Some(a2), "") }),
+            Err(PhotoError::NotATrip)
         );
     }
 }
@@ -674,6 +689,8 @@ pub enum PhotoError {
     NotAStation,
     /// No such photo in the cave.
     NotAPhoto,
+    /// No such trip in the cave.
+    NotATrip,
 }
 
 impl std::fmt::Display for PhotoError {
@@ -685,6 +702,7 @@ impl std::fmt::Display for PhotoError {
             PhotoError::NoStation => "a photo needs a station",
             PhotoError::NotAStation => "no such station",
             PhotoError::NotAPhoto => "no such photo",
+            PhotoError::NotATrip => "no such trip",
         })
     }
 }
@@ -715,6 +733,8 @@ pub struct NewPhoto {
     pub station: Option<Id>,
     /// The station's label as typed, kept only when `station` is `None` (taken before the station existed).
     pub label: String,
+    /// The trip it was taken on, when known.
+    pub trip: Option<Id>,
     /// The caption (may be empty).
     pub caption: String,
     /// Degrees magnetic, as measured.
@@ -774,7 +794,7 @@ fn aim(p: &NewPhoto) -> (Option<f64>, Option<f64>) {
 }
 
 /// The actions that replace a photo's picture (Retake): the same photo, station and caption, with the new picture's
-/// path ([`retake_path`]), identity, time and the camera's aim. Checked like [`add`]. Who took it becomes whoever retook it.
+/// path ([`retake_path`]), identity, time and the camera's aim. Checked like [`add`]. The photo's trip is kept.
 pub fn retake(doc: &Document, photo: Id, p: &NewPhoto) -> Result<Vec<Action>, PhotoError> {
     photo_entity(doc, photo)?;
     let ext = check_picture(p)?;
@@ -798,6 +818,9 @@ pub fn add(doc: &Document, photo: Id, p: &NewPhoto) -> Result<Vec<Action>, Photo
     if let Some(s) = p.station {
         station_entity(doc, s)?;
     }
+    if let Some(trip) = p.trip {
+        doc.entity(trip).filter(|e| e.kind() == Kind::Trip).ok_or(PhotoError::NotATrip)?;
+    }
     let label = p.label.trim();
     if p.station.is_none() && label.is_empty() {
         return Err(PhotoError::NoStation);
@@ -812,6 +835,9 @@ pub fn add(doc: &Document, photo: Id, p: &NewPhoto) -> Result<Vec<Action>, Photo
     match p.station {
         Some(s) => out.push(set(photo, Field::PhotoStation, Value::Ref(Some(s)))),
         None => out.push(set(photo, Field::PhotoStationLabel, Value::Text(label.into()))),
+    }
+    if p.trip.is_some() {
+        out.push(set(photo, Field::PhotoTrip, Value::Ref(p.trip)));
     }
     if !p.caption.trim().is_empty() {
         out.push(set(photo, Field::PhotoCaption, Value::Text(p.caption.trim().into())));
@@ -867,9 +893,8 @@ pub fn remove(doc: &Document, photos: &[Id]) -> Result<Vec<Action>, PhotoError> 
         .collect()
 }
 
-/// The declination at a station: of the first leg (by `ShotOrder`, then id) arriving at it, else of the first leaving
-/// it; the leg's own `ShotDeclination` when it has one, else its trip's. `None` when nothing says.
-pub fn declination_at(doc: &Document, station: Id) -> Option<f64> {
+/// The first leg (by `ShotOrder`, then id) arriving at a station, else the first leaving it. Splays are not legs.
+fn first_leg(doc: &Document, station: Id) -> Option<Id> {
     let legs: Vec<(f64, Id, bool)> = doc
         .ids_of(Kind::Shot)
         .into_iter()
@@ -889,7 +914,18 @@ pub fn declination_at(doc: &Document, station: Id) -> Option<f64> {
             .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
             .map(|l| l.1)
     };
-    let leg = doc.entity(first(true).or_else(|| first(false))?)?;
+    first(true).or_else(|| first(false))
+}
+
+/// The trip that reached a station: the trip of its [first leg](first_leg). What a photo added on the desktop is tied to.
+pub fn trip_at(doc: &Document, station: Id) -> Option<Id> {
+    doc.entity(first_leg(doc, station)?)?.reference(Field::ShotTrip)
+}
+
+/// The declination at a station: of its first leg (by `ShotOrder`, then id, arriving before leaving); the leg's own
+/// `ShotDeclination` when it has one, else its trip's. `None` when nothing says.
+pub fn declination_at(doc: &Document, station: Id) -> Option<f64> {
+    let leg = doc.entity(first_leg(doc, station)?)?;
     if let Some(d) = leg.number(Field::ShotDeclination) {
         return Some(d);
     }
@@ -923,9 +959,8 @@ pub struct PhotoInfo {
     pub shown_heading: Option<f64>,
     /// The declination added for the heading shown (`None`: none known; the heading is shown as measured).
     pub declination: Option<f64>,
-    /// The actor whose edit set the picture (who took or retook it): the app names the person behind it. Derived from
-    /// the `PhotoSha` stamp, never stored as a name.
-    pub taken_by_actor: Option<u64>,
+    /// The trip it was taken on, or `None`.
+    pub trip: Option<String>,
     /// Degrees above (+) or below (-) level.
     pub tilt: Option<f64>,
     /// When it was taken (display only).
@@ -1009,7 +1044,7 @@ impl<'a> Resolver<'a> {
             heading,
             shown_heading: display_heading(heading, declination),
             declination,
-            taken_by_actor: e.stamp(Field::PhotoSha).map(|s| s.actor.0),
+            trip: e.reference(Field::PhotoTrip).map(|t| t.to_string()),
             tilt: e.number(Field::PhotoTilt),
             taken_at: e.text(Field::PhotoTakenAt),
             sha: e.text(Field::PhotoSha),
@@ -1136,6 +1171,7 @@ fn photos_survive_the_file_and_their_pictures_are_checked_not_stored() {
             size: rec.size,
             station: *station,
             label: (*label).into(),
+            trip: None,
             caption: format!("photo {i}"),
             heading: Some(90.0),
             tilt: Some(-3.0),
@@ -1193,12 +1229,11 @@ git commit -m "cave-sqlite: station photos survive the v2 file; pictures checked
 
 ### Task 4: Photo doors in cave-wasm
 
-**Goal:** The browser can list photos (with who took each, named from the file's people) and add, retake, move, caption and remove them, each as one undoable edit in the scope it names.
+**Goal:** The browser can list photos and add (with the trip it was taken on), retake, move, caption and remove them, each as one undoable edit in the scope it names.
 
 **Files:**
 - Modify: `crates/cave-wasm/Cargo.toml` (`cave-photo = { path = "../cave-photo" }` under `[dependencies]`)
 - Modify: `crates/cave-wasm/src/lib.rs` (add `mod photos;` after `mod geo;`)
-- Modify: `crates/cave-wasm/src/filelog.rs` (`person_name`, after `image`)
 - Create: `crates/cave-wasm/src/photos.rs`
 - Modify: `docs/CODE-INDEX.md`
 - Test: `crates/cave-wasm/src/photos.rs` (`mod tests`)
@@ -1208,7 +1243,7 @@ git commit -m "cave-sqlite: station photos survive the v2 file; pictures checked
 - [ ] A label the cave lacks gives a waiting photo (`station: null`, `waiting: true`).
 - [ ] Caption, move and remove in `photos` work, and `undo("photos")` brings a removed photo back with its caption.
 - [ ] A bad type, a bad station id and an unknown photo each return `error: ...`.
-- [ ] `photo_list` gives each photo `taken_by`: the name of the person behind the actor who set its picture (this session's own name before the file is written), '' when unknown; no name is stored.
+- [ ] `photo_add` records `PhotoTrip`: the `trip` sent (the phone's session trip), else the trip of the first leg arriving at its station (desktop), else none.
 - [ ] `photo_retake` keeps the photo and gives back the new picture's path; `undo` in its scope restores the old path.
 
 **Verify:** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-wasm photos::` → `test result: ok. 5 passed`
@@ -1228,7 +1263,8 @@ use cave_photo::{NewPhoto, Resolver};
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
-/// What the app sends to add a photo: `station` is a station id or empty; `label` is the standing station's label.
+/// What the app sends to add a photo: `station` is a station id or empty; `label` is the standing station's label;
+/// `trip` the survey session's trip or empty.
 #[derive(Deserialize)]
 struct Wire {
     ext: String,
@@ -1238,6 +1274,9 @@ struct Wire {
     station: String,
     #[serde(default)]
     label: String,
+    /// The trip it was taken on (an id), or empty: then the trip that reached its station, if any.
+    #[serde(default)]
+    trip: String,
     #[serde(default)]
     caption: String,
     #[serde(default)]
@@ -1280,29 +1319,15 @@ fn ids(json: &str) -> Result<Vec<Id>, String> {
         .collect()
 }
 
-/// The cave's photos, JSON `[PhotoInfo + taken_by]` (see `cave_photo::PhotoInfo`): by station in survey order, then
-/// waiting ones. `taken_by` names the person behind the actor who set the picture (the file's people table), or ''.
+/// The cave's photos, JSON `[PhotoInfo]` (see `cave_photo::PhotoInfo`): by station in survey order, then waiting ones.
 #[wasm_bindgen]
 pub fn photo_list() -> String {
     DOC.with(|d| {
-        let slot = d.borrow();
-        let Some(doc) = slot.as_ref() else {
-            return "[]".into();
-        };
-        let own = doc.actor().0;
-        let list: Vec<serde_json::Value> = Resolver::new(doc)
-            .list()
-            .into_iter()
-            .map(|p| {
-                let who = p
-                    .taken_by_actor
-                    .map(|a| crate::filelog::person_name(a, own))
-                    .unwrap_or_default();
-                let mut v = serde_json::to_value(&p).unwrap_or_default();
-                v["taken_by"] = serde_json::Value::String(who);
-                v
-            })
-            .collect();
+        let list = d
+            .borrow()
+            .as_ref()
+            .map(|doc| Resolver::new(doc).list())
+            .unwrap_or_default();
         serde_json::to_string(&list).unwrap_or_else(|_| "[]".into())
     })
 }
@@ -1334,9 +1359,10 @@ pub fn photo_retake(photo: &str, json: &str, scope: &str) -> String {
     }
 }
 
-/// Adds a photo (JSON: `ext`, `sha`, `size`, `station`, `label`, `caption`, `heading`, `tilt`, `taken_at`) as one
-/// undoable edit in `scope` (the panel it was taken or added in). Its station is the one with id `station`; else the
-/// station named `label` (first in survey order); else it waits for `label`. Gives back `{"id", "path"}` (where the
+/// Adds a photo (JSON: `ext`, `sha`, `size`, `station`, `label`, `trip`, `caption`, `heading`, `tilt`, `taken_at`) as
+/// one undoable edit in `scope` (the panel it was taken or added in). Its station is the one with id `station`; else the
+/// station named `label` (first in survey order); else it waits for `label`. Its trip is `trip`, else the trip that
+/// reached its station. Gives back `{"id", "path"}` (where the
 /// picture goes in the package), or `error: ...`.
 #[wasm_bindgen]
 pub fn photo_add(json: &str, scope: &str) -> String {
@@ -1352,12 +1378,18 @@ pub fn photo_add(json: &str, scope: &str) -> String {
         } else {
             Some(parse_id(&w.station).ok_or("no such station")?)
         };
+        let trip = if w.trip.is_empty() {
+            station.and_then(|s| cave_photo::trip_at(doc, s))
+        } else {
+            Some(parse_id(&w.trip).ok_or("no such trip")?)
+        };
         let p = NewPhoto {
             ext: w.ext.clone(),
             sha: w.sha.clone(),
             size: w.size,
             station,
             label: if station.is_some() { String::new() } else { w.label.clone() },
+            trip,
             caption: w.caption.clone(),
             heading: w.heading,
             tilt: w.tilt,
@@ -1500,17 +1532,18 @@ mod tests {
     }
 
     #[test]
-    fn who_took_it_is_named_from_the_person_behind_the_edit_and_a_retake_keeps_the_photo() {
+    fn a_photo_keeps_its_trip_and_a_retake_keeps_the_photo() {
         open_pitfall();
-        crate::set_identity("u-1", "guest", "Sam", "Sam", "", "test device", "");
         let [(a, _), _] = two_stations();
+        let trip = DOC.with(|d| d.borrow().as_ref().unwrap().ids_of(cave_doc::Kind::Trip)[0]).to_string();
         let r: Value = serde_json::from_str(&photo_add(
-            &json!({"ext": "jpg", "sha": sha(), "size": 5, "station": a}).to_string(),
+            &json!({"ext": "jpg", "sha": sha(), "size": 5, "station": a, "trip": trip}).to_string(),
             "photos",
         ))
         .unwrap();
         let pid = r["id"].as_str().unwrap().to_string();
-        assert_eq!(list()[0]["taken_by"], "Sam", "this session's own photo, before the file is written");
+        assert_eq!(list()[0]["trip"], trip, "the session's trip");
+        assert!(photo_add(&json!({"ext": "jpg", "sha": sha(), "size": 5, "station": a, "trip": "nope"}).to_string(), "photos").starts_with("error"));
         let first = list()[0]["path"].clone();
         let back: Value = serde_json::from_str(&photo_retake(
             &pid,
@@ -1523,40 +1556,6 @@ mod tests {
         assert!(crate::undo("notebook"));
         assert_eq!(list()[0]["path"], first, "undoing the retake brings the old picture back");
     }
-}
-```
-
-- [ ] **Step 1b: Name the person behind an actor.** In `crates/cave-wasm/src/filelog.rs`, after `pub(crate) fn image(...)`, add (it reads the file's people the same way `image` writes them; nothing new is stored):
-
-```rust
-/// The name of the person behind `actor`: their name now in the file's people table (through the actor's user id),
-/// else the name the actor's session gave, else this session's person when `actor` is `own` (its edits are not in the
-/// file yet). Empty when nobody is known.
-pub(crate) fn person_name(actor: u64, own: u64) -> String {
-    LOG.with(|l| {
-        let l = l.borrow();
-        let users = block_on(l.store.users()).unwrap_or_default();
-        let named = |user_id: &str| {
-            users
-                .iter()
-                .find(|u| !user_id.is_empty() && u.user_id == user_id)
-                .map(|u| if u.name.is_empty() { u.guest_name.clone() } else { u.name.clone() })
-                .filter(|n| !n.is_empty())
-        };
-        if let Some(a) = block_on(l.store.actors()).unwrap_or_default().into_iter().find(|a| a.actor == actor) {
-            if let Some(n) = named(&a.user_id) {
-                return n;
-            }
-            if !a.name.is_empty() {
-                return a.name;
-            }
-        }
-        if actor == own {
-            let id = &l.identity;
-            return named(&id.user_id).unwrap_or_else(|| if id.name.is_empty() { id.guest_name.clone() } else { id.name.clone() });
-        }
-        String::new()
-    })
 }
 ```
 
@@ -1580,8 +1579,8 @@ Expected: clean; all cave-wasm tests pass; index rewritten.
 - [ ] **Step 6: Commit.**
 
 ```bash
-git add crates/cave-wasm/Cargo.toml crates/cave-wasm/src/lib.rs crates/cave-wasm/src/filelog.rs crates/cave-wasm/src/photos.rs Cargo.lock docs/CODE-INDEX.md
-git commit -m "cave-wasm: photo doors (list with who took it, add, retake, move, caption, remove)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git add crates/cave-wasm/Cargo.toml crates/cave-wasm/src/lib.rs crates/cave-wasm/src/photos.rs Cargo.lock docs/CODE-INDEX.md
+git commit -m "cave-wasm: photo doors (list, add with its trip, retake, move, caption, remove)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -1604,7 +1603,7 @@ git commit -m "cave-wasm: photo doors (list with who took it, add, retake, move,
 - [ ] `isPhotoPath` accepts `images/<26-char id>.jpg` and refuses a scan path, a bad id and `images/../x.jpg`.
 - [ ] `cameraAim`: upright facing north gives heading 0 and tilt 0; facing east (alpha 270, absolute) gives 90; flat face up gives tilt -90 and no heading; Safari's compass is used when present; no sensors gives both null.
 - [ ] `facingLine(212, 4.2, 5)` is `Facing 216° true (212° magnetic + 4.2°) · tilt +5°`; `facingLine(null, 4.2, -88)` is `No heading · tilt -88°`; `facingShort(216.2, 5)` is `facing 216° · tilt +5°`.
-- [ ] Group titles read `A4 · 3 photos` / `A6 · 1 photo`; `photoMeta` reads `facing 216° · tilt +5° · Dec 13 · Ana Ruiz` and drops what is unknown; `shortPhotoPath` gives `images/…D9.jpg`.
+- [ ] Group titles read `A4 · 3 photos` / `A6 · 1 photo`; `photoMeta` reads `facing 216° · tilt +5° · Dec 13` and drops what is unknown; `photoBy` (the `photo-by` slot) is '' until the trips plan fills it; `shortPhotoPath` gives `images/…D9.jpg`.
 - [ ] `isPhotoPath` also accepts a retaken picture `images/<id>-<8 hex>.<ext>`; `isFreshShot` is false for a library picture older than the press.
 - [ ] `npm run test:readonly` passes (every new engine method classified).
 
@@ -1618,7 +1617,7 @@ git commit -m "cave-wasm: photo doors (list with who took it, add, retake, move,
 // Station photos without a browser (lib/photo-files.ts): which files are photos, where a photo's picture is kept, the
 // words for heading and tilt, the camera's aim from the orientation sensors, counts and groups for the Map and the panel.
 // Run: npm run test:photos
-import { MAX_PHOTO_BYTES, cameraAim, facingLine, facingShort, groupPhotos, isFreshShot, isPhotoPath, photoCounts, photoDate, photoExt, photoFileName, photoMeta, photoProblem, sha256Hex, shortPhotoPath } from '../src/lib/photo-files.ts';
+import { MAX_PHOTO_BYTES, cameraAim, facingLine, facingShort, groupPhotos, isFreshShot, isPhotoPath, photoBy, photoCounts, photoDate, photoExt, photoFileName, photoMeta, photoProblem, sha256Hex, shortPhotoPath } from '../src/lib/photo-files.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => {
@@ -1648,9 +1647,10 @@ ok(facingShort(216.2, 5) === 'facing 216° · tilt +5°' && facingShort(null, nu
 ok(isPhotoPath(`images/${ID}-cdcdcdcd.heic`) && !isPhotoPath(`images/${ID}-xyz.heic`), 'a retaken picture keeps the photo id and adds 8 hex');
 ok(shortPhotoPath(`images/${ID}.jpg`) === 'images/…D9.jpg', 'a missing picture is named short');
 ok(photoDate('2026-12-13T15:00:00Z', 'en-US') === 'Dec 13, 2026' && photoDate('', 'en-US') === '', 'the date taken');
-const P = { shown_heading: 216.2, tilt: 5, taken_at: '2026-12-13T15:00:00Z', taken_by: 'Ana Ruiz' };
-ok(photoMeta(P, 'en-US') === 'facing 216° · tilt +5° · Dec 13 · Ana Ruiz', `the meta line (got ${photoMeta(P, 'en-US')})`);
-ok(photoMeta({ ...P, taken_at: '', taken_by: '' }, 'en-US') === 'facing 216° · tilt +5°', 'unknown date and person are left out');
+const P = { id: 'p1', trip: 't1', shown_heading: 216.2, tilt: 5, taken_at: '2026-12-13T15:00:00Z' };
+ok(photoMeta(P, 'en-US') === 'facing 216° · tilt +5° · Dec 13', `the meta line (got ${photoMeta(P, 'en-US')})`);
+ok(photoMeta({ ...P, taken_at: '' }, 'en-US') === 'facing 216° · tilt +5°', 'an unknown date is left out');
+ok(photoBy(P) === '', 'the photo-by slot is empty until the trips plan (Part E) fills it');
 const pressed = 1_000_000;
 ok(isFreshShot(pressed + 8000, pressed) && !isFreshShot(pressed - 3_600_000, pressed) && !isFreshShot(0, pressed), 'only a picture made after the press keeps the aim read at the press');
 
@@ -1755,9 +1755,15 @@ export function photoDate(iso: string, locale?: string, year = true): string {
   return new Date(t).toLocaleDateString(locale, year ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' });
 }
 
-/** The meta line under a caption: `facing 216° · tilt +5° · Dec 13 · Ana Ruiz`; what is unknown is left out. */
-export function photoMeta(p: { shown_heading: number | null; tilt: number | null; taken_at: string; taken_by: string }, locale?: string): string {
-  return [facingShort(p.shown_heading, p.tilt), photoDate(p.taken_at, locale, false), p.taken_by].filter(Boolean).join(' · ');
+/** What the `photo-by` slot shows for a photo: who took it. Empty in this plan: the trips plan (Part E) makes it the
+ *  trip team member tagged photographer (`PhotoBy`), from `p.trip`. Every place that names a photographer calls this. */
+export function photoBy(_p: { id: string; trip: string | null }): string {
+  return '';
+}
+
+/** The meta line under a caption: `facing 216° · tilt +5° · Dec 13`, then the `photo-by` slot when it has something. */
+export function photoMeta(p: { id: string; trip: string | null; shown_heading: number | null; tilt: number | null; taken_at: string }, locale?: string): string {
+  return [facingShort(p.shown_heading, p.tilt), photoDate(p.taken_at, locale, false), photoBy(p)].filter(Boolean).join(' · ');
 }
 
 /** A picture's path, short, for a missing-file placeholder: `images/…D9.jpg`. */
@@ -1865,17 +1871,15 @@ export interface PhotoInfo {
   shown_heading: number | null;
   /** The declination added for the heading shown, or null when none is known. */
   declination: number | null;
-  /** The actor who set the picture (derived from the edit, never stored). */
-  taken_by_actor: number | null;
-  /** Who took it: the person behind that actor in the cave file's people, or ''. */
-  taken_by: string;
+  /** The trip it was taken on, or null. */
+  trip: string | null;
   tilt: number | null;
   taken_at: string;
   sha: string;
   size: number;
 }
-/** What adding a photo needs (`station`: a station id, or '' to use `label`, the station stood at). */
-export interface NewPhoto { ext: string; sha: string; size: number; station: string; label: string; caption: string; heading: number | null; tilt: number | null; taken_at: string }
+/** What adding a photo needs (`station`: a station id, or '' to use `label`, the station stood at; `trip`: the session's trip, or '' for the trip that reached the station). */
+export interface NewPhoto { ext: string; sha: string; size: number; station: string; label: string; trip: string; caption: string; heading: number | null; tilt: number | null; taken_at: string }
 ```
 
   - After the `setScanNote: ...` line in `rawEngine` add:
@@ -1889,7 +1893,7 @@ export interface NewPhoto { ext: string; sha: string; size: number; station: str
     return r.startsWith('error') ? r : (JSON.parse(r) as { id: string; path: string });
   },
   /** Replaces a photo's picture (Retake), one undoable edit in `scope`: where the new picture goes, or `error: ...`. */
-  photoRetake: (id: string, p: Omit<NewPhoto, 'station' | 'label' | 'caption'>, scope: Scope): { path: string } | string => {
+  photoRetake: (id: string, p: Omit<NewPhoto, 'station' | 'label' | 'trip' | 'caption'>, scope: Scope): { path: string } | string => {
     const r = photo_retake(id, JSON.stringify(p), scope);
     return r.startsWith('error') ? r : (JSON.parse(r) as { path: string });
   },
@@ -2542,10 +2546,12 @@ async function keepPicture(path: string, file: Blob, sha: string): Promise<{ kep
   return { kept, message };
 }
 
-/** Where new photos go: a station id (the Photos panel's picked station), or the label of the station stood at (the phone). */
+/** Where new photos go: a station id (the Photos panel's picked station), or the label of the station stood at (the
+ *  phone), and the trip (the phone: the survey session's trip; '' for the trip that reached the station). */
 export interface PhotoTarget {
   station: string;
   label: string;
+  trip: string;
 }
 
 /**
@@ -2569,7 +2575,7 @@ export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, ai
       }
       const sha = await sha256Hex(f);
       const r = engine.photoAdd(
-        { ext: photoExt(f.name, f.type)!, sha, size: f.size, station: at.station, label: at.label, caption: '', heading: aim.heading, tilt: aim.tilt, taken_at: new Date(f.lastModified || Date.now()).toISOString() },
+        { ext: photoExt(f.name, f.type)!, sha, size: f.size, station: at.station, label: at.label, trip: at.trip, caption: '', heading: aim.heading, tilt: aim.tilt, taken_at: new Date(f.lastModified || Date.now()).toISOString() },
         scope,
       );
       if (typeof r === 'string') {
@@ -2805,7 +2811,7 @@ git commit -m "web: photo caption and station in the property registry; photos c
 
 ### Task 11: The Photos panel, the photo sheet and the full view
 
-**Goal:** Build the approved mockup's viewing and editing screens. A dockable Photos panel shows on the desktop with a station picked: its photos as a large picture, the caption and meta line, a thumbnail strip, Add photos…, its own Undo/Redo, and dropping pictures adds them to that station. Otherwise it shows every photo grouped by station ("A4 · 3 photos"), with a striped placeholder for a missing file. On the phone it is the third Notebook view. A full view swipes between a station's photos ("1 of 3", caption, station, heading/tilt, date, who took it) with Edit, Move to station and Remove. The "Photo at <station>" sheet (caption, station picker, heading line) is shared with the camera (Task 12). The panel has a Handbook page.
+**Goal:** Build the approved mockup's viewing and editing screens. A dockable Photos panel shows on the desktop with a station picked: its photos as a large picture, the caption and meta line, a thumbnail strip, Add photos…, its own Undo/Redo, and dropping pictures adds them to that station. Otherwise it shows every photo grouped by station ("A4 · 3 photos"), with a striped placeholder for a missing file. On the phone it is the third Notebook view. A full view swipes between a station's photos ("1 of 3", caption, station, heading/tilt, date, and the empty `photo-by` slot) with Edit, Move to station and Remove. The "Photo at <station>" sheet (caption, station picker, heading line) is shared with the camera (Task 12). The panel has a Handbook page.
 
 **Files:**
 - Create: `apps/web/src/components/PhotoSheet.svelte`
@@ -2823,8 +2829,8 @@ git commit -m "web: photo caption and station in the property registry; photos c
 **Acceptance Criteria:**
 - [ ] View > Photos opens the panel; on the phone, Notebook shows a third segment (Photos) that opens it.
 - [ ] Nothing picked, or on the phone: every photo grouped by station, with headers such as `A4 · 3 photos`; a missing picture is a striped tile reading `images/…7Q.jpg missing`.
-- [ ] Desktop with a station picked: the header reads `Photos  A4 · 3`. Below it: a large picture, its caption in bold, a meta line `facing 216° · tilt +5° · Dec 13 · Ana Ruiz`, a thumbnail strip (the shown one outlined), Add photos…, Undo and Redo, and `Drop pictures here to add them to A4.` Dropping pictures adds them to A4.
-- [ ] The full view swipes (and arrow keys) between the station's photos. It shows `1 of 3`, the caption, `A4 · facing 216° · tilt +5°`, and `Dec 13, 2026 · Ana Ruiz`. Its buttons are Edit (opens the sheet), Move to station (a station list) and Remove. Remove is undoable with the Photos panel's Undo, or Ctrl/Cmd+Z in the panel.
+- [ ] Desktop with a station picked: the header reads `Photos  A4 · 3`. Below it: a large picture, its caption in bold, a meta line `facing 216° · tilt +5° · Dec 13` (photoMeta: the `photo-by` slot is appended there once the trips plan fills it), a thumbnail strip (the shown one outlined), Add photos…, Undo and Redo, and `Drop pictures here to add them to A4.` Dropping pictures adds them to A4.
+- [ ] The full view swipes (and arrow keys) between the station's photos. It shows `1 of 3`, the caption, `A4 · facing 216° · tilt +5°`, and `Dec 13, 2026` (then the `photo-by` slot, empty in this plan). Its buttons are Edit (opens the sheet), Move to station (a station list) and Remove. Remove is undoable with the Photos panel's Undo, or Ctrl/Cmd+Z in the panel.
 - [ ] The sheet shows `Photo at A4`, the picture, an optional Caption, a Station picker that changes the station, and `Facing 216° true (212° magnetic + 4.2°) · tilt +5°` (or `No heading · tilt -88°` at a pitch).
 - [ ] `photos.selected` follows the large picture or the full view.
 - [ ] `npm run test:capabilities` and `npm run test:handbook` pass; `npx svelte-check` 0 errors.
@@ -2847,7 +2853,7 @@ git commit -m "web: photo caption and station in the property registry; photos c
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, type Scope } from '../lib/engine';
   import { photos } from '../lib/photos.svelte';
-  import { facingLine, shortPhotoPath } from '../lib/photo-files';
+  import { facingLine, photoBy, shortPhotoPath } from '../lib/photo-files';
 
   let { id, scope, onretake, onclose }: { id: string; scope: Scope; onretake?: () => void; onclose: () => void } = $props();
   const p = $derived(photos.list.find((x) => x.id === id) ?? null);
@@ -2909,6 +2915,8 @@ git commit -m "web: photo caption and station in the property registry; photos c
       </select>
     </label>
     <p class="meta">{facingLine(p.heading, p.declination, p.tilt)}</p>
+    <!-- the photo-by slot: empty until the trips plan (Part E) fills photoBy() -->
+    {#if photoBy(p)}<p class="meta by" data-slot="photo-by">{photoBy(p)}</p>{/if}
     {#if message}<p class="msg" role="status">{message}</p>{/if}
   </div>
 {/if}
@@ -2933,15 +2941,15 @@ git commit -m "web: photo caption and station in the property registry; photos c
 ```svelte
 <script lang="ts">
   // The full view of a station's photos: swipe (or the arrow keys) between them, "1 of 3", the picture, its caption, its
-  // station with heading and tilt, the date and who took it (the person behind the edit that set the picture, from the
-  // cave file's people; nothing when unknown). Edit opens the photo's sheet, Move to station picks another station, and
-  // Remove takes it out of the cave (Undo in the Photos panel brings it back).
+  // station with heading and tilt, and the date (then the photo-by slot, empty until the trips plan names the
+  // photographer). Edit opens the photo's sheet, Move to station picks another station, and Remove takes it out of the
+  // cave (Undo in the Photos panel brings it back).
   import { ChevronLeft } from '@lucide/svelte';
   import PhotoSheet from './PhotoSheet.svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
   import { photos } from '../lib/photos.svelte';
-  import { facingShort, photoDate, shortPhotoPath } from '../lib/photo-files';
+  import { facingShort, photoBy, photoDate, shortPhotoPath } from '../lib/photo-files';
 
   let { ids, start, onclose }: { ids: string[]; start: string; onclose: () => void } = $props();
   let at = $state(Math.max(0, ids.indexOf(start)));
@@ -3018,7 +3026,7 @@ git commit -m "web: photo caption and station in the property registry; photos c
     <div class="text">
       {#if p.caption}<b>{p.caption}</b><br />{/if}
       {p.station_label || 'No station'} · {facingShort(p.shown_heading, p.tilt)}<br />
-      <span class="dim">{[photoDate(p.taken_at), p.taken_by].filter(Boolean).join(' · ')}</span>
+      <span class="dim">{photoDate(p.taken_at)}{#if photoBy(p)}<span data-slot="photo-by"> · {photoBy(p)}</span>{/if}</span>
     </div>
     {#if moving}
       <select class="move" aria-label="Move to station" value={p.station ?? ''} onchange={(e) => move(e.currentTarget.value)}>
@@ -3058,7 +3066,7 @@ git commit -m "web: photo caption and station in the property registry; photos c
 ```svelte
 <script lang="ts">
   // The Photos panel. On the desktop with a station picked (on the Map, in Stations, or by its camera mark): that
-  // station's photos as a large picture, its caption and meta line (facing, tilt, date, who took it), a strip of
+  // station's photos as a large picture, its caption and meta line (facing, tilt, date, the photo-by slot), a strip of
   // thumbnails, Add photos… and the panel's own Undo and Redo; pictures dropped on the panel are added to that station.
   // With nothing picked, and always on the phone (Notebook > Photos): every photo grouped by station ("A4 · 3 photos"),
   // a missing picture as a striped tile naming its file. A photo opens in the full view (swipe between a station's
@@ -3106,7 +3114,7 @@ git commit -m "web: photo caption and station in the property registry; photos c
 
   async function add(files: FileList | File[] | null | undefined) {
     if (!files?.length) return;
-    message = (await addPhotos([...files], { station: at, label: '' }, 'photos')).message;
+    message = (await addPhotos([...files], { station: at, label: '', trip: '' }, 'photos') /* '': the trip that reached the station */).message;
   }
   function show(id: string) {
     sel = id;
@@ -3228,7 +3236,7 @@ git commit -m "web: photo caption and station in the property registry; photos c
 ```markdown
 # Photos
 
-The Photos panel shows the photos taken at stations: a squeeze, a formation, a lead, the view down a pitch. Each photo belongs to a station and keeps its caption, who took it, and the direction the camera pointed when the phone could measure it.
+The Photos panel shows the photos taken at stations: a squeeze, a formation, a lead, the view down a pitch. Each photo belongs to a station and a trip, and keeps its caption and the direction the camera pointed when the phone could measure it.
 
 ## When you reach for it
 
@@ -3301,7 +3309,7 @@ git commit -m "web: Photos panel, photo sheet and full view (desktop dock, phone
 
 ### Task 12: The Photo button on the phone
 
-**Goal:** The phone's Survey screen has a **Photo** button in its bottom action strip (beside Undo last shot and Next station), and the Sketch screen has one in its bar. The button opens the phone's own camera, with the library as the other choice. Heading and tilt are read as it opens. The photo is saved to the standing station, and then the "Photo at <station>" sheet shows, with Retake (same photo, new picture) and Done (back to surveying).
+**Goal:** The phone's Survey screen has a **Photo** button in its bottom action strip (beside Undo last shot and Next station), and the Sketch screen has one in its bar. The button opens the phone's own camera, with the library as the other choice. Heading and tilt are read as it opens. The photo is saved to the standing station on the session's trip (`cave.trip`), and then the "Photo at <station>" sheet shows, with Retake (same photo, new picture) and Done (back to surveying).
 
 **Files:**
 - Create: `apps/web/src/components/CameraButton.svelte`
@@ -3334,6 +3342,7 @@ git commit -m "web: Photos panel, photo sheet and full view (desktop dock, phone
   import PhotoSheet from './PhotoSheet.svelte';
   import type { Scope } from '../lib/engine';
   import { survey } from '../lib/survey.svelte';
+  import { cave } from '../lib/cave.svelte';
   import { addPhotos, retakePhoto } from '../lib/photos.svelte';
   import { cameraAim, isFreshShot, type OrientationSample } from '../lib/photo-files';
 
@@ -3389,7 +3398,7 @@ git commit -m "web: Photos panel, photo sheet and full view (desktop dock, phone
       message = await retakePhoto(retaking, file, scope, aim);
       return;
     }
-    const r = await addPhotos([file], { station: '', label: survey.standing }, scope, aim);
+    const r = await addPhotos([file], { station: '', label: survey.standing, trip: cave.trip }, scope, aim); // the survey session's trip
     message = r.message;
     if (r.ids[0]) sheet = r.ids[0]; // saved already: the sheet only adds a caption or changes the station
     else if (message) setTimeout(() => (message = ''), 6000);
@@ -3677,9 +3686,9 @@ git commit -m "web: Map camera marks with counts, the shown photo's direction, M
 
 **Acceptance Criteria:**
 - [ ] All standing checks pass (below).
-- [ ] Pitfall Cave, phone: the Survey action strip's Photo saves a photo at the standing station; the sheet "Photo at A4" shows caption, station picker and the heading line; Retake replaces the picture (still one photo); Done returns to surveying; Notebook > Photos shows "A4 · n photos"; the full view swipes, reads "1 of n", the date and your name, and Edit / Move to station / Remove work (Remove undone in Photos).
+- [ ] Pitfall Cave, phone: the Survey action strip's Photo saves a photo at the standing station; the sheet "Photo at A4" shows caption, station picker and the heading line; Retake replaces the picture (still one photo); Done returns to surveying; Notebook > Photos shows "A4 · n photos"; the full view swipes, reads "1 of n" and the date (no photographer shown), and Edit / Move to station / Remove work (Remove undone in Photos).
 - [ ] Pitfall Cave, desktop: Photos with A4 picked shows the large picture, caption and meta line, thumbnail strip, Add photos…, Undo/Redo and the drop hint; the Map mark at A4 shows the count; the shown photo draws its dashed direction; Map menu > Survey > Photos (beside Stations) hides only marks and line; Undo in Map does not touch photo edits and vice versa.
-- [ ] Who took it: a photo added by another person (merged copy) shows their name from the cave's people; with no known person nothing is shown.
+- [ ] Trip: a photo taken on the phone records the session's trip (`PhotoTrip`); one added on the desktop records the trip that reached its station; no photographer is shown anywhere, and the `photo-by` slot renders nothing.
 - [ ] A photo taken at a label with no station yet waits, then lands when the leg to that station is added.
 - [ ] Plumbline Pit (a pitch): a photo with the phone flat (camera straight down) shows `No heading · tilt -90°` and the Map draws no direction line for it; a photo held level shows `Facing … true (… magnetic + …°)` when the trip has a declination.
 - [ ] Desktop app with a cave folder: the picture is in `<cave>/images/`; a HEIC shows a "No preview" placeholder in the desktop webview rather than breaking.
@@ -3710,7 +3719,7 @@ Expected: every command succeeds.
   2. Open Pitfall Cave. A sample cannot keep photos: confirm the sample message first, then save it as your own copy.
   3. On Survey, standing at a station, press **Photo** in the action strip and pick a JPEG (the browser offers a file; a phone offers camera or library). Check that the sheet "Photo at <station>" opens with the picture, and type a caption.
   4. Change the Station in the sheet and back. Press **Retake** and pick another picture: it is still one photo with the same caption. Press **Done**.
-  5. Notebook > Photos: check the group "<station> · 1 photo". Open the photo: check "1 of 1", the caption, the heading line, and the date with your name. Use **Remove**, then Undo in the panel to bring it back.
+  5. Notebook > Photos: check the group "<station> · 1 photo". Open the photo: check "1 of 1", the caption, the heading line and the date (no photographer is shown yet). Use **Remove**, then Undo in the panel to bring it back.
   6. Add two more photos and swipe between them in the full view.
   7. Press Undo in the Survey bar: the last photo goes; Redo brings it back.
 
@@ -3739,7 +3748,7 @@ Expected: every command succeeds.
 | Spec Part A requirement | Task |
 | --- | --- |
 | `Kind::Photo`, stable id, settings as `set` ops, no file change | 1, 3 |
-| Fields PhotoPath, PhotoStation, PhotoStationLabel, PhotoCaption, PhotoHeading, PhotoTilt, PhotoTakenAt in the permanent list | 1 (plus PhotoSha, PhotoSize: Deviation 1) |
+| Fields PhotoPath, PhotoStation, PhotoStationLabel, PhotoCaption, PhotoHeading, PhotoTilt, PhotoTakenAt in the permanent list | 1 (plus PhotoSha, PhotoSize: Deviation 1; PhotoTrip: Deviation 13) |
 | Match by id only; waiting label by `label_key`, first in survey order, derived never written | 2 |
 | Moving sets PhotoStation and clears PhotoStationLabel | 2, 4, 10 |
 | Display heading = magnetic + trip declination; missing heading stays missing; pitch shows tilt, no invented bearing | 2, 5, 11, 14 |
@@ -3772,7 +3781,7 @@ Expected: every command succeeds.
 | 3. Sheet "Photo at <station>": picture, optional Caption, Station picker, `Facing 216° true (212° magnetic + 4.2°) · tilt +5°`, Retake (same photo), Done; saved before the sheet shows | 11 (`PhotoSheet`), 12, 9 (`addPhotos` ids, `retakePhoto`), 2 and 4 (`retake`), 5 (`facingLine`) |
 | 4. Notebook > Photos grouped "A4 · 3 photos"; missing file striped with its name | 11, 5 (`groupPhotos`, `shortPhotoPath`) |
 | 5. Full view: swipe, "1 of 3", caption, station, heading/tilt, date, who; Edit, Move to station, Remove (undoable) | 11 (`PhotoView`) |
-| 6. Who took it: derived from the op's author through the file's people, not stored; nothing when unknown | 2 (`taken_by_actor`), 4 (`person_name`, `taken_by`), Deviation 13 |
+| 6. Who took it: the trip team's photographer (Part E, trips plan); this plan stores `PhotoTrip` and leaves the empty `photo-by` slot (`photoBy()`) in the sheet, full view and panel meta line | 1 (`PhotoTrip`), 2 (`trip_at`), 4, 5 (`photoBy`), 11; Deviation 13 |
 | 7. Desktop Map: camera mark with count when more than one; click selects the station and shows Photos; selected photo's direction dashed, none without a heading | 13 |
 | 8. Desktop Photos panel: large picture, caption + meta line, thumbnail strip, Add photos…, own Undo/Redo, drop to add to the selected station | 11 |
 | 9. Map menu Survey group: Photos beside Stations, hides marks only | 13 |

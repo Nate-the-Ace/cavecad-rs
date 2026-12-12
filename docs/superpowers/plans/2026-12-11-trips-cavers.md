@@ -4,7 +4,7 @@
 
 **Goal:** A cave keeps a list of the cavers who worked on it; each trip has a team of those cavers (typed as chips, with suggestions from this cave and from the other caves on this device), a starting station and a station prefix, set up on the phone or the desktop; with a prefix the next-station suggestion counts `B1`, `B2`, ... so teams that sync into one cave never hand out the same names; a Cavers view lists everyone, with Merge for a misspelt name.
 
-**Architecture:** Two new kinds of authored object in `cave-doc` (`Caver`, `TripMember`) and two new trip fields (`TripPrefix`, `TripStartStation`); a new entity needs no file change. A new wasm32-safe core crate, `crates/cave-team`, holds every rule (name key, ids from names, the import split, add/remove/role, rename, note, Merge, the contributors list, prefix checks and clashes) as functions that return ordinary `Action`s, so team edits merge, sync and undo like any edit. `cave-notebook` gains the prefixed next-name rule (`suggest_next_prefixed`) and shows prefix, start and team on the page; `cave-session` (the phone's Survey) follows the prefix and start; `cave-formats` makes cavers on import and writes members' names on export. `cave-wasm/src/team.rs` holds the doors. In the web app: engine bindings with a `cavers` undo scope, a device-wide caver index in IndexedDB (`lib/caver-index.ts`, pure ranking tested in Node), a chip `TeamField`, one `TripSheet` for phone and desktop, the caver subject in the property registry, and a dockable Cavers panel that is also a view of the phone's Notebook tab.
+**Architecture:** Two new kinds of authored object in `cave-doc` (`Caver`, `TripMember`), a caver's merge record (`CaverMergedInto`), two new trip fields (`TripPrefix`, `TripStartStation`) and who took a photo (`PhotoBy`); a new entity needs no file change. A new wasm32-safe core crate, `crates/cave-team`, holds every rule (name key, ids from names, the import split, add/remove/role, rename, note, Merge kept as a record that `resolve` follows, look-alike names, the contributors list, prefix checks, clashes and the next free letter, the photographer a photo is credited to) as functions that return ordinary `Action`s, so team edits merge, sync and undo like any edit. `cave-notebook` gains the prefixed next-name rule (`suggest_next_prefixed`) and shows prefix, start and team on the page; `cave-session` (the phone's Survey) follows the prefix and start; `cave-formats` makes cavers on import and writes members' names on export. `cave-wasm/src/team.rs` holds the doors. In the web app: engine bindings with a `cavers` undo scope, a device-wide caver index in IndexedDB (`lib/caver-index.ts`, pure ranking tested in Node), a chip `TeamField`, one `TripSheet` for phone and desktop, the caver subject in the property registry, and a dockable Cavers panel that is also a view of the phone's Notebook tab.
 
 **Tech Stack:** Rust 2024 (cave-doc, cave-team, cave-notebook, cave-session, cave-formats, cave-wasm), wasm-bindgen, Svelte 5 runes, TypeScript checks under `node --experimental-strip-types`, IndexedDB.
 
@@ -14,12 +14,19 @@
 - Trips and teams can be set up on the phone or the desktop.
 - A station prefix per trip, so teams never hand out the same station names.
 - Several teams may sync into one cave.
+- Prefix: short text, up to 8 characters (B, LS), not ending in a digit; the sheet suggests the next free letter; a clash warns, never blocks.
+- A new trip's Team field starts empty: nothing is pre-filled.
+- Roles: five buttons (instruments, book, sketch, point, photographer) plus a typed role; "photo"/"photography" typed in mean photographer. Exports map the known roles and write typed ones where the format has free text.
+- Near-duplicate cavers are flagged "like Ana Ruiz?" with a one-tap Merge (desktop panel and phone view).
+- Every editor shows in the Cavers list, default device names ("Laptop", "Phone") included.
+- A merged caver is kept as a record (`CaverMergedInto`) so a place another phone gave it before the sync shows under the survivor, in any sync order.
+- Who took a station photo is the trip member tagged photographer (`PhotoBy`): one → them; several → the one picked last on this device for that trip; none → empty, and the after-shot sheet's By picker asks. Shown as "by Ana Ruiz"; bulk-editable in the registry; Merge re-points it.
 
 ---
 
 ## Prerequisites
 
-This is Part E of `docs/superpowers/specs/2026-12-11-photos-handoff-big-design.md` and comes after Part A (`docs/superpowers/plans/2026-12-11-station-photos.md`) and Part B (`docs/superpowers/plans/2026-12-11-cave-handoff.md`), as the spec's order of work says. Anchors below name what those plans add (`Kind::Photo`, `Field::PhotoSize`, `Scope` `'photos'`, `GROUPS` `'Photo'`, `NotebookView` `'photos'`, `photoStationProp`, `-p cave-photo`). Where Part A is not merged yet, the anchor in brackets applies instead (for example "after `Photo,` [else after `Setting,`]"). Nothing in this plan needs Part B's code to build; the by-hand check (Task 12) uses Part B's Sync to phone / Sync from phone.
+This is Part E of `docs/superpowers/specs/2026-12-11-photos-handoff-big-design.md` and comes after Part A (`docs/superpowers/plans/2026-12-11-station-photos.md`) and Part B (`docs/superpowers/plans/2026-12-11-cave-handoff.md`), as the spec's order of work says. Anchors below name what those plans add (`Kind::Photo`, `Field::PhotoSize`, `Scope` `'photos'`, `GROUPS` `'Photo'`, `NotebookView` `'photos'`, `photoStationProp`, `-p cave-photo`). Part A must be merged first: `PhotoBy` is a field of its `Kind::Photo`, `cave-team` credits photos, and Task 12 fills its `photo-by` slot (`photoBy()` in `lib/photo-files.ts`, rendered by `PhotoSheet.svelte`, `PhotoView.svelte` and `PhotosPanel.svelte`) and extends `addPhotos`, `CameraButton.svelte` and `PhotoInfo` (with its `PhotoTrip`-based `trip`). The bracketed fallback anchors ("[else after `Setting,`]") predate the photographer decision; since Part A is required, always use the first anchor. Nothing in this plan needs Part B's code to build; the by-hand check (Task 13) uses Part B's Sync to phone / Sync from phone.
 
 ## Deviations from spec
 
@@ -32,7 +39,12 @@ This is Part E of `docs/superpowers/specs/2026-12-11-photos-handoff-big-design.m
 7. **The Cavers view keeps its own picks** (not `cave.picks`: a caver is not on the map), and shows the picked cavers' properties with `CommonProps` inside the panel.
 8. **A Handbook page `cavers`** is required: `tests/handbook.check.ts` wants a page for every panel and `tests/capabilities.check.ts` wants the panel and page classified (`FREE_PANELS`, `FREE_HANDBOOK`). The Notebook page gains a short section on the trip sheet and prefix.
 9. **Removing a trip removes its members** (`cave_notebook::remove_trip`), so no member points at a deleted trip; the cavers stay.
-10. **Editors come from the people table plus the person editing now** (`filelog::editor_names`): the table is only written when the cave is saved, so a cave opened fresh would otherwise list nobody as "edited".
+10. **Editors come from the people table plus the person editing now** (`filelog::editor_names`): the table is only written when the cave is saved, so a cave opened fresh would otherwise list nobody as "edited". No name is filtered: a guest still called "Laptop" or "Phone" is listed (Nathan, 2026-12-11).
+11. **Merge keeps the merged caver as a record (Nathan, 2026-12-11), where the spec says it is removed.** Merge moves the places and sets `CaverMergedInto` on the merged caver; every listing follows it (`cave_team::resolve`), so a place another phone gave the misspelt name before the sync shows under the survivor, with no duplicate and in any sync order. Two cavers merged into each other on two devices resolve to the one with the smaller id.
+12. **Near-duplicates (Nathan, 2026-12-11):** `cave_team::looks_alike` flags one letter wrong, missing or extra on names of five letters or more, and an initial for the first name with the same surname. Of a pair, the caver with fewer trips shows "like <the other>? · Merge". With two picked, "Merge 2 cavers" keeps the one with more trips.
+13. **Roles in exports (Nathan, 2026-12-11; the mockup says "Compass and Walls"):** Survex and Therion only have fixed role words: instruments → `instruments`, book → `notes`, sketch → `pictures`, point → `station`; photographer and typed roles go only when the word is already the format's (`assistant`), otherwise they are left out. Compass's team line is free text: every role in brackets. **Walls has no team line at all** (the writer writes none today), so no role goes there; CSV keeps its survey-wide team line without roles. A survey `Trip` gains `roles` (name → role) for the writers.
+14. **The next free letter** (`cave_team::next_free_prefix`) skips other trips' prefixes and the letters of station names already in use (`A7` uses A), so the suggestion never continues someone else's series.
+15. **Who took a photo (Nathan, 2026-12-11):** `PhotoBy` is set at capture inside the same undo step as the photo (`engine.editGroup` around Part A's `photoAdd` in `addPhotos`). The "picked last on this device" memory is a per-trip browser setting (`lib/photo-credit.ts`), never cave data. A photo added on the desktop is not credited automatically (no session trip); the By picker and the registry credit it. `PhotoInfo` (Part A's `cave-photo`) gains `by` and `by_name`, so `cave-photo` depends on `cave-team`.
 
 ---
 
@@ -40,13 +52,13 @@ This is Part E of `docs/superpowers/specs/2026-12-11-photos-handoff-big-design.m
 
 | File | Job |
 | --- | --- |
-| Modify `crates/cave-doc/src/field.rs` | `Kind::Caver`, `Kind::TripMember`; fields `CaverName`, `CaverNote`, `MemberTrip`, `MemberCaver`, `MemberRole`, `TripPrefix`, `TripStartStation`. |
-| Modify `crates/cave-doc/src/check.rs` | The new references are checked (`MemberTrip`, `MemberCaver`, `TripStartStation`). |
-| Modify `crates/cave-doc/tests/field-names.lock` | Seven new permanent names. |
+| Modify `crates/cave-doc/src/field.rs` | `Kind::Caver`, `Kind::TripMember`; fields `CaverName`, `CaverNote`, `CaverMergedInto`, `MemberTrip`, `MemberCaver`, `MemberRole`, `TripPrefix`, `TripStartStation`, `PhotoBy`. |
+| Modify `crates/cave-doc/src/check.rs` | The new references are checked (`MemberTrip`, `MemberCaver`, `CaverMergedInto`, `TripStartStation`, `PhotoBy`). |
+| Modify `crates/cave-doc/tests/field-names.lock` | Nine new permanent names. |
 | Modify `crates/cave-doc/tests/convergence.rs` | Team ops converge in any order; a place of a removed caver is reported. |
 | Create `crates/cave-team/Cargo.toml` | The new core crate. |
 | Create `crates/cave-team/src/lib.rs` | All team rules and their unit tests. |
-| Create `crates/cave-team/tests/convergence.rs` | Two-device convergence: same caver, different members, Merge in any order. |
+| Create `crates/cave-team/tests/convergence.rs` | Two-device convergence: same caver, different members, Merge in any order, a place given to a merged-away caver, merges into each other, `PhotoBy`. |
 | Modify `CLAUDE.md` | `-p cave-team` on the wasm32 build line; one sentence on cavers in the cave-file section. |
 | Modify `crates/cave-notebook/Cargo.toml` | Depends on `cave-team`. |
 | Modify `crates/cave-notebook/src/live.rs` | `suggest_next_prefixed`. |
@@ -59,12 +71,14 @@ This is Part E of `docs/superpowers/specs/2026-12-11-photos-handoff-big-design.m
 | Modify `crates/cave-session/src/session.rs` | `sync_to_trip` reads prefix and start; refreshes the prefix on the same trip. |
 | Modify `crates/cave-session/tests/session.rs` | A prefixed trip from a tie-in. |
 | Modify `crates/cave-formats/Cargo.toml` | Depends on `cave-team`. |
-| Modify `crates/cave-formats/src/document.rs` | Import makes cavers and members; export writes `team_text`. |
+| Modify `crates/cave-formats/src/document.rs` | Import makes cavers and members; export writes `team_text`, or members with their roles. |
+| Modify `crates/cave-formats/src/model.rs` | `Trip.roles`; `team_role_word`, `team_with_roles`. |
+| Modify `crates/cave-formats/src/survex.rs`, `therion.rs`, `compass.rs` | Roles in the team lines where the format has a place. |
 | Modify `crates/cave-wasm/Cargo.toml` | Depends on `cave-team`. |
 | Create `crates/cave-wasm/src/team.rs` | Doors: team, cavers list, add/remove/role, rename, note, merge, prefix, start, clashes; tests. |
 | Modify `crates/cave-wasm/src/lib.rs` | `mod team;`. |
 | Modify `crates/cave-wasm/src/filelog.rs` | `editor_names()`. |
-| Modify `apps/web/src/lib/engine.ts` | `Scope` gains `cavers`; `TeamMember`, `CaverRow`; eleven methods. |
+| Modify `apps/web/src/lib/engine.ts` | `Scope` gains `cavers`; `TeamMember`, `CaverRow`; fifteen methods. |
 | Modify `apps/web/src/lib/readonly.ts` | The new methods classified as reads or writes. |
 | Modify `apps/web/src/lib/notebook.ts` | `NotebookPage` fields; `suggestNext` with a prefix. |
 | Modify `apps/web/tests/notebook.check.ts` | Prefix cases. |
@@ -73,19 +87,19 @@ This is Part E of `docs/superpowers/specs/2026-12-11-photos-handoff-big-design.m
 | Create `apps/web/tests/caverindex.check.ts` | Ranking and index-entry checks. |
 | Modify `apps/web/package.json` | `test:caverindex`, and in `test`. |
 | Modify `apps/web/src/lib/shelf.svelte.ts` | The index is written on every save and dropped when a cave is forgotten. |
-| Create `apps/web/src/components/TeamField.svelte` | The chip Team field with suggestions. |
+| Create `apps/web/src/components/TeamField.svelte` | The chip Team field with suggestions and each member's role (five buttons or typed). |
 | Create `apps/web/src/lib/trip-sheet.svelte.ts` | Which trip's sheet is open. |
-| Create `apps/web/src/components/TripSheet.svelte` | Name, date, team, start, prefix, clash warning. |
+| Create `apps/web/src/components/TripSheet.svelte` | Name, date, team (empty on a new trip), start, prefix with the next free letter, clash warning. |
 | Modify `apps/web/src/App.svelte` | Mounts `TripSheet`. |
 | Modify `apps/web/src/components/PhoneSurveyMore.svelte` | New trip / Edit trip under the Trip picker. |
 | Modify `apps/web/src/lib/caves.ts` | A started trip records its start station and opens the sheet. |
 | Modify `apps/web/src/lib/properties.ts` | `SubjectType` `caver`; `GROUPS` `Caver`. |
 | Modify `apps/web/src/lib/note-prop.ts` | A caver's Note is its note. |
-| Create `apps/web/src/lib/caver-props.ts` | `caver.name`. |
+| Create `apps/web/src/lib/caver-props.ts` | `caver.name`; `photo.by`. |
 | Modify `apps/web/src/lib/property-defs.ts` | `CaverSubject`, `PROPERTIES`, `loadSubjects({cavers})`. |
 | Modify `apps/web/src/components/CommonProps.svelte` | A caver's changes go to the `cavers` history. |
 | Modify `apps/web/tests/properties.check.ts` | Caver cases. |
-| Create `apps/web/src/panels/CaversPanel.svelte` | The Cavers view, Merge, own Undo. |
+| Create `apps/web/src/panels/CaversPanel.svelte` | The Cavers view (trips, roles, dates, every editor), "like …? · Merge", Merge 2 cavers, own Undo. |
 | Modify `apps/web/src/lib/workspace.svelte.ts` | `cavers` in `PANELS`. |
 | Modify `apps/web/src/lib/capabilities.ts` | `cavers` free. |
 | Modify `apps/web/src/lib/phone.svelte.ts` | `NotebookView` `cavers`; `PANEL_TO_TAB.cavers`. |
@@ -94,25 +108,34 @@ This is Part E of `docs/superpowers/specs/2026-12-11-photos-handoff-big-design.m
 | Modify `apps/web/src/handbook/pages/notebook.md` | Trip sheet and prefix. |
 | Modify `apps/web/src/handbook/index.json` | Page entry. |
 | Create `apps/web/src/handbook/shots/cavers.png`; Modify `apps/web/src/handbook/shots.json` | Screenshot (by `tools/handbook-shots.mjs`). |
+| Modify `crates/cave-photo/Cargo.toml`, `crates/cave-photo/src/lib.rs` | `PhotoInfo.by`, `by_name` (who took it). |
+| Modify `apps/web/src/lib/photo-files.ts` | `photoBy()` fills Part A's `photo-by` slot: "by Ana Ruiz". |
+| Create `apps/web/src/lib/photo-credit.ts` | The photographer picked last per trip on this device. |
+| Modify `apps/web/tests/photos.check.ts` | `photoBy` and the remembered photographer. |
+| Modify `apps/web/src/lib/photos.svelte.ts` | `PhotoTarget.by`; the credit in the photo's own undo step. |
+| Modify `apps/web/src/components/CameraButton.svelte` | Credits a new photo to the trip's photographer. |
+| Create `apps/web/src/components/PhotoByPicker.svelte` | The after-shot sheet's By picker. |
+| Modify `apps/web/src/components/PhotoSheet.svelte` | Shows the By picker. |
 | Modify `docs/CODE-INDEX.md` | Regenerated after each Rust task. |
 
 ---
 
 ### Task 1: Caver, TripMember and the trip fields in cave-doc
 
-**Goal:** The cave knows two new kinds of authored object, `Caver` and `TripMember`, and two new trip settings, `TripPrefix` and `TripStartStation`; their names are permanent, their references are checked, and team edits merge in any order.
+**Goal:** The cave knows two new kinds of authored object, `Caver` and `TripMember`, a caver's merge record (`CaverMergedInto`), two new trip settings, `TripPrefix` and `TripStartStation`, and who took a photo (`PhotoBy` on Part A's `Kind::Photo`); their names are permanent, their references are checked, and team edits merge in any order.
 
 **Files:**
 - Modify: `crates/cave-doc/src/field.rs` (enum `Kind` end; enum `Field` end; `Field::meta`)
 - Modify: `crates/cave-doc/src/check.rs` (`REFS` lines 38-47, `KINDS` lines 56-63)
-- Modify: `crates/cave-doc/tests/field-names.lock` (seven lines appended)
+- Modify: `crates/cave-doc/tests/field-names.lock` (nine lines appended)
 - Modify: `crates/cave-doc/tests/convergence.rs` (new generator and two tests)
 - Modify: `docs/CODE-INDEX.md` (regenerated)
 - Test: `crates/cave-doc/tests/convergence.rs`, `crates/cave-doc/tests/field_names.rs`
 
 **Acceptance Criteria:**
 - [ ] `Field::MemberCaver.kind() == Kind::TripMember` with value type `Ref`; `Field::TripPrefix.kind() == Kind::Trip` with type `Text`; `Field::TripStartStation` is a `Ref` of `Kind::Trip`.
-- [ ] `field-names.lock` ends with the seven new lines and `cargo test -p cave-doc --test field_names` passes.
+- [ ] `Field::CaverMergedInto` is a `Ref` of `Kind::Caver`; `Field::PhotoBy` is a `Ref` of `Kind::Photo`, checked to point at a caver.
+- [ ] `field-names.lock` ends with the nine new lines and `cargo test -p cave-doc --test field_names` passes.
 - [ ] `team_edits_in_any_order_give_the_same_document` passes for 40 seeds.
 - [ ] `a_trip_place_of_a_removed_caver_is_reported` passes (`validate` reports `DanglingReference` on `MemberCaver`).
 - [ ] `cargo fmt -p cave-doc --check` and `cargo clippy -p cave-doc --all-targets -- -D warnings` are clean.
@@ -125,7 +148,7 @@ This is Part E of `docs/superpowers/specs/2026-12-11-photos-handoff-big-design.m
 
 ```rust
 /// Three editors edit cavers and trip members on their own copies: make a caver (the same person typed two ways gives
-/// one id), put someone on a trip, take them off, set a role, remove a caver.
+/// one id), put someone on a trip, take them off, set a role, merge a caver into another, remove a caver.
 fn random_team_ops(seed: u64) -> Vec<Op> {
     let mut rng = Rng(seed);
     let names = ["Ana Ruiz", "ana ruiz", "Ben Ott", "C. Hale"];
@@ -148,7 +171,7 @@ fn random_team_ops(seed: u64) -> Vec<Op> {
             let c = caver(name);
             let t = trips[rng.below(trips.len())];
             let m = member(t, c);
-            let actions = match rng.below(5) {
+            let actions = match rng.below(6) {
                 0 => vec![
                     Action::Create {
                         id: c,
@@ -188,6 +211,11 @@ fn random_team_ops(seed: u64) -> Vec<Op> {
                         value: Value::Text(role.into()),
                     }]
                 }
+                4 => vec![Action::Set {
+                    id: c,
+                    field: Field::CaverMergedInto,
+                    value: Value::Ref(Some(caver(names[rng.below(names.len())]))),
+                }],
                 _ => vec![Action::Remove {
                     id: c,
                     kind: Kind::Caver,
@@ -220,6 +248,9 @@ fn team_edits_in_any_order_give_the_same_document() {
     assert_eq!(Field::MemberCaver.value_type(), cave_doc::ValueType::Ref);
     assert_eq!(Field::TripPrefix.kind(), Kind::Trip);
     assert_eq!(Field::TripStartStation.value_type(), cave_doc::ValueType::Ref);
+    assert_eq!(Field::CaverMergedInto.kind(), Kind::Caver);
+    assert_eq!(Field::PhotoBy.kind(), Kind::Photo);
+    assert_eq!(Field::PhotoBy.value_type(), cave_doc::ValueType::Ref);
 }
 
 #[test]
@@ -293,6 +324,10 @@ fn a_trip_place_of_a_removed_caver_is_reported() {
     CaverName,
     /// A note about the caver (optional).
     CaverNote,
+    /// The caver this one was merged into (Merge in the Cavers view). A merged caver is not removed: it stays as this
+    /// record, so a trip place another device gave it before the sync is shown under the caver it was merged into
+    /// (`cave_team::resolve`). None for a caver that was never merged.
+    CaverMergedInto,
     /// The trip the member was on.
     MemberTrip,
     /// The caver the member is.
@@ -304,17 +339,22 @@ fn a_trip_place_of_a_removed_caver_is_reported() {
     TripPrefix,
     /// The station the trip starts from (its tie-in), by id; none when not set. An empty page starts there.
     TripStartStation,
+    /// Who took the photo: the caver, set at capture from the photo's trip (its member tagged `photographer`,
+    /// `cave_team::capture_photographer`), on the after-shot sheet, or in the property registry. None when not known.
+    PhotoBy,
 ```
 
 In `Field::meta`, after the last arm (`PhotoHeading | PhotoTilt | PhotoSize => (K::Photo, V::Number),` [else `TextRotation => (K::Text, V::Number),`]) add:
 
 ```rust
             CaverName | CaverNote => (K::Caver, V::Text),
+            CaverMergedInto => (K::Caver, V::Ref),
             MemberTrip => (K::TripMember, V::Ref),
             MemberCaver => (K::TripMember, V::Ref),
             MemberRole => (K::TripMember, V::Text),
             TripPrefix => (K::Trip, V::Text),
             TripStartStation => (K::Trip, V::Ref),
+            PhotoBy => (K::Photo, V::Ref),
 ```
 
 - [ ] **Step 5: Check the new references.** In `crates/cave-doc/src/check.rs`, add to the end of `REFS` (before `];`):
@@ -322,12 +362,15 @@ In `Field::meta`, after the last arm (`PhotoHeading | PhotoTilt | PhotoSize => (
 ```rust
     (Field::MemberTrip, Kind::Trip),
     (Field::MemberCaver, Kind::Caver),
+    (Field::CaverMergedInto, Kind::Caver),
     (Field::TripStartStation, Kind::Station),
+    (Field::PhotoBy, Kind::Caver),
 ```
 
-and to the end of `KINDS` (after `Kind::Text,`):
+and to the end of `KINDS` (after `Kind::Text,`, and after `Kind::Photo,` if the station-photos plan put it there; otherwise add `Kind::Photo,` too):
 
 ```rust
+    Kind::Caver,
     Kind::TripMember,
 ```
 
@@ -336,11 +379,13 @@ and to the end of `KINDS` (after `Kind::Text,`):
 ```
 CaverName Caver Text
 CaverNote Caver Text
+CaverMergedInto Caver Ref
 MemberTrip TripMember Ref
 MemberCaver TripMember Ref
 MemberRole TripMember Text
 TripPrefix Trip Text
 TripStartStation Trip Ref
+PhotoBy Photo Ref
 ```
 
 - [ ] **Step 7: Run the crate's checks.** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-doc && cargo fmt -p cave-doc --check && cargo clippy -p cave-doc --all-targets -- -D warnings && python3 tools/make_code_index.py` → tests pass, fmt and clippy silent, index rewritten.
@@ -349,14 +394,14 @@ TripStartStation Trip Ref
 
 ```bash
 git add crates/cave-doc/src/field.rs crates/cave-doc/src/check.rs crates/cave-doc/tests/field-names.lock crates/cave-doc/tests/convergence.rs docs/CODE-INDEX.md
-git commit -m "cave-doc: Caver and TripMember kinds, trip prefix and start station" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "cave-doc: Caver and TripMember kinds, merge record, trip prefix and start station" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
 ---
 
 ### Task 2: cave-team crate rules with tests
 
-**Goal:** A wasm32-safe crate holds every team rule: the name key and the ids made from names, the split of a written team, adding, removing and roles (keeping written names), renaming, notes, Merge, the contributors list, the team text exports write, and the station prefix and start; two devices converge.
+**Goal:** A wasm32-safe crate holds every team rule: the name key and the ids made from names, the split of a written team, adding, removing and roles (keeping written names), renaming, notes, Merge (a merged caver kept as a `CaverMergedInto` record that `resolve` follows), look-alike names, the contributors list (every editor), the team text exports write, and the station prefix (with the next free letter) and start; two devices converge.
 
 **Files:**
 - Create: `crates/cave-team/Cargo.toml`
@@ -370,7 +415,12 @@ git commit -m "cave-doc: Caver and TripMember kinds, trip prefix and start stati
 - [ ] `name_key(" Ana  Ruiz ") == "anaruiz"` and `caver_id("Ana Ruiz") == caver_id("ana ruiz")`.
 - [ ] `split_team("Ana Ruiz and Ben Ott; carl")` gives three names; `"Andy Sandal"` stays one.
 - [ ] Same caver and member typed on two devices converge to one of each; different members on two devices are both kept; Merge gives the same cave in either order.
-- [ ] Merge moves every trip, keeps a role and a note, and removes the merged caver; merging a caver into itself is refused.
+- [ ] Merge moves every trip, keeps a role and a note, and marks the merged caver (`resolve(typo) == ana`; it leaves the Cavers list); merging a caver into itself is refused; typing the merged name again lands on the survivor.
+- [ ] A place given to a merged-away caver on another device before the sync shows under the survivor, in either sync order, with its role and no duplicate; two cavers merged into each other on two devices resolve to one.
+- [ ] `looks_alike` flags one slip ("Ana Ruis", "Anna Ruiz") and an initial ("A. Ruiz"), not short names or different people; the look-alike with fewer trips gets `like`.
+- [ ] Every editor is listed, "Laptop" included; `next_free_prefix` skips letters other trips or station names use.
+- [ ] Five roles (`photographer` the fifth); "photo"/"photography" typed in are kept as `photographer`.
+- [ ] `capture_photographer`: one photographer → them; several → the one remembered when still one; none (or several and none remembered) → `None`. Merge credits the merged caver's photos to the survivor; `PhotoBy` converges in either sync order and a credit to a merged-away caver resolves to the survivor.
 - [ ] `cargo build --target wasm32-unknown-unknown -p cave-team` succeeds; fmt and clippy clean.
 
 **Verify:** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-team` → all unit and convergence tests pass
@@ -400,11 +450,12 @@ serde = { version = "1", features = ["derive"] }
 ```rust
 //! Teams merge like every other edit: the same person typed on two devices is one caver with one place on the trip,
 //! different people added on different devices are all kept, and Merge gives the same cave whatever order the edits
-//! arrive in.
+//! arrive in, including a place given on another device to a caver merged away meanwhile, and two cavers merged into
+//! each other.
 
 use cave_doc::{Action, ActorId, Document, Field, Kind, Value};
 use cave_id::Id;
-use cave_team::{add_member, caver_id, contributors, merge, set_role, team};
+use cave_team::{add_member, caver_id, contributors, merge, photo_by, resolve, set_photo_by, set_role, team};
 
 /// A cave with two dated trips, its outbox empty (so each device's outbox is only its own edits).
 fn cave() -> (Document, Vec<Id>) {
@@ -503,8 +554,9 @@ fn merge_and_an_add_elsewhere_give_one_cave_in_either_order() {
         ba.apply(op).unwrap();
     }
     assert_eq!(ab, ba);
-    assert!(ab.entity(typo).is_none(), "the misspelt caver is gone");
+    assert_eq!(resolve(&ab, typo), ana, "the misspelt caver stands for Ana");
     let rows = contributors(&ab, &[]);
+    assert!(!rows.iter().any(|r| r.id == Some(typo)), "and is not listed");
     assert_eq!(rows.iter().find(|r| r.id == Some(ana)).unwrap().trips, 2);
     assert_eq!(team(&ab, trips[0])[0].role, "book", "the role moved with the place");
     assert!(team(&ab, trips[1]).iter().any(|m| m.name == "Ben Ott"));
@@ -523,7 +575,106 @@ fn the_same_merge_on_two_devices_makes_one_place_per_trip() {
     exchange(&mut a, &mut b);
     assert_eq!(a, b);
     assert_eq!(a.ids_of(Kind::TripMember).len(), 2);
-    assert_eq!(a.ids_of(Kind::Caver), vec![ana]);
+    let listed: Vec<Option<Id>> = contributors(&a, &[]).into_iter().map(|r| r.id).collect();
+    assert_eq!(listed, vec![Some(ana)]);
+}
+
+#[test]
+fn a_place_given_to_a_merged_away_caver_before_the_sync_shows_under_the_survivor() {
+    let (mut base, trips) = cave();
+    run(&mut base, |d| add_member(d, trips[0], "Ana Ruis"));
+    run(&mut base, |d| add_member(d, trips[1], "Ana Ruiz"));
+    base.take_outbox();
+    let (typo, ana) = (caver_id("Ana Ruis").unwrap(), caver_id("Ana Ruiz").unwrap());
+    let (mut a, mut b) = (device(&base, 2), device(&base, 3));
+    run(&mut a, |d| merge(d, typo, ana));
+    // the other phone has not seen the merge: it puts the misspelt name on trip 2 too, as the book
+    run(&mut b, |d| add_member(d, trips[1], "Ana Ruis"));
+    run(&mut b, |d| set_role(d, trips[1], typo, "book"));
+    let (sa, sb) = (a.take_outbox(), b.take_outbox());
+    let mut ab = base.clone();
+    for op in sa.iter().chain(&sb) {
+        ab.apply(op).unwrap();
+    }
+    let mut ba = base.clone();
+    for op in sb.iter().chain(&sa) {
+        ba.apply(op).unwrap();
+    }
+    assert_eq!(ab, ba, "the same cave in either sync order");
+    let place = team(&ab, trips[1]);
+    assert_eq!(place.len(), 1, "one place for Ana on trip 2, not two");
+    assert_eq!(
+        (place[0].caver, place[0].name.as_str(), place[0].role.as_str()),
+        (ana, "Ana Ruiz", "book")
+    );
+    let rows = contributors(&ab, &[]);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].trips, 2);
+    assert!(cave_doc::validate(&ab).is_empty(), "nothing points nowhere");
+}
+
+#[test]
+fn who_took_a_photo_converges_and_follows_a_merge_made_meanwhile() {
+    let (mut base, trips) = cave();
+    run(&mut base, |d| add_member(d, trips[0], "Ana Ruis"));
+    run(&mut base, |d| add_member(d, trips[0], "Ana Ruiz"));
+    run(&mut base, |d| add_member(d, trips[0], "Ben Ott"));
+    let (p1, p2) = (Id::from_name("test-photo-1"), Id::from_name("test-photo-2"));
+    base.edit(vec![
+        Action::Create {
+            id: p1,
+            kind: Kind::Photo,
+        },
+        Action::Create {
+            id: p2,
+            kind: Kind::Photo,
+        },
+    ])
+    .unwrap();
+    base.take_outbox();
+    let (typo, ana, ben) = (
+        caver_id("Ana Ruis").unwrap(),
+        caver_id("Ana Ruiz").unwrap(),
+        caver_id("Ben Ott").unwrap(),
+    );
+    let (mut a, mut b) = (device(&base, 2), device(&base, 3));
+    // the desktop merges the typo and credits photo 1 to Ben; the phone, offline, credits both photos to the typo
+    run(&mut a, |d| merge(d, typo, ana));
+    run(&mut a, |d| set_photo_by(d, &[p1], Some(ben)));
+    run(&mut b, |d| set_photo_by(d, &[p1, p2], Some(typo)));
+    let (sa, sb) = (a.take_outbox(), b.take_outbox());
+    let mut ab = base.clone();
+    for op in sa.iter().chain(&sb) {
+        ab.apply(op).unwrap();
+    }
+    let mut ba = base.clone();
+    for op in sb.iter().chain(&sa) {
+        ba.apply(op).unwrap();
+    }
+    assert_eq!(ab, ba, "the same credits in either sync order");
+    assert_eq!(photo_by(&ab, p2), Some(ana), "a credit to the merged-away name shows the survivor");
+    assert!(
+        photo_by(&ab, p1) == Some(ben) || photo_by(&ab, p1) == Some(ana),
+        "photo 1 has one credit, the later edit's"
+    );
+}
+
+#[test]
+fn two_cavers_merged_into_each_other_on_two_devices_agree_on_one() {
+    let (mut base, trips) = cave();
+    run(&mut base, |d| add_member(d, trips[0], "Ana Ruis"));
+    run(&mut base, |d| add_member(d, trips[1], "Ana Ruiz"));
+    base.take_outbox();
+    let (typo, ana) = (caver_id("Ana Ruis").unwrap(), caver_id("Ana Ruiz").unwrap());
+    let (mut a, mut b) = (device(&base, 2), device(&base, 3));
+    run(&mut a, |d| merge(d, typo, ana));
+    run(&mut b, |d| merge(d, ana, typo));
+    exchange(&mut a, &mut b);
+    assert_eq!(a, b);
+    assert_eq!(resolve(&a, typo), resolve(&a, ana));
+    let rows = contributors(&a, &[]);
+    assert_eq!(rows.len(), 1, "one of the two stands for both");
+    assert_eq!(rows[0].trips, 2);
 }
 ```
 
@@ -672,11 +823,114 @@ mod tests {
         run(&mut d, |d| set_note(d, typo, "rigs the drop"));
         assert_eq!(merge(&d, ana, ana), Err(TeamError::SameCaver));
         run(&mut d, |d| merge(d, typo, ana));
-        assert!(d.entity(typo).is_none());
+        assert_eq!(resolve(&d, typo), ana, "the misspelt caver is kept as a record that it is Ana now");
+        assert!(!contributors(&d, &[]).iter().any(|c| c.id == Some(typo)));
         assert_eq!(team(&d, t)[0].caver, ana);
         assert_eq!(team(&d, t)[0].role, "book");
         assert_eq!(team(&d, t2).len(), 1, "Ana was on trip 2 already: one place, not two");
         assert_eq!(d.entity(ana).unwrap().text(Field::CaverNote), "rigs the drop");
+        // typing the misspelt name again lands on Ana, with no new caver
+        run(&mut d, |d| add_member(d, t2, "Ana Ruis"));
+        assert_eq!(team(&d, t2).len(), 1);
+        assert_eq!(merge(&d, typo, ana), Err(TeamError::SameCaver), "already one");
+    }
+
+    #[test]
+    fn near_duplicate_names_are_one_slip_or_an_initial_apart() {
+        assert!(looks_alike("Ana Ruiz", "Ana Ruis"));
+        assert!(looks_alike("Ana Ruiz", "Anna Ruiz"));
+        assert!(looks_alike("A. Ruiz", "Ana Ruiz"));
+        assert!(looks_alike("N. SCHONEGG", "Nathan Schonegg"));
+        assert!(!looks_alike("Ana Ruiz", "ana  ruiz"), "the same key is the same caver, not a look-alike");
+        assert!(!looks_alike("Al Li", "Al Lu"), "short names are not paired");
+        assert!(!looks_alike("Ana Ruiz", "Ben Ruiz"));
+        assert!(!looks_alike("Ana Ruiz", "Ana Ortiz"));
+        assert!(!looks_alike("B. Ruiz", "Ana Ruiz"));
+    }
+
+    #[test]
+    fn a_look_alike_with_fewer_trips_is_asked_like_the_other() {
+        let (mut d, t) = cave();
+        let t2 = Id::from_name("test-trip-2");
+        create(&mut d, t2, Kind::Trip);
+        run(&mut d, |d| add_member(d, t, "Ana Ruiz"));
+        run(&mut d, |d| add_member(d, t2, "Ana Ruiz"));
+        run(&mut d, |d| add_member(d, t2, "Anna Ruiz"));
+        run(&mut d, |d| add_member(d, t, "Ben Ott"));
+        let rows = contributors(&d, &[]);
+        let anna = rows.iter().find(|r| r.name == "Anna Ruiz").unwrap();
+        assert_eq!((anna.like, anna.like_name.as_str()), (caver_id("Ana Ruiz"), "Ana Ruiz"));
+        assert!(rows.iter().filter(|r| r.name != "Anna Ruiz").all(|r| r.like.is_none()));
+    }
+
+    #[test]
+    fn roles_keep_one_spelling_and_photo_means_photographer() {
+        assert_eq!(canonical_role(" Book "), "book");
+        assert_eq!(canonical_role("Photographer"), "photographer");
+        assert_eq!(canonical_role("photo"), "photographer");
+        assert_eq!(canonical_role("Photography"), "photographer");
+        assert_eq!(canonical_role(" rigging "), "rigging");
+        assert_eq!(canonical_role(""), "");
+        let (mut d, t) = cave();
+        run(&mut d, |d| add_member(d, t, "Ana Ruiz"));
+        let ana = caver_id("Ana Ruiz").unwrap();
+        run(&mut d, |d| set_role(d, t, ana, "Photo"));
+        assert_eq!(team(&d, t)[0].role, "photographer");
+    }
+
+    #[test]
+    fn a_photo_is_credited_to_the_trips_photographer() {
+        let (mut d, t) = cave();
+        for n in ["Ana Ruiz", "Ben Ott", "Cy Dee"] {
+            run(&mut d, |d| add_member(d, t, n));
+        }
+        let (ana, ben, cy) = (
+            caver_id("Ana Ruiz").unwrap(),
+            caver_id("Ben Ott").unwrap(),
+            caver_id("Cy Dee").unwrap(),
+        );
+        assert_eq!(capture_photographer(&d, t, None), None, "no photographer: not known, the sheet asks");
+        run(&mut d, |d| set_role(d, t, ana, "photographer"));
+        assert_eq!(capture_photographer(&d, t, Some(ben)), Some(ana), "one photographer: them");
+        run(&mut d, |d| set_role(d, t, ben, "photographer"));
+        assert_eq!(capture_photographer(&d, t, Some(ben)), Some(ben), "several: the one picked last here");
+        assert_eq!(capture_photographer(&d, t, None), None, "several, none picked yet: the sheet asks");
+        assert_eq!(capture_photographer(&d, t, Some(cy)), None, "the one picked last is no photographer now");
+        let photo = Id::from_name("test-photo");
+        create(&mut d, photo, Kind::Photo);
+        run(&mut d, |d| set_photo_by(d, &[photo], Some(ana)));
+        assert_eq!(photo_by(&d, photo), Some(ana));
+        assert!(set_photo_by(&d, &[photo], Some(ana)).unwrap().is_empty(), "nothing to write");
+        assert_eq!(set_photo_by(&d, &[t], Some(ana)), Err(TeamError::NoSuchPhoto));
+    }
+
+    #[test]
+    fn merge_credits_the_merged_cavers_photos_to_the_survivor() {
+        let (mut d, t) = cave();
+        run(&mut d, |d| add_member(d, t, "Ana Ruis"));
+        run(&mut d, |d| add_member(d, t, "Ana Ruiz"));
+        let (typo, ana) = (caver_id("Ana Ruis").unwrap(), caver_id("Ana Ruiz").unwrap());
+        let photo = Id::from_name("test-photo");
+        create(&mut d, photo, Kind::Photo);
+        run(&mut d, |d| set_photo_by(d, &[photo], Some(typo)));
+        run(&mut d, |d| merge(d, typo, ana));
+        assert_eq!(d.entity(photo).unwrap().reference(Field::PhotoBy), Some(ana));
+        assert_eq!(photo_by(&d, photo), Some(ana));
+    }
+
+    #[test]
+    fn the_next_free_prefix_skips_letters_in_use() {
+        let (mut d, t) = cave();
+        for (i, label) in ["A1", "A2", "LS3", "Entrance"].iter().enumerate() {
+            let s = Id::from_name(&format!("test-station-{i}"));
+            create(&mut d, s, Kind::Station);
+            set(&mut d, s, Field::StationLabel, Value::Text((*label).into()));
+        }
+        let t2 = Id::from_name("test-trip-2");
+        create(&mut d, t2, Kind::Trip);
+        run(&mut d, |d| set_prefix(d, t2, "b"));
+        assert_eq!(next_free_prefix(&d, t), "C");
+        assert_eq!(next_free_prefix(&d, t2), "B", "a trip's own prefix is free for it");
     }
 
     #[test]
@@ -689,13 +943,18 @@ mod tests {
         run(&mut d, |d| add_member(d, t, "Ana Ruiz"));
         run(&mut d, |d| add_member(d, t2, "Ana Ruiz"));
         run(&mut d, |d| add_member(d, t2, "Ben Ott"));
-        let rows = contributors(&d, &["ana ruiz".to_string(), "Nathan".to_string(), " ".to_string()]);
+        let ana = caver_id("Ana Ruiz").unwrap();
+        run(&mut d, |d| set_role(d, t, ana, "book"));
+        run(&mut d, |d| set_role(d, t2, ana, "photo"));
+        let editors = ["ana ruiz", "Nathan", "Laptop", " "].map(String::from);
+        let rows = contributors(&d, &editors);
         let shown: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
-        assert_eq!(shown, ["Ana Ruiz", "Ben Ott", "Nathan"]);
+        assert_eq!(shown, ["Ana Ruiz", "Ben Ott", "Laptop", "Nathan"], "every editor shows, a device name too");
         assert_eq!(
             (rows[0].trips, rows[0].first.as_str(), rows[0].last.as_str(), rows[0].edited),
             (2, "2026-03-01", "2026-10-12", true)
         );
+        assert_eq!(rows[0].roles, ["book", "photo"]);
         assert_eq!((rows[1].trips, rows[1].edited), (1, false));
         assert_eq!((rows[2].id, rows[2].trips, rows[2].edited), (None, 0, true));
     }
@@ -750,19 +1009,46 @@ mod tests {
 //!   ([`team`]) and its first team edit makes them, so no name is lost; team edits rewrite `TripTeam` so an older
 //!   CaveCAD still reads the team; exports write [`team_text`].
 //! - **Merge** ([`merge`]) moves every place of one caver onto another (new member entities, the old ones removed) and
-//!   removes the merged caver.
+//!   records `CaverMergedInto` on the merged caver instead of removing it. [`resolve`] follows that record, so a place
+//!   another device gave the merged caver before the sync is shown under the caver it was merged into; it is a field
+//!   like any other, so the result is the same in any sync order (two cavers merged into each other on two devices
+//!   resolve to the one with the smaller id).
+//! - **Near-duplicates** ([`looks_alike`]): the Cavers list asks "like Ana Ruiz?" beside a caver whose name is one slip
+//!   or an initial away from another's, with a one-tap Merge.
+//! - **Roles** are free text; the trip sheet's five ([`ROLES`]) are kept in one spelling ([`canonical_role`]). Who took
+//!   a station photo (`PhotoBy`) is the trip member tagged `photographer` ([`capture_photographer`]); Merge credits a
+//!   merged caver's photos to the survivor and [`photo_by`] resolves a credit given meanwhile on another device.
 //! - A trip's **station prefix** (`TripPrefix`, [`check_prefix`]) keeps teams from handing out the same station names;
 //!   [`prefix_clashes`] names the other trips that already use it. `TripStartStation` is where the trip starts.
 
 use cave_doc::{Action, Document, Entity, Field, Kind, Value};
 use cave_id::Id;
 use serde::Serialize;
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The longest name, note or role kept, in characters.
 pub const MAX_TEXT: usize = 200;
 /// The longest station prefix, in characters.
 pub const MAX_PREFIX: usize = 8;
+/// The role of the person who takes the trip's photos: a photo taken on the trip is credited to them (`PhotoBy`).
+pub const PHOTOGRAPHER: &str = "photographer";
+/// The five roles the trip sheet offers as buttons. Any other role is typed text (`MemberRole` is free text).
+pub const ROLES: [&str; 5] = ["instruments", "book", "sketch", "point", PHOTOGRAPHER];
+
+/// A role as it is kept: one of [`ROLES`] whatever its case, "photo" and "photography" (and "photos") read as
+/// `photographer`, anything else as typed (trimmed, at most [`MAX_TEXT`] characters).
+pub fn canonical_role(role: &str) -> String {
+    let r = clean(role);
+    let low = r.to_lowercase();
+    if let Some(known) = ROLES.iter().find(|k| **k == low) {
+        return (*known).to_string();
+    }
+    match low.as_str() {
+        "photo" | "photos" | "photography" => PHOTOGRAPHER.to_string(),
+        _ => r,
+    }
+}
 
 /// Why a team edit was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -777,6 +1063,8 @@ pub enum TeamError {
     EmptyName,
     /// A caver cannot be merged into itself.
     SameCaver,
+    /// The photo is not in the cave.
+    NoSuchPhoto,
     /// The station prefix cannot be used; the words say why.
     BadPrefix(&'static str),
 }
@@ -789,6 +1077,7 @@ impl std::fmt::Display for TeamError {
             TeamError::NoSuchStation => write!(f, "there is no such station"),
             TeamError::EmptyName => write!(f, "a caver needs a name"),
             TeamError::SameCaver => write!(f, "a caver cannot be merged into itself"),
+            TeamError::NoSuchPhoto => write!(f, "there is no such photo"),
             TeamError::BadPrefix(why) => write!(f, "{why}"),
         }
     }
@@ -827,8 +1116,15 @@ pub struct Contributor {
     pub first: String,
     /// The date of their last dated trip, or empty.
     pub last: String,
+    /// The roles they had on their trips, each once, in order.
+    pub roles: Vec<String>,
     /// They edited the cave in CaveCAD.
     pub edited: bool,
+    /// Another caver whose name looks like a slip of this one's ([`looks_alike`]): the one to offer "like …? · Merge"
+    /// into. Set on the one of the pair with fewer trips.
+    pub like: Option<Id>,
+    /// That caver's name, or empty.
+    pub like_name: String,
 }
 
 /// A name as names are matched: lower case, every space removed (`" Ana  Ruiz"` and `"ana ruiz"` are one person).
@@ -898,13 +1194,84 @@ fn caver_of(doc: &Document, caver: Id) -> Result<&Entity, TeamError> {
         .ok_or(TeamError::NoSuchCaver)
 }
 
+/// The caver `caver` stands for now: itself, or the caver it was merged into (`CaverMergedInto`, followed through
+/// further merges). Two cavers merged into each other on two devices before a sync make a loop; the one with the
+/// smallest id in the loop stands for them all, on every device, whatever order the merges arrived in.
+pub fn resolve(doc: &Document, caver: Id) -> Id {
+    let mut seen = vec![caver];
+    let mut at = caver;
+    loop {
+        let next = caver_of(doc, at)
+            .ok()
+            .and_then(|e| e.reference(Field::CaverMergedInto))
+            .filter(|n| caver_of(doc, *n).is_ok());
+        let Some(next) = next else { return at };
+        if let Some(i) = seen.iter().position(|s| *s == next) {
+            return seen[i..].iter().copied().min().unwrap_or(next);
+        }
+        seen.push(next);
+        at = next;
+    }
+}
+
+/// Whether two names are probably one person typed two ways, to ask "like Ana Ruiz?" with a one-tap Merge. Field books
+/// show two slips over and over, and only those are flagged: one letter wrong, missing or extra ("Ana Ruis",
+/// "Anna Ruiz"), on names of five letters or more so short names (Al Li, Al Lu) are not paired; and an initial in place
+/// of the first name with the same surname ("A. Ruiz", "N. Schonegg"). Anything further apart is more often two
+/// people. Names with the same key are not "alike": they are already one caver.
+pub fn looks_alike(a: &str, b: &str) -> bool {
+    let (ka, kb) = (name_key(a), name_key(b));
+    if ka == kb || ka.is_empty() || kb.is_empty() {
+        return false;
+    }
+    if ka.chars().count() >= 5 && kb.chars().count() >= 5 && within_one_edit(&ka, &kb) {
+        return true;
+    }
+    let words = |s: &str| -> Vec<String> {
+        s.split_whitespace()
+            .map(|w| w.trim_matches('.').to_lowercase())
+            .filter(|w| !w.is_empty())
+            .collect()
+    };
+    let (wa, wb) = (words(a), words(b));
+    if wa.len() < 2 || wb.len() < 2 || wa.last() != wb.last() {
+        return false;
+    }
+    let initial = |short: &str, long: &str| {
+        short.chars().count() == 1 && long.chars().count() > 1 && long.starts_with(short)
+    };
+    initial(&wa[0], &wb[0]) || initial(&wb[0], &wa[0])
+}
+
+/// One letter changed, added or taken away turns `a` into `b` (they differ).
+fn within_one_edit(a: &str, b: &str) -> bool {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let (s, l) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    if l.len() - s.len() > 1 {
+        return false;
+    }
+    let mut i = 0;
+    while i < s.len() && s[i] == l[i] {
+        i += 1;
+    }
+    if i == s.len() {
+        return true;
+    }
+    if s.len() == l.len() {
+        s[i + 1..] == l[i + 1..]
+    } else {
+        s[i..] == l[i + 1..]
+    }
+}
+
 /// The actions that make sure a caver called `name` is in the cave: none when one with that name key is (its name as
 /// first typed is kept), else make it with the name as typed. Returns its id too.
 pub fn ensure_caver(doc: &Document, name: &str) -> Result<(Id, Vec<Action>), TeamError> {
     let name = clean(name);
     let id = caver_id(&name).ok_or(TeamError::EmptyName)?;
     if caver_of(doc, id).is_ok() {
-        return Ok((id, Vec::new()));
+        // a name that was merged into another caver is that caver now
+        return Ok((resolve(doc, id), Vec::new()));
     }
     Ok((
         id,
@@ -942,27 +1309,50 @@ fn member_actions(trip: Id, caver: Id) -> Vec<Action> {
     ]
 }
 
-/// The trip's members (live, with a live caver), by name.
+/// The trip's members (live, with a live caver), each under the caver it stands for now ([`resolve`]), by name. Two
+/// places that stand for one caver (a place given to a merged-away caver on another device before the sync) are one:
+/// the place made for that caver itself is kept, with a role from either.
 pub fn members(doc: &Document, trip: Id) -> Vec<Member> {
-    let mut out: Vec<Member> = doc
-        .ids_of(Kind::TripMember)
-        .into_iter()
-        .filter_map(|id| {
-            let m = doc.entity(id)?;
-            if m.reference(Field::MemberTrip) != Some(trip) {
-                return None;
+    let mut by: BTreeMap<Id, Member> = BTreeMap::new();
+    for id in doc.ids_of(Kind::TripMember) {
+        let Some(m) = doc.entity(id) else { continue };
+        if m.reference(Field::MemberTrip) != Some(trip) {
+            continue;
+        }
+        let Some(caver) = m.reference(Field::MemberCaver) else {
+            continue;
+        };
+        if caver_of(doc, caver).is_err() {
+            continue;
+        }
+        let now = resolve(doc, caver);
+        let Ok(c) = caver_of(doc, now) else { continue };
+        let place = Member {
+            id,
+            caver: now,
+            name: c.text(Field::CaverName),
+            role: m.text(Field::MemberRole),
+            written: false,
+        };
+        match by.get_mut(&now) {
+            None => {
+                by.insert(now, place);
             }
-            let caver = m.reference(Field::MemberCaver)?;
-            let c = caver_of(doc, caver).ok()?;
-            Some(Member {
-                id,
-                caver,
-                name: c.text(Field::CaverName),
-                role: m.text(Field::MemberRole),
-                written: false,
-            })
-        })
-        .collect();
+            Some(have) => {
+                if id == member_id(trip, now) {
+                    let role = if place.role.is_empty() {
+                        have.role.clone()
+                    } else {
+                        place.role.clone()
+                    };
+                    *have = Member { role, ..place };
+                } else if have.role.is_empty() {
+                    have.role = place.role;
+                }
+            }
+        }
+    }
+    let mut out: Vec<Member> = by.into_values().collect();
     out.sort_by(|a, b| {
         name_key(&a.name)
             .cmp(&name_key(&b.name))
@@ -984,6 +1374,11 @@ pub fn team(doc: &Document, trip: Id) -> Vec<Member> {
             .into_iter()
             .filter_map(|name| {
                 let caver = caver_id(&name)?;
+                let caver = if caver_of(doc, caver).is_ok() {
+                    resolve(doc, caver)
+                } else {
+                    caver
+                };
                 Some(Member {
                     id: member_id(trip, caver),
                     caver,
@@ -1097,11 +1492,17 @@ pub fn remove_member(doc: &Document, trip: Id, caver: Id) -> Result<Vec<Action>,
         return Ok(Vec::new());
     }
     let mut actions = import_except(doc, trip, Some(caver));
-    if members(doc, trip).iter().any(|m| m.caver == caver) {
-        actions.push(Action::Remove {
-            id: member_id(trip, caver),
-            kind: Kind::TripMember,
-        });
+    // every place that stands for this caver on the trip (one of them may be under a merged-away name)
+    for id in doc.ids_of(Kind::TripMember) {
+        let Some(m) = doc.entity(id) else { continue };
+        if m.reference(Field::MemberTrip) == Some(trip)
+            && m.reference(Field::MemberCaver).is_some_and(|c| resolve(doc, c) == caver)
+        {
+            actions.push(Action::Remove {
+                id,
+                kind: Kind::TripMember,
+            });
+        }
     }
     let names: Vec<String> = before
         .into_iter()
@@ -1112,20 +1513,20 @@ pub fn remove_member(doc: &Document, trip: Id, caver: Id) -> Result<Vec<Action>,
     Ok(actions)
 }
 
-/// Sets what `caver` did on the trip (empty clears it).
+/// Sets what `caver` did on the trip (empty clears it; the role is kept as [`canonical_role`] reads it).
 pub fn set_role(doc: &Document, trip: Id, caver: Id, role: &str) -> Result<Vec<Action>, TeamError> {
     trip_of(doc, trip)?;
     let now = team(doc, trip)
         .into_iter()
         .find(|m| m.caver == caver)
         .ok_or(TeamError::NoSuchCaver)?;
-    let role = clean(role);
+    let role = canonical_role(role);
     if now.role == role {
         return Ok(Vec::new());
     }
     let mut actions = import_team(doc, trip);
     actions.push(Action::Set {
-        id: member_id(trip, caver),
+        id: now.id,
         field: Field::MemberRole,
         value: Value::Text(role),
     });
@@ -1163,10 +1564,14 @@ pub fn set_note(doc: &Document, caver: Id, note: &str) -> Result<Vec<Action>, Te
     }])
 }
 
-/// Folds `from` into `into`: every place `from` has on a trip moves to `into` (a new member entity, the old one
-/// removed; a trip `into` was on already keeps one place), a role and a note `into` lacks are kept, and `from` is
-/// removed.
+/// Folds `from` into `into` (each taken as the caver it stands for now): every place `from` has on a trip moves to
+/// `into` (a new member entity, the old one removed; a trip `into` was on already keeps one place), a role and a note
+/// `into` lacks are kept, the photos `from` took (`PhotoBy`) are credited to `into`, and `from` is marked merged (`CaverMergedInto`), not removed, so a place another device gives
+/// it before the next sync lands on `into` too. Undo clears the mark and puts the places back.
 pub fn merge(doc: &Document, from: Id, into: Id) -> Result<Vec<Action>, TeamError> {
+    caver_of(doc, from)?;
+    caver_of(doc, into)?;
+    let (from, into) = (resolve(doc, from), resolve(doc, into));
     if from == into {
         return Err(TeamError::SameCaver);
     }
@@ -1210,50 +1615,77 @@ pub fn merge(doc: &Document, from: Id, into: Id) -> Result<Vec<Action>, TeamErro
             value: Value::Text(note),
         });
     }
-    actions.push(Action::Remove {
+    // the photos `from` took are credited to `into` (a credit given on another device meanwhile resolves the same way)
+    for photo in doc.ids_of(Kind::Photo) {
+        if doc.entity(photo).and_then(|e| e.reference(Field::PhotoBy)) == Some(from) {
+            actions.push(Action::Set {
+                id: photo,
+                field: Field::PhotoBy,
+                value: Value::Ref(Some(into)),
+            });
+        }
+    }
+    actions.push(Action::Set {
         id: from,
-        kind: Kind::Caver,
+        field: Field::CaverMergedInto,
+        value: Value::Ref(Some(into)),
     });
     Ok(actions)
 }
 
-/// Everyone who worked on the cave: each caver with their trip count and first and last trip dates, then each of
-/// `editors` (the names in the file's people table) marked `edited`: on the caver of that name, or a row of its own.
-/// By name. Derived each time; nothing is stored.
+/// Everyone who worked on the cave: each caver (a merged-away caver is counted under the caver it was merged into) with
+/// their trip count, first and last trip dates and roles, then each of `editors` (the names in the file's people table)
+/// marked `edited`: on the caver of that name, or a row of its own. Every editor is listed, default device names
+/// ("Laptop", "Phone") included (Nathan, 2026-12-11). By name; a caver whose name looks like a slip of another's
+/// ([`looks_alike`]) and who has fewer trips gets `like`. Derived each time; nothing is stored.
 pub fn contributors(doc: &Document, editors: &[String]) -> Vec<Contributor> {
-    let mut by_caver: BTreeMap<Id, (usize, String, String)> = BTreeMap::new();
+    // per caver: the trips (each once), first and last dates, roles
+    type Tally = (BTreeSet<Id>, String, String, BTreeSet<String>);
+    let mut by: BTreeMap<Id, Tally> = BTreeMap::new();
     for id in doc.ids_of(Kind::TripMember) {
         let Some(m) = doc.entity(id) else { continue };
         let (Some(c), Some(t)) = (m.reference(Field::MemberCaver), m.reference(Field::MemberTrip)) else {
             continue;
         };
+        if caver_of(doc, c).is_err() {
+            continue;
+        }
         let Ok(trip) = trip_of(doc, t) else { continue };
-        let date = trip.text(Field::TripDate);
-        let e = by_caver.entry(c).or_default();
-        e.0 += 1;
-        if !date.is_empty() {
-            if e.1.is_empty() || date < e.1 {
-                e.1 = date.clone();
+        let e = by.entry(resolve(doc, c)).or_default();
+        if e.0.insert(t) {
+            let date = trip.text(Field::TripDate);
+            if !date.is_empty() {
+                if e.1.is_empty() || date < e.1 {
+                    e.1 = date.clone();
+                }
+                if date > e.2 {
+                    e.2 = date;
+                }
             }
-            if date > e.2 {
-                e.2 = date;
-            }
+        }
+        let role = m.text(Field::MemberRole);
+        if !role.is_empty() {
+            e.3.insert(role);
         }
     }
     let mut out: Vec<Contributor> = doc
         .ids_of(Kind::Caver)
         .into_iter()
+        .filter(|id| resolve(doc, *id) == *id)
         .filter_map(|id| {
             let c = doc.entity(id)?;
-            let (trips, first, last) = by_caver.remove(&id).unwrap_or_default();
+            let (trips, first, last, roles) = by.remove(&id).unwrap_or_default();
             Some(Contributor {
                 id: Some(id),
                 name: c.text(Field::CaverName),
                 note: c.text(Field::CaverNote),
-                trips,
+                trips: trips.len(),
                 first,
                 last,
+                roles: roles.into_iter().collect(),
                 edited: false,
+                like: None,
+                like_name: String::new(),
             })
         })
         .collect();
@@ -1272,11 +1704,35 @@ pub fn contributors(doc: &Document, editors: &[String]) -> Vec<Contributor> {
                 trips: 0,
                 first: String::new(),
                 last: String::new(),
+                roles: Vec::new(),
                 edited: true,
+                like: None,
+                like_name: String::new(),
             }),
         }
     }
     out.sort_by(|a, b| name_key(&a.name).cmp(&name_key(&b.name)).then(a.id.cmp(&b.id)));
+    // of a look-alike pair the one kept is the one with more trips (as many: the earlier name, then the smaller id)
+    let rank = |c: &Contributor| (c.trips, Reverse(name_key(&c.name)), Reverse(c.id));
+    let likes: Vec<Option<usize>> = (0..out.len())
+        .map(|i| {
+            out[i].id?;
+            (0..out.len())
+                .filter(|&j| {
+                    j != i
+                        && out[j].id.is_some()
+                        && looks_alike(&out[i].name, &out[j].name)
+                        && rank(&out[j]) > rank(&out[i])
+                })
+                .max_by_key(|&j| rank(&out[j]))
+        })
+        .collect();
+    for (i, like) in likes.into_iter().enumerate() {
+        if let Some(j) = like {
+            out[i].like = out[j].id;
+            out[i].like_name = out[j].name.clone();
+        }
+    }
     out
 }
 
@@ -1346,6 +1802,93 @@ pub fn prefix_clashes(doc: &Document, trip: Id, prefix: &str) -> Vec<String> {
     out.into_iter().map(|(_, _, name)| name).collect()
 }
 
+/// The caver who took `photo` (its `PhotoBy`), as the caver it stands for now: a photo credited to a caver merged away
+/// on another device shows the caver it was merged into. `None` when not known.
+pub fn photo_by(doc: &Document, photo: Id) -> Option<Id> {
+    let by = doc
+        .entity(photo)
+        .filter(|e| e.kind() == Kind::Photo)?
+        .reference(Field::PhotoBy)?;
+    caver_of(doc, by).ok()?;
+    Some(resolve(doc, by))
+}
+
+/// Credits `photos` to `caver` (`None`: not known). Only the photos that differ are written.
+pub fn set_photo_by(doc: &Document, photos: &[Id], caver: Option<Id>) -> Result<Vec<Action>, TeamError> {
+    let caver = match caver {
+        Some(c) => {
+            caver_of(doc, c)?;
+            Some(resolve(doc, c))
+        }
+        None => None,
+    };
+    let mut actions = Vec::new();
+    for &photo in photos {
+        let e = doc
+            .entity(photo)
+            .filter(|e| e.kind() == Kind::Photo)
+            .ok_or(TeamError::NoSuchPhoto)?;
+        if e.reference(Field::PhotoBy) != caver {
+            actions.push(Action::Set {
+                id: photo,
+                field: Field::PhotoBy,
+                value: Value::Ref(caver),
+            });
+        }
+    }
+    Ok(actions)
+}
+
+/// The trip's members tagged `photographer`, by name.
+pub fn photographers(doc: &Document, trip: Id) -> Vec<Member> {
+    team(doc, trip)
+        .into_iter()
+        .filter(|m| !m.written && m.role == PHOTOGRAPHER)
+        .collect()
+}
+
+/// Who a photo taken now on `trip` is credited to: its one photographer; with several, `remembered` (the one picked
+/// last on this device for this trip) when still one of them; else `None`, and the after-shot sheet offers the
+/// picker. With no photographer on the trip, `None` too.
+pub fn capture_photographer(doc: &Document, trip: Id, remembered: Option<Id>) -> Option<Id> {
+    let found = photographers(doc, trip);
+    match found.as_slice() {
+        [one] => Some(one.caver),
+        [] => None,
+        many => {
+            let r = remembered.filter(|r| caver_of(doc, *r).is_ok()).map(|r| resolve(doc, r))?;
+            many.iter().any(|m| m.caver == r).then_some(r)
+        }
+    }
+}
+
+/// The prefix the trip sheet suggests: the first letter A-Z that no other trip uses as its prefix and no station name
+/// starts with (letters, then only digits: `A7` uses A, `LS3` uses LS). Empty when every letter is taken.
+pub fn next_free_prefix(doc: &Document, trip: Id) -> String {
+    let mut used: BTreeSet<String> = doc
+        .ids_of(Kind::Trip)
+        .into_iter()
+        .filter(|id| *id != trip)
+        .filter_map(|id| doc.entity(id))
+        .map(|e| e.text(Field::TripPrefix).trim().to_uppercase())
+        .filter(|p| !p.is_empty())
+        .collect();
+    for id in doc.ids_of(Kind::Station) {
+        let Some(e) = doc.entity(id) else { continue };
+        let label = e.text(Field::StationLabel);
+        let label = label.trim();
+        let letters: String = label.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
+        let rest = &label[letters.len()..];
+        if !letters.is_empty() && !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit()) {
+            used.insert(letters.to_uppercase());
+        }
+    }
+    ('A'..='Z')
+        .map(String::from)
+        .find(|l| !used.contains(l))
+        .unwrap_or_default()
+}
+
 /// Sets the station the trip starts from (`None` clears it).
 pub fn set_start(doc: &Document, trip: Id, station: Option<Id>) -> Result<Vec<Action>, TeamError> {
     let t = trip_of(doc, trip)?;
@@ -1365,7 +1908,7 @@ pub fn set_start(doc: &Document, trip: Id, station: Option<Id>) -> Result<Vec<Ac
 }
 ```
 
-- [ ] **Step 6: Run the tests.** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-team` → every unit test and the four convergence tests pass.
+- [ ] **Step 6: Run the tests.** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-team` → every unit test and the seven convergence tests pass.
 
 - [ ] **Step 7: Add the crate to the wasm32 line in `CLAUDE.md`**: append ` -p cave-team` at the end of the `cargo build --target wasm32-unknown-unknown ...` line (after `-p cave-photo` [else after `-p cave-shield`]). At the end of the paragraph under `## The cave file (op log in SQLite, format 2)` add: `Cavers and trip teams are entities too (`crates/cave-team`: a caver's id comes from its name with case and spaces ignored, a trip member's from trip and caver, so the same person typed on two devices is one caver).`
 
@@ -1414,6 +1957,7 @@ git commit -m "cave-team: cavers, trip members, merge and station prefix rules" 
 - [ ] On the phone's Survey a trip with prefix B and start A2 stands at A2 with B1 next; after a leg it stands at B1 with B2 next; changing the prefix to C on the same trip makes the next name C1.
 - [ ] `page()` gives `prefix`, `start`, `start_label`, and `team` from the members.
 - [ ] Removing a trip removes its members and leaves no dangling reference.
+- [ ] A new trip starts with an empty team and no prefix (nothing copied from the trip before it).
 - [ ] Desktop plus two teams (prefixes B and C from A2) synced in all six orders give equal caves with A1, A2, B1, B2, C1, C2 and no `DuplicateLabel`; Ana typed on both phones is one caver.
 - [ ] The session golden tests still pass (the state's JSON is unchanged when there is no prefix).
 
@@ -1503,6 +2047,20 @@ fn the_page_shows_the_prefix_the_start_and_the_team() {
         (p.prefix.as_str(), p.start, p.start_label.as_str(), p.team.as_str()),
         ("B", Some(a1), "A1", "Ana Ruiz")
     );
+}
+
+#[test]
+fn a_new_trip_starts_with_an_empty_team() {
+    // Nathan, 2026-12-11: the Team field of a new trip starts empty; nothing is copied from the trip before it
+    let mut ids = SeqIds::new(51);
+    let mut doc = new_cave(ActorId(1), &mut ids, "T", "Trip 1", "m").unwrap();
+    let t1 = trips(&doc)[0].id;
+    add(&mut doc, t1, "Ana Ruiz");
+    let (t2, a) = new_trip(&doc, &mut ids, "Trip 2").unwrap();
+    commit(&mut doc, a);
+    assert_eq!(page(&doc, t2).unwrap().team, "");
+    assert!(cave_team::team(&doc, t2).is_empty());
+    assert_eq!(page(&doc, t2).unwrap().prefix, "", "nor the prefix");
 }
 
 #[test]
@@ -1813,20 +2371,26 @@ git commit -m "Trip station prefix and start station in the notebook and the Sur
 
 ---
 
-### Task 4: Survey imports make cavers, exports write members' names
+### Task 4: Survey imports make cavers; exports write members' names and roles
 
-**Goal:** Compass, Walls, Survex and Therion imports (all through `cave_formats::to_document`) keep `TripTeam` and also make the trip's cavers and members; every survey export writes `cave_team::team_text` (the written team while it names the members, their current names otherwise).
+**Goal:** Compass, Walls, Survex and Therion imports (all through `cave_formats::to_document`) keep `TripTeam` and also make the trip's cavers and members; every survey export writes `cave_team::team_text` (the written team while it names the members, their current names otherwise). A member's role goes out where the format has a place for it: Survex and Therion name roles from a fixed list (instruments → `instruments`, book → `notes`, sketch → `pictures`, point → `station`; photographer and a typed role only when the word already is one of the format's, otherwise left out); Compass's team line is free text, so every role goes out in brackets ("Ana Ruiz (book)"); Walls and CSV have no per-trip team line and write none, as today.
 
 **Files:**
 - Modify: `crates/cave-formats/Cargo.toml` (`[dependencies]`)
-- Modify: `crates/cave-formats/src/document.rs` (`to_document` trips loop near line 125; `from_document` line 296; `mod tests`)
+- Modify: `crates/cave-formats/src/model.rs` (imports lines 9-10; `Trip` lines 171-191; `Default for Trip` lines 193-207; `ensure_trips` literal lines 367-377; two new functions after `impl Trip`)
+- Modify: `crates/cave-formats/src/document.rs` (imports lines 11-14; `to_document` trips loop near line 125; `from_document` trip literal lines 293-303; `mod tests`)
+- Modify: `crates/cave-formats/src/survex.rs` (`*team` lines 1510-1517)
+- Modify: `crates/cave-formats/src/therion.rs` (`team` lines 1192-1198)
+- Modify: `crates/cave-formats/src/compass.rs` (import line 17; team line 614)
 - Modify: `docs/CODE-INDEX.md`
-- Test: `crates/cave-formats/src/document.rs` (`mod tests`), `crates/cave-formats/tests` (unchanged, must still pass)
+- Test: `crates/cave-formats/src/document.rs` (`mod tests`), `crates/cave-formats/src/model.rs` (`mod tests` or new), `crates/cave-formats/tests` (unchanged, must still pass)
 
 **Acceptance Criteria:**
 - [ ] Importing two trips written "N. SCHONEGG, R. WEBB" and "N. Schonegg and T. Hale" makes 3 cavers and 4 members.
-- [ ] Exported team lines equal the imported text exactly.
+- [ ] Exported team lines equal the imported text exactly when nobody has a role.
 - [ ] After a rename and an added member, the export reads "Ana Ruiz, Ben Ott".
+- [ ] `team_role_word` maps instruments, book, sketch, point to `instruments`, `notes`, `pictures`, `station`; keeps a typed role that is one of the format's words ("Assistant" → `assistant`); returns `None` for "rigging".
+- [ ] Survex writes `*team "Ana Ruiz" notes` … `*team "Ed Fay"` (rigging left out); Therion the same with `team`; Compass writes "Ana Ruiz (book), …, Ed Fay (rigging)".
 - [ ] `cargo test -p cave-formats` passes, including the golden and real-data tests.
 
 **Verify:** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-formats` → all tests pass
@@ -1836,6 +2400,15 @@ git commit -m "Trip station prefix and start station in the notebook and the Sur
 - [ ] **Step 1: Write the failing tests.** In `crates/cave-formats/src/document.rs`, inside `mod tests`, add:
 
 ```rust
+    fn one_shot(survey: &mut Survey) {
+        survey.shots.push(Shot {
+            from: "A".into(),
+            to: "B".into(),
+            distance: 10.0,
+            ..Shot::default()
+        });
+    }
+
     #[test]
     fn a_written_team_becomes_cavers_and_goes_out_as_it_came_in() {
         let mut survey = Survey::default();
@@ -1853,18 +2426,14 @@ git commit -m "Trip station prefix and start station in the notebook and the Sur
                 ..Trip::default()
             },
         ];
-        survey.shots.push(Shot {
-            from: "A".into(),
-            to: "B".into(),
-            distance: 10.0,
-            ..Shot::default()
-        });
+        one_shot(&mut survey);
         let doc = to_document(&survey, ActorId(1)).unwrap();
         assert_eq!(doc.ids_of(Kind::Caver).len(), 3, "N. Schonegg is one caver on both trips");
         assert_eq!(doc.ids_of(Kind::TripMember).len(), 4);
         let back = from_document(&doc);
         assert_eq!(back.trips[0].team, "N. SCHONEGG, R. WEBB");
         assert_eq!(back.trips[1].team, "N. Schonegg and T. Hale");
+        assert!(back.trips.iter().all(|t| t.roles.is_empty()));
     }
 
     #[test]
@@ -1875,12 +2444,7 @@ git commit -m "Trip station prefix and start station in the notebook and the Sur
             team: "Ana Ruis".into(),
             ..Trip::default()
         }];
-        survey.shots.push(Shot {
-            from: "A".into(),
-            to: "B".into(),
-            distance: 10.0,
-            ..Shot::default()
-        });
+        one_shot(&mut survey);
         let mut doc = to_document(&survey, ActorId(1)).unwrap();
         let trip = doc.ids_of(Kind::Trip)[0];
         let ana = cave_team::caver_id("Ana Ruis").unwrap();
@@ -1890,11 +2454,198 @@ git commit -m "Trip station prefix and start station in the notebook and the Sur
         doc.edit(a).unwrap();
         assert_eq!(from_document(&doc).trips[0].team, "Ana Ruiz, Ben Ott");
     }
+
+    #[test]
+    fn team_roles_go_out_where_the_format_has_a_place_for_them() {
+        let mut survey = Survey::default();
+        survey.trips = vec![Trip {
+            name: "One".into(),
+            team: "Ana Ruiz, Ben Ott, Cy Dee, Di Eve, Ed Fay, Flo Gil".into(),
+            ..Trip::default()
+        }];
+        one_shot(&mut survey);
+        let mut doc = to_document(&survey, ActorId(1)).unwrap();
+        let trip = doc.ids_of(Kind::Trip)[0];
+        for (name, role) in [
+            ("Ana Ruiz", "book"),
+            ("Ben Ott", "sketch"),
+            ("Cy Dee", "instruments"),
+            ("Di Eve", "point"),
+            ("Ed Fay", "rigging"),
+            ("Flo Gil", "Assistant"),
+        ] {
+            let c = cave_team::caver_id(name).unwrap();
+            let a = cave_team::set_role(&doc, trip, c, role).unwrap();
+            doc.edit(a).unwrap();
+        }
+        let back = from_document(&doc);
+        assert_eq!(back.trips[0].team, "Ana Ruiz, Ben Ott, Cy Dee, Di Eve, Ed Fay, Flo Gil");
+        assert_eq!(back.trips[0].roles.get("Ed Fay").map(String::as_str), Some("rigging"));
+        let has = |text: &str, line: &str| text.lines().any(|l| l.trim() == line);
+        let svx = Format::Survex.write(&mut back.clone());
+        for line in [
+            r#"*team "Ana Ruiz" notes"#,
+            r#"*team "Ben Ott" pictures"#,
+            r#"*team "Cy Dee" instruments"#,
+            r#"*team "Di Eve" station"#,
+            r#"*team "Ed Fay""#,
+            r#"*team "Flo Gil" assistant"#,
+        ] {
+            assert!(has(&svx, line), "survex: {line}\n{svx}");
+        }
+        let th = Format::Therion.write(&mut back.clone());
+        for line in [
+            r#"team "Ana Ruiz" notes"#,
+            r#"team "Di Eve" station"#,
+            r#"team "Ed Fay""#,
+        ] {
+            assert!(has(&th, line), "therion: {line}\n{th}");
+        }
+        let dat = Format::Compass.write(&mut back.clone());
+        assert!(
+            has(&dat, "Ana Ruiz (book), Ben Ott (sketch), Cy Dee (instruments), Di Eve (point), Ed Fay (rigging), Flo Gil (Assistant)"),
+            "compass:\n{dat}"
+        );
+    }
 ```
 
-`export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-formats --lib` → compile error `use of undeclared crate or module cave_team`.
+And at the end of `crates/cave-formats/src/model.rs` add:
 
-- [ ] **Step 2: Import.** In `crates/cave-formats/Cargo.toml` `[dependencies]` add `cave-team = { path = "../cave-team" }`. In `to_document`, replace
+```rust
+#[cfg(test)]
+mod team_role_tests {
+    use super::team_role_word;
+
+    const WORDS: &[&str] = &["instruments", "notes", "pictures", "station", "assistant"];
+
+    #[test]
+    fn the_four_roles_map_and_a_typed_one_goes_only_when_the_format_knows_it() {
+        assert_eq!(team_role_word("instruments", WORDS).as_deref(), Some("instruments"));
+        assert_eq!(team_role_word("Book", WORDS).as_deref(), Some("notes"));
+        assert_eq!(team_role_word("sketch", WORDS).as_deref(), Some("pictures"));
+        assert_eq!(team_role_word(" point ", WORDS).as_deref(), Some("station"));
+        assert_eq!(team_role_word("Assistant", WORDS).as_deref(), Some("assistant"));
+        assert_eq!(team_role_word("rigging", WORDS), None);
+        assert_eq!(team_role_word("photographer", WORDS), None, "neither format has a word for it");
+        assert_eq!(team_role_word("", WORDS), None);
+    }
+}
+```
+
+`export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-formats --lib` → compile errors: `use of undeclared crate or module cave_team`, `no field 'roles' on type 'Trip'`, `cannot find function 'team_role_word'`.
+
+- [ ] **Step 2: The model.** In `crates/cave-formats/src/model.rs`:
+  - After `use serde::{Deserialize, Deserializer, Serialize};` add `use std::collections::BTreeMap;`.
+  - In `pub struct Trip`, after `pub start_lrud: Option<Lrud>,` add:
+
+```rust
+    /// Each team member's role on the trip, by the name as the team line writes it: `instruments`, `book`, `sketch`,
+    /// `point`, or typed text. Empty for most trips; writers with a place for roles use it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub roles: BTreeMap<String, String>,
+```
+
+  - In `impl Default for Trip`, after `start_lrud: None,` add `roles: BTreeMap::new(),`; in `ensure_trips`, after `start_lrud: self.start_lrud.clone(),` add `roles: BTreeMap::new(),`.
+  - After the `impl Trip { ... }` block add:
+
+```rust
+/// What a team role is called in a format that names roles from a fixed list (Survex, Therion: `allowed`). The trip
+/// sheet's four roles map to that list's words (instruments → `instruments`, book → `notes`, sketch → `pictures`,
+/// point → `station`, the person who sets the stations ahead); `photographer` and a typed role go as themselves only when
+/// the word already is one of the format's ("assistant"); anything else is `None` and left out (no free text there).
+pub(crate) fn team_role_word(role: &str, allowed: &[&str]) -> Option<String> {
+    let r = role.trim().to_lowercase();
+    let word = match r.as_str() {
+        "instruments" => "instruments",
+        "book" => "notes",
+        "sketch" => "pictures",
+        "point" => "station",
+        other => other,
+    };
+    (!word.is_empty() && allowed.contains(&word)).then(|| word.to_string())
+}
+
+/// A trip's team line for a format whose team is free text (Compass): each name with its role in brackets
+/// ("Ana Ruiz (book), Ben Ott"); the team exactly as it is when nobody has a role.
+pub(crate) fn team_with_roles(trip: &Trip) -> String {
+    if trip.roles.is_empty() {
+        return trip.team.clone();
+    }
+    trip.team
+        .split(',')
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(|n| match trip.roles.get(n) {
+            Some(r) => format!("{n} ({r})"),
+            None => n.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+```
+
+- [ ] **Step 3: The writers.**
+  - `crates/cave-formats/src/survex.rs`, in the trip loop of the writer, replace
+
+```rust
+                for m in trip.team.split(',') {
+                    let m = trim(m);
+                    if !m.is_empty() {
+                        out.push(format!("*team \"{m}\""));
+                    }
+                }
+```
+
+  with
+
+```rust
+                for m in trip.team.split(',') {
+                    let m = trim(m);
+                    if !m.is_empty() {
+                        // a role goes out only as one of Survex's own role words
+                        match trip
+                            .roles
+                            .get(m)
+                            .and_then(|r| crate::model::team_role_word(r, TEAM_ROLES))
+                        {
+                            Some(w) => out.push(format!("*team \"{m}\" {w}")),
+                            None => out.push(format!("*team \"{m}\"")),
+                        }
+                    }
+                }
+```
+
+  - `crates/cave-formats/src/therion.rs`, replace
+
+```rust
+                    for m in split_commas(&t.team) {
+                        if !m.is_empty() {
+                            out.push(format!("    team \"{m}\""));
+                        }
+                    }
+```
+
+  with
+
+```rust
+                    for m in split_commas(&t.team) {
+                        if !m.is_empty() {
+                            // a role goes out only as one of Therion's own role words
+                            match t
+                                .roles
+                                .get(m.trim())
+                                .and_then(|r| crate::model::team_role_word(r, TEAM_ROLES))
+                            {
+                                Some(w) => out.push(format!("    team \"{m}\" {w}")),
+                                None => out.push(format!("    team \"{m}\"")),
+                            }
+                        }
+                    }
+```
+
+  - `crates/cave-formats/src/compass.rs`: add `team_with_roles` to the `use crate::model::{...}` list (line 17) and replace `out.push(trip.team.clone());` with `out.push(team_with_roles(trip)); // free text: each role in brackets`.
+
+- [ ] **Step 4: Import and export through the document.** In `crates/cave-formats/Cargo.toml` `[dependencies]` add `cave-team = { path = "../cave-team" }`. In `crates/cave-formats/src/document.rs` make the import `use std::collections::{BTreeMap, HashMap};`. In `to_document`, replace
 
 ```rust
         edit(&mut doc, actions)?;
@@ -1913,11 +2664,29 @@ git commit -m "Trip station prefix and start station in the notebook and the Sur
         trips.push(id);
 ```
 
-- [ ] **Step 3: Export.** In `from_document`, replace `team: t.text(Field::TripTeam),` with `team: cave_team::team_text(doc, tid),`. Add to the module doc (after the "Out of it:" sentence): `A trip's team goes out as written while it names exactly the trip's members, else as the members' names now (crates/cave-team).`
+In `from_document`, just before `survey.trips.push(Trip {`, add:
 
-- [ ] **Step 4: Run.** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-formats && cargo test -p cave-fixture -p cave-dxf -p cave-th2` → all pass (the fixtures carry no teams; real files round-trip their team text unchanged).
+```rust
+        // A trip whose members have roles goes out as its members' names joined with ", " and each one's role, so a
+        // writer can put every role beside its name; otherwise its team line as written (crates/cave-team team_text).
+        let members = cave_team::team(doc, tid);
+        let roles: BTreeMap<String, String> = members
+            .iter()
+            .filter(|m| !m.written && !m.role.is_empty())
+            .map(|m| (m.name.clone(), m.role.clone()))
+            .collect();
+        let team = if roles.is_empty() {
+            cave_team::team_text(doc, tid)
+        } else {
+            members.iter().map(|m| m.name.clone()).collect::<Vec<_>>().join(", ")
+        };
+```
 
-- [ ] **Step 5: Checks and index.**
+and in that `Trip { ... }` literal replace `team: t.text(Field::TripTeam),` with `team,` and after `start_lrud: has_start.then_some(start),` add `roles,`. Add to the module doc (after the "Out of it:" sentence): `A trip's team goes out as written while it names exactly the trip's members, else as the members' names now, with their roles where the format has a place for them (crates/cave-team).`
+
+- [ ] **Step 5: Run.** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-formats && cargo test -p cave-fixture -p cave-dxf -p cave-th2` → all pass (fixtures carry no teams; real files round-trip their team text unchanged, and no role is written for them).
+
+- [ ] **Step 6: Checks and index.**
 
 ```bash
 export PATH=/opt/homebrew/opt/rustup/bin:$PATH
@@ -1927,11 +2696,11 @@ cargo clippy -p cave-formats --all-targets -- -D warnings
 python3 tools/make_code_index.py
 ```
 
-- [ ] **Step 6: Commit.**
+- [ ] **Step 7: Commit.**
 
 ```bash
 git add crates/cave-formats Cargo.lock docs/CODE-INDEX.md
-git commit -m "Survey imports make cavers and trip members; exports write the members' names" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "Survey imports make cavers and trip members; exports write members' names and roles" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -1952,7 +2721,9 @@ git commit -m "Survey imports make cavers and trip members; exports write the me
 - [ ] `trip_add_member` twice with "Ana Ruiz" and "ana ruiz" leaves one name on the team and one caver in `caver_list`.
 - [ ] `undo("notebook")` takes the add back; `undo("cavers")` changes nothing it did not do.
 - [ ] `caver_merge` in scope `cavers` folds a typo into the right caver and `undo("cavers")` brings it back.
-- [ ] `trip_set_prefix(.., "B2", ..)` answers `error: ...`; `trip_prefix_clashes` names the other trip.
+- [ ] `trip_set_prefix(.., "B2", ..)` answers `error: ...`; `trip_prefix_clashes` names the other trip; `trip_next_prefix` suggests the next free letter.
+- [ ] `caver_list` lists every editor of the cave (no default device name is filtered out).
+- [ ] `trip_photographer` gives the trip's photographer; `photo_set_by` credits a photo in its scope and `photo_by_list` names who took it; undo in that scope takes the credit back.
 - [ ] `cargo clippy -p cave-wasm --all-targets -- -D warnings` clean.
 
 **Verify:** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-wasm team::` → the team door tests pass
@@ -1963,7 +2734,8 @@ git commit -m "Survey imports make cavers and trip members; exports write the me
 
 ```rust
 /// The names of everyone who has edited the open cave: the file's people table, and whoever is editing now (written
-/// into the table only when the cave is saved). Empty names are left out.
+/// into the table only when the cave is saved). Only empty names are left out: a guest still called by the device
+/// ("Laptop", "Phone") is listed like anyone else (Nathan, 2026-12-11).
 pub(crate) fn editor_names() -> Vec<String> {
     LOG.with(|l| {
         let l = l.borrow();
@@ -1983,8 +2755,8 @@ pub(crate) fn editor_names() -> Vec<String> {
 
 ```rust
 //! Doors for trips' teams and the cave's cavers (`cave-team`): a trip's team as chips, adding and removing people and
-//! their roles, the Cavers list with who edited the cave, rename, note and Merge, and a trip's station prefix and start
-//! station. Thin wrappers; the rules are in `cave-team`. Every edit is one undo step in the history of the panel that
+//! their roles, the Cavers list with who edited the cave (and look-alike names), rename, note and Merge, and a trip's
+//! station prefix (with the next free letter) and start station. Thin wrappers; the rules are in `cave-team`. Every edit is one undo step in the history of the panel that
 //! made it (`scope`: `notebook` for the trip sheet and the Notebook, `cavers` for the Cavers panel).
 
 use crate::{DOC, filelog, record_edit};
@@ -2128,6 +2900,68 @@ pub fn trip_set_start(trip: &str, station: &str, scope: &str) -> String {
     team_edit(scope, |doc| cave_team::set_start(doc, trip, station))
 }
 
+/// The prefix the trip sheet suggests for a trip: the first free letter (crates/cave-team `next_free_prefix`).
+#[wasm_bindgen]
+pub fn trip_next_prefix(trip: &str) -> String {
+    let Some(trip) = id(trip) else {
+        return String::new();
+    };
+    DOC.with(|d| {
+        d.borrow()
+            .as_ref()
+            .map(|doc| cave_team::next_free_prefix(doc, trip))
+            .unwrap_or_default()
+    })
+}
+
+/// Who took each photo of the cave (JSON array of `{photo, caver, name}`; photos with no credit left out).
+#[wasm_bindgen]
+pub fn photo_by_list() -> String {
+    read("[]", |doc| {
+        doc.ids_of(cave_doc::Kind::Photo)
+            .into_iter()
+            .filter_map(|photo| {
+                let caver = cave_team::photo_by(doc, photo)?;
+                let name = doc.entity(caver)?.text(cave_doc::Field::CaverName);
+                Some(serde_json::json!({ "photo": photo, "caver": caver, "name": name }))
+            })
+            .collect::<Vec<_>>()
+    })
+}
+
+/// Credits photos (`ids`: JSON array of photo ids) to a caver (`caver` empty: not known). One undo step in `scope`.
+#[wasm_bindgen]
+pub fn photo_set_by(ids: &str, caver: &str, scope: &str) -> String {
+    let Ok(ids) = serde_json::from_str::<Vec<Id>>(ids) else {
+        return "error: bad photo ids".into();
+    };
+    let caver = if caver.trim().is_empty() {
+        None
+    } else {
+        match id(caver) {
+            Some(c) => Some(c),
+            None => return "error: there is no such caver".into(),
+        }
+    };
+    team_edit(scope, |doc| cave_team::set_photo_by(doc, &ids, caver))
+}
+
+/// Who a photo taken now on `trip` is credited to (a caver id, or empty): its one photographer, or of several the one
+/// in `remembered` (picked last on this device for the trip).
+#[wasm_bindgen]
+pub fn trip_photographer(trip: &str, remembered: &str) -> String {
+    let Some(trip) = id(trip) else {
+        return String::new();
+    };
+    DOC.with(|d| {
+        d.borrow()
+            .as_ref()
+            .and_then(|doc| cave_team::capture_photographer(doc, trip, id(remembered)))
+            .map(|c| c.to_string())
+            .unwrap_or_default()
+    })
+}
+
 /// The other trips that already use `prefix` (JSON array of trip names).
 #[wasm_bindgen]
 pub fn trip_prefix_clashes(trip: &str, prefix: &str) -> String {
@@ -2209,7 +3043,35 @@ mod tests {
         assert!(trip_set_prefix(&t1, "B2", "notebook").starts_with("error:"));
         assert_eq!(trip_set_prefix(&t2, "B", "notebook"), "ok");
         assert_eq!(trip_prefix_clashes(&t1, "b"), r#"["Trip 2"]"#);
+        assert_eq!(trip_next_prefix(&t1), "C", "A is in the station names, B is Trip 2's");
         assert!(trip_set_start(&t2, "not-an-id", "notebook").starts_with("error:"));
+    }
+
+    #[test]
+    fn a_photo_is_credited_through_the_doors() {
+        crate::open_demo(CAVE);
+        let t = first_trip();
+        assert_eq!(trip_add_member(&t, "Ana Ruiz", "notebook"), "ok");
+        let ana = caver("Ana Ruiz");
+        assert_eq!(trip_photographer(&t, ""), "", "no photographer yet");
+        assert_eq!(trip_set_role(&t, &ana, "photo", "notebook"), "ok");
+        assert_eq!(trip_photographer(&t, ""), ana);
+        let photo = Id::from_name("test-photo");
+        DOC.with(|d| {
+            d.borrow_mut()
+                .as_mut()
+                .unwrap()
+                .edit(vec![Action::Create {
+                    id: photo,
+                    kind: cave_doc::Kind::Photo,
+                }])
+                .unwrap();
+        });
+        assert_eq!(photo_set_by(&format!("[\"{photo}\"]"), &ana, "photos"), "ok");
+        let list: serde_json::Value = serde_json::from_str(&photo_by_list()).unwrap();
+        assert_eq!(list[0]["name"], "Ana Ruiz");
+        assert!(crate::undo("photos"));
+        assert_eq!(photo_by_list(), "[]");
     }
 }
 ```
@@ -2249,7 +3111,7 @@ git commit -m "cave-wasm: doors for trip teams, cavers, merge and station prefix
 
 **Acceptance Criteria:**
 - [ ] `suggestNext('A7', new Set(), 'B') === 'B1'`, `suggestNext('B3', new Set(), 'B') === 'B4'`, a taken `B1` is skipped, no prefix behaves as before.
-- [ ] `npm run test:readonly` passes with the eleven new methods classified.
+- [ ] `npm run test:readonly` passes with the fifteen new methods classified.
 - [ ] `Scope` includes `cavers`.
 - [ ] The desktop Notebook on an empty trip with start A2 and prefix B shows From A2, To B1.
 - [ ] `npm run build` then `npx svelte-check` reports 0 errors.
@@ -2307,7 +3169,7 @@ export function suggestNext(from: string, taken: ReadonlySet<string>, prefix = '
 `npm run test:notebook` → passes.
 
 - [ ] **Step 3: Engine bindings.** In `apps/web/src/lib/engine.ts`:
-  - Line 3: add `trip_team, caver_list, trip_add_member, trip_remove_member, trip_set_role, caver_rename, caver_set_note, caver_merge, trip_set_prefix, trip_set_start, trip_prefix_clashes, ` after `notebook_trip_removal, ` in the import list.
+  - Line 3: add `trip_team, caver_list, trip_add_member, trip_remove_member, trip_set_role, caver_rename, caver_set_note, caver_merge, trip_set_prefix, trip_set_start, trip_prefix_clashes, trip_next_prefix, photo_by_list, photo_set_by, trip_photographer, ` after `notebook_trip_removal, ` in the import list.
   - Line 60: add `| 'cavers'` before the closing `;` of `export type Scope = ...`.
   - After the `Scope` line add:
 
@@ -2328,7 +3190,12 @@ export interface CaverRow {
   trips: number;
   first: string;
   last: string;
+  /** The roles they had on trips (instruments, book, sketch, point, or typed). */
+  roles: string[];
   edited: boolean;
+  /** A caver whose name looks like a slip of this one's (crates/cave-team `looks_alike`): offer "like …? · Merge". */
+  like: string | null;
+  like_name: string;
 }
 ```
 
@@ -2358,9 +3225,17 @@ export interface CaverRow {
   tripSetStart: (trip: string, station: string, scope: Scope = 'notebook'): string => trip_set_start(trip, station, scope),
   /** The names of the other trips already using `prefix`. */
   tripPrefixClashes: (trip: string, prefix: string): string[] => JSON.parse(trip_prefix_clashes(trip, prefix)),
+  /** The prefix to suggest for a trip: the first letter no other trip or station name uses ('' when none is left). */
+  tripNextPrefix: (trip: string): string => trip_next_prefix(trip),
+  /** Who took each photo (photos with no credit left out). */
+  photoByList: (): { photo: string; caver: string; name: string }[] => JSON.parse(photo_by_list()),
+  /** Credits photos to a caver ('' for not known). */
+  photoSetBy: (ids: string[], caver: string, scope: Scope = 'photos'): string => photo_set_by(JSON.stringify(ids), caver, scope),
+  /** Who a photo taken now on `trip` is credited to (caver id or ''): its photographer, or of several the `remembered` one. */
+  tripPhotographer: (trip: string, remembered = ''): string => trip_photographer(trip, remembered),
 ```
 
-- [ ] **Step 4: See the read-only audit fail, then classify.** `cd apps/web && npm run test:readonly` → FAIL `engine.tripTeam must be listed as a read or as a write in lib/readonly.ts` (and the ten others). In `apps/web/src/lib/readonly.ts` add to the end of `WRITES` (before its `];`):
+- [ ] **Step 4: See the read-only audit fail, then classify.** `cd apps/web && npm run test:readonly` → FAIL `engine.tripTeam must be listed as a read or as a write in lib/readonly.ts` (and the fourteen others). In `apps/web/src/lib/readonly.ts` add to the end of `WRITES` (before its `];`):
 
 ```ts
   'tripAddMember',
@@ -2371,6 +3246,7 @@ export interface CaverRow {
   'caverMerge',
   'tripSetPrefix',
   'tripSetStart',
+  'photoSetBy',
 ```
 
 and to the end of `READS` (before its `];`):
@@ -2380,6 +3256,9 @@ and to the end of `READS` (before its `];`):
   'tripTeam',
   'caverList',
   'tripPrefixClashes',
+  'tripNextPrefix',
+  'photoByList',
+  'tripPhotographer',
 ```
 
 `npm run test:readonly` → passes.
@@ -2516,11 +3395,12 @@ export interface HereCaver {
   last: string;
   trips: number;
 }
-/** A suggestion: the name, its key, the other cave it comes from ('' for this cave), and whether it is a new name typed. */
+/** A suggestion: the name, its key, the other cave it comes from ('' for this cave), this cave's trip count, and whether it is a new name typed. */
 export interface CaverSuggestion {
   name: string;
   key: string;
   from: string;
+  trips?: number;
   isNew?: boolean;
 }
 
@@ -2551,7 +3431,7 @@ export function suggestCavers(typed: string, here: readonly HereCaver[], others:
     const key = nameKey(c.name);
     if (!key || seen.has(key) || !matches(c.name, typed)) continue;
     seen.add(key);
-    out.push({ name: c.name.trim(), key, from: '' });
+    out.push({ name: c.name.trim(), key, from: '', trips: c.trips });
   }
   const theirs: { name: string; key: string; from: string; last: string }[] = [];
   for (const cave of others) {
@@ -2668,17 +3548,18 @@ git commit -m "web: device-wide caver index, written on save, with tested rankin
 
 ### Task 8: The chip Team field
 
-**Goal:** A trip's Team is shown and edited as chips on phone and desktop: typing suggests this cave's cavers then other caves' (grey cave name), Tap or Enter picks, Enter on a new name adds a new caver, × takes someone off; the desktop Notebook's two Team text boxes become this field.
+**Goal:** A trip's Team is shown and edited as chips on phone and desktop: typing suggests this cave's cavers ("This cave", with trip counts) then other caves' ("Other caves", cave name in grey), Tap or Enter picks, Enter on a new name adds a new caver, × takes someone off; tapping a chip opens its role: five buttons (Instruments, Book, Sketch, Point, Photographer), a box to type another role (rigging…; "photo" is read as photographer), and Remove from trip; the desktop Notebook's two Team text boxes become this field.
 
 **Files:**
 - Create: `apps/web/src/components/TeamField.svelte`
 - Modify: `apps/web/src/panels/NotebookPanel.svelte` (imports lines 10-21; Team at line 296 and line 453; `<style>`)
-- Test: `npx svelte-check`; behaviour by hand in Task 12
+- Test: `npx svelte-check`; behaviour by hand in Task 13
 
 **Acceptance Criteria:**
 - [ ] The Notebook header (desktop) and its compact "This trip" sheet (phone) show the trip's team as chips; a trip with only a written team shows grey chips.
 - [ ] Typing "da" lists matching cavers of this cave first, then other caves' with their cave name in grey; Enter or a tap adds the highlighted one; a name nobody has shows `Add "<name>"`.
 - [ ] × on a chip takes that person off the trip; each change is one Notebook undo step.
+- [ ] Tapping a chip shows the five role buttons, an Other box and Remove from trip; a role shows on the chip ("Ana Ruiz · book"); tapping the chosen button again clears it; a typed role ("rigging") is kept as typed.
 - [ ] `npx svelte-check` 0 errors.
 
 **Verify:** `cd apps/web && npx svelte-check` → `0 errors`
@@ -2693,9 +3574,11 @@ git commit -m "web: device-wide caver index, written on save, with tested rankin
   // first, the ones on recent trips first and not those already on the trip, then cavers from the other caves on this
   // device (lib/caver-index.ts), each with its cave's name in grey. Tap or Enter picks the highlighted one; a name
   // nobody has is offered as "Add …" and makes a new caver in this cave; a name from another cave makes a caver here
-  // with that name (the same id, if the caves were ever synced). × takes that person off this trip. A trip whose team
-  // is only written (an older cave) shows grey chips; its first change makes them cavers. Each change is one undo step
-  // in `scope`.
+  // with that name (the same id, if the caves were ever synced). × takes that person off this trip. Tapping a chip opens
+  // that person's role on the trip: Instruments, Book, Sketch, Point, Photographer (a photo taken on the trip is theirs),
+  // or another typed in (MemberRole is free text; "photo" typed in is kept as photographer).
+  // A trip whose team is only written (an older cave) shows grey chips; its first change makes them cavers. Each change
+  // is one undo step in `scope`.
   import { X } from '@lucide/svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, type Scope } from '../lib/engine';
@@ -2704,6 +3587,11 @@ git commit -m "web: device-wide caver index, written on save, with tested rankin
 
   let { trip, scope = 'notebook' }: { trip: string; scope?: Scope } = $props();
 
+  /** The trip sheet's five roles (crates/cave-team `ROLES`); any other is typed ("photo" is kept as photographer). */
+  const ROLES = ['instruments', 'book', 'sketch', 'point', 'photographer'];
+  const ROLE_LABEL: Record<string, string> = { instruments: 'Instruments', book: 'Book', sketch: 'Sketch', point: 'Point', photographer: 'Photographer' };
+  /** The caver whose role panel is open ('' for none). */
+  let editing = $state('');
   let typed = $state('');
   let focused = $state(false);
   let active = $state(0);
@@ -2730,6 +3618,7 @@ git commit -m "web: device-wide caver index, written on save, with tested rankin
     }
   });
   const onTrip = $derived(new Set(team.map((m) => nameKey(m.name))));
+  const editingMember = $derived(team.find((m) => m.caver === editing) ?? null);
   /** The rows under the field: the suggestions, and "Add …" for a typed name nobody has yet. */
   const rows = $derived.by<CaverSuggestion[]>(() => {
     if (!focused) return [];
@@ -2752,6 +3641,9 @@ git commit -m "web: device-wide caver index, written on save, with tested rankin
     if (name.trim()) done(engine.tripAddMember(trip, name.trim(), scope));
   }
   const remove = (caver: string) => done(engine.tripRemoveMember(trip, caver, scope));
+  function setRole(role: string) {
+    if (editingMember) done(engine.tripSetRole(trip, editingMember.caver, role.trim(), scope));
+  }
   function key(e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
     if (e.key === 'ArrowDown' && rows.length) {
       e.preventDefault();
@@ -2773,10 +3665,36 @@ git commit -m "web: device-wide caver index, written on save, with tested rankin
 
 <div class="team">
   {#each team as m (m.caver)}
-    <span class="chip" class:written={m.written} title={m.written ? 'Written on the trip; becomes a caver of this cave when the team is changed' : m.role ? `${m.name}: ${m.role}` : m.name}>
-      {m.name}<button aria-label="Take {m.name} off this trip" onclick={() => remove(m.caver)}><X size={12} /></button>
+    <span class="chip" class:written={m.written} class:open={editing === m.caver} title={m.written ? 'Written on the trip; becomes a caver of this cave when the team is changed' : 'Role on this trip'}>
+      <button class="who" onclick={() => (editing = editing === m.caver ? '' : m.caver)}>{m.name}{#if m.role}<span class="role"> · {m.role}</span>{/if}</button>
+      <button class="x" aria-label="Take {m.name} off this trip" onclick={() => remove(m.caver)}><X size={12} /></button>
     </span>
   {/each}
+  {#if editingMember}
+    <div class="roles" role="group" aria-label="Role of {editingMember.name}">
+      <b>{editingMember.name}</b>
+      <div class="four">
+        {#each ROLES as r (r)}
+          <button class:on={editingMember.role === r} aria-pressed={editingMember.role === r} onclick={() => setRole(editingMember.role === r ? '' : r)}>{ROLE_LABEL[r]}</button>
+        {/each}
+      </div>
+      <input
+        value={ROLES.includes(editingMember.role) ? '' : editingMember.role}
+        placeholder="Other: rigging, survey lead…"
+        aria-label="Another role"
+        onchange={(e) => setRole(e.currentTarget.value)}
+      />
+      <div class="end">
+        <button
+          onclick={() => {
+            remove(editingMember.caver);
+            editing = '';
+          }}>Remove from trip</button
+        >
+        <button class="ok" onclick={() => (editing = '')}>Done</button>
+      </div>
+    </div>
+  {/if}
   <input
     value={typed}
     oninput={(e) => {
@@ -2794,6 +3712,8 @@ git commit -m "web: device-wide caver index, written on save, with tested rankin
   {#if rows.length}
     <ul class="list" role="listbox" aria-label="Known cavers">
       {#each rows as r, i (r.key + '|' + r.from)}
+        {#if i === 0 && !r.from && !r.isNew}<li class="head" role="presentation">This cave</li>{/if}
+        {#if r.from && (i === 0 || !rows[i - 1].from)}<li class="head" role="presentation">Other caves</li>{/if}
         <li
           role="option"
           aria-selected={i === active}
@@ -2803,7 +3723,7 @@ git commit -m "web: device-wide caver index, written on save, with tested rankin
             add(r.name);
           }}
         >
-          {r.isNew ? `Add “${r.name}”` : r.name}{#if r.from}<span class="from">{r.from}</span>{/if}
+          {r.isNew ? `Add “${r.name}” as a new caver` : r.name}{#if r.from}<span class="from">{r.from}</span>{:else if r.trips}<span class="from">{r.trips} {r.trips === 1 ? 'trip' : 'trips'}</span>{/if}
         </li>
       {/each}
     </ul>
@@ -2815,7 +3735,16 @@ git commit -m "web: device-wide caver index, written on save, with tested rankin
   .team { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 200px; }
   .chip { display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px 1px 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; white-space: nowrap; }
   .chip.written { color: var(--muted); border-style: dashed; }
-  .chip button { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
+  .chip.open { border-color: var(--accent); }
+  .chip .who { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .chip .role { color: var(--muted); }
+  .chip .x { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
+  .roles { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .roles .four { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .roles button { font: inherit; padding: 6px 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; }
+  .roles button.on, .roles button.ok { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .roles .end { display: flex; justify-content: space-between; gap: 6px; }
+  .list li.head { padding: 4px 8px 2px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); cursor: default; }
   input { flex: 1 1 120px; min-width: 100px; font: inherit; }
   .list { position: absolute; z-index: 70; top: 100%; left: 0; right: 0; margin: 2px 0 0; padding: 2px 0; list-style: none; max-height: 220px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); }
   .list li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; cursor: pointer; font-size: 13px; }
@@ -2845,7 +3774,7 @@ git commit -m "web: a trip's team as chips with suggestions from this cave and t
 
 ### Task 9: The trip sheet on phone and desktop
 
-**Goal:** One trip sheet (name, date, team, starting station, station prefix with its clash warning) opens from Survey > More > Trip (New trip, Edit trip) on the phone, and from the cave shelf's New trip, the Notebook's new-trip button and its Trip settings button on the desktop; a started trip records its start station; the phone's Survey takes up a changed prefix at once.
+**Goal:** One trip sheet (name, date, team, starting station, station prefix with the next free letter suggested and its clash warning) opens from Survey > More > Trip (New trip, Edit trip) on the phone, and from the cave shelf's New trip, the Notebook's new-trip button and its Trip settings button on the desktop; a started trip records its start station; the phone's Survey takes up a changed prefix at once.
 
 **Files:**
 - Create: `apps/web/src/lib/trip-sheet.svelte.ts`
@@ -2854,13 +3783,15 @@ git commit -m "web: a trip's team as chips with suggestions from this cave and t
 - Modify: `apps/web/src/components/PhoneSurveyMore.svelte` (imports lines 5-14; after the Trip row, line 45)
 - Modify: `apps/web/src/lib/caves.ts` (`startTrip`, lines 526-536)
 - Modify: `apps/web/src/panels/NotebookPanel.svelte` (`newTrip` lines 162-167; header buttons after line 290)
-- Test: `npx svelte-check`; behaviour by hand in Task 12
+- Test: `npx svelte-check`; behaviour by hand in Task 13
 
 **Acceptance Criteria:**
 - [ ] Survey > More shows New trip and Edit trip under the Trip picker; New trip makes "Trip N", picks it and opens its sheet.
+- [ ] A new trip's Team field is empty: nothing pre-fills it (not the last trip's team, not this device's name).
+- [ ] With no prefix the sheet offers "Use C" (the next free letter: no other trip's prefix, no station name's letters); with a prefix it says "Next station B1".
 - [ ] The cave shelf's New trip (and "New trip from <station>") opens the sheet, with Start set to that station.
 - [ ] The Notebook's + button and Trip settings button open the sheet for that trip.
-- [ ] Typing a prefix another trip uses shows "<trip> already uses the prefix B: …"; a bad prefix ("B2") shows the reason and is not kept.
+- [ ] Typing a prefix another trip uses shows "<trip> already uses B. Two teams with one letter may both make the same names." with "Use C?" (it warns, never blocks); a bad prefix ("B2") shows the reason and is not kept.
 - [ ] After setting prefix B on the open trip, the phone's Survey next station reads B1 without reopening the trip.
 - [ ] `npx svelte-check` 0 errors.
 
@@ -2892,13 +3823,15 @@ export function closeTripSheet() {
   // The trip sheet: a trip's name, date, team, starting station and station prefix, on the phone (Survey > More > Trip:
   // New trip, Edit trip) and the desktop (the cave shelf's New trip, the Notebook's new-trip and Trip settings buttons).
   // Every change is one undo step in the Notebook's history. With a prefix (B) the next-station suggestion starts at B1
-  // and counts from there, so teams surveying offline from one tie-in never hand out the same names; another trip that
-  // already uses the prefix is named in a warning. A trip planned here on the desktop ("Team B, from A7, prefix B")
-  // reaches a phone with the cave when it is synced.
+  // and counts from there, so teams surveying offline from one tie-in never hand out the same names; the next free letter
+  // is offered, and another trip that already uses the prefix is named in a warning (a warning only: a team may be
+  // carrying on another's line on purpose). A new trip's team starts empty: nothing is pre-filled. A trip planned here on
+  // the desktop ("Team B, from A7, prefix B") reaches a phone with the cave when it is synced.
   import { untrack } from 'svelte';
   import TeamField from './TeamField.svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
+  import { suggestNext } from '../lib/notebook';
   import { phone } from '../lib/phone.svelte';
   import { syncToTrip } from '../lib/survey.svelte';
   import { closeTripSheet, tripSheet } from '../lib/trip-sheet.svelte';
@@ -2936,6 +3869,17 @@ export function closeTripSheet() {
       return [];
     }
   });
+  /** The letter to offer: no other trip uses it as a prefix and no station name starts with it. */
+  const freeLetter = $derived.by(() => {
+    void cave.version;
+    try {
+      return tripSheet.trip ? engine.tripNextPrefix(tripSheet.trip) : '';
+    } catch {
+      return '';
+    }
+  });
+  /** The first station the prefix gives from the trip's start (the rule of lib/notebook.ts `suggestNext`). */
+  const nextStation = $derived(prefix.trim() ? suggestNext(page?.start_label || 'A1', new Set(stations.map((s) => s.label)), prefix) : '');
 
   function run(r: string): boolean {
     const bad = r.startsWith('error');
@@ -2970,11 +3914,17 @@ export function closeTripSheet() {
         {#each stations as s (s.id)}<option value={s.id}>{s.label}</option>{/each}
       </select>
     </label>
-    <label class="row"><span class="lab">Prefix</span>
-      <input value={prefix} maxlength="8" placeholder="B" autocapitalize="characters" autocomplete="off" oninput={(e) => (prefix = e.currentTarget.value)} onchange={(e) => setPrefix(e.currentTarget.value)} aria-label="Station prefix" />
-    </label>
-    <p class="hint">{prefix.trim() ? `New stations on this trip are named ${prefix.trim()}1, ${prefix.trim()}2, …` : 'With a prefix, each team names its own stations (B1, B2, …), so two teams never use the same names.'}</p>
-    {#if clashes.length}<p class="warn" role="alert">{clashes.join(', ')} already {clashes.length === 1 ? 'uses' : 'use'} the prefix {prefix.trim()}: pick another, or two teams will name stations alike.</p>{/if}
+    <div class="row"><span class="lab">Prefix</span>
+      <input class="short" value={prefix} maxlength="8" placeholder={freeLetter || 'B'} autocapitalize="characters" autocomplete="off" oninput={(e) => (prefix = e.currentTarget.value)} onchange={(e) => setPrefix(e.currentTarget.value)} aria-label="Station prefix" />
+      {#if !prefix.trim() && freeLetter}<button class="use" onclick={() => setPrefix(freeLetter)}>Use {freeLetter}</button>{/if}
+    </div>
+    <p class="hint">{prefix.trim() ? `Next station ${nextStation}. Each team gets its own letter.` : 'With a prefix (B, or LS for Lower Stream), each team names its own stations (B1, B2, …), so two teams never use the same names.'}</p>
+    {#if clashes.length}
+      <p class="warn" role="alert">
+        {clashes.join(', ')} already {clashes.length === 1 ? 'uses' : 'use'} {prefix.trim()}. Two teams with one letter may both make the same names.
+        {#if freeLetter}<button class="use" onclick={() => setPrefix(freeLetter)}>Use {freeLetter}?</button>{/if}
+      </p>
+    {/if}
     {#if message}<p class="warn" role="status">{message}</p>{/if}
   </div>
 {/if}
@@ -2999,6 +3949,8 @@ export function closeTripSheet() {
   .done { min-width: 72px; background: var(--accent); border: 1px solid var(--accent); color: var(--on-accent, #fff); font-weight: 600; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
   .hint { margin: 0; font-size: 12px; color: var(--muted); }
   .warn { margin: 0; font-size: 12px; color: var(--warn); }
+  .row > input.short { flex: 0 0 80px; }
+  .use { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--accent); border-radius: 6px; background: none; color: var(--accent); cursor: pointer; }
 </style>
 ```
 
@@ -3186,7 +4138,7 @@ git commit -m "web: caver name and note in the property registry" -m "Co-Authore
 
 ### Task 11: The Cavers panel and the phone's Cavers view
 
-**Goal:** A dockable Cavers panel (and a fourth view of the phone's Notebook tab, beside Photos) lists everyone who has been on a trip with trip count and first and last dates, plus everyone who edited the cave marked "edited"; picked cavers show their Name and Note from the registry; Merge folds one into another; the panel has its own Undo and Redo and a Handbook page.
+**Goal:** A dockable Cavers panel (and a fourth view of the phone's Notebook tab, beside Photos) lists everyone who has been on a trip with trip count, roles and first and last dates, plus every editor of the cave marked "edited"; a look-alike name shows "like Ana Ruiz? · Merge" (one tap); two picked cavers merge with "Merge 2 cavers"; picked cavers show their Name and Note from the registry; the panel has its own Undo and Redo and a Handbook page.
 
 **Files:**
 - Create: `apps/web/src/panels/CaversPanel.svelte`
@@ -3202,9 +4154,11 @@ git commit -m "web: caver name and note in the property registry" -m "Co-Authore
 
 **Acceptance Criteria:**
 - [ ] View > Cavers opens the panel; on the phone the Notebook tab shows a fourth segment (people icon) that opens it.
-- [ ] Each caver row shows trips and "first – last"; someone who only edited shows "edited" and no trips.
-- [ ] Picking a caver shows Name and Note; Shift/Ctrl-click picks several and a Note change goes to all.
-- [ ] Merge into another caver moves every trip; the panel's Undo (and Ctrl/Cmd+Z in the panel) brings the merged caver back; it never undoes Notebook work.
+- [ ] Each caver row shows trips, roles, first and last trip; someone who only edited shows "edited" and no trips; a guest named "Laptop" is listed too.
+- [ ] "Anna Ruiz" (1 trip) beside "Ana Ruiz" (7 trips) shows "like Ana Ruiz? · Merge"; one tap merges, and the same on the phone view.
+- [ ] Two picked cavers show "Merge 2 cavers" and "Merge keeps … and moves …'s N trips"; the one with more trips is kept.
+- [ ] Picking a caver shows Name and Note; Shift/Ctrl-click (each tap on the phone) picks several and a Note change goes to all.
+- [ ] The panel's Undo (and Ctrl/Cmd+Z in the panel) takes a Merge back; it never undoes Notebook work.
 - [ ] `npm run test:capabilities`, `npm run test:handbook` and `npm run test:docktidy` pass; `npx svelte-check` 0 errors.
 
 **Verify:** `cd apps/web && npm run test:capabilities && npm run test:handbook && npm run test:docktidy && npx svelte-check` → all pass, `0 errors`
@@ -3217,18 +4171,21 @@ git commit -m "web: caver name and note in the property registry" -m "Co-Authore
 
 ```svelte
 <script lang="ts">
-  // The Cavers panel: everyone who has been on a trip in this cave, with how many trips and the first and last trip
-  // dates, plus everyone who edited the cave (the file's people) marked "edited". Derived from the cave each time
-  // (crates/cave-team `contributors`); nothing extra is stored. Pick a caver (Shift or Ctrl/Cmd for several) to change
-  // the Name and Note, straight from the property registry (lib/property-defs.ts). Merge folds a misspelt caver into the
-  // right one: every trip of the one moves to the other. The panel keeps its own Undo and Redo (scope `cavers`). On the
-  // phone it is a view of the Notebook tab (components/PhoneNotebook.svelte).
+  // The Cavers panel: everyone who has been on a trip in this cave, with how many trips, their roles and the first and
+  // last trip dates, plus everyone who edited the cave (the file's people) marked "edited" (every editor, a guest still
+  // called "Laptop" too). Derived from the cave each time (crates/cave-team `contributors`); nothing extra is stored.
+  // Pick a caver (Shift or Ctrl/Cmd for several; on the phone each tap adds) to change the Name and Note, straight from
+  // the property registry (lib/property-defs.ts). Merge folds a misspelt caver into the right one, every trip moving:
+  // "like Ana Ruiz? · Merge" beside a look-alike name does it in one tap, and with two cavers picked "Merge 2 cavers"
+  // keeps the one with more trips. The panel keeps its own Undo and Redo (scope `cavers`). On the phone it is a view of
+  // the Notebook tab (components/PhoneNotebook.svelte).
   import { untrack, type Snippet } from 'svelte';
   import { Merge } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
   import CommonProps from '../components/CommonProps.svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, loadEngine, type CaverRow } from '../lib/engine';
+  import { phone } from '../lib/phone.svelte';
   import { loadSubjects } from '../lib/property-defs';
 
   let { compact = false, lead }: { compact?: boolean; lead?: Snippet } = $props();
@@ -3256,26 +4213,29 @@ git commit -m "web: caver name and note in the property registry" -m "Co-Authore
     void cave.version;
     return ready && picked.length ? loadSubjects({ stations: [], shots: [], drawn: [], cavers: picked }) : [];
   });
-  const others = $derived(rows.filter((r) => r.id && r.id !== picked[0]));
-  let into = $state('');
+  /** Two cavers picked: the one with more trips is kept (as many: the first picked). */
+  const pair = $derived.by(() => {
+    if (picked.length !== 2) return null;
+    const both = picked.map((id) => rows.find((r) => r.id === id)).filter((r): r is CaverRow => !!r);
+    if (both.length !== 2) return null;
+    const [a, b] = both;
+    return b.trips > a.trips ? { keep: b, fold: a } : { keep: a, fold: b };
+  });
   let message = $state('');
   const count = $derived(rows.filter((r) => r.id).length);
 
   function pick(r: CaverRow, e: MouseEvent) {
     if (!r.id) return;
     const id = r.id;
-    const many = e.shiftKey || e.metaKey || e.ctrlKey;
+    const many = phone.on || e.shiftKey || e.metaKey || e.ctrlKey;
     picked = many ? (picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]) : [id];
-    into = '';
   }
-  function merge() {
-    const from = picked[0];
-    if (!from || !into || from === into) return;
+  /** Folds `from` into `into`: every trip of `from` moves (crates/cave-team `merge`); one Undo step here. */
+  function merge(from: string, into: string) {
     const r = engine.caverMerge(from, into);
     message = r === 'ok' ? '' : r.replace(/^error: /, '');
     if (r !== 'ok') return;
     picked = [into];
-    into = '';
     changed();
   }
   function onKey(e: KeyboardEvent) {
@@ -3283,7 +4243,8 @@ git commit -m "web: caver name and note in the property registry" -m "Co-Authore
     e.preventDefault();
     if (e.shiftKey ? engine.redo('cavers') : engine.undo('cavers')) changed();
   }
-  const dates = (r: CaverRow): string => (!r.first ? '' : r.first === r.last ? r.first : `${r.first} – ${r.last}`);
+  const day = (d: string): string => d || '—';
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the panel takes Ctrl/Cmd+Z for its own history -->
@@ -3291,45 +4252,37 @@ git commit -m "web: caver name and note in the property registry" -m "Co-Authore
   <div class="bar">
     {#if lead}{@render lead()}{/if}
     <PanelUndo scope="cavers" label="in Cavers" />
-    <span class="where">{count} {count === 1 ? 'caver' : 'cavers'}</span>
+    <span class="where">{plural(count, 'caver', 'cavers')}</span>
+    <span class="grow"></span>
+    {#if pair}<button onclick={() => merge(pair.fold.id!, pair.keep.id!)} title="Keeps {pair.keep.name}; every trip of {pair.fold.name} moves to them (Undo brings it back)"><Merge size={14} /> Merge 2 cavers</button>{/if}
   </div>
   <div class="body">
     {#if !rows.length}
       <p class="empty">No cavers yet. Add people to a trip's Team (the Notebook, or the trip sheet: on the phone Survey &gt; More &gt; Edit trip) and they are listed here.</p>
     {:else}
       <table>
-        <thead><tr><th>Name</th><th class="num">Trips</th><th>When</th><th></th></tr></thead>
+        <thead><tr><th>Caver</th><th class="num">Trips</th>{#if !compact}<th>Roles</th><th>First trip</th>{/if}<th>Last trip</th></tr></thead>
         <tbody>
           {#each rows as r (r.id ?? `edited:${r.name}`)}
             <tr class:on={!!r.id && picked.includes(r.id)}>
               <td>
                 {#if r.id}<button class="name" onclick={(e) => pick(r, e)}>{r.name}</button>{:else}<span class="name only">{r.name}</span>{/if}
+                {#if r.edited}<span class="tag" title="Edited this cave in CaveCAD">edited</span>{/if}
+                {#if r.like && r.id}<button class="like" onclick={() => merge(r.id!, r.like!)} title="Merge {r.name} into {r.like_name}: every trip moves (Undo brings it back)">like {r.like_name}? · Merge</button>{/if}
                 {#if r.note}<span class="note">{r.note}</span>{/if}
               </td>
               <td class="num">{r.trips || ''}</td>
-              <td class="when">{dates(r)}</td>
-              <td>{#if r.edited}<span class="tag" title="Edited this cave in CaveCAD">edited</span>{/if}</td>
+              {#if !compact}<td class="roles">{r.roles.join(', ') || '—'}</td><td class="when">{day(r.first)}</td>{/if}
+              <td class="when">{day(r.last)}</td>
             </tr>
           {/each}
         </tbody>
       </table>
     {/if}
   </div>
+  {#if pair}<p class="msg">Merge keeps “{pair.keep.name}” and moves {pair.fold.name}'s {plural(pair.fold.trips, 'trip', 'trips')} to them.</p>{/if}
   {#if subjects.length}
-    <div class="props">
-      <CommonProps {subjects} undo={false} />
-      {#if picked.length === 1 && others.length}
-        <div class="merge">
-          <label>Merge into
-            <select bind:value={into} aria-label="Merge into">
-              <option value="">Choose…</option>
-              {#each others as r (r.id)}<option value={r.id}>{r.name}</option>{/each}
-            </select>
-          </label>
-          <button disabled={!into} onclick={merge} title="Every trip of the picked caver moves to this one, and the picked caver is removed (Undo brings it back)"><Merge size={14} /> Merge</button>
-        </div>
-      {/if}
-    </div>
+    <div class="props"><CommonProps {subjects} undo={false} /></div>
   {/if}
   {#if message}<p class="msg" role="alert">{message}</p>{/if}
 </div>
@@ -3337,7 +4290,9 @@ git commit -m "web: caver name and note in the property registry" -m "Co-Authore
 <style>
   .panel { display: flex; flex-direction: column; height: 100%; min-height: 0; outline: none; }
   .bar { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--line); flex: none; }
+  .bar button { display: inline-flex; align-items: center; gap: 4px; }
   .where { font-size: 12px; color: var(--muted); }
+  .grow { flex: 1; }
   .body { flex: 1; min-height: 0; overflow: auto; padding: 4px 6px; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; }
   th { text-align: left; font-weight: 600; color: var(--muted); padding: 2px 4px; border-bottom: 1px solid var(--line); }
@@ -3345,13 +4300,13 @@ git commit -m "web: caver name and note in the property registry" -m "Co-Authore
   tr.on td { background: color-mix(in srgb, var(--accent) 18%, transparent); }
   .num { text-align: right; font-variant-numeric: tabular-nums; }
   .when { white-space: nowrap; color: var(--muted); }
+  .roles { color: var(--muted); }
   .name { padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
-  .name.only { font-weight: 400; color: var(--muted); cursor: default; }
+  .name.only { font-weight: 400; }
   .note { display: block; color: var(--muted); font-size: 11px; }
-  .tag { padding: 0 4px; border-radius: 3px; font-size: 10px; background: var(--panel-2); border: 1px solid var(--line); }
+  .tag { margin-left: 4px; padding: 0 4px; border-radius: 3px; font-size: 10px; background: var(--panel-2); border: 1px solid var(--line); }
+  .like { margin-left: 6px; padding: 0 6px; border: 1px solid var(--warn); border-radius: 10px; background: none; color: var(--warn); font: inherit; font-size: 11px; cursor: pointer; }
   .props { flex: none; border-top: 1px solid var(--line); padding: 6px; max-height: 45%; overflow: auto; }
-  .merge { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; }
-  .merge button { display: inline-flex; align-items: center; gap: 4px; }
   .empty, .msg { font-size: 12px; color: var(--muted); margin: 6px; }
   .compact .bar { min-height: var(--p-hit, 40px); }
 </style>
@@ -3362,7 +4317,7 @@ git commit -m "web: caver name and note in the property registry" -m "Co-Authore
 ```markdown
 # Cavers
 
-The Cavers panel lists everyone who has worked on this cave: each person who has been on a trip, with how many trips and the dates of their first and last, and everyone who has edited the cave in CaveCAD, marked "edited".
+The Cavers panel lists everyone who has worked on this cave: each person who has been on a trip, with how many trips, their roles and the dates of their first and last, and everyone who has edited the cave in CaveCAD, marked "edited".
 
 ## When you reach for it
 
@@ -3376,17 +4331,22 @@ The Cavers panel lists everyone who has worked on this cave: each person who has
 
 1. Open **Cavers** from the View tab. On the phone it is the fourth button on the [Notebook](notebook) screen.
 2. The list is worked out from the trips each time. Add people to a trip's **Team** (in the [Notebook](notebook), or on the trip sheet) and they appear here.
-3. Click a name to pick it. Its **Name** and **Note** show below the list; change them there. Shift-click or Ctrl-click to pick several and change their notes together.
-4. To fold a misspelt name into the right one, pick the misspelt name, choose the right one under **Merge into**, then **Merge**. Every trip of the first moves to the second, and the first is gone.
-5. **Undo** in the panel takes back a rename, a note or a Merge.
+3. Click a name to pick it. Its **Name** and **Note** show below the list; change them there. Shift-click or Ctrl-click (on the phone, tap each) to pick several and change their notes together.
+4. A name that looks like a slip of another ("Anna Ruiz" beside "Ana Ruiz", or "A. Ruiz") shows **like Ana Ruiz? · Merge**. Tap it to fold the slip into the right name: every trip moves.
+5. To merge any two names, pick both and choose **Merge 2 cavers**. The one with more trips is kept.
+6. **Undo** in the panel takes back a rename, a note or a Merge.
+
+A caver's role on a trip (instruments, book, sketch, point, photographer, or one you type, such as rigging) is set on the trip's Team: tap the person's name there. Photos taken on a trip are credited to its photographer; see [Photos](photos).
 
 When you type a team member on a trip, CaveCAD suggests this cave's cavers first (the most recent trips first), then cavers from your other caves on this device, with that cave's name in grey.
 
 ## What can go wrong
 
-- **The same person twice**: names that differ only in capitals or spaces are already one caver. Any other difference makes two: Merge them.
+- **The same person twice**: names that differ only in capitals or spaces are already one caver. Any other difference makes two: Merge them. "like …?" only shows for a one-letter slip or an initial; pick both names to merge others.
+- **A name merged away comes back from another phone**: a phone that had not seen the Merge may add the old name to a trip. After the next sync it shows under the name it was merged into.
 - **"edited" with no trips**: that person changed the cave in CaveCAD but is not on any trip's team.
 - **An old spelling in an exported survey file**: the export writes the trip's members as they are named now. Rename the caver, then export again.
+- **A role missing from an export**: Survex and Therion only know set words. Instruments, book, sketch and point always go out; a typed role goes only if the format knows it. Compass writes every role in brackets. Walls has no team line.
 
 ## Related
 
@@ -3411,7 +4371,7 @@ In `apps/web/src/handbook/pages/notebook.md`: replace step 2 of "How to use it" 
 ```markdown
 ### Trip settings and station prefix
 
-Click **Trip settings** (the sliders button beside the trip list) to open the trip sheet: name, date, team, the station the trip starts from, and a **station prefix**. With prefix `B` the next station after the starting station is `B1`, then `B2`, and so on. Give each team its own prefix before it goes underground and two teams surveying from the same station never use the same names. The sheet warns when another trip already uses the prefix. On the phone the same sheet is under Survey > More > **Edit trip**.
+Click **Trip settings** (the sliders button beside the trip list) to open the trip sheet: name, date, team, the station the trip starts from, and a **station prefix** (short text: `B`, or `LS` for Lower Stream). The sheet offers the next free letter. With prefix `B` the next station after the starting station is `B1`, then `B2`, and so on. Give each team its own prefix before it goes underground and two teams surveying from the same station never use the same names. The sheet warns (but does not stop you) when another trip already uses the prefix. A new trip's team starts empty. Tap a name in the team to give them a role (photos taken on the trip are credited to its photographer). On the phone the same sheet is under Survey > More > **Edit trip**.
 ```
 
 and add `- [Cavers](cavers)` at the end of "## Related".
@@ -3431,7 +4391,325 @@ git commit -m "web: Cavers panel (desktop dock, phone Notebook view) with Merge 
 
 ---
 
-### Task 12: Full checks and the two-team check on Pitfall Cave and Plumbline Pit
+### Task 12: Who took a photo: PhotoBy at capture, the By picker, "by Ana Ruiz", and the registry
+
+**Goal:** A photo taken on the phone is credited (`PhotoBy`) from its trip in the same undo step as the photo: the trip's one photographer; with several, the one picked last on this device for that trip; with none (or several and none picked yet), nobody, and the after-shot sheet's By picker (the trip's team, photographers first) asks. The station-photos plan's three `photo-by` slots (after-shot sheet, full view, Photos panel meta line) read "by Ana Ruiz" through `photoBy()`, and `photo.by` is a property in the registry, so several photos can be credited at once.
+
+**Files:**
+- Modify: `crates/cave-photo/Cargo.toml` (`[dependencies]`)
+- Modify: `crates/cave-photo/src/lib.rs` (`PhotoInfo`; `Resolver::info`; `mod tests`)
+- Modify: `apps/web/src/lib/engine.ts` (`PhotoInfo` interface)
+- Modify: `apps/web/src/lib/photo-files.ts` (`photoBy`, `photoMeta`)
+- Create: `apps/web/src/lib/photo-credit.ts`
+- Modify: `apps/web/tests/photos.check.ts`
+- Modify: `apps/web/src/lib/photos.svelte.ts` (`PhotoTarget`; `addPhotos`)
+- Modify: `apps/web/src/components/CameraButton.svelte` (`got()`)
+- Create: `apps/web/src/components/PhotoByPicker.svelte`
+- Modify: `apps/web/src/components/PhotoSheet.svelte` (after the `photo-by` slot)
+- Modify: `apps/web/src/lib/caver-props.ts`, `apps/web/src/lib/property-defs.ts`, `apps/web/tests/properties.check.ts`
+- Modify: `docs/CODE-INDEX.md`
+- Test: `crates/cave-photo/src/lib.rs`, `apps/web/tests/photos.check.ts`, `apps/web/tests/properties.check.ts`
+
+**Acceptance Criteria:**
+- [ ] `PhotoInfo` carries `by` (caver id, resolved through merges) and `by_name`; `photoBy` gives "by Ana Ruiz" or ''; the full view, the Photos panel meta line and the after-shot sheet show it.
+- [ ] A photo taken on a trip with one photographer is credited to them; the photo and its credit are one undo step.
+- [ ] With two photographers, the one picked last on this device for that trip is credited; with none picked yet, or no photographer, nobody, and the sheet's By picker shows "Who took it?".
+- [ ] Picking in the By picker credits the photo and remembers the choice for that trip on this device only.
+- [ ] `photo.by` is in the registry: two photos by different people read VARIOUS; a change credits only those that differ.
+- [ ] `cargo test -p cave-photo`, `npm run test:photos`, `npm run test:properties` pass; `npx svelte-check` 0 errors.
+
+**Verify:** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-photo && cd apps/web && npm run test:photos && npm run test:properties && npx svelte-check` → all pass, `0 errors`
+
+**Steps:**
+
+- [ ] **Step 1: Write the failing checks.**
+  - In `crates/cave-photo/src/lib.rs`, inside `mod tests`, add:
+
+```rust
+    #[test]
+    fn a_photo_names_who_took_it() {
+        use cave_doc::{Action, ActorId, Document, Field, Kind, Value};
+        let mut doc = Document::new(ActorId(1));
+        let (photo, trip) = (cave_id::Id::from_name("test-photo-by"), cave_id::Id::from_name("test-trip-by"));
+        doc.edit(vec![
+            Action::Create { id: trip, kind: Kind::Trip },
+            Action::Create { id: photo, kind: Kind::Photo },
+            Action::Set { id: photo, field: Field::PhotoPath, value: Value::Text("images/x.jpg".into()) },
+        ])
+        .unwrap();
+        let a = cave_team::add_member(&doc, trip, "Ana Ruiz").unwrap();
+        doc.edit(a).unwrap();
+        let ana = cave_team::caver_id("Ana Ruiz").unwrap();
+        let a = cave_team::set_photo_by(&doc, &[photo], Some(ana)).unwrap();
+        doc.edit(a).unwrap();
+        let info = crate::Resolver::new(&doc).info(photo).unwrap();
+        assert_eq!((info.by, info.by_name.as_str()), (Some(ana.to_string()), "Ana Ruiz"));
+    }
+```
+
+  - In `apps/web/tests/photos.check.ts` replace the line `ok(photoBy(P) === '', 'the photo-by slot is empty until the trips plan (Part E) fills it');` with:
+
+```ts
+ok(photoBy(P) === '' && photoBy({ by_name: 'Ana Ruiz' }) === 'by Ana Ruiz', 'the photo-by slot names who took it, or nothing');
+ok(photoMeta({ ...P, by_name: 'Ana Ruiz' }, 'en-US').endsWith(' · by Ana Ruiz'), 'the meta line ends with who took it');
+
+import { remember, rememberedFor } from '../src/lib/photo-credit.ts';
+const kept = new Map<string, string>();
+const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+ok(rememberedFor(store, 't1') === '', 'nobody remembered for a trip at first');
+remember(store, 't1', 'c2');
+ok(rememberedFor(store, 't1') === 'c2' && rememberedFor(store, 't2') === '', 'the photographer picked last is remembered per trip');
+ok(rememberedFor(null, 't1') === '', 'no storage: nothing remembered, nothing breaks');
+```
+
+  - In `apps/web/tests/properties.check.ts`, before `if (bad) process.exit(1);`, add:
+
+```ts
+// Who took a photo (lib/caver-props.ts): a choice of the cave's cavers, bulk-editable
+import { photoByProp, type PhotoByData } from '../src/lib/caver-props.ts';
+type PB = Subject<PhotoByData>;
+const credited: string[] = [];
+const byP = photoByProp<PB>({ photoSetBy: (ids, c) => (credited.push(`${ids.join()}>${c}`), 'ok') }, (s) => s.data, () => [['c1', 'Ana Ruiz'], ['c2', 'Ben Ott']]);
+const pic = (id: string, by: string | null): PB => ({ type: 'photo', id, data: { by } });
+ok(sharedValue([pic('p1', 'c1'), pic('p2', 'c2')], byP).various, 'photos by different people read VARIOUS');
+ok(byP.read(pic('p3', null)) === '', 'a photo nobody is credited with reads Not known');
+writeAll([pic('p1', 'c1'), pic('p2', 'c2')], byP, 'c1');
+ok(credited.join('|') === 'p2>c1', 'a bulk change credits only the photos that differ');
+ok(byP.options!()[0][1] === 'Not known', 'Not known is a choice');
+ok(commonProps([pic('p1', 'c1'), { type: 'station', id: 's', data: { by: null } }], [byP]).length === 0, 'a station has no By');
+```
+
+  `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test -p cave-photo` → compile error (`no field 'by' on type 'PhotoInfo'`); `cd apps/web && npm run test:photos` → fails (`photo-credit.ts` not found).
+
+- [ ] **Step 2: The photo knows who took it.** In `crates/cave-photo/Cargo.toml` `[dependencies]` add `cave-team = { path = "../cave-team" }`. In `crates/cave-photo/src/lib.rs`, in `pub struct PhotoInfo` after `pub trip: Option<String>,` add:
+
+```rust
+    /// Who took it (`PhotoBy`, as the caver it stands for now: crates/cave-team `photo_by`), or `None`.
+    pub by: Option<String>,
+    /// Their name, or empty.
+    pub by_name: String,
+```
+
+In `Resolver::info`, before `Some(PhotoInfo {` add `let by = cave_team::photo_by(self.doc, photo);` and after `trip: e.reference(Field::PhotoTrip).map(|t| t.to_string()),` add:
+
+```rust
+            by: by.map(|c| c.to_string()),
+            by_name: by
+                .and_then(|c| self.doc.entity(c))
+                .map(|c| c.text(Field::CaverName))
+                .unwrap_or_default(),
+```
+
+In `apps/web/src/lib/engine.ts`, in `export interface PhotoInfo`, after `trip: string | null;` add:
+
+```ts
+  /** Who took it (a caver id; crates/cave-team `photo_by`), or null. */
+  by: string | null;
+  /** Their name, or ''. */
+  by_name: string;
+```
+
+`cargo test -p cave-photo` → passes.
+
+- [ ] **Step 3: The slot, and the remembered photographer.** In `apps/web/src/lib/photo-files.ts` replace the `photoBy` function (with its doc comment) by:
+
+```ts
+/** What the `photo-by` slot shows for a photo: who took it (`PhotoBy`: the trip member tagged photographer when it was
+ *  taken, or the one picked on the after-shot sheet; crates/cave-team), `by Ana Ruiz`, or '' when not known. Every
+ *  place that names a photographer calls this. */
+export function photoBy(p: { by_name?: string }): string {
+  return p.by_name ? `by ${p.by_name}` : '';
+}
+```
+
+and in `photoMeta`'s parameter type add `by_name?: string;`. Create `apps/web/src/lib/photo-credit.ts`:
+
+```ts
+// Who a photo is credited to when its trip has several photographers (crates/cave-team `capture_photographer`): the one
+// picked last on this device for that trip. This keeps that choice per trip in this browser only: a convenience, never
+// cave data. Engine-free, checked in Node (tests/photos.check.ts).
+const KEY = 'cavecad.photographer.';
+
+/** The bit of `Storage` used here (a stand-in in tests). */
+export type KeyStore = Pick<Storage, 'getItem' | 'setItem'>;
+
+/** This browser's storage, or null where it is blocked. */
+export function deviceStorage(): KeyStore | null {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** The caver picked last for `trip` on this device, or ''. */
+export function rememberedFor(store: KeyStore | null, trip: string): string {
+  try {
+    return (trip && store?.getItem(KEY + trip)) || '';
+  } catch {
+    return '';
+  }
+}
+
+/** Remembers `caver` as the photographer picked for `trip` on this device. */
+export function remember(store: KeyStore | null, trip: string, caver: string): void {
+  try {
+    if (trip && caver) store?.setItem(KEY + trip, caver);
+  } catch {
+    /* not remembered */
+  }
+}
+```
+
+`npm run test:photos` → passes.
+
+- [ ] **Step 4: Credit at capture, in the photo's own undo step.** In `apps/web/src/lib/photos.svelte.ts`:
+  - In `interface PhotoTarget`, after `trip: string;` add `/** Who took it (a caver id; the trips plan: the trip's photographer), or nothing. */ by?: string;`.
+  - In `addPhotos`, replace the statement that begins `const r = engine.photoAdd(` and ends `      );` with:
+
+```ts
+      // the photo and who took it are one undo step
+      const r = engine.editGroup(() => {
+        const made = engine.photoAdd(
+          { ext: photoExt(f.name, f.type)!, sha, size: f.size, station: at.station, label: at.label, trip: at.trip, caption: '', heading: aim.heading, tilt: aim.tilt, taken_at: new Date(f.lastModified || Date.now()).toISOString() },
+          scope,
+        );
+        if (typeof made !== 'string' && at.by) engine.photoSetBy([made.id], at.by, scope);
+        return made;
+      });
+```
+
+  In `apps/web/src/components/CameraButton.svelte`: add `import { deviceStorage, rememberedFor } from '../lib/photo-credit';` (and `import { engine } from '../lib/engine';` if the file does not import `engine` yet), and in `got()` replace
+
+```ts
+    const r = await addPhotos([file], { station: '', label: survey.standing, trip: cave.trip }, scope, aim); // the survey session's trip
+```
+
+  with
+
+```ts
+    // who took it: the trip's photographer; of several, the one picked last here for this trip (crates/cave-team)
+    const by = engine.tripPhotographer(cave.trip, rememberedFor(deviceStorage(), cave.trip));
+    const r = await addPhotos([file], { station: '', label: survey.standing, trip: cave.trip, by }, scope, aim); // the survey session's trip
+```
+
+- [ ] **Step 5: The By picker on the after-shot sheet.** Create `apps/web/src/components/PhotoByPicker.svelte`:
+
+```svelte
+<script lang="ts">
+  // The after-shot sheet's By: who took the photo, from the team of the trip it was taken on (its photographers first).
+  // "Who took it?" when nobody is credited (no photographer, or several and none picked yet on this device). A pick
+  // credits the photo (one undo step in `scope`) and is remembered on this device for that trip, so the trip's next
+  // photos are credited the same way (lib/photo-credit.ts, crates/cave-team `capture_photographer`).
+  import { cave, changed } from '../lib/cave.svelte';
+  import { engine, type PhotoInfo, type Scope } from '../lib/engine';
+  import { deviceStorage, remember } from '../lib/photo-credit';
+
+  let { p, scope }: { p: PhotoInfo; scope: Scope } = $props();
+  const team = $derived.by(() => {
+    void cave.version;
+    try {
+      return p.trip ? engine.tripTeam(p.trip).filter((m) => !m.written) : [];
+    } catch {
+      return [];
+    }
+  });
+  const choices = $derived([...team.filter((m) => m.role === 'photographer'), ...team.filter((m) => m.role !== 'photographer')]);
+  let message = $state('');
+
+  function pick(caver: string) {
+    const r = engine.photoSetBy([p.id], caver, scope);
+    message = r === 'ok' ? '' : r.replace(/^error: /, '');
+    if (r !== 'ok') return;
+    if (p.trip && caver) remember(deviceStorage(), p.trip, caver);
+    changed();
+  }
+</script>
+
+<label class="f">
+  <span>By</span>
+  <select value={p.by ?? ''} onchange={(e) => pick(e.currentTarget.value)} aria-label="Who took the photo">
+    <option value="">{p.by ? 'Not known' : 'Who took it?'}</option>
+    {#if p.by && !choices.some((m) => m.caver === p.by)}<option value={p.by}>{p.by_name}</option>{/if}
+    {#each choices as m (m.caver)}<option value={m.caver}>{m.name}{m.role === 'photographer' ? ' (photographer)' : ''}</option>{/each}
+  </select>
+</label>
+{#if message}<p class="msg" role="status">{message}</p>{/if}
+
+<style>
+  .f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  .f select { min-height: 40px; font: inherit; font-size: 15px; color: var(--text); }
+  .msg { margin: 0; font-size: 12px; }
+</style>
+```
+
+  In `apps/web/src/components/PhotoSheet.svelte` add `import PhotoByPicker from './PhotoByPicker.svelte';` and, right after the `photo-by` slot line (`{#if photoBy(p)}<p class="meta by" data-slot="photo-by">{photoBy(p)}</p>{/if}`), add `<PhotoByPicker {p} {scope} />`. The full view (`PhotoView.svelte`) and the Photos panel already render the slot through `photoBy(p)`: they need no change.
+
+- [ ] **Step 6: The registry.** In `apps/web/src/lib/caver-props.ts` append:
+
+```ts
+/** The engine call the photo By write goes through. */
+export interface PhotoByIO {
+  photoSetBy(ids: string[], caver: string): string;
+}
+/** What the By reads from a photo subject. */
+export interface PhotoByData {
+  by: string | null;
+}
+
+/** Who took a photo: a choice of the cave's cavers ('' for not known); several photos can be credited at once. */
+export function photoByProp<S extends Subject>(io: PhotoByIO, data: (s: S) => PhotoByData, cavers: () => [string, string][]): Prop<S> {
+  return {
+    id: 'photo.by',
+    label: 'By',
+    group: 'Photo',
+    control: 'select',
+    options: () => [['', 'Not known'], ...cavers()],
+    applies: (s) => s.type === 'photo',
+    read: (s) => data(s).by ?? '',
+    write: (s, v) => io.photoSetBy([s.id], String(v ?? '')),
+  };
+}
+```
+
+  In `apps/web/src/lib/property-defs.ts` add `photoByProp` to the `./caver-props` import; after `const caverOf = ...` add:
+
+```ts
+/** The cave's cavers as choices ([id, name]), for a photo's By. */
+const caverChoices = (): [string, string][] => {
+  try {
+    return engine.caverList().flatMap((c) => (c.id ? [[c.id, c.name] as [string, string]] : []));
+  } catch {
+    return [];
+  }
+};
+```
+
+  and in `PROPERTIES` after the `photoStationProp(...)` line add `photoByProp(engine, (s) => ({ by: photoOf(s).by }), caverChoices),`.
+
+- [ ] **Step 7: Checks.**
+
+```bash
+export PATH=/opt/homebrew/opt/rustup/bin:$PATH
+cargo fmt -p cave-photo --check
+cargo clippy -p cave-photo --all-targets -- -D warnings
+cargo build --target wasm32-unknown-unknown -p cave-photo -p cave-team
+python3 tools/make_code_index.py
+cd apps/web && npm run test:photos && npm run test:properties && npm run build && npx svelte-check
+```
+
+Expected: fmt and clippy silent, wasm32 builds, `properties ok`, the photos check passes, `0 errors`.
+
+- [ ] **Step 8: Commit.**
+
+```bash
+git add crates/cave-photo Cargo.lock docs/CODE-INDEX.md apps/web/src/lib/engine.ts apps/web/src/lib/photo-files.ts apps/web/src/lib/photo-credit.ts apps/web/tests/photos.check.ts apps/web/src/lib/photos.svelte.ts apps/web/src/components/CameraButton.svelte apps/web/src/components/PhotoByPicker.svelte apps/web/src/components/PhotoSheet.svelte apps/web/src/lib/caver-props.ts apps/web/src/lib/property-defs.ts apps/web/tests/properties.check.ts
+git commit -m "Who took a photo: credited to the trip's photographer, By picker, shown and bulk-editable" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+---
+
+### Task 13: Full checks and the two-team check on Pitfall Cave and Plumbline Pit
 
 **Goal:** Every standing check passes, and by hand two phones' worth of trips (Team B and Team C) planned on the desktop, surveyed offline and synced back in both orders give one cave with no shared station names and one list of cavers, on Pitfall Cave and on Plumbline Pit.
 
@@ -3444,6 +4722,7 @@ git commit -m "web: Cavers panel (desktop dock, phone Notebook view) with Merge 
 - [ ] `cd apps/web && npm test` and `npx svelte-check` pass (0 errors).
 - [ ] By hand on Pitfall Cave: Team B and Team C trips planned on the desktop (prefixes B, C, same start), each surveyed on its own phone, synced back in both orders: stations B1, B2, C1, C2 all present, no duplicate-name warning, the same caver typed on both phones listed once, Merge works and undoes.
 - [ ] By hand on Plumbline Pit: a prefixed trip starting at a pitch station names its stations from the prefix and the pitch leg shows no invented bearing.
+- [ ] By hand: roles (five buttons, a typed one), "like Ana Ruiz?" with its one-tap Merge on desktop and phone, every editor listed (a guest still named "Phone" too), a misspelt name added on a phone while the desktop merged it shows under the survivor after the sync, and a photo taken on the phone reads "by <the trip's photographer>".
 - [ ] An exported Compass file's team line lists the trip's members.
 
 **Verify:** `export PATH=/opt/homebrew/opt/rustup/bin:$PATH && cargo test && cd apps/web && npm test && npx svelte-check` → all pass, `0 errors`
@@ -3473,9 +4752,11 @@ Expected: fmt silent, clippy silent, every test passes, the wasm32 build finishe
 
 - [ ] **Step 6: Merge and export.** Add "Ana Ruis" to Team C, then in Cavers pick Ana Ruis, Merge into Ana Ruiz: Ana Ruiz now has both trips; the Cavers panel's Undo brings Ana Ruis back and the Notebook's Undo is untouched; Merge again. Pick Ana Ruiz and set a Note; pick two cavers and change both notes at once. Export > Compass (.dat): the Team C header line reads "Carl Hale, Ana Ruiz, Eli Park" (the members as named now).
 
-- [ ] **Step 7: Plumbline Pit (vertical guard).** Open Plumbline Pit; New trip from a station at the top of a shaft in ENTRANCE DROP with prefix `P`. On a phone (as in Step 4), add a near-vertical leg (inclination -88°): it is named P1, the next suggestion is P2, and the Map and the station detail show no bearing invented for the pitch leg.
+- [ ] **Step 7: Roles, look-alikes, editors and photo credits.** On Team B's sheet tap Ana Ruiz: five role buttons; choose Photographer. Tap Ben Ott, type `photo` in Other: it shows as photographer; tap Ben again and choose Book. Make a New trip: its Team field is empty. Add "Anna Ruiz" to Team C: in Cavers on the desktop and in the phone's Cavers view, "like Ana Ruiz? · Merge" shows beside it; tap it; Undo; pick both and choose Merge 2 cavers. The desktop's own name and a guest phone still named "Phone" both show "edited". With both phones synced from the desktop: merge "Ana Ruis" into "Ana Ruiz" on the desktop while Phone 2 adds "Ana Ruis" to Team C, then bring Phone 2's sync file in: Team C shows Ana Ruiz once. On Phone 1 (Team B, Ana the photographer) take a photo at B1: the sheet, the full view and the Photos panel read "by Ana Ruiz"; the Survey's Undo removes photo and credit together. Make Ben a photographer too: the next photo's sheet shows "Who took it?"; pick Ben; the photo after that reads "by Ben Ott". In the Photos panel pick two photos and set By for both at once. Export Survex: Ana's `*team` line carries no role word; Compass writes "Ana Ruiz (photographer)".
 
-- [ ] **Step 8: Commit** only if Steps 1-7 needed fixes (each with its test):
+- [ ] **Step 8: Plumbline Pit (vertical guard).** Open Plumbline Pit; New trip from a station at the top of a shaft in ENTRANCE DROP with prefix `P`. On a phone (as in Step 4), add a near-vertical leg (inclination -88°): it is named P1, the next suggestion is P2, and the Map and the station detail show no bearing invented for the pitch leg.
+
+- [ ] **Step 9: Commit** only if Steps 1-8 needed fixes (each with its test):
 
 ```bash
 git add -A crates apps/web docs/CODE-INDEX.md
@@ -3493,7 +4774,7 @@ git commit -m "Trips, teams and cavers: fixes from the full and by-hand checks" 
 | `TripTeam` unchanged in meaning; imports (Compass, Walls, Survex, Therion) fill it and make cavers and members (split on commas, semicolons, "and") | 2 (`split_team`, `import_team`), 4 (`to_document`) |
 | Exports write members' names when a trip has members, else `TripTeam` | 2 (`team_text`), 4 (`from_document`) |
 | Rename sets `CaverName`, id unchanged | 2 (`rename`), 5 (door), 10 (`caver.name`) |
-| Merge moves every member (new entities, old removed) and removes the merged caver | 2 (`merge`), 5, 11 (Merge UI) |
+| Merge moves every member (new entities, old removed); the merged caver is kept as `CaverMergedInto` (Deviation 11) and a place given to it on another device shows under the survivor, any sync order | 1, 2 (`merge`, `resolve`, convergence tests), 5, 11 (Merge UI) |
 | New fields in the permanent list | 1 |
 | Rules in `crates/cave-team` (wasm32-safe), doors in `cave-wasm`; on the wasm32 build line | 2, 5 |
 | Cavers view: desktop panel, phone Notebook view beside Photos; trip count, first and last dates; editors (`UserRow`) marked "edited"; derived each time | 2 (`contributors`), 5 (`editor_names`, `caver_list`), 11 |
@@ -3511,3 +4792,9 @@ git commit -m "Trips, teams and cavers: fixes from the full and by-hand checks" 
 | Stable ids, edits are ops, field names permanent, no file change for a new kind | 1, 2 |
 | Pitfall Cave and Plumbline Pit checks; standing checks | 12 |
 | Handbook page for a new panel (existing tests require it) | 11 |
+| Nathan: prefix short text, next free letter suggested, clash warns only | 2 (`check_prefix`, `next_free_prefix`), 5, 9 |
+| Nathan: a new trip's Team starts empty | 3 (`a_new_trip_starts_with_an_empty_team`), 9 |
+| Nathan: roles: five buttons plus typed; "photo" means photographer; exports map the known roles, typed ones as text where allowed; tests | 2 (`ROLES`, `canonical_role`), 4 (`team_role_word`, `team_with_roles`, writer tests), 8 |
+| Nathan: near-duplicates flagged "like Ana Ruiz?" with one-tap Merge, desktop and phone; simple tested rule | 2 (`looks_alike`, `contributors.like`), 11 |
+| Nathan: every editor shows, default device names included | 2 (contributors test with "Laptop"), 5 (`editor_names`), 11 |
+| Nathan: who took a photo is the trip's photographer (`PhotoBy`): one / several (picked last here) / none (picker); "by Ana Ruiz" in the three slots; registry property; convergence test; Merge re-points it | 1 (`PhotoBy`), 2 (`capture_photographer`, `set_photo_by`, `photo_by`, merge, convergence), 5, 6, 12 |

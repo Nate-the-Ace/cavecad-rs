@@ -1,4 +1,4 @@
-# Station photos, phone-desktop sync, trips and cavers, and the BIG page
+# Station photos, voice notes, phone-desktop sync, trips and cavers, and the BIG page
 
 Date: 2026-12-11. Status: design approved by Nathan in chat, spec awaiting his review.
 
@@ -14,12 +14,17 @@ the Bloomington Indiana Grotto (BIG), which supports CaveCAD's development.
 - **Sync by file first, Wi-Fi sync later.** Step one is a sync file that works anywhere. Same-Wi-Fi sync with a QR pairing
   comes after, in its own spec, on the same merge.
 - **Two-way.** Phone and desktop both send and both bring in. Either side merges the other's work in.
-- **It is sync, never a copy.** Labels: Sync to desktop / Sync from desktop (phone), Sync to phone / Sync from phone
-  (desktop). Bringing a sync file in never makes a second cave.
+- **It is sync, never a copy.** Labels: Sync to another device / Sync from another device (phone), Sync to phone /
+  Sync from phone (desktop). Bringing a sync file in never makes a second cave.
 - **Several teams, one cave.** Several phones may sync into one cave in one session (different teams); the result is
   the same whatever order they arrive in.
 - **Trips and teams can be set up on the phone or the desktop**, with a station prefix per trip so teams never hand out
   the same station names.
+- **Phones sync with each other in the cave**, with no signal: the sync file goes phone to phone by AirDrop (iPhone)
+  or Quick Share (Android). Direct in-app phone-to-phone sync is Part C, later.
+- **Voice notes** attach to the standing station like photos. Tap to start and stop by default (hold-to-talk is a
+  setting); a title sheet after each note; an on-device transcript only where the hardware can do it, otherwise audio
+  only and no transcript offered.
 - **The cave keeps a list of the cavers who worked on it.** Typing a team member suggests known names: this cave's
   cavers first, then cavers from the other caves on this device.
 - **The whole cave travels.** One handoff carries the cave file and every file beside it (scans, photos, LiDAR shots).
@@ -35,10 +40,11 @@ the Bloomington Indiana Grotto (BIG), which supports CaveCAD's development.
 ## Order of work
 
 1. Part A, station photos (the handoff then carries them from the start).
-2. Part B, sync by file.
-3. Part E, trips, teams and cavers (builds on B: teams sync through it).
-4. Part D, BIG page and Replay tutorial move (small and independent; may go first if wanted out early).
-5. Part C, Wi-Fi QR sync: a later spec.
+2. Part F, voice notes (same pattern as photos; sync carries them).
+3. Part B, sync by file.
+4. Part E, trips, teams and cavers (builds on B: teams sync through it).
+5. Part D, BIG page and Replay tutorial move (small and independent; may go first if wanted out early).
+6. Part C, direct device-to-device sync: a later spec.
 
 ## Part A: Station photos
 
@@ -113,8 +119,12 @@ Photos panel > Add photos: pick files, attached to the selected station. Drag an
   is a view in the Notebook tab (Shots, Photos, Cavers), grouped by station ("A4 · 3 photos"). Tap a photo for a
   full view: swipe between the station's photos ("1 of 3"), with caption, station, heading and tilt, date, and who
   took it, plus Edit, Move to station and Remove.
-- **Who took it** is the person behind the op that added the photo (the file's people table), shown by name; it is
-  not a stored field.
+- **Who took it** is the trip's photographer (Nathan, 2026-12-11): a photo records the trip it was taken on
+  (`PhotoTrip`, a Ref, set from the survey session's trip) and, once Part E is in, the caver who took it (`PhotoBy`,
+  a Ref to a caver). At capture `PhotoBy` is the trip member tagged photographer; with several, the one picked last on
+  this device for that trip; with none, empty. The after-shot sheet has a **By** picker of the trip's team. Shown as
+  "by Ana Ruiz" in the sheet, the full view and the Photos panel. Mockup answers: Photo button in the bottom strip,
+  the caption sheet after every shot, back to surveying after each photo.
 - Caption and station are properties in `lib/property-defs.ts`, so several photos can be edited at once and the phone's
   properties panel shows them without extra code. Photo is added to `loadSubjects` and `PROPERTIES` in the same change.
 - The Photos panel has its own Undo and Redo (`Scope` gains `photos`; `<PanelUndo scope="photos" ...>`).
@@ -137,7 +147,7 @@ calls it a copy.
 
 ### Sync to desktop / Sync to phone (send)
 
-- Phone: Settings > Cave > **Sync to desktop**. Desktop and web: **Sync to phone…**, a button of its own in the Home
+- Phone: Settings > Cave > **Sync to another device**. Desktop and web: **Sync to phone…**, a button of its own in the Home
   tab's File group (`components/Ribbon.svelte`), beside **Sync from phone…**. Export > Whole project is unchanged.
 - Builds one sync file (a zip): the `.cavecad` file, every package file this device holds for the cave (`scans/`, `images/`,
   `lidar/`, ...), and `handoff.json`:
@@ -153,7 +163,7 @@ calls it a copy.
 
 ### Sync from desktop / Sync from phone (bring in)
 
-- Phone: Settings > Cave > **Sync from desktop** (the phone's file picker). Desktop and web: **Sync from phone…** in the
+- Phone: Settings > Cave > **Sync from another device** (the phone's file picker). Desktop and web: **Sync from phone…** in the
   Home tab's File group, and dropping the sync file onto the window.
 - The zip is read; the `.cavecad` inside is opened (`container::unpack` mends a damaged one as it reads).
 - **Its `cave_id` matches a cave on the shelf:** that cave opens and the sync file's ops are merged (`merge_image` /
@@ -164,10 +174,13 @@ calls it a copy.
 - **No cave on the shelf has that id:** it becomes a new cave on the shelf, with its files.
 - **The zip has no `handoff.json`** (an ordinary Project export): treated the same, using the
   `.cavecad`'s own `cave_id`; files are added by path.
-- Afterwards one line says what came in: "Synced: 42 new changes and 3 photos from Nathan's iPhone", or "Already in
+- Afterwards one line says what came in, with a **Details** link to a short list (new and changed stations, trips,
+  photos, voice notes, sketches; skipped files; clashes), derived from the ops the merge applied: "Synced: 42 new changes and 3 photos from Nathan's iPhone", or "Already in
   sync". A cave new to this device: "Added Fingerprint Cave to your caves with 3 photos from Nathan's iPhone".
 - **Desktop app only:** after a sync that went through, it offers once to delete the sync file (Delete / Keep), so the
-  file is not left taking space. The phone's result line ends "You can delete the sync file in Files."
+  file is not left taking space.
+- A photo, voice note or LiDAR file with the same id but different contents (one copy is damaged): this device's file
+  is kept and the skipped one is named in the result line. The phone's result line ends "You can delete the sync file in Files."
 - Each sync carries the whole package; the receiver skips what it has. Sending only what is new since the last sync
   is a later step.
 - **Open** (the existing file picker) does the same when it is given a zip whose cave is already on the shelf, so a
@@ -200,12 +213,19 @@ Several phones (different teams) may sync into one desktop cave in one session, 
 - **The device name** in file names and result lines is the person's name from `lib/me.svelte.ts` plus the device kind
   ("Ana's iPhone"), so two phones of the same model are told apart.
 
-## Part C: Wi-Fi QR sync (later spec)
+## Part C: Direct device-to-device sync (later spec)
 
-Same-network sync with no server and no account: the desktop app listens on the local network and shows a QR code
-(address, a one-time token, its certificate fingerprint); the phone scans it, the two exchange only the ops each is
-missing, then the missing files, using Part B's merge and file rules. iOS will ask for local-network permission. To be
-specified after Part B ships.
+In the cave there is no signal and no router. Part B already works there: one phone sends its sync file to another by
+AirDrop (iPhone to iPhone) or Quick Share (Android to Android), which need no network. What it cannot do is iPhone to
+Android, or sync without the share sheet. Part C, specified after Part B ships, adds direct sync in the app:
+
+- **Out of the cave, same Wi-Fi:** the desktop shows a QR code (address, one-time token, certificate fingerprint); the
+  phone scans it; the two exchange only the ops each lacks, then the missing files.
+- **In the cave, no network:** phone to phone over Bluetooth, ops only (small and quick: a day's survey is a few
+  hundred KB); photos and voice notes follow over the share sheet or at the next sync out of the cave. The app's
+  Bluetooth stack talks to instruments as a central today; this needs a peripheral role on one phone.
+- Both use Part B's merge and file rules, so nothing about the cave changes.
+- A phone remembers the devices it synced with directly, for one-tap sync next time.
 
 ## Part D: BIG page in the user popup
 
@@ -237,7 +257,39 @@ Mockup: `docs/prototypes/big-page-mockup.html`.
 - The phone is unchanged: it has no Options tab and never showed Replay tutorial.
 - The tour step that points at the user popup, if any, is updated to the new place (`lib/tour.svelte.ts`).
 
+## Part F: Voice notes
+
+Mockup: `docs/prototypes/voice-notes-mockup.html`. Same pattern as station photos (Part A); where nothing is said
+here, Part A's rule applies.
+
+- A new kind, `Kind::VoiceNote`, with a stable id. Fields: `NotePath` (`audio/<note id>.m4a`, or the platform's
+  recording type), `NoteStation` (Ref), `NoteStationLabel` (Text, waiting label), `NoteTrip` (Ref), `NoteTitle`
+  (Text, optional), `NoteText` (Text, the transcript, editable), `NoteSeconds` (Number), `NoteBy` (Ref to a caver,
+  once Part E is in: the person using the phone, changeable), `NoteRecordedAt` (Text, display only), `NoteSha` and
+  `NoteSize`. The audio is a file in the package's new `audio/` folder (added to `cave-folder`'s subfolders), checked
+  by size and hash; missing is a status, not damage.
+- **Recording (phone):** a **Note** button beside Photo in the Survey bottom strip and on the Sketch screen.
+  - Default: tap to start, tap to stop. A setting (Settings > Survey, kept per person on this device, like other
+    phone preferences) switches it to hold-to-talk.
+  - While recording, a red bar shows the station, a level meter and the time; surveying keeps working (a shot from the
+    instrument still lands). Stops by itself at 5 minutes.
+  - When it stops it is saved, then a sheet **Voice note at <station>**: play back, optional title, station
+    (changeable), by; **Re-record** and **Done**.
+- **Transcript, on the device only:** when the device can turn speech into text on the device itself (iOS and macOS
+  speech recognition with on-device support; Android's on-device recognizer, Android 12 and later), the sheet shows the
+  text as it is made and keeps it in `NoteText`, editable. Where that is not available, nothing about a transcript is
+  shown and only the audio is kept. Audio is never sent anywhere to be transcribed.
+- **Viewing:** Notebook > Notes on the phone (grouped by station, play inline); a **Notes** panel on the desktop with
+  Add audio files…; a microphone mark beside stations with notes on the Map, with a **Notes** toggle in the Map menu's
+  Survey group. Title, station and by are properties in the registry. The panel has its own Undo and Redo (`notes`).
+- **Free users and sync:** kept in the local store under `audio/` like photos; Part B carries them.
+
 ## Part E: Trips, teams and cavers
+
+Mockup: `docs/prototypes/trip-team-mockup.html`. Nathan's answers (2026-12-11): the prefix is short text; a new
+trip's team starts empty; roles are five buttons (instruments, book, sketch, point, photographer) plus any
+typed role; near-duplicate cavers are flagged with a Merge;
+every editor shows in the Cavers list, default device names included.
 
 ### Cavers in the cave file
 
@@ -246,14 +298,17 @@ Mockup: `docs/prototypes/big-page-mockup.html`.
   (`Id::from_name("caver|" + key)`), the way `Pattern` and `Setting` ids come from their names, so two devices that type
   "Ana Ruiz" and "ana ruiz" offline make one caver.
 - A new kind, `Kind::TripMember`: one entity per person on a trip. Fields: `MemberTrip` (Ref to the trip), `MemberCaver`
-  (Ref to the caver), `MemberRole` (Text, optional: instruments, book, sketch, point, or free text). Its id comes from
+  (Ref to the caver), `MemberRole` (Text, optional: one of the five buttons instruments, book, sketch, point, photographer, or a role
+  typed in, such as rigging; "photo" typed in reads as photographer). Its id comes from
   trip and caver, so two devices adding Ana to the same trip agree, and Ana added on one phone and Ben on another are
   both kept. Removing someone from a trip removes that member entity.
 - `TripTeam` (free text) stays, unchanged in meaning: survey imports (Compass, Walls, Survex, Therion) fill it as now
   and also make cavers and members from it (split on commas, semicolons and "and"). Exports write the members' names
   when a trip has members, otherwise `TripTeam` as it is.
-- Renaming a caver sets `CaverName`; the id does not change. A typo makes a second caver: the Cavers view's **Merge**
-  moves every member of one caver onto the other (new member entities, old ones removed) and removes the merged caver.
+- Renaming a caver sets `CaverName`; the id does not change. A typo makes a second caver: the Cavers view flags a
+  caver whose name is nearly another's ("like Ana Ruiz?") with a one-tap **Merge**, which moves every member of one
+  caver onto the other and marks the merged caver as merged into it (`CaverMergedInto`, a Ref), so a member added
+  offline under the old caver and synced in later is shown under the surviving one, in any sync order.
 - New fields go in the permanent field-name list; rules (name key, import split, merge) in a small core crate
   `crates/cave-team` (wasm32-safe), doors in `cave-wasm`.
 
@@ -261,12 +316,12 @@ Mockup: `docs/prototypes/big-page-mockup.html`.
 
 A **Cavers** view (desktop: a panel; phone: a view in the Notebook tab, beside Photos) lists everyone who has been on a
 trip in this cave, with their trip count and first and last trip dates, plus everyone who edited the cave (the file's
-people table, `UserRow`) marked "edited". It is derived each time; nothing extra is stored. Caver name and note are
+people table, `UserRow`) marked "edited", default device names included. It is derived each time; nothing extra is stored. Caver name and note are
 properties in `lib/property-defs.ts`.
 
 ### Typing a team member
 
-- The trip's Team field (phone and desktop) holds names as chips. Typing suggests known cavers:
+- The trip's Team field (phone and desktop) holds names as chips and starts empty on a new trip. Typing suggests known cavers:
   1. this cave's cavers, the ones on recent trips first, skipping those already on this trip;
   2. then cavers from the other caves on this device, each with its cave's name in grey.
 - Tap or Enter picks one; Enter on a new name makes a new caver in this cave. Picking a name from another cave makes a
@@ -279,7 +334,8 @@ properties in `lib/property-defs.ts`.
 
 - A **trip sheet** on the phone (Survey > More > Trip > New trip, and Edit trip) and the desktop (the cave shelf's New
   trip, and a trip's properties): name, date, team (the field above), starting station, and **station prefix**.
-- With a prefix (say `B`), the next-station suggestion (`suggestNext` in `lib/notebook.ts`) starts at `B1` and counts
+- The prefix is short text (up to 8 characters, not ending in a digit: `B`, `LS`); the sheet suggests the next free
+  letter. With a prefix (say `B`), the next-station suggestion (`suggestNext` in `lib/notebook.ts`) starts at `B1` and counts
   from there, so teams surveying offline from the same tie-in station never hand out the same names. The prefix is a
   trip setting (`TripPrefix`, Text). The phone warns when another trip it knows already uses the prefix.
 - A trip can be planned on the desktop before the trip ("Team B, from A7, prefix B") and synced to that team's phone,

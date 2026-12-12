@@ -99,7 +99,7 @@
 
   <div class="step">
     <p class="cap"><span class="num">2</span>New trip sheet</p>
-    <p class="why">Starting station and prefix come first in the cave; the prefix is suggested from the team (the next free letter).</p>
+    <p class="why">Team starts empty. Prefix is short text (B, or LS for Lower Stream); the next free letter is suggested.</p>
     <div class="phone">
       <div class="notch"><span>9:41</span><span>●●●</span></div>
       <div class="veil"></div>
@@ -107,7 +107,7 @@
         <header><span class="ghost">Cancel</span><b>New trip</b><span class="done">Save</span></header>
         <div class="f"><span class="lab">Name</span><span class="in">Lower Stream Crawl</span></div>
         <div class="f"><span class="lab">Date</span><span class="in">Dec 13, 2026</span></div>
-        <div class="f"><span class="lab">Team</span><span class="in"><span class="chip">Nathan S. <i>✕</i></span><span class="chip">Ana Ruiz <span class="role">· book</span> <i>✕</i></span><span class="ph">Add caver</span></span></div>
+        <div class="f"><span class="lab">Team</span><span class="in"><span class="chip">Ana Ruiz <span class="role">· book</span> <i>✕</i></span><span class="ph">Add caver</span></span></div>
         <div class="f"><span class="lab">From</span><span class="in">A7</span></div>
         <div class="f"><span class="lab">Prefix</span><span class="in short">B</span><span style="font-size:12px;color:var(--muted)">next station B1</span></div>
         <p class="hint">Team A uses A. Each team gets its own letter.</p>
@@ -143,7 +143,7 @@
 <div class="row" style="margin-top:22px">
   <div class="step">
     <p class="cap"><span class="num">4</span>Tap a chip: role</p>
-    <p class="why">Optional. Roles carry into Compass and Walls exports.</p>
+    <p class="why">Optional. Five buttons, or type another role. Photographer is who station photos on this trip are credited to.</p>
     <div class="phone">
       <div class="notch"><span>9:41</span><span>●●●</span></div>
       <div class="veil"></div>
@@ -151,6 +151,8 @@
         <header><b>Ana Ruiz</b><span class="done">Done</span></header>
         <div class="f"><span class="in" style="justify-content:center">Instruments</span><span class="in" style="justify-content:center;background:var(--accent-bg);border-color:var(--accent);font-weight:600">Book</span></div>
         <div class="f"><span class="in" style="justify-content:center">Sketch</span><span class="in" style="justify-content:center">Point</span></div>
+        <div class="f"><span class="in" style="justify-content:center">Photographer</span></div>
+        <div class="f"><span class="lab" style="flex-basis:40px">Other</span><span class="in"><span class="ph">rigging, bolting…</span></span></div>
         <div class="f"><span class="in" style="justify-content:center;color:#c2331f">Remove from trip</span></div>
       </div>
     </div>
@@ -182,7 +184,7 @@
         <tr><td>Ana Ruiz</td><td>7</td><td>Dec 13</td></tr>
         <tr><td>Jordan Pike</td><td>6</td><td>Nov 22</td></tr>
         <tr><td>Josh Wells</td><td>2</td><td>Oct 4</td></tr>
-        <tr><td>Anna Ruiz <span class="tag warn">like Ana Ruiz?</span></td><td>1</td><td>Sep 1</td></tr>
+        <tr><td>Anna Ruiz <span class="tag warn">like Ana Ruiz? · Merge</span></td><td>1</td><td>Sep 1</td></tr>
       </table>
     </div>
   </div>
@@ -226,7 +228,7 @@
         <tr class="sel"><td>Ana Ruiz</td><td>7</td><td>book</td><td>Apr 19, 2026</td><td>Dec 13, 2026</td></tr>
         <tr><td>Jordan Pike</td><td>6</td><td>point</td><td>Mar 2, 2026</td><td>Nov 22, 2026</td></tr>
         <tr><td>Josh Wells</td><td>2</td><td>—</td><td>Sep 1, 2026</td><td>Oct 4, 2026</td></tr>
-        <tr class="sel"><td>Anna Ruiz <span class="tag warn">like Ana Ruiz?</span></td><td>1</td><td>book</td><td>Sep 1, 2026</td><td>Sep 1, 2026</td></tr>
+        <tr class="sel"><td>Anna Ruiz <span class="tag warn">like Ana Ruiz? · Merge</span></td><td>1</td><td>book</td><td>Sep 1, 2026</td><td>Sep 1, 2026</td></tr>
       </table>
       <div style="padding:10px 14px;font-size:12px;color:var(--muted)">Merge keeps "Ana Ruiz" and moves Anna Ruiz's 1 trip to her.</div>
     </div>
@@ -234,12 +236,12 @@
 </div>
 
 <div class="q">
-  <h3>Workflow questions</h3>
+  <h3>Decided (Nathan, 2026-12-11)</h3>
   <ol>
-    <li>Prefix: one letter per team (B, C…), or free text (e.g. "LS" for Lower Stream)?</li>
-    <li>Should a new trip suggest last trip's team as a starting point (most trips reuse the same people)?</li>
-    <li>Roles: keep the four (instruments, book, sketch, point), or let people type their own?</li>
-    <li>The "like Ana Ruiz?" hint on near-duplicate names: helpful, or noise?</li>
+    <li>Prefix: short text, up to 8 characters (B, LS), next free letter suggested.</li>
+    <li>New trip: team starts empty.</li>
+    <li>Roles: instruments, book, sketch, point, photographer, or type another. Station photos are credited to the trip's photographer.</li>
+    <li>Near-duplicate names are flagged with a one-tap Merge; every editor shows in the Cavers list.</li>
   </ol>
 </div>
 </body>
