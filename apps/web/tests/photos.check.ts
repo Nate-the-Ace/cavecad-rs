@@ -1,7 +1,7 @@
 // Station photos without a browser (lib/photo-files.ts): which files are photos, where a photo's picture is kept, the
 // words for heading and tilt, the camera's aim from the orientation sensors, counts and groups for the Map and the panel.
 // Run: npm run test:photos
-import { pictureKey, staleCached, standingTarget, MAX_CLIP_BYTES, MAX_PHOTO_BYTES, cameraAim, clipLength, clipProblem, clipTranscriptSlot, facingLine, isClip, sizeText, facingShort, groupPhotos, isFreshShot, isPhotoPath, photoBy, photoCounts, photoDate, photoExt, photoFileName, photoMeta, photoProblem, sha256Hex, shortPhotoPath } from '../src/lib/photo-files.ts';
+import { pictureNote, pictureKey, staleCached, standingTarget, MAX_CLIP_BYTES, MAX_PHOTO_BYTES, cameraAim, clipLength, clipProblem, clipTranscriptSlot, facingLine, isClip, sizeText, facingShort, groupPhotos, isFreshShot, isPhotoPath, photoBy, photoCounts, photoDate, photoExt, photoFileName, photoMeta, photoProblem, sha256Hex, shortPhotoPath } from '../src/lib/photo-files.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => {
@@ -114,6 +114,11 @@ ok(JSON.stringify(standingTarget({ standing: 'A3', standingStation: '' }, '')) =
   ok(staleCached([{ ...first, sha: 'ee'.repeat(32) }], cached)[0] === ID, 'the same path with another fingerprint: found afresh');
   ok(staleCached([first], {}).length === 0, 'nothing cached: nothing stale');
 }
+
+// A picture not shown is a placeholder naming its file: missing, or changed (never shown as if it were the one recorded).
+ok(pictureNote('ok', `images/${ID}.jpg`, true) === '', 'a checked picture is shown');
+ok(pictureNote('changed', `images/${ID}.jpg`, true) === 'images/…D9.jpg changed', `a changed picture names its file (got ${pictureNote('changed', `images/${ID}.jpg`, true)})`);
+ok(pictureNote('missing', `images/${ID}.jpg`, false) === 'images/…D9.jpg missing' && pictureNote('loading', `images/${ID}.jpg`, false) === 'Loading…', 'missing and loading');
 
 // Adding or retaking a photo never undoes: the picture is kept first, then the entry is made. An undo after an await
 // could take back another edit in the same panel's history (a Bluetooth shot recorded in the notebook meanwhile).

@@ -10,7 +10,7 @@
   import { cave, changed } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
   import { photos } from '../lib/photos.svelte';
-  import { clipElsewhere, facingShort, isClip, photoBy, photoDate, photoFileName, shortPhotoPath } from '../lib/photo-files';
+  import { clipElsewhere, facingShort, isClip, photoBy, photoDate, photoFileName, pictureNote } from '../lib/photo-files';
   import { isDesktop } from '../lib/desktop';
   import { deliverFile } from '../lib/deliver-file';
   import { burnDirection } from '../lib/clip-burn';
@@ -117,17 +117,17 @@
     <div class="pic">
       {#if clipNow && clipElsewhere(p.path)}
         <div class="miss">{clipElsewhere(p.path)}</div>
-      {:else if photos.urls[p.id] && photos.status[p.id] !== 'missing' && p.seconds !== null && isClip(p.path)}
+      {:else if !pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id]) && p.seconds !== null && isClip(p.path)}
         <!-- a clip plays full screen with its sound; swipe on the caption area to move on -->
         <!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording -->
         <div class="vwrap">
           {#key p.id}<video bind:this={videoEl} src={photos.urls[p.id]} controls autoplay playsinline></video>{/key}
           {#if photos.tracks[p.id]}<ClipOverlay video={videoEl} track={photos.tracks[p.id]!} declination={p.declination} />{/if}
         </div>
-      {:else if photos.urls[p.id] && photos.status[p.id] !== 'missing'}
+      {:else if !pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id])}
         <img src={photos.urls[p.id]} alt={p.caption || 'Station photo'} draggable="false" />
       {:else}
-        <div class="miss">{`${shortPhotoPath(p.path)} missing`}</div>
+        <div class="miss">{pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id])}</div>
       {/if}
     </div>
     <div class="text">

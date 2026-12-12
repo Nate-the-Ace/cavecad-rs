@@ -15,7 +15,7 @@
   import { engine, type PhotoInfo } from '../lib/engine';
   import { phone } from '../lib/phone.svelte';
   import { addPhotos, photos } from '../lib/photos.svelte';
-  import { clipElsewhere, clipLength, groupPhotos, isClip, photoFileName, photoMeta, shortPhotoPath } from '../lib/photo-files';
+  import { clipElsewhere, clipLength, groupPhotos, isClip, photoFileName, photoMeta, pictureNote } from '../lib/photo-files';
 
   let { compact = false, lead }: { compact?: boolean; lead?: Snippet } = $props();
 
@@ -78,7 +78,9 @@
     e.preventDefault();
     if (e.shiftKey ? engine.redo('photos') : engine.undo('photos')) changed();
   }
-  const missing = (p: PhotoInfo) => photos.status[p.id] === 'missing' || !photos.urls[p.id];
+  /** The placeholder naming the file when the picture is not shown (loading, missing or changed), or ''. */
+  const note = (p: PhotoInfo) => pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id]);
+  const missing = (p: PhotoInfo) => note(p) !== '';
   const clipOf = (p: PhotoInfo) => p.seconds !== null && isClip(p.path);
 </script>
 
@@ -87,7 +89,7 @@
     {#if !missing(p) && clipOf(p)}<video src={photos.urls[p.id]} muted playsinline preload="metadata"></video>
     {:else if !missing(p)}<img src={photos.urls[p.id]} alt={p.caption || 'Station photo'} loading="lazy" />{/if}
     {#if clipOf(p)}<span class="v">▶ {clipLength(p.seconds ?? 0)}</span>{/if}
-    <b>{clipOf(p) && clipElsewhere(p.path) ? clipElsewhere(p.path) : missing(p) ? (photos.status[p.id] === 'loading' ? 'Loading…' : `${shortPhotoPath(p.path)} missing`) : p.caption}</b>
+    <b>{clipOf(p) && clipElsewhere(p.path) ? clipElsewhere(p.path) : missing(p) ? note(p) : p.caption}</b>
   </button>
 {/snippet}
 
@@ -122,7 +124,7 @@
         <button class="big" class:miss={missing(current)} ondblclick={() => (view = { ids: here.map((p) => p.id), start: current.id })} title="Double-click for the full view">
           {#if clipOf(current) && clipElsewhere(current.path)}<span>{clipElsewhere(current.path)}</span>
           {:else if !missing(current) && clipOf(current)}<!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording --><div class="vwrap">{#key current.id}<video bind:this={bigVideo} src={photos.urls[current.id]} controls playsinline preload="metadata"></video>{/key}{#if photos.tracks[current.id]}<ClipOverlay video={bigVideo} track={photos.tracks[current.id]!} declination={current.declination} onaim={(h, t) => (photos.playing = { id: current.id, heading: h, tilt: t })} />{/if}</div>
-          {:else if !missing(current)}<img src={photos.urls[current.id]} alt={current.caption || 'Station photo'} />{:else}<span>{`${shortPhotoPath(current.path)} missing`}</span>{/if}
+          {:else if !missing(current)}<img src={photos.urls[current.id]} alt={current.caption || 'Station photo'} />{:else}<span>{note(current)}</span>{/if}
         </button>
         <div class="cap2">{#if current.caption}<b>{current.caption}</b><br />{/if}<span class="meta">{photoMeta(current)}</span></div>
         {#if clipOf(current) && photos.tracks[current.id]}<p class="meta">{rangeText(photos.tracks[current.id]!, current.declination)}</p>{/if}

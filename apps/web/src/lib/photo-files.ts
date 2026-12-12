@@ -127,6 +127,16 @@ export function shortPhotoPath(path: string): string {
   return `${PHOTO_DIR}/…${name.slice(Math.max(0, (dot < 0 ? name.length : dot) - 2))}`;
 }
 
+/**
+ * What stands in for a picture that is not shown, naming its file ('' when the picture is shown): it is still loading,
+ * missing, or changed (not the picture the cave recorded: never shown as if it were). A status, never damage.
+ */
+export function pictureNote(status: string | undefined, path: string, hasUrl: boolean): string {
+  if (status === 'changed') return `${shortPhotoPath(path)} changed`;
+  if (status === 'missing' || !hasUrl) return status === 'loading' ? 'Loading…' : `${shortPhotoPath(path)} missing`;
+  return '';
+}
+
 /** True when a picture was made after the Photo button was pressed (a new shot, not one picked from the library): only then is the aim read at the press kept. */
 export function isFreshShot(lastModified: number, pressedAt: number): boolean {
   return lastModified > 0 && lastModified >= pressedAt - 2000;
