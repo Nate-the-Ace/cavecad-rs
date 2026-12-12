@@ -41,12 +41,37 @@
         onclose();
         return;
       }
-      log(`clip-sync: clip ${clip} found after ${Math.round(performance.now() - t0)} ms`);
+      // a timeline of the opening: from the full view appearing to the first frame, and how busy the page was meanwhile
+      const opened = performance.now();
+      const marks: string[] = [];
+      let worstRaf = 0;
+      let lastRaf = opened;
+      let watching = true;
+      const raf = (now: number) => {
+        worstRaf = Math.max(worstRaf, now - lastRaf);
+        lastRaf = now;
+        if (watching) requestAnimationFrame(raf);
+      };
+      requestAnimationFrame(raf);
+      log(`clip-sync: clip ${clip} found after ${Math.round(opened - t0)} ms`);
       await tick();
       let video: HTMLVideoElement | null = null;
       for (let i = 0; i < 40 && !video; i++) {
         video = document.querySelector('.full .vwrap:not(.hidden) video');
         if (!video) await new Promise((r) => setTimeout(r, 100));
+      }
+      if (video) {
+        const v = video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number };
+        for (const ev of ['loadedmetadata', 'loadeddata', 'canplay', 'playing']) v.addEventListener(ev, () => marks.push(`${ev} ${Math.round(performance.now() - opened)}`), { once: true });
+        marks.push(`player found ${Math.round(performance.now() - opened)}`);
+        if (v.readyState >= 1) marks.push(`(already had metadata at ${Math.round(performance.now() - opened)})`);
+        await new Promise<void>((done) => {
+          const stop = setTimeout(done, 3000);
+          v.requestVideoFrameCallback?.(() => { marks.push(`first frame ${Math.round(performance.now() - opened)}`); clearTimeout(stop); done(); });
+        });
+        await new Promise((r) => setTimeout(r, 1000));
+        watching = false;
+        log(`clip-sync: opening timeline (ms after the full view appeared): ${marks.join(', ')}; worst page frame gap ${Math.round(worstRaf)} ms`);
       }
       if (!video) log('clip-sync: the full view showed no player');
       else await runClipSync(video, log, ids.length > 1);

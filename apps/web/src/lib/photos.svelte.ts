@@ -16,6 +16,7 @@ import { currentHome, homeImagesPath } from './cavefolder.svelte';
 import { alignToClip, makeTrack, parseTrack, trackPathOf, type ClipTrack, type TimedSample } from './clip-track';
 import { clipProblem, isClip, photoExt, photoFileName, photoProblem, pictureKey, sha256Hex, staleCached } from './photo-files';
 import { checkPicture, type VerifiedStore } from './verified-files';
+import { forgetWarm, warmClips } from './clip-warm';
 
 /** This browser's storage for which picture files were already checked (verified-files.ts), or null when blocked. */
 const verifiedStore: VerifiedStore | null = (() => {
@@ -122,7 +123,10 @@ export async function refreshPhotos(): Promise<void> {
   photos.list = list;
   for (const id of staleCached(list, cachedFor)) {
     const u = photos.urls[id];
-    if (u) URL.revokeObjectURL(u);
+    if (u) {
+      URL.revokeObjectURL(u);
+      forgetWarm(u);
+    }
     delete photos.urls[id];
     delete photos.status[id];
     delete photos.tracks[id];
@@ -153,6 +157,8 @@ export async function refreshPhotos(): Promise<void> {
     photos.urls[p.id] ??= URL.createObjectURL(got.blob);
     pending.push({ p, ...got });
   }
+  // the clips' openings are read now, quietly, so a clip opens at once when the person taps it (lib/clip-warm.ts)
+  void warmClips(pending.filter(({ p }) => p.seconds !== null && isClip(p.path)).map(({ p }) => photos.urls[p.id]!));
   for (const { p } of pending) {
     if (p.seconds !== null && !(p.id in photos.tracks)) {
       const t = await findPicture({ ...p, path: trackPathOf(p.path) });

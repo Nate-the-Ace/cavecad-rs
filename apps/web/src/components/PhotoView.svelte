@@ -16,6 +16,7 @@
   import { isDesktop } from '../lib/desktop';
   import { deliverFile } from '../lib/deliver-file';
   import { burnDirection } from '../lib/clip-burn';
+  import { giveBackWarm, takeWarm } from '../lib/clip-warm';
 
   let { ids, start, onclose }: { ids: string[]; start: string; onclose: () => void } = $props();
   let at = $state(Math.max(0, untrack(() => ids.indexOf(start)))); // where it opens; then the swipes move it
@@ -45,9 +46,33 @@
   let picW = $state(0);
   let picH = $state(0);
   const box = $derived(clipBox(picW, picH, (p && dims[p.id]?.[0]) || 0, (p && dims[p.id]?.[1]) || 0));
-  function clipSized(id: string, e: Event) {
-    const v = e.currentTarget as HTMLVideoElement;
-    dims[id] = [v.videoWidth, v.videoHeight];
+  /** Puts the clip's player in its box: the warm one made when the clip was loaded (lib/clip-warm.ts, its opening
+   *  already read, so it shows at once), else a new one; it is let go when the box goes. */
+  function player(id: string) {
+    return (box: HTMLDivElement) => {
+      const url = photos.urls[id]!; // the one thing that remakes the player
+      return untrack(() => mount(box, id, url));
+    };
+  }
+  function mount(box: HTMLDivElement, id: string, url: string) {
+    const v = (takeWarm(url) as HTMLVideoElement | null) ?? document.createElement('video');
+    v.controls = true;
+    v.playsInline = true;
+    v.muted = false;
+    v.preload = 'auto';
+    const sized = () => (dims[id] = [v.videoWidth, v.videoHeight]);
+    if (v.readyState >= 1) sized();
+    v.addEventListener('loadedmetadata', sized);
+    if (v.getAttribute('src') !== url) v.src = url;
+    box.appendChild(v);
+    players[id] = v;
+    return () => {
+      v.removeEventListener('loadedmetadata', sized);
+      v.pause();
+      v.remove();
+      giveBackWarm(url, v); // warm for the next time (or let go)
+      if (players[id] === v) delete players[id];
+    };
   }
   let editing = $state(false);
   let moving = $state(false);
@@ -158,7 +183,7 @@
           <!-- a clip plays full screen with its sound; swipe on the caption area to move on -->
           <div class="vwrap" class:hidden={id !== shownClip} style:width="{box.w}px" style:height="{box.h}px">
             <!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording -->
-            <video bind:this={players[id]} src={photos.urls[id]} controls playsinline preload="auto" onloadedmetadata={(e) => clipSized(id, e)}></video>
+            <div class="player" {@attach player(id)}></div>
             {#if id === shownClip && p.id === id}
               {#if photos.tracks[id]}<ClipOverlay video={players[id] ?? null} track={photos.tracks[id]!} declination={p.declination} />{/if}
               {#if photos.depth[id]}<ClipDepth video={players[id] ?? null} photo={id} info={photos.depth[id]!} />{/if}
@@ -216,7 +241,8 @@
   .vwrap { position: relative; grid-area: 1 / 1; }
   .vwrap.hidden { display: none; }
   .pic > img, .pic > .miss { grid-area: 1 / 1; }
-  .vwrap video { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }
+  .player { width: 100%; height: 100%; }
+  .player :global(video) { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }
   .pic img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; }
   .miss { width: 80%; height: 50%; display: grid; place-items: center; border-radius: 8px; background: repeating-linear-gradient(135deg, #2a2a2a 0 6px, #333 6px 12px); color: #aaa; font-size: 12px; }
   .text { padding: 12px; font-size: 12px; line-height: 1.6; }
