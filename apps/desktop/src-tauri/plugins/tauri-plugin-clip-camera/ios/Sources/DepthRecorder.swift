@@ -256,7 +256,7 @@ final class DepthRecorder: UIViewController, ARSessionDelegate {
             let result: [String: Any] = [
                 "path": taken.clipURL.path, "seconds": seconds, "samples": taken.samples,
                 "ended": taken.start + seconds,
-                "hfov": taken.lens.map { 2 * atan(Double(taken.depthSize.w) / (2 * $0["fx"]!)) * 180 / .pi } ?? NSNull(),
+                "hfov": Self.hfov(taken) ?? NSNull(),
                 "depth_path": depthURL?.path ?? NSNull(),
             ]
             DispatchQueue.main.async {
@@ -384,6 +384,15 @@ final class DepthRecorder: UIViewController, ARSessionDelegate {
         }
         let raw = mm.withUnsafeBufferPointer { Data(buffer: $0) }
         return try? (raw as NSData).compressed(using: .zlib) as Data // Apple's zlib is raw DEFLATE
+    }
+
+    /// The clip's horizontal field of view as shown, degrees: the sensor's long side when held landscape, its narrow
+    /// side (height, fy) when the clip is shown upright (turned 90 or 270).
+    private static func hfov(_ k: Taken) -> Double? {
+        guard let lens = k.lens, let fx = lens["fx"], let fy = lens["fy"] else { return nil }
+        let upright = k.rotation == 90 || k.rotation == 270
+        let (side, f) = upright ? (Double(k.depthSize.h), fy) : (Double(k.depthSize.w), fx)
+        return 2 * atan(side / (2 * f)) * 180 / .pi
     }
 
     /// Writes the `.depth` file beside the clip (crates/cave-depth format 1, posed); nil when no depth was recorded.
