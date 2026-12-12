@@ -63,6 +63,12 @@ const HARD_GAP: f64 = 3.0;
 const EDGE_ANGLE_DEG: f64 = 6.0;
 /// More than this much empty angle between neighbours breaks the wall.
 const EMPTY_ANGLE_DEG: f64 = 6.0;
+/// More than this much empty angle round a section's centre breaks its outline.
+const SECTION_EMPTY_DEG: f64 = 15.0;
+/// Section neighbours farther apart than this (metres) are not one stretch of outline.
+const SECTION_GAP: f64 = 1.0;
+/// Profile bins farther than this many steps from the station are ignored (absurd input).
+const MAX_BIN: f64 = 1.0e7;
 
 /// Plan wall guides (survey x, y) from the points within `cut` of `station.z + cut.height`.
 ///
@@ -77,9 +83,8 @@ pub fn plan_walls(points: &[[f64; 3]], station: [f64; 3], cut: &Cut) -> Vec<Poly
     }
     let mid = station[2] + cut.height;
     let half = cut.thickness / 2.0;
-    let rel: Vec<[f64; 3]> = canonical(points)
+    let rel: Vec<[f64; 3]> = canonical(points, |p| (p[2] - mid).abs() <= half)
         .into_iter()
-        .filter(|p| (p[2] - mid).abs() <= half)
         .map(|p| [p[0] - station[0], p[1] - station[1], p[2] - mid])
         .collect();
     walls_round(&rel)
@@ -112,17 +117,22 @@ pub fn profile_walls(
     if !finite(&station) || !(step.is_finite() && step > 0.0) {
         return Vec::new();
     }
-    let pts = canonical(points);
-    if pts.len() < MIN_POINTS {
-        return Vec::new();
-    }
+    // No global sort: a point's bin does not depend on order, and each bin is sorted on its own.
     let mut bins: BTreeMap<i64, Vec<[f64; 2]>> = BTreeMap::new();
-    for p in &pts {
+    let mut used = 0usize;
+    for p in points.iter().filter(|p| finite(&p[..])) {
         let along = (p[0] - station[0]) * axis[0] + (p[1] - station[1]) * axis[1];
-        let key = (along / step).floor() as i64;
-        bins.entry(key)
+        let at = (along / step).floor();
+        if !(at.is_finite() && at.abs() <= MAX_BIN) {
+            continue;
+        }
+        used += 1;
+        bins.entry(at as i64)
             .or_default()
             .push([along, p[2] - station[2]]);
+    }
+    if used < MIN_POINTS {
+        return Vec::new();
     }
     // A bin with a tenth of the usual count (a ragged end, a stray) says too little to trust.
     let mut counts: Vec<usize> = bins.values().map(Vec::len).collect();
@@ -147,7 +157,10 @@ pub fn profile_walls(
 ///
 /// Uses the points within `thickness / 2` of that plane; "across" is positive to the right when
 /// facing along `normal`. The outline is ordered round the points' centroid (angular bins, median
-/// radius) and closed. `None` when the normal has no length, the thickness is not positive or too
+/// radius). It is closed when the
+/// points go all the way round; where part was not seen (an empty stretch of angle, or neighbours
+/// more than 1 m apart) it is never closed across the gap: the longest open arc is returned.
+/// `None` when the normal has no length, the thickness is not positive or too
 /// few points fall in the slab.
 pub fn section_outline(
     points: &[[f64; 3]],
@@ -161,12 +174,13 @@ pub fn section_outline(
     }
     let across = [n[1], -n[0]];
     let half = thickness / 2.0;
-    let slab: Vec<[f64; 2]> = canonical(points)
+    let near =
+        |p: &[f64; 3]| ((p[0] - station[0]) * n[0] + (p[1] - station[1]) * n[1]).abs() <= half;
+    let slab: Vec<[f64; 2]> = canonical(points, near)
         .into_iter()
-        .filter_map(|p| {
+        .map(|p| {
             let d = [p[0] - station[0], p[1] - station[1]];
-            ((d[0] * n[0] + d[1] * n[1]).abs() <= half)
-                .then(|| [d[0] * across[0] + d[1] * across[1], p[2] - station[2]])
+            [d[0] * across[0] + d[1] * across[1], p[2] - station[2]]
         })
         .collect();
     if slab.len() < MIN_POINTS {
@@ -179,18 +193,27 @@ pub fn section_outline(
     let c = [c[0] / count, c[1] / count];
     let rel: Vec<[f64; 2]> = slab.iter().map(|p| [p[0] - c[0], p[1] - c[1]]).collect();
     let bins = (rel.len() / 4).clamp(24, 360);
-    let ring: Vec<[f64; 2]> = medians(&rel, bins)
+    let filled: Vec<(usize, [f64; 2])> = medians(&rel, bins)
         .into_iter()
-        .flatten()
-        .map(|p| [p[0] + c[0], p[1] + c[1]])
+        .enumerate()
+        .filter_map(|(i, p)| p.map(|p| (i, p)))
         .collect();
-    if ring.len() < 6 {
-        return None;
+    // An outline seen only in part is never closed across what was not seen: keep the longest arc.
+    let best = split_round(&filled, bins, SECTION_EMPTY_DEG, |a, b| {
+        (b[0] - a[0]).hypot(b[1] - a[1]) > SECTION_GAP
+    })
+    .into_iter()
+    .filter(|l| l.points.len() >= 6)
+    .fold(None::<Polyline>, |best, l| match best {
+        Some(b) if length(&b) >= length(&l) => Some(b),
+        _ => Some(l),
+    })?;
+    let mut line = best;
+    for p in &mut line.points {
+        p[0] += c[0];
+        p[1] += c[1];
     }
-    Some(simplify(Polyline {
-        points: ring,
-        closed: true,
-    }))
+    Some(simplify(line))
 }
 
 /// True when every coordinate is finite.
@@ -204,11 +227,30 @@ fn unit(v: [f64; 2]) -> Option<[f64; 2]> {
     (len.is_finite() && len > 1e-12).then(|| [v[0] / len, v[1] / len])
 }
 
-/// The finite points in one canonical order, so sums and ties never depend on input order.
-fn canonical(points: &[[f64; 3]]) -> Vec<[f64; 3]> {
-    let mut out: Vec<[f64; 3]> = points.iter().copied().filter(|p| finite(p)).collect();
+/// The finite points that `keep` accepts, in one canonical order, so sums and ties never depend on
+/// input order. Filtering comes first, so only the slice is copied and sorted, never the cloud.
+fn canonical(points: &[[f64; 3]], keep: impl Fn(&[f64; 3]) -> bool) -> Vec<[f64; 3]> {
+    let mut out: Vec<[f64; 3]> = points
+        .iter()
+        .filter(|p| finite(&p[..]) && keep(p))
+        .copied()
+        .collect();
     out.sort_by(cmp3);
     out
+}
+
+/// Length of a polyline (closing stretch included for a ring).
+fn length(l: &Polyline) -> f64 {
+    let mut total: f64 = l
+        .points
+        .windows(2)
+        .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]))
+        .sum();
+    if l.closed && l.points.len() > 2 {
+        let (a, b) = (l.points[l.points.len() - 1], l.points[0]);
+        total += (b[0] - a[0]).hypot(b[1] - a[1]);
+    }
+    total
 }
 
 fn cmp3(a: &[f64; 3], b: &[f64; 3]) -> Ordering {
@@ -342,22 +384,33 @@ fn walls_round(pts: &[[f64; 3]]) -> Vec<Polyline> {
         .enumerate()
         .filter_map(|(i, p)| p.map(|p| (i, p)))
         .collect();
+    split_round(&filled, bins, EMPTY_ANGLE_DEG, broken)
+}
+
+/// Bin points `(bin, point)` in angular order, cut into runs where more than `empty_deg` of angle
+/// is empty or `gap` says two neighbours are apart. One closed ring when nothing breaks.
+fn split_round(
+    filled: &[(usize, [f64; 2])],
+    bins: usize,
+    empty_deg: f64,
+    gap: impl Fn([f64; 2], [f64; 2]) -> bool,
+) -> Vec<Polyline> {
     let k = filled.len();
     if k < 3 {
         return Vec::new();
     }
-    let max_empty = (bins as f64 * EMPTY_ANGLE_DEG / 360.0).floor() as usize;
+    let max_empty = (bins as f64 * empty_deg / 360.0).floor() as usize;
     let breaks: Vec<bool> = (0..k)
         .map(|i| {
             let (ia, a) = filled[i];
             let (ib, b) = filled[(i + 1) % k];
             let empty = (ib + bins - ia - 1) % bins;
-            empty > max_empty || broken(a, b)
+            empty > max_empty || gap(a, b)
         })
         .collect();
     let Some(first) = breaks.iter().position(|&b| b) else {
         return vec![Polyline {
-            points: filled.into_iter().map(|(_, p)| p).collect(),
+            points: filled.iter().map(|&(_, p)| p).collect(),
             closed: true,
         }];
     };
@@ -407,7 +460,7 @@ fn runs_by_key(points: &[(i64, [f64; 2])]) -> Vec<Polyline> {
     let mut run: Vec<[f64; 2]> = Vec::new();
     let mut last: Option<i64> = None;
     for &(key, p) in points {
-        if last.is_some_and(|l| key != l + 1) {
+        if last.is_some_and(|l| l.checked_add(1) != Some(key)) {
             if run.len() >= 2 {
                 out.push(Polyline {
                     points: std::mem::take(&mut run),

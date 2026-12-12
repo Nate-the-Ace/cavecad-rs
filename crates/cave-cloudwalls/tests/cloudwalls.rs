@@ -283,3 +283,56 @@ fn types_round_trip_through_json() {
     let back: Cut = serde_json::from_str(&serde_json::to_string(&cut).unwrap()).unwrap();
     assert_eq!(back, cut);
 }
+
+#[test]
+fn half_seen_section_is_an_open_arc_with_no_chord() {
+    // Only the right-hand half of the tube was seen (the left side occluded).
+    let (_, p) = bearing();
+    let pts: Vec<[f64; 3]> = tube(80_000, 11)
+        .into_iter()
+        .filter(|q| (q[0] - STATION[0]) * p[0] + (q[1] - STATION[1]) * p[1] > 0.05)
+        .collect();
+    let (d, _) = bearing();
+    let sec = section_outline(&pts, STATION, d, 0.3).expect("an arc");
+    assert!(!sec.closed, "a half-seen outline must not close");
+    for w in sec.points.windows(2) {
+        let jump = (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
+        assert!(jump < 0.6, "chord of {jump} m across the unseen part");
+    }
+    let worst = sec
+        .points
+        .iter()
+        .map(|v| ellipse_dist(v[0], v[1] - LIFT))
+        .fold(0.0, f64::max);
+    assert!(worst < 0.05, "arc off by {worst}");
+    // It spans most of the seen half: from near the floor to near the ceiling.
+    let zs: Vec<f64> = sec.points.iter().map(|v| v[1]).collect();
+    let lo = zs.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = zs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    assert!(lo < LIFT - 0.8 && hi > LIFT + 0.8, "arc spans {lo}..{hi}");
+}
+
+#[test]
+fn absurd_profile_coordinates_are_skipped_not_overflowed() {
+    let mut pts = tube(20_000, 12);
+    let (d, _) = bearing();
+    let clean = profile_walls(&pts, STATION, d, 0.25);
+    pts.push([1e300, 1e300, 0.0]);
+    pts.push([-1e300, -1e300, 0.0]);
+    pts.push([f64::MAX, 0.0, 0.0]);
+    assert_eq!(profile_walls(&pts, STATION, d, 0.25), clean);
+    // A tiny step makes every bin index huge: still no panic.
+    let _ = profile_walls(&pts, STATION, d, 1e-300);
+}
+
+#[test]
+fn two_million_points_run_quickly() {
+    // Big clouds: only the slice is copied and sorted. Debug builds take a few seconds.
+    let pts = tube(2_000_000, 13);
+    let (d, _) = bearing();
+    let t = std::time::Instant::now();
+    assert_eq!(plan_walls(&pts, STATION, &Cut::default()).len(), 2);
+    assert!(section_outline(&pts, STATION, d, 0.3).is_some());
+    assert_eq!(profile_walls(&pts, STATION, d, 0.25).len(), 2);
+    eprintln!("2M points, all three cuts: {:?}", t.elapsed());
+}
