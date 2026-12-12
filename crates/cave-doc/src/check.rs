@@ -3,7 +3,7 @@
 use crate::document::Document;
 use crate::field::{Field, Kind, Value};
 use cave_id::Id;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Something wrong with the survey or drawing that a person should look at.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -50,6 +50,9 @@ const REFS: &[(Field, Kind)] = &[
     (Field::TripStartStation, Kind::Station),
     (Field::PhotoBy, Kind::Caver),
     (Field::NoteBy, Kind::Caver),
+    (Field::TieStation, Kind::Station),
+    (Field::TieTo, Kind::Station),
+    (Field::TieFold, Kind::CaveFold),
 ];
 
 /// Fields every entity of the kind must have filled in.
@@ -70,7 +73,46 @@ const KINDS: &[Kind] = &[
     Kind::VoiceNote,
     Kind::Caver,
     Kind::TripMember,
+    Kind::StationTie,
+    Kind::CaveFold,
 ];
+
+/// Which station each tied station is one place with: every station in a tie group maps to the smallest id of its group
+/// (a station with no tie is left out). Ties to a missing station are ignored.
+pub fn tie_groups(doc: &Document) -> BTreeMap<Id, Id> {
+    fn root(p: &mut BTreeMap<Id, Id>, x: Id) -> Id {
+        let mut r = x;
+        while let Some(&n) = p.get(&r) {
+            if n == r {
+                break;
+            }
+            r = n;
+        }
+        p.insert(x, r);
+        r
+    }
+    let mut parent: BTreeMap<Id, Id> = BTreeMap::new();
+    let station =
+        |id: Option<Id>| id.filter(|s| doc.entity(*s).is_some_and(|e| e.kind() == Kind::Station));
+    for t in doc.ids_of(Kind::StationTie) {
+        let Some(e) = doc.entity(t) else { continue };
+        let (Some(a), Some(b)) = (
+            station(e.reference(Field::TieStation)),
+            station(e.reference(Field::TieTo)),
+        ) else {
+            continue;
+        };
+        parent.entry(a).or_insert(a);
+        parent.entry(b).or_insert(b);
+        let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
+        let (lo, hi) = if ra <= rb { (ra, rb) } else { (rb, ra) };
+        parent.insert(hi, lo);
+    }
+    let keys: Vec<Id> = parent.keys().copied().collect();
+    keys.into_iter()
+        .map(|k| (k, root(&mut parent, k)))
+        .collect()
+}
 
 fn is_empty(v: &crate::field::Value) -> bool {
     use crate::field::Value::*;
@@ -90,9 +132,19 @@ pub fn validate(doc: &Document) -> Vec<Issue> {
             labels.entry(label).or_default().push(id);
         }
     }
+    // Tied stations are one place: each tie group counts once (its first station stands for it).
+    let groups = tie_groups(doc);
     for (label, stations) in labels {
-        if stations.len() > 1 {
-            out.push(Issue::DuplicateLabel { label, stations });
+        let mut seen = BTreeSet::new();
+        let places: Vec<Id> = stations
+            .into_iter()
+            .filter(|s| seen.insert(*groups.get(s).unwrap_or(s)))
+            .collect();
+        if places.len() > 1 {
+            out.push(Issue::DuplicateLabel {
+                label,
+                stations: places,
+            });
         }
     }
     for &kind in KINDS {
@@ -128,7 +180,7 @@ pub fn validate(doc: &Document) -> Vec<Issue> {
                 }
                 // A stroke hung on stations that no longer exist cannot be placed.
                 if let Value::Anchored(Some(a)) = anchored {
-                    let mut seen = std::collections::BTreeSet::new();
+                    let mut seen = BTreeSet::new();
                     for st in a.stations() {
                         if seen.insert(st)
                             && doc.entity(st).is_none_or(|t| t.kind() != Kind::Station)
@@ -263,6 +315,95 @@ mod tests {
                 stations: vec![a, b]
             }]
         );
+    }
+
+    #[test]
+    fn tied_stations_sharing_a_label_are_not_a_clash() {
+        let mut d = Document::new(ActorId(1));
+        let mut ids = SeqIds::new(1);
+        let (a, b, c, t, u) = (
+            ids.next_id(),
+            ids.next_id(),
+            ids.next_id(),
+            ids.next_id(),
+            ids.next_id(),
+        );
+        for s in [a, b, c] {
+            station(&mut d, s, "A1");
+        }
+        let tie = |t: Id, from: Id, to: Id| {
+            vec![
+                Action::Create {
+                    id: t,
+                    kind: Kind::StationTie,
+                },
+                set(t, Field::TieStation, Value::Ref(Some(from))),
+                set(t, Field::TieTo, Value::Ref(Some(to))),
+            ]
+        };
+        d.edit(tie(t, b, a)).unwrap();
+        let dups: Vec<_> = validate(&d)
+            .into_iter()
+            .filter(|i| matches!(i, Issue::DuplicateLabel { .. }))
+            .collect();
+        // a and b are one place; c is still a second station called A1
+        assert_eq!(dups.len(), 1);
+        let Issue::DuplicateLabel { stations, .. } = &dups[0] else {
+            unreachable!()
+        };
+        assert_eq!(stations.len(), 2);
+        assert!(stations.contains(&c));
+        // Through a chain (c tied to b, b tied to a) all three are one place.
+        d.edit(tie(u, c, b)).unwrap();
+        assert!(
+            !validate(&d)
+                .iter()
+                .any(|i| matches!(i, Issue::DuplicateLabel { .. }))
+        );
+        let groups = tie_groups(&d);
+        assert_eq!(groups.get(&b), groups.get(&a));
+        assert_eq!(groups.get(&c), groups.get(&a));
+    }
+
+    #[test]
+    fn a_tie_to_a_removed_station_dangles() {
+        let mut d = Document::new(ActorId(1));
+        let mut ids = SeqIds::new(1);
+        let (a, b, t) = (ids.next_id(), ids.next_id(), ids.next_id());
+        station(&mut d, a, "A1");
+        station(&mut d, b, "B1");
+        d.edit(vec![
+            Action::Create {
+                id: t,
+                kind: Kind::StationTie,
+            },
+            set(t, Field::TieStation, Value::Ref(Some(a))),
+            set(t, Field::TieTo, Value::Ref(Some(b))),
+        ])
+        .unwrap();
+        assert!(validate(&d).is_empty());
+        d.edit(vec![
+            Action::Remove {
+                id: a,
+                kind: Kind::Station,
+            },
+            Action::Remove {
+                id: b,
+                kind: Kind::Station,
+            },
+        ])
+        .unwrap();
+        let issues = validate(&d);
+        assert!(issues.contains(&Issue::DanglingReference {
+            entity: t,
+            field: Field::TieStation,
+            target: a
+        }));
+        assert!(issues.contains(&Issue::DanglingReference {
+            entity: t,
+            field: Field::TieTo,
+            target: b
+        }));
     }
 
     #[test]

@@ -54,6 +54,13 @@ pub enum Kind {
     /// One person on one trip. Its id comes from the trip and the caver (`cave_team::member_id`), so two devices adding
     /// the same person to the same trip agree, and people added on different devices are all kept.
     TripMember,
+    /// One station of a cave brought into this one is the same place as a station of this one (an equate, like
+    /// Survex's `*equate`). Both stations stay; the survey joins them with a rigid zero-length leg.
+    StationTie,
+    /// The record that another cave (another cave id) was brought into this one: which cave, from which device, and
+    /// the prefix its clashing station names were given. Its id comes from that cave's id, so the record is one object
+    /// wherever the bring-in is repeated.
+    CaveFold,
 }
 
 /// The type of value a field holds.
@@ -435,6 +442,20 @@ pub enum Field {
     PhotoBy,
     /// Who recorded the voice note: the caver using the phone when it was recorded (changeable). None when not known.
     NoteBy,
+    /// The brought-in cave's station this tie joins.
+    TieStation,
+    /// This cave's station it is the same place as.
+    TieTo,
+    /// The bring-in this tie was made by.
+    TieFold,
+    /// The id of the cave that was brought in (as its file records it).
+    FoldCaveId,
+    /// Its name when it was brought in.
+    FoldCaveName,
+    /// The device its sync file came from ("Ana's iPhone").
+    FoldFromDevice,
+    /// The prefix its clashing station names were given; empty when both names were kept.
+    FoldPrefix,
 }
 
 impl Field {
@@ -558,6 +579,8 @@ impl Field {
             TripStartStation => (K::Trip, V::Ref),
             PhotoBy => (K::Photo, V::Ref),
             NoteBy => (K::VoiceNote, V::Ref),
+            TieStation | TieTo | TieFold => (K::StationTie, V::Ref),
+            FoldCaveId | FoldCaveName | FoldFromDevice | FoldPrefix => (K::CaveFold, V::Text),
         }
     }
 

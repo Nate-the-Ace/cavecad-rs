@@ -495,3 +495,87 @@ fn a_trip_place_of_a_removed_caver_is_reported() {
         }]
     );
 }
+
+/// One copy brings a cave in (a tie and the bring-in record) while the other relabels a tied station; the two
+/// copies, each receiving the other's edits, end up the same.
+#[test]
+fn a_tie_and_a_bring_in_record_converge_with_a_relabel() {
+    let (a, b) = (Id::from_name("station-a"), Id::from_name("station-b"));
+    let (tie, fold) = (Id::from_name("tie"), Id::from_name("fold|cave-2"));
+    let station = |id: Id, label: &str| {
+        vec![
+            Action::Create {
+                id,
+                kind: Kind::Station,
+            },
+            Action::Set {
+                id,
+                field: Field::StationLabel,
+                value: Value::Text(label.into()),
+            },
+        ]
+    };
+    let mut base = Document::new(ActorId(1));
+    let mut shared = base.edit(station(a, "A1")).unwrap().ops;
+    shared.extend(base.edit(station(b, "A1")).unwrap().ops);
+
+    let mut one = Document::new(ActorId(2));
+    let mut two = Document::new(ActorId(3));
+    for op in &shared {
+        one.apply(op).unwrap();
+        two.apply(op).unwrap();
+    }
+    let text = |id: Id, field: Field, s: &str| Action::Set {
+        id,
+        field,
+        value: Value::Text(s.into()),
+    };
+    let from_one = one
+        .edit(vec![
+            Action::Create {
+                id: fold,
+                kind: Kind::CaveFold,
+            },
+            text(fold, Field::FoldCaveId, "cave-2"),
+            text(fold, Field::FoldCaveName, "Pitfall (phone)"),
+            text(fold, Field::FoldFromDevice, "Ana's iPhone"),
+            text(fold, Field::FoldPrefix, "P"),
+            Action::Create {
+                id: tie,
+                kind: Kind::StationTie,
+            },
+            Action::Set {
+                id: tie,
+                field: Field::TieStation,
+                value: Value::Ref(Some(b)),
+            },
+            Action::Set {
+                id: tie,
+                field: Field::TieTo,
+                value: Value::Ref(Some(a)),
+            },
+            Action::Set {
+                id: tie,
+                field: Field::TieFold,
+                value: Value::Ref(Some(fold)),
+            },
+        ])
+        .unwrap()
+        .ops;
+    let from_two = two
+        .edit(vec![text(b, Field::StationLabel, "P1")])
+        .unwrap()
+        .ops;
+    for op in &from_two {
+        one.apply(op).unwrap();
+    }
+    for op in &from_one {
+        two.apply(op).unwrap();
+    }
+    assert_eq!(one, two);
+    assert!(cave_doc::validate(&one).is_empty());
+    assert_eq!(cave_doc::tie_groups(&one).get(&b), Some(&a.min(b)));
+    assert_eq!(Field::TieFold.kind(), Kind::StationTie);
+    assert_eq!(Field::FoldPrefix.kind(), Kind::CaveFold);
+    assert_eq!(Field::FoldPrefix.value_type(), cave_doc::ValueType::Text);
+}
