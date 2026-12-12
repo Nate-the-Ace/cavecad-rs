@@ -65,5 +65,13 @@ ok(onVoiceMark(112, 100 + VOICE_MARK_DY, 100, 100, false), 'a click on the micro
 ok(onVoiceMark(140, 100 + VOICE_MARK_DY, 100, 100, true) && !onVoiceMark(112, 100 + VOICE_MARK_DY, 100, 100, true), 'beside a camera mark, the camera place is not the microphone');
 ok(!onVoiceMark(100, 100, 100, 100, false), 'a click on the station itself is not the mark');
 
+import { clipTranscriptSlot, setClipTranscriber } from '../src/lib/photo-files.ts';
+const CLIP = { id: 'c1', seconds: 24 };
+ok(clipTranscriptSlot(CLIP) === '', 'no transcriber (a browser, the desktop): nothing about a transcript');
+setClipTranscriber((p) => (p.id === 'c1' ? 'a lead on the right' : ''));
+ok(clipTranscriptSlot(CLIP) === 'a lead on the right', 'a phone that transcribes offers the words heard in the clip');
+setClipTranscriber(null);
+ok(clipTranscriptSlot(CLIP) === '', 'and nothing again once it is taken away');
+
 if (bad) process.exit(1);
 console.log('voice ok');

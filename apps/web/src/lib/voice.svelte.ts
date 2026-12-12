@@ -13,7 +13,8 @@ import { planAdd, storageMessage } from './local-pages';
 import { cannotAdd, fetchPage, onServer, pages, putPage, refreshPages } from './cave-pages.svelte';
 import { isDesktop, readAudioNative, speechAvailableNative, speechProgressNative, speechTranscribeNative, writeAudioNative } from './desktop';
 import { currentHome, homeAudioPath } from './cavefolder.svelte';
-import { sha256Hex } from './photo-files';
+import { setClipTranscriber, sha256Hex } from './photo-files';
+import { photos } from './photos.svelte';
 import { SPEECH_RATE, downsample, noteExt, noteFileName, noteMime, noteProblem } from './voice-files';
 
 export type NoteStatus = 'ok' | 'missing' | 'changed' | 'loading';
@@ -36,6 +37,8 @@ export const voice = $state({
   position: 0,
   /** The note sheet shown by the phone shell after a recording, and the panel it was recorded in. */
   sheet: null as { id: string; scope: Scope } | null,
+  /** Words heard in station video clips, by photo id, made on the device (the clip sheet offers them as the caption). */
+  clipText: {} as Record<string, string>,
 });
 
 /** Recordings added before a new local cave had its shelf id, by path: held here and stored once it has one. */
@@ -108,6 +111,8 @@ function forget() {
   voice.message = '';
   voice.sheet = null;
   found.clear();
+  voice.clipText = {};
+  clipsAsked.clear();
   pending.clear();
 }
 
@@ -132,7 +137,10 @@ async function flushPending(key: string): Promise<void> {
  * at start-up.
  */
 export function startVoice(): () => void {
-  void speechAvailableNative().then((on) => (voice.speech = on));
+  void speechAvailableNative().then((on) => {
+    voice.speech = on;
+    setClipTranscriber(on ? clipWords : null); // the clip sheet offers words heard only where this device makes them
+  });
   let opened = -1;
   return $effect.root(() => {
     $effect(() => {
@@ -350,6 +358,30 @@ export async function transcribeNote(id: string, pcm: Int16Array, scope: Scope):
     changed();
     await refreshNotes();
   }
+}
+
+/** Clips whose words were asked for this session (each is transcribed once). */
+const clipsAsked = new Set<string>();
+
+/** The words heard in clip `p` for the clip sheet's Caption: '' until its on-device transcript is done (it is started the
+ *  first time the sheet asks, outside the sheet's reactive read), and '' when nothing was recognised. */
+function clipWords(p: { id: string; seconds: number | null }): string {
+  if (!clipsAsked.has(p.id)) {
+    clipsAsked.add(p.id);
+    setTimeout(() => void heardIn(p.id), 0); // never write state while the sheet is reading it
+  }
+  return voice.clipText[p.id] ?? '';
+}
+
+async function heardIn(id: string): Promise<void> {
+  const url = photos.urls[id];
+  if (!url) {
+    clipsAsked.delete(id); // not found yet: asked again when the sheet reads it next
+    return;
+  }
+  const clip = await (await fetch(url)).blob(); // an object URL of this browser: nothing leaves the device
+  const text = await transcribeSamples(await samplesOf(clip), () => {});
+  if (text?.trim()) voice.clipText[id] = text.trim();
 }
 
 let player: HTMLAudioElement | null = null;
