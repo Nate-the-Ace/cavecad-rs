@@ -55,7 +55,7 @@ export function broughtInLine(o: {
   if (o.stations) {
     const how = [
       o.tied ? `${o.tied} tied` : '',
-      !o.renamedCount ? '' : o.renamed.length ? `${o.renamedCount} renamed ${o.renamed[0]} to ${o.renamed[o.renamed.length - 1]}` : `${o.renamedCount} renamed`,
+      !o.renamedCount ? '' : o.renamed.length ? `${o.renamedCount} renamed ${o.renamed[0] === o.renamed[o.renamed.length - 1] ? o.renamed[0] : `${o.renamed[0]} to ${o.renamed[o.renamed.length - 1]}`}` : `${o.renamedCount} renamed`,
     ]
       .filter(Boolean)
       .join(', ');

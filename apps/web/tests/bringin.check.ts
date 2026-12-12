@@ -21,6 +21,11 @@ assert.equal(
   broughtInLine({ theirName: 'X', yourName: 'Y', stations: 4, tied: 0, renamed: [], renamedCount: 2, trips: 0, photos: 0, clips: 0, notes: 0, from: 'Phone' }),
   'Brought X into Y: 4 stations (2 renamed). Phone gets this cave at its next sync.',
 );
+// one station renamed: its new name once, not "C2 to C2"
+assert.equal(
+  broughtInLine({ theirName: 'X', yourName: 'Y', stations: 4, tied: 1, renamed: ['C2', 'C2'], renamedCount: 1, trips: 1, photos: 0, clips: 0, notes: 0, from: 'Phone' }),
+  'Brought X into Y: 4 stations (1 tied, 1 renamed C2), 1 trip. Phone gets this cave at its next sync.',
+);
 assert.equal(
   broughtInLine({ theirName: 'X', yourName: 'Y', stations: 0, tied: 0, renamed: [], renamedCount: 0, trips: 0, photos: 0, clips: 0, notes: 0, from: 'Phone' }),
   'Brought X into Y. Phone gets this cave at its next sync.',
