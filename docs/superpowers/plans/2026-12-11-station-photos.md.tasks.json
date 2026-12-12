@@ -103,7 +103,7 @@
     {
       "id": 11,
       "subject": "Task 12: The Photo button on the phone",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         10
       ],
