@@ -154,6 +154,8 @@ export function packagePathOf(key: string): string {
 export interface CopyFile {
   path: string;
   data: Uint8Array;
+  /** Its bytes failed the zip's CRC-32 check: never written, listed as unproven. */
+  damaged?: boolean;
 }
 
 /** What a sync file holds: the cave file, its manifest's text when it has one, and the package files beside them. */
@@ -174,7 +176,7 @@ const depth = (name: string): number => name.split('/').length;
  * it at the top). Only the package files `storePathOf` takes in that folder are kept; anything else (a DXF, notes, a path
  * that climbs out) is left out. A sentence when there is no cave file.
  */
-export function readPackage(entries: { name: string; data: Uint8Array }[]): CopyParts | { error: string } {
+export function readPackage(entries: { name: string; data: Uint8Array; crcOk?: boolean }[]): CopyParts | { error: string } {
   const manifest = entries.filter((e) => e.name === HANDOFF_FILE || e.name.endsWith(`/${HANDOFF_FILE}`)).sort((a, b) => depth(a.name) - depth(b.name))[0];
   const root = manifest ? dirOf(manifest.name) : null;
   const cave = entries.filter((e) => e.name.toLowerCase().endsWith('.cavecad') && e.data.length > 0 && (root === null || dirOf(e.name) === root)).sort((a, b) => depth(a.name) - depth(b.name))[0];
@@ -184,7 +186,7 @@ export function readPackage(entries: { name: string; data: Uint8Array }[]): Copy
   for (const e of entries) {
     if (e === cave || e === manifest || !e.name.startsWith(base)) continue;
     const at = storePathOf(e.name.slice(base.length));
-    if (at !== null) files.push({ path: packagePathOf(at), data: e.data });
+    if (at !== null) files.push({ path: packagePathOf(at), data: e.data, ...(e.crcOk === false ? { damaged: true } : {}) });
   }
   return { cave: cave.data, caveEntry: cave.name, manifest: manifest ? new TextDecoder().decode(manifest.data) : null, files };
 }
@@ -197,6 +199,8 @@ export interface Incoming {
   path: string;
   size: number;
   sha256: string;
+  /** Failed the zip's CRC-32 check: always unproven. */
+  damaged?: boolean;
 }
 
 /** One file to write: the sync file's file `from`, kept at `to`. */
@@ -234,7 +238,9 @@ export interface FilePlan {
 export function planFiles(kept: { path: string; size: number; sha?: string }[], incoming: Incoming[], listed: HandoffFile[] | null, device: string, freedHere: ReadonlySet<string> = new Set()): FilePlan {
   const plan: FilePlan = { write: [], same: [], missing: [], unproven: [], conflicting: [], stayFreed: [] };
   const have = new Map(kept.map((k) => [k.path, { size: k.size, sha: k.sha }] as const));
-  let proven: Incoming[] = incoming;
+  for (const f of incoming) if (f.damaged) plan.unproven.push(f.path); // the zip says its bytes are damaged
+  const sound = incoming.filter((f) => !f.damaged);
+  let proven: Incoming[] = sound;
   if (listed) {
     const inFile = new Map(incoming.map((f) => [f.path, f] as const));
     const named = new Set(listed.map((l) => l.path));
@@ -243,10 +249,11 @@ export function planFiles(kept: { path: string; size: number; sha?: string }[], 
       if (l.freed) continue; // the sender freed it: not sent, not expected
       const f = inFile.get(l.path);
       if (!f) plan.missing.push(l.path);
+      else if (f.damaged) continue; // unproven already
       else if (f.size !== l.size || f.sha256 !== l.sha256) plan.unproven.push(l.path);
       else proven.push(f);
     }
-    for (const f of incoming) if (!named.has(f.path)) plan.unproven.push(f.path);
+    for (const f of sound) if (!named.has(f.path)) plan.unproven.push(f.path);
   }
   for (const f of proven) {
     if (freedHere.has(f.path)) {

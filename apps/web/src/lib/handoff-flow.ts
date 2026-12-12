@@ -269,7 +269,7 @@ async function keepFiles(id: string, sync: SyncPackage, from: string): Promise<{
   const listed = sync.manifest ? sync.manifest.files : sync.manifestProblem ? [] : null;
   const plan = planFiles(
     keptMeta.map((m) => ({ path: packagePathOf(m.path), size: m.size, sha: m.sha })),
-    sync.files.map((f) => ({ path: f.path, size: f.data.length, sha256: f.sha256 })),
+    sync.files.map((f) => ({ path: f.path, size: f.data.length, sha256: f.sha256, ...(f.damaged ? { damaged: true } : {}) })),
     listed,
     from,
     new Set(Object.keys(readFreed(deviceStore(), sync.caveId))), // a clip freed here stays freed
