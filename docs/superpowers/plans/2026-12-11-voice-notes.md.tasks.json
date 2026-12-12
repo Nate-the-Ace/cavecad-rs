@@ -46,7 +46,7 @@
     {
       "id": 5,
       "subject": "Task 6: Engine bindings and the browser-free voice-note r...",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         4
       ],
