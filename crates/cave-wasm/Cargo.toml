@@ -30,6 +30,8 @@ cave-sketch = { path = "../cave-sketch" }
 cave-snap = { path = "../cave-snap" }
 cave-scans = { path = "../cave-scans" }
 cave-photo = { path = "../cave-photo" }
+cave-depth = { path = "../cave-depth" }
+cave-survey = { path = "../cave-survey" }
 cave-voice = { path = "../cave-voice" }
 cave-shelf = { path = "../cave-shelf" }
 cave-folder = { path = "../cave-folder" }

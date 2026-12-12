@@ -15,6 +15,7 @@ use wasm_bindgen::prelude::*;
 static CONSOLE: OnceLock<LogBuffer> = OnceLock::new();
 
 mod filelog;
+mod depth;
 mod formats;
 mod geo;
 mod photos;

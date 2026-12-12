@@ -30,7 +30,7 @@
     {
       "id": 3,
       "subject": "Task 4: ClipMeasure rules and the depth and measure doors",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         1,
         2

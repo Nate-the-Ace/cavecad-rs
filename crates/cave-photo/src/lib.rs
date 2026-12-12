@@ -63,6 +63,12 @@ pub enum PhotoError {
     NotAPhoto,
     /// No such trip in the cave.
     NotATrip,
+    /// The photo is not a clip (only a clip with depth takes measurements).
+    NotAClip,
+    /// No such measurement.
+    NotAMeasure,
+    /// A measurement outside its clip's time, or with a pick that is not a number.
+    BadMeasure,
 }
 
 impl std::fmt::Display for PhotoError {
@@ -81,6 +87,9 @@ impl std::fmt::Display for PhotoError {
             PhotoError::NotAStation => "no such station",
             PhotoError::NotAPhoto => "no such photo",
             PhotoError::NotATrip => "no such trip",
+            PhotoError::NotAClip => "only a clip takes measurements",
+            PhotoError::NotAMeasure => "no such measurement",
+            PhotoError::BadMeasure => "that measurement is outside the clip",
         })
     }
 }
@@ -316,6 +325,115 @@ pub fn remove(doc: &Document, photos: &[Id]) -> Result<Vec<Action>, PhotoError> 
             })
         })
         .collect()
+}
+
+/// A saved measurement as the app lists it. The distance is never stored: the app works it out from the depth file.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct MeasureInfo {
+    /// Its id.
+    pub id: String,
+    /// The clip it is on.
+    pub photo: String,
+    /// Seconds into the clip.
+    pub at: f64,
+    /// The first pick, clip pixels.
+    pub a: [f64; 2],
+    /// The second pick, or `None` for a distance from the camera.
+    pub b: Option<[f64; 2]>,
+    /// The person's words for it.
+    pub label: String,
+}
+
+fn measure_entity(doc: &Document, m: Id) -> Result<&Entity, PhotoError> {
+    doc.entity(m)
+        .filter(|e| e.kind() == Kind::ClipMeasure)
+        .ok_or(PhotoError::NotAMeasure)
+}
+
+/// The actions that save a measurement `id` on the clip `photo`: the time and the one or two picks (clip pixels),
+/// with the person's words for it. The distance is derived from the depth file, never stored.
+pub fn add_measure(
+    doc: &Document,
+    id: Id,
+    photo: Id,
+    at: f64,
+    a: cave_geom::Point,
+    b: Option<cave_geom::Point>,
+    label: &str,
+) -> Result<Vec<Action>, PhotoError> {
+    let clip = photo_entity(doc, photo)?;
+    let seconds = clip
+        .number(Field::PhotoSeconds)
+        .ok_or(PhotoError::NotAClip)?;
+    let finite = |p: &cave_geom::Point| p.x.is_finite() && p.y.is_finite();
+    if !at.is_finite()
+        || at < 0.0
+        || at > seconds + CLIP_SLACK
+        || !finite(&a)
+        || b.as_ref().is_some_and(|p| !finite(p))
+    {
+        return Err(PhotoError::BadMeasure);
+    }
+    Ok(vec![
+        Action::Create {
+            id,
+            kind: Kind::ClipMeasure,
+        },
+        set(id, Field::MeasurePhoto, Value::Ref(Some(photo))),
+        set(id, Field::MeasureAt, Value::Number(Some(at))),
+        set(id, Field::MeasureA, Value::Point(Some(a))),
+        set(id, Field::MeasureB, Value::Point(b)),
+        set(id, Field::MeasureLabel, Value::Text(label.trim().into())),
+    ])
+}
+
+/// Sets a measurement's words (trimmed); nothing when unchanged.
+pub fn set_measure_label(doc: &Document, id: Id, label: &str) -> Result<Vec<Action>, PhotoError> {
+    let e = measure_entity(doc, id)?;
+    let label = label.trim();
+    Ok(if e.text(Field::MeasureLabel) == label {
+        Vec::new()
+    } else {
+        vec![set(id, Field::MeasureLabel, Value::Text(label.into()))]
+    })
+}
+
+/// Takes measurements out of the cave.
+pub fn remove_measures(doc: &Document, ids: &[Id]) -> Result<Vec<Action>, PhotoError> {
+    ids.iter()
+        .map(|&m| {
+            measure_entity(doc, m)?;
+            Ok(Action::Remove {
+                id: m,
+                kind: Kind::ClipMeasure,
+            })
+        })
+        .collect()
+}
+
+/// A clip's saved measurements, by time (none when the clip itself is gone).
+pub fn measures_of(doc: &Document, photo: Id) -> Vec<MeasureInfo> {
+    if photo_entity(doc, photo).is_err() {
+        return Vec::new();
+    }
+    let xy = |p: Option<cave_geom::Point>| p.map(|p| [p.x, p.y]);
+    let mut v: Vec<MeasureInfo> = doc
+        .ids_of(Kind::ClipMeasure)
+        .into_iter()
+        .filter_map(|m| {
+            let e = doc.entity(m)?;
+            (e.reference(Field::MeasurePhoto) == Some(photo)).then(|| MeasureInfo {
+                id: m.to_string(),
+                photo: photo.to_string(),
+                at: e.number(Field::MeasureAt).unwrap_or(0.0),
+                a: xy(e.point(Field::MeasureA)).unwrap_or([0.0, 0.0]),
+                b: xy(e.point(Field::MeasureB)),
+                label: e.text(Field::MeasureLabel),
+            })
+        })
+        .collect();
+    v.sort_by(|a, b| a.at.total_cmp(&b.at).then_with(|| a.id.cmp(&b.id)));
+    v
 }
 
 /// The first leg (by `ShotOrder`, then id) arriving at a station, else the first leaving it. Splays are not legs.
@@ -1384,6 +1502,82 @@ mod tests {
                 }
             ),
             Err(PhotoError::NotATrip)
+        );
+    }
+    #[test]
+    fn measurements_live_on_a_clip() {
+        let mut doc = cave();
+        let a4 = station(&doc, "A4");
+        let clip = Id::from_name("depth-clip");
+        go!(
+            doc,
+            add(
+                &doc,
+                clip,
+                &NewPhoto {
+                    ext: "mov".into(),
+                    seconds: Some(24.0),
+                    ..at(Some(a4), "")
+                }
+            )
+            .unwrap()
+        );
+        let still = Id::from_name("depth-still");
+        go!(doc, add(&doc, still, &at(Some(a4), "")).unwrap());
+        let (m1, m2) = (Id::from_name("m1"), Id::from_name("m2"));
+        let pa = cave_geom::Point::new(105.0, 360.0);
+        let pb = cave_geom::Point::new(855.0, 360.0);
+        go!(
+            doc,
+            add_measure(&doc, m2, clip, 11.0, pa, Some(pb), " chamber ").unwrap()
+        );
+        go!(doc, add_measure(&doc, m1, clip, 4.0, pa, None, "").unwrap());
+        let list = measures_of(&doc, clip);
+        assert_eq!(
+            list.iter().map(|m| m.id.clone()).collect::<Vec<_>>(),
+            vec![m1.to_string(), m2.to_string()],
+            "by time"
+        );
+        assert_eq!(
+            (list[1].label.as_str(), list[1].b),
+            ("chamber", Some([855.0, 360.0]))
+        );
+        assert_eq!(
+            add_measure(&doc, Id::from_name("x"), still, 1.0, pa, None, ""),
+            Err(PhotoError::NotAClip)
+        );
+        assert_eq!(
+            add_measure(&doc, Id::from_name("x"), clip, 40.0, pa, None, ""),
+            Err(PhotoError::BadMeasure)
+        );
+        assert_eq!(
+            add_measure(
+                &doc,
+                Id::from_name("x"),
+                clip,
+                1.0,
+                cave_geom::Point::new(f64::NAN, 1.0),
+                None,
+                ""
+            ),
+            Err(PhotoError::BadMeasure)
+        );
+        go!(doc, set_measure_label(&doc, m1, "pool").unwrap());
+        assert_eq!(measures_of(&doc, clip)[0].label, "pool");
+        go!(doc, remove(&doc, &[clip]).unwrap());
+        assert!(
+            measures_of(&doc, clip).is_empty(),
+            "a removed clip lists none"
+        );
+        assert!(
+            doc.entity(m1).is_some(),
+            "but they stay, so an undo brings them back with it"
+        );
+        go!(doc, remove_measures(&doc, &[m1]).unwrap());
+        assert!(doc.entity(m1).is_none());
+        assert_eq!(
+            set_measure_label(&doc, m1, "x"),
+            Err(PhotoError::NotAMeasure)
         );
     }
 }

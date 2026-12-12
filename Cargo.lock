@@ -311,6 +311,7 @@ dependencies = [
  "cave-doc",
  "cave-fixture",
  "cave-folder",
+ "cave-geom",
  "cave-id",
  "cave-lidar",
  "cave-survey",
@@ -545,6 +546,7 @@ version = "0.2.0"
 dependencies = [
  "cave-brush",
  "cave-capture",
+ "cave-depth",
  "cave-doc",
  "cave-draw",
  "cave-dxf",
@@ -572,6 +574,7 @@ dependencies = [
  "cave-sketch",
  "cave-snap",
  "cave-style",
+ "cave-survey",
  "cave-symbols",
  "cave-th2",
  "cave-voice",

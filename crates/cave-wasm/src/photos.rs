@@ -78,7 +78,23 @@ pub fn photo_list() -> String {
         let list = d
             .borrow()
             .as_ref()
-            .map(|doc| Resolver::new(doc).list())
+            .map(|doc| {
+                Resolver::new(doc)
+                    .list()
+                    .into_iter()
+                    .map(|mut p| {
+                        // a clip placed by its cards is at the CURRENT card's station (derived, unless a person chose one)
+                        if let Some((sid, label)) = crate::depth::placed_station(&p.id)
+                            .filter(|(s, _)| p.station.as_deref() != Some(s))
+                        {
+                            p.station = Some(sid);
+                            p.station_label = label;
+                            p.waiting = false;
+                        }
+                        p
+                    })
+                    .collect::<Vec<_>>()
+            })
             .unwrap_or_default();
         serde_json::to_string(&list).unwrap_or_else(|_| "[]".into())
     })
@@ -247,6 +263,77 @@ pub fn photo_view_directions(station: &str, aims: &str, along: &str) -> String {
             .collect();
         serde_json::to_string(&out).unwrap_or_else(|_| "[]".into())
     })
+}
+
+#[derive(Deserialize)]
+struct MeasureWire {
+    photo: String,
+    at: f64,
+    a: [f64; 2],
+    #[serde(default)]
+    b: Option<[f64; 2]>,
+    #[serde(default)]
+    label: String,
+}
+
+/// Saves a measurement on a clip (JSON `{photo, at, a: [x, y], b: [x, y] | null, label}`, clip pixels), one undoable
+/// edit in `scope`. Gives back `{"id"}`, or `error: ...`.
+#[wasm_bindgen]
+pub fn measure_add(json: &str, scope: &str) -> String {
+    let w: MeasureWire = match serde_json::from_str(json) {
+        Ok(w) => w,
+        Err(e) => return format!("error: {e}"),
+    };
+    let Some(photo) = parse_id(&w.photo) else {
+        return "error: no such photo".into();
+    };
+    let id = random_ids().next_id();
+    let pt = |p: [f64; 2]| cave_geom::Point::new(p[0], p[1]);
+    match apply(scope, |doc| {
+        cave_photo::add_measure(doc, id, photo, w.at, pt(w.a), w.b.map(pt), &w.label)
+            .map_err(|e| e.to_string())
+    }) {
+        Ok(()) => serde_json::json!({ "id": id.to_string() }).to_string(),
+        Err(e) => format!("error: {e}"),
+    }
+}
+
+/// A clip's saved measurements, JSON `[MeasureInfo]` by time.
+#[wasm_bindgen]
+pub fn measure_list(photo: &str) -> String {
+    DOC.with(|d| {
+        let list = d
+            .borrow()
+            .as_ref()
+            .zip(parse_id(photo))
+            .map(|(doc, p)| cave_photo::measures_of(doc, p))
+            .unwrap_or_default();
+        serde_json::to_string(&list).unwrap_or_else(|_| "[]".into())
+    })
+}
+
+/// Sets a measurement's words, one undoable edit in `scope`.
+#[wasm_bindgen]
+pub fn measure_set_label(id: &str, label: &str, scope: &str) -> String {
+    status(
+        parse_id(id)
+            .ok_or_else(|| "no such measurement".to_string())
+            .and_then(|m| {
+                apply(scope, |doc| {
+                    cave_photo::set_measure_label(doc, m, label).map_err(|e| e.to_string())
+                })
+            }),
+    )
+}
+
+/// Takes measurements (JSON list of ids) out of the cave, one undoable edit in `scope`.
+#[wasm_bindgen]
+pub fn measure_remove(ids_json: &str, scope: &str) -> String {
+    status(ids(ids_json).and_then(|list| {
+        apply(scope, |doc| {
+            cave_photo::remove_measures(doc, &list).map_err(|e| e.to_string())
+        })
+    }))
 }
 
 #[cfg(test)]
@@ -512,6 +599,38 @@ mod tests {
             list()[0]["path"],
             first,
             "undoing the retake brings the old picture back"
+        );
+    }
+    #[test]
+    fn measurements_are_saved_relabelled_and_undone_in_photos() {
+        open_pitfall();
+        let [(a, _), _] = two_stations();
+        let clip: Value = serde_json::from_str(&photo_add(
+            &json!({"ext": "mov", "sha": sha(), "size": 5, "station": a, "seconds": 24.0})
+                .to_string(),
+            "photos",
+        ))
+        .unwrap();
+        let pid = clip["id"].as_str().unwrap().to_string();
+        let r: Value = serde_json::from_str(&measure_add(&json!({"photo": pid, "at": 11.0, "a": [105.0, 360.0], "b": [855.0, 360.0], "label": "chamber"}).to_string(), "photos")).unwrap();
+        let mid = r["id"].as_str().unwrap().to_string();
+        let list = || serde_json::from_str::<Vec<Value>>(&measure_list(&pid)).unwrap();
+        assert_eq!(
+            (list()[0]["label"].clone(), list()[0]["at"].clone()),
+            (json!("chamber"), json!(11.0))
+        );
+        assert_eq!(measure_set_label(&mid, "hall", "photos"), "ok");
+        assert_eq!(list()[0]["label"], "hall");
+        assert_eq!(measure_remove(&json!([mid]).to_string(), "photos"), "ok");
+        assert!(list().is_empty());
+        assert!(crate::undo("photos"));
+        assert_eq!(list()[0]["label"], "hall");
+        assert!(
+            measure_add(
+                &json!({"photo": pid, "at": 99.0, "a": [1.0, 1.0]}).to_string(),
+                "photos"
+            )
+            .starts_with("error")
         );
     }
 }
