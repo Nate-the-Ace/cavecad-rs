@@ -41,7 +41,7 @@ function savedSections(): { map: boolean; profile: boolean; profileSketches: boo
 }
 
 /** What can be picked in a view to get a tab of its own in the ribbon (see `inspectors.ts`). */
-export type PickKind = '' | 'station' | 'leg' | 'splay' | 'halo' | 'viewframe' | 'scan' | 'sectiongrid' | 'photo' | 'voice';
+export type PickKind = '' | 'station' | 'leg' | 'splay' | 'halo' | 'viewframe' | 'scan' | 'sectiongrid' | 'photo' | 'voice' | 'measure';
 
 /** Picks a thing (a tool and a selected line are put down: one thing is picked at a time). */
 export function setPick(kind: PickKind, id: string) {
@@ -56,7 +56,7 @@ export function setPick(kind: PickKind, id: string) {
  */
 export function togglePick(kind: PickKind, id: string) {
   if (!kind) return setPick('', '');
-  const multi = (k: PickKind) => k === 'station' || k === 'leg' || k === 'splay' || k === 'scan' || k === 'photo' || k === 'voice';
+  const multi = (k: PickKind) => k === 'station' || k === 'leg' || k === 'splay' || k === 'scan' || k === 'photo' || k === 'voice' || k === 'measure';
   if (!multi(kind)) return setPick(kind, id);
   const has = cave.picks.some((p) => p.kind === kind && p.id === id);
   const base = cave.picks.filter((p) => multi(p.kind));

@@ -58,7 +58,7 @@
     {
       "id": 6,
       "subject": "Task 7: A saved measurement in the property registry",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [
         4,
         5

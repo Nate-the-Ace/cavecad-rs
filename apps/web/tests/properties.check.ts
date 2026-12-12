@@ -36,6 +36,7 @@ const io = {
   setScanNote: (p: string, t: string) => (calls.push(`scanNote ${p}=${t}`), 'ok'),
   setPhotoCaption: (id: string, t: string) => (calls.push(`photoCaption ${id}=${t}`), 'ok'),
   setNoteTitle: (id: string, t: string) => (calls.push(`noteTitle ${id}=${t}`), 'ok'),
+  setMeasureLabel: (id: string, t: string) => (calls.push(`measure ${id}=${t}`), 'ok'),
   scanNote: (p: string) => (p === 'a/p1.png' ? 'smudged' : ''),
 };
 type N = Subject<NoteData>;
@@ -116,6 +117,13 @@ ok(vText.applies(vn('v1', 'A')), 'a device that makes transcripts offers the Tex
 vcalls.length = 0;
 writeAll([vn('v1', 'A', 'old')], vText, 'corrected');
 ok(vcalls.join('|') === 'text v1=corrected', 'the text is written through setNoteText');
+
+const measureN = (id: string, label = ''): N => ({ type: 'measure', id, data: { measure: { label } } });
+ok(real.read(measureN('m1', 'chamber')) === 'chamber', 'a measurement reads its label as its Note');
+calls.length = 0;
+writeAll([measureN('m2', 'old'), measureN('m3', 'hall')], real, 'hall');
+ok(calls.join('|') === 'measure m2=hall', `a label change goes to each measurement that differs (got ${calls.join('|')})`);
+ok(commonProps([measureN('m4'), photoN('p9')], [real]).map((p) => p.id).join() === 'note', 'a measurement and a photo share the Note');
 
 if (bad) process.exit(1);
 console.log('properties ok');

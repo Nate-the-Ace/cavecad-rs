@@ -8,6 +8,7 @@
 //  - a placed scan: the team's note on that page
 //  - a station photo: its caption
 //  - a voice note: its title
+//  - a saved clip measurement: its label
 // This file knows no engine (the engine comes in as `NoteIO`), so the rules are testable without the browser build.
 import type { Prop, Subject } from './properties';
 
@@ -21,6 +22,7 @@ export interface NoteIO {
   scanNote(path: string): string;
   setPhotoCaption(id: string, text: string): string;
   setNoteTitle(id: string, text: string): string;
+  setMeasureLabel(id: string, text: string): string;
 }
 
 /** What the Note reads from each kind of subject (loaded with the selection). */
@@ -31,6 +33,7 @@ export interface NoteData {
   scan?: { path: string };
   photo?: { caption: string };
   voice?: { title: string };
+  measure?: { label: string };
 }
 
 /** A drawn kind whose words ARE its note: a symbol's label, a text, a callout. */
@@ -52,6 +55,7 @@ export function noteProp<S extends Subject>(io: NoteIO, data: (s: S) => NoteData
       const d = data(s);
       if (s.type === 'station') return d.station!.notes[0]?.text ?? d.station!.team_note;
       if (s.type === 'shot') return d.shot!.note;
+      if (s.type === 'measure') return d.measure!.label;
       if (s.type === 'photo') return d.photo!.caption;
       if (s.type === 'voice') return d.voice!.title;
       if (s.type === 'scan') return io.scanNote(scanPage(d.scan!.path));
@@ -61,6 +65,7 @@ export function noteProp<S extends Subject>(io: NoteIO, data: (s: S) => NoteData
       const d = data(s);
       if (s.type === 'station') return d.station!.notes.length ? io.setStationNote(d.station!.notes[0].source, text(v)) : io.setStationTeamNote(s.id, text(v));
       if (s.type === 'shot') return io.setStationNote(s.id, text(v));
+      if (s.type === 'measure') return io.setMeasureLabel(s.id, text(v));
       if (s.type === 'photo') return io.setPhotoCaption(s.id, text(v));
       if (s.type === 'voice') return io.setNoteTitle(s.id, text(v));
       if (s.type === 'scan') return io.setScanNote(scanPage(d.scan!.path), text(v));

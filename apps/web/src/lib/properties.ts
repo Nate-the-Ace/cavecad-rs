@@ -6,7 +6,7 @@
 // engine-free part, so it can be tested.
 
 /** What sort of thing an object is: where its settings live. */
-export type SubjectType = 'station' | 'shot' | 'drawn' | 'scan' | 'photo' | 'voice';
+export type SubjectType = 'station' | 'shot' | 'drawn' | 'scan' | 'photo' | 'voice' | 'measure';
 /** A setting's value: a number (a length in metres, an angle in degrees), a switch, words, or nothing set. */
 export type Value = number | boolean | string | null;
 /** How a property is edited. `press` is a switch shown as a button that changes it each press (Flip side). */

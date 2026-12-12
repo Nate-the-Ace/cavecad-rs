@@ -13,6 +13,7 @@ import ScanTab from '../components/ScanTab.svelte';
 import SectionGridTab from '../components/SectionGridTab.svelte';
 import PhotoTab from '../components/PhotoTab.svelte';
 import VoiceNoteTab from '../components/VoiceNoteTab.svelte';
+import MeasureTab from '../components/MeasureTab.svelte';
 
 export interface Inspector {
   /** The tab's name. */
@@ -66,4 +67,6 @@ export const INSPECTORS: Record<Exclude<PickKind, ''>, Inspector> = {
   photo: { title: 'Photo', groups: [{ name: 'Photo', part: 'info' }, { name: 'Station', part: 'Photo' }, { name: 'Caption', part: 'Note' }], component: PhotoTab },
   // a voice note: its Station, Text (where it applies) and title (its Note) come from the property registry
   voice: { title: 'Voice note', groups: [{ name: 'Voice note', part: 'info' }, { name: 'Station and text', part: 'Voice note' }, { name: 'Title', part: 'Note' }], component: VoiceNoteTab },
+  // a measurement saved on a clip: its words (its Note) come from the property registry
+  measure: { title: 'Measurement', groups: [{ name: 'Measurement', part: 'info' }, { name: 'Words', part: 'Note' }], component: MeasureTab },
 };
