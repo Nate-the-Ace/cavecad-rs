@@ -10,7 +10,7 @@ import { openDb } from '../src/db.ts';
 import { handleApi, type ApiDeps } from '../src/api.ts';
 import { createInvite, resolve } from '../src/members.ts';
 import { addRoom, createCave, deleteCave, registerDevice, setGuest } from '../src/rooms.ts';
-import { listScans, putScan, readScan, removeScan, scanPath, sweepScans } from '../src/scans.ts';
+import { MAX_SCAN_BYTES, listScans, maxBytesOf, putScan, readScan, removeScan, scanPath, sweepScans } from '../src/scans.ts';
 
 const T = 1_800_000_000_000;
 const ADMIN = 'nathan@example.com';
@@ -107,4 +107,15 @@ test('over HTTP: upload bytes, list, fetch, remove; JSON-only guard still holds 
   } finally {
     server.close();
   }
+});
+
+test('a phone photo (HEIC or HEIF) or clip (MP4 or MOV, up to 100 MB) is kept beside the scans', () => {
+  assert.equal(scanPath('images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.heic'), 'images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.heic');
+  assert.equal(scanPath('images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.HEIF'), 'images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.HEIF');
+  assert.equal(scanPath('images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.mp4'), 'images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.mp4');
+  assert.equal(scanPath('images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.MOV'), 'images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.MOV');
+  assert.equal(maxBytesOf('images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.mov'), 100 * 1024 * 1024);
+  assert.equal(maxBytesOf('Trip 1/p.png'), MAX_SCAN_BYTES);
+  assert.equal(maxBytesOf(null), MAX_SCAN_BYTES);
+  assert.throws(() => scanPath('images/notes.txt'), /bad-type/);
 });

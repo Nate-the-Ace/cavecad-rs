@@ -12,8 +12,12 @@ import { send } from './http.ts';
 
 /** The largest page the server takes (a big scan, or a PDF of a few pages). */
 export const MAX_SCAN_BYTES = 25 * 1024 * 1024;
-/** The kinds of file a page can be, by extension. */
-const TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', tif: 'image/tiff', tiff: 'image/tiff', pdf: 'application/pdf' };
+/** The largest station clip kept (a video under `images/`). */
+export const MAX_CLIP_BYTES = 100 * 1024 * 1024;
+/** The largest file kept at a path: a clip (`.mp4`, `.mov`) up to 100 MB, anything else 25 MB. */
+export const maxBytesOf = (path: unknown): number => (typeof path === 'string' && /\.(mp4|mov)$/i.test(path) ? MAX_CLIP_BYTES : MAX_SCAN_BYTES);
+/** The kinds of file a page, a station photo or a clip can be, by extension. */
+const TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', tif: 'image/tiff', tiff: 'image/tiff', pdf: 'application/pdf', heic: 'image/heic', heif: 'image/heif', mp4: 'video/mp4', mov: 'video/quicktime' };
 
 /** One page of a cave's scans. */
 export type ScanPage = { path: string; sha: string; size: number; type: string; addedAt: number };
@@ -54,7 +58,7 @@ export function putScan(db: Db, dir: string, memberId: string, caveId: string, r
   requireWriter(db, memberId, caveId);
   const path = scanPath(rawPath);
   if (!bytes.length) fail('bad-request');
-  if (bytes.length > MAX_SCAN_BYTES) fail('too-big');
+  if (bytes.length > maxBytesOf(path)) fail('too-big');
   const sha = createHash('sha256').update(bytes).digest('hex');
   mkdirSync(dir, { recursive: true });
   const file = join(dir, sha);
@@ -148,7 +152,7 @@ export async function handleScans(db: Db, dir: string, memberId: string, req: In
     if (method === 'GET') return send(res, 200, { scans: listScans(db, memberId, caveId) });
     if (method === 'PUT') {
       requireWriter(db, memberId, caveId); // before reading a large body
-      const bytes = await readBytes(req, MAX_SCAN_BYTES);
+      const bytes = await readBytes(req, maxBytesOf(url.searchParams.get('path')));
       return send(res, 200, { scan: putScan(db, dir, memberId, caveId, url.searchParams.get('path'), bytes, now) });
     }
     if (method === 'DELETE') {

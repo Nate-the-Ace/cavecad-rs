@@ -56,7 +56,7 @@
     {
       "id": 6,
       "subject": "Task 7: The server keeps HEIC photos and clips",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [],
       "description": "**Goal:** A member's server cave can keep a phone's HEIC/HEIF photos and MP4/MOV clips (up to 100 MB) through the existing scan-file route.\n\n**Files:**\n- Modify: `apps/server/src/scans.ts` (`TYPES`, line 16; `putScan` size check, line 57; the PUT body read, line 151)\n- Modify: `apps/server/tests/scans.test.ts`\n- Test: `apps/server/tests/scans.test.ts`\n\n**Acceptance Criteria:**\n- [ ] `scanPath('images/<id>.heic')`, `.HEIF`, `.mp4` and `.MOV` are accepted; a `.txt` is still `bad-type`.\n- [ ] `maxBytesOf` gives 100 MB for a clip path and 25 MB for anything else; a 30 MB page is still refused (`too-big`).\n- [ ] The whole server suite passes.\n\n**Verify:** `cd apps/server && node --test tests/scans.test.ts` \u2192 all tests pass\n\n```json:metadata\n{\"files\": [\"apps/server/src/scans.ts\", \"apps/server/tests/scans.test.ts\"], \"verifyCommand\": \"`cd apps/server && node --test tests/scans.test.ts` \\u2192 all tests pass\", \"acceptanceCriteria\": [\"`scanPath('images/<id>.heic')`, `.HEIF`, `.mp4` and `.MOV` are accepted; a `.txt` is still `bad-type`.\", \"`maxBytesOf` gives 100 MB for a clip path and 25 MB for anything else; a 30 MB page is still refused (`too-big`).\", \"The whole server suite passes.\"], \"modelTier\": \"standard\"}\n```"
     },
