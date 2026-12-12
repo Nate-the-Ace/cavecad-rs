@@ -1,0 +1,576 @@
+//! Bringing one cave into another: the rename rule, suggested ties, the preview and the bring-in's edits.
+
+use cave_doc::{Action, ActorId, Document, Field, Issue, Kind, Op, Value, validate};
+use cave_fold::{
+    Choices, Clash, Tie, again_actions, bring_in_actions, fold_id, preview, rename_label,
+    suggest_ties,
+};
+use cave_id::Id;
+use std::collections::BTreeMap;
+
+#[test]
+fn renames_replace_the_leading_letters() {
+    assert_eq!(rename_label("A2", "N").as_deref(), Some("N2"));
+    assert_eq!(rename_label("14", "N").as_deref(), Some("N14"));
+    assert_eq!(rename_label("LS3", "N").as_deref(), Some("N3"));
+    assert_eq!(rename_label(" a7 ", "n").as_deref(), Some("N7"));
+    // not letters then a number: left as is (Nathan, 2026-12-12)
+    assert_eq!(rename_label("Entrance", "N"), None);
+    assert_eq!(rename_label("A2b", "N"), None);
+    assert_eq!(rename_label("", "N"), None);
+}
+
+/// A cave built by hand, edited by its own actor.
+struct Cave {
+    doc: Document,
+    n: u64,
+    order: f64,
+}
+
+impl Cave {
+    fn new(actor: u64) -> Self {
+        Cave {
+            doc: Document::new(ActorId(actor)),
+            n: 0,
+            order: 0.0,
+        }
+    }
+    fn id(&mut self, what: &str) -> Id {
+        self.n += 1;
+        Id::from_name(&format!("{:?}|{what}|{}", self.doc.actor(), self.n))
+    }
+    fn edit(&mut self, a: Vec<Action>) {
+        self.doc.edit(a).expect("edit applies");
+    }
+    fn trip(&mut self, name: &str) -> Id {
+        let id = self.id("trip");
+        self.edit(vec![
+            create(id, Kind::Trip),
+            set(id, Field::TripName, text(name)),
+        ]);
+        id
+    }
+    fn station(&mut self, label: &str) -> Id {
+        if let Some(s) = find(&self.doc, label) {
+            return s;
+        }
+        let id = self.id("station");
+        self.edit(vec![
+            create(id, Kind::Station),
+            set(id, Field::StationLabel, text(label)),
+        ]);
+        id
+    }
+    fn leg(&mut self, from: &str, to: &str, len: f64, bearing: f64, trip: Id) {
+        let (f, t) = (self.station(from), self.station(to));
+        let id = self.id("shot");
+        self.order += 1.0;
+        self.edit(vec![
+            create(id, Kind::Shot),
+            set(id, Field::ShotTrip, Value::Ref(Some(trip))),
+            set(id, Field::ShotFrom, Value::Ref(Some(f))),
+            set(id, Field::ShotTo, Value::Ref(Some(t))),
+            set(id, Field::ShotDistance, Value::Number(Some(len))),
+            set(id, Field::ShotAzimuth, Value::Number(Some(bearing))),
+            set(id, Field::ShotInclination, Value::Number(Some(0.0))),
+            set(id, Field::ShotOrder, Value::Number(Some(self.order))),
+        ]);
+    }
+    fn splay(&mut self, from: &str, trip: Id) {
+        let f = self.station(from);
+        let id = self.id("splay");
+        self.edit(vec![
+            create(id, Kind::Shot),
+            set(id, Field::ShotTrip, Value::Ref(Some(trip))),
+            set(id, Field::ShotFrom, Value::Ref(Some(f))),
+            set(id, Field::ShotDistance, Value::Number(Some(2.0))),
+            set(id, Field::ShotAzimuth, Value::Number(Some(10.0))),
+            set(id, Field::ShotInclination, Value::Number(Some(0.0))),
+            set(id, Field::ShotSplay, Value::Flag(true)),
+        ]);
+    }
+    fn photo_label_only(&mut self, label: &str) -> Id {
+        let id = self.id("photo");
+        self.edit(vec![
+            create(id, Kind::Photo),
+            set(id, Field::PhotoPath, text(&format!("images/{id}.jpg"))),
+            set(id, Field::PhotoStationLabel, text(label)),
+        ]);
+        id
+    }
+    fn clip_label_only(&mut self, label: &str) -> Id {
+        let id = self.photo_label_only(label);
+        self.edit(vec![set(id, Field::PhotoSeconds, Value::Number(Some(4.0)))]);
+        id
+    }
+    fn note_label_only(&mut self, label: &str) -> Id {
+        let id = self.id("note");
+        self.edit(vec![
+            create(id, Kind::VoiceNote),
+            set(id, Field::NotePath, text(&format!("audio/{id}.m4a"))),
+            set(id, Field::NoteStationLabel, text(label)),
+        ]);
+        id
+    }
+    fn setting(&mut self, key: &str, value: &str) {
+        let id = cave_draw::setting_id(key);
+        self.edit(vec![
+            create(id, Kind::Setting),
+            set(id, Field::SettingKey, text(key)),
+            set(id, Field::SettingValue, text(value)),
+        ]);
+    }
+    fn pattern(&mut self, kind: &str, name: &str, def: &str) {
+        let id = cave_draw::patterns::pattern_id(kind, name);
+        self.edit(vec![
+            create(id, Kind::Pattern),
+            set(id, Field::PatternKind, text(kind)),
+            set(id, Field::PatternName, text(name)),
+            set(id, Field::PatternDef, text(def)),
+        ]);
+    }
+    fn feature(&mut self, style: &str) -> Id {
+        let id = self.id("feature");
+        self.edit(vec![
+            create(id, Kind::Feature),
+            set(id, Field::FeatureType, text("wall")),
+            set(id, Field::FeatureStyle, text(style)),
+        ]);
+        id
+    }
+    fn caver(&mut self, name: &str) {
+        let id = cave_team::caver_id(name).unwrap();
+        self.edit(vec![
+            create(id, Kind::Caver),
+            set(id, Field::CaverName, text(name)),
+        ]);
+    }
+}
+
+fn create(id: Id, kind: Kind) -> Action {
+    Action::Create { id, kind }
+}
+fn set(id: Id, field: Field, value: Value) -> Action {
+    Action::Set { id, field, value }
+}
+fn text(s: &str) -> Value {
+    Value::Text(s.into())
+}
+fn find(doc: &Document, label: &str) -> Option<Id> {
+    doc.ids_of(Kind::Station)
+        .into_iter()
+        .find(|s| doc.entity(*s).unwrap().text(Field::StationLabel) == label)
+}
+fn label(doc: &Document, id: Id) -> String {
+    doc.entity(id).unwrap().text(Field::StationLabel)
+}
+fn tie(yours: &Cave, theirs: &Cave, t: &str, y: &str) -> Tie {
+    Tie {
+        theirs: find(&theirs.doc, t).unwrap(),
+        yours: find(&yours.doc, y).unwrap(),
+    }
+}
+
+/// Yours: A1..A11 east (10 m legs), then A11-Entrance, and B1..B7 north from A1 ending at (0.4, 100).
+/// Theirs: A1..A11 north from A1 (10 m legs, A11 at (0, 100)), with splays.
+fn pitfall_pair() -> (Cave, Cave) {
+    let mut y = Cave::new(1);
+    let ta = y.trip("A survey");
+    for i in 1..11 {
+        y.leg(&format!("A{i}"), &format!("A{}", i + 1), 10.0, 90.0, ta);
+    }
+    let tb = y.trip("B survey");
+    y.leg("A1", "B1", 14.0, 0.0, tb);
+    for i in 1..6 {
+        y.leg(&format!("B{i}"), &format!("B{}", i + 1), 14.0, 0.0, tb);
+    }
+    y.leg(
+        "B6",
+        "B7",
+        (16.0f64 * 16.0 + 0.16).sqrt(),
+        0.4f64.atan2(16.0).to_degrees(),
+        tb,
+    );
+    let mut t = Cave::new(2);
+    let tt = t.trip("Ana's trip");
+    for i in 1..11 {
+        t.leg(&format!("A{i}"), &format!("A{}", i + 1), 10.0, 0.0, tt);
+        t.splay(&format!("A{i}"), tt);
+    }
+    (y, t)
+}
+
+/// Yours with all of theirs' ops applied (what a sync merge does).
+fn merged(yours: &Document, theirs: &Document) -> Document {
+    let mut d = yours.clone();
+    for op in theirs.snapshot() {
+        d.apply(&op).unwrap();
+    }
+    d
+}
+
+fn choices(ties: Vec<Tie>, prefix: &str) -> Choices {
+    Choices {
+        cave_id: "cave-of-ana".into(),
+        cave_name: "Pitfall Cave".into(),
+        from_device: "Ana's iPhone".into(),
+        ties,
+        prefix: prefix.into(),
+    }
+}
+
+#[test]
+fn the_entrance_pair_is_suggested_first() {
+    let (yours, theirs) = pitfall_pair();
+    let s = suggest_ties(&yours.doc, &theirs.doc);
+    assert_eq!(label(&theirs.doc, s[0].theirs), "A1");
+    assert_eq!(label(&yours.doc, s[0].yours), "A1");
+    // then every other same-name pair, each station once
+    assert_eq!(s.len(), 11);
+    let mut used: Vec<Id> = s.iter().flat_map(|t| [t.theirs, t.yours]).collect();
+    used.sort();
+    used.dedup();
+    assert_eq!(used.len(), 22);
+}
+
+#[test]
+fn the_preview_counts_what_comes_in() {
+    let (_, mut theirs) = pitfall_pair();
+    theirs.photo_label_only("A5");
+    theirs.clip_label_only("A6");
+    theirs.note_label_only("A7");
+    theirs.feature("solid");
+    theirs.caver("Ana Ruiz");
+    let yours = Cave::new(1);
+    let c = preview(&yours.doc, &theirs.doc, &[]).counts;
+    assert_eq!((c.stations, c.legs, c.splays, c.trips), (11, 10, 10, 1));
+    assert_eq!(
+        (
+            c.photos,
+            c.clips,
+            c.voice_notes,
+            c.features,
+            c.cavers,
+            c.symbols
+        ),
+        (1, 1, 1, 1, 1, 0)
+    );
+}
+
+#[test]
+fn the_preview_lists_every_kind_of_clash() {
+    let (mut yours, mut theirs) = pitfall_pair();
+    yours.setting("drawing-scale", "500");
+    theirs.setting("drawing-scale", "250");
+    yours.pattern("fill", "Breakdown", "a");
+    theirs.pattern("fill", "Breakdown", "b");
+    yours.caver("Ana Ruiz");
+    theirs.caver("Ana Ruiz");
+    let photo = theirs.photo_label_only("A5");
+    let tt = theirs.trip("more");
+    theirs.leg("A11", "Entrance", 3.0, 0.0, tt);
+    let ty = yours.trip("more");
+    yours.leg("A11", "Entrance", 3.0, 90.0, ty);
+    let ties = vec![tie(&yours, &theirs, "A1", "A1")];
+    let p = preview(&yours.doc, &theirs.doc, &ties);
+    let a5 = find(&theirs.doc, "A5").unwrap();
+    assert!(
+        p.clashes
+            .iter()
+            .any(|c| matches!(c, Clash::NameClash { labels, left }
+        if labels.len() == 10 && labels[0] == "A2" && left == &vec!["Entrance".to_string()]))
+    );
+    assert!(
+        p.clashes
+            .iter()
+            .any(|c| matches!(c, Clash::SettingDiffers { key, yours, theirs }
+        if key == "drawing-scale" && yours == "500" && theirs == "250"))
+    );
+    assert!(
+        p.clashes
+            .iter()
+            .any(|c| matches!(c, Clash::PatternDiffers { name, .. } if name == "Breakdown"))
+    );
+    assert!(
+        p.clashes
+            .iter()
+            .any(|c| matches!(c, Clash::SameCaver { name } if name == "Ana Ruiz"))
+    );
+    assert!(
+        p.clashes
+            .iter()
+            .any(|c| matches!(c, Clash::LabelOnly { entity, label, station }
+        if *entity == photo && label == "A5" && *station == Some(a5)))
+    );
+    assert!(!p.needs_tie);
+    assert!(p.loops.is_empty());
+    // A and B are used in yours (and A in theirs): the next free letter
+    assert_eq!(p.next_prefix, "C");
+}
+
+#[test]
+fn a_survey_with_no_tie_cannot_come_in() {
+    let (yours, theirs) = pitfall_pair();
+    assert!(preview(&yours.doc, &theirs.doc, &[]).needs_tie);
+}
+
+#[test]
+fn notes_only_need_no_tie() {
+    let (yours, _) = pitfall_pair();
+    let mut theirs = Cave::new(9);
+    theirs.photo_label_only("A5");
+    assert!(!preview(&yours.doc, &theirs.doc, &[]).needs_tie);
+}
+
+#[test]
+fn a_second_tie_reports_the_loop() {
+    let (yours, theirs) = pitfall_pair(); // theirs A11 ends 0.4 m from yours B7
+    let ties = vec![
+        tie(&yours, &theirs, "A1", "A1"),
+        tie(&yours, &theirs, "A11", "B7"),
+    ];
+    let p = preview(&yours.doc, &theirs.doc, &ties);
+    assert_eq!(p.loops.len(), 1);
+    assert!((p.loops[0].misfit - 0.4).abs() < 0.05, "{:?}", p.loops);
+    assert!((p.loops[0].length - 200.0).abs() < 0.5, "{:?}", p.loops);
+}
+
+#[test]
+fn untied_theirs_floats_at_its_own_origin_and_one_tie_moves_it_into_place() {
+    let (yours, theirs) = pitfall_pair();
+    let at = |p: &cave_fold::Preview, id: Id| {
+        let s = p.positions.iter().find(|s| s.id == id).unwrap();
+        (s.x, s.y, s.theirs)
+    };
+    let t11 = find(&theirs.doc, "A11").unwrap();
+    let p = preview(&yours.doc, &theirs.doc, &[]);
+    assert_eq!(p.positions.len(), 11 + 18);
+    let (x, y, th) = at(&p, t11);
+    assert!(th);
+    // theirs starts at its own origin
+    let t1 = at(&p, find(&theirs.doc, "A1").unwrap());
+    assert!((y - t1.1 - 100.0).abs() < 1e-6 && (x - t1.0).abs() < 1e-6);
+    let p = preview(&yours.doc, &theirs.doc, &[tie(&yours, &theirs, "A1", "B1")]);
+    let b1 = at(&p, find(&yours.doc, "B1").unwrap());
+    let (x, y, _) = at(&p, t11);
+    assert!((x - b1.0).abs() < 1e-6 && (y - b1.1 - 100.0).abs() < 1e-6);
+    assert!(!at(&p, find(&yours.doc, "B1").unwrap()).2);
+}
+
+/// Yours and theirs with every clash, theirs merged into yours and the bring-in applied.
+struct Brought {
+    yours: Cave,
+    theirs: Cave,
+    doc: Document,
+    photo: Id,
+    note: Id,
+    shot: Id,
+    feature: Id,
+    choices: Choices,
+}
+
+fn brought_in() -> Brought {
+    let (mut yours, mut theirs) = pitfall_pair();
+    yours.setting("drawing-scale", "500");
+    theirs.setting("drawing-scale", "250");
+    yours.pattern("fill", "Breakdown", "a");
+    theirs.pattern("fill", "Breakdown", "b");
+    let feature = theirs.feature("pat:Breakdown;2;0.5");
+    let photo = theirs.photo_label_only("A5");
+    let note = theirs.note_label_only("a 7");
+    let shot = cave_lidar::entity_id("shot-1");
+    theirs.edit(vec![
+        create(shot, Kind::LidarShot),
+        set(shot, Field::LidarShotId, text("shot-1")),
+        set(shot, Field::LidarStationLabel, text("A8")),
+    ]);
+    let tt = theirs.trip("more");
+    theirs.leg("A11", "Entrance", 3.0, 0.0, tt);
+    let ty = yours.trip("more");
+    yours.leg("A11", "Entrance", 3.0, 90.0, ty);
+    let c = choices(vec![tie(&yours, &theirs, "A1", "A1")], "N");
+    let mut doc = merged(&yours.doc, &theirs.doc);
+    doc.edit(bring_in_actions(&yours.doc, &theirs.doc, &c))
+        .unwrap();
+    Brought {
+        yours,
+        theirs,
+        doc,
+        photo,
+        note,
+        shot,
+        feature,
+        choices: c,
+    }
+}
+
+#[test]
+fn bringing_in_renames_ties_and_keeps_yours() {
+    let b = brought_in();
+    let d = &b.doc;
+    for i in 2..12 {
+        let s = find(&b.theirs.doc, &format!("A{i}")).unwrap();
+        assert_eq!(label(d, s), format!("N{i}"));
+    }
+    // the tied station keeps its name: it is one place with yours
+    assert_eq!(label(d, find(&b.theirs.doc, "A1").unwrap()), "A1");
+    // "Entrance" is not letters then a number: left as is, the one shared name left
+    let dups: Vec<String> = validate(d)
+        .into_iter()
+        .filter_map(|i| match i {
+            Issue::DuplicateLabel { label, .. } => Some(label),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(dups, vec!["Entrance".to_string()]);
+    for t in b.theirs.doc.ids_of(Kind::Trip) {
+        assert_eq!(d.entity(t).unwrap().text(Field::TripPrefix), "N");
+    }
+    let p = d.entity(b.photo).unwrap();
+    assert_eq!(p.reference(Field::PhotoStation), find(&b.theirs.doc, "A5"));
+    assert_eq!(p.text(Field::PhotoStationLabel), "");
+    let n = d.entity(b.note).unwrap();
+    assert_eq!(n.reference(Field::NoteStation), find(&b.theirs.doc, "A7"));
+    assert_eq!(n.text(Field::NoteStationLabel), "");
+    let l = d.entity(b.shot).unwrap();
+    assert_eq!(l.reference(Field::LidarStation), find(&b.theirs.doc, "A8"));
+    assert_eq!(l.text(Field::LidarStationLabel), "");
+    assert_eq!(
+        cave_draw::blobs::get(d, "drawing-scale").as_deref(),
+        Some("500")
+    );
+    let shared = d
+        .entity(cave_draw::patterns::pattern_id("fill", "Breakdown"))
+        .unwrap();
+    assert_eq!(shared.text(Field::PatternDef), "a");
+    let copy = d
+        .entity(cave_draw::patterns::pattern_id(
+            "fill",
+            "Breakdown (from Ana's iPhone)",
+        ))
+        .unwrap();
+    assert_eq!(copy.text(Field::PatternDef), "b");
+    assert_eq!(
+        copy.text(Field::PatternName),
+        "Breakdown (from Ana's iPhone)"
+    );
+    assert_eq!(
+        d.entity(b.feature).unwrap().text(Field::FeatureStyle),
+        "pat:Breakdown (from Ana's iPhone);2;0.5"
+    );
+    let fold = d.entity(fold_id("cave-of-ana")).unwrap();
+    assert_eq!(fold.kind(), Kind::CaveFold);
+    assert_eq!(fold.text(Field::FoldPrefix), "N");
+    assert_eq!(fold.text(Field::FoldFromDevice), "Ana's iPhone");
+    let ties = d.ids_of(Kind::StationTie);
+    assert_eq!(ties.len(), 1);
+    let t = d.entity(ties[0]).unwrap();
+    assert_eq!(t.reference(Field::TieFold), Some(fold_id("cave-of-ana")));
+    assert_eq!(t.reference(Field::TieTo), find(&b.yours.doc, "A1"));
+}
+
+#[test]
+fn keep_both_names_renames_nothing() {
+    let (yours, theirs) = pitfall_pair();
+    let c = choices(vec![tie(&yours, &theirs, "A1", "A1")], "");
+    let acts = bring_in_actions(&yours.doc, &theirs.doc, &c);
+    assert!(!acts.iter().any(|a| matches!(
+        a,
+        Action::Set {
+            field: Field::StationLabel | Field::TripPrefix,
+            ..
+        }
+    )));
+}
+
+#[test]
+fn bringing_in_twice_changes_nothing() {
+    let b = brought_in();
+    let again = bring_in_actions(&b.yours.doc, &b.theirs.doc, &b.choices);
+    for a in again {
+        if let Action::Set { id, field, value } = a {
+            assert_eq!(b.doc.entity(id).unwrap().get(field), value, "{field:?}");
+        }
+    }
+}
+
+#[test]
+fn a_later_file_with_nothing_new_gives_nothing() {
+    let b = brought_in();
+    assert!(again_actions(&b.doc, &b.theirs.doc, fold_id("cave-of-ana")).is_empty());
+    // with no bring-in record there is nothing to repeat
+    assert!(again_actions(&b.yours.doc, &b.theirs.doc, fold_id("cave-of-ana")).is_empty());
+}
+
+/// Their phone kept surveying: a new station A12 (a name yours uses too) and a photo waiting for it.
+fn later_ops(theirs: &mut Cave) -> Vec<Op> {
+    theirs.doc.take_outbox();
+    let t = theirs.doc.ids_of(Kind::Trip)[0];
+    theirs.leg("A11", "A12", 10.0, 0.0, t);
+    theirs.photo_label_only("A12");
+    let nt = theirs.trip("next day");
+    theirs.leg("A12", "A13", 5.0, 0.0, nt);
+    theirs.doc.take_outbox()
+}
+
+/// Station names, ties, photo stations and trip prefixes.
+type Summary = (
+    BTreeMap<Id, String>,
+    Vec<Id>,
+    BTreeMap<Id, Option<Id>>,
+    BTreeMap<Id, String>,
+);
+
+fn summary(d: &Document) -> Summary {
+    let stations = d
+        .ids_of(Kind::Station)
+        .into_iter()
+        .map(|s| (s, label(d, s)))
+        .collect();
+    let photos = d
+        .ids_of(Kind::Photo)
+        .into_iter()
+        .map(|p| (p, d.entity(p).unwrap().reference(Field::PhotoStation)))
+        .collect();
+    let trips = d
+        .ids_of(Kind::Trip)
+        .into_iter()
+        .map(|t| (t, d.entity(t).unwrap().text(Field::TripPrefix)))
+        .collect();
+    (stations, d.ids_of(Kind::StationTie), photos, trips)
+}
+
+#[test]
+fn bringing_in_then_a_later_file_is_the_same_as_the_later_file_first() {
+    let b = brought_in();
+    let mut yours = b.yours;
+    let ty = yours.trip("yours again");
+    yours.leg("A11", "A12", 10.0, 90.0, ty);
+    let mut theirs = b.theirs;
+    let later = later_ops(&mut theirs);
+    let c = b.choices;
+
+    // bring in, then the later file comes in and the rules run again
+    let mut one = merged(&yours.doc, &b.doc);
+    for op in &later {
+        one.apply(op).unwrap();
+    }
+    let acts = again_actions(&one, &theirs.doc, fold_id("cave-of-ana"));
+    assert!(acts.iter().any(|a| matches!(a, Action::Set { field: Field::StationLabel, value, .. } if *value == text("N12"))));
+    one.edit(acts).unwrap();
+
+    // the later file first, then bring in
+    let mut two = merged(&yours.doc, &theirs.doc);
+    two.edit(bring_in_actions(&yours.doc, &theirs.doc, &c))
+        .unwrap();
+
+    assert_eq!(summary(&one), summary(&two));
+    let a12 = find(&yours.doc, "A12").unwrap();
+    let their_a12 = theirs
+        .doc
+        .ids_of(Kind::Station)
+        .into_iter()
+        .find(|s| *s != a12 && label(&theirs.doc, *s) == "A12")
+        .unwrap();
+    assert_eq!(label(&one, their_a12), "N12");
+}

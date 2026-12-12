@@ -171,6 +171,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "cave-fold"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-draw",
+ "cave-id",
+ "cave-lidar",
+ "cave-photo",
+ "cave-survey",
+ "cave-team",
+ "cave-voice",
+ "serde",
+]
+
+[[package]]
 name = "cave-folder"
 version = "0.2.0"
 dependencies = [

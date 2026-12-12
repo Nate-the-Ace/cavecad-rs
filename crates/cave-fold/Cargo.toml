@@ -1,0 +1,20 @@
+[package]
+name = "cave-fold"
+description = "Bringing one cave into another: suggested ties, the preview and the bring-in's own edits."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cave-doc = { path = "../cave-doc" }
+cave-draw = { path = "../cave-draw" }
+cave-id = { path = "../cave-id" }
+cave-lidar = { path = "../cave-lidar" }
+cave-photo = { path = "../cave-photo" }
+cave-survey = { path = "../cave-survey" }
+cave-team = { path = "../cave-team" }
+cave-voice = { path = "../cave-voice" }
+serde = { version = "1", features = ["derive"] }
