@@ -303,20 +303,28 @@ export async function samplesOf(blob: Blob): Promise<Int16Array> {
   }
 }
 
+/** The transcripts asked for, one after another: the device makes one at a time (a second would be refused as busy). */
+let speechTurn: Promise<unknown> = Promise.resolve();
+
 /**
  * The on-device transcript of `pcm` (16 kHz samples), with the text so far in `onPartial` while it is made. Null where
- * this device cannot make one, when nothing was recognised, or when another is being made. Never sends the sound anywhere.
+ * this device cannot make one, or when nothing was recognised. Transcripts wait their turn (a clip's words being made
+ * never makes a note's transcript fail). Never sends the sound anywhere.
  */
-export async function transcribeSamples(pcm: Int16Array, onPartial: (text: string) => void): Promise<string | null> {
-  if (!voice.speech || !pcm.length) return null;
-  const poll = setInterval(() => void speechProgressNative().then(onPartial, () => {}), 400);
-  try {
-    return await speechTranscribeNative(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength), SPEECH_RATE);
-  } catch {
-    return null;
-  } finally {
-    clearInterval(poll);
-  }
+export function transcribeSamples(pcm: Int16Array, onPartial: (text: string) => void): Promise<string | null> {
+  if (!voice.speech || !pcm.length) return Promise.resolve(null);
+  const mine = speechTurn.then(async () => {
+    const poll = setInterval(() => void speechProgressNative().then(onPartial, () => {}), 400);
+    try {
+      return await speechTranscribeNative(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength), SPEECH_RATE);
+    } catch {
+      return null;
+    } finally {
+      clearInterval(poll);
+    }
+  });
+  speechTurn = mine.catch(() => null);
+  return mine;
 }
 
 /** Makes note `id`'s text on the device (nothing where it cannot) and writes it, one undoable edit in `scope`; while it
