@@ -13,6 +13,9 @@ use wasm_bindgen::prelude::*;
 /// `trip` the survey session's trip or empty.
 #[derive(Deserialize)]
 struct Wire {
+    /// The note's id from [`note_new`] (its recording was kept first), or empty for a fresh one.
+    #[serde(default)]
+    id: String,
     ext: String,
     sha: String,
     size: u64,
@@ -94,9 +97,19 @@ pub fn note_add(json: &str, scope: &str) -> String {
         Ok(w) => w,
         Err(e) => return format!("error: {e}"),
     };
-    let id = random_ids().next_id();
+    let id = if w.id.is_empty() {
+        random_ids().next_id()
+    } else {
+        match parse_id(&w.id) {
+            Some(id) => id,
+            None => return "error: not a voice note id".into(),
+        }
+    };
     let mut path = String::new();
     let r = apply(scope, |doc| {
+        if doc.entity(id).is_some() {
+            return Err("that voice note is already in the cave".into());
+        }
         let station = if w.station.is_empty() {
             Resolver::new(doc).by_label(&w.label)
         } else {
@@ -128,6 +141,24 @@ pub fn note_add(json: &str, scope: &str) -> String {
     });
     match r {
         Ok(()) => serde_json::json!({ "id": id.to_string(), "path": path }).to_string(),
+        Err(e) => format!("error: {e}"),
+    }
+}
+
+/// A fresh note id and where its recording goes (JSON `{"id", "path"}`): the app keeps the recording there first, then
+/// adds the note with that `id`, so a recording that could not be kept never needs an undo.
+#[wasm_bindgen]
+pub fn note_new(ext: &str) -> String {
+    let id = random_ids().next_id();
+    serde_json::json!({ "id": id.to_string(), "path": cave_voice::path_of(id, ext) }).to_string()
+}
+
+/// Where a Re-record of note `note` with this recording goes (the path [`note_rerecord`] will set), or `error: ...`: the
+/// app keeps the new recording there before the Re-record.
+#[wasm_bindgen]
+pub fn note_rerecord_path(note: &str, sha: &str, ext: &str) -> String {
+    match one(note) {
+        Ok(id) => cave_voice::rerecord_path(id, sha, ext),
         Err(e) => format!("error: {e}"),
     }
 }
@@ -266,6 +297,52 @@ mod tests {
         );
         assert!(crate::undo("notebook"));
         assert!(list().is_empty());
+    }
+
+    #[test]
+    fn a_note_added_after_its_recording_was_kept_takes_the_planned_id_and_path() {
+        open_pitfall();
+        let [(a, _), _] = two_stations();
+        let plan: Value = serde_json::from_str(&note_new("M4A")).unwrap();
+        let nid = plan["id"].as_str().unwrap().to_string();
+        let add = || {
+            note_add(
+                &json!({"id": nid, "ext": "M4A", "sha": sha(), "size": 5, "station": a})
+                    .to_string(),
+                "notebook",
+            )
+        };
+        let r: Value = serde_json::from_str(&add()).unwrap();
+        assert_eq!(
+            (r["id"].clone(), r["path"].clone()),
+            (plan["id"].clone(), plan["path"].clone())
+        );
+        assert_eq!(
+            list()[0]["path"],
+            plan["path"],
+            "the recording is where it was kept"
+        );
+        assert!(add().starts_with("error"), "the same id twice is refused");
+        assert!(
+            note_add(
+                &json!({"id": "nope", "ext": "m4a", "sha": sha(), "size": 5, "station": a})
+                    .to_string(),
+                "notebook"
+            )
+            .starts_with("error")
+        );
+        let to = note_rerecord_path(&nid, &"cd".repeat(32), "WEBM");
+        let back: Value = serde_json::from_str(&note_rerecord(
+            &nid,
+            &json!({"ext": "WEBM", "sha": "cd".repeat(32), "size": 9}).to_string(),
+            "notebook",
+        ))
+        .unwrap();
+        assert_eq!(
+            back["path"], to,
+            "a Re-record lands where its recording was kept"
+        );
+        assert!(note_rerecord_path("nope", &sha(), "m4a").starts_with("error"));
     }
 
     #[test]

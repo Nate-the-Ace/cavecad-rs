@@ -73,5 +73,17 @@ ok(clipTranscriptSlot(CLIP) === 'a lead on the right', 'a phone that transcribes
 setClipTranscriber(null);
 ok(clipTranscriptSlot(CLIP) === '', 'and nothing again once it is taken away');
 
+// Adding or re-recording a note never undoes: the recording is kept first, then the entry is made. An undo after an
+// await could take back another edit in the same panel's history (a Bluetooth shot recorded in the notebook meanwhile).
+{
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/lib/voice.svelte.ts', import.meta.url), 'utf8');
+  ok(!/engine\.undo\(/.test(src), 'voice.svelte.ts never calls engine.undo');
+  const add = src.slice(src.indexOf('async function keepNotes'), src.indexOf('export async function saveRecording'));
+  const again = src.slice(src.indexOf('export async function rerecordNote'));
+  ok(add.indexOf('keepRecording(') > -1 && add.indexOf('keepRecording(') < add.indexOf('engine.noteAdd('), 'a new note: the recording is kept before the entry is added');
+  ok(again.indexOf('keepRecording(') > -1 && again.indexOf('keepRecording(') < again.indexOf('engine.noteRerecord('), 'a Re-record: the new recording is kept before the entry changes');
+}
+
 if (bad) process.exit(1);
 console.log('voice ok');

@@ -268,6 +268,8 @@ export const READS: readonly string[] = [
   'photoNew', // a fresh id only: nothing is written
   'photoRetakePath',
   'noteList',
+  'noteNew', // a fresh id only: nothing is written
+  'noteRerecordPath',
 ];
 
 /** Whether the engine refuses writes, and what it says. The account locks it (`setAccountLock`) while the

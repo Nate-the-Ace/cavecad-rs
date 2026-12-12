@@ -228,17 +228,24 @@ async function keepNotes(sounds: Sound[], to: NoteTarget, scope: Scope): Promise
         continue;
       }
       const sha = await sha256Hex(s.file);
+      const ext = noteExt(s.name, s.file.type)!;
+      // The recording is kept first, then the note is added with the id it was kept under. Never an undo after an
+      // await: another edit may have landed in the same panel's history meanwhile (a Bluetooth shot in the notebook).
+      const plan = engine.noteNew(ext);
+      const kept = await keepRecording(plan.path, typed(s.file, plan.path), sha);
+      if (!kept.kept) {
+        said.push(kept.message || 'The voice note could not be kept, so it was not added.');
+        continue;
+      }
       const r = engine.noteAdd(
-        { ext: noteExt(s.name, s.file.type)!, sha, size: s.file.size, station: to.station, label: to.label, trip: to.trip, title: '', text: '', seconds: s.seconds, recorded_at: new Date(s.at).toISOString() },
+        { id: plan.id, ext, sha, size: s.file.size, station: to.station, label: to.label, trip: to.trip, title: '', text: '', seconds: s.seconds, recorded_at: new Date(s.at).toISOString() },
         scope,
       );
       if (typeof r === 'string') {
-        said.push(r.replace(/^error: /, ''));
+        said.push(r.replace(/^error: /, '')); // the recording stays kept, unused: never damage
         continue;
       }
-      const kept = await keepRecording(r.path, typed(s.file, r.path), sha);
-      if (!kept.kept) engine.undo(scope); // the recording is kept nowhere: the entry goes too
-      else ids.push(r.id);
+      ids.push(r.id);
       if (kept.message) said.push(kept.message);
     }
   } finally {
@@ -299,10 +306,13 @@ export async function rerecordNote(id: string, blob: Blob, ext: string, seconds:
   const problem = noteProblem(`note.${ext}`, blob.size, blob.type);
   if (problem) return problem;
   const sha = await sha256Hex(blob);
+  // The new recording is kept first, then the Re-record is made (no undo after an await: see keepNotes).
+  const path = engine.noteRerecordPath(id, sha, ext);
+  if (path.startsWith('error')) return path.replace(/^error: /, '');
+  const kept = await keepRecording(path, typed(blob, path), sha);
+  if (!kept.kept) return kept.message || 'The new recording could not be kept, so the note is unchanged.';
   const r = engine.noteRerecord(id, { ext, sha, size: blob.size, text: '', seconds, recorded_at: new Date().toISOString() }, scope);
   if (typeof r === 'string') return r.replace(/^error: /, '');
-  const kept = await keepRecording(r.path, typed(blob, r.path), sha);
-  if (!kept.kept) engine.undo(scope);
   if (voice.playing === id) stopPlaying();
   const old = voice.urls[id];
   if (old) URL.revokeObjectURL(old);
