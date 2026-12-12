@@ -98,5 +98,17 @@ setLensFromFov(lensStore, 70);
 ok(JSON.stringify(lensHalfWidths(lensStore)) === '{"h":35,"v":28}', `a reported 70° field of view: 35° wide, 28° tall (got ${JSON.stringify(lensHalfWidths(lensStore))})`);
 ok(clipElsewhere(`images/${ID}.mov`) === '', 'the freed-clip hook is empty until the sync plan points it at freedClipLabel');
 
+// Adding or retaking a photo never undoes: the picture is kept first, then the entry is made. An undo after an await
+// could take back another edit in the same panel's history (a Bluetooth shot recorded in the notebook meanwhile).
+{
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/lib/photos.svelte.ts', import.meta.url), 'utf8');
+  ok(!/engine\.undo\(/.test(src), 'photos.svelte.ts never calls engine.undo');
+  const add = src.slice(src.indexOf('export async function addPhotos'), src.indexOf('export async function retakePhoto'));
+  const retake = src.slice(src.indexOf('export async function retakePhoto'));
+  ok(add.indexOf('keepPicture(') > -1 && add.indexOf('keepPicture(') < add.indexOf('engine.photoAdd('), 'a new photo: the picture is kept before the entry is added');
+  ok(retake.indexOf('keepPicture(') > -1 && retake.indexOf('keepPicture(') < retake.indexOf('engine.photoRetake('), 'a retake: the new picture is kept before the entry changes');
+}
+
 if (bad) process.exit(1);
 console.log('photos ok');

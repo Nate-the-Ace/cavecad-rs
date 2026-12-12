@@ -257,18 +257,25 @@ export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, ai
         continue;
       }
       const sha = await sha256Hex(f);
+      // The picture is kept first and the entry added after, with nothing awaited between: a picture kept nowhere adds
+      // nothing, so there is never an undo to make (an undo after an await could take back another edit in `scope`,
+      // a Bluetooth shot in the notebook).
+      const plan = engine.photoNew(ext);
+      const kept = await keepPicture(plan.path, f, sha);
+      if (!kept.kept) {
+        said.push(kept.message || 'The photo could not be kept, so it was not added.');
+        continue;
+      }
       const r = engine.photoAdd(
-        { ext, sha, size: f.size, station: at.station, label: at.label, trip: at.trip, caption: '', heading: aim.heading, tilt: aim.tilt, taken_at: new Date(f.lastModified || Date.now()).toISOString(), seconds },
+        { id: plan.id, ext, sha, size: f.size, station: at.station, label: at.label, trip: at.trip, caption: '', heading: aim.heading, tilt: aim.tilt, taken_at: new Date(f.lastModified || Date.now()).toISOString(), seconds },
         scope,
       );
       if (typeof r === 'string') {
-        said.push(r.replace(/^error: /, ''));
+        said.push(r.replace(/^error: /, '')); // the picture stays kept, unused: never damage
         continue;
       }
-      const kept = await keepPicture(r.path, f, sha);
-      if (!kept.kept) engine.undo(scope); // the picture is kept nowhere: the entry goes too
-      else ids.push(r.id);
-      if (kept.kept && seconds !== null) await keepTrack(r.path, sha, seconds, raw);
+      ids.push(r.id);
+      if (seconds !== null) await keepTrack(r.path, sha, seconds, raw);
       if (kept.message) said.push(kept.message);
     }
   } finally {
@@ -292,11 +299,14 @@ export async function retakePhoto(id: string, file: File, scope: Scope, aim: { h
   const tooLong = isClip(`x.${ext}`) ? clipProblem(file.name, seconds) : '';
   if (tooLong) return tooLong;
   const sha = await sha256Hex(file);
+  // The new picture is kept first, then the retake is made (no undo after an await: see addPhotos).
+  const path = engine.photoRetakePath(id, sha, ext);
+  if (path.startsWith('error')) return path.replace(/^error: /, '');
+  const kept = await keepPicture(path, file, sha);
+  if (!kept.kept) return kept.message || 'The new picture could not be kept, so the photo is unchanged.';
   const r = engine.photoRetake(id, { ext, sha, size: file.size, heading: aim.heading, tilt: aim.tilt, taken_at: new Date(file.lastModified || Date.now()).toISOString(), seconds }, scope);
   if (typeof r === 'string') return r.replace(/^error: /, '');
-  const kept = await keepPicture(r.path, file, sha);
-  if (kept.kept && seconds !== null) await keepTrack(r.path, sha, seconds, raw);
-  if (!kept.kept) engine.undo(scope);
+  if (seconds !== null) await keepTrack(r.path, sha, seconds, raw);
   const old = photos.urls[id];
   if (old) URL.revokeObjectURL(old);
   delete photos.urls[id];
