@@ -965,7 +965,9 @@ pub fn capture_photographer(doc: &Document, trip: Id, remembered: Option<Id>) ->
 }
 
 /// The prefix the trip sheet suggests: the first letter A-Z that no other trip uses as its prefix and no station name
-/// starts with (letters, then only digits: `A7` uses A, `LS3` uses LS). Empty when every letter is taken.
+/// starts with (letters, then only digits: `A7` uses A, `LS3` uses LS). Empty when every letter is taken. It knows only
+/// this copy of the cave: two phones that have not synced suggest the same letter, so the trip sheet always tells the
+/// teams to agree letters before they split up. Nothing here makes ids from the letter.
 pub fn next_free_prefix(doc: &Document, trip: Id) -> String {
     let mut used: BTreeSet<String> = doc
         .ids_of(Kind::Trip)

@@ -4,8 +4,10 @@
   // Every change is one undo step in the Notebook's history. With a prefix (B) the next-station suggestion starts at B1
   // and counts from there, so teams surveying offline from one tie-in never hand out the same names; the next free letter
   // is offered, and another trip that already uses the prefix is named in a warning (a warning only: a team may be
-  // carrying on another's line on purpose). A new trip's team starts empty: nothing is pre-filled. A trip planned here on
-  // the desktop ("Team B, from A7, prefix B") reaches a phone with the cave when it is synced.
+  // carrying on another's line on purpose). The free letter only knows the trips this device has seen, so two phones
+  // offline offer the same one: the sheet always says to agree letters before the teams split up. A new trip's team
+  // starts empty: nothing is pre-filled. A trip planned here on the desktop ("Team B, from A7, prefix B") reaches a
+  // phone with the cave when it is synced.
   import { untrack } from 'svelte';
   import TeamField from './TeamField.svelte';
   import { cave, changed } from '../lib/cave.svelte';
@@ -97,10 +99,14 @@
       <input class="short" value={prefix} maxlength="8" placeholder={freeLetter || 'B'} autocapitalize="characters" autocomplete="off" oninput={(e) => (prefix = e.currentTarget.value)} onchange={(e) => setPrefix(e.currentTarget.value)} aria-label="Station prefix" />
       {#if !prefix.trim() && freeLetter}<button class="use" onclick={() => setPrefix(freeLetter)}>Use {freeLetter}</button>{/if}
     </div>
+    {#if freeLetter}
+      <!-- The free letter is worked out from the trips this device has seen: two phones offline both offer the same one. -->
+      <p class="hint agree">Agree letters with the other teams before you split up: this {phone.on ? 'phone' : 'device'} only knows the trips it has synced.</p>
+    {/if}
     <p class="hint">{prefix.trim() ? `Next station ${nextStation}. Each team gets its own letter.` : 'With a prefix (B, or LS for Lower Stream), each team names its own stations (B1, B2, …), so two teams never use the same names.'}</p>
     {#if clashes.length}
       <p class="warn" role="alert">
-        {clashes.join(', ')} already {clashes.length === 1 ? 'uses' : 'use'} {prefix.trim()}. Two teams with one letter may both make the same names.
+        {clashes.join(', ')} already {clashes.length === 1 ? 'uses' : 'use'} {prefix.trim()}. Both trips would name their stations {prefix.trim()}1, {prefix.trim()}2, …, so the same name would mean two different stations. Pick another letter, unless this trip carries on that line.
         {#if freeLetter}<button class="use" onclick={() => setPrefix(freeLetter)}>Use {freeLetter}?</button>{/if}
       </p>
     {/if}
