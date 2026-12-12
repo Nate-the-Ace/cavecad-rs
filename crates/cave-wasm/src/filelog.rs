@@ -293,6 +293,11 @@ pub(crate) fn cave_id() -> String {
 /// one: its transactions, people and ops are added to the log, and the ops this copy did not have are applied to the
 /// open document. Ops commute, so nothing either copy did is lost. Returns how many ops were new.
 pub(crate) fn merge(doc: &mut Document, image: &str) -> Result<u64, String> {
+    merge_report(doc, image).map(|(added, _)| added)
+}
+
+/// [`merge`], also giving back the ops it applied to the open document (what a sync says came in).
+pub(crate) fn merge_report(doc: &mut Document, image: &str) -> Result<(u64, Vec<Op>), String> {
     use cave_oplog::{Decoded, OpRow, Upcasters, decode_row};
     let fail = |e: cave_oplog::OplogError| e.to_string();
     let theirs = MemoryOpStore::from_image(image).map_err(fail)?;
@@ -343,12 +348,16 @@ pub(crate) fn merge(doc: &mut Document, image: &str) -> Result<u64, String> {
         }
         // the new rows are the ones after the old end of the log
         let up = Upcasters::builtin();
+        let mut applied = Vec::new();
         for (_, r) in block_on(l.store.read_ops(before)).map_err(fail)? {
             if let Decoded::Known(op) = decode_row(&r, &up) {
-                let _ = doc.apply(&op); // one that cannot be applied is left out, as on load
+                // one that cannot be applied is left out, as on load
+                if doc.apply(&op).is_ok() {
+                    applied.push(op);
+                }
             }
         }
-        Ok(added)
+        Ok((added, applied))
     })
 }
 
