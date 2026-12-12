@@ -113,6 +113,8 @@ export const WRITES: readonly string[] = [
   'noteRemove',
   'tripAddMember',
   'tripAddCaver',
+  'bringIn', // brings another cave in and records the person's own step (ties, renames)
+  'bringInAgain', // a later file of a cave brought in: its changes and, when needed, a step of renames
   'tripRemoveMember',
   'tripSetRole',
   'caverRename',
@@ -248,6 +250,9 @@ export const READS: readonly string[] = [
   'mergeImage', // brings another copy's edits into the open cave
   'mergeCopy', // brings a sync file's changes into the open cave, as mergeImage
   'checkIssues',
+  'bringInPreview', // works out what a bring-in would do; changes nothing
+  'foldIdsOf',
+  'holdsAllOf',
   'syncLoadImage', // opening a cave file replaces the cave; the offline-lock check is on the open path, as for syncLoad
   'setIdentity',
   'fileImage',
