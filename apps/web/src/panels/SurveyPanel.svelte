@@ -39,10 +39,16 @@
   loadEngine().then(() => (ready = true));
 
   // Set up for the open trip (not on every edit: that would move the surveyor back to the page's end).
+  // ... and again when the trip's prefix or start changes, by the trip sheet, a sync or undo
+  const setup = $derived.by(() => {
+    void cave.version;
+    return ready ? live.tripSetupKey() : '';
+  });
   $effect(() => {
     void cave.trip;
     void cave.opened;
     void ready;
+    void setup;
     untrack(() => ready && live.syncToTrip());
   });
 

@@ -41,10 +41,16 @@
   // The Survey tab sets the session up for the open trip, but only once it has been mounted: do the same here.
   let ready = $state(false);
   loadEngine().then(() => (ready = true));
+  // ... and again when the trip's prefix or start changes, by the trip sheet, a sync or undo
+  const setup = $derived.by(() => {
+    void cave.version;
+    return ready ? live.tripSetupKey() : '';
+  });
   $effect(() => {
     void cave.trip;
     void cave.opened;
     void ready;
+    void setup;
     untrack(() => ready && live.syncToTrip());
   });
 
