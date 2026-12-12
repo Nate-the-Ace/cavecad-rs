@@ -10,6 +10,7 @@ mod bridge;
 mod capture;
 mod cavefolder;
 mod files;
+mod speech;
 // The app updating itself is desktop only: on the iPad, Xcode (or later the App Store) installs updates.
 #[cfg(desktop)]
 mod update;
@@ -362,6 +363,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_capture_link::init())
+        .plugin(tauri_plugin_speech_local::init())
         .manage(capture::Shared::default())
         .manage(capture::Linked::default())
         .manage(update::Pending::default())
@@ -399,6 +401,9 @@ pub fn run() {
             ble::ble_write,
             ble::ble_subscribe,
             capture::capture_link_available,
+            speech::speech_available,
+            speech::speech_progress,
+            speech::speech_transcribe,
             capture::capture_share_stations,
             capture::capture_forget_stations,
             capture::capture_link_state,
