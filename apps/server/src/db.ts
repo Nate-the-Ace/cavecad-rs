@@ -151,7 +151,7 @@ CREATE TABLE IF NOT EXISTS cave_scans (
 CREATE INDEX IF NOT EXISTS cave_scans_sha ON cave_scans (sha);
 -- A cave's LiDAR shots (CaveCAD Capture's .cvcap files), one row per shot; the bytes are a file named by sha in the
 -- captures folder. Retired 2026-12-12 (CaveCAD Capture removed): no route reads or writes it any more; the table and
--- its rows and files are kept so no data is lost (Storage still counts them).
+-- its rows and files are kept so no data is lost (Storage still counts them); a deleted cave's go with it (old-captures.ts).
 CREATE TABLE IF NOT EXISTS cave_captures (
   cave_id TEXT NOT NULL REFERENCES caves(id),
   shot_id TEXT NOT NULL,

@@ -12,6 +12,7 @@ import { serveStatic } from './static.ts';
 import { send, sendBadBody, readJson } from './http.ts';
 import { handleRooms } from './rooms-api.ts';
 import { handleScans, sweepScans } from './scans.ts';
+import { sweepCaptures } from './old-captures.ts';
 import { handlePatterns } from './patterns.ts';
 import { handlePrefs } from './prefs.ts';
 import { cancelInvited, inviteGuest, ownsAnyCave } from './rooms.ts';
@@ -33,6 +34,8 @@ export type ApiDeps = {
   feedback?: FeedbackConfig;
   /** Where scanned pages are kept (a folder); absent, the server keeps none. */
   scansDir?: string;
+  /** Where CaveCAD Capture's old LiDAR shots are kept (retired: only swept when their cave is deleted). */
+  capturesDir?: string;
   /** Folders and files measured for the admins' Storage view (the data folder, the web app). */
   storagePaths?: string[];
   /** The hosting plan's disk limit in bytes, shown against the total; null or absent when unknown. */
@@ -166,6 +169,9 @@ export async function handleApi(d: ApiDeps, req: IncomingMessage, res: ServerRes
       await handleRooms(d.db, me.id, req, res, now);
       // a deleted cave's pages go with it (a file another cave still uses stays)
       if (d.scansDir && method === 'DELETE' && /^\/api\/caves\/[A-Za-z0-9_-]{8,64}$/.test(path) && res.statusCode === 200) sweepScans(d.db, d.scansDir);
+      // and its old Capture shots' files (no route serves them any more)
+      const gone = /^\/api\/caves\/([A-Za-z0-9_-]{8,64})$/.exec(path);
+      if (d.capturesDir && method === 'DELETE' && gone && res.statusCode === 200) sweepCaptures(d.db, d.capturesDir, gone[1]);
       return;
     }
     if (path === '/api/me' && method === 'GET') {
