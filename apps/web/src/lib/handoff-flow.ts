@@ -35,6 +35,7 @@ import {
   readPackage,
   replaceTarget,
   resultLine,
+  syncRoute,
   sha256Hex,
   storePathOf,
   syncDetails,
@@ -322,10 +323,12 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
   const from = sync.manifest?.from_device ?? '';
   let sameNameAs = '';
   let caveName = sync.manifest?.cave_name || sync.bundle.manifest.name || name.replace(/( sync)?( \(from [^)]*\))?\.(zip|cavecad)$/i, '');
-  // a cave brought into another on this device (or on one this device learned it from): its later files go into that one
-  const folded = readFolded(deviceStore(), sync.caveId);
-  if (folded && shelf.records.some((r) => r.id === folded.into && !r.trashedAt)) return syncIntoFolded(name, sync, folded, tail);
+  // the same cave kept listed here merges as a normal sync; only when there is none does a cave brought into another (on
+  // this device, or on one this device learned it from) send its later files into that one
   const rec = await shelfCaveWithId(sync.caveId);
+  const folded = rec ? null : readFolded(deviceStore(), sync.caveId);
+  const route = syncRoute(rec?.id ?? null, folded?.into ?? null, listed(shelf.records).map((r) => r.id));
+  if (route.to === 'folded' && folded) return syncIntoFolded(name, sync, folded, tail);
   let changes = 0;
   let sameAsId = '';
   let touched: Touched[] = [];

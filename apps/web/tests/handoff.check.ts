@@ -19,6 +19,7 @@ import {
   planFiles,
   readPackage,
   replaceTarget,
+  syncRoute,
   resultLine,
   capNames,
   sha256Hex,
@@ -289,6 +290,14 @@ ok((await sha256Hex(enc.encode('abc'))) === 'ba7816bf8f01cfea414140de5dae2223b00
   same(replaceTarget(['b-id'], [{ id: 's1', caveId: 'a-id' }]), null, 'not on this shelf: nothing to replace');
   same(replaceTarget(['b-id'], [{ id: 's1', caveId: 'b-id', trashedAt: 5 }]), null, 'a copy in the Trash is never replaced');
   same(replaceTarget([''], [{ id: 's1', caveId: '' }]), null, 'an unknown cave id matches nothing');
+}
+
+// a sync file of a cave this device keeps listed merges into it, even when the cave was brought into another elsewhere
+{
+  same(syncRoute('t', 'y', ['t', 'y']), { to: 'merge', id: 't' }, 'own cave still listed: a normal sync, never the folded route');
+  same(syncRoute(null, 'y', ['y']), { to: 'folded', id: 'y' }, 'own cave gone (replaced or trashed): into the cave it was brought into');
+  same(syncRoute(null, 'y', ['z']), { to: 'new' }, 'the cave it went into is not listed here: new');
+  same(syncRoute(null, null, ['y']), { to: 'new' }, 'nothing known: new');
 }
 
 console.log(bad ? 'FAILED' : 'handoff ok');

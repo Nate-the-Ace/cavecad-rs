@@ -424,6 +424,18 @@ export function replaceTarget(foldIds: string[], shelf: { id: string; caveId: st
   return shelf.find((r) => !r.trashedAt && r.caveId && held.has(r.caveId))?.id ?? null;
 }
 
+/**
+ * Where a sync file goes: into the shelf cave that is the same cave (`ownId`, a listed one: never a backup or a cave in the
+ * Trash) as a normal sync, even when that cave was brought into another elsewhere (the Replace question is what moves a
+ * phone off it); else, when this device knows the cave was brought into `foldedInto` and that cave is listed here, into
+ * it (`bringInAgain`); else it is a cave new to this device.
+ */
+export function syncRoute(ownId: string | null, foldedInto: string | null, listedIds: string[]): { to: 'merge'; id: string } | { to: 'folded'; id: string } | { to: 'new' } {
+  if (ownId) return { to: 'merge', id: ownId };
+  if (foldedInto && listedIds.includes(foldedInto)) return { to: 'folded', id: foldedInto };
+  return { to: 'new' };
+}
+
 /** One object a sync's applied ops touched, as the engine's `merge_image_report` door lists it. */
 export interface Touched {
   id: string;
