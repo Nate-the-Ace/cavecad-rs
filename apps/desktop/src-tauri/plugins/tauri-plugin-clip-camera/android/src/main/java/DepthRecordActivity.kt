@@ -131,13 +131,16 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
         intent.getStringExtra("rear")?.let { labels[CardFinder.REAR] = it }
         if (ArCoreApk.getInstance().checkAvailability(this) != ArCoreApk.Availability.SUPPORTED_INSTALLED) return giveUp("no ARCore")
         val need = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-        if (need.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) open()
+        if (need.all { granted(it) }) open()
         else ActivityCompat.requestPermissions(this, need, 1)
     }
 
+    private fun granted(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
+
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
-        if (results.isNotEmpty() && results.all { it == PackageManager.PERMISSION_GRANTED }) open()
+        // the camera is needed; without the microphone the clip records silently (as ClipRecordActivity does)
+        if (granted(Manifest.permission.CAMERA)) open()
         else { setResult(RESULT_CANCELED); finish() }
     }
 
@@ -161,9 +164,10 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
             }
             rotation = (sensor - held + 360) % 360 // the back camera's turn for showing
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED // the hint stays right while it records
+            val sound = granted(Manifest.permission.RECORD_AUDIO)
             @Suppress("DEPRECATION")
             val r = (if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else MediaRecorder()).apply {
-                setAudioSource(MediaRecorder.AudioSource.MIC)
+                if (sound) setAudioSource(MediaRecorder.AudioSource.MIC)
                 setVideoSource(MediaRecorder.VideoSource.SURFACE)
                 setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                 setOutputFile(file.absolutePath)
@@ -171,7 +175,7 @@ class DepthRecordActivity : AppCompatActivity(), GLSurfaceView.Renderer, SensorE
                 setVideoFrameRate(30)
                 setVideoSize(1280, 720)
                 setVideoEncoder(MediaRecorder.VideoEncoder.H264)
-                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                if (sound) setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                 setMaxDuration(30_000)
                 setMaxFileSize(100L * 1024 * 1024)
                 setOrientationHint(rotation)

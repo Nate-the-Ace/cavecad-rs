@@ -107,12 +107,26 @@ final class DepthRecorder: UIViewController, ARSessionDelegate {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        // no microphone permission: a silent clip rather than none (as ClipRecorder does); not yet asked: ask first
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized: run(withSound: true)
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .audio) { ok in DispatchQueue.main.async { self.run(withSound: ok) } }
+        default: run(withSound: false)
+        }
+    }
+
+    private func run(withSound sound: Bool) {
         let c = ARWorldTrackingConfiguration()
         c.frameSemantics = [.sceneDepth]
         c.worldAlignment = .gravityAndHeading // x east, y up, z south: the clip is north-aligned
-        c.providesAudioData = true
+        c.providesAudioData = sound
+        withSound = sound
         arView.session.run(c)
     }
+
+    /// The clip records sound only when the microphone may be used.
+    private var withSound = false
 
     func session(_ session: ARSession, didFailWithError error: Error) {
         recording = false
@@ -154,10 +168,13 @@ final class DepthRecorder: UIViewController, ARSessionDelegate {
         let t = turn()
         v.transform = t.transform
         rotation = t.degrees
-        let a = AVAssetWriterInput(mediaType: .audio, outputSettings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVNumberOfChannelsKey: 1, AVSampleRateKey: 44100])
-        a.expectsMediaDataInRealTime = true
         if w.canAdd(v) { w.add(v) }
-        if w.canAdd(a) { w.add(a) }
+        var a: AVAssetWriterInput?
+        if withSound {
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVNumberOfChannelsKey: 1, AVSampleRateKey: 44100])
+            input.expectsMediaDataInRealTime = true
+            if w.canAdd(input) { w.add(input); a = input }
+        }
         adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: v, sourcePixelBufferAttributes: nil)
         w.startWriting()
         writer = w
