@@ -1,5 +1,6 @@
-// CaveCAD on iPhone and iPad: a station clip from the phone's camera. UIImagePickerController in video mode at 1280x720,
-// with sound, stopping itself at 30 s. While the picker is up, CoreMotion samples the device's attitude 10 times a
+// CaveCAD on iPhone and iPad: a station clip from the phone's camera. UIImagePickerController in video mode (the
+// picker has no plain 720p setting: .typeHigh, then the clip is exported at 1280x720 with AVAssetExportSession), with
+// sound, stopping itself at 30 s. While the picker is up, CoreMotion samples the device's attitude 10 times a
 // second against magnetic north. The camera's heading (clockwise from magnetic north) and tilt (above level) come from
 // the back camera's axis: device -Z. The clip's end on the same clock is when the picker hands it over.
 
@@ -42,7 +43,7 @@ class ClipCameraPlugin: Plugin, UIImagePickerControllerDelegate, UINavigationCon
       p.sourceType = .camera
       p.mediaTypes = [UTType.movie.identifier]
       p.cameraCaptureMode = .video
-      p.videoQuality = .type1280x720
+      p.videoQuality = .typeHigh  // exported at 1280x720 after (toHD)
       p.videoMaximumDuration = 30
       p.delegate = self
       self.startMotion()
@@ -64,14 +65,39 @@ class ClipCameraPlugin: Plugin, UIImagePickerControllerDelegate, UINavigationCon
       .appendingPathComponent("cavecad-clip-\(UUID().uuidString).\(url.pathExtension.lowercased())")
     do {
       try FileManager.default.moveItem(at: url, to: dest)  // out of the picker's folder, which iOS may clear
-      let seconds = CMTimeGetSeconds(AVURLAsset(url: dest).duration)
+    } catch {
+      invoke.reject(error.localizedDescription)
+      return
+    }
+    let taken = samples
+    toHD(dest) { clip in
+      let seconds = CMTimeGetSeconds(AVURLAsset(url: clip).duration)
       var hfov: Any = NSNull()  // the back camera's horizontal field of view, for the direction cones
       if let f = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)?.activeFormat.videoFieldOfView {
         hfov = Double(f)
       }
-      invoke.resolve(["path": dest.path, "seconds": seconds, "samples": samples, "ended": ended, "hfov": hfov])
-    } catch {
-      invoke.reject(error.localizedDescription)
+      invoke.resolve(["path": clip.path, "seconds": seconds, "samples": taken, "ended": ended, "hfov": hfov])
+    }
+  }
+
+  /// The clip at 1280x720 (H.264 with its sound, MP4), named `cavecad-clip-*`; the recorded file when it cannot be made
+  /// (then that file is handed over as recorded).
+  private func toHD(_ src: URL, done: @escaping (URL) -> Void) {
+    let out = FileManager.default.temporaryDirectory.appendingPathComponent("cavecad-clip-\(UUID().uuidString).mp4")
+    guard let export = AVAssetExportSession(asset: AVURLAsset(url: src), presetName: AVAssetExportPreset1280x720) else {
+      done(src)
+      return
+    }
+    export.outputURL = out
+    export.outputFileType = .mp4
+    export.shouldOptimizeForNetworkUse = true
+    export.exportAsynchronously {
+      if export.status == .completed {
+        try? FileManager.default.removeItem(at: src)
+        done(out)
+      } else {
+        done(src)
+      }
     }
   }
 
