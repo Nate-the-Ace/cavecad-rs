@@ -2,8 +2,9 @@
   // The phone's Photo button (Survey action strip, Sketch bar). In the phone apps it offers Photo and Video. Video
   // records with the phone's camera at 720p, with sound, stopping at 30 s, while the app samples heading and tilt (the
   // direction track). In the plain browser it opens the system chooser (camera for a photo or a video, or the
-  // library), and the page samples orientation while it stays awake. The aim at the press is kept only for a picture
-  // made after it (`isFreshShot`). The photo or clip is saved at the station stood at (`survey.standing`) on the
+  // library); a clip chosen there gets no direction track, because the page cannot tell when the camera started and
+  // stopped recording (only when the chooser came back, after the camera's own review), and a shifted track is worse
+  // than none. The aim at the press is kept only for a picture made after it (`isFreshShot`). The photo or clip is saved at the station stood at (`survey.standing`) on the
   // session's trip, as one undo step in `scope`, then the sheet shows (caption, station, Retake, Done).
   import { onMount } from 'svelte';
   import { Camera, Video } from '@lucide/svelte';
@@ -12,8 +13,7 @@
   import { survey } from '../lib/survey.svelte';
   import { cave } from '../lib/cave.svelte';
   import { addPhotos, photos, retakePhoto, type RawTrack } from '../lib/photos.svelte';
-  import { cameraAim, isClip, isFreshShot, setLensFromFov, type OrientationSample } from '../lib/photo-files';
-  import type { TimedSample } from '../lib/clip-track';
+  import { cameraAim, isFreshShot, setLensFromFov, type OrientationSample } from '../lib/photo-files';
   import { clipRecorderAvailable, recordClipNative, takeClipNative } from '../lib/desktop';
 
   let { scope, strip = false }: { scope: Scope; strip?: boolean } = $props();
@@ -28,25 +28,6 @@
   let recorder = $state(false);
   let choosing = $state(false);
   onMount(() => void clipRecorderAvailable().then((v) => (recorder = v)));
-
-  // the browser's samples while the chooser is open (the page may be paused under the camera: then there are none)
-  let samples: TimedSample[] = [];
-  let listening: ((e: Event) => void) | null = null;
-  function startSampling() {
-    stopSampling();
-    samples = [];
-    listening = (e) => {
-      const at = performance.now() / 1000;
-      if (samples.length && at - samples[samples.length - 1].at < 0.09) return; // about 10 a second
-      const a = cameraAim(e as unknown as OrientationSample);
-      samples.push({ at, heading: a.heading, tilt: a.tilt });
-    };
-    window.addEventListener('deviceorientation', listening);
-  }
-  function stopSampling() {
-    if (listening) window.removeEventListener('deviceorientation', listening);
-    listening = null;
-  }
 
   type Permission = { requestPermission?: () => Promise<'granted' | 'denied'> };
   /** One reading of the orientation sensors (nothing after `ms` with none). Asks iOS for permission the first time. */
@@ -77,7 +58,6 @@
     retaking = photo;
     pressedAt = Date.now();
     aimNow = readAim();
-    startSampling();
     input.accept = accept;
     input.click(); // in the same tap: the browser only opens the camera from a person's press
   }
@@ -97,14 +77,12 @@
   async function got() {
     const file = input.files?.[0];
     input.value = '';
-    const endAt = performance.now() / 1000;
-    stopSampling();
     if (!file) return;
     const measured = (await aimNow) ?? NONE;
     aimNow = null;
     const fresh = isFreshShot(file.lastModified, pressedAt);
-    const raw = fresh && isClip(file.name || `x.${file.type.includes('quicktime') ? 'mov' : 'mp4'}`) && samples.length >= 2 ? { samples, endAt } : null;
-    await save(file, fresh ? measured : NONE, retaking, raw);
+    // no direction track from the chooser: when the clip started and stopped is unknown (see the top of this file)
+    await save(file, fresh ? measured : NONE, retaking, null);
   }
 
   /** The phone apps: records a clip with the native recorder and its direction samples. */

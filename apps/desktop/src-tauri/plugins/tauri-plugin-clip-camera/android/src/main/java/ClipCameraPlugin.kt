@@ -1,18 +1,13 @@
 // The Tauri side of CaveCAD's Android clip recorder. `record` opens ClipRecordActivity (CameraX: 720p, sound, 30 s, the
 // direction samples on the recording's own clock). When CameraX cannot open the camera it falls back to the phone's
-// camera app (ACTION_VIDEO_CAPTURE: high quality, 30 s, 100 MB), sampling the rotation vector here; that track is
-// anchored at the clip's end (when the camera app hands it back).
+// camera app (ACTION_VIDEO_CAPTURE: high quality, 30 s, 100 MB). That clip has no direction track: the camera app
+// does not say when it started or stopped recording (it hands the clip back only after its own review screen), so a
+// track sampled here could not be lined up with the clip, and a shifted track is worse than none.
 package app.cavecad.clipcamera
 
 import android.app.Activity
-import android.content.Context
 import android.content.Intent
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
 import android.media.MediaMetadataRetriever
-import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.activity.result.ActivityResult
 import app.tauri.annotation.ActivityCallback
@@ -26,10 +21,7 @@ import java.io.File
 import org.json.JSONObject
 
 @TauriPlugin
-class ClipCameraPlugin(private val activity: Activity) : Plugin(activity), SensorEventListener {
-    private val sensors = activity.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-    private val fallbackSamples = ArrayList<Double>()
-    private var lastAt = 0.0
+class ClipCameraPlugin(private val activity: Activity) : Plugin(activity) {
 
     /** Flattened [at, heading (NaN: none), tilt] samples as the page expects them: [[at, heading|null, tilt], …]. */
     private fun samplesOf(flat: DoubleArray): JSArray {
@@ -75,16 +67,11 @@ class ClipCameraPlugin(private val activity: Activity) : Plugin(activity), Senso
             putExtra(MediaStore.EXTRA_SIZE_LIMIT, 100L * 1024 * 1024)
             putExtra(MediaStore.EXTRA_VIDEO_QUALITY, 1)
         }
-        fallbackSamples.clear()
-        lastAt = 0.0
-        sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         startActivityForResult(invoke, intent, "recordedByCameraApp")
     }
 
     @ActivityCallback
     fun recordedByCameraApp(invoke: Invoke, result: ActivityResult) {
-        val ended = SystemClock.elapsedRealtimeNanos() / 1e9 // when the camera app handed the clip back
-        sensors.unregisterListener(this)
         val uri = result.data?.data
         if (result.resultCode != Activity.RESULT_OK || uri == null) {
             invoke.resolve(JSObject().apply { put("path", JSONObject.NULL) })
@@ -101,21 +88,8 @@ class ClipCameraPlugin(private val activity: Activity) : Plugin(activity), Senso
         val out = JSObject()
         out.put("path", file.absolutePath)
         out.put("seconds", if (ms == null) JSONObject.NULL else ms / 1000.0)
-        out.put("samples", samplesOf(fallbackSamples.toDoubleArray()))
-        out.put("ended", ended)
+        out.put("samples", JSArray()) // no track: its timing would be unknown (see the top of this file)
+        out.put("ended", JSONObject.NULL)
         invoke.resolve(out)
     }
-
-    override fun onSensorChanged(e: SensorEvent) {
-        val at = e.timestamp / 1e9
-        if (at - lastAt < 0.09) return
-        lastAt = at
-        val r = FloatArray(9)
-        SensorManager.getRotationMatrixFromVector(r, e.values)
-        val tilt = Math.toDegrees(Math.asin((-r[8].toDouble()).coerceIn(-1.0, 1.0)))
-        val heading = if (Math.abs(tilt) > 80) Double.NaN else (Math.toDegrees(Math.atan2(-r[2].toDouble(), -r[5].toDouble())) + 360) % 360
-        fallbackSamples.add(at); fallbackSamples.add(heading); fallbackSamples.add(tilt)
-    }
-
-    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 }
