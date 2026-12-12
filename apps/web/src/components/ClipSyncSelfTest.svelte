@@ -12,6 +12,7 @@
 
   let { onclose }: { onclose: () => void } = $props();
   let clip = $state('');
+  let ids = $state<string[]>([]);
   const log = (line: string) => {
     console.log(line);
     dlog(line);
@@ -26,7 +27,13 @@
       const t0 = performance.now();
       while (alive && performance.now() - t0 < 60_000) {
         const found = [...photos.list].reverse().find((p) => p.seconds !== null && photos.depth[p.id] && photos.urls[p.id]);
-        if (found) { clip = found.id; break; }
+        if (found) {
+          clip = found.id;
+          // a still photo to flip to and back, when there is one
+          const still = photos.list.find((p) => p.seconds === null && photos.urls[p.id]);
+          ids = still ? [still.id, found.id] : [found.id];
+          break;
+        }
         await new Promise((r) => setTimeout(r, 250));
       }
       if (!clip) {
@@ -42,11 +49,11 @@
         if (!video) await new Promise((r) => setTimeout(r, 100));
       }
       if (!video) log('clip-sync: the full view showed no player');
-      else await runClipSync(video, log);
+      else await runClipSync(video, log, ids.length > 1);
       if (alive) onclose();
     })();
     return () => { alive = false; };
   });
 </script>
 
-{#if clip}<PhotoView ids={[clip]} start={clip} onclose={() => onclose()} />{/if}
+{#if clip}<PhotoView {ids} start={clip} onclose={() => onclose()} />{/if}

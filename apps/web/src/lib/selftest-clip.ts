@@ -48,8 +48,9 @@ const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 type FrameVideo = HTMLVideoElement & { requestVideoFrameCallback?: (cb: (now: number, meta: { mediaTime: number }) => void) => number };
 
-/** Records the frames shown while `video` plays for `ms` after play(); then pauses it. */
-async function playFor(video: FrameVideo, ms: number): Promise<Stretch> {
+/** Records the frames shown for `ms` after `begin` (play, or nothing when the clip is already playing); then pauses.
+ *  Also how far the playback clock moved, so a frozen picture over a running clock shows. */
+async function record(video: FrameVideo, ms: number, begin: () => Promise<unknown>): Promise<Stretch & { clockMoved: number }> {
   const shown: Shown[] = [];
   let on = true;
   const watch = () => video.requestVideoFrameCallback?.((now, meta) => {
@@ -58,29 +59,47 @@ async function playFor(video: FrameVideo, ms: number): Promise<Stretch> {
     watch();
   });
   watch();
+  const from = video.currentTime;
   const playedAt = performance.now();
-  await video.play().catch(() => undefined);
+  await begin().catch(() => undefined);
   await wait(ms);
   on = false;
+  const clockMoved = video.currentTime - from;
   video.pause();
-  return summarise(shown, playedAt);
+  return { ...summarise(shown, playedAt), clockMoved };
 }
 
-/** Runs the test on `video` (already in the full view with its overlays), reporting each line to `log`. */
-export async function runClipSync(video: HTMLVideoElement, log: (line: string) => void): Promise<void> {
+/** The shown player in the full view (it changes after a flip). */
+const shownPlayer = () => document.querySelector<HTMLVideoElement>('.full .vwrap:not(.hidden) video');
+/** Flips the full view one photo along (as the arrow keys do). */
+function flip(dir: 'ArrowLeft' | 'ArrowRight') {
+  document.querySelector('.full')?.dispatchEvent(new KeyboardEvent('keydown', { key: dir, bubbles: true }));
+}
+
+/** Runs the test the way a person uses a clip: opened (it plays by itself), paused and resumed twice, then flipped to the
+ *  photo before it and back. Each stretch is reported to `log`, with how far the playback clock moved. */
+export async function runClipSync(video: HTMLVideoElement, log: (line: string) => void, canFlip = false): Promise<void> {
   const v = video as FrameVideo;
   if (!v.requestVideoFrameCallback) {
     log('clip-sync: this browser cannot report shown frames (requestVideoFrameCallback)');
     return;
   }
   const t0 = performance.now();
-  if (v.readyState < 2) await new Promise<void>((done) => v.addEventListener('loadeddata', () => done(), { once: true }));
-  log(`clip-sync: ready after ${Math.round(performance.now() - t0)} ms, ${v.videoWidth}x${v.videoHeight}, ${v.duration.toFixed(1)} s`);
-  v.pause();
-  v.currentTime = 0;
-  for (let n = 1; n <= 3; n++) {
-    log(stretchLine(n, await playFor(v, 4000)));
+  const line = (name: string, s: Stretch & { clockMoved: number }) => log(`${stretchLine(0, s).replace('stretch 0', name)}, clock moved ${s.clockMoved.toFixed(2)} s`);
+  line('opened', await record(v, 4000, async () => undefined));
+  log(`clip-sync: (readyState ${v.readyState} ${Math.round(performance.now() - t0)} ms after opening)`);
+  for (let n = 1; n <= 2; n++) {
     await wait(1500); // paused, as a person would
+    line(`resume ${n}`, await record(v, 4000, () => v.play()));
+  }
+  if (canFlip) {
+    flip('ArrowLeft');
+    await wait(1200);
+    flip('ArrowRight');
+    await wait(50);
+    const back = shownPlayer() as FrameVideo | null;
+    if (!back) log('clip-sync: after the flip back no player is shown');
+    else line(`flip back${back === v ? ' (same player)' : ' (new player)'}`, await record(back, 4000, async () => undefined));
   }
   log('clip-sync: done');
 }
