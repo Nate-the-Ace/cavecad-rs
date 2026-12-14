@@ -7,6 +7,7 @@
   import { FlipHorizontal2, Landmark } from '@lucide/svelte';
   import LengthField from './LengthField.svelte';
   import { changed } from '../lib/cave.svelte';
+  import { clearLive, setLive } from '../lib/line-style.svelte';
   import { engine } from '../lib/engine';
   import { pressState, sharedValue, writeAll, type Prop, type Value } from '../lib/properties';
   import { sharedProps, type AnySubject } from '../lib/property-defs';
@@ -59,6 +60,16 @@
     if (!(id in drag)) return;
     const { [id]: _, ...rest } = drag;
     drag = rest;
+    clearLive(subjects.map((s) => s.id));
+  }
+  /** While a slider is dragged: each picked line is drawn with the new value at once (nothing is saved yet). */
+  function preview(p: Prop, v: number) {
+    drag = { ...drag, [p.id]: v };
+    if (!p.preview) return;
+    for (const s of subjects) {
+      const style = p.preview(s, v);
+      if (style !== null) setLive(s.id, style);
+    }
   }
 
   function report(r: string) {
@@ -155,7 +166,7 @@
               {@const shown = drag[p.id] ?? (sv.various ? null : (sv.value as number))}
               <label class="num"><span>{p.label} <b>{shown === null ? 'VARIOUS' : (p.format?.(shown) ?? String(shown))}</b></span>
                 <input type="range" min={p.min ?? 0} max={p.max ?? 1} step={p.step ?? 0.05} value={shown ?? p.min ?? 0} aria-label={p.label}
-                  oninput={(e) => (drag = { ...drag, [p.id]: +e.currentTarget.value })}
+                  oninput={(e) => preview(p, +e.currentTarget.value)}
                   onpointerup={() => release(p.id)}
                   onkeyup={() => release(p.id)}
                   onblur={() => release(p.id)}

@@ -372,8 +372,7 @@
 
   // A style being dragged in the ribbon shows at once.
   $effect(() => {
-    void liveStyle.style;
-    void liveStyle.id;
+    void liveStyle.v;
     view?.requestRender();
   });
 

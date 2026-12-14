@@ -3,6 +3,7 @@
 import { actionsFor, tabTitle, whatName, type DrawnFacts, type PickFacts } from '../src/lib/ribbon-groups.ts';
 import { pressState } from '../src/lib/properties.ts';
 import { stationNoteChoices } from '../src/lib/note-prop.ts';
+import { pickStyle } from '../src/lib/live-style.ts';
 
 let bad = false;
 const ok = (c: boolean, m: string) => {
@@ -57,6 +58,12 @@ ok(stationNoteChoices([st([{ source: 'a', on: 'shot A1 -> A2', text: 'x' }])]).l
 ok(stationNoteChoices([st([{ source: 'a', on: 'shot A1 -> A2', text: 'x' }, { source: 'b', on: 'shot A3 -> A2', text: '' }])]).map((c) => c.on).join('|') === 'shot A1 -> A2|shot A3 -> A2', 'two notes: both listed, in order');
 ok(stationNoteChoices([st([{ source: 'a', text: 'x' }, { source: 'b', text: '' }]), st([])]).length === 0, 'two stations: no list');
 ok(stationNoteChoices([{ type: 'shot', data: { note: 'x' } }]).length === 0, 'a shot: no list');
+
+// a line being dragged is drawn with its live style; every other line with what it has
+ok(pickStyle({ a: 'lt=dash' }, 'a', 'lt=solid') === 'lt=dash', 'a dragged line uses its live style');
+ok(pickStyle({ a: 'lt=dash' }, 'b', 'lt=solid') === 'lt=solid', 'another line keeps its own');
+ok(pickStyle({ a: '' }, 'a', 'lt=solid') === '', 'a live empty style (reset) wins too');
+ok(pickStyle({}, undefined, undefined) === '', 'nothing stored: empty');
 
 if (bad) process.exit(1);
 console.log('ribbon groups: ok');

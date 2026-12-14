@@ -238,8 +238,7 @@ import { planFrame } from '../lib/snap-types';
 
   // A style being dragged in the ribbon shows at once (a redraw only: nothing is read again).
   $effect(() => {
-    void liveStyle.style;
-    void liveStyle.id;
+    void liveStyle.v;
     void drawing.scale; // a new drawing scale sizes dashes and fills again
     schedule();
   });
