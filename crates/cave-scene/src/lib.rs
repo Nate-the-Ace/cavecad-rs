@@ -18,7 +18,9 @@ mod under;
 mod walls3d;
 
 pub use damage::{DamagePlan, Marks, damage_plan};
-pub use detail::{NoteField, ShotDetail, StationDetail, WallsOut, shot_detail, station_detail};
+pub use detail::{
+    NoteField, ShotDetail, StationDetail, SweepInfo, WallsOut, shot_detail, station_detail,
+};
 pub use filter::{TripInfo, ViewFilter};
 pub use hidden::hidden_drawings;
 pub use maplines::{

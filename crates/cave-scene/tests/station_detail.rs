@@ -163,3 +163,101 @@ fn a_shot_edits_in_metres_and_degrees_and_undoes() {
         "a station is not a shot"
     );
 }
+use cave_doc::{Action, Value};
+
+fn shots(doc: &Document, splay: bool) -> Vec<Id> {
+    let mut v: Vec<Id> = doc
+        .ids_of(Kind::Shot)
+        .into_iter()
+        .filter(|id| doc.entity(*id).unwrap().flag(Field::ShotSplay) == splay)
+        .collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn a_station_shows_its_lead_mark_and_where_a_fixed_one_is_fixed() {
+    let mut doc = pitfall();
+    let a1 = station(&doc, "A1");
+    let set = |field: Field, value: Value| Action::Set {
+        id: a1,
+        field,
+        value,
+    };
+    doc.edit(vec![
+        set(Field::StationStatus, Value::Text("pushed".into())),
+        set(Field::StationAssigned, Value::Text("Ana".into())),
+        set(Field::StationFixedX, Value::Number(Some(100.0))),
+        set(Field::StationFixedY, Value::Number(Some(200.0))),
+    ])
+    .unwrap();
+    let d = station_detail(&doc, true, a1).unwrap();
+    assert_eq!((d.status.as_str(), d.assigned.as_str()), ("pushed", "Ana"));
+    assert_eq!(d.fixed, None, "two of three numbers is not a fixed point");
+    doc.edit(vec![set(Field::StationFixedZ, Value::Number(Some(-3.0)))])
+        .unwrap();
+    assert_eq!(
+        station_detail(&doc, true, a1).unwrap().fixed,
+        Some([100.0, 200.0, -3.0])
+    );
+}
+
+#[test]
+fn a_shot_shows_its_trip_switches_class_declination_and_sweep() {
+    let mut doc = pitfall();
+    let leg = shots(&doc, false)[0];
+    let trip = doc.entity(leg).unwrap().reference(Field::ShotTrip).unwrap();
+    let d = cave_scene::shot_detail(&doc, leg).unwrap();
+    assert_eq!(d.trip_id, trip.to_string());
+    assert!(!d.exclude_from_length && !d.azimuth_omitted && d.class.is_empty());
+    assert_eq!((d.declination, d.sweep.is_none()), (None, true));
+    assert_eq!(
+        d.applied_declination,
+        doc.entity(trip).unwrap().number(Field::TripDeclination),
+        "the trip's, when it has none of its own"
+    );
+    let set = |id: Id, field: Field, value: Value| Action::Set { id, field, value };
+    doc.edit(vec![
+        set(leg, Field::ShotExcludeFromLength, Value::Flag(true)),
+        set(leg, Field::ShotAzimuthOmitted, Value::Flag(true)),
+        set(leg, Field::ShotClass, Value::Text("ridge".into())),
+        set(leg, Field::ShotDeclination, Value::Number(Some(4.0))),
+    ])
+    .unwrap();
+    let d = cave_scene::shot_detail(&doc, leg).unwrap();
+    assert!(d.exclude_from_length && d.azimuth_omitted);
+    assert_eq!(
+        (d.class.as_str(), d.declination, d.applied_declination),
+        ("ridge", Some(4.0), Some(4.0))
+    );
+    let splays = shots(&doc, true);
+    let first = splays[0].to_string();
+    doc.edit(
+        splays[..3]
+            .iter()
+            .map(|s| set(*s, Field::ShotSweep, Value::Text(first.clone())))
+            .collect(),
+    )
+    .unwrap();
+    let sweep = cave_scene::shot_detail(&doc, splays[2])
+        .unwrap()
+        .sweep
+        .expect("a splay in a sweep");
+    assert_eq!((sweep.first.as_str(), sweep.count), (first.as_str(), 3));
+    assert!((1..=3).contains(&sweep.index));
+    let from = doc
+        .entity(splays[2])
+        .unwrap()
+        .reference(Field::ShotFrom)
+        .unwrap();
+    assert_eq!(
+        sweep.at,
+        doc.entity(from).unwrap().text(Field::StationLabel)
+    );
+    assert!(
+        cave_scene::shot_detail(&doc, splays[3])
+            .unwrap()
+            .sweep
+            .is_none()
+    );
+}
