@@ -263,5 +263,30 @@ writeAll([ln('t', { kind: 'sym-pit' })], symP, 'sym-column');
 ok(lc.join() === 'kind t=sym-column', 'a symbol swap changes only its kind');
 ok(symP.write(ln('u', { kind: 'sym-pit' }), 'wall').startsWith('error'), 'a symbol cannot become a line');
 
+// One Trip for shots, drawn things, photos and voice notes (lib/trip-prop.ts)
+import { tripLabel, tripProp } from '../src/lib/trip-prop.ts';
+type TS = Subject<{ trip: string | null }>;
+const tc: string[] = [];
+const tio = {
+  photoSetTrip: (ids: string[], t: string) => (tc.push(`photo ${ids.join()}=${t}`), 'ok'),
+  noteSetTrip: (ids: string[], t: string) => (tc.push(`note ${ids.join()}=${t}`), 'ok'),
+  moveShotToTrip: (id: string, t: string) => (tc.push(`shot ${id}=${t}`), 'ok'),
+  setLineTrip: (id: string, t: string) => (tc.push(`line ${id}=${t}`), 'ok'),
+};
+const tripT = tripProp<TS>(tio, (s) => s.data.trip, () => [{ id: 't1', name: 'Lower Pitfall', date: 'Nov 29' }, { id: 't2', name: '', date: '' }]);
+const thing = (type: TS['type'], id: string, trip: string | null): TS => ({ type, id, data: { trip } });
+ok(commonProps([thing('shot', 's1', 't1'), thing('drawn', 'w1', 't1')], [tripT]).length === 1 && sharedValue([thing('shot', 's1', 't1'), thing('drawn', 'w1', 't1')], tripT).value === 't1', 'a shot and a wall share one Trip');
+ok(commonProps([thing('shot', 's', 't1'), thing('photo', 'p', 't1'), thing('voice', 'v', null), thing('drawn', 'w', null)], [tripT]).length === 1, 'shots, drawings, photos and voice notes all have it');
+ok(commonProps([thing('station', 'x', null)], [tripT]).length === 0, 'a station has no Trip');
+tc.length = 0;
+writeAll([thing('shot', 's1', 't1'), thing('drawn', 'w1', null), thing('photo', 'p1', 't1'), thing('voice', 'v1', 't2')], tripT, 't2');
+ok(tc.join('|') === 'shot s1=t2|line w1=t2|photo p1=t2', `each goes through its own door; one already there is left (got ${tc.join('|')})`);
+ok(tripT.read(thing('drawn', 'w2', null)) === '' && tripT.options!()[0][1] === '(none)', 'a drawing with no trip reads (none)');
+ok(tripT.write(thing('drawn', 'w3', 't1'), '').startsWith('error') && tripT.write(thing('shot', 's3', 't1'), '').startsWith('error'), 'a shot or a drawing cannot be set back to no trip');
+tc.length = 0;
+tripT.write(thing('photo', 'p4', 't1'), '');
+ok(tc.join() === 'photo p4=', 'a photo can be on no trip');
+ok(tripLabel({ id: 't1', name: 'Lower Pitfall', date: 'Nov 29' }) === 'Nov 29 · Lower Pitfall' && tripLabel({ id: 't2', name: '', date: '' }) === 'Trip', 'trip labels');
+
 if (bad) process.exit(1);
 console.log('properties ok');

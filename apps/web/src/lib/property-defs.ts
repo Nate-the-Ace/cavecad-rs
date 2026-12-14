@@ -9,7 +9,8 @@ import { shotProps } from './shot-props';
 import { straightProp, symbolKindProp, type LineData } from './line-props';
 import { formatLength } from './units';
 import { languageChoices, voiceLanguageProp, voiceStationProp, voiceTextProp } from './voice-props';
-import { clipProps, mediaInfoProps, mediaTimeProp, mediaTripProp, photoHeadingProp, photoTiltProp, NO_CLIP, type MediaData } from './media-props';
+import { clipProps, mediaInfoProps, mediaTimeProp, photoHeadingProp, photoTiltProp, NO_CLIP, type MediaData } from './media-props';
+import { tripProp } from './trip-prop';
 import { photos } from './photos.svelte';
 import { trackAt } from './clip-track';
 import { deviceOffset, type TripDay } from './media-time';
@@ -91,6 +92,13 @@ const tripDays = (): TripDay[] => {
   } catch {
     return [];
   }
+};
+/** Which trip a photo, voice note, shot or drawn thing is on (lib/trip-prop.ts), or null. */
+const tripOf = (s: Subject): string | null => {
+  if (s.type === 'photo' || s.type === 'voice') return mediaOf(s).trip;
+  if (s.type === 'shot') return shot(s).trip_id || null;
+  if (s.type === 'drawn') return drawn(s).trip || null;
+  return null;
 };
 /** A clip's direction track read at a time, or null when it has none loaded. */
 const trackOf = (id: string): TrackAt | null => {
@@ -381,7 +389,7 @@ export const PROPERTIES: Prop[] = [
   photoStationProp(engine, (s) => ({ station: photoOf(s).station }), stationChoices),
   photoHeadingProp(engine, mediaOf, trackOf),
   photoTiltProp(engine, mediaOf, trackOf),
-  mediaTripProp(engine, mediaOf, tripDays),
+  tripProp(engine, tripOf, tripDays),
   mediaTimeProp(engine, mediaOf, tripDays, () => deviceOffset()),
   ...mediaInfoProps(mediaOf),
   photoByProp(engine, (s) => ({ by: photoOf(s).by }), caverChoices),

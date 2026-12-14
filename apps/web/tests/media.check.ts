@@ -82,7 +82,8 @@ ok(tripNote([{ id: 'b', time: '2026-12-13T20:00:00-05:00', trip: 't1' }], trips,
 ok(tripNote([{ id: 'a', time: '2026-12-20T10:00:00-05:00', trip: 't1' }], trips, 0)?.moveTo === null, 'no trip fits: no Move to');
 
 // ---- the registry props (lib/media-props.ts) with a stand-in engine ----
-import { clipProps, mediaInfoProps, mediaTimeProp, mediaTripProp, photoHeadingProp, photoTiltProp, NO_CLIP, type MediaData } from '../src/lib/media-props.ts';
+import { clipProps, mediaInfoProps, mediaTimeProp, photoHeadingProp, photoTiltProp, NO_CLIP, type MediaData } from '../src/lib/media-props.ts';
+import { tripProp } from '../src/lib/trip-prop.ts';
 import { commonProps, relative, sharedValue, shiftAll, type Subject } from '../src/lib/properties.ts';
 
 type M = Subject<MediaData>;
@@ -107,13 +108,13 @@ const pic = (id: string, o: Partial<MediaData> = {}): M => ({ type: 'photo', id,
 const vn = (id: string, o: Partial<MediaData> = {}): M => ({ type: 'voice', id, data: { ...NO_CLIP, trip: 't1', time: '2026-12-13T09:00:00-05:00', seconds: 18, clip: false, depth: null, ...o } });
 const tripsP = () => [{ id: 't1', name: 'Trip 1', date: '2026-12-13' }, { id: 't2', name: 'Trip 2', date: '2026-12-14' }];
 const timeP = mediaTimeProp<M>(io, data, tripsP, () => 0);
-const tripP = mediaTripProp<M>(io, data, tripsP);
+const tripP = tripProp<M>({ ...io, moveShotToTrip: () => 'ok', setLineTrip: () => 'ok' }, (s) => s.data.trip, tripsP);
 const headP = photoHeadingProp<M>(io, data, () => null);
 const tiltP = photoTiltProp<M>(io, data, () => null);
 const [inP, outP, posterP, muteP] = clipProps<M>(io, data);
 const [lenP, depthP] = mediaInfoProps<M>(data);
 
-ok(commonProps([pic('p1'), vn('v1')], [timeP, tripP, headP]).map((p) => p.id).join() === 'media.time,media.trip', 'a photo and a voice note share Time and Trip, not Heading');
+ok(commonProps([pic('p1'), vn('v1')], [timeP, tripP, headP]).map((p) => p.id).join() === 'media.time,trip', 'a photo and a voice note share Time and Trip, not Heading');
 calls.length = 0;
 timeP.write(pic('p1'), '2026-12-13T16:30');
 ok(calls.join() === 'taken p1=2026-12-13T16:30:00-05:00', `a typed time is written in its own zone (got ${calls.join()})`);

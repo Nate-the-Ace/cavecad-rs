@@ -1,7 +1,7 @@
 // The settings of photos, clips and voice notes added by putting media on the registry (spec
-// 2026-12-14-media-registry): Trip and Time (one property each for photos and voice notes, so a mixed pick changes them
-// together), a photo's Heading and Tilt (a correction kept as a turn; "Type one…" for one with no reading), a clip's
-// In, Out, Poster and Mute, and the read-only Length and Depth. Several picked: Time shifts all by minutes and Heading and
+// 2026-12-14-media-registry): Time (one property for photos and voice notes, so a mixed pick changes them
+// together; Trip is lib/trip-prop.ts, shared with shots and drawn things), a photo's Heading and Tilt (a correction
+// kept as a turn; "Type one…" for one with no reading), a clip's In, Out, Poster and Mute, and the read-only Length and Depth. Several picked: Time shifts all by minutes and Heading and
 // Tilt turn all by degrees, so their differences are kept. Engine-free (the engine comes in as `MediaIO`).
 import type { Prop, Subject, Value } from './properties';
 import { lengthText, shownHeadingAt, shownTiltAt, turnToShow, type Span, type TrackAt } from './media-span';
@@ -72,20 +72,6 @@ export const NO_CLIP = {
 const isMedia = (s: Subject): boolean => s.type === 'photo' || s.type === 'voice';
 const num = (v: Value): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const round1 = (v: number | null): number | null => (v === null ? null : Math.round(v * 10) / 10);
-
-/** Which trip a photo or voice note was on: a choice of the cave's trips ('' for none). */
-export function mediaTripProp<S extends Subject>(io: MediaIO, data: (s: S) => MediaData, trips: () => TripDay[]): Prop<S> {
-  return {
-    id: 'media.trip',
-    label: 'Trip',
-    group: 'Trip',
-    control: 'select',
-    options: () => [['', 'No trip'], ...trips().map((t): [string, string] => [t.id, t.name || t.date || 'Trip'])],
-    applies: isMedia,
-    read: (s) => data(s).trip ?? '',
-    write: (s, v) => (s.type === 'photo' ? io.photoSetTrip([s.id], String(v ?? '')) : io.noteSetTrip([s.id], String(v ?? ''))),
-  };
-}
 
 /** When a photo was taken or a voice note recorded: typed in its own zone; several picked, shifted all by minutes. */
 export function mediaTimeProp<S extends Subject>(io: MediaIO, data: (s: S) => MediaData, trips: () => TripDay[], device: () => number): Prop<S> {
