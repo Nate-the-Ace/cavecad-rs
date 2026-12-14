@@ -230,5 +230,38 @@ const inSweep = shotD('s9', { splay: true, sweep: { first: 'x', index: 1, count:
 ok(!sweepS.applies(shotD('s8', { splay: true })) && sweepS.applies(inSweep) && sweepS.read(inSweep) === '1 of 24 at B23', 'Sweep only for a splay taken in a sweep');
 ok(commonProps([shotD('a'), { type: 'station', id: 'st', data: shotD('z').data }], [classS]).length === 0, 'a station has no Class');
 
+// A symbol's Symbol and a line's All stretches (lib/line-props.ts)
+import { straightProp, straightState, symbolKindProp, type LineData } from '../src/lib/line-props.ts';
+type L = Subject<LineData>;
+const lc: string[] = [];
+const lio = {
+  setLineKind: (id: string, k: string) => (lc.push(`kind ${id}=${k}`), 'ok'),
+  setLineStraight: (id: string, f: string) => (lc.push(`straight ${id}=${f}`), 'ok'),
+};
+const isStamp = (k: string) => k.startsWith('sym-') || k === 'text' || k === 'callout';
+const strP = straightProp<L>(lio, (s) => s.data, isStamp);
+const symP = symbolKindProp<L>(lio, (s) => s.data, () => [['sym-pit', 'Pit'], ['sym-column', 'Column']]);
+const ln = (id: string, o: Partial<LineData> = {}): L => ({ type: 'drawn', id, data: { kind: 'wall', straight: '', points: 4, closed: false, ...o } });
+ok(straightState(ln('a').data) === 'curved', 'no flags: curved');
+ok(straightState(ln('b', { straight: '1110' }).data) === 'straight', 'every stretch of an open line straight (the last point leads nowhere)');
+ok(straightState(ln('c', { straight: '1000' }).data) === 'mixed', 'some of each');
+ok(straightState(ln('d', { straight: '1110', closed: true }).data) === 'mixed', 'a closed line also has the stretch back to its start');
+ok(straightState(ln('e', { straight: '11' }).data) === 'curved', 'flags that do not fit the points count as none');
+ok(sharedValue([ln('f', { straight: '1000' })], strP).various, 'one line with some of each reads VARIOUS');
+ok(sharedValue([ln('g'), ln('h', { straight: '1111' })], strP).various, 'a curved and a straight line read VARIOUS');
+ok(sharedValue([ln('i', { straight: '1111' }), ln('j', { straight: '1110' })], strP).value === 'straight', 'two straight lines read Straight');
+lc.length = 0;
+writeAll([ln('k', { straight: '1000' }), ln('l', { points: 3 })], strP, 'straight');
+ok(lc.join('|') === 'straight k=1111|straight l=111', `Straight writes one 1 per point (got ${lc.join('|')})`);
+lc.length = 0;
+writeAll([ln('m', { straight: '1111' })], strP, 'curved');
+ok(lc.join() === 'straight m=', 'Curved clears every flag');
+ok(!strP.applies(ln('n', { kind: 'sym-pit' })) && !strP.applies(ln('o', { kind: 'callout' })) && strP.applies(ln('p', { kind: 'fill-sand' })), 'All stretches: lines and areas, not symbols, texts or leaders');
+ok(symP.applies(ln('q', { kind: 'sym-pit' })) && !symP.applies(ln('r')) && !symP.applies(ln('s', { kind: 'text' })), 'Symbol applies only to symbols');
+lc.length = 0;
+writeAll([ln('t', { kind: 'sym-pit' })], symP, 'sym-column');
+ok(lc.join() === 'kind t=sym-column', 'a symbol swap changes only its kind');
+ok(symP.write(ln('u', { kind: 'sym-pit' }), 'wall').startsWith('error'), 'a symbol cannot become a line');
+
 if (bad) process.exit(1);
 console.log('properties ok');

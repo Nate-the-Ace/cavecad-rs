@@ -231,12 +231,16 @@
                 }}
                 onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
             {:else if p.control === 'select' && p.look === 'segmented'}
+              {@const opts = p.options?.() ?? []}
+              <!-- two choices (All stretches: Straight / Curved) show their words and their name; more (Align) a letter each -->
+              {#if opts.length <= 2}<span class="lb">{p.label}</span>{/if}
               <span class="seg" role="group" aria-label={p.label}>
-                {#each p.options?.() ?? [] as [v, label] (v)}
+                {#each opts as [v, label] (v)}
                   {@const on = !sv.various && sv.value === v}
-                  <button class:pressed={on} aria-label={label} aria-pressed={on} title={label} onclick={() => write(p, v)}>{label[0]}</button>
+                  <button class:pressed={on} class:mixed={sv.various} aria-label={label} aria-pressed={on} title={sv.various ? `${p.label}: various` : label} onclick={() => write(p, v)}>{opts.length <= 2 ? label : label[0]}</button>
                 {/each}
               </span>
+              {#if sv.various}<i class="none">VARIOUS</i>{/if}
             {:else if p.control === 'select'}
               <label class="num"><span>{p.label}</span>
                 <select aria-label={p.label} value={sv.various ? '' : String(sv.value ?? '')} onchange={(e) => write(p, e.currentTarget.value)}>
@@ -317,5 +321,6 @@
   .msg { color: var(--danger); font-size: 11px; }
   .num input.when { width: 13em; text-align: left; }
   .none { color: var(--muted); font-style: normal; }
+  .lb { color: var(--muted); }
   .hint { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 170px; color: var(--muted); font-size: 11px; white-space: normal; }
 </style>

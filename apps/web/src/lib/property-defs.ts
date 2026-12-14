@@ -6,6 +6,7 @@ import { caverNameProp, noteByProp, photoByProp } from './caver-props';
 import { photoStationProp } from './photo-props';
 import { stationProps } from './station-props';
 import { shotProps } from './shot-props';
+import { straightProp, symbolKindProp, type LineData } from './line-props';
 import { formatLength } from './units';
 import { languageChoices, voiceLanguageProp, voiceStationProp, voiceTextProp } from './voice-props';
 import { clipProps, mediaInfoProps, mediaTimeProp, mediaTripProp, photoHeadingProp, photoTiltProp, NO_CLIP, type MediaData } from './media-props';
@@ -23,7 +24,7 @@ import { ALIGN_LABELS, ARROW_LABELS, FONT_LABELS, FRAME_LABELS, LINETYPE_LABELS,
 import { placedPoints, setShape, setText, shapeOf } from './symbol-shape';
 import { isFillKind } from './fills';
 import { isShapedKind } from './shaped';
-import { isSymbolKind } from './symbols';
+import { isSymbolKind, symbolChoices } from './symbols';
 
 export type DrawnInfo = NonNullable<ReturnType<typeof engine.lineInfo>>;
 export type StationSubject = Subject<StationDetail> & { type: 'station' };
@@ -224,6 +225,8 @@ const styleFlag = (id: string, label: string, group: Prop['group'], letter: stri
 });
 
 const shapeOfSubject = (s: Subject) => shapeOf(placedPoints(s.id, drawn(s).view) ?? []);
+/** What Symbol and All stretches read from a drawn thing (lib/line-props.ts). */
+const lineData = (s: Subject): LineData => ({ kind: drawn(s).kind, straight: drawn(s).straight, points: drawn(s).points, closed: drawn(s).closed });
 
 /** Any area, including one filled with the caver's own fill. */
 const isAnyArea = (s: Subject): boolean => isDrawn(s) && isFillKind(kindOf(s));
@@ -237,7 +240,8 @@ const patternChoices = (kind: 'lines' | 'fills'): [string, string][] => {
 };
 
 export const DRAWN_PROPERTIES: Prop[] = [
-  // what a symbol is like
+  // which symbol it is, then what it is like
+  symbolKindProp(engine, lineData, symbolChoices),
   {
     id: 'symbol.size',
     label: 'Size',
@@ -293,6 +297,7 @@ export const DRAWN_PROPERTIES: Prop[] = [
     write: (s, v) => setStyle(s, { lt: String(v ?? '') }),
   },
   styleRange('draw.scale', 'Linetype scale', 'Line', 'scale', 0.25, 4, 0.05, hasPattern),
+  straightProp(engine, lineData, isStampKind),
   styleRange('draw.density', 'Hatch density', 'Line', 'density', 0.25, 4, 0.05, isAnyArea),
   styleRange('draw.angle', 'Pattern angle', 'Line', 'angle', -90, 90, 1, isAnyArea, (v) => `${v.toFixed(0)}°`),
   {
