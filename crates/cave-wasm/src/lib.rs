@@ -931,7 +931,8 @@ fn change_line(
     }
 }
 
-/// What a drawn line is: JSON `{"kind","view","closed"}`, or `null` when `id` is not a drawn line.
+/// What a drawn line is: JSON `{"kind","view","closed","flip","text","note","style","straight","trip","points"}`
+/// (`trip` the `FeatureTrip` id or empty, `points` how many fit points it has), or `null` when `id` is not a drawn line.
 #[wasm_bindgen]
 pub fn line_info(id: &str) -> String {
     let Ok(line) = id.parse::<cave_id::Id>() else {
@@ -945,15 +946,25 @@ pub fn line_info(id: &str) -> String {
             if !["profile", "section", "map"].contains(&view.as_str()) {
                 return None;
             }
-            let closed = match (
+            let (closed, points) = match (
                 e.get(cave_doc::Field::FeaturePath),
                 e.get(cave_doc::Field::FeatureAnchored),
             ) {
-                (cave_doc::Value::Path(Some(cave_geom::Path::Spline { closed, .. })), _) => closed,
-                (_, cave_doc::Value::Anchored(Some(a))) => a.closed,
-                _ => false,
+                (
+                    cave_doc::Value::Path(Some(cave_geom::Path::Spline { closed, points, .. })),
+                    _,
+                ) => (closed, points.len()),
+                (cave_doc::Value::Path(Some(cave_geom::Path::Polyline { vertices, .. })), _) => {
+                    (false, vertices.len())
+                }
+                (_, cave_doc::Value::Anchored(Some(a))) => (a.closed, a.points.len()),
+                _ => (false, 0),
             };
-            Some(serde_json::json!({"kind": e.text(cave_doc::Field::FeatureType), "view": view, "closed": closed, "flip": e.flag(cave_doc::Field::FeatureFlip), "text": e.text(cave_doc::Field::FeatureText), "note": e.text(cave_doc::Field::FeatureNote), "style": e.text(cave_doc::Field::FeatureStyle), "straight": e.text(cave_doc::Field::FeatureStraight)}))
+            let trip = e
+                .reference(cave_doc::Field::FeatureTrip)
+                .map(|t| t.to_string())
+                .unwrap_or_default();
+            Some(serde_json::json!({"kind": e.text(cave_doc::Field::FeatureType), "view": view, "closed": closed, "flip": e.flag(cave_doc::Field::FeatureFlip), "text": e.text(cave_doc::Field::FeatureText), "note": e.text(cave_doc::Field::FeatureNote), "style": e.text(cave_doc::Field::FeatureStyle), "straight": e.text(cave_doc::Field::FeatureStraight), "trip": trip, "points": points}))
         });
         info.map_or_else(|| "null".to_string(), |v| v.to_string())
     })
@@ -1213,6 +1224,82 @@ pub fn set_station_benchmark(id: &str, on: bool) -> String {
         return "error: no such station".into();
     };
     station_edit(|doc| cave_draw::set_station_benchmark(doc, station, on))
+}
+
+/// A notebook refusal in words (`NameTaken` names the name; `Invalid` says why).
+fn edit_words(e: cave_notebook::EditError, name: &str) -> Said {
+    Said(match e {
+        cave_notebook::EditError::NameTaken => format!("another station is already called {name}"),
+        cave_notebook::EditError::Invalid(why) => why.to_string(),
+        e => format!("{e:?}"),
+    })
+}
+
+/// Renames a station from the picked-things tab or the phone's strip: one undoable edit in the Stations history (the
+/// Notebook's own rename stays in its history). A name another station has, or no name, is refused in words.
+#[wasm_bindgen]
+pub fn rename_station(id: &str, name: &str) -> String {
+    let Some(station) = parse_id(id) else {
+        return "error: no such station".into();
+    };
+    let wanted = name.trim().to_string();
+    scoped_edit("stations", |doc| {
+        cave_notebook::rename_station(doc, station, name).map_err(|e| edit_words(e, &wanted))
+    })
+}
+
+/// A station's status (`open`, `assigned`, `pushed`, `closed`, `not a lead`; empty for none). Only the status is
+/// written, compared with the station as it is now. One undoable edit in Stations.
+#[wasm_bindgen]
+pub fn set_station_status(id: &str, status: &str) -> String {
+    let Some(station) = parse_id(id) else {
+        return "error: no such station".into();
+    };
+    station_edit(|doc| {
+        cave_draw::set_station_field(doc, station, cave_doc::Field::StationStatus, status)
+    })
+}
+
+/// Who has a station's lead (empty for nobody). Only that is written. One undoable edit in Stations.
+#[wasm_bindgen]
+pub fn set_station_assigned(id: &str, who: &str) -> String {
+    let Some(station) = parse_id(id) else {
+        return "error: no such station".into();
+    };
+    station_edit(|doc| {
+        cave_draw::set_station_field(doc, station, cave_doc::Field::StationAssigned, who)
+    })
+}
+
+/// A shot's instrument class (`feature`, `ridge`, `generic`, `backsight`; empty clears it). One undoable edit in Stations.
+#[wasm_bindgen]
+pub fn set_shot_class(id: &str, class: &str) -> String {
+    let Some(shot) = parse_id(id) else {
+        return "error: no such shot".into();
+    };
+    station_edit(|doc| cave_draw::set_shot_class(doc, shot, class))
+}
+
+/// Moves a shot to another trip without moving the cave (`cave_notebook::move_shot_to_trip`). One undoable edit in
+/// Stations; a refusal is said in words.
+#[wasm_bindgen]
+pub fn move_shot_to_trip(id: &str, trip: &str) -> String {
+    let (Some(shot), Some(trip)) = (parse_id(id), parse_id(trip)) else {
+        return "error: no such shot or trip".into();
+    };
+    scoped_edit("stations", |doc| {
+        cave_notebook::move_shot_to_trip(doc, shot, trip).map_err(|e| edit_words(e, ""))
+    })
+}
+
+/// Which trip a drawn thing goes with (it must be a trip of the cave). One undoable edit in the history of the view it
+/// was drawn in.
+#[wasm_bindgen]
+pub fn set_line_trip(id: &str, trip: &str) -> String {
+    let Some(trip) = parse_id(trip) else {
+        return "error: no such trip".into();
+    };
+    change_line(id, |doc, line| cave_draw::set_stroke_trip(doc, line, trip))
 }
 
 /// Every point symbol the palette offers, with its drawing (JSON array).
@@ -4740,5 +4827,149 @@ mod handoff_tests {
             "nothing new: nothing listed"
         );
         assert!(merge_image_report("nope").starts_with("error:"));
+    }
+}
+
+#[cfg(test)]
+mod registry_door_tests {
+    use super::*;
+
+    fn open_pitfall() {
+        let json = std::fs::read_to_string(format!(
+            "{}/../cave-survey/tests/golden/PitfallCave.json",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        assert!(!open_demo(&json).starts_with("error"));
+    }
+
+    fn station_id(label: &str) -> String {
+        DOC.with(|d| {
+            let slot = d.borrow();
+            let doc = slot.as_ref().unwrap();
+            doc.ids_of(cave_doc::Kind::Station)
+                .into_iter()
+                .find(|id| doc.entity(*id).unwrap().text(cave_doc::Field::StationLabel) == label)
+                .unwrap()
+                .to_string()
+        })
+    }
+
+    /// The first leg in survey order (Pitfall's A1 -> A2).
+    fn first_leg() -> String {
+        DOC.with(|d| {
+            let slot = d.borrow();
+            let doc = slot.as_ref().unwrap();
+            let mut legs: Vec<(f64, cave_id::Id)> = doc
+                .ids_of(cave_doc::Kind::Shot)
+                .into_iter()
+                .filter(|id| !doc.entity(*id).unwrap().flag(cave_doc::Field::ShotSplay))
+                .map(|id| {
+                    (
+                        doc.entity(id)
+                            .unwrap()
+                            .number(cave_doc::Field::ShotOrder)
+                            .unwrap_or(f64::MAX),
+                        id,
+                    )
+                })
+                .collect();
+            legs.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            legs[0].1.to_string()
+        })
+    }
+
+    fn station(id: &str) -> serde_json::Value {
+        serde_json::from_str(&station_detail(id, false)).unwrap()
+    }
+
+    fn shot(id: &str) -> serde_json::Value {
+        serde_json::from_str(&shot_detail(id)).unwrap()
+    }
+
+    #[test]
+    fn a_rename_from_the_ribbon_is_one_step_in_stations_and_a_taken_name_is_refused_in_words() {
+        open_pitfall();
+        let a1 = station_id("A1");
+        assert_eq!(
+            rename_station(&a1, "A2"),
+            "error: another station is already called A2"
+        );
+        assert_eq!(rename_station(&a1, "  "), "error: a station needs a name");
+        assert_eq!(rename_station(&a1, "ENT"), "ok");
+        assert_eq!(station(&a1)["label"], "ENT");
+        assert!(undo("stations"));
+        assert_eq!(station(&a1)["label"], "A1");
+    }
+
+    #[test]
+    fn status_and_who_are_written_one_at_a_time() {
+        open_pitfall();
+        let a5 = station_id("A5");
+        assert_eq!(set_station_status(&a5, "pushed"), "ok");
+        assert_eq!(set_station_assigned(&a5, "Ana"), "ok");
+        let d = station(&a5);
+        assert_eq!(
+            (d["status"].as_str(), d["assigned"].as_str()),
+            (Some("pushed"), Some("Ana"))
+        );
+        assert!(undo("stations"));
+        assert_eq!(
+            station(&a5)["status"],
+            "pushed",
+            "undoing Who leaves the Status"
+        );
+        assert_eq!(station(&a5)["assigned"], "");
+    }
+
+    #[test]
+    fn a_shot_moves_trip_and_takes_a_class_as_steps_in_stations() {
+        open_pitfall();
+        let leg = first_leg();
+        let trips: Vec<serde_json::Value> = serde_json::from_str(&notebook_trips()).unwrap();
+        let from = shot(&leg)["trip_id"].as_str().unwrap().to_string();
+        let to = trips
+            .iter()
+            .map(|t| t["id"].as_str().unwrap().to_string())
+            .find(|t| *t != from)
+            .unwrap();
+        assert_eq!(move_shot_to_trip(&leg, &to), "ok");
+        assert_eq!(shot(&leg)["trip_id"], to.as_str());
+        assert_eq!(set_shot_class(&leg, "feature"), "ok");
+        assert_eq!(shot(&leg)["class"], "feature");
+        assert!(set_shot_class(&leg, "bogus").starts_with("error"));
+        assert!(undo("stations") && undo("stations"));
+        assert_eq!(shot(&leg)["trip_id"], from.as_str());
+    }
+
+    #[test]
+    fn no_bearing_is_refused_in_words_where_it_would_invent_one() {
+        open_pitfall();
+        let leg = first_leg();
+        let d = shot(&leg);
+        let edit = |azimuth: serde_json::Value, inclination: serde_json::Value| {
+            serde_json::json!({
+                "distance": d["distance"], "azimuth": azimuth, "inclination": inclination,
+                "back_azimuth": null, "back_inclination": null,
+                "exclude_from_plot": d["exclude_from_plot"], "exclude_from_all": d["exclude_from_all"],
+                "no_adjust": d["no_adjust"], "azimuth_omitted": true
+            })
+            .to_string()
+        };
+        assert!(
+            set_shot(
+                &leg,
+                &edit(serde_json::Value::Null, serde_json::json!(10.0))
+            )
+            .starts_with("error: this shot has no bearing")
+        );
+        assert_eq!(shot(&leg)["azimuth"], d["azimuth"], "nothing changed");
+        assert_eq!(
+            set_shot(&leg, &edit(d["azimuth"].clone(), d["inclination"].clone())),
+            "ok"
+        );
+        let after = shot(&leg);
+        assert_eq!(after["azimuth_omitted"], true);
+        assert_eq!(after["azimuth"], d["azimuth"], "the kept reading stays");
     }
 }
