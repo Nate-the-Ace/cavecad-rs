@@ -98,7 +98,7 @@
     <header><b>Trip</b><button class="done" onclick={finish}>Done</button></header>
     <label class="row"><span class="lab">Name</span><input value={page.name} maxlength="200" onchange={(e) => field('name', e.currentTarget.value)} /></label>
     <label class="row"><span class="lab">Date</span><input type="date" value={page.date} onchange={(e) => field('date', e.currentTarget.value)} /></label>
-    <div class="row"><span class="lab">Team</span><TeamField bind:this={teamField} trip={page.trip} /></div>
+    <div class="row"><span class="lab">Team</span><TeamField bind:this={teamField} trip={page.trip} popup /></div>
     <label class="row"><span class="lab">Start</span>
       <select value={page.start ?? ''} onchange={(e) => setStart(e.currentTarget.value)} aria-label="Starting station">
         <option value="">Not set</option>

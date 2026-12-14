@@ -463,7 +463,7 @@
             <label class="fld">Date <input placeholder="YYYY-MM-DD" value={page.date} onchange={(e) => field('date', e.currentTarget.value)} onkeydown={enter} /></label>
             <label class="fld">Declination ° <input inputmode="text" value={page.declination ?? ''} onchange={(e) => declination(e.currentTarget.value)} onkeydown={enter} /></label>
           </div>
-          <div class="fld">Team <TeamField bind:this={moreTeam} trip={page.trip} /></div>
+          <div class="fld">Team <TeamField bind:this={moreTeam} trip={page.trip} popup /></div>
           <label class="fld">Instruments <input value={page.instruments} maxlength="200" onchange={(e) => field('instruments', e.currentTarget.value)} onkeydown={enter} /></label>
         {/key}
         {#if page.closures.length}
