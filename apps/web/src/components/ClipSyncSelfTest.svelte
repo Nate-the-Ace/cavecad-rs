@@ -74,7 +74,11 @@
         log(`clip-sync: opening timeline (ms after the full view appeared): ${marks.join(', ')}; worst page frame gap ${Math.round(worstRaf)} ms`);
       }
       if (!video) log('clip-sync: the full view showed no player');
-      else await runClipSync(video, log, ids.length > 1);
+      else {
+        const info = photos.list.find((p) => p.id === clip);
+        log(`clip-sync: clip facts: stored length ${info?.seconds ?? 'none'} s, span ${JSON.stringify(info?.span ?? null)}, poster ${info?.poster_at ?? 'none'}, mute ${!!info?.mute}, video duration ${video.duration.toFixed(2)} s`);
+        await runClipSync(video, log, ids.length > 1);
+      }
       if (alive) onclose();
     })();
     return () => { alive = false; };

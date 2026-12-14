@@ -26,8 +26,10 @@ export function followSpan(video: HTMLVideoElement, look: () => ClipLook, onTime
     const l = look();
     video.muted = l.mute;
     if (l.span) {
-      const n = nextTime(video.currentTime, l.span);
-      if (n !== video.currentTime) video.currentTime = n;
+      // read the clock once: WebKit's moves on between two reads, and comparing two reads seeked back every frame
+      const now = video.currentTime;
+      const n = nextTime(now, l.span);
+      if (n !== now) video.currentTime = n;
     }
     tell();
     if (!video.paused && !video.ended) frame = requestAnimationFrame(tick);
