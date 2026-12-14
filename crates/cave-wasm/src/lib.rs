@@ -3628,6 +3628,17 @@ pub fn notebook_trip_removal(trip: &str) -> String {
     })
 }
 
+/// One trip's settings and totals (JSON, crates/cave-notebook `TripDetail`), or `null` when there is no such trip.
+#[wasm_bindgen]
+pub fn trip_detail(trip: &str) -> String {
+    DOC.with(|d| {
+        let t = parse_id(trip)
+            .zip(d.borrow().as_ref())
+            .and_then(|(t, doc)| cave_notebook::trip_detail(doc, t));
+        serde_json::to_string(&t).unwrap_or_else(|_| "null".into())
+    })
+}
+
 // ---- Scans -----------------------------------------------------------------------------------
 
 /// Every scan linked to a trip, as JSON `[{trip, path}]`.
@@ -4995,5 +5006,52 @@ mod registry_door_tests {
         let after = shot(&leg);
         assert_eq!(after["azimuth_omitted"], true);
         assert_eq!(after["azimuth"], d["azimuth"], "the kept reading stays");
+    }
+}
+
+#[cfg(test)]
+mod trip_door_tests {
+    use super::*;
+
+    fn open_pitfall() {
+        let json = std::fs::read_to_string(format!(
+            "{}/../cave-survey/tests/golden/PitfallCave.json",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        assert!(!open_demo(&json).starts_with("error"));
+    }
+
+    fn first_trip() -> String {
+        let v: serde_json::Value = serde_json::from_str(&notebook_trips()).unwrap();
+        v[0]["id"].as_str().unwrap().to_string()
+    }
+
+    fn detail(trip: &str) -> serde_json::Value {
+        serde_json::from_str(&trip_detail(trip)).unwrap()
+    }
+
+    #[test]
+    fn a_trips_detail_matches_its_page() {
+        open_pitfall();
+        let t = first_trip();
+        let d = detail(&t);
+        let p: serde_json::Value = serde_json::from_str(&notebook_page(&t)).unwrap();
+        assert_eq!(d["shots"], p["totals"]["shots"]);
+        assert_eq!(d["length"], p["totals"]["length"]);
+        assert_eq!(d["index"], 0);
+        assert_eq!(d["tape_mode"], "slope");
+        assert_eq!(trip_detail("not an id"), "null");
+    }
+
+    #[test]
+    fn a_declination_typed_in_the_notebook_reads_typed_and_one_undo_takes_it_back() {
+        open_pitfall();
+        let t = first_trip();
+        let before = detail(&t);
+        assert_eq!(notebook_set_declination(&t, 1.37), "ok");
+        assert_eq!(detail(&t)["declination_source"], "user");
+        assert!(undo("notebook"));
+        assert_eq!(detail(&t), before);
     }
 }

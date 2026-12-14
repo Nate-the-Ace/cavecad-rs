@@ -71,6 +71,30 @@ export interface TripChoice {
   shots: number;
 }
 
+/** One trip's settings and totals (crates/cave-notebook `TripDetail`): what a picked trip's settings read. */
+export interface TripDetail {
+  id: string;
+  index: number;
+  count: number;
+  name: string;
+  date: string;
+  instruments: string;
+  declination: number | null;
+  /** `file`, `user` (typed), `igrf`, or ''. */
+  declination_source: string;
+  unit: 'ft' | 'm';
+  tape_mode: 'slope' | 'horizontal';
+  prefix: string;
+  start: string | null;
+  start_label: string;
+  shots: number;
+  splays: number;
+  /** Metres. */
+  length: number;
+  /** Shots with a bearing: what a declination change turns. */
+  bearings: number;
+}
+
 export type Side = 'left' | 'right' | 'up' | 'down';
 export const SIDES: Side[] = ['left', 'right', 'up', 'down'];
 export const SIDE_LETTER: Record<Side, string> = { left: 'L', right: 'R', up: 'U', down: 'D' };

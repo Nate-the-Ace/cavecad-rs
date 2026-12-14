@@ -203,6 +203,7 @@ export const READS: readonly string[] = [
   'shotDetails',
   'notebookTrips',
   'notebookPage',
+  'tripDetail',
   'patternLibrary',
   'motifFromDrawing',
   'checkPattern',
