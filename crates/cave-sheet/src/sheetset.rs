@@ -283,6 +283,225 @@ pub fn default_rect(def: &SheetDef, values: &BTreeMap<String, String>) -> Option
     Some([m, m + band, w - m, h - m])
 }
 
+/// Why a change to a sheet was refused.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SheetError {
+    /// No viewframe with that id on the sheet.
+    NoFrame,
+    /// The frame is locked: its scale and twist stay.
+    Locked,
+    /// A section cell takes its scale, twist and label from its grid.
+    FromGrid,
+    /// A scale outside 1:10 to 1:100 000.
+    BadScale,
+    /// A twist that is not a number.
+    BadNumber,
+    /// A paper that is not in [`papers`].
+    UnknownPaper,
+    /// Another sheet already has this name (as typed).
+    NameTaken(String),
+    /// A sheet needs a name.
+    EmptyName,
+    /// A sheet keeps at least one viewframe.
+    LastFrame,
+    /// Not a title block field a person types (the Sheet line is the sheet's name).
+    UnknownField,
+}
+
+/// The range a frame's scale may take, as the N of 1:N (the drawing scale's range, `cave_draw::SCALE_RANGE`).
+pub const RATIO_RANGE: (f64, f64) = (10.0, 100_000.0);
+
+/// One change to a viewframe's settings; `None` leaves that setting as it is.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct FrameEdit {
+    /// Feet of cave per inch of paper.
+    pub feet_per_inch: Option<f64>,
+    /// Degrees counter-clockwise (wrapped to −180…180).
+    pub twist: Option<f64>,
+    /// Locked: scale and twist stay.
+    pub locked: Option<bool>,
+    /// The name shown on the frame (empty: none).
+    pub label: Option<String>,
+    /// Every kind not shown through the frame.
+    pub hidden: Option<Vec<String>>,
+}
+
+/// `deg` turned into −180…180.
+pub fn wrap_twist(deg: f64) -> f64 {
+    let t = deg.rem_euclid(360.0);
+    if t > 180.0 { t - 360.0 } else { t }
+}
+
+/// Changes one viewframe of `def`. A locked frame refuses scale and twist (unless the same edit unlocks it); a
+/// section cell refuses scale, twist and label (its grid's). A change marks a generated sheet as changed by hand,
+/// so laying its grid out again keeps it. A refusal changes nothing.
+pub fn edit_frame(def: &mut SheetDef, frame: &str, e: &FrameEdit) -> Result<(), SheetError> {
+    let f = def
+        .frames
+        .iter_mut()
+        .find(|f| f.id == frame)
+        .ok_or(SheetError::NoFrame)?;
+    let turns = e.feet_per_inch.is_some() || e.twist.is_some();
+    if is_section(f) && (turns || e.label.is_some()) {
+        return Err(SheetError::FromGrid);
+    }
+    if turns && e.locked.unwrap_or(f.locked) {
+        return Err(SheetError::Locked);
+    }
+    if let Some(fpi) = e.feet_per_inch {
+        let n = fpi * 12.0;
+        if !n.is_finite() || n < RATIO_RANGE.0 - 1e-9 || n > RATIO_RANGE.1 + 1e-9 {
+            return Err(SheetError::BadScale);
+        }
+    }
+    if e.twist.is_some_and(|t| !t.is_finite()) {
+        return Err(SheetError::BadNumber);
+    }
+    let before = f.clone();
+    if let Some(v) = e.locked {
+        f.locked = v;
+    }
+    if let Some(v) = e.feet_per_inch {
+        f.feet_per_inch = v;
+    }
+    if let Some(v) = e.twist {
+        f.twist = wrap_twist(v);
+    }
+    if let Some(v) = &e.label {
+        f.label = v.trim().to_string();
+    }
+    if let Some(v) = &e.hidden {
+        let mut kinds: Vec<String> = Vec::new();
+        for k in v {
+            if !kinds.contains(k) {
+                kinds.push(k.clone());
+            }
+        }
+        f.hidden = kinds;
+    }
+    if *f != before
+        && let Some(a) = def.auto.as_mut()
+    {
+        a.edited = true;
+    }
+    Ok(())
+}
+
+/// One change to a sheet; `None` leaves that setting as it is.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct SheetEdit {
+    /// The name people see (and the title block's Sheet line).
+    pub name: Option<String>,
+    /// A paper's name from [`papers`].
+    pub paper: Option<String>,
+    /// Portrait.
+    pub turned: Option<bool>,
+    /// Keep a band under the frame clear for the title.
+    pub band: Option<bool>,
+}
+
+/// Changes a sheet's name, paper, way up or band. A name must be given and no other sheet of `others` may have it
+/// (ignoring case and spaces at the ends); a new paper, way up or band refits the frames ([`repaper`]).
+pub fn edit_sheet(
+    def: &mut SheetDef,
+    others: &[SheetDef],
+    e: &SheetEdit,
+    filled: &BTreeMap<String, String>,
+) -> Result<(), SheetError> {
+    if let Some(n) = &e.name {
+        let n = n.trim();
+        if n.is_empty() {
+            return Err(SheetError::EmptyName);
+        }
+        if others
+            .iter()
+            .any(|o| o.id != def.id && o.name.trim().eq_ignore_ascii_case(n))
+        {
+            return Err(SheetError::NameTaken(n.to_string()));
+        }
+    }
+    if let Some(p) = &e.paper
+        && !papers().iter().any(|x| x.name == p)
+    {
+        return Err(SheetError::UnknownPaper);
+    }
+    let before = def.clone();
+    if let Some(n) = &e.name {
+        def.name = n.trim().to_string();
+    }
+    if let Some(p) = &e.paper {
+        def.paper = p.clone();
+    }
+    if let Some(t) = e.turned {
+        def.turned = t;
+    }
+    if let Some(b) = e.band {
+        def.band = b;
+    }
+    if def.paper != before.paper || def.turned != before.turned || def.band != before.band {
+        repaper(&before, def, filled);
+    }
+    Ok(())
+}
+
+/// After a sheet's paper, way up or band changed (`before` is the sheet as it was): a frame that filled the old
+/// usable box fills the new one; any other keeps its size in inches and is moved back inside the margin if it would
+/// fall off. No frame's map centre changes. Furniture a person moved stays where it was put.
+pub fn repaper(before: &SheetDef, def: &mut SheetDef, filled: &BTreeMap<String, String>) {
+    let old = default_rect(before, &effective_values(before, filled));
+    let Some(new) = default_rect(def, &effective_values(def, filled)) else {
+        return;
+    };
+    let Some((w, h)) = paper_size(def) else {
+        return;
+    };
+    let m = MARGIN_INCHES;
+    for f in &mut def.frames {
+        if old.is_some_and(|o| o.iter().zip(f.rect).all(|(a, b)| (a - b).abs() < 1e-6)) {
+            f.rect = new;
+            continue;
+        }
+        let (fw, fh) = (f.rect[2] - f.rect[0], f.rect[3] - f.rect[1]);
+        let x0 = f.rect[0].min(w - m - fw).max(m);
+        let y0 = f.rect[1].min(h - m - fh).max(m);
+        f.rect = [x0, y0, x0 + fw, y0 + fh];
+    }
+}
+
+/// Takes frames off a sheet, never its last one. A generated sheet is then kept when its grid is laid out again.
+pub fn remove_frames(def: &mut SheetDef, ids: &[String]) -> Result<(), SheetError> {
+    if !def.frames.iter().any(|f| ids.contains(&f.id)) {
+        return Err(SheetError::NoFrame);
+    }
+    if def.frames.iter().all(|f| ids.contains(&f.id)) {
+        return Err(SheetError::LastFrame);
+    }
+    def.frames.retain(|f| !ids.contains(&f.id));
+    if let Some(a) = def.auto.as_mut() {
+        a.edited = true;
+    }
+    Ok(())
+}
+
+/// Types one title block field (`Some` words: the person's, never overwritten by the notebook) or clears it
+/// (`None` or empty: a linked field follows the notebook again, any other is empty). The Sheet line is refused: it is
+/// the sheet's name.
+pub fn set_title(values: &mut Values, field: &str, text: Option<&str>) -> Result<(), SheetError> {
+    let f = title::field(field)
+        .filter(|f| f.id != "sheetNumber")
+        .ok_or(SheetError::UnknownField)?;
+    match text.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => title::edit(values, f.id, t),
+        None if f.linked => title::relink(values, f.id),
+        None => {
+            values.remove(f.id);
+        }
+    }
+    Ok(())
+}
+
 /// Draws a sheet: where each viewframe sits and the shapes of everything that is not the map.
 pub fn render(def: &SheetDef, ctx: &Context) -> Option<Rendered> {
     let (w, h) = paper_size(def)?;
