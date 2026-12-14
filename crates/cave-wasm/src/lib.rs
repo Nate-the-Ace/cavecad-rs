@@ -855,6 +855,75 @@ pub fn set_drawing_scale(n: f64) -> String {
     }
 }
 
+/// The rock halo as JSON `{show, reach, fade}` (reach in metres); the defaults when the cave has none.
+#[wasm_bindgen]
+pub fn halo() -> String {
+    let h = DOC.with(|d| {
+        d.borrow()
+            .as_ref()
+            .map_or(cave_draw::HALO_DEFAULT, cave_draw::halo)
+    });
+    serde_json::json!({"show": h.show, "reach": h.reach, "fade": h.fade}).to_string()
+}
+
+/// Sets one of the halo's settings (`show`: 0 or 1; `reach`: metres; `fade`: 0 to 1). One undoable edit in the
+/// settings history. Returns `ok` or `error: ...`.
+#[wasm_bindgen]
+pub fn set_halo(field: &str, value: f64) -> String {
+    let result = DOC.with(|d| {
+        let mut slot = d.borrow_mut();
+        let doc = slot.as_mut().ok_or("no cave is open")?;
+        let actions = match field {
+            "show" => cave_draw::set_halo_show(doc, value != 0.0),
+            "reach" => cave_draw::set_halo_reach(doc, value),
+            "fade" => cave_draw::set_halo_fade(doc, value),
+            _ => return Err(format!("no halo setting called {field}")),
+        }
+        .map_err(|e| format!("{e:?}"))?;
+        if actions.is_empty() {
+            return Ok(());
+        }
+        let edit = doc.edit(actions).map_err(|e| format!("{e:?}"))?;
+        record_edit("settings", &edit);
+        Ok::<(), String>(())
+    });
+    match result {
+        Ok(()) => "ok".into(),
+        Err(e) => format!("error: {e}"),
+    }
+}
+
+/// Copies a device's own halo (`{show, reach, fade}`) into a cave that has none (spec 2026-12-14-sheets-frames-registry
+/// decision 26): all three in one edit, journalled and synced like any change but put on no undo history, so a
+/// person's first Undo never takes back what they did not do. Nothing when the cave already has a halo.
+#[wasm_bindgen]
+pub fn halo_adopt(json: &str) -> String {
+    #[derive(serde::Deserialize)]
+    struct Given {
+        show: bool,
+        reach: f64,
+        fade: f64,
+    }
+    let result = DOC.with(|d| {
+        let mut slot = d.borrow_mut();
+        let doc = slot.as_mut().ok_or("no cave is open")?;
+        let g: Given = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        if cave_draw::halo_is_set(doc) {
+            return Ok(());
+        }
+        let mut actions = cave_draw::set_halo_show(doc, g.show).map_err(|e| format!("{e:?}"))?;
+        actions.extend(cave_draw::set_halo_reach(doc, g.reach).map_err(|e| format!("{e:?}"))?);
+        actions.extend(cave_draw::set_halo_fade(doc, g.fade).map_err(|e| format!("{e:?}"))?);
+        let edit = doc.edit(actions).map_err(|e| format!("{e:?}"))?;
+        filelog::record("settings", &edit, false, false); // journalled, on no history
+        Ok::<(), String>(())
+    });
+    match result {
+        Ok(()) => "ok".into(),
+        Err(e) => format!("error: {e}"),
+    }
+}
+
 /// The open cave's room id on the CaveCAD server, or "" when it has none.
 #[wasm_bindgen]
 pub fn room_id() -> String {
@@ -5053,5 +5122,46 @@ mod trip_door_tests {
         assert_eq!(detail(&t)["declination_source"], "user");
         assert!(undo("notebook"));
         assert_eq!(detail(&t), before);
+    }
+}
+
+#[cfg(test)]
+mod halo_door_tests {
+    use super::*;
+
+    fn open() {
+        let text = include_str!("../../cave-survey/tests/golden/PitfallCave.json");
+        assert!(!open_demo(text).starts_with("error"));
+    }
+
+    fn now() -> serde_json::Value {
+        serde_json::from_str(&halo()).unwrap()
+    }
+
+    #[test]
+    fn the_halo_is_kept_in_the_cave_on_the_settings_history() {
+        open();
+        assert_eq!(
+            now(),
+            serde_json::json!({"show": true, "reach": 6.0, "fade": 0.5})
+        );
+        assert_eq!(set_halo("reach", 99.0), "ok");
+        assert_eq!(now()["reach"], 60.0, "held to 60 m");
+        assert!(set_halo("glow", 1.0).starts_with("error"));
+        assert!(undo("settings"));
+        assert_eq!(now()["reach"], 6.0);
+    }
+
+    #[test]
+    fn a_devices_halo_is_copied_in_once_and_is_not_undone() {
+        open();
+        assert_eq!(halo_adopt(r#"{"show":false,"reach":12,"fade":0.2}"#), "ok");
+        assert_eq!(
+            now(),
+            serde_json::json!({"show": false, "reach": 12.0, "fade": 0.2})
+        );
+        assert!(!undo("settings"), "the copy-in is on no history");
+        assert_eq!(halo_adopt(r#"{"show":true,"reach":30,"fade":0.9}"#), "ok");
+        assert_eq!(now()["reach"], 12.0, "a cave that has a halo keeps it");
     }
 }

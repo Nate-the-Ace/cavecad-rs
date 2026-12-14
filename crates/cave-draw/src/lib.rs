@@ -629,6 +629,85 @@ pub fn set_drawing_scale(doc: &Document, n: f64) -> Result<Vec<Action>, DrawErro
     Ok(actions)
 }
 
+/// The rock halo: whether it is drawn, how far it reaches into the rock (metres) and how it fades (0 holds then
+/// drops, 1 quick with a long tail). Kept in the cave, so everyone looking at it sees the same halo.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Halo {
+    /// Drawn or not.
+    pub show: bool,
+    /// How far it reaches, metres.
+    pub reach: f64,
+    /// How it fades, 0 to 1.
+    pub fade: f64,
+}
+
+/// The halo a cave has until one is set.
+pub const HALO_DEFAULT: Halo = Halo {
+    show: true,
+    reach: 6.0,
+    fade: 0.5,
+};
+
+/// The range the halo's reach may take, metres.
+pub const HALO_REACH_RANGE: (f64, f64) = (1.0, 60.0);
+
+/// The halo's setting keys: each its own Setting entity, so two people changing different ones both keep theirs.
+const HALO_KEYS: [&str; 3] = ["halo", "halo-reach", "halo-fade"];
+
+fn halo_number(doc: &Document, key: &str) -> Option<f64> {
+    blobs::get(doc, key)
+        .and_then(|t| t.trim().parse::<f64>().ok())
+        .filter(|n| n.is_finite())
+}
+
+/// A number as short text (`6`, `0.25`).
+fn short_number(n: f64) -> String {
+    let r = (n * 1000.0).round() / 1000.0;
+    format!("{r}")
+}
+
+/// The cave's halo; a missing or unreadable setting reads as the default, one out of range is held to it.
+pub fn halo(doc: &Document) -> Halo {
+    Halo {
+        show: blobs::get(doc, HALO_KEYS[0]).map_or(HALO_DEFAULT.show, |t| t.trim() != "0"),
+        reach: halo_number(doc, HALO_KEYS[1]).map_or(HALO_DEFAULT.reach, |n| {
+            n.clamp(HALO_REACH_RANGE.0, HALO_REACH_RANGE.1)
+        }),
+        fade: halo_number(doc, HALO_KEYS[2]).map_or(HALO_DEFAULT.fade, |n| n.clamp(0.0, 1.0)),
+    }
+}
+
+/// True when the cave has any of the halo's settings (a device's own halo is then never copied in).
+pub fn halo_is_set(doc: &Document) -> bool {
+    HALO_KEYS.iter().any(|k| blobs::get(doc, k).is_some())
+}
+
+/// Actions that show or hide the halo (nothing when it already is).
+pub fn set_halo_show(doc: &Document, show: bool) -> Result<Vec<Action>, DrawError> {
+    Ok(blobs::put(doc, HALO_KEYS[0], if show { "1" } else { "0" }))
+}
+
+/// Actions that set how far the halo reaches, metres (held to `HALO_REACH_RANGE`; nothing when unchanged).
+pub fn set_halo_reach(doc: &Document, metres: f64) -> Result<Vec<Action>, DrawError> {
+    if !metres.is_finite() {
+        return Err(DrawError::BadStroke);
+    }
+    let m = metres.clamp(HALO_REACH_RANGE.0, HALO_REACH_RANGE.1);
+    Ok(blobs::put(doc, HALO_KEYS[1], &short_number(m)))
+}
+
+/// Actions that set how the halo fades, 0 to 1 (held to it; nothing when unchanged).
+pub fn set_halo_fade(doc: &Document, fade: f64) -> Result<Vec<Action>, DrawError> {
+    if !fade.is_finite() {
+        return Err(DrawError::BadStroke);
+    }
+    Ok(blobs::put(
+        doc,
+        HALO_KEYS[2],
+        &short_number(fade.clamp(0.0, 1.0)),
+    ))
+}
+
 /// The id of the cave's room on the CaveCAD server, or `""` when it has none yet.
 pub fn room_id(doc: &Document) -> String {
     doc.entity(setting_id("room-id"))
