@@ -47,6 +47,10 @@ pub enum VoiceError {
     NotANote,
     /// No such trip in the cave.
     NotATrip,
+    /// A time that is not ISO 8601 as the app writes it.
+    BadTime,
+    /// A language that is not a BCP-47 tag (`en-US`).
+    BadLanguage,
 }
 
 impl std::fmt::Display for VoiceError {
@@ -61,6 +65,8 @@ impl std::fmt::Display for VoiceError {
             VoiceError::NotAStation => "no such station",
             VoiceError::NotANote => "no such voice note",
             VoiceError::NotATrip => "no such trip",
+            VoiceError::BadTime => "not a date and time",
+            VoiceError::BadLanguage => "not a language",
         })
     }
 }
@@ -274,6 +280,60 @@ pub fn set_text(doc: &Document, note: Id, text: &str) -> Result<Vec<Action>, Voi
     })
 }
 
+/// Moves notes to another trip (`None`: no trip). A note already on it is left.
+pub fn set_trip(doc: &Document, notes: &[Id], trip: Option<Id>) -> Result<Vec<Action>, VoiceError> {
+    if let Some(t) = trip {
+        doc.entity(t)
+            .filter(|e| e.kind() == Kind::Trip)
+            .ok_or(VoiceError::NotATrip)?;
+    }
+    let mut out = Vec::new();
+    for &n in notes {
+        if note_entity(doc, n)?.reference(Field::NoteTrip) != trip {
+            out.push(set(n, Field::NoteTrip, Value::Ref(trip)));
+        }
+    }
+    Ok(out)
+}
+
+/// Sets when a note was recorded: ISO 8601 with the offset of the zone it was recorded in (`cave_photo::is_time`);
+/// empty clears it. Display only: it never orders anything.
+pub fn set_recorded_at(doc: &Document, note: Id, iso: &str) -> Result<Vec<Action>, VoiceError> {
+    let e = note_entity(doc, note)?;
+    let t = iso.trim();
+    if !t.is_empty() && !cave_photo::is_time(t) {
+        return Err(VoiceError::BadTime);
+    }
+    Ok(if e.text(Field::NoteRecordedAt) == t {
+        Vec::new()
+    } else {
+        vec![set(note, Field::NoteRecordedAt, Value::Text(t.into()))]
+    })
+}
+
+/// True for a BCP-47 language tag as devices give them (`en`, `en-US`, `zh-Hant-TW`): a letter first, then letters,
+/// digits and dashes, at most 35 characters.
+pub fn is_language(s: &str) -> bool {
+    s.len() <= 35
+        && s.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+        && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// Sets the language a note's transcript is made in (`fr-FR`; empty: the device's own). The text is not touched:
+/// Transcribe again makes it anew.
+pub fn set_language(doc: &Document, note: Id, lang: &str) -> Result<Vec<Action>, VoiceError> {
+    let e = note_entity(doc, note)?;
+    let l = lang.trim();
+    if !l.is_empty() && !is_language(l) {
+        return Err(VoiceError::BadLanguage);
+    }
+    Ok(if e.text(Field::NoteLanguage) == l {
+        Vec::new()
+    } else {
+        vec![set(note, Field::NoteLanguage, Value::Text(l.into()))]
+    })
+}
+
 /// Takes notes out of the cave (their recordings stay in the package, so an undo brings them back whole).
 pub fn remove(doc: &Document, notes: &[Id]) -> Result<Vec<Action>, VoiceError> {
     notes
@@ -315,6 +375,8 @@ pub struct NoteInfo {
     pub by_name: String,
     /// When it was recorded (display only).
     pub recorded_at: String,
+    /// The language its transcript is made in (BCP-47), or '' for the device's own.
+    pub language: String,
     /// SHA-256 of the recording when it was added.
     pub sha: String,
     /// Its size in bytes when it was added.
@@ -416,6 +478,7 @@ impl<'a> Resolver<'a> {
                 .map(|c| c.text(Field::CaverName))
                 .unwrap_or_default(),
             recorded_at: e.text(Field::NoteRecordedAt),
+            language: e.text(Field::NoteLanguage),
             sha: e.text(Field::NoteSha),
             size: e.number(Field::NoteSize).unwrap_or(0.0) as u64,
         })
@@ -930,6 +993,87 @@ mod tests {
         );
         assert_eq!(
             Resolver::new(&doc).info(n).unwrap().trip,
+            Some(trip.to_string())
+        );
+    }
+
+    #[test]
+    fn trip_time_and_language() {
+        let mut doc = cave();
+        let a2 = station(&doc, "A2");
+        let n = Id::from_name("note-settings");
+        go!(doc, add(&doc, n, &at(Some(a2), "")).unwrap());
+        let trip = Id::from_name("trip-note");
+        go!(
+            doc,
+            vec![Action::Create {
+                id: trip,
+                kind: Kind::Trip
+            }]
+        );
+        go!(doc, set_trip(&doc, &[n], Some(trip)).unwrap());
+        assert_eq!(
+            Resolver::new(&doc).info(n).unwrap().trip,
+            Some(trip.to_string())
+        );
+        assert!(set_trip(&doc, &[n], Some(trip)).unwrap().is_empty());
+        assert_eq!(set_trip(&doc, &[n], Some(a2)), Err(VoiceError::NotATrip));
+        go!(
+            doc,
+            set_recorded_at(&doc, n, "2026-12-13T14:05:00-05:00").unwrap()
+        );
+        assert_eq!(
+            Resolver::new(&doc).info(n).unwrap().recorded_at,
+            "2026-12-13T14:05:00-05:00"
+        );
+        assert_eq!(
+            set_recorded_at(&doc, n, "teatime"),
+            Err(VoiceError::BadTime)
+        );
+        go!(doc, set_language(&doc, n, " fr-FR ").unwrap());
+        assert_eq!(Resolver::new(&doc).info(n).unwrap().language, "fr-FR");
+        assert_eq!(
+            set_language(&doc, n, "fr FR!"),
+            Err(VoiceError::BadLanguage)
+        );
+        assert!(set_language(&doc, n, "fr-FR").unwrap().is_empty());
+        go!(doc, set_language(&doc, n, "").unwrap());
+        assert_eq!(
+            Resolver::new(&doc).info(n).unwrap().language,
+            "",
+            "empty: the device's own language"
+        );
+    }
+
+    #[test]
+    fn two_devices_setting_language_and_trip_agree() {
+        let mut base = cave();
+        let a2 = station(&base, "A2");
+        let n = Id::from_name("note-merge-lang");
+        let trip = Id::from_name("trip-merge-lang");
+        go!(base, add(&base, n, &at(Some(a2), "")).unwrap());
+        go!(
+            base,
+            vec![Action::Create {
+                id: trip,
+                kind: Kind::Trip
+            }]
+        );
+        let mut a = Document::from_json(&base.to_json(), ActorId(10)).unwrap();
+        let mut b = Document::from_json(&base.to_json(), ActorId(20)).unwrap();
+        go!(a, set_language(&a, n, "de-DE").unwrap());
+        go!(b, set_language(&b, n, "fr-FR").unwrap());
+        go!(b, set_trip(&b, &[n], Some(trip)).unwrap());
+        let (oa, ob) = (a.take_outbox(), b.take_outbox());
+        for op in &ob {
+            a.apply(op).unwrap();
+        }
+        for op in &oa {
+            b.apply(op).unwrap();
+        }
+        assert_eq!(a, b);
+        assert_eq!(
+            Resolver::new(&a).info(n).unwrap().trip,
             Some(trip.to_string())
         );
     }
