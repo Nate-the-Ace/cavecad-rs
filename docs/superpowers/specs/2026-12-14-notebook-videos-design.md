@@ -38,11 +38,23 @@ stands at), and to take photos and clips from the Notebook views and choose the 
   station you stand at, if any; the clip is placed at the station chosen after.
 - In the plain browser (no native recorder) Record clip opens the system chooser for a video, as the camera does today.
 
+### The slide-up of a picked station, leg or splay (phone): essentials, the rest behind ⋯
+Mockup: `docs/prototypes/station-slideup-mockup.html` (option B, chosen).
+- The slide-up shows only what is changed often. **Station**: Photo · Clip · Note (on Sketch screens), the four walls in
+  one row with the letter inside each box at the left (`L 3`, `R 4`, `U 7`, `D 1`), and the Note. **Leg / splay**:
+  Tape, Az, Inc in one row, letters inside the boxes, and the Note.
+- A **⋯** button beside Done opens a **full-screen sheet** of every setting the registry has for the pick, grouped as
+  today (Name, Note, Walls with their "open" ticks, Mark, Lead; for a shot the back readings, flags, Class, Trip, Info),
+  with its own Done. The undo/redo pair and actions (Section) are in the sheet.
+- Several things picked, or any other kind: the slide-up is unchanged.
+- Labels inside number boxes: the letter (or short word) at the left of the box, the number at the right; no label row
+  above, to save height.
+
 ## Decisions (Nathan, 2026-12-14)
 
 1. Name: Videos. 2. Layout: list rows. 3. Photos: stills only. 4. Desktop: a Videos panel too, like Photos.
 5. Capture from both the Sketch bar (standing station) and a picked station's slide-up. 6. Slide-up on Map, Profile and
-Section. 7. Take photo: always ask the station, nothing chosen. 8. Record clip: record first, then choose.
+Section. 7. Take photo: always ask the station, nothing chosen. 8. Record clip: record first, then choose. 9. The slide-up: option B (essentials; ⋯ opens a full sheet). 10. Station essentials: Photo · Clip · Note, walls, Note. 11. Legs and splays too: readings and Note. 12. Wall and reading labels inside their boxes, left.
 
 ## Parts
 

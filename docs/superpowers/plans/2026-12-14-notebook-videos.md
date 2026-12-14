@@ -289,6 +289,31 @@ with `.take { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; pa
 
 ---
 
+### Task 3b: Slide-up essentials and the ⋯ sheet (phone)
+
+**Goal:** A picked station, leg or splay's phone slide-up shows only its essentials; ⋯ opens every setting in a full-screen sheet.
+
+**Files:**
+- Modify: `apps/web/src/components/PhoneObjectSettings.svelte`
+- Modify: `apps/web/src/components/CommonProps.svelte` (an `only` filter and an inside-label look for number fields)
+
+**Acceptance Criteria:**
+- [ ] One station picked: the slide-up shows the header (title, meta, ⋯, Done), the Photo · Clip · Note row (Sketch screens, from Task 3), the four wall lengths in one row reading `L 3`, `R 4`, `U 7`, `D 1` (letter inside the box at the left, number right, no label row), and the Note. Nothing else.
+- [ ] One leg or splay picked: header, then Tape, Az, Inc in one row (labels inside, left), and the Note. Nothing else.
+- [ ] ⋯ opens a full-screen sheet (over the screen, under the top bar) with every registry setting for the pick as today's slide-up draws them, plus its undo/redo and actions; its Done closes it back to the slide-up.
+- [ ] Several picked, or another kind: unchanged.
+- [ ] Edits in the slide-up and the sheet are the same registry writes (one undo step each, the same scope as today).
+- [ ] Desktop ribbon unchanged. svelte-check 0 errors; `npm test` exit 0.
+
+**Verify:** `npx svelte-check --threshold error 2>&1 | tail -1 && npm test >/dev/null && echo ok`; by hand at 375 × 812.
+
+**Steps:**
+- [ ] **Step 1:** `CommonProps.svelte` gains `only?: string[]` (render only these property ids, in this order, ungrouped, in one row when they are all numbers) and `inside?: boolean` (a number/length/angle field shows its short label inside the box at the left: `L`, `R`, `U`, `D`; `Tape`, `Az`, `Inc`). Find the registry ids of the station's four wall lengths, the note, and a shot's tape/azimuth/inclination in `lib/property-defs.ts` and `lib/shot-props.ts` (read them; do not guess). Short labels come from a small map in the component (`{ left: 'L', ... }`) keyed by property id.
+- [ ] **Step 2:** `PhoneObjectSettings.svelte`: when the pick is exactly one station, leg or splay, draw the essentials with `<CommonProps ... only={ESSENTIALS[kind]} inside />` and a ⋯ button in the header; `let full = $state(false)`; when `full`, draw a fixed full-screen sheet (top: under the phone top bar, `calc(46px + env(safe-area-inset-top))`, to the bottom, scrolling) holding today's full content (the existing body markup for that pick, unchanged) with a header "<title> · all settings" and Done (`full = false`). Reset `full` when the pick changes.
+- [ ] **Step 3:** svelte-check, npm test; commit both files: "feat(web): a picked station, leg or splay shows its essentials; ⋯ opens every setting".
+
+---
+
 ### Task 4: By hand and on the phone
 
 **Goal:** Walk the spec's by-hand list in the simulator app and the desktop dev build; fix what does not match.

@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Station slide-up</title>
+<style>
+  /* The app's dark tokens and phone spacing (apps/web/src/app.css, phone.css). */
+  :root { --bg: #151f28; --panel: #1b2733; --panel-2: #213040; --line: #374d62; --text: #ecf5fe; --muted: #a9b8c6; --accent: #188cff; --accent-bg: #2e455c; --field: #121a21; --warn: #f0b24a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e151c; color: var(--text); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .page { max-width: 1640px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .lede { color: var(--muted); margin: 0 0 20px; max-width: 900px; }
+  .row { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; gap: 6px; }
+  .cap { font-size: 13px; font-weight: 600; max-width: 375px; }
+  .note { font-size: 12px; color: var(--muted); max-width: 375px; }
+  svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+
+  .phone { width: 375px; height: 812px; max-width: calc(100vw - 32px); background: var(--bg); border: 1px solid var(--line); border-radius: 22px; overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .top { flex: none; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 6px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; }
+  .cave { flex: 1; color: var(--muted); font-weight: 500; }
+  .me { width: 30px; height: 30px; border-radius: 50%; background: #7d8a3a; display: grid; place-items: center; font-size: 12px; font-weight: 600; }
+  .sbar { flex: none; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 6px; border-bottom: 1px solid var(--line); }
+  .sbar .g { flex: 1; }
+  .canvas { flex: 1; min-height: 0; position: relative; background: #1a2530; }
+  .canvas svg.cave { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  /* the slide-up */
+  .strip { flex: none; max-height: 70%; overflow-y: auto; background: var(--bg); border-top: 1px solid var(--line); }
+  .hd { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 6px 0 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .hd b { font-size: 15px; }
+  .hd .meta { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+  .done { flex: none; height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: var(--accent); color: #fff; font-weight: 600; }
+  .ic { flex: none; width: 36px; height: 36px; border: 0; border-radius: 18px; background: var(--panel-2); display: grid; place-items: center; }
+  .body { padding: 6px 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+  .take { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .take button { height: 52px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; }
+  .take.slim button { height: 40px; flex-direction: row; gap: 6px; font-size: 13px; }
+  .f { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .f > span:first-child { width: 54px; flex: none; }
+  .in { flex: 1; min-height: 36px; display: flex; align-items: center; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--text); font-size: 15px; }
+  .in.ph { color: #6d7f90; }
+  .in.tall { min-height: 52px; align-items: flex-start; padding-top: 8px; }
+  .lrud { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  /* the wall's letter sits inside its box at the left, the number at the right: no label row above */
+  .in.lr { justify-content: space-between; font-variant-numeric: tabular-nums; }
+  .in.lr i { font-style: normal; font-weight: 600; color: var(--muted); font-size: 13px; }
+  .lrud2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+  .lrud2 .c { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .lrud2 .c .in { justify-content: flex-end; }
+  .lrud2 .c .in.lr { justify-content: space-between; flex: 1; }
+  .open { font-size: 11px; color: var(--muted); display: inline-flex; gap: 3px; align-items: center; }
+  .btn { height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); display: inline-flex; align-items: center; gap: 6px; }
+  .more { height: 40px; border: 1px dashed var(--line); border-radius: 10px; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .grp { margin-top: 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .hidden { display: none !important; }
+  .rd { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 6px; }
+  .rd2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .seg button { flex: 1; height: 36px; border: 0; background: var(--panel-2); font-size: 13px; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--accent); color: #fff; font-weight: 600; }
+  .sheet { position: absolute; inset: 46px 0 0 0; z-index: 3; background: var(--bg); display: flex; flex-direction: column; }
+  .chiprow { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 16px; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+  .chip b { color: var(--text); }
+
+  .qs { margin-top: 40px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); max-width: 900px; }
+  .qs h2 { margin: 0 0 6px; font-size: 17px; }
+  .qs ol { margin: 8px 0 0; padding-left: 20px; }
+  .qs li { margin: 8px 0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="cam" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+  <symbol id="video" viewBox="0 0 24 24"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></symbol>
+  <symbol id="dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="cut" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/></symbol>
+  <symbol id="bank" viewBox="0 0 24 24"><path d="M3 22h18M6 18v-7M10 18v-7M14 18v-7M18 18v-7M12 2l8 5H4z"/></symbol>
+  <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+  <symbol id="redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13"/></symbol>
+  <symbol id="map" viewBox="0 0 24 24"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/></symbol>
+</svg>
+
+<template id="frame">
+  <div class="top"><span class="pill"><svg class="i"><use href="#map"/></svg>Sketch › Map<svg class="i"><use href="#chev"/></svg></span><span class="cave">Pitfall Cave</span><span class="me">L</span></div>
+  <div class="sbar"><span class="ic"><svg class="i"><use href="#cam"/></svg></span><span class="ic"><svg class="i"><use href="#mic"/></svg></span><span class="g"></span><span class="ic"><svg class="i"><use href="#undo"/></svg></span><span class="ic"><svg class="i"><use href="#redo"/></svg></span></div>
+  <div class="canvas"><svg class="cave" viewBox="0 0 375 400"><path d="M250 20 L230 90 L180 150 L140 210 L110 300 L90 390" stroke="#b44" stroke-width="2" fill="none"/><circle cx="230" cy="90" r="8" fill="none" stroke="#188cff" stroke-width="3"/><text x="242" y="88" fill="#ecf5fe" font-size="13">A2</text></svg></div>
+</template>
+
+<div class="page">
+  <h1>Station slide-up: the common things first, the rest behind More</h1>
+  <p class="lede">Today a picked station's slide-up shows everything at once (Name, Note, four walls with open ticks, Benchmark,
+  Status, Who has it, Team note, undo/redo, Section) and covers about two thirds of the screen, so the Map behind it is
+  hidden. Each option below keeps the things changed often in view and puts the rest one tap away. All of them gain the new
+  <b>Photo · Clip · Note</b> row. Tap <b>More</b> in each to see where the rest goes.</p>
+
+  <div class="row">
+    <!-- NOW -->
+    <div class="col">
+      <div class="cap">Now</div>
+      <div class="phone" data-f>
+        <div class="strip" style="max-height:62%">
+          <div class="hd"><b>Station A2</b><span class="meta">−5 ft · 2 legs · Plain station</span><button class="done">Done</button></div>
+          <div class="body">
+            <div class="f"><span>Name</span><span class="in">A2</span></div>
+            <div class="f"><span>Note</span></div><div class="in tall ph">Note</div>
+            <div class="lrud2"><div class="c"><span class="in lr"><i>L</i>3 ft</span><span class="open">□ open</span></div><div class="c"><span class="in lr"><i>R</i>4 ft</span><span class="open">□ open</span></div><div class="c"><span class="in lr"><i>U</i>7 ft</span><span class="open">□ open</span></div><div class="c"><span class="in lr"><i>D</i>1 ft</span><span class="open">□ open</span></div></div>
+            <div><span class="btn"><svg class="i"><use href="#bank"/></svg>Benchmark</span></div>
+            <div class="f"><span>Status</span><span class="in">—</span></div>
+            <div class="f"><span>Who</span><span class="in ph">Who has it</span></div>
+            <div class="f"><span>Team note</span><span class="in ph">Team note</span></div>
+            <div style="display:flex;gap:6px"><span class="ic"><svg class="i"><use href="#undo"/></svg></span><span class="ic"><svg class="i"><use href="#redo"/></svg></span></div>
+            <div><span class="btn"><svg class="i"><use href="#cut"/></svg>Section</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="note">About 500 pt tall: the Map shows only the top third.</div>
+    </div>
+
+    <!-- A -->
+    <div class="col">
+      <div class="cap">A. Essentials, More opens below in place</div>
+      <div class="phone" data-f>
+        <div class="strip">
+          <div class="hd"><b>Station A2</b><span class="meta">−5 ft · 2 legs</span><button class="done">Done</button></div>
+          <div class="body">
+            <div class="take"><button><svg class="i"><use href="#cam"/></svg>Photo</button><button><svg class="i"><use href="#video"/></svg>Clip</button><button><svg class="i"><use href="#mic"/></svg>Note</button></div>
+            <div class="lrud"><span class="in lr"><i>L</i>3</span><span class="in lr"><i>R</i>4</span><span class="in lr"><i>U</i>7</span><span class="in lr"><i>D</i>1</span></div>
+            <div class="in ph">Note</div>
+            <button class="more" data-toggle>More: name, lead, benchmark, open walls, section <svg class="i"><use href="#chev"/></svg></button>
+            <div class="extra hidden">
+              <div class="grp">Station</div>
+              <div class="f"><span>Name</span><span class="in">A2</span></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="btn"><svg class="i"><use href="#bank"/></svg>Benchmark</span><span class="btn"><svg class="i"><use href="#cut"/></svg>Section</span></div>
+              <div class="grp">Walls open</div>
+              <div class="chiprow"><span class="chip">□ Left</span><span class="chip">□ Right</span><span class="chip">□ Up</span><span class="chip">□ Down</span></div>
+              <div class="grp">Lead</div>
+              <div class="f"><span>Status</span><span class="in">—</span></div>
+              <div class="f"><span>Who</span><span class="in ph">Who has it</span></div>
+              <div class="f"><span>Team note</span><span class="in ph">Team note</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="note">Closed: about 230 pt, the Map stays mostly visible. More grows the same slide-up (it scrolls). Undo/redo stay on the Sketch bar above.</div>
+    </div>
+
+    <!-- B -->
+    <div class="col">
+      <div class="cap">B. Essentials, More opens a full sheet</div>
+      <div class="phone" data-f>
+        <div class="strip">
+          <div class="hd"><b>Station A2</b><span class="meta">−5 ft · 2 legs</span><button class="ic" data-sheet title="More"><svg class="i"><use href="#dots"/></svg></button><button class="done">Done</button></div>
+          <div class="body">
+            <div class="take slim"><button><svg class="i"><use href="#cam"/></svg>Photo</button><button><svg class="i"><use href="#video"/></svg>Clip</button><button><svg class="i"><use href="#mic"/></svg>Note</button></div>
+            <div class="lrud"><span class="in lr"><i>L</i>3</span><span class="in lr"><i>R</i>4</span><span class="in lr"><i>U</i>7</span><span class="in lr"><i>D</i>1</span></div>
+            <div class="in ph">Note</div>
+          </div>
+        </div>
+        <div class="sheet hidden">
+          <div class="hd"><b>Station A2 · all settings</b><span class="meta"></span><button class="done" data-close>Done</button></div>
+          <div class="body">
+            <div class="grp">Station</div>
+            <div class="f"><span>Name</span><span class="in">A2</span></div>
+            <div class="in tall ph">Note</div>
+            <div class="grp">Walls</div>
+            <div class="lrud2"><div class="c"><span class="in lr"><i>L</i>3 ft</span><span class="open">□ open</span></div><div class="c"><span class="in lr"><i>R</i>4 ft</span><span class="open">□ open</span></div><div class="c"><span class="in lr"><i>U</i>7 ft</span><span class="open">□ open</span></div><div class="c"><span class="in lr"><i>D</i>1 ft</span><span class="open">□ open</span></div></div>
+            <div class="grp">Mark</div>
+            <div><span class="btn"><svg class="i"><use href="#bank"/></svg>Benchmark</span></div>
+            <div class="grp">Lead</div>
+            <div class="f"><span>Status</span><span class="in">—</span></div>
+            <div class="f"><span>Who</span><span class="in ph">Who has it</span></div>
+            <div class="f"><span>Team note</span><span class="in ph">Team note</span></div>
+            <div class="grp">Actions</div>
+            <div><span class="btn"><svg class="i"><use href="#cut"/></svg>Section</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="note">Closed: about 190 pt. The ⋯ button opens every setting full screen, grouped; the Map is out of sight while it is open.</div>
+    </div>
+
+    <!-- C -->
+    <div class="col">
+      <div class="cap">C. Tabs inside the slide-up</div>
+      <div class="phone" data-f>
+        <div class="strip">
+          <div class="hd"><b>Station A2</b><span class="meta">−5 ft · 2 legs</span><button class="done">Done</button></div>
+          <div class="body">
+            <div class="seg" data-tabs><button class="on" data-t="q">Quick</button><button data-t="w">Walls</button><button data-t="l">Lead</button><button data-t="s">Station</button></div>
+            <div data-p="q">
+              <div class="take"><button><svg class="i"><use href="#cam"/></svg>Photo</button><button><svg class="i"><use href="#video"/></svg>Clip</button><button><svg class="i"><use href="#mic"/></svg>Note</button></div>
+              <div class="in ph" style="margin-top:6px">Note</div>
+            </div>
+            <div data-p="w" class="hidden"><div class="lrud2"><div class="c"><span class="in lr"><i>L</i>3 ft</span><span class="open">□ open</span></div><div class="c"><span class="in lr"><i>R</i>4 ft</span><span class="open">□ open</span></div><div class="c"><span class="in lr"><i>U</i>7 ft</span><span class="open">□ open</span></div><div class="c"><span class="in lr"><i>D</i>1 ft</span><span class="open">□ open</span></div></div></div>
+            <div data-p="l" class="hidden"><div class="f"><span>Status</span><span class="in">—</span></div><div class="f" style="margin-top:6px"><span>Who</span><span class="in ph">Who has it</span></div><div class="f" style="margin-top:6px"><span>Team note</span><span class="in ph">Team note</span></div></div>
+            <div data-p="s" class="hidden"><div class="f"><span>Name</span><span class="in">A2</span></div><div style="display:flex;gap:6px;margin-top:6px"><span class="btn"><svg class="i"><use href="#bank"/></svg>Benchmark</span><span class="btn"><svg class="i"><use href="#cut"/></svg>Section</span></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="note">Always about 200 pt; one tab at a time. The walls are a tap away instead of always shown.</div>
+    </div>
+  </div>
+
+  <h2 style="font-size:17px;margin:36px 0 4px">Legs and splays, the same way (B)</h2>
+  <p class="lede">A picked leg today shows its Note, Tape, Azimuth, Inclination, the back readings, five flag ticks, Class, Trip
+  and Kind/Decl. The slide-up keeps the three readings (letters inside the boxes, as for the walls) and the Note; ⋯ opens the rest.</p>
+  <div class="row">
+    <div class="col">
+      <div class="cap">Leg A1 → A2 picked</div>
+      <div class="phone" data-f>
+        <div class="strip">
+          <div class="hd"><b>Leg A1 → A2</b><span class="meta">ENTRANCE SERIES</span><button class="ic" data-sheet title="More"><svg class="i"><use href="#dots"/></svg></button><button class="done">Done</button></div>
+          <div class="body">
+            <div class="rd"><span class="in lr"><i>Tape</i>28.5 ft</span><span class="in lr"><i>Az</i>205°</span><span class="in lr"><i>Inc</i>−11°</span></div>
+            <div class="in ph">Note</div>
+          </div>
+        </div>
+        <div class="sheet hidden">
+          <div class="hd"><b>Leg A1 → A2 · all settings</b><span class="meta"></span><button class="done" data-close>Done</button></div>
+          <div class="body">
+            <div class="grp">Reading</div>
+            <div class="rd"><span class="in lr"><i>Tape</i>28.5 ft</span><span class="in lr"><i>Az</i>205°</span><span class="in lr"><i>Inc</i>−11°</span></div>
+            <div class="rd2"><span class="in lr ph"><i>Back az</i></span><span class="in lr ph"><i>Back inc</i></span></div>
+            <div class="in tall ph">Note</div>
+            <div class="grp">Flags</div>
+            <div class="chiprow"><span class="chip">□ Not on map</span><span class="chip">□ Void shot</span><span class="chip">□ Hold fixed</span><span class="chip">□ Left out of length</span><span class="chip">□ No bearing recorded</span></div>
+            <div class="grp">Trip and class</div>
+            <div class="f"><span>Class</span><span class="in">None</span></div>
+            <div class="f"><span>Trip</span><span class="in">ENTRANCE SERIES</span></div>
+            <div class="grp">Info</div>
+            <div class="chiprow"><span class="chip">Kind <b>Leg</b></span><span class="chip">Decl. <b>—</b></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="note">Closed about 150 pt. Tap ⋯ to see the full sheet.</div>
+    </div>
+    <div class="col">
+      <div class="cap">Splay at A4 picked</div>
+      <div class="phone" data-f>
+        <div class="strip">
+          <div class="hd"><b>Splay at A4</b><span class="meta">MAIN TRUNK</span><button class="ic" title="More"><svg class="i"><use href="#dots"/></svg></button><button class="done">Done</button></div>
+          <div class="body">
+            <div class="rd"><span class="in lr"><i>Tape</i>4.2 ft</span><span class="in lr"><i>Az</i>118°</span><span class="in lr"><i>Inc</i>3°</span></div>
+            <div class="in ph">Note</div>
+          </div>
+        </div>
+      </div>
+      <div class="note">A splay shows the same; its ⋯ sheet has the flags that apply to splays.</div>
+    </div>
+  </div>
+
+  <div class="qs">
+    <h2>Decided (14 Dec)</h2>
+    <p style="margin:0;color:var(--muted)">Option B: the slide-up keeps the essentials and ⋯ opens every setting in a full sheet. Station essentials: Photo · Clip · Note, the four walls (letters inside the boxes), the Note. Legs and splays get the same in this change.</p>
+    <p style="margin:6px 0 0;color:var(--muted)">Leg and splay essentials: Tape, Az, Inc (letters inside the boxes) and the Note; everything else in ⋯.</p>
+    <h2 style="margin-top:14px">Open questions</h2>
+    <p style="margin:0;color:var(--muted)">None.</p>
+  </div>
+</div>
+
+<script>
+  // fill each phone's map, then wire More / ⋯ / tabs
+  const tpl = document.getElementById('frame');
+  document.querySelectorAll('[data-f]').forEach((ph) => ph.prepend(tpl.content.cloneNode(true)));
+  document.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('click', () => b.nextElementSibling.classList.toggle('hidden')));
+  document.querySelectorAll('[data-sheet]').forEach((b) => b.addEventListener('click', () => b.closest('.phone').querySelector('.sheet').classList.remove('hidden')));
+  document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('.sheet').classList.add('hidden')));
+  document.querySelectorAll('[data-tabs]').forEach((seg) => seg.addEventListener('click', (e) => {
+    const t = e.target.closest('button'); if (!t) return;
+    seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === t));
+    seg.parentElement.querySelectorAll('[data-p]').forEach((p) => p.classList.toggle('hidden', p.dataset.p !== t.dataset.t));
+  }));
+</script>
+</body>
+</html>
