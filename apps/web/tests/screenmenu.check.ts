@@ -23,12 +23,12 @@ const base: MenuInput = {
   linked: false,
   device: '',
   sectionStation: 'A7',
-  counts: { shots: 14, stations: 71, photos: 12, notes: 0, cavers: 5 },
+  counts: { shots: 14, stations: 71, photos: 12, videos: 4, notes: 0, cavers: 5 },
 };
 
 const rows = menuRows(base);
-check('order', rows.map((r) => r.id).join(',') === 'caves,survey,map,profile,section,notebook,stations,photos,notes,cavers,settings:connection,settings:survey,settings:about');
-check('groups', rows.filter((r) => r.group === 'Sketch').length === 3 && rows.filter((r) => r.group === 'Notebook').length === 5 && rows.filter((r) => r.group === 'Settings').length === 3);
+check('order', rows.map((r) => r.id).join(',') === 'caves,survey,map,profile,section,notebook,stations,photos,videos,notes,cavers,settings:connection,settings:survey,settings:about');
+check('groups', rows.filter((r) => r.group === 'Sketch').length === 3 && rows.filter((r) => r.group === 'Notebook').length === 6 && rows.filter((r) => r.group === 'Settings').length === 3);
 check('caves and survey have no group', !rows[0].group && !rows[1].group);
 check('the shot list is called Shots', rows.find((r) => r.id === 'notebook')?.label === 'Shots');
 check('one current row: Shots', rows.filter((r) => r.current).map((r) => r.id).join() === 'notebook');
@@ -60,6 +60,8 @@ check('button: caves', JSON.stringify(buttonText({ ...base, tab: 'caves' })) ===
 check('button: survey', JSON.stringify(buttonText({ ...base, tab: 'survey' })) === JSON.stringify({ screen: 'Survey', icon: 'target' }));
 check('button: sketch map', JSON.stringify(buttonText({ ...base, tab: 'sketch', sketch: 'map' })) === JSON.stringify({ screen: 'Sketch', view: 'Map', icon: 'map' }));
 check('button: notebook shots', JSON.stringify(buttonText(base)) === JSON.stringify({ screen: 'Notebook', view: 'Shots', icon: 'list' }));
+check('videos row: film icon, its count', rows.find((r) => r.id === 'videos')?.icon === 'film' && rows.find((r) => r.id === 'videos')?.detail === '4');
+check('button: notebook videos', JSON.stringify(buttonText({ ...base, notebook: 'videos' })) === JSON.stringify({ screen: 'Notebook', view: 'Videos', icon: 'film' }));
 check('button: settings about', JSON.stringify(buttonText({ ...base, tab: 'settings', settings: 'about' })) === JSON.stringify({ screen: 'Settings', view: 'About', icon: 'gear' }));
 check('button: settings, nothing chosen: first section', buttonText({ ...base, tab: 'settings' }).view === 'Connection');
 check('button: gated shows caves', buttonText({ ...base, gated: true }).screen === 'Caves');

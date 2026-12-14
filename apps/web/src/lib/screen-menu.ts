@@ -5,7 +5,7 @@
 import type { NotebookView, PhoneTab, SketchView } from './phone.svelte';
 
 /** An icon the menu draws (ScreenMenu maps each to a lucide icon). */
-export type MenuIcon = 'folder' | 'target' | 'map' | 'chart' | 'square' | 'list' | 'table' | 'images' | 'mic' | 'users' | 'gear';
+export type MenuIcon = 'folder' | 'target' | 'map' | 'chart' | 'square' | 'list' | 'table' | 'images' | 'film' | 'mic' | 'users' | 'gear';
 
 /** Everything the menu needs to know. */
 export interface MenuInput {
@@ -27,7 +27,7 @@ export interface MenuInput {
   /** The label of the station the Section view is drawn at ('' when none). */
   sectionStation: string;
   /** Counts beside the Notebook views; a missing one is left blank. */
-  counts: Partial<Record<'shots' | 'stations' | 'photos' | 'notes' | 'cavers', number>>;
+  counts: Partial<Record<'shots' | 'stations' | 'photos' | 'videos' | 'notes' | 'cavers', number>>;
 }
 
 /** One row of the menu. */
@@ -54,6 +54,7 @@ const NOTEBOOK: { id: NotebookView; label: string; icon: MenuIcon; count: keyof 
   { id: 'notebook', label: 'Shots', icon: 'list', count: 'shots' },
   { id: 'stations', label: 'Stations', icon: 'table', count: 'stations' },
   { id: 'photos', label: 'Photos', icon: 'images', count: 'photos' },
+  { id: 'videos', label: 'Videos', icon: 'film', count: 'videos' },
   { id: 'notes', label: 'Notes', icon: 'mic', count: 'notes' },
   { id: 'cavers', label: 'Cavers', icon: 'users', count: 'cavers' },
 ];
