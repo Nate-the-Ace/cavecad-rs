@@ -76,14 +76,14 @@
   });
 
   const dirty = $derived(unsaved());
-  const caveLabel = $derived(cave.hasCave && !forgotten ? cave.name || 'Untitled cave' : 'Caves');
+  const caveLabel = $derived(cave.hasCave && !forgotten ? cave.name || 'Untitled cave' : 'No cave open'); // beside the menu button, which reads Caves then
 
 </script>
 
 <div class="phone shell-phone">
   <!-- one top bar: the menu of screens and views, the open cave (tap for Caves), you -->
   <div class="top">
-    <ScreenMenu gated={!!gate} />
+    <ScreenMenu gated={!!gate} caveName={cave.hasCave && !forgotten ? caveLabel : ''} {dirty} />
     <button class="cave" aria-label="Caves: {caveLabel}{dirty ? ', unsaved changes' : ''}" onclick={() => showPhoneTab('caves')}>
       <span class="cname">{caveLabel}</span>{#if dirty && cave.hasCave}<span class="unsaved" title="Unsaved changes"></span>{/if}
     </button>

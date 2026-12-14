@@ -16,7 +16,7 @@ export interface MenuInput {
   settings: string;
   /** The phone's settings sections, in order (`settingsSectionsFor('phone')`). */
   sections: { id: string; label: string }[];
-  /** A gate is up (no cave open): only Caves and Settings work, and Caves shows. */
+  /** A gate is up (no cave open): only Caves works, and Caves shows (the shell shows nothing else under a gate). */
   gated: boolean;
   caveName: string;
   unsaved: boolean;
@@ -82,7 +82,7 @@ export function menuRows(i: MenuInput): MenuRow[] {
     row({ id: 'survey', label: 'Survey', icon: 'target', detail: i.linked ? i.device || 'connected' : 'no instrument', dot: i.linked ? 'link-on' : 'link' }),
     ...SKETCH.map((v) => row({ id: v.id, label: v.label, icon: v.icon, group: 'Sketch', detail: v.id === 'section' ? i.sectionStation || undefined : undefined })),
     ...NOTEBOOK.map((v) => row({ id: v.id, label: v.label, icon: v.icon, group: 'Notebook', detail: count(i.counts[v.count]) })),
-    ...i.sections.map((s) => row({ id: `settings:${s.id}`, label: s.label, icon: 'gear', group: 'Settings' }, true)),
+    ...i.sections.map((s) => row({ id: `settings:${s.id}`, label: s.label, icon: 'gear', group: 'Settings' })),
   ];
 }
 

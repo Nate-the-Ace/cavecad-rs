@@ -286,6 +286,8 @@
     }
   }
 
+  /** The phone's trip list: the choice that starts a new trip instead of turning to one. */
+  const NEW_TRIP = 'new-trip'; // never a trip id (those are UUIDs)
   const tripLabel = (t: TripChoice) => `${t.index + 1}. ${t.name || 'Untitled trip'}${t.date ? ` (${t.date})` : ''}`;
   /** Phone: a closure's button closes the sheet it is in and brings its row into the list. */
   function showClosure(row: number) {
@@ -335,10 +337,17 @@
       <div class="r2">
         {@render lead?.()}
         <PanelUndo scope="notebook" label="in the notebook" />
-        <select value={cave.trip} aria-label="Trip" onchange={(e) => (cave.trip = e.currentTarget.value)}>
+        <!-- New trip is the list's last choice, so the trip's name keeps the room (as the desktop's trip list does) -->
+        <select value={cave.trip} aria-label="Trip" onchange={(e) => {
+          const v = e.currentTarget.value;
+          if (v === NEW_TRIP) {
+            e.currentTarget.value = cave.trip;
+            newTrip();
+          } else cave.trip = v;
+        }}>
           {#each trips as t}<option value={t.id}>{tripLabel(t)}</option>{/each}
+          <option value={NEW_TRIP}>+ New trip</option>
         </select>
-        <button class="sq" title="Start a new trip (a new page)" aria-label="New trip" onclick={newTrip}><Plus size={18} /></button>
         <button class="moreb" aria-haspopup="dialog" disabled={!page} onclick={() => (sheet = { kind: 'more' })}>More{#if page && !page.date}<span class="dot" aria-label="no date"></span>{/if}</button>
       </div>
       {#if message}
@@ -571,7 +580,7 @@
   .r2 { display: flex; align-items: center; gap: var(--p-gap, 4px); }
   .r2 select { flex: 1; min-width: 0; }
   .r2 :global(button.moreb) { width: auto; }
-  .sq, .r2 :global(button) { flex: none; width: 40px; height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--p-radius, 8px); background: var(--panel-2); color: var(--text); }
+  .r2 :global(button) { flex: none; width: 40px; height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--p-radius, 8px); background: var(--panel-2); color: var(--text); }
   .r2 :global(button:disabled), .compact button:disabled { opacity: 0.4; }
   button.moreb, .cadd button, button.nxt { flex: none; position: relative; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--p-radius, 8px); background: var(--panel-2); color: var(--text); font: inherit; }
   .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-left: 4px; vertical-align: middle; }

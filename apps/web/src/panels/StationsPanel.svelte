@@ -16,7 +16,8 @@
   import { formatLength } from '../lib/units';
 
   // `compact` is the phone layout (PhoneNotebook only): a fixed two-row header and one bounded list of two-line rows.
-  // `lead` is the phone's Notebook | Stations switch, at the left of the first header row. Desktop never passes either.
+  // `lead` is an optional snippet at the left of the first header row (the phone's screen menu replaced the view switch
+  // that used it; nothing passes it now). Desktop never passes either.
   // The phone's CSV export is in Settings > Cave (all stations); the dock keeps its download of the rows shown (the share
   // sheet on an iPad, where a download does nothing in the app).
   let { compact = false, lead }: { compact?: boolean; lead?: Snippet } = $props();

@@ -9,7 +9,7 @@ const PHONE_HEIGHT = 500;
 const QUERY = `(max-width: ${PHONE_WIDTH}px), (max-height: ${PHONE_HEIGHT}px)`;
 const TAB_KEY = 'cavecad.phoneTab';
 
-/** The phone's tabs, left to right: Caves far left, Settings far right. */
+/** The phone's screens, in the order the screen menu lists them. */
 export const PHONE_TABS = ['caves', 'survey', 'sketch', 'notebook', 'settings'] as const;
 export type PhoneTab = (typeof PHONE_TABS)[number];
 export type SketchView = 'map' | 'profile' | 'section';

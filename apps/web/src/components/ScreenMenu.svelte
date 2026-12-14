@@ -2,18 +2,22 @@
   // The phone's one menu (spec 2026-12-14-phone-screen-menu): a blue pill at the top left names where you are
   // ("Sketch › Profile") and carries the instrument link dot; tapping it drops a menu from under the top bar, over the
   // screen, listing Caves, Survey, the Sketch views, the Notebook views and every Settings section. A tap outside or a
-  // pick closes it. Rows come from lib/screen-menu.ts; counts are read when it opens, not on every change.
-  import { BookOpen, ChartLine, ChevronDown, Folder, Images, List, Map as MapIcon, Mic, Settings as Gear, SquareSplitVertical, Table2, Target, Users } from '@lucide/svelte';
+  // pick closes it, as do Escape and a press anywhere else (the cave name, the avatar). Rows come from lib/screen-menu.ts; counts are read when it opens, not on every change.
+  import { BookOpen, ChartLine, Check, ChevronDown, Folder, Images, List, Map as MapIcon, Mic, Settings as Gear, SquareSplitVertical, Table2, Target, Users } from '@lucide/svelte';
   import { menuRows, buttonText, goTo, type MenuIcon, type MenuInput } from '../lib/screen-menu';
   import { phone, showPhoneTab } from '../lib/phone.svelte';
   import { settingsSectionsFor } from '../lib/settings-sections';
-  import { cave, unsaved } from '../lib/cave.svelte';
+  import { registerDefaultSettings } from '../lib/settings-default';
+  import { cave } from '../lib/cave.svelte';
+  import { tick } from 'svelte';
   import { survey } from '../lib/survey.svelte';
   import { engine } from '../lib/engine';
 
-  let { gated }: { gated: boolean } = $props();
+  /** `caveName` is '' when no cave is open (PhoneShell's own reading, which counts a forgotten cave as none). */
+  let { gated, caveName, dirty }: { gated: boolean; caveName: string; dirty: boolean } = $props();
 
   const ICONS: Record<MenuIcon, typeof BookOpen> = { folder: Folder, target: Target, map: MapIcon, chart: ChartLine, square: SquareSplitVertical, list: List, table: Table2, images: Images, mic: Mic, users: Users, gear: Gear };
+  registerDefaultSettings(); // the sections are registered here too: the menu can open before Settings ever has
   const sections = settingsSectionsFor('phone').map((s) => ({ id: s.id, label: s.label }));
 
   let open = $state(false);
@@ -51,8 +55,8 @@
     settings: phone.settings,
     sections,
     gated,
-    caveName: cave.hasCave ? cave.name || 'Untitled cave' : '',
-    unsaved: cave.hasCave && unsaved(),
+    caveName,
+    unsaved: !!caveName && dirty,
     linked: survey.status === 'connected',
     device: survey.device ?? '',
     sectionStation,
@@ -61,46 +65,87 @@
   const rows = $derived(menuRows(input));
   const label = $derived(buttonText(input));
   const linked = $derived(survey.status === 'connected');
+  /** The rows in runs of one group (none for Caves and Survey), each run drawn as one labelled group. */
+  const blocks = $derived(rows.reduce<{ group?: string; rows: typeof rows }[]>((acc, r) => {
+    const last = acc[acc.length - 1];
+    if (last && last.group === r.group) last.rows.push(r);
+    else acc.push({ group: r.group, rows: [r] });
+    return acc;
+  }, []));
 
-  function toggle() {
-    if (!open) readNow();
-    open = !open;
+  let root = $state<HTMLElement | null>(null);
+  let button = $state<HTMLButtonElement | null>(null);
+
+  async function toggle() {
+    if (open) return close();
+    readNow();
+    open = true;
+    await tick();
+    (root?.querySelector<HTMLButtonElement>('.menu button.cur') ?? root?.querySelector<HTMLButtonElement>('.menu button:not(:disabled)'))?.focus();
+  }
+  function close(refocus = true) {
+    open = false;
+    if (refocus) button?.focus();
   }
   function pick(id: string, locked: boolean) {
     if (locked) return;
     const to = goTo(id);
     if (to.section !== undefined) phone.settings = to.section;
     showPhoneTab(to.show);
-    open = false;
+    close(false);
+  }
+  // any press outside the menu and its button closes it (the cave name and the avatar too), and Escape does
+  function outside(e: PointerEvent) {
+    if (open && root && !root.contains(e.target as Node)) close(false);
+  }
+  function key(e: KeyboardEvent) {
+    if (open && e.key === 'Escape') {
+      e.preventDefault();
+      close();
+    }
   }
 </script>
 
-<button class="mbtn" aria-haspopup="menu" aria-expanded={open} aria-label="{label.screen}{label.view ? `, ${label.view}` : ''}: go to another screen" onclick={toggle}>
-  {#if ICONS[label.icon]}{@const I = ICONS[label.icon]}<I size={18} />{/if}
-  <span class="t">{label.screen}{#if label.view}<span class="sep"> › </span>{label.view}{/if}</span>
-  <span class="link" class:on={linked} title={linked ? survey.device || 'Connected' : 'No instrument'}></span>
-  <span class="chev" class:up={open}><ChevronDown size={18} /></span>
-</button>
+<svelte:window onpointerdown={outside} onkeydown={key} />
 
-{#if open}
-  <div class="veil" role="presentation" onclick={() => (open = false)}></div>
-  <div class="menu" role="menu" aria-label="Screens">
-    {#each rows as r, i (r.id)}
-      {#if r.group && rows[i - 1]?.group !== r.group}<h5>{r.group}</h5>{/if}
-      {@const I = ICONS[r.icon]}
-      <button role="menuitemradio" aria-checked={r.current} class:cur={r.current} class:sub={!!r.group} disabled={r.locked} onclick={() => pick(r.id, r.locked)}>
-        <I size={18} />
-        <span class="l">{r.label}</span>
-        {#if r.detail !== undefined || r.dot}
-          <span class="x">{r.detail ?? ''}{#if r.dot === 'unsaved'}<span class="unsaved"></span>{:else if r.dot}<span class="link" class:on={r.dot === 'link-on'}></span>{/if}</span>
-        {/if}
-      </button>
-    {/each}
-  </div>
-{/if}
+<div class="root" bind:this={root}>
+  <!-- the 44pt hit area; the blue pill is drawn inside it -->
+  <button class="mbtn" bind:this={button} aria-haspopup="menu" aria-expanded={open} aria-label="{label.screen}{label.view ? `, ${label.view}` : ''}: go to another screen" onclick={toggle}>
+    <span class="pill">
+      {#if ICONS[label.icon]}{@const I = ICONS[label.icon]}<I size={18} />{/if}
+      <span class="t">{label.screen}{#if label.view}<span class="sep">{" › "}</span>{label.view}{/if}</span>
+      <span class="link" class:on={linked} title={linked ? survey.device || 'Connected' : 'No instrument'}></span>
+      <span class="chev" class:up={open}><ChevronDown size={18} /></span>
+    </span>
+  </button>
+
+  {#if open}
+    <div class="veil" role="presentation" onclick={() => close(false)}></div>
+    <div class="menu" role="menu" aria-label="Screens">
+      {#each blocks as b (b.group ?? b.rows[0].id)}
+        <div role="group" aria-label={b.group ?? b.rows.map((r) => r.label).join(' and ')}>
+          {#if b.group}<h5>{b.group}</h5>{/if}
+          {#each b.rows as r (r.id)}
+            {@const I = ICONS[r.icon]}
+            <button role="menuitemradio" aria-checked={r.current} class:cur={r.current} class:sub={!!r.group} disabled={r.locked} onclick={() => pick(r.id, r.locked)}>
+              <I size={18} />
+              <span class="l">{r.label}</span>
+              {#if r.detail !== undefined || r.dot}
+                <span class="x">{r.detail ?? ''}{#if r.dot === 'unsaved'}<span class="unsaved"></span>{:else if r.dot}<span class="link" class:on={r.dot === 'link-on'}></span>{/if}</span>
+              {/if}
+              {#if r.current}<span class="ck"><Check size={16} /></span>{/if}
+            </button>
+          {/each}
+        </div>
+      {/each}
+    </div>
+  {/if}
+</div>
 
 <style>
-  .mbtn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 8px 0 11px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+  .root { flex: none; display: flex; }
+  .mbtn { flex: none; display: inline-flex; align-items: center; min-height: var(--p-hit, 44px); padding: 0; border: 0; background: none; font: inherit; cursor: pointer; touch-action: manipulation; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 8px 0 11px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; white-space: nowrap; }
   .sep { opacity: 0.7; font-weight: 400; }
   .chev { display: inline-flex; transition: transform 0.15s; }
   .chev.up { transform: rotate(180deg); }
@@ -117,5 +162,7 @@
   .menu button.cur { background: var(--accent-bg); }
   .menu button:disabled { opacity: 0.4; cursor: default; }
   .menu .l { flex: none; }
+  .menu .l + .ck { margin-left: auto; }
+  .menu .ck { margin-left: 6px; display: inline-flex; color: var(--accent); }
   .menu .x { margin-left: auto; min-width: 0; display: inline-flex; align-items: center; gap: 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 12px; }
 </style>

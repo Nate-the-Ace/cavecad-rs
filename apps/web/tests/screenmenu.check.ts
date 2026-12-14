@@ -53,7 +53,7 @@ const cv = menuRows({ ...base, tab: 'caves' });
 check('caves is current', cv.filter((r) => r.current).map((r) => r.id).join() === 'caves');
 
 const gated = menuRows({ ...base, gated: true });
-check('gate: caves and settings open', gated.filter((r) => !r.locked).map((r) => r.id).join(',') === 'caves,settings:connection,settings:survey,settings:about');
+check('gate: only caves open', gated.filter((r) => !r.locked).map((r) => r.id).join(',') === 'caves');
 check('gate: caves is current whatever was chosen', gated.filter((r) => r.current).map((r) => r.id).join() === 'caves');
 
 check('button: caves', JSON.stringify(buttonText({ ...base, tab: 'caves' })) === JSON.stringify({ screen: 'Caves', icon: 'folder' }));

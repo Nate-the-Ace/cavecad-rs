@@ -28,8 +28,8 @@ They take room on every screen, the cave name is cut to "Pitfall…", and the No
   - **Notebook** group: Shots (the open trip's shot count), Stations, Photos, Notes, Cavers (each with its count).
   - **Settings** group: every section from the settings registry (Connection, Survey, Notebook, Sketch, Cave, Display,
     About today), one row each.
-  - The current place is highlighted with a check. With no cave open (the gate), every row but Caves and the Settings
-    rows is greyed and does nothing.
+  - The current place is highlighted with a check. With no cave open (the gate), every row but Caves is greyed and does
+    nothing (the shell shows only Caves then, as the pills did).
 - On a 375 × 812 phone the menu (about 19 rows) scrolls; the top bar stays put.
 - **Removed**: the row of five pills; Sketch's Map | Profile | Section switch; the Notebook's five view icons;
   Settings' two rows of section buttons. Each screen's own tools (Photo, Note, undo/redo, the trip picker, More) keep
@@ -79,7 +79,7 @@ They take room on every screen, the cave name is cut to "Pitfall…", and the No
 
 - `tests/screenmenu.check.ts` (new, `npm run test:screenmenu`, added to `npm test`): row order and groups; the current
   row per tab and view (incl. a Settings section and a stale stored section falling back to the first); locked rows
-  under the gate; button text for each screen ("Caves", "Survey", "Sketch › Map", "Notebook › Shots",
+  under the gate (only Caves open); button text for each screen ("Caves", "Survey", "Sketch › Map", "Notebook › Shots",
   "Settings › About"); details (cave name + unsaved, "no instrument" vs a device, section station, counts, a zero
   count shown, a missing count left blank); `go` for a view row and for a Settings row.
 - `npx svelte-check`, `npm test`.

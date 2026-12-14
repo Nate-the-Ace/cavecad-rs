@@ -38,7 +38,4 @@
   .view[hidden] { display: none; }
   .view > :global(*) { flex: 1; min-height: 0; }
   :global(.seg) { flex: none; display: flex; border: 1px solid var(--line); border-radius: var(--p-radius); overflow: hidden; }
-  :global(.seg) button { width: 40px; height: 40px; padding: 0; display: inline-grid; place-items: center; border: 0; background: var(--panel-2); color: var(--text); cursor: pointer; touch-action: manipulation; }
-  :global(.seg) button + button { border-left: 1px solid var(--line); }
-  :global(.seg) button.on { background: var(--accent); color: #fff; }
 </style>
