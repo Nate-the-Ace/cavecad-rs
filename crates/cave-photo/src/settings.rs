@@ -7,7 +7,9 @@ use crate::{PhotoError, photo_entity, set};
 use cave_doc::{Action, Document, Entity, Field, Kind, Value};
 use cave_id::Id;
 
-/// The shortest trim span kept, seconds: a narrower one (two devices trimmed past each other) plays the whole clip.
+/// The shortest trim span kept, seconds. A person's trim narrower than this is refused ([`set_trim`]); ends that two
+/// devices set past each other are swapped, and if the span left between them is narrower than this the whole clip
+/// plays ([`span_of`]).
 pub const MIN_SPAN: f64 = 0.1;
 
 /// An angle as a turn: above -180, up to 180 degrees.
@@ -16,22 +18,51 @@ pub fn wrap_turn(deg: f64) -> f64 {
     if d == -180.0 { 180.0 } else { d }
 }
 
-/// True for a time as the app writes it: `YYYY-MM-DDTHH:MM`, then optional seconds and offset, at most 40 characters.
+/// True for a time as the app writes it, and nothing else: `YYYY-MM-DDTHH:MM`, optional `:SS` with an optional
+/// fraction, then the offset of the zone it was taken in: `Z` or `±HH:MM`. Month 1–12, day 1–31, hour 0–23, minutes
+/// and seconds 0–59, offset hours 0–23.
 pub fn is_time(s: &str) -> bool {
     let b = s.as_bytes();
-    if b.len() < 16 || b.len() > 40 {
+    let num = |i: usize, n: usize, lo: u32, hi: u32| -> bool {
+        b.get(i..i + n).is_some_and(|d| {
+            d.iter().all(u8::is_ascii_digit)
+                && (lo..=hi).contains(&d.iter().fold(0u32, |v, c| v * 10 + u32::from(c - b'0')))
+        })
+    };
+    let at = |i: usize, c: u8| b.get(i) == Some(&c);
+    if !(num(0, 4, 0, 9999)
+        && at(4, b'-')
+        && num(5, 2, 1, 12)
+        && at(7, b'-')
+        && num(8, 2, 1, 31)
+        && at(10, b'T')
+        && num(11, 2, 0, 23)
+        && at(13, b':')
+        && num(14, 2, 0, 59))
+    {
         return false;
     }
-    let digits = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
-    digits(0..4)
-        && b[4] == b'-'
-        && digits(5..7)
-        && b[7] == b'-'
-        && digits(8..10)
-        && b[10] == b'T'
-        && digits(11..13)
-        && b[13] == b':'
-        && digits(14..16)
+    let mut i = 16;
+    if at(i, b':') {
+        if !num(i + 1, 2, 0, 59) {
+            return false;
+        }
+        i += 3;
+        if at(i, b'.') {
+            let digits = b[i + 1..].iter().take_while(|c| c.is_ascii_digit()).count();
+            if digits == 0 || digits > 9 {
+                return false;
+            }
+            i += 1 + digits;
+        }
+    }
+    match b.get(i) {
+        Some(b'Z') => i + 1 == b.len(),
+        Some(b'+' | b'-') => {
+            i + 6 == b.len() && num(i + 1, 2, 0, 23) && at(i + 3, b':') && num(i + 4, 2, 0, 59)
+        }
+        _ => false,
+    }
 }
 
 fn trip_ok(doc: &Document, trip: Option<Id>) -> Result<(), PhotoError> {
@@ -59,8 +90,8 @@ pub fn set_trip(
     Ok(out)
 }
 
-/// Sets when a photo was taken: ISO 8601 as the app writes it, with the offset of the zone it was taken in ([`is_time`]);
-/// empty clears it. Display only: it never orders anything.
+/// Sets when a photo was taken: ISO 8601 as the app writes it, with the offset of the zone it was taken in (`Z` counts;
+/// a time with no offset is refused, [`is_time`]); empty clears it. Display only: it never orders anything.
 pub fn set_taken_at(doc: &Document, photo: Id, iso: &str) -> Result<Vec<Action>, PhotoError> {
     let e = photo_entity(doc, photo)?;
     let t = iso.trim();
@@ -253,8 +284,8 @@ pub fn poster_of(e: &Entity) -> Option<f64> {
     )
 }
 
-/// Trims a clip to `[start, end]` seconds (`None`: that end of the clip). Both are kept within the clip and a span under
-/// [`MIN_SPAN`] is refused. An end at the clip's own end is stored as unset. A poster frame left outside the new span is
+/// Trims a clip to `[start, end]` seconds (`None`: that end of the clip). Both are kept within the clip; an In after the
+/// Out is refused ([`PhotoError::TrimOrder`]) and so is a span under [`MIN_SPAN`]. An end at the clip's own end is stored as unset. A poster frame left outside the new span is
 /// pulled to its nearest end in the same edit. The file is never cut.
 pub fn set_trim(
     doc: &Document,
@@ -267,6 +298,9 @@ pub fn set_trim(
     let fin = |v: Option<f64>| v.filter(|x| x.is_finite()).map(|x| x.clamp(0.0, len));
     let (a, b) = (fin(start), fin(end));
     let (lo, hi) = (a.unwrap_or(0.0), b.unwrap_or(len));
+    if lo > hi {
+        return Err(PhotoError::TrimOrder);
+    }
     if hi - lo < MIN_SPAN {
         return Err(PhotoError::BadTrim);
     }
@@ -304,12 +338,15 @@ pub fn set_poster(doc: &Document, photo: Id, at: Option<f64>) -> Result<Vec<Acti
     })
 }
 
-/// Makes clips play without sound, or with it again. Playback only: the files keep their sound.
+/// Makes clips play without sound, or with it again. Playback only: the files keep their sound. Stills in `photos`
+/// are skipped (a mixed selection mutes its clips), never an error.
 pub fn set_mute(doc: &Document, photos: &[Id], on: bool) -> Result<Vec<Action>, PhotoError> {
     let mut out = Vec::new();
     for &p in photos {
         let e = photo_entity(doc, p)?;
-        clip_len(e)?;
+        if clip_len(e).is_err() {
+            continue;
+        }
         if e.flag(Field::PhotoMute) != on {
             out.push(set(p, Field::PhotoMute, Value::Flag(on)));
         }
@@ -381,9 +418,30 @@ mod tests {
         assert_eq!(wrap_turn(540.0), 180.0);
         assert!(is_time("2026-12-13T14:05:00-05:00"));
         assert!(is_time("2026-12-13T15:00:00Z"));
-        assert!(is_time("2026-12-13T14:05"));
-        assert!(!is_time("yesterday"));
-        assert!(!is_time("2026-12-13"));
+        assert!(is_time("2026-12-13T14:05+01:00"));
+        assert!(is_time("2026-12-13T14:05:09.123Z"));
+        assert!(is_time("2026-12-13T23:59:59.5+14:00"));
+        for bad in [
+            "2026-12-13T14:05",
+            "2026-12-13T14:05:00",
+            "yesterday",
+            "2026-12-13",
+            "2026-13-13T14:05Z",
+            "2026-00-13T14:05Z",
+            "2026-12-32T14:05Z",
+            "2026-12-00T14:05Z",
+            "2026-12-13T24:05Z",
+            "2026-12-13T14:60Z",
+            "2026-12-13T14:05:60Z",
+            "2026-12-13T14:05:00.Z",
+            "2026-12-13T14:05:00Zjunk",
+            "2026-12-13T14:05:00-0500",
+            "2026-12-13T14:05:00-05:00 and more",
+            "2026-12-13T14:05:00+5:00",
+            "2026-12-13 14:05Z",
+        ] {
+            assert!(!is_time(bad), "{bad}");
+        }
     }
 
     #[test]
@@ -494,6 +552,15 @@ mod tests {
             set_trim(&doc, c, Some(5.0), Some(5.05)),
             Err(PhotoError::BadTrim)
         );
+        assert_eq!(
+            set_trim(&doc, c, Some(10.0), Some(4.0)),
+            Err(PhotoError::TrimOrder),
+            "an In after the Out has its own error"
+        );
+        assert_eq!(
+            PhotoError::TrimOrder.to_string(),
+            "the trim's In is after its Out"
+        );
         go!(doc, set_trim(&doc, c, Some(-3.0), Some(99.0)).unwrap());
         assert_eq!(span_of(&e(&doc)), Some([0.0, 24.0]), "kept within the clip");
         go!(doc, set_poster(&doc, c, Some(30.0)).unwrap());
@@ -507,7 +574,12 @@ mod tests {
             set_trim(&doc, still, Some(1.0), None),
             Err(PhotoError::NotAClip)
         );
-        assert_eq!(set_mute(&doc, &[still], true), Err(PhotoError::NotAClip));
+        assert_eq!(
+            set_mute(&doc, &[still, c], false).unwrap().len(),
+            1,
+            "a still in the selection is skipped; the clip is unmuted"
+        );
+        assert!(set_mute(&doc, &[still], true).unwrap().is_empty());
         assert_eq!(span_of(doc.entity(still).unwrap()), None);
     }
 
@@ -577,6 +649,14 @@ mod tests {
             "2026-12-13T14:05:00-05:00"
         );
         assert_eq!(set_taken_at(&doc, p, "soon"), Err(PhotoError::BadTime));
+        assert_eq!(
+            set_taken_at(&doc, p, "2026-12-13T14:05:00"),
+            Err(PhotoError::BadTime),
+            "a time with no offset is refused"
+        );
+        go!(doc, set_taken_at(&doc, p, "2026-12-13T19:05:00Z").unwrap());
+        go!(doc, set_taken_at(&doc, p, "").unwrap());
+        assert_eq!(Resolver::new(&doc).info(p).unwrap().taken_at, "");
     }
 
     #[test]
@@ -599,6 +679,169 @@ mod tests {
         assert_eq!(
             (info.span, info.heading_turn, info.mute),
             (Some([0.0, 8.0]), 0.0, true)
+        );
+    }
+
+    /// Two devices start from `base`, `fa` edits one and `fb` the other; each takes the other's ops and they must agree.
+    /// Then the ops of both are applied to fresh copies in 24 seeded random orders: every copy must equal the merge.
+    fn merged(
+        base: &Document,
+        fa: impl FnOnce(&mut Document),
+        fb: impl FnOnce(&mut Document),
+    ) -> Document {
+        let mut a = Document::from_json(&base.to_json(), ActorId(10)).unwrap();
+        let mut b = Document::from_json(&base.to_json(), ActorId(20)).unwrap();
+        fa(&mut a);
+        fb(&mut b);
+        let (oa, ob) = (a.take_outbox(), b.take_outbox());
+        for op in &ob {
+            a.apply(op).unwrap();
+        }
+        for op in &oa {
+            b.apply(op).unwrap();
+        }
+        assert_eq!(a, b, "the two devices agree");
+        let all: Vec<_> = oa.iter().chain(&ob).cloned().collect();
+        let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+        for _ in 0..24 {
+            let mut ops = all.clone();
+            for i in (1..ops.len()).rev() {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                ops.swap(i, (seed % (i as u64 + 1)) as usize);
+            }
+            let mut c = Document::from_json(&base.to_json(), ActorId(30)).unwrap();
+            for op in &ops {
+                c.apply(op).unwrap();
+            }
+            assert_eq!(c, a, "any order of the same ops gives the same cave");
+        }
+        a
+    }
+
+    #[test]
+    fn a_heading_turned_on_one_device_and_typed_on_another_agree() {
+        let mut base = cave();
+        let read = photo(&mut base, "conc-read", Some(100.0), None, None);
+        let typed = photo(&mut base, "conc-typed", None, None, None);
+        go!(base, set_heading_given(&base, typed, Some(30.0)).unwrap());
+        let m = merged(
+            &base,
+            |a| {
+                go!(a, set_heading_turn(a, read, Some(20.0)).unwrap());
+                go!(a, set_heading_given(a, typed, Some(50.0)).unwrap());
+            },
+            |b| go!(b, turn_heading(b, &[read, typed], 15.0).unwrap()),
+        );
+        // each field is last-writer-wins: one device's value, never a sum of both
+        let h = heading_of(m.entity(read).unwrap()).unwrap();
+        assert!(h == 120.0 || h == 115.0, "{h}");
+        let g = heading_of(m.entity(typed).unwrap()).unwrap();
+        assert!(g == 50.0 || g == 45.0, "{g}");
+        assert_eq!(
+            m.entity(typed).unwrap().number(Field::PhotoHeadingTurn),
+            None,
+            "a typed heading never becomes a turn"
+        );
+    }
+
+    #[test]
+    fn a_retake_on_one_device_and_a_trim_poster_and_turn_on_another_agree() {
+        let mut base = cave();
+        let c = photo(&mut base, "conc-retake", Some(100.0), Some(2.0), Some(20.0));
+        go!(base, set_trim(&base, c, None, Some(18.0)).unwrap());
+        let again = NewPhoto {
+            ext: "mov".into(),
+            sha: "cd".repeat(32),
+            size: 9,
+            heading: Some(50.0),
+            seconds: Some(8.0),
+            ..NewPhoto::default()
+        };
+        let m = merged(
+            &base,
+            |a| go!(a, crate::retake(a, c, &again).unwrap()),
+            |b| {
+                go!(b, set_trim(b, c, Some(4.0), Some(12.0)).unwrap());
+                go!(b, set_poster(b, c, Some(6.0)).unwrap());
+                go!(b, set_heading_turn(b, c, Some(10.0)).unwrap());
+            },
+        );
+        // The outcome: the new picture is kept; a trim, poster or turn the other device set while the retake was made is
+        // kept where its stamp is later than the retake's clearing (fields the retake did not see set are never
+        // cleared). Whatever survives is shown within the new clip: the span is clamped to its 8 s.
+        let e = m.entity(c).unwrap();
+        assert_eq!(e.number(Field::PhotoSeconds), Some(8.0));
+        assert_eq!(e.text(Field::PhotoSha), "cd".repeat(32));
+        let [lo, hi] = span_of(e).unwrap();
+        assert!(0.0 <= lo && lo < hi && hi <= 8.0, "{lo} {hi}");
+        let p = poster_of(e).unwrap();
+        assert!((lo..=hi).contains(&p));
+    }
+
+    #[test]
+    fn mute_and_trip_set_on_two_devices_agree() {
+        let mut base = cave();
+        let c = photo(&mut base, "conc-mute", None, None, Some(10.0));
+        let s = photo(&mut base, "conc-still", None, None, None);
+        let (t1, t2) = (Id::from_name("trip-conc-1"), Id::from_name("trip-conc-2"));
+        go!(
+            base,
+            vec![
+                Action::Create {
+                    id: t1,
+                    kind: Kind::Trip
+                },
+                Action::Create {
+                    id: t2,
+                    kind: Kind::Trip
+                }
+            ]
+        );
+        let m = merged(
+            &base,
+            |a| {
+                go!(a, set_mute(a, &[c, s], true).unwrap());
+                go!(a, set_trip(a, &[c, s], Some(t1)).unwrap());
+            },
+            |b| {
+                go!(b, set_mute(b, &[c], false).unwrap());
+                go!(b, set_trip(b, &[c], Some(t2)).unwrap());
+                go!(b, set_trim(b, c, Some(1.0), Some(9.0)).unwrap());
+            },
+        );
+        assert!(m.entity(c).unwrap().flag(Field::PhotoMute));
+        assert!(
+            !m.entity(s).unwrap().flag(Field::PhotoMute),
+            "a still is never muted"
+        );
+        assert_eq!(m.entity(s).unwrap().reference(Field::PhotoTrip), Some(t1));
+        assert!([Some(t1), Some(t2)].contains(&m.entity(c).unwrap().reference(Field::PhotoTrip)));
+    }
+
+    #[test]
+    fn settings_from_two_devices_in_any_order_give_one_cave() {
+        let mut base = cave();
+        let c = photo(&mut base, "conc-many", Some(200.0), Some(4.0), Some(24.0));
+        let p = photo(&mut base, "conc-many-still", None, None, None);
+        merged(
+            &base,
+            |a| {
+                go!(a, set_trim(a, c, Some(12.0), None).unwrap());
+                go!(a, turn_heading(a, &[c, p], 10.0).unwrap());
+                go!(a, set_tilt_given(a, p, Some(-20.0)).unwrap());
+                go!(a, set_taken_at(a, c, "2026-12-13T14:05:00-05:00").unwrap());
+                go!(a, set_mute(a, &[c, p], true).unwrap());
+            },
+            |b| {
+                go!(b, set_trim(b, c, None, Some(6.0)).unwrap());
+                go!(b, set_poster(b, c, Some(3.0)).unwrap());
+                go!(b, turn_heading(b, &[c], -40.0).unwrap());
+                go!(b, set_heading_given(b, p, Some(90.0)).unwrap());
+                go!(b, turn_tilt(b, &[c], 3.0).unwrap());
+                go!(b, set_taken_at(b, c, "2026-12-13T20:00:00Z").unwrap());
+            },
         );
     }
 }

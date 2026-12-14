@@ -176,42 +176,52 @@ pub fn clip_place(key: &str) -> String {
     }
 }
 
-/// The heading (degrees true: magnetic plus the declination, as photos show it) measured when the clip started.
-fn start_heading(key: &str) -> Option<f64> {
+/// The heading measured when the clip started (`PhotoHeading`) turned by the person's correction (`PhotoHeadingTurn`),
+/// degrees true (plus the declination, as photos show it), and that correction alone (0 with no reading). A heading
+/// typed for a clip with no reading (`PhotoHeadingGiven`) never counts: it is a person's guess for the list and the
+/// map arrow, and depth is never placed by a guess. No reading means no bearing.
+fn start_heading(key: &str) -> (Option<f64>, f64) {
     DOC.with(|d| {
         let slot = d.borrow();
-        let doc = slot.as_ref()?;
-        cave_photo::Resolver::new(doc)
-            .info(key.parse().ok()?)?
-            .shown_heading
+        let found = slot.as_ref().and_then(|doc| {
+            let id = key.parse().ok()?;
+            let e = doc.entity(id)?;
+            let reading = e.number(cave_doc::Field::PhotoHeading)?;
+            let turn = e.number(cave_doc::Field::PhotoHeadingTurn).unwrap_or(0.0);
+            let dec = cave_photo::Resolver::new(doc).info(id)?.declination;
+            Some((cave_photo::display_heading(Some(reading + turn), dec), turn))
+        });
+        found.unwrap_or((None, 0.0))
     })
 }
 
 /// The compass placement at the standing station, as a turn-and-shift on survey axes of the capture frame: as it
 /// stands in a north-aligned frame (ARKit `.gravityAndHeading`, iPhone), else turned by the heading measured when the
-/// clip started (ARCore, Android). `None` with neither: no heading means no bearing, and none is invented.
+/// clip started (ARCore, Android). Either way the person's heading correction (`PhotoHeadingTurn`) turns it about the
+/// phone: on a north-aligned frame as a turn of its north, on the other as part of the start heading. A heading typed
+/// for a clip with no reading never places it ([`start_heading`]): with no north-aligned frame and no reading it is
+/// `None` (no heading means no bearing, and none is invented). A clip placed by its cards never comes here: the cards
+/// are authoritative and a heading correction does not move it ([`mapping_of`]).
 fn compass_rigid(key: &str, origin: Vec3) -> Option<cave_depth::cards::Rigid> {
     let (north, start, forward) = FILES.with(|m| {
         m.borrow()
             .get(key)
             .map(|f| (f.header.north_aligned, f.header.start_camera, f.forward(0)))
     })?;
+    let (heading, turn) = start_heading(key);
     let c = if north {
-        cave_depth::cards::from_compass(origin, start, HANDHELD_HEIGHT_M)?
+        let mut c = cave_depth::cards::from_compass(origin, start, HANDHELD_HEIGHT_M)?;
+        c.turn_deg = (c.turn_deg + turn).rem_euclid(360.0);
+        c
     } else {
-        cave_depth::cards::from_heading(
-            origin,
-            start,
-            HANDHELD_HEIGHT_M,
-            forward?,
-            start_heading(key)?,
-        )?
+        cave_depth::cards::from_heading(origin, start, HANDHELD_HEIGHT_M, forward?, heading?)?
     };
     Some(cave_depth::cards::Rigid::of_placement(&c))
 }
 
-/// How capture-frame points reach the survey: by the cards when they place the clip (locked), else by the compass in a
-/// north-aligned frame or by the start heading (faint, approximate). `None` when neither.
+/// How capture-frame points reach the survey: by the cards when they place the clip (locked; a heading correction is
+/// ignored, the cards are authoritative), else by the compass in a north-aligned frame or by the start heading (faint,
+/// approximate; both turned by the heading correction, [`compass_rigid`]). `None` when neither.
 fn mapping(key: &str) -> Option<(cave_depth::cards::Rigid, Vec3, bool)> {
     let (p, origin) = placed(key)?;
     mapping_of(key, p, origin)
@@ -346,17 +356,20 @@ pub fn clip_path(key: &str, upto: f64) -> Vec<f32> {
 }
 
 /// The clip's direction from its tracked pose when placed by cards: JSON `[[t, heading (true), tilt], …]` (no heading
-/// beyond 80° of tilt); `[]` when not placed by cards (the compass track stands).
+/// beyond 80° of tilt), only the frames inside the clip's trim span (`span_of`); `[]` when not placed by cards (the
+/// compass track stands).
 #[wasm_bindgen]
 pub fn clip_pose_track(key: &str) -> String {
     let Some((r, _, false)) = mapping(key) else {
         return "[]".into();
     };
+    let (a, b) = span_of(key);
     let out: Vec<(f64, Option<f64>, f64)> = FILES.with(|m| {
         m.borrow()
             .get(key)
             .map(|f| {
                 (0..f.len())
+                    .filter(|&i| (a..=b).contains(&f.time_of(i)))
                     .filter_map(|i| {
                         let d = r.turn(cave_depth::cards::capture_to_survey(f.forward(i)?));
                         let tilt = (d.z / d.norm().max(1e-12))
@@ -678,6 +691,101 @@ mod tests {
             "no heading measured: no cloud rather than a made-up direction"
         );
         assert!(clip_path(&pid3, 2.5).is_empty());
+        // a heading typed for it (it has no reading) is a guess for the list, never a placement
+        assert_eq!(
+            crate::photos::photo_set_heading_given(&pid3, 90.0, "photos"),
+            "ok"
+        );
+        let place3: serde_json::Value = serde_json::from_str(&clip_place(&pid3)).unwrap();
+        assert_eq!(
+            place3["direction"].as_bool(),
+            Some(false),
+            "a typed heading never places depth"
+        );
+        assert!(clip_cloud(&pid3, 2.5, 1, 64, 1.0).is_empty());
+
+        // a person's heading correction turns the compass placement on both paths, about the phone
+        let clip_with = |sha: &str, heading: f64, north: bool, cards: bool| {
+            let r: serde_json::Value = serde_json::from_str(&crate::photos::photo_add(&serde_json::json!({"ext": "mov", "sha": sha, "size": 5, "station": b.to_string(), "seconds": 3.0, "heading": heading, "tilt": 0.0}).to_string(), "photos")).unwrap();
+            let pid = r["id"].as_str().unwrap().to_string();
+            let h = Header {
+                clip_sha: sha.to_string(),
+                north_aligned: north,
+                cards: if cards {
+                    vec![card(2, pa), card(12, pb)]
+                } else {
+                    Vec::new()
+                },
+                card_times: if cards {
+                    vec![(2, 1.0), (12, 1.4)]
+                } else {
+                    Vec::new()
+                },
+                ..h2.clone()
+            };
+            let bytes = cave_depth::write_posed(
+                &h,
+                &[
+                    (0.5, pose, vec![2000u16; 256 * 192]),
+                    (2.0, pose, vec![2000u16; 256 * 192]),
+                ],
+            );
+            assert!(!depth_load(&pid, &bytes, sha).starts_with("error"));
+            pid
+        };
+        let same = |x: &[f32], y: &[f32], what: &str| {
+            assert_eq!(x.len(), y.len(), "{what}");
+            for (k, (p, q)) in x.chunks(4).zip(y.chunks(4)).enumerate() {
+                assert!(
+                    (0..3).all(|i| (p[i] - q[i]).abs() < 1e-3),
+                    "{what}, point {k}: {p:?} vs {q:?}"
+                );
+            }
+        };
+        // iPhone (north-aligned): a turn of 90° turns its north; the cloud is the unturned one turned clockwise by 90°
+        let pid5 = clip_with(&"34".repeat(32), 0.0, true, false);
+        same(
+            &clip_cloud(&pid5, 2.5, 1, 64, 1.0),
+            &compass,
+            "north-aligned with a reading and no turn: as before",
+        );
+        assert_eq!(
+            crate::photos::photo_set_heading_turn(&pid5, 90.0, "photos"),
+            "ok"
+        );
+        let want: Vec<f32> = compass
+            .chunks(4)
+            .flat_map(|n| [n[1], -n[0], n[2], n[3]])
+            .collect();
+        same(
+            &clip_cloud(&pid5, 2.5, 1, 64, 1.0),
+            &want,
+            "north-aligned: turned by the correction",
+        );
+        // Android (start heading): a reading of 0° turned by 90° places it as a reading of 90° does
+        let pid6 = clip_with(&"56".repeat(32), 0.0, false, false);
+        assert_eq!(
+            crate::photos::photo_set_heading_turn(&pid6, 90.0, "photos"),
+            "ok"
+        );
+        same(
+            &clip_cloud(&pid6, 2.5, 1, 64, 1.0),
+            &turned,
+            "start heading: the correction is part of it",
+        );
+        // placed by its cards: the cards are authoritative, a heading correction does not move it
+        let pid7 = clip_with(&"78".repeat(32), 10.0, true, true);
+        let before7 = clip_cloud(&pid7, 2.5, 1, 64, 1.0);
+        assert!(!clip_cloud_faint(&pid7));
+        assert_eq!(
+            crate::photos::photo_set_heading_turn(&pid7, 45.0, "photos"),
+            "ok"
+        );
+        same(
+            &clip_cloud(&pid7, 2.5, 1, 64, 1.0),
+            &before7,
+            "card-placed: the turn is ignored",
+        );
     }
 
     /// A clip like a real LiDAR recording: `n` posed frames 0.1 s apart (10 a second), 256×192, a rough wall 1–3 m away
@@ -835,6 +943,12 @@ mod tests {
         assert!(all > 0);
         assert_eq!(clip_path(&pid, f64::INFINITY).len(), 30 * 3);
         assert_eq!(
+            serde_json::from_str::<Vec<serde_json::Value>>(&clip_pose_track(&pid))
+                .unwrap()
+                .len(),
+            30
+        );
+        assert_eq!(
             crate::photos::photo_set_trim(&pid, 1.0, 2.0, "photos"),
             "ok"
         );
@@ -844,6 +958,13 @@ mod tests {
             clip_path(&pid, f64::INFINITY).len(),
             11 * 3,
             "the frames from 1.0 to 2.0 s"
+        );
+        assert_eq!(
+            serde_json::from_str::<Vec<serde_json::Value>>(&clip_pose_track(&pid))
+                .unwrap()
+                .len(),
+            11,
+            "the pose track keeps to the span too"
         );
         assert!(crate::undo("photos"));
         assert_eq!(

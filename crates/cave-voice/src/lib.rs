@@ -296,8 +296,8 @@ pub fn set_trip(doc: &Document, notes: &[Id], trip: Option<Id>) -> Result<Vec<Ac
     Ok(out)
 }
 
-/// Sets when a note was recorded: ISO 8601 with the offset of the zone it was recorded in (`cave_photo::is_time`);
-/// empty clears it. Display only: it never orders anything.
+/// Sets when a note was recorded: ISO 8601 with the offset of the zone it was recorded in (`Z` counts; a time with no
+/// offset is refused, `cave_photo::is_time`); empty clears it. Display only: it never orders anything.
 pub fn set_recorded_at(doc: &Document, note: Id, iso: &str) -> Result<Vec<Action>, VoiceError> {
     let e = note_entity(doc, note)?;
     let t = iso.trim();
@@ -311,26 +311,60 @@ pub fn set_recorded_at(doc: &Document, note: Id, iso: &str) -> Result<Vec<Action
     })
 }
 
-/// True for a BCP-47 language tag as devices give them (`en`, `en-US`, `zh-Hant-TW`): a letter first, then letters,
-/// digits and dashes, at most 35 characters.
-pub fn is_language(s: &str) -> bool {
-    s.len() <= 35
-        && s.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
-        && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+/// A BCP-47 language tag as devices give them (`en`, `en-US`, `zh-Hant-TW`), in its usual case: a primary subtag of 2
+/// or 3 letters (lower case), then subtags of 1 to 8 letters or digits separated by single dashes (a 4-letter one is a
+/// script, title case; a 2-letter or 3-digit one a region, upper case; the rest, and everything after a one-character
+/// extension or private-use subtag such as `x`, lower case). `None` for anything else, an empty subtag included.
+pub fn language_tag(s: &str) -> Option<String> {
+    let mut parts = s.split('-');
+    let primary = parts.next()?;
+    if !(2..=3).contains(&primary.len()) || !primary.bytes().all(|c| c.is_ascii_alphabetic()) {
+        return None;
+    }
+    let mut out = primary.to_ascii_lowercase();
+    let mut extension = false;
+    for p in parts {
+        if !(1..=8).contains(&p.len()) || !p.bytes().all(|c| c.is_ascii_alphanumeric()) {
+            return None;
+        }
+        out.push('-');
+        extension |= p.len() == 1;
+        let letters = p.bytes().all(|c| c.is_ascii_alphabetic());
+        if extension {
+            out.push_str(&p.to_ascii_lowercase());
+        } else if letters && p.len() == 4 {
+            out.push_str(&p[..1].to_ascii_uppercase());
+            out.push_str(&p[1..].to_ascii_lowercase());
+        } else if (letters && p.len() == 2)
+            || (p.len() == 3 && p.bytes().all(|c| c.is_ascii_digit()))
+        {
+            out.push_str(&p.to_ascii_uppercase());
+        } else {
+            out.push_str(&p.to_ascii_lowercase());
+        }
+    }
+    Some(out)
 }
 
-/// Sets the language a note's transcript is made in (`fr-FR`; empty: the device's own). The text is not touched:
-/// Transcribe again makes it anew.
+/// True for a language tag [`language_tag`] takes.
+pub fn is_language(s: &str) -> bool {
+    language_tag(s).is_some()
+}
+
+/// Sets the language a note's transcript is made in (`fr-FR`; empty: the device's own), stored in its usual case
+/// ([`language_tag`]). The text is not touched: Transcribe again makes it anew.
 pub fn set_language(doc: &Document, note: Id, lang: &str) -> Result<Vec<Action>, VoiceError> {
     let e = note_entity(doc, note)?;
     let l = lang.trim();
-    if !l.is_empty() && !is_language(l) {
-        return Err(VoiceError::BadLanguage);
-    }
+    let l = if l.is_empty() {
+        String::new()
+    } else {
+        language_tag(l).ok_or(VoiceError::BadLanguage)?
+    };
     Ok(if e.text(Field::NoteLanguage) == l {
         Vec::new()
     } else {
-        vec![set(note, Field::NoteLanguage, Value::Text(l.into()))]
+        vec![set(note, Field::NoteLanguage, Value::Text(l))]
     })
 }
 
@@ -1030,6 +1064,16 @@ mod tests {
             set_recorded_at(&doc, n, "teatime"),
             Err(VoiceError::BadTime)
         );
+        assert_eq!(
+            set_recorded_at(&doc, n, "2026-12-13T14:05:00"),
+            Err(VoiceError::BadTime),
+            "a time with no offset is refused"
+        );
+        assert_eq!(
+            set_recorded_at(&doc, n, "2026-02-30T25:00Z"),
+            Err(VoiceError::BadTime)
+        );
+        go!(doc, set_recorded_at(&doc, n, "2026-12-13T19:05Z").unwrap());
         go!(doc, set_language(&doc, n, " fr-FR ").unwrap());
         assert_eq!(Resolver::new(&doc).info(n).unwrap().language, "fr-FR");
         assert_eq!(
@@ -1037,6 +1081,12 @@ mod tests {
             Err(VoiceError::BadLanguage)
         );
         assert!(set_language(&doc, n, "fr-FR").unwrap().is_empty());
+        assert!(
+            set_language(&doc, n, "FR-fr").unwrap().is_empty(),
+            "stored in its usual case, so another case is no change"
+        );
+        go!(doc, set_language(&doc, n, "ZH-hant-tw").unwrap());
+        assert_eq!(Resolver::new(&doc).info(n).unwrap().language, "zh-Hant-TW");
         go!(doc, set_language(&doc, n, "").unwrap());
         assert_eq!(
             Resolver::new(&doc).info(n).unwrap().language,
@@ -1075,6 +1125,164 @@ mod tests {
         assert_eq!(
             Resolver::new(&a).info(n).unwrap().trip,
             Some(trip.to_string())
+        );
+    }
+
+    #[test]
+    fn language_tags_are_checked_and_put_in_their_usual_case() {
+        for (raw, tag) in [
+            ("en", "en"),
+            ("EN-us", "en-US"),
+            ("zh-hant-tw", "zh-Hant-TW"),
+            ("es-419", "es-419"),
+            ("sr-LATN-rs", "sr-Latn-RS"),
+            ("de-CH-1996", "de-CH-1996"),
+            ("ast", "ast"),
+            ("en-x-Cave", "en-x-cave"),
+        ] {
+            assert_eq!(language_tag(raw).as_deref(), Some(tag), "{raw}");
+        }
+        for bad in [
+            "",
+            "e",
+            "engl",
+            "en-",
+            "-en",
+            "en--US",
+            "en_US",
+            "fr FR",
+            "en-toolongtag",
+            "1en",
+            "e1",
+            "en-U$",
+        ] {
+            assert!(!is_language(bad), "{bad}");
+        }
+    }
+
+    /// Two devices start from `base`, `fa` edits one and `fb` the other; each takes the other's ops and they must agree.
+    /// Then the ops of both are applied to fresh copies in 24 seeded random orders: every copy must equal the merge.
+    fn merged(
+        base: &Document,
+        fa: impl FnOnce(&mut Document),
+        fb: impl FnOnce(&mut Document),
+    ) -> Document {
+        let mut a = Document::from_json(&base.to_json(), ActorId(10)).unwrap();
+        let mut b = Document::from_json(&base.to_json(), ActorId(20)).unwrap();
+        fa(&mut a);
+        fb(&mut b);
+        let (oa, ob) = (a.take_outbox(), b.take_outbox());
+        for op in &ob {
+            a.apply(op).unwrap();
+        }
+        for op in &oa {
+            b.apply(op).unwrap();
+        }
+        assert_eq!(a, b, "the two devices agree");
+        let all: Vec<_> = oa.iter().chain(&ob).cloned().collect();
+        let mut seed = 0xD1B5_4A32_D192_ED03u64;
+        for _ in 0..24 {
+            let mut ops = all.clone();
+            for i in (1..ops.len()).rev() {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                ops.swap(i, (seed % (i as u64 + 1)) as usize);
+            }
+            let mut c = Document::from_json(&base.to_json(), ActorId(30)).unwrap();
+            for op in &ops {
+                c.apply(op).unwrap();
+            }
+            assert_eq!(c, a, "any order of the same ops gives the same cave");
+        }
+        a
+    }
+
+    #[test]
+    fn a_rerecord_on_one_device_and_settings_on_another_agree() {
+        let mut base = cave();
+        let a2 = station(&base, "A2");
+        let n = Id::from_name("note-conc-rerecord");
+        go!(base, add(&base, n, &at(Some(a2), "")).unwrap());
+        let trip = Id::from_name("trip-conc-rerecord");
+        go!(
+            base,
+            vec![Action::Create {
+                id: trip,
+                kind: Kind::Trip
+            }]
+        );
+        let again = NewNote {
+            sha: "cd".repeat(32),
+            seconds: Some(12.0),
+            recorded_at: "2026-12-13T16:00:00-05:00".into(),
+            text: "second take".into(),
+            ..at(Some(a2), "")
+        };
+        let m = merged(
+            &base,
+            |a| go!(a, rerecord(a, n, &again).unwrap()),
+            |b| {
+                go!(b, set_language(b, n, "fr-fr").unwrap());
+                go!(b, set_trip(b, &[n], Some(trip)).unwrap());
+                go!(
+                    b,
+                    set_recorded_at(b, n, "2026-12-13T14:00:00-05:00").unwrap()
+                );
+            },
+        );
+        // The outcome: the new sound is kept with the language and trip set on the other device (a re-record does not
+        // touch them); the time is whichever was written later (last writer wins).
+        let info = Resolver::new(&m).info(n).unwrap();
+        assert_eq!(m.entity(n).unwrap().text(Field::NoteSha), "cd".repeat(32));
+        assert_eq!(
+            (info.language.as_str(), info.trip),
+            ("fr-FR", Some(trip.to_string()))
+        );
+        assert!(
+            ["2026-12-13T16:00:00-05:00", "2026-12-13T14:00:00-05:00"]
+                .contains(&info.recorded_at.as_str())
+        );
+    }
+
+    #[test]
+    fn settings_from_two_devices_in_any_order_give_one_cave() {
+        let mut base = cave();
+        let a2 = station(&base, "A2");
+        let (n1, n2) = (Id::from_name("note-conc-1"), Id::from_name("note-conc-2"));
+        go!(base, add(&base, n1, &at(Some(a2), "")).unwrap());
+        go!(base, add(&base, n2, &at(Some(a2), "")).unwrap());
+        let (t1, t2) = (Id::from_name("trip-conc-a"), Id::from_name("trip-conc-b"));
+        go!(
+            base,
+            vec![
+                Action::Create {
+                    id: t1,
+                    kind: Kind::Trip
+                },
+                Action::Create {
+                    id: t2,
+                    kind: Kind::Trip
+                }
+            ]
+        );
+        merged(
+            &base,
+            |a| {
+                go!(a, set_trip(a, &[n1, n2], Some(t1)).unwrap());
+                go!(a, set_language(a, n1, "de-DE").unwrap());
+                go!(a, set_recorded_at(a, n2, "2026-12-13T10:00Z").unwrap());
+                go!(a, set_title(a, n1, "sump").unwrap());
+            },
+            |b| {
+                go!(b, set_trip(b, &[n1], Some(t2)).unwrap());
+                go!(b, set_language(b, n2, "en-GB").unwrap());
+                go!(
+                    b,
+                    set_recorded_at(b, n2, "2026-12-13T11:30:00+01:00").unwrap()
+                );
+                go!(b, set_text(b, n1, "the sump is low").unwrap());
+            },
         );
     }
 }

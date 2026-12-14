@@ -409,7 +409,7 @@ struct MeasureWire {
 }
 
 /// Saves a measurement on a clip (JSON `{photo, at, a: [x, y], b: [x, y] | null, label}`, clip pixels), one undoable
-/// edit in `scope`. Gives back `{"id"}`, or `error: ...`.
+/// edit in `scope`. Gives back `{"id"}`, or `error: ...` (a time outside the clip's trim span is refused).
 #[wasm_bindgen]
 pub fn measure_add(json: &str, scope: &str) -> String {
     let w: MeasureWire = match serde_json::from_str(json) {
@@ -430,7 +430,8 @@ pub fn measure_add(json: &str, scope: &str) -> String {
     }
 }
 
-/// A clip's saved measurements, JSON `[MeasureInfo]` by time.
+/// A clip's saved measurements, JSON `[MeasureInfo]` by time, each with `in_span` (its time is inside the clip's trim
+/// span; one outside is kept but not shown).
 #[wasm_bindgen]
 pub fn measure_list(photo: &str) -> String {
     DOC.with(|d| {

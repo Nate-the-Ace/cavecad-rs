@@ -45,6 +45,19 @@ What, registry groups, Actions, Command).
 9. **Desktop Play** shows the clip in the Photos panel and opens that panel if it is closed.
 10. **Ribbon width**: Info (Length, Depth) and By keep their own groups; the ribbon folds groups at the right as
     usual, but the **Clip** group (player, trim, poster, mute) never folds.
+11. **Concurrent relative edits**: two "Turn all by" (or "Tilt all by") made at once on two devices each write the
+    resulting value, so the later one is kept (last writer wins); the two turns are not added together.
+12. **Crossed trim ends**: when two devices trim at once and one's In lands after the other's Out, the two ends are
+    swapped when read; a span left narrower than 0.1 s plays the whole clip. A person's own trim with In after Out is
+    refused ("the trim's In is after its Out").
+13. **Card-placed clips ignore a heading turn**: the station cards place the clip and are authoritative; a heading
+    correction turns the compass placement only (north-aligned iPhone frames and start-heading Android frames alike).
+14. **A typed heading never places depth**: a heading typed for an item with no reading is shown in the list and on
+    the map arrow, but a clip's depth is placed only by its cards, a north-aligned frame or the measured heading plus
+    its correction; with none of those it has no direction.
+15. **Times carry an offset**: a stored time is `YYYY-MM-DDTHH:MM[:SS[.fraction]]` then `Z` or `±HH:MM`, fields in
+    range; a time with no offset is refused. **Measurements** outside the trim span are listed with `in_span: false`
+    and a new one outside it is refused.
 
 ## Parts
 
