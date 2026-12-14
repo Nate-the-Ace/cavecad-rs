@@ -1,11 +1,12 @@
 <script lang="ts">
   // The Actions group of a picked selection's tab (spec 2026-12-13-ribbon-registry, decision 5): only what applies to
   // the pick (lib/ribbon-groups.ts `actionsFor`). Each runs the same code the old hand-drawn tabs ran.
-  import { Check, Merge, ArrowUpDown, Scissors } from '@lucide/svelte';
+  import { Check, Merge, ArrowUpDown, Scissors, Image as ImageIcon } from '@lucide/svelte';
   import PanelUndo from './PanelUndo.svelte';
   import { cave, changed, clearPick, option, requestRefit, selectIds } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
   import { showPanel } from '../lib/workspace.svelte';
+  import { showClip } from '../lib/media-play.svelte';
   import { openPatternFor, patternFor } from '../lib/pattern-focus.svelte';
   import { applyStationSwap, stationSwaps, stationSwapTitle } from '../lib/station-swap';
   import { applyJoin, planJoin } from '../lib/join-apply';
@@ -18,6 +19,7 @@
   const acts = $derived(new Set(actionsFor(facts)));
   const lineIds = $derived(subjects.filter((s) => s.type === 'drawn').map((s) => s.id));
   const station = $derived(subjects.find((s) => s.type === 'station')?.id ?? '');
+  const photoId = $derived(subjects.find((s) => s.type === 'photo')?.id ?? '');
   const swaps = $derived.by(() => {
     void cave.version;
     return acts.has('station-swap') ? stationSwaps(lineIds, cave.adjusted) : [];
@@ -86,6 +88,9 @@
       <button class="small" class:on={cave.arrowOp.id === lineIds[0] && cave.arrowOp.op === 'remove'} title="Then press the arrow to take off (a leader keeps at least one)" onclick={() => arm('remove')}>Remove arrow</button>
     {/if}
   </div>
+  {#if acts.has('view')}
+    <button class="tool" title="Show it large in the Photos panel (opens the panel)" onclick={() => showClip(photoId)}><ImageIcon size={22} strokeWidth={1.6} /><span>View</span></button>
+  {/if}
   {#if !facts.drawn.length}<button class="tool" onclick={done}><Check size={22} strokeWidth={1.6} /><span>Done</span></button>{/if}
   {#if message}<span class="msg" role="status">{message}</span>{/if}
 </div>

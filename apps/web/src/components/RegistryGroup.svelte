@@ -15,6 +15,8 @@
   import { sharedProps, type AnySubject } from '../lib/property-defs';
   import { stationNoteChoices } from '../lib/note-prop';
   import { numpad } from '../lib/numpad';
+  import MediaPlayer from './MediaPlayer.svelte';
+  import { media } from '../lib/media-play.svelte';
 
   let { part, subjects }: { part: string; subjects: AnySubject[]; kind?: string } = $props();
 
@@ -159,6 +161,10 @@
 </script>
 
 <div class="reg">
+  {#if part === 'Clip' && subjects.length === 1}
+    {@const one = subjects[0]}
+    {#if one.type === 'photo'}<MediaPlayer subject={one} handles />{/if}
+  {/if}
   {#if noteChoices.length || cells.length}
     <div class="grid" style="--cols:{Math.max(1, Math.ceil((cells.length + (noteChoices.length ? 2 : 0)) / 2))}">
       {#if noteChoices.length}
@@ -191,6 +197,7 @@
               <label class="num"><span>{p.label}</span><input class="when" type="datetime-local" value={sv.various ? '' : localInput(String(sv.value ?? ''), deviceOffset())} aria-label={p.label} onchange={(e) => write(p, e.currentTarget.value)} /></label>
             {:else if p.control === 'cliptime'}
               <label class="num"><span>{p.label}</span><input type="text" inputmode="decimal" value={sv.various || sv.value === null ? '' : clipTimeText(sv.value as number)} placeholder={sv.various ? 'VARIOUS' : 'm:ss.s'} aria-label={p.label} onchange={(e) => clipTime(p, e.currentTarget)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
+              {#if subjects.length === 1 && media.clip === subjects[0].id}<button class="small" title="Set from the playhead" aria-label={`${p.label} from the playhead`} onclick={() => write(p, media.t)}>⤓</button>{/if}
             {:else if p.control === 'toggle'}
               <label class="chk"><input type="checkbox" checked={sv.value === true} indeterminate={sv.various} onchange={(e) => write(p, e.currentTarget.checked)} />{p.label}</label>
             {:else if p.control === 'length'}

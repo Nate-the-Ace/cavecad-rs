@@ -125,6 +125,21 @@ export const WRITES: readonly string[] = [
   'photoSetBy',
   'noteSetBy',
   'noteSetByName',
+  // a photo's, clip's or voice note's settings (spec 2026-12-14-media-registry)
+  'photoSetTrip',
+  'photoSetTaken',
+  'photoTurnHeading',
+  'photoSetHeadingTurn',
+  'photoSetHeadingGiven',
+  'photoTurnTilt',
+  'photoSetTiltTurn',
+  'photoSetTiltGiven',
+  'photoSetTrim',
+  'photoSetPoster',
+  'photoSetMute',
+  'noteSetTrip',
+  'noteSetRecorded',
+  'setNoteLanguage',
 ];
 
 /** Engine calls that only look. (`syncLoad` and `syncApply` are here on purpose: they are how a cave's edits

@@ -12,7 +12,7 @@ const ok = (c: boolean, m: string) => {
     console.error('FAIL:', m);
   }
 };
-const none: PickFacts = { stations: 0, legs: 0, splays: 0, drawn: [], others: 0 };
+const none: PickFacts = { stations: 0, legs: 0, splays: 0, drawn: [], photos: 0, clips: 0, voices: 0, others: 0 };
 const line = (o: Partial<DrawnFacts> = {}): DrawnFacts => ({ kind: 'wall', label: 'Wall', symbol: false, fill: false, customFill: false, leader: false, map: true, pattern: true, ...o });
 const leader = line({ kind: 'callout', label: 'Leader', symbol: true, leader: true, pattern: false });
 const area = line({ kind: 'fill-sand', label: 'Sand', fill: true });
@@ -46,6 +46,12 @@ ok(ids({ ...none, drawn: [leader] }) === 'station-swap,reset-style,add-arrow,rem
 ok(ids({ ...none, drawn: [line({ customFill: true, fill: true, pattern: true })] }) === 'refit,station-swap,edit-pattern,done', 'My fill: no Reset style');
 ok(ids({ ...none, stations: 1, drawn: [line()] }) === 'undo-stations,station-swap,reset-style,done', 'a station and a wall');
 
+// photos, clips and voice notes (spec 2026-12-14-media-registry)
+ok(tabTitle({ ...none, photos: 1 }) === 'Photo' && tabTitle({ ...none, clips: 1 }) === 'Clip' && tabTitle({ ...none, voices: 1 }) === 'Voice note', 'one photo, clip or voice note names itself');
+ok(whatName({ ...none, clips: 1 }) === 'Clip' && whatName({ ...none, voices: 1 }) === 'Voice note', 'What: one clip or note');
+ok(tabTitle({ ...none, clips: 2 }) === 'Selection (2)' && tabTitle({ ...none, photos: 1, voices: 1 }) === 'Selection (2)', 'several media: Selection');
+ok(ids({ ...none, photos: 1 }) === 'view,done' && ids({ ...none, clips: 1 }) === 'view,done', 'one photo or clip: View, Done');
+ok(ids({ ...none, clips: 2 }) === 'done' && ids({ ...none, voices: 1 }) === 'done', 'several, or a voice note: Done');
 // a switch drawn as a button
 ok(pressState({ value: true, various: false }) === 'on', 'on');
 ok(pressState({ value: false, various: false }) === 'off', 'off');

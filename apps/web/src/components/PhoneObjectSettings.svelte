@@ -68,7 +68,7 @@
   // several things selected: "Multiple", and below it only what they can all be changed together by
   // a picked station, leg or splay is drawn from the property registry (CommonProps), as on the desktop ribbon;
   // other picked things (a scan, photo, voice note, halo ...) keep a tab of their own (lib/inspectors.ts)
-  const REGISTRY_NAMES: Record<string, string> = { station: 'Station', leg: 'Survey leg', splay: 'Splay' };
+  const REGISTRY_NAMES: Record<string, string> = { station: 'Station', leg: 'Survey leg', splay: 'Splay', photo: 'Photo', voice: 'Voice note' };
   const registryPick = $derived(mode === 'pick' && pickKind in REGISTRY_NAMES);
   const title = $derived(
     mode === 'pick' && pickKind ? (REGISTRY_NAMES[pickKind] ?? inspectorFor(pickKind)?.title ?? '') : mode === 'multi' || infos.length > 1 ? 'Multiple' : category(kind),

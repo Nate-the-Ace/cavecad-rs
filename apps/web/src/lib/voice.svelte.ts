@@ -379,6 +379,19 @@ async function heardIn(id: string): Promise<void> {
 }
 
 let player: HTMLAudioElement | null = null;
+/** Where to start the note being loaded (a scrub on a note that was not playing), or null. */
+let pendingSeek: number | null = null;
+
+/** Moves note `id`'s playhead to `t` seconds, starting it when it is not the one playing. */
+export function seekNote(id: string, t: number): void {
+  if (voice.playing !== id) {
+    pendingSeek = t;
+    playNote(id);
+    return;
+  }
+  if (player) player.currentTime = t;
+  voice.position = t;
+}
 
 /** Plays note `id` (or stops it when it is the one playing). One note plays at a time. */
 export function playNote(id: string): void {
@@ -391,6 +404,10 @@ export function playNote(id: string): void {
   player ??= new Audio();
   player.pause();
   player.ontimeupdate = () => (voice.position = player?.currentTime ?? 0);
+  player.onloadedmetadata = () => {
+    if (pendingSeek !== null && player) player.currentTime = pendingSeek;
+    pendingSeek = null;
+  };
   player.onended = () => ((voice.playing = ''), (voice.position = 0));
   player.onerror = () => {
     voice.playing = '';

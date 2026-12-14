@@ -24,6 +24,8 @@
     custom?: Component<any>;
     /** What the custom component is given. */
     props?: Record<string, unknown>;
+    /** Never folded when the ribbon is too narrow (a picked clip's or voice note's player). */
+    keep?: boolean;
   }
 </script>
 
@@ -49,6 +51,7 @@
   import RegistryGroup from './RegistryGroup.svelte';
   import PickWhat from './PickWhat.svelte';
   import PickActions from './PickActions.svelte';
+  import MediaPlayer from './MediaPlayer.svelte';
   import { factsOf } from '../lib/pick-facts';
   import { tabTitle, whatName } from '../lib/ribbon-groups';
   import { byGroup } from '../lib/properties';
@@ -183,13 +186,13 @@
   $effect(() => {
     if (copyOp.on && !selections.length) endCopy();
   });
-  // Picked things (stations, legs, splays, drawn lines, and several photos, voice notes or scans with them, in any mix)
-  // share one tab drawn from the property registry: What, one group per registry group they share, Actions, and Command
-  // when lines are among them (spec 2026-12-13-ribbon-registry). One photo, voice note, measurement, scan (or only
-  // scans), halo, viewframe or section grid keeps its own inspector tab.
+  // Picked things (stations, legs, splays, drawn lines, photos, clips and voice notes, in any mix) share one tab drawn
+  // from the property registry: What, a voice note's Playback, one group per registry group they share (a clip's Clip
+  // group holds its player), Actions, and Command when lines are among them (specs 2026-12-13-ribbon-registry and
+  // 2026-12-14-media-registry). One measurement, scan (or only scans), halo, viewframe or section grid keeps its own tab.
   const lineIds = $derived(cave.selected && !cave.tool ? selectedIds() : []);
   const pickCount = $derived(cave.picks.length + lineIds.length);
-  const BY_REGISTRY = new Set(['station', 'leg', 'splay']);
+  const BY_REGISTRY = new Set(['station', 'leg', 'splay', 'photo', 'voice']);
   const ownInspector = $derived(!lineIds.length && cave.picks.length > 0 && ((cave.picks.length === 1 && !BY_REGISTRY.has(cave.picks[0].kind)) || cave.picks.every((p) => p.kind === 'scan')));
   const bySubjects = $derived(!cave.tool && pickCount > 0 && !ownInspector);
   const pickSubjects = $derived.by(() => {
@@ -200,6 +203,8 @@
   });
   const kindName = (k: string): string => toolLabels[k] ?? symbolDef(k)?.name ?? fillLabel(k) ?? k;
   const facts = $derived(factsOf(pickSubjects, kindName));
+  /** One picked voice note: its Playback group. */
+  const oneVoice = $derived(pickSubjects.length === 1 && pickSubjects[0].type === 'voice' ? pickSubjects[0] : null);
   // Walls from clips keeps its tab while it is open, behind a running tool (drawing walls along its guides) and a selection
   const mode = $derived(cave.tool ? 'command' : bySubjects || cave.pick.kind ? 'pick' : clipWalls.station ? 'walls' : '');
   // a tool takes over from what is picked
@@ -251,7 +256,8 @@
     bySubjects
       ? [
           { name: whatName(facts), key: 'pick:what', items: [], custom: PickWhat, props: { subjects: pickSubjects, kindName } },
-          ...byGroup(sharedProps(pickSubjects)).map((g) => ({ name: g.group, items: [], custom: RegistryGroup, props: { part: g.group, subjects: pickSubjects } })),
+          ...(oneVoice ? [{ name: 'Playback', key: 'pick:play', items: [], custom: MediaPlayer, props: { subject: oneVoice }, keep: true }] : []),
+          ...byGroup(sharedProps(pickSubjects)).map((g) => ({ name: g.group, key: `pick:reg:${g.group}`, items: [], custom: RegistryGroup, props: { part: g.group, subjects: pickSubjects }, keep: g.group === 'Clip' })),
           { name: 'Actions', key: 'pick:actions', items: [], custom: PickActions, props: { subjects: pickSubjects, facts } },
           ...(facts.drawn.length ? [commandGroup] : []),
         ]
@@ -295,7 +301,7 @@
   const collapsed = $derived.by(() => {
     const out = new Set<number>();
     const w = (i: number) => widths[groupKey(shownGroups[i])] ?? 0;
-    const foldable = (i: number) => !out.has(i) && w(i) > FOLDED;
+    const foldable = (i: number) => !out.has(i) && !shownGroups[i].keep && w(i) > FOLDED;
     if (cave.compactRibbon) {
       shownGroups.forEach((_, i) => foldable(i) && out.add(i));
       return out;

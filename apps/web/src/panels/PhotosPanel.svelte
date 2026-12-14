@@ -5,7 +5,7 @@
   // With nothing picked, and always on the phone (Notebook > Photos): every photo grouped by station ("A4 · 3 photos"),
   // a missing picture as a striped tile naming its file. A photo opens in the full view (swipe between a station's
   // photos; Edit, Move to station, Remove). A picked photo's Station and caption are also on the ribbon (registry).
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import { ImagePlus, Trash2 } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
   import PhotoView from '../components/PhotoView.svelte';
@@ -18,6 +18,8 @@
   import { addPhotos, photos } from '../lib/photos.svelte';
   import { clipPlaceNote, depthBadge, measureListLine } from '../lib/depth-view';
   import { clipElsewhere, clipLength, groupPhotos, isClip, photoFileName, photoMeta, pictureNote } from '../lib/photo-files';
+  import { attachClip, media } from '../lib/media-play.svelte';
+  import { clipLook } from '../lib/clip-play';
 
   let { compact = false, lead }: { compact?: boolean; lead?: Snippet } = $props();
 
@@ -51,6 +53,27 @@
   $effect(() => {
     void current?.id;
     return () => (photos.playing = null); // the sweep ends when another photo (or none) is shown
+  });
+  // the ribbon's Play or View asked for a photo or clip: show its station large with it first (a photo with no station
+  // opens in the full view)
+  $effect(() => {
+    const id = media.show;
+    const p = id ? photos.list.find((x) => x.id === id) : undefined;
+    if (!p) return;
+    untrack(() => {
+      if (p.station && !compact && !phone.on) {
+        at = p.station;
+        sel = p.id;
+      } else view = { ids: [p.id], start: p.id };
+      media.show = '';
+    });
+  });
+  // the large clip keeps to its span, poster and mute, and is the playhead the ribbon's player shows
+  $effect(() => {
+    const v = bigVideo;
+    const c = current;
+    if (!v || !c || !clipOf(c)) return;
+    return attachClip(c.id, v, () => clipLook(photos.list.find((x) => x.id === c.id)));
   });
   let input: HTMLInputElement;
   let message = $state('');

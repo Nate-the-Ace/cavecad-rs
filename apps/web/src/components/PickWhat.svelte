@@ -6,19 +6,26 @@
   import { formatLength } from '../lib/units';
   import { copyOp } from '../lib/view-clip.svelte';
   import type { AnySubject, DrawnInfo } from '../lib/property-defs';
-  import type { ShotDetail, StationDetail } from '../lib/engine';
+  import type { PhotoInfo, ShotDetail, StationDetail, VoiceNoteInfo } from '../lib/engine';
+  import { photoMeta } from '../lib/photo-files';
+  import { noteMeta, noteTitle } from '../lib/voice-files';
 
   let { subjects, kindName }: { subjects: AnySubject[]; kindName: (kind: string) => string; part?: string } = $props();
 
   const KIND: Record<string, string> = { lead: 'Lead', openEnd: 'Open end', junction: 'Junction', control: 'Control', loop: 'Loop', noted: 'Noted', flagged: 'Flagged' };
   const one = $derived(subjects.length === 1 ? subjects[0] : null);
   const counts = $derived.by(() => {
-    const n = { station: 0, shot: 0, drawn: 0, other: 0 };
-    for (const s of subjects) n[s.type === 'station' || s.type === 'shot' || s.type === 'drawn' ? s.type : 'other'] += 1;
+    const n = { station: 0, shot: 0, drawn: 0, photo: 0, clip: 0, voice: 0, other: 0 };
+    for (const s of subjects) {
+      if (s.type === 'photo') n[(s.data as PhotoInfo).seconds !== null ? 'clip' : 'photo'] += 1;
+      else n[s.type === 'station' || s.type === 'shot' || s.type === 'drawn' || s.type === 'voice' ? s.type : 'other'] += 1;
+    }
     return n;
   });
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-  const what = $derived([counts.station && plural(counts.station, 'station'), counts.shot && plural(counts.shot, 'shot'), counts.drawn && `${counts.drawn} drawn`, counts.other && `${counts.other} other`].filter(Boolean).join(' · '));
+  const what = $derived(
+    [counts.station && plural(counts.station, 'station'), counts.shot && plural(counts.shot, 'shot'), counts.drawn && `${counts.drawn} drawn`, counts.photo && plural(counts.photo, 'photo'), counts.clip && plural(counts.clip, 'clip'), counts.voice && plural(counts.voice, 'voice note'), counts.other && `${counts.other} other`].filter(Boolean).join(' · '),
+  );
 </script>
 
 <div class="col info">
@@ -33,6 +40,14 @@
   {:else if one?.type === 'drawn'}
     <div class="row"><strong class="label">{kindName((one.data as DrawnInfo).kind)}</strong></div>
     <div class="row muted">Drag a point to reshape it</div>
+  {:else if one?.type === 'photo'}
+    {@const d = one.data as PhotoInfo}
+    <div class="row"><strong class="label">{d.seconds !== null ? 'Clip' : 'Photo'} at {d.station_label || 'no station yet'}</strong></div>
+    <div class="row muted">{photoMeta(d)}</div>
+  {:else if one?.type === 'voice'}
+    {@const d = one.data as VoiceNoteInfo}
+    <div class="row"><strong class="label">{noteTitle(d)}</strong>{#if d.station_label}<span class="muted">at {d.station_label}</span>{/if}</div>
+    <div class="row muted">{noteMeta(d)}</div>
   {:else}
     <div class="row">{what}</div>
     <div class="row muted">Click adds · Shift-click removes · Esc clears</div>

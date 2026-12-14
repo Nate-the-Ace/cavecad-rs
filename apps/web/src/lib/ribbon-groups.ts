@@ -23,19 +23,24 @@ export interface DrawnFacts {
   pattern: boolean;
 }
 
-/** What is picked: counts of survey things and the drawn objects, and anything else (photos, voice notes ...). */
+/** What is picked: counts of survey things, the drawn objects, stills, clips and voice notes, and anything else (scans, measurements ...). */
 export interface PickFacts {
   stations: number;
   legs: number;
   splays: number;
   drawn: DrawnFacts[];
+  photos: number;
+  clips: number;
+  voices: number;
   others: number;
 }
 
 /** An action the Actions group can show. */
-export type ActionId = 'section' | 'undo-stations' | 'refit' | 'station-swap' | 'join' | 'edit-pattern' | 'reset-style' | 'add-arrow' | 'remove-arrow' | 'done';
+export type ActionId = 'section' | 'undo-stations' | 'refit' | 'station-swap' | 'join' | 'edit-pattern' | 'reset-style' | 'add-arrow' | 'remove-arrow' | 'view' | 'done';
 
-const total = (f: PickFacts): number => f.stations + f.legs + f.splays + f.drawn.length + f.others;
+const total = (f: PickFacts): number => f.stations + f.legs + f.splays + f.drawn.length + f.photos + f.clips + f.voices + f.others;
+/** The name of one picked photo, clip or voice note, or ''. */
+const mediaName = (f: PickFacts): string => (f.photos ? 'Photo' : f.clips ? 'Clip' : f.voices ? 'Voice note' : '');
 
 /** The contextual tab's name: the kind for one thing (`Station`, `Edit Wall`), `Edit Wall (2)` for several alike lines, else `Selection (n)`. */
 export function tabTitle(f: PickFacts): string {
@@ -45,6 +50,7 @@ export function tabTitle(f: PickFacts): string {
     if (f.legs) return 'Survey leg';
     if (f.splays) return 'Splay';
     if (f.drawn.length) return `Edit ${f.drawn[0].label}`;
+    if (mediaName(f)) return mediaName(f);
   }
   if (n > 1 && f.drawn.length === n && f.drawn.every((d) => d.kind === f.drawn[0].kind)) return `Edit ${f.drawn[0].label} (${n})`;
   return `Selection (${n})`;
@@ -56,7 +62,7 @@ export function whatName(f: PickFacts): string {
   if (f.stations) return 'Station';
   if (f.legs) return 'Survey leg';
   if (f.splays) return 'Splay';
-  return f.drawn[0]?.label ?? 'Selection';
+  return f.drawn[0]?.label ?? (mediaName(f) || 'Selection');
 }
 
 /** The actions that apply to the pick, in the order the Actions group shows them. */
@@ -72,6 +78,7 @@ export function actionsFor(f: PickFacts): ActionId[] {
   if (one && d.length === 1 && !d[0].symbol && d[0].pattern) out.push('edit-pattern');
   if (d.some((x) => !x.customFill)) out.push('reset-style');
   if (one && d.length === 1 && d[0].leader) out.push('add-arrow', 'remove-arrow');
+  if (one && f.photos + f.clips === 1) out.push('view');
   out.push('done');
   return out;
 }
