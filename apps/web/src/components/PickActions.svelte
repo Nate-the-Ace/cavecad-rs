@@ -11,7 +11,7 @@
   import { applyJoin, planJoin } from '../lib/join-apply';
   import { joinTitle } from '../lib/join';
   import { actionsFor, type PickFacts } from '../lib/ribbon-groups';
-  import type { AnySubject } from '../lib/property-defs';
+  import type { AnySubject, DrawnInfo } from '../lib/property-defs';
 
   let { subjects, facts }: { subjects: AnySubject[]; facts: PickFacts; part?: string } = $props();
 
@@ -35,12 +35,15 @@
   };
   function resetStyle() {
     let r = 'ok';
-    for (const id of lineIds) {
+    for (const s of subjects) {
+      if (s.type !== 'drawn' || !(s.data as DrawnInfo).style) continue;
+      const id = s.id;
       const out = engine.setLineStyle(id, '');
       if (out !== 'ok') r = out;
     }
     run(r);
   }
+  const styled = $derived(subjects.some((s) => s.type === 'drawn' && (s.data as DrawnInfo).style));
   /** Asks for the next press in a view to add or remove an arrow of this leader (pressing the same button again cancels). */
   const arm = (op: 'add' | 'remove') => {
     const id = lineIds[0];
@@ -77,7 +80,7 @@
     {#if acts.has('edit-pattern') && target}
       <button class="small" onclick={() => openPatternFor(lineIds[0])} title="Open the Patterns panel on it, to change it in detail">{area ? (target.own ? 'Edit fill…' : 'Make a fill pattern…') : target.own ? 'Edit pattern…' : 'Make a pattern…'}</button>
     {/if}
-    {#if acts.has('reset-style')}<button class="small" onclick={resetStyle} title="Back to what each one's type gives it">Reset style</button>{/if}
+    {#if acts.has('reset-style')}<button class="small" disabled={!styled} onclick={resetStyle} title="Back to what each one's type gives it">Reset style</button>{/if}
     {#if acts.has('add-arrow')}
       <button class="small" class:on={cave.arrowOp.id === lineIds[0] && cave.arrowOp.op === 'add'} title="Then press where the new arrow should touch (in any view)" onclick={() => arm('add')}>Add arrow</button>
       <button class="small" class:on={cave.arrowOp.id === lineIds[0] && cave.arrowOp.op === 'remove'} title="Then press the arrow to take off (a leader keeps at least one)" onclick={() => arm('remove')}>Remove arrow</button>
@@ -89,7 +92,7 @@
 
 <style>
   .acts { display: flex; align-items: center; gap: 4px; height: 100%; font-size: 12px; }
-  .col { display: flex; flex-direction: column; gap: 2px; }
+  .col { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); gap: 2px 4px; align-content: center; }
   .col:empty { display: none; }
   .undo { display: flex; flex-direction: column; gap: 2px; }
   .undo :global(button) { padding: 2px 6px; }
@@ -99,6 +102,7 @@
   .tool:hover:not(:disabled) { background: var(--panel-2); }
   .tool:disabled { opacity: 0.45; cursor: default; }
   .small { font: inherit; font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; white-space: nowrap; }
+  .small:disabled { opacity: 0.45; cursor: default; }
   .small.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
   .msg { color: var(--muted); font-size: 11px; max-width: 160px; white-space: normal; }
 </style>

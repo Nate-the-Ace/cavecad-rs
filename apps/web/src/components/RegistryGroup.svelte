@@ -3,7 +3,7 @@
   // 2026-12-13-ribbon-registry). Each setting shows the value they hold alike or VARIOUS, and a change is written to all
   // of them as one undo step. Laid out in two short rows to fit the fixed ribbon; switches with a `look` are buttons.
   // When ONE station with notes on several shots is picked, its Note is a which-shot list and that note.
-  import { untrack, type Component } from 'svelte';
+  import { onDestroy, untrack, type Component } from 'svelte';
   import { FlipHorizontal2, Landmark } from '@lucide/svelte';
   import LengthField from './LengthField.svelte';
   import { changed } from '../lib/cave.svelte';
@@ -12,6 +12,7 @@
   import { pressState, sharedValue, writeAll, type Prop, type Value } from '../lib/properties';
   import { sharedProps, type AnySubject } from '../lib/property-defs';
   import { stationNoteChoices } from '../lib/note-prop';
+  import { numpad } from '../lib/numpad';
 
   let { part, subjects }: { part: string; subjects: AnySubject[]; kind?: string } = $props();
 
@@ -46,13 +47,20 @@
   let noteAt = $state(0);
   /** The picked things by identity (the array itself is rebuilt after every edit). */
   const pickKey = $derived(subjects.map((s) => `${s.type}:${s.id}`).join('|'));
+  let prevIds: string[] = [];
   $effect(() => {
     void pickKey;
     untrack(() => {
+      // a slider preview of the previous pick must not stay drawn
+      if (Object.keys(drag).length) clearLive(prevIds);
+      prevIds = subjects.map((s) => s.id);
       noteAt = 0;
       drag = {};
       message = '';
     });
+  });
+  onDestroy(() => {
+    if (Object.keys(drag).length) clearLive(subjects.map((s) => s.id));
   });
   const noteNow = $derived(noteChoices[noteAt] ?? noteChoices[0]);
   /** The slider is let go: stop showing the dragged value (a release where it started fires no change). */
@@ -98,11 +106,13 @@
     const sv = sharedValue(subjects, p);
     return sv.various || sv.value === null ? '' : String(Math.round((sv.value as number) * 100) / 100);
   };
-  function angle(p: Prop, text: string) {
-    const t = text.trim().replace('°', '');
+  function angle(p: Prop, input: HTMLInputElement) {
+    const t = input.value.trim().replace('°', '');
     if (t === '') return write(p, null);
     const n = Number(t);
-    if (Number.isFinite(n)) write(p, n);
+    if (Number.isFinite(n)) return write(p, n);
+    message = 'Not a number of degrees';
+    input.value = angleText(p);
   }
   function stationNote(text: string) {
     const c = noteNow;
@@ -145,7 +155,7 @@
                 <label class="chk" title="Open: looked, no wall"><input type="checkbox" checked={ov.value === true} indeterminate={ov.various} onchange={(e) => write(op, e.currentTarget.checked)} />open</label>
               {/if}
             {:else if p.control === 'angle'}
-              <label class="num"><span>{p.label}</span><input type="text" inputmode="decimal" value={angleText(p)} placeholder={sv.various ? 'VARIOUS' : ''} aria-label={p.label} onchange={(e) => angle(p, e.currentTarget.value)} />°</label>
+              <label class="num"><span>{p.label}</span><input type="text" inputmode="decimal" value={angleText(p)} placeholder={sv.various ? 'VARIOUS' : ''} aria-label={p.label} use:numpad={{ signed: true }} onchange={(e) => angle(p, e.currentTarget)} />°</label>
             {:else if p.control === 'text' || p.control === 'note'}
               <label class="num"><span>{p.label}</span><input class="txt" type="text" maxlength="200" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label} onchange={(e) => write(p, e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
             {:else if p.control === 'select' && p.look === 'segmented'}

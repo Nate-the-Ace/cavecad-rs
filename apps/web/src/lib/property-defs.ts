@@ -12,7 +12,7 @@ import { isStampKind } from './symbols';
 import { noteProp, type NoteData } from './note-prop';
 import { commonProps, type Prop, type Subject, type Value } from './properties';
 import { ALIGN_LABELS, ARROW_LABELS, FONT_LABELS, FRAME_LABELS, LINETYPE_LABELS, PATTERN_PREFIX, SHAPE_LABELS, parseStyle, styleText, withFlag, type LineStyle } from './line-style-text';
-import { placedPoints, setShape, shapeOf } from './symbol-shape';
+import { placedPoints, setShape, setText, shapeOf } from './symbol-shape';
 import { isFillKind } from './fills';
 import { isShapedKind } from './shaped';
 import { isSymbolKind } from './symbols';
@@ -237,7 +237,7 @@ export const DRAWN_PROPERTIES: Prop[] = [
     label: 'Fill',
     group: 'Line',
     control: 'select',
-    options: () => patternChoices('fills'),
+    options: () => [['', 'Pick a fill…'], ...patternChoices('fills')],
     applies: (s) => isDrawn(s) && kindOf(s) === 'fill-custom',
     read: (s) => styleOf(s).lt,
     write: (s, v) => setStyle(s, { lt: String(v ?? '') }),
@@ -330,7 +330,8 @@ export const PROPERTIES: Prop[] = [
   voiceTextProp(engine, (s) => ({ station: voiceOf(s).station, text: voiceOf(s).text }), () => voice.speech),
   // Note: every kind of object has one (see `note-prop.ts`), so any selection shares at least this
   noteProp(
-    engine,
+    // drawn words go through setText, so a symbol whose label is cleared drops its label point (one undo step)
+    new Proxy(engine, { get: (t, k, r) => (k === 'setLineText' ? setText : Reflect.get(t, k, r)) }),
     (s): NoteData => ({
       station: s.type === 'station' ? station(s) : undefined,
       shot: s.type === 'shot' ? shot(s) : undefined,
