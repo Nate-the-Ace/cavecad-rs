@@ -6,7 +6,7 @@
 // engine-free part, so it can be tested.
 
 /** What sort of thing an object is: where its settings live. */
-export type SubjectType = 'station' | 'shot' | 'drawn' | 'scan' | 'photo' | 'voice' | 'measure' | 'caver' | 'trip' | 'member' | 'scanpage';
+export type SubjectType = 'station' | 'shot' | 'drawn' | 'scan' | 'photo' | 'voice' | 'measure' | 'caver' | 'trip' | 'member' | 'scanpage' | 'viewframe' | 'sectiongrid' | 'sheet' | 'halo';
 /** A setting's value: a number (a length in metres, an angle in degrees), a switch, words, or nothing set. */
 export type Value = number | boolean | string | null;
 /** How a property is edited. `press` is a switch shown as a button that changes it each press (Flip side). `info` is
@@ -23,8 +23,9 @@ export interface Subject<D = unknown> {
 
 /** The groups settings are listed under, in order (spec 2026-12-14-survey-drawn-registry decision 5: Name first, Lead
  * and Trip after Mark, the read-only Info last; spec 2026-12-14-trips-scans-registry decision 9: Team, Start, Page and
- * Fit after Trip). */
-export const GROUPS = ['Clip', 'Name', 'Note', 'Symbol', 'Line', 'Text format', 'Leader', 'Dimensions', 'Measured', 'Flags', 'Mark', 'Lead', 'Trip', 'Team', 'Start', 'Page', 'Fit', 'Scan', 'Photo', 'Voice note', 'Aim', 'By', 'Caver', 'Info'] as const;
+ * Fit after Trip; spec 2026-12-14-sheets-frames-registry decision 7: Frame, Sections, Paper, Shows, Title block and Halo
+ * after Leader). */
+export const GROUPS = ['Clip', 'Name', 'Note', 'Symbol', 'Line', 'Text format', 'Leader', 'Frame', 'Sections', 'Paper', 'Shows', 'Title block', 'Halo', 'Dimensions', 'Measured', 'Flags', 'Mark', 'Lead', 'Trip', 'Team', 'Start', 'Page', 'Fit', 'Scan', 'Photo', 'Voice note', 'Aim', 'By', 'Caver', 'Info'] as const;
 export type Group = (typeof GROUPS)[number];
 
 /** One person on a trip, as a team setting lists them. `written`: a name only written on the trip so far. */
@@ -70,6 +71,13 @@ export interface Prop<S extends Subject = Subject> {
   hint?(subjects: S[]): { text: string; fix?: { label: string; run(): string } } | null;
   /** A setting only one thing at a time may take (a station's Name): left out when several things are picked. */
   one?: true;
+  /** Why this setting cannot be changed on that object now (a locked frame's Scale), or null. Greyed, with the reason
+   * as its tooltip, when EVERY picked thing gives one (spec 2026-12-14-sheets-frames-registry decision 12). */
+  disabled?(s: S): string | null;
+  /** Kept under its group's All fields… on the desktop ribbon (a title block's less used fields); the phone lists it. */
+  more?: true;
+  /** What an empty text field follows, shown in its place (a linked title field: the notebook's words), or ''. */
+  placeholder?(subjects: S[]): string;
   /** Several picked: one call that writes `v` to all of them (one engine call for every picked page). `writeAll` uses it when present. */
   writeMany?(subjects: S[], v: Value): string;
   /** Several picked: the words a read-only row shows for all of them together (`132 in all`) instead of the shared value or VARIOUS. */
@@ -108,6 +116,13 @@ export function sharedValue<S extends Subject>(subjects: S[], p: Prop<S>): { val
   const vals = subjects.map((s) => p.read(s));
   const various = vals.some((v) => v === MIXED) || (vals.length > 0 && !vals.every((v) => same(v, vals[0])));
   return { value: various || vals.length === 0 ? null : vals[0], various };
+}
+
+/** Why a setting is greyed for these subjects: the first reason when every one of them gives one, else null. */
+export function disabledWhy<S extends Subject>(subjects: S[], p: Prop<S>): string | null {
+  if (!p.disabled || !subjects.length) return null;
+  const why = subjects.map((s) => p.disabled!(s));
+  return why.every((w) => !!w) ? why[0] : null;
 }
 
 /** Writes `v` to every subject that does not already hold it (in one call when the property has `writeMany`). Returns `ok`, or the last error. */

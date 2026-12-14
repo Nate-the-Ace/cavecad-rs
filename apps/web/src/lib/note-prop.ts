@@ -1,4 +1,4 @@
-// The Note: the one property EVERY selectable object has, so any selection, whatever it mixes, shares at least a Note.
+// The Note: the property every thing in the cave has (not a viewframe, section grid, sheet or the rock halo: paper and view settings), so any mix of them shares at least a Note.
 // Where each kind keeps it (the engine's stored fields; an old cave that has none reads as empty):
 //  - a station: the note written on the shot (or trip start) that reaches it; a station nothing is written on keeps the
 //    team's own note instead
@@ -46,6 +46,10 @@ export type WordsKind = (kind: string) => boolean;
 /** The page a scan's note is kept on: its path without the `|#n` piece mark. */
 export const scanPage = (path: string): string => path.split('|#')[0];
 
+/** Kinds with no Note: trips and members (spec 2026-12-14-trips-scans-registry decision 7), and settings of paper and
+ * view, not things in the cave (spec 2026-12-14-sheets-frames-registry). */
+const NO_NOTE = new Set<string>(['trip', 'member', 'viewframe', 'sectiongrid', 'sheet', 'halo']);
+
 /** The Note property, reading and writing through `io`; `data` picks the part of a subject's data it needs. */
 export function noteProp<S extends Subject>(io: NoteIO, data: (s: S) => NoteData, isWords: WordsKind): Prop<S> {
   const text = (v: unknown): string => String(v ?? '');
@@ -54,7 +58,7 @@ export function noteProp<S extends Subject>(io: NoteIO, data: (s: S) => NoteData
     label: 'Note',
     group: 'Note',
     control: 'note',
-    applies: (s) => s.type !== 'trip' && s.type !== 'member',
+    applies: (s) => !NO_NOTE.has(s.type),
     read: (s) => {
       const d = data(s);
       if (s.type === 'station') return d.station!.notes[0]?.text ?? d.station!.team_note;

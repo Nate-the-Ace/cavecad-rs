@@ -365,5 +365,22 @@ writeAll([pageN('a/p3.png')], real, 'seen');
 ok(calls.join() === 'scanNote a/p3.png=seen', 'a scan page writes its own note');
 ok(!real.applies({ type: 'trip', id: 't', data: {} }) && !real.applies({ type: 'member', id: 'm', data: {} }), 'a trip and a member have no Note');
 
+// spec 2026-12-14-sheets-frames-registry: greyed settings, the sheet groups, no Note on sheets and the halo
+import { disabledWhy } from '../src/lib/properties.ts';
+const p4locked: Prop<S> = { ...note, id: 'locked', disabled: (s) => (s.data.note === 'x' ? 'Locked' : null) };
+ok(disabledWhy([st, sh], p4locked) === 'Locked', 'every picked thing gives a reason: greyed, with that reason');
+ok(disabledWhy([st, sh2], p4locked) === null, 'one of them can change: not greyed');
+ok(disabledWhy([], p4locked) === null && disabledWhy([st], note) === null, 'nothing picked, or no rule: not greyed');
+const p4at = (g: string) => (GROUPS as readonly string[]).indexOf(g);
+ok(
+  ['Frame', 'Sections', 'Paper', 'Shows', 'Title block', 'Halo'].every((g, i) => p4at(g) === p4at('Leader') + 1 + i) && p4at('Dimensions') === p4at('Halo') + 1,
+  'the sheet groups come after Leader, before Dimensions',
+);
+const p4note = noteProp(io, (s) => s.data as NoteData, () => false);
+ok(
+  ['viewframe', 'sectiongrid', 'sheet', 'halo'].every((type) => !p4note.applies({ type, id: 'x', data: {} } as Subject)) && p4note.applies({ type: 'station', id: 'a', data: {} }),
+  'viewframes, grids, sheets and the halo have no Note',
+);
+
 if (bad) process.exit(1);
 console.log('properties ok');
