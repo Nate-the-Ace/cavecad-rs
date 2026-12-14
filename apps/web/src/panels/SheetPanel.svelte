@@ -15,6 +15,7 @@
   import { currentSheet, shownSheet } from '../lib/sheet-export';
   import { grid, isSectionGroup, openGrid, doneGrid, gridParams, toggleStation } from '../lib/section-grid.svelte';
   import { showPanel } from '../lib/workspace.svelte';
+  import { RATIO_RANGE } from '../lib/sheet-scale';
 
   let canvas: HTMLCanvasElement;
   let box: HTMLDivElement;
@@ -45,6 +46,7 @@
   }
   /** A row of the list: shows that sheet and picks it; Shift adds it (or its grid) to what is picked instead. */
   function choose(e: MouseEvent, id: string) {
+    held = '';
     const g = stored.find((d) => d.id === id)?.auto?.group;
     const ofGrid = !!g && isSectionGroup(g);
     if (e.shiftKey && id) return togglePick(ofGrid ? 'sectiongrid' : 'sheet', ofGrid ? g! : id);
@@ -54,6 +56,7 @@
   }
   /** A grid's row: shows its first sheet and picks the grid (Shift adds the grid). */
   function chooseGrid(e: MouseEvent, group: string) {
+    held = '';
     if (e.shiftKey) return togglePick('sectiongrid', group);
     listOpen = false;
     const first = stored.find((d) => d.auto?.group === group);
@@ -275,9 +278,11 @@
     const p = paperAt(e);
     const mid: [number, number] = [(f.rect[0] + f.rect[2]) / 2, (f.rect[1] + f.rect[3]) / 2];
     const before = paperToMap(f, [p[0] - mid[0], p[1] - mid[1]]);
-    f.feet_per_inch = Math.max(0.5, f.feet_per_inch * (e.deltaY > 0 ? 1.15 : 1 / 1.15));
+    // kept to the registry's range, 1:10 to 1:100 000
+    f.feet_per_inch = Math.min(RATIO_RANGE[1] / 12, Math.max(RATIO_RANGE[0] / 12, f.feet_per_inch * (e.deltaY > 0 ? 1.15 : 1 / 1.15)));
     const after = paperToMap(f, [p[0] - mid[0], p[1] - mid[1]]);
     f.center = [f.center[0] + before[0] - after[0], f.center[1] + before[1] - after[1]]; // the point under the pointer stays put
+    if (cur.def.auto) cur.def.auto.edited = true; // a grid's sheet zoomed by hand is kept when the grid is laid out again
     const r = engine.sheetPut(cur.def);
     if (r !== 'ok') engine.log('warn', 'sheet', r);
     readStored();
@@ -379,14 +384,43 @@
         chosen = first.id;
       });
   });
+  /** The sheet the current pick is on, for a panel opened by the ribbon (Pick stations, Add viewframe, Focus inside):
+   * a picked frame's sheet, a picked sheet, or the first sheet of the grid being worked on; '' for none. */
+  function sheetOfPick(): { id: string; keep: boolean } {
+    const list = engine.sheetsList();
+    const has = (id: string) => !!id && list.some((d) => d.id === id);
+    if (cave.picks.some((p) => p.kind === 'viewframe') && has(vf.sheet)) return { id: vf.sheet, keep: true };
+    if (cave.pick.kind === 'sheet' && has(cave.pick.id)) return { id: cave.pick.id, keep: true };
+    if (grid.group) return { id: list.find((d) => d.auto?.group === grid.group)?.id ?? '', keep: false };
+    return { id: '', keep: false };
+  }
+  /** The panel has shown the pick's sheet once the engine was ready (a fresh mount starts on what is picked). */
+  let seeded = false;
+  /** The sheet the panel started on with a frame or sheet kept picked: the effect's run for it picks nothing. */
+  let held = '';
   // choosing a sheet shows it and picks it (decision 9): a grid's sheet picks its grid, your own sheet the sheet, the
-  // quick sheet lets go of a picked sheet; work on another grid ends
+  // quick sheet lets go of a picked sheet; work on another grid ends. Nothing happens until the engine is ready, and the
+  // first time it is, the panel starts on the sheet of what is picked, so opening it never cancels Pick stations nor
+  // lets go of a picked frame.
   $effect(() => {
-    const id = chosen;
+    let id = chosen;
+    const on = ready;
     untrack(() => {
-      const g = stored.find((d) => d.id === id)?.auto?.group;
+      if (!on) return;
+      let keep = !!held && held === id; // the run that follows the start below
+      held = '';
+      if (!seeded) {
+        seeded = true;
+        const from = sheetOfPick();
+        if (from.id && from.id !== id) {
+          chosen = id = from.id;
+          keep = from.keep; // a picked frame or sheet stays picked as it is
+          if (keep) held = id;
+        }
+      }
+      const g = stored.find((d) => d.id === id)?.auto?.group ?? engine.sheetsList().find((d) => d.id === id)?.auto?.group;
       if (grid.group && !grid.show && g !== grid.group) doneGrid();
-      if (ready) pickShown();
+      if (!keep) pickShown();
     });
   });
   // picking a grid's stations: a station picked on the Map goes in or out of the grid, and the grid's tab and this panel come back

@@ -18,6 +18,9 @@ ok(near(parseScale('1" = 20 ft'), 20), '1" = 20 ft');
 ok(near(parseScale('1 in = 20 ft'), 20), '1 in = 20 ft');
 ok(near(parseScale('1 inch = 20 feet'), 20), 'words spelled out');
 ok(near(parseScale('1 in = 6 m'), 6 / 0.3048), 'metres of cave per inch');
+ok(near(parseScale('1:1,200'), 100) && near(parseScale('1,200'), 100), 'thousands separators');
+ok(near(parseScale('1:24,000'), 2000) && near(parseScale('1 in = 1,000 ft'), 1000), 'more thousands separators');
+ok(parseScale('1:1,20') === null && parseScale('1:,200') === null, 'a misplaced comma is refused');
 ok(parseScale('') === null && parseScale('abc') === null && parseScale('2:100') === null, 'junk is refused');
 ok(parseScale('1:5') === null && parseScale('1:200000') === null && parseScale('1:-5') === null, 'out of range is refused');
 

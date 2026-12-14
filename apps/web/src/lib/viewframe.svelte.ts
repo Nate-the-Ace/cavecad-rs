@@ -51,6 +51,8 @@ export function addViewframe(sheetId: string): string {
     }
   }
   def.frames.push({ id, rect: [r.w * 0.55, r.h * 0.14, r.w * 0.96, r.h * 0.56], center: aim, feet_per_inch: base ? base.feet_per_inch / 2 : 25, twist: 0, locked: false, hidden: [], clip: [], shows: '', label: `Detail ${def.frames.length}` });
+  // a grid's sheet with a frame added by hand is kept when the grid is laid out again
+  if (def.auto) def.auto.edited = true;
   const res = engine.sheetPut(def);
   if (res !== 'ok') return res;
   changed();

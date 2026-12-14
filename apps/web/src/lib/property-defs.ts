@@ -150,10 +150,15 @@ const familyKinds = (family: string): string[] => {
   try {
     if (family === 'walls') return ['passage-wall'];
     if (family === 'centreline') return ['centerline'];
+    // Symbols: every symbol of the catalogue and any symbol kind the map holds (one the catalogue lacks), so every
+    // placed symbol belongs to a family
+    if (family === 'symbols') {
+      const placed = engine.mapLines(cave.adjusted).map((l) => l.kind);
+      return [...new Set([...engine.symbols().map((s) => s.key), ...placed].filter((k) => isSymbolKind(k)))];
+    }
     const groups = engine.drawToolGroups();
     const g = groups.find((x) => x.name === family);
     if (g) return g.tools.map((t) => t.key);
-    if (family === 'symbols') return engine.symbols().map((s) => s.key);
     // Other: areas, and any kind the map holds that no family names
     const named = new Set([...groups.flatMap((x) => x.tools.map((t) => t.key)), 'passage-wall', 'centerline']);
     const kinds = new Set([...engine.fills().map((f) => f.key), 'fill-custom', ...engine.mapLines(cave.adjusted).map((l) => l.kind)]);

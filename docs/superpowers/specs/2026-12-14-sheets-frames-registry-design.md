@@ -113,7 +113,8 @@ registry property.
     the cave can be edited (`lib/readonly.ts`), and the device's stored values differ from the defaults. It is a real
     edit (it syncs) but is put on no undo history, so the person's first Undo never undoes something they did not do.
     The device keys stay as they are (other caves may still need copying). A read-only cave shows its own values or the
-    defaults.
+    defaults. Known limit: a copy made before this device has synced may override a halo another device already set
+    in the same cave, since the check only sees the keys this device holds.
 27. **File format** (Claude, for review): no new field, no new kind, no new sheet JSON key. Setting entities and
     `SettingKey`/`SettingValue` exist; a new key is plain data every reader carries. **No museum folder.** But the sheet
     JSON (`SheetDef`, `Viewframe`, `PieceDef`, `Auto`, `MatchEdge`, the grid's `SectionGridParams` and `GenParams`) is
