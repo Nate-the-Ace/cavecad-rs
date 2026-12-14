@@ -20,8 +20,9 @@ export interface Subject<D = unknown> {
   data: D;
 }
 
-/** The groups settings are listed under, in order. */
-export const GROUPS = ['Clip', 'Note', 'Symbol', 'Line', 'Text format', 'Leader', 'Dimensions', 'Measured', 'Flags', 'Mark', 'Scan', 'Photo', 'Voice note', 'Aim', 'Trip', 'By', 'Info', 'Caver'] as const;
+/** The groups settings are listed under, in order (spec 2026-12-14-survey-drawn-registry decision 5: Name first, Lead
+ * and Trip after Mark, the read-only Info last). */
+export const GROUPS = ['Clip', 'Name', 'Note', 'Symbol', 'Line', 'Text format', 'Leader', 'Dimensions', 'Measured', 'Flags', 'Mark', 'Lead', 'Trip', 'Scan', 'Photo', 'Voice note', 'Aim', 'By', 'Caver', 'Info'] as const;
 export type Group = (typeof GROUPS)[number];
 
 /** One setting. */
@@ -56,6 +57,8 @@ export interface Prop<S extends Subject = Subject> {
   gate?: { text: string; press: string; when(s: S): boolean };
   /** A note under the setting about the picked things as they are now (a time off its trip's date), with a fix to offer. */
   hint?(subjects: S[]): { text: string; fix?: { label: string; run(): string } } | null;
+  /** A setting only one thing at a time may take (a station's Name): left out when several things are picked. */
+  one?: true;
   /** Whether this setting exists for that object. */
   applies(s: S): boolean;
   /** The value now, or null when it is not set. */
@@ -64,17 +67,20 @@ export interface Prop<S extends Subject = Subject> {
   write(s: S, v: Value): string;
 }
 
-/** The properties every one of `subjects` has, in the order of `props`. None when there are no subjects. */
+/** The properties every one of `subjects` has, in the order of `props` (a one-only setting only when one is picked). None when there are no subjects. */
 export function commonProps<S extends Subject>(subjects: S[], props: Prop<S>[]): Prop<S>[] {
-  return subjects.length ? props.filter((p) => subjects.every((s) => p.applies(s))) : [];
+  return subjects.length ? props.filter((p) => !(p.one && subjects.length > 1) && subjects.every((s) => p.applies(s))) : [];
 }
 
 const same = (a: Value, b: Value): boolean => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1e-9 : a === b);
 
-/** The value the subjects share, or `various` when they differ. */
+/** What a property reads for ONE thing that holds some of each (a line with some straight and some curved stretches): shown VARIOUS. */
+export const MIXED = '\u0000various';
+
+/** The value the subjects share, or `various` when they differ (or one of them holds some of each). */
 export function sharedValue<S extends Subject>(subjects: S[], p: Prop<S>): { value: Value; various: boolean } {
   const vals = subjects.map((s) => p.read(s));
-  const various = vals.length > 0 && !vals.every((v) => same(v, vals[0]));
+  const various = vals.some((v) => v === MIXED) || (vals.length > 0 && !vals.every((v) => same(v, vals[0])));
   return { value: various || vals.length === 0 ? null : vals[0], various };
 }
 

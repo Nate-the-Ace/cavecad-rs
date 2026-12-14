@@ -165,5 +165,18 @@ writeAll([vnote('v1', 'c1'), vnote('v2', null)], nbP, 'c1');
 ok(noted.join('|') === 'v2>c1', 'a note credit goes only to the notes that differ');
 ok(commonProps([pic('p1', 'c1')], [nbP]).length === 0, 'a photo has no voice note By');
 
+// spec 2026-12-14-survey-drawn-registry: a setting for one thing at a time, VARIOUS from one thing, the group order
+import { GROUPS, MIXED } from '../src/lib/properties.ts';
+const nameOnly: Prop<S> = { ...note, id: 'name', group: 'Name', one: true };
+ok(commonProps([st], [nameOnly, note]).map((p) => p.id).join() === 'name,note', 'one thing picked: a one-only setting is offered');
+ok(commonProps([st, sh], [nameOnly, note]).map((p) => p.id).join() === 'note', 'two picked: a one-only setting is left out');
+const someOfEach: Prop<S> = { ...note, id: 'mixed', read: (s) => (s.id === 'a' ? MIXED : 'x') };
+ok(sharedValue([st], someOfEach).various && sharedValue([st], someOfEach).value === null, 'one thing that holds some of each reads VARIOUS');
+ok(sharedValue([sh, sh2], someOfEach).value === 'x' && !sharedValue([sh, sh2], someOfEach).various, 'things that hold one value alike show it');
+const at = (g: string) => (GROUPS as readonly string[]).indexOf(g);
+ok(at('Name') >= 0 && at('Name') < at('Note'), 'Name comes before the Note');
+ok(at('Lead') === at('Mark') + 1 && at('Trip') === at('Lead') + 1, 'Lead and Trip come after Mark');
+ok(GROUPS[GROUPS.length - 1] === 'Info', 'Info is last');
+
 if (bad) process.exit(1);
 console.log('properties ok');
