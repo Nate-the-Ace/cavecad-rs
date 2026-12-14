@@ -119,7 +119,6 @@ const kindOf = (s: Subject): string => drawn(s).kind;
 const isDrawn = (s: Subject): boolean => s.type === 'drawn';
 /** Lines and areas (anything with a pattern of its own): not symbols, text or a custom fill. */
 const hasPattern = (s: Subject): boolean => isDrawn(s) && !isStampKind(kindOf(s)) && kindOf(s) !== 'fill-custom';
-const isArea = (s: Subject): boolean => isDrawn(s) && isFillKind(kindOf(s)) && kindOf(s) !== 'fill-custom';
 const isPlainLine = (s: Subject): boolean => isDrawn(s) && !isStampKind(kindOf(s)) && !isFillKind(kindOf(s));
 const hasWords = (s: Subject): boolean => isDrawn(s) && isStampKind(kindOf(s)) && (kindOf(s) === 'text' || kindOf(s) === 'callout' || !!drawn(s).text);
 const isLeader = (s: Subject): boolean => isDrawn(s) && kindOf(s) === 'callout';
