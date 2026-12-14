@@ -6,6 +6,8 @@
 // follows `photos.playing`, which the clip overlay sets as the picture plays.
 import { showPanel } from './workspace.svelte';
 import { followSpan, type ClipLook } from './clip-play';
+import { photos } from './photos.svelte';
+import { isClipInfo } from './photo-files';
 
 export const media = $state({
   /** The photo or clip the Photos panel is asked to show ('' when none is waiting). */
@@ -42,10 +44,11 @@ export function attachClip(id: string, video: HTMLVideoElement, look: () => Clip
   };
 }
 
-/** Asks the Photos panel to show photo or clip `id` large, opening the panel if it is closed. */
+/** Asks the panel of its kind (Videos for a clip, Photos for a still) to show `id` large, opening it if it is closed. */
 export function showClip(id: string): void {
   media.show = id;
-  showPanel('photos');
+  const p = photos.list.find((x) => x.id === id);
+  showPanel(p && isClipInfo(p) ? 'videos' : 'photos');
 }
 
 /** Plays or pauses clip `id` where it is shown; shown nowhere, the Photos panel shows it and it plays there. */

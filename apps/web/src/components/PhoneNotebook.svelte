@@ -6,6 +6,7 @@
   import NotebookPanel from '../panels/NotebookPanel.svelte';
   import StationsPanel from '../panels/StationsPanel.svelte';
   import PhotosPanel from '../panels/PhotosPanel.svelte';
+  import VideosPanel from '../panels/VideosPanel.svelte';
   import NotesPanel from '../panels/NotesPanel.svelte';
   import CaversPanel from '../panels/CaversPanel.svelte';
   import { phone, type NotebookView } from '../lib/phone.svelte';
@@ -14,6 +15,7 @@
     { id: 'notebook', title: 'Notebook', panel: NotebookPanel },
     { id: 'stations', title: 'Stations', panel: StationsPanel },
     { id: 'photos', title: 'Photos', panel: PhotosPanel },
+    { id: 'videos', title: 'Videos', panel: VideosPanel },
     { id: 'notes', title: 'Notes', panel: NotesPanel },
     { id: 'cavers', title: 'Cavers', panel: CaversPanel },
   ];

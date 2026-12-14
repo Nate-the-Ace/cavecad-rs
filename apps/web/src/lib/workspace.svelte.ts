@@ -20,6 +20,7 @@ import SheetPanel from '../panels/SheetPanel.svelte';
 import NotebookPanel from '../panels/NotebookPanel.svelte';
 import ScansPanel from '../panels/ScansPanel.svelte';
 import PhotosPanel from '../panels/PhotosPanel.svelte';
+import VideosPanel from '../panels/VideosPanel.svelte';
 import NotesPanel from '../panels/NotesPanel.svelte';
 import CaversPanel from '../panels/CaversPanel.svelte';
 import SurveyPanel from '../panels/SurveyPanel.svelte';
@@ -59,6 +60,7 @@ export const PANELS: Record<string, PanelDef> = {
   ...(showInstruments ? { survey: { title: 'Device Capture', component: SurveyPanel, width: 380 } } : {}),
   scans: { title: 'Scans', component: ScansPanel, width: 520 },
   photos: { title: 'Photos', component: PhotosPanel, width: 420, openWithin: 'scans' },
+  videos: { title: 'Videos', component: VideosPanel, width: 420, openWithin: 'photos' },
   notes: { title: 'Notes', component: NotesPanel, width: 380, openWithin: 'scans' },
   cavers: { title: 'Cavers', component: CaversPanel, width: 380, openWithin: 'stations' },
   sheet: { title: 'Sheet', component: SheetPanel, width: 520 },

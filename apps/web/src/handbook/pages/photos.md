@@ -1,6 +1,6 @@
 # Photos
 
-The Photos panel shows the photos taken at stations: a squeeze, a formation, a lead, the view down a pitch. Each photo belongs to a station and a trip, and keeps its caption and the direction the camera pointed when the phone could measure it.
+The Photos panel shows the photos taken at stations: a squeeze, a formation, a lead, the view down a pitch. Clips filmed at stations are in [Videos](videos). Each photo belongs to a station and a trip, and keeps its caption and the direction the camera pointed when the phone could measure it.
 
 ## When you reach for it
 

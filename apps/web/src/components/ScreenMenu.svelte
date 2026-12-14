@@ -12,6 +12,7 @@
   import { tick } from 'svelte';
   import { survey } from '../lib/survey.svelte';
   import { engine } from '../lib/engine';
+  import { isClipInfo, isStill } from '../lib/photo-files';
 
   /** `caveName` is '' when no cave is open (PhoneShell's own reading, which counts a forgotten cave as none). */
   let { gated, caveName, dirty }: { gated: boolean; caveName: string; dirty: boolean } = $props();
@@ -41,7 +42,8 @@
     counts = {
       shots: safe(() => (cave.trip ? engine.notebookPage(cave.trip)?.totals.shots : undefined)),
       stations: safe(() => engine.shelfSummary()?.stations),
-      photos: safe(() => engine.photoList().length),
+      photos: safe(() => engine.photoList().filter(isStill).length),
+      videos: safe(() => engine.photoList().filter(isClipInfo).length),
       notes: safe(() => engine.noteList().length),
       cavers: safe(() => engine.caverList().length),
     };

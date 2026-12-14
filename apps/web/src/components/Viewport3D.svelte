@@ -22,7 +22,7 @@
   import { lineCandidate, lineItems, stationItems, viewItems } from '../lib/context-items';
   import { closeCycle, offerStack, type Candidate } from '../lib/cycle.svelte';
   import { phone } from '../lib/phone.svelte';
-  import { photoCounts } from '../lib/photo-files';
+  import { isClipInfo, isStill, photoCounts } from '../lib/photo-files';
   import { photos } from '../lib/photos.svelte';
   import { lens, shownDirections } from '../lib/photo-directions.svelte';
   import { playingCloud, restingClouds } from '../lib/clip-clouds.svelte';
@@ -597,10 +597,16 @@
       engine.log('info', 'section', `cross section at ${label}`);
     };
     const items: (Candidate & { z: number })[] = [
-      // a station's camera mark: picks the station and shows its photos
+      // a station's camera mark: picks the station and shows its photos (stills) or its videos (clips)
       ...(() => {
         const m = view.photoMarkAt(e.clientX, e.clientY);
-        return m ? [{ key: `photos:${m.id}`, label: `Photos at ${m.label}`, choose: () => ((cave.station = m.id), pick('station', m.id), showPanel('photos')), z: Infinity }] : [];
+        if (!m) return [];
+        const at = photos.list.filter((p) => p.station === m.id);
+        const go = (panel: string) => () => ((cave.station = m.id), pick('station', m.id), showPanel(panel));
+        return [
+          ...(at.some(isStill) ? [{ key: `photos:${m.id}`, label: `Photos at ${m.label}`, choose: go('photos'), z: Infinity }] : []),
+          ...(at.some(isClipInfo) ? [{ key: `videos:${m.id}`, label: `Videos at ${m.label}`, choose: go('videos'), z: Infinity }] : []),
+        ];
       })(),
       // a station's microphone mark: picks the station and shows its voice notes
       ...(() => {

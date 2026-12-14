@@ -5,6 +5,8 @@
   // With nothing picked, and always on the phone (Notebook > Photos): every photo grouped by station ("A4 · 3 photos"),
   // a missing picture as a striped tile naming its file. A photo opens in the full view (swipe between a station's
   // photos; Edit, Move to station, Remove). A picked photo's Station and caption are also on the ribbon (registry).
+  // `kind` (spec 2026-12-14-notebook-videos): 'stills' is the Photos panel, 'clips' the Videos panel (VideosPanel), which
+  // lists every clip as a row (poster, length, caption, meta, LiDAR / estimated depth and trim tags) instead of tiles.
   import { untrack, type Snippet } from 'svelte';
   import { ImagePlus, Trash2 } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
@@ -17,12 +19,17 @@
   import { phone } from '../lib/phone.svelte';
   import { addPhotos, photos } from '../lib/photos.svelte';
   import { clipPlaceNote, depthBadge, measureListLine } from '../lib/depth-view';
-  import { clipElsewhere, clipLength, groupPhotos, isClip, photoFileName, photoMeta, pictureNote } from '../lib/photo-files';
+  import { clipElsewhere, clipLength, groupPhotos, isClip, isClipInfo, isStill, photoFileName, photoMeta, pictureNote } from '../lib/photo-files';
   import { attachClip, media } from '../lib/media-play.svelte';
   import { clipLook, posterFrame } from '../lib/clip-play';
-  import { inSpan, shownTrack } from '../lib/media-span';
+  import { clipTimeText, inSpan, shownTrack } from '../lib/media-span';
 
-  let { compact = false, lead }: { compact?: boolean; lead?: Snippet } = $props();
+  let { compact = false, lead, kind = 'stills' }: { compact?: boolean; lead?: Snippet; kind?: 'stills' | 'clips' } = $props();
+  const clips = $derived(kind === 'clips');
+  /** True for an item this panel lists (a clip in Videos, a still in Photos). */
+  const mine = (p: PhotoInfo) => (kind === 'clips' ? isClipInfo(p) : isStill(p));
+  const listed = $derived(photos.list.filter(mine));
+  const totalText = $derived(clipLength(listed.reduce((s, p) => s + (p.seconds ?? 0), 0)));
 
   /** The station whose photos are shown large ('' for every photo): follows the picked station, kept while a photo is picked. */
   let at = $state('');
@@ -41,13 +48,13 @@
     }
   });
   const wide = $derived(!compact && !phone.on && !!at);
-  const here = $derived(at ? photos.list.filter((p) => p.station === at) : []);
+  const here = $derived(at ? listed.filter((p) => p.station === at) : []);
   let sel = $state('');
   const current = $derived(here.find((p) => p.id === sel) ?? here[0] ?? null);
   $effect(() => {
     if (wide) photos.selected = current?.id ?? '';
   });
-  const groups = $derived(groupPhotos(photos.list));
+  const groups = $derived(groupPhotos(listed));
   const picked = $derived(cave.picks.filter((p) => p.kind === 'photo').map((p) => p.id));
   let view = $state<{ ids: string[]; start: string } | null>(null);
   let bigVideo = $state<HTMLVideoElement | null>(null);
@@ -60,7 +67,7 @@
   $effect(() => {
     const id = media.show;
     const p = id ? photos.list.find((x) => x.id === id) : undefined;
-    if (!p) return;
+    if (!p || !mine(p)) return; // the other kind's panel shows it
     untrack(() => {
       if (p.station && !compact && !phone.on) {
         at = p.station;
@@ -81,6 +88,8 @@
 
   async function add(files: FileList | File[] | null | undefined) {
     if (!files?.length) return;
+    files = [...files].filter((f) => (clips ? f.type.startsWith('video/') || /\.(mp4|mov)$/i.test(f.name) : !f.type.startsWith('video/') && !/\.(mp4|mov)$/i.test(f.name)));
+    if (!files.length) return void (message = clips ? 'Only clips can be dropped on Videos; drop pictures on Photos.' : 'Only pictures can be dropped on Photos; drop clips on Videos.');
     message = (await addPhotos([...files], { station: at, label: '', trip: '' }, 'photos') /* '': the trip that reached the station */).message;
   }
   function show(id: string) {
@@ -124,7 +133,7 @@
   class="panel"
   class:compact
   role="region"
-  aria-label="Photos"
+  aria-label={clips ? 'Videos' : 'Photos'}
   tabindex="-1"
   onkeydown={onKey}
   ondragover={(e) => e.preventDefault()}
@@ -135,11 +144,11 @@
 >
   <div class="bar">
     {#if lead}{@render lead()}{/if}
-    <span class="pt">Photos {#if at}<span>{atLabel} · {here.length}</span>{/if}</span>
+    <span class="pt">{clips ? 'Videos' : 'Photos'} {#if at}<span>{atLabel} · {here.length}</span>{:else if clips && listed.length}<span>{listed.length} {listed.length === 1 ? 'clip' : 'clips'} · {totalText} total</span>{/if}</span>
     {#if at}<button onclick={() => (at = '')}>All</button>{/if}
     <span class="grow"></span>
     {#if picked.length}<button onclick={() => remove(picked)} title="Take the picked photos out of the cave (Undo brings them back)"><Trash2 size={15} /> Remove</button>{/if}
-    <button disabled={photos.busy} onclick={() => input.click()} title="Add pictures to the picked station (or drop them here)"><ImagePlus size={15} /> Add photos…</button>
+    {#if !clips}<button disabled={photos.busy} onclick={() => input.click()} title="Add pictures to the picked station (or drop them here)"><ImagePlus size={15} /> Add photos…</button>{/if}
     <PanelUndo scope="photos" label="in Photos" />
     <input bind:this={input} type="file" accept="image/*,.heic,.heif" multiple hidden onchange={(e) => { void add(e.currentTarget.files); e.currentTarget.value = ''; }} />
   </div>
@@ -178,11 +187,27 @@
           {/each}
         </div>
       {:else}
-        <p class="empty">No photos at {atLabel} yet.</p>
+        <p class="empty">No {clips ? 'clips' : 'photos'} at {atLabel} yet.</p>
       {/if}
-      <p class="meta">Drop pictures here to add them to {atLabel}.</p>
-    {:else if !photos.list.length}
-      <p class="empty">No photos yet. Pick a station and choose Add photos…, or take one with the Photo button on the phone’s Survey or Sketch screen.</p>
+      <p class="meta">Drop {clips ? 'clips' : 'pictures'} here to add them to {atLabel}.</p>
+    {:else if !listed.length}
+      {#if clips}<p class="empty">No clips yet. Record one at a station with the phone, or drop clips here with a station picked.</p>
+      {:else}<p class="empty">No photos yet. Pick a station and choose Add photos…, or take one with the Photo button on the phone’s Survey or Sketch screen.</p>{/if}
+    {:else if clips}
+      <div class="vlist">
+        {#each groups as g (g.key)}
+          <p class="grp"><b>{g.title.split(' · ')[0]}</b> · {g.photos.length} {g.photos.length === 1 ? 'clip' : 'clips'}</p>
+          {#each g.photos as p (p.id)}
+            <button class="vrow" onclick={() => open(p, g.photos.map((x) => x.id))}>
+              <span class="thumb" class:miss={missing(p)}>{#if !missing(p) && !clipElsewhere(p.path)}<video src={photos.urls[p.id]} muted playsinline preload="metadata" {@attach posterFrame(p.poster_at)}></video>{/if}<span class="len">{clipLength(p.seconds ?? 0)}</span></span>
+              <span class="meta2"><b>{p.caption || (p.station ? 'Untitled clip' : 'Not placed yet')}</b>{clipElsewhere(p.path) || (missing(p) ? note(p) : photoMeta(p))}<br />
+                {#if photos.depth[p.id]}<span class="tag" class:lidar={photos.depth[p.id]!.source === 'lidar'}>{photos.depth[p.id]!.source === 'lidar' ? 'LiDAR' : 'Estimated depth'}</span>{/if}
+                {#if p.span && (p.span[0] > 0 || p.span[1] < (p.seconds ?? 0))}<span class="tag trim">Trimmed {clipTimeText(p.span[0])}–{clipTimeText(p.span[1])}</span>{/if}
+              </span>
+            </button>
+          {/each}
+        {/each}
+      </div>
     {:else}
       {#each groups as g (g.key)}
         <div class="gh">{g.title}</div>
@@ -227,4 +252,17 @@
   .th.on { outline: 2px solid var(--accent); }
   .empty { font-size: 12px; color: var(--muted); }
   .compact .bar { min-height: var(--p-hit, 40px); }
+  .vlist { display: flex; flex-direction: column; }
+  .grp { margin: 8px 4px 2px; font-size: 12px; color: var(--muted); }
+  .grp b { color: var(--text); }
+  .vrow { display: flex; gap: 10px; align-items: center; min-height: 64px; padding: 6px; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .vrow + .vrow { border-top: 1px solid var(--line); border-radius: 0; }
+  .thumb { position: relative; flex: none; width: 112px; aspect-ratio: 16 / 10; border-radius: 8px; overflow: hidden; background: #111; }
+  .thumb video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  .len { position: absolute; right: 4px; bottom: 4px; padding: 1px 5px; border-radius: 4px; background: rgb(0 0 0 / 0.6); color: #fff; font-size: 11px; }
+  .meta2 { min-width: 0; font-size: 12px; color: var(--muted); }
+  .meta2 b { display: block; color: var(--text); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tag { display: inline-block; margin: 3px 4px 0 0; padding: 0 5px; border-radius: 4px; font-size: 10px; font-weight: 600; background: #8892a0; color: #111; }
+  .tag.lidar { background: #2fb36d; color: #062; }
+  .tag.trim { background: #f5c542; color: #111; }
 </style>

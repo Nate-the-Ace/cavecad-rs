@@ -83,6 +83,12 @@
     "panel": "photos"
   },
   {
+    "id": "videos",
+    "group": "Panels",
+    "title": "Videos",
+    "panel": "videos"
+  },
+  {
     "id": "notes",
     "group": "Panels",
     "title": "Notes",
