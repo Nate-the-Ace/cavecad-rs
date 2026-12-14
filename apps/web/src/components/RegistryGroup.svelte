@@ -43,10 +43,23 @@
   let message = $state('');
   let drag = $state<Record<string, number>>({});
   let noteAt = $state(0);
+  /** The picked things by identity (the array itself is rebuilt after every edit). */
+  const pickKey = $derived(subjects.map((s) => `${s.type}:${s.id}`).join('|'));
   $effect(() => {
-    void subjects;
-    untrack(() => (noteAt = 0));
+    void pickKey;
+    untrack(() => {
+      noteAt = 0;
+      drag = {};
+      message = '';
+    });
   });
+  const noteNow = $derived(noteChoices[noteAt] ?? noteChoices[0]);
+  /** The slider is let go: stop showing the dragged value (a release where it started fires no change). */
+  function release(id: string) {
+    if (!(id in drag)) return;
+    const { [id]: _, ...rest } = drag;
+    drag = rest;
+  }
 
   function report(r: string) {
     message = r === 'ok' ? '' : r.replace(/^error: /, '');
@@ -81,9 +94,10 @@
     if (Number.isFinite(n)) write(p, n);
   }
   function stationNote(text: string) {
-    const c = noteChoices[noteAt];
-    if (!c || text.trim() === c.text) return;
-    report(engine.setStationNote(c.source, text));
+    const c = noteNow;
+    const t = text.trim();
+    if (!c || t === c.text) return;
+    report(engine.setStationNote(c.source, t));
   }
 </script>
 
@@ -96,15 +110,15 @@
             {#each noteChoices as n, i (n.source)}<option value={i}>{n.on}{n.text ? '' : ' (empty)'}</option>{/each}
           </select>
         </span>
-        <span class="cell"><input class="txt" type="text" maxlength="200" value={noteChoices[noteAt]?.text ?? ''} placeholder="Note" aria-label="Note" onchange={(e) => stationNote(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && stationNote(e.currentTarget.value)} /></span>
+        <span class="cell"><input class="txt" type="text" maxlength="200" value={noteNow?.text ?? ''} placeholder="Note" aria-label="Note" onchange={(e) => stationNote(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && stationNote(e.currentTarget.value)} /></span>
       {/if}
-      {#each cells as cell, ci (ci)}
+      {#each cells as cell ('letters' in cell ? 'L:' + cell.letters[0].id : cell.p.id)}
         <span class="cell">
           {#if 'letters' in cell}
-            <span class="seg" role="group">
+            <span class="seg" role="group" aria-label={cell.letters.map((l) => l.label).join(', ')}>
               {#each cell.letters as p (p.id)}
                 {@const st = pressState(sharedValue(subjects, p))}
-                <button class:pressed={st === 'on'} class:mixed={st === 'mixed'} aria-pressed={st === 'mixed' ? 'mixed' : st === 'on'} title={st === 'mixed' ? `${p.label}: various` : p.label} onclick={() => write(p, st !== 'on')}>{p.face}</button>
+                <button class:pressed={st === 'on'} class:mixed={st === 'mixed'} aria-label={p.label} aria-pressed={st === 'mixed' ? 'mixed' : st === 'on'} title={st === 'mixed' ? `${p.label}: various` : p.label} onclick={() => write(p, st !== 'on')}>{p.face}</button>
               {/each}
             </span>
           {:else}
@@ -127,7 +141,7 @@
               <span class="seg" role="group" aria-label={p.label}>
                 {#each p.options?.() ?? [] as [v, label] (v)}
                   {@const on = !sv.various && sv.value === v}
-                  <button class:pressed={on} aria-pressed={on} title={label} onclick={() => write(p, v)}>{label[0]}</button>
+                  <button class:pressed={on} aria-label={label} aria-pressed={on} title={label} onclick={() => write(p, v)}>{label[0]}</button>
                 {/each}
               </span>
             {:else if p.control === 'select'}
@@ -142,10 +156,12 @@
               <label class="num"><span>{p.label} <b>{shown === null ? 'VARIOUS' : (p.format?.(shown) ?? String(shown))}</b></span>
                 <input type="range" min={p.min ?? 0} max={p.max ?? 1} step={p.step ?? 0.05} value={shown ?? p.min ?? 0} aria-label={p.label}
                   oninput={(e) => (drag = { ...drag, [p.id]: +e.currentTarget.value })}
+                  onpointerup={() => release(p.id)}
+                  onkeyup={() => release(p.id)}
+                  onblur={() => release(p.id)}
                   onchange={(e) => {
                     const v = +e.currentTarget.value;
-                    const { [p.id]: _, ...rest } = drag;
-                    drag = rest;
+                    release(p.id);
                     write(p, v);
                   }} />
               </label>
@@ -155,7 +171,8 @@
                 <button class="small" disabled={!sv.various && !sv.value} onclick={() => write(p, '')}>Auto</button>
               </label>
             {:else if p.control === 'press'}
-              <button class="small" aria-pressed={sv.value === true} onclick={() => write(p, sv.various ? true : sv.value !== true)}>{p.label}</button>
+              {@const ps = pressState(sv)}
+              <button class="small" class:mixed={ps === 'mixed'} aria-pressed={ps === 'mixed' ? 'mixed' : ps === 'on'} onclick={() => write(p, sv.various ? true : sv.value !== true)}>{p.label}</button>
             {/if}
           {/if}
         </span>
@@ -189,6 +206,7 @@
   .seg button.mixed { background: linear-gradient(135deg, var(--accent-bg) 50%, var(--panel) 50%); }
   .small { font: inherit; font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; }
   .small[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+  .small.mixed { outline: 1px dashed var(--accent); }
   .small:disabled { opacity: 0.5; }
   .tool { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 58px; box-sizing: border-box; height: calc(var(--ribbon-body) - 1px); justify-content: center; overflow: hidden; padding: 4px 8px; background: none; border: 0; border-radius: var(--radius); cursor: pointer; font-size: 12px; color: var(--text); }
   .tool:hover { background: var(--panel-2); }
