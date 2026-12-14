@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Actions group of a picked selection's tab (spec 2026-12-13-ribbon-registry, decision 5): only what applies to
   // the pick (lib/ribbon-groups.ts `actionsFor`). Each runs the same code the old hand-drawn tabs ran.
-  import { Check, Merge, ArrowUpDown, Scissors, RefreshCw, Image as ImageIcon, Layers } from '@lucide/svelte';
+  import { Check, Merge, ArrowUpDown, Scissors, RefreshCw, Image as ImageIcon, Layers, BookOpen, ScanLine, Trash2, Users, UserMinus, Crosshair } from '@lucide/svelte';
   import { moveToOtherLevel, otherLevelTitle } from '../lib/line-level';
   import PanelUndo from './PanelUndo.svelte';
   import { cave, changed, clearPick, option, requestRefit, selectIds } from '../lib/cave.svelte';
@@ -15,6 +15,10 @@
   import { joinTitle } from '../lib/join';
   import { actionsFor, type PickFacts } from '../lib/ribbon-groups';
   import type { AnySubject, DrawnInfo } from '../lib/property-defs';
+  import { deleteTripAsked } from '../lib/trip-actions';
+  import { caverFocus } from '../lib/caver-focus.svelte';
+  import { align, select, trimming } from '../lib/scans.svelte';
+  import type { MemberSubject, ScanPageSubject } from '../lib/property-defs';
 
   let { subjects, facts }: { subjects: AnySubject[]; facts: PickFacts; part?: string } = $props();
 
@@ -23,6 +27,29 @@
   const station = $derived(subjects.find((s) => s.type === 'station')?.id ?? '');
   const photoId = $derived(subjects.find((s) => s.type === 'photo')?.id ?? '');
   const voiceId = $derived(subjects.find((s) => s.type === 'voice')?.id ?? '');
+  const tripIds = $derived(subjects.filter((s) => s.type === 'trip').map((s) => s.id));
+  const members = $derived(subjects.filter((s): s is MemberSubject => s.type === 'member'));
+  const page = $derived(subjects.find((s): s is ScanPageSubject => s.type === 'scanpage'));
+  /** A trip's page or its scans, turned to that trip. */
+  const openTrip = (trip: string, panel: 'notebook' | 'scans') => {
+    cave.trip = trip;
+    showPanel(panel);
+  };
+  function takeOff() {
+    run(engine.editGroup(() => members.map((m) => engine.tripRemoveMember(m.data.trip, m.data.caver)).find((r) => r !== 'ok') ?? 'ok'));
+    clearPick();
+  }
+  /** Align under map or Trim to outline on the picked page, in the Scans panel, for its trip. */
+  function openPage(mode: 'align' | 'trim') {
+    const d = page?.data;
+    if (!d || !d.trips.length) return;
+    cave.trip = d.at?.ref.trip ?? (d.trips.includes(cave.trip) ? cave.trip : d.trips[0]);
+    showPanel('scans');
+    select(d.path);
+    align.on = mode === 'align';
+    trimming.on = mode === 'trim';
+    trimming.draft = [];
+  }
   const swaps = $derived.by(() => {
     void cave.version;
     return acts.has('station-swap') ? stationSwaps(lineIds, cave.adjusted) : [];
@@ -104,6 +131,29 @@
   {#if acts.has('transcribe') && voice.speech}
     <button class="tool" disabled={voice.transcribing === voiceId} title="Make the text again in the note's language, on this device (one undo step in Notes)" onclick={async () => (message = await transcribeAgain(voiceId))}><RefreshCw size={22} strokeWidth={1.6} /><span>{voice.transcribing === voiceId ? 'Transcribing…' : 'Transcribe again'}</span></button>
   {/if}
+  {#if acts.has('open-page')}
+    <button class="tool" title="Turn the Notebook to this trip's page" onclick={() => openTrip(tripIds[0], 'notebook')}><BookOpen size={22} strokeWidth={1.6} /><span>Open page</span></button>
+  {/if}
+  {#if acts.has('trip-scans')}
+    <button class="tool" title="Show the trip's scanned pages" onclick={() => openTrip(tripIds[0], 'scans')}><ScanLine size={22} strokeWidth={1.6} /><span>Scans</span></button>
+  {/if}
+  {#if acts.has('delete-trip')}
+    <button class="tool" title="Delete this trip, its shots and what is drawn on them (Undo brings it back)" onclick={() => run(deleteTripAsked(tripIds[0]))}><Trash2 size={22} strokeWidth={1.6} /><span>Delete trip</span></button>
+  {/if}
+  {#if acts.has('cavers')}
+    <button class="tool" title="Show this caver in the Cavers panel: their name, note and merging" onclick={() => ((caverFocus.id = members[0].data.caver), showPanel('cavers'))}><Users size={22} strokeWidth={1.6} /><span>Cavers</span></button>
+  {/if}
+  {#if acts.has('take-off')}
+    <button class="tool" title="Take them off the trip (the caver stays in the cave)" onclick={takeOff}><UserMinus size={22} strokeWidth={1.6} /><span>Take off trip</span></button>
+  {/if}
+  {#if acts.has('undo-notebook')}<div class="undo"><PanelUndo scope="notebook" label="in the notebook" /></div>{/if}
+  {#if acts.has('align')}
+    <button class="tool" disabled={!(facts.pages === 1 && facts.pageLinked)} title={facts.pages === 1 && facts.pageLinked ? 'Match spots on this page to stations, in the Scans panel' : 'One page linked to a trip'} onclick={() => openPage('align')}><Crosshair size={22} strokeWidth={1.6} /><span>Align under map</span></button>
+  {/if}
+  {#if acts.has('trim')}
+    <button class="tool" disabled={!(facts.pages === 1 && facts.pageLinked)} title={facts.pages === 1 && facts.pageLinked ? 'Trace round the sketch, in the Scans panel' : 'One page linked to a trip'} onclick={() => openPage('trim')}><Scissors size={22} strokeWidth={1.6} /><span>Trim to outline</span></button>
+  {/if}
+  {#if acts.has('undo-scans')}<div class="undo"><PanelUndo scope="scans" label="in the scans" /></div>{/if}
   {#if !facts.drawn.length}<button class="tool" onclick={done}><Check size={22} strokeWidth={1.6} /><span>Done</span></button>{/if}
   {#if message}<span class="msg" role="status">{message}</span>{/if}
 </div>

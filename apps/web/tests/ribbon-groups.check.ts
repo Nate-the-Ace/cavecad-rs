@@ -12,7 +12,7 @@ const ok = (c: boolean, m: string) => {
     console.error('FAIL:', m);
   }
 };
-const none: PickFacts = { stations: 0, legs: 0, splays: 0, drawn: [], photos: 0, clips: 0, voices: 0, others: 0 };
+const none: PickFacts = { stations: 0, legs: 0, splays: 0, drawn: [], photos: 0, clips: 0, voices: 0, trips: 0, members: 0, pages: 0, scans: 0, pageLinked: false, others: 0 };
 const line = (o: Partial<DrawnFacts> = {}): DrawnFacts => ({ kind: 'wall', label: 'Wall', symbol: false, fill: false, customFill: false, leader: false, map: true, pattern: true, otherLevel: false, ...o });
 const leader = line({ kind: 'callout', label: 'Leader', symbol: true, leader: true, pattern: false });
 const area = line({ kind: 'fill-sand', label: 'Sand', fill: true });
@@ -57,6 +57,15 @@ ok(ids({ ...none, drawn: [line({ otherLevel: true })] }) === 'refit,station-swap
 ok(ids({ ...none, drawn: [line({ otherLevel: true }), line({ otherLevel: true })] }) === 'station-swap,join,reset-style,done', 'two lines: no Other level');
 ok(!actionsFor({ ...none, stations: 1, drawn: [line({ otherLevel: true })] }).includes('other-level'), 'a line and a station: no Other level');
 
+// trips, members, scan pages and placed scans (spec 2026-12-14-trips-scans-registry)
+ok(tabTitle({ ...none, trips: 1 }) === 'Trip' && tabTitle({ ...none, trips: 3 }) === 'Trips (3)', 'trip titles');
+ok(tabTitle({ ...none, members: 1 }) === 'Team member' && tabTitle({ ...none, pages: 2 }) === 'Scan pages (2)' && tabTitle({ ...none, scans: 1 }) === 'Scan', 'member, page and scan titles');
+ok(whatName({ ...none, trips: 1 }) === 'Trip' && whatName({ ...none, trips: 3 }) === 'Trips' && whatName({ ...none, members: 1 }) === 'Member' && whatName({ ...none, pages: 2 }) === 'Pages', 'What names');
+ok(ids({ ...none, trips: 1 }) === 'open-page,trip-scans,delete-trip,undo-notebook,done', 'one trip: Open page, Scans, Delete trip, Undo, Done');
+ok(ids({ ...none, trips: 3 }) === 'trip-scans,undo-notebook,done', 'three trips: Scans, Undo, Done');
+ok(ids({ ...none, members: 1 }) === 'cavers,take-off,undo-notebook,done' && ids({ ...none, members: 2 }) === 'take-off,undo-notebook,done', 'members: Cavers for one, Take off trip');
+ok(ids({ ...none, pages: 2 }) === 'align,trim,undo-scans,done', 'pages: Align and Trim (greyed unless one linked page), Undo');
+ok(ids({ ...none, scans: 2 }) === 'undo-scans,done' && ids({ ...none, stations: 1, scans: 1 }) === 'undo-stations,undo-scans,done', 'placed scans: the Scans undo');
 // a switch drawn as a button
 ok(pressState({ value: true, various: false }) === 'on', 'on');
 ok(pressState({ value: false, various: false }) === 'off', 'off');

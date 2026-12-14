@@ -34,13 +34,29 @@ export interface PickFacts {
   photos: number;
   clips: number;
   voices: number;
+  /** Trips, trip members, scan pages and placed scans picked (each only among its own kind but scans). */
+  trips: number;
+  members: number;
+  pages: number;
+  scans: number;
+  /** One scan page is picked and it is linked to a trip (Align under map and Trim to outline can open on it). */
+  pageLinked: boolean;
   others: number;
 }
 
 /** An action the Actions group can show. */
-export type ActionId = 'section' | 'undo-stations' | 'refit' | 'station-swap' | 'other-level' | 'join' | 'edit-pattern' | 'reset-style' | 'add-arrow' | 'remove-arrow' | 'view' | 'transcribe' | 'done';
+export type ActionId = 'section' | 'undo-stations' | 'refit' | 'station-swap' | 'other-level' | 'join' | 'edit-pattern' | 'reset-style' | 'add-arrow' | 'remove-arrow' | 'view' | 'transcribe' | 'open-page' | 'trip-scans' | 'delete-trip' | 'undo-notebook' | 'cavers' | 'take-off' | 'align' | 'trim' | 'undo-scans' | 'done';
 
-const total = (f: PickFacts): number => f.stations + f.legs + f.splays + f.drawn.length + f.photos + f.clips + f.voices + f.others;
+const total = (f: PickFacts): number => f.stations + f.legs + f.splays + f.drawn.length + f.photos + f.clips + f.voices + f.trips + f.members + f.pages + f.scans + f.others;
+/** The kinds picked on their own, with what one and several are called in the title and the What group. */
+const OWN: { key: 'trips' | 'members' | 'pages' | 'scans'; one: string; many: string; what: string; whats: string }[] = [
+  { key: 'trips', one: 'Trip', many: 'Trips', what: 'Trip', whats: 'Trips' },
+  { key: 'members', one: 'Team member', many: 'Team members', what: 'Member', whats: 'Members' },
+  { key: 'pages', one: 'Scan page', many: 'Scan pages', what: 'Page', whats: 'Pages' },
+  { key: 'scans', one: 'Scan', many: 'Scans', what: 'Scan', whats: 'Scans' },
+];
+/** The own kind that makes up the whole pick, if one does. */
+const ownKind = (f: PickFacts) => OWN.find((k) => f[k.key] > 0 && f[k.key] === total(f));
 /** The name of one picked photo, clip or voice note, or ''. */
 const mediaName = (f: PickFacts): string => (f.photos ? 'Photo' : f.clips ? 'Clip' : f.voices ? 'Voice note' : '');
 
@@ -53,13 +69,17 @@ export function tabTitle(f: PickFacts): string {
     if (f.splays) return 'Splay';
     if (f.drawn.length) return `Edit ${f.drawn[0].label}`;
     if (mediaName(f)) return mediaName(f);
+    if (ownKind(f)) return ownKind(f)!.one;
   }
+  if (n > 1 && ownKind(f)) return `${ownKind(f)!.many} (${n})`;
   if (n > 1 && f.drawn.length === n && f.drawn.every((d) => d.kind === f.drawn[0].kind)) return `Edit ${f.drawn[0].label} (${n})`;
   return `Selection (${n})`;
 }
 
 /** The first group's name: the kind for one thing, `Selection` for several. */
 export function whatName(f: PickFacts): string {
+  const own = ownKind(f);
+  if (own) return total(f) === 1 ? own.what : own.whats;
   if (total(f) !== 1) return 'Selection';
   if (f.stations) return 'Station';
   if (f.legs) return 'Survey leg';
@@ -83,6 +103,14 @@ export function actionsFor(f: PickFacts): ActionId[] {
   if (one && d.length === 1 && d[0].leader) out.push('add-arrow', 'remove-arrow');
   if (one && f.photos + f.clips === 1) out.push('view');
   if (one && f.voices === 1) out.push('transcribe');
+  if (one && f.trips === 1) out.push('open-page');
+  if (f.trips) out.push('trip-scans');
+  if (one && f.trips === 1) out.push('delete-trip');
+  if (one && f.members === 1) out.push('cavers');
+  if (f.members) out.push('take-off');
+  if (f.trips || f.members) out.push('undo-notebook');
+  if (f.pages) out.push('align', 'trim');
+  if (f.pages || f.scans) out.push('undo-scans');
   out.push('done');
   return out;
 }

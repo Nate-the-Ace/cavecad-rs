@@ -9,23 +9,29 @@
   import type { PhotoInfo, ShotDetail, StationDetail, VoiceNoteInfo } from '../lib/engine';
   import { photoMeta } from '../lib/photo-files';
   import { noteMeta, noteTitle } from '../lib/voice-files';
+  import type { TripData, MemberData } from '../lib/trip-props';
+  import { scanWhat, viewWords, type ScanPageData } from '../lib/scan-props';
+  import type { ScanSubject } from '../lib/property-defs';
 
   let { subjects, kindName }: { subjects: AnySubject[]; kindName: (kind: string) => string; part?: string } = $props();
 
   const KIND: Record<string, string> = { lead: 'Lead', openEnd: 'Open end', junction: 'Junction', control: 'Control', loop: 'Loop', noted: 'Noted', flagged: 'Flagged' };
   const one = $derived(subjects.length === 1 ? subjects[0] : null);
   const counts = $derived.by(() => {
-    const n = { station: 0, shot: 0, drawn: 0, photo: 0, clip: 0, voice: 0, other: 0 };
+    const n = { station: 0, shot: 0, drawn: 0, photo: 0, clip: 0, voice: 0, trip: 0, member: 0, page: 0, scan: 0, other: 0 };
     for (const s of subjects) {
       if (s.type === 'photo') n[(s.data as PhotoInfo).seconds !== null ? 'clip' : 'photo'] += 1;
-      else n[s.type === 'station' || s.type === 'shot' || s.type === 'drawn' || s.type === 'voice' ? s.type : 'other'] += 1;
+      else if (s.type === 'scanpage') n.page += 1;
+      else n[s.type === 'station' || s.type === 'shot' || s.type === 'drawn' || s.type === 'voice' || s.type === 'trip' || s.type === 'member' || s.type === 'scan' ? s.type : 'other'] += 1;
     }
     return n;
   });
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const what = $derived(
-    [counts.station && plural(counts.station, 'station'), counts.shot && plural(counts.shot, 'shot'), counts.drawn && `${counts.drawn} drawn`, counts.photo && plural(counts.photo, 'photo'), counts.clip && plural(counts.clip, 'clip'), counts.voice && plural(counts.voice, 'voice note'), counts.other && `${counts.other} other`].filter(Boolean).join(' · '),
+    [counts.station && plural(counts.station, 'station'), counts.shot && plural(counts.shot, 'shot'), counts.drawn && `${counts.drawn} drawn`, counts.photo && plural(counts.photo, 'photo'), counts.clip && plural(counts.clip, 'clip'), counts.voice && plural(counts.voice, 'voice note'), counts.trip && plural(counts.trip, 'trip'), counts.member && plural(counts.member, 'member'), counts.page && plural(counts.page, 'page'), counts.scan && plural(counts.scan, 'scan'), counts.other && `${counts.other} other`].filter(Boolean).join(' · '),
   );
+  /** Picked on their own: Shift-click adds (a trip, member or page is never mixed with other kinds). */
+  const own = $derived(subjects.length > 0 && subjects.every((s) => s.type === 'trip' || s.type === 'member' || s.type === 'scanpage'));
 </script>
 
 <div class="col info">
@@ -48,9 +54,23 @@
     {@const d = one.data as VoiceNoteInfo}
     <div class="row"><strong class="label">{noteTitle(d)}</strong>{#if d.station_label}<span class="muted">at {d.station_label}</span>{/if}</div>
     <div class="row muted">{noteMeta(d)}</div>
+  {:else if one?.type === 'trip'}
+    {@const d = one.data as TripData}
+    <div class="row"><strong class="label">{d.name || 'Untitled trip'}</strong>{#if d.prefix}<span class="tag">{d.prefix}</span>{/if}</div>
+    <div class="row muted">Trip {d.index + 1} of {d.count} · {d.shots} shots · {formatLength(d.length, cave.units, 1)}</div>
+  {:else if one?.type === 'member'}
+    {@const d = one.data as MemberData}
+    <div class="row"><strong class="label">{d.name}</strong></div>
+    <div class="row muted">on {d.tripName || 'Untitled trip'}{d.tripDate ? ` · ${d.tripDate}` : ''}</div>
+  {:else if one?.type === 'scanpage'}
+    {@const d = one.data as ScanPageData}
+    <div class="row" title={d.path}><strong class="label">{d.path.slice(d.path.lastIndexOf('/') + 1)}</strong>{#if d.hidden}<span class="tag">hidden</span>{/if}</div>
+    <div class="row muted">{d.at ? `${viewWords(d.at.ref.view)} · ${d.at.matches} matches` : 'Not placed'}</div>
+  {:else if one?.type === 'scan'}
+    <div class="row"><strong class="label">{scanWhat((one.data as ScanSubject['data']).ref)}</strong></div>
   {:else}
     <div class="row">{what}</div>
-    <div class="row muted">Click adds · Shift-click removes · Esc clears</div>
+    <div class="row muted">{own ? 'Shift-click adds · Esc clears' : 'Click adds · Shift-click removes · Esc clears'}</div>
   {/if}
   {#if copyOp.on}<div class="row tip" role="status">{copyOp.base ? 'Click to drop copies' : 'Pick a base point'}</div>{/if}
 </div>

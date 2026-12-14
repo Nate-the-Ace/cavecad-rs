@@ -3,6 +3,7 @@
 import type { AnySubject, DrawnInfo } from './property-defs';
 import type { PhotoInfo, ShotDetail } from './engine';
 import type { PickFacts } from './ribbon-groups';
+import type { ScanPageData } from './scan-props';
 import { isStampKind } from './symbols';
 import { isFillKind } from './fills';
 import { patternFor } from './pattern-focus.svelte';
@@ -10,7 +11,7 @@ import { otherLevel } from './line-level';
 
 /** What is picked, for the tab's title, What group and actions. `kindName` names a draw kind (`wall` → `Wall`). */
 export function factsOf(subjects: AnySubject[], kindName: (kind: string) => string): PickFacts {
-  const f: PickFacts = { stations: 0, legs: 0, splays: 0, drawn: [], photos: 0, clips: 0, voices: 0, others: 0 };
+  const f: PickFacts = { stations: 0, legs: 0, splays: 0, drawn: [], photos: 0, clips: 0, voices: 0, trips: 0, members: 0, pages: 0, scans: 0, pageLinked: false, others: 0 };
   for (const s of subjects) {
     if (s.type === 'station') f.stations += 1;
     else if (s.type === 'shot') {
@@ -25,6 +26,13 @@ export function factsOf(subjects: AnySubject[], kindName: (kind: string) => stri
       if ((s.data as PhotoInfo).seconds !== null) f.clips += 1;
       else f.photos += 1;
     } else if (s.type === 'voice') f.voices += 1;
+    else if (s.type === 'trip') f.trips += 1;
+    else if (s.type === 'member') f.members += 1;
+    else if (s.type === 'scan') f.scans += 1;
+    else if (s.type === 'scanpage') {
+      f.pages += 1;
+      f.pageLinked = subjects.length === 1 && (s.data as ScanPageData).trips.length > 0;
+    }
     else f.others += 1;
   }
   return f;
