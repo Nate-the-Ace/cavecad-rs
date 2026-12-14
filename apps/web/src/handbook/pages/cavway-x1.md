@@ -92,7 +92,7 @@ Calibrating by hand is recommended; a jig must keep the laser dot still while th
 
 ## With CaveCAD
 
-- **Connect** in the Capture panel (Survey tab on a computer), and pick **CavwayX1-…**.
+- **Connect** in the Capture panel (Survey tab on a computer; on a phone, Survey in the menu at the top left), and pick **CavwayX1-…**.
 - **Single shot** and **Station to station**: the first press turns the laser on to aim, the second shoots (one shot, or three for the leg).
 - Keep the phone at least 30 cm from the X1 while shooting.
 

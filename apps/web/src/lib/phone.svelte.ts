@@ -1,7 +1,7 @@
-// The phone layout: on a screen the size of a phone (an iPhone either way up), CaveCAD shows one screen at a time with
-// a row of tabs along the top (Caves, Survey, Sketch, Notebook, Settings) instead of the dock of panels and the ribbon.
-// Sketch holds the Map, Profile and Cross Section behind a segmented switch; Notebook holds the Notebook and Stations.
-// Which tab (and which view inside it) is showing is kept on this device.
+// The phone layout: on a screen the size of a phone, CaveCAD shows one screen at a time under one top bar: the screen
+// menu (components/ScreenMenu.svelte, rows from lib/screen-menu.ts) lists Caves, Survey, the Sketch views (Map, Profile,
+// Section), the Notebook views (Shots, Stations, Photos, Notes, Cavers) and every Settings section. Which screen (and
+// which view inside it) is showing is kept on this device.
 
 /** Narrower than this, or shorter than PHONE_HEIGHT (a phone held sideways), is a phone. */
 const PHONE_WIDTH = 600;
