@@ -276,3 +276,57 @@ fn furniture_stays_inside_the_margin_on_every_paper() {
         }
     }
 }
+
+// Spec 2026-12-14-sheets-frames-registry decision 27: a key a newer version wrote is carried, never dropped.
+
+#[test]
+fn keys_from_a_newer_version_are_carried_through_load_and_save() {
+    let json = r#"{"id":"x","name":"x","paper":"ANSI B -- 17 x 11","future":{"a":1},
+        "frames":[{"id":"main","rect":[0.5,0.5,16.5,10.5],"center":[0,0],"feet_per_inch":50,"glow":true}],
+        "pieces":[{"kind":"title","tint":"red"}],
+        "auto":{"group":"g","tile":"A1","sheen":2,"matches":[{"edge":"N","to":"B","fold":1}]}}"#;
+    let mut def: SheetDef = serde_json::from_str(json).unwrap();
+    def.frames[0].twist = 5.0; // an edit
+    let back = serde_json::to_value(&def).unwrap();
+    assert_eq!(back["future"]["a"], 1);
+    assert_eq!(back["frames"][0]["glow"], true);
+    assert_eq!(back["frames"][0]["twist"], 5.0);
+    assert_eq!(back["pieces"][0]["tint"], "red");
+    assert_eq!(back["auto"]["sheen"], 2);
+    assert_eq!(back["auto"]["matches"][0]["fold"], 1);
+}
+
+fn generated_sheet() -> SheetDef {
+    let mut d = blank("g-A1", "A1", &a3(), false, [0.0, 0.0], 50.0).unwrap();
+    d.auto = Some(Auto {
+        group: "g".into(),
+        tile: "A1".into(),
+        edited: false,
+        overlap_in: 0.0,
+        matches: vec![],
+        extra: Default::default(),
+    });
+    d
+}
+
+#[test]
+fn regenerating_keeps_a_newer_versions_keys() {
+    let mut stored = generated_sheet();
+    stored.extra.insert("future".into(), serde_json::json!(1));
+    stored.frames[0]
+        .extra
+        .insert("glow".into(), serde_json::json!(true));
+    let (changes, _) = merge(std::slice::from_ref(&stored), vec![generated_sheet()], "g");
+    assert!(
+        changes.is_empty(),
+        "a sheet that differs only by a newer version's keys is not rewritten"
+    );
+    let mut renamed = generated_sheet();
+    renamed.name = "A1 (new)".into();
+    let (changes, _) = merge(std::slice::from_ref(&stored), vec![renamed], "g");
+    let Change::Put(s) = &changes[0] else {
+        panic!("the changed sheet is rewritten")
+    };
+    assert_eq!(s.extra["future"], 1, "and keeps the newer keys");
+    assert_eq!(s.frames[0].extra["glow"], true);
+}

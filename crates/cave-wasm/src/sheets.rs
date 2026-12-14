@@ -191,6 +191,9 @@ struct GenParams {
     /// Boxes the cave is made of (not kept).
     #[serde(default, skip_serializing)]
     occupied: Vec<[f64; 4]>,
+    /// Keys a newer version wrote: carried, never dropped.
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
 }
 
 fn bbox(b: [f64; 4]) -> BBox {
@@ -333,6 +336,9 @@ struct SectionGridParams {
     title: bool,
     #[serde(default)]
     values: Values,
+    /// Keys a newer version wrote: carried, never dropped.
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
 }
 
 /// The sections a grid holds, in survey order, with how far each drawing reaches from its station.
@@ -363,7 +369,9 @@ fn section_boxes(doc: &Document, p: &SectionGridParams) -> Vec<SectionBox> {
                     pts.extend_from_slice(&k.points[2..]);
                 } else {
                     let flags = cave_geom::spline::straight_flags(&k.straight, k.points.len());
-                    pts.extend(cave_geom::spline::smooth_mixed(&k.points, k.closed, 10, &flags));
+                    pts.extend(cave_geom::spline::smooth_mixed(
+                        &k.points, k.closed, 10, &flags,
+                    ));
                 }
             }
             let mut e = [0.3_f64; 4];
@@ -648,5 +656,19 @@ mod section_grid_tests {
         let r: serde_json::Value =
             serde_json::from_str(&sheet_generate_sections(&p.to_string())).unwrap();
         assert_eq!(r["too_big"], false);
+    }
+
+    #[test]
+    fn a_grids_kept_settings_carry_a_newer_versions_keys() {
+        let p: SectionGridParams = serde_json::from_str(
+            r#"{"group":"g","paper":"ANSI B -- 17 x 11","mode":"all","future":{"x":1}}"#,
+        )
+        .unwrap();
+        assert_eq!(serde_json::to_value(&p).unwrap()["future"]["x"], 1);
+        let g: GenParams = serde_json::from_str(
+            r#"{"group":"g","paper":"ANSI B -- 17 x 11","turned":0,"feet_per_inch":0,"title":true,"bar":true,"north":true,"later":2}"#,
+        )
+        .unwrap();
+        assert_eq!(serde_json::to_value(&g).unwrap()["later"], 2);
     }
 }

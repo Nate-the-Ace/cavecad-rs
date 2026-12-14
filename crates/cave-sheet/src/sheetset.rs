@@ -63,6 +63,9 @@ pub struct Viewframe {
     /// What the frame shows: empty for the map, `section:<station id>` for that station's cross section.
     #[serde(default)]
     pub shows: String,
+    /// Keys a newer version wrote that this one does not know: carried through load and save, never dropped.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 /// A piece of furniture on a sheet.
@@ -76,6 +79,9 @@ pub struct PieceDef {
     /// Lower left corner on the paper in inches, when a person has moved it; `None` for the packed default.
     #[serde(default)]
     pub at: Option<[f64; 2]>,
+    /// Keys a newer version wrote that this one does not know: carried through load and save, never dropped.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 /// A neighbouring sheet across one edge.
@@ -85,6 +91,9 @@ pub struct MatchEdge {
     pub edge: String,
     /// The neighbour's sheet name.
     pub to: String,
+    /// Keys a newer version wrote that this one does not know: carried through load and save, never dropped.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Where a generated sheet came from, so it can be regenerated.
@@ -103,6 +112,9 @@ pub struct Auto {
     /// The neighbours.
     #[serde(default)]
     pub matches: Vec<MatchEdge>,
+    /// Keys a newer version wrote that this one does not know: carried through load and save, never dropped.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 /// One sheet.
@@ -133,6 +145,9 @@ pub struct SheetDef {
     /// Set on a sheet made by [`generate`].
     #[serde(default)]
     pub auto: Option<Auto>,
+    /// Keys a newer version wrote that this one does not know: carried through load and save, never dropped.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 /// What the notebook knows and the survey's compass, at render time.
@@ -523,6 +538,7 @@ pub fn generate(g: &Gen) -> Vec<SheetDef> {
                     kind: "title".into(),
                     frame: String::new(),
                     at: None,
+                    extra: Default::default(),
                 });
             }
             for (on, k) in [(g.bar, "bar"), (g.north, "north")] {
@@ -531,6 +547,7 @@ pub fn generate(g: &Gen) -> Vec<SheetDef> {
                         kind: k.into(),
                         frame: String::new(),
                         at: None,
+                        extra: Default::default(),
                     });
                 }
             }
@@ -556,6 +573,7 @@ pub fn generate(g: &Gen) -> Vec<SheetDef> {
                     clip: Vec::new(),
                     label: String::new(),
                     shows: String::new(),
+                    extra: Default::default(),
                 }],
                 pieces,
                 values: g.values.clone(),
@@ -571,9 +589,12 @@ pub fn generate(g: &Gen) -> Vec<SheetDef> {
                         .map(|e| MatchEdge {
                             edge: e.edge.to_string(),
                             to: e.to.clone(),
+                            extra: Default::default(),
                         })
                         .collect(),
+                    extra: Default::default(),
                 }),
+                extra: Default::default(),
             }
         })
         .collect()
@@ -657,12 +678,14 @@ fn section_sheet(g: &SectionGen, n: usize) -> SheetDef {
             kind: "title".into(),
             frame: String::new(),
             at: None,
+            extra: Default::default(),
         });
     }
     pieces.push(PieceDef {
         kind: "bar".into(),
         frame: String::new(),
         at: None,
+        extra: Default::default(),
     });
     let tile = format!("S{n}");
     SheetDef {
@@ -680,7 +703,9 @@ fn section_sheet(g: &SectionGen, n: usize) -> SheetDef {
             edited: false,
             overlap_in: 0.0,
             matches: Vec::new(),
+            extra: Default::default(),
         }),
+        extra: Default::default(),
     }
 }
 
@@ -710,6 +735,7 @@ fn section_frame(g: &SectionGen, s: &SectionBox, x0: f64, y0: f64) -> Viewframe 
         clip: Vec::new(),
         label: s.label.clone(),
         shows: format!("section:{}", s.station),
+        extra: Default::default(),
     }
 }
 
@@ -931,14 +957,29 @@ pub fn merge(
             }
         }
     }
-    for s in generated {
+    for mut s in generated {
         match existing.iter().find(|e| e.id == s.id) {
             Some(e) if e.auto.as_ref().is_some_and(|a| a.edited) => kept.push(e.id.clone()),
-            Some(e) if *e == s => {}
-            _ => changes.push(Change::Put(Box::new(s))),
+            Some(e) => {
+                carry_extra(e, &mut s);
+                if *e != s {
+                    changes.push(Change::Put(Box::new(s)));
+                }
+            }
+            None => changes.push(Change::Put(Box::new(s))),
         }
     }
     (changes, kept)
+}
+
+/// A regenerated sheet keeps the keys a newer version wrote on the sheet it replaces (and on its frames, by id).
+fn carry_extra(from: &SheetDef, to: &mut SheetDef) {
+    to.extra = from.extra.clone();
+    for f in &mut to.frames {
+        if let Some(o) = from.frames.iter().find(|o| o.id == f.id) {
+            f.extra = o.extra.clone();
+        }
+    }
 }
 
 /// A new sheet with one viewframe over the whole box, the way a person adds one by hand.
@@ -962,11 +1003,13 @@ pub fn blank(
                 kind: (*k).into(),
                 frame: String::new(),
                 at: None,
+                extra: Default::default(),
             })
             .collect(),
         values: Values::new(),
         band: true,
         auto: None,
+        extra: Default::default(),
     };
     let rect = default_rect(&def, &effective_values(&def, &BTreeMap::new()))?;
     def.frames.push(Viewframe {
@@ -980,6 +1023,7 @@ pub fn blank(
         clip: Vec::new(),
         label: String::new(),
         shows: String::new(),
+        extra: Default::default(),
     });
     Some(def)
 }
