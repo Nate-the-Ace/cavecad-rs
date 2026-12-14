@@ -332,17 +332,14 @@
   </div>
   {:else}
     <div class="chead">
-      <div class="r1">
-        {@render lead?.()}
-        <button class="moreb" aria-haspopup="dialog" disabled={!page} onclick={() => (sheet = { kind: 'more' })}>More{#if page && !page.date}<span class="dot" aria-label="no date"></span>{/if}</button>
-      </div>
-      <!-- the trip gets a row of its own: beside the view buttons it was squeezed to its number -->
       <div class="r2">
+        {@render lead?.()}
         <PanelUndo scope="notebook" label="in the notebook" />
         <select value={cave.trip} aria-label="Trip" onchange={(e) => (cave.trip = e.currentTarget.value)}>
           {#each trips as t}<option value={t.id}>{tripLabel(t)}</option>{/each}
         </select>
         <button class="sq" title="Start a new trip (a new page)" aria-label="New trip" onclick={newTrip}><Plus size={18} /></button>
+        <button class="moreb" aria-haspopup="dialog" disabled={!page} onclick={() => (sheet = { kind: 'more' })}>More{#if page && !page.date}<span class="dot" aria-label="no date"></span>{/if}</button>
       </div>
       {#if message}
         <span class="msg" role="alert">{message}</span>
@@ -571,9 +568,9 @@
   .compact input, .compact select { font-size: 16px; height: 40px; box-sizing: border-box; padding: 0 6px; }
   .compact button { min-height: 40px; touch-action: manipulation; }
   .chead { display: flex; flex-direction: column; gap: 2px; padding: var(--p-gap, 4px) var(--p-pad, 6px); border-bottom: 1px solid var(--line); flex: none; }
-  .r1, .r2 { display: flex; align-items: center; gap: var(--p-gap, 4px); }
+  .r2 { display: flex; align-items: center; gap: var(--p-gap, 4px); }
   .r2 select { flex: 1; min-width: 0; }
-  .r1 .moreb { margin-left: auto; }
+  .r2 :global(button.moreb) { width: auto; }
   .sq, .r2 :global(button) { flex: none; width: 40px; height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--p-radius, 8px); background: var(--panel-2); color: var(--text); }
   .r2 :global(button:disabled), .compact button:disabled { opacity: 0.4; }
   button.moreb, .cadd button, button.nxt { flex: none; position: relative; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--p-radius, 8px); background: var(--panel-2); color: var(--text); font: inherit; }
