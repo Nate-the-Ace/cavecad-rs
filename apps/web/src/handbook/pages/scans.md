@@ -53,7 +53,14 @@ When a scan page is opened from its real place, CaveCAD asks once for the full p
 
 ### Fit style
 
-With three or more matches, the **Fit** list appears. **Rigid** keeps the scan's shape, **Stretch** takes out scanner stretch, and **Rubber sheet** bends the scan so every match lands on its station.
+With matches made, **Fit** chooses how the page is fitted: **Rigid** keeps the scan's shape, **Warp** (stretch) takes out scanner stretch, and **Rubber** (rubber sheet) bends the scan so every match lands on its station. Warp needs three matches; with fewer the page is fitted rigid. Fit is in the Align bar here, and in the ribbon when the page or the scan under the Map is picked.
+
+### Change pages from the ribbon
+
+- Click a page in the list to show it and pick it. **Shift**-click picks a run of pages, **Ctrl**-click (⌘ on a Mac) adds or drops one.
+- The ribbon shows the pages' **Note**, **Complete** and **Hidden**, the **Trips** they go with (a tick each; a dashed box means only some of the picked pages have it), and for a page placed under the trip open in the Notebook its **Fit**, **Clean paper**, **Strength** and **Opacity**. One page also shows where it is placed, how many matches it has and how far the survey has drifted under it.
+- Unticking a trip takes the pages off it, with their matches and outlines for that trip. The message says so, and **Undo** brings them back.
+- A scan clicked in the Map, a Profile or a Cross Section shows the same settings, for that view.
 
 ### Track what you have done
 
