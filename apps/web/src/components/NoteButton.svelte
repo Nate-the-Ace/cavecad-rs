@@ -12,7 +12,9 @@
   import { canRecord, cancelNote, recorder, retrySave, startNote, stopNote } from '../lib/recorder.svelte';
   import { MIN_HOLD_MS, pressAction } from '../lib/voice-files';
 
-  let { scope, strip = false }: { scope: Scope; strip?: boolean } = $props();
+  // `station` (spec 2026-12-14-notebook-videos): records at that station instead (a picked station's slide-up on Sketch).
+  let { scope, strip = false, station }: { scope: Scope; strip?: boolean; station?: { id: string; label: string } } = $props();
+  const at = $derived(station?.label ?? survey.standing);
   const able = canRecord();
   let downAt = 0;
   let held = false;
@@ -32,7 +34,7 @@
     const what = pressAction(hold, phase, recorder.on);
     if (what === 'start') {
       downAt = Date.now();
-      const no = await startNote({ label: survey.standing, trip: cave.trip, scope, rerecord: '' });
+      const no = await startNote({ label: at, trip: cave.trip, scope, rerecord: '' });
       if (no) say(no);
       else if (hold && !held) {
         cancelNote(); // let go while the phone asked for the microphone
@@ -51,9 +53,9 @@
   <button
     class:rec={recorder.on}
     aria-pressed={recorder.on}
-    aria-label={recorder.on ? 'Stop recording' : `Record a voice note at ${survey.standing || 'the station'}`}
-    title={!able ? 'This browser cannot record voice notes' : phonePrefs.holdToTalk ? 'Hold while you talk' : recorder.on ? 'Stop recording' : 'Record a voice note at the station you stand at'}
-    disabled={!able || (!recorder.on && !survey.standing)}
+    aria-label={recorder.on ? 'Stop recording' : `Record a voice note at ${at || 'the station'}`}
+    title={!able ? 'This browser cannot record voice notes' : phonePrefs.holdToTalk ? 'Hold while you talk' : recorder.on ? 'Stop recording' : station ? `Record a voice note at ${station.label}` : 'Record a voice note at the station you stand at'}
+    disabled={!able || (!recorder.on && !at)}
     onclick={() => void act('click')}
     onpointerdown={(e) => {
       if (!phonePrefs.holdToTalk) return;

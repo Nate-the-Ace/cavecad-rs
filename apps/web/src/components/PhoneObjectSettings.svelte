@@ -18,6 +18,8 @@
   import PickWhat from './PickWhat.svelte';
   import MediaPlayer from './MediaPlayer.svelte';
   import PhotoView from './PhotoView.svelte';
+  import CameraButton from './CameraButton.svelte';
+  import NoteButton from './NoteButton.svelte';
   import { noteTitle } from '../lib/voice-files';
   import type { PhotoSubject, VoiceSubject } from '../lib/property-defs';
   import { showPanel } from '../lib/workspace.svelte';
@@ -61,6 +63,12 @@
     return mode !== '' ? loadSubjects({ stations: stationIds, shots: shotIds, drawn: kinds.length ? [] : ids, scans: scanIds, photos: photoIds, voiceNotes: voiceIds, measures: measureIds, trips: picks.filter((p) => p.kind === 'trip').map((p) => p.id), members: picks.filter((p) => p.kind === 'member').map((p) => p.id), scanPages: picks.filter((p) => p.kind === 'scanpage').map((p) => p.id), frames: frameIds, grids: gridIds, sheets: sheetIds, halo: picks.some((p) => p.kind === 'halo') }) : [];
   });
   /** The picked photos, clips and voice notes: one gets its player (a clip with its picture) or View; several get a row each. */
+  // one picked station on Sketch: Photo, Clip and Note for it (spec 2026-12-14-notebook-videos, "Taking things for a station")
+  const takeAt = $derived.by(() => {
+    if (mode !== 'pick' || pickKind !== 'station' || phone.tab !== 'sketch') return null;
+    const s = subjects.find((x) => x.type === 'station');
+    return s && s.type === 'station' ? { id: s.id, label: s.data.label } : null;
+  });
   const mediaSubs = $derived(subjects.filter((s): s is PhotoSubject | VoiceSubject => s.type === 'photo' || s.type === 'voice'));
   const isClipS = (s: PhotoSubject | VoiceSubject): boolean => s.type === 'photo' && s.data.seconds !== null;
   const mediaName = (s: PhotoSubject | VoiceSubject): string => (s.type === 'voice' ? noteTitle(s.data) : `${s.data.seconds !== null ? 'Clip' : 'Photo'} at ${s.data.station_label || 'no station yet'}`);
@@ -174,6 +182,13 @@
         <button class="done" onclick={done}>Done</button>
       </span>
     </header>
+    {#if takeAt}
+      <div class="take" role="group" aria-label="Take for {takeAt.label}">
+        <CameraButton scope={phone.sketch} mode="photo" strip station={takeAt} label="Photo" />
+        <CameraButton scope={phone.sketch} mode="clip" strip station={takeAt} label="Clip" />
+        <NoteButton scope={phone.sketch} strip station={takeAt} />
+      </div>
+    {/if}
     <div class="body" class:pick={mode === 'pick'}>
       {#if (registryPick || mode === 'multi') && mediaSubs.length === 1}
         {@const m = mediaSubs[0]}
@@ -237,6 +252,11 @@
 
 <style>
   .strip { position: absolute; left: 0; right: 0; bottom: 0; max-height: 75%; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--line); z-index: 31; touch-action: pan-y; }
+  .take { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 var(--p-pad) var(--p-gap); flex: none; }
+  .take :global(.cam), .take :global(.note) { width: 100%; }
+  .take :global(button) { width: 100%; min-height: 56px; border: 1px solid var(--line); border-radius: var(--p-radius, 8px); background: none; color: var(--text); font: inherit; }
+  .take :global(.msg button) { width: auto; min-height: 0; }
+  .take :global(button.rec) { background: #d92d20; border-color: #d92d20; color: #fff; }
   .saved { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 8px; min-height: var(--p-row); padding: 0 var(--p-gap) 0 var(--p-pad); background: var(--panel); border-top: 1px solid var(--line); z-index: 31; font-size: var(--p-font); }
   .saved .msg { flex: 1; color: var(--muted); }
   .saved .u { display: inline-flex; gap: 4px; }

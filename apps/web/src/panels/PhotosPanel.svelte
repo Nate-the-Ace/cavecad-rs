@@ -10,6 +10,7 @@
   import { untrack, type Snippet } from 'svelte';
   import { ImagePlus, Trash2 } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
+  import CameraButton from '../components/CameraButton.svelte';
   import PhotoView from '../components/PhotoView.svelte';
   import ClipOverlay from '../components/ClipOverlay.svelte';
   import ClipDepth from '../components/ClipDepth.svelte';
@@ -148,6 +149,11 @@
     {#if at}<button onclick={() => (at = '')}>All</button>{/if}
     <span class="grow"></span>
     {#if picked.length}<button onclick={() => remove(picked)} title="Take the picked photos out of the cave (Undo brings them back)"><Trash2 size={15} /> Remove</button>{/if}
+    {#if phone.on}
+      <!-- take one here, then choose its station (spec 2026-12-14-notebook-videos) -->
+      {#if clips}<CameraButton scope="photos" mode="clip" ask strip label="Record clip" />
+      {:else}<CameraButton scope="photos" mode="photo" ask strip label="Take photo" />{/if}
+    {/if}
     {#if !clips}<button disabled={photos.busy} onclick={() => input.click()} title="Add pictures to the picked station (or drop them here)"><ImagePlus size={15} /> Add photos…</button>{/if}
     <PanelUndo scope="photos" label="in Photos" />
     <input bind:this={input} type="file" accept="image/*,.heic,.heif" multiple hidden onchange={(e) => { void add(e.currentTarget.files); e.currentTarget.value = ''; }} />
@@ -222,6 +228,10 @@
   .panel { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; outline: none; }
   .bar { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--line); flex: none; }
   .bar button { display: inline-flex; align-items: center; gap: 4px; }
+  .bar :global(.cam.strip) { flex: none; }
+  .bar :global(.cam.strip > button) { padding: 0 12px; }
+  /* the button's message opens below it here: the bar is at the top of the panel */
+  .bar :global(.cam .msg) { bottom: auto; top: 100%; left: auto; right: 0; }
   .pt { font-size: 12px; font-weight: 600; white-space: nowrap; }
   .pt span { font-weight: 400; color: var(--muted); }
   .grow { flex: 1; }
