@@ -1,0 +1,121 @@
+<script lang="ts">
+  // The phone's one menu (spec 2026-12-14-phone-screen-menu): a blue pill at the top left names where you are
+  // ("Sketch › Profile") and carries the instrument link dot; tapping it drops a menu from under the top bar, over the
+  // screen, listing Caves, Survey, the Sketch views, the Notebook views and every Settings section. A tap outside or a
+  // pick closes it. Rows come from lib/screen-menu.ts; counts are read when it opens, not on every change.
+  import { BookOpen, ChartLine, ChevronDown, Folder, Images, List, Map as MapIcon, Mic, Settings as Gear, SquareSplitVertical, Table2, Target, Users } from '@lucide/svelte';
+  import { menuRows, buttonText, goTo, type MenuIcon, type MenuInput } from '../lib/screen-menu';
+  import { phone, showPhoneTab } from '../lib/phone.svelte';
+  import { settingsSectionsFor } from '../lib/settings-sections';
+  import { cave, unsaved } from '../lib/cave.svelte';
+  import { survey } from '../lib/survey.svelte';
+  import { engine } from '../lib/engine';
+
+  let { gated }: { gated: boolean } = $props();
+
+  const ICONS: Record<MenuIcon, typeof BookOpen> = { folder: Folder, target: Target, map: MapIcon, chart: ChartLine, square: SquareSplitVertical, list: List, table: Table2, images: Images, mic: Mic, users: Users, gear: Gear };
+  const sections = settingsSectionsFor('phone').map((s) => ({ id: s.id, label: s.label }));
+
+  let open = $state(false);
+  let counts = $state<MenuInput['counts']>({});
+  let sectionStation = $state('');
+
+  /** Reads the counts and the section station; done when the menu opens, so the screens pay nothing for it. */
+  function readNow() {
+    if (gated || !cave.hasCave) {
+      counts = {};
+      sectionStation = '';
+      return;
+    }
+    const safe = <T,>(f: () => T): T | undefined => {
+      try {
+        return f();
+      } catch {
+        return undefined; // a count the engine cannot give is left blank
+      }
+    };
+    counts = {
+      shots: safe(() => (cave.trip ? engine.notebookPage(cave.trip)?.totals.shots : undefined)),
+      stations: safe(() => engine.shelfSummary()?.stations),
+      photos: safe(() => engine.photoList().length),
+      notes: safe(() => engine.noteList().length),
+      cavers: safe(() => engine.caverList().length),
+    };
+    sectionStation = (cave.station && safe(() => engine.scene(cave.adjusted).stations.find((s) => s.id === cave.station)?.label)) || '';
+  }
+
+  const input = $derived<MenuInput>({
+    tab: phone.tab,
+    sketch: phone.sketch,
+    notebook: phone.notebook,
+    settings: phone.settings,
+    sections,
+    gated,
+    caveName: cave.hasCave ? cave.name || 'Untitled cave' : '',
+    unsaved: cave.hasCave && unsaved(),
+    linked: survey.status === 'connected',
+    device: survey.device ?? '',
+    sectionStation,
+    counts,
+  });
+  const rows = $derived(menuRows(input));
+  const label = $derived(buttonText(input));
+  const linked = $derived(survey.status === 'connected');
+
+  function toggle() {
+    if (!open) readNow();
+    open = !open;
+  }
+  function pick(id: string, locked: boolean) {
+    if (locked) return;
+    const to = goTo(id);
+    if (to.section !== undefined) phone.settings = to.section;
+    showPhoneTab(to.show);
+    open = false;
+  }
+</script>
+
+<button class="mbtn" aria-haspopup="menu" aria-expanded={open} aria-label="{label.screen}{label.view ? `, ${label.view}` : ''}: go to another screen" onclick={toggle}>
+  {#if ICONS[label.icon]}{@const I = ICONS[label.icon]}<I size={18} />{/if}
+  <span class="t">{label.screen}{#if label.view}<span class="sep"> › </span>{label.view}{/if}</span>
+  <span class="link" class:on={linked} title={linked ? survey.device || 'Connected' : 'No instrument'}></span>
+  <span class="chev" class:up={open}><ChevronDown size={18} /></span>
+</button>
+
+{#if open}
+  <div class="veil" role="presentation" onclick={() => (open = false)}></div>
+  <div class="menu" role="menu" aria-label="Screens">
+    {#each rows as r, i (r.id)}
+      {#if r.group && rows[i - 1]?.group !== r.group}<h5>{r.group}</h5>{/if}
+      {@const I = ICONS[r.icon]}
+      <button role="menuitemradio" aria-checked={r.current} class:cur={r.current} class:sub={!!r.group} disabled={r.locked} onclick={() => pick(r.id, r.locked)}>
+        <I size={18} />
+        <span class="l">{r.label}</span>
+        {#if r.detail !== undefined || r.dot}
+          <span class="x">{r.detail ?? ''}{#if r.dot === 'unsaved'}<span class="unsaved"></span>{:else if r.dot}<span class="link" class:on={r.dot === 'link-on'}></span>{/if}</span>
+        {/if}
+      </button>
+    {/each}
+  </div>
+{/if}
+
+<style>
+  .mbtn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 8px 0 11px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+  .sep { opacity: 0.7; font-weight: 400; }
+  .chev { display: inline-flex; transition: transform 0.15s; }
+  .chev.up { transform: rotate(180deg); }
+  .link { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; opacity: 0.6; flex: none; box-sizing: border-box; }
+  .link.on { background: var(--ok, #2fb36d); border-color: var(--ok, #2fb36d); opacity: 1; }
+  .unsaved { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
+  /* the menu drops from under the top bar (46px), full width, over the screen */
+  .veil { position: fixed; inset: 46px 0 0 0; z-index: 60; background: rgb(0 0 0 / 0.45); }
+  .menu { position: fixed; z-index: 61; top: 46px; left: 0; right: 0; max-height: calc(100dvh - 46px - 40px); overflow-y: auto; padding: 6px; background: var(--panel); border-bottom: 1px solid var(--line); border-radius: 0 0 16px 16px; box-shadow: 0 12px 30px rgb(0 0 0 / 0.45); animation: drop 0.16s ease-out; }
+  @keyframes drop { from { transform: translateY(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .menu h5 { margin: 8px 10px 2px; font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .menu button { width: 100%; min-height: var(--p-hit, 44px); padding: 0 10px; display: flex; align-items: center; gap: 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+  .menu button.sub { padding-left: 30px; }
+  .menu button.cur { background: var(--accent-bg); }
+  .menu button:disabled { opacity: 0.4; cursor: default; }
+  .menu .l { flex: none; }
+  .menu .x { margin-left: auto; min-width: 0; display: inline-flex; align-items: center; gap: 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 12px; }
+</style>
