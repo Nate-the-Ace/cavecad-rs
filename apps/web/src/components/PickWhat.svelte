@@ -13,7 +13,7 @@
   import { scanWhat, viewWords, type ScanPageData } from '../lib/scan-props';
   import type { ScanSubject } from '../lib/property-defs';
   import type { HaloData } from '../lib/halo-props';
-  import { gridName, ratioText, type FrameData } from '../lib/sheet-props';
+  import { gridName, ratioText, type FrameData, type GridData } from '../lib/sheet-props';
 
   let { subjects, kindName }: { subjects: AnySubject[]; kindName: (kind: string) => string; part?: string } = $props();
 
@@ -79,6 +79,10 @@
     {@const cell = d.frame.shows.startsWith('section:')}
     <div class="row"><strong class="label">{cell ? `Cell ${d.frame.label}` : d.frame.label || (d.frame.id === 'main' ? 'Main frame' : 'Viewframe')}</strong>{#if d.frame.locked}<span class="tag">Locked</span>{/if}</div>
     <div class="row muted">{cell ? gridName(d.group) : d.sheetName} · {ratioText(d.frame.feet_per_inch)}</div>
+  {:else if one?.type === 'sectiongrid'}
+    {@const d = one.data as GridData}
+    <div class="row"><strong class="label">{gridName(d.group)}</strong></div>
+    <div class="row muted">{d.cells} cell{d.cells === 1 ? '' : 's'} · {d.sheets} sheet{d.sheets === 1 ? '' : 's'}</div>
   {:else}
     <div class="row">{what}</div>
     <div class="row muted">{own ? 'Shift-click adds · Esc clears' : 'Click adds · Shift-click removes · Esc clears'}</div>

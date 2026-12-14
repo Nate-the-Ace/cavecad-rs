@@ -24,8 +24,9 @@ import { applyAll, applyTick, commonProps, type Prop, type Subject, type Value }
 import { memberProps, parseMemberId, tripProps, type MemberData, type TripData, type TripSettingsIO } from './trip-props';
 import { placementFor, scanFitProp, scanLookProps, scanPageProps, type Placement, type ScanIO, type ScanPageData } from './scan-props';
 import { align, isHidden, setHidden } from './scans.svelte';
-import { frameProps, splitFrame, type FrameData, type GridData, type SheetData } from './sheet-props';
+import { frameProps, gridProps, splitFrame, titleProps, type FrameData, type GridData, type SheetData } from './sheet-props';
 import { orderedScales } from './sheet.svelte';
+import { gridParams, gridSet, shownStations } from './section-grid.svelte';
 import { haloProps, type HaloData } from './halo-props';
 import { syncToTrip } from './survey.svelte';
 import type { TripDetail } from './notebook';
@@ -157,6 +158,15 @@ const familyKinds = (family: string): string[] => {
     const named = new Set([...groups.flatMap((x) => x.tools.map((t) => t.key)), 'passage-wall', 'centerline']);
     const kinds = new Set([...engine.fills().map((f) => f.key), 'fill-custom', ...engine.mapLines(cave.adjusted).map((l) => l.kind)]);
     return [...kinds].filter((k) => !named.has(k) && !isSymbolKind(k));
+  } catch {
+    return [];
+  }
+};
+
+/** The papers a sheet or grid may use, by name. */
+const paperNames = (): string[] => {
+  try {
+    return engine.sheetOptions().papers.map((p) => p.name);
   } catch {
     return [];
   }
@@ -460,6 +470,8 @@ export const PROPERTIES: Prop[] = [
   ...memberProps(tripIO, memberOf),
   ...haloProps(engine, (m) => formatLength(m, cave.units)),
   ...frameProps(engine, plotScales, familyKinds),
+  ...gridProps({ sheetGridSet: gridSet }, paperNames, plotScales, tripChoices, shownStations),
+  ...titleProps(engine),
   ...clipProps(engine, mediaOf),
   photoStationProp(engine, (s) => ({ station: photoOf(s).station }), stationChoices),
   photoHeadingProp(engine, mediaOf, trackOf),
@@ -623,6 +635,14 @@ export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn
     const d = sheetsAll.find((x) => x.id === sheet);
     const f = d?.frames.find((x) => x.id === frame);
     if (d && f) out.push({ type: 'viewframe', id, data: { sheet, sheetName: d.name, group: d.auto?.group ?? '', frame: f } });
+  }
+  for (const group of sel.grids ?? []) {
+    const params = gridParams(group);
+    if (!params) continue;
+    const sheets = sheetsAll.filter((d) => d.auto?.group === group);
+    const cells = sheets.reduce((n, d) => n + d.frames.filter((f) => f.shows.startsWith('section:')).length, 0);
+    const shown = (sheets[0] && engine.sheetTitleValues(sheets[0].id)) || {};
+    out.push({ type: 'sectiongrid', id: group, data: { group, params, sheets: sheets.length, cells, values: params.values ?? {}, shown } });
   }
   if (sel.halo) out.push({ type: 'halo', id: 'halo', data: engine.halo() });
   return out;

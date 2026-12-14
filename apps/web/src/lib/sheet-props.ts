@@ -3,7 +3,7 @@
 // properties share; the properties themselves are added beside them (frameProps, gridProps, sheetProps, titleProps).
 // Engine-free (the engine comes in as small IO interfaces), so the rules are checked in Node.
 import { MIXED, type Prop, type Subject, type Value } from './properties.ts';
-import type { FrameEdit, SectionGridParams, TitleValue } from './engine';
+import type { FrameEdit, GridPatch, SectionGridParams, TitleValue } from './engine';
 import { parseScale } from './sheet-scale.ts';
 
 /** A picked viewframe: which sheet it is on, that sheet's name and grid (a section cell's), and the frame as stored. */
@@ -186,4 +186,100 @@ export function frameProps<S extends Subject>(io: FrameIO, scales: () => [number
     info('cell.twist', 'Twist', (d) => `${Math.round(d.frame.twist)}°`),
     info('cell.grid', 'Grid', (d) => gridName(d.group)),
   ];
+}
+
+/** The engine call a grid's settings write through: lays the grid out again; `ok` or `error: ...`. */
+export interface GridIO {
+  sheetGridSet(group: string, patch: GridPatch): string;
+}
+
+const gd = (s: Subject): GridData => s.data as GridData;
+const isGrid = (s: Subject): boolean => s.type === 'sectiongrid';
+const MODES: [string, string][] = [['all', 'All sketched'], ['trip', 'By trip'], ['pick', 'Picked']];
+
+/** A section grid's settings (decisions 3, 18, 19): Which and Trip, Paper, Scale (0 best fit) and Portrait, and what
+ * each cell shows. `trips` lists the cave's trips; `shown` the stations a grid shows now (Picked starts from them). */
+export function gridProps<S extends Subject>(io: GridIO, papers: () => string[], scales: () => [number, string][], trips: () => [string, string][], shown: (group: string) => string[]): Prop<S>[] {
+  const set = (s: S, patch: GridPatch) => io.sheetGridSet(gd(s).group, patch);
+  const extra = (key: string, label: string): Prop<S> => ({
+    id: `grid.show.${key}`,
+    label,
+    group: 'Shows',
+    control: 'toggle',
+    applies: isGrid,
+    read: (s) => !gd(s).params.hidden.includes(key),
+    write: (s, v) => set(s, { hidden: withFamily(gd(s).params.hidden, [key], !!v) }),
+  });
+  return [
+    {
+      id: 'grid.mode',
+      label: 'Which',
+      group: 'Sections',
+      control: 'select',
+      look: 'segmented',
+      options: () => MODES,
+      applies: isGrid,
+      read: (s) => gd(s).params.mode,
+      write: (s, v) => {
+        const p = gd(s).params;
+        if (v === 'trip') return set(s, { mode: 'trip', trip: p.trip || trips()[0]?.[0] || '' });
+        if (v === 'pick') return set(s, { mode: 'pick', stations: p.mode === 'pick' ? p.stations : shown(gd(s).group) });
+        return set(s, { mode: 'all' });
+      },
+    },
+    { id: 'grid.trip', label: 'Trip', group: 'Sections', control: 'select', options: () => trips(), applies: isGrid, disabled: (s) => (gd(s).params.mode === 'trip' ? null : 'Choose By trip first'), read: (s) => gd(s).params.trip, write: (s, v) => set(s, { trip: String(v ?? '') }) },
+    { id: 'grid.paper', label: 'Paper', group: 'Paper', control: 'select', options: () => papers().map((p): [string, string] => [p, p]), applies: isGrid, read: (s) => gd(s).params.paper, write: (s, v) => set(s, { paper: String(v) }) },
+    {
+      id: 'grid.scale',
+      label: 'Scale',
+      group: 'Paper',
+      control: 'select',
+      options: (subjects = []) => scaleChoices(scales(), subjects.filter(isGrid).map((s) => gd(s).params.feet_per_inch).filter((f) => f > 0), [['0', 'Best fit']]),
+      applies: isGrid,
+      read: (s) => (gd(s).params.feet_per_inch > 0 ? scaleKey(gd(s).params.feet_per_inch) : '0'),
+      write: (s, v) => set(s, { feet_per_inch: Number(v) }),
+    },
+    { id: 'grid.turned', label: 'Portrait', group: 'Paper', control: 'toggle', applies: isGrid, read: (s) => gd(s).params.turned, write: (s, v) => set(s, { turned: !!v }) },
+    extra('label', 'Label'),
+    extra('lrud', 'LRUD ticks'),
+    extra('mark', 'Station mark'),
+    extra('border', 'Border'),
+    { id: 'grid.title', label: 'Title block', group: 'Shows', control: 'toggle', applies: isGrid, read: (s) => gd(s).params.title, write: (s, v) => set(s, { title: !!v }) },
+  ];
+}
+
+/** The engine calls the title words write through: one field per write, '' follows the notebook again. */
+export interface TitleIO {
+  sheetSetTitle(sheet: string, field: string, text: string): string;
+  sheetGridSetTitle(group: string, field: string, text: string): string;
+}
+
+/** A title field's typed words, or '' when it follows the notebook (or is not typed). */
+export const titleText = (d: TitleData, field: string): string => (d.values[field]?.link === 'manual' ? d.values[field].text : '');
+
+/** The title block's words, ONE property per field for sheets and grids (decision 20). A linked field following the
+ * notebook reads '' and shows the notebook's words as its placeholder. A grid's write goes to the grid (all its
+ * sheets and its kept settings); a sheet's to that sheet. */
+export function titleProps<S extends Subject>(io: TitleIO): Prop<S>[] {
+  const td = (s: S) => s.data as TitleData;
+  return TITLE_FIELDS.map(
+    (f): Prop<S> => ({
+      id: `title.${f.id}`,
+      label: f.label,
+      group: 'Title block',
+      control: 'text',
+      ...(f.ribbon ? {} : { more: true as const }),
+      applies: (s) => s.type === 'sheet' || s.type === 'sectiongrid',
+      read: (s) => titleText(td(s), f.id),
+      placeholder: (subjects) => {
+        if (!f.linked || !subjects.length) return '';
+        const words = subjects.map((s) => (td(s).values[f.id]?.link === 'manual' ? null : (td(s).shown[f.id] ?? '')));
+        return words.every((w) => w !== null && w === words[0]) ? (words[0] ?? '') : '';
+      },
+      write: (s, v) => {
+        const text = String(v ?? '').trim();
+        return s.type === 'sheet' ? io.sheetSetTitle(s.id, f.id, text) : io.sheetGridSetTitle(s.id, f.id, text);
+      },
+    }),
+  );
 }

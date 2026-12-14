@@ -50,13 +50,14 @@
   const voiceIds = $derived(picks.filter((p) => p.kind === 'voice').map((p) => p.id));
   const measureIds = $derived(picks.filter((p) => p.kind === 'measure').map((p) => p.id));
   const frameIds = $derived(picks.filter((p) => p.kind === 'viewframe').map((p) => p.id));
+  const gridIds = $derived(picks.filter((p) => p.kind === 'sectiongrid').map((p) => p.id));
   /** Lines show only on the Sketch's strip. */
   const lines = $derived(kinds.length ? [] : infos);
   const mode = $derived(cave.tool || picks.some((p) => !shows(p.kind)) ? '' : lines.length + picks.length === 0 ? '' : picks.length === 0 ? 'selection' : lines.length === 0 && picks.length === 1 ? 'pick' : 'multi');
   /** Everything in a mixed selection, as the property registry reads it (lib/property-defs.ts). */
   const subjects = $derived.by(() => {
     void cave.version;
-    return mode !== '' ? loadSubjects({ stations: stationIds, shots: shotIds, drawn: kinds.length ? [] : ids, scans: scanIds, photos: photoIds, voiceNotes: voiceIds, measures: measureIds, trips: picks.filter((p) => p.kind === 'trip').map((p) => p.id), members: picks.filter((p) => p.kind === 'member').map((p) => p.id), scanPages: picks.filter((p) => p.kind === 'scanpage').map((p) => p.id), frames: frameIds, halo: picks.some((p) => p.kind === 'halo') }) : [];
+    return mode !== '' ? loadSubjects({ stations: stationIds, shots: shotIds, drawn: kinds.length ? [] : ids, scans: scanIds, photos: photoIds, voiceNotes: voiceIds, measures: measureIds, trips: picks.filter((p) => p.kind === 'trip').map((p) => p.id), members: picks.filter((p) => p.kind === 'member').map((p) => p.id), scanPages: picks.filter((p) => p.kind === 'scanpage').map((p) => p.id), frames: frameIds, grids: gridIds, halo: picks.some((p) => p.kind === 'halo') }) : [];
   });
   /** The picked photos, clips and voice notes: one gets its player (a clip with its picture) or View; several get a row each. */
   const mediaSubs = $derived(subjects.filter((s): s is PhotoSubject | VoiceSubject => s.type === 'photo' || s.type === 'voice'));
@@ -67,7 +68,7 @@
   /** The picked photos and clips, in pick order: the viewer swipes between them. */
   const viewIds = (): string[] => mediaSubs.filter((m) => m.type === 'photo').map((m) => m.id);
   const count = (n: number, one: string, many: string) => (n ? [`${n} ${n === 1 ? one : many}`] : []);
-  const multiTitle = $derived([...count(stationIds.length, 'station', 'stations'), ...count(shotIds.length, 'leg or splay', 'legs and splays'), ...count(infos.length, 'drawn object', 'drawn objects'), ...count(scanIds.length, 'scan', 'scans'), ...count(photoIds.length, 'photo', 'photos'), ...count(voiceIds.length, 'voice note', 'voice notes'), ...count(measureIds.length, 'measurement', 'measurements'), ...count(frameIds.length, 'viewframe', 'viewframes')].join(', '));
+  const multiTitle = $derived([...count(stationIds.length, 'station', 'stations'), ...count(shotIds.length, 'leg or splay', 'legs and splays'), ...count(infos.length, 'drawn object', 'drawn objects'), ...count(scanIds.length, 'scan', 'scans'), ...count(photoIds.length, 'photo', 'photos'), ...count(voiceIds.length, 'voice note', 'voice notes'), ...count(measureIds.length, 'measurement', 'measurements'), ...count(frameIds.length, 'viewframe', 'viewframes'), ...count(gridIds.length, 'section grid', 'section grids')].join(', '));
   const alike = $derived(infos.every((i) => i.kind === infos[0]?.kind));
   const kind = $derived(infos[0]?.kind ?? '');
   // what the thing is called: a symbol is a "Symbol" and which one it is, a line is a "Line" and which type, and so on
@@ -88,7 +89,7 @@
   // several things selected: "Multiple", and below it only what they can all be changed together by
   // a picked station, leg or splay is drawn from the property registry (CommonProps), as on the desktop ribbon;
   // other picked things (a scan, photo, voice note, halo ...) keep a tab of their own (lib/inspectors.ts)
-  const REGISTRY_NAMES: Record<string, string> = { station: 'Station', leg: 'Survey leg', splay: 'Splay', photo: 'Photo', voice: 'Voice note', trip: 'Trip', member: 'Team member', scanpage: 'Scan page', scan: 'Scan', halo: 'Rock halo', viewframe: 'Viewframe' };
+  const REGISTRY_NAMES: Record<string, string> = { station: 'Station', leg: 'Survey leg', splay: 'Splay', photo: 'Photo', voice: 'Voice note', trip: 'Trip', member: 'Team member', scanpage: 'Scan page', scan: 'Scan', halo: 'Rock halo', viewframe: 'Viewframe', sectiongrid: 'Section grid' };
   const registryPick = $derived(mode === 'pick' && pickKind in REGISTRY_NAMES);
   const title = $derived(
     mode === 'pick' && pickKind ? (REGISTRY_NAMES[pickKind] ?? inspectorFor(pickKind)?.title ?? '') : mode === 'multi' || infos.length > 1 ? 'Multiple' : category(kind),

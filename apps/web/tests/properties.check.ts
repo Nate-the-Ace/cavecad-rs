@@ -453,5 +453,38 @@ ok(fp('cell.scale').read(fCell) === '1:120' && fp('cell.grid').read(fCell) === '
 ok(commonProps([fMain, fCell], fprops).map((p) => p.id).join() === 'frame.locked', 'a frame and a cell share Lock');
 ok(fp('frame.scale').options!([fMain, frameS('x', { feet_per_inch: 250 / 12 })]).some(([, l]) => l === '1:250 (custom)'), 'an unlisted scale is offered as custom');
 
+// A section grid's settings and the title block words (lib/sheet-props.ts gridProps, titleProps)
+import { gridProps, titleProps } from '../src/lib/sheet-props.ts';
+const gCalls: string[] = [];
+const gprops = gridProps<Subject>({ sheetGridSet: (g: string, p: object) => (gCalls.push(`${g} ${JSON.stringify(p)}`), 'ok') }, () => ['ANSI B -- 17 x 11'], () => [[20, '1" = 20 ft']], () => [['t1', 'Trip 1'], ['t2', 'Trip 2']], () => ['st1', 'st2']);
+const gp = (id: string) => gprops.find((p) => p.id === id)!;
+const gridS = (group: string, o: object = {}, values: object = {}): Subject => ({
+  type: 'sectiongrid',
+  id: group,
+  data: { group, params: { kind: 'sections', group, paper: 'ANSI B -- 17 x 11', turned: false, feet_per_inch: 0, metric: false, mode: 'all', trip: '', stations: [], hidden: [], title: true, values, ...o }, sheets: 1, cells: 2, values, shown: { caveName: 'Pitfall Cave' } },
+});
+ok(disabledWhy([gridS('g1')], gp('grid.trip')) !== null && disabledWhy([gridS('g1', { mode: 'trip', trip: 't1' })], gp('grid.trip')) === null, 'Trip is greyed unless By trip');
+gCalls.length = 0;
+writeAll([gridS('g1')], gp('grid.mode'), 'trip');
+ok(gCalls.join() === 'g1 {"mode":"trip","trip":"t1"}', `By trip with no trip takes the first (got ${gCalls.join()})`);
+gCalls.length = 0;
+writeAll([gridS('g1')], gp('grid.mode'), 'pick');
+ok(gCalls.join() === 'g1 {"mode":"pick","stations":["st1","st2"]}', 'Picked starts from the stations shown now');
+ok(gp('grid.scale').read(gridS('g1')) === '0' && gp('grid.scale').options!([gridS('g1')])[0].join() === '0,Best fit', 'scale 0 is Best fit');
+gCalls.length = 0;
+writeAll([gridS('g1'), gridS('g2', { hidden: ['lrud'] })], gp('grid.show.lrud'), false);
+ok(gCalls.join('|') === 'g1 {"hidden":["lrud"]}', 'a change to several grids goes to each that differs');
+const tCalls: string[] = [];
+const tprops = titleProps<Subject>({ sheetSetTitle: (s: string, f: string, t: string) => (tCalls.push(`sheet ${s} ${f}=${t}`), 'ok'), sheetGridSetTitle: (g: string, f: string, t: string) => (tCalls.push(`grid ${g} ${f}=${t}`), 'ok') });
+const tp = (id: string) => tprops.find((p) => p.id === `title.${id}`)!;
+const tLinked = gridS('g1');
+ok(tp('caveName').read(tLinked) === '' && tp('caveName').placeholder!([tLinked]) === 'Pitfall Cave', 'a linked field following the notebook reads empty, the notebook words as placeholder');
+const tTyped = gridS('g3', {}, { caveName: { text: 'Pitfall', link: 'manual' } });
+ok(tp('caveName').read(tTyped) === 'Pitfall' && tp('caveName').placeholder!([tTyped]) === '', 'a typed field reads its words');
+tCalls.length = 0;
+writeAll([tTyped], tp('caveName'), '');
+ok(tCalls.join() === 'grid g3 caveName=', 'clearing it follows the notebook again');
+ok(tprops.length === 12 && tprops.filter((p) => !p.more).map((p) => p.id).join() === 'title.caveName,title.location,title.surveyedBy,title.date', 'twelve fields, four on the ribbon, the rest under All fields…');
+
 if (bad) process.exit(1);
 console.log('properties ok');

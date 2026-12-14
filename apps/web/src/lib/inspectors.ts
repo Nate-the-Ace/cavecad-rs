@@ -1,5 +1,5 @@
 // What the ribbon (and the phone's settings strip) shows when one thing that has its own tab is picked: one entry per
-// kind. Stations, legs, splays, photos, voice notes, trips, members, scan pages, placed scans, viewframes, sheets and the rock halo have none: they are drawn from the property registry (`lib/property-defs.ts`) like
+// kind. Stations, legs, splays, photos, voice notes, trips, members, scan pages, placed scans, viewframes, section grids, sheets and the rock halo have none (only a measurement keeps a tab of its own): they are drawn from the property registry (`lib/property-defs.ts`) like
 // drawn objects (spec docs/superpowers/specs/2026-12-13-ribbon-registry-design.md). To give another pickable thing a
 // tab of its own: add its kind to `PickKind` in `cave.svelte.ts`, make a component that draws the `part`s listed here
 // (and edits through the engine as one undoable step in its panel's own history), and register it below. Prefer the
@@ -7,7 +7,6 @@
 
 import type { Component } from 'svelte';
 import type { PickKind } from './cave.svelte';
-import SectionGridTab from '../components/SectionGridTab.svelte';
 import MeasureTab from '../components/MeasureTab.svelte';
 
 export interface Inspector {
@@ -19,21 +18,9 @@ export interface Inspector {
 }
 
 /** The picked kinds that have a tab of their own (stations, legs and splays come from the registry). */
-export type InspectorKind = Exclude<PickKind, '' | 'station' | 'leg' | 'splay' | 'photo' | 'voice' | 'trip' | 'member' | 'scanpage' | 'scan' | 'halo' | 'viewframe' | 'sheet'>;
+export type InspectorKind = Exclude<PickKind, '' | 'station' | 'leg' | 'splay' | 'photo' | 'voice' | 'trip' | 'member' | 'scanpage' | 'scan' | 'halo' | 'viewframe' | 'sectiongrid' | 'sheet'>;
 
 export const INSPECTORS: Record<InspectorKind, Inspector> = {
-  // a grid of cross sections on sheets (picked by choosing one of its sheets in the Sheet panel)
-  sectiongrid: {
-    title: 'Section grid',
-    groups: [
-      { name: 'Sections', part: 'sections' },
-      { name: 'Scale', part: 'scale' },
-      { name: 'Paper', part: 'paper' },
-      { name: 'Cell', part: 'cell' },
-      { name: 'Grid', part: 'grid' },
-    ],
-    component: SectionGridTab,
-  },
   // a measurement saved on a clip: its words (its Note) come from the property registry
   measure: { title: 'Measurement', groups: [{ name: 'Measurement', part: 'info' }, { name: 'Words', part: 'Note' }], component: MeasureTab },
 };
