@@ -22,7 +22,7 @@ export interface Inspector {
 }
 
 /** The picked kinds that have a tab of their own (stations, legs and splays come from the registry). */
-export type InspectorKind = Exclude<PickKind, '' | 'station' | 'leg' | 'splay' | 'photo' | 'voice'>;
+export type InspectorKind = Exclude<PickKind, '' | 'station' | 'leg' | 'splay' | 'photo' | 'voice' | 'trip' | 'member' | 'scanpage'>;
 
 export const INSPECTORS: Record<InspectorKind, Inspector> = {
   halo: { title: 'Rock halo', groups: [{ name: 'Rock halo', part: 'main' }], component: HaloTab },
