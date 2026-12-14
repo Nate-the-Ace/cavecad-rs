@@ -17,6 +17,8 @@
   /** One group of a ribbon tab. */
   export interface Group {
     name: string;
+    /** What the ribbon tells groups apart by (folding, widths, keyed lists) when the name alone may repeat; the name by default. */
+    key?: string;
     items: Item[];
     /** A group that draws itself instead of a row of buttons. */
     custom?: Component<any>;
@@ -249,9 +251,9 @@
   const pickGroups = $derived<Group[]>(
     bySubjects
       ? [
-          { name: whatName(facts), items: [], custom: PickWhat, props: { subjects: pickSubjects, kindName } },
+          { name: whatName(facts), key: 'pick:what', items: [], custom: PickWhat, props: { subjects: pickSubjects, kindName } },
           ...byGroup(sharedProps(pickSubjects)).map((g) => ({ name: g.group, items: [], custom: RegistryGroup, props: { part: g.group, subjects: pickSubjects } })),
-          { name: 'Actions', items: [], custom: PickActions, props: { subjects: pickSubjects, facts } },
+          { name: 'Actions', key: 'pick:actions', items: [], custom: PickActions, props: { subjects: pickSubjects, facts } },
           ...(facts.drawn.length ? [commandGroup] : []),
         ]
       : cave.pick.kind
@@ -287,11 +289,12 @@
   const FOLDED = 96; // width of a folded group
   let barW = $state(0);
   // how wide each group wants to be, by name (a selection's groups come and go, so an index would go stale)
+  const groupKey = (g: Group): string => g.key ?? g.name;
   let widths = $state<Record<string, number>>({});
   let openAt = $state<{ i: number; x: number; y: number } | null>(null);
   const collapsed = $derived.by(() => {
     const out = new Set<number>();
-    const w = (i: number) => widths[shownGroups[i].name] ?? 0;
+    const w = (i: number) => widths[groupKey(shownGroups[i])] ?? 0;
     const foldable = (i: number) => !out.has(i) && w(i) > FOLDED;
     if (cave.compactRibbon) {
       shownGroups.forEach((_, i) => foldable(i) && out.add(i));
@@ -408,7 +411,7 @@
     </div>
   </nav>
   <div class="bar" data-tour="ribbon-body" bind:clientWidth={barW}>
-    {#each shownGroups as g, i (g.name)}
+    {#each shownGroups as g, i (groupKey(g))}
       {#if collapsed.has(i)}
         <section class="collapsed">
           <div class="btns">
@@ -427,8 +430,8 @@
     {/each}
     <!-- every group at full size, unseen, so we know how wide each wants to be -->
     <div class="measure" aria-hidden="true" inert>
-      {#each shownGroups as g, i (g.name)}
-        <section bind:offsetWidth={widths[g.name]}>
+      {#each shownGroups as g, i (groupKey(g))}
+        <section bind:offsetWidth={widths[groupKey(g)]}>
           <div class="btns">
             {#if g.custom}<g.custom {...(g.props ?? {})} measure={true} />{/if}
             {#each g.items as item}
