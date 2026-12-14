@@ -2,7 +2,7 @@
   // The contextual tab of picked voice notes (in the Notes panel): where each is, its title (its Note) and, where it
   // applies, its text, straight from the property registry (lib/property-defs.ts). Several picked notes show what they
   // share and change together, one undo step in the Notes panel's history.
-  import PicksTab from './PicksTab.svelte';
+  import RegistryGroup from './RegistryGroup.svelte';
   import { cave } from '../lib/cave.svelte';
   import { loadSubjects } from '../lib/property-defs';
   import { noteTitle } from '../lib/voice-files';
@@ -23,7 +23,7 @@
 {#if part === 'info'}
   <div class="info" title={what}>{what}</div>
 {:else}
-  <PicksTab part={part} {subjects} />
+  <RegistryGroup part={part} {subjects} />
 {/if}
 
 <style>

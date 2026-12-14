@@ -45,7 +45,7 @@
   import EraseTools from './EraseTools.svelte';
   import SheetGroup from './SheetGroup.svelte';
   import { INSPECTORS } from '../lib/inspectors';
-  import PicksTab from './PicksTab.svelte';
+  import RegistryGroup from './RegistryGroup.svelte';
   import { byGroup } from '../lib/properties';
   import { loadSubjects, sharedProps } from '../lib/property-defs';
   import DrawingScale from './DrawingScale.svelte';
@@ -259,8 +259,8 @@
   });
   // what a picked thing's tab holds comes from the inspector registered for its kind
   const pickGroups = $derived<Group[]>(severalPicks ? [
-    { name: 'Selection', items: [], custom: PicksTab, props: { part: 'what', subjects: pickSubjects } },
-    ...byGroup(sharedProps(pickSubjects)).map((g) => ({ name: g.group, items: [], custom: PicksTab, props: { part: g.group, subjects: pickSubjects } })),
+    { name: 'Selection', items: [], custom: RegistryGroup, props: { part: 'Selection', subjects: pickSubjects } },
+    ...byGroup(sharedProps(pickSubjects)).map((g) => ({ name: g.group, items: [], custom: RegistryGroup, props: { part: g.group, subjects: pickSubjects } })),
   ] : cave.pick.kind ? INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].groups.map((g) => ({ name: g.name, items: [], custom: INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].component, props: { part: g.part, kind: cave.pick.kind } })) : []);
   let before = firstTab;
   // Walls from clips' tab comes to the front when it opens (or comes back after a tool), but other tabs can be opened

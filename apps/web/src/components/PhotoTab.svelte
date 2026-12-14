@@ -2,7 +2,7 @@
   // The contextual tab of picked photos (in the Photos panel): where each is and its caption, straight from the property
   // registry (lib/property-defs.ts: the photo's Station, and its Note, which is its caption). Several picked photos show
   // what they share and change together, one undo step in the Photos panel's history.
-  import PicksTab from './PicksTab.svelte';
+  import RegistryGroup from './RegistryGroup.svelte';
   import { cave } from '../lib/cave.svelte';
   import { loadSubjects } from '../lib/property-defs';
 
@@ -22,7 +22,7 @@
 {#if part === 'info'}
   <div class="info" title={what}>{what}</div>
 {:else}
-  <PicksTab part={part} {subjects} />
+  <RegistryGroup part={part} {subjects} />
 {/if}
 
 <style>

@@ -1,0 +1,198 @@
+<script lang="ts">
+  // One ribbon group of registry settings (lib/property-defs.ts) for any picked things, one or many in any mix (spec
+  // 2026-12-13-ribbon-registry). Each setting shows the value they hold alike or VARIOUS, and a change is written to all
+  // of them as one undo step. Laid out in two short rows to fit the fixed ribbon; switches with a `look` are buttons.
+  // When ONE station with notes on several shots is picked, its Note is a which-shot list and that note.
+  import { untrack, type Component } from 'svelte';
+  import { FlipHorizontal2, Landmark } from '@lucide/svelte';
+  import LengthField from './LengthField.svelte';
+  import { changed } from '../lib/cave.svelte';
+  import { engine } from '../lib/engine';
+  import { pressState, sharedValue, writeAll, type Prop, type Value } from '../lib/properties';
+  import { sharedProps, type AnySubject } from '../lib/property-defs';
+  import { stationNoteChoices } from '../lib/note-prop';
+
+  let { part, subjects }: { part: string; subjects: AnySubject[]; kind?: string } = $props();
+
+  const ICONS: Record<string, Component<any>> = { landmark: Landmark, flip: FlipHorizontal2 };
+  /** A button with an icon is drawn big (a ribbon tool button); letters are drawn small. */
+  const big = (p: Prop) => !!p.face && p.face in ICONS && (p.look === 'button' || p.control === 'press');
+  const letters = (p: Prop) => p.look === 'button' && !!p.face && !(p.face in ICONS);
+
+  const list = $derived(sharedProps(subjects).filter((p) => p.group === part));
+  const noteChoices = $derived(part === 'Note' ? stationNoteChoices(subjects) : []);
+  type Cell = { p: Prop; open?: Prop } | { letters: Prop[] };
+  const cells = $derived.by<Cell[]>(() => {
+    const out: Cell[] = [];
+    for (const p of list) {
+      if (big(p)) continue;
+      if (p.id.endsWith('_open') && list.some((q) => q.id === p.id.slice(0, -5))) continue;
+      if (noteChoices.length && p.id === 'note') continue;
+      const last = out[out.length - 1];
+      if (letters(p)) {
+        if (last && 'letters' in last) last.letters.push(p);
+        else out.push({ letters: [p] });
+        continue;
+      }
+      out.push({ p, open: list.find((q) => q.id === `${p.id}_open`) });
+    }
+    return out;
+  });
+  const bigs = $derived(list.filter(big));
+
+  let message = $state('');
+  let drag = $state<Record<string, number>>({});
+  let noteAt = $state(0);
+  $effect(() => {
+    void subjects;
+    untrack(() => (noteAt = 0));
+  });
+
+  function report(r: string) {
+    message = r === 'ok' ? '' : r.replace(/^error: /, '');
+    changed();
+  }
+  function write(p: Prop, v: Value) {
+    report(engine.editGroup(() => writeAll(subjects, p, v)));
+  }
+  // length fields hold what is typed and are written when it differs from what the picked things hold
+  // (filled before the first render: a length field handed `undefined` has nothing to show)
+  const lensNow = (): Record<string, number | null> => Object.fromEntries(list.filter((p) => p.control === 'length').map((p) => [p.id, sharedValue(subjects, p).value as number | null]));
+  let lens = $state<Record<string, number | null>>(untrack(lensNow));
+  $effect(() => {
+    const lengths = list.filter((p) => p.control === 'length');
+    const subs = subjects;
+    untrack(() => (lens = Object.fromEntries(lengths.map((p) => [p.id, sharedValue(subs, p).value as number | null]))));
+  });
+  function setLength(p: Prop, v: number | null) {
+    lens[p.id] = v;
+    if (v === null) return;
+    const sv = sharedValue(subjects, p);
+    if (sv.various || sv.value !== v) write(p, v);
+  }
+  const angleText = (p: Prop): string => {
+    const sv = sharedValue(subjects, p);
+    return sv.various || sv.value === null ? '' : String(Math.round((sv.value as number) * 100) / 100);
+  };
+  function angle(p: Prop, text: string) {
+    const t = text.trim().replace('°', '');
+    if (t === '') return write(p, null);
+    const n = Number(t);
+    if (Number.isFinite(n)) write(p, n);
+  }
+  function stationNote(text: string) {
+    const c = noteChoices[noteAt];
+    if (!c || text.trim() === c.text) return;
+    report(engine.setStationNote(c.source, text));
+  }
+</script>
+
+<div class="reg">
+  {#if noteChoices.length || cells.length}
+    <div class="grid" style="--cols:{Math.max(1, Math.ceil((cells.length + (noteChoices.length ? 2 : 0)) / 2))}">
+      {#if noteChoices.length}
+        <span class="cell">
+          <select bind:value={noteAt} aria-label="Which note" title="The notes written at this station, one for each shot that arrives">
+            {#each noteChoices as n, i (n.source)}<option value={i}>{n.on}{n.text ? '' : ' (empty)'}</option>{/each}
+          </select>
+        </span>
+        <span class="cell"><input class="txt" type="text" maxlength="200" value={noteChoices[noteAt]?.text ?? ''} placeholder="Note" aria-label="Note" onchange={(e) => stationNote(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && stationNote(e.currentTarget.value)} /></span>
+      {/if}
+      {#each cells as cell, ci (ci)}
+        <span class="cell">
+          {#if 'letters' in cell}
+            <span class="seg" role="group">
+              {#each cell.letters as p (p.id)}
+                {@const st = pressState(sharedValue(subjects, p))}
+                <button class:pressed={st === 'on'} class:mixed={st === 'mixed'} aria-pressed={st === 'mixed' ? 'mixed' : st === 'on'} title={st === 'mixed' ? `${p.label}: various` : p.label} onclick={() => write(p, st !== 'on')}>{p.face}</button>
+              {/each}
+            </span>
+          {:else}
+            {@const p = cell.p}
+            {@const sv = sharedValue(subjects, p)}
+            {#if p.control === 'toggle'}
+              <label class="chk"><input type="checkbox" checked={sv.value === true} indeterminate={sv.various} onchange={(e) => write(p, e.currentTarget.checked)} />{p.label}</label>
+            {:else if p.control === 'length'}
+              <LengthField id={`reg-${p.id}`} label={p.label} min={p.min} placeholder={sv.various ? 'VARIOUS' : ''} bind:value={() => lens[p.id] ?? null, (v) => setLength(p, v)} />
+              {#if cell.open}
+                {@const op = cell.open}
+                {@const ov = sharedValue(subjects, op)}
+                <label class="chk" title="Open: looked, no wall"><input type="checkbox" checked={ov.value === true} indeterminate={ov.various} onchange={(e) => write(op, e.currentTarget.checked)} />open</label>
+              {/if}
+            {:else if p.control === 'angle'}
+              <label class="num"><span>{p.label}</span><input type="text" inputmode="decimal" value={angleText(p)} placeholder={sv.various ? 'VARIOUS' : ''} aria-label={p.label} onchange={(e) => angle(p, e.currentTarget.value)} />°</label>
+            {:else if p.control === 'text' || p.control === 'note'}
+              <label class="num"><span>{p.label}</span><input class="txt" type="text" maxlength="200" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label} onchange={(e) => write(p, e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
+            {:else if p.control === 'select' && p.look === 'segmented'}
+              <span class="seg" role="group" aria-label={p.label}>
+                {#each p.options?.() ?? [] as [v, label] (v)}
+                  {@const on = !sv.various && sv.value === v}
+                  <button class:pressed={on} aria-pressed={on} title={label} onclick={() => write(p, v)}>{label[0]}</button>
+                {/each}
+              </span>
+            {:else if p.control === 'select'}
+              <label class="num"><span>{p.label}</span>
+                <select aria-label={p.label} value={sv.various ? '' : String(sv.value ?? '')} onchange={(e) => write(p, e.currentTarget.value)}>
+                  {#if sv.various}<option value="" disabled>VARIOUS</option>{/if}
+                  {#each p.options?.() ?? [] as [v, label] (v)}<option value={v}>{label}</option>{/each}
+                </select>
+              </label>
+            {:else if p.control === 'range'}
+              {@const shown = drag[p.id] ?? (sv.various ? null : (sv.value as number))}
+              <label class="num"><span>{p.label} <b>{shown === null ? 'VARIOUS' : (p.format?.(shown) ?? String(shown))}</b></span>
+                <input type="range" min={p.min ?? 0} max={p.max ?? 1} step={p.step ?? 0.05} value={shown ?? p.min ?? 0} aria-label={p.label}
+                  oninput={(e) => (drag = { ...drag, [p.id]: +e.currentTarget.value })}
+                  onchange={(e) => {
+                    const v = +e.currentTarget.value;
+                    const { [p.id]: _, ...rest } = drag;
+                    drag = rest;
+                    write(p, v);
+                  }} />
+              </label>
+            {:else if p.control === 'color'}
+              <label class="num"><span>{p.label}</span>
+                <input type="color" aria-label={p.label} value={sv.various || !sv.value ? '#e8e6e1' : String(sv.value)} onchange={(e) => write(p, e.currentTarget.value)} />
+                <button class="small" disabled={!sv.various && !sv.value} onclick={() => write(p, '')}>Auto</button>
+              </label>
+            {:else if p.control === 'press'}
+              <button class="small" aria-pressed={sv.value === true} onclick={() => write(p, sv.various ? true : sv.value !== true)}>{p.label}</button>
+            {/if}
+          {/if}
+        </span>
+      {/each}
+    </div>
+  {/if}
+  {#each bigs as p (p.id)}
+    {@const st = pressState(sharedValue(subjects, p))}
+    {@const Icon = ICONS[p.face!]}
+    <button class="tool" class:pressed={st === 'on'} class:mixed={st === 'mixed'} aria-pressed={st === 'mixed' ? 'mixed' : st === 'on'} title={st === 'mixed' ? `${p.label}: various` : p.label} onclick={() => write(p, p.control === 'press' && st === 'mixed' ? true : st !== 'on')}><Icon size={22} strokeWidth={1.6} /><span>{p.label}</span></button>
+  {/each}
+  {#if message}<span class="msg" role="alert">{message}</span>{/if}
+</div>
+
+<style>
+  .reg { display: flex; align-items: center; gap: 8px; height: 100%; font-size: 12px; }
+  .grid { display: grid; grid-template-rows: repeat(2, auto); grid-template-columns: repeat(var(--cols), auto); grid-auto-flow: column; align-content: center; gap: 4px 12px; height: 100%; }
+  .cell { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .chk { display: inline-flex; align-items: center; gap: 4px; }
+  .num { display: inline-flex; align-items: center; gap: 6px; }
+  .num b { color: var(--text); font-weight: 600; }
+  .num input { width: 4.6em; padding: 3px 6px; text-align: right; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; }
+  input.txt { width: 16em; text-align: left; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; }
+  .num input[type='range'] { width: 110px; padding: 0; }
+  .num input[type='color'] { width: 34px; height: 22px; padding: 0; }
+  select { font: inherit; padding: 2px 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); max-width: 16em; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { min-width: 24px; height: 22px; padding: 0 6px; border: 0; border-right: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+  .seg button:last-child { border-right: 0; }
+  .seg button.pressed { background: var(--accent-bg); color: var(--accent); }
+  .seg button.mixed { background: linear-gradient(135deg, var(--accent-bg) 50%, var(--panel) 50%); }
+  .small { font: inherit; font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; }
+  .small[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+  .small:disabled { opacity: 0.5; }
+  .tool { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 58px; box-sizing: border-box; height: calc(var(--ribbon-body) - 1px); justify-content: center; overflow: hidden; padding: 4px 8px; background: none; border: 0; border-radius: var(--radius); cursor: pointer; font-size: 12px; color: var(--text); }
+  .tool:hover { background: var(--panel-2); }
+  .tool.pressed { background: var(--accent-bg); outline: 1px solid var(--accent); }
+  .tool.mixed { outline: 1px dashed var(--accent); }
+  .msg { color: var(--danger); font-size: 11px; }
+</style>
