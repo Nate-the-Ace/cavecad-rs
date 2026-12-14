@@ -13,7 +13,7 @@ const ok = (c: boolean, m: string) => {
   }
 };
 const none: PickFacts = { stations: 0, legs: 0, splays: 0, drawn: [], photos: 0, clips: 0, voices: 0, others: 0 };
-const line = (o: Partial<DrawnFacts> = {}): DrawnFacts => ({ kind: 'wall', label: 'Wall', symbol: false, fill: false, customFill: false, leader: false, map: true, pattern: true, ...o });
+const line = (o: Partial<DrawnFacts> = {}): DrawnFacts => ({ kind: 'wall', label: 'Wall', symbol: false, fill: false, customFill: false, leader: false, map: true, pattern: true, otherLevel: false, ...o });
 const leader = line({ kind: 'callout', label: 'Leader', symbol: true, leader: true, pattern: false });
 const area = line({ kind: 'fill-sand', label: 'Sand', fill: true });
 
@@ -52,6 +52,11 @@ ok(whatName({ ...none, clips: 1 }) === 'Clip' && whatName({ ...none, voices: 1 }
 ok(tabTitle({ ...none, clips: 2 }) === 'Selection (2)' && tabTitle({ ...none, photos: 1, voices: 1 }) === 'Selection (2)', 'several media: Selection');
 ok(ids({ ...none, photos: 1 }) === 'view,done' && ids({ ...none, clips: 1 }) === 'view,done', 'one photo or clip: View, Done');
 ok(ids({ ...none, clips: 2 }) === 'done' && ids({ ...none, voices: 1 }) === 'transcribe,done', 'several: Done; one voice note: Transcribe again, Done');
+// Other level (spec 2026-12-14-survey-drawn-registry decision 17)
+ok(ids({ ...none, drawn: [line({ otherLevel: true })] }) === 'refit,station-swap,other-level,edit-pattern,reset-style,done', 'one Map line over two levels: Other level, after Station swap');
+ok(ids({ ...none, drawn: [line({ otherLevel: true }), line({ otherLevel: true })] }) === 'station-swap,join,reset-style,done', 'two lines: no Other level');
+ok(!actionsFor({ ...none, stations: 1, drawn: [line({ otherLevel: true })] }).includes('other-level'), 'a line and a station: no Other level');
+
 // a switch drawn as a button
 ok(pressState({ value: true, various: false }) === 'on', 'on');
 ok(pressState({ value: false, various: false }) === 'off', 'off');

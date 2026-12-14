@@ -21,6 +21,8 @@ export interface DrawnFacts {
   map: boolean;
   /** Edit pattern… / Make a pattern… has something to open for it. */
   pattern: boolean;
+  /** One Map line that starts where two passages overlap: Other level can move it onto the other one. */
+  otherLevel: boolean;
 }
 
 /** What is picked: counts of survey things, the drawn objects, stills, clips and voice notes, and anything else (scans, measurements ...). */
@@ -36,7 +38,7 @@ export interface PickFacts {
 }
 
 /** An action the Actions group can show. */
-export type ActionId = 'section' | 'undo-stations' | 'refit' | 'station-swap' | 'join' | 'edit-pattern' | 'reset-style' | 'add-arrow' | 'remove-arrow' | 'view' | 'transcribe' | 'done';
+export type ActionId = 'section' | 'undo-stations' | 'refit' | 'station-swap' | 'other-level' | 'join' | 'edit-pattern' | 'reset-style' | 'add-arrow' | 'remove-arrow' | 'view' | 'transcribe' | 'done';
 
 const total = (f: PickFacts): number => f.stations + f.legs + f.splays + f.drawn.length + f.photos + f.clips + f.voices + f.others;
 /** The name of one picked photo, clip or voice note, or ''. */
@@ -74,6 +76,7 @@ export function actionsFor(f: PickFacts): ActionId[] {
   if (f.stations + f.legs + f.splays > 0) out.push('undo-stations');
   if (one && d.length === 1 && !d[0].symbol) out.push('refit');
   if (d.some((x) => x.map)) out.push('station-swap');
+  if (one && d.length === 1 && d[0].otherLevel) out.push('other-level');
   if (d.length > 1 && d.every((x) => !x.symbol && !x.fill)) out.push('join');
   if (one && d.length === 1 && !d[0].symbol && d[0].pattern) out.push('edit-pattern');
   if (d.some((x) => !x.customFill)) out.push('reset-style');

@@ -6,6 +6,7 @@ import type { PickFacts } from './ribbon-groups';
 import { isStampKind } from './symbols';
 import { isFillKind } from './fills';
 import { patternFor } from './pattern-focus.svelte';
+import { otherLevel } from './line-level';
 
 /** What is picked, for the tab's title, What group and actions. `kindName` names a draw kind (`wall` → `Wall`). */
 export function factsOf(subjects: AnySubject[], kindName: (kind: string) => string): PickFacts {
@@ -17,7 +18,9 @@ export function factsOf(subjects: AnySubject[], kindName: (kind: string) => stri
       else f.legs += 1;
     } else if (s.type === 'drawn') {
       const i = s.data as DrawnInfo;
-      f.drawn.push({ kind: i.kind, label: kindName(i.kind), symbol: isStampKind(i.kind), fill: isFillKind(i.kind), customFill: i.kind === 'fill-custom', leader: i.kind === 'callout', map: i.view === 'map', pattern: !!patternFor(s.id) });
+      // Other level is asked only for ONE picked Map line (it reads where the line hangs)
+      const level = subjects.length === 1 && i.view === 'map' && !isStampKind(i.kind) && otherLevel(s.id) !== null;
+      f.drawn.push({ kind: i.kind, label: kindName(i.kind), symbol: isStampKind(i.kind), fill: isFillKind(i.kind), customFill: i.kind === 'fill-custom', leader: i.kind === 'callout', map: i.view === 'map', pattern: !!patternFor(s.id), otherLevel: level });
     } else if (s.type === 'photo') {
       if ((s.data as PhotoInfo).seconds !== null) f.clips += 1;
       else f.photos += 1;

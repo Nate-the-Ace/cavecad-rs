@@ -1,5 +1,6 @@
 <script lang="ts">
   import { mapCommands } from '../lib/map-commands';
+  import { moveToOtherLevel } from '../lib/line-level';
   import { looks } from '../lib/ink';
   import { onMount, untrack } from 'svelte';
   import { LocateFixed, ChevronDown, Home, Maximize, Box, Square, Eye, Library, Lock, LockOpen } from '@lucide/svelte';
@@ -761,10 +762,9 @@
   /** Moves the line just drawn onto the other level; offered again, so it can go back. */
   function flipLevel() {
     if (!levelChoice) return;
-    const { id, other } = levelChoice;
-    const r = engine.reanchorLine(id, other[0], other[1], cave.adjusted);
+    const id = levelChoice.id;
+    const r = moveToOtherLevel(id);
     if (r !== 'ok') engine.log('warn', 'draw', r);
-    changed();
     showLevel(id);
   }
 

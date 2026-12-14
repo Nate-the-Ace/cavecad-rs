@@ -1,7 +1,8 @@
 <script lang="ts">
   // The Actions group of a picked selection's tab (spec 2026-12-13-ribbon-registry, decision 5): only what applies to
   // the pick (lib/ribbon-groups.ts `actionsFor`). Each runs the same code the old hand-drawn tabs ran.
-  import { Check, Merge, ArrowUpDown, Scissors, RefreshCw, Image as ImageIcon } from '@lucide/svelte';
+  import { Check, Merge, ArrowUpDown, Scissors, RefreshCw, Image as ImageIcon, Layers } from '@lucide/svelte';
+  import { moveToOtherLevel, otherLevelTitle } from '../lib/line-level';
   import PanelUndo from './PanelUndo.svelte';
   import { cave, changed, clearPick, option, requestRefit, selectIds } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
@@ -25,6 +26,10 @@
   const swaps = $derived.by(() => {
     void cave.version;
     return acts.has('station-swap') ? stationSwaps(lineIds, cave.adjusted) : [];
+  });
+  const levelTitle = $derived.by(() => {
+    void cave.version;
+    return acts.has('other-level') ? otherLevelTitle(lineIds[0]) : '';
   });
   const joins = $derived.by(() => {
     void cave.version;
@@ -76,6 +81,9 @@
   {/if}
   {#if acts.has('station-swap')}
     <button class="tool" disabled={!swaps.length} title={stationSwapTitle(!!swaps.length)} onclick={() => run(applyStationSwap(swaps, cave.adjusted))}><ArrowUpDown size={22} strokeWidth={1.6} /><span>Station swap</span></button>
+  {/if}
+  {#if acts.has('other-level')}
+    <button class="tool" title={levelTitle} onclick={() => run(moveToOtherLevel(lineIds[0]))}><Layers size={22} strokeWidth={1.6} /><span>Other level</span></button>
   {/if}
   {#if acts.has('join')}
     <button class="tool" data-join disabled={!joins.length} title={joinTitle(lineIds.length, joins)} onclick={() => (message = applyJoin(lineIds))}><Merge size={22} strokeWidth={1.6} /><span>Join</span></button>
