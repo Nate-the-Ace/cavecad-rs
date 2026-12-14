@@ -4,12 +4,12 @@
   // of them as one undo step. Laid out in two short rows to fit the fixed ribbon; switches with a `look` are buttons.
   // When ONE station with notes on several shots is picked, its Note is a which-shot list and that note.
   import { onDestroy, untrack, type Component } from 'svelte';
-  import { ArrowDownToLine, FlipHorizontal2, Landmark, VolumeX } from '@lucide/svelte';
+  import { ArrowDownToLine, FlipHorizontal2, Landmark, Lock, VolumeX } from '@lucide/svelte';
   import LengthField from './LengthField.svelte';
   import { changed } from '../lib/cave.svelte';
   import { clearLive, setLive } from '../lib/line-style.svelte';
   import { engine } from '../lib/engine';
-  import { applyAll, applyTick, multiState, pressState, relative, sharedValue, shiftAll, type Prop, type Value } from '../lib/properties';
+  import { applyAll, applyTick, disabledWhy, multiState, pressState, relative, sharedValue, shiftAll, type Prop, type Value } from '../lib/properties';
   import { deviceOffset, localInput, parseShift } from '../lib/media-time';
   import { clipTimeText, parseClipTime } from '../lib/media-span';
   import { sharedProps, type AnySubject } from '../lib/property-defs';
@@ -21,7 +21,7 @@
 
   let { part, subjects }: { part: string; subjects: AnySubject[]; kind?: string } = $props();
 
-  const ICONS: Record<string, Component<any>> = { landmark: Landmark, flip: FlipHorizontal2, mute: VolumeX };
+  const ICONS: Record<string, Component<any>> = { landmark: Landmark, flip: FlipHorizontal2, mute: VolumeX, lock: Lock };
   /** A button with an icon is drawn big (a ribbon tool button); letters are drawn small. */
   const big = (p: Prop) => !!p.face && p.face in ICONS && (p.look === 'button' || p.control === 'press');
   const letters = (p: Prop) => p.look === 'button' && !!p.face && !(p.face in ICONS);
@@ -33,7 +33,7 @@
   type Cell = { p: Prop; open?: Prop } | { letters: Prop[] } | { icon: Prop };
   const cells = $derived.by<Cell[]>(() => {
     const out: Cell[] = [];
-    for (const p of list) {
+    for (const p of list.filter((q) => !q.more)) {
       if (p.control === 'team' || p.control === 'multi') continue;
       if (big(p)) {
         if (compact) out.push({ icon: p });
@@ -43,7 +43,8 @@
       if (noteChoices.length && p.id === 'note') continue;
       const last = out[out.length - 1];
       if (letters(p)) {
-        if (last && 'letters' in last) last.letters.push(p);
+        // a run of buttons breaks into rows of four (a viewframe's Shows: 4 × 2)
+        if (last && 'letters' in last && last.letters.length < 4) last.letters.push(p);
         else out.push({ letters: [p] });
         continue;
       }
@@ -52,6 +53,24 @@
     return out;
   });
   const bigs = $derived(compact ? [] : list.filter(big));
+  /** Settings kept under All fields… (a title block's less used fields), drawn in a popup. */
+  const moreList = $derived(list.filter((p) => p.more));
+  let moreAt = $state<{ x: number; y: number } | null>(null);
+  function openMore(e: MouseEvent) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    moreAt = moreAt ? null : { x: Math.max(8, Math.min(r.left, window.innerWidth - 420)), y: r.bottom + 4 };
+  }
+  /** Why a setting is greyed now (every picked thing gives a reason), or null. */
+  const why = (p: Prop): string | null => disabledWhy(subjects, p);
+  /** A text field's words as shown: '' when the picked things differ. */
+  const textOf = (p: Prop): string => {
+    const sv = sharedValue(subjects, p);
+    return sv.various ? '' : String(sv.value ?? '');
+  };
+  /** What an empty text field shows: VARIOUS, what it follows (a linked title field), or its name. */
+  const hintOf = (p: Prop): string => (sharedValue(subjects, p).various ? 'VARIOUS' : p.placeholder?.(subjects) || p.label);
+  /** A linked text field following something (drawn in the accent colour). */
+  const follows = (p: Prop): boolean => !textOf(p) && !!p.placeholder?.(subjects) && !sharedValue(subjects, p).various;
 
   let message = $state('');
   /** What the last change did, in words ("Turned 46 bearings by +1.5°…"). */
@@ -74,6 +93,7 @@
       drag = {};
       message = '';
       said = '';
+      moreAt = null;
     });
   });
   onDestroy(() => {
@@ -202,17 +222,20 @@
             <span class="seg" role="group" aria-label={cell.letters.map((l) => l.label).join(', ')}>
               {#each cell.letters as p (p.id)}
                 {@const st = pressState(sharedValue(subjects, p))}
-                <button class:pressed={st === 'on'} class:mixed={st === 'mixed'} aria-label={p.label} aria-pressed={st === 'mixed' ? 'mixed' : st === 'on'} title={st === 'mixed' ? `${p.label}: various` : p.label} onclick={() => write(p, st !== 'on')}>{p.face}</button>
+                <button class:pressed={st === 'on'} class:mixed={st === 'mixed'} disabled={!!why(p)} aria-label={p.label} aria-pressed={st === 'mixed' ? 'mixed' : st === 'on'} title={why(p) ?? (st === 'mixed' ? `${p.label}: various` : p.label)} onclick={() => write(p, st !== 'on')}>{p.face}</button>
               {/each}
             </span>
           {:else if 'icon' in cell}
             {@const p = cell.icon}
             {@const st = pressState(sharedValue(subjects, p))}
             {@const Icon = ICONS[p.face!]}
-            <button class="small ico" class:mixed={st === 'mixed'} aria-label={p.label} aria-pressed={st === 'mixed' ? 'mixed' : st === 'on'} title={st === 'mixed' ? `${p.label}: various` : p.label} onclick={() => write(p, p.control === 'press' && st === 'mixed' ? true : st !== 'on')}><Icon size={14} strokeWidth={1.8} /></button>
+            <button class="small ico" class:mixed={st === 'mixed'} disabled={!!why(p)} aria-label={p.label} aria-pressed={st === 'mixed' ? 'mixed' : st === 'on'} title={why(p) ?? (st === 'mixed' ? `${p.label}: various` : p.label)} onclick={() => write(p, p.control === 'press' && st === 'mixed' ? true : st !== 'on')}><Icon size={14} strokeWidth={1.8} /></button>
           {:else}
             {@const p = cell.p}
             {@const sv = sharedValue(subjects, p)}
+            {@const off = why(p)}
+            <!-- a fieldset greys every control inside it at once; `display: contents` keeps the layout -->
+            <fieldset class="dis" disabled={!!off} title={off ?? undefined}>
             {#if relative(subjects, p)}
               <label class="num"><span>{p.several ?? p.label}</span><input type="text" placeholder={p.control === 'datetime' ? '+1 h 05 min' : '±°'} aria-label={p.several ?? p.label} onchange={(e) => shiftBy(p, e.currentTarget)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
             {:else if gated(p)}
@@ -238,18 +261,18 @@
             {:else if p.control === 'angle'}
               <label class="num"><span>{p.label}</span><input type="text" inputmode="decimal" value={angleText(p)} placeholder={sv.various ? 'VARIOUS' : ''} aria-label={p.label} use:numpad={{ signed: true }} onchange={(e) => angle(p, e.currentTarget)} />°</label>
             {:else if p.control === 'text' || p.control === 'note'}
-              <label class="num"><span>{p.label}</span><input class="txt" type="text" maxlength="200" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label} list={p.options ? `opts-${p.id}` : undefined}
+              <label class="num"><span>{p.label}</span><input class="txt" type="text" maxlength="200" value={textOf(p)} placeholder={hintOf(p)} class:linked={follows(p)} aria-label={p.label} list={p.options ? `opts-${p.id}` : undefined}
                 onchange={(e) => {
                   const box = e.currentTarget;
                   // refused (a name another station has): the field goes back to what is stored
-                  if (!write(p, box.value)) box.value = sv.various ? '' : String(sv.value ?? '');
+                  if (!write(p, box.value)) box.value = textOf(p);
                 }}
                 onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />{#if p.options}<datalist id={`opts-${p.id}`}>{#each p.options(subjects) as [v, l] (v)}<option value={l}></option>{/each}</datalist>{/if}</label>
             {:else if p.control === 'select' && p.look === 'segmented'}
               {@const opts = p.options?.(subjects) ?? []}
-              <!-- words when there are two choices (All stretches: Straight / Curved), or when letters would not tell them apart
-                   (Rigid / Rubber); more (Align) a letter each -->
-              {@const words = opts.length <= 2 || new Set(opts.map(([, l]) => l[0])).size < opts.length}
+              <!-- words when there are up to three choices (All stretches: Straight / Curved; a grid's Which), or when letters
+                   would not tell them apart (Rigid / Rubber); more (Align) a letter each -->
+              {@const words = opts.length <= 3 || new Set(opts.map(([, l]) => l[0])).size < opts.length}
               {#if words}<span class="lb">{p.label}</span>{/if}
               <!-- VARIOUS: no choice is pressed, the row has a dashed outline (a half-filled button would read as half on) -->
               <span class="seg" class:mixed={sv.various} role="group" aria-label={p.label}>
@@ -289,16 +312,18 @@
               {@const ps = pressState(sv)}
               <button class="small" class:mixed={ps === 'mixed'} aria-pressed={ps === 'mixed' ? 'mixed' : ps === 'on'} onclick={() => write(p, sv.various ? true : sv.value !== true)}>{p.label}</button>
             {/if}
+            </fieldset>
           {/if}
           {#if 'p' in cell && cell.p.warn}{@const w = cell.p.warn(subjects)}{#if w}<span class="warn" title={w} aria-label={w}>⚠</span>{/if}{/if}
         </span>
       {/each}
     </div>
+    {#if moreList.length}<button class="small morebtn" aria-expanded={!!moreAt} onclick={openMore}>All fields…</button>{/if}
   {/if}
   {#each bigs as p (p.id)}
     {@const st = pressState(sharedValue(subjects, p))}
     {@const Icon = ICONS[p.face!]}
-    <button class="tool" class:pressed={st === 'on'} class:mixed={st === 'mixed'} aria-pressed={st === 'mixed' ? 'mixed' : st === 'on'} title={st === 'mixed' ? `${p.label}: various` : p.label} onclick={() => write(p, p.control === 'press' && st === 'mixed' ? true : st !== 'on')}><Icon size={22} strokeWidth={1.6} /><span>{p.label}</span></button>
+    <button class="tool" class:pressed={st === 'on'} class:mixed={st === 'mixed'} disabled={!!why(p)} aria-pressed={st === 'mixed' ? 'mixed' : st === 'on'} title={why(p) ?? (st === 'mixed' ? `${p.label}: various` : p.label)} onclick={() => write(p, p.control === 'press' && st === 'mixed' ? true : st !== 'on')}><Icon size={22} strokeWidth={1.6} /><span>{p.label}</span></button>
   {/each}
   {#each blocks as p (p.id)}
     {#if p.control === 'team'}
@@ -319,9 +344,27 @@
   {#each hints as h (h.id)}
     <span class="hint" role="status">{h.text}{#if h.fix}{@const fix = h.fix}<button class="small" onclick={() => report(engine.editGroup(() => fix.run()))}>{fix.label}</button>{/if}</span>
   {/each}
+  {#if moreAt}
+    <!-- fixed, so the ribbon's clipping never cuts it; it closes on Escape, a click outside, or Close -->
+    <div class="more" role="dialog" aria-label={`${part}: all fields`} style:left="{moreAt.x}px" style:top="{moreAt.y}px">
+      {#each moreList as p (p.id)}
+        {@const off = why(p)}
+        <fieldset class="dis" disabled={!!off} title={off ?? undefined}>
+          <label class="num"><span>{p.label}</span><input class="txt" type="text" maxlength="200" value={textOf(p)} placeholder={hintOf(p)} class:linked={follows(p)} aria-label={p.label}
+            onchange={(e) => {
+              const box = e.currentTarget;
+              if (!write(p, box.value)) box.value = textOf(p);
+            }}
+            onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
+        </fieldset>
+      {/each}
+      <button class="small" onclick={() => (moreAt = null)}>Close</button>
+    </div>
+  {/if}
   {#if message}<span class="msg" role="alert">{message}</span>{/if}
   {#if said}<span class="said" role="status">{said}</span>{/if}
 </div>
+<svelte:window onpointerdown={(e) => moreAt && !(e.target as Element | null)?.closest?.('.more, .morebtn') && (moreAt = null)} onkeydown={(e) => moreAt && e.key === 'Escape' && (moreAt = null)} />
 
 <style>
   .reg { display: flex; align-items: center; gap: 8px; height: 100%; font-size: 12px; }
@@ -366,5 +409,10 @@
   .warn { color: var(--warn); cursor: help; }
   .said { color: var(--muted); font-size: 11px; max-width: 200px; white-space: normal; }
   .num input.date { width: 9.5em; text-align: left; }
+  .dis { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }
+  fieldset.dis:disabled :is(input, select, button, label, span) { opacity: 0.5; cursor: not-allowed; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  input.linked::placeholder { color: var(--accent); }
+  .more { position: fixed; z-index: 60; display: grid; grid-template-columns: repeat(2, auto); gap: 6px 14px; align-items: center; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); font-size: 12px; }
   .hint { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 170px; color: var(--muted); font-size: 11px; white-space: normal; }
 </style>

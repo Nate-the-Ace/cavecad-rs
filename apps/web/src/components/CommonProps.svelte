@@ -4,14 +4,14 @@
   // differ. A change is written to every object that does not already have it, as undoable steps in the Stations history
   // (and the drawing's own). Nothing here is specific to a kind of object: a new property in the registry shows up here.
   import { untrack } from 'svelte';
-  import { FlipHorizontal2, Landmark, VolumeX } from '@lucide/svelte';
+  import { FlipHorizontal2, Landmark, Lock, VolumeX } from '@lucide/svelte';
   import type { Component } from 'svelte';
   import LengthField from './LengthField.svelte';
   import PanelUndo from './PanelUndo.svelte';
   import TeamField from './TeamField.svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, type Scope } from '../lib/engine';
-  import { applyAll, applyTick, byGroup, multiState, pressState, relative, sharedValue, shiftAll, type Prop, type Value } from '../lib/properties';
+  import { applyAll, applyTick, byGroup, disabledWhy, multiState, pressState, relative, sharedValue, shiftAll, type Prop, type Value } from '../lib/properties';
   import { deviceOffset, localInput, parseShift } from '../lib/media-time';
   import { clipTimeText, parseClipTime } from '../lib/media-span';
   import { sharedProps, type AnySubject } from '../lib/property-defs';
@@ -21,7 +21,7 @@
   let { subjects, only = '', undo = true, onwrite }: { subjects: AnySubject[]; only?: string; undo?: boolean; onwrite?: (scopes: { scope: Scope; label: string }[]) => void } = $props();
 
   /** Switches drawn as a button with an icon (the registry's `look: 'button'` with an icon `face`, e.g. Benchmark). */
-  const ICONS: Record<string, Component<any>> = { landmark: Landmark, mute: VolumeX };
+  const ICONS: Record<string, Component<any>> = { landmark: Landmark, mute: VolumeX, lock: Lock };
   const shared = $derived(sharedProps(subjects));
   const groups = $derived(byGroup(shared).filter((g) => !only || g.group === only));
   let message = $state('');
@@ -127,9 +127,9 @@
     list.filter((p) => p.control === 'length').map((len) => ({ len, open: list.find((p) => p.id === `${len.id}_open`) }));
   /** The histories these edits go to: stations and shots in Stations, a drawn object in the view it was drawn in. */
   const scopes = $derived.by<{ scope: Scope; label: string }[]>(() => {
-    const names: Record<string, string> = { stations: 'the survey', map: 'the map', profile: 'the profile', section: 'the cross section', scans: 'the scans', cavers: 'the Cavers list', photos: 'Photos', notes: 'Notes', notebook: 'the notebook' };
+    const names: Record<string, string> = { stations: 'the survey', map: 'the map', profile: 'the profile', section: 'the cross section', scans: 'the scans', cavers: 'the Cavers list', photos: 'Photos', notes: 'Notes', notebook: 'the notebook', sheets: 'the sheets', settings: 'settings' };
     const seen = new Set<string>();
-    const own: Record<string, string> = { scan: 'scans', scanpage: 'scans', caver: 'cavers', photo: 'photos', voice: 'notes', measure: 'photos', trip: 'notebook', member: 'notebook' };
+    const own: Record<string, string> = { scan: 'scans', scanpage: 'scans', caver: 'cavers', photo: 'photos', voice: 'notes', measure: 'photos', trip: 'notebook', member: 'notebook', viewframe: 'sheets', sectiongrid: 'sheets', sheet: 'sheets', halo: 'settings' };
     for (const s of subjects) seen.add(s.type === 'drawn' ? (s.data as { view: string }).view : (own[s.type] ?? 'stations'));
     return [...seen].map((scope) => ({ scope: scope as Scope, label: `in ${names[scope] ?? scope}` }));
   });
@@ -159,6 +159,9 @@
           <div class="items">
             {#each g.props as p (p.id)}
               {@const sv = sharedValue(subjects, p)}
+              {@const off = disabledWhy(subjects, p)}
+              <!-- greyed when every picked thing gives a reason; the reason is said in words (a phone has no hover) -->
+              <fieldset class="dis" disabled={!!off} title={off ?? undefined}>
               {#if relative(subjects, p)}
                 <label class="txt"><span>{p.several ?? p.label}</span><input type="text" placeholder={p.control === 'datetime' ? '+1 h 05 min' : '±°'} aria-label={p.several ?? p.label} onchange={(e) => shiftBy(p, e.currentTarget.value)} /></label>
               {:else if gated(p)}
@@ -197,7 +200,7 @@
                   oninput={(e) => { e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`; }}
                   onchange={(e) => write(p, e.currentTarget.value)}></textarea></label>
               {:else if p.control === 'text'}
-                <label class="txt"><span>{p.label}</span><input type="text" maxlength="200" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label} list={p.options ? `copts-${p.id}` : undefined}
+                <label class="txt"><span>{p.label}</span><input type="text" maxlength="200" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.placeholder?.(subjects) || p.label} class:linked={!sv.various && !sv.value && !!p.placeholder?.(subjects)} aria-label={p.label} list={p.options ? `copts-${p.id}` : undefined}
                   onchange={(e) => {
                     const box = e.currentTarget;
                     if (!write(p, box.value)) box.value = sv.various ? '' : String(sv.value ?? '');
@@ -227,6 +230,8 @@
               {:else}
                 <LengthField id={`common-${p.id}`} label={p.label} min={p.min} placeholder={sv.various ? 'VARIOUS' : ''} bind:value={() => lens[p.id] ?? null, (v) => (lens[p.id] = v)} />
               {/if}
+              {#if off}<small class="why">{off}</small>{/if}
+              </fieldset>
               {#if p.warn}{@const w = p.warn(subjects)}{#if w}<div class="warnline">⚠ {w}</div>{/if}{/if}
             {/each}
           </div>
@@ -286,5 +291,9 @@
   .ticks { display: flex; flex-direction: column; gap: 4px; width: 100%; }
   .chk.part { outline: 1px dashed var(--accent); outline-offset: 2px; border-radius: 4px; }
   .warnline { flex-basis: 100%; color: var(--warn); font-size: 12px; }
+  .dis { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }
+  fieldset.dis:disabled :is(input, select, button, label, textarea) { opacity: 0.5; }
+  .why { flex-basis: 100%; color: var(--muted); font-size: 11px; }
+  input.linked::placeholder { color: var(--accent); }
   .hint { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
 </style>
