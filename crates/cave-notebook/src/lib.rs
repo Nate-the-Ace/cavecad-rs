@@ -23,7 +23,9 @@ pub use live::{
     Measured, Side, add_measured_shot, set_readings, set_station_wall, set_station_walls,
     station_named, station_walls, stations_in_use, suggest_next, suggest_next_prefixed,
 };
-pub use page::{ClosureRow, Lrud, Page, Row, RowKind, Totals, TripChoice, page, trips};
+pub use page::{
+    ClosureRow, Lrud, Page, Row, RowKind, Totals, TripChoice, TripDetail, page, trip_detail, trips,
+};
 
 /// Degrees by which a foresight and backsight may disagree before the page flags them.
 pub const BACKSIGHT_TOLERANCE_DEG: f64 = 3.0;

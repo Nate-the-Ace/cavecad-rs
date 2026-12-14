@@ -829,3 +829,108 @@ fn a_move_and_a_concurrent_unit_bearing_edit_merge_last_writer_wins() {
         "metres read as feet: the shot shrinks (the known limit)"
     );
 }
+
+// ---- a trip's settings for the registry (spec 2026-12-14-trips-scans-registry) ----
+use cave_notebook::{TripField, set_trip_field, trip_detail};
+
+#[test]
+fn a_trips_detail_reads_its_settings_and_the_pages_totals() {
+    let mut doc = load("PitfallCave");
+    let mut h = History::new();
+    let trip = trips(&doc)[0].id;
+    apply(
+        &mut doc,
+        &mut h,
+        vec![
+            Action::Set {
+                id: trip,
+                field: Field::TripDistanceUnit,
+                value: Value::Text("ft".into()),
+            },
+            Action::Set {
+                id: trip,
+                field: Field::TripTapeMode,
+                value: Value::Text("horizontal".into()),
+            },
+            Action::Set {
+                id: trip,
+                field: Field::TripDeclinationSource,
+                value: Value::Text("file".into()),
+            },
+        ],
+    );
+    let d = trip_detail(&doc, trip).unwrap();
+    let p = page(&doc, trip).unwrap();
+    assert_eq!(
+        (
+            d.unit.as_str(),
+            d.tape_mode.as_str(),
+            d.declination_source.as_str()
+        ),
+        ("ft", "horizontal", "file")
+    );
+    assert_eq!((d.index, d.count), (0, trips(&doc).len()));
+    assert_eq!((d.shots, d.splays), (p.totals.shots, p.totals.splays));
+    assert!((d.length - p.totals.length).abs() < 1e-9);
+    assert_eq!(
+        (&d.name, &d.date, &d.prefix, d.start, d.declination),
+        (&p.name, &p.date, &p.prefix, p.start, p.declination)
+    );
+    assert!(d.bearings > 0 && d.bearings <= d.shots + d.splays);
+    assert!(trip_detail(&doc, Id::from_name("no such trip")).is_none());
+}
+
+#[test]
+fn a_typed_declination_is_recorded_as_typed() {
+    let mut doc = load("PitfallCave");
+    let mut h = History::new();
+    let trip = trips(&doc)[0].id;
+    let a = set_trip_declination(&doc, trip, 1.37).unwrap();
+    apply(&mut doc, &mut h, a);
+    assert_eq!(
+        doc.entity(trip).unwrap().text(Field::TripDeclinationSource),
+        "user"
+    );
+    assert_eq!(trip_detail(&doc, trip).unwrap().declination_source, "user");
+    assert!(
+        set_trip_declination(&doc, trip, 1.37).unwrap().is_empty(),
+        "the same value again writes nothing"
+    );
+    h.undo(&mut doc).unwrap();
+    assert_ne!(trip_detail(&doc, trip).unwrap().declination_source, "user");
+}
+
+#[test]
+fn a_declination_and_a_date_in_either_order_give_the_same_cave() {
+    let base = load("PitfallCave");
+    let trip = trips(&base)[0].id;
+    let copy = |actor: u64| {
+        let mut d = Document::new(ActorId(actor));
+        for op in base.snapshot() {
+            d.apply(&op).unwrap();
+        }
+        d
+    };
+    let (mut x, mut y) = (copy(2), copy(3));
+    let ax = set_trip_declination(&x, trip, 2.25).unwrap();
+    let ox = x.edit(ax).unwrap().ops;
+    let ay = set_trip_field(&y, trip, TripField::Date, "2026-11-29").unwrap();
+    let oy = y.edit(ay).unwrap().ops;
+    let (mut p, mut q) = (copy(4), copy(5));
+    for op in ox.iter().chain(&oy) {
+        p.apply(op).unwrap();
+    }
+    for op in oy.iter().chain(&ox) {
+        q.apply(op).unwrap();
+    }
+    assert_eq!(p, q);
+    let d = trip_detail(&p, trip).unwrap();
+    assert_eq!(
+        (
+            d.declination,
+            d.declination_source.as_str(),
+            d.date.as_str()
+        ),
+        (Some(2.25), "user", "2026-11-29")
+    );
+}

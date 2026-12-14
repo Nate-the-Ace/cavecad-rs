@@ -189,6 +189,7 @@ pub fn set_trip_field(
 
 /// Changes the declination a trip's compass readings are corrected by. The page's cells hold what
 /// the compass read, so every bearing in the trip turns by the difference (the whole trip swings).
+/// A changed value is recorded as typed (`TripDeclinationSource` = `user`).
 pub fn set_trip_declination(doc: &Document, trip: Id, new: f64) -> Result<Vec<Action>, EditError> {
     let t = doc
         .entity(trip)
@@ -229,6 +230,14 @@ pub fn set_trip_declination(doc: &Document, trip: Id, new: f64) -> Result<Vec<Ac
             field: Field::TripDeclination,
             value: Value::Number(Some(new)),
         });
+        if t.text(Field::TripDeclinationSource) != "user" {
+            // typed here, so the trip's Info says "typed", not the file's or IGRF's
+            actions.push(Action::Set {
+                id: trip,
+                field: Field::TripDeclinationSource,
+                value: Value::Text("user".into()),
+            });
+        }
     }
     Ok(actions)
 }

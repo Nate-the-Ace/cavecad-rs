@@ -205,6 +205,45 @@ pub struct TripChoice {
     pub shots: usize,
 }
 
+/// One trip's settings and totals, as its registry settings read them (spec 2026-12-14-trips-scans-registry).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct TripDetail {
+    /// The trip.
+    pub id: Id,
+    /// Its place among the trips (0 first).
+    pub index: usize,
+    /// How many trips the cave has.
+    pub count: usize,
+    /// Trip name.
+    pub name: String,
+    /// Date as `YYYY-MM-DD`, or empty.
+    pub date: String,
+    /// What they measured with.
+    pub instruments: String,
+    /// Magnetic declination, degrees east.
+    pub declination: Option<f64>,
+    /// Where the declination came from: `file`, `user`, `igrf`, or empty.
+    pub declination_source: String,
+    /// `ft` or `m`.
+    pub unit: String,
+    /// `slope` or `horizontal` (empty is read as `slope`).
+    pub tape_mode: String,
+    /// The station prefix, or empty.
+    pub prefix: String,
+    /// The station the trip starts from, if set.
+    pub start: Option<Id>,
+    /// That station's label, or empty.
+    pub start_label: String,
+    /// Shots between stations that count (the page's total).
+    pub shots: usize,
+    /// Splays.
+    pub splays: usize,
+    /// Surveyed length, metres (the page's total).
+    pub length: f64,
+    /// Shots with a bearing (foresight or backsight): what a declination change turns.
+    pub bearings: usize,
+}
+
 fn ordered(doc: &Document, kind: Kind, field: Field) -> Vec<Id> {
     let mut v: Vec<(f64, Id)> = doc
         .ids_of(kind)
@@ -245,6 +284,54 @@ pub fn trips(doc: &Document) -> Vec<TripChoice> {
             }
         })
         .collect()
+}
+
+/// One trip's settings and totals, or `None` when there is no such trip. Cheaper than [`page`]: no loops are solved.
+pub fn trip_detail(doc: &Document, trip: Id) -> Option<TripDetail> {
+    let t = doc.entity(trip).filter(|e| e.kind() == Kind::Trip)?;
+    let order = ordered(doc, Kind::Trip, Field::TripOrder);
+    let index = order.iter().position(|x| *x == trip).unwrap_or(0);
+    let (_, totals) = lines(doc, t, trip);
+    let bearings = trip_shots(doc, trip)
+        .into_iter()
+        .filter(|s| {
+            doc.entity(*s).is_some_and(|e| {
+                e.number(Field::ShotAzimuth).is_some() || e.number(Field::ShotBackAzimuth).is_some()
+            })
+        })
+        .count();
+    let start = t
+        .reference(Field::TripStartStation)
+        .filter(|s| doc.entity(*s).is_some());
+    Some(TripDetail {
+        id: trip,
+        index,
+        count: order.len(),
+        name: t.text(Field::TripName),
+        date: t.text(Field::TripDate),
+        instruments: t.text(Field::TripInstruments),
+        declination: t.number(Field::TripDeclination),
+        declination_source: t.text(Field::TripDeclinationSource),
+        unit: if t.text(Field::TripDistanceUnit) == "ft" {
+            "ft"
+        } else {
+            "m"
+        }
+        .into(),
+        tape_mode: if t.text(Field::TripTapeMode) == "horizontal" {
+            "horizontal"
+        } else {
+            "slope"
+        }
+        .into(),
+        prefix: t.text(Field::TripPrefix),
+        start,
+        start_label: start.map(|s| label(doc, Some(s))).unwrap_or_default(),
+        shots: totals.shots,
+        splays: totals.splays,
+        length: totals.length,
+        bearings,
+    })
 }
 
 pub(crate) fn label(doc: &Document, station: Option<Id>) -> String {
@@ -293,13 +380,9 @@ pub(crate) fn trip_shots(doc: &Document, trip: Id) -> Vec<Id> {
         .collect()
 }
 
-/// The page for `trip`, or `None` when there is no such trip.
-pub fn page(doc: &Document, trip: Id) -> Option<Page> {
-    let t = doc.entity(trip).filter(|e| e.kind() == Kind::Trip)?;
-    let index = ordered(doc, Kind::Trip, Field::TripOrder)
-        .iter()
-        .position(|x| *x == trip)
-        .unwrap_or(0);
+/// The page's lines and running totals, top to bottom: what [`page`] shows, without the loops and ties (which solve the
+/// whole cave). [`trip_detail`] reads the totals from here.
+fn lines(doc: &Document, t: &Entity, trip: Id) -> (Vec<Row>, Totals) {
     let factor = factor_of(doc, Some(trip));
     let mut rows: Vec<Row> = Vec::new();
     let mut totals = Totals::default();
@@ -417,6 +500,17 @@ pub fn page(doc: &Document, trip: Id) -> Option<Page> {
     }
     names.remove("");
     totals.stations = names.len();
+    (rows, totals)
+}
+
+/// The page for `trip`, or `None` when there is no such trip.
+pub fn page(doc: &Document, trip: Id) -> Option<Page> {
+    let t = doc.entity(trip).filter(|e| e.kind() == Kind::Trip)?;
+    let index = ordered(doc, Kind::Trip, Field::TripOrder)
+        .iter()
+        .position(|x| *x == trip)
+        .unwrap_or(0);
+    let (rows, totals) = lines(doc, t, trip);
 
     // Loops and ties closed by this trip's shots, solved on the raw survey (what was written).
     let ex = extract(doc);
