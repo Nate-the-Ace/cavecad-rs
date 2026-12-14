@@ -24,7 +24,8 @@ import { applyAll, applyTick, commonProps, type Prop, type Subject, type Value }
 import { memberProps, parseMemberId, tripProps, type MemberData, type TripData, type TripSettingsIO } from './trip-props';
 import { placementFor, scanFitProp, scanLookProps, scanPageProps, type Placement, type ScanIO, type ScanPageData } from './scan-props';
 import { align, isHidden, setHidden } from './scans.svelte';
-import type { FrameData, GridData, SheetData } from './sheet-props';
+import { frameProps, splitFrame, type FrameData, type GridData, type SheetData } from './sheet-props';
+import { orderedScales } from './sheet.svelte';
 import { haloProps, type HaloData } from './halo-props';
 import { syncToTrip } from './survey.svelte';
 import type { TripDetail } from './notebook';
@@ -130,6 +131,32 @@ const trackOf = (id: string): TrackAt | null => {
 const stationChoices = (): [string, string][] => {
   try {
     return engine.stationRows(cave.adjusted).map((r) => [r.id, r.station] as [string, string]);
+  } catch {
+    return [];
+  }
+};
+
+/** The plot scales in the View tab's units, as [feet per inch, label]. */
+const plotScales = (): [number, string][] => {
+  try {
+    return orderedScales(engine.sheetOptions().scales, cave.units).map((s) => [s.feet_per_inch, s.label] as [number, string]);
+  } catch {
+    return [];
+  }
+};
+/** Which kinds a viewframe's Shows family holds now (lib/sheet-props.ts FAMILIES). */
+const familyKinds = (family: string): string[] => {
+  try {
+    if (family === 'walls') return ['passage-wall'];
+    if (family === 'centreline') return ['centerline'];
+    const groups = engine.drawToolGroups();
+    const g = groups.find((x) => x.name === family);
+    if (g) return g.tools.map((t) => t.key);
+    if (family === 'symbols') return engine.symbols().map((s) => s.key);
+    // Other: areas, and any kind the map holds that no family names
+    const named = new Set([...groups.flatMap((x) => x.tools.map((t) => t.key)), 'passage-wall', 'centerline']);
+    const kinds = new Set([...engine.fills().map((f) => f.key), 'fill-custom', ...engine.mapLines(cave.adjusted).map((l) => l.kind)]);
+    return [...kinds].filter((k) => !named.has(k) && !isSymbolKind(k));
   } catch {
     return [];
   }
@@ -432,6 +459,7 @@ export const PROPERTIES: Prop[] = [
   ...tripProps(tripIO, tripOfSubject, (m) => formatLength(m, cave.units, 1), stationChoices),
   ...memberProps(tripIO, memberOf),
   ...haloProps(engine, (m) => formatLength(m, cave.units)),
+  ...frameProps(engine, plotScales, familyKinds),
   ...clipProps(engine, mediaOf),
   photoStationProp(engine, (s) => ({ station: photoOf(s).station }), stationChoices),
   photoHeadingProp(engine, mediaOf, trackOf),
@@ -503,7 +531,7 @@ export const PROPERTIES: Prop[] = [
 
 /** What a selection is made of: survey things picked (`stations`, `shots`: ids), drawn objects selected (ids), placed
  * scans (scan pick ids), photos, voice notes, measurements, cavers, trips, members (`<trip>\t<caver>`) and scan pages (paths). */
-export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn?: string[]; scans?: string[]; photos?: string[]; voiceNotes?: string[]; measures?: string[]; cavers?: string[]; trips?: string[]; members?: string[]; scanPages?: string[]; halo?: boolean }): AnySubject[] {
+export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn?: string[]; scans?: string[]; photos?: string[]; voiceNotes?: string[]; measures?: string[]; cavers?: string[]; trips?: string[]; members?: string[]; scanPages?: string[]; frames?: string[]; grids?: string[]; sheets?: string[]; halo?: boolean }): AnySubject[] {
   const out: AnySubject[] = [];
   for (const id of sel.stations ?? []) {
     const data = engine.stationDetail(id, cave.adjusted);
@@ -587,6 +615,14 @@ export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn
         data: { path, complete: done.has(path), hidden: isHidden(path), trips: links.filter((l) => l.path === path).map((l) => l.trip), at, tripName: days.find((t) => t.id === ref?.trip)?.name ?? '', drift: al?.drift ?? null },
       });
     }
+  }
+  // the stored sheets, read once for every viewframe, grid and sheet picked
+  const sheetsAll = sel.frames?.length || sel.grids?.length || sel.sheets?.length ? engine.sheetsList() : [];
+  for (const id of sel.frames ?? []) {
+    const [sheet, frame] = splitFrame(id);
+    const d = sheetsAll.find((x) => x.id === sheet);
+    const f = d?.frames.find((x) => x.id === frame);
+    if (d && f) out.push({ type: 'viewframe', id, data: { sheet, sheetName: d.name, group: d.auto?.group ?? '', frame: f } });
   }
   if (sel.halo) out.push({ type: 'halo', id: 'halo', data: engine.halo() });
   return out;

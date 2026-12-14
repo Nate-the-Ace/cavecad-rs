@@ -1,9 +1,9 @@
-// The viewframe picked on a sheet, AutoCAD style: click a frame to pick it (move it, drag its grips to
-// resize it, set its scale in the ribbon), double-click inside to work inside it (drag pans its map,
+// The viewframe picked on a sheet, AutoCAD style: click a frame to pick it (Shift-click adds frames of the same
+// sheet; the ribbon shows their settings; move it, drag its grips to resize it), double-click inside to work inside it (drag pans its map,
 // the wheel zooms it), double-click outside or Escape to go back to the paper. A locked frame keeps its
 // scale and view: it can still be moved or resized, but its map cannot be panned or zoomed.
-import { changed, setPick, clearPick, cave } from './cave.svelte';
-import { engine, type SheetDef, type Viewframe } from './engine';
+import { changed, setPick, clearPick, cave, togglePick } from './cave.svelte';
+import { engine } from './engine';
 import { currentSheet } from './sheet-export';
 
 /** Which frame is picked and whether its map has the focus. */
@@ -18,29 +18,15 @@ export function pickFrame(sheet: string, frame: string) {
   else if (cave.pick.kind === 'viewframe') clearPick();
 }
 
-/** The picked sheet and frame as stored, or null. */
-export function pickedFrame(): { def: SheetDef; f: Viewframe } | null {
-  if (!vf.sheet || !vf.frame) return null;
-  const def = engine.sheetsList().find((d) => d.id === vf.sheet);
-  const f = def?.frames.find((q) => q.id === vf.frame);
-  return def && f ? { def, f } : null;
-}
-
-/** Changes the picked frame and stores the sheet as one undoable edit. */
-export function editFrame(change: (f: Viewframe, def: SheetDef) => void | false): string {
-  const p = pickedFrame();
-  if (!p) return 'error: no viewframe picked';
-  if (change(p.f, p.def) === false) return 'ok';
-  if (p.def.auto) p.def.auto.edited = true; // a hand-changed sheet is kept when its grid is made again
-  const r = engine.sheetPut(p.def);
-  if (r !== 'ok') engine.log('warn', 'sheet', r);
-  changed();
-  return r;
-}
-
-/** The scale of a frame as people read it: 1:N on paper. */
-export function scaleRatio(feetPerInch: number): string {
-  return `1:${Math.round(feetPerInch * 12)}`;
+/** Shift-click: adds a frame of the shown sheet to the picked ones, or takes it out (frames of another sheet are let go). */
+export function addFrame(sheet: string, frame: string) {
+  const key = `${sheet}|${frame}`;
+  if (!cave.picks.every((p) => p.kind === 'viewframe' && p.id.startsWith(`${sheet}|`))) return pickFrame(sheet, frame);
+  togglePick('viewframe', key);
+  const last = cave.picks.at(-1)?.id ?? '';
+  vf.sheet = last ? sheet : '';
+  vf.frame = last ? last.slice(sheet.length + 1) : ''; // the grips go on the last one picked
+  vf.inside = false;
 }
 
 /** Adds a viewframe to a stored sheet: a window in its free space beside the title block, aimed at the station

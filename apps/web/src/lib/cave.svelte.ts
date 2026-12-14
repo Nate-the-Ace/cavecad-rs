@@ -44,7 +44,7 @@ function savedSections(): { map: boolean; profile: boolean; profileSketches: boo
 }
 
 /** What can be picked in a view to get a tab of its own in the ribbon (see `inspectors.ts`). */
-export type PickKind = '' | 'station' | 'leg' | 'splay' | 'halo' | 'viewframe' | 'scan' | 'sectiongrid' | 'photo' | 'voice' | 'measure' | 'trip' | 'member' | 'scanpage';
+export type PickKind = '' | 'station' | 'leg' | 'splay' | 'halo' | 'viewframe' | 'scan' | 'sectiongrid' | 'photo' | 'voice' | 'measure' | 'trip' | 'member' | 'scanpage' | 'sheet';
 
 /** Picks a thing (a tool and a selected line are put down: one thing is picked at a time). */
 export function setPick(kind: PickKind, id: string) {
@@ -55,19 +55,20 @@ export function setPick(kind: PickKind, id: string) {
 
 /**
  * Adds a thing to what is picked (or takes it out again): a station, leg, splay, placed scan, photo, voice note or measurement keeps lines
- * already selected (a touch screen builds a multiple selection by tapping); a trip, member or scan page joins only others of its kind. A halo or viewframe is always picked alone.
+ * already selected (a touch screen builds a multiple selection by tapping); a trip, member, scan page, viewframe, section grid or sheet
+ * joins only others of its kind. A halo is always picked alone.
  */
 export function togglePick(kind: PickKind, id: string) {
   if (!kind) return setPick('', '');
   const next = toggledPicks(cave.picks, kind, id) as { kind: PickKind; id: string }[] | null;
   if (!next) return setPick(kind, id);
-  // a trip, member or scan page is picked only among its own kind: lines selected go too (lib/pick-run.ts)
+  // a trip, member, scan page, viewframe, grid or sheet is picked only among its own kind: lines selected go too (lib/pick-run.ts)
   if (OWN_KINDS.includes(kind)) cave.selected = '';
   cave.picks = next;
   cave.pick = next[0] ? { ...next[0] } : { kind: '', id: '' };
 }
 
-/** Adds a station, leg, splay or placed scan to what is picked (already in: stays in). A halo or viewframe is picked alone. */
+/** Adds a station, leg, splay or placed scan to what is picked (already in: stays in). A halo is picked alone. */
 export function addPick(kind: PickKind, id: string) {
   if (!kind) return;
   if (cave.picks.some((p) => p.kind === kind && p.id === id)) return;

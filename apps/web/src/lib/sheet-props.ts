@@ -2,8 +2,9 @@
 // 2026-12-14-sheets-frames-registry). This file holds what a subject of each kind carries and the helpers the
 // properties share; the properties themselves are added beside them (frameProps, gridProps, sheetProps, titleProps).
 // Engine-free (the engine comes in as small IO interfaces), so the rules are checked in Node.
-import { MIXED, type Value } from './properties.ts';
-import type { SectionGridParams, TitleValue } from './engine';
+import { MIXED, type Prop, type Subject, type Value } from './properties.ts';
+import type { FrameEdit, SectionGridParams, TitleValue } from './engine';
+import { parseScale } from './sheet-scale.ts';
 
 /** A picked viewframe: which sheet it is on, that sheet's name and grid (a section cell's), and the frame as stored. */
 export interface FrameData {
@@ -92,4 +93,97 @@ export const gridName = (group: string): string => `Section grid ${group.replace
 export function splitFrame(id: string): [string, string] {
   const i = id.indexOf('|');
   return [id.slice(0, i), id.slice(i + 1)];
+}
+
+/** The engine call a viewframe's settings write through (lib/engine.ts). */
+export interface FrameIO {
+  sheetSetFrame(sheet: string, frame: string, e: FrameEdit): string;
+}
+
+const fd = (s: Subject): FrameData => s.data as FrameData;
+const isFrame = (s: Subject): boolean => s.type === 'viewframe';
+const isCell = (s: Subject): boolean => isFrame(s) && fd(s).frame.shows.startsWith('section:');
+const isMapFrame = (s: Subject): boolean => isFrame(s) && !isCell(s);
+const readOnly = () => 'error: this is read only';
+
+/** Scale choices: the listed scales (`[feet per inch, label]`), after any `first`, plus each held scale not listed as
+ * "1:N (custom)" (decision 13). */
+export function scaleChoices(list: [number, string][], held: number[], first: [string, string][] = []): [string, string][] {
+  const out: [string, string][] = [...first, ...list.map(([f, l]): [string, string] => [scaleKey(f), l])];
+  for (const f of held) if (!out.some(([k]) => k === scaleKey(f))) out.push([scaleKey(f), `${ratioText(f)} (custom)`]);
+  return out;
+}
+
+/** What to type for a scale. */
+export const SCALE_HELP = 'type a scale like 1:250 or 1" = 20 ft (1:10 to 1:100000)';
+
+/** A viewframe's settings (decisions 2, 11–16): Frame (Scale, 1:N, Twist, Lock, Label), Shows (eight families), and
+ * for a section cell Lock, LRUD ticks, Station mark and read-only Scale, Twist and Grid. `scales` lists the plot
+ * scales in the View tab's units; `kindsOf` says which kinds a Shows family holds now. */
+export function frameProps<S extends Subject>(io: FrameIO, scales: () => [number, string][], kindsOf: (family: string) => string[]): Prop<S>[] {
+  const set = (s: S, e: FrameEdit) => io.sheetSetFrame(fd(s).sheet, fd(s).frame.id, e);
+  // a mixed pick: a locked frame keeps its scale and twist (the hint says how many), so the change goes to the rest
+  const unlessLocked = (s: S, e: FrameEdit) => (fd(s).frame.locked ? 'ok' : set(s, e));
+  const lockedWhy = (s: S) => (fd(s).frame.locked ? 'Locked: unlock to change' : null);
+  const lockHint = (subjects: S[]) => {
+    const n = subjects.filter((s) => isFrame(s) && fd(s).frame.locked).length;
+    return n > 0 && n < subjects.length ? { text: `${n} locked ${n === 1 ? 'frame keeps its' : 'frames keep their'} scale and twist.` } : null;
+  };
+  const shows = (family: string, label: string, face: string): Prop<S> => ({
+    id: `frame.shows.${family}`,
+    label,
+    face,
+    group: 'Shows',
+    control: 'toggle',
+    look: 'button',
+    applies: isMapFrame,
+    read: (s) => familyState(fd(s).frame.hidden, kindsOf(family)),
+    write: (s, v) => set(s, { hidden: withFamily(fd(s).frame.hidden, kindsOf(family), !!v) }),
+  });
+  const cellShows = (key: 'lrud' | 'mark', label: string): Prop<S> => ({
+    id: `cell.${key}`,
+    label,
+    group: 'Shows',
+    control: 'toggle',
+    applies: isCell,
+    read: (s) => !fd(s).frame.hidden.includes(key),
+    write: (s, v) => set(s, { hidden: withFamily(fd(s).frame.hidden, [key], !!v) }),
+  });
+  const info = (id: string, label: string, text: (d: FrameData) => string): Prop<S> => ({ id, label, group: 'Info', control: 'info', applies: isCell, read: (s) => text(fd(s)), write: readOnly });
+  return [
+    {
+      id: 'frame.scale',
+      label: 'Scale',
+      group: 'Frame',
+      control: 'select',
+      options: (subjects = []) => scaleChoices(scales(), subjects.filter(isMapFrame).map((s) => fd(s).frame.feet_per_inch)),
+      applies: isMapFrame,
+      disabled: lockedWhy,
+      hint: lockHint,
+      read: (s) => scaleKey(fd(s).frame.feet_per_inch),
+      write: (s, v) => unlessLocked(s, { feet_per_inch: Number(v) }),
+    },
+    {
+      id: 'frame.ratio',
+      label: '1:N',
+      group: 'Frame',
+      control: 'text',
+      applies: isMapFrame,
+      disabled: lockedWhy,
+      read: (s) => ratioText(fd(s).frame.feet_per_inch),
+      write: (s, v) => {
+        const fpi = parseScale(String(v ?? ''));
+        return fpi === null ? `error: ${SCALE_HELP}` : unlessLocked(s, { feet_per_inch: fpi });
+      },
+    },
+    { id: 'frame.twist', label: 'Twist', group: 'Frame', control: 'angle', applies: isMapFrame, disabled: lockedWhy, read: (s) => fd(s).frame.twist, write: (s, v) => unlessLocked(s, { twist: v === null ? 0 : Number(v) }) },
+    { id: 'frame.locked', label: 'Lock', group: 'Frame', control: 'toggle', look: 'button', face: 'lock', applies: isFrame, read: (s) => fd(s).frame.locked, write: (s, v) => set(s, { locked: !!v }) },
+    { id: 'frame.label', label: 'Label', group: 'Frame', control: 'text', one: true, applies: isMapFrame, read: (s) => fd(s).frame.label, write: (s, v) => set(s, { label: String(v ?? '') }) },
+    ...FAMILIES.map((f) => shows(f.key, f.label, f.face)),
+    cellShows('lrud', 'LRUD ticks'),
+    { ...cellShows('mark', 'Station mark'), hint: (subjects: S[]) => (subjects.length && subjects.every(isCell) ? { text: 'A changed cell keeps its sheet when the grid is laid out again.' } : null) },
+    info('cell.scale', 'Scale', (d) => ratioText(d.frame.feet_per_inch)),
+    info('cell.twist', 'Twist', (d) => `${Math.round(d.frame.twist)}°`),
+    info('cell.grid', 'Grid', (d) => gridName(d.group)),
+  ];
 }

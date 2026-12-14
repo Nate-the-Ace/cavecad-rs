@@ -19,6 +19,8 @@ ok(txt(toggledPicks([P('trip', 't1')], 'station', 'a')) === 'station:a', 'a stat
 ok(txt(toggledPicks([P('member', 'm')], 'trip', 't1')) === 'trip:t1', 'members and trips do not mix');
 ok(txt(toggledPicks([P('scanpage', 'p1')], 'scanpage', 'p2')) === 'scanpage:p1,scanpage:p2', 'scan pages add among themselves');
 ok(toggledPicks([], 'halo', 'h') === null, 'a halo is picked alone');
+ok(txt(toggledPicks([P('viewframe', 's|a')], 'viewframe', 's|b')) === 'viewframe:s|a,viewframe:s|b' && txt(toggledPicks([P('viewframe', 's|a')], 'sectiongrid', 'g')) === 'sectiongrid:g', 'frames add among themselves; a grid lets go of them');
+ok(txt(toggledPicks([P('station', 'a')], 'sheet', 'x')) === 'sheet:x', 'a sheet lets go of other kinds');
 ok(runBetween(['a', 'b', 'c', 'd'], 'b', 'd').join() === 'b,c,d' && runBetween(['a', 'b', 'c', 'd'], 'c', 'a').join() === 'a,b,c', 'a run either way');
 ok(runBetween(['a', 'b'], 'x', 'b').join() === 'b' && runBetween(['a'], 'a', 'z').length === 0, 'no anchor: just the one; not in the list: nothing');
 const order = ['a', 'b', 'c'];

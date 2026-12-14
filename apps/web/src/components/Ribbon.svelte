@@ -189,19 +189,19 @@
   // Picked things (stations, legs, splays, drawn lines, photos, clips and voice notes, in any mix) share one tab drawn
   // from the property registry: What, a voice note's Playback, one group per registry group they share (a clip's Clip
   // group holds its player), Actions, and Command when lines are among them (specs 2026-12-13-ribbon-registry and
-  // 2026-12-14-media-registry). One measurement, viewframe or section grid keeps its own tab;
-  // the rock halo (spec 2026-12-14-sheets-frames-registry),
+  // 2026-12-14-media-registry). One measurement or section grid keeps its own tab;
+  // the rock halo and viewframes (spec 2026-12-14-sheets-frames-registry),
   // trips, members, scan pages and placed scans come from the registry (spec 2026-12-14-trips-scans-registry).
   const lineIds = $derived(cave.selected && !cave.tool ? selectedIds() : []);
   const pickCount = $derived(cave.picks.length + lineIds.length);
-  const BY_REGISTRY = new Set(['station', 'leg', 'splay', 'photo', 'voice', 'trip', 'member', 'scanpage', 'scan', 'halo']);
+  const BY_REGISTRY = new Set(['station', 'leg', 'splay', 'photo', 'voice', 'trip', 'member', 'scanpage', 'scan', 'halo', 'viewframe']);
   const ownInspector = $derived(!lineIds.length && cave.picks.length === 1 && !BY_REGISTRY.has(cave.picks[0].kind));
   const bySubjects = $derived(!cave.tool && pickCount > 0 && !ownInspector);
   const pickSubjects = $derived.by(() => {
     void cave.version; // read again after a change
     if (!bySubjects) return [];
     const of = (...k: string[]) => cave.picks.filter((p) => k.includes(p.kind)).map((p) => p.id);
-    return loadSubjects({ stations: of('station'), shots: of('leg', 'splay'), drawn: lineIds, scans: of('scan'), photos: of('photo'), voiceNotes: of('voice'), measures: of('measure'), trips: of('trip'), members: of('member'), scanPages: of('scanpage'), halo: cave.picks.some((p) => p.kind === 'halo') });
+    return loadSubjects({ stations: of('station'), shots: of('leg', 'splay'), drawn: lineIds, scans: of('scan'), photos: of('photo'), voiceNotes: of('voice'), measures: of('measure'), trips: of('trip'), members: of('member'), scanPages: of('scanpage'), frames: of('viewframe'), halo: cave.picks.some((p) => p.kind === 'halo') });
   });
   const kindName = (k: string): string => toolLabels[k] ?? symbolDef(k)?.name ?? fillLabel(k) ?? k;
   const facts = $derived(factsOf(pickSubjects, kindName));

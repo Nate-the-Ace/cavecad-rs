@@ -417,5 +417,41 @@ ok(deviceHalo({}) === null && deviceHalo({ halo: true, haloReach: 6, haloFade: 0
 ok(JSON.stringify(deviceHalo({ haloReach: 15 })) === JSON.stringify({ show: true, reach: 15, fade: 0.5 }), 'a changed distance is copied in with the rest');
 ok(JSON.stringify(deviceHalo({ halo: false, haloFade: 'x' })) === JSON.stringify({ show: false, reach: 6, fade: 0.5 }), 'an unreadable value reads as the default');
 
+// A viewframe's settings (lib/sheet-props.ts frameProps)
+import { frameProps, type FrameData } from '../src/lib/sheet-props.ts';
+const fCalls: string[] = [];
+const fio = { sheetSetFrame: (sheet: string, frame: string, e: object) => (fCalls.push(`${sheet}|${frame} ${JSON.stringify(e)}`), 'ok') };
+const fKinds: Record<string, string[]> = { walls: ['passage-wall'], centreline: ['centerline'], Linework: ['wall', 'ledge'], symbols: ['sym-a', 'sym-b'] };
+const fprops = frameProps<Subject>(fio, () => [[20, '1" = 20 ft'], [50, '1" = 50 ft']], (k) => fKinds[k] ?? []);
+const fp = (id: string) => fprops.find((p) => p.id === id)!;
+const frameS = (id: string, o: Partial<FrameData['frame']> = {}, group = ''): Subject => ({ type: 'viewframe', id: `s1|${id}`, data: { sheet: 's1', sheetName: 'Sheet 1', group, frame: { id, feet_per_inch: 50, twist: 0, locked: false, hidden: [], label: '', shows: '', ...o } } });
+const fMain = frameS('main');
+const fDetail = frameS('d', { feet_per_inch: 20 });
+ok(sharedValue([fMain, fDetail], fp('frame.scale')).various, 'two frames with different scales read VARIOUS');
+fCalls.length = 0;
+writeAll([fMain, fDetail], fp('frame.ratio'), '1:120');
+ok(fCalls.join('|') === 's1|main {"feet_per_inch":10}|s1|d {"feet_per_inch":10}', `one typed scale sets both (got ${fCalls.join('|')})`);
+ok(fp('frame.ratio').write(fMain, 'junk').startsWith('error'), 'a scale that is not one is refused');
+ok(!commonProps([fMain, fDetail], fprops).some((p) => p.id === 'frame.label') && commonProps([fMain], fprops).some((p) => p.id === 'frame.label'), 'Label only for one frame');
+const fLocked = frameS('k', { locked: true });
+ok(!!disabledWhy([fLocked], fp('frame.scale'))?.startsWith('Locked') && disabledWhy([fLocked, fMain], fp('frame.scale')) === null, 'a locked frame greys Scale; with an unlocked one picked too it does not');
+fCalls.length = 0;
+writeAll([fLocked, fMain], fp('frame.twist'), 15);
+ok(fCalls.join('|') === 's1|main {"twist":15}', `a mixed pick skips the locked frame (got ${fCalls.join('|')})`);
+ok(fp('frame.scale').hint!([fLocked, fMain])?.text === '1 locked frame keeps its scale and twist.', 'and says so');
+const fPart = frameS('p', { hidden: ['wall'] });
+ok(fp('frame.shows.Linework').read(fPart) === MIXED && sharedValue([fPart], fp('frame.shows.Linework')).various, 'a family partly hidden reads VARIOUS');
+fCalls.length = 0;
+writeAll([fPart], fp('frame.shows.Linework'), true);
+ok(fCalls.join() === 's1|p {"hidden":[]}', 'pressing it shows all its kinds');
+fCalls.length = 0;
+writeAll([fMain], fp('frame.shows.symbols'), false);
+ok(fCalls.join() === 's1|main {"hidden":["sym-a","sym-b"]}', 'Symbols off hides every symbol');
+const fCell = frameS('c', { shows: 'section:abc', feet_per_inch: 10 }, 'sections-2');
+ok(commonProps([fCell], fprops).map((p) => p.id).join() === 'frame.locked,cell.lrud,cell.mark,cell.scale,cell.twist,cell.grid', 'a section cell: Lock, its own Shows and Info');
+ok(fp('cell.scale').read(fCell) === '1:120' && fp('cell.grid').read(fCell) === 'Section grid 2' && fp('cell.mark').hint!([fCell]) !== null, 'its scale and grid read-only; a change keeps its sheet');
+ok(commonProps([fMain, fCell], fprops).map((p) => p.id).join() === 'frame.locked', 'a frame and a cell share Lock');
+ok(fp('frame.scale').options!([fMain, frameS('x', { feet_per_inch: 250 / 12 })]).some(([, l]) => l === '1:250 (custom)'), 'an unlisted scale is offered as custom');
+
 if (bad) process.exit(1);
 console.log('properties ok');

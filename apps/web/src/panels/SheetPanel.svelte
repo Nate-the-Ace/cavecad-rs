@@ -10,7 +10,7 @@
   import { followUnits, scaleText, sheet, sheetInk } from '../lib/sheet.svelte';
   import { drawSheet, drawStoredSheet, overflows } from '../lib/sheet-draw';
   import type { SheetDef } from '../lib/engine';
-  import { vf, pickFrame, addViewframe } from '../lib/viewframe.svelte';
+  import { vf, pickFrame, addViewframe, addFrame } from '../lib/viewframe.svelte';
   import { currentSheet, shownSheet } from '../lib/sheet-export';
   import { grid, isSectionGroup, openGrid, doneGrid, gridParams, toggleStation } from '../lib/section-grid.svelte';
   import { showPanel } from '../lib/workspace.svelte';
@@ -91,7 +91,7 @@
   function tellLocked() {
     if (Date.now() - lockedTold < 4000) return;
     lockedTold = Date.now();
-    engine.log('info', 'sheet', 'This viewframe is locked: unlock it in the Viewframe tab to pan or zoom its map.');
+    engine.log('info', 'sheet', 'This viewframe is locked: unlock it in its tab (Lock) to pan or zoom its map.');
   }
   /** The picked frame of the shown sheet (a live copy from `stored`). */
   function picked() {
@@ -127,6 +127,11 @@
       pickFrame('', '');
       paint();
       return beginView(e);
+    }
+    if (e.shiftKey) {
+      addFrame(chosen, hit.f.id); // several frames: their shared settings in the ribbon
+      paint();
+      return;
     }
     pickFrame(chosen, hit.f.id);
     begin(e, 'move', -1, hit.f);
@@ -363,6 +368,17 @@
       else doneGrid();
     });
   });
+  // no frame picked any more (Done, Escape, another kind picked): no grips left drawn, no working inside
+  $effect(() => {
+    const any = cave.picks.some((p) => p.kind === 'viewframe');
+    untrack(() => {
+      if (any || !vf.frame) return;
+      vf.sheet = '';
+      vf.frame = '';
+      vf.inside = false;
+      paint();
+    });
+  });
   /** The stations that can be cut (survey order) and whether each is in the grid, for the pick list. */
   const pickList = $derived.by(() => {
     void cave.version;
@@ -527,7 +543,7 @@
     </select>
     <button onclick={newSheet} title="A new sheet of your own, kept in the cave, at the paper and scale set on the Sheets tab">New sheet</button>
     <button onclick={fitView} title="The whole sheet in the panel again (or double-click empty paper). The wheel zooms about the pointer; drag empty paper or with the middle button to move it">Fit</button>
-    <button onclick={addFrameHere} disabled={!chosen} title="Add a viewframe: a window onto the map at twice the detail. Click a frame to pick it (drag to move, grips to resize, scale in the Viewframe tab); double-click inside to pan and zoom its map, Esc to come out, in the sheet's free space beside the title block">Add viewframe</button>
+    <button onclick={addFrameHere} disabled={!chosen} title="Add a viewframe: a window onto the map at twice the detail. Click a frame to pick it (drag to move, grips to resize, scale in its tab; Shift-click adds frames); double-click inside to pan and zoom its map, Esc to come out, in the sheet's free space beside the title block">Add viewframe</button>
   </div>
   {#if grid.picking && grid.group}
     <div class="picklist" role="group" aria-label="Stations in the grid">

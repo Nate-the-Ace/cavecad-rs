@@ -13,6 +13,7 @@
   import { scanWhat, viewWords, type ScanPageData } from '../lib/scan-props';
   import type { ScanSubject } from '../lib/property-defs';
   import type { HaloData } from '../lib/halo-props';
+  import { gridName, ratioText, type FrameData } from '../lib/sheet-props';
 
   let { subjects, kindName }: { subjects: AnySubject[]; kindName: (kind: string) => string; part?: string } = $props();
 
@@ -31,8 +32,8 @@
   const what = $derived(
     [counts.station && plural(counts.station, 'station'), counts.shot && plural(counts.shot, 'shot'), counts.drawn && `${counts.drawn} drawn`, counts.photo && plural(counts.photo, 'photo'), counts.clip && plural(counts.clip, 'clip'), counts.voice && plural(counts.voice, 'voice note'), counts.trip && plural(counts.trip, 'trip'), counts.member && plural(counts.member, 'member'), counts.page && plural(counts.page, 'page'), counts.scan && plural(counts.scan, 'scan'), counts.viewframe && plural(counts.viewframe, 'viewframe'), counts.sectiongrid && plural(counts.sectiongrid, 'section grid'), counts.sheet && plural(counts.sheet, 'sheet'), counts.other && `${counts.other} other`].filter(Boolean).join(' · '),
   );
-  /** Picked on their own: Shift-click adds (a trip, member or page is never mixed with other kinds). */
-  const own = $derived(subjects.length > 0 && subjects.every((s) => s.type === 'trip' || s.type === 'member' || s.type === 'scanpage'));
+  /** Picked on their own: Shift-click adds (a trip, member, page, frame, grid or sheet is never mixed with other kinds). */
+  const own = $derived(subjects.length > 0 && subjects.every((s) => s.type === 'trip' || s.type === 'member' || s.type === 'scanpage' || s.type === 'viewframe' || s.type === 'sectiongrid' || s.type === 'sheet'));
 </script>
 
 <div class="col info">
@@ -73,6 +74,11 @@
     {@const h = one.data as HaloData}
     <div class="row"><strong class="label">Rock halo</strong><span class="muted">{h.show ? 'shown' : 'off'}</span></div>
     <div class="row muted">Kept in the cave: the same on every device</div>
+  {:else if one?.type === 'viewframe'}
+    {@const d = one.data as FrameData}
+    {@const cell = d.frame.shows.startsWith('section:')}
+    <div class="row"><strong class="label">{cell ? `Cell ${d.frame.label}` : d.frame.label || (d.frame.id === 'main' ? 'Main frame' : 'Viewframe')}</strong>{#if d.frame.locked}<span class="tag">Locked</span>{/if}</div>
+    <div class="row muted">{cell ? gridName(d.group) : d.sheetName} · {ratioText(d.frame.feet_per_inch)}</div>
   {:else}
     <div class="row">{what}</div>
     <div class="row muted">{own ? 'Shift-click adds · Esc clears' : 'Click adds · Shift-click removes · Esc clears'}</div>
