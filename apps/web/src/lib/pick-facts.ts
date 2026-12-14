@@ -1,0 +1,24 @@
+// The facts `lib/ribbon-groups.ts` decides from, read off a pick's subjects (lib/property-defs.ts). Browser-side: it
+// asks the symbol, fill and pattern registries, which the Node tests cannot load.
+import type { AnySubject, DrawnInfo } from './property-defs';
+import type { ShotDetail } from './engine';
+import type { PickFacts } from './ribbon-groups';
+import { isStampKind } from './symbols';
+import { isFillKind } from './fills';
+import { patternFor } from './pattern-focus.svelte';
+
+/** What is picked, for the tab's title, What group and actions. `kindName` names a draw kind (`wall` → `Wall`). */
+export function factsOf(subjects: AnySubject[], kindName: (kind: string) => string): PickFacts {
+  const f: PickFacts = { stations: 0, legs: 0, splays: 0, drawn: [], others: 0 };
+  for (const s of subjects) {
+    if (s.type === 'station') f.stations += 1;
+    else if (s.type === 'shot') {
+      if ((s.data as ShotDetail).splay) f.splays += 1;
+      else f.legs += 1;
+    } else if (s.type === 'drawn') {
+      const i = s.data as DrawnInfo;
+      f.drawn.push({ kind: i.kind, label: kindName(i.kind), symbol: isStampKind(i.kind), fill: isFillKind(i.kind), customFill: i.kind === 'fill-custom', leader: i.kind === 'callout', map: i.view === 'map', pattern: !!patternFor(s.id) });
+    } else f.others += 1;
+  }
+  return f;
+}

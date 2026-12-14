@@ -1,0 +1,104 @@
+<script lang="ts">
+  // The Actions group of a picked selection's tab (spec 2026-12-13-ribbon-registry, decision 5): only what applies to
+  // the pick (lib/ribbon-groups.ts `actionsFor`). Each runs the same code the old hand-drawn tabs ran.
+  import { Check, Merge, ArrowUpDown, Scissors } from '@lucide/svelte';
+  import PanelUndo from './PanelUndo.svelte';
+  import { cave, changed, clearPick, option, requestRefit, selectIds } from '../lib/cave.svelte';
+  import { engine } from '../lib/engine';
+  import { showPanel } from '../lib/workspace.svelte';
+  import { openPatternFor, patternFor } from '../lib/pattern-focus.svelte';
+  import { applyStationSwap, stationSwaps, stationSwapTitle } from '../lib/station-swap';
+  import { applyJoin, planJoin } from '../lib/join-apply';
+  import { joinTitle } from '../lib/join';
+  import { actionsFor, type PickFacts } from '../lib/ribbon-groups';
+  import type { AnySubject } from '../lib/property-defs';
+
+  let { subjects, facts }: { subjects: AnySubject[]; facts: PickFacts; part?: string } = $props();
+
+  const acts = $derived(new Set(actionsFor(facts)));
+  const lineIds = $derived(subjects.filter((s) => s.type === 'drawn').map((s) => s.id));
+  const station = $derived(subjects.find((s) => s.type === 'station')?.id ?? '');
+  const swaps = $derived.by(() => {
+    void cave.version;
+    return acts.has('station-swap') ? stationSwaps(lineIds, cave.adjusted) : [];
+  });
+  const joins = $derived.by(() => {
+    void cave.version;
+    return acts.has('join') ? planJoin(lineIds).flatMap((p) => p.result.made) : [];
+  });
+  const target = $derived(acts.has('edit-pattern') ? patternFor(lineIds[0]) : null);
+  const area = $derived(facts.drawn[0]?.fill ?? false);
+  let message = $state('');
+  const run = (r: string) => {
+    message = r === 'ok' ? '' : r.replace(/^error: /, '');
+    changed();
+  };
+  function resetStyle() {
+    let r = 'ok';
+    for (const id of lineIds) {
+      const out = engine.setLineStyle(id, '');
+      if (out !== 'ok') r = out;
+    }
+    run(r);
+  }
+  /** Asks for the next press in a view to add or remove an arrow of this leader (pressing the same button again cancels). */
+  const arm = (op: 'add' | 'remove') => {
+    const id = lineIds[0];
+    cave.arrowOp = cave.arrowOp.id === id && cave.arrowOp.op === op ? { id: '', op: '' } : { id, op };
+  };
+  // a different leader, or none: nothing is waiting for a press
+  $effect(() => {
+    if (cave.arrowOp.id && !lineIds.includes(cave.arrowOp.id)) cave.arrowOp = { id: '', op: '' };
+  });
+  function done() {
+    selectIds([]);
+    clearPick();
+  }
+</script>
+
+<div class="acts">
+  {#if acts.has('section')}
+    <button class="tool" title="Show this station's cross section" onclick={() => (showPanel('section'), (cave.station = station))}><Scissors size={22} strokeWidth={1.6} /><span>Section</span></button>
+  {/if}
+  {#if acts.has('undo-stations')}<div class="undo"><PanelUndo scope="stations" label="survey edits" /></div>{/if}
+  {#if acts.has('refit')}
+    <label class="detail" title="Fit the line again with more or fewer points. Fewer points are easier to edit; more follow the curve closely.">
+      <span>Curve detail</span>
+      <input type="range" min="1" max="10" step="1" value={option('detail', 5)} onchange={(e) => requestRefit(lineIds[0], Number(e.currentTarget.value))} aria-label="Curve detail" />
+    </label>
+  {/if}
+  {#if acts.has('station-swap')}
+    <button class="tool" disabled={!swaps.length} title={stationSwapTitle(!!swaps.length)} onclick={() => run(applyStationSwap(swaps, cave.adjusted))}><ArrowUpDown size={22} strokeWidth={1.6} /><span>Station swap</span></button>
+  {/if}
+  {#if acts.has('join')}
+    <button class="tool" data-join disabled={!joins.length} title={joinTitle(lineIds.length, joins)} onclick={() => (message = applyJoin(lineIds))}><Merge size={22} strokeWidth={1.6} /><span>Join</span></button>
+  {/if}
+  <div class="col">
+    {#if acts.has('edit-pattern') && target}
+      <button class="small" onclick={() => openPatternFor(lineIds[0])} title="Open the Patterns panel on it, to change it in detail">{area ? (target.own ? 'Edit fill…' : 'Make a fill pattern…') : target.own ? 'Edit pattern…' : 'Make a pattern…'}</button>
+    {/if}
+    {#if acts.has('reset-style')}<button class="small" onclick={resetStyle} title="Back to what each one's type gives it">Reset style</button>{/if}
+    {#if acts.has('add-arrow')}
+      <button class="small" class:on={cave.arrowOp.id === lineIds[0] && cave.arrowOp.op === 'add'} title="Then press where the new arrow should touch (in any view)" onclick={() => arm('add')}>Add arrow</button>
+      <button class="small" class:on={cave.arrowOp.id === lineIds[0] && cave.arrowOp.op === 'remove'} title="Then press the arrow to take off (a leader keeps at least one)" onclick={() => arm('remove')}>Remove arrow</button>
+    {/if}
+  </div>
+  {#if !facts.drawn.length}<button class="tool" onclick={done}><Check size={22} strokeWidth={1.6} /><span>Done</span></button>{/if}
+  {#if message}<span class="msg" role="status">{message}</span>{/if}
+</div>
+
+<style>
+  .acts { display: flex; align-items: center; gap: 4px; height: 100%; font-size: 12px; }
+  .col { display: flex; flex-direction: column; gap: 2px; }
+  .col:empty { display: none; }
+  .undo { display: flex; flex-direction: column; gap: 2px; }
+  .undo :global(button) { padding: 2px 6px; }
+  .detail { display: flex; flex-direction: column; gap: 2px; white-space: nowrap; }
+  .detail input { width: 110px; margin: 0; }
+  .tool { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 58px; box-sizing: border-box; height: calc(var(--ribbon-body) - 1px); justify-content: center; overflow: hidden; padding: 4px 8px; background: none; border: 0; border-radius: var(--radius); cursor: pointer; font-size: 12px; color: var(--text); }
+  .tool:hover:not(:disabled) { background: var(--panel-2); }
+  .tool:disabled { opacity: 0.45; cursor: default; }
+  .small { font: inherit; font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; white-space: nowrap; }
+  .small.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+  .msg { color: var(--muted); font-size: 11px; max-width: 160px; white-space: normal; }
+</style>
