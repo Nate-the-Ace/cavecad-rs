@@ -4,8 +4,9 @@
   // list here that scrolls. A sheet from the bottom, closed by Done or a tap above it.
   import { untrack } from 'svelte';
   import { ChevronLeft, Flashlight, FlashlightOff, Pencil, Plus, Radar, ScanLine, Star } from '@lucide/svelte';
-  import { cave, changed } from '../lib/cave.svelte';
+  import { cave, changed, setPick } from '../lib/cave.svelte';
   import { openTripSheet } from '../lib/trip-sheet.svelte';
+  import { phone } from '../lib/phone.svelte';
   import { engine, loadEngine } from '../lib/engine';
   import type { TripChoice } from '../lib/notebook';
   import { angleText } from '../lib/notebook';
@@ -54,7 +55,7 @@
   </label>
   <div class="row">
     <button onclick={act(newTrip)}><Plus size={18} /> New trip</button>
-    <button onclick={act(() => openTripSheet(cave.trip))} disabled={!cave.trip}><Pencil size={18} /> Edit trip</button>
+    <button onclick={act(() => (setPick('trip', cave.trip), (phone.objectSettings = true)))} disabled={!cave.trip}><Pencil size={18} /> Edit trip</button>
   </div>
   {#if survey.canLaser}
     <div class="row">

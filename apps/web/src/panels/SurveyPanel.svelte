@@ -19,13 +19,14 @@
   import { BookOpen, Star } from '@lucide/svelte';
   import { Bluetooth, Ellipsis, Undo2, Unplug } from '@lucide/svelte';
   import PhoneSurveyMore from '../components/PhoneSurveyMore.svelte';
+  import PhoneObjectSettings from '../components/PhoneObjectSettings.svelte';
   import CameraButton from '../components/CameraButton.svelte';
   import NoteButton from '../components/NoteButton.svelte';
   import { phone, showSettings } from '../lib/phone.svelte';
   import { linkLabel, problemLines, shotEnabled, shotLabel, shotPress, sweepName } from '../lib/phone-survey';
   import LengthField from '../components/LengthField.svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
-  import { cave, changed } from '../lib/cave.svelte';
+  import { cave, changed, setPick } from '../lib/cave.svelte';
   import { engine, loadEngine } from '../lib/engine';
   import { SIDES, SIDE_LETTER, angleText, type Side } from '../lib/notebook';
   import { formatLength } from '../lib/units';
@@ -183,6 +184,12 @@
   let featurePicker = $state(false);
   const symbolName = (key: string) => symbolDef(key)?.name ?? key.replace(/^sym-/, '').replace(/-/g, ' ');
   const enter = (e: KeyboardEvent) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur();
+  /** The trip name picks the open trip: its settings show in the ribbon (desktop) or the strip (phone). */
+  function pickTrip() {
+    if (!cave.trip) return;
+    setPick('trip', cave.trip);
+    phone.objectSettings = true;
+  }
 </script>
 
 {#if phone.on}
@@ -194,6 +201,7 @@
   <div class="ptop">
     <span class="undo"><PanelUndo scope="notebook" label="in the notebook" /></span>
     <button class="pill" class:on={survey.status === 'connected'} class:warn={survey.status === 'lost' || survey.status === 'error'} onclick={() => showSettings('connection')} aria-label="{pill}: connection settings">{pill}</button>
+    <button class="ptrip" onclick={pickTrip} disabled={!cave.trip} title="This trip's settings" aria-label="Trip {tripName}: its settings">{tripName}</button>
     {#if linked}
       <button class="main" onclick={live.disconnect}><Unplug size={18} /> Disconnect</button>
     {:else}
@@ -298,6 +306,7 @@
       <NoteButton scope="notebook" strip />
     </div>
   </footer>
+  <PhoneObjectSettings kinds={['trip', 'member']} />
 </div>
 {#if more}<PhoneSurveyMore onclose={() => (more = false)} onfeature={() => (featurePicker = true)} />{/if}
 {:else}
@@ -313,7 +322,7 @@
       {:else if survey.status === 'unsupported'}No Bluetooth here
       {:else}No instrument{/if}
     </span>
-    <span class="trip" title="The notebook page shots are written to (choose it in the Notebook)">{tripName}</span>
+    <button class="trip" onclick={pickTrip} disabled={!cave.trip} title="The notebook page shots are written to. Click for its settings">{tripName}</button>
   </div>
 
   <div class="scroll">
@@ -738,6 +747,9 @@
   .capture textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; padding: 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); margin: 6px 0; }
   /* ---- the phone (phone.on): one screen, the --p-* tokens from phone.css ---- */
   .ps button { min-height: var(--p-row); padding: 0 8px; gap: 4px; border-radius: var(--p-radius); white-space: nowrap; overflow: hidden; }
+  .ps { position: relative; }
+  .ptop .ptrip { flex: 0 1 auto; min-width: 0; max-width: 32vw; min-height: var(--p-hit); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--p-font-small); text-decoration: underline dotted; }
+  button.trip { border: 0; background: none; padding: 0; cursor: pointer; text-decoration: underline dotted; }
   .ptop { display: flex; align-items: center; gap: var(--p-gap); padding: 0 var(--p-pad); min-height: var(--p-hit); flex: none; border-bottom: 1px solid var(--line); }
   .ptop .undo { display: inline-flex; flex: none; }
   .ptop .undo :global(button) { min-height: var(--p-hit); min-width: var(--p-hit); padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; background: none; color: var(--text); }

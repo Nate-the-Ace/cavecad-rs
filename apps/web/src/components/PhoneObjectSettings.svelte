@@ -26,6 +26,11 @@
   import { phone } from '../lib/phone.svelte';
   import type { PickKind } from '../lib/cave.svelte';
 
+  /** Which picked kinds this strip shows: the Survey screen's shows `trip` and `member`; the Sketch's (empty) everything else. */
+  let { kinds = [] }: { kinds?: string[] } = $props();
+  const SURVEY_KINDS = ['trip', 'member'];
+  const shows = (k: string) => (kinds.length ? kinds.includes(k) : !SURVEY_KINDS.includes(k));
+
   const ids = $derived.by(() => {
     void cave.also;
     return selectedIds();
@@ -44,11 +49,13 @@
   const photoIds = $derived(picks.filter((p) => p.kind === 'photo').map((p) => p.id));
   const voiceIds = $derived(picks.filter((p) => p.kind === 'voice').map((p) => p.id));
   const measureIds = $derived(picks.filter((p) => p.kind === 'measure').map((p) => p.id));
-  const mode = $derived(cave.tool ? '' : infos.length + picks.length === 0 ? '' : picks.length === 0 ? 'selection' : infos.length === 0 && picks.length === 1 ? 'pick' : 'multi');
+  /** Lines show only on the Sketch's strip. */
+  const lines = $derived(kinds.length ? [] : infos);
+  const mode = $derived(cave.tool || picks.some((p) => !shows(p.kind)) ? '' : lines.length + picks.length === 0 ? '' : picks.length === 0 ? 'selection' : lines.length === 0 && picks.length === 1 ? 'pick' : 'multi');
   /** Everything in a mixed selection, as the property registry reads it (lib/property-defs.ts). */
   const subjects = $derived.by(() => {
     void cave.version;
-    return mode !== '' ? loadSubjects({ stations: stationIds, shots: shotIds, drawn: ids, scans: scanIds, photos: photoIds, voiceNotes: voiceIds, measures: measureIds }) : [];
+    return mode !== '' ? loadSubjects({ stations: stationIds, shots: shotIds, drawn: kinds.length ? [] : ids, scans: scanIds, photos: photoIds, voiceNotes: voiceIds, measures: measureIds, trips: picks.filter((p) => p.kind === 'trip').map((p) => p.id), members: picks.filter((p) => p.kind === 'member').map((p) => p.id), scanPages: picks.filter((p) => p.kind === 'scanpage').map((p) => p.id) }) : [];
   });
   /** The picked photos, clips and voice notes: one gets its player (a clip with its picture) or View; several get a row each. */
   const mediaSubs = $derived(subjects.filter((s): s is PhotoSubject | VoiceSubject => s.type === 'photo' || s.type === 'voice'));
@@ -80,7 +87,7 @@
   // several things selected: "Multiple", and below it only what they can all be changed together by
   // a picked station, leg or splay is drawn from the property registry (CommonProps), as on the desktop ribbon;
   // other picked things (a scan, photo, voice note, halo ...) keep a tab of their own (lib/inspectors.ts)
-  const REGISTRY_NAMES: Record<string, string> = { station: 'Station', leg: 'Survey leg', splay: 'Splay', photo: 'Photo', voice: 'Voice note' };
+  const REGISTRY_NAMES: Record<string, string> = { station: 'Station', leg: 'Survey leg', splay: 'Splay', photo: 'Photo', voice: 'Voice note', trip: 'Trip', member: 'Team member', scanpage: 'Scan page', scan: 'Scan' };
   const registryPick = $derived(mode === 'pick' && pickKind in REGISTRY_NAMES);
   const title = $derived(
     mode === 'pick' && pickKind ? (REGISTRY_NAMES[pickKind] ?? inspectorFor(pickKind)?.title ?? '') : mode === 'multi' || infos.length > 1 ? 'Multiple' : category(kind),
