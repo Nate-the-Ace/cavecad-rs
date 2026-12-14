@@ -330,3 +330,44 @@ fn regenerating_keeps_a_newer_versions_keys() {
     assert_eq!(s.extra["future"], 1, "and keeps the newer keys");
     assert_eq!(s.frames[0].extra["glow"], true);
 }
+
+#[test]
+fn regenerating_keeps_a_newer_versions_keys_on_the_grid_record_furniture_and_match_edges() {
+    let mut stored = generated_sheet();
+    let a = stored.auto.as_mut().unwrap();
+    a.extra.insert("sheen".into(), serde_json::json!(2));
+    a.matches.push(MatchEdge {
+        edge: "E".into(),
+        to: "A2".into(),
+        extra: [("fold".to_string(), serde_json::json!(1))]
+            .into_iter()
+            .collect(),
+    });
+    stored.pieces[0]
+        .extra
+        .insert("frill".into(), serde_json::json!("lace"));
+    let mut fresh = generated_sheet();
+    fresh.auto.as_mut().unwrap().matches.push(MatchEdge {
+        edge: "E".into(),
+        to: "A2".into(),
+        extra: Default::default(),
+    });
+    let (changes, _) = merge(std::slice::from_ref(&stored), vec![fresh.clone()], "g");
+    assert!(
+        changes.is_empty(),
+        "differing only by a newer version's keys on auto, a piece or an edge: not rewritten"
+    );
+    fresh.name = "A1 (new)".into();
+    let (changes, _) = merge(std::slice::from_ref(&stored), vec![fresh], "g");
+    let Change::Put(s) = &changes[0] else {
+        panic!("the changed sheet is rewritten")
+    };
+    let a = s.auto.as_ref().unwrap();
+    assert_eq!(a.extra["sheen"], 2, "the grid record keeps its newer keys");
+    assert_eq!(a.matches[0].extra["fold"], 1, "and so does its match edge");
+    let title = s.pieces.iter().find(|p| p.kind == "title").unwrap();
+    assert_eq!(
+        title.extra["frill"], "lace",
+        "and the piece, matched by kind"
+    );
+}

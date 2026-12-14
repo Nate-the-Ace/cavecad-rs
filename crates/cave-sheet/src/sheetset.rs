@@ -403,7 +403,8 @@ pub struct SheetEdit {
 }
 
 /// Changes a sheet's name, paper, way up or band. A name must be given and no other sheet of `others` may have it
-/// (ignoring case and spaces at the ends); a new paper, way up or band refits the frames ([`repaper`]).
+/// (ignoring case and spaces at the ends); a new paper, way up or band refits the frames ([`repaper`]). A real
+/// change marks a generated sheet as changed by hand.
 pub fn edit_sheet(
     def: &mut SheetDef,
     others: &[SheetDef],
@@ -443,12 +444,22 @@ pub fn edit_sheet(
     if def.paper != before.paper || def.turned != before.turned || def.band != before.band {
         repaper(&before, def, filled);
     }
+    if *def != before
+        && let Some(a) = def.auto.as_mut()
+    {
+        a.edited = true;
+    }
     Ok(())
 }
 
-/// After a sheet's paper, way up or band changed (`before` is the sheet as it was): a frame that filled the old
-/// usable box fills the new one; any other keeps its size in inches and is moved back inside the margin if it would
-/// fall off. No frame's map centre changes. Furniture a person moved stays where it was put.
+/// How near each edge of a frame must be to the old usable box for the frame to count as filling it, inches.
+const FILLS_TOLERANCE: f64 = 0.05;
+
+/// After a sheet's paper, way up or band changed (`before` is the sheet as it was): the main frame (the first, when
+/// it is not a section cell) and any frame that filled the old usable box (each edge within [`FILLS_TOLERANCE`])
+/// fill the new one; any other keeps its size in inches unless it is bigger than the new usable box, when it shrinks
+/// to that box about its own middle, and is then moved back inside the margin. No frame's map centre or scale
+/// changes. Furniture a person moved stays where it was put.
 pub fn repaper(before: &SheetDef, def: &mut SheetDef, filled: &BTreeMap<String, String>) {
     let old = default_rect(before, &effective_values(before, filled));
     let Some(new) = default_rect(def, &effective_values(def, filled)) else {
@@ -458,14 +469,31 @@ pub fn repaper(before: &SheetDef, def: &mut SheetDef, filled: &BTreeMap<String, 
         return;
     };
     let m = MARGIN_INCHES;
-    for f in &mut def.frames {
-        if old.is_some_and(|o| o.iter().zip(f.rect).all(|(a, b)| (a - b).abs() < 1e-6)) {
+    let (uw, uh) = (new[2] - new[0], new[3] - new[1]);
+    for (n, f) in def.frames.iter_mut().enumerate() {
+        let fills = old.is_some_and(|o| {
+            o.iter()
+                .zip(f.rect)
+                .all(|(a, b)| (a - b).abs() <= FILLS_TOLERANCE)
+        });
+        if (n == 0 && !is_section(f)) || fills {
             f.rect = new;
             continue;
         }
-        let (fw, fh) = (f.rect[2] - f.rect[0], f.rect[3] - f.rect[1]);
-        let x0 = f.rect[0].min(w - m - fw).max(m);
-        let y0 = f.rect[1].min(h - m - fh).max(m);
+        let (mut fw, mut fh) = (f.rect[2] - f.rect[0], f.rect[3] - f.rect[1]);
+        let mid = [(f.rect[0] + f.rect[2]) / 2.0, (f.rect[1] + f.rect[3]) / 2.0];
+        let mut x0 = f.rect[0];
+        let mut y0 = f.rect[1];
+        if fw > uw {
+            fw = uw;
+            x0 = mid[0] - fw / 2.0;
+        }
+        if fh > uh {
+            fh = uh;
+            y0 = mid[1] - fh / 2.0;
+        }
+        let x0 = x0.min(w - m - fw).max(m);
+        let y0 = y0.min(h - m - fh).max(m);
         f.rect = [x0, y0, x0 + fw, y0 + fh];
     }
 }
@@ -498,6 +526,23 @@ pub fn set_title(values: &mut Values, field: &str, text: Option<&str>) -> Result
         None => {
             values.remove(f.id);
         }
+    }
+    Ok(())
+}
+
+/// Types or clears one title block field of one sheet ([`set_title`]); a real change marks a generated sheet as
+/// changed by hand, so laying its grid out again keeps it.
+pub fn set_sheet_title(
+    def: &mut SheetDef,
+    field: &str,
+    text: Option<&str>,
+) -> Result<(), SheetError> {
+    let before = def.values.clone();
+    set_title(&mut def.values, field, text)?;
+    if def.values != before
+        && let Some(a) = def.auto.as_mut()
+    {
+        a.edited = true;
     }
     Ok(())
 }
@@ -1191,12 +1236,26 @@ pub fn merge(
     (changes, kept)
 }
 
-/// A regenerated sheet keeps the keys a newer version wrote on the sheet it replaces (and on its frames, by id).
+/// A regenerated sheet keeps the keys a newer version wrote on the sheet it replaces: on the sheet, its frames (by
+/// id), its furniture (by kind), its grid record and that record's match edges (by edge).
 fn carry_extra(from: &SheetDef, to: &mut SheetDef) {
     to.extra = from.extra.clone();
     for f in &mut to.frames {
         if let Some(o) = from.frames.iter().find(|o| o.id == f.id) {
             f.extra = o.extra.clone();
+        }
+    }
+    for p in &mut to.pieces {
+        if let Some(o) = from.pieces.iter().find(|o| o.kind == p.kind) {
+            p.extra = o.extra.clone();
+        }
+    }
+    if let (Some(fa), Some(ta)) = (&from.auto, &mut to.auto) {
+        ta.extra = fa.extra.clone();
+        for m in &mut ta.matches {
+            if let Some(o) = fa.matches.iter().find(|o| o.edge == m.edge) {
+                m.extra = o.extra.clone();
+            }
         }
     }
 }

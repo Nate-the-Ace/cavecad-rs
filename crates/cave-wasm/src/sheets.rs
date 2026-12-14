@@ -22,6 +22,41 @@ fn all(doc: &Document) -> Vec<SheetDef> {
         .collect()
 }
 
+/// The id of every stored sheet, read or not: a sheet this version cannot read still holds its id.
+fn taken_ids(doc: &Document) -> Vec<String> {
+    blobs::list(doc, PREFIX)
+        .into_iter()
+        .filter_map(|(k, _)| k.strip_prefix(PREFIX).map(str::to_string))
+        .collect()
+}
+
+/// The ids of stored sheets this version cannot read: never overwritten.
+fn unreadable_ids(doc: &Document) -> Vec<String> {
+    blobs::list(doc, PREFIX)
+        .into_iter()
+        .filter(|(_, v)| serde_json::from_str::<SheetDef>(v).is_err())
+        .filter_map(|(k, _)| k.strip_prefix(PREFIX).map(str::to_string))
+        .collect()
+}
+
+/// Actions that carry out a grid's changes; a sheet this version cannot read is left alone and added to `kept`.
+fn grid_actions(
+    doc: &Document,
+    changes: Vec<Change>,
+    kept: &mut Vec<String>,
+) -> Result<Vec<cave_doc::Action>, String> {
+    let unreadable = unreadable_ids(doc);
+    let mut actions = Vec::new();
+    for c in changes {
+        match c {
+            Change::Put(s) if unreadable.contains(&s.id) => kept.push(s.id.clone()),
+            Change::Put(s) => actions.extend(put_def(doc, &s)?),
+            Change::Remove(id) => actions.extend(blobs::remove(doc, &format!("{PREFIX}{id}"))),
+        }
+    }
+    Ok(actions)
+}
+
 fn with_doc<T>(f: impl FnOnce(&mut Document) -> Result<T, String>) -> Result<T, String> {
     DOC.with(|d| {
         let mut slot = d.borrow_mut();
@@ -182,7 +217,7 @@ pub fn sheet_new(
     feet_per_inch: f64,
 ) -> String {
     let r = with_doc(|doc| {
-        let taken: Vec<String> = all(doc).into_iter().map(|s| s.id).collect();
+        let taken = taken_ids(doc);
         let id = (1..)
             .map(|n| format!("sheet-{n}"))
             .find(|i| !taken.contains(i))
@@ -337,17 +372,8 @@ pub fn sheet_generate(params: &str) -> String {
             footer_inches: p.footer,
         });
         let count = made.len();
-        let (changes, kept) = sheetset::merge(&all(doc), made, &p.group);
-        let mut actions = Vec::new();
-        for c in changes {
-            match c {
-                Change::Put(s) => {
-                    let text = serde_json::to_string(&s).map_err(|e| e.to_string())?;
-                    actions.extend(blobs::put(doc, &format!("{PREFIX}{}", s.id), &text));
-                }
-                Change::Remove(id) => actions.extend(blobs::remove(doc, &format!("{PREFIX}{id}"))),
-            }
-        }
+        let (changes, mut kept) = sheetset::merge(&all(doc), made, &p.group);
+        let mut actions = grid_actions(doc, changes, &mut kept)?;
         let kept_params = serde_json::to_string(&p).map_err(|e| e.to_string())?;
         actions.extend(blobs::put(
             doc,
@@ -529,17 +555,8 @@ fn generate_sections_now(
             .first()
             .is_some_and(|m| sheetset::section_too_big(m, &boxes, fpi, &filled));
         let count = made.len();
-        let (changes, kept) = sheetset::merge(&all(doc), made, &p.group);
-        let mut actions = Vec::new();
-        for c in changes {
-            match c {
-                Change::Put(s) => {
-                    let text = serde_json::to_string(&s).map_err(|e| e.to_string())?;
-                    actions.extend(blobs::put(doc, &format!("{PREFIX}{}", s.id), &text));
-                }
-                Change::Remove(id) => actions.extend(blobs::remove(doc, &format!("{PREFIX}{id}"))),
-            }
-        }
+        let (changes, mut kept) = sheetset::merge(&all(doc), made, &p.group);
+        let mut actions = grid_actions(doc, changes, &mut kept)?;
         let kept_params = serde_json::to_string(&p).map_err(|e| e.to_string())?;
         actions.extend(blobs::put(
             doc,
@@ -608,7 +625,7 @@ pub fn sheet_set(sheet: &str, edit: &str) -> String {
 #[wasm_bindgen]
 pub fn sheet_set_title(sheet: &str, field: &str, text: &str) -> String {
     change_sheet(sheet, |_, def| {
-        sheetset::set_title(&mut def.values, field, words(text)).map_err(said)
+        sheetset::set_sheet_title(def, field, words(text)).map_err(said)
     })
 }
 
@@ -697,8 +714,13 @@ pub fn sheet_grid_set(group: &str, patch: &str) -> String {
             p.stations = s;
         }
         if let Some(f) = q.feet_per_inch {
-            if !f.is_finite() || f < 0.0 {
-                return Err("not a scale".into());
+            let (lo, hi) = sheetset::RATIO_RANGE;
+            let n = f * 12.0;
+            if !f.is_finite() || f < 0.0 || (f > 0.0 && (n < lo - 1e-9 || n > hi + 1e-9)) {
+                return Err(
+                    "a grid's scale must be between 1:10 and 1:100000 (or 0 for the best fit)"
+                        .into(),
+                );
             }
             p.feet_per_inch = f;
         }
@@ -1104,5 +1126,66 @@ mod registry_door_tests {
             "one undo step brings it back"
         );
         assert_eq!(sheet_remove_group("nope"), "error: no such section grid");
+    }
+
+    fn store_raw(key: &str, text: &str) {
+        with_doc(|doc| {
+            let acts = blobs::put(doc, key, text);
+            apply(doc, acts)
+        })
+        .unwrap();
+    }
+
+    fn raw(key: &str) -> Option<String> {
+        DOC.with(|d| blobs::get(d.borrow().as_ref().unwrap(), key))
+    }
+
+    #[test]
+    fn a_sheet_this_version_cannot_read_keeps_its_id_and_is_never_overwritten() {
+        open();
+        store_raw("sheet:sheet-1", r#"{"id":"sheet-1","name":7}"#);
+        let id = sheet_new("Sheet 1", B, false, 0.0, 0.0, 50.0);
+        assert_eq!(id, "sheet-2", "an unreadable sheet's id is not reused");
+        sheet_generate_sections(&grid("sections-1", "all", &[]));
+        let first = stored()
+            .into_iter()
+            .find(|s| s.auto.as_ref().is_some_and(|a| a.group == "sections-1"))
+            .unwrap()
+            .id;
+        let key = format!("sheet:{first}");
+        store_raw(&key, "{damaged");
+        let r: serde_json::Value =
+            serde_json::from_str(&sheet_generate_sections(&grid("sections-1", "all", &[])))
+                .unwrap();
+        assert_eq!(
+            raw(&key).as_deref(),
+            Some("{damaged"),
+            "laid out again: left alone"
+        );
+        assert!(r["kept"].as_array().unwrap().iter().any(|k| k == &first));
+        assert_eq!(
+            raw("sheet:sheet-1").as_deref(),
+            Some(r#"{"id":"sheet-1","name":7}"#)
+        );
+    }
+
+    #[test]
+    fn a_grid_scale_outside_the_range_is_refused_in_words() {
+        open();
+        sheet_generate_sections(&grid("sections-1", "all", &[]));
+        let bad = "error: a grid's scale must be between 1:10 and 1:100000 (or 0 for the best fit)";
+        assert_eq!(
+            sheet_grid_set("sections-1", r#"{"feet_per_inch":0.5}"#),
+            bad
+        );
+        assert_eq!(
+            sheet_grid_set("sections-1", r#"{"feet_per_inch":10000}"#),
+            bad
+        );
+        assert_eq!(sheet_grid_set("sections-1", r#"{"feet_per_inch":-1}"#), bad);
+        assert!(!sheet_grid_set("sections-1", r#"{"feet_per_inch":0}"#).starts_with("error"));
+        assert!(
+            !sheet_grid_set("sections-1", r#"{"feet_per_inch":0.8333333333}"#).starts_with("error")
+        );
     }
 }

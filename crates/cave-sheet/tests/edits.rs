@@ -388,3 +388,97 @@ fn a_typed_title_field_is_kept_and_clearing_it_follows_the_notebook_again() {
     );
     assert_eq!(d.values, before);
 }
+
+#[test]
+fn a_main_frame_off_the_box_and_a_big_detail_end_on_a_smaller_paper() {
+    let mut d = sheet();
+    // the main frame no longer equals the box (a title change made the band taller since), and a detail is
+    // bigger than A4 portrait's usable box
+    d.frames[0].rect[1] += 0.3;
+    d.frames[1].rect = [2.0, 1.5, 15.0, 10.0];
+    let fpi: Vec<f64> = d.frames.iter().map(|f| f.feet_per_inch).collect();
+    edit_sheet(
+        &mut d,
+        &[],
+        &SheetEdit {
+            paper: Some(A4.into()),
+            turned: Some(true),
+            ..Default::default()
+        },
+        &none(),
+    )
+    .unwrap();
+    let want = default_rect(&d, &effective_values(&d, &none())).unwrap();
+    assert_eq!(d.frames[0].rect, want, "the main frame fills the new box");
+    let (w, h) = paper_size(&d).unwrap();
+    for f in &d.frames {
+        let r = f.rect;
+        assert!(
+            r[0] >= M - 1e-9 && r[2] <= w - M + 1e-9 && r[1] >= M - 1e-9 && r[3] <= h - M + 1e-9,
+            "frame {} ends on the paper: {r:?} on {w} x {h}",
+            f.id
+        );
+        assert!(r[2] - r[0] <= want[2] - want[0] + 1e-9 && r[3] - r[1] <= want[3] - want[1] + 1e-9);
+    }
+    assert_eq!(
+        d.frames.iter().map(|f| f.feet_per_inch).collect::<Vec<_>>(),
+        fpi,
+        "no scale changes"
+    );
+}
+
+#[test]
+fn a_frame_within_a_hair_of_the_old_box_counts_as_filling_it() {
+    let mut d = sheet();
+    let old = d.frames[0].rect;
+    d.frames[1].rect = [old[0] + 0.03, old[1] - 0.02, old[2] - 0.04, old[3] + 0.01];
+    edit_sheet(
+        &mut d,
+        &[],
+        &SheetEdit {
+            band: Some(false),
+            ..Default::default()
+        },
+        &none(),
+    )
+    .unwrap();
+    let (w, h) = paper_size(&d).unwrap();
+    assert_eq!(d.frames[1].rect, [M, M, w - M, h - M]);
+}
+
+#[test]
+fn a_generated_sheets_own_name_paper_or_title_change_keeps_it_from_its_grid() {
+    let edit = |d: &mut SheetDef, e: SheetEdit| edit_sheet(d, &[], &e, &none()).unwrap();
+    let edited = |d: &SheetDef| d.auto.as_ref().unwrap().edited;
+    let mut d = cell();
+    edit(
+        &mut d,
+        SheetEdit {
+            name: Some("Sheet 1".into()),
+            ..Default::default()
+        },
+    );
+    assert!(!edited(&d), "its own name again is no change");
+    edit(
+        &mut d,
+        SheetEdit {
+            name: Some("Entrance".into()),
+            ..Default::default()
+        },
+    );
+    assert!(edited(&d));
+    let mut d = cell();
+    set_sheet_title(&mut d, "location", None).unwrap();
+    assert!(!edited(&d), "clearing an empty field is no change");
+    set_sheet_title(&mut d, "location", Some("Big Hollow")).unwrap();
+    assert!(edited(&d));
+    let mut d = cell();
+    edit(
+        &mut d,
+        SheetEdit {
+            paper: Some(A4.into()),
+            ..Default::default()
+        },
+    );
+    assert!(edited(&d));
+}
