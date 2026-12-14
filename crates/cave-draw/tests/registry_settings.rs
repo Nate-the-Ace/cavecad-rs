@@ -71,12 +71,13 @@ fn cave(az: Option<f64>, inc: Option<f64>) -> (Document, Ids) {
     (doc, ids)
 }
 
-/// Two editors make their changes on their own copies of `base`; their ops applied in both orders give one cave.
+/// Two editors make their changes on their own copies of `base`; their ops applied in both orders give one cave,
+/// which is returned.
 fn converges(
     base: &Document,
     a: impl Fn(&Document) -> Vec<Action>,
     b: impl Fn(&Document) -> Vec<Action>,
-) {
+) -> Document {
     let copy = |actor: u64| {
         let mut d = Document::new(ActorId(actor));
         for op in base.snapshot() {
@@ -98,6 +99,7 @@ fn converges(
     }
     assert_eq!(p, q, "either order gives the same cave");
     assert_ne!(p, *base, "the edits did something");
+    p
 }
 
 #[test]
@@ -307,5 +309,76 @@ fn two_editors_in_either_order_give_the_same_cave() {
             v.extend(set_stroke_trip(d, ids.line, ids.other).unwrap());
             v
         },
+    );
+}
+
+/// One copy turns No bearing recorded on for a pitch with no bearing while another tips it to -30°: the merged shot has
+/// the switch on, no bearing and is not a pitch. The solver leaves it unplaced (as a shot missing a reading) rather
+/// than placing it due north.
+#[test]
+fn a_switch_and_a_tipped_inclination_never_place_a_shot_due_north() {
+    let (base, ids) = cave(None, Some(-88.0));
+    let merged = converges(
+        &base,
+        |d| {
+            set_shot(
+                d,
+                ids.shot,
+                ShotEdit {
+                    azimuth_omitted: Some(true),
+                    ..shot_now(d, ids.shot).unwrap()
+                },
+            )
+            .unwrap()
+        },
+        |d| {
+            set_shot(
+                d,
+                ids.shot,
+                ShotEdit {
+                    inclination: Some(-30.0),
+                    ..shot_now(d, ids.shot).unwrap()
+                },
+            )
+            .unwrap()
+        },
+    );
+    let e = merged.entity(ids.shot).unwrap();
+    assert!(e.flag(Field::ShotAzimuthOmitted));
+    assert_eq!(e.number(Field::ShotInclination), Some(-30.0));
+    let x = cave_survey::extract(&merged);
+    assert!(
+        x.legs.iter().all(|l| l.shot != ids.shot),
+        "not placed at an invented bearing"
+    );
+    assert!(
+        x.skipped
+            .iter()
+            .any(|s| s.shot == ids.shot && s.reason == cave_survey::SkipReason::Unusable),
+        "reported the same way as a shot missing a reading"
+    );
+}
+
+#[test]
+fn no_bearing_recorded_reads_the_pitch_as_the_solver_does() {
+    let (doc, ids) = cave(None, None);
+    let edit = ShotEdit {
+        inclination: Some(-86.0),
+        back_inclination: Some(70.0),
+        azimuth_omitted: Some(true),
+        ..shot_now(&doc, ids.shot).unwrap()
+    };
+    assert_eq!(
+        set_shot(&doc, ids.shot, edit),
+        Err(DrawError::NoBearing),
+        "-86 and +70 average to -78: not a pitch"
+    );
+    let edit = ShotEdit {
+        back_inclination: Some(88.0),
+        ..edit
+    };
+    assert!(
+        set_shot(&doc, ids.shot, edit).is_ok(),
+        "-86 and +88 average to -87: a pitch"
     );
 }

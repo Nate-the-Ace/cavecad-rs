@@ -3,7 +3,9 @@
 
 use crate::page::{applied_declination, trip_shots};
 use cave_doc::{Action, Document, Field, Kind, Value};
-use cave_draw::{DrawError, Walls, WallsSource, factor_of, set_walls_at, shot_now, walls_source};
+use cave_draw::{
+    DrawError, Walls, WallsSource, factor_of, set_walls_at, shot_now, walls_at, walls_source,
+};
 use cave_id::{Id, IdSource};
 
 /// Why an edit was refused. Nothing changes when one is.
@@ -19,6 +21,8 @@ pub enum EditError {
     Invalid(&'static str),
     /// Another station already has that name.
     NameTaken,
+    /// Moving a shot would give its station the walls the named trip already holds for its own start station.
+    StartWallsTaken(String),
 }
 
 impl From<DrawError> for EditError {
@@ -342,7 +346,9 @@ pub fn rename_station(doc: &Document, station: Id, name: &str) -> Result<Vec<Act
 /// 10): its tape and walls are turned into the new trip's unit so they stay the same in metres, and when the new trip's
 /// declination differs from the one its bearing was reduced with, the shot keeps that one as its own, so its true
 /// bearing and the compass reading on the page both stay. Its place in survey order (which is cave-wide) is kept.
-/// Refused when the two trips hold the tape differently (slope or horizontal), which would move where it lands.
+/// Refused when the two trips hold the tape differently (slope or horizontal), which would move where it lands. When
+/// the shot is what makes its from-station read the old trip's opening row, those walls go with it onto the new trip's
+/// opening row (refused, [`EditError::StartWallsTaken`], when that row already holds others).
 pub fn move_shot_to_trip(doc: &Document, shot: Id, trip: Id) -> Result<Vec<Action>, EditError> {
     let e = shot_entity(doc, shot)?;
     let to = doc
@@ -367,6 +373,7 @@ pub fn move_shot_to_trip(doc: &Document, shot: Id, trip: Id) -> Result<Vec<Actio
         field: Field::ShotTrip,
         value: Value::Ref(Some(trip)),
     }];
+    actions.extend(start_walls_for_move(doc, e, from_id, trip, &actions)?);
     let (was, now) = (factor_of(doc, from_id), factor_of(doc, Some(trip)));
     if (was - now).abs() > 1e-12 {
         for field in [
@@ -396,6 +403,71 @@ pub fn move_shot_to_trip(doc: &Document, shot: Id, trip: Id) -> Result<Vec<Actio
         });
     }
     Ok(actions)
+}
+
+/// When the moved shot is what makes its from-station read its trip's opening row (the station's first leaving shot,
+/// with nothing arriving at it), the station would read the new trip's opening row after the move. The old walls are
+/// copied there (in the new trip's unit) when it is empty; a new trip whose opening row already holds other walls, or
+/// whose opening row another station reads, refuses the move.
+fn start_walls_for_move(
+    doc: &Document,
+    e: &cave_doc::Entity,
+    from_trip: Option<Id>,
+    trip: Id,
+    moving: &[Action],
+) -> Result<Vec<Action>, EditError> {
+    let (Some(station), Some(old)) = (e.reference(Field::ShotFrom), from_trip) else {
+        return Ok(Vec::new());
+    };
+    let Some(before) = walls_source(doc, station).filter(|s| s.trip && s.entity == old) else {
+        return Ok(Vec::new());
+    };
+    let mut after = doc.clone();
+    if after.edit(moving.to_vec()).is_err() {
+        return Ok(Vec::new());
+    }
+    let Some(now) = walls_source(&after, station).filter(|s| s.trip && s.entity == trip) else {
+        return Ok(Vec::new());
+    };
+    let (held, there) = (walls_at(doc, before), walls_at(doc, now));
+    if same_walls(held, there) {
+        return Ok(Vec::new());
+    }
+    let name = || {
+        let n = doc
+            .entity(trip)
+            .map(|t| t.text(Field::TripName))
+            .unwrap_or_default();
+        if n.trim().is_empty() {
+            "the other trip".to_string()
+        } else {
+            n.trim().to_string()
+        }
+    };
+    if !same_walls(there, Walls::default()) {
+        return Err(EditError::StartWallsTaken(name()));
+    }
+    let shared = doc.ids_of(Kind::Station).into_iter().any(|s| {
+        s != station && walls_source(&after, s).is_some_and(|src| src.trip && src.entity == trip)
+    });
+    if shared {
+        return Err(EditError::StartWallsTaken(name()));
+    }
+    Ok(set_walls_at(doc, now, held)?)
+}
+
+fn same_walls(a: Walls, b: Walls) -> bool {
+    let num = |x: Option<f64>, y: Option<f64>| match (x, y) {
+        (None, None) => true,
+        (Some(x), Some(y)) => (x - y).abs() < 1e-9,
+        _ => false,
+    };
+    num(a.left, b.left)
+        && num(a.right, b.right)
+        && num(a.up, b.up)
+        && num(a.down, b.down)
+        && (a.left_open, a.right_open, a.up_open, a.down_open)
+            == (b.left_open, b.right_open, b.up_open, b.down_open)
 }
 
 /// Starts a new trip after the last one, in the same unit and declination. Returns its id with the actions.

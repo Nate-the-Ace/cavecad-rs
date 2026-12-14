@@ -260,4 +260,26 @@ fn a_shot_shows_its_trip_switches_class_declination_and_sweep() {
             .sweep
             .is_none()
     );
+    let mut asked: Vec<Id> = splays[..4].to_vec();
+    asked.push(leg);
+    asked.push(Id::from_name("no such shot"));
+    let many = cave_scene::shot_details(&doc, &asked);
+    let one: Vec<_> = asked
+        .iter()
+        .map(|s| cave_scene::shot_detail(&doc, *s))
+        .collect();
+    assert_eq!(
+        many, one,
+        "a selection reads the same as one shot at a time"
+    );
+    let mut places: Vec<usize> = many[..3]
+        .iter()
+        .map(|d| d.as_ref().unwrap().sweep.as_ref().unwrap().index)
+        .collect();
+    places.sort();
+    assert_eq!(
+        places,
+        vec![1, 2, 3],
+        "each splay has its own place in the sweep"
+    );
 }

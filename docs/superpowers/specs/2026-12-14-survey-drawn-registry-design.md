@@ -62,12 +62,22 @@ property, so several picked things share it and one change reaches all of them.
     the new trip's unit; when the declination the shot was reduced with differs from the new trip's, sets
     `ShotDeclination` to the old value (true bearing and the notebook's magnetic reading both stay); keeps `ShotOrder`
     (its place in survey order, which is cave-wide); one undo step in `stations`. Several shots move in one edit group.
+    When the shot is what makes its from-station read the old trip's opening row (`TripStart*`: nothing arrives at the
+    station and this is its first leaving leg), those walls are copied onto the new trip's opening row in its unit when
+    that row is empty; a new trip whose opening row holds other walls (or is read by another station) refuses the move
+    ("<trip> already has walls for its start station"). Known limit: values are stored in the trip's unit, so a move and
+    a concurrent unit-bearing edit (a tape typed on another copy, or the new trip's unit changed) merge last-writer-wins
+    in the trip's unit and can change the cave's size (pinned in `cave-notebook/tests/notebook.rs`,
+    `a_move_and_a_concurrent_unit_bearing_edit_merge_last_writer_wins`); a future format that stores metres removes it.
 11. **No bearing recorded, exactly** (Claude, for review). The switch sets `ShotAzimuthOmitted` only; readings are
     never touched. What the engine does with it today: the loop adjustment weights the leg as a pitch
     (`cave_survey::adjust` `PLUMB_SIGMA_ANGLE_DEG`) and walls are not turned by its bearing (`extract.rs`). A kept
     reading still places the leg (`traverse::offset` uses a reading when present). A leg with the switch on and NO
-    reading is placed with bearing 0, which for a leg that is not near vertical would invent "due north": so turning it
-    on is refused for a shot with no azimuth and no back azimuth whose inclination is under `PLUMB_DEG` (85°).
+    reading is placed with bearing 0 only when it is a pitch (`cave_survey::is_plumb`: foresight and backsight
+    averaged, at or past `PLUMB_DEG`, 85°); any other such leg is left unplaced and reported as `SkipReason::Unusable`,
+    the same as a shot missing a reading, so "due north" is never invented, even when one copy turns the switch on and
+    another tips the inclination. Turning it on is also refused at the door for a shot with no bearing that is not a
+    pitch by that same rule (foresight -86 with backsight +70 averages -78: refused).
 12. **Class** (Claude, for review) applies to legs and splays (both carry `ShotClass`). Choices: None (clears),
     Feature, Ridge, Generic, Backsight. For a splay it decides the splay layer (`cave_scene` `splay-feature` ...); for a
     leg it is kept and shown, nothing else.

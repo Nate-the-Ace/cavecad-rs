@@ -1114,6 +1114,27 @@ pub fn shot_detail(id: &str) -> String {
     })
 }
 
+/// Everything the shot tab shows about several shots (`ids`: a JSON array of ids as text), as a JSON array in the same
+/// order (`null` for one that is not a shot). Sweeps are gathered once for the lot (`cave_scene::shot_details`).
+#[wasm_bindgen]
+pub fn shot_details(ids: &str) -> String {
+    let ids: Vec<String> = serde_json::from_str(ids).unwrap_or_default();
+    let parsed: Vec<Option<cave_id::Id>> = ids.iter().map(|s| s.parse().ok()).collect();
+    let shots: Vec<cave_id::Id> = parsed.iter().flatten().copied().collect();
+    DOC.with(|d| {
+        let doc = d.borrow();
+        let mut found = match doc.as_ref() {
+            Some(doc) => cave_scene::shot_details(doc, &shots).into_iter(),
+            None => vec![None; shots.len()].into_iter(),
+        };
+        let out: Vec<Option<cave_scene::ShotDetail>> = parsed
+            .iter()
+            .map(|p| p.and_then(|_| found.next().flatten()))
+            .collect();
+        serde_json::to_string(&out).unwrap_or_else(|_| "[]".into())
+    })
+}
+
 /// Changes what is measured on a shot. `edit` is JSON `{distance, azimuth, inclination, back_azimuth,
 /// back_inclination, exclude_from_plot, exclude_from_all, no_adjust, exclude_from_length?, azimuth_omitted?}` (metres,
 /// degrees, null for not measured; a switch left out stays as it is). Writes only what changed, as one undoable edit in
@@ -1226,11 +1247,14 @@ pub fn set_station_benchmark(id: &str, on: bool) -> String {
     station_edit(|doc| cave_draw::set_station_benchmark(doc, station, on))
 }
 
-/// A notebook refusal in words (`NameTaken` names the name; `Invalid` says why).
+/// A notebook refusal in words (`NameTaken` names the name; `Invalid` says why; `StartWallsTaken` names the trip).
 fn edit_words(e: cave_notebook::EditError, name: &str) -> Said {
     Said(match e {
         cave_notebook::EditError::NameTaken => format!("another station is already called {name}"),
         cave_notebook::EditError::Invalid(why) => why.to_string(),
+        cave_notebook::EditError::StartWallsTaken(trip) => {
+            format!("{trip} already has walls for its start station")
+        }
         e => format!("{e:?}"),
     })
 }

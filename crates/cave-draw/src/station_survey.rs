@@ -310,8 +310,8 @@ pub struct ShotEdit {
 
 /// Sets what is measured on a shot: only what differs from now is written. A distance must be zero or
 /// more, a bearing finite, an inclination between -90 and 90 degrees. The two switches that are `None` are left as
-/// they are. No bearing recorded is refused for a shot that would then be placed due north: no azimuth and no back
-/// azimuth, and an inclination that is missing or under `cave_survey::PLUMB_DEG`.
+/// they are. No bearing recorded is refused for a shot with no bearing at all that is not a pitch by the solver's own
+/// rule (`cave_survey::is_plumb` on the foresight and backsight averaged): the solver would leave it unplaced.
 pub fn set_shot(doc: &Document, shot: Id, edit: ShotEdit) -> Result<Vec<Action>, DrawError> {
     let e = doc
         .entity(shot)
@@ -329,11 +329,16 @@ pub fn set_shot(doc: &Document, shot: Id, edit: ShotEdit) -> Result<Vec<Action>,
         return Err(DrawError::BadStroke);
     }
     if edit.azimuth_omitted == Some(true) && !e.flag(Field::ShotAzimuthOmitted) {
-        let inclination = edit.inclination.or(edit.back_inclination.map(|b| -b));
-        if edit.azimuth.is_none()
-            && edit.back_azimuth.is_none()
-            && inclination.is_none_or(|i| i.abs() < cave_survey::PLUMB_DEG)
-        {
+        // the solver's own rule: foresight and backsight averaged, then a pitch or not
+        let reading = cave_survey::Reading {
+            distance: edit.distance.unwrap_or(0.0),
+            azimuth: edit.azimuth,
+            inclination: edit.inclination,
+            back_azimuth: edit.back_azimuth,
+            back_inclination: edit.back_inclination,
+            azimuth_omitted: true,
+        };
+        if cave_survey::effective_azimuth(&reading).is_none() && !cave_survey::is_plumb(&reading) {
             return Err(DrawError::NoBearing);
         }
     }

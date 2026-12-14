@@ -8,6 +8,7 @@ use cave_doc::{Document, Field};
 use cave_draw::{ShotEdit, Walls, note_sources, shot_now, walls_at, walls_source};
 use cave_id::Id;
 use serde::Serialize;
+use std::collections::{HashMap, HashSet};
 
 /// One note and where it is kept.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -218,42 +219,65 @@ pub struct SweepInfo {
     pub at: String,
 }
 
-fn sweep_of(doc: &Document, shot: Id) -> Option<SweepInfo> {
-    let e = doc.entity(shot)?;
-    let first = e.text(Field::ShotSweep);
-    if first.is_empty() {
-        return None;
+/// Every sweep's members in survey order, keyed by `ShotSweep` (one scan of the shots). Only sweeps whose key is in
+/// `wanted` are collected.
+fn sweep_members(doc: &Document, wanted: &HashSet<String>) -> HashMap<String, Vec<Id>> {
+    let mut members: HashMap<String, Vec<(f64, Id)>> = HashMap::new();
+    if wanted.is_empty() {
+        return HashMap::new();
     }
-    let mut members: Vec<(f64, Id)> = doc
-        .ids_of(cave_doc::Kind::Shot)
+    for id in doc.ids_of(cave_doc::Kind::Shot) {
+        let Some(x) = doc.entity(id) else { continue };
+        let key = x.text(Field::ShotSweep);
+        if wanted.contains(&key) {
+            let order = x.number(Field::ShotOrder).unwrap_or(f64::MAX);
+            members.entry(key).or_default().push((order, id));
+        }
+    }
+    members
         .into_iter()
-        .filter(|id| {
-            doc.entity(*id)
-                .is_some_and(|x| x.text(Field::ShotSweep) == first)
+        .map(|(k, mut v)| {
+            v.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            (k, v.into_iter().map(|m| m.1).collect())
         })
-        .map(|id| {
-            (
-                doc.entity(id)
-                    .and_then(|x| x.number(Field::ShotOrder))
-                    .unwrap_or(f64::MAX),
-                id,
-            )
-        })
-        .collect();
-    members.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        .collect()
+}
+
+fn sweep_key(doc: &Document, shot: Id) -> Option<String> {
+    let first = doc.entity(shot)?.text(Field::ShotSweep);
+    (!first.is_empty()).then_some(first)
+}
+
+fn sweep_in(doc: &Document, shot: Id, members: &HashMap<String, Vec<Id>>) -> Option<SweepInfo> {
+    let e = doc.entity(shot)?;
+    let first = sweep_key(doc, shot)?;
+    let list = members.get(&first).map(Vec::as_slice).unwrap_or(&[]);
     Some(SweepInfo {
-        index: members
-            .iter()
-            .position(|m| m.1 == shot)
-            .map_or(1, |i| i + 1),
-        count: members.len(),
+        index: list.iter().position(|m| *m == shot).map_or(1, |i| i + 1),
+        count: list.len(),
         at: label_of(doc, e.reference(Field::ShotFrom)),
         first,
     })
 }
 
+/// The details of several shots at once (a selection), in the order asked; `None` where there is no such shot. The
+/// sweeps they belong to are gathered in one scan of the shots, not one per shot.
+pub fn shot_details(doc: &Document, shots: &[Id]) -> Vec<Option<ShotDetail>> {
+    let wanted: HashSet<String> = shots.iter().filter_map(|s| sweep_key(doc, *s)).collect();
+    let members = sweep_members(doc, &wanted);
+    shots
+        .iter()
+        .map(|s| detail_with(doc, *s, &members))
+        .collect()
+}
+
 /// The detail of one shot, or `None` when there is no such shot.
 pub fn shot_detail(doc: &Document, shot: Id) -> Option<ShotDetail> {
+    let wanted: HashSet<String> = sweep_key(doc, shot).into_iter().collect();
+    detail_with(doc, shot, &sweep_members(doc, &wanted))
+}
+
+fn detail_with(doc: &Document, shot: Id, members: &HashMap<String, Vec<Id>>) -> Option<ShotDetail> {
     let e = doc
         .entity(shot)
         .filter(|e| e.kind() == cave_doc::Kind::Shot)?;
@@ -321,6 +345,6 @@ pub fn shot_detail(doc: &Document, shot: Id) -> Option<ShotDetail> {
                 .and_then(|t| doc.entity(t))
                 .and_then(|t| t.number(Field::TripDeclination))
         }),
-        sweep: sweep_of(doc, shot),
+        sweep: sweep_in(doc, shot, members),
     })
 }

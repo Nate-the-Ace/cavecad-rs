@@ -19,7 +19,8 @@ mod walls3d;
 
 pub use damage::{DamagePlan, Marks, damage_plan};
 pub use detail::{
-    NoteField, ShotDetail, StationDetail, SweepInfo, WallsOut, shot_detail, station_detail,
+    NoteField, ShotDetail, StationDetail, SweepInfo, WallsOut, shot_detail, shot_details,
+    station_detail,
 };
 pub use filter::{TripInfo, ViewFilter};
 pub use hidden::hidden_drawings;
