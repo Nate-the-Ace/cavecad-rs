@@ -243,6 +243,138 @@ pub fn photo_remove(photos: &str, scope: &str) -> String {
     }))
 }
 
+/// A number from the page, or `None` for NaN (the page's "unset").
+fn opt(x: f64) -> Option<f64> {
+    x.is_finite().then_some(x)
+}
+
+/// A trip id from the page, or `None` for empty.
+fn trip_of(trip: &str) -> Result<Option<Id>, String> {
+    if trip.is_empty() {
+        Ok(None)
+    } else {
+        parse_id(trip)
+            .map(Some)
+            .ok_or_else(|| "no such trip".to_string())
+    }
+}
+
+fn photo_of(photo: &str) -> Result<Id, String> {
+    parse_id(photo).ok_or_else(|| "no such photo".to_string())
+}
+
+/// Moves photos (JSON list of ids) to a trip (empty: none), one undoable edit in `scope`.
+#[wasm_bindgen]
+pub fn photo_set_trip(photos: &str, trip: &str, scope: &str) -> String {
+    status(ids(photos).and_then(|list| {
+        let t = trip_of(trip)?;
+        apply(scope, |doc| {
+            cave_photo::set_trip(doc, &list, t).map_err(|e| e.to_string())
+        })
+    }))
+}
+
+/// Sets when a photo was taken (ISO 8601 with its offset; empty clears it), one undoable edit in `scope`.
+#[wasm_bindgen]
+pub fn photo_set_taken(photo: &str, iso: &str, scope: &str) -> String {
+    status(photo_of(photo).and_then(|p| {
+        apply(scope, |doc| {
+            cave_photo::set_taken_at(doc, p, iso).map_err(|e| e.to_string())
+        })
+    }))
+}
+
+/// Turns photos (JSON list of ids) by `delta` degrees ("Turn all by"), one undoable edit in `scope`.
+#[wasm_bindgen]
+pub fn photo_turn_heading(photos: &str, delta: f64, scope: &str) -> String {
+    status(ids(photos).and_then(|list| {
+        apply(scope, |doc| {
+            cave_photo::turn_heading(doc, &list, delta).map_err(|e| e.to_string())
+        })
+    }))
+}
+
+/// Sets the correction of a photo's measured heading (degrees; NaN removes it), one undoable edit in `scope`.
+#[wasm_bindgen]
+pub fn photo_set_heading_turn(photo: &str, turn: f64, scope: &str) -> String {
+    status(photo_of(photo).and_then(|p| {
+        apply(scope, |doc| {
+            cave_photo::set_heading_turn(doc, p, opt(turn)).map_err(|e| e.to_string())
+        })
+    }))
+}
+
+/// Sets the heading of a photo with no reading (degrees magnetic; NaN clears it), one undoable edit in `scope`.
+#[wasm_bindgen]
+pub fn photo_set_heading_given(photo: &str, magnetic: f64, scope: &str) -> String {
+    status(photo_of(photo).and_then(|p| {
+        apply(scope, |doc| {
+            cave_photo::set_heading_given(doc, p, opt(magnetic)).map_err(|e| e.to_string())
+        })
+    }))
+}
+
+/// Tilts photos (JSON list of ids) by `delta` degrees ("Tilt all by"), one undoable edit in `scope`.
+#[wasm_bindgen]
+pub fn photo_turn_tilt(photos: &str, delta: f64, scope: &str) -> String {
+    status(ids(photos).and_then(|list| {
+        apply(scope, |doc| {
+            cave_photo::turn_tilt(doc, &list, delta).map_err(|e| e.to_string())
+        })
+    }))
+}
+
+/// Sets the correction of a photo's measured tilt (degrees; NaN removes it), one undoable edit in `scope`.
+#[wasm_bindgen]
+pub fn photo_set_tilt_turn(photo: &str, turn: f64, scope: &str) -> String {
+    status(photo_of(photo).and_then(|p| {
+        apply(scope, |doc| {
+            cave_photo::set_tilt_turn(doc, p, opt(turn)).map_err(|e| e.to_string())
+        })
+    }))
+}
+
+/// Sets the tilt of a photo with no reading (degrees; NaN clears it), one undoable edit in `scope`.
+#[wasm_bindgen]
+pub fn photo_set_tilt_given(photo: &str, tilt: f64, scope: &str) -> String {
+    status(photo_of(photo).and_then(|p| {
+        apply(scope, |doc| {
+            cave_photo::set_tilt_given(doc, p, opt(tilt)).map_err(|e| e.to_string())
+        })
+    }))
+}
+
+/// Trims a clip to `[start, end]` seconds (NaN: that end of the clip), one undoable edit in `scope`; a poster outside
+/// the new span is pulled in with it.
+#[wasm_bindgen]
+pub fn photo_set_trim(photo: &str, start: f64, end: f64, scope: &str) -> String {
+    status(photo_of(photo).and_then(|p| {
+        apply(scope, |doc| {
+            cave_photo::set_trim(doc, p, opt(start), opt(end)).map_err(|e| e.to_string())
+        })
+    }))
+}
+
+/// Sets a clip's poster frame (seconds; NaN: the middle of its span), one undoable edit in `scope`.
+#[wasm_bindgen]
+pub fn photo_set_poster(photo: &str, at: f64, scope: &str) -> String {
+    status(photo_of(photo).and_then(|p| {
+        apply(scope, |doc| {
+            cave_photo::set_poster(doc, p, opt(at)).map_err(|e| e.to_string())
+        })
+    }))
+}
+
+/// Makes clips (JSON list of ids) play without sound, or with it, one undoable edit in `scope`.
+#[wasm_bindgen]
+pub fn photo_set_mute(photos: &str, on: bool, scope: &str) -> String {
+    status(ids(photos).and_then(|list| {
+        apply(scope, |doc| {
+            cave_photo::set_mute(doc, &list, on).map_err(|e| e.to_string())
+        })
+    }))
+}
+
 /// Which way the given aims look in the Map, Profile and Cross Section at `station` (JSON `[[heading|null, tilt|null], …]`,
 /// true headings): JSON `[ViewDirection]` (see `cave_photo::view_direction_on_band`), with the passage bearing at the
 /// station. `along`: JSON `[east, north]`, the way the Profile's band runs there (its `BandAxis::along`), or empty when
@@ -723,5 +855,96 @@ mod tests {
         let b = passage_bearing_at(&a);
         assert!(b.is_nan() || (0.0..360.0).contains(&b), "{b}");
         assert!(passage_bearing_at("nope").is_nan());
+    }
+
+    #[test]
+    fn media_settings_are_undone_in_photos() {
+        open_pitfall();
+        let [(a, _), _] = two_stations();
+        let r: Value = serde_json::from_str(&photo_add(
+            &json!({"ext": "mov", "sha": sha(), "size": 5, "station": a, "seconds": 24.0, "heading": 200.0, "tilt": 3.0}).to_string(),
+            "photos",
+        ))
+        .unwrap();
+        let pid = r["id"].as_str().unwrap().to_string();
+        let one = || {
+            list()
+                .into_iter()
+                .find(|p| p["id"] == pid.as_str())
+                .unwrap()
+        };
+        let ids = json!([pid]).to_string();
+        assert_eq!(photo_set_trim(&pid, 2.0, 10.0, "photos"), "ok");
+        assert_eq!(
+            (one()["span"].clone(), one()["poster_at"].clone()),
+            (json!([2.0, 10.0]), json!(6.0))
+        );
+        assert_eq!(photo_set_poster(&pid, 8.0, "photos"), "ok");
+        assert_eq!(photo_set_mute(&ids, true, "photos"), "ok");
+        assert_eq!(photo_turn_heading(&ids, 10.0, "photos"), "ok");
+        assert_eq!(
+            (one()["heading"].clone(), one()["heading_turn"].clone()),
+            (json!(200.0), json!(10.0)),
+            "the reading is kept"
+        );
+        assert_eq!(photo_set_tilt_turn(&pid, -2.0, "photos"), "ok");
+        assert_eq!(one()["shown_tilt"], json!(1.0));
+        assert_eq!(photo_set_heading_turn(&pid, f64::NAN, "photos"), "ok");
+        assert_eq!(one()["heading_turn"], json!(0.0));
+        assert!(
+            photo_set_heading_given(&pid, 90.0, "photos").starts_with("error"),
+            "a reading takes a turn, not a given heading"
+        );
+        assert!(photo_set_trim(&pid, 5.0, 5.05, "photos").starts_with("error"));
+        assert_eq!(
+            photo_set_taken(&pid, "2026-12-13T14:05:00-05:00", "photos"),
+            "ok"
+        );
+        assert!(photo_set_taken(&pid, "soon", "photos").starts_with("error"));
+        let before = one()["trip"].clone();
+        assert_eq!(photo_set_trip(&ids, "", "photos"), "ok");
+        assert_eq!(one()["trip"], Value::Null);
+        assert!(photo_set_trip(&ids, "not-an-id", "photos").starts_with("error"));
+        assert!(crate::undo("photos"));
+        assert_eq!(
+            one()["trip"],
+            before,
+            "each change is one undo step in Photos"
+        );
+    }
+
+    #[test]
+    fn a_photo_with_no_reading_takes_a_given_heading_and_tilt() {
+        open_pitfall();
+        let [(a, _), _] = two_stations();
+        let r: Value = serde_json::from_str(&photo_add(
+            &json!({"ext": "jpg", "sha": sha(), "size": 5, "station": a}).to_string(),
+            "photos",
+        ))
+        .unwrap();
+        let pid = r["id"].as_str().unwrap().to_string();
+        let one = || {
+            list()
+                .into_iter()
+                .find(|p| p["id"] == pid.as_str())
+                .unwrap()
+        };
+        assert!(
+            photo_turn_heading(&json!([pid]).to_string(), 5.0, "photos") == "ok"
+                && one()["shown_heading"].is_null(),
+            "no bearing is invented"
+        );
+        assert_eq!(photo_set_heading_given(&pid, 123.0, "photos"), "ok");
+        assert_eq!(one()["heading_given"], json!(123.0));
+        assert_eq!(photo_set_tilt_given(&pid, -40.0, "photos"), "ok");
+        assert_eq!(one()["shown_tilt"], json!(-40.0));
+        assert!(
+            photo_turn_tilt(&json!([pid]).to_string(), 5.0, "photos") == "ok"
+                && one()["shown_tilt"] == json!(-35.0)
+        );
+        assert!(
+            photo_set_tilt_turn(&pid, 3.0, "photos").starts_with("error"),
+            "no reading to correct"
+        );
     }
 }

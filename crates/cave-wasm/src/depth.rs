@@ -140,6 +140,18 @@ fn seed_of(key: &str) -> u64 {
     cave_id::Id::from_name(key).as_u128() as u64
 }
 
+/// The part of clip `key` that plays (its trim span, `cave_photo::span_of`), seconds; everything when it has none or is
+/// not in the cave. Depth outside it stays in the file and comes back when the span is widened.
+fn span_of(key: &str) -> (f64, f64) {
+    DOC.with(|d| {
+        let slot = d.borrow();
+        slot.as_ref()
+            .and_then(|doc| doc.entity(crate::parse_id(key)?))
+            .and_then(cave_photo::span_of)
+            .map_or((f64::NEG_INFINITY, f64::INFINITY), |[a, b]| (a, b))
+    })
+}
+
 /// How the clip `key` is placed: JSON `ClipPlace` (see `cave_photo::place`) with `origin` ([x, y, z]: its station's
 /// survey position), `first_card` (seconds into the clip when the first card was accepted, or null) and `direction`
 /// (its direction is known: by the cards, a north-aligned frame or the heading measured at the start; false with no
@@ -220,7 +232,8 @@ fn mapping_of(
 /// Every loaded clip placed at `station` (an id as text: the CURRENT card's station when placed by cards, else the
 /// standing one) whose direction is known, merged: all their depth points (every 2nd frame, every 4th depth pixel,
 /// none thinned) in absolute survey metres, how many clips gave them and how many of those are placed by the compass
-/// alone (faint). Clips in id order, so the merge never depends on load order.
+/// alone (faint). Clips in id order, so the merge never depends on load order. Only each clip's trim span counts
+/// (`span_of`).
 pub(crate) fn station_cloud(station: &str) -> (Vec<[f64; 3]>, usize, usize) {
     let mut keys: Vec<String> = FILES.with(|m| m.borrow().keys().cloned().collect());
     keys.sort();
@@ -237,9 +250,10 @@ pub(crate) fn station_cloud(station: &str) -> (Vec<[f64; 3]>, usize, usize) {
         };
         let cloud = FILES
             .with(|m| {
-                m.borrow()
-                    .get(&key)
-                    .and_then(|f| f.cloud(f64::INFINITY, 2, 4, 1.0, seed_of(&key)).ok())
+                m.borrow().get(&key).and_then(|f| {
+                    let (a, b) = span_of(&key);
+                    f.cloud_between(a, b, 2, 4, 1.0, seed_of(&key)).ok()
+                })
             })
             .unwrap_or_default();
         clips += 1;
@@ -257,7 +271,7 @@ pub(crate) fn station_cloud(station: &str) -> (Vec<[f64; 3]>, usize, usize) {
 /// from the camera: x y z d per point. Placed by the cards when they place the clip, else by the compass pose at the
 /// standing station (drawn faint: see `clip_cloud_faint`): as it stands in a north-aligned frame (iPhone), else turned
 /// by the heading measured when it started (Android). Empty with no heading at all (as on a pitch): no bearing is
-/// invented (CLAUDE.md, the vertical bearing trap).
+/// invented (CLAUDE.md, the vertical bearing trap). Only the clip's trim span counts (`span_of`).
 #[wasm_bindgen]
 pub fn clip_cloud(key: &str, upto: f64, every: usize, stride: usize, keep: f64) -> Vec<f32> {
     let Some((r, o, _)) = mapping(key) else {
@@ -265,9 +279,11 @@ pub fn clip_cloud(key: &str, upto: f64, every: usize, stride: usize, keep: f64) 
     };
     let pts = FILES
         .with(|m| {
-            m.borrow()
-                .get(key)
-                .and_then(|f| f.cloud(upto, every, stride, keep, seed_of(key)).ok())
+            m.borrow().get(key).and_then(|f| {
+                let (a, b) = span_of(key);
+                f.cloud_between(a, upto.min(b), every, stride, keep, seed_of(key))
+                    .ok()
+            })
         })
         .unwrap_or_default();
     pts.into_iter()
@@ -309,7 +325,8 @@ pub fn clip_snap(key: &str) -> String {
     snap.map_or_else(|| "null".into(), |v| v.to_string())
 }
 
-/// The phone's path during the clip up to `upto` seconds, relative to its station: x y z per point (start first).
+/// The phone's path during the clip up to `upto` seconds, relative to its station: x y z per point (start first). Only
+/// the clip's trim span counts (`span_of`).
 #[wasm_bindgen]
 pub fn clip_path(key: &str, upto: f64) -> Vec<f32> {
     let Some((r, o, _)) = mapping(key) else {
@@ -318,8 +335,9 @@ pub fn clip_path(key: &str, upto: f64) -> Vec<f32> {
     let path = FILES
         .with(|m| m.borrow().get(key).map(|f| f.path()))
         .unwrap_or_default();
+    let (a, b) = span_of(key);
     path.into_iter()
-        .filter(|(t, _)| *t <= upto)
+        .filter(|(t, _)| *t >= a && *t <= upto.min(b))
         .flat_map(|(_, p)| {
             let v = r.apply(cave_depth::cards::capture_to_survey(p));
             [(v.x - o.x) as f32, (v.y - o.y) as f32, (v.z - o.z) as f32]
@@ -806,5 +824,33 @@ mod tests {
             std::hint::black_box(clip_cloud(&pid, k as f64 * 0.25, 2, 4, 0.15));
         }
         println!("playback, 120 calls (0.25 s apart): {:.1} ms total", ms(t));
+    }
+
+    #[test]
+    fn a_trimmed_clip_shows_only_the_depth_inside_its_span() {
+        let sha = "cd".repeat(32);
+        let (pid, bytes) = lidar_clip(30, &sha);
+        assert!(!depth_load(&pid, &bytes, &sha).starts_with("error"));
+        let all = clip_cloud(&pid, f64::INFINITY, 1, 8, 1.0).len();
+        assert!(all > 0);
+        assert_eq!(clip_path(&pid, f64::INFINITY).len(), 30 * 3);
+        assert_eq!(
+            crate::photos::photo_set_trim(&pid, 1.0, 2.0, "photos"),
+            "ok"
+        );
+        let some = clip_cloud(&pid, f64::INFINITY, 1, 8, 1.0).len();
+        assert!(some > 0 && some < all, "{some} of {all}");
+        assert_eq!(
+            clip_path(&pid, f64::INFINITY).len(),
+            11 * 3,
+            "the frames from 1.0 to 2.0 s"
+        );
+        assert!(crate::undo("photos"));
+        assert_eq!(
+            clip_cloud(&pid, f64::INFINITY, 1, 8, 1.0).len(),
+            all,
+            "widened again: the points come back"
+        );
+        depth_drop(&pid);
     }
 }

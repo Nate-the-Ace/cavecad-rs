@@ -234,6 +234,41 @@ pub fn note_remove(notes: &str, scope: &str) -> String {
     }))
 }
 
+/// Moves notes (JSON list of ids) to a trip (empty: none), one undoable edit in `scope`.
+#[wasm_bindgen]
+pub fn note_set_trip(notes: &str, trip: &str, scope: &str) -> String {
+    status(ids(notes).and_then(|list| {
+        let t = if trip.is_empty() {
+            None
+        } else {
+            Some(parse_id(trip).ok_or("no such trip")?)
+        };
+        apply(scope, |doc| {
+            cave_voice::set_trip(doc, &list, t).map_err(|e| e.to_string())
+        })
+    }))
+}
+
+/// Sets when a note was recorded (ISO 8601 with its offset; empty clears it), one undoable edit in `scope`.
+#[wasm_bindgen]
+pub fn note_set_recorded(note: &str, iso: &str, scope: &str) -> String {
+    status(one(note).and_then(|n| {
+        apply(scope, |doc| {
+            cave_voice::set_recorded_at(doc, n, iso).map_err(|e| e.to_string())
+        })
+    }))
+}
+
+/// Sets the language a note's transcript is made in (BCP-47; empty: the device's own), one undoable edit in `scope`.
+#[wasm_bindgen]
+pub fn note_set_language(note: &str, lang: &str, scope: &str) -> String {
+    status(one(note).and_then(|n| {
+        apply(scope, |doc| {
+            cave_voice::set_language(doc, n, lang).map_err(|e| e.to_string())
+        })
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -450,6 +485,37 @@ mod tests {
             list()[0]["path"],
             first,
             "undoing the Re-record brings the old recording back"
+        );
+    }
+
+    #[test]
+    fn trip_time_and_language_are_undone_in_notes() {
+        open_pitfall();
+        let [(a, _), _] = two_stations();
+        let r: Value = serde_json::from_str(&note_add(
+            &json!({"ext": "m4a", "sha": sha(), "size": 5, "station": a}).to_string(),
+            "notes",
+        ))
+        .unwrap();
+        let nid = r["id"].as_str().unwrap().to_string();
+        assert_eq!(note_set_language(&nid, "fr-FR", "notes"), "ok");
+        assert_eq!(list()[0]["language"], "fr-FR");
+        assert!(note_set_language(&nid, "fr FR!", "notes").starts_with("error"));
+        assert_eq!(
+            note_set_recorded(&nid, "2026-12-13T14:05:00-05:00", "notes"),
+            "ok"
+        );
+        assert_eq!(list()[0]["recorded_at"], "2026-12-13T14:05:00-05:00");
+        let before = list()[0]["trip"].clone();
+        assert_eq!(note_set_trip(&json!([nid]).to_string(), "", "notes"), "ok");
+        assert_eq!(list()[0]["trip"], Value::Null);
+        assert!(crate::undo("notes"));
+        assert_eq!(list()[0]["trip"], before);
+        assert!(crate::undo("notes"));
+        assert_eq!(
+            list()[0]["recorded_at"],
+            "",
+            "each change is its own undo step in Notes"
         );
     }
 }

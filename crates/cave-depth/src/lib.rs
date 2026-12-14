@@ -518,6 +518,20 @@ impl DepthFile {
         keep: f64,
         seed: u64,
     ) -> Result<Vec<([f64; 3], f64)>, DepthError> {
+        self.cloud_between(f64::NEG_INFINITY, upto, every, stride, keep, seed)
+    }
+
+    /// [`DepthFile::cloud`] from the frames at `from` seconds and later only (a clip's trim span: the depth outside it
+    /// stays in the file, unseen, and comes back when the span is widened).
+    pub fn cloud_between(
+        &self,
+        from: f64,
+        upto: f64,
+        every: usize,
+        stride: usize,
+        keep: f64,
+        seed: u64,
+    ) -> Result<Vec<([f64; 3], f64)>, DepthError> {
         let w = self.header.width as usize;
         let l = self.header.lens;
         let mut sets = self.kept.borrow_mut();
@@ -547,7 +561,8 @@ impl DepthFile {
         };
         let mut out = Vec::new();
         for i in (0..self.frames.len()).step_by(every.max(1)) {
-            let Some(p) = self.frames[i].pose.filter(|_| self.frames[i].t <= upto) else {
+            let t = self.frames[i].t;
+            let Some(p) = self.frames[i].pose.filter(|_| t >= from && t <= upto) else {
                 continue;
             };
             if set.frames[i].is_none() {
@@ -1395,5 +1410,31 @@ mod tests {
         let m = f.measure(0.0, (480.0, 360.0), None).unwrap().unwrap();
         assert_eq!(m.source, Source::Estimated);
         assert!((m.a_sigma - 0.6).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_cloud_between_keeps_to_its_times() {
+        let h = Header {
+            posed: true,
+            ..header(Source::Lidar)
+        };
+        let pose: [f32; 12] = [1.0, 0.0, 0.0, 2.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0];
+        let f = read(
+            &write_posed(&h, &[(0.0, pose, wall(2000)), (1.0, pose, wall(3000))]),
+            None,
+        )
+        .unwrap();
+        let late = f.cloud_between(0.5, f64::INFINITY, 1, 32, 1.0, 7).unwrap();
+        assert!(!late.is_empty());
+        assert!(
+            late.iter().all(|(p, _)| (p[2] + 3.0).abs() < 1e-6),
+            "only the frame at 1 s: depth before the trim stays in the file, unseen"
+        );
+        assert_eq!(
+            f.cloud(f64::INFINITY, 1, 32, 1.0, 7).unwrap().len(),
+            f.cloud_between(f64::NEG_INFINITY, f64::INFINITY, 1, 32, 1.0, 7)
+                .unwrap()
+                .len()
+        );
     }
 }
