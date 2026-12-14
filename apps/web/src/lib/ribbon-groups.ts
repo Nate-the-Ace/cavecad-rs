@@ -36,7 +36,7 @@ export interface PickFacts {
 }
 
 /** An action the Actions group can show. */
-export type ActionId = 'section' | 'undo-stations' | 'refit' | 'station-swap' | 'join' | 'edit-pattern' | 'reset-style' | 'add-arrow' | 'remove-arrow' | 'view' | 'done';
+export type ActionId = 'section' | 'undo-stations' | 'refit' | 'station-swap' | 'join' | 'edit-pattern' | 'reset-style' | 'add-arrow' | 'remove-arrow' | 'view' | 'transcribe' | 'done';
 
 const total = (f: PickFacts): number => f.stations + f.legs + f.splays + f.drawn.length + f.photos + f.clips + f.voices + f.others;
 /** The name of one picked photo, clip or voice note, or ''. */
@@ -79,6 +79,7 @@ export function actionsFor(f: PickFacts): ActionId[] {
   if (d.some((x) => !x.customFill)) out.push('reset-style');
   if (one && d.length === 1 && d[0].leader) out.push('add-arrow', 'remove-arrow');
   if (one && f.photos + f.clips === 1) out.push('view');
+  if (one && f.voices === 1) out.push('transcribe');
   out.push('done');
   return out;
 }

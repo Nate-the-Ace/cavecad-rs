@@ -12,7 +12,7 @@ import { shelf } from './shelf.svelte';
 import { idbPages } from './local-pages-idb';
 import { cannotAdd, fetchPage, onServer, pages, refreshPages } from './cave-pages.svelte';
 import { flushHeld, forgetHeld, heldFile, keepFile } from './keep-file.svelte';
-import { isDesktop, readAudioNative, speechAvailableNative, speechProgressNative, speechTranscribeNative, writeAudioNative } from './desktop';
+import { isDesktop, readAudioNative, speechAvailableNative, speechLanguagesNative, speechProgressNative, speechTranscribeNative, writeAudioNative } from './desktop';
 import { currentHome, homeAudioPath } from './cavefolder.svelte';
 import { setClipTranscriber, sha256Hex } from './photo-files';
 import { photos } from './photos.svelte';
@@ -31,6 +31,8 @@ export const voice = $state({
   busy: false,
   /** This device can make a transcript on the device itself (the phone apps where the OS can). */
   speech: false,
+  /** The languages it can make one in (BCP-47), for a note's Language. */
+  languages: [] as string[],
   /** The note whose transcript is being made ('' for none), and its text so far. */
   transcribing: '',
   partial: '',
@@ -124,6 +126,7 @@ function forget() {
 export function startVoice(): () => void {
   void speechAvailableNative().then((on) => {
     voice.speech = on;
+    if (on) void speechLanguagesNative().then((l) => (voice.languages = l));
     setClipTranscriber(on ? clipWords : null); // the clip sheet offers words heard only where this device makes them
   });
   let opened = -1;
@@ -320,12 +323,12 @@ let speechTurn: Promise<unknown> = Promise.resolve();
  * this device cannot make one, or when nothing was recognised. Transcripts wait their turn (a clip's words being made
  * never makes a note's transcript fail). Never sends the sound anywhere.
  */
-export function transcribeSamples(pcm: Int16Array, onPartial: (text: string) => void): Promise<string | null> {
+export function transcribeSamples(pcm: Int16Array, onPartial: (text: string) => void, lang = ''): Promise<string | null> {
   if (!voice.speech || !pcm.length) return Promise.resolve(null);
   const mine = speechTurn.then(async () => {
     const poll = setInterval(() => void speechProgressNative().then(onPartial, () => {}), 400);
     try {
-      return await speechTranscribeNative(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength), SPEECH_RATE);
+      return await speechTranscribeNative(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength), SPEECH_RATE, lang);
     } catch {
       return null;
     } finally {
@@ -338,13 +341,17 @@ export function transcribeSamples(pcm: Int16Array, onPartial: (text: string) => 
 
 /** Makes note `id`'s text on the device (nothing where it cannot) and writes it, one undoable edit in `scope`; while it
  *  is made the sheet shows `voice.partial`. */
-export async function transcribeNote(id: string, pcm: Int16Array, scope: Scope): Promise<void> {
+export async function transcribeNote(id: string, pcm: Int16Array, scope: Scope, lang = ''): Promise<void> {
   if (!voice.speech || !pcm.length) return;
   voice.transcribing = id;
   voice.partial = '';
-  const text = await transcribeSamples(pcm, (t) => {
-    if (voice.transcribing === id) voice.partial = t;
-  });
+  const text = await transcribeSamples(
+    pcm,
+    (t) => {
+      if (voice.transcribing === id) voice.partial = t;
+    },
+    lang,
+  );
   voice.transcribing = '';
   voice.partial = '';
   if (text?.trim() && voice.list.some((n) => n.id === id)) {
@@ -352,6 +359,20 @@ export async function transcribeNote(id: string, pcm: Int16Array, scope: Scope):
     changed();
     await refreshNotes();
   }
+}
+
+/** Transcribe again: note `id`'s text made anew on the device in its Language (one undo step in `scope`; a hand-edited
+ *  text is only replaced when a person asks for this). Gives what to tell them, or '' when it was done. */
+export async function transcribeAgain(id: string, scope: Scope = 'notes'): Promise<string> {
+  const n = voice.list.find((x) => x.id === id);
+  const url = voice.urls[id];
+  if (!voice.speech) return 'This device cannot make transcripts.';
+  if (!n || !url) return 'The recording is not on this device.';
+  if (n.language && !voice.languages.includes(n.language)) return 'This device cannot make text in that language.';
+  const pcm = await samplesOf(await (await fetch(url)).blob()); // an object URL of this browser: nothing leaves the device
+  if (!pcm.length) return 'This device cannot read that recording.';
+  await transcribeNote(id, pcm, scope, n.language);
+  return '';
 }
 
 /** Clips whose words were asked for this session (each is transcribed once). */

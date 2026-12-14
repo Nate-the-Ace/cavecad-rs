@@ -11,6 +11,8 @@ struct TranscribeArgs: Decodable {
   let path: String
   let rate: Double
   let raw: Bool
+  /// BCP-47 (`fr-FR`); empty or missing for the device's own language.
+  let lang: String?
 }
 
 /// The longest a transcript may take: a note is at most five minutes, so ten is a recognizer that hung (as on the Mac).
@@ -55,12 +57,18 @@ class SpeechLocalPlugin: Plugin {
     return partial
   }
 
-  /// The recogniser for the device's language, only when it can work on the device itself.
-  private func recognizer() -> SFSpeechRecognizer? {
-    guard let r = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(),
-      r.supportsOnDeviceRecognition, r.isAvailable
-    else { return nil }
+  /// The recogniser for `lang` (empty: the device's language), only when it can work on the device itself.
+  private func recognizer(_ lang: String = "") -> SFSpeechRecognizer? {
+    let made = lang.isEmpty ? (SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer()) : SFSpeechRecognizer(locale: Locale(identifier: lang))
+    guard let r = made, r.supportsOnDeviceRecognition, r.isAvailable else { return nil }
     return r
+  }
+
+  @objc public func languages(_ invoke: Invoke) {
+    let ids = SFSpeechRecognizer.supportedLocales()
+      .filter { SFSpeechRecognizer(locale: $0)?.supportsOnDeviceRecognition == true }
+      .map { $0.identifier.replacingOccurrences(of: "_", with: "-") }
+    invoke.resolve(["languages": Array(Set(ids)).sorted()])
   }
 
   @objc public func available(_ invoke: Invoke) {
@@ -77,7 +85,7 @@ class SpeechLocalPlugin: Plugin {
     said("")
     SFSpeechRecognizer.requestAuthorization { status in
       DispatchQueue.main.async {
-        guard status == .authorized, !a.raw, let r = self.recognizer() else {
+        guard status == .authorized, !a.raw, let r = self.recognizer(a.lang ?? "") else {
           invoke.resolve([:])
           return
         }

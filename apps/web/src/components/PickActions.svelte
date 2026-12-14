@@ -1,12 +1,13 @@
 <script lang="ts">
   // The Actions group of a picked selection's tab (spec 2026-12-13-ribbon-registry, decision 5): only what applies to
   // the pick (lib/ribbon-groups.ts `actionsFor`). Each runs the same code the old hand-drawn tabs ran.
-  import { Check, Merge, ArrowUpDown, Scissors, Image as ImageIcon } from '@lucide/svelte';
+  import { Check, Merge, ArrowUpDown, Scissors, RefreshCw, Image as ImageIcon } from '@lucide/svelte';
   import PanelUndo from './PanelUndo.svelte';
   import { cave, changed, clearPick, option, requestRefit, selectIds } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
   import { showPanel } from '../lib/workspace.svelte';
   import { showClip } from '../lib/media-play.svelte';
+  import { transcribeAgain, voice } from '../lib/voice.svelte';
   import { openPatternFor, patternFor } from '../lib/pattern-focus.svelte';
   import { applyStationSwap, stationSwaps, stationSwapTitle } from '../lib/station-swap';
   import { applyJoin, planJoin } from '../lib/join-apply';
@@ -20,6 +21,7 @@
   const lineIds = $derived(subjects.filter((s) => s.type === 'drawn').map((s) => s.id));
   const station = $derived(subjects.find((s) => s.type === 'station')?.id ?? '');
   const photoId = $derived(subjects.find((s) => s.type === 'photo')?.id ?? '');
+  const voiceId = $derived(subjects.find((s) => s.type === 'voice')?.id ?? '');
   const swaps = $derived.by(() => {
     void cave.version;
     return acts.has('station-swap') ? stationSwaps(lineIds, cave.adjusted) : [];
@@ -90,6 +92,9 @@
   </div>
   {#if acts.has('view')}
     <button class="tool" title="Show it large in the Photos panel (opens the panel)" onclick={() => showClip(photoId)}><ImageIcon size={22} strokeWidth={1.6} /><span>View</span></button>
+  {/if}
+  {#if acts.has('transcribe') && voice.speech}
+    <button class="tool" disabled={voice.transcribing === voiceId} title="Make the text again in the note's language, on this device (one undo step in Notes)" onclick={async () => (message = await transcribeAgain(voiceId))}><RefreshCw size={22} strokeWidth={1.6} /><span>{voice.transcribing === voiceId ? 'Transcribing…' : 'Transcribe again'}</span></button>
   {/if}
   {#if !facts.drawn.length}<button class="tool" onclick={done}><Check size={22} strokeWidth={1.6} /><span>Done</span></button>{/if}
   {#if message}<span class="msg" role="status">{message}</span>{/if}

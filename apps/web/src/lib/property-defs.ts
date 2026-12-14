@@ -4,7 +4,7 @@
 import { engine, SCAN_LOOK_DEFAULT, type ScanLook, type ShotDetail, type ShotEdit, type StationDetail, type PhotoInfo, type VoiceNoteInfo, type MeasureInfo, type CaverRow } from './engine';
 import { caverNameProp, noteByProp, photoByProp } from './caver-props';
 import { photoStationProp } from './photo-props';
-import { voiceStationProp, voiceTextProp } from './voice-props';
+import { languageChoices, voiceLanguageProp, voiceStationProp, voiceTextProp } from './voice-props';
 import { clipProps, mediaInfoProps, mediaTimeProp, mediaTripProp, photoHeadingProp, photoTiltProp, NO_CLIP, type MediaData } from './media-props';
 import { photos } from './photos.svelte';
 import { trackAt } from './clip-track';
@@ -381,6 +381,12 @@ export const PROPERTIES: Prop[] = [
   caverNameProp(engine, (s) => ({ name: caverOf(s).name })),
   noteByProp(engine, (s) => ({ by: voiceOf(s).by }), caverChoices),
   voiceTextProp(engine, (s) => ({ station: voiceOf(s).station, text: voiceOf(s).text }), () => voice.speech),
+  voiceLanguageProp(
+    engine,
+    (s) => ({ language: voiceOf(s).language }),
+    () => voice.speech,
+    () => languageChoices(typeof navigator === 'undefined' ? 'en' : navigator.language, voice.languages, voice.list.map((n) => n.language)),
+  ),
   // Note: every kind of object has one (see `note-prop.ts`), so any selection shares at least this
   noteProp(
     // drawn words go through setText, so a symbol whose label is cleared drops its label point (one undo step)

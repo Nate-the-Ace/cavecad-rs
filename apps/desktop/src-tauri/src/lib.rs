@@ -581,7 +581,8 @@ pub fn run() {
             clips::take_clip,
             speech::speech_available,
             speech::speech_progress,
-            speech::speech_transcribe
+            speech::speech_transcribe,
+            speech::speech_languages
         ])
         .build(tauri::generate_context!())
         .expect("the CaveCAD desktop app could not start")

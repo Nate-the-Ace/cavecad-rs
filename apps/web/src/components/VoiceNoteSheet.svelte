@@ -7,7 +7,8 @@
   import { Play, Square } from '@lucide/svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, type Scope } from '../lib/engine';
-  import { playNote, stopPlaying, voice } from '../lib/voice.svelte';
+  import { playNote, stopPlaying, transcribeAgain, voice } from '../lib/voice.svelte';
+  import { languageChoices } from '../lib/voice-props';
   import { clock, noteBy, shortNotePath } from '../lib/voice-files';
 
   let { id, scope, onrerecord, onremove, onclose }: { id: string; scope: Scope; onrerecord?: () => void; onremove?: () => void; onclose: () => void } = $props();
@@ -107,6 +108,13 @@
           <textarea bind:value={text} rows="3" placeholder="What was said" onblur={saveText}></textarea>
         {/if}
       </label>
+      <label class="f">
+        <span>Language</span>
+        <select value={n.language} onchange={(e) => { said(engine.setNoteLanguage(n.id, e.currentTarget.value, scope)); changed(); }}>
+          {#each languageChoices(navigator.language, voice.languages, [n.language]) as [v, label] (v)}<option value={v}>{label}</option>{/each}
+        </select>
+      </label>
+      {#if voice.speech}<button class="again" disabled={making} onclick={async () => (message = await transcribeAgain(n.id, scope))}>Transcribe again</button>{/if}
     {/if}
     <!-- the note-by slot: empty until the trips plan (Part E) fills noteBy() -->
     {#if noteBy(n)}<p class="meta by" data-slot="note-by">{noteBy(n)}</p>{/if}
@@ -131,6 +139,7 @@
   .f input, .f select, .f textarea { min-height: 40px; font: inherit; font-size: 15px; color: var(--text); }
   .f em { font-style: normal; }
   .meta { margin: 0; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .again { align-self: flex-start; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); color: var(--text); font: inherit; cursor: pointer; }
   .rm { align-self: flex-start; min-height: 40px; border: 0; background: none; color: #e5484d; font: inherit; cursor: pointer; }
   .msg { margin: 0; font-size: 12px; }
 </style>

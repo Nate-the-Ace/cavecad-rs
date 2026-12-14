@@ -159,5 +159,16 @@ ok(sharedValue([clipS], posterP).value === 6, 'the poster shown');
 ok(lenP.read(clipS) === '0:24' && lenP.read(vn('v9')) === '0:18' && depthP.read(clipS) === 'Measured', 'Length and Depth read');
 ok(!depthP.applies(vn('v9')) && lenP.write(clipS, 'x').startsWith('error'), 'read only');
 
+// ---- transcript language (lib/voice-props.ts) ----
+import { languageChoices, voiceLanguageProp } from '../src/lib/voice-props.ts';
+const choices = languageChoices('en-US', ['en-US', 'fr-FR'], ['de-DE', 'fr-FR', ''], 'en');
+ok(choices.map(([v]) => v).join() === ',en-US,fr-FR,de-DE', `the device's own, its languages, then used ones it lacks (got ${choices.map(([v]) => v).join()})`);
+ok(choices[3][1].endsWith('(not on this device)') && !choices[2][1].includes('not on'), 'a language this device lacks says so');
+const langCalls: string[] = [];
+const langP = voiceLanguageProp<Subject<{ language: string }>>({ setNoteLanguage: (id, l) => (langCalls.push(`${id}=${l}`), 'ok') }, (s) => s.data, () => false, () => choices);
+ok(!langP.applies({ type: 'voice', id: 'v', data: { language: '' } }) && langP.applies({ type: 'voice', id: 'v', data: { language: 'fr-FR' } }), 'shown where the device transcribes, or the note has a language');
+langP.write({ type: 'voice', id: 'v', data: { language: '' } }, 'fr-FR');
+ok(langCalls.join() === 'v=fr-FR', 'a change only sets the language (the text is not touched)');
+
 if (bad) process.exit(1);
 console.log('media ok');

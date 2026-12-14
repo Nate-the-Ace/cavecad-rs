@@ -51,7 +51,7 @@ ok(tabTitle({ ...none, photos: 1 }) === 'Photo' && tabTitle({ ...none, clips: 1 
 ok(whatName({ ...none, clips: 1 }) === 'Clip' && whatName({ ...none, voices: 1 }) === 'Voice note', 'What: one clip or note');
 ok(tabTitle({ ...none, clips: 2 }) === 'Selection (2)' && tabTitle({ ...none, photos: 1, voices: 1 }) === 'Selection (2)', 'several media: Selection');
 ok(ids({ ...none, photos: 1 }) === 'view,done' && ids({ ...none, clips: 1 }) === 'view,done', 'one photo or clip: View, Done');
-ok(ids({ ...none, clips: 2 }) === 'done' && ids({ ...none, voices: 1 }) === 'done', 'several, or a voice note: Done');
+ok(ids({ ...none, clips: 2 }) === 'done' && ids({ ...none, voices: 1 }) === 'transcribe,done', 'several: Done; one voice note: Transcribe again, Done');
 // a switch drawn as a button
 ok(pressState({ value: true, various: false }) === 'on', 'on');
 ok(pressState({ value: false, various: false }) === 'off', 'off');
