@@ -4,18 +4,21 @@
   // differ. A change is written to every object that does not already have it, as undoable steps in the Stations history
   // (and the drawing's own). Nothing here is specific to a kind of object: a new property in the registry shows up here.
   import { untrack } from 'svelte';
-  import { FlipHorizontal2 } from '@lucide/svelte';
+  import { FlipHorizontal2, Landmark } from '@lucide/svelte';
+  import type { Component } from 'svelte';
   import LengthField from './LengthField.svelte';
   import PanelUndo from './PanelUndo.svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, type Scope } from '../lib/engine';
-  import { byGroup, sharedValue, writeAll, type Prop, type Value } from '../lib/properties';
+  import { byGroup, pressState, sharedValue, writeAll, type Prop, type Value } from '../lib/properties';
   import { sharedProps, type AnySubject } from '../lib/property-defs';
 
   /** `only` limits what is drawn to one group (the phone's picked station, leg or scan shows just its Note here). */
   /** `onwrite` hears of each change with the histories it went to (the phone keeps Undo within reach after Done). */
   let { subjects, only = '', undo = true, onwrite }: { subjects: AnySubject[]; only?: string; undo?: boolean; onwrite?: (scopes: { scope: Scope; label: string }[]) => void } = $props();
 
+  /** Switches drawn as a button with an icon (the registry's `look: 'button'` with an icon `face`, e.g. Benchmark). */
+  const ICONS: Record<string, Component<any>> = { landmark: Landmark };
   const shared = $derived(sharedProps(subjects));
   const groups = $derived(byGroup(shared).filter((g) => !only || g.group === only));
   let message = $state('');
@@ -88,7 +91,7 @@
           <div class="edges">
             {#each edgeCells(g.props) as cell (cell.len.id)}
               <span class="cell">
-                <LengthField id={`common-${cell.len.id}`} label={cell.len.label} min={cell.len.min} placeholder={sharedValue(subjects, cell.len).various ? 'VARIOUS' : ''} bind:value={lens[cell.len.id]} />
+                <LengthField id={`common-${cell.len.id}`} label={cell.len.label} min={cell.len.min} placeholder={sharedValue(subjects, cell.len).various ? 'VARIOUS' : ''} bind:value={() => lens[cell.len.id] ?? null, (v) => (lens[cell.len.id] = v)} />
                 {#if cell.open}
                   {@const op = cell.open}
                   {@const sv = sharedValue(subjects, op)}
@@ -104,6 +107,10 @@
               {#if p.control === 'press'}
                 <!-- a switch as a button: each press changes it for every selected object (all go the same way: VARIOUS ones all flip on) -->
                 <button type="button" class="press" aria-pressed={sv.value === true} onclick={() => write(p, sv.various ? true : sv.value !== true)}><FlipHorizontal2 size={18} strokeWidth={1.6} />{p.label}</button>
+              {:else if p.control === 'toggle' && p.look === 'button' && p.face && p.face in ICONS}
+                {@const st = pressState(sv)}
+                {@const Icon = ICONS[p.face]}
+                <button type="button" class="press" aria-pressed={st === 'mixed' ? 'mixed' : st === 'on'} onclick={() => write(p, st !== 'on')}><Icon size={18} strokeWidth={1.6} />{p.label}</button>
               {:else if p.control === 'toggle'}
                 <label class="chk"><input type="checkbox" checked={sv.value === true} indeterminate={sv.various} onchange={(e) => write(p, e.currentTarget.checked)} />{p.label}</label>
               {:else if p.control === 'note'}
@@ -137,7 +144,7 @@
                   <button class="small" disabled={!sv.various && !sv.value} onclick={() => write(p, '')}>Auto</button>
                 </label>
               {:else}
-                <LengthField id={`common-${p.id}`} label={p.label} min={p.min} placeholder={sv.various ? 'VARIOUS' : ''} bind:value={lens[p.id]} />
+                <LengthField id={`common-${p.id}`} label={p.label} min={p.min} placeholder={sv.various ? 'VARIOUS' : ''} bind:value={() => lens[p.id] ?? null, (v) => (lens[p.id] = v)} />
               {/if}
             {/each}
           </div>

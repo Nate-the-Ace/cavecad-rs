@@ -11,10 +11,12 @@
   import type { Scope } from '../lib/engine';
   import { loadSubjects } from '../lib/property-defs';
   import { cave, changed, selectedIds, setPick } from '../lib/cave.svelte';
-  import { ArrowUpDown } from '@lucide/svelte';
+  import { ArrowUpDown, Scissors } from '@lucide/svelte';
   import { applyStationSwap, stationSwaps, stationSwapTitle } from '../lib/station-swap';
   import { engine } from '../lib/engine';
-  import { INSPECTORS } from '../lib/inspectors';
+  import { inspectorFor } from '../lib/inspectors';
+  import PickWhat from './PickWhat.svelte';
+  import { showPanel } from '../lib/workspace.svelte';
   import { isStampKind } from '../lib/symbols';
   import { isFillKind } from '../lib/fills';
   import { phone } from '../lib/phone.svelte';
@@ -64,8 +66,12 @@
   const plural = (k: string, n: number) => ({ Symbol: 'symbols', Callout: 'callouts', Text: 'texts', Area: 'areas', Line: 'lines' })[category(k)] ?? 'objects';
   const sameCategory = $derived(infos.every((i) => category(i.kind) === category(infos[0]?.kind ?? '')));
   // several things selected: "Multiple", and below it only what they can all be changed together by
+  // a picked station, leg or splay is drawn from the property registry (CommonProps), as on the desktop ribbon;
+  // other picked things (a scan, photo, voice note, halo ...) keep a tab of their own (lib/inspectors.ts)
+  const REGISTRY_NAMES: Record<string, string> = { station: 'Station', leg: 'Survey leg', splay: 'Splay' };
+  const registryPick = $derived(mode === 'pick' && pickKind in REGISTRY_NAMES);
   const title = $derived(
-    mode === 'pick' && pickKind ? INSPECTORS[pickKind].title : mode === 'multi' || infos.length > 1 ? 'Multiple' : category(kind),
+    mode === 'pick' && pickKind ? (REGISTRY_NAMES[pickKind] ?? inspectorFor(pickKind)?.title ?? '') : mode === 'multi' || infos.length > 1 ? 'Multiple' : category(kind),
   );
   /** Which kind of symbol, line or area it is (blank for a mixed selection or a kind with no name). */
   const subtitle = $derived(
@@ -113,7 +119,10 @@
     for (const id of doomed) engine.deleteLine(id);
     cave.version += 1;
   };
-  const Inspector = $derived(pickKind ? INSPECTORS[pickKind].component : null);
+  const own = $derived(pickKind && !registryPick ? inspectorFor(pickKind) : undefined);
+  const Inspector = $derived(own?.component ?? null);
+  /** Shows the picked station's cross section. */
+  const section = () => (showPanel('section'), (cave.station = cave.pick.id));
   // Station swap, as in the desktop line tab (lib/station-swap.ts): offered when a Map line is selected
   const mapLines = $derived(infos.some((i) => i.view === 'map'));
   const swaps = $derived.by(() => {
@@ -136,7 +145,8 @@
     <header>
       <strong>{title}</strong>
       {#if subtitle}<span class="what">{subtitle}</span>{/if}
-      {#if mode === 'pick' && Inspector && pickKind}<span class="hinfo"><Inspector part="info" kind={pickKind} /></span>{/if}
+      {#if registryPick}<span class="hinfo"><PickWhat {subjects} kindName={(k) => k} /></span>
+      {:else if mode === 'pick' && Inspector && pickKind}<span class="hinfo"><Inspector part="info" kind={pickKind} /></span>{/if}
       <span class="acts">
         {#if mode === 'selection'}<button class="del" onclick={remove}>Delete</button>{/if}
         <button class="done" onclick={done}>Done</button>
@@ -158,9 +168,16 @@
         <section>
           <CommonProps subjects={subjects} onwrite={(s) => (saved = s)} />
         </section>
-      {:else if Inspector && pickKind}
+      {:else if registryPick}
+        <section><CommonProps {subjects} onwrite={(s) => (saved = s)} /></section>
+        {#if pickKind === 'station'}
+          <section class="swap">
+            <button class="tool" title="Show this station's cross section" onclick={section}><Scissors size={20} strokeWidth={1.6} /><span>Section</span></button>
+          </section>
+        {/if}
+      {:else if own && Inspector && pickKind}
         {#if subjects.length}<section><CommonProps {subjects} only="Note" onwrite={(s) => (saved = s)} /></section>{/if}
-        {#each INSPECTORS[pickKind].groups.filter((g) => g.part !== 'info' && !NOTE_PARTS.has(g.part)) as g (g.part)}<section><h4>{g.name}</h4><Inspector part={g.part} kind={pickKind} /></section>{/each}
+        {#each own.groups.filter((g) => g.part !== 'info' && !NOTE_PARTS.has(g.part)) as g (g.part)}<section><h4>{g.name}</h4><Inspector part={g.part} kind={pickKind} /></section>{/each}
       {/if}
     </div>
   </div>

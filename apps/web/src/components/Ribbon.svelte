@@ -45,7 +45,7 @@
   import FillTools from './FillTools.svelte';
   import EraseTools from './EraseTools.svelte';
   import SheetGroup from './SheetGroup.svelte';
-  import { INSPECTORS } from '../lib/inspectors';
+  import { inspectorFor } from '../lib/inspectors';
   import RegistryGroup from './RegistryGroup.svelte';
   import PickWhat from './PickWhat.svelte';
   import PickActions from './PickActions.svelte';
@@ -54,7 +54,6 @@
   import { byGroup } from '../lib/properties';
   import { loadSubjects, sharedProps } from '../lib/property-defs';
   import DrawingScale from './DrawingScale.svelte';
-  import type { PickKind } from '../lib/cave.svelte';
   import UserMenu from './UserMenu.svelte';
   import PresenceBar from './PresenceBar.svelte';
   import { unreadRooms } from '../lib/room-notes.svelte';
@@ -208,7 +207,7 @@
     if (cave.tool) clearPick();
   });
   const contextName = $derived(
-    mode === 'command' ? (toolLabels[cave.tool] ?? symbolDef(cave.tool)?.name ?? fillLabel(cave.tool) ?? cave.tool) : mode === 'pick' ? (bySubjects ? tabTitle(facts) : INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].title) : mode === 'walls' ? `Walls from clips at ${clipWalls.label}` : '',
+    mode === 'command' ? (toolLabels[cave.tool] ?? symbolDef(cave.tool)?.name ?? fillLabel(cave.tool) ?? cave.tool) : mode === 'pick' ? (bySubjects ? tabTitle(facts) : (inspectorFor(cave.pick.kind)?.title ?? '')) : mode === 'walls' ? `Walls from clips at ${clipWalls.label}` : '',
   );
   const commandGroups: Group[] = [
     { name: 'Settings', items: [], custom: ContextOptions },
@@ -256,9 +255,10 @@
           { name: 'Actions', key: 'pick:actions', items: [], custom: PickActions, props: { subjects: pickSubjects, facts } },
           ...(facts.drawn.length ? [commandGroup] : []),
         ]
-      : cave.pick.kind
-        ? INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].groups.map((g) => ({ name: g.name, items: [], custom: INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].component, props: { part: g.part, kind: cave.pick.kind } }))
-        : [],
+      : (() => {
+          const own = inspectorFor(cave.pick.kind);
+          return own ? own.groups.map((g) => ({ name: g.name, items: [], custom: own.component, props: { part: g.part, kind: cave.pick.kind } })) : [];
+        })(),
   );
   let before = firstTab;
   // Walls from clips' tab comes to the front when it opens (or comes back after a tool), but other tabs can be opened

@@ -21,7 +21,7 @@
   const what = $derived([counts.station && plural(counts.station, 'station'), counts.shot && plural(counts.shot, 'shot'), counts.drawn && `${counts.drawn} drawn`, counts.other && `${counts.other} other`].filter(Boolean).join(' · '));
 </script>
 
-<div class="col">
+<div class="col info">
   {#if one?.type === 'station'}
     {@const d = one.data as StationDetail}
     <div class="row"><strong class="label">{d.label}</strong>{#if d.benchmark}<span class="tag">Benchmark</span>{/if}<span class="muted">{d.z === null ? '' : formatLength(d.z, cave.units) + ' elevation'}</span></div>
