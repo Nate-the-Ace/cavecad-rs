@@ -19,6 +19,13 @@ use serde::Serialize;
 use std::collections::HashMap;
 
 pub mod place;
+pub mod settings;
+
+pub use settings::{
+    MIN_SPAN, heading_of, is_time, poster_of, set_heading_given, set_heading_turn, set_mute,
+    set_poster, set_taken_at, set_tilt_given, set_tilt_turn, set_trim, set_trip, span_of, tilt_of,
+    turn_heading, turn_tilt, wrap_turn,
+};
 
 /// The package folder photos are kept in (`cave-folder`'s `IMAGES`).
 pub const FOLDER: &str = "images";
@@ -69,6 +76,16 @@ pub enum PhotoError {
     NotAMeasure,
     /// A measurement outside its clip's time, or with a pick that is not a number.
     BadMeasure,
+    /// A correction of a heading or tilt the photo has no reading of (that would invent one).
+    NoReading,
+    /// A heading or tilt typed as given for a photo that has a reading (it takes a correction instead).
+    HasReading,
+    /// A time that is not ISO 8601 as the app writes it.
+    BadTime,
+    /// A trim span shorter than [`MIN_SPAN`].
+    BadTrim,
+    /// A turn that is not a number.
+    BadAngle,
 }
 
 impl std::fmt::Display for PhotoError {
@@ -90,6 +107,11 @@ impl std::fmt::Display for PhotoError {
             PhotoError::NotAClip => "only a clip takes measurements",
             PhotoError::NotAMeasure => "no such measurement",
             PhotoError::BadMeasure => "that measurement is outside the clip",
+            PhotoError::NoReading => "it has no reading to correct: press Type one… first",
+            PhotoError::HasReading => "it has a reading: a typed value corrects it",
+            PhotoError::BadTime => "not a date and time",
+            PhotoError::BadTrim => "the trimmed clip must last at least a tenth of a second",
+            PhotoError::BadAngle => "not a number of degrees",
         })
     }
 }
@@ -227,6 +249,21 @@ pub fn retake(doc: &Document, photo: Id, p: &NewPhoto) -> Result<Vec<Action>, Ph
         set(photo, Field::PhotoTakenAt, Value::Text(taken)),
         set(photo, Field::PhotoSeconds, Value::Number(p.seconds)),
     ]);
+    // the trim, poster and corrections were for the old picture's time and readings (mute, a preference, stays)
+    let e = photo_entity(doc, photo)?;
+    for f in [
+        Field::PhotoTrimIn,
+        Field::PhotoTrimOut,
+        Field::PhotoPoster,
+        Field::PhotoHeadingTurn,
+        Field::PhotoTiltTurn,
+        Field::PhotoHeadingGiven,
+        Field::PhotoTiltGiven,
+    ] {
+        if e.number(f).is_some() {
+            out.push(set(photo, f, Value::Number(None)));
+        }
+    }
     Ok(out)
 }
 
@@ -617,6 +654,28 @@ pub struct PhotoInfo {
     pub sha: String,
     /// Its size in bytes when it was added.
     pub size: u64,
+    /// A person's correction of the measured heading, degrees (0: none).
+    pub heading_turn: f64,
+    /// The heading a person typed for a photo with no reading, degrees magnetic, or `None`.
+    pub heading_given: Option<f64>,
+    /// A person's correction of the measured tilt, degrees (0: none).
+    pub tilt_turn: f64,
+    /// The tilt a person typed for a photo with no reading, or `None`.
+    pub tilt_given: Option<f64>,
+    /// The tilt shown: the reading with its correction, or the one typed ([`tilt_of`]).
+    pub shown_tilt: Option<f64>,
+    /// A clip's trim start as set, seconds (`None`: its start).
+    pub trim_in: Option<f64>,
+    /// A clip's trim end as set, seconds (`None`: its end).
+    pub trim_out: Option<f64>,
+    /// A clip's poster frame as set, seconds (`None`: the middle of the span).
+    pub poster: Option<f64>,
+    /// The part of a clip that plays, `[in, out]` seconds ([`span_of`]); `None` for a still.
+    pub span: Option<[f64; 2]>,
+    /// The poster frame shown ([`poster_of`]); `None` for a still.
+    pub poster_at: Option<f64>,
+    /// The clip plays without sound.
+    pub mute: bool,
 }
 
 /// Answers "which station is this photo at" for a cave, with the survey order worked out once.
@@ -705,7 +764,7 @@ impl<'a> Resolver<'a> {
             waiting: station.is_none(),
             caption: e.text(Field::PhotoCaption),
             heading,
-            shown_heading: display_heading(heading, declination),
+            shown_heading: display_heading(heading_of(e), declination),
             declination,
             trip: e.reference(Field::PhotoTrip).map(|t| t.to_string()),
             by: by.map(|c| c.to_string()),
@@ -718,6 +777,17 @@ impl<'a> Resolver<'a> {
             seconds: e.number(Field::PhotoSeconds),
             sha: e.text(Field::PhotoSha),
             size: e.number(Field::PhotoSize).unwrap_or(0.0) as u64,
+            heading_turn: e.number(Field::PhotoHeadingTurn).unwrap_or(0.0),
+            heading_given: e.number(Field::PhotoHeadingGiven),
+            tilt_turn: e.number(Field::PhotoTiltTurn).unwrap_or(0.0),
+            tilt_given: e.number(Field::PhotoTiltGiven),
+            shown_tilt: tilt_of(e),
+            trim_in: e.number(Field::PhotoTrimIn),
+            trim_out: e.number(Field::PhotoTrimOut),
+            poster: e.number(Field::PhotoPoster),
+            span: span_of(e),
+            poster_at: poster_of(e),
+            mute: e.flag(Field::PhotoMute),
         })
     }
 
