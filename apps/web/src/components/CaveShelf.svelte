@@ -13,7 +13,8 @@
   import { can } from '../lib/can.svelte';
   import { outsideCopyNeeded } from '../lib/storage-guard';
   import { Copy, EllipsisVertical, Star, X } from '@lucide/svelte';
-  import { cave } from '../lib/cave.svelte';
+  import { cave, setPicks, type PickKind } from '../lib/cave.svelte';
+  import { listClick } from '../lib/pick-run';
   import { DAMAGED_SAMPLE, DEMOS } from '../lib/demos';
   import { engine, loadEngine, type CaveSummary } from '../lib/engine';
   import { openCave } from '../lib/files';
@@ -84,6 +85,17 @@
 
   const shown = $derived(listed(shelf.records).filter((r) => shownName(r).toLowerCase().includes(search.trim().toLowerCase())));
   const record = $derived(shelf.records.find((r) => r.id === picked) ?? null);
+  /** The cave on the right is the one open now: its trip rows pick the trip (desktop; the phone picks from Survey). */
+  const openHere = $derived(!!record && record.id === shelf.currentId && cave.hasCave && !phone.on);
+  const pickedTrips = $derived(new Set(cave.picks.filter((p) => p.kind === 'trip').map((p) => p.id)));
+  let tripAnchor = '';
+  function shelfTripClick(e: MouseEvent, id: string, order: string[]) {
+    if (!openHere) return;
+    const toggle = e.metaKey || e.ctrlKey;
+    const next = listClick(cave.picks, 'trip', order, tripAnchor || id, id, { shift: e.shiftKey, toggle });
+    if (!e.shiftKey) tripAnchor = id;
+    setPicks(next as { kind: PickKind; id: string }[]);
+  }
   const sample = $derived(picked.startsWith('sample:') ? (DEMOS.find((d) => `sample:${d.id}` === picked) ?? null) : null);
   /** A cave on the server this browser does not keep yet. */
   const remote = $derived(can('server') && picked.startsWith('server:') ? (serverCaves.list.find((c) => `server:${c.id}` === picked) ?? null) : null);
@@ -715,13 +727,16 @@
               <thead><tr><th>Trip</th><th>Date</th><th>Decl</th><th>Team</th><th>Shots</th><th>From</th><th>To</th><th>Ends at</th></tr></thead>
               <tbody>
                 {#each summary.trips as t}
-                  <tr ondblclick={() => atTrip(t.index)} oncontextmenu={(e) => tripClick(e, t.index, t.name)} title="Double-click to open the cave at this trip">
+                  <tr class:picked={openHere && pickedTrips.has(t.id)} onclick={(e) => shelfTripClick(e, t.id, (summary?.trips ?? []).map((x) => x.id))} ondblclick={() => atTrip(t.index)} oncontextmenu={(e) => tripClick(e, t.index, t.name)} title={openHere ? 'Click picks the trip (Shift / Ctrl for several); double-click opens the cave at it' : 'Double-click to open the cave at this trip'}>
                     <td>{t.name || 'Untitled trip'}</td><td>{t.date}</td><td class:grey={t.declination === null}>{t.declination === null ? '—' : `${t.declination > 0 ? '+' : ''}${t.declination}°`}</td><td>{t.team}</td><td class="num">{t.shots}</td><td>{t.start || '—'}</td><td>{t.end || '—'}</td><td>{t.ends.join(', ') || '—'}</td>
                   </tr>
                 {/each}
               </tbody>
             </table>
           </div>
+          {#if openHere && pickedTrips.size}
+            <p class="picked-note">{pickedTrips.size} trip{pickedTrips.size === 1 ? '' : 's'} picked. <button onclick={() => (shelf.open = false)}>Show {pickedTrips.size === 1 ? 'its' : 'their'} settings</button></p>
+          {/if}
         {:else}
           <p class="none big">Pick a cave on the left, or start a new one.</p>
         {/if}
@@ -747,6 +762,8 @@
 {/snippet}
 
 <style>
+  tr.picked td { background: var(--accent-bg); }
+  .picked-note { font-size: 12px; color: var(--muted); }
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; z-index: 40; }
   .box { width: min(980px, 96vw); height: min(600px, 92vh); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; display: flex; outline: none; overflow: hidden; }
   .rail { width: 290px; flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; padding: 12px; }

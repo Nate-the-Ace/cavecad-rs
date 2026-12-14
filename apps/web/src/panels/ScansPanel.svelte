@@ -9,13 +9,16 @@
   import { ChevronDown, ChevronRight, ImagePlus, Folder, Link2, Unlink2, BookOpen, Check, Crosshair, Scissors, X } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
   import ScanViewer from '../components/ScanViewer.svelte';
-  import { cave, changed, clearPick, option, setOption, setPick } from '../lib/cave.svelte';
+  import { cave, changed, clearPick, option, setOption, setPick, setPicks, type PickKind } from '../lib/cave.svelte';
+  import { loadSubjects, tickById, writeById } from '../lib/property-defs';
+  import { listClick } from '../lib/pick-run';
+  import { scanRefId } from '../lib/scan-ref';
   import { engine, loadEngine, type ScanAlignment } from '../lib/engine';
   import { formatLength } from '../lib/units';
   import type { TripChoice } from '../lib/notebook';
   import { countDone, filesUnder, foldersOf, treeRows, withoutComplete, type TreeRow } from '../lib/scan-tree';
-  import { addFiles, addScans, align, dropItems, trimming, checkRemembered, have, isHidden, setHidden, notUploaded, refreshCavePages, revealReal, realRoot, setRealRoot, reopenRemembered, scans, select, setFolders, toggleFolder, uploadLocal } from '../lib/scans.svelte';
-  import { onServer as caveOnServer, pages, removePage } from '../lib/cave-pages.svelte';
+  import { addFiles, addScans, align, dropItems, trimming, checkRemembered, have, isHidden, notUploaded, refreshCavePages, revealReal, realRoot, setRealRoot, reopenRemembered, scans, select, setFolders, toggleFolder, uploadLocal } from '../lib/scans.svelte';
+  import { onServer as caveOnServer, pages } from '../lib/cave-pages.svelte';
   import { room } from '../lib/room.svelte';
   import { showPanel } from '../lib/workspace.svelte';
   import { isDesktop } from '../lib/desktop';
@@ -147,6 +150,23 @@
   // Pages hidden in CaveCAD are left out everywhere here (`scans.shown`); the Hidden list at the bottom shows them again.
   const allRows = $derived(treeRows(scans.shown, new Set(scans.collapsed), filter));
   const rows = $derived(hideDone ? withoutComplete(allRows, done, scans.shown) : allRows);
+  /** Where a Shift-click run of pages starts. */
+  let pageAnchor = '';
+  const pickedPages = $derived(new Set(cave.picks.filter((p) => p.kind === 'scanpage').map((p) => p.id)));
+  /** A page clicked: shown, and picked (Shift: the run in the list's order; Ctrl/⌘: added or dropped) (spec decision 21). */
+  function pageClick(e: MouseEvent, path: string, order: string[]) {
+    select(path);
+    const toggle = e.metaKey || e.ctrlKey;
+    const next = listClick(cave.picks, 'scanpage', order, pageAnchor || path, path, { shift: e.shiftKey, toggle });
+    if (!e.shiftKey) pageAnchor = path;
+    setPicks(next as { kind: PickKind; id: string }[]);
+  }
+  /** Writes through a scan page setting (one code path with the ribbon) and says what went wrong or what it did. */
+  function through(r: { result: string; said: string }) {
+    scans.message = r.result.startsWith('error') ? r.result.replace(/^error: /, '') : r.said;
+    changed();
+  }
+  const fileOrder = $derived(rows.filter((r) => r.kind === 'file').map((r) => r.path));
   const totalDone = $derived(countDone(scans.shown, done));
   const mine = $derived(links.filter((l) => l.trip === cave.trip && !isHidden(l.path)).map((l) => l.path));
   const tripsOf = (path: string) => links.filter((l) => l.path === path).map((l) => l.trip);
@@ -283,10 +303,8 @@
     changed();
   }
 
-  const setMode = (mode: 'rigid' | 'warp' | 'rubber') => {
-    engine.scanSetMode(cave.trip, align.view, here, mode);
-    changed();
-  };
+  /** The Fit list in Align under map: the same Fit as the ribbon's, on this sketch's placement. */
+  const setMode = (mode: 'rigid' | 'warp' | 'rubber') => through(writeById('scan.fit', loadSubjects({ scans: [scanRefId({ trip: cave.trip, view: align.view, path: here })] }), mode));
 
   const showUnder = $derived(option('showScans', true));
 
@@ -298,10 +316,8 @@
   };
 
   function mark(r: TreeRow, complete: boolean) {
-    const res = engine.scanSetComplete(targets(r), complete);
-    scans.message = res.startsWith('error') ? res.replace(/^error: /, '') : '';
+    through(writeById('scanpage.complete', loadSubjects({ scanPages: targets(r) }), complete));
     menu = null;
-    changed();
   }
 
   /** Folds or unfolds folders from the menu (`under` empty means the whole tree). */
@@ -354,9 +370,7 @@
 
   function toggleLink() {
     if (!scans.selected || !cave.trip) return;
-    const r = linkedHere ? engine.scanUnlink(cave.trip, scans.selected) : engine.scanLink(cave.trip, scans.selected);
-    scans.message = r.startsWith('error') ? r.replace(/^error: /, '') : '';
-    changed();
+    through(tickById('scanpage.trips', loadSubjects({ scanPages: [scans.selected] }), cave.trip, !linkedHere));
   }
 
   /** The selected page's matches are still right: they remember the survey as it is now. */
@@ -389,18 +403,16 @@
   });
   const onServer = (path: string) => pages.list.some((p) => p.path === path);
 
-  /** Takes a page out of sight in CaveCAD. Nothing is deleted: the Hidden list below shows it again. */
-  async function hideInCave(path: string) {
+  /** Takes pages out of sight in CaveCAD (a page, or every page in a folder). Nothing is deleted: the Hidden list shows them again. */
+  function hideInCave(r: TreeRow) {
     menu = null;
-    if (!window.confirm('Hide this page in CaveCAD? The file itself is not deleted.')) return;
-    scans.message = await removePage(path);
-    if (!scans.message) changed();
+    const paths = targets(r);
+    if (!paths.length || !window.confirm(paths.length === 1 ? 'Hide this page in CaveCAD? The file itself is not deleted.' : `Hide the ${paths.length} pages in this folder in CaveCAD? The files themselves are not deleted.`)) return;
+    through(writeById('scanpage.hidden', loadSubjects({ scanPages: paths }), true));
   }
 
   /** Brings a hidden page back into sight. */
-  function showAgain(path: string) {
-    scans.message = setHidden([path], false);
-  }
+  const showAgain = (path: string) => through(writeById('scanpage.hidden', loadSubjects({ scanPages: [path] }), false));
 
   function drop(e: DragEvent) {
     e.preventDefault();
@@ -459,6 +471,7 @@
     {#if menu.row.kind === 'folder'}
       <button role="menuitem" onclick={() => menu && mark(menu.row as TreeRow, true)}>Mark all complete</button>
       <button role="menuitem" onclick={() => menu && mark(menu.row as TreeRow, false)}>Mark all incomplete</button>
+      {#if room.role !== 'watcher'}<button role="menuitem" title="Takes every page in this folder out of sight here. The files are not deleted, and the Hidden list shows them again." onclick={() => menu && hideInCave(menu.row as TreeRow)}>Hide all in CaveCAD…</button>{/if}
       <hr />
       {#if menu.row.collapsed}
         <button role="menuitem" onclick={() => menu && fold(menu.row.path, false)}>Expand (this folder and inside)</button>
@@ -474,7 +487,7 @@
     {/if}
     {#if menu.row.kind === 'file' && room.role !== 'watcher'}
       <hr />
-      <button role="menuitem" title="Takes the page out of sight here. The file itself is not deleted, and the Hidden list shows it again." onclick={() => menu && void hideInCave(menu.row.path)}>Hide in CaveCAD…</button>
+      <button role="menuitem" title="Takes the page out of sight here. The file itself is not deleted, and the Hidden list shows it again." onclick={() => menu && hideInCave(menu.row as TreeRow)}>Hide in CaveCAD…</button>
     {/if}
     {#if isDesktop() || !onServer(menu.row.path)}
       <hr />
@@ -505,7 +518,7 @@
     <button class:on={trimming.on} onclick={() => { trimming.on = !trimming.on; trimming.draft = []; if (trimming.on) align.on = false; }} disabled={!linkedHere} title={linkedHere ? 'Keep only the part of the scan you trace round (the sketch), so the rest does not clutter the views' : 'Link the scan to the trip first'}><Scissors size={14} /> Trim to outline</button>
     <button data-tour="scans-align" class:on={align.on} onclick={() => { align.on = !align.on; if (align.on) stopTrim(); }} disabled={!linkedHere} title={linkedHere ? 'Match spots on this scan to stations so it lies under the Map and you can trace over it' : 'Link the scan to the trip first'}><Crosshair size={14} /> Align under map</button>
     <label title="Draw aligned scans under the Map"><input type="checkbox" checked={showUnder} onchange={(e) => setOption('showScans', e.currentTarget.checked)} /> Show under map</label>
-    <span class="hint" title="Click a scan in the Map, a Profile or a Cross Section: its own tab sets Clean paper and how strongly it shows, in that view">Click a scan in a view for its settings</span>
+    <span class="hint" title="Click a page (Shift / Ctrl for several), or a scan in a view, for its settings in the ribbon">Click a page (Shift / Ctrl for several), or a scan in a view, for its settings in the ribbon</span>
     {#if linkedHere}
       <label title="Which drawing the scan is placed in. Each has its own placement and outline, so one page can serve the Map, a Profile and a Cross Section.">Place in
         <select bind:value={align.kind} aria-label="Place the scan in">
@@ -620,7 +633,7 @@
       {#if mine.length}
         <div class="head">This trip's scans</div>
         {#each mine as p}
-          <button class="file" class:sel={scans.selected === p} class:gone={!have(p)} class:drifted={drifted(p)} title={have(p) ? p : onServer(p) ? `${p}: fetching it from the cave…` : `${p} is not in this cave’s scans`} onclick={() => select(p)}>{p.slice(p.lastIndexOf('/') + 1)}{#if drifted(p)} <span class="chip warnchip" title="The survey changed under this page since it was matched: check its matches">changed</span>{/if}</button>
+          <button class="file" class:sel={scans.selected === p} class:gone={!have(p)} class:drifted={drifted(p)} title={have(p) ? p : onServer(p) ? `${p}: fetching it from the cave…` : `${p} is not in this cave’s scans`} class:picked={pickedPages.has(p)} onclick={(e) => pageClick(e, p, mine)}>{p.slice(p.lastIndexOf('/') + 1)}{#if drifted(p)} <span class="chip warnchip" title="The survey changed under this page since it was matched: check its matches">changed</span>{/if}</button>
         {/each}
       {/if}
       {#if scans.loading}<div class="kept" role="status">{scans.loading}</div>{/if}
@@ -646,7 +659,7 @@
               <span class="n" title="Pages marked complete / pages in this folder">{countDone(filesUnder(scans.shown, r.path), done)}/{r.count}</span>{#if allDone(r)}<Check size={12} class="ok" />{/if}
             </button>
           {:else}
-            <button class="file" class:sel={scans.selected === r.path} class:complete={done.has(r.path)} style="padding-left: {20 + r.depth * 14}px" role="treeitem" aria-selected={scans.selected === r.path} title={r.path} oncontextmenu={(e) => openMenu(e, r)} onclick={() => select(r.path)}>
+            <button class="file" class:sel={scans.selected === r.path} class:complete={done.has(r.path)} style="padding-left: {20 + r.depth * 14}px" role="treeitem" aria-selected={scans.selected === r.path} title={r.path} oncontextmenu={(e) => openMenu(e, r)} class:picked={pickedPages.has(r.path)} onclick={(e) => pageClick(e, r.path, fileOrder)}>
               {#if done.has(r.path)}<Check size={12} class="ok" />{/if}{r.name}{#each tripsOf(r.path) as t}<span class="chip" title="Linked to trip {tripNumber(t)}">{tripNumber(t)}</span>{/each}
             </button>
           {/if}
@@ -677,6 +690,7 @@
 </div>
 
 <style>
+  .file.picked { outline: 1px solid var(--accent); outline-offset: -1px; }
   .panel { display: flex; flex-direction: column; height: 100%; background: var(--panel); color: var(--text); font-size: 13px; outline: none; }
   .panel.over { box-shadow: inset 0 0 0 2px var(--accent); }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
