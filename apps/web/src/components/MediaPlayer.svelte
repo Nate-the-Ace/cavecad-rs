@@ -3,7 +3,8 @@
   // clip the trim track (the span lit, the poster frame marked) with In and Out handles when `handles` is on, for a voice
   // note its waveform. A clip plays where it is shown (lib/media-play.svelte.ts: the Photos panel on the desktop, the
   // viewer or `picture` here on the phone); a voice note in lib/voice.svelte.ts's player. A handle let go writes the trim
-  // as one undo step in the Photos panel's history. `mini` is just the Play button. Fits the ribbon's two short rows.
+  // as one undo step in the Photos panel's history. `mini` is just the Play button; `ribbon` is the narrow desktop variant
+  // (a 150 px track with the time under it). Fits the ribbon's two short rows.
   import { Pause, Play } from '@lucide/svelte';
   import { changed } from '../lib/cave.svelte';
   import { engine, type PhotoInfo, type VoiceNoteInfo } from '../lib/engine';
@@ -14,7 +15,7 @@
   import { playNote, seekNote, voice } from '../lib/voice.svelte';
   import type { PhotoSubject, VoiceSubject } from '../lib/property-defs';
 
-  let { subject, handles = false, picture = false, mini = false }: { subject: PhotoSubject | VoiceSubject; handles?: boolean; picture?: boolean; mini?: boolean; part?: string; measure?: boolean } = $props();
+  let { subject, handles = false, picture = false, mini = false, ribbon = false }: { subject: PhotoSubject | VoiceSubject; handles?: boolean; picture?: boolean; mini?: boolean; ribbon?: boolean; part?: string; measure?: boolean } = $props();
 
   /** The waveform's bars (heights in %), as the voice-note sheet draws them. */
   const BARS = [30, 60, 90, 50, 75, 35, 80, 55, 25, 65, 85, 40, 20, 70, 45, 60, 30, 75, 50, 35];
@@ -76,7 +77,7 @@
   const attachPicture = (id: string) => (v: HTMLVideoElement) => attachClip(id, v, () => clipLook(photos.list.find((p) => p.id === id)));
 </script>
 
-<div class="mp" class:mini>
+<div class="mp" class:mini class:ribbon>
   {#if picture && clip && photos.urls[clip.id]}
     <!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording -->
     <video class="pic" src={photos.urls[clip.id]} playsinline preload="metadata" {@attach attachPicture(clip.id)}></video>
@@ -86,6 +87,7 @@
       {#if playing}<Pause size={16} />{:else}<Play size={16} />{/if}
     </button>
     {#if !mini}
+      <div class="tt">
       <div class="track" bind:this={track} role="slider" tabindex="0" aria-label="Playhead" aria-valuemin={span[0]} aria-valuemax={span[1]} aria-valuenow={t} onpointerdown={scrub} onpointermove={move} onpointerup={letGo} onkeydown={keys}>
         {#if note}
           <span class="wave">{#each BARS as h, i (i)}<i style:height="{h}%" class:on={len > 0 && (i + 0.5) / BARS.length <= t / len}></i>{/each}</span>
@@ -101,6 +103,7 @@
         <span class="head" style:left={pct(t)}></span>
       </div>
       <span class="time">{clipTimeText(t)} / {clipTimeText(len)}</span>
+      </div>
     {/if}
   </div>
   {#if message}<span class="msg" role="alert">{message}</span>{/if}
@@ -120,6 +123,11 @@
   .head { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--text); pointer-events: none; }
   .time { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .pic { width: 100%; max-height: 28vh; object-fit: contain; border-radius: 8px; background: #111; }
+  .tt { display: contents; }
   .mini .row { gap: 0; }
+  .ribbon .row { gap: 6px; }
+  .ribbon .tt { display: flex; flex-direction: column; gap: 2px; }
+  .ribbon .track { width: 150px; height: 24px; }
+  .ribbon .time { font-size: 10px; line-height: 1; }
   .msg { color: var(--danger); font-size: 11px; }
 </style>

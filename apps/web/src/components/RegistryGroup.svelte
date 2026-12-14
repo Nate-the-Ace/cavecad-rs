@@ -4,7 +4,7 @@
   // of them as one undo step. Laid out in two short rows to fit the fixed ribbon; switches with a `look` are buttons.
   // When ONE station with notes on several shots is picked, its Note is a which-shot list and that note.
   import { onDestroy, untrack, type Component } from 'svelte';
-  import { FlipHorizontal2, Landmark, VolumeX } from '@lucide/svelte';
+  import { ArrowDownToLine, FlipHorizontal2, Landmark, VolumeX } from '@lucide/svelte';
   import LengthField from './LengthField.svelte';
   import { changed } from '../lib/cave.svelte';
   import { clearLive, setLive } from '../lib/line-style.svelte';
@@ -27,11 +27,16 @@
 
   const list = $derived(sharedProps(subjects).filter((p) => p.group === part));
   const noteChoices = $derived(part === 'Note' ? stationNoteChoices(subjects) : []);
-  type Cell = { p: Prop; open?: Prop } | { letters: Prop[] };
+  /** The Clip group is compact (a narrow window): its Mute is a small icon button in the grid, not a tall ribbon tool. */
+  const compact = $derived(part === 'Clip');
+  type Cell = { p: Prop; open?: Prop } | { letters: Prop[] } | { icon: Prop };
   const cells = $derived.by<Cell[]>(() => {
     const out: Cell[] = [];
     for (const p of list) {
-      if (big(p)) continue;
+      if (big(p)) {
+        if (compact) out.push({ icon: p });
+        continue;
+      }
       if (p.id.endsWith('_open') && list.some((q) => q.id === p.id.slice(0, -5))) continue;
       if (noteChoices.length && p.id === 'note') continue;
       const last = out[out.length - 1];
@@ -44,7 +49,7 @@
     }
     return out;
   });
-  const bigs = $derived(list.filter(big));
+  const bigs = $derived(compact ? [] : list.filter(big));
 
   let message = $state('');
   let drag = $state<Record<string, number>>({});
@@ -160,10 +165,10 @@
   }
 </script>
 
-<div class="reg">
+<div class="reg" class:compact>
   {#if part === 'Clip' && subjects.length === 1}
     {@const one = subjects[0]}
-    {#if one.type === 'photo'}<MediaPlayer subject={one} handles />{/if}
+    {#if one.type === 'photo'}<MediaPlayer subject={one} handles ribbon />{/if}
   {/if}
   {#if noteChoices.length || cells.length}
     <div class="grid" style="--cols:{Math.max(1, Math.ceil((cells.length + (noteChoices.length ? 2 : 0)) / 2))}">
@@ -175,7 +180,7 @@
         </span>
         <span class="cell"><input class="txt" type="text" maxlength="200" value={noteNow?.text ?? ''} placeholder="Note" aria-label="Note" onchange={(e) => stationNote(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && stationNote(e.currentTarget.value)} /></span>
       {/if}
-      {#each cells as cell ('letters' in cell ? 'L:' + cell.letters[0].id : cell.p.id)}
+      {#each cells as cell ('letters' in cell ? 'L:' + cell.letters[0].id : 'icon' in cell ? 'I:' + cell.icon.id : cell.p.id)}
         <span class="cell">
           {#if 'letters' in cell}
             <span class="seg" role="group" aria-label={cell.letters.map((l) => l.label).join(', ')}>
@@ -184,6 +189,11 @@
                 <button class:pressed={st === 'on'} class:mixed={st === 'mixed'} aria-label={p.label} aria-pressed={st === 'mixed' ? 'mixed' : st === 'on'} title={st === 'mixed' ? `${p.label}: various` : p.label} onclick={() => write(p, st !== 'on')}>{p.face}</button>
               {/each}
             </span>
+          {:else if 'icon' in cell}
+            {@const p = cell.icon}
+            {@const st = pressState(sharedValue(subjects, p))}
+            {@const Icon = ICONS[p.face!]}
+            <button class="small ico" class:mixed={st === 'mixed'} aria-label={p.label} aria-pressed={st === 'mixed' ? 'mixed' : st === 'on'} title={st === 'mixed' ? `${p.label}: various` : p.label} onclick={() => write(p, p.control === 'press' && st === 'mixed' ? true : st !== 'on')}><Icon size={14} strokeWidth={1.8} /></button>
           {:else}
             {@const p = cell.p}
             {@const sv = sharedValue(subjects, p)}
@@ -197,7 +207,7 @@
               <label class="num"><span>{p.label}</span><input class="when" type="datetime-local" value={sv.various ? '' : localInput(String(sv.value ?? ''), deviceOffset())} aria-label={p.label} onchange={(e) => write(p, e.currentTarget.value)} /></label>
             {:else if p.control === 'cliptime'}
               <label class="num"><span>{p.label}</span><input type="text" inputmode="decimal" value={sv.various || sv.value === null ? '' : clipTimeText(sv.value as number)} placeholder={sv.various ? 'VARIOUS' : 'm:ss.s'} aria-label={p.label} onchange={(e) => clipTime(p, e.currentTarget)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
-              {#if subjects.length === 1 && media.clip === subjects[0].id}<button class="small" title="Set from the playhead" aria-label={`${p.label} from the playhead`} onclick={() => write(p, media.t)}>⤓</button>{/if}
+              {#if subjects.length === 1}<button class="small ico" disabled={media.clip !== subjects[0].id} title="Set from the playhead" aria-label={`${p.label} from the playhead`} onclick={() => write(p, media.t)}><ArrowDownToLine size={14} strokeWidth={1.8} /></button>{/if}
             {:else if p.control === 'toggle'}
               <label class="chk"><input type="checkbox" checked={sv.value === true} indeterminate={sv.various} onchange={(e) => write(p, e.currentTarget.checked)} />{p.label}</label>
             {:else if p.control === 'length'}
@@ -285,6 +295,12 @@
   .small[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
   .small.mixed { outline: 1px dashed var(--accent); }
   .small:disabled { opacity: 0.5; }
+  .small.ico { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; flex: none; }
+  .small.ico[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+  .compact { gap: 6px; }
+  .compact .grid { gap: 4px 8px; }
+  .compact .cell, .compact .num { gap: 4px; }
+  .compact .num input { width: 4.2em; padding: 2px 4px; }
   .tool { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 58px; box-sizing: border-box; height: calc(var(--ribbon-body) - 1px); justify-content: center; overflow: hidden; padding: 4px 8px; background: none; border: 0; border-radius: var(--radius); cursor: pointer; font-size: 12px; color: var(--text); }
   .tool:hover { background: var(--panel-2); }
   .tool.pressed { background: var(--accent-bg); outline: 1px solid var(--accent); }
