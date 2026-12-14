@@ -6,7 +6,7 @@ Settings that are not part of a running tool live in two places: the **View** ta
 
 - **Panels** brings back a closed panel.
 - **Units**: Metric or Imperial. This decides what every length shows and what you type.
-- **Drawing scale**, **Map style**, **Rock halo** and **Map view** change how the map is drawn.
+- **Drawing scale**, **Map style**, **Rock halo** and **Map view** change how the map is drawn. The rock halo is kept in the cave, so everyone who opens it sees the same halo; **Rock halo › Settings** changes its distance and fade (one step of Undo).
 - **Layout** and **Saved layouts** arrange the panels.
 
 ## Options (your initial, top right)
