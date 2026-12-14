@@ -5,6 +5,7 @@ import { engine, SCAN_LOOK_DEFAULT, type ScanLook, type ShotDetail, type ShotEdi
 import { caverNameProp, noteByProp, photoByProp } from './caver-props';
 import { photoStationProp } from './photo-props';
 import { stationProps } from './station-props';
+import { shotProps } from './shot-props';
 import { formatLength } from './units';
 import { languageChoices, voiceLanguageProp, voiceStationProp, voiceTextProp } from './voice-props';
 import { clipProps, mediaInfoProps, mediaTimeProp, mediaTripProp, photoHeadingProp, photoTiltProp, NO_CLIP, type MediaData } from './media-props';
@@ -137,7 +138,7 @@ function editWalls(d: StationDetail, patch: Record<string, number | boolean | nu
 }
 
 type ShotNumber = 'distance' | 'azimuth' | 'inclination' | 'back_azimuth' | 'back_inclination';
-type ShotFlag = 'exclude_from_plot' | 'exclude_from_all' | 'no_adjust';
+type ShotFlag = 'exclude_from_plot' | 'exclude_from_all' | 'no_adjust' | 'exclude_from_length' | 'azimuth_omitted';
 function editShot(d: ShotDetail, patch: Partial<ShotEdit>): string {
   const next: ShotEdit = { distance: d.distance, azimuth: d.azimuth, inclination: d.inclination, back_azimuth: d.back_azimuth, back_inclination: d.back_inclination, exclude_from_plot: d.exclude_from_plot, exclude_from_all: d.exclude_from_all, no_adjust: d.no_adjust, ...patch };
   return engine.setShot(d.id, next);
@@ -423,6 +424,10 @@ export const PROPERTIES: Prop[] = [
   shotFlag('exclude_from_plot', 'Not on map'),
   shotFlag('exclude_from_all', 'Void shot'),
   shotFlag('no_adjust', 'Hold fixed'),
+  // only the switch asked for is sent (editShot leaves the other two out), so a refused No bearing changes nothing
+  shotFlag('exclude_from_length', 'Left out of length'),
+  shotFlag('azimuth_omitted', 'No bearing recorded'),
+  ...shotProps(engine, (s) => shot(s)),
   {
     id: 'station.benchmark',
     label: 'Benchmark',

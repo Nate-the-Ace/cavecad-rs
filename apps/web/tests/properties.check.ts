@@ -212,5 +212,23 @@ ok(fixE.read(fixedAt) === '1204.6 m' && fixN.read(fixedAt) === '3377.0 m' && fix
 ok(fixZ.read(stn('l', { fixed: [0, 0, 3] })) === '+3.0 m', 'an elevation above the datum reads with its sign');
 ok(fixE.control === 'info' && fixE.write(fixedAt, 1).startsWith('error'), 'read only: no coordinate entry');
 
+// A shot's Class and read-only Kind, Decl. and Sweep (lib/shot-props.ts)
+import { shotProps, type ShotData } from '../src/lib/shot-props.ts';
+type SHD = Subject<ShotData>;
+const cls: string[] = [];
+const [classS, kindS, declS, sweepS] = shotProps<SHD>({ setShotClass: (id: string, c: string) => (cls.push(`${id}=${c}`), 'ok') }, (s) => s.data);
+const shotD = (id: string, o: Partial<ShotData> = {}): SHD => ({ type: 'shot', id, data: { splay: false, class: '', declination: null, applied_declination: null, sweep: null, ...o } });
+ok(classS.options!().map(([v]) => v).join() === ',feature,ridge,generic,backsight' && classS.options!()[0][1] === 'None', 'Class: None, then the four');
+writeAll([shotD('s1', { class: 'ridge' }), shotD('s2')], classS, 'ridge');
+ok(cls.join() === 's2=ridge', 'a class goes to each shot that differs');
+ok(classS.group === 'Flags', 'Class is in Flags');
+ok(kindS.read(shotD('s3')) === 'Leg' && kindS.read(shotD('s4', { splay: true })) === 'Splay', 'Kind reads Leg or Splay');
+ok(declS.read(shotD('s5', { applied_declination: 4 })) === '+4.0° (trip)', "the trip's declination");
+ok(declS.read(shotD('s6', { declination: -2.5, applied_declination: -2.5 })) === '-2.5° (own)', 'its own declination');
+ok(declS.read(shotD('s7')) === null, 'no declination at all reads as nothing');
+const inSweep = shotD('s9', { splay: true, sweep: { first: 'x', index: 1, count: 24, at: 'B23' } });
+ok(!sweepS.applies(shotD('s8', { splay: true })) && sweepS.applies(inSweep) && sweepS.read(inSweep) === '1 of 24 at B23', 'Sweep only for a splay taken in a sweep');
+ok(commonProps([shotD('a'), { type: 'station', id: 'st', data: shotD('z').data }], [classS]).length === 0, 'a station has no Class');
+
 if (bad) process.exit(1);
 console.log('properties ok');
