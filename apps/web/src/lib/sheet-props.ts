@@ -3,7 +3,7 @@
 // properties share; the properties themselves are added beside them (frameProps, gridProps, sheetProps, titleProps).
 // Engine-free (the engine comes in as small IO interfaces), so the rules are checked in Node.
 import { MIXED, type Prop, type Subject, type Value } from './properties.ts';
-import type { FrameEdit, GridPatch, SectionGridParams, TitleValue } from './engine';
+import type { FrameEdit, GridPatch, SectionGridParams, SheetEdit, TitleValue } from './engine';
 import { parseScale } from './sheet-scale.ts';
 
 /** A picked viewframe: which sheet it is on, that sheet's name and grid (a section cell's), and the frame as stored. */
@@ -282,4 +282,22 @@ export function titleProps<S extends Subject>(io: TitleIO): Prop<S>[] {
       },
     }),
   );
+}
+
+/** The engine call a sheet's settings write through (a taken or empty name is refused in words). */
+export interface SheetIO {
+  sheetSet(sheet: string, e: SheetEdit): string;
+}
+
+/** A stored sheet's settings (decisions 4, 21, 22): Name (one sheet at a time), Paper, Portrait, Band for the title. */
+export function sheetProps<S extends Subject>(io: SheetIO, papers: () => string[]): Prop<S>[] {
+  const sd = (s: S) => s.data as SheetData;
+  const isSheet = (s: S) => s.type === 'sheet';
+  const set = (s: S, e: SheetEdit) => io.sheetSet(sd(s).id, e);
+  return [
+    { id: 'sheet.name', label: 'Name', group: 'Name', control: 'text', one: true, applies: isSheet, read: (s) => sd(s).name, write: (s, v) => set(s, { name: String(v ?? '') }) },
+    { id: 'sheet.paper', label: 'Paper', group: 'Paper', control: 'select', options: () => papers().map((p): [string, string] => [p, p]), applies: isSheet, read: (s) => sd(s).paper, write: (s, v) => set(s, { paper: String(v) }) },
+    { id: 'sheet.turned', label: 'Portrait', group: 'Paper', control: 'toggle', applies: isSheet, read: (s) => sd(s).turned, write: (s, v) => set(s, { turned: !!v }) },
+    { id: 'sheet.band', label: 'Band for the title', group: 'Paper', control: 'toggle', applies: isSheet, read: (s) => sd(s).band, write: (s, v) => set(s, { band: !!v }) },
+  ];
 }

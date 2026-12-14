@@ -486,5 +486,24 @@ writeAll([tTyped], tp('caveName'), '');
 ok(tCalls.join() === 'grid g3 caveName=', 'clearing it follows the notebook again');
 ok(tprops.length === 12 && tprops.filter((p) => !p.more).map((p) => p.id).join() === 'title.caveName,title.location,title.surveyedBy,title.date', 'twelve fields, four on the ribbon, the rest under All fields…');
 
+// A stored sheet's settings (lib/sheet-props.ts sheetProps)
+import { sheetProps } from '../src/lib/sheet-props.ts';
+const shCalls: string[] = [];
+const shprops = sheetProps<Subject>(
+  { sheetSet: (id: string, e: { name?: string }) => (shCalls.push(`${id} ${JSON.stringify(e)}`), id === 's2' && e.name === 'Sheet 1' ? 'error: another sheet is already called Sheet 1' : 'ok') },
+  () => ['ANSI B -- 17 x 11', 'ISO A4 -- 297 x 210 mm'],
+);
+const shp = (id: string) => shprops.find((p) => p.id === id)!;
+const sheetS = (id: string, name: string): Subject => ({ type: 'sheet', id, data: { id, name, paper: 'ANSI B -- 17 x 11', turned: false, band: true, values: {}, shown: {} } });
+ok([...new Set(commonProps([sheetS('s1', 'Sheet 1')], [...shprops, ...tprops]).map((p) => p.group))].join() === 'Name,Paper,Title block', 'a sheet: Name, Paper, Title block');
+ok(!commonProps([sheetS('s1', 'A'), sheetS('s2', 'B')], shprops).some((p) => p.id === 'sheet.name'), 'Name only for one sheet');
+ok(shp('sheet.name').write(sheetS('s2', 'Sheet 2'), 'Sheet 1').startsWith('error'), 'a taken name is refused');
+shCalls.length = 0;
+writeAll([sheetS('s1', 'A'), sheetS('s2', 'B')], shp('sheet.paper'), 'ISO A4 -- 297 x 210 mm');
+ok(shCalls.length === 2, 'Paper goes to every picked sheet');
+tCalls.length = 0;
+writeAll([sheetS('s1', 'A')], tp('location'), 'Big Hollow');
+ok(tCalls.join() === 'sheet s1 location=Big Hollow', "a sheet's title words go to that sheet");
+
 if (bad) process.exit(1);
 console.log('properties ok');

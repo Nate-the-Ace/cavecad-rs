@@ -24,7 +24,7 @@ import { applyAll, applyTick, commonProps, type Prop, type Subject, type Value }
 import { memberProps, parseMemberId, tripProps, type MemberData, type TripData, type TripSettingsIO } from './trip-props';
 import { placementFor, scanFitProp, scanLookProps, scanPageProps, type Placement, type ScanIO, type ScanPageData } from './scan-props';
 import { align, isHidden, setHidden } from './scans.svelte';
-import { frameProps, gridProps, splitFrame, titleProps, type FrameData, type GridData, type SheetData } from './sheet-props';
+import { frameProps, gridProps, sheetProps, splitFrame, titleProps, type FrameData, type GridData, type SheetData } from './sheet-props';
 import { orderedScales } from './sheet.svelte';
 import { gridParams, gridSet, shownStations } from './section-grid.svelte';
 import { haloProps, type HaloData } from './halo-props';
@@ -471,6 +471,7 @@ export const PROPERTIES: Prop[] = [
   ...haloProps(engine, (m) => formatLength(m, cave.units)),
   ...frameProps(engine, plotScales, familyKinds),
   ...gridProps({ sheetGridSet: gridSet }, paperNames, plotScales, tripChoices, shownStations),
+  ...sheetProps(engine, paperNames),
   ...titleProps(engine),
   ...clipProps(engine, mediaOf),
   photoStationProp(engine, (s) => ({ station: photoOf(s).station }), stationChoices),
@@ -643,6 +644,10 @@ export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn
     const cells = sheets.reduce((n, d) => n + d.frames.filter((f) => f.shows.startsWith('section:')).length, 0);
     const shown = (sheets[0] && engine.sheetTitleValues(sheets[0].id)) || {};
     out.push({ type: 'sectiongrid', id: group, data: { group, params, sheets: sheets.length, cells, values: params.values ?? {}, shown } });
+  }
+  for (const id of sel.sheets ?? []) {
+    const d = sheetsAll.find((x) => x.id === id);
+    if (d) out.push({ type: 'sheet', id, data: { id, name: d.name, paper: d.paper, turned: d.turned, band: d.band, values: d.values ?? {}, shown: engine.sheetTitleValues(id) ?? {} } });
   }
   if (sel.halo) out.push({ type: 'halo', id: 'halo', data: engine.halo() });
   return out;

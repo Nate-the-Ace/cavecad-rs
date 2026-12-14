@@ -13,7 +13,7 @@
   import { scanWhat, viewWords, type ScanPageData } from '../lib/scan-props';
   import type { ScanSubject } from '../lib/property-defs';
   import type { HaloData } from '../lib/halo-props';
-  import { gridName, ratioText, type FrameData, type GridData } from '../lib/sheet-props';
+  import { gridName, ratioText, type FrameData, type GridData, type SheetData } from '../lib/sheet-props';
 
   let { subjects, kindName }: { subjects: AnySubject[]; kindName: (kind: string) => string; part?: string } = $props();
 
@@ -83,6 +83,10 @@
     {@const d = one.data as GridData}
     <div class="row"><strong class="label">{gridName(d.group)}</strong></div>
     <div class="row muted">{d.cells} cell{d.cells === 1 ? '' : 's'} · {d.sheets} sheet{d.sheets === 1 ? '' : 's'}</div>
+  {:else if one?.type === 'sheet'}
+    {@const d = one.data as SheetData}
+    <div class="row"><strong class="label">{d.name}</strong></div>
+    <div class="row muted">{d.paper}{d.turned ? ' · portrait' : ''}</div>
   {:else}
     <div class="row">{what}</div>
     <div class="row muted">{own ? 'Shift-click adds · Esc clears' : 'Click adds · Shift-click removes · Esc clears'}</div>
