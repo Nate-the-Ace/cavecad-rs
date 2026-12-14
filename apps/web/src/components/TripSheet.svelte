@@ -1,7 +1,9 @@
 <script lang="ts">
   // The trip sheet: a trip's name, date, team, starting station and station prefix, on the phone (Survey > More > Trip:
   // New trip, Edit trip) and the desktop (the cave shelf's New trip, the Notebook's new-trip and Trip settings buttons).
-  // Every change is one undo step in the Notebook's history. With a prefix (B) the next-station suggestion starts at B1
+  // Every change is one undo step in the Notebook's history, written through the trip's registry settings (lib/trip-props.ts).
+  // Picking a trip (the Notebook's Trip settings, the phone's Edit trip) shows the same settings in the ribbon or the strip;
+  // this sheet stays for a new trip. With a prefix (B) the next-station suggestion starts at B1
   // and counts from there, so teams surveying offline from one tie-in never hand out the same names; the next free letter
   // is offered, and another trip that already uses the prefix is named in a warning (a warning only: a team may be
   // carrying on another's line on purpose). The free letter only knows the trips this device has seen, so two phones
@@ -14,7 +16,7 @@
   import { engine } from '../lib/engine';
   import { suggestNext } from '../lib/notebook';
   import { phone } from '../lib/phone.svelte';
-  import { syncToTrip } from '../lib/survey.svelte';
+  import { loadSubjects, writeById } from '../lib/property-defs';
   import { closeTripSheet, tripSheet } from '../lib/trip-sheet.svelte';
 
   const page = $derived.by(() => {
@@ -78,18 +80,14 @@
     if (!bad) changed();
     return !bad;
   }
-  const field = (f: 'name' | 'date', text: string) => page && run(engine.notebookSetTripField(page.trip, f, text));
-  /** The Survey on the open trip takes up a new prefix or start at once (crates/cave-session `sync_to_trip`). */
-  const follow = () => page && cave.trip === page.trip && syncToTrip();
+  /** Each field writes through the trip's registry setting (one code path with the ribbon); a prefix or start change
+   * on the open trip makes the Survey take it up at once (lib/property-defs.ts `follow`). */
+  const through = (id: string, v: string): boolean => !!page && run(writeById(id, loadSubjects({ trips: [page.trip] }), v).result);
+  const field = (f: 'name' | 'date', text: string) => through(`trip.${f}`, text);
   function setPrefix(text: string) {
-    if (page && run(engine.tripSetPrefix(page.trip, text))) {
-      prefix = text.trim().toUpperCase();
-      follow();
-    }
+    if (through('trip.prefix', text)) prefix = text.trim().toUpperCase();
   }
-  function setStart(id: string) {
-    if (page && run(engine.tripSetStart(page.trip, id))) follow();
-  }
+  const setStart = (id: string) => through('trip.start', id);
 </script>
 
 {#if page}

@@ -16,7 +16,10 @@
   import PanelUndo from '../components/PanelUndo.svelte';
   import NotebookSheet from '../components/NotebookSheet.svelte';
   import TeamField from '../components/TeamField.svelte';
-  import { cave, changed, setPick } from '../lib/cave.svelte';
+  import { cave, changed, setPick, setPicks, type PickKind } from '../lib/cave.svelte';
+  import { loadSubjects, writeById } from '../lib/property-defs';
+  import { listClick } from '../lib/pick-run';
+  import { deleteTripAsked } from '../lib/trip-actions';
   import { engine, loadEngine } from '../lib/engine';
   import { notebookDisplay } from '../lib/notebook-display.svelte';
   import { SIDES, SIDE_LETTER, angleText, lrudText, parseAngle, parseLrud, suggestNext, withSide, type NotebookPage, type NotebookRow, type Side, type TripChoice } from '../lib/notebook';
@@ -145,7 +148,15 @@
 
   const note = (row: NotebookRow, text: string) => row.note_source && run(engine.notebookSetNote(row.note_source, text));
   const rename = (row: NotebookRow, text: string) => row.station && run(engine.notebookRenameStation(row.station, text));
-  const field = (f: 'name' | 'date' | 'team' | 'instruments', text: string) => page && run(engine.notebookSetTripField(page.trip, f, text));
+  /** A header field: written through the trip's registry setting (one code path with the ribbon), its words shown after. */
+  function through(id: string, v: string | number): boolean {
+    if (!page) return false;
+    const r = writeById(id, loadSubjects({ trips: [page.trip] }), v);
+    const ok = run(r.result);
+    if (ok && r.said) message = r.said;
+    return ok;
+  }
+  const field = (f: 'name' | 'date' | 'instruments', text: string) => through(`trip.${f}`, text);
 
   function declination(text: string) {
     if (!page) return;
@@ -155,7 +166,7 @@
       redraw += 1;
       return;
     }
-    run(engine.notebookSetDeclination(page.trip, v));
+    through('trip.declination', v);
   }
 
   function add(splay: boolean) {
@@ -167,9 +178,6 @@
     }
   }
 
-  /** The Trip list's last entry: picking it starts a new trip instead of turning to one. */
-  const NEW_TRIP = '__new_trip__';
-
   function newTrip() {
     const r = engine.notebookNewTrip(`Trip ${trips.length + 1}`);
     if (r.startsWith('error')) return void run(r);
@@ -180,15 +188,25 @@
 
   /** Deletes the trip on screen with everything it owns, after a confirm that says what goes. One undo step. */
   function deleteTrip() {
-    const t = trips.find((x) => x.id === cave.trip);
-    if (!t || trips.length < 2) return;
-    const n = engine.notebookTripRemoval(t.id);
-    if (!n) return;
-    const nouns = `${n.shots} shot${n.shots === 1 ? '' : 's'}, ${n.stations} station${n.stations === 1 ? '' : 's'} and ${n.drawn} drawn item${n.drawn === 1 ? '' : 's'}`;
-    if (!window.confirm(`Delete “${t.name || 'Untitled trip'}”? This removes ${nouns}. Undo brings it back.`)) return;
-    const next = trips[t.index - 1]?.id ?? trips[t.index + 1]?.id ?? '';
     sheet = null;
-    if (run(engine.notebookRemoveTrip(t.id))) cave.trip = next;
+    run(deleteTripAsked(cave.trip) || 'ok');
+  }
+
+  /** The desktop trip list (the chip opens it). */
+  let listOpen = $state(false);
+  /** Where a Shift-click run starts: the last trip clicked. */
+  let anchor = '';
+  const pickedTrips = $derived(new Set(cave.picks.filter((p) => p.kind === 'trip').map((p) => p.id)));
+  /** Click turns the page and picks the trip; Shift-click picks a run; Ctrl/⌘-click adds or drops one (spec decision 8). */
+  function tripClick(e: MouseEvent, id: string) {
+    const toggle = e.metaKey || e.ctrlKey;
+    const next = listClick(cave.picks, 'trip', trips.map((t) => t.id), anchor || cave.trip, id, { shift: e.shiftKey, toggle });
+    if (!e.shiftKey) anchor = id;
+    if (!e.shiftKey && !toggle) {
+      cave.trip = id;
+      listOpen = false;
+    }
+    setPicks(next as { kind: PickKind; id: string }[]);
   }
 
   function pick(row: NotebookRow) {
@@ -283,24 +301,23 @@
   {#if !compact}
   <div class="bar">
     <PanelUndo scope="notebook" label="in the notebook" />
-    <select
-      value={cave.trip}
-      aria-label="Trip"
-      onchange={(e) => {
-        const sel = e.currentTarget;
-        if (sel.value === NEW_TRIP) {
-          sel.value = cave.trip; // the list shows the trip on screen until the new one exists
-          newTrip();
-        } else cave.trip = sel.value;
-      }}
-    >
-      {#each trips as t}<option value={t.id}>{t.index + 1}. {t.name || 'Untitled trip'}{t.date ? ` (${t.date})` : ''}</option>{/each}
-      <option disabled>──────────</option>
-      <option value={NEW_TRIP}>+ New trip</option>
-    </select>
+    <div class="tripchip">
+      <button class="chipbtn" aria-haspopup="listbox" aria-expanded={listOpen} title="Turn to another trip, or pick trips to change their settings together" onclick={() => (listOpen = !listOpen)}>{trips.find((t) => t.id === cave.trip) ? tripLabel(trips.find((t) => t.id === cave.trip)!) : 'No trip'} ▾</button>
+      {#if listOpen}
+        <div class="listveil" role="presentation" onclick={() => (listOpen = false)}></div>
+        <div class="triplist" role="listbox" aria-label="Trips" aria-multiselectable="true" tabindex="-1" onkeydown={(e) => e.key === 'Escape' && (listOpen = false)}>
+          {#each trips as t (t.id)}
+            <button role="option" aria-selected={pickedTrips.has(t.id)} class:cur={t.id === cave.trip} class:picked={pickedTrips.has(t.id)} onclick={(e) => tripClick(e, t.id)}>{tripLabel(t)}</button>
+          {/each}
+          <hr />
+          <button role="option" aria-selected="false" onclick={() => ((listOpen = false), newTrip())}>+ New trip</button>
+          <p class="tip">Click turns the page and picks the trip · Shift-click picks several · Ctrl/⌘-click adds or drops one</p>
+        </div>
+      {/if}
+    </div>
     <button class="icon" title="Start a new trip (a new page)" aria-label="New trip" onclick={newTrip}><Plus size={15} /></button>
     <button class="icon" title={trips.length < 2 ? 'A cave needs at least one trip' : 'Delete this trip, its shots and what is drawn on them (Undo brings it back)'} aria-label="Delete trip" disabled={trips.length < 2 || !page} onclick={deleteTrip}><Trash2 size={15} /></button>
-    <button class="icon" title="Trip settings: name, date, team, starting station and station prefix" aria-label="Trip settings" disabled={!page} onclick={() => page && openTripSheet(page.trip)}><SlidersHorizontal size={15} /></button>
+    <button class="icon" title="Trip settings in the ribbon: name, date, team, starting station and station prefix" aria-label="Trip settings" disabled={!page} onclick={() => page && setPick('trip', page.trip)}><SlidersHorizontal size={15} /></button>
     {#if page}
       <button class="scan" data-tour="notebook-scans" onclick={() => showPanel('scans')} title="Show this trip's scanned pages beside the notes"><ScanLine size={14} /> Scans</button>
       {#key redraw}
@@ -498,6 +515,16 @@
 </div>
 
 <style>
+  .tripchip { position: relative; }
+  .chipbtn { font: inherit; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); color: var(--text); cursor: pointer; max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .listveil { position: fixed; inset: 0; z-index: 40; }
+  .triplist { position: absolute; z-index: 41; top: 100%; left: 0; margin-top: 2px; min-width: 260px; max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
+  .triplist button { text-align: left; font: inherit; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--text); cursor: pointer; }
+  .triplist button:hover { background: var(--panel-2); }
+  .triplist button.cur { font-weight: 600; }
+  .triplist button.picked { background: var(--accent-bg); color: var(--accent); }
+  .triplist hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+  .triplist .tip { margin: 4px 8px 2px; font-size: 11px; color: var(--muted); }
   .panel { display: flex; flex-direction: column; height: 100%; background: var(--panel); color: var(--text); font-size: 13px; outline: none; }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
   .bar label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
