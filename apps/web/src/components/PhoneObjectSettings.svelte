@@ -11,11 +11,15 @@
   import type { Scope } from '../lib/engine';
   import { loadSubjects } from '../lib/property-defs';
   import { cave, changed, selectedIds, setPick } from '../lib/cave.svelte';
-  import { ArrowUpDown, Scissors } from '@lucide/svelte';
+  import { ArrowUpDown, Play, Scissors } from '@lucide/svelte';
   import { applyStationSwap, stationSwaps, stationSwapTitle } from '../lib/station-swap';
   import { engine } from '../lib/engine';
   import { inspectorFor } from '../lib/inspectors';
   import PickWhat from './PickWhat.svelte';
+  import MediaPlayer from './MediaPlayer.svelte';
+  import PhotoView from './PhotoView.svelte';
+  import { noteTitle } from '../lib/voice-files';
+  import type { PhotoSubject, VoiceSubject } from '../lib/property-defs';
   import { showPanel } from '../lib/workspace.svelte';
   import { isStampKind } from '../lib/symbols';
   import { isFillKind } from '../lib/fills';
@@ -46,6 +50,14 @@
     void cave.version;
     return mode !== '' ? loadSubjects({ stations: stationIds, shots: shotIds, drawn: ids, scans: scanIds, photos: photoIds, voiceNotes: voiceIds, measures: measureIds }) : [];
   });
+  /** The picked photos, clips and voice notes: one gets its player (a clip with its picture) or View; several get a row each. */
+  const mediaSubs = $derived(subjects.filter((s): s is PhotoSubject | VoiceSubject => s.type === 'photo' || s.type === 'voice'));
+  const isClipS = (s: PhotoSubject | VoiceSubject): boolean => s.type === 'photo' && s.data.seconds !== null;
+  const mediaName = (s: PhotoSubject | VoiceSubject): string => (s.type === 'voice' ? noteTitle(s.data) : `${s.data.seconds !== null ? 'Clip' : 'Photo'} at ${s.data.station_label || 'no station yet'}`);
+  /** The full viewer opened from the strip (View, or a clip's play button when several are picked). */
+  let viewer = $state<{ ids: string[]; start: string } | null>(null);
+  /** The picked photos and clips, in pick order: the viewer swipes between them. */
+  const viewIds = (): string[] => mediaSubs.filter((m) => m.type === 'photo').map((m) => m.id);
   const count = (n: number, one: string, many: string) => (n ? [`${n} ${n === 1 ? one : many}`] : []);
   const multiTitle = $derived([...count(stationIds.length, 'station', 'stations'), ...count(shotIds.length, 'leg or splay', 'legs and splays'), ...count(infos.length, 'drawn object', 'drawn objects'), ...count(scanIds.length, 'scan', 'scans'), ...count(photoIds.length, 'photo', 'photos'), ...count(voiceIds.length, 'voice note', 'voice notes'), ...count(measureIds.length, 'measurement', 'measurements')].join(', '));
   const alike = $derived(infos.every((i) => i.kind === infos[0]?.kind));
@@ -153,6 +165,23 @@
       </span>
     </header>
     <div class="body" class:pick={mode === 'pick'}>
+      {#if (registryPick || mode === 'multi') && mediaSubs.length === 1}
+        {@const m = mediaSubs[0]}
+        <section class="media">
+          {#if m.type === 'voice' || isClipS(m)}<MediaPlayer subject={m} picture={m.type === 'photo'} />{/if}
+          {#if m.type === 'photo'}<button class="tool" onclick={() => (viewer = { ids: [m.id], start: m.id })}>View</button>{/if}
+        </section>
+      {:else if (registryPick || mode === 'multi') && mediaSubs.length > 1}
+        <section class="media">
+          {#each mediaSubs as m (m.id)}
+            <div class="mrow">
+              {#if m.type === 'voice'}<MediaPlayer subject={m} mini />
+              {:else}<button class="tool one" aria-label={`Play ${mediaName(m)}`} onclick={() => (viewer = { ids: viewIds(), start: m.id })}><Play size={16} /></button>{/if}
+              <span class="mname">{mediaName(m)}</span>
+            </div>
+          {/each}
+        </section>
+      {/if}
       {#if mode === 'selection'}
         <section><CommonProps subjects={subjects} onwrite={(s) => (saved = s)} /></section>
         {#if mapLines}
@@ -189,6 +218,11 @@
     {#each saved as u (u.scope)}<span class="u"><PanelUndo scope={u.scope} label={u.label} /></span>{/each}
     <button class="x" aria-label="Dismiss" onclick={() => (saved = [])}>×</button>
   </div>
+{/if}
+
+{#if viewer}
+  <!-- above the strip (z-index 31): the viewer is opened from it -->
+  <div class="viewer"><PhotoView ids={viewer.ids} start={viewer.start} onclose={() => (viewer = null)} /></div>
 {/if}
 
 <style>
@@ -252,5 +286,12 @@
   .swap { display: flex; align-items: center; gap: 8px; }
   .swap .tool { display: inline-flex; align-items: center; }
   .swap .tool:disabled { opacity: 0.45; }
+  .media { display: flex; flex-direction: column; gap: 6px; }
+  .media :global(.mp) { height: auto; }
+  .media :global(.track) { flex: 1; width: auto; }
+  .mrow { display: flex; align-items: center; gap: var(--p-gap); min-height: var(--p-row); }
+  .mrow .one { min-width: var(--p-hit); }
+  .mname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .viewer { position: relative; z-index: 41; }
   h4 { margin: 0 0 2px; font-size: var(--p-font-small); font-weight: 600; color: var(--muted); }
 </style>

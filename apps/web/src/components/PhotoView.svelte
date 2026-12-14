@@ -8,6 +8,7 @@
   import PhotoSheet from './PhotoSheet.svelte';
   import ClipOverlay from './ClipOverlay.svelte';
   import ClipDepth from './ClipDepth.svelte';
+  import MediaPlayer from './MediaPlayer.svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
   import { photos } from '../lib/photos.svelte';
@@ -59,7 +60,7 @@
   }
   function mount(box: HTMLDivElement, id: string, url: string) {
     const v = (takeWarm(url) as HTMLVideoElement | null) ?? document.createElement('video');
-    v.controls = true;
+    v.controls = false; // the bar under the picture is the scrubber (and the trim track after Trim)
     v.playsInline = true;
     v.muted = false;
     v.preload = 'auto';
@@ -83,6 +84,12 @@
   let editing = $state(false);
   let moving = $state(false);
   let message = $state('');
+  /** The trim handles are shown (Trim pressed) until Done, so a scrub never moves them by accident. */
+  let trimming = $state(false);
+  $effect(() => {
+    void p?.id;
+    trimming = false;
+  });
   let downX: number | null = null;
   const go = (step: number) => (at = Math.min(list.length - 1, Math.max(0, at + step)));
   const said = (r: string) => (message = r === 'ok' ? '' : r.replace(/^error: /, ''));
@@ -207,6 +214,12 @@
         <div class="miss">{pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id])}</div>
       {/if}
     </div>
+    {#if shownClip}
+      <div class="clipbar">
+        <MediaPlayer subject={{ type: 'photo', id: p.id, data: p }} handles={trimming} />
+        {#if trimming}<button class="trimdone" onclick={() => (trimming = false)}>Done</button>{/if}
+      </div>
+    {/if}
     <div class="text">
       {#if p.caption}<b>{p.caption}</b><br />{/if}
       {p.station_label || 'No station'} · {facingShort(p.shown_heading, p.shown_tilt)}<br />
@@ -233,6 +246,7 @@
       <button onclick={() => (editing = true)}>Edit</button>
       <button onclick={() => (moving = !moving)}>Move to station</button>
       {#if clipNow}<button onclick={askShare}>Share</button>{/if}
+      {#if shownClip && !trimming}<button onclick={() => (trimming = true)}>Trim</button>{/if}
       <button class="rm" onclick={remove}>Remove</button>
     </footer>
   </div>
@@ -261,4 +275,9 @@
   .ask button { min-height: 40px; padding: 0 12px; }
   footer { display: flex; justify-content: space-around; padding: 10px 0 calc(18px + env(safe-area-inset-bottom)); font-size: 13px; }
   footer .rm { color: #ff6b5a; }
+  .clipbar { display: flex; align-items: center; gap: 10px; padding: 8px 12px 0; }
+  .clipbar :global(.track) { flex: 1; width: auto; }
+  .clipbar :global(.mp) { flex: 1; }
+  .clipbar :global(.time) { color: #aaa; }
+  .trimdone { min-height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: #f5c542; color: #111; font: inherit; font-weight: 600; }
 </style>
