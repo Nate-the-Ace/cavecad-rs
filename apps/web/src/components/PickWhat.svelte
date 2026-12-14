@@ -12,6 +12,7 @@
   import type { TripData, MemberData } from '../lib/trip-props';
   import { scanWhat, viewWords, type ScanPageData } from '../lib/scan-props';
   import type { ScanSubject } from '../lib/property-defs';
+  import type { HaloData } from '../lib/halo-props';
 
   let { subjects, kindName }: { subjects: AnySubject[]; kindName: (kind: string) => string; part?: string } = $props();
 
@@ -68,6 +69,10 @@
     <div class="row muted">{d.at ? `${viewWords(d.at.ref.view)} · ${d.at.matches} matches` : 'Not placed'}</div>
   {:else if one?.type === 'scan'}
     <div class="row"><strong class="label">{scanWhat((one.data as ScanSubject['data']).ref)}</strong></div>
+  {:else if one?.type === 'halo'}
+    {@const h = one.data as HaloData}
+    <div class="row"><strong class="label">Rock halo</strong><span class="muted">{h.show ? 'shown' : 'off'}</span></div>
+    <div class="row muted">Kept in the cave: the same on every device</div>
   {:else}
     <div class="row">{what}</div>
     <div class="row muted">{own ? 'Shift-click adds · Esc clears' : 'Click adds · Shift-click removes · Esc clears'}</div>

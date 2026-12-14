@@ -32,7 +32,7 @@
   import { snap, clearPick, cycle, escapePick, pickBuiltUp, toggleSnap } from '../lib/snap.svelte';
   import SnapButton from './SnapButton.svelte';
   import type { PickKind } from '../lib/cave.svelte';
-  import { gatherSelected, cave, changed, filter, haloFade, haloReach, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, addPick, dropPick, setShowSections, setShown, wireFilter, toolStyle } from '../lib/cave.svelte';
+  import { gatherSelected, cave, changed, filter, haloFade, haloOn, haloReach, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, addPick, dropPick, setShowSections, setShown, wireFilter, toolStyle } from '../lib/cave.svelte';
   import { tolerancePx } from '../lib/commands';
   import { CUBE_SIZES, ViewCube, cubePx } from '../lib/viewport/view-cube';
   import { onTheme } from '../lib/theme';
@@ -189,7 +189,7 @@
     void cleaned.ready;
     void themeTick;
     const pickedScans = new Set(cave.picks.filter((p) => p.kind === 'scan').map((p) => p.id));
-    const halo = option('halo', true);
+    const halo = haloOn();
     const ink = option('handInk', false); // Ink style: the lines are redrawn
     const shade = option('depthShade', false);
     const haloM = haloReach();

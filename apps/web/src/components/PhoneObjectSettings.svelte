@@ -55,7 +55,7 @@
   /** Everything in a mixed selection, as the property registry reads it (lib/property-defs.ts). */
   const subjects = $derived.by(() => {
     void cave.version;
-    return mode !== '' ? loadSubjects({ stations: stationIds, shots: shotIds, drawn: kinds.length ? [] : ids, scans: scanIds, photos: photoIds, voiceNotes: voiceIds, measures: measureIds, trips: picks.filter((p) => p.kind === 'trip').map((p) => p.id), members: picks.filter((p) => p.kind === 'member').map((p) => p.id), scanPages: picks.filter((p) => p.kind === 'scanpage').map((p) => p.id) }) : [];
+    return mode !== '' ? loadSubjects({ stations: stationIds, shots: shotIds, drawn: kinds.length ? [] : ids, scans: scanIds, photos: photoIds, voiceNotes: voiceIds, measures: measureIds, trips: picks.filter((p) => p.kind === 'trip').map((p) => p.id), members: picks.filter((p) => p.kind === 'member').map((p) => p.id), scanPages: picks.filter((p) => p.kind === 'scanpage').map((p) => p.id), halo: picks.some((p) => p.kind === 'halo') }) : [];
   });
   /** The picked photos, clips and voice notes: one gets its player (a clip with its picture) or View; several get a row each. */
   const mediaSubs = $derived(subjects.filter((s): s is PhotoSubject | VoiceSubject => s.type === 'photo' || s.type === 'voice'));
@@ -87,7 +87,7 @@
   // several things selected: "Multiple", and below it only what they can all be changed together by
   // a picked station, leg or splay is drawn from the property registry (CommonProps), as on the desktop ribbon;
   // other picked things (a scan, photo, voice note, halo ...) keep a tab of their own (lib/inspectors.ts)
-  const REGISTRY_NAMES: Record<string, string> = { station: 'Station', leg: 'Survey leg', splay: 'Splay', photo: 'Photo', voice: 'Voice note', trip: 'Trip', member: 'Team member', scanpage: 'Scan page', scan: 'Scan' };
+  const REGISTRY_NAMES: Record<string, string> = { station: 'Station', leg: 'Survey leg', splay: 'Splay', photo: 'Photo', voice: 'Voice note', trip: 'Trip', member: 'Team member', scanpage: 'Scan page', scan: 'Scan', halo: 'Rock halo' };
   const registryPick = $derived(mode === 'pick' && pickKind in REGISTRY_NAMES);
   const title = $derived(
     mode === 'pick' && pickKind ? (REGISTRY_NAMES[pickKind] ?? inspectorFor(pickKind)?.title ?? '') : mode === 'multi' || infos.length > 1 ? 'Multiple' : category(kind),

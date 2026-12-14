@@ -1,7 +1,9 @@
 // State every panel shares about the open cave. The cave itself lives in the Rust engine; this
 // only says "it changed, look again" so panels refresh together.
 
+import { untrack } from 'svelte';
 import { installHandInk } from './hand-ink-option';
+import { HALO_DEFAULT, deviceHalo, type HaloData } from './halo-props';
 import type { Units } from './units';
 import { engine } from './engine';
 import { setHiddenTest } from './section-glyph';
@@ -229,9 +231,49 @@ export function option<T extends number | boolean | string>(id: string, fallback
   return (typeof v === typeof fallback ? v : fallback) as T;
 }
 
-/** The rock halo's settings, shared by every view: how far it reaches (metres) and how it fades. */
-export const haloReach = () => option('haloReach', 6);
-export const haloFade = () => option('haloFade', 0.5);
+/** The rock halo, kept in the cave (spec 2026-12-14-sheets-frames-registry decision 25): the same on every device.
+ * Reactive: read again whenever the cave changes. */
+export function haloNow(): HaloData {
+  void cave.version;
+  try {
+    return engine.halo();
+  } catch {
+    return HALO_DEFAULT; // the engine is not loaded yet
+  }
+}
+/** Whether the halo is drawn, how far it reaches (metres) and how it fades. */
+export const haloOn = () => haloNow().show;
+export const haloReach = () => haloNow().reach;
+export const haloFade = () => haloNow().fade;
+
+// Once per cave opened (decision 26): a cave with none of the halo's settings takes this device's old halo, when it
+// differs from the defaults and the cave can be edited. It goes on no undo history; the device's own keys stay (other
+// caves may still need them). A refused copy (a read-only cave) is tried again after the next change.
+let haloCopiedFor = -1;
+function copyDeviceHalo() {
+  let serial: number;
+  try {
+    serial = engine.docSerial();
+  } catch {
+    return; // no engine yet
+  }
+  if (serial === haloCopiedFor) return;
+  const mine = deviceHalo(cave.options);
+  if (!mine) {
+    haloCopiedFor = serial;
+    return;
+  }
+  const r = engine.haloAdopt(mine);
+  if (r.startsWith('error')) return;
+  haloCopiedFor = serial;
+  changed();
+}
+$effect.root(() => {
+  $effect(() => {
+    void cave.version;
+    untrack(copyDeviceHalo);
+  });
+});
 
 /** Picks a drawing tool; picking the one already active puts it down. */
 /** The style a new stroke of the armed tool starts with: `pat:Name` for a fill of the caver's own, else none. */

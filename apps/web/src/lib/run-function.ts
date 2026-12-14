@@ -1,7 +1,7 @@
 // Runs one of the catalogue's functions (lib/function-catalog.ts) the way its ribbon button would, with the options a
 // shortcut presets set first. This is what a typed alias or a key combination ends in. Each function answers '' when
 // it ran, else why it could not, in words (shown beside the cursor).
-import { armTool, cave, changed, clearPick, option, selectIds, selectedIds, setOption, setUnits } from './cave.svelte';
+import { armTool, cave, changed, clearPick, haloOn, option, selectIds, selectedIds, setOption, setUnits } from './cave.svelte';
 import { aliases } from './aliases.svelte';
 import type { OptionValue, Shortcut } from './aliases.ts';
 import { engine, type Scope } from './engine';
@@ -110,7 +110,12 @@ const RUN: Record<string, (o: Options) => string | void> = {
   },
   'view.ink': (o) => setOption('handInk', flip(option('handInk', false), o)),
   'view.depth-shade': (o) => setOption('depthShade', flip(option('depthShade', false), o)),
-  'view.halo': (o) => setOption('halo', flip(option('halo', true), o)),
+  'view.halo': (o) => {
+    // the halo is kept in the cave (spec 2026-12-14-sheets-frames-registry decision 25): one undo step in Settings
+    const r = engine.setHalo('show', flip(haloOn(), o) ? 1 : 0);
+    changed();
+    return r === 'ok' ? undefined : r;
+  },
   'view.lock': (o) => setOption('mapLock', flip(option('mapLock', false), o)),
   'view.thaw-all': () => thawAll(),
   'view.reset-layout': () => resetLayout(),

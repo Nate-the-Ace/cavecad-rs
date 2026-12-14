@@ -36,7 +36,7 @@
   import { folder } from '../lib/cavefolder.svelte';
   import ProjectFiles from './ProjectFiles.svelte';
   import { shelf } from '../lib/shelf.svelte';
-  import { cave, clearPick, selectedIds, selectIds, setPick, setUnits, option, setOption, setTool } from '../lib/cave.svelte';
+  import { cave, changed, clearPick, haloOn, selectedIds, selectIds, setPick, setUnits, option, setOption, setTool } from '../lib/cave.svelte';
   import DrawTools from './DrawTools.svelte';
   import ContextOptions from './ContextOptions.svelte';
   import CopyIcon from './CopyIcon.svelte';
@@ -150,7 +150,7 @@
       { name: 'Units', items: [{ label: 'Metric', icon: Ruler, run: () => setUnits('metric'), pressed: () => cave.units === 'metric' }, { label: 'Imperial', icon: Footprints, run: () => setUnits('imperial'), pressed: () => cave.units === 'imperial' }] },
       { name: 'Drawing scale', items: [], custom: DrawingScale },
       { name: 'Map style', items: [{ label: 'Ink style', icon: PenTool, title: 'Ink style: every line drawn as if inked by hand (wobble, thick and thin, tapered ends). Changes only the picture, on screen and on printed sheets', run: () => setOption('handInk', !option('handInk', false)), pressed: () => option('handInk', false) }, { label: 'Depth shading', icon: Layers, title: 'Depth shading: the passage floor is washed darker the deeper it lies, from the survey itself, with a key in the corner. Seen on the Map from the top', run: () => setOption('depthShade', !option('depthShade', false)), pressed: () => option('depthShade', false) }] },
-      { name: 'Rock halo', items: [{ label: 'Rock halo', icon: Mountain, run: () => setOption('halo', !option('halo', true)), pressed: () => option('halo', true) }, { label: 'Settings', icon: SlidersHorizontal, run: () => setPick('halo', 'halo'), pressed: () => cave.pick.kind === 'halo' }] },
+      { name: 'Rock halo', items: [{ label: 'Rock halo', icon: Mountain, title: 'Rock halo: kept in the cave, so everyone sees the same (one undo step in Settings)', run: () => (engine.setHalo('show', haloOn() ? 0 : 1), changed()), pressed: () => haloOn() }, { label: 'Settings', icon: SlidersHorizontal, run: () => setPick('halo', 'halo'), pressed: () => cave.pick.kind === 'halo' }] },
       { name: 'Frozen', items: [{ label: 'Thaw all', icon: Eye, title: 'Thaw all: show every type that Freeze (or the Map menu) has hidden', run: thawAll, disabled: () => !anyFrozen() }] },
       { name: 'Map view', items: [{ label: 'Lock view', icon: Lock, run: () => setOption('mapLock', !option('mapLock', false)), pressed: () => option('mapLock', false) }] },
       { name: 'Layout', items: [{ label: 'Reset', icon: LayoutDashboard, run: resetLayout }, ...(showInstruments ? [{ label: 'In-Cave Survey', icon: Tent, run: surveyLayout }] : []), { label: 'Scans', icon: ScanLine, run: workLayout }] },
@@ -189,18 +189,19 @@
   // Picked things (stations, legs, splays, drawn lines, photos, clips and voice notes, in any mix) share one tab drawn
   // from the property registry: What, a voice note's Playback, one group per registry group they share (a clip's Clip
   // group holds its player), Actions, and Command when lines are among them (specs 2026-12-13-ribbon-registry and
-  // 2026-12-14-media-registry). One measurement, halo, viewframe or section grid keeps its own tab;
+  // 2026-12-14-media-registry). One measurement, viewframe or section grid keeps its own tab;
+  // the rock halo (spec 2026-12-14-sheets-frames-registry),
   // trips, members, scan pages and placed scans come from the registry (spec 2026-12-14-trips-scans-registry).
   const lineIds = $derived(cave.selected && !cave.tool ? selectedIds() : []);
   const pickCount = $derived(cave.picks.length + lineIds.length);
-  const BY_REGISTRY = new Set(['station', 'leg', 'splay', 'photo', 'voice', 'trip', 'member', 'scanpage', 'scan']);
+  const BY_REGISTRY = new Set(['station', 'leg', 'splay', 'photo', 'voice', 'trip', 'member', 'scanpage', 'scan', 'halo']);
   const ownInspector = $derived(!lineIds.length && cave.picks.length === 1 && !BY_REGISTRY.has(cave.picks[0].kind));
   const bySubjects = $derived(!cave.tool && pickCount > 0 && !ownInspector);
   const pickSubjects = $derived.by(() => {
     void cave.version; // read again after a change
     if (!bySubjects) return [];
     const of = (...k: string[]) => cave.picks.filter((p) => k.includes(p.kind)).map((p) => p.id);
-    return loadSubjects({ stations: of('station'), shots: of('leg', 'splay'), drawn: lineIds, scans: of('scan'), photos: of('photo'), voiceNotes: of('voice'), measures: of('measure'), trips: of('trip'), members: of('member'), scanPages: of('scanpage') });
+    return loadSubjects({ stations: of('station'), shots: of('leg', 'splay'), drawn: lineIds, scans: of('scan'), photos: of('photo'), voiceNotes: of('voice'), measures: of('measure'), trips: of('trip'), members: of('member'), scanPages: of('scanpage'), halo: cave.picks.some((p) => p.kind === 'halo') });
   });
   const kindName = (k: string): string => toolLabels[k] ?? symbolDef(k)?.name ?? fillLabel(k) ?? k;
   const facts = $derived(factsOf(pickSubjects, kindName));

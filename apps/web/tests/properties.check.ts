@@ -398,5 +398,24 @@ ok(scaleKey(20) === '20' && scaleKey(20.0000000001) === '20' && ratioText(20) ==
 ok(gridName('sections-3') === 'Section grid 3' && gridName('odd') === 'Section grid odd', 'a grid is named by its number');
 ok(splitFrame('sheet-1|frame-2|x').join() === 'sheet-1,frame-2|x', 'a frame pick id is its sheet, then the frame');
 
+// The rock halo kept in the cave (lib/halo-props.ts)
+import { HALO_DEFAULT, deviceHalo, fadeWords, haloProps } from '../src/lib/halo-props.ts';
+const hCalls: string[] = [];
+const hio = { setHalo: (f: 'show' | 'reach' | 'fade', v: number) => (hCalls.push(`${f}=${v}`), 'ok') };
+const [hShow, hReach, hFade] = haloProps<Subject>(hio, (m) => `${Math.round(m / 0.3048)} ft`);
+const [, hReachM] = haloProps<Subject>(hio, (m) => `${m} m`);
+const haloS = (o: Partial<typeof HALO_DEFAULT> = {}): Subject => ({ type: 'halo', id: 'halo', data: { ...HALO_DEFAULT, ...o } });
+ok(commonProps([haloS()], [hShow, hReach, hFade]).length === 3 && !hShow.applies({ type: 'station', id: 'a', data: {} }), 'the halo has Show, Distance and Fade; nothing else does');
+ok(hReach.format!(6) === '20 ft' && hReachM.format!(6) === '6 m', 'Distance reads in the View tab unit, feet or metres');
+ok(fadeWords(0.2) === 'holds, then drops' && fadeWords(0.5) === 'even' && fadeWords(0.9) === 'quick, long tail' && hFade.format === fadeWords, 'Fade reads in words');
+ok(disabledWhy([haloS({ show: false })], hReach) !== null && disabledWhy([haloS()], hReach) === null, 'Distance and Fade are greyed while the halo is off');
+hCalls.length = 0;
+writeAll([haloS()], hReach, 12);
+writeAll([haloS()], hShow, false);
+ok(hCalls.join() === 'reach=12,show=0', `each setting is one write (got ${hCalls.join()})`);
+ok(deviceHalo({}) === null && deviceHalo({ halo: true, haloReach: 6, haloFade: 0.5 }) === null, 'a device on the defaults has nothing to copy in');
+ok(JSON.stringify(deviceHalo({ haloReach: 15 })) === JSON.stringify({ show: true, reach: 15, fade: 0.5 }), 'a changed distance is copied in with the rest');
+ok(JSON.stringify(deviceHalo({ halo: false, haloFade: 'x' })) === JSON.stringify({ show: false, reach: 6, fade: 0.5 }), 'an unreadable value reads as the default');
+
 if (bad) process.exit(1);
 console.log('properties ok');

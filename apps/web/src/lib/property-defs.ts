@@ -25,6 +25,7 @@ import { memberProps, parseMemberId, tripProps, type MemberData, type TripData, 
 import { placementFor, scanFitProp, scanLookProps, scanPageProps, type Placement, type ScanIO, type ScanPageData } from './scan-props';
 import { align, isHidden, setHidden } from './scans.svelte';
 import type { FrameData, GridData, SheetData } from './sheet-props';
+import { haloProps, type HaloData } from './halo-props';
 import { syncToTrip } from './survey.svelte';
 import type { TripDetail } from './notebook';
 import { ALIGN_LABELS, ARROW_LABELS, FONT_LABELS, FRAME_LABELS, LINETYPE_LABELS, PATTERN_PREFIX, SHAPE_LABELS, parseStyle, styleText, withFlag, type LineStyle } from './line-style-text';
@@ -58,7 +59,9 @@ export type FrameSubject = Subject<FrameData> & { type: 'viewframe' };
 export type GridSubject = Subject<GridData> & { type: 'sectiongrid' };
 /** A stored sheet of your own (id: the sheet's). */
 export type SheetSubject = Subject<SheetData> & { type: 'sheet' };
-export type AnySubject = StationSubject | ShotSubject | DrawnSubject | ScanSubject | PhotoSubject | VoiceSubject | MeasureSubject | CaverSubject | TripSubject | MemberSubject | ScanPageSubject | FrameSubject | GridSubject | SheetSubject;
+/** The cave's rock halo (id `halo`; spec 2026-12-14-sheets-frames-registry decision 25). */
+export type HaloSubject = Subject<HaloData> & { type: 'halo' };
+export type AnySubject = StationSubject | ShotSubject | DrawnSubject | ScanSubject | PhotoSubject | VoiceSubject | MeasureSubject | CaverSubject | TripSubject | MemberSubject | ScanPageSubject | FrameSubject | GridSubject | SheetSubject | HaloSubject;
 
 const station = (s: Subject): StationDetail => s.data as StationDetail;
 const shot = (s: Subject): ShotDetail => s.data as ShotDetail;
@@ -428,6 +431,7 @@ export const PROPERTIES: Prop[] = [
   ...scanPageProps(scanIO, pageOf, tripChoices, (m) => formatLength(m, cave.units, 2)),
   ...tripProps(tripIO, tripOfSubject, (m) => formatLength(m, cave.units, 1), stationChoices),
   ...memberProps(tripIO, memberOf),
+  ...haloProps(engine, (m) => formatLength(m, cave.units)),
   ...clipProps(engine, mediaOf),
   photoStationProp(engine, (s) => ({ station: photoOf(s).station }), stationChoices),
   photoHeadingProp(engine, mediaOf, trackOf),
@@ -446,7 +450,7 @@ export const PROPERTIES: Prop[] = [
     () => voice.speech,
     () => languageChoices(typeof navigator === 'undefined' ? 'en' : navigator.language, voice.languages, voice.list.map((n) => n.language)),
   ),
-  // Note: every kind of object but a trip and a member has one (see note-prop.ts)
+  // Note: every kind of object but a trip, a member, a viewframe, a section grid, a sheet and the halo has one (see note-prop.ts)
   noteProp(
     // drawn words go through setText, so a symbol whose label is cleared drops its label point (one undo step)
     new Proxy(engine, { get: (t, k, r) => (k === 'setLineText' ? setText : Reflect.get(t, k, r)) }),
@@ -499,7 +503,7 @@ export const PROPERTIES: Prop[] = [
 
 /** What a selection is made of: survey things picked (`stations`, `shots`: ids), drawn objects selected (ids), placed
  * scans (scan pick ids), photos, voice notes, measurements, cavers, trips, members (`<trip>\t<caver>`) and scan pages (paths). */
-export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn?: string[]; scans?: string[]; photos?: string[]; voiceNotes?: string[]; measures?: string[]; cavers?: string[]; trips?: string[]; members?: string[]; scanPages?: string[] }): AnySubject[] {
+export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn?: string[]; scans?: string[]; photos?: string[]; voiceNotes?: string[]; measures?: string[]; cavers?: string[]; trips?: string[]; members?: string[]; scanPages?: string[]; halo?: boolean }): AnySubject[] {
   const out: AnySubject[] = [];
   for (const id of sel.stations ?? []) {
     const data = engine.stationDetail(id, cave.adjusted);
@@ -584,6 +588,7 @@ export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn
       });
     }
   }
+  if (sel.halo) out.push({ type: 'halo', id: 'halo', data: engine.halo() });
   return out;
 }
 

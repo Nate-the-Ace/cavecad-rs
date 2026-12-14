@@ -38,7 +38,7 @@ export function factsOf(subjects: AnySubject[], kindName: (kind: string) => stri
       else f.frames += 1;
     } else if (s.type === 'sectiongrid') f.grids += 1;
     else if (s.type === 'sheet') f.sheets += 1;
-    else if ((s.type as string) === 'halo') f.halo += 1;
+    else if (s.type === 'halo') f.halo += 1;
     else f.others += 1;
   }
   return f;
