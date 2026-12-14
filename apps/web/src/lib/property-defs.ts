@@ -11,7 +11,7 @@ import { cave } from './cave.svelte';
 import { isStampKind } from './symbols';
 import { noteProp, type NoteData } from './note-prop';
 import { commonProps, type Prop, type Subject, type Value } from './properties';
-import { ALIGN_LABELS, ARROW_LABELS, FONT_LABELS, FRAME_LABELS, LINETYPE_LABELS, SHAPE_LABELS, parseStyle, styleText, withFlag, type LineStyle } from './line-style-text';
+import { ALIGN_LABELS, ARROW_LABELS, FONT_LABELS, FRAME_LABELS, LINETYPE_LABELS, PATTERN_PREFIX, SHAPE_LABELS, parseStyle, styleText, withFlag, type LineStyle } from './line-style-text';
 import { placedPoints, setShape, shapeOf } from './symbol-shape';
 import { isFillKind } from './fills';
 import { isShapedKind } from './shaped';
@@ -161,6 +161,8 @@ const styleRange = (id: string, label: string, group: Prop['group'], field: 'sca
   applies,
   read: (s) => styleOf(s)[field],
   write: (s, v) => setStyle(s, { [field]: Number(v) }),
+  // the views draw the line with this while the slider is dragged (lib/line-style.svelte.ts `setLive`)
+  preview: (s, v) => styleText({ ...styleOf(s), [field]: Number(v) }),
 });
 const styleFlag = (id: string, label: string, group: Prop['group'], letter: string, applies: (s: Subject) => boolean, inverted = false): Prop => ({
   id,
@@ -173,6 +175,17 @@ const styleFlag = (id: string, label: string, group: Prop['group'], letter: stri
 });
 
 const shapeOfSubject = (s: Subject) => shapeOf(placedPoints(s.id, drawn(s).view) ?? []);
+
+/** Any area, including one filled with the caver's own fill. */
+const isAnyArea = (s: Subject): boolean => isDrawn(s) && isFillKind(kindOf(s));
+/** The caver's saved patterns (line patterns or fills) as choices, after the built-in ones. */
+const patternChoices = (kind: 'lines' | 'fills'): [string, string][] => {
+  try {
+    return engine.patternLibrary()[kind].map((p) => [PATTERN_PREFIX + p.name, p.name] as [string, string]);
+  } catch {
+    return [];
+  }
+};
 
 export const DRAWN_PROPERTIES: Prop[] = [
   // what a symbol is like
@@ -214,15 +227,25 @@ export const DRAWN_PROPERTIES: Prop[] = [
     label: 'Area',
     group: 'Line',
     control: 'select',
-    options: typeOptions(true),
-    applies: isArea,
+    options: () => [...typeOptions(true)(), ['fill-custom', 'My fill']],
+    applies: isAnyArea,
     read: (s) => kindOf(s),
     write: (s, v) => engine.setLineKind(s.id, String(v)),
   },
-  styleSelect('draw.linetype', 'Linetype', 'Line', 'lt', LINETYPE_LABELS, hasPattern),
+  { ...styleSelect('draw.linetype', 'Linetype', 'Line', 'lt', LINETYPE_LABELS, hasPattern), options: () => [...LINETYPE_LABELS, ...patternChoices('lines')] },
+  {
+    id: 'draw.fill',
+    label: 'Fill',
+    group: 'Line',
+    control: 'select',
+    options: () => patternChoices('fills'),
+    applies: (s) => isDrawn(s) && kindOf(s) === 'fill-custom',
+    read: (s) => styleOf(s).lt,
+    write: (s, v) => setStyle(s, { lt: String(v ?? '') }),
+  },
   styleRange('draw.scale', 'Linetype scale', 'Line', 'scale', 0.25, 4, 0.05, hasPattern),
-  styleRange('draw.density', 'Hatch density', 'Line', 'density', 0.25, 4, 0.05, isArea),
-  styleRange('draw.angle', 'Pattern angle', 'Line', 'angle', -90, 90, 1, isArea, (v) => `${v.toFixed(0)}°`),
+  styleRange('draw.density', 'Hatch density', 'Line', 'density', 0.25, 4, 0.05, isAnyArea),
+  styleRange('draw.angle', 'Pattern angle', 'Line', 'angle', -90, 90, 1, isAnyArea, (v) => `${v.toFixed(0)}°`),
   {
     id: 'draw.closed',
     label: 'Closed curve',
@@ -236,6 +259,7 @@ export const DRAWN_PROPERTIES: Prop[] = [
     id: 'draw.flip',
     label: 'Flip side',
     group: 'Line',
+    face: 'flip',
     control: 'press', // a button, as on the desktop ribbon: each press puts the marks on the other side (a flowline's arrows the other way)
     applies: (s) => isDrawn(s) && isShapedKind(kindOf(s)),
     read: (s) => drawn(s).flip,
@@ -244,10 +268,10 @@ export const DRAWN_PROPERTIES: Prop[] = [
   // the words of a note, a text or a label
   styleSelect('text.font', 'Type face', 'Text format', 'font', FONT_LABELS, hasWords),
   styleRange('text.size', 'Size', 'Text format', 'size', 0.4, 4, 0.05, hasWords),
-  styleFlag('text.bold', 'Bold', 'Text format', 'b', hasWords),
-  styleFlag('text.italic', 'Italic', 'Text format', 'i', hasWords),
-  styleFlag('text.underline', 'Underline', 'Text format', 'u', hasWords),
-  styleSelect('text.align', 'Align', 'Text format', 'align', ALIGN_LABELS, hasWords),
+  { ...styleFlag('text.bold', 'Bold', 'Text format', 'b', hasWords), look: 'button', face: 'B' },
+  { ...styleFlag('text.italic', 'Italic', 'Text format', 'i', hasWords), look: 'button', face: 'I' },
+  { ...styleFlag('text.underline', 'Underline', 'Text format', 'u', hasWords), look: 'button', face: 'U' },
+  { ...styleSelect('text.align', 'Align', 'Text format', 'align', ALIGN_LABELS, hasWords), look: 'segmented' },
   {
     id: 'text.color',
     label: 'Colour',
@@ -335,6 +359,8 @@ export const PROPERTIES: Prop[] = [
     label: 'Benchmark',
     group: 'Mark',
     control: 'toggle',
+    look: 'button',
+    face: 'landmark',
     applies: (s) => s.type === 'station',
     read: (s) => station(s).benchmark,
     write: (s, v) => engine.setStationBenchmark(s.id, !!v),
