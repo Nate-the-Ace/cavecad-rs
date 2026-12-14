@@ -9,8 +9,9 @@
 export type SubjectType = 'station' | 'shot' | 'drawn' | 'scan' | 'photo' | 'voice' | 'measure' | 'caver';
 /** A setting's value: a number (a length in metres, an angle in degrees), a switch, words, or nothing set. */
 export type Value = number | boolean | string | null;
-/** How a property is edited. `press` is a switch shown as a button that changes it each press (Flip side). */
-export type Control = 'length' | 'angle' | 'toggle' | 'press' | 'text' | 'note' | 'select' | 'range' | 'color';
+/** How a property is edited. `press` is a switch shown as a button that changes it each press (Flip side). `info` is
+ * read-only words; `datetime` a date and time typed in the item's own zone; `cliptime` a time in a clip (`m:ss.s`). */
+export type Control = 'length' | 'angle' | 'toggle' | 'press' | 'text' | 'note' | 'select' | 'range' | 'color' | 'info' | 'datetime' | 'cliptime';
 
 /** One object in a selection, with what the engine says about it (read once, when the selection changes). */
 export interface Subject<D = unknown> {
@@ -20,7 +21,7 @@ export interface Subject<D = unknown> {
 }
 
 /** The groups settings are listed under, in order. */
-export const GROUPS = ['Note', 'Symbol', 'Line', 'Text format', 'Leader', 'Dimensions', 'Measured', 'Flags', 'Mark', 'Scan', 'Photo', 'Voice note', 'Caver'] as const;
+export const GROUPS = ['Clip', 'Note', 'Symbol', 'Line', 'Text format', 'Leader', 'Dimensions', 'Measured', 'Flags', 'Mark', 'Scan', 'Photo', 'Voice note', 'Aim', 'Trip', 'By', 'Info', 'Caver'] as const;
 export type Group = (typeof GROUPS)[number];
 
 /** One setting. */
@@ -45,6 +46,16 @@ export interface Prop<S extends Subject = Subject> {
   face?: string;
   /** While a slider is dragged, the drawn line's style text with `v` applied (the views redraw it at once), or null. */
   preview?(s: S, v: Value): string | null;
+  /** Several picked: change each by an amount instead of setting one value on all (times move by minutes, headings turn
+   * by degrees), so their differences are kept. Gives `ok` or `error: ...`. */
+  shift?(s: S, delta: number): string;
+  /** The words for that change (`Shift all by`, `Turn all by`). */
+  several?: string;
+  /** A value a person must ask for before it can be typed (a photo with no bearing): the words shown, the button that
+   * opens the field, and which objects it holds for. */
+  gate?: { text: string; press: string; when(s: S): boolean };
+  /** A note under the setting about the picked things as they are now (a time off its trip's date), with a fix to offer. */
+  hint?(subjects: S[]): { text: string; fix?: { label: string; run(): string } } | null;
   /** Whether this setting exists for that object. */
   applies(s: S): boolean;
   /** The value now, or null when it is not set. */
@@ -86,4 +97,18 @@ export function byGroup<S extends Subject>(props: Prop<S>[]): { group: Group; pr
 /** How a switch drawn as a button shows: pressed, not pressed, or half-pressed when the picked things differ. */
 export function pressState(sv: { value: Value; various: boolean }): 'on' | 'off' | 'mixed' {
   return sv.various ? 'mixed' : sv.value === true ? 'on' : 'off';
+}
+
+/** True when the property shows its relative change: several things picked and it has one. */
+export const relative = <S extends Subject>(subjects: S[], p: Prop<S>): boolean => subjects.length > 1 && !!p.shift;
+
+/** Changes every subject by `delta` through the property's relative change. Returns `ok`, or the last error. */
+export function shiftAll<S extends Subject>(subjects: S[], p: Prop<S>, delta: number): string {
+  if (!p.shift) return 'error: this setting cannot be changed by an amount';
+  let out = 'ok';
+  for (const s of subjects) {
+    const r = p.shift(s, delta);
+    if (r !== 'ok') out = r;
+  }
+  return out;
 }

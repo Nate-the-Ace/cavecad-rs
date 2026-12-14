@@ -4,13 +4,15 @@
   // differ. A change is written to every object that does not already have it, as undoable steps in the Stations history
   // (and the drawing's own). Nothing here is specific to a kind of object: a new property in the registry shows up here.
   import { untrack } from 'svelte';
-  import { FlipHorizontal2, Landmark } from '@lucide/svelte';
+  import { FlipHorizontal2, Landmark, VolumeX } from '@lucide/svelte';
   import type { Component } from 'svelte';
   import LengthField from './LengthField.svelte';
   import PanelUndo from './PanelUndo.svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, type Scope } from '../lib/engine';
-  import { byGroup, pressState, sharedValue, writeAll, type Prop, type Value } from '../lib/properties';
+  import { byGroup, pressState, relative, sharedValue, shiftAll, writeAll, type Prop, type Value } from '../lib/properties';
+  import { deviceOffset, localInput, parseShift } from '../lib/media-time';
+  import { clipTimeText, parseClipTime } from '../lib/media-span';
   import { sharedProps, type AnySubject } from '../lib/property-defs';
 
   /** `only` limits what is drawn to one group (the phone's picked station, leg or scan shows just its Note here). */
@@ -18,7 +20,7 @@
   let { subjects, only = '', undo = true, onwrite }: { subjects: AnySubject[]; only?: string; undo?: boolean; onwrite?: (scopes: { scope: Scope; label: string }[]) => void } = $props();
 
   /** Switches drawn as a button with an icon (the registry's `look: 'button'` with an icon `face`, e.g. Benchmark). */
-  const ICONS: Record<string, Component<any>> = { landmark: Landmark };
+  const ICONS: Record<string, Component<any>> = { landmark: Landmark, mute: VolumeX };
   const shared = $derived(sharedProps(subjects));
   const groups = $derived(byGroup(shared).filter((g) => !only || g.group === only));
   let message = $state('');
@@ -68,14 +70,50 @@
     if (Number.isFinite(n)) write(p, n);
   }
 
+  /** Settings whose Type one… was pressed, for the picked things now. */
+  let opened = $state<Record<string, boolean>>({});
+  const pickKey = $derived(subjects.map((s) => `${s.type}:${s.id}`).join('|'));
+  $effect(() => {
+    void pickKey;
+    untrack(() => (opened = {}));
+  });
+  /** Several picked: each is changed by the typed amount, one undo step. */
+  function shiftBy(p: Prop, text: string) {
+    const t = text.trim();
+    if (!t) return;
+    const d = p.control === 'datetime' ? parseShift(t) : Number(t.replace('°', '').replace('−', '-'));
+    if (d === null || !Number.isFinite(d)) {
+      message = p.control === 'datetime' ? 'Type a shift like +1 h 05 min' : 'Not a number of degrees';
+      return;
+    }
+    const r = engine.editGroup(() => shiftAll(subjects, p, d));
+    message = r === 'ok' ? '' : r.replace(/^error: /, '');
+    changed();
+    onwrite?.(scopes);
+  }
+  function clipTime(p: Prop, text: string) {
+    const t = text.trim();
+    if (t === '') return write(p, null);
+    const v = parseClipTime(t);
+    if (v === null) message = 'Type a time like 0:12.5';
+    else write(p, v);
+  }
+  const gated = (p: Prop): boolean => subjects.length === 1 && !!p.gate?.when(subjects[0]) && !opened[p.id];
+  const hints = $derived(
+    shared.flatMap((p) => {
+      const h = p.hint?.(subjects);
+      return h ? [{ id: p.id, ...h }] : [];
+    }),
+  );
   /** The Dimensions group shows each edge's distance with its open box beside it. */
   const edgeCells = (list: Prop[]): { len: Prop; open?: Prop }[] =>
     list.filter((p) => p.control === 'length').map((len) => ({ len, open: list.find((p) => p.id === `${len.id}_open`) }));
   /** The histories these edits go to: stations and shots in Stations, a drawn object in the view it was drawn in. */
   const scopes = $derived.by<{ scope: Scope; label: string }[]>(() => {
-    const names: Record<string, string> = { stations: 'the survey', map: 'the map', profile: 'the profile', section: 'the cross section', scans: 'the scans', cavers: 'the Cavers list' };
+    const names: Record<string, string> = { stations: 'the survey', map: 'the map', profile: 'the profile', section: 'the cross section', scans: 'the scans', cavers: 'the Cavers list', photos: 'Photos', notes: 'Notes' };
     const seen = new Set<string>();
-    for (const s of subjects) seen.add(s.type === 'drawn' ? (s.data as { view: string }).view : s.type === 'scan' ? 'scans' : s.type === 'caver' ? 'cavers' : 'stations');
+    const own: Record<string, string> = { scan: 'scans', caver: 'cavers', photo: 'photos', voice: 'notes', measure: 'photos' };
+    for (const s of subjects) seen.add(s.type === 'drawn' ? (s.data as { view: string }).view : (own[s.type] ?? 'stations'));
     return [...seen].map((scope) => ({ scope: scope as Scope, label: `in ${names[scope] ?? scope}` }));
   });
   void cave;
@@ -104,7 +142,17 @@
           <div class="items">
             {#each g.props as p (p.id)}
               {@const sv = sharedValue(subjects, p)}
-              {#if p.control === 'press'}
+              {#if relative(subjects, p)}
+                <label class="txt"><span>{p.several ?? p.label}</span><input type="text" placeholder={p.control === 'datetime' ? '+1 h 05 min' : '±°'} aria-label={p.several ?? p.label} onchange={(e) => shiftBy(p, e.currentTarget.value)} /></label>
+              {:else if gated(p)}
+                <span class="num"><span>{p.label}</span><i class="none">{p.gate?.text}</i><button type="button" class="small" onclick={() => (opened = { ...opened, [p.id]: true })}>{p.gate?.press}</button></span>
+              {:else if p.control === 'info'}
+                <span class="num"><span>{p.label}</span><b>{sv.various ? 'VARIOUS' : String(sv.value ?? '—')}</b></span>
+              {:else if p.control === 'datetime'}
+                <label class="txt"><span>{p.label}</span><input type="datetime-local" value={sv.various ? '' : localInput(String(sv.value ?? ''), deviceOffset())} aria-label={p.label} onchange={(e) => write(p, e.currentTarget.value)} /></label>
+              {:else if p.control === 'cliptime'}
+                <label class="num"><span>{p.label}</span><input type="text" inputmode="decimal" value={sv.various || sv.value === null ? '' : clipTimeText(sv.value as number)} placeholder={sv.various ? 'VARIOUS' : 'm:ss.s'} aria-label={p.label} onchange={(e) => clipTime(p, e.currentTarget.value)} /></label>
+              {:else if p.control === 'press'}
                 <!-- a switch as a button: each press changes it for every selected object (all go the same way: VARIOUS ones all flip on) -->
                 <button type="button" class="press" aria-pressed={sv.value === true} onclick={() => write(p, sv.various ? true : sv.value !== true)}><FlipHorizontal2 size={18} strokeWidth={1.6} />{p.label}</button>
               {:else if p.control === 'toggle' && p.look === 'button' && p.face && p.face in ICONS}
@@ -153,6 +201,9 @@
     {/each}
     {#if undo}<div class="undos">{#each scopes as u (u.scope)}<span class="undo"><PanelUndo scope={u.scope} label={u.label} /></span>{/each}</div>{/if}
   {/if}
+  {#each hints as h (h.id)}
+    <div class="hint" role="status">{h.text}{#if h.fix}{@const fix = h.fix}<button type="button" class="small" onclick={() => { const r = engine.editGroup(() => fix.run()); message = r === 'ok' ? '' : r.replace(/^error: /, ''); changed(); }}>{fix.label}</button>{/if}</div>
+  {/each}
   {#if message}<div class="msg" role="alert">{message}</div>{/if}
 </div>
 
@@ -194,4 +245,7 @@
   .undos { display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .undo { display: inline-flex; gap: 2px; }
   .msg { color: var(--danger); font-size: 11px; }
+  .none { color: var(--muted); font-style: normal; }
+  .num b { color: var(--text); font-weight: 600; }
+  .hint { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
 </style>

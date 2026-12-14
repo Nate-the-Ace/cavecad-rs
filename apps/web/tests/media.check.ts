@@ -81,5 +81,83 @@ ok(note !== null && note.ids.join() === 'a' && note.moveTo?.id === 't2', 'one it
 ok(tripNote([{ id: 'b', time: '2026-12-13T20:00:00-05:00', trip: 't1' }], trips, 0) === null, 'on its date: no note');
 ok(tripNote([{ id: 'a', time: '2026-12-20T10:00:00-05:00', trip: 't1' }], trips, 0)?.moveTo === null, 'no trip fits: no Move to');
 
+// ---- the registry props (lib/media-props.ts) with a stand-in engine ----
+import { clipProps, mediaInfoProps, mediaTimeProp, mediaTripProp, photoHeadingProp, photoTiltProp, NO_CLIP, type MediaData } from '../src/lib/media-props.ts';
+import { commonProps, relative, sharedValue, shiftAll, type Subject } from '../src/lib/properties.ts';
+
+type M = Subject<MediaData>;
+const calls: string[] = [];
+const io = {
+  photoSetTrip: (ids: string[], t: string) => (calls.push(`trip ${ids}=${t}`), 'ok'),
+  noteSetTrip: (ids: string[], t: string) => (calls.push(`ntrip ${ids}=${t}`), 'ok'),
+  photoSetTaken: (id: string, iso: string) => (calls.push(`taken ${id}=${iso}`), 'ok'),
+  noteSetRecorded: (id: string, iso: string) => (calls.push(`recorded ${id}=${iso}`), 'ok'),
+  photoTurnHeading: (ids: string[], d: number) => (calls.push(`turn ${ids}=${d}`), 'ok'),
+  photoSetHeadingTurn: (id: string, t: number | null) => (calls.push(`hturn ${id}=${t}`), 'ok'),
+  photoSetHeadingGiven: (id: string, h: number | null) => (calls.push(`hgiven ${id}=${h}`), 'ok'),
+  photoTurnTilt: (ids: string[], d: number) => (calls.push(`tilt ${ids}=${d}`), 'ok'),
+  photoSetTiltTurn: (id: string, t: number | null) => (calls.push(`tturn ${id}=${t}`), 'ok'),
+  photoSetTiltGiven: (id: string, t: number | null) => (calls.push(`tgiven ${id}=${t}`), 'ok'),
+  photoSetTrim: (id: string, a: number | null, b: number | null) => (calls.push(`trim ${id}=${a},${b}`), 'ok'),
+  photoSetPoster: (id: string, t: number | null) => (calls.push(`poster ${id}=${t}`), 'ok'),
+  photoSetMute: (ids: string[], on: boolean) => (calls.push(`mute ${ids}=${on}`), 'ok'),
+};
+const data = (s: M) => s.data;
+const pic = (id: string, o: Partial<MediaData> = {}): M => ({ type: 'photo', id, data: { ...NO_CLIP, trip: 't1', time: '2026-12-13T09:00:00-05:00', seconds: null, clip: false, depth: null, ...o } });
+const vn = (id: string, o: Partial<MediaData> = {}): M => ({ type: 'voice', id, data: { ...NO_CLIP, trip: 't1', time: '2026-12-13T09:00:00-05:00', seconds: 18, clip: false, depth: null, ...o } });
+const tripsP = () => [{ id: 't1', name: 'Trip 1', date: '2026-12-13' }, { id: 't2', name: 'Trip 2', date: '2026-12-14' }];
+const timeP = mediaTimeProp<M>(io, data, tripsP, () => 0);
+const tripP = mediaTripProp<M>(io, data, tripsP);
+const headP = photoHeadingProp<M>(io, data, () => null);
+const tiltP = photoTiltProp<M>(io, data, () => null);
+const [inP, outP, posterP, muteP] = clipProps<M>(io, data);
+const [lenP, depthP] = mediaInfoProps<M>(data);
+
+ok(commonProps([pic('p1'), vn('v1')], [timeP, tripP, headP]).map((p) => p.id).join() === 'media.time,media.trip', 'a photo and a voice note share Time and Trip, not Heading');
+calls.length = 0;
+timeP.write(pic('p1'), '2026-12-13T16:30');
+ok(calls.join() === 'taken p1=2026-12-13T16:30:00-05:00', `a typed time is written in its own zone (got ${calls.join()})`);
+calls.length = 0;
+const picked3 = [pic('a', { time: '2026-12-13T09:00:00-05:00' }), pic('b', { time: '2026-12-13T09:08:00-05:00' }), vn('c', { time: '2026-12-13T09:29:00-05:00' })];
+ok(relative(picked3, timeP) && !relative([picked3[0]], timeP), 'several picked: Shift all by');
+ok(shiftAll(picked3, timeP, 65) === 'ok' && calls.join('|') === 'taken a=2026-12-13T10:05:00-05:00|taken b=2026-12-13T10:13:00-05:00|recorded c=2026-12-13T10:34:00-05:00', `each moved by the same minutes (got ${calls.join('|')})`);
+const off = timeP.hint!([pic('x', { time: '2026-12-14T00:35:00-05:00' }), pic('y')]);
+ok(!!off && off.text.includes('1 of 2') && off.fix?.label === 'Move to Trip 2', `off its trip's date: a note and Move to (got ${off?.text} / ${off?.fix?.label})`);
+calls.length = 0;
+off!.fix!.run();
+ok(calls.join() === 'trip x=t2', 'Move to changes only the one off its date');
+ok(timeP.hint!([pic('y')]) === null, 'on its date: no note');
+
+calls.length = 0;
+const withReading = pic('h', { heading: 200, shown_heading: 204, declination: 4 });
+headP.write(withReading, 210);
+ok(calls.join() === 'turn h=6', `a typed heading turns the reading by the difference (got ${calls.join()})`);
+calls.length = 0;
+headP.write(withReading, null);
+ok(calls.join() === 'hturn h=null', 'emptied: the correction goes, the reading stays');
+const pitch = pic('n', { heading: null, shown_heading: null, declination: 4 });
+ok(headP.gate!.when(pitch) && !headP.gate!.when(withReading) && headP.gate!.press === 'Type one…', 'no reading: Type one… first');
+calls.length = 0;
+headP.write(pitch, 100);
+ok(calls.join() === 'hgiven n=96', 'typed for a photo with no reading: given, magnetic');
+calls.length = 0;
+ok(shiftAll([withReading, pitch], headP, 5) === 'ok' && calls.join('|') === 'turn h=5|turn n=5', 'Turn all by turns each (the engine leaves one with nothing)');
+ok(headP.several === 'Turn all by' && tiltP.several === 'Tilt all by', 'the relative words');
+calls.length = 0;
+tiltP.write(pic('t', { tilt: 5, shown_tilt: 5 }), 9);
+ok(calls.join() === 'tilt t=4', 'a typed tilt corrects by the difference');
+
+const clipS = pic('c1', { clip: true, seconds: 24, span: [2, 10], trim_in: 2, trim_out: 10, poster_at: 6, depth: 'lidar' });
+ok(inP.applies(clipS) && !inP.applies(pic('s1')), 'trim settings only on a clip');
+calls.length = 0;
+inP.write(clipS, 3);
+outP.write(clipS, null);
+posterP.write(clipS, 7);
+muteP.write(clipS, true);
+ok(calls.join('|') === 'trim c1=3,10|trim c1=2,null|poster c1=7|mute c1=true', `In keeps Out, Out keeps In (got ${calls.join('|')})`);
+ok(sharedValue([clipS], posterP).value === 6, 'the poster shown');
+ok(lenP.read(clipS) === '0:24' && lenP.read(vn('v9')) === '0:18' && depthP.read(clipS) === 'Measured', 'Length and Depth read');
+ok(!depthP.applies(vn('v9')) && lenP.write(clipS, 'x').startsWith('error'), 'read only');
+
 if (bad) process.exit(1);
 console.log('media ok');

@@ -41,7 +41,7 @@ export function photoByProp<S extends Subject>(io: PhotoByIO, data: (s: S) => Ph
   return {
     id: 'photo.by',
     label: 'By',
-    group: 'Photo',
+    group: 'By',
     control: 'select',
     options: () => [['', 'Not known'], ...cavers()],
     applies: (s) => s.type === 'photo',
@@ -60,7 +60,7 @@ export function noteByProp<S extends Subject>(io: NoteByIO, data: (s: S) => Phot
   return {
     id: 'voice.by',
     label: 'By',
-    group: 'Voice note',
+    group: 'By',
     control: 'select',
     options: () => [['', 'Not known'], ...cavers()],
     applies: (s) => s.type === 'voice',

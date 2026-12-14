@@ -5,6 +5,11 @@ import { engine, SCAN_LOOK_DEFAULT, type ScanLook, type ShotDetail, type ShotEdi
 import { caverNameProp, noteByProp, photoByProp } from './caver-props';
 import { photoStationProp } from './photo-props';
 import { voiceStationProp, voiceTextProp } from './voice-props';
+import { clipProps, mediaInfoProps, mediaTimeProp, mediaTripProp, photoHeadingProp, photoTiltProp, NO_CLIP, type MediaData } from './media-props';
+import { photos } from './photos.svelte';
+import { trackAt } from './clip-track';
+import { deviceOffset, type TripDay } from './media-time';
+import type { TrackAt } from './media-span';
 import { voice } from './voice.svelte';
 import { parseScanRef, type ScanRef } from './scan-ref';
 import { cave } from './cave.svelte';
@@ -46,6 +51,48 @@ const caverChoices = (): [string, string][] => {
 };
 const photoOf = (s: Subject): PhotoInfo => s.data as PhotoInfo;
 const voiceOf = (s: Subject): VoiceNoteInfo => s.data as VoiceNoteInfo;
+/** What the media settings read (lib/media-props.ts) from a photo or voice note. */
+const mediaOf = (s: Subject): MediaData => {
+  if (s.type === 'voice') {
+    const n = voiceOf(s);
+    return { ...NO_CLIP, trip: n.trip, time: n.recorded_at, seconds: n.seconds, clip: false, depth: null };
+  }
+  const p = photoOf(s);
+  return {
+    trip: p.trip,
+    time: p.taken_at,
+    seconds: p.seconds,
+    clip: p.seconds !== null,
+    heading: p.heading,
+    heading_given: p.heading_given,
+    heading_turn: p.heading_turn,
+    tilt: p.tilt,
+    tilt_given: p.tilt_given,
+    tilt_turn: p.tilt_turn,
+    shown_heading: p.shown_heading,
+    shown_tilt: p.shown_tilt,
+    declination: p.declination,
+    trim_in: p.trim_in,
+    trim_out: p.trim_out,
+    poster_at: p.poster_at,
+    span: p.span,
+    mute: p.mute,
+    depth: photos.depth[s.id]?.source ?? null,
+  };
+};
+/** The cave's trips with their dates, for Trip and the trip-date note. */
+const tripDays = (): TripDay[] => {
+  try {
+    return engine.notebookTrips().map((t) => ({ id: t.id, name: t.name, date: t.date }));
+  } catch {
+    return [];
+  }
+};
+/** A clip's direction track read at a time, or null when it has none loaded. */
+const trackOf = (id: string): TrackAt | null => {
+  const t = photos.tracks[id];
+  return t ? (x: number) => trackAt(t, x) : null;
+};
 /** The cave's stations as choices ([id, label]), for a photo's Station. */
 const stationChoices = (): [string, string][] => {
   try {
@@ -322,7 +369,13 @@ export const SCAN_PROPERTIES: Prop[] = [
 export const PROPERTIES: Prop[] = [
   ...DRAWN_PROPERTIES,
   ...SCAN_PROPERTIES,
+  ...clipProps(engine, mediaOf),
   photoStationProp(engine, (s) => ({ station: photoOf(s).station }), stationChoices),
+  photoHeadingProp(engine, mediaOf, trackOf),
+  photoTiltProp(engine, mediaOf, trackOf),
+  mediaTripProp(engine, mediaOf, tripDays),
+  mediaTimeProp(engine, mediaOf, tripDays, () => deviceOffset()),
+  ...mediaInfoProps(mediaOf),
   photoByProp(engine, (s) => ({ by: photoOf(s).by }), caverChoices),
   voiceStationProp(engine, (s) => ({ station: voiceOf(s).station, text: voiceOf(s).text }), stationChoices),
   caverNameProp(engine, (s) => ({ name: caverOf(s).name })),

@@ -4,19 +4,21 @@
   // of them as one undo step. Laid out in two short rows to fit the fixed ribbon; switches with a `look` are buttons.
   // When ONE station with notes on several shots is picked, its Note is a which-shot list and that note.
   import { onDestroy, untrack, type Component } from 'svelte';
-  import { FlipHorizontal2, Landmark } from '@lucide/svelte';
+  import { FlipHorizontal2, Landmark, VolumeX } from '@lucide/svelte';
   import LengthField from './LengthField.svelte';
   import { changed } from '../lib/cave.svelte';
   import { clearLive, setLive } from '../lib/line-style.svelte';
   import { engine } from '../lib/engine';
-  import { pressState, sharedValue, writeAll, type Prop, type Value } from '../lib/properties';
+  import { pressState, relative, sharedValue, shiftAll, writeAll, type Prop, type Value } from '../lib/properties';
+  import { deviceOffset, localInput, parseShift } from '../lib/media-time';
+  import { clipTimeText, parseClipTime } from '../lib/media-span';
   import { sharedProps, type AnySubject } from '../lib/property-defs';
   import { stationNoteChoices } from '../lib/note-prop';
   import { numpad } from '../lib/numpad';
 
   let { part, subjects }: { part: string; subjects: AnySubject[]; kind?: string } = $props();
 
-  const ICONS: Record<string, Component<any>> = { landmark: Landmark, flip: FlipHorizontal2 };
+  const ICONS: Record<string, Component<any>> = { landmark: Landmark, flip: FlipHorizontal2, mute: VolumeX };
   /** A button with an icon is drawn big (a ribbon tool button); letters are drawn small. */
   const big = (p: Prop) => !!p.face && p.face in ICONS && (p.look === 'button' || p.control === 'press');
   const letters = (p: Prop) => p.look === 'button' && !!p.face && !(p.face in ICONS);
@@ -45,6 +47,8 @@
   let message = $state('');
   let drag = $state<Record<string, number>>({});
   let noteAt = $state(0);
+  /** Settings whose Type one… was pressed (their field is open). */
+  let opened = $state<Record<string, boolean>>({});
   /** The picked things by identity (the array itself is rebuilt after every edit). */
   const pickKey = $derived(subjects.map((s) => `${s.type}:${s.id}`).join('|'));
   let prevIds: string[] = [];
@@ -55,6 +59,7 @@
       if (Object.keys(drag).length) clearLive(prevIds);
       prevIds = subjects.map((s) => s.id);
       noteAt = 0;
+      opened = {};
       drag = {};
       message = '';
     });
@@ -114,6 +119,37 @@
     message = 'Not a number of degrees';
     input.value = angleText(p);
   }
+  /** Several picked: each is changed by the typed amount (minutes for a time, degrees for an angle), one undo step. */
+  function shiftBy(p: Prop, input: HTMLInputElement) {
+    const t = input.value.trim();
+    if (!t) return;
+    const d = p.control === 'datetime' ? parseShift(t) : Number(t.replace('°', '').replace('−', '-'));
+    if (d === null || !Number.isFinite(d)) {
+      message = p.control === 'datetime' ? 'Type a shift like +1 h 05 min' : 'Not a number of degrees';
+      return;
+    }
+    input.value = '';
+    report(engine.editGroup(() => shiftAll(subjects, p, d)));
+  }
+  /** A typed time in the clip (`m:ss.s`; empty: the clip's own end or the middle). */
+  function clipTime(p: Prop, input: HTMLInputElement) {
+    const t = input.value.trim();
+    if (t === '') return write(p, null);
+    const v = parseClipTime(t);
+    if (v === null) {
+      message = 'Type a time like 0:12.5';
+      return;
+    }
+    write(p, v);
+  }
+  /** Shown as words and a Type one… button until pressed: one thing picked that has no reading. */
+  const gated = (p: Prop): boolean => subjects.length === 1 && !!p.gate?.when(subjects[0]) && !opened[p.id];
+  const hints = $derived(
+    list.flatMap((p) => {
+      const h = p.hint?.(subjects);
+      return h ? [{ id: p.id, ...h }] : [];
+    }),
+  );
   function stationNote(text: string) {
     const c = noteNow;
     const t = text.trim();
@@ -145,7 +181,17 @@
           {:else}
             {@const p = cell.p}
             {@const sv = sharedValue(subjects, p)}
-            {#if p.control === 'toggle'}
+            {#if relative(subjects, p)}
+              <label class="num"><span>{p.several ?? p.label}</span><input type="text" placeholder={p.control === 'datetime' ? '+1 h 05 min' : '±°'} aria-label={p.several ?? p.label} onchange={(e) => shiftBy(p, e.currentTarget)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
+            {:else if gated(p)}
+              <span class="num"><span>{p.label}</span><i class="none">{p.gate?.text}</i><button class="small" onclick={() => (opened = { ...opened, [p.id]: true })}>{p.gate?.press}</button></span>
+            {:else if p.control === 'info'}
+              <span class="num"><span>{p.label}</span><b>{sv.various ? 'VARIOUS' : String(sv.value ?? '—')}</b></span>
+            {:else if p.control === 'datetime'}
+              <label class="num"><span>{p.label}</span><input class="when" type="datetime-local" value={sv.various ? '' : localInput(String(sv.value ?? ''), deviceOffset())} aria-label={p.label} onchange={(e) => write(p, e.currentTarget.value)} /></label>
+            {:else if p.control === 'cliptime'}
+              <label class="num"><span>{p.label}</span><input type="text" inputmode="decimal" value={sv.various || sv.value === null ? '' : clipTimeText(sv.value as number)} placeholder={sv.various ? 'VARIOUS' : 'm:ss.s'} aria-label={p.label} onchange={(e) => clipTime(p, e.currentTarget)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
+            {:else if p.control === 'toggle'}
               <label class="chk"><input type="checkbox" checked={sv.value === true} indeterminate={sv.various} onchange={(e) => write(p, e.currentTarget.checked)} />{p.label}</label>
             {:else if p.control === 'length'}
               <LengthField id={`reg-${p.id}`} label={p.label} min={p.min} placeholder={sv.various ? 'VARIOUS' : ''} bind:value={() => lens[p.id] ?? null, (v) => setLength(p, v)} />
@@ -205,6 +251,9 @@
     {@const Icon = ICONS[p.face!]}
     <button class="tool" class:pressed={st === 'on'} class:mixed={st === 'mixed'} aria-pressed={st === 'mixed' ? 'mixed' : st === 'on'} title={st === 'mixed' ? `${p.label}: various` : p.label} onclick={() => write(p, p.control === 'press' && st === 'mixed' ? true : st !== 'on')}><Icon size={22} strokeWidth={1.6} /><span>{p.label}</span></button>
   {/each}
+  {#each hints as h (h.id)}
+    <span class="hint" role="status">{h.text}{#if h.fix}{@const fix = h.fix}<button class="small" onclick={() => report(engine.editGroup(() => fix.run()))}>{fix.label}</button>{/if}</span>
+  {/each}
   {#if message}<span class="msg" role="alert">{message}</span>{/if}
 </div>
 
@@ -234,4 +283,7 @@
   .tool.pressed { background: var(--accent-bg); outline: 1px solid var(--accent); }
   .tool.mixed { outline: 1px dashed var(--accent); }
   .msg { color: var(--danger); font-size: 11px; }
+  .num input.when { width: 13em; text-align: left; }
+  .none { color: var(--muted); font-style: normal; }
+  .hint { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 170px; color: var(--muted); font-size: 11px; white-space: normal; }
 </style>
