@@ -178,5 +178,39 @@ ok(at('Name') >= 0 && at('Name') < at('Note'), 'Name comes before the Note');
 ok(at('Lead') === at('Mark') + 1 && at('Trip') === at('Lead') + 1, 'Lead and Trip come after Mark');
 ok(GROUPS[GROUPS.length - 1] === 'Info', 'Info is last');
 
+// A station's Name, Lead mark and fixed point (lib/station-props.ts)
+import { stationProps, UNMARKED_LEAD, type StationData } from '../src/lib/station-props.ts';
+type SD = Subject<StationData>;
+const sCalls: string[] = [];
+const sio = {
+  renameStation: (id: string, n: string) => (sCalls.push(`name ${id}=${n}`), n === 'A2' ? 'error: another station is already called A2' : 'ok'),
+  setStationStatus: (id: string, v: string) => (sCalls.push(`status ${id}=${v}`), 'ok'),
+  setStationAssigned: (id: string, v: string) => (sCalls.push(`who ${id}=${v}`), 'ok'),
+  setStationTeamNote: (id: string, v: string) => (sCalls.push(`team ${id}=${v}`), 'ok'),
+};
+const [nameS, statusS, whoS, teamS, fixE, fixN, fixZ] = stationProps<SD>(sio, (s) => s.data, (m) => `${m.toFixed(1)} m`);
+const stn = (id: string, o: Partial<StationData> = {}): SD => ({ type: 'station', id, data: { label: id.toUpperCase(), status: '', assigned: '', team_note: '', kinds: [], fixed: null, ...o } });
+ok(commonProps([stn('a1')], [nameS, statusS]).map((p) => p.id).join() === 'station.name,station.status', 'one station: Name and Status');
+ok(commonProps([stn('a1'), stn('a2')], [nameS, statusS]).map((p) => p.id).join() === 'station.status', 'two stations: no Name');
+ok(nameS.write(stn('a1'), 'A2').startsWith('error'), 'a taken name is refused');
+ok(sharedValue([stn('a', { status: 'open' }), stn('b', { status: 'pushed' }), stn('c')], statusS).various, 'Status reads VARIOUS for three differing stations');
+ok(statusS.read(stn('d', { kinds: ['lead'] })) === UNMARKED_LEAD && statusS.options!().some(([v, l]) => v === UNMARKED_LEAD && l === 'open (a lead)'), 'an unmarked lead reads open (a lead)');
+ok(statusS.options!()[0][1] === '—' && statusS.read(stn('d2')) === '', 'no mark reads —');
+sCalls.length = 0;
+writeAll([stn('e', { assigned: 'Ana' })], statusS, 'pushed');
+ok(sCalls.join('|') === 'status e=pushed', `a Status write changes the status only; Who is left as stored (got ${sCalls.join('|')})`);
+sCalls.length = 0;
+statusS.write(stn('f', { status: 'open', kinds: ['lead'] }), UNMARKED_LEAD);
+ok(sCalls.join() === 'status f=', 'choosing open (a lead) clears the mark');
+sCalls.length = 0;
+writeAll([stn('g', { assigned: 'Ana' }), stn('h')], whoS, 'Ana');
+writeAll([stn('i')], teamS, 'tight but goes');
+ok(sCalls.join('|') === 'who h=Ana|team i=tight but goes', `Who and Team note go through their own doors (got ${sCalls.join('|')})`);
+const fixedAt = stn('j', { fixed: [1204.6, 3377, -2.5] });
+ok(!fixE.applies(stn('k')) && fixE.applies(fixedAt) && fixN.applies(fixedAt), 'Fixed rows only on a fixed station');
+ok(fixE.read(fixedAt) === '1204.6 m' && fixN.read(fixedAt) === '3377.0 m' && fixZ.read(fixedAt) === '-2.5 m', 'fixed coordinates as words in the unit');
+ok(fixZ.read(stn('l', { fixed: [0, 0, 3] })) === '+3.0 m', 'an elevation above the datum reads with its sign');
+ok(fixE.control === 'info' && fixE.write(fixedAt, 1).startsWith('error'), 'read only: no coordinate entry');
+
 if (bad) process.exit(1);
 console.log('properties ok');

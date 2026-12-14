@@ -4,6 +4,8 @@
 import { engine, SCAN_LOOK_DEFAULT, type ScanLook, type ShotDetail, type ShotEdit, type StationDetail, type PhotoInfo, type VoiceNoteInfo, type MeasureInfo, type CaverRow } from './engine';
 import { caverNameProp, noteByProp, photoByProp } from './caver-props';
 import { photoStationProp } from './photo-props';
+import { stationProps } from './station-props';
+import { formatLength } from './units';
 import { languageChoices, voiceLanguageProp, voiceStationProp, voiceTextProp } from './voice-props';
 import { clipProps, mediaInfoProps, mediaTimeProp, mediaTripProp, photoHeadingProp, photoTiltProp, NO_CLIP, type MediaData } from './media-props';
 import { photos } from './photos.svelte';
@@ -402,6 +404,14 @@ export const PROPERTIES: Prop[] = [
       caver: s.type === 'caver' ? { note: caverOf(s).note } : undefined,
     }),
     (kind) => isStampKind(kind) || kind === 'text' || kind === 'callout',
+  ),
+  ...stationProps(
+    engine,
+    (s) => {
+      const d = station(s);
+      return { label: d.label, status: d.status, assigned: d.assigned, team_note: d.team_note, kinds: d.kinds, fixed: d.fixed };
+    },
+    (m) => formatLength(m, cave.units, 1),
   ),
   ...EDGES.map(wallProp),
   ...EDGES.map(openProp),

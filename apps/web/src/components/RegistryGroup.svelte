@@ -96,8 +96,11 @@
     message = r === 'ok' ? '' : r.replace(/^error: /, '');
     changed();
   }
-  function write(p: Prop, v: Value) {
-    report(engine.editGroup(() => writeAll(subjects, p, v)));
+  /** Writes `v` to every picked thing as one undo step; false when it was refused (the message says why). */
+  function write(p: Prop, v: Value): boolean {
+    const r = engine.editGroup(() => writeAll(subjects, p, v));
+    report(r);
+    return r === 'ok';
   }
   // length fields hold what is typed and are written when it differs from what the picked things hold
   // (filled before the first render: a length field handed `undefined` has nothing to show)
@@ -220,7 +223,13 @@
             {:else if p.control === 'angle'}
               <label class="num"><span>{p.label}</span><input type="text" inputmode="decimal" value={angleText(p)} placeholder={sv.various ? 'VARIOUS' : ''} aria-label={p.label} use:numpad={{ signed: true }} onchange={(e) => angle(p, e.currentTarget)} />°</label>
             {:else if p.control === 'text' || p.control === 'note'}
-              <label class="num"><span>{p.label}</span><input class="txt" type="text" maxlength="200" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label} onchange={(e) => write(p, e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
+              <label class="num"><span>{p.label}</span><input class="txt" type="text" maxlength="200" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label}
+                onchange={(e) => {
+                  const box = e.currentTarget;
+                  // refused (a name another station has): the field goes back to what is stored
+                  if (!write(p, box.value)) box.value = sv.various ? '' : String(sv.value ?? '');
+                }}
+                onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
             {:else if p.control === 'select' && p.look === 'segmented'}
               <span class="seg" role="group" aria-label={p.label}>
                 {#each p.options?.() ?? [] as [v, label] (v)}

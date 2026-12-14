@@ -52,12 +52,14 @@
     });
   });
 
-  function write(p: Prop, v: Value) {
+  /** Writes `v` to every picked thing; false when it was refused (the message says why). */
+  function write(p: Prop, v: Value): boolean {
     // one change to several things is one undo step (in each panel it touches)
     const r = engine.editGroup(() => writeAll(subjects, p, v));
     message = r === 'ok' ? '' : r.replace(/^error: /, '');
     changed();
     onwrite?.(scopes);
+    return r === 'ok';
   }
   const angleText = (p: Prop): string => {
     const sv = sharedValue(subjects, p);
@@ -168,7 +170,11 @@
                   oninput={(e) => { e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`; }}
                   onchange={(e) => write(p, e.currentTarget.value)}></textarea></label>
               {:else if p.control === 'text'}
-                <label class="txt"><span>{p.label}</span><input type="text" maxlength="200" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label} onchange={(e) => write(p, e.currentTarget.value)} /></label>
+                <label class="txt"><span>{p.label}</span><input type="text" maxlength="200" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label}
+                  onchange={(e) => {
+                    const box = e.currentTarget;
+                    if (!write(p, box.value)) box.value = sv.various ? '' : String(sv.value ?? '');
+                  }} /></label>
               {:else if p.control === 'angle'}
                 <label class="num"><span>{p.label}</span><input type="text" inputmode="decimal" value={angleText(p)} placeholder={sv.various ? 'VARIOUS' : ''} aria-label={p.label} onchange={(e) => angle(p, e.currentTarget.value)} />°</label>
               {:else if p.control === 'select'}
@@ -204,7 +210,7 @@
   {#each hints as h (h.id)}
     <div class="hint" role="status">{h.text}{#if h.fix}{@const fix = h.fix}<button type="button" class="small" onclick={() => { const r = engine.editGroup(() => fix.run()); message = r === 'ok' ? '' : r.replace(/^error: /, ''); changed(); }}>{fix.label}</button>{/if}</div>
   {/each}
-  {#if message}<div class="msg" role="alert">{message}</div>{/if}
+  {#if message}<div class="err" role="alert">{message}</div>{/if}
 </div>
 
 <style>
@@ -245,6 +251,7 @@
   .undos { display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .undo { display: inline-flex; gap: 2px; }
   .msg { color: var(--danger); font-size: 11px; }
+  .err { color: var(--danger); font-size: 12px; }
   .none { color: var(--muted); font-style: normal; }
   .num b { color: var(--text); font-weight: 600; }
   .hint { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
