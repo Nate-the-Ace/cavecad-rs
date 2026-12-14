@@ -1050,6 +1050,15 @@ pub fn station_detail(id: &str, adjusted: bool) -> String {
     })
 }
 
+/// An error already in plain words: `scoped_edit` shows an error with `{:?}`, which would quote a `String`.
+struct Said(String);
+
+impl std::fmt::Debug for Said {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// Runs an edit as one undoable edit in the history of `scope`: `build` makes the actions.
 fn scoped_edit<E: std::fmt::Debug>(
     scope: &str,
@@ -1095,8 +1104,9 @@ pub fn shot_detail(id: &str) -> String {
 }
 
 /// Changes what is measured on a shot. `edit` is JSON `{distance, azimuth, inclination, back_azimuth,
-/// back_inclination, exclude_from_plot, exclude_from_all, no_adjust}` (metres, degrees, null for not
-/// measured). Writes only what changed, as one undoable edit.
+/// back_inclination, exclude_from_plot, exclude_from_all, no_adjust, exclude_from_length?, azimuth_omitted?}` (metres,
+/// degrees, null for not measured; a switch left out stays as it is). Writes only what changed, as one undoable edit in
+/// `stations`. No bearing recorded on a shot it would place due north is refused in words.
 #[wasm_bindgen]
 pub fn set_shot(id: &str, edit: &str) -> String {
     #[derive(serde::Deserialize)]
@@ -1112,6 +1122,10 @@ pub fn set_shot(id: &str, edit: &str) -> String {
         exclude_from_all: bool,
         #[serde(default)]
         no_adjust: bool,
+        #[serde(default)]
+        exclude_from_length: Option<bool>,
+        #[serde(default)]
+        azimuth_omitted: Option<bool>,
     }
     let (Ok(shot), Ok(e)) = (id.parse::<cave_id::Id>(), serde_json::from_str::<E>(edit)) else {
         return "error: bad shot or values".into();
@@ -1125,8 +1139,17 @@ pub fn set_shot(id: &str, edit: &str) -> String {
         exclude_from_plot: e.exclude_from_plot,
         exclude_from_all: e.exclude_from_all,
         no_adjust: e.no_adjust,
+        exclude_from_length: e.exclude_from_length,
+        azimuth_omitted: e.azimuth_omitted,
     };
-    station_edit(|doc| cave_draw::set_shot(doc, shot, edit))
+    scoped_edit("stations", |doc| {
+        cave_draw::set_shot(doc, shot, edit).map_err(|e| {
+            Said(match e {
+                cave_draw::DrawError::NoBearing => "this shot has no bearing and is not a pitch: with No bearing recorded it would be drawn due north".into(),
+                e => format!("{e:?}"),
+            })
+        })
+    })
 }
 
 /// Sets a station's passage dimensions (metres; a negative or missing number is not measured unless

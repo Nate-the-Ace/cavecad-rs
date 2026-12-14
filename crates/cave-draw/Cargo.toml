@@ -13,6 +13,7 @@ cave-id = { path = "../cave-id" }
 cave-doc = { path = "../cave-doc" }
 cave-geom = { path = "../cave-geom" }
 cave-pattern = { path = "../cave-pattern" }
+cave-survey = { path = "../cave-survey" }
 
 [dev-dependencies]
 cave-symbols = { path = "../cave-symbols" }

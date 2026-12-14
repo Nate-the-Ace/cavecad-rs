@@ -13,7 +13,7 @@
 mod station_survey;
 
 pub use station_survey::{
-    ShotEdit, Walls, WallsSource, factor_of, note_sources, set_note, set_shot,
+    ShotEdit, Walls, WallsSource, factor_of, note_sources, set_note, set_shot, set_shot_class,
     set_station_benchmark, set_station_walls, set_walls_at, shot_now, walls_at, walls_source,
 };
 
@@ -50,6 +50,10 @@ pub enum DrawError {
     NoStations,
     /// A line style that is not `linetype;scale;density`.
     BadStyle,
+    /// "No bearing recorded" asked of a shot that has no bearing at all and is not a pitch: it would be drawn due north.
+    NoBearing,
+    /// There is no such trip.
+    NoTrip,
 }
 
 impl From<AnchorError> for DrawError {
@@ -455,6 +459,33 @@ pub fn set_station_mark(
         }
     }
     Ok(actions)
+}
+
+/// Actions that change one part of a station's lead mark, `StationStatus` or `StationAssigned`, compared with the
+/// station as it is now, so a status set by someone else is never written back by a change of who has it. Blank clears
+/// it; nothing is written when it is unchanged. Any other field is refused.
+pub fn set_station_field(
+    doc: &Document,
+    station: Id,
+    field: Field,
+    text: &str,
+) -> Result<Vec<Action>, DrawError> {
+    if !matches!(field, Field::StationStatus | Field::StationAssigned) {
+        return Err(DrawError::BadStroke);
+    }
+    let e = doc
+        .entity(station)
+        .filter(|e| e.kind() == Kind::Station)
+        .ok_or(DrawError::NoStations)?;
+    let value: String = text.trim().chars().take(MAX_TEXT).collect();
+    if e.text(field) == value {
+        return Ok(Vec::new());
+    }
+    Ok(vec![Action::Set {
+        id: station,
+        field,
+        value: Value::Text(value),
+    }])
 }
 
 /// Adds a text to a new stroke's actions (the stroke's label, or the words of a text stroke), so the
@@ -864,6 +895,22 @@ pub fn set_stroke_kind(doc: &Document, id: Id, kind: &str) -> Result<Vec<Action>
         id,
         field: Field::FeatureType,
         value: Value::Text(kind.into()),
+    }])
+}
+
+/// Actions that say which trip a drawn thing goes with (`FeatureTrip`): the trip must exist. Nothing when it already does.
+pub fn set_stroke_trip(doc: &Document, id: Id, trip: Id) -> Result<Vec<Action>, DrawError> {
+    drawn_in(doc, id).ok_or(DrawError::NoStations)?;
+    doc.entity(trip)
+        .filter(|t| t.kind() == Kind::Trip)
+        .ok_or(DrawError::NoTrip)?;
+    if doc.entity(id).and_then(|e| e.reference(Field::FeatureTrip)) == Some(trip) {
+        return Ok(Vec::new());
+    }
+    Ok(vec![Action::Set {
+        id,
+        field: Field::FeatureTrip,
+        value: Value::Ref(Some(trip)),
     }])
 }
 

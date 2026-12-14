@@ -301,10 +301,17 @@ pub struct ShotEdit {
     pub exclude_from_all: bool,
     /// Held as measured when the survey is adjusted.
     pub no_adjust: bool,
+    /// Left out of length totals; `None` leaves it as it is.
+    pub exclude_from_length: Option<bool>,
+    /// The notes record no bearing (a plumbed pitch); `None` leaves it as it is. Readings are never touched. Turning it
+    /// on is refused for a shot with no bearing at all that is not a pitch ([`DrawError::NoBearing`]).
+    pub azimuth_omitted: Option<bool>,
 }
 
 /// Sets what is measured on a shot: only what differs from now is written. A distance must be zero or
-/// more, a bearing finite, an inclination between -90 and 90 degrees.
+/// more, a bearing finite, an inclination between -90 and 90 degrees. The two switches that are `None` are left as
+/// they are. No bearing recorded is refused for a shot that would then be placed due north: no azimuth and no back
+/// azimuth, and an inclination that is missing or under `cave_survey::PLUMB_DEG`.
 pub fn set_shot(doc: &Document, shot: Id, edit: ShotEdit) -> Result<Vec<Action>, DrawError> {
     let e = doc
         .entity(shot)
@@ -320,6 +327,15 @@ pub fn set_shot(doc: &Document, shot: Id, edit: ShotEdit) -> Result<Vec<Action>,
         || !ok(edit.back_inclination, -90.0, 90.0)
     {
         return Err(DrawError::BadStroke);
+    }
+    if edit.azimuth_omitted == Some(true) && !e.flag(Field::ShotAzimuthOmitted) {
+        let inclination = edit.inclination.or(edit.back_inclination.map(|b| -b));
+        if edit.azimuth.is_none()
+            && edit.back_azimuth.is_none()
+            && inclination.is_none_or(|i| i.abs() < cave_survey::PLUMB_DEG)
+        {
+            return Err(DrawError::NoBearing);
+        }
     }
     let mut actions = Vec::new();
     let mut number = |field: Field, want: Option<f64>, scale: f64| {
@@ -355,7 +371,47 @@ pub fn set_shot(doc: &Document, shot: Id, edit: ShotEdit) -> Result<Vec<Action>,
             });
         }
     }
+    for (field, want) in [
+        (Field::ShotExcludeFromLength, edit.exclude_from_length),
+        (Field::ShotAzimuthOmitted, edit.azimuth_omitted),
+    ] {
+        if let Some(want) = want
+            && e.flag(field) != want
+        {
+            actions.push(Action::Set {
+                id: shot,
+                field,
+                value: Value::Flag(want),
+            });
+        }
+    }
     Ok(actions)
+}
+
+/// Actions that set a shot's instrument class (`feature`, `ridge`, `generic`, `backsight`, in any case; blank clears
+/// it). For a splay it decides the layer that draws it; for a leg it is kept and shown. Anything else is refused.
+pub fn set_shot_class(doc: &Document, shot: Id, class: &str) -> Result<Vec<Action>, DrawError> {
+    let e = doc
+        .entity(shot)
+        .filter(|e| e.kind() == Kind::Shot)
+        .ok_or(DrawError::NoStations)?;
+    let t = class.trim().to_ascii_lowercase();
+    let value = if t.is_empty() {
+        String::new()
+    } else {
+        cave_survey::ShotClass::parse(&t)
+            .ok_or(DrawError::BadStroke)?
+            .name()
+            .to_string()
+    };
+    if e.text(Field::ShotClass) == value {
+        return Ok(Vec::new());
+    }
+    Ok(vec![Action::Set {
+        id: shot,
+        field: Field::ShotClass,
+        value: Value::Text(value),
+    }])
 }
 
 /// What is measured on a shot now, as a [`ShotEdit`] (distance in metres).
@@ -371,5 +427,7 @@ pub fn shot_now(doc: &Document, shot: Id) -> Option<ShotEdit> {
         exclude_from_plot: e.flag(Field::ShotExcludeFromPlot),
         exclude_from_all: e.flag(Field::ShotExcludeFromAll),
         no_adjust: e.flag(Field::ShotNoAdjust),
+        exclude_from_length: Some(e.flag(Field::ShotExcludeFromLength)),
+        azimuth_omitted: Some(e.flag(Field::ShotAzimuthOmitted)),
     })
 }
