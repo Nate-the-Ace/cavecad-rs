@@ -1,0 +1,62 @@
+// What a picked selection's ribbon tab holds (spec 2026-12-13-ribbon-registry): its title, the What group's name, and
+// which actions apply. Engine-free, so it runs in Node.
+import { actionsFor, tabTitle, whatName, type DrawnFacts, type PickFacts } from '../src/lib/ribbon-groups.ts';
+import { pressState } from '../src/lib/properties.ts';
+import { stationNoteChoices } from '../src/lib/note-prop.ts';
+
+let bad = false;
+const ok = (c: boolean, m: string) => {
+  if (!c) {
+    bad = true;
+    console.error('FAIL:', m);
+  }
+};
+const none: PickFacts = { stations: 0, legs: 0, splays: 0, drawn: [], others: 0 };
+const line = (o: Partial<DrawnFacts> = {}): DrawnFacts => ({ kind: 'wall', label: 'Wall', symbol: false, fill: false, customFill: false, leader: false, map: true, pattern: true, ...o });
+const leader = line({ kind: 'callout', label: 'Leader', symbol: true, leader: true, pattern: false });
+const area = line({ kind: 'fill-sand', label: 'Sand', fill: true });
+
+// titles
+ok(tabTitle({ ...none, stations: 1 }) === 'Station', 'one station: Station');
+ok(tabTitle({ ...none, legs: 1 }) === 'Survey leg', 'one leg: Survey leg');
+ok(tabTitle({ ...none, splays: 1 }) === 'Splay', 'one splay: Splay');
+ok(tabTitle({ ...none, drawn: [line()] }) === 'Edit Wall', 'one wall: Edit Wall');
+ok(tabTitle({ ...none, drawn: [line(), line()] }) === 'Edit Wall (2)', 'two walls: Edit Wall (2)');
+ok(tabTitle({ ...none, drawn: [line(), area] }) === 'Selection (2)', 'a wall and an area: Selection (2)');
+ok(tabTitle({ ...none, stations: 2 }) === 'Selection (2)', 'two stations: Selection (2)');
+ok(tabTitle({ ...none, stations: 1, drawn: [line()] }) === 'Selection (2)', 'a station and a line: Selection (2)');
+
+// the What group's name
+ok(whatName({ ...none, stations: 1 }) === 'Station', 'What: one station');
+ok(whatName({ ...none, legs: 1 }) === 'Survey leg', 'What: one leg');
+ok(whatName({ ...none, drawn: [line()] }) === 'Wall', 'What: one wall says its kind');
+ok(whatName({ ...none, stations: 3 }) === 'Selection', 'What: several');
+
+// actions
+const ids = (f: PickFacts) => actionsFor(f).join(',');
+ok(ids({ ...none, stations: 1 }) === 'section,undo-stations,done', 'one station: Section, Undo, Done');
+ok(ids({ ...none, stations: 2 }) === 'undo-stations,done', 'two stations: no Section');
+ok(ids({ ...none, legs: 1 }) === 'undo-stations,done', 'one leg: Undo, Done');
+ok(ids({ ...none, drawn: [line()] }) === 'refit,station-swap,edit-pattern,reset-style,done', 'one map wall');
+ok(ids({ ...none, drawn: [line({ map: false })] }) === 'refit,edit-pattern,reset-style,done', 'a profile wall: no Station swap');
+ok(ids({ ...none, drawn: [line(), line()] }) === 'station-swap,join,reset-style,done', 'two walls: Join, no refit or pattern');
+ok(ids({ ...none, drawn: [line(), area] }) === 'station-swap,reset-style,done', 'a wall and an area: no Join');
+ok(ids({ ...none, drawn: [leader] }) === 'station-swap,reset-style,add-arrow,remove-arrow,done', 'one leader: arrows');
+ok(ids({ ...none, drawn: [line({ customFill: true, fill: true, pattern: true })] }) === 'refit,station-swap,edit-pattern,done', 'My fill: no Reset style');
+ok(ids({ ...none, stations: 1, drawn: [line()] }) === 'undo-stations,station-swap,reset-style,done', 'a station and a wall');
+
+// a switch drawn as a button
+ok(pressState({ value: true, various: false }) === 'on', 'on');
+ok(pressState({ value: false, various: false }) === 'off', 'off');
+ok(pressState({ value: null, various: false }) === 'off', 'unset is off');
+ok(pressState({ value: null, various: true }) === 'mixed', 'various is mixed');
+
+// the which-shot list beside a station's Note
+const st = (notes: { source: string; on?: string; text: string }[]) => ({ type: 'station', data: { notes } });
+ok(stationNoteChoices([st([{ source: 'a', on: 'shot A1 -> A2', text: 'x' }])]).length === 0, 'one note: no list');
+ok(stationNoteChoices([st([{ source: 'a', on: 'shot A1 -> A2', text: 'x' }, { source: 'b', on: 'shot A3 -> A2', text: '' }])]).map((c) => c.on).join('|') === 'shot A1 -> A2|shot A3 -> A2', 'two notes: both listed, in order');
+ok(stationNoteChoices([st([{ source: 'a', text: 'x' }, { source: 'b', text: '' }]), st([])]).length === 0, 'two stations: no list');
+ok(stationNoteChoices([{ type: 'shot', data: { note: 'x' } }]).length === 0, 'a shot: no list');
+
+if (bad) process.exit(1);
+console.log('ribbon groups: ok');

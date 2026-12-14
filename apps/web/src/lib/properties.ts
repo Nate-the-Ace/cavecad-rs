@@ -38,6 +38,13 @@ export interface Prop<S extends Subject = Subject> {
   format?: (v: number) => string;
   /** The choices of a select, as [value, label] (read when the panel is drawn, so the list can follow the cave). */
   options?: () => [string, string][];
+  /** How the desktop ribbon draws it: `button` (a toggle as a button, pressed when on), `segmented` (a select as a
+   * row of small buttons, one per choice). Plain controls when unset. */
+  look?: 'button' | 'segmented';
+  /** A button's face: an icon the ribbon knows (`landmark`, `flip`) drawn big with the label, or a few letters (`B`) drawn small. */
+  face?: string;
+  /** While a slider is dragged, the drawn line's style text with `v` applied (the views redraw it at once), or null. */
+  preview?(s: S, v: Value): string | null;
   /** Whether this setting exists for that object. */
   applies(s: S): boolean;
   /** The value now, or null when it is not set. */
@@ -74,4 +81,9 @@ export function writeAll<S extends Subject>(subjects: S[], p: Prop<S>, v: Value)
 /** The properties grouped, in the order of `GROUPS`. */
 export function byGroup<S extends Subject>(props: Prop<S>[]): { group: Group; props: Prop<S>[] }[] {
   return GROUPS.map((group) => ({ group, props: props.filter((p) => p.group === group) })).filter((g) => g.props.length > 0);
+}
+
+/** How a switch drawn as a button shows: pressed, not pressed, or half-pressed when the picked things differ. */
+export function pressState(sv: { value: Value; various: boolean }): 'on' | 'off' | 'mixed' {
+  return sv.various ? 'mixed' : sv.value === true ? 'on' : 'off';
 }

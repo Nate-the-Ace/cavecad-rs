@@ -29,7 +29,7 @@ export interface NoteIO {
 
 /** What the Note reads from each kind of subject (loaded with the selection). */
 export interface NoteData {
-  station?: { id: string; notes: { source: string; text: string }[]; team_note: string };
+  station?: { id: string; notes: { source: string; on?: string; text: string }[]; team_note: string };
   shot?: { note: string };
   drawn?: { kind: string; text: string; note: string };
   scan?: { path: string };
@@ -77,4 +77,12 @@ export function noteProp<S extends Subject>(io: NoteIO, data: (s: S) => NoteData
       return isWords(d.drawn!.kind) ? io.setLineText(s.id, text(v)) : io.setLineNote(s.id, text(v));
     },
   };
+}
+
+/** The notes of ONE picked station written on two or more shots, for the ribbon's which-shot list beside the Note
+ * (spec 2026-12-13, decision 2). Empty for anything else: then the Note edits each one's first note. */
+export function stationNoteChoices(subjects: { type: string; data: unknown }[]): { source: string; on: string; text: string }[] {
+  if (subjects.length !== 1 || subjects[0].type !== 'station') return [];
+  const notes = (subjects[0].data as { notes?: { source: string; on?: string; text: string }[] }).notes ?? [];
+  return notes.length > 1 ? notes.map((n) => ({ source: n.source, on: n.on ?? '', text: n.text })) : [];
 }
