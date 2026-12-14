@@ -3,7 +3,7 @@
 
 use crate::page::{applied_declination, trip_shots};
 use cave_doc::{Action, Document, Field, Kind, Value};
-use cave_draw::{DrawError, Walls, WallsSource, set_walls_at, shot_now, walls_source};
+use cave_draw::{DrawError, Walls, WallsSource, factor_of, set_walls_at, shot_now, walls_source};
 use cave_id::{Id, IdSource};
 
 /// Why an edit was refused. Nothing changes when one is.
@@ -336,6 +336,66 @@ pub fn rename_station(doc: &Document, station: Id, name: &str) -> Result<Vec<Act
         field: Field::StationLabel,
         value: Value::Text(name.into()),
     }])
+}
+
+/// Moves a shot onto another trip's page without moving the cave (spec 2026-12-14-survey-drawn-registry, decision
+/// 10): its tape and walls are turned into the new trip's unit so they stay the same in metres, and when the new trip's
+/// declination differs from the one its bearing was reduced with, the shot keeps that one as its own, so its true
+/// bearing and the compass reading on the page both stay. Its place in survey order (which is cave-wide) is kept.
+/// Refused when the two trips hold the tape differently (slope or horizontal), which would move where it lands.
+pub fn move_shot_to_trip(doc: &Document, shot: Id, trip: Id) -> Result<Vec<Action>, EditError> {
+    let e = shot_entity(doc, shot)?;
+    let to = doc
+        .entity(trip)
+        .filter(|t| t.kind() == Kind::Trip)
+        .ok_or(EditError::NoSuchTrip)?;
+    let from_id = e.reference(Field::ShotTrip);
+    if from_id == Some(trip) {
+        return Ok(Vec::new());
+    }
+    let from = from_id.and_then(|t| doc.entity(t));
+    let horizontal = |t: Option<&cave_doc::Entity>| {
+        t.is_some_and(|t| t.text(Field::TripTapeMode) == "horizontal")
+    };
+    if horizontal(from) != horizontal(Some(to)) {
+        return Err(EditError::Invalid(
+            "the two trips hold the tape differently (slope and horizontal)",
+        ));
+    }
+    let mut actions = vec![Action::Set {
+        id: shot,
+        field: Field::ShotTrip,
+        value: Value::Ref(Some(trip)),
+    }];
+    let (was, now) = (factor_of(doc, from_id), factor_of(doc, Some(trip)));
+    if (was - now).abs() > 1e-12 {
+        for field in [
+            Field::ShotDistance,
+            Field::ShotLeft,
+            Field::ShotRight,
+            Field::ShotUp,
+            Field::ShotDown,
+        ] {
+            if let Some(v) = e.number(field) {
+                actions.push(Action::Set {
+                    id: shot,
+                    field,
+                    value: Value::Number(Some(v * was / now)),
+                });
+            }
+        }
+    }
+    let used = applied_declination(e, from);
+    if e.number(Field::ShotDeclination).is_none()
+        && (used - applied_declination(e, Some(to))).abs() > 1e-9
+    {
+        actions.push(Action::Set {
+            id: shot,
+            field: Field::ShotDeclination,
+            value: Value::Number(Some(used)),
+        });
+    }
+    Ok(actions)
 }
 
 /// Starts a new trip after the last one, in the same unit and declination. Returns its id with the actions.
