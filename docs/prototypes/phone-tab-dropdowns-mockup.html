@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone tab dropdowns</title>
+<style>
+  /* The app's dark tokens and phone spacing (apps/web/src/app.css, phone.css), read from the dev build 2026-12-14. */
+  :root {
+    --bg: #151f28; --panel: #1b2733; --panel-2: #213040; --line: #374d62; --text: #ecf5fe; --muted: #a9b8c6;
+    --accent: #188cff; --accent-bg: #2e455c; --field: #121a21; --warn: #f0b24a; --ok: #2fb36d; --dim: #788ca1;
+    --p-gap: 4px; --p-pad: 6px; --p-row: 40px; --p-hit: 44px; --p-radius: 8px; --p-font: 14px; --p-font-small: 13px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e151c; color: var(--text); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .page { max-width: 1240px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .lede { color: var(--muted); margin: 0 0 22px; max-width: 760px; }
+  h2 { font-size: 17px; margin: 34px 0 4px; }
+  .why { color: var(--muted); margin: 0 0 12px; max-width: 820px; }
+  .pair { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; gap: 6px; }
+  .cap { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .cap b { color: var(--text); text-transform: none; letter-spacing: 0; font-size: 13px; }
+  .note { font-size: 12px; color: var(--muted); max-width: 375px; }
+
+  /* a phone screen, 375pt wide, cut to its top */
+  .phone { width: 375px; max-width: calc(100vw - 32px); height: 430px; background: var(--bg); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; position: relative; font-size: var(--p-font); }
+  .phone.short { height: 300px; }
+  .ghost { padding: 8px var(--p-pad); display: flex; flex-direction: column; gap: 6px; }
+  .ghost i { display: block; height: 40px; border-radius: var(--p-radius); background: var(--panel-2); opacity: 0.45; }
+  .ghost i.s { height: 22px; width: 60%; }
+
+  button { font: inherit; color: inherit; cursor: pointer; }
+  svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  /* the top row of screens, as today */
+  .tabs { display: flex; align-items: center; height: 46px; padding: 0 2px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .tab { flex: none; height: 44px; min-width: 44px; padding: 0 1px; border: 0; background: none; display: flex; align-items: center; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; height: 34px; min-width: 34px; padding: 0 7px; border-radius: 999px; background: var(--panel-2); font-weight: 500; white-space: nowrap; }
+  .tab.on .pill { background: var(--accent); color: #fff; }
+  .tab.caves { flex: 0 1 auto; min-width: 0; }
+  .tab.caves .pill { min-width: 0; max-width: 100%; }
+  .cname { min-width: 0; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid currentColor; opacity: 0.5; flex: none; }
+  .dot.on { background: var(--ok); border-color: var(--ok); opacity: 1; }
+  .unsaved { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
+  .me { margin-left: auto; width: 30px; height: 30px; border-radius: 50%; background: #7d8a3a; display: grid; place-items: center; font-size: 12px; font-weight: 600; margin-right: 6px; flex: none; }
+
+  /* a screen's own header row */
+  .head { display: flex; align-items: center; gap: var(--p-gap); padding: var(--p-gap) var(--p-pad); border-bottom: 1px solid var(--line); background: var(--bg); }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: var(--p-radius); overflow: hidden; flex: none; }
+  .seg button { height: 40px; min-width: 40px; padding: 0 10px; border: 0; border-right: 1px solid var(--line); background: var(--panel-2); display: grid; place-items: center; }
+  .seg button:last-child { border-right: 0; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .seg.text button { font-weight: 500; }
+  .sq { width: 40px; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); display: grid; place-items: center; flex: none; }
+  .sq.bare { border: 0; background: none; }
+  .moreb { height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); display: inline-flex; align-items: center; gap: 6px; flex: none; }
+  .moreb .w { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
+  .grow { flex: 1; min-width: 0; }
+  .sel { flex: 1; min-width: 0; height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--field); display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .sel span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sum { padding: 0 var(--p-pad) 4px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sum b { color: var(--text); }
+  .sum .w { color: var(--warn); }
+  .grid2 { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--p-gap); padding: var(--p-gap) var(--p-pad); border-bottom: 1px solid var(--line); }
+  .grid2 button { height: 40px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); font-weight: 500; }
+  .grid2 button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* THE PROPOSAL: one button that names where you are, a menu of the rest */
+  .dd { position: relative; display: flex; min-width: 0; }
+  .ddb { height: 40px; padding: 0 10px 0 10px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); display: inline-flex; align-items: center; gap: 8px; font-weight: 600; min-width: 0; }
+  .ddb .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ddb .chev { opacity: 0.7; }
+  .ddb.pillish { height: 34px; border-radius: 999px; background: var(--accent); border-color: var(--accent); color: #fff; padding: 0 10px 0 12px; }
+  .ddb[aria-expanded="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .menu { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; min-width: 230px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 28px rgb(0 0 0 / 0.45); display: none; }
+  .menu.open { display: block; }
+  .menu.right { left: auto; right: 0; }
+  .menu button { width: 100%; height: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: none; display: flex; align-items: center; gap: 10px; text-align: left; }
+  .menu button:active, .menu button:hover { background: var(--panel-2); }
+  .menu button.cur { background: var(--accent-bg); }
+  .menu button .x { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .menu button .ck { margin-left: auto; color: var(--accent); }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+  .menu h5 { margin: 6px 10px 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 500; }
+  .menu .sub { padding-left: 28px; height: 40px; font-size: 13px; }
+
+  .qs { margin-top: 44px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); max-width: 860px; }
+  .qs h2 { margin-top: 0; }
+  .qs ol { margin: 8px 0 0; padding-left: 20px; }
+  .qs li { margin: 8px 0; }
+  .qs li span { color: var(--muted); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <!-- lucide outlines -->
+  <symbol id="book" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+  <symbol id="table" viewBox="0 0 24 24"><path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18"/></symbol>
+  <symbol id="images" viewBox="0 0 24 24"><path d="M18 22H4a2 2 0 0 1-2-2V6"/><path d="m22 13-1.296-1.296a2.41 2.41 0 0 0-3.408 0L11 18"/><circle cx="12" cy="8" r="2"/><rect width="16" height="16" x="6" y="2" rx="2"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="cam" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+  <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+  <symbol id="redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M22 12h-4M6 12H2M12 6V2M12 22v-4"/></symbol>
+  <symbol id="pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/></symbol>
+  <symbol id="map" viewBox="0 0 24 24"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15M9 3.236v15"/></symbol>
+  <symbol id="chart" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></symbol>
+  <symbol id="square" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 12h18"/></symbol>
+</svg>
+
+<div class="page">
+  <h1>Phone: every tab row as a dropdown</h1>
+  <p class="lede">The phone has four rows of tabs: the screens along the top, the Sketch views, the Notebook views and the
+  Settings sections. For each row, <b>Now</b> is today's layout at 375 pt, and <b>Dropdown</b> is one button that names
+  where you are, with a menu of the rest. Tap the dropdown buttons to open them. At the end, one menu does the screens and
+  their views together.</p>
+
+  <!-- 1 ─────────────────────────── screens -->
+  <h2>1. Screens (Caves, Survey, Sketch, Notebook, Settings)</h2>
+  <p class="why">Today: five pills and your avatar; the cave pill shortens its name to fit. Dropdown: the cave name gets the
+  room, one pill names the screen you are on. The Survey link dot and the unsaved dot move onto the button and into the menu.</p>
+  <div class="pair">
+    <div class="col">
+      <div class="cap"><b>Now</b></div>
+      <div class="phone short">
+        <div class="tabs">
+          <button class="tab caves"><span class="pill"><span class="cname">Pitfall Cave</span><span class="unsaved"></span></span></button>
+          <button class="tab"><span class="pill">Survey<span class="dot"></span></span></button>
+          <button class="tab"><span class="pill">Sketch</span></button>
+          <button class="tab on"><span class="pill">Notebook</span></button>
+          <button class="tab"><span class="pill"><svg class="i"><use href="#gear"/></svg></span></button>
+          <span class="me">L</span>
+        </div>
+        <div class="ghost"><i></i><i></i><i class="s"></i><i></i></div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="cap"><b>Dropdown</b></div>
+      <div class="phone short">
+        <div class="tabs" style="gap:4px;padding-left:6px">
+          <div class="dd">
+            <button class="ddb pillish" aria-expanded="false" data-menu="m1"><svg class="i"><use href="#book"/></svg><span class="t">Notebook</span><svg class="i chev"><use href="#chev"/></svg></button>
+            <div class="menu" id="m1">
+              <button><svg class="i"><use href="#folder"/></svg>Caves<span class="x">Pitfall Cave ●</span></button>
+              <button><svg class="i"><use href="#target"/></svg>Survey<span class="x">no instrument ○</span></button>
+              <button><svg class="i"><use href="#pen"/></svg>Sketch</button>
+              <button class="cur"><svg class="i"><use href="#book"/></svg>Notebook<svg class="i ck"><use href="#check"/></svg></button>
+              <hr>
+              <button><svg class="i"><use href="#gear"/></svg>Settings</button>
+            </div>
+          </div>
+          <span class="grow" style="display:flex;align-items:center;gap:5px;color:var(--muted);font-weight:500;overflow:hidden;white-space:nowrap"><span style="overflow:hidden;text-overflow:ellipsis">Pitfall Cave</span><span class="unsaved"></span></span>
+          <span class="me">L</span>
+        </div>
+        <div class="ghost"><i></i><i></i><i class="s"></i><i></i></div>
+      </div>
+      <div class="note">Going from Survey to Sketch is two taps instead of one. The cave name is plain text here; tapping it
+      could open Caves.</div>
+    </div>
+  </div>
+
+  <!-- 2 ─────────────────────────── sketch views -->
+  <h2>2. Sketch views (Map, Profile, Section)</h2>
+  <p class="why">Today: three words in a segmented switch, then Photo, Note and Undo/Redo. Dropdown: one button, which
+  leaves room for the tools.</p>
+  <div class="pair">
+    <div class="col">
+      <div class="cap"><b>Now</b></div>
+      <div class="phone short">
+        <div class="tabs"><button class="tab"><span class="pill"><span class="cname">Pitfall…</span></span></button><button class="tab"><span class="pill">Survey<span class="dot"></span></span></button><button class="tab on"><span class="pill">Sketch</span></button><button class="tab"><span class="pill">Notebook</span></button><button class="tab"><span class="pill"><svg class="i"><use href="#gear"/></svg></span></button><span class="me">L</span></div>
+        <div class="head">
+          <div class="seg text"><button class="on">Map</button><button>Profile</button><button>Section</button></div>
+          <span class="grow"></span>
+          <button class="sq"><svg class="i"><use href="#cam"/></svg></button>
+          <button class="sq"><svg class="i"><use href="#mic"/></svg></button>
+          <button class="sq bare"><svg class="i"><use href="#undo"/></svg></button>
+          <button class="sq bare"><svg class="i"><use href="#redo"/></svg></button>
+        </div>
+        <div class="ghost"><i style="height:180px"></i></div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="cap"><b>Dropdown</b></div>
+      <div class="phone short">
+        <div class="tabs"><button class="tab"><span class="pill"><span class="cname">Pitfall…</span></span></button><button class="tab"><span class="pill">Survey<span class="dot"></span></span></button><button class="tab on"><span class="pill">Sketch</span></button><button class="tab"><span class="pill">Notebook</span></button><button class="tab"><span class="pill"><svg class="i"><use href="#gear"/></svg></span></button><span class="me">L</span></div>
+        <div class="head">
+          <div class="dd">
+            <button class="ddb" aria-expanded="false" data-menu="m2"><svg class="i"><use href="#map"/></svg><span class="t">Map</span><svg class="i chev"><use href="#chev"/></svg></button>
+            <div class="menu" id="m2">
+              <button class="cur"><svg class="i"><use href="#map"/></svg>Map<svg class="i ck"><use href="#check"/></svg></button>
+              <button><svg class="i"><use href="#chart"/></svg>Profile</button>
+              <button><svg class="i"><use href="#square"/></svg>Section<span class="x">A7</span></button>
+            </div>
+          </div>
+          <span class="grow"></span>
+          <button class="sq"><svg class="i"><use href="#cam"/></svg></button>
+          <button class="sq"><svg class="i"><use href="#mic"/></svg></button>
+          <button class="sq bare"><svg class="i"><use href="#undo"/></svg></button>
+          <button class="sq bare"><svg class="i"><use href="#redo"/></svg></button>
+        </div>
+        <div class="ghost"><i style="height:180px"></i></div>
+      </div>
+      <div class="note">Only three views, and people flip between Map and Profile while sketching, so this one costs the most
+      taps for the least room.</div>
+    </div>
+  </div>
+
+  <!-- 3 ─────────────────────────── notebook views -->
+  <h2>3. Notebook views (Notebook, Stations, Photos, Notes, Cavers)</h2>
+  <p class="why">Today (after this morning's fix): five icons and More, then undo, the trip and New trip. Dropdown: the
+  view's name in words, and the trip moves back up beside it.</p>
+  <div class="pair">
+    <div class="col">
+      <div class="cap"><b>Now</b></div>
+      <div class="phone">
+        <div class="tabs"><button class="tab"><span class="pill"><span class="cname">Pitfall…</span></span></button><button class="tab"><span class="pill">Survey<span class="dot"></span></span></button><button class="tab"><span class="pill">Sketch</span></button><button class="tab on"><span class="pill">Notebook</span></button><button class="tab"><span class="pill"><svg class="i"><use href="#gear"/></svg></span></button><span class="me">L</span></div>
+        <div class="head">
+          <div class="seg"><button class="on"><svg class="i"><use href="#book"/></svg></button><button><svg class="i"><use href="#table"/></svg></button><button><svg class="i"><use href="#images"/></svg></button><button><svg class="i"><use href="#mic"/></svg></button><button><svg class="i"><use href="#users"/></svg></button></div>
+          <span class="grow"></span>
+          <button class="moreb">More<span class="w"></span></button>
+        </div>
+        <div class="head" style="border-bottom:0">
+          <button class="sq bare"><svg class="i"><use href="#undo"/></svg></button>
+          <button class="sq bare"><svg class="i"><use href="#redo"/></svg></button>
+          <div class="sel"><span>1. ENTRANCE SERIES</span><svg class="i"><use href="#chev"/></svg></div>
+          <button class="sq"><svg class="i"><use href="#plus"/></svg></button>
+        </div>
+        <div class="sum"><b>424 ft</b> · 14 shots · 0 splays<span class="w"> · 2 to check</span></div>
+        <div class="ghost"><i></i><i></i><i></i><i></i></div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="cap"><b>Dropdown</b></div>
+      <div class="phone">
+        <div class="tabs"><button class="tab"><span class="pill"><span class="cname">Pitfall…</span></span></button><button class="tab"><span class="pill">Survey<span class="dot"></span></span></button><button class="tab"><span class="pill">Sketch</span></button><button class="tab on"><span class="pill">Notebook</span></button><button class="tab"><span class="pill"><svg class="i"><use href="#gear"/></svg></span></button><span class="me">L</span></div>
+        <div class="head">
+          <div class="dd">
+            <button class="ddb" aria-expanded="false" data-menu="m3"><svg class="i"><use href="#book"/></svg><span class="t">Notebook</span><svg class="i chev"><use href="#chev"/></svg></button>
+            <div class="menu" id="m3">
+              <button class="cur"><svg class="i"><use href="#book"/></svg>Notebook<span class="x">shots</span><svg class="i ck" style="margin-left:8px"><use href="#check"/></svg></button>
+              <button><svg class="i"><use href="#table"/></svg>Stations<span class="x">71</span></button>
+              <button><svg class="i"><use href="#images"/></svg>Photos<span class="x">12</span></button>
+              <button><svg class="i"><use href="#mic"/></svg>Notes<span class="x">3</span></button>
+              <button><svg class="i"><use href="#users"/></svg>Cavers<span class="x">5</span></button>
+            </div>
+          </div>
+          <div class="sel"><span>1. ENTRANCE SERIES</span><svg class="i"><use href="#chev"/></svg></div>
+          <button class="moreb">More<span class="w"></span></button>
+        </div>
+        <div class="head" style="border-bottom:0">
+          <button class="sq bare"><svg class="i"><use href="#undo"/></svg></button>
+          <button class="sq bare"><svg class="i"><use href="#redo"/></svg></button>
+          <span class="sum grow" style="padding:0"><b>424 ft</b> · 14 shots · 0 splays<span class="w"> · 2 to check</span></span>
+          <button class="sq"><svg class="i"><use href="#plus"/></svg></button>
+        </div>
+        <div class="ghost"><i></i><i></i><i></i><i></i></div>
+      </div>
+      <div class="note">The trip shares the row with the view button again, so its name is cut to about 12 letters
+      ("1. ENTRANCE S…"). The menu can show a count beside each view.</div>
+    </div>
+  </div>
+
+  <!-- 4 ─────────────────────────── settings sections -->
+  <h2>4. Settings sections (Connection, Survey, Notebook, Sketch, Cave, Display, About)</h2>
+  <p class="why">Today: seven words in two rows of buttons. Dropdown: one button, so the section's settings start higher up.</p>
+  <div class="pair">
+    <div class="col">
+      <div class="cap"><b>Now</b></div>
+      <div class="phone short">
+        <div class="tabs"><button class="tab"><span class="pill"><span class="cname">Pitfall…</span></span></button><button class="tab"><span class="pill">Survey<span class="dot"></span></span></button><button class="tab"><span class="pill">Sketch</span></button><button class="tab"><span class="pill">Notebook</span></button><button class="tab on"><span class="pill"><svg class="i"><use href="#gear"/></svg></span></button><span class="me">L</span></div>
+        <div class="grid2">
+          <button class="on">Connection</button><button>Survey</button><button>Notebook</button><button>Sketch</button>
+          <button>Cave</button><button>Display</button><button>About</button>
+        </div>
+        <div class="ghost"><i></i><i></i><i class="s"></i></div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="cap"><b>Dropdown</b></div>
+      <div class="phone short" style="height:420px">
+        <div class="tabs"><button class="tab"><span class="pill"><span class="cname">Pitfall…</span></span></button><button class="tab"><span class="pill">Survey<span class="dot"></span></span></button><button class="tab"><span class="pill">Sketch</span></button><button class="tab"><span class="pill">Notebook</span></button><button class="tab on"><span class="pill"><svg class="i"><use href="#gear"/></svg></span></button><span class="me">L</span></div>
+        <div class="head">
+          <div class="dd" style="flex:1">
+            <button class="ddb" style="flex:1;justify-content:space-between" aria-expanded="false" data-menu="m4"><span class="t">Connection</span><svg class="i chev"><use href="#chev"/></svg></button>
+            <div class="menu" id="m4" style="right:0">
+              <button class="cur">Connection<svg class="i ck"><use href="#check"/></svg></button>
+              <button>Survey</button><button>Notebook</button><button>Sketch</button><button>Cave</button><button>Display</button>
+              <hr><button>About</button>
+            </div>
+          </div>
+        </div>
+        <div class="ghost"><i></i><i></i><i class="s"></i><i></i></div>
+      </div>
+      <div class="note">Settings is visited rarely and the sections are words, so a dropdown loses little here.</div>
+    </div>
+  </div>
+
+  <!-- 5 ─────────────────────────── one menu -->
+  <h2>5. Or: one menu for the screen and its view</h2>
+  <p class="why">The top button reads "Notebook › Photos". Its menu lists every screen, and under Sketch and Notebook their
+  views, so any place is two taps away and the screens lose their own view switches.</p>
+  <div class="pair">
+    <div class="col">
+      <div class="cap"><b>One menu</b></div>
+      <div class="phone" style="height:640px">
+        <div class="tabs" style="gap:4px;padding-left:6px">
+          <div class="dd">
+            <button class="ddb pillish" aria-expanded="false" data-menu="m5"><svg class="i"><use href="#images"/></svg><span class="t">Notebook › Photos</span><svg class="i chev"><use href="#chev"/></svg></button>
+            <div class="menu" id="m5" style="min-width:260px">
+              <button><svg class="i"><use href="#folder"/></svg>Caves<span class="x">Pitfall Cave ●</span></button>
+              <button><svg class="i"><use href="#target"/></svg>Survey<span class="x">no instrument ○</span></button>
+              <h5>Sketch</h5>
+              <button class="sub"><svg class="i"><use href="#map"/></svg>Map</button>
+              <button class="sub"><svg class="i"><use href="#chart"/></svg>Profile</button>
+              <button class="sub"><svg class="i"><use href="#square"/></svg>Section</button>
+              <h5>Notebook</h5>
+              <button class="sub"><svg class="i"><use href="#book"/></svg>Notebook</button>
+              <button class="sub"><svg class="i"><use href="#table"/></svg>Stations</button>
+              <button class="sub cur"><svg class="i"><use href="#images"/></svg>Photos<svg class="i ck"><use href="#check"/></svg></button>
+              <button class="sub"><svg class="i"><use href="#mic"/></svg>Notes</button>
+              <button class="sub"><svg class="i"><use href="#users"/></svg>Cavers</button>
+              <hr>
+              <button><svg class="i"><use href="#gear"/></svg>Settings</button>
+            </div>
+          </div>
+          <span class="grow"></span>
+          <span class="me">L</span>
+        </div>
+        <div class="ghost"><i></i><i></i><i></i><i></i></div>
+      </div>
+      <div class="note">Frees the most room on every screen, but every move is two taps and the menu is long (13 rows).</div>
+    </div>
+  </div>
+
+  <div class="qs">
+    <h2>Questions</h2>
+    <ol>
+      <li>Which rows become dropdowns: the screens (1), the Sketch views (2), the Notebook views (3), the Settings
+        sections (4), or the one combined menu (5)? <span>My lean: 4 only, maybe 3. The screens and Sketch views are
+        switched often in the cave, where one tap matters.</span></li>
+      <li>On a dropdown button, show the icon and the name, or the name only?</li>
+      <li>Should the menu show a count beside each Notebook view (71 stations, 12 photos)?</li>
+      <li>For 3: the trip goes back up beside the view button and its name is cut short. Is that acceptable, or should the
+        trip keep its own row?</li>
+      <li>For 1: should tapping the cave name open Caves, as the Caves pill does today?</li>
+    </ol>
+  </div>
+</div>
+
+<script>
+  // one menu open at a time; a tap outside closes it; a pick moves the check and renames the button
+  const close = () => document.querySelectorAll('.menu.open').forEach((m) => { m.classList.remove('open'); document.querySelector(`[data-menu="${m.id}"]`).setAttribute('aria-expanded', 'false'); });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.ddb');
+    if (b) {
+      const m = document.getElementById(b.dataset.menu);
+      const was = m.classList.contains('open');
+      close();
+      if (!was) { m.classList.add('open'); b.setAttribute('aria-expanded', 'true'); }
+      return;
+    }
+    const item = e.target.closest('.menu button');
+    if (item) {
+      const m = item.closest('.menu');
+      const btn = document.querySelector(`[data-menu="${m.id}"]`);
+      m.querySelectorAll('button').forEach((x) => { x.classList.remove('cur'); x.querySelector('.ck')?.remove(); });
+      item.classList.add('cur');
+      item.insertAdjacentHTML('beforeend', '<svg class="i ck"><use href="#check"/></svg>');
+      const name = [...item.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim())?.textContent.trim() ?? '';
+      const icon = item.querySelector('svg use')?.getAttribute('href');
+      const t = btn.querySelector('.t');
+      if (m.id === 'm5') {
+        const head = item.classList.contains('sub') ? [...m.children].slice(0, [...m.children].indexOf(item)).reverse().find((n) => n.tagName === 'H5')?.textContent : '';
+        t.textContent = head ? `${head} › ${name}` : name;
+      } else t.textContent = name;
+      const bi = btn.querySelector('svg:not(.chev) use');
+      if (bi && icon) bi.setAttribute('href', icon);
+      close();
+      return;
+    }
+    if (!e.target.closest('.menu')) close();
+  });
+</script>
+</body>
+</html>
