@@ -357,5 +357,13 @@ removeFromAll(three, teamP, 'ben');
 ok(tcalls.join() === '-t1:ben', 'remove from all takes them off only where they are');
 ok(['Trip', 'Team', 'Start', 'Page', 'Fit', 'Scan'].map(at).every((x, i, a) => x >= 0 && (i === 0 || x === a[i - 1] + 1)), 'Team, Start, Page and Fit come between Trip and Scan');
 
+// A scan page keeps its page's Note; a trip and a member have none (spec 2026-12-14-trips-scans-registry decisions 7, 27)
+const pageN = (path: string): N => ({ type: 'scanpage', id: path, data: { scan: { path } } });
+ok(real.read(pageN('a/p1.png')) === 'smudged', 'a scan page reads its own note');
+calls.length = 0;
+writeAll([pageN('a/p3.png')], real, 'seen');
+ok(calls.join() === 'scanNote a/p3.png=seen', 'a scan page writes its own note');
+ok(!real.applies({ type: 'trip', id: 't', data: {} }) && !real.applies({ type: 'member', id: 'm', data: {} }), 'a trip and a member have no Note');
+
 if (bad) process.exit(1);
 console.log('properties ok');

@@ -5,11 +5,12 @@
 //  - a shot: its note
 //  - a symbol, text or callout: its words (the label drawn on the map)
 //  - any other drawn line or area (wall, ledge, fill ...): its own note, apart from the words drawn on the map
-//  - a placed scan: the team's note on that page
+//  - a placed scan or a scan page: the team's note on that page
 //  - a station photo: its caption
 //  - a voice note: its title
 //  - a saved clip measurement: its label
 //  - a caver (the Cavers panel): the note kept about them
+// A trip and a trip member have no Note (spec 2026-12-14-trips-scans-registry decision 7).
 // This file knows no engine (the engine comes in as `NoteIO`), so the rules are testable without the browser build.
 import type { Prop, Subject } from './properties';
 
@@ -53,7 +54,7 @@ export function noteProp<S extends Subject>(io: NoteIO, data: (s: S) => NoteData
     label: 'Note',
     group: 'Note',
     control: 'note',
-    applies: () => true,
+    applies: (s) => s.type !== 'trip' && s.type !== 'member',
     read: (s) => {
       const d = data(s);
       if (s.type === 'station') return d.station!.notes[0]?.text ?? d.station!.team_note;
@@ -62,7 +63,7 @@ export function noteProp<S extends Subject>(io: NoteIO, data: (s: S) => NoteData
       if (s.type === 'photo') return d.photo!.caption;
       if (s.type === 'voice') return d.voice!.title;
       if (s.type === 'caver') return d.caver!.note;
-      if (s.type === 'scan') return io.scanNote(scanPage(d.scan!.path));
+      if (s.type === 'scan' || s.type === 'scanpage') return io.scanNote(scanPage(d.scan!.path));
       return isWords(d.drawn!.kind) ? d.drawn!.text : d.drawn!.note;
     },
     write: (s, v) => {
@@ -73,7 +74,7 @@ export function noteProp<S extends Subject>(io: NoteIO, data: (s: S) => NoteData
       if (s.type === 'photo') return io.setPhotoCaption(s.id, text(v));
       if (s.type === 'voice') return io.setNoteTitle(s.id, text(v));
       if (s.type === 'caver') return io.setCaverNote(s.id, text(v));
-      if (s.type === 'scan') return io.setScanNote(scanPage(d.scan!.path), text(v));
+      if (s.type === 'scan' || s.type === 'scanpage') return io.setScanNote(scanPage(d.scan!.path), text(v));
       return isWords(d.drawn!.kind) ? io.setLineText(s.id, text(v)) : io.setLineNote(s.id, text(v));
     },
   };
