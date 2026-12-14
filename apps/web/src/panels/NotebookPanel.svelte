@@ -334,20 +334,21 @@
     <div class="chead">
       <div class="r1">
         {@render lead?.()}
+        <button class="moreb" aria-haspopup="dialog" disabled={!page} onclick={() => (sheet = { kind: 'more' })}>More{#if page && !page.date}<span class="dot" aria-label="no date"></span>{/if}</button>
+      </div>
+      <!-- the trip gets a row of its own: beside the view buttons it was squeezed to its number -->
+      <div class="r2">
+        <PanelUndo scope="notebook" label="in the notebook" />
         <select value={cave.trip} aria-label="Trip" onchange={(e) => (cave.trip = e.currentTarget.value)}>
           {#each trips as t}<option value={t.id}>{tripLabel(t)}</option>{/each}
         </select>
         <button class="sq" title="Start a new trip (a new page)" aria-label="New trip" onclick={newTrip}><Plus size={18} /></button>
-        <button class="moreb" aria-haspopup="dialog" disabled={!page} onclick={() => (sheet = { kind: 'more' })}>More{#if page && !page.date}<span class="dot" aria-label="no date"></span>{/if}</button>
       </div>
-      <div class="r2">
-        <PanelUndo scope="notebook" label="in the notebook" />
-        {#if message}
-          <span class="msg" role="alert">{message}</span>
-        {:else if page}
-          <span class="sum" role="status"><b>{formatLength(page.totals.length, units, 1)}</b> · {page.totals.shots} shots · {page.totals.splays} splays{#if page.totals.warnings}<span class="warn"> · {page.totals.warnings} to check</span>{/if}</span>
-        {/if}
-      </div>
+      {#if message}
+        <span class="msg" role="alert">{message}</span>
+      {:else if page}
+        <span class="sum" role="status"><b>{formatLength(page.totals.length, units, 1)}</b> · {page.totals.shots} shots · {page.totals.splays} splays{#if page.totals.warnings}<span class="warn"> · {page.totals.warnings} to check</span>{/if}</span>
+      {/if}
     </div>
   {/if}
 
@@ -571,15 +572,16 @@
   .compact button { min-height: 40px; touch-action: manipulation; }
   .chead { display: flex; flex-direction: column; gap: 2px; padding: var(--p-gap, 4px) var(--p-pad, 6px); border-bottom: 1px solid var(--line); flex: none; }
   .r1, .r2 { display: flex; align-items: center; gap: var(--p-gap, 4px); }
-  .r1 select { flex: 1; min-width: 0; }
+  .r2 select { flex: 1; min-width: 0; }
+  .r1 .moreb { margin-left: auto; }
   .sq, .r2 :global(button) { flex: none; width: 40px; height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--p-radius, 8px); background: var(--panel-2); color: var(--text); }
   .r2 :global(button:disabled), .compact button:disabled { opacity: 0.4; }
   button.moreb, .cadd button, button.nxt { flex: none; position: relative; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--p-radius, 8px); background: var(--panel-2); color: var(--text); font: inherit; }
   .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-left: 4px; vertical-align: middle; }
-  .sum, .r2 .msg { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sum, .chead .msg { flex: none; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sum b { color: var(--text); }
   .sum .warn { color: var(--warn); }
-  .r2 .msg { color: var(--danger); }
+  .chead .msg { color: var(--danger); }
   .clist { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; padding: 0 var(--p-pad, 6px); }
   .colhead, .cshot { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) 40px; gap: 3px; align-items: center; }
   .nobs .colhead, .nobs .cshot { grid-template-columns: repeat(3, minmax(0, 1fr)) 40px; }
