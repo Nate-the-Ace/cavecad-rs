@@ -1,6 +1,6 @@
 <script lang="ts">
   // The phone's Sketch tab: the app's own Map, Profile and Cross Section panels (the ones the desktop dock mounts),
-  // behind the screen menu's Sketch rows, under ONE bar: [tools] [undo redo] (Surface Data is in Settings > Cave).
+  // behind the screen menu's Sketch rows, under ONE bar: [undo redo] (Photo, Clip and Note are in a picked station's slide-up) (Surface Data is in Settings > Cave).
   // The undo pair is the active view's own scope; the panels' own pairs are hidden (.canvas rule below) so the phone
   // shows just one. Each view is made the first time it is picked and then kept (hidden), so the 3D Map keeps its camera.
   // Under the bar: one 41px row with the drawing-type dropdown and Symbols button (PhoneToolStrip). Over the canvas:
@@ -16,8 +16,6 @@
   import PhoneObjectSettings from './PhoneObjectSettings.svelte';
   import LiveStrip from './LiveStrip.svelte';
   import PanelUndo from './PanelUndo.svelte';
-  import CameraButton from './CameraButton.svelte';
-  import NoteButton from './NoteButton.svelte';
   import MapPanel from '../panels/MapPanel.svelte';
   import ProfilePanel from '../panels/ProfilePanel.svelte';
   import SectionPanel from '../panels/SectionPanel.svelte';
@@ -55,7 +53,8 @@
 
 <div class="sketch">
   <div class="bar">
-    <div class="tools"><CameraButton scope={current.id} /><NoteButton scope={current.id} /></div>
+    <!-- Photo, Clip and Note are in a picked station's slide-up (Nathan, 14 Dec: not twice); the Survey screen has its own -->
+    <div class="tools"></div>
     {#key current.id}<div class="undo"><PanelUndo scope={current.id} label={current.label} /></div>{/key}
   </div>
   <PhoneToolStrip onSymbols={() => (picker = true)} />

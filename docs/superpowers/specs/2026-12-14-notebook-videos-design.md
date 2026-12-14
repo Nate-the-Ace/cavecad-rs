@@ -25,7 +25,7 @@ stands at), and to take photos and clips from the Notebook views and choose the 
   ribbon ("Play" for a clip no view shows) opens the Videos panel instead of Photos.
 
 ### Taking things for a station
-- **Sketch bar** (Map, Profile, Section): keeps its Photo and Note buttons, for the station you stand at (unchanged).
+- **Sketch bar** (Map, Profile, Section): its Photo and Note buttons are removed (Nathan, 14 Dec: "there are now duplicate camera and mic buttons. remove the ones on the top"); take them from a picked station's slide-up. The Survey screen keeps its own for the station you stand at.
 - **A picked station's slide-up** on Sketch › Map, Profile or Section: a row of three buttons under its title,
   **Photo**, **Clip**, **Note**, which take that thing **for the picked station** (one undo step in the view showing).
   The Clip's recorder guides by the picked station's neighbours.
@@ -53,7 +53,7 @@ Mockup: `docs/prototypes/station-slideup-mockup.html` (option B, chosen).
 ## Decisions (Nathan, 2026-12-14)
 
 1. Name: Videos. 2. Layout: list rows. 3. Photos: stills only. 4. Desktop: a Videos panel too, like Photos.
-5. Capture from both the Sketch bar (standing station) and a picked station's slide-up. 6. Slide-up on Map, Profile and
+5. Capture from a picked station's slide-up on Sketch (first both places, then the Sketch bar's buttons were removed as duplicates); the Survey screen keeps its own. 6. Slide-up on Map, Profile and
 Section. 7. Take photo: always ask the station, nothing chosen. 8. Record clip: record first, then choose. 9. The slide-up: option B (essentials; ⋯ opens a full sheet). 10. Station essentials: Photo · Clip · Note, walls, Note. 11. Legs and splays too: readings and Note. 12. Wall and reading labels inside their boxes, left.
 
 ## Parts
