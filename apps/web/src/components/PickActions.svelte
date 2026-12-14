@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Actions group of a picked selection's tab (spec 2026-12-13-ribbon-registry, decision 5): only what applies to
   // the pick (lib/ribbon-groups.ts `actionsFor`). Each runs the same code the old hand-drawn tabs ran.
-  import { Check, Merge, ArrowUpDown, Scissors, RefreshCw, Image as ImageIcon, Layers, BookOpen, ScanLine, Trash2, Users, UserMinus, Crosshair } from '@lucide/svelte';
+  import { Check, Merge, ArrowUpDown, Scissors, RefreshCw, Image as ImageIcon, Layers, BookOpen, ScanLine, Trash2, Users, UserMinus, Crosshair, Maximize2, ListChecks, SquarePlus } from '@lucide/svelte';
   import { moveToOtherLevel, otherLevelTitle } from '../lib/line-level';
   import PanelUndo from './PanelUndo.svelte';
   import { cave, changed, clearPick, option, requestRefit, selectIds } from '../lib/cave.svelte';
@@ -19,6 +19,9 @@
   import { caverFocus } from '../lib/caver-focus.svelte';
   import { align, select, trimming } from '../lib/scans.svelte';
   import type { MemberSubject, ScanPageSubject } from '../lib/property-defs';
+  import { addViewframe, pickFrame, vf } from '../lib/viewframe.svelte';
+  import { doneGrid, grid, gridParams, shownStations } from '../lib/section-grid.svelte';
+  import { splitFrame } from '../lib/sheet-props';
 
   let { subjects, facts }: { subjects: AnySubject[]; facts: PickFacts; part?: string } = $props();
 
@@ -27,6 +30,75 @@
   const station = $derived(subjects.find((s) => s.type === 'station')?.id ?? '');
   const photoId = $derived(subjects.find((s) => s.type === 'photo')?.id ?? '');
   const voiceId = $derived(subjects.find((s) => s.type === 'voice')?.id ?? '');
+  const frameIds = $derived(subjects.filter((s) => s.type === 'viewframe').map((s) => s.id));
+  const gridIds = $derived(subjects.filter((s) => s.type === 'sectiongrid').map((s) => s.id));
+  const sheetIds = $derived(subjects.filter((s) => s.type === 'sheet').map((s) => s.id));
+  /** The picked frames by sheet. */
+  const framesBySheet = $derived.by(() => {
+    const m = new Map<string, string[]>();
+    for (const id of frameIds) {
+      const [sheet, frame] = splitFrame(id);
+      m.set(sheet, [...(m.get(sheet) ?? []), frame]);
+    }
+    return m;
+  });
+  /** Delete never takes a sheet's last frame (decision 17). */
+  const canDelete = $derived.by(() => {
+    void cave.version;
+    if (!acts.has('delete-frames')) return false;
+    const all = engine.sheetsList();
+    return [...framesBySheet].every(([sheet, ids]) => (all.find((d) => d.id === sheet)?.frames.length ?? 0) > ids.length);
+  });
+  /** Runs `each` over ids as one undo step; `ok` or the last error. */
+  const allOf = (list: string[], each: (id: string) => string): string =>
+    engine.editGroup(() => list.map(each).reduce((r, x) => (x === 'ok' ? r : x), 'ok'));
+  function deleteFrames() {
+    run(engine.editGroup(() => [...framesBySheet].map(([sheet, ids]) => engine.sheetRemoveFrames(sheet, ids)).reduce((r, x) => (x === 'ok' ? r : x), 'ok')));
+    pickFrame('', '');
+  }
+  /** Pick stations: the grid's checklist and map clicks (its mode becomes Picked, starting from the stations shown). */
+  function pickStations() {
+    const g = gridIds[0];
+    if (grid.picking) {
+      grid.picking = false;
+      return;
+    }
+    const p = gridParams(g);
+    if (p && p.mode !== 'pick') {
+      const r = engine.sheetGridSet(g, { mode: 'pick', stations: shownStations(g) });
+      if (typeof r === 'string') return run(r);
+    }
+    grid.group = g;
+    grid.picking = true;
+    showPanel('sheet');
+    changed();
+  }
+  function regenerate() {
+    let kept = 0;
+    const r = allOf(gridIds, (g) => {
+      const out = engine.sheetGridSet(g, {});
+      if (typeof out === 'string') return out;
+      kept += out.kept.length;
+      return 'ok';
+    });
+    run(r);
+    if (r === 'ok' && kept) message = `${kept} sheet${kept === 1 ? '' : 's'} changed by hand kept as they are`;
+  }
+  function deleteGrids() {
+    run(allOf(gridIds, (g) => engine.sheetRemoveGroup(g)));
+    doneGrid();
+    clearPick();
+  }
+  function addFrame() {
+    const id = addViewframe(sheetIds[0]);
+    if (id.startsWith('error')) return run(id);
+    pickFrame(sheetIds[0], id);
+    showPanel('sheet');
+  }
+  function deleteSheets() {
+    run(allOf(sheetIds, (id) => engine.sheetRemove(id)));
+    clearPick();
+  }
   const tripIds = $derived(subjects.filter((s) => s.type === 'trip').map((s) => s.id));
   const members = $derived(subjects.filter((s): s is MemberSubject => s.type === 'member'));
   const page = $derived(subjects.find((s): s is ScanPageSubject => s.type === 'scanpage'));
@@ -131,6 +203,29 @@
   {#if acts.has('transcribe') && voice.speech}
     <button class="tool" disabled={voice.transcribing === voiceId} title="Make the text again in the note's language, on this device (one undo step in Notes)" onclick={async () => (message = await transcribeAgain(voiceId))}><RefreshCw size={22} strokeWidth={1.6} /><span>{voice.transcribing === voiceId ? 'Transcribing…' : 'Transcribe again'}</span></button>
   {/if}
+  {#if acts.has('focus-inside')}
+    <button class="tool" aria-pressed={vf.inside} title="Work inside the frame: drag pans its map, the wheel zooms it (or double-click inside the frame). Esc to come back out" onclick={() => (showPanel('sheet'), (vf.inside = !vf.inside))}><Maximize2 size={22} strokeWidth={1.6} /><span>{vf.inside ? 'Inside' : 'Focus inside'}</span></button>
+  {/if}
+  {#if acts.has('delete-frames')}
+    <button class="tool" disabled={!canDelete} title={canDelete ? 'Delete the picked viewframes' : 'A sheet keeps at least one viewframe'} onclick={deleteFrames}><Trash2 size={22} strokeWidth={1.6} /><span>Delete</span></button>
+  {/if}
+  {#if acts.has('pick-stations')}
+    <button class="tool" aria-pressed={grid.picking} title="Tick stations in the Sheet panel, or click them on the map" onclick={pickStations}><ListChecks size={22} strokeWidth={1.6} /><span>Pick stations</span></button>
+  {/if}
+  {#if acts.has('regenerate')}
+    <button class="tool" title="Lay the grid out again (sheets you changed by hand are kept)" onclick={regenerate}><RefreshCw size={22} strokeWidth={1.6} /><span>Regenerate</span></button>
+  {/if}
+  {#if acts.has('delete-grid')}
+    <button class="tool" title="Delete the grid: its sheets and its settings (one undo step)" onclick={deleteGrids}><Trash2 size={22} strokeWidth={1.6} /><span>Delete grid</span></button>
+  {/if}
+  {#if acts.has('add-viewframe')}
+    <button class="tool" title="Add a viewframe: a window onto the map at twice the detail" onclick={addFrame}><SquarePlus size={22} strokeWidth={1.6} /><span>Add viewframe</span></button>
+  {/if}
+  {#if acts.has('delete-sheet')}
+    <button class="tool" title="Delete the picked sheets (one undo step)" onclick={deleteSheets}><Trash2 size={22} strokeWidth={1.6} /><span>Delete sheet</span></button>
+  {/if}
+  {#if acts.has('undo-sheets')}<div class="undo"><PanelUndo scope="sheets" label="sheet edits" /></div>{/if}
+  {#if acts.has('undo-settings')}<div class="undo"><PanelUndo scope="settings" label="settings" /></div>{/if}
   {#if acts.has('open-page')}
     <button class="tool" title="Turn the Notebook to this trip's page" onclick={() => openTrip(tripIds[0], 'notebook')}><BookOpen size={22} strokeWidth={1.6} /><span>Open page</span></button>
   {/if}
@@ -168,6 +263,7 @@
   .detail input { width: 110px; margin: 0; }
   .tool { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 58px; box-sizing: border-box; height: calc(var(--ribbon-body) - 1px); justify-content: center; overflow: hidden; padding: 4px 8px; background: none; border: 0; border-radius: var(--radius); cursor: pointer; font-size: 12px; color: var(--text); }
   .tool:hover:not(:disabled) { background: var(--panel-2); }
+  .tool[aria-pressed='true'] { background: var(--accent-bg); outline: 1px solid var(--accent); }
   .tool:disabled { opacity: 0.45; cursor: default; }
   .small { font: inherit; font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; white-space: nowrap; }
   .small:disabled { opacity: 0.45; cursor: default; }

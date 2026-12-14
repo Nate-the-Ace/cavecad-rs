@@ -12,7 +12,7 @@ const ok = (c: boolean, m: string) => {
     console.error('FAIL:', m);
   }
 };
-const none: PickFacts = { stations: 0, legs: 0, splays: 0, drawn: [], photos: 0, clips: 0, voices: 0, trips: 0, members: 0, pages: 0, scans: 0, pageLinked: false, others: 0 };
+const none: PickFacts = { stations: 0, legs: 0, splays: 0, drawn: [], photos: 0, clips: 0, voices: 0, trips: 0, members: 0, pages: 0, scans: 0, pageLinked: false, others: 0, frames: 0, cells: 0, grids: 0, sheets: 0, halo: 0 };
 const line = (o: Partial<DrawnFacts> = {}): DrawnFacts => ({ kind: 'wall', label: 'Wall', symbol: false, fill: false, customFill: false, leader: false, map: true, pattern: true, otherLevel: false, ...o });
 const leader = line({ kind: 'callout', label: 'Leader', symbol: true, leader: true, pattern: false });
 const area = line({ kind: 'fill-sand', label: 'Sand', fill: true });
@@ -84,6 +84,23 @@ ok(pickStyle({ a: 'lt=dash' }, 'a', 'lt=solid') === 'lt=dash', 'a dragged line u
 ok(pickStyle({ a: 'lt=dash' }, 'b', 'lt=solid') === 'lt=solid', 'another line keeps its own');
 ok(pickStyle({ a: '' }, 'a', 'lt=solid') === '', 'a live empty style (reset) wins too');
 ok(pickStyle({}, undefined, undefined) === '', 'nothing stored: empty');
+
+// spec 2026-12-14-sheets-frames-registry: viewframes, section cells, grids, sheets and the halo
+ok(tabTitle({ ...none, frames: 1 }) === 'Viewframe', 'one frame: Viewframe');
+ok(tabTitle({ ...none, frames: 2 }) === 'Viewframes (2)' && tabTitle({ ...none, frames: 1, cells: 1 }) === 'Viewframes (2)', 'several frames: Viewframes (n)');
+ok(tabTitle({ ...none, cells: 1 }) === 'Section cell', 'one cell: Section cell');
+ok(tabTitle({ ...none, grids: 1 }) === 'Section grid' && tabTitle({ ...none, grids: 2 }) === 'Section grids (2)', 'grids');
+ok(tabTitle({ ...none, sheets: 1 }) === 'Sheet' && tabTitle({ ...none, sheets: 3 }) === 'Sheets (3)', 'sheets');
+ok(tabTitle({ ...none, halo: 1 }) === 'Rock halo' && whatName({ ...none, halo: 1 }) === 'Rock halo', 'the halo');
+ok(whatName({ ...none, cells: 1 }) === 'Section cell' && whatName({ ...none, frames: 2 }) === 'Selection', 'What names one, Selection for several');
+ok(ids({ ...none, frames: 1 }) === 'focus-inside,delete-frames,undo-sheets,done', 'one frame: Focus inside, Delete, Undo, Done');
+ok(ids({ ...none, frames: 2 }) === 'delete-frames,undo-sheets,done', 'two frames: no Focus inside');
+ok(ids({ ...none, cells: 1 }) === 'delete-frames,undo-sheets,done', 'a cell: no Focus inside');
+ok(ids({ ...none, grids: 1 }) === 'pick-stations,regenerate,delete-grid,undo-sheets,done', 'one grid');
+ok(ids({ ...none, grids: 2 }) === 'regenerate,delete-grid,undo-sheets,done', 'Pick stations needs one grid');
+ok(ids({ ...none, sheets: 1 }) === 'add-viewframe,delete-sheet,undo-sheets,done', 'one sheet');
+ok(ids({ ...none, sheets: 2 }) === 'delete-sheet,undo-sheets,done', 'two sheets: no Add viewframe');
+ok(ids({ ...none, halo: 1 }) === 'undo-settings,done', 'the halo: Undo in Settings, Done');
 
 if (bad) process.exit(1);
 console.log('ribbon groups: ok');

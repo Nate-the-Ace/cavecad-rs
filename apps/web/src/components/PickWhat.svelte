@@ -18,17 +18,17 @@
   const KIND: Record<string, string> = { lead: 'Lead', openEnd: 'Open end', junction: 'Junction', control: 'Control', loop: 'Loop', noted: 'Noted', flagged: 'Flagged' };
   const one = $derived(subjects.length === 1 ? subjects[0] : null);
   const counts = $derived.by(() => {
-    const n = { station: 0, shot: 0, drawn: 0, photo: 0, clip: 0, voice: 0, trip: 0, member: 0, page: 0, scan: 0, other: 0 };
+    const n = { station: 0, shot: 0, drawn: 0, photo: 0, clip: 0, voice: 0, trip: 0, member: 0, page: 0, scan: 0, viewframe: 0, sectiongrid: 0, sheet: 0, other: 0 };
     for (const s of subjects) {
       if (s.type === 'photo') n[(s.data as PhotoInfo).seconds !== null ? 'clip' : 'photo'] += 1;
       else if (s.type === 'scanpage') n.page += 1;
-      else n[s.type === 'station' || s.type === 'shot' || s.type === 'drawn' || s.type === 'voice' || s.type === 'trip' || s.type === 'member' || s.type === 'scan' ? s.type : 'other'] += 1;
+      else n[s.type === 'station' || s.type === 'shot' || s.type === 'drawn' || s.type === 'voice' || s.type === 'trip' || s.type === 'member' || s.type === 'scan' || s.type === 'viewframe' || s.type === 'sectiongrid' || s.type === 'sheet' ? s.type : 'other'] += 1;
     }
     return n;
   });
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const what = $derived(
-    [counts.station && plural(counts.station, 'station'), counts.shot && plural(counts.shot, 'shot'), counts.drawn && `${counts.drawn} drawn`, counts.photo && plural(counts.photo, 'photo'), counts.clip && plural(counts.clip, 'clip'), counts.voice && plural(counts.voice, 'voice note'), counts.trip && plural(counts.trip, 'trip'), counts.member && plural(counts.member, 'member'), counts.page && plural(counts.page, 'page'), counts.scan && plural(counts.scan, 'scan'), counts.other && `${counts.other} other`].filter(Boolean).join(' · '),
+    [counts.station && plural(counts.station, 'station'), counts.shot && plural(counts.shot, 'shot'), counts.drawn && `${counts.drawn} drawn`, counts.photo && plural(counts.photo, 'photo'), counts.clip && plural(counts.clip, 'clip'), counts.voice && plural(counts.voice, 'voice note'), counts.trip && plural(counts.trip, 'trip'), counts.member && plural(counts.member, 'member'), counts.page && plural(counts.page, 'page'), counts.scan && plural(counts.scan, 'scan'), counts.viewframe && plural(counts.viewframe, 'viewframe'), counts.sectiongrid && plural(counts.sectiongrid, 'section grid'), counts.sheet && plural(counts.sheet, 'sheet'), counts.other && `${counts.other} other`].filter(Boolean).join(' · '),
   );
   /** Picked on their own: Shift-click adds (a trip, member or page is never mixed with other kinds). */
   const own = $derived(subjects.length > 0 && subjects.every((s) => s.type === 'trip' || s.type === 'member' || s.type === 'scanpage'));

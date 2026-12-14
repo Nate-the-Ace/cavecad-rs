@@ -24,6 +24,7 @@ import { applyAll, applyTick, commonProps, type Prop, type Subject, type Value }
 import { memberProps, parseMemberId, tripProps, type MemberData, type TripData, type TripSettingsIO } from './trip-props';
 import { placementFor, scanFitProp, scanLookProps, scanPageProps, type Placement, type ScanIO, type ScanPageData } from './scan-props';
 import { align, isHidden, setHidden } from './scans.svelte';
+import type { FrameData, GridData, SheetData } from './sheet-props';
 import { syncToTrip } from './survey.svelte';
 import type { TripDetail } from './notebook';
 import { ALIGN_LABELS, ARROW_LABELS, FONT_LABELS, FRAME_LABELS, LINETYPE_LABELS, PATTERN_PREFIX, SHAPE_LABELS, parseStyle, styleText, withFlag, type LineStyle } from './line-style-text';
@@ -51,7 +52,13 @@ export type TripSubject = Subject<TripData> & { type: 'trip' };
 export type MemberSubject = Subject<MemberData> & { type: 'member' };
 /** A scanned page, by its path (its piece mark stripped). */
 export type ScanPageSubject = Subject<ScanPageData> & { type: 'scanpage' };
-export type AnySubject = StationSubject | ShotSubject | DrawnSubject | ScanSubject | PhotoSubject | VoiceSubject | MeasureSubject | CaverSubject | TripSubject | MemberSubject | ScanPageSubject;
+/** A viewframe on a stored sheet, picked in the Sheet panel (id `<sheet>|<frame>`). */
+export type FrameSubject = Subject<FrameData> & { type: 'viewframe' };
+/** A section grid (id: its group). */
+export type GridSubject = Subject<GridData> & { type: 'sectiongrid' };
+/** A stored sheet of your own (id: the sheet's). */
+export type SheetSubject = Subject<SheetData> & { type: 'sheet' };
+export type AnySubject = StationSubject | ShotSubject | DrawnSubject | ScanSubject | PhotoSubject | VoiceSubject | MeasureSubject | CaverSubject | TripSubject | MemberSubject | ScanPageSubject | FrameSubject | GridSubject | SheetSubject;
 
 const station = (s: Subject): StationDetail => s.data as StationDetail;
 const shot = (s: Subject): ShotDetail => s.data as ShotDetail;

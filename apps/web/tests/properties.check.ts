@@ -382,5 +382,21 @@ ok(
   'viewframes, grids, sheets and the halo have no Note',
 );
 
+// spec 2026-12-14-sheets-frames-registry: the sheet helpers, and the title fields as the Rust list has them
+import { readFileSync } from 'node:fs';
+import { FAMILIES, TITLE_FIELDS, familyState, gridName, ratioText, scaleKey, splitFrame, withFamily } from '../src/lib/sheet-props.ts';
+const p4rust = readFileSync(new URL('../../../crates/cave-sheet/src/title.rs', import.meta.url), 'utf8');
+const p4list = p4rust.slice(p4rust.indexOf('pub const FIELDS'), p4rust.indexOf('];', p4rust.indexOf('pub const FIELDS')));
+const p4fields = [...p4list.matchAll(/id: "(\w+)",[\s\S]*?linked: (true|false)/g)].map((m) => `${m[1]}:${m[2]}`).filter((x) => !x.startsWith('sheetNumber:'));
+ok(p4fields.join() === TITLE_FIELDS.map((f) => `${f.id}:${f.linked}`).join(), `the title fields follow cave_sheet::title::FIELDS (got ${p4fields.join()})`);
+ok(TITLE_FIELDS.filter((f) => f.ribbon).map((f) => f.id).join() === 'caveName,location,surveyedBy,date', 'four title fields on the ribbon');
+ok(FAMILIES.length === 8 && FAMILIES.map((f) => f.face).join() === 'Walls,Centre,Lines,Passage,Geology,Notes,Symbols,Other', 'eight Shows buttons, in order');
+ok(familyState([], ['wall', 'ledge']) === true && familyState(['wall', 'ledge', 'x'], ['wall', 'ledge']) === false && familyState(['wall'], ['wall', 'ledge']) === MIXED, 'a family is shown, hidden, or some of each');
+ok(familyState(['x'], []) === true, 'a family with no kinds reads shown');
+ok(withFamily(['x', 'wall'], ['wall', 'ledge'], true).join() === 'x' && withFamily(['x'], ['wall', 'ledge'], false).join() === 'x,wall,ledge', 'showing or hiding a family leaves other kinds alone');
+ok(scaleKey(20) === '20' && scaleKey(20.0000000001) === '20' && ratioText(20) === '1:240' && ratioText(1000 / 12) === '1:1000', 'scales as keys and as 1:N');
+ok(gridName('sections-3') === 'Section grid 3' && gridName('odd') === 'Section grid odd', 'a grid is named by its number');
+ok(splitFrame('sheet-1|frame-2|x').join() === 'sheet-1,frame-2|x', 'a frame pick id is its sheet, then the frame');
+
 if (bad) process.exit(1);
 console.log('properties ok');

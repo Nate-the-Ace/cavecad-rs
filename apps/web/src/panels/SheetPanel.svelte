@@ -10,7 +10,7 @@
   import { followUnits, scaleText, sheet, sheetInk } from '../lib/sheet.svelte';
   import { drawSheet, drawStoredSheet, overflows } from '../lib/sheet-draw';
   import type { SheetDef } from '../lib/engine';
-  import { vf, pickFrame } from '../lib/viewframe.svelte';
+  import { vf, pickFrame, addViewframe } from '../lib/viewframe.svelte';
   import { currentSheet, shownSheet } from '../lib/sheet-export';
   import { grid, isSectionGroup, openGrid, doneGrid, gridParams, toggleStation } from '../lib/section-grid.svelte';
   import { showPanel } from '../lib/workspace.svelte';
@@ -405,30 +405,11 @@
     paint();
   }
 
-  /** Adds a viewframe to the shown sheet: a window in its free space beside the title block, looking at the same place at twice the detail. */
-  function addViewframe() {
-    const def = stored.find((d) => d.id === chosen);
-    const r = chosen ? engine.sheetRender(chosen) : null;
-    if (!def || !r) return;
-    const base = def.frames[0];
-    const id = `frame-${def.frames.length + 1}-${Math.random().toString(36).slice(2, 7)}`;
-    const w = r.w;
-    const h = r.h;
-    // aim it at the station nearest the main frame's middle, so it shows passage, not rock
-    const { scene } = currentSheet();
-    const from = base ? base.center : [0, 0];
-    let aim: [number, number] = [from[0], from[1]];
-    let best = Infinity;
-    for (const st of scene.stations) {
-      const d = (st.at[0] - from[0]) ** 2 + (st.at[1] - from[1]) ** 2;
-      if (d < best) {
-        best = d;
-        aim = [st.at[0], st.at[1]];
-      }
-    }
-    def.frames.push({ id, rect: [w * 0.55, h * 0.14, w * 0.96, h * 0.56], center: aim, feet_per_inch: base ? base.feet_per_inch / 2 : 25, twist: 0, locked: false, hidden: [], clip: [], shows: '', label: `Detail ${def.frames.length}` });
-    const res = engine.sheetPut(def);
-    if (res !== 'ok') return engine.log('warn', 'sheet', res);
+  /** Adds a viewframe to the shown sheet (lib/viewframe.svelte.ts) and picks it. */
+  function addFrameHere() {
+    if (!chosen) return;
+    const id = addViewframe(chosen);
+    if (id.startsWith('error')) return engine.log('warn', 'sheet', id);
     readStored();
     pickFrame(chosen, id);
     paint();
@@ -546,7 +527,7 @@
     </select>
     <button onclick={newSheet} title="A new sheet of your own, kept in the cave, at the paper and scale set on the Sheets tab">New sheet</button>
     <button onclick={fitView} title="The whole sheet in the panel again (or double-click empty paper). The wheel zooms about the pointer; drag empty paper or with the middle button to move it">Fit</button>
-    <button onclick={addViewframe} disabled={!chosen} title="Add a viewframe: a window onto the map at twice the detail. Click a frame to pick it (drag to move, grips to resize, scale in the Viewframe tab); double-click inside to pan and zoom its map, Esc to come out, in the sheet's free space beside the title block">Add viewframe</button>
+    <button onclick={addFrameHere} disabled={!chosen} title="Add a viewframe: a window onto the map at twice the detail. Click a frame to pick it (drag to move, grips to resize, scale in the Viewframe tab); double-click inside to pan and zoom its map, Esc to come out, in the sheet's free space beside the title block">Add viewframe</button>
   </div>
   {#if grid.picking && grid.group}
     <div class="picklist" role="group" aria-label="Stations in the grid">
