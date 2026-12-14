@@ -17,6 +17,7 @@ import { currentHome, homeAudioPath } from './cavefolder.svelte';
 import { setClipTranscriber, sha256Hex } from './photo-files';
 import { photos } from './photos.svelte';
 import { SPEECH_RATE, downsample, noteExt, noteFileName, noteMime, noteProblem } from './voice-files';
+import { isoLocal } from './media-time';
 
 export type NoteStatus = 'ok' | 'missing' | 'changed' | 'loading';
 
@@ -209,7 +210,7 @@ async function keepNotes(sounds: Sound[], to: NoteTarget, scope: Scope): Promise
       const by = whoIsHere();
       const r = engine.editGroup(() => {
         const made = engine.noteAdd(
-          { id: plan.id, ext, sha, size: s.file.size, station: to.station, label: to.label, trip: to.trip, title: '', text: '', seconds: s.seconds, recorded_at: new Date(s.at).toISOString() },
+          { id: plan.id, ext, sha, size: s.file.size, station: to.station, label: to.label, trip: to.trip, title: '', text: '', seconds: s.seconds, recorded_at: isoLocal(new Date(s.at)) },
           scope,
         );
         if (typeof made !== 'string' && by) engine.noteSetByName([made.id], by, scope);
@@ -286,7 +287,7 @@ export async function rerecordNote(id: string, blob: Blob, ext: string, seconds:
   if (path.startsWith('error')) return no(path.replace(/^error: /, ''));
   const kept = await keepRecording(path, typed(blob, path), sha);
   if (!kept.kept) return no(kept.message || 'The new recording could not be kept, so the note is unchanged.');
-  const r = engine.noteRerecord(id, { ext, sha, size: blob.size, text: '', seconds, recorded_at: new Date().toISOString() }, scope);
+  const r = engine.noteRerecord(id, { ext, sha, size: blob.size, text: '', seconds, recorded_at: isoLocal() }, scope);
   if (typeof r === 'string') return no(r.replace(/^error: /, ''));
   if (voice.playing === id) stopPlaying();
   const old = voice.urls[id];

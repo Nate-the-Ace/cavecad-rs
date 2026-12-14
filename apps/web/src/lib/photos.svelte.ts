@@ -17,6 +17,7 @@ import { alignToClip, makeTrack, parseTrack, trackPathOf, type ClipTrack, type T
 import { clipProblem, isClip, photoExt, photoFileName, photoProblem, pictureKey, sha256Hex, staleCached } from './photo-files';
 import { checkPicture, type VerifiedStore } from './verified-files';
 import { forgetWarm, warmClips } from './clip-warm';
+import { isoLocal } from './media-time';
 
 /** This browser's storage for which picture files were already checked (verified-files.ts), or null when blocked. */
 const verifiedStore: VerifiedStore | null = (() => {
@@ -369,7 +370,7 @@ export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, ai
       // the photo and who took it are one undo step (nothing awaited between)
       const r = engine.editGroup(() => {
         const made = engine.photoAdd(
-          { id: plan.id, ext, sha, size: f.size, station: at.station, label: at.label, trip: at.trip, caption: '', heading: aim.heading, tilt: aim.tilt, taken_at: new Date(f.lastModified || Date.now()).toISOString(), seconds },
+          { id: plan.id, ext, sha, size: f.size, station: at.station, label: at.label, trip: at.trip, caption: '', heading: aim.heading, tilt: aim.tilt, taken_at: isoLocal(new Date(f.lastModified || Date.now())), seconds },
           scope,
         );
         if (typeof made !== 'string' && at.by) engine.photoSetBy([made.id], at.by, scope);
@@ -414,7 +415,7 @@ export async function retakePhoto(id: string, file: File, scope: Scope, aim: { h
     photos.unkept = true;
     return kept.message || 'The new picture could not be kept, so the photo is unchanged.';
   }
-  const r = engine.photoRetake(id, { ext, sha, size: file.size, heading: aim.heading, tilt: aim.tilt, taken_at: new Date(file.lastModified || Date.now()).toISOString(), seconds }, scope);
+  const r = engine.photoRetake(id, { ext, sha, size: file.size, heading: aim.heading, tilt: aim.tilt, taken_at: isoLocal(new Date(file.lastModified || Date.now())), seconds }, scope);
   if (typeof r === 'string') return r.replace(/^error: /, '');
   if (seconds !== null) await keepTrack(r.path, sha, seconds, raw);
   if (seconds !== null) await keepDepth(r.path, depth);
