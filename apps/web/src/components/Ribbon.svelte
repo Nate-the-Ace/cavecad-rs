@@ -72,7 +72,7 @@
   import { anyFrozen, applyFreeze, thawAll } from '../lib/freeze-apply';
   import ClipWallsTab from './ClipWallsTab.svelte';
   import { clipWalls, closeClipWalls, makeWallLines } from '../lib/clip-walls.svelte';
-  import { BrickWall, Magnet } from '@lucide/svelte';
+  import { BrickWall, Ellipsis, Magnet } from '@lucide/svelte';
 
   /**
    * The app shows the ribbon as it is. A host that is only a part of the app (the survey harness) can give its own
@@ -335,10 +335,28 @@
     for (const i of chosen) out.add(i);
     return out;
   });
+  // When even folding every group that can fold still leaves the bar too wide (a narrow window with many groups), the
+  // rightmost groups that can fold go behind one More button, placed last: as few as needed, so the leftmost keep
+  // their own buttons. A group that never folds (`keep`) never goes in. Its popup lists each group under its name.
+  const MORE = -1; // `openAt.i` of the More button's popup
+  const overflow = $derived.by(() => {
+    const out = new Set<number>();
+    const shown = (i: number) => (collapsed.has(i) ? FOLDED : (widths[groupKey(shownGroups[i])] ?? 0));
+    const room = barW - 20;
+    let total = shownGroups.reduce((n, _, i) => n + shown(i), 0);
+    if (!barW || total <= room) return out;
+    total += FOLDED; // the More button itself
+    for (let i = shownGroups.length - 1; i >= 0 && total > room; i--) {
+      if (shownGroups[i].keep) continue;
+      out.add(i);
+      total -= shown(i);
+    }
+    return out;
+  });
   $effect(() => {
     void active;
     void collapsed;
-    if (openAt && !collapsed.has(openAt.i)) openAt = null;
+    if (openAt && (openAt.i === MORE ? !overflow.size : !collapsed.has(openAt.i) || overflow.has(openAt.i))) openAt = null;
   });
   function toggleMore(i: number, button: HTMLElement) {
     if (openAt?.i === i) {
@@ -386,6 +404,19 @@
   }
 </script>
 
+<!-- a group's controls in a popup (a folded group's, or each of the More button's), two to a row -->
+{#snippet popupGroup(g: Group)}
+  <div class="grid">
+    {#if g.custom}<g.custom {...(g.props ?? {})} />{/if}
+    {#each g.items as item}
+      <button class="tool" data-tour={`tool-${item.label}`} class:pressed={item.pressed?.()} disabled={item.disabled?.()} title={item.title} role="menuitem" onclick={() => { item.run(); openAt = null; }}>
+        <item.icon size={16} strokeWidth={1.6} />
+        <span>{item.label}</span>
+      </button>
+    {/each}
+  </div>
+{/snippet}
+
 {#snippet full(g: Group)}
   <section>
     <div class="btns">
@@ -418,7 +449,9 @@
   </nav>
   <div class="bar" data-tour="ribbon-body" bind:clientWidth={barW}>
     {#each shownGroups as g, i (groupKey(g))}
-      {#if collapsed.has(i)}
+      {#if overflow.has(i)}
+        <!-- behind the More button -->
+      {:else if collapsed.has(i)}
         <section class="collapsed">
           <div class="btns">
             <button class="tool" data-tour={`group-${g.name}`} class:pressed={openAt?.i === i} aria-haspopup="true" aria-expanded={openAt?.i === i} title={`${g.name}: show the buttons`} onclick={(e) => toggleMore(i, e.currentTarget)}>
@@ -434,6 +467,17 @@
     {:else}
       <p class="empty">Nothing here yet.</p>
     {/each}
+    {#if overflow.size}
+      <section class="collapsed">
+        <div class="btns">
+          <button class="tool" data-tour="group-More" class:pressed={openAt?.i === MORE} aria-haspopup="true" aria-expanded={openAt?.i === MORE} title="More groups that do not fit" onclick={(e) => toggleMore(MORE, e.currentTarget)}>
+            <Ellipsis size={22} strokeWidth={1.6} />
+            <span>More</span>
+          </button>
+        </div>
+        <div class="gname">More</div>
+      </section>
+    {/if}
     <!-- every group at full size, unseen, so we know how wide each wants to be -->
     <div class="measure" aria-hidden="true" inert>
       {#each shownGroups as g, i (groupKey(g))}
@@ -449,18 +493,18 @@
       {/each}
     </div>
   </div>
-  {#if openAt && shownGroups[openAt.i]}
-    {@const g = shownGroups[openAt.i]}
+  {#if openAt?.i === MORE && overflow.size}
     <div class="more" role="menu" style:left="{openAt.x}px" style:top="{openAt.y}px">
-      <div class="grid">
-        {#if g.custom}<g.custom {...(g.props ?? {})} />{/if}
-        {#each g.items as item}
-          <button class="tool" data-tour={`tool-${item.label}`} class:pressed={item.pressed?.()} disabled={item.disabled?.()} title={item.title} role="menuitem" onclick={() => { item.run(); openAt = null; }}>
-            <item.icon size={16} strokeWidth={1.6} />
-            <span>{item.label}</span>
-          </button>
-        {/each}
-      </div>
+      {#each shownGroups as g, i (groupKey(g))}
+        {#if overflow.has(i)}
+          <h4>{g.name}</h4>
+          {@render popupGroup(g)}
+        {/if}
+      {/each}
+    </div>
+  {:else if openAt && shownGroups[openAt.i]}
+    <div class="more" role="menu" style:left="{openAt.x}px" style:top="{openAt.y}px">
+      {@render popupGroup(shownGroups[openAt.i])}
     </div>
   {/if}
 </header>
@@ -485,6 +529,8 @@
   section.collapsed { width: 96px; box-sizing: border-box; padding: 0 8px; }
   .measure { position: absolute; left: 0; top: 0; display: flex; visibility: hidden; pointer-events: none; white-space: nowrap; height: 100%; padding: 6px 10px; box-sizing: border-box; }
   .more { position: fixed; z-index: 50; width: 330px; box-sizing: border-box; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / 0.3); max-height: 70vh; overflow: auto; }
+  .more h4 { margin: 8px 4px 4px; font-size: 11px; font-weight: 500; color: var(--muted); }
+  .more h4:first-child { margin-top: 2px; }
   .more .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
   .more .grid > .tool, .more :global(.tools) > :global(.tool) { flex-direction: row; justify-content: flex-start; gap: 8px; min-width: 0; height: 30px; padding: 4px 10px; font-size: 13px; text-align: left; }
   .more :global(.tools) { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; height: auto; grid-column: 1 / -1; }
