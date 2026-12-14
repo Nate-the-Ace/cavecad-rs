@@ -60,7 +60,12 @@ export function stationProps<S extends Subject>(io: StationIO, data: (s: S) => S
       label: 'Status',
       group: 'Lead',
       control: 'select',
-      options: () => [['', '—'], [UNMARKED_LEAD, 'open (a lead)'], ...STATUSES.map((x): [string, string] => [x, x])],
+      // "open (a lead)" is what an unmarked lead reads: offered only when every picked station is one
+      options: (picked) => [
+        ['', '—'],
+        ...(picked?.length && picked.every((s) => isStation(s) && data(s).kinds.includes('lead')) ? [[UNMARKED_LEAD, 'open (a lead)'] as [string, string]] : []),
+        ...STATUSES.map((x): [string, string] => [x, x]),
+      ],
       applies: isStation,
       read: (s) => data(s).status || (data(s).kinds.includes('lead') ? UNMARKED_LEAD : ''),
       write: (s, v) => io.setStationStatus(s.id, v === UNMARKED_LEAD ? '' : String(v ?? '')),

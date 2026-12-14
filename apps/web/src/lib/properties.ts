@@ -38,8 +38,9 @@ export interface Prop<S extends Subject = Subject> {
   step?: number;
   /** How a slider's value reads (`×1.50`). */
   format?: (v: number) => string;
-  /** The choices of a select, as [value, label] (read when the panel is drawn, so the list can follow the cave). */
-  options?: () => [string, string][];
+  /** The choices of a select, as [value, label] (read when the panel is drawn, so the list can follow the cave and the
+   * picked things: a choice that fits only some of them is left out). */
+  options?(subjects?: S[]): [string, string][];
   /** How the desktop ribbon draws it: `button` (a toggle as a button, pressed when on), `segmented` (a select as a
    * row of small buttons, one per choice). Plain controls when unset. */
   look?: 'button' | 'segmented';

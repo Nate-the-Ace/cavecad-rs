@@ -231,13 +231,14 @@
                 }}
                 onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
             {:else if p.control === 'select' && p.look === 'segmented'}
-              {@const opts = p.options?.() ?? []}
+              {@const opts = p.options?.(subjects) ?? []}
               <!-- two choices (All stretches: Straight / Curved) show their words and their name; more (Align) a letter each -->
               {#if opts.length <= 2}<span class="lb">{p.label}</span>{/if}
-              <span class="seg" role="group" aria-label={p.label}>
+              <!-- VARIOUS: no choice is pressed, the row has a dashed outline (a half-filled button would read as half on) -->
+              <span class="seg" class:mixed={sv.various} role="group" aria-label={p.label}>
                 {#each opts as [v, label] (v)}
                   {@const on = !sv.various && sv.value === v}
-                  <button class:pressed={on} class:mixed={sv.various} aria-label={label} aria-pressed={on} title={sv.various ? `${p.label}: various` : label} onclick={() => write(p, v)}>{opts.length <= 2 ? label : label[0]}</button>
+                  <button class:pressed={on} aria-label={label} aria-pressed={on} title={sv.various ? `${p.label}: various` : label} onclick={() => write(p, v)}>{opts.length <= 2 ? label : label[0]}</button>
                 {/each}
               </span>
               {#if sv.various}<i class="none">VARIOUS</i>{/if}
@@ -245,7 +246,7 @@
               <label class="num"><span>{p.label}</span>
                 <select aria-label={p.label} value={sv.various ? '' : String(sv.value ?? '')} onchange={(e) => write(p, e.currentTarget.value)}>
                   {#if sv.various}<option value="" disabled>VARIOUS</option>{/if}
-                  {#each p.options?.() ?? [] as [v, label] (v)}<option value={v}>{label}</option>{/each}
+                  {#each p.options?.(subjects) ?? [] as [v, label] (v)}<option value={v}>{label}</option>{/each}
                 </select>
               </label>
             {:else if p.control === 'range'}
@@ -304,6 +305,7 @@
   .seg button:last-child { border-right: 0; }
   .seg button.pressed { background: var(--accent-bg); color: var(--accent); }
   .seg button.mixed { background: linear-gradient(135deg, var(--accent-bg) 50%, var(--panel) 50%); }
+  .seg.mixed { outline: 1px dashed var(--accent); }
   .small { font: inherit; font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; }
   .small[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
   .small.mixed { outline: 1px dashed var(--accent); }

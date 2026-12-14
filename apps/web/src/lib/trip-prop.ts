@@ -32,7 +32,11 @@ export function tripProp<S extends Subject>(io: TripIO, trip: (s: S) => string |
     label: 'Trip',
     group: 'Trip',
     control: 'select',
-    options: () => [['', '(none)'], ...trips().map((t): [string, string] => [t.id, tripLabel(t)])],
+    // (none) only where it can be chosen (a photo or voice note) or is what a picked thing reads now
+    options: (picked) => [
+      ...(picked?.some((s) => s.type === 'photo' || s.type === 'voice' || !trip(s)) ? [['', '(none)'] as [string, string]] : []),
+      ...trips().map((t): [string, string] => [t.id, tripLabel(t)]),
+    ],
     applies: (s) => KINDS.has(s.type),
     read: (s) => trip(s) ?? '',
     write: (s, v) => {

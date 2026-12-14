@@ -194,8 +194,11 @@ ok(commonProps([stn('a1')], [nameS, statusS]).map((p) => p.id).join() === 'stati
 ok(commonProps([stn('a1'), stn('a2')], [nameS, statusS]).map((p) => p.id).join() === 'station.status', 'two stations: no Name');
 ok(nameS.write(stn('a1'), 'A2').startsWith('error'), 'a taken name is refused');
 ok(sharedValue([stn('a', { status: 'open' }), stn('b', { status: 'pushed' }), stn('c')], statusS).various, 'Status reads VARIOUS for three differing stations');
-ok(statusS.read(stn('d', { kinds: ['lead'] })) === UNMARKED_LEAD && statusS.options!().some(([v, l]) => v === UNMARKED_LEAD && l === 'open (a lead)'), 'an unmarked lead reads open (a lead)');
-ok(statusS.options!()[0][1] === '—' && statusS.read(stn('d2')) === '', 'no mark reads —');
+ok(statusS.read(stn('d', { kinds: ['lead'] })) === UNMARKED_LEAD && statusS.options!([stn('d', { kinds: ['lead'] })]).some(([v, l]) => v === UNMARKED_LEAD && l === 'open (a lead)'), 'an unmarked lead reads open (a lead)');
+ok(statusS.options!([stn('d2')])[0][1] === '—' && statusS.read(stn('d2')) === '', 'no mark reads —');
+ok(!statusS.options!([stn('d2')]).some(([v]) => v === UNMARKED_LEAD), 'a station that is not a lead is not offered open (a lead)');
+ok(!statusS.options!([stn('d', { kinds: ['lead'] }), stn('d2')]).some(([v]) => v === UNMARKED_LEAD), 'nor is a pick where only some are leads');
+ok(statusS.options!([stn('d', { kinds: ['lead'] }), stn('d3', { kinds: ['lead', 'junction'] })]).some(([v]) => v === UNMARKED_LEAD), 'every picked station a lead: offered');
 sCalls.length = 0;
 writeAll([stn('e', { assigned: 'Ana' })], statusS, 'pushed');
 ok(sCalls.join('|') === 'status e=pushed', `a Status write changes the status only; Who is left as stored (got ${sCalls.join('|')})`);
@@ -281,7 +284,10 @@ ok(commonProps([thing('station', 'x', null)], [tripT]).length === 0, 'a station 
 tc.length = 0;
 writeAll([thing('shot', 's1', 't1'), thing('drawn', 'w1', null), thing('photo', 'p1', 't1'), thing('voice', 'v1', 't2')], tripT, 't2');
 ok(tc.join('|') === 'shot s1=t2|line w1=t2|photo p1=t2', `each goes through its own door; one already there is left (got ${tc.join('|')})`);
-ok(tripT.read(thing('drawn', 'w2', null)) === '' && tripT.options!()[0][1] === '(none)', 'a drawing with no trip reads (none)');
+ok(tripT.read(thing('drawn', 'w2', null)) === '' && tripT.options!([thing('drawn', 'w2', null)])[0][1] === '(none)', 'a drawing with no trip reads (none)');
+ok(!tripT.options!([thing('shot', 's1', 't1'), thing('drawn', 'w1', 't1')]).some(([v]) => v === ''), 'shots and drawings on trips are not offered (none)');
+ok(tripT.options!([thing('shot', 's1', 't1'), thing('photo', 'p1', 't1')])[0][1] === '(none)', 'a picked photo offers (none)');
+ok(tripT.options!([thing('voice', 'v1', 't1')])[0][1] === '(none)', 'so does a voice note');
 ok(tripT.write(thing('drawn', 'w3', 't1'), '').startsWith('error') && tripT.write(thing('shot', 's3', 't1'), '').startsWith('error'), 'a shot or a drawing cannot be set back to no trip');
 tc.length = 0;
 tripT.write(thing('photo', 'p4', 't1'), '');

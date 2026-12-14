@@ -56,7 +56,7 @@
         <span class="lab">{p.label}</span>
         <select value={sv.various ? '' : String(sv.value ?? '')} onchange={(e) => write(p, e.currentTarget.value)}>
           {#if sv.various}<option value="" disabled>various</option>{/if}
-          {#each p.options?.() ?? [] as [v, label] (v)}<option value={v}>{label}</option>{/each}
+          {#each p.options?.(subjects) ?? [] as [v, label] (v)}<option value={v}>{label}</option>{/each}
         </select>
       </label>
     {/if}

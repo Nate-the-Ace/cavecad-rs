@@ -193,6 +193,7 @@ export const READS: readonly string[] = [
   'stationRows',
   'stationDetail',
   'shotDetail',
+  'shotDetails',
   'notebookTrips',
   'notebookPage',
   'patternLibrary',

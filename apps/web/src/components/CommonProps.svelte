@@ -178,7 +178,7 @@
               {:else if p.control === 'angle'}
                 <label class="num"><span>{p.label}</span><input type="text" inputmode="decimal" value={angleText(p)} placeholder={sv.various ? 'VARIOUS' : ''} aria-label={p.label} onchange={(e) => angle(p, e.currentTarget.value)} />°</label>
               {:else if p.control === 'select'}
-                {@const opts = p.options?.() ?? []}
+                {@const opts = p.options?.(subjects) ?? []}
                 <label class="sel"><span>{p.label}</span>
                   <select aria-label={p.label} value={sv.various ? '' : String(sv.value ?? '')} onchange={(e) => write(p, e.currentTarget.value)}>
                     {#if sv.various}<option value="" disabled selected>VARIOUS</option>{/if}

@@ -461,9 +461,12 @@ export function loadSubjects(sel: { stations: string[]; shots: string[]; drawn: 
     const data = engine.stationDetail(id, cave.adjusted);
     if (data) out.push({ type: 'station', id, data });
   }
-  for (const id of sel.shots) {
-    const data = engine.shotDetail(id);
-    if (data) out.push({ type: 'shot', id, data });
+  if (sel.shots.length) {
+    const details = engine.shotDetails(sel.shots);
+    sel.shots.forEach((id, i) => {
+      const data = details[i];
+      if (data) out.push({ type: 'shot', id, data });
+    });
   }
   for (const id of sel.drawn) {
     const data = engine.lineInfo(id);
