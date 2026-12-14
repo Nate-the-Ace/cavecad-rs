@@ -17,7 +17,8 @@ The Notes panel holds the voice notes recorded at stations: say what you see ins
 3. Where your device can turn speech into text on the device itself (an iPhone, iPad or Mac that supports it, or an Android phone with Android 13 or later), the sheet also shows **Text**: the words appear while the device makes them, and you can correct them. The recording never leaves the device to be transcribed. Where the device cannot do this, only the recording is kept.
 4. To hear notes on the phone, open [Notebook](notebook) and choose the microphone button. Notes are grouped by station, newest first. Press ▶ to play one.
 5. On the desktop, open **Notes** from the View tab. Pick a station on the [Map](map) or in [Stations](stations) to see its notes. Choose **Add audio files…** (or drop recordings on the panel) to attach recordings to that station. A Mac that can make text on the Mac itself makes it for these too.
-6. Tap a note to open it: change its title, station or text, or **Remove** it. **Undo** in the panel brings it back. A picked note's **Station**, **Text** and its **Note** (the title) are also on the ribbon.
+6. Tap a note to open it: change its title, station or text, or **Remove** it. **Undo** in the panel brings it back. A picked note's settings are also on the ribbon (and the phone's settings strip): **Station**, **Text**, its **Note** (the title), **Trip**, **Time**, **By** and **Language**, with a **Playback** group to play it. Pick several to change them together (**Time** then reads **Shift all by**).
+7. **Language** is the language its text is made in (your device's own unless you choose another the device knows). Changing it does not change the text; **Transcribe again** makes the text anew in that language, on the device, as one step **Undo** can take back.
 
 On the Map, a small purple microphone beside a station means it has voice notes, with a number when there is more than one. Click it to open them here. Map menu > Survey > **Notes** hides the microphones.
 
@@ -27,6 +28,7 @@ On the Map, a small purple microphone beside a station means it has voice notes,
 - **"This device cannot play that recording's type"**: a note recorded on Android (WebM) on an older iPhone. Play it on another device.
 - **No Text row**: this device cannot make text on the device itself, and the note has none.
 - **"CaveCAD may not use the microphone"**: allow the microphone for CaveCAD in the phone's settings.
+- **"… (not on this device)"** in Language: the note was set to a language this device cannot make text in. Its text is kept; Transcribe again on a device that has the language.
 - **"Waiting for …"**: the note was recorded before its station was surveyed. It moves to the station as soon as one with that name exists.
 
 ## Related
