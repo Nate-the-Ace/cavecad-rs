@@ -100,7 +100,7 @@
     return !message;
   }
   const remove = (caver: string) => all(() => removeFromAll(subjects, teamProp, caver));
-  const addToRest = (caver: string) => all(() => addToAll(subjects, teamProp, { caver }));
+  const addToRest = (c: TeamChip) => all(() => addToAll(subjects, teamProp, c.written ? { name: c.name } : { caver: c.caver, name: c.name }));
   /** The members a chip stands for: that caver on every picked trip that has them. */
   const membersOf = (caver: string): string[] => subjects.filter((s) => teamProp.team!.list(s).some((m) => m.caver === caver)).map((s) => memberId(s.id, caver));
   function setRole(role: string) {
@@ -113,7 +113,12 @@
       return;
     }
     const m = membersOf(c.caver);
-    if (e.shiftKey || e.metaKey || e.ctrlKey) for (const id of m) togglePick('member', id);
+    if (e.shiftKey || e.metaKey || e.ctrlKey) {
+      // a chip spanning several trips: all of its members go, or (none picked yet) all come
+      const picked = new Set(cave.picks.filter((p) => p.kind === 'member').map((p) => p.id));
+      const any = m.some((id) => picked.has(id));
+      for (const id of m) if (picked.has(id) === any) togglePick('member', id);
+    }
     else setPicks(m.map((id) => ({ kind: 'member' as const, id })));
   }
   function key(e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
@@ -142,7 +147,7 @@
     {@const part = c.on < c.of}
     <span class="chip" class:written={c.written} class:part class:open={editing === c.caver} title={part ? `On ${c.on} of ${c.of} picked trips` : c.written ? 'Written on the trip; becomes a caver of this cave when the team is changed' : popup ? 'Role on this trip' : 'Pick them to set their role (Shift adds)'}>
       <button class="who" onclick={(e) => chipClick(e, c)}>{c.name}{#if c.role === null}<span class="role"> · various</span>{:else if c.role}<span class="role"> · {roleLabel(c.role)}</span>{/if}{#if part}<span class="role"> {c.on} of {c.of}</span>{/if}</button>
-      {#if part}<button class="x" aria-label="Put {c.name} on the other picked trips too" title="Add to the rest" onclick={() => addToRest(c.caver)}><Plus size={12} /></button>{/if}
+      {#if part}<button class="x" aria-label="Put {c.name} on the other picked trips too" title="Add to the rest" onclick={() => addToRest(c)}><Plus size={12} /></button>{/if}
       <button class="x" aria-label="Take {c.name} off {ids.length > 1 ? 'these trips' : 'this trip'}" onclick={() => remove(c.caver)}><X size={12} /></button>
     </span>
   {/each}

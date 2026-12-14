@@ -76,7 +76,7 @@ and changed together with others of its kind, and none shows in the ribbon or th
     RegistryGroup and CommonProps draw `TeamField`, which takes `trips: string[]` (today one `trip`). One trip: today's
     chips. Several: every caver on any; one on only some is dashed with "2 of 3" and a + (add to the rest); × removes from
     every picked trip that has them; typing adds to all; a role that differs reads "various". Desktop ribbon: the typing
-    field opens from a "+ Add" chip (keeps the group to two rows).
+    field opens from a "+ Add" chip (keeps the group to two rows). "+" adds a person to the other trips without a role.
 14. **Role's home** (Claude, for review): desktop chip click picks the member (ribbon shows Role); the chip's role
     pop-up is retired from the Notebook header. The Trip sheet (phone, New trip) keeps the pop-up, writing through the
     `member.role` property.

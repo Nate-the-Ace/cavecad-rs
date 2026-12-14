@@ -89,12 +89,27 @@
   const openHere = $derived(!!record && record.id === shelf.currentId && cave.hasCave && !phone.on);
   const pickedTrips = $derived(new Set(cave.picks.filter((p) => p.kind === 'trip').map((p) => p.id)));
   let tripAnchor = '';
+  /** The trip rows: live from the open cave (its edits since the last save show), else the kept summary. */
+  const tripRows = $derived.by(() => {
+    if (openHere) {
+      void cave.version;
+      try {
+        const live = engine.shelfSummary()?.trips;
+        if (live) return live;
+      } catch {
+        /* the kept summary below */
+      }
+    }
+    return summary?.trips ?? [];
+  });
   function shelfTripClick(e: MouseEvent, id: string, order: string[]) {
     if (!openHere) return;
     const toggle = e.metaKey || e.ctrlKey;
     const next = listClick(cave.picks, 'trip', order, tripAnchor || id, id, { shift: e.shiftKey, toggle });
     if (!e.shiftKey) tripAnchor = id;
     setPicks(next as { kind: PickKind; id: string }[]);
+    // a plain click also turns the Notebook to that trip
+    if (!e.shiftKey && !toggle) cave.trip = id;
   }
   const sample = $derived(picked.startsWith('sample:') ? (DEMOS.find((d) => `sample:${d.id}` === picked) ?? null) : null);
   /** A cave on the server this browser does not keep yet. */
@@ -726,8 +741,8 @@
             <table>
               <thead><tr><th>Trip</th><th>Date</th><th>Decl</th><th>Team</th><th>Shots</th><th>From</th><th>To</th><th>Ends at</th></tr></thead>
               <tbody>
-                {#each summary.trips as t}
-                  <tr class:picked={openHere && pickedTrips.has(t.id)} onclick={(e) => shelfTripClick(e, t.id, (summary?.trips ?? []).map((x) => x.id))} ondblclick={() => atTrip(t.index)} oncontextmenu={(e) => tripClick(e, t.index, t.name)} title={openHere ? 'Click picks the trip (Shift / Ctrl for several); double-click opens the cave at it' : 'Double-click to open the cave at this trip'}>
+                {#each tripRows as t}
+                  <tr class:picked={openHere && pickedTrips.has(t.id)} onclick={(e) => shelfTripClick(e, t.id, tripRows.map((x) => x.id))} ondblclick={() => atTrip(t.index)} oncontextmenu={(e) => tripClick(e, t.index, t.name)} title={openHere ? 'Click picks the trip (Shift / Ctrl for several); double-click opens the cave at it' : 'Double-click to open the cave at this trip'}>
                     <td>{t.name || 'Untitled trip'}</td><td>{t.date}</td><td class:grey={t.declination === null}>{t.declination === null ? '—' : `${t.declination > 0 ? '+' : ''}${t.declination}°`}</td><td>{t.team}</td><td class="num">{t.shots}</td><td>{t.start || '—'}</td><td>{t.end || '—'}</td><td>{t.ends.join(', ') || '—'}</td>
                   </tr>
                 {/each}

@@ -1,5 +1,5 @@
 // A trip's and a trip member's settings (lib/trip-props.ts, spec 2026-12-14-trips-scans-registry), with a stand-in engine.
-import { applyAll, commonProps, sharedValue, teamChips, writeAll, type Prop, type Subject, type TeamPerson } from '../src/lib/properties.ts';
+import { addToAll, applyAll, commonProps, sharedValue, teamChips, writeAll, type Prop, type Subject, type TeamPerson } from '../src/lib/properties.ts';
 import { memberId, memberProps, parseMemberId, roleLabel, tripProps, type MemberData, type TripData } from '../src/lib/trip-props.ts';
 
 let bad = false;
@@ -75,6 +75,19 @@ ok(sharedValue([mem('t1', 'ana', 'book'), mem('t2', 'ana', 'point')], role).vari
 ok(role.options!().map(([, l]) => l).join() === 'Instruments,Book,Sketch,Point,Photographer', 'the five roles offered as you type');
 ok(mprops.find((p) => p.id === 'member.roles')!.read(mem('t1', 'ana', 'book')) === 'Point', 'Other roles leave out this trip’s');
 ok(JSON.stringify(parseMemberId(memberId('t1', 'ana'))) === '{"trip":"t1","caver":"ana"}' && parseMemberId('nonsense') === null, 'member ids');
+
+// a written-only person (no caver record) on one of two trips: "+" adds them to the other by name, not by caver id
+teams.set('w1', [{ caver: 'wid', name: 'Wes Poe', role: '', written: true }]);
+teams.set('w2', []);
+calls.length = 0;
+addToAll([trip('w1'), trip('w2')], byId('trip.team'), { name: 'Wes Poe' });
+ok(calls.join('|') === '+w2:Wes Poe', `a written-only person goes on the other trip by name (got ${calls.join('|')})`);
+// declination: none reads as 0, so typing 0 on a trip with none writes nothing and says nothing
+calls.length = 0;
+const none = trip('n', { declination: null });
+ok(byId('trip.declination').write(none, 0) === 'ok' && !calls.length, 'declination 0 on a trip with none writes nothing');
+ok(applyAll([none], byId('trip.declination'), 0).said === '', 'and says nothing');
+ok(byId('trip.declination').write(none, 2) === 'ok' && calls.join('|') === 'decl n=2', 'a real value still writes');
 
 if (bad) process.exit(1);
 console.log('trip props ok');

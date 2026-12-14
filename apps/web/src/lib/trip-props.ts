@@ -114,11 +114,12 @@ export function tripProps<S extends Subject>(io: TripSettingsIO, data: (s: S) =>
       control: 'angle',
       applies: isTrip,
       read: (s) => data(s).declination,
-      write: (s, v: Value) => (typeof v === 'number' && Number.isFinite(v) ? io.setDeclination(s.id, v) : 'error: a declination is degrees east (type 0 for none)'),
+      // none reads as 0: typing 0 on a trip with none writes nothing
+      write: (s, v: Value) => (typeof v === 'number' && Number.isFinite(v) ? ((data(s).declination ?? 0) === v ? 'ok' : io.setDeclination(s.id, v)) : 'error: a declination is degrees east (type 0 for none)'),
       warn: (subs) => `Changing it turns every bearing of ${subs.length === 1 ? 'this trip' : `these ${subs.length} trips`} (${bearings(subs)} shots). Undo turns them back.`,
       done: (subs, v) => {
         const d = Number(v);
-        const moved = subs.filter((s) => data(s).declination !== d);
+        const moved = subs.filter((s) => (data(s).declination ?? 0) !== d);
         const n = bearings(moved);
         if (!n) return '';
         if (moved.length === 1) return `Turned ${n} bearing${n === 1 ? '' : 's'} by ${degrees(d - (data(moved[0]).declination ?? 0))}. Undo turns them back.`;
@@ -135,6 +136,7 @@ export function tripProps<S extends Subject>(io: TripSettingsIO, data: (s: S) =>
       write: () => 'error: add or take off people with the chips',
       team: {
         list: (s) => io.tripTeam(s.id),
+        // a caver id only for someone with a record; a written-only person (no record yet) comes by name alone
         add: (s, who) => (who.caver ? io.addCaver(s.id, who.caver) : io.addMember(s.id, who.name ?? '')),
         remove: (s, caver) => io.removeMember(s.id, caver),
       },
