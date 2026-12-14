@@ -35,7 +35,6 @@
   import { cave, clearPick, selectedIds, selectIds, setPick, setUnits, option, setOption, setTool } from '../lib/cave.svelte';
   import DrawTools from './DrawTools.svelte';
   import ContextOptions from './ContextOptions.svelte';
-  import SelectionTools from './SelectionTools.svelte';
   import CopyIcon from './CopyIcon.svelte';
   import { copyOp, endCopy, endPaste, pasteOp, startCopy } from '../lib/view-clip.svelte';
   import LayoutGroup from './LayoutGroup.svelte';
@@ -46,6 +45,10 @@
   import SheetGroup from './SheetGroup.svelte';
   import { INSPECTORS } from '../lib/inspectors';
   import RegistryGroup from './RegistryGroup.svelte';
+  import PickWhat from './PickWhat.svelte';
+  import PickActions from './PickActions.svelte';
+  import { factsOf } from '../lib/pick-facts';
+  import { tabTitle, whatName } from '../lib/ribbon-groups';
   import { byGroup } from '../lib/properties';
   import { loadSubjects, sharedProps } from '../lib/property-defs';
   import DrawingScale from './DrawingScale.svelte';
@@ -55,8 +58,8 @@
   import { unreadRooms } from '../lib/room-notes.svelte';
   import RoomStatus from './RoomStatus.svelte';
   import { can } from '../lib/can.svelte';
-  import { isStampKind, symbolDef } from '../lib/symbols';
-  import { fillLabel, isFillKind } from '../lib/fills';
+  import { symbolDef } from '../lib/symbols';
+  import { fillLabel } from '../lib/fills';
   import { onMount, untrack } from 'svelte';
   import { PANELS, panelState, resetLayout, showPanel, surveyLayout, togglePanel, workLayout } from '../lib/workspace.svelte';
   import { Check, Trash2, Library, FilePlus, FolderOpen, FolderTree, Save, Ruler, Footprints, Scissors, Map as MapIcon, Terminal, LayoutDashboard, Activity, Shapes, Table2, BookOpen, ScanLine, FileText, ChevronDown, Mountain, SlidersHorizontal, Crosshair, Tent, Lock, Cloud, MessageSquare, PenTool, Brush, SprayCan, Layers, Keyboard, EyeOff, Eye, Send, FolderInput } from '@lucide/svelte';
@@ -172,11 +175,6 @@
     void cave.also;
     return loaded && !cave.tool ? selectedIds().map((id) => ({ id, info: engine.lineInfo(id) })) : [];
   });
-  const selection = $derived(selections[0]?.info ?? null);
-  /** More than one line is selected. */
-  const several = $derived(selections.length > 1);
-  /** Every selected line is of one kind (so its settings can be edited together). */
-  const alike = $derived(selections.every((s) => s.info && s.info.kind === selection?.kind));
   $effect(() => {
     // Selected lines that are gone (undone, deleted elsewhere) are dropped from the selection.
     if (loaded && !cave.tool && selections.some((s) => s.info === null)) selectIds(selections.filter((s) => s.info).map((s) => s.id));
@@ -184,26 +182,31 @@
   $effect(() => {
     if (copyOp.on && !selections.length) endCopy();
   });
-  // several survey things picked (Shift-click on the Map, taps on the phone): their shared settings from the property
-  // registry, not one kind's own tab (picked scans alone keep the Scan tab, which is drawn from the registry too)
-  const lineIds = $derived(cave.selected ? selectedIds() : []);
-  const pickCount = $derived(cave.picks.length + (cave.picks.length ? lineIds.length : 0));
-  const severalPicks = $derived(pickCount > 1 && !(cave.picks.every((p) => p.kind === 'scan') && !lineIds.length));
+  // Picked things (stations, legs, splays, drawn lines, and several photos, voice notes or scans with them, in any mix)
+  // share one tab drawn from the property registry: What, one group per registry group they share, Actions, and Command
+  // when lines are among them (spec 2026-12-13-ribbon-registry). One photo, voice note, measurement, scan (or only
+  // scans), halo, viewframe or section grid keeps its own inspector tab.
+  const lineIds = $derived(cave.selected && !cave.tool ? selectedIds() : []);
+  const pickCount = $derived(cave.picks.length + lineIds.length);
+  const BY_REGISTRY = new Set(['station', 'leg', 'splay']);
+  const ownInspector = $derived(!lineIds.length && cave.picks.length > 0 && ((cave.picks.length === 1 && !BY_REGISTRY.has(cave.picks[0].kind)) || cave.picks.every((p) => p.kind === 'scan')));
+  const bySubjects = $derived(!cave.tool && pickCount > 0 && !ownInspector);
   const pickSubjects = $derived.by(() => {
     void cave.version; // read again after a change
-    if (!severalPicks) return [];
+    if (!bySubjects) return [];
     const of = (...k: string[]) => cave.picks.filter((p) => k.includes(p.kind)).map((p) => p.id);
     return loadSubjects({ stations: of('station'), shots: of('leg', 'splay'), drawn: lineIds, scans: of('scan'), photos: of('photo'), voiceNotes: of('voice'), measures: of('measure') });
   });
-  // lines and survey things selected together (a desktop click adds either) share the Selection tab
+  const kindName = (k: string): string => toolLabels[k] ?? symbolDef(k)?.name ?? fillLabel(k) ?? k;
+  const facts = $derived(factsOf(pickSubjects, kindName));
   // Walls from clips keeps its tab while it is open, behind a running tool (drawing walls along its guides) and a selection
-  const mode = $derived(cave.tool ? 'command' : selection && !cave.picks.length ? 'selection' : cave.pick.kind || severalPicks ? 'pick' : clipWalls.station ? 'walls' : '');
+  const mode = $derived(cave.tool ? 'command' : bySubjects || cave.pick.kind ? 'pick' : clipWalls.station ? 'walls' : '');
   // a tool takes over from what is picked
   $effect(() => {
     if (cave.tool) clearPick();
   });
   const contextName = $derived(
-    mode === 'command' ? (toolLabels[cave.tool] ?? symbolDef(cave.tool)?.name ?? fillLabel(cave.tool) ?? cave.tool) : mode === 'pick' ? (severalPicks ? `Selection (${pickCount})` : INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].title) : mode === 'selection' ? (several && !alike ? 'MULTIPLE' : `Edit ${toolLabels[selection!.kind] ?? symbolDef(selection!.kind)?.name ?? fillLabel(selection!.kind) ?? selection!.kind}${several ? ` (${selections.length})` : ''}`) : mode === 'walls' ? `Walls from clips at ${clipWalls.label}` : '',
+    mode === 'command' ? (toolLabels[cave.tool] ?? symbolDef(cave.tool)?.name ?? fillLabel(cave.tool) ?? cave.tool) : mode === 'pick' ? (bySubjects ? tabTitle(facts) : INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].title) : mode === 'walls' ? `Walls from clips at ${clipWalls.label}` : '',
   );
   const commandGroups: Group[] = [
     { name: 'Settings', items: [], custom: ContextOptions },
@@ -242,26 +245,19 @@
     ...(clipWalls.message ? [{ name: 'Result', items: [], custom: ClipWallsTab, props: { part: 'result' } }] : []),
     { name: 'Command', items: [{ label: 'Done', icon: Check, run: closeClipWalls }] },
   ]);
-  // A selection's tab is several groups (what it is, its text format, its leader, its line style), so a narrow window folds one
-  // of them, not all of its settings at once.
-  const selectionGroups = $derived.by<Group[]>(() => {
-    const kind = selection?.kind ?? '';
-    const infos = selections.map((s) => s.info).filter((i): i is NonNullable<typeof i> => !!i);
-    const stamps = infos.length > 0 && infos.every((i) => isStampKind(i.kind));
-    const words = infos.some((i) => i.kind === 'text' || i.kind === 'callout' || !!i.text);
-    const part = (name: string, p: string): Group => ({ name, items: [], custom: SelectionTools, props: { part: p } });
-    const out: Group[] = [part(stamps ? 'Annotation' : 'Line', 'type')];
-    if (stamps && words) out.push(part('Text format', 'format'));
-    if (alike && kind === 'callout') out.push(part('Leader', 'leader'));
-    if (alike && !isStampKind(kind) && kind !== 'fill-custom') out.push(part(isFillKind(kind) ? 'Area' : 'Line style', 'style'));
-    out.push(commandGroup);
-    return out;
-  });
-  // what a picked thing's tab holds comes from the inspector registered for its kind
-  const pickGroups = $derived<Group[]>(severalPicks ? [
-    { name: 'Selection', items: [], custom: RegistryGroup, props: { part: 'Selection', subjects: pickSubjects } },
-    ...byGroup(sharedProps(pickSubjects)).map((g) => ({ name: g.group, items: [], custom: RegistryGroup, props: { part: g.group, subjects: pickSubjects } })),
-  ] : cave.pick.kind ? INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].groups.map((g) => ({ name: g.name, items: [], custom: INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].component, props: { part: g.part, kind: cave.pick.kind } })) : []);
+  // what a picked thing's tab holds: the registry for stations, shots and lines; its own inspector otherwise
+  const pickGroups = $derived<Group[]>(
+    bySubjects
+      ? [
+          { name: whatName(facts), items: [], custom: PickWhat, props: { subjects: pickSubjects, kindName } },
+          ...byGroup(sharedProps(pickSubjects)).map((g) => ({ name: g.group, items: [], custom: RegistryGroup, props: { part: g.group, subjects: pickSubjects } })),
+          { name: 'Actions', items: [], custom: PickActions, props: { subjects: pickSubjects, facts } },
+          ...(facts.drawn.length ? [commandGroup] : []),
+        ]
+      : cave.pick.kind
+        ? INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].groups.map((g) => ({ name: g.name, items: [], custom: INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].component, props: { part: g.part, kind: cave.pick.kind } }))
+        : [],
+  );
   let before = firstTab;
   // Walls from clips' tab comes to the front when it opens (or comes back after a tool), but other tabs can be opened
   // while it stays open: the Draw tab's Wall tool draws along its guides.
@@ -284,7 +280,7 @@
       active = before;
     }
   });
-  const shownGroups = $derived(active === CONTEXT ? (mode === 'selection' ? selectionGroups : mode === 'pick' ? pickGroups : mode === 'walls' ? wallsGroups : commandGroups) : (tabs[active] ?? []));
+  const shownGroups = $derived(active === CONTEXT ? (mode === 'pick' ? pickGroups : mode === 'walls' ? wallsGroups : commandGroups) : (tabs[active] ?? []));
 
   // Groups that do not fit the width fold into one button each (the rightmost first); the button opens
   // a popup under it with the group's buttons, two to a row.

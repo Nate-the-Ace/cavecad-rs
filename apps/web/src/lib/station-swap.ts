@@ -1,5 +1,5 @@
 // Station swap: hangs selected Map lines on the stations of the other level. Shared by the desktop line tab
-// (SelectionTools) and the phone's object settings strip (PhoneObjectSettings), so both do exactly the same.
+// (PickActions) and the phone's object settings strip (PhoneObjectSettings), so both do exactly the same.
 import { engine } from './engine';
 
 /** One selected Map line Station swap can move: `to` is the other level's leg ends, or null to go back to the level it starts on. */
