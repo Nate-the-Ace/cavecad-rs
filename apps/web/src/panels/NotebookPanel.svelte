@@ -311,7 +311,6 @@
           {/each}
           <hr />
           <button role="option" aria-selected="false" onclick={() => ((listOpen = false), newTrip())}>+ New trip</button>
-          <p class="tip">Click turns the page and picks the trip · Shift-click picks several · Ctrl/⌘-click adds or drops one</p>
         </div>
       {/if}
     </div>
@@ -524,7 +523,6 @@
   .triplist button.cur { font-weight: 600; }
   .triplist button.picked { background: var(--accent-bg); color: var(--accent); }
   .triplist hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
-  .triplist .tip { margin: 4px 8px 2px; font-size: 11px; color: var(--muted); }
   .panel { display: flex; flex-direction: column; height: 100%; background: var(--panel); color: var(--text); font-size: 13px; outline: none; }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
   .bar label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }

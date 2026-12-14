@@ -134,3 +134,11 @@ fn nothing_sticks_out_of_the_margin() {
         }
     }
 }
+
+#[test]
+fn custom_scales_are_captioned_without_long_decimals() {
+    assert_eq!(scale_text(2500.0 / 12.0), "SCALE:  1:2500");
+    assert_eq!(scale_text(75.0), "SCALE:  1\" = 75 FT");
+    assert_eq!(scale_text(123.456), "SCALE:  1\" = 123.46 FT");
+    assert_eq!(scale_text(12.5), "SCALE:  1:150");
+}

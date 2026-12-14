@@ -228,7 +228,7 @@
   .roles button.on, .roles button.ok { background: var(--accent); border-color: var(--accent); color: #fff; }
   .roles .end { display: flex; justify-content: space-between; gap: 6px; }
   .list li.head { padding: 4px 8px 2px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); cursor: default; }
-  input { flex: 1 1 120px; min-width: 100px; font: inherit; }
+  input { flex: 1 1 120px; min-width: 100px; font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; }
   .list { position: absolute; z-index: 70; top: 100%; left: 0; right: 0; margin: 2px 0 0; padding: 2px 0; list-style: none; max-height: 220px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); }
   .list li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; cursor: pointer; font-size: 13px; }
   .list li.on { background: var(--accent); color: #fff; }

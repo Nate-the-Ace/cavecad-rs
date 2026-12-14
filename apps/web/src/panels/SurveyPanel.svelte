@@ -200,8 +200,11 @@
 <div class="panel ps" role="region" aria-label="Survey" tabindex="-1" onkeydown={onKey}>
   <div class="ptop">
     <span class="undo"><PanelUndo scope="notebook" label="in the notebook" /></span>
-    <button class="pill" class:on={survey.status === 'connected'} class:warn={survey.status === 'lost' || survey.status === 'error'} onclick={() => showSettings('connection')} aria-label="{pill}: connection settings">{pill}</button>
-    <button class="ptrip" onclick={pickTrip} disabled={!cave.trip} title="This trip's settings" aria-label="Trip {tripName}: its settings">{tripName}</button>
+    <!-- the link and the trip share the middle, one above the other, so neither is squeezed to a letter -->
+    <span class="mid">
+      <button class="pill" class:on={survey.status === 'connected'} class:warn={survey.status === 'lost' || survey.status === 'error'} onclick={() => showSettings('connection')} aria-label="{pill}: connection settings">{pill}</button>
+      <button class="ptrip" onclick={pickTrip} disabled={!cave.trip} title="This trip's settings" aria-label="Trip {tripName}: its settings">{tripName}</button>
+    </span>
     {#if linked}
       <button class="main" onclick={live.disconnect}><Unplug size={18} /> Disconnect</button>
     {:else}
@@ -748,7 +751,9 @@
   /* ---- the phone (phone.on): one screen, the --p-* tokens from phone.css ---- */
   .ps button { min-height: var(--p-row); padding: 0 8px; gap: 4px; border-radius: var(--p-radius); white-space: nowrap; overflow: hidden; }
   .ps { position: relative; }
-  .ptop .ptrip { flex: 0 1 auto; min-width: 0; max-width: 32vw; min-height: var(--p-hit); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--p-font-small); text-decoration: underline dotted; }
+  .ptop .mid { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 3px 0; }
+  .ptop .mid > button { flex: none; min-height: 0; padding: 2px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+  .ptop .ptrip { border: 0; background: none; color: var(--text); font: inherit; font-size: var(--p-font-small); text-decoration: underline dotted; }
   button.trip { border: 0; background: none; padding: 0; cursor: pointer; text-decoration: underline dotted; }
   .ptop { display: flex; align-items: center; gap: var(--p-gap); padding: 0 var(--p-pad); min-height: var(--p-hit); flex: none; border-bottom: 1px solid var(--line); }
   .ptop .undo { display: inline-flex; flex: none; }

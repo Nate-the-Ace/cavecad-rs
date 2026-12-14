@@ -299,7 +299,7 @@
   // how wide each group wants to be, by name (a selection's groups come and go, so an index would go stale)
   const groupKey = (g: Group): string => g.key ?? g.name;
   let widths = $state<Record<string, number>>({});
-  let openAt = $state<{ i: number; x: number; y: number } | null>(null);
+  let openAt = $state<{ i: number; x: number; y: number; w: number } | null>(null);
   const collapsed = $derived.by(() => {
     const out = new Set<number>();
     const w = (i: number) => widths[groupKey(shownGroups[i])] ?? 0;
@@ -366,7 +366,10 @@
       return;
     }
     const r = button.closest('section')!.getBoundingClientRect();
-    openAt = { i, x: Math.max(4, Math.min(r.left, window.innerWidth - 340)), y: r.bottom + 2 };
+    // As wide as the widest group it shows (a registry group lays its fields out in rows, wider than two buttons), on screen.
+    const want = i === MORE ? Math.max(0, ...shownGroups.map((g, k) => (overflow.has(k) ? (widths[groupKey(g)] ?? 0) : 0))) : (widths[groupKey(shownGroups[i])] ?? 0);
+    const w = Math.min(Math.max(330, want + 14), window.innerWidth - 8);
+    openAt = { i, x: Math.max(4, Math.min(r.left, window.innerWidth - w - 4)), y: r.bottom + 2, w };
   }
   function outside(e: PointerEvent) {
     if (openAt && !(e.target as Element).closest('.more, section.collapsed')) openAt = null;
@@ -496,7 +499,7 @@
     </div>
   </div>
   {#if openAt?.i === MORE && overflow.size}
-    <div class="more" role="menu" style:left="{openAt.x}px" style:top="{openAt.y}px">
+    <div class="more" role="menu" style:left="{openAt.x}px" style:top="{openAt.y}px" style:width="{openAt.w}px">
       {#each shownGroups as g, i (groupKey(g))}
         {#if overflow.has(i)}
           <h4>{g.name}</h4>
@@ -505,7 +508,7 @@
       {/each}
     </div>
   {:else if openAt && shownGroups[openAt.i]}
-    <div class="more" role="menu" style:left="{openAt.x}px" style:top="{openAt.y}px">
+    <div class="more" role="menu" style:left="{openAt.x}px" style:top="{openAt.y}px" style:width="{openAt.w}px">
       {@render popupGroup(shownGroups[openAt.i])}
     </div>
   {/if}
@@ -530,7 +533,7 @@
   .gname { height: var(--ribbon-name); line-height: var(--ribbon-name); font-size: 11px; color: var(--muted); white-space: nowrap; }
   section.collapsed { width: 96px; box-sizing: border-box; padding: 0 8px; }
   .measure { position: absolute; left: 0; top: 0; display: flex; visibility: hidden; pointer-events: none; white-space: nowrap; height: 100%; padding: 6px 10px; box-sizing: border-box; }
-  .more { position: fixed; z-index: 50; width: 330px; box-sizing: border-box; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / 0.3); max-height: 70vh; overflow: auto; }
+  .more { position: fixed; z-index: 100; /* over dockview's sashes (99) */ width: 330px; box-sizing: border-box; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / 0.3); max-height: 70vh; overflow: auto; }
   .more h4 { margin: 8px 4px 4px; font-size: 11px; font-weight: 500; color: var(--muted); }
   .more h4:first-child { margin-top: 2px; }
   .more .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }

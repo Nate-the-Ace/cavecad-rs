@@ -251,7 +251,9 @@
   .hinfo { flex: 1 1 0; min-width: 0; margin: 0 var(--p-gap); overflow: hidden; }
   .hinfo :global(.col.info) { flex-direction: row; flex-wrap: nowrap; align-items: baseline; gap: 0 8px; height: auto; min-width: 0; white-space: nowrap; font-size: var(--p-font-small); }
   .hinfo :global(.col.info .row) { height: auto; gap: 6px; min-width: 0; }
-  .hinfo :global(.col.info .row:last-child) { overflow: hidden; text-overflow: ellipsis; }
+  .hinfo :global(.col.info .row:first-child) { flex: 0 1 auto; max-width: 60%; overflow: hidden; }
+  .hinfo :global(.col.info .row:first-child .label) { overflow: hidden; text-overflow: ellipsis; }
+  .hinfo :global(.col.info .row:last-child) { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; }
   .hinfo :global(.label) { font-size: var(--p-font); }
   .acts { display: flex; gap: var(--p-gap); }
   button { min-height: var(--p-row); min-width: 64px; border: 0; border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); font: inherit; touch-action: manipulation; }
