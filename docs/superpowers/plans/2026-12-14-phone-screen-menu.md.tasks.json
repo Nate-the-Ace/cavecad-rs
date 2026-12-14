@@ -4,13 +4,13 @@
     {
       "id": 0,
       "subject": "Task 1: The menu model",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** `lib/screen-menu.ts` gives the menu's rows, the button's text and where each row goes, with Node checks.\n\n**Files:**\n- Create: `apps/web/src/lib/screen-menu.ts`\n- Create: `apps/web/tests/screenmenu.check.ts`\n- Modify: `apps/web/package.json` (scripts)\n\n**Acceptance Criteria:**\n- [ ] `npm run test:screenmenu` prints only `ok` lines and exits 0.\n- [ ] `npm test` includes `test:screenmenu` and exits 0.\n- [ ] The file imports nothing from `engine`, Svelte or the DOM.\n\n**Verify:** `npm run test:screenmenu` \u2192 every line starts `ok`, exit 0.\n\nSteps: see the plan document, Task 1: The menu model.\n\n```json:metadata\n{\"files\": [\"apps/web/src/lib/screen-menu.ts\", \"apps/web/tests/screenmenu.check.ts\", \"apps/web/package.json\"], \"verifyCommand\": \"cd apps/web && npm run test:screenmenu\", \"modelTier\": \"mechanical\", \"acceptanceCriteria\": [\"`npm run test:screenmenu` prints only `ok` lines and exits 0.\", \"`npm test` includes `test:screenmenu` and exits 0.\", \"The file imports nothing from `engine`, Svelte or the DOM.\"]}\n```"
     },
     {
       "id": 1,
       "subject": "Task 2: The menu component",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** `ScreenMenu.svelte` draws the button and the menu that drops from it, reading live state and calling `showPhoneTab`.\n\n**Files:**\n- Create: `apps/web/src/components/ScreenMenu.svelte`\n\n**Acceptance Criteria:**\n- [ ] `npx svelte-check --threshold error` reports 0 errors.\n- [ ] The component takes one prop, `gated: boolean`, and is not yet mounted anywhere (Task 3 mounts it).\n\n**Verify:** `npx svelte-check --threshold error 2>&1 | tail -1` \u2192 `... 0 ERRORS ...`\n\nSteps: see the plan document, Task 2: The menu component.\n\n```json:metadata\n{\"files\": [\"apps/web/src/components/ScreenMenu.svelte\"], \"verifyCommand\": \"cd apps/web && npx svelte-check --threshold error\", \"modelTier\": \"standard\", \"acceptanceCriteria\": [\"`npx svelte-check --threshold error` reports 0 errors.\", \"The component takes one prop, `gated: boolean`, and is not yet mounted anywhere (Task 3 mounts it).\"]}\n```",
       "blockedBy": [
         0
@@ -19,7 +19,7 @@
     {
       "id": 2,
       "subject": "Task 3: The top bar",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** `PhoneShell`'s row of five pills becomes one top bar: `ScreenMenu`, the cave name (opens Caves), the avatar.\n\n**Files:**\n- Modify: `apps/web/src/components/PhoneShell.svelte` (the `.tabs` markup at lines ~95\u2013114, its comment at lines 1\u20136, the styles at ~148\u2013170)\n\n**Acceptance Criteria:**\n- [ ] No `role=\"tablist\"` remains in `PhoneShell.svelte`.\n- [ ] At 375 \u00d7 812 with Pitfall Cave open, the top bar shows the button \"Survey\", \"Pitfall Cave\" with its unsaved dot when unsaved, and the avatar; tapping the cave name shows the Caves screen.\n- [ ] With no cave open (gate), the button reads \"Caves\" and only Caves and the Settings rows are tappable.\n- [ ] `npx svelte-check --threshold error` reports 0 errors.\n\n**Verify:** `npx svelte-check --threshold error 2>&1 | tail -1` \u2192 `0 ERRORS`; then the by-hand items above in the dev server (`npm run dev`, browser at 375 \u00d7 812).\n\nSteps: see the plan document, Task 3: The top bar.\n\n```json:metadata\n{\"files\": [\"apps/web/src/components/PhoneShell.svelte\"], \"verifyCommand\": \"cd apps/web && npx svelte-check --threshold error\", \"modelTier\": \"standard\", \"acceptanceCriteria\": [\"No `role=\\\"tablist\\\"` remains in `PhoneShell.svelte`.\", \"At 375 \\u00d7 812 with Pitfall Cave open, the top bar shows the button \\\"Survey\\\", \\\"Pitfall Cave\\\" with its unsaved dot when unsaved, and the avatar; tapping the cave name shows the Caves screen.\", \"With no cave open (gate), the button reads \\\"Caves\\\" and only Caves and the Settings rows are tappable.\", \"`npx svelte-check --threshold error` reports 0 errors.\"]}\n```",
       "blockedBy": [
         1
@@ -28,7 +28,7 @@
     {
       "id": 3,
       "subject": "Task 4: Screens drop their own switches",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** Sketch, Notebook and Settings lose their view/section switches; the Notebook's phone header becomes one row.\n\n**Files:**\n- Modify: `apps/web/src/components/PhoneSketch.svelte` (the `.seg` block in `.bar`, lines ~58\u201362; `.seg` styles lines ~86\u201389; top comment)\n- Modify: `apps/web/src/components/PhoneNotebook.svelte` (the `lead` snippet, lines ~27\u201335, and `{lead}` on `<P>`)\n- Modify: `apps/web/src/panels/NotebookPanel.svelte` (the compact `.chead` block, lines ~334\u2013352)\n- Modify: `apps/web/src/components/PhoneSettings.svelte` (the `.bar` block and its styles)\n\n**Acceptance Criteria:**\n- [ ] `grep -c 'role=\"tablist\"' apps/web/src/components/PhoneSketch.svelte apps/web/src/components/PhoneNotebook.svelte apps/web/src/components/PhoneSettings.svelte` \u2192 each `0`.\n- [ ] Sketch's bar shows Photo, Note, undo, redo; switching Map \u2192 Profile \u2192 Map from the menu keeps the Map's camera.\n- [ ] The Notebook's phone header is one row (undo, redo, trip, New trip, More) and the summary line, and the trip shows its whole name at 375 pt (\"1. ENTRANCE SERIES\").\n- [ ] Settings shows the section the menu picked, with no section buttons.\n- [ ] The `:global(.seg)` rules in `PhoneNotebook.svelte` stay (other components use `class=\"seg\"`).\n- [ ] `npx svelte-check --threshold error` 0 errors; `npm test` exits 0.\n\n**Verify:** `npx svelte-check --threshold error 2>&1 | tail -1 && npm test >/dev/null && echo tests-ok` \u2192 `0 ERRORS` and `tests-ok`.\n\nSteps: see the plan document, Task 4: Screens drop their own switches.\n\n```json:metadata\n{\"files\": [\"apps/web/src/components/PhoneSketch.svelte\", \"apps/web/src/components/PhoneNotebook.svelte\", \"apps/web/src/panels/NotebookPanel.svelte\", \"apps/web/src/components/PhoneSettings.svelte\"], \"verifyCommand\": \"cd apps/web && npx svelte-check --threshold error && npm test\", \"modelTier\": \"standard\", \"acceptanceCriteria\": [\"`grep -c 'role=\\\"tablist\\\"' apps/web/src/components/PhoneSketch.svelte apps/web/src/components/PhoneNotebook.svelte apps/web/src/components/PhoneSettings.svelte` \\u2192 each `0`.\", \"Sketch's bar shows Photo, Note, undo, redo; switching Map \\u2192 Profile \\u2192 Map from the menu keeps the Map's camera.\", \"The Notebook's phone header is one row (undo, redo, trip, New trip, More) and the summary line, and the trip shows its whole name at 375 pt (\\\"1. ENTRANCE SERIES\\\").\", \"Settings shows the section the menu picked, with no section buttons.\", \"The `:global(.seg)` rules in `PhoneNotebook.svelte` stay (other components use `class=\\\"seg\\\"`).\", \"`npx svelte-check --threshold error` 0 errors; `npm test` exits 0.\"]}\n```",
       "blockedBy": [
         2
@@ -37,7 +37,7 @@
     {
       "id": 4,
       "subject": "Task 5: Words",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** Docs and comments describe the menu instead of tabs.\n\n**Files:**\n- Modify: `apps/web/src/lib/phone.svelte.ts` (top comment, lines 1\u20134)\n- Modify: `docs/DESIGN.md` (the phone layout paragraph, line ~767)\n- Modify: `apps/web/src/handbook/pages/survey.md`, `apps/web/src/handbook/pages/cavway-x1.md` (each \"Survey tab\" / \"Sketch tab\" / \"Notebook tab\" on the phone)\n\n**Acceptance Criteria:**\n- [ ] `grep -n \"Survey tab\\|Sketch tab\\|Notebook tab\" apps/web/src/handbook/pages/survey.md apps/web/src/handbook/pages/cavway-x1.md` prints nothing, unless a hit is about the desktop ribbon's Survey tab (leave those).\n- [ ] `npm run test:handbook` exits 0.\n- [ ] `python3 tools/make_code_index.py --check` (from the repo root) exits 0.\n\n**Verify:** `npm run test:handbook && cd ../.. && python3 tools/make_code_index.py --check && echo ok` \u2192 `ok`.\n\nSteps: see the plan document, Task 5: Words.\n\n```json:metadata\n{\"files\": [\"apps/web/src/lib/phone.svelte.ts\", \"docs/DESIGN.md\", \"apps/web/src/handbook/pages/survey.md\", \"apps/web/src/handbook/pages/cavway-x1.md\", \"docs/CODE-INDEX.md\"], \"verifyCommand\": \"cd apps/web && npm run test:handbook && cd ../.. && python3 tools/make_code_index.py --check\", \"modelTier\": \"mechanical\", \"acceptanceCriteria\": [\"`grep -n \\\"Survey tab\\\\|Sketch tab\\\\|Notebook tab\\\" apps/web/src/handbook/pages/survey.md apps/web/src/handbook/pages/cavway-x1.md` prints nothing, unless a hit is about the desktop ribbon's Survey tab (leave those).\", \"`npm run test:handbook` exits 0.\", \"`python3 tools/make_code_index.py --check` (from the repo root) exits 0.\"]}\n```",
       "blockedBy": [
         3
@@ -46,12 +46,12 @@
     {
       "id": 5,
       "subject": "Task 6: By hand at phone size",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** Walk the menu at 375 \u00d7 812 on Pitfall Cave and Plumbline Pit and fix what does not match the spec.\n\n**Files:**\n- Modify: only files from Tasks 1\u20135, if a fix is needed.\n\n**Acceptance Criteria:**\n- [ ] Every menu row goes where it says; the button text and the highlighted row follow.\n- [ ] \"Settings \u203a Connection\" shows whole; the cave name beside it ends in \"\u2026\".\n- [ ] With `npm run harness` and the simulator connected, the dot on the button and the Survey row turn green and the Survey row names the device.\n- [ ] Tapping outside the menu closes it; the menu never covers the top bar.\n- [ ] With no cave open, the rows other than Caves and Settings are greyed and do nothing.\n- [ ] Plumbline Pit: the Section row shows the picked station's label.\n- [ ] Full checks pass: `npx svelte-check --threshold error` 0 errors, `npm test` exit 0, `python3 tools/make_code_index.py --check` exit 0.\n\n**Verify:** `npx svelte-check --threshold error 2>&1 | tail -1 && npm test >/dev/null && echo tests-ok` \u2192 `0 ERRORS`, `tests-ok`; plus the by-hand list.\n\nSteps: see the plan document, Task 6: By hand at phone size.\n\n```json:metadata\n{\"files\": [], \"verifyCommand\": \"cd apps/web && npx svelte-check --threshold error && npm test\", \"modelTier\": \"standard\", \"acceptanceCriteria\": [\"Every menu row goes where it says; the button text and the highlighted row follow.\", \"\\\"Settings \\u203a Connection\\\" shows whole; the cave name beside it ends in \\\"\\u2026\\\".\", \"With `npm run harness` and the simulator connected, the dot on the button and the Survey row turn green and the Survey row names the device.\", \"Tapping outside the menu closes it; the menu never covers the top bar.\", \"With no cave open, the rows other than Caves and Settings are greyed and do nothing.\", \"Plumbline Pit: the Section row shows the picked station's label.\", \"Full checks pass: `npx svelte-check --threshold error` 0 errors, `npm test` exit 0, `python3 tools/make_code_index.py --check` exit 0.\"]}\n```",
       "blockedBy": [
         4
       ]
     }
   ],
-  "lastUpdated": "2026-12-14T17:53:35.611525"
+  "lastUpdated": "2026-12-14T18:02:29.378301"
 }
