@@ -7,6 +7,7 @@ import { cave } from './cave.svelte';
 import { engine, type ViewDirection } from './engine';
 import { photos } from './photos.svelte';
 import { sweepOf, trueHeading } from './clip-track';
+import { shownTrack } from './media-span';
 import { lensHalfWidths } from './photo-files';
 
 /** One photo's or clip's direction in the three views, and a clip's sweep (degrees, per view). */
@@ -34,8 +35,10 @@ export function shownDirections(alongOf?: (station: string) => [number, number] 
   for (const p of photos.list) {
     const playing = !!play && play.id === p.id;
     if (!p.station || (p.station !== station && !playing)) continue;
-    const aims: [number | null, number | null][] = [playing ? [play!.heading, play!.tilt] : [p.shown_heading, p.tilt]];
-    const track = p.seconds !== null ? photos.tracks[p.id] : null;
+    const aims: [number | null, number | null][] = [playing ? [play!.heading, play!.tilt] : [p.shown_heading, p.shown_tilt]];
+    // the sweep: the samples inside the trim span, turned by the heading and tilt correction
+    const raw = p.seconds !== null ? photos.tracks[p.id] : null;
+    const track = raw ? shownTrack(raw, p) : null;
     if (track) for (const [, h, t] of track.samples) aims.push([trueHeading(h, p.declination), t]);
     let dirs: ViewDirection[];
     try {

@@ -17,6 +17,9 @@
   import { deliverFile } from '../lib/deliver-file';
   import { burnDirection } from '../lib/clip-burn';
   import { giveBackWarm, takeWarm } from '../lib/clip-warm';
+  import { attachClip } from '../lib/media-play.svelte';
+  import { clipLook } from '../lib/clip-play';
+  import { shownTrack } from '../lib/media-span';
 
   let { ids, start, onclose }: { ids: string[]; start: string; onclose: () => void } = $props();
   let at = $state(Math.max(0, untrack(() => ids.indexOf(start)))); // where it opens; then the swipes move it
@@ -66,7 +69,10 @@
     if (v.getAttribute('src') !== url) v.src = url;
     box.appendChild(v);
     players[id] = v;
+    // span, poster and mute, and the shared playhead (the ribbon's or strip's player shows where it is)
+    const unfollow = attachClip(id, v, () => clipLook(photos.list.find((x) => x.id === id)));
     return () => {
+      unfollow();
       v.removeEventListener('loadedmetadata', sized);
       v.pause();
       v.remove();
@@ -131,7 +137,7 @@
     if (withDirection && photos.tracks[p.id]) {
       burning = 'Drawing the direction in… 0%';
       try {
-        const out = await burnDirection(clip, photos.tracks[p.id]!, p.declination, (k) => (burning = `Drawing the direction in… ${Math.round(k * 100)}%`));
+        const out = await burnDirection(clip, shownTrack(photos.tracks[p.id]!, p), p.declination, (k) => (burning = `Drawing the direction in… ${Math.round(k * 100)}%`));
         await deliverFile(`${base} (direction).${out.ext}`, new Uint8Array(await out.blob.arrayBuffer()), out.blob.type);
       } catch (e) {
         message = e instanceof Error ? e.message : String(e);
@@ -185,7 +191,7 @@
             <!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording -->
             <div class="player" {@attach player(id)}></div>
             {#if id === shownClip && p.id === id}
-              {#if photos.tracks[id]}<ClipOverlay video={players[id] ?? null} track={photos.tracks[id]!} declination={p.declination} />{/if}
+              {#if photos.tracks[id]}<ClipOverlay video={players[id] ?? null} track={shownTrack(photos.tracks[id]!, p)} declination={p.declination} />{/if}
               {#if photos.depth[id]}<ClipDepth video={players[id] ?? null} photo={id} info={photos.depth[id]!} />{/if}
             {/if}
           </div>
@@ -203,7 +209,7 @@
     </div>
     <div class="text">
       {#if p.caption}<b>{p.caption}</b><br />{/if}
-      {p.station_label || 'No station'} · {facingShort(p.shown_heading, p.tilt)}<br />
+      {p.station_label || 'No station'} · {facingShort(p.shown_heading, p.shown_tilt)}<br />
       {#if photos.depth[p.id]}<span class="dim">{depthBadge(photos.depth[p.id]!.source)}</span><br />{/if}
       <span class="dim">{photoDate(p.taken_at)}{#if photoBy(p)}<span data-slot="photo-by"> · {photoBy(p)}</span>{/if}</span>
     </div>

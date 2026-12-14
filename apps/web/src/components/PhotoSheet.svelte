@@ -8,12 +8,16 @@
   import { engine, type Scope } from '../lib/engine';
   import { photos } from '../lib/photos.svelte';
   import { rangeText } from '../lib/clip-track';
+  import { clipLook, followSpan } from '../lib/clip-play';
+  import { correctedMagnetic, shownTrack } from '../lib/media-span';
   import { depthBadge, placeWords } from '../lib/depth-view';
   import { survey } from '../lib/survey.svelte';
   import PhotoByPicker from './PhotoByPicker.svelte';
   import { clipElsewhere, clipLength, clipTranscriptSlot, facingLine, isClip, photoBy, pictureNote, sizeText } from '../lib/photo-files';
 
   let { id, scope, onretake, onclose }: { id: string; scope: Scope; onretake?: () => void; onclose: () => void } = $props();
+  /** The sheet's clip keeps to its span, poster and mute. */
+  const follow = (pid: string) => (v: HTMLVideoElement) => followSpan(v, () => clipLook(photos.list.find((x) => x.id === pid)));
   const p = $derived(photos.list.find((x) => x.id === id) ?? null);
   const clip = $derived(!!p && p.seconds !== null && isClip(p.path));
   /** Words heard in the clip, offered as its caption (the clipTranscriptSlot hook: '' until the voice notes plan). */
@@ -71,7 +75,7 @@
       <div class="miss">{clipElsewhere(p.path)}</div>
     {:else if !pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id]) && clip}
       <!-- svelte-ignore a11y_media_has_caption: the clip is the surveyor's own recording; its caption is the field below -->
-      <video src={photos.urls[p.id]} controls playsinline preload="metadata"></video>
+      <video src={photos.urls[p.id]} controls playsinline preload="metadata" {@attach follow(p.id)}></video>
       <span class="dur">{clipLength(p.seconds ?? 0)} · {sizeText(p.size)}</span>
       {#if photos.depth[p.id]}<span class="badge">{depthBadge(photos.depth[p.id]!.source)}</span>{/if}
     {:else if !pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id])}
@@ -93,7 +97,7 @@
       </select>
       {#if photos.place[p.id]?.by_cards}<span class="meta">{placeWords(photos.place[p.id]!, survey.standing || p.station_label).stationNote}</span>{/if}
     </label>
-    <p class="meta">{clip && photos.tracks[p.id] ? rangeText(photos.tracks[p.id]!, p.declination) : facingLine(p.heading, p.declination, p.tilt, clip)}</p>
+    <p class="meta">{clip && photos.tracks[p.id] ? rangeText(shownTrack(photos.tracks[p.id]!, p), p.declination) : facingLine(correctedMagnetic(p), p.declination, p.shown_tilt, clip)}</p>
     <!-- the photo-by slot: empty until the trips plan (Part E) fills photoBy() -->
     {#if photoBy(p)}<p class="meta by" data-slot="photo-by">{photoBy(p)}</p>{/if}
     <PhotoByPicker {p} {scope} />

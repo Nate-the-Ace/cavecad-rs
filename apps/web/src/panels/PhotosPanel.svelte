@@ -19,7 +19,8 @@
   import { clipPlaceNote, depthBadge, measureListLine } from '../lib/depth-view';
   import { clipElsewhere, clipLength, groupPhotos, isClip, photoFileName, photoMeta, pictureNote } from '../lib/photo-files';
   import { attachClip, media } from '../lib/media-play.svelte';
-  import { clipLook } from '../lib/clip-play';
+  import { clipLook, posterFrame } from '../lib/clip-play';
+  import { inSpan, shownTrack } from '../lib/media-span';
 
   let { compact = false, lead }: { compact?: boolean; lead?: Snippet } = $props();
 
@@ -111,7 +112,7 @@
 
 {#snippet tile(p: PhotoInfo, ids: string[])}
   <button class="tile" class:miss={missing(p)} title={p.caption || photoFileName(p.path)} onclick={() => open(p, ids)}>
-    {#if !missing(p) && clipOf(p)}<video src={photos.urls[p.id]} muted playsinline preload="metadata"></video>
+    {#if !missing(p) && clipOf(p)}<video src={photos.urls[p.id]} muted playsinline preload="metadata" {@attach posterFrame(p.poster_at)}></video>
     {:else if !missing(p)}<img src={photos.urls[p.id]} alt={p.caption || 'Station photo'} loading="lazy" />{/if}
     {#if clipOf(p)}<span class="v">▶ {clipLength(p.seconds ?? 0)}</span>{/if}
     <b>{clipOf(p) && clipElsewhere(p.path) ? clipElsewhere(p.path) : missing(p) ? note(p) : p.caption}</b>
@@ -148,13 +149,14 @@
       {#if current}
         <button class="big" class:miss={missing(current)} ondblclick={() => (view = { ids: here.map((p) => p.id), start: current.id })} title="Double-click for the full view">
           {#if clipOf(current) && clipElsewhere(current.path)}<span>{clipElsewhere(current.path)}</span>
-          {:else if !missing(current) && clipOf(current)}<!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording --><div class="vwrap">{#key current.id}<video bind:this={bigVideo} src={photos.urls[current.id]} controls playsinline preload="metadata"></video>{/key}{#if photos.tracks[current.id]}<ClipOverlay video={bigVideo} track={photos.tracks[current.id]!} declination={current.declination} onaim={(h, t) => (photos.playing = { id: current.id, heading: h, tilt: t, t: bigVideo?.currentTime ?? 0 })} />{/if}{#if photos.depth[current.id]}<ClipDepth video={bigVideo} photo={current.id} info={photos.depth[current.id]!} />{/if}</div>
+          {:else if !missing(current) && clipOf(current)}<!-- svelte-ignore a11y_media_has_caption: the surveyor's own recording --><div class="vwrap">{#key current.id}<video bind:this={bigVideo} src={photos.urls[current.id]} controls playsinline preload="metadata"></video>{/key}{#if photos.tracks[current.id]}<ClipOverlay video={bigVideo} track={shownTrack(photos.tracks[current.id]!, current)} declination={current.declination} onaim={(h, t) => (photos.playing = { id: current.id, heading: h, tilt: t, t: bigVideo?.currentTime ?? 0 })} />{/if}{#if photos.depth[current.id]}<ClipDepth video={bigVideo} photo={current.id} info={photos.depth[current.id]!} />{/if}</div>
           {:else if !missing(current)}<img src={photos.urls[current.id]} alt={current.caption || 'Station photo'} />{:else}<span>{note(current)}</span>{/if}
         </button>
         <div class="cap2">{#if current.caption}<b>{current.caption}</b><br />{/if}<span class="meta">{photoMeta(current)}</span>{#if photos.depth[current.id]}<span class="meta"> · {depthBadge(photos.depth[current.id]!.source)}</span>{/if}{#if clipPlaceNote(photos.place[current.id])}<span class="meta"> · {clipPlaceNote(photos.place[current.id])}</span>{/if}</div>
-        {#if clipOf(current) && photos.tracks[current.id]}<p class="meta">{rangeText(photos.tracks[current.id]!, current.declination)}</p>{/if}
+        {#if clipOf(current) && photos.tracks[current.id]}<p class="meta">{rangeText(shownTrack(photos.tracks[current.id]!, current), current.declination)}</p>{/if}
           {#if photos.depth[current.id]}
-            {@const measures = (void cave.version, engine.measureList(current.id))}
+            <!-- a measurement outside the trim span stays in the cave, unseen, until the span is widened again -->
+            {@const measures = (void cave.version, engine.measureList(current.id).filter((m) => inSpan(m.at, current.span)))}
             {#if measures.length}
               <div class="meas">
                 <span class="meta">Measurements saved:</span>
@@ -170,7 +172,7 @@
         <div class="strip2">
           {#each here as p (p.id)}
             <button class="th" class:on={p.id === current.id} class:miss={missing(p)} aria-label={p.caption || photoFileName(p.path)} onclick={() => show(p.id)}>
-              {#if !missing(p) && clipOf(p)}<video src={photos.urls[p.id]} muted playsinline preload="metadata"></video><span class="v">▶</span>
+              {#if !missing(p) && clipOf(p)}<video src={photos.urls[p.id]} muted playsinline preload="metadata" {@attach posterFrame(p.poster_at)}></video><span class="v">▶</span>
               {:else if !missing(p)}<img src={photos.urls[p.id]} alt="" loading="lazy" />{/if}
             </button>
           {/each}

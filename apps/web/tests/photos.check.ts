@@ -37,6 +37,7 @@ ok(photoMeta(P, 'en-US') === 'facing 216° · tilt +5° · Dec 13', `the meta li
 ok(photoMeta({ ...P, taken_at: '' }, 'en-US') === 'facing 216° · tilt +5°', 'an unknown date is left out');
 ok(photoBy(P) === '' && photoBy({ by_name: 'Ana Ruiz' }) === 'by Ana Ruiz', 'the photo-by slot names who took it, or nothing');
 ok(photoMeta({ ...P, by_name: 'Ana Ruiz' }, 'en-US').endsWith(' · by Ana Ruiz'), 'the meta line ends with who took it');
+ok(photoMeta({ ...P, shown_tilt: 9 }, 'en-US') === 'facing 216° · tilt +9° · Dec 13', 'the meta line shows the corrected tilt (spec 2026-12-14-media-registry)');
 
 const kept = new Map<string, string>();
 const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
