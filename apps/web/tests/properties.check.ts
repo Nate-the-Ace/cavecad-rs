@@ -294,5 +294,68 @@ tripT.write(thing('photo', 'p4', 't1'), '');
 ok(tc.join() === 'photo p4=', 'a photo can be on no trip');
 ok(tripLabel({ id: 't1', name: 'Lower Pitfall', date: 'Nov 29' }) === 'Nov 29 · Lower Pitfall' && tripLabel({ id: 't2', name: '', date: '' }) === 'Trip', 'trip labels');
 
+// spec 2026-12-14-trips-scans-registry: one call for many, totals, tick lists, teams, words after a change
+import { addToAll, applyAll, applyTick, multiState, removeFromAll, teamChips, tickAll, type TeamPerson } from '../src/lib/properties.ts';
+const many: string[] = [];
+const allAtOnce: Prop<S> = { ...note, id: 'many', control: 'toggle', read: (s) => s.data.note === 'y', write: () => 'error: one at a time', writeMany: (subs, v) => (many.push(`${subs.map((s) => s.id).join('+')}=${v}`), 'ok') };
+ok(writeAll([st, sh, sh2], allAtOnce, true) === 'ok' && many.join('|') === 'a+b=true', `one call for every thing that differs (got ${many.join('|')})`);
+many.length = 0;
+ok(writeAll([sh2], allAtOnce, true) === 'ok' && many.length === 0, 'nothing differs: no call');
+const shotsIn: Prop<S> = { ...note, id: 'shots', control: 'info', read: (s) => s.data.tape ?? 0, write: () => 'error: read only', total: (subs) => `${subs.reduce((n, s) => n + (s.data.tape ?? 0), 0)} in all` };
+ok(shotsIn.total!([sh, sh2]) === '6 in all', 'a total for several');
+// a tick list: which trips a page goes with
+const linksOf = new Map<string, Set<string>>([['pa', new Set(['t1'])], ['pb', new Set(['t1', 't2'])]]);
+const ticks: string[] = [];
+const tripsOf: Prop<S> = {
+  ...note,
+  id: 'trips',
+  control: 'multi',
+  options: () => [['t1', 'One'], ['t2', 'Two']],
+  read: (s) => [...linksOf.get(s.id)!].sort().join(),
+  has: (s, o) => linksOf.get(s.id)!.has(o),
+  tick: (s, o, on) => (ticks.push(`${on ? '+' : '-'}${s.id}:${o}`), 'ok'),
+  write: () => 'error: tick them',
+  done: (subs, v) => (String(v).startsWith('-') ? `took ${subs.length} off` : ''),
+};
+const pA: S = { type: 'scanpage', id: 'pa', data: { note: '' } };
+const pB: S = { type: 'scanpage', id: 'pb', data: { note: '' } };
+ok(multiState([pA, pB], tripsOf, 't1').on === 2 && multiState([pA, pB], tripsOf, 't2').on === 1 && multiState([pA, pB], tripsOf, 't2').of === 2, 'how many hold each option');
+ok(tickAll([pA, pB], tripsOf, 't2', true) === 'ok' && ticks.join() === '+pa:t2', 'ticking adds only where it is missing');
+ticks.length = 0;
+const untick = applyTick([pA, pB], tripsOf, 't1', false);
+ok(ticks.join() === '-pa:t1,-pb:t1' && untick.said === 'took 2 off', `unticking takes it off each, with words (got ${ticks.join()} / ${untick.said})`);
+// words after a change, read before it
+const saying: Prop<S> = { ...note, id: 'saying', done: (subs, v) => `set ${subs.length} to ${v}` };
+ok(applyAll([st, sh2], saying, 'y').said === 'set 2 to y', 'the words of a change that went through');
+ok(applyAll([sh2], saying, 'y').said === '', 'nothing changed: no words');
+// teams of several trips
+const teamsOf = new Map<string, TeamPerson[]>([
+  ['t1', [{ caver: 'ana', name: 'Ana Ruiz', role: 'book', written: false }, { caver: 'ben', name: 'Ben Cole', role: '', written: false }]],
+  ['t2', [{ caver: 'ana', name: 'Ana Ruiz', role: 'point', written: false }]],
+  ['t3', [{ caver: 'ana', name: 'Ana Ruiz', role: 'book', written: false }, { caver: 'cat', name: 'Cat Diaz', role: '', written: true }]],
+]);
+const tcalls: string[] = [];
+const teamP: Prop<S> = {
+  ...note,
+  id: 'team',
+  group: 'Team',
+  control: 'team',
+  read: () => null,
+  write: () => 'error: use the chips',
+  team: { list: (s) => teamsOf.get(s.id) ?? [], add: (s, who) => (tcalls.push(`+${s.id}:${who.caver ?? who.name}`), 'ok'), remove: (s, c) => (tcalls.push(`-${s.id}:${c}`), 'ok') },
+};
+const T = (id: string): S => ({ type: 'trip', id, data: { note: '' } });
+const three = [T('t1'), T('t2'), T('t3')];
+const chips = teamChips(three, teamP);
+ok(chips.map((c) => `${c.name}:${c.on}/${c.of}:${c.role}`).join('|') === 'Ana Ruiz:3/3:null|Ben Cole:1/3:|Cat Diaz:1/3:', `everyone on any trip, on how many, a differing role is null (got ${chips.map((c) => `${c.name}:${c.on}/${c.of}:${c.role}`).join('|')})`);
+ok(chips.find((c) => c.caver === 'cat')!.written && !chips.find((c) => c.caver === 'ana')!.written, 'a name only written on a trip stays grey');
+ok(addToAll(three, teamP, { caver: 'ben' }) === 'ok' && tcalls.join() === '+t2:ben,+t3:ben', 'add to all skips trips that have them');
+tcalls.length = 0;
+addToAll([T('t1'), T('t2')], teamP, { name: 'ana  RUIZ' });
+ok(tcalls.length === 0, 'a typed name matches with case and spaces ignored');
+removeFromAll(three, teamP, 'ben');
+ok(tcalls.join() === '-t1:ben', 'remove from all takes them off only where they are');
+ok(['Trip', 'Team', 'Start', 'Page', 'Fit', 'Scan'].map(at).every((x, i, a) => x >= 0 && (i === 0 || x === a[i - 1] + 1)), 'Team, Start, Page and Fit come between Trip and Scan');
+
 if (bad) process.exit(1);
 console.log('properties ok');

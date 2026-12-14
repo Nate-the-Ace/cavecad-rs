@@ -6,12 +6,13 @@
 // engine-free part, so it can be tested.
 
 /** What sort of thing an object is: where its settings live. */
-export type SubjectType = 'station' | 'shot' | 'drawn' | 'scan' | 'photo' | 'voice' | 'measure' | 'caver';
+export type SubjectType = 'station' | 'shot' | 'drawn' | 'scan' | 'photo' | 'voice' | 'measure' | 'caver' | 'trip' | 'member' | 'scanpage';
 /** A setting's value: a number (a length in metres, an angle in degrees), a switch, words, or nothing set. */
 export type Value = number | boolean | string | null;
 /** How a property is edited. `press` is a switch shown as a button that changes it each press (Flip side). `info` is
- * read-only words; `datetime` a date and time typed in the item's own zone; `cliptime` a time in a clip (`m:ss.s`). */
-export type Control = 'length' | 'angle' | 'toggle' | 'press' | 'text' | 'note' | 'select' | 'range' | 'color' | 'info' | 'datetime' | 'cliptime';
+ * read-only words; `datetime` a date and time typed in the item's own zone; `cliptime` a time in a clip (`m:ss.s`); `date` a date (`YYYY-MM-DD`, empty clears); `team` people as chips
+ * (`Prop.team`); `multi` a tick per option (`Prop.has`, `Prop.tick`). */
+export type Control = 'length' | 'angle' | 'toggle' | 'press' | 'text' | 'note' | 'select' | 'range' | 'color' | 'info' | 'datetime' | 'cliptime' | 'date' | 'team' | 'multi';
 
 /** One object in a selection, with what the engine says about it (read once, when the selection changes). */
 export interface Subject<D = unknown> {
@@ -21,9 +22,18 @@ export interface Subject<D = unknown> {
 }
 
 /** The groups settings are listed under, in order (spec 2026-12-14-survey-drawn-registry decision 5: Name first, Lead
- * and Trip after Mark, the read-only Info last). */
-export const GROUPS = ['Clip', 'Name', 'Note', 'Symbol', 'Line', 'Text format', 'Leader', 'Dimensions', 'Measured', 'Flags', 'Mark', 'Lead', 'Trip', 'Scan', 'Photo', 'Voice note', 'Aim', 'By', 'Caver', 'Info'] as const;
+ * and Trip after Mark, the read-only Info last; spec 2026-12-14-trips-scans-registry decision 9: Team, Start, Page and
+ * Fit after Trip). */
+export const GROUPS = ['Clip', 'Name', 'Note', 'Symbol', 'Line', 'Text format', 'Leader', 'Dimensions', 'Measured', 'Flags', 'Mark', 'Lead', 'Trip', 'Team', 'Start', 'Page', 'Fit', 'Scan', 'Photo', 'Voice note', 'Aim', 'By', 'Caver', 'Info'] as const;
 export type Group = (typeof GROUPS)[number];
+
+/** One person on a trip, as a team setting lists them. `written`: a name only written on the trip so far. */
+export interface TeamPerson {
+  caver: string;
+  name: string;
+  role: string;
+  written: boolean;
+}
 
 /** One setting. */
 export interface Prop<S extends Subject = Subject> {
@@ -60,6 +70,21 @@ export interface Prop<S extends Subject = Subject> {
   hint?(subjects: S[]): { text: string; fix?: { label: string; run(): string } } | null;
   /** A setting only one thing at a time may take (a station's Name): left out when several things are picked. */
   one?: true;
+  /** Several picked: one call that writes `v` to all of them (one engine call for every picked page). `writeAll` uses it when present. */
+  writeMany?(subjects: S[], v: Value): string;
+  /** Several picked: the words a read-only row shows for all of them together (`132 in all`) instead of the shared value or VARIOUS. */
+  total?(subjects: S[]): string;
+  /** What a change does, said before it is made: a ⚠ beside the setting (its words as the tooltip; under it on the phone). */
+  warn?(subjects: S[]): string;
+  /** After a change went through: what it did in words ("Turned 46 bearings by +1.5°. Undo turns them back."), read from
+   * the picked things as they were before it; '' for nothing to say. For a `multi` setting `v` is `+<option>` or `-<option>`. */
+  done?(subjects: S[], v: Value): string;
+  /** A `team` setting: the people on one thing, and putting one on or taking one off. */
+  team?: { list(s: S): TeamPerson[]; add(s: S, who: { caver?: string; name?: string }): string; remove(s: S, caver: string): string };
+  /** A `multi` setting: whether one thing holds `option` (one of `options`). */
+  has?(s: S, option: string): boolean;
+  /** A `multi` setting: ticks or unticks `option` on one thing. */
+  tick?(s: S, option: string, on: boolean): string;
   /** Whether this setting exists for that object. */
   applies(s: S): boolean;
   /** The value now, or null when it is not set. */
@@ -85,12 +110,98 @@ export function sharedValue<S extends Subject>(subjects: S[], p: Prop<S>): { val
   return { value: various || vals.length === 0 ? null : vals[0], various };
 }
 
-/** Writes `v` to every subject that does not already hold it. Returns `ok`, or the last error. */
+/** Writes `v` to every subject that does not already hold it (in one call when the property has `writeMany`). Returns `ok`, or the last error. */
 export function writeAll<S extends Subject>(subjects: S[], p: Prop<S>, v: Value): string {
+  const todo = subjects.filter((s) => !same(p.read(s), v));
+  if (p.writeMany) return todo.length ? p.writeMany(todo, v) : 'ok';
+  let out = 'ok';
+  for (const s of todo) {
+    const r = p.write(s, v);
+    if (r !== 'ok') out = r;
+  }
+  return out;
+}
+
+/** `writeAll`, and what the change did in words (`done`, read before the change) when it went through. */
+export function applyAll<S extends Subject>(subjects: S[], p: Prop<S>, v: Value): { result: string; said: string } {
+  const said = p.done && subjects.some((s) => !same(p.read(s), v)) ? p.done(subjects, v) : '';
+  const result = writeAll(subjects, p, v);
+  return { result, said: result === 'ok' ? said : '' };
+}
+
+/** How many of the picked things hold a `multi` setting's option. */
+export function multiState<S extends Subject>(subjects: S[], p: Prop<S>, option: string): { on: number; of: number } {
+  return { on: subjects.filter((s) => !!p.has?.(s, option)).length, of: subjects.length };
+}
+
+/** Ticks (or unticks) an option on every picked thing that does not hold it that way yet. `ok`, or the last error. */
+export function tickAll<S extends Subject>(subjects: S[], p: Prop<S>, option: string, on: boolean): string {
+  if (!p.tick || !p.has) return 'error: this setting has nothing to tick';
   let out = 'ok';
   for (const s of subjects) {
-    if (same(p.read(s), v)) continue;
-    const r = p.write(s, v);
+    if (p.has(s, option) === on) continue;
+    const r = p.tick(s, option, on);
+    if (r !== 'ok') out = r;
+  }
+  return out;
+}
+
+/** `tickAll`, and what it did in words (`done` with `+<option>` or `-<option>`). */
+export function applyTick<S extends Subject>(subjects: S[], p: Prop<S>, option: string, on: boolean): { result: string; said: string } {
+  const said = p.done && subjects.some((s) => !!p.has?.(s, option) !== on) ? p.done(subjects, `${on ? '+' : '-'}${option}`) : '';
+  const result = tickAll(subjects, p, option, on);
+  return { result, said: result === 'ok' ? said : '' };
+}
+
+/** One person across the picked things' teams: on how many of them, and their role (null when it differs). */
+export interface TeamChip {
+  caver: string;
+  name: string;
+  role: string | null;
+  written: boolean;
+  on: number;
+  of: number;
+}
+
+/** Everyone on any picked thing's team, in the order first met. */
+export function teamChips<S extends Subject>(subjects: S[], p: Prop<S>): TeamChip[] {
+  const out: TeamChip[] = [];
+  for (const s of subjects)
+    for (const m of p.team?.list(s) ?? []) {
+      const c = out.find((x) => x.caver === m.caver);
+      if (!c) out.push({ caver: m.caver, name: m.name, role: m.role, written: m.written, on: 1, of: subjects.length });
+      else {
+        c.on += 1;
+        c.written ||= m.written;
+        if (c.role !== m.role) c.role = null;
+      }
+    }
+  return out;
+}
+
+/** A name with case and spaces ignored (the rule of crates/cave-team `name_key` and lib/caver-index.ts `nameKey`). */
+const personKey = (n: string): string => n.replace(/\s+/g, '').toLowerCase();
+
+/** Puts a person on every picked thing's team that does not have them (by caver id, or by name). `ok`, or the last error. */
+export function addToAll<S extends Subject>(subjects: S[], p: Prop<S>, who: { caver?: string; name?: string }): string {
+  if (!p.team) return 'error: this setting has no team';
+  let out = 'ok';
+  for (const s of subjects) {
+    const now = p.team.list(s);
+    if (now.some((m) => (who.caver ? m.caver === who.caver : personKey(m.name) === personKey(who.name ?? '')))) continue;
+    const r = p.team.add(s, who);
+    if (r !== 'ok') out = r;
+  }
+  return out;
+}
+
+/** Takes a person off every picked thing's team that has them. `ok`, or the last error. */
+export function removeFromAll<S extends Subject>(subjects: S[], p: Prop<S>, caver: string): string {
+  if (!p.team) return 'error: this setting has no team';
+  let out = 'ok';
+  for (const s of subjects) {
+    if (!p.team.list(s).some((m) => m.caver === caver)) continue;
+    const r = p.team.remove(s, caver);
     if (r !== 'ok') out = r;
   }
   return out;
