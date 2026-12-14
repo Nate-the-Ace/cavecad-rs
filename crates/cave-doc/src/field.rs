@@ -467,6 +467,27 @@ pub enum Field {
     FoldFromDevice,
     /// The prefix its clashing station names were given; empty when both names were kept.
     FoldPrefix,
+    /// Where a clip starts playing, seconds into its file (a person's trim: the file is never cut). `None`: its start.
+    PhotoTrimIn,
+    /// Where a clip stops playing, seconds into its file. `None`: its end. Depth points and saved measurements outside
+    /// the span stay in the cave, unseen, and come back when the span is widened.
+    PhotoTrimOut,
+    /// The clip's poster frame, seconds into its file. `None`: the middle of the trim span.
+    PhotoPoster,
+    /// The clip plays without sound. Playback only: the file, exports and sync copies keep their sound.
+    PhotoMute,
+    /// A person's correction of the measured heading, degrees (within ±180). `PhotoHeading` keeps the reading; a clip's
+    /// whole direction track turns by this.
+    PhotoHeadingTurn,
+    /// A person's correction of the measured tilt, degrees.
+    PhotoTiltTurn,
+    /// A heading a person typed for a photo with no reading, degrees magnetic. Never a turn of a reading that does not
+    /// exist; ignored while `PhotoHeading` holds a reading.
+    PhotoHeadingGiven,
+    /// A tilt a person typed for a photo with no reading, degrees. Ignored while `PhotoTilt` holds a reading.
+    PhotoTiltGiven,
+    /// The language the voice note's transcript is made in (BCP-47, `en-US`); empty: the device's own language.
+    NoteLanguage,
 }
 
 impl Field {
@@ -592,6 +613,12 @@ impl Field {
             NoteBy => (K::VoiceNote, V::Ref),
             TieStation | TieTo | TieFold => (K::StationTie, V::Ref),
             FoldCaveId | FoldCaveName | FoldFromDevice | FoldPrefix => (K::CaveFold, V::Text),
+            PhotoTrimIn | PhotoTrimOut | PhotoPoster => (K::Photo, V::Number),
+            PhotoMute => (K::Photo, V::Flag),
+            PhotoHeadingTurn | PhotoTiltTurn | PhotoHeadingGiven | PhotoTiltGiven => {
+                (K::Photo, V::Number)
+            }
+            NoteLanguage => (K::VoiceNote, V::Text),
         }
     }
 

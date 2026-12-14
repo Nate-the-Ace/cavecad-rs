@@ -579,3 +579,107 @@ fn a_tie_and_a_bring_in_record_converge_with_a_relabel() {
     assert_eq!(Field::FoldPrefix.kind(), Kind::CaveFold);
     assert_eq!(Field::FoldPrefix.value_type(), cave_doc::ValueType::Text);
 }
+
+/// Three editors trim, poster, mute and correct the direction of one clip, and set a voice note's language, on their
+/// own copies (spec 2026-12-14-media-registry).
+fn random_media_setting_ops(seed: u64) -> Vec<Op> {
+    let mut rng = Rng(seed);
+    let mut ids = SeqIds::new(17);
+    let clip = ids.next_id();
+    let note = ids.next_id();
+    let mut all = Vec::new();
+    for actor in 1..=3 {
+        let mut d = Document::new(ActorId(actor));
+        all.extend(
+            d.edit(vec![
+                Action::Create {
+                    id: clip,
+                    kind: Kind::Photo,
+                },
+                Action::Create {
+                    id: note,
+                    kind: Kind::VoiceNote,
+                },
+            ])
+            .unwrap()
+            .ops,
+        );
+        for _ in 0..25 {
+            let field = [
+                Field::PhotoTrimIn,
+                Field::PhotoTrimOut,
+                Field::PhotoPoster,
+                Field::PhotoHeadingTurn,
+                Field::PhotoTiltTurn,
+                Field::PhotoHeadingGiven,
+                Field::PhotoTiltGiven,
+            ][rng.below(7)];
+            let action = match rng.below(4) {
+                0 => Action::Set {
+                    id: clip,
+                    field: Field::PhotoMute,
+                    value: Value::Flag(rng.below(2) == 1),
+                },
+                1 => Action::Set {
+                    id: note,
+                    field: Field::NoteLanguage,
+                    value: Value::Text(["en-US", "fr-FR", "de-DE"][rng.below(3)].into()),
+                },
+                2 => Action::Set {
+                    id: clip,
+                    field,
+                    value: Value::Number(None),
+                },
+                _ => Action::Set {
+                    id: clip,
+                    field,
+                    value: Value::Number(Some(rng.below(30) as f64)),
+                },
+            };
+            all.extend(d.edit(vec![action]).unwrap().ops);
+        }
+    }
+    all
+}
+
+#[test]
+fn media_settings_in_any_order_give_the_same_document() {
+    for seed in 1..=40u64 {
+        let ops = random_media_setting_ops(seed);
+        let mut rng = Rng(seed * 7_919);
+        let mut reference = Document::new(ActorId(99));
+        for op in &ops {
+            reference.apply(op).unwrap();
+        }
+        for _ in 0..10 {
+            let mut d = Document::new(ActorId(98));
+            for op in shuffled(&ops, &mut rng) {
+                d.apply(&op).unwrap();
+            }
+            assert_eq!(d, reference, "seed {seed}");
+        }
+    }
+    assert_eq!(
+        (Field::PhotoMute.kind(), Field::PhotoMute.value_type()),
+        (Kind::Photo, cave_doc::ValueType::Flag)
+    );
+    assert_eq!(
+        (Field::NoteLanguage.kind(), Field::NoteLanguage.value_type()),
+        (Kind::VoiceNote, cave_doc::ValueType::Text)
+    );
+    for f in [
+        Field::PhotoTrimIn,
+        Field::PhotoTrimOut,
+        Field::PhotoPoster,
+        Field::PhotoHeadingTurn,
+        Field::PhotoTiltTurn,
+        Field::PhotoHeadingGiven,
+        Field::PhotoTiltGiven,
+    ] {
+        assert_eq!(
+            (f.kind(), f.value_type()),
+            (Kind::Photo, cave_doc::ValueType::Number),
+            "{f:?}"
+        );
+    }
+}
