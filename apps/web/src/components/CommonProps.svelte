@@ -8,9 +8,10 @@
   import type { Component } from 'svelte';
   import LengthField from './LengthField.svelte';
   import PanelUndo from './PanelUndo.svelte';
+  import TeamField from './TeamField.svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, type Scope } from '../lib/engine';
-  import { byGroup, pressState, relative, sharedValue, shiftAll, writeAll, type Prop, type Value } from '../lib/properties';
+  import { applyAll, applyTick, byGroup, multiState, pressState, relative, sharedValue, shiftAll, type Prop, type Value } from '../lib/properties';
   import { deviceOffset, localInput, parseShift } from '../lib/media-time';
   import { clipTimeText, parseClipTime } from '../lib/media-span';
   import { sharedProps, type AnySubject } from '../lib/property-defs';
@@ -24,6 +25,8 @@
   const shared = $derived(sharedProps(subjects));
   const groups = $derived(byGroup(shared).filter((g) => !only || g.group === only));
   let message = $state('');
+  /** What the last change did, in words. */
+  let said = $state('');
   /** A slider being dragged: shown at once, written when it is let go. */
   let drag = $state<Record<string, number>>({});
 
@@ -55,11 +58,20 @@
   /** Writes `v` to every picked thing; false when it was refused (the message says why). */
   function write(p: Prop, v: Value): boolean {
     // one change to several things is one undo step (in each panel it touches)
-    const r = engine.editGroup(() => writeAll(subjects, p, v));
-    message = r === 'ok' ? '' : r.replace(/^error: /, '');
+    const r = engine.editGroup(() => applyAll(subjects, p, v));
+    message = r.result === 'ok' ? '' : r.result.replace(/^error: /, '');
+    said = r.result === 'ok' ? r.said : '';
     changed();
     onwrite?.(scopes);
-    return r === 'ok';
+    return r.result === 'ok';
+  }
+  /** Ticks or unticks one option of a tick list on every picked thing, one undo step. */
+  function tick(p: Prop, option: string, on: boolean) {
+    const r = engine.editGroup(() => applyTick(subjects, p, option, on));
+    message = r.result === 'ok' ? '' : r.result.replace(/^error: /, '');
+    said = r.result === 'ok' ? r.said : '';
+    changed();
+    onwrite?.(scopes);
   }
   const angleText = (p: Prop): string => {
     const sv = sharedValue(subjects, p);
@@ -77,7 +89,10 @@
   const pickKey = $derived(subjects.map((s) => `${s.type}:${s.id}`).join('|'));
   $effect(() => {
     void pickKey;
-    untrack(() => (opened = {}));
+    untrack(() => {
+      opened = {};
+      said = '';
+    });
   });
   /** Several picked: each is changed by the typed amount, one undo step. */
   function shiftBy(p: Prop, text: string) {
@@ -112,9 +127,9 @@
     list.filter((p) => p.control === 'length').map((len) => ({ len, open: list.find((p) => p.id === `${len.id}_open`) }));
   /** The histories these edits go to: stations and shots in Stations, a drawn object in the view it was drawn in. */
   const scopes = $derived.by<{ scope: Scope; label: string }[]>(() => {
-    const names: Record<string, string> = { stations: 'the survey', map: 'the map', profile: 'the profile', section: 'the cross section', scans: 'the scans', cavers: 'the Cavers list', photos: 'Photos', notes: 'Notes' };
+    const names: Record<string, string> = { stations: 'the survey', map: 'the map', profile: 'the profile', section: 'the cross section', scans: 'the scans', cavers: 'the Cavers list', photos: 'Photos', notes: 'Notes', notebook: 'the notebook' };
     const seen = new Set<string>();
-    const own: Record<string, string> = { scan: 'scans', caver: 'cavers', photo: 'photos', voice: 'notes', measure: 'photos' };
+    const own: Record<string, string> = { scan: 'scans', scanpage: 'scans', caver: 'cavers', photo: 'photos', voice: 'notes', measure: 'photos', trip: 'notebook', member: 'notebook' };
     for (const s of subjects) seen.add(s.type === 'drawn' ? (s.data as { view: string }).view : (own[s.type] ?? 'stations'));
     return [...seen].map((scope) => ({ scope: scope as Scope, label: `in ${names[scope] ?? scope}` }));
   });
@@ -149,7 +164,19 @@
               {:else if gated(p)}
                 <span class="num"><span>{p.label}</span><i class="none">{p.gate?.text}</i><button type="button" class="small" onclick={() => (opened = { ...opened, [p.id]: true })}>{p.gate?.press}</button></span>
               {:else if p.control === 'info'}
-                <span class="num"><span>{p.label}</span><b>{sv.various ? 'VARIOUS' : String(sv.value ?? '—')}</b></span>
+                <span class="num"><span>{p.label}</span><b>{subjects.length > 1 && p.total ? p.total(subjects) : sv.various ? 'VARIOUS' : String(sv.value ?? '—')}</b></span>
+              {:else if p.control === 'date'}
+                <label class="txt"><span>{p.label}</span><input type="date" value={sv.various ? '' : String(sv.value ?? '')} aria-label={p.label} onchange={(e) => write(p, e.currentTarget.value)} />{#if sv.various}<i class="none">VARIOUS</i>{/if}</label>
+              {:else if p.control === 'team'}
+                <div class="txt"><span>{p.label}</span><TeamField trips={subjects.map((s) => s.id)} popup /></div>
+              {:else if p.control === 'multi'}
+                <div class="ticks" role="group" aria-label={p.label}>
+                  {#each p.options?.(subjects) ?? [] as [v, label] (v)}
+                    {@const st = multiState(subjects, p, v)}
+                    {@const part = st.on > 0 && st.on < st.of}
+                    <label class="chk" class:part><input type="checkbox" checked={st.on === st.of} indeterminate={part} onchange={(e) => tick(p, v, e.currentTarget.checked)} />{label}{#if part}<i class="none">&nbsp;{st.on} of {st.of}</i>{/if}</label>
+                  {/each}
+                </div>
               {:else if p.control === 'datetime'}
                 <label class="txt"><span>{p.label}</span><input type="datetime-local" value={sv.various ? '' : localInput(String(sv.value ?? ''), deviceOffset())} aria-label={p.label} onchange={(e) => write(p, e.currentTarget.value)} /></label>
               {:else if p.control === 'cliptime'}
@@ -170,11 +197,11 @@
                   oninput={(e) => { e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`; }}
                   onchange={(e) => write(p, e.currentTarget.value)}></textarea></label>
               {:else if p.control === 'text'}
-                <label class="txt"><span>{p.label}</span><input type="text" maxlength="200" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label}
+                <label class="txt"><span>{p.label}</span><input type="text" maxlength="200" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label} list={p.options ? `copts-${p.id}` : undefined}
                   onchange={(e) => {
                     const box = e.currentTarget;
                     if (!write(p, box.value)) box.value = sv.various ? '' : String(sv.value ?? '');
-                  }} /></label>
+                  }} />{#if p.options}<datalist id={`copts-${p.id}`}>{#each p.options(subjects) as [v, l] (v)}<option value={l}></option>{/each}</datalist>{/if}</label>
               {:else if p.control === 'angle'}
                 <label class="num"><span>{p.label}</span><input type="text" inputmode="decimal" value={angleText(p)} placeholder={sv.various ? 'VARIOUS' : ''} aria-label={p.label} onchange={(e) => angle(p, e.currentTarget.value)} />°</label>
               {:else if p.control === 'select'}
@@ -200,6 +227,7 @@
               {:else}
                 <LengthField id={`common-${p.id}`} label={p.label} min={p.min} placeholder={sv.various ? 'VARIOUS' : ''} bind:value={() => lens[p.id] ?? null, (v) => (lens[p.id] = v)} />
               {/if}
+              {#if p.warn}{@const w = p.warn(subjects)}{#if w}<div class="warnline">⚠ {w}</div>{/if}{/if}
             {/each}
           </div>
         {/if}
@@ -211,6 +239,7 @@
     <div class="hint" role="status">{h.text}{#if h.fix}{@const fix = h.fix}<button type="button" class="small" onclick={() => { const r = engine.editGroup(() => fix.run()); message = r === 'ok' ? '' : r.replace(/^error: /, ''); changed(); }}>{fix.label}</button>{/if}</div>
   {/each}
   {#if message}<div class="err" role="alert">{message}</div>{/if}
+  {#if said}<div class="hint" role="status">{said}</div>{/if}
 </div>
 
 <style>
@@ -254,5 +283,8 @@
   .err { color: var(--danger); font-size: 12px; }
   .none { color: var(--muted); font-style: normal; }
   .num b { color: var(--text); font-weight: 600; }
+  .ticks { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+  .chk.part { outline: 1px dashed var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .warnline { flex-basis: 100%; color: var(--warn); font-size: 12px; }
   .hint { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
 </style>

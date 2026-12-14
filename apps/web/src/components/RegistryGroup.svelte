@@ -9,13 +9,14 @@
   import { changed } from '../lib/cave.svelte';
   import { clearLive, setLive } from '../lib/line-style.svelte';
   import { engine } from '../lib/engine';
-  import { pressState, relative, sharedValue, shiftAll, writeAll, type Prop, type Value } from '../lib/properties';
+  import { applyAll, applyTick, multiState, pressState, relative, sharedValue, shiftAll, type Prop, type Value } from '../lib/properties';
   import { deviceOffset, localInput, parseShift } from '../lib/media-time';
   import { clipTimeText, parseClipTime } from '../lib/media-span';
   import { sharedProps, type AnySubject } from '../lib/property-defs';
   import { stationNoteChoices } from '../lib/note-prop';
   import { numpad } from '../lib/numpad';
   import MediaPlayer from './MediaPlayer.svelte';
+  import TeamField from './TeamField.svelte';
   import { media } from '../lib/media-play.svelte';
 
   let { part, subjects }: { part: string; subjects: AnySubject[]; kind?: string } = $props();
@@ -33,6 +34,7 @@
   const cells = $derived.by<Cell[]>(() => {
     const out: Cell[] = [];
     for (const p of list) {
+      if (p.control === 'team' || p.control === 'multi') continue;
       if (big(p)) {
         if (compact) out.push({ icon: p });
         continue;
@@ -52,6 +54,8 @@
   const bigs = $derived(compact ? [] : list.filter(big));
 
   let message = $state('');
+  /** What the last change did, in words ("Turned 46 bearings by +1.5°…"). */
+  let said = $state('');
   let drag = $state<Record<string, number>>({});
   let noteAt = $state(0);
   /** Settings whose Type one… was pressed (their field is open). */
@@ -69,6 +73,7 @@
       opened = {};
       drag = {};
       message = '';
+      said = '';
     });
   });
   onDestroy(() => {
@@ -92,16 +97,24 @@
     }
   }
 
-  function report(r: string) {
+  function report(r: string, words = '') {
     message = r === 'ok' ? '' : r.replace(/^error: /, '');
+    said = r === 'ok' ? words : '';
     changed();
   }
   /** Writes `v` to every picked thing as one undo step; false when it was refused (the message says why). */
   function write(p: Prop, v: Value): boolean {
-    const r = engine.editGroup(() => writeAll(subjects, p, v));
-    report(r);
-    return r === 'ok';
+    const r = engine.editGroup(() => applyAll(subjects, p, v));
+    report(r.result, r.said);
+    return r.result === 'ok';
   }
+  /** Ticks or unticks one option of a tick list on every picked thing, one undo step. */
+  function tick(p: Prop, option: string, on: boolean) {
+    const r = engine.editGroup(() => applyTick(subjects, p, option, on));
+    report(r.result, r.said);
+  }
+  /** Team chips and tick lists are blocks of their own beside the two-row grid. */
+  const blocks = $derived(list.filter((p) => p.control === 'team' || p.control === 'multi'));
   // length fields hold what is typed and are written when it differs from what the picked things hold
   // (filled before the first render: a length field handed `undefined` has nothing to show)
   const lensNow = (): Record<string, number | null> => Object.fromEntries(list.filter((p) => p.control === 'length').map((p) => [p.id, sharedValue(subjects, p).value as number | null]));
@@ -205,7 +218,9 @@
             {:else if gated(p)}
               <span class="num"><span>{p.label}</span><i class="none">{p.gate?.text}</i><button class="small" onclick={() => (opened = { ...opened, [p.id]: true })}>{p.gate?.press}</button></span>
             {:else if p.control === 'info'}
-              <span class="num"><span>{p.label}</span><b>{sv.various ? 'VARIOUS' : String(sv.value ?? '—')}</b></span>
+              <span class="num"><span>{p.label}</span><b>{subjects.length > 1 && p.total ? p.total(subjects) : sv.various ? 'VARIOUS' : String(sv.value ?? '—')}</b></span>
+            {:else if p.control === 'date'}
+              <label class="num"><span>{p.label}</span><input class="date" type="date" value={sv.various ? '' : String(sv.value ?? '')} title={sv.various ? 'VARIOUS: the picked things differ' : p.label} aria-label={p.label} onchange={(e) => write(p, e.currentTarget.value)} />{#if sv.various}<i class="none">VARIOUS</i>{/if}</label>
             {:else if p.control === 'datetime'}
               <label class="num"><span>{p.label}</span><input class="when" type="datetime-local" value={sv.various ? '' : localInput(String(sv.value ?? ''), deviceOffset())} aria-label={p.label} onchange={(e) => write(p, e.currentTarget.value)} /></label>
             {:else if p.control === 'cliptime'}
@@ -223,22 +238,24 @@
             {:else if p.control === 'angle'}
               <label class="num"><span>{p.label}</span><input type="text" inputmode="decimal" value={angleText(p)} placeholder={sv.various ? 'VARIOUS' : ''} aria-label={p.label} use:numpad={{ signed: true }} onchange={(e) => angle(p, e.currentTarget)} />°</label>
             {:else if p.control === 'text' || p.control === 'note'}
-              <label class="num"><span>{p.label}</span><input class="txt" type="text" maxlength="200" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label}
+              <label class="num"><span>{p.label}</span><input class="txt" type="text" maxlength="200" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label} list={p.options ? `opts-${p.id}` : undefined}
                 onchange={(e) => {
                   const box = e.currentTarget;
                   // refused (a name another station has): the field goes back to what is stored
                   if (!write(p, box.value)) box.value = sv.various ? '' : String(sv.value ?? '');
                 }}
-                onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
+                onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />{#if p.options}<datalist id={`opts-${p.id}`}>{#each p.options(subjects) as [v, l] (v)}<option value={l}></option>{/each}</datalist>{/if}</label>
             {:else if p.control === 'select' && p.look === 'segmented'}
               {@const opts = p.options?.(subjects) ?? []}
-              <!-- two choices (All stretches: Straight / Curved) show their words and their name; more (Align) a letter each -->
-              {#if opts.length <= 2}<span class="lb">{p.label}</span>{/if}
+              <!-- words when there are two choices (All stretches: Straight / Curved), or when letters would not tell them apart
+                   (Rigid / Rubber); more (Align) a letter each -->
+              {@const words = opts.length <= 2 || new Set(opts.map(([, l]) => l[0])).size < opts.length}
+              {#if words}<span class="lb">{p.label}</span>{/if}
               <!-- VARIOUS: no choice is pressed, the row has a dashed outline (a half-filled button would read as half on) -->
               <span class="seg" class:mixed={sv.various} role="group" aria-label={p.label}>
                 {#each opts as [v, label] (v)}
                   {@const on = !sv.various && sv.value === v}
-                  <button class:pressed={on} aria-label={label} aria-pressed={on} title={sv.various ? `${p.label}: various` : label} onclick={() => write(p, v)}>{opts.length <= 2 ? label : label[0]}</button>
+                  <button class:pressed={on} aria-label={label} aria-pressed={on} title={sv.various ? `${p.label}: various` : label} onclick={() => write(p, v)}>{words ? label : label[0]}</button>
                 {/each}
               </span>
               {#if sv.various}<i class="none">VARIOUS</i>{/if}
@@ -273,6 +290,7 @@
               <button class="small" class:mixed={ps === 'mixed'} aria-pressed={ps === 'mixed' ? 'mixed' : ps === 'on'} onclick={() => write(p, sv.various ? true : sv.value !== true)}>{p.label}</button>
             {/if}
           {/if}
+          {#if 'p' in cell && cell.p.warn}{@const w = cell.p.warn(subjects)}{#if w}<span class="warn" title={w} aria-label={w}>⚠</span>{/if}{/if}
         </span>
       {/each}
     </div>
@@ -282,10 +300,27 @@
     {@const Icon = ICONS[p.face!]}
     <button class="tool" class:pressed={st === 'on'} class:mixed={st === 'mixed'} aria-pressed={st === 'mixed' ? 'mixed' : st === 'on'} title={st === 'mixed' ? `${p.label}: various` : p.label} onclick={() => write(p, p.control === 'press' && st === 'mixed' ? true : st !== 'on')}><Icon size={22} strokeWidth={1.6} /><span>{p.label}</span></button>
   {/each}
+  {#each blocks as p (p.id)}
+    {#if p.control === 'team'}
+      <div class="block"><TeamField trips={subjects.map((s) => s.id)} compact /></div>
+    {:else}
+      <div class="block multi" role="group" aria-label={p.label}>
+        <span class="lb">{p.label}</span>
+        <div class="ticks">
+          {#each p.options?.(subjects) ?? [] as [v, label] (v)}
+            {@const st = multiState(subjects, p, v)}
+            {@const part = st.on > 0 && st.on < st.of}
+            <label class="chk" class:part title={part ? `${label}: ${st.on} of ${st.of}` : label}><input type="checkbox" checked={st.on === st.of} indeterminate={part} onchange={(e) => tick(p, v, e.currentTarget.checked)} />{label}{#if part}<i class="none">&nbsp;{st.on} of {st.of}</i>{/if}</label>
+          {/each}
+        </div>
+      </div>
+    {/if}
+  {/each}
   {#each hints as h (h.id)}
     <span class="hint" role="status">{h.text}{#if h.fix}{@const fix = h.fix}<button class="small" onclick={() => report(engine.editGroup(() => fix.run()))}>{fix.label}</button>{/if}</span>
   {/each}
   {#if message}<span class="msg" role="alert">{message}</span>{/if}
+  {#if said}<span class="said" role="status">{said}</span>{/if}
 </div>
 
 <style>
@@ -324,5 +359,12 @@
   .num input.when { width: 13em; text-align: left; }
   .none { color: var(--muted); font-style: normal; }
   .lb { color: var(--muted); }
+  .block { display: flex; align-items: center; height: 100%; }
+  .multi { gap: 6px; }
+  .ticks { display: grid; grid-template-rows: repeat(2, auto); grid-auto-flow: column; gap: 2px 10px; }
+  .chk.part { outline: 1px dashed var(--accent); outline-offset: 1px; border-radius: 4px; }
+  .warn { color: var(--warn); cursor: help; }
+  .said { color: var(--muted); font-size: 11px; max-width: 200px; white-space: normal; }
+  .num input.date { width: 9.5em; text-align: left; }
   .hint { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 170px; color: var(--muted); font-size: 11px; white-space: normal; }
 </style>
