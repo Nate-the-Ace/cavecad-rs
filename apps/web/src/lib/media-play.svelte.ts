@@ -51,7 +51,7 @@ export function showClip(id: string): void {
   showPanel(p && isClipInfo(p) ? 'videos' : 'photos');
 }
 
-/** Plays or pauses clip `id` where it is shown; shown nowhere, the Photos panel shows it and it plays there. */
+/** Plays or pauses clip `id` where it is shown; shown nowhere, the panel of its kind (Videos for a clip, via `showClip`) shows it and it plays there. */
 export function toggleClip(id: string): void {
   const v = players.get(id);
   if (v) {

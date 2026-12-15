@@ -17,7 +17,7 @@
   import { engine, type Scope } from '../lib/engine';
   import { survey } from '../lib/survey.svelte';
   import { cave } from '../lib/cave.svelte';
-  import { addPhotos, photos, retakePhoto, type RawTrack } from '../lib/photos.svelte';
+  import { addPhotos, heldPictures, photos, retakePhoto, type RawTrack } from '../lib/photos.svelte';
   import { cameraAim, isFreshShot, setLensFromFov, standingTarget, type OrientationSample } from '../lib/photo-files';
   import { deviceStorage, rememberedFor } from '../lib/photo-credit';
   import { clipRecorderAvailable, recordClipNative, takeClipNative } from '../lib/desktop';
@@ -80,15 +80,19 @@
     input.click(); // in the same tap: the browser only opens the camera from a person's press
   }
 
-  /** A picture or clip that could not be kept anywhere: held (never dropped) until Retry keeps it or a new one replaces it. */
-  let unkept = $state<{ file: File; aim: Aim; photo: string; raw: RawTrack | null; depth: Uint8Array | null } | null>(null);
+  type Target = { station: string; label: string; trip: string };
+  /** A picture or clip that could not be kept anywhere: held (never dropped) until Retry keeps it (at `to`, the station
+   * it was meant for) or a new one replaces it. */
+  let unkept = $state<{ file: File; aim: Aim; photo: string; raw: RawTrack | null; depth: Uint8Array | null; to?: Target } | null>(null);
 
-  /** A picture or clip taken with `ask`, waiting for its station (`asking`: the question is open). */
-  let held = $state<{ file: File; aim: Aim; raw: RawTrack | null; depth: Uint8Array | null } | null>(null);
+  /** A picture or clip taken with `ask`, waiting for its station (`asking`: the question is open). Kept in `heldPictures`
+   * (lib/photos.svelte.ts), not here, so it outlives this button: the same kind of button picks it up again. */
+  const heldKey = $derived(`${scope}:${mode}`);
+  const held = $derived(ask ? (heldPictures[heldKey] ?? null) : null);
   let asking = $state(false);
 
   /** Saves a picture or clip: a new photo at `to` (default: the button's station; then the sheet), or the retake of `photo`. */
-  async function save(file: File, aim: Aim, photo: string, raw: RawTrack | null, depth: Uint8Array | null = null, to?: { station: string; label: string; trip: string }) {
+  async function save(file: File, aim: Aim, photo: string, raw: RawTrack | null, depth: Uint8Array | null = null, to?: Target) {
     if (photo) {
       message = await retakePhoto(photo, file, scope, aim, raw, depth);
       unkept = photos.unkept ? { file, aim, photo, raw, depth } : null;
@@ -98,7 +102,7 @@
     const by = cave.trip ? engine.tripPhotographer(cave.trip, rememberedFor(deviceStorage(), cave.trip)) : '';
     const r = await addPhotos([file], { ...(to ?? target()), by }, scope, aim, raw, depth);
     message = r.message;
-    unkept = photos.unkept ? { file, aim, photo, raw, depth } : null;
+    unkept = photos.unkept ? { file, aim, photo, raw, depth, to } : null;
     if (r.ids[0]) sheet = r.ids[0]; // saved already: the sheet only adds a caption or changes the station
     else if (message && !unkept) setTimeout(() => (message = ''), 6000);
   }
@@ -106,7 +110,7 @@
   /** Holds a new picture until its station is chosen (`ask`), or saves it. */
   async function keepNew(file: File, aim: Aim, raw: RawTrack | null, depth: Uint8Array | null) {
     if (ask) {
-      held = { file, aim, raw, depth };
+      heldPictures[heldKey] = { file, aim, raw, depth };
       message = '';
       asking = true;
     } else await save(file, aim, '', raw, depth);
@@ -117,13 +121,15 @@
     const h = held;
     if (!h) return;
     asking = false;
-    held = null;
     await save(h.file, h.aim, '', h.raw, h.depth, { station: s.id, label: '', trip: cave.trip });
+    // kept: no longer held; not kept: it stays held (one copy, not also an unkept one), and Choose station tries again
+    if (unkept) unkept = null;
+    else delete heldPictures[heldKey];
   }
 
   function retry() {
     const u = unkept;
-    if (u) void save(u.file, u.aim, u.photo, u.raw, u.depth);
+    if (u) void save(u.file, u.aim, u.photo, u.raw, u.depth, u.to);
   }
 
   async function got() {
@@ -208,7 +214,7 @@
     </span>
   {/if}
   <input bind:this={input} type="file" accept="image/*,video/*" hidden onchange={() => void got()} />
-  {#if message && !sheet}<span class="msg" role="status">{message}{#if unkept}<button class="retry" onclick={retry}>Retry</button>{/if}</span>
+  {#if message && !sheet}<span class="msg" role="status">{message}{#if unkept}<button class="retry" onclick={retry}>Retry</button>{:else if held && !asking}<button class="retry" onclick={() => (asking = true)}>Choose station</button>{/if}</span>
   {:else if held && !asking}<span class="msg" role="status">Not kept yet: choose its station<button class="retry" onclick={() => (asking = true)}>Choose station</button></span>{/if}
 </span>
 {#if held && asking}<StationAsk what={held.file.type.startsWith('video') ? 'clip' : 'photo'} onkeep={(s) => void keepAt(s)} oncancel={() => (asking = false)} />{/if}

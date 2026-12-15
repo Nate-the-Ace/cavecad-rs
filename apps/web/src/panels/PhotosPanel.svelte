@@ -52,16 +52,30 @@
   const here = $derived(at ? listed.filter((p) => p.station === at) : []);
   let sel = $state('');
   const current = $derived(here.find((p) => p.id === sel) ?? here[0] ?? null);
+  /** True when `id` is an item of this panel's kind (on the desktop Photos and Videos can both be open: each leaves the
+   * other's selection and sweep alone). */
+  const isMine = (id: string): boolean => {
+    const p = photos.list.find((x) => x.id === id);
+    return !!p && mine(p);
+  };
   $effect(() => {
-    if (wide) photos.selected = current?.id ?? '';
+    if (!wide) return;
+    const id = current?.id ?? '';
+    untrack(() => {
+      if (id) photos.selected = id;
+      else if (photos.selected && isMine(photos.selected)) photos.selected = '';
+    });
   });
   const groups = $derived(groupPhotos(listed));
-  const picked = $derived(cave.picks.filter((p) => p.kind === 'photo').map((p) => p.id));
+  const picked = $derived(cave.picks.filter((p) => p.kind === 'photo' && isMine(p.id)).map((p) => p.id));
   let view = $state<{ ids: string[]; start: string } | null>(null);
   let bigVideo = $state<HTMLVideoElement | null>(null);
   $effect(() => {
     void current?.id;
-    return () => (photos.playing = null); // the sweep ends when another photo (or none) is shown
+    // the sweep ends when another photo (or none) is shown here; the other panel's sweep is left alone
+    return () => {
+      if (photos.playing && isMine(photos.playing.id)) photos.playing = null;
+    };
   });
   // the ribbon's Play or View asked for a photo or clip: show its station large with it first (a photo with no station
   // opens in the full view)

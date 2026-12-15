@@ -194,7 +194,7 @@
     <label class="chk"><input type="checkbox" checked={sv.value === true} indeterminate={sv.various} onchange={(e) => write(p, e.currentTarget.checked)} />{p.label}</label>
   {:else if p.control === 'note'}
     <!-- a note can be long: a box that grows with its words, written when the caret leaves it (Done on the phone) -->
-    <label class="note"><span>{p.label}</span><textarea rows="2" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label}
+    <label class="note">{#if !only}<span>{p.label}</span>{/if}<textarea rows="2" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label}
       onfocus={(e) => e.currentTarget.scrollIntoView({ block: 'nearest' })}
       oninput={(e) => { e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`; }}
       onchange={(e) => write(p, e.currentTarget.value)}></textarea></label>

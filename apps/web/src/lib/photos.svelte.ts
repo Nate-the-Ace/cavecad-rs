@@ -75,6 +75,17 @@ export const photos = $state({
   place: {} as Record<string, ClipPlace | null>,
 });
 
+/** A picture or clip taken to be placed at a station chosen after (CameraButton's `ask`), not yet in the cave. */
+export interface HeldPicture {
+  file: File;
+  aim: { heading: number | null; tilt: number | null };
+  raw: RawTrack | null;
+  depth: Uint8Array | null;
+}
+/** The held pictures, by kind of button (`<scope>:<mode>`): kept here rather than in the button, so a closed panel or a
+ * closed or switched cave never loses one; the same kind of button shows it again with "Choose station". */
+export const heldPictures = $state<Record<string, HeldPicture>>({});
+
 /** Pictures found this session, by path. */
 const found = new Map<string, Blob>();
 /** By photo id, the picture (`pictureKey`) its status, URL and track were found for: the cache follows the picture. */

@@ -113,6 +113,16 @@
   const title = $derived(
     mode === 'pick' && pickKind ? (REGISTRY_NAMES[pickKind] ?? inspectorFor(pickKind)?.title ?? '') : mode === 'multi' || infos.length > 1 ? 'Multiple' : category(kind),
   );
+  /** The full sheet's title names the thing, as the slide-up's header does: "Station A1", "Leg A1 → A2", "Splay A1 splay". */
+  const fullTitle = $derived.by(() => {
+    const s = subjects[0];
+    if (s?.type === 'station') return `${title} ${(s.data as { label: string }).label}`;
+    if (s?.type === 'shot') {
+      const d = s.data as { from: string; to: string; splay: boolean };
+      return `${title} ${d.splay ? `${d.from} splay` : `${d.from} → ${d.to}`}`;
+    }
+    return title;
+  });
   /** Which kind of symbol, line or area it is (blank for a mixed selection or a kind with no name). */
   const subtitle = $derived(
     mode === 'multi' ? multiTitle : mode !== 'selection' ? '' : infos.length > 1 ? `${infos.length} ${sameCategory ? plural(kind, infos.length) : 'objects'}${alike ? `: ${names.get(kind) ?? ''}` : ''}` : (names.get(kind) ?? ''),
@@ -163,7 +173,7 @@
   const own = $derived(pickKind && !registryPick ? inspectorFor(pickKind) : undefined);
   const Inspector = $derived(own?.component ?? null);
   /** Shows the picked station's cross section. */
-  const section = () => (showPanel('section'), (cave.station = cave.pick.id));
+  const section = () => (showPanel('section'), (cave.station = cave.pick.id), (full = false));
   // Station swap, as in the desktop line tab (lib/station-swap.ts): offered when a Map line is selected
   const mapLines = $derived(infos.some((i) => i.view === 'map'));
   const swaps = $derived.by(() => {
@@ -257,9 +267,9 @@
 
 {#if full && essentials && mode === 'pick'}
   <!-- every setting of the picked station, leg or splay, as the slide-up drew them before: over the screen, under the top bar -->
-  <div class="full" role="dialog" aria-label="{title} · all settings">
+  <div class="full" role="dialog" aria-label="{fullTitle} · all settings">
     <header>
-      <strong>{title} · all settings</strong>
+      <strong>{fullTitle} · all settings</strong>
       <span class="acts"><button class="done" onclick={() => (full = false)}>Done</button></span>
     </header>
     <div class="body pick">{@render everything()}</div>
@@ -283,16 +293,16 @@
   .strip { position: absolute; left: 0; right: 0; bottom: 0; max-height: 75%; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--line); z-index: 31; touch-action: pan-y; }
   .take { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 var(--p-pad) var(--p-gap); flex: none; }
   .take :global(.cam), .take :global(.note) { width: 100%; }
-  .take :global(button) { width: 100%; min-height: 56px; border: 1px solid var(--line); border-radius: var(--p-radius, 8px); background: none; color: var(--text); font: inherit; }
+  .take :global(.cam > button), .take :global(.note > button) { width: 100%; min-height: 56px; border: 1px solid var(--line); border-radius: var(--p-radius, 8px); background: none; color: var(--text); font: inherit; }
   .take :global(.msg button) { width: auto; min-height: 0; }
-  .take :global(button.rec) { background: #d92d20; border-color: #d92d20; color: #fff; }
+  .take :global(.note > button.rec) { background: #d92d20; border-color: #d92d20; color: #fff; }
   .saved { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 8px; min-height: var(--p-row); padding: 0 var(--p-gap) 0 var(--p-pad); background: var(--panel); border-top: 1px solid var(--line); z-index: 31; font-size: var(--p-font); }
   .saved .msg { flex: 1; color: var(--muted); }
   .saved .u { display: inline-flex; gap: 4px; }
   .saved .u :global(button), .saved .x { min-width: var(--p-hit); min-height: var(--p-hit); border: 0; border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); display: inline-grid; place-items: center; font: inherit; }
   /* the Sketch canvas hides its own Undo/Redo (the header has them); these two places show the per-scope ones, which the header cannot reach */
-  div.strip :global(button[aria-label^='Undo']), div.strip :global(button[aria-label^='Redo']), div.saved :global(button[aria-label^='Undo']), div.saved :global(button[aria-label^='Redo']) { display: inline-grid; place-items: center; min-width: var(--p-hit); min-height: var(--p-hit); border: 0; border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); }
-  div.strip :global(button[aria-label^='Undo']:disabled), div.strip :global(button[aria-label^='Redo']:disabled) { opacity: 0.4; }
+  div.strip :global(button[aria-label^='Undo']), div.strip :global(button[aria-label^='Redo']), div.full :global(button[aria-label^='Undo']), div.full :global(button[aria-label^='Redo']), div.saved :global(button[aria-label^='Undo']), div.saved :global(button[aria-label^='Redo']) { display: inline-grid; place-items: center; min-width: var(--p-hit); min-height: var(--p-hit); border: 0; border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); }
+  div.strip :global(button[aria-label^='Undo']:disabled), div.strip :global(button[aria-label^='Redo']:disabled), div.full :global(button[aria-label^='Undo']:disabled), div.full :global(button[aria-label^='Redo']:disabled) { opacity: 0.4; }
   .saved .u :global(button:disabled) { opacity: 0.4; }
   header { display: flex; align-items: center; justify-content: space-between; min-height: var(--p-row); padding: 0 var(--p-gap) 0 var(--p-pad); flex: none; font-size: var(--p-font); }
   /* the picked thing's name, elevation and legs sit on the title's line */
@@ -355,9 +365,9 @@
   .mname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .viewer { position: relative; z-index: 41; }
   .more { min-width: var(--p-row); font-size: 20px; line-height: 1; }
-  /* the full sheet sits over every other phone overlay (sheets, veils), below the phone's top bar */
-  .full { position: fixed; left: 0; right: 0; top: calc(46px + env(safe-area-inset-top)); bottom: 0; z-index: 60; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--line); }
+  /* the full sheet sits over the phone's sheets, below the phone's top bar and under the screen menu's veil (60) */
+  .full { position: fixed; left: 0; right: 0; top: calc(46px + env(safe-area-inset-top)); bottom: 0; z-index: 55; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--line); }
   .full header { border-bottom: 1px solid var(--line); }
-  .full .body { flex: 1 1 auto; overflow-y: auto; padding-bottom: calc(var(--p-gap) + env(safe-area-inset-bottom)); }
+  .full .body { flex: 1 1 auto; align-content: flex-start; overflow-y: auto; padding-bottom: calc(var(--p-gap) + env(safe-area-inset-bottom)); }
   h4 { margin: 0 0 2px; font-size: var(--p-font-small); font-weight: 600; color: var(--muted); }
 </style>
