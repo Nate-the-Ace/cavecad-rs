@@ -1,3 +1,10 @@
+<script lang="ts" module>
+  /** Open the user window from elsewhere (Settings › About's Send feedback…), on one of its tabs. */
+  export function openUserMenu(tab: 'account' | 'options' | 'feedback' | 'big' | 'admin' = 'account') {
+    dispatchEvent(new CustomEvent('cavecad:open-user', { detail: tab }));
+  }
+</script>
+
 <script lang="ts">
   // The user icon at the very top right: opens a window with your account, your name and a few options, and a
   // way to report a problem or send an idea with the log and a screenshot attached.

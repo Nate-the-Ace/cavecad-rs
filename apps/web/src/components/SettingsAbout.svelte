@@ -1,11 +1,11 @@
 <script lang="ts">
-  // Settings > About (phone): which build this is and where it runs, and Send feedback (the same report the desktop's
-  // user menu sends through lib/feedback.ts: the message, the app log and a few counts, never the cave).
+  // Settings > About (phone): which build this is and where it runs, and Send feedback…, which opens the avatar
+  // menu's feedback form (the one form: kind, message, screenshot, log; lib/feedback.ts, never the cave).
   import { onMount } from 'svelte';
-  import { Send } from '@lucide/svelte';
+  import { MessageSquare } from '@lucide/svelte';
   import { engine, loadBuildInfo, loadEngine, type BuildInfo } from '../lib/engine';
   import { isDesktop } from '../lib/desktop';
-  import { KIND_LABEL, buildReport, send, type FeedbackKind } from '../lib/feedback';
+  import { openUserMenu } from './UserMenu.svelte';
   import './settings.css';
 
   let info = $state<BuildInfo | null>(null);
@@ -25,45 +25,18 @@
     ['Engine', engineVersion],
     ['Platform', isDesktop() ? 'Desktop app' : 'Browser'],
   ]);
-
-  let kind = $state<FeedbackKind>('bug');
-  let message = $state('');
-  let sending = $state(false);
-  let note = $state('');
-  async function submit() {
-    if (!message.trim() || sending) return;
-    sending = true;
-    note = '';
-    try {
-      const r = await buildReport({ kind, message, includeLog: true, includeDetails: true, screenshot: null });
-      const out = await send(r.name, r.zip);
-      note = out.message;
-      if (out.ok) message = '';
-    } catch (e) {
-      note = `Could not send: ${String(e)}`;
-    } finally {
-      sending = false;
-    }
-  }
 </script>
 
 <div class="set">
   <dl>
     {#each rows as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}
   </dl>
-  <div class="row">
-    <select bind:value={kind} aria-label="What kind of feedback">
-      {#each Object.entries(KIND_LABEL) as [id, label] (id)}<option value={id}>{label}</option>{/each}
-    </select>
-    <button class="on" disabled={!message.trim() || sending} onclick={submit}><Send size={16} /> {sending ? 'Sending…' : 'Send feedback'}</button>
-  </div>
-  <textarea bind:value={message} rows="3" maxlength="5000" placeholder="Feedback" aria-label="Your feedback"></textarea>
-  {#if note}<p class="line" role="status">{note}</p>{/if}
+  <button class="fb" onclick={() => openUserMenu('feedback')}><MessageSquare size={18} /> Send feedback…</button>
 </div>
 
 <style>
   dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; flex: none; font-size: var(--p-font); }
   dt { color: var(--muted); }
   dd { margin: 0; min-width: 0; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; font-variant-numeric: tabular-nums; }
-  textarea { resize: none; flex: 0 1 120px; min-height: 80px; }
+  .set .fb { flex: none; min-height: var(--p-hit); justify-content: flex-start; padding: 0 12px; gap: 10px; }
 </style>
