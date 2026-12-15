@@ -934,3 +934,75 @@ fn a_declination_and_a_date_in_either_order_give_the_same_cave() {
         (Some(2.25), "user", "2026-11-29")
     );
 }
+
+#[test]
+fn deleting_a_trip_hands_its_scan_pages_on_and_undo_puts_them_back() {
+    use cave_scans::{
+        Look, Target, add_anchor, alignment, holder, look, scans_of, set_look, set_trim, trim,
+    };
+    let mut doc = load("PitfallCave");
+    let mut h = History::new();
+    let all = trips(&doc);
+    let (first, second) = (all[0].id, all[1].id);
+    let stations = doc.ids_of(Kind::Station);
+    for (i, s) in stations.iter().take(2).enumerate() {
+        let a = add_anchor(
+            &doc,
+            first,
+            "map",
+            "book/p.png",
+            10.0 + i as f64 * 50.0,
+            5.0,
+            Target::Station { id: *s },
+            None,
+        )
+        .unwrap();
+        apply(&mut doc, &mut h, a);
+    }
+    let outline = vec![[0.0, 0.0], [40.0, 0.0], [0.0, 40.0]];
+    let a = set_trim(&doc, first, "map", "book/p.png", Some(outline.clone())).unwrap();
+    apply(&mut doc, &mut h, a);
+    let shown = Look {
+        clean: true,
+        ..Look::default()
+    };
+    let a = set_look(&doc, first, "map", "book/p.png", shown).unwrap();
+    apply(&mut doc, &mut h, a);
+    let matches = alignment(&doc, first, "map", "book/p.png");
+    assert!(matches.is_some());
+
+    let a = cave_notebook::remove_trip(&doc, first).unwrap();
+    apply(&mut doc, &mut h, a);
+    assert_eq!(
+        alignment(&doc, second, "map", "book/p.png"),
+        matches,
+        "the matches moved on"
+    );
+    assert_eq!(
+        trim(&doc, second, "map", "book/p.png"),
+        Some(outline.clone()),
+        "so did the outline"
+    );
+    assert_eq!(
+        look(&doc, second, "map", "book/p.png"),
+        shown,
+        "and the look"
+    );
+    assert_eq!(holder(&doc, "book/p.png"), Some(second));
+    assert!(
+        scans_of(&doc, second).contains(&"book/p.png".to_string()),
+        "linked there for older apps"
+    );
+
+    h.undo(&mut doc).unwrap();
+    assert!(doc.entity(first).is_some());
+    assert_eq!(alignment(&doc, first, "map", "book/p.png"), matches);
+    assert_eq!(trim(&doc, first, "map", "book/p.png"), Some(outline));
+    assert_eq!(
+        alignment(&doc, second, "map", "book/p.png"),
+        None,
+        "undo takes the copy back"
+    );
+    assert_eq!(trim(&doc, second, "map", "book/p.png"), None);
+    assert_eq!(holder(&doc, "book/p.png"), Some(first));
+}

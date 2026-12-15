@@ -40,6 +40,8 @@ ok(trips.read(two[0]) === 'Nov 29 · Lower Pitfall, Dec 6 · Upper series', `a t
 ok(trips.read(page('a/r.jpg', { trips: [] })) === 'Not placed', 'a page with no trips reads Not placed');
 ok(sharedValue(two, trips).various && !sharedValue([page('a/p.jpg'), page('a/q.jpg')], trips).various, 'pages with different trips read VARIOUS');
 ok(tripWords(['t9'], (t) => t.toUpperCase()) === 'T9', 'trip words use the names given');
+ok(tripWords([], (t) => t, true) === 'No trip' && tripWords([], (t) => t) === 'Not placed', 'placed on no surveyed station reads No trip, not Not placed');
+ok(trips.read(page('a/s.jpg', { trips: [], at: placed('rigid') })) === 'No trip' && p('scanpage.placed').read(page('a/s.jpg', { trips: [], at: placed('rigid') })) === 'Map', 'a page placed only by points: Trips and Placed agree');
 
 const fit = scanFitProp<S>(io, (s) => s.data.place);
 const scanS = (pl: Placement | null): S => ({ type: 'scan', id: 'x', data: { place: pl } });

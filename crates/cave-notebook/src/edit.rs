@@ -616,6 +616,16 @@ fn plan_removal(doc: &Document, trip: Id) -> Result<Removal, EditError> {
             }
         }
     }
+    // The scan pages kept on it (their matches, outlines and looks) go to the next trip (the one
+    // before when it is the last), so deleting a trip never takes a placed page with it.
+    let at = order.iter().position(|t| t.id == trip).unwrap_or(0);
+    let heir = order
+        .get(at + 1)
+        .or_else(|| at.checked_sub(1).and_then(|i| order.get(i)))
+        .map(|t| t.id);
+    if let Some(heir) = heir {
+        carry.extend(cave_scans::hand_on(doc, trip, heir));
+    }
     Ok(Removal {
         drawn,
         shots,
@@ -635,7 +645,8 @@ pub fn trip_removal(doc: &Document, trip: Id) -> Result<TripRemoval, EditError> 
 }
 
 /// Removes a trip with its shots, the stations only it uses (with their notes and marks), and
-/// everything drawn on them. A cave keeps at least one trip. One list, so one undo step.
+/// everything drawn on them; the scan pages kept on it move to the next trip
+/// ([`cave_scans::hand_on`]). A cave keeps at least one trip. One list, so one undo step.
 pub fn remove_trip(doc: &Document, trip: Id) -> Result<Vec<Action>, EditError> {
     let r = plan_removal(doc, trip)?;
     let mut actions = r.carry;

@@ -22,7 +22,7 @@ pub use look::{LOOK_MARK, Look, MIN_OPACITY, look, set_look};
 pub use marks::{MAX_MARKS, MAX_NOTE, completed, note, scan_id, set_complete, set_note};
 pub use trim::{Outline, set_trim, simplify, trim, trim_id};
 pub use trips::{
-    PageTrips, all_page_trips, holder, holder_for, kept_pages, page_trips, pages_of_trip,
+    PageTrips, all_page_trips, hand_on, holder, holder_for, kept_pages, page_trips, pages_of_trip,
     station_trips, trip_order,
 };
 
@@ -181,6 +181,23 @@ pub fn link(doc: &Document, trip: Id, path: &str) -> Result<Vec<Action>, ScanErr
     }
     now.push(path);
     Ok(write(trip, &now))
+}
+
+/// `actions` (a record of a page written on `trip`) with the page linked to `trip` too when it is
+/// not yet: an older app draws only the pages linked to a trip, so a page placed here still shows
+/// there. The links no longer decide anything here (see [`page_trips`]).
+pub(crate) fn with_link(
+    doc: &Document,
+    trip: Id,
+    path: &str,
+    mut actions: Vec<Action>,
+) -> Vec<Action> {
+    if !actions.is_empty()
+        && let Ok(more) = link(doc, trip, split_piece(path).0)
+    {
+        actions.extend(more);
+    }
+    actions
 }
 
 /// Takes a scan off a trip (nothing changes when it was not there).

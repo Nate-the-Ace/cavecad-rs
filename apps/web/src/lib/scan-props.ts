@@ -48,9 +48,10 @@ export function placementFor(path: string, holder: string, view: string, placed:
   return holder && placed(holder) ? { trip: holder, view, path } : null;
 }
 
-/** A page's trips in words: their names, or "Not placed" for a page with none. */
-export function tripWords(trips: string[], name: (id: string) => string): string {
-  return trips.length ? trips.map(name).join(', ') : 'Not placed';
+/** A page's trips in words: their names; "No trip" for a page that is placed but on no station a trip surveyed (spots
+ * matched only to places, outside a Cross Section); "Not placed" for a page that is not placed. */
+export function tripWords(trips: string[], name: (id: string) => string, placed = false): string {
+  return trips.length ? trips.map(name).join(', ') : placed ? 'No trip' : 'Not placed';
 }
 
 /** A view in words: `map` is the Map, `profile:<run>` a Profile, `section:<station>` a Cross Section. */
@@ -124,7 +125,7 @@ export function scanPageProps<S extends Subject>(io: ScanIO, page: (s: S) => Sca
     // a hidden page stays picked; nothing is deleted (the Hidden list shows it again)
     { id: 'scanpage.hidden', label: 'Hidden', group: 'Page', control: 'toggle', applies: isPage, read: (s) => page(s).hidden, write: (s, v) => io.setHidden([page(s).path], !!v), writeMany: (subs, v) => io.setHidden(paths(subs), !!v) },
     // worked out from the stations its spots are matched to, never stored: read only (declutter item 14)
-    { id: 'scanpage.trips', label: 'Trips', group: 'Trip', control: 'info', applies: isPage, read: (s) => tripWords(page(s).trips, tripName), write: readOnly },
+    { id: 'scanpage.trips', label: 'Trips', group: 'Trip', control: 'info', applies: isPage, read: (s) => tripWords(page(s).trips, tripName, page(s).at !== null), write: readOnly },
     {
       id: 'scanpage.placed',
       label: 'Placed',

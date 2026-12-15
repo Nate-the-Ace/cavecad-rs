@@ -9,7 +9,7 @@
 
 use crate::align::{Alignment, Target};
 use crate::{LOOK_MARK, split_key, split_piece};
-use cave_doc::{Document, Field, Kind};
+use cave_doc::{Action, Document, Field, Kind, Value};
 use cave_id::Id;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -68,7 +68,8 @@ pub fn station_trips(doc: &Document, station: Id) -> Vec<Id> {
 }
 
 /// Every page's matched stations, across every trip that keeps matches, every view and every
-/// sketch on the page. Stations no longer in the cave are left out.
+/// sketch on the page, with the station a cross section it is placed in is drawn at. Stations no
+/// longer in the cave are left out.
 fn matched_stations(doc: &Document) -> BTreeMap<String, BTreeSet<Id>> {
     let mut out: BTreeMap<String, BTreeSet<Id>> = BTreeMap::new();
     for trip in doc.ids_of(Kind::Trip) {
@@ -77,7 +78,7 @@ fn matched_stations(doc: &Document) -> BTreeMap<String, BTreeSet<Id>> {
             if k.starts_with(&format!("{LOOK_MARK}|")) {
                 continue;
             }
-            let Some((_, key_path)) = split_key(&k) else {
+            let Some((view, key_path)) = split_key(&k) else {
                 continue;
             };
             let Some(al) = Alignment::decode(&text) else {
@@ -85,6 +86,16 @@ fn matched_stations(doc: &Document) -> BTreeMap<String, BTreeSet<Id>> {
             };
             let page = split_piece(key_path).0.to_string();
             let set = out.entry(page).or_default();
+            // a cross section is drawn at a station: a page placed in it goes with that station's trips,
+            // even when every spot is matched to a place (a wall point) and not to a station
+            if !al.anchors.is_empty()
+                && let Some(id) = view
+                    .strip_prefix("section:")
+                    .and_then(|s| s.parse::<Id>().ok())
+                && doc.entity(id).is_some_and(|s| s.kind() == Kind::Station)
+            {
+                set.insert(id);
+            }
             for a in &al.anchors {
                 if let Target::Station { id } = a.target
                     && doc.entity(id).is_some_and(|s| s.kind() == Kind::Station)
@@ -161,7 +172,10 @@ fn keeps(doc: &Document, trip: Id, page: &str) -> bool {
 }
 
 /// The trip a page's matches, outlines and looks are kept on: the first (in trip order) that keeps
-/// any of them, or `None` when nothing is kept for the page yet. Where they are kept, not which trips
+/// any of them, or `None` when nothing is kept for the page yet. Worked out from what is stored,
+/// never from which station was matched first, so two devices that placed the same page on
+/// different trips agree after a merge (the earlier trip in the notebook's order holds it; the
+/// other trip's records stay in the file). Where they are kept, not which trips
 /// the page goes with (that is [`page_trips`]).
 pub fn holder(doc: &Document, path: &str) -> Option<Id> {
     let (page, _) = split_piece(path);
@@ -203,6 +217,161 @@ pub fn kept_pages(doc: &Document) -> Vec<String> {
         }
     }
     out.into_iter().collect()
+}
+
+/// The key a page's records in one view are kept under (`<view>|<path>`) for a key of the trip's
+/// alignment map: a match's key is itself, a look's is its key without the look mark. `None` for a
+/// key that is neither (something a newer version keeps there).
+fn record_key(k: &str) -> Option<&str> {
+    let rest = k
+        .strip_prefix(LOOK_MARK)
+        .and_then(|r| r.strip_prefix('|'))
+        .unwrap_or(k);
+    split_key(rest).map(|_| rest)
+}
+
+/// Every outline kept on a trip, by the key of the record it belongs to (`<view>|<path>`).
+fn trims_on(doc: &Document, trip: Id) -> BTreeMap<String, Id> {
+    doc.ids_of(Kind::ScanTrim)
+        .into_iter()
+        .filter_map(|id| {
+            let e = doc.entity(id)?;
+            (e.reference(Field::ScanTrimTrip) == Some(trip)).then_some(())?;
+            Some((
+                crate::key(&e.text(Field::ScanTrimView), &e.text(Field::ScanTrimPath))?,
+                id,
+            ))
+        })
+        .collect()
+}
+
+/// What deleting trip `from` hands on to trip `to` (the trip the notebook hands the cave's name to),
+/// so the pages kept on `from` keep their matches, outlines and looks: its records move to `to`
+/// (outlines are made again under `to`, since an outline's id comes from its trip, and the old ones
+/// go), and its old hand-made links are added to `to`'s, with a link for every page whose records
+/// move, so an older app still draws them. Where both trips keep a record of the same page in the
+/// same view, the one in use stays: the earlier trip's in the notebook's order (see [`placements`]).
+/// Keys a newer version keeps on the trip are carried when `to` has none of its own. Empty when
+/// either is not a trip.
+///
+/// [`placements`]: crate::placements
+pub fn hand_on(doc: &Document, from: Id, to: Id) -> Vec<Action> {
+    let trip = |id: Id| doc.entity(id).filter(|e| e.kind() == Kind::Trip);
+    let (Some(f), Some(t)) = (trip(from), trip(to)) else {
+        return Vec::new();
+    };
+    if from == to {
+        return Vec::new();
+    }
+    let order = trip_order(doc);
+    let at = |id: Id| order.iter().position(|o| *o == id);
+    let from_first = at(from) < at(to);
+    let theirs = f.map(Field::TripScanAlign);
+    let before = t.map(Field::TripScanAlign);
+    let mut map = before.clone();
+    let (trims_from, trims_to) = (trims_on(doc, from), trims_on(doc, to));
+    let mut records: BTreeSet<String> = theirs
+        .keys()
+        .filter_map(|k| record_key(k))
+        .map(String::from)
+        .collect();
+    records.extend(trims_from.keys().cloned());
+    let mut actions = Vec::new();
+    let mut pages: BTreeSet<String> = BTreeSet::new();
+    for r in &records {
+        let look_key = format!("{LOOK_MARK}|{r}");
+        let kept_there =
+            map.contains_key(r) || map.contains_key(&look_key) || trims_to.contains_key(r);
+        if kept_there && !from_first {
+            continue; // `to` comes first: its own record was the one in use
+        }
+        for k in [r.clone(), look_key] {
+            match theirs.get(&k) {
+                Some(v) => map.insert(k, v.clone()),
+                None => map.remove(&k),
+            };
+        }
+        let Some((view, path)) = split_key(r) else {
+            continue;
+        };
+        pages.insert(split_piece(path).0.to_string());
+        match trims_from.get(r).and_then(|id| doc.entity(*id)) {
+            Some(old) => {
+                let Some(id) = crate::trim_id(to, view, path) else {
+                    continue;
+                };
+                if doc.entity(id).is_none() {
+                    actions.push(Action::Create {
+                        id,
+                        kind: Kind::ScanTrim,
+                    });
+                    actions.push(Action::Set {
+                        id,
+                        field: Field::ScanTrimTrip,
+                        value: Value::Ref(Some(to)),
+                    });
+                    for field in [Field::ScanTrimView, Field::ScanTrimPath] {
+                        actions.push(Action::Set {
+                            id,
+                            field,
+                            value: Value::Text(old.text(field)),
+                        });
+                    }
+                }
+                actions.push(Action::Set {
+                    id,
+                    field: Field::ScanTrimOutline,
+                    value: Value::Text(old.text(Field::ScanTrimOutline)),
+                });
+            }
+            None => {
+                if let Some(id) = trims_to.get(r) {
+                    actions.push(Action::Remove {
+                        id: *id,
+                        kind: Kind::ScanTrim,
+                    });
+                }
+            }
+        }
+    }
+    // what a newer version keeps on the trip: carried where `to` has none
+    for (k, v) in &theirs {
+        if record_key(k).is_none() && !map.contains_key(k) {
+            map.insert(k.clone(), v.clone());
+        }
+    }
+    // the removed trip's outlines go with it (those in use were made again above)
+    for id in trims_from.values() {
+        actions.push(Action::Remove {
+            id: *id,
+            kind: Kind::ScanTrim,
+        });
+    }
+    if map != before {
+        actions.insert(
+            0,
+            Action::Set {
+                id: to,
+                field: Field::TripScanAlign,
+                value: Value::Map(map),
+            },
+        );
+    }
+    let now = crate::scans_of(doc, to);
+    let mut links = now.clone();
+    for p in crate::scans_of(doc, from).into_iter().chain(pages) {
+        if !links.contains(&p) {
+            links.push(p);
+        }
+    }
+    if links != now {
+        actions.push(Action::Set {
+            id: to,
+            field: Field::TripScans,
+            value: Value::Text(links.join("\n")),
+        });
+    }
+    actions
 }
 
 #[cfg(test)]
@@ -462,5 +631,210 @@ mod tests {
         assert_eq!(page_trips(&one.doc, "p.png"), page_trips(&two.doc, "p.png"));
         assert_eq!(page_trips(&one.doc, "p.png"), vec![t1, t2]);
         assert_eq!(all_page_trips(&one.doc), all_page_trips(&two.doc));
+    }
+
+    fn two_matches(doc: &mut Document, keeper: Id, path: &str, s1: Id, s2: Id) {
+        matched(doc, keeper, "map", path, s1);
+        let acts = add_anchor(
+            doc,
+            keeper,
+            "map",
+            path,
+            50.0,
+            1.0,
+            Target::Station { id: s2 },
+            None,
+        )
+        .unwrap();
+        doc.edit(acts).unwrap();
+    }
+
+    fn positions(c: &Cave) -> crate::Positions {
+        [(c.a, (0.0, 0.0)), (c.b, (10.0, 0.0)), (c.c, (20.0, 0.0))]
+            .into_iter()
+            .collect()
+    }
+
+    /// A copy of the cave on another device.
+    fn device(doc: &Document, actor: u64) -> Document {
+        let mut d = Document::new(ActorId(actor));
+        for op in doc.snapshot() {
+            d.apply(&op).unwrap();
+        }
+        d
+    }
+
+    #[test]
+    fn a_page_placed_first_on_two_trips_on_two_devices_is_one_placement_after_the_merge() {
+        let c = cave();
+        let (t1, t2) = (c.t1, c.t2);
+        let mut one = device(&c.doc, 1);
+        let mut two = device(&c.doc, 2);
+        // each device picks the trip of the station it matched first
+        assert_eq!(holder_for(&one, "p.png", Some(c.a)), Some(t1));
+        assert_eq!(holder_for(&two, "p.png", Some(c.c)), Some(t2));
+        two_matches(&mut one, t1, "p.png", c.a, c.b);
+        two_matches(&mut two, t2, "p.png", c.c, c.b);
+        let (from_one, from_two) = (one.take_outbox(), two.take_outbox());
+        // the same two edits, arriving in either order
+        for op in &from_two {
+            one.apply(op).unwrap();
+        }
+        for op in &from_one {
+            two.apply(op).unwrap();
+        }
+        let at = positions(&c);
+        let (p1, p2) = (
+            crate::placements(&one, "map", &at),
+            crate::placements(&two, "map", &at),
+        );
+        assert_eq!(p1, p2, "both devices draw the same");
+        assert_eq!(p1.len(), 1, "one placement, not one per trip");
+        assert_eq!(p1[0].trip, t1, "the earlier trip in the notebook's order");
+        assert_eq!(holder(&one, "p.png"), Some(t1));
+        assert_eq!(holder(&two, "p.png"), Some(t1));
+        assert_eq!(
+            holder_for(&two, "p.png", Some(c.c)),
+            Some(t1),
+            "whichever station is clicked"
+        );
+        // the other trip's matches stay in the file
+        assert!(crate::alignment(&one, t2, "map", "p.png").is_some());
+        // edits go to the holder, and the placement follows them
+        let acts = crate::set_mode(&one, t1, "map", "p.png", FitMode::Rigid).unwrap();
+        one.edit(acts).unwrap();
+        assert_eq!(crate::placements(&one, "map", &at)[0].mode, FitMode::Rigid);
+    }
+
+    #[test]
+    fn an_old_file_with_a_page_linked_and_matched_on_two_trips_has_one_placement() {
+        let mut c = cave();
+        let (t1, t2) = (c.t1, c.t2);
+        for (t, s1, s2) in [(t2, c.c, c.b), (t1, c.a, c.b)] {
+            let acts = link(&c.doc, t, "p.png").unwrap();
+            c.doc.edit(acts).unwrap();
+            two_matches(&mut c.doc, t, "p.png", s1, s2);
+        }
+        let placed = crate::placements(&c.doc, "map", &positions(&c));
+        assert_eq!(placed.len(), 1);
+        assert_eq!(placed[0].trip, t1);
+        assert_eq!(holder(&c.doc, "p.png"), Some(t1));
+    }
+
+    #[test]
+    fn the_first_record_of_a_page_links_it_to_its_trip_for_older_apps() {
+        let mut c = cave();
+        let t2 = c.t2;
+        matched(&mut c.doc, t2, "map", "p.png|#2", c.c);
+        assert_eq!(crate::scans_of(&c.doc, t2), vec!["p.png".to_string()]);
+        // more records add no second link
+        matched(&mut c.doc, t2, "profile:A", "p.png", c.c);
+        assert_eq!(crate::scans_of(&c.doc, t2), vec!["p.png".to_string()]);
+        // an outline alone, or a look alone, links too
+        let acts = set_trim(
+            &c.doc,
+            c.t1,
+            "map",
+            "q.png",
+            Some(vec![[0.0, 0.0], [10.0, 0.0], [0.0, 10.0]]),
+        )
+        .unwrap();
+        c.doc.edit(acts).unwrap();
+        let look = crate::Look {
+            clean: true,
+            ..crate::Look::default()
+        };
+        let acts = crate::set_look(&c.doc, c.t1, "map", "r.png", look).unwrap();
+        c.doc.edit(acts).unwrap();
+        assert_eq!(
+            crate::scans_of(&c.doc, c.t1),
+            vec!["q.png".to_string(), "r.png".to_string()]
+        );
+        // taking a match away links nothing
+        let acts = crate::remove_anchor(&c.doc, t2, "map", "p.png|#2", 0).unwrap();
+        assert_eq!(acts.len(), 1);
+    }
+
+    #[test]
+    fn a_page_placed_in_a_cross_section_goes_with_the_station_it_is_drawn_at() {
+        let mut c = cave();
+        let view = format!("section:{}", c.c);
+        let acts = add_anchor(
+            &c.doc,
+            c.t1,
+            &view,
+            "p.png",
+            1.0,
+            1.0,
+            Target::Point { x: 1.0, y: 2.0 },
+            None,
+        )
+        .unwrap();
+        c.doc.edit(acts).unwrap();
+        assert_eq!(page_trips(&c.doc, "p.png"), vec![c.t2]);
+    }
+
+    #[test]
+    fn handing_on_moves_records_outlines_looks_and_links() {
+        let mut c = cave();
+        let (t1, t2) = (c.t1, c.t2);
+        two_matches(&mut c.doc, t1, "p.png", c.a, c.b);
+        let outline = vec![[0.0, 0.0], [10.0, 0.0], [0.0, 10.0]];
+        let acts = set_trim(&c.doc, t1, "map", "p.png", Some(outline.clone())).unwrap();
+        c.doc.edit(acts).unwrap();
+        let look = crate::Look {
+            clean: true,
+            ..crate::Look::default()
+        };
+        let acts = crate::set_look(&c.doc, t1, "map", "p.png", look).unwrap();
+        c.doc.edit(acts).unwrap();
+        let acts = link(&c.doc, t1, "old.png").unwrap();
+        c.doc.edit(acts).unwrap();
+        // trip 2 has its own record of the same page in the map: trip 1 comes first, so trip 1's wins
+        two_matches(&mut c.doc, t2, "p.png", c.c, c.b);
+        let before = crate::alignment(&c.doc, t1, "map", "p.png");
+        let acts = hand_on(&c.doc, t1, t2);
+        let mut acts = acts;
+        acts.push(Action::Remove {
+            id: t1,
+            kind: Kind::Trip,
+        });
+        c.doc.edit(acts).unwrap();
+        assert_eq!(crate::alignment(&c.doc, t2, "map", "p.png"), before);
+        assert_eq!(crate::trim(&c.doc, t2, "map", "p.png"), Some(outline));
+        assert_eq!(crate::look(&c.doc, t2, "map", "p.png"), look);
+        assert_eq!(
+            crate::scans_of(&c.doc, t2),
+            vec!["p.png".to_string(), "old.png".to_string()]
+        );
+        assert_eq!(holder(&c.doc, "p.png"), Some(t2));
+        let placed = crate::placements(&c.doc, "map", &positions(&c));
+        assert_eq!(placed.len(), 1);
+        assert_eq!(placed[0].trim.as_ref().map(|o| o.len()), Some(3));
+        assert!(
+            doc_trims_on(&c.doc, t1).is_empty(),
+            "no outline is left on the removed trip"
+        );
+    }
+
+    #[test]
+    fn handing_on_to_an_earlier_trip_keeps_that_trips_own_record() {
+        let mut c = cave();
+        let (t1, t2) = (c.t1, c.t2);
+        two_matches(&mut c.doc, t1, "p.png", c.a, c.b);
+        two_matches(&mut c.doc, t2, "p.png", c.c, c.b);
+        matched(&mut c.doc, t2, "profile:A", "p.png", c.c);
+        let mine = crate::alignment(&c.doc, t1, "map", "p.png");
+        let acts = hand_on(&c.doc, t2, t1);
+        c.doc.edit(acts).unwrap();
+        assert_eq!(crate::alignment(&c.doc, t1, "map", "p.png"), mine);
+        assert!(
+            crate::alignment(&c.doc, t1, "profile:A", "p.png").is_some(),
+            "a view only trip 2 kept moves over"
+        );
+    }
+
+    fn doc_trims_on(doc: &Document, trip: Id) -> Vec<Id> {
+        trims_on(doc, trip).into_values().collect()
     }
 }

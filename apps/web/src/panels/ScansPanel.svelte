@@ -181,6 +181,8 @@
   /** The pages that go with the current trip (matched to its stations). */
   const mine = $derived(pageTrips.filter((l) => l.trips.includes(cave.trip) && !isHidden(l.path)).map((l) => l.path));
   const tripsOf = (path: string) => pageTrips.find((l) => l.path === path)?.trips ?? [];
+  // a page with matches but on no station a trip surveyed (spots matched only to places) is placed, just with no trip
+  const hasMatches = (path: string) => pageTrips.some((l) => l.path === path);
   const tripOf = (id: string) => trips.find((t) => t.id === id);
   const tripName = (id: string) => tripOf(id)?.name || `Trip ${(tripOf(id)?.index ?? 0) + 1}`;
   /** A page is on show and there is a trip to keep its matches and outlines on. */
@@ -666,7 +668,7 @@
             </button>
           {:else}
             <button class="file" class:sel={scans.selected === r.path} class:complete={done.has(r.path)} style="padding-left: {20 + r.depth * 14}px" role="treeitem" aria-selected={scans.selected === r.path} title={r.path} oncontextmenu={(e) => openMenu(e, r)} class:picked={pickedPages.has(r.path)} onclick={(e) => pageClick(e, r.path, fileOrder)}>
-              {#if done.has(r.path)}<Check size={12} class="ok" />{/if}<span class="fname">{r.name}</span>{#each tripsOf(r.path) as t}<span class="chip">{tripName(t)}</span>{:else}<span class="chip muted">not placed</span>{/each}
+              {#if done.has(r.path)}<Check size={12} class="ok" />{/if}<span class="fname">{r.name}</span>{#each tripsOf(r.path) as t}<span class="chip">{tripName(t)}</span>{:else}<span class="chip muted">{hasMatches(r.path) ? 'no trip' : 'not placed'}</span>{/each}
             </button>
           {/if}
         {:else}
