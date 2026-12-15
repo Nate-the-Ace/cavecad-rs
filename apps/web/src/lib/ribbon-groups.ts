@@ -75,7 +75,7 @@ export function tabTitle(f: PickFacts): string {
   const n = total(f);
   if (n === 1) {
     if (f.stations) return 'Station';
-    if (f.legs) return 'Survey leg';
+    if (f.legs) return 'Leg';
     if (f.splays) return 'Splay';
     if (f.drawn.length) return `Edit ${f.drawn[0].label}`;
     if (mediaName(f)) return mediaName(f);
@@ -96,7 +96,7 @@ export function whatName(f: PickFacts): string {
   if (own) return total(f) === 1 ? own.what : own.whats;
   if (total(f) !== 1) return 'Selection';
   if (f.stations) return 'Station';
-  if (f.legs) return 'Survey leg';
+  if (f.legs) return 'Leg';
   if (f.splays) return 'Splay';
   return f.drawn[0]?.label ?? (mediaName(f) || paperName(f) || 'Selection');
 }

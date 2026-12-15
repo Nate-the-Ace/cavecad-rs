@@ -19,7 +19,7 @@ const area = line({ kind: 'fill-sand', label: 'Sand', fill: true });
 
 // titles
 ok(tabTitle({ ...none, stations: 1 }) === 'Station', 'one station: Station');
-ok(tabTitle({ ...none, legs: 1 }) === 'Survey leg', 'one leg: Survey leg');
+ok(tabTitle({ ...none, legs: 1 }) === 'Leg', 'one leg: Leg');
 ok(tabTitle({ ...none, splays: 1 }) === 'Splay', 'one splay: Splay');
 ok(tabTitle({ ...none, drawn: [line()] }) === 'Edit Wall', 'one wall: Edit Wall');
 ok(tabTitle({ ...none, drawn: [line(), line()] }) === 'Edit Wall (2)', 'two walls: Edit Wall (2)');
@@ -29,7 +29,7 @@ ok(tabTitle({ ...none, stations: 1, drawn: [line()] }) === 'Selection (2)', 'a s
 
 // the What group's name
 ok(whatName({ ...none, stations: 1 }) === 'Station', 'What: one station');
-ok(whatName({ ...none, legs: 1 }) === 'Survey leg', 'What: one leg');
+ok(whatName({ ...none, legs: 1 }) === 'Leg', 'What: one leg');
 ok(whatName({ ...none, drawn: [line()] }) === 'Wall', 'What: one wall says its kind');
 ok(whatName({ ...none, stations: 3 }) === 'Selection', 'What: several');
 
