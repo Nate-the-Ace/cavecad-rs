@@ -57,6 +57,12 @@ truth for layout: `docs/prototypes/declutter-mockup.html` (items 0–17) and `do
 17. Device Capture panel (desktop): the Manual/Digital paragraph goes (button tooltips carry it); "Or hold DIST+M…"
     becomes a labelled select ("X1 scan mode checks as"); the gimbal paragraph goes (its ⓘ opens the Handbook page).
 
+18. Cave Shelf window (desktop), option **B** (`docs/prototypes/declutter-round3-mockup.html`): Download a copy shown
+    once; favourite is a star; Decl and Team columns only when some trip has a value; the bottom help line goes; New cave
+    and Import keep words with icons. **The cave's title row holds everything about the cave**: the name, the star,
+    Download a copy, New trip from <open end>, Start empty, Open (primary), and ⋯ (Back up all caves, Open this window
+    at startup, Remove…). **No footer.** The warning line reads "Only in this browser · last saved <time>".
+
 ## Rules kept
 
 Registry stays the only home of settings; per-panel undo; lengths through LengthField; ribbon height fixed; phone hit
