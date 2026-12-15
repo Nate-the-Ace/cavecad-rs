@@ -4,10 +4,10 @@ Settings that are not part of a running tool live in two places: the **View** ta
 
 ## The View tab
 
-- **Panels** brings back a closed panel.
+- **Panels**: Map, Profile and Section, and **More** for every other panel. It brings back a closed panel.
 - **Units**: Metric or Imperial. This decides what every length shows and what you type.
-- **Drawing scale**, **Map style**, **Rock halo** and **Map view** change how the map is drawn. The rock halo is kept in the cave, so everyone who opens it sees the same halo; **Rock halo › Settings** changes its distance and fade (one step of Undo).
-- **Layout** and **Saved layouts** arrange the panels.
+- **Drawing scale** and **Map display** (Ink style, Depth shading, Rock halo, Thaw all) change how the map is drawn. The rock halo is kept in the cave, so everyone who opens it sees the same halo; **Halo settings** changes its distance and fade (one step of Undo). Lock view is in the view cube's menu.
+- **Layout** and **Saved layouts** arrange the panels; **Aliases** gives any function letters to type or keys to press.
 
 ## Options (your initial, top right)
 
