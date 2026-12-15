@@ -68,7 +68,7 @@
     <span class="val">{Math.round(opacity * 100)}%</span>
   </label>
   <canvas bind:this={canvas} style:width="{W}px" style:height="{H}px" aria-label="Grid preview at 1 inch = 20 ft"></canvas>
-  <p class="cap">Preview at 1" = 20 ft{#if gridChoice(size)} · {gridCaption(gridChoice(size)!)}{/if}. Applies to the Map, Profile and Cross Section.</p>
+  <p class="cap">Preview at 1" = 20 ft{#if gridChoice(size)} · {gridCaption(gridChoice(size)!)}{/if}</p>
 </div>
 
 <style>

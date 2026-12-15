@@ -142,13 +142,14 @@ export function clipPlaceNote(p: ClipPlace | null | undefined): string {
   return p.direction === false ? 'no direction measured' : 'placed by compass';
 }
 
-/** The sheet's lines about placement: by cards (with how well they agree), or by the compass and why. */
+/** The sheet's lines about placement: by cards (with how well they agree), or by the compass and why; `sub` is a warning
+ *  only (empty when the cards place it). */
 export function placeWords(p: ClipPlace, standingLabel: string): { head: string; sub: string; stationNote: string; extra: string[] } {
   if (p.by_cards) {
     const cm = Math.max(1, Math.round(p.residual_m * 100));
     return {
       head: `Placed by cards: ${p.used.map((u) => `${u.label} (${u.word})`).join(', ')} · cards agree within ${cm} cm`,
-      sub: 'Direction and depth points follow the survey.',
+      sub: '', // placed by the cards is the normal case: nothing to warn about
       stationNote: p.label && standingLabel && p.label !== standingLabel ? `from the CURRENT card, you were at ${standingLabel}` : 'from the CURRENT card',
       extra: p.dropped,
     };

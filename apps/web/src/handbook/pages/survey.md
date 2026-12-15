@@ -15,7 +15,7 @@ This panel only appears when instrument support is switched on, which it is not 
 ## How to use it
 
 1. Open the cave and choose the trip in the [Notebook](notebook). The trip name shows at the top of the panel.
-2. Connect an instrument in the Survey tab, or try the simulator. The badge at the top shows the state, such as **Connected** or **No instrument**.
+2. Connect an instrument in the Survey tab (on a phone, choose Survey in the menu at the top left), or try the simulator. The badge at the top shows the state, such as **Connected** or **No instrument**.
 3. Check the **From** and **To** boxes. They name the station you are at and the one the next shot goes to.
 4. Press **Take shot**. With the simulator the button reads **Shoot station**.
 5. The big tape, compass and clino numbers show the latest reading.
@@ -75,7 +75,7 @@ Under **Instrument log** at the bottom, capture connects to any Bluetooth device
 
 | Message or symptom | What it means | Do this |
 | --- | --- | --- |
-| "No reading yet." | No instrument is linked, or nothing has been shot. | Connect one in the Survey tab, or use the simulator. |
+| "No reading yet." | No instrument is linked, or nothing has been shot. | Connect one in the Survey tab (on a phone, Survey in the menu at the top left), or use the simulator. |
 | "No Web Bluetooth in this browser (on an iPad: the Bluefy browser)." | The browser cannot talk to Bluetooth. | On an iPad, open CaveCAD in the **Bluefy** browser to connect an instrument. The simulator works anywhere. |
 | **Could not connect** | The connection failed. A reason shows in red above. | Try again. |
 | **Reconnecting…** | The link dropped. | Wait, or move closer to the instrument. |

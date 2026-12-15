@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en" data-theme="dark" style="--bg: #151f28; --panel: #1b2733; --panel-2: #213040; --line: #374d62; --text: #ecf5fe; --text-strong: #ffffff; --muted: #a9b8c6; --dim: #788ca1; --accent: #188cff; --accent-bg: #2e455c; --hover: #2e455c; --field: #121a21; --danger: #ff7b6b; --warn: #f0b24a; color-scheme: dark;">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sheets, frames and halo on the registry</title>
+<!-- The app's own styles, captured from the running dev build (Pitfall Cave, dark theme, 1440 wide). The ribbons reuse the
+     captured groups (ribbon-registry-snaps/*.html); new groups are drawn with the same classes RegistryGroup uses. -->
+<link rel="stylesheet" href="ribbon-registry-snaps/app.css">
+<style>
+  /* app.css locks the app's page (no scroll, no rubber-band); this page scrolls in its own box. */
+  html { overflow: visible auto !important; height: auto !important; overscroll-behavior: auto !important; touch-action: auto !important; }
+  body { overflow: visible !important; height: auto !important; overscroll-behavior: auto !important; touch-action: auto !important; }
+  body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font: 13px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  .scroller { position: fixed; inset: 0; overflow: auto; overscroll-behavior: contain; }
+  .page { padding: 0 24px 80px; max-width: 1480px; }
+  h1 { font-size: 21px; margin: 26px 0 4px; color: var(--text-strong); }
+  .sub { color: var(--muted); max-width: 1000px; margin: 0 0 14px; }
+  .sub b, .lead b { color: var(--text); }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 40px 0 6px; border-top: 1px solid var(--line); padding-top: 20px; }
+  h2 b { color: var(--text-strong); letter-spacing: 0; text-transform: none; font-size: 17px; margin-left: 6px; }
+  .lead { color: var(--muted); max-width: 1000px; margin: 0 0 12px; }
+  code { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; color: var(--text); }
+  .toolbar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .toolbar a { padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--text); text-decoration: none; font-size: 12px; }
+  .toolbar a:hover { background: var(--panel-2); }
+  .toolbar label { color: var(--muted); font-size: 12px; display: inline-flex; gap: 5px; align-items: center; }
+  .keys { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--muted); margin: 4px 0 10px; align-items: center; }
+  .keys .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); display: inline-block; }
+  figure { margin: 0 0 24px; }
+  figcaption { font-weight: 600; color: var(--text-strong); margin: 0 0 6px; }
+  .frame { width: 100%; max-width: 1440px; overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+  .frame header { position: static !important; width: 1440px; }
+  figure ul { margin: 8px 0 0; color: var(--muted); max-width: 1000px; padding-left: 18px; }
+  figure ul b { color: var(--text); }
+
+  /* new settings: an amber dot after the label (on the desktop cells and the phone rows) */
+  .nw > label > span:first-child::after, .nw > label.chk > span::after, .nw > .lb2::after, .tool.nw > span:last-child::after, .marklbl.nw::after {
+    content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 4px; border-radius: 50%; background: var(--warn); vertical-align: 2px; }
+  .info-c .ro { color: var(--text); font-style: normal; white-space: nowrap; }
+  .info-c label > span:first-child { color: var(--muted); }
+  .lb2 { color: var(--muted); font-size: 12px; margin-right: 2px; }
+  .small { font: inherit; font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; white-space: nowrap; }
+  .small + .small { margin-left: 3px; }
+  .small[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+  .small.mixed { outline: 1px dashed var(--accent); }
+  .foldnote { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+  .foldnote b { color: var(--text); }
+  .vari { font-size: 10px; color: var(--muted); margin-left: 4px; }
+
+/*PHONECSS*/
+  /* drawn taller than a phone so the whole strip shows without scrolling (in the app it scrolls) */
+  .phn.tall { height: 1240px; }
+  .phn.tall .canvas > svg { height: 230px; }
+  .phn.tall .strip { max-height: calc(100% - 230px); }
+  .strip .pchk { gap: 10px; color: var(--text); }
+  .strip .pchk input { width: 20px; height: 20px; flex: none; }
+  .strip .ro { color: var(--text); }
+
+  ol.q { max-width: 1040px; padding-left: 22px; }
+  ol.q li { margin: 0 0 12px; }
+  ol.q li b { color: var(--text-strong); }
+  .by { font-size: 11px; color: var(--warn); margin-left: 4px; white-space: nowrap; }
+  .by.n { color: var(--accent); }
+  /* the Title block's "All fields…" fold-out, drawn open under its ribbon */
+  .pop { margin: 8px 0 0 0; width: 560px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); box-shadow: 0 8px 24px rgba(0,0,0,.4); display: grid; grid-template-columns: auto 1fr auto; gap: 5px 10px; align-items: center; font-size: 12px; }
+  .pop .lb { color: var(--muted); white-space: nowrap; }
+  .pop input { height: 22px; box-sizing: border-box; padding: 0 6px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+  .pop .lk { color: var(--dim); font-size: 11px; white-space: nowrap; }
+  .pop .lk.on { color: var(--accent); }
+  .pop h4 { grid-column: 1 / -1; margin: 0 0 2px; font-size: 12px; color: var(--text-strong); }
+  .tbtn { font: inherit; font-size: 11px; height: 22px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); white-space: nowrap; }
+  .tbtn[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--text-strong); }
+  .tbtn.mixed { outline: 1px dashed var(--accent); }
+  .tgrid { display: grid; grid-template-columns: repeat(var(--cols), auto); gap: 4px; align-content: center; height: 100%; }
+  .dis { opacity: .45; }
+  .linked::placeholder { color: var(--accent); opacity: .8; }
+</style>
+
+</head>
+<body>
+<!--BODY-->
+<script>
+  // The captured ribbons are 1440 px wide (the app's window). They are pictures: their controls are inert. In a narrower
+  // window each one shrinks to fit (or, unticked, shows at real size and scrolls sideways).
+  const fit = document.getElementById('fit');
+  document.querySelectorAll('.frame header').forEach((h) => h.setAttribute('inert', ''));
+  function layout() {
+    document.querySelectorAll('.frame').forEach((f) => {
+      const h = f.querySelector('header');
+      h.style.zoom = fit.checked ? String(Math.min(1, f.clientWidth / 1440)) : '1';
+    });
+  }
+  // Groups that do not fit fold into one 96 px button each, as Ribbon.svelte folds them: as few groups as will do, and
+  // among those the right-most (the left-most groups are the ones used most).
+  const FOLDED = 96;
+  const fold = document.getElementById('fold');
+  const chevron = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+  function folding() {
+    document.querySelectorAll('.frame').forEach((f) => {
+      const h = f.querySelector('header'), bar = h.querySelector('.bar');
+      h.style.zoom = '1';
+      bar.querySelectorAll('section.collapsed').forEach((c) => c.remove());
+      const secs = [...bar.querySelectorAll(':scope > section')];
+      secs.forEach((x) => (x.style.display = ''));
+      const fig = f.closest('figure');
+      fig.querySelector('.foldnote')?.remove();
+      if (!fold.checked) return;
+      const w = secs.map((x) => x.getBoundingClientRect().width);
+      const need = w.reduce((a, b) => a + b, 0) - (1440 - 20);
+      if (need <= 0) return;
+      const can = secs.map((_, i) => i).filter((i) => w[i] > FOLDED).slice(-14);
+      let best = -1, bestCount = Infinity, bestRight = -1;
+      for (let mask = 1; mask < 1 << can.length; mask++) {
+        let saved = 0, count = 0, right = 0;
+        for (let b = 0; b < can.length; b++) if (mask & (1 << b)) { saved += w[can[b]] - FOLDED; count++; right += can[b]; }
+        if (saved >= need && (count < bestCount || (count === bestCount && right > bestRight))) { best = mask; bestCount = count; bestRight = right; }
+      }
+      const chosen = best > 0 ? can.filter((_, b) => best & (1 << b)) : can;
+      const names = [];
+      for (const i of chosen) {
+        const name = secs[i].querySelector('.gname').textContent;
+        names.push(name);
+        const c = document.createElement('section');
+        c.className = 'collapsed svelte-r6mtbs';
+        c.innerHTML = `<div class="btns svelte-r6mtbs"><button class="tool svelte-r6mtbs">${chevron}<span class="svelte-r6mtbs">${name}</span></button></div><div class="gname svelte-r6mtbs">${name}</div>`;
+        secs[i].before(c);
+        secs[i].style.display = 'none';
+      }
+      const p = document.createElement('p');
+      p.className = 'foldnote';
+      p.innerHTML = `At 1440 px the ribbon folds <b>${names.join(', ')}</b> into a button each (its controls open under it), as it does today. Untick “Fold groups” above to see them.`;
+      f.after(p);
+    });
+    layout();
+  }
+  fold.addEventListener('change', folding);
+  fit.addEventListener('change', layout);
+  addEventListener('resize', layout);
+  folding();
+  document.querySelector('.scroller').focus({ preventScroll: true });
+</script>
+</body>
+</html>

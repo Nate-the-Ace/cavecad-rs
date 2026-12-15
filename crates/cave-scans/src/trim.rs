@@ -118,7 +118,7 @@ pub fn set_trim(
                 ));
             }
             actions.push(text(Field::ScanTrimOutline, &encode(&o)));
-            Ok(actions)
+            Ok(crate::with_link(doc, trip, path, actions))
         }
         None if now.is_some() => Ok(vec![Action::Remove { id, kind }]),
         None => Ok(Vec::new()),

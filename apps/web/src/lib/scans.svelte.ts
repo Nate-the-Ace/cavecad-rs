@@ -397,14 +397,14 @@ async function follow(): Promise<void> {
 }
 
 /**
- * The copy of a folder's pages kept in this browser before pages were kept per cave. A local cave whose trips link any
- * of its pages takes it over (kept with the cave, and the old copy cleared); otherwise it is shown with a way to keep
+ * The copy of a folder's pages kept in this browser before pages were kept per cave. A local cave that keeps matches, outlines or
+ * links for any of its pages takes it over (kept with the cave, and the old copy cleared); otherwise it is shown with a way to keep
  * it with the cave. `key` is the local cave's shelf id, or '' for a cave on the server.
  */
 async function offerCopy(opened: number, key: string): Promise<void> {
   const copy = await readCopy();
   if (!copy || cave.opened !== opened || (key && localKey !== key)) return;
-  const linked = new Set(engine.scanLinks().map((l) => l.path));
+  const linked = new Set(engine.scanKeptPages());
   const linksIt = [...copy.found.keys()].some((p) => linked.has(p));
   if (!key && !linksIt) return; // a cave on the server: only offered to one whose trips use it
   const mine = key && linksIt;

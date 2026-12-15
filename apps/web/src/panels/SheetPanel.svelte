@@ -2,18 +2,21 @@
   // The sheet: the cave's map on a piece of paper at a plot scale, with a border, title block, scale bar
   // and north arrow. What is drawn here is what the Print and PNG buttons in the Sheets tab produce.
   import { onDestroy, onMount, untrack } from 'svelte';
+  import { ChevronDown } from '@lucide/svelte';
   import { onTheme } from '../lib/theme';
-  import { cave, changed, option, setPick } from '../lib/cave.svelte';
+  import { cave, changed, clearPick, option, setPick, togglePick } from '../lib/cave.svelte';
+  import { gridName } from '../lib/sheet-props';
   import PanelUndo from '../components/PanelUndo.svelte';
   import { engine, loadEngine } from '../lib/engine';
   import { looks } from '../lib/ink';
   import { followUnits, scaleText, sheet, sheetInk } from '../lib/sheet.svelte';
   import { drawSheet, drawStoredSheet, overflows } from '../lib/sheet-draw';
   import type { SheetDef } from '../lib/engine';
-  import { vf, pickFrame } from '../lib/viewframe.svelte';
+  import { vf, pickFrame, addViewframe, addFrame } from '../lib/viewframe.svelte';
   import { currentSheet, shownSheet } from '../lib/sheet-export';
   import { grid, isSectionGroup, openGrid, doneGrid, gridParams, toggleStation } from '../lib/section-grid.svelte';
   import { showPanel } from '../lib/workspace.svelte';
+  import { RATIO_RANGE } from '../lib/sheet-scale';
 
   let canvas: HTMLCanvasElement;
   let box: HTMLDivElement;
@@ -23,6 +26,45 @@
   /** The stored sheets of this cave (each with its own viewframes), and the one shown ('' = the quick sheet of the Sheets tab). */
   let stored = $state<SheetDef[]>([]);
   let chosen = $state('');
+  /** The sheet list is open. */
+  let listOpen = $state(false);
+  /** Your own sheets (not made by a section grid). */
+  const own = $derived(stored.filter((d) => !d.auto || !isSectionGroup(d.auto.group)));
+  /** Each section grid with its sheets, in the order they were made. */
+  const gridRows = $derived.by(() => {
+    const m = new Map<string, SheetDef[]>();
+    for (const d of stored) if (d.auto && isSectionGroup(d.auto.group)) m.set(d.auto.group, [...(m.get(d.auto.group) ?? []), d]);
+    return [...m].map(([group, sheets]) => ({ group, sheets }));
+  });
+  const chosenName = $derived(stored.find((d) => d.id === chosen)?.name ?? 'Quick sheet');
+  const isPicked = (kind: string, id: string) => cave.picks.some((p) => p.kind === kind && p.id === id);
+  /** Picks what the shown sheet is: its grid, the sheet itself, or nothing (the quick sheet). */
+  function pickShown() {
+    const g = stored.find((d) => d.id === chosen)?.auto?.group;
+    if (g && isSectionGroup(g)) openGrid(g);
+    else if (chosen) setPick('sheet', chosen);
+    else if (cave.pick.kind === 'sheet') clearPick();
+  }
+  /** A row of the list: shows that sheet and picks it; Shift adds it (or its grid) to what is picked instead. */
+  function choose(e: MouseEvent, id: string) {
+    held = '';
+    const g = stored.find((d) => d.id === id)?.auto?.group;
+    const ofGrid = !!g && isSectionGroup(g);
+    if (e.shiftKey && id) return togglePick(ofGrid ? 'sectiongrid' : 'sheet', ofGrid ? g! : id);
+    listOpen = false;
+    if (chosen === id) pickShown();
+    else chosen = id; // the effect below picks it
+  }
+  /** A grid's row: shows its first sheet and picks the grid (Shift adds the grid). */
+  function chooseGrid(e: MouseEvent, group: string) {
+    held = '';
+    if (e.shiftKey) return togglePick('sectiongrid', group);
+    listOpen = false;
+    const first = stored.find((d) => d.auto?.group === group);
+    if (!first) return;
+    if (chosen === first.id) openGrid(group);
+    else chosen = first.id;
+  }
   /** Pixels per inch and paper height of the stored sheet as last drawn (to turn a pointer into paper inches). */
   let shown = { k: 1, w: 0, h: 0, ox: 0, oy: 0 };
   /** How the paper is looked at: zoom over the fit-to-panel size, and how far it is dragged (px). */
@@ -91,7 +133,7 @@
   function tellLocked() {
     if (Date.now() - lockedTold < 4000) return;
     lockedTold = Date.now();
-    engine.log('info', 'sheet', 'This viewframe is locked: unlock it in the Viewframe tab to pan or zoom its map.');
+    engine.log('info', 'sheet', 'This viewframe is locked: unlock it in its tab (Lock) to pan or zoom its map.');
   }
   /** The picked frame of the shown sheet (a live copy from `stored`). */
   function picked() {
@@ -123,10 +165,18 @@
     }
     const hit = frameAt(p);
     if (!hit) {
-      // empty paper (or off it): drag to move the paper; a click lets go of the picked frame
-      pickFrame('', '');
+      // empty paper (or off it): drag to move the paper; a click picks the sheet itself (a grid's sheet, its grid)
+      vf.sheet = '';
+      vf.frame = '';
+      vf.inside = false;
+      pickShown();
       paint();
       return beginView(e);
+    }
+    if (e.shiftKey) {
+      addFrame(chosen, hit.f.id); // several frames: their shared settings in the ribbon
+      paint();
+      return;
     }
     pickFrame(chosen, hit.f.id);
     begin(e, 'move', -1, hit.f);
@@ -229,9 +279,11 @@
     const p = paperAt(e);
     const mid: [number, number] = [(f.rect[0] + f.rect[2]) / 2, (f.rect[1] + f.rect[3]) / 2];
     const before = paperToMap(f, [p[0] - mid[0], p[1] - mid[1]]);
-    f.feet_per_inch = Math.max(0.5, f.feet_per_inch * (e.deltaY > 0 ? 1.15 : 1 / 1.15));
+    // kept to the registry's range, 1:10 to 1:100 000
+    f.feet_per_inch = Math.min(RATIO_RANGE[1] / 12, Math.max(RATIO_RANGE[0] / 12, f.feet_per_inch * (e.deltaY > 0 ? 1.15 : 1 / 1.15)));
     const after = paperToMap(f, [p[0] - mid[0], p[1] - mid[1]]);
     f.center = [f.center[0] + before[0] - after[0], f.center[1] + before[1] - after[1]]; // the point under the pointer stays put
+    if (cur.def.auto) cur.def.auto.edited = true; // a grid's sheet zoomed by hand is kept when the grid is laid out again
     const r = engine.sheetPut(cur.def);
     if (r !== 'ok') engine.log('warn', 'sheet', r);
     readStored();
@@ -253,7 +305,10 @@
     } else if (grid.group) {
       doneGrid(); // ends work on a section grid (and picking its stations)
       e.stopPropagation();
-    } else pickFrame('', '');
+    } else {
+      pickFrame('', '');
+      if (cave.pick.kind === 'sheet') clearPick();
+    }
     paint();
   }
   /** The picked frame's grips (or, focused inside, a heavy border), over the drawn sheet. */
@@ -330,13 +385,43 @@
         chosen = first.id;
       });
   });
-  // choosing a sheet: a section grid's sheet shows the grid's tab, any other lets go of it
+  /** The sheet the current pick is on, for a panel opened by the ribbon (Pick stations, Add viewframe, Focus inside):
+   * a picked frame's sheet, a picked sheet, or the first sheet of the grid being worked on; '' for none. */
+  function sheetOfPick(): { id: string; keep: boolean } {
+    const list = engine.sheetsList();
+    const has = (id: string) => !!id && list.some((d) => d.id === id);
+    if (cave.picks.some((p) => p.kind === 'viewframe') && has(vf.sheet)) return { id: vf.sheet, keep: true };
+    if (cave.pick.kind === 'sheet' && has(cave.pick.id)) return { id: cave.pick.id, keep: true };
+    if (grid.group) return { id: list.find((d) => d.auto?.group === grid.group)?.id ?? '', keep: false };
+    return { id: '', keep: false };
+  }
+  /** The panel has shown the pick's sheet once the engine was ready (a fresh mount starts on what is picked). */
+  let seeded = false;
+  /** The sheet the panel started on with a frame or sheet kept picked: the effect's run for it picks nothing. */
+  let held = '';
+  // choosing a sheet shows it and picks it (decision 9): a grid's sheet picks its grid, your own sheet the sheet, the
+  // quick sheet lets go of a picked sheet; work on another grid ends. Nothing happens until the engine is ready, and the
+  // first time it is, the panel starts on the sheet of what is picked, so opening it never cancels Pick stations nor
+  // lets go of a picked frame.
   $effect(() => {
-    const id = chosen;
+    let id = chosen;
+    const on = ready;
     untrack(() => {
-      const g = stored.find((d) => d.id === id)?.auto?.group;
-      if (g && isSectionGroup(g)) openGrid(g);
-      else if (grid.group && !grid.show) doneGrid();
+      if (!on) return;
+      let keep = !!held && held === id; // the run that follows the start below
+      held = '';
+      if (!seeded) {
+        seeded = true;
+        const from = sheetOfPick();
+        if (from.id && from.id !== id) {
+          chosen = id = from.id;
+          keep = from.keep; // a picked frame or sheet stays picked as it is
+          if (keep) held = id;
+        }
+      }
+      const g = stored.find((d) => d.id === id)?.auto?.group ?? engine.sheetsList().find((d) => d.id === id)?.auto?.group;
+      if (grid.group && !grid.show && g !== grid.group) doneGrid();
+      if (!keep) pickShown();
     });
   });
   // picking a grid's stations: a station picked on the Map goes in or out of the grid, and the grid's tab and this panel come back
@@ -361,6 +446,17 @@
       const onGridSheet = stored.find((d) => d.id === chosen)?.auto?.group === grid.group;
       if (was === 'viewframe' && onGridSheet) openGrid(grid.group);
       else doneGrid();
+    });
+  });
+  // no frame picked any more (Done, Escape, another kind picked): no grips left drawn, no working inside
+  $effect(() => {
+    const any = cave.picks.some((p) => p.kind === 'viewframe');
+    untrack(() => {
+      if (any || !vf.frame) return;
+      vf.sheet = '';
+      vf.frame = '';
+      vf.inside = false;
+      paint();
     });
   });
   /** The stations that can be cut (survey order) and whether each is in the grid, for the pick list. */
@@ -405,30 +501,11 @@
     paint();
   }
 
-  /** Adds a viewframe to the shown sheet: a window in its free space beside the title block, looking at the same place at twice the detail. */
-  function addViewframe() {
-    const def = stored.find((d) => d.id === chosen);
-    const r = chosen ? engine.sheetRender(chosen) : null;
-    if (!def || !r) return;
-    const base = def.frames[0];
-    const id = `frame-${def.frames.length + 1}-${Math.random().toString(36).slice(2, 7)}`;
-    const w = r.w;
-    const h = r.h;
-    // aim it at the station nearest the main frame's middle, so it shows passage, not rock
-    const { scene } = currentSheet();
-    const from = base ? base.center : [0, 0];
-    let aim: [number, number] = [from[0], from[1]];
-    let best = Infinity;
-    for (const st of scene.stations) {
-      const d = (st.at[0] - from[0]) ** 2 + (st.at[1] - from[1]) ** 2;
-      if (d < best) {
-        best = d;
-        aim = [st.at[0], st.at[1]];
-      }
-    }
-    def.frames.push({ id, rect: [w * 0.55, h * 0.14, w * 0.96, h * 0.56], center: aim, feet_per_inch: base ? base.feet_per_inch / 2 : 25, twist: 0, locked: false, hidden: [], clip: [], shows: '', label: `Detail ${def.frames.length}` });
-    const res = engine.sheetPut(def);
-    if (res !== 'ok') return engine.log('warn', 'sheet', res);
+  /** Adds a viewframe to the shown sheet (lib/viewframe.svelte.ts) and picks it. */
+  function addFrameHere() {
+    if (!chosen) return;
+    const id = addViewframe(chosen);
+    if (id.startsWith('error')) return engine.log('warn', 'sheet', id);
     readStored();
     pickFrame(chosen, id);
     paint();
@@ -540,17 +617,26 @@
 <div class="sheetpanel" bind:this={box} tabindex="0" role="application" aria-label="Sheet" onkeydown={onKey}>
   <div class="bar">
     <PanelUndo scope="sheets" label="sheets" />
-    <select bind:value={chosen} aria-label="Which sheet" title="The quick sheet of the Sheets tab, or a sheet of your own with viewframes">
-      <option value="">Quick sheet</option>
-      {#each stored as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
-    </select>
+    <div class="chooser">
+      <button class="which" aria-haspopup="listbox" aria-expanded={listOpen} title="Which sheet: the quick sheet of the Sheets tab, your own sheets, and each section grid's. Click shows and picks; Shift-click adds to what is picked" onclick={() => (listOpen = !listOpen)}>{chosenName} <ChevronDown size={13} /></button>
+      {#if listOpen}
+        <div class="list" role="listbox" aria-label="Sheets">
+          <button role="option" aria-selected={chosen === ''} onclick={(e) => choose(e, '')}>Quick sheet</button>
+          {#each own as d (d.id)}<button role="option" aria-selected={chosen === d.id} class:picked={isPicked('sheet', d.id)} onclick={(e) => choose(e, d.id)}>{d.name}</button>{/each}
+          {#each gridRows as g (g.group)}
+            <button role="option" aria-selected={false} class="grid" class:picked={isPicked('sectiongrid', g.group)} onclick={(e) => chooseGrid(e, g.group)}>{gridName(g.group)}</button>
+            {#each g.sheets as d (d.id)}<button role="option" aria-selected={chosen === d.id} class="sub" onclick={(e) => choose(e, d.id)}>{d.name}</button>{/each}
+          {/each}
+        </div>
+      {/if}
+    </div>
     <button onclick={newSheet} title="A new sheet of your own, kept in the cave, at the paper and scale set on the Sheets tab">New sheet</button>
     <button onclick={fitView} title="The whole sheet in the panel again (or double-click empty paper). The wheel zooms about the pointer; drag empty paper or with the middle button to move it">Fit</button>
-    <button onclick={addViewframe} disabled={!chosen} title="Add a viewframe: a window onto the map at twice the detail. Click a frame to pick it (drag to move, grips to resize, scale in the Viewframe tab); double-click inside to pan and zoom its map, Esc to come out, in the sheet's free space beside the title block">Add viewframe</button>
+    <button onclick={addFrameHere} disabled={!chosen} title="Add a viewframe: a window onto the map at twice the detail. Click a frame to pick it (drag to move, grips to resize, scale in its tab; Shift-click adds frames); double-click inside to pan and zoom its map, Esc to come out, in the sheet's free space beside the title block">Add viewframe</button>
   </div>
   {#if grid.picking && grid.group}
     <div class="picklist" role="group" aria-label="Stations in the grid">
-      <div class="muted">Pick stations (or click them on the map)</div>
+      <div class="muted" title="Tick them here or click them on the map">Stations</div>
       {#each pickList as s (s.id)}
         <label title={s.sketches ? `${s.sketches} sketch${s.sketches === 1 ? '' : 'es'}` : 'No sketch yet'}><input type="checkbox" checked={s.on} onchange={() => toggleStation(grid.group, s.id)} /> {s.label}{s.sketches ? '' : ' ·'}</label>
       {/each}
@@ -559,14 +645,24 @@
   <canvas bind:this={canvas} aria-label="The sheet" onpointerdown={onDown} onpointermove={onMove} onpointerup={onUp} ondblclick={onDbl} onauxclick={(e) => e.preventDefault()}></canvas>
   <div class="note">{note}</div>
 </div>
+<svelte:window onpointerdown={(e) => listOpen && !(e.target as Element | null)?.closest?.('.chooser') && (listOpen = false)} />
 
 <style>
   .sheetpanel { position: relative; width: 100%; height: 100%; display: grid; place-items: center; background: var(--panel-2); overflow: hidden; }
   canvas { position: absolute; inset: 0; touch-action: none; }
   .bar { position: absolute; top: 8px; left: 8px; display: flex; gap: 6px; z-index: 2; }
-  .bar select, .bar button { font-size: 12px; }
+  .bar button { font-size: 12px; }
   .picklist { position: absolute; top: 40px; left: 8px; bottom: 28px; width: 120px; overflow: auto; z-index: 2; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
   .picklist .muted { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
   .picklist label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .chooser { position: relative; }
+  .which { font-size: 12px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .list { position: absolute; top: calc(100% + 4px); left: 0; z-index: 3; display: flex; flex-direction: column; min-width: 200px; max-height: 60vh; overflow: auto; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
+  .list button { text-align: left; font-size: 12px; padding: 4px 8px; border: 0; border-radius: 4px; background: none; color: var(--text); cursor: pointer; }
+  .list button:hover { background: var(--panel-2); }
+  .list button[aria-selected='true'] { font-weight: 600; }
+  .list button.picked { background: var(--accent-bg); color: var(--accent); }
+  .list .grid { margin-top: 4px; color: var(--muted); }
+  .list .sub { padding-left: 20px; }
   .note { position: absolute; left: 12px; bottom: 8px; font-size: 12px; color: var(--muted); pointer-events: none; }
 </style>

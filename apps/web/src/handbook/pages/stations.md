@@ -37,6 +37,15 @@ A lead that a later trip surveyed on from shows a small **pushed?** button next 
 - Right-click a row for a short menu, with **Show on the map**, **Cross section here** and **Start a new trip from** that station.
 - Use the undo and redo buttons at the left of the bar to take back your last status or note.
 
+### Change a station from the ribbon or the phone
+
+1. Pick a station on the [Map](map), Profile or [Cross Section](section). Its tab on the ribbon (and the settings strip on a phone) shows its settings.
+2. Type a new **Name** to rename it. A name another station already has is refused, and the message says so. Name is only there when one station is picked.
+3. Set **Status**, **Who has it** and **Team note** in the **Lead** group: the same marks as this panel's columns. A lead nobody has marked reads **open (a lead)**.
+4. Pick several stations to set a status on all of them at once. A setting they differ in reads VARIOUS.
+5. A fixed station (one with a known position, like the entrance) shows **Fixed E**, **Fixed N** and **Fixed elev.** in the **Info** group. They can be read, not typed.
+6. **Undo** in the tab takes back each change, one at a time.
+
 ## What can go wrong
 
 | Message or symptom | What it means | Do this |
@@ -46,6 +55,7 @@ A lead that a later trip surveyed on from shows a small **pushed?** button next 
 | A red message appears at the top of the bar | Your note or mark could not be saved. | Read the message, fix the text and try again. |
 | The download button is greyed out | No station is shown, so there is nothing to put in the checklist. | Loosen the filters until some rows appear. |
 | A lead shows "open (a lead)" with no status chosen | No one has marked it, so it counts as open. | Pick a status to mark it yourself. |
+| "another station is already called …" | Two stations cannot share a name. | Choose another name, or rename the other station first. |
 
 ## Related
 

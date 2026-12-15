@@ -83,8 +83,7 @@
 
 <div class="veil" role="presentation"></div>
 <div class="hist" role="dialog" aria-modal="true" aria-label="Open an earlier version of {name}">
-  <h3>An earlier version of {name}</h3>
-  <p class="note">Pick the last edit you want to keep: the version has that edit and everything before it, and nothing after. Restoring puts {name} back to it as one more step, so its history stays; a copy is a separate cave and {name} is not touched.</p>
+  <h3 title="Pick the last edit to keep: the version has it and everything before it, and nothing after">An earlier version of {name}</h3>
   {#if problem}<p class="err" role="alert">{problem}</p>{/if}
   {#if !history && !problem}<p class="note">Reading its history…</p>{/if}
   {#if history}

@@ -1,7 +1,8 @@
 // The section grid being worked on: which group of sheets, whether stations are being picked, and the
-// actions the ribbon tab and the Sheet panel share. The grid itself lives in the cave (sheetgen:<group>).
+// actions the ribbon tab and the Sheet panel share. The grid itself lives in the cave (sheetgen:<group>); its settings
+// are registry properties (lib/sheet-props.ts gridProps).
 import { cave, changed, setPick, clearPick } from './cave.svelte';
-import { engine, type SectionGridParams, type SectionGridResult } from './engine';
+import { engine, type GridPatch, type SectionGridParams } from './engine';
 
 /** The grid picked in the Sheet panel ('' when none), whether map clicks pick stations for it, and a grid the ribbon asked the panel to show. */
 export const grid = $state({ group: '', picking: false, show: '' });
@@ -26,24 +27,18 @@ export function shownStations(group: string): string[] {
     .flatMap((s) => s.frames.filter((f) => f.shows.startsWith('section:')).map((f) => f.shows.slice('section:'.length)));
 }
 
-/** Changes the grid's settings and lays it out again (one undoable edit). Returns what happened or an error. */
-export function regrid(group: string, change: (p: SectionGridParams) => void): SectionGridResult | string {
-  const p = gridParams(group);
-  if (!p) return 'error: no such section grid';
-  change(p);
-  const r = engine.sheetGenerateSections(p);
-  if (typeof r === 'string') engine.log('warn', 'sheet', r);
-  else if (r.too_big) engine.log('warn', 'sheet', 'A section is bigger than the paper at this scale: pick a smaller scale or a bigger paper.');
-  changed();
-  return r;
-}
-
-/** Switches the grid to picking stations, starting from the stations it shows now. */
-export function startPicking(p: SectionGridParams, group: string) {
-  if (p.mode !== 'pick') {
-    p.stations = shownStations(group);
-    p.mode = 'pick';
+/** Changes a grid's settings and lays it out again, one undo step in Sheets (the engine reads the grid fresh).
+ * Tells the console what a person should know; gives `ok` or `error: ...`. */
+export function gridSet(group: string, patch: GridPatch): string {
+  const r = engine.sheetGridSet(group, patch);
+  if (typeof r === 'string') {
+    engine.log('warn', 'sheet', r);
+    return r;
   }
+  if (r.too_big) engine.log('warn', 'sheet', 'A section is bigger than the paper at this scale: pick a smaller scale or a bigger paper.');
+  if (r.kept.length) engine.log('info', 'sheet', `${r.kept.length} sheet${r.kept.length === 1 ? '' : 's'} changed by hand kept as they are.`);
+  changed();
+  return 'ok';
 }
 
 /** A new grid of every sketched station; returns its group id, or an error. */
@@ -59,12 +54,12 @@ export function newSectionGrid(paper: string, metric: boolean): string {
   return group;
 }
 
-/** Puts a station in the picked list or takes it out (mode becomes Pick). */
+/** Puts a station in the picked list or takes it out (mode becomes Picked, starting from the stations shown). */
 export function toggleStation(group: string, station: string) {
-  regrid(group, (p) => {
-    startPicking(p, group);
-    p.stations = p.stations.includes(station) ? p.stations.filter((s) => s !== station) : [...p.stations, station];
-  });
+  const p = gridParams(group);
+  if (!p) return;
+  const base = p.mode === 'pick' ? p.stations : shownStations(group);
+  gridSet(group, { mode: 'pick', stations: base.includes(station) ? base.filter((s) => s !== station) : [...base, station] });
 }
 
 /** Shows the grid's tab. */

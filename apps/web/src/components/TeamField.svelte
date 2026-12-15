@@ -1,27 +1,31 @@
 <script lang="ts">
-  // A trip's team as chips (the trip sheet and the Notebook's trip header). Typing suggests known cavers: this cave's
-  // first, the ones on recent trips first and not those already on the trip, then cavers from the other caves on this
-  // device (lib/caver-index.ts), each with its cave's name in grey. Tap picks one; the arrow keys choose one for Enter.
-  // Enter with none chosen adds a caver whose name is exactly what was typed, else the typed text as a new caver (never a
-  // suggestion that only starts with it: Enter on "Ana" is not Ana Ruiz). Text typed and not yet added is added when the
-  // sheet's Done is tapped (`flush`), so it is never lost. A name nobody has is offered as "Add …" and makes a new caver
-  // in this cave; a name from another cave makes a caver here
-  // with that name (the same id, if the caves were ever synced). × takes that person off this trip. Tapping a chip opens
-  // that person's role on the trip: Instruments, Book, Sketch, Point, Photographer (a photo taken on the trip is theirs),
-  // or another typed in (MemberRole is free text; "photo" typed in is kept as photographer).
-  // A trip whose team is only written (an older cave) shows grey chips; its first change makes them cavers. Each change
-  // is one undo step in `scope`.
-  import { X } from '@lucide/svelte';
-  import { cave, changed } from '../lib/cave.svelte';
-  import { engine, type Scope } from '../lib/engine';
+  // A trip's team as chips: one trip (the Trip sheet, the Notebook's trip header) or several picked trips at once (the
+  // ribbon and the phone strip, spec 2026-12-14-trips-scans-registry decision 13). With several, everyone on any of them
+  // shows; one on only some is dashed with "2 of 3" and a + that adds them to the rest; × takes them off every picked
+  // trip that has them; typing adds to all; a role that differs reads "various". Every change goes through the registry's
+  // `trip.team` (lib/trip-props.ts), one undo step in the Notebook's history.
+  // Typing suggests known cavers: this cave's first, the ones on recent trips first and not those already on every
+  // picked trip, then cavers from the other caves on this device (lib/caver-index.ts), each with its cave's name in grey.
+  // Tap picks one; the arrow keys choose one for Enter. Enter with none chosen adds a caver whose name is exactly what
+  // was typed, else the typed text as a new caver (never a suggestion that only starts with it). Text typed and not yet
+  // added is added when the sheet's Done is tapped (`flush`).
+  // A chip click picks that member (Shift/Ctrl adds), so the ribbon shows their Role (decision 14); with `popup` (the
+  // Trip sheet, the phone) it opens their role instead: Instruments, Book, Sketch, Point, Photographer, or another typed
+  // in, written through the registry's `member.role`. `compact` (the ribbon) keeps the typing field behind "+ Add".
+  // A trip whose team is only written (an older cave) shows grey chips; its first change makes them cavers.
+  import { Plus, X } from '@lucide/svelte';
+  import { cave, changed, setPicks, togglePick } from '../lib/cave.svelte';
+  import { engine } from '../lib/engine';
   import { allCavers, enterChoice, nameKey, suggestCavers, type CaverSuggestion, type IndexedCave } from '../lib/caver-index';
   import { shelf } from '../lib/shelf.svelte';
+  import { addToAll, removeFromAll, teamChips, type TeamChip } from '../lib/properties';
+  import { loadSubjects, propById, writeById } from '../lib/property-defs';
+  import { ROLE_LABELS, memberId, roleLabel } from '../lib/trip-props';
 
-  let { trip, scope = 'notebook' }: { trip: string; scope?: Scope } = $props();
+  let { trip = '', trips = [], popup = false, compact = false }: { trip?: string; trips?: string[]; popup?: boolean; compact?: boolean } = $props();
 
-  /** The trip sheet's five roles (crates/cave-team `ROLES`); any other is typed ("photo" is kept as photographer). */
-  const ROLES = ['instruments', 'book', 'sketch', 'point', 'photographer'];
-  const ROLE_LABEL: Record<string, string> = { instruments: 'Instruments', book: 'Book', sketch: 'Sketch', point: 'Point', photographer: 'Photographer' };
+  const ids = $derived(trips.length ? trips : trip ? [trip] : []);
+  const teamProp = propById('trip.team');
   /** The caver whose role panel is open ('' for none). */
   let editing = $state('');
   let typed = $state('');
@@ -29,19 +33,22 @@
   /** The suggestion chosen with the arrow keys (-1: none; Enter then adds what was typed). */
   let active = $state(-1);
   let message = $state('');
+  /** Compact: the typing field is open. */
+  let adding = $state(false);
   let others = $state<IndexedCave[]>([]);
   allCavers()
     .then((c) => (others = c))
     .catch(() => {});
 
-  const team = $derived.by(() => {
+  const subjects = $derived.by(() => {
     void cave.version;
     try {
-      return trip ? engine.tripTeam(trip) : [];
+      return loadSubjects({ trips: ids });
     } catch {
       return [];
     }
   });
+  const chips = $derived(teamChips(subjects, teamProp));
   const here = $derived.by(() => {
     void cave.version;
     try {
@@ -50,14 +57,14 @@
       return [];
     }
   });
-  const onTrip = $derived(new Set(team.map((m) => nameKey(m.name))));
-  const editingMember = $derived(team.find((m) => m.caver === editing) ?? null);
-  /** The rows under the field: the suggestions, and "Add …" for a typed name nobody has yet. */
+  /** Not suggested: those already on every picked trip. */
+  const onAll = $derived(new Set(chips.filter((c) => c.on === c.of).map((c) => nameKey(c.name))));
+  const editingChip = $derived(chips.find((c) => c.caver === editing) ?? null);
   const rows = $derived.by<CaverSuggestion[]>(() => {
     if (!focused) return [];
-    const list = suggestCavers(typed, here, others, onTrip, shelf.currentId);
+    const list = suggestCavers(typed, here, others, onAll, shelf.currentId);
     const key = nameKey(typed);
-    if (key && !onTrip.has(key) && !list.some((s) => s.key === key)) list.push({ name: typed.trim(), key, from: '', isNew: true });
+    if (key && !onAll.has(key) && !list.some((s) => s.key === key)) list.push({ name: typed.trim(), key, from: '', isNew: true });
     return list;
   });
 
@@ -70,16 +77,18 @@
       changed();
     }
   }
+  /** One change to every picked trip: one undo step. */
+  const all = (fn: () => string) => done(engine.editGroup(fn));
   function add(name: string) {
-    if (name.trim()) done(engine.tripAddMember(trip, name.trim(), scope));
+    if (name.trim()) all(() => addToAll(subjects, teamProp, { name: name.trim() }));
   }
-  /** A suggestion picked: one of this cave's cavers goes on by id (a renamed caver, or two that share a name, are never
-   * mixed up by matching names); a name from another cave or a new one by name. */
+  /** A suggestion picked: one of this cave's cavers goes on by id; a name from another cave or a new one by name. */
   function pick(r: CaverSuggestion) {
-    if (r.id) done(engine.tripAddCaver(trip, r.id, scope));
-    else add(r.name);
+    if (r.id) {
+      const caver = r.id;
+      all(() => addToAll(subjects, teamProp, { caver }));
+    } else add(r.name);
   }
-  /** Adds what was typed (an exact name match, else a new caver). */
   function addTyped() {
     const c = enterChoice(typed, here, others, shelf.currentId);
     if (c) pick(c);
@@ -90,9 +99,27 @@
     addTyped();
     return !message;
   }
-  const remove = (caver: string) => done(engine.tripRemoveMember(trip, caver, scope));
+  const remove = (caver: string) => all(() => removeFromAll(subjects, teamProp, caver));
+  const addToRest = (c: TeamChip) => all(() => addToAll(subjects, teamProp, c.written ? { name: c.name } : { caver: c.caver, name: c.name }));
+  /** The members a chip stands for: that caver on every picked trip that has them. */
+  const membersOf = (caver: string): string[] => subjects.filter((s) => teamProp.team!.list(s).some((m) => m.caver === caver)).map((s) => memberId(s.id, caver));
   function setRole(role: string) {
-    if (editingMember) done(engine.tripSetRole(trip, editingMember.caver, role.trim(), scope));
+    if (!editingChip) return;
+    done(writeById('member.role', loadSubjects({ members: membersOf(editingChip.caver) }), role.trim()).result);
+  }
+  function chipClick(e: MouseEvent, c: TeamChip) {
+    if (popup) {
+      editing = editing === c.caver ? '' : c.caver;
+      return;
+    }
+    const m = membersOf(c.caver);
+    if (e.shiftKey || e.metaKey || e.ctrlKey) {
+      // a chip spanning several trips: all of its members go, or (none picked yet) all come
+      const picked = new Set(cave.picks.filter((p) => p.kind === 'member').map((p) => p.id));
+      const any = m.some((id) => picked.has(id));
+      for (const id of m) if (picked.has(id) === any) togglePick('member', id);
+    }
+    else setPicks(m.map((id) => ({ kind: 'member' as const, id })));
   }
   function key(e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
     if (e.key === 'ArrowDown' && rows.length) {
@@ -105,61 +132,66 @@
       e.preventDefault();
       if (active >= 0 && rows[active]) pick(rows[active]);
       else addTyped();
-    } else if (e.key === 'Backspace' && !typed && team.length) {
-      remove(team[team.length - 1].caver);
+    } else if (e.key === 'Backspace' && !typed && chips.length && ids.length === 1) {
+      remove(chips[chips.length - 1].caver);
     } else if (e.key === 'Escape') {
       typed = '';
+      adding = false;
       e.currentTarget.blur();
     }
   }
 </script>
 
-<div class="team">
-  {#each team as m (m.caver)}
-    <span class="chip" class:written={m.written} class:open={editing === m.caver} title={m.written ? 'Written on the trip; becomes a caver of this cave when the team is changed' : 'Role on this trip'}>
-      <button class="who" onclick={() => (editing = editing === m.caver ? '' : m.caver)}>{m.name}{#if m.role}<span class="role"> · {m.role}</span>{/if}</button>
-      <button class="x" aria-label="Take {m.name} off this trip" onclick={() => remove(m.caver)}><X size={12} /></button>
+<div class="team" class:compact>
+  {#each chips as c (c.caver)}
+    {@const part = c.on < c.of}
+    <span class="chip" class:written={c.written} class:part class:open={editing === c.caver} title={part ? `On ${c.on} of ${c.of} picked trips` : c.written ? 'Written on the trip; becomes a caver of this cave when the team is changed' : popup ? 'Role on this trip' : 'Pick them to set their role (Shift adds)'}>
+      <button class="who" onclick={(e) => chipClick(e, c)}>{c.name}{#if c.role === null}<span class="role"> · various</span>{:else if c.role}<span class="role"> · {roleLabel(c.role)}</span>{/if}{#if part}<span class="role"> {c.on} of {c.of}</span>{/if}</button>
+      {#if part}<button class="x" aria-label="Put {c.name} on the other picked trips too" title="Add to the rest" onclick={() => addToRest(c)}><Plus size={12} /></button>{/if}
+      <button class="x" aria-label="Take {c.name} off {ids.length > 1 ? 'these trips' : 'this trip'}" onclick={() => remove(c.caver)}><X size={12} /></button>
     </span>
   {/each}
-  {#if editingMember}
-    <div class="roles" role="group" aria-label="Role of {editingMember.name}">
-      <b>{editingMember.name}</b>
+  {#if popup && editingChip}
+    <div class="roles" role="group" aria-label="Role of {editingChip.name}">
+      <b>{editingChip.name}</b>
       <div class="four">
-        {#each ROLES as r (r)}
-          <button class:on={editingMember.role === r} aria-pressed={editingMember.role === r} onclick={() => setRole(editingMember.role === r ? '' : r)}>{ROLE_LABEL[r]}</button>
+        {#each ROLE_LABELS as [r, label] (r)}
+          <button class:on={editingChip.role === r} aria-pressed={editingChip.role === r} onclick={() => setRole(editingChip.role === r ? '' : r)}>{label}</button>
         {/each}
       </div>
-      <input
-        value={ROLES.includes(editingMember.role) ? '' : editingMember.role}
-        placeholder="Other: rigging, survey lead…"
-        aria-label="Another role"
-        onchange={(e) => setRole(e.currentTarget.value)}
-      />
+      <input value={editingChip.role === null || ROLE_LABELS.some(([r]) => r === editingChip.role) ? '' : editingChip.role} placeholder={editingChip.role === null ? 'various' : 'Other: rigging, survey lead…'} aria-label="Another role" onchange={(e) => setRole(e.currentTarget.value)} />
       <div class="end">
         <button
           onclick={() => {
-            remove(editingMember.caver);
+            remove(editingChip.caver);
             editing = '';
-          }}>Remove from trip</button
+          }}>Remove from {ids.length > 1 ? 'these trips' : 'trip'}</button
         >
         <button class="ok" onclick={() => (editing = '')}>Done</button>
       </div>
     </div>
   {/if}
-  <input
-    value={typed}
-    oninput={(e) => {
-      typed = e.currentTarget.value;
-      active = -1;
-    }}
-    onfocus={() => (focused = true)}
-    onblur={() => (focused = false)}
-    onkeydown={key}
-    placeholder={team.length ? 'Add someone' : 'Who was on the trip?'}
-    aria-label="Add a team member"
-    autocomplete="off"
-    autocapitalize="words"
-  />
+  {#if !compact || adding}
+    <input
+      value={typed}
+      oninput={(e) => {
+        typed = e.currentTarget.value;
+        active = -1;
+      }}
+      onfocus={() => (focused = true)}
+      onblur={() => {
+        focused = false;
+        if (compact && !typed.trim()) adding = false;
+      }}
+      onkeydown={key}
+      placeholder={chips.length ? (ids.length > 1 ? 'Add to all' : 'Add someone') : 'Who was on the trip?'}
+      aria-label="Add a team member"
+      autocomplete="off"
+      autocapitalize="words"
+    />
+  {:else}
+    <button class="add" onclick={() => (adding = true)}><Plus size={12} /> {ids.length > 1 ? 'Add to all' : 'Add'}</button>
+  {/if}
   {#if rows.length}
     <ul class="list" role="listbox" aria-label="Known cavers">
       {#each rows as r, i (r.key + '|' + r.from)}
@@ -196,11 +228,14 @@
   .roles button.on, .roles button.ok { background: var(--accent); border-color: var(--accent); color: #fff; }
   .roles .end { display: flex; justify-content: space-between; gap: 6px; }
   .list li.head { padding: 4px 8px 2px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); cursor: default; }
-  input { flex: 1 1 120px; min-width: 100px; font: inherit; }
+  input { flex: 1 1 120px; min-width: 100px; font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; }
   .list { position: absolute; z-index: 70; top: 100%; left: 0; right: 0; margin: 2px 0 0; padding: 2px 0; list-style: none; max-height: 220px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); }
   .list li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; cursor: pointer; font-size: 13px; }
   .list li.on { background: var(--accent); color: #fff; }
   .from { color: var(--muted); font-size: 11px; }
   .list li.on .from { color: inherit; opacity: 0.8; }
   .msg { flex-basis: 100%; font-size: 11px; color: var(--warn); }
+  .chip.part { border-style: dashed; }
+  .team.compact { flex-wrap: wrap; align-content: center; max-height: calc(var(--ribbon-body) - 2px); max-width: 360px; overflow: hidden; }
+  .add { display: inline-flex; align-items: center; gap: 2px; font: inherit; font-size: 12px; padding: 1px 8px; border: 1px dashed var(--line); border-radius: 999px; background: none; color: var(--muted); cursor: pointer; }
 </style>

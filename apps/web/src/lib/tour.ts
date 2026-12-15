@@ -80,7 +80,7 @@ export const STEPS: TourStep[] = [
   },
   {
     id: 'buttons', title: 'What the buttons do', target: 'shelf-foot', next: true, place: 'shelf', setup: 'openShelf',
-    text: 'Open opens the cave. New trip from… opens it and starts a fresh survey trip at an open end. Start empty (Close, if a cave is already open) puts the shelf away without opening a cave.',
+    text: 'The buttons beside the cave\'s name act on it. Open opens the cave. New trip opens it and starts a fresh survey trip (pick an open end first and it reads New trip from…). Download a copy saves one of your own caves as a file. Start empty (Close, if a cave is already open) puts the shelf away without opening a cave. The rest, such as Back up all caves and Remove, is under More.',
   },
   {
     id: 'pick', title: 'Pick Pitfall Cave', target: 'shelf-list', also: 'shelf-sample-pitfall', clickTarget: 'shelf-sample-pitfall', click: true, hint: 'Click Pitfall Cave', place: 'shelf', setup: 'openShelf', lockShelfTo: 'sample:pitfall',
@@ -107,17 +107,13 @@ export const STEPS: TourStep[] = [
   {
     id: 'scans-add', title: 'Add scans', target: 'scans-add', next: true, pulse: true, place: 'below', setup: 'showScans',
     text: {
-      free: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave in this browser and go inside its file when you save it. Pick a page, then Link to trip ties it to the notebook page it belongs to.',
-      member: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave on the CaveCAD server, so your other devices and anyone you share the cave with see them too. Pick a page, then Link to trip ties it to the notebook page it belongs to.',
+      free: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave in this browser and go inside its file when you save it. Once a page is matched to stations, it goes with the trips that surveyed them.',
+      member: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave on the CaveCAD server, so your other devices and anyone you share the cave with see them too. Once a page is matched to stations, it goes with the trips that surveyed them.',
     },
   },
   {
-    id: 'scans-link', title: 'Assign scans to your trip', target: 'scans-link', union: ['scans-trip'], next: true, pulse: true, place: 'below', setup: 'showScans',
-    text: 'Choose the trip in the Trip list, pick the page in the list on the left, then click Link to trip. The page and the notebook now stay together: turning to the trip brings up its page, and picking the page turns the notebook to its trip. (Pitfall Cave has no scans, so these buttons wake up once you add one.)',
-  },
-  {
     id: 'scans-align', title: 'Put the page on the Map', target: 'scans-align', next: true, pulse: true, place: 'below', setup: 'showScans',
-    text: 'Align under map matches spots on the page to stations. Click a station mark on the scan, then click the same station on the Map (or choose it from the list). Two matches place the page under the Map; with three or more you can choose how it fits: Rigid, Stretch or Rubber sheet. Click Done (or press Esc) when it lines up, and trace over it with the Draw tools.',
+    text: 'Align under map matches spots on the page to stations. Click a station mark on the scan, then click the same station on the Map (or choose it from the list). Two matches place the page under the Map, and the page now goes with the trips of the stations you matched (Pitfall Cave has no scans, so this button wakes up once you add one); with three or more you can choose how it fits: Rigid, Stretch or Rubber sheet. Click Done (or press Esc) when it lines up, and trace over it with the Draw tools.',
   },
   // ---- drawing ----
   {
@@ -143,7 +139,7 @@ export const STEPS: TourStep[] = [
   },
   {
     id: 'symbols-panel', title: 'The Symbols panel', target: 'panel:Symbols', completeWhen: 'symbolArmed', next: true, hint: 'Click a symbol to arm it', place: 'above', setup: 'endCommand',
-    text: 'Choose US (NSS) or International (UIS) with the two buttons at the top, then scroll the groups or type a name in Search symbols. Hover a symbol to see its full name, then click one: it stays highlighted while it is armed.',
+    text: 'Type a name in Search symbols, or choose US (NSS) or International (UIS) with the two buttons under it and scroll the groups. Click a symbol: it stays highlighted while it is armed.',
   },
   {
     id: 'symbols-place', title: 'Place and scale it', target: 'panel:Map', completeWhen: 'symbolDragged', next: true, escAdvances: true, hint: 'Press, drag, then let go on the Map', place: 'corner',

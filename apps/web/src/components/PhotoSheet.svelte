@@ -3,17 +3,26 @@
   // The picture, an optional Caption, the Station (changeable), the heading line (true: the measured magnetic heading
   // plus the declination at the station) and tilt. Retake (when offered) replaces the picture of this same photo; Done
   // closes it, back to surveying. Caption and station are written as edits in `scope`: the same settings the property
-  // registry edits (lib/property-defs.ts), so nothing here is a setting of its own.
+  // registry edits (lib/property-defs.ts), so nothing here is a setting of its own. For a clip: Poster frame makes the
+  // frame shown in the sheet's player the poster (the registry's Poster), and Trim (when the viewer offers `ontrim`)
+  // closes the sheet and shows the trim handles under the viewer's picture.
+  import { Image as ImageIcon, Scissors } from '@lucide/svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, type Scope } from '../lib/engine';
   import { photos } from '../lib/photos.svelte';
   import { rangeText } from '../lib/clip-track';
+  import { clipLook, followSpan } from '../lib/clip-play';
+  import { correctedMagnetic, shownTrack } from '../lib/media-span';
   import { depthBadge, placeWords } from '../lib/depth-view';
   import { survey } from '../lib/survey.svelte';
   import PhotoByPicker from './PhotoByPicker.svelte';
+  import { loadSubjects, writeById } from '../lib/property-defs';
   import { clipElsewhere, clipLength, clipTranscriptSlot, facingLine, isClip, photoBy, pictureNote, sizeText } from '../lib/photo-files';
 
-  let { id, scope, onretake, onclose }: { id: string; scope: Scope; onretake?: () => void; onclose: () => void } = $props();
+  let { id, scope, onretake, ontrim, onclose }: { id: string; scope: Scope; onretake?: () => void; ontrim?: () => void; onclose: () => void } = $props();
+  let player = $state<HTMLVideoElement | null>(null);
+  /** The sheet's clip keeps to its span, poster and mute. */
+  const follow = (pid: string) => (v: HTMLVideoElement) => followSpan(v, () => clipLook(photos.list.find((x) => x.id === pid)));
   const p = $derived(photos.list.find((x) => x.id === id) ?? null);
   const clip = $derived(!!p && p.seconds !== null && isClip(p.path));
   /** Words heard in the clip, offered as its caption (the clipTranscriptSlot hook: '' until the voice notes plan). */
@@ -48,6 +57,12 @@
     said(engine.photoMove([p.id], station, scope));
     changed();
   }
+  /** The frame the sheet's player shows becomes the clip's poster (through the registry's Poster, one undo step). */
+  function setPoster() {
+    if (!p || !player) return;
+    said(writeById('clip.poster', loadSubjects({ photos: [p.id] }), player.currentTime).result);
+    changed();
+  }
   function done() {
     saveCaption();
     onclose();
@@ -64,14 +79,14 @@
     </header>
     {#if photos.place[p.id]}
       {@const pw = placeWords(photos.place[p.id]!, survey.standing || p.station_label)}
-      <p class="meta"><b>{pw.head}</b><br />{pw.sub}</p>
+      <p class="meta"><b>{pw.head}</b>{#if pw.sub}<br />{pw.sub}{/if}</p>
       {#each pw.extra as line}<p class="meta warn">{line}</p>{/each}
     {/if}
     {#if clip && clipElsewhere(p.path)}
       <div class="miss">{clipElsewhere(p.path)}</div>
     {:else if !pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id]) && clip}
       <!-- svelte-ignore a11y_media_has_caption: the clip is the surveyor's own recording; its caption is the field below -->
-      <video src={photos.urls[p.id]} controls playsinline preload="metadata"></video>
+      <video bind:this={player} src={photos.urls[p.id]} controls playsinline preload="metadata" {@attach follow(p.id)}></video>
       <span class="dur">{clipLength(p.seconds ?? 0)} · {sizeText(p.size)}</span>
       {#if photos.depth[p.id]}<span class="badge">{depthBadge(photos.depth[p.id]!.source)}</span>{/if}
     {:else if !pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id])}
@@ -93,7 +108,13 @@
       </select>
       {#if photos.place[p.id]?.by_cards}<span class="meta">{placeWords(photos.place[p.id]!, survey.standing || p.station_label).stationNote}</span>{/if}
     </label>
-    <p class="meta">{clip && photos.tracks[p.id] ? rangeText(photos.tracks[p.id]!, p.declination) : facingLine(p.heading, p.declination, p.tilt, clip)}</p>
+    {#if clip && !clipElsewhere(p.path) && !pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id])}
+      <div class="clipacts">
+        {#if ontrim}<button onclick={() => (saveCaption(), ontrim())}><Scissors size={18} /> Trim</button>{/if}
+        <button onclick={setPoster}><ImageIcon size={18} /> Poster frame</button>
+      </div>
+    {/if}
+    <p class="meta">{clip && photos.tracks[p.id] ? rangeText(shownTrack(photos.tracks[p.id]!, p), p.declination) : facingLine(correctedMagnetic(p), p.declination, p.shown_tilt, clip)}</p>
     <!-- the photo-by slot: empty until the trips plan (Part E) fills photoBy() -->
     {#if photoBy(p)}<p class="meta by" data-slot="photo-by">{photoBy(p)}</p>{/if}
     <PhotoByPicker {p} {scope} />
@@ -117,4 +138,6 @@
   .f input, .f select { min-height: 40px; font: inherit; font-size: 15px; color: var(--text); }
   .meta { margin: 0; font-size: 12px; color: var(--muted); }
   .msg { margin: 0; font-size: 12px; }
+  .clipacts { display: flex; gap: 8px; }
+  .clipacts button { flex: 1; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; cursor: pointer; }
 </style>

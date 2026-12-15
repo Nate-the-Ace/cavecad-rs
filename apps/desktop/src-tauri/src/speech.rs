@@ -31,6 +31,19 @@ pub fn check_pcm(pcm: &[u8], rate: u32) -> Result<(), String> {
     Ok(())
 }
 
+/// Checks a language asked for: a BCP-47 tag (`fr-FR`; `_` as Apple writes some) or empty for the device's own.
+pub fn check_lang(lang: &str) -> Result<(), String> {
+    if lang.len() <= 35
+        && lang
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        Ok(())
+    } else {
+        Err(format!("{lang:?} is not a language"))
+    }
+}
+
 /// A WAV file (16-bit mono PCM) holding `pcm` at `rate` Hz.
 pub fn wav(pcm: &[u8], rate: u32) -> Vec<u8> {
     let data = pcm.len() as u32;
@@ -77,23 +90,46 @@ fn progress_here(app: &AppHandle) -> String {
     }
 }
 
-/// The text of the sound in `file` (a WAV, or with `raw` the bare samples) at `rate` Hz, made on the device.
+/// The text of the sound in `file` (a WAV, or with `raw` the bare samples) at `rate` Hz in `lang` ('' for the device's
+/// own), made on the device.
 fn transcribe_here(
     app: &AppHandle,
     file: &str,
     rate: u32,
     raw: bool,
+    lang: &str,
 ) -> Result<Option<String>, String> {
     #[cfg(target_os = "macos")]
     {
         let _ = (app, rate, raw);
-        mac::transcribe(file)
+        mac::transcribe(file, lang)
     }
     #[cfg(not(target_os = "macos"))]
     {
         app.state::<SpeechLocal<tauri::Wry>>()
-            .transcribe(file, rate, raw)
+            .transcribe(file, rate, raw, lang)
     }
+}
+
+/// The languages this device makes transcripts in on the device itself (BCP-47, sorted).
+fn languages_here(app: &AppHandle) -> Vec<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app;
+        mac::languages()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        app.state::<SpeechLocal<tauri::Wry>>().languages()
+    }
+}
+
+/// The languages this device makes transcripts in on the device itself (BCP-47, sorted); empty where it cannot.
+#[tauri::command]
+pub async fn speech_languages(app: AppHandle) -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(move || languages_here(&app))
+        .await
+        .unwrap_or_default()
 }
 
 /// True when this device can make a transcript on the device itself.
@@ -112,8 +148,8 @@ pub async fn speech_progress(app: AppHandle) -> String {
         .unwrap_or_default()
 }
 
-/// The text of a note's sound (16-bit little-endian mono samples in the body; `x-rate`, Hz, in a header), made on the
-/// device; `None` when nothing was recognised.
+/// The text of a note's sound (16-bit little-endian mono samples in the body; `x-rate`, Hz, and `x-lang`, a BCP-47 tag
+/// or empty for the device's own language, in headers), made on the device; `None` when nothing was recognised.
 #[tauri::command]
 pub async fn speech_transcribe(
     app: AppHandle,
@@ -129,6 +165,13 @@ pub async fn speech_transcribe(
         InvokeBody::Raw(b) => b.clone(),
         InvokeBody::Json(_) => return Err("expected the samples".into()),
     };
+    let lang = request
+        .headers()
+        .get("x-lang")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    check_lang(&lang)?;
     check_pcm(&pcm, rate)?;
     if BUSY.swap(true, Ordering::SeqCst) {
         return Err("a transcript is already being made".into());
@@ -143,7 +186,7 @@ pub async fn speech_transcribe(
         let raw = cfg!(target_os = "android");
         let file = dir.join(if raw { "note.pcm" } else { "note.wav" });
         fs::write(&file, if raw { pcm } else { wav(&pcm, rate) }).map_err(|e| e.to_string())?;
-        let text = transcribe_here(&app, &file.to_string_lossy(), rate, raw);
+        let text = transcribe_here(&app, &file.to_string_lossy(), rate, raw, &lang);
         let _ = fs::remove_file(&file); // the sound is not kept here: the note's own recording is in the cave's audio/
         text
     })
@@ -161,7 +204,7 @@ mod mac {
     use block2::RcBlock;
     use objc2::AllocAnyThread;
     use objc2::rc::Retained;
-    use objc2_foundation::{NSError, NSOperationQueue, NSString, NSURL};
+    use objc2_foundation::{NSError, NSLocale, NSOperationQueue, NSString, NSURL};
     use objc2_speech::{
         SFSpeechRecognitionResult, SFSpeechRecognizer,
         SFSpeechRecognizerAuthorizationStatus as Status, SFSpeechURLRecognitionRequest,
@@ -176,13 +219,33 @@ mod mac {
     /// Counts transcripts: a late result from one that was cancelled (it hung) never writes over a newer one's text.
     static GENERATION: AtomicU64 = AtomicU64::new(0);
 
-    /// The recognizer for the person's language, only when it can work on the Mac itself.
-    fn recognizer() -> Option<Retained<SFSpeechRecognizer>> {
-        // SAFETY: Speech framework calls on an object this thread made and owns.
+    /// The recognizer for `lang` (BCP-47; '' for the person's own language), only when it can work on the Mac itself.
+    fn recognizer(lang: &str) -> Option<Retained<SFSpeechRecognizer>> {
+        // SAFETY: Speech framework calls on objects this thread made and owns.
         unsafe {
-            let r = SFSpeechRecognizer::init(SFSpeechRecognizer::alloc())?;
+            let r = if lang.is_empty() {
+                SFSpeechRecognizer::init(SFSpeechRecognizer::alloc())?
+            } else {
+                let locale = NSLocale::localeWithLocaleIdentifier(&NSString::from_str(lang));
+                SFSpeechRecognizer::initWithLocale(SFSpeechRecognizer::alloc(), &locale)?
+            };
             (r.supportsOnDeviceRecognition() && r.isAvailable()).then_some(r)
         }
+    }
+
+    /// The languages the Mac recognises on the Mac itself (BCP-47, sorted).
+    pub fn languages() -> Vec<String> {
+        // SAFETY: a class method with no arguments.
+        let all = unsafe { SFSpeechRecognizer::supportedLocales() };
+        let mut out: Vec<String> = all
+            .allObjects()
+            .iter()
+            .map(|l| l.localeIdentifier().to_string().replace('_', "-"))
+            .filter(|id| recognizer(id).is_some())
+            .collect();
+        out.sort();
+        out.dedup();
+        out
     }
 
     /// Whether the person allows speech recognition, asking once with the system's own prompt when not asked yet.
@@ -209,7 +272,7 @@ mod mac {
     pub fn available() -> bool {
         // SAFETY: a class method with no arguments.
         let s = unsafe { SFSpeechRecognizer::authorizationStatus() };
-        s != Status::Denied && s != Status::Restricted && recognizer().is_some()
+        s != Status::Denied && s != Status::Restricted && recognizer("").is_some()
     }
 
     /// The text so far of the transcript being made.
@@ -218,12 +281,12 @@ mod mac {
     }
 
     /// The text of the WAV at `path`, made on the Mac; `None` when not allowed, not possible or nothing was recognised.
-    pub fn transcribe(path: &str) -> Result<Option<String>, String> {
+    pub fn transcribe(path: &str, lang: &str) -> Result<Option<String>, String> {
         PARTIAL.lock().unwrap().clear();
         if !authorized() {
             return Ok(None);
         }
-        let Some(r) = recognizer() else {
+        let Some(r) = recognizer(lang) else {
             return Ok(None);
         };
         let (tx, rx) = mpsc::channel::<()>();
@@ -309,5 +372,18 @@ mod tests {
             check_pcm(&vec![0; MAX_PCM_BYTES + 2], 16_000).is_err(),
             "longer than a note"
         );
+    }
+
+    #[test]
+    fn a_language_is_a_tag_or_nothing() {
+        assert!(check_lang("").is_ok());
+        assert!(
+            check_lang("fr-FR").is_ok()
+                && check_lang("zh-Hant-TW").is_ok()
+                && check_lang("en_US").is_ok()
+        );
+        assert!(check_lang("fr FR").is_err(), "no spaces");
+        assert!(check_lang("../x").is_err(), "nothing that could be a path");
+        assert!(check_lang(&"a".repeat(36)).is_err(), "not too long");
     }
 }

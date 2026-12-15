@@ -8,6 +8,7 @@
   // sound steps between them. For the step in view: a plan of the cave as it was at that step (with what is staged
   // counted in) and each of its changes, with what is left of a damaged one, what is ready to go back in its place, and
   // the ways still open for it. Nothing here changes the cave until "Put back into the cave".
+  import { ChevronDown, ChevronLeft, ChevronRight } from '@lucide/svelte';
   import PlanPicture from './PlanPicture.svelte';
   import { cave } from '../lib/cave.svelte';
   import type { RepairChange, RepairHow, RepairStep } from '../lib/engine';
@@ -182,13 +183,12 @@
             </li>
           {/each}
         </ul>
-        <p class="note">The cave works without {unsaved.length === 1 ? 'it' : 'them'}.{#if unsaved.some((e) => e.c.retype)}{' '}Type a value in if you know it, now or any time: this list stays on the cave's card.{/if}</p>
+        <p class="note">The cave works without {unsaved.length === 1 ? 'it' : 'them'}.</p>
       </div>
     {/if}
     {#if (unsaved.length || stillMissing) && !repair.details}
       <p class="note have">
-        Have another copy of this cave (a backup, a file you sent someone)?
-        <button onclick={() => picker?.click()} disabled={!!repair.busy} title="Any CaveCAD file of this cave. What it has whole is put back.">Add a copy from a file…</button>
+        <button onclick={() => picker?.click()} disabled={!!repair.busy} title="Another copy of this cave (a backup, a file you sent someone): what it has whole is put back">Add a copy from a file…</button>
       </p>
     {/if}
     {#if (repair.busy || repair.working) && !repair.details}<p class="note working" role="status">{repair.busy || 'Working'}…</p>{/if}
@@ -210,7 +210,7 @@
 
     <input bind:this={picker} type="file" accept=".cavecad,.zip" onchange={() => void picked()} hidden />
     {#if section && (steps.length || section.missing)}
-      <button class="more" onclick={() => (repair.details = !repair.details)} aria-expanded={repair.details} title="The damaged stretch of the cave's history, step by step: where each change came back from, the other ways to deal with one, and going back to before the damage.">{repair.details ? '▾ Details' : '▸ Details'}</button>
+      <button class="more" onclick={() => (repair.details = !repair.details)} aria-expanded={repair.details} title="The damaged stretch of the cave's history, step by step: where each change came back from, the other ways to deal with one, and going back to before the damage.">{#if repair.details}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if} Details</button>
     {/if}
 
     {#if repair.details}
@@ -298,9 +298,9 @@
           <div class="one">
             <div class="top">
               <div class="nav">
-                <button onclick={() => goToStep(repair.at - 1)} disabled={repair.at === 0}>‹ Earlier step</button>
+                <button onclick={() => goToStep(repair.at - 1)} disabled={repair.at === 0}><ChevronLeft size={14} /> Earlier step</button>
                 <strong>Step {section!.before + repair.at + 1}</strong>
-                <button onclick={() => goToStep(repair.at + 1)} disabled={repair.at >= steps.length - 1}>Later step ›</button>
+                <button onclick={() => goToStep(repair.at + 1)} disabled={repair.at >= steps.length - 1}>Later step <ChevronRight size={14} /></button>
               </div>
               <p class="note">{stepTitle(step)}{step.who ? ` by ${step.who}` : ''}{step.when ? ` · recorded ${when(step.when)}` : ''} · {many(step.changes.length + step.more, 'change', 'changes')}</p>
             </div>

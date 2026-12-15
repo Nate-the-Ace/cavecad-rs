@@ -855,6 +855,75 @@ pub fn set_drawing_scale(n: f64) -> String {
     }
 }
 
+/// The rock halo as JSON `{show, reach, fade}` (reach in metres); the defaults when the cave has none.
+#[wasm_bindgen]
+pub fn halo() -> String {
+    let h = DOC.with(|d| {
+        d.borrow()
+            .as_ref()
+            .map_or(cave_draw::HALO_DEFAULT, cave_draw::halo)
+    });
+    serde_json::json!({"show": h.show, "reach": h.reach, "fade": h.fade}).to_string()
+}
+
+/// Sets one of the halo's settings (`show`: 0 or 1; `reach`: metres; `fade`: 0 to 1). One undoable edit in the
+/// settings history. Returns `ok` or `error: ...`.
+#[wasm_bindgen]
+pub fn set_halo(field: &str, value: f64) -> String {
+    let result = DOC.with(|d| {
+        let mut slot = d.borrow_mut();
+        let doc = slot.as_mut().ok_or("no cave is open")?;
+        let actions = match field {
+            "show" => cave_draw::set_halo_show(doc, value != 0.0),
+            "reach" => cave_draw::set_halo_reach(doc, value),
+            "fade" => cave_draw::set_halo_fade(doc, value),
+            _ => return Err(format!("no halo setting called {field}")),
+        }
+        .map_err(|e| format!("{e:?}"))?;
+        if actions.is_empty() {
+            return Ok(());
+        }
+        let edit = doc.edit(actions).map_err(|e| format!("{e:?}"))?;
+        record_edit("settings", &edit);
+        Ok::<(), String>(())
+    });
+    match result {
+        Ok(()) => "ok".into(),
+        Err(e) => format!("error: {e}"),
+    }
+}
+
+/// Copies a device's own halo (`{show, reach, fade}`) into a cave that has none (spec 2026-12-14-sheets-frames-registry
+/// decision 26): all three in one edit, journalled and synced like any change but put on no undo history, so a
+/// person's first Undo never takes back what they did not do. Nothing when the cave already has a halo.
+#[wasm_bindgen]
+pub fn halo_adopt(json: &str) -> String {
+    #[derive(serde::Deserialize)]
+    struct Given {
+        show: bool,
+        reach: f64,
+        fade: f64,
+    }
+    let result = DOC.with(|d| {
+        let mut slot = d.borrow_mut();
+        let doc = slot.as_mut().ok_or("no cave is open")?;
+        let g: Given = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        if cave_draw::halo_is_set(doc) {
+            return Ok(());
+        }
+        let mut actions = cave_draw::set_halo_show(doc, g.show).map_err(|e| format!("{e:?}"))?;
+        actions.extend(cave_draw::set_halo_reach(doc, g.reach).map_err(|e| format!("{e:?}"))?);
+        actions.extend(cave_draw::set_halo_fade(doc, g.fade).map_err(|e| format!("{e:?}"))?);
+        let edit = doc.edit(actions).map_err(|e| format!("{e:?}"))?;
+        filelog::record("settings", &edit, false, false); // journalled, on no history
+        Ok::<(), String>(())
+    });
+    match result {
+        Ok(()) => "ok".into(),
+        Err(e) => format!("error: {e}"),
+    }
+}
+
 /// The open cave's room id on the CaveCAD server, or "" when it has none.
 #[wasm_bindgen]
 pub fn room_id() -> String {
@@ -931,7 +1000,8 @@ fn change_line(
     }
 }
 
-/// What a drawn line is: JSON `{"kind","view","closed"}`, or `null` when `id` is not a drawn line.
+/// What a drawn line is: JSON `{"kind","view","closed","flip","text","note","style","straight","trip","points"}`
+/// (`trip` the `FeatureTrip` id or empty, `points` how many fit points it has), or `null` when `id` is not a drawn line.
 #[wasm_bindgen]
 pub fn line_info(id: &str) -> String {
     let Ok(line) = id.parse::<cave_id::Id>() else {
@@ -945,15 +1015,25 @@ pub fn line_info(id: &str) -> String {
             if !["profile", "section", "map"].contains(&view.as_str()) {
                 return None;
             }
-            let closed = match (
+            let (closed, points) = match (
                 e.get(cave_doc::Field::FeaturePath),
                 e.get(cave_doc::Field::FeatureAnchored),
             ) {
-                (cave_doc::Value::Path(Some(cave_geom::Path::Spline { closed, .. })), _) => closed,
-                (_, cave_doc::Value::Anchored(Some(a))) => a.closed,
-                _ => false,
+                (
+                    cave_doc::Value::Path(Some(cave_geom::Path::Spline { closed, points, .. })),
+                    _,
+                ) => (closed, points.len()),
+                (cave_doc::Value::Path(Some(cave_geom::Path::Polyline { vertices, .. })), _) => {
+                    (false, vertices.len())
+                }
+                (_, cave_doc::Value::Anchored(Some(a))) => (a.closed, a.points.len()),
+                _ => (false, 0),
             };
-            Some(serde_json::json!({"kind": e.text(cave_doc::Field::FeatureType), "view": view, "closed": closed, "flip": e.flag(cave_doc::Field::FeatureFlip), "text": e.text(cave_doc::Field::FeatureText), "note": e.text(cave_doc::Field::FeatureNote), "style": e.text(cave_doc::Field::FeatureStyle), "straight": e.text(cave_doc::Field::FeatureStraight)}))
+            let trip = e
+                .reference(cave_doc::Field::FeatureTrip)
+                .map(|t| t.to_string())
+                .unwrap_or_default();
+            Some(serde_json::json!({"kind": e.text(cave_doc::Field::FeatureType), "view": view, "closed": closed, "flip": e.flag(cave_doc::Field::FeatureFlip), "text": e.text(cave_doc::Field::FeatureText), "note": e.text(cave_doc::Field::FeatureNote), "style": e.text(cave_doc::Field::FeatureStyle), "straight": e.text(cave_doc::Field::FeatureStraight), "trip": trip, "points": points}))
         });
         info.map_or_else(|| "null".to_string(), |v| v.to_string())
     })
@@ -1050,6 +1130,15 @@ pub fn station_detail(id: &str, adjusted: bool) -> String {
     })
 }
 
+/// An error already in plain words: `scoped_edit` shows an error with `{:?}`, which would quote a `String`.
+struct Said(String);
+
+impl std::fmt::Debug for Said {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// Runs an edit as one undoable edit in the history of `scope`: `build` makes the actions.
 fn scoped_edit<E: std::fmt::Debug>(
     scope: &str,
@@ -1094,9 +1183,31 @@ pub fn shot_detail(id: &str) -> String {
     })
 }
 
+/// Everything the shot tab shows about several shots (`ids`: a JSON array of ids as text), as a JSON array in the same
+/// order (`null` for one that is not a shot). Sweeps are gathered once for the lot (`cave_scene::shot_details`).
+#[wasm_bindgen]
+pub fn shot_details(ids: &str) -> String {
+    let ids: Vec<String> = serde_json::from_str(ids).unwrap_or_default();
+    let parsed: Vec<Option<cave_id::Id>> = ids.iter().map(|s| s.parse().ok()).collect();
+    let shots: Vec<cave_id::Id> = parsed.iter().flatten().copied().collect();
+    DOC.with(|d| {
+        let doc = d.borrow();
+        let mut found = match doc.as_ref() {
+            Some(doc) => cave_scene::shot_details(doc, &shots).into_iter(),
+            None => vec![None; shots.len()].into_iter(),
+        };
+        let out: Vec<Option<cave_scene::ShotDetail>> = parsed
+            .iter()
+            .map(|p| p.and_then(|_| found.next().flatten()))
+            .collect();
+        serde_json::to_string(&out).unwrap_or_else(|_| "[]".into())
+    })
+}
+
 /// Changes what is measured on a shot. `edit` is JSON `{distance, azimuth, inclination, back_azimuth,
-/// back_inclination, exclude_from_plot, exclude_from_all, no_adjust}` (metres, degrees, null for not
-/// measured). Writes only what changed, as one undoable edit.
+/// back_inclination, exclude_from_plot, exclude_from_all, no_adjust, exclude_from_length?, azimuth_omitted?}` (metres,
+/// degrees, null for not measured; a switch left out stays as it is). Writes only what changed, as one undoable edit in
+/// `stations`. No bearing recorded on a shot it would place due north is refused in words.
 #[wasm_bindgen]
 pub fn set_shot(id: &str, edit: &str) -> String {
     #[derive(serde::Deserialize)]
@@ -1112,6 +1223,10 @@ pub fn set_shot(id: &str, edit: &str) -> String {
         exclude_from_all: bool,
         #[serde(default)]
         no_adjust: bool,
+        #[serde(default)]
+        exclude_from_length: Option<bool>,
+        #[serde(default)]
+        azimuth_omitted: Option<bool>,
     }
     let (Ok(shot), Ok(e)) = (id.parse::<cave_id::Id>(), serde_json::from_str::<E>(edit)) else {
         return "error: bad shot or values".into();
@@ -1125,8 +1240,17 @@ pub fn set_shot(id: &str, edit: &str) -> String {
         exclude_from_plot: e.exclude_from_plot,
         exclude_from_all: e.exclude_from_all,
         no_adjust: e.no_adjust,
+        exclude_from_length: e.exclude_from_length,
+        azimuth_omitted: e.azimuth_omitted,
     };
-    station_edit(|doc| cave_draw::set_shot(doc, shot, edit))
+    scoped_edit("stations", |doc| {
+        cave_draw::set_shot(doc, shot, edit).map_err(|e| {
+            Said(match e {
+                cave_draw::DrawError::NoBearing => "this shot has no bearing and is not a pitch: with No bearing recorded it would be drawn due north".into(),
+                e => format!("{e:?}"),
+            })
+        })
+    })
 }
 
 /// Sets a station's passage dimensions (metres; a negative or missing number is not measured unless
@@ -1190,6 +1314,85 @@ pub fn set_station_benchmark(id: &str, on: bool) -> String {
         return "error: no such station".into();
     };
     station_edit(|doc| cave_draw::set_station_benchmark(doc, station, on))
+}
+
+/// A notebook refusal in words (`NameTaken` names the name; `Invalid` says why; `StartWallsTaken` names the trip).
+fn edit_words(e: cave_notebook::EditError, name: &str) -> Said {
+    Said(match e {
+        cave_notebook::EditError::NameTaken => format!("another station is already called {name}"),
+        cave_notebook::EditError::Invalid(why) => why.to_string(),
+        cave_notebook::EditError::StartWallsTaken(trip) => {
+            format!("{trip} already has walls for its start station")
+        }
+        e => format!("{e:?}"),
+    })
+}
+
+/// Renames a station from the picked-things tab or the phone's strip: one undoable edit in the Stations history (the
+/// Notebook's own rename stays in its history). A name another station has, or no name, is refused in words.
+#[wasm_bindgen]
+pub fn rename_station(id: &str, name: &str) -> String {
+    let Some(station) = parse_id(id) else {
+        return "error: no such station".into();
+    };
+    let wanted = name.trim().to_string();
+    scoped_edit("stations", |doc| {
+        cave_notebook::rename_station(doc, station, name).map_err(|e| edit_words(e, &wanted))
+    })
+}
+
+/// A station's status (`open`, `assigned`, `pushed`, `closed`, `not a lead`; empty for none). Only the status is
+/// written, compared with the station as it is now. One undoable edit in Stations.
+#[wasm_bindgen]
+pub fn set_station_status(id: &str, status: &str) -> String {
+    let Some(station) = parse_id(id) else {
+        return "error: no such station".into();
+    };
+    station_edit(|doc| {
+        cave_draw::set_station_field(doc, station, cave_doc::Field::StationStatus, status)
+    })
+}
+
+/// Who has a station's lead (empty for nobody). Only that is written. One undoable edit in Stations.
+#[wasm_bindgen]
+pub fn set_station_assigned(id: &str, who: &str) -> String {
+    let Some(station) = parse_id(id) else {
+        return "error: no such station".into();
+    };
+    station_edit(|doc| {
+        cave_draw::set_station_field(doc, station, cave_doc::Field::StationAssigned, who)
+    })
+}
+
+/// A shot's instrument class (`feature`, `ridge`, `generic`, `backsight`; empty clears it). One undoable edit in Stations.
+#[wasm_bindgen]
+pub fn set_shot_class(id: &str, class: &str) -> String {
+    let Some(shot) = parse_id(id) else {
+        return "error: no such shot".into();
+    };
+    station_edit(|doc| cave_draw::set_shot_class(doc, shot, class))
+}
+
+/// Moves a shot to another trip without moving the cave (`cave_notebook::move_shot_to_trip`). One undoable edit in
+/// Stations; a refusal is said in words.
+#[wasm_bindgen]
+pub fn move_shot_to_trip(id: &str, trip: &str) -> String {
+    let (Some(shot), Some(trip)) = (parse_id(id), parse_id(trip)) else {
+        return "error: no such shot or trip".into();
+    };
+    scoped_edit("stations", |doc| {
+        cave_notebook::move_shot_to_trip(doc, shot, trip).map_err(|e| edit_words(e, ""))
+    })
+}
+
+/// Which trip a drawn thing goes with (it must be a trip of the cave). One undoable edit in the history of the view it
+/// was drawn in.
+#[wasm_bindgen]
+pub fn set_line_trip(id: &str, trip: &str) -> String {
+    let Some(trip) = parse_id(trip) else {
+        return "error: no such trip".into();
+    };
+    change_line(id, |doc, line| cave_draw::set_stroke_trip(doc, line, trip))
 }
 
 /// Every point symbol the palette offers, with its drawing (JSON array).
@@ -2426,12 +2629,27 @@ mod tests {
     }
 
     #[test]
-    fn hiding_a_page_is_one_scans_edit_that_keeps_its_link_and_undoes() {
+    fn hiding_a_page_is_one_scans_edit_that_keeps_its_matches_and_undoes() {
         open_demo(CAVE);
-        let trip = notebook_trips();
-        let trips: Vec<serde_json::Value> = serde_json::from_str(&trip).unwrap();
-        let trip = trips[0]["id"].as_str().unwrap().to_string();
-        assert_eq!(scan_link(&trip, "book/p1.png"), "ok");
+        let trip = scan_holder("book/p1.png", "");
+        assert!(
+            !trip.is_empty(),
+            "a cave with trips has somewhere to keep matches"
+        );
+        let station: Vec<serde_json::Value> =
+            serde_json::from_str(&scan_view_stations("map", false)).unwrap();
+        let station = station[0]["id"].as_str().unwrap();
+        assert_eq!(
+            scan_add_anchor(&trip, "map", "book/p1.png", 1.0, 1.0, station),
+            "ok"
+        );
+        let trips: Vec<serde_json::Value> = serde_json::from_str(&scan_page_trips()).unwrap();
+        assert_eq!(trips[0]["path"], "book/p1.png");
+        assert!(
+            !trips[0]["trips"].as_array().unwrap().is_empty(),
+            "its trips follow the station it is matched to"
+        );
+        assert_eq!(scan_kept_pages(), r#"["book/p1.png"]"#);
         assert_eq!(scan_hidden(), "[]");
         assert_eq!(
             scan_set_hidden(r#"["book/p1.png","book/p2.png"]"#, true),
@@ -2439,8 +2657,8 @@ mod tests {
         );
         assert_eq!(scan_hidden(), r#"["book/p1.png","book/p2.png"]"#);
         assert!(
-            scan_links().contains("book/p1.png"),
-            "the trip keeps its link"
+            scan_page_trips().contains("book/p1.png"),
+            "the page keeps its matches"
         );
         assert!(!undo("map"), "not the map's edit");
         assert!(undo("scans"));
@@ -3494,37 +3712,59 @@ pub fn notebook_trip_removal(trip: &str) -> String {
     })
 }
 
+/// One trip's settings and totals (JSON, crates/cave-notebook `TripDetail`), or `null` when there is no such trip.
+#[wasm_bindgen]
+pub fn trip_detail(trip: &str) -> String {
+    DOC.with(|d| {
+        let t = parse_id(trip)
+            .zip(d.borrow().as_ref())
+            .and_then(|(t, doc)| cave_notebook::trip_detail(doc, t));
+        serde_json::to_string(&t).unwrap_or_else(|_| "null".into())
+    })
+}
+
 // ---- Scans -----------------------------------------------------------------------------------
 
-/// Every scan linked to a trip, as JSON `[{trip, path}]`.
+/// Every page with matches and the trips it goes with, as JSON `[{path, trips}]` (pages in path order,
+/// trips in trip order): the trips of the stations its spots are matched to, worked out, never stored.
 #[wasm_bindgen]
-pub fn scan_links() -> String {
+pub fn scan_page_trips() -> String {
     DOC.with(|d| {
         let v = d
             .borrow()
             .as_ref()
-            .map(cave_scans::links)
+            .map(cave_scans::all_page_trips)
             .unwrap_or_default();
         serde_json::to_string(&v).unwrap_or_else(|_| "[]".into())
     })
 }
 
-/// Links a scan (a path relative to the scans folder) to a trip. One undoable edit in the Scans history.
+/// The trip a page's matches, outlines and looks are kept on (or go to, for a page with none yet:
+/// the first trip of `station` when one is named, else the cave's first trip). Empty in a cave with
+/// no trips. Where they are kept, not which trips the page goes with.
 #[wasm_bindgen]
-pub fn scan_link(trip: &str, path: &str) -> String {
-    let Some(trip) = parse_id(trip) else {
-        return "error: no such trip".into();
-    };
-    scoped_edit("scans", |doc| cave_scans::link(doc, trip, path))
+pub fn scan_holder(path: &str, station: &str) -> String {
+    DOC.with(|d| {
+        d.borrow()
+            .as_ref()
+            .and_then(|doc| cave_scans::holder_for(doc, path, parse_id(station)))
+            .map(|t| t.to_string())
+            .unwrap_or_default()
+    })
 }
 
-/// Takes a scan off a trip.
+/// Every page the cave keeps something for (matches, an outline, a look, or an old link), as JSON
+/// `[path]`: the pages that travel inside the cave file.
 #[wasm_bindgen]
-pub fn scan_unlink(trip: &str, path: &str) -> String {
-    let Some(trip) = parse_id(trip) else {
-        return "error: no such trip".into();
-    };
-    scoped_edit("scans", |doc| cave_scans::unlink(doc, trip, path))
+pub fn scan_kept_pages() -> String {
+    DOC.with(|d| {
+        let v = d
+            .borrow()
+            .as_ref()
+            .map(cave_scans::kept_pages)
+            .unwrap_or_default();
+        serde_json::to_string(&v).unwrap_or_else(|_| "[]".into())
+    })
 }
 
 /// The stations a view shows, with where each is in that view's own frame (`map`: east, north;
@@ -4717,5 +4957,237 @@ mod handoff_tests {
             "nothing new: nothing listed"
         );
         assert!(merge_image_report("nope").starts_with("error:"));
+    }
+}
+
+#[cfg(test)]
+mod registry_door_tests {
+    use super::*;
+
+    fn open_pitfall() {
+        let json = std::fs::read_to_string(format!(
+            "{}/../cave-survey/tests/golden/PitfallCave.json",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        assert!(!open_demo(&json).starts_with("error"));
+    }
+
+    fn station_id(label: &str) -> String {
+        DOC.with(|d| {
+            let slot = d.borrow();
+            let doc = slot.as_ref().unwrap();
+            doc.ids_of(cave_doc::Kind::Station)
+                .into_iter()
+                .find(|id| doc.entity(*id).unwrap().text(cave_doc::Field::StationLabel) == label)
+                .unwrap()
+                .to_string()
+        })
+    }
+
+    /// The first leg in survey order (Pitfall's A1 -> A2).
+    fn first_leg() -> String {
+        DOC.with(|d| {
+            let slot = d.borrow();
+            let doc = slot.as_ref().unwrap();
+            let mut legs: Vec<(f64, cave_id::Id)> = doc
+                .ids_of(cave_doc::Kind::Shot)
+                .into_iter()
+                .filter(|id| !doc.entity(*id).unwrap().flag(cave_doc::Field::ShotSplay))
+                .map(|id| {
+                    (
+                        doc.entity(id)
+                            .unwrap()
+                            .number(cave_doc::Field::ShotOrder)
+                            .unwrap_or(f64::MAX),
+                        id,
+                    )
+                })
+                .collect();
+            legs.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            legs[0].1.to_string()
+        })
+    }
+
+    fn station(id: &str) -> serde_json::Value {
+        serde_json::from_str(&station_detail(id, false)).unwrap()
+    }
+
+    fn shot(id: &str) -> serde_json::Value {
+        serde_json::from_str(&shot_detail(id)).unwrap()
+    }
+
+    #[test]
+    fn a_rename_from_the_ribbon_is_one_step_in_stations_and_a_taken_name_is_refused_in_words() {
+        open_pitfall();
+        let a1 = station_id("A1");
+        assert_eq!(
+            rename_station(&a1, "A2"),
+            "error: another station is already called A2"
+        );
+        assert_eq!(rename_station(&a1, "  "), "error: a station needs a name");
+        assert_eq!(rename_station(&a1, "ENT"), "ok");
+        assert_eq!(station(&a1)["label"], "ENT");
+        assert!(undo("stations"));
+        assert_eq!(station(&a1)["label"], "A1");
+    }
+
+    #[test]
+    fn status_and_who_are_written_one_at_a_time() {
+        open_pitfall();
+        let a5 = station_id("A5");
+        assert_eq!(set_station_status(&a5, "pushed"), "ok");
+        assert_eq!(set_station_assigned(&a5, "Ana"), "ok");
+        let d = station(&a5);
+        assert_eq!(
+            (d["status"].as_str(), d["assigned"].as_str()),
+            (Some("pushed"), Some("Ana"))
+        );
+        assert!(undo("stations"));
+        assert_eq!(
+            station(&a5)["status"],
+            "pushed",
+            "undoing Who leaves the Status"
+        );
+        assert_eq!(station(&a5)["assigned"], "");
+    }
+
+    #[test]
+    fn a_shot_moves_trip_and_takes_a_class_as_steps_in_stations() {
+        open_pitfall();
+        let leg = first_leg();
+        let trips: Vec<serde_json::Value> = serde_json::from_str(&notebook_trips()).unwrap();
+        let from = shot(&leg)["trip_id"].as_str().unwrap().to_string();
+        let to = trips
+            .iter()
+            .map(|t| t["id"].as_str().unwrap().to_string())
+            .find(|t| *t != from)
+            .unwrap();
+        assert_eq!(move_shot_to_trip(&leg, &to), "ok");
+        assert_eq!(shot(&leg)["trip_id"], to.as_str());
+        assert_eq!(set_shot_class(&leg, "feature"), "ok");
+        assert_eq!(shot(&leg)["class"], "feature");
+        assert!(set_shot_class(&leg, "bogus").starts_with("error"));
+        assert!(undo("stations") && undo("stations"));
+        assert_eq!(shot(&leg)["trip_id"], from.as_str());
+    }
+
+    #[test]
+    fn no_bearing_is_refused_in_words_where_it_would_invent_one() {
+        open_pitfall();
+        let leg = first_leg();
+        let d = shot(&leg);
+        let edit = |azimuth: serde_json::Value, inclination: serde_json::Value| {
+            serde_json::json!({
+                "distance": d["distance"], "azimuth": azimuth, "inclination": inclination,
+                "back_azimuth": null, "back_inclination": null,
+                "exclude_from_plot": d["exclude_from_plot"], "exclude_from_all": d["exclude_from_all"],
+                "no_adjust": d["no_adjust"], "azimuth_omitted": true
+            })
+            .to_string()
+        };
+        assert!(
+            set_shot(
+                &leg,
+                &edit(serde_json::Value::Null, serde_json::json!(10.0))
+            )
+            .starts_with("error: this shot has no bearing")
+        );
+        assert_eq!(shot(&leg)["azimuth"], d["azimuth"], "nothing changed");
+        assert_eq!(
+            set_shot(&leg, &edit(d["azimuth"].clone(), d["inclination"].clone())),
+            "ok"
+        );
+        let after = shot(&leg);
+        assert_eq!(after["azimuth_omitted"], true);
+        assert_eq!(after["azimuth"], d["azimuth"], "the kept reading stays");
+    }
+}
+
+#[cfg(test)]
+mod trip_door_tests {
+    use super::*;
+
+    fn open_pitfall() {
+        let json = std::fs::read_to_string(format!(
+            "{}/../cave-survey/tests/golden/PitfallCave.json",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        assert!(!open_demo(&json).starts_with("error"));
+    }
+
+    fn first_trip() -> String {
+        let v: serde_json::Value = serde_json::from_str(&notebook_trips()).unwrap();
+        v[0]["id"].as_str().unwrap().to_string()
+    }
+
+    fn detail(trip: &str) -> serde_json::Value {
+        serde_json::from_str(&trip_detail(trip)).unwrap()
+    }
+
+    #[test]
+    fn a_trips_detail_matches_its_page() {
+        open_pitfall();
+        let t = first_trip();
+        let d = detail(&t);
+        let p: serde_json::Value = serde_json::from_str(&notebook_page(&t)).unwrap();
+        assert_eq!(d["shots"], p["totals"]["shots"]);
+        assert_eq!(d["length"], p["totals"]["length"]);
+        assert_eq!(d["index"], 0);
+        assert_eq!(d["tape_mode"], "slope");
+        assert_eq!(trip_detail("not an id"), "null");
+    }
+
+    #[test]
+    fn a_declination_typed_in_the_notebook_reads_typed_and_one_undo_takes_it_back() {
+        open_pitfall();
+        let t = first_trip();
+        let before = detail(&t);
+        assert_eq!(notebook_set_declination(&t, 1.37), "ok");
+        assert_eq!(detail(&t)["declination_source"], "user");
+        assert!(undo("notebook"));
+        assert_eq!(detail(&t), before);
+    }
+}
+
+#[cfg(test)]
+mod halo_door_tests {
+    use super::*;
+
+    fn open() {
+        let text = include_str!("../../cave-survey/tests/golden/PitfallCave.json");
+        assert!(!open_demo(text).starts_with("error"));
+    }
+
+    fn now() -> serde_json::Value {
+        serde_json::from_str(&halo()).unwrap()
+    }
+
+    #[test]
+    fn the_halo_is_kept_in_the_cave_on_the_settings_history() {
+        open();
+        assert_eq!(
+            now(),
+            serde_json::json!({"show": true, "reach": 6.0, "fade": 0.5})
+        );
+        assert_eq!(set_halo("reach", 99.0), "ok");
+        assert_eq!(now()["reach"], 60.0, "held to 60 m");
+        assert!(set_halo("glow", 1.0).starts_with("error"));
+        assert!(undo("settings"));
+        assert_eq!(now()["reach"], 6.0);
+    }
+
+    #[test]
+    fn a_devices_halo_is_copied_in_once_and_is_not_undone() {
+        open();
+        assert_eq!(halo_adopt(r#"{"show":false,"reach":12,"fade":0.2}"#), "ok");
+        assert_eq!(
+            now(),
+            serde_json::json!({"show": false, "reach": 12.0, "fade": 0.2})
+        );
+        assert!(!undo("settings"), "the copy-in is on no history");
+        assert_eq!(halo_adopt(r#"{"show":true,"reach":30,"fade":0.9}"#), "ok");
+        assert_eq!(now()["reach"], 12.0, "a cave that has a halo keeps it");
     }
 }

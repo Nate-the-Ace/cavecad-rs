@@ -46,6 +46,17 @@ export function photoProblem(name: string, size: number, type = ''): string {
 
 /** True for a clip's file (`images/<id>.mp4` or `.mov`), by its extension. */
 export const isClip = (path: string): boolean => /\.(mp4|mov)$/i.test(path);
+/** A photo entry that is a clip: it has a length and a video file (the Videos view lists these). */
+export const isClipInfo = (p: { seconds: number | null; path: string }): boolean => p.seconds !== null && isClip(p.path);
+/** A photo entry that is a still picture (the Photos view lists these). */
+export const isStill = (p: { seconds: number | null; path: string }): boolean => !isClipInfo(p);
+
+/** The stations offered when a photo or clip asks where it was taken: the one stood at, then its neighbours, each once. */
+export function stationChoices(standing: string, n: { forward: string; rear: string }): string[] {
+  const out: string[] = [];
+  for (const s of [standing, n.forward, n.rear]) if (s && !out.includes(s)) out.push(s);
+  return out;
+}
 
 /** A clip's length as m:ss (`0:24`). */
 export function clipLength(seconds: number): string {
@@ -125,8 +136,8 @@ export function photoBy(p: { by_name?: string }): string {
 }
 
 /** The meta line under a caption: `facing 216° · tilt +5° · Dec 13`, then the `photo-by` slot when it has something. */
-export function photoMeta(p: { id: string; trip: string | null; by_name?: string; shown_heading: number | null; tilt: number | null; taken_at: string }, locale?: string): string {
-  return [facingShort(p.shown_heading, p.tilt), photoDate(p.taken_at, locale, false), photoBy(p)].filter(Boolean).join(' · ');
+export function photoMeta(p: { id: string; trip: string | null; by_name?: string; shown_heading: number | null; tilt: number | null; shown_tilt?: number | null; taken_at: string }, locale?: string): string {
+  return [facingShort(p.shown_heading, p.shown_tilt === undefined ? p.tilt : p.shown_tilt), photoDate(p.taken_at, locale, false), photoBy(p)].filter(Boolean).join(' · ');
 }
 
 /** A picture's path, short, for a missing-file placeholder: `images/…D9.jpg`. */

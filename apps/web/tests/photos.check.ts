@@ -1,7 +1,7 @@
 // Station photos without a browser (lib/photo-files.ts): which files are photos, where a photo's picture is kept, the
 // words for heading and tilt, the camera's aim from the orientation sensors, counts and groups for the Map and the panel.
 // Run: npm run test:photos
-import { pictureNote, pictureKey, staleCached, standingTarget, MAX_CLIP_BYTES, MAX_PHOTO_BYTES, cameraAim, clipLength, clipProblem, clipTranscriptSlot, facingLine, isClip, sizeText, facingShort, groupPhotos, isFreshShot, isPhotoPath, photoBy, photoCounts, photoDate, photoExt, photoFileName, photoMeta, photoProblem, sha256Hex, shortPhotoPath } from '../src/lib/photo-files.ts';
+import { pictureNote, pictureKey, staleCached, standingTarget, MAX_CLIP_BYTES, MAX_PHOTO_BYTES, cameraAim, clipLength, clipProblem, clipTranscriptSlot, facingLine, isClip, isStill, isClipInfo, stationChoices, sizeText, facingShort, groupPhotos, isFreshShot, isPhotoPath, photoBy, photoCounts, photoDate, photoExt, photoFileName, photoMeta, photoProblem, sha256Hex, shortPhotoPath } from '../src/lib/photo-files.ts';
 import { remember, rememberedFor } from '../src/lib/photo-credit.ts';
 
 let bad = 0;
@@ -37,6 +37,7 @@ ok(photoMeta(P, 'en-US') === 'facing 216° · tilt +5° · Dec 13', `the meta li
 ok(photoMeta({ ...P, taken_at: '' }, 'en-US') === 'facing 216° · tilt +5°', 'an unknown date is left out');
 ok(photoBy(P) === '' && photoBy({ by_name: 'Ana Ruiz' }) === 'by Ana Ruiz', 'the photo-by slot names who took it, or nothing');
 ok(photoMeta({ ...P, by_name: 'Ana Ruiz' }, 'en-US').endsWith(' · by Ana Ruiz'), 'the meta line ends with who took it');
+ok(photoMeta({ ...P, shown_tilt: 9 }, 'en-US') === 'facing 216° · tilt +9° · Dec 13', 'the meta line shows the corrected tilt (spec 2026-12-14-media-registry)');
 
 const kept = new Map<string, string>();
 const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
@@ -185,6 +186,18 @@ import { recentClips } from '../src/lib/photo-files.ts';
   r = recentClips(r, 'd');
   ok(JSON.stringify(r) === '["a","c","d"]', 'at most three are kept; the oldest goes');
   ok(recentClips(r, 'd') === r, 'the newest shown again: unchanged (no needless update)');
+}
+
+{
+  const still = { seconds: null, path: 'images/a.jpg' };
+  const clip = { seconds: 12.5, path: 'images/b.mov' };
+  const odd = { seconds: 3, path: 'images/c.jpg' }; // a length on a picture file: not a clip
+  ok(isStill(still) && !isClipInfo(still), 'a still is a still');
+  ok(isClipInfo(clip) && !isStill(clip), 'a clip is a clip');
+  ok(isStill(odd) && !isClipInfo(odd), 'a length on a picture is a still');
+  ok(JSON.stringify(stationChoices('A4', { forward: 'A5', rear: 'A3' })) === JSON.stringify(['A4', 'A5', 'A3']), 'choices: standing, then neighbours');
+  ok(JSON.stringify(stationChoices('A4', { forward: 'A4', rear: '' })) === JSON.stringify(['A4']), 'choices: no repeats, no blanks');
+  ok(JSON.stringify(stationChoices('', { forward: '', rear: '' })) === '[]', 'choices: nothing stood at');
 }
 
 if (bad) process.exit(1);

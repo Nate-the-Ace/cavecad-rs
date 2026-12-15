@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone screen menu</title>
+<style>
+  /* The app's dark tokens and phone spacing (apps/web/src/app.css, phone.css), read from the dev build 2026-12-14. */
+  :root {
+    --bg: #151f28; --panel: #1b2733; --panel-2: #213040; --line: #374d62; --text: #ecf5fe; --muted: #a9b8c6;
+    --accent: #188cff; --accent-bg: #2e455c; --field: #121a21; --warn: #f0b24a; --ok: #2fb36d; --dim: #788ca1;
+    --p-gap: 4px; --p-pad: 6px; --p-hit: 44px; --p-radius: 8px; --p-font: 14px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e151c; color: var(--text); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .page { max-width: 1240px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .lede { color: var(--muted); margin: 0 0 8px; max-width: 820px; }
+  .decided { margin: 0 0 22px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); max-width: 820px; font-size: 13px; }
+  .decided ul { margin: 4px 0 0; padding-left: 18px; }
+  .decided li { margin: 2px 0; }
+  h2 { font-size: 17px; margin: 32px 0 4px; }
+  .why { color: var(--muted); margin: 0 0 12px; max-width: 820px; }
+  .row { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; gap: 6px; }
+  .cap { font-size: 13px; font-weight: 600; }
+  .note { font-size: 12px; color: var(--muted); max-width: 375px; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  /* a whole phone, 375 x 812 pt, portrait only */
+  .phone { width: 375px; height: 812px; max-width: calc(100vw - 32px); background: var(--bg); border: 1px solid var(--line); border-radius: 22px; overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .phone.mini { height: 330px; }
+
+  /* the one top bar: the menu button, the cave name (opens Caves), you */
+  .top { flex: none; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 6px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .mbtn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px 0 11px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; white-space: nowrap; }
+  .mbtn .t { overflow: hidden; text-overflow: ellipsis; }
+  .mbtn .sep { opacity: 0.7; font-weight: 400; }
+  .link { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; opacity: 0.6; flex: none; }
+  .link.on { background: var(--ok); border-color: var(--ok); opacity: 1; }
+  .cave { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; height: 44px; padding: 0 4px; border: 0; background: none; color: var(--muted); font-weight: 500; }
+  .cave span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .unsaved { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
+  .me { flex: none; width: 30px; height: 30px; border-radius: 50%; background: #7d8a3a; display: grid; place-items: center; font-size: 12px; font-weight: 600; }
+
+  /* a screen's body, sketched */
+  .body { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+  .bar2 { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  .sq { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); display: grid; place-items: center; flex: none; padding: 0; }
+  .sq.bare { border: 0; background: none; }
+  .grow { flex: 1; min-width: 0; }
+  .sel { flex: 1; min-width: 0; height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--field); display: flex; align-items: center; justify-content: space-between; }
+  .sel span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pill2 { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--muted); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+  .go { height: 40px; padding: 0 14px; border: 0; border-radius: var(--p-radius); background: var(--accent); color: #fff; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+  .ghost { padding: 8px 6px; display: flex; flex-direction: column; gap: 6px; }
+  .ghost i { display: block; height: 40px; border-radius: var(--p-radius); background: var(--panel-2); opacity: 0.45; }
+  .ghost i.big { height: 520px; }
+  .ghost i.s { height: 22px; width: 60%; }
+  .say { padding: 10px; color: var(--muted); font-size: 13px; }
+
+  /* the menu: drops from the button, under the top bar, over the screen */
+  .veil { position: absolute; inset: 46px 0 0 0; background: rgb(0 0 0 / 0.45); display: none; z-index: 4; }
+  .sheet { position: absolute; left: 0; right: 0; top: 46px; z-index: 5; max-height: calc(100% - 46px - 40px); display: none; flex-direction: column; background: var(--panel); border-bottom: 1px solid var(--line); border-radius: 0 0 16px 16px; box-shadow: 0 12px 30px rgb(0 0 0 / 0.45); }
+  .phone.open .veil { display: block; }
+  .phone.open .sheet { display: flex; animation: drop 0.16s ease-out; }
+  @keyframes drop { from { transform: translateY(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .phone.open .mbtn svg:last-child { transform: rotate(180deg); }
+  .grab { width: 38px; height: 5px; border-radius: 3px; background: var(--line); margin: 2px auto 7px; flex: none; order: 2; }
+  .list { overflow-y: auto; padding: 6px 6px 4px; }
+  .list button { width: 100%; height: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: none; display: flex; align-items: center; gap: 10px; text-align: left; }
+  .list button:hover { background: var(--panel-2); }
+  .list button.cur { background: var(--accent-bg); }
+  .list button.sub { padding-left: 30px; height: 42px; }
+  .list .x { margin-left: auto; color: var(--muted); font-size: 12px; display: inline-flex; align-items: center; gap: 5px; }
+  .list .ck { color: var(--accent); margin-left: 6px; }
+  .list button.locked { opacity: 0.4; }
+  .list h5 { margin: 8px 10px 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 500; }
+  .list hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+
+  /* Settings variant A: the section dropdown inside Settings */
+  .secbtn { flex: 1; height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
+  .seclist { display: none; position: absolute; z-index: 3; left: 6px; right: 6px; top: 50px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 28px rgb(0 0 0 / 0.45); }
+  .seclist.open { display: block; }
+  .seclist button { width: 100%; height: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: none; display: flex; align-items: center; text-align: left; }
+  .seclist button.cur { background: var(--accent-bg); }
+
+  .qs { margin-top: 40px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); max-width: 860px; }
+  .qs h2 { margin-top: 0; }
+  .qs ol { margin: 8px 0 0; padding-left: 20px; }
+  .qs li { margin: 8px 0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="book" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+  <symbol id="table" viewBox="0 0 24 24"><path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18"/></symbol>
+  <symbol id="images" viewBox="0 0 24 24"><path d="M18 22H4a2 2 0 0 1-2-2V6"/><path d="m22 13-1.296-1.296a2.41 2.41 0 0 0-3.408 0L11 18"/><circle cx="12" cy="8" r="2"/><rect width="16" height="16" x="6" y="2" rx="2"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="cam" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+  <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+  <symbol id="redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M22 12h-4M6 12H2M12 6V2M12 22v-4"/></symbol>
+  <symbol id="map" viewBox="0 0 24 24"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15M9 3.236v15"/></symbol>
+  <symbol id="chart" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></symbol>
+  <symbol id="square" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 12h18"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13"/></symbol>
+  <symbol id="bt" viewBox="0 0 24 24"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></symbol>
+</svg>
+
+<!-- the sheet's rows, written once; each phone copies them in (script below) -->
+<template id="rows-a">
+  <button data-to="Caves" data-icon="folder"><svg class="i"><use href="#folder"/></svg>Caves<span class="x">Pitfall Cave<span class="unsaved"></span></span></button>
+  <button data-to="Survey" data-icon="target"><svg class="i"><use href="#target"/></svg>Survey<span class="x">no instrument <span class="link"></span></span></button>
+  <h5>Sketch</h5>
+  <button class="sub" data-to="Sketch › Map" data-icon="map"><svg class="i"><use href="#map"/></svg>Map</button>
+  <button class="sub" data-to="Sketch › Profile" data-icon="chart"><svg class="i"><use href="#chart"/></svg>Profile</button>
+  <button class="sub" data-to="Sketch › Section" data-icon="square"><svg class="i"><use href="#square"/></svg>Section<span class="x">A7</span></button>
+  <h5>Notebook</h5>
+  <button class="sub" data-to="Notebook › Shots" data-icon="list"><svg class="i"><use href="#list"/></svg>Shots<span class="x">14</span></button>
+  <button class="sub" data-to="Notebook › Stations" data-icon="table"><svg class="i"><use href="#table"/></svg>Stations<span class="x">71</span></button>
+  <button class="sub" data-to="Notebook › Photos" data-icon="images"><svg class="i"><use href="#images"/></svg>Photos<span class="x">12</span></button>
+  <button class="sub" data-to="Notebook › Notes" data-icon="mic"><svg class="i"><use href="#mic"/></svg>Notes<span class="x">3</span></button>
+  <button class="sub" data-to="Notebook › Cavers" data-icon="users"><svg class="i"><use href="#users"/></svg>Cavers<span class="x">5</span></button>
+</template>
+<template id="settings-one">
+  <hr><button data-to="Settings" data-icon="gear"><svg class="i"><use href="#gear"/></svg>Settings</button>
+</template>
+<template id="settings-all">
+  <h5>Settings</h5>
+  <button class="sub" data-to="Settings › Connection" data-icon="gear"><svg class="i"><use href="#gear"/></svg>Connection</button>
+  <button class="sub" data-to="Settings › Survey" data-icon="gear"><svg class="i"><use href="#gear"/></svg>Survey</button>
+  <button class="sub" data-to="Settings › Notebook" data-icon="gear"><svg class="i"><use href="#gear"/></svg>Notebook</button>
+  <button class="sub" data-to="Settings › Sketch" data-icon="gear"><svg class="i"><use href="#gear"/></svg>Sketch</button>
+  <button class="sub" data-to="Settings › Cave" data-icon="gear"><svg class="i"><use href="#gear"/></svg>Cave</button>
+  <button class="sub" data-to="Settings › Display" data-icon="gear"><svg class="i"><use href="#gear"/></svg>Display</button>
+  <button class="sub" data-to="Settings › About" data-icon="gear"><svg class="i"><use href="#gear"/></svg>About</button>
+</template>
+
+<div class="page">
+  <h1>Phone: one menu for screens and views</h1>
+  <p class="lede">Option 5 from <a href="phone-tab-dropdowns-mockup.html" style="color:var(--accent)">the dropdowns page</a>,
+  with your answers folded in. Tap the blue button on any phone to open the menu; pick a row to go there.</p>
+  <div class="decided"><b>Decided (2026-12-14)</b>
+    <ul>
+      <li>Top bar: the menu button, then the cave name with its unsaved dot (tap it for Caves), then you.</li>
+      <li>The button reads <i>screen › view</i> with the view's icon, and carries the instrument link dot on every screen. The Survey screen keeps its own link pill too.</li>
+      <li>The menu drops down from the button, full width, over the screen (a tap outside closes it). The phone app is portrait only.</li>
+      <li>Rows show: the cave name on Caves, the instrument on Survey, the station on Section, counts on the Notebook views.</li>
+      <li>The shot list is renamed <b>Shots</b>. No one-tap back chip, no swipe on the button.</li>
+      <li>Settings: every section is its own row in the menu (B); the Settings screen has no section switch of its own.</li>
+      <li>The button always shows its whole text; the cave name beside it is what shortens.</li>
+      <li>Phone only: the iPad and desktop are unchanged. The Sketch and Notebook screens lose their own view switches.</li>
+    </ul>
+  </div>
+
+  <h2>Each screen, menu closed</h2>
+  <p class="why">The row of five pills becomes one button. Each screen's own view switch (Map | Profile | Section, the five
+  Notebook icons) is gone, so its tools move up into the room.</p>
+  <div class="row">
+    <div class="col">
+      <div class="cap">Survey (instrument connected)</div>
+      <div class="phone mini" data-rows="all">
+        <div class="top"><button class="mbtn"><svg class="i"><use href="#target"/></svg><span class="t">Survey</span><span class="link on"></span><svg class="i"><use href="#chev"/></svg></button><button class="cave"><span>Pitfall Cave</span><span class="unsaved"></span></button><span class="me">L</span></div>
+        <div class="body">
+          <div class="bar2"><button class="sq bare"><svg class="i"><use href="#undo"/></svg></button><button class="sq bare"><svg class="i"><use href="#redo"/></svg></button><button class="pill2"><span class="link on" style="color:var(--ok)"></span>DistoX2 · 1. ENTRANCE SERIES</button><span class="grow"></span><button class="go"><svg class="i"><use href="#bt"/></svg>Disconnect</button></div>
+          <div class="ghost"><i></i><i></i><i></i><i class="s"></i></div>
+        </div>
+        <div class="veil"></div><div class="sheet"><div class="grab"></div><div class="list"></div></div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="cap">Sketch › Profile</div>
+      <div class="phone mini" data-rows="all">
+        <div class="top"><button class="mbtn"><svg class="i"><use href="#chart"/></svg><span class="t">Sketch <span class="sep">›</span> Profile</span><span class="link"></span><svg class="i"><use href="#chev"/></svg></button><button class="cave"><span>Pitfall Cave</span><span class="unsaved"></span></button><span class="me">L</span></div>
+        <div class="body">
+          <div class="bar2"><button class="sq"><svg class="i"><use href="#cam"/></svg></button><button class="sq"><svg class="i"><use href="#mic"/></svg></button><span class="grow"></span><button class="sq bare"><svg class="i"><use href="#undo"/></svg></button><button class="sq bare"><svg class="i"><use href="#redo"/></svg></button></div>
+          <div class="ghost"><i style="height:220px"></i></div>
+        </div>
+        <div class="veil"></div><div class="sheet"><div class="grab"></div><div class="list"></div></div>
+      </div>
+      <div class="note">Today Map | Profile | Section sits on this row; now the tools have it to themselves.</div>
+    </div>
+    <div class="col">
+      <div class="cap">Notebook › Shots</div>
+      <div class="phone mini" data-rows="all">
+        <div class="top"><button class="mbtn"><svg class="i"><use href="#list"/></svg><span class="t">Notebook <span class="sep">›</span> Shots</span><span class="link"></span><svg class="i"><use href="#chev"/></svg></button><button class="cave"><span>Pitfall Cave</span><span class="unsaved"></span></button><span class="me">L</span></div>
+        <div class="body">
+          <div class="bar2"><button class="sq bare"><svg class="i"><use href="#undo"/></svg></button><button class="sq bare"><svg class="i"><use href="#redo"/></svg></button><div class="sel"><span>1. ENTRANCE SERIES</span><svg class="i"><use href="#chev"/></svg></div><button class="sq"><svg class="i"><use href="#plus"/></svg></button><button class="sq" style="width:auto;padding:0 10px">More</button></div>
+          <div style="padding:0 8px 4px;font-size:13px;color:var(--muted)"><b style="color:var(--text)">424 ft</b> · 14 shots · 0 splays<span style="color:var(--warn)"> · 2 to check</span></div>
+          <div class="ghost"><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="veil"></div><div class="sheet"><div class="grab"></div><div class="list"></div></div>
+      </div>
+      <div class="note">With the five view icons gone, the Notebook header is one row: undo, the trip, New trip and More.</div>
+    </div>
+  </div>
+
+  <h2>Settings</h2>
+  <p class="why">Every section is a row; the button names the section.</p>
+  <div class="row">
+    <div class="col">
+      <div class="cap">Settings › Connection</div>
+      <div class="phone" data-rows="all">
+        <div class="top"><button class="mbtn"><svg class="i"><use href="#gear"/></svg><span class="t">Settings <span class="sep">›</span> Connection</span><span class="link"></span><svg class="i"><use href="#chev"/></svg></button><button class="cave"><span>Pitfall Cave</span><span class="unsaved"></span></button><span class="me">L</span></div>
+        <div class="body">
+          <div class="ghost"><i></i><i></i><i class="s"></i><i></i><i></i></div>
+        </div>
+        <div class="veil"></div><div class="sheet"><div class="grab"></div><div class="list"></div></div>
+      </div>
+      <div class="note">Any section is two taps, the same as every other place. The menu is 19 rows and scrolls on a 375 x 812
+      phone.</div>
+    </div>
+  </div>
+
+  <div class="qs">
+    <h2>Open questions</h2>
+    <p style="margin:6px 0 0;color:var(--muted)">None: all answered 2026-12-14.</p>
+  </div>
+</div>
+
+<script>
+  // fill every phone's sheet, mark where it is, and wire the menu
+  document.querySelectorAll('.phone').forEach((ph) => {
+    const list = ph.querySelector('.list');
+    list.append(document.getElementById('rows-a').content.cloneNode(true));
+    list.append(document.getElementById(ph.dataset.rows === 'all' ? 'settings-all' : 'settings-one').content.cloneNode(true));
+    const here = ph.querySelector('.mbtn .t').textContent.replace(/\s+/g, ' ').trim();
+    mark(ph, here);
+    ph.querySelector('.mbtn').addEventListener('click', () => ph.classList.toggle('open'));
+    ph.querySelector('.veil').addEventListener('click', () => ph.classList.remove('open'));
+    ph.querySelector('.cave').addEventListener('click', () => go(ph, list.querySelector('[data-to="Caves"]')));
+    list.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) go(ph, b); });
+    const sec = ph.querySelector('[data-sec]');
+    if (sec) {
+      const sl = ph.querySelector('.seclist');
+      sec.addEventListener('click', () => sl.classList.toggle('open'));
+      sl.addEventListener('click', (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        sl.querySelectorAll('button').forEach((x) => x.classList.toggle('cur', x === b));
+        sec.firstChild.textContent = b.textContent; sl.classList.remove('open');
+      });
+    }
+  });
+  function mark(ph, to) {
+    ph.querySelectorAll('.list button').forEach((b) => {
+      b.querySelector('.ck')?.remove();
+      const on = b.dataset.to === to;
+      b.classList.toggle('cur', on);
+      if (on) b.insertAdjacentHTML('beforeend', '<svg class="i ck"><use href="#check"/></svg>');
+    });
+  }
+  function go(ph, b) {
+    const to = b.dataset.to;
+    const [scr, view] = to.split(' › ');
+    ph.querySelector('.mbtn .t').innerHTML = view ? `${scr} <span class="sep">›</span> ${view}` : scr;
+    ph.querySelector('.mbtn svg use').setAttribute('href', '#' + b.dataset.icon);
+    mark(ph, to);
+    ph.classList.remove('open');
+  }
+</script>
+</body>
+</html>

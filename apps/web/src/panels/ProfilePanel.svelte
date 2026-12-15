@@ -24,7 +24,7 @@
   import { guideSets } from '../lib/clip-walls.svelte';
   import { drawGuides, guideThings } from '../lib/clip-walls';
   import { cloudOpacity, profileDots } from '../lib/depth-view';
-  import { cave, changed, filter, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, setShowSections, haloFade, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
+  import { cave, changed, filter, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, setShowSections, haloFade, haloOn, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
   import { defaultBandOffset, drawHandles, drawStrokes, glyphCurves, hits, leaderEnd, ornamentFor } from '../lib/section-glyph';
   import { LineEditor, endpointNear, endsOnItsStart, joinFit } from '../lib/line-editor';
 import { PaneSnap } from '../lib/snap-pane';
@@ -204,7 +204,7 @@ import { planFrame } from '../lib/snap-types';
     void option('showScansProfile', true);
     void option('sketchGrid', '2');
     void option('gridOpacity', GRID_OPACITY_DEFAULT);
-    void option('halo', true);
+    void haloOn();
     void option('handInk', false); // Ink style redraws every line
     void haloReach();
     void haloFade();
@@ -243,8 +243,7 @@ import { planFrame } from '../lib/snap-types';
 
   // A style being dragged in the ribbon shows at once (a redraw only: nothing is read again).
   $effect(() => {
-    void liveStyle.style;
-    void liveStyle.id;
+    void liveStyle.v;
     void drawing.scale; // a new drawing scale sizes dashes and fills again
     schedule();
   });
@@ -343,7 +342,7 @@ import { planFrame } from '../lib/snap-types';
     }
 
     // the rock halo: a soft glow from the passage walls out into the rock, with rock marks fading with it
-    if (option('halo', true)) {
+    if (haloOn()) {
       const lines: HaloLine[] = [...band.ceiling, ...band.floor].map((l) => ({ pts: l.map((p) => toScreen(p[0], p[1])) }));
       // walls drawn in this view count too, as you sketch them
       for (const k of editor.display()) {

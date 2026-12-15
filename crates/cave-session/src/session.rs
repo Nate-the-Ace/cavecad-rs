@@ -235,6 +235,9 @@ fn describe(e: EditError) -> String {
             s
         }
         EditError::NameTaken => "Another station already has that name.".into(),
+        EditError::StartWallsTaken(trip) => {
+            format!("{trip} already has walls for its start station.")
+        }
     }
 }
 

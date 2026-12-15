@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ChevronLeft, ChevronRight, Plus } from '@lucide/svelte';
   import { numpad } from '../../lib/numpad';
   // Edits one linetype: the lines, spaces, dots and motifs that repeat along a line. One repeat is shown as a strip of blocks
   // to click (and to drag longer or shorter); the part picked is set in the box under it; the preview shows the result on a
@@ -211,10 +212,10 @@
   {#if readonly}
     <div class="builtin">
       {#if fromLibrary}
-        <span><b>{def.name}</b> is in your library. Put it in this cave to use it or change it.</span>
+        <span><b>{def.name}</b> · in your library</span>
         <button class="primary" onclick={onduplicate}>Use in this cave</button>
       {:else}
-        <span><b>{def.name}</b> comes with CaveCAD and can’t be changed. Make your own copy to change it.</span>
+        <span><b>{def.name}</b> · comes with CaveCAD</span>
         <button class="primary" onclick={onduplicate}>Make my own copy</button>
       {/if}
     </div>
@@ -245,7 +246,7 @@
         <button role="tab" aria-selected={row === i + 1} class:on={row === i + 1} onclick={() => pickRow(i + 1)} title="A row running beside the line">Row {i + 2} <small>{offsetText(r.offset_mm)}</small></button>
       {/each}
       {#if !readonly && (work.rows?.length ?? 0) < MAX_ROWS}
-        <button class="addrow" onclick={addRow} title="Add another row of parts running beside the line (a double line, ticks beside a wall, a dashed line inside a solid one)">+ Row beside</button>
+        <button class="addrow" onclick={addRow} title="Add another row of parts running beside the line (a double line, ticks beside a wall, a dashed line inside a solid one)"><Plus size={13} /> Row beside</button>
       {/if}
     </div>
     {#if row > 0 && work.rows?.[row - 1]}
@@ -253,16 +254,13 @@
         <input type="range" min="-10" max="10" step="0.1" bind:value={work.rows[row - 1].offset_mm} disabled={readonly} />
         <input type="number" step="0.1" use:numpad={{ signed: true }} bind:value={work.rows[row - 1].offset_mm} disabled={readonly} /> mm
       </label>
-      <div class="row small">
-        <span class="muted">More than 0 is to the left of the way the line was drawn, less than 0 to the right.</span>
-        {#if !readonly}<button class="danger small-btn" onclick={removeRow}>Remove this row</button>{/if}
-      </div>
+      {#if !readonly}<div class="row small"><button class="danger small-btn" onclick={removeRow}>Remove this row</button></div>{/if}
     {/if}
     <div class="row small">
       <b>One repeat{(work.rows?.length ?? 0) ? ` of row ${row + 1}` : ''}</b>
-      <span class="muted">{repeatMm.toFixed(1)} mm on paper, then it starts again{readonly ? '' : '. Click a part to change it; drag its right edge to make a line or space longer.'}</span>
+      <span class="muted">{repeatMm.toFixed(1)} mm on paper</span>
     </div>
-    <div class="strip" role="listbox" aria-label="Parts of one repeat" tabindex="-1">
+    <div class="strip" role="listbox" aria-label="Parts of one repeat" tabindex="-1" title={readonly ? undefined : 'Click a part to change it; drag its right edge to make a line or space longer'}>
       {#each parts as el, i}
         <div
           class="block {el.t}"
@@ -285,16 +283,15 @@
           {/if}
         </div>
       {/each}
-      {#if !parts.length}<span class="muted">No parts yet: add one below.</span>{/if}
+      {#if !parts.length}<span class="muted">No parts</span>{/if}
     </div>
     {#if !readonly}
       <div class="row add">
-        <span class="muted">Add after the picked part:</span>
-        <button onclick={() => add('dash')} title={KIND_HELP.dash}>+ Line</button>
-        <button onclick={() => add('gap')} title={KIND_HELP.gap}>+ Space</button>
-        <button onclick={() => add('dot')} title={KIND_HELP.dot}>+ Dot</button>
-        <button onclick={() => add('motif')} disabled={!motifNames.length} title={KIND_HELP.motif}>+ Motif</button>
-        <button onclick={() => add('text')} title={KIND_HELP.text}>+ Text</button>
+        <button onclick={() => add('dash')} title={KIND_HELP.dash}><Plus size={13} /> Line</button>
+        <button onclick={() => add('gap')} title={KIND_HELP.gap}><Plus size={13} /> Space</button>
+        <button onclick={() => add('dot')} title={KIND_HELP.dot}><Plus size={13} /> Dot</button>
+        <button onclick={() => add('motif')} disabled={!motifNames.length} title={KIND_HELP.motif}><Plus size={13} /> Motif</button>
+        <button onclick={() => add('text')} title={KIND_HELP.text}><Plus size={13} /> Text</button>
       </div>
     {/if}
   </div>
@@ -303,18 +300,17 @@
     <div class="partbox">
       <div class="row">
         <b>Part {sel + 1} of {parts.length}:</b>
-        <select value={part.t} onchange={(e) => setKind(e.currentTarget.value as Element['t'])} disabled={readonly} aria-label="Kind of part">
+        <select value={part.t} onchange={(e) => setKind(e.currentTarget.value as Element['t'])} disabled={readonly} aria-label="Kind of part" title={KIND_HELP[part.t]}>
           {#each Object.entries(KIND) as [k, label]}<option value={k}>{label}</option>{/each}
         </select>
         {#if !readonly}
           <span class="btns">
-            <button onclick={() => move(-1)} disabled={sel === 0} title="Move this part earlier in the repeat (←)">◀ Earlier</button>
-            <button onclick={() => move(1)} disabled={sel >= parts.length - 1} title="Move this part later in the repeat (→)">Later ▶</button>
+            <button onclick={() => move(-1)} disabled={sel === 0} title="Move this part earlier in the repeat (←)"><ChevronLeft size={13} /> Earlier</button>
+            <button onclick={() => move(1)} disabled={sel >= parts.length - 1} title="Move this part later in the repeat (→)">Later <ChevronRight size={13} /></button>
             <button onclick={removePart} title="Take this part out (Delete)">Remove</button>
           </span>
         {/if}
       </div>
-      <p class="muted">{KIND_HELP[part.t]}</p>
       {#if part.t === 'dash' || part.t === 'gap'}
         <label class="field">Length on paper
           <input type="range" min="0.1" max="20" step="0.1" bind:value={part.mm} disabled={readonly} />
@@ -383,7 +379,6 @@
         <button onclick={useOnSelected} disabled={!chosen.length} title={chosen.length ? 'Give the lines selected on the map this linetype' : 'Select lines on the map first'}>
           Use on {chosen.length ? `${chosen.length} selected line${chosen.length === 1 ? '' : 's'}` : 'selected lines'}
         </button>
-        {#if !chosen.length}<span class="muted">Select lines on the map first.</span>{/if}
       </div>
     {/if}
     {#if note}<p class="note">{note}</p>{/if}
@@ -424,7 +419,6 @@
   .grip { position: absolute; right: -4px; top: 4px; bottom: 4px; width: 8px; cursor: ew-resize; border-radius: 3px; background: var(--accent); opacity: 0; }
   .block:hover .grip, .block.sel .grip { opacity: 0.85; }
   .add button { font-size: 12px; }
-  .partbox p { margin: 0; }
   .field { display: grid; grid-template-columns: 110px 1fr 64px auto; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
   .field select { grid-column: 2 / 4; }
   input[type='number'] { width: 64px; }

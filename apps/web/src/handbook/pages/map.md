@@ -49,11 +49,21 @@ Click **Snap** (or press F3) to snap your drawing to the ends, middles and cross
 
 A line you finish back where you started closes into a loop by itself, with or without Snap. You don't need **Close curve** for that.
 
+### Change a picked shot or drawing
+
+1. Click a leg or a splay. In its tab, **Trip** moves it to another trip: its length and direction stay, so the cave does not move.
+2. Tick **Left out of length** to keep it out of the cave's length, or **No bearing recorded** for a pitch measured without a compass. Turning that on is refused for a sloping shot that has no bearing at all, since the map would have to guess one.
+3. **Class** is the mark the instrument gave a shot (Feature, Ridge, Generic, Backsight); for a splay it decides which splay layer draws it. **Info** shows whether it is a leg or a splay, the declination its bearing used, and which sweep a splay belongs to.
+4. Click a symbol and choose another in **Symbol**: it keeps its place, size, turn and label.
+5. Click a line or an area and press **Straight** or **Curved** under **All stretches** to make every stretch straight or curved at once. A line with some of each reads VARIOUS.
+6. Pick drawings and shots together to give them all one **Trip**.
+7. A Map line that starts where two passages overlap shows **Other level** in **Actions**: press it to move the line to the other passage, and again to move it back.
+
 ## What can go wrong
 
 | Message or symptom | What it means | Do this |
 | --- | --- | --- |
-| "Snap to the Top view to draw on the map" | You chose a drawing tool, but the view is turned | Click the TOP face of the cube, then draw |
+| A "Top view to draw" button | You chose a drawing tool, but the view is turned | Click the button (or the TOP face of the cube), then draw |
 | "A fill needs a loop: draw all the way around the area." | A filled area was drawn without closing it | Draw all the way round and finish where you started |
 | "N hidden drawing" button in the toolbar | Some drawings hang on shots that were deleted | Put the shot back, or click the button to delete them |
 | A line jumps from one passage to another on a different level | It hangs on stations of both levels | Select it and press **Station swap** in the line tab: it goes back to the level it starts on |

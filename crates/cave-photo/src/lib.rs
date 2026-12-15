@@ -19,6 +19,13 @@ use serde::Serialize;
 use std::collections::HashMap;
 
 pub mod place;
+pub mod settings;
+
+pub use settings::{
+    MIN_SPAN, heading_of, is_time, poster_of, set_heading_given, set_heading_turn, set_mute,
+    set_poster, set_taken_at, set_tilt_given, set_tilt_turn, set_trim, set_trip, span_of, tilt_of,
+    turn_heading, turn_tilt, wrap_turn,
+};
 
 /// The package folder photos are kept in (`cave-folder`'s `IMAGES`).
 pub const FOLDER: &str = "images";
@@ -69,6 +76,20 @@ pub enum PhotoError {
     NotAMeasure,
     /// A measurement outside its clip's time, or with a pick that is not a number.
     BadMeasure,
+    /// A correction of a heading or tilt the photo has no reading of (that would invent one).
+    NoReading,
+    /// A heading or tilt typed as given for a photo that has a reading (it takes a correction instead).
+    HasReading,
+    /// A time that is not ISO 8601 as the app writes it.
+    BadTime,
+    /// A trim span shorter than [`MIN_SPAN`].
+    BadTrim,
+    /// A trim whose In is after its Out.
+    TrimOrder,
+    /// A measurement at a time outside the clip's trim span.
+    OutsideSpan,
+    /// A turn that is not a number.
+    BadAngle,
 }
 
 impl std::fmt::Display for PhotoError {
@@ -90,6 +111,13 @@ impl std::fmt::Display for PhotoError {
             PhotoError::NotAClip => "only a clip takes measurements",
             PhotoError::NotAMeasure => "no such measurement",
             PhotoError::BadMeasure => "that measurement is outside the clip",
+            PhotoError::NoReading => "it has no reading to correct: press Type one… first",
+            PhotoError::HasReading => "it has a reading: a typed value corrects it",
+            PhotoError::BadTime => "not a date and time",
+            PhotoError::BadTrim => "the trimmed clip must last at least a tenth of a second",
+            PhotoError::TrimOrder => "the trim's In is after its Out",
+            PhotoError::OutsideSpan => "that time is outside the clip's trimmed part",
+            PhotoError::BadAngle => "not a number of degrees",
         })
     }
 }
@@ -227,6 +255,21 @@ pub fn retake(doc: &Document, photo: Id, p: &NewPhoto) -> Result<Vec<Action>, Ph
         set(photo, Field::PhotoTakenAt, Value::Text(taken)),
         set(photo, Field::PhotoSeconds, Value::Number(p.seconds)),
     ]);
+    // the trim, poster and corrections were for the old picture's time and readings (mute, a preference, stays)
+    let e = photo_entity(doc, photo)?;
+    for f in [
+        Field::PhotoTrimIn,
+        Field::PhotoTrimOut,
+        Field::PhotoPoster,
+        Field::PhotoHeadingTurn,
+        Field::PhotoTiltTurn,
+        Field::PhotoHeadingGiven,
+        Field::PhotoTiltGiven,
+    ] {
+        if e.number(f).is_some() {
+            out.push(set(photo, f, Value::Number(None)));
+        }
+    }
     Ok(out)
 }
 
@@ -350,6 +393,17 @@ pub struct MeasureInfo {
     pub b: Option<[f64; 2]>,
     /// The person's words for it.
     pub label: String,
+    /// Its time is inside the clip's trim span ([`span_of`]). One saved before a trim, or on another device while this
+    /// one trimmed, can fall outside: it is kept (widening the span brings it back) but not shown on the clip.
+    pub in_span: bool,
+}
+
+/// How far a measurement's time may sit past an end of the trim span, seconds: a frame's time against a rounded end.
+const SPAN_SLACK: f64 = 0.01;
+
+/// True when `at` seconds is inside `span` (with [`SPAN_SLACK`]).
+fn in_span(span: Option<[f64; 2]>, at: f64) -> bool {
+    span.is_none_or(|[a, b]| at >= a - SPAN_SLACK && at <= b + SPAN_SLACK)
 }
 
 fn measure_entity(doc: &Document, m: Id) -> Result<&Entity, PhotoError> {
@@ -359,7 +413,8 @@ fn measure_entity(doc: &Document, m: Id) -> Result<&Entity, PhotoError> {
 }
 
 /// The actions that save a measurement `id` on the clip `photo`: the time and the one or two picks (clip pixels),
-/// with the person's words for it. The distance is derived from the depth file, never stored.
+/// with the person's words for it. The distance is derived from the depth file, never stored. A time outside the
+/// clip's trim span is refused ([`PhotoError::OutsideSpan`]): measuring uses the span.
 pub fn add_measure(
     doc: &Document,
     id: Id,
@@ -381,6 +436,9 @@ pub fn add_measure(
         || b.as_ref().is_some_and(|p| !finite(p))
     {
         return Err(PhotoError::BadMeasure);
+    }
+    if !in_span(span_of(clip), at) {
+        return Err(PhotoError::OutsideSpan);
     }
     Ok(vec![
         Action::Create {
@@ -421,9 +479,10 @@ pub fn remove_measures(doc: &Document, ids: &[Id]) -> Result<Vec<Action>, PhotoE
 
 /// A clip's saved measurements, by time (none when the clip itself is gone).
 pub fn measures_of(doc: &Document, photo: Id) -> Vec<MeasureInfo> {
-    if photo_entity(doc, photo).is_err() {
+    let Ok(clip) = photo_entity(doc, photo) else {
         return Vec::new();
-    }
+    };
+    let span = span_of(clip);
     let xy = |p: Option<cave_geom::Point>| p.map(|p| [p.x, p.y]);
     let mut v: Vec<MeasureInfo> = doc
         .ids_of(Kind::ClipMeasure)
@@ -433,6 +492,7 @@ pub fn measures_of(doc: &Document, photo: Id) -> Vec<MeasureInfo> {
             (e.reference(Field::MeasurePhoto) == Some(photo)).then(|| MeasureInfo {
                 id: m.to_string(),
                 photo: photo.to_string(),
+                in_span: in_span(span, e.number(Field::MeasureAt).unwrap_or(0.0)),
                 at: e.number(Field::MeasureAt).unwrap_or(0.0),
                 a: xy(e.point(Field::MeasureA)).unwrap_or([0.0, 0.0]),
                 b: xy(e.point(Field::MeasureB)),
@@ -617,6 +677,28 @@ pub struct PhotoInfo {
     pub sha: String,
     /// Its size in bytes when it was added.
     pub size: u64,
+    /// A person's correction of the measured heading, degrees (0: none).
+    pub heading_turn: f64,
+    /// The heading a person typed for a photo with no reading, degrees magnetic, or `None`.
+    pub heading_given: Option<f64>,
+    /// A person's correction of the measured tilt, degrees (0: none).
+    pub tilt_turn: f64,
+    /// The tilt a person typed for a photo with no reading, or `None`.
+    pub tilt_given: Option<f64>,
+    /// The tilt shown: the reading with its correction, or the one typed ([`tilt_of`]).
+    pub shown_tilt: Option<f64>,
+    /// A clip's trim start as set, seconds (`None`: its start).
+    pub trim_in: Option<f64>,
+    /// A clip's trim end as set, seconds (`None`: its end).
+    pub trim_out: Option<f64>,
+    /// A clip's poster frame as set, seconds (`None`: the middle of the span).
+    pub poster: Option<f64>,
+    /// The part of a clip that plays, `[in, out]` seconds ([`span_of`]); `None` for a still.
+    pub span: Option<[f64; 2]>,
+    /// The poster frame shown ([`poster_of`]); `None` for a still.
+    pub poster_at: Option<f64>,
+    /// The clip plays without sound.
+    pub mute: bool,
 }
 
 /// Answers "which station is this photo at" for a cave, with the survey order worked out once.
@@ -705,7 +787,7 @@ impl<'a> Resolver<'a> {
             waiting: station.is_none(),
             caption: e.text(Field::PhotoCaption),
             heading,
-            shown_heading: display_heading(heading, declination),
+            shown_heading: display_heading(heading_of(e), declination),
             declination,
             trip: e.reference(Field::PhotoTrip).map(|t| t.to_string()),
             by: by.map(|c| c.to_string()),
@@ -718,6 +800,17 @@ impl<'a> Resolver<'a> {
             seconds: e.number(Field::PhotoSeconds),
             sha: e.text(Field::PhotoSha),
             size: e.number(Field::PhotoSize).unwrap_or(0.0) as u64,
+            heading_turn: e.number(Field::PhotoHeadingTurn).unwrap_or(0.0),
+            heading_given: e.number(Field::PhotoHeadingGiven),
+            tilt_turn: e.number(Field::PhotoTiltTurn).unwrap_or(0.0),
+            tilt_given: e.number(Field::PhotoTiltGiven),
+            shown_tilt: tilt_of(e),
+            trim_in: e.number(Field::PhotoTrimIn),
+            trim_out: e.number(Field::PhotoTrimOut),
+            poster: e.number(Field::PhotoPoster),
+            span: span_of(e),
+            poster_at: poster_of(e),
+            mute: e.flag(Field::PhotoMute),
         })
     }
 
@@ -1618,6 +1711,31 @@ mod tests {
         );
         go!(doc, set_measure_label(&doc, m1, "pool").unwrap());
         assert_eq!(measures_of(&doc, clip)[0].label, "pool");
+        assert!(measures_of(&doc, clip).iter().all(|m| m.in_span));
+        // trimmed to 6–20 s: the one at 4 s is kept but flagged outside, and a new one there is refused
+        go!(doc, set_trim(&doc, clip, Some(6.0), Some(20.0)).unwrap());
+        assert_eq!(
+            measures_of(&doc, clip)
+                .iter()
+                .map(|m| m.in_span)
+                .collect::<Vec<_>>(),
+            vec![false, true]
+        );
+        assert_eq!(
+            add_measure(&doc, Id::from_name("x"), clip, 4.0, pa, None, ""),
+            Err(PhotoError::OutsideSpan)
+        );
+        assert_eq!(
+            add_measure(&doc, Id::from_name("x"), clip, 21.0, pa, None, ""),
+            Err(PhotoError::OutsideSpan)
+        );
+        assert!(add_measure(&doc, Id::from_name("x"), clip, 6.0, pa, None, "").is_ok());
+        assert!(add_measure(&doc, Id::from_name("x"), clip, 20.0, pa, None, "").is_ok());
+        go!(doc, set_trim(&doc, clip, None, None).unwrap());
+        assert!(
+            measures_of(&doc, clip).iter().all(|m| m.in_span),
+            "widened: it is back"
+        );
         let mut retaken = doc.clone();
         let again = NewPhoto {
             ext: "mov".into(),

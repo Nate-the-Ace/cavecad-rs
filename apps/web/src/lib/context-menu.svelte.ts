@@ -3,7 +3,8 @@
 // what can be done there; `context-items.ts` builds the lists the views share.
 
 /** One line of the menu: an action, a heading naming what was pressed on, or a separator. */
-export type MenuEntry = { label: string; run: () => void; disabled?: boolean; danger?: boolean; keys?: string } | { heading: string } | 'separator';
+/** `checked`: a switch in the menu, drawn with a tick when on. */
+export type MenuEntry = { label: string; run: () => void; disabled?: boolean; danger?: boolean; keys?: string; checked?: boolean } | { heading: string } | 'separator';
 
 export const contextMenu = $state({ open: false, x: 0, y: 0, items: [] as MenuEntry[] });
 

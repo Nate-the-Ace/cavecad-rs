@@ -140,18 +140,16 @@
         <div class="field">
           <span class="lbl">Folder</span>
           <div class="where">
-            <span class="path" title={where}><bdi>{where}</bdi></span>
-            <button onclick={choose} disabled={busy}>Choose…</button>
+            <span class="path" title="{where}: a folder named after the cave is made here for its file, scans, images and the rest"><bdi>{where}</bdi></span>
+            <button onclick={choose} disabled={busy} title={browser ? "The browser can't use Documents itself: choose a folder inside it, such as Documents/Caves" : undefined}>Choose…</button>
           </div>
-          <span class="small">A folder named after the cave, with scans, survey, images, audio, surface, documents, trips, exports and backup inside. The cave file goes in it.</span>
-          {#if browser}<span class="small">The browser can't use Documents itself: choose a folder inside it, such as Documents/Caves, or make one there with New Folder. A folder you make with the cave's name is used as the cave's folder.</span>{/if}
         </div>
       {:else}
-        {#if phone.on}<p class="hint">This cave is kept in this browser. Home → Project gives you a folder of it; Chrome, Edge and the desktop app can make the folder for you.</p>{:else}<p class="hint">Kept in this browser.</p>{/if}
+        <p class="hint">Kept in this browser</p>
       {/if}
       {#if found?.kind === 'noPlace'}
         <div class="found" role="alert">
-          <p>No folder was chosen. Choose one, or keep the cave in this browser for now: Home → Folder gives it a folder later.</p>
+          <p>No folder was chosen.</p>
           <div class="row"><button onclick={choose}>Choose a folder…</button><button class="go" onclick={() => done(startCave(name, unit), true)}>Keep in this browser</button></div>
         </div>
       {:else if found?.kind === 'hasCave'}
@@ -165,7 +163,6 @@
           <div class="row"><button onclick={choose}>Choose another place</button><button class="go" onclick={() => create(true)} disabled={busy}>Use it</button></div>
         </div>
       {/if}
-      {#if phone.on}<p class="hint">You will get your scans on the left and the notebook beside them. Pick the first page and type its shots as you read them.</p>{/if}
       {#if message}<p class="err" role="alert">{message}</p>{/if}
       <div class="row">
         <button class="link" onclick={() => { close(); openHandbook('bringing-survey-data-in'); }}>Learn more</button>
@@ -191,7 +188,6 @@
   .where { display: flex; gap: 8px; align-items: center; }
   /* a long path shows its end (the cave's own folder), not its start */
   .path { flex: 1; min-width: 0; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
-  .small { font-size: 11px; color: var(--muted); }
   .found { border: 1px solid var(--accent); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
   .found p { margin: 0; }
   .err { margin: 0; color: var(--danger); font-size: 12px; }

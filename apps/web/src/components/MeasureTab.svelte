@@ -1,7 +1,7 @@
 <script lang="ts">
   // The contextual tab of picked clip measurements (from the Photos panel's list): their Note (the measurement's
   // words), straight from the property registry. Several picked measurements change together, one undo step in Photos.
-  import PicksTab from './PicksTab.svelte';
+  import RegistryGroup from './RegistryGroup.svelte';
   import { cave } from '../lib/cave.svelte';
   import { loadSubjects } from '../lib/property-defs';
 
@@ -16,7 +16,7 @@
 {#if part === 'info'}
   <div class="info">{ids.length === 1 ? 'Measurement on a clip' : `${ids.length} measurements`}</div>
 {:else}
-  <PicksTab part={part} {subjects} />
+  <RegistryGroup part={part} {subjects} />
 {/if}
 
 <style>

@@ -287,6 +287,7 @@
     edited = false;
   }
 
+  /** What each drawing tool does, as its button's tooltip. */
   const HINT = {
     line: 'Click each corner. Press Finish line (or Enter, or double-click) to end it, or Close shape to join it back to the start.',
     free: 'Drag to draw a line; it ends when you let go and is tidied into a few straight pieces. Each drag is a separate line. Close shape joins the line you just drew back to its start.',
@@ -298,10 +299,10 @@
   {#if readonly}
     <div class="builtin">
       {#if fromLibrary}
-        <span><b>{def.name}</b> is in your library. Put it in this cave to use it or change it.</span>
+        <span><b>{def.name}</b> · in your library</span>
         <button class="primary" onclick={onduplicate}>Use in this cave</button>
       {:else}
-        <span><b>{def.name}</b> comes with CaveCAD and can’t be changed. Make your own copy to change it.</span>
+        <span><b>{def.name}</b> · comes with CaveCAD</span>
         <button class="primary" onclick={onduplicate}>Make my own copy</button>
       {/if}
     </div>
@@ -309,25 +310,23 @@
     <label class="row name">Name <input type="text" bind:value={name} maxlength="40" /></label>
     <div class="row">
       <span class="seg" role="radiogroup" aria-label="Drawing tool">
-        <button role="radio" aria-checked={tool === 'line'} class:on={tool === 'line'} onclick={() => pickTool('line')}>Straight</button>
-        <button role="radio" aria-checked={tool === 'free'} class:on={tool === 'free'} onclick={() => pickTool('free')}>Freehand</button>
-        <button role="radio" aria-checked={tool === 'circle'} class:on={tool === 'circle'} onclick={() => pickTool('circle')}>Circle</button>
+        <button role="radio" aria-checked={tool === 'line'} class:on={tool === 'line'} onclick={() => pickTool('line')} title={HINT.line}>Straight</button>
+        <button role="radio" aria-checked={tool === 'free'} class:on={tool === 'free'} onclick={() => pickTool('free')} title={HINT.free}>Freehand</button>
+        <button role="radio" aria-checked={tool === 'circle'} class:on={tool === 'circle'} onclick={() => pickTool('circle')} title={HINT.circle}>Circle</button>
       </span>
       <label class="check" title="Closed shapes and circles you draw from now on are filled in"><input type="checkbox" bind:checked={solid} /> Solid</label>
       <label class="check"><input type="checkbox" bind:checked={snap} /> Snap to grid</label>
     </div>
-    <p class="hint">{HINT[tool]}</p>
   {/if}
   <div class="padrow">
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <canvas bind:this={canvas} style="width:{PAD}px;height:{PAD}px" tabindex="0" aria-label="Motif drawing pad" onpointerdown={down} onpointermove={move} onpointerup={up} ondblclick={finish} onkeydown={key}></canvas>
+    <canvas bind:this={canvas} style="width:{PAD}px;height:{PAD}px" tabindex="0" aria-label="Motif drawing pad" title="The dashed line is the line a linetype stands the motif on" onpointerdown={down} onpointermove={move} onpointerup={up} ondblclick={finish} onkeydown={key}></canvas>
     {#if !readonly}
       <div class="side">
         {#if tool === 'line'}<button onclick={finish} disabled={!lineOpen} title="End the line here (Enter)">Finish line</button>{/if}
         <button onclick={close} disabled={!canClose} title={tool === 'free' ? 'Join the end of the line you just drew back to its start' : 'Join the end back to the start'}>Close shape</button>
         <button onclick={undoStroke} disabled={!live && !strokes.length} title="Take back the last stroke (Backspace)">Undo stroke</button>
         <button onclick={clearAll} disabled={!strokes.length}>Clear…</button>
-        <p class="muted">The dashed line is the line a linetype stands the motif on.</p>
       </div>
     {/if}
   </div>
@@ -346,7 +345,6 @@
         {#if dirty}<span class="unsaved">Not saved yet</span>{/if}
         {#if !unsaved}<button class="danger" onclick={remove}>Delete…</button>{/if}
       </div>
-      {#if !dirty}<p class="muted">Use it in a linetype or a fill: add a Motif part there and pick “{def.name}”.</p>{/if}
     {/if}
   </div>
 </div>
@@ -363,7 +361,6 @@
   .check { font-size: 12px; color: var(--muted); display: flex; gap: 4px; align-items: center; }
   .padrow { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
   .side { display: flex; flex-direction: column; gap: 5px; width: 130px; }
-  .side p { margin: 4px 0 0; }
   .samples { display: flex; flex-direction: column; gap: 3px; }
   canvas { color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); touch-action: none; cursor: crosshair; }
   canvas.sample { cursor: default; }
@@ -373,7 +370,6 @@
   button:disabled { opacity: 0.5; cursor: default; }
   .primary { background: var(--accent-bg); border-color: var(--accent); }
   .muted { color: var(--muted); font-size: 11px; }
-  .hint { font-size: 12px; color: var(--muted); margin: 0; }
   .actions .danger { margin-left: auto; color: var(--danger, #c0392b); }
   .unsaved { font-size: 11px; color: var(--warn, #d08a00); }
   .problem { color: var(--danger, #c0392b); font-size: 12px; margin: 0; }

@@ -441,3 +441,568 @@ fn a_cave_is_renamed_on_the_trip_its_name_is_read_from() {
         "no trip to keep the name on"
     );
 }
+
+use cave_doc::{Action, Value};
+use cave_notebook::{EditError, move_shot_to_trip};
+
+/// A trip in metres with its own declination, added after the cave's others.
+fn metric_trip(doc: &mut Document, h: &mut History, declination: f64) -> Id {
+    let mut ids = SeqIds::new(0xfeed);
+    let (trip, a) = new_trip(doc, &mut ids, "METRIC").unwrap();
+    apply(doc, h, a);
+    apply(
+        doc,
+        h,
+        vec![
+            Action::Set {
+                id: trip,
+                field: Field::TripDistanceUnit,
+                value: Value::Text("m".into()),
+            },
+            Action::Set {
+                id: trip,
+                field: Field::TripDeclination,
+                value: Value::Number(Some(declination)),
+            },
+        ],
+    );
+    trip
+}
+
+#[test]
+fn moving_a_shot_to_another_trip_never_moves_the_cave() {
+    let mut doc = load("PitfallCave");
+    let mut h = History::new();
+    let trip = trips(&doc)[0].id;
+    let (row, shot) = first_shot_row(&doc, trip);
+    let (tape, compass) = {
+        let r = &page(&doc, trip).unwrap().rows[row];
+        (r.distance.unwrap(), r.az_fs.unwrap())
+    };
+    let true_bearing = doc
+        .entity(shot)
+        .unwrap()
+        .number(Field::ShotAzimuth)
+        .unwrap();
+    let decl = doc
+        .entity(trip)
+        .unwrap()
+        .number(Field::TripDeclination)
+        .unwrap();
+    let other = metric_trip(&mut doc, &mut h, 10.0);
+    let a = move_shot_to_trip(&doc, shot, other).unwrap();
+    apply(&mut doc, &mut h, a);
+    let e = doc.entity(shot).unwrap();
+    assert_eq!(e.reference(Field::ShotTrip), Some(other));
+    assert!(
+        (e.number(Field::ShotDistance).unwrap() - tape).abs() < 1e-9,
+        "kept in the new trip's unit (metres), the same length"
+    );
+    assert!(
+        (e.number(Field::ShotAzimuth).unwrap() - true_bearing).abs() < 1e-9,
+        "the true bearing stays"
+    );
+    assert_eq!(
+        e.number(Field::ShotDeclination),
+        Some(decl),
+        "it keeps the declination it was reduced with"
+    );
+    let p = page(&doc, other).unwrap();
+    let now = p.rows.iter().find(|r| r.shot == Some(shot)).unwrap();
+    assert!(
+        (now.distance.unwrap() - tape).abs() < 1e-9,
+        "the page shows the same tape"
+    );
+    assert!(
+        (now.az_fs.unwrap() - compass).abs() < 1e-9,
+        "and the same compass reading"
+    );
+    h.undo(&mut doc).unwrap();
+    assert_eq!(
+        doc.entity(shot).unwrap().reference(Field::ShotTrip),
+        Some(trip),
+        "one undo step puts it back"
+    );
+}
+
+#[test]
+fn a_move_that_would_change_the_cave_or_goes_nowhere_is_refused() {
+    let mut doc = load("PitfallCave");
+    let mut h = History::new();
+    let trip = trips(&doc)[0].id;
+    let (_, shot) = first_shot_row(&doc, trip);
+    let other = metric_trip(&mut doc, &mut h, 0.0);
+    apply(
+        &mut doc,
+        &mut h,
+        vec![Action::Set {
+            id: other,
+            field: Field::TripTapeMode,
+            value: Value::Text("horizontal".into()),
+        }],
+    );
+    assert!(
+        matches!(
+            move_shot_to_trip(&doc, shot, other),
+            Err(EditError::Invalid(_))
+        ),
+        "a slope tape read as a horizontal one would move the station"
+    );
+    assert_eq!(
+        move_shot_to_trip(&doc, shot, shot),
+        Err(EditError::NoSuchTrip)
+    );
+    assert!(
+        move_shot_to_trip(&doc, shot, trip).unwrap().is_empty(),
+        "already there: nothing to do"
+    );
+}
+
+#[test]
+fn a_move_and_a_reading_in_either_order_give_the_same_cave() {
+    let mut base = load("PitfallCave");
+    let mut h = History::new();
+    let trip = trips(&base)[0].id;
+    let (_, shot) = first_shot_row(&base, trip);
+    let other = metric_trip(&mut base, &mut h, 10.0);
+    let copy = |actor: u64| {
+        let mut d = Document::new(ActorId(actor));
+        for op in base.snapshot() {
+            d.apply(&op).unwrap();
+        }
+        d
+    };
+    let (mut x, mut y) = (copy(2), copy(3));
+    let ax = move_shot_to_trip(&x, shot, other).unwrap();
+    let ox = x.edit(ax).unwrap().ops;
+    let ay = set_reading(&y, shot, Reading::InclinationFs, Some(-12.0)).unwrap();
+    let oy = y.edit(ay).unwrap().ops;
+    let (mut p, mut q) = (copy(4), copy(5));
+    for op in ox.iter().chain(&oy) {
+        p.apply(op).unwrap();
+    }
+    for op in oy.iter().chain(&ox) {
+        q.apply(op).unwrap();
+    }
+    assert_eq!(p, q);
+}
+
+/// The walls a station reads now, in metres.
+fn station_walls(doc: &Document, station: Id) -> Walls {
+    cave_draw::walls_at(doc, cave_draw::walls_source(doc, station).unwrap())
+}
+
+#[test]
+fn moving_a_stations_first_leg_keeps_the_walls_it_reads_from_its_trip() {
+    let mut doc = load("PitfallCave");
+    let mut h = History::new();
+    let trip = trips(&doc)[0].id;
+    let (_, shot) = first_shot_row(&doc, trip);
+    let a1 = doc
+        .entity(shot)
+        .unwrap()
+        .reference(Field::ShotFrom)
+        .unwrap();
+    let src = cave_draw::walls_source(&doc, a1).unwrap();
+    assert!(
+        src.trip && src.entity == trip,
+        "A1 reads its trip's opening row"
+    );
+    let before = station_walls(&doc, a1);
+    assert!(before.left.is_some(), "Pitfall has walls at A1 to keep");
+    let other = metric_trip(&mut doc, &mut h, 0.0);
+    let a = move_shot_to_trip(&doc, shot, other).unwrap();
+    apply(&mut doc, &mut h, a);
+    let src = cave_draw::walls_source(&doc, a1).unwrap();
+    assert!(
+        src.trip && src.entity == other,
+        "A1 now reads the metric trip"
+    );
+    let after = station_walls(&doc, a1);
+    for (b, n) in [
+        (before.left, after.left),
+        (before.right, after.right),
+        (before.up, after.up),
+        (before.down, after.down),
+    ] {
+        match (b, n) {
+            (Some(b), Some(n)) => assert!((b - n).abs() < 1e-9, "{b} m stays {n} m"),
+            (b, n) => assert_eq!(b, n),
+        }
+    }
+    assert_eq!(
+        (
+            after.left_open,
+            after.right_open,
+            after.up_open,
+            after.down_open
+        ),
+        (
+            before.left_open,
+            before.right_open,
+            before.up_open,
+            before.down_open
+        )
+    );
+    let t = doc.entity(other).unwrap();
+    assert!(
+        (t.number(Field::TripStartLeft).unwrap() - before.left.unwrap()).abs() < 1e-9,
+        "written in the metric trip's unit"
+    );
+}
+
+#[test]
+fn a_move_onto_a_trip_whose_start_walls_differ_is_refused() {
+    let mut doc = load("PitfallCave");
+    let mut h = History::new();
+    let trip = trips(&doc)[0].id;
+    let (_, shot) = first_shot_row(&doc, trip);
+    let other = metric_trip(&mut doc, &mut h, 0.0);
+    apply(
+        &mut doc,
+        &mut h,
+        vec![Action::Set {
+            id: other,
+            field: Field::TripStartLeft,
+            value: Value::Number(Some(99.0)),
+        }],
+    );
+    assert_eq!(
+        move_shot_to_trip(&doc, shot, other),
+        Err(EditError::StartWallsTaken("METRIC".into()))
+    );
+}
+
+#[test]
+fn a_moved_shot_keeps_the_declination_it_was_reduced_with() {
+    let mut doc = load("PitfallCave");
+    let mut h = History::new();
+    let trip = trips(&doc)[0].id;
+    let (row, shot) = first_shot_row(&doc, trip);
+    // Pitfall imports a declination on every shot: clear it so the trip's is the one in use.
+    apply(
+        &mut doc,
+        &mut h,
+        vec![Action::Set {
+            id: shot,
+            field: Field::ShotDeclination,
+            value: Value::Number(None),
+        }],
+    );
+    let decl = doc
+        .entity(trip)
+        .unwrap()
+        .number(Field::TripDeclination)
+        .unwrap();
+    assert!((decl - 10.0).abs() > 1e-6, "the trips must differ");
+    let compass = page(&doc, trip).unwrap().rows[row].az_fs.unwrap();
+    let other = metric_trip(&mut doc, &mut h, 10.0);
+    let a = move_shot_to_trip(&doc, shot, other).unwrap();
+    apply(&mut doc, &mut h, a);
+    assert_eq!(
+        doc.entity(shot).unwrap().number(Field::ShotDeclination),
+        Some(decl)
+    );
+    let p = page(&doc, other).unwrap();
+    let now = p.rows.iter().find(|r| r.shot == Some(shot)).unwrap();
+    assert!(
+        (now.az_fs.unwrap() - compass).abs() < 1e-9,
+        "the compass reading on the page stays"
+    );
+
+    // A source trip with no declination at all reduced the bearing with none: the shot says 0.
+    let mut doc = load("PitfallCave");
+    let mut h = History::new();
+    let (_, shot) = first_shot_row(&doc, trip);
+    apply(
+        &mut doc,
+        &mut h,
+        vec![
+            Action::Set {
+                id: shot,
+                field: Field::ShotDeclination,
+                value: Value::Number(None),
+            },
+            Action::Set {
+                id: trip,
+                field: Field::TripDeclination,
+                value: Value::Number(None),
+            },
+        ],
+    );
+    let other = metric_trip(&mut doc, &mut h, 10.0);
+    let a = move_shot_to_trip(&doc, shot, other).unwrap();
+    apply(&mut doc, &mut h, a);
+    assert_eq!(
+        doc.entity(shot).unwrap().number(Field::ShotDeclination),
+        Some(0.0)
+    );
+}
+
+/// The tape of a shot in metres, read with its trip's unit.
+fn tape_metres(doc: &Document, shot: Id) -> f64 {
+    let e = doc.entity(shot).unwrap();
+    e.number(Field::ShotDistance).unwrap() * cave_draw::factor_of(doc, e.reference(Field::ShotTrip))
+}
+
+/// Known limit (spec 2026-12-14-survey-drawn-registry, decision 10): values are stored in the trip's unit, so a move
+/// and a concurrent unit-bearing edit (a tape typed on the old trip, or the new trip's unit changed) merge last writer
+/// wins in the trip's unit. Both orders agree, but the cave's size can change. This pins today's outcome.
+#[test]
+fn a_move_and_a_concurrent_unit_bearing_edit_merge_last_writer_wins() {
+    let mut base = load("PitfallCave");
+    let mut h = History::new();
+    let trip = trips(&base)[0].id;
+    let (_, shot) = first_shot_row(&base, trip);
+    let other = metric_trip(&mut base, &mut h, 10.0);
+    let copy = |actor: u64| {
+        let mut d = Document::new(ActorId(actor));
+        for op in base.snapshot() {
+            d.apply(&op).unwrap();
+        }
+        d
+    };
+    let merge = |a: &[cave_doc::Op], b: &[cave_doc::Op]| {
+        let (mut p, mut q) = (copy(4), copy(5));
+        for op in a.iter().chain(b) {
+            p.apply(op).unwrap();
+        }
+        for op in b.iter().chain(a) {
+            q.apply(op).unwrap();
+        }
+        assert_eq!(p, q, "both orders agree");
+        p
+    };
+
+    // A tape typed as 50 m on the old (feet) trip, while another copy moves the shot to the metric trip.
+    let (mut x, mut y) = (copy(2), copy(3));
+    let was_tape = tape_metres(&x, shot);
+    let ox = x
+        .edit(move_shot_to_trip(&x, shot, other).unwrap())
+        .unwrap()
+        .ops;
+    let oy = y
+        .edit(set_reading(&y, shot, Reading::Distance, Some(50.0)).unwrap())
+        .unwrap()
+        .ops;
+    let m = merge(&ox, &oy);
+    assert_eq!(
+        m.entity(shot).unwrap().reference(Field::ShotTrip),
+        Some(other)
+    );
+    let held = m.entity(shot).unwrap().number(Field::ShotDistance).unwrap();
+    let moved = ox.iter().any(|op| {
+        matches!(
+            op.action,
+            Action::Set {
+                field: Field::ShotDistance,
+                ..
+            }
+        )
+    });
+    assert!(moved, "the move rewrites the tape in metres");
+    // Today the move's later stamp wins: the tape keeps its old length and the typed 50 m is lost. Had the typed tape
+    // won instead, 50 m written in feet would be read in metres and the shot would grow.
+    assert!(
+        (held - was_tape).abs() < 1e-9 && (tape_metres(&m, shot) - was_tape).abs() < 1e-9,
+        "the move wins, last writer in the trip's unit ({held})"
+    );
+
+    // The new trip's unit turned to feet, while another copy moves the shot onto it in metres.
+    let (mut x, mut y) = (copy(2), copy(3));
+    let was = tape_metres(&x, shot);
+    let ox = x
+        .edit(move_shot_to_trip(&x, shot, other).unwrap())
+        .unwrap()
+        .ops;
+    let oy = y
+        .edit(vec![Action::Set {
+            id: other,
+            field: Field::TripDistanceUnit,
+            value: Value::Text("ft".into()),
+        }])
+        .unwrap()
+        .ops;
+    let m = merge(&ox, &oy);
+    assert!(
+        (tape_metres(&m, shot) - was * 0.3048).abs() < 1e-9,
+        "metres read as feet: the shot shrinks (the known limit)"
+    );
+}
+
+// ---- a trip's settings for the registry (spec 2026-12-14-trips-scans-registry) ----
+use cave_notebook::{TripField, set_trip_field, trip_detail};
+
+#[test]
+fn a_trips_detail_reads_its_settings_and_the_pages_totals() {
+    let mut doc = load("PitfallCave");
+    let mut h = History::new();
+    let trip = trips(&doc)[0].id;
+    apply(
+        &mut doc,
+        &mut h,
+        vec![
+            Action::Set {
+                id: trip,
+                field: Field::TripDistanceUnit,
+                value: Value::Text("ft".into()),
+            },
+            Action::Set {
+                id: trip,
+                field: Field::TripTapeMode,
+                value: Value::Text("horizontal".into()),
+            },
+            Action::Set {
+                id: trip,
+                field: Field::TripDeclinationSource,
+                value: Value::Text("file".into()),
+            },
+        ],
+    );
+    let d = trip_detail(&doc, trip).unwrap();
+    let p = page(&doc, trip).unwrap();
+    assert_eq!(
+        (
+            d.unit.as_str(),
+            d.tape_mode.as_str(),
+            d.declination_source.as_str()
+        ),
+        ("ft", "horizontal", "file")
+    );
+    assert_eq!((d.index, d.count), (0, trips(&doc).len()));
+    assert_eq!((d.shots, d.splays), (p.totals.shots, p.totals.splays));
+    assert!((d.length - p.totals.length).abs() < 1e-9);
+    assert_eq!(
+        (&d.name, &d.date, &d.prefix, d.start, d.declination),
+        (&p.name, &p.date, &p.prefix, p.start, p.declination)
+    );
+    assert!(d.bearings > 0 && d.bearings <= d.shots + d.splays);
+    assert!(trip_detail(&doc, Id::from_name("no such trip")).is_none());
+}
+
+#[test]
+fn a_typed_declination_is_recorded_as_typed() {
+    let mut doc = load("PitfallCave");
+    let mut h = History::new();
+    let trip = trips(&doc)[0].id;
+    let a = set_trip_declination(&doc, trip, 1.37).unwrap();
+    apply(&mut doc, &mut h, a);
+    assert_eq!(
+        doc.entity(trip).unwrap().text(Field::TripDeclinationSource),
+        "user"
+    );
+    assert_eq!(trip_detail(&doc, trip).unwrap().declination_source, "user");
+    assert!(
+        set_trip_declination(&doc, trip, 1.37).unwrap().is_empty(),
+        "the same value again writes nothing"
+    );
+    h.undo(&mut doc).unwrap();
+    assert_ne!(trip_detail(&doc, trip).unwrap().declination_source, "user");
+}
+
+#[test]
+fn a_declination_and_a_date_in_either_order_give_the_same_cave() {
+    let base = load("PitfallCave");
+    let trip = trips(&base)[0].id;
+    let copy = |actor: u64| {
+        let mut d = Document::new(ActorId(actor));
+        for op in base.snapshot() {
+            d.apply(&op).unwrap();
+        }
+        d
+    };
+    let (mut x, mut y) = (copy(2), copy(3));
+    let ax = set_trip_declination(&x, trip, 2.25).unwrap();
+    let ox = x.edit(ax).unwrap().ops;
+    let ay = set_trip_field(&y, trip, TripField::Date, "2026-11-29").unwrap();
+    let oy = y.edit(ay).unwrap().ops;
+    let (mut p, mut q) = (copy(4), copy(5));
+    for op in ox.iter().chain(&oy) {
+        p.apply(op).unwrap();
+    }
+    for op in oy.iter().chain(&ox) {
+        q.apply(op).unwrap();
+    }
+    assert_eq!(p, q);
+    let d = trip_detail(&p, trip).unwrap();
+    assert_eq!(
+        (
+            d.declination,
+            d.declination_source.as_str(),
+            d.date.as_str()
+        ),
+        (Some(2.25), "user", "2026-11-29")
+    );
+}
+
+#[test]
+fn deleting_a_trip_hands_its_scan_pages_on_and_undo_puts_them_back() {
+    use cave_scans::{
+        Look, Target, add_anchor, alignment, holder, look, scans_of, set_look, set_trim, trim,
+    };
+    let mut doc = load("PitfallCave");
+    let mut h = History::new();
+    let all = trips(&doc);
+    let (first, second) = (all[0].id, all[1].id);
+    let stations = doc.ids_of(Kind::Station);
+    for (i, s) in stations.iter().take(2).enumerate() {
+        let a = add_anchor(
+            &doc,
+            first,
+            "map",
+            "book/p.png",
+            10.0 + i as f64 * 50.0,
+            5.0,
+            Target::Station { id: *s },
+            None,
+        )
+        .unwrap();
+        apply(&mut doc, &mut h, a);
+    }
+    let outline = vec![[0.0, 0.0], [40.0, 0.0], [0.0, 40.0]];
+    let a = set_trim(&doc, first, "map", "book/p.png", Some(outline.clone())).unwrap();
+    apply(&mut doc, &mut h, a);
+    let shown = Look {
+        clean: true,
+        ..Look::default()
+    };
+    let a = set_look(&doc, first, "map", "book/p.png", shown).unwrap();
+    apply(&mut doc, &mut h, a);
+    let matches = alignment(&doc, first, "map", "book/p.png");
+    assert!(matches.is_some());
+
+    let a = cave_notebook::remove_trip(&doc, first).unwrap();
+    apply(&mut doc, &mut h, a);
+    assert_eq!(
+        alignment(&doc, second, "map", "book/p.png"),
+        matches,
+        "the matches moved on"
+    );
+    assert_eq!(
+        trim(&doc, second, "map", "book/p.png"),
+        Some(outline.clone()),
+        "so did the outline"
+    );
+    assert_eq!(
+        look(&doc, second, "map", "book/p.png"),
+        shown,
+        "and the look"
+    );
+    assert_eq!(holder(&doc, "book/p.png"), Some(second));
+    assert!(
+        scans_of(&doc, second).contains(&"book/p.png".to_string()),
+        "linked there for older apps"
+    );
+
+    h.undo(&mut doc).unwrap();
+    assert!(doc.entity(first).is_some());
+    assert_eq!(alignment(&doc, first, "map", "book/p.png"), matches);
+    assert_eq!(trim(&doc, first, "map", "book/p.png"), Some(outline));
+    assert_eq!(
+        alignment(&doc, second, "map", "book/p.png"),
+        None,
+        "undo takes the copy back"
+    );
+    assert_eq!(trim(&doc, second, "map", "book/p.png"), None);
+    assert_eq!(holder(&doc, "book/p.png"), Some(first));
+}

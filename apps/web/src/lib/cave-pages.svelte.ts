@@ -191,18 +191,6 @@ export async function putPage(path: string, file: Blob, room = ''): Promise<Cave
   });
 }
 
-/**
- * Takes a page out of sight in CaveCAD: hides it (kept in the cave, so it is hidden on every device and for everyone the
- * cave is shared with, and undoable in the Scans panel). Nothing is deleted anywhere: not on the server, not in this
- * browser, not in a folder on disk, not in the cave's file. The page keeps its trip links, matches, outline and look,
- * and the Scans panel's Hidden list shows it again. (The server's DELETE route is kept, but the app never calls it.)
- * A sentence when it could not, or ''.
- */
-export async function removePage(path: string): Promise<string> {
-  const r = engine.scanSetHidden([path], true);
-  return r.startsWith('error') ? r.replace(/^error: /, '') : '';
-}
-
 // This browser's copies of fetched pages, by SHA-256 (the private storage the page can always write).
 async function cacheDir(): Promise<FileSystemDirectoryHandle | null> {
   try {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ChevronLeft, ChevronRight, Plus } from '@lucide/svelte';
   import { numpad } from '../../lib/numpad';
   // Edits one fill: layers of hatch lines, dots and scattered motifs laid inside an outline. Each layer is a card with its own
   // small sample; the layer picked is set in the box under them; the preview shows all layers together inside a rounded area at
@@ -223,10 +224,10 @@
   {#if readonly}
     <div class="builtin">
       {#if fromLibrary}
-        <span><b>{def.name}</b> is in your library. Put it in this cave to use it or change it.</span>
+        <span><b>{def.name}</b> · in your library</span>
         <button class="primary" onclick={onduplicate}>Use in this cave</button>
       {:else}
-        <span><b>{def.name}</b> comes with CaveCAD and can’t be changed. Make your own copy to change it.</span>
+        <span><b>{def.name}</b> · comes with CaveCAD</span>
         <button class="primary" onclick={onduplicate}>Make my own copy</button>
       {/if}
     </div>
@@ -252,27 +253,24 @@
   <div class="stripbox">
     <div class="row small">
       <b>Layers</b>
-      <span class="muted">drawn on top of each other{readonly ? '' : '. Click one to change it.'}</span>
     </div>
-    <div class="cards" role="listbox" aria-label="Layers of the fill" tabindex="-1">
+    <div class="cards" role="listbox" aria-label="Layers of the fill" tabindex="-1" title="Drawn on top of each other{readonly ? '' : ': click one to change it'}">
       {#each work.layers as l, i}
         <div class="card" class:sel={i === sel} role="option" aria-selected={i === sel} tabindex="0" onclick={() => (sel = i)} onkeydown={(e) => e.key === 'Enter' && (sel = i)} title={KIND[l.t]}>
           <PatternCanvas draw={layerSample(i)} height={52} />
           <span>{KIND[l.t]}</span>
         </div>
       {/each}
-      {#if !work.layers.length}<span class="muted">No layers yet: add one below.</span>{/if}
+      {#if !work.layers.length}<span class="muted">No layers</span>{/if}
     </div>
     {#if !readonly}
       <div class="row add">
-        <span class="muted">Add a layer:</span>
-        <button onclick={() => add('hatch')} title={KIND_HELP.hatch}>+ Hatch lines</button>
-        <button onclick={() => add('dots')} title={KIND_HELP.dots}>+ Dots</button>
-        <button onclick={() => add('tile')} disabled={!motifNames.length} title={KIND_HELP.tile}>+ Scattered motifs</button>
-        <button onclick={() => add('patlines')} title={KIND_HELP.patlines}>+ Pattern lines</button>
+        <button onclick={() => add('hatch')} title={KIND_HELP.hatch}><Plus size={13} /> Hatch lines</button>
+        <button onclick={() => add('dots')} title={KIND_HELP.dots}><Plus size={13} /> Dots</button>
+        <button onclick={() => add('tile')} disabled={!motifNames.length} title={KIND_HELP.tile}><Plus size={13} /> Scattered motifs</button>
+        <button onclick={() => add('patlines')} title={KIND_HELP.patlines}><Plus size={13} /> Pattern lines</button>
       </div>
       <div class="row add">
-        <span class="muted">Mix in another pattern:</span>
         <select
           aria-label="Add a whole pattern"
           title="Adds all the layers of another fill on top of this one, so two or more patterns show in one area"
@@ -295,18 +293,17 @@
     <div class="partbox">
       <div class="row">
         <b>Layer {sel + 1} of {work.layers.length}:</b>
-        <select value={layer.t} onchange={(e) => setKind(e.currentTarget.value as Layer['t'])} disabled={readonly} aria-label="Kind of layer">
+        <select value={layer.t} onchange={(e) => setKind(e.currentTarget.value as Layer['t'])} disabled={readonly} aria-label="Kind of layer" title={KIND_HELP[layer.t]}>
           {#each Object.entries(KIND) as [k, label]}<option value={k}>{label}</option>{/each}
         </select>
         {#if !readonly}
           <span class="btns">
-            <button onclick={() => move(-1)} disabled={sel === 0} title="Draw this layer earlier (under the others)">◀ Earlier</button>
-            <button onclick={() => move(1)} disabled={sel >= work.layers.length - 1} title="Draw this layer later (over the others)">Later ▶</button>
+            <button onclick={() => move(-1)} disabled={sel === 0} title="Draw this layer earlier (under the others)"><ChevronLeft size={13} /> Earlier</button>
+            <button onclick={() => move(1)} disabled={sel >= work.layers.length - 1} title="Draw this layer later (over the others)">Later <ChevronRight size={13} /></button>
             <button onclick={removeLayer} title="Take this layer out (Delete)">Remove</button>
           </span>
         {/if}
       </div>
-      <p class="muted">{KIND_HELP[layer.t]}</p>
       {#if layer.t === 'hatch'}
         <label class="field">Angle
           <input type="range" min="-90" max="90" step="5" bind:value={layer.angle_deg} disabled={readonly} />
@@ -442,7 +439,6 @@
   .quick { padding-left: 116px; }
   .quick button { font-size: 11px; padding: 1px 6px; }
   .quick button.on { background: var(--accent-bg); border-color: var(--accent); }
-  .partbox p { margin: 0; }
   .field { display: grid; grid-template-columns: 110px 1fr 64px auto; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
   .field select, .field .dashes { grid-column: 2 / 5; }
   .val { font-variant-numeric: tabular-nums; }

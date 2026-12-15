@@ -92,9 +92,19 @@ Calibrating by hand is recommended; a jig must keep the laser dot still while th
 
 ## With CaveCAD
 
-- **Connect** in the Capture panel (Survey tab on a computer), and pick **CavwayX1-…**.
+- **Connect** in the Capture panel (Survey tab on a computer; on a phone, Survey in the menu at the top left), and pick **CavwayX1-…**.
 - **Single shot** and **Station to station**: the first press turns the laser on to aim, the second shoots (one shot, or three for the leg).
 - Keep the phone at least 30 cm from the X1 while shooting.
+
+## On a gimbal
+
+An Osmo Mobile gimbal can carry the X1 (laser out of the clamp's top) and scan for you: **Connect gimbal** in the Capture panel's Gimbal tab.
+
+- Set the gimbal down upright (rotate button), facing the forward station.
+- **Ring**: both walls from straight up to 20° below level (the left wall by turning round). **Dome**: the half-sphere above, where it can reach.
+- The gimbal reports where it points; it never rolls past the point where it would flip over.
+- The gimbal's magnet spoils the X1's bearings; distances and up/down angles are good.
+- Stick: up moves the laser forward, left/right turns it; the Roll buttons lean it; further is faster. **Reset** stands it back up, facing front.
 
 ## Firmware boot mode
 

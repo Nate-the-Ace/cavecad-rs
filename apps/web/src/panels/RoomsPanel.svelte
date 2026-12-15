@@ -5,7 +5,7 @@
   // (lib/cave-rooms.svelte.ts says what it refused). People are managed, never their computers.
   import { Lock, Users, Plus, Trash2, Pencil, X, UserPlus, RefreshCw } from '@lucide/svelte';
   import Avatar from '../components/Avatar.svelte';
-  import { account } from '../lib/account.svelte';
+  import { account, startSignIn } from '../lib/account.svelte';
   import { cave } from '../lib/cave.svelte';
   import { engine, loadEngine } from '../lib/engine';
   import { ROOM_TEXT, room } from '../lib/room.svelte';
@@ -90,11 +90,11 @@
   </div>
 
   {#if !cave.hasCave}
-    <p class="note">Open a cave to see its rooms.</p>
+    <p class="note">No cave open</p>
   {:else if !signedIn}
-    <p class="note">Sign in (top right) to share this cave.</p>
+    <p class="note"><button onclick={startSignIn}>Sign in</button></p>
   {:else if !caveId && !room.status}
-    <p class="note">This cave isn't on the server, so it can't be shared.</p>
+    <p class="note">Not on the server</p>
   {:else if !caveRooms.loaded}
     <p class="note">{caveRooms.problem || 'Reading…'}</p>
   {:else}
@@ -142,13 +142,11 @@
           </div>
 
           {#if selected.kind === 'private'}
-            <p class="muted">Only this cave's owners are in the Private room.</p>
             <ul class="people">
               {#each caveRooms.owners as o (o.memberId)}
                 <li><Avatar name={o.name} color={o.colour ?? '#8b95a5'} avatar={o.avatar} size={22} /><span class="who">{o.name} <span class="muted">{o.email}</span></span><span class="seat">Owner</span></li>
               {/each}
             </ul>
-            {#if owner}<p class="muted">To share this cave, add a room and put people on its guest list.</p>{/if}
           {:else}
             <div class="head">Guests</div>
             <ul class="people">
@@ -190,7 +188,7 @@
                     </div>
                   {/if}
                 </div>
-                <select bind:value={seat} aria-label="Seat for the new guest">
+                <select bind:value={seat} aria-label="Seat for the new guest" title="Editors can change the cave; watchers can only look">
                   <option value="editor">Editor</option>
                   <option value="watcher">Watcher</option>
                 </select>
@@ -200,10 +198,8 @@
                 <p class="sentnote">
                   {caveRooms.sent.emailed ? `Invite emailed to ${caveRooms.sent.email}.` : `Couldn't email ${caveRooms.sent.email}: send them this link yourself.`}
                   {#if caveRooms.sent.link && !caveRooms.sent.emailed}<button onclick={() => void navigator.clipboard?.writeText(caveRooms.sent!.link)}>Copy link</button>{/if}
-                  They get this seat when they join.
                 </p>
               {/if}
-              <p class="muted">Editors can change the cave; watchers can only look. Type someone's email to invite them if they aren't a member yet (admins only). Someone taken off keeps the copy already on their computer but gets no new edits.</p>
             {/if}
           {/if}
         {/if}
@@ -254,7 +250,6 @@
   .drop button { border: none; border-radius: 0; background: transparent; justify-content: flex-start; padding: 6px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .drop button:hover { background: var(--hover); }
   .muted { color: var(--muted); font-size: 12px; }
-  p.muted { margin: 6px 0; }
   .sentnote { font-size: 12px; margin: 6px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .err { color: var(--danger); font-size: 12px; margin: 8px 0 0; }
 </style>

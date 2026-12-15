@@ -44,7 +44,7 @@ import { planFrame } from '../lib/snap-types';
   import { guideSets } from '../lib/clip-walls.svelte';
   import { drawGuides, guideThings } from '../lib/clip-walls';
   import { cloudOpacity, sectionDots } from '../lib/depth-view';
-  import { cave, changed, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, filter, wireFilter, haloFade, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
+  import { cave, changed, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, filter, wireFilter, haloFade, haloOn, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
   import { drawScan } from '../lib/scan-draw';
   import { cleanScan, cleaned, givePoint, have, placedOutline, scanImage, scans, scansUnder, waitingForPoint } from '../lib/scans.svelte';
   import { piecePath, scanRefId } from '../lib/scan-ref';
@@ -195,7 +195,7 @@ import { planFrame } from '../lib/snap-types';
     void option('showScansSection', true);
     void option('sketchGrid', '2');
     void option('gridOpacity', GRID_OPACITY_DEFAULT);
-    void option('halo', true);
+    void haloOn();
     void option('handInk', false); // Ink style redraws every line
     void haloReach();
     void haloFade();
@@ -238,8 +238,7 @@ import { planFrame } from '../lib/snap-types';
 
   // A style being dragged in the ribbon shows at once (a redraw only: nothing is read again).
   $effect(() => {
-    void liveStyle.style;
-    void liveStyle.id;
+    void liveStyle.v;
     void drawing.scale; // a new drawing scale sizes dashes and fills again
     schedule();
   });
@@ -297,7 +296,7 @@ import { planFrame } from '../lib/snap-types';
     if (ground) drawGrid(g, { scale, tx: ox, ty: oy }, width, height, c.text, ground, option('gridOpacity', GRID_OPACITY_DEFAULT));
 
     // the rock halo: a soft glow from the measured walls out into the rock, with rock marks fading with it
-    if (option('halo', true)) {
+    if (haloOn()) {
       // the glow follows the walls as drawn (as you sketch); with none drawn yet, the measured outline
       const drawn: HaloLine[] = editor
         .display()
@@ -945,7 +944,7 @@ import { planFrame } from '../lib/snap-types';
     <button title="Fit (or double middle-click)" onclick={fit}><Maximize size={15} /></button>
   </div>
   {#if ready && !stations.length}
-    <div class="empty">Open a cave with surveyed legs to cut cross sections at its stations.</div>
+    <div class="empty">No surveyed legs</div>
   {:else if message}
     <div class="note warn" role="status">{message}</div>
   {:else if caption}

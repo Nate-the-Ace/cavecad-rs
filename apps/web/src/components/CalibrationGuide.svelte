@@ -22,7 +22,7 @@
 
 <div class="guide" role="region" aria-label="Guided calibration">
   <div class="head">
-    <b>Guided calibration</b>
+    <b title="On the X1: M, then Calibration. Shoot with its DIST button. With 8 or more groups: M computes, M applies.">Guided calibration</b>
     <span class="muted">{guide.covered} of {guide.targets.length} directions · {guide.groups.length} group{guide.groups.length === 1 ? '' : 's'}</span>
   </div>
   <p class="say" class:done={guide.done}>{guide.say}</p>
@@ -62,14 +62,12 @@
     <button onclick={live.resetCalibrationGroup} title="Press this when you reset the group on the X1 (its > button)"><RotateCcw size={16} /> Group reset on X1</button>
     <button onclick={live.stopCalibration}><X size={16} /> Close guide</button>
   </div>
-  <p class="muted small">On the X1: M, then Calibration. Shoot with its DIST button. When {guide.can_compute ? 'done' : 'you have 8 or more groups'}: M computes, M applies.</p>
 </div>
 
 <style>
   .guide { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--accent); border-radius: var(--radius); }
   .head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .muted { color: var(--muted); font-size: 12px; }
-  .small { margin: 0; }
   .say { margin: 0; font-size: 16px; font-weight: 700; color: var(--warn); }
   .say.done { color: var(--accent); }
   .dots { display: flex; align-items: center; gap: 6px; }

@@ -124,8 +124,12 @@ export const readAudioNative = (root: string, rel: string): Promise<ArrayBuffer>
 /** True when this device can turn speech into text on the device itself (the iPhone, iPad, Android 13+ and Mac apps where the OS can). False in a browser, on Windows and on Linux. */
 export const speechAvailableNative = async (): Promise<boolean> => isDesktop() && (await call<boolean>('speech_available').catch(() => false));
 
-/** The text of a note's sound (16-bit mono samples at `rate` Hz), made on the device; null when nothing was recognised. */
-export const speechTranscribeNative = (pcm: Uint8Array, rate: number): Promise<string | null> => send('speech_transcribe', pcm, { 'x-rate': String(rate) });
+/** The text of a note's sound (16-bit mono samples at `rate` Hz) in `lang` (BCP-47; '' for the device's own), made on
+ *  the device; null when nothing was recognised. */
+export const speechTranscribeNative = (pcm: Uint8Array, rate: number, lang = ''): Promise<string | null> => send('speech_transcribe', pcm, { 'x-rate': String(rate), 'x-lang': lang });
+
+/** The languages this device turns speech into text in on the device itself (BCP-47, sorted); none in a browser. */
+export const speechLanguagesNative = async (): Promise<string[]> => (isDesktop() ? await call<string[]>('speech_languages').catch(() => []) : []);
 
 /** The text so far of the transcript being made. */
 export const speechProgressNative = (): Promise<string> => call('speech_progress');

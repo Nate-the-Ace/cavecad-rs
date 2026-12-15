@@ -6,6 +6,8 @@
   import { untrack, type Snippet } from 'svelte';
   import { Download } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
+  import PhoneObjectSettings from '../components/PhoneObjectSettings.svelte';
+  import { phone } from '../lib/phone.svelte';
   import { cave, changed, focusStation, setPick } from '../lib/cave.svelte';
   import { engine, loadEngine } from '../lib/engine';
   import { showPanel } from '../lib/workspace.svelte';
@@ -15,8 +17,10 @@
   import { KINDS, STATUSES, checklistCsv, checklistName, effectiveStatus, filterRows, kindCounts, sharedLabels, type StationRow } from '../lib/station-table';
   import { formatLength } from '../lib/units';
 
-  // `compact` is the phone layout (PhoneNotebook only): a fixed two-row header and one bounded list of two-line rows.
-  // `lead` is the phone's Notebook | Stations switch, at the left of the first header row. Desktop never passes either.
+  // `compact` is the phone layout (PhoneNotebook only): a fixed two-row header and one bounded list of read-only rows;
+  // tapping one picks the station and its slide-up (PhoneObjectSettings) edits Status, Who and Team note.
+  // `lead` is an optional snippet at the left of the first header row (the phone's screen menu replaced the view switch
+  // that used it; nothing passes it now). Desktop never passes either.
   // The phone's CSV export is in Settings > Cave (all stations); the dock keeps its download of the rows shown (the share
   // sheet on an iPad, where a download does nothing in the app).
   let { compact = false, lead }: { compact?: boolean; lead?: Snippet } = $props();
@@ -59,6 +63,7 @@
     if (!row.id) return;
     setPick('station', row.id);
     cave.station = row.id;
+    if (compact) phone.objectSettings = true; // the phone's rows are read-only: the station's slide-up edits them
   }
 
   function go(row: StationRow) {
@@ -104,27 +109,22 @@
     </div>
     <div class="clist">
       {#each shown as r (r.id || r.station)}
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the controls inside take the keys -->
-        <div class="srow" class:sel={cave.pick.kind === 'station' && cave.pick.id === r.id} onclick={() => pick(r)} ondblclick={() => go(r)}>
-          <div class="l1">
-            <b class="stn">{r.station}</b>{#if shared.has(r.station)}<span class="badge shared" title="Another station has this name too. Rename one of them.">shared name</span>{/if}
-            <span class="kinds">{#each r.kinds as k}<span class="badge {k}">{KINDS.find((x) => x.key === k)?.label ?? k}</span>{/each}</span>
+        {@const st = effectiveStatus(r)}
+        {@const said = [r.who, r.team].filter((x) => x.trim()).join(' · ')}
+        <button class="srow" class:sel={cave.pick.kind === 'station' && cave.pick.id === r.id} aria-label="Station {r.station}" onclick={() => pick(r)} ondblclick={() => go(r)}>
+          <span class="l1">
+            <b class="stn">{r.station}</b>{#if shared.has(r.station)}<span class="badge shared">shared name</span>{/if}
+            {#if st}<span class="chip st-{st.replace(/ /g, '-')}">{st}</span>{/if}
+            <span class="said">{said}</span>
             <span class="num">{r.z === null ? '' : formatLength(r.z, cave.units, 1)}</span>
-          </div>
-          {#if r.note_text}<div class="nt">{r.note_text}</div>{/if}
-          <div class="l2">
-            <select value={r.status} aria-label="Status of {r.station}" onchange={(e) => mark(r, { status: e.currentTarget.value })}>
-              <option value="">{effectiveStatus(r) === 'open' && !r.status ? 'open' : '-'}</option>
-              {#each STATUSES as s}<option value={s}>{s}</option>{/each}
-            </select>
-            <input value={r.team} placeholder="Team note" aria-label="Team note for {r.station}" maxlength="200" onchange={(e) => mark(r, { team: e.currentTarget.value })} />
-            <input value={r.who} placeholder="Who" aria-label="Who has {r.station}" maxlength="200" onchange={(e) => mark(r, { who: e.currentTarget.value })} />
-          </div>
-        </div>
+          </span>
+          {#if r.note_text}<span class="nt">{r.note_text}</span>{/if}
+        </button>
       {:else}
-        <p class="none">{rows.length ? 'No station matches.' : 'Open a cave to see its stations.'}</p>
+        <p class="none">{rows.length ? 'No station matches' : 'No cave open'}</p>
       {/each}
     </div>
+    <PhoneObjectSettings kinds={['station']} />
   {:else}
   <div class="bar">
     <PanelUndo scope="stations" label="in the station table" />
@@ -170,7 +170,7 @@
             <td><input value={r.who} aria-label="Who has {r.station}" maxlength="200" onchange={(e) => mark(r, { who: e.currentTarget.value })} /></td>
           </tr>
         {:else}
-          <tr><td colspan="8" class="none">{rows.length ? 'No station matches.' : 'Open a cave to see its stations.'}</td></tr>
+          <tr><td colspan="8" class="none">{rows.length ? 'No station matches' : 'No cave open'}</td></tr>
         {/each}
       </tbody>
     </table>
@@ -212,7 +212,7 @@
   .none { color: var(--muted); padding: 14px; }
 
   /* Phone layout: only when PhoneNotebook passes `compact`. */
-  .panel.compact { overflow: hidden; font-size: 14px; }
+  .panel.compact { position: relative; overflow: hidden; font-size: 14px; }
   .compact input, .compact select { font-size: 16px; height: 40px; box-sizing: border-box; padding: 0 6px; }
   .compact button { touch-action: manipulation; }
   .chead { display: flex; flex-direction: column; gap: 2px; padding: var(--p-gap, 4px) var(--p-pad, 6px); border-bottom: 1px solid var(--line); flex: none; }
@@ -223,13 +223,15 @@
   .r2 :global(button:disabled) { opacity: 0.4; }
   .compact .count { font-size: 13px; }
   .clist { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
-  .srow { padding: var(--p-gap, 4px) var(--p-pad, 6px); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+  .srow { display: flex; flex-direction: column; justify-content: center; gap: 2px; width: 100%; min-height: 44px; padding: var(--p-gap, 4px) var(--p-pad, 6px); border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
   .srow.sel { background: var(--accent-bg); }
-  .l1 { display: flex; align-items: center; gap: var(--p-gap, 4px); min-height: 24px; }
+  .l1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .l1 .stn { flex: none; }
-  .l1 .kinds { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+  .l1 .said { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+  .l1 .num { flex: none; }
+  .chip { flex: none; padding: 0 7px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); color: var(--muted); }
+  .chip.st-open { border-color: var(--warn); color: var(--warn); }
+  .chip.st-assigned { border-color: var(--accent); color: var(--accent); }
   .nt { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .l2 { display: grid; grid-template-columns: 84px minmax(0, 1fr) minmax(0, 0.7fr); gap: var(--p-gap, 4px); }
-  .l2 select, .l2 input { width: 100%; }
   .compact .none { padding: var(--p-pad, 6px); }
 </style>

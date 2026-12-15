@@ -17,6 +17,7 @@ import { alignToClip, makeTrack, parseTrack, trackPathOf, type ClipTrack, type T
 import { clipProblem, isClip, photoExt, photoFileName, photoProblem, pictureKey, sha256Hex, staleCached } from './photo-files';
 import { checkPicture, type VerifiedStore } from './verified-files';
 import { forgetWarm, warmClips } from './clip-warm';
+import { isoLocal } from './media-time';
 
 /** This browser's storage for which picture files were already checked (verified-files.ts), or null when blocked. */
 const verifiedStore: VerifiedStore | null = (() => {
@@ -73,6 +74,49 @@ export const photos = $state({
   /** How each clip with depth is placed (by cards or compass), by photo id. */
   place: {} as Record<string, ClipPlace | null>,
 });
+
+/** A picture or clip taken to be placed at a station chosen after (CameraButton's `ask`), not yet in the cave. */
+export interface HeldPicture {
+  file: File;
+  aim: { heading: number | null; tilt: number | null };
+  raw: RawTrack | null;
+  depth: Uint8Array | null;
+  /** The cave it was taken in: the file's `cave_id` ('' while the cave has none yet) and the shelf place ('' for a sample). */
+  cave: HeldCave;
+}
+/** Which cave a held picture belongs to. */
+export interface HeldCave {
+  caveId: string;
+  place: string;
+}
+/** The open cave, as a held picture is tagged. Reads the shelf's fields, so a derived that calls it follows a switch. */
+export function openCave(): HeldCave {
+  const place = shelf.currentId || shelf.sample;
+  return { caveId: engine.caveId(), place };
+}
+/** Whether `c` is the open cave: equal `cave_id`s when both have one, else the same shelf place (a cave gets its id on its first save). */
+export function isOpenCave(c: HeldCave): boolean {
+  const now = openCave();
+  return c.caveId && now.caveId ? c.caveId === now.caveId : c.place === now.place;
+}
+/** The held pictures, by kind of button and cave (`<scope>:<mode>#<n>`): kept here rather than in the button, so a closed
+ * panel or a closed or switched cave never loses one. Only the cave it was taken in shows it again ("Choose station")
+ * or saves it; in another cave it stays held, unseen. Use `heldFor` / `holdPicture` / `releasePicture`. */
+export const heldPictures = $state<Record<string, HeldPicture>>({});
+/** The picture held for this kind of button in the open cave, or null. */
+export function heldFor(base: string): HeldPicture | null {
+  for (const [k, h] of Object.entries(heldPictures)) if (k.startsWith(`${base}#`) && isOpenCave(h.cave)) return h;
+  return null;
+}
+/** Holds a picture for the open cave (one per kind of button per cave). */
+export function holdPicture(base: string, h: Omit<HeldPicture, 'cave'>) {
+  releasePicture(base);
+  heldPictures[`${base}#${Date.now()}-${Math.random().toString(36).slice(2)}`] = { ...h, cave: openCave() };
+}
+/** Drops the open cave's held picture of this kind (after it is kept). */
+export function releasePicture(base: string) {
+  for (const [k, h] of Object.entries(heldPictures)) if (k.startsWith(`${base}#`) && isOpenCave(h.cave)) delete heldPictures[k];
+}
 
 /** Pictures found this session, by path. */
 const found = new Map<string, Blob>();
@@ -369,7 +413,7 @@ export async function addPhotos(files: File[], at: PhotoTarget, scope: Scope, ai
       // the photo and who took it are one undo step (nothing awaited between)
       const r = engine.editGroup(() => {
         const made = engine.photoAdd(
-          { id: plan.id, ext, sha, size: f.size, station: at.station, label: at.label, trip: at.trip, caption: '', heading: aim.heading, tilt: aim.tilt, taken_at: new Date(f.lastModified || Date.now()).toISOString(), seconds },
+          { id: plan.id, ext, sha, size: f.size, station: at.station, label: at.label, trip: at.trip, caption: '', heading: aim.heading, tilt: aim.tilt, taken_at: isoLocal(new Date(f.lastModified || Date.now())), seconds },
           scope,
         );
         if (typeof made !== 'string' && at.by) engine.photoSetBy([made.id], at.by, scope);
@@ -414,7 +458,7 @@ export async function retakePhoto(id: string, file: File, scope: Scope, aim: { h
     photos.unkept = true;
     return kept.message || 'The new picture could not be kept, so the photo is unchanged.';
   }
-  const r = engine.photoRetake(id, { ext, sha, size: file.size, heading: aim.heading, tilt: aim.tilt, taken_at: new Date(file.lastModified || Date.now()).toISOString(), seconds }, scope);
+  const r = engine.photoRetake(id, { ext, sha, size: file.size, heading: aim.heading, tilt: aim.tilt, taken_at: isoLocal(new Date(file.lastModified || Date.now())), seconds }, scope);
   if (typeof r === 'string') return r.replace(/^error: /, '');
   if (seconds !== null) await keepTrack(r.path, sha, seconds, raw);
   if (seconds !== null) await keepDepth(r.path, depth);

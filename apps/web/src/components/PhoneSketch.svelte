@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The phone's Sketch tab: the app's own Map, Profile and Cross Section panels (the ones the desktop dock mounts)
-  // behind one segmented switch, under ONE bar: [Map|Profile|Section] [tools] [undo redo] (Surface Data is in Settings > Cave).
+  // The phone's Sketch tab: the app's own Map, Profile and Cross Section panels (the ones the desktop dock mounts),
+  // behind the screen menu's Sketch rows, under ONE bar: [undo redo] (Photo, Clip and Note are in a picked station's slide-up) (Surface Data is in Settings > Cave).
   // The undo pair is the active view's own scope; the panels' own pairs are hidden (.canvas rule below) so the phone
   // shows just one. Each view is made the first time it is picked and then kept (hidden), so the 3D Map keeps its camera.
   // Under the bar: one 41px row with the drawing-type dropdown and Symbols button (PhoneToolStrip). Over the canvas:
@@ -16,14 +16,12 @@
   import PhoneObjectSettings from './PhoneObjectSettings.svelte';
   import LiveStrip from './LiveStrip.svelte';
   import PanelUndo from './PanelUndo.svelte';
-  import CameraButton from './CameraButton.svelte';
-  import NoteButton from './NoteButton.svelte';
   import MapPanel from '../panels/MapPanel.svelte';
   import ProfilePanel from '../panels/ProfilePanel.svelte';
   import SectionPanel from '../panels/SectionPanel.svelte';
   import { phonePrefs } from '../lib/phone-prefs.svelte';
   import type { Scope } from '../lib/engine';
-  import { phone, showPhoneTab, showSettings, type SketchView } from '../lib/phone.svelte';
+  import { phone, showSettings, type SketchView } from '../lib/phone.svelte';
   import { untrack } from 'svelte';
   import { cave, option } from '../lib/cave.svelte';
   import { survey } from '../lib/survey.svelte';
@@ -55,12 +53,8 @@
 
 <div class="sketch">
   <div class="bar">
-    <div class="seg" role="tablist" aria-label="View">
-      {#each VIEWS as v (v.id)}
-        <button role="tab" aria-selected={current.id === v.id} class:on={current.id === v.id} onclick={() => showPhoneTab(v.id)}>{v.title}</button>
-      {/each}
-    </div>
-    <div class="tools"><CameraButton scope={current.id} /><NoteButton scope={current.id} /></div>
+    <!-- Photo, Clip and Note are in a picked station's slide-up (Nathan, 14 Dec: not twice); the Survey screen has its own -->
+    <div class="tools"></div>
     {#key current.id}<div class="undo"><PanelUndo scope={current.id} label={current.label} /></div>{/key}
   </div>
   <PhoneToolStrip onSymbols={() => (picker = true)} />
@@ -83,16 +77,12 @@
 <style>
   .sketch { display: flex; flex-direction: column; height: 100%; }
   .bar { display: flex; align-items: center; gap: var(--p-gap); padding: 0 var(--p-gap); min-height: var(--p-hit); flex: none; background: var(--panel); border-bottom: 1px solid var(--line); }
-  .seg { display: flex; flex: none; border: 1px solid var(--line); border-radius: var(--p-radius); overflow: hidden; }
-  .seg button { min-height: 36px; padding: 0 9px; border: 0; background: var(--panel-2); color: var(--text); font: inherit; font-size: var(--p-font-small); cursor: pointer; touch-action: manipulation; }
-  .seg button + button { border-left: 1px solid var(--line); }
-  .seg button.on { background: var(--accent); color: #fff; font-weight: 600; }
   .tools { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--p-gap); }
   .undo :global(button) {
     min-width: var(--p-hit); min-height: var(--p-hit); padding: 0; border: 0; border-radius: var(--p-radius); background: none; color: var(--text);
     display: inline-flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation;
   }
-  .undo { display: flex; flex: none; }
+  .undo { display: flex; flex: none; margin-left: auto; }
   .undo :global(svg) { width: 20px; height: 20px; }
   .undo :global(button:disabled) { opacity: 0.35; }
   .canvas { flex: 1; min-height: 0; position: relative; --p-live-inset: 52px; }

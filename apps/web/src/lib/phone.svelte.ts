@@ -1,7 +1,7 @@
-// The phone layout: on a screen the size of a phone (an iPhone either way up), CaveCAD shows one screen at a time with
-// a row of tabs along the top (Caves, Survey, Sketch, Notebook, Settings) instead of the dock of panels and the ribbon.
-// Sketch holds the Map, Profile and Cross Section behind a segmented switch; Notebook holds the Notebook and Stations.
-// Which tab (and which view inside it) is showing is kept on this device.
+// The phone layout: on a screen the size of a phone, CaveCAD shows one screen at a time under one top bar: the screen
+// menu (components/ScreenMenu.svelte, rows from lib/screen-menu.ts) lists Caves, Survey, the Sketch views (Map, Profile,
+// Section), the Notebook views (Shots, Stations, Photos, Notes, Cavers) and every Settings section. Which screen (and
+// which view inside it) is showing is kept on this device.
 
 /** Narrower than this, or shorter than PHONE_HEIGHT (a phone held sideways), is a phone. */
 const PHONE_WIDTH = 600;
@@ -9,11 +9,11 @@ const PHONE_HEIGHT = 500;
 const QUERY = `(max-width: ${PHONE_WIDTH}px), (max-height: ${PHONE_HEIGHT}px)`;
 const TAB_KEY = 'cavecad.phoneTab';
 
-/** The phone's tabs, left to right: Caves far left, Settings far right. */
+/** The phone's screens, in the order the screen menu lists them. */
 export const PHONE_TABS = ['caves', 'survey', 'sketch', 'notebook', 'settings'] as const;
 export type PhoneTab = (typeof PHONE_TABS)[number];
 export type SketchView = 'map' | 'profile' | 'section';
-export type NotebookView = 'notebook' | 'stations' | 'photos' | 'notes' | 'cavers';
+export type NotebookView = 'notebook' | 'stations' | 'photos' | 'videos' | 'notes' | 'cavers';
 
 /** Where a workspace panel id (or an old stored tab) lands on the phone. */
 const PANEL_TO_TAB: Record<string, { tab: PhoneTab; sketch?: SketchView; notebook?: NotebookView }> = {
@@ -27,6 +27,7 @@ const PANEL_TO_TAB: Record<string, { tab: PhoneTab; sketch?: SketchView; noteboo
   notebook: { tab: 'notebook', notebook: 'notebook' },
   stations: { tab: 'notebook', notebook: 'stations' },
   photos: { tab: 'notebook', notebook: 'photos' },
+  videos: { tab: 'notebook', notebook: 'videos' },
   notes: { tab: 'notebook', notebook: 'notes' },
   cavers: { tab: 'notebook', notebook: 'cavers' },
   settings: { tab: 'settings' },

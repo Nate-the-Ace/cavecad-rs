@@ -145,3 +145,12 @@ FoldCaveId CaveFold Text
 FoldCaveName CaveFold Text
 FoldFromDevice CaveFold Text
 FoldPrefix CaveFold Text
+PhotoTrimIn Photo Number
+PhotoTrimOut Photo Number
+PhotoPoster Photo Number
+PhotoMute Photo Flag
+PhotoHeadingTurn Photo Number
+PhotoTiltTurn Photo Number
+PhotoHeadingGiven Photo Number
+PhotoTiltGiven Photo Number
+NoteLanguage VoiceNote Text

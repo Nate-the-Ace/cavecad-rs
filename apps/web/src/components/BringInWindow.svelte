@@ -4,6 +4,7 @@
   // caves' counts. 2 Tie stations: the plan of both, suggested ties (Tie) and made ties (×), the loops the ties close.
   // 3 Clashes: one card per kind (names, settings, label-only, patterns, cavers, files) with what will happen, the
   // prefix or "Keep both names", and a small plan with the new names. The state and the steps are bring-in.svelte.ts.
+  import { ArrowRight, Check, X } from '@lucide/svelte';
   import { addTie, bringIn, closeBringIn, removeTie, runBringIn, setKeepBoth, setPrefix } from '../lib/bring-in.svelte';
   import { checkBringInPrefix } from '../lib/bring-in';
   import { cave } from '../lib/cave.svelte';
@@ -181,7 +182,7 @@
                 <li>{plural(p.counts.features, 'drawn line')}, {plural(p.counts.symbols, 'symbol')}</li>
               </ul>
             </div>
-            <div class="arrow">→</div>
+            <div class="arrow"><ArrowRight size={18} /></div>
             <div class="cv">
               <div class="h">Into</div>
               <div class="n">{win.yours.name}</div>
@@ -191,25 +192,24 @@
               </ul>
             </div>
           </div>
-          {#if p.needs_new_ids}<p class="err">{p.new_ids_note}</p>{:else}<p class="note">Nothing changes until the last step. Their edits come in as they were made, under their own names; the ties and renames you choose here are one step of yours.</p>{/if}
+          {#if p.needs_new_ids}<p class="err">{p.new_ids_note}</p>{/if}
         </div>
       {:else if win.step === 1}
         <div class="side">
-          <div class="q">Which of their stations are yours?</div>
-          <p class="note tight">Click one of theirs, then the station of yours it is. Same names near the entrance are suggested.</p>
+          <div class="q" title="Click one of theirs, then the station of yours it is. Same names near the entrance are suggested">Which of their stations are yours?</div>
           {#each win.ties as t, i (`${t.theirs}|${t.yours}`)}
-            <div class="tie set"><span class="tl">{nameOf(t.theirs, true)}</span> theirs = <span class="yl">{nameOf(t.yours, false)}</span> yours<span class="x">tied ✓</span><button class="rm" title="Remove this tie" aria-label="Remove the tie of {nameOf(t.theirs, true)}" onclick={() => removeTie(i)}>×</button></div>
+            <div class="tie set"><span class="tl">{nameOf(t.theirs, true)}</span> theirs = <span class="yl">{nameOf(t.yours, false)}</span> yours<span class="x">tied <Check size={12} /></span><button class="rm" title="Remove this tie" aria-label="Remove the tie of {nameOf(t.theirs, true)}" onclick={() => removeTie(i)}><X size={12} /></button></div>
           {/each}
           {#each offered as s (`${s.theirs}|${s.yours}`)}
             <div class="tie sugg"><span class="tl">{nameOf(s.theirs, true)}</span> theirs = <span class="yl">{nameOf(s.yours, false)}</span> yours<span class="x">suggested</span><button class="mini" onclick={() => addTie(s)}>Tie</button></div>
           {/each}
-          {#if armed}<div class="tie sugg"><span class="tl">{nameOf(armed, true)}</span> theirs = <span class="x">now click the station of yours it is</span></div>{/if}
+          {#if armed}<div class="tie sugg"><span class="tl">{nameOf(armed, true)}</span> theirs = <span class="x">yours?</span></div>{/if}
           {#each p.loops as l}
             {@const pct = l.length > 0 ? (100 * l.misfit) / l.length : 0}
             <div class="fit" class:bad={pct > 1}>Loop closes: {len(l.misfit)} apart over {len(l.length)} ({pct.toFixed(1)}%).{pct > 1 ? ' Check this tie: the two stations may not be the same place.' : ' Good.'}</div>
           {/each}
-          {#if p.needs_tie}<p class="note">Their survey is not tied yet, so it is drawn where it would float.</p>{/if}
-          {#if !p.positions.some((s) => s.theirs)}<p class="note">Theirs has no survey (photos or notes only), so it needs no tie.</p>{/if}
+          {#if p.needs_tie}<p class="note">Not tied yet</p>{/if}
+          {#if !p.positions.some((s) => s.theirs)}<p class="note">No survey in theirs: no tie needed</p>{/if}
         </div>
         <div class="planbox"><BringInPlan positions={p.positions} ties={win.ties} {armed} onpick={pick} /></div>
       {:else}
@@ -234,7 +234,7 @@
             </div>
           {/if}
           {#each of('setting-differs') as s}
-            <div class="clash"><div class="ct">{settingName(s.key)}: yours {settingValue(s.key, s.yours)}, theirs {settingValue(s.key, s.theirs)}</div><div class="cd">Yours is kept.{#if /scale/i.test(s.key)}{' '}It only changes how text and symbols print, never positions.{/if}</div></div>
+            <div class="clash"><div class="ct">{settingName(s.key)}: yours {settingValue(s.key, s.yours)}, theirs {settingValue(s.key, s.theirs)}</div><div class="cd" title={/scale/i.test(s.key) ? 'It only changes how text and symbols print, never positions' : undefined}>Yours is kept.</div></div>
           {/each}
           {#if labelOnly.count}
             <div class="clash">
@@ -309,7 +309,6 @@
   .cv ul { margin: 0; padding-left: 16px; font-size: 12px; }
   .arrow { display: grid; place-items: center; font-size: 20px; color: var(--muted); }
   .note { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
-  .note.tight { margin-top: 2px; }
   .q { font-weight: 600; color: var(--text-strong); }
   .side { width: 300px; flex: none; border-right: 1px solid var(--line); padding: 12px; overflow: auto; }
   .planbox { flex: 1; position: relative; min-width: 0; }

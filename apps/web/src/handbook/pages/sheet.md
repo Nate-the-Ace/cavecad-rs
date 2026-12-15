@@ -28,6 +28,15 @@ The Sheet panel only shows the page. You change it from the **Sheets** tab at th
 - The paper follows your units until you pick one yourself: metric caves start on metric paper, imperial caves on imperial.
 - The page you see is exactly what **PNG** and **Print** produce.
 
+### Sheets of your own, viewframes and section grids
+
+1. Click the sheet name at the top left of the **Sheet** panel to open the list: the **Quick sheet**, your own sheets, then each section grid with its sheets under it. Click one to show it. Its settings open in a tab on the ribbon (on a phone, in the settings strip).
+2. A sheet of your own shows **Name**, **Paper** (**Paper**, **Portrait**, **Band for the title**) and **Title block**. Two sheets cannot share a name. Frames that filled the page fill the new paper; others keep their size and stay on it.
+3. Click a viewframe on the sheet to change its **Scale** (or type one in **1:N**, such as `1:250` or `1" = 20 ft`), **Twist**, **Lock** and **Label**. **Shows** has a button for walls, the centreline, each Draw tab family, symbols and everything else: press one to hide or show that family through this frame. Shift-click more frames to change them together. A locked frame keeps its scale and twist.
+4. A section grid's sheet shows the grid's settings: **Which** sections (**All sketched**, **By trip**, **Picked**), **Trip**, **Paper**, **Scale**, **Portrait**, what each cell shows, and its title block. Every change lays the grid out again; sheets you changed by hand are kept.
+5. In **Title block**, a blue word is what the notebook fills in. Type over it to make it yours; clear it to follow the notebook again. **All fields…** has the rest.
+6. Each sheet, frame and grid change is one step of the Sheet panel's **Undo**.
+
 ## What can go wrong
 
 | Message or symptom | What it means | Do this |
@@ -36,6 +45,9 @@ The Sheet panel only shows the page. You change it from the **Sheets** tab at th
 | "No scale fits this cave on this paper." | Even the smallest scale is too large for this paper. | Choose a bigger paper. |
 | "Could not open the print dialog." | The browser blocked the print window. | Allow pop-ups for CaveCAD, or use **PNG** instead. |
 | The page is blank | No cave is open, or the engine is still loading. | Open a cave and wait a moment. |
+| "another sheet is already called …" | Two sheets cannot share a name. | Choose another name. |
+| Scale and Twist are greyed | The frame is locked. | Press **Lock** to unlock it. |
+| "type a scale like 1:250 or 1" = 20 ft (1:10 to 1:100000)" | The typed scale is not one, or is too large or too small. | Type a scale in that range. |
 
 ## Related
 

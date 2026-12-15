@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Declutter, round 2</title>
+<style>
+  :root { --bg: #151f28; --panel: #1b2733; --panel-2: #213040; --line: #374d62; --text: #ecf5fe; --muted: #a9b8c6; --accent: #188cff; --accent-bg: #2e455c; --field: #121a21; --warn: #f0b24a; --ok: #2fb36d; --danger: #ff7b6b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e151c; color: var(--text); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  svg.i.s { width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; }
+  .page { max-width: 1240px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .lede { color: var(--muted); margin: 0 0 18px; max-width: 900px; }
+  .item { margin: 26px 0; }
+  .item h3 { font-size: 15px; margin: 0 0 2px; }
+  .item h3 .n { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 5px; margin-right: 6px; border-radius: 12px; background: var(--accent); color: #fff; font-size: 12px; }
+  .why { color: var(--muted); font-size: 13px; margin: 0 0 8px; max-width: 900px; }
+  .anno { margin: 6px 0 0; font-size: 12px; color: var(--warn); font-style: italic; max-width: 900px; }
+  .pair { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  .card { width: 375px; max-width: calc(100vw - 32px); background: var(--bg); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; position: relative; }
+  .card.wide { width: 620px; }
+  .lab { padding: 4px 10px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--panel); border-bottom: 1px solid var(--line); }
+  .after .lab { color: var(--ok); }
+  .in { padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .b { min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; }
+  .b.sm { min-height: 32px; padding: 0 9px; font-size: 12px; border-radius: 8px; }
+  .b.pri { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .b.icon { width: 40px; padding: 0; }
+  .b.sm.icon { width: 32px; }
+  .b.danger { color: var(--danger); }
+  .f1 { flex: 1; min-width: 0; }
+  .fld { flex: 1; min-width: 0; min-height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); display: flex; align-items: center; justify-content: space-between; color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .fld i { font-style: normal; color: var(--muted); font-weight: 600; font-size: 12px; }
+  .txt { font-size: 12px; color: var(--muted); }
+  .mark { outline: 1px dashed var(--warn); outline-offset: 1px; }
+  .menu { position: absolute; right: 10px; top: 92px; width: 210px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 24px rgb(0 0 0 / 0.45); z-index: 2; }
+  .menu .m { min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 8px; font-size: 13px; }
+  .menu .m.danger { color: var(--danger); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+  .shots .st { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 2px 6px; font-weight: 600; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .shots .sh { display: flex; gap: 6px; padding: 6px; border-bottom: 1px solid var(--line); background: var(--bg); position: relative; }
+  .shots .ro { display: flex; gap: 14px; align-items: center; min-height: 44px; padding: 0 10px; border-bottom: 1px solid var(--line); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .shots .ro span i { font-style: normal; color: var(--muted); font-size: 11px; margin-right: 3px; }
+  .swipe { --w: 373px; border-bottom: 1px solid var(--line); overflow: hidden; }
+  .swipe .track { display: flex; width: calc(var(--w) + 84px); transform: translateX(-84px); }
+  .swipe .track > .sh, .swipe .track > .ro { border-bottom: 0; }
+  .swipe .shift { flex: none; width: calc(100% - 84px); transform: translateX(0); }
+  .swipe .del { width: 84px; flex: none; display: flex; align-items: center; justify-content: center; gap: 4px; background: #b3372a; color: #fff; font-weight: 600; font-size: 13px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font-size: 13px; }
+  .grid2 span { display: flex; align-items: center; gap: 6px; min-height: 32px; }
+  .disc { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
+  .lst .r { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .chip { padding: 1px 8px; border-radius: 10px; font-size: 11px; background: var(--accent-bg); white-space: nowrap; }
+  .chip.muted { background: none; border: 1px dashed var(--line); color: var(--muted); }
+  .thumb { width: 44px; height: 32px; border-radius: 4px; background: linear-gradient(160deg, #f5f1e6, #cfc8b6); flex: none; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="cam" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="bt" viewBox="0 0 24 24"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></symbol>
+  <symbol id="unplug" viewBox="0 0 24 24"><path d="m19 5 3-3"/><path d="m2 22 3-3"/><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+  <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+  <symbol id="redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="pencil" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/></symbol>
+  <symbol id="share" viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></symbol>
+  <symbol id="sq" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/></symbol>
+  <symbol id="sqcheck" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="link" viewBox="0 0 24 24"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" x2="16" y1="12" y2="12"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/></symbol>
+</svg>
+
+<div class="page">
+  <h1>Clean-up, round 2: your changes</h1>
+  <p class="lede">The items you marked Change on the first page, redrawn. Item 6 (remove Standard, Accuracy and Calibration from
+  Settings › Connection) and the 12 items you marked Do it need no second look. Each item below has your feedback box.</p>
+
+  <div class="item" data-fb="2"><h3><span class="n">2</span>Survey: one instrument button</h3>
+    <p class="why">Your change: when an instrument is connected, its own button replaces Connect, and Disconnect is inside it.</p>
+    <div class="pair">
+      <div class="card after"><div class="lab">Not connected</div><div class="in"><div class="row"><span class="b icon"><svg class="i"><use href="#undo"/></svg></span><span class="b icon"><svg class="i"><use href="#redo"/></svg></span><span class="f1" style="text-decoration:underline dotted">ENTRANCE SERIES</span><span class="b pri"><svg class="i"><use href="#bt"/></svg>Connect</span><span class="b icon"><svg class="i"><use href="#more"/></svg></span></div></div></div>
+      <div class="card after" style="min-height:190px"><div class="lab">Connected, its menu open</div><div class="in"><div class="row"><span class="b icon"><svg class="i"><use href="#undo"/></svg></span><span class="b icon"><svg class="i"><use href="#redo"/></svg></span><span class="f1" style="text-decoration:underline dotted">ENTRANCE SERIES</span><span class="b mark"><span class="dot"></span>DistoX2<svg class="i"><use href="#chev"/></svg></span><span class="b icon"><svg class="i"><use href="#more"/></svg></span></div></div>
+        <div class="menu"><div class="m"><svg class="i"><use href="#gear"/></svg>Connection settings</div><div class="m danger"><svg class="i"><use href="#unplug"/></svg>Disconnect</div></div></div>
+    </div></div>
+
+  <div class="item" data-fb="5a"><h3><span class="n">5A</span>Shots: keep typing in the rows, swipe left to delete (chosen)</h3>
+    <p class="why">The rows stay editable. The trash button goes; a row swiped left shows Delete. Your change: the station label sits inline with its readings instead of on a row of its own.</p>
+    <div class="pair">
+      <div class="card after"><div class="lab">Rows</div><div class="in shots" style="padding:0">
+        <div class="sh"><b style="width:30px;align-self:center">A1</b><span class="fld"><i>Tape</i>28.5</span><span class="fld"><i>Az</i>205</span><span class="fld"><i>Inc</i>-11</span></div>
+        <div class="swipe"><div class="track"><div class="sh" style="width:var(--w);flex:none"><b style="width:30px;align-self:center">A2</b><span class="fld"><i>Tape</i>33</span><span class="fld"><i>Az</i>218.5</span><span class="fld"><i>Inc</i>-8.5</span></div><div class="del"><svg class="i"><use href="#trash"/></svg>Delete</div></div></div>
+        <div class="sh"><b style="width:30px;align-self:center">A3</b><span class="fld"><i>Tape</i>42</span><span class="fld"><i>Az</i>224</span><span class="fld"><i>Inc</i>-87.5</span></div>
+      </div></div>
+    </div>
+    <p class="anno"><svg class="i s"><use href="#pen"/></svg>Decided 14 Dec: 5A with the From station inline; each block is 'A1  Tape Az Inc' with the station's walls 'L R U D' (letters inside the boxes) on a second line right under it.</p>
+  </div>
+
+  <div class="item" data-fb="5b"><h3><span class="n">5B</span>Shots: read-only rows like Stations, tap to edit, swipe to delete</h3>
+    <p class="why">Rows show the readings as text; a tap opens the leg's slide-up (Tape, Az, Inc, Note); swipe left deletes. Typing a whole page of readings takes a tap per shot.</p>
+    <div class="pair">
+      <div class="card after"><div class="lab">Rows</div><div class="in shots" style="padding:0">
+        <div class="st">A1</div>
+        <div class="ro"><span><i>Tape</i>28.5</span><span><i>Az</i>205</span><span><i>Inc</i>-11</span></div>
+        <div class="st">A2</div>
+        <div class="swipe"><div class="track"><div class="ro" style="width:var(--w);flex:none"><span><i>Tape</i>33</span><span><i>Az</i>218.5</span><span><i>Inc</i>-8.5</span></div><div class="del"><svg class="i"><use href="#trash"/></svg>Delete</div></div></div>
+        <div class="st">A3</div>
+        <div class="ro"><span><i>Tape</i>42</span><span><i>Az</i>224</span><span><i>Inc</i>-87.5</span></div>
+      </div></div>
+    </div></div>
+
+  <div class="item" data-fb="7"><h3><span class="n">7</span>Photo viewer: Trim inside Edit</h3>
+    <p class="why">Your change: Trim is a kind of edit. The footer becomes Edit, Share and ⋯ (Remove); Edit's sheet has Trim for a clip.</p>
+    <div class="pair">
+      <div class="card after"><div class="lab">Footer</div><div class="in"><div class="row"><span class="b f1"><svg class="i"><use href="#pencil"/></svg>Edit</span><span class="b f1"><svg class="i"><use href="#share"/></svg>Share</span><span class="b icon"><svg class="i"><use href="#more"/></svg></span></div></div></div>
+      <div class="card after"><div class="lab">Edit, for a clip</div><div class="in"><span class="fld" style="color:var(--muted)">Caption</span><span class="fld">Station A4<svg class="i"><use href="#chev"/></svg></span><div class="row mark"><span class="b f1">Trim</span><span class="b f1">Poster frame</span></div><div class="row"><span class="b f1">Retake</span><span class="b pri f1">Done</span></div></div></div>
+    </div></div>
+
+  <div class="item" data-fb="8"><h3><span class="n">8</span>Settings › Sketch: tick boxes in two columns</h3>
+    <div class="pair">
+      <div class="card after"><div class="lab">Proposed</div><div class="in"><div class="grid2 mark"><span><svg class="i"><use href="#sqcheck"/></svg>Live shot strip</span><span><svg class="i"><use href="#sqcheck"/></svg>Wall guides from clips</span><span><svg class="i"><use href="#sq"/></svg>Snap to grid</span><span><svg class="i"><use href="#sqcheck"/></svg>Pen pressure</span></div><span class="fld">Symbols standard<svg class="i"><use href="#chev"/></svg></span><div class="disc">Grid and snap<svg class="i"><use href="#right"/></svg></div><div class="disc">Drawing feel<svg class="i"><use href="#right"/></svg></div></div></div>
+    </div></div>
+
+  <div class="item" data-fb="14"><h3><span class="n">14</span>Scans: a page's trip follows its stations</h3>
+    <p class="why">Today a trip keeps a hand-made list of linked scan pages (the Trip menu and Link to trip). A placed page already knows which stations its spots are matched to, and each station belongs to the trips that surveyed it. So a page's trips can be worked out instead of linked: nothing to keep in step by hand.</p>
+    <div class="pair">
+      <div class="card wide"><div class="lab">Now</div><div class="in"><div class="row"><span class="b sm">Add scans…</span><span class="b sm">Trip: MAIN TRUNK<svg class="i"><use href="#chev"/></svg></span><span class="b sm"><svg class="i"><use href="#link"/></svg>Link to trip</span><span class="b sm">Trim to outline</span><span class="b sm">Align under map</span></div><div class="lst"><div class="r"><span class="thumb"></span>page-1.png</div><div class="r"><span class="thumb"></span>page-2.png</div><div class="r"><span class="thumb"></span>page-3.png</div></div></div></div>
+      <div class="card wide after"><div class="lab">Proposed</div><div class="in"><div class="row mark"><span class="b sm"><svg class="i"><use href="#plus"/></svg>Add scans</span><span class="b sm">Trim to outline</span><span class="b sm">Align under map</span></div><div class="lst"><div class="r"><span class="thumb"></span><span class="f1">page-1.png</span><span class="chip">MAIN TRUNK</span></div><div class="r"><span class="thumb"></span><span class="f1">page-2.png</span><span class="chip">MAIN TRUNK</span><span class="chip">WEST MAZE</span></div><div class="r"><span class="thumb"></span><span class="f1">page-3.png</span><span class="chip muted">not placed</span></div></div></div></div>
+    </div>
+    <p class="anno"><svg class="i s"><use href="#pen"/></svg>A page's trips = the trips of the stations its spots are matched to (page-2 is matched to A14, a tie-in station both trips share). Worked out every time, never stored, so moving a shot to another trip moves its pages too. The trip's Notebook › Scans lists the pages matched to its stations. The Trip menu and Link to trip go.</p>
+    <p class="anno"><svg class="i s"><use href="#pen"/></svg>Decided in chat (14 Dec): a page not placed yet belongs to no trip; the links people already made are kept in the file but no longer used; adding scans from a trip's notebook page does not tie them to that trip.</p>
+  </div>
+</div>
+<script src="tools/feedback.js" defer></script>
+</body>
+</html>

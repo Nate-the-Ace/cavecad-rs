@@ -35,7 +35,6 @@
     {:else}
       <div class="brand"><img src="/favicon.svg" alt="" width="34" height="34" />CaveCAD</div>
       <h1>Before you start: our privacy policy</h1>
-      <p class="sub">Please read to the end. You need to agree to use CaveCAD.</p>
       <div class="doc">
         <div class="prog" role="progressbar" aria-label="Reading progress" aria-valuenow={Math.round(ratio * 100)}><i style="width:{ratio * 100}%"></i></div>
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -- a scrollable region must be reachable by keyboard (Tab, then arrows/PageDown) -->
@@ -49,9 +48,9 @@
         </div>
       </div>
       <div class="foot">
-        <span class="hint">{done ? 'Thanks for reading.' : 'Scroll to the end to enable the agree button.'}</span>
+        <span class="spacer"></span>
         <button class="btn" onclick={declinePolicy}>Decline</button>
-        <button class="btn primary" disabled={!done} onclick={acceptPolicy}>I agree and continue</button>
+        <button class="btn primary" disabled={!done} onclick={acceptPolicy}>{done ? 'I agree and continue' : 'Read to the end to agree'}</button>
       </div>
     {/if}
   </div>
@@ -73,10 +72,10 @@
   .txt ul { padding-left: 20px; margin: 6px 0; }
   .meta { color: var(--muted); font-size: 12px; margin-top: 14px; }
   .foot { width: min(720px, 100%); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .hint { flex: 1; color: var(--muted); font-size: 12px; min-width: 160px; }
+  .spacer { flex: 1; min-width: 160px; }
   /* a phone: the hint on its own line, then Decline and I agree side by side, I agree the wider */
   @media (max-width: 600px) {
-    .hint { flex-basis: 100%; }
+    .spacer { display: none; }
     .foot .btn { flex: 1; }
     .foot .btn.primary { flex: 2; }
   }

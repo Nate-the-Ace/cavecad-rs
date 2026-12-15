@@ -2,6 +2,7 @@
   // The pattern editor: linetypes (dashes, dots and motifs along a line), fills (hatches, dots and tiled motifs inside an area) and
   // the motifs they repeat. Patterns that come with CaveCAD are copied to change; the cave's own are kept in the cave file.
   import { onMount } from 'svelte';
+  import { Plus } from '@lucide/svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, loadEngine } from '../lib/engine';
   import { drawing } from '../lib/line-style.svelte';
@@ -284,12 +285,9 @@
       <button role="tab" aria-selected={kind === k} class:on={kind === k} onclick={() => setKind(k as PatternKind)}>{TITLES[k as PatternKind]}</button>
     {/each}
   </div>
-  {#if !cave.hasCave}
-    <p class="help">Open a cave to make your own.</p>
-  {/if}
   <div class="body">
     <div class="list" bind:this={listEl}>
-      <button class="new" onclick={create} disabled={!cave.hasCave}>+ New</button>
+      <button class="new" onclick={create} disabled={!cave.hasCave} title={cave.hasCave ? 'A new pattern in this cave' : 'Open a cave to make your own'}><Plus size={14} /> New</button>
       {#if kind === 'fill'}
         <button class="new" onclick={() => patInput?.click()} disabled={!cave.hasCave} title="Read an AutoCAD hatch pattern file (.pat) into your fills">Import .pat…</button>
         <label class="small-check col" title="acadiso.pat and most metric files are millimetres; AutoCAD's acad.pat is inches">File units
@@ -346,9 +344,7 @@
           {#if libPicked}<button class="danger" onclick={removeFromLibrary}>Remove from my library…</button>{/if}
         </div>
       {/if}
-      {#if !shown}
-        <p class="help">Pick one to look at it, or press New.</p>
-      {:else}
+      {#if shown}
         {#key `${kind}:${shown.name}:${current ? 'saved' : libPicked ? 'library' : 'new'}`}
           {#if kind === 'line'}
             <LineEditor def={shown as LineDef} {lib} onsaved={saved} onremoved={removed} onduplicate={libPicked ? useFromLibrary : duplicate} ondirty={(d) => (dirty = d)} unsaved={!current && !libPicked} fromLibrary={!!libPicked} />
@@ -368,7 +364,6 @@
   .tabs { display: flex; border-bottom: 1px solid var(--line); }
   .tabs button { flex: 1; padding: 8px; background: none; border: none; border-bottom: 2px solid transparent; color: var(--muted); font: inherit; cursor: pointer; }
   .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
-  .help { margin: 6px 10px 0; font-size: 12px; color: var(--muted); }
   .body { display: flex; flex: 1; min-height: 0; gap: 10px; padding: 8px 10px 10px; }
   .list { width: 170px; flex: none; display: flex; flex-direction: column; gap: 2px; overflow: auto; }
   .saved { margin: 0 0 8px; padding: 6px 8px; font-size: 12px; border-radius: var(--radius); background: var(--accent-bg); }
@@ -388,7 +383,7 @@
   .swatch { display: block; margin-top: 3px; }
   .swatch :global(canvas) { border: none; background: none; }
   .item, .new { text-align: left; padding: 5px 8px; font: inherit; color: var(--text); background: none; border: 1px solid transparent; border-radius: var(--radius); cursor: pointer; }
-  .new { border-color: var(--line); background: var(--panel-2); margin-bottom: 4px; }
+  .new { border-color: var(--line); background: var(--panel-2); margin-bottom: 4px; display: inline-flex; align-items: center; gap: 4px; }
   .new:disabled { opacity: 0.5; cursor: default; }
   .item:hover { background: var(--panel-2); }
   .item.on { background: var(--accent-bg); border-color: var(--accent); }

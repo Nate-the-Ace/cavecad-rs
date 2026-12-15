@@ -26,6 +26,14 @@ export function setSymbolCatalogue(list: SymbolDef[]) {
   catalogue = new Map(list.map((s) => [s.key, s]));
 }
 
+/** The catalogue's symbols as choices ([kind, name], by name): what a placed symbol may be changed to. */
+export function symbolChoices(): [string, string][] {
+  return [...catalogue.values()]
+    .filter((s) => s.key.startsWith('sym-'))
+    .map((s): [string, string] => [s.key, s.name])
+    .sort((a, b) => a[1].localeCompare(b[1]));
+}
+
 /** True for a type that is a symbol rather than a line. */
 export function isSymbolKind(kind: string | undefined): boolean {
   return !!kind && kind.startsWith('sym-');

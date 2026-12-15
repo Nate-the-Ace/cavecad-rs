@@ -1,10 +1,13 @@
 // State every panel shares about the open cave. The cave itself lives in the Rust engine; this
 // only says "it changed, look again" so panels refresh together.
 
+import { untrack } from 'svelte';
 import { installHandInk } from './hand-ink-option';
+import { HALO_DEFAULT, deviceHalo, type HaloData } from './halo-props';
 import type { Units } from './units';
 import { engine } from './engine';
 import { setHiddenTest } from './section-glyph';
+import { OWN_KINDS, toggledPicks } from './pick-run';
 
 const UNITS_KEY = 'cavecad.units';
 
@@ -41,7 +44,7 @@ function savedSections(): { map: boolean; profile: boolean; profileSketches: boo
 }
 
 /** What can be picked in a view to get a tab of its own in the ribbon (see `inspectors.ts`). */
-export type PickKind = '' | 'station' | 'leg' | 'splay' | 'halo' | 'viewframe' | 'scan' | 'sectiongrid' | 'photo' | 'voice' | 'measure';
+export type PickKind = '' | 'station' | 'leg' | 'splay' | 'halo' | 'viewframe' | 'scan' | 'sectiongrid' | 'photo' | 'voice' | 'measure' | 'trip' | 'member' | 'scanpage' | 'sheet';
 
 /** Picks a thing (a tool and a selected line are put down: one thing is picked at a time). */
 export function setPick(kind: PickKind, id: string) {
@@ -51,21 +54,21 @@ export function setPick(kind: PickKind, id: string) {
 }
 
 /**
- * Adds a station, leg, splay or placed scan to what is picked (or takes it out again), keeping lines already selected: a touch screen
- * builds a multiple selection by tapping. A halo or viewframe is always picked alone.
+ * Adds a thing to what is picked (or takes it out again): a station, leg, splay, placed scan, photo, voice note or measurement keeps lines
+ * already selected (a touch screen builds a multiple selection by tapping); a trip, member, scan page, viewframe, section grid or sheet
+ * joins only others of its kind. A halo is always picked alone.
  */
 export function togglePick(kind: PickKind, id: string) {
   if (!kind) return setPick('', '');
-  const multi = (k: PickKind) => k === 'station' || k === 'leg' || k === 'splay' || k === 'scan' || k === 'photo' || k === 'voice' || k === 'measure';
-  if (!multi(kind)) return setPick(kind, id);
-  const has = cave.picks.some((p) => p.kind === kind && p.id === id);
-  const base = cave.picks.filter((p) => multi(p.kind));
-  const next = has ? base.filter((p) => !(p.kind === kind && p.id === id)) : [...base, { kind, id }];
+  const next = toggledPicks(cave.picks, kind, id) as { kind: PickKind; id: string }[] | null;
+  if (!next) return setPick(kind, id);
+  // a trip, member, scan page, viewframe, grid or sheet is picked only among its own kind: lines selected go too (lib/pick-run.ts)
+  if (OWN_KINDS.includes(kind)) cave.selected = '';
   cave.picks = next;
   cave.pick = next[0] ? { ...next[0] } : { kind: '', id: '' };
 }
 
-/** Adds a station, leg, splay or placed scan to what is picked (already in: stays in). A halo or viewframe is picked alone. */
+/** Adds a station, leg, splay or placed scan to what is picked (already in: stays in). A halo is picked alone. */
 export function addPick(kind: PickKind, id: string) {
   if (!kind) return;
   if (cave.picks.some((p) => p.kind === kind && p.id === id)) return;
@@ -75,6 +78,13 @@ export function addPick(kind: PickKind, id: string) {
 /** Takes a station, leg, splay or placed scan out of what is picked. */
 export function dropPick(kind: PickKind, id: string) {
   if (cave.picks.some((p) => p.kind === kind && p.id === id)) togglePick(kind, id);
+}
+
+/** Picks several things at once (a run picked in a list); the first is `pick`. Lines selected are let go. */
+export function setPicks(list: { kind: PickKind; id: string }[]) {
+  cave.picks = list.map((p) => ({ ...p }));
+  cave.pick = list[0] ? { ...list[0] } : { kind: '', id: '' };
+  if (list.length) cave.selected = '';
 }
 
 /** Lets go of whatever is picked. */
@@ -222,9 +232,49 @@ export function option<T extends number | boolean | string>(id: string, fallback
   return (typeof v === typeof fallback ? v : fallback) as T;
 }
 
-/** The rock halo's settings, shared by every view: how far it reaches (metres) and how it fades. */
-export const haloReach = () => option('haloReach', 6);
-export const haloFade = () => option('haloFade', 0.5);
+/** The rock halo, kept in the cave (spec 2026-12-14-sheets-frames-registry decision 25): the same on every device.
+ * Reactive: read again whenever the cave changes. */
+export function haloNow(): HaloData {
+  void cave.version;
+  try {
+    return engine.halo();
+  } catch {
+    return HALO_DEFAULT; // the engine is not loaded yet
+  }
+}
+/** Whether the halo is drawn, how far it reaches (metres) and how it fades. */
+export const haloOn = () => haloNow().show;
+export const haloReach = () => haloNow().reach;
+export const haloFade = () => haloNow().fade;
+
+// Once per cave opened (decision 26): a cave with none of the halo's settings takes this device's old halo, when it
+// differs from the defaults and the cave can be edited. It goes on no undo history; the device's own keys stay (other
+// caves may still need them). A refused copy (a read-only cave) is tried again after the next change.
+let haloCopiedFor = -1;
+function copyDeviceHalo() {
+  let serial: number;
+  try {
+    serial = engine.docSerial();
+  } catch {
+    return; // no engine yet
+  }
+  if (serial === haloCopiedFor) return;
+  const mine = deviceHalo(cave.options);
+  if (!mine) {
+    haloCopiedFor = serial;
+    return;
+  }
+  const r = engine.haloAdopt(mine);
+  if (r.startsWith('error')) return;
+  haloCopiedFor = serial;
+  changed();
+}
+$effect.root(() => {
+  $effect(() => {
+    void cave.version;
+    untrack(copyDeviceHalo);
+  });
+});
 
 /** Picks a drawing tool; picking the one already active puts it down. */
 /** The style a new stroke of the armed tool starts with: `pat:Name` for a fill of the caver's own, else none. */

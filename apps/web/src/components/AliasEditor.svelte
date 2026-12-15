@@ -157,7 +157,7 @@
                 </button>
               {/each}
             {:else}
-              <p class="empty">{catalog.length ? 'Nothing matches.' : 'Loading…'}</p>
+              <p class="empty">{catalog.length ? 'Nothing matches' : 'Loading…'}</p>
             {/each}
           </div>
         </aside>
@@ -167,9 +167,8 @@
             <div class="head">
               <div>
                 <div class="crumb">{current.group}</div>
-                <h3>{current.label}</h3>
-                {#if current.hint}<p class="hint">{current.hint}</p>{/if}
-                {#if current.group !== UNKNOWN}<p class="hint byname">Always runs by its full name: type <b>{normalizeTyped(current.label)}</b> then Space or Enter.{#if list.some((s) => s.alias === normalizeTyped(current.label) && s.fn !== current.id)} <span class="warn">An alias spelled the same runs something else, and wins.</span>{/if}</p>{/if}
+                <h3 title={current.hint || undefined}>{current.label}</h3>
+                {#if current.group !== UNKNOWN}<p class="hint byname" title="Typing the full name then Space or Enter always runs it">Full name <b>{normalizeTyped(current.label)}</b>{#if list.some((s) => s.alias === normalizeTyped(current.label) && s.fn !== current.id)} <span class="warn">An alias spelled the same runs something else, and wins.</span>{/if}</p>{/if}
               </div>
               <button class="go" onclick={add}><Plus size={15} /> Add a shortcut</button>
             </div>
@@ -177,7 +176,7 @@
               {#each rows as s (s.id)}
                 <AliasRow shortcut={s} fn={current.group === UNKNOWN ? undefined : current} {list} {catalog} {mac} focus={s.id === fresh} />
               {:else}
-                <p class="empty">No shortcut runs {current.label} yet. Add one to give it letters to type or keys to press.</p>
+                <p class="empty">No shortcuts</p>
               {/each}
               {#each gone as s (s.id)}
                 <p class="gone">
@@ -191,7 +190,7 @@
       </div>
 
       <footer>
-        <span class="sync">{member ? 'Kept with your account: the same on every device you sign in on.' : 'Kept in this browser. With an account they follow you to every device.'}</span>
+        <span class="sync">{member ? 'Kept with your account' : 'Kept in this browser'}</span>
         <span class="grow"></span>
         {#if confirmReset}
           <span class="ask">Forget your {changes} {changes === 1 ? 'change' : 'changes'} and go back to CaveCAD's own set?</span>

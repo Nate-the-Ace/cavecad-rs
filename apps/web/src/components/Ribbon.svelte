@@ -17,11 +17,15 @@
   /** One group of a ribbon tab. */
   export interface Group {
     name: string;
+    /** What the ribbon tells groups apart by (folding, widths, keyed lists) when the name alone may repeat; the name by default. */
+    key?: string;
     items: Item[];
     /** A group that draws itself instead of a row of buttons. */
     custom?: Component<any>;
     /** What the custom component is given. */
     props?: Record<string, unknown>;
+    /** Never folded when the ribbon is too narrow (a picked clip's or voice note's player). */
+    keep?: boolean;
   }
 </script>
 
@@ -32,40 +36,44 @@
   import { folder } from '../lib/cavefolder.svelte';
   import ProjectFiles from './ProjectFiles.svelte';
   import { shelf } from '../lib/shelf.svelte';
-  import { cave, clearPick, selectedIds, selectIds, setPick, setUnits, option, setOption, setTool } from '../lib/cave.svelte';
+  import { cave, changed, clearPick, haloOn, selectedIds, selectIds, setPick, setUnits, option, setOption, setTool } from '../lib/cave.svelte';
   import DrawTools from './DrawTools.svelte';
   import ContextOptions from './ContextOptions.svelte';
-  import SelectionTools from './SelectionTools.svelte';
   import CopyIcon from './CopyIcon.svelte';
   import { copyOp, endCopy, endPaste, pasteOp, startCopy } from '../lib/view-clip.svelte';
   import LayoutGroup from './LayoutGroup.svelte';
+  import PanelsGroup from './PanelsGroup.svelte';
   import { surveyGroups } from './survey-groups';
   import { showInstruments } from '../lib/features';
   import FillTools from './FillTools.svelte';
   import EraseTools from './EraseTools.svelte';
   import SheetGroup from './SheetGroup.svelte';
-  import { INSPECTORS } from '../lib/inspectors';
-  import PicksTab from './PicksTab.svelte';
+  import { inspectorFor } from '../lib/inspectors';
+  import RegistryGroup from './RegistryGroup.svelte';
+  import PickWhat from './PickWhat.svelte';
+  import PickActions from './PickActions.svelte';
+  import MediaPlayer from './MediaPlayer.svelte';
+  import { factsOf } from '../lib/pick-facts';
+  import { tabTitle, whatName } from '../lib/ribbon-groups';
   import { byGroup } from '../lib/properties';
   import { loadSubjects, sharedProps } from '../lib/property-defs';
   import DrawingScale from './DrawingScale.svelte';
-  import type { PickKind } from '../lib/cave.svelte';
   import UserMenu from './UserMenu.svelte';
   import PresenceBar from './PresenceBar.svelte';
   import { unreadRooms } from '../lib/room-notes.svelte';
   import RoomStatus from './RoomStatus.svelte';
   import { can } from '../lib/can.svelte';
-  import { isStampKind, symbolDef } from '../lib/symbols';
-  import { fillLabel, isFillKind } from '../lib/fills';
+  import { symbolDef } from '../lib/symbols';
+  import { fillLabel } from '../lib/fills';
   import { onMount, untrack } from 'svelte';
-  import { PANELS, panelState, resetLayout, showPanel, surveyLayout, togglePanel, workLayout } from '../lib/workspace.svelte';
-  import { Check, Trash2, Library, FilePlus, FolderOpen, FolderTree, Save, Ruler, Footprints, Scissors, Map as MapIcon, Terminal, LayoutDashboard, Activity, Shapes, Table2, BookOpen, ScanLine, FileText, ChevronDown, Mountain, SlidersHorizontal, Crosshair, Tent, Lock, Cloud, MessageSquare, PenTool, Brush, SprayCan, Layers, Keyboard, EyeOff, Eye, Send, FolderInput, CircleHelp } from '@lucide/svelte';
+  import { panelState, resetLayout, showPanel, surveyLayout, workLayout } from '../lib/workspace.svelte';
+  import { Check, Trash2, Library, FilePlus, FolderOpen, FolderTree, Save, Ruler, Footprints, Scissors, Map as MapIcon, LayoutDashboard, Activity, Shapes, ScanLine, ChevronDown, Mountain, SlidersHorizontal, Crosshair, Tent, Cloud, MessageSquare, PenTool, Brush, SprayCan, Layers, Keyboard, EyeOff, Eye, Send, FolderInput } from '@lucide/svelte';
   import { entrancePick, surface } from '../lib/surface.svelte';
   import { aliases } from '../lib/aliases.svelte';
   import { anyFrozen, applyFreeze, thawAll } from '../lib/freeze-apply';
   import ClipWallsTab from './ClipWallsTab.svelte';
   import { clipWalls, closeClipWalls, makeWallLines } from '../lib/clip-walls.svelte';
-  import { BrickWall, Magnet } from '@lucide/svelte';
+  import { BrickWall, Ellipsis, Magnet } from '@lucide/svelte';
 
   /**
    * The app shows the ribbon as it is. A host that is only a part of the app (the survey harness) can give its own
@@ -73,13 +81,6 @@
    * selected line's Edit tab and Escape work the same.
    */
   let { tabs: given }: { tabs?: Record<string, Group[]> } = $props();
-
-  const panelItem = (id: string, icon: Component<any>): Item => ({
-    label: PANELS[id].title,
-    icon,
-    run: () => togglePanel(id),
-    pressed: () => !!panelState.open[id],
-  });
 
   /** Says what happened in the console (and as an error when it did not work). */
   const tell = (r: { ok: boolean; message: string } | string | null) => {
@@ -116,6 +117,7 @@
       { name: 'Passage lines', items: [], custom: DrawTools, props: { group: 'Passage lines' } },
       { name: 'Geology and relief', items: [], custom: DrawTools, props: { group: 'Geology and relief' } },
       { name: 'Symbols', items: [{ label: 'Symbols', icon: Shapes, run: () => showPanel('symbols'), pressed: () => !!panelState.visible.symbols }] },
+      { name: 'Notes and leaders', items: [], custom: DrawTools, props: { group: 'Annotation' } },
       { name: 'Area fill', items: [], custom: FillTools },
       {
         name: 'Brushes',
@@ -128,9 +130,6 @@
     ],
     // connecting an instrument is future work: its tab shows only where showInstruments says so
     ...(showInstruments ? { Survey: surveyGroups({ inCave: surveyLayout }) } : {}),
-    Annotation: [
-      { name: 'Notes and leaders', items: [], custom: DrawTools, props: { group: 'Annotation' } },
-    ],
     Sheets: [
       { name: 'Paper and scale', items: [], custom: SheetGroup, props: { part: 'paper' } },
       { name: 'Title block', items: [], custom: SheetGroup, props: { part: 'title' } },
@@ -139,16 +138,21 @@
       { name: 'Save', items: [], custom: SheetGroup, props: { part: 'save' } },
     ],
     View: [
-      { name: 'Panels', items: [panelItem('map', MapIcon), panelItem('profile', Activity), panelItem('section', Scissors), panelItem('symbols', Shapes), panelItem('patterns', Shapes), panelItem('stations', Table2), panelItem('notebook', BookOpen), ...(showInstruments ? [panelItem('survey', Crosshair)] : []), panelItem('scans', ScanLine), panelItem('sheet', FileText), panelItem('console', Terminal), panelItem('handbook', CircleHelp), ...(can('rooms') ? [panelItem('rooms', Cloud), panelItem('chat', MessageSquare)] : [])] },
       { name: 'Units', items: [{ label: 'Metric', icon: Ruler, run: () => setUnits('metric'), pressed: () => cave.units === 'metric' }, { label: 'Imperial', icon: Footprints, run: () => setUnits('imperial'), pressed: () => cave.units === 'imperial' }] },
+      { name: 'Panels', items: [], custom: PanelsGroup },
       { name: 'Drawing scale', items: [], custom: DrawingScale },
-      { name: 'Map style', items: [{ label: 'Ink style', icon: PenTool, title: 'Ink style: every line drawn as if inked by hand (wobble, thick and thin, tapered ends). Changes only the picture, on screen and on printed sheets', run: () => setOption('handInk', !option('handInk', false)), pressed: () => option('handInk', false) }, { label: 'Depth shading', icon: Layers, title: 'Depth shading: the passage floor is washed darker the deeper it lies, from the survey itself, with a key in the corner. Seen on the Map from the top', run: () => setOption('depthShade', !option('depthShade', false)), pressed: () => option('depthShade', false) }] },
-      { name: 'Rock halo', items: [{ label: 'Rock halo', icon: Mountain, run: () => setOption('halo', !option('halo', true)), pressed: () => option('halo', true) }, { label: 'Settings', icon: SlidersHorizontal, run: () => setPick('halo', 'halo'), pressed: () => cave.pick.kind === 'halo' }] },
-      { name: 'Frozen', items: [{ label: 'Thaw all', icon: Eye, title: 'Thaw all: show every type that Freeze (or the Map menu) has hidden', run: thawAll, disabled: () => !anyFrozen() }] },
-      { name: 'Map view', items: [{ label: 'Lock view', icon: Lock, run: () => setOption('mapLock', !option('mapLock', false)), pressed: () => option('mapLock', false) }] },
-      { name: 'Layout', items: [{ label: 'Reset', icon: LayoutDashboard, run: resetLayout }, ...(showInstruments ? [{ label: 'In-Cave Survey', icon: Tent, run: surveyLayout }] : []), { label: 'Scans', icon: ScanLine, run: workLayout }] },
+      {
+        name: 'Map display',
+        items: [
+          { label: 'Ink style', icon: PenTool, title: 'Ink style: every line drawn as if inked by hand (wobble, thick and thin, tapered ends). Changes only the picture, on screen and on printed sheets', run: () => setOption('handInk', !option('handInk', false)), pressed: () => option('handInk', false) },
+          { label: 'Depth shading', icon: Layers, title: 'Depth shading: the passage floor is washed darker the deeper it lies, from the survey itself, with a key in the corner. Seen on the Map from the top', run: () => setOption('depthShade', !option('depthShade', false)), pressed: () => option('depthShade', false) },
+          { label: 'Rock halo', icon: Mountain, title: 'Rock halo: kept in the cave, so everyone sees the same (one undo step in Settings)', run: () => (engine.setHalo('show', haloOn() ? 0 : 1), changed()), pressed: () => haloOn() },
+          { label: 'Halo settings', icon: SlidersHorizontal, run: () => setPick('halo', 'halo'), pressed: () => cave.pick.kind === 'halo' },
+          { label: 'Thaw all', icon: Eye, title: 'Thaw all: show every type that Freeze (or the Map menu) has hidden', run: thawAll, disabled: () => !anyFrozen() },
+        ],
+      },
+      { name: 'Layout', items: [{ label: 'Reset', icon: LayoutDashboard, run: resetLayout }, ...(showInstruments ? [{ label: 'In-Cave Survey', icon: Tent, run: surveyLayout }] : []), { label: 'Scans', icon: ScanLine, run: workLayout }, { label: 'Aliases', icon: Keyboard, title: 'Aliases and shortcuts: give any function letters to type or keys to press', run: () => (aliases.open = true), pressed: () => aliases.open }] },
       { name: 'Saved layouts', items: [], custom: LayoutGroup },
-      { name: 'Keyboard', items: [{ label: 'Aliases', icon: Keyboard, title: 'Aliases and shortcuts: give any function letters to type or keys to press', run: () => (aliases.open = true), pressed: () => aliases.open }] },
     ],
   });
   const tabs = $derived(given ?? own);
@@ -172,11 +176,6 @@
     void cave.also;
     return loaded && !cave.tool ? selectedIds().map((id) => ({ id, info: engine.lineInfo(id) })) : [];
   });
-  const selection = $derived(selections[0]?.info ?? null);
-  /** More than one line is selected. */
-  const several = $derived(selections.length > 1);
-  /** Every selected line is of one kind (so its settings can be edited together). */
-  const alike = $derived(selections.every((s) => s.info && s.info.kind === selection?.kind));
   $effect(() => {
     // Selected lines that are gone (undone, deleted elsewhere) are dropped from the selection.
     if (loaded && !cave.tool && selections.some((s) => s.info === null)) selectIds(selections.filter((s) => s.info).map((s) => s.id));
@@ -184,26 +183,35 @@
   $effect(() => {
     if (copyOp.on && !selections.length) endCopy();
   });
-  // several survey things picked (Shift-click on the Map, taps on the phone): their shared settings from the property
-  // registry, not one kind's own tab (picked scans alone keep the Scan tab, which is drawn from the registry too)
-  const lineIds = $derived(cave.selected ? selectedIds() : []);
-  const pickCount = $derived(cave.picks.length + (cave.picks.length ? lineIds.length : 0));
-  const severalPicks = $derived(pickCount > 1 && !(cave.picks.every((p) => p.kind === 'scan') && !lineIds.length));
+  // Picked things (stations, legs, splays, drawn lines, photos, clips and voice notes, in any mix) share one tab drawn
+  // from the property registry: What, a voice note's Playback, one group per registry group they share (a clip's Clip
+  // group holds its player), Actions, and Command when lines are among them (specs 2026-12-13-ribbon-registry and
+  // 2026-12-14-media-registry). One measurement keeps its own tab;
+  // the rock halo, viewframes, section grids and sheets (spec 2026-12-14-sheets-frames-registry),
+  // trips, members, scan pages and placed scans come from the registry (spec 2026-12-14-trips-scans-registry).
+  const lineIds = $derived(cave.selected && !cave.tool ? selectedIds() : []);
+  const pickCount = $derived(cave.picks.length + lineIds.length);
+  const BY_REGISTRY = new Set(['station', 'leg', 'splay', 'photo', 'voice', 'trip', 'member', 'scanpage', 'scan', 'halo', 'viewframe', 'sectiongrid', 'sheet']);
+  const ownInspector = $derived(!lineIds.length && cave.picks.length === 1 && !BY_REGISTRY.has(cave.picks[0].kind));
+  const bySubjects = $derived(!cave.tool && pickCount > 0 && !ownInspector);
   const pickSubjects = $derived.by(() => {
     void cave.version; // read again after a change
-    if (!severalPicks) return [];
+    if (!bySubjects) return [];
     const of = (...k: string[]) => cave.picks.filter((p) => k.includes(p.kind)).map((p) => p.id);
-    return loadSubjects({ stations: of('station'), shots: of('leg', 'splay'), drawn: lineIds, scans: of('scan'), photos: of('photo'), voiceNotes: of('voice'), measures: of('measure') });
+    return loadSubjects({ stations: of('station'), shots: of('leg', 'splay'), drawn: lineIds, scans: of('scan'), photos: of('photo'), voiceNotes: of('voice'), measures: of('measure'), trips: of('trip'), members: of('member'), scanPages: of('scanpage'), frames: of('viewframe'), grids: of('sectiongrid'), sheets: of('sheet'), halo: cave.picks.some((p) => p.kind === 'halo') });
   });
-  // lines and survey things selected together (a desktop click adds either) share the Selection tab
+  const kindName = (k: string): string => toolLabels[k] ?? symbolDef(k)?.name ?? fillLabel(k) ?? k;
+  const facts = $derived(factsOf(pickSubjects, kindName));
+  /** One picked voice note: its Playback group. */
+  const oneVoice = $derived(pickSubjects.length === 1 && pickSubjects[0].type === 'voice' ? pickSubjects[0] : null);
   // Walls from clips keeps its tab while it is open, behind a running tool (drawing walls along its guides) and a selection
-  const mode = $derived(cave.tool ? 'command' : selection && !cave.picks.length ? 'selection' : cave.pick.kind || severalPicks ? 'pick' : clipWalls.station ? 'walls' : '');
+  const mode = $derived(cave.tool ? 'command' : bySubjects || cave.pick.kind ? 'pick' : clipWalls.station ? 'walls' : '');
   // a tool takes over from what is picked
   $effect(() => {
     if (cave.tool) clearPick();
   });
   const contextName = $derived(
-    mode === 'command' ? (toolLabels[cave.tool] ?? symbolDef(cave.tool)?.name ?? fillLabel(cave.tool) ?? cave.tool) : mode === 'pick' ? (severalPicks ? `Selection (${pickCount})` : INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].title) : mode === 'selection' ? (several && !alike ? 'MULTIPLE' : `Edit ${toolLabels[selection!.kind] ?? symbolDef(selection!.kind)?.name ?? fillLabel(selection!.kind) ?? selection!.kind}${several ? ` (${selections.length})` : ''}`) : mode === 'walls' ? `Walls from clips at ${clipWalls.label}` : '',
+    mode === 'command' ? (toolLabels[cave.tool] ?? symbolDef(cave.tool)?.name ?? fillLabel(cave.tool) ?? cave.tool) : mode === 'pick' ? (bySubjects ? tabTitle(facts) : (inspectorFor(cave.pick.kind)?.title ?? '')) : mode === 'walls' ? `Walls from clips at ${clipWalls.label}` : '',
   );
   const commandGroups: Group[] = [
     { name: 'Settings', items: [], custom: ContextOptions },
@@ -224,7 +232,7 @@
       },
       { label: 'Copy', icon: CopyIcon, run: () => (copyOp.on ? endCopy() : startCopy()), pressed: () => copyOp.on },
       { label: 'Freeze', icon: EyeOff, title: 'Freeze: hide everything of the selected type in every view (the same switch as its tick box in the Map menu). Thaw all, or the Map menu, brings it back', run: () => { endCopy(); applyFreeze(); } },
-      { label: 'Done', icon: Check, run: () => { endCopy(); cave.selected = ''; } },
+      { label: 'Done', icon: Check, run: () => { endCopy(); cave.selected = ''; clearPick(); } },
     ],
   };
   // Walls from clips (spec 2026-12-12-clip-lidar, Decision 2): which views get guides, the cut, snapping and Make wall lines
@@ -242,26 +250,21 @@
     ...(clipWalls.message ? [{ name: 'Result', items: [], custom: ClipWallsTab, props: { part: 'result' } }] : []),
     { name: 'Command', items: [{ label: 'Done', icon: Check, run: closeClipWalls }] },
   ]);
-  // A selection's tab is several groups (what it is, its text format, its leader, its line style), so a narrow window folds one
-  // of them, not all of its settings at once.
-  const selectionGroups = $derived.by<Group[]>(() => {
-    const kind = selection?.kind ?? '';
-    const infos = selections.map((s) => s.info).filter((i): i is NonNullable<typeof i> => !!i);
-    const stamps = infos.length > 0 && infos.every((i) => isStampKind(i.kind));
-    const words = infos.some((i) => i.kind === 'text' || i.kind === 'callout' || !!i.text);
-    const part = (name: string, p: string): Group => ({ name, items: [], custom: SelectionTools, props: { part: p } });
-    const out: Group[] = [part(stamps ? 'Annotation' : 'Line', 'type')];
-    if (stamps && words) out.push(part('Text format', 'format'));
-    if (alike && kind === 'callout') out.push(part('Leader', 'leader'));
-    if (alike && !isStampKind(kind) && kind !== 'fill-custom') out.push(part(isFillKind(kind) ? 'Area' : 'Line style', 'style'));
-    out.push(commandGroup);
-    return out;
-  });
-  // what a picked thing's tab holds comes from the inspector registered for its kind
-  const pickGroups = $derived<Group[]>(severalPicks ? [
-    { name: 'Selection', items: [], custom: PicksTab, props: { part: 'what', subjects: pickSubjects } },
-    ...byGroup(sharedProps(pickSubjects)).map((g) => ({ name: g.group, items: [], custom: PicksTab, props: { part: g.group, subjects: pickSubjects } })),
-  ] : cave.pick.kind ? INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].groups.map((g) => ({ name: g.name, items: [], custom: INSPECTORS[cave.pick.kind as Exclude<PickKind, ''>].component, props: { part: g.part, kind: cave.pick.kind } })) : []);
+  // what a picked thing's tab holds: the registry for stations, shots and lines; its own inspector otherwise
+  const pickGroups = $derived<Group[]>(
+    bySubjects
+      ? [
+          { name: whatName(facts), key: 'pick:what', items: [], custom: PickWhat, props: { subjects: pickSubjects, kindName } },
+          ...(oneVoice ? [{ name: 'Playback', key: 'pick:play', items: [], custom: MediaPlayer, props: { subject: oneVoice }, keep: true }] : []),
+          ...byGroup(sharedProps(pickSubjects)).map((g) => ({ name: g.group, key: `pick:reg:${g.group}`, items: [], custom: RegistryGroup, props: { part: g.group, subjects: pickSubjects }, keep: g.group === 'Clip' })),
+          { name: 'Actions', key: 'pick:actions', items: [], custom: PickActions, props: { subjects: pickSubjects, facts } },
+          ...(facts.drawn.length ? [commandGroup] : []),
+        ]
+      : (() => {
+          const own = inspectorFor(cave.pick.kind);
+          return own ? own.groups.map((g) => ({ name: g.name, items: [], custom: own.component, props: { part: g.part, kind: cave.pick.kind } })) : [];
+        })(),
+  );
   let before = firstTab;
   // Walls from clips' tab comes to the front when it opens (or comes back after a tool), but other tabs can be opened
   // while it stays open: the Draw tab's Wall tool draws along its guides.
@@ -284,19 +287,20 @@
       active = before;
     }
   });
-  const shownGroups = $derived(active === CONTEXT ? (mode === 'selection' ? selectionGroups : mode === 'pick' ? pickGroups : mode === 'walls' ? wallsGroups : commandGroups) : (tabs[active] ?? []));
+  const shownGroups = $derived(active === CONTEXT ? (mode === 'pick' ? pickGroups : mode === 'walls' ? wallsGroups : commandGroups) : (tabs[active] ?? []));
 
   // Groups that do not fit the width fold into one button each (the rightmost first); the button opens
   // a popup under it with the group's buttons, two to a row.
   const FOLDED = 96; // width of a folded group
   let barW = $state(0);
   // how wide each group wants to be, by name (a selection's groups come and go, so an index would go stale)
+  const groupKey = (g: Group): string => g.key ?? g.name;
   let widths = $state<Record<string, number>>({});
-  let openAt = $state<{ i: number; x: number; y: number } | null>(null);
+  let openAt = $state<{ i: number; x: number; y: number; w: number } | null>(null);
   const collapsed = $derived.by(() => {
     const out = new Set<number>();
-    const w = (i: number) => widths[shownGroups[i].name] ?? 0;
-    const foldable = (i: number) => !out.has(i) && w(i) > FOLDED;
+    const w = (i: number) => widths[groupKey(shownGroups[i])] ?? 0;
+    const foldable = (i: number) => !out.has(i) && !shownGroups[i].keep && w(i) > FOLDED;
     if (cave.compactRibbon) {
       shownGroups.forEach((_, i) => foldable(i) && out.add(i));
       return out;
@@ -330,10 +334,28 @@
     for (const i of chosen) out.add(i);
     return out;
   });
+  // When even folding every group that can fold still leaves the bar too wide (a narrow window with many groups), the
+  // rightmost groups that can fold go behind one More button, placed last: as few as needed, so the leftmost keep
+  // their own buttons. A group that never folds (`keep`) never goes in. Its popup lists each group under its name.
+  const MORE = -1; // `openAt.i` of the More button's popup
+  const overflow = $derived.by(() => {
+    const out = new Set<number>();
+    const shown = (i: number) => (collapsed.has(i) ? FOLDED : (widths[groupKey(shownGroups[i])] ?? 0));
+    const room = barW - 20;
+    let total = shownGroups.reduce((n, _, i) => n + shown(i), 0);
+    if (!barW || total <= room) return out;
+    total += FOLDED; // the More button itself
+    for (let i = shownGroups.length - 1; i >= 0 && total > room; i--) {
+      if (shownGroups[i].keep) continue;
+      out.add(i);
+      total -= shown(i);
+    }
+    return out;
+  });
   $effect(() => {
     void active;
     void collapsed;
-    if (openAt && !collapsed.has(openAt.i)) openAt = null;
+    if (openAt && (openAt.i === MORE ? !overflow.size : !collapsed.has(openAt.i) || overflow.has(openAt.i))) openAt = null;
   });
   function toggleMore(i: number, button: HTMLElement) {
     if (openAt?.i === i) {
@@ -341,7 +363,10 @@
       return;
     }
     const r = button.closest('section')!.getBoundingClientRect();
-    openAt = { i, x: Math.max(4, Math.min(r.left, window.innerWidth - 340)), y: r.bottom + 2 };
+    // As wide as the widest group it shows (a registry group lays its fields out in rows, wider than two buttons), on screen.
+    const want = i === MORE ? Math.max(0, ...shownGroups.map((g, k) => (overflow.has(k) ? (widths[groupKey(g)] ?? 0) : 0))) : (widths[groupKey(shownGroups[i])] ?? 0);
+    const w = Math.min(Math.max(330, want + 14), window.innerWidth - 8);
+    openAt = { i, x: Math.max(4, Math.min(r.left, window.innerWidth - w - 4)), y: r.bottom + 2, w };
   }
   function outside(e: PointerEvent) {
     if (openAt && !(e.target as Element).closest('.more, section.collapsed')) openAt = null;
@@ -381,6 +406,19 @@
   }
 </script>
 
+<!-- a group's controls in a popup (a folded group's, or each of the More button's), two to a row -->
+{#snippet popupGroup(g: Group)}
+  <div class="grid">
+    {#if g.custom}<g.custom {...(g.props ?? {})} />{/if}
+    {#each g.items as item}
+      <button class="tool" data-tour={`tool-${item.label}`} class:pressed={item.pressed?.()} disabled={item.disabled?.()} title={item.title} role="menuitem" onclick={() => { item.run(); openAt = null; }}>
+        <item.icon size={16} strokeWidth={1.6} />
+        <span>{item.label}</span>
+      </button>
+    {/each}
+  </div>
+{/snippet}
+
 {#snippet full(g: Group)}
   <section>
     <div class="btns">
@@ -412,8 +450,10 @@
     </div>
   </nav>
   <div class="bar" data-tour="ribbon-body" bind:clientWidth={barW}>
-    {#each shownGroups as g, i (g.name)}
-      {#if collapsed.has(i)}
+    {#each shownGroups as g, i (groupKey(g))}
+      {#if overflow.has(i)}
+        <!-- behind the More button -->
+      {:else if collapsed.has(i)}
         <section class="collapsed">
           <div class="btns">
             <button class="tool" data-tour={`group-${g.name}`} class:pressed={openAt?.i === i} aria-haspopup="true" aria-expanded={openAt?.i === i} title={`${g.name}: show the buttons`} onclick={(e) => toggleMore(i, e.currentTarget)}>
@@ -429,10 +469,21 @@
     {:else}
       <p class="empty">Nothing here yet.</p>
     {/each}
+    {#if overflow.size}
+      <section class="collapsed">
+        <div class="btns">
+          <button class="tool" data-tour="group-More" class:pressed={openAt?.i === MORE} aria-haspopup="true" aria-expanded={openAt?.i === MORE} title="More groups that do not fit" onclick={(e) => toggleMore(MORE, e.currentTarget)}>
+            <Ellipsis size={22} strokeWidth={1.6} />
+            <span>More</span>
+          </button>
+        </div>
+        <div class="gname">More</div>
+      </section>
+    {/if}
     <!-- every group at full size, unseen, so we know how wide each wants to be -->
     <div class="measure" aria-hidden="true" inert>
-      {#each shownGroups as g, i (g.name)}
-        <section bind:offsetWidth={widths[g.name]}>
+      {#each shownGroups as g, i (groupKey(g))}
+        <section bind:offsetWidth={widths[groupKey(g)]}>
           <div class="btns">
             {#if g.custom}<g.custom {...(g.props ?? {})} measure={true} />{/if}
             {#each g.items as item}
@@ -444,18 +495,18 @@
       {/each}
     </div>
   </div>
-  {#if openAt && shownGroups[openAt.i]}
-    {@const g = shownGroups[openAt.i]}
-    <div class="more" role="menu" style:left="{openAt.x}px" style:top="{openAt.y}px">
-      <div class="grid">
-        {#if g.custom}<g.custom {...(g.props ?? {})} />{/if}
-        {#each g.items as item}
-          <button class="tool" data-tour={`tool-${item.label}`} class:pressed={item.pressed?.()} disabled={item.disabled?.()} title={item.title} role="menuitem" onclick={() => { item.run(); openAt = null; }}>
-            <item.icon size={16} strokeWidth={1.6} />
-            <span>{item.label}</span>
-          </button>
-        {/each}
-      </div>
+  {#if openAt?.i === MORE && overflow.size}
+    <div class="more" role="menu" style:left="{openAt.x}px" style:top="{openAt.y}px" style:width="{openAt.w}px">
+      {#each shownGroups as g, i (groupKey(g))}
+        {#if overflow.has(i)}
+          <h4>{g.name}</h4>
+          {@render popupGroup(g)}
+        {/if}
+      {/each}
+    </div>
+  {:else if openAt && shownGroups[openAt.i]}
+    <div class="more" role="menu" style:left="{openAt.x}px" style:top="{openAt.y}px" style:width="{openAt.w}px">
+      {@render popupGroup(shownGroups[openAt.i])}
     </div>
   {/if}
 </header>
@@ -479,7 +530,9 @@
   .gname { height: var(--ribbon-name); line-height: var(--ribbon-name); font-size: 11px; color: var(--muted); white-space: nowrap; }
   section.collapsed { width: 96px; box-sizing: border-box; padding: 0 8px; }
   .measure { position: absolute; left: 0; top: 0; display: flex; visibility: hidden; pointer-events: none; white-space: nowrap; height: 100%; padding: 6px 10px; box-sizing: border-box; }
-  .more { position: fixed; z-index: 50; width: 330px; box-sizing: border-box; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / 0.3); max-height: 70vh; overflow: auto; }
+  .more { position: fixed; z-index: 100; /* over dockview's sashes (99) */ width: 330px; box-sizing: border-box; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / 0.3); max-height: 70vh; overflow: auto; }
+  .more h4 { margin: 8px 4px 4px; font-size: 11px; font-weight: 500; color: var(--muted); }
+  .more h4:first-child { margin-top: 2px; }
   .more .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
   .more .grid > .tool, .more :global(.tools) > :global(.tool) { flex-direction: row; justify-content: flex-start; gap: 8px; min-width: 0; height: 30px; padding: 4px 10px; font-size: 13px; text-align: left; }
   .more :global(.tools) { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; height: auto; grid-column: 1 / -1; }

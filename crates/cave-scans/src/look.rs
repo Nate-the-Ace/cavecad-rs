@@ -132,11 +132,17 @@ pub fn set_look(
     if map == before {
         return Ok(Vec::new());
     }
-    Ok(vec![Action::Set {
+    let adding = kept != Look::default();
+    let actions = vec![Action::Set {
         id: trip,
         field: Field::TripScanAlign,
         value: Value::Map(map),
-    }])
+    }];
+    Ok(if adding {
+        crate::with_link(doc, trip, path, actions)
+    } else {
+        actions
+    })
 }
 
 #[cfg(test)]

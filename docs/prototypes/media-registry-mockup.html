@@ -1,0 +1,1039 @@
+<!doctype html>
+<html lang="en" data-theme="dark" style="--bg: #151f28; --panel: #1b2733; --panel-2: #213040; --line: #374d62; --text: #ecf5fe; --text-strong: #ffffff; --muted: #a9b8c6; --dim: #788ca1; --accent: #188cff; --accent-bg: #2e455c; --hover: #2e455c; --field: #121a21; --danger: #ff7b6b; --warn: #f0b24a; color-scheme: dark;">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Media on the registry</title>
+<!-- The app's own styles, captured from the running dev build (dark theme). Ribbon frames below reuse its classes. -->
+<link rel="stylesheet" href="ribbon-registry-snaps/app.css">
+<style>
+  /* app.css locks the app's page; this page scrolls in its own box (as in ribbon-registry-mockup.html). */
+  html { overflow: visible auto !important; height: auto !important; overscroll-behavior: auto !important; touch-action: auto !important; }
+  body { overflow: visible !important; height: auto !important; overscroll-behavior: auto !important; touch-action: auto !important; }
+  body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font: 13px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  .scroller { position: fixed; inset: 0; overflow: auto; overscroll-behavior: contain; }
+  .page { padding: 0 24px 80px; max-width: 1480px; }
+  h1 { font-size: 21px; margin: 26px 0 4px; color: var(--text-strong); }
+  .sub { color: var(--muted); max-width: 1000px; margin: 0 0 14px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 40px 0 6px; border-top: 1px solid var(--line); padding-top: 20px; }
+  h2 b { color: var(--text-strong); letter-spacing: 0; text-transform: none; font-size: 17px; margin-left: 6px; }
+  h3 { font-size: 15px; color: var(--text-strong); margin: 30px 0 4px; display: flex; align-items: baseline; gap: 10px; }
+  h3 .k { font-size: 11px; font-weight: 600; color: var(--accent); background: var(--accent-bg); border-radius: 10px; padding: 1px 8px; }
+  .lead { color: var(--muted); max-width: 1000px; margin: 0 0 12px; }
+  .lead b, .notes b { color: var(--text); }
+  code { font-family: var(--mono); font-size: 12px; color: var(--text); }
+  .toolbar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .toolbar a { padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--text); text-decoration: none; font-size: 12px; }
+  .toolbar a:hover { background: var(--panel-2); }
+  .toolbar label { color: var(--muted); font-size: 12px; display: inline-flex; gap: 5px; align-items: center; }
+  .toolbar .sp { flex: 1; }
+  .cap { font-weight: 600; color: var(--text-strong); margin: 14px 0 6px; font-size: 13px; }
+  .cap span { font-weight: 400; color: var(--muted); }
+  .notes { margin: 8px 0 0; color: var(--muted); max-width: 1000px; padding-left: 18px; }
+  .notes li { margin: 2px 0; }
+
+  /* ---------- desktop frames: the real 1440-wide window, shrunk to fit ---------- */
+  .frame { width: 100%; max-width: 1440px; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+  .desk { width: 1440px; transform-origin: 0 0; }
+  .frame header { position: static !important; width: 1440px; }
+  .frame .bar.over { box-shadow: inset -6px 0 0 var(--danger); }
+  .ws { display: grid; grid-template-columns: 1fr 460px; height: 330px; border-top: 1px solid var(--line); }
+  .ws .map { position: relative; background: var(--bg); overflow: hidden; }
+  .ws .map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .ws .mapname { position: absolute; left: 10px; top: 6px; font-size: 11px; color: var(--muted); }
+  .ppanel { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-width: 0; }
+  .ppanel .ph { display: flex; justify-content: space-between; align-items: center; height: 30px; padding: 0 10px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .ppanel .ph b { color: var(--text); font-weight: 600; }
+  .ppanel .pbody { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; min-height: 0; }
+  .ppanel canvas.view { width: 440px; height: 220px; border-radius: 4px; background: #000; display: block; cursor: pointer; }
+  .ppanel .ptext { font-size: 12px; line-height: 1.5; color: var(--muted); }
+  .ppanel .ptext b { color: var(--text); font-size: 13px; }
+
+  /* ---------- registry cells inside the ribbon (RegistryGroup.svelte's look) ---------- */
+  .rg { display: grid; grid-template-rows: repeat(2, auto); grid-auto-flow: column; align-content: center; gap: 4px 12px; height: 100%; font-size: 12px; }
+  .rg .cell { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .rg .cell.span2 { grid-row: span 2; }
+  .rg label.num { display: inline-flex; align-items: center; gap: 6px; }
+  .rg input { width: 4.6em; padding: 3px 6px; text-align: right; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; }
+  .rg input.t { text-align: left; }
+  .rg input::placeholder, .ph-v::placeholder, textarea::placeholder { color: var(--muted); font-size: 10px; letter-spacing: -.2px; }
+  .rg select { font: inherit; padding: 2px 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); }
+  .rg .hint { color: var(--muted); font-size: 11px; }
+  .rg .lb { color: var(--muted); }
+  .ro { color: var(--text); }
+  .ro.mut { color: var(--muted); font-style: italic; }
+  .small { font: inherit; font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; white-space: nowrap; }
+  .small:hover { border-color: var(--accent); }
+  .small[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+  .small.mixed { outline: 1px dashed var(--accent); }
+  .small:disabled { opacity: .45; cursor: default; }
+  .ib { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; }
+  .ib:hover { border-color: var(--accent); color: var(--accent); }
+  .xtool { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 58px; height: calc(var(--ribbon-body) - 1px); justify-content: center; padding: 4px 8px; background: none; border: 0; border-radius: var(--radius); cursor: pointer; font-size: 12px; color: var(--text); }
+  .xtool:hover { background: var(--panel-2); }
+  .xtool.play { color: var(--accent); }
+  .xtool[aria-pressed='true'] { background: var(--accent-bg); outline: 1px solid var(--accent); }
+  .xtool.mixed { outline: 1px dashed var(--accent); }
+  .rtext { width: 200px; height: 48px; overflow: auto; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 11.5px; line-height: 1.35; white-space: normal; }
+  /* new settings: a small amber dot after the label */
+  .marknew .nw > .lb::after, .marknew .nw > label > span:first-child::after, .marknew .nw.lbdot::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 4px; border-radius: 50%; background: var(--warn); vertical-align: 2px; }
+  /* the playback column in the ribbon */
+  .pbk { display: flex; flex-direction: column; justify-content: center; gap: 6px; height: 100%; font-size: 12px; }
+  .pbk .r { display: flex; align-items: center; gap: 8px; white-space: nowrap; height: 22px; }
+  .pbk .r .cell { gap: 3px; } .pbk .r { gap: 7px; }
+  .tm { font-variant-numeric: tabular-nums; color: var(--text); min-width: 88px; }
+  .tm i { font-style: normal; color: var(--muted); }
+
+  /* ---------- the trim track (filmstrip, dimmed outside In→Out, handles, poster, playhead) ---------- */
+  .trk { position: relative; height: 22px; border-radius: 4px; background: #000; touch-action: none; cursor: pointer; flex: none; user-select: none; }
+  .trk canvas.film { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 4px; display: block; }
+  .trk .dim { position: absolute; top: 0; bottom: 0; background: rgba(8, 12, 16, .72); pointer-events: none; }
+  .trk .dim.l { left: 0; border-radius: 4px 0 0 4px; } .trk .dim.r { right: 0; border-radius: 0 4px 4px 0; }
+  .trk .span { position: absolute; top: -2px; bottom: -2px; border-top: 2px solid #ffd24a; border-bottom: 2px solid #ffd24a; pointer-events: none; }
+  .trk .h { position: absolute; top: -2px; bottom: -2px; width: 9px; background: #ffd24a; cursor: ew-resize; touch-action: none; }
+  .trk .h::after { content: ''; position: absolute; left: 3.5px; top: 30%; bottom: 30%; width: 2px; border-radius: 1px; background: rgba(0,0,0,.55); }
+  .trk .h.in { border-radius: 4px 0 0 4px; transform: translateX(-100%); }
+  .trk .h.out { border-radius: 0 4px 4px 0; }
+  .trk .h::before { content: ''; position: absolute; inset: -6px -8px; } /* bigger grab area */
+  .trk .pst { position: absolute; top: -9px; width: 10px; height: 10px; transform: translateX(-5px) rotate(45deg); background: #6cc0ff; border: 1.5px solid #0b1620; border-radius: 2px; pointer-events: none; transition: left .35s cubic-bezier(.3,.7,.3,1); }
+  .trk .pst.now { box-shadow: 0 0 0 4px rgba(108, 192, 255, .35); }
+  .trk .ph { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.6); pointer-events: none; border-radius: 1px; }
+  .trk.big { height: 44px; border-radius: 6px; }
+  .trk.big .h { width: 14px; } .trk.big .h::after { left: 6px; }
+  .trk.big .pst { top: -13px; width: 12px; height: 12px; transform: translateX(-6px) rotate(45deg); }
+
+  /* voice waveform scrubber and transcript */
+  .wave { position: relative; display: flex; align-items: center; gap: 2px; height: 22px; cursor: pointer; touch-action: none; user-select: none; flex: none; }
+  .wave i { flex: 1; min-width: 2px; border-radius: 1px; background: var(--accent); opacity: .38; pointer-events: none; }
+  .wave i.p { opacity: 1; }
+  .wave .ph { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text-strong); pointer-events: none; }
+  .tx span.w { border-radius: 3px; transition: background .12s; }
+  .tx span.w.past { color: var(--text); }
+  .tx span.w.fut { color: var(--muted); }
+  .tx span.w.now { background: var(--accent-bg); color: var(--text-strong); box-shadow: 0 0 0 1px var(--accent); }
+
+  /* level meter: sound on and playing */
+  .lvl { display: inline-flex; align-items: flex-end; gap: 1.5px; height: 12px; width: 14px; }
+  .lvl i { width: 2.5px; background: var(--accent); border-radius: 1px; height: 3px; }
+  .lvl.off i { background: var(--dim); }
+
+  /* queue bar (several media picked) */
+  .qbar { position: relative; display: flex; gap: 3px; height: 22px; cursor: pointer; touch-action: none; user-select: none; flex: none; }
+  .qbar .seg { position: relative; height: 100%; border-radius: 4px; background: var(--panel-2); border: 1px solid var(--line); overflow: hidden; pointer-events: none; }
+  .qbar .seg b { position: absolute; inset: 0 auto 0 0; background: var(--accent-bg); }
+  .qbar .seg span { position: absolute; left: 5px; top: 50%; transform: translateY(-50%); font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+  .qbar .seg.on { border-color: var(--accent); }
+  .qbar .seg.on span { color: var(--text); }
+  .qbar .ph { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text-strong); pointer-events: none; }
+  .qbar.big { height: 40px; }
+  .qbar.big .seg span { font-size: 12px; }
+
+  /* ---------- phones ---------- */
+  .phones { display: flex; flex-wrap: wrap; gap: 26px; align-items: flex-start; margin-top: 8px; }
+  .pcol { width: 360px; }
+  .pcol .why { color: var(--muted); font-size: 12px; margin: 0 0 8px; min-height: 36px; }
+  .phn { --p-gap: 4px; --p-pad: 6px; --p-row: 40px; --p-hit: 44px; --p-radius: 8px; --p-font: 14px; --p-font-small: 13px; --p-font-input: 16px;
+    position: relative; width: 360px; height: 760px; border-radius: 38px; border: 1px solid var(--line); background: var(--bg); overflow: hidden; display: flex; flex-direction: column;
+    box-shadow: 0 0 0 7px #0b1117, 0 0 0 8px var(--line), 0 18px 40px rgba(0,0,0,.45); font-size: var(--p-font); margin: 8px; }
+  .phn .status { height: 34px; flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 26px; font-size: 12px; font-weight: 600; color: var(--text); }
+  .phn .status::after { content: '▮▮▮ 82%'; font-size: 10px; letter-spacing: 1px; color: var(--muted); }
+  .phn .appbar { height: 44px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 var(--p-pad); border-bottom: 1px solid var(--line); }
+  .phn .appbar .pill { padding: 6px 12px; border-radius: 18px; font-size: 13px; color: var(--muted); }
+  .phn .appbar .pill.on { background: var(--accent-bg); color: var(--text-strong); font-weight: 600; }
+  .phn .canvas { position: relative; flex: 1; min-height: 0; }
+  .phn .canvas > svg { position: absolute; left: 0; top: 0; width: 100%; height: 24%; }
+  /* PhoneObjectSettings' strip */
+  .strip { position: absolute; left: 0; right: 0; bottom: 0; max-height: 78%; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--line); z-index: 3; }
+  .strip > header { display: flex; align-items: center; justify-content: space-between; min-height: var(--p-row); padding: 0 var(--p-gap) 0 var(--p-pad); flex: none; font-size: var(--p-font); gap: 6px; }
+  .strip > header .what { flex: 1 1 0; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--p-font-small); }
+  .strip > header .done { min-height: var(--p-row); min-width: 64px; border: 0; border-radius: var(--p-radius); background: var(--accent); color: #fff; font-weight: 600; }
+  .strip .body { overflow-y: auto; padding: 0 var(--p-pad) 10px; display: flex; flex-direction: column; gap: 6px; font-size: var(--p-font-small); scrollbar-width: thin; }
+  .strip .body > * { flex: none; }
+  .strip .gh { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; margin: 6px 0 0; display: flex; justify-content: space-between; }
+  .strip .row { display: flex; align-items: center; gap: 8px; min-height: var(--p-row); }
+  .strip .row > .lb { flex: none; width: 4.6em; color: var(--muted); }
+  .strip .row input, .strip .row select, .strip textarea { flex: 1 1 0; min-width: 0; height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); font: inherit; font-size: var(--p-font-input); }
+  .strip .row input.n { flex: none; width: 5.2em; text-align: right; }
+  .strip .row .unit { color: var(--muted); }
+  .strip textarea { height: 56px; padding: 6px 8px; resize: none; line-height: 1.3; width: 100%; box-sizing: border-box; }
+  .strip .ro { flex: 1; color: var(--text); }
+  .strip .pbtn { min-height: var(--p-row); min-width: var(--p-row); display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); font: inherit; font-size: var(--p-font-small); cursor: pointer; }
+  .strip .pbtn[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+  .strip .pbtn.mixed { outline: 1px dashed var(--accent); }
+  .strip .pbtn.pri { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .strip .pbtn.sq { width: var(--p-hit); height: var(--p-hit); padding: 0; border-radius: 50%; background: var(--accent); border-color: var(--accent); color: #fff; flex: none; }
+  .strip .player { display: flex; align-items: center; gap: 10px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+  .strip .player .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .strip .player .tm { font-size: 12px; min-width: 0; display: flex; justify-content: space-between; }
+  .strip .btnrow { display: flex; gap: 6px; flex-wrap: wrap; }
+  .strip .btnrow .pbtn { flex: 1 1 0; }
+  .strip .txbox { padding: 8px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); font-size: 14px; line-height: 1.45; max-height: 112px; overflow: auto; }
+  .strip .marklbl { display: inline-flex; align-items: center; }
+  .phn .sel-ring { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+  /* PhotoView (full-screen photo / clip) */
+  .pv { flex: 1; display: flex; flex-direction: column; background: #111; color: #fff; min-height: 0; }
+  .pv > header { display: flex; justify-content: space-between; align-items: center; padding: 4px 10px; font-size: 13px; height: 40px; flex: none; }
+  .pv > header button { min-height: 40px; display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; color: #fff; font: inherit; }
+  .pv .pic { position: relative; flex: none; display: grid; place-items: center; padding: 4px 0; }
+  .pv .pic canvas { width: 360px; height: 270px; display: block; }
+  .pv .dtog { position: absolute; right: 8px; bottom: 12px; min-height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid #2563eb; background: #2563eb; color: #fff; font: inherit; font-size: 12px; }
+  .pv .trimbar { flex: none; padding: 14px 12px 4px; display: flex; flex-direction: column; gap: 8px; }
+  .pv .trimbar .r1 { display: flex; align-items: center; gap: 10px; }
+  .pv .trimbar .r1 .trk { flex: 1; }
+  .pv .playb { width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255,255,255,.14); color: #fff; display: grid; place-items: center; flex: none; cursor: pointer; }
+  .pv .tmrow { display: flex; justify-content: space-between; font-size: 12px; color: #bbb; font-variant-numeric: tabular-nums; padding-left: 54px; }
+  .pv .tmrow b { color: #fff; font-weight: 600; }
+  .pv .acts { display: flex; gap: 6px; }
+  .pv .acts button { flex: 1; min-height: 40px; border-radius: 8px; border: 1px solid #444; background: #1d1d1d; color: #fff; font: inherit; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
+  .pv .acts button[aria-pressed='true'] { border-color: #ffd24a; color: #ffd24a; }
+  .pv .acts button.flash { border-color: #6cc0ff; color: #6cc0ff; }
+  .pv .text { padding: 8px 12px; font-size: 12px; line-height: 1.55; color: #ddd; }
+  .pv .text b { font-size: 14px; color: #fff; }
+  .pv .text .dim { color: #aaa; }
+  .pv footer { margin-top: auto; display: flex; justify-content: space-around; padding: 6px 0 22px; font-size: 13px; }
+  .pv footer span { min-height: 40px; display: inline-flex; align-items: center; }
+  .pv footer .rm { color: #ff6b5a; }
+
+  /* ---------- demos ---------- */
+  .demo { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 12px; display: grid; gap: 12px; max-width: 1240px; }
+  .demo .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 12px; }
+  .demo .ctl input[type=range] { flex: 1; min-width: 200px; accent-color: var(--accent); }
+  .demo .bt { min-height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .demo .bt.on { background: var(--accent-bg); border-color: var(--accent); color: var(--text-strong); }
+  .demo .bt.pri { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .hd-grid { display: grid; grid-template-columns: 480px 1fr; gap: 12px; }
+  .hd-grid canvas { width: 480px; height: 300px; border-radius: 6px; background: #000; display: block; }
+  .hd-side { display: grid; grid-template-rows: auto 1fr; gap: 10px; min-width: 0; }
+  .fieldcard { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; background: var(--bg); font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+  .fieldcard .val { display: inline-flex; align-items: center; gap: 6px; }
+  .fieldcard input { width: 4.2em; padding: 3px 6px; text-align: right; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; transition: box-shadow .3s; }
+  .fieldcard input.flash { box-shadow: 0 0 0 2px var(--warn); }
+  .svgbox { border: 1px solid var(--line); border-radius: 6px; background: var(--bg); min-height: 0; }
+  .svgbox svg { display: block; width: 100%; height: 100%; }
+  .legend-t { border-collapse: collapse; font-size: 12px; max-width: 1100px; width: 100%; }
+  .legend-t th, .legend-t td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  .legend-t th { color: var(--muted); font-weight: 600; }
+  .legend-t td:first-child { color: var(--text-strong); white-space: nowrap; }
+  .chip { display: inline-block; padding: 0 7px; border-radius: 9px; font-size: 11px; white-space: nowrap; }
+  .chip.e { background: var(--accent-bg); color: var(--text-strong); }
+  .chip.n { background: rgba(240, 178, 74, .16); color: var(--warn); }
+  .chip.r { border: 1px dashed var(--line); color: var(--muted); }
+  .chip.x { color: var(--dim); }
+  .keys { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--muted); margin: 4px 0 10px; align-items: center; }
+  .keys .sw { display: inline-flex; align-items: center; gap: 6px; }
+  .keys .box { display: inline-block; padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); }
+  .keys .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); display: inline-block; }
+  ol.q { max-width: 1000px; padding-left: 22px; }
+  ol.q li { margin: 0 0 12px; }
+  ol.q li b { color: var(--text-strong); }
+  ol.q .as { color: var(--accent); }
+</style>
+</head>
+<body class="marknew">
+<div class="scroller" tabindex="-1"><div class="page">
+  <h1>Media on the registry</h1>
+  <p class="sub">Every setting of a photo, a video clip and a voice note goes into the property registry (<code>lib/property-defs.ts</code>), so the desktop ribbon's contextual tab and the phone's settings strip draw them the same way: <b>What</b> is picked → one group per registry group → <b>Actions</b>. This page first shows the <b>media controls</b> each pick brings (play, scrub, trim, poster, mute, transcript), then the registry detail, two animated corrections, and the open questions. The ribbon frames use the app's captured markup and stylesheet (dark theme, 1440 wide); the new groups are drawn in the same style. Everything that moves is live: press Play, drag the scrubber and the yellow trim handles.</p>
+
+  <div class="toolbar">
+    <a href="#controls">1 · Media controls</a><a href="#registry">2 · Registry detail</a><a href="#heading">3 · Heading fix</a><a href="#shift">4 · Shift all by</a><a href="#legend">5 · Editable or not</a><a href="#questions">6 · Open questions</a>
+    <span class="sp"></span>
+    <label><input type="checkbox" id="marknew" checked> Dot the new settings</label>
+    <label><input type="checkbox" id="fit" checked> Shrink desktop frames to fit</label>
+  </div>
+  <div class="keys">
+    <span class="sw"><span class="box">212</span> boxed: editable</span>
+    <span class="sw"><span class="ro">0:42</span> plain: read-only, shown beside the settings</span>
+    <span class="sw"><span class="dot"></span> new setting (not in the registry today)</span>
+    <span class="sw"><span class="box" style="color:var(--muted);font-size:10px">VARIOUS</span> picked things differ; a value typed goes to all</span>
+    <span class="sw"><span style="display:inline-block;width:12px;height:12px;background:#ffd24a;border-radius:2px"></span> trim handles</span>
+    <span class="sw"><span style="display:inline-block;width:9px;height:9px;background:#6cc0ff;transform:rotate(45deg);border-radius:1px"></span> poster frame</span>
+  </div>
+
+  <!-- ===================================================== 1 ===================================================== -->
+  <h2 id="controls">1 <b>Media controls for what is picked</b></h2>
+  <p class="lead">A picked clip or voice note brings its own player into the contextual tab: <b>Play/Pause</b>, a <b>scrubber</b> with the time, and for a clip the <b>trim handles</b>, <b>Set from playhead</b> (⤓ beside In, Out and Poster), <b>Use this frame</b> and <b>Mute</b>. Playback runs only In → Out and loops. On the desktop the ribbon drives the picture in the Photos panel; on the phone the same controls sit at the top of the settings strip, and the full-screen viewer has the large trim bar.</p>
+
+  <h3><span class="k">one clip</span> Clip at B23.1, 0:42, LiDAR depth</h3>
+  <div class="cap">Desktop <span>· ribbon contextual tab “Clip” + Map + Photos panel; one clip state drives all three</span></div>
+  <div class="frame"><div class="desk" id="d-clip"></div></div>
+  <ul class="notes">
+    <li><b>What</b> holds the read-only facts on its second row (length, depth source): the separate Info group did not fit the fixed 1440 width beside the player, so it is folded in.</li>
+    <li><b>Clip</b> (registry group) is drawn as a player: Play, the trim track, then In / Out / Poster as typed times with ⤓ <i>Set from playhead</i>, and Mute. <b>By</b> moved into the Note group (who took it, under the caption) to save a column.</li>
+    <li>Heading and Tilt on a clip are its values at the trim In; a typed value turns/tilts the whole track by the difference (§3). The Map's aim line follows playback.</li>
+    <li>The Command group (Delete, Copy, Freeze) is left out of media tabs: Delete is the Delete key, Copy and Freeze do not apply. Done sits in Actions as on the station tab; Undo/Redo is Ctrl/Cmd+Z (and the Photos panel's own Undo), so the small undo pair is not repeated here.</li>
+  </ul>
+  <div class="cap">Phone <span>· the full viewer (PhotoView) with the trim bar, and the settings strip when the clip is picked on the Sketch canvas; both run the same clip</span></div>
+  <div class="phones">
+    <div class="pcol"><p class="why">PhotoView: the native video bar is replaced by the trim bar. Drag the yellow handles; tap or drag the strip to scrub; <b>Use this frame</b> moves the blue poster mark to the playhead.</p><div class="phn" id="p-view"></div></div>
+    <div class="pcol"><p class="why">Settings strip: a compact player on top (play, trim track, time, Mute, Use this frame), then the stacked registry groups at touch size. Scroll it.</p><div class="phn" id="p-clip"></div></div>
+  </div>
+
+  <h3><span class="k">one voice note</span> Voice note at B22, 0:18, English (US)</h3>
+  <div class="cap">Desktop <span>· tab “Voice note”: play, waveform scrubber, time; the transcript follows the voice</span></div>
+  <div class="frame"><div class="desk" id="d-voice"></div></div>
+  <ul class="notes">
+    <li>The <b>Text</b> (transcript) group shows the words, the one being spoken lit. Editing it is the existing voice Text setting. <b>Language</b> is new; changing it offers <i>Transcribe again</i> (on-device speech).</li>
+    <li>No Mute for a voice note: it is all sound. Length is read-only, on the What group's second row.</li>
+  </ul>
+  <div class="phones">
+    <div class="pcol"><p class="why">Phone strip: player row, the transcript under it (lit word follows playback; tap a word to jump there), Language, then the settings.</p><div class="phn" id="p-voice"></div></div>
+  </div>
+
+  <h3><span class="k">one photo</span> Photo at B23, facing 212° true</h3>
+  <div class="cap">Desktop <span>· tab “Photo”: no player; the picture shows in the Photos panel</span></div>
+  <div class="frame"><div class="desk" id="d-photo"></div></div>
+  <div class="phones">
+    <div class="pcol"><p class="why">Phone strip for a still: a thumbnail row with <b>View</b> (opens PhotoView), then the same settings as a clip without the Clip group.</p><div class="phn" id="p-photo"></div></div>
+  </div>
+
+  <h3><span class="k">mixed</span> 2 clips + 1 voice note picked</h3>
+  <div class="cap">Desktop <span>· tab “Selection (3)”: only what all three share, plus Play in turn</span></div>
+  <div class="frame"><div class="desk" id="d-mixed"></div></div>
+  <ul class="notes">
+    <li><b>Shared and shown</b>: Note, By, Station, Trip, the time (as <i>Shift all by</i>, which keeps their spacing), and <b>Mute</b>, which only the clips have; it shows mixed (dashed) because one clip is muted and one is not. A press mutes both.</li>
+    <li><b>Not shown</b>: Trim, Poster, Heading, Tilt, Language and Text differ per item; open one item to set them.</li>
+    <li><b>Playback</b> as drawn: <i>Play in turn</i> plays each item's own span (trimmed clips In → Out, the voice note whole) one after the other, oldest first; the bar has one segment per item and can be scrubbed across them. A muted clip plays silent. (Question h6.)</li>
+  </ul>
+  <div class="phones">
+    <div class="pcol"><p class="why">Phone strip, several picked: the queue player, one row per item (tap to play just that one), then the shared settings with VARIOUS where they differ.</p><div class="phn" id="p-mixed"></div></div>
+  </div>
+
+  <!-- ===================================================== 2 ===================================================== -->
+  <h2 id="registry">2 <b>Registry detail</b></h2>
+  <p class="lead">The remaining ribbon cases the registry must handle. These ribbons are pictures (inert).</p>
+  <div class="cap">Three photos picked <span>· VARIOUS where they differ; the taken time becomes “Shift all by”</span></div>
+  <div class="frame"><div class="desk" id="d-photos3"></div></div>
+  <ul class="notes">
+    <li>One picked: Taken is a typed date and time. Several picked: an offset (<code>+1 h 05 min</code>, negative allowed) added to each, so the spacing stays (§4). Same for voice notes' Recorded and a mixed selection.</li>
+    <li>The read-only span (first → last taken) is on the What group's second row so the result of a shift can be checked at a glance.</li>
+  </ul>
+  <div class="cap">One pitch photo, taken looking down <span>· no bearing was read, and nothing invents one</span></div>
+  <div class="frame"><div class="desk" id="d-pitch"></div></div>
+  <ul class="notes">
+    <li>Heading shows <b>no bearing</b> as plain text; <i>Type one…</i> turns it into a field only when pressed (a deliberate act). Tilt was measured (−84°) and stays editable.</li>
+    <li>With several photos picked where one has no bearing, Heading shows VARIOUS; a typed value is written only to those that already have one unless “Also give one to photos with none” is ticked (question g).</li>
+  </ul>
+
+  <!-- ===================================================== 3 ===================================================== -->
+  <h2 id="heading">3 <b>Heading correction on a clip</b></h2>
+  <p class="lead">The clip's Heading field shows its true heading at the trim In: <b>212° true (208° magnetic + 4°)</b>, the declination from its trip. Typing 220° magnetic (224° true) turns the whole direction track by +12°: the compass strip over the picture, the Map's aim line and the sweep move by the same amount at every moment. The track is stored magnetic; only the difference is added.</p>
+  <div class="demo" id="hd">
+    <div class="ctl">
+      <button class="bt pri" data-h="play">▶ Play</button>
+      <input type="range" min="0" max="42" step="0.05" value="3.2" data-h="scrub" aria-label="Clip time">
+      <span class="tm" data-h="time">0:03.2</span>
+      <button class="bt on" data-h="before">Before: 208° magnetic</button>
+      <button class="bt" data-h="after">After: 220° magnetic</button>
+      <label style="color:var(--muted)"><input type="checkbox" data-h="auto" checked> switch at each loop</label>
+    </div>
+    <div class="hd-grid">
+      <canvas width="960" height="600" data-h="cv"></canvas>
+      <div class="hd-side">
+        <div class="fieldcard">
+          <span class="lb" style="color:var(--muted)">Ribbon · Photo group</span>
+          <span class="val">Heading <input data-h="field" value="212" readonly>° true</span>
+          <span data-h="expl" style="color:var(--muted)">(208° magnetic + 4°)</span>
+          <span class="val" style="color:var(--muted)">Track: <span class="ro" data-h="range">212°–245° true over the span</span></span>
+        </div>
+        <div class="svgbox" style="display:grid;grid-template-columns:1fr 1.5fr"><svg viewBox="0 0 260 200" data-h="map"></svg><svg viewBox="0 0 420 200" data-h="chart" preserveAspectRatio="none"></svg></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================== 4 ===================================================== -->
+  <h2 id="shift">4 <b>Shift all by +1 h 05 min</b></h2>
+  <p class="lead">A phone's clock was 65 minutes slow: three photos sit before the trip even entered the cave. Picking all three and typing <b>+1 h 05 min</b> moves each by the same offset, so their spacing (8 min, 21 min) is kept and they land beside the shots at their stations.</p>
+  <div class="demo" id="sh">
+    <div class="ctl">
+      <button class="bt pri" data-s="play">▶ Play</button>
+      <input type="range" min="0" max="1" step="0.002" value="0" data-s="scrub" aria-label="Demo time">
+      <span class="fieldcard" style="padding:4px 8px"><span class="val">Taken · Shift all by <input data-s="field" value="" placeholder="+0 h 00 min" style="width:8em;text-align:left" readonly></span><button class="small" data-s="apply">Apply</button></span>
+    </div>
+    <div class="svgbox"><svg viewBox="0 0 1200 250" data-s="svg"></svg></div>
+  </div>
+
+  <!-- ===================================================== 5 ===================================================== -->
+  <h2 id="legend">5 <b>Which rows are editable</b></h2>
+  <table class="legend-t" id="legend-t"></table>
+
+  <!-- ===================================================== 6 ===================================================== -->
+  <h2 id="questions">6 <b>Open questions</b></h2>
+  <ol class="q" type="a">
+    <li><b>Trim: do depth points and saved measurements outside the span stay (hidden) or go?</b> As drawn: they stay, hidden, and come back if the span is widened again; the file is never cut.</li>
+    <li><b>Heading on a clip: shift the whole track by the difference (as drawn) or only the start?</b></li>
+    <li><b>Shift-all: typed offset (as drawn) or “first one's new time”?</b></li>
+    <li><b>Poster default when unset: first frame of the trim span or middle?</b> As drawn the marker starts at 0:12.5, a frame picked by hand.</li>
+    <li><b>Mute: also applies to exports/sync copies, or only playback?</b></li>
+    <li><b>Language list: the device's speech languages, defaulting to the device language?</b></li>
+    <li><b>Tilt and heading on a pitch photo with no reading: allow typing one, or keep “no bearing” read-only?</b> As drawn: “Type one…” must be pressed first.</li>
+    <li><b>Found while designing:</b>
+      <ol>
+        <li><b>h1. Which moment's heading the field shows for a clip</b>: the trim In (as drawn), the poster frame, or the playhead?</li>
+        <li><b>h2. Several photos with different headings</b>: a typed heading sets them all the same (the registry's usual rule), or should Heading offer “Turn all by” like Shift all by?</li>
+        <li><b>h3. Shifting times moves a photo outside its trip</b>: change its Trip to the one that fits, or keep the trip and warn?</li>
+        <li><b>h4. Trim moved past the poster</b>: the poster follows into the span (as drawn), or may it stay outside?</li>
+        <li><b>h5. Trim handles on the phone</b>: always on the viewer's bar (as drawn), or only after a Trim button so a scrub cannot move them by accident?</li>
+        <li><b>h6. Mixed selection playback</b>: Play in turn, oldest first (as drawn), or no shared player and each item plays on its own?</li>
+        <li><b>h7. Desktop</b>: the ribbon's Play drives the Photos panel's picture (as drawn). If the Photos panel is closed, should Play open it, or play sound only?</li>
+        <li><b>h8. Changing a voice note's language</b>: transcribe again at once, or only on “Transcribe again” (as drawn), keeping the old text until then?</li>
+        <li><b>h9. Typed times</b>: in the cave's local time zone (as drawn), or the device's?</li>
+        <li><b>h10. Ribbon width</b>: the Info group was folded into What and By into Note to fit 1440 px with the player. Accept, or let the ribbon's own overflow collapse groups at the right?</li>
+      </ol>
+    </li>
+  </ol>
+</div></div>
+
+<script>
+'use strict';
+// ============================================================ helpers
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const norm = (v) => ((v % 360) + 360) % 360;
+const rad = (d) => d * Math.PI / 180;
+const fmtT = (t) => { t = Math.max(0, t); const m = Math.floor(t / 60); const s = t - m * 60; return `${m}:${s.toFixed(1).padStart(4, '0')}`; };
+const parseT = (s) => { const m = String(s).trim().match(/^(?:(\d+):)?(\d+(?:\.\d+)?)$/); return m ? (Number(m[1] || 0) * 60 + Number(m[2])) : null; };
+const ease = (u) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(u, 0, 1));
+function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+// lucide icon paths (24-unit box)
+const IC = {
+  play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+  pause: '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
+  share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  vol: '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/>',
+  mute: '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/>',
+  image: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+  at: '<path d="M12 17V3"/><path d="m6 11 6 6 6-6"/><path d="M19 21H5"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
+  redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/>',
+  again: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
+  eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  back: '<path d="m15 18-6-6 6-6"/>',
+  list: '<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>',
+};
+const svg = (n, s = 22, w = 1.6) => `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
+
+// ============================================================ the cave picture (a stand-in for the video frames)
+function makeScene(seed, axis) {
+  const r = rng(seed); const blobs = [];
+  for (let i = 0; i < 150; i++) blobs.push({ d: r() * 360, e: -40 + r() * 80, rx: 2 + r() * 9, ry: 1.5 + r() * 6, l: r() });
+  const stal = []; for (let i = 0; i < 40; i++) stal.push({ d: r() * 360, len: 2 + r() * 7, w: .4 + r() * 1.2 });
+  return { blobs, stal, axis, seed };
+}
+const ceilAt = (s, d) => 20 + 6 * Math.sin(rad(d * 3 + s.seed)) + 3 * Math.sin(rad(d * 7));
+const floorAt = (s, d) => -17 + 4 * Math.sin(rad(d * 2 + s.seed * 2)) + 2 * Math.sin(rad(d * 9));
+function drawScene(g, w, h, s, heading, tilt) {
+  const ppd = w / 64; const wrap = (d) => ((d - heading + 540) % 360) - 180;
+  const X = (d) => w / 2 + wrap(d) * ppd; const Y = (e) => h / 2 - (e - tilt) * ppd;
+  g.fillStyle = '#4c3e31'; g.fillRect(0, 0, w, h);
+  // passage opening: dark depth around the passage axis, fading out
+  const dx = wrap(s.axis) * ppd;
+  const gr = g.createRadialGradient(w / 2 + dx, Y(1), 4, w / 2 + dx, Y(1), 26 * ppd);
+  gr.addColorStop(0, '#07090a'); gr.addColorStop(.45, '#1a1611'); gr.addColorStop(1, 'rgba(76,62,49,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  // ceiling and floor bands
+  g.beginPath(); g.moveTo(0, 0);
+  for (let x = 0; x <= w; x += 6) { const d = heading + (x - w / 2) / ppd; g.lineTo(x, Y(ceilAt(s, d))); }
+  g.lineTo(w, 0); g.closePath(); g.fillStyle = '#6a5644'; g.fill();
+  g.beginPath(); g.moveTo(0, h);
+  for (let x = 0; x <= w; x += 6) { const d = heading + (x - w / 2) / ppd; g.lineTo(x, Y(floorAt(s, d))); }
+  g.lineTo(w, h); g.closePath(); g.fillStyle = '#8b7558'; g.fill();
+  for (const b of s.blobs) {
+    const x = X(b.d); if (x < -60 || x > w + 60) continue;
+    g.beginPath(); g.ellipse(x, Y(b.e), b.rx * ppd, b.ry * ppd, 0, 0, Math.PI * 2);
+    g.fillStyle = b.l > .55 ? `rgba(196,170,135,${.10 + b.l * .12})` : `rgba(20,14,9,${.12 + b.l * .25})`; g.fill();
+  }
+  g.strokeStyle = 'rgba(220,200,170,.35)';
+  for (const t of s.stal) { const x = X(t.d); if (x < -10 || x > w + 10) continue; const y0 = Y(ceilAt(s, t.d)); g.lineWidth = t.w * ppd * .5; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y0 + t.len * ppd); g.stroke(); }
+  const v = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * .2, w / 2, h / 2, Math.max(w, h) * .72);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.78)'); g.fillStyle = v; g.fillRect(0, 0, w, h);
+}
+// lib/clip-overlay.ts drawDirection, ported: compass strip on top (true heading) and tilt bar on the right
+const NAMES = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
+function stripLabels(center, span = 120) { const out = []; const first = Math.ceil((center - span / 2) / 15) * 15; for (let d = first; d <= center + span / 2; d += 15) { const deg = norm(d); out.push({ offset: d - center, label: NAMES[deg] ?? (deg % 30 === 0 ? String(deg) : '') }); } return out; }
+function olabel(g, t, x, y, u) { g.save(); g.lineJoin = 'round'; g.lineWidth = 3 * u; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(t, x, y); g.fillStyle = '#fff'; g.fillText(t, x, y); g.restore(); }
+function drawDirection(g, w, h, heading, tilt) {
+  const u = Math.max(1, Math.min(w, h) / 360); g.save(); g.font = `${Math.round(12 * u)}px system-ui, sans-serif`; g.textAlign = 'center'; g.lineWidth = 1.5 * u;
+  if (heading !== null) {
+    const stripH = 34 * u, span = 120, ppd = (w * .8) / span;
+    g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(w * .1, 8 * u, w * .8, stripH); g.strokeStyle = '#fff'; g.fillStyle = '#fff';
+    for (const l of stripLabels(heading, span)) { const x = w / 2 + l.offset * ppd; g.beginPath(); g.moveTo(x, 8 * u + stripH - (l.label ? 10 : 6) * u); g.lineTo(x, 8 * u + stripH); g.stroke(); if (l.label) g.fillText(l.label, x, 8 * u + 14 * u); }
+    g.fillStyle = '#ffd24a'; g.beginPath(); g.moveTo(w / 2, 8 * u + stripH + 6 * u); g.lineTo(w / 2 - 6 * u, 8 * u + stripH + 14 * u); g.lineTo(w / 2 + 6 * u, 8 * u + stripH + 14 * u); g.fill();
+    olabel(g, `${Math.round(heading)}° true`, w / 2, 8 * u + stripH + 28 * u, u);
+  }
+  if (tilt !== null) {
+    const barH = h * .5, x = w - 22 * u, y0 = h / 2 - barH / 2;
+    g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(x - 8 * u, y0, 16 * u, barH); g.strokeStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.moveTo(x - 8 * u, h / 2); g.lineTo(x + 8 * u, h / 2); g.stroke();
+    const y = h / 2 - (clamp(tilt, -90, 90) / 90) * (barH / 2); g.fillStyle = '#ffd24a'; g.fillRect(x - 8 * u, y - 2 * u, 16 * u, 4 * u);
+    g.textAlign = 'right'; olabel(g, `${tilt > 0 ? '+' : tilt < 0 ? '−' : ''}${Math.abs(Math.round(tilt))}°`, x - 12 * u, y + 4 * u, u);
+  }
+  g.restore();
+}
+
+// ============================================================ models
+// A clip's direction track (magnetic) and tilt, as keys [t, heading, tilt].
+function trackFn(keys) {
+  return (t) => { for (let i = 1; i < keys.length; i++) if (t <= keys[i][0]) { const [t0, h0, v0] = keys[i - 1], [t1, h1, v1] = keys[i]; const u = ease((t - t0) / (t1 - t0)); return { h: h0 + (h1 - h0) * u, v: v0 + (v1 - v0) * u }; } const k = keys[keys.length - 1]; return { h: k[1], v: k[2] }; };
+}
+const models = [];
+class Clip {
+  constructor(o) { Object.assign(this, { dur: 42, inT: 3.2, outT: 38, poster: 12.5, t: 12.5, playing: false, muted: false, off: 0, decl: 4 }, o); this.subs = []; models.push(this); }
+  on(f) { this.subs.push(f); f(this); }
+  emit() { for (const f of this.subs) f(this); }
+  play() { if (this.t < this.inT || this.t >= this.outT - .05) this.t = this.inT; this.playing = true; this.emit(); }
+  toggle() { this.playing ? (this.playing = false, this.emit()) : this.play(); }
+  step(dt) { this.t += dt; if (this.t >= this.outT) this.t = this.inT + ((this.t - this.outT) % Math.max(.1, this.outT - this.inT)); }
+  seek(t) { this.t = clamp(t, 0, this.dur); this.emit(); }
+  setIn(v) { this.inT = clamp(v, 0, this.outT - 1); if (this.poster < this.inT) this.poster = this.inT; this.emit(); }
+  setOut(v) { this.outT = clamp(v, this.inT + 1, this.dur); if (this.poster > this.outT) this.poster = this.outT; this.emit(); }
+  usePoster() { this.poster = clamp(this.t, this.inT, this.outT); this.posterFlash = performance.now(); this.emit(); }
+  aim(t = this.t) { const a = this.track(t); return { mag: a.h + this.off, tru: norm(a.h + this.off + this.decl), tilt: a.v }; }
+}
+class Voice {
+  constructor(o) { Object.assign(this, { dur: 18, t: 0, playing: false }, o); this.subs = []; models.push(this);
+    const words = this.text.split(' '); let at = .4; this.words = words.map((w) => { const len = .18 + w.length * .045; const s = at; at += len + (/[.,:;]$/.test(w) ? .35 : .06); return { w, s, e: s + len }; });
+    const k = (this.dur - .4) / at; for (const w of this.words) { w.s *= k; w.e *= k; }
+    const r = rng(this.seed || 7); this.bars = Array.from({ length: 64 }, (_, i) => { const t = (i + .5) / 64 * this.dur; const sp = this.words.some((w) => t >= w.s && t <= w.e + .05); return sp ? 30 + r() * 70 : 8 + r() * 10; }); }
+  on(f) { this.subs.push(f); f(this); }
+  emit() { for (const f of this.subs) f(this); }
+  play() { if (this.t >= this.dur - .05) this.t = 0; this.playing = true; this.emit(); }
+  toggle() { this.playing ? (this.playing = false, this.emit()) : this.play(); }
+  step(dt) { this.t += dt; if (this.t >= this.dur) { this.t = this.dur; this.playing = false; } }
+  seek(t) { this.t = clamp(t, 0, this.dur); this.emit(); }
+  wordAt(t = this.t) { return this.words.findIndex((w) => t >= w.s && t < w.e + .08); }
+}
+// several media: each item's own span, one after the other
+class Queue {
+  constructor(items) { this.items = items; this.t = 0; this.playing = false; this.subs = []; models.push(this); }
+  get dur() { return this.items.reduce((a, i) => a + i.len(), 0); }
+  on(f) { this.subs.push(f); f(this); } emit() { for (const f of this.subs) f(this); }
+  play() { if (this.t >= this.dur - .05) this.t = 0; this.playing = true; this.emit(); }
+  toggle() { this.playing ? (this.playing = false, this.emit()) : this.play(); }
+  step(dt) { this.t += dt; if (this.t >= this.dur) { this.t = 0; } }
+  seek(t) { this.t = clamp(t, 0, this.dur); this.emit(); }
+  playOne(i) { let a = 0; for (let k = 0; k < i; k++) a += this.items[k].len(); this.t = a; this.play(); }
+  where() { let a = 0; for (let i = 0; i < this.items.length; i++) { const L = this.items[i].len(); if (this.t < a + L || i === this.items.length - 1) return { i, local: clamp(this.t - a, 0, L), start: a }; a += L; } }
+}
+let last = performance.now();
+function loop(now) { const dt = Math.min(.1, (now - last) / 1000); last = now; for (const m of models) if (m.playing) { m.step(dt); m.emit(); } requestAnimationFrame(loop); }
+requestAnimationFrame(loop);
+
+// ============================================================ the media in this cave
+const SC1 = makeScene(11, 232), SC2 = makeScene(29, 120), SC3 = makeScene(5, 215);
+const T1 = trackFn([[0, 208, 3], [7, 208, 3], [13, 214, 8], [20, 236, 12], [27, 241, 5], [34, 226, 1], [42, 214, 3]]);
+const T2 = trackFn([[0, 96, -4], [8, 104, -2], [14, 131, 2], [21, 118, 0]]);
+const clipA = new Clip({ track: T1, scene: SC1 });
+const clipB = new Clip({ track: T2, scene: SC2, dur: 21, inT: 0, outT: 21, poster: 4, t: 4, muted: true });
+const VTEXT = 'Lead at the far end of the lower series: tight squeeze over breakdown, good draft on the face. Needs a hammer and a second trip. Left wall, past B22.';
+const voiceA = new Voice({ text: VTEXT, dur: 18, seed: 3 });
+const voiceM = new Voice({ text: VTEXT, dur: 18, seed: 3 });
+const clipMA = new Clip({ track: T1, scene: SC1 }); const clipMB = new Clip({ track: T2, scene: SC2, dur: 21, inT: 0, outT: 21, poster: 4, t: 4, muted: true });
+const queue = new Queue([
+  { name: 'Clip at B23.1', kind: 'clip', ref: clipMA, len: () => clipMA.outT - clipMA.inT },
+  { name: 'Clip at B24', kind: 'clip', ref: clipMB, len: () => clipMB.outT - clipMB.inT },
+  { name: 'Voice note at B22', kind: 'voice', ref: voiceM, len: () => voiceM.dur },
+]);
+
+// ============================================================ binding views to a model
+function fillFilm(cv, clip) {
+  const r = cv.getBoundingClientRect(); const z = r.width / cv.offsetWidth || 1; const w = Math.max(40, Math.round(cv.offsetWidth * 2)), h = Math.max(10, Math.round(cv.offsetHeight * 2));
+  if (cv.width === w && cv.height === h && cv.dataset.done) return; cv.width = w; cv.height = h; cv.dataset.done = '1';
+  const g = cv.getContext('2d'); const n = Math.max(4, Math.round(w / (h * 1.33)));
+  const off = document.createElement('canvas'); off.width = 160; off.height = 120; const og = off.getContext('2d');
+  for (let i = 0; i < n; i++) { const t = (i + .5) / n * clip.dur; const a = clip.aim(t); drawScene(og, 160, 120, clip.scene, a.tru, a.tilt); g.drawImage(off, i * w / n, 0, w / n + 1, h); }
+}
+function bindTrack(el, clip) {
+  el.innerHTML = '<canvas class="film"></canvas><i class="dim l"></i><i class="dim r"></i><i class="span"></i><b class="h in" title="Trim In: drag"></b><b class="h out" title="Trim Out: drag"></b><i class="pst" title="Poster frame"></i><i class="ph"></i>';
+  const film = $('.film', el), dl = $('.dim.l', el), dr = $('.dim.r', el), sp = $('.span', el), hi = $('.h.in', el), ho = $('.h.out', el), pst = $('.pst', el), ph = $('.ph', el);
+  const pc = (t) => (t / clip.dur * 100) + '%';
+  clip.on((c) => {
+    if (!film.dataset.done && el.offsetWidth) fillFilm(film, c);
+    dl.style.width = pc(c.inT); dr.style.width = (100 - c.outT / c.dur * 100) + '%';
+    sp.style.left = pc(c.inT); sp.style.right = (100 - c.outT / c.dur * 100) + '%';
+    hi.style.left = pc(c.inT); ho.style.left = pc(c.outT); pst.style.left = pc(c.poster); ph.style.left = pc(c.t);
+    pst.classList.toggle('now', c.posterFlash && performance.now() - c.posterFlash < 600);
+  });
+  let mode = null;
+  const tAt = (e) => { const r = el.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1) * clip.dur; };
+  el.addEventListener('pointerdown', (e) => { mode = e.target === hi ? 'in' : e.target === ho ? 'out' : 'seek'; el.setPointerCapture(e.pointerId); move(e); e.preventDefault(); });
+  const move = (e) => { if (!mode) return; const t = tAt(e); if (mode === 'in') { clip.setIn(t); clip.seek(clip.inT); } else if (mode === 'out') { clip.setOut(t); clip.seek(clip.outT); } else clip.seek(t); };
+  el.addEventListener('pointermove', move);
+  const up = () => { if (mode === 'in' || mode === 'out') { /* release: one write */ } mode = null; };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  new ResizeObserver(() => { film.dataset.done = ''; if (el.offsetWidth) fillFilm(film, clip); }).observe(el);
+}
+function bindWave(el, v) {
+  el.innerHTML = v.bars.map((h) => `<i style="height:${h}%"></i>`).join('') + '<b class="ph"></b>';
+  const bars = $$('i', el), ph = $('.ph', el);
+  v.on((m) => { const k = m.t / m.dur; bars.forEach((b, i) => b.classList.toggle('p', (i + .5) / bars.length <= k)); ph.style.left = (k * 100) + '%'; });
+  let down = false; const at = (e) => { const r = el.getBoundingClientRect(); v.seek(clamp((e.clientX - r.left) / r.width, 0, 1) * v.dur); };
+  el.addEventListener('pointerdown', (e) => { down = true; el.setPointerCapture(e.pointerId); at(e); });
+  el.addEventListener('pointermove', (e) => down && at(e)); el.addEventListener('pointerup', () => (down = false));
+}
+function bindTranscript(el, v) {
+  el.innerHTML = v.words.map((w, i) => `<span class="w" data-i="${i}">${w.w}</span>`).join(' ');
+  const sp = $$('span.w', el); let lastI = -2;
+  v.on((m) => { const i = m.wordAt(); const playedTo = m.t; sp.forEach((s, k) => { s.classList.toggle('now', k === i); s.classList.toggle('past', v.words[k].e <= playedTo && k !== i); s.classList.toggle('fut', v.words[k].s > playedTo && k !== i); });
+    if (i !== lastI && i >= 0 && m.playing) { const s = sp[i]; const top = s.offsetTop - el.offsetTop; if (top < el.scrollTop || top > el.scrollTop + el.clientHeight - 20) el.scrollTop = top - 8; } lastI = i; });
+  el.addEventListener('click', (e) => { const w = e.target.closest('span.w'); if (w) v.seek(v.words[+w.dataset.i].s); });
+}
+function bindQueue(el, q) {
+  el.innerHTML = q.items.map((it) => `<div class="seg"><b></b><span>${it.kind === 'voice' ? '🎙 ' : ''}${it.name}</span></div>`).join('') + '<i class="ph"></i>';
+  const segs = $$('.seg', el), ph = $('.ph', el);
+  const lay = () => { const d = q.dur; segs.forEach((s, i) => (s.style.flex = `${q.items[i].len() / d} 1 0`)); };
+  q.on((m) => { lay(); const w = m.where(); segs.forEach((s, i) => { s.classList.toggle('on', i === w.i); $('b', s).style.width = i < w.i ? '100%' : i > w.i ? '0' : (w.local / m.items[i].len() * 100) + '%'; });
+    // the playhead sits inside the current segment (segments have gaps between them)
+    const s = segs[w.i]; ph.style.left = (s.offsetLeft + s.offsetWidth * (w.local / m.items[w.i].len())) + 'px'; });
+  let down = false; const at = (e) => { const r = el.getBoundingClientRect(); const x = e.clientX - r.left; let acc = 0; for (let i = 0; i < segs.length; i++) { const s = segs[i]; if (x <= s.offsetLeft + s.offsetWidth || i === segs.length - 1) { const u = clamp((x - s.offsetLeft) / s.offsetWidth, 0, .999); q.seek(acc + u * q.items[i].len()); return; } acc += q.items[i].len(); } };
+  el.addEventListener('pointerdown', (e) => { down = true; el.setPointerCapture(e.pointerId); at(e); });
+  el.addEventListener('pointermove', (e) => down && at(e)); el.addEventListener('pointerup', () => (down = false));
+}
+// keep each queued item's own model in step with the queue (its picture and transcript)
+queue.on((q) => { const w = q.where(); const it = q.items[w.i]; if (it.kind === 'clip') { it.ref.t = it.ref.inT + w.local; it.ref.emit(); } else { it.ref.t = w.local; it.ref.emit(); } });
+
+function levelMeter(el, model, mutedFn) {
+  el.innerHTML = '<i></i><i></i><i></i>'; const bars = $$('i', el);
+  model.on((m) => { const on = m.playing && !mutedFn(); el.classList.toggle('off', !on); const k = performance.now() / 90; bars.forEach((b, i) => (b.style.height = on ? (3 + Math.abs(Math.sin(k + i * 1.7)) * 9) + 'px' : '3px')); });
+}
+// data-c attributes inside `root` hook to a clip
+function bindClip(root, clip) {
+  for (const el of $$('[data-c]', root)) {
+    const c = el.dataset.c;
+    if (c === 'track') bindTrack(el, clip);
+    else if (c === 'play') { el.addEventListener('click', () => clip.toggle()); clip.on((m) => { if (el.dataset.st === String(m.playing)) return; el.dataset.st = String(m.playing); const lab = $('span', el); el.querySelector('svg').outerHTML = svg(m.playing ? 'pause' : 'play', +el.dataset.s || 22); if (lab) lab.textContent = m.playing ? 'Pause' : 'Play'; el.setAttribute('aria-label', m.playing ? 'Pause' : 'Play'); }); }
+    else if (c === 'time') clip.on((m) => (el.innerHTML = `${fmtT(m.t)} <i>/ ${fmtT(m.dur)}</i>`));
+    else if (c === 'span') clip.on((m) => (el.textContent = `plays ${fmtT(m.inT)} → ${fmtT(m.outT)} (${(m.outT - m.inT).toFixed(1)} s)`));
+    else if (c === 'mute') { el.addEventListener('click', () => { clip.muted = !clip.muted; clip.emit(); }); clip.on((m) => { if (el.dataset.st === String(m.muted)) return; el.dataset.st = String(m.muted); el.setAttribute('aria-pressed', String(m.muted)); const s = el.querySelector('svg'); if (s) s.outerHTML = svg(m.muted ? 'mute' : 'vol', +el.dataset.s || 16, 1.8); const l = $('span', el); if (l) l.textContent = m.muted ? 'Muted' : 'Mute'; }); }
+    else if (c === 'level') levelMeter(el, clip, () => clip.muted);
+    else if (c === 'set-in') el.addEventListener('click', () => clip.setIn(clip.t));
+    else if (c === 'set-out') el.addEventListener('click', () => clip.setOut(clip.t));
+    else if (c === 'set-poster') { el.addEventListener('click', () => { clip.usePoster(); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 500); }); }
+    else if (c === 'in' || c === 'out' || c === 'poster') {
+      const key = c === 'in' ? 'inT' : c === 'out' ? 'outT' : 'poster';
+      clip.on((m) => { if (document.activeElement !== el) el.value = fmtT(m[key]); });
+      el.addEventListener('change', () => { const v = parseT(el.value); if (v === null) { el.value = fmtT(clip[key]); return; } if (c === 'in') clip.setIn(v); else if (c === 'out') clip.setOut(v); else { clip.t = v; clip.usePoster(); } el.blur(); });
+      el.addEventListener('keydown', (e) => e.key === 'Enter' && el.blur());
+    }
+    else if (c === 'view') { const g = el.getContext('2d'); el.addEventListener('click', () => clip.toggle()); clip.on((m) => { const a = m.aim(); drawScene(g, el.width, el.height, m.scene, a.tru, a.tilt); if (!m.noOverlay) drawDirection(g, el.width, el.height, a.tru, a.tilt); }); }
+    else if (c === 'facing') clip.on((m) => { const a = m.aim(); el.textContent = `facing ${Math.round(a.tru)}° · tilt ${a.tilt >= 0 ? '+' : '−'}${Math.abs(Math.round(a.tilt))}°`; });
+  }
+}
+function bindVoice(root, v) {
+  for (const el of $$('[data-v]', root)) {
+    const c = el.dataset.v;
+    if (c === 'play') { el.addEventListener('click', () => v.toggle()); v.on((m) => { if (el.dataset.st === String(m.playing)) return; el.dataset.st = String(m.playing); el.querySelector('svg').outerHTML = svg(m.playing ? 'pause' : 'play', +el.dataset.s || 22); const l = $('span', el); if (l) l.textContent = m.playing ? 'Pause' : 'Play'; }); }
+    else if (c === 'wave') bindWave(el, v);
+    else if (c === 'time') v.on((m) => (el.innerHTML = `${fmtT(m.t)} <i>/ ${fmtT(m.dur)}</i>`));
+    else if (c === 'tx') bindTranscript(el, v);
+    else if (c === 'level') levelMeter(el, v, () => false);
+    else if (c === 'lang') el.addEventListener('change', () => { const b = $('[data-v="again"]', root.closest('.desk, .phn') || root); if (b) { b.disabled = false; b.classList.add('pending'); } });
+  }
+}
+
+// ============================================================ ribbon building blocks
+const NAVTABS = ['Home', 'Draw', 'Survey', 'Annotation', 'Sheets', 'View'];
+const nav = (ctx) => `<nav class="tabs svelte-r6mtbs">${NAVTABS.map((t) => `<button data-tour="tab-${t}" class="svelte-r6mtbs">${t}</button>`).join('')} <button data-tour="tab-context" class="ctx svelte-r6mtbs on">${ctx}</button> <div class="account svelte-r6mtbs"><div class="user svelte-1gjqjyc"><button class="icon svelte-1gjqjyc" title="Laptop: options and feedback"><span class="face svelte-1pre9qb" style="--c: #7c8a3a; --s: 26px; --ring: transparent;">L</span></button></div></div></nav>`;
+const header = (ctx, secs) => `<header class="svelte-r6mtbs">${nav(ctx)} <div class="bar svelte-r6mtbs" data-tour="ribbon-body">${secs.join('')}</div></header>`;
+const sec = (name, inner) => `<section class="svelte-r6mtbs"><div class="btns svelte-r6mtbs">${inner}</div> <div class="gname svelte-r6mtbs">${name}</div></section>`;
+const info = (r1, r2, w = 150) => `<div class="col info svelte-mej1z5" style="min-width:${w}px"><div class="row svelte-mej1z5">${r1}</div> <div class="row muted svelte-mej1z5">${r2}</div></div>`;
+const what = (a, b) => `<div class="what svelte-1wy4fr"><span class="svelte-1wy4fr">${a}</span> <span class="muted svelte-1wy4fr">${b}</span></div>`;
+const rg = (...cells) => `<div class="rg">${cells.join('')}</div>`;
+const nw = (isNew) => (isNew ? ' nw' : '');
+const csel = (label, val, o = {}) => `<span class="cell${nw(o.nw)}"><label class="num"><span>${label}</span><select style="width:${o.w || 110}px">${o.various ? '<option selected>VARIOUS</option>' : ''}<option ${o.various ? '' : 'selected'}>${val}</option>${(o.more || []).map((m) => `<option>${m}</option>`).join('')}</select></label>${o.after || ''}</span>`;
+const cnum = (label, val, unit, o = {}) => `<span class="cell${nw(o.nw)}"><label class="num"><span>${label}</span><input type="text" inputmode="decimal" value="${o.various ? '' : val}" placeholder="${o.various ? 'VARIOUS' : ''}" style="width:${o.w || 46}px${o.left ? ';text-align:left' : ''}" ${o.attr || ''}>${unit}</label>${o.after || ''}</span>`;
+const ctxt = (label, val, o = {}) => `<span class="cell${nw(o.nw)}"><label class="num"><span>${label}</span><input class="t" type="text" value="${o.various ? '' : val}" placeholder="${o.various ? 'VARIOUS' : label}" style="width:${o.w || 160}px" ${o.attr || ''}></label>${o.after || ''}</span>`;
+const cro = (label, val, o = {}) => `<span class="cell"><span class="lb">${label}</span><span class="ro${o.mut ? ' mut' : ''}">${val}</span></span>`;
+const xtool = (icon, label, attr = '') => `<button class="xtool" ${attr}>${svg(icon)}<span>${label}</span></button>`;
+const undo = () => `<div class="undo svelte-mej1z5"><button title="Undo photo edits (Ctrl/Cmd+Z)" aria-label="Undo">${svg('undo', 15, 2)}</button> <button title="Redo" aria-label="Redo" disabled>${svg('redo', 15, 2)}</button></div>`;
+const actions = (...extra) => sec('Actions', `<div class="btns svelte-mej1z5">${extra.join(' ')} ${xtool('check', 'Done')}</div>`);
+const headingCell = (tru, mag, decl, o = {}) => cnum('Heading', tru, '° true', { nw: true, w: 40, ...o, after: o.various ? '' : `<span class="hint" title="Stored magnetic; shown true with the trip's declination">(${mag}° mag + ${decl}°)</span>` });
+const tripMore = ['Dec 6 · Upper series', 'Oct 18 · Survey 13'];
+
+// a Map with the cave's survey and its media marks
+function mapSVG(o = {}) {
+  const S = { B21: [150, 250], B22: [330, 215], B23: [520, 185], 'B23.1': [640, 142], B24: [820, 118], B25: [930, 150] };
+  const line = Object.values(S).map((p) => p.join(',')).join(' ');
+  const walls = `<path d="M110 222 C200 180,290 175,340 182 C430 160,480 150,520 150 C580 120,610 104,650 100 C730 86,790 78,830 82 C880 95,920 110,960 118" fill="none" stroke="#a9b8c6" stroke-width="1.4"/><path d="M120 282 C210 262,280 250,330 246 C420 232,470 222,520 220 C580 196,620 182,650 180 C730 162,790 152,830 152 C870 170,910 182,950 186" fill="none" stroke="#a9b8c6" stroke-width="1.4"/>`;
+  const st = Object.entries(S).map(([k, [x, y]]) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#188cff"/><text x="${x - 10}" y="${y + 18}" font-size="11" fill="#788ca1">${k}</text>`).join('');
+  const cam = (x, y, picked) => `<g transform="translate(${x + 16},${y - 22})"><rect x="-9" y="-7" width="18" height="13" rx="3" fill="#213040" stroke="${picked ? '#188cff' : '#788ca1'}" stroke-width="${picked ? 2 : 1.2}"/><circle r="3.4" cy="-.5" fill="none" stroke="#ecf5fe" stroke-width="1.2"/></g>`;
+  const mic = (x, y, picked) => `<g transform="translate(${x - 18},${y - 24})"><circle r="10" fill="#213040" stroke="${picked ? '#188cff' : '#788ca1'}" stroke-width="${picked ? 2 : 1.2}"/><rect x="-2.5" y="-6" width="5" height="8" rx="2.5" fill="#ecf5fe"/><path d="M-5 1a5 5 0 0 0 10 0M0 6v2" stroke="#ecf5fe" fill="none" stroke-width="1.2"/></g>`;
+  const marks = [cam(...S['B23.1'], o.pick?.includes('A')), cam(...S.B24, o.pick?.includes('B')), mic(...S.B22, o.pick?.includes('V')), cam(...S.B23, o.pick?.includes('P'))].join('');
+  return `<svg viewBox="0 0 980 330" preserveAspectRatio="xMidYMid meet"><g transform="translate(0,10)">${walls}<polyline points="${line}" fill="none" stroke="#ecf5fe" stroke-width="1.6"/>${st}<path data-m="sweep" fill="#e8590c" fill-opacity=".12" stroke="#e8590c" stroke-opacity=".5" stroke-dasharray="4 3"/><path data-m="cone" fill="#e8590c" fill-opacity=".24"/><line data-m="aim" stroke="#e8590c" stroke-width="2.5"/>${marks}</g><g transform="translate(940,40)"><path d="M0 12 L0 -10 M-4 -5 L0 -10 L4 -5" stroke="#788ca1" fill="none"/><text x="-3" y="24" font-size="10" fill="#788ca1">N</text></g></svg>`;
+}
+const STP = { B22: [330, 215], B23: [520, 185], 'B23.1': [640, 142], B24: [820, 118] };
+function wedge(cx, cy, r, h0, h1) { const p = (h) => [cx + r * Math.sin(rad(h)), cy - r * Math.cos(rad(h))]; const [x0, y0] = p(h0), [x1, y1] = p(h1); return `M${cx} ${cy} L${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 ${h1 - h0 > 180 ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)} Z`; }
+function bindMapAim(svgEl, getClip, at) {
+  const aim = $('[data-m=aim]', svgEl), cone = $('[data-m=cone]', svgEl), sweep = $('[data-m=sweep]', svgEl);
+  return () => { const c = getClip(); if (!c) { aim.setAttribute('x2', -99); cone.setAttribute('d', ''); sweep.setAttribute('d', ''); return; }
+    const [cx, cy] = STP[c.station]; const a = c.aim(); const R = 120;
+    aim.setAttribute('x1', cx); aim.setAttribute('y1', cy); aim.setAttribute('x2', cx + R * Math.sin(rad(a.tru))); aim.setAttribute('y2', cy - R * Math.cos(rad(a.tru)));
+    cone.setAttribute('d', wedge(cx, cy, R * .9, a.tru - 30, a.tru + 30));
+    let lo = 999, hi = -999; for (let t = c.inT; t <= c.outT; t += .5) { const h = c.aim(t).mag + c.decl; lo = Math.min(lo, h); hi = Math.max(hi, h); }
+    sweep.setAttribute('d', wedge(cx, cy, R * 1.05, lo - 30, hi + 30)); };
+}
+clipA.station = 'B23.1'; clipMA.station = 'B23.1'; clipMB.station = 'B24';
+
+// ============================================================ 1a · desktop clip
+{
+  const root = $('#d-clip');
+  const clipGroup = `<button class="xtool play" data-c="play" title="Play the trimmed span (loops)">${svg('play')}<span>Play</span></button>
+    <div class="pbk">
+      <div class="r"><div class="trk" data-c="track" style="width:180px"></div><span class="tm" data-c="time" style="min-width:76px"></span><button class="ib nw lbdot" data-c="mute" data-s="14" title="Mute: play without sound" style="width:auto;padding:0 5px;gap:3px;display:inline-flex">${svg('vol', 14, 1.8)}</button></div>
+      <div class="r">
+        <span class="cell nw"><span class="lb">In</span><input class="ph-v" data-c="in" style="width:44px;padding:2px 3px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);font:inherit;text-align:right"><button class="ib" data-c="set-in" title="Set In from playhead">${svg('at', 14, 2)}</button></span>
+        <span class="cell nw"><span class="lb">Out</span><input class="ph-v" data-c="out" style="width:44px;padding:2px 3px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);font:inherit;text-align:right"><button class="ib" data-c="set-out" title="Set Out from playhead">${svg('at', 14, 2)}</button></span>
+        <span class="cell nw"><span class="lb">Poster</span><input class="ph-v" data-c="poster" style="width:44px;padding:2px 3px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);font:inherit;text-align:right"><button class="ib" data-c="set-poster" title="Use this frame: the playhead's frame becomes the clip's thumbnail">${svg('image', 14, 2)}</button></span>
+      </div>
+    </div>`;
+  root.innerHTML = header('Clip', [
+    sec('Clip', info('<strong class="label svelte-mej1z5">Clip</strong><span class="muted svelte-mej1z5">at B23.1 · <span class="ro">0:42</span></span>', 'Depth <span class="ro">Measured (LiDAR)</span>', 120)),
+    sec('Clip · playback', `<div class="rg" style="grid-template-rows:auto;grid-auto-flow:column;gap:0 8px">${clipGroup}</div>`),
+    sec('Note', rg(ctxt('Note', 'Squeeze into the lower series', { w: 124 }), csel('By', 'Ana R.', { w: 92, more: ['Ben T.', 'Cass M.'] }))),
+    sec('Photo', rg(
+      csel('Station', 'B23.1', { w: 76 }), csel('Trip', 'Nov 29 · Lower Pitfall', { nw: true, w: 104, more: tripMore }),
+      cnum('Taken', '2026-11-29 14:32', '', { nw: true, w: 118, left: true }), headingCell(212, 208, 4, { attr: 'title="At the trim In. A new value turns the whole track by the difference."' }),
+      cnum('Tilt', '+3', '°', { nw: true, w: 36 }), '<span></span>')),
+    actions(xtool('share', 'Share')),
+  ]) + `<div class="ws"><div class="map"><span class="mapname">Map · plan</span>${mapSVG({ pick: 'A' })}</div>
+    <div class="ppanel"><div class="ph"><span><b>Photos</b> · B23.1</span><span>2 of 5</span></div><div class="pbody"><canvas class="view" data-c="view" width="880" height="440" title="Click to play or pause"></canvas>
+    <div class="ptext"><b>Squeeze into the lower series</b><br>B23.1 · <span data-c="facing"></span> · Depth · LiDAR<br><span data-c="span"></span> · Nov 29, 2026 · Ana R.</div></div></div></div>`;
+  bindClip(root, clipA);
+  const upd = bindMapAim($('.map svg', root), () => clipA); clipA.on(upd);
+}
+// ============================================================ 1a · phone viewer + strip (same clip)
+const sketchSVG = (pick) => `<svg viewBox="0 125 360 215" preserveAspectRatio="xMidYMid slice"><rect width="360" height="400" fill="var(--bg)"/>
+  <path d="M-10 250 C60 210,110 205,150 210 C210 170,250 160,290 150 C320 140,350 132,380 130" fill="none" stroke="#a9b8c6" stroke-width="1.4"/><path d="M-10 320 C60 300,110 290,150 288 C210 260,250 248,290 240 C320 232,350 226,380 222" fill="none" stroke="#a9b8c6" stroke-width="1.4"/>
+  <polyline points="20,280 100,255 180,240 250,200 330,180" fill="none" stroke="#ecf5fe" stroke-width="1.6"/>
+  ${[[20, 280, 'B21'], [100, 255, 'B22'], [180, 240, 'B23'], [250, 200, 'B23.1'], [330, 180, 'B24']].map(([x, y, l]) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#188cff"/><text x="${x - 10}" y="${y + 18}" font-size="11" fill="#788ca1">${l}</text>`).join('')}
+  ${pick.map(([x, y, k]) => k === 'mic' ? `<g transform="translate(${x},${y})"><circle r="13" fill="#213040" stroke="#188cff" stroke-width="2.2"/><rect x="-3" y="-7" width="6" height="9" rx="3" fill="#ecf5fe"/><path d="M-6 1a6 6 0 0 0 12 0" stroke="#ecf5fe" fill="none" stroke-width="1.4"/></g>` : `<g transform="translate(${x},${y})"><rect x="-12" y="-9" width="24" height="18" rx="4" fill="#213040" stroke="#188cff" stroke-width="2.2"/><circle r="4.5" fill="none" stroke="#ecf5fe" stroke-width="1.4"/></g>`).join('')}
+</svg>`;
+const appbar = '<div class="appbar"><span class="pill">Survey</span><span class="pill on">Sketch</span><span class="pill">Map</span><span class="pill">Cave</span></div>';
+const prow = (lb, inner, isNew) => `<div class="row"><span class="lb${isNew ? ' nw' : ''}"><span class="marklbl${isNew ? ' nw lbdot' : ''}">${lb}</span></span>${inner}</div>`;
+const psel = (v, o = []) => `<select>${v === 'VARIOUS' ? '<option selected>VARIOUS</option>' : `<option selected>${v}</option>`}${o.map((x) => `<option>${x}</option>`).join('')}</select>`;
+{
+  const root = $('#p-view');
+  root.innerHTML = `<div class="status">9:41</div><div class="pv">
+    <header><button>${svg('back', 18, 2)} Photos</button><span>2 of 5</span></header>
+    <div class="pic"><canvas data-c="view" width="720" height="540"></canvas><button class="dtog">Direction</button></div>
+    <div class="trimbar">
+      <div class="r1"><button class="playb" data-c="play" data-s="22" aria-label="Play">${svg('play', 22)}</button><div class="trk big" data-c="track"></div></div>
+      <div class="tmrow"><span><b data-c="time"></b></span><span data-c="span"></span></div>
+      <div class="acts"><button data-c="mute" data-s="16">${svg('vol', 16, 1.8)}<span>Mute</span></button><button data-c="set-poster">${svg('image', 16, 1.8)}Use this frame</button></div>
+    </div>
+    <div class="text"><b>Squeeze into the lower series</b><br>B23.1 · <span data-c="facing"></span><br><span class="dim">Depth · LiDAR</span><br><span class="dim">Nov 29, 2026 · Ana R.</span></div>
+    <footer><span>Edit</span><span>Move to station</span><span>Share</span><span class="rm">Remove</span></footer></div>`;
+  bindClip(root, clipA);
+}
+{
+  const root = $('#p-clip');
+  const timeIn = (c, t) => `<input class="n" data-c="${c}" style="width:5em"><button class="pbtn" data-c="${t}" title="Set from playhead" style="min-width:44px;padding:0 8px">${svg(t === 'set-poster' ? 'image' : 'at', 18, 2)}</button>`;
+  root.innerHTML = `<div class="status">9:41</div>${appbar}<div class="canvas">${sketchSVG([[250, 200, 'cam']])}
+    <div class="strip"><header><strong>Clip</strong><span class="what">B23.1 · 0:42 · Depth measured (LiDAR)</span><button class="done">Done</button></header>
+    <div class="body">
+      <div class="player"><button class="pbtn sq" data-c="play" data-s="20" aria-label="Play">${svg('play', 20)}</button><div class="grow"><div class="trk" data-c="track" style="height:30px"></div><div class="tm"><span data-c="time"></span><span class="lvl" data-c="level"></span></div></div></div>
+      <div class="btnrow"><button class="pbtn" data-c="mute" data-s="18" style="flex:none">${svg('vol', 18, 1.8)}<span>Mute</span></button><button class="pbtn" data-c="set-poster">${svg('image', 18, 1.8)}Use this frame</button><button class="pbtn" style="flex:none">${svg('eye', 18, 1.8)}View</button></div>
+      <div class="gh">Note</div>
+      <textarea placeholder="Note">Squeeze into the lower series</textarea>
+      ${prow('By', psel('Ana R.', ['Ben T.', 'Cass M.']))}
+      <div class="gh">Photo</div>
+      ${prow('Station', psel('B23.1', ['B23', 'B24']))}
+      ${prow('Trip', psel('Nov 29 · Lower Pitfall', tripMore), true)}
+      ${prow('Taken', '<input type="datetime-local" value="2026-11-29T14:32">', true)}
+      ${prow('Heading', '<input class="n" value="212"><span class="unit">° true</span><span class="unit" style="font-size:12px">(208° mag + 4°)</span>', true)}
+      ${prow('Tilt', '<input class="n" value="+3"><span class="unit">°</span>', true)}
+      <div class="gh">Clip <span>⤓ sets it from the playhead</span></div>
+      ${prow('In', timeIn('in', 'set-in'), true)}
+      ${prow('Out', timeIn('out', 'set-out'), true)}
+      ${prow('Poster', timeIn('poster', 'set-poster'), true)}
+      <div class="gh">Info</div>
+      ${prow('Length', '<span class="ro">0:42 · plays <span data-c="span"></span></span>')}
+      ${prow('Depth', '<span class="ro">Measured (LiDAR)</span>')}
+      <div class="btnrow" style="margin-top:4px"><button class="pbtn">${svg('share', 18, 1.8)}Share</button><button class="pbtn">${svg('undo', 18, 1.8)}</button><button class="pbtn" style="color:var(--danger)">Remove</button></div>
+    </div></div></div>`;
+  bindClip(root, clipA);
+  // the strip's "plays" text is shorter
+  for (const el of $$('[data-c=span]', root)) clipA.on((m) => (el.textContent = `${fmtT(m.inT)} → ${fmtT(m.outT)}`));
+}
+
+// ============================================================ 1b · voice note
+{
+  const root = $('#d-voice');
+  root.innerHTML = header('Voice note', [
+    sec('Voice note', info('<strong class="label svelte-mej1z5">Voice note</strong><span class="muted svelte-mej1z5">at B22</span>', 'Length <span class="ro">0:18</span>', 130)),
+    sec('Playback', `<div class="rg" style="grid-template-rows:auto;gap:0 8px"><button class="xtool play" data-v="play">${svg('play')}<span>Play</span></button><div class="pbk"><div class="r"><div class="wave" data-v="wave" style="width:180px"></div></div><div class="r"><span class="tm" data-v="time"></span><span class="lvl" data-v="level"></span></div></div></div>`),
+    sec('Note', rg(ctxt('Title', 'Lead past B22', { w: 130 }), csel('By', 'Ben T.', { w: 96, more: ['Ana R.'] }))),
+    sec('Voice note', rg(
+      csel('Station', 'B22', { w: 70 }), csel('Trip', 'Nov 29 · Lower Pitfall', { nw: true, w: 104, more: tripMore }),
+      cnum('Recorded', '2026-11-29 14:05', '', { nw: true, w: 118, left: true }), csel('Language', 'English (US)', { nw: true, w: 100, more: ['English (UK)', 'Español', 'Français', 'Deutsch'] }).replace('<select', '<select data-v="lang"'))),
+    sec('Text', `<div class="rg" style="grid-template-rows:auto;gap:0 8px"><div class="rtext tx" data-v="tx"></div><button class="xtool nw" data-v="again" disabled title="Transcribe the recording again in the chosen language">${svg('again')}<span>Transcribe<br>again</span></button></div>`),
+    actions(),
+  ]) + `<div class="ws" style="grid-template-columns:1fr"><div class="map"><span class="mapname">Map · plan</span>${mapSVG({ pick: 'V' })}</div></div>`;
+  bindVoice(root, voiceA);
+  $('[data-v=again] span', root).style.lineHeight = '1.1';
+}
+{
+  const root = $('#p-voice');
+  root.innerHTML = `<div class="status">9:41</div>${appbar}<div class="canvas">${sketchSVG([[100, 225, 'mic']])}
+    <div class="strip"><header><strong>Voice note</strong><span class="what">B22 · 0:18 · Ben T.</span><button class="done">Done</button></header>
+    <div class="body">
+      <div class="player"><button class="pbtn sq" data-v="play" data-s="20">${svg('play', 20)}</button><div class="grow"><div class="wave" data-v="wave" style="height:30px"></div><div class="tm"><span data-v="time"></span><span class="lvl" data-v="level"></span></div></div></div>
+      <div class="gh">Text <span>tap a word to jump</span></div>
+      <div class="txbox tx" data-v="tx"></div>
+      ${prow('Language', psel('English (US)', ['English (UK)', 'Español', 'Français']).replace('<select', '<select data-v="lang"'), true)}
+      <button class="pbtn" data-v="again" disabled>${svg('again', 18, 1.8)}Transcribe again</button>
+      <div class="gh">Note</div>
+      ${prow('Title', '<input value="Lead past B22">')}
+      ${prow('By', psel('Ben T.', ['Ana R.']))}
+      <div class="gh">Voice note</div>
+      ${prow('Station', psel('B22', ['B21', 'B23']))}
+      ${prow('Trip', psel('Nov 29 · Lower Pitfall', tripMore), true)}
+      ${prow('Recorded', '<input type="datetime-local" value="2026-11-29T14:05">', true)}
+      ${prow('Length', '<span class="ro">0:18</span>')}
+    </div></div></div>`;
+  bindVoice(root, voiceA);
+}
+
+// ============================================================ 1c · one photo
+{
+  const root = $('#d-photo');
+  const still = new Clip({ track: () => ({ h: 208, v: 6 }), scene: SC3, dur: 1, inT: 0, outT: 1, t: 0, poster: 0, noOverlay: true });
+  still.station = 'B23';
+  root.innerHTML = header('Photo', [
+    sec('Photo', info('<strong class="label svelte-mej1z5">Photo</strong><span class="muted svelte-mej1z5">at B23 · 1 of 5</span>', 'Depth <span class="ro">Estimated</span> · 4032 × 3024', 170)),
+    sec('Note', rg(ctxt('Note', 'Flowstone bank, looking downstream', { w: 210 }), csel('By', 'Ana R.', { w: 108, more: ['Ben T.'] }))),
+    sec('Photo', rg(
+      csel('Station', 'B23', { w: 76 }), csel('Trip', 'Nov 29 · Lower Pitfall', { nw: true, w: 104, more: tripMore }),
+      cnum('Taken', '2026-11-29 14:17', '', { nw: true, w: 118, left: true }), headingCell(212, 208, 4),
+      cnum('Tilt', '+6', '°', { nw: true, w: 36 }), '<span></span>')),
+    actions(xtool('eye', 'View'), xtool('share', 'Share')),
+  ]) + `<div class="ws"><div class="map"><span class="mapname">Map · plan</span>${mapSVG({ pick: 'P' })}</div>
+    <div class="ppanel"><div class="ph"><span><b>Photos</b> · B23</span><span>1 of 5</span></div><div class="pbody"><canvas class="view" data-c="view" width="880" height="440"></canvas>
+    <div class="ptext"><b>Flowstone bank, looking downstream</b><br>B23 · facing 212° · tilt +6° · Depth · estimated<br>Nov 29, 2026 · Ana R.</div></div></div></div>`;
+  bindClip(root, still);
+  const upd = bindMapAim($('.map svg', root), () => null); upd();
+  // a still has one aim: draw it once
+  const s = $('.map svg', root); const [cx, cy] = STP.B23; const a = 212;
+  $('[data-m=aim]', s).setAttribute('x1', cx); $('[data-m=aim]', s).setAttribute('y1', cy); $('[data-m=aim]', s).setAttribute('x2', cx + 120 * Math.sin(rad(a))); $('[data-m=aim]', s).setAttribute('y2', cy - 120 * Math.cos(rad(a)));
+  $('[data-m=cone]', s).setAttribute('d', wedge(cx, cy, 108, a - 30, a + 30));
+}
+{
+  const root = $('#p-photo');
+  root.innerHTML = `<div class="status">9:41</div>${appbar}<div class="canvas">${sketchSVG([[180, 240, 'cam']])}
+    <div class="strip"><header><strong>Photo</strong><span class="what">B23 · Nov 29 · Ana R.</span><button class="done">Done</button></header>
+    <div class="body">
+      <div class="player"><canvas width="160" height="120" style="width:80px;height:60px;border-radius:6px" id="p-photo-th"></canvas><div class="grow" style="font-size:12px;color:var(--muted)">facing 212° · tilt +6°<br>Depth · estimated</div><button class="pbtn">${svg('eye', 18, 1.8)}View</button></div>
+      <div class="gh">Note</div>
+      <textarea>Flowstone bank, looking downstream</textarea>
+      ${prow('By', psel('Ana R.', ['Ben T.']))}
+      <div class="gh">Photo</div>
+      ${prow('Station', psel('B23', ['B22', 'B23.1']))}
+      ${prow('Trip', psel('Nov 29 · Lower Pitfall', tripMore), true)}
+      ${prow('Taken', '<input type="datetime-local" value="2026-11-29T14:17">', true)}
+      ${prow('Heading', '<input class="n" value="212"><span class="unit">° true</span><span class="unit" style="font-size:12px">(208° mag + 4°)</span>', true)}
+      ${prow('Tilt', '<input class="n" value="+6"><span class="unit">°</span>', true)}
+      <div class="gh">Info</div>
+      ${prow('Depth', '<span class="ro">Estimated</span>')}
+      ${prow('Size', '<span class="ro">4032 × 3024</span>')}
+    </div></div></div>`;
+  drawScene($('#p-photo-th').getContext('2d'), 160, 120, SC3, 212, 6);
+}
+
+// ============================================================ 1d · mixed: 2 clips + 1 voice note
+{
+  const root = $('#d-mixed');
+  const muteBtn = `<button class="small nw lbdot" data-q="mute" style="display:inline-flex;align-items:center;gap:4px" title="Both clips: one is muted, one is not">${svg('vol', 14, 1.8)}<span>Mute</span></button>`;
+  root.innerHTML = header('Selection (3)', [
+    sec('Selection', what('2 clips, 1 voice note', 'Click adds · Shift-click removes · Esc clears')),
+    sec('Playback', `<div class="rg" style="grid-template-rows:auto;gap:0 8px"><button class="xtool play" data-q="play">${svg('play')}<span>Play in turn</span></button><div class="pbk"><div class="r"><div class="qbar" data-q="bar" style="width:250px"></div></div><div class="r"><span class="tm" data-q="time" style="min-width:170px;font-size:11.5px"></span>${muteBtn}</div></div></div>`),
+    sec('Note', rg(ctxt('Note', '', { various: true, w: 110 }), csel('By', 'VARIOUS', { various: true, w: 96, more: ['Ana R.', 'Ben T.'] }))),
+    sec('Shared', rg(
+      csel('Station', '', { various: true, w: 90, more: ['B22', 'B23.1', 'B24'] }), csel('Trip', 'Nov 29 · Lower Pitfall', { nw: true, w: 104, more: tripMore }),
+      `<span class="cell nw"><span class="lb">Shift all by</span><input class="t" placeholder="+0 h 00 min" style="width:84px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);font:inherit"><button class="small">Apply</button></span>`, `<span class="cell"><span class="lb">Span</span><span class="ro">14:05 → 14:41</span></span>`)),
+    actions(xtool('share', 'Share')),
+  ]) + `<div class="ws"><div class="map"><span class="mapname">Map · plan</span>${mapSVG({ pick: 'ABV' })}</div>
+    <div class="ppanel"><div class="ph"><span><b>Photos</b> · <span data-q="name"></span></span><span data-q="idx"></span></div><div class="pbody"><canvas class="view" width="880" height="440" data-q="view"></canvas>
+    <div class="ptext" data-q="text"></div></div></div></div>`;
+  wireQueue(root, true);
+}
+{
+  const root = $('#p-mixed');
+  root.innerHTML = `<div class="status">9:41</div>${appbar}<div class="canvas">${sketchSVG([[250, 200, 'cam'], [330, 180, 'cam'], [100, 225, 'mic']])}
+    <div class="strip"><header><strong>Multiple</strong><span class="what">2 clips, 1 voice note</span><button class="done">Done</button></header>
+    <div class="body">
+      <div class="player"><button class="pbtn sq" data-q="play" data-s="20">${svg('play', 20)}</button><div class="grow"><div class="qbar" data-q="bar" style="height:30px"></div><div class="tm"><span data-q="time"></span></div></div></div>
+      <div data-q="items" style="display:flex;flex-direction:column;gap:4px"></div>
+      <div class="gh">Shared</div>
+      ${prow('Mute', '<button class="pbtn mixed" data-q="mute" style="flex:1">' + svg('vol', 18, 1.8) + '<span>Mute</span></button><span class="unit" style="font-size:12px">2 clips</span>', true)}
+      <textarea placeholder="VARIOUS"></textarea>
+      ${prow('By', psel('VARIOUS', ['Ana R.', 'Ben T.']))}
+      ${prow('Station', psel('VARIOUS', ['B22', 'B23.1', 'B24']))}
+      ${prow('Trip', psel('Nov 29 · Lower Pitfall', tripMore), true)}
+      ${prow('Shift by', '<input placeholder="+0 h 00 min"><button class="pbtn">Apply</button>', true)}
+      ${prow('Span', '<span class="ro">14:05 → 14:41</span>')}
+    </div></div></div>`;
+  wireQueue(root, false);
+}
+function wireQueue(root, desk) {
+  const q = queue;
+  for (const el of $$('[data-q]', root)) {
+    const c = el.dataset.q;
+    if (c === 'bar') bindQueue(el, q);
+    else if (c === 'play') { el.addEventListener('click', () => q.toggle()); q.on((m) => { if (el.dataset.st === String(m.playing)) return; el.dataset.st = String(m.playing); el.querySelector('svg').outerHTML = svg(m.playing ? 'pause' : 'play', +el.dataset.s || 22); const l = $('span', el); if (l) l.textContent = m.playing ? 'Pause' : 'Play in turn'; }); }
+    else if (c === 'time') q.on((m) => { const w = m.where(); el.innerHTML = `${w.i + 1} of 3 · ${m.items[w.i].name} · ${fmtT(w.local)} <i>/ ${fmtT(m.items[w.i].len())}</i>`; });
+    else if (c === 'mute') { const clips = [clipMA, clipMB]; el.addEventListener('click', () => { const all = clips.every((k) => k.muted); for (const k of clips) k.muted = !all; q.emit(); });
+      q.on(() => { const n = clips.filter((k) => k.muted).length; if (el.dataset.st === String(n)) return; el.dataset.st = String(n); el.classList.toggle('mixed', n === 1); el.setAttribute('aria-pressed', String(n === 2)); el.querySelector('svg').outerHTML = svg(n === 2 ? 'mute' : 'vol', desk ? 14 : 18, 1.8); $('span', el).textContent = n === 1 ? 'Mute (mixed)' : n === 2 ? 'Muted' : 'Mute'; }); }
+    else if (c === 'name') q.on((m) => (el.textContent = m.items[m.where().i].name.replace(/^.* at /, '')));
+    else if (c === 'idx') q.on((m) => (el.textContent = `${m.where().i + 1} of 3 picked`));
+    else if (c === 'view') { const g = el.getContext('2d'); q.on((m) => { const w = m.where(); const it = m.items[w.i];
+        if (it.kind === 'clip') { const k = it.ref; const a = k.aim(); drawScene(g, el.width, el.height, k.scene, a.tru, a.tilt); drawDirection(g, el.width, el.height, a.tru, a.tilt); if (k.muted) { g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(14, el.height - 50, 120, 36); g.fillStyle = '#fff'; g.font = '22px system-ui'; g.textAlign = 'left'; g.fillText('🔇 muted', 24, el.height - 24); } }
+        else { const v = it.ref; g.fillStyle = '#1b2733'; g.fillRect(0, 0, el.width, el.height); const n = v.bars.length, bw = el.width / n; v.bars.forEach((h, i) => { g.fillStyle = (i + .5) / n <= v.t / v.dur ? '#188cff' : 'rgba(24,140,255,.35)'; const bh = h / 100 * 150; g.fillRect(i * bw + 2, el.height / 2 - bh / 2, bw - 4, bh); });
+          const wi = v.wordAt(); g.fillStyle = '#ecf5fe'; g.font = '30px system-ui'; g.textAlign = 'center'; const ctx = v.words.slice(Math.max(0, wi - 3), wi + 4).map((x) => x.w).join(' '); g.fillText(wi >= 0 ? ctx : '…', el.width / 2, el.height - 40); } }); }
+    else if (c === 'text') q.on((m) => { const it = m.items[m.where().i]; el.innerHTML = it.kind === 'clip' ? `<b>${it.name}</b><br>plays ${fmtT(it.ref.inT)} → ${fmtT(it.ref.outT)} · ${it.ref.muted ? 'muted' : 'with sound'}` : `<b>${it.name}</b><br>“Lead past B22” · Ben T. · English (US)`; });
+    else if (c === 'items') { el.innerHTML = q.items.map((it, i) => `<button class="pbtn" data-i="${i}" style="justify-content:space-between;width:100%"><span>${it.kind === 'voice' ? '🎙' : '🎞'} ${it.name}</span><span class="tm" style="min-width:0;font-size:12px"></span></button>`).join('');
+      const bs = $$('button', el); bs.forEach((b, i) => b.addEventListener('click', () => q.playOne(i)));
+      q.on((m) => { const w = m.where(); bs.forEach((b, i) => { b.setAttribute('aria-pressed', String(i === w.i && m.playing)); const it = m.items[i]; $('.tm', b).textContent = `${fmtT(it.len())}${it.kind === 'clip' && it.ref.muted ? ' · muted' : ''}`; }); }); }
+  }
+  if (desk) { const upd = bindMapAim($('.map svg', root), () => { const it = q.items[q.where().i]; return it.kind === 'clip' ? it.ref : null; }); q.on(upd); }
+}
+
+// ============================================================ 2 · registry detail ribbons (pictures)
+$('#d-photos3').innerHTML = header('Selection (3)', [
+  sec('Selection', what('3 photos', 'Taken <span class="ro">13:12 → 13:41</span> · Depth: 1 estimated, 2 none')),
+  sec('Note', rg(ctxt('Note', '', { various: true, w: 200 }), csel('By', 'Ana R.', { w: 108, more: ['Ben T.'] }))),
+  sec('Photo', rg(
+    csel('Station', '', { various: true, w: 90, more: ['B23', 'B23.1', 'B24'] }), csel('Trip', 'Nov 29 · Lower Pitfall', { nw: true, w: 104, more: tripMore }),
+    `<span class="cell nw"><span class="lb">Taken · Shift all by</span><input class="t" value="+1 h 05 min" style="width:92px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);font:inherit"><button class="small">Apply</button></span>`, headingCell(0, 0, 0, { various: true, w: 56 }),
+    cnum('Tilt', '', '°', { nw: true, various: true, w: 58 }), '<span></span>')),
+  actions(xtool('share', 'Share')),
+]);
+$('#d-pitch').innerHTML = header('Photo', [
+  sec('Photo', info('<strong class="label svelte-mej1z5">Photo</strong><span class="muted svelte-mej1z5">at B24 · pitch head</span>', 'Depth <span class="ro">Estimated</span>', 170)),
+  sec('Note', rg(ctxt('Note', 'Looking down the 12 m pitch', { w: 200 }), csel('By', 'Cass M.', { w: 108 }))),
+  sec('Photo', rg(
+    csel('Station', 'B24', { w: 76 }), csel('Trip', 'Nov 29 · Lower Pitfall', { nw: true, w: 104, more: tripMore }),
+    cnum('Taken', '2026-11-29 14:46', '', { nw: true, w: 118, left: true }),
+    `<span class="cell nw"><span class="lb">Heading</span><span class="ro mut">no bearing</span><button class="small" title="Give this photo a heading on purpose">Type one…</button></span>`,
+    cnum('Tilt', '−84', '°', { nw: true, w: 40 }), '<span></span>')),
+  actions(xtool('eye', 'View'), xtool('share', 'Share')),
+]);
+
+// ============================================================ fit desktop frames, check widths
+function fit() {
+  const on = $('#fit').checked;
+  for (const f of $$('.frame')) { const d = $('.desk', f); const k = on ? Math.min(1, f.clientWidth / 1440) : 1; d.style.transform = k < 1 ? `scale(${k})` : ''; f.style.height = (d.offsetHeight * k) + 'px'; f.style.overflowX = on ? 'hidden' : 'auto'; }
+  // flag a ribbon whose groups do not fit its fixed width
+  for (const b of $$('.frame .bar')) b.classList.toggle('over', b.scrollWidth > b.clientWidth + 1);
+}
+$('#fit').addEventListener('change', fit); addEventListener('resize', fit); fit(); setTimeout(fit, 200);
+$('#marknew').addEventListener('change', (e) => document.body.classList.toggle('marknew', e.target.checked));
+// pointer math on a scaled frame: getBoundingClientRect is already scaled, so the track and wave handlers stay right.
+
+// ============================================================ 3 · heading correction demo
+{
+  const root = $('#hd'); const H = (k) => $(`[data-h=${k}]`, root);
+  const c = new Clip({ track: T1, scene: SC1, t: 3.2 }); c.station = 'B23.1';
+  let target = 0, auto = true, from = 0, t0 = 0;
+  const setTarget = (v) => { if (v === target) return; from = c.off; target = v; t0 = performance.now(); H('before').classList.toggle('on', v === 0); H('after').classList.toggle('on', v === 12); const f = H('field'); f.classList.add('flash'); setTimeout(() => f.classList.remove('flash'), 700); };
+  H('play').addEventListener('click', () => c.toggle());
+  H('before').addEventListener('click', () => { auto = false; H('auto').checked = false; setTarget(0); });
+  H('after').addEventListener('click', () => { auto = false; H('auto').checked = false; setTarget(12); });
+  H('auto').addEventListener('change', (e) => (auto = e.target.checked));
+  H('scrub').addEventListener('input', (e) => c.seek(+e.target.value));
+  const cv = H('cv'), g = cv.getContext('2d');
+  const chart = H('chart'), map = H('map');
+  const X = (t) => 10 + t / 42 * 400, Y = (h) => 190 - (h - 200) / 60 * 180;
+  const pathFor = (off) => { let d = ''; for (let t = 0; t <= 42; t += .5) d += `${d ? 'L' : 'M'}${X(t).toFixed(1)} ${Y(T1(t).h + off + 4).toFixed(1)}`; return d; };
+  chart.innerHTML = `<rect x="${X(3.2)}" y="0" width="${X(38) - X(3.2)}" height="200" fill="#ffd24a" fill-opacity=".06"/>${[210, 230, 250].map((h) => `<line x1="10" x2="410" y1="${Y(h)}" y2="${Y(h)}" stroke="#374d62"/><text x="14" y="${Y(h) - 3}" font-size="10" fill="#788ca1">${h}°</text>`).join('')}
+    <path d="${pathFor(0)}" fill="none" stroke="#788ca1" stroke-width="1.5" stroke-dasharray="4 3"/><path data-x="now" fill="none" stroke="#e8590c" stroke-width="2.2"/><line data-x="ph" y1="0" y2="200" stroke="#ecf5fe" stroke-width="1"/><circle data-x="dot" r="4" fill="#e8590c"/>
+    <text x="300" y="194" font-size="10" fill="#788ca1">true heading over the clip</text>`;
+  map.innerHTML = `<path d="M10 150 C60 130,90 120,130 110 C170 90,210 80,250 70" fill="none" stroke="#a9b8c6" stroke-width="1.2"/><path d="M10 190 C60 175,90 168,130 160 C170 140,210 128,250 120" fill="none" stroke="#a9b8c6" stroke-width="1.2"/><polyline points="20,172 130,136 240,96" fill="none" stroke="#ecf5fe" stroke-width="1.4"/><circle cx="130" cy="136" r="4" fill="#188cff"/><text x="110" y="156" font-size="10" fill="#788ca1">B23.1</text>
+    <path data-x="sw" fill="#e8590c" fill-opacity=".12" stroke="#e8590c" stroke-opacity=".5" stroke-dasharray="4 3"/><line data-x="old" x1="130" y1="136" stroke="#788ca1" stroke-width="1.5" stroke-dasharray="4 3"/><line data-x="aim" x1="130" y1="136" stroke="#e8590c" stroke-width="2.5"/><text x="8" y="14" font-size="10" fill="#788ca1">Map · aim line and sweep</text>`;
+  let lastLoopT = c.t;
+  c.on((m) => {
+    if (m.playing && m.t < lastLoopT - 1 && auto) setTarget(target ? 0 : 12); // a loop came round
+    lastLoopT = m.t;
+    const a = m.aim(); drawScene(g, cv.width, cv.height, m.scene, a.tru, a.tilt); drawDirection(g, cv.width, cv.height, a.tru, a.tilt);
+    if (Math.abs(m.off) > .05) { g.save(); g.fillStyle = 'rgba(232,89,12,.85)'; g.font = '22px system-ui'; g.textAlign = 'left'; g.fillText(`track turned +${m.off.toFixed(1)}°`, 20, cv.height - 24); g.restore(); }
+    $('[data-x=now]', chart).setAttribute('d', pathFor(m.off)); $('[data-x=ph]', chart).setAttribute('x1', X(m.t)); $('[data-x=ph]', chart).setAttribute('x2', X(m.t));
+    $('[data-x=dot]', chart).setAttribute('cx', X(m.t)); $('[data-x=dot]', chart).setAttribute('cy', Y(a.tru));
+    const R = 90, P = (h) => [130 + R * Math.sin(rad(h)), 136 - R * Math.cos(rad(h))];
+    const [ax, ay] = P(a.tru), [ox, oy] = P(T1(m.t).h + 4); $('[data-x=aim]', map).setAttribute('x2', ax); $('[data-x=aim]', map).setAttribute('y2', ay); $('[data-x=old]', map).setAttribute('x2', ox); $('[data-x=old]', map).setAttribute('y2', oy);
+    let lo = 999, hi = -999; for (let t = m.inT; t <= m.outT; t += .5) { const h = T1(t).h + 4 + m.off; lo = Math.min(lo, h); hi = Math.max(hi, h); }
+    $('[data-x=sw]', map).setAttribute('d', wedge(130, 136, R * 1.05, lo, hi));
+    H('range').textContent = `${Math.round(lo)}°–${Math.round(hi)}° true over the span`;
+    const startMag = Math.round(T1(m.inT).h + m.off); H('field').value = String(startMag + 4); H('expl').textContent = `(${startMag}° magnetic + 4°)`;
+    H('time').textContent = fmtT(m.t); if (document.activeElement !== H('scrub')) H('scrub').value = m.t;
+    H('play').textContent = m.playing ? '❚❚ Pause' : '▶ Play';
+  });
+  // ease the offset toward its target
+  (function tick(now) { const u = clamp((now - t0) / 900, 0, 1); const v = from + (target - from) * ease(u); if (Math.abs(v - c.off) > 1e-3) { c.off = v; if (!c.playing) c.emit(); } requestAnimationFrame(tick); })(performance.now());
+}
+
+// ============================================================ 4 · shift all by demo
+{
+  const root = $('#sh'); const S = (k) => $(`[data-s=${k}]`, root);
+  const svgEl = S('svg'); const T0 = 12 * 60 + 50, T1m = 15 * 60 + 10; const X = (m) => 60 + (m - T0) / (T1m - T0) * 1100;
+  const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+  const photos = [{ m: 13 * 60 + 12, st: 'B23' }, { m: 13 * 60 + 20, st: 'B23.1' }, { m: 13 * 60 + 41, st: 'B24' }];
+  const shots = [[13 * 60 + 58, 'B21→B22'], [14 * 60 + 9, 'B22→B23'], [14 * 60 + 15, 'at B23'], [14 * 60 + 24, 'B23→B23.1'], [14 * 60 + 44, 'B23.1→B24'], [14 * 60 + 58, 'B24→B25']];
+  let grid = ''; for (let m = 13 * 60; m <= 15 * 60; m += 15) grid += `<line x1="${X(m)}" x2="${X(m)}" y1="30" y2="225" stroke="#374d62" stroke-width="${m % 60 ? .6 : 1.2}"/>${m % 30 === 0 ? `<text x="${X(m) - 14}" y="244" font-size="11" fill="#788ca1">${hhmm(m)}</text>` : ''}`;
+  svgEl.innerHTML = `${grid}<rect x="${X(13 * 60 + 52)}" y="30" width="${X(15 * 60 + 5) - X(13 * 60 + 52)}" height="40" fill="#188cff" fill-opacity=".08"/><text x="${X(13 * 60 + 52) + 4}" y="44" font-size="11" fill="#a9b8c6">in the cave (trip Nov 29)</text>
+    <text x="6" y="64" font-size="11" fill="#a9b8c6">Shots</text>${shots.map(([m, l], i) => `<line x1="${X(m)}" x2="${X(m)}" y1="52" y2="68" stroke="#ecf5fe" stroke-width="2"/><text x="${X(m)}" y="${i % 2 ? 98 : 84}" text-anchor="middle" font-size="10" fill="#788ca1">${l}</text>`).join('')}
+    <text x="6" y="170" font-size="11" fill="#a9b8c6">Photos</text><g data-s="ph"></g>`;
+  const g = $('[data-s=ph]', svgEl);
+  let p = 0, playing = false;
+  const DUR = 7;
+  const draw = () => {
+    const u = p < .18 ? 0 : p < .6 ? ease((p - .18) / .42) : 1; const off = 65 * u;
+    S('field').value = u > 0 ? `+${Math.floor(off / 60)} h ${String(Math.round(off % 60)).padStart(2, '0')} min` : '';
+    S('apply').classList.toggle('mixed', p > .14 && p < .2);
+    let h = '';
+    photos.forEach((ph, i) => { const m = ph.m + off; const x = X(m);
+      h += `<line x1="${X(ph.m)}" x2="${X(ph.m)}" y1="150" y2="190" stroke="#788ca1" stroke-dasharray="3 3" opacity="${u ? .7 : 0}"/>`;
+      h += `<g transform="translate(${x},170)"><rect x="-22" y="-17" width="44" height="34" rx="4" fill="#4c3e31" stroke="${u === 1 ? '#188cff' : '#ecf5fe'}" stroke-width="1.6"/><circle r="6" fill="none" stroke="#ecf5fe" stroke-width="1.4"/><text x="-18" y="32" font-size="11" fill="#ecf5fe">${hhmm(m)}</text><text x="-18" y="-22" font-size="10" fill="#a9b8c6">${ph.st}</text></g>`; });
+    const a = photos[0].m + off, b = photos[1].m + off, c = photos[2].m + off;
+    h += `<path d="M${X(a)} 128 V122 H${X(b)} V128" fill="none" stroke="#f0b24a"/><text x="${(X(a) + X(b)) / 2 - 16}" y="116" font-size="11" fill="#f0b24a">8 min</text>`;
+    h += `<path d="M${X(b)} 128 V122 H${X(c)} V128" fill="none" stroke="#f0b24a"/><text x="${(X(b) + X(c)) / 2 - 18}" y="116" font-size="11" fill="#f0b24a">21 min</text>`;
+    if (u === 0) h += `<text x="${X(13 * 60 + 2)}" y="215" font-size="11" fill="#ff7b6b">before the trip entered the cave: the phone's clock was slow</text>`;
+    if (u === 1) h += `<text x="${X(14 * 60 + 5)}" y="215" font-size="11" fill="#188cff">each beside the shot at its station; spacing kept</text>`;
+    g.innerHTML = h;
+    if (document.activeElement !== S('scrub')) S('scrub').value = p;
+    S('play').textContent = playing ? '❚❚ Pause' : '▶ Play';
+  };
+  S('play').addEventListener('click', () => { playing = !playing; draw(); });
+  S('scrub').addEventListener('input', (e) => { p = +e.target.value; draw(); });
+  S('apply').addEventListener('click', () => { p = .18; playing = true; draw(); });
+  let lt = performance.now();
+  (function tick(now) { const dt = (now - lt) / 1000; lt = now; if (playing) { p += dt / DUR; if (p > 1) p = 0; draw(); } requestAnimationFrame(tick); })(lt);
+  playing = true; draw();
+}
+
+// ============================================================ 5 · legend
+{
+  const E = '<span class="chip e">editable</span>', N = '<span class="chip n">editable · new</span>', R = '<span class="chip r">read-only</span>', X = '<span class="chip x">—</span>';
+  const rows = [
+    ['Note (caption / title)', 'Note', E, E, E, 'Voice: its Title.'],
+    ['By', 'Note', E, E, E, 'Who took or spoke it. Moved under the Note to save a ribbon column.'],
+    ['Station', 'Photo / Voice note', E, E, E, ''],
+    ['Trip', 'Photo / Voice note', N, N, N, 'Its declination is what turns magnetic into true.'],
+    ['Taken / Recorded', 'Photo / Voice note', N, N, N, 'One: typed date and time. Several: Shift all by (keeps spacing).'],
+    ['Heading', 'Photo', N, N, X, 'Stored magnetic, shown true: “212° true (208° magnetic + 4°)”. Clip: at the trim In; the whole track turns. Pitch photo: “no bearing” until Type one… is pressed.'],
+    ['Tilt', 'Photo', N, N, X, 'Clip: at the trim In; the whole tilt track moves by the difference.'],
+    ['Trim In / Out', 'Clip', X, N, X, 'Stored times; playback, depth and measuring use only the span. The file is not cut. ⤓ sets from the playhead.'],
+    ['Poster frame', 'Clip', X, N, X, 'Use this frame; the clip\'s thumbnail.'],
+    ['Mute', 'Clip', X, N, X, 'Plays without sound. Shared by a mixed selection\'s clips.'],
+    ['Text (transcript)', 'Text', X, X, E, ''],
+    ['Language', 'Voice note', X, X, N, 'For on-device speech; Transcribe again.'],
+    ['Length', 'What (2nd row)', X, R, R, 'Clip also shows the span it plays.'],
+    ['Depth', 'What (2nd row)', R, R, X, '“Measured (LiDAR)” or “Estimated”.'],
+    ['Direction sweep', 'beside Heading', X, R, X, '“212°–245° true over the span”, measured.'],
+    ['Picture size, other measured values', 'What / Info', R, R, X, 'Anything measured and not listed above stays read-only.'],
+  ];
+  $('#legend-t').innerHTML = `<tr><th>Setting</th><th>Ribbon group</th><th>Photo</th><th>Clip</th><th>Voice note</th><th>Notes</th></tr>` + rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('');
+}
+document.querySelector('.scroller').focus({ preventScroll: true });
+</script>
+</body>
+</html>

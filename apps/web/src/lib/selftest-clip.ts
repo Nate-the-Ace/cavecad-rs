@@ -50,9 +50,24 @@ type FrameVideo = HTMLVideoElement & { requestVideoFrameCallback?: (cb: (now: nu
 
 /** Records the frames shown for `ms` after `begin` (play, or nothing when the clip is already playing); then pauses.
  *  Also how far the playback clock moved, so a frozen picture over a running clock shows. */
-async function record(video: FrameVideo, ms: number, begin: () => Promise<unknown>): Promise<Stretch & { clockMoved: number }> {
+async function record(video: FrameVideo, ms: number, begin: () => Promise<unknown>): Promise<Stretch & { clockMoved: number; seeks: number; pageFrames: number; worstPageGap: number }> {
   const shown: Shown[] = [];
   let on = true;
+  // seeks made while it plays (a trim span looping back seeks), and how busy the page's own frames were
+  let seeks = 0;
+  const seeking = () => seeks++;
+  video.addEventListener('seeking', seeking);
+  let pageFrames = 0;
+  let worstPageGap = 0;
+  let lastPage = performance.now();
+  const page = (now: number) => {
+    if (!on) return;
+    pageFrames++;
+    worstPageGap = Math.max(worstPageGap, now - lastPage);
+    lastPage = now;
+    requestAnimationFrame(page);
+  };
+  requestAnimationFrame(page);
   const watch = () => video.requestVideoFrameCallback?.((now, meta) => {
     if (!on) return;
     shown.push({ at: now, media: meta.mediaTime, clock: video.currentTime });
@@ -64,9 +79,10 @@ async function record(video: FrameVideo, ms: number, begin: () => Promise<unknow
   await begin().catch(() => undefined);
   await wait(ms);
   on = false;
+  video.removeEventListener('seeking', seeking);
   const clockMoved = video.currentTime - from;
   video.pause();
-  return { ...summarise(shown, playedAt), clockMoved };
+  return { ...summarise(shown, playedAt), clockMoved, seeks, pageFrames, worstPageGap };
 }
 
 /** The shown player in the full view (it changes after a flip). */
@@ -85,7 +101,8 @@ export async function runClipSync(video: HTMLVideoElement, log: (line: string) =
     return;
   }
   const t0 = performance.now();
-  const line = (name: string, s: Stretch & { clockMoved: number }) => log(`${stretchLine(0, s).replace('stretch 0', name)}, clock moved ${s.clockMoved.toFixed(2)} s`);
+  const line = (name: string, s: Stretch & { clockMoved: number; seeks: number; pageFrames: number; worstPageGap: number }) =>
+    log(`${stretchLine(0, s).replace('stretch 0', name)}, clock moved ${s.clockMoved.toFixed(2)} s, ${s.seeks} seeks, page ${s.pageFrames} frames (worst gap ${Math.round(s.worstPageGap)} ms)`);
   line('opened', await record(v, 4000, async () => undefined));
   log(`clip-sync: (readyState ${v.readyState} ${Math.round(performance.now() - t0)} ms after opening)`);
   for (let n = 1; n <= 2; n++) {

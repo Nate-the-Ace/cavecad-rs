@@ -15,6 +15,7 @@
   import { engine, loadEngine, type CaverRow } from '../lib/engine';
   import { phone } from '../lib/phone.svelte';
   import { loadSubjects } from '../lib/property-defs';
+  import { caverFocus } from '../lib/caver-focus.svelte';
 
   let { compact = false, lead }: { compact?: boolean; lead?: Snippet } = $props();
 
@@ -35,6 +36,16 @@
     const live = new Set(rows.map((r) => r.id).filter((id): id is string => !!id));
     untrack(() => {
       if (picked.some((id) => !live.has(id))) picked = picked.filter((id) => live.has(id));
+    });
+  });
+  // a member's Cavers action: pick that caver here and bring their row into view
+  $effect(() => {
+    const id = caverFocus.id;
+    if (!id || !rows.some((r) => r.id === id)) return;
+    untrack(() => {
+      picked = [id];
+      caverFocus.id = '';
+      queueMicrotask(() => document.querySelector(`[data-caver="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' }));
     });
   });
   const subjects = $derived.by(() => {
@@ -86,13 +97,13 @@
   </div>
   <div class="body">
     {#if !rows.length}
-      <p class="empty">No cavers yet. Add people to a trip's Team (the Notebook, or the trip sheet: on the phone Survey &gt; More &gt; Edit trip) and they are listed here.</p>
+      <p class="empty">No cavers yet</p>
     {:else}
       <table>
         <thead><tr><th>Caver</th><th class="num">Trips</th>{#if !compact}<th>Roles</th><th>First trip</th>{/if}<th>Last trip</th></tr></thead>
         <tbody>
           {#each rows as r (r.id ?? `edited:${r.name}`)}
-            <tr class:on={!!r.id && picked.includes(r.id)}>
+            <tr class:on={!!r.id && picked.includes(r.id)} data-caver={r.id ?? ''}>
               <td>
                 {#if r.id}<button class="name" onclick={(e) => pick(r, e)}>{r.name}</button>{:else}<span class="name only">{r.name}</span>{/if}
                 {#if r.edited}<span class="tag" title="Edited this cave in CaveCAD">edited</span>{/if}

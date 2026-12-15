@@ -124,6 +124,7 @@ dependencies = [
  "cave-geom",
  "cave-id",
  "cave-pattern",
+ "cave-survey",
  "cave-symbols",
  "serde_json",
 ]
@@ -274,6 +275,7 @@ dependencies = [
  "cave-draw",
  "cave-fixture",
  "cave-id",
+ "cave-scans",
  "cave-survey",
  "cave-team",
  "serde",

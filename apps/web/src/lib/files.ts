@@ -184,12 +184,13 @@ function openSurveyJson(text: string): { ok: boolean; message: string; warnings:
 }
 
 /**
- * The scan pages that go inside the cave file, as bytes: those linked to a trip that are open here, and every page a
- * local cave keeps in this browser (the file is how they travel to another browser).
+ * The scan pages that go inside the cave file, as bytes: those the cave keeps matches, outlines or looks for (or an
+ * old link) that are open here, and every page a local cave keeps in this browser (the file is how they travel to
+ * another browser).
  */
 async function usedScans(): Promise<{ path: string; data: Uint8Array }[]> {
   const out: { path: string; data: Uint8Array }[] = [];
-  for (const path of new Set([...engine.scanLinks().map((l) => l.path), ...localPaths()])) {
+  for (const path of new Set([...engine.scanKeptPages(), ...localPaths()])) {
     const f = fileOf(path);
     if (f) out.push({ path, data: new Uint8Array(await f.arrayBuffer()) });
   }

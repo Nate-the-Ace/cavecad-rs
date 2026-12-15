@@ -13,8 +13,8 @@ The Notebook lays one survey trip out like a field-book page, so you can type sh
 
 ## How to use it
 
-1. Open the **Trip** list at the top and pick a trip. Click **New trip** to start a new page.
-2. Fill in **Name**, **Date** (as YYYY-MM-DD) and **Instruments**, pressing Enter to keep each one. Type each person in **Team** and pick them from the list, or press Enter to add a new name.
+1. Open the **Trip** list at the top and pick a trip. Click **New trip** (or **+**) to start a new page.
+2. Click the trip's summary at the right of the bar (its date, declination, team and instruments) to pick the trip: its **Name**, **Date**, **Instruments** and **Team** show in the ribbon. Type each person in **Team** and pick them from the list, or press Enter to add a new name.
 3. Type the station where the shot starts in **From**. It is filled in for you after the first shot.
 4. Type the station where it ends in **To**, then press Enter or click **Add shot**.
 5. The new shot appears with the cursor in its tape cell. Type the tape, then the compass, then the clino. Tab moves to the next cell.
@@ -26,7 +26,13 @@ The Notebook lays one survey trip out like a field-book page, so you can type sh
 
 ### Trip settings and station prefix
 
-Click **Trip settings** (the sliders button beside the trip list) to open the trip sheet: name, date, team, the station the trip starts from, and a **station prefix** (short text: `B`, or `LS` for Lower Stream). The sheet offers the next free letter. With prefix `B` the next station after the starting station is `B1`, then `B2`, and so on. Give each team its own prefix before it goes underground and two teams surveying from the same station never use the same names. The sheet warns (but does not stop you) when another trip already uses the prefix. A new trip's team starts empty. Tap a name in the team to give them a role (photos taken on the trip are credited to its photographer). On the phone the same sheet is under Survey > More > **Edit trip**.
+Click the trip's name at the top of the Notebook to open the trip list. A click turns to that trip's page and picks it: its settings show in the ribbon. **Shift**-click picks a run of trips and **Ctrl**-click (⌘ on a Mac) adds or drops one, to change them together (a date, the declination, the team). The summary line at the right of the bar picks the trip on screen.
+
+A trip's settings: **Name**, **Date**, **Instruments**, **Decl.**, the **Team**, and for one trip its **Prefix** (short text: `B`, or `LS` for Lower Stream) and **Start station**. With prefix `B` the next station after the starting station is `B1`, then `B2`, and so on. Give each team its own prefix before it goes underground and two teams surveying from the same station never use the same names. The ribbon warns (but does not stop you) when another trip already uses the prefix, and offers the next free letter. **Info** shows the trip's unit, tape, where its declination came from, its place among the trips, its shots and length (totals when several are picked).
+
+Click a name in the **Team** to pick that person: their **Role** on the trip (Instruments, Book, Sketch, Point, Photographer, or anything typed) shows in the ribbon. Photos taken on the trip are credited to its photographer. With several trips picked, someone on only some of them shows dashed with "2 of 3": **+** adds them to the rest, **×** takes them off all.
+
+**New trip** opens the trip sheet: name, date, team, start and prefix in one place. On the phone, tap the trip's name on the Survey screen, or Survey > More > **Edit trip**, for the same settings.
 
 ### Backsights
 
@@ -40,6 +46,7 @@ A trip keeps the unit its notes were written in. When that differs from the unit
 
 1. Type the trip's declination in **Decl.**, in degrees, east positive.
 2. Every bearing in the trip turns by it. The compass cells keep what was read.
+3. The ribbon says how many bearings turned. Picking several trips and typing one declination sets it on all of them, each turning by its own difference; **Undo** takes it all back.
 
 ### Splays and branches
 

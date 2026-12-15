@@ -116,8 +116,8 @@
 
 <div class="pane">
   <div class="row">
-    <div class="grow"><div class="sec">Sign-ups</div><div class="hint">{account.signups === 'invite' ? 'Only people you invite can make an account.' : 'Anyone with a Google account can join.'}</div></div>
-    <select value={account.signups} onchange={(e) => setSignups(e.currentTarget)} aria-label="Who can sign up">
+    <div class="grow"><div class="sec">Sign-ups</div></div>
+    <select value={account.signups} onchange={(e) => setSignups(e.currentTarget)} aria-label="Who can sign up" title={account.signups === 'invite' ? 'Only people you invite can make an account' : 'Anyone with a Google account can join'}>
       <option value="invite">Invite only</option>
       <option value="open">Open to anyone</option>
     </select>
@@ -127,10 +127,9 @@
   <div class="row">
     <input class="field grow" type="email" bind:value={email} placeholder="caver@example.com" aria-label="Their email" />
     <select bind:value={role} aria-label="Their role"><option value="member">Member</option><option value="admin">Admin</option></select>
-    <button class="btn" onclick={send} disabled={!email.trim()}>Send invite</button>
+    <button class="btn" onclick={send} disabled={!email.trim()} title="They get an email with a link that works once, for that email only, for 7 days">Send invite</button>
   </div>
-  <p class="hint">They get an email from CaveCAD with a link. It works once, for that email only, for 7 days.</p>
-  {#if account.tailnet}<p class="hint">This private copy is on your Tailscale network: only people on it can open an invite link. Inviting others waits for the public address.</p>{/if}
+  {#if account.tailnet}<p class="hint" title="Inviting others waits for the public address">Invite links open only on your Tailscale network</p>{/if}
   {#if result}
     <div class="note">
       {#if result.emailed}Invite emailed to {result.email}.{:else}The email didn't send. Copy the link and send it yourself.{/if}
@@ -194,10 +193,9 @@
   <StorageSection />
 
   <div class="sec">Hosting</div>
-  <p class="hint">CaveCAD runs on Pinwheel's shared hosting. Sign in there with your Pinwheel account.</p>
   <div class="row wrap">
     {#each HOSTING as h (h.url)}
-      <a class="btn" href={h.url} target="_blank" rel="noopener noreferrer" onclick={(e) => openHosting(e, h.url)}>{h.label}</a>
+      <a class="btn" title="Pinwheel's shared hosting: sign in with your Pinwheel account" href={h.url} target="_blank" rel="noopener noreferrer" onclick={(e) => openHosting(e, h.url)}>{h.label}</a>
     {/each}
   </div>
 

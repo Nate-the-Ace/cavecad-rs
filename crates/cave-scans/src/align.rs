@@ -91,7 +91,8 @@ impl Alignment {
         out
     }
 
-    fn decode(text: &str) -> Option<Alignment> {
+    /// Reads kept matches back; `None` when the text is not a set of matches.
+    pub(crate) fn decode(text: &str) -> Option<Alignment> {
         let mut parts = text.split(';');
         let mode = match parts.next()? {
             "rigid" => FitMode::Rigid,
@@ -198,6 +199,7 @@ pub fn set_alignment(
         .filter(|e| e.kind() == Kind::Trip)
         .ok_or(ScanError::NoSuchTrip)?;
     let mut map = e.map(Field::TripScanAlign);
+    let adding = want.as_ref().is_some_and(|a| !a.anchors.is_empty());
     match want.filter(|a| !a.anchors.is_empty()) {
         Some(a) => {
             let bad = |x: &Anchor| match x.target {
@@ -216,11 +218,16 @@ pub fn set_alignment(
     if map == e.map(Field::TripScanAlign) {
         return Ok(Vec::new());
     }
-    Ok(vec![Action::Set {
+    let actions = vec![Action::Set {
         id: trip,
         field: Field::TripScanAlign,
         value: Value::Map(map),
-    }])
+    }];
+    Ok(if adding {
+        crate::with_link(doc, trip, path, actions)
+    } else {
+        actions
+    })
 }
 
 /// Adds a match (the spot `px`, `py` on the scan is `target`; `seen`: where a station is now, as measured).
@@ -536,7 +543,8 @@ pub fn rubber(pairs: &[Pair]) -> Option<Tps> {
 /// A scan placed in a view.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Placed {
-    /// The trip it is linked to.
+    /// The trip its matches are kept on (where they are kept, not the trips it goes with): the first
+    /// in the notebook's order that keeps matches for it in this view.
     pub trip: Id,
     /// The scan (the page).
     pub path: String,
@@ -577,27 +585,35 @@ fn pixel_size(m: &[f64; 6]) -> f64 {
     (m[0] * m[4] - m[1] * m[3]).abs().sqrt()
 }
 
-/// Every scan with enough matches in `view`, placed from where its stations are now in that view.
+/// Every scan with enough matches in `view`, placed from where its stations are now in that view:
+/// one entry per page and sketch, from the first trip in the notebook's order that keeps matches
+/// for it in this view.
 /// A scan with a single match has no scale of its own, so it is set down north-up at the average
 /// scale of the other scans placed in the same view (and is not placed if there are none).
 pub fn placements(doc: &Document, view: &str, positions: &Positions) -> Vec<Placed> {
     let mut out = Vec::new();
     // scans with one match, waiting for an average scale: (trip, path, mode, the match)
     let mut singles: Vec<(Id, String, u32, FitMode, Pair, Vec<Id>)> = Vec::new();
-    for trip in doc.ids_of(Kind::Trip) {
+    // one placement per sketch: where two trips keep matches for it (two devices placed the page
+    // first on different trips, then merged; or an old file), the earlier trip in the notebook's
+    // order wins, the same on every device and whichever was written first
+    let mut taken: std::collections::HashSet<(String, u32)> = std::collections::HashSet::new();
+    for trip in crate::trip_order(doc) {
         let Some(e) = doc.entity(trip) else { continue };
-        let linked = crate::scans_of(doc, trip);
         for (k, text) in e.map(Field::TripScanAlign) {
             let Some((v, key_path)) = crate::split_key(&k) else {
                 continue;
             };
             let (path, piece) = crate::split_piece(key_path);
-            if v != view || !linked.iter().any(|p| p == path) {
+            if v != view {
                 continue;
             }
             let Some(al) = Alignment::decode(&text) else {
                 continue;
             };
+            if !taken.insert((path.to_string(), piece)) {
+                continue;
+            }
             let pairs: Vec<_> = al
                 .anchors
                 .iter()

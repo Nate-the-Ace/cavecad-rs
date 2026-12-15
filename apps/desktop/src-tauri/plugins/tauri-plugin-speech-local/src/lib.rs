@@ -30,6 +30,12 @@ struct Text {
     text: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct Languages {
+    #[serde(default)]
+    languages: Vec<String>,
+}
+
 /// The plugin's handle, kept in the app's state.
 pub struct SpeechLocal<R: Runtime>(#[allow(dead_code)] Option<tauri::plugin::PluginHandle<R>>);
 
@@ -42,14 +48,28 @@ impl<R: Runtime> SpeechLocal<R> {
             .unwrap_or(false)
     }
 
-    /// The text of the sound in the file at `path` (a 16-bit mono WAV, or with `raw` the bare samples), at `rate` Hz;
-    /// `None` when nothing was recognised. Blocks until the recognizer is done: never call it on the main thread.
-    pub fn transcribe(&self, path: &str, rate: u32, raw: bool) -> Result<Option<String>, String> {
+    /// The text of the sound in the file at `path` (a 16-bit mono WAV, or with `raw` the bare samples), at `rate` Hz, in
+    /// `lang` (BCP-47; empty for the device's own); `None` when nothing was recognised. Blocks until the recognizer is
+    /// done: never call it on the main thread.
+    pub fn transcribe(
+        &self,
+        path: &str,
+        rate: u32,
+        raw: bool,
+        lang: &str,
+    ) -> Result<Option<String>, String> {
         self.call::<Text>(
             "transcribe",
-            json!({ "path": path, "rate": rate, "raw": raw }),
+            json!({ "path": path, "rate": rate, "raw": raw, "lang": lang }),
         )
         .map(|t| t.text.filter(|s| !s.trim().is_empty()))
+    }
+
+    /// The languages this device recognises on the device itself (BCP-47, sorted); empty where it cannot. Blocks.
+    pub fn languages(&self) -> Vec<String> {
+        self.call::<Languages>("languages", json!({}))
+            .map(|l| l.languages)
+            .unwrap_or_default()
     }
 
     /// The text so far of the transcript being made ('' when none).
@@ -103,9 +123,11 @@ mod tests {
         let s: SpeechLocal<tauri::Wry> = SpeechLocal(None);
         assert!(!s.available());
         assert_eq!(
-            s.transcribe("/tmp/x.wav", 16_000, false).unwrap_err(),
+            s.transcribe("/tmp/x.wav", 16_000, false, "fr-FR")
+                .unwrap_err(),
             NOT_HERE
         );
+        assert!(s.languages().is_empty());
         assert_eq!(s.progress(), "");
     }
 }

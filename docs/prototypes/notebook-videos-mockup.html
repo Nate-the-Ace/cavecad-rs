@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notebook videos</title>
+<style>
+  /* The app's dark tokens and phone spacing (apps/web/src/app.css, phone.css). */
+  :root {
+    --bg: #151f28; --panel: #1b2733; --panel-2: #213040; --line: #374d62; --text: #ecf5fe; --muted: #a9b8c6;
+    --accent: #188cff; --accent-bg: #2e455c; --field: #121a21; --warn: #f0b24a; --ok: #2fb36d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e151c; color: var(--text); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .page { max-width: 1240px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .lede { color: var(--muted); margin: 0 0 20px; max-width: 820px; }
+  .row { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; gap: 6px; }
+  .cap { font-size: 13px; font-weight: 600; }
+  .note { font-size: 12px; color: var(--muted); max-width: 375px; }
+  svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  button { font: inherit; color: inherit; }
+
+  .phone { width: 375px; height: 812px; max-width: calc(100vw - 32px); background: var(--bg); border: 1px solid var(--line); border-radius: 22px; overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .top { flex: none; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 6px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 8px 0 11px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; white-space: nowrap; }
+  .sep { opacity: 0.7; font-weight: 400; }
+  .link { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; opacity: 0.6; }
+  .cave { flex: 1; min-width: 0; color: var(--muted); font-weight: 500; display: flex; align-items: center; gap: 5px; overflow: hidden; white-space: nowrap; }
+  .me { flex: none; width: 30px; height: 30px; border-radius: 50%; background: #7d8a3a; display: grid; place-items: center; font-size: 12px; font-weight: 600; }
+
+  /* menu, dropped from the button */
+  .menu { position: absolute; top: 46px; left: 0; right: 0; padding: 6px; background: var(--panel); border-bottom: 1px solid var(--line); border-radius: 0 0 16px 16px; box-shadow: 0 12px 30px rgb(0 0 0 / 0.45); z-index: 2; }
+  .veil { position: absolute; inset: 46px 0 0 0; background: rgb(0 0 0 / 0.45); z-index: 1; }
+  .menu h5 { margin: 8px 10px 2px; font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .menu .r { height: 42px; padding: 0 10px 0 30px; display: flex; align-items: center; gap: 10px; border-radius: 8px; }
+  .menu .r.top0 { padding-left: 10px; height: 44px; }
+  .menu .r.cur { background: var(--accent-bg); }
+  .menu .r.new { outline: 1px dashed var(--warn); outline-offset: -2px; }
+  .menu .x { margin-left: auto; color: var(--muted); font-size: 12px; }
+
+  /* a screen's header and grouped tiles */
+  .bar { display: flex; align-items: center; gap: 6px; padding: 6px; border-bottom: 1px solid var(--line); }
+  .bar .t { font-weight: 600; }
+  .bar .grow { flex: 1; }
+  .btn { height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+  .list { flex: 1; overflow: auto; padding: 6px; }
+  .grp { margin: 6px 2px 4px; font-size: 12px; color: var(--muted); }
+  .grp b { color: var(--text); }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .tile { position: relative; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: linear-gradient(160deg, #3a4b5c, #1c2836); border: 1px solid var(--line); }
+  .tile.wide { aspect-ratio: 16 / 10; }
+  .tile .cap2 { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 5px; font-size: 11px; background: linear-gradient(transparent, rgb(0 0 0 / 0.7)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .len { position: absolute; top: 4px; left: 4px; padding: 1px 5px; border-radius: 4px; background: rgb(0 0 0 / 0.6); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .tile .badge { position: absolute; top: 4px; right: 4px; padding: 1px 5px; border-radius: 4px; font-size: 10px; font-weight: 600; }
+  .badge.lidar { background: #2fb36d; color: #062; }
+  .badge.est { background: #8892a0; color: #111; }
+  .tile .trim { position: absolute; left: 6px; right: 6px; bottom: 22px; height: 3px; border-radius: 2px; background: rgb(255 255 255 / 0.25); }
+  .tile .trim i { position: absolute; top: 0; bottom: 0; background: #f5c542; border-radius: 2px; }
+  .vlist .v { display: flex; gap: 10px; align-items: center; padding: 6px; border-radius: 10px; }
+  .vlist .v + .v { border-top: 1px solid var(--line); }
+  .vlist .thumb { position: relative; flex: none; width: 112px; aspect-ratio: 16 / 10; border-radius: 8px; overflow: hidden; background: linear-gradient(160deg, #3a4b5c, #1c2836); border: 1px solid var(--line); }
+  .vlist .thumb .len { position: absolute; bottom: 4px; right: 4px; padding: 1px 5px; border-radius: 4px; background: rgb(0 0 0 / 0.6); font-size: 11px; }
+  .vlist .meta { min-width: 0; font-size: 12px; color: var(--muted); }
+  .vlist .meta b { display: block; color: var(--text); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tag { display: inline-block; margin-top: 3px; padding: 0 5px; border-radius: 4px; font-size: 10px; font-weight: 600; }
+  .tag.lidar { background: #2fb36d; color: #062; }
+  .tag.est { background: #8892a0; color: #111; }
+  .tag.trim { background: #f5c542; color: #111; }
+
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 8px 10px 14px; background: var(--panel); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; box-shadow: 0 -10px 30px rgb(0 0 0 / 0.4); }
+  .sheet .hd { display: flex; align-items: center; gap: 8px; min-height: 40px; font-weight: 600; }
+  .sheet .hd .grow { flex: 1; }
+  .sheet .done { height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: var(--accent); color: #fff; font-weight: 600; }
+  .sheet .acts { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .sheet .act { height: 64px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13px; }
+  .sheet .act.new { outline: 1px dashed var(--warn); outline-offset: 2px; }
+  .sheet .fld { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+  .sheet .fld .in { flex: 1; height: 36px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--text); display: flex; align-items: center; padding: 0 10px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 17px; display: inline-flex; align-items: center; font-size: 13px; }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .canvas { flex: 1; position: relative; background: repeating-linear-gradient(0deg, transparent 0 23px, rgb(255 255 255 / 0.04) 23px 24px), repeating-linear-gradient(90deg, transparent 0 23px, rgb(255 255 255 / 0.04) 23px 24px); }
+  .canvas svg.cave { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .shot { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); background: linear-gradient(160deg, #46586b, #1c2836); }
+  h2.sec { font-size: 17px; margin: 36px 0 4px; }
+  .why { color: var(--muted); margin: 0 0 12px; max-width: 860px; }
+
+  .qs { margin-top: 40px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); max-width: 860px; }
+  .qs h2 { margin: 0 0 6px; font-size: 17px; }
+  .qs ol { margin: 8px 0 0; padding-left: 20px; }
+  .qs li { margin: 8px 0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="list" viewBox="0 0 24 24"><path d="M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13"/></symbol>
+  <symbol id="table" viewBox="0 0 24 24"><path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18"/></symbol>
+  <symbol id="images" viewBox="0 0 24 24"><path d="M18 22H4a2 2 0 0 1-2-2V6"/><path d="m22 13-1.296-1.296a2.41 2.41 0 0 0-3.408 0L11 18"/><circle cx="12" cy="8" r="2"/><rect width="16" height="16" x="6" y="2" rx="2"/></symbol>
+  <symbol id="film" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18M3 7.5h4M3 12h18M3 16.5h4M17 3v18M17 7.5h4M17 16.5h4"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M22 12h-4M6 12H2M12 6V2M12 22v-4"/></symbol>
+  <symbol id="video" viewBox="0 0 24 24"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></symbol>
+  <symbol id="map" viewBox="0 0 24 24"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/></symbol>
+  <symbol id="cam" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+</svg>
+
+<div class="page">
+  <h1>Notebook: Videos get their own view</h1>
+  <p class="lede">Today Notebook › Photos holds still photos and station clips together (a clip is a tile with ▶ and its length).
+  Proposed: a <b>Videos</b> row in the menu's Notebook group, between Photos and Notes. Photos keeps the stills; Videos lists
+  the clips, grouped by station, each with its length, its depth (LiDAR measured or estimated) and whether it is trimmed.
+  Tapping one opens the same full viewer as today.</p>
+
+  <div class="row">
+    <div class="col">
+      <div class="cap">The menu: a Videos row (dashed: new)</div>
+      <div class="phone">
+        <div class="top"><span class="pill"><svg class="i"><use href="#film"/></svg>Notebook <span class="sep">›</span> Videos<span class="link"></span><svg class="i"><use href="#chev"/></svg></span><span class="cave">Pitfall Cave</span><span class="me">L</span></div>
+        <div class="veil"></div>
+        <div class="menu">
+          <div class="r top0"><svg class="i"><use href="#folder"/></svg>Caves<span class="x">Pitfall Cave</span></div>
+          <div class="r top0"><svg class="i"><use href="#target"/></svg>Survey<span class="x">no instrument ○</span></div>
+          <h5>Notebook</h5>
+          <div class="r"><svg class="i"><use href="#list"/></svg>Shots<span class="x">14</span></div>
+          <div class="r"><svg class="i"><use href="#table"/></svg>Stations<span class="x">71</span></div>
+          <div class="r"><svg class="i"><use href="#images"/></svg>Photos<span class="x">9</span></div>
+          <div class="r cur new"><svg class="i"><use href="#film"/></svg>Videos<span class="x">4</span></div>
+          <div class="r"><svg class="i"><use href="#mic"/></svg>Notes<span class="x">1</span></div>
+          <div class="r"><svg class="i"><use href="#users"/></svg>Cavers<span class="x">1</span></div>
+        </div>
+      </div>
+      <div class="note">Sketch and Settings groups left out of this picture; they are unchanged.</div>
+    </div>
+
+    <div class="col">
+      <div class="cap">Notebook › Videos (A: list rows)</div>
+      <div class="phone">
+        <div class="top"><span class="pill"><svg class="i"><use href="#film"/></svg>Notebook <span class="sep">›</span> Videos<span class="link"></span><svg class="i"><use href="#chev"/></svg></span><span class="cave">Pitfall Cave</span><span class="me">L</span></div>
+        <div class="bar"><span class="t">Videos</span><span style="color:var(--muted);font-size:12px">4 clips · 1:12</span><span class="grow"></span><span class="btn" style="outline:1px dashed var(--warn)"><svg class="i"><use href="#video"/></svg>Record clip</span></div>
+        <div class="list vlist">
+          <div class="grp"><b>A4</b> · 2 clips</div>
+          <div class="v"><div class="thumb"><span class="len">0:18</span></div><div class="meta"><b>Looking up the pitch</b>12 Dec 14:02 · facing 214° · LN<br><span class="tag lidar">LiDAR</span> <span class="tag trim">Trimmed 0:03–0:15</span></div></div>
+          <div class="v"><div class="thumb"><span class="len">0:21</span></div><div class="meta"><b>Floor to the squeeze</b>12 Dec 14:05 · facing 102°<br><span class="tag lidar">LiDAR</span></div></div>
+          <div class="grp"><b>B12</b> · 1 clip</div>
+          <div class="v"><div class="thumb"><span class="len">0:17</span></div><div class="meta"><b>Duck-under</b>12 Dec 15:40 · facing 33°<br><span class="tag est">Estimated depth</span></div></div>
+          <div class="grp"><b>C3</b> · 1 clip</div>
+          <div class="v"><div class="thumb"><span class="len">0:16</span></div><div class="meta"><b>Not placed yet</b>13 Dec 10:11 · no bearing (a pitch)</div></div>
+        </div>
+      </div>
+      <div class="note">Rows say more per clip (length, when, facing, depth, trim). Tap a row: the full viewer.</div>
+    </div>
+
+    <div class="col">
+      <div class="cap">Notebook › Videos (B: tiles, like Photos)</div>
+      <div class="phone">
+        <div class="top"><span class="pill"><svg class="i"><use href="#film"/></svg>Notebook <span class="sep">›</span> Videos<span class="link"></span><svg class="i"><use href="#chev"/></svg></span><span class="cave">Pitfall Cave</span><span class="me">L</span></div>
+        <div class="bar"><span class="t">Videos</span><span style="color:var(--muted);font-size:12px">4 clips · 1:12</span><span class="grow"></span><span class="btn" style="outline:1px dashed var(--warn)"><svg class="i"><use href="#video"/></svg>Record clip</span></div>
+        <div class="list">
+          <div class="grp"><b>A4</b> · 2 clips</div>
+          <div class="tiles">
+            <div class="tile wide"><span class="len">0:18</span><span class="badge lidar">LiDAR</span><div class="trim"><i style="left:17%;width:66%"></i></div><span class="cap2">Looking up the pitch</span></div>
+            <div class="tile wide"><span class="len">0:21</span><span class="badge lidar">LiDAR</span><span class="cap2">Floor to the squeeze</span></div>
+          </div>
+          <div class="grp"><b>B12</b> · 1 clip</div>
+          <div class="tiles"><div class="tile wide"><span class="len">0:17</span><span class="badge est">EST</span><span class="cap2">Duck-under</span></div></div>
+          <div class="grp"><b>C3</b> · 1 clip</div>
+          <div class="tiles"><div class="tile wide"><span class="len">0:16</span><span class="cap2">Not placed yet</span></div></div>
+        </div>
+      </div>
+      <div class="note">Same tiles as Photos, wider (video shape); the trim shows as a yellow bar.</div>
+    </div>
+
+    <div class="col">
+      <div class="cap">Notebook › Photos: stills only</div>
+      <div class="phone">
+        <div class="top"><span class="pill"><svg class="i"><use href="#images"/></svg>Notebook <span class="sep">›</span> Photos<span class="link"></span><svg class="i"><use href="#chev"/></svg></span><span class="cave">Pitfall Cave</span><span class="me">L</span></div>
+        <div class="bar"><span class="t">Photos</span><span style="color:var(--muted);font-size:12px">9 photos</span><span class="grow"></span><span class="btn" style="outline:1px dashed var(--warn)"><svg class="i"><use href="#cam"/></svg>Take photo</span><span class="btn">Add…</span></div>
+        <div class="list">
+          <div class="grp"><b>A4</b> · 3 photos</div>
+          <div class="tiles"><div class="tile"><span class="cap2">Entrance</span></div><div class="tile"><span class="cap2">Rig point</span></div><div class="tile"><span class="cap2">Formation</span></div></div>
+          <div class="grp"><b>B12</b> · 4 photos</div>
+          <div class="tiles"><div class="tile"><span class="cap2">Pool</span></div><div class="tile"><span class="cap2">Crystals</span></div><div class="tile"><span class="cap2">Ceiling</span></div><div class="tile"><span class="cap2">Duck-under</span></div></div>
+          <div class="grp"><b>C3</b> · 2 photos</div>
+          <div class="tiles"><div class="tile"><span class="cap2">Sump</span></div><div class="tile"><span class="cap2">Gauge</span></div></div>
+        </div>
+      </div>
+      <div class="note">No ▶ tiles here any more; the count counts stills only.</div>
+    </div>
+  </div>
+
+  <h2 class="sec">Taking photos, clips and notes (your answer: new)</h2>
+  <p class="why">Dashed outlines are new. On Sketch (Map, Profile, Section), pick a station and its
+  Properties slide-up offers <b>Photo</b>, <b>Clip</b> and <b>Note</b> for that station; the Sketch bar keeps its own Photo and Note
+  for the station you stand at. Notebook › Photos gets <b>Take photo</b>
+  (then you choose the station); Notebook › Videos gets <b>Record clip</b>, the enhanced clip (direction track and depth, guided
+  by the station's neighbours).</p>
+  <div class="row">
+    <div class="col">
+      <div class="cap">1. Sketch › Map, station A4 picked</div>
+      <div class="phone">
+        <div class="top"><span class="pill"><svg class="i"><use href="#map"/></svg>Sketch <span class="sep">›</span> Map<span class="link"></span><svg class="i"><use href="#chev"/></svg></span><span class="cave">Pitfall Cave</span><span class="me">L</span></div>
+        <div class="bar"><span class="grow"></span><span class="btn"><svg class="i"><use href="#cam"/></svg></span><span class="btn"><svg class="i"><use href="#mic"/></svg></span><span class="grow"></span></div>
+        <div class="canvas"><svg class="cave" viewBox="0 0 375 600"><path d="M60 80 L140 180 L150 300 L230 360 L300 470" stroke="#9fb3c8" stroke-width="2" fill="none"/><circle cx="150" cy="300" r="9" fill="none" stroke="#188cff" stroke-width="3"/><text x="164" y="296" fill="#ecf5fe" font-size="13">A4</text></svg></div>
+        <div class="sheet">
+          <div class="hd">Station A4<span style="color:var(--muted);font-weight:400;font-size:12px">elev. −62 ft · 3 legs</span><span class="grow"></span><button class="done">Done</button></div>
+          <div class="acts"><div class="act new"><svg class="i"><use href="#cam"/></svg>Photo</div><div class="act new"><svg class="i"><use href="#video"/></svg>Clip</div><div class="act new"><svg class="i"><use href="#mic"/></svg>Note</div></div>
+          <div class="fld">Name <span class="in">A4</span></div>
+          <div class="fld">Status <span class="in">—</span></div>
+        </div>
+      </div>
+      <div class="note">What is taken here belongs to the picked station, not the one you stand at.</div>
+    </div>
+    <div class="col">
+      <div class="cap">2. Notebook › Photos › Take photo, then the station</div>
+      <div class="phone">
+        <div class="top"><span class="pill"><svg class="i"><use href="#images"/></svg>Notebook <span class="sep">›</span> Photos<span class="link"></span><svg class="i"><use href="#chev"/></svg></span><span class="cave">Pitfall Cave</span><span class="me">L</span></div>
+        <div class="canvas"><div class="shot">the photo just taken</div></div>
+        <div class="sheet">
+          <div class="hd">Which station is this at?<span class="grow"></span><button class="done">Keep</button></div>
+          <div class="chips"><span class="chip">A4 (standing)</span><span class="chip">A3</span><span class="chip">A5</span><span class="chip">B1</span><span class="chip">Other…</span></div>
+          <div class="fld">Caption <span class="in" style="color:var(--muted)">Add a caption</span></div>
+        </div>
+      </div>
+      <div class="note">Nothing is chosen: tap a station (the one you stand at, its neighbours, or Other…) before Keep.</div>
+    </div>
+    <div class="col">
+      <div class="cap">3. Notebook › Videos › Record clip, then the station</div>
+      <div class="phone">
+        <div class="top"><span class="pill"><svg class="i"><use href="#film"/></svg>Notebook <span class="sep">›</span> Videos<span class="link"></span><svg class="i"><use href="#chev"/></svg></span><span class="cave">Pitfall Cave</span><span class="me">L</span></div>
+        <div class="list vlist" style="opacity:.35"><div class="grp"><b>A4</b> · 2 clips</div><div class="v"><div class="thumb"></div><div class="meta"><b>Looking up the pitch</b></div></div></div>
+        <div class="sheet">
+          <div class="hd">Which station is this clip at?<span class="grow"></span><button class="done">Keep</button></div>
+          <div class="chips"><span class="chip">A4 (standing)</span><span class="chip">A3</span><span class="chip">A5</span><span class="chip">Other…</span></div>
+          <p style="margin:8px 0 0;font-size:12px;color:var(--muted)">Recorded with direction and depth; placed at the station chosen here.</p>
+        </div>
+      </div>
+      <div class="note">Like a photo: record, then choose. The recorder's guidance follows the station you stand at, if any.</div>
+    </div>
+  </div>
+
+  <div class="qs">
+    <h2>Decided (14 Dec)</h2>
+    <ul style="margin:6px 0 0;padding-left:18px">
+      <li>Name: <b>Videos</b>, a Notebook view between Photos and Notes. Layout: list rows (A).</li>
+      <li>Photos shows stills only; its count counts stills.</li>
+      <li>Desktop: a Videos panel too, like Photos (a picked station's clips large with the player; nothing picked: the list rows). The desktop Photos panel shows stills only.</li>
+      <li>Photo, Clip and Note can be started from both places: the Sketch bar keeps its buttons (the station you stand at), and a picked station's slide-up on Map, Profile or Section offers Photo, Clip and Note for that station.</li>
+      <li>Notebook › Photos › Take photo: after the shot the station is always asked, nothing chosen until you tap one.</li>
+      <li>Notebook › Videos › Record clip: record first, then choose the station, like a photo. While recording, the guidance follows the station you stand at (if any); the clip is placed at the station chosen after.</li>
+    </ul>
+    <h2 style="margin-top:14px">Open questions</h2>
+    <p style="margin:0;color:var(--muted)">None.</p>
+  </div>
+</div>
+</body>
+</html>

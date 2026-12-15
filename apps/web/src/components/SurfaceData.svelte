@@ -164,25 +164,24 @@
   <div class="veil" role="presentation" onclick={close}>
     <div class="box" role="dialog" aria-modal="true" aria-label="Surface Data" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.key === 'Escape' && !picker && close()}>
       <h2>Surface Data</h2>
-      {#if phone.on}<p class="hint">The aerial photo and the ground elevation above the cave, downloaded from USGS. They are kept with the cave and drawn under the map.</p>{/if}
       {#if problem}<p class="err" role="alert">{problem}</p>{/if}
       {#if status}
         <section class="where">
           {#if status.location}
             <div><b>Entrance:</b> station {label(status.location.station)}, {coord(status.location)} <span class="muted">({sourceText(status.location.source)})</span></div>
             {#if deviceAccuracy(status.location.source) !== null}
-              <div><button class="find" onclick={() => findNear(deviceAccuracy(status?.location?.source) ?? 20)}>Find the likely entrance</button> <span class="muted">near this location (needs a connection for the ground elevation)</span></div>
+              <div><button class="find" onclick={() => findNear(deviceAccuracy(status?.location?.source) ?? 20)} title="Near this location (needs a connection for the ground elevation)">Find the likely entrance</button></div>
             {/if}
             {#if status.location.ground_m !== undefined && Number.isFinite(status.location.ground_m)}<div><b>Ground at the entrance:</b> {formatLength(status.location.ground_m, cave.units, 1)} (NAVD88)</div>{/if}
           {:else if status.candidate.kind === 'imported'}
-            <div><b>Entrance:</b> the imported survey fixes station {label(status.candidate.station)} at {coord(status.candidate)}. It will be used when you download.</div>
+            <div><b>Entrance:</b> station {label(status.candidate.station)} at {coord(status.candidate)} (from the imported survey)</div>
           {:else}
-            <div><b>Entrance:</b> not placed yet. You will be asked where the cave is.</div>
+            <div><b>Entrance:</b> not placed</div>
           {/if}
           {#if status.surface}
             <div class="muted">Downloaded {status.surface.fetched}: {[status.surface.photo ? 'aerial photo' : '', status.surface.elevation ? 'ground elevation' : ''].filter(Boolean).join(' and ') || 'nothing kept'}.</div>
             {#if surface.layers?.stale || (status.location && (status.surface.for_at.lat !== status.location.lat || status.surface.for_at.lon !== status.location.lon))}
-              <div class="warn">The surface was downloaded for the entrance's old spot. Download again to bring it up to date.</div>
+              <div class="warn">Downloaded for the entrance's old spot <button class="link" disabled={surface.busy || !anything} onclick={ok}>Download again</button></div>
             {/if}
           {/if}
           <button class="link" disabled={surface.busy} onclick={changeLocation}>Change location…</button>
@@ -225,7 +224,6 @@
   fieldset { border: 1px solid var(--line); border-radius: 8px; display: flex; gap: 16px; padding: 6px 10px 8px; font-size: 13px; }
   fieldset label { display: flex; align-items: center; gap: 6px; }
   legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
-  .hint { margin: 0; font-size: 12px; color: var(--muted); }
   .note { margin: 0; font-size: 13px; }
   .err { margin: 0; color: var(--danger); font-size: 12px; }
   .report { margin: 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }

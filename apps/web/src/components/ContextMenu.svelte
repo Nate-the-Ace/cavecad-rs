@@ -2,6 +2,7 @@
   // The right-click menu (see lib/context-menu.svelte.ts): whatever list was opened, at the pointer, kept on
   // screen. Arrow keys move through it, Enter runs, Escape or a press outside closes it.
   import { tick } from 'svelte';
+  import { Check } from '@lucide/svelte';
   import { closeContextMenu, contextMenu, suppressPageMenu, type MenuEntry } from '../lib/context-menu.svelte';
 
   let box = $state<HTMLDivElement>();
@@ -60,8 +61,8 @@
       {:else if 'heading' in it}
         <div class="heading">{it.heading}</div>
       {:else}
-        <button role="menuitem" class:danger={it.danger} disabled={it.disabled} onclick={() => pick(it)}>
-          <span>{it.label}</span>{#if it.keys}<kbd>{it.keys}</kbd>{/if}
+        <button role={it.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={it.checked} class:danger={it.danger} disabled={it.disabled} onclick={() => pick(it)}>
+          <span>{#if it.checked}<Check size={13} /> {/if}{it.label}</span>{#if it.keys}<kbd>{it.keys}</kbd>{/if}
         </button>
       {/if}
     {/each}

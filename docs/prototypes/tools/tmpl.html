@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en" data-theme="dark" style="--bg: #151f28; --panel: #1b2733; --panel-2: #213040; --line: #374d62; --text: #ecf5fe; --text-strong: #ffffff; --muted: #a9b8c6; --dim: #788ca1; --accent: #188cff; --accent-bg: #2e455c; --hover: #2e455c; --field: #121a21; --danger: #ff7b6b; --warn: #f0b24a; color-scheme: dark;">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Survey and drawn on the registry</title>
+<!-- The app's own styles, captured from the running dev build (Pitfall Cave, dark theme, 1440 wide). The ribbons reuse the
+     captured groups (ribbon-registry-snaps/*.html); new groups are drawn with the same classes RegistryGroup uses. -->
+<link rel="stylesheet" href="ribbon-registry-snaps/app.css">
+<style>
+  /* app.css locks the app's page (no scroll, no rubber-band); this page scrolls in its own box. */
+  html { overflow: visible auto !important; height: auto !important; overscroll-behavior: auto !important; touch-action: auto !important; }
+  body { overflow: visible !important; height: auto !important; overscroll-behavior: auto !important; touch-action: auto !important; }
+  body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font: 13px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  .scroller { position: fixed; inset: 0; overflow: auto; overscroll-behavior: contain; }
+  .page { padding: 0 24px 80px; max-width: 1480px; }
+  h1 { font-size: 21px; margin: 26px 0 4px; color: var(--text-strong); }
+  .sub { color: var(--muted); max-width: 1000px; margin: 0 0 14px; }
+  .sub b, .lead b { color: var(--text); }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 40px 0 6px; border-top: 1px solid var(--line); padding-top: 20px; }
+  h2 b { color: var(--text-strong); letter-spacing: 0; text-transform: none; font-size: 17px; margin-left: 6px; }
+  .lead { color: var(--muted); max-width: 1000px; margin: 0 0 12px; }
+  code { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; color: var(--text); }
+  .toolbar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .toolbar a { padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--text); text-decoration: none; font-size: 12px; }
+  .toolbar a:hover { background: var(--panel-2); }
+  .toolbar label { color: var(--muted); font-size: 12px; display: inline-flex; gap: 5px; align-items: center; }
+  .keys { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--muted); margin: 4px 0 10px; align-items: center; }
+  .keys .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); display: inline-block; }
+  figure { margin: 0 0 24px; }
+  figcaption { font-weight: 600; color: var(--text-strong); margin: 0 0 6px; }
+  .frame { width: 100%; max-width: 1440px; overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+  .frame header { position: static !important; width: 1440px; }
+  figure ul { margin: 8px 0 0; color: var(--muted); max-width: 1000px; padding-left: 18px; }
+  figure ul b { color: var(--text); }
+
+  /* new settings: an amber dot after the label (on the desktop cells and the phone rows) */
+  .nw > label > span:first-child::after, .nw > label.chk > span::after, .nw > .lb2::after, .tool.nw > span:last-child::after, .marklbl.nw::after {
+    content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 4px; border-radius: 50%; background: var(--warn); vertical-align: 2px; }
+  .info-c .ro { color: var(--text); font-style: normal; white-space: nowrap; }
+  .info-c label > span:first-child { color: var(--muted); }
+  .lb2 { color: var(--muted); font-size: 12px; margin-right: 2px; }
+  .small { font: inherit; font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; white-space: nowrap; }
+  .small + .small { margin-left: 3px; }
+  .small[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+  .small.mixed { outline: 1px dashed var(--accent); }
+  .foldnote { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+  .foldnote b { color: var(--text); }
+  .vari { font-size: 10px; color: var(--muted); margin-left: 4px; }
+
+/*PHONECSS*/
+  /* drawn taller than a phone so the whole strip shows without scrolling (in the app it scrolls) */
+  .phn.tall { height: 1240px; }
+  .phn.tall .canvas > svg { height: 230px; }
+  .phn.tall .strip { max-height: calc(100% - 230px); }
+  .strip .pchk { gap: 10px; color: var(--text); }
+  .strip .pchk input { width: 20px; height: 20px; flex: none; }
+  .strip .ro { color: var(--text); }
+
+  ol.q { max-width: 1040px; padding-left: 22px; }
+  ol.q li { margin: 0 0 12px; }
+  ol.q li b { color: var(--text-strong); }
+  .by { font-size: 11px; color: var(--warn); margin-left: 4px; white-space: nowrap; }
+  .by.n { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="scroller" tabindex="-1"><div class="page">
+  <h1>Stations, shots and drawn things on the registry</h1>
+  <p class="sub">Piece 2 of 4 of “every setting of every object in the property registry” (piece 1 is media). The settings below exist in the cave already but can only be changed in one panel each (Stations panel, Notebook, the grip bar) or not at all. Each becomes a registry property (<code>lib/property-defs.ts</code>), so the desktop ribbon's picked-things tab and the phone's settings strip draw it, several picked things share it (VARIOUS where they differ), and one change reaches all of them. The ribbons are the <b>real app</b>: groups captured from the dev build on Pitfall Cave, with the new groups drawn in the same markup.</p>
+  <div class="toolbar">
+    <a href="#desk">Desktop ribbon</a><a href="#phone">Phone strip</a><a href="#decided">Decided (for review)</a><a href="#resolved">Questions resolved</a>
+    <label><input type="checkbox" id="fit" checked> Shrink each ribbon to fit the window</label>
+    <label><input type="checkbox" id="fold" checked> Fold groups that do not fit 1440 px, as the app does</label>
+  </div>
+  <div class="keys"><span><span class="dot"></span> a new setting, row or action</span><span>VARIOUS: the picked things differ</span><span>Ribbon height is unchanged: every new group is two short rows inside <code>--ribbon-body</code>.</span></div>
+
+  <h2 id="desk">Desktop <b>the picked-things tab</b></h2>
+  <p class="lead">Same layout as the ribbon spec (2026-12-13): What, then one group per registry group (in <code>GROUPS</code> order), then Actions, then Command when drawn things are picked. New groups: <b>Name</b>, <b>Trip</b>, <b>Lead</b>, and piece 1's read-only <b>Info</b>.</p>
+  <!--DESK-->
+
+  <h2 id="phone">Phone <b>the settings strip (PhoneObjectSettings › CommonProps)</b></h2>
+  <p class="lead">The same registry rows, one per line, under the same group names. Nothing here is drawn by hand for a kind; the strip lists what the registry gives.</p>
+  <!--PHONES-->
+
+  <h2 id="decided">Decided <b>for review</b></h2>
+  <p class="lead">Nathan was asleep; he approved going ahead with the recommended choices. Items 1–4 are the choices given with the task; the rest were <b>decided by Claude, for review</b>. Each can be changed before the plan is written.</p>
+  <ol class="q">
+    <li><b>Station settings.</b> Name (text; only when ONE station is picked; renames through the same engine path as the Notebook, so labels stay unique), Status (choice from <code>lib/station-table.ts</code> <code>STATUSES</code>), Who has it (text), Team note (its own text setting, apart from the Note). Fixed X / Y / Z are read-only Info rows (no coordinate entry). Where a station's section sketch sits is not a setting (it is dragged).<span class="by n">given</span></li>
+    <li><b>Shot settings.</b> Left out of length totals (switch), No bearing recorded (switch; never invents or deletes data), Trip (move the shot to another trip), Instrument class (feature / ridge / generic / backsight). Splay or leg, its own declination and its sweep are read-only Info rows.<span class="by n">given</span></li>
+    <li><b>Drawn settings.</b> Symbol (which symbol), Trip, and All stretches as a press-style Straight / Curved (VARIOUS when mixed). Level of a Map line stays an action (Other level) in Actions. Tags, pen widths and leader attach points stay out (tools write them, not people). Line and area colour: see 14.<span class="by n">given</span></li>
+    <li><b>Read-only rows</b> use piece 1's <code>control: 'info'</code>.<span class="by n">given</span></li>
+    <li><b>Groups.</b> New <code>GROUPS</code> entries: <b>Name</b> (first), <b>Lead</b> and <b>Trip</b> (after Mark); read-only rows go in piece 1's <b>Info</b> group, last before Actions. The order is: Name, Note, Symbol, Line, Text format, Leader, Dimensions, Measured, Flags, Mark, Lead, Trip, Scan, Photo, Voice note, Caver, Info. Instrument class (shown as <b>Class</b>) goes in <b>Flags</b>; All stretches goes in <b>Line</b>, after Linetype scale.<span class="by">decided by Claude, for review</span></li>
+    <li><b>One-only settings.</b> A <code>Prop</code> gets <code>one?: true</code>; <code>commonProps</code> drops it when more than one thing is picked. Name is the first such setting.<span class="by">decided by Claude, for review</span></li>
+    <li><b>Rename's undo</b> lives in the ribbon's survey history (<code>stations</code> scope), not the Notebook's: a new door runs <code>cave_notebook::rename_station</code> under <code>stations</code>. A taken name is refused; the field goes back and the message says which station has it.<span class="by">decided by Claude, for review</span></li>
+    <li><b>Status list</b> shows “—” for none (an unmarked lead reads “open (a lead)”, as the Stations panel shows it) and then open, assigned, pushed, closed, not a lead. Status, Who and Team note are written one field at a time, reading the station fresh at write time, so changing Who never overwrites a Status someone else just set.<span class="by">decided by Claude, for review</span></li>
+    <li><b>The Note keeps its fallback.</b> A station no leg arrives at (the start of a disconnected series) has no survey note, and its Note already reads and writes the team note. That stays; for such a station Note and Team note show the same text. Changing it would leave those stations with no Note at all.<span class="by">decided by Claude, for review</span></li>
+    <li><b>Moving a shot to another trip never moves the cave.</b> Its stored distance and walls are converted to the new trip's unit (feet / metres) so the length in metres stays; if the new trip's declination differs, the shot keeps the one it was reduced with as its own declination, so its true bearing and its notebook reading both stay. Its place in survey order is kept. It is one undo step in the survey history.<span class="by">decided by Claude, for review</span></li>
+    <li><b>No bearing recorded, exactly.</b> The switch only sets <code>ShotAzimuthOmitted</code>. Readings are kept. Today's engine, with the switch on, weights the leg as a pitch in loop adjustment and does not turn its walls by a bearing; a kept reading still places the leg. Turning it on is refused for a shot that is not near vertical (under 85°) and has no bearing at all, because the engine would then place it due north: that would invent a bearing.<span class="by">decided by Claude, for review</span></li>
+    <li><b>Instrument class</b> applies to legs and splays (both carry the field); the choice “None” clears it. For a splay it changes which splay layer draws it; for a leg it is kept and shown, nothing else.<span class="by">decided by Claude, for review</span></li>
+    <li><b>Trip is one shared setting</b> (<code>id: 'trip'</code>) for shots and drawn things, and for photos, clips and voice notes when piece 1's Trip is folded into it, so a mixed pick moves trip together. Only the cave's trips are offered; a drawn thing with no trip shows “(none)” until one is picked and cannot be set back to none. Texts and the older symbol entities (<code>TextTrip</code>, <code>SymbolTrip</code>) are not picked as drawn things today, so they are out.<span class="by">decided by Claude, for review</span></li>
+    <li><b>No line or area colour.</b> The style text keeps a colour, but the renderer draws lines and areas in their type's ink (<code>lib/ink.ts</code> <code>looks()</code>: <code>ink(st.ink)</code>) and uses the style colour only for words (text, a symbol's label, a leader's note: <code>lib/symbols.ts</code>). A colour setting would change nothing on screen, so it is left out until the renderer draws it.<span class="by">decided by Claude, for review</span></li>
+    <li><b>Symbol</b> lists the symbol catalogue (the <code>sym-*</code> kinds), applies to symbols only, and keeps place, size, rotation and label. Several symbols picked: one choice changes all.<span class="by">decided by Claude, for review</span></li>
+    <li><b>All stretches</b> applies to plain lines and areas (not symbols, texts or leaders). It reads Straight when every stretch is straight, Curved when none is, VARIOUS otherwise (one line with some of each counts as VARIOUS). The engine's <code>line_info</code> gains the point count so Straight can write one flag per point.<span class="by">decided by Claude, for review</span></li>
+    <li><b>Other level</b> shows in Actions when exactly one Map line is picked and the engine says it could hang on another level (<code>map_line_level</code> gives an <code>other</code> leg); the button's tooltip names that leg. Pressing it again moves it back.<span class="by">decided by Claude, for review</span></li>
+    <li><b>Fixed coordinates</b> show only on a fixed station, as Fixed east / north / elev. in the View tab's unit (<code>formatLength</code>).<span class="by">decided by Claude, for review</span></li>
+    <li><b>Shot Info</b>: Kind (Leg / Splay); Declination (“+4.0° (its own)” or “(the trip's)”); Sweep (“1 of 24 at B23”) only for a splay taken in a sweep.<span class="by">decided by Claude, for review</span></li>
+    <li><b>What folds at 1440 px.</b> The ribbon already folds the groups that do not fit (fewest groups, right-most first). The group order above is chosen so the most used stay open: on one station <b>Lead</b> folds (LRUD stays), on a leg <b>Flags</b> folds (the readings stay), on a wall <b>Actions</b> folds (Type and Linetype stay). A wider window folds nothing. The mockup folds exactly as the app's rule does (untick “Fold groups” to see them open).<span class="by">decided by Claude, for review</span></li>
+    <li><b>The new switches never reset by accident.</b> In the engine's <code>set_shot</code> door the two new flags are optional: a caller that does not send them leaves them as they are.<span class="by">decided by Claude, for review</span></li>
+  </ol>
+
+  <h2 id="resolved">Questions resolved <b>while drawing this</b></h2>
+  <ol class="q">
+    <li><b>Is there a colour on lines today?</b> Stored yes, drawn no (14). Left out.</li>
+    <li><b>Does “No bearing” ignore a kept reading?</b> Not for placing the leg: the engine's <code>traverse::offset</code> uses a reading when there is one, and puts a reading-less, switched-on leg due north. So the switch is described as what it really does, and the one case that would invent a bearing is refused (11).</li>
+    <li><b>Trip moves and units:</b> shot distances are stored in their trip's unit (<code>factor_of</code>), so a plain trip change would stretch or shrink the leg. Converted on move (10).</li>
+    <li><b>Do the needed fields exist?</b> Yes: every setting here has its field already (<code>StationStatus</code>, <code>StationTeamNote</code>, <code>StationAssigned</code>, <code>ShotExcludeFromLength</code>, <code>ShotAzimuthOmitted</code>, <code>ShotTrip</code>, <code>ShotClass</code>, <code>FeatureTrip</code>, <code>FeatureType</code>, <code>FeatureStraight</code>). No file-format change, no museum folder.</li>
+    <li><b>Can a Status change clobber a Who?</b> Not if each write reads the station fresh (8).</li>
+  </ol>
+  <p class="lead">Spec: <code>docs/superpowers/specs/2026-12-14-survey-drawn-registry-design.md</code>.</p>
+</div></div>
+<script>
+  // The captured ribbons are 1440 px wide (the app's window). They are pictures: their controls are inert. In a narrower
+  // window each one shrinks to fit (or, unticked, shows at real size and scrolls sideways).
+  const fit = document.getElementById('fit');
+  document.querySelectorAll('.frame header').forEach((h) => h.setAttribute('inert', ''));
+  function layout() {
+    document.querySelectorAll('.frame').forEach((f) => {
+      const h = f.querySelector('header');
+      h.style.zoom = fit.checked ? String(Math.min(1, f.clientWidth / 1440)) : '1';
+    });
+  }
+  // Groups that do not fit fold into one 96 px button each, as Ribbon.svelte folds them: as few groups as will do, and
+  // among those the right-most (the left-most groups are the ones used most).
+  const FOLDED = 96;
+  const fold = document.getElementById('fold');
+  const chevron = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+  function folding() {
+    document.querySelectorAll('.frame').forEach((f) => {
+      const h = f.querySelector('header'), bar = h.querySelector('.bar');
+      h.style.zoom = '1';
+      bar.querySelectorAll('section.collapsed').forEach((c) => c.remove());
+      const secs = [...bar.querySelectorAll(':scope > section')];
+      secs.forEach((x) => (x.style.display = ''));
+      const fig = f.closest('figure');
+      fig.querySelector('.foldnote')?.remove();
+      if (!fold.checked) return;
+      const w = secs.map((x) => x.getBoundingClientRect().width);
+      const need = w.reduce((a, b) => a + b, 0) - (1440 - 20);
+      if (need <= 0) return;
+      const can = secs.map((_, i) => i).filter((i) => w[i] > FOLDED).slice(-14);
+      let best = -1, bestCount = Infinity, bestRight = -1;
+      for (let mask = 1; mask < 1 << can.length; mask++) {
+        let saved = 0, count = 0, right = 0;
+        for (let b = 0; b < can.length; b++) if (mask & (1 << b)) { saved += w[can[b]] - FOLDED; count++; right += can[b]; }
+        if (saved >= need && (count < bestCount || (count === bestCount && right > bestRight))) { best = mask; bestCount = count; bestRight = right; }
+      }
+      const chosen = best > 0 ? can.filter((_, b) => best & (1 << b)) : can;
+      const names = [];
+      for (const i of chosen) {
+        const name = secs[i].querySelector('.gname').textContent;
+        names.push(name);
+        const c = document.createElement('section');
+        c.className = 'collapsed svelte-r6mtbs';
+        c.innerHTML = `<div class="btns svelte-r6mtbs"><button class="tool svelte-r6mtbs">${chevron}<span class="svelte-r6mtbs">${name}</span></button></div><div class="gname svelte-r6mtbs">${name}</div>`;
+        secs[i].before(c);
+        secs[i].style.display = 'none';
+      }
+      const p = document.createElement('p');
+      p.className = 'foldnote';
+      p.innerHTML = `At 1440 px the ribbon folds <b>${names.join(', ')}</b> into a button each (its controls open under it), as it does today. Untick “Fold groups” above to see them.`;
+      f.after(p);
+    });
+    layout();
+  }
+  fold.addEventListener('change', folding);
+  fit.addEventListener('change', layout);
+  addEventListener('resize', layout);
+  folding();
+  document.querySelector('.scroller').focus({ preventScroll: true });
+</script>
+</body>
+</html>

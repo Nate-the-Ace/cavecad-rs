@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { mapCommands } from '../lib/map-commands';
+  import { LOOK_FROM, mapCommands } from '../lib/map-commands';
+  import { moveToOtherLevel } from '../lib/line-level';
   import { looks } from '../lib/ink';
   import { onMount, untrack } from 'svelte';
-  import { LocateFixed, ChevronDown, Home, Maximize, Box, Square, Eye, Library, Lock, LockOpen } from '@lucide/svelte';
+  import { LocateFixed, ChevronDown, Home, Maximize, Box, Square, Eye, Library, Lock, LockOpen, X } from '@lucide/svelte';
   import PanelUndo from './PanelUndo.svelte';
   import { isSymbolKind, needsWords, symbolDef, withLabelSpot } from '../lib/symbols';
   import { drawing, liveStyle } from '../lib/line-style.svelte';
@@ -21,7 +22,7 @@
   import { lineCandidate, lineItems, stationItems, viewItems } from '../lib/context-items';
   import { closeCycle, offerStack, type Candidate } from '../lib/cycle.svelte';
   import { phone } from '../lib/phone.svelte';
-  import { photoCounts } from '../lib/photo-files';
+  import { isClipInfo, isStill, photoCounts } from '../lib/photo-files';
   import { photos } from '../lib/photos.svelte';
   import { lens, shownDirections } from '../lib/photo-directions.svelte';
   import { playingCloud, restingClouds } from '../lib/clip-clouds.svelte';
@@ -31,7 +32,7 @@
   import { snap, clearPick, cycle, escapePick, pickBuiltUp, toggleSnap } from '../lib/snap.svelte';
   import SnapButton from './SnapButton.svelte';
   import type { PickKind } from '../lib/cave.svelte';
-  import { gatherSelected, cave, changed, filter, haloFade, haloReach, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, addPick, dropPick, setShowSections, setShown, wireFilter, toolStyle } from '../lib/cave.svelte';
+  import { gatherSelected, cave, changed, filter, haloFade, haloOn, haloReach, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, addPick, dropPick, setShowSections, setShown, wireFilter, toolStyle } from '../lib/cave.svelte';
   import { tolerancePx } from '../lib/commands';
   import { CUBE_SIZES, ViewCube, cubePx } from '../lib/viewport/view-cube';
   import { onTheme } from '../lib/theme';
@@ -188,7 +189,7 @@
     void cleaned.ready;
     void themeTick;
     const pickedScans = new Set(cave.picks.filter((p) => p.kind === 'scan').map((p) => p.id));
-    const halo = option('halo', true);
+    const halo = haloOn();
     const ink = option('handInk', false); // Ink style: the lines are redrawn
     const shade = option('depthShade', false);
     const haloM = haloReach();
@@ -372,8 +373,7 @@
 
   // A style being dragged in the ribbon shows at once.
   $effect(() => {
-    void liveStyle.style;
-    void liveStyle.id;
+    void liveStyle.v;
     view?.requestRender();
   });
 
@@ -597,10 +597,16 @@
       engine.log('info', 'section', `cross section at ${label}`);
     };
     const items: (Candidate & { z: number })[] = [
-      // a station's camera mark: picks the station and shows its photos
+      // a station's camera mark: picks the station and shows its photos (stills) or its videos (clips)
       ...(() => {
         const m = view.photoMarkAt(e.clientX, e.clientY);
-        return m ? [{ key: `photos:${m.id}`, label: `Photos at ${m.label}`, choose: () => ((cave.station = m.id), pick('station', m.id), showPanel('photos')), z: Infinity }] : [];
+        if (!m) return [];
+        const at = photos.list.filter((p) => p.station === m.id);
+        const go = (panel: string) => () => ((cave.station = m.id), pick('station', m.id), showPanel(panel));
+        return [
+          ...(at.some(isStill) ? [{ key: `photos:${m.id}`, label: `Photos at ${m.label}`, choose: go('photos'), z: Infinity }] : []),
+          ...(at.some(isClipInfo) ? [{ key: `videos:${m.id}`, label: `Videos at ${m.label}`, choose: go('videos'), z: Infinity }] : []),
+        ];
       })(),
       // a station's microphone mark: picks the station and shows its voice notes
       ...(() => {
@@ -762,10 +768,9 @@
   /** Moves the line just drawn onto the other level; offered again, so it can go back. */
   function flipLevel() {
     if (!levelChoice) return;
-    const { id, other } = levelChoice;
-    const r = engine.reanchorLine(id, other[0], other[1], cave.adjusted);
+    const id = levelChoice.id;
+    const r = moveToOtherLevel(id);
     if (r !== 'ok') engine.log('warn', 'draw', r);
-    changed();
     showLevel(id);
   }
 
@@ -795,7 +800,7 @@
     cubeView.setSize(cubePx(option('cubeSize', 'medium')));
     v.onRender = (camera, target) => {
       cubeView.sync(camera, target);
-      const hint = cave.tool && !v.canDrawHere ? 'Snap to the Top view to draw on the map' : '';
+      const hint = cave.tool && !v.canDrawHere ? 'Top view to draw' : '';
       if (hint !== drawHint) drawHint = hint;
       const k = zoomKeep(v.pixelsPerMetreAt([target.x, target.y, target.z]) ?? 0); // clip depth points in full when close
       if (k !== clipKeep) clipKeep = k;
@@ -1024,7 +1029,7 @@
     {#if levelChoice}
       <button class="on" title="This line starts where two passages overlap. Move it to the other level." onclick={flipLevel}>Other level</button>
     {/if}
-    {#if drawHint}<span class="status">{drawHint}</span>{:else if entrancePick.message}<span class="status pick">{entrancePick.message}{#if entrancePick.canUndo}<button title="Put the entrance and its surface back as they were before this pick" onclick={undoPick}>Undo</button>{/if}<button title="Dismiss" aria-label="Dismiss" onclick={() => ((entrancePick.message = ''), (entrancePick.canUndo = false))}>×</button></span>{:else if status}<span class="status">{status}</span>{/if}
+    {#if drawHint}<button class="warn" title="Drawing on the map works in the Top view" onclick={() => mapCommands.look?.(LOOK_FROM.top)}><Square size={14} /> {drawHint}</button>{:else if entrancePick.message}<span class="status pick">{entrancePick.message}{#if entrancePick.canUndo}<button title="Put the entrance and its surface back as they were before this pick" onclick={undoPick}>Undo</button>{/if}<button title="Dismiss" aria-label="Dismiss" onclick={() => ((entrancePick.message = ''), (entrancePick.canUndo = false))}><X size={13} /></button></span>{:else if status}<span class="status">{status}</span>{/if}
   </div>
   <div class="cube" class:locked>
     <div bind:this={cubeHost} class="cubehost" class:gone={cubeSize === 'hidden'}></div>

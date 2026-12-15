@@ -4,21 +4,48 @@
   // differ. A change is written to every object that does not already have it, as undoable steps in the Stations history
   // (and the drawing's own). Nothing here is specific to a kind of object: a new property in the registry shows up here.
   import { untrack } from 'svelte';
-  import { FlipHorizontal2 } from '@lucide/svelte';
+  import { FlipHorizontal2, Landmark, Lock, TriangleAlert, VolumeX } from '@lucide/svelte';
+  import type { Component } from 'svelte';
   import LengthField from './LengthField.svelte';
   import PanelUndo from './PanelUndo.svelte';
+  import TeamField from './TeamField.svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, type Scope } from '../lib/engine';
-  import { byGroup, sharedValue, writeAll, type Prop, type Value } from '../lib/properties';
+  import { applyAll, applyTick, byGroup, disabledWhy, multiState, pressState, relative, sharedValue, shiftAll, type Prop, type Value } from '../lib/properties';
+  import { deviceOffset, localInput, parseShift } from '../lib/media-time';
+  import { clipTimeText, parseClipTime } from '../lib/media-span';
   import { sharedProps, type AnySubject } from '../lib/property-defs';
 
-  /** `only` limits what is drawn to one group (the phone's picked station, leg or scan shows just its Note here). */
+  /** `group` limits what is drawn to one group (the phone's picked scan shows just its Note here). */
+  /** `only` draws just these property ids, in this order, with no group headings; a run of number fields shares one row
+   * (the phone's essentials of a picked station, leg or splay). `inside` puts a number field's short label inside its box. */
   /** `onwrite` hears of each change with the histories it went to (the phone keeps Undo within reach after Done). */
-  let { subjects, only = '', undo = true, onwrite }: { subjects: AnySubject[]; only?: string; undo?: boolean; onwrite?: (scopes: { scope: Scope; label: string }[]) => void } = $props();
+  let { subjects, group = '', only, inside = false, undo = true, onwrite }: { subjects: AnySubject[]; group?: string; only?: string[]; inside?: boolean; undo?: boolean; onwrite?: (scopes: { scope: Scope; label: string }[]) => void } = $props();
 
+  /** Switches drawn as a button with an icon (the registry's `look: 'button'` with an icon `face`, e.g. Benchmark). */
+  const ICONS: Record<string, Component<any>> = { landmark: Landmark, mute: VolumeX, lock: Lock };
   const shared = $derived(sharedProps(subjects));
-  const groups = $derived(byGroup(shared).filter((g) => !only || g.group === only));
+  const groups = $derived(byGroup(shared).filter((g) => !group || g.group === group));
+  /** The short label a number field shows inside its box (`inside`); anything else shows its own label. */
+  const SHORT: Record<string, string> = { 'station.left': 'L', 'station.right': 'R', 'station.up': 'U', 'station.down': 'D', 'shot.distance': 'Tape', 'shot.azimuth': 'Az', 'shot.inclination': 'Inc' };
+  const short = (p: Prop): string => SHORT[p.id] ?? p.label;
+  const isNumber = (p: Prop): boolean => p.control === 'length' || p.control === 'angle';
+  /** `only`'s properties (those the pick has), a run of number fields gathered into one row. */
+  const picked = $derived.by<Prop[][]>(() => {
+    if (!only) return [];
+    const out: Prop[][] = [];
+    for (const id of only) {
+      const p = shared.find((x) => x.id === id);
+      if (!p) continue;
+      const last = out[out.length - 1];
+      if (last && isNumber(p) && isNumber(last[0])) last.push(p);
+      else out.push([p]);
+    }
+    return out;
+  });
   let message = $state('');
+  /** What the last change did, in words. */
+  let said = $state('');
   /** A slider being dragged: shown at once, written when it is let go. */
   let drag = $state<Record<string, number>>({});
 
@@ -47,10 +74,21 @@
     });
   });
 
-  function write(p: Prop, v: Value) {
+  /** Writes `v` to every picked thing; false when it was refused (the message says why). */
+  function write(p: Prop, v: Value): boolean {
     // one change to several things is one undo step (in each panel it touches)
-    const r = engine.editGroup(() => writeAll(subjects, p, v));
-    message = r === 'ok' ? '' : r.replace(/^error: /, '');
+    const r = engine.editGroup(() => applyAll(subjects, p, v));
+    message = r.result === 'ok' ? '' : r.result.replace(/^error: /, '');
+    said = r.result === 'ok' ? r.said : '';
+    changed();
+    onwrite?.(scopes);
+    return r.result === 'ok';
+  }
+  /** Ticks or unticks one option of a tick list on every picked thing, one undo step. */
+  function tick(p: Prop, option: string, on: boolean) {
+    const r = engine.editGroup(() => applyTick(subjects, p, option, on));
+    message = r.result === 'ok' ? '' : r.result.replace(/^error: /, '');
+    said = r.result === 'ok' ? r.said : '';
     changed();
     onwrite?.(scopes);
   }
@@ -65,30 +103,161 @@
     if (Number.isFinite(n)) write(p, n);
   }
 
+  /** Settings whose Type one… was pressed, for the picked things now. */
+  let opened = $state<Record<string, boolean>>({});
+  const pickKey = $derived(subjects.map((s) => `${s.type}:${s.id}`).join('|'));
+  $effect(() => {
+    void pickKey;
+    untrack(() => {
+      opened = {};
+      said = '';
+    });
+  });
+  /** Several picked: each is changed by the typed amount, one undo step. */
+  function shiftBy(p: Prop, text: string) {
+    const t = text.trim();
+    if (!t) return;
+    const d = p.control === 'datetime' ? parseShift(t) : Number(t.replace('°', '').replace('−', '-'));
+    if (d === null || !Number.isFinite(d)) {
+      message = p.control === 'datetime' ? 'Type a shift like +1 h 05 min' : 'Not a number of degrees';
+      return;
+    }
+    const r = engine.editGroup(() => shiftAll(subjects, p, d));
+    message = r === 'ok' ? '' : r.replace(/^error: /, '');
+    changed();
+    onwrite?.(scopes);
+  }
+  function clipTime(p: Prop, text: string) {
+    const t = text.trim();
+    if (t === '') return write(p, null);
+    const v = parseClipTime(t);
+    if (v === null) message = 'Type a time like 0:12.5';
+    else write(p, v);
+  }
+  const gated = (p: Prop): boolean => subjects.length === 1 && !!p.gate?.when(subjects[0]) && !opened[p.id];
+  const hints = $derived(
+    shared.flatMap((p) => {
+      if (only && !only.includes(p.id)) return [];
+      const h = p.hint?.(subjects);
+      return h ? [{ id: p.id, ...h }] : [];
+    }),
+  );
   /** The Dimensions group shows each edge's distance with its open box beside it. */
   const edgeCells = (list: Prop[]): { len: Prop; open?: Prop }[] =>
     list.filter((p) => p.control === 'length').map((len) => ({ len, open: list.find((p) => p.id === `${len.id}_open`) }));
   /** The histories these edits go to: stations and shots in Stations, a drawn object in the view it was drawn in. */
   const scopes = $derived.by<{ scope: Scope; label: string }[]>(() => {
-    const names: Record<string, string> = { stations: 'the survey', map: 'the map', profile: 'the profile', section: 'the cross section', scans: 'the scans', cavers: 'the Cavers list' };
+    const names: Record<string, string> = { stations: 'the survey', map: 'the map', profile: 'the profile', section: 'the cross section', scans: 'the scans', cavers: 'the Cavers list', photos: 'Photos', notes: 'Notes', notebook: 'the notebook', sheets: 'the sheets', settings: 'settings' };
     const seen = new Set<string>();
-    for (const s of subjects) seen.add(s.type === 'drawn' ? (s.data as { view: string }).view : s.type === 'scan' ? 'scans' : s.type === 'caver' ? 'cavers' : 'stations');
+    const own: Record<string, string> = { scan: 'scans', scanpage: 'scans', caver: 'cavers', photo: 'photos', voice: 'notes', measure: 'photos', trip: 'notebook', member: 'notebook', viewframe: 'sheets', sectiongrid: 'sheets', sheet: 'sheets', halo: 'settings' };
+    for (const s of subjects) seen.add(s.type === 'drawn' ? (s.data as { view: string }).view : (own[s.type] ?? 'stations'));
     return [...seen].map((scope) => ({ scope: scope as Scope, label: `in ${names[scope] ?? scope}` }));
   });
   void cave;
 </script>
 
+{#snippet field(p: Prop)}
+  {@const sv = sharedValue(subjects, p)}
+  {@const off = disabledWhy(subjects, p)}
+  <!-- greyed when every picked thing gives a reason; the reason is said in words (a phone has no hover) -->
+  <fieldset class="dis" disabled={!!off} title={off ?? undefined}>
+  {#if relative(subjects, p)}
+    <label class="txt"><span>{p.several ?? p.label}</span><input type="text" placeholder={p.control === 'datetime' ? '+1 h 05 min' : '±°'} aria-label={p.several ?? p.label} onchange={(e) => shiftBy(p, e.currentTarget.value)} /></label>
+  {:else if gated(p)}
+    <span class="num"><span>{p.label}</span><i class="none">{p.gate?.text}</i><button type="button" class="small" onclick={() => (opened = { ...opened, [p.id]: true })}>{p.gate?.press}</button></span>
+  {:else if p.control === 'info'}
+    <span class="num"><span>{p.label}</span><b>{subjects.length > 1 && p.total ? p.total(subjects) : sv.various ? 'VARIOUS' : String(sv.value ?? '—')}</b></span>
+  {:else if p.control === 'date'}
+    <label class="txt"><span>{p.label}</span><input type="date" value={sv.various ? '' : String(sv.value ?? '')} aria-label={p.label} onchange={(e) => write(p, e.currentTarget.value)} />{#if sv.various}<i class="none">VARIOUS</i>{/if}</label>
+  {:else if p.control === 'team'}
+    <div class="txt"><span>{p.label}</span><TeamField trips={subjects.map((s) => s.id)} popup /></div>
+  {:else if p.control === 'multi'}
+    <div class="ticks" role="group" aria-label={p.label}>
+      {#each p.options?.(subjects) ?? [] as [v, label] (v)}
+        {@const st = multiState(subjects, p, v)}
+        {@const part = st.on > 0 && st.on < st.of}
+        <label class="chk" class:part><input type="checkbox" checked={st.on === st.of} indeterminate={part} onchange={(e) => tick(p, v, e.currentTarget.checked)} />{label}{#if part}<i class="none">&nbsp;{st.on} of {st.of}</i>{/if}</label>
+      {/each}
+    </div>
+  {:else if p.control === 'datetime'}
+    <label class="txt"><span>{p.label}</span><input type="datetime-local" value={sv.various ? '' : localInput(String(sv.value ?? ''), deviceOffset())} aria-label={p.label} onchange={(e) => write(p, e.currentTarget.value)} /></label>
+  {:else if p.control === 'cliptime'}
+    <label class="num"><span>{p.label}</span><input type="text" inputmode="decimal" value={sv.various || sv.value === null ? '' : clipTimeText(sv.value as number)} placeholder={sv.various ? 'VARIOUS' : 'm:ss.s'} aria-label={p.label} onchange={(e) => clipTime(p, e.currentTarget.value)} /></label>
+  {:else if p.control === 'press'}
+    <!-- a switch as a button: each press changes it for every selected object (all go the same way: VARIOUS ones all flip on) -->
+    <button type="button" class="press" aria-pressed={sv.value === true} onclick={() => write(p, sv.various ? true : sv.value !== true)}><FlipHorizontal2 size={18} strokeWidth={1.6} />{p.label}</button>
+  {:else if p.control === 'toggle' && p.look === 'button' && p.face && p.face in ICONS}
+    {@const st = pressState(sv)}
+    {@const Icon = ICONS[p.face]}
+    <button type="button" class="press" aria-pressed={st === 'mixed' ? 'mixed' : st === 'on'} onclick={() => write(p, st !== 'on')}><Icon size={18} strokeWidth={1.6} />{p.label}</button>
+  {:else if p.control === 'toggle'}
+    <label class="chk"><input type="checkbox" checked={sv.value === true} indeterminate={sv.various} onchange={(e) => write(p, e.currentTarget.checked)} />{p.label}</label>
+  {:else if p.control === 'note'}
+    <!-- a note can be long: a box that grows with its words, written when the caret leaves it (Done on the phone) -->
+    <label class="note">{#if !only}<span>{p.label}</span>{/if}<textarea rows="2" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label}
+      onfocus={(e) => e.currentTarget.scrollIntoView({ block: 'nearest' })}
+      oninput={(e) => { e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`; }}
+      onchange={(e) => write(p, e.currentTarget.value)}></textarea></label>
+  {:else if p.control === 'text'}
+    <label class="txt"><span>{p.label}</span><input type="text" maxlength="200" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.placeholder?.(subjects) || p.label} class:linked={!sv.various && !sv.value && !!p.placeholder?.(subjects)} aria-label={p.label} list={p.options ? `copts-${p.id}` : undefined}
+      onchange={(e) => {
+        const box = e.currentTarget;
+        if (!write(p, box.value)) box.value = sv.various ? '' : String(sv.value ?? '');
+      }} />{#if p.options}<datalist id={`copts-${p.id}`}>{#each p.options(subjects) as [v, l] (v)}<option value={l}></option>{/each}</datalist>{/if}</label>
+  {:else if p.control === 'angle'}
+    {#if inside}
+      <label class="num in"><span class="box"><i>{short(p)}</i><input type="text" inputmode="decimal" value={angleText(p)} placeholder={sv.various ? 'VARIOUS' : ''} aria-label={p.label} onchange={(e) => angle(p, e.currentTarget.value)} /></span>°</label>
+    {:else}
+      <label class="num"><span>{p.label}</span><input type="text" inputmode="decimal" value={angleText(p)} placeholder={sv.various ? 'VARIOUS' : ''} aria-label={p.label} onchange={(e) => angle(p, e.currentTarget.value)} />°</label>
+    {/if}
+  {:else if p.control === 'select'}
+    {@const opts = p.options?.(subjects) ?? []}
+    <label class="sel"><span>{p.label}</span>
+      <select aria-label={p.label} value={sv.various ? '' : String(sv.value ?? '')} onchange={(e) => write(p, e.currentTarget.value)}>
+        {#if sv.various}<option value="" disabled selected>VARIOUS</option>{/if}
+        {#each opts as [key, label] (key)}<option value={key}>{label}</option>{/each}
+      </select>
+    </label>
+  {:else if p.control === 'range'}
+    {@const shown = drag[p.id] ?? (sv.various ? null : (sv.value as number))}
+    <label class="rng"><span>{p.label} <b>{shown === null ? 'VARIOUS' : (p.format?.(shown) ?? String(shown))}</b></span>
+      <input type="range" min={p.min} max={p.max} step={p.step} value={shown ?? p.min} aria-label={p.label}
+        oninput={(e) => (drag[p.id] = Number(e.currentTarget.value))}
+        onchange={(e) => { const v = Number(e.currentTarget.value); delete drag[p.id]; write(p, v); }} />
+    </label>
+  {:else if p.control === 'color'}
+    <label class="clr"><span>{p.label}</span>
+      <input type="color" aria-label={p.label} value={sv.various || !sv.value ? '#e8e6e1' : String(sv.value)} onchange={(e) => write(p, e.currentTarget.value)} />
+      <button class="small" disabled={!sv.various && !sv.value} onclick={() => write(p, '')}>Auto</button>
+    </label>
+  {:else}
+    <LengthField id={`common-${p.id}`} label={inside ? '' : p.label} prefix={inside ? short(p) : ''} name={p.label} min={p.min} placeholder={sv.various ? 'VARIOUS' : ''} bind:value={() => lens[p.id] ?? null, (v) => (lens[p.id] = v)} />
+  {/if}
+  {#if off}<small class="why">{off}</small>{/if}
+  </fieldset>
+  {#if p.warn}{@const w = p.warn(subjects)}{#if w}<div class="warnline"><TriangleAlert size={12} /> {w}</div>{/if}{/if}
+{/snippet}
+
 <div class="common">
   {#if !shared.length}
     <p class="none">These have no settings in common.</p>
   {:else}
+    {#if only}
+      {#each picked as run (run[0].id)}
+        {#if run.length > 1 || isNumber(run[0])}
+          <div class="irow" class:inside style:grid-template-columns={`repeat(${run.length}, minmax(0, 1fr))`}>{#each run as p (p.id)}{@render field(p)}{/each}</div>
+        {:else}
+          <div class="items">{@render field(run[0])}</div>
+        {/if}
+      {/each}
+    {:else}
     {#each groups as g (g.group)}
       <section class="grp" aria-label={g.group}>
         {#if g.group === 'Dimensions'}
           <div class="edges">
             {#each edgeCells(g.props) as cell (cell.len.id)}
               <span class="cell">
-                <LengthField id={`common-${cell.len.id}`} label={cell.len.label} min={cell.len.min} placeholder={sharedValue(subjects, cell.len).various ? 'VARIOUS' : ''} bind:value={lens[cell.len.id]} />
+                <LengthField id={`common-${cell.len.id}`} label={cell.len.label} min={cell.len.min} placeholder={sharedValue(subjects, cell.len).various ? 'VARIOUS' : ''} bind:value={() => lens[cell.len.id] ?? null, (v) => (lens[cell.len.id] = v)} />
                 {#if cell.open}
                   {@const op = cell.open}
                   {@const sv = sharedValue(subjects, op)}
@@ -99,54 +268,19 @@
           </div>
         {:else}
           <div class="items">
-            {#each g.props as p (p.id)}
-              {@const sv = sharedValue(subjects, p)}
-              {#if p.control === 'press'}
-                <!-- a switch as a button: each press changes it for every selected object (all go the same way: VARIOUS ones all flip on) -->
-                <button type="button" class="press" aria-pressed={sv.value === true} onclick={() => write(p, sv.various ? true : sv.value !== true)}><FlipHorizontal2 size={18} strokeWidth={1.6} />{p.label}</button>
-              {:else if p.control === 'toggle'}
-                <label class="chk"><input type="checkbox" checked={sv.value === true} indeterminate={sv.various} onchange={(e) => write(p, e.currentTarget.checked)} />{p.label}</label>
-              {:else if p.control === 'note'}
-                <!-- a note can be long: a box that grows with its words, written when the caret leaves it (Done on the phone) -->
-                <label class="note"><span>{p.label}</span><textarea rows="2" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label}
-                  onfocus={(e) => e.currentTarget.scrollIntoView({ block: 'nearest' })}
-                  oninput={(e) => { e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`; }}
-                  onchange={(e) => write(p, e.currentTarget.value)}></textarea></label>
-              {:else if p.control === 'text'}
-                <label class="txt"><span>{p.label}</span><input type="text" maxlength="200" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label} onchange={(e) => write(p, e.currentTarget.value)} /></label>
-              {:else if p.control === 'angle'}
-                <label class="num"><span>{p.label}</span><input type="text" inputmode="decimal" value={angleText(p)} placeholder={sv.various ? 'VARIOUS' : ''} aria-label={p.label} onchange={(e) => angle(p, e.currentTarget.value)} />°</label>
-              {:else if p.control === 'select'}
-                {@const opts = p.options?.() ?? []}
-                <label class="sel"><span>{p.label}</span>
-                  <select aria-label={p.label} value={sv.various ? '' : String(sv.value ?? '')} onchange={(e) => write(p, e.currentTarget.value)}>
-                    {#if sv.various}<option value="" disabled selected>VARIOUS</option>{/if}
-                    {#each opts as [key, label] (key)}<option value={key}>{label}</option>{/each}
-                  </select>
-                </label>
-              {:else if p.control === 'range'}
-                {@const shown = drag[p.id] ?? (sv.various ? null : (sv.value as number))}
-                <label class="rng"><span>{p.label} <b>{shown === null ? 'VARIOUS' : (p.format?.(shown) ?? String(shown))}</b></span>
-                  <input type="range" min={p.min} max={p.max} step={p.step} value={shown ?? p.min} aria-label={p.label}
-                    oninput={(e) => (drag[p.id] = Number(e.currentTarget.value))}
-                    onchange={(e) => { const v = Number(e.currentTarget.value); delete drag[p.id]; write(p, v); }} />
-                </label>
-              {:else if p.control === 'color'}
-                <label class="clr"><span>{p.label}</span>
-                  <input type="color" aria-label={p.label} value={sv.various || !sv.value ? '#e8e6e1' : String(sv.value)} onchange={(e) => write(p, e.currentTarget.value)} />
-                  <button class="small" disabled={!sv.various && !sv.value} onclick={() => write(p, '')}>Auto</button>
-                </label>
-              {:else}
-                <LengthField id={`common-${p.id}`} label={p.label} min={p.min} placeholder={sv.various ? 'VARIOUS' : ''} bind:value={lens[p.id]} />
-              {/if}
-            {/each}
+            {#each g.props as p (p.id)}{@render field(p)}{/each}
           </div>
         {/if}
       </section>
     {/each}
+    {/if}
     {#if undo}<div class="undos">{#each scopes as u (u.scope)}<span class="undo"><PanelUndo scope={u.scope} label={u.label} /></span>{/each}</div>{/if}
   {/if}
-  {#if message}<div class="msg" role="alert">{message}</div>{/if}
+  {#each hints as h (h.id)}
+    <div class="hint" role="status">{h.text}{#if h.fix}{@const fix = h.fix}<button type="button" class="small" onclick={() => { const r = engine.editGroup(() => fix.run()); message = r === 'ok' ? '' : r.replace(/^error: /, ''); changed(); }}>{fix.label}</button>{/if}</div>
+  {/each}
+  {#if message}<div class="err" role="alert">{message}</div>{/if}
+  {#if said}<div class="hint" role="status">{said}</div>{/if}
 </div>
 
 <style>
@@ -187,4 +321,23 @@
   .undos { display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .undo { display: inline-flex; gap: 2px; }
   .msg { color: var(--danger); font-size: 11px; }
+  .err { color: var(--danger); font-size: 12px; }
+  .none { color: var(--muted); font-style: normal; }
+  .num b { color: var(--text); font-weight: 600; }
+  .ticks { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+  .chk.part { outline: 1px dashed var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .warnline { flex-basis: 100%; color: var(--warn); font-size: 12px; display: flex; align-items: center; gap: 4px; }
+  .dis { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }
+  fieldset.dis:disabled :is(input, select, button, label, textarea) { opacity: 0.5; }
+  .why { flex-basis: 100%; color: var(--muted); font-size: 11px; }
+  input.linked::placeholder { color: var(--accent); }
+  /* the essentials' numbers: one row, each box sharing the width */
+  .irow { display: grid; gap: 6px; width: 100%; align-items: center; }
+  .irow :global(.field) { min-width: 0; gap: 3px; }
+  .irow :global(.field .box) { height: 30px; box-sizing: border-box; font-size: var(--p-font-input, 16px); }
+  .irow .num.in { display: flex; min-width: 0; gap: 2px; color: var(--muted); }
+  .num.in .box { display: flex; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; height: 30px; box-sizing: border-box; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); font-size: var(--p-font-input, 16px); }
+  .num.in .box i { flex: none; font-style: normal; color: var(--muted); }
+  .num.in .box input { flex: 1 1 0; width: auto; min-width: 0; height: auto; padding: 0; border: 0; background: none; font-size: inherit; }
+  .hint { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
 </style>

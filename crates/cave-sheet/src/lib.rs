@@ -146,7 +146,23 @@ fn row_of(feet_per_inch: f64) -> Option<ScaleRow> {
 pub fn scale_text(feet_per_inch: f64) -> String {
     match row_of(feet_per_inch) {
         Some(r) => format!("SCALE:  {}", r.label.to_uppercase()),
-        None => format!("SCALE:  1\" = {feet_per_inch} FT"),
+        None => custom_scale_text(feet_per_inch),
+    }
+}
+
+/// A scale not in the list (typed as 1:N, or a wheel zoom): whole feet per inch reads `1" = N FT`,
+/// a whole ratio reads `1:N`, anything else `1" = N FT` rounded to two decimals.
+fn custom_scale_text(feet_per_inch: f64) -> String {
+    let whole = |v: f64| (v - v.round()).abs() < 1e-6;
+    let ratio = feet_per_inch * 12.0;
+    if whole(feet_per_inch) {
+        format!("SCALE:  1\" = {} FT", feet_per_inch.round())
+    } else if whole(ratio) {
+        format!("SCALE:  1:{}", ratio.round())
+    } else {
+        let feet = format!("{feet_per_inch:.2}");
+        let feet = feet.trim_end_matches('0').trim_end_matches('.');
+        format!("SCALE:  1\" = {feet} FT")
     }
 }
 

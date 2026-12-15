@@ -50,7 +50,7 @@ const byCards: ClipPlace = {
   used: [{ word: 'CURRENT', station: 'S4', label: 'A4', off_m: 0.01 }, { word: 'FORWARD', station: 'S5', label: 'A5', off_m: 0.028 }, { word: 'REAR', station: 'S3', label: 'A3', off_m: 0.02 }],
 };
 const pw = placeWords(byCards, 'A4');
-ok(pw.head === 'Placed by cards: A4 (CURRENT), A5 (FORWARD), A3 (REAR) · cards agree within 3 cm' && pw.sub === 'Direction and depth points follow the survey.', `placed by cards (got ${pw.head})`);
+ok(pw.head === 'Placed by cards: A4 (CURRENT), A5 (FORWARD), A3 (REAR) · cards agree within 3 cm' && pw.sub === '', `placed by cards (got ${pw.head})`);
 ok(pw.stationNote === 'from the CURRENT card' && placeWords(byCards, 'A6').stationNote === 'from the CURRENT card, you were at A6', 'the CURRENT card’s station wins, and says so');
 const comp = placeWords({ by_cards: false, station: 'S6', label: 'A6', residual_m: 0, used: [], why: 'no station card seen', dropped: ['FORWARD card is 0.6 m from where A5 should be, so it was not used'] }, 'A6');
 ok(comp.head === 'Placed by compass at A6 (standing station): no station card seen.' && comp.sub === 'Direction is approximate; depth points are placed by the compass (drawn paler).' && comp.extra.length === 1, `placed by compass (got ${comp.head})`);

@@ -41,3 +41,41 @@ export function voiceTextProp<S extends Subject>(io: VoiceIO, data: (s: S) => Vo
     write: (s, v) => io.setNoteText(s.id, String(v ?? '')),
   };
 }
+
+/** The engine call the Language write goes through. */
+export interface LanguageIO {
+  setNoteLanguage(id: string, lang: string): string;
+}
+
+/** A language tag in words (`fr-FR` → `French (France)`), or the tag itself where this device cannot name it. */
+export function languageName(tag: string, locale?: string): string {
+  try {
+    return new Intl.DisplayNames(locale ? [locale] : undefined, { type: 'language' }).of(tag) ?? tag;
+  } catch {
+    return tag;
+  }
+}
+
+/** The Language choices: the device's own first (''), then the languages this device transcribes in on the device, then
+ *  any the cave's notes use that it cannot (named "not on this device": such a note keeps its text). */
+export function languageChoices(device: string, here: string[], used: string[], locale?: string): [string, string][] {
+  const out: [string, string][] = [['', `This device's (${languageName(device, locale)})`]];
+  for (const l of here) out.push([l, languageName(l, locale)]);
+  for (const l of [...new Set(used)].sort()) if (l && !here.includes(l)) out.push([l, `${languageName(l, locale)} (not on this device)`]);
+  return out;
+}
+
+/** A voice note's transcript Language. A change does not touch the text: Transcribe again makes it anew. Shown where this
+ *  device makes transcripts or the note already has a language. */
+export function voiceLanguageProp<S extends Subject>(io: LanguageIO, data: (s: S) => { language: string }, transcribes: () => boolean, choices: () => [string, string][]): Prop<S> {
+  return {
+    id: 'voice.language',
+    label: 'Language',
+    group: 'Voice note',
+    control: 'select',
+    options: choices,
+    applies: (s) => s.type === 'voice' && (transcribes() || data(s).language !== ''),
+    read: (s) => data(s).language,
+    write: (s, v) => io.setNoteLanguage(s.id, String(v ?? '')),
+  };
+}

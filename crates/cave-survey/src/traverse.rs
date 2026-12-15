@@ -33,7 +33,8 @@ pub struct Reading {
     pub back_azimuth: Option<f64>,
     /// Backsight inclination (reads sign-flipped).
     pub back_inclination: Option<f64>,
-    /// The notes record no bearing at all (a plumbed pitch); treated as bearing 0.
+    /// The notes record no bearing at all (a plumbed pitch); treated as bearing 0 when the shot is a pitch
+    /// ([`is_plumb`]), and as a missing reading otherwise.
     pub azimuth_omitted: bool,
 }
 
@@ -91,7 +92,8 @@ pub fn offset(r: &Reading, mode: TapeMode) -> Option<Offset> {
     let inc = effective_inclination(r)?;
     let az = match effective_azimuth(r) {
         Some(a) => a,
-        None if r.azimuth_omitted => 0.0,
+        // only a pitch may stand without a bearing; anywhere else 0 would invent "due north"
+        None if r.azimuth_omitted && is_plumb(r) => 0.0,
         None => return None,
     };
     let (az, inc_r) = (az.to_radians(), inc.to_radians());
@@ -203,6 +205,23 @@ mod tests {
             ..flagged
         };
         assert!(offset(&unflagged, TapeMode::Slope).is_none());
+        let sloping = Reading {
+            inclination: Some(-30.0),
+            ..flagged
+        };
+        assert!(
+            offset(&sloping, TapeMode::Slope).is_none(),
+            "flagged but not a pitch: unplaced, never due north"
+        );
+        let averaged = Reading {
+            inclination: Some(-86.0),
+            back_inclination: Some(70.0),
+            ..flagged
+        };
+        assert!(
+            offset(&averaged, TapeMode::Slope).is_none(),
+            "-78 averaged is not a pitch"
+        );
     }
 
     #[test]

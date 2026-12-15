@@ -1,6 +1,6 @@
 // Loads the Rust engine (WASM) once and re-exports the few calls the UI uses.
 import type { FillDef as PatternFillDef, LineDef, Motif, PatternKind, PatternLibrary, PatternMarks, Prim } from './patterns';
-import init, { start, log, console_events, console_clear, engine_version, open_demo, scene, profile_runs, profile_band, add_profile_sketch, undo, redo, edit_state, passage_mesh, shading, palette, open_dxf, save_dxf, section_stations, section_at, add_section_sketch, map_sections, place_section, map_profile_sketches, add_map_line, paste_lines, last_added_id, map_lines, draw_tools, edit_line, edit_leader, delete_line, set_line_closed, set_line_kind, line_info, set_line_flip, set_line_straight, set_line_style, drawing_scale, set_drawing_scale, room_id, set_room_id, linetypes, pattern_library, motif_from_drawing, save_pattern, remove_pattern, check_pattern, line_pattern_marks, fill_pattern_marks, line_pattern_marks_named, fill_pattern_marks_named, set_line_text, edit_line_text, ornament, callout, sheet_options, sheet_plan, flipped_lines, revision, station_rows, set_station_mark, station_detail, shot_detail, set_shot, set_station_walls, set_station_note, set_station_benchmark, symbols, fills, fill_marks, draw_tool_groups, sync_outbox, sync_apply, sync_snapshot, sync_load, notebook_trips, notebook_page, notebook_set_reading, notebook_set_walls, notebook_set_note, notebook_set_trip_field, notebook_set_declination, notebook_add_shot, notebook_remove_shot, notebook_rename_station, notebook_new_trip, notebook_remove_trip, notebook_trip_removal, trip_team, caver_list, trip_add_member, trip_add_caver, trip_remove_member, trip_set_role, caver_rename, caver_set_note, caver_merge, trip_set_prefix, trip_set_start, trip_prefix_clashes, trip_next_prefix, photo_by_list, photo_set_by, trip_photographer, note_by_list, note_set_by, note_set_by_name, scan_links, scan_link, scan_unlink, scan_placements, scan_alignment, scan_add_anchor, scan_remove_anchor, scan_set_mode, scan_trim, scan_set_trim, scan_look, scan_set_look, scan_view_stations, new_cave, scan_completed, scan_set_complete, scan_hidden, scan_set_hidden, shelf_summary, shelf_summarize, shelf_summarize_demo, shelf_summarize_native, folder_name, folder_plan, room_id_of_native, survey_sync_trip, survey_snapshot, survey_connect, survey_frame, survey_flush_link, survey_disconnect, survey_link_down, survey_sim_station, survey_settle_now, survey_accept, survey_discard, survey_memory_done, survey_add_stored, survey_discard_stored, survey_arm_feature, survey_cancel_feature, survey_undo_last, survey_set_mode, survey_set_backsights, survey_set_auto, survey_skip_backsight, survey_next_station, survey_set_names, survey_set_standing_wall, survey_start_sweep, survey_finish_sweep, survey_set_sweep_kind, survey_sim_sweep_shot, survey_set_standard, survey_previous_station, survey_sim_shot, survey_set_accuracy, survey_calibration_start, survey_calibration_stop, survey_calibration_reset_group, survey_sim_calibration_shot, instrument_catalog, instrument_identify, sketch_source, sketch_views, sketch_anchor, sketch_place, snap_pick, snap_commit, snap_session, snap_along, snap_catalog, survey_formats, import_survey, import_folder, import_topodroid, export_survey, geo_status, geo_set_location, surface_plan, surface_plan_for_record, surface_ground, surface_commit, set_contour_interval, surface_layers, surface_terrain, surface_pick, doc_serial, geo_entrance_xyz, geo_add_entrance, begin_edit_group, end_edit_group, restore_to_ops, preview_of_ops, map_line_level, reanchor_line, hopped_lines, fix_hopped_lines, hidden_drawings, delete_hidden_drawings, scan_keep_matches, erase_lines, brush_outlines, sheets_list, sheet_put, sheet_remove, sheet_new, sheet_render, sheet_title_values, sheet_gen_params, sheet_generate, sheet_generate_sections, sheet_set_values, read_pat, reattach_line, oplog_schema, oplog_format_version, oplog_pack, oplog_unpack, oplog_heal, set_identity, file_image, sync_load_image, oplog_image_ops, oplog_verify_image, merge_image, file_cave_id, check_issues, merge_image_report, bring_in_preview, bring_in, bring_in_again, fold_ids_of_image, holds_all_of_image, engine_panic, recover_image, damage_plan, set_cave_name, repair_section, repair_try_hash, repair_from_copy, repair_from_ops, repair_act, repair_clear, repair_plan, repair_put_back, repair_open, set_line_note, set_station_team_note, scan_note, scan_set_note, profile_axes, x1fw_inspect, x1fw_hello_frame, x1fw_hello_answer, x1fw_begin, x1fw_bytes, x1fw_timeout, x1fw_progress, photo_list, photo_add, photo_retake, photo_move, photo_set_caption, photo_remove, photo_view_directions, photo_new, photo_retake_path, note_list, note_add, note_rerecord, note_new, note_rerecord_path, depth_load, depth_frame, depth_frame_index, depth_warp, depth_measure, depth_drop, measure_add, measure_list, measure_set_label, measure_remove, clip_place, clip_cloud, clip_cloud_faint, clip_snap, clip_path, clip_pose_track, station_clip_walls, station_neighbours, passage_bearing_at, note_move, note_set_title, note_set_text, note_remove } from '../wasm/cave_wasm.js';
+import init, { start, log, console_events, console_clear, engine_version, open_demo, scene, profile_runs, profile_band, add_profile_sketch, undo, redo, edit_state, passage_mesh, shading, palette, open_dxf, save_dxf, section_stations, section_at, add_section_sketch, map_sections, place_section, map_profile_sketches, add_map_line, paste_lines, last_added_id, map_lines, draw_tools, edit_line, edit_leader, delete_line, set_line_closed, set_line_kind, line_info, set_line_flip, set_line_straight, set_line_style, drawing_scale, set_drawing_scale, room_id, set_room_id, linetypes, pattern_library, motif_from_drawing, save_pattern, remove_pattern, check_pattern, line_pattern_marks, fill_pattern_marks, line_pattern_marks_named, fill_pattern_marks_named, set_line_text, edit_line_text, ornament, callout, sheet_options, sheet_plan, flipped_lines, revision, station_rows, set_station_mark, station_detail, shot_detail, shot_details, set_shot, set_station_walls, set_station_note, set_station_benchmark, symbols, fills, fill_marks, draw_tool_groups, sync_outbox, sync_apply, sync_snapshot, sync_load, notebook_trips, notebook_page, notebook_set_reading, notebook_set_walls, notebook_set_note, notebook_set_trip_field, notebook_set_declination, notebook_add_shot, notebook_remove_shot, notebook_rename_station, notebook_new_trip, notebook_remove_trip, notebook_trip_removal, trip_detail, trip_team, caver_list, trip_add_member, trip_add_caver, trip_remove_member, trip_set_role, caver_rename, caver_set_note, caver_merge, trip_set_prefix, trip_set_start, trip_prefix_clashes, trip_next_prefix, photo_by_list, photo_set_by, trip_photographer, note_by_list, note_set_by, note_set_by_name, scan_page_trips, scan_holder, scan_kept_pages, scan_placements, scan_alignment, scan_add_anchor, scan_remove_anchor, scan_set_mode, scan_trim, scan_set_trim, scan_look, scan_set_look, scan_view_stations, new_cave, scan_completed, scan_set_complete, scan_hidden, scan_set_hidden, shelf_summary, shelf_summarize, shelf_summarize_demo, shelf_summarize_native, folder_name, folder_plan, room_id_of_native, survey_sync_trip, survey_snapshot, survey_connect, survey_frame, survey_flush_link, survey_disconnect, survey_link_down, survey_sim_station, survey_settle_now, survey_accept, survey_discard, survey_memory_done, survey_add_stored, survey_discard_stored, survey_arm_feature, survey_cancel_feature, survey_undo_last, survey_set_mode, survey_set_backsights, survey_set_auto, survey_skip_backsight, survey_next_station, survey_set_names, survey_set_standing_wall, survey_start_sweep, survey_finish_sweep, survey_set_sweep_kind, survey_sim_sweep_shot, survey_set_standard, survey_previous_station, survey_sim_shot, survey_set_accuracy, survey_calibration_start, survey_calibration_stop, survey_calibration_reset_group, survey_sim_calibration_shot, instrument_catalog, instrument_identify, sketch_source, sketch_views, sketch_anchor, sketch_place, snap_pick, snap_commit, snap_session, snap_along, snap_catalog, survey_formats, import_survey, import_folder, import_topodroid, export_survey, geo_status, geo_set_location, surface_plan, surface_plan_for_record, surface_ground, surface_commit, set_contour_interval, surface_layers, surface_terrain, surface_pick, doc_serial, geo_entrance_xyz, geo_add_entrance, begin_edit_group, end_edit_group, restore_to_ops, preview_of_ops, map_line_level, reanchor_line, hopped_lines, fix_hopped_lines, hidden_drawings, delete_hidden_drawings, scan_keep_matches, erase_lines, brush_outlines, sheets_list, sheet_put, sheet_remove, sheet_new, sheet_render, sheet_title_values, sheet_gen_params, sheet_generate, sheet_generate_sections, sheet_set_values, read_pat, reattach_line, oplog_schema, oplog_format_version, oplog_pack, oplog_unpack, oplog_heal, set_identity, file_image, sync_load_image, oplog_image_ops, oplog_verify_image, merge_image, file_cave_id, check_issues, merge_image_report, bring_in_preview, bring_in, bring_in_again, fold_ids_of_image, holds_all_of_image, engine_panic, recover_image, damage_plan, set_cave_name, repair_section, repair_try_hash, repair_from_copy, repair_from_ops, repair_act, repair_clear, repair_plan, repair_put_back, repair_open, set_line_note, set_station_team_note, scan_note, scan_set_note, profile_axes, x1fw_inspect, x1fw_hello_frame, x1fw_hello_answer, x1fw_begin, x1fw_bytes, x1fw_timeout, x1fw_progress, photo_list, photo_add, photo_retake, photo_move, photo_set_caption, photo_remove, photo_view_directions, photo_new, photo_retake_path, note_list, note_add, note_rerecord, note_new, note_rerecord_path, depth_load, depth_frame, depth_frame_index, depth_warp, depth_measure, depth_drop, measure_add, measure_list, measure_set_label, measure_remove, clip_place, clip_cloud, clip_cloud_faint, clip_snap, clip_path, clip_pose_track, station_clip_walls, station_neighbours, passage_bearing_at, note_move, note_set_title, note_set_text, note_remove, photo_set_trip, photo_set_taken, photo_turn_heading, photo_set_heading_turn, photo_set_heading_given, photo_turn_tilt, photo_set_tilt_turn, photo_set_tilt_given, photo_set_trim, photo_set_poster, photo_set_mute, note_set_trip, note_set_recorded, note_set_language, rename_station, set_station_status, set_station_assigned, set_shot_class, move_shot_to_trip, set_line_trip, sheet_set_frame, sheet_set, sheet_set_title, sheet_grid_set_title, sheet_remove_frames, sheet_grid_set, sheet_remove_group, halo, set_halo, halo_adopt } from '../wasm/cave_wasm.js';
 import { wireCaveDb } from './cavedb-browser';
 import { NOT_THIS_CAVE, type CaveIssue, type Touched } from './handoff';
 
@@ -21,7 +21,7 @@ import { setFillSource, type FillDef, type Marks } from './fills';
 import { guardEngine } from './readonly';
 import type { EraseResult } from './erase';
 import type { StationRow } from './station-table';
-import type { Lrud, NotebookPage, TripChoice } from './notebook';
+import type { Lrud, NotebookPage, TripChoice, TripDetail } from './notebook';
 import type { Catalog, Identified, Step } from './survey-types';
 import type { InkRole } from './ink-colors';
 export type { InkRole } from './ink-colors';
@@ -139,6 +139,26 @@ export interface PhotoInfo {
   taken_at: string;
   sha: string;
   size: number;
+  /** A person's correction of the measured heading, degrees (0: none). */
+  heading_turn: number;
+  /** A heading typed for a photo with no reading, degrees magnetic, or null. */
+  heading_given: number | null;
+  /** A person's correction of the measured tilt, degrees (0: none). */
+  tilt_turn: number;
+  /** A tilt typed for a photo with no reading, or null. */
+  tilt_given: number | null;
+  /** The tilt shown: the reading with its correction, or the one typed. */
+  shown_tilt: number | null;
+  /** A clip's trim start and end as set (null: the clip's own), and its poster frame as set (null: the middle). */
+  trim_in: number | null;
+  trim_out: number | null;
+  poster: number | null;
+  /** The part of a clip that plays, [in, out] seconds; null for a still. */
+  span: [number, number] | null;
+  /** The poster frame shown; null for a still. */
+  poster_at: number | null;
+  /** The clip plays without sound (playback only). */
+  mute: boolean;
 }
 /** What adding a photo needs (`station`: a station id, or '' to use `label`, the station stood at; `trip`: the session's trip, or '' for the trip that reached the station). */
 export interface NewPhoto { id?: string; ext: string; sha: string; size: number; station: string; label: string; trip: string; caption: string; heading: number | null; tilt: number | null; taken_at: string; seconds: number | null }
@@ -167,11 +187,13 @@ export interface VoiceNoteInfo {
   recorded_at: string;
   sha: string;
   size: number;
+  /** The language its transcript is made in (BCP-47), or '' for the device's own. */
+  language: string;
 }
 /** What adding a voice note needs (`station`: a station id, or '' to use `label`, the station stood at; `trip`: the session's trip, or '' for the trip that reached the station). */
 export interface DepthInfo { source: 'lidar' | 'estimated'; frames: number; width: number; height: number; video_width: number; video_height: number; rotation: number }
 /** A saved measurement (crates/cave-photo `MeasureInfo`). */
-export interface MeasureInfo { id: string; photo: string; at: number; a: [number, number]; b: [number, number] | null; label: string }
+export interface MeasureInfo { id: string; photo: string; at: number; a: [number, number]; b: [number, number] | null; label: string; /** inside the clip's trim span (one outside is kept but not shown) */ in_span: boolean }
 export interface NewVoiceNote { id?: string; ext: string; sha: string; size: number; station: string; label: string; trip: string; title: string; text: string; seconds: number | null; recorded_at: string }
 
 export type Level = 'debug' | 'detail' | 'info' | 'warn' | 'error';
@@ -238,6 +260,19 @@ export interface ShotEdit {
   exclude_from_plot: boolean;
   exclude_from_all: boolean;
   no_adjust: boolean;
+  /** Left out of length totals; left out of the edit: stays as it is. */
+  exclude_from_length?: boolean;
+  /** The notes record no bearing (a pitch); left out of the edit: stays as it is. */
+  azimuth_omitted?: boolean;
+}
+/** Where a splay taken in a sweep sits in it. */
+export interface SweepInfo {
+  first: string;
+  /** 1 first, in survey order. */
+  index: number;
+  count: number;
+  /** The station it was taken at. */
+  at: string;
 }
 /** What the shot tab shows (a leg or a splay). */
 export interface ShotDetail extends ShotEdit {
@@ -249,6 +284,17 @@ export interface ShotDetail extends ShotEdit {
   trip_name: string;
   note: string;
   problem: string;
+  /** Its trip's id ('' for none). */
+  trip_id: string;
+  exclude_from_length: boolean;
+  azimuth_omitted: boolean;
+  /** `feature`, `ridge`, `generic`, `backsight` or ''. */
+  class: string;
+  /** Its own declination, or null for the trip's. */
+  declination: number | null;
+  /** The declination its bearing was reduced with (own, else the trip's), or null for none. */
+  applied_declination: number | null;
+  sweep: SweepInfo | null;
 }
 /** What the station tab shows. */
 export interface StationDetail {
@@ -264,8 +310,23 @@ export interface StationDetail {
   notes: { source: string; on: string; text: string }[];
   /** The team's own note, for a station no survey note is written on. */
   team_note: string;
+  /** The team's mark (`open`, `assigned`, ...; '' none). */
+  status: string;
+  /** Who has the lead. */
+  assigned: string;
+  /** Where a fixed station is fixed: east, north, elevation in metres; null for any other station. */
+  fixed: [number, number, number] | null;
 }
 /** Papers (inches) and plot scales a sheet offers. */
+/** The rock halo as the cave keeps it (spec 2026-12-14-sheets-frames-registry decision 25). */
+export interface HaloSettings {
+  show: boolean;
+  /** Metres. */
+  reach: number;
+  /** 0 holds then drops, 1 quick with a long tail. */
+  fade: number;
+}
+
 export interface SheetOptions {
   papers: { name: string; w: number; h: number }[];
   scales: { label: string; feet_per_inch: number; metric: boolean }[];
@@ -418,6 +479,25 @@ export interface SectionGridResult {
   kept: string[];
   too_big: boolean;
 }
+/** One change to a viewframe: only what is given changes (spec 2026-12-14-sheets-frames-registry). */
+export interface FrameEdit {
+  feet_per_inch?: number;
+  /** Degrees counter-clockwise (the engine wraps it to −180…180). */
+  twist?: number;
+  locked?: boolean;
+  label?: string;
+  /** Every kind not shown through the frame. */
+  hidden?: string[];
+}
+/** One change to a stored sheet. */
+export interface SheetEdit {
+  name?: string;
+  paper?: string;
+  turned?: boolean;
+  band?: boolean;
+}
+/** A partial change to a section grid's kept settings (laid out again in the same step). */
+export type GridPatch = Partial<Pick<SectionGridParams, 'mode' | 'trip' | 'stations' | 'feet_per_inch' | 'paper' | 'turned' | 'hidden' | 'title'>>;
 /** A sheet laid out: paper size (inches), the box the map may use, the scale and the furniture. */
 export interface SheetPlan {
   w: number;
@@ -808,6 +888,12 @@ const rawEngine = {
   /** The drawing's scale, the N of 1:N. */
   drawingScale: (): number => drawing_scale(),
   setDrawingScale: (n: number): string => set_drawing_scale(n),
+  /** The cave's rock halo (the defaults when it has none). */
+  halo: (): HaloSettings => JSON.parse(halo()),
+  /** Sets one halo setting (`show` 0 or 1, `reach` metres, `fade` 0–1): one undo step in Settings. */
+  setHalo: (field: 'show' | 'reach' | 'fade', value: number): string => set_halo(field, value),
+  /** Copies this device's halo into a cave that has none, on no undo history. */
+  haloAdopt: (h: HaloSettings): string => halo_adopt(JSON.stringify(h)),
   /** The cave's location, downloaded surface and candidate entrance (`{ error }` with no cave open). */
   geoStatus: (): GeoStatus | { error: string } => { const t = geo_status(); return t.startsWith('error') ? { error: t.slice(7) } : JSON.parse(t); },
   /** Changes whenever the open cave is replaced (open, sync, new): compare readings to tell a job its cave went. */
@@ -888,6 +974,8 @@ const rawEngine = {
   stationDetail: (id: string, adjusted: boolean): StationDetail | null => JSON.parse(station_detail(id, adjusted)),
   /** Everything the shot tab shows about one leg or splay, or null. */
   shotDetail: (id: string): ShotDetail | null => JSON.parse(shot_detail(id)),
+  /** The same for several shots at once, in the order asked (null where there is no such shot); sweeps are read once. */
+  shotDetails: (ids: string[]): (ShotDetail | null)[] => JSON.parse(shot_details(JSON.stringify(ids))),
   /** Changes what is measured on a shot (metres, degrees); only what changed is written. */
   setShot: (id: string, e: ShotEdit): string => set_shot(id, JSON.stringify(e)),
   /** Writes a station's passage dimensions (metres) to the survey; only what changed. */
@@ -897,6 +985,18 @@ const rawEngine = {
   /** Marks a station as an agreed benchmark, or not. */
   setStationBenchmark: (id: string, on: boolean): string => set_station_benchmark(id, on),
   setStationMark: (id: string, status: string, team: string, who: string): string => set_station_mark(id, status, team, who),
+  /** Renames a station (one undoable edit in the Stations history; the Notebook keeps its own); a taken or empty name is refused in words. */
+  renameStation: (id: string, name: string): string => rename_station(id, name),
+  /** A station's status ('' for none): only the status is written. One undoable edit in Stations. */
+  setStationStatus: (id: string, status: string): string => set_station_status(id, status),
+  /** Who has a station's lead ('' for nobody): only that is written. One undoable edit in Stations. */
+  setStationAssigned: (id: string, who: string): string => set_station_assigned(id, who),
+  /** A shot's instrument class (`feature`, `ridge`, `generic`, `backsight`; '' clears it). One undoable edit in Stations. */
+  setShotClass: (id: string, cls: string): string => set_shot_class(id, cls),
+  /** Moves a shot to another trip without moving the cave (unit converted, declination kept). One undoable edit in Stations. */
+  moveShotToTrip: (id: string, trip: string): string => move_shot_to_trip(id, trip),
+  /** Which trip a drawn thing goes with. One undoable edit in its view's history. */
+  setLineTrip: (id: string, trip: string): string => set_line_trip(id, trip),
   /** The trips, for the notebook's page chooser. */
   notebookTrips: (): TripChoice[] => JSON.parse(notebook_trips()),
   /** One trip laid out as a notes page, or null. */
@@ -923,6 +1023,8 @@ const rawEngine = {
     const r = notebook_trip_removal(trip);
     return r.startsWith('error') ? null : JSON.parse(r);
   },
+  /** One trip's settings and totals (a picked trip's registry settings read them), or null. */
+  tripDetail: (trip: string): TripDetail | null => JSON.parse(trip_detail(trip)),
   // ---- trips' teams and the cave's cavers (crates/cave-team) ----
   /** A trip's team as its chips show it. */
   tripTeam: (trip: string): TeamMember[] => JSON.parse(trip_team(trip)),
@@ -1042,11 +1144,12 @@ const rawEngine = {
   sketchViews: (source: SketchSource, station: string | null): SketchViews | null => JSON.parse(sketch_views(JSON.stringify(source), station ?? '')),
   sketchAnchor: (stations: Mark[], pts: [number, number][], kind: string, widths: number[] | null): Anchored | null => JSON.parse(sketch_anchor(JSON.stringify(stations), JSON.stringify(pts), kind, JSON.stringify(widths))),
   sketchPlace: (stations: Mark[], stroke: Anchored): [number, number][] | null => JSON.parse(sketch_place(JSON.stringify(stations), JSON.stringify(stroke))),
-  /** Every scan linked to a trip (paths relative to the scans folder). */
-  scanLinks: (): { trip: string; path: string }[] => JSON.parse(scan_links()),
-  /** Links a scan to a trip (one undoable edit in the Scans panel's history). */
-  scanLink: (trip: string, path: string): string => scan_link(trip, path),
-  scanUnlink: (trip: string, path: string): string => scan_unlink(trip, path),
+  /** Every page with matches and the trips it goes with (the trips of the stations it is matched to, worked out, never stored). */
+  scanPageTrips: (): { path: string; trips: string[] }[] => JSON.parse(scan_page_trips()),
+  /** The trip a page's matches, outlines and looks are kept on (or go to: the first trip of `station`, else the first trip); '' with no trips. Where they are kept, not the page's trips. */
+  scanHolder: (path: string, station = ''): string => scan_holder(path, station),
+  /** Every page the cave keeps something for (matches, an outline, a look, an old link): the pages that go inside the cave file. */
+  scanKeptPages: (): string[] => JSON.parse(scan_kept_pages()),
   /** Where each scan placed in a view sits now (`map`, `profile:<run>` or `section:<station>`). */
   scanPlacements: (view: string, adjusted: boolean): ScanPlacement[] => JSON.parse(scan_placements(view, adjusted)),
   /** The stations a view shows: what a spot on a scan can be matched to there. */
@@ -1311,6 +1414,28 @@ const rawEngine = {
   setPhotoCaption: (id: string, text: string, scope: Scope = 'photos'): string => photo_set_caption(id, text, scope),
   /** Takes photos out of the cave; their pictures stay in the package, so Undo brings them back whole. */
   photoRemove: (ids: string[], scope: Scope = 'photos'): string => photo_remove(JSON.stringify(ids), scope),
+  /** Moves photos to a trip ('' for none). */
+  photoSetTrip: (ids: string[], trip: string, scope: Scope = 'photos'): string => photo_set_trip(JSON.stringify(ids), trip, scope),
+  /** When a photo was taken: ISO 8601 with its offset ('' clears it). */
+  photoSetTaken: (id: string, iso: string, scope: Scope = 'photos'): string => photo_set_taken(id, iso, scope),
+  /** Turns photos by `delta` degrees (Turn all by): the correction of a reading, or a given heading; none stays none. */
+  photoTurnHeading: (ids: string[], delta: number, scope: Scope = 'photos'): string => photo_turn_heading(JSON.stringify(ids), delta, scope),
+  /** The correction of a photo's measured heading (null removes it). */
+  photoSetHeadingTurn: (id: string, turn: number | null, scope: Scope = 'photos'): string => photo_set_heading_turn(id, turn ?? NaN, scope),
+  /** The heading of a photo with no reading, degrees magnetic (null clears it). */
+  photoSetHeadingGiven: (id: string, magnetic: number | null, scope: Scope = 'photos'): string => photo_set_heading_given(id, magnetic ?? NaN, scope),
+  /** Tilts photos by `delta` degrees (Tilt all by). */
+  photoTurnTilt: (ids: string[], delta: number, scope: Scope = 'photos'): string => photo_turn_tilt(JSON.stringify(ids), delta, scope),
+  /** The correction of a photo's measured tilt (null removes it). */
+  photoSetTiltTurn: (id: string, turn: number | null, scope: Scope = 'photos'): string => photo_set_tilt_turn(id, turn ?? NaN, scope),
+  /** The tilt of a photo with no reading (null clears it). */
+  photoSetTiltGiven: (id: string, tilt: number | null, scope: Scope = 'photos'): string => photo_set_tilt_given(id, tilt ?? NaN, scope),
+  /** Trims a clip to [start, end] seconds (null: that end of the clip); the file is never cut. */
+  photoSetTrim: (id: string, start: number | null, end: number | null, scope: Scope = 'photos'): string => photo_set_trim(id, start ?? NaN, end ?? NaN, scope),
+  /** A clip's poster frame, seconds (null: the middle of its span). */
+  photoSetPoster: (id: string, at: number | null, scope: Scope = 'photos'): string => photo_set_poster(id, at ?? NaN, scope),
+  /** Clips play without sound, or with it again (playback only). */
+  photoSetMute: (ids: string[], on: boolean, scope: Scope = 'photos'): string => photo_set_mute(JSON.stringify(ids), on, scope),
   /** Which way each aim ([true heading, tilt]) looks in the Map, Profile and Cross Section at a station. `along`: the
    *  Profile band's plan direction there (`BandAxis.along`), so "forward" is the way the band runs; null: the first leg. */
   photoViewDirections: (station: string, aims: [number | null, number | null][], along: [number, number] | null = null): ViewDirection[] =>
@@ -1387,6 +1512,12 @@ const rawEngine = {
   setNoteText: (id: string, text: string, scope: Scope = 'notes'): string => note_set_text(id, text, scope),
   /** Takes voice notes out of the cave; their recordings stay in the package, so Undo brings them back whole. */
   noteRemove: (ids: string[], scope: Scope = 'notes'): string => note_remove(JSON.stringify(ids), scope),
+  /** Moves voice notes to a trip ('' for none). */
+  noteSetTrip: (ids: string[], trip: string, scope: Scope = 'notes'): string => note_set_trip(JSON.stringify(ids), trip, scope),
+  /** When a note was recorded: ISO 8601 with its offset ('' clears it). */
+  noteSetRecorded: (id: string, iso: string, scope: Scope = 'notes'): string => note_set_recorded(id, iso, scope),
+  /** The language a note's transcript is made in (BCP-47; '' for the device's own). */
+  setNoteLanguage: (id: string, lang: string, scope: Scope = 'notes'): string => note_set_language(id, lang, scope),
   /** Moves a line's points and sets its words, one undoable edit. */
   editLineText: (id: string, points: number[][], text: string, adjusted: boolean): string => edit_line_text(id, JSON.stringify(points), text, adjusted),
   setLineStyle: (id: string, style: string): string => set_line_style(id, style),
@@ -1419,11 +1550,28 @@ const rawEngine = {
   },
   /** Sets the title block's words on every sheet of a group. */
   sheetSetValues: (group: string, v: Record<string, TitleValue>): string => sheet_set_values(group, JSON.stringify(v)),
+  /** Changes one viewframe (one undo step in Sheets); `ok` or `error: ...` in words. */
+  sheetSetFrame: (sheet: string, frame: string, e: FrameEdit): string => sheet_set_frame(sheet, frame, JSON.stringify(e)),
+  /** Changes a sheet's name, paper, way up or band (a taken name is refused). */
+  sheetSet: (sheet: string, e: SheetEdit): string => sheet_set(sheet, JSON.stringify(e)),
+  /** Types one title block field of a sheet ('' follows the notebook again). */
+  sheetSetTitle: (sheet: string, field: string, text: string): string => sheet_set_title(sheet, field, text),
+  /** Types one title block field on every sheet of a grid and in its kept settings. */
+  sheetGridSetTitle: (group: string, field: string, text: string): string => sheet_grid_set_title(group, field, text),
+  /** Takes viewframes off a sheet, never its last one. */
+  sheetRemoveFrames: (sheet: string, ids: string[]): string => sheet_remove_frames(sheet, JSON.stringify(ids)),
+  /** Changes a section grid's settings and lays it out again, one undo step. */
+  sheetGridSet: (group: string, patch: GridPatch): SectionGridResult | string => {
+    const r = sheet_grid_set(group, JSON.stringify(patch));
+    return r.startsWith('error') ? r : (JSON.parse(r) as SectionGridResult);
+  },
+  /** Deletes a section grid: its sheets and its kept settings, one undo step. */
+  sheetRemoveGroup: (group: string): string => sheet_remove_group(group),
   /** A sheet laid out for a cave this many metres wide and tall (see `sheet_plan` in the engine). */
   sheetPlan: (width: number, height: number, p: SheetSetup): SheetPlan => JSON.parse(sheet_plan(width, height, p.paper, p.turned, p.feetPerInch, p.name, JSON.stringify(p.lines), p.title, p.bar, p.north)),
   ornament: (kind: string, curve: [number, number][], closed: boolean, flip: boolean, id: string, survey: [number, number][]): { spine: boolean; lines: [number, number][][] } => JSON.parse(ornament(kind, JSON.stringify(curve), closed, flip, id, JSON.stringify(survey))),
   flippedLines: (): string[] => JSON.parse(flipped_lines()),
-  lineInfo: (id: string): { kind: string; view: 'profile' | 'section' | 'map'; closed: boolean; flip: boolean; text: string; note: string; style: string; straight: string } | null => JSON.parse(line_info(id)),
+  lineInfo: (id: string): { kind: string; view: 'profile' | 'section' | 'map'; closed: boolean; flip: boolean; text: string; note: string; style: string; straight: string; trip: string; points: number } | null => JSON.parse(line_info(id)),
   /** Says which stretches of a line are straight instead of curved: one 0 or 1 per fit point (1: the stretch leaving that point), '' for none. One undoable edit. */
   setLineStraight: (id: string, flags: string): string => set_line_straight(id, flags),
   /**

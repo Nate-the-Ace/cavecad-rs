@@ -1,28 +1,47 @@
 // The properties of every kind of object (see `properties.ts`): what a station, a leg or splay, and a drawn object each
 // expose, classified into groups so a selection can show what it shares. A property that two kinds both have (the Note,
 // for instance) is ONE property here, which is what lets stations, legs and symbols be changed together.
-import { engine, SCAN_LOOK_DEFAULT, type ScanLook, type ShotDetail, type ShotEdit, type StationDetail, type PhotoInfo, type VoiceNoteInfo, type MeasureInfo, type CaverRow } from './engine';
+import { engine, SCAN_LOOK_DEFAULT, type ScanAlignment, type ScanLook, type ShotDetail, type ShotEdit, type StationDetail, type PhotoInfo, type VoiceNoteInfo, type MeasureInfo, type CaverRow } from './engine';
 import { caverNameProp, noteByProp, photoByProp } from './caver-props';
 import { photoStationProp } from './photo-props';
-import { voiceStationProp, voiceTextProp } from './voice-props';
+import { stationProps } from './station-props';
+import { shotProps } from './shot-props';
+import { straightProp, symbolKindProp, type LineData } from './line-props';
+import { formatLength } from './units';
+import { languageChoices, voiceLanguageProp, voiceStationProp, voiceTextProp } from './voice-props';
+import { clipProps, mediaInfoProps, mediaTimeProp, photoHeadingProp, photoTiltProp, NO_CLIP, type MediaData } from './media-props';
+import { tripLabel, tripProp } from './trip-prop';
+import { photos } from './photos.svelte';
+import { trackAt } from './clip-track';
+import { deviceOffset, type TripDay } from './media-time';
+import type { TrackAt } from './media-span';
 import { voice } from './voice.svelte';
 import { parseScanRef, type ScanRef } from './scan-ref';
 import { cave } from './cave.svelte';
 import { isStampKind } from './symbols';
-import { noteProp, type NoteData } from './note-prop';
-import { commonProps, type Prop, type Subject, type Value } from './properties';
-import { ALIGN_LABELS, ARROW_LABELS, FONT_LABELS, FRAME_LABELS, LINETYPE_LABELS, SHAPE_LABELS, parseStyle, styleText, withFlag, type LineStyle } from './line-style-text';
-import { placedPoints, setShape, shapeOf } from './symbol-shape';
+import { noteProp, scanPage, type NoteData } from './note-prop';
+import { applyAll, applyTick, commonProps, type Prop, type Subject, type Value } from './properties';
+import { memberProps, parseMemberId, tripProps, type MemberData, type TripData, type TripSettingsIO } from './trip-props';
+import { placementFor, scanFitProp, scanLookProps, scanPageProps, type Placement, type ScanIO, type ScanPageData } from './scan-props';
+import { align, isHidden, setHidden } from './scans.svelte';
+import { frameProps, gridProps, sheetProps, splitFrame, titleProps, type FrameData, type GridData, type SheetData } from './sheet-props';
+import { orderedScales } from './sheet.svelte';
+import { gridParams, gridSet, shownStations } from './section-grid.svelte';
+import { haloProps, type HaloData } from './halo-props';
+import { syncToTrip } from './survey.svelte';
+import type { TripDetail } from './notebook';
+import { ALIGN_LABELS, ARROW_LABELS, FONT_LABELS, FRAME_LABELS, LINETYPE_LABELS, PATTERN_PREFIX, SHAPE_LABELS, parseStyle, styleText, withFlag, type LineStyle } from './line-style-text';
+import { placedPoints, setShape, setText, shapeOf } from './symbol-shape';
 import { isFillKind } from './fills';
 import { isShapedKind } from './shaped';
-import { isSymbolKind } from './symbols';
+import { isSymbolKind, symbolChoices } from './symbols';
 
 export type DrawnInfo = NonNullable<ReturnType<typeof engine.lineInfo>>;
 export type StationSubject = Subject<StationDetail> & { type: 'station' };
 export type ShotSubject = Subject<ShotDetail> & { type: 'shot' };
 export type DrawnSubject = Subject<DrawnInfo> & { type: 'drawn' };
 /** A placed scan in one view, with how it is drawn there. */
-export type ScanSubject = Subject<{ ref: ScanRef; look: ScanLook }> & { type: 'scan' };
+export type ScanSubject = Subject<{ ref: ScanRef; look: ScanLook; align: ScanAlignment | null }> & { type: 'scan' };
 /** A station photo (its Note is its caption). */
 export type PhotoSubject = Subject<PhotoInfo> & { type: 'photo' };
 export type VoiceSubject = Subject<VoiceNoteInfo> & { type: 'voice' };
@@ -30,7 +49,21 @@ export type VoiceSubject = Subject<VoiceNoteInfo> & { type: 'voice' };
 export type MeasureSubject = Subject<MeasureInfo> & { type: 'measure' };
 /** A caver of the cave, picked in the Cavers view (its Note is the note kept about them). */
 export type CaverSubject = Subject<CaverRow> & { type: 'caver' };
-export type AnySubject = StationSubject | ShotSubject | DrawnSubject | ScanSubject | PhotoSubject | VoiceSubject | MeasureSubject | CaverSubject;
+/** A trip (spec 2026-12-14-trips-scans-registry). */
+export type TripSubject = Subject<TripData> & { type: 'trip' };
+/** A person on a trip, by `<trip>\t<caver>` (lib/trip-props.ts `memberId`). */
+export type MemberSubject = Subject<MemberData> & { type: 'member' };
+/** A scanned page, by its path (its piece mark stripped). */
+export type ScanPageSubject = Subject<ScanPageData> & { type: 'scanpage' };
+/** A viewframe on a stored sheet, picked in the Sheet panel (id `<sheet>|<frame>`). */
+export type FrameSubject = Subject<FrameData> & { type: 'viewframe' };
+/** A section grid (id: its group). */
+export type GridSubject = Subject<GridData> & { type: 'sectiongrid' };
+/** A stored sheet of your own (id: the sheet's). */
+export type SheetSubject = Subject<SheetData> & { type: 'sheet' };
+/** The cave's rock halo (id `halo`; spec 2026-12-14-sheets-frames-registry decision 25). */
+export type HaloSubject = Subject<HaloData> & { type: 'halo' };
+export type AnySubject = StationSubject | ShotSubject | DrawnSubject | ScanSubject | PhotoSubject | VoiceSubject | MeasureSubject | CaverSubject | TripSubject | MemberSubject | ScanPageSubject | FrameSubject | GridSubject | SheetSubject | HaloSubject;
 
 const station = (s: Subject): StationDetail => s.data as StationDetail;
 const shot = (s: Subject): ShotDetail => s.data as ShotDetail;
@@ -46,10 +79,99 @@ const caverChoices = (): [string, string][] => {
 };
 const photoOf = (s: Subject): PhotoInfo => s.data as PhotoInfo;
 const voiceOf = (s: Subject): VoiceNoteInfo => s.data as VoiceNoteInfo;
+/** What the media settings read (lib/media-props.ts) from a photo or voice note. */
+const mediaOf = (s: Subject): MediaData => {
+  if (s.type === 'voice') {
+    const n = voiceOf(s);
+    return { ...NO_CLIP, trip: n.trip, time: n.recorded_at, seconds: n.seconds, clip: false, depth: null };
+  }
+  const p = photoOf(s);
+  return {
+    trip: p.trip,
+    time: p.taken_at,
+    seconds: p.seconds,
+    clip: p.seconds !== null,
+    heading: p.heading,
+    heading_given: p.heading_given,
+    heading_turn: p.heading_turn,
+    tilt: p.tilt,
+    tilt_given: p.tilt_given,
+    tilt_turn: p.tilt_turn,
+    shown_heading: p.shown_heading,
+    shown_tilt: p.shown_tilt,
+    declination: p.declination,
+    trim_in: p.trim_in,
+    trim_out: p.trim_out,
+    poster_at: p.poster_at,
+    span: p.span,
+    mute: p.mute,
+    depth: photos.depth[s.id]?.source ?? null,
+  };
+};
+/** The cave's trips with their dates, for Trip and the trip-date note. */
+const tripDays = (): TripDay[] => {
+  try {
+    return engine.notebookTrips().map((t) => ({ id: t.id, name: t.name, date: t.date }));
+  } catch {
+    return [];
+  }
+};
+/** Which trip a photo, voice note, shot or drawn thing is on (lib/trip-prop.ts), or null. */
+const tripOf = (s: Subject): string | null => {
+  if (s.type === 'photo' || s.type === 'voice') return mediaOf(s).trip;
+  if (s.type === 'shot') return shot(s).trip_id || null;
+  if (s.type === 'drawn') return drawn(s).trip || null;
+  return null;
+};
+/** A clip's direction track read at a time, or null when it has none loaded. */
+const trackOf = (id: string): TrackAt | null => {
+  const t = photos.tracks[id];
+  return t ? (x: number) => trackAt(t, x) : null;
+};
 /** The cave's stations as choices ([id, label]), for a photo's Station. */
 const stationChoices = (): [string, string][] => {
   try {
     return engine.stationRows(cave.adjusted).map((r) => [r.id, r.station] as [string, string]);
+  } catch {
+    return [];
+  }
+};
+
+/** The plot scales in the View tab's units, as [feet per inch, label]. */
+const plotScales = (): [number, string][] => {
+  try {
+    return orderedScales(engine.sheetOptions().scales, cave.units).map((s) => [s.feet_per_inch, s.label] as [number, string]);
+  } catch {
+    return [];
+  }
+};
+/** Which kinds a viewframe's Shows family holds now (lib/sheet-props.ts FAMILIES). */
+const familyKinds = (family: string): string[] => {
+  try {
+    if (family === 'walls') return ['passage-wall'];
+    if (family === 'centreline') return ['centerline'];
+    // Symbols: every symbol of the catalogue and any symbol kind the map holds (one the catalogue lacks), so every
+    // placed symbol belongs to a family
+    if (family === 'symbols') {
+      const placed = engine.mapLines(cave.adjusted).map((l) => l.kind);
+      return [...new Set([...engine.symbols().map((s) => s.key), ...placed].filter((k) => isSymbolKind(k)))];
+    }
+    const groups = engine.drawToolGroups();
+    const g = groups.find((x) => x.name === family);
+    if (g) return g.tools.map((t) => t.key);
+    // Other: areas, and any kind the map holds that no family names
+    const named = new Set([...groups.flatMap((x) => x.tools.map((t) => t.key)), 'passage-wall', 'centerline']);
+    const kinds = new Set([...engine.fills().map((f) => f.key), 'fill-custom', ...engine.mapLines(cave.adjusted).map((l) => l.kind)]);
+    return [...kinds].filter((k) => !named.has(k) && !isSymbolKind(k));
+  } catch {
+    return [];
+  }
+};
+
+/** The papers a sheet or grid may use, by name. */
+const paperNames = (): string[] => {
+  try {
+    return engine.sheetOptions().papers.map((p) => p.name);
   } catch {
     return [];
   }
@@ -88,7 +210,7 @@ function editWalls(d: StationDetail, patch: Record<string, number | boolean | nu
 }
 
 type ShotNumber = 'distance' | 'azimuth' | 'inclination' | 'back_azimuth' | 'back_inclination';
-type ShotFlag = 'exclude_from_plot' | 'exclude_from_all' | 'no_adjust';
+type ShotFlag = 'exclude_from_plot' | 'exclude_from_all' | 'no_adjust' | 'exclude_from_length' | 'azimuth_omitted';
 function editShot(d: ShotDetail, patch: Partial<ShotEdit>): string {
   const next: ShotEdit = { distance: d.distance, azimuth: d.azimuth, inclination: d.inclination, back_azimuth: d.back_azimuth, back_inclination: d.back_inclination, exclude_from_plot: d.exclude_from_plot, exclude_from_all: d.exclude_from_all, no_adjust: d.no_adjust, ...patch };
   return engine.setShot(d.id, next);
@@ -119,7 +241,6 @@ const kindOf = (s: Subject): string => drawn(s).kind;
 const isDrawn = (s: Subject): boolean => s.type === 'drawn';
 /** Lines and areas (anything with a pattern of its own): not symbols, text or a custom fill. */
 const hasPattern = (s: Subject): boolean => isDrawn(s) && !isStampKind(kindOf(s)) && kindOf(s) !== 'fill-custom';
-const isArea = (s: Subject): boolean => isDrawn(s) && isFillKind(kindOf(s)) && kindOf(s) !== 'fill-custom';
 const isPlainLine = (s: Subject): boolean => isDrawn(s) && !isStampKind(kindOf(s)) && !isFillKind(kindOf(s));
 const hasWords = (s: Subject): boolean => isDrawn(s) && isStampKind(kindOf(s)) && (kindOf(s) === 'text' || kindOf(s) === 'callout' || !!drawn(s).text);
 const isLeader = (s: Subject): boolean => isDrawn(s) && kindOf(s) === 'callout';
@@ -161,6 +282,8 @@ const styleRange = (id: string, label: string, group: Prop['group'], field: 'sca
   applies,
   read: (s) => styleOf(s)[field],
   write: (s, v) => setStyle(s, { [field]: Number(v) }),
+  // the views draw the line with this while the slider is dragged (lib/line-style.svelte.ts `setLive`)
+  preview: (s, v) => styleText({ ...styleOf(s), [field]: Number(v) }),
 });
 const styleFlag = (id: string, label: string, group: Prop['group'], letter: string, applies: (s: Subject) => boolean, inverted = false): Prop => ({
   id,
@@ -173,9 +296,23 @@ const styleFlag = (id: string, label: string, group: Prop['group'], letter: stri
 });
 
 const shapeOfSubject = (s: Subject) => shapeOf(placedPoints(s.id, drawn(s).view) ?? []);
+/** What Symbol and All stretches read from a drawn thing (lib/line-props.ts). */
+const lineData = (s: Subject): LineData => ({ kind: drawn(s).kind, straight: drawn(s).straight, points: drawn(s).points, closed: drawn(s).closed });
+
+/** Any area, including one filled with the caver's own fill. */
+const isAnyArea = (s: Subject): boolean => isDrawn(s) && isFillKind(kindOf(s));
+/** The caver's saved patterns (line patterns or fills) as choices, after the built-in ones. */
+const patternChoices = (kind: 'lines' | 'fills'): [string, string][] => {
+  try {
+    return engine.patternLibrary()[kind].map((p) => [PATTERN_PREFIX + p.name, p.name] as [string, string]);
+  } catch {
+    return [];
+  }
+};
 
 export const DRAWN_PROPERTIES: Prop[] = [
-  // what a symbol is like
+  // which symbol it is, then what it is like
+  symbolKindProp(engine, lineData, symbolChoices),
   {
     id: 'symbol.size',
     label: 'Size',
@@ -214,15 +351,26 @@ export const DRAWN_PROPERTIES: Prop[] = [
     label: 'Area',
     group: 'Line',
     control: 'select',
-    options: typeOptions(true),
-    applies: isArea,
+    options: () => [...typeOptions(true)(), ['fill-custom', 'My fill']],
+    applies: isAnyArea,
     read: (s) => kindOf(s),
     write: (s, v) => engine.setLineKind(s.id, String(v)),
   },
-  styleSelect('draw.linetype', 'Linetype', 'Line', 'lt', LINETYPE_LABELS, hasPattern),
+  { ...styleSelect('draw.linetype', 'Linetype', 'Line', 'lt', LINETYPE_LABELS, hasPattern), options: () => [...LINETYPE_LABELS, ...patternChoices('lines')] },
+  {
+    id: 'draw.fill',
+    label: 'Fill',
+    group: 'Line',
+    control: 'select',
+    options: () => [['', 'Pick a fill…'], ...patternChoices('fills')],
+    applies: (s) => isDrawn(s) && kindOf(s) === 'fill-custom',
+    read: (s) => styleOf(s).lt,
+    write: (s, v) => setStyle(s, { lt: String(v ?? '') }),
+  },
   styleRange('draw.scale', 'Linetype scale', 'Line', 'scale', 0.25, 4, 0.05, hasPattern),
-  styleRange('draw.density', 'Hatch density', 'Line', 'density', 0.25, 4, 0.05, isArea),
-  styleRange('draw.angle', 'Pattern angle', 'Line', 'angle', -90, 90, 1, isArea, (v) => `${v.toFixed(0)}°`),
+  straightProp(engine, lineData, isStampKind),
+  styleRange('draw.density', 'Hatch density', 'Line', 'density', 0.25, 4, 0.05, isAnyArea),
+  styleRange('draw.angle', 'Pattern angle', 'Line', 'angle', -90, 90, 1, isAnyArea, (v) => `${v.toFixed(0)}°`),
   {
     id: 'draw.closed',
     label: 'Closed curve',
@@ -236,6 +384,7 @@ export const DRAWN_PROPERTIES: Prop[] = [
     id: 'draw.flip',
     label: 'Flip side',
     group: 'Line',
+    face: 'flip',
     control: 'press', // a button, as on the desktop ribbon: each press puts the marks on the other side (a flowline's arrows the other way)
     applies: (s) => isDrawn(s) && isShapedKind(kindOf(s)),
     read: (s) => drawn(s).flip,
@@ -244,10 +393,10 @@ export const DRAWN_PROPERTIES: Prop[] = [
   // the words of a note, a text or a label
   styleSelect('text.font', 'Type face', 'Text format', 'font', FONT_LABELS, hasWords),
   styleRange('text.size', 'Size', 'Text format', 'size', 0.4, 4, 0.05, hasWords),
-  styleFlag('text.bold', 'Bold', 'Text format', 'b', hasWords),
-  styleFlag('text.italic', 'Italic', 'Text format', 'i', hasWords),
-  styleFlag('text.underline', 'Underline', 'Text format', 'u', hasWords),
-  styleSelect('text.align', 'Align', 'Text format', 'align', ALIGN_LABELS, hasWords),
+  { ...styleFlag('text.bold', 'Bold', 'Text format', 'b', hasWords), look: 'button', face: 'B' },
+  { ...styleFlag('text.italic', 'Italic', 'Text format', 'i', hasWords), look: 'button', face: 'I' },
+  { ...styleFlag('text.underline', 'Underline', 'Text format', 'u', hasWords), look: 'button', face: 'U' },
+  { ...styleSelect('text.align', 'Align', 'Text format', 'align', ALIGN_LABELS, hasWords), look: 'segmented' },
   {
     id: 'text.color',
     label: 'Colour',
@@ -266,59 +415,108 @@ export const DRAWN_PROPERTIES: Prop[] = [
   styleFlag('leader.halo', 'Letter outline', 'Leader', 'h', isLeader),
 ];
 
-const scanOf = (s: Subject) => (s.data as ScanSubject['data']).ref;
-/**
- * A placed scan's look (kept in the cave, per view). Read from the engine at write time, not from the subject: several
- * changes made while the same scans stay picked each build on the one before.
- */
-function scanLookProp(id: string, label: string, control: 'toggle' | 'range', field: keyof ScanLook, extra: Partial<Prop> = {}): Prop {
-  return {
-    id,
-    label,
-    group: 'Scan',
-    control,
-    ...extra,
-    applies: (s) => s.type === 'scan',
-    read: (s) => (s.data as ScanSubject['data']).look[field],
-    write: (s, v) => {
-      const r = scanOf(s);
-      const now = engine.scanLook(r.trip, r.view, r.path);
-      return engine.scanSetLook(r.trip, r.view, r.path, { ...now, [field]: control === 'toggle' ? !!v : Number(v) });
-    },
-  };
-}
+/** What a fit or look setting acts on: a placed scan, or the placement a scan page resolves (lib/scan-props.ts). */
+const placeOf = (s: Subject): Placement | null => {
+  if (s.type === 'scan') {
+    const d = (s as ScanSubject).data;
+    return { ref: d.ref, look: d.look, mode: d.align?.mode ?? null, matches: d.align?.anchors.length ?? 0 };
+  }
+  return s.type === 'scanpage' ? (s as ScanPageSubject).data.at : null;
+};
+const scanIO: ScanIO = {
+  setComplete: (paths, on) => engine.scanSetComplete(paths, on),
+  // through the scans list, so a page hidden or shown leaves or comes back to the tree at once
+  setHidden: (paths, on) => {
+    const m = setHidden(paths, on);
+    return m ? `error: ${m}` : 'ok';
+  },
+  setMode: (trip, view, path, mode) => engine.scanSetMode(trip, view, path, mode),
+  look: (trip, view, path) => engine.scanLook(trip, view, path) ?? SCAN_LOOK_DEFAULT,
+  setLook: (trip, view, path, look) => engine.scanSetLook(trip, view, path, look),
+};
+/** The cave's trips as choices ([id, `date · name`]). */
+const tripChoices = (): [string, string][] => tripDays().map((t) => [t.id, tripLabel(t)]);
 
-/** The settings of a placed scan, per view: Clean paper (the paper and printed grid taken out), how much, and opacity. */
-export const SCAN_PROPERTIES: Prop[] = [
-  scanLookProp('scan.clean', 'Clean paper', 'toggle', 'clean'),
-  scanLookProp('scan.strength', 'Clean strength', 'range', 'strength', { min: 0, max: 1, step: 0.05, format: (v) => `${Math.round(v * 100)}%` }),
-  scanLookProp('scan.opacity', 'Opacity', 'range', 'opacity', { min: 0.05, max: 1, step: 0.05, format: (v) => `${Math.round(v * 100)}%` }),
-];
+/** The settings of a placed scan or a page's placement, per view: Clean paper, how much, and opacity. */
+export const SCAN_PROPERTIES: Prop[] = scanLookProps(scanIO, placeOf);
+
+const tripIO: TripSettingsIO = {
+  setTripField: (trip, field, text) => engine.notebookSetTripField(trip, field, text),
+  setDeclination: (trip, d) => engine.notebookSetDeclination(trip, d),
+  tripTeam: (trip) => engine.tripTeam(trip).map((m) => ({ caver: m.caver, name: m.name, role: m.role, written: m.written })),
+  addCaver: (trip, caver) => engine.tripAddCaver(trip, caver),
+  addMember: (trip, name) => engine.tripAddMember(trip, name),
+  removeMember: (trip, caver) => engine.tripRemoveMember(trip, caver),
+  setRole: (trip, caver, role) => engine.tripSetRole(trip, caver, role),
+  setPrefix: (trip, prefix) => engine.tripSetPrefix(trip, prefix),
+  setStart: (trip, station) => engine.tripSetStart(trip, station),
+  prefixClashes: (trip, prefix) => engine.tripPrefixClashes(trip, prefix),
+  nextPrefix: (trip) => engine.tripNextPrefix(trip),
+  // the Survey on the open trip takes up a new prefix or start at once (the Trip sheet's old `follow`)
+  follow: (trip) => {
+    if (cave.trip === trip) syncToTrip();
+  },
+};
+const tripOfSubject = (s: Subject): TripData => s.data as TripData;
+const memberOf = (s: Subject): MemberData => s.data as MemberData;
+const pageOf = (s: Subject): ScanPageData => s.data as ScanPageData;
+/** A trip's detail as its settings read it. */
+const tripData = (d: TripDetail): TripData => ({ name: d.name, date: d.date, instruments: d.instruments, declination: d.declination, source: d.declination_source, unit: d.unit, tape: d.tape_mode, prefix: d.prefix, start: d.start, index: d.index, count: d.count, shots: d.shots, splays: d.splays, length: d.length, bearings: d.bearings });
 
 /** Every property, by the kinds of object it applies to. A property several kinds have is listed once. */
 export const PROPERTIES: Prop[] = [
   ...DRAWN_PROPERTIES,
+  scanFitProp(scanIO, placeOf),
   ...SCAN_PROPERTIES,
+  ...scanPageProps(scanIO, pageOf, tripChoices, (m) => formatLength(m, cave.units, 2)),
+  ...tripProps(tripIO, tripOfSubject, (m) => formatLength(m, cave.units, 1), stationChoices),
+  ...memberProps(tripIO, memberOf),
+  ...haloProps(engine, (m) => formatLength(m, cave.units)),
+  ...frameProps(engine, plotScales, familyKinds),
+  ...gridProps({ sheetGridSet: gridSet }, paperNames, plotScales, tripChoices, shownStations),
+  ...sheetProps(engine, paperNames),
+  ...titleProps(engine),
+  ...clipProps(engine, mediaOf),
   photoStationProp(engine, (s) => ({ station: photoOf(s).station }), stationChoices),
+  photoHeadingProp(engine, mediaOf, trackOf),
+  photoTiltProp(engine, mediaOf, trackOf),
+  tripProp(engine, tripOf, tripDays),
+  mediaTimeProp(engine, mediaOf, tripDays, () => deviceOffset()),
+  ...mediaInfoProps(mediaOf),
   photoByProp(engine, (s) => ({ by: photoOf(s).by }), caverChoices),
   voiceStationProp(engine, (s) => ({ station: voiceOf(s).station, text: voiceOf(s).text }), stationChoices),
   caverNameProp(engine, (s) => ({ name: caverOf(s).name })),
   noteByProp(engine, (s) => ({ by: voiceOf(s).by }), caverChoices),
   voiceTextProp(engine, (s) => ({ station: voiceOf(s).station, text: voiceOf(s).text }), () => voice.speech),
-  // Note: every kind of object has one (see `note-prop.ts`), so any selection shares at least this
-  noteProp(
+  voiceLanguageProp(
     engine,
+    (s) => ({ language: voiceOf(s).language }),
+    () => voice.speech,
+    () => languageChoices(typeof navigator === 'undefined' ? 'en' : navigator.language, voice.languages, voice.list.map((n) => n.language)),
+  ),
+  // Note: every kind of object but a trip, a member, a viewframe, a section grid, a sheet and the halo has one (see note-prop.ts)
+  noteProp(
+    // drawn words go through setText, so a symbol whose label is cleared drops its label point (one undo step)
+    new Proxy(engine, { get: (t, k, r) => (k === 'setLineText' ? setText : Reflect.get(t, k, r)) }),
     (s): NoteData => ({
       station: s.type === 'station' ? station(s) : undefined,
       shot: s.type === 'shot' ? shot(s) : undefined,
       drawn: s.type === 'drawn' ? drawn(s) : undefined,
-      scan: s.type === 'scan' ? { path: (s as ScanSubject).data.ref.path } : undefined,
+      scan: s.type === 'scan' ? { path: (s as ScanSubject).data.ref.path } : s.type === 'scanpage' ? { path: (s as ScanPageSubject).data.path } : undefined,
       photo: s.type === 'photo' ? { caption: photoOf(s).caption } : undefined,
       voice: s.type === 'voice' ? { title: voiceOf(s).title } : undefined,
       measure: s.type === 'measure' ? { label: (s.data as MeasureInfo).label } : undefined,
       caver: s.type === 'caver' ? { note: caverOf(s).note } : undefined,
     }),
     (kind) => isStampKind(kind) || kind === 'text' || kind === 'callout',
+  ),
+  ...stationProps(
+    engine,
+    (s) => {
+      const d = station(s);
+      return { label: d.label, status: d.status, assigned: d.assigned, team_note: d.team_note, kinds: d.kinds, fixed: d.fixed };
+    },
+    (m) => formatLength(m, cave.units, 1),
   ),
   ...EDGES.map(wallProp),
   ...EDGES.map(openProp),
@@ -330,35 +528,45 @@ export const PROPERTIES: Prop[] = [
   shotFlag('exclude_from_plot', 'Not on map'),
   shotFlag('exclude_from_all', 'Void shot'),
   shotFlag('no_adjust', 'Hold fixed'),
+  // only the switch asked for is sent (editShot leaves the other two out), so a refused No bearing changes nothing
+  shotFlag('exclude_from_length', 'Left out of length'),
+  shotFlag('azimuth_omitted', 'No bearing recorded'),
+  ...shotProps(engine, (s) => shot(s)),
   {
     id: 'station.benchmark',
     label: 'Benchmark',
     group: 'Mark',
     control: 'toggle',
+    look: 'button',
+    face: 'landmark',
     applies: (s) => s.type === 'station',
     read: (s) => station(s).benchmark,
     write: (s, v) => engine.setStationBenchmark(s.id, !!v),
   },
 ];
 
-/** What a selection is made of: survey things picked (`stations`, `shots`: ids), drawn objects selected (ids), placed scans picked (scan pick ids). */
-export function loadSubjects(sel: { stations: string[]; shots: string[]; drawn: string[]; scans?: string[]; photos?: string[]; voiceNotes?: string[]; measures?: string[]; cavers?: string[] }): AnySubject[] {
+/** What a selection is made of: survey things picked (`stations`, `shots`: ids), drawn objects selected (ids), placed
+ * scans (scan pick ids), photos, voice notes, measurements, cavers, trips, members (`<trip>\t<caver>`) and scan pages (paths). */
+export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn?: string[]; scans?: string[]; photos?: string[]; voiceNotes?: string[]; measures?: string[]; cavers?: string[]; trips?: string[]; members?: string[]; scanPages?: string[]; frames?: string[]; grids?: string[]; sheets?: string[]; halo?: boolean }): AnySubject[] {
   const out: AnySubject[] = [];
-  for (const id of sel.stations) {
+  for (const id of sel.stations ?? []) {
     const data = engine.stationDetail(id, cave.adjusted);
     if (data) out.push({ type: 'station', id, data });
   }
-  for (const id of sel.shots) {
-    const data = engine.shotDetail(id);
-    if (data) out.push({ type: 'shot', id, data });
+  if (sel.shots?.length) {
+    const details = engine.shotDetails(sel.shots);
+    sel.shots.forEach((id, i) => {
+      const data = details[i];
+      if (data) out.push({ type: 'shot', id, data });
+    });
   }
-  for (const id of sel.drawn) {
+  for (const id of sel.drawn ?? []) {
     const data = engine.lineInfo(id);
     if (data) out.push({ type: 'drawn', id, data });
   }
   for (const id of sel.scans ?? []) {
     const ref = parseScanRef(id);
-    if (ref) out.push({ type: 'scan', id, data: { ref, look: engine.scanLook(ref.trip, ref.view, ref.path) ?? SCAN_LOOK_DEFAULT } });
+    if (ref) out.push({ type: 'scan', id, data: { ref, look: engine.scanLook(ref.trip, ref.view, ref.path) ?? SCAN_LOOK_DEFAULT, align: engine.scanAlignment(ref.trip, ref.view, ref.path) } });
   }
   if (sel.photos?.length) {
     const all = engine.photoList();
@@ -391,8 +599,74 @@ export function loadSubjects(sel: { stations: string[]; shots: string[]; drawn: 
       if (data) out.push({ type: 'caver', id, data });
     }
   }
+  for (const id of sel.trips ?? []) {
+    const d = engine.tripDetail(id);
+    if (d) out.push({ type: 'trip', id, data: tripData(d) });
+  }
+  if (sel.members?.length) {
+    const cavers = engine.caverList();
+    const days = tripDays();
+    for (const id of sel.members) {
+      const m = parseMemberId(id);
+      const on = m ? engine.tripTeam(m.trip).find((x) => x.caver === m.caver) : undefined;
+      if (!m || !on) continue;
+      const c = cavers.find((x) => x.id === m.caver);
+      const t = days.find((x) => x.id === m.trip);
+      out.push({ type: 'member', id, data: { trip: m.trip, caver: m.caver, name: on.name, role: on.role, tripName: t?.name ?? '', tripDate: t?.date ?? '', trips: c?.trips ?? 1, roles: c?.roles ?? [] } });
+    }
+  }
+  if (sel.scanPages?.length) {
+    const pageTrips = engine.scanPageTrips();
+    const done = new Set(engine.scanCompleted());
+    const view = align.view;
+    for (const raw of sel.scanPages) {
+      const path = scanPage(raw);
+      const ref = placementFor(path, engine.scanHolder(path), view, (t) => !!engine.scanAlignment(t, view, path) || !!engine.scanTrim(t, view, path));
+      const al = ref ? engine.scanAlignment(ref.trip, ref.view, ref.path) : null;
+      const at: Placement | null = ref ? { ref, look: engine.scanLook(ref.trip, ref.view, ref.path) ?? SCAN_LOOK_DEFAULT, mode: al?.mode ?? null, matches: al?.anchors.length ?? 0 } : null;
+      out.push({
+        type: 'scanpage',
+        id: path,
+        data: { path, complete: done.has(path), hidden: isHidden(path), trips: pageTrips.find((p) => p.path === path)?.trips ?? [], at, drift: al?.drift ?? null },
+      });
+    }
+  }
+  // the stored sheets, read once for every viewframe, grid and sheet picked
+  const sheetsAll = sel.frames?.length || sel.grids?.length || sel.sheets?.length ? engine.sheetsList() : [];
+  for (const id of sel.frames ?? []) {
+    const [sheet, frame] = splitFrame(id);
+    const d = sheetsAll.find((x) => x.id === sheet);
+    const f = d?.frames.find((x) => x.id === frame);
+    if (d && f) out.push({ type: 'viewframe', id, data: { sheet, sheetName: d.name, group: d.auto?.group ?? '', frame: f } });
+  }
+  for (const group of sel.grids ?? []) {
+    const params = gridParams(group);
+    if (!params) continue;
+    const sheets = sheetsAll.filter((d) => d.auto?.group === group);
+    const cells = sheets.reduce((n, d) => n + d.frames.filter((f) => f.shows.startsWith('section:')).length, 0);
+    const shown = (sheets[0] && engine.sheetTitleValues(sheets[0].id)) || {};
+    out.push({ type: 'sectiongrid', id: group, data: { group, params, sheets: sheets.length, cells, values: params.values ?? {}, shown } });
+  }
+  for (const id of sel.sheets ?? []) {
+    const d = sheetsAll.find((x) => x.id === id);
+    if (d) out.push({ type: 'sheet', id, data: { id, name: d.name, paper: d.paper, turned: d.turned, band: d.band, values: d.values ?? {}, shown: engine.sheetTitleValues(id) ?? {} } });
+  }
+  if (sel.halo) out.push({ type: 'halo', id: 'halo', data: engine.halo() });
   return out;
 }
 
 /** The properties a selection shares. */
 export const sharedProps = (subjects: AnySubject[]): Prop[] => commonProps(subjects, PROPERTIES);
+
+/** A property by its id: a panel's own field writes through the same setting as the ribbon (one code path). */
+export function propById(id: string): Prop {
+  const p = PROPERTIES.find((x) => x.id === id);
+  if (!p) throw new Error(`no property ${id}`);
+  return p;
+}
+
+/** Writes `v` to `subjects` through property `id` as one undo step: the result and what it did in words. */
+export const writeById = (id: string, subjects: AnySubject[], v: Value): { result: string; said: string } => engine.editGroup(() => applyAll(subjects, propById(id), v));
+
+/** Ticks or unticks an option of a `multi` property (a page's Trips) on `subjects` as one undo step. */
+export const tickById = (id: string, subjects: AnySubject[], option: string, on: boolean): { result: string; said: string } => engine.editGroup(() => applyTick(subjects, propById(id), option, on));

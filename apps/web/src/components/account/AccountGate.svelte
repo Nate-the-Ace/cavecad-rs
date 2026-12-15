@@ -104,7 +104,7 @@
       {:else if account.phase === 'not-invited'}
         <h2>CaveCAD is invite only for now</h2>
         <p>You're signed in as {account.email}, {REASONS[account.reason] ?? REASONS.none}</p>
-        {#if account.tailnet}<p class="hint">This private copy knows you by your Tailscale account. To use another, sign in to Tailscale with it.</p>
+        {#if account.tailnet}<p class="hint" title="This private copy knows you by your Tailscale account. To use another, sign in to Tailscale with it">Signed in through Tailscale</p>
         {:else}<div class="row"><button class="btn" onclick={otherAccount}>Use another account</button></div>{/if}
         <div class="row">
           <button class="btn" onclick={() => requestInviteUi.show(account.email)}>Request invite</button>

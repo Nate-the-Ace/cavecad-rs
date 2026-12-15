@@ -21,11 +21,13 @@ fn section_sheet(hidden: &[&str]) -> SheetDef {
             clip: vec![],
             label: "A7".into(),
             shows: "section:abc".into(),
+            extra: Default::default(),
         }],
         pieces: vec![],
         values: Values::new(),
         band: true,
         auto: None,
+        extra: Default::default(),
     }
 }
 

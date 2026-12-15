@@ -23,17 +23,15 @@
 <div class="back" role="presentation" onclick={onclose}></div>
 <div class="panel" role="dialog" aria-modal="true" aria-label="Get the desktop app">
   <h2>Get the desktop app</h2>
-  {#if manifest}<p class="hint">Version {manifest.version}. Works offline and opens cave folders on your computer.</p>{/if}
+  {#if manifest}<p class="hint">Version {manifest.version}</p>{/if}
   {#if error}<p class="hint bad">{error}</p>{/if}
   {#each list as c, i}
     <div class="item">
-      <a class="btn" class:primary={i === 0} href={'/downloads/' + encodeURIComponent(c.file)} download>{c.label}</a>
-      <p class="hint">{c.steps}</p>
+      <a class="btn" class:primary={i === 0} href={'/downloads/' + encodeURIComponent(c.file)} title={c.steps} download>{c.label}</a>
     </div>
   {/each}
   {#if dev && devList.length}
-    <h3>Test build {dev.version} <span class="tag">admins</span></h3>
-    <p class="hint">Work in progress, for trying things before everyone gets them. Once installed, switch Account → Updates to "Test builds" so it keeps updating.</p>
+    <h3 title={'Work in progress. Once installed, switch Account → Updates to "Test builds" so it keeps updating.'}>Test build {dev.version} <span class="tag">admins</span></h3>
     {#each devList.slice(0, 1) as c}
       <div class="item">
         <a class="btn" href={'/downloads/dev/' + encodeURIComponent(c.file)} download>{c.label} (test build)</a>

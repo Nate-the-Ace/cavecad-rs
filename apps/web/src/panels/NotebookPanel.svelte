@@ -8,7 +8,7 @@
   // bearings the survey keeps. The page is worked out from the survey every time and every cell is a real,
   // undoable edit of it (this panel has its own Undo and Redo).
   import { tick, untrack, type Snippet } from 'svelte';
-  import { Plus, ScanLine, SlidersHorizontal, Trash2 } from '@lucide/svelte';
+  import { ChevronDown, Plus, ScanLine, Trash2 } from '@lucide/svelte';
   import { openTripSheet } from '../lib/trip-sheet.svelte';
   import { showPanel } from '../lib/workspace.svelte';
   import { openContextMenu } from '../lib/context-menu.svelte';
@@ -16,10 +16,15 @@
   import PanelUndo from '../components/PanelUndo.svelte';
   import NotebookSheet from '../components/NotebookSheet.svelte';
   import TeamField from '../components/TeamField.svelte';
-  import { cave, changed, setPick } from '../lib/cave.svelte';
+  import LengthField from '../components/LengthField.svelte';
+  import { cave, changed, setPick, setPicks, type PickKind } from '../lib/cave.svelte';
+  import { loadSubjects, propById, writeById } from '../lib/property-defs';
+  import { teamChips } from '../lib/properties';
+  import { listClick } from '../lib/pick-run';
+  import { deleteTripAsked } from '../lib/trip-actions';
   import { engine, loadEngine } from '../lib/engine';
   import { notebookDisplay } from '../lib/notebook-display.svelte';
-  import { SIDES, SIDE_LETTER, angleText, lrudText, parseAngle, parseLrud, suggestNext, withSide, type NotebookPage, type NotebookRow, type Side, type TripChoice } from '../lib/notebook';
+  import { SIDES, SIDE_LETTER, SWIPE_WIDTH, angleText, lrudText, parseAngle, parseLrud, suggestNext, swipeEnd, swipeOffset, tripSummary, withSide, type NotebookPage, type NotebookRow, type Side, type TripChoice } from '../lib/notebook';
   import { formatLength, lengthText, parseLength, unitName } from '../lib/units';
 
   // `compact` is the phone layout (PhoneNotebook only): the same page, edits and logic, drawn on one screen as a
@@ -59,10 +64,13 @@
       page = cave.trip ? engine.notebookPage(cave.trip) : null;
       if (focusNewShot) {
         focusNewShot = false;
+        // the newest shot is the page's last shot or splay
+        const newest = [...(page?.rows ?? [])].reverse().find((r) => (r.kind === 'shot' || r.kind === 'splay') && r.shot)?.shot;
         void tick().then(() => {
-          const tapes = document.querySelectorAll<HTMLInputElement>('.panel[aria-label="Survey notebook"] :is(tr.shot, .cshot) input[aria-label=Tape]');
-          tapes[tapes.length - 1]?.focus();
-          if (compact) tapes[tapes.length - 1]?.scrollIntoView({ block: 'nearest' });
+          if (!newest) return;
+          const tape = document.querySelector<HTMLInputElement>(`.panel[aria-label="Survey notebook"] [data-shot="${newest}"] input[aria-label=Tape]`);
+          tape?.focus();
+          if (compact) tape?.scrollIntoView({ block: 'nearest' });
         });
       }
     });
@@ -131,6 +139,13 @@
     run(engine.notebookSetReading(row.shot, which, v));
   }
 
+  /** The phone's tape (a LengthField, metres): written only when it changed, so leaving the field adds no undo step. */
+  function setTape(row: NotebookRow, v: number | null) {
+    if (!row.shot) return;
+    const same = v === null ? row.distance === null : row.distance !== null && lengthText(v, units) === lengthText(row.distance, units);
+    if (!same) run(engine.notebookSetReading(row.shot, 'distance', v));
+  }
+
   function side(row: NotebookRow, s: Side, text: string) {
     const target = row.shot ?? row.station;
     if (!target || !row.lrud) return;
@@ -145,7 +160,15 @@
 
   const note = (row: NotebookRow, text: string) => row.note_source && run(engine.notebookSetNote(row.note_source, text));
   const rename = (row: NotebookRow, text: string) => row.station && run(engine.notebookRenameStation(row.station, text));
-  const field = (f: 'name' | 'date' | 'team' | 'instruments', text: string) => page && run(engine.notebookSetTripField(page.trip, f, text));
+  /** A header field: written through the trip's registry setting (one code path with the ribbon), its words shown after. */
+  function through(id: string, v: string | number): boolean {
+    if (!page) return false;
+    const r = writeById(id, loadSubjects({ trips: [page.trip] }), v);
+    const ok = run(r.result);
+    if (ok && r.said) message = r.said;
+    return ok;
+  }
+  const field = (f: 'name' | 'date' | 'instruments', text: string) => through(`trip.${f}`, text);
 
   function declination(text: string) {
     if (!page) return;
@@ -155,7 +178,7 @@
       redraw += 1;
       return;
     }
-    run(engine.notebookSetDeclination(page.trip, v));
+    through('trip.declination', v);
   }
 
   function add(splay: boolean) {
@@ -167,9 +190,6 @@
     }
   }
 
-  /** The Trip list's last entry: picking it starts a new trip instead of turning to one. */
-  const NEW_TRIP = '__new_trip__';
-
   function newTrip() {
     const r = engine.notebookNewTrip(`Trip ${trips.length + 1}`);
     if (r.startsWith('error')) return void run(r);
@@ -180,15 +200,25 @@
 
   /** Deletes the trip on screen with everything it owns, after a confirm that says what goes. One undo step. */
   function deleteTrip() {
-    const t = trips.find((x) => x.id === cave.trip);
-    if (!t || trips.length < 2) return;
-    const n = engine.notebookTripRemoval(t.id);
-    if (!n) return;
-    const nouns = `${n.shots} shot${n.shots === 1 ? '' : 's'}, ${n.stations} station${n.stations === 1 ? '' : 's'} and ${n.drawn} drawn item${n.drawn === 1 ? '' : 's'}`;
-    if (!window.confirm(`Delete “${t.name || 'Untitled trip'}”? This removes ${nouns}. Undo brings it back.`)) return;
-    const next = trips[t.index - 1]?.id ?? trips[t.index + 1]?.id ?? '';
     sheet = null;
-    if (run(engine.notebookRemoveTrip(t.id))) cave.trip = next;
+    run(deleteTripAsked(cave.trip) || 'ok');
+  }
+
+  /** The desktop trip list (the chip opens it). */
+  let listOpen = $state(false);
+  /** Where a Shift-click run starts: the last trip clicked. */
+  let anchor = '';
+  const pickedTrips = $derived(new Set(cave.picks.filter((p) => p.kind === 'trip').map((p) => p.id)));
+  /** Click turns the page and picks the trip; Shift-click picks a run; Ctrl/⌘-click adds or drops one (spec decision 8). */
+  function tripClick(e: MouseEvent, id: string) {
+    const toggle = e.metaKey || e.ctrlKey;
+    const next = listClick(cave.picks, 'trip', trips.map((t) => t.id), anchor || cave.trip, id, { shift: e.shiftKey, toggle });
+    if (!e.shiftKey) anchor = id;
+    if (!e.shiftKey && !toggle) {
+      cave.trip = id;
+      listOpen = false;
+    }
+    setPicks(next as { kind: PickKind; id: string }[]);
   }
 
   function pick(row: NotebookRow) {
@@ -216,7 +246,7 @@
   /** Enter in a reading keeps it; in the last shot, once its tape, compass and clino are in, it also starts the next one (From and To are already filled in), so a page is typed without the mouse. */
   function enterReading(e: KeyboardEvent, i: number) {
     if (e.key !== 'Enter') return;
-    (e.currentTarget as HTMLInputElement).blur(); // keeps the reading
+    (e.target as HTMLElement).blur(); // keeps the reading (the phone's tape box sends it up from inside)
     if (i !== lastShotRow || !cave.trip) return;
     void tick().then(() => {
       const row = engine.notebookPage(cave.trip)?.rows[i]; // read fresh: the panel redraws a moment later
@@ -268,6 +298,8 @@
     }
   }
 
+  /** The phone's trip list: the choice that starts a new trip instead of turning to one. */
+  const NEW_TRIP = 'new-trip'; // never a trip id (those are UUIDs)
   const tripLabel = (t: TripChoice) => `${t.index + 1}. ${t.name || 'Untitled trip'}${t.date ? ` (${t.date})` : ''}`;
   /** Phone: a closure's button closes the sheet it is in and brings its row into the list. */
   function showClosure(row: number) {
@@ -276,62 +308,149 @@
   }
 
   const closureRow = (i: number) => document.getElementById(`nb-row-${i}`)?.scrollIntoView({ block: 'center' });
+
+  /** The desktop bar's summary of the trip on screen; clicking it picks the trip (its settings show in the ribbon). */
+  const summary = $derived.by(() => {
+    void cave.version;
+    if (!page || !ready) return '';
+    const cavers = teamChips(loadSubjects({ trips: [page.trip] }), propById('trip.team')).length;
+    return tripSummary({ date: page.date, declination: page.declination, cavers, instruments: page.instruments });
+  });
+
+  /** Phone: the page as blocks. A station carries its outgoing shot on the same line (`A1  Tape Az Inc`) and its walls
+   * under it; splays, and a shot with no station before it, are blocks of their own. */
+  type Block = { kind: 'gap'; i: number } | { kind: 'station'; i: number; leg: number } | { kind: 'shot'; i: number };
+  const blocks = $derived.by(() => {
+    const rows = page?.rows ?? [];
+    const out: Block[] = [];
+    const taken = new Set<number>();
+    rows.forEach((r, i) => {
+      if (taken.has(i)) return;
+      if (r.kind === 'gap') out.push({ kind: 'gap', i });
+      else if (r.kind === 'station') {
+        let j = i + 1;
+        while (rows[j]?.kind === 'splay') j++;
+        const leg = rows[j]?.kind === 'shot' ? j : -1;
+        if (leg >= 0) taken.add(leg);
+        out.push({ kind: 'station', i, leg });
+      } else out.push({ kind: 'shot', i });
+    });
+    return out;
+  });
+
+  // Phone: a shot swiped left shows Delete behind it; swiping back, or a tap anywhere else, hides it.
+  let openShot = $state<string | null>(null);
+  let drag = $state<{ shot: string; x: number; y: number; dx: number; on: boolean } | null>(null);
+  /** A swipe ends in a click on the row: that click is not a tap. */
+  let swallow = false;
+  const offset = (shot: string | null) =>
+    !shot ? 0 : drag?.on && drag.shot === shot ? swipeOffset(drag.dx, openShot === shot) : openShot === shot ? -SWIPE_WIDTH : 0;
+  function swipeDown(e: PointerEvent, shot: string | null) {
+    swallow = false; // a swipe that ended with no click must not eat this press's tap
+    if (!shot || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    // A press in the field being typed in is editing (selecting, moving the caret), never a swipe.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && focused.matches('input, textarea, select, [contenteditable]') && focused.contains(e.target as Node)) return;
+    drag = { shot, x: e.clientX, y: e.clientY, dx: 0, on: false };
+  }
+  function swipeMove(e: PointerEvent) {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    if (!drag.on) {
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        drag.on = true;
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        (document.activeElement as HTMLElement | null)?.blur?.();
+      } else if (Math.abs(dy) > 10) drag = null; // a scroll
+      return;
+    }
+    drag.dx = dx;
+  }
+  function swipeUp() {
+    if (drag?.on) {
+      openShot = swipeEnd(drag.dx, openShot === drag.shot) ? drag.shot : null;
+      swallow = true;
+    }
+    drag = null;
+  }
+  function swipeClick(e: MouseEvent, shot: string | null) {
+    if (swallow) {
+      swallow = false;
+      e.stopPropagation();
+      e.preventDefault();
+    } else if (shot && openShot === shot) {
+      openShot = null;
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }
+  /** A press outside the open row closes it. */
+  function outside(e: PointerEvent) {
+    if (!openShot) return;
+    const t = e.target as HTMLElement;
+    if (!t.closest?.(`[data-shot="${openShot}"]`)) openShot = null;
+  }
+  function deleteShot(shot: string) {
+    openShot = null;
+    run(engine.notebookRemoveShot(shot));
+  }
 </script>
+
+<svelte:window onpointerdown={compact ? outside : undefined} />
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the panel takes Ctrl/Cmd+Z for its own undo -->
 <div class="panel" class:compact role="region" aria-label="Survey notebook" tabindex="-1" onkeydown={onKey}>
   {#if !compact}
   <div class="bar">
     <PanelUndo scope="notebook" label="in the notebook" />
-    <select
-      value={cave.trip}
-      aria-label="Trip"
-      onchange={(e) => {
-        const sel = e.currentTarget;
-        if (sel.value === NEW_TRIP) {
-          sel.value = cave.trip; // the list shows the trip on screen until the new one exists
-          newTrip();
-        } else cave.trip = sel.value;
-      }}
-    >
-      {#each trips as t}<option value={t.id}>{t.index + 1}. {t.name || 'Untitled trip'}{t.date ? ` (${t.date})` : ''}</option>{/each}
-      <option disabled>──────────</option>
-      <option value={NEW_TRIP}>+ New trip</option>
-    </select>
+    <div class="tripchip">
+      <button class="chipbtn" aria-haspopup="listbox" aria-expanded={listOpen} title="Turn to another trip, or pick trips to change their settings together" onclick={() => (listOpen = !listOpen)}>{trips.find((t) => t.id === cave.trip) ? tripLabel(trips.find((t) => t.id === cave.trip)!) : 'No trip'} <ChevronDown size={13} /></button>
+      {#if listOpen}
+        <div class="listveil" role="presentation" onclick={() => (listOpen = false)}></div>
+        <div class="triplist" role="listbox" aria-label="Trips" aria-multiselectable="true" tabindex="-1" onkeydown={(e) => e.key === 'Escape' && (listOpen = false)}>
+          {#each trips as t (t.id)}
+            <button role="option" aria-selected={pickedTrips.has(t.id)} class:cur={t.id === cave.trip} class:picked={pickedTrips.has(t.id)} onclick={(e) => tripClick(e, t.id)}>{tripLabel(t)}</button>
+          {/each}
+          <hr />
+          <button role="option" aria-selected="false" onclick={() => ((listOpen = false), newTrip())}><Plus size={13} /> New trip</button>
+        </div>
+      {/if}
+    </div>
     <button class="icon" title="Start a new trip (a new page)" aria-label="New trip" onclick={newTrip}><Plus size={15} /></button>
     <button class="icon" title={trips.length < 2 ? 'A cave needs at least one trip' : 'Delete this trip, its shots and what is drawn on them (Undo brings it back)'} aria-label="Delete trip" disabled={trips.length < 2 || !page} onclick={deleteTrip}><Trash2 size={15} /></button>
-    <button class="icon" title="Trip settings: name, date, team, starting station and station prefix" aria-label="Trip settings" disabled={!page} onclick={() => page && openTripSheet(page.trip)}><SlidersHorizontal size={15} /></button>
     {#if page}
-      <button class="scan" data-tour="notebook-scans" onclick={() => showPanel('scans')} title="Show this trip's scanned pages beside the notes"><ScanLine size={14} /> Scans</button>
-      {#key redraw}
-        <label>Name <input class="wide" value={page.name} maxlength="200" onchange={(e) => field('name', e.currentTarget.value)} onkeydown={enter} /></label>
-        <label>Date <input class="date" value={page.date} placeholder="YYYY-MM-DD" onchange={(e) => field('date', e.currentTarget.value)} onkeydown={enter} /></label>
-        <div class="teamcell">Team <TeamField trip={page.trip} /></div>
-        <label>Instruments <input value={page.instruments} maxlength="200" onchange={(e) => field('instruments', e.currentTarget.value)} onkeydown={enter} /></label>
-        <label title="Readings taken back from the far station. Shows the backsight columns; a trip that has any backsights shows them anyway."><input type="checkbox" checked={backsights} disabled={hasBacksights} onchange={(e) => page && (backsightsSet[page.trip] = e.currentTarget.checked)} /> Backsights</label>
-        <label title="Magnetic declination, degrees east. Changing it turns every bearing in this trip; the compass cells keep what was read.">Decl. <input class="num" use:numpad={{ signed: true, enter: 'done' }} value={page.declination ?? ''} onchange={(e) => declination(e.currentTarget.value)} onkeydown={enter} />°</label>
-      {/key}
+      <label title="Readings taken back from the far station; a trip that has any backsights shows them anyway"><input type="checkbox" checked={backsights} disabled={hasBacksights} onchange={(e) => page && (backsightsSet[page.trip] = e.currentTarget.checked)} /> Backsights</label>
+      <button class="scan" data-tour="notebook-scans" onclick={() => showPanel('scans')} title="This trip's scanned pages"><ScanLine size={14} /> Scans</button>
     {/if}
     {#if message}<span class="msg" role="alert">{message}</span>{/if}
+    {#if page}
+      <button class="summary" class:on={cave.pick.kind === 'trip' && cave.pick.id === page.trip} title="Trip settings" onclick={() => page && setPick('trip', page.trip)}>{summary}</button>
+    {/if}
   </div>
   {:else}
     <div class="chead">
-      <div class="r1">
+      <div class="r2">
         {@render lead?.()}
-        <select value={cave.trip} aria-label="Trip" onchange={(e) => (cave.trip = e.currentTarget.value)}>
+        <PanelUndo scope="notebook" label="in the notebook" />
+        <!-- New trip is the list's last choice, so the trip's name keeps the room (as the desktop's trip list does) -->
+        <select value={cave.trip} aria-label="Trip" onchange={(e) => {
+          const v = e.currentTarget.value;
+          if (v === NEW_TRIP) {
+            e.currentTarget.value = cave.trip;
+            newTrip();
+          } else cave.trip = v;
+        }}>
           {#each trips as t}<option value={t.id}>{tripLabel(t)}</option>{/each}
+          <option value={NEW_TRIP}>+ New trip</option>
         </select>
-        <button class="sq" title="Start a new trip (a new page)" aria-label="New trip" onclick={newTrip}><Plus size={18} /></button>
         <button class="moreb" aria-haspopup="dialog" disabled={!page} onclick={() => (sheet = { kind: 'more' })}>More{#if page && !page.date}<span class="dot" aria-label="no date"></span>{/if}</button>
       </div>
-      <div class="r2">
-        <PanelUndo scope="notebook" label="in the notebook" />
-        {#if message}
-          <span class="msg" role="alert">{message}</span>
-        {:else if page}
-          <span class="sum" role="status"><b>{formatLength(page.totals.length, units, 1)}</b> · {page.totals.shots} shots · {page.totals.splays} splays{#if page.totals.warnings}<span class="warn"> · {page.totals.warnings} to check</span>{/if}</span>
-        {/if}
-      </div>
+      {#if message}
+        <span class="msg" role="alert">{message}</span>
+      {:else if page}
+        <span class="sum" role="status"><b>{formatLength(page.totals.length, units, 1)}</b> · {page.totals.shots} shots · {page.totals.splays} splays{#if page.totals.warnings}<span class="warn"> · {page.totals.warnings} to check</span>{/if}</span>
+      {/if}
     </div>
   {/if}
 
@@ -339,7 +458,6 @@
     <div class="totals" role="status">
       <b>{formatLength(page.totals.length, units, 1)}</b> surveyed · {page.totals.shots} shots · {page.totals.splays} splays · {page.totals.stations} stations
       {#if page.totals.warnings}<span class="warn">· {page.totals.warnings} to check</span>{/if}
-      {#if !page.date}<span class="warn" title="The trip's date sets its magnetic declination and goes into Compass, Walls and Survex exports (without one, Compass gets 1 1 1900). Type it in Date above.">· no date</span>{/if}
       {#if page.unit !== unitName(units)}<span class="note">Written in {page.unit === 'ft' ? 'feet' : 'metres'}</span>{/if}
     </div>
     <div class="scroll">
@@ -373,7 +491,7 @@
                   <td></td>
                 </tr>
               {:else}
-                <tr id="nb-row-{i}" class="shot" class:splay={r.kind === 'splay'} class:out={r.excluded} class:bad={r.warn !== ''} class:sel={(cave.pick.kind === 'leg' || cave.pick.kind === 'splay') && cave.pick.id === r.shot} title={r.warn} onclick={() => pick(r)} oncontextmenu={(e) => rowMenu(e, r)}>
+                <tr id="nb-row-{i}" data-shot={r.shot} class="shot" class:splay={r.kind === 'splay'} class:out={r.excluded} class:bad={r.warn !== ''} class:sel={(cave.pick.kind === 'leg' || cave.pick.kind === 'splay') && cave.pick.id === r.shot} title={r.warn} onclick={() => pick(r)} oncontextmenu={(e) => rowMenu(e, r)}>
                   <td class="st">{#if r.kind === 'splay'}<span class="splay-name">{r.label}</span>{/if}</td>
                   <td><input class="num" use:numpad={{ enter: 'done' }} value={r.distance === null ? '' : lengthText(r.distance, units)} aria-label="Tape" onchange={(e) => reading(r, 'distance', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>
                   <td><input class="num" use:numpad={{ enter: 'done' }} value={angleText(r.az_fs)} aria-label="Compass foresight" onchange={(e) => reading(r, 'az_fs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>
@@ -386,8 +504,6 @@
                   <td><button class="icon" tabindex="-1" title="Delete this shot" aria-label="Delete shot" onclick={(e) => { e.stopPropagation(); if (r.shot) run(engine.notebookRemoveShot(r.shot)); }}><Trash2 size={13} /></button></td>
                 </tr>
               {/if}
-            {:else}
-              <tr><td colspan={columns} class="none">This trip has no shots yet. Open your scans, find the first line of the survey, and type its stations below (From and To), then press Enter: the shot appears here with its tape, compass and clino ready to fill in. Tab moves through them in the order the notes are written; Enter after the last reading starts the next shot.</td></tr>
             {/each}
           </tbody>
         {/key}
@@ -409,43 +525,75 @@
       </div>
     {/if}
   {:else if page}
-    <div class="clist" class:nobs={!notebookDisplay.backsights}>
-      <div class="colhead"><span>Tape</span><span>Az fs</span>{#if notebookDisplay.backsights}<span>Az bs</span>{/if}<span>Inc fs</span>{#if notebookDisplay.backsights}<span>Inc bs</span>{/if}<span></span></div>
+    {#snippet readings(r: NotebookRow, i: number)}
+      <!-- svelte-ignore a11y_no_static_element_interactions: Enter in a reading goes on to the next shot -->
+      <span class="tape" onkeydown={(e) => enterReading(e, i)}><LengthField id="nb-tape-{i}" prefix="Tape" name="Tape" min={0} bind:value={() => r.distance, (v) => setTape(r, v)} /></span>
+      <label class="c"><i>Az</i><input class="num" inputmode="decimal" value={angleText(r.az_fs)} aria-label="Compass foresight" onchange={(e) => reading(r, 'az_fs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></label>
+      {#if notebookDisplay.backsights}<label class="c"><i>bs</i><input class="num" inputmode="decimal" value={angleText(r.az_bs)} aria-label="Compass backsight" onchange={(e) => reading(r, 'az_bs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></label>{/if}
+      <label class="c"><i>Inc</i><input class="num" inputmode="text" value={angleText(r.inc_fs)} aria-label="Clino foresight" onchange={(e) => reading(r, 'inc_fs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></label>
+      {#if notebookDisplay.backsights}<label class="c"><i>bs</i><input class="num" inputmode="text" value={angleText(r.inc_bs)} aria-label="Clino backsight" onchange={(e) => reading(r, 'inc_bs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></label>{/if}
+    {/snippet}
+    <div class="clist" class:bs={notebookDisplay.backsights}>
       {#key redraw}
-        {#each page.rows as r, i (i)}
-          {#if r.kind === 'gap'}
-            <div id="nb-row-{i}" class="cgap"></div>
-          {:else if r.kind === 'station'}
-            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the cells inside take the keys -->
-            <div id="nb-row-{i}" class="cst" class:sel={cave.pick.kind === 'station' && cave.pick.id === r.station} onclick={() => pick(r)}>
-              <button class="stn" aria-label="Station {r.label}: name and note" onclick={() => (sheet = { kind: 'row', i })}>{r.label}{#if r.note}<span class="dot" aria-hidden="true"></span>{/if}</button>
-              {#each SIDES as s}
-                {#if r.lrud && r.lrud_editable}
-                  <label class="c"><i>{SIDE_LETTER[s]}</i><input class="num" inputmode="text" value={lrudText(r.lrud[s], r.lrud[`${s}_open`], units)} aria-label="{s} of {r.label}" onchange={(e) => side(r, s, e.currentTarget.value)} onkeydown={enter} /></label>
-                {:else if r.lrud}
-                  <span class="c ro"><i>{SIDE_LETTER[s]}</i>{lrudText(r.lrud[s], r.lrud[`${s}_open`], units)}</span>
-                {:else}
-                  <span></span>
-                {/if}
-              {/each}
-              <span></span>
-            </div>
+        {#each blocks as b (b.i)}
+          {@const r = page.rows[b.i]}
+          {#if b.kind === 'gap'}
+            <div id="nb-row-{b.i}" class="cgap"></div>
           {:else}
-            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the cells inside take the keys -->
-            <div id="nb-row-{i}" class="cshot" class:splay={r.kind === 'splay'} class:out={r.excluded} class:bad={r.warn !== ''} class:sel={(cave.pick.kind === 'leg' || cave.pick.kind === 'splay') && cave.pick.id === r.shot} title={r.warn} onclick={() => pick(r)}>
-              {#if r.kind === 'splay'}
-                <button class="cl" aria-label="Splay {r.label}: note" disabled={!r.note_source} onclick={() => (sheet = { kind: 'row', i })}>{r.label}{#if r.note}<span class="dot" aria-hidden="true"></span>{/if}</button>
-              {/if}
-              <input class="num" inputmode="decimal" value={r.distance === null ? '' : lengthText(r.distance, units)} aria-label="Tape" onchange={(e) => reading(r, 'distance', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} />
-              <input class="num" inputmode="decimal" value={angleText(r.az_fs)} aria-label="Compass foresight" onchange={(e) => reading(r, 'az_fs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} />
-              {#if notebookDisplay.backsights}<input class="num" inputmode="decimal" value={angleText(r.az_bs)} aria-label="Compass backsight" onchange={(e) => reading(r, 'az_bs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} />{/if}
-              <input class="num" inputmode="text" value={angleText(r.inc_fs)} aria-label="Clino foresight" onchange={(e) => reading(r, 'inc_fs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} />
-              {#if notebookDisplay.backsights}<input class="num" inputmode="text" value={angleText(r.inc_bs)} aria-label="Clino backsight" onchange={(e) => reading(r, 'inc_bs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} />{/if}
-              <button class="del" tabindex="-1" aria-label="Delete shot" onclick={(e) => { e.stopPropagation(); if (r.shot) run(engine.notebookRemoveShot(r.shot)); }}><Trash2 size={16} /></button>
+            {@const leg = b.kind === 'station' ? (b.leg >= 0 ? page.rows[b.leg] : null) : r}
+            {@const shot = leg?.shot ?? null}
+            <div class="swipe" data-shot={shot}>
+              {#if shot}<button class="sdel" tabindex={openShot === shot ? 0 : -1} aria-hidden={openShot !== shot} onclick={() => deleteShot(shot)}><Trash2 size={16} /> Delete</button>{/if}
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the cells inside take the keys; the swipe is a touch gesture over them -->
+              <div
+                class="track"
+                class:moving={drag?.on && drag.shot === shot}
+                style:transform="translateX({offset(shot)}px)"
+                onpointerdown={(e) => swipeDown(e, shot)}
+                onpointermove={swipeMove}
+                onpointerup={swipeUp}
+                onpointercancel={() => (drag = null)}
+                onclickcapture={(e) => swipeClick(e, shot)}
+              >
+                {#if b.kind === 'station'}
+                  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the cells inside take the keys -->
+                  <div id="nb-row-{b.i}" class="cst" class:sel={cave.pick.kind === 'station' && cave.pick.id === r.station} onclick={() => pick(r)}>
+                    <button class="stn" aria-label="Station {r.label}: name and note" onclick={(e) => { e.stopPropagation(); pick(r); sheet = { kind: 'row', i: b.i }; }}>{r.label}{#if r.note}<span class="dot" aria-hidden="true"></span>{/if}</button>
+                    {#if leg}
+                      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the cells inside take the keys -->
+                      <div id="nb-row-{b.leg}" class="cl1" class:out={leg.excluded} class:bad={leg.warn !== ''} class:sel={cave.pick.kind === 'leg' && cave.pick.id === leg.shot} title={leg.warn} onclick={(e) => { e.stopPropagation(); pick(leg); }}>
+                        {@render readings(leg, b.leg)}
+                      </div>
+                    {:else}
+                      <div class="cl1"></div>
+                    {/if}
+                    <span></span>
+                    <div class="cl2">
+                      {#each SIDES as s}
+                        {#if r.lrud && r.lrud_editable}
+                          <label class="c"><i>{SIDE_LETTER[s]}</i><input class="num" inputmode="text" value={lrudText(r.lrud[s], r.lrud[`${s}_open`], units)} aria-label="{s} of {r.label}" onchange={(e) => side(r, s, e.currentTarget.value)} onkeydown={enter} /></label>
+                        {:else if r.lrud}
+                          <span class="c ro"><i>{SIDE_LETTER[s]}</i>{lrudText(r.lrud[s], r.lrud[`${s}_open`], units)}</span>
+                        {:else}
+                          <span></span>
+                        {/if}
+                      {/each}
+                    </div>
+                  </div>
+                {:else}
+                  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the cells inside take the keys -->
+                  <div id="nb-row-{b.i}" class="cst cshot" class:splay={r.kind === 'splay'} class:sel={(cave.pick.kind === 'leg' || cave.pick.kind === 'splay') && cave.pick.id === r.shot} onclick={() => pick(r)}>
+                    {#if r.kind === 'splay'}
+                      <button class="stn cl" aria-label="Splay {r.label}: note" disabled={!r.note_source} onclick={(e) => { e.stopPropagation(); pick(r); sheet = { kind: 'row', i: b.i }; }}>{r.label}{#if r.note}<span class="dot" aria-hidden="true"></span>{/if}</button>
+                    {:else}
+                      <span></span>
+                    {/if}
+                    <div class="cl1" class:out={r.excluded} class:bad={r.warn !== ''} title={r.warn}>{@render readings(r, b.i)}</div>
+                  </div>
+                {/if}
+              </div>
             </div>
           {/if}
-        {:else}
-          <p class="none">No shots yet. Type From and To below, then Add.</p>
         {/each}
       {/key}
     </div>
@@ -463,7 +611,7 @@
             <label class="fld">Date <input placeholder="YYYY-MM-DD" value={page.date} onchange={(e) => field('date', e.currentTarget.value)} onkeydown={enter} /></label>
             <label class="fld">Declination ° <input inputmode="text" value={page.declination ?? ''} onchange={(e) => declination(e.currentTarget.value)} onkeydown={enter} /></label>
           </div>
-          <div class="fld">Team <TeamField bind:this={moreTeam} trip={page.trip} /></div>
+          <div class="fld">Team <TeamField bind:this={moreTeam} trip={page.trip} popup /></div>
           <label class="fld">Instruments <input value={page.instruments} maxlength="200" onchange={(e) => field('instruments', e.currentTarget.value)} onkeydown={enter} /></label>
         {/key}
         {#if page.closures.length}
@@ -493,17 +641,24 @@
       {/if}
     </NotebookSheet>
   {:else}
-    <p class="none">Open a cave to see its notebook.</p>
+    <p class="none">No cave open</p>
   {/if}
 </div>
 
 <style>
+  .tripchip { position: relative; }
+  .chipbtn { font: inherit; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); color: var(--text); cursor: pointer; max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .listveil { position: fixed; inset: 0; z-index: 40; }
+  .triplist { position: absolute; z-index: 41; top: 100%; left: 0; margin-top: 2px; min-width: 260px; max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
+  .triplist button { text-align: left; font: inherit; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--text); cursor: pointer; }
+  .triplist button:hover { background: var(--panel-2); }
+  .triplist button.cur { font-weight: 600; }
+  .triplist button.picked { background: var(--accent-bg); color: var(--accent); }
+  .triplist hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
   .panel { display: flex; flex-direction: column; height: 100%; background: var(--panel); color: var(--text); font-size: 13px; outline: none; }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
   .bar label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
   input, select { font: inherit; font-size: 12px; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); min-width: 0; }
-  .wide { width: 150px; }
-  .date { width: 100px; }
   input.num { width: 4.6em; text-align: right; }
   .msg { color: var(--danger); font-size: 12px; }
   .totals { padding: 4px 10px; border-bottom: 1px solid var(--line); font-size: 12px; }
@@ -536,6 +691,8 @@
   .closure { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--text); cursor: pointer; font-size: 12px; }
   .none { padding: 14px; color: var(--muted); }
   button.scan { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); cursor: pointer; }
+  button.summary { margin-left: auto; font: inherit; font-size: 12px; padding: 2px 6px; border: 0; border-radius: var(--radius); background: none; color: var(--muted); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  button.summary:hover, button.summary.on { color: var(--text); background: var(--panel-2); }
   button.icon { background: none; border: none; color: var(--muted); cursor: pointer; padding: 2px; }
   button.icon:hover { color: var(--text); }
   button.icon:disabled { opacity: 0.35; cursor: default; }
@@ -545,37 +702,48 @@
   .compact input, .compact select { font-size: 16px; height: 40px; box-sizing: border-box; padding: 0 6px; }
   .compact button { min-height: 40px; touch-action: manipulation; }
   .chead { display: flex; flex-direction: column; gap: 2px; padding: var(--p-gap, 4px) var(--p-pad, 6px); border-bottom: 1px solid var(--line); flex: none; }
-  .r1, .r2 { display: flex; align-items: center; gap: var(--p-gap, 4px); }
-  .r1 select { flex: 1; min-width: 0; }
-  .sq, .r2 :global(button) { flex: none; width: 40px; height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--p-radius, 8px); background: var(--panel-2); color: var(--text); }
+  .r2 { display: flex; align-items: center; gap: var(--p-gap, 4px); }
+  .r2 select { flex: 1; min-width: 0; }
+  .r2 :global(button.moreb) { width: auto; }
+  .r2 :global(button) { flex: none; width: 40px; height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--p-radius, 8px); background: var(--panel-2); color: var(--text); }
   .r2 :global(button:disabled), .compact button:disabled { opacity: 0.4; }
   button.moreb, .cadd button, button.nxt { flex: none; position: relative; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--p-radius, 8px); background: var(--panel-2); color: var(--text); font: inherit; }
   .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-left: 4px; vertical-align: middle; }
-  .sum, .r2 .msg { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sum, .chead .msg { flex: none; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sum b { color: var(--text); }
   .sum .warn { color: var(--warn); }
-  .r2 .msg { color: var(--danger); }
+  .chead .msg { color: var(--danger); }
   .clist { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; padding: 0 var(--p-pad, 6px); }
-  .colhead, .cshot { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) 40px; gap: 3px; align-items: center; }
-  .nobs .colhead, .nobs .cshot { grid-template-columns: repeat(3, minmax(0, 1fr)) 40px; }
-  .colhead { position: sticky; top: 0; z-index: 2; background: var(--panel); padding: 3px 0; font-size: 11px; font-weight: 600; color: var(--muted); text-align: center; border-bottom: 1px solid var(--line); }
-  .cst { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) 40px; gap: 3px; align-items: center; margin-top: var(--p-gap, 4px); padding: 2px 0; background: var(--panel-2); border-top: 1px solid var(--line); }
-  .cst .stn { width: 100%; padding: 0 4px; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; color: var(--text); font: inherit; font-weight: 600; }
+  /* A station block: label, then its outgoing shot's Tape Az Inc on one line; its L R U D under them. */
+  .swipe { position: relative; overflow: hidden; margin-top: var(--p-gap, 4px); border-top: 1px solid var(--line); }
+  .sdel { position: absolute; top: 0; right: 0; bottom: 0; width: 88px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 0; border-radius: 0; background: var(--danger); color: #fff; font: inherit; font-weight: 600; }
+  .track { position: relative; background: var(--panel); transition: transform 0.18s ease-out; touch-action: pan-y; }
+  .track.moving { transition: none; }
+  .cst { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 3px; align-items: center; padding: 2px 0; }
+  .cst .stn { width: 48px; min-height: 44px; padding: 0 2px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; color: var(--text); font: inherit; font-weight: 600; }
+  .cst .stn.cl { font-weight: 400; font-size: 12px; color: var(--muted); border-left: 2px solid var(--line); padding-left: 4px; }
+  .cl1, .cl2 { display: grid; gap: 3px; align-items: center; min-width: 0; }
+  .cl1 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bs .cl1 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .cl2 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .c { position: relative; display: block; min-width: 0; }
   .c i { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 11px; color: var(--muted); pointer-events: none; }
   .c input { width: 100%; }
-  .cst .c input.num { padding-left: 14px; padding-right: 3px; }
-  .cshot input.num { width: 100%; text-align: center; padding: 0 2px; }
-  .cst input.num { text-align: right; }
-  .compact .ro.c { text-align: right; font-size: 14px; line-height: 40px; padding-right: 3px; }
-  .cshot { padding: 1px 0; }
-  .cshot .cl { grid-column: 1 / -1; min-height: 24px; justify-self: start; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; padding: 0 4px; border-left: 2px solid var(--line); }
-  .compact .cshot .cl { min-height: 24px; }
-  .cshot .del { width: 40px; padding: 0; display: inline-grid; place-items: center; border: 0; background: none; color: var(--muted); }
+  .compact .c input.num { height: 44px; text-align: right; padding: 0 4px 0 22px; }
+  .cl2 .c input.num { padding-left: 14px; }
+  .compact .ro.c { display: block; text-align: right; font-size: 14px; line-height: 44px; padding-right: 4px; }
+  .tape { display: block; min-width: 0; }
+  .tape :global(.field) { display: flex; width: 100%; font-size: 16px; }
+  .tape :global(.unit) { display: none; }
+  .tape :global(.box) { height: 44px; box-sizing: border-box; padding: 0 4px; background: var(--panel-2); border-radius: var(--radius); }
+  .tape :global(.box i) { font-size: 11px; }
+  .tape :global(.box input) { font-size: 16px; padding: 0; }
+  .tape :global(.msg) { display: none; }
   .cgap { height: 10px; background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 5px); margin: 2px 0; }
-  .cshot.sel, .cst.sel { outline: 1px solid var(--accent); outline-offset: -1px; }
-  .cshot.out { text-decoration: line-through; opacity: 0.6; }
-  .cshot.bad input { border-color: var(--warn); }
+  .cst.sel .stn, .cl1.sel { outline: 1px solid var(--accent); outline-offset: -1px; }
+  .cshot.sel { outline: 1px solid var(--accent); outline-offset: -1px; }
+  .cl1.out { text-decoration: line-through; opacity: 0.6; }
+  .cl1.bad input, .cl1.bad :global(.box) { border-color: var(--warn); }
   .cadd { display: grid; grid-template-columns: 1fr 1fr auto auto; align-items: center; gap: var(--p-gap, 4px); padding: var(--p-gap, 4px) var(--p-pad, 6px); border-top: 1px solid var(--line); background: var(--panel); flex: none; }
   .cadd .c i { top: 9px; transform: none; font-size: 10px; }
   .cadd .c input { padding-top: 10px; }
@@ -586,5 +754,4 @@
   .fld input { width: 100%; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--p-gap, 4px); }
   .compact .none { padding: var(--p-pad, 6px); }
-  .teamcell { display: inline-flex; align-items: center; gap: 4px; }
 </style>
