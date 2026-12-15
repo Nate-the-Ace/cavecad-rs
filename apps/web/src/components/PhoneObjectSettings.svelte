@@ -113,13 +113,13 @@
   const title = $derived(
     mode === 'pick' && pickKind ? (REGISTRY_NAMES[pickKind] ?? inspectorFor(pickKind)?.title ?? '') : mode === 'multi' || infos.length > 1 ? 'Multiple' : category(kind),
   );
-  /** The full sheet's title names the thing, as the slide-up's header does: "Station A1", "Leg A1 → A2", "Splay A1 splay". */
+  /** The full sheet's title names the thing, as the slide-up's header does: "Station A1", "Leg A1 → A2", "Splay at A1". */
   const fullTitle = $derived.by(() => {
     const s = subjects[0];
     if (s?.type === 'station') return `${title} ${(s.data as { label: string }).label}`;
     if (s?.type === 'shot') {
       const d = s.data as { from: string; to: string; splay: boolean };
-      return `${title} ${d.splay ? `${d.from} splay` : `${d.from} → ${d.to}`}`;
+      return d.splay ? `${title} at ${d.from}` : `${title} ${d.from} → ${d.to}`;
     }
     return title;
   });

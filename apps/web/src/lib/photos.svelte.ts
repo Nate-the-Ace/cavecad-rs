@@ -81,10 +81,42 @@ export interface HeldPicture {
   aim: { heading: number | null; tilt: number | null };
   raw: RawTrack | null;
   depth: Uint8Array | null;
+  /** The cave it was taken in: the file's `cave_id` ('' while the cave has none yet) and the shelf place ('' for a sample). */
+  cave: HeldCave;
 }
-/** The held pictures, by kind of button (`<scope>:<mode>`): kept here rather than in the button, so a closed panel or a
- * closed or switched cave never loses one; the same kind of button shows it again with "Choose station". */
+/** Which cave a held picture belongs to. */
+export interface HeldCave {
+  caveId: string;
+  place: string;
+}
+/** The open cave, as a held picture is tagged. Reads the shelf's fields, so a derived that calls it follows a switch. */
+export function openCave(): HeldCave {
+  const place = shelf.currentId || shelf.sample;
+  return { caveId: engine.caveId(), place };
+}
+/** Whether `c` is the open cave: equal `cave_id`s when both have one, else the same shelf place (a cave gets its id on its first save). */
+export function isOpenCave(c: HeldCave): boolean {
+  const now = openCave();
+  return c.caveId && now.caveId ? c.caveId === now.caveId : c.place === now.place;
+}
+/** The held pictures, by kind of button and cave (`<scope>:<mode>#<n>`): kept here rather than in the button, so a closed
+ * panel or a closed or switched cave never loses one. Only the cave it was taken in shows it again ("Choose station")
+ * or saves it; in another cave it stays held, unseen. Use `heldFor` / `holdPicture` / `releasePicture`. */
 export const heldPictures = $state<Record<string, HeldPicture>>({});
+/** The picture held for this kind of button in the open cave, or null. */
+export function heldFor(base: string): HeldPicture | null {
+  for (const [k, h] of Object.entries(heldPictures)) if (k.startsWith(`${base}#`) && isOpenCave(h.cave)) return h;
+  return null;
+}
+/** Holds a picture for the open cave (one per kind of button per cave). */
+export function holdPicture(base: string, h: Omit<HeldPicture, 'cave'>) {
+  releasePicture(base);
+  heldPictures[`${base}#${Date.now()}-${Math.random().toString(36).slice(2)}`] = { ...h, cave: openCave() };
+}
+/** Drops the open cave's held picture of this kind (after it is kept). */
+export function releasePicture(base: string) {
+  for (const [k, h] of Object.entries(heldPictures)) if (k.startsWith(`${base}#`) && isOpenCave(h.cave)) delete heldPictures[k];
+}
 
 /** Pictures found this session, by path. */
 const found = new Map<string, Blob>();

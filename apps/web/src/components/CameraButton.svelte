@@ -17,7 +17,7 @@
   import { engine, type Scope } from '../lib/engine';
   import { survey } from '../lib/survey.svelte';
   import { cave } from '../lib/cave.svelte';
-  import { addPhotos, heldPictures, photos, retakePhoto, type RawTrack } from '../lib/photos.svelte';
+  import { addPhotos, heldFor, holdPicture, photos, releasePicture, retakePhoto, type RawTrack } from '../lib/photos.svelte';
   import { cameraAim, isFreshShot, setLensFromFov, standingTarget, type OrientationSample } from '../lib/photo-files';
   import { deviceStorage, rememberedFor } from '../lib/photo-credit';
   import { clipRecorderAvailable, recordClipNative, takeClipNative } from '../lib/desktop';
@@ -88,7 +88,7 @@
   /** A picture or clip taken with `ask`, waiting for its station (`asking`: the question is open). Kept in `heldPictures`
    * (lib/photos.svelte.ts), not here, so it outlives this button: the same kind of button picks it up again. */
   const heldKey = $derived(`${scope}:${mode}`);
-  const held = $derived(ask ? (heldPictures[heldKey] ?? null) : null);
+  const held = $derived(ask ? heldFor(heldKey) : null);
   let asking = $state(false);
 
   /** Saves a picture or clip: a new photo at `to` (default: the button's station; then the sheet), or the retake of `photo`. */
@@ -110,7 +110,7 @@
   /** Holds a new picture until its station is chosen (`ask`), or saves it. */
   async function keepNew(file: File, aim: Aim, raw: RawTrack | null, depth: Uint8Array | null) {
     if (ask) {
-      heldPictures[heldKey] = { file, aim, raw, depth };
+      holdPicture(heldKey, { file, aim, raw, depth });
       message = '';
       asking = true;
     } else await save(file, aim, '', raw, depth);
@@ -124,7 +124,7 @@
     await save(h.file, h.aim, '', h.raw, h.depth, { station: s.id, label: '', trip: cave.trip });
     // kept: no longer held; not kept: it stays held (one copy, not also an unkept one), and Choose station tries again
     if (unkept) unkept = null;
-    else delete heldPictures[heldKey];
+    else releasePicture(heldKey);
   }
 
   function retry() {
