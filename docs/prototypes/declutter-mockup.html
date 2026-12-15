@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Declutter</title>
+<style>
+  /* The app's dark tokens (apps/web/src/app.css, phone.css). */
+  :root { --bg: #151f28; --panel: #1b2733; --panel-2: #213040; --line: #374d62; --text: #ecf5fe; --muted: #a9b8c6; --accent: #188cff; --accent-bg: #2e455c; --field: #121a21; --warn: #f0b24a; --ok: #2fb36d; --danger: #ff7b6b; }
+  * { box-sizing: border-box; }
+  svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  svg.i.s { width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; }
+  .b.sm svg.i { width: 15px; height: 15px; }
+  body { margin: 0; background: #0e151c; color: var(--text); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .page { max-width: 1240px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .lede { color: var(--muted); margin: 0 0 18px; max-width: 900px; }
+  h2.part { font-size: 18px; margin: 34px 0 6px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+  .item { margin: 22px 0; }
+  .item h3 { font-size: 15px; margin: 0 0 2px; }
+  .item h3 .n { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-right: 6px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; }
+  .item .why { color: var(--muted); font-size: 13px; margin: 0 0 8px; max-width: 900px; }
+  .pair { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  .card { width: 375px; max-width: calc(100vw - 32px); background: var(--bg); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .card.wide { width: 580px; }
+  .card .lab { padding: 4px 10px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--panel); border-bottom: 1px solid var(--line); }
+  .card.after .lab { color: var(--ok); }
+  .in { padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .b { min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; }
+  .b.sm { min-height: 32px; padding: 0 8px; font-size: 12px; border-radius: 8px; }
+  .b.pri { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .b.danger { color: var(--danger); }
+  .b.f1 { flex: 1; min-width: 0; }
+  .b.icon { width: 40px; padding: 0; }
+  .b.cut { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .fld { flex: 1; min-width: 0; min-height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); display: flex; align-items: center; color: var(--muted); font-size: 13px; }
+  .txt { font-size: 12px; color: var(--muted); }
+  .tip { display: flex; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 13px; }
+  .pill { height: 30px; padding: 0 10px; border-radius: 15px; border: 1px solid var(--line); display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+  .pill.on { border-color: var(--ok); color: var(--text); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; }
+  .dot.on { background: var(--ok); border-color: var(--ok); }
+  .sec { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-top: 4px; }
+  .disc { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; }
+  .lst { display: flex; flex-direction: column; }
+  .lst .r { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 6px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .lst .r b { width: 34px; }
+  .chip { padding: 1px 7px; border-radius: 10px; font-size: 11px; background: var(--accent-bg); }
+  .chip.warn { background: #5a4520; color: var(--warn); }
+  .pre { font: 11px ui-monospace, monospace; color: var(--muted); background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+  .rib { display: flex; gap: 2px; padding: 4px; background: var(--panel); border-bottom: 1px solid var(--line); overflow: hidden; }
+  .grp { display: flex; flex-direction: column; align-items: center; padding: 2px 6px; border-right: 1px solid var(--line); font-size: 11px; }
+  .grp .bs { display: flex; gap: 2px; }
+  .grp .bs span { width: 34px; height: 30px; border-radius: 6px; background: var(--panel-2); display: grid; place-items: center; font-size: 10px; }
+  .grp .nm { color: var(--muted); font-size: 10px; margin-top: 2px; }
+  .mark { outline: 1px dashed var(--warn); outline-offset: 1px; }
+  .anno { margin: 6px 0 0; font-size: 12px; color: var(--warn); font-style: italic; }
+  .anno::before { content: ""; }
+  .qs { margin-top: 40px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); max-width: 900px; }
+  .qs h2 { margin: 0 0 6px; font-size: 17px; }
+  .qs li { margin: 6px 0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="cam" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="plane" viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></symbol>
+  <symbol id="bt" viewBox="0 0 24 24"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+  <symbol id="redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13"/></symbol>
+  <symbol id="kbd" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="sqcheck" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="sq" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/></symbol>
+  <symbol id="pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/></symbol>
+</svg>
+<div class="page">
+  <h1>Clean-up: less on screen at once</h1>
+  <p class="lede">Seventeen places from the audit, phone first. Each shows <b>Now</b> and a <b>Proposed</b> version. Nothing is
+  taken away: things move behind ⋯ / More, merge, or show only when needed. Dashed outlines mark what changed. Notes in yellow italics (with a pencil) are my design notes, not text in the app. Questions at the end.</p>
+
+  <h2 class="part">Everywhere</h2>
+  <div class="item"><h3><span class="n">0</span>No helper text anywhere</h3>
+    <p class="why">Your rule: instruction lines go. About 26 screens have them (tips under lists, "Click … for …" lines, paragraphs under switches, empty-state essays). Each one is removed, and where the control was not obvious, the control itself is fixed instead.</p>
+    <div class="pair">
+      <div class="card"><div class="lab">Now (Scans panel)</div><div class="in"><div class="row"><span class="b sm">Add scans…</span><span class="b sm">Trim to outline</span></div><div class="txt">Click a page (Shift / Ctrl for several), or a scan in a view, for its settings in the ribbon</div><div class="lst"><div class="r">page-1.png</div><div class="r">page-2.png</div></div></div></div>
+      <div class="card after"><div class="lab">Proposed</div><div class="in"><div class="row"><span class="b sm">Add scans…</span><span class="b sm">Trim to outline</span></div><div class="lst mark"><div class="r">page-1.png</div><div class="r">page-2.png</div></div></div></div>
+      <div class="card"><div class="lab">Now (empty list)</div><div class="in"><div class="txt">No scans yet. Add scans… (pictures or PDFs, or a whole folder of them). They are kept with the cave in this browser, and go inside its file when you save it. You can also drop them here.</div></div></div>
+      <div class="card after"><div class="lab">Proposed (empty list)</div><div class="in"><span class="b mark" style="min-height:80px;border-style:dashed"><svg class="i"><use href="#plus"/></svg> Add scans</span></div></div>
+    </div>
+    <p class="anno"><svg class="i s"><use href="#pen"/></svg>What replaces a help line, in order of preference: a clearer button name or icon; an empty state that is itself the button; a tooltip (desktop only, never the only way to learn something essential); the panel's ? (Handbook) link. Warnings that need action (e.g. "2 to check") stay: they are status, not instructions.</p>
+    <p class="anno"><svg class="i s"><use href="#pen"/></svg>One icon style everywhere: the few text glyphs used as icons (▶ on clip tiles, ⚠ on warnings, ★ for favourite caves, ✓, ▸) become the same flat line icons as the rest. Reactions people send each other (thumbs up, party) stay as they are: they are messages, not icons.</p>
+  </div>
+
+  <h2 class="part">Phone</h2>
+
+  <div class="item"><h3><span class="n">1</span>Survey: the buttons under Take shot</h3>
+    <p class="why">Four labelled buttons share one row at 375 pt, so "Undo last shot" and "Next station" are cut off, on the most-tapped screen.</p>
+    <div class="pair">
+      <div class="card"><div class="lab">Now</div><div class="in"><div class="b pri">Take shot A14 → A15</div><div class="row"><span class="b f1 cut">Undo last shot</span><span class="b f1 cut">Next station <svg class="i"><use href="#right"/></svg></span><span class="b f1"><svg class="i"><use href="#cam"/></svg> Photo</span><span class="b f1"><svg class="i"><use href="#mic"/></svg> Note</span></div></div></div>
+      <div class="card after"><div class="lab">Proposed</div><div class="in"><div class="b pri">Take shot A14 → A15</div><div class="row mark"><span class="b f1">Undo shot</span><span class="b f1">Next station <svg class="i"><use href="#right"/></svg></span><span class="b icon"><svg class="i"><use href="#cam"/></svg></span><span class="b icon"><svg class="i"><use href="#mic"/></svg></span></div></div></div>
+    </div></div>
+
+  <div class="item"><h3><span class="n">2</span>Survey: the instrument shown three times</h3>
+    <p class="why">The menu button's dot, the "No instrument" pill and Connect all say the same thing. One status button: Connect when idle, the device name when linked (tap: Disconnect / Connection settings).</p>
+    <div class="pair">
+      <div class="card"><div class="lab">Now</div><div class="in"><div class="row"><span class="b icon"><svg class="i"><use href="#undo"/></svg></span><span class="b icon"><svg class="i"><use href="#redo"/></svg></span><span style="flex:1;display:flex;flex-direction:column;gap:2px;align-items:center"><span class="pill">No instrument</span><span class="txt" style="text-decoration:underline dotted">ENTRANCE SERIES</span></span><span class="b pri"><svg class="i"><use href="#bt"/></svg> Connect</span><span class="b icon"><svg class="i"><use href="#more"/></svg></span></div></div></div>
+      <div class="card after"><div class="lab">Proposed</div><div class="in"><div class="row"><span class="b icon"><svg class="i"><use href="#undo"/></svg></span><span class="b icon"><svg class="i"><use href="#redo"/></svg></span><span class="txt" style="flex:1;text-decoration:underline dotted;font-size:13px;color:var(--text)">ENTRANCE SERIES</span><span class="b pri mark"><svg class="i"><use href="#bt"/></svg> Connect</span><span class="b icon"><svg class="i"><use href="#more"/></svg></span></div><div class="row"><span class="txt">linked:</span><span class="b mark"><span class="dot on"></span> DistoX2<svg class="i"><use href="#chev"/></svg></span></div></div></div>
+    </div></div>
+
+  <div class="item"><h3><span class="n">3</span>Survey: the Airplane Mode tip</h3>
+    <p class="why">About 35 words and two buttons, every time the Survey screen opens online with no instrument.</p>
+    <div class="pair">
+      <div class="card"><div class="lab">Now</div><div class="in"><div class="tip"><svg class="i"><use href="#plane"/></svg> <span><b>Going underground?</b> Turn on Airplane Mode to save battery. CaveCAD works fully offline and syncs when you are back in signal. Then turn Bluetooth back on and Connect.<br><span class="b sm">× Got it</span> <span class="txt">Don't show again</span></span></div></div></div>
+      <div class="card after"><div class="lab">Proposed</div><div class="in"><div class="tip mark" style="align-items:center"><svg class="i"><use href="#plane"/></svg> <span style="flex:1">Going underground? Airplane Mode saves battery.</span><span class="b sm">×</span></div></div></div>
+    <p class="anno"><svg class="i s"><use href="#pen"/></svg>"Don't show again" moves to Settings › Survey.</p>
+    </div></div>
+
+  <div class="item"><h3><span class="n">4</span>Notebook › Stations: three fields on every row</h3>
+    <p class="why">Status, Team note and Who are editable on each of 71 rows (213 fields). Show them as text; tapping a row opens the station's slide-up to edit.</p>
+    <div class="pair">
+      <div class="card"><div class="lab">Now</div><div class="in"><div class="lst"><div class="r"><b>A3</b><span class="fld">-</span><span class="fld">Team note</span><span class="fld">Who</span></div><div class="r"><b>A4</b><span class="fld">open<svg class="i"><use href="#chev"/></svg></span><span class="fld">Low crawl</span><span class="fld">Sam</span></div><div class="r"><b>A5</b><span class="fld">-</span><span class="fld">Team note</span><span class="fld">Who</span></div></div></div></div>
+      <div class="card after"><div class="lab">Proposed</div><div class="in"><div class="lst mark"><div class="r"><b>A3</b><span class="txt">−10 ft</span></div><div class="r"><b>A4</b><span class="chip warn">open</span><span class="txt">Sam · Low crawl</span></div><div class="r"><b>A5</b><span class="txt">−53 ft</span></div></div></div></div>
+    </div></div>
+
+  <div class="item"><h3><span class="n">5</span>Notebook › Shots: a delete button on every shot</h3>
+    <p class="why">A small trash can beside the reading fields on every row: easy to hit while typing. Delete moves into the row's sheet (tap the station label), Undo still brings it back.</p>
+    <div class="pair">
+      <div class="card"><div class="lab">Now</div><div class="in"><div class="row"><span class="fld">28.5</span><span class="fld">205</span><span class="fld">-11</span><span class="b icon"><svg class="i"><use href="#trash"/></svg></span></div><div class="row"><span class="fld">33</span><span class="fld">218.5</span><span class="fld">-8.5</span><span class="b icon"><svg class="i"><use href="#trash"/></svg></span></div></div></div>
+      <div class="card after"><div class="lab">Proposed</div><div class="in mark"><div class="row"><span class="fld">28.5</span><span class="fld">205</span><span class="fld">-11</span></div><div class="row"><span class="fld">33</span><span class="fld">218.5</span><span class="fld">-8.5</span></div></div></div>
+    </div></div>
+
+  <div class="item"><h3><span class="n">6</span>Settings › Connection: developer tools in the way</h3>
+    <p class="why">Show every Bluetooth device, the log buttons, the UUID box and a raw frame log take half the screen. Fold them into Diagnostics.</p>
+    <div class="pair">
+      <div class="card"><div class="lab">Now</div><div class="in"><div class="row"><span class="b pri">Connect</span><span class="txt">No instrument</span></div><div class="row"><span class="b sm">Standard</span><span class="b sm">Accuracy</span><span class="b sm">Calibration</span></div><div class="txt"><svg class="i s"><use href="#sq"/></svg>Show every Bluetooth device</div><div class="row"><span class="b sm">Capture</span><span class="b sm">Copy</span><span class="b sm">Clear</span></div><span class="fld">Capture service UUIDs</span><div class="pre">No frames yet.</div></div></div>
+      <div class="card after"><div class="lab">Proposed</div><div class="in"><div class="row"><span class="b pri">Connect</span><span class="txt">No instrument</span></div><div class="row"><span class="b sm">Standard</span><span class="b sm">Accuracy</span><span class="b sm">Calibration</span></div><div class="disc mark">Diagnostics <svg class="i"><use href="#right"/></svg></div></div></div>
+    </div></div>
+
+  <div class="item"><h3><span class="n">7</span>Photo viewer: five buttons, one repeated</h3>
+    <p class="why">Edit, Move to station, Share, Trim, Remove. Move to station repeats Edit's Station field.</p>
+    <div class="pair">
+      <div class="card"><div class="lab">Now</div><div class="in"><div class="row"><span class="b sm">Edit</span><span class="b sm">Move to station</span><span class="b sm">Share</span><span class="b sm">Trim</span><span class="b sm danger">Remove</span></div></div></div>
+      <div class="card after"><div class="lab">Proposed</div><div class="in"><div class="row mark"><span class="b sm">Edit</span><span class="b sm">Trim</span><span class="b sm">Share</span><span class="b sm icon"><svg class="i"><use href="#more"/></svg></span></div></div></div>
+    <p class="anno"><svg class="i s"><use href="#pen"/></svg>⋯ holds Remove; Edit already has the Station field.</p>
+    </div></div>
+
+  <div class="item"><h3><span class="n">8</span>Settings › Sketch: one long flat list</h3>
+    <p class="why">15+ controls; what people change (live shot strip, wall guides, symbol standard) sits under rarely touched grid, snap and pen tuning.</p>
+    <div class="pair">
+      <div class="card"><div class="lab">Now</div><div class="in"><div class="sec">Grid</div><span class="fld">Spacing</span><span class="fld">Colour</span><div class="sec">Snap</div><span class="fld">Distance</span><span class="fld">Curve detail ━━●━</span><span class="fld">Finger offset ━●━━</span><span class="fld">Pressure ━━━●</span><span class="fld">Symbols standard</span><div class="txt"><svg class="i s"><use href="#sq"/></svg>Show live shot strip · <svg class="i s"><use href="#sq"/></svg>Wall guides from clips</div><span class="b sm">Clear favorites</span></div></div>
+      <div class="card after"><div class="lab">Proposed</div><div class="in"><div class="txt mark" style="padding:4px"><svg class="i s"><use href="#sqcheck"/></svg>Show live shot strip<br><svg class="i s"><use href="#sqcheck"/></svg>Wall guides from clips</div><span class="fld">Symbols standard</span><div class="disc mark">Grid and snap <svg class="i"><use href="#right"/></svg></div><div class="disc mark">Drawing feel <svg class="i"><use href="#right"/></svg></div><span class="b sm">Clear favorites</span></div></div>
+    </div></div>
+
+  <div class="item"><h3><span class="n">9</span>Settings › Cave: desk exports as big buttons</h3>
+    <div class="pair">
+      <div class="card"><div class="lab">Now</div><div class="in"><span class="b">Surface Data</span><span class="b">Sync to phone…</span><span class="b">Sync from phone…</span><span class="b">Export DXF</span><span class="b">Export CSV</span></div></div>
+      <div class="card after"><div class="lab">Proposed</div><div class="in"><span class="b">Surface Data</span><span class="b">Sync to phone…</span><span class="b">Sync from phone…</span><span class="b mark">Export… (DXF, CSV)</span></div></div>
+    </div></div>
+
+  <div class="item"><h3><span class="n">10</span>Feedback twice</h3>
+    <p class="why">Settings › About has a small feedback form; the avatar menu has the full one (screenshot, log).</p>
+    <div class="pair">
+      <div class="card"><div class="lab">Now · Settings › About</div><div class="in"><div class="txt">CaveCAD 0.2.0 · build 3b41a2e</div><span class="fld">Kind<svg class="i"><use href="#chev"/></svg></span><span class="fld" style="min-height:60px">Your feedback</span><span class="b">Send feedback</span></div></div>
+      <div class="card after"><div class="lab">Proposed</div><div class="in"><div class="txt">CaveCAD 0.2.0 · build 3b41a2e</div><span class="b mark">Send feedback… (opens the full form)</span></div></div>
+    </div></div>
+
+  <div class="item"><h3><span class="n">11</span>Voice note sheet: Language always shown</h3>
+    <div class="pair">
+      <div class="card"><div class="lab">Now</div><div class="in"><span class="fld"><svg class="i"><use href="#play"/></svg> ━━━━ 0:12</span><span class="fld">Title</span><span class="fld">Station A4</span><span class="fld" style="min-height:50px">Text</span><span class="fld">Language: English (US)<svg class="i"><use href="#chev"/></svg></span><span class="b sm">Transcribe again</span></div></div>
+      <div class="card after"><div class="lab">Proposed</div><div class="in"><span class="fld"><svg class="i"><use href="#play"/></svg> ━━━━ 0:12</span><span class="fld">Title</span><span class="fld">Station A4</span><span class="fld" style="min-height:50px">Text</span><div class="disc mark">Transcript options <svg class="i"><use href="#right"/></svg></div></div></div>
+    </div></div>
+
+  <div class="item"><h3><span class="n">12</span>Notebook › Photos / Videos: two add buttons</h3>
+    <div class="pair">
+      <div class="card"><div class="lab">Now</div><div class="in"><div class="row"><b>Photos</b><span class="txt">9</span><span style="flex:1"></span><span class="b sm"><svg class="i"><use href="#cam"/></svg> Take photo</span><span class="b sm">Add photos…</span><span class="b sm icon"><svg class="i"><use href="#undo"/></svg></span><span class="b sm icon"><svg class="i"><use href="#redo"/></svg></span></div></div></div>
+      <div class="card after"><div class="lab">Proposed</div><div class="in"><div class="row"><b>Photos</b><span class="txt">9</span><span style="flex:1"></span><span class="b sm mark"><svg class="i"><use href="#plus"/></svg><svg class="i"><use href="#chev"/></svg></span><span class="b sm icon"><svg class="i"><use href="#undo"/></svg></span><span class="b sm icon"><svg class="i"><use href="#redo"/></svg></span></div></div></div>
+    <p class="anno"><svg class="i s"><use href="#pen"/></svg>＋ offers Take photo · Choose from library.</p>
+    </div></div>
+
+  <div class="item"><h3><span class="n">13</span>Caves: the samples always listed</h3>
+    <div class="pair">
+      <div class="card"><div class="lab">Now</div><div class="in"><div class="lst"><div class="r">Pitfall Cave</div><div class="r">Sim Cave</div><div class="sec">Samples</div><div class="r">Pitfall Cave · sample</div><div class="r">Fingerprint Cave · sample</div><div class="r">Plumbline Pit · sample</div><div class="r">Stairstep Cave · sample</div></div></div></div>
+      <div class="card after"><div class="lab">Proposed</div><div class="in"><div class="lst"><div class="r">Pitfall Cave</div><div class="r">Sim Cave</div></div><div class="disc mark">Samples (5) <svg class="i"><use href="#right"/></svg></div></div></div>
+    <p class="anno"><svg class="i s"><use href="#pen"/></svg>Samples open by themselves when you have no caves of your own.</p>
+    </div></div>
+
+  <h2 class="part">Desktop</h2>
+
+  <div class="item"><h3><span class="n">14</span>Scans panel bar</h3>
+    <p class="why">Up to 14 items in one bar, wrapping at 900 px, plus the long help line.</p>
+    <div class="pair">
+      <div class="card wide"><div class="lab">Now</div><div class="in"><div class="row"><span class="b sm icon"><svg class="i"><use href="#undo"/></svg></span><span class="b sm icon"><svg class="i"><use href="#redo"/></svg></span><span class="b sm">Add scans…</span><span class="b sm">Reopen "Truitt"</span><span class="b sm">Trip<svg class="i"><use href="#chev"/></svg></span><span class="b sm">Link to trip</span><span class="b sm">Trim to outline</span><span class="b sm">Align under map</span><span class="txt"><svg class="i s"><use href="#sqcheck"/></svg>Show under map</span></div><div class="txt">Click a page (Shift / Ctrl for several), or a scan in a view, for its settings in the ribbon</div><div class="row"><span class="b sm">Place in<svg class="i"><use href="#chev"/></svg></span><span class="b sm">at A4</span><span class="b sm">Sketch 1 of 3</span><span class="b sm">Notebook</span></div></div></div>
+      <div class="card wide after"><div class="lab">Proposed</div><div class="in"><div class="row"><span class="b sm icon"><svg class="i"><use href="#undo"/></svg></span><span class="b sm icon"><svg class="i"><use href="#redo"/></svg></span><span class="b sm mark">Add ▾ (Add scans… · Reopen)</span><span class="b sm">Trip<svg class="i"><use href="#chev"/></svg></span><span class="b sm">Link to trip</span><span class="b sm">Trim to outline</span><span class="b sm">Align under map</span><span class="b sm">Notebook</span></div></div></div>
+    <p class="anno"><svg class="i s"><use href="#pen"/></svg>The help line goes (no tooltip either: the list is self-evident). Place in / at / Sketch appear only while Trim or Align is on. "Show under map" moves to the Map menu.</p>
+    </div></div>
+
+  <div class="item"><h3><span class="n">15</span>Notebook panel bar</h3>
+    <p class="why">13 controls; Name, Date, Team, Instruments and Decl. repeat the trip's ribbon settings.</p>
+    <div class="pair">
+      <div class="card wide"><div class="lab">Now</div><div class="in"><div class="row"><span class="b sm icon"><svg class="i"><use href="#undo"/></svg></span><span class="b sm icon"><svg class="i"><use href="#redo"/></svg></span><span class="b sm">2. MAIN TRUNK<svg class="i"><use href="#chev"/></svg></span><span class="b sm icon"><svg class="i"><use href="#plus"/></svg></span><span class="b sm icon"><svg class="i"><use href="#trash"/></svg></span><span class="b sm icon"><svg class="i"><use href="#gear"/></svg></span><span class="b sm">Scans</span><span class="fld">Name MAIN TRUNK</span></div><div class="row"><span class="fld">Date 2024-05-11</span><span class="fld">Team Who was on…</span><span class="fld">Instruments</span><span class="txt"><svg class="i s"><use href="#sqcheck"/></svg>Backsights</span><span class="fld">Decl.</span></div></div></div>
+      <div class="card wide after"><div class="lab">Proposed</div><div class="in"><div class="row"><span class="b sm icon"><svg class="i"><use href="#undo"/></svg></span><span class="b sm icon"><svg class="i"><use href="#redo"/></svg></span><span class="b sm">2. MAIN TRUNK<svg class="i"><use href="#chev"/></svg></span><span class="b sm icon"><svg class="i"><use href="#plus"/></svg></span><span class="b sm icon"><svg class="i"><use href="#trash"/></svg></span><span class="txt"><svg class="i s"><use href="#sqcheck"/></svg>Backsights</span><span class="b sm">Scans</span></div><div class="row mark"><span class="txt" style="text-decoration:underline dotted">11 May 2024 · Decl. — · 3 cavers · no instruments</span></div></div></div>
+    <p class="anno"><svg class="i s"><use href="#pen"/></svg>Clicking the summary line opens the trip's settings in the ribbon.</p>
+    </div></div>
+
+  <div class="item"><h3><span class="n">16</span>View tab: one-button groups</h3>
+    <p class="why">Ten groups; Rock halo, Frozen, Map view and Keyboard each spend a group label on one button; Annotation is a tab with one group.</p>
+    <div class="pair">
+      <div class="card wide"><div class="lab">Now</div><div class="rib"><div class="grp"><div class="bs"><span>m</span><span>ft</span></div><div class="nm">Units</div></div><div class="grp"><div class="bs"><span>P</span><span>P</span><span>P</span><span>P</span><span>…13</span></div><div class="nm">Panels</div></div><div class="grp"><div class="bs"><span>St</span></div><div class="nm">Map style</div></div><div class="grp"><div class="bs"><span>H</span></div><div class="nm">Rock halo</div></div><div class="grp"><div class="bs"><span>Th</span></div><div class="nm">Frozen</div></div><div class="grp"><div class="bs"><span>Lk</span></div><div class="nm">Map view</div></div><div class="grp"><div class="bs"><span><svg class="i"><use href="#kbd"/></svg></span></div><div class="nm">Keyboard</div></div><div class="grp"><div class="bs"><span>L</span></div><div class="nm">Layout</div></div></div></div>
+      <div class="card wide after"><div class="lab">Proposed</div><div class="rib"><div class="grp"><div class="bs"><span>m</span><span>ft</span></div><div class="nm">Units</div></div><div class="grp mark"><div class="bs"><span>Map</span><span>Prof</span><span>Sect</span><span>▾</span></div><div class="nm">Panels</div></div><div class="grp mark"><div class="bs"><span>St</span><span>H</span><span>Th</span></div><div class="nm">Map display</div></div><div class="grp mark"><div class="bs"><span>L</span><span><svg class="i"><use href="#kbd"/></svg></span></div><div class="nm">Layout</div></div></div></div>
+    <p class="anno"><svg class="i s"><use href="#pen"/></svg>Lock view stays on the view cube; Notes and leaders move to the Draw tab; the Annotation tab goes.</p>
+    </div></div>
+
+  <div class="item"><h3><span class="n">17</span>Device Capture panel: help paragraphs</h3>
+    <p class="why">Always-shown explanations learned once: the Manual/Digital paragraph, "Or hold DIST+M…" with a list mid-sentence, a 90-word gimbal note.</p>
+    <div class="pair">
+      <div class="card"><div class="lab">Now</div><div class="in"><div class="row"><span class="b sm">Manual</span><span class="b sm pri">Digital</span></div><div class="txt">Manual: you read the instrument and type. Digital: shots arrive over Bluetooth and are checked against … (about 40 words)</div><div class="txt">Or hold DIST+M to check with <span class="b sm">LRUD ring<svg class="i"><use href="#chev"/></svg></span> while scanning …</div></div></div>
+      <div class="card after"><div class="lab">Proposed</div><div class="in"><div class="row"><span class="b sm">Manual</span><span class="b sm pri">Digital</span></div><div class="row mark"><span class="txt">X1 scan mode checks as</span><span class="b sm">LRUD ring<svg class="i"><use href="#chev"/></svg></span></div></div></div>
+    <p class="anno"><svg class="i s"><use href="#pen"/></svg>The Manual/Digital explanation goes; the button names and their tooltips carry it.</p>
+    <p class="anno"><svg class="i s"><use href="#pen"/></svg>The gimbal paragraph goes; the ⓘ opens the Handbook page instead.</p>
+    </div></div>
+
+  <div class="qs">
+    <h2>Questions</h2>
+    <ol>
+      <li>0 (no helper text anywhere, one line-icon style): do it? (Recommended: yes, it is your rule.)</li>
+      <li>Phone: which of 1–13 to do?</li>
+      <li>Desktop: which of 14–17 to do?</li>
+      <li>For 2: merge the instrument pill into the Connect button, as drawn?</li>
+      <li>For 4: Stations rows read-only (tap opens the station to edit), as drawn?</li>
+    </ol>
+  </div>
+</div>
+</body>
+</html>
