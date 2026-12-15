@@ -107,17 +107,13 @@ export const STEPS: TourStep[] = [
   {
     id: 'scans-add', title: 'Add scans', target: 'scans-add', next: true, pulse: true, place: 'below', setup: 'showScans',
     text: {
-      free: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave in this browser and go inside its file when you save it. Pick a page, then Link to trip ties it to the notebook page it belongs to.',
-      member: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave on the CaveCAD server, so your other devices and anyone you share the cave with see them too. Pick a page, then Link to trip ties it to the notebook page it belongs to.',
+      free: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave in this browser and go inside its file when you save it. Once a page is matched to stations, it goes with the trips that surveyed them.',
+      member: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave on the CaveCAD server, so your other devices and anyone you share the cave with see them too. Once a page is matched to stations, it goes with the trips that surveyed them.',
     },
   },
   {
-    id: 'scans-link', title: 'Assign scans to your trip', target: 'scans-link', union: ['scans-trip'], next: true, pulse: true, place: 'below', setup: 'showScans',
-    text: 'Choose the trip in the Trip list, pick the page in the list on the left, then click Link to trip. The page and the notebook now stay together: turning to the trip brings up its page, and picking the page turns the notebook to its trip. (Pitfall Cave has no scans, so these buttons wake up once you add one.)',
-  },
-  {
     id: 'scans-align', title: 'Put the page on the Map', target: 'scans-align', next: true, pulse: true, place: 'below', setup: 'showScans',
-    text: 'Align under map matches spots on the page to stations. Click a station mark on the scan, then click the same station on the Map (or choose it from the list). Two matches place the page under the Map; with three or more you can choose how it fits: Rigid, Stretch or Rubber sheet. Click Done (or press Esc) when it lines up, and trace over it with the Draw tools.',
+    text: 'Align under map matches spots on the page to stations. Click a station mark on the scan, then click the same station on the Map (or choose it from the list). Two matches place the page under the Map, and the page now goes with the trips of the stations you matched (Pitfall Cave has no scans, so this button wakes up once you add one); with three or more you can choose how it fits: Rigid, Stretch or Rubber sheet. Click Done (or press Esc) when it lines up, and trace over it with the Draw tools.',
   },
   // ---- drawing ----
   {

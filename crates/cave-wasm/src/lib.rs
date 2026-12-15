@@ -2629,12 +2629,27 @@ mod tests {
     }
 
     #[test]
-    fn hiding_a_page_is_one_scans_edit_that_keeps_its_link_and_undoes() {
+    fn hiding_a_page_is_one_scans_edit_that_keeps_its_matches_and_undoes() {
         open_demo(CAVE);
-        let trip = notebook_trips();
-        let trips: Vec<serde_json::Value> = serde_json::from_str(&trip).unwrap();
-        let trip = trips[0]["id"].as_str().unwrap().to_string();
-        assert_eq!(scan_link(&trip, "book/p1.png"), "ok");
+        let trip = scan_holder("book/p1.png", "");
+        assert!(
+            !trip.is_empty(),
+            "a cave with trips has somewhere to keep matches"
+        );
+        let station: Vec<serde_json::Value> =
+            serde_json::from_str(&scan_view_stations("map", false)).unwrap();
+        let station = station[0]["id"].as_str().unwrap();
+        assert_eq!(
+            scan_add_anchor(&trip, "map", "book/p1.png", 1.0, 1.0, station),
+            "ok"
+        );
+        let trips: Vec<serde_json::Value> = serde_json::from_str(&scan_page_trips()).unwrap();
+        assert_eq!(trips[0]["path"], "book/p1.png");
+        assert!(
+            !trips[0]["trips"].as_array().unwrap().is_empty(),
+            "its trips follow the station it is matched to"
+        );
+        assert_eq!(scan_kept_pages(), r#"["book/p1.png"]"#);
         assert_eq!(scan_hidden(), "[]");
         assert_eq!(
             scan_set_hidden(r#"["book/p1.png","book/p2.png"]"#, true),
@@ -2642,8 +2657,8 @@ mod tests {
         );
         assert_eq!(scan_hidden(), r#"["book/p1.png","book/p2.png"]"#);
         assert!(
-            scan_links().contains("book/p1.png"),
-            "the trip keeps its link"
+            scan_page_trips().contains("book/p1.png"),
+            "the page keeps its matches"
         );
         assert!(!undo("map"), "not the map's edit");
         assert!(undo("scans"));
@@ -3710,35 +3725,46 @@ pub fn trip_detail(trip: &str) -> String {
 
 // ---- Scans -----------------------------------------------------------------------------------
 
-/// Every scan linked to a trip, as JSON `[{trip, path}]`.
+/// Every page with matches and the trips it goes with, as JSON `[{path, trips}]` (pages in path order,
+/// trips in trip order): the trips of the stations its spots are matched to, worked out, never stored.
 #[wasm_bindgen]
-pub fn scan_links() -> String {
+pub fn scan_page_trips() -> String {
     DOC.with(|d| {
         let v = d
             .borrow()
             .as_ref()
-            .map(cave_scans::links)
+            .map(cave_scans::all_page_trips)
             .unwrap_or_default();
         serde_json::to_string(&v).unwrap_or_else(|_| "[]".into())
     })
 }
 
-/// Links a scan (a path relative to the scans folder) to a trip. One undoable edit in the Scans history.
+/// The trip a page's matches, outlines and looks are kept on (or go to, for a page with none yet:
+/// the first trip of `station` when one is named, else the cave's first trip). Empty in a cave with
+/// no trips. Where they are kept, not which trips the page goes with.
 #[wasm_bindgen]
-pub fn scan_link(trip: &str, path: &str) -> String {
-    let Some(trip) = parse_id(trip) else {
-        return "error: no such trip".into();
-    };
-    scoped_edit("scans", |doc| cave_scans::link(doc, trip, path))
+pub fn scan_holder(path: &str, station: &str) -> String {
+    DOC.with(|d| {
+        d.borrow()
+            .as_ref()
+            .and_then(|doc| cave_scans::holder_for(doc, path, parse_id(station)))
+            .map(|t| t.to_string())
+            .unwrap_or_default()
+    })
 }
 
-/// Takes a scan off a trip.
+/// Every page the cave keeps something for (matches, an outline, a look, or an old link), as JSON
+/// `[path]`: the pages that travel inside the cave file.
 #[wasm_bindgen]
-pub fn scan_unlink(trip: &str, path: &str) -> String {
-    let Some(trip) = parse_id(trip) else {
-        return "error: no such trip".into();
-    };
-    scoped_edit("scans", |doc| cave_scans::unlink(doc, trip, path))
+pub fn scan_kept_pages() -> String {
+    DOC.with(|d| {
+        let v = d
+            .borrow()
+            .as_ref()
+            .map(cave_scans::kept_pages)
+            .unwrap_or_default();
+        serde_json::to_string(&v).unwrap_or_else(|_| "[]".into())
+    })
 }
 
 /// The stations a view shows, with where each is in that view's own frame (`map`: east, north;

@@ -430,8 +430,6 @@ const scanIO: ScanIO = {
     const m = setHidden(paths, on);
     return m ? `error: ${m}` : 'ok';
   },
-  link: (trip, path) => engine.scanLink(trip, path),
-  unlink: (trip, path) => engine.scanUnlink(trip, path),
   setMode: (trip, view, path, mode) => engine.scanSetMode(trip, view, path, mode),
   look: (trip, view, path) => engine.scanLook(trip, view, path) ?? SCAN_LOOK_DEFAULT,
   setLook: (trip, view, path, look) => engine.scanSetLook(trip, view, path, look),
@@ -618,19 +616,18 @@ export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn
     }
   }
   if (sel.scanPages?.length) {
-    const links = engine.scanLinks();
+    const pageTrips = engine.scanPageTrips();
     const done = new Set(engine.scanCompleted());
-    const days = tripDays();
     const view = align.view;
     for (const raw of sel.scanPages) {
       const path = scanPage(raw);
-      const ref = placementFor(path, links, cave.trip, view, (t) => !!engine.scanAlignment(t, view, path) || !!engine.scanTrim(t, view, path));
+      const ref = placementFor(path, engine.scanHolder(path), view, (t) => !!engine.scanAlignment(t, view, path) || !!engine.scanTrim(t, view, path));
       const al = ref ? engine.scanAlignment(ref.trip, ref.view, ref.path) : null;
       const at: Placement | null = ref ? { ref, look: engine.scanLook(ref.trip, ref.view, ref.path) ?? SCAN_LOOK_DEFAULT, mode: al?.mode ?? null, matches: al?.anchors.length ?? 0 } : null;
       out.push({
         type: 'scanpage',
         id: path,
-        data: { path, complete: done.has(path), hidden: isHidden(path), trips: links.filter((l) => l.path === path).map((l) => l.trip), at, tripName: days.find((t) => t.id === ref?.trip)?.name ?? '', drift: al?.drift ?? null },
+        data: { path, complete: done.has(path), hidden: isHidden(path), trips: pageTrips.find((p) => p.path === path)?.trips ?? [], at, drift: al?.drift ?? null },
       });
     }
   }

@@ -9,8 +9,8 @@ function check(what: string, ok: boolean) {
 
 const free = visibleSteps(false);
 const member = visibleSteps(true);
-check('free sees 23 steps', free.length === 23);
-check('member sees 25 steps', member.length === 25);
+check('free sees 22 steps', free.length === 22);
+check('member sees 24 steps', member.length === 24);
 check('member-only steps are not in the free list', free.every((s) => !s.member));
 check('ids are unique', new Set(STEPS.map((s) => s.id)).size === STEPS.length);
 check('starts at the shelf', free[0].id === 'shelf');
@@ -21,9 +21,10 @@ check('the pick step lights the cave list and flashes the Pitfall row', ((s) => 
 check('only Pitfall can be picked while picking and opening', ['pick', 'open'].every((i) => free.find((x) => x.id === i)?.lockShelfTo === 'sample:pitfall'));
 check('symbols are covered (3 steps: button, panel and arm, place and scale)', ['symbols-button', 'symbols-panel', 'symbols-place'].every((i) => ids.includes(i)));
 check('clicking a symbol advances the panel step (not only Next)', free.find((x) => x.id === 'symbols-panel')?.completeWhen === 'symbolArmed');
-check('scans are covered (open the panel, add, link to a trip, align under the Map)', ['scans-button', 'scans-add', 'scans-link', 'scans-align'].every((i) => ids.includes(i)));
+check('scans are covered (open the panel, add, align under the Map)', ['scans-button', 'scans-add', 'scans-align'].every((i) => ids.includes(i)));
+check('no step links a page to a trip by hand (its trips follow its stations)', !ids.includes('scans-link'));
 check('scans come after the Notebook and before drawing', ids.indexOf('notebook') < ids.indexOf('scans-button') && ids.indexOf('scans-align') < ids.indexOf('drawtab'));
-check('scan steps run in order: add, link, align', ids.indexOf('scans-add') < ids.indexOf('scans-link') && ids.indexOf('scans-link') < ids.indexOf('scans-align'));
+check('scan steps run in order: add, align', ids.indexOf('scans-add') < ids.indexOf('scans-align'));
 check('multi-select is covered (2 steps)', ['select', 'selection-tab'].every((i) => ids.includes(i)));
 check('symbols come after drawing and before Profile', ids.indexOf('draw') < ids.indexOf('symbols-button') && ids.indexOf('symbols-place') < ids.indexOf('profile'));
 check('the Wall step finishes on release of a stroke', free.find((x) => x.id === 'draw')?.completeWhen === 'mapStroke');

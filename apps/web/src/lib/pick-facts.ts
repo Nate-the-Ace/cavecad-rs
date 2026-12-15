@@ -3,7 +3,6 @@
 import type { AnySubject, DrawnInfo } from './property-defs';
 import type { PhotoInfo, ShotDetail } from './engine';
 import type { PickFacts } from './ribbon-groups';
-import type { ScanPageData } from './scan-props';
 import type { FrameData } from './sheet-props';
 import { isStampKind } from './symbols';
 import { isFillKind } from './fills';
@@ -32,7 +31,8 @@ export function factsOf(subjects: AnySubject[], kindName: (kind: string) => stri
     else if (s.type === 'scan') f.scans += 1;
     else if (s.type === 'scanpage') {
       f.pages += 1;
-      f.pageLinked = subjects.length === 1 && (s.data as ScanPageData).trips.length > 0;
+      // one page alone can be aligned or trimmed: its trips follow from its matches, so none is needed first
+      f.pageLinked = subjects.length === 1;
     } else if (s.type === 'viewframe') {
       if ((s.data as FrameData).frame.shows.startsWith('section:')) f.cells += 1;
       else f.frames += 1;

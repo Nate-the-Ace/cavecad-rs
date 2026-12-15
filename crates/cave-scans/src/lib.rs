@@ -1,14 +1,17 @@
-//! Which scanned pages go with which trip.
+//! Which scanned pages go with which trip, and where they are placed.
 //!
-//! The pictures never enter the cave: they stay in a folder on the person's machine and are read
-//! there. What the cave keeps is only the link, a trip's list of paths relative to that folder, so
-//! sharing a cave never shares a scan, and a path can never point outside the scans folder.
+//! The pictures never enter the cave: they stay in a folder on the person's machine (or with the
+//! cave's pages) and are read there. What the cave keeps is only paths relative to that folder, so a
+//! path can never point outside the scans folder. A page's trips are worked out from the stations its
+//! spots are matched to (`page_trips`); the hand-made links of older versions (`links`, `link`,
+//! `unlink`) are still read and written for files that hold them, but no longer decide anything.
 
 mod align;
 mod hidden;
 mod look;
 mod marks;
 mod trim;
+mod trips;
 
 pub use align::{
     Alignment, Anchor, Fit, FitMode, Pair, Placed, Positions, Target, Tps, add_anchor, alignment,
@@ -18,6 +21,10 @@ pub use hidden::{HIDDEN_KEY, hidden, hidden_id, is_hidden, set_hidden};
 pub use look::{LOOK_MARK, Look, MIN_OPACITY, look, set_look};
 pub use marks::{MAX_MARKS, MAX_NOTE, completed, note, scan_id, set_complete, set_note};
 pub use trim::{Outline, set_trim, simplify, trim, trim_id};
+pub use trips::{
+    PageTrips, all_page_trips, holder, holder_for, kept_pages, page_trips, pages_of_trip,
+    station_trips, trip_order,
+};
 
 /// Marks a second, third... sketch on one page: `<path>|#<n>`. The first sketch is the plain path.
 const PIECE_MARK: &str = "|#";
@@ -127,7 +134,8 @@ pub fn clean_path(raw: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
-/// The scans linked to a trip, in the order they were linked.
+/// The scans linked to a trip by hand, in the order they were linked (older versions' links: kept in
+/// the file, no longer used to decide a page's trips; see [`page_trips`]).
 pub fn scans_of(doc: &Document, trip: Id) -> Vec<String> {
     doc.entity(trip)
         .filter(|e| e.kind() == Kind::Trip)

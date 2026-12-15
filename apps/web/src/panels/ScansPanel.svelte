@@ -2,15 +2,16 @@
   // The Scans panel: the cave's scanned field-book pages and sketches, shown large with zoom and pan. Pages added
   // here (Add scans…, or dropped) are kept with the cave: uploaded for a cave on the CaveCAD server, so every device
   // and everyone the cave is shared with sees them (`cave-pages.svelte.ts`), else kept in this browser with the cave
-  // and inside its file (`scans.svelte.ts`; nothing about the server shows then). A scan can be linked to a trip: the link
-  // is just its path (kept in the cave, undoable here), and the Notebook and this panel share the current trip, so
-  // turning to a trip's page brings up its scan and picking a linked scan turns the notebook to its trip.
+  // and inside its file (`scans.svelte.ts`; nothing about the server shows then). A page's trips are worked out from the
+  // stations its spots are matched to (`engine.scanPageTrips`, never stored); the Notebook and this panel share the
+  // current trip, so turning to a trip brings up a page matched to it and picking a page of one trip turns the notebook
+  // to it. A page's matches, outlines and looks are kept on one trip (`engine.scanHolder`): where, not which trips.
   import { untrack } from 'svelte';
-  import { ChevronDown, ChevronRight, ImagePlus, Folder, Link2, Unlink2, BookOpen, Check, Crosshair, Scissors, X } from '@lucide/svelte';
+  import { ChevronDown, ChevronRight, ImagePlus, Folder, FolderOpen, BookOpen, Check, Crosshair, Scissors, X } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
   import ScanViewer from '../components/ScanViewer.svelte';
-  import { cave, changed, clearPick, option, setOption, setPick, setPicks, type PickKind } from '../lib/cave.svelte';
-  import { loadSubjects, tickById, writeById } from '../lib/property-defs';
+  import { cave, changed, clearPick, setPicks, type PickKind } from '../lib/cave.svelte';
+  import { loadSubjects, writeById } from '../lib/property-defs';
   import { listClick } from '../lib/pick-run';
   import { scanRefId } from '../lib/scan-ref';
   import { engine, loadEngine, type ScanAlignment } from '../lib/engine';
@@ -26,7 +27,12 @@
 
   let ready = $state(false);
   let trips = $state<TripChoice[]>([]);
-  let links = $state<{ trip: string; path: string }[]>([]);
+  /** Every page with matches and the trips it goes with (worked out from its matched stations). */
+  let pageTrips = $state<{ path: string; trips: string[] }[]>([]);
+  /** The trip the page on show keeps its matches, outlines and looks on ('' in a cave with no trips). */
+  let keep = $state('');
+  /** The Add menu (Add scans…, Reopen the last folder) is open. */
+  let addMenu = $state(false);
   let filter = $state('');
   let over = $state(false);
   let al = $state<ScanAlignment | null>(null);
@@ -121,26 +127,30 @@
     untrack(() => {
       if (!ready) return;
       trips = engine.notebookTrips();
-      links = engine.scanLinks();
+      pageTrips = engine.scanPageTrips();
+      keep = scans.selected ? engine.scanHolder(scans.selected) : '';
       if (!trips.some((t) => t.id === cave.trip)) cave.trip = trips[0]?.id ?? '';
       done = new Set(engine.scanCompleted());
       stations = engine.scanViewStations(align.view, cave.adjusted).map((r) => ({ id: r.id, station: r.label }));
-      al = scans.selected && cave.trip ? engine.scanAlignment(cave.trip, align.view, here) : null;
-      const p = engine.scanPlacements(align.view, cave.adjusted).find((x) => x.trip === cave.trip && x.path === scans.selected && (x.piece ?? 1) === piece);
+      al = scans.selected && keep ? engine.scanAlignment(keep, align.view, here) : null;
+      const p = engine.scanPlacements(align.view, cave.adjusted).find((x) => x.trip === keep && x.path === scans.selected && (x.piece ?? 1) === piece);
       placed = p ? { used: p.used, rms: p.rms } : null;
       const trip = cave.trip;
       drifts = Object.fromEntries(
-        links
-          .filter((l) => l.trip === trip)
-          .map((l) => [l.path, engine.scanAlignment(trip, align.view, l.path)?.drift ?? 0] as const),
+        pageTrips
+          .filter((l) => l.trips.includes(trip))
+          .map((l) => {
+            const h = engine.scanHolder(l.path);
+            return [l.path, (h && engine.scanAlignment(h, align.view, l.path)?.drift) || 0] as const;
+          }),
       );
-      savedTrim = scans.selected && cave.trip ? engine.scanTrim(cave.trip, align.view, here) : null;
+      savedTrim = scans.selected && keep ? engine.scanTrim(keep, align.view, here) : null;
       // The sketches this page already holds in this view (each with its own matches or outline).
       let most = 1;
-      if (scans.selected && cave.trip)
+      if (scans.selected && keep)
         for (let n = 2; n <= MAX_PIECES; n++) {
           const pp = piecePath(scans.selected, n);
-          if (engine.scanAlignment(cave.trip, align.view, pp) || engine.scanTrim(cave.trip, align.view, pp)) most = n;
+          if (engine.scanAlignment(keep, align.view, pp) || engine.scanTrim(keep, align.view, pp)) most = n;
         }
       pieces = Math.max(most, piece);
       allStations = engine.scanViewStations('map', cave.adjusted).map((r) => ({ id: r.id, station: r.label }));
@@ -168,17 +178,20 @@
   }
   const fileOrder = $derived(rows.filter((r) => r.kind === 'file').map((r) => r.path));
   const totalDone = $derived(countDone(scans.shown, done));
-  const mine = $derived(links.filter((l) => l.trip === cave.trip && !isHidden(l.path)).map((l) => l.path));
-  const tripsOf = (path: string) => links.filter((l) => l.path === path).map((l) => l.trip);
-  const tripNumber = (id: string) => (trips.find((t) => t.id === id)?.index ?? 0) + 1;
-  const linkedHere = $derived(scans.selected !== '' && mine.includes(scans.selected));
+  /** The pages that go with the current trip (matched to its stations). */
+  const mine = $derived(pageTrips.filter((l) => l.trips.includes(cave.trip) && !isHidden(l.path)).map((l) => l.path));
+  const tripsOf = (path: string) => pageTrips.find((l) => l.path === path)?.trips ?? [];
+  const tripOf = (id: string) => trips.find((t) => t.id === id);
+  const tripName = (id: string) => tripOf(id)?.name || `Trip ${(tripOf(id)?.index ?? 0) + 1}`;
+  /** A page is on show and there is a trip to keep its matches and outlines on. */
+  const workable = $derived(scans.selected !== '' && keep !== '');
 
-  // Turning to a trip brings up its first scan, unless what is on show already belongs to it.
+  // Turning to a trip brings up its first page, unless what is on show already goes with it.
   $effect(() => {
     const trip = cave.trip;
     untrack(() => {
       if (!trip || mine.includes(scans.selected)) return;
-      const first = links.find((l) => l.trip === trip && have(l.path));
+      const first = pageTrips.find((l) => l.trips.includes(trip) && have(l.path));
       if (first) select(first.path);
     });
   });
@@ -209,10 +222,9 @@
     untrack(() => match(`${pt.x}:${pt.y}`));
   });
 
-  // A different scan or trip: whatever was half done is dropped.
+  // A different scan: whatever was half done is dropped (the trip does not matter: a page's trips follow its matches).
   $effect(() => {
     void scans.selected;
-    void cave.trip;
     align.pending = null;
     trimming.draft = [];
   });
@@ -255,10 +267,11 @@
       return;
     }
     // a new scale replaces the old matches
-    for (let n = al?.anchors.length ?? 0; n > 0; n--) engine.scanRemoveAnchor(cave.trip, align.view, here, 0);
+    const trip = engine.scanHolder(scans.selected, cave.station);
+    for (let n = al?.anchors.length ?? 0; n > 0; n--) engine.scanRemoveAnchor(trip, align.view, here, 0);
     const there = dir === 'left' ? `${-v}:0` : dir === 'right' ? `${v}:0` : dir === 'up' ? `0:${v}` : `0:${-v}`;
-    const a = engine.scanAddAnchor(cave.trip, align.view, here, first.px, first.py, cave.station);
-    const b = engine.scanAddAnchor(cave.trip, align.view, here, px, py, there);
+    const a = engine.scanAddAnchor(trip, align.view, here, first.px, first.py, cave.station);
+    const b = engine.scanAddAnchor(trip, align.view, here, px, py, there);
     scans.message = [a, b].find((r) => r.startsWith('error'))?.replace(/^error: /, '') ?? '';
     align.pending = null;
     changed();
@@ -266,7 +279,7 @@
 
   /** Trims the scan to the outline traced (a dragged loop, or points closed with Enter). */
   function saveTrim(outline: [number, number][]) {
-    const r = engine.scanSetTrim(cave.trip, align.view, here, outline);
+    const r = engine.scanSetTrim(keep, align.view, here, outline);
     scans.message = r.startsWith('error') ? 'That outline is too small or not a shape.' : '';
     trimming.draft = [];
     if (!r.startsWith('error')) trimming.on = false;
@@ -283,7 +296,8 @@
   function match(station: string) {
     const p = align.pending;
     if (!p || !station || !scans.selected) return;
-    const r = engine.scanAddAnchor(cave.trip, align.view, here, p.px, p.py, station);
+    // a page's first match goes on the trip that surveyed its station (afterwards: where its matches already are)
+    const r = engine.scanAddAnchor(engine.scanHolder(scans.selected, station.includes(':') ? '' : station), align.view, here, p.px, p.py, station);
     scans.message = r.startsWith('error') ? r.replace(/^error: /, '') : '';
     align.pending = null;
     chosen = '';
@@ -299,14 +313,12 @@
   });
 
   function unmatch(i: number) {
-    engine.scanRemoveAnchor(cave.trip, align.view, here, i);
+    engine.scanRemoveAnchor(keep, align.view, here, i);
     changed();
   }
 
   /** The Fit list in Align under map: the same Fit as the ribbon's, on this sketch's placement. */
-  const setMode = (mode: 'rigid' | 'warp' | 'rubber') => through(writeById('scan.fit', loadSubjects({ scans: [scanRefId({ trip: cave.trip, view: align.view, path: here })] }), mode));
-
-  const showUnder = $derived(option('showScans', true));
+  const setMode = (mode: 'rigid' | 'warp' | 'rubber') => through(writeById('scan.fit', loadSubjects({ scans: [scanRefId({ trip: keep, view: align.view, path: here })] }), mode));
 
   /** The pages a menu entry acts on: the page itself, or everything inside a folder. */
   const targets = (r: TreeRow) => (r.kind === 'file' ? [r.path] : filesUnder(scans.shown, r.path));
@@ -368,20 +380,16 @@
     menu = { row: r, x: Math.min(e.clientX, window.innerWidth - 200), y: Math.min(e.clientY, window.innerHeight - 90) };
   }
 
-  function toggleLink() {
-    if (!scans.selected || !cave.trip) return;
-    through(tickById('scanpage.trips', loadSubjects({ scanPages: [scans.selected] }), cave.trip, !linkedHere));
-  }
-
   /** The selected page's matches are still right: they remember the survey as it is now. */
   function keepMatches() {
-    if (!scans.selected || !cave.trip) return;
-    const r = engine.scanKeepMatches(cave.trip, align.view, here);
+    if (!workable) return;
+    const r = engine.scanKeepMatches(keep, align.view, here);
     scans.message = r.startsWith('error') ? r.replace(/^error: /, '') : '';
     changed();
   }
 
   async function open() {
+    addMenu = false;
     await addScans();
   }
 
@@ -441,8 +449,9 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    if (e.key === 'Escape' && menu) {
+    if (e.key === 'Escape' && (menu || addMenu)) {
       menu = null;
+      addMenu = false;
       return;
     }
     const t = e.target as HTMLElement;
@@ -505,21 +514,20 @@
 <div class="panel" class:over role="region" aria-label="Scans" tabindex="-1" onkeydown={onKey} ondragover={(e) => { e.preventDefault(); over = true; }} ondragleave={() => (over = false)} ondrop={drop}>
   <div class="bar">
     <PanelUndo scope="scans" label="in the scans" />
-    <button data-tour="scans-add" onclick={open} disabled={room.role === 'watcher'} title={`Add scan pages (pictures or PDFs, or a whole folder of them) to this cave. ${caveOnServer() ? 'They are kept with the cave on the CaveCAD server, so your other devices and anyone you share it with see them too. ' : 'They are kept with the cave in this browser, and go inside its file when you save it. '}You can also drop them here.`}><ImagePlus size={14} /> Add scans…</button>
-    {#if scans.remembered}<button onclick={reopenRemembered} title="Read the folder you used last time again">Reopen “{scans.remembered}”</button>{/if}
-    <label data-tour="scans-trip">Trip
-      <select value={cave.trip} aria-label="Trip" onchange={(e) => (cave.trip = e.currentTarget.value)}>
-        {#each trips as t}<option value={t.id}>{t.index + 1}. {t.name || 'Untitled trip'}{t.date ? ` (${t.date})` : ''}</option>{/each}
-      </select>
-    </label>
-    <button data-tour="scans-link" onclick={toggleLink} disabled={!scans.selected || !cave.trip} title={linkedHere ? 'Take this scan off the trip' : 'Link this scan to the trip, so the notebook page and the scan stay together'}>
-      {#if linkedHere}<Unlink2 size={14} /> Unlink{:else}<Link2 size={14} /> Link to trip{/if}
-    </button>
-    <button class:on={trimming.on} onclick={() => { trimming.on = !trimming.on; trimming.draft = []; if (trimming.on) align.on = false; }} disabled={!linkedHere} title={linkedHere ? 'Keep only the part of the scan you trace round (the sketch), so the rest does not clutter the views' : 'Link the scan to the trip first'}><Scissors size={14} /> Trim to outline</button>
-    <button data-tour="scans-align" class:on={align.on} onclick={() => { align.on = !align.on; if (align.on) stopTrim(); }} disabled={!linkedHere} title={linkedHere ? 'Match spots on this scan to stations so it lies under the Map and you can trace over it' : 'Link the scan to the trip first'}><Crosshair size={14} /> Align under map</button>
-    <label title="Draw aligned scans under the Map"><input type="checkbox" checked={showUnder} onchange={(e) => setOption('showScans', e.currentTarget.checked)} /> Show under map</label>
-    <span class="hint" title="Click a page (Shift / Ctrl for several), or a scan in a view, for its settings in the ribbon">Click a page (Shift / Ctrl for several), or a scan in a view, for its settings in the ribbon</span>
-    {#if linkedHere}
+    <span class="addwrap">
+      <button data-tour="scans-add" onclick={() => (scans.remembered ? (addMenu = !addMenu) : open())} disabled={room.role === 'watcher'} aria-haspopup={scans.remembered ? 'menu' : undefined} aria-expanded={scans.remembered ? addMenu : undefined} title={`Add scan pages (pictures or PDFs, or a whole folder of them) to this cave. ${caveOnServer() ? 'They are kept with the cave on the CaveCAD server, so your other devices and anyone you share it with see them too. ' : 'They are kept with the cave in this browser, and go inside its file when you save it. '}You can also drop them here.`}><ImagePlus size={14} /> Add scans{#if scans.remembered}<ChevronDown size={12} />{:else}…{/if}</button>
+      {#if addMenu && scans.remembered}
+        <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events: the veil only closes the menu (Escape does too) -->
+        <div class="veil" onclick={() => (addMenu = false)}></div>
+        <div class="menu addmenu" role="menu">
+          <button role="menuitem" onclick={open}><ImagePlus size={14} /> Add scans…</button>
+          <button role="menuitem" title="Read the folder you used last time again" onclick={() => { addMenu = false; reopenRemembered(); }}><FolderOpen size={14} /> Reopen “{scans.remembered}”</button>
+        </div>
+      {/if}
+    </span>
+    <button class:on={trimming.on} onclick={() => { trimming.on = !trimming.on; trimming.draft = []; if (trimming.on) align.on = false; }} disabled={!workable} title="Keep only the part of the scan you trace round (the sketch), so the rest does not clutter the views"><Scissors size={14} /> Trim to outline</button>
+    <button data-tour="scans-align" class:on={align.on} onclick={() => { align.on = !align.on; if (align.on) stopTrim(); }} disabled={!workable} title="Match spots on this scan to stations so it lies under the Map and you can trace over it. The page then goes with the trips of the stations it is matched to."><Crosshair size={14} /> Align under map</button>
+    {#if workable && (align.on || trimming.on)}
       <label title="Which drawing the scan is placed in. Each has its own placement and outline, so one page can serve the Map, a Profile and a Cross Section.">Place in
         <select bind:value={align.kind} aria-label="Place the scan in">
           <option value="map">Map</option>
@@ -551,7 +559,7 @@
         </select>
       </label>
     {/if}
-    <button onclick={() => showPanel('notebook')} title="Show the notebook page for this trip"><BookOpen size={14} /> Notebook</button>
+    <button onclick={() => showPanel('notebook')} title="Show the notebook page for the trip"><BookOpen size={14} /> Notebook</button>
     {#if scans.message}<span class="msg" role="status">{scans.message}</span>{/if}
   </div>
 
@@ -572,27 +580,27 @@
       <button onclick={() => (revealed = null)}>Dismiss</button>
     </div>
   {/if}
-  {#if trimming.on && linkedHere}
+  {#if trimming.on && workable}
     <div class="alignbar" role="group" aria-label="Trim to an outline">
       <span class="hint">Drag a loop round the part to keep, or click its corners.</span>
       <button onclick={closeOutline} disabled={trimming.draft.length < 3} title="Close the outline and trim (Enter)">Close outline</button>
       <button onclick={() => (trimming.draft = trimming.draft.slice(0, -1))} disabled={!trimming.draft.length} title="Take back the last corner (Backspace)">Undo corner</button>
       <button onclick={stopTrim} title="Stop without changing anything (Esc)">Cancel</button>
     </div>
-  {:else if savedTrim && linkedHere}
+  {:else if savedTrim && workable}
     <div class="alignbar" role="status">
       <span class="hint">Trimmed to an outline.</span>
       <button onclick={clearTrim}>Use the whole scan</button>
     </div>
   {/if}
-  {#if linkedHere && drifted(scans.selected)}
+  {#if workable && drifted(scans.selected)}
     <div class="alignbar drift" role="alert">
       <span class="hint">The survey moved under this page (up to {formatLength(drifts[scans.selected], cave.units, 1)}) since it was matched.</span>
       <button onclick={() => { align.on = true; stopTrim(); }} title="Turn on matching to move or add matches">Check the matches</button>
       <button onclick={keepMatches} title="The matches are still right: stop flagging this page until the survey changes again">It still lines up</button>
     </div>
   {/if}
-  {#if align.on && linkedHere}
+  {#if align.on && workable}
     <div class="alignbar" role="group" aria-label="Align under the map">
       <span class="hint">
         {#if wallScale}
@@ -631,7 +639,7 @@
   <div class="body" bind:this={body}>
     <div class="side" style="width: {treeWidth}px">
       {#if mine.length}
-        <div class="head">This trip's scans</div>
+        <div class="head">{tripName(cave.trip)}</div>
         {#each mine as p}
           <button class="file" class:sel={scans.selected === p} class:gone={!have(p)} class:drifted={drifted(p)} title={have(p) ? p : onServer(p) ? `${p}: fetching it from the cave…` : `${p} is not in this cave’s scans`} class:picked={pickedPages.has(p)} onclick={(e) => pageClick(e, p, mine)}>{p.slice(p.lastIndexOf('/') + 1)}{#if drifted(p)} <span class="chip warnchip" title="The survey changed under this page since it was matched: check its matches">changed</span>{/if}</button>
         {/each}
@@ -660,7 +668,7 @@
             </button>
           {:else}
             <button class="file" class:sel={scans.selected === r.path} class:complete={done.has(r.path)} style="padding-left: {20 + r.depth * 14}px" role="treeitem" aria-selected={scans.selected === r.path} title={r.path} oncontextmenu={(e) => openMenu(e, r)} class:picked={pickedPages.has(r.path)} onclick={(e) => pageClick(e, r.path, fileOrder)}>
-              {#if done.has(r.path)}<Check size={12} class="ok" />{/if}{r.name}{#each tripsOf(r.path) as t}<span class="chip" title="Linked to trip {tripNumber(t)}">{tripNumber(t)}</span>{/each}
+              {#if done.has(r.path)}<Check size={12} class="ok" />{/if}<span class="fname">{r.name}</span>{#each tripsOf(r.path) as t}<span class="chip">{tripName(t)}</span>{:else}<span class="chip muted">not placed</span>{/each}
             </button>
           {/if}
         {:else}
@@ -682,7 +690,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: the divider is a keyboard-adjustable separator -->
     <div class="split" role="separator" aria-orientation="vertical" aria-label="Resize the scan tree" aria-valuenow={treeWidth} tabindex="0" title="Drag to resize the tree (double-click to reset)" onpointerdown={dragTree} onkeydown={nudgeTree} ondblclick={() => setTreeWidth(220)}></div>
     {#if scans.url}
-      {#key scans.url}<ScanViewer url={scans.url} kind={scans.kind} name={scans.selected} marks={align.on && linkedHere ? (al?.anchors ?? []).map((a) => ({ px: a.px, py: a.py, label: a.label || `${formatLength(a.x ?? 0, cave.units, 1)}, ${formatLength(a.y ?? 0, cave.units, 1)}` })) : []} pending={align.on ? align.pending : null} snapFrom={wallScale ? align.pending : null} snapNotes={wallNotes} picking={(align.on || trimming.on) && linkedHere} onpick={picked} trim={linkedHere ? savedTrim : null} draft={trimming.on ? trimming.draft : []} tracing={trimming.on && linkedHere} onstroke={saveTrim} />{/key}
+      {#key scans.url}<ScanViewer url={scans.url} kind={scans.kind} name={scans.selected} marks={align.on && workable ? (al?.anchors ?? []).map((a) => ({ px: a.px, py: a.py, label: a.label || `${formatLength(a.x ?? 0, cave.units, 1)}, ${formatLength(a.y ?? 0, cave.units, 1)}` })) : []} pending={align.on ? align.pending : null} snapFrom={wallScale ? align.pending : null} snapNotes={wallNotes} picking={(align.on || trimming.on) && workable} onpick={picked} trim={workable ? savedTrim : null} draft={trimming.on ? trimming.draft : []} tracing={trimming.on && workable} onstroke={saveTrim} />{/key}
     {:else}
       <div class="empty">{scans.shown.length ? 'Pick a scan to see it.' : ''}</div>
     {/if}
@@ -721,6 +729,10 @@
   .side button:hover { background: var(--panel-2); }
   .side button.sel { background: var(--accent-bg); }
   .side button.gone { color: var(--muted); text-decoration: line-through; }
+  .chip.muted { opacity: 0.7; font-style: italic; }
+  .side button.file .fname { overflow: hidden; text-overflow: ellipsis; }
+  .addwrap { position: relative; display: inline-flex; }
+  .menu.addmenu { position: absolute; top: calc(100% + 4px); left: 0; }
   .chip { margin-left: 6px; padding: 0 5px; border-radius: 999px; border: 1px solid var(--line); font-size: 10px; color: var(--muted); }
   .side button.complete { color: var(--muted); }
   .side :global(.ok) { color: #34c759; flex: none; margin-right: 3px; }

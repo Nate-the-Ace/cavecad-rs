@@ -1,8 +1,9 @@
 // A scan page's settings and a placement's fit and look as registry properties (spec 2026-12-14-trips-scans-registry
-// decisions 4 and 21 to 28): Complete and Hidden (one engine call for all the picked pages), Trips (which trips a page
-// goes with: a tick per trip), read-only Placed, Matches and Drift (one page); Fit (Rigid / Warp / Rubber) and the look
-// (Clean paper, Strength, Opacity) belong to a placement, a trip, view and page: a placed scan is one, a page resolves
-// one (`placementFor`). Engine-free (the engine comes in as `ScanIO`), checked in tests/scan-props.check.ts.
+// decisions 4 and 21 to 28): Complete and Hidden (one engine call for all the picked pages), read-only Trips (worked
+// out from the stations its spots are matched to, declutter item 14), Placed, Matches and Drift (one page); Fit (Rigid /
+// Warp / Rubber) and the look (Clean paper, Strength, Opacity) belong to a placement, the trip it is kept on, view and
+// page: a placed scan is one, a page resolves one (`placementFor`). Engine-free (the engine comes in as `ScanIO`),
+// checked in tests/scan-props.check.ts.
 import type { Prop, Subject } from './properties';
 import type { ScanLook } from './engine';
 import type { ScanRef } from './scan-ref';
@@ -13,14 +14,12 @@ export type FitMode = 'rigid' | 'warp' | 'rubber';
 export interface ScanIO {
   setComplete(paths: string[], complete: boolean): string;
   setHidden(paths: string[], hidden: boolean): string;
-  link(trip: string, path: string): string;
-  unlink(trip: string, path: string): string;
   setMode(trip: string, view: string, path: string, mode: FitMode): string;
   look(trip: string, view: string, path: string): ScanLook;
   setLook(trip: string, view: string, path: string, look: ScanLook): string;
 }
 
-/** A page placed in one view for one trip: how it is drawn there, and its fit when it has matches. */
+/** A page placed in one view (its records kept on `ref.trip`): how it is drawn there, and its fit when it has matches. */
 export interface Placement {
   ref: ScanRef;
   look: ScanLook;
@@ -35,22 +34,23 @@ export interface ScanPageData {
   path: string;
   complete: boolean;
   hidden: boolean;
-  /** The trips it is linked to. */
+  /** The trips it goes with: the trips of the stations its spots are matched to, in trip order (none: not placed). */
   trips: string[];
   /** The placement it resolves, or null (Not placed). */
   at: Placement | null;
-  /** That placement's trip's name. */
-  tripName: string;
   /** Metres the survey has bent under it since it was matched, or null. */
   drift: number | null;
 }
 
-/** The ONE placement a page's Fit and look act on (decision 22): the trip open in the Notebook when the page is linked
- * to it, else its only linked trip; in `view` (the Scans panel's); none when that is not placed there. */
-export function placementFor(path: string, links: { trip: string; path: string }[], open: string, view: string, placed: (trip: string) => boolean): ScanRef | null {
-  const trips = links.filter((l) => l.path === path).map((l) => l.trip);
-  const trip = trips.includes(open) ? open : trips.length === 1 ? trips[0] : '';
-  return trip && placed(trip) ? { trip, view, path } : null;
+/** The ONE placement a page's Fit and look act on (decision 22): on the trip its records are kept on (`holder`, from
+ * the engine's `scanHolder`), in `view` (the Scans panel's); none when it has no holder or is not placed there. */
+export function placementFor(path: string, holder: string, view: string, placed: (trip: string) => boolean): ScanRef | null {
+  return holder && placed(holder) ? { trip: holder, view, path } : null;
+}
+
+/** A page's trips in words: their names, or "Not placed" for a page with none. */
+export function tripWords(trips: string[], name: (id: string) => string): string {
+  return trips.length ? trips.map(name).join(', ') : 'Not placed';
 }
 
 /** A view in words: `map` is the Map, `profile:<run>` a Profile, `section:<station>` a Cross Section. */
@@ -113,7 +113,7 @@ export function scanLookProps<S extends Subject>(io: ScanIO, place: (s: S) => Pl
   ];
 }
 
-/** A scan page's own settings: Complete, Hidden, Trips; read-only Placed, Matches, Drift. `trips` are the cave's ([id, label]). */
+/** A scan page's own settings: Complete, Hidden; read-only Trips, Placed, Matches, Drift. `trips` are the cave's ([id, label]). */
 export function scanPageProps<S extends Subject>(io: ScanIO, page: (s: S) => ScanPageData, trips: () => [string, string][], length: (m: number) => string): Prop<S>[] {
   const isPage = (s: S) => s.type === 'scanpage';
   const paths = (subs: S[]) => subs.map((s) => page(s).path);
@@ -123,27 +123,8 @@ export function scanPageProps<S extends Subject>(io: ScanIO, page: (s: S) => Sca
     { id: 'scanpage.complete', label: 'Complete', group: 'Page', control: 'toggle', applies: isPage, read: (s) => page(s).complete, write: (s, v) => io.setComplete([page(s).path], !!v), writeMany: (subs, v) => io.setComplete(paths(subs), !!v) },
     // a hidden page stays picked; nothing is deleted (the Hidden list shows it again)
     { id: 'scanpage.hidden', label: 'Hidden', group: 'Page', control: 'toggle', applies: isPage, read: (s) => page(s).hidden, write: (s, v) => io.setHidden([page(s).path], !!v), writeMany: (subs, v) => io.setHidden(paths(subs), !!v) },
-    {
-      id: 'scanpage.trips',
-      label: 'Trips',
-      group: 'Trip',
-      control: 'multi',
-      options: trips,
-      applies: isPage,
-      read: (s) => [...page(s).trips].sort().join(),
-      write: () => 'error: tick the trips it goes with',
-      has: (s, o) => page(s).trips.includes(o),
-      // unlinking drops that trip's placements and outlines for the page in every view: no confirm, the words say it, Undo brings it back
-      tick: (s, o, on) => (on ? io.link(o, page(s).path) : io.unlink(o, page(s).path)),
-      done: (subs, v) => {
-        const t = String(v);
-        if (!t.startsWith('-')) return '';
-        const off = subs.filter((s) => page(s).trips.includes(t.slice(1)));
-        if (!off.length) return '';
-        const one = off.length === 1;
-        return `Took ${one ? (page(off[0]).path.split('/').pop() ?? '') : `${off.length} pages`} off ${tripName(t.slice(1))}: ${one ? 'its' : 'their'} matches and outlines for that trip went with ${one ? 'it' : 'them'}. Undo brings them back.`;
-      },
-    },
+    // worked out from the stations its spots are matched to, never stored: read only (declutter item 14)
+    { id: 'scanpage.trips', label: 'Trips', group: 'Trip', control: 'info', applies: isPage, read: (s) => tripWords(page(s).trips, tripName), write: readOnly },
     {
       id: 'scanpage.placed',
       label: 'Placed',
@@ -153,7 +134,7 @@ export function scanPageProps<S extends Subject>(io: ScanIO, page: (s: S) => Sca
       applies: isPage,
       read: (s) => {
         const d = page(s);
-        return d.at ? `${viewWords(d.at.ref.view)} · ${d.tripName}` : 'Not placed';
+        return d.at ? viewWords(d.at.ref.view) : 'Not placed';
       },
       write: readOnly,
     },

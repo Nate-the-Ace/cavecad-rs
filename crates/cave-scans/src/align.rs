@@ -91,7 +91,8 @@ impl Alignment {
         out
     }
 
-    fn decode(text: &str) -> Option<Alignment> {
+    /// Reads kept matches back; `None` when the text is not a set of matches.
+    pub(crate) fn decode(text: &str) -> Option<Alignment> {
         let mut parts = text.split(';');
         let mode = match parts.next()? {
             "rigid" => FitMode::Rigid,
@@ -536,7 +537,7 @@ pub fn rubber(pairs: &[Pair]) -> Option<Tps> {
 /// A scan placed in a view.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Placed {
-    /// The trip it is linked to.
+    /// The trip its matches are kept on (where they are kept, not the trips it goes with).
     pub trip: Id,
     /// The scan (the page).
     pub path: String,
@@ -586,13 +587,12 @@ pub fn placements(doc: &Document, view: &str, positions: &Positions) -> Vec<Plac
     let mut singles: Vec<(Id, String, u32, FitMode, Pair, Vec<Id>)> = Vec::new();
     for trip in doc.ids_of(Kind::Trip) {
         let Some(e) = doc.entity(trip) else { continue };
-        let linked = crate::scans_of(doc, trip);
         for (k, text) in e.map(Field::TripScanAlign) {
             let Some((v, key_path)) = crate::split_key(&k) else {
                 continue;
             };
             let (path, piece) = crate::split_piece(key_path);
-            if v != view || !linked.iter().any(|p| p == path) {
+            if v != view {
                 continue;
             }
             let Some(al) = Alignment::decode(&text) else {
