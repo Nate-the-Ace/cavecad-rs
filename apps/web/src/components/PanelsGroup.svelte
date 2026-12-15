@@ -9,7 +9,7 @@
   let { measure = false }: { measure?: boolean } = $props();
 
   const MAIN: [string, Component<any>][] = [['map', MapIcon], ['profile', Activity], ['section', Scissors]];
-  const rest = $derived(['symbols', 'patterns', 'stations', 'notebook', ...(showInstruments ? ['survey'] : []), 'scans', 'sheet', 'console', ...(can('rooms') ? ['rooms', 'chat'] : [])].filter((id) => PANELS[id]));
+  const rest = $derived(['symbols', 'patterns', 'stations', 'notebook', ...(showInstruments ? ['survey'] : []), 'scans', 'sheet', 'console', 'handbook', ...(can('rooms') ? ['rooms', 'chat'] : [])].filter((id) => PANELS[id]));
 
   let menu = $state<{ x: number; y: number } | null>(null);
   function toggle(e: MouseEvent) {
