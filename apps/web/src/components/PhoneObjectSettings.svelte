@@ -286,7 +286,7 @@
 
 {#if viewer}
   <!-- above the strip (z-index 31): the viewer is opened from it -->
-  <div class="viewer"><PhotoView ids={viewer.ids} start={viewer.start} onclose={() => (viewer = null)} /></div>
+  <div class="viewer"><PhotoView ids={viewer.ids} start={viewer.start} back="Back" onclose={() => (viewer = null)} /></div>
 {/if}
 
 <style>

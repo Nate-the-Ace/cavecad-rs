@@ -23,7 +23,8 @@
   import { clipLook } from '../lib/clip-play';
   import { shownTrack } from '../lib/media-span';
 
-  let { ids, start, onclose }: { ids: string[]; start: string; onclose: () => void } = $props();
+  /** `back` names where the back button returns to (the screen the viewer was opened from). */
+  let { ids, start, onclose, back = 'Photos' }: { ids: string[]; start: string; onclose: () => void; back?: string } = $props();
   let at = $state(Math.max(0, untrack(() => ids.indexOf(start)))); // where it opens; then the swipes move it
   const list = $derived(ids.map((id) => photos.list.find((p) => p.id === id)).filter((p) => p !== undefined));
   const p = $derived(list[Math.min(at, list.length - 1)] ?? null);
@@ -190,7 +191,7 @@
     }}
   >
     <header>
-      <button onclick={onclose}><ChevronLeft size={18} /> Photos</button>
+      <button onclick={onclose}><ChevronLeft size={18} /> {back}</button>
       <span>{Math.min(at, list.length - 1) + 1} of {list.length}</span>
     </header>
     <div class="pic" bind:clientWidth={picW} bind:clientHeight={picH}>

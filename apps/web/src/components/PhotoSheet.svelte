@@ -79,7 +79,7 @@
     </header>
     {#if photos.place[p.id]}
       {@const pw = placeWords(photos.place[p.id]!, survey.standing || p.station_label)}
-      <p class="meta"><b>{pw.head}</b><br />{pw.sub}</p>
+      <p class="meta"><b>{pw.head}</b>{#if pw.sub}<br />{pw.sub}{/if}</p>
       {#each pw.extra as line}<p class="meta warn">{line}</p>{/each}
     {/if}
     {#if clip && clipElsewhere(p.path)}

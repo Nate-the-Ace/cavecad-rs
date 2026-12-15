@@ -252,7 +252,7 @@
     {/if}
   </div>
 </div>
-{#if view}<PhotoView ids={view.ids} start={view.start} onclose={() => (view = null)} />{/if}
+{#if view}<PhotoView ids={view.ids} start={view.start} back={clips ? 'Videos' : 'Photos'} onclose={() => (view = null)} />{/if}
 
 <style>
   .panel { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; outline: none; }
