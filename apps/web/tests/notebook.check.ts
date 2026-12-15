@@ -1,4 +1,4 @@
-import { angleText, lrudText, parseAngle, parseLrud, suggestNext, withSide } from '../src/lib/notebook.ts';
+import { angleText, lrudText, parseAngle, parseLrud, suggestNext, swipeEnd, swipeOffset, tripDateText, tripSummary, withSide } from '../src/lib/notebook.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log('FAIL', m); } };
@@ -28,6 +28,14 @@ ok(suggestNext('B3', new Set(), 'B') === 'B4', 'within the prefix the number goe
 ok(suggestNext('A7', new Set(['B1', 'B2']), 'B') === 'B3', 'a prefixed name already taken is skipped');
 ok(suggestNext('BX3', new Set(), 'B') === 'B1', 'a name that only starts with the prefix letters is not one of its stations');
 ok(suggestNext('A7', new Set(), '') === 'A8' && suggestNext('A7', new Set(), ' ') === 'A8', 'no prefix, as before');
+
+ok(tripDateText('2024-05-11') === '11 May 2024' && tripDateText('') === 'No date' && tripDateText('spring 1998') === 'spring 1998', 'a trip date reads as people write it');
+ok(tripSummary({ date: '2024-05-11', declination: null, cavers: 3, instruments: '' }) === '11 May 2024 · Decl. — · 3 cavers · No instruments', 'the summary line');
+ok(tripSummary({ date: '', declination: 3.14, cavers: 1, instruments: 'DistoX2' }) === 'No date · Decl. 3.1° · 1 caver · DistoX2', 'one caver, a declination, instruments');
+ok(tripSummary({ date: '2024-05-11', declination: -2, cavers: 0, instruments: '' }).includes('No team'), 'no team');
+ok(!swipeEnd(-59, false) && swipeEnd(-60, false) && swipeEnd(-200, false), 'a shot opens after 60 px left');
+ok(swipeEnd(59, true) && !swipeEnd(60, true) && swipeEnd(-30, true), 'an open shot closes after 60 px back');
+ok(swipeOffset(-30, false) === -30 && swipeOffset(-300, false) === -88 && swipeOffset(40, false) === 0 && swipeOffset(30, true) === -58 && swipeOffset(200, true) === 0, 'a row never slides past its Delete nor right of home');
 
 if (bad) process.exit(1);
 console.log('notebook ok');

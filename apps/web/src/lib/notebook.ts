@@ -166,3 +166,36 @@ export function suggestNext(from: string, taken: ReadonlySet<string>, prefix = '
   }
   return '';
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** A trip's date as people read it (`2024-05-11` → `11 May 2024`); anything else is shown as written, blank as "No date". */
+export function tripDateText(date: string): string {
+  const d = date.trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+  if (!m) return d || 'No date';
+  const month = MONTHS[parseInt(m[2], 10) - 1];
+  return month ? `${parseInt(m[3], 10)} ${month} ${m[1]}` : d;
+}
+
+/** The desktop Notebook bar's one-line summary of a trip: `11 May 2024 · Decl. — · 3 cavers · DistoX2`. */
+export function tripSummary(t: { date: string; declination: number | null; cavers: number; instruments: string }): string {
+  const decl = t.declination === null ? 'Decl. —' : `Decl. ${Math.round(t.declination * 10) / 10}°`;
+  const team = t.cavers === 0 ? 'No team' : t.cavers === 1 ? '1 caver' : `${t.cavers} cavers`;
+  return [tripDateText(t.date), decl, team, t.instruments.trim() || 'No instruments'].join(' · ');
+}
+
+/** How far a shot row swiped left must go (px) before it opens to show Delete, or swiped back before it closes. */
+export const SWIPE_OPEN = 60;
+/** How wide the Delete behind a shot row is (px). */
+export const SWIPE_WIDTH = 88;
+
+/** Where a shot row sits while being dragged `dx` px (negative is left), from open or closed: never past Delete, never right of home. */
+export function swipeOffset(dx: number, open: boolean, width = SWIPE_WIDTH): number {
+  return Math.max(-width, Math.min(0, dx + (open ? -width : 0)));
+}
+
+/** Whether a shot row is open once the finger lifts after moving `dx` px: 60 px left opens it, 60 px right closes it. */
+export function swipeEnd(dx: number, open: boolean, threshold = SWIPE_OPEN): boolean {
+  return open ? dx < threshold : dx <= -threshold;
+}
