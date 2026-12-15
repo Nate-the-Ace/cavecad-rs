@@ -12,7 +12,7 @@
   import { untrack } from 'svelte';
   import { can } from '../lib/can.svelte';
   import { outsideCopyNeeded } from '../lib/storage-guard';
-  import { Copy, EllipsisVertical, Star, X } from '@lucide/svelte';
+  import { ChevronDown, ChevronRight, Copy, EllipsisVertical, Star, X } from '@lucide/svelte';
   import { cave, setPicks, type PickKind } from '../lib/cave.svelte';
   import { listClick } from '../lib/pick-run';
   import { DAMAGED_SAMPLE, DEMOS } from '../lib/demos';
@@ -111,6 +111,9 @@
     // a plain click also turns the Notebook to that trip
     if (!e.shiftKey && !toggle) cave.trip = id;
   }
+  /** The Samples group, folded once the shelf has a cave of its own (open while the tutorial points at one). */
+  let samplesOpen = $state(false);
+  const showSamples = $derived(samplesOpen || !shelf.records.length || !!tour.active);
   const sample = $derived(picked.startsWith('sample:') ? (DEMOS.find((d) => `sample:${d.id}` === picked) ?? null) : null);
   /** A cave on the server this browser does not keep yet. */
   const remote = $derived(can('server') && picked.startsWith('server:') ? (serverCaves.list.find((c) => `server:${c.id}` === picked) ?? null) : null);
@@ -598,8 +601,11 @@
               </div>
             {/each}
           {/if}
-          <div class="group">Samples</div>
-          {#each DEMOS as d}
+          <!-- folded to one row once the shelf has a cave of its own; open while it has none (and while the tutorial points at one) -->
+          {#if shelf.records.length && !tour.active}
+            <button class="group fold" aria-expanded={samplesOpen} onclick={() => (samplesOpen = !samplesOpen)}>{#if samplesOpen}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}Samples ({DEMOS.length})</button>
+          {:else}<div class="group">Samples</div>{/if}
+          {#each showSamples ? DEMOS : [] as d}
             <div class="caverow" role="none">
               <button class="cave" data-tour={`shelf-sample-${d.id}`} class:sel={picked === `sample:${d.id}`} onclick={() => pick(`sample:${d.id}`)} ondblclick={lockTo ? undefined : open} disabled={locked(`sample:${d.id}`)} oncontextmenu={(e) => rightClick(e, `sample:${d.id}`)}>
               <span class="name">{d.title.replace(/ \(.*\)$/, '')}</span>
@@ -784,6 +790,8 @@
   .rail { width: 290px; flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; padding: 12px; }
   .list { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
   .group { font-size: 11px; font-weight: 600; color: var(--muted); padding: 10px 6px 2px; }
+  .group.fold { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 32px; border: 0; background: none; font-family: inherit; text-align: left; cursor: pointer; }
+  .embedded .group.fold { min-height: 44px; }
   .cave { text-align: left; display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border: none; background: none; border-radius: 6px; color: var(--text); cursor: pointer; font: inherit; }
   .cave:hover:not(:disabled) { background: var(--panel-2); }
   .cave:disabled { opacity: 0.35; cursor: not-allowed; }

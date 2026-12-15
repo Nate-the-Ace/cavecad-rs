@@ -8,7 +8,7 @@
   // `kind` (spec 2026-12-14-notebook-videos): 'stills' is the Photos panel, 'clips' the Videos panel (VideosPanel), which
   // lists every clip as a row (poster, length, caption, meta, LiDAR / estimated depth and trim tags) instead of tiles.
   import { untrack, type Snippet } from 'svelte';
-  import { ImagePlus, Trash2 } from '@lucide/svelte';
+  import { Camera, ImagePlus, Images, Plus, Trash2, Video } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
   import CameraButton from '../components/CameraButton.svelte';
   import PhotoView from '../components/PhotoView.svelte';
@@ -100,6 +100,13 @@
   });
   let input: HTMLInputElement;
   let message = $state('');
+  /** The phone's + menu: open, and the box holding the camera's own (hidden) button, which Take photo presses. */
+  let adding = $state(false);
+  let camWrap = $state<HTMLSpanElement | null>(null);
+  function takeHere() {
+    adding = false;
+    camWrap?.querySelector<HTMLButtonElement>('.cam > button')?.click(); // in the same tap: the camera opens only from a press
+  }
 
   async function add(files: FileList | File[] | null | undefined) {
     if (!files?.length) return;
@@ -143,6 +150,8 @@
   </button>
 {/snippet}
 
+<svelte:window onpointerdown={(e) => { if (adding && !camWrap?.contains(e.target as Node)) adding = false; }} />
+
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the panel takes Ctrl/Cmd+Z for its own history; pictures can be dropped on it -->
 <div
   class="panel"
@@ -164,13 +173,22 @@
     <span class="grow"></span>
     {#if picked.length}<button onclick={() => remove(picked)} title="Take the picked photos out of the cave (Undo brings them back)"><Trash2 size={15} /> Remove</button>{/if}
     {#if phone.on}
-      <!-- take one here, then choose its station (spec 2026-12-14-notebook-videos) -->
-      {#if clips}<CameraButton scope="photos" mode="clip" ask strip label="Record clip" />
-      {:else}<CameraButton scope="photos" mode="photo" ask strip label="Take photo" />{/if}
-    {/if}
-    {#if !clips}<button disabled={photos.busy} onclick={() => input.click()} title="Add pictures to the picked station (or drop them here)"><ImagePlus size={15} /> Add photos…</button>{/if}
+      <!-- one +: take one here (then choose its station, spec 2026-12-14-notebook-videos) or choose from the library. The
+           camera's own button is hidden; the menu presses it, so its ask flow, messages and sheet stay its own. -->
+      <span class="addwrap" bind:this={camWrap}>
+        {#if clips}<CameraButton scope="photos" mode="clip" ask strip label="Record clip" />
+        {:else}<CameraButton scope="photos" mode="photo" ask strip label="Take photo" />{/if}
+        <button class="plus" aria-label={clips ? 'Add a clip' : 'Add a photo'} aria-haspopup="menu" aria-expanded={adding} disabled={photos.busy} onclick={() => (adding = !adding)}><Plus size={20} /></button>
+        {#if adding}
+          <div class="addmenu" role="menu">
+            <button role="menuitem" onclick={takeHere}>{#if clips}<Video size={18} /> Record clip{:else}<Camera size={18} /> Take photo{/if}</button>
+            <button role="menuitem" onclick={() => { adding = false; input.click(); }}><Images size={18} /> Choose from library</button>
+          </div>
+        {/if}
+      </span>
+    {:else if !clips}<button disabled={photos.busy} onclick={() => input.click()} title="Add pictures to the picked station (or drop them here)"><ImagePlus size={15} /> Add photos…</button>{/if}
     <PanelUndo scope="photos" label="in Photos" />
-    <input bind:this={input} type="file" accept="image/*,.heic,.heif" multiple hidden onchange={(e) => { void add(e.currentTarget.files); e.currentTarget.value = ''; }} />
+    <input bind:this={input} type="file" accept={clips ? 'video/*,.mov,.mp4' : 'image/*,.heic,.heif'} multiple hidden onchange={(e) => { void add(e.currentTarget.files); e.currentTarget.value = ''; }} />
   </div>
   {#if message || photos.message}<p class="msg" role="status">{message || photos.message}</p>{/if}
   <div class="body">
@@ -246,6 +264,11 @@
   .bar :global(.cam.strip > button) { padding: 0 12px; }
   /* the button's message opens below it here: the bar is at the top of the panel */
   .bar :global(.cam .msg) { bottom: auto; top: 100%; left: auto; right: 0; }
+  .addwrap { position: relative; display: inline-flex; }
+  .addwrap :global(.cam > button) { display: none; }
+  .plus { min-width: 44px; min-height: 44px; justify-content: center; padding: 0; }
+  .addmenu { position: absolute; top: 100%; right: 0; z-index: 6; display: flex; flex-direction: column; min-width: 200px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }
+  .addmenu button { min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
   .pt { font-size: 12px; font-weight: 600; white-space: nowrap; }
   .pt span { font-weight: 400; color: var(--muted); }
   .grow { flex: 1; }

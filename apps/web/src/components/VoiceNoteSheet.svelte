@@ -2,9 +2,9 @@
   // "Voice note at <station>": the sheet shown after a note is recorded (it is already saved) and when a note is opened in
   // Notes. Play it back, an optional Title, the Station (changeable), the Text where this device makes transcripts or the
   // note already has text (growing while the phone makes it, then editable), the note-by slot, Re-record (after a
-  // recording) and Done; Remove when opened from Notes. Title, station and text are written as edits in `scope`: the
+  // recording) and Done; Remove when opened from Notes. Language and Transcribe again are folded under Transcript options. Title, station and text are written as edits in `scope`: the
   // same settings the property registry edits (lib/property-defs.ts), so nothing here is a setting of its own.
-  import { Play, Square } from '@lucide/svelte';
+  import { ChevronRight, Play, Square } from '@lucide/svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, type Scope } from '../lib/engine';
   import { playNote, stopPlaying, transcribeAgain, voice } from '../lib/voice.svelte';
@@ -108,6 +108,8 @@
           <textarea bind:value={text} rows="3" placeholder="What was said" onblur={saveText}></textarea>
         {/if}
       </label>
+      <details class="opts">
+        <summary><ChevronRight size={16} class="chev" /> Transcript options</summary>
       <label class="f">
         <span>Language</span>
         <select value={n.language} onchange={(e) => { said(engine.setNoteLanguage(n.id, e.currentTarget.value, scope)); changed(); }}>
@@ -115,6 +117,7 @@
         </select>
       </label>
       {#if voice.speech}<button class="again" disabled={making} onclick={async () => (message = await transcribeAgain(n.id, scope))}>Transcribe again</button>{/if}
+      </details>
     {/if}
     <!-- the note-by slot: empty until the trips plan (Part E) fills noteBy() -->
     {#if noteBy(n)}<p class="meta by" data-slot="note-by">{noteBy(n)}</p>{/if}
@@ -142,4 +145,11 @@
   .again { align-self: flex-start; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); color: var(--text); font: inherit; cursor: pointer; }
   .rm { align-self: flex-start; min-height: 40px; border: 0; background: none; color: #e5484d; font: inherit; cursor: pointer; }
   .msg { margin: 0; font-size: 12px; }
+  .opts { display: flex; flex-direction: column; gap: 10px; }
+  .opts[open] { padding-bottom: 2px; }
+  .opts > :global(*:not(summary)) { margin-top: 10px; }
+  .opts summary { min-height: 44px; display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--text); cursor: pointer; list-style: none; }
+  .opts summary::-webkit-details-marker { display: none; }
+  .opts :global(.chev) { transition: transform 0.15s; }
+  .opts[open] :global(.chev) { transform: rotate(90deg); }
 </style>
