@@ -11,6 +11,8 @@ export interface SettingsSection extends Plugin {
   readonly order: number;
   /** The body, the phone's Settings screen. It must fit one screen: only a data list may scroll, inside a bounded box. */
   readonly component: Component;
+  /** Its icon, a lucide icon (or one drawn in its style): the phone's menu row and the dock's heading show it. */
+  readonly icon?: Component<{ size?: number | string; strokeWidth?: number | string; class?: string }>;
   /** Where it shows: 'phone' (the Settings tab) and/or 'dock' (the user window's Options tab, on desktop, web and iPad). */
   readonly layouts: readonly SettingsLayout[];
 }

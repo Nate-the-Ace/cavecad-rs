@@ -175,7 +175,7 @@
         <div class="pane opts">
           {#each optionSections as s (s.id)}
             <section class="optsec" aria-labelledby="opt-{s.id}">
-              <h3 id="opt-{s.id}">{s.label}</h3>
+              <h3 id="opt-{s.id}">{#if s.icon}<s.icon size={13} strokeWidth={2} />{/if}{s.label}</h3>
               <s.component />
             </section>
           {/each}
@@ -257,5 +257,5 @@
   .shot img { max-width: 100%; max-height: 130px; border: 1px solid var(--line); border-radius: 6px; }
   .actions { flex-wrap: wrap; }
   .opts { gap: 12px; }
-  .optsec h3 { margin: 0 0 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .optsec h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 </style>

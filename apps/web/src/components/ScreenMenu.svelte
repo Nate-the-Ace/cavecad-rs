@@ -19,7 +19,10 @@
 
   const ICONS: Record<MenuIcon, typeof BookOpen> = { folder: Folder, target: Target, map: MapIcon, chart: ChartLine, square: SquareSplitVertical, list: List, table: Table2, images: Images, film: Film, mic: Mic, users: Users, gear: Gear };
   registerDefaultSettings(); // the sections are registered here too: the menu can open before Settings ever has
-  const sections = settingsSectionsFor('phone').map((s) => ({ id: s.id, label: s.label }));
+  const phoneSections = settingsSectionsFor('phone');
+  const sections = phoneSections.map((s) => ({ id: s.id, label: s.label }));
+  /** A Settings row's own icon (the section's), else the menu's icon for the row. */
+  const iconOf = (id: string, icon: MenuIcon) => (id.startsWith('settings:') ? phoneSections.find((s) => `settings:${s.id}` === id)?.icon : undefined) ?? ICONS[icon];
 
   let open = $state(false);
   let counts = $state<MenuInput['counts']>({});
@@ -66,6 +69,8 @@
   });
   const rows = $derived(menuRows(input));
   const label = $derived(buttonText(input));
+  /** The button's icon: the current row's (a Settings section shows its own). */
+  const LabelIcon = $derived(iconOf(rows.find((r) => r.current)?.id ?? '', label.icon));
   const linked = $derived(survey.status === 'connected');
   /** The rows in runs of one group (none for Caves and Survey), each run drawn as one labelled group. */
   const blocks = $derived(rows.reduce<{ group?: string; rows: typeof rows }[]>((acc, r) => {
@@ -114,7 +119,7 @@
   <!-- the 44pt hit area; the blue pill is drawn inside it -->
   <button class="mbtn" bind:this={button} aria-haspopup="menu" aria-expanded={open} aria-label="{label.screen}{label.view ? `, ${label.view}` : ''}: go to another screen" onclick={toggle}>
     <span class="pill">
-      {#if ICONS[label.icon]}{@const I = ICONS[label.icon]}<I size={18} />{/if}
+      <LabelIcon size={18} />
       <span class="t">{label.screen}{#if label.view}<span class="sep">{" › "}</span>{label.view}{/if}</span>
       <span class="link" class:on={linked} title={linked ? survey.device || 'Connected' : 'No instrument'}></span>
       <span class="chev" class:up={open}><ChevronDown size={18} /></span>
@@ -128,7 +133,7 @@
         <div role="group" aria-label={b.group ?? b.rows.map((r) => r.label).join(' and ')}>
           {#if b.group}<h5>{b.group}</h5>{/if}
           {#each b.rows as r (r.id)}
-            {@const I = ICONS[r.icon]}
+            {@const I = iconOf(r.id, r.icon)}
             <button role="menuitemradio" aria-checked={r.current} class:cur={r.current} class:sub={!!r.group} disabled={r.locked} onclick={() => pick(r.id, r.locked)}>
               <I size={18} />
               <span class="l">{r.label}</span>
