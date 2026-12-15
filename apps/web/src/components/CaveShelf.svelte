@@ -12,7 +12,7 @@
   import { untrack } from 'svelte';
   import { can } from '../lib/can.svelte';
   import { outsideCopyNeeded } from '../lib/storage-guard';
-  import { ChevronDown, ChevronRight, Copy, EllipsisVertical, Star, X } from '@lucide/svelte';
+  import { Archive, ChevronDown, ChevronRight, Download, Ellipsis, EllipsisVertical, File, FolderOpen, FolderSearch, History, Import, Plus, Star, Trash2, TriangleAlert, X } from '@lucide/svelte';
   import { cave, setPicks, type PickKind } from '../lib/cave.svelte';
   import { listClick } from '../lib/pick-run';
   import { DAMAGED_SAMPLE, DEMOS } from '../lib/demos';
@@ -507,11 +507,33 @@
   }
 
   function key(e: KeyboardEvent) {
-    if (e.key === 'Escape') removing ? (removing = null) : info ? (info = false) : embedded ? undefined : (shelf.open = false);
+    if (e.key === 'Escape' && menuOpen) menuOpen = false;
+    else if (e.key === 'Escape') removing ?(removing = null) : info ? (info = false) : embedded ? undefined : (shelf.open = false);
     else if (e.key === 'Enter' && !(e.target as HTMLElement).closest('input,button,textarea')) void open();
   }
 
   const close = () => (shelf.open = false);
+  /** The window's way out: back to the open cave, or on with no cave. */
+  const closeLabel = $derived(cave.hasCave ? 'Close' : 'Start empty');
+
+  /** The window's title row: everything about the picked cave, its ⋯ menu, and how it folds when the window is narrow. */
+  let detailW = $state(0);
+  /** Start empty goes into ⋯ below this width; below the next, Download a copy keeps only its icon. */
+  const fold = $derived(!embedded && detailW > 0 && detailW < 640);
+  const tight = $derived(!embedded && detailW > 0 && detailW < 600);
+  let menuOpen = $state(false);
+  $effect(() => {
+    void picked;
+    void active;
+    menuOpen = false;
+  });
+  const fromMenu = (job: () => unknown) => () => {
+    menuOpen = false;
+    void job();
+  };
+  /** The trips table's Decl and Team columns, only when some trip has one. */
+  const hasDecl = $derived(tripRows.some((t) => t.declination !== null));
+  const hasTeam = $derived(tripRows.some((t) => !!t.team));
 </script>
 
 {#if embedded}
@@ -626,8 +648,8 @@
           {/if}
         </div>
         <div class="row" data-tour="shelf-new">
-          <button onclick={() => { shelf.open = false; cave.newDialog = true; }}>New cave…</button>
-          {#if !embedded}<button onclick={importFile} title="A cave saved as a DXF by CaveCAD, a survey from Compass, Walls, Survex, Therion or a CSV file, or a TopoDroid survey ZIP (shots and sketches)">Import file…</button>{/if}
+          <button onclick={() => { shelf.open = false; cave.newDialog = true; }}><Plus size={14} />New cave…</button>
+          {#if !embedded}<button onclick={importFile} title="A cave saved as a DXF by CaveCAD, a survey from Compass, Walls, Survex, Therion or a CSV file, or a TopoDroid survey ZIP (shots and sketches)"><Import size={14} />Import file…</button>{/if}
         </div>
       </div>
 
@@ -651,18 +673,22 @@
 {#if history}<CaveHistory roomId={history.roomId} name={history.name} onclose={() => (history = null)} />{/if}
 
 {#snippet detail()}
-      <div class="detail" data-tour="shelf-detail">
+      <div class="detail" data-tour="shelf-detail" bind:clientWidth={detailW}>
         {#if remote && !summary}
-          <h2>{remote.name ?? 'A cave from another device'}</h2>
+          {#if embedded}<h2>{remote.name ?? 'A cave from another device'}</h2>{:else}{@render head(remote.name ?? 'A cave from another device', starred(remote.id), () => setFavoriteRoom(remote!.id, !starred(remote!.id)))}{/if}
           <p class="stats">Kept on the CaveCAD server by one of your other devices · made {when(remote.createdAt)}</p>
-          <p><button onclick={() => setFavoriteRoom(remote!.id, !starred(remote!.id))} title="Favourites stay at the top of the list, on every device"><Star size={13} fill={starred(remote.id) ? 'currentColor' : 'none'} /> {starred(remote.id) ? 'Favourite' : 'Add to favourites'}</button></p>
+          {#if embedded}<p><button onclick={() => setFavoriteRoom(remote!.id, !starred(remote!.id))} title="Favourites stay at the top of the list, on every device"><Star size={13} fill={starred(remote.id) ? 'currentColor' : 'none'} /> {starred(remote.id) ? 'Favourite' : 'Add to favourites'}</button></p>{/if}
           {#if !remote.hasKey}
             <p class="wait">{comingOver(remote)}</p>
           {:else}
             <p class="stored">Open it to bring it here.</p>
           {/if}
         {:else if (record || sample || remote) && summary}
-          <h2>{sample ? sample.title.replace(/ \(.*\)$/, '') : record ? shownName(record) : summary.name}</h2>
+          {@const title = sample ? sample.title.replace(/ \(.*\)$/, '') : record ? shownName(record) : summary.name}
+          {#if embedded}<h2>{title}</h2>
+          {:else if record}{@render head(title, !!record.favorite, () => setFavorite(record!.id, !record!.favorite))}
+          {:else if remote}{@render head(title, starred(remote.id), () => setFavoriteRoom(remote!.id, !starred(remote!.id)))}
+          {:else}{@render head(title, null, null)}{/if}
           <p class="stats">
             {#if summary.empty}Nothing surveyed yet.{:else}{length(summary.length_m)} surveyed · {summary.stations} stations · {summary.trips.length} trip{summary.trips.length === 1 ? '' : 's'}{#if summary.depth_m !== null && summary.depth_m > 0}{' · '}{length(summary.depth_m)} deep{/if} · <span class="health" title={HEALTH_HINT}>{health(summary)}</span>{/if}
           </p>
@@ -676,13 +702,12 @@
               <button onclick={() => keepHere(record!)}>Keep in this browser</button>
             </div>
           {:else if record?.home}<p class="stored" title={record.home.label}>In its folder, {record.home.label} · last saved {when(record.updated)}</p>
+          {:else if record && exposed}
+            <p class="onlyhere" title={exposed === 'never' ? 'If this browser’s data is cleared, this cave is gone.' : `Your downloaded copy is from ${when(record.copiedOutAt ?? 0)}. The cave has changed since.`}>
+              <TriangleAlert size={14} /><span>Only in this browser · last saved {when(record.updated)}</span>
+            </p>
           {:else if record}<p class="stored">Kept in this browser · last saved {when(record.updated)}</p>
-            {#if exposed}
-              <p class="onlyhere" title="Everything CaveCAD keeps of this cave (its saves, its earlier copies, its change journal) is in this browser's storage. If that is cleared, or this computer is lost, the cave goes with it. A downloaded copy, a project folder or the CaveCAD server keeps it safe.">
-                <span>{exposed === 'never' ? 'Only in this browser. If its data is cleared, this cave is gone.' : `Your downloaded copy is from ${when(record.copiedOutAt ?? 0)}. The cave has changed since.`}</span>
-                <button onclick={() => void download(record!.id)}>Download a copy…</button>
-              </p>
-            {/if}{:else}<p class="stored">A sample cave: your first change makes your own copy.</p>{/if}
+          {:else}<p class="stored">A sample cave: your first change makes your own copy.</p>{/if}
           {#if record?.damage}
             <div class="damagebox" role="alert">
               <div class="words">
@@ -712,7 +737,7 @@
               {/if}
             </p>
           {/each}
-          {#if record}
+          {#if record && embedded}
             <div class="actions">
               <button onclick={() => void setFavorite(record!.id, !record!.favorite)} title="Favourites stay at the top of the list"><Star size={13} fill={record.favorite ? 'currentColor' : 'none'} /> {record.favorite ? 'Favourite' : 'Add to favourites'}</button>
               <button onclick={() => void download(record!.id)} title="Save a copy of this cave as a file, to keep or to send to someone">Download a copy…</button>
@@ -745,11 +770,11 @@
           {/if}
           <div class="table">
             <table>
-              <thead><tr><th>Trip</th><th>Date</th><th>Decl</th><th>Team</th><th>Shots</th><th>From</th><th>To</th><th>Ends at</th></tr></thead>
+              <thead><tr><th>Trip</th><th>Date</th>{#if hasDecl}<th>Decl</th>{/if}{#if hasTeam}<th>Team</th>{/if}<th>Shots</th><th>From</th><th>To</th><th>Ends at</th></tr></thead>
               <tbody>
                 {#each tripRows as t}
                   <tr class:picked={openHere && pickedTrips.has(t.id)} onclick={(e) => shelfTripClick(e, t.id, tripRows.map((x) => x.id))} ondblclick={() => atTrip(t.index)} oncontextmenu={(e) => tripClick(e, t.index, t.name)} title={openHere ? 'Click picks the trip (Shift / Ctrl for several); double-click opens the cave at it' : 'Double-click to open the cave at this trip'}>
-                    <td>{t.name || 'Untitled trip'}</td><td>{t.date}</td><td class:grey={t.declination === null}>{t.declination === null ? '—' : `${t.declination > 0 ? '+' : ''}${t.declination}°`}</td><td>{t.team}</td><td class="num">{t.shots}</td><td>{t.start || '—'}</td><td>{t.end || '—'}</td><td>{t.ends.join(', ') || '—'}</td>
+                    <td>{t.name || 'Untitled trip'}</td><td>{t.date}</td>{#if hasDecl}<td class:grey={t.declination === null}>{t.declination === null ? '—' : `${t.declination > 0 ? '+' : ''}${t.declination}°`}</td>{/if}{#if hasTeam}<td>{t.team}</td>{/if}<td class="num">{t.shots}</td><td>{t.start || '—'}</td><td>{t.end || '—'}</td><td>{t.ends.join(', ') || '—'}</td>
                   </tr>
                 {/each}
               </tbody>
@@ -759,27 +784,58 @@
             <p class="picked-note">{pickedTrips.size} trip{pickedTrips.size === 1 ? '' : 's'} picked. <button onclick={() => (shelf.open = false)}>Show {pickedTrips.size === 1 ? 'its' : 'their'} settings</button></p>
           {/if}
         {:else}
+          {#if !embedded}{@render head('', null, null)}{/if}
           <p class="none big">Pick a cave on the left, or start a new one.</p>
         {/if}
         {#if shelf.problem}<p class="err" role="alert">{shelf.problem}</p>{/if}
         {#if shelf.full}<p><button onclick={() => void retryStorage()}>Try saving again</button></p>{/if}
         {#if shelf.usedPrevious}<p class="err" role="status">{shelf.usedPrevious}</p>{/if}
         {#if shelf.stale}<p class="err" role="status">A newer CaveCAD is available. Reload to use it. <button onclick={() => location.reload()}>Reload</button></p>{/if}
-        {#if shelf.storage.persisted === false && shelf.records.length}<p class="none">This browser may clear saved caves when it needs space. Back up all caves from time to time.</p>{/if}
         {#if remote && serverCaves.problem}<p class="err" role="alert">{serverCaves.problem}</p>{/if}
         {#if message}<p class="err" role="alert">{message}</p>{/if}
         <div class="spacer"></div>
+        {#if embedded}
         <div class="foot" data-tour="shelf-foot">
-          {#if !embedded}<label><input type="checkbox" checked={shelf.startup} onchange={(e) => setStartup(e.currentTarget.checked)} /> Open this window at startup</label>{/if}
           {#if record}<button onclick={() => remove(record)} title="Take this cave off this computer, or delete it everywhere">Remove…</button>
           {:else if remote}<button onclick={() => remove(null, remote)} title={remote.role === 'owner' ? 'Delete this cave everywhere' : 'Leave this shared cave'}>{remote.role === 'owner' ? 'Delete…' : 'Leave…'}</button>{/if}
           {#if shelf.records.length}<button onclick={() => void backup()} title="Download every cave kept in this browser as one file, to keep somewhere else">Back up all caves…</button>{/if}
           <span class="grow"></span>
           <button onclick={newTrip} disabled={(!record && !sample && !remote) || !summary || !!serverCaves.opening} title="Open the cave and start a new trip on it">{from ? `New trip from ${from}` : 'New trip'}</button>
           <button class="go" data-tour="shelf-open" onclick={open} disabled={(!record && !sample && !remote) || !!serverCaves.opening}>{remote && serverCaves.opening === remote.id ? 'Fetching…' : remote && serverCaves.waitingFor === remote.id ? 'Waiting…' : 'Open'}</button>
-          {#if !embedded}<button onclick={close}>{cave.hasCave ? 'Close' : 'Start empty'}</button>{/if}
         </div>
+        {/if}
       </div>
+{/snippet}
+
+<!-- The desktop window's title row: the cave's name and star, then everything that acts on it, and ⋯ for the rest. -->
+{#snippet head(name: string, fav: boolean | null, toggleFav: (() => void) | null)}
+  {@const any = !!(record || sample || remote)}
+  <div class="ttl">
+    {#if name}<h2 title={name}>{name}</h2>{/if}
+    {#if toggleFav}<button class="icon star" class:on={fav} aria-pressed={!!fav} aria-label="Favourite" title={fav ? 'Favourite' : 'Add to favourites'} onclick={toggleFav}><Star size={16} fill={fav ? 'currentColor' : 'none'} /></button>{/if}
+    <div class="acts" data-tour="shelf-foot">
+      {#if record}<button onclick={() => void download(record!.id)} aria-label={tight ? 'Download a copy' : undefined} title={tight ? 'Download a copy' : undefined}><Download size={14} />{#if !tight}Download a copy{/if}</button>{/if}
+      {#if any}<button class="trip" onclick={newTrip} disabled={!summary || !!serverCaves.opening} title={from ? `New trip from ${from}` : undefined}>{from ? `New trip from ${from}` : 'New trip'}</button>{/if}
+      {#if !fold}<button onclick={close}>{closeLabel}</button>{/if}
+      {#if any}<button class="go" data-tour="shelf-open" onclick={open} disabled={!!serverCaves.opening}>{remote && serverCaves.opening === remote.id ? 'Fetching…' : remote && serverCaves.waitingFor === remote.id ? 'Waiting…' : 'Open'}</button>{/if}
+      <div class="menuwrap">
+        <button class="icon" aria-label="More" title="More" aria-haspopup="menu" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}><Ellipsis size={16} /></button>
+        {#if menuOpen}
+          <div class="menu-veil" role="presentation" onclick={() => (menuOpen = false)}></div>
+          <div class="menu" role="menu">
+            {#if fold}<button role="menuitem" onclick={fromMenu(close)}><File size={14} />{closeLabel}</button>{/if}
+            {#if record?.home?.path && isDesktop()}<button role="menuitem" onclick={fromMenu(() => reveal(record!))}><FolderOpen size={14} />Show its folder</button>{/if}
+            {#if record?.home && !lost}<button role="menuitem" onclick={fromMenu(() => find(record!))}><FolderSearch size={14} />Find its folder…</button>{/if}
+            {#if can('server') && record?.roomId}<button role="menuitem" onclick={fromMenu(() => (history = { roomId: record!.roomId ?? '', name: record!.name }))}><History size={14} />An earlier version…</button>{/if}
+            {#if shelf.records.length}<button role="menuitem" onclick={fromMenu(backup)}><Archive size={14} />Back up all caves…</button>{/if}
+            <label class="mi"><input type="checkbox" checked={shelf.startup} onchange={(e) => setStartup(e.currentTarget.checked)} />Open this window at startup</label>
+            {#if record}<hr /><button role="menuitem" class="mdanger" onclick={fromMenu(() => remove(record))}><Trash2 size={14} />Remove…</button>
+            {:else if remote}<hr /><button role="menuitem" class="mdanger" onclick={fromMenu(() => remove(null, remote!))}><Trash2 size={14} />{remote.role === 'owner' ? 'Delete…' : 'Leave…'}</button>{/if}
+          </div>
+        {/if}
+      </div>
+    </div>
+  </div>
 {/snippet}
 
 <style>
@@ -828,6 +884,30 @@
   .embedded .foot { flex-wrap: wrap; gap: var(--p-gap); padding-top: 0; }
   .embedded .row button, .embedded .foot button { min-height: var(--p-row); padding: 0 10px; }
   .embedded .actions button { min-height: 36px; }
+  .row button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  /* the desktop window's title row: the name gives way (…) before any button does */
+  .ttl { display: flex; align-items: center; gap: 6px; min-width: 0; flex: none; }
+  .ttl h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 20px; }
+  .acts { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
+  .acts > button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .acts .trip { max-width: 190px; overflow: hidden; text-overflow: ellipsis; display: block; }
+  button.icon { flex: none; width: 32px; min-height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+  button.star { border: none; background: none; color: var(--muted); }
+  button.star:hover { color: var(--text); background: var(--panel-2); }
+  button.star.on { color: var(--warn); }
+  .menuwrap { position: relative; flex: none; }
+  .menu-veil { position: fixed; inset: 0; z-index: 6; }
+  .menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 7; min-width: 240px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; }
+  .menu button, .menu .mi { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 4px 8px; border: none; background: none; border-radius: 5px; text-align: left; font-size: 13px; color: var(--text); cursor: pointer; }
+  .menu button:hover, .menu .mi:hover { background: var(--panel-2); }
+  .menu .mi input { margin: 0 1px; }
+  .menu .mdanger { color: var(--danger); }
+  .menu hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+  @media (pointer: coarse) {
+    .acts > button, .menuwrap > button.icon, button.star { min-height: 44px; }
+    button.icon { width: 44px; }
+    .menu button, .menu .mi { min-height: 44px; }
+  }
   .embedded input[type='search'] { font-size: 16px; min-height: 36px; padding: 4px 8px; }
   h2 { margin: 0; font-size: 22px; }
   .stats { margin: 0; color: var(--text); font-size: 13px; }
@@ -835,8 +915,9 @@
   .lost { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--danger); }
   .lost span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .stored { margin: 0; color: var(--muted); font-size: 11px; }
-  .onlyhere { flex: none; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 12px; color: var(--warn); }
-  .onlyhere span { flex: 1 1 200px; }
+  .onlyhere { flex: none; margin: 0; display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--warn); }
+  .onlyhere span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .onlyhere :global(svg) { flex: none; }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; }
   .actions button { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 3px 8px; }
   .ends { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -856,7 +937,6 @@
   .grey { color: var(--muted); }
   .spacer { flex: none; }
   .foot { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
-  .foot label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
   .grow { flex: 1; }
   .none { color: var(--muted); font-size: 12px; padding: 8px 6px; }
   .none.big { font-size: 14px; padding: 40px 0; text-align: center; }
