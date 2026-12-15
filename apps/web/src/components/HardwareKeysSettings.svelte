@@ -32,8 +32,9 @@
 
 {#if hw.native}
   <details class="hwk">
-    <summary title="Keys act only while an instrument is connected">Hardware keys</summary>
+    <summary>Hardware keys</summary>
     <div class="set-in">
+      <p class="line">Works while an instrument is connected</p>
       <p class="line">{hw.native.manufacturer} {hw.native.model}{hw.last ? ` · last key: ${hw.last}` : ''}</p>
       {#each HW_KEYS as k (k.id)}
         <div class="row">

@@ -50,7 +50,7 @@
       <div class="foot">
         <span class="spacer"></span>
         <button class="btn" onclick={declinePolicy}>Decline</button>
-        <button class="btn primary" disabled={!done} title={done ? undefined : 'Read to the end first'} onclick={acceptPolicy}>I agree and continue</button>
+        <button class="btn primary" disabled={!done} onclick={acceptPolicy}>{done ? 'I agree and continue' : 'Read to the end to agree'}</button>
       </div>
     {/if}
   </div>

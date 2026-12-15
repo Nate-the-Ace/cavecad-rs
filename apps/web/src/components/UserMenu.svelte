@@ -1,10 +1,3 @@
-<script lang="ts" module>
-  /** Open the user window from elsewhere (Settings › About's Send feedback…), on one of its tabs. */
-  export function openUserMenu(tab: 'account' | 'options' | 'feedback' | 'big' | 'admin' = 'account') {
-    dispatchEvent(new CustomEvent('cavecad:open-user', { detail: tab }));
-  }
-</script>
-
 <script lang="ts">
   // The user icon at the very top right: opens a window with your account, your name and a few options, and a
   // way to report a problem or send an idea with the log and a screenshot attached.
@@ -12,6 +5,7 @@
   import { Camera, Trash2, Copy, Download, Send, ImagePlus } from '@lucide/svelte';
   import { me, rename } from '../lib/me.svelte';
   import { registerDefaultSettings } from '../lib/settings-default';
+  import type { UserMenuTab } from '../lib/user-menu';
   import { settingsSectionsFor } from '../lib/settings-sections';
   import { snapshotPage } from '../lib/snapshot';
   import { KIND_LABEL, buildReport, download, logText, send, type FeedbackKind } from '../lib/feedback';
@@ -33,7 +27,7 @@
   const optionSections = settingsSectionsFor('dock');
 
   let open = $state(false);
-  let tab = $state<'account' | 'options' | 'feedback' | 'big' | 'admin'>('account');
+  let tab = $state<UserMenuTab>('account');
   const isAdmin = $derived(can('admin'));
   // Drives is left out of this release: connecting cloud drives comes later (DrivesSection.svelte is kept for it).
   // (the phone keeps its options in the Settings tab: here it shows only you, your account, feedback and BIG)

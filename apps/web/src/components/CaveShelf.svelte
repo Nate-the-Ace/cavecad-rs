@@ -704,7 +704,7 @@
           {:else if record?.home}<p class="stored" title={record.home.label}>In its folder, {record.home.label} · last saved {when(record.updated)}</p>
           {:else if record && exposed}
             <p class="onlyhere" title={exposed === 'never' ? 'If this browser’s data is cleared, this cave is gone.' : `Your downloaded copy is from ${when(record.copiedOutAt ?? 0)}. The cave has changed since.`}>
-              <TriangleAlert size={14} /><span>Only in this browser · last saved {when(record.updated)}</span>
+              <TriangleAlert size={14} /><span>{exposed === 'old' ? 'Downloaded copy is older' : 'Only in this browser'} · last saved {when(record.updated)}</span>
             </p>
           {:else if record}<p class="stored">Kept in this browser · last saved {when(record.updated)}</p>
           {:else}<p class="stored">A sample cave: your first change makes your own copy.</p>{/if}
@@ -791,6 +791,9 @@
         {#if shelf.full}<p><button onclick={() => void retryStorage()}>Try saving again</button></p>{/if}
         {#if shelf.usedPrevious}<p class="err" role="status">{shelf.usedPrevious}</p>{/if}
         {#if shelf.stale}<p class="err" role="status">A newer CaveCAD is available. Reload to use it. <button onclick={() => location.reload()}>Reload</button></p>{/if}
+        {#if shelf.storage.persisted === false && shelf.records.length}
+          <p class="onlyhere" role="status"><TriangleAlert size={14} /><span>This browser may clear saved caves</span><button class="linkish" onclick={() => void backup()}>Back up all caves…</button></p>
+        {/if}
         {#if remote && serverCaves.problem}<p class="err" role="alert">{serverCaves.problem}</p>{/if}
         {#if message}<p class="err" role="alert">{message}</p>{/if}
         <div class="spacer"></div>
@@ -918,6 +921,7 @@
   .onlyhere { flex: none; margin: 0; display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--warn); }
   .onlyhere span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .onlyhere :global(svg) { flex: none; }
+  .onlyhere .linkish { flex: none; padding: 0; background: none; border: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; }
   .actions button { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 3px 8px; }
   .ends { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

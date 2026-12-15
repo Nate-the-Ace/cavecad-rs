@@ -4,7 +4,7 @@
   // thumbnails, Add photos… and the panel's own Undo and Redo; pictures dropped on the panel are added to that station.
   // With nothing picked, and always on the phone (Notebook > Photos): every photo grouped by station ("A4 · 3 photos"),
   // a missing picture as a striped tile naming its file. A photo opens in the full view (swipe between a station's
-  // photos; Edit, Move to station, Remove). A picked photo's Station and caption are also on the ribbon (registry).
+  // photos; Edit (caption, station), Share, More › Remove). A picked photo's Station and caption are also on the ribbon (registry).
   // `kind` (spec 2026-12-14-notebook-videos): 'stills' is the Photos panel, 'clips' the Videos panel (VideosPanel), which
   // lists every clip as a row (poster, length, caption, meta, LiDAR / estimated depth and trim tags) instead of tiles.
   import { untrack, type Snippet } from 'svelte';

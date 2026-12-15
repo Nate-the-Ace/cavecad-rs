@@ -2,7 +2,7 @@
   // The desktop app's "a new version is ready" bar (lib/desktop-update.svelte.ts). Shown only in the desktop app,
   // only once an update is downloaded and verified, and gone after "Later" until the next start.
   import { can } from '../lib/can.svelte';
-  import { openUserMenu } from './UserMenu.svelte';
+  import { openUserMenu } from '../lib/user-menu';
   import { restartIntoUpdate, update } from '../lib/desktop-update.svelte';
 </script>
 

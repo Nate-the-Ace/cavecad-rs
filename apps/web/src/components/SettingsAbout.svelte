@@ -5,7 +5,7 @@
   import { MessageSquare } from '@lucide/svelte';
   import { engine, loadBuildInfo, loadEngine, type BuildInfo } from '../lib/engine';
   import { isDesktop } from '../lib/desktop';
-  import { openUserMenu } from './UserMenu.svelte';
+  import { openUserMenu } from '../lib/user-menu';
   import './settings.css';
 
   let info = $state<BuildInfo | null>(null);

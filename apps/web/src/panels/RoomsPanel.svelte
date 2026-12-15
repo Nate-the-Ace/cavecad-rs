@@ -5,7 +5,7 @@
   // (lib/cave-rooms.svelte.ts says what it refused). People are managed, never their computers.
   import { Lock, Users, Plus, Trash2, Pencil, X, UserPlus, RefreshCw } from '@lucide/svelte';
   import Avatar from '../components/Avatar.svelte';
-  import { account } from '../lib/account.svelte';
+  import { account, startSignIn } from '../lib/account.svelte';
   import { cave } from '../lib/cave.svelte';
   import { engine, loadEngine } from '../lib/engine';
   import { ROOM_TEXT, room } from '../lib/room.svelte';
@@ -92,7 +92,7 @@
   {#if !cave.hasCave}
     <p class="note">No cave open</p>
   {:else if !signedIn}
-    <p class="note">Not signed in</p>
+    <p class="note"><button onclick={startSignIn}>Sign in</button></p>
   {:else if !caveId && !room.status}
     <p class="note">Not on the server</p>
   {:else if !caveRooms.loaded}

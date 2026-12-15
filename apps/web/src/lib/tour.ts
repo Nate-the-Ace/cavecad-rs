@@ -80,7 +80,7 @@ export const STEPS: TourStep[] = [
   },
   {
     id: 'buttons', title: 'What the buttons do', target: 'shelf-foot', next: true, place: 'shelf', setup: 'openShelf',
-    text: 'Open opens the cave. New trip from… opens it and starts a fresh survey trip at an open end. Start empty (Close, if a cave is already open) puts the shelf away without opening a cave.',
+    text: 'The buttons beside the cave\'s name act on it. Open opens the cave. New trip opens it and starts a fresh survey trip (pick an open end first and it reads New trip from…). Download a copy saves one of your own caves as a file. Start empty (Close, if a cave is already open) puts the shelf away without opening a cave. The rest, such as Back up all caves and Remove, is under More.',
   },
   {
     id: 'pick', title: 'Pick Pitfall Cave', target: 'shelf-list', also: 'shelf-sample-pitfall', clickTarget: 'shelf-sample-pitfall', click: true, hint: 'Click Pitfall Cave', place: 'shelf', setup: 'openShelf', lockShelfTo: 'sample:pitfall',
@@ -139,7 +139,7 @@ export const STEPS: TourStep[] = [
   },
   {
     id: 'symbols-panel', title: 'The Symbols panel', target: 'panel:Symbols', completeWhen: 'symbolArmed', next: true, hint: 'Click a symbol to arm it', place: 'above', setup: 'endCommand',
-    text: 'Choose US (NSS) or International (UIS) with the two buttons at the top, then scroll the groups or type a name in Search symbols. Hover a symbol to see its full name, then click one: it stays highlighted while it is armed.',
+    text: 'Type a name in Search symbols, or choose US (NSS) or International (UIS) with the two buttons under it and scroll the groups. Click a symbol: it stays highlighted while it is armed.',
   },
   {
     id: 'symbols-place', title: 'Place and scale it', target: 'panel:Map', completeWhen: 'symbolDragged', next: true, escAdvances: true, hint: 'Press, drag, then let go on the Map', place: 'corner',

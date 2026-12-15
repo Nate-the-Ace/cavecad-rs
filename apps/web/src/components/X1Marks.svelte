@@ -13,7 +13,8 @@
 </script>
 
 <details class="marks">
-  <summary title="Mark a shot on the X1 with M while the laser is on: the splay is coloured by its mark, and draws what is chosen here">X1 marks: what Feature, Ridge and Generic draw</summary>
+  <summary>X1 marks: what Feature, Ridge and Generic draw</summary>
+  <p class="what">M with the laser on marks the shot: its splay is coloured and draws this</p>
   {#each MARK_CLASSES as c (c.id)}
     <label class="row" title={c.hint}>
       <span class="name">{c.label}</span>
@@ -35,6 +36,7 @@
 <style>
   .marks { border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; }
   summary { cursor: pointer; font-size: 13px; min-height: 28px; display: flex; align-items: center; }
+  .what { margin: 2px 0 4px; font-size: 12px; color: var(--muted); }
   .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
   .name { min-width: 64px; font-size: 13px; }
   select { flex: 1; min-width: 0; min-height: 34px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); font: inherit; font-size: 13px; }

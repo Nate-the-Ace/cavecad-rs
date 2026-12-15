@@ -7,7 +7,7 @@
   // and counts from there, so teams surveying offline from one tie-in never hand out the same names; the next free letter
   // is offered, and another trip that already uses the prefix is named in a warning (a warning only: a team may be
   // carrying on another's line on purpose). The free letter only knows the trips this device has seen, so two phones
-  // offline offer the same one: the Use button's tooltip says to agree letters before the teams split up. A new trip's team
+  // offline offer the same one: a line under the Use button says to agree letters before the teams split up. A new trip's team
   // starts empty: nothing is pre-filled. A trip planned here on the desktop ("Team B, from A7, prefix B") reaches a
   // phone with the cave when it is synced.
   import { untrack } from 'svelte';
@@ -108,6 +108,7 @@
       {#if !prefix.trim() && freeLetter}<button class="use" onclick={() => setPrefix(freeLetter)} title="Free on the trips this {phone.on ? 'phone' : 'device'} has synced: agree letters with the other teams before you split up">Use {freeLetter}</button>{/if}
     </div>
     <!-- The free letter is worked out from the trips this device has seen: two phones offline both offer the same one. -->
+    {#if !prefix.trim() && freeLetter}<p class="warn" role="status">Agree letters with other teams first</p>{/if}
     {#if prefix.trim() && nextStation}<p class="hint">Next station {nextStation}</p>{/if}
     {#if clashes.length}
       <p class="warn" role="alert">

@@ -181,7 +181,7 @@
           {#if status.surface}
             <div class="muted">Downloaded {status.surface.fetched}: {[status.surface.photo ? 'aerial photo' : '', status.surface.elevation ? 'ground elevation' : ''].filter(Boolean).join(' and ') || 'nothing kept'}.</div>
             {#if surface.layers?.stale || (status.location && (status.surface.for_at.lat !== status.location.lat || status.surface.for_at.lon !== status.location.lon))}
-              <div class="warn">Downloaded for the entrance's old spot</div>
+              <div class="warn">Downloaded for the entrance's old spot <button class="link" disabled={surface.busy || !anything} onclick={ok}>Download again</button></div>
             {/if}
           {/if}
           <button class="link" disabled={surface.busy} onclick={changeLocation}>Change location…</button>

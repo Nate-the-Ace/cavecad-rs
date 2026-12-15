@@ -346,7 +346,11 @@
   const offset = (shot: string | null) =>
     !shot ? 0 : drag?.on && drag.shot === shot ? swipeOffset(drag.dx, openShot === shot) : openShot === shot ? -SWIPE_WIDTH : 0;
   function swipeDown(e: PointerEvent, shot: string | null) {
+    swallow = false; // a swipe that ended with no click must not eat this press's tap
     if (!shot || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    // A press in the field being typed in is editing (selecting, moving the caret), never a swipe.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && focused.matches('input, textarea, select, [contenteditable]') && focused.contains(e.target as Node)) return;
     drag = { shot, x: e.clientX, y: e.clientY, dx: 0, on: false };
   }
   function swipeMove(e: PointerEvent) {
