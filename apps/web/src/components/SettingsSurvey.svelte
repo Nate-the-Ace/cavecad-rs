@@ -1,9 +1,10 @@
 <script lang="ts">
   // Settings > Survey (phone): what a shot is (the desktop ribbon's Shots group: Leg, Splay or LRUD, or LRUD only for
   // an instrument that groups legs itself), what the one Take shot button takes with an X1 (one shot, or station to
-  // station), which sweep the Sweep button starts, backsights, write at once or on Accept, how the Note button records (tap to start and stop, or hold to talk), the units, and what the
+  // station), which sweep the Sweep button starts, backsights, write at once or on Accept, how the Note button records (tap to start and stop, or hold to talk), the Airplane Mode tip on or off, the units, and what the
   // X1's marks draw (folded away).
   import X1Marks from './X1Marks.svelte';
+  import { airplaneTip, setAirplaneTip } from './AirplaneHint.svelte';
   import HardwareKeysSettings from './HardwareKeysSettings.svelte';
   import * as live from '../lib/survey.svelte';
   import { survey } from '../lib/survey.svelte';
@@ -53,6 +54,7 @@
   </div>
   <label class="chk"><input type="checkbox" checked={survey.state.backsights} onchange={(e) => { const c = surveyBacksightsChange(e.currentTarget.checked); live.setBacksights(c.collect); setBacksightsShown(c.show); }} /> Backsights</label>
   <label class="chk"><input type="checkbox" checked={survey.auto} onchange={(e) => live.setAuto(e.currentTarget.checked)} /> Write at once</label>
+  <label class="chk"><input type="checkbox" role="switch" checked={airplaneTip.on} onchange={(e) => setAirplaneTip(e.currentTarget.checked)} /> Airplane Mode tip</label>
   <label class="chk"><input type="checkbox" checked={phonePrefs.holdToTalk} onchange={(e) => setHoldToTalk(e.currentTarget.checked)} /> Hold to talk (voice notes)</label>
   <div class="row">
     <span class="lab">Units</span>

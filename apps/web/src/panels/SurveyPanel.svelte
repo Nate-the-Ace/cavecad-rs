@@ -16,8 +16,9 @@
   import QuickRef from '../components/QuickRef.svelte';
   import CalibrationGuide from '../components/CalibrationGuide.svelte';
   import X1Firmware from '../components/X1Firmware.svelte';
-  import { BookOpen, Star } from '@lucide/svelte';
-  import { Bluetooth, Ellipsis, Undo2, Unplug } from '@lucide/svelte';
+  import { BookOpen, Info, Star } from '@lucide/svelte';
+  import { openHandbook } from '../lib/handbook-open';
+  import { Bluetooth, ChevronDown, Ellipsis, Settings, Undo2, Unplug } from '@lucide/svelte';
   import PhoneSurveyMore from '../components/PhoneSurveyMore.svelte';
   import PhoneObjectSettings from '../components/PhoneObjectSettings.svelte';
   import CameraButton from '../components/CameraButton.svelte';
@@ -168,9 +169,12 @@
     }
   }
 
-  let gimbalInfo = $state(false);
-  // ---- the phone's one-screen Survey (phone.on): a status pill, the reading, the stations, at most two problem lines ----
+  // ---- the phone's one-screen Survey (phone.on): the instrument's button, the reading, the stations, at most two problem lines ----
   let more = $state(false);
+  let devMenu = $state(false);
+  $effect(() => {
+    if (!linked) devMenu = false;
+  });
   const pill = $derived(linkLabel(survey.status, survey.device));
   const problems = $derived(
     problemLines({ message: survey.message, detail: survey.detail, status: survey.status, warnings: survey.warnings, noBluetooth, sweepDue: sweepDue ? survey.standing : '' }),
@@ -193,20 +197,26 @@
 </script>
 
 {#if phone.on}
-<!-- The phone: one screen, no scrolling. The bar (undo, the link, Connect, More), the reading, the stations and the
+<!-- The phone: one screen, no scrolling. The bar (undo, the trip, Connect or the instrument's button, More), the reading, the stations and the
      passage, a line only when something is wrong, what waits for an answer, and the shot dock. The rest of the desktop
      panel is in the More sheet (PhoneSurveyMore) and Settings > Connection and Survey. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the panel takes Space, Enter, Escape and Ctrl/Cmd+Z for the survey -->
 <div class="panel ps" role="region" aria-label="Survey" tabindex="-1" onkeydown={onKey}>
   <div class="ptop">
     <span class="undo"><PanelUndo scope="notebook" label="in the notebook" /></span>
-    <!-- the link and the trip share the middle, one above the other, so neither is squeezed to a letter -->
-    <span class="mid">
-      <button class="pill" class:on={survey.status === 'connected'} class:warn={survey.status === 'lost' || survey.status === 'error'} onclick={() => showSettings('connection')} aria-label="{pill}: connection settings">{pill}</button>
-      <button class="ptrip" onclick={pickTrip} disabled={!cave.trip} title="This trip's settings" aria-label="Trip {tripName}: its settings">{tripName}</button>
-    </span>
+    <button class="ptrip" onclick={pickTrip} disabled={!cave.trip} title="This trip's settings" aria-label="Trip {tripName}: its settings">{tripName}</button>
     {#if linked}
-      <button class="main" onclick={live.disconnect}><Unplug size={18} /> Disconnect</button>
+      <!-- the instrument's own button in Connect's place: its menu holds Connection settings and Disconnect -->
+      <span class="devwrap">
+        <button class="dev" class:warn={survey.status === 'lost'} aria-haspopup="menu" aria-expanded={devMenu} aria-label="{pill}: connection" onclick={() => (devMenu = !devMenu)}><span class="dot" class:on={survey.status === 'connected'}></span><span class="dname">{pill}</span><ChevronDown size={16} /></button>
+        {#if devMenu}
+          <button class="scrim" aria-label="Close the menu" onclick={() => (devMenu = false)}></button>
+          <span class="devmenu" role="menu">
+            <button role="menuitem" onclick={() => { devMenu = false; showSettings('connection'); }}><Settings size={18} /> Connection settings</button>
+            <button role="menuitem" class="no" onclick={() => { devMenu = false; live.disconnect(); }}><Unplug size={18} /> Disconnect</button>
+          </span>
+        {/if}
+      </span>
     {:else}
       <button class="main go" onclick={() => void live.connect('auto')}><Bluetooth size={18} /> Connect</button>
     {/if}
@@ -299,14 +309,14 @@
       <button class="shoot" class:armed={!!survey.aiming} onclick={() => live.pressShot()} disabled={!survey.canTakeShot}><Crosshair size={20} /> <span class="where">{shotWhere}</span></button>
     {/if}
     <div class="two">
-      <button onclick={() => live.undoLast()} disabled={survey.log.length === 0}><Undo2 size={18} /> Undo last shot</button>
+      <button onclick={() => live.undoLast()} disabled={survey.log.length === 0}><Undo2 size={18} /> Undo shot</button>
       {#if survey.state.awaiting}
         <button onclick={live.skipBacksight}><SkipForward size={18} /> No backsight</button>
       {:else}
         <button onclick={live.nextStation} disabled={survey.state.mode === 'splay'}>Next station <ChevronRight size={18} /></button>
       {/if}
-      <CameraButton scope="notebook" strip />
-      <NoteButton scope="notebook" strip />
+      <span class="ico"><CameraButton scope="notebook" /></span>
+      <span class="ico"><NoteButton scope="notebook" /></span>
     </div>
   </footer>
   <PhoneObjectSettings kinds={['trip', 'member']} />
@@ -475,12 +485,12 @@
           <button class="sweepbtn" onclick={() => live.startSweep('lrud')} disabled={!linked} title="A slow ring across the passage at this station: the cross-section and its left, right, up and down"><ScanLine size={20} /> {manual ? 'LRUD' : 'LRUD ring'}<small>{manual ? 'one shot to each wall' : 'dense ring across the passage'}</small></button>
           <button class="sweepbtn" onclick={() => live.startSweep('room')} disabled={!linked} title="The laser about level, turned right round: the outline of a room"><Radar size={20} /> {manual ? 'Room outline' : 'Room sweep'}<small>{manual ? 'rough, eight ways round' : 'level, all the way round'}</small></button>
         </div>
-        <p class="hint">Or hold DIST+M on the X1 for its own scan mode: CaveCAD checks it as
-          <select value={survey.sweepKind} onchange={(e) => live.setSweepKind(e.currentTarget.value as 'lrud' | 'room')} aria-label="Check the X1's own sweeps as">
-            <option value="lrud">an LRUD ring</option>
-            <option value="room">a room sweep</option>
-          </select>.
-        </p>
+        <label class="acc">X1 scan mode checks as
+          <select value={survey.sweepKind} onchange={(e) => live.setSweepKind(e.currentTarget.value as 'lrud' | 'room')}>
+            <option value="lrud">LRUD ring</option>
+            <option value="room">Room sweep</option>
+          </select>
+        </label>
         {#if lastSweep}
           <p class="hint" class:warnline={!lastSweep.check.complete}>Last sweep: {KIND_NAME[lastSweep.check.kind]} at {lastSweep.station}, {lastSweep.check.standard === 'digital' ? `${Math.floor(lastSweep.check.coverage)}% covered` : `${lastSweep.check.shots} shots`}, {lastSweep.check.complete ? 'complete' : `not complete (${lastSweep.check.todo[0] ?? ''})`}</p>
         {/if}
@@ -496,11 +506,8 @@
           {:else}
             <button class="go" onclick={connectGimbal} title="An Osmo Mobile gimbal carrying the X1, laser out of the clamp's top">Connect gimbal</button>
           {/if}
-          <button class="info" onclick={() => (gimbalInfo = !gimbalInfo)} aria-expanded={gimbalInfo} aria-label="About the gimbal scans">ⓘ</button>
+          <button class="info" onclick={() => openHandbook('cavway-x1')} aria-label="About the gimbal scans (Handbook)" title="Handbook: the X1 on a gimbal"><Info size={16} /></button>
         </div>
-        {#if gimbalInfo}
-          <p class="hint">Set the gimbal down upright (rotate button), facing the forward station. Ring: both walls from straight up to 20° below level (the left wall by turning round). Dome: the half-sphere above, where it can reach. The gimbal reports where it points; it never rolls past the point where it would flip over. The gimbal's magnet spoils the X1's bearings; distances and up/down angles are good. Stick: up moves the laser forward, left/right turns it; the Roll buttons lean it; further is faster. Reset stands it back up, facing front.</p>
-        {/if}
         {#if dome.connected}
           {@const est = domeEstimate(dome.level, dome.kind)}
           {@const t = (sec: number) => (sec >= 60 ? `${Math.round(sec / 60)} min` : `${Math.round(sec)} s`)}
@@ -572,7 +579,6 @@
         <button class="qr" onclick={() => (quickRef = true)} title="The Cavway X1's controls and calibration, as on the card in its case"><BookOpen size={16} /> X1 quick reference</button>
         {#if live.aimsFirst() && !survey.calibration}<button class="qr" onclick={live.startCalibration} title="Follow the X1's calibration shots and say where to point next">Guided calibration</button>{/if}
       </div>
-      <p class="hint">{manual ? 'Manual: you sketch the detail. LRUD is four aimed shots, one to each wall: left, right, up, down. CaveCAD says which wall is next.' : 'Digital: the Cavway captures the detail. Sweep every station to 100% covered: a ring across the passage, rooms all the way round.'}</p>
       <label class="acc">Accuracy check
         <select value={survey.accuracy} onchange={(e) => live.setAccuracy(e.currentTarget.value as 'strict' | 'normal' | 'relaxed')} aria-label="How touchy to be about the instrument's accuracy complaints">
           <option value="strict">Strict: every X1 complaint</option>
@@ -751,17 +757,20 @@
   /* ---- the phone (phone.on): one screen, the --p-* tokens from phone.css ---- */
   .ps button { min-height: var(--p-row); padding: 0 8px; gap: 4px; border-radius: var(--p-radius); white-space: nowrap; overflow: hidden; }
   .ps { position: relative; }
-  .ptop .mid { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 3px 0; }
-  .ptop .mid > button { flex: none; min-height: 0; padding: 2px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-  .ptop .ptrip { border: 0; background: none; color: var(--text); font: inherit; font-size: var(--p-font-small); text-decoration: underline dotted; }
-  button.trip { border: 0; background: none; padding: 0; cursor: pointer; text-decoration: underline dotted; }
+  .ptop .ptrip { display: block; flex: 1 1 0; min-width: 9.5em; min-height: var(--p-hit); padding: 0 4px; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--p-font-small); text-decoration: underline dotted; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; justify-content: flex-start; }
   .ptop { display: flex; align-items: center; gap: var(--p-gap); padding: 0 var(--p-pad); min-height: var(--p-hit); flex: none; border-bottom: 1px solid var(--line); }
   .ptop .undo { display: inline-flex; flex: none; }
   .ptop .undo :global(button) { min-height: var(--p-hit); min-width: var(--p-hit); padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; background: none; color: var(--text); }
   .ptop .undo :global(button:disabled) { opacity: 0.35; }
-  .ps .pill { flex: 1 1 0; min-width: 0; display: block; text-overflow: ellipsis; border-radius: 999px; background: none; color: var(--muted); font-size: var(--p-font-small); }
-  .ps .pill.on { border-color: var(--accent); color: var(--text); }
-  .ps .pill.warn { border-color: var(--warn); color: var(--warn); }
+  .devwrap { position: relative; flex: 0 1 auto; min-width: 0; display: inline-flex; }
+  .ps .dev { min-height: var(--p-hit); min-width: 0; }
+  .ps .dev.warn { border-color: var(--warn); color: var(--warn); }
+  .dev .dname { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--warn); }
+  .dot.on { background: #22a06b; }
+  .ps .scrim { position: fixed; inset: 0; z-index: 20; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; cursor: default; }
+  .devmenu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 21; display: flex; flex-direction: column; min-width: 220px; padding: 4px; border: 1px solid var(--line); border-radius: var(--p-radius, 10px); background: var(--panel); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2); }
+  .ps .devmenu button { min-height: var(--p-hit); justify-content: flex-start; border: 0; background: none; }
   .ps .main { flex: none; }
   .ps .more { flex: none; min-width: var(--p-hit); min-height: var(--p-hit); padding: 0; border: 0; background: none; }
   .pbody { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: var(--p-gap); padding: var(--p-pad); }
@@ -798,6 +807,10 @@
   .two { display: flex; gap: var(--p-gap); }
   .two > button { flex: 1 1 0; min-width: 0; }
   .two > button.cancel { flex: 0 0 var(--p-hit); }
+  .pdock .two .ico { flex: none; display: inline-flex; }
+  .pdock .two .ico :global(.cam > button), .pdock .two .ico :global(.note > button:not(.rec)) { min-width: var(--p-hit); min-height: var(--p-hit); border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); }
+  .pdock .two .ico :global(.note > button.rec) { min-width: var(--p-hit); min-height: var(--p-hit); border-radius: var(--p-radius); }
+  .pdock .two .ico :global(.msg) { left: auto; right: 0; }
   .pdock { flex: none; display: flex; flex-direction: column; gap: var(--p-gap); padding: var(--p-pad); border-top: 1px solid var(--line); background: var(--panel); }
   .ps button.shoot { min-height: var(--p-hit); font-size: 16px; padding: 0 6px; }
   .ps .shoot .where { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
