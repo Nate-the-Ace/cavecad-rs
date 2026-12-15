@@ -82,7 +82,7 @@ export interface Prop<S extends Subject = Subject> {
   writeMany?(subjects: S[], v: Value): string;
   /** Several picked: the words a read-only row shows for all of them together (`132 in all`) instead of the shared value or VARIOUS. */
   total?(subjects: S[]): string;
-  /** What a change does, said before it is made: a ⚠ beside the setting (its words as the tooltip; under it on the phone). */
+  /** What a change does, said before it is made: a warning icon beside the setting (its words as the tooltip; under it on the phone). */
   warn?(subjects: S[]): string;
   /** After a change went through: what it did in words ("Turned 46 bearings by +1.5°. Undo turns them back."), read from
    * the picked things as they were before it; '' for nothing to say. For a `multi` setting `v` is `+<option>` or `-<option>`. */

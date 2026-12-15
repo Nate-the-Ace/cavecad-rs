@@ -49,7 +49,6 @@
       <b>Feature shot</b>
       <button onclick={onclose} aria-label="Close"><X size={20} /></button>
     </header>
-    <p class="hint">Pick what you are pointing at, then shoot it (the button, or DIST on the X1). The symbol goes where the laser hits. It is not written to the notebook: no leg, wall or splay.</p>
     <label class="lab">Label <input type="text" bind:value={label} placeholder="Optional: Bat roost, 3 m drop…" maxlength="80" /></label>
     <div class="grid">
       {#each common as s (s.key)}
@@ -75,7 +74,6 @@
   .box { width: min(560px, 94vw); max-height: 90vh; overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 0 14px 14px; outline: none; }
   header { display: flex; align-items: center; justify-content: space-between; padding: 10px 0 4px; }
   header button { min-height: 40px; min-width: 40px; display: grid; place-items: center; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); }
-  .hint { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
   .lab { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 8px 0; }
   .lab input, .lab select { flex: 1; min-width: 0; min-height: 38px; padding: 0 8px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); font: inherit; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }

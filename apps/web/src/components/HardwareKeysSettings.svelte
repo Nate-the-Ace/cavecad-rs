@@ -32,7 +32,7 @@
 
 {#if hw.native}
   <details class="hwk">
-    <summary>Hardware keys</summary>
+    <summary title="Keys act only while an instrument is connected">Hardware keys</summary>
     <div class="set-in">
       <p class="line">{hw.native.manufacturer} {hw.native.model}{hw.last ? ` · last key: ${hw.last}` : ''}</p>
       {#each HW_KEYS as k (k.id)}
@@ -43,13 +43,11 @@
           </select>
         </div>
       {/each}
-      <p class="line">Keys act only while an instrument is connected.</p>
       <button onclick={resetBindings}>Reset to the defaults</button>
 
-      <p class="line">A key that does nothing: press it here to find it.</p>
-      <button class:on={hw.learning} aria-pressed={hw.learning} onclick={() => setLearning(!hw.learning)}>{hw.learning ? 'Stop learning keys' : 'Learn a key'}</button>
+      <button title="Find a key that does nothing yet: press it on the phone" class:on={hw.learning} aria-pressed={hw.learning} onclick={() => setLearning(!hw.learning)}>{hw.learning ? 'Stop learning keys' : 'Learn a key'}</button>
       {#if hw.learning}
-        <p class="line">{hw.unknown ? `Pressed: key code ${hw.unknown.code}${hw.unknown.scan ? ` (scan ${hw.unknown.scan})` : ''}` : 'Press the key on the phone.'}</p>
+        <p class="line">{hw.unknown ? `Pressed: key code ${hw.unknown.code}${hw.unknown.scan ? ` (scan ${hw.unknown.scan})` : ''}` : 'Waiting for a key…'}</p>
         {#if hw.unknown}
           <div class="row">
             <select aria-label="Use this key as" bind:value={slot}>{#each HW_KEYS as k (k.id)}<option value={k.id}>{k.label}</option>{/each}</select>

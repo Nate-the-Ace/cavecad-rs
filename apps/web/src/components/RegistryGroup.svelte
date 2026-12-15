@@ -4,7 +4,7 @@
   // of them as one undo step. Laid out in two short rows to fit the fixed ribbon; switches with a `look` are buttons.
   // When ONE station with notes on several shots is picked, its Note is a which-shot list and that note.
   import { onDestroy, untrack, type Component } from 'svelte';
-  import { ArrowDownToLine, FlipHorizontal2, Landmark, Lock, VolumeX } from '@lucide/svelte';
+  import { ArrowDownToLine, FlipHorizontal2, Landmark, Lock, TriangleAlert, VolumeX } from '@lucide/svelte';
   import LengthField from './LengthField.svelte';
   import { changed } from '../lib/cave.svelte';
   import { clearLive, setLive } from '../lib/line-style.svelte';
@@ -314,7 +314,7 @@
             {/if}
             </fieldset>
           {/if}
-          {#if 'p' in cell && cell.p.warn}{@const w = cell.p.warn(subjects)}{#if w}<span class="warn" title={w} aria-label={w}>⚠</span>{/if}{/if}
+          {#if 'p' in cell && cell.p.warn}{@const w = cell.p.warn(subjects)}{#if w}<span class="warn" title={w} role="img" aria-label={w}><TriangleAlert size={13} /></span>{/if}{/if}
         </span>
       {/each}
     </div>
@@ -406,7 +406,7 @@
   .multi { gap: 6px; }
   .ticks { display: grid; grid-template-rows: repeat(2, auto); grid-auto-flow: column; gap: 2px 10px; }
   .chk.part { outline: 1px dashed var(--accent); outline-offset: 1px; border-radius: 4px; }
-  .warn { color: var(--warn); cursor: help; }
+  .warn { color: var(--warn); cursor: help; display: inline-flex; align-items: center; }
   .said { color: var(--muted); font-size: 11px; max-width: 200px; white-space: normal; }
   .num input.date { width: 9.5em; text-align: left; }
   .dis { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }

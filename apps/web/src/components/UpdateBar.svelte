@@ -2,6 +2,7 @@
   // The desktop app's "a new version is ready" bar (lib/desktop-update.svelte.ts). Shown only in the desktop app,
   // only once an update is downloaded and verified, and gone after "Later" until the next start.
   import { can } from '../lib/can.svelte';
+  import { openUserMenu } from './UserMenu.svelte';
   import { restartIntoUpdate, update } from '../lib/desktop-update.svelte';
 </script>
 
@@ -11,7 +12,8 @@
       <span><b>CaveCAD {update.found.version} is ready.</b> {update.problem}</span>
       <button class="go" onclick={() => void restartIntoUpdate()} disabled={update.installing}>{update.installing ? 'Restarting…' : 'Restart now'}</button>
     {:else}
-      <span><b>CaveCAD {update.found.version} is out.</b> This copy cannot replace itself.{#if can('server')} Download it from your account menu (your initials, top right), Downloads.{/if}</span>
+      <span><b>CaveCAD {update.found.version} is out.</b> This copy cannot replace itself.</span>
+      {#if can('server')}<button class="go" onclick={() => openUserMenu('account')}>Download…</button>{/if}
     {/if}
     <button onclick={() => (update.hidden = true)} disabled={update.installing}>Later</button>
   </div>

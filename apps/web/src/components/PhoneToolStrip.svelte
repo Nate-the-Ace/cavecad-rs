@@ -30,7 +30,7 @@
     <label class="typebox" class:pressed={cave.tool !== ''}>
     <span class="cap">Draw:</span>
     <select class="type" aria-label="What to draw" {value} onchange={choose}>
-      <option value="">Tap to pick what to draw</option>
+      <option value="">What to draw…</option>
       {#if isSym}<option value={SYM}>Symbol: {armed?.name ?? cave.tool.slice(4)}</option>{/if}
       {#each groups as g (g.name)}
         <optgroup label={g.name}>

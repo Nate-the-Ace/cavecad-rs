@@ -449,7 +449,7 @@ writeAll([fMain], fp('frame.shows.symbols'), false);
 ok(fCalls.join() === 's1|main {"hidden":["sym-a","sym-b"]}', 'Symbols off hides every symbol');
 const fCell = frameS('c', { shows: 'section:abc', feet_per_inch: 10 }, 'sections-2');
 ok(commonProps([fCell], fprops).map((p) => p.id).join() === 'frame.locked,cell.lrud,cell.mark,cell.scale,cell.twist,cell.grid', 'a section cell: Lock, its own Shows and Info');
-ok(fp('cell.scale').read(fCell) === '1:120' && fp('cell.grid').read(fCell) === 'Section grid 2' && fp('cell.mark').hint!([fCell]) !== null, 'its scale and grid read-only; a change keeps its sheet');
+ok(fp('cell.scale').read(fCell) === '1:120' && fp('cell.grid').read(fCell) === 'Section grid 2' && !fp('cell.mark').hint, 'its scale and grid read-only; no note under a cell');
 ok(commonProps([fMain, fCell], fprops).map((p) => p.id).join() === 'frame.locked', 'a frame and a cell share Lock');
 ok(fp('frame.scale').options!([fMain, frameS('x', { feet_per_inch: 250 / 12 })]).some(([, l]) => l === '1:250 (custom)'), 'an unlisted scale is offered as custom');
 

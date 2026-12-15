@@ -75,7 +75,7 @@
 </script>
 
 <div class="sec-head">
-  <div class="grow"><div class="sec">Storage</div><div class="hint">What each person's caves take up on the server. Tap someone to see their caves.</div></div>
+  <div class="grow"><div class="sec" title="What each person's caves take up on the server">Storage</div></div>
   <button class="btn" onclick={load} disabled={loading}>{loading ? 'Reading…' : 'Refresh'}</button>
 </div>
 
@@ -134,7 +134,7 @@
     {/each}
     {#if report.system > 0}
       <li class="sys">
-        <span class="who"><span>App and system</span><span class="hint">web app, database overhead, backups</span></span>
+        <span class="who" title="Web app, database overhead, backups"><span>App and system</span></span>
         <span class="bar"><span style="width: {Math.max(0.6, pct(report.system, report.people[0]?.total || report.system))}%; background: {SYSTEM}"></span></span>
         <span class="num">{size(report.system)}</span>
       </li>

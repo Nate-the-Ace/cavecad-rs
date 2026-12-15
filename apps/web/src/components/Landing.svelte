@@ -1,5 +1,6 @@
 <script lang="ts">
   // The first page for a free visitor (after the privacy gate): what CaveCAD is, a name and colour, and two ways in.
+  import { ArrowRight } from '@lucide/svelte';
   import { COLORS, me, rename, setColor } from '../lib/me.svelte';
   import { landing, finishLanding } from '../lib/landing.svelte';
   import { consent } from '../lib/consent.svelte';
@@ -62,7 +63,7 @@
             <button type="button" role="radio" aria-checked={c === color} aria-label={c} class:sel={c === color} style="background:{c}" onclick={() => pickColor(c)}></button>
           {/each}
         </div>
-        <button class="btn primary" type="submit">Start the tutorial cave →</button>
+        <button class="btn primary" type="submit">Start the tutorial cave <ArrowRight size={16} /></button>
         <p class="fine">Free, no sign-up. Stays on this device.</p>
         <p class="alt">Have an account or invite for expanded features?
           <button type="button" class="link" onclick={signIn}>Sign in</button> · <button type="button" class="link" onclick={requestInvite}>Request invite</button></p>

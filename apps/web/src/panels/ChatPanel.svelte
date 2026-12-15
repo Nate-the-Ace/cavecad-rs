@@ -80,9 +80,9 @@
 
 <div class="panel" role="region" aria-label="Room chat">
   {#if !signedIn}
-    <p class="muted pad">Sign in to leave notes for the others on a cave.</p>
+    <p class="muted pad">Not signed in</p>
   {:else if !caveId}
-    <p class="muted pad">Open a cave that is on the CaveCAD server to see the notes left in its rooms.</p>
+    <p class="muted pad">Not on the server</p>
   {:else if !rooms.length}
     <p class="muted pad">{caveRooms.problem || 'Reading the rooms…'}</p>
   {:else}
@@ -106,7 +106,7 @@
           </div>
         </div>
       {:else}
-        <p class="muted">No notes in this room yet. Leave one for the others: what you surveyed, what still needs doing.</p>
+        <p class="muted">No notes yet</p>
       {/each}
     </div>
     {#if notes.problem}<p class="bad" role="alert">{notes.problem}</p>{/if}

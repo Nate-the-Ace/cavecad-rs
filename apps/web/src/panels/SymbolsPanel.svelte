@@ -58,7 +58,7 @@
         {/each}
       </div>{/if}
     {:else}
-      <p class="none">No symbol matches “{query}”.</p>
+      <p class="none">No symbol matches “{query}”</p>
     {/each}
   </div>
 </div>

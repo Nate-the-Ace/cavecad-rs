@@ -97,7 +97,7 @@
   </div>
   <div class="body">
     {#if !rows.length}
-      <p class="empty">No cavers yet. Add people to a trip's Team (the Notebook, or the trip sheet: on the phone Survey &gt; More &gt; Edit trip) and they are listed here.</p>
+      <p class="empty">No cavers yet</p>
     {:else}
       <table>
         <thead><tr><th>Caver</th><th class="num">Trips</th>{#if !compact}<th>Roles</th><th>First trip</th>{/if}<th>Last trip</th></tr></thead>

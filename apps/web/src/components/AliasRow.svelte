@@ -166,7 +166,7 @@
       <button class="take" onmousedown={(e) => e.preventDefault()} onclick={takeKeys}>Use it here instead</button>
     </p>
   {/if}
-  {#if browserOnly}<p class="note">A web browser keeps {comboLabel(shortcut.keys, mac)} for itself, so it runs only in the CaveCAD desktop app.</p>{/if}
+  {#if browserOnly}<p class="note">Desktop app only: a browser keeps {comboLabel(shortcut.keys, mac)} for itself</p>{/if}
 
   <div class="options">
     <span class="with">Starts with</span>
@@ -210,13 +210,13 @@
         </select>
       </label>
     {:else if !set.length}
-      <span class="none">its usual settings (this function has no options to set)</span>
+      <span class="none">no options</span>
     {/if}
   </div>
 
   <p class="says">
     {#if untriggered}
-      <b>No way to run it yet:</b> give it an alias to type or keys to press.
+      <b>No way to run it yet</b>
     {:else}
       To run <b>{describe(shortcut, catalog)}</b>: {how}.
     {/if}

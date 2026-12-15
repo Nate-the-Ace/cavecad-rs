@@ -8,7 +8,7 @@
   // bearings the survey keeps. The page is worked out from the survey every time and every cell is a real,
   // undoable edit of it (this panel has its own Undo and Redo).
   import { tick, untrack, type Snippet } from 'svelte';
-  import { Plus, ScanLine, Trash2 } from '@lucide/svelte';
+  import { ChevronDown, Plus, ScanLine, Trash2 } from '@lucide/svelte';
   import { openTripSheet } from '../lib/trip-sheet.svelte';
   import { showPanel } from '../lib/workspace.svelte';
   import { openContextMenu } from '../lib/context-menu.svelte';
@@ -401,7 +401,7 @@
   <div class="bar">
     <PanelUndo scope="notebook" label="in the notebook" />
     <div class="tripchip">
-      <button class="chipbtn" aria-haspopup="listbox" aria-expanded={listOpen} title="Turn to another trip, or pick trips to change their settings together" onclick={() => (listOpen = !listOpen)}>{trips.find((t) => t.id === cave.trip) ? tripLabel(trips.find((t) => t.id === cave.trip)!) : 'No trip'} ▾</button>
+      <button class="chipbtn" aria-haspopup="listbox" aria-expanded={listOpen} title="Turn to another trip, or pick trips to change their settings together" onclick={() => (listOpen = !listOpen)}>{trips.find((t) => t.id === cave.trip) ? tripLabel(trips.find((t) => t.id === cave.trip)!) : 'No trip'} <ChevronDown size={13} /></button>
       {#if listOpen}
         <div class="listveil" role="presentation" onclick={() => (listOpen = false)}></div>
         <div class="triplist" role="listbox" aria-label="Trips" aria-multiselectable="true" tabindex="-1" onkeydown={(e) => e.key === 'Escape' && (listOpen = false)}>
@@ -409,7 +409,7 @@
             <button role="option" aria-selected={pickedTrips.has(t.id)} class:cur={t.id === cave.trip} class:picked={pickedTrips.has(t.id)} onclick={(e) => tripClick(e, t.id)}>{tripLabel(t)}</button>
           {/each}
           <hr />
-          <button role="option" aria-selected="false" onclick={() => ((listOpen = false), newTrip())}>+ New trip</button>
+          <button role="option" aria-selected="false" onclick={() => ((listOpen = false), newTrip())}><Plus size={13} /> New trip</button>
         </div>
       {/if}
     </div>
@@ -637,7 +637,7 @@
       {/if}
     </NotebookSheet>
   {:else}
-    <p class="none">Open a cave to see its notebook.</p>
+    <p class="none">No cave open</p>
   {/if}
 </div>
 

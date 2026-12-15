@@ -701,8 +701,6 @@ import { planFrame } from '../lib/snap-types';
       <button class="ic" title="Previous station" aria-label="Previous station" onclick={() => stepStation(-1)}><ChevronLeft size={15} /></button>
       <span class="st">{sketch.selected ?? 'no station'}</span>
       <button class="ic" title="Next station" aria-label="Next station" onclick={() => stepStation(1)}><ChevronRight size={15} /></button>
-    {:else}
-      <span class="hint">tap a station to see its section</span>
     {/if}
     <span class="sp"></span>
     <select value={selectValue} aria-label="{PANE_TITLE[pane]} scale" title="Drawing scale: inches of paper to feet of ground (the same list as the Sheets tab)" onchange={(e) => chooseScale(e.currentTarget.value)}>
@@ -751,7 +749,6 @@ import { planFrame } from '../lib/snap-types';
 <style>
   .pane { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: var(--panel); color: var(--text); font-size: 12px; }
   header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--line); min-height: 34px; }
-  header .hint { color: var(--muted); font-size: 11px; }
   header .st { min-width: 3.5em; text-align: center; font-weight: 600; }
   .sp { flex: 1; }
   select { font: inherit; font-size: 12px; padding: 4px 6px; min-height: 30px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); }

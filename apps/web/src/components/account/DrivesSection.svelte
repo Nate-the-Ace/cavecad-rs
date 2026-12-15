@@ -2,6 +2,7 @@
   // Drives: every drive this member has connected, on every device. A row says whether this device can use
   // it yet; Disconnect stops CaveCAD using it everywhere and leaves the caves in the drive untouched.
   import { account, disconnectDrive, recordDrive } from '../../lib/account.svelte';
+  import { Plus } from '@lucide/svelte';
   import type { Drive } from '../../lib/account-api';
 
   const NAMES: Record<Drive['provider'], string> = { gdrive: 'Google Drive', onedrive: 'OneDrive', dropbox: 'Dropbox', webdav: 'WebDAV' };
@@ -25,10 +26,7 @@
 </script>
 
 <div class="pane">
-  {#if account.drives.length === 0}
-    <p class="hint">Connect the drive where you keep your cave folders: Google Drive, OneDrive, Dropbox or a WebDAV server.</p>
-  {/if}
-  <p class="hint">Coming soon: opening caves from a drive. For now this only remembers which drives you use.</p>
+  <p class="hint" title="For now this only remembers which drives you use">Coming soon: opening caves from a drive</p>
   {#if account.drives.length > 0}
     <ul class="list">
       {#each account.drives as d (d.id)}
@@ -63,7 +61,7 @@
       <button class="btn" onclick={() => (adding = false)}>Cancel</button>
     </div>
   {:else}
-    <div><button class="btn" onclick={() => (adding = true)}>+ Connect a drive</button></div>
+    <div><button class="btn" onclick={() => (adding = true)}><Plus size={13} /> Connect a drive</button></div>
   {/if}
   {#if error}<p class="hint bad">{error}</p>{/if}
 </div>

@@ -103,7 +103,7 @@ export function viewItems(view: View, fit: () => void): MenuEntry[] {
     'separator',
     { label: view === 'map' ? 'Show the whole cave' : 'Fit to the panel', run: fit },
     'separator',
-    { label: `${cyclingOn() ? '✓ ' : ''}List stacked things on a click`, run: () => setCycling(!cyclingOn()) },
+    { label: 'List stacked things on a click', checked: cyclingOn(), run: () => setCycling(!cyclingOn()) },
   ];
 }
 

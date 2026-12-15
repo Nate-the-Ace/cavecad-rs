@@ -1,6 +1,7 @@
 <script lang="ts">
   // The Handbook, read like a wiki: contents and search beside the page when the panel is wide, one pane at a
   // time when it is narrow. Pages ship with the app (spec 2026-11-09-handbook-design.md); nothing here edits them.
+  import { ChevronLeft, ChevronRight } from '@lucide/svelte';
   import { shotUrl, visibleCatalog } from '../handbook/bundle';
   import { account } from '../lib/account.svelte';
   import { capabilitiesFor } from '../lib/capabilities';
@@ -39,7 +40,7 @@
     <nav class="side">
       <input type="search" placeholder="Search the Handbook" bind:value={query} />
       {#if query.trim()}
-        {#each found as p (p.id)}<button class="item" onclick={() => open(p.id)}>{p.title}</button>{:else}<p class="none">Nothing found.</p>{/each}
+        {#each found as p (p.id)}<button class="item" onclick={() => open(p.id)}>{p.title}</button>{:else}<p class="none">Nothing found</p>{/each}
       {:else}
         {#each catalog.groups() as g (g.name)}
           <h4>{g.name}</h4>
@@ -51,8 +52,8 @@
   {#if wide || !showList}
     <article>
       <div class="bar">
-        <button onclick={goBack} disabled={!handbook.back.length} title="Back" aria-label="Back">‹</button>
-        <button onclick={goForward} disabled={!handbook.forward.length} title="Forward" aria-label="Forward">›</button>
+        <button onclick={goBack} disabled={!handbook.back.length} title="Back" aria-label="Back"><ChevronLeft size={15} /></button>
+        <button onclick={goForward} disabled={!handbook.forward.length} title="Forward" aria-label="Forward"><ChevronRight size={15} /></button>
         <span class="crumb">{page?.group} › {page?.title}</span>
         {#if !wide}<button onclick={() => (showList = true)}>Contents</button>{/if}
       </div>

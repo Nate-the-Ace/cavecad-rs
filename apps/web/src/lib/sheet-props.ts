@@ -181,7 +181,7 @@ export function frameProps<S extends Subject>(io: FrameIO, scales: () => [number
     { id: 'frame.label', label: 'Label', group: 'Frame', control: 'text', one: true, applies: isMapFrame, read: (s) => fd(s).frame.label, write: (s, v) => set(s, { label: String(v ?? '') }) },
     ...FAMILIES.map((f) => shows(f.key, f.label, f.face)),
     cellShows('lrud', 'LRUD ticks'),
-    { ...cellShows('mark', 'Station mark'), hint: (subjects: S[]) => (subjects.length && subjects.every(isCell) ? { text: 'A changed cell keeps its sheet when the grid is laid out again.' } : null) },
+    cellShows('mark', 'Station mark'),
     info('cell.scale', 'Scale', (d) => ratioText(d.frame.feet_per_inch)),
     info('cell.twist', 'Twist', (d) => `${Math.round(d.frame.twist)}°`),
     info('cell.grid', 'Grid', (d) => gridName(d.group)),

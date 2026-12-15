@@ -2,6 +2,7 @@
   // The sheet: the cave's map on a piece of paper at a plot scale, with a border, title block, scale bar
   // and north arrow. What is drawn here is what the Print and PNG buttons in the Sheets tab produce.
   import { onDestroy, onMount, untrack } from 'svelte';
+  import { ChevronDown } from '@lucide/svelte';
   import { onTheme } from '../lib/theme';
   import { cave, changed, clearPick, option, setPick, togglePick } from '../lib/cave.svelte';
   import { gridName } from '../lib/sheet-props';
@@ -617,7 +618,7 @@
   <div class="bar">
     <PanelUndo scope="sheets" label="sheets" />
     <div class="chooser">
-      <button class="which" aria-haspopup="listbox" aria-expanded={listOpen} title="Which sheet: the quick sheet of the Sheets tab, your own sheets, and each section grid's. Click shows and picks; Shift-click adds to what is picked" onclick={() => (listOpen = !listOpen)}>{chosenName} ▾</button>
+      <button class="which" aria-haspopup="listbox" aria-expanded={listOpen} title="Which sheet: the quick sheet of the Sheets tab, your own sheets, and each section grid's. Click shows and picks; Shift-click adds to what is picked" onclick={() => (listOpen = !listOpen)}>{chosenName} <ChevronDown size={13} /></button>
       {#if listOpen}
         <div class="list" role="listbox" aria-label="Sheets">
           <button role="option" aria-selected={chosen === ''} onclick={(e) => choose(e, '')}>Quick sheet</button>
@@ -635,7 +636,7 @@
   </div>
   {#if grid.picking && grid.group}
     <div class="picklist" role="group" aria-label="Stations in the grid">
-      <div class="muted">Pick stations (or click them on the map)</div>
+      <div class="muted" title="Tick them here or click them on the map">Stations</div>
       {#each pickList as s (s.id)}
         <label title={s.sketches ? `${s.sketches} sketch${s.sketches === 1 ? '' : 'es'}` : 'No sketch yet'}><input type="checkbox" checked={s.on} onchange={() => toggleStation(grid.group, s.id)} /> {s.label}{s.sketches ? '' : ' ·'}</label>
       {/each}

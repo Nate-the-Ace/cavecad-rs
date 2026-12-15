@@ -565,24 +565,22 @@
 
   {#if asking}
     <div class="alignbar" role="group" aria-label="Where the scans folder is">
-      <span class="hint">
-        Full path of “{scans.folder}” on this computer: {copyPathHint(os)}
-      </span>
-      <input class="rootbox" bind:value={rootText} placeholder={os === 'windows' ? 'C:\\Users\\you\\Documents\\scans' : '/Users/you/Documents/scans'} aria-label="Full path of the scans folder" onkeydown={(e) => e.key === 'Enter' && saveRoot()} />
+      <span class="hint" title={copyPathHint(os)}>Full path of “{scans.folder}”</span>
+      <input class="rootbox" title={copyPathHint(os)} bind:value={rootText} placeholder={os === 'windows' ? 'C:\\Users\\you\\Documents\\scans' : '/Users/you/Documents/scans'} aria-label="Full path of the scans folder" onkeydown={(e) => e.key === 'Enter' && saveRoot()} />
       <button onclick={saveRoot}>Save and {revealLabel(os).toLowerCase()}</button>
       <button onclick={() => (asking = null)}>Cancel</button>
     </div>
   {/if}
   {#if revealed}
     <div class="alignbar" role="status">
-      <span class="hint"><b>{revealed.copied ? 'Copied the real location:' : 'Real location (copy it):'}</b> <code>{revealed.full}</code> {revealHint(os)}</span>
+      <span class="hint"><b>{revealed.copied ? 'Copied the real location:' : 'Real location (copy it):'}</b> <code title={revealHint(os)}>{revealed.full}</code></span>
       <button onclick={() => { asking = { path: '' }; rootText = realRoot(scans.folder); revealed = null; }} title="The folder moved, or the path was wrong">Change folder location</button>
       <button onclick={() => (revealed = null)}>Dismiss</button>
     </div>
   {/if}
   {#if trimming.on && workable}
     <div class="alignbar" role="group" aria-label="Trim to an outline">
-      <span class="hint">Drag a loop round the part to keep, or click its corners.</span>
+      <span class="hint" title="Drag a loop round the part to keep, or click its corners"><Scissors size={14} /> Outline</span>
       <button onclick={closeOutline} disabled={trimming.draft.length < 3} title="Close the outline and trim (Enter)">Close outline</button>
       <button onclick={() => (trimming.draft = trimming.draft.slice(0, -1))} disabled={!trimming.draft.length} title="Take back the last corner (Backspace)">Undo corner</button>
       <button onclick={stopTrim} title="Stop without changing anything (Esc)">Cancel</button>
@@ -602,19 +600,19 @@
   {/if}
   {#if align.on && workable}
     <div class="alignbar" role="group" aria-label="Align under the map">
-      <span class="hint">
+      <span class="hint" title={wallScale ? "Click the station's spot on the scan, then the cave wall straight out from it" : 'Click a spot on the scan, then the same spot (or its station) in the view'}>
         {#if wallScale}
-          {#if align.pending}Now click the cave wall straight out from the station. <button onclick={() => (align.pending = null)}>Cancel</button>
-          {:else}Click the station's spot on the scan, then a point on the cave wall straight out from it.{/if}
+          {#if align.pending}2 · Wall straight out <button onclick={() => (align.pending = null)}>Cancel</button>
+          {:else}1 · Station on the scan{/if}
         {:else if align.pending}
-          {align.kind === 'map' ? `Now click that spot's station on the Map, or choose it:` : `Now click the same place in the ${align.kind === 'profile' ? 'Profile' : 'Cross Section'}, or choose its station:`}
+          2 · Same spot in the {align.kind === 'map' ? 'Map' : align.kind === 'profile' ? 'Profile' : 'Cross Section'}
           <select bind:value={chosen} aria-label="Station" onchange={() => match(chosen)}>
             <option value="">Station…</option>
             {#each stations as s}<option value={s.id}>{s.station}</option>{/each}
           </select>
           <button onclick={() => (align.pending = null)}>Cancel</button>
         {:else}
-          Click a spot on the scan that you can find in the {align.kind === 'map' ? 'Map (a station mark)' : align.kind === 'profile' ? 'Profile (a station, or any place on it)' : 'Cross Section (the station, or any place on it)'}.
+          1 · Spot on the scan
         {/if}
       </span>
       {#if align.kind === 'section'}
@@ -645,7 +643,7 @@
         {/each}
       {/if}
       {#if scans.loading}<div class="kept" role="status">{scans.loading}</div>{/if}
-      {#if isDesktop() && scans.root && !scans.loading}<div class="kept" role="status" title={scans.root}>Reading “{scans.folder}” from your computer, fresh each time this cave opens.</div>{/if}
+      {#if isDesktop() && scans.root && !scans.loading}<div class="kept" role="status" title={scans.root}><FolderOpen size={12} /> {scans.folder}</div>{/if}
       <div class="head">This cave’s scans {#if scans.shown.length}<span class="n">{scans.shown.length}</span>{/if}</div>
       {#if pages.total}<div class="kept" role="status">Uploading scans: {pages.sent} of {pages.total}</div>{/if}
       {#if pages.problem}<div class="kept err" role="alert">{pages.problem}</div>{/if}
@@ -672,7 +670,8 @@
             </button>
           {/if}
         {:else}
-          <p class="none">{scans.shown.length ? 'No scan matches.' : 'No scans yet.'}{#if !scans.shown.length && room.role !== 'watcher'} <button class="add" onclick={open}>Add scans…</button>{/if}</p>
+          {#if !scans.shown.length && room.role !== 'watcher'}<button class="add" onclick={open}><ImagePlus size={14} /> Add scans</button>
+          {:else}<p class="none">{scans.shown.length ? 'No scan matches' : 'No scans'}</p>{/if}
         {/each}
       </div>
       {#if scans.hidden.length}
@@ -692,7 +691,7 @@
     {#if scans.url}
       {#key scans.url}<ScanViewer url={scans.url} kind={scans.kind} name={scans.selected} marks={align.on && workable ? (al?.anchors ?? []).map((a) => ({ px: a.px, py: a.py, label: a.label || `${formatLength(a.x ?? 0, cave.units, 1)}, ${formatLength(a.y ?? 0, cave.units, 1)}` })) : []} pending={align.on ? align.pending : null} snapFrom={wallScale ? align.pending : null} snapNotes={wallNotes} picking={(align.on || trimming.on) && workable} onpick={picked} trim={workable ? savedTrim : null} draft={trimming.on ? trimming.draft : []} tracing={trimming.on && workable} onstroke={saveTrim} />{/key}
     {:else}
-      <div class="empty">{scans.shown.length ? 'Pick a scan to see it.' : ''}</div>
+      <div class="empty"></div>
     {/if}
   </div>
 </div>
@@ -754,6 +753,6 @@
   .rootbox { flex: 1; min-width: 240px; font-family: var(--mono, monospace); }
   code { font-family: var(--mono, monospace); user-select: all; word-break: break-all; }
   .none { color: var(--muted); font-size: 12px; padding: 8px 4px; }
-  .none .add { border: none; background: none; color: var(--accent); padding: 0 2px; font: inherit; cursor: pointer; text-decoration: underline; }
+  .tree > .add { margin: 8px 4px; display: inline-flex; align-items: center; gap: 4px; }
   .empty { flex: 1; display: grid; place-items: center; color: var(--muted); }
 </style>

@@ -16,6 +16,8 @@ html, body { overscroll-behavior: none; }
    double-tap zoom; a canvas with touch-action: none still gets every touch for its own pan and pinch. */
 html, body { overflow: hidden; touch-action: manipulation; }
 button { font: inherit; color: inherit; }
+/* a line icon inside text (a button label, a status line) sits on the text's middle, not its baseline */
+.lucide-icon { vertical-align: middle; }
 .dv-actions { display: flex; align-items: center; height: 100%; gap: 2px; padding-right: 6px; }
 .dv-actions button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; background: none; border: 0; border-radius: 6px; color: var(--muted); cursor: pointer; }
 .dv-actions button:hover { background: var(--panel-2); color: var(--text); }

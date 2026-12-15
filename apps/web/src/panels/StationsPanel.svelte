@@ -121,7 +121,7 @@
           {#if r.note_text}<span class="nt">{r.note_text}</span>{/if}
         </button>
       {:else}
-        <p class="none">{rows.length ? 'No station matches.' : 'Open a cave to see its stations.'}</p>
+        <p class="none">{rows.length ? 'No station matches' : 'No cave open'}</p>
       {/each}
     </div>
     <PhoneObjectSettings kinds={['station']} />
@@ -170,7 +170,7 @@
             <td><input value={r.who} aria-label="Who has {r.station}" maxlength="200" onchange={(e) => mark(r, { who: e.currentTarget.value })} /></td>
           </tr>
         {:else}
-          <tr><td colspan="8" class="none">{rows.length ? 'No station matches.' : 'Open a cave to see its stations.'}</td></tr>
+          <tr><td colspan="8" class="none">{rows.length ? 'No station matches' : 'No cave open'}</td></tr>
         {/each}
       </tbody>
     </table>

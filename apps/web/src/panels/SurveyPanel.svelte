@@ -18,7 +18,7 @@
   import X1Firmware from '../components/X1Firmware.svelte';
   import { BookOpen, Info, Star } from '@lucide/svelte';
   import { openHandbook } from '../lib/handbook-open';
-  import { Bluetooth, ChevronDown, Ellipsis, Settings, Undo2, Unplug } from '@lucide/svelte';
+  import { Bluetooth, ChevronDown, Ellipsis, RotateCcw, RotateCw, Settings, Undo2, Unplug } from '@lucide/svelte';
   import PhoneSurveyMore from '../components/PhoneSurveyMore.svelte';
   import PhoneObjectSettings from '../components/PhoneObjectSettings.svelte';
   import CameraButton from '../components/CameraButton.svelte';
@@ -344,7 +344,7 @@
     {:else if survey.status === 'lost' || survey.status === 'connecting'}
       <p class="banner" role="status">{survey.status === 'lost' ? 'Reconnecting…' : 'Connecting…'} <button class="stoplink" onclick={live.disconnect}><Unplug size={16} /> Disconnect</button></p>
     {:else if noBluetooth && !linked}
-      <p class="banner">This browser has no Web Bluetooth. On an iPad, open CaveCAD in the <b>Bluefy</b> browser to connect an instrument. The simulator works anywhere.</p>
+      <p class="banner">This browser has no Web Bluetooth. On an iPad, open CaveCAD in the <b>Bluefy</b> browser to connect an instrument.</p>
     {/if}
 
     <div class="tabs" role="tablist" aria-label="Capture sections">
@@ -410,7 +410,7 @@
       </div>
       <p class="next" role="status">{survey.sweep || survey.waitingForDevice ? `Sweeping at ${survey.sweep?.station ?? survey.state.from}.` : survey.instruction}</p>
       {#if survey.groupsLegs && survey.waiting > 0}
-        <p class="wait" role="status">{survey.waiting} close shot{survey.waiting === 1 ? '' : 's'} so far: {survey.waiting === 1 ? 'two more make' : 'one more makes'} a leg. A pause of a few seconds makes {survey.waiting === 1 ? 'it a splay' : 'them splays'}. <button class="link" onclick={live.settleNow}>Splays now</button></p>
+        <p class="wait" role="status">{survey.waiting} of 3 shots for a leg <button class="link" onclick={live.settleNow} title="A pause of a few seconds also makes them splays">Splays now</button></p>
       {:else}
         <p class="wait" aria-hidden="true">&nbsp;</p>
       {/if}
@@ -444,13 +444,12 @@
     <section class="device" aria-label="Sweeps">
       {#if sweepDue}<p class="due" role="status">Sweep {survey.standing} before moving on.</p>{/if}
       {#if survey.calibration}
-        <p class="hint">Calibration under way: see the Device tab.</p>
+        <p class="hint">Calibration under way</p>
       {:else if survey.waitingForDevice && !sweep}
         <div class="sweep waiting" role="status">
           <div class="sweepinfo">
             <p class="sweephead"><b>{KIND_NAME[survey.waitingForDevice]}</b> at {survey.standing}: ready</p>
             <p class="aim">Hold DIST+M on the X1 to start its scan.</p>
-            <p class="hint">{survey.waitingForDevice === 'room' ? 'Keep the laser about level and turn right round.' : 'Sweep a slow ring across the passage.'} End the scan on the X1 (CLR) when the check here says complete: CaveCAD finishes the sweep by itself.</p>
           </div>
         </div>
         <div class="row"><button onclick={live.cancelDeviceSweep}><X size={18} /> Cancel</button></div>
@@ -469,12 +468,12 @@
             {#each sweep.check.notes as t}<p class="hint">{t}</p>{/each}
             {#if sweep.check.lrud}
               {@const [l, r, u, d] = sweep.check.lrud}
-              <p class="hint">From the ring: L {dist(l)} · R {dist(r)} · U {dist(u)} · D {dist(d)} (fills only the sides no tape measured)</p>
+              <p class="hint">From the ring: L {dist(l)} · R {dist(r)} · U {dist(u)} · D {dist(d)}</p>
             {/if}
           </div>
         </div>
         <div class="row">
-          {#if !sweep.armed}<p class="hint grow">Running on the X1: end the scan there (CLR), or finish here.</p>{/if}
+          {#if !sweep.armed}<p class="hint grow">Running on the X1</p>{/if}
           {#if sweep.armed && survey.canTakeShot && !manual}
             <button onclick={live.toggleFiring}>{#if survey.firing}<Pause size={18} /> Pause firing{:else}<Play size={18} /> Fire on its own{/if}</button>
           {/if}
@@ -546,11 +545,11 @@
                   <button role="radio" aria-checked={aim.speed === sp} class:on={aim.speed === sp} onclick={() => (aim.speed = sp as keyof typeof AIM_SPEEDS)} title="{AIM_SPEEDS[sp as keyof typeof AIM_SPEEDS]}°/s at full push">{sp}</button>
                 {/each}
               </div>
-              {#each [[-1, '⟲ Roll'], [1, 'Roll ⟳']] as [sign, label]}
+              {#each [-1, 1] as sign}
                 <button class="hold" disabled={dome.running}
                   onpointerdown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); aimHold('roll', sign as 1 | -1); }}
                   onpointerup={aimRelease} onpointercancel={aimRelease} onlostpointercapture={aimRelease}
-                  oncontextmenu={(e) => e.preventDefault()}>{label}</button>
+                  oncontextmenu={(e) => e.preventDefault()}>{#if sign < 0}<RotateCcw size={16} /> Roll{:else}Roll <RotateCw size={16} />{/if}</button>
               {/each}
               <p class="aimpos" role="status">{#if aim.reporting}az {Math.round(aim.az)}° · {Math.round(aim.inc)}° up<br /><span title="Pan, tilt and roll joints as the gimbal reports them">joints {aim.joints.map((v) => Math.round(v)).join(' · ')}</span>{:else}waiting for the gimbal's report{/if}{#if aim.atLimit}<br /><strong class="warn">{aim.atLimit} limit</strong>{/if}</p>
             </div>
@@ -617,14 +616,14 @@
           <Crosshair size={20} />
           <span class="lines">
             <span class="where">{singleWhere}</span>
-            <small>{survey.aiming === 'single' ? 'Laser on: press to shoot' : 'Single shot'}</small>
+            <small>{survey.aiming === 'single' ? 'Laser on · Shoot' : 'Single shot'}</small>
           </span>
         </button>
         <button class="shoot" class:armed={survey.aiming === 'leg'} onclick={() => live.pressShot('leg')} disabled={!survey.canTakeShot || survey.burst > 0 || (!survey.state.awaiting && (atOnly || !survey.state.to.trim()))}>
           <Crosshair size={20} />
           <span class="lines">
             <span class="where">{legWhere}</span>
-            <small>{survey.burst > 0 ? `Shooting the leg: ${3 - survey.burst + 1} of 3…` : survey.aiming === 'leg' ? 'Laser on: press for 3 shots' : 'Station to station'}</small>
+            <small>{survey.burst > 0 ? `Shooting the leg: ${3 - survey.burst + 1} of 3…` : survey.aiming === 'leg' ? 'Laser on · Shoot 3' : 'Station to station'}</small>
           </span>
         </button>
       </div>
@@ -633,17 +632,16 @@
       <Crosshair size={22} />
       <span class="lines">
         <span class="where">{survey.kind === 'simulator' && !survey.sweep && !live.aimsFirst() ? shotWhere.replace('Take shot', 'Shoot station') : shotWhere}</span>
-        {#if survey.aiming}<small>Laser on: aim, then press again to shoot</small>{:else if live.aimsFirst() && !survey.firing}<small>Press to aim the laser</small>{/if}
+        {#if survey.aiming}<small>Laser on · Shoot</small>{/if}
       </span>
     </button>
     {/if}
     {#if survey.feature}
       <div class="feat armed">
-        <button class="shoot" onclick={live.shootFeature} disabled={!survey.canTakeShot}>
+        <button class="shoot" onclick={live.shootFeature} disabled={!survey.canTakeShot} title="Shoot it (or DIST on the X1)">
           <Star size={20} />
           <span class="lines">
             <span class="where">Feature: {survey.feature.label || symbolName(survey.feature.symbol)}</span>
-            <small>Aim at it, then press (or DIST on the X1)</small>
           </span>
         </button>
         <button class="cancel" onclick={live.cancelFeature} title="The next shot is an ordinary one"><X size={18} /> Cancel</button>

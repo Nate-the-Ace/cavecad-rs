@@ -71,7 +71,6 @@
   .marks { flex: none; }
   .marks :global(.marks) { border-radius: var(--p-radius); padding: 0 var(--p-pad); }
   .marks :global(summary) { min-height: var(--p-row); font-size: var(--p-font); }
-  .marks :global(.hint) { display: none; }
   .marks :global(.row) { margin: 0 0 var(--p-gap); gap: var(--p-gap); }
   .marks :global(.name) { flex: 0 0 64px; }
   .marks :global(select) { min-height: var(--p-row); font-size: var(--p-font-input); }

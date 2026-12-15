@@ -31,7 +31,7 @@
     {#each plan.damaged.dots as d}<circle class="hurt dot" cx={fit.x(d[0])} cy={fit.y(d[1])} r="4" />{/each}
   </svg>
 {:else}
-  <p class="quiet">Nothing is surveyed in the cave at this point, so there is no plan to show.</p>
+  <p class="quiet">Nothing surveyed</p>
 {/if}
 
 <style>

@@ -8,8 +8,7 @@
 
 <details class="x1fw" bind:open>
   <summary>X1 firmware</summary>
-  <p class="hint">Flash a Cavway <code>.bin</code> over Bluetooth. Put the X1 in boot mode first: power off, hold both arrow keys, press DIST. Then connect it here. Shots stored on the X1 are erased.</p>
-  <label class="pick">Firmware file
+  <label class="pick" title="A Cavway .bin, flashed over Bluetooth">Firmware file
     <input type="file" onchange={(e) => { const f = e.currentTarget.files?.[0]; if (f) void chooseFile(f); }} disabled={fw.running} />
   </label>
   {#if fw.name}
@@ -17,7 +16,7 @@
     {#each fw.warnings as w}<p class="hint warn">{w}</p>{/each}
   {/if}
   <div class="row">
-    <button onclick={() => void checkBoot()} disabled={fw.running || fw.checking}>{fw.checking ? 'Checking…' : 'Check boot mode'}</button>
+    <button onclick={() => void checkBoot()} disabled={fw.running || fw.checking} title="Boot mode: power the X1 off, hold both arrow keys, press DIST, then connect it here">{fw.checking ? 'Checking…' : 'Check boot mode'}</button>
     {#if fw.boot !== null}
       <span class="hint" role="status">{fw.boot >= 0 ? `Boot mode: ready (bootloader 0x${fw.boot.toString(16).toUpperCase().padStart(2, '0')})` : 'Not in boot mode (or not connected)'}</span>
     {/if}

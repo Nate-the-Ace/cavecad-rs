@@ -105,9 +105,9 @@
   {#if message || voice.message}<p class="msg" role="status">{message || voice.message}</p>{/if}
   <div class="body">
     {#if one}
-      {#each here as n (n.id)}{@render row(n)}{:else}<p class="empty">No voice notes at {atLabel} yet.</p>{/each}
+      {#each here as n (n.id)}{@render row(n)}{:else}<p class="empty">No voice notes at {atLabel}</p>{/each}
     {:else if !voice.list.length}
-      <p class="empty">No voice notes yet. Press Note on the phone’s Survey or Sketch screen to record one at the station you stand at{#if desk}, or pick a station and add recordings with Add audio files{/if}.</p>
+      <p class="empty">No voice notes</p>
     {:else}
       {#each groups as g (g.key)}
         <div class="gh">{g.title}</div>

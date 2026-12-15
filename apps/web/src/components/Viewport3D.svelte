@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { mapCommands } from '../lib/map-commands';
+  import { LOOK_FROM, mapCommands } from '../lib/map-commands';
   import { moveToOtherLevel } from '../lib/line-level';
   import { looks } from '../lib/ink';
   import { onMount, untrack } from 'svelte';
-  import { LocateFixed, ChevronDown, Home, Maximize, Box, Square, Eye, Library, Lock, LockOpen } from '@lucide/svelte';
+  import { LocateFixed, ChevronDown, Home, Maximize, Box, Square, Eye, Library, Lock, LockOpen, X } from '@lucide/svelte';
   import PanelUndo from './PanelUndo.svelte';
   import { isSymbolKind, needsWords, symbolDef, withLabelSpot } from '../lib/symbols';
   import { drawing, liveStyle } from '../lib/line-style.svelte';
@@ -800,7 +800,7 @@
     cubeView.setSize(cubePx(option('cubeSize', 'medium')));
     v.onRender = (camera, target) => {
       cubeView.sync(camera, target);
-      const hint = cave.tool && !v.canDrawHere ? 'Snap to the Top view to draw on the map' : '';
+      const hint = cave.tool && !v.canDrawHere ? 'Top view to draw' : '';
       if (hint !== drawHint) drawHint = hint;
       const k = zoomKeep(v.pixelsPerMetreAt([target.x, target.y, target.z]) ?? 0); // clip depth points in full when close
       if (k !== clipKeep) clipKeep = k;
@@ -1029,7 +1029,7 @@
     {#if levelChoice}
       <button class="on" title="This line starts where two passages overlap. Move it to the other level." onclick={flipLevel}>Other level</button>
     {/if}
-    {#if drawHint}<span class="status">{drawHint}</span>{:else if entrancePick.message}<span class="status pick">{entrancePick.message}{#if entrancePick.canUndo}<button title="Put the entrance and its surface back as they were before this pick" onclick={undoPick}>Undo</button>{/if}<button title="Dismiss" aria-label="Dismiss" onclick={() => ((entrancePick.message = ''), (entrancePick.canUndo = false))}>×</button></span>{:else if status}<span class="status">{status}</span>{/if}
+    {#if drawHint}<button class="warn" title="Drawing on the map works in the Top view" onclick={() => mapCommands.look?.(LOOK_FROM.top)}><Square size={14} /> {drawHint}</button>{:else if entrancePick.message}<span class="status pick">{entrancePick.message}{#if entrancePick.canUndo}<button title="Put the entrance and its surface back as they were before this pick" onclick={undoPick}>Undo</button>{/if}<button title="Dismiss" aria-label="Dismiss" onclick={() => ((entrancePick.message = ''), (entrancePick.canUndo = false))}><X size={13} /></button></span>{:else if status}<span class="status">{status}</span>{/if}
   </div>
   <div class="cube" class:locked>
     <div bind:this={cubeHost} class="cubehost" class:gone={cubeSize === 'hidden'}></div>

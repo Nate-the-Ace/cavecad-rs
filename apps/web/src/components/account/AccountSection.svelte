@@ -41,10 +41,9 @@
 
 {#if account.phase === 'anonymous'}
   <div class="pane">
-    {#if account.expired}<p class="hint" role="status">Your sign-in expired. Sign in again. Your caves on this device are kept.</p>{/if}
-    {#if !account.expired}<p class="hint">Have an account or an invite? Sign in to open your caves on any of your devices.</p>{/if}
+    {#if account.expired}<p class="hint" role="status">Your sign-in expired. Your caves on this device are kept.</p>{/if}
     <div class="row">
-      <button class="btn primary" onclick={startSignIn}>Sign in</button>
+      <button class="btn primary" onclick={startSignIn} title="Open your caves on any of your devices">Sign in</button>
       <button class="btn" onclick={() => requestInviteUi.show()}>Request invite</button>
     </div>
     <!-- the desktop app is for everyone, signed in or not (in the app itself there is nothing to get) -->

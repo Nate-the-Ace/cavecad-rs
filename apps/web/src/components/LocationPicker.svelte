@@ -159,11 +159,10 @@
 <div class="veil" role="presentation" onclick={oncancel}>
   <div class="box" role="dialog" aria-modal="true" aria-label="Where is the cave?" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={keys}>
     <h2>Where is the cave?</h2>
-    <p class="hint">Click the entrance on the aerial imagery, type its coordinate (for example 36.99, -86.44 or 36°59'24"N 86°26'24"W), or use this device's location.</p>
     {#if canLocate}
       <div class="locate">
         <button onclick={locate} disabled={locating}>{locating ? 'Finding your location…' : 'Use my location'}</button>
-        {#if accuracy !== null && source === 'device'}<span class="muted">Your location, within about {accuracy} m (the blue circle). CaveCAD will look for the likely entrance in that area once the ground elevation is downloaded.</span>{/if}
+        {#if accuracy !== null && source === 'device'}<span class="muted" title="CaveCAD looks for the likely entrance in the blue circle once the ground elevation is downloaded">Within about {accuracy} m</span>{/if}
       </div>
       {#if locateProblem}<p class="err" role="alert">{locateProblem}</p>{/if}
     {/if}
@@ -171,7 +170,7 @@
     {#if mapFailed}<p class="err" role="alert">{mapFailed}</p>{/if}
     <div class="fields">
       <label>Coordinate
-        <input bind:value={text} placeholder="latitude, longitude" autocomplete="off" spellcheck="false" oninput={() => (bad = false)} onblur={readTyped} onkeydown={(e) => e.key === 'Enter' && readTyped()} aria-invalid={bad} />
+        <input bind:value={text} placeholder="36.99, -86.44" title={"Or click the entrance on the map. Decimal degrees or 36°59'24\"N 86°26'24\"W"} autocomplete="off" spellcheck="false" oninput={() => (bad = false)} onblur={readTyped} onkeydown={(e) => e.key === 'Enter' && readTyped()} aria-invalid={bad} />
       </label>
       <label>Entrance station
         <select bind:value={chosen}>
@@ -180,7 +179,7 @@
       </label>
     </div>
     {#if bad}<p class="err" role="alert">Couldn't read that coordinate.</p>{/if}
-    {#if !stations.length}<p class="err" role="alert">This cave has no stations yet, so there is no entrance to place.</p>{/if}
+    {#if !stations.length}<p class="err" role="alert">No stations yet</p>{/if}
     <div class="row">
       <button onclick={oncancel}>Cancel</button>
       <button class="go" disabled={!text.trim() || bad || !chosen} onclick={use}>Use this location</button>
@@ -201,7 +200,6 @@
   label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   input, select { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); }
   input[aria-invalid='true'] { border-color: var(--danger); }
-  .hint { margin: 0; font-size: 12px; color: var(--muted); }
   .err { margin: 0; color: var(--danger); font-size: 12px; }
   .row { display: flex; justify-content: flex-end; gap: 8px; }
   button { font: inherit; font-size: 13px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; }

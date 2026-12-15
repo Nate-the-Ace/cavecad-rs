@@ -944,7 +944,7 @@ import { planFrame } from '../lib/snap-types';
     <button title="Fit (or double middle-click)" onclick={fit}><Maximize size={15} /></button>
   </div>
   {#if ready && !stations.length}
-    <div class="empty">Open a cave with surveyed legs to cut cross sections at its stations.</div>
+    <div class="empty">No surveyed legs</div>
   {:else if message}
     <div class="note warn" role="status">{message}</div>
   {:else if caption}

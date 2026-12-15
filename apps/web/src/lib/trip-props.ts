@@ -103,7 +103,7 @@ export function tripProps<S extends Subject>(io: TripSettingsIO, data: (s: S) =>
       hint: (subs) => {
         const none = subs.filter((s) => !data(s).date).length;
         if (!none) return null;
-        return { text: `${subs.length === 1 ? 'No date' : `${none} of ${subs.length} have no date`}: the date sets the magnetic declination and goes into Compass, Walls and Survex exports.` };
+        return { text: subs.length === 1 ? 'No date' : `${none} of ${subs.length} have no date` };
       },
     },
     { id: 'trip.instruments', label: 'Instruments', group: 'Trip', control: 'text', applies: isTrip, read: (s) => data(s).instruments, write: (s, v) => io.setTripField(s.id, 'instruments', String(v ?? '')) },

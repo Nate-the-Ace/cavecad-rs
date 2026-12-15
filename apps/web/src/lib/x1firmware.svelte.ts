@@ -57,7 +57,7 @@ export async function checkBoot(): Promise<boolean> {
   const link = x1RawLink();
   if (!link) {
     fw.boot = -1;
-    fw.error = 'Connect the X1 first (Survey ▸ Connect), with it in boot mode.';
+    fw.error = 'Connect the X1 first (Survey, Connect), with it in boot mode.';
     return false;
   }
   fw.checking = true;

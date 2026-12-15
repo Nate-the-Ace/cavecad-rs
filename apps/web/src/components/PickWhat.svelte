@@ -47,7 +47,6 @@
     <div class="row muted" title={d.problem}>{d.trip_name || `Trip ${d.trip + 1}`}{d.problem ? ` · ${d.problem}` : ''}</div>
   {:else if one?.type === 'drawn'}
     <div class="row"><strong class="label">{kindName((one.data as DrawnInfo).kind)}</strong></div>
-    <div class="row muted">Drag a point to reshape it</div>
   {:else if one?.type === 'photo'}
     {@const d = one.data as PhotoInfo}
     <div class="row"><strong class="label">{d.seconds !== null ? 'Clip' : 'Photo'} at {d.station_label || 'no station yet'}</strong></div>
@@ -88,8 +87,7 @@
     <div class="row"><strong class="label">{d.name}</strong></div>
     <div class="row muted">{d.paper}{d.turned ? ' · portrait' : ''}</div>
   {:else}
-    <div class="row">{what}</div>
-    <div class="row muted">{own ? 'Shift-click adds · Esc clears' : 'Click adds · Shift-click removes · Esc clears'}</div>
+    <div class="row" title={own ? 'Shift-click adds · Esc clears' : 'Click adds · Shift-click removes · Esc clears'}>{what}</div>
   {/if}
   {#if copyOp.on}<div class="row tip" role="status">{copyOp.base ? 'Click to drop copies' : 'Pick a base point'}</div>{/if}
 </div>

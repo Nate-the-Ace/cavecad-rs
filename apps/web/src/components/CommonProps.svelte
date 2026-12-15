@@ -4,7 +4,7 @@
   // differ. A change is written to every object that does not already have it, as undoable steps in the Stations history
   // (and the drawing's own). Nothing here is specific to a kind of object: a new property in the registry shows up here.
   import { untrack } from 'svelte';
-  import { FlipHorizontal2, Landmark, Lock, VolumeX } from '@lucide/svelte';
+  import { FlipHorizontal2, Landmark, Lock, TriangleAlert, VolumeX } from '@lucide/svelte';
   import type { Component } from 'svelte';
   import LengthField from './LengthField.svelte';
   import PanelUndo from './PanelUndo.svelte';
@@ -235,7 +235,7 @@
   {/if}
   {#if off}<small class="why">{off}</small>{/if}
   </fieldset>
-  {#if p.warn}{@const w = p.warn(subjects)}{#if w}<div class="warnline">⚠ {w}</div>{/if}{/if}
+  {#if p.warn}{@const w = p.warn(subjects)}{#if w}<div class="warnline"><TriangleAlert size={12} /> {w}</div>{/if}{/if}
 {/snippet}
 
 <div class="common">
@@ -326,7 +326,7 @@
   .num b { color: var(--text); font-weight: 600; }
   .ticks { display: flex; flex-direction: column; gap: 4px; width: 100%; }
   .chk.part { outline: 1px dashed var(--accent); outline-offset: 2px; border-radius: 4px; }
-  .warnline { flex-basis: 100%; color: var(--warn); font-size: 12px; }
+  .warnline { flex-basis: 100%; color: var(--warn); font-size: 12px; display: flex; align-items: center; gap: 4px; }
   .dis { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }
   fieldset.dis:disabled :is(input, select, button, label, textarea) { opacity: 0.5; }
   .why { flex-basis: 100%; color: var(--muted); font-size: 11px; }

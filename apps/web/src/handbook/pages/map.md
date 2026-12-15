@@ -63,7 +63,7 @@ A line you finish back where you started closes into a loop by itself, with or w
 
 | Message or symptom | What it means | Do this |
 | --- | --- | --- |
-| "Snap to the Top view to draw on the map" | You chose a drawing tool, but the view is turned | Click the TOP face of the cube, then draw |
+| A "Top view to draw" button | You chose a drawing tool, but the view is turned | Click the button (or the TOP face of the cube), then draw |
 | "A fill needs a loop: draw all the way around the area." | A filled area was drawn without closing it | Draw all the way round and finish where you started |
 | "N hidden drawing" button in the toolbar | Some drawings hang on shots that were deleted | Put the shot back, or click the button to delete them |
 | A line jumps from one passage to another on a different level | It hangs on stations of both levels | Select it and press **Station swap** in the line tab: it goes back to the level it starts on |

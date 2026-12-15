@@ -8,7 +8,7 @@
   // `kind` (spec 2026-12-14-notebook-videos): 'stills' is the Photos panel, 'clips' the Videos panel (VideosPanel), which
   // lists every clip as a row (poster, length, caption, meta, LiDAR / estimated depth and trim tags) instead of tiles.
   import { untrack, type Snippet } from 'svelte';
-  import { Camera, ImagePlus, Images, Plus, Trash2, Video } from '@lucide/svelte';
+  import { Camera, ImagePlus, Images, Play, Plus, Trash2, Video } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
   import CameraButton from '../components/CameraButton.svelte';
   import PhotoView from '../components/PhotoView.svelte';
@@ -145,7 +145,7 @@
   <button class="tile" class:miss={missing(p)} title={p.caption || photoFileName(p.path)} onclick={() => open(p, ids)}>
     {#if !missing(p) && clipOf(p)}<video src={photos.urls[p.id]} muted playsinline preload="metadata" {@attach posterFrame(p.poster_at)}></video>
     {:else if !missing(p)}<img src={photos.urls[p.id]} alt={p.caption || 'Station photo'} loading="lazy" />{/if}
-    {#if clipOf(p)}<span class="v">▶ {clipLength(p.seconds ?? 0)}</span>{/if}
+    {#if clipOf(p)}<span class="v"><Play size={10} /> {clipLength(p.seconds ?? 0)}</span>{/if}
     <b>{clipOf(p) && clipElsewhere(p.path) ? clipElsewhere(p.path) : missing(p) ? note(p) : p.caption}</b>
   </button>
 {/snippet}
@@ -219,18 +219,16 @@
         <div class="strip2">
           {#each here as p (p.id)}
             <button class="th" class:on={p.id === current.id} class:miss={missing(p)} aria-label={p.caption || photoFileName(p.path)} onclick={() => show(p.id)}>
-              {#if !missing(p) && clipOf(p)}<video src={photos.urls[p.id]} muted playsinline preload="metadata" {@attach posterFrame(p.poster_at)}></video><span class="v">▶</span>
+              {#if !missing(p) && clipOf(p)}<video src={photos.urls[p.id]} muted playsinline preload="metadata" {@attach posterFrame(p.poster_at)}></video><span class="v"><Play size={10} /></span>
               {:else if !missing(p)}<img src={photos.urls[p.id]} alt="" loading="lazy" />{/if}
             </button>
           {/each}
         </div>
       {:else}
-        <p class="empty">No {clips ? 'clips' : 'photos'} at {atLabel} yet.</p>
+        <p class="empty">No {clips ? 'clips' : 'photos'} at {atLabel}</p>
       {/if}
-      <p class="meta">Drop {clips ? 'clips' : 'pictures'} here to add them to {atLabel}.</p>
     {:else if !listed.length}
-      {#if clips}<p class="empty">No clips yet. Record one at a station with the phone, or drop clips here with a station picked.</p>
-      {:else}<p class="empty">No photos yet. Pick a station and choose Add photos…, or take one with the Photo button on the phone’s Survey or Sketch screen.</p>{/if}
+      <p class="empty">No {clips ? 'clips' : 'photos'}</p>
     {:else if clips}
       <div class="vlist">
         {#each groups as g (g.key)}
@@ -278,7 +276,7 @@
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
   .tile { position: relative; aspect-ratio: 1; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: #3d342b; cursor: pointer; }
   .tile img, .tile video, .th video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
-  .v { position: absolute; top: 3px; right: 4px; padding: 0 4px; border-radius: 3px; font-size: 10px; background: rgba(0, 0, 0, 0.6); color: #fff; }
+  .v { position: absolute; top: 3px; right: 4px; display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border-radius: 3px; font-size: 10px; background: rgba(0, 0, 0, 0.6); color: #fff; }
   .th { position: relative; }
   .tile b { position: absolute; left: 4px; right: 4px; bottom: 3px; font-size: 10px; color: #fff; text-shadow: 0 1px 2px #000; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .miss { background: repeating-linear-gradient(135deg, #e5e7eb 0 6px, #f3f4f6 6px 12px); }

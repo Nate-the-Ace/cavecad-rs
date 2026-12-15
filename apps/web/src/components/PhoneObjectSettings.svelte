@@ -11,7 +11,7 @@
   import type { Scope } from '../lib/engine';
   import { loadSubjects } from '../lib/property-defs';
   import { cave, changed, selectedIds, setPick } from '../lib/cave.svelte';
-  import { ArrowUpDown, Play, Scissors } from '@lucide/svelte';
+  import { ArrowUpDown, Ellipsis, Play, Scissors, X } from '@lucide/svelte';
   import { applyStationSwap, stationSwaps, stationSwapTitle } from '../lib/station-swap';
   import { engine } from '../lib/engine';
   import { inspectorFor } from '../lib/inspectors';
@@ -108,7 +108,7 @@
     splay: ['shot.distance', 'shot.azimuth', 'shot.inclination', 'note'],
   };
   const essentials = $derived(registryPick && pickKind in ESSENTIALS ? ESSENTIALS[pickKind] : null);
-  /** Every setting of the pick, full screen (⋯). */
+  /** Every setting of the pick, full screen (the ellipsis button). */
   let full = $state(false);
   const title = $derived(
     mode === 'pick' && pickKind ? (REGISTRY_NAMES[pickKind] ?? inspectorFor(pickKind)?.title ?? '') : mode === 'multi' || infos.length > 1 ? 'Multiple' : category(kind),
@@ -200,7 +200,7 @@
       {:else if mode === 'pick' && Inspector && pickKind}<span class="hinfo"><Inspector part="info" kind={pickKind} /></span>{/if}
       <span class="acts">
         {#if mode === 'selection'}<button class="del" onclick={remove}>Delete</button>{/if}
-        {#if essentials}<button class="more" aria-label="All settings" title="All settings" onclick={() => (full = true)}>⋯</button>{/if}
+        {#if essentials}<button class="more" aria-label="All settings" title="All settings" onclick={() => (full = true)}><Ellipsis size={18} /></button>{/if}
         <button class="done" onclick={done}>Done</button>
       </span>
     </header>
@@ -280,7 +280,7 @@
   <div class="saved" role="status" style:bottom="{lift}px" transition:fly={slide}>
     <span class="msg">Saved</span>
     {#each saved as u (u.scope)}<span class="u"><PanelUndo scope={u.scope} label={u.label} /></span>{/each}
-    <button class="x" aria-label="Dismiss" onclick={() => (saved = [])}>×</button>
+    <button class="x" aria-label="Dismiss" onclick={() => (saved = [])}><X size={16} /></button>
   </div>
 {/if}
 
