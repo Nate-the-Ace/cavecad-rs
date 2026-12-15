@@ -100,6 +100,16 @@
   // other picked things (a scan, photo, voice note, halo ...) keep a tab of their own (lib/inspectors.ts)
   const REGISTRY_NAMES: Record<string, string> = { station: 'Station', leg: 'Survey leg', splay: 'Splay', photo: 'Photo', voice: 'Voice note', trip: 'Trip', member: 'Team member', scanpage: 'Scan page', scan: 'Scan', halo: 'Rock halo', viewframe: 'Viewframe', sectiongrid: 'Section grid', sheet: 'Sheet' };
   const registryPick = $derived(mode === 'pick' && pickKind in REGISTRY_NAMES);
+  // one picked station, leg or splay: the strip shows only what is changed often; ⋯ opens every setting in a full sheet
+  // (spec 2026-12-14-notebook-videos, "The slide-up of a picked station, leg or splay")
+  const ESSENTIALS: Record<string, string[]> = {
+    station: ['station.left', 'station.right', 'station.up', 'station.down', 'note'],
+    leg: ['shot.distance', 'shot.azimuth', 'shot.inclination', 'note'],
+    splay: ['shot.distance', 'shot.azimuth', 'shot.inclination', 'note'],
+  };
+  const essentials = $derived(registryPick && pickKind in ESSENTIALS ? ESSENTIALS[pickKind] : null);
+  /** Every setting of the pick, full screen (⋯). */
+  let full = $state(false);
   const title = $derived(
     mode === 'pick' && pickKind ? (REGISTRY_NAMES[pickKind] ?? inspectorFor(pickKind)?.title ?? '') : mode === 'multi' || infos.length > 1 ? 'Multiple' : category(kind),
   );
@@ -141,6 +151,7 @@
   $effect(() => {
     void key;
     saved = [];
+    full = false;
   });
   const done = () => (phone.objectSettings = false);
   const remove = () => {
@@ -179,6 +190,7 @@
       {:else if mode === 'pick' && Inspector && pickKind}<span class="hinfo"><Inspector part="info" kind={pickKind} /></span>{/if}
       <span class="acts">
         {#if mode === 'selection'}<button class="del" onclick={remove}>Delete</button>{/if}
+        {#if essentials}<button class="more" aria-label="All settings" title="All settings" onclick={() => (full = true)}>⋯</button>{/if}
         <button class="done" onclick={done}>Done</button>
       </span>
     </header>
@@ -222,18 +234,35 @@
         <section>
           <CommonProps subjects={subjects} onwrite={(s) => (saved = s)} />
         </section>
+      {:else if essentials}
+        <section><CommonProps {subjects} only={essentials} inside undo={false} onwrite={(s) => (saved = s)} /></section>
       {:else if registryPick}
-        <section><CommonProps {subjects} onwrite={(s) => (saved = s)} /></section>
-        {#if pickKind === 'station'}
-          <section class="swap">
-            <button class="tool" title="Show this station's cross section" onclick={section}><Scissors size={20} strokeWidth={1.6} /><span>Section</span></button>
-          </section>
-        {/if}
+        {@render everything()}
       {:else if own && Inspector && pickKind}
-        {#if subjects.length}<section><CommonProps {subjects} only="Note" onwrite={(s) => (saved = s)} /></section>{/if}
+        {#if subjects.length}<section><CommonProps {subjects} group="Note" onwrite={(s) => (saved = s)} /></section>{/if}
         {#each own.groups.filter((g) => g.part !== 'info' && !NOTE_PARTS.has(g.part)) as g (g.part)}<section><h4>{g.name}</h4><Inspector part={g.part} kind={pickKind} /></section>{/each}
       {/if}
     </div>
+  </div>
+{/if}
+
+{#snippet everything()}
+  <section><CommonProps {subjects} onwrite={(s) => (saved = s)} /></section>
+  {#if pickKind === 'station'}
+    <section class="swap">
+      <button class="tool" title="Show this station's cross section" onclick={section}><Scissors size={20} strokeWidth={1.6} /><span>Section</span></button>
+    </section>
+  {/if}
+{/snippet}
+
+{#if full && essentials && mode === 'pick'}
+  <!-- every setting of the picked station, leg or splay, as the slide-up drew them before: over the screen, under the top bar -->
+  <div class="full" role="dialog" aria-label="{title} · all settings">
+    <header>
+      <strong>{title} · all settings</strong>
+      <span class="acts"><button class="done" onclick={() => (full = false)}>Done</button></span>
+    </header>
+    <div class="body pick">{@render everything()}</div>
   </div>
 {/if}
 
@@ -325,5 +354,10 @@
   .mrow .one { min-width: var(--p-hit); }
   .mname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .viewer { position: relative; z-index: 41; }
+  .more { min-width: var(--p-row); font-size: 20px; line-height: 1; }
+  /* the full sheet sits over every other phone overlay (sheets, veils), below the phone's top bar */
+  .full { position: fixed; left: 0; right: 0; top: calc(46px + env(safe-area-inset-top)); bottom: 0; z-index: 60; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--line); }
+  .full header { border-bottom: 1px solid var(--line); }
+  .full .body { flex: 1 1 auto; overflow-y: auto; padding-bottom: calc(var(--p-gap) + env(safe-area-inset-bottom)); }
   h4 { margin: 0 0 2px; font-size: var(--p-font-small); font-weight: 600; color: var(--muted); }
 </style>
