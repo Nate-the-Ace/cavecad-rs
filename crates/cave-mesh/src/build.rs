@@ -20,7 +20,8 @@ pub enum ColorMode {
     Depth,
 }
 
-const TRIP_COLORS: [[f64; 3]; 6] = [
+/// The tube's colour for each trip, by trip index (repeating).
+pub const TRIP_COLORS: [[f64; 3]; 6] = [
     [0.85, 0.84, 0.78],
     [0.90, 0.55, 0.30],
     [0.40, 0.70, 0.90],
@@ -29,7 +30,8 @@ const TRIP_COLORS: [[f64; 3]; 6] = [
     [0.75, 0.70, 0.35],
 ];
 
-fn depth_color(t: f64) -> [f64; 3] {
+/// The tube's depth colour at height share `t` (0 the lowest point of the cave, 1 the highest).
+pub fn depth_color(t: f64) -> [f64; 3] {
     let t = if t.is_finite() {
         t.clamp(0.0, 1.0)
     } else {

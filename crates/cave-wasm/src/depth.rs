@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use wasm_bindgen::prelude::*;
 
 thread_local! {
-    static FILES: RefCell<HashMap<String, cave_depth::DepthFile>> = RefCell::new(HashMap::new());
+    pub(crate) static FILES: RefCell<HashMap<String, cave_depth::DepthFile>> = RefCell::new(HashMap::new());
 }
 
 /// Loads a clip's depth file under `key` (the photo id), checked against the clip's SHA-256. Gives back
@@ -88,7 +88,7 @@ const HANDHELD_HEIGHT_M: f64 = 1.5;
 
 /// Places the clip `key` by its depth file's cards against the cave as it is now (derived, never stored), with its
 /// station's survey position.
-fn placed(key: &str) -> Option<(Placed, Vec3)> {
+pub(crate) fn placed(key: &str) -> Option<(Placed, Vec3)> {
     let (cards, north) = FILES.with(|m| {
         m.borrow()
             .get(key)
@@ -136,13 +136,13 @@ pub(crate) fn placed_station(key: &str) -> Option<(String, String)> {
 }
 
 /// The seed a clip's thinning uses: from its id, so the same clip always keeps the same points.
-fn seed_of(key: &str) -> u64 {
+pub(crate) fn seed_of(key: &str) -> u64 {
     cave_id::Id::from_name(key).as_u128() as u64
 }
 
 /// The part of clip `key` that plays (its trim span, `cave_photo::span_of`), seconds; everything when it has none or is
 /// not in the cave. Depth outside it stays in the file and comes back when the span is widened.
-fn span_of(key: &str) -> (f64, f64) {
+pub(crate) fn span_of(key: &str) -> (f64, f64) {
     DOC.with(|d| {
         let slot = d.borrow();
         slot.as_ref()
@@ -222,7 +222,7 @@ fn compass_rigid(key: &str, origin: Vec3) -> Option<cave_depth::cards::Rigid> {
 /// How capture-frame points reach the survey: by the cards when they place the clip (locked; a heading correction is
 /// ignored, the cards are authoritative), else by the compass in a north-aligned frame or by the start heading (faint,
 /// approximate; both turned by the heading correction, [`compass_rigid`]). `None` when neither.
-fn mapping(key: &str) -> Option<(cave_depth::cards::Rigid, Vec3, bool)> {
+pub(crate) fn mapping(key: &str) -> Option<(cave_depth::cards::Rigid, Vec3, bool)> {
     let (p, origin) = placed(key)?;
     mapping_of(key, p, origin)
 }

@@ -22,8 +22,8 @@ mod frame;
 mod smooth;
 
 pub use build::{
-    ColorMode, LegRings, LegTube, LoftMode, Mesh, MeshInput, RingSource, build, build_with_rings,
-    cut_outline, smooth_legs,
+    ColorMode, LegRings, LegTube, LoftMode, Mesh, MeshInput, RingSource, TRIP_COLORS, build,
+    build_with_rings, cut_outline, depth_color, smooth_legs,
 };
 pub use frame::{Frame, RingPoint, frame_at, ring_at};
 pub use smooth::{SectionWall, resample};

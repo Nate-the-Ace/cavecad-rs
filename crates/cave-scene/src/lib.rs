@@ -27,7 +27,7 @@ pub use hidden::hidden_drawings;
 pub use maplines::{
     LineLevel, PlacedLine, hopped_lines, line_level, map_frames, map_lines_3d, placed_line,
 };
-pub use mesh::{ColorMode, LoftMode, Mesh, passage_mesh};
+pub use mesh::{ColorMode, LoftMode, Mesh, passage_legs, passage_mesh};
 pub use profile::{
     BandAxis, BandSection, ProfileScene, RunInfo, Sketch3d, profile_axes, profile_frames,
     profile_scene, profile_sketches_3d, runs,
