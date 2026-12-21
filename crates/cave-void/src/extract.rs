@@ -57,6 +57,17 @@ fn at(i: usize, j: usize, k: usize) -> usize {
 
 /// Samples chunk `k` from `f` (called once per lattice point, in a fixed order).
 pub fn sample_chunk(lat: &Lattice, k: ChunkKey, f: &dyn Fn(Vec3) -> Joined) -> ChunkSamples {
+    sample_chunk_skip(lat, k, f, &|_| false)
+}
+
+/// [`sample_chunk`], leaving out of the volume every point `skip` names (by its global lattice index): those are counted
+/// by a finer chunk.
+pub fn sample_chunk_skip(
+    lat: &Lattice,
+    k: ChunkKey,
+    f: &dyn Fn(Vec3) -> Joined,
+    skip: &dyn Fn([i64; 3]) -> bool,
+) -> ChunkSamples {
     let o = k.origin();
     let n = SIDE * SIDE * SIDE;
     let mut s = ChunkSamples {
@@ -76,7 +87,11 @@ pub fn sample_chunk(lat: &Lattice, k: ChunkKey, f: &dyn Fn(Vec3) -> Joined) -> C
                 s.d[a] = j.d as f32;
                 s.source[a] = j.source;
                 s.leg[a] = j.leg as u32;
-                if ix < CHUNK as usize && jy < CHUNK as usize && kz < CHUNK as usize {
+                if ix < CHUNK as usize
+                    && jy < CHUNK as usize
+                    && kz < CHUNK as usize
+                    && !skip([o[0] + ix as i64, o[1] + jy as i64, o[2] + kz as i64])
+                {
                     let share = (0.5 - j.d / lat.cell).clamp(0.0, 1.0) * cell3;
                     s.volume += share;
                     s.shares[j.source as usize] += share;
@@ -130,6 +145,17 @@ pub fn normal(a: Vec3, b: Vec3, c: Vec3) -> Vec3 {
 
 /// Extracts chunk `k`'s surface from its samples.
 pub fn extract_chunk(lat: &Lattice, k: ChunkKey, s: &ChunkSamples) -> ChunkMesh {
+    extract_chunk_skip(lat, k, s, &|_| false)
+}
+
+/// [`extract_chunk`], leaving out every cube whose lowest corner (global lattice index) `skip` names: a finer chunk
+/// draws the surface there.
+pub fn extract_chunk_skip(
+    lat: &Lattice,
+    k: ChunkKey,
+    s: &ChunkSamples,
+    skip: &dyn Fn([i64; 3]) -> bool,
+) -> ChunkMesh {
     let o = k.origin();
     let mut m = ChunkMesh::default();
     let mut index: HashMap<([i64; 3], [i64; 3]), u32> = HashMap::new();
@@ -145,7 +171,10 @@ pub fn extract_chunk(lat: &Lattice, k: ChunkKey, s: &ChunkSamples) -> ChunkMesh 
                         s.d[at(p[0], p[1], p[2])] < 0.0
                     })
                     .count();
-                if voids == 0 || voids == 8 {
+                if voids == 0
+                    || voids == 8
+                    || skip([o[0] + ix as i64, o[1] + jy as i64, o[2] + kz as i64])
+                {
                     continue;
                 }
                 for tet in TETS {

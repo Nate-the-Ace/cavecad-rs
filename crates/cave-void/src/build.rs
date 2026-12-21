@@ -1,17 +1,28 @@
-//! Building the void step by step. `new` takes the survey legs, the cell size, each clip's readings and the previous
-//! build (whose chunks are reused where their inputs are unchanged). Steps first fuse one clip each, then build chunks
-//! in key order: sample → extract → simplify → label. Everything is derived; nothing here is stored in the cave.
+//! Building the void step by step, on two aligned grids (Nathan, 2026-12-20): **fine** cells (5 cm, 10 cm on the
+//! phone) in the chunks that hold clip LiDAR plus a one-chunk margin, **coarse** cells ([`COARSE_CELL`]) everywhere
+//! else, where only the survey shapes the passage. A fine chunk is exactly a whole number of coarse cells on a side, so
+//! the coarse chunks simply leave out the cubes a fine chunk covers. Where a fine chunk meets coarse cubes, its samples
+//! on that face take the coarse field's own straight-line value (through the same tetrahedra the coarse cubes are cut
+//! into), and the coarse vertices there are never simplified: both sides trace the same surface on the shared face,
+//! with no gap (the fine side has more vertices along it).
+//!
+//! `new` takes the survey legs, the fine cell, each clip's readings and the previous build (whose chunks are reused
+//! where their inputs are unchanged). Steps first fuse one clip each, then build the fine chunks, then the coarse ones:
+//! sample → extract → simplify → label. Everything is derived; nothing here is stored in the cave.
 
 use crate::classify::{FaceContext, Registry};
-use crate::extract::{ChunkMesh, extract_chunk, normal, sample_chunk};
+use crate::extract::{ChunkMesh, extract_chunk_skip, normal, sample_chunk_skip};
 use crate::fuse::{ClipGrid, Reading};
 use crate::grid::{CHUNK, ChunkKey, Lattice};
-use crate::join::join;
-use crate::simplify::simplify;
+use crate::join::{Joined, join};
+use crate::simplify::simplify_locked;
 use crate::survey::SurveyField;
 use cave_mesh::LegTube;
 use cave_survey::Vec3;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+/// Cell size where only the survey shapes the passage, metres.
+pub const COARSE_CELL: f64 = 0.20;
 
 /// The finished surface of one chunk, with a label per triangle.
 #[derive(Clone, Debug)]
@@ -20,6 +31,8 @@ pub struct BuiltChunk {
     pub mesh: ChunkMesh,
     /// Label per triangle (index into `Registry::ids`).
     pub labels: Vec<u8>,
+    /// Whether this is a fine chunk.
+    pub fine: bool,
     hash: u64,
     volume: f64,
     shares: [f64; 5],
@@ -37,41 +50,94 @@ pub struct Stats {
     pub cut_back_m3: f64,
 }
 
+/// A chunk of either grid: `(fine, key)`.
+type Slot = (bool, ChunkKey);
+
 /// A void being built.
 pub struct VoidBuild {
-    lat: Lattice,
+    fine: Lattice,
+    coarse: Lattice,
+    /// Coarse cell / fine cell (a whole number).
+    ratio: i64,
     field: SurveyField,
     clips: ClipGrid,
     pending: Vec<Vec<Reading>>,
     planned: bool,
-    order: Vec<ChunkKey>,
+    /// The fine chunks.
+    fine_set: BTreeSet<ChunkKey>,
+    order: Vec<Slot>,
     next: usize,
-    built: BTreeMap<ChunkKey, BuiltChunk>,
-    old: BTreeMap<ChunkKey, BuiltChunk>,
+    built: BTreeMap<Slot, BuiltChunk>,
+    old: BTreeMap<Slot, BuiltChunk>,
     reused: usize,
     registry: Registry,
 }
 
+fn bbox(lat: &Lattice, k: ChunkKey, pad: f64) -> (Vec3, Vec3) {
+    let o = lat.point(k.origin());
+    let side = CHUNK as f64 * lat.cell;
+    (
+        Vec3 {
+            x: o.x - pad,
+            y: o.y - pad,
+            z: o.z - pad,
+        },
+        Vec3 {
+            x: o.x + side + pad,
+            y: o.y + side + pad,
+            z: o.z + side + pad,
+        },
+    )
+}
+
+/// Every chunk whose closed box holds lattice point `i` (one, or up to 8 on borders).
+fn chunks_at(i: [i64; 3]) -> Vec<ChunkKey> {
+    let k = ChunkKey::of_index(i).0;
+    let mut out = vec![ChunkKey(k)];
+    for ax in 0..3 {
+        if i[ax].rem_euclid(CHUNK) == 0 {
+            let more: Vec<ChunkKey> = out
+                .iter()
+                .map(|c| {
+                    let mut c = c.0;
+                    c[ax] -= 1;
+                    ChunkKey(c)
+                })
+                .collect();
+            out.extend(more);
+        }
+    }
+    out
+}
+
 impl VoidBuild {
-    /// A new build: survey `legs`, `cell` metres, one list of readings per clip (in clip id order), and the previous
-    /// build to reuse chunks from.
+    /// A new build: survey `legs`, `fine_cell` metres near clips ([`COARSE_CELL`] elsewhere; `COARSE_CELL / fine_cell`
+    /// must be a whole number), one list of readings per clip (in clip id order), and the previous build to reuse
+    /// chunks from.
     pub fn new(
         legs: Vec<LegTube>,
-        cell: f64,
+        fine_cell: f64,
         clips: Vec<Vec<Reading>>,
         prev: Option<VoidBuild>,
     ) -> Self {
-        let lat = Lattice { cell };
+        let fine = Lattice { cell: fine_cell };
+        let ratio = (COARSE_CELL / fine_cell).round().max(1.0) as i64;
+        let coarse = Lattice {
+            cell: fine_cell * ratio as f64,
+        };
         let old = prev
-            .filter(|p| p.lat == lat)
+            .filter(|p| p.fine == fine)
             .map(|p| p.built)
             .unwrap_or_default();
         VoidBuild {
-            field: SurveyField::new(legs, lat.band()),
-            clips: ClipGrid::new(lat),
-            lat,
+            field: SurveyField::new(legs, coarse.band()),
+            clips: ClipGrid::new(fine),
+            fine,
+            coarse,
+            ratio,
             pending: clips.into_iter().rev().collect(),
             planned: false,
+            fine_set: BTreeSet::new(),
             order: Vec::new(),
             next: 0,
             built: BTreeMap::new(),
@@ -82,75 +148,67 @@ impl VoidBuild {
     }
 
     fn plan(&mut self) {
-        let mut set = BTreeSet::new();
-        for (min, max) in self.field.slab_boxes() {
-            set.extend(ChunkKey::touching(&self.lat, min, max));
+        for k in self.clips.chunks() {
+            for dx in -1..=1 {
+                for dy in -1..=1 {
+                    for dz in -1..=1 {
+                        self.fine_set
+                            .insert(ChunkKey([k.0[0] + dx, k.0[1] + dy, k.0[2] + dz]));
+                    }
+                }
+            }
         }
-        set.extend(self.clips.chunks());
-        self.order = set.into_iter().collect();
+        let mut coarse = BTreeSet::new();
+        for (min, max) in self.field.slab_boxes() {
+            coarse.extend(ChunkKey::touching(&self.coarse, min, max));
+        }
+        self.order = self
+            .fine_set
+            .iter()
+            .map(|k| (true, *k))
+            .chain(coarse.into_iter().map(|k| (false, k)))
+            .collect();
         self.planned = true;
     }
 
-    fn chunk_hash(&self, k: ChunkKey) -> u64 {
-        let o = self.lat.point(k.origin());
-        let side = CHUNK as f64 * self.lat.cell;
-        let pad = self.lat.band() + self.lat.cell;
-        let min = Vec3 {
-            x: o.x - pad,
-            y: o.y - pad,
-            z: o.z - pad,
-        };
-        let max = Vec3 {
-            x: o.x + side + pad,
-            y: o.y + side + pad,
-            z: o.z + side + pad,
-        };
-        let mut h = 0xcbf29ce484222325u64 ^ self.lat.cell.to_bits();
+    /// Whether the fine lattice point `i` is inside the fine region (in a fine chunk's closed box).
+    fn in_fine(&self, i: [i64; 3]) -> bool {
+        chunks_at(i).iter().any(|k| self.fine_set.contains(k))
+    }
+
+    /// Whether the fine lattice point `i` touches a coarse cube (a fine chunk's box holding it is not fine).
+    fn meets_coarse(&self, i: [i64; 3]) -> bool {
+        chunks_at(i).iter().any(|k| !self.fine_set.contains(k))
+    }
+
+    fn chunk_hash(&self, slot: Slot) -> u64 {
+        let (fine, k) = slot;
+        let lat = if fine { self.fine } else { self.coarse };
+        let (min, max) = bbox(&lat, k, lat.band() + self.coarse.cell);
+        let mut h = 0xcbf29ce484222325u64 ^ self.fine.cell.to_bits() ^ (fine as u64);
         self.field.hash_in(min, max, &mut h);
-        self.clips.hash_near(k, &mut h);
+        if fine {
+            self.clips.hash_near(k, &mut h);
+        }
+        // which fine chunks are around changes borders (fine) and skipped cubes (coarse)
+        let r = if fine { 1 } else { self.ratio };
+        for f in &self.fine_set {
+            let near = (0..3).all(|ax| {
+                let lo = if fine { k.0[ax] - 1 } else { k.0[ax] * r - 1 };
+                let hi = if fine { k.0[ax] + 1 } else { k.0[ax] * r + r };
+                f.0[ax] >= lo && f.0[ax] <= hi
+            });
+            if near {
+                for x in f.0 {
+                    h = (h ^ x as u64).wrapping_mul(0x100000001b3);
+                }
+            }
+        }
         h
     }
 
-    fn build_chunk(&self, k: ChunkKey, hash: u64) -> BuiltChunk {
-        let o = self.lat.point(k.origin());
-        let side = CHUNK as f64 * self.lat.cell;
-        let pad = self.lat.cell;
-        let near = self.field.near(
-            Vec3 {
-                x: o.x - pad,
-                y: o.y - pad,
-                z: o.z - pad,
-            },
-            Vec3 {
-                x: o.x + side + pad,
-                y: o.y + side + pad,
-                z: o.z + side + pad,
-            },
-        );
-        let mut clip_near = 0u64;
-        self.clips.hash_near(k, &mut clip_near);
-        if near.is_empty() && clip_near == 0 {
-            // nothing reaches this chunk: rock, no surface, no volume
-            return BuiltChunk {
-                mesh: ChunkMesh::default(),
-                labels: Vec::new(),
-                hash,
-                volume: 0.0,
-                shares: [0.0; 5],
-                cut_back: 0.0,
-            };
-        }
-        let f = |p: Vec3| {
-            join(
-                self.field.sample_near(&near, p),
-                self.clips.at(self.lat.nearest(p)),
-            )
-        };
-        let s = sample_chunk(&self.lat, k, &f);
-        let mut mesh = extract_chunk(&self.lat, k, &s);
-        simplify(&mut mesh, &self.lat, k, self.lat.cell * 0.2);
-        let labels = mesh
-            .tris
+    fn label(&self, mesh: &ChunkMesh, k: ChunkKey) -> Vec<u8> {
+        mesh.tris
             .iter()
             .map(|t| {
                 let (a, b, c) = (
@@ -170,10 +228,120 @@ impl VoidBuild {
                 };
                 self.registry.label(&ctx) as u8
             })
-            .collect();
+            .collect()
+    }
+
+    fn empty(hash: u64, fine: bool) -> BuiltChunk {
+        BuiltChunk {
+            mesh: ChunkMesh::default(),
+            labels: Vec::new(),
+            fine,
+            hash,
+            volume: 0.0,
+            shares: [0.0; 5],
+            cut_back: 0.0,
+        }
+    }
+
+    fn build_coarse(&self, k: ChunkKey, hash: u64) -> BuiltChunk {
+        let (min, max) = bbox(&self.coarse, k, self.coarse.cell);
+        let near = self.field.near(min, max);
+        if near.is_empty() {
+            return Self::empty(hash, false);
+        }
+        let r = self.ratio;
+        let f = |p: Vec3| join(self.field.sample_near(&near, p), None);
+        // a coarse point or cube that lies in a fine chunk is the fine chunk's
+        let covered = |c: [i64; 3]| {
+            self.fine_set
+                .contains(&ChunkKey::of_index([c[0] * r, c[1] * r, c[2] * r]))
+        };
+        let s = sample_chunk_skip(&self.coarse, k, &f, &covered);
+        let mut mesh = extract_chunk_skip(&self.coarse, k, &s, &covered);
+        let fine_side = CHUNK / r; // coarse cells along a fine chunk
+        let lock = |e: ([i64; 3], [i64; 3])| {
+            (0..3).any(|ax| e.0[ax] == e.1[ax] && e.0[ax].rem_euclid(fine_side) == 0)
+                && (self.in_fine([e.0[0] * r, e.0[1] * r, e.0[2] * r])
+                    || self.in_fine([e.1[0] * r, e.1[1] * r, e.1[2] * r]))
+        };
+        simplify_locked(&mut mesh, &self.coarse, k, self.coarse.cell * 0.2, &lock);
+        let labels = self.label(&mesh, k);
         BuiltChunk {
             mesh,
             labels,
+            fine: false,
+            hash,
+            volume: s.volume,
+            shares: s.shares,
+            cut_back: s.cut_back,
+        }
+    }
+
+    /// The coarse field's straight-line value at fine point `i`, through the tetrahedron of its coarse cube that holds it
+    /// (the same split marching tetrahedra uses), so a fine face that meets coarse cubes traces the coarse surface.
+    fn coarse_at(&self, i: [i64; 3], near: &[u32], memo: &mut HashMap<[i64; 3], Joined>) -> Joined {
+        let r = self.ratio;
+        let c0 = [i[0].div_euclid(r), i[1].div_euclid(r), i[2].div_euclid(r)];
+        let fr = [0, 1, 2].map(|ax| (i[ax] - c0[ax] * r) as f64 / r as f64);
+        let mut corner = |bits: usize| -> Joined {
+            let c = [
+                c0[0] + (bits & 1) as i64,
+                c0[1] + ((bits >> 1) & 1) as i64,
+                c0[2] + ((bits >> 2) & 1) as i64,
+            ];
+            *memo
+                .entry(c)
+                .or_insert_with(|| join(self.field.sample_near(near, self.coarse.point(c)), None))
+        };
+        let mut axes = [0usize, 1, 2];
+        axes.sort_by(|a, b| {
+            fr[*b]
+                .partial_cmp(&fr[*a])
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(a.cmp(b))
+        });
+        let (fa, fb, fc) = (fr[axes[0]], fr[axes[1]], fr[axes[2]]);
+        let b1 = 1usize << axes[0];
+        let b2 = b1 | (1usize << axes[1]);
+        let (v0, v1, v2, v3) = (corner(0), corner(b1), corner(b2), corner(7));
+        let w = [1.0 - fa, fa - fb, fb - fc, fc];
+        let d = w[0] * v0.d + w[1] * v1.d + w[2] * v2.d + w[3] * v3.d;
+        let sd = w[0] * v0.survey_d + w[1] * v1.survey_d + w[2] * v2.survey_d + w[3] * v3.survey_d;
+        let nearest = [v0, v1, v2, v3][(0..4)
+            .max_by(|a, b| {
+                w[*a]
+                    .partial_cmp(&w[*b])
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .unwrap_or(0)];
+        Joined {
+            d,
+            source: nearest.source,
+            leg: nearest.leg,
+            survey_d: sd,
+        }
+    }
+
+    fn build_fine(&self, k: ChunkKey, hash: u64) -> BuiltChunk {
+        let (min, max) = bbox(&self.fine, k, self.coarse.cell + self.coarse.band());
+        let near = self.field.near(min, max);
+        let memo = std::cell::RefCell::new(HashMap::new());
+        let f = |p: Vec3| {
+            let i = self.fine.nearest(p);
+            if self.meets_coarse(i) {
+                self.coarse_at(i, &near, &mut memo.borrow_mut())
+            } else {
+                join(self.field.sample_near(&near, p), self.clips.at(i))
+            }
+        };
+        let s = sample_chunk_skip(&self.fine, k, &f, &|_| false);
+        let mut mesh = extract_chunk_skip(&self.fine, k, &s, &|_| false);
+        simplify_locked(&mut mesh, &self.fine, k, self.fine.cell * 0.2, &|_| false);
+        let labels = self.label(&mesh, k);
+        BuiltChunk {
+            mesh,
+            labels,
+            fine: true,
             hash,
             volume: s.volume,
             shares: s.shares,
@@ -191,19 +359,20 @@ impl VoidBuild {
             if !self.planned {
                 self.plan();
             }
-            let Some(k) = self.order.get(self.next).copied() else {
+            let Some(slot) = self.order.get(self.next).copied() else {
                 break;
             };
             self.next += 1;
-            let hash = self.chunk_hash(k);
-            let chunk = match self.old.remove(&k).filter(|c| c.hash == hash) {
+            let hash = self.chunk_hash(slot);
+            let chunk = match self.old.remove(&slot).filter(|c| c.hash == hash) {
                 Some(c) => {
                     self.reused += 1;
                     c
                 }
-                None => self.build_chunk(k, hash),
+                None if slot.0 => self.build_fine(slot.1, hash),
+                None => self.build_coarse(slot.1, hash),
             };
-            self.built.insert(k, chunk);
+            self.built.insert(slot, chunk);
         }
         (self.next, self.order.len())
     }
@@ -213,9 +382,14 @@ impl VoidBuild {
         self.pending.is_empty() && self.planned && self.next >= self.order.len()
     }
 
-    /// Chunks that will be built (known once every clip is fused).
+    /// Chunks that will be built, fine and coarse (known once every clip is fused).
     pub fn total_chunks(&self) -> usize {
         self.order.len()
+    }
+
+    /// Fine chunks (those near clip LiDAR).
+    pub fn fine_chunks(&self) -> usize {
+        self.fine_set.len()
     }
 
     /// Chunks taken unchanged from the previous build.
@@ -223,19 +397,20 @@ impl VoidBuild {
         self.reused
     }
 
-    /// The finished chunks, in key order.
+    /// The finished chunks, fine first, each in key order.
     pub fn meshes(&self) -> impl Iterator<Item = (&ChunkKey, &BuiltChunk)> {
-        self.built.iter()
+        self.built.iter().rev().map(|((_, k), c)| (k, c))
     }
 
-    /// Whether chunk `k` is finished.
-    pub fn is_built(&self, k: &ChunkKey) -> bool {
-        self.built.contains_key(k)
+    /// Whether the void at `p` is finished (its coarse chunk is built; fine chunks are built before coarse ones).
+    pub fn is_done_at(&self, p: Vec3) -> bool {
+        self.built
+            .contains_key(&(false, ChunkKey::of_index(self.coarse.floor(p))))
     }
 
-    /// The lattice.
-    pub fn lattice(&self) -> Lattice {
-        self.lat
+    /// The fine and coarse lattices.
+    pub fn lattices(&self) -> (Lattice, Lattice) {
+        (self.fine, self.coarse)
     }
 
     /// The survey legs (for colouring by trip).

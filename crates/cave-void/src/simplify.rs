@@ -52,9 +52,24 @@ fn on_border(k: ChunkKey, key: ([i64; 3], [i64; 3])) -> bool {
 }
 
 /// Simplifies chunk `k`'s mesh until no collapse stays within `max_error` metres.
-pub fn simplify(m: &mut ChunkMesh, _lat: &Lattice, k: ChunkKey, max_error: f64) {
+pub fn simplify(m: &mut ChunkMesh, lat: &Lattice, k: ChunkKey, max_error: f64) {
+    simplify_locked(m, lat, k, max_error, &|_| false)
+}
+
+/// [`simplify`], also never moving a vertex whose lattice edge `lock` names (where this chunk meets a finer one).
+pub fn simplify_locked(
+    m: &mut ChunkMesh,
+    _lat: &Lattice,
+    k: ChunkKey,
+    max_error: f64,
+    lock: &dyn Fn(([i64; 3], [i64; 3])) -> bool,
+) {
     let n = m.verts.len();
-    let locked: Vec<bool> = m.verts.iter().map(|v| on_border(k, v.key)).collect();
+    let locked: Vec<bool> = m
+        .verts
+        .iter()
+        .map(|v| on_border(k, v.key) || lock(v.key))
+        .collect();
     let mut alive_tri = vec![true; m.tris.len()];
     let mut vt: Vec<Vec<usize>> = vec![Vec::new(); n];
     let mut q: Vec<Q> = vec![[0.0; 10]; n];

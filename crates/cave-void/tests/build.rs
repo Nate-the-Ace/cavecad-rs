@@ -86,3 +86,117 @@ fn an_unchanged_cave_reuses_every_chunk() {
     let again = done(VoidBuild::new(tube(), 0.1, Vec::new(), Some(first)));
     assert_eq!(again.reused(), again.total_chunks());
 }
+
+fn patch(at: f64) -> Vec<Reading> {
+    let mut readings = Vec::new();
+    for i in -20..=20 {
+        for j in -20..=20 {
+            for _ in 0..3 {
+                readings.push(Reading {
+                    camera: Vec3 {
+                        x: 5.0,
+                        y: 0.0,
+                        z: 0.0,
+                    },
+                    point: Vec3 {
+                        x: 5.0 + i as f64 * 0.02,
+                        y: j as f64 * 0.02,
+                        z: at,
+                    },
+                    lidar: true,
+                    compass: false,
+                });
+            }
+        }
+    }
+    readings
+}
+
+#[test]
+fn fine_cells_only_near_the_clip() {
+    let b = done(VoidBuild::new(
+        vec![common::tube(
+            0.0,
+            10.0,
+            1.0,
+            RingSource::Lrud,
+            RingSource::Lrud,
+        )],
+        0.05,
+        vec![patch(0.7)],
+        None,
+    ));
+    assert!(
+        b.fine_chunks() > 0 && b.fine_chunks() <= 125,
+        "fine chunks {}",
+        b.fine_chunks()
+    );
+}
+
+#[test]
+fn where_fine_meets_coarse_there_is_no_gap() {
+    let b = done(VoidBuild::new(
+        vec![common::tube(
+            0.0,
+            10.0,
+            1.0,
+            RingSource::Lrud,
+            RingSource::Lrud,
+        )],
+        0.05,
+        vec![patch(0.7)],
+        None,
+    ));
+    // merge every chunk's triangles by position; an open edge may only lie on a fine chunk's face (1.6 m planes),
+    // where the fine side has extra vertices along the coarse edge
+    let key = |p: Vec3| {
+        [
+            (p.x * 1e5).round() as i64,
+            (p.y * 1e5).round() as i64,
+            (p.z * 1e5).round() as i64,
+        ]
+    };
+    let mut edges: std::collections::BTreeMap<([i64; 3], [i64; 3]), usize> = Default::default();
+    for (_, c) in b.meshes() {
+        for t in &c.mesh.tris {
+            let p = t.map(|i| key(c.mesh.verts[i as usize].p));
+            for (a, bb) in [(p[0], p[1]), (p[1], p[2]), (p[2], p[0])] {
+                *edges
+                    .entry(if a <= bb { (a, bb) } else { (bb, a) })
+                    .or_default() += 1;
+            }
+        }
+    }
+    let plane = 160_000; // 1.6 m in 1e-5 m units
+    let stray: Vec<_> = edges
+        .iter()
+        .filter(|(_, n)| **n % 2 == 1) // a gap leaves an edge used once (an even count is closed)
+        .filter(|((a, bb), _)| !(0..3).any(|ax| a[ax] == bb[ax] && a[ax].rem_euclid(plane) == 0))
+        .collect();
+    assert!(
+        stray.is_empty(),
+        "{} open edges off the fine faces, e.g. {:?}",
+        stray.len(),
+        stray.first()
+    );
+}
+
+#[test]
+fn a_clip_that_agrees_with_the_survey_changes_the_volume_little() {
+    let tube = || {
+        vec![common::tube(
+            0.0,
+            10.0,
+            1.0,
+            RingSource::Lrud,
+            RingSource::Lrud,
+        )]
+    };
+    let plain = done(VoidBuild::new(tube(), 0.05, Vec::new(), None))
+        .stats()
+        .void_m3;
+    let with = done(VoidBuild::new(tube(), 0.05, vec![patch(1.0)], None))
+        .stats()
+        .void_m3;
+    assert!((with - plain).abs() / plain < 0.01, "{with} vs {plain}");
+}
