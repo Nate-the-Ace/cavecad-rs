@@ -369,11 +369,69 @@ pub fn build(input: &MeshInput) -> Mesh {
 /// [`build`], also handing each ordinary leg's two end rings to `sink` (whether or not they are
 /// complete enough to draw), so a cross-section can be cut from the very same rings.
 pub fn build_with_rings(input: &MeshInput, sink: &mut dyn FnMut(&LegRings)) -> Mesh {
-    build_all(input, sink, &mut |_, _, _, _| {})
+    build_all(input, sink, &mut |_, _, _, _, _, _| {})
 }
 
 /// Where [`build_all`] hands each smooth leg.
-type SmoothSink<'a> = dyn FnMut(Id, Id, [Option<&smooth::Knot>; 4], &[Vec<Vec3>]) + 'a;
+type SmoothSink<'a> = dyn FnMut(Id, Id, [Option<&smooth::Knot>; 4], &[Vec<Vec3>], bool, bool) + 'a;
+
+/// Where the passage wall at a ring came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RingSource {
+    /// A drawn cross-section wall.
+    Section,
+    /// The measured LRUD ticks and splay tips.
+    Lrud,
+    /// Filled in from neighbouring stations (fill gaps).
+    Filled,
+}
+
+/// One leg of the Smooth passage as world rings from its `from` station to its `to` station.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LegTube {
+    /// The leg's from station.
+    pub from: Id,
+    /// The leg's to station.
+    pub to: Id,
+    /// World rings along the leg, both ends included, each with the Smooth loft's ring count.
+    pub rings: Vec<Vec<Vec3>>,
+    /// Where the ring at `from` came from.
+    pub source_from: RingSource,
+    /// Where the ring at `to` came from.
+    pub source_to: RingSource,
+    /// The trip index the leg's from station belongs to (`station_trip`), 0 when unknown.
+    pub trip: usize,
+}
+
+/// The Smooth passage as per-leg world rings (whatever `input.loft` says): the shape the cave void's survey side uses.
+pub fn smooth_legs(input: &MeshInput) -> Vec<LegTube> {
+    let smooth = MeshInput {
+        loft: LoftMode::Smooth,
+        ..*input
+    };
+    let source =
+        |k: Option<&smooth::Knot>, inferred: bool| match (k.is_some_and(|k| k.drawn), inferred) {
+            (true, _) => RingSource::Section,
+            (false, true) => RingSource::Filled,
+            (false, false) => RingSource::Lrud,
+        };
+    let mut out = Vec::new();
+    build_all(
+        &smooth,
+        &mut |_| {},
+        &mut |from, to, knots, rings, inf_a, inf_b| {
+            out.push(LegTube {
+                from,
+                to,
+                rings: rings.to_vec(),
+                source_from: source(knots[1], inf_a),
+                source_to: source(knots[2], inf_b),
+                trip: input.station_trip.get(&from).copied().unwrap_or(0),
+            });
+        },
+    );
+    out
+}
 
 /// [`build_with_rings`], also handing each smooth leg to `smooth_sink`: `from`, `to`, the knots its
 /// curve runs through (before `from`, `from`, `to`, after `to`) and its rings from `from` to `to`.
@@ -825,6 +883,8 @@ fn build_all(
                 leg.to,
                 [prev.as_ref(), Some(&ka), Some(&kb), next.as_ref()],
                 &rings,
+                inf_a,
+                inf_b,
             );
             let m = rings.len() - 1;
             for (i, pair) in rings.windows(2).enumerate() {
@@ -1140,7 +1200,7 @@ mod tests {
                 section_walls: &section_walls,
             },
             &mut |_| {},
-            &mut |a, b, knots, rings| {
+            &mut |a, b, knots, rings, _, _| {
                 legs.push((
                     label(a),
                     label(b),
