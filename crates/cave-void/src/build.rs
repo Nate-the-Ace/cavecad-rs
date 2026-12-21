@@ -148,7 +148,9 @@ impl VoidBuild {
     }
 
     fn plan(&mut self) {
-        for k in self.clips.chunks() {
+        // fine cells only where readings landed on a wall: void and rock marks behind them are plain inside/outside,
+        // which the coarse cells hold as well
+        for k in self.clips.hit_chunks() {
             for dx in -1..=1 {
                 for dy in -1..=1 {
                     for dz in -1..=1 {
@@ -162,6 +164,15 @@ impl VoidBuild {
         for (min, max) in self.field.slab_boxes() {
             coarse.extend(ChunkKey::touching(&self.coarse, min, max));
         }
+        // and wherever clips marked anything, which may be void the survey never reached
+        let r = self.ratio;
+        coarse.extend(self.clips.chunks().iter().map(|k| {
+            ChunkKey([
+                k.0[0].div_euclid(r),
+                k.0[1].div_euclid(r),
+                k.0[2].div_euclid(r),
+            ])
+        }));
         self.order = self
             .fine_set
             .iter()
@@ -189,6 +200,13 @@ impl VoidBuild {
         self.field.hash_in(min, max, &mut h);
         if fine {
             self.clips.hash_near(k, &mut h);
+        } else {
+            let r = self.ratio;
+            self.clips.hash_range(
+                [k.0[0] * r - 1, k.0[1] * r - 1, k.0[2] * r - 1],
+                [k.0[0] * r + r, k.0[1] * r + r, k.0[2] * r + r],
+                &mut h,
+            );
         }
         // which fine chunks are around changes borders (fine) and skipped cubes (coarse)
         let r = if fine { 1 } else { self.ratio };
@@ -246,11 +264,23 @@ impl VoidBuild {
     fn build_coarse(&self, k: ChunkKey, hash: u64) -> BuiltChunk {
         let (min, max) = bbox(&self.coarse, k, self.coarse.cell);
         let near = self.field.near(min, max);
-        if near.is_empty() {
+        let r = self.ratio;
+        let mut clip_here = 0u64;
+        self.clips.hash_range(
+            [k.0[0] * r - 1, k.0[1] * r - 1, k.0[2] * r - 1],
+            [k.0[0] * r + r, k.0[1] * r + r, k.0[2] * r + r],
+            &mut clip_here,
+        );
+        if near.is_empty() && clip_here == 0 {
             return Self::empty(hash, false);
         }
-        let r = self.ratio;
-        let f = |p: Vec3| join(self.field.sample_near(&near, p), None);
+        // clips count here too (their void and rock marks), read at the fine lattice point nearest each coarse one
+        let f = |p: Vec3| {
+            join(
+                self.field.sample_near(&near, p),
+                self.clips.at(self.fine.nearest(p)),
+            )
+        };
         // a coarse point or cube that lies in a fine chunk is the fine chunk's
         let covered = |c: [i64; 3]| {
             self.fine_set
@@ -289,9 +319,13 @@ impl VoidBuild {
                 c0[1] + ((bits >> 1) & 1) as i64,
                 c0[2] + ((bits >> 2) & 1) as i64,
             ];
-            *memo
-                .entry(c)
-                .or_insert_with(|| join(self.field.sample_near(near, self.coarse.point(c)), None))
+            *memo.entry(c).or_insert_with(|| {
+                let p = self.coarse.point(c);
+                join(
+                    self.field.sample_near(near, p),
+                    self.clips.at(self.fine.nearest(p)),
+                )
+            })
         };
         let mut axes = [0usize, 1, 2];
         axes.sort_by(|a, b| {
@@ -336,7 +370,8 @@ impl VoidBuild {
         };
         let s = sample_chunk_skip(&self.fine, k, &f, &|_| false);
         let mut mesh = extract_chunk_skip(&self.fine, k, &s, &|_| false);
-        simplify_locked(&mut mesh, &self.fine, k, self.fine.cell * 0.2, &|_| false);
+        // LiDAR is noisy (σ about 3 cm): simplify to about that, or the fine surface keeps every speck of noise
+        simplify_locked(&mut mesh, &self.fine, k, self.fine.cell * 0.5, &|_| false);
         let labels = self.label(&mesh, k);
         BuiltChunk {
             mesh,

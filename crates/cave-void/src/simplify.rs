@@ -3,11 +3,15 @@
 //! moved (neighbouring chunks share it), a collapse never joins two sources, and the link condition and a normal-flip
 //! check keep the surface closed and unfolded. Unused vertices are dropped at the end.
 
+use crate::Source;
 use crate::extract::{ChunkMesh, normal};
 use crate::grid::{CHUNK, ChunkKey, Lattice};
 use cave_survey::Vec3;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
+
+/// How far survey-shaped surface may move when simplified, metres.
+pub const SURVEY_ERROR: f64 = 0.08;
 
 type Q = [f64; 10];
 
@@ -96,7 +100,20 @@ pub fn simplify_locked(
         out.dedup();
         out
     };
-    let limit = max_error * max_error;
+    // survey-shaped surface (tape, LRUD, sketches) is good to decimetres: it may be simplified much further than
+    // clip-measured surface, which keeps to `max_error` (about the LiDAR's noise)
+    let lims: Vec<f64> = m
+        .verts
+        .iter()
+        .map(|v| {
+            let e = if matches!(v.source, Source::Lidar | Source::LidarCompass) {
+                max_error
+            } else {
+                max_error.max(SURVEY_ERROR)
+            };
+            e * e
+        })
+        .collect();
     let cost = |q: &Vec<Q>, m: &ChunkMesh, u: usize, v: usize| -> f64 {
         let mut s = q[u];
         for (a, b) in s.iter_mut().zip(q[v]) {
@@ -106,13 +123,13 @@ pub fn simplify_locked(
     };
     let mut heap = BinaryHeap::new();
     let push = |heap: &mut BinaryHeap<Reverse<(u64, usize, usize)>>, c: f64, u: usize, v: usize| {
-        if c <= limit {
+        if c <= lims[u] {
             heap.push(Reverse((c.to_bits(), u, v)));
         }
     };
     for (u, _) in locked.iter().enumerate().filter(|(_, l)| !**l) {
         for v in neighbours(&vt, &m.tris, u) {
-            if m.verts[u].source == m.verts[v].source {
+            if group(m.verts[u].source) == group(m.verts[v].source) {
                 push(&mut heap, cost(&q, m, u, v), u, v);
             }
         }
@@ -174,10 +191,10 @@ pub fn simplify_locked(
             *a += b;
         }
         for w in neighbours(&vt, &m.tris, v) {
-            if !locked[w] && m.verts[w].source == m.verts[v].source {
+            if !locked[w] && group(m.verts[w].source) == group(m.verts[v].source) {
                 push(&mut heap, cost(&q, m, w, v), w, v);
             }
-            if !locked[v] && m.verts[w].source == m.verts[v].source {
+            if !locked[v] && group(m.verts[w].source) == group(m.verts[v].source) {
                 push(&mut heap, cost(&q, m, v, w), v, w);
             }
         }
@@ -190,6 +207,80 @@ pub fn simplify_locked(
         if !alive_tri[ti] {
             continue;
         }
+        let mut nt = [0u32; 3];
+        for (i, v) in t.iter().enumerate() {
+            if remap[*v as usize] == u32::MAX {
+                remap[*v as usize] = verts.len() as u32;
+                verts.push(m.verts[*v as usize]);
+            }
+            nt[i] = remap[*v as usize];
+        }
+        tris.push(nt);
+    }
+    m.verts = verts;
+    m.tris = tris;
+    drop_specks(m, k);
+}
+
+/// Clip-measured surface (card or compass) and survey-shaped surface (section, LRUD, filled): a collapse stays within one
+/// (inside one, neighbouring vertices often alternate sources where two blend, which would stop every collapse).
+fn group(s: Source) -> bool {
+    matches!(s, Source::Lidar | Source::LidarCompass)
+}
+
+/// Clip-measured pieces with fewer triangles than this, wholly inside one chunk, are noise (a few stray readings): dropped.
+pub const SPECK_TRIANGLES: usize = 200;
+
+/// Drops the sealed specks of a chunk: wholly clip-measured pieces under [`SPECK_TRIANGLES`] that touch no chunk border (so nothing else
+/// meets them, and the surface stays closed). The volume comes from the samples, not the mesh, and is unchanged.
+fn drop_specks(m: &mut ChunkMesh, k: ChunkKey) {
+    let n = m.verts.len();
+    let mut parent: Vec<usize> = (0..n).collect();
+    fn find(p: &mut [usize], mut x: usize) -> usize {
+        while p[x] != x {
+            p[x] = p[p[x]];
+            x = p[x];
+        }
+        x
+    }
+    for t in &m.tris {
+        let (a, b, c) = (
+            find(&mut parent, t[0] as usize),
+            find(&mut parent, t[1] as usize),
+            find(&mut parent, t[2] as usize),
+        );
+        parent[a] = c;
+        let b2 = find(&mut parent, b);
+        parent[b2] = c;
+    }
+    let mut size = vec![0usize; n];
+    let mut border = vec![false; n];
+    for t in &m.tris {
+        let r = find(&mut parent, t[0] as usize);
+        size[r] += 1;
+    }
+    for (i, v) in m.verts.iter().enumerate() {
+        // a piece reaching a chunk border, or holding any survey-shaped surface, is never noise
+        if on_border(k, v.key) || !group(v.source) {
+            let r = find(&mut parent, i);
+            border[r] = true;
+        }
+    }
+    let keep: Vec<bool> = m
+        .tris
+        .iter()
+        .map(|t| {
+            let r = find(&mut parent, t[0] as usize);
+            border[r] || size[r] >= SPECK_TRIANGLES
+        })
+        .collect();
+    if keep.iter().all(|k| *k) {
+        return;
+    }
+    let mut remap = vec![u32::MAX; n];
+    let mut verts = Vec::new();
+    let mut tris = Vec::new();
+    for (t, _) in m.tris.iter().zip(&keep).filter(|(_, k)| **k) {
         let mut nt = [0u32; 3];
         for (i, v) in t.iter().enumerate() {
             if remap[*v as usize] == u32::MAX {

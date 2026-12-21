@@ -89,3 +89,26 @@ fn chunk_borders_stay_closed_and_runs_repeat() {
         "deterministic"
     );
 }
+
+#[test]
+fn a_small_clip_speck_goes_and_a_small_survey_void_stays() {
+    let lat = Lattice { cell: 0.05 };
+    let k = ChunkKey([0, 0, 0]);
+    for (source, stays) in [(Source::Lidar, false), (Source::Lrud, true)] {
+        let f = move |p: Vec3| {
+            let d = (((p.x - 0.8).powi(2) + (p.y - 0.8).powi(2) + (p.z - 0.8).powi(2)).sqrt()
+                - 0.08)
+                .clamp(-lat.band(), lat.band());
+            Joined {
+                d,
+                source,
+                leg: 0,
+                survey_d: d,
+            }
+        };
+        let mut m = extract_chunk(&lat, k, &sample_chunk(&lat, k, &f));
+        assert!(!m.tris.is_empty());
+        simplify(&mut m, &lat, k, 0.01);
+        assert_eq!(!m.tris.is_empty(), stays, "{source:?}");
+    }
+}

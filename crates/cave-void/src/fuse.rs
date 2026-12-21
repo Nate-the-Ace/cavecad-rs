@@ -2,7 +2,7 @@
 //! it saw, in survey coordinates. Along the ray: lattice points within the band of the reading get the distance to it
 //! (positive beyond it), points between the camera and the band are void, and points behind the band are rock out to
 //! the survey wall along that ray (at most [`BEHIND_M`]) — that is what lets measured rock cut back an oversized
-//! passage. Weights: `(σ(2 m) / σ(d))²` capped at 1, times 1 for a card-placed clip, [`COMPASS_WEIGHT`] for a compass one.
+//! passage; readings nearer than [`MIN_RANGE_M`] are skipped. Weights: `(σ(2 m) / σ(d))²` capped at 1, times 1 for a card-placed clip, [`COMPASS_WEIGHT`] for a compass one.
 
 use crate::grid::{CHUNK, ChunkKey, Lattice};
 use crate::survey::SurveyField;
@@ -12,8 +12,11 @@ use std::collections::BTreeMap;
 
 /// A compass-placed clip's weight against a card-placed one's.
 pub const COMPASS_WEIGHT: f64 = 1.0 / 3.0;
-/// How far behind a reading rock is marked at most, metres.
-pub const BEHIND_M: f64 = 2.0;
+/// How far behind a reading rock is marked at most, metres: in practice it stops at the survey wall (so no sealed pocket
+/// of survey void is left behind a measured wall); this only bounds the walk where the survey says nothing.
+pub const BEHIND_M: f64 = 8.0;
+/// Readings nearer the camera than this are the caver (a hand, the station card), not the cave, metres.
+pub const MIN_RANGE_M: f64 = 0.5;
 /// Free-space and behind marks weigh this share of a reading's weight.
 const SPACE_SHARE: f64 = 0.5;
 
@@ -45,6 +48,8 @@ struct Cells {
 pub struct ClipGrid {
     lat: Lattice,
     chunks: BTreeMap<ChunkKey, Cells>,
+    /// Chunks where a reading itself landed (a measured wall), not only void or rock marks.
+    hits: std::collections::BTreeSet<ChunkKey>,
 }
 
 fn index_in(i: [i64; 3]) -> (ChunkKey, usize) {
@@ -64,6 +69,7 @@ impl ClipGrid {
         ClipGrid {
             lat,
             chunks: BTreeMap::new(),
+            hits: std::collections::BTreeSet::new(),
         }
     }
 
@@ -92,8 +98,8 @@ impl ClipGrid {
                 z: r.point.z - r.camera.z,
             };
             let dist = (ray.x * ray.x + ray.y * ray.y + ray.z * ray.z).sqrt();
-            if dist < 1e-6 {
-                continue;
+            if dist < MIN_RANGE_M {
+                continue; // the caver, not the cave
             }
             let dir = Vec3 {
                 x: ray.x / dist,
@@ -131,6 +137,7 @@ impl ClipGrid {
                 let d = along - dist; // below zero: in front of the reading (void side)
                 if d.abs() <= band {
                     self.add(i, d, w, r.compass);
+                    self.hits.insert(ChunkKey::of_index(i));
                 } else if d < -band {
                     self.add(i, -band, w * SPACE_SHARE, r.compass);
                 } else {
@@ -154,6 +161,29 @@ impl ClipGrid {
     /// The chunks that hold clip data, sorted.
     pub fn chunks(&self) -> Vec<ChunkKey> {
         self.chunks.keys().copied().collect()
+    }
+
+    /// The chunks where readings landed (measured walls), sorted: where fine cells are worth their cost.
+    pub fn hit_chunks(&self) -> Vec<ChunkKey> {
+        self.hits.iter().copied().collect()
+    }
+
+    /// A stable fingerprint of the clip data in chunks `lo`..=`hi` (inclusive on every axis).
+    pub fn hash_range(&self, lo: [i64; 3], hi: [i64; 3], h: &mut u64) {
+        for (key, c) in self
+            .chunks
+            .range(ChunkKey([lo[0], i64::MIN, i64::MIN])..=ChunkKey([hi[0], i64::MAX, i64::MAX]))
+        {
+            if (1..3).any(|ax| key.0[ax] < lo[ax] || key.0[ax] > hi[ax]) {
+                continue;
+            }
+            for x in key.0 {
+                *h = (*h ^ x as u64).wrapping_mul(0x100000001b3);
+            }
+            for v in c.dw.iter().chain(&c.w).chain(&c.wc) {
+                *h = (*h ^ v.to_bits() as u64).wrapping_mul(0x100000001b3);
+            }
+        }
     }
 
     /// A stable fingerprint of the chunks within one chunk of `k` (clip data near a chunk changes its surface).

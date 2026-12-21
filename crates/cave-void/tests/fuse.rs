@@ -101,3 +101,46 @@ fn fusion_is_deterministic() {
     b.fuse(&wall_readings(0.7, false), &field);
     assert_eq!(a.fingerprint(), b.fingerprint());
 }
+
+#[test]
+fn readings_of_the_caver_are_ignored() {
+    let lat = Lattice { cell: 0.05 };
+    let field = SurveyField::new(
+        vec![common::tube(
+            0.0,
+            10.0,
+            1.0,
+            RingSource::Lrud,
+            RingSource::Lrud,
+        )],
+        lat.band(),
+    );
+    let mut g = ClipGrid::new(lat);
+    g.fuse(&wall_readings(0.3, false), &field); // a hand 30 cm from the camera
+    assert!(
+        g.chunks().is_empty(),
+        "nothing fused from readings nearer than MIN_RANGE_M"
+    );
+}
+
+#[test]
+fn rock_reaches_the_survey_wall_however_far_behind() {
+    // an oversized passage (radius 4 m) where the clip saw the ceiling at 0.7 m: rock all the way out, no sealed pocket
+    let lat = Lattice { cell: 0.05 };
+    let field = SurveyField::new(
+        vec![common::tube(
+            0.0,
+            10.0,
+            4.0,
+            RingSource::Lrud,
+            RingSource::Lrud,
+        )],
+        4.0,
+    );
+    let mut g = ClipGrid::new(lat);
+    g.fuse(&wall_readings(0.7, false), &field);
+    for z in [1.5, 2.5, 3.5] {
+        let (d, _, _) = g.at(lat.nearest(v(5.0, 0.0, z))).expect("seen as rock");
+        assert!(d > 0.0, "rock at {z} m: {d}");
+    }
+}
