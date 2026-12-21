@@ -1,4 +1,4 @@
-// The cave void build, stepped a few milliseconds per frame so the page stays responsive (the engine does the work:
+// The cave void build, stepped a few milliseconds at a time so the page stays responsive (the engine does the work:
 // crates/cave-void). One run at a time; a new run (an edit, a setting) replaces the old one, which lends its unchanged
 // chunks. The Map redraws as parts finish; the numbers are kept here for the Map's status and the Cave Shelf.
 import { engine, type VoidStats } from './engine';
@@ -14,18 +14,20 @@ export const voidState = $state({
 });
 
 let run = 0;
-const FRAME_MS = 8;
+const FRAME_MS = 12;
+/** How often the Map redraws while the void builds (each redraw sends the whole surface to the GPU). */
+const REDRAW_MS = 1000;
 
 /** The cell size near clips: 10 cm on the phone, 5 cm elsewhere (20 cm away from clips, in the engine). */
 export const voidCell = (): number => (phone.on ? 0.1 : 0.05);
 
 /**
  * Builds the open cave's void: the whole cave, and the shown part when `filter` hides some of it. `redraw` is called
- * (at most every 250 ms) while parts finish, and once at the end.
+ * (at most every second) while parts finish, and once at the end.
  */
 export function buildVoid(adjusted: boolean, filter: string, redraw: () => void): void {
   const mine = ++run;
-  const filtered = filter !== '{}' && filter !== '';
+  const filtered = (JSON.parse(filter || '{}') as { hidden_trips?: string[] }).hidden_trips?.length ? true : false;
   engine.voidBegin('all', adjusted, '{}', voidCell());
   if (filtered) engine.voidBegin('shown', adjusted, filter, voidCell());
   const scopes: ('all' | 'shown')[] = filtered ? ['all', 'shown'] : ['all'];
@@ -54,14 +56,14 @@ export function buildVoid(adjusted: boolean, filter: string, redraw: () => void)
     voidState.whole = engine.voidStats('all');
     voidState.shown = filtered ? engine.voidStats('shown') : null;
     const now = performance.now();
-    if (finished || now - lastDraw > 250) {
+    if (finished || now - lastDraw > REDRAW_MS) {
       lastDraw = now;
       redraw();
     }
     if (finished) voidState.building = false;
-    else requestAnimationFrame(tick);
+    else setTimeout(tick, 0); // yield to the page, then go on (not tied to painting, so a quiet tab keeps building)
   };
-  requestAnimationFrame(tick);
+  setTimeout(tick, 0);
 }
 
 /** Stops any build in progress (the cave closed, or the Passage switched to the survey tube). */

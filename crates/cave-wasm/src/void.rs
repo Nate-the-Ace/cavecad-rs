@@ -11,7 +11,8 @@ use std::collections::{BTreeSet, HashMap};
 use wasm_bindgen::prelude::*;
 
 thread_local! {
-    static BUILDS: RefCell<HashMap<String, VoidBuild>> = RefCell::new(HashMap::new());
+    /// Per scope: the build, and the passage tube made when it began (drawn where the void is not finished yet).
+    static BUILDS: RefCell<HashMap<String, (VoidBuild, cave_scene::Mesh)>> = RefCell::new(HashMap::new());
 }
 
 /// Every-n-th frame and every-n-th pixel taken from a clip for the void (as the station cloud thins).
@@ -59,10 +60,28 @@ pub fn void_begin(scope: &str, adjusted: bool, filter: &str, cell: f64) {
             })
         })
         .collect();
+    let tube = DOC.with(|d| {
+        d.borrow()
+            .as_ref()
+            .map(|doc| {
+                cave_scene::passage_mesh(
+                    doc,
+                    adjusted,
+                    cave_scene::ColorMode::Trip,
+                    true,
+                    &f,
+                    cave_scene::LoftMode::Smooth,
+                )
+            })
+            .unwrap_or_default()
+    });
     BUILDS.with(|b| {
         let mut b = b.borrow_mut();
-        let prev = b.remove(scope);
-        b.insert(scope.to_string(), VoidBuild::new(legs, cell, clips, prev));
+        let prev = b.remove(scope).map(|p| p.0);
+        b.insert(
+            scope.to_string(),
+            (VoidBuild::new(legs, cell, clips, prev), tube),
+        );
     });
 }
 
@@ -71,7 +90,7 @@ pub fn void_begin(scope: &str, adjusted: bool, filter: &str, cell: f64) {
 pub fn void_step(scope: &str, max: u32) -> String {
     BUILDS.with(|b| {
         let mut b = b.borrow_mut();
-        let Some(v) = b.get_mut(scope) else {
+        let Some((v, _)) = b.get_mut(scope) else {
             return r#"{"done":0,"total":0,"finished":true}"#.to_string();
         };
         let (done, total) = v.step(max as usize);
@@ -87,7 +106,7 @@ pub fn void_step(scope: &str, max: u32) -> String {
 pub fn void_stats(scope: &str) -> String {
     BUILDS.with(|b| {
         let b = b.borrow();
-        let Some(v) = b.get(scope) else {
+        let Some((v, _)) = b.get(scope) else {
             return r#"{"finished":false,"void_m3":0,"shares":[0,0,0,0,0],"cut_back_m3":0}"#
                 .to_string();
         };
@@ -117,36 +136,19 @@ const SOURCE: [[f32; 3]; 5] = [
     [0.42, 0.45, 0.53],
 ];
 
-/// The `scope` void as triangles coloured by `mode` ("surface", "source", "trip", "depth"), with the passage tube
-/// (Smooth, `fill_gaps`) wherever the void is not finished yet.
+/// The `scope` void as triangles coloured by `mode` ("surface", "source", "trip", "depth"), with the passage tube made
+/// when the build began wherever the void is not finished yet.
 #[wasm_bindgen]
-pub fn void_mesh(
-    scope: &str,
-    mode: &str,
-    adjusted: bool,
-    filter: &str,
-    fill_gaps: bool,
-) -> PassageMesh {
-    let f = parse_filter(filter);
-    let tube = DOC.with(|d| {
-        d.borrow()
-            .as_ref()
-            .map(|doc| {
-                cave_scene::passage_mesh(
-                    doc,
-                    adjusted,
-                    cave_scene::ColorMode::Trip,
-                    fill_gaps,
-                    &f,
-                    cave_scene::LoftMode::Smooth,
-                )
-            })
-            .unwrap_or_default()
-    });
+pub fn void_mesh(scope: &str, mode: &str) -> PassageMesh {
     let (mut pos, mut nor, mut col) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut filled, mut notes) = (0, Vec::new());
     BUILDS.with(|b| {
         let b = b.borrow();
-        let v = b.get(scope);
+        let Some((v, tube)) = b.get(scope) else {
+            return;
+        };
+        filled = tube.filled;
+        notes = tube.notes.clone();
         for t in 0..tube.positions.len() / 9 {
             let p = &tube.positions[t * 9..t * 9 + 9];
             let c = Vec3 {
@@ -154,14 +156,13 @@ pub fn void_mesh(
                 y: (p[1] + p[4] + p[7]) / 3.0,
                 z: (p[2] + p[5] + p[8]) / 3.0,
             };
-            if v.is_some_and(|v| v.is_done_at(c)) {
+            if v.is_done_at(c) {
                 continue;
             }
             pos.extend(p.iter().map(|x| *x as f32));
             nor.extend(tube.normals[t * 9..t * 9 + 9].iter().map(|x| *x as f32));
             col.extend(tube.colors[t * 9..t * 9 + 9].iter().map(|x| *x as f32));
         }
-        let Some(v) = v else { return };
         let (zmin, zmax) = tube.bounds.map(|(a, b)| (a.z, b.z)).unwrap_or((0.0, 1.0));
         let legs = v.legs();
         for (_, chunk) in v.meshes() {
@@ -199,7 +200,7 @@ pub fn void_mesh(
         positions: pos,
         normals: nor,
         colors: col,
-        filled: tube.filled,
-        notes: tube.notes,
+        filled,
+        notes,
     }
 }

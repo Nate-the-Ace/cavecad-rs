@@ -1637,8 +1637,8 @@ const rawEngine = {
   /** The `scope` build's volume (m³), shares by source and cut-back volume. */
   voidStats: (scope: 'all' | 'shown'): VoidStats => JSON.parse(void_stats(scope)),
   /** The `scope` void as passage buffers, coloured by `mode`, with the tube where it is not built yet. */
-  voidMesh: (scope: 'all' | 'shown', mode: VoidColour, adjusted: boolean, filter: string, fillGaps: boolean): PassageBuffers => {
-    const m = void_mesh(scope, mode, adjusted, filter, fillGaps);
+  voidMesh: (scope: 'all' | 'shown', mode: VoidColour): PassageBuffers => {
+    const m = void_mesh(scope, mode);
     const out = { positions: m.positions, normals: m.normals, colors: m.colors, filled: m.filled, notes: JSON.parse(m.notes) as string[] };
     m.free();
     return out;

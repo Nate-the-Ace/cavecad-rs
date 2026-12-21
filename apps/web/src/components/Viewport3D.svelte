@@ -729,13 +729,15 @@
       return;
     }
     const filter = wireFilter();
-    const scope = filter !== '{}' ? 'shown' : 'all';
+    const scope = filter.includes('"hidden_trips":[]') ? 'all' : 'shown';
     const plan = footprint();
+    // the survey tube's outline for the Source colour, made once per build
+    const ghost = colour === 'source' ? engine.passageMesh(cave.adjusted, 'trip', fillGaps, filter, false) : null;
     const draw = () => {
-      const buffers = engine.voidMesh(scope, colour, cave.adjusted, filter, fillGaps);
+      const buffers = engine.voidMesh(scope, colour);
       view?.setPassage(buffers, plan);
       const cut = (voidState.whole?.cut_back_m3 ?? 0) > 0.05;
-      view?.setGhost(colour === 'source' && cut ? engine.passageMesh(cave.adjusted, 'trip', fillGaps, filter, false) : null);
+      view?.setGhost(cut ? ghost : null);
       passageNotes.report(buffers);
     };
     draw(); // the tube at once, replaced part by part
@@ -751,7 +753,7 @@
 
   /** The Map's status while the void builds, then its volume. */
   const voidLine = $derived.by(() => {
-    if (option<string>('passage3d', 'void') !== 'void') return '';
+    if (option<string>('passage3d', 'void') !== 'void' || !cave.hasCave) return '';
     if (voidState.building) return `Building cave void ${Math.round(voidState.progress * 100)}%`;
     const w = voidState.whole;
     if (!w || !w.finished) return '';
