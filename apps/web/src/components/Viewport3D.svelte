@@ -46,7 +46,8 @@
   import { locateEntrance, entrancePick, pickEntrance, pickUndoable, surface, undoEntrancePick } from '../lib/surface.svelte';
   import { passageLog } from '../lib/passage-log';
   import { terrainSampler } from '../lib/terrain';
-  import { formatLength, unitName } from '../lib/units';
+  import { formatLength, formatVolume, unitName } from '../lib/units';
+  import { buildVoid, stopVoid, voidState } from '../lib/void.svelte';
 
   let wrap: HTMLDivElement;
   let gl: HTMLCanvasElement;
@@ -59,10 +60,11 @@
   let viewReady = $state(false);
 
   let depthColor = $state(false);
-  let walls = $state(true);
-  let passage = $state(false); // the passage surface starts hidden; the Show menu turns it on
-  let fillGaps = $state(true);
-  let measuredTube = $state(false);
+  // The Show menu's switches are settings that follow the account (Nathan, 2026-12-20: visibility is a preference).
+  const walls = $derived(option('showWalls', true));
+  const passage = $derived(option('showPassage', true)); // the passage surface (the cave void) shows from the start
+  const fillGaps = $derived(option('fillGaps', true));
+  const measuredTube = $derived(option('measuredTube', false));
   let projection = $state<Projection>('perspective');
   let status = $state('');
   let loaded = $state(false);
@@ -713,14 +715,66 @@
     });
   });
 
-  /** The passage surface follows the Adjusted and colour settings. */
+  /** The passage surface follows the Passage (void or survey tube), Adjusted and colour settings. */
   function loadPassage() {
-    const buffers = engine.passageMesh(cave.adjusted, depthColor ? 'depth' : 'trip', fillGaps, wireFilter(), measuredTube);
-    // The plan overlays walk every triangle each frame: they get the light measured tube, not the dense smooth surface.
-    const footprint = measuredTube ? buffers : engine.passageMesh(cave.adjusted, depthColor ? 'depth' : 'trip', fillGaps, wireFilter(), true);
-    view?.setPassage(buffers, footprint);
-    passageNotes.report(buffers);
+    const colour = option<string>('color3d', 'surface') as 'surface' | 'source' | 'trip' | 'depth';
+    const tubeColour = colour === 'depth' || depthColor ? 'depth' : 'trip';
+    // The plan overlays walk every triangle each frame: they get the light measured tube, not the dense surface.
+    const footprint = () => engine.passageMesh(cave.adjusted, tubeColour, fillGaps, wireFilter(), true);
+    if (option<string>('passage3d', 'void') === 'tube' || !loaded) {
+      stopVoid();
+      view?.setGhost(null);
+      const buffers = engine.passageMesh(cave.adjusted, tubeColour, fillGaps, wireFilter(), measuredTube);
+      view?.setPassage(buffers, measuredTube ? buffers : footprint());
+      passageNotes.report(buffers);
+      return;
+    }
+    const filter = wireFilter();
+    const plan = footprint();
+    // the survey tube's outline for the Source colour, made once per build
+    const ghost = colour === 'source' ? engine.passageMesh(cave.adjusted, 'trip', fillGaps, filter, false) : null;
+    // the plain tube at once, while the worker builds (it sends the passage again as patches finish)
+    const tube = engine.passageMesh(cave.adjusted, tubeColour, fillGaps, filter, false);
+    view?.setPassage(tube, plan);
+    passageNotes.report(tube);
+    buildVoid(cave.adjusted, filter, colour, (buffers) => {
+      view?.setPassage(buffers, plan);
+      const cut = (voidState.whole?.cut_back_m3 ?? 0) > 0.05;
+      view?.setGhost(cut ? ghost : null);
+      passageNotes.report(buffers);
+    });
   }
+
+  // The Passage, 3D colour, Fill gaps and Measured tube settings (Map menu, View tab, another device) redraw at once.
+  $effect(() => {
+    void option<string>('passage3d', 'void');
+    void option<string>('color3d', 'surface');
+    void fillGaps;
+    void measuredTube;
+    if (loaded) untrack(loadPassage);
+  });
+  // Walls and Passage shown or hidden, however the setting changed
+  $effect(() => {
+    const w = walls;
+    const p = passage;
+    if (!viewReady) return;
+    untrack(() => {
+      view?.setShowWalls(w);
+      view?.setShowPassage(p);
+    });
+  });
+
+  /** The Map's status while the void builds, then its volume. */
+  const voidLine = $derived.by(() => {
+    if (option<string>('passage3d', 'void') !== 'void' || !cave.hasCave) return '';
+    if (voidState.building) return `Building cave void ${Math.round(voidState.progress * 100)}%`;
+    const w = voidState.whole;
+    if (!w || !w.finished) return '';
+    const parts = [`Void ${formatVolume(w.void_m3, cave.units)}`];
+    if (voidState.shown) parts.push(`shown ${formatVolume(voidState.shown.void_m3, cave.units)}`);
+    if (w.cut_back_m3 > 0.05) parts.push(`clips cut back ${formatVolume(w.cut_back_m3, cave.units)}`);
+    return parts.join(' · ');
+  });
 
   // Every edit (a notebook reading, a station, an undo) redraws the survey, without re-framing it.
   let rereadFrame = 0;
@@ -921,6 +975,8 @@
     v.shadingFor = (dir, persp) => engine.shading(cave.adjusted, dir, persp, wireFilter());
     view = v;
     viewReady = true;
+    v.setShowPassage(passage);
+    v.setShowWalls(walls);
     if (CAPTURE) (window as unknown as { __view: CaveView }).__view = v; // for tests and the Handbook's clips
     setActiveView(v);
     mapCommands.fit = () => v.fit();
@@ -940,6 +996,7 @@
     });
 
     return () => {
+      stopVoid();
       offSelectAll();
       offClip();
       ro.disconnect();
@@ -975,13 +1032,21 @@
           <div class="showlist" role="group" aria-label="Show or hide">
           <h4>On the map</h4>
           <label title="Show the survey with loop errors spread out (least-squares adjusted) instead of as measured"><input type="checkbox" bind:checked={cave.adjusted} onchange={refresh} /> Adjusted</label>
-          <label><input type="checkbox" bind:checked={walls} onchange={() => view?.setShowWalls(walls)} /> Walls</label>
-          <label><input type="checkbox" bind:checked={passage} onchange={() => view?.setShowPassage(passage)} /> Passage</label>
+          <label><input type="checkbox" checked={walls} onchange={(e) => setOption('showWalls', e.currentTarget.checked)} /> Walls</label>
+          <label><input type="checkbox" checked={passage} onchange={(e) => setOption('showPassage', e.currentTarget.checked)} /> Passage</label>
           <label title="Show what is drawn on the Map (walls, rocks, symbols, notes). Always shown while you draw."><input type="checkbox" checked={cave.showSections.planSketches} onchange={(e) => setShowSections('planSketches', e.currentTarget.checked)} /> Plan sketches</label>
           <label title="Show the Profile's sketches standing up along their runs in a 3D view. Seen straight from above they are edge-on, so they fade out there."><input type="checkbox" checked={cave.showSections.profileSketches} onchange={(e) => setShowSections('profileSketches', e.currentTarget.checked)} /> Profile sketches (3D)</label>
           <label title="Show the cross sections drawn at stations, next to their stations (drag one to place it)"><input type="checkbox" checked={cave.showSections.map} onchange={(e) => setShowSections('map', e.currentTarget.checked)} /> Sections</label>
-          <label title="Draw a paler section through stations with no measurements"><input type="checkbox" bind:checked={fillGaps} onchange={loadPassage} /> Fill gaps</label>
-          <label title="Show the plain tube between measured wall points instead of the smooth passage shaped by the drawn cross sections"><input type="checkbox" bind:checked={measuredTube} onchange={loadPassage} /> Measured tube</label>
+          <label title="Draw a paler section through stations with no measurements"><input type="checkbox" checked={fillGaps} onchange={(e) => setOption('fillGaps', e.currentTarget.checked)} /> Fill gaps</label>
+          <label title="Show the plain tube between measured wall points instead of the smooth passage shaped by the drawn cross sections"><input type="checkbox" checked={measuredTube} onchange={(e) => setOption('measuredTube', e.currentTarget.checked)} /> Measured tube</label>
+          <h4>Passage</h4>
+          {#each [['void', 'Void'], ['tube', 'Survey tube']] as [id, name] (id)}
+            <label><input type="radio" name="passage3d" checked={option<string>('passage3d', 'void') === id} onchange={() => setOption('passage3d', id)} /> {name}</label>
+          {/each}
+          <h4>Colour</h4>
+          {#each [['surface', 'Surface'], ['source', 'Source'], ['trip', 'Trip'], ['depth', 'Depth']] as [id, name] (id)}
+            <label><input type="radio" name="color3d" checked={option<string>('color3d', 'surface') === id} onchange={() => setOption('color3d', id)} /> {name}</label>
+          {/each}
           <label title="Draw the aligned scanned pages under the Map (only here: the Profile and the Cross Section have their own Scans switch)"><input type="checkbox" checked={option('showScans', true)} onchange={(e) => setOption('showScans', e.currentTarget.checked)} /> Scans</label>
           {#if surveyListed.length > 0}
             <h4>Survey</h4>
@@ -1030,7 +1095,7 @@
     {#if levelChoice}
       <button class="on" title="This line starts where two passages overlap. Move it to the other level." onclick={flipLevel}>Other level</button>
     {/if}
-    {#if drawHint}<button class="warn" title="Drawing on the map works in the Top view" onclick={() => mapCommands.look?.(LOOK_FROM.top)}><Square size={14} /> {drawHint}</button>{:else if entrancePick.message}<span class="status pick">{entrancePick.message}{#if entrancePick.canUndo}<button title="Put the entrance and its surface back as they were before this pick" onclick={undoPick}>Undo</button>{/if}<button title="Dismiss" aria-label="Dismiss" onclick={() => ((entrancePick.message = ''), (entrancePick.canUndo = false))}><X size={13} /></button></span>{:else if status}<span class="status">{status}</span>{/if}
+    {#if drawHint}<button class="warn" title="Drawing on the map works in the Top view" onclick={() => mapCommands.look?.(LOOK_FROM.top)}><Square size={14} /> {drawHint}</button>{:else if entrancePick.message}<span class="status pick">{entrancePick.message}{#if entrancePick.canUndo}<button title="Put the entrance and its surface back as they were before this pick" onclick={undoPick}>Undo</button>{/if}<button title="Dismiss" aria-label="Dismiss" onclick={() => ((entrancePick.message = ''), (entrancePick.canUndo = false))}><X size={13} /></button></span>{:else if voidLine || status}<span class="status">{voidLine || status}</span>{/if}
   </div>
   <div class="cube" class:locked>
     <div bind:this={cubeHost} class="cubehost" class:gone={cubeSize === 'hidden'}></div>

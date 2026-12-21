@@ -56,6 +56,45 @@ pub fn passage_mesh(
     mesh
 }
 
+/// The Smooth passage as per-leg rings for the cave void, with the same leg, splay and sketch filtering as
+/// [`passage_mesh`].
+pub fn passage_legs(
+    doc: &Document,
+    use_adjustment: bool,
+    fill_gaps: bool,
+    filter: &ViewFilter,
+) -> Vec<cave_mesh::LegTube> {
+    let s = solve(doc, use_adjustment);
+    let trip_shown =
+        |shot| filter.trip_shown(doc.entity(shot).and_then(|e| e.reference(Field::ShotTrip)));
+    let legs: Vec<_> = s
+        .resolved
+        .legs
+        .iter()
+        .copied()
+        .filter(|l| trip_shown(l.shot))
+        .collect();
+    let splays: Vec<_> =
+        s.ex.splays
+            .iter()
+            .filter(|sp| trip_shown(sp.shot))
+            .cloned()
+            .collect();
+    let (walls, _) = crate::section_walls(doc, use_adjustment, filter);
+    cave_mesh::smooth_legs(&MeshInput {
+        stations: &s.positions,
+        legs: &legs,
+        splays: &splays,
+        first_arrival_lruds: &s.ex.first_arrival_lruds,
+        start_lruds: &s.ex.start_lruds,
+        station_trip: &s.ex.station_trip,
+        color: ColorMode::Trip,
+        loft: LoftMode::Smooth,
+        fill_gaps,
+        section_walls: &walls,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

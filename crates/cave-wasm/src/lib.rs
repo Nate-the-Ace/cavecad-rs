@@ -26,6 +26,7 @@ mod snap;
 mod survey;
 mod team;
 mod voice;
+mod void;
 mod x1fw;
 
 thread_local! {
@@ -1813,7 +1814,7 @@ pub fn erase_lines(view: &str, target: &str, adjusted: bool, plan: &str) -> Stri
 }
 
 /// The view filter the viewer sends (JSON); anything unreadable hides nothing.
-fn parse_filter(json: &str) -> cave_scene::ViewFilter {
+pub(crate) fn parse_filter(json: &str) -> cave_scene::ViewFilter {
     serde_json::from_str(json).unwrap_or_default()
 }
 
@@ -2371,11 +2372,11 @@ pub fn edit_state(scope: &str) -> String {
 /// vertices, so no index buffer is needed (vertices are drawn in order).
 #[wasm_bindgen]
 pub struct PassageMesh {
-    positions: Vec<f32>,
-    normals: Vec<f32>,
-    colors: Vec<f32>,
-    filled: usize,
-    notes: Vec<String>,
+    pub(crate) positions: Vec<f32>,
+    pub(crate) normals: Vec<f32>,
+    pub(crate) colors: Vec<f32>,
+    pub(crate) filled: usize,
+    pub(crate) notes: Vec<String>,
 }
 
 #[wasm_bindgen]
@@ -2474,6 +2475,33 @@ mod tests {
         assert!(section_sketch_count() > 20);
         assert!(undo("section"));
         assert_eq!(section_sketch_count(), 0);
+    }
+
+    #[test]
+    fn void_builds_on_pitfall_and_draws_with_the_tube_until_done() {
+        assert!(!open_demo(&pitfall_json(true)).starts_with("error"));
+        crate::void::void_begin("all", false, "{}", 0.10);
+        let tube_only = crate::void::void_mesh("all", "surface");
+        assert!(
+            !tube_only.positions.is_empty(),
+            "the tube shows before any step"
+        );
+        loop {
+            let s: serde_json::Value =
+                serde_json::from_str(&crate::void::void_step("all", 64)).unwrap();
+            if s["finished"].as_bool().unwrap() {
+                break;
+            }
+        }
+        let stats: serde_json::Value =
+            serde_json::from_str(&crate::void::void_stats("all")).unwrap();
+        assert!(stats["void_m3"].as_f64().unwrap() > 1.0, "{stats}");
+        let m = crate::void::void_mesh("all", "surface");
+        let (p, n, c) = (&m.positions, &m.normals, &m.colors);
+        assert!(p.len() == n.len() && p.len() == c.len() && p.len() % 9 == 0 && !p.is_empty());
+        for mode in ["source", "trip", "depth"] {
+            assert_eq!(crate::void::void_mesh("all", mode).colors.len(), c.len());
+        }
     }
 
     #[test]

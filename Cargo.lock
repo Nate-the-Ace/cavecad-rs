@@ -545,6 +545,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "cave-void"
+version = "0.2.0"
+dependencies = [
+ "cave-depth",
+ "cave-doc",
+ "cave-fixture",
+ "cave-id",
+ "cave-mesh",
+ "cave-survey",
+]
+
+[[package]]
 name = "cave-walls"
 version = "0.2.0"
 dependencies = [
@@ -576,6 +588,7 @@ dependencies = [
  "cave-id",
  "cave-instrument",
  "cave-log",
+ "cave-mesh",
  "cave-notebook",
  "cave-oplog",
  "cave-pattern",
@@ -595,6 +608,7 @@ dependencies = [
  "cave-team",
  "cave-th2",
  "cave-voice",
+ "cave-void",
  "js-sys",
  "serde",
  "serde_json",

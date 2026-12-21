@@ -14,6 +14,17 @@ export const unitName = (u: Units): string => (u === 'imperial' ? 'ft' : 'm');
 /** Length in metres as a number in the display unit. */
 export const inUnits = (m: number, u: Units): number => m / metresPer(u);
 
+/** Cubic feet in a cubic metre. */
+const FT3_PER_M3 = 1 / (0.3048 * 0.3048 * 0.3048);
+
+/** A volume (m³) in the person's units: m³ metric, ft³ imperial; one decimal under 10, whole numbers above. */
+export function formatVolume(m3: number, u: Units): string {
+  const v = u === 'imperial' ? m3 * FT3_PER_M3 : m3;
+  const digits = Math.abs(v) < 10 && v !== 0 ? 1 : 0;
+  const n = v.toLocaleString('en', { maximumFractionDigits: digits, minimumFractionDigits: 0 });
+  return `${n} ${u === 'imperial' ? 'ft³' : 'm³'}`;
+}
+
 /** A length for reading: "111 m" or "364 ft". */
 export function formatLength(m: number, u: Units, digits = 0): string {
   return `${+inUnits(m, u).toFixed(digits)} ${unitName(u)}`;

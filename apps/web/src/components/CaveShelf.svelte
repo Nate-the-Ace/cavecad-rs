@@ -28,7 +28,8 @@
   import { shownName, undoesOf } from '../lib/bring-in';
   import { findFolder, reachable, revealHome } from '../lib/cavefolder.svelte';
   import { folderExistsNative, isDesktop } from '../lib/desktop';
-  import { formatLength } from '../lib/units';
+  import { formatLength, formatVolume } from '../lib/units';
+  import { voidState } from '../lib/void.svelte';
   import { openContextMenu, type MenuEntry } from '../lib/context-menu.svelte';
   import CaveHistory from './CaveHistory.svelte';
   import { tour } from '../lib/tour.svelte';
@@ -690,7 +691,7 @@
           {:else if remote}{@render head(title, starred(remote.id), () => setFavoriteRoom(remote!.id, !starred(remote!.id)))}
           {:else}{@render head(title, null, null)}{/if}
           <p class="stats">
-            {#if summary.empty}Nothing surveyed yet.{:else}{length(summary.length_m)} surveyed · {summary.stations} stations · {summary.trips.length} trip{summary.trips.length === 1 ? '' : 's'}{#if summary.depth_m !== null && summary.depth_m > 0}{' · '}{length(summary.depth_m)} deep{/if} · <span class="health" title={HEALTH_HINT}>{health(summary)}</span>{/if}
+            {#if summary.empty}Nothing surveyed yet.{:else}{length(summary.length_m)} surveyed · {summary.stations} stations · {summary.trips.length} trip{summary.trips.length === 1 ? '' : 's'}{#if summary.depth_m !== null && summary.depth_m > 0}{' · '}{length(summary.depth_m)} deep{/if}{#if record && record.id === shelf.currentId && voidState.whole?.finished}{' · '}void {formatVolume(voidState.whole.void_m3, cave.units)}{/if} · <span class="health" title={HEALTH_HINT}>{health(summary)}</span>{/if}
           </p>
           {#if remote}
             <p class="stored">On the CaveCAD server, from one of your other devices · made {when(remote.createdAt)}</p>

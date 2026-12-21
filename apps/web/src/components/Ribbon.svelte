@@ -73,7 +73,7 @@
   import { anyFrozen, applyFreeze, thawAll } from '../lib/freeze-apply';
   import ClipWallsTab from './ClipWallsTab.svelte';
   import { clipWalls, closeClipWalls, makeWallLines } from '../lib/clip-walls.svelte';
-  import { BrickWall, Ellipsis, Magnet } from '@lucide/svelte';
+  import { BrickWall, Ellipsis, Magnet, Box, Cylinder, Route, ArrowDownWideNarrow } from '@lucide/svelte';
 
   /**
    * The app shows the ribbon as it is. A host that is only a part of the app (the survey harness) can give its own
@@ -149,6 +149,22 @@
           { label: 'Rock halo', icon: Mountain, title: 'Rock halo: kept in the cave, so everyone sees the same (one undo step in Settings)', run: () => (engine.setHalo('show', haloOn() ? 0 : 1), changed()), pressed: () => haloOn() },
           { label: 'Halo settings', icon: SlidersHorizontal, run: () => setPick('halo', 'halo'), pressed: () => cave.pick.kind === 'halo' },
           { label: 'Thaw all', icon: Eye, title: 'Thaw all: show every type that Freeze (or the Map menu) has hidden', run: thawAll, disabled: () => !anyFrozen() },
+        ],
+      },
+      {
+        name: 'Passage',
+        items: [
+          { label: 'Void', icon: Box, title: 'The cave void: the survey passage joined with what clips measured', run: () => setOption('passage3d', 'void'), pressed: () => option<string>('passage3d', 'void') === 'void' },
+          { label: 'Survey tube', icon: Cylinder, title: 'The passage from the survey only', run: () => setOption('passage3d', 'tube'), pressed: () => option<string>('passage3d', 'void') === 'tube' },
+        ],
+      },
+      {
+        name: '3D colour',
+        items: [
+          { label: 'Surface', icon: Layers, title: 'Floor, wall and ceiling', run: () => setOption('color3d', 'surface'), pressed: () => option<string>('color3d', 'surface') === 'surface' },
+          { label: 'Source', icon: ScanLine, title: 'What shaped each part: clips, drawn sections, LRUD, filled in', run: () => setOption('color3d', 'source'), pressed: () => option<string>('color3d', 'surface') === 'source' },
+          { label: 'Trip', icon: Route, title: 'One colour per trip', run: () => setOption('color3d', 'trip'), pressed: () => option<string>('color3d', 'surface') === 'trip' },
+          { label: 'Depth', icon: ArrowDownWideNarrow, title: 'Shallow to deep', run: () => setOption('color3d', 'depth'), pressed: () => option<string>('color3d', 'surface') === 'depth' },
         ],
       },
       { name: 'Layout', items: [{ label: 'Reset', icon: LayoutDashboard, run: resetLayout }, ...(showInstruments ? [{ label: 'In-Cave Survey', icon: Tent, run: surveyLayout }] : []), { label: 'Scans', icon: ScanLine, run: workLayout }, { label: 'Aliases', icon: Keyboard, title: 'Aliases and shortcuts: give any function letters to type or keys to press', run: () => (aliases.open = true), pressed: () => aliases.open }] },

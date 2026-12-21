@@ -12,6 +12,8 @@ if (import.meta.env.DEV && 'serviceWorker' in navigator) {
 
 // Dev builds: `__clipWallsDemo('A4')` adds a synthetic clip with depth for trying Walls from clips (lib/clip-walls-dev.ts).
 if (import.meta.env.DEV) void import('./lib/clip-walls-dev').then((m) => m.installClipWallsDemo());
+// Dev builds: `__syncFromUrl('/local/<file>.cavecadsync')` syncs in a real cave's sync file from public/local (lib/sync-dev.ts).
+if (import.meta.env.DEV) void import('./lib/sync-dev').then((m) => m.installSyncFromUrl());
 
 // Test builds of the desktop app: the page half of the debug bridge, started first so it hears the whole log.
 if (import.meta.env.VITE_UPDATE_CHANNEL === 'dev' && '__TAURI_INTERNALS__' in window) startDebugBridge();

@@ -85,7 +85,10 @@ export default function caveWasm() {
       if (isBuild) this.emitFile({ type: 'asset', fileName: 'build-info.json', source: JSON.stringify(info) });
     },
     configureServer(server) {
-      let pending = run(false);
+      // CAVE_WASM_RELEASE=1 builds the engine optimised in dev too (slower to rebuild, as fast as the real app: for
+      // trying heavy work such as the cave void)
+      const devRelease = process.env.CAVE_WASM_RELEASE === '1';
+      let pending = run(devRelease);
       let timer = null;
       let building = false;
       let again = false;
@@ -95,7 +98,7 @@ export default function caveWasm() {
         building = true;
         do {
           again = false;
-          await run(false);
+          await run(devRelease);
         } while (again);
         building = false;
         release();

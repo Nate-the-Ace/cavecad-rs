@@ -1375,6 +1375,29 @@ export class CaveView {
     this.requestRender();
   }
 
+  private ghost: THREE.LineSegments | null = null;
+
+  /** The survey tube's outline, dashed and faint, where clips cut the passage back (Source colour); null removes it. */
+  setGhost(buffers: PassageBuffers | null) {
+    if (this.ghost) {
+      this.scene.remove(this.ghost);
+      this.ghost.geometry.dispose();
+      (this.ghost.material as THREE.Material).dispose();
+      this.ghost = null;
+    }
+    if (buffers && buffers.positions.length > 0) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(buffers.positions, 3));
+      const edges = new THREE.EdgesGeometry(g, 40);
+      g.dispose();
+      const line = new THREE.LineSegments(edges, new THREE.LineDashedMaterial({ color: 0xe8955a, dashSize: 0.25, gapSize: 0.18, transparent: true, opacity: 0.55 }));
+      line.computeLineDistances();
+      this.ghost = line;
+      this.scene.add(line);
+    }
+    this.requestRender();
+  }
+
   // ---- depth points of station clips (lib/clip-clouds.svelte.ts): the LiDAR. Kept out of fit(). ----
   private clipGroup = new THREE.Group();
   private showClipPoints = true;

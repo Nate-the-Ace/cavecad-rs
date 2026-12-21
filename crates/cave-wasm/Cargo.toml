@@ -31,6 +31,8 @@ cave-snap = { path = "../cave-snap" }
 cave-scans = { path = "../cave-scans" }
 cave-photo = { path = "../cave-photo" }
 cave-depth = { path = "../cave-depth" }
+cave-mesh = { path = "../cave-mesh" }
+cave-void = { path = "../cave-void" }
 cave-cloudwalls = { path = "../cave-cloudwalls" }
 cave-survey = { path = "../cave-survey" }
 cave-voice = { path = "../cave-voice" }

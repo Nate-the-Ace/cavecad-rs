@@ -535,6 +535,16 @@ export interface ProfileScene {
   bounds: [number, number, number, number] | null;
 }
 /** Flat triangle buffers for the passage surface (vertices are drawn in order). */
+/** How the 3D passage is coloured. */
+export type VoidColour = 'surface' | 'source' | 'trip' | 'depth';
+/** A void build's numbers. */
+export interface VoidStats {
+  finished: boolean;
+  void_m3: number;
+  /** Void volume by source: clips, clips placed by compass, section, LRUD, filled in. */
+  shares: [number, number, number, number, number];
+  cut_back_m3: number;
+}
 export interface PassageBuffers {
   positions: Float32Array;
   normals: Float32Array;

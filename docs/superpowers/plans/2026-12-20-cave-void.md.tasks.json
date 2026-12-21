@@ -1,0 +1,129 @@
+{
+  "planPath": "docs/superpowers/plans/2026-12-20-cave-void.md",
+  "tasks": [
+    {
+      "id": 0,
+      "subject": "Task 1: `smooth_legs` in cave-mesh",
+      "status": "pending",
+      "description": "**Goal:** `cave-mesh` exposes the Smooth passage as per-leg world rings, each end tagged Section, Lrud or Filled, with the leg's trip.\n\n**Files:**\n- Modify: `crates/cave-mesh/src/build.rs` (the `SmoothSink` type at ~:376, the sink call at ~:824, the test hook `SmoothLegs` at ~:1097)\n- Modify: `crates/cave-mesh/src/lib.rs:24-28`\n- Test: `crates/cave-mesh/tests/smooth_legs.rs`\n\n**Acceptance Criteria:**\n- [ ] `cave_mesh::smooth_legs(&input)` returns one `LegTube` per Smooth leg; every ring has 64 points.\n- [ ] On Pitfall Cave every leg with a measured ring at both ends reports `RingSource::Lrud`; with `fill_gaps: true` a gap-filled end reports `Filled`.\n- [ ] Existing `cargo test -p cave-mesh` (golden meshes) still passes.\n\n**Verify:** `cargo test -p cave-mesh` \u2192 all pass, including `smooth_legs`.\n\n```json:metadata\n{\"files\": [\"crates/cave-mesh/src/build.rs\", \"crates/cave-mesh/src/lib.rs:24-28\", \"crates/cave-mesh/tests/smooth_legs.rs\"], \"verifyCommand\": \"`cargo test -p cave-mesh` \\u2192 all pass, including `smooth_legs`.\", \"acceptanceCriteria\": [\"`cave_mesh::smooth_legs(&input)` returns one `LegTube` per Smooth leg; every ring has 64 points.\", \"On Pitfall Cave every leg with a measured ring at both ends reports `RingSource::Lrud`; with `fill_gaps: true` a gap-filled end reports `Filled`.\", \"Existing `cargo test -p cave-mesh` (golden meshes) still passes.\"], \"modelTier\": \"standard\"}\n```"
+    },
+    {
+      "id": 1,
+      "subject": "Task 2: cave-void crate, lattice and chunk addressing",
+      "status": "pending",
+      "blockedBy": [
+        0
+      ],
+      "description": "**Goal:** A new wasm32-safe crate `cave-void` with the lattice/chunk addressing every later module uses.\n\n**Files:**\n- Create: `crates/cave-void/Cargo.toml`, `crates/cave-void/src/lib.rs`, `crates/cave-void/src/grid.rs`\n- Test: `crates/cave-void/tests/grid.rs`\n\n**Acceptance Criteria:**\n- [ ] `ChunkKey::of_point` and `Lattice::point` round-trip; negative coordinates floor correctly.\n- [ ] `ChunkKey::touching(min, max, cell)` lists every chunk a box touches, sorted.\n- [ ] `cargo build --target wasm32-unknown-unknown -p cave-void` succeeds.\n\n**Verify:** `cargo test -p cave-void --test grid && cargo build --target wasm32-unknown-unknown -p cave-void` \u2192 pass, builds.\n\n```json:metadata\n{\"files\": [\"crates/cave-void/Cargo.toml\", \"crates/cave-void/src/lib.rs\", \"crates/cave-void/src/grid.rs\", \"crates/cave-void/tests/grid.rs\"], \"verifyCommand\": \"`cargo test -p cave-void --test grid && cargo build --target wasm32-unknown-unknown -p cave-void` \\u2192 pass, builds.\", \"acceptanceCriteria\": [\"`ChunkKey::of_point` and `Lattice::point` round-trip; negative coordinates floor correctly.\", \"`ChunkKey::touching(min, max, cell)` lists every chunk a box touches, sorted.\", \"`cargo build --target wasm32-unknown-unknown -p cave-void` succeeds.\"], \"modelTier\": \"standard\"}\n```"
+    },
+    {
+      "id": 2,
+      "subject": "Task 3: Survey field",
+      "status": "pending",
+      "blockedBy": [
+        1
+      ],
+      "description": "**Goal:** `SurveyField` gives, for any survey point, the signed distance to the Smooth passage (truncated to the band), the wall's source and the nearest leg.\n\n**Files:**\n- Create: `crates/cave-void/src/survey.rs`\n- Test: `crates/cave-void/tests/survey.rs`\n\n**Acceptance Criteria:**\n- [ ] For a straight synthetic leg with circular rings of radius 1 m, `sample` at the axis gives \u2264 \u2212band (clamped), at 1.5 m gives +band-or-0.5 clamped, at 0.98 m gives about \u22120.02.\n- [ ] Two legs crossing: a point inside either is void (union).\n- [ ] The source is the nearer end's source; the leg index is the nearest leg.\n\n**Verify:** `cargo test -p cave-void --test survey` \u2192 pass.\n\n```json:metadata\n{\"files\": [\"crates/cave-void/src/survey.rs\", \"crates/cave-void/tests/survey.rs\"], \"verifyCommand\": \"`cargo test -p cave-void --test survey` \\u2192 pass.\", \"acceptanceCriteria\": [\"For a straight synthetic leg with circular rings of radius 1 m, `sample` at the axis gives \\u2264 \\u2212band (clamped), at 1.5 m gives +band-or-0.5 clamped, at 0.98 m gives about \\u22120.02.\", \"Two legs crossing: a point inside either is void (union).\", \"The source is the nearer end's source; the leg index is the nearest leg.\"], \"modelTier\": \"standard\"}\n```"
+    },
+    {
+      "id": 3,
+      "subject": "Task 4: Clip fusion",
+      "status": "pending",
+      "blockedBy": [
+        2
+      ],
+      "description": "**Goal:** `ClipGrid` fuses posed depth readings into a sparse per-chunk grid: distance near each reading, void between camera and reading, rock behind it out to the survey wall (at most 2 m), each weighted by depth noise and placement.\n\n**Files:**\n- Create: `crates/cave-void/src/fuse.rs`\n- Test: `crates/cave-void/tests/fuse.rs`\n\n**Acceptance Criteria:**\n- [ ] A synthetic camera at the axis of a 1 m radius passage, seeing a wall at 0.7 m, gives clip distance \u2248 0 at 0.7 m, < 0 at 0.4 m, > 0 at 0.9 m (rock behind the reading, inside the survey tube).\n- [ ] A card-placed reading weighs 3\u00d7 a compass-placed one at the same depth.\n- [ ] Fusing the same readings in the same order twice gives identical grids.\n\n**Verify:** `cargo test -p cave-void --test fuse` \u2192 pass.\n\n```json:metadata\n{\"files\": [\"crates/cave-void/src/fuse.rs\", \"crates/cave-void/tests/fuse.rs\"], \"verifyCommand\": \"`cargo test -p cave-void --test fuse` \\u2192 pass.\", \"acceptanceCriteria\": [\"A synthetic camera at the axis of a 1 m radius passage, seeing a wall at 0.7 m, gives clip distance \\u2248 0 at 0.7 m, < 0 at 0.4 m, > 0 at 0.9 m (rock behind the reading, inside the survey tube).\", \"A card-placed reading weighs 3\\u00d7 a compass-placed one at the same depth.\", \"Fusing the same readings in the same order twice gives identical grids.\"], \"modelTier\": \"standard\"}\n```"
+    },
+    {
+      "id": 4,
+      "subject": "Task 5: Join",
+      "status": "pending",
+      "blockedBy": [
+        3
+      ],
+      "description": "**Goal:** `join()` combines the survey sample and the clip data at a lattice point: measured rock wins where the clip weight is full, a blend where partial, the survey elsewhere; it also reports the source and the survey's own distance (for the cut-back volume).\n\n**Files:**\n- Create: `crates/cave-void/src/join.rs`\n- Test: `crates/cave-void/tests/join.rs`\n\n**Acceptance Criteria:**\n- [ ] No clip data: the result is the survey's distance and source.\n- [ ] Clip weight \u2265 `W_FULL` (3.0): the clip's distance; source `Lidar`, or `LidarCompass` when most of the weight is compass.\n- [ ] Clip weight 1.5: the halfway blend; source the survey's (clip share not over half).\n\n**Verify:** `cargo test -p cave-void --test join` \u2192 pass.\n\n```json:metadata\n{\"files\": [\"crates/cave-void/src/join.rs\", \"crates/cave-void/tests/join.rs\"], \"verifyCommand\": \"`cargo test -p cave-void --test join` \\u2192 pass.\", \"acceptanceCriteria\": [\"No clip data: the result is the survey's distance and source.\", \"Clip weight \\u2265 `W_FULL` (3.0): the clip's distance; source `Lidar`, or `LidarCompass` when most of the weight is compass.\", \"Clip weight 1.5: the halfway blend; source the survey's (clip share not over half).\"], \"modelTier\": \"standard\"}\n```"
+    },
+    {
+      "id": 5,
+      "subject": "Task 6: Chunk sampling and marching-tetrahedra extraction",
+      "status": "pending",
+      "blockedBy": [
+        4
+      ],
+      "description": "**Goal:** A chunk's 33\u00b3 lattice samples are evaluated from any field, and its surface is extracted as triangles whose vertices carry a global edge key, so neighbouring chunks meet without gaps; the chunk's volume, source shares and cut-back volume come from its owned samples.\n\n**Files:**\n- Create: `crates/cave-void/src/extract.rs`\n- Test: `crates/cave-void/tests/extract.rs`\n\n**Acceptance Criteria:**\n- [ ] A sphere of radius 0.4 m wholly inside one chunk (5 cm cells) extracts a closed surface: every edge shared by exactly two triangles, Euler V \u2212 E + F = 2.\n- [ ] A sphere centred on a chunk corner (spanning 8 chunks) gives the same closedness after merging the 8 chunk meshes by vertex key.\n- [ ] The sphere's volume from samples is within 2% of 4/3\u00b7\u03c0\u00b7r\u00b3; normals point into the void (toward the sphere's centre).\n\n**Verify:** `cargo test -p cave-void --test extract` \u2192 pass.\n\n```json:metadata\n{\"files\": [\"crates/cave-void/src/extract.rs\", \"crates/cave-void/tests/extract.rs\"], \"verifyCommand\": \"`cargo test -p cave-void --test extract` \\u2192 pass.\", \"acceptanceCriteria\": [\"A sphere of radius 0.4 m wholly inside one chunk (5 cm cells) extracts a closed surface: every edge shared by exactly two triangles, Euler V \\u2212 E + F = 2.\", \"A sphere centred on a chunk corner (spanning 8 chunks) gives the same closedness after merging the 8 chunk meshes by vertex key.\", \"The sphere's volume from samples is within 2% of 4/3\\u00b7\\u03c0\\u00b7r\\u00b3; normals point into the void (toward the sphere's centre).\"], \"modelTier\": \"standard\"}\n```"
+    },
+    {
+      "id": 6,
+      "subject": "Task 7: Per-chunk simplification",
+      "status": "pending",
+      "blockedBy": [
+        5
+      ],
+      "description": "**Goal:** `simplify(&mut ChunkMesh, k, max_error)` removes vertices by half-edge collapse where the surface stays within `max_error` of the original, never moving a chunk-border vertex, never collapsing across a change of source, keeping the surface closed.\n\n**Files:**\n- Create: `crates/cave-void/src/simplify.rs`\n- Test: `crates/cave-void/tests/simplify.rs`\n\n**Acceptance Criteria:**\n- [ ] A flat-floored box void (5 cm cells) simplifies to under 30% of its triangles with max error 1 cm.\n- [ ] After simplifying all 8 chunks of the corner sphere (Task 6), merged topology is still (0 open edges, Euler 2).\n- [ ] Two runs give identical meshes.\n\n**Verify:** `cargo test -p cave-void --test simplify` \u2192 pass.\n\n```json:metadata\n{\"files\": [\"crates/cave-void/src/simplify.rs\", \"crates/cave-void/tests/simplify.rs\"], \"verifyCommand\": \"`cargo test -p cave-void --test simplify` \\u2192 pass.\", \"acceptanceCriteria\": [\"A flat-floored box void (5 cm cells) simplifies to under 30% of its triangles with max error 1 cm.\", \"After simplifying all 8 chunks of the corner sphere (Task 6), merged topology is still (0 open edges, Euler 2).\", \"Two runs give identical meshes.\"], \"modelTier\": \"standard\"}\n```"
+    },
+    {
+      "id": 7,
+      "subject": "Task 8: Classifier registry (floor, ceiling, wall)",
+      "status": "pending",
+      "blockedBy": [
+        6
+      ],
+      "description": "**Goal:** A registry of classifiers labels each face; the built-ins are floor (normal within 35\u00b0 of up), ceiling (within 35\u00b0 of down) and wall (the rest); more classifiers can be registered ahead of wall.\n\n**Files:**\n- Create: `crates/cave-void/src/classify.rs`\n- Test: `crates/cave-void/tests/classify.rs`\n\n**Acceptance Criteria:**\n- [ ] `Registry::standard()` lists ids `[\"floor\", \"ceiling\", \"wall\"]`; an up-facing face labels `floor`, down-facing `ceiling`, sideways `wall`.\n- [ ] A test classifier inserted before `wall` takes the faces it answers for; the rest stay as before.\n\n**Verify:** `cargo test -p cave-void --test classify` \u2192 pass.\n\n```json:metadata\n{\"files\": [\"crates/cave-void/src/classify.rs\", \"crates/cave-void/tests/classify.rs\"], \"verifyCommand\": \"`cargo test -p cave-void --test classify` \\u2192 pass.\", \"acceptanceCriteria\": [\"`Registry::standard()` lists ids `[\\\"floor\\\", \\\"ceiling\\\", \\\"wall\\\"]`; an up-facing face labels `floor`, down-facing `ceiling`, sideways `wall`.\", \"A test classifier inserted before `wall` takes the faces it answers for; the rest stay as before.\"], \"modelTier\": \"standard\"}\n```"
+    },
+    {
+      "id": 8,
+      "subject": "Task 9: The build driver, readings from depth files, volume ",
+      "status": "pending",
+      "blockedBy": [
+        7
+      ],
+      "description": "**Goal:** `VoidBuild` fuses clips, picks the chunks the cave touches, builds them in steps (sample \u2192 extract \u2192 simplify \u2192 label), reuses unchanged chunks from a previous build, and reports volume, source shares and cut-back volume; `readings_of` turns a depth file plus its placement into readings.\n\n**Files:**\n- Create: `crates/cave-void/src/build.rs`\n- Modify: `crates/cave-void/src/fuse.rs` (add `readings_of`)\n- Test: `crates/cave-void/tests/build.rs`, `crates/cave-void/tests/caves.rs`\n\n**Acceptance Criteria:**\n- [ ] A synthetic straight passage (radius 1 m, 10 m) builds to a void within 3% of \u03c0\u00b71\u00b2\u00b710 m\u00b3 at 5 cm, all chunks finished, every face labelled.\n- [ ] A synthetic clip that sees the wall at 0.7 m on one side gives a positive `cut_back` and a smaller volume than without it.\n- [ ] Building again from the first build with nothing changed reuses every chunk (`reused == total`).\n- [ ] Pitfall Cave, Plumbline Pit and Stairstep build at 10 cm without panics; each gives a positive volume; an empty cave gives volume 0 and no chunks.\n\n**Verify:** `cargo test -p cave-void` \u2192 all pass (the cave tests may take a few seconds; run them with `--release` if slow).\n\n```json:metadata\n{\"files\": [\"crates/cave-void/src/build.rs\", \"crates/cave-void/src/fuse.rs\", \"crates/cave-void/tests/build.rs\", \"crates/cave-void/tests/caves.rs\"], \"verifyCommand\": \"`cargo test -p cave-void` \\u2192 all pass (the cave tests may take a few seconds; run them with `--release` if slow).\", \"acceptanceCriteria\": [\"A synthetic straight passage (radius 1 m, 10 m) builds to a void within 3% of \\u03c0\\u00b71\\u00b2\\u00b710 m\\u00b3 at 5 cm, all chunks finished, every face labelled.\", \"A synthetic clip that sees the wall at 0.7 m on one side gives a positive `cut_back` and a smaller volume than without it.\", \"Building again from the first build with nothing changed reuses every chunk (`reused == total`).\", \"Pitfall Cave, Plumbline Pit and Stairstep build at 10 cm without panics; each gives a positive volume; an empty cave gives volume 0 and no chunks.\"], \"modelTier\": \"standard\"}\n```"
+    },
+    {
+      "id": 9,
+      "subject": "Task 10: Engine doors (cave-scene legs, cave-wasm void doors",
+      "status": "pending",
+      "blockedBy": [
+        8
+      ],
+      "description": "**Goal:** The web app can begin, step, draw and read a void build for the open cave, in two scopes (`all` and `shown`), with the passage tube still drawn wherever a chunk is not finished.\n\n**Files:**\n- Modify: `crates/cave-scene/src/mesh.rs` (add `passage_legs`), `crates/cave-scene/src/lib.rs` (re-export)\n- Modify: `crates/cave-mesh/src/build.rs` (make `TRIP_COLORS` and `depth_color` public), `crates/cave-mesh/src/lib.rs`\n- Create: `crates/cave-wasm/src/void.rs`\n- Modify: `crates/cave-wasm/Cargo.toml` (add `cave-void`, `cave-mesh`), `crates/cave-wasm/src/lib.rs` (`mod void;`), `crates/cave-wasm/src/depth.rs` (make `FILES`, `mapping`, `placed`, `span_of`, `seed_of` `pub(crate)`)\n- Test: in `crates/cave-wasm/src/lib.rs` `mod tests` (beside the existing passage tests that load `pitfall_json`)\n\n**Acceptance Criteria:**\n- [ ] `cave_scene::passage_legs(doc, adjusted, fill_gaps, filter)` returns the Smooth legs with the same leg and section filtering `passage_mesh` uses.\n- [ ] On Pitfall Cave (loaded as the existing wasm tests load it): `void_begin(\"all\", false, \"{}\", 0.10)` then `void_step` until finished gives `void_stats(\"all\")` with `finished: true` and `void_m3 > 0`; `void_mesh(\"all\", \"surface\", \u2026)` has positions, normals and colours of equal length, a multiple of 9.\n- [ ] Before any step, `void_mesh` is the plain tube (all triangles from the tube).\n\n**Verify:** `cargo test -p cave-scene && cargo test -p cave-wasm void` \u2192 pass.\n\n```json:metadata\n{\"files\": [\"crates/cave-scene/src/mesh.rs\", \"crates/cave-scene/src/lib.rs\", \"crates/cave-mesh/src/build.rs\", \"crates/cave-mesh/src/lib.rs\", \"crates/cave-wasm/src/void.rs\", \"crates/cave-wasm/Cargo.toml\", \"crates/cave-wasm/src/lib.rs\", \"crates/cave-wasm/src/depth.rs\", \"crates/cave-wasm/src/lib.rs\"], \"verifyCommand\": \"`cargo test -p cave-scene && cargo test -p cave-wasm void` \\u2192 pass.\", \"acceptanceCriteria\": [\"`cave_scene::passage_legs(doc, adjusted, fill_gaps, filter)` returns the Smooth legs with the same leg and section filtering `passage_mesh` uses.\", \"On Pitfall Cave (loaded as the existing wasm tests load it): `void_begin(\\\"all\\\", false, \\\"{}\\\", 0.10)` then `void_step` until finished gives `void_stats(\\\"all\\\")` with `finished: true` and `void_m3 > 0`; `void_mesh(\\\"all\\\", \\\"surface\\\", \\u2026)` has positions, normals and colours of equal length, a multiple of 9.\", \"Before any step, `void_mesh` is the plain tube (all triangles from the tube).\"], \"modelTier\": \"standard\"}\n```"
+    },
+    {
+      "id": 10,
+      "subject": "Task 11: `formatVolume`",
+      "status": "pending",
+      "blockedBy": [
+        9
+      ],
+      "description": "**Goal:** Volumes read in the person's units: m\u00b3 metric, ft\u00b3 imperial, with thousands separators.\n\n**Files:**\n- Modify: `apps/web/src/lib/units.ts`\n- Create: `apps/web/tests/volume.check.ts`\n- Modify: `apps/web/package.json` (script `test:volume`, and in the `test` chain)\n\n**Acceptance Criteria:**\n- [ ] `formatVolume(1940.4, 'metric')` \u2192 `1,940 m\u00b3`; `formatVolume(3.24, 'metric')` \u2192 `3.2 m\u00b3`; `formatVolume(1940, 'imperial')` \u2192 `68,510 ft\u00b3`; `formatVolume(0, 'metric')` \u2192 `0 m\u00b3`.\n\n**Verify:** `cd apps/web && npm run test:volume` \u2192 `volume: all ok`.\n\n```json:metadata\n{\"files\": [\"apps/web/src/lib/units.ts\", \"apps/web/tests/volume.check.ts\", \"apps/web/package.json\"], \"verifyCommand\": \"`cd apps/web && npm run test:volume` \\u2192 `volume: all ok`.\", \"acceptanceCriteria\": [\"`formatVolume(1940.4, 'metric')` \\u2192 `1,940 m\\u00b3`; `formatVolume(3.24, 'metric')` \\u2192 `3.2 m\\u00b3`; `formatVolume(1940, 'imperial')` \\u2192 `68,510 ft\\u00b3`; `formatVolume(0, 'metric')` \\u2192 `0 m\\u00b3`.\"], \"modelTier\": \"standard\"}\n```"
+    },
+    {
+      "id": 11,
+      "subject": "Task 12: Build loop in the web app and drawing it in the Map",
+      "status": "pending",
+      "blockedBy": [
+        10
+      ],
+      "description": "**Goal:** On open (and after every edit or setting change), the Map builds the void in frame-budgeted slices, redraws it as chunks finish (tube elsewhere), shows progress then volume in its status line, offers Passage and Colour in its menu (the phone's too), and draws the dashed survey outline in Source mode.\n\n**Files:**\n- Modify: `apps/web/src/lib/engine.ts` (wrappers and the import line at :3)\n- Create: `apps/web/src/lib/void.svelte.ts`\n- Modify: `apps/web/src/lib/viewport/cave-view.ts` (`setGhost`)\n- Modify: `apps/web/src/components/Viewport3D.svelte` (`loadPassage` at ~:716, the Map menu at ~:981, the status at ~:1033)\n\n**Acceptance Criteria:**\n- [ ] Opening Pitfall Cave in `npm run dev`: the status line reads \"Building cave void N%\" while building, then \"Void X m\u00b3\"; the Map shows floor (sand) and wall (grey) colours.\n- [ ] Map menu: Passage (Void / Survey tube) and Colour (Surface / Source / Trip / Depth) change the drawing at once and are remembered after reload (`option('passage3d')`, `option('color3d')`).\n- [ ] With a trip hidden the status reads \"Void X m\u00b3 \u00b7 shown Y m\u00b3\"; with Source colour and clip cut-back, the survey tube's outline shows dashed and the status adds \"\u00b7 clips cut back Z m\u00b3\".\n- [ ] No console errors on open, on toggling, or on an edit during a build.\n\n**Verify:** `cd apps/web && npx svelte-check` \u2192 0 errors; then the dev-server walk-through in Task 14.\n\n```json:metadata\n{\"files\": [\"apps/web/src/lib/engine.ts\", \"apps/web/src/lib/void.svelte.ts\", \"apps/web/src/lib/viewport/cave-view.ts\", \"apps/web/src/components/Viewport3D.svelte\"], \"verifyCommand\": \"`cd apps/web && npx svelte-check` \\u2192 0 errors; then the dev-server walk-through in Task 14.\", \"acceptanceCriteria\": [\"Opening Pitfall Cave in `npm run dev`: the status line reads \\\"Building cave void N%\\\" while building, then \\\"Void X m\\u00b3\\\"; the Map shows floor (sand) and wall (grey) colours.\", \"Map menu: Passage (Void / Survey tube) and Colour (Surface / Source / Trip / Depth) change the drawing at once and are remembered after reload (`option('passage3d')`, `option('color3d')`).\", \"With a trip hidden the status reads \\\"Void X m\\u00b3 \\u00b7 shown Y m\\u00b3\\\"; with Source colour and clip cut-back, the survey tube's outline shows dashed and the status adds \\\"\\u00b7 clips cut back Z m\\u00b3\\\".\", \"No console errors on open, on toggling, or on an edit during a build.\"], \"modelTier\": \"standard\"}\n```"
+    },
+    {
+      "id": 12,
+      "subject": "Task 13: View tab groups and the Cave Shelf volume",
+      "status": "pending",
+      "blockedBy": [
+        11
+      ],
+      "description": "**Goal:** The View tab carries the Passage and 3D colour groups (same settings as the Map menu), and the open cave's Cave Shelf summary shows its void volume.\n\n**Files:**\n- Modify: `apps/web/src/components/Ribbon.svelte` (the `View: [...]` groups at ~:140)\n- Modify: `apps/web/src/components/CaveShelf.svelte` (the stats line at ~:693)\n\n**Acceptance Criteria:**\n- [ ] View tab: a \"Passage\" group (Void, Survey tube) and a \"3D colour\" group (Surface, Source, Trip, Depth), pressed state following the settings, within the fixed ribbon height.\n- [ ] Cave Shelf: the open cave's summary reads \"\u2026 \u00b7 void 1,940 m\u00b3 \u00b7 \u2026\" once built; other caves' summaries are unchanged.\n\n**Verify:** `cd apps/web && npx svelte-check` \u2192 0 errors; in `npm run dev`, the View tab shows both groups and the ribbon height does not change.\n\n```json:metadata\n{\"files\": [\"apps/web/src/components/Ribbon.svelte\", \"apps/web/src/components/CaveShelf.svelte\"], \"verifyCommand\": \"`cd apps/web && npx svelte-check` \\u2192 0 errors; in `npm run dev`, the View tab shows both groups and the ribbon height does not change.\", \"acceptanceCriteria\": [\"View tab: a \\\"Passage\\\" group (Void, Survey tube) and a \\\"3D colour\\\" group (Surface, Source, Trip, Depth), pressed state following the settings, within the fixed ribbon height.\", \"Cave Shelf: the open cave's summary reads \\\"\\u2026 \\u00b7 void 1,940 m\\u00b3 \\u00b7 \\u2026\\\" once built; other caves' summaries are unchanged.\"], \"modelTier\": \"standard\"}\n```"
+    },
+    {
+      "id": 13,
+      "subject": "Task 14: Docs, index, full checks and a walk-through",
+      "status": "pending",
+      "blockedBy": [
+        12
+      ],
+      "description": "**Goal:** The build line, design notes and code index know about `cave-void`; every hand-run check passes; the void is seen working in the dev server on Pitfall Cave and Plumbline Pit.\n\n**Files:**\n- Modify: `CLAUDE.md` (wasm32 build line; a short \"Cave void\" paragraph after \"The cave file\")\n- Modify: `docs/DESIGN.md` (a dated \"Cave void\" entry)\n- Modify: `docs/CODE-INDEX.md` (regenerated)\n\n**Acceptance Criteria:**\n- [ ] `CLAUDE.md`'s wasm32 line includes `-p cave-walls -p cave-mesh -p cave-void` and the command succeeds.\n- [ ] `cargo fmt --check -p cave-void -p cave-mesh -p cave-scene -p cave-wasm`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `python3 tools/make_code_index.py --check`, `npx svelte-check` and `npm test` in `apps/web` all pass.\n- [ ] In `npm run dev`: Pitfall Cave builds its void (status shows \"Void \u2026 m\u00b3\"), Source colour shows section, LRUD and filled-in colours, Plumbline Pit's shafts build without invented bearings (no warning notes beyond today's), no console errors.\n\n**Verify:** the commands above, then the walk-through.\n\n```json:metadata\n{\"files\": [\"CLAUDE.md\", \"docs/DESIGN.md\", \"docs/CODE-INDEX.md\"], \"verifyCommand\": \"the commands above, then the walk-through.\", \"acceptanceCriteria\": [\"`CLAUDE.md`'s wasm32 line includes `-p cave-walls -p cave-mesh -p cave-void` and the command succeeds.\", \"`cargo fmt --check -p cave-void -p cave-mesh -p cave-scene -p cave-wasm`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `python3 tools/make_code_index.py --check`, `npx svelte-check` and `npm test` in `apps/web` all pass.\", \"In `npm run dev`: Pitfall Cave builds its void (status shows \\\"Void \\u2026 m\\u00b3\\\"), Source colour shows section, LRUD and filled-in colours, Plumbline Pit's shafts build without invented bearings (no warning notes beyond today's), no console errors.\"], \"modelTier\": \"standard\"}\n```"
+    }
+  ],
+  "lastUpdated": "2026-12-20T20:07:35"
+}
