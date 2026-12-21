@@ -23,9 +23,13 @@ volume is read for the whole cave and for the part shown.
    drawings into one void.
 2. Where the two disagree, **measured rock wins**: where a clip saw the wall, its surface replaces the survey's;
    the survey fills only what no clip saw. Clips also add void the survey missed.
-3. **One sparse volume grid** for the whole cave (not mesh booleans, not patches): **5 cm cells** on the desktop
-   and the web, **10 cm on the phone** (the phone's volume may differ from the desktop's by a few percent; that is
-   accepted).
+3. **One sparse volume grid** for the whole cave (not mesh booleans, not patches). Revised the same day after
+   measuring (5 cm everywhere took minutes per open in the browser): **fine cells only near clips** (5 cm on the
+   desktop and the web, 10 cm on the phone) — the chunks holding clip data plus a one-chunk margin — and **20 cm
+   cells elsewhere**, where only the survey shapes the passage. The grids are aligned; where they meet, fine samples
+   take the coarse field's straight-line value through the coarse tetrahedra and the coarse vertices there are never
+   simplified, so the surface has no gap (the fine side has extra vertices along the seam). The phone's volume may
+   differ from the desktop's by a little; that is accepted.
 4. **Labels: floor, wall, ceiling** in this version, from which way each face points. Labelling is a
    **registry of classifiers**, so formations, water, breakdown and other objects plug in later without
    touching the mesher.

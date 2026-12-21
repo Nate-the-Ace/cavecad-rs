@@ -839,3 +839,5 @@ In the app: `removePage` (`lib/cave-pages.svelte.ts`) only hides. `scans.svelte.
   outside the grid), PNG/Print output, Plumbline Pit in the browser (covered by Rust tests).
 - Not done: per-row cell heights or packing cells by each section's own size (one tall canyon makes
   every cell tall, leaving most cells mostly empty), dragging one cell, sections inset on a map sheet.
+
+**Cave void** (2026-12-20, Nathan): the 3D passage is one closed void, the Smooth survey passage (drawn sections, LRUD and splays, filled gaps) joined with the space station clips' LiDAR saw, on a sparse grid (`crates/cave-void`). Where a clip saw the wall its measurement wins (it can cut back an oversized LRUD as well as add void the survey missed); compass-placed clips count a third. Fine 5 cm cells near clips, 20 cm elsewhere (the phone 10 cm near clips); the void replaces the tube in the Map's 3D view (Survey tube stays as a switch), labelled floor, wall and ceiling through a classifier registry, with its volume in the Map's status and the Cave Shelf. Spec `docs/superpowers/specs/2026-12-20-cave-void-design.md`.
