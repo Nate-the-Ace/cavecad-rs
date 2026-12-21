@@ -730,19 +730,19 @@
       return;
     }
     const filter = wireFilter();
-    const scope = filter.includes('"hidden_trips":[]') ? 'all' : 'shown';
     const plan = footprint();
     // the survey tube's outline for the Source colour, made once per build
     const ghost = colour === 'source' ? engine.passageMesh(cave.adjusted, 'trip', fillGaps, filter, false) : null;
-    const draw = () => {
-      const buffers = engine.voidMesh(scope, colour);
+    // the plain tube at once, while the worker builds (it sends the passage again as patches finish)
+    const tube = engine.passageMesh(cave.adjusted, tubeColour, fillGaps, filter, false);
+    view?.setPassage(tube, plan);
+    passageNotes.report(tube);
+    buildVoid(cave.adjusted, filter, colour, (buffers) => {
       view?.setPassage(buffers, plan);
       const cut = (voidState.whole?.cut_back_m3 ?? 0) > 0.05;
       view?.setGhost(cut ? ghost : null);
       passageNotes.report(buffers);
-    };
-    draw(); // the tube at once, replaced part by part
-    buildVoid(cave.adjusted, filter, draw);
+    });
   }
 
   // The Passage, 3D colour, Fill gaps and Measured tube settings (Map menu, View tab, another device) redraw at once.

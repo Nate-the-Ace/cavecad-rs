@@ -1,8 +1,10 @@
-// The cave void build, stepped a few milliseconds at a time so the page stays responsive (the engine does the work:
-// crates/cave-void). One run at a time; a new run (an edit, a setting) replaces the old one, which lends its unchanged
-// chunks. The Map redraws as parts finish; the numbers are kept here for the Map's status and the Cave Shelf.
-import { engine, type VoidStats } from './engine';
+// The cave void build, run in a worker with its own engine (lib/void.worker.ts) so the page never waits on it. This
+// side hands the worker the open cave (its ops) and the clips' depth files, keeps the numbers for the Map's status and
+// the Cave Shelf, and passes each finished passage (the void's patches with the tube elsewhere) to the Map to draw.
+import { engine, type PassageBuffers, type VoidStats } from './engine';
 import { phone } from './phone.svelte';
+import { depthBytes } from './photos.svelte';
+import type { VoidReply, VoidRequest } from './void.worker';
 
 export const voidState = $state({
   building: false,
@@ -11,79 +13,56 @@ export const voidState = $state({
   whole: null as VoidStats | null,
   /** Only when a filter hides part of the cave. */
   shown: null as VoidStats | null,
-  /** The longest single engine step and redraw of the last build, ms (for keeping the page responsive). */
-  slowestStep: 0,
-  slowestRedraw: 0,
 });
-
-let run = 0;
-const FRAME_MS = 6;
-/** The Map redraws at most this often while the void builds (and only when a patch has finished): each redraw sends
- * the whole passage to the GPU, which stalls the page for a moment. */
-const REDRAW_MS = 5000;
 
 /** The cell size near clips: 10 cm on the phone, 5 cm elsewhere (20 cm away from clips, in the engine). */
 export const voidCell = (): number => (phone.on ? 0.1 : 0.05);
 
+let worker: Worker | null = null;
+let run = 0;
+let draw: ((b: PassageBuffers) => void) | null = null;
+
+function theWorker(): Worker {
+  if (worker) return worker;
+  worker = new Worker(new URL('./void.worker.ts', import.meta.url), { type: 'module' });
+  worker.onmessage = (e: MessageEvent<VoidReply>) => {
+    const m = e.data;
+    if (m.run !== run) return; // an older build
+    if (m.type === 'progress') {
+      voidState.progress = m.progress;
+      voidState.whole = JSON.parse(m.whole) as VoidStats;
+      voidState.shown = m.shown ? (JSON.parse(m.shown) as VoidStats) : null;
+      if (m.finished) voidState.building = false;
+    } else if (m.type === 'mesh') {
+      draw?.({ positions: m.positions, normals: m.normals, colors: m.colors, filled: m.filled, notes: JSON.parse(m.notes) as string[] });
+    } else {
+      voidState.building = false;
+      engine.log('warn', 'void', `The cave void could not be built: ${m.message}`);
+    }
+  };
+  return worker;
+}
+
+const send = (r: VoidRequest) => theWorker().postMessage(r);
+
 /**
- * Builds the open cave's void: the whole cave, and the shown part when `filter` hides some of it. `redraw` is called
- * (at most every second) while parts finish, and once at the end.
+ * Builds the open cave's void in the worker: the whole cave, and the shown part when `filter` hides a trip. `onDraw`
+ * gets the passage to draw (the tube at once, then again as patches finish); `mode` is the 3D colour.
  */
-export function buildVoid(adjusted: boolean, filter: string, redraw: () => void): void {
-  const mine = ++run;
-  const filtered = (JSON.parse(filter || '{}') as { hidden_trips?: string[] }).hidden_trips?.length ? true : false;
-  engine.voidBegin('all', adjusted, '{}', voidCell());
-  if (filtered) engine.voidBegin('shown', adjusted, filter, voidCell());
-  const scopes: ('all' | 'shown')[] = filtered ? ['all', 'shown'] : ['all'];
+export function buildVoid(adjusted: boolean, filter: string, mode: string, onDraw: (b: PassageBuffers) => void): void {
+  run += 1;
+  draw = onDraw;
+  const filtered = !!(JSON.parse(filter || '{}') as { hidden_trips?: string[] }).hidden_trips?.length;
   voidState.building = true;
   voidState.progress = 0;
-  voidState.slowestStep = 0;
-  voidState.slowestRedraw = 0;
-  let lastDraw = 0;
-  let drawnBefore = 0;
-  const tick = () => {
-    if (mine !== run) return; // a newer run took over
-    const t0 = performance.now();
-    let done = 0;
-    let total = 0;
-    let finished = true;
-    let drawn = 0;
-    while (performance.now() - t0 < FRAME_MS) {
-      finished = true;
-      done = 0;
-      total = 0;
-      drawn = 0;
-      for (const s of scopes) {
-        const t = performance.now();
-        const r = engine.voidStep(s, 1);
-        voidState.slowestStep = Math.max(voidState.slowestStep, performance.now() - t);
-        done += r.done;
-        total += r.total;
-        drawn += r.drawn;
-        finished &&= r.finished;
-      }
-      if (finished) break;
-    }
-    voidState.progress = total ? done / total : 0;
-    voidState.whole = engine.voidStats('all');
-    voidState.shown = filtered ? engine.voidStats('shown') : null;
-    const now = performance.now();
-    // a redraw sends the whole passage to the GPU: only when a patch changed it (and once at the end)
-    if (finished || (drawn !== drawnBefore && now - lastDraw > REDRAW_MS)) {
-      drawnBefore = drawn;
-      lastDraw = now;
-      redraw();
-      voidState.slowestRedraw = Math.max(voidState.slowestRedraw, performance.now() - now);
-    }
-    if (finished) voidState.building = false;
-    else setTimeout(tick, 0); // yield to the page, then go on (not tied to painting, so a quiet tab keeps building)
-  };
-  setTimeout(tick, 0);
+  const depth = [...depthBytes].map(([key, d]) => ({ key, bytes: d.bytes, sha: d.sha }));
+  send({ type: 'begin', run, ops: engine.syncSnapshot(), depth, adjusted, filter, filtered, cell: voidCell(), mode });
 }
 
 /** Stops any build in progress (the cave closed, or the Passage switched to the survey tube). */
 export function stopVoid(): void {
-  run++;
+  run += 1;
+  draw = null;
   voidState.building = false;
 }
 

@@ -73,6 +73,12 @@ readings per step, smoothing a chunk per step, a chunk per step after that. A se
 tube. With Nathan's Pitfall clip: the cave draws about 306k triangles (was 460k) and builds in about 18 s in the test
 pane, with the page blocked about 6 s in all (was 19 s); the longest single step is about 150 ms (one chunk).
 
+Then (Nathan, same day): **the build runs in a worker** with its own engine (`lib/void.worker.ts`). The page sends the
+open cave's ops (`sync_snapshot`, which only reads) and each loaded clip's depth file; the worker rebuilds the cave
+(`sync_load`), builds the void, and sends back progress, the numbers and the passage to draw (the tube at once, then
+again as patches finish). With the Pitfall clip the page is blocked under half a second in all during the build, the
+longest block about 66 ms (drawing), where it was about 6 s with blocks up to 150 ms.
+
 ## Architecture
 
 ### New crate: `crates/cave-void`

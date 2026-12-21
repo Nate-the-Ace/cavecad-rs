@@ -53,6 +53,9 @@ export function videoSeconds(blob: Blob): Promise<number | null> {
 
 export type PhotoStatus = 'ok' | 'missing' | 'changed' | 'loading';
 
+/** Each loaded clip's depth file, by photo id, as the engine has it: handed to the cave void's worker (lib/void.svelte.ts). */
+export const depthBytes = new Map<string, { bytes: Uint8Array; sha: string }>();
+
 export const photos = $state({
   list: [] as PhotoInfo[],
   /** Object URLs of the pictures found, by photo id. */
@@ -176,6 +179,7 @@ export async function refreshPhotos(): Promise<void> {
     delete photos.tracks[id];
     if (id in photos.depth) engine.depthDrop(id);
     delete photos.depth[id];
+    depthBytes.delete(id);
     delete photos.place[id];
     placedAt.delete(id);
     delete cachedFor[id];
@@ -211,8 +215,10 @@ export async function refreshPhotos(): Promise<void> {
     if (p.seconds !== null && !(p.id in photos.depth)) {
       const d = await findPicture({ ...p, path: depthPathOf(p.path) });
       if (mine !== seq) return;
-      const info = d ? engine.depthLoad(p.id, new Uint8Array(await d.arrayBuffer()), p.sha) : null;
+      const bytes = d ? new Uint8Array(await d.arrayBuffer()) : null;
+      const info = bytes ? engine.depthLoad(p.id, bytes, p.sha) : null;
       photos.depth[p.id] = info && typeof info !== 'string' ? info : null;
+      if (bytes && photos.depth[p.id]) depthBytes.set(p.id, { bytes, sha: p.sha });
       if (photos.depth[p.id]) {
         placeClip(p);
         photos.list = engine.photoList(); // a card-placed clip is listed at the CURRENT card's station
@@ -276,6 +282,7 @@ function forget() {
   photos.playing = null;
   for (const id of Object.keys(photos.depth)) engine.depthDrop(id);
   photos.depth = {};
+  depthBytes.clear();
   photos.place = {};
   placedAt.clear();
   found.clear();
