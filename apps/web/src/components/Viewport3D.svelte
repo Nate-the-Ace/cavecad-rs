@@ -60,10 +60,11 @@
   let viewReady = $state(false);
 
   let depthColor = $state(false);
-  let walls = $state(true);
-  let passage = $state(false); // the passage surface starts hidden; the Show menu turns it on
-  let fillGaps = $state(true);
-  let measuredTube = $state(false);
+  // The Show menu's switches are settings that follow the account (Nathan, 2026-12-20: visibility is a preference).
+  const walls = $derived(option('showWalls', true));
+  const passage = $derived(option('showPassage', true)); // the passage surface (the cave void) shows from the start
+  const fillGaps = $derived(option('fillGaps', true));
+  const measuredTube = $derived(option('measuredTube', false));
   let projection = $state<Projection>('perspective');
   let status = $state('');
   let loaded = $state(false);
@@ -744,11 +745,23 @@
     buildVoid(cave.adjusted, filter, draw);
   }
 
-  // The Passage and 3D colour settings (Map menu, View tab) redraw at once.
+  // The Passage, 3D colour, Fill gaps and Measured tube settings (Map menu, View tab, another device) redraw at once.
   $effect(() => {
     void option<string>('passage3d', 'void');
     void option<string>('color3d', 'surface');
+    void fillGaps;
+    void measuredTube;
     if (loaded) untrack(loadPassage);
+  });
+  // Walls and Passage shown or hidden, however the setting changed
+  $effect(() => {
+    const w = walls;
+    const p = passage;
+    if (!viewReady) return;
+    untrack(() => {
+      view?.setShowWalls(w);
+      view?.setShowPassage(p);
+    });
   });
 
   /** The Map's status while the void builds, then its volume. */
@@ -962,6 +975,8 @@
     v.shadingFor = (dir, persp) => engine.shading(cave.adjusted, dir, persp, wireFilter());
     view = v;
     viewReady = true;
+    v.setShowPassage(passage);
+    v.setShowWalls(walls);
     if (CAPTURE) (window as unknown as { __view: CaveView }).__view = v; // for tests and the Handbook's clips
     setActiveView(v);
     mapCommands.fit = () => v.fit();
@@ -1017,13 +1032,13 @@
           <div class="showlist" role="group" aria-label="Show or hide">
           <h4>On the map</h4>
           <label title="Show the survey with loop errors spread out (least-squares adjusted) instead of as measured"><input type="checkbox" bind:checked={cave.adjusted} onchange={refresh} /> Adjusted</label>
-          <label><input type="checkbox" bind:checked={walls} onchange={() => view?.setShowWalls(walls)} /> Walls</label>
-          <label><input type="checkbox" bind:checked={passage} onchange={() => view?.setShowPassage(passage)} /> Passage</label>
+          <label><input type="checkbox" checked={walls} onchange={(e) => setOption('showWalls', e.currentTarget.checked)} /> Walls</label>
+          <label><input type="checkbox" checked={passage} onchange={(e) => setOption('showPassage', e.currentTarget.checked)} /> Passage</label>
           <label title="Show what is drawn on the Map (walls, rocks, symbols, notes). Always shown while you draw."><input type="checkbox" checked={cave.showSections.planSketches} onchange={(e) => setShowSections('planSketches', e.currentTarget.checked)} /> Plan sketches</label>
           <label title="Show the Profile's sketches standing up along their runs in a 3D view. Seen straight from above they are edge-on, so they fade out there."><input type="checkbox" checked={cave.showSections.profileSketches} onchange={(e) => setShowSections('profileSketches', e.currentTarget.checked)} /> Profile sketches (3D)</label>
           <label title="Show the cross sections drawn at stations, next to their stations (drag one to place it)"><input type="checkbox" checked={cave.showSections.map} onchange={(e) => setShowSections('map', e.currentTarget.checked)} /> Sections</label>
-          <label title="Draw a paler section through stations with no measurements"><input type="checkbox" bind:checked={fillGaps} onchange={loadPassage} /> Fill gaps</label>
-          <label title="Show the plain tube between measured wall points instead of the smooth passage shaped by the drawn cross sections"><input type="checkbox" bind:checked={measuredTube} onchange={loadPassage} /> Measured tube</label>
+          <label title="Draw a paler section through stations with no measurements"><input type="checkbox" checked={fillGaps} onchange={(e) => setOption('fillGaps', e.currentTarget.checked)} /> Fill gaps</label>
+          <label title="Show the plain tube between measured wall points instead of the smooth passage shaped by the drawn cross sections"><input type="checkbox" checked={measuredTube} onchange={(e) => setOption('measuredTube', e.currentTarget.checked)} /> Measured tube</label>
           <h4>Passage</h4>
           {#each [['void', 'Void'], ['tube', 'Survey tube']] as [id, name] (id)}
             <label><input type="radio" name="passage3d" checked={option<string>('passage3d', 'void') === id} onchange={() => setOption('passage3d', id)} /> {name}</label>

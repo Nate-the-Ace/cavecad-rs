@@ -21,7 +21,7 @@ function savedUnits(): Units {
 
 const OPTIONS_KEY = 'cavecad.options';
 
-function savedOptions(): Record<string, number | boolean> {
+function savedOptions(): Record<string, number | boolean | string> {
   try {
     const raw = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? 'null');
     if (raw && typeof raw === 'object') return raw;
@@ -139,8 +139,8 @@ export const cave = $state({
   units: savedUnits(),
   /** Bumps whenever a cave is opened or edited. Panels re-read when it changes. */
   version: 0,
-  /** Show least-squares adjusted positions. */
-  adjusted: true,
+  /** Show least-squares adjusted positions (a setting, `adjusted`, that follows the account). */
+  adjusted: savedOptions().adjusted !== false,
   /** Bumps when a whole cave is opened from a file, so the canvas re-reads and re-frames. */
   opened: 0,
   /** Name of the file the cave came from or will be saved to. */
@@ -168,7 +168,35 @@ export const cave = $state({
 });
 
 /** What the canvas hides, by type and by trip. A view setting only: nothing is stored on the drawing. */
-export const filter = $state({ hiddenTypes: [] as string[], hiddenTrips: [] as string[] });
+/** Option key that says type `t` is hidden in every view (kept true/false: saved options never hold words). */
+const HIDE = 'hide.';
+const hiddenFromOptions = (o: Record<string, unknown>): string[] =>
+  Object.entries(o)
+    .filter(([k, v]) => k.startsWith(HIDE) && v === true)
+    .map(([k]) => k.slice(HIDE.length))
+    .sort();
+
+/** What the views hide: types (a setting that follows the account, as `hide.<type>`), and trips (this cave only). */
+export const filter = $state({ hiddenTypes: hiddenFromOptions(savedOptions()), hiddenTrips: [] as string[] });
+
+/** Keeps the Show menu's choices (hidden types, Adjusted) as settings whenever they change, from any control. */
+$effect.root(() => {
+  $effect(() => {
+    const hidden = new Set(filter.hiddenTypes);
+    const adjusted = cave.adjusted;
+    untrack(() => {
+      const known = new Set([...Object.keys(cave.options).filter((k) => k.startsWith(HIDE)).map((k) => k.slice(HIDE.length)), ...hidden]);
+      for (const t of known) if (option(HIDE + t, false) !== hidden.has(t)) setOption(HIDE + t, hidden.has(t));
+      if (option('adjusted', true) !== adjusted) setOption('adjusted', adjusted);
+    });
+  });
+});
+
+/** Puts the Show menu's settings back on screen after they changed elsewhere (another device, through the account). */
+export function reloadViewPrefs(): void {
+  filter.hiddenTypes = hiddenFromOptions(cave.options);
+  cave.adjusted = cave.options.adjusted !== false;
+}
 
 /** The filter in the shape the engine reads. */
 export function wireFilter(): string {
@@ -213,13 +241,16 @@ export function setUnits(u: Units) {
   }
 }
 
+/** Options whose value is a choice from a fixed list, written as a word: kept (and synced) like the others. */
+const CHOICES = new Set(['passage3d', 'color3d']);
+
 /** Changes one option of the running command and remembers it. */
 export function setOption(id: string, value: number | boolean | string) {
   cave.options[id] = value;
   try {
     // Words (a label to put on each symbol) last only until the page closes: a forgotten one would
     // quietly go on every symbol placed tomorrow.
-    const keep = Object.fromEntries(Object.entries($state.snapshot(cave.options)).filter(([, v]) => typeof v !== 'string'));
+    const keep = Object.fromEntries(Object.entries($state.snapshot(cave.options)).filter(([k, v]) => typeof v !== 'string' || CHOICES.has(k)));
     localStorage.setItem(OPTIONS_KEY, JSON.stringify(keep));
   } catch {
     // private window

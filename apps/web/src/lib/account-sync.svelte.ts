@@ -1,11 +1,12 @@
-// Settings that follow the person to every device they sign in on: their preferences (units, theme, drawing options, snaps,
+// Settings that follow the person to every device they sign in on: their preferences (units, theme, drawing options, what the
+// Map's Show menu shows (walls, passage, fill gaps, measured tube, Adjusted, hidden types, the passage's kind and colour), snaps,
 // symbol standard, favourite symbols, the Symbols panel's grid or list, size and folded sections, sketch switches, sheet ink,
 // survey preferences (standard, accuracy check, backsights, X1 shot and sweep, X1 marks, hold to talk for voice notes), drawing scales, sheet set-up, compact ribbon, the cave shelf at startup) and the panel arrangement on
 // screen. Each is kept in this browser as before; this file watches those keeps and sends them to the account, and on sign-in
 // takes the account's copy when it is newer (Nathan's rule: the newer copy wins). Settings that belong to the hardware (draw
 // with a finger, pen pressure, the pen button, the phone's hardware keys, the gimbal) stay on each device, and so do folder paths.
 import { phone } from './phone.svelte';
-import { SECTIONS_KEY, cave, reloadShowSections, setCompactRibbon, setUnits } from './cave.svelte';
+import { SECTIONS_KEY, cave, reloadShowSections, reloadViewPrefs, setCompactRibbon, setUnits } from './cave.svelte';
 import { apply as applyTheme, load as loadTheme } from './theme';
 import { snap } from './snap.svelte';
 import { INK_KEY, reloadSheetInk, sheet } from './sheet.svelte';
@@ -110,8 +111,9 @@ const settings: Pref = {
     }
     // put what came on screen now (the rest is read when its panel opens)
     setUnits(get('cavecad.units') === 'imperial' ? 'imperial' : 'metric');
-    const opts = (parse(get('cavecad.options')) ?? {}) as Record<string, number | boolean>;
+    const opts = (parse(get('cavecad.options')) ?? {}) as Record<string, number | boolean | string>;
     for (const [k, val] of Object.entries(opts)) cave.options[k] = val;
+    reloadViewPrefs();
     applyTheme(loadTheme());
     const sn = parse(get('cavecad.snap.v1')) as { on?: boolean; settings?: unknown; prefs?: unknown } | null;
     if (sn) Object.assign(snap, Object.fromEntries(Object.entries(sn).filter(([k]) => k in snap)));
