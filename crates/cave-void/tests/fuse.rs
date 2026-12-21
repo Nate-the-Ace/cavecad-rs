@@ -28,7 +28,7 @@ fn wall_readings(at: f64, compass: bool) -> Vec<Reading> {
 }
 
 #[test]
-fn a_reading_marks_void_in_front_and_rock_behind() {
+fn a_reading_gives_surface_near_it_void_in_front_and_rock_behind() {
     let lat = Lattice { cell: 0.05 };
     let field = SurveyField::new(
         vec![common::tube(
@@ -42,17 +42,20 @@ fn a_reading_marks_void_in_front_and_rock_behind() {
     );
     let mut g = ClipGrid::new(lat);
     g.fuse(&wall_readings(0.7, false), &field);
+    g.finish();
     let at = |z: f64| g.at(lat.nearest(v(5.0, 0.0, z)));
-    let (d_wall, w_wall, _) = at(0.7).expect("the wall is observed");
+    let (d, w) = at(0.7).expect("seen").surface.expect("a measured wall");
+    assert!(d.abs() < 0.03, "distance near zero at the wall: {d}");
+    assert!(w > 0.0);
+    let front = at(0.4).expect("seen through");
     assert!(
-        d_wall.abs() < 0.08,
-        "distance near zero at the wall: {d_wall}"
+        front.surface.is_none() && front.void_w > 0.0 && front.rock_w == 0.0,
+        "{front:?}"
     );
-    assert!(w_wall > 0.0);
-    assert!(at(0.4).unwrap().0 < 0.0, "void between camera and wall");
+    let behind = at(0.95).expect("behind the wall"); // a cell past where smoothing spreads the measured wall
     assert!(
-        at(0.9).unwrap().0 > 0.0,
-        "rock behind the reading, inside the survey tube"
+        behind.surface.is_none() && behind.rock_w > 0.0 && behind.void_w == 0.0,
+        "{behind:?}"
     );
 }
 
@@ -69,17 +72,16 @@ fn compass_readings_weigh_a_third() {
         )],
         lat.band(),
     );
-    let mut card = ClipGrid::new(lat);
-    card.fuse(&wall_readings(0.7, false), &field);
-    let mut compass = ClipGrid::new(lat);
-    compass.fuse(&wall_readings(0.7, true), &field);
-    let i = lat.nearest(v(5.0, 0.0, 0.7));
-    let (wc, wk) = (card.at(i).unwrap().1, compass.at(i).unwrap().1);
-    assert!((wc / wk - 3.0).abs() < 1e-6, "card {wc} vs compass {wk}");
-    assert!(
-        compass.at(i).unwrap().2 > 0.99,
-        "all of it from compass clips"
-    );
+    let weigh = |compass: bool| {
+        let mut g = ClipGrid::new(lat);
+        g.fuse(&wall_readings(0.7, compass), &field);
+        g.finish();
+        g.at(lat.nearest(v(5.0, 0.0, 0.7))).unwrap()
+    };
+    let (card, compass) = (weigh(false), weigh(true));
+    let ratio = card.surface.unwrap().1 / compass.surface.unwrap().1;
+    assert!((ratio - 3.0).abs() < 1e-4, "card / compass weight {ratio}");
+    assert!(compass.compass > 0.99 && card.compass == 0.0);
 }
 
 #[test]
@@ -95,11 +97,13 @@ fn fusion_is_deterministic() {
         )],
         lat.band(),
     );
-    let mut a = ClipGrid::new(lat);
-    a.fuse(&wall_readings(0.7, false), &field);
-    let mut b = ClipGrid::new(lat);
-    b.fuse(&wall_readings(0.7, false), &field);
-    assert_eq!(a.fingerprint(), b.fingerprint());
+    let run = || {
+        let mut g = ClipGrid::new(lat);
+        g.fuse(&wall_readings(0.7, false), &field);
+        g.finish();
+        g.fingerprint()
+    };
+    assert_eq!(run(), run());
 }
 
 #[test]
@@ -125,7 +129,7 @@ fn readings_of_the_caver_are_ignored() {
 
 #[test]
 fn rock_reaches_the_survey_wall_however_far_behind() {
-    // an oversized passage (radius 4 m) where the clip saw the ceiling at 0.7 m: rock all the way out, no sealed pocket
+    // an oversized passage (radius 4 m) where the clip saw the ceiling at 0.7 m: rock votes all the way out
     let lat = Lattice { cell: 0.05 };
     let field = SurveyField::new(
         vec![common::tube(
@@ -139,8 +143,9 @@ fn rock_reaches_the_survey_wall_however_far_behind() {
     );
     let mut g = ClipGrid::new(lat);
     g.fuse(&wall_readings(0.7, false), &field);
+    g.finish();
     for z in [1.5, 2.5, 3.5] {
-        let (d, _, _) = g.at(lat.nearest(v(5.0, 0.0, z))).expect("seen as rock");
-        assert!(d > 0.0, "rock at {z} m: {d}");
+        let c = g.at(lat.nearest(v(5.0, 0.0, z))).expect("seen as rock");
+        assert!(c.rock_w > 0.0 && c.void_w == 0.0, "rock at {z} m: {c:?}");
     }
 }

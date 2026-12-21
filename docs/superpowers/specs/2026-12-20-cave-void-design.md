@@ -44,6 +44,22 @@ volume is read for the whole cave and for the part shown.
 10. Where clips cut back an oversized survey passage, the survey's outline is drawn faintly, **only in the Source
     colour mode**.
 
+## Revised with a real clip (2026-12-20)
+
+Tried on Nathan's Pitfall Cave clip (station A8) in the dev app. Changes, all in `cave-void`:
+
+- **Two kinds of clip evidence, never mixed.** Surface evidence (points within the band of a reading) carries real
+  distances and is smoothed over 3×3×3 neighbours (LiDAR noise is close to the cell size). Space votes (void in front of
+  a reading, rock behind it) decide inside or outside only: enough rock votes turn survey void to rock, enough void
+  votes turn survey rock to void, otherwise the survey's smooth distance stands. Blending the votes into distances, as
+  first built, made the wall jitter: near the clip the measured surface came to 220 m² in 220k triangles; now 94 m² in
+  72k.
+- Rock behind a reading reaches the survey wall (bounded at 8 m), so no sealed pocket of survey void is counted.
+- Readings nearer than 0.5 m (the caver's hand, the station card) are skipped.
+- Fine cells only where readings landed on a wall (plus a one-chunk margin); coarse cells hold the votes elsewhere.
+- Simplification: about the LiDAR's noise on clip-measured surface, 8 cm on survey-shaped surface; collapses stay
+  within the clip group or the survey group; sealed clip-only specks under 200 triangles are dropped.
+
 ## Architecture
 
 ### New crate: `crates/cave-void`

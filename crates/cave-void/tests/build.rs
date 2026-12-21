@@ -200,3 +200,73 @@ fn a_clip_that_agrees_with_the_survey_changes_the_volume_little() {
         .void_m3;
     assert!((with - plain).abs() / plain < 0.01, "{with} vs {plain}");
 }
+
+/// A ceiling patch at `at` seen from (5, 0, 0), each reading jittered along its ray by up to ± `noise` metres
+/// (deterministic), several readings per spot as frames of a clip give.
+fn noisy_patch(at: f64, noise: f64) -> Vec<Reading> {
+    let mut seed = 0x9e3779b97f4a7c15u64;
+    let mut rnd = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % 10_000) as f64 / 10_000.0 * 2.0 - 1.0
+    };
+    let mut out = Vec::new();
+    for i in -30..=30 {
+        for j in -30..=30 {
+            for _ in 0..4 {
+                let p = Vec3 {
+                    x: 5.0 + i as f64 * 0.02,
+                    y: j as f64 * 0.02,
+                    z: at,
+                };
+                let len = (((p.x - 5.0).powi(2) + p.y.powi(2) + p.z.powi(2)).sqrt()).max(1e-9);
+                let k = 1.0 + rnd() * noise / len;
+                out.push(Reading {
+                    camera: Vec3 {
+                        x: 5.0,
+                        y: 0.0,
+                        z: 0.0,
+                    },
+                    point: Vec3 {
+                        x: 5.0 + (p.x - 5.0) * k,
+                        y: p.y * k,
+                        z: p.z * k,
+                    },
+                    lidar: true,
+                    compass: false,
+                });
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn noisy_readings_give_about_as_light_a_surface_as_clean_ones() {
+    let tube = || {
+        vec![common::tube(
+            0.0,
+            10.0,
+            1.0,
+            RingSource::Lrud,
+            RingSource::Lrud,
+        )]
+    };
+    let fine_tris = |r: Vec<Reading>| {
+        let b = done(VoidBuild::new(tube(), 0.05, vec![r], None));
+        b.meshes()
+            .filter(|(_, c)| c.fine)
+            .map(|(_, c)| c.mesh.tris.len())
+            .sum::<usize>()
+    };
+    let (clean, noisy) = (
+        fine_tris(noisy_patch(0.7, 0.0)),
+        fine_tris(noisy_patch(0.7, 0.03)),
+    );
+    assert!(clean > 0);
+    assert!(
+        (noisy as f64) < clean as f64 * 1.5,
+        "noisy {noisy} vs clean {clean} triangles"
+    );
+}

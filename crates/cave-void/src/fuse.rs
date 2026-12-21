@@ -1,14 +1,21 @@
-//! Clip depth into a sparse grid (a truncated signed-distance fusion). Each reading is a camera position and the point
-//! it saw, in survey coordinates. Along the ray: lattice points within the band of the reading get the distance to it
-//! (positive beyond it), points between the camera and the band are void, and points behind the band are rock out to
-//! the survey wall along that ray (at most [`BEHIND_M`]) — that is what lets measured rock cut back an oversized
-//! passage; readings nearer than [`MIN_RANGE_M`] are skipped. Weights: `(σ(2 m) / σ(d))²` capped at 1, times 1 for a card-placed clip, [`COMPASS_WEIGHT`] for a compass one.
+//! Clip depth into a sparse grid, keeping two kinds of evidence apart (Nathan, 2026-12-20: the earlier single blended
+//! value made the wall jitter where clips and survey met). Each reading is a camera position and the point it saw, in
+//! survey coordinates. Along its ray:
+//! - **surface evidence**: lattice points within the band of the reading get the signed distance to it (positive beyond
+//!   it), weighted; after fusing, [`ClipGrid::finish`] smooths it over each point's 3×3×3 neighbours, since LiDAR noise
+//!   (σ about 3 cm) is close to the cell size;
+//! - **space votes**: points between the camera and the band vote void; points behind the band vote rock, out to the
+//!   survey wall along that ray (at most [`BEHIND_M`]), which lets measured rock cut back an oversized passage. Votes
+//!   decide inside or outside only (see `join`), never a distance.
+//!
+//! Readings nearer than [`MIN_RANGE_M`] are skipped. Weights: `(σ(2 m) / σ(d))²` capped at 1, times 1 for a card-placed
+//! clip, [`COMPASS_WEIGHT`] for a compass one.
 
 use crate::grid::{CHUNK, ChunkKey, Lattice};
 use crate::survey::SurveyField;
 use cave_depth::{Source as DepthSource, sigma};
 use cave_survey::Vec3;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A compass-placed clip's weight against a card-placed one's.
 pub const COMPASS_WEIGHT: f64 = 1.0 / 3.0;
@@ -17,8 +24,10 @@ pub const COMPASS_WEIGHT: f64 = 1.0 / 3.0;
 pub const BEHIND_M: f64 = 8.0;
 /// Readings nearer the camera than this are the caver (a hand, the station card), not the cave, metres.
 pub const MIN_RANGE_M: f64 = 0.5;
-/// Free-space and behind marks weigh this share of a reading's weight.
+/// A void or rock vote weighs this share of a reading's weight.
 const SPACE_SHARE: f64 = 0.5;
+/// Smoothed surface weight is the 3×3×3 sum divided by this (about the cells a wall crosses in a neighbourhood).
+const SMOOTH_SPREAD: f64 = 9.0;
 
 /// One depth reading placed in survey coordinates.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -33,14 +42,35 @@ pub struct Reading {
     pub compass: bool,
 }
 
+/// What the clips say at one lattice point.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ClipSample {
+    /// Smoothed signed distance to a measured wall and its weight, where a reading landed nearby.
+    pub surface: Option<(f64, f64)>,
+    /// Weight of the votes for void (seen through).
+    pub void_w: f64,
+    /// Weight of the votes for rock (behind a measured wall).
+    pub rock_w: f64,
+    /// Share of all the clip weight here that came from compass-placed clips.
+    pub compass: f64,
+}
+
 const N: usize = (CHUNK * CHUNK * CHUNK) as usize;
 
-/// One chunk of fused clip data: weighted distance sum, total weight and compass weight per owned lattice point.
+/// One chunk of fused clip data, per owned lattice point.
 #[derive(Clone)]
 struct Cells {
-    dw: Vec<f32>,
-    w: Vec<f32>,
+    /// Surface evidence: weighted distance sum and weight.
+    sw: Vec<f32>,
+    ws: Vec<f32>,
+    /// Votes.
+    wv: Vec<f32>,
+    wr: Vec<f32>,
+    /// Compass part of all the weight.
     wc: Vec<f32>,
+    /// Smoothed surface evidence (filled by `finish`; empty before, or where there is none).
+    bsw: Vec<f32>,
+    bws: Vec<f32>,
 }
 
 /// The fused clip grid.
@@ -48,8 +78,8 @@ struct Cells {
 pub struct ClipGrid {
     lat: Lattice,
     chunks: BTreeMap<ChunkKey, Cells>,
-    /// Chunks where a reading itself landed (a measured wall), not only void or rock marks.
-    hits: std::collections::BTreeSet<ChunkKey>,
+    /// Chunks where a reading itself landed (a measured wall), not only votes.
+    hits: BTreeSet<ChunkKey>,
 }
 
 fn index_in(i: [i64; 3]) -> (ChunkKey, usize) {
@@ -63,31 +93,48 @@ fn index_in(i: [i64; 3]) -> (ChunkKey, usize) {
     (k, (z * CHUNK as usize + y) * CHUNK as usize + x)
 }
 
+enum Mark {
+    Surface(f64),
+    Void,
+    Rock,
+}
+
 impl ClipGrid {
     /// An empty grid on lattice `lat`.
     pub fn new(lat: Lattice) -> Self {
         ClipGrid {
             lat,
             chunks: BTreeMap::new(),
-            hits: std::collections::BTreeSet::new(),
+            hits: BTreeSet::new(),
         }
     }
 
-    fn add(&mut self, i: [i64; 3], d: f64, w: f64, compass: bool) {
+    fn add(&mut self, i: [i64; 3], mark: Mark, w: f64, compass: bool) {
         let (k, at) = index_in(i);
         let c = self.chunks.entry(k).or_insert_with(|| Cells {
-            dw: vec![0.0; N],
-            w: vec![0.0; N],
+            sw: vec![0.0; N],
+            ws: vec![0.0; N],
+            wv: vec![0.0; N],
+            wr: vec![0.0; N],
             wc: vec![0.0; N],
+            bsw: Vec::new(),
+            bws: Vec::new(),
         });
-        c.dw[at] += (d * w) as f32;
-        c.w[at] += w as f32;
+        match mark {
+            Mark::Surface(d) => {
+                c.sw[at] += (d * w) as f32;
+                c.ws[at] += w as f32;
+            }
+            Mark::Void => c.wv[at] += w as f32,
+            Mark::Rock => c.wr[at] += w as f32,
+        }
         if compass {
             c.wc[at] += w as f32;
         }
     }
 
-    /// Fuses `readings`, in order, using `survey` to know where rock behind a reading stops.
+    /// Fuses `readings`, in order, using `survey` to know where rock behind a reading stops. Call [`Self::finish`] after
+    /// the last clip.
     pub fn fuse(&mut self, readings: &[Reading], survey: &SurveyField) {
         let band = self.lat.band();
         let step = self.lat.cell;
@@ -113,7 +160,7 @@ impl ClipGrid {
             };
             let w = ((sigma(src, 2.0) / sigma(src, dist)).powi(2)).min(1.0)
                 * if r.compass { COMPASS_WEIGHT } else { 1.0 };
-            let mut seen = std::collections::BTreeSet::new();
+            let mut seen = BTreeSet::new();
             let mut s = 0.0;
             while s <= dist + band + BEHIND_M {
                 let p = Vec3 {
@@ -122,11 +169,7 @@ impl ClipGrid {
                     z: r.camera.z + dir.z * s,
                 };
                 s += step * 0.5;
-                let i = self.lat.floor(Vec3 {
-                    x: p.x + step * 0.5,
-                    y: p.y + step * 0.5,
-                    z: p.z + step * 0.5,
-                });
+                let i = self.lat.nearest(p);
                 if !seen.insert(i) {
                     continue;
                 }
@@ -136,26 +179,113 @@ impl ClipGrid {
                     + (q.z - r.camera.z) * dir.z;
                 let d = along - dist; // below zero: in front of the reading (void side)
                 if d.abs() <= band {
-                    self.add(i, d, w, r.compass);
+                    self.add(i, Mark::Surface(d), w, r.compass);
                     self.hits.insert(ChunkKey::of_index(i));
                 } else if d < -band {
-                    self.add(i, -band, w * SPACE_SHARE, r.compass);
+                    self.add(i, Mark::Void, w * SPACE_SHARE, r.compass);
                 } else {
                     if d > band + BEHIND_M || survey.sample(q).d >= 0.0 {
                         break; // the survey already says rock here, or far enough
                     }
-                    self.add(i, band, w * SPACE_SHARE, r.compass);
+                    self.add(i, Mark::Rock, w * SPACE_SHARE, r.compass);
                 }
             }
         }
     }
 
-    /// At lattice point `i`: (weighted mean distance, total weight, compass share of the weight), or None when unseen.
-    pub fn at(&self, i: [i64; 3]) -> Option<(f64, f64, f64)> {
+    /// Smooths the surface evidence over each point's 3×3×3 neighbours (across chunk borders). Call once, after the last
+    /// clip is fused and before reading the grid.
+    pub fn finish(&mut self) {
+        let keys: Vec<ChunkKey> = self.chunks.keys().copied().collect();
+        let c = CHUNK;
+        let mut out: Vec<(ChunkKey, Vec<f32>, Vec<f32>)> = Vec::new();
+        for k in keys {
+            // only chunks with surface evidence in or next to them
+            let near: Vec<Option<&Cells>> = (0..27)
+                .map(|n| {
+                    let off = [n % 3 - 1, (n / 3) % 3 - 1, n / 9 - 1];
+                    self.chunks.get(&ChunkKey([
+                        k.0[0] + off[0] as i64,
+                        k.0[1] + off[1] as i64,
+                        k.0[2] + off[2] as i64,
+                    ]))
+                })
+                .collect();
+            if !near
+                .iter()
+                .flatten()
+                .any(|cc| cc.ws.iter().any(|w| *w > 0.0))
+            {
+                continue;
+            }
+            let ws_at = |x: i64, y: i64, z: i64| -> (f32, f32) {
+                let (cx, cy, cz) = (x.div_euclid(c), y.div_euclid(c), z.div_euclid(c));
+                let n = ((cz + 1) * 9 + (cy + 1) * 3 + (cx + 1)) as usize;
+                match near[n] {
+                    Some(cc) => {
+                        let a = ((z.rem_euclid(c) * c + y.rem_euclid(c)) * c + x.rem_euclid(c))
+                            as usize;
+                        (cc.sw[a], cc.ws[a])
+                    }
+                    None => (0.0, 0.0),
+                }
+            };
+            let (mut bsw, mut bws) = (vec![0.0f32; N], vec![0.0f32; N]);
+            for z in 0..c {
+                for y in 0..c {
+                    for x in 0..c {
+                        let (mut a, mut b) = (0.0f32, 0.0f32);
+                        for dz in -1..=1 {
+                            for dy in -1..=1 {
+                                for dx in -1..=1 {
+                                    let (sw, ws) = ws_at(x + dx, y + dy, z + dz);
+                                    a += sw;
+                                    b += ws;
+                                }
+                            }
+                        }
+                        let at = ((z * c + y) * c + x) as usize;
+                        bsw[at] = a;
+                        bws[at] = b;
+                    }
+                }
+            }
+            out.push((k, bsw, bws));
+        }
+        for (k, bsw, bws) in out {
+            if let Some(cc) = self.chunks.get_mut(&k) {
+                cc.bsw = bsw;
+                cc.bws = bws;
+            }
+        }
+    }
+
+    /// What the clips say at lattice point `i`, or None when no clip saw it.
+    pub fn at(&self, i: [i64; 3]) -> Option<ClipSample> {
         let (k, at) = index_in(i);
         let c = self.chunks.get(&k)?;
-        let w = c.w[at] as f64;
-        (w > 0.0).then(|| (c.dw[at] as f64 / w, w, c.wc[at] as f64 / w))
+        let surface = (!c.bws.is_empty() && c.bws[at] > 0.0).then(|| {
+            (
+                c.bsw[at] as f64 / c.bws[at] as f64,
+                c.bws[at] as f64 / SMOOTH_SPREAD,
+            )
+        });
+        let (void_w, rock_w) = (c.wv[at] as f64, c.wr[at] as f64);
+        let total = c.ws[at] as f64 + void_w + rock_w;
+        if surface.is_none() && total <= 0.0 {
+            return None;
+        }
+        let compass = if total > 0.0 {
+            c.wc[at] as f64 / total
+        } else {
+            0.0
+        };
+        Some(ClipSample {
+            surface,
+            void_w,
+            rock_w,
+            compass,
+        })
     }
 
     /// The chunks that hold clip data, sorted.
@@ -168,6 +298,23 @@ impl ClipGrid {
         self.hits.iter().copied().collect()
     }
 
+    fn hash_cells(key: &ChunkKey, c: &Cells, h: &mut u64) {
+        for x in key.0 {
+            *h = (*h ^ x as u64).wrapping_mul(0x100000001b3);
+        }
+        for v in
+            c.sw.iter()
+                .chain(&c.ws)
+                .chain(&c.wv)
+                .chain(&c.wr)
+                .chain(&c.wc)
+                .chain(&c.bsw)
+                .chain(&c.bws)
+        {
+            *h = (*h ^ v.to_bits() as u64).wrapping_mul(0x100000001b3);
+        }
+    }
+
     /// A stable fingerprint of the clip data in chunks `lo`..=`hi` (inclusive on every axis).
     pub fn hash_range(&self, lo: [i64; 3], hi: [i64; 3], h: &mut u64) {
         for (key, c) in self
@@ -177,37 +324,24 @@ impl ClipGrid {
             if (1..3).any(|ax| key.0[ax] < lo[ax] || key.0[ax] > hi[ax]) {
                 continue;
             }
-            for x in key.0 {
-                *h = (*h ^ x as u64).wrapping_mul(0x100000001b3);
-            }
-            for v in c.dw.iter().chain(&c.w).chain(&c.wc) {
-                *h = (*h ^ v.to_bits() as u64).wrapping_mul(0x100000001b3);
-            }
+            Self::hash_cells(key, c, h);
         }
     }
 
     /// A stable fingerprint of the chunks within one chunk of `k` (clip data near a chunk changes its surface).
     pub fn hash_near(&self, k: ChunkKey, h: &mut u64) {
-        for (key, c) in self.chunks.range(
-            ChunkKey([k.0[0] - 1, i64::MIN, i64::MIN])..=ChunkKey([k.0[0] + 1, i64::MAX, i64::MAX]),
-        ) {
-            if (key.0[1] - k.0[1]).abs() > 1 || (key.0[2] - k.0[2]).abs() > 1 {
-                continue;
-            }
-            for x in key.0 {
-                *h = (*h ^ x as u64).wrapping_mul(0x100000001b3);
-            }
-            for v in c.dw.iter().chain(&c.w).chain(&c.wc) {
-                *h = (*h ^ v.to_bits() as u64).wrapping_mul(0x100000001b3);
-            }
-        }
+        self.hash_range(
+            [k.0[0] - 1, k.0[1] - 1, k.0[2] - 1],
+            [k.0[0] + 1, k.0[1] + 1, k.0[2] + 1],
+            h,
+        );
     }
 
     /// A fingerprint of the whole grid (tests).
     pub fn fingerprint(&self) -> u64 {
         let mut h = 0xcbf29ce484222325u64;
-        for k in self.chunks.keys() {
-            self.hash_near(*k, &mut h);
+        for (k, c) in &self.chunks {
+            Self::hash_cells(k, c, &mut h);
         }
         h
     }

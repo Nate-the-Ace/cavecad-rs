@@ -148,6 +148,7 @@ impl VoidBuild {
     }
 
     fn plan(&mut self) {
+        self.clips.finish(); // every clip is fused: smooth the measured surface once
         // fine cells only where readings landed on a wall: void and rock marks behind them are plain inside/outside,
         // which the coarse cells hold as well
         for k in self.clips.hit_chunks() {
