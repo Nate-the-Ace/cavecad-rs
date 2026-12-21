@@ -1,0 +1,18 @@
+[package]
+name = "cave-void"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cave-depth = { path = "../cave-depth" }
+cave-id = { path = "../cave-id" }
+cave-mesh = { path = "../cave-mesh" }
+cave-survey = { path = "../cave-survey" }
+
+[dev-dependencies]
+cave-doc = { path = "../cave-doc" }
+cave-fixture = { path = "../cave-fixture" }
