@@ -766,10 +766,15 @@ export interface BuildInfo {
 }
 
 let ready: Promise<void> | null = null;
+let loaded = false;
+
+/** Whether the engine has loaded: before then any call into it throws (the wasm is not there yet). */
+export const engineLoaded = (): boolean => loaded;
 
 export function loadEngine(): Promise<void> {
   ready ??= init().then(() => {
     start();
+    loaded = true;
     setInkPalette(JSON.parse(palette()));
     setSymbolCatalogue(JSON.parse(symbols()));
     setCalloutSource((tips, at, chars, shape, height) => JSON.parse(callout(JSON.stringify(tips), at[0], at[1], chars, shape, height)));

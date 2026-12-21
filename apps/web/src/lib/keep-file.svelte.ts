@@ -5,7 +5,7 @@
 // what this device shows, plays and puts in a sync file. Before a new cave has its shelf id the file is held in memory
 // and stored as soon as it has one.
 import { untrack } from 'svelte';
-import { engine } from './engine';
+import { engine, engineLoaded } from './engine';
 import { shelf } from './shelf.svelte';
 import { idbPages } from './local-pages-idb';
 import { planAdd, storageMessage, type KeyValueStorage } from './local-pages';
@@ -117,6 +117,7 @@ export async function flushHeld(id = shelf.currentId): Promise<string> {
  * server, or left the queue some other way. The server never deletes these files, so nothing removed on purpose returns.
  */
 async function queueMissing(): Promise<void> {
+  if (!engineLoaded()) return; // started before the engine: the cave's list is read (and this runs again) once it has
   const id = shelf.currentId;
   const cave = engine.roomId();
   if (!id || !cave || pages.cave !== cave || cannotAdd('files')) return; // the list must be this cave's, and the person able to add

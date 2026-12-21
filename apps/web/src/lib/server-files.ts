@@ -17,6 +17,17 @@ export function serverGroup(path: string): 'photos' | 'notes' | 'list' {
 }
 
 /**
+ * Whether the open cave is kept on the CaveCAD server: one with a room is; otherwise a signed-in person's cave (not a
+ * sample) is put there. `roomId` is asked only once the engine has `loaded`: panels draw before it has, and a call into
+ * the missing wasm throws. Before then a signed-in person's cave counts as a server cave, the answer it gets after.
+ */
+export function caveOnServer(o: { server: boolean; loaded: boolean; roomId: () => string; signedIn: boolean; sample: boolean }): boolean {
+  if (!o.server) return false;
+  if (o.loaded && o.roomId()) return true;
+  return o.signedIn && !o.sample;
+}
+
+/**
  * The photos, clips (with their tracks and depth) and voice notes this device keeps (page store entries) that the server
  * does not have at their path, with their size and sha for the upload queue ('' when the store kept none). Scan pages go
  * up their own way and old Capture shots are only carried, so neither is named.
