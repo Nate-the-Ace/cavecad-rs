@@ -1,6 +1,6 @@
 // A server cave's files (lib/server-files.ts): which list each one the server names belongs in, and what this device
 // keeps that the server still lacks. Run: npm run test:serverfiles
-import { missingOnServer, serverGroup } from '../src/lib/server-files.ts';
+import { caveOnServer, missingOnServer, serverGroup } from '../src/lib/server-files.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log('FAIL', m); } };
@@ -38,6 +38,17 @@ same(missingOnServer(kept, [{ path: PHOTO }, { path: CLIP }]).map((m) => m.path)
 same(missingOnServer(kept, kept), [], 'nothing when the server has it all');
 same(missingOnServer([{ path: DEPTH, size: 40, sha: 'd' }], []), [{ path: DEPTH, size: 40, sha: 'd' }], 'keeps size and sha for the queue');
 same(missingOnServer([{ path: DEPTH, size: 40 }], []), [{ path: DEPTH, size: 40, sha: '' }], 'a file kept before shas were recorded still goes');
+
+// whether the open cave is a server cave: the engine is asked for its room only once it has loaded (a panel drawn before
+// that, such as the Scans panel's Add button, used to call into the missing wasm and throw `__wbindgen_free`)
+const never = () => { ok(false, 'the engine was asked for its room before it loaded'); return ''; };
+const base = { server: true, loaded: true, signedIn: true, sample: false };
+same(caveOnServer({ ...base, loaded: false, roomId: never }), true, 'signed in, engine still loading: a server cave, engine not asked');
+same(caveOnServer({ ...base, loaded: false, signedIn: false, roomId: never }), false, 'signed out, engine still loading');
+same(caveOnServer({ ...base, server: false, roomId: never }), false, 'no server for this person');
+same(caveOnServer({ ...base, signedIn: false, roomId: () => 'cave_1' }), true, 'a cave with a room is on the server');
+same(caveOnServer({ ...base, roomId: () => '' }), true, 'signed in, no room yet: it will be put on the server');
+same(caveOnServer({ ...base, sample: true, roomId: () => '' }), false, 'a sample never goes to the server');
 
 if (bad) {
   console.log(`${bad} failed`);

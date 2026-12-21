@@ -127,6 +127,7 @@
     const profileOn = cave.showSections.profileSketches;
     // the Map's own plan sketches; always shown while a drawing tool is in use, so what is drawn can be seen
     const planOn = cave.showSections.planSketches || !!cave.tool;
+    if (!loaded) return; // these settings can change before the engine has loaded; it runs again once it has
     untrack(() => {
       view?.setShowSections(on);
       view?.setShowProfileSketches(profileOn);

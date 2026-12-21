@@ -4,7 +4,7 @@
 // a copy of each page it fetched, by its SHA-256, so it is fetched once. A cave that is not on the server (every
 // cave of a free user, a member's cave with no room) keeps its pages in this browser instead (`onServer` says
 // which; scans.svelte.ts and local-pages.ts do the local side).
-import { engine, loadEngine } from './engine';
+import { engine, engineLoaded, loadEngine } from './engine';
 import { can } from './can.svelte';
 import { isSampleCave, room, serverAccess, signedIn, uploading } from './room.svelte';
 import { cave as openCave } from './cave.svelte';
@@ -13,7 +13,7 @@ import { MAX_PAGE_BYTES } from './local-pages';
 import type { ServerAccess } from './room-client';
 import { scanKind } from './scan-tree';
 import { isNotePath } from './voice-files';
-import { serverGroup } from './server-files';
+import { caveOnServer, serverGroup } from './server-files';
 
 /** One page on the server. */
 export type CavePage = { path: string; sha: string; size: number; type: string; addedAt: number };
@@ -28,9 +28,7 @@ export { MAX_PAGE_BYTES };
  * browser with the cave.
  */
 export function onServer(): boolean {
-  if (!can('server')) return false;
-  if (engine.roomId()) return true;
-  return signedIn() && !isSampleCave();
+  return caveOnServer({ server: can('server'), loaded: engineLoaded(), roomId: engine.roomId, signedIn: signedIn(), sample: isSampleCave() });
 }
 
 /** A local cave that cannot keep pages: a sample not yet changed into the person's own copy on the shelf. */
