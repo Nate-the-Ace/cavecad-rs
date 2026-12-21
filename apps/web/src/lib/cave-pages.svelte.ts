@@ -12,9 +12,8 @@ import { shelf } from './shelf.svelte';
 import { MAX_PAGE_BYTES } from './local-pages';
 import type { ServerAccess } from './room-client';
 import { scanKind } from './scan-tree';
-import { isPhotoPath } from './photo-files';
-import { isTrackPath } from './clip-track';
 import { isNotePath } from './voice-files';
+import { serverGroup } from './server-files';
 
 /** One page on the server. */
 export type CavePage = { path: string; sha: string; size: number; type: string; addedAt: number };
@@ -109,10 +108,10 @@ export async function refreshPages(): Promise<void> {
     const got = (await res.json()) as { scans: CavePage[] };
     if (engine.roomId() !== cave) return; // another cave opened meanwhile
     pages.cave = cave;
-    const photoish = (path: string) => isPhotoPath(path) || isTrackPath(path); // a clip's direction track goes with it
-    pages.list = got.scans.filter((s) => !photoish(s.path) && !isNotePath(s.path)); // photos and voice notes share the route, never the Scans list
-    pages.photos = got.scans.filter((s) => photoish(s.path));
-    pages.notes = got.scans.filter((s) => isNotePath(s.path));
+    // photos, clips (with their track and depth) and voice notes share the route, never the Scans list
+    pages.list = got.scans.filter((s) => serverGroup(s.path) === 'list');
+    pages.photos = got.scans.filter((s) => serverGroup(s.path) === 'photos');
+    pages.notes = got.scans.filter((s) => serverGroup(s.path) === 'notes');
   } catch {
     // offline: the list stays as it was
   }

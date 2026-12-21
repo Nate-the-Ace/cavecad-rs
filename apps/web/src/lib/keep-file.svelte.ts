@@ -4,11 +4,13 @@
 // waits in the upload queue (upload-queue.ts) and is sent when the network comes back. The local bytes stay: they are
 // what this device shows, plays and puts in a sync file. Before a new cave has its shelf id the file is held in memory
 // and stored as soon as it has one.
+import { untrack } from 'svelte';
 import { engine } from './engine';
 import { shelf } from './shelf.svelte';
 import { idbPages } from './local-pages-idb';
 import { planAdd, storageMessage, type KeyValueStorage } from './local-pages';
-import { onServer, putPage } from './cave-pages.svelte';
+import { cannotAdd, onServer, pages, putPage, refreshPages } from './cave-pages.svelte';
+import { missingOnServer } from './server-files';
 import { drainQueue, queueAdd, queueDrop, readQueue, waitingWords, writeQueue, type PendingUpload } from './upload-queue';
 import { sha256Hex } from './photo-files';
 
@@ -109,12 +111,38 @@ export async function flushHeld(id = shelf.currentId): Promise<string> {
   return said;
 }
 
-let sending: Promise<void> | null = null;
+/**
+ * Queues every photo, clip (with its track and depth) and voice note the open server cave keeps on this device that the
+ * server's list (just read) does not have: files that came in by a sync file, were kept before the cave was on the
+ * server, or left the queue some other way. The server never deletes these files, so nothing removed on purpose returns.
+ */
+async function queueMissing(): Promise<void> {
+  const id = shelf.currentId;
+  const cave = engine.roomId();
+  if (!id || !cave || pages.cave !== cave || cannotAdd('files')) return; // the list must be this cave's, and the person able to add
+  const kept = await idbPages.list(id).catch(() => null);
+  if (!kept) return;
+  const missing = missingOnServer(kept, [...pages.photos, ...pages.notes]);
+  if (!missing.length) return;
+  let list = readQueue(storage());
+  for (const m of missing) if (!list.some((q) => q.store === id && q.path === m.path)) list = queueAdd(list, { store: id, ...m });
+  writeQueue(storage(), list);
+  uploads.waiting = list.length;
+}
 
-/** Sends what waits in the upload queue (one run at a time). Only what the server confirmed leaves the queue. */
+let sending: Promise<void> | null = null;
+/** Asked for while a run was under way: one more run follows it (the open cave or its list may have changed). */
+let again = false;
+
+/** Sends what waits in the upload queue (one run at a time), and what the open server cave lacks. Only what the server confirmed leaves the queue. */
 export function sendWaiting(): Promise<void> {
-  sending ??= (async () => {
+  if (sending) {
+    again = true;
+    return sending;
+  }
+  sending = (async () => {
     try {
+      await queueMissing().catch(() => {});
       const list = readQueue(storage());
       if (!list.length) return;
       const roomOf = (store: string) => shelf.records.find((r) => r.id === store)?.roomId || (store === shelf.currentId ? engine.roomId() : '');
@@ -130,22 +158,36 @@ export function sendWaiting(): Promise<void> {
     } finally {
       uploads.waiting = readQueue(storage()).length;
       sending = null;
+      if (again) {
+        again = false;
+        void sendWaiting().catch(() => {});
+      }
     }
   })();
   return sending;
 }
 
-/** Sends the waiting uploads now, whenever the network comes back, and every minute while any wait. Call once, at start-up. */
+/**
+ * Sends the waiting uploads now, whenever the network comes back (the server's list is read again first, so what it lacks
+ * is found), whenever a server cave's list has been read, and every minute while any wait. Call once, at start-up.
+ */
 export function startUploads(): () => void {
   uploads.waiting = readQueue(storage()).length;
   const go = () => void sendWaiting().catch(() => {});
+  const back = () => void refreshPages().then(go, go);
   go();
-  window.addEventListener('online', go);
+  window.addEventListener('online', back);
   const timer = setInterval(() => {
     if (uploads.waiting) go();
   }, 60_000);
+  const stopListed = $effect.root(() => {
+    $effect(() => {
+      if (pages.cave) untrack(go); // a server cave's list was read: upload what it lacks
+    });
+  });
   return () => {
-    window.removeEventListener('online', go);
+    window.removeEventListener('online', back);
     clearInterval(timer);
+    stopListed();
   };
 }
