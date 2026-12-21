@@ -28,6 +28,9 @@ pub const MIN_RANGE_M: f64 = 0.5;
 const SPACE_SHARE: f64 = 0.5;
 /// Smoothed surface weight is the 3×3×3 sum divided by this (about the cells a wall crosses in a neighbourhood).
 const SMOOTH_SPREAD: f64 = 9.0;
+/// Smoothed votes are the 3×3×3 sum divided by this: the neighbourhood's mean vote, so a lone stray vote among empty
+/// neighbours falls below the join's threshold.
+const VOTE_SPREAD: f64 = 27.0;
 
 /// One depth reading placed in survey coordinates.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -71,6 +74,8 @@ struct Cells {
     /// Smoothed surface evidence (filled by `finish`; empty before, or where there is none).
     bsw: Vec<f32>,
     bws: Vec<f32>,
+    bwv: Vec<f32>,
+    bwr: Vec<f32>,
 }
 
 /// The fused clip grid.
@@ -119,6 +124,8 @@ impl ClipGrid {
             wc: vec![0.0; N],
             bsw: Vec::new(),
             bws: Vec::new(),
+            bwv: Vec::new(),
+            bwr: Vec::new(),
         });
         match mark {
             Mark::Surface(d) => {
@@ -198,9 +205,8 @@ impl ClipGrid {
     pub fn finish(&mut self) {
         let keys: Vec<ChunkKey> = self.chunks.keys().copied().collect();
         let c = CHUNK;
-        let mut out: Vec<(ChunkKey, Vec<f32>, Vec<f32>)> = Vec::new();
+        let mut out: Vec<(ChunkKey, [Vec<f32>; 4])> = Vec::new();
         for k in keys {
-            // only chunks with surface evidence in or next to them
             let near: Vec<Option<&Cells>> = (0..27)
                 .map(|n| {
                     let off = [n % 3 - 1, (n / 3) % 3 - 1, n / 9 - 1];
@@ -211,51 +217,54 @@ impl ClipGrid {
                     ]))
                 })
                 .collect();
-            if !near
-                .iter()
-                .flatten()
-                .any(|cc| cc.ws.iter().any(|w| *w > 0.0))
-            {
-                continue;
-            }
-            let ws_at = |x: i64, y: i64, z: i64| -> (f32, f32) {
+            let cell_at = |x: i64, y: i64, z: i64| -> [f32; 4] {
                 let (cx, cy, cz) = (x.div_euclid(c), y.div_euclid(c), z.div_euclid(c));
                 let n = ((cz + 1) * 9 + (cy + 1) * 3 + (cx + 1)) as usize;
                 match near[n] {
                     Some(cc) => {
                         let a = ((z.rem_euclid(c) * c + y.rem_euclid(c)) * c + x.rem_euclid(c))
                             as usize;
-                        (cc.sw[a], cc.ws[a])
+                        [cc.sw[a], cc.ws[a], cc.wv[a], cc.wr[a]]
                     }
-                    None => (0.0, 0.0),
+                    None => [0.0; 4],
                 }
             };
-            let (mut bsw, mut bws) = (vec![0.0f32; N], vec![0.0f32; N]);
+            let mut b = [
+                vec![0.0f32; N],
+                vec![0.0f32; N],
+                vec![0.0f32; N],
+                vec![0.0f32; N],
+            ];
             for z in 0..c {
                 for y in 0..c {
                     for x in 0..c {
-                        let (mut a, mut b) = (0.0f32, 0.0f32);
+                        let mut sum = [0.0f32; 4];
                         for dz in -1..=1 {
                             for dy in -1..=1 {
                                 for dx in -1..=1 {
-                                    let (sw, ws) = ws_at(x + dx, y + dy, z + dz);
-                                    a += sw;
-                                    b += ws;
+                                    for (s, v) in
+                                        sum.iter_mut().zip(cell_at(x + dx, y + dy, z + dz))
+                                    {
+                                        *s += v;
+                                    }
                                 }
                             }
                         }
                         let at = ((z * c + y) * c + x) as usize;
-                        bsw[at] = a;
-                        bws[at] = b;
+                        for (bb, s) in b.iter_mut().zip(sum) {
+                            bb[at] = s;
+                        }
                     }
                 }
             }
-            out.push((k, bsw, bws));
+            out.push((k, b));
         }
-        for (k, bsw, bws) in out {
+        for (k, [bsw, bws, bwv, bwr]) in out {
             if let Some(cc) = self.chunks.get_mut(&k) {
                 cc.bsw = bsw;
                 cc.bws = bws;
+                cc.bwv = bwv;
+                cc.bwr = bwr;
             }
         }
     }
@@ -270,7 +279,15 @@ impl ClipGrid {
                 c.bws[at] as f64 / SMOOTH_SPREAD,
             )
         });
-        let (void_w, rock_w) = (c.wv[at] as f64, c.wr[at] as f64);
+        // votes are read smoothed too: far from the camera the rays thin out, and a lone vote must not flip a point
+        let (void_w, rock_w) = if c.bwv.is_empty() {
+            (c.wv[at] as f64, c.wr[at] as f64)
+        } else {
+            (
+                c.bwv[at] as f64 / VOTE_SPREAD,
+                c.bwr[at] as f64 / VOTE_SPREAD,
+            )
+        };
         let total = c.ws[at] as f64 + void_w + rock_w;
         if surface.is_none() && total <= 0.0 {
             return None;
@@ -310,6 +327,8 @@ impl ClipGrid {
                 .chain(&c.wc)
                 .chain(&c.bsw)
                 .chain(&c.bws)
+                .chain(&c.bwv)
+                .chain(&c.bwr)
         {
             *h = (*h ^ v.to_bits() as u64).wrapping_mul(0x100000001b3);
         }

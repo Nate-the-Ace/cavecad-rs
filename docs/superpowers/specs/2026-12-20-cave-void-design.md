@@ -51,7 +51,9 @@ Tried on Nathan's Pitfall Cave clip (station A8) in the dev app. Changes, all in
 - **Two kinds of clip evidence, never mixed.** Surface evidence (points within the band of a reading) carries real
   distances and is smoothed over 3×3×3 neighbours (LiDAR noise is close to the cell size). Space votes (void in front of
   a reading, rock behind it) decide inside or outside only: enough rock votes turn survey void to rock, enough void
-  votes turn survey rock to void, otherwise the survey's smooth distance stands. Blending the votes into distances, as
+  votes turn survey rock to void, otherwise the survey's smooth distance stands. Votes are smoothed over 3×3×3
+  neighbours too and read as the neighbourhood's mean: far from the camera the rays thin out, and lone votes had
+  pockmarked the survey walls well away from the clip. Blending the votes into distances, as
   first built, made the wall jitter: near the clip the measured surface came to 220 m² in 220k triangles; now 94 m² in
   72k.
 - Rock behind a reading reaches the survey wall (bounded at 8 m), so no sealed pocket of survey void is counted.
