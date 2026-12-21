@@ -1633,7 +1633,7 @@ const rawEngine = {
   /** Starts the `scope` void build of the open cave (`cell` metres near clips). */
   voidBegin: (scope: 'all' | 'shown', adjusted: boolean, filter: string, cell: number): void => void_begin(scope, adjusted, filter, cell),
   /** Does up to `max` units of the `scope` build. */
-  voidStep: (scope: 'all' | 'shown', max: number): { done: number; total: number; finished: boolean } => JSON.parse(void_step(scope, max)),
+  voidStep: (scope: 'all' | 'shown', max: number): { done: number; total: number; finished: boolean; drawn: number } => JSON.parse(void_step(scope, max)),
   /** The `scope` build's volume (m³), shares by source and cut-back volume. */
   voidStats: (scope: 'all' | 'shown'): VoidStats => JSON.parse(void_stats(scope)),
   /** The `scope` void as passage buffers, coloured by `mode`, with the tube where it is not built yet. */

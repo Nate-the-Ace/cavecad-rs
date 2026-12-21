@@ -90,16 +90,20 @@ pub fn simplify_locked(
             }
         }
     }
-    let neighbours = |vt: &Vec<Vec<usize>>, tris: &Vec<[u32; 3]>, v: usize| -> Vec<usize> {
-        let mut out: Vec<usize> = vt[v]
-            .iter()
-            .flat_map(|t| tris[*t].iter().map(|x| *x as usize))
-            .filter(|x| *x != v)
-            .collect();
+    // the neighbours of `v`, sorted, into a buffer that is reused (this runs for every candidate collapse)
+    fn neighbours_into(vt: &[Vec<usize>], tris: &[[u32; 3]], v: usize, out: &mut Vec<usize>) {
+        out.clear();
+        for t in &vt[v] {
+            for x in tris[*t] {
+                if x as usize != v {
+                    out.push(x as usize);
+                }
+            }
+        }
         out.sort_unstable();
         out.dedup();
-        out
-    };
+    }
+    let (mut nu, mut nv) = (Vec::with_capacity(32), Vec::with_capacity(32));
     // survey-shaped surface (tape, LRUD, sketches) is good to decimetres: it may be simplified much further than
     // clip-measured surface, which keeps to `max_error` (about the LiDAR's noise)
     let lims: Vec<f64> = m
@@ -128,7 +132,8 @@ pub fn simplify_locked(
         }
     };
     for (u, _) in locked.iter().enumerate().filter(|(_, l)| !**l) {
-        for v in neighbours(&vt, &m.tris, u) {
+        neighbours_into(&vt, &m.tris, u, &mut nu);
+        for &v in &nu {
             if group(m.verts[u].source) == group(m.verts[v].source) {
                 push(&mut heap, cost(&q, m, u, v), u, v);
             }
@@ -147,7 +152,8 @@ pub fn simplify_locked(
             continue; // stale entry
         }
         // link condition: u and v share exactly the two vertices opposite their common edge
-        let (nu, nv) = (neighbours(&vt, &m.tris, u), neighbours(&vt, &m.tris, v));
+        neighbours_into(&vt, &m.tris, u, &mut nu);
+        neighbours_into(&vt, &m.tris, v, &mut nv);
         if nu.iter().filter(|x| nv.binary_search(x).is_ok()).count() != 2 {
             continue;
         }
@@ -190,7 +196,8 @@ pub fn simplify_locked(
         for (a, b) in q[v].iter_mut().zip(qu) {
             *a += b;
         }
-        for w in neighbours(&vt, &m.tris, v) {
+        neighbours_into(&vt, &m.tris, v, &mut nv);
+        for &w in &nv {
             if !locked[w] && group(m.verts[w].source) == group(m.verts[v].source) {
                 push(&mut heap, cost(&q, m, w, v), w, v);
             }

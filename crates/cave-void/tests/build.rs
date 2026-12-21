@@ -270,3 +270,56 @@ fn noisy_readings_give_about_as_light_a_surface_as_clean_ones() {
         "noisy {noisy} vs clean {clean} triangles"
     );
 }
+
+#[test]
+fn only_clip_patches_are_drawn_and_the_whole_cave_counts() {
+    let tube = || {
+        vec![common::tube(
+            0.0,
+            30.0,
+            1.0,
+            RingSource::Lrud,
+            RingSource::Lrud,
+        )]
+    };
+    let plain = done(VoidBuild::new(tube(), 0.05, Vec::new(), None));
+    assert_eq!(
+        plain.meshes().count(),
+        0,
+        "no clips: the tube is drawn, nothing built for drawing"
+    );
+    assert!(
+        (plain.stats().void_m3 - std::f64::consts::PI * 30.0).abs() / (std::f64::consts::PI * 30.0)
+            < 0.03
+    );
+    let with = done(VoidBuild::new(tube(), 0.05, vec![patch(0.7)], None));
+    assert!(with.meshes().count() > 0 && with.drawn_count() == with.meshes().count());
+    assert!(
+        with.meshes()
+            .all(|(_, c)| c.labels.len() == c.mesh.tris.len()),
+        "every drawn face is labelled"
+    );
+    // drawn patches stay near the clip at x = 5 (a 30 m passage)
+    for (_, c) in with.meshes() {
+        assert!(
+            c.mesh.verts.iter().all(|v| v.p.x > -7.0 && v.p.x < 17.0),
+            "a patch far from the clip"
+        );
+    }
+    assert!(
+        with.is_done_at(Vec3 {
+            x: 5.0,
+            y: 0.0,
+            z: 0.5
+        }),
+        "the tube is hidden at the clip"
+    );
+    assert!(
+        !with.is_done_at(Vec3 {
+            x: 28.0,
+            y: 0.0,
+            z: 0.0
+        }),
+        "and shown far from it"
+    );
+}

@@ -145,6 +145,50 @@ impl ClipGrid {
     pub fn fuse(&mut self, readings: &[Reading], survey: &SurveyField) {
         let band = self.lat.band();
         let step = self.lat.cell;
+        // only the survey slabs near these rays (out to the farthest a rock vote may reach) are ever asked
+        let reach = band + BEHIND_M;
+        let (mut lo, mut hi) = (
+            Vec3 {
+                x: f64::INFINITY,
+                y: f64::INFINITY,
+                z: f64::INFINITY,
+            },
+            Vec3 {
+                x: f64::NEG_INFINITY,
+                y: f64::NEG_INFINITY,
+                z: f64::NEG_INFINITY,
+            },
+        );
+        for r in readings {
+            for p in [r.camera, r.point] {
+                lo = Vec3 {
+                    x: lo.x.min(p.x),
+                    y: lo.y.min(p.y),
+                    z: lo.z.min(p.z),
+                };
+                hi = Vec3 {
+                    x: hi.x.max(p.x),
+                    y: hi.y.max(p.y),
+                    z: hi.z.max(p.z),
+                };
+            }
+        }
+        let near = if readings.is_empty() {
+            Vec::new()
+        } else {
+            survey.near(
+                Vec3 {
+                    x: lo.x - reach,
+                    y: lo.y - reach,
+                    z: lo.z - reach,
+                },
+                Vec3 {
+                    x: hi.x + reach,
+                    y: hi.y + reach,
+                    z: hi.z + reach,
+                },
+            )
+        };
         for r in readings {
             let ray = Vec3 {
                 x: r.point.x - r.camera.x,
@@ -191,7 +235,7 @@ impl ClipGrid {
                 } else if d < -band {
                     self.add(i, Mark::Void, w * SPACE_SHARE, r.compass);
                 } else {
-                    if d > band + BEHIND_M || survey.sample(q).d >= 0.0 {
+                    if d > band + BEHIND_M || survey.sample_near(&near, q).d >= 0.0 {
                         break; // the survey already says rock here, or far enough
                     }
                     self.add(i, Mark::Rock, w * SPACE_SHARE, r.compass);
@@ -203,69 +247,69 @@ impl ClipGrid {
     /// Smooths the surface evidence over each point's 3×3×3 neighbours (across chunk borders). Call once, after the last
     /// clip is fused and before reading the grid.
     pub fn finish(&mut self) {
-        let keys: Vec<ChunkKey> = self.chunks.keys().copied().collect();
+        for k in self.chunks() {
+            self.smooth_one(k);
+        }
+    }
+
+    /// Smooths one chunk's surface evidence and votes (each chunk reads only the raw values, so the order chunks are
+    /// smoothed in never changes the result): [`Self::finish`] a chunk at a time, so a page can keep responding.
+    pub fn smooth_one(&mut self, k: ChunkKey) {
         let c = CHUNK;
-        let mut out: Vec<(ChunkKey, [Vec<f32>; 4])> = Vec::new();
-        for k in keys {
-            let near: Vec<Option<&Cells>> = (0..27)
-                .map(|n| {
-                    let off = [n % 3 - 1, (n / 3) % 3 - 1, n / 9 - 1];
-                    self.chunks.get(&ChunkKey([
-                        k.0[0] + off[0] as i64,
-                        k.0[1] + off[1] as i64,
-                        k.0[2] + off[2] as i64,
-                    ]))
-                })
-                .collect();
-            let cell_at = |x: i64, y: i64, z: i64| -> [f32; 4] {
-                let (cx, cy, cz) = (x.div_euclid(c), y.div_euclid(c), z.div_euclid(c));
-                let n = ((cz + 1) * 9 + (cy + 1) * 3 + (cx + 1)) as usize;
-                match near[n] {
-                    Some(cc) => {
-                        let a = ((z.rem_euclid(c) * c + y.rem_euclid(c)) * c + x.rem_euclid(c))
-                            as usize;
-                        [cc.sw[a], cc.ws[a], cc.wv[a], cc.wr[a]]
-                    }
-                    None => [0.0; 4],
+        let near: Vec<Option<&Cells>> = (0..27)
+            .map(|n| {
+                let off = [n % 3 - 1, (n / 3) % 3 - 1, n / 9 - 1];
+                self.chunks.get(&ChunkKey([
+                    k.0[0] + off[0] as i64,
+                    k.0[1] + off[1] as i64,
+                    k.0[2] + off[2] as i64,
+                ]))
+            })
+            .collect();
+        let cell_at = |x: i64, y: i64, z: i64| -> [f32; 4] {
+            let (cx, cy, cz) = (x.div_euclid(c), y.div_euclid(c), z.div_euclid(c));
+            let n = ((cz + 1) * 9 + (cy + 1) * 3 + (cx + 1)) as usize;
+            match near[n] {
+                Some(cc) => {
+                    let a =
+                        ((z.rem_euclid(c) * c + y.rem_euclid(c)) * c + x.rem_euclid(c)) as usize;
+                    [cc.sw[a], cc.ws[a], cc.wv[a], cc.wr[a]]
                 }
-            };
-            let mut b = [
-                vec![0.0f32; N],
-                vec![0.0f32; N],
-                vec![0.0f32; N],
-                vec![0.0f32; N],
-            ];
-            for z in 0..c {
-                for y in 0..c {
-                    for x in 0..c {
-                        let mut sum = [0.0f32; 4];
-                        for dz in -1..=1 {
-                            for dy in -1..=1 {
-                                for dx in -1..=1 {
-                                    for (s, v) in
-                                        sum.iter_mut().zip(cell_at(x + dx, y + dy, z + dz))
-                                    {
-                                        *s += v;
-                                    }
+                None => [0.0; 4],
+            }
+        };
+        let mut b = [
+            vec![0.0f32; N],
+            vec![0.0f32; N],
+            vec![0.0f32; N],
+            vec![0.0f32; N],
+        ];
+        for z in 0..c {
+            for y in 0..c {
+                for x in 0..c {
+                    let mut sum = [0.0f32; 4];
+                    for dz in -1..=1 {
+                        for dy in -1..=1 {
+                            for dx in -1..=1 {
+                                for (s, v) in sum.iter_mut().zip(cell_at(x + dx, y + dy, z + dz)) {
+                                    *s += v;
                                 }
                             }
                         }
-                        let at = ((z * c + y) * c + x) as usize;
-                        for (bb, s) in b.iter_mut().zip(sum) {
-                            bb[at] = s;
-                        }
+                    }
+                    let at = ((z * c + y) * c + x) as usize;
+                    for (bb, s) in b.iter_mut().zip(sum) {
+                        bb[at] = s;
                     }
                 }
             }
-            out.push((k, b));
         }
-        for (k, [bsw, bws, bwv, bwr]) in out {
-            if let Some(cc) = self.chunks.get_mut(&k) {
-                cc.bsw = bsw;
-                cc.bws = bws;
-                cc.bwv = bwv;
-                cc.bwr = bwr;
-            }
+        let [bsw, bws, bwv, bwr] = b;
+        if let Some(cc) = self.chunks.get_mut(&k) {
+            cc.bsw = bsw;
+            cc.bws = bws;
+            cc.bwv = bwv;
+            cc.bwr = bwr;
         }
     }
 

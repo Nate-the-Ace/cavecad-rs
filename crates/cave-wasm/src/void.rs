@@ -85,18 +85,19 @@ pub fn void_begin(scope: &str, adjusted: bool, filter: &str, cell: f64) {
     });
 }
 
-/// Does up to `max` units of the `scope` build: `{"done","total","finished"}`.
+/// Does up to `max` units of the `scope` build: `{"done","total","finished","drawn"}` (`drawn`: finished patches).
 #[wasm_bindgen]
 pub fn void_step(scope: &str, max: u32) -> String {
     BUILDS.with(|b| {
         let mut b = b.borrow_mut();
         let Some((v, _)) = b.get_mut(scope) else {
-            return r#"{"done":0,"total":0,"finished":true}"#.to_string();
+            return r#"{"done":0,"total":0,"finished":true,"drawn":0}"#.to_string();
         };
         let (done, total) = v.step(max as usize);
         format!(
-            r#"{{"done":{done},"total":{total},"finished":{}}}"#,
-            v.finished()
+            r#"{{"done":{done},"total":{total},"finished":{},"drawn":{}}}"#,
+            v.finished(),
+            v.drawn_count()
         )
     })
 }

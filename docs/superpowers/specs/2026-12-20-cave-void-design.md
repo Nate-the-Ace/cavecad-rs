@@ -62,6 +62,17 @@ Tried on Nathan's Pitfall Cave clip (station A8) in the dev app. Changes, all in
 - Simplification: about the LiDAR's noise on clip-measured surface, 8 cm on survey-shaped surface; collapses stay
   within the clip group or the survey group; sealed clip-only specks under 200 triangles are dropped.
 
+## Tube plus LiDAR patches (Nathan, 2026-12-20)
+
+On Safari the whole-cave void lagged the page. Decided: **draw the passage tube as before, and replace it only in
+patches where clips changed the passage.** Only those chunks (fine chunks where readings landed, coarse chunks holding
+clip votes) get a surface built and drawn; the tube is hidden only inside them (`is_done_at`). Every other chunk is
+sampled for the volume alone (no surface built). Patches build first; the Map redraws only when a patch has finished
+(at most every 5 s, and at the end). The work is cut into short steps so the page keeps responding: fusion a batch of
+readings per step, smoothing a chunk per step, a chunk per step after that. A seam may show where a patch meets the
+tube. With Nathan's Pitfall clip: the cave draws about 306k triangles (was 460k) and builds in about 18 s in the test
+pane, with the page blocked about 6 s in all (was 19 s); the longest single step is about 150 ms (one chunk).
+
 ## Architecture
 
 ### New crate: `crates/cave-void`

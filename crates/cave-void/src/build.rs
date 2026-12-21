@@ -21,6 +21,9 @@ use cave_mesh::LegTube;
 use cave_survey::Vec3;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+/// Readings fused per step (a step should take a few milliseconds).
+const FUSE_BATCH: usize = 2000;
+
 /// Cell size where only the survey shapes the passage, metres.
 pub const COARSE_CELL: f64 = 0.20;
 
@@ -33,6 +36,9 @@ pub struct BuiltChunk {
     pub labels: Vec<u8>,
     /// Whether this is a fine chunk.
     pub fine: bool,
+    /// Whether it is drawn (a patch where clips changed the passage); the others only add to the volume, and the
+    /// passage tube is drawn there instead.
+    pub drawn: bool,
     hash: u64,
     volume: f64,
     shares: [f64; 5],
@@ -62,6 +68,10 @@ pub struct VoidBuild {
     field: SurveyField,
     clips: ClipGrid,
     pending: Vec<Vec<Reading>>,
+    /// The clip being fused and how far it has got (fused a batch per step, so a page keeps responding).
+    fusing: Option<(Vec<Reading>, usize)>,
+    /// Chunks of clip data still to smooth (once every clip is fused); None until then.
+    to_smooth: Option<Vec<ChunkKey>>,
     planned: bool,
     /// The fine chunks.
     fine_set: BTreeSet<ChunkKey>,
@@ -70,6 +80,8 @@ pub struct VoidBuild {
     built: BTreeMap<Slot, BuiltChunk>,
     old: BTreeMap<Slot, BuiltChunk>,
     reused: usize,
+    /// Drawn patches finished so far (the page redraws only when this changes).
+    drawn_count: usize,
     registry: Registry,
 }
 
@@ -136,6 +148,8 @@ impl VoidBuild {
             coarse,
             ratio,
             pending: clips.into_iter().rev().collect(),
+            fusing: None,
+            to_smooth: None,
             planned: false,
             fine_set: BTreeSet::new(),
             order: Vec::new(),
@@ -143,12 +157,12 @@ impl VoidBuild {
             built: BTreeMap::new(),
             old,
             reused: 0,
+            drawn_count: 0,
             registry: Registry::standard(),
         }
     }
 
     fn plan(&mut self) {
-        self.clips.finish(); // every clip is fused: smooth the measured surface once
         // fine cells only where readings landed on a wall: void and rock marks behind them are plain inside/outside,
         // which the coarse cells hold as well
         for k in self.clips.hit_chunks() {
@@ -174,11 +188,28 @@ impl VoidBuild {
                 k.0[2].div_euclid(r),
             ])
         }));
+        // patches first (fine chunks, then coarse ones holding clip votes), so they are drawn soonest; then the rest of
+        // the cave, which only adds to the volume
+        let with_clips: BTreeSet<ChunkKey> = self
+            .clips
+            .chunks()
+            .iter()
+            .map(|k| {
+                ChunkKey([
+                    k.0[0].div_euclid(r),
+                    k.0[1].div_euclid(r),
+                    k.0[2].div_euclid(r),
+                ])
+            })
+            .collect();
+        let (patch, rest): (Vec<ChunkKey>, Vec<ChunkKey>) =
+            coarse.into_iter().partition(|k| with_clips.contains(k));
         self.order = self
             .fine_set
             .iter()
             .map(|k| (true, *k))
-            .chain(coarse.into_iter().map(|k| (false, k)))
+            .chain(patch.into_iter().map(|k| (false, k)))
+            .chain(rest.into_iter().map(|k| (false, k)))
             .collect();
         self.planned = true;
     }
@@ -259,6 +290,7 @@ impl VoidBuild {
             volume: 0.0,
             shares: [0.0; 5],
             cut_back: 0.0,
+            drawn: false,
         }
     }
 
@@ -274,6 +306,25 @@ impl VoidBuild {
         );
         if near.is_empty() && clip_here == 0 {
             return Self::empty(hash, false);
+        }
+        let covered_r = r;
+        if clip_here == 0 {
+            // no clip reaches here: the passage tube is drawn as it is; only the volume is wanted (no surface built)
+            let f = |p: Vec3| join(self.field.sample_near(&near, p), None);
+            let covered = |c: [i64; 3]| {
+                self.fine_set.contains(&ChunkKey::of_index([
+                    c[0] * covered_r,
+                    c[1] * covered_r,
+                    c[2] * covered_r,
+                ]))
+            };
+            let s = sample_chunk_skip(&self.coarse, k, &f, &covered);
+            return BuiltChunk {
+                volume: s.volume,
+                shares: s.shares,
+                cut_back: s.cut_back,
+                ..Self::empty(hash, false)
+            };
         }
         // clips count here too (their void and rock marks), read at the fine lattice point nearest each coarse one
         let f = |p: Vec3| {
@@ -300,6 +351,7 @@ impl VoidBuild {
         BuiltChunk {
             mesh,
             labels,
+            drawn: true,
             fine: false,
             hash,
             volume: s.volume,
@@ -377,6 +429,7 @@ impl VoidBuild {
         BuiltChunk {
             mesh,
             labels,
+            drawn: true,
             fine: true,
             hash,
             volume: s.volume,
@@ -388,11 +441,26 @@ impl VoidBuild {
     /// Does up to `max` units of work (one clip fused, or one chunk built, per unit). Returns (done, total) units.
     pub fn step(&mut self, max: usize) -> (usize, usize) {
         for _ in 0..max {
-            if let Some(r) = self.pending.pop() {
-                self.clips.fuse(&r, &self.field);
+            if self.fusing.is_none() {
+                self.fusing = self.pending.pop().map(|r| (r, 0));
+            }
+            if let Some((r, at)) = &mut self.fusing {
+                let end = (*at + FUSE_BATCH).min(r.len());
+                self.clips.fuse(&r[*at..end], &self.field);
+                *at = end;
+                if end >= r.len() {
+                    self.fusing = None;
+                }
                 continue;
             }
             if !self.planned {
+                let list = self
+                    .to_smooth
+                    .get_or_insert_with(|| self.clips.chunks().into_iter().rev().collect());
+                if let Some(k) = list.pop() {
+                    self.clips.smooth_one(k);
+                    continue;
+                }
                 self.plan();
             }
             let Some(slot) = self.order.get(self.next).copied() else {
@@ -408,6 +476,9 @@ impl VoidBuild {
                 None if slot.0 => self.build_fine(slot.1, hash),
                 None => self.build_coarse(slot.1, hash),
             };
+            if chunk.drawn {
+                self.drawn_count += 1;
+            }
             self.built.insert(slot, chunk);
         }
         (self.next, self.order.len())
@@ -415,7 +486,10 @@ impl VoidBuild {
 
     /// Whether every clip is fused and every chunk built.
     pub fn finished(&self) -> bool {
-        self.pending.is_empty() && self.planned && self.next >= self.order.len()
+        self.pending.is_empty()
+            && self.fusing.is_none()
+            && self.planned
+            && self.next >= self.order.len()
     }
 
     /// Chunks that will be built, fine and coarse (known once every clip is fused).
@@ -433,15 +507,30 @@ impl VoidBuild {
         self.reused
     }
 
-    /// The finished chunks, fine first, each in key order.
+    /// The finished, drawn patches, fine first, each in key order.
     pub fn meshes(&self) -> impl Iterator<Item = (&ChunkKey, &BuiltChunk)> {
-        self.built.iter().rev().map(|((_, k), c)| (k, c))
+        self.built
+            .iter()
+            .rev()
+            .filter(|(_, c)| c.drawn)
+            .map(|((_, k), c)| (k, c))
     }
 
-    /// Whether the void at `p` is finished (its coarse chunk is built; fine chunks are built before coarse ones).
+    /// Whether a finished patch is drawn at `p` (so the passage tube is hidden there): the fine chunk holding `p`, or
+    /// its coarse chunk, is built and drawn.
     pub fn is_done_at(&self, p: Vec3) -> bool {
-        self.built
-            .contains_key(&(false, ChunkKey::of_index(self.coarse.floor(p))))
+        let fine = self
+            .built
+            .get(&(true, ChunkKey::of_index(self.fine.floor(p))));
+        let coarse = self
+            .built
+            .get(&(false, ChunkKey::of_index(self.coarse.floor(p))));
+        fine.is_some_and(|c| c.drawn) || coarse.is_some_and(|c| c.drawn)
+    }
+
+    /// How many drawn patches are finished (changes only when there is something new to draw).
+    pub fn drawn_count(&self) -> usize {
+        self.drawn_count
     }
 
     /// The fine and coarse lattices.
