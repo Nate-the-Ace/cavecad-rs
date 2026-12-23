@@ -458,6 +458,7 @@ export function endsOnItsStart(pts: Pt[], reach = scaled(PICKUP_REACH)): boolean
 
 /** The open line of kind `kind` with an end near screen (`x`, `y`): which line, which end, where on screen. */
 export function endpointNear<T extends EditableLine>(lines: T[], kind: string, toScreen: (p: Pt) => Pt, x: number, y: number, reach = scaled(PICKUP_REACH)): { line: T; atStart: boolean; at: Pt } | null {
+  if (kind === 'name') return null; // a passage name is words along a curve: never carried on
   let best: { line: T; atStart: boolean; at: Pt } | null = null;
   let bestD = reach;
   for (const line of lines) {

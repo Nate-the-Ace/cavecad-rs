@@ -561,6 +561,10 @@ import { planFrame } from '../lib/snap-types';
       if (editor.press(e.clientX - r.left, e.clientY - r.top, e.shiftKey || e.metaKey || e.ctrlKey)) return;
     }
     const draws = !!cave.tool && !middle && e.button === 0 && (e.pointerType !== 'touch' || option('finger', true)) && !!section;
+    if (draws && cave.tool === 'name') {
+      message = 'Passage names are drawn in the Map';
+      return;
+    }
     if (draws) {
       if (isStampKind(cave.tool)) {
         // A symbol: press where it goes, drag to say which way is up and how big.

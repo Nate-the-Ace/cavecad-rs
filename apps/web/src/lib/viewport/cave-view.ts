@@ -1666,7 +1666,7 @@ export class CaveView {
   /** What object snap can snap to in this view, as the engine is told it: the drawn lines, stamps and stations. */
   private snapScene(exclude: string): SnapScene {
     const m = new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
-    const lines = this.displayMapLines().filter((k) => k.id !== exclude && !isKindHidden(k.kind));
+    const lines = this.displayMapLines().filter((k) => k.id !== exclude && !isKindHidden(k.kind) && k.kind !== 'name'); // a passage name's curve is words, not a line to snap to
     return {
       camera: cameraOf(m.elements, this.width, this.height),
       things: [...sceneThings(lines, this.data?.stations ?? [], { stamp: isStampKind }), ...this.guideSnap],
@@ -2330,7 +2330,7 @@ export class CaveView {
           g.setLineDash([]);
         }
         const nameMm = ((this.pixelsPerMetreAt(k.points[0]) ?? 0) * drawing.scale) / 1000;
-        drawCurveWords(g, along.map(([x, y]) => ({ x, y })), k.text ?? '', { family: WORD_FAMILY.sans, italic: false, sizePx: 3 * nameMm * leaderLook(style).size, color: l.color, case: 'as', spacing: 0 });
+        drawCurveWords(g, along.map(([x, y]) => ({ x, y })), k.text ?? '', { family: WORD_FAMILY.sans, italic: false, sizePx: Math.max(6, 3 * nameMm) * leaderLook(style).size, color: l.color, case: 'as', spacing: 0 });
         continue;
       }
       if (whole && handInkOn() && !isFillKind(k.kind)) {

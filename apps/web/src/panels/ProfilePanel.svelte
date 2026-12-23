@@ -616,6 +616,10 @@ import { planFrame } from '../lib/snap-types';
       }
     }
     const draws = !!cave.tool && !middle && e.button === 0 && (e.pointerType !== 'touch' || option('finger', true)) && !!band;
+    if (draws && cave.tool === 'name') {
+      message = 'Passage names are drawn in the Map';
+      return;
+    }
     if (draws) {
       if (isStampKind(cave.tool)) {
         // A symbol: press where it goes, drag to say which way is up and how big.

@@ -52,6 +52,7 @@ export function setShape(id: string, view: string, change: { size?: number; rota
  * where the note was pulled to, and a label added back starts beside the symbol again. Returns `ok` or why not. */
 export function setText(id: string, text: string): string {
   const info = engine.lineInfo(id);
+  if (info?.kind === 'name' && !text.trim()) return 'ok'; // a passage name keeps its words: clearing them is no edit
   if (info && isSymbolKind(info.kind) && !text.trim()) {
     const pts = placedPoints(id, info.view);
     if (pts && pts.length > 2) return engine.editLineText(id, pts.slice(0, 2), text, cave.adjusted);
