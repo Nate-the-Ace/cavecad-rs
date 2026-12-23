@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en" data-theme="dark" style="--bg: #151f28; --panel: #1b2733; --panel-2: #213040; --line: #374d62; --text: #ecf5fe; --text-strong: #ffffff; --muted: #a9b8c6; --dim: #788ca1; --accent: #188cff; --accent-bg: #2e455c; --hover: #2e455c; --field: #121a21; --danger: #ff7b6b; --warn: #f0b24a; color-scheme: dark;">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sheet words and ink</title>
+<!-- Sheet tools 3 and 4 (Claude's design while Nathan was away, 2026-12-23, for his review): passage names along a
+     curve, fonts for words; copy look, hand-ink sliders and tapered walls on sheets. Live. -->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  .page { padding: 0 24px 80px; max-width: 1480px; }
+  h1 { font-size: 21px; margin: 26px 0 4px; color: var(--text-strong); }
+  .sub { color: var(--muted); max-width: 1000px; margin: 0 0 14px; }
+  .sub b, .lead b, li b { color: var(--text); }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 40px 0 6px; border-top: 1px solid var(--line); padding-top: 20px; }
+  h2 b { color: var(--text-strong); letter-spacing: 0; text-transform: none; font-size: 17px; margin-left: 6px; }
+  .lead { color: var(--muted); max-width: 1000px; margin: 0 0 12px; }
+  svg.i { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .app { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--bg); max-width: 1440px; margin-bottom: 10px; }
+  .tabs { display: flex; gap: 2px; padding: 4px 8px 0; border-bottom: 1px solid var(--line); }
+  .tabs span { padding: 5px 12px; color: var(--muted); border-radius: 6px 6px 0 0; font-size: 12px; }
+  .tabs span.on { background: var(--panel); color: var(--text-strong); border: 1px solid var(--line); border-bottom-color: var(--panel); margin-bottom: -1px; }
+  .tabs span.ctx { color: var(--accent); }
+  .ribbon { height: 80px; display: flex; background: var(--panel); border-bottom: 1px solid var(--line); overflow: hidden; }
+  .grp { display: flex; flex-direction: column; padding: 4px 9px 0; border-right: 1px solid var(--line); flex: none; }
+  .grp .body { height: 58px; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+  .grp .row { display: flex; gap: 5px; align-items: center; height: 26px; }
+  .grp .name { font-size: 10px; color: var(--dim); text-align: center; height: 16px; line-height: 16px; }
+  .grp.new { background: linear-gradient(var(--panel), #1f2f40); }
+  .grp.new .name::after { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); margin-left: 5px; vertical-align: middle; }
+  .grp.ghost .body { color: var(--dim); font-size: 11px; justify-content: center; align-items: center; min-width: 70px; }
+  .lbl { color: var(--muted); font-size: 11px; }
+  select { background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; font: inherit; font-size: 12px; height: 24px; }
+  input[type=range] { accent-color: var(--accent); width: 74px; }
+  input[type=number] { background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 5px; font: inherit; font-size: 12px; height: 24px; width: 52px; padding: 1px 4px; }
+  .btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 62px; height: 52px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text); font-size: 11px; cursor: pointer; }
+  .btn:hover { background: var(--hover); }
+  .btn.on { background: var(--accent-bg); border-color: var(--accent); }
+  .ib { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel-2); color: var(--text); cursor: pointer; padding: 0; }
+  .ib.on { background: var(--accent-bg); border-color: var(--accent); }
+  .ib svg.i { width: 16px; height: 16px; }
+  .desk { height: 420px; background: var(--panel-2); display: flex; align-items: center; justify-content: center; }
+  .sheet { width: 700px; height: 380px; box-shadow: 0 2px 14px rgba(0,0,0,.45); }
+  .sheet svg { width: 100%; height: 100%; display: block; }
+  .qs { max-width: 1000px; }
+  .qs li { margin: 0 0 12px; }
+</style>
+</head>
+<body>
+<div class="page">
+<h1>Words and ink on sheets</h1>
+<p class="sub">Tool 3 (labels and fonts) and tool 4 (copy look, hand-ink, tapered walls). Designed by Claude while Nathan was away; every choice is open to change. Everything is live.</p>
+
+<h2>3 <b>Passage names and fonts</b></h2>
+<p class="lead"><b>Passage name</b> is a new tool in the Draw tab's Annotation group: draw a curve along the passage, type the name, and the letters follow the curve (spaced out to fill it, upright). It is drawn content like Text, so it shows in the Map too; its <b>look</b> (font, size, colour, spacing) on sheets comes from Map Style. The <b>Kind</b> group, for Words kinds (Label, Text, Callout, Passage name), gains Font, Italic, Case and Spacing.</p>
+<div class="app">
+  <div class="tabs"><span>Home</span><span>Draw</span><span>Survey</span><span class="on">Sheets</span><span>View</span></div>
+  <div class="ribbon" id="r3"></div>
+  <div class="desk"><div class="sheet"><svg id="s3" viewBox="0 0 700 380"></svg></div></div>
+</div>
+
+<h2>4 <b>Copy look, hand ink and tapered ends</b></h2>
+<p class="lead"><b>Copy look</b>: in the Picked on sheet tab, Copy look then click other lines to give them the same own look (Escape stops); <b>Use for kind</b> makes the picked line's look its kind's look and puts the line back to By Kind. <b>Ink</b> group on the Sheets tab: Hand ink on sheets with Wobble, Swell and Taper sliders (the View tab's Ink style for the working views is unchanged). <b>Taper ends</b> in the Kind group for line kinds thins open ends to a point over that many mm.</p>
+<div class="app">
+  <div class="tabs"><span>Home</span><span>Draw</span><span>Survey</span><span class="on" id="t4s">Sheets</span><span>View</span><span class="ctx" id="t4p">Picked on sheet</span></div>
+  <div class="ribbon" id="r4"></div>
+  <div class="desk"><div class="sheet"><svg id="s4" viewBox="0 0 700 380"></svg></div></div>
+</div>
+
+<h2>Claude's calls (for Nathan's review)</h2>
+<ol class="qs">
+  <li><b>Passage name</b> is drawn content (a new Words kind <code>name</code>), so it shows in the working views as text does today; only its sheet look comes from Map Style. Letters follow the curve, stay upright (the curve is read left to right), and spread to fill the curve.</li>
+  <li><b>Fonts</b> use the families every computer has (Sans, Serif, Mono, Condensed); no font files are added to the app. Case: As typed, UPPER, Small caps. Spacing 0 to 1 em.</li>
+  <li>Font, Italic, Case and Spacing are per Words kind in Map Style; a single word picked on the sheet can override Font and Italic through the Look group.</li>
+  <li><b>Copy look</b> copies only the Map Style own look (colour, thickness, transparency, mask, mask size), not the line's type or shape.</li>
+  <li><b>Hand ink on sheets</b> is a Map Style setting (saved with the cave, presets: Field sketch on), independent of the device's View &gt; Ink style for the working views.</li>
+  <li><b>Taper ends</b> applies to open lines only (closed outlines never taper), 0 to 10 mm, default 0; Field sketch tapers walls 2 mm.</li>
+</ol>
+</div>
+<script>
+const I = {
+  copy: '<svg class="i" viewBox="0 0 24 24"><path d="m14 4 6 6-9 9H5v-6z"/><path d="M3 21h8"/></svg>',
+  kind: '<svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"/></svg>',
+  ink: '<svg class="i" viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>',
+  ital: '<svg class="i" viewBox="0 0 24 24"><path d="M19 4h-9M14 20H5M15 4 9 20"/></svg>',
+};
+// ---------- tool 3 ----------
+const w = { kind: 'name', font: 'serif', italic: true, caseMode: 'upper', spacing: 0.3, size: 14, color: '#111111' };
+const fam = { sans: 'system-ui, sans-serif', serif: 'Georgia, serif', mono: 'ui-monospace, monospace', cond: '"Arial Narrow", "Helvetica Neue Condensed", sans-serif-condensed, sans-serif' };
+function r3() {
+  document.getElementById('r3').innerHTML = `
+  <div class="grp ghost"><div class="body">Paper · Show</div><div class="name">Paper · Show</div></div>
+  <div class="grp ghost"><div class="body">Style</div><div class="name">Style</div></div>
+  <div class="grp new"><div class="body">
+    <div class="row"><select id="k3" style="width:120px"><optgroup label="Words"><option value="label">Label</option><option value="text">Text</option><option value="callout">Callout</option><option value="name">Passage name</option></optgroup></select>
+      <input type="color" id="c3" value="${w.color}" style="width:24px;height:24px;border:1px solid var(--line);border-radius:4px;padding:0;background:none"><input type="number" id="z3" min="4" max="40" step="1" value="${w.size}" title="Size, pt"><span class="lbl">pt</span></div>
+    <div class="row"><select id="f3" title="Font"><option value="sans">Sans</option><option value="serif">Serif</option><option value="mono">Mono</option><option value="cond">Condensed</option></select>
+      <button class="ib ${w.italic ? 'on' : ''}" id="i3" title="Italic">${I.ital}</button>
+      <select id="cs3" title="Case"><option value="as">As typed</option><option value="upper">UPPER</option><option value="small">Small caps</option></select>
+      <input type="range" id="sp3" min="0" max="100" step="5" value="${w.spacing * 100}" title="Letter spacing"></div>
+  </div><div class="name">Kind</div></div>
+  <div class="grp ghost"><div class="body">Passage · Overlaps · Page</div><div class="name">…</div></div>`;
+  document.getElementById('k3').value = w.kind; document.getElementById('f3').value = w.font; document.getElementById('cs3').value = w.caseMode;
+  document.getElementById('f3').onchange = (e) => { w.font = e.target.value; d3(); };
+  document.getElementById('cs3').onchange = (e) => { w.caseMode = e.target.value; d3(); };
+  document.getElementById('sp3').oninput = (e) => { w.spacing = e.target.value / 100; d3(); };
+  document.getElementById('z3').oninput = (e) => { w.size = +e.target.value || 14; d3(); };
+  document.getElementById('c3').oninput = (e) => { w.color = e.target.value; d3(); };
+  document.getElementById('i3').onclick = () => { w.italic = !w.italic; r3(); d3(); };
+}
+function d3() {
+  const c = [[60, 230], [180, 190], [300, 205], [420, 160], [560, 175], [650, 140]];
+  const off = (d) => c.map((p, i) => { const a = c[Math.max(0, i - 1)], b = c[Math.min(c.length - 1, i + 1)]; const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1; return [p[0] - dy / L * d, p[1] + dx / L * d]; });
+  const path = (pts) => 'M' + pts.map((p) => p.join(',')).join(' L');
+  const curve = (pts) => { let s = 'M' + pts[0]; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; s += ` Q${a} ${(a[0] + b[0]) / 2},${(a[1] + b[1]) / 2}`; } return s + ` L${pts[pts.length - 1]}`; };
+  let text = 'The Long Crawl';
+  if (w.caseMode === 'upper') text = text.toUpperCase();
+  const fv = w.caseMode === 'small' ? 'font-variant="small-caps"' : '';
+  let g = `<rect width="700" height="380" fill="#fff"/><defs><path id="nm" d="${curve(c)}"/></defs>`;
+  g += `<path d="${curve(off(22))}" fill="none" stroke="#111" stroke-width="1.5"/><path d="${curve(off(-22))}" fill="none" stroke="#111" stroke-width="1.5"/>`;
+  g += `<path d="${curve(c)}" fill="none" stroke="#188cff" stroke-dasharray="3 3" stroke-opacity=".5"/>`;
+  g += `<text font-size="${w.size}" font-family="${fam[w.font]}" ${w.italic ? 'font-style="italic"' : ''} ${fv} letter-spacing="${(w.spacing * w.size).toFixed(1)}" fill="${w.color}" dy="${w.size * 0.35}"><textPath href="#nm" startOffset="50%" text-anchor="middle">${text}</textPath></text>`;
+  g += `<text x="74" y="300" font-size="9" font-family="system-ui" fill="#788ca1">dashed blue: the drawn curve (only seen while editing)</text>`;
+  document.getElementById('s3').innerHTML = g;
+}
+// ---------- tool 4 ----------
+const s4 = { ink: true, wobble: 0.5, swell: 0.5, taper: 0.5, taperMm: 2, copying: false, picked: 'w1', own: { w1: '#b3261e' } };
+function r4() {
+  document.getElementById('r4').innerHTML = `
+  <div class="grp"><div class="body"><div class="row"><span class="lbl">Wall</span></div><div class="row" style="gap:4px">
+    <button class="ib ${s4.copying ? 'on' : ''}" id="cp" title="Copy look: click other lines to give them this look">${I.copy}</button>
+    <button class="ib" id="uk" title="Use for kind: make this the kind's look">${I.kind}</button></div></div><div class="name">Picked on sheet</div></div>
+  <div class="grp ghost"><div class="body">Look</div><div class="name">Look</div></div>
+  <div class="grp new"><div class="body">
+    <div class="row"><button class="ib ${s4.ink ? 'on' : ''}" id="ik" title="Hand ink on sheets">${I.ink}</button><span class="lbl">Wobble</span><input type="range" id="wb" min="0" max="100" value="${s4.wobble * 100}" ${s4.ink ? '' : 'disabled'}></div>
+    <div class="row"><span class="lbl">Swell</span><input type="range" id="sw" min="0" max="100" value="${s4.swell * 100}" ${s4.ink ? '' : 'disabled'}><span class="lbl">Taper</span><input type="range" id="tp" min="0" max="100" value="${s4.taper * 100}" ${s4.ink ? '' : 'disabled'}></div>
+  </div><div class="name">Ink</div></div>
+  <div class="grp new"><div class="body"><div class="row"><span class="lbl">Wall</span></div><div class="row"><span class="lbl">Taper ends</span><input type="number" id="te" min="0" max="10" step="0.5" value="${s4.taperMm}"><span class="lbl">mm</span></div></div><div class="name">Kind (lines)</div></div>`;
+  document.getElementById('cp').onclick = () => { s4.copying = !s4.copying; r4(); };
+  document.getElementById('uk').onclick = () => { delete s4.own[s4.picked]; s4.kindColor = '#b3261e'; d4(); };
+  document.getElementById('ik').onclick = () => { s4.ink = !s4.ink; r4(); d4(); };
+  for (const [id, k] of [['wb', 'wobble'], ['sw', 'swell'], ['tp', 'taper']]) document.getElementById(id).oninput = (e) => { s4[k] = e.target.value / 100; d4(); };
+  document.getElementById('te').oninput = (e) => { s4.taperMm = +e.target.value || 0; d4(); };
+}
+function inkPath(pts, seed) {
+  // a quick stand-in for lib/hand-ink: wobble across, swell along, taper at ends -> drawn as filled ribbon
+  const out = []; let len = 0; const seg = [];
+  for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(l); len += l; }
+  const N = 120, L = [], R = []; let acc = 0, si = 0;
+  for (let k = 0; k <= N; k++) {
+    const t = k / N * len; while (si < seg.length - 1 && acc + seg[si] < t) { acc += seg[si]; si++; }
+    const f = Math.min(1, (t - acc) / seg[si]); const a = pts[si], b = pts[si + 1];
+    const x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f; const dx = b[0] - a[0], dy = b[1] - a[1], dl = Math.hypot(dx, dy) || 1;
+    const nx = -dy / dl, ny = dx / dl;
+    const wob = s4.ink ? Math.sin(t / 40 + seed) * 2.2 * s4.wobble : 0;
+    let wd = 1.6 * (1 + (s4.ink ? 0.5 * s4.swell * Math.sin(t / 25 + seed * 3) : 0));
+    const tapLen = Math.max(s4.taperMm * 4, s4.ink ? 30 * s4.taper : 0);
+    if (tapLen > 0) wd *= Math.min(1, t / tapLen, (len - t) / tapLen);
+    L.push([x + nx * (wob + wd / 2), y + ny * (wob + wd / 2)]); R.push([x + nx * (wob - wd / 2), y + ny * (wob - wd / 2)]);
+  }
+  return 'M' + [...L, ...R.reverse()].map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' L') + 'Z';
+}
+function d4() {
+  const walls = { w1: [[60, 120], [200, 90], [340, 110], [480, 80], [640, 100]], w2: [[60, 220], [200, 190], [340, 215], [480, 185], [640, 200]], w3: [[120, 300], [260, 280], [420, 310], [600, 290]] };
+  let g = `<rect width="700" height="380" fill="#fff"/>`;
+  for (const [id, pts] of Object.entries(walls)) {
+    const col = s4.own[id] ?? s4.kindColor ?? '#111';
+    if (id === s4.picked) g += `<path d="${'M' + pts.map((p) => p.join(',')).join(' L')}" stroke="#188cff" stroke-opacity=".25" stroke-width="10" fill="none" stroke-linecap="round"/>`;
+    g += `<path d="${inkPath(pts, id.charCodeAt(1))}" fill="${col}"/>`;
+    g += `<path class="hit" data-id="${id}" d="${'M' + pts.map((p) => p.join(',')).join(' L')}" stroke="transparent" stroke-width="14" fill="none" style="cursor:pointer"/>`;
+  }
+  g += `<text x="60" y="350" font-size="10" font-family="system-ui" fill="#788ca1">${s4.copying ? 'Copy look is on: click another wall to give it the picked wall\'s look' : 'Click a wall to pick it; Copy look, then click another wall'}</text>`;
+  const sv = document.getElementById('s4'); sv.innerHTML = g;
+  sv.querySelectorAll('.hit').forEach((el) => el.onclick = () => { const id = el.dataset.id; if (s4.copying && id !== s4.picked) { if (s4.own[s4.picked]) s4.own[id] = s4.own[s4.picked]; else delete s4.own[id]; } else s4.picked = id; d4(); });
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && s4.copying) { s4.copying = false; r4(); d4(); } });
+r3(); d3(); r4(); d4();
+</script>
+</body>
+</html>
