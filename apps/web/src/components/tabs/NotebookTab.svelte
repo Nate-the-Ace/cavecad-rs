@@ -4,7 +4,7 @@
   import { cave } from '../../lib/cave.svelte';
   import { engine } from '../../lib/engine';
   import { showPanel } from '../../lib/workspace.svelte';
-  import { backsightsOn, deleteTrip, newTrip, notebookView } from '../../lib/notebook-view.svelte';
+  import { backsightsOn, deleteTrip, newTrip, notebookView, tripHasBacksights } from '../../lib/notebook-view.svelte';
 
   let { part }: { part: 'trip' | 'goto' } = $props();
   const count = $derived.by(() => {
@@ -31,7 +31,7 @@
       <button class="btn" title={count < 2 ? 'A cave needs at least one trip' : 'Delete this trip, its shots and what is drawn on them (Undo brings it back)'} disabled={count < 2 || !cave.trip} onclick={() => said(deleteTrip())}><Trash2 size={14} /> Delete</button>
     </div>
     <div class="row">
-      <label class="row" title="Readings taken back from the far station; a trip that has any backsights shows them anyway"><input type="checkbox" checked={backsightsOn(cave.trip)} disabled={!cave.trip || notebookView.has} onchange={(e) => (notebookView.backsightsSet[cave.trip] = e.currentTarget.checked)} /> Backsights</label>
+      <label class="row" title="Readings taken back from the far station; a trip that has any backsights shows them anyway"><input type="checkbox" checked={backsightsOn(cave.trip)} disabled={!cave.trip || tripHasBacksights(cave.trip)} onchange={(e) => (notebookView.backsightsSet[cave.trip] = e.currentTarget.checked)} /> Backsights</label>
     </div>
   </div>
 {:else}

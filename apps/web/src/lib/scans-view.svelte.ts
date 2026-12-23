@@ -4,12 +4,11 @@
 import { changed } from './cave.svelte';
 import { engine } from './engine';
 import { align, scans, trimming } from './scans.svelte';
+import { piecePath } from './scan-ref';
 
 /** Most sketches one page may hold. */
 export const MAX_PIECES = 50;
 
-/** The path naming sketch `n` on page `path`: the plain path for the first. */
-export const piecePath = (path: string, n: number): string => (n > 1 ? `${path}|#${n}` : path);
 
 /** What the Scans panel shows, shared with its tab. */
 export const scansView = $state({

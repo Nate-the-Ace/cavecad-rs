@@ -13,7 +13,7 @@
   import { cave, changed, clearPick, setPicks, type PickKind } from '../lib/cave.svelte';
   import { loadSubjects, writeById } from '../lib/property-defs';
   import { listClick } from '../lib/pick-run';
-  import { scanRefId } from '../lib/scan-ref';
+  import { piecePath, scanRefId } from '../lib/scan-ref';
   import { engine, loadEngine, type ScanAlignment } from '../lib/engine';
   import { formatLength } from '../lib/units';
   import type { TripChoice } from '../lib/notebook';
@@ -21,7 +21,7 @@
   import { addFiles, addScans, align, dropItems, trimming, checkRemembered, have, isHidden, notUploaded, refreshCavePages, revealReal, realRoot, setRealRoot, scans, select, setFolders, toggleFolder } from '../lib/scans.svelte';
   import { onServer as caveOnServer, pages } from '../lib/cave-pages.svelte';
   import { room } from '../lib/room.svelte';
-  import { MAX_PIECES, piecePath, scansView, stopTrim } from '../lib/scans-view.svelte';
+  import { MAX_PIECES, scansView, stopTrim } from '../lib/scans-view.svelte';
   import { isDesktop } from '../lib/desktop';
   import { cleanRoot, copyPathHint, fullPath, osOf, revealHint, revealLabel } from '../lib/scan-location';
 

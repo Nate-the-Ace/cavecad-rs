@@ -265,8 +265,9 @@
   const hasBacksights = $derived(!!page?.rows.some((r) => r.az_bs !== null || r.inc_bs !== null));
   $effect(() => {
     notebookView.has = hasBacksights;
+    notebookView.hasTrip = page?.trip ?? '';
   });
-  const backsights = $derived(page ? backsightsOn(page.trip) : false);
+  const backsights = $derived(page ? hasBacksights || backsightsOn(page.trip) : false);
   /** A chain that restarts at a station already on this page above is a branch from it, not a start. */
   const branchRow = (i: number): boolean => {
     const rows = page?.rows ?? [];
