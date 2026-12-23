@@ -8,6 +8,7 @@ use cave_id::Id;
 use cave_style::{
     MASK_SCALE_RANGE, Overrides, PartLook, Rgb, WEIGHT_RANGE_MM, known_linetype, preset,
 };
+use std::collections::BTreeMap;
 
 const PREFIX: &str = "style.";
 const PRESET_KEY: &str = "style.preset";
@@ -117,37 +118,47 @@ pub fn set_paper(doc: &Document, color: &str) -> Result<Vec<Action>, DrawError> 
     Ok(blobs::put(doc, PAPER_KEY, &c.hex()))
 }
 
-/// Actions that start the cave's style afresh from the built-in preset `name`: every other `style.*` setting is removed.
-pub fn apply_preset(doc: &Document, name: &str) -> Result<Vec<Action>, DrawError> {
-    preset(name).ok_or(DrawError::BadStyle)?;
+/// Actions that make the cave's `style.*` settings exactly `target` (key to stored value): keys not in it are removed,
+/// the rest written. Built in one pass against `doc`, so a key that stays is written, never removed and set.
+fn replace_style(doc: &Document, target: &BTreeMap<String, String>) -> Vec<Action> {
     let mut out: Vec<Action> = blobs::list(doc, PREFIX)
         .into_iter()
-        .filter(|(k, _)| k != PRESET_KEY)
+        .filter(|(k, _)| !target.contains_key(k))
         .flat_map(|(k, _)| blobs::remove(doc, &k))
         .collect();
-    out.extend(blobs::put(doc, PRESET_KEY, name));
-    Ok(out)
+    for (k, v) in target {
+        out.extend(blobs::put(doc, k, v));
+    }
+    out
 }
 
-/// Actions that apply a caver's own preset: the built-in `base`, then `paper` and every `(kind, part, value)` on top.
+/// Actions that start the cave's style afresh from the built-in preset `name`: every other `style.*` setting is removed.
+pub fn apply_preset(doc: &Document, name: &str) -> Result<Vec<Action>, DrawError> {
+    apply_own_preset(doc, name, None, &[])
+}
+
+/// Actions that apply a caver's own preset: the built-in `base`, then `paper` and every `(kind, part, value)` on top;
+/// every other `style.*` setting is removed.
 pub fn apply_own_preset(
     doc: &Document,
     base: &str,
     paper: Option<&str>,
     parts: &[(String, String, String)],
 ) -> Result<Vec<Action>, DrawError> {
-    let mut out = apply_preset(doc, base)?;
+    preset(base).ok_or(DrawError::BadStyle)?;
+    let mut target = BTreeMap::new();
+    target.insert(PRESET_KEY.to_string(), base.to_string());
     if let Some(p) = paper {
         let c = Rgb::parse(p).ok_or(DrawError::BadStyle)?;
-        out.extend(blobs::put(doc, PAPER_KEY, &c.hex()));
+        target.insert(PAPER_KEY.to_string(), c.hex());
     }
     for (kind, part, value) in parts {
         // a part this version does not know is skipped, not refused, so a newer preset still applies
         if let (true, Some(v)) = (kind_ok(kind), stored(part, value)) {
-            out.extend(blobs::put(doc, &format!("{PREFIX}{kind}.{part}"), &v));
+            target.insert(format!("{PREFIX}{kind}.{part}"), v);
         }
     }
-    Ok(out)
+    Ok(replace_style(doc, &target))
 }
 
 /// The colour a note kept in its style text before Map Style, if any.
@@ -185,7 +196,9 @@ pub fn set_item_look(
     let clear = value.trim().is_empty();
     let clamped = |range: (f64, f64)| -> Result<Value, DrawError> {
         let n = number(value).ok_or(DrawError::BadStyle)?;
-        Ok(Value::Number(Some(n.clamp(range.0, range.1))))
+        // rounded as kind values are, so writing back a shown value changes nothing
+        let r = (n.clamp(range.0, range.1) * 1000.0).round() / 1000.0;
+        Ok(Value::Number(Some(r)))
     };
     let (field, v) = match part {
         "color" if clear => (Field::FeatureColor, Value::Text(String::new())),
@@ -262,6 +275,7 @@ pub fn item_look_text(e: &Entity) -> String {
 }
 
 /// Helpers for tests: a small surveyed cave to draw on.
+#[cfg(feature = "test-support")]
 #[doc(hidden)]
 pub mod test_support {
     use cave_doc::{Action, ActorId, Document, Field, Frame, Kind, Value};

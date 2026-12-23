@@ -121,6 +121,7 @@ name = "cave-draw"
 version = "0.2.0"
 dependencies = [
  "cave-doc",
+ "cave-draw",
  "cave-geom",
  "cave-id",
  "cave-pattern",

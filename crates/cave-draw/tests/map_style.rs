@@ -3,11 +3,15 @@
 use cave_doc::{ActorId, Document, Field, Value};
 use cave_draw::test_support::{frames, last_feature, two_station_cave};
 use cave_draw::{
-    DrawError, apply_preset, clear_kind_look, copy_stroke_fields, item_look_text, map_line,
-    map_style, set_item_look, set_kind_look, set_paper, set_stroke_style,
+    DrawError, apply_own_preset, apply_preset, clear_kind_look, copy_stroke_fields, item_look_text,
+    map_line, map_style, set_item_look, set_kind_look, set_paper, set_stroke_style,
 };
 use cave_id::SeqIds;
 use cave_style::Rgb;
+
+fn part(kind: &str, part: &str, value: &str) -> (String, String, String) {
+    (kind.into(), part.into(), value.into())
+}
 
 fn copy_of(base: &Document, actor: u64) -> Document {
     let mut d = Document::new(ActorId(actor));
@@ -230,4 +234,96 @@ fn two_people_changing_colour_and_weight_at_once_both_keep_theirs() {
     assert_eq!(p, q, "either order gives the same cave");
     let w = &map_style(&p).kinds["wall"];
     assert_eq!((w.color, w.weight_mm), (Some(Rgb(255, 0, 0)), Some(0.8)));
+}
+
+#[test]
+fn an_own_preset_keeps_values_the_cave_already_had() {
+    let mut doc = Document::new(ActorId(1));
+    doc.edit(set_paper(&doc, "#112233").unwrap()).unwrap();
+    doc.edit(set_kind_look(&doc, "wall", "color", "#ff0000").unwrap())
+        .unwrap();
+    doc.edit(set_kind_look(&doc, "pit", "opacity", "0.3").unwrap())
+        .unwrap();
+    let acts = apply_own_preset(
+        &doc,
+        "Blueprint",
+        Some("#112233"),
+        &[
+            part("wall", "color", "#00ff00"),
+            part("ledge", "weight", "0.5"),
+        ],
+    )
+    .unwrap();
+    doc.edit(acts).unwrap(); // one action list, one edit
+    let o = map_style(&doc);
+    assert_eq!(o.preset, "Blueprint");
+    assert_eq!(o.paper, Some(Rgb(0x11, 0x22, 0x33)));
+    assert_eq!(
+        o.kinds.len(),
+        2,
+        "pit's change is gone, nothing else is kept"
+    );
+    assert_eq!(o.kinds["wall"].color, Some(Rgb(0, 255, 0)));
+    assert_eq!(o.kinds["ledge"].weight_mm, Some(0.5));
+    assert_eq!(
+        cave_draw::blobs::list(&doc, "style.").len(),
+        4,
+        "preset, paper, wall colour and ledge weight only"
+    );
+}
+
+#[test]
+fn an_own_preset_with_a_value_already_stored_keeps_it() {
+    let mut doc = Document::new(ActorId(1));
+    doc.edit(set_kind_look(&doc, "wall", "weight", "0.7").unwrap())
+        .unwrap();
+    let acts = apply_own_preset(&doc, "Blueprint", None, &[part("wall", "weight", "0.7")]).unwrap();
+    doc.edit(acts).unwrap();
+    assert_eq!(map_style(&doc).kinds["wall"].weight_mm, Some(0.7));
+    // applying the same again changes nothing
+    assert!(
+        apply_own_preset(&doc, "Blueprint", None, &[part("wall", "weight", "0.7")])
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn an_unchanged_item_look_writes_nothing() {
+    let (mut doc, id) = cave_with_line();
+    for p in ["color", "weight", "opacity", "mask", "maskscale"] {
+        assert!(
+            set_item_look(&doc, id, p, "").unwrap().is_empty(),
+            "clearing a clear {p}"
+        );
+    }
+    doc.edit(set_item_look(&doc, id, "weight", "0.123456").unwrap())
+        .unwrap();
+    assert_eq!(
+        doc.entity(id).unwrap().get(Field::FeatureWeight),
+        Value::Number(Some(0.123)),
+        "rounded like a kind's value"
+    );
+    assert!(
+        set_item_look(&doc, id, "weight", "0.123")
+            .unwrap()
+            .is_empty()
+    );
+    doc.edit(set_item_look(&doc, id, "color", "#00aa00").unwrap())
+        .unwrap();
+    assert!(
+        set_item_look(&doc, id, "color", "#00AA00")
+            .unwrap()
+            .is_empty()
+    );
+    doc.edit(set_item_look(&doc, id, "mask", "1").unwrap())
+        .unwrap();
+    assert!(set_item_look(&doc, id, "mask", "on").unwrap().is_empty());
+    doc.edit(set_item_look(&doc, id, "maskscale", "1.5").unwrap())
+        .unwrap();
+    assert!(
+        set_item_look(&doc, id, "maskscale", "1.5")
+            .unwrap()
+            .is_empty()
+    );
 }
