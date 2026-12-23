@@ -24,6 +24,22 @@ async function profileTab(s) {
   await s.click('css:[data-tour="tab-panel-profile"]');
 }
 
+/**
+ * Waits a while for the "kept only in this browser" reminder and puts it off ("Not now"), so it does not push the
+ * panels down mid-clip. It shows only once the open cave is on the shelf, that is, a moment after the cave's first save.
+ */
+async function notNowBanner(s, ms = 6000) {
+  const put = await s.eval(`new Promise((done) => {
+    const t0 = Date.now();
+    const look = () => {
+      const b = [...document.querySelectorAll('.banner button')].find((x) => x.textContent.trim() === 'Not now');
+      if (b) { b.click(); done(true); } else if (Date.now() - t0 > ${ms}) done(false); else setTimeout(look, 100);
+    };
+    look();
+  })`);
+  if (put) await s.hold(400); // the panels settle back
+}
+
 /** Picks a drawing tool on the Draw tab, opening its group's menu first when it has one. */
 async function pickTool(s, tool, menu) {
   await s.click('Draw');
@@ -339,6 +355,9 @@ export default [
       for (let i = 0; i <= 24; i++) wave.push(await p(0.25 + i * 0.0125, 0.25 + 0.035 * Math.sin(i * 0.9)));
       await s.drag(wave, 1500);
       await s.key('Escape');
+      // the wave is the cave's first edit: saving it puts the cave on the shelf, and the "kept only in this browser"
+      // banner then appears over the workspace and pushes the Profile down, so the click on the wave would miss it
+      await notNowBanner(s);
     },
     async steps(s) {
       const p = (fx, fy) => s.at('profile', fx, fy);
@@ -349,6 +368,7 @@ export default [
       await s.click(await p(0.25, 0.25), { hold: 700 });
       // drag one of them
       let h = await handles();
+      if (!h.length) throw new Error('the click selected no line: is something pushing the Profile about?');
       const k = Math.floor(h.length / 2);
       await s.drag([h[k], [h[k][0], h[k][1] - 22]], 900);
       await s.hold(500);
