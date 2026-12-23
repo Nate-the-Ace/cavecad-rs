@@ -759,6 +759,34 @@ impl Fuzz {
                 let e = self.maybe_junk_json(good);
                 self.door("sheet_set", format!("{s}, {e:?}"), || sheet_set(&s, &e));
             }
+            47 | 48 if self.rng.one_in(3) => {
+                // viewframe layer overrides: VP Show and looks, trips, and the sheet-wide helpers
+                let (s, f) = self.frame();
+                let (l, t) = (self.junk_id(), self.junk_id());
+                let good = format!(
+                    "{{\"layers\":{{{l:?}:{{\"show\":{b},\"color\":\"#a0b0c0\",\"weight\":{},\"opacity\":{}}}}},\"trips\":{{{t:?}:{b}}}}}",
+                    self.json_num(),
+                    self.json_num(),
+                );
+                let e = self.maybe_junk_json(good);
+                let list = self.maybe_junk_json(format!("[{l:?}]"));
+                match self.rng.below(3) {
+                    0 => self.door("sheet_set_frame", format!("{s}, {f}, {e:?}"), || {
+                        sheet_set_frame(&s, &f, &e)
+                    }),
+                    1 => self.door("sheet_hide_except", format!("{s}, {f}, {list:?}"), || {
+                        sheet_hide_except(&s, &f, &list)
+                    }),
+                    _ => {
+                        let f = if b { String::new() } else { f };
+                        self.door(
+                            "sheet_remove_overrides",
+                            format!("{s}, {f}, {list:?}"),
+                            || sheet_remove_overrides(&s, &f, &list),
+                        )
+                    }
+                };
+            }
             47 | 48 => {
                 let (s, f) = self.frame();
                 let run = self.run_key();

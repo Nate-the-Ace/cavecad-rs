@@ -20,6 +20,8 @@ fn sheet() -> SheetDef {
         twist: 0.0,
         locked: false,
         hidden: vec![],
+        layers: Default::default(),
+        trips: Default::default(),
         clip: vec![],
         label: "Detail".into(),
         label_at: String::new(),

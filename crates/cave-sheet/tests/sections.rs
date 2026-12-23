@@ -18,6 +18,8 @@ fn section_sheet(hidden: &[&str]) -> SheetDef {
             twist: 0.0,
             locked: false,
             hidden: hidden.iter().map(|s| s.to_string()).collect(),
+            layers: Default::default(),
+            trips: Default::default(),
             clip: vec![],
             label: "A7".into(),
             label_at: String::new(),

@@ -86,6 +86,8 @@ export const WRITES: readonly string[] = [
   'sheetGenerateSections',
   'sheetSetValues',
   'sheetSetFrame',
+  'sheetHideExcept',
+  'sheetRemoveOverrides',
   'sheetSetPiece',
   'sheetSet',
   'sheetUnband', // grows an old sheet's banded main frame once, on no history
@@ -228,6 +230,8 @@ export const READS: readonly string[] = [
   'sheetLook',
   'pageLook',
   'sheetLegend',
+  'sheetNoPlot',
+  'sheetFrameFamilies',
   'sheetsList',
   'sheetRender',
   'sheetTitleValues',

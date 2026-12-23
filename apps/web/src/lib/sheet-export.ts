@@ -129,9 +129,12 @@ function paperSize(): [number, number] {
   return [plan.w, plan.h];
 }
 
-/** The sheet drawn at `dpi` dots per inch on a new canvas. */
-export function renderSheet(dpi: number): HTMLCanvasElement {
-  const { plan, scene, lines, art, extras } = currentSheet();
+/** The sheet drawn at `dpi` dots per inch on a new canvas, to print (print, PDF and a saved picture leave out what does
+ *  not plot; the Sheet panel's preview draws it). */
+export function renderSheet(dpi: number, printing = true): HTMLCanvasElement {
+  const { plan, scene, lines, art, extras: quick } = currentSheet();
+  const noplot = printing ? engine.sheetNoPlot() : undefined;
+  const extras: SheetExtras = { ...quick, printing, noplot };
   const stored = shownSheet.id ? storedRender(shownSheet.id) : null;
   if (stored) {
     // a stored sheet: its viewframes, each with its own map
@@ -139,7 +142,7 @@ export function renderSheet(dpi: number): HTMLCanvasElement {
     c.width = Math.round(stored.w * dpi);
     c.height = Math.round(stored.h * dpi);
     const g = c.getContext('2d');
-    if (g) drawStoredSheet(g, stored, scene, lines, dpi, looks({ pxPerMm: dpi / 25.4 }, true), '', sheetInk.colour, (station) => engine.sectionAt(true, station, false), art, sheetExtras(shownSheet.id));
+    if (g) drawStoredSheet(g, stored, scene, lines, dpi, looks({ pxPerMm: dpi / 25.4 }, true), '', sheetInk.colour, (station) => engine.sectionAt(true, station, false), art, { ...sheetExtras(shownSheet.id), printing, noplot });
     return c;
   }
   const c = document.createElement('canvas');

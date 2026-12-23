@@ -6,6 +6,8 @@ import { sheet_passage } from '../wasm/cave_wasm.js';
 import { sheet_set_piece } from '../wasm/cave_wasm.js';
 import { sheet_look, set_sheet_look } from '../wasm/cave_wasm.js';
 import { page_look, set_page_look, sheet_add_profile, sheet_add_inset, sheet_legend } from '../wasm/cave_wasm.js';
+import { sheet_hide_except, sheet_remove_overrides, sheet_noplot, sheet_frame_families } from '../wasm/cave_wasm.js';
+import type { FrameLayer, NoPlot } from './frame-layers';
 import { copy_item_look, item_look_to_kind } from '../wasm/cave_wasm.js';
 import { layers_list, layer_set, layer_new_from, layer_move, layer_delete, layer_groups, layer_group_new, layer_group_rename, layer_group_delete, layer_file, layer_states, layer_state_save, layer_state_apply, layer_state_delete, layer_state_rename, layer_isolate, layer_unisolate, trip_layers, trip_switch, trip_layer_switch } from '../wasm/cave_wasm.js';
 import { wireCaveDb } from './cavedb-browser';
@@ -415,11 +417,16 @@ export interface Viewframe {
   /** Degrees counter-clockwise. */
   twist: number;
   locked: boolean;
+  /** A section cell's own switches (`lrud`, `mark`, `label`, `border`); an older frame's kinds are read as `layers`. */
   hidden: string[];
   clip: [number, number][];
   label: string;
   /** What the frame shows: '' for the map, `section:<station id>` for that station's cross section. */
   shows: string;
+  /** The frame's layer overrides by layer id (VP Show, VP colour, weight, linetype, opacity). */
+  layers?: Record<string, FrameLayer>;
+  /** Trip overrides: a trip id or `<trip>|<layer>` to `false` (hidden in this frame). */
+  trips?: Record<string, boolean>;
 }
 /** A piece of furniture on a sheet. */
 export interface PieceDef {
@@ -462,10 +469,15 @@ export interface PlacedFrame {
   /** Inches of paper per metre of cave. */
   k: number;
   twist: number;
+  /** A section cell's own switches (`lrud`, `mark`, `label`, `border`). */
   hidden: string[];
   label: string;
   /** What the frame shows: '' for the map, `section:<station id>` for that station's cross section. */
   shows: string;
+  /** The frame's layer overrides by layer id (an older frame's hidden kinds read as VP Show off). */
+  layers?: Record<string, FrameLayer>;
+  /** Things (ids) the frame's trip overrides hide. */
+  hide?: string[];
 }
 /** A sheet drawn: the paper, its viewframes and the furniture. */
 export interface RenderedSheet {
@@ -540,10 +552,14 @@ export interface FrameEdit {
   label?: string;
   /** Where the label sits against the border (`LABEL_AT` in sheet-props; empty: inside top left). */
   label_at?: string;
-  /** Every kind not shown through the frame. */
+  /** A section cell's own switches not shown (`lrud`, `mark`). */
   hidden?: string[];
   /** The run a profile frame shows (refused on any other frame). */
   run?: string;
+  /** VP overrides to merge by layer id: a part `null` clears it, a layer `null` or `{}` clears its override. */
+  layers?: Record<string, { [K in keyof FrameLayer]?: FrameLayer[K] | null } | null>;
+  /** Trip overrides to merge (`<trip>` or `<trip>|<layer>`): `false` hides, `true` or `null` clears. */
+  trips?: Record<string, boolean | null>;
 }
 /** One change to a stored sheet. */
 export interface SheetEdit {
@@ -1839,6 +1855,16 @@ const rawEngine = {
   /** A sheet's legend ('' the whole map, for the quick sheet): kinds and symbol families it shows, most used first, at
    *  most 12. */
   sheetLegend: (sheet: string): LegendEntry[] => JSON.parse(sheet_legend(sheet)),
+  /** "Hide in all viewframes except current": VP Show off for `layers` in every frame of the sheet but `frame`, one
+   *  undo step in Sheets. `ok` or `error: ...`. */
+  sheetHideExcept: (sheet: string, frame: string, layers: string[]): string => sheet_hide_except(sheet, frame, JSON.stringify(layers)),
+  /** "Remove viewport overrides" of `layers` ([] every layer) in `frame`, or in every frame when `frame` is '' (one
+   *  undo step in Sheets). `ok` or `error: ...`. */
+  sheetRemoveOverrides: (sheet: string, frame: string, layers: string[]): string => sheet_remove_overrides(sheet, frame, JSON.stringify(layers)),
+  /** What print and PDF leave out: layers with Plot off and things that do not plot (the preview draws them). */
+  sheetNoPlot: (): NoPlot => JSON.parse(sheet_noplot()) as NoPlot,
+  /** The default layers each of a viewframe's Shows buttons switches VP Show on, by family key. */
+  sheetFrameFamilies: (): { key: string; layers: string[] }[] => JSON.parse(sheet_frame_families()),
   /** Takes viewframes off a sheet, never its last one. */
   sheetRemoveFrames: (sheet: string, ids: string[]): string => sheet_remove_frames(sheet, JSON.stringify(ids)),
   /** Changes a section grid's settings and lays it out again, one undo step. */

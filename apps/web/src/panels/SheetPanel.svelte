@@ -9,7 +9,7 @@
   import PanelUndo from '../components/PanelUndo.svelte';
   import SheetGroup from '../components/SheetGroup.svelte';
   import { engine, loadEngine } from '../lib/engine';
-  import { looks, onInk } from '../lib/ink';
+  import { layerOf, looks, onInk } from '../lib/ink';
   import { followUnits, scaleText, sheet, sheetInk } from '../lib/sheet.svelte';
   import { drawSheet, drawStoredSheet, overflows } from '../lib/sheet-draw';
   import type { SheetDef } from '../lib/engine';
@@ -600,7 +600,7 @@
       const k = shown.k;
       drawStoredSheet(sg, rendered, scene, lines, k, looks({ pxPerMm: k / 25.4 }, true), vf.sheet === chosen ? vf.frame : '', sheetInk.colour, sectionOf, art, sheetExtras(chosen));
       drawPicked(sg, new Map(rendered.frames.map((f) => [f.id, f.rect])));
-      drawn = { windows: storedWindows(rendered.frames), lines, h: rendered.h };
+      drawn = { windows: storedWindows(rendered.frames, layerOf), lines, h: rendered.h };
       drawSheetPicks(sg, drawn.windows, drawn.h, lines, new Set(pickedHere()), k, highlightColor(), isKindHidden); // in the app's accent, over the sheet
       note = (rendered.warnings.join(' ') || `${rendered.frames.length} viewframe${rendered.frames.length === 1 ? '' : 's'}`) + zoomText();
       return;

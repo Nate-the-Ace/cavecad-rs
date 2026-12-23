@@ -71,7 +71,7 @@ pub(crate) fn kind_and_layer(doc: &Document, id: Id) -> Option<(String, Id)> {
 }
 
 /// A Symbol entity's name as a type key: `sym-` added when the name lacks it.
-fn symbol_key(name: &str) -> String {
+pub(crate) fn symbol_key(name: &str) -> String {
     let name = name.trim();
     if name.is_empty() || cave_symbols::is_symbol_key(name) {
         name.to_string()
@@ -82,7 +82,7 @@ fn symbol_key(name: &str) -> String {
 
 /// The layer kind of a drawn type: a known symbol's family key, else the type itself (`default`, the palette's
 /// fallback kind, when empty). An unknown symbol keeps its own key, as the sheet legend keys it.
-fn type_kind(ty: &str) -> String {
+pub(crate) fn type_kind(ty: &str) -> String {
     let ty = ty.trim();
     if ty.is_empty() {
         return cave_style::DEFAULT.key.to_string();

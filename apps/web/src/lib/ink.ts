@@ -3,7 +3,8 @@
 // sheets (preview, print, PDF) draw in the open cave's Map Style on its paper, through each thing's layer, with a line's own
 // look on top.
 import type { TypeStyle } from './engine';
-import { NO_LAYER_LOOKS, readLayerLooks, sheetBase, type FrameLook, type LayerLooks } from './layer-looks';
+import { NO_LAYER_LOOKS, layerIdOf, readLayerLooks, sheetBase, type FrameLook, type LayerLooks } from './layer-looks';
+import { frameLooks, type FrameOverrides } from './frame-layers';
 import { parseStyle, patternName, drawing } from './line-style.svelte';
 import { dashPx } from './dash';
 import { parseItemLook, weightPx } from './item-look';
@@ -31,6 +32,12 @@ export function setInkPalette(styles: TypeStyle[], givenPaper?: string) {
 export function setLayerLooks(json: unknown) {
   layerLooks = readLayerLooks(json);
   for (const f of listeners) f();
+}
+
+/** The layer id a thing of kind `kind` is on (`layer`: the scene's, present only for a layer of your own), for a
+ *  viewframe's VP Show and VP look; `undefined` for a kind no layer lists. */
+export function layerOf(kind: string, layer?: string): string | undefined {
+  return layerIdOf(kind, layer, layerLooks);
 }
 
 /** `#rrggbb` with an alpha as a CSS colour (the hex itself when fully opaque). */
@@ -100,7 +107,10 @@ const WORD_FONTS = ['sans', 'serif', 'mono', 'cond'] as const;
 
 /** The look of a kind (`style` a line's linetype, `pxPerM` the ground scale where it is, `look` its own Map Style look,
  *  `layer` the layer of its own it is on: the scene's `layer`, absent while it is on its kind's default layer). */
-export type LookFn = (kind: string, style?: string, pxPerM?: number, look?: string, layer?: string) => Look;
+export type LookFn = ((kind: string, style?: string, pxPerM?: number, look?: string, layer?: string) => Look) & {
+  /** On a sheet: the same looks through viewframe `f`'s VP looks (its layer overrides). */
+  inFrame?: (f: FrameOverrides) => LookFn;
+};
 
 /** A kind's built-in screen weight (pixels), opacity and pattern (mm), which a cave's Map Style never changes: the
  *  working views draw with these. Falls back to the resolved values for an engine that does not send `base` yet. */
@@ -115,7 +125,7 @@ export function screenStyle(st: TypeStyle): { weight: number; opacity: number; p
  *
  * `onWhite` (a sheet: the Sheets preview, printing and PDF) draws in the cave's Map Style through layers: the look of the
  * thing's layer (a layer of its own's look, else its kind's resolved palette entry), then `frame`'s override for that
- * layer (a viewframe's, by layer id; none yet), then the line's own look (`look`, see item-look.ts) on top
+ * layer (a viewframe's VP look, by layer id: `inFrame`), then the line's own look (`look`, see item-look.ts) on top
  * (`sheetBase` in layer-looks.ts). Otherwise (the working views:
  * Map, Profile, Cross Section, sketchpad) it draws as the app always has: the kind's ink role in the theme now in force,
  * its built-in weight and opacity (`screenStyle`), and no item look; Map Style changes nothing there.
@@ -141,7 +151,7 @@ export function looks(paperPx?: { pxPerMm: number }, onWhite = false, frame?: Ma
       return { ...base, dash: dashPx(pattern, perMm, own?.scale ?? 1, drawing.dotMm) };
     };
   }
-  return (kind, style, pxPerM, look, layer) => {
+  const fn: LookFn = (kind, style, pxPerM, look, layer) => {
     const st = sheetBase(kind, palette.get(kind), layer, layerLooks, frame);
     const own = style ? parseStyle(style) : null;
     const item = parseItemLook(look);
@@ -175,4 +185,6 @@ export function looks(paperPx?: { pxPerMm: number }, onWhite = false, frame?: Ma
     if (custom) return { ...base, dash: [], custom, pxPerMm: perMm * (own?.scale ?? 1) };
     return { ...base, dash };
   };
+  fn.inFrame = (f) => looks(paperPx, true, frameLooks(f, (lt) => drawing.patterns[lt]));
+  return fn;
 }

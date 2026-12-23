@@ -531,6 +531,8 @@ fn frame(id: &str, rect: [f64; 4], shows: &str) -> Viewframe {
         twist: 0.0,
         locked: false,
         hidden: Vec::new(),
+        layers: Default::default(),
+        trips: Default::default(),
         clip: Vec::new(),
         label: String::new(),
         label_at: String::new(),

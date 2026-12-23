@@ -12,6 +12,8 @@ export type LookParts = Pick<TypeStyle, 'color' | 'mm' | 'weight' | 'opacity' | 
 export interface LayerLook extends LookParts {
   kind: string | null;
   own: boolean;
+  /** Other type keys on this default layer (a symbol family's point symbols: `sym-stalactite`, ...). */
+  members?: string[];
 }
 
 /** A viewframe's override of a layer's look (Task 7): only the parts it sets. */
@@ -36,7 +38,19 @@ export function readLayerLooks(json: unknown): LayerLooks {
     byId.set(id, l);
     if (!l.own && typeof l.kind === 'string') defaultOf.set(l.kind, id);
   }
+  // a point symbol's type falls under its family's layer (a kind with a layer of its own keeps it)
+  for (const [id, l] of byId) {
+    if (l.own || !Array.isArray(l.members)) continue;
+    for (const m of l.members) if (typeof m === 'string' && !defaultOf.has(m)) defaultOf.set(m, id);
+  }
   return { byId, defaultOf };
+}
+
+/** The layer a thing of kind `kind` is on: `layer` when that is a layer of your own (the scene's `layer`), else its
+ *  kind's default layer (a point symbol's family's); `undefined` for a kind no layer lists. */
+export function layerIdOf(kind: string, layer: string | undefined, looks: LayerLooks): string | undefined {
+  if (layer && looks.byId.get(layer)?.own) return layer;
+  return looks.defaultOf.get(kind);
 }
 
 const PARTS: (keyof LookParts)[] = ['color', 'mm', 'weight', 'opacity', 'linetype', 'pattern', 'mask', 'maskScale', 'font', 'italic', 'case', 'spacing', 'sizePt', 'taperMm'];
@@ -51,7 +65,8 @@ function over<T extends object>(base: T, parts: Partial<LookParts> | undefined):
 /**
  * The look a sheet draws a thing of kind `kind` on layer `layer` with, before the thing's own look: its layer's look when
  * that is a layer of your own, else the kind's palette entry `kindStyle` (unchanged from before layers); then `frame`'s
- * override for that layer (keyed by layer id; a thing on its default layer is looked up by its kind's default layer id).
+ * override for that layer (keyed by layer id; a thing on its default layer is looked up by its kind's default layer id,
+ * a point symbol by its family's: `members`).
  * What the look is for (`words`, `line`, `key`, `ink`) always comes from the kind. `undefined` when there is nothing to
  * draw from (an unknown kind on its default layer), as before.
  */
@@ -62,7 +77,7 @@ export function sheetBase(kind: string, kindStyle: TypeStyle | undefined, layer:
     const from: TypeStyle = kindStyle ?? ({ key: kind, label: kind, ink: 'text', words: false, line: false, under_opacity: 0.4, layer: '' } as unknown as TypeStyle);
     st = over(from, own);
   }
-  const at = layer && own?.own ? layer : looks.defaultOf.get(kind);
+  const at = layerIdOf(kind, layer, looks);
   const f = at && frame ? frame.get(at) : undefined;
   return st && f ? over(st, f) : st;
 }

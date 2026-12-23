@@ -5,6 +5,7 @@
 import { MIXED, type Prop, type Subject, type Value } from './properties.ts';
 import type { FrameEdit, GridPatch, RunInfo, SectionGridParams, SheetEdit, TitleValue } from './engine';
 import { parseScale } from './sheet-scale.ts';
+import { familyShown, vpShowPatch, type FrameLayer } from './frame-layers.ts';
 
 /** A picked viewframe: which sheet it is on, that sheet's name and grid (a section cell's), and the frame as stored. */
 export interface FrameData {
@@ -12,7 +13,7 @@ export interface FrameData {
   sheetName: string;
   /** The section grid that made the sheet, or ''. */
   group: string;
-  frame: { id: string; feet_per_inch: number; twist: number; locked: boolean; hidden: string[]; label: string; label_at?: string; shows: string };
+  frame: { id: string; feet_per_inch: number; twist: number; locked: boolean; hidden: string[]; label: string; label_at?: string; shows: string; layers?: Record<string, FrameLayer>; trips?: Record<string, boolean> };
 }
 /** A title block's typed words and what each field prints now (typed or the notebook's). */
 export interface TitleData {
@@ -53,8 +54,8 @@ export const TITLE_FIELDS = [
 ] as const;
 
 /** The eight Shows buttons of a viewframe (decision 15): the walls, the centreline, one per Draw-tab family (keys
- * are `cave_style::TOOL_GROUPS` names), every symbol, and everything else. Which kinds each holds is asked at write
- * time, so the list follows the cave. */
+ * are `cave_style::TOOL_GROUPS` names), every symbol, and everything else. Each switches VP Show on the default layers
+ * of its kinds (`cave_layers::frame_families`, asked at write time, so the list follows the cave). */
 export const FAMILIES = [
   { key: 'walls', label: 'Walls', face: 'Walls' },
   { key: 'centreline', label: 'Centreline', face: 'Centre' },
@@ -148,10 +149,11 @@ export function labelAt(stored: string | undefined): { spot: string; out: boolea
 /** The stored value for a spot and side (the default, inside top left, is the engine's `top-left`). */
 export const labelAtValue = (spot: string, out: boolean): string => `${spot}${out ? '-out' : ''}`;
 
-/** A viewframe's settings (decisions 2, 11–16): Frame (Scale, 1:N, Twist, Lock, Label), Shows (eight families), and
- * for a section cell Lock, LRUD ticks, Station mark and read-only Scale, Twist and Grid. `scales` lists the plot
- * scales in the View tab's units; `kindsOf` says which kinds a Shows family holds now. */
-export function frameProps<S extends Subject>(io: FrameIO, scales: () => [number, string][], kindsOf: (family: string) => string[]): Prop<S>[] {
+/** A viewframe's settings (decisions 2, 11–16): Frame (Scale, 1:N, Twist, Lock, Label), Shows (eight families, each
+ * VP Show of its layers in that frame), and for a section cell Lock, LRUD ticks, Station mark and read-only Scale,
+ * Twist and Grid. `scales` lists the plot scales in the View tab's units; `layersOf` says which layers a Shows family
+ * switches now. */
+export function frameProps<S extends Subject>(io: FrameIO, scales: () => [number, string][], layersOf: (family: string) => string[]): Prop<S>[] {
   const set = (s: S, e: FrameEdit) => io.sheetSetFrame(fd(s).sheet, fd(s).frame.id, e);
   // a mixed pick: a locked frame keeps its scale and twist (the hint says how many), so the change goes to the rest
   const unlessLocked = (s: S, e: FrameEdit) => (fd(s).frame.locked ? 'ok' : set(s, e));
@@ -168,8 +170,14 @@ export function frameProps<S extends Subject>(io: FrameIO, scales: () => [number
     control: 'toggle',
     look: 'button',
     applies: isMapFrame,
-    read: (s) => familyState(fd(s).frame.hidden, kindsOf(family)),
-    write: (s, v) => set(s, { hidden: withFamily(fd(s).frame.hidden, kindsOf(family), !!v) }),
+    read: (s) => {
+      const v = familyShown(fd(s).frame, layersOf(family));
+      return v === 'mixed' ? MIXED : v;
+    },
+    write: (s, v) => {
+      const ids = layersOf(family);
+      return ids.length ? set(s, { layers: vpShowPatch(ids, !!v) }) : 'ok';
+    },
   });
   const cellShows = (key: 'lrud' | 'mark', label: string): Prop<S> => ({
     id: `cell.${key}`,

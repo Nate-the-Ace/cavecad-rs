@@ -9,9 +9,13 @@ import { linesAt } from './line-editor.ts';
 import { drawStampHalo, isStampKind, leaderLook, placement } from './symbols.ts';
 import { isFillKind } from './fills.ts';
 import { smooth, type Pt } from './spline.ts';
+import { frameShows } from './frame-layers.ts';
 
 /** A drawn line as the sheet has it (map metres; any third coordinate is ignored). */
-export type SheetLine = Pick<ProfileSketch3d, 'id' | 'kind' | 'closed' | 'text' | 'style' | 'straight'> & { points: number[][] };
+export type SheetLine = Pick<ProfileSketch3d, 'id' | 'kind' | 'closed' | 'text' | 'style' | 'straight'> & { points: number[][]; layer?: string };
+
+/** The layer id of a thing of kind `kind` (`layer`: its own layer, when it has one): ink.ts's `layerOf`. */
+export type LayerOf = (kind: string, layer?: string) => string | undefined;
 
 /** One window of the map on the paper: a stored sheet's viewframe, or the quick sheet's map box. */
 export interface SheetWindow {
@@ -19,8 +23,8 @@ export interface SheetWindow {
   to: (x: number, y: number) => [number, number];
   /** Its outline on the paper, inches. */
   clip: [number, number][];
-  /** Kinds this window does not show. */
-  hidden: Set<string>;
+  /** True when the window shows this drawn thing: its VP Show and trip overrides let it through. */
+  shows: (l: SheetLine) => boolean;
   /** A section cell, profile or inset: it does not show the map at its place, so nothing of the map is picked in it. */
   section: boolean;
 }
@@ -30,14 +34,18 @@ export const SHEET_REACH_PX = 7;
 
 const rectOutline = (r: [number, number, number, number]): [number, number][] => [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
 
-/** A stored sheet's viewframes as windows, in drawing order (the last is on top). */
-export function storedWindows(frames: PlacedFrame[]): SheetWindow[] {
-  return frames.map((f) => ({ to: frameTransform(f), clip: f.clip.length >= 3 ? f.clip : rectOutline(f.rect), hidden: new Set(f.hidden), section: frameKind(f.shows) !== 'plan' })); // a section cell, a profile or an inset: nothing of the map is picked there (L8)
+/** A stored sheet's viewframes as windows, in drawing order (the last is on top); `layerOf` finds each thing's layer for
+ *  the frame's VP Show. */
+export function storedWindows(frames: PlacedFrame[], layerOf: LayerOf = () => undefined): SheetWindow[] {
+  return frames.map((f) => {
+    const vis = frameShows(f);
+    return { to: frameTransform(f), clip: f.clip.length >= 3 ? f.clip : rectOutline(f.rect), shows: (l: SheetLine) => vis(layerOf(l.kind, l.layer), l.id), section: frameKind(f.shows) !== 'plan' }; // a section cell, a profile or an inset: nothing of the map is picked there (L8)
+  });
 }
 
 /** The quick sheet's one window: the map box, the cave in its middle. */
 export function quickWindows(plan: SheetPlan, bounds: [number, number, number, number, number, number] | null): SheetWindow[] {
-  return [{ to: mapTransform(plan, bounds), clip: rectOutline(plan.map), hidden: new Set(), section: false }];
+  return [{ to: mapTransform(plan, bounds), clip: rectOutline(plan.map), shows: () => true, section: false }];
 }
 
 /** True when `p` is inside the polygon (even-odd). */
@@ -71,7 +79,7 @@ const screenOf = (w: SheetWindow, h: number, px: number) => (q: number[]): Pt =>
 export function sheetHits(windows: SheetWindow[], h: number, lines: SheetLine[], p: [number, number], px: number, hidden: (kind: string) => boolean = () => false, reachPx = SHEET_REACH_PX): string[] {
   const w = windowAt(windows, p);
   if (!w || w.section) return [];
-  const shown = lines.filter((l) => !w.hidden.has(l.kind) && !hidden(l.kind)).map((l) => ({ ...l, points: l.points.map((q) => [q[0], q[1]] as Pt) }));
+  const shown = lines.filter((l) => w.shows(l) && !hidden(l.kind)).map((l) => ({ ...l, points: l.points.map((q) => [q[0], q[1]] as Pt) }));
   const to = screenOf(w, h, px);
   return linesAt(shown, to, p[0] * px, (h - p[1]) * px, reachPx, px / 25.4).map((i) => shown[i].id);
 }
@@ -86,7 +94,7 @@ export function drawSheetPicks(g: CanvasRenderingContext2D, windows: SheetWindow
   const P = (q: [number, number]): [number, number] => [q[0] * px, (h - q[1]) * px];
   windows.forEach((w, i) => {
     if (w.section) return;
-    const mine = picked.filter((l) => !w.hidden.has(l.kind));
+    const mine = picked.filter((l) => w.shows(l));
     if (!mine.length) return;
     g.save();
     g.beginPath();

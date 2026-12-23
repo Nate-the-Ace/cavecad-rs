@@ -29,7 +29,12 @@ eq(hits([main], [3, 3]), [], 'a point half an inch off the line misses');
 eq(hits([main], [4.52, 3.47]), ['s1'], "a point inside the symbol's box hits it");
 eq(hits([main], [4.5, 3.8]), [], 'a point well clear of the symbol misses');
 eq(hits([main], [0.5, 2.5]), [], 'outside every frame: bare paper, nothing');
-eq(hits([frame('main', [1, 1, 5, 4], { hidden: ['wall'] })], [3, 2.5]), [], 'a kind the frame hides is not picked');
+// VP Show: a layer the frame hides is not picked there (layers found by kind, as ink.ts's layerOf does)
+const layerOf = (kind: string, layer?: string) => layer ?? `L-${kind}`;
+const vpHits = (frames: PlacedFrame[], p: [number, number]) => sheetHits(storedWindows(frames, layerOf), H, lines, p, PX);
+eq(vpHits([frame('main', [1, 1, 5, 4], { layers: { 'L-wall': { show: false } } })], [3, 2.5]), [], 'a layer the frame hides is not picked');
+eq(vpHits([frame('main', [1, 1, 5, 4], { layers: { 'L-wall': { color: '#ff0000' } } })], [3, 2.5]), ['w1'], 'a VP colour alone hides nothing');
+eq(vpHits([frame('main', [1, 1, 5, 4], { hide: ['w1'] })], [3, 2.5]), [], "a thing the frame's trip override hides is not picked");
 eq(hits([main], [3, 2.5], (k) => k === 'wall'), [], 'a kind the Show menu hides is not picked');
 eq(hits([frame('cell', [1, 1, 5, 4], { shows: 'section:A1' })], [3, 2.5]), [], 'a section cell shows no map: nothing picked');
 // a detail frame laid over the main one shows its own map: the main frame's line is not under the point there

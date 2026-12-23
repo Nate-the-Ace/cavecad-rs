@@ -102,19 +102,34 @@ pub(crate) fn look_parts(look: &KindLook) -> serde_json::Map<String, serde_json:
 /// "opacity", "linetype", "pattern", "mask", "maskScale", "font", "italic", "case", "spacing", "sizePt", "taperMm"}}`
 /// (the look parts as in [`palette`]): each default layer that has a look (exactly its kind's palette look) and every
 /// layer of your own (its fields over the preset's plain look). Sheets draw a thing on a layer of your own in that
-/// layer's look, then the thing's own look on top; a thing on its default layer keeps its palette entry.
+/// layer's look, then the thing's own look on top; a thing on its default layer keeps its palette entry. A default layer
+/// other type keys fall under also lists them as `members` (`symfam-formations`: `["sym-stalactite", ...]`), so the
+/// web finds a point symbol's layer (and its viewframe overrides) from its type.
 #[wasm_bindgen]
 pub fn layer_looks() -> String {
-    let all = DOC.with(|d| {
+    let (all, members) = DOC.with(|d| {
         d.borrow()
             .as_ref()
-            .map(cave_layers::layer_looks)
+            .map(|doc| {
+                (
+                    cave_layers::layer_looks(doc),
+                    cave_layers::kind_members(doc),
+                )
+            })
             .unwrap_or_default()
     });
+    // each kind's other type keys (a point symbol's under its family's layer)
+    let mut by_kind: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    for (ty, k) in members {
+        by_kind.entry(k).or_default().push(ty);
+    }
     let out: serde_json::Map<String, serde_json::Value> = all
         .into_iter()
         .map(|l| {
             let mut m = look_parts(&l.look);
+            if let Some(ms) = l.kind.as_ref().and_then(|k| by_kind.get(k)) {
+                m.insert("members".into(), ms.clone().into());
+            }
             m.insert(
                 "kind".into(),
                 l.kind.map_or(serde_json::Value::Null, Into::into),

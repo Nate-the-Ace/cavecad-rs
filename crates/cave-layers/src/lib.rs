@@ -23,6 +23,7 @@ pub mod catalogue;
 mod edit;
 mod effective;
 mod error;
+pub mod frames;
 mod groups;
 mod list;
 mod looks;
@@ -35,6 +36,10 @@ pub use edit::{
 };
 pub use effective::{effective_layer, kind_of, splay_kind};
 pub use error::LayerError;
+pub use frames::{
+    CELL_KEYS, NoPlot, frame_families, frame_hides, kind_members, layers_from_hidden, no_plot,
+    plots,
+};
 pub use groups::{
     GROUP_SEP, GroupRow, default_group_id, delete_group, file, groups, layer_groups, new_group,
     rename_group, unfile,

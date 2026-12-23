@@ -146,24 +146,10 @@ const plotScales = (): [number, string][] => {
     return [];
   }
 };
-/** Which kinds a viewframe's Shows family holds now (lib/sheet-props.ts FAMILIES). */
-const familyKinds = (family: string): string[] => {
+/** Which layers a viewframe's Shows family switches VP Show on now (`cave_layers::frame_families`). */
+const familyLayers = (family: string): string[] => {
   try {
-    if (family === 'walls') return ['passage-wall'];
-    if (family === 'centreline') return ['centerline'];
-    // Symbols: every symbol of the catalogue and any symbol kind the map holds (one the catalogue lacks), so every
-    // placed symbol belongs to a family
-    if (family === 'symbols') {
-      const placed = engine.mapLines(cave.adjusted).map((l) => l.kind);
-      return [...new Set([...engine.symbols().map((s) => s.key), ...placed].filter((k) => isSymbolKind(k)))];
-    }
-    const groups = engine.drawToolGroups();
-    const g = groups.find((x) => x.name === family);
-    if (g) return g.tools.map((t) => t.key);
-    // Other: areas, and any kind the map holds that no family names
-    const named = new Set([...groups.flatMap((x) => x.tools.map((t) => t.key)), 'passage-wall', 'centerline']);
-    const kinds = new Set([...engine.fills().map((f) => f.key), 'fill-custom', ...engine.mapLines(cave.adjusted).map((l) => l.kind)]);
-    return [...kinds].filter((k) => !named.has(k) && !isSymbolKind(k));
+    return engine.sheetFrameFamilies().find((f) => f.key === family)?.layers ?? [];
   } catch {
     return [];
   }
@@ -494,7 +480,7 @@ export const PROPERTIES: Prop[] = [
   ...tripProps(tripIO, tripOfSubject, (m) => formatLength(m, cave.units, 1), stationChoices),
   ...memberProps(tripIO, memberOf),
   ...haloProps(engine, (m) => formatLength(m, cave.units)),
-  ...frameProps(engine, plotScales, familyKinds),
+  ...frameProps(engine, plotScales, familyLayers),
   ...gridProps({ sheetGridSet: gridSet }, paperNames, plotScales, tripChoices, shownStations),
   ...sheetProps(engine, paperNames),
   ...titleProps(engine),

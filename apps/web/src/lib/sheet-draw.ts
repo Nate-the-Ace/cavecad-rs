@@ -7,7 +7,8 @@
 import type { Scene, SheetPlan, ProfileSketch3d, RenderedSheet, PlacedFrame, SheetShape, StationSection, LegendEntry, ProfileScene } from './engine';
 import { drawStrokes, setSheetInk } from './section-glyph';
 import { drawStamp } from './symbols';
-import { paperColor, paperInk, type Look, type LookFn } from './ink';
+import { layerOf, paperColor, paperInk, type Look, type LookFn } from './ink';
+import { frameShows, type NoPlot } from './frame-layers';
 import { weightPx } from './item-look';
 import { frameTransform, mapTransform } from './sheet-geom';
 import { drawKeyRamp, type KeyRampInfo } from './sheet-key';
@@ -24,6 +25,9 @@ const FT_PER_M = 1 / 0.3048;
 export interface SheetExtras {
   legend?: LegendEntry[];
   profile?: (run: string) => ProfileScene | null;
+  /** Drawing to print (print, PDF, a saved picture): things that do not plot (`noplot`) are left out. The preview draws them. */
+  printing?: boolean;
+  noplot?: NoPlot;
 }
 
 /** How the furniture is drawn: the paper and ink, colour or B&W, the key's ramp, the legend's entries and the looks. */
@@ -94,12 +98,14 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
   g.rect(plan.map[0] * px, H - plan.map[3] * px, (plan.map[2] - plan.map[0]) * px, (plan.map[3] - plan.map[1]) * px);
   g.clip();
   const printLook = colour ? look : (kind: string, style?: string, pxPerM?: number, own?: string, layer?: string): Look => ({ ...look(kind, style, pxPerM, own, layer), color: ink });
+  const shows = frameShows(null, extras.printing, extras.noplot); // the quick sheet has no frame: only Plot, when printing
+  const wallsShow = shows(layerOf('passage-wall'));
   // the passage: fills, overlaps and the walls split over and under (sheet-passage-draw.ts)
   const mapArea: [number, number, number, number] = [plan.map[0] * px, H - plan.map[3] * px, (plan.map[2] - plan.map[0]) * px, (plan.map[3] - plan.map[1]) * px];
-  const drewWalls = art ? drawPassage(g, art, toPx, { back, colour, pxPerMm: px / 25.4, wall: printLook('wall'), area: mapArea, paper: margins }) : false;
+  const drewWalls = art ? drawPassage(g, art, toPx, { back, colour, pxPerMm: px / 25.4, wall: wallsShow ? printLook('wall') : null, area: mapArea, paper: margins }) : false;
   if (scene) {
     // the survey's own linework in its Map Style kinds (black on white in black-and-white printing)
-    if (!drewWalls) {
+    if (!drewWalls && wallsShow) {
       strokeIn(g, printLook('wall')); // on a printed map the survey's walls are the cave's walls
       for (const wall of scene.walls) {
         g.beginPath();
@@ -111,7 +117,9 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
         g.stroke();
       }
     }
+    const legLayer = layerOf('centerline'); // a shot's layer is the Centreline, whatever role the solved survey gives it
     for (const l of scene.legs) {
+      if (!shows(legLayer, l.shot)) continue;
       strokeIn(g, printLook(legKind(l.style)));
       const [a, b] = [toPx(l.from[0], l.from[1]), toPx(l.to[0], l.to[1])];
       g.beginPath();
@@ -123,7 +131,7 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
   }
   drawStrokes(
     g,
-    lines.map((l) => ({ id: l.id, kind: l.kind, points: l.points.map((p) => [p[0], p[1]] as [number, number]), widths: l.widths, closed: l.closed, text: l.text, style: l.style, look: l.look })),
+    lines.filter((l) => shows(layerOf(l.kind, l.layer), l.id)).map((l) => ({ id: l.id, kind: l.kind, points: l.points.map((p) => [p[0], p[1]] as [number, number]), widths: l.widths, closed: l.closed, text: l.text, style: l.style, look: l.look, layer: l.layer })),
     toPx,
     printLook,
     1, // the look's weight is already its paper size in these pixels (looks({ pxPerMm }, true)): no sheet scale on top
@@ -160,9 +168,13 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
   g.fillStyle = ink;
   g.lineCap = 'round';
   g.lineJoin = 'round';
-  const printLook = colour ? look : (kind: string, style?: string, pxPerM?: number, own?: string, layer?: string): Look => ({ ...look(kind, style, pxPerM, own, layer), color: ink });
+  const inInk = (l: LookFn): LookFn => (colour ? l : (kind: string, style?: string, pxPerM?: number, own?: string, layer?: string): Look => ({ ...l(kind, style, pxPerM, own, layer), color: ink }));
+  const printLook = inInk(look);
   const main = mainFrame(sheet.frames);
   for (const f of sheet.frames) {
+    // through this frame: its VP looks over the layers' (the thing's own look still wins), and what it shows
+    const frameLook = inInk(look.inFrame?.(f) ?? look);
+    const shows = frameShows(f, extras.printing, extras.noplot);
     const to = frameTransform(f);
     const toPx = (x: number, y: number) => P(to(x, y));
     // paper behind the frame, so a frame laid over another (a detail over the main map) shows only its own map; the
@@ -185,16 +197,16 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
       if (sec) {
         drawStrokes(
           g,
-          sec.sketches.map((k) => ({ id: k.id, kind: k.kind, points: k.points, widths: k.widths, closed: k.closed, text: k.text, style: k.style, look: k.look })),
+          sec.sketches.filter((k) => shows(layerOf(k.kind, k.layer), k.id)).map((k) => ({ id: k.id, kind: k.kind, points: k.points, widths: k.widths, closed: k.closed, text: k.text, style: k.style, look: k.look, layer: k.layer })),
           toPx,
-          printLook,
+          frameLook,
           1, // the look's weight is already its paper size in these pixels (looks({ pxPerMm }, true)): no sheet scale on top
           '',
           [],
           back, // the masks behind symbols and words are the paper's colour
         );
-        if (!hidden.has('lrud')) {
-          strokeIn(g, printLook('lrud')); // the measured LRUD ends
+        if (!hidden.has('lrud') && shows(layerOf('lrud'))) {
+          strokeIn(g, frameLook('lrud')); // the measured LRUD ends
           g.setLineDash([]); // (a ring too small to carry a pattern)
           for (const m of sec.measured) {
             const [x, y] = toPx(m[0], m[1]);
@@ -206,7 +218,7 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
         if (!hidden.has('mark')) {
           const [x, y] = toPx(0, 0);
           const s = 0.05 * px;
-          const st = printLook('station'); // the station the section is cut at: its colour and opacity, a fine stroke
+          const st = frameLook('station'); // the station the section is cut at: its colour and opacity, a fine stroke
           strokeIn(g, st);
           g.lineWidth = weightPx(Math.min(st.mm, 0.25), st.sheetPxPerMm ?? 0);
           g.setLineDash([]);
@@ -229,37 +241,38 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
       continue;
     }
     const kind = frameKind(f.shows);
-    if (kind === 'profile') drawProfileFrame(g, extras.profile?.(profileRun(f.shows)) ?? null, toPx, printLook, hidden, back, ink);
-    else if (kind === 'inset') drawInsetFrame(g, scene, toPx, printLook, px, main && main !== f && frameKind(main.shows) === 'plan' ? insetOutline(main, f).map(P) : null, ink);
+    if (kind === 'profile') drawProfileFrame(g, extras.profile?.(profileRun(f.shows)) ?? null, toPx, frameLook, shows, back, ink);
+    else if (kind === 'inset') drawInsetFrame(g, scene, toPx, frameLook, px, main && main !== f && frameKind(main.shows) === 'plan' ? insetOutline(main, f).map(P) : null, ink);
     else if (kind === 'plan') {
       // the passage: fills, overlaps and the walls split over and under (sheet-passage-draw.ts)
       const frameArea: [number, number, number, number] = [f.rect[0] * px, H - f.rect[3] * px, (f.rect[2] - f.rect[0]) * px, (f.rect[3] - f.rect[1]) * px];
-      const drewWalls = art ? drawPassage(g, art, toPx, { back, colour, pxPerMm: px / 25.4, wall: hidden.has('passage-wall') ? null : printLook('wall'), area: frameArea, paper: margins }) : false;
+      const wallsShow = shows(layerOf('passage-wall'));
+      const drewWalls = art ? drawPassage(g, art, toPx, { back, colour, pxPerMm: px / 25.4, wall: wallsShow ? frameLook('wall') : null, area: frameArea, paper: margins }) : false;
       if (scene) {
-        if (!drewWalls && !hidden.has('passage-wall')) {
-          strokeIn(g, printLook('wall')); // on a printed map the survey's walls are the cave's walls
+        if (!drewWalls && wallsShow) {
+          strokeIn(g, frameLook('wall')); // on a printed map the survey's walls are the cave's walls
           for (const wall of scene.walls) {
             g.beginPath();
             wall.forEach((p, i) => (i === 0 ? g.moveTo(...toPx(p[0], p[1])) : g.lineTo(...toPx(p[0], p[1]))));
             g.stroke();
           }
         }
-        if (!hidden.has('centerline')) {
-          for (const l of scene.legs) {
-            strokeIn(g, printLook(legKind(l.style)));
-            g.beginPath();
-            g.moveTo(...toPx(l.from[0], l.from[1]));
-            g.lineTo(...toPx(l.to[0], l.to[1]));
-            g.stroke();
-          }
+        const legLayer = layerOf('centerline'); // a shot's layer is the Centreline, whatever role the solved survey gives it
+        for (const l of scene.legs) {
+          if (!shows(legLayer, l.shot)) continue;
+          strokeIn(g, frameLook(legKind(l.style)));
+          g.beginPath();
+          g.moveTo(...toPx(l.from[0], l.from[1]));
+          g.lineTo(...toPx(l.to[0], l.to[1]));
+          g.stroke();
         }
         strokeDone(g, ink);
       }
       drawStrokes(
         g,
-        lines.filter((l) => !hidden.has(l.kind)).map((l) => ({ id: l.id, kind: l.kind, points: l.points.map((p) => [p[0], p[1]] as [number, number]), widths: l.widths, closed: l.closed, text: l.text, style: l.style, look: l.look })),
+        lines.filter((l) => shows(layerOf(l.kind, l.layer), l.id)).map((l) => ({ id: l.id, kind: l.kind, points: l.points.map((p) => [p[0], p[1]] as [number, number]), widths: l.widths, closed: l.closed, text: l.text, style: l.style, look: l.look, layer: l.layer })),
         toPx,
-        printLook,
+        frameLook,
         1, // the look's weight is already its paper size in these pixels (looks({ pxPerMm }, true)): no sheet scale on top
         '',
         (scene?.stations ?? []).map((s) => [s.at[0], s.at[1]] as [number, number]),
@@ -289,20 +302,20 @@ function polyline(g: CanvasRenderingContext2D, pts: [number, number][]): void {
 
 /** A profile frame (already clipped): the run's extended profile from its band — profile walls, survey legs and the
  *  profile sketches — in the sheet's looks, `[along, up]` metres through the frame. */
-function drawProfileFrame(g: CanvasRenderingContext2D, band: ProfileScene | null, toPx: (x: number, y: number) => [number, number], look: LookFn, hidden: Set<string>, back: string, ink: string): void {
+function drawProfileFrame(g: CanvasRenderingContext2D, band: ProfileScene | null, toPx: (x: number, y: number) => [number, number], look: LookFn, shows: (layer?: string, id?: string) => boolean, back: string, ink: string): void {
   if (!band) return;
-  if (!hidden.has('passage-wall')) {
+  if (shows(layerOf('passage-wall'))) {
     strokeIn(g, look('wall'));
     for (const run of [...band.ceiling, ...band.floor]) polyline(g, run.map((q) => toPx(q[0], q[1])));
   }
-  if (!hidden.has('centerline')) {
+  if (shows(layerOf('centerline'))) {
     strokeIn(g, look('centerline'));
     for (const l of band.legs) polyline(g, [toPx(l[0], l[1]), toPx(l[2], l[3])]);
   }
   strokeDone(g, ink);
   drawStrokes(
     g,
-    band.sketches.filter((k) => !hidden.has(k.kind)).map((k) => ({ id: k.id, kind: k.kind, points: k.points, widths: k.widths, closed: k.closed, text: k.text, style: k.style, look: k.look })),
+    band.sketches.filter((k) => shows(layerOf(k.kind, k.layer), k.id)).map((k) => ({ id: k.id, kind: k.kind, points: k.points, widths: k.widths, closed: k.closed, text: k.text, style: k.style, look: k.look, layer: k.layer })),
     toPx,
     look,
     1, // the look's weight is already its paper size in these pixels
