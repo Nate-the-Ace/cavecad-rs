@@ -34,6 +34,7 @@ import { account, whenPhaseKnown } from './account.svelte';
 import { CAPTURE } from './capture-build';
 import { layoutKeeps, nonMemberPhase, requestFate } from './account-api';
 import { phone, showPhoneTab } from './phone.svelte';
+import type { Group } from '../components/Ribbon.svelte';
 
 const LAYOUT_KEY = 'cavecad.layout.v1';
 
@@ -46,6 +47,8 @@ interface PanelDef {
   width?: number;
   /** When closed and opened, join the group holding this panel as a tab, if it is open. */
   openWithin?: string;
+  /** The panel's own contextual ribbon tab, shown while it is the active panel (spec 2026-12-23-panel-tabs-design). */
+  tab?: () => Group[];
 }
 
 /** Every panel the workspace can show. Add new panels here. */
@@ -73,7 +76,8 @@ export const PANELS: Record<string, PanelDef> = {
 
 /** Which panels are open right now (drives the View tab's toggles). */
 /** Which panels are open, and which of those can be seen right now (not behind another tab). */
-export const panelState = $state<{ open: Record<string, boolean>; visible: Record<string, boolean> }>({ open: {}, visible: {} });
+/** `active` is the active panel (the one last clicked into), '' when none. */
+export const panelState = $state<{ open: Record<string, boolean>; visible: Record<string, boolean>; active: string }>({ open: {}, visible: {}, active: '' });
 
 let api: DockviewApi | null = null;
 
@@ -83,6 +87,8 @@ function refreshOpen() {
     panelState.open[id] = panel !== undefined;
     panelState.visible[id] = !!panel?.api.isVisible;
   }
+  const id = api?.activePanel?.id ?? '';
+  panelState.active = id in PANELS ? id : '';
 }
 
 function defaultLayout(a: DockviewApi) {
