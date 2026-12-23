@@ -154,3 +154,7 @@ PhotoTiltTurn Photo Number
 PhotoHeadingGiven Photo Number
 PhotoTiltGiven Photo Number
 NoteLanguage VoiceNote Text
+FeatureColor Feature Text
+FeatureWeight Feature Number
+FeatureOpacity Feature Number
+FeatureMask Feature Text

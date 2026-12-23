@@ -285,6 +285,14 @@ pub enum Field {
     /// that leaves that point (to the next, or from the last back to the first on a loop) is straight, `0` when it is
     /// part of the smooth curve. Empty, or of another length than the points, means every stretch is curved.
     FeatureStraight,
+    /// This one drawn thing's own ink colour, `#rrggbb`, when it differs from its kind's (Map Style). Empty: By Kind.
+    FeatureColor,
+    /// This one drawn thing's own line weight, paper millimetres (Map Style). Empty: By Kind.
+    FeatureWeight,
+    /// This one drawn thing's own opacity, 0 to 1 (Map Style). Empty: By Kind.
+    FeatureOpacity,
+    /// A paper-coloured mask behind this symbol or text: `1` on, `0` off, empty By Kind (Map Style).
+    FeatureMask,
     /// Free-form tags.
     FeatureTags,
     /// Which symbol from the palette.
@@ -564,7 +572,8 @@ impl Field {
             FeatureFlip => (K::Feature, V::Flag),
             FeatureText | FeatureNote => (K::Feature, V::Text),
             FeatureAnchored => (K::Feature, V::Anchored),
-            FeatureStyle | FeatureStraight => (K::Feature, V::Text),
+            FeatureStyle | FeatureStraight | FeatureColor | FeatureMask => (K::Feature, V::Text),
+            FeatureWeight | FeatureOpacity => (K::Feature, V::Number),
             FeatureTags => (K::Feature, V::Map),
             SymbolName => (K::Symbol, V::Text),
             SymbolAt => (K::Symbol, V::Point),
