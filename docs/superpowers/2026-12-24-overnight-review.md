@@ -81,7 +81,8 @@ random seeds, printed for replay) or `tools/fuzz.sh <seed>…`. Last run: **10 f
   `number-not-finite` / `tdr-not-finite` warning instead of vanishing silently. A scan of all 3,934 local test survey
   files showed no new warnings, so valid files import as before.
 - **Edits from other devices** (`crates/cave-doc/tests/fuzz_ops.rs`, 2,800 cases): valid edits converge in any order;
-  junk is refused or ignored. Found **5 edit-log bugs, NOT fixed** (they change core merge rules; your call). None
+  junk is refused or ignored. Found **5 edit-log bugs, FIXED 2026-12-23 at Nathan's word** (see "Edit-log fixes" below).
+  As first reported (your call at the time): None
   happen in normal use — they need damaged or forged edits. Each has a failing test kept as `#[ignore = "bug: …"]`:
   1. An edit stamped at the clock's ceiling (`MAX_COUNTER`) bricks all further editing of that cave.
      *Suggested fix:* refuse incoming ops with a counter above `MAX_COUNTER - headroom` (e.g. 2^20 ticks).
@@ -98,3 +99,22 @@ random seeds, printed for replay) or `tools/fuzz.sh <seed>…`. Last run: **10 f
   editing deleted things, switching caves mid-group). **No bugs found.**
 - **Interface fuzzer (Playwright): not built** — it needs `npm i -D @playwright/test` plus a browser download, so it
   waits for your go-ahead.
+
+## Edit-log fixes (2026-12-23, "Fix them")
+
+All five repro tests now run (no `#[ignore]`), and the junk fuzzer also checks that the log plus every junk op, delivered
+in any order, gives the same document.
+
+1-2. **Clock ceiling.** A clock follows another editor's op only up to `FOLLOW_LIMIT` (half of `MAX_COUNTER`); an op
+   above it is still applied and wins its fields, but no clock jumps to it, so local edits keep their room. An editor's
+   own ops are always followed (a reopened cave carries on). (The suggested "refuse above a headroom" would not work:
+   any editor that sat at the refusal line would make ops everyone else refuses.) `edit` now checks every action, and
+   that the clock has room for all of them, before applying any: all or nothing.
+3. **Kind disagreement.** Ops that name an id as another kind are kept aside per kind (`Document.others`, also in the
+   snapshot and JSON), never refused, so every copy holds the same ops; the id shows a live one, then the lower kind.
+   (The suggested "earlier stamp wins" was tried and dropped: a later edit could flip which kind shows, and a snapshot
+   cannot keep the first stamp.) A local edit may use any kind the id holds, so undo still works.
+4. **Same-stamp ties** are settled by content (the value's JSON; Create beats Remove).
+5. **`Stamp::ZERO` ops are refused** (`ClockOutOfRange`): no editor makes that stamp.
+
+Checks: `cargo test` 1464 passed / 0 failed, clippy clean, code index current, `tools/fuzz.sh` all pass.

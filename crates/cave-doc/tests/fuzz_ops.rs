@@ -406,15 +406,14 @@ fn consistent(doc: &Document) {
             Action::Create { id, kind } | Action::Remove { id, kind } => (*id, *kind),
             Action::Set { id, field, .. } => (*id, field.kind()),
         };
-        let k = *kind_of.entry(id).or_insert(kind);
-        assert_eq!(k, kind, "one id holds two kinds: {op:?}");
+        // ops that named an id as another kind are kept aside; only the shown entity's kind is checked below
+        kind_of.entry(id).or_insert(kind);
     }
     for op in &snap {
         if let Action::Set { id, field, value } = &op.action {
             assert_eq!(value.value_type(), field.value_type(), "{op:?}");
             assert!(value.is_valid(), "stored an invalid value: {op:?}");
-            if let Some(e) = doc.entity(*id) {
-                assert_eq!(e.kind(), field.kind());
+            if let Some(e) = doc.entity(*id).filter(|e| e.kind() == field.kind()) {
                 assert_eq!(&e.get(*field), value);
                 assert_eq!(e.stamp(*field), Some(op.stamp));
                 let _ = (
@@ -714,10 +713,8 @@ fn junk(rng: &mut Rng, doc: &Document, log: &[Op], known: &[(Id, Kind)]) -> (Op,
                 stamp: stamp(rng),
                 action,
             };
-            (
-                op,
-                Expect::Refused(|e| matches!(e, ApplyError::KindMismatch(_))),
-            )
+            // kept aside, not refused: which kind shows is settled the same way on every copy
+            (op, Expect::Accepted)
         }
         3 => {
             let counter = match rng.below(3) {
@@ -770,7 +767,7 @@ fn junk(rng: &mut Rng, doc: &Document, log: &[Op], known: &[(Id, Kind)]) -> (Op,
         }
         6 if !log.is_empty() => (log[rng.below(log.len())].clone(), Expect::Ignored),
         7 => {
-            // out of order: an old clock (never the exact zero stamp; see the ignored test below), or any actor
+            // out of order: an old clock (never the exact zero stamp, which is refused), or any actor
             let counter = match rng.below(4) {
                 0 => 0,
                 1 => 1,
@@ -836,9 +833,7 @@ fn junk_ops_are_refused_or_ignored_and_never_corrupt_the_document() {
                             doc == before && doc.revision() == rev,
                             "a refusal changed the document"
                         );
-                        if !matches!(e, ApplyError::KindMismatch(_)) {
-                            order_free_refusals.push(op.clone());
-                        }
+                        order_free_refusals.push(op.clone());
                         tally.0 += 1;
                     }
                     Expect::Ignored => {
@@ -864,8 +859,19 @@ fn junk_ops_are_refused_or_ignored_and_never_corrupt_the_document() {
                 );
             }
             consistent(&doc);
-            // everything the devices did is still there and still idempotent
+            // the log and every junk op, delivered in any order, give the same document
             let settled = doc.clone();
+            let mut all: Vec<&Op> = log.iter().chain(&trail).collect();
+            rng.shuffle(&mut all);
+            let mut any_order = Document::new(ActorId(502));
+            for op in all {
+                let _ = any_order.apply(op);
+            }
+            assert!(
+                any_order == settled,
+                "the order of delivery changed the result"
+            );
+            // everything the devices did is still there and still idempotent
             for op in &log {
                 doc.apply(op).unwrap();
             }
@@ -891,7 +897,7 @@ fn junk_ops_are_refused_or_ignored_and_never_corrupt_the_document() {
             let live: Vec<(Id, Kind)> = h
                 .known
                 .iter()
-                .filter(|(id, _)| doc.entity(*id).is_some())
+                .filter(|(id, k)| doc.entity(*id).is_some_and(|e| e.kind() == *k))
                 .copied()
                 .collect();
             if !live.is_empty() {
@@ -1066,7 +1072,7 @@ fn damaged_serialized_ops_never_panic_or_corrupt() {
     );
 }
 
-// ---- found by the fuzzer: minimal repros, kept so the fix has a test waiting
+// ---- found by the fuzzer (2026-12-24), fixed: minimal repros
 
 fn station(id: Id, counter: u64, actor: u64) -> Op {
     Op {
@@ -1081,11 +1087,9 @@ fn station(id: Id, counter: u64, actor: u64) -> Op {
     }
 }
 
-/// An op stamped exactly at `MAX_COUNTER` is accepted, but then the clock ticks past it and every local edit is
-/// refused as `ClockOutOfRange`; an edit of two actions one tick below the ceiling is half applied and still reported
-/// as refused.
+/// An op stamped exactly at `MAX_COUNTER` used to drag the clock to the ceiling, so every later local edit was
+/// refused. Another editor's op above `FOLLOW_LIMIT` is applied but no longer followed.
 #[test]
-#[ignore = "bug: after an op stamped exactly MAX_COUNTER every local edit is refused as ClockOutOfRange"]
 fn a_clock_at_the_ceiling_still_edits() {
     let mut d = Document::new(ActorId(1));
     d.apply(&station(Id::from_u128(1), MAX_COUNTER, 2))
@@ -1101,14 +1105,13 @@ fn a_clock_at_the_ceiling_still_edits() {
     );
 }
 
-/// One tick below the ceiling, an edit of two actions applies the first, refuses the second, and reports the whole edit
-/// as refused: the document changed although `edit` promises all or nothing.
+/// An edit with more actions than the clock has room for used to apply the first and refuse the rest; it is now refused
+/// whole. (The editor's own op puts its clock one tick below the ceiling.)
 #[test]
-#[ignore = "bug: an edit that crosses MAX_COUNTER is half applied and reported as refused"]
 fn an_edit_just_below_the_ceiling_is_all_or_nothing() {
     let probe = Id::from_u128(2);
     let mut d = Document::new(ActorId(1));
-    d.apply(&station(Id::from_u128(1), MAX_COUNTER - 1, 2))
+    d.apply(&station(Id::from_u128(1), MAX_COUNTER - 1, 1))
         .unwrap();
     let before = d.clone();
     let got = d.edit(vec![
@@ -1122,16 +1125,22 @@ fn an_edit_just_below_the_ceiling_is_all_or_nothing() {
             value: Value::Text("A".into()),
         },
     ]);
+    assert_eq!(got.map(|_| ()), Err(ApplyError::ClockOutOfRange));
     assert!(
-        got.is_ok() || d == before,
-        "a refused edit must change nothing (all or nothing), got {got:?}"
+        d == before,
+        "a refused edit must change nothing (all or nothing)"
     );
+    // one action still fits
+    d.edit(vec![Action::Create {
+        id: probe,
+        kind: Kind::Station,
+    }])
+    .expect("the last tick is usable");
 }
 
-/// Two ops that disagree about an id's kind: whichever arrives first claims the id and the other is refused, so two
-/// devices that receive them in different orders hold different documents for ever.
+/// Two ops that disagree about an id's kind used to diverge (the first to arrive claimed the id). Both are kept now and
+/// the live one shows (then the lower kind), on every copy.
 #[test]
-#[ignore = "bug: two ops naming different kinds for one id diverge by delivery order"]
 fn ops_that_disagree_about_an_ids_kind_still_converge() {
     let id = Id::from_u128(7);
     let shot = Op {
@@ -1164,12 +1173,18 @@ fn ops_that_disagree_about_an_ids_kind_still_converge() {
         a == b,
         "the order of delivery decided which kind the id has"
     );
+    assert_eq!(
+        a.entity(id).map(|e| e.kind()),
+        Some(Kind::Shot),
+        "the live kind shows"
+    );
+    let back = fresh(3, &a.snapshot());
+    assert!(back == a, "the snapshot keeps the ops set aside");
 }
 
-/// Two different ops with the same stamp (a forged or damaged op, or two devices sharing an actor): the first to
-/// arrive wins, so the order of delivery decides the value.
+/// Two different ops with the same stamp (a forged or damaged op, or two devices sharing an actor) used to keep
+/// whichever arrived first; the tie is now settled by content.
 #[test]
-#[ignore = "bug: two different ops with the same stamp diverge by delivery order (first arrival wins)"]
 fn two_different_ops_with_one_stamp_still_converge() {
     let id = Id::from_u128(7);
     let set = |text: &str| Op {
@@ -1192,22 +1207,29 @@ fn two_different_ops_with_one_stamp_still_converge() {
     assert!(a == b, "the order of delivery decided the label");
 }
 
-/// A Create or Remove stamped exactly `Stamp::ZERO` on a new id leaves an invisible entity that holds the id's kind;
-/// the snapshot leaves it out, so the snapshot does not rebuild the document (and the rebuilt copy would accept the id
-/// as another kind).
+/// A Create or Remove stamped exactly `Stamp::ZERO` used to leave an invisible entity the snapshot dropped. No editor
+/// makes that stamp (it means "never set"), so such an op is refused and the document is unchanged.
 #[test]
-#[ignore = "bug: a Create/Remove at Stamp::ZERO leaves an entity the snapshot drops"]
-fn a_zero_stamp_remove_survives_the_snapshot() {
+fn a_zero_stamp_op_is_refused() {
     let mut d = Document::new(ActorId(1));
     let id = Id::from_u128(7);
-    d.apply(&Op {
-        stamp: Stamp::ZERO,
-        action: Action::Remove {
+    for action in [
+        Action::Remove {
             id,
             kind: Kind::Shot,
         },
-    })
-    .unwrap();
-    let back = fresh(2, &d.snapshot());
-    assert!(back == d, "the snapshot does not rebuild the document");
+        Action::Create {
+            id,
+            kind: Kind::Shot,
+        },
+    ] {
+        assert_eq!(
+            d.apply(&Op {
+                stamp: Stamp::ZERO,
+                action
+            }),
+            Err(ApplyError::ClockOutOfRange)
+        );
+    }
+    assert!(d == Document::new(ActorId(2)) && d.snapshot().is_empty());
 }

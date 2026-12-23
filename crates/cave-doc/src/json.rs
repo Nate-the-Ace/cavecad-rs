@@ -28,6 +28,9 @@ pub enum JsonError {
 struct Saved {
     schema: u32,
     entities: BTreeMap<Id, Entity>,
+    /// Ops kept aside because they named an id as another kind (see `Document::apply`); absent when there are none.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    others: BTreeMap<Id, Vec<Entity>>,
 }
 
 impl Document {
@@ -36,6 +39,7 @@ impl Document {
         let saved = Saved {
             schema: SCHEMA,
             entities: self.entities.clone(),
+            others: self.others.clone(),
         };
         serde_json::to_string_pretty(&saved).expect("document is always serializable")
     }
@@ -45,6 +49,7 @@ impl Document {
         let saved = Saved {
             schema: SCHEMA,
             entities: self.entities.clone(),
+            others: self.others.clone(),
         };
         serde_json::to_string(&saved).expect("document is always serializable")
     }
@@ -63,13 +68,18 @@ impl Document {
         let saved: Saved =
             serde_json::from_value(head).map_err(|e| JsonError::Parse(e.to_string()))?;
         let mut doc = Document::new(actor);
-        for e in saved.entities.values() {
-            doc.clock.observe(e.exists.stamp);
+        for e in saved
+            .entities
+            .values()
+            .chain(saved.others.values().flatten())
+        {
+            doc.observe(e.exists.stamp);
             for f in e.fields.values() {
-                doc.clock.observe(f.stamp);
+                doc.observe(f.stamp);
             }
         }
         doc.entities = saved.entities;
+        doc.others = saved.others;
         Ok(doc)
     }
 }
