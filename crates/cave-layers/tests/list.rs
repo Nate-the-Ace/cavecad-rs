@@ -1,0 +1,591 @@
+//! The layer list and every layer edit on one device: what is listed, how Show / Lock / Plot / names / looks are kept
+//! for default layers and layers of your own, New layer from picked, moving things, groups, states, isolate and trips.
+
+use cave_doc::{Action, ActorId, Document, Field, Kind, Value};
+use cave_id::Id;
+use cave_layers::*;
+
+fn create(id: Id, kind: Kind) -> Action {
+    Action::Create { id, kind }
+}
+
+fn set(id: Id, field: Field, value: Value) -> Action {
+    Action::Set { id, field, value }
+}
+
+fn run(d: &mut Document, f: impl FnOnce(&Document) -> Result<Vec<Action>, LayerError>) {
+    let actions = f(d).unwrap();
+    if !actions.is_empty() {
+        d.edit(actions).unwrap();
+    }
+}
+
+fn feature(d: &mut Document, name: &str, ty: &str) -> Id {
+    let id = Id::from_name(name);
+    d.edit(vec![
+        create(id, Kind::Feature),
+        set(id, Field::FeatureType, Value::Text(ty.into())),
+    ])
+    .unwrap();
+    id
+}
+
+fn trip(d: &mut Document, name: &str) -> Id {
+    let id = Id::from_name(name);
+    d.edit(vec![
+        create(id, Kind::Trip),
+        set(id, Field::TripName, Value::Text(name.into())),
+    ])
+    .unwrap();
+    id
+}
+
+fn row(d: &Document, layer: Id) -> Option<LayerRow> {
+    list(d).into_iter().find(|r| r.id == layer)
+}
+
+fn wall() -> Id {
+    default_layer_id("wall")
+}
+
+// ---------------------------------------------------------------- listing
+
+#[test]
+fn a_layer_is_listed_only_while_something_is_on_it() {
+    let mut d = Document::new(ActorId(1));
+    assert!(list(&d).is_empty());
+    let f = feature(&mut d, "w1", "wall");
+    feature(&mut d, "w2", "wall");
+    feature(&mut d, "l1", "ledge");
+    let rows = list(&d);
+    assert_eq!(rows.len(), 2);
+    let w = row(&d, wall()).unwrap();
+    assert_eq!(w.count, 2);
+    assert_eq!(w.name, kind("wall").unwrap().name);
+    assert_eq!(w.kind.as_deref(), Some("wall"));
+    assert!(!w.own && w.show && !w.lock && w.plot);
+    assert!(w.look.is_some());
+    // catalogue order: wall before ledge
+    assert_eq!(rows[0].id, wall());
+    d.edit(vec![Action::Remove {
+        id: f,
+        kind: Kind::Feature,
+    }])
+    .unwrap();
+    assert_eq!(row(&d, wall()).unwrap().count, 1);
+}
+
+#[test]
+fn a_default_layer_takes_its_catalogue_name_and_an_unknown_kind_its_key() {
+    let mut d = Document::new(ActorId(1));
+    feature(&mut d, "x", "my-odd-type");
+    feature(&mut d, "l", "ledge");
+    let odd = row(&d, default_layer_id("my-odd-type")).unwrap();
+    assert_eq!(odd.name, "my-odd-type");
+    assert_eq!(
+        row(&d, default_layer_id("ledge")).unwrap().name,
+        kind("ledge").unwrap().name
+    );
+}
+
+#[test]
+fn survey_and_media_things_list_their_fixed_layers_and_media_has_no_look() {
+    let mut d = Document::new(ActorId(1));
+    let (st, p) = (Id::from_name("st"), Id::from_name("ph"));
+    d.edit(vec![
+        create(st, Kind::Station),
+        create(p, Kind::Photo),
+        set(p, Field::PhotoPath, Value::Text("images/a.jpg".into())),
+    ])
+    .unwrap();
+    let s = row(&d, default_layer_id("station")).unwrap();
+    assert!(s.look.is_some());
+    let ph = row(&d, default_layer_id("photo")).unwrap();
+    assert!(ph.look.is_none());
+}
+
+#[test]
+fn a_default_layers_look_follows_the_caves_map_style() {
+    let mut d = Document::new(ActorId(1));
+    feature(&mut d, "w", "wall");
+    run(&mut d, |d| set_look(d, wall(), "color", "#ff0000"));
+    assert_eq!(
+        row(&d, wall()).unwrap().look.unwrap().color.hex(),
+        "#ff0000"
+    );
+    // stored as the kind's Map Style, not on a Layer entity
+    assert_eq!(
+        cave_draw::map_style(&d).kinds["wall"].color.unwrap().hex(),
+        "#ff0000"
+    );
+    assert!(d.entity(wall()).is_none());
+    // unchanged: nothing to do
+    assert!(set_look(&d, wall(), "color", "#FF0000").unwrap().is_empty());
+}
+
+// ---------------------------------------------------------------- show, lock, plot, name, note
+
+#[test]
+fn the_first_setting_of_a_default_layer_makes_its_entity_and_unchanged_is_empty() {
+    let mut d = Document::new(ActorId(1));
+    feature(&mut d, "w", "wall");
+    assert!(set_show(&d, wall(), true).unwrap().is_empty());
+    let a = set_show(&d, wall(), false).unwrap();
+    assert!(matches!(
+        a[0],
+        Action::Create {
+            kind: Kind::Layer,
+            ..
+        }
+    ));
+    d.edit(a).unwrap();
+    assert!(!row(&d, wall()).unwrap().show);
+    assert!(set_show(&d, wall(), false).unwrap().is_empty());
+    run(&mut d, |d| set_lock(d, wall(), true));
+    run(&mut d, |d| set_plot(d, wall(), false));
+    let r = row(&d, wall()).unwrap();
+    assert!(r.lock && !r.plot && !r.show && !r.own);
+}
+
+#[test]
+fn a_default_layer_may_be_renamed_and_keeps_its_kind() {
+    let mut d = Document::new(ActorId(1));
+    feature(&mut d, "w", "wall");
+    assert_eq!(set_name(&d, wall(), "  "), Err(LayerError::EmptyName));
+    run(&mut d, |d| set_name(d, wall(), "Rock walls"));
+    let r = row(&d, wall()).unwrap();
+    assert_eq!(r.name, "Rock walls");
+    assert_eq!(r.kind.as_deref(), Some("wall"));
+    run(&mut d, |d| set_note(d, wall(), "drawn on trip 3"));
+    assert_eq!(row(&d, wall()).unwrap().note, "drawn on trip 3");
+    // back to the catalogue name follows the catalogue again
+    let name = kind("wall").unwrap().name;
+    run(&mut d, |d| set_name(d, wall(), &name));
+    assert_eq!(d.entity(wall()).unwrap().text(Field::LayerName), "");
+}
+
+#[test]
+fn a_layer_that_does_not_exist_is_refused() {
+    let d = Document::new(ActorId(1));
+    let junk = Id::from_name("junk");
+    assert_eq!(set_show(&d, junk, false), Err(LayerError::NoSuchLayer));
+    assert_eq!(
+        set_look(&d, junk, "color", "#000000"),
+        Err(LayerError::NoSuchLayer)
+    );
+}
+
+#[test]
+fn a_media_layer_has_no_look_and_a_bad_value_is_refused() {
+    let mut d = Document::new(ActorId(1));
+    feature(&mut d, "w", "wall");
+    assert_eq!(
+        set_look(&d, default_layer_id("photo"), "color", "#000000"),
+        Err(LayerError::NoLook)
+    );
+    assert_eq!(
+        set_look(&d, wall(), "color", "blue-ish"),
+        Err(LayerError::BadLook)
+    );
+    assert_eq!(
+        set_look(&d, wall(), "sparkle", "1"),
+        Err(LayerError::BadLook)
+    );
+}
+
+// ---------------------------------------------------------------- own layers
+
+#[test]
+fn new_layer_from_picked_copies_the_look_and_moves_the_things() {
+    let mut d = Document::new(ActorId(1));
+    let (a, b) = (feature(&mut d, "w1", "wall"), feature(&mut d, "w2", "wall"));
+    let other = feature(&mut d, "w3", "wall");
+    run(&mut d, |d| set_look(d, wall(), "color", "#123456"));
+    run(&mut d, |d| set_look(d, wall(), "font", "serif"));
+    let l = Id::from_name("upper");
+    run(&mut d, |d| new_from(d, &[a, b], "Upper walls", l));
+    assert_eq!(effective_layer(&d, a), Some(l));
+    assert_eq!(effective_layer(&d, b), Some(l));
+    assert_eq!(effective_layer(&d, other), Some(wall()));
+    let r = row(&d, l).unwrap();
+    assert!(r.own);
+    assert_eq!(r.kind, None);
+    assert_eq!(r.count, 2);
+    assert_eq!(r.name, "Upper walls");
+    let look = r.look.unwrap();
+    assert_eq!(look.color.hex(), "#123456");
+    assert_eq!(look.font.name(), "serif");
+    assert!(d.entity(l).unwrap().flag(Field::LayerOwn));
+}
+
+#[test]
+fn new_layer_from_picked_refuses_an_empty_pick_unmovable_things_a_blank_name_and_a_taken_id() {
+    let mut d = Document::new(ActorId(1));
+    let w = feature(&mut d, "w", "wall");
+    let st = Id::from_name("st");
+    d.edit(vec![create(st, Kind::Station)]).unwrap();
+    let l = Id::from_name("new");
+    assert_eq!(new_from(&d, &[], "A", l), Err(LayerError::NothingPicked));
+    assert_eq!(
+        new_from(&d, &[w, st], "A", l),
+        Err(LayerError::NotMovable(st))
+    );
+    assert_eq!(new_from(&d, &[w], " ", l), Err(LayerError::EmptyName));
+    assert_eq!(new_from(&d, &[w], "A", w), Err(LayerError::IdTaken));
+}
+
+#[test]
+fn an_own_layers_look_is_kept_on_its_entity() {
+    let mut d = Document::new(ActorId(1));
+    let w = feature(&mut d, "w", "wall");
+    let l = Id::from_name("own");
+    run(&mut d, |d| new_from(d, &[w], "Own", l));
+    run(&mut d, |d| set_look(d, l, "color", "#00ff00"));
+    run(&mut d, |d| set_look(d, l, "weight", "0.7"));
+    run(&mut d, |d| set_look(d, l, "linetype", "dashed"));
+    run(&mut d, |d| set_look(d, l, "opacity", "0.5"));
+    run(&mut d, |d| set_look(d, l, "mask", "on"));
+    run(&mut d, |d| set_look(d, l, "taper", "2"));
+    let e = d.entity(l).unwrap();
+    assert_eq!(e.text(Field::LayerColor), "#00ff00");
+    assert_eq!(e.number(Field::LayerWeight), Some(0.7));
+    assert_eq!(e.text(Field::LayerLinetype), "dashed");
+    assert_eq!(e.number(Field::LayerOpacity), Some(0.5));
+    assert_eq!(
+        e.map(Field::LayerLook).get("mask").map(String::as_str),
+        Some("1")
+    );
+    assert_eq!(
+        e.map(Field::LayerLook).get("taper").map(String::as_str),
+        Some("2")
+    );
+    let look = row(&d, l).unwrap().look.unwrap();
+    assert_eq!(look.color.hex(), "#00ff00");
+    assert!(look.mask);
+    assert!(set_look(&d, l, "weight", "0.7").unwrap().is_empty());
+    // the wall kind's Map Style is untouched
+    assert!(!cave_draw::map_style(&d).kinds.contains_key("wall"));
+}
+
+#[test]
+fn moving_things_goes_only_to_movable_things_and_back_clears_the_field() {
+    let mut d = Document::new(ActorId(1));
+    let w = feature(&mut d, "w", "wall");
+    let w2 = feature(&mut d, "w2", "wall");
+    let l = Id::from_name("own");
+    run(&mut d, |d| new_from(d, &[w], "Own", l));
+    run(&mut d, |d| move_to(d, &[w2], l));
+    assert_eq!(effective_layer(&d, w2), Some(l));
+    assert!(move_to(&d, &[w2], l).unwrap().is_empty());
+    run(&mut d, |d| move_to(d, &[w2], wall()));
+    assert_eq!(d.entity(w2).unwrap().reference(Field::FeatureLayer), None);
+    assert_eq!(effective_layer(&d, w2), Some(wall()));
+    let leg = Id::from_name("leg");
+    d.edit(vec![create(leg, Kind::Shot)]).unwrap();
+    assert_eq!(move_to(&d, &[leg], l), Err(LayerError::NotMovable(leg)));
+    // another kind's default layer is not a place for a wall
+    assert_eq!(
+        move_to(&d, &[w2], default_layer_id("ledge")),
+        Err(LayerError::NotItsKind(w2))
+    );
+    // words and symbols move by their own fields
+    let t = Id::from_name("t");
+    d.edit(vec![create(t, Kind::Text)]).unwrap();
+    run(&mut d, |d| move_to(d, &[t], l));
+    assert_eq!(d.entity(t).unwrap().reference(Field::TextLayer), Some(l));
+}
+
+#[test]
+fn deleting_an_own_layer_puts_its_things_back_and_a_default_layer_cannot_be_deleted() {
+    let mut d = Document::new(ActorId(1));
+    let w = feature(&mut d, "w", "wall");
+    let l = Id::from_name("own");
+    run(&mut d, |d| new_from(d, &[w], "Own", l));
+    assert_eq!(delete_own(&d, wall()), Err(LayerError::NotOwn));
+    run(&mut d, |d| delete_own(d, l));
+    assert_eq!(effective_layer(&d, w), Some(wall()));
+    assert_eq!(d.entity(w).unwrap().reference(Field::FeatureLayer), None);
+    assert!(row(&d, l).is_none());
+    assert_eq!(delete_own(&d, l), Err(LayerError::NoSuchLayer));
+}
+
+// ---------------------------------------------------------------- groups
+
+#[test]
+fn default_layers_are_in_their_catalogue_group() {
+    let mut d = Document::new(ActorId(1));
+    feature(&mut d, "w", "wall");
+    let passage = default_group_id(&["Plan", "Passage"]);
+    assert_eq!(passage, group_id("Plan › Passage"));
+    assert_eq!(row(&d, wall()).unwrap().groups, vec![passage]);
+    let gs = groups(&d);
+    let p = gs.iter().find(|g| g.id == passage).unwrap();
+    assert_eq!(p.name, "Passage");
+    assert_eq!(p.parent, Some(group_id("Plan")));
+    assert!(p.default);
+    let plan = gs.iter().find(|g| g.id == group_id("Plan")).unwrap();
+    assert_eq!(plan.parent, None);
+}
+
+#[test]
+fn a_new_group_refuses_a_name_in_use_and_more_than_one_level() {
+    let mut d = Document::new(ActorId(1));
+    let g = Id::from_name("g");
+    assert_eq!(
+        new_group(&d, "passage", None, g),
+        Err(LayerError::NameInUse)
+    );
+    assert_eq!(new_group(&d, "", None, g), Err(LayerError::EmptyName));
+    run(&mut d, |d| new_group(d, "Survey notes", None, g));
+    let child = Id::from_name("child");
+    run(&mut d, |d| new_group(d, "Upper", Some(g), child));
+    assert_eq!(
+        new_group(&d, "Deeper", Some(child), Id::from_name("x")),
+        Err(LayerError::TooDeep)
+    );
+    // a sub-group of a default top group is fine; of a default sub-group is not
+    run(&mut d, |d| {
+        new_group(d, "Mine", Some(group_id("Plan")), Id::from_name("m"))
+    });
+    assert_eq!(
+        new_group(
+            &d,
+            "Deep",
+            Some(default_group_id(&["Plan", "Passage"])),
+            Id::from_name("y")
+        ),
+        Err(LayerError::TooDeep)
+    );
+    assert_eq!(
+        new_group(&d, "Lost", Some(Id::from_name("nope")), Id::from_name("z")),
+        Err(LayerError::NoSuchGroup)
+    );
+    assert_eq!(new_group(&d, "Again", None, g), Err(LayerError::IdTaken));
+}
+
+#[test]
+fn filing_and_unfiling_a_layer_and_a_removed_default_pair_means_not_in_that_group() {
+    let mut d = Document::new(ActorId(1));
+    let w = feature(&mut d, "w", "wall");
+    let g = Id::from_name("g");
+    run(&mut d, |d| new_group(d, "Mine", None, g));
+    run(&mut d, |d| file(d, wall(), g));
+    let passage = default_group_id(&["Plan", "Passage"]);
+    let mut got = row(&d, wall()).unwrap().groups;
+    got.sort();
+    let mut want = vec![passage, g];
+    want.sort();
+    assert_eq!(got, want);
+    assert!(file(&d, wall(), g).unwrap().is_empty());
+    assert!(d.entity(group_member_id(g, wall())).is_some());
+    run(&mut d, |d| unfile(d, wall(), passage));
+    assert_eq!(row(&d, wall()).unwrap().groups, vec![g]);
+    assert!(d.was_removed(group_member_id(passage, wall())));
+    assert!(unfile(&d, wall(), passage).unwrap().is_empty());
+    run(&mut d, |d| file(d, wall(), passage));
+    assert!(row(&d, wall()).unwrap().groups.contains(&passage));
+    // an own layer is filed only where it is put
+    let l = Id::from_name("own");
+    run(&mut d, |d| new_from(d, &[w], "Own", l));
+    assert!(row(&d, l).unwrap().groups.is_empty());
+    assert_eq!(
+        file(&d, l, Id::from_name("nope")),
+        Err(LayerError::NoSuchGroup)
+    );
+}
+
+#[test]
+fn renaming_and_deleting_groups_and_children_move_up() {
+    let mut d = Document::new(ActorId(1));
+    feature(&mut d, "w", "wall");
+    let plan = group_id("Plan");
+    run(&mut d, |d| rename_group(d, plan, "Drawn"));
+    assert_eq!(
+        groups(&d).iter().find(|g| g.id == plan).unwrap().name,
+        "Drawn"
+    );
+    assert!(d.entity(plan).is_some());
+    assert_eq!(
+        rename_group(&d, plan, "Control"),
+        Err(LayerError::NameInUse)
+    );
+    // deleting a default top group moves its sub-groups up a level; the layers stay
+    run(&mut d, |d| delete_group(d, plan));
+    let gs = groups(&d);
+    assert!(gs.iter().all(|g| g.id != plan));
+    let passage = default_group_id(&["Plan", "Passage"]);
+    assert_eq!(gs.iter().find(|g| g.id == passage).unwrap().parent, None);
+    assert_eq!(row(&d, wall()).unwrap().groups, vec![passage]);
+    // an own group with a child
+    let (g, c) = (Id::from_name("g"), Id::from_name("c"));
+    run(&mut d, |d| new_group(d, "Mine", None, g));
+    run(&mut d, |d| new_group(d, "Child", Some(g), c));
+    run(&mut d, |d| file(d, wall(), c));
+    run(&mut d, |d| delete_group(d, g));
+    let gs = groups(&d);
+    assert_eq!(gs.iter().find(|x| x.id == c).unwrap().parent, None);
+    assert!(row(&d, wall()).unwrap().groups.contains(&c));
+    assert_eq!(delete_group(&d, g), Err(LayerError::NoSuchGroup));
+}
+
+// ---------------------------------------------------------------- states
+
+#[test]
+fn a_state_records_every_listed_layer_and_applies_only_what_it_holds() {
+    let mut d = Document::new(ActorId(1));
+    feature(&mut d, "w", "wall");
+    feature(&mut d, "l", "ledge");
+    run(&mut d, |d| set_look(d, wall(), "color", "#ff0000"));
+    let s = Id::from_name("state");
+    run(&mut d, |d| save_state(d, "Print", s));
+    let recs = d.entity(s).unwrap().map(Field::StateRecords);
+    assert_eq!(recs.len(), 2);
+    let w = &recs[&wall().to_string()];
+    assert_eq!(w.split(';').count(), 7);
+    assert!(w.starts_with("1;0;1;#ff0000;"));
+    // change things, apply, back as saved
+    run(&mut d, |d| set_show(d, wall(), false));
+    run(&mut d, |d| set_lock(d, default_layer_id("ledge"), true));
+    run(&mut d, |d| set_look(d, wall(), "color", "#0000ff"));
+    run(&mut d, |d| apply_state(d, s));
+    let r = row(&d, wall()).unwrap();
+    assert!(r.show);
+    assert_eq!(r.look.unwrap().color.hex(), "#ff0000");
+    assert!(!row(&d, default_layer_id("ledge")).unwrap().lock);
+    assert!(apply_state(&d, s).unwrap().is_empty());
+    // a record with empty fields touches nothing there
+    let mut recs = d.entity(s).unwrap().map(Field::StateRecords);
+    recs.insert(wall().to_string(), "0;;;;;;".into());
+    d.edit(vec![set(s, Field::StateRecords, Value::Map(recs))])
+        .unwrap();
+    run(&mut d, |d| set_lock(d, wall(), true));
+    run(&mut d, |d| apply_state(d, s));
+    let r = row(&d, wall()).unwrap();
+    assert!(!r.show && r.lock);
+}
+
+#[test]
+fn states_are_renamed_deleted_and_listed() {
+    let mut d = Document::new(ActorId(1));
+    feature(&mut d, "w", "wall");
+    let s = Id::from_name("state");
+    assert_eq!(save_state(&d, " ", s), Err(LayerError::EmptyName));
+    run(&mut d, |d| save_state(d, "Print", s));
+    assert_eq!(
+        save_state(&d, "print", Id::from_name("s2")),
+        Err(LayerError::NameInUse)
+    );
+    run(&mut d, |d| rename_state(d, s, "Survey only"));
+    assert_eq!(states(&d)[0].name, "Survey only");
+    run(&mut d, |d| delete_state(d, s));
+    assert!(states(&d).is_empty());
+    assert_eq!(apply_state(&d, s), Err(LayerError::NoSuchState));
+}
+
+// ---------------------------------------------------------------- isolate
+
+#[test]
+fn isolate_hides_the_rest_and_unisolate_puts_back_exactly() {
+    let mut d = Document::new(ActorId(1));
+    feature(&mut d, "w", "wall");
+    feature(&mut d, "l", "ledge");
+    feature(&mut d, "p", "pit");
+    let (ledge, pit) = (default_layer_id("ledge"), default_layer_id("pit"));
+    run(&mut d, |d| set_show(d, pit, false));
+    run(&mut d, |d| set_lock(d, ledge, true));
+    let before: Vec<_> = list(&d).iter().map(|r| (r.id, r.show, r.lock)).collect();
+    run(&mut d, |d| isolate(d, &[wall()]));
+    assert_eq!(isolated(&d), vec![wall()]);
+    assert!(cave_draw::blobs::get(&d, "layers.isolate").is_some());
+    assert!(row(&d, wall()).unwrap().show);
+    assert!(!row(&d, ledge).unwrap().show);
+    assert!(!row(&d, pit).unwrap().show);
+    run(&mut d, unisolate);
+    let after: Vec<_> = list(&d).iter().map(|r| (r.id, r.show, r.lock)).collect();
+    assert_eq!(before, after);
+    assert!(cave_draw::blobs::get(&d, "layers.isolate").is_none());
+    assert!(unisolate(&d).unwrap().is_empty());
+}
+
+#[test]
+fn isolating_again_first_unisolates() {
+    let mut d = Document::new(ActorId(1));
+    feature(&mut d, "w", "wall");
+    feature(&mut d, "l", "ledge");
+    let ledge = default_layer_id("ledge");
+    let before: Vec<_> = list(&d).iter().map(|r| (r.id, r.show, r.lock)).collect();
+    run(&mut d, |d| isolate(d, &[wall()]));
+    run(&mut d, |d| isolate(d, &[ledge]));
+    assert!(!row(&d, wall()).unwrap().show);
+    assert!(row(&d, ledge).unwrap().show);
+    run(&mut d, unisolate);
+    let after: Vec<_> = list(&d).iter().map(|r| (r.id, r.show, r.lock)).collect();
+    assert_eq!(before, after);
+    assert_eq!(isolate(&d, &[]), Err(LayerError::NothingPicked));
+}
+
+// ---------------------------------------------------------------- trips
+
+#[test]
+fn trip_switches_and_trip_layer_switches_decide_what_shows() {
+    let mut d = Document::new(ActorId(1));
+    let t = trip(&mut d, "Trip 1");
+    let w = feature(&mut d, "w", "wall");
+    d.edit(vec![set(w, Field::FeatureTrip, Value::Ref(Some(t)))])
+        .unwrap();
+    let loose = feature(&mut d, "w2", "wall");
+    assert!(shows(&d, w) && !locked(&d, w));
+    run(&mut d, |d| set_trip_show(d, t, false));
+    assert!(!shows(&d, w));
+    assert!(shows(&d, loose));
+    run(&mut d, |d| set_trip_show(d, t, true));
+    assert!(set_trip_layer_show(&d, t, wall(), true).unwrap().is_empty());
+    run(&mut d, |d| set_trip_layer_show(d, t, wall(), false));
+    let tl = trip_layer_id(t, wall());
+    let e = d.entity(tl).unwrap();
+    assert_eq!(e.reference(Field::TripLayerTrip), Some(t));
+    assert_eq!(e.reference(Field::TripLayerLayer), Some(wall()));
+    assert!(!shows(&d, w) && shows(&d, loose));
+    run(&mut d, |d| set_trip_layer_lock(d, t, wall(), true));
+    assert!(locked(&d, w) && !locked(&d, loose));
+    run(&mut d, |d| set_trip_layer_plot(d, t, wall(), false));
+    assert!(d.entity(tl).unwrap().flag(Field::TripLayerNoPlot));
+    run(&mut d, |d| set_trip_lock(d, t, true));
+    run(&mut d, |d| set_trip_plot(d, t, false));
+    let te = d.entity(t).unwrap();
+    assert!(te.flag(Field::TripLocked) && te.flag(Field::TripNoPlot));
+    // the layer itself
+    run(&mut d, |d| set_lock(d, wall(), true));
+    assert!(locked(&d, loose));
+    run(&mut d, |d| set_show(d, wall(), false));
+    assert!(!shows(&d, loose));
+    assert_eq!(
+        set_trip_show(&d, Id::from_name("nope"), false),
+        Err(LayerError::NoSuchTrip)
+    );
+}
+
+#[test]
+fn a_trips_layers_are_the_layers_its_things_are_on() {
+    let mut d = Document::new(ActorId(1));
+    let t = trip(&mut d, "Trip 1");
+    let other = trip(&mut d, "Trip 2");
+    let (a, b, c) = (
+        feature(&mut d, "w1", "wall"),
+        feature(&mut d, "w2", "wall"),
+        feature(&mut d, "l1", "ledge"),
+    );
+    let leg = Id::from_name("leg");
+    d.edit(vec![
+        set(a, Field::FeatureTrip, Value::Ref(Some(t))),
+        set(b, Field::FeatureTrip, Value::Ref(Some(t))),
+        set(c, Field::FeatureTrip, Value::Ref(Some(other))),
+        create(leg, Kind::Shot),
+        set(leg, Field::ShotTrip, Value::Ref(Some(t))),
+    ])
+    .unwrap();
+    assert_eq!(trip_of(&d, a), Some(t));
+    let got = trip_layers(&d, t);
+    assert_eq!(got, vec![(wall(), 2), (default_layer_id("centerline"), 1)]);
+    assert_eq!(trip_layers(&d, other), vec![(default_layer_id("ledge"), 1)]);
+}

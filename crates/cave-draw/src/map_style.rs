@@ -247,6 +247,12 @@ fn stored(part: &str, value: &str) -> Option<String> {
     }
 }
 
+/// A look part's value checked and written the way a kind's look stores it (see [`LOOK_PARTS`]), or `None` when it
+/// is not a value `part` may take: the one rule a layer of your own keeps its look by too.
+pub fn look_value(part: &str, value: &str) -> Option<String> {
+    stored(part, value)
+}
+
 /// The longest kind name, or pattern name after `pat:`, a Map Style setting takes (characters).
 pub const MAX_STYLE_NAME: usize = 64;
 

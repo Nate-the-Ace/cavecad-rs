@@ -254,10 +254,12 @@ name = "cave-layers"
 version = "0.2.0"
 dependencies = [
  "cave-doc",
+ "cave-draw",
  "cave-id",
  "cave-photo",
  "cave-style",
  "cave-symbols",
+ "serde_json",
 ]
 
 [[package]]

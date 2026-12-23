@@ -11,12 +11,39 @@
 //! - Ids made from a pair ([`group_member_id`], [`trip_layer_id`]) and a default group's id ([`group_id`]) are the same
 //!   on every device, so two people filing the same layer or switching the same trip's layer write to one entity.
 
+//! - **Edits** ([`set_show`], [`new_from`], [`new_group`], [`save_state`], [`isolate`], [`set_trip_show`], ...) each
+//!   return the actions of one step, `Ok(vec![])` when nothing would change, or a [`LayerError`] in words.
+
 pub mod catalogue;
+mod edit;
 mod effective;
+mod error;
+mod groups;
+mod list;
+mod states;
+mod trips;
 
 pub use catalogue::{LayerKind, kind, kinds};
+pub use edit::{
+    delete_own, move_to, new_from, set_lock, set_look, set_name, set_note, set_plot, set_show,
+};
 pub use effective::{effective_layer, kind_of};
+pub use error::LayerError;
+pub use groups::{
+    GROUP_SEP, GroupRow, default_group_id, delete_group, file, groups, layer_groups, new_group,
+    rename_group, unfile,
+};
+pub use list::{LayerRow, Target, layer_look, list, target};
+pub use states::{
+    ISOLATE_KEY, StateRow, apply_state, delete_state, isolate, isolated, rename_state, save_state,
+    states, unisolate,
+};
+pub use trips::{
+    locked, set_trip_layer_lock, set_trip_layer_plot, set_trip_layer_show, set_trip_lock,
+    set_trip_plot, set_trip_show, shows, trip_layers, trip_of,
+};
 
+use cave_doc::{Action, Document};
 use cave_id::Id;
 
 /// The id of kind `kind`'s default layer (`wall`, `symfam-formations`, `photo`, ...): the same on every device.
@@ -37,4 +64,46 @@ pub fn group_member_id(group: Id, layer: Id) -> Id {
 /// The id of `trip`'s switches for its things on `layer`: the same on every device.
 pub fn trip_layer_id(trip: Id, layer: Id) -> Id {
     Id::from_name(&format!("trip-layer|{trip}|{layer}"))
+}
+
+/// Edits made one after another on a scratch copy of the cave, so each sees what the ones before it did; the actions
+/// add up to one step.
+pub(crate) struct Batch {
+    doc: Document,
+    out: Vec<Action>,
+}
+
+impl Batch {
+    pub(crate) fn new(doc: &Document) -> Self {
+        Batch {
+            doc: doc.clone(),
+            out: Vec::new(),
+        }
+    }
+
+    /// The cave as it is after the actions so far.
+    pub(crate) fn doc(&self) -> &Document {
+        &self.doc
+    }
+
+    /// Adds the actions `f` makes on the cave as it now is.
+    pub(crate) fn add(
+        &mut self,
+        f: impl FnOnce(&Document) -> Result<Vec<Action>, LayerError>,
+    ) -> Result<(), LayerError> {
+        let actions = f(&self.doc)?;
+        if actions.is_empty() {
+            return Ok(());
+        }
+        self.doc
+            .edit(actions.clone())
+            .map_err(|_| LayerError::IdTaken)?;
+        self.out.extend(actions);
+        Ok(())
+    }
+
+    /// Every action, in order.
+    pub(crate) fn finish(self) -> Vec<Action> {
+        self.out
+    }
 }
