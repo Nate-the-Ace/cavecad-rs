@@ -192,7 +192,7 @@ fn context_for(doc: &Document, def: &SheetDef, known: Option<u8>) -> Context {
 const ADJUSTED: bool = true;
 
 /// Kinds a legend never lists: words, not linework.
-const NOT_IN_LEGEND: [&str; 4] = ["text", "callout", "label", "closure-note"];
+const NOT_IN_LEGEND: [&str; 5] = ["text", "callout", "label", "closure-note", "name"];
 
 /// One line of a sheet's legend.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -1686,6 +1686,30 @@ mod layout_tests {
         );
         assert!(!entries(&id).iter().any(|e| e["kind"] == "centerline"));
         assert_eq!(sheet_legend("no-such-sheet"), "[]");
+    }
+
+    #[test]
+    fn a_passage_name_is_words_and_stays_out_of_the_legend() {
+        pitfall();
+        let b = bounds();
+        let (cx, cy) = ((b[0] + b[3]) / 2.0, (b[1] + b[4]) / 2.0);
+        let at = format!(
+            "[[{cx},{cy}],[{},{}],[{},{cy}]]",
+            cx + 1.0,
+            cy + 0.5,
+            cx + 2.0
+        );
+        assert_eq!(
+            crate::add_map_line("name", &at, "", false, ADJUSTED, "Main Drag", ""),
+            "ok"
+        );
+        let whole = entries("");
+        assert!(
+            !whole.iter().any(|e| e["kind"] == "name"),
+            "a name is words on the map, not a kind to key: {whole:?}"
+        );
+        let id = whole_cave_sheet();
+        assert!(!entries(&id).iter().any(|e| e["kind"] == "name"));
     }
 
     #[test]
