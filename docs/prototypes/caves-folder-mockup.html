@@ -1,0 +1,257 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Caves folder</title>
+<style>
+:root {
+  --bg:#f4f5f7; --panel:#fff; --panel-2:#eceef2; --line:#d9dce3; --text:#1b1f27; --text-strong:#0d1017; --dim:#98a2b3;
+  --hover:#e6eefc; --muted:#667085; --accent:#2563eb; --accent-bg:#e6eefc; --danger:#c2331f; --warn:#a15c00;
+  --mono:ui-monospace,'SF Mono',Menlo,monospace; --radius:8px;
+  font-family:system-ui,-apple-system,'Segoe UI',sans-serif; font-size:14px; color:var(--text);
+}
+body.dark { --bg:#121a21; --panel:#1b2633; --panel-2:#233142; --line:#2c3b4b; --text:#ecf5fe; --text-strong:#fff; --muted:#a9b8c6; --dim:#6b7c8d; --hover:#2f4560; --accent:#3b8cff; --accent-bg:#1d3554; --warn:#f0b24a; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); }
+.page { max-width:1180px; margin:0 auto; padding:24px 16px 80px; }
+h1 { font-size:22px; margin:0 0 4px; } h2 { font-size:18px; margin:40px 0 6px; }
+.sub { color:var(--muted); margin:0 0 14px; }
+.n { display:inline-grid; place-items:center; width:24px; height:24px; border-radius:12px; background:var(--accent); color:#fff; margin-right:6px; font-size:13px; }
+.top { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+.pair { display:flex; gap:24px; flex-wrap:wrap; align-items:flex-start; }
+.cap { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; margin:0 0 6px; }
+svg.i { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; vertical-align:middle; flex:none; }
+button { font:inherit; color:inherit; border:1px solid var(--line); background:var(--panel-2); border-radius:6px; padding:5px 10px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+button:hover { background:var(--hover); }
+button.go { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+button.link { border:0; background:none; color:var(--accent); padding:5px 4px; }
+button.link:hover { text-decoration:underline; background:none; }
+button.ghost { border:0; background:none; color:var(--muted); padding:4px; }
+.seg { display:inline-flex; } .seg button { border-radius:0; } .seg button+button { border-left:0; }
+.seg button:first-child { border-radius:6px 0 0 6px; } .seg button:last-child { border-radius:0 6px 6px 0; }
+.seg button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+
+/* desktop window frame */
+.win { border:1px solid var(--line); border-radius:10px; background:var(--bg); overflow:hidden; box-shadow:0 6px 24px rgba(0,0,0,.08); }
+.tb { height:30px; display:flex; align-items:center; gap:7px; padding:0 10px; background:var(--panel-2); border-bottom:1px solid var(--line); font-size:12px; color:var(--muted); }
+.tb i { width:11px; height:11px; border-radius:50%; background:#ff5f57; } .tb i:nth-child(2){background:#febc2e} .tb i:nth-child(3){background:#28c840}
+.tb span { flex:1; text-align:center; margin-right:50px; }
+
+/* dock panel */
+.dock { width:420px; background:var(--panel); }
+.tabs { display:flex; background:var(--bg); border-bottom:1px solid var(--line); font-size:13px; }
+.tabs span { padding:6px 12px; color:var(--muted); } .tabs span.on { background:var(--panel); color:var(--text-strong); border-right:1px solid var(--line); border-left:1px solid var(--line); }
+.dset { padding:10px 12px 14px; display:flex; flex-direction:column; gap:8px; }
+.dset .grp { font-size:11px; letter-spacing:.08em; color:var(--muted); text-transform:uppercase; margin-top:6px; }
+.dset .row { display:flex; align-items:center; gap:8px; min-height:30px; }
+.dset .lab { flex:0 0 92px; color:var(--muted); font-size:13px; }
+.path { font-family:var(--mono); font-size:12px; background:var(--panel-2); border:1px solid var(--line); border-radius:6px; padding:5px 8px; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:rtl; text-align:left; }
+.path bdi { direction:ltr; }
+.path.bad { border-color:var(--warn); color:var(--warn); }
+.check { display:flex; align-items:center; gap:8px; font-size:13px; }
+
+/* dialogs */
+.veil { background:rgba(0,0,0,.45); padding:34px; display:grid; place-items:center; min-height:380px; }
+.box { width:460px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:18px 20px; display:flex; flex-direction:column; gap:12px; }
+.box h3 { margin:0; font-size:17px; }
+.box label.f { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); }
+.box input[type=text] { font:inherit; font-size:14px; padding:7px 9px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--text); }
+.box fieldset { border:0; padding:0; margin:0; display:flex; gap:14px; font-size:13px; } .box legend { font-size:12px; color:var(--muted); margin-bottom:4px; padding:0; }
+.box .row { display:flex; gap:8px; justify-content:flex-end; align-items:center; }
+.box .row .sp { flex:1; }
+.where { display:flex; gap:6px; align-items:center; }
+.found { border:1px solid var(--warn); border-radius:8px; padding:10px 12px; font-size:13px; display:flex; flex-direction:column; gap:8px; }
+.found p { margin:0; }
+.tag { font-size:11px; color:var(--muted); }
+
+/* shelf */
+.shelf { width:420px; background:var(--panel); }
+.shelf .hd { display:flex; align-items:center; gap:8px; padding:8px 10px; border-bottom:1px solid var(--line); }
+.shelf .hd b { flex:1; }
+.shelf .sec { font-size:11px; letter-spacing:.08em; color:var(--muted); text-transform:uppercase; padding:10px 12px 4px; display:flex; align-items:center; gap:6px; }
+.shelf .sec span { flex:1; }
+.cv { display:flex; align-items:center; gap:10px; padding:7px 12px; border-radius:6px; margin:0 6px; }
+.cv:hover { background:var(--hover); }
+.cv .nm { flex:1; min-width:0; } .cv .nm div { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cv .nm small { color:var(--muted); font-size:12px; }
+.cv .out { color:var(--muted); }
+.cv.new .nm div { color:var(--text-strong); }
+.badge { font-size:11px; padding:1px 7px; border-radius:10px; background:var(--accent-bg); color:var(--accent); }
+
+/* finder */
+.finder { width:420px; background:var(--panel); font-size:13px; }
+.finder .r { display:flex; align-items:center; gap:6px; padding:3px 10px; }
+.finder .r.d1 { padding-left:28px; } .finder .r.d2 { padding-left:46px; color:var(--muted); }
+.finder .r.sel { background:var(--accent-bg); }
+
+.note { max-width:420px; color:var(--muted); font-size:13px; margin:6px 0 0; }
+.q { margin-top:44px; padding:14px 18px; border:1px dashed #f0b24a; border-radius:12px; max-width:900px; background:var(--panel); }
+.q li { margin:6px 0; }
+.ctl { display:flex; gap:8px; align-items:center; margin:6px 0 10px; flex-wrap:wrap; font-size:13px; color:var(--muted); }
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="folder-search" viewBox="0 0 24 24"><path d="M10.7 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v4.1"/><circle cx="17" cy="17" r="3"/><path d="m21 21-1.9-1.9"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="out" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+</svg>
+<div class="page">
+<div class="top">
+  <div><h1>Caves folder</h1><p class="sub">Desktop app only. One folder on disk holds every cave; New cave goes there without asking.</p></div>
+  <div class="seg"><button class="on" onclick="theme(false,this)">Light</button><button onclick="theme(true,this)">Dark</button></div>
+</div>
+
+<!-- 1 -->
+<h2><span class="n">1</span>Settings: where the folder is chosen</h2>
+<p class="sub">Desktop Settings panel, new <b>Files</b> group. A device setting (this computer only), like the theme.</p>
+<div class="ctl">State:
+  <span class="seg" id="setState"><button class="on" data-s="ok">Normal</button><button data-s="missing">Folder missing</button></span>
+</div>
+<div class="pair">
+  <div class="win dock">
+    <div class="tb"><i></i><i></i><i></i><span>CaveCAD</span></div>
+    <div class="tabs"><span>Display</span><span>Survey</span><span class="on">Files</span><span>Symbols</span></div>
+    <div class="dset">
+      <div class="grp">Caves folder</div>
+      <div class="row">
+        <span class="path" id="setPath" title="/Users/nathan/Documents/CaveCAD"><bdi>/Users/nathan/Documents/CaveCAD</bdi></span>
+      </div>
+      <div class="row" id="setBtns">
+        <button><svg class="i"><use href="#folder-open"/></svg>Change…</button>
+        <button><svg class="i"><use href="#out"/></svg>Reveal in Finder</button>
+      </div>
+      <div class="row" id="setMissing" style="display:none;color:var(--warn);font-size:13px;gap:6px">
+        <svg class="i"><use href="#alert"/></svg><span style="flex:1">Not found (drive unplugged?)</span>
+        <button>Make it again</button><button>Change…</button>
+      </div>
+      <label class="check"><input type="checkbox"> Ask where each new cave goes</label>
+    </div>
+  </div>
+  <div>
+    <p class="cap">What it looks like on disk</p>
+    <div class="win finder">
+      <div class="tb"><i></i><i></i><i></i><span>CaveCAD</span></div>
+      <div class="r sel"><svg class="i"><use href="#folder"/></svg>CaveCAD</div>
+      <div class="r d1"><svg class="i"><use href="#folder"/></svg>Pitfall Cave</div>
+      <div class="r d2"><svg class="i"><use href="#file"/></svg>Pitfall Cave.cavecad</div>
+      <div class="r d2"><svg class="i"><use href="#folder"/></svg>images · scans · audio · backups …</div>
+      <div class="r d1"><svg class="i"><use href="#folder"/></svg>Plumbline Pit</div>
+      <div class="r d1"><svg class="i"><use href="#folder"/></svg>Stairstep</div>
+      <div class="r d1"><svg class="i"><use href="#folder"/></svg>Wombat Hole</div>
+    </div>
+    <p class="note">Default <code>Documents/CaveCAD</code>, made the first time a cave is started. Same folder layout as today, just one parent for all.</p>
+  </div>
+</div>
+
+<!-- 2 -->
+<h2><span class="n">2</span>New cave: no picker</h2>
+<p class="sub">Type a name: the folder row shows where it will go. <b>Elsewhere…</b> stays for the odd one-off cave (a USB stick, a club share).</p>
+<div class="ctl">Try:
+  <span class="seg" id="ncState"><button class="on" data-s="before">Today</button><button data-s="after">With Caves folder</button><button data-s="clash">Name already there</button><button data-s="else">After Elsewhere…</button></span>
+</div>
+<div class="win" style="max-width:560px">
+  <div class="tb"><i></i><i></i><i></i><span>CaveCAD</span></div>
+  <div class="veil">
+    <div class="box">
+      <h3>New cave</h3>
+      <label class="f">Name <input type="text" id="ncName" value="Wombat Hole" maxlength="80" placeholder="Cave name"></label>
+      <fieldset><legend>The notes are written in</legend><label><input type="radio" name="u"> Feet</label><label><input type="radio" name="u" checked> Metres</label></fieldset>
+      <label class="f">Folder
+        <div class="where">
+          <span class="path" id="ncPath"><bdi></bdi></span>
+          <button id="ncChoose">Choose…</button>
+          <button id="ncElse" class="link" style="display:none">Elsewhere…</button>
+          <button id="ncBack" class="link" style="display:none" title="Back to the Caves folder"><svg class="i"><use href="#refresh"/></svg></button>
+        </div>
+      </label>
+      <div class="found" id="ncClash" style="display:none">
+        <p><bdi id="ncClashPath"></bdi> already holds a cave (<span id="ncClashFile"></span>).</p>
+        <div class="row" style="justify-content:flex-start"><button>Open that cave</button><button class="link">Use another name</button></div>
+      </div>
+      <div class="row"><button class="link">Learn more</button><span class="sp"></span><button>Cancel</button><button class="go" id="ncGo">Start the cave</button></div>
+    </div>
+  </div>
+</div>
+<p class="note" id="ncNote"></p>
+
+<!-- 3 -->
+<h2><span class="n">3</span>Cave Shelf: what's in the folder</h2>
+<p class="sub">On open (and on the refresh button) the shelf looks in the Caves folder. A cave folder it has never seen (copied in from a stick, a teammate, a backup) shows under <b>Found in Caves folder</b>. Click opens it and it joins the shelf.</p>
+<div class="pair">
+  <div class="win shelf">
+    <div class="tb"><i></i><i></i><i></i><span>Cave Shelf</span></div>
+    <div class="hd"><b>Cave Shelf</b><button class="ghost" title="Look in the Caves folder again"><svg class="i"><use href="#refresh"/></svg></button><button><svg class="i"><use href="#plus"/></svg>New cave…</button></div>
+    <div class="sec"><span>Found in Caves folder</span><span class="badge" style="flex:none">2</span></div>
+    <div class="cv new"><svg class="i"><use href="#folder"/></svg><div class="nm"><div>Wet Sock Cave</div><small>Added to the folder 21 Dec</small></div><button>Open</button></div>
+    <div class="cv new"><svg class="i"><use href="#folder"/></svg><div class="nm"><div>Bat Hall (from Jo)</div><small>Added to the folder today</small></div><button>Open</button></div>
+    <div class="sec"><span>Caves</span></div>
+    <div class="cv"><svg class="i" style="color:var(--warn)"><use href="#star"/></svg><div class="nm"><div>Pitfall Cave</div><small>Today 14:02</small></div></div>
+    <div class="cv"><svg class="i"><use href="#folder"/></svg><div class="nm"><div>Plumbline Pit</div><small>Yesterday</small></div></div>
+    <div class="cv"><svg class="i"><use href="#folder"/></svg><div class="nm"><div>Stairstep</div><small>18 Dec</small></div></div>
+    <div class="cv"><svg class="i out" title="Outside the Caves folder: /Volumes/CLUB/Caves/Old Mine"><use href="#out"/></svg><div class="nm"><div>Old Mine</div><small>2 Nov · /Volumes/CLUB/Caves</small></div></div>
+  </div>
+  <div>
+    <p class="note" style="margin-top:0">A cave kept outside the Caves folder (made with <b>Elsewhere…</b>, or from before this change) keeps working. It shows its place under its name so nobody has to wonder where it is.</p>
+  </div>
+</div>
+
+<!-- 4 -->
+<h2><span class="n">4</span>Changing the folder later</h2>
+<p class="sub">After <b>Change…</b> picks a new folder, if the old one held caves:</p>
+<div class="win" style="max-width:560px">
+  <div class="tb"><i></i><i></i><i></i><span>CaveCAD</span></div>
+  <div class="veil" style="min-height:260px">
+    <div class="box">
+      <h3>Move your caves?</h3>
+      <p style="margin:0;font-size:13px">7 caves are in <code>Documents/CaveCAD</code>. The new Caves folder is <code>Dropbox/Caving/CaveCAD</code>.</p>
+      <div class="row"><button>Leave them there</button><button class="go">Move 7 caves</button></div>
+    </div>
+  </div>
+</div>
+<p class="note">Move copies, checks each file, then removes the old folder. Leave them: they stay on the shelf with their old place shown, as in 3.</p>
+
+<div class="q"><b>Open refinement questions</b>
+<ol>
+  <li>Default: <code>Documents/CaveCAD</code> made silently, or ask once on the first New cave?</li>
+  <li>Keep <b>Elsewhere…</b> (and the "Ask where each new cave goes" box) for one-offs, or force every new cave into the Caves folder?</li>
+  <li>Shelf: show "Found in Caves folder" as drawn, or add found caves to the shelf by themselves with no separate list?</li>
+  <li>Changing the folder: offer to move existing caves (4), or always leave them where they are?</li>
+  <li>Home for the setting: a new <b>Files</b> tab in Settings as drawn, or a row on the Cave Shelf header (folder icon beside refresh)?</li>
+</ol></div>
+</div>
+
+<script>
+function theme(d,b){document.body.classList.toggle('dark',d);b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));}
+function seg(id,fn){const s=document.getElementById(id);s.querySelectorAll('button').forEach(b=>b.onclick=()=>{s.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));fn(b.dataset.s);});}
+seg('setState',s=>{const m=s==='missing';document.getElementById('setMissing').style.display=m?'flex':'none';document.getElementById('setBtns').style.display=m?'none':'flex';document.getElementById('setPath').classList.toggle('bad',m);});
+
+const ROOT='/Users/nathan/Documents/CaveCAD', OTHER='/Volumes/CLUB/Caves';
+let mode='before';
+const name=document.getElementById('ncName');
+function folderName(){return (name.value.trim()||'Untitled cave').replace(/[\/\\:*?"<>|]/g,'-');}
+function draw(){
+  const n=folderName();
+  const path={before:'/Users/nathan/Documents/'+n, after:ROOT+'/'+n, clash:ROOT+'/Pitfall Cave', else:OTHER+'/'+n}[mode];
+  if(mode==='clash'&&name.value!=='Pitfall Cave'){name.value='Pitfall Cave';}
+  document.querySelector('#ncPath bdi').textContent=path; document.getElementById('ncPath').title=path;
+  document.getElementById('ncChoose').style.display=mode==='before'?'':'none';
+  document.getElementById('ncElse').style.display=mode==='before'?'none':'';
+  document.getElementById('ncBack').style.display=mode==='else'?'':'none';
+  document.getElementById('ncClash').style.display=mode==='clash'?'flex':'none';
+  document.getElementById('ncClashPath').textContent=ROOT+'/Pitfall Cave';
+  document.getElementById('ncClashFile').textContent='Pitfall Cave.cavecad';
+  document.getElementById('ncGo').disabled=mode==='clash';
+  document.getElementById('ncGo').style.opacity=mode==='clash'?.45:1;
+  document.getElementById('ncNote').textContent={
+    before:'Today: the folder starts at the last place picked (else Documents) and people pick a parent folder per cave, so caves end up scattered.',
+    after:'With a Caves folder: nothing to pick. The path follows the name as it is typed.',
+    clash:'The name is checked against the Caves folder as it is typed, so the clash shows before Start is pressed.',
+    else:'Elsewhere… opened the folder picker for this cave only. The round arrow puts it back in the Caves folder.'}[mode];
+}
+seg('ncState',s=>{mode=s; if(s!=='clash'&&name.value==='Pitfall Cave')name.value='Wombat Hole'; draw();});
+name.oninput=()=>{ if(mode==='clash'){mode='after';document.querySelectorAll('#ncState button').forEach(x=>x.classList.toggle('on',x.dataset.s==='after'));} draw(); };
+draw();
+</script>
+</body></html>

@@ -1,7 +1,8 @@
 <script lang="ts">
   // Starting a cave from nothing: its name, the unit the notes are written in, and where its project
   // folder goes (made with its standard subfolders; the cave file is written into it). Everything else
-  // is built up from the scans, shot by shot, in the Notebook.
+  // is built up from the scans, shot by shot, in the Notebook. In the desktop app on a computer the folder goes in the
+  // Caves folder without asking (lib/caves-folder.svelte.ts; asked for the first time), Elsewhere… for a one-off.
   import { cave, setUnits } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
   import { confirmDiscard, openFromHome, startCave } from '../lib/files';
@@ -12,6 +13,8 @@
   import { phone } from '../lib/phone.svelte';
   import { isDesktop } from '../lib/desktop';
   import { isCaveFolder } from '../lib/folder-handle';
+  import { RotateCcw } from '@lucide/svelte';
+  import { cavesFolder, checkCavesFolder, hasCavesFolder, pickFolder, proposedCavesFolder, setCavesFolder } from '../lib/caves-folder.svelte';
 
   let name = $state('');
   let unit = $state<'ft' | 'm'>(cave.units === 'imperial' ? 'ft' : 'm');
@@ -23,11 +26,77 @@
   /** What is already where the folder would go, waiting for the person to choose. */
   let found = $state<{ kind: 'hasCave'; file: string; label: string } | { kind: 'notACave'; label: string } | { kind: 'noPlace' } | null>(null);
 
+  /** The Caves folder is used (not asked each time, not picked elsewhere for this cave). */
+  const caves = hasCavesFolder();
+  let elsewhere = $state(false);
+  /** The Caves folder proposed while none is set (or the set one is missing): the person answers before starting. */
+  let proposing = $state<string | null>(null);
+  const inFolder = $derived(caves && !cavesFolder.ask && !elsewhere && !!cavesFolder.path && cavesFolder.present);
+
   $effect(() => {
     if (!cave.newDialog) return;
     queueMicrotask(() => input?.focus());
+    if (caves && !cavesFolder.ask) {
+      void (async () => {
+        if (cavesFolder.path && (await checkCavesFolder())) return;
+        proposing = cavesFolder.path || (await proposedCavesFolder()) || '';
+      })();
+      return;
+    }
     if (folders && !place) void startPlace().then((p) => (place ??= p)).catch(() => undefined);
   });
+
+  // the Caves folder is the place, unless this cave was put elsewhere
+  $effect(() => {
+    if (inFolder) place = { kind: 'path', path: cavesFolder.path, label: cavesFolder.path };
+  });
+
+  // in the Caves folder a name already taken shows as it is typed, before Start is pressed
+  $effect(() => {
+    const at = place;
+    const n = typed();
+    if (!inFolder || !at) return;
+    const t = setTimeout(() => {
+      void look(at, n)
+        .then((there) => {
+          if (place !== at || typed() !== n) return;
+          if (there.place.kind === 'hasCave') found = { kind: 'hasCave', file: there.place.file, label: there.label };
+          else if (found?.kind === 'hasCave') found = null;
+        })
+        .catch(() => undefined);
+    }, 250);
+    return () => clearTimeout(t);
+  });
+
+  async function chooseCavesFolder() {
+    const picked = await pickFolder(proposing || null).catch(() => null);
+    if (picked) proposing = picked;
+  }
+
+  async function useCavesFolder() {
+    if (!proposing) return chooseCavesFolder();
+    try {
+      await setCavesFolder(proposing);
+      proposing = null;
+      message = '';
+    } catch (e) {
+      message = `That folder could not be used: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
+
+  async function putElsewhere() {
+    found = null;
+    message = '';
+    const at = await choosePlace(null).catch((e) => ((message = String(e)), null));
+    if (!at) return;
+    elsewhere = true;
+    place = at;
+  }
+
+  function backToFolder() {
+    found = null;
+    elsewhere = false;
+  }
 
   const typed = () => name.trim() || 'New cave';
   /** A browser starts with nothing picked: Chrome will not give a page Documents itself, only a folder inside it. */
@@ -41,6 +110,7 @@
   );
 
   async function choose() {
+    if (inFolder) return putElsewhere();
     found = null;
     message = '';
     try {
@@ -64,6 +134,7 @@
     shelf.open = false;
     name = '';
     found = null;
+    elsewhere = false;
     if (layout) workLayout(); // scans and notebook side by side, ready to start typing
   }
 
@@ -120,6 +191,8 @@
 
   const close = () => {
     found = null;
+    elsewhere = false;
+    proposing = null;
     cave.newDialog = false;
   };
 </script>
@@ -136,12 +209,23 @@
         <label><input type="radio" bind:group={unit} value="ft" /> Feet</label>
         <label><input type="radio" bind:group={unit} value="m" /> Metres</label>
       </fieldset>
-      {#if folders}
+      {#if proposing !== null}
+        <div class="found ask" role="group" aria-label="Caves folder">
+          <p><b>{cavesFolder.path ? 'The Caves folder is not there' : 'Where should your caves be kept?'}</b></p>
+          <span class="path" title={proposing}><bdi>{proposing || 'Not chosen yet'}</bdi></span>
+          <div class="row"><button onclick={chooseCavesFolder}>Choose…</button><button class="go" onclick={useCavesFolder} disabled={!proposing}>Use this folder</button></div>
+        </div>
+      {:else if folders}
         <div class="field">
           <span class="lbl">Folder</span>
           <div class="where">
             <span class="path" title="{where}: a folder named after the cave is made here for its file, scans, images and the rest"><bdi>{where}</bdi></span>
-            <button onclick={choose} disabled={busy} title={browser ? "The browser can't use Documents itself: choose a folder inside it, such as Documents/Caves" : undefined}>Choose…</button>
+            {#if inFolder}
+              <button class="else" onclick={putElsewhere} disabled={busy} title="Put this cave somewhere other than the Caves folder">Elsewhere…</button>
+            {:else}
+              <button onclick={choose} disabled={busy} title={browser ? "The browser can't use Documents itself: choose a folder inside it, such as Documents/Caves" : undefined}>Choose…</button>
+              {#if elsewhere}<button class="icon" onclick={backToFolder} title="Back to the Caves folder" aria-label="Back to the Caves folder"><RotateCcw size={14} /></button>{/if}
+            {/if}
           </div>
         </div>
       {:else}
@@ -167,7 +251,7 @@
       <div class="row">
         <button class="link" onclick={() => { close(); openHandbook('bringing-survey-data-in'); }}>Learn more</button>
         <button onclick={close}>Cancel</button>
-        <button class="go" onclick={() => create()} disabled={busy || found !== null}>Start the cave</button>
+        <button class="go" onclick={() => create()} disabled={busy || found !== null || proposing !== null}>Start the cave</button>
       </div>
     </div>
   </div>
@@ -196,4 +280,7 @@
   button:disabled { opacity: 0.5; cursor: default; }
   button.link { margin-right: auto; padding: 2px 0; border: 0; background: none; color: var(--accent); }
   button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.else { border: 0; background: none; color: var(--accent); padding: 6px 4px; }
+  button.icon { display: inline-grid; place-items: center; padding: 6px 8px; }
+  .ask .row { justify-content: flex-start; }
 </style>

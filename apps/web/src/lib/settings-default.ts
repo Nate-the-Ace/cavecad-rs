@@ -1,6 +1,6 @@
 // The settings sections the app ships with. Phone (the Settings tab): Connection, Survey, Notebook, Sketch, Cave, Display and
 // About. Dock (the user window's Options tab on desktop, web and iPad): Display, Symbols, while instruments are on, Survey
-// (the Map's live shot strip), and Tutorial (Replay tutorial): dock-sized components of their own. A module
+// (the Map's live shot strip), in the desktop app on a computer Files (the Caves folder), and Tutorial (Replay tutorial): dock-sized components of their own. A module
 // adds its own through SETTINGS_SECTIONS (lib/settings-sections.ts); neither place names a section itself.
 import { SETTINGS_SECTIONS, type SettingsSection } from './settings-sections.ts';
 import SettingsConnection from '../components/SettingsConnection.svelte';
@@ -14,8 +14,10 @@ import DockSettingsDisplay from '../components/DockSettingsDisplay.svelte';
 import DockSettingsSymbols from '../components/DockSettingsSymbols.svelte';
 import DockSettingsSurvey from '../components/DockSettingsSurvey.svelte';
 import DockSettingsTutorial from '../components/DockSettingsTutorial.svelte';
+import DockSettingsFiles from '../components/DockSettingsFiles.svelte';
+import { hasCavesFolder } from './caves-folder.svelte';
 import Stalactites from '../components/icons/Stalactites.svelte';
-import { Bluetooth, Compass, GraduationCap, Info, NotebookPen, Palette, Pencil, Shapes } from '@lucide/svelte';
+import { Bluetooth, Compass, FolderOpen, GraduationCap, Info, NotebookPen, Palette, Pencil, Shapes } from '@lucide/svelte';
 import { showInstruments } from './features';
 
 /** Registers one section unless its id is already there (HMR re-runs this module against the same registry). */
@@ -38,6 +40,8 @@ export function registerDefaultSettings(): void {
   add({ id: 'dock-display', apiVersion: 1, label: 'Display', icon: Palette, order: 40, component: DockSettingsDisplay, layouts: ['dock'] });
   add({ id: 'dock-symbols', apiVersion: 1, label: 'Symbols', icon: Shapes, order: 45, component: DockSettingsSymbols, layouts: ['dock'] });
   if (showInstruments) add({ id: 'dock-survey', apiVersion: 1, label: 'Survey', icon: Compass, order: 47, component: DockSettingsSurvey, layouts: ['dock'] });
+  // the desktop app on a computer only: a browser never learns a folder's real path, the iPad keeps caves in the app
+  if (hasCavesFolder()) add({ id: 'dock-files', apiVersion: 1, label: 'Files', icon: FolderOpen, order: 48, component: DockSettingsFiles, layouts: ['dock'] });
   add({ id: 'dock-tutorial', apiVersion: 1, label: 'Tutorial', icon: GraduationCap, order: 90, component: DockSettingsTutorial, layouts: ['dock'] });
   add({ id: 'about', apiVersion: 1, label: 'About', icon: Info, order: 60, component: SettingsAbout, layouts: ['phone'] });
 }

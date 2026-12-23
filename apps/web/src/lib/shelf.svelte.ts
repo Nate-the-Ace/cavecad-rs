@@ -312,6 +312,18 @@ export async function loadShelf() {
     if (mine.length) keepFavoriteRooms(mine);
   } else await applyFavoriteRooms();
   void checkShelf(); // damaged caves are marked on the shelf
+  for (const f of loadedHooks) void f();
+}
+
+const loadedHooks: (() => Promise<void>)[] = [];
+const forgetHooks: ((rec: ShelfRecord) => void)[] = [];
+/** Runs `f` after every shelf load (the desktop app's Caves folder adds the caves found there: caves-folder.svelte.ts). */
+export function onShelfLoaded(f: () => Promise<void>): void {
+  if (!loadedHooks.includes(f)) loadedHooks.push(f);
+}
+/** Runs `f` with each cave removed from the shelf, before it goes. */
+export function onForget(f: (rec: ShelfRecord) => void): void {
+  if (!forgetHooks.includes(f)) forgetHooks.push(f);
 }
 
 /**
@@ -623,6 +635,19 @@ export async function keepCopies(name: string, summary: CaveSummary | null, copi
   const owner = ownerForNew(viewer, 'local');
   if (owner) rec.owner = owner;
   for (const bytes of copies) await put(rec, bytes);
+  shelf.records = sorted([...shelf.records.filter((r) => r.id !== rec.id), rec]);
+  return rec.id;
+}
+
+/**
+ * Keeps a cave found in the desktop app's Caves folder on the shelf, with that folder as its home (caves-folder.svelte.ts).
+ * Its room, if it has one, is read from the file the first time it is needed (`roomId` absent). Returns the new record's id.
+ */
+export async function keepFromFolder(name: string, bytes: Uint8Array, home: { path: string; file: string }): Promise<string> {
+  const rec: ShelfRecord = { id: newId(), name, source: home.file, favorite: false, updated: Date.now(), summary: null, home: { label: home.path, file: home.file, path: home.path }, keptSince: Date.now() };
+  const owner = ownerForNew(viewer, 'local');
+  if (owner) rec.owner = owner;
+  await put(rec, bytes);
   shelf.records = sorted([...shelf.records.filter((r) => r.id !== rec.id), rec]);
   return rec.id;
 }
@@ -1088,6 +1113,7 @@ export async function setRecordHome(id: string, home: Home | null) {
 export async function forgetCave(id: string) {
   const rec = shelf.records.find((r) => r.id === id);
   if (!rec) return; // only a cave on this person's shelf
+  for (const f of forgetHooks) f(rec);
   try {
     // the desktop app's remembered scans folder for this cave goes too (the folder itself is untouched)
     forgetRoot(localStorage, caveKeyOf('local', id));
