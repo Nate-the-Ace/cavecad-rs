@@ -1,20 +1,31 @@
 <script lang="ts">
   // The Map panel's contextual tab (spec 2026-12-23-panel-tabs): what shows, clips, surface and the view. Passage,
   // 3D colour and Look are plain button groups (components/tabs/map-tab.ts).
-  import { Box, Crosshair, Lock, LockOpen, Square } from '@lucide/svelte';
+  import { Box, Crosshair, LocateFixed, Lock, LockOpen, Square } from '@lucide/svelte';
+  import PanelUndo from '../PanelUndo.svelte';
+  import SnapButton from '../SnapButton.svelte';
+  import { mapCommands } from '../../lib/map-commands';
   import { cave, option, setOption, setShowSections } from '../../lib/cave.svelte';
   import { panelCommands } from '../../lib/panel-commands.svelte';
   import { entrancePick, surface } from '../../lib/surface.svelte';
   import { CUBE_SIZES } from '../../lib/viewport/view-cube';
 
-  let { part }: { part: 'show' | 'sketches' | 'clips' | 'surface' | 'view' } = $props();
+  let { part }: { part: 'edit' | 'tools' | 'show' | 'sketches' | 'clips' | 'surface' | 'view' } = $props();
   const tick = (id: string) => (e: Event) => setOption(id, (e.currentTarget as HTMLInputElement).checked);
   const locked = $derived(option('mapLock', false));
   // the Map backs this with its own state, so it follows the cube's projection switch too
   const projection = $derived(panelCommands('map').projection?.() ?? 'perspective');
 </script>
 
-{#if part === 'show'}
+{#if part === 'edit'}
+  <!-- the Map's own history (Ctrl/Cmd+Z in the Map does the same) -->
+  <div class="col"><div class="row undo"><PanelUndo scope="map" label="on the map" /></div></div>
+{:else if part === 'tools'}
+  <div class="col">
+    <div class="row"><button class="btn" disabled={entrancePick.locating} title="Use this device's GPS as the cave's entrance (making station A1 in a new cave), download the ground there, and move the entrance to the lowest ground nearby" onclick={() => mapCommands.locate?.()}><LocateFixed size={14} /> {entrancePick.locating ? 'Locating…' : 'Locate entrance'}</button></div>
+    <div class="row snap"><SnapButton toggleOnly /></div>
+  </div>
+{:else if part === 'show'}
   <div class="grid">
     <!-- the Map redraws on its own when cave.adjusted changes (Viewport3D's reread effect) -->
     <label class="row" title="Show the survey with loop errors spread out (least-squares adjusted) instead of as measured"><input type="checkbox" bind:checked={cave.adjusted} /> Adjusted</label>
@@ -66,4 +77,6 @@
   .btn:hover:not(:disabled) { background: var(--panel-2); }
   .btn.on { background: var(--accent-bg); }
   .btn:disabled { opacity: 0.4; cursor: default; }
+  .undo :global(button) { height: 22px; }
+  .snap :global(button) { height: 22px; font: inherit; }
 </style>

@@ -214,7 +214,7 @@
         },
       },
       { label: 'Copy', icon: CopyIcon, run: () => (copyOp.on ? endCopy() : startCopy()), pressed: () => copyOp.on },
-      { label: 'Freeze', icon: EyeOff, title: 'Freeze: hide everything of the selected type in every view (the same switch as its tick box in the Map menu). Thaw all, or the Map menu, brings it back', run: () => { endCopy(); applyFreeze(); } },
+      { label: 'Freeze', icon: EyeOff, title: 'Freeze: hide everything of the selected type in every view (the same switch as its tick box in the Show list of the Map tab). Thaw all, or the Show list, brings it back', run: () => { endCopy(); applyFreeze(); } },
       { label: 'Done', icon: Check, run: () => { endCopy(); cave.selected = ''; clearPick(); } },
     ],
   };

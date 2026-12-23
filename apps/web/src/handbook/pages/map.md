@@ -23,12 +23,12 @@ The Map shows the whole cave from above or any other side, with its passage wall
 
 ![Drawing on the Map: pick a line type on the Draw tab, then draw the wall through the ends of the LRUD dimensions](map-draw-wall.mp4)
 
-The Map tab also holds **Passage** (**Void**, or the plain **Survey tube**) and **3D colour** (**Surface**, **Source**, **Trip** or **Depth**) for the 3D view, the **Look** group (**Ink style**, **Depth shading**, **Rock halo**, **Halo settings**, **Thaw all**), **Clips** and, for a cave with surface data, **Surface**. The Map menu (the button with the cave's name) keeps **Undo**, **Snap**, **Locate entrance** and the lists of what is shown.
+The Map tab also holds **Passage** (**Void**, or the plain **Survey tube**) and **3D colour** (**Surface**, **Source**, **Trip** or **Depth**) for the 3D view, the **Look** group (**Ink style**, **Depth shading**, **Rock halo**, **Halo settings**, **Thaw all**), **Clips** and, for a cave with surface data, **Surface**. Its **Edit** group holds the Map's own **Undo** and **Redo** (Ctrl/Cmd+Z in the Map does the same), its **Tools** group **Locate entrance** and **Snap**, and **Show list** the lists of what is shown. The Map panel's tab is titled with the open cave's name. On the phone these are in the Map menu (the button with the cave's name).
 
 ### Hide a trip or a kind of drawing
 
-1. Open the Map menu (the button with the cave's name).
-2. Untick a name under **Types**, **Symbols** or **Trips**.
+1. Click into the Map panel, then click **Show list** in its Map tab (on the phone, open the Map menu, the button with the cave's name).
+2. Untick a name under **Survey**, **Types**, **Symbols** or **Trips**.
 3. Click **Show everything** when you want it all back.
 
 ### Keep the view from turning
@@ -47,7 +47,7 @@ Click into the Map panel and press **Depth** in its Map tab's **3D colour** grou
 
 ### Point-snapping
 
-Click **Snap** (or press F3) to snap your drawing to the ends, middles and crossings of what is already drawn.
+Click **Snap** in the Map tab's **Tools** group (or press F3) to snap your drawing to the ends, middles and crossings of what is already drawn.
 
 A line you finish back where you started closes into a loop by itself, with or without Snap. You don't need **Close curve** for that.
 
@@ -71,7 +71,7 @@ A line you finish back where you started closes into a loop by itself, with or w
 | A line jumps from one passage to another on a different level | It hangs on stations of both levels | Select it and press **Station swap** in the line tab: it goes back to the level it starts on |
 | "Other level" button | A line starts where two passages overlap | Click it to move the line to the other level |
 | "Drag a bigger circle: at least …" | The circle round the entrance was too small | Drag a larger circle round the entrance |
-| Nothing shows, or the Map menu's lists are crowded | Types or trips are hidden | Open the Map menu, then click **Show everything** |
+| Nothing shows, or the Show list is crowded | Types or trips are hidden | Click **Show list** in the Map tab (on the phone, open the Map menu), then click **Show everything** |
 
 ## Related
 

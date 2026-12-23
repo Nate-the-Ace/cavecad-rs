@@ -410,6 +410,12 @@ export function togglePanel(id: string) {
   refreshOpen();
 }
 
+/** Sets a panel's dockview tab title (the Map's names the open cave); nothing when the panel or the dock is not up. */
+export function setPanelTitle(id: string, title: string) {
+  const panel = api?.getPanel(id);
+  if (panel && panel.title !== title) panel.api.setTitle(title);
+}
+
 /** The panel in use now (the one last pressed in or brought to the front), or '' before the dock is up. */
 export function activePanelId(): string {
   return api?.activePanel?.id ?? '';

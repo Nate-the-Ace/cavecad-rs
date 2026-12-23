@@ -9,6 +9,10 @@ export const mapCommands: {
   frame?: (box: number[], opts?: { animate?: boolean; from?: [number, number, number] }) => void;
   /** A stretch of passage to draw a wall along, as a box for `frame` (lib/drawing-section.ts); null with no cave. */
   drawingSection?: () => number[] | null;
+  /** Locate entrance: this device's GPS as the entrance (the Map tab's button; `entrancePick.locating` while it runs). */
+  locate?: () => void;
+  /** Re-reads the scene after what shows changed (the Map tab's Show list). */
+  refresh?: () => void;
 } = {};
 
 /** Where each named direction looks from (z is up, y is north). */

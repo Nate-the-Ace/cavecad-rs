@@ -37,7 +37,7 @@
   import { tolerancePx } from '../lib/commands';
   import { CUBE_SIZES, ViewCube, cubePx } from '../lib/viewport/view-cube';
   import { onTheme } from '../lib/theme';
-  import { panelState, showPanel } from '../lib/workspace.svelte';
+  import { panelState, setPanelTitle, showPanel } from '../lib/workspace.svelte';
   import { noteCounts } from '../lib/voice-files';
   import { voice } from '../lib/voice.svelte';
   import { setActiveView } from '../lib/snapshot';
@@ -112,6 +112,11 @@
   $effect(() => {
     const u = cave.units; // read first so the effect always tracks it
     view?.setUnits(u);
+  });
+
+  // The Map panel's tab names the open cave ("Map - Pitfall Cave"); the phone has no dock, so this does nothing there.
+  $effect(() => {
+    setPanelTitle('map', cave.hasCave && cave.name ? `Map - ${cave.name}` : 'Map');
   });
 
   // The view lock (View tab, or the padlock beside the cube): the map cannot be turned by accident while sketching.
@@ -317,17 +322,16 @@
     entrancePick.message = await pickEntrance(cx, cy, r);
   }
   /** One button: GPS fix as the entrance (A1 is made in a cave with no stations), the ground there, the entrance to the lowest ground nearby. */
-  let locating = $state(false);
   async function locate() {
-    if (locating) return;
-    locating = true;
+    if (entrancePick.locating) return;
+    entrancePick.locating = true;
     showMenu = false;
     entrancePick.canUndo = false;
     entrancePick.message = 'Getting your location…';
     try {
       entrancePick.message = await locateEntrance((t) => (entrancePick.message = t));
     } finally {
-      locating = false;
+      entrancePick.locating = false;
     }
     void refresh();
   }
@@ -996,6 +1000,8 @@
     mapCommands.look = (dir) => v.snapTo(dir);
     mapCommands.frame = (box, opts) => v.frame(box, opts);
     mapCommands.drawingSection = () => v.drawingSection();
+    mapCommands.locate = () => void locate();
+    mapCommands.refresh = refresh;
     // the Map tab's View group (components/tabs/MapTab.svelte) switches the projection through the view
     const offCommands = offerCommands('map', { projection: () => projection, setProjection: (p) => v.setProjection(p) }); // Fit is mapCommands.fit
 
@@ -1035,8 +1041,12 @@
   {#if timelineTrips}
     <TripTimeline trips={timelineTrips} onChange={refresh} onClose={() => (timelineTrips = null)} />
   {/if}
+  {#if phone.on || hidden > 0 || levelChoice || drawHint || entrancePick.message || voidLine || status}
   <div class="bar">
-    <!-- One dropdown named for the cave holds the rest of the map's controls (undo, snap on/off, what is shown). -->
+    <!-- The phone has no ribbon: one dropdown named for the cave holds the map's controls (undo, snap on/off, what is
+         shown). The desktop has them in the Map's contextual tab (components/tabs/map-tab.ts) and names the cave in the
+         panel's title; there the bar keeps only the map's status. -->
+    {#if phone.on}
     <div class="menu">
       <button class="caves" class:on={showMenu || filter.hiddenTypes.length + filter.hiddenTrips.length > 0} title="The map's controls: undo, snap on/off, what is shown" aria-expanded={showMenu} aria-haspopup="true" onclick={openMenu}><Library size={15} /> {cave.hasCave ? cave.name || 'Cave' : 'Caves'} <ChevronDown size={14} /></button>
       {#if showMenu}
@@ -1044,11 +1054,10 @@
         <div class="pop mainpop" role="group" aria-label="Map menu" style="max-height: {Math.max(120, vpHeight - 64)}px">
           <div class="toprow">
             <PanelUndo scope="map" label="on the map" />
-            <button disabled={locating} title="Use this device's GPS as the cave's entrance (making station A1 in a new cave), download the ground there, and move the entrance to the lowest ground nearby" onclick={locate}><LocateFixed size={15} /> {locating ? 'Locating…' : 'Locate entrance'}</button>
+            <button disabled={entrancePick.locating} title="Use this device's GPS as the cave's entrance (making station A1 in a new cave), download the ground there, and move the entrance to the lowest ground nearby" onclick={locate}><LocateFixed size={15} /> {entrancePick.locating ? 'Locating…' : 'Locate entrance'}</button>
             <SnapButton toggleOnly />
           </div>
           <div class="showlist" role="group" aria-label="Show or hide">
-          <!-- the desktop has these in the Map's contextual tab (components/tabs/MapTab.svelte); the phone has no ribbon -->
           {#if phone.on}
           <h4>On the map</h4>
           <label title="Show the survey with loop errors spread out (least-squares adjusted) instead of as measured"><input type="checkbox" bind:checked={cave.adjusted} onchange={refresh} /> Adjusted</label>
@@ -1111,6 +1120,7 @@
         </div>
       {/if}
     </div>
+    {/if}
     <!-- The elevation-colour (palette) button is out for now; `depthColor` and `setElevationColors` are kept. -->
     {#if hidden > 0}
       <button class="warn" title="Drawings that hang on survey shots that were deleted, so nothing can show them. Putting the shot back brings them back; or delete them." onclick={deleteHidden}>{hidden} hidden drawing{hidden === 1 ? '' : 's'}</button>
@@ -1120,6 +1130,7 @@
     {/if}
     {#if drawHint}<button class="warn" title="Drawing on the map works in the Top view" onclick={() => mapCommands.look?.(LOOK_FROM.top)}><Square size={14} /> {drawHint}</button>{:else if entrancePick.message}<span class="status pick">{entrancePick.message}{#if entrancePick.canUndo}<button title="Put the entrance and its surface back as they were before this pick" onclick={undoPick}>Undo</button>{/if}<button title="Dismiss" aria-label="Dismiss" onclick={() => ((entrancePick.message = ''), (entrancePick.canUndo = false))}><X size={13} /></button></span>{:else if voidLine || status}<span class="status">{voidLine || status}</span>{/if}
   </div>
+  {/if}
   <div class="cube" class:locked>
     <div bind:this={cubeHost} class="cubehost" class:gone={cubeSize === 'hidden'}></div>
     <div class="cubemenu">

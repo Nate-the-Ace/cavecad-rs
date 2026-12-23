@@ -1,16 +1,21 @@
 // The Map panel's contextual tab (spec 2026-12-23-panel-tabs): what shows, the passage and its colour, the look,
-// clips, the surface (when the cave has surface data) and the view. The Map menu keeps Undo, Snap and its lists.
+// clips, the surface (when the cave has surface data) and the view, with the Map's Undo and Redo, Locate entrance, Snap
+// and the Show list. The desktop has no Map menu (the phone keeps one, components/Viewport3D.svelte).
 import type { Group } from '../Ribbon.svelte';
 import MapTab from './MapTab.svelte';
+import MapShowList from './MapShowList.svelte';
 import { engine } from '../../lib/engine';
 import { cave, changed, haloOn, option, setOption, setPick } from '../../lib/cave.svelte';
 import { anyFrozen, thawAll } from '../../lib/freeze-apply';
 import { surface } from '../../lib/surface.svelte';
 import { PenTool, Layers, Mountain, SlidersHorizontal, Eye, Box, Cylinder, ScanLine, Route, ArrowDownWideNarrow } from '@lucide/svelte';
 
-/** The groups of the Map panel's tab; Surface only while the cave has surface data (as the Map menu showed it). */
+/** The groups of the Map panel's tab; Surface only while the cave has surface data. */
 export const mapTab = (): Group[] => [
+  { name: 'Edit', key: 'map:edit', items: [], custom: MapTab, props: { part: 'edit' } },
+  { name: 'Tools', key: 'map:tools', items: [], custom: MapTab, props: { part: 'tools' } },
   { name: 'Show', key: 'map:show', items: [], custom: MapTab, props: { part: 'show' } },
+  { name: 'Show list', key: 'map:show-list', items: [], custom: MapShowList },
   { name: 'Sketches', key: 'map:sketches', items: [], custom: MapTab, props: { part: 'sketches' } },
   {
     name: 'Passage', key: 'map:passage',
@@ -35,7 +40,7 @@ export const mapTab = (): Group[] => [
       { label: 'Depth shading', icon: Layers, title: 'Depth shading: the passage floor is washed darker the deeper it lies, from the survey itself, with a key in the corner. Seen on the Map from the top', run: () => setOption('depthShade', !option('depthShade', false)), pressed: () => option('depthShade', false) },
       { label: 'Rock halo', icon: Mountain, title: 'Rock halo: kept in the cave, so everyone sees the same (one undo step in Settings)', run: () => (engine.setHalo('show', haloOn() ? 0 : 1), changed()), pressed: () => haloOn() },
       { label: 'Halo settings', icon: SlidersHorizontal, run: () => setPick('halo', 'halo'), pressed: () => cave.pick.kind === 'halo' },
-      { label: 'Thaw all', icon: Eye, title: 'Thaw all: show every type that Freeze (or the Map menu) has hidden', run: thawAll, disabled: () => !anyFrozen() },
+      { label: 'Thaw all', icon: Eye, title: 'Thaw all: show every type that Freeze (or the Show list) has hidden', run: thawAll, disabled: () => !anyFrozen() },
     ],
   },
   { name: 'Clips', key: 'map:clips', items: [], custom: MapTab, props: { part: 'clips' } },

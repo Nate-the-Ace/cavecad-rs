@@ -46,7 +46,7 @@ The Eraser's options tab has **Size**, in millimetres on the printed page. It er
 | Symbols | The whole symbol goes when the eraser touches it. |
 | Text and leaders | The whole text or leader goes when the eraser touches it. |
 
-Things hidden in the Map menu or the Map tab are never erased.
+Things hidden in the Map tab (or the phone's Map menu) are never erased.
 
 ## Related
 

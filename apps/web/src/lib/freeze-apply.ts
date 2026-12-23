@@ -36,7 +36,7 @@ export function applyFreeze(): string[] {
   selectIds([]);
   clearPick();
   const names = new Map(engine.palette().map((p) => [p.key, p.label]));
-  engine.log('info', 'view', `Frozen (hidden): ${keys.map((k) => names.get(k) ?? k).join(', ')}. Undo, Thaw all, or its tick box in the Map menu brings it back.`);
+  engine.log('info', 'view', `Frozen (hidden): ${keys.map((k) => names.get(k) ?? k).join(', ')}. Undo, Thaw all, or its tick box in the Show list brings it back.`);
   return keys;
 }
 

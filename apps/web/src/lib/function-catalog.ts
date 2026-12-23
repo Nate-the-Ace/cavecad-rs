@@ -88,7 +88,7 @@ export function buildCatalog(src: CatalogSource): FunctionDef[] {
     fn('edit.eraser', 'Eraser', 'Edit', 'Rub out parts of what is drawn.', preset('eraser')),
     fn('edit.trim', 'Trim', 'Edit', 'Cut a line back to where it crosses another.', preset('trim')),
     fn('edit.join', 'Join', 'Edit', 'Make one line of the selected lines that meet end to end.'),
-    fn('edit.freeze', 'Freeze', 'Edit', 'Hide everything of the selected type in every view, like freezing a layer. The same switch as its tick box in the Map menu.'),
+    fn('edit.freeze', 'Freeze', 'Edit', 'Hide everything of the selected type in every view, like freezing a layer. The same switch as its tick box in the Show list of the Map tab.'),
     fn('edit.copy', 'Copy', 'Edit', 'Copy what is selected.'),
     fn('edit.paste', 'Paste', 'Edit', 'Paste what was copied.'),
     fn('edit.delete', 'Delete', 'Edit', 'Delete what is selected.'),
@@ -113,7 +113,7 @@ export function buildCatalog(src: CatalogSource): FunctionDef[] {
     toggle('view.depth-shade', 'Depth shading', 'The passage floor washed darker the deeper it lies.'),
     toggle('view.halo', 'Rock halo', 'The rock around the passage.'),
     toggle('view.lock', 'Lock view', 'Keep the Map from turning.'),
-    fn('view.thaw-all', 'Thaw all', 'View', 'Show every type that Freeze or the Map menu has hidden.'),
+    fn('view.thaw-all', 'Thaw all', 'View', 'Show every type that Freeze or the Show list has hidden.'),
     fn('view.reset-layout', 'Reset panel layout', 'View', 'Put the panels back where they started.'),
   ];
 

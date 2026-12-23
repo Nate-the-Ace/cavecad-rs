@@ -34,9 +34,9 @@ export const surface = new SurfaceState();
 
 /**
  * "Pick entrance on surface": the Map's pointer mode (wired in Viewport3D), what the last pick said,
- * and whether that pick can still be undone from the message.
+ * whether that pick can still be undone from the message, and whether Locate entrance is waiting on the GPS.
  */
-export const entrancePick = $state({ on: false, message: '', canUndo: false });
+export const entrancePick = $state({ on: false, message: '', canUndo: false, locating: false });
 
 /** Leaves pick mode and clears its message (the cave it was for is gone, or the ground it needs is). */
 export function resetEntrancePick() {
