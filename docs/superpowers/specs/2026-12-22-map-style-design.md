@@ -26,6 +26,10 @@ be thicker or a different colour than its kind. The map looks fixed. `docs/DESIG
    own preset; own presets follow the account.
 7. **All kinds in v1:** lines, areas, point symbols, labels and notes.
 8. **Map Style opens from the Sheets tab.**
+9. **Background mask for symbols and words** (Nathan, 2026-12-22): a paper-coloured padded box behind a symbol,
+   label, text or callout that hides the lines beneath. By Kind default (`style.<kind>.mask`), and per item On, Off
+   or By Kind (`FeatureMask`). A leader's existing paper backing (style flag `f`) reads as mask on and becomes the
+   same setting.
 
 Out of scope (next steps on the same base): floor tint inside the passage, tapered walls, cut-outs where
 passages overlap, sliders for hand-ink.
@@ -59,6 +63,7 @@ One setting per value, the way the rock halo is stored (`cave_draw::halo`):
 | `style.<kind>.color` | `#rrggbb` |
 | `style.<kind>.weight` | mm, 0.05 to 3 |
 | `style.<kind>.opacity` | 0 to 1 |
+| `style.<kind>.mask` | `1` or `0` |
 | `style.<kind>.linetype` | a `Linetype` name or a caver's own pattern (`pat:Name`) |
 | `style.preset` | name of the built-in preset the style starts from (Classic ink when unset); the other settings are changes on top of it |
 
@@ -73,9 +78,10 @@ colour and its weight at once both keep their change.
 | `FeatureColor` | Text `#rrggbb`, empty = By Kind |
 | `FeatureWeight` | Number, paper mm, empty = By Kind |
 | `FeatureOpacity` | Number 0 to 1, empty = By Kind |
+| `FeatureMask` | Text `1` on, `0` off, empty = By Kind |
 
 Lines, areas, point symbols, labels and notes on the map are all drawn features (`Kind::Feature`; the
-`Symbol*` and `Text*` entity fields are not used by the map), so these three fields cover every kind.
+`Symbol*` and `Text*` entity fields are not used by the map), so these fields cover every kind.
 
 **Symbols by family.** There are hundreds of point symbols, so the style sheet styles them by their family
 (`cave_symbols` category: Survey, Floor, Water, Formations, Geology, Biology, Archaeology, Rigging, Hazards,
