@@ -21,6 +21,7 @@ import { sheetTab } from '../components/tabs/sheet-tab';
 import { notebookTab } from '../components/tabs/notebook-tab';
 import { profileTab, sectionTab } from '../components/tabs/view-tabs';
 import { mapTab } from '../components/tabs/map-tab';
+import { scansTab } from '../components/tabs/scans-tab';
 import NotebookPanel from '../panels/NotebookPanel.svelte';
 import ScansPanel from '../panels/ScansPanel.svelte';
 import PhotosPanel from '../panels/PhotosPanel.svelte';
@@ -65,7 +66,7 @@ export const PANELS: Record<string, PanelDef> = {
   notebook: { title: 'Notebook', component: NotebookPanel, height: 320, tab: notebookTab },
   // instrument work is not ready yet: a saved layout that holds the Survey panel is dropped for the default
   ...(showInstruments ? { survey: { title: 'Device Capture', component: SurveyPanel, width: 380 } } : {}),
-  scans: { title: 'Scans', component: ScansPanel, width: 520 },
+  scans: { title: 'Scans', component: ScansPanel, width: 520, tab: scansTab },
   photos: { title: 'Photos', component: PhotosPanel, width: 420, openWithin: 'scans' },
   videos: { title: 'Videos', component: VideosPanel, width: 420, openWithin: 'photos' },
   notes: { title: 'Notes', component: NotesPanel, width: 380, openWithin: 'scans' },
