@@ -18,6 +18,7 @@ import SymbolsPanel from '../panels/SymbolsPanel.svelte';
 import StationsPanel from '../panels/StationsPanel.svelte';
 import SheetPanel from '../panels/SheetPanel.svelte';
 import { sheetTab } from '../components/tabs/sheet-tab';
+import { notebookTab } from '../components/tabs/notebook-tab';
 import { profileTab, sectionTab } from '../components/tabs/view-tabs';
 import { mapTab } from '../components/tabs/map-tab';
 import NotebookPanel from '../panels/NotebookPanel.svelte';
@@ -61,7 +62,7 @@ export const PANELS: Record<string, PanelDef> = {
   section: { title: 'Cross Section', component: SectionPanel, width: 460, tab: sectionTab },
   symbols: { title: 'Symbols', component: SymbolsPanel, width: 300 },
   stations: { title: 'Stations', component: StationsPanel, height: 260 },
-  notebook: { title: 'Notebook', component: NotebookPanel, height: 320 },
+  notebook: { title: 'Notebook', component: NotebookPanel, height: 320, tab: notebookTab },
   // instrument work is not ready yet: a saved layout that holds the Survey panel is dropped for the default
   ...(showInstruments ? { survey: { title: 'Device Capture', component: SurveyPanel, width: 380 } } : {}),
   scans: { title: 'Scans', component: ScansPanel, width: 520 },
