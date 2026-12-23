@@ -379,6 +379,12 @@
   onDestroy(() => {
     scansView.keep = '';
     scansView.drifted = false;
+    scansView.hideDone = false;
+    scansView.done = 0;
+    scansView.localOnly = 0;
+    scansView.piece = 1;
+    scansView.pieces = 1;
+    scansView.stations = [];
   });
 
   // The cave's pages on the server: read when a cave opens or its room comes up, and every half minute while the
