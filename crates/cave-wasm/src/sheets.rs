@@ -631,7 +631,7 @@ pub fn sheet_unband(sheet: &str) -> String {
             return Ok(());
         }
         let edit = doc.edit(actions).map_err(|e| format!("{e:?}"))?;
-        crate::filelog::record("sheets", &edit, false, false); // journalled, on no history
+        crate::filelog::record_unhistoried("sheets", &edit); // journalled, on no history
         Ok(())
     }))
 }
@@ -1147,6 +1147,51 @@ mod registry_door_tests {
         // the history holds the new sheet and the raw store, nothing for the adoption
         assert!(undo("sheets") && undo("sheets"));
         assert!(!undo("sheets"), "the adoption is on no undo history");
+    }
+
+    #[test]
+    fn an_adoption_between_an_edit_and_its_undo_keeps_the_journals_undo_links() {
+        use cave_oplog::OpStore;
+        open();
+        let id = sheet_new("Sheet 1", B, false, 0.0, 0.0, 50.0);
+        let mut old = sheet(&id);
+        old.band = true;
+        let filled = with_doc(|doc| Ok(context(doc).filled)).unwrap();
+        old.frames[0].rect =
+            sheetset::banded_rect(&old, &sheetset::effective_values(&old, &filled)).unwrap();
+        store_raw(
+            &format!("{PREFIX}{id}"),
+            &serde_json::to_string(&old).unwrap(),
+        );
+        // the person's own edit, then the one-time adoption, then their Undo and Redo
+        assert_eq!(sheet_set(&id, r#"{"name":"Entrance"}"#), "ok");
+        assert_eq!(sheet_unband(&id), "ok");
+        assert!(!sheet(&id).band);
+        assert!(undo("sheets"));
+        assert_eq!(sheet(&id).name, "Sheet 1", "the Undo takes back the rename");
+        assert!(crate::redo("sheets"));
+        assert_eq!(sheet(&id).name, "Entrance", "Redo puts the rename back");
+        let image = crate::file_image("cave-1", "Pitfall", "test", 1.0);
+        let store = cave_oplog::MemoryOpStore::from_image(&image).unwrap();
+        let mut txns: Vec<_> = crate::filelog::block_on(store.txns())
+            .unwrap()
+            .into_iter()
+            .filter(|t| t.scope == "sheets")
+            .collect();
+        txns.sort_by_key(|t| t.txn);
+        let plain: Vec<_> = txns.iter().filter(|t| t.label.is_empty()).collect();
+        // the new sheet, the raw store, the rename, the adoption
+        assert_eq!(plain.len(), 4, "{txns:?}");
+        let (rename, adoption) = (plain[2], plain[3]);
+        assert!(adoption.grp.is_none() && adoption.undoes.is_none());
+        let u = txns.iter().find(|t| t.label == "undo").unwrap();
+        assert_eq!(
+            u.undoes,
+            Some((rename.actor, rename.txn)),
+            "the Undo names the rename, not the adoption"
+        );
+        let r = txns.iter().find(|t| t.label == "redo").unwrap();
+        assert_eq!(r.undoes, Some((u.actor, u.txn)), "the Redo names the Undo");
     }
 
     #[test]

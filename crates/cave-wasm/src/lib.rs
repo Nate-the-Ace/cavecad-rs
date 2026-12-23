@@ -916,7 +916,7 @@ pub fn halo_adopt(json: &str) -> String {
         actions.extend(cave_draw::set_halo_reach(doc, g.reach).map_err(|e| format!("{e:?}"))?);
         actions.extend(cave_draw::set_halo_fade(doc, g.fade).map_err(|e| format!("{e:?}"))?);
         let edit = doc.edit(actions).map_err(|e| format!("{e:?}"))?;
-        filelog::record("settings", &edit, false, false); // journalled, on no history
+        filelog::record_unhistoried("settings", &edit); // journalled, on no history
         Ok::<(), String>(())
     });
     match result {

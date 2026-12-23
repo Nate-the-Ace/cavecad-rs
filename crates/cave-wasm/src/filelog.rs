@@ -18,6 +18,8 @@ struct Pending {
     grp: Option<u64>,
     undoes: Option<(u64, u64)>,
     clocks: Vec<u64>,
+    /// False for a transaction put on no undo history (`record_unhistoried`): no later half of a gesture joins it.
+    on_history: bool,
 }
 
 /// Who is editing: the account or guest behind this session (set by the app).
@@ -124,7 +126,7 @@ pub(crate) fn record(scope: &str, edit: &Edit, joins: bool, in_group: bool) {
                 .pending
                 .iter_mut()
                 .rev()
-                .find(|p| p.scope == scope && p.undoes.is_none())
+                .find(|p| p.scope == scope && p.undoes.is_none() && p.on_history)
         {
             p.clocks.extend(clocks);
             return;
@@ -142,6 +144,7 @@ pub(crate) fn record(scope: &str, edit: &Edit, joins: bool, in_group: bool) {
                 grp: Some(step.1),
                 undoes: None,
                 clocks,
+                on_history: true,
             });
             return;
         }
@@ -157,9 +160,33 @@ pub(crate) fn record(scope: &str, edit: &Edit, joins: bool, in_group: bool) {
             grp,
             undoes: None,
             clocks,
+            on_history: true,
         });
         l.undo.entry(scope.into()).or_default().push((actor, first));
         l.redo.remove(scope);
+    });
+}
+
+/// A local edit put on no undo history (a one-time adoption the person did not make): journalled as a transaction of
+/// its own in `scope`, in no group and undoing nothing, while `scope`'s undo and redo links are left as they were, so the
+/// next Undo or Redo still names the person's own step.
+pub(crate) fn record_unhistoried(scope: &str, edit: &Edit) {
+    if edit.ops.is_empty() {
+        return;
+    }
+    LOG.with(|l| {
+        let mut l = l.borrow_mut();
+        let (actor, first, clocks) = clocks_of(edit);
+        l.pending.push(Pending {
+            actor,
+            first,
+            scope: scope.into(),
+            label: String::new(),
+            grp: None,
+            undoes: None,
+            clocks,
+            on_history: false,
+        });
     });
 }
 
@@ -184,6 +211,7 @@ pub(crate) fn record_undo(scope: &str, edit: &Edit, redo: bool) {
             grp: None,
             undoes: target,
             clocks,
+            on_history: true,
         });
         let key = (actor, first);
         if redo {
