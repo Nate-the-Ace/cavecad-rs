@@ -30,6 +30,8 @@ be thicker or a different colour than its kind. The map looks fixed. `docs/DESIG
    label, text or callout that hides the lines beneath. By Kind default (`style.<kind>.mask`), and per item On, Off
    or By Kind (`FeatureMask`). A leader's existing paper backing (style flag `f`) reads as mask on and becomes the
    same setting.
+10. **Mask size is a scale** (Nathan, 2026-12-22): 1.0 is exactly the thing's own border, 1.1 is ten percent larger,
+   scaled about its centre. By Kind default 1.1 (`style.<kind>.maskscale`), per item `FeatureMaskScale`, range 1.0 to 3.0.
 
 Out of scope (next steps on the same base): floor tint inside the passage, tapered walls, cut-outs where
 passages overlap, sliders for hand-ink.
@@ -64,6 +66,7 @@ One setting per value, the way the rock halo is stored (`cave_draw::halo`):
 | `style.<kind>.weight` | mm, 0.05 to 3 |
 | `style.<kind>.opacity` | 0 to 1 |
 | `style.<kind>.mask` | `1` or `0` |
+| `style.<kind>.maskscale` | 1.0 to 3.0 |
 | `style.<kind>.linetype` | a `Linetype` name or a caver's own pattern (`pat:Name`) |
 | `style.preset` | name of the built-in preset the style starts from (Classic ink when unset); the other settings are changes on top of it |
 
@@ -79,6 +82,7 @@ colour and its weight at once both keep their change.
 | `FeatureWeight` | Number, paper mm, empty = By Kind |
 | `FeatureOpacity` | Number 0 to 1, empty = By Kind |
 | `FeatureMask` | Text `1` on, `0` off, empty = By Kind |
+| `FeatureMaskScale` | Number 1.0 to 3.0 (1.0 the border), empty = By Kind |
 
 Lines, areas, point symbols, labels and notes on the map are all drawn features (`Kind::Feature`; the
 `Symbol*` and `Text*` entity fields are not used by the map), so these fields cover every kind.
@@ -100,10 +104,11 @@ colour through the new property writes `FeatureColor` and clears the style strin
 
 ## Rust
 
-- **`cave-style`** (stays pure, no doc access): `Rgb`, `KindLook { color, weight_mm, opacity, linetype }`,
-  `Overrides` (paper plus a map of kind to partial look), `resolve(&Overrides) -> Resolved` (paper and the
-  look of every kind), `PRESETS` (name to `Overrides`), and the built-in default `KindLook` for every palette
-  entry. `Style.weight` becomes the default `weight_mm`; `Style.ink` and `Style.layer` are left as they are.
+- **`cave-style`** (stays pure, no doc access): `Rgb`, `KindLook { color, weight_mm, opacity, linetype, mask,
+  mask_scale }`, `default_look` / `symbol_look` (built-in looks), `PRESETS` (each a paper, ink-role colour remaps
+  and a weight factor; `Preset::look` turns a built-in look into the preset's), and `Overrides` (the cave's preset
+  name, paper and a map of kind to `PartLook`; `Overrides::apply` lays a kind's changes over the preset's look).
+  A kind resolves as `overrides.apply(key, preset.look(default_look(style), ink))`. `Style.weight` becomes the default `weight_mm`; `Style.ink` and `Style.layer` are left as they are.
 - **`cave-draw`**: `map_style(doc) -> Overrides` (reads the settings, like `halo`), `set_kind_look(kind,
   part, value)`, `clear_kind_look(kind)` (back to the preset's look), `set_paper`, `apply_preset(name)` (one transaction: sets `style.preset`, removes every other `style.*` setting), `apply_own_preset`, and setters for the per-item fields that
   return nothing when unchanged.
