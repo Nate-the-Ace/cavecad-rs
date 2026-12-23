@@ -80,6 +80,7 @@ pub fn read_archive(files: &[(String, Vec<u8>)]) -> Result<Archive, String> {
     let sql = String::from_utf8_lossy(sql);
     let rows = read_rows(&sql);
     let mut survey = to_survey(&rows, db_version)?;
+    crate::finite_numbers(&mut survey);
     let mut plots = Vec::new();
     for row in rows.iter().filter(|r| r.table == "plots") {
         let mut v = row.values();
@@ -972,6 +973,18 @@ pub fn read_tdr(bytes: &[u8], plot: &str, projection: &'static str) -> Sketch {
             }
         }
     })();
+    let dropped = drop_non_finite(&mut scrap);
+    if dropped > 0 {
+        sketch.add(
+            "warning",
+            "tdr-not-finite",
+            format!(
+                "The sketch {plot} has {dropped} item{} at a position that is not a number (the file is damaged); {} left out.",
+                if dropped == 1 { "" } else { "s" },
+                if dropped == 1 { "it is" } else { "they are" }
+            ),
+        );
+    }
     if ok.is_none() {
         sketch.add(
             "warning",
@@ -983,6 +996,37 @@ pub fn read_tdr(bytes: &[u8], plot: &str, projection: &'static str) -> Sketch {
     }
     sketch.scraps.push(scrap);
     sketch
+}
+
+/// Leaves out every station, point, line and area whose position is not a finite number (a NaN or
+/// an infinity in a damaged file), and a point's orientation that is not one; answers how many
+/// items were left out.
+fn drop_non_finite(scrap: &mut Scrap) -> usize {
+    let ok = |x: f64, y: f64| x.is_finite() && y.is_finite();
+    let ok_seg = |g: &Seg| {
+        ok(g.to[0], g.to[1])
+            && g.c1.is_none_or(|c| ok(c[0], c[1]))
+            && g.c2.is_none_or(|c| ok(c[0], c[1]))
+    };
+    let before = scrap.stations.len() + scrap.points.len() + scrap.lines.len();
+    scrap.stations.retain(|t| ok(t.x, t.y));
+    scrap.points.retain(|p| ok(p.x, p.y));
+    for p in &mut scrap.points {
+        p.orientation = p.orientation.filter(|o| o.is_finite());
+    }
+    let mut gone: Vec<String> = Vec::new();
+    scrap.lines.retain(|l| {
+        let keep = l.segs.iter().all(ok_seg);
+        if !keep && let Some(id) = &l.id {
+            gone.push(id.clone());
+        }
+        keep
+    });
+    // an area whose border was left out has nothing to bound it
+    scrap
+        .areas
+        .retain(|a| !a.line_ids.iter().any(|id| gone.contains(id)));
+    before - (scrap.stations.len() + scrap.points.len() + scrap.lines.len())
 }
 
 fn push_tie(scrap: &mut Scrap, name: String, x: f64, y: f64) {

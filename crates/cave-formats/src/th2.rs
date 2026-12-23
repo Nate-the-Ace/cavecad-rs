@@ -245,11 +245,13 @@ fn scale(t: Option<&String>) -> Option<Scale> {
         .collect::<Option<_>>()?;
     let scrap = ((n[2] - n[0]).powi(2) + (n[3] - n[1]).powi(2)).sqrt();
     let real = ((n[6] - n[4]).powi(2) + (n[7] - n[5]).powi(2)).sqrt();
-    if scrap <= 0.0 || real <= 0.0 {
+    // a scale that overflows (coordinates near 1e308) is one nothing can be drawn at: as no scale
+    let units_per_drawing = real / scrap;
+    if scrap <= 0.0 || real <= 0.0 || !(units_per_drawing.is_finite() && units_per_drawing > 0.0) {
         return None;
     }
     Some(Scale {
-        units_per_drawing: real / scrap,
+        units_per_drawing,
         unit: parts.get(8).map_or("m".into(), |u| u.to_lowercase()),
     })
 }
@@ -392,6 +394,7 @@ fn read_point(scrap: &mut Scrap, tokens: &[String]) {
 /// Reads a .th2 file. Always a model: a file with nothing readable comes back with no scraps and a
 /// finding saying so.
 pub fn parse(content: &str) -> Sketch {
+    let content = crate::without_bom(content);
     let mut sketch = Sketch::default();
     if content.is_empty() {
         sketch.add("error", "th2-empty", "The sketch file is empty.".into());

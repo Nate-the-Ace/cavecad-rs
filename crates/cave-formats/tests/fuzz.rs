@@ -9,9 +9,10 @@
 //! fails, so it can be replayed. The TopoDroid zip itself is unzipped by the app's caller (the browser), so the
 //! archive cases damage what the zip holds: its members' bytes and names.
 //!
-//! The always-run tests hold every case to never panicking and to being taken by the document. The bugs the fuzzer
-//! found are kept as `#[ignore]`d tests, each with its smallest input and with the fuzz cases that find it (the same
-//! generators, every number held to being finite): run them with `-- --ignored` once a fix is in.
+//! Every test holds every case to never panicking and to being taken by the document; the `_finite` ones (the same
+//! generators) also hold every number to being finite. The bugs the fuzzer found -- a Compass project statement
+//! starting with a non-ASCII character, infinite numbers kept, a .th2 scale that overflows, NaN in a TopoDroid
+//! drawing -- are fixed, and each keeps a test with its smallest input.
 
 use cave_doc::ActorId;
 use cave_formats::topodroid::{read_archive, read_tdr};
@@ -61,8 +62,8 @@ thread_local! {
     static STRICT: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Whether this test also holds every number to being finite (the `#[ignore]`d tests, while the bugs they found stand),
-/// or only to never panicking and being taken by the document.
+/// Whether this test also holds every number to being finite (the `_finite` tests), or only to never panicking and
+/// being taken by the document.
 fn strict() -> bool {
     STRICT.with(Cell::get)
 }
@@ -1085,7 +1086,9 @@ fn damaged_survey_files(strict: bool, mak: bool) {
         let name = match rng.below(8) {
             0 => "survey.txt".to_string(),
             1 => format!("x.{}", rng.pick(&FORMATS).extensions()[0]),
-            2 => rng.pick(&["thconfig", "x.wpj", "", ".", "a."]).to_string(),
+            2 => rng
+                .pick(&["thconfig", "x.mak", "x.wpj", "", ".", "a."])
+                .to_string(),
             _ => name,
         };
         let other = *rng.pick(&FORMATS);
@@ -1645,11 +1648,9 @@ fn damaged_topodroid_drawings_never_panic() {
     damaged_topodroid_drawings(false);
 }
 
-// ---- bugs this fuzzer found, waiting for a fix (the source is left as it is): each has its smallest input, and the
-// fuzz cases that find it
+// ---- bugs this fuzzer found, now fixed: each has its smallest input, and the fuzz cases that found it
 
 #[test]
-#[ignore = "bug: a Compass .mak statement starting with a non-ASCII character panics (MakOptions::read, st[1..])"]
 fn a_compass_project_with_a_byte_order_mark_is_read() {
     for text in ["\u{feff}#CAVE.DAT;\n", "é", "\u{fffd}"] {
         let out = run(|| {
@@ -1660,13 +1661,11 @@ fn a_compass_project_with_a_byte_order_mark_is_read() {
 }
 
 #[test]
-#[ignore = "bug: a Compass .mak statement starting with a non-ASCII character panics (MakOptions::read, st[1..])"]
 fn damaged_survey_files_read_as_a_compass_project_never_panic() {
     damaged_survey_files(false, true);
 }
 
 #[test]
-#[ignore = "bug: the survey readers keep infinite numbers (Infinity, 1e309); the document drops them silently"]
 fn every_reader_turns_infinity_into_a_finite_number_or_none() {
     let cases = [
         (
@@ -1712,19 +1711,16 @@ fn every_reader_turns_infinity_into_a_finite_number_or_none() {
 }
 
 #[test]
-#[ignore = "bug: the survey readers keep infinite numbers (Infinity, 1e309); the document drops them silently"]
 fn damaged_survey_files_finite() {
     damaged_survey_files(true, false);
 }
 
 #[test]
-#[ignore = "bug: the survey readers keep infinite numbers (Infinity, 1e309); the document drops them silently"]
 fn junk_numbers_anywhere_finite() {
     junk_numbers_anywhere(true);
 }
 
 #[test]
-#[ignore = "bug: the survey readers keep infinite numbers (Infinity, 1e309); the document drops them silently"]
 fn random_survey_text_finite() {
     random_survey_text(true);
 }
@@ -1735,7 +1731,6 @@ fn huge_lines_finite() {
 }
 
 #[test]
-#[ignore = "bug: the .th2 reader keeps a scrap scale that overflows to NaN or infinity (-scale [0 0 1 0 0 0 0 1e308])"]
 fn a_sketch_scale_that_overflows_is_refused_or_finite() {
     let k = th2::parse(
         "scrap s1 -projection plan -scale [0 0 1 0 0 0 0 1e308 m]\npoint 0 0 station -name A1\nendscrap\n",
@@ -1745,13 +1740,11 @@ fn a_sketch_scale_that_overflows_is_refused_or_finite() {
 }
 
 #[test]
-#[ignore = "bug: the .th2 reader keeps a scrap scale that overflows to NaN or infinity (-scale [0 0 1 0 0 0 0 1e308])"]
 fn damaged_sketches_finite() {
     damaged_sketches(true);
 }
 
 #[test]
-#[ignore = "bug: the TopoDroid .tdr reader keeps NaN and infinite floats as sketch coordinates"]
 fn a_drawing_with_nan_coordinates_is_refused_or_finite() {
     // TopoDroid 6.4's drawing with its first station name's x a NaN
     let mut b = tdr(604100);
@@ -1762,13 +1755,11 @@ fn a_drawing_with_nan_coordinates_is_refused_or_finite() {
 }
 
 #[test]
-#[ignore = "bug: the TopoDroid .tdr reader keeps NaN and infinite floats as sketch coordinates"]
 fn damaged_topodroid_archives_finite() {
     damaged_topodroid_archives(true);
 }
 
 #[test]
-#[ignore = "bug: the TopoDroid .tdr reader keeps NaN and infinite floats as sketch coordinates"]
 fn damaged_topodroid_drawings_finite() {
     damaged_topodroid_drawings(true);
 }

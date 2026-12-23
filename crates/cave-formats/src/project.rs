@@ -42,6 +42,7 @@ impl ProjectFormat {
 
 /// Whether a file is a project file, by name and then by content.
 pub fn detect_project(file_name: &str, content: &str) -> Option<ProjectFormat> {
+    let content = crate::without_bom(content);
     let lower = file_name.to_ascii_lowercase();
     let base = lower.rsplit(['/', '\\']).next().unwrap_or(&lower);
     if base.ends_with(".mak") {
@@ -124,11 +125,15 @@ pub fn read_project(
     content: &str,
     read: &dyn Fn(&str) -> Option<String>,
 ) -> ProjectRead {
-    match format {
+    let content = crate::without_bom(content);
+    let read = &|p: &str| read(p).map(crate::without_bom_owned);
+    let mut r = match format {
         ProjectFormat::CompassMak => read_mak(path, content, read),
         ProjectFormat::WallsWpj => read_wpj(path, content, read),
         ProjectFormat::Thconfig => read_thconfig(path, content, read),
-    }
+    };
+    crate::finite_numbers(&mut r.survey);
+    r
 }
 
 fn missing(survey: &mut Survey, project: &str, name: &str) {
@@ -303,6 +308,9 @@ fn read_mak(path: &str, content: &str, read: &dyn Fn(&str) -> Option<String>) ->
             None => missing(&mut notes, &project, &file),
         }
     }
+    for p in &opts.problems {
+        notes.add_finding("warning", "number-not-finite", p.clone());
+    }
     let mut survey = merge(parts, notes);
     survey.convert_units("ft");
     opts.apply(&mut survey);
@@ -345,36 +353,58 @@ struct MakOptions {
     base_convergence: Option<f64>,
     convergence_on: bool,
     letters: String,
+    /// Statements that could not be used, for the findings.
+    problems: Vec<String>,
 }
 
 impl MakOptions {
     fn read(&mut self, st: &str) {
-        let body = st[1..].trim();
-        let nums = || {
-            body.split(',')
-                .map(|v| v.trim().parse::<f64>())
-                .collect::<Vec<_>>()
+        // the marker is one character, and not always an ASCII one in a damaged file
+        let mut chars = st.chars();
+        let Some(marker) = chars.next() else {
+            return;
         };
-        match st.chars().next() {
-            Some('@') => {
-                let v = nums();
-                if let [Ok(e), Ok(n), Ok(z), Ok(zone), rest @ ..] = &v[..] {
+        let body = chars.as_str().trim();
+        // a number that is not finite (1e309) is not one: the statement is read as unreadable
+        let number = |v: &str| v.trim().parse::<f64>().ok().filter(|x| x.is_finite());
+        let unreadable = |what: &str| {
+            format!(
+                "The project's {what} statement \"{marker}{body}\" holds a number that is not one CaveCAD can use (Infinity, or too large); it is ignored."
+            )
+        };
+        match marker {
+            '@' => {
+                let v: Vec<Option<f64>> = body.split(',').map(number).collect();
+                let raw: Vec<Result<f64, _>> =
+                    body.split(',').map(|v| v.trim().parse::<f64>()).collect();
+                if let [Some(e), Some(n), Some(z), Some(zone), rest @ ..] = &v[..] {
                     self.base = Some((*e, *n, *z));
                     self.zone = Some(*zone as i32);
-                    if let Some(Ok(c)) = rest.first() {
+                    if let Some(Some(c)) = rest.first() {
                         self.base_convergence = Some(*c).filter(|c| *c != 0.0);
                     }
                 }
+                if raw
+                    .iter()
+                    .take(5)
+                    .any(|r| r.as_ref().is_ok_and(|x| !x.is_finite()))
+                {
+                    self.problems.push(unreadable("base location (@)"));
+                }
             }
             // last statement wins; an unrecognised datum means unknown
-            Some('&') => self.datum = cave_geo::datum::Datum::parse(body),
-            Some('$') => self.zone = body.parse().ok().or(self.zone),
-            Some('%') => {
-                self.convergence = body.parse().ok().or(self.convergence);
-                self.convergence_on = true;
+            '&' => self.datum = cave_geo::datum::Datum::parse(body),
+            '$' => self.zone = body.parse().ok().or(self.zone),
+            '%' | '*' => {
+                self.convergence = number(body).or(self.convergence);
+                if body.parse::<f64>().is_ok_and(|x| !x.is_finite()) {
+                    self.problems.push(unreadable("convergence"));
+                }
+                if marker == '%' {
+                    self.convergence_on = true;
+                }
             }
-            Some('*') => self.convergence = body.parse().ok().or(self.convergence),
-            Some('!') => self.letters = body.to_string(),
+            '!' => self.letters = body.to_string(),
             _ => {}
         }
     }
@@ -1048,5 +1078,26 @@ mod tests {
         );
         assert!((s.fixed.get("A1").unwrap().z.unwrap() - 9.144).abs() < 1e-6);
         assert_eq!(s.trips[0].distance_unit.as_deref(), Some("m"));
+    }
+
+    #[test]
+    fn a_compass_project_with_byte_order_marks_and_a_number_too_large_is_read() {
+        // a byte-order mark on the project and on a file it names; a non-ASCII statement; a
+        // convergence that is not a finite number
+        let mak = "\u{feff}#a.dat,A1[M 500000.0 4250000.0 300.0];\né;\n%1e309;\n";
+        let dat = format!("\u{feff}{DAT_A}");
+        let r = read_project(
+            ProjectFormat::CompassMak,
+            "cave.mak",
+            mak,
+            &reader(&[("a.dat", &dat)]),
+        );
+        assert_eq!(r.files, ["a.dat"]);
+        assert_eq!(r.survey.shots.len(), 1);
+        assert!(r.survey.fixed.get("A1").is_some());
+        let f = r.survey.findings();
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert_eq!(f[0].code, "number-not-finite");
+        assert!(f[0].message.contains("%1e309"), "{}", f[0].message);
     }
 }

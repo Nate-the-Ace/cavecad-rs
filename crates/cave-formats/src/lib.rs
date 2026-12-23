@@ -97,13 +97,16 @@ impl Format {
 
     /// Reads a file of this format.
     pub fn parse(self, content: &str) -> Survey {
-        match self {
+        let content = without_bom(content);
+        let mut survey = match self {
             Format::Compass => compass::parse(content),
             Format::Walls => walls::parse(content),
             Format::Survex => survex::parse(content),
             Format::Therion => therion::parse(content),
             Format::Csv => csv::parse(content),
-        }
+        };
+        finite_numbers(&mut survey);
+        survey
     }
 
     /// Writes a survey in this format. The writers first make sure the survey has its trip table
@@ -152,6 +155,7 @@ impl Format {
 /// Picks a file's format from its name and content: an extension whose content does not say
 /// otherwise wins; when they disagree the content wins; `None` when neither can tell.
 pub fn detect(file_name: &str, content: &str) -> Option<Format> {
+    let content = without_bom(content);
     let ext = extension(file_name);
     let by_content = detect_by_content(content);
     for f in FORMATS {
@@ -211,6 +215,7 @@ fn line_starts(head: &str, marker: &str, words: &[&str], then: impl Fn(&str) -> 
 
 /// Detection by content alone; `None` if nothing is unmistakable.
 pub fn detect_by_content(content: &str) -> Option<Format> {
+    let content = without_bom(content);
     // the first 4000 characters (UTF-16 units in the old code; characters here)
     let end = content
         .char_indices()
@@ -311,6 +316,9 @@ pub fn read_any(
     text: &str,
     read: &dyn Fn(&str) -> Option<String>,
 ) -> Result<(String, Survey), String> {
+    let text = without_bom(text);
+    // every file an include, input or project names may start with a byte-order mark too
+    let read = &|p: &str| read(p).map(without_bom_owned);
     if let Some(project) = detect_project(file_name, text) {
         let mut r = read_project(project, file_name, text, read);
         let n = r.files.len();
@@ -334,8 +342,173 @@ pub fn read_any(
         Format::Survex => survex::parse_with_includes(text, file_name, read),
         f => f.parse(text),
     };
+    finite_numbers(&mut survey);
     unusable_tapes(&mut survey);
     Ok((format.label().to_string(), survey))
+}
+
+/// The text without the UTF-8 byte-order mark some Windows programs put at its start.
+pub(crate) fn without_bom(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
+/// [`without_bom`] for text the caller hands over.
+pub(crate) fn without_bom_owned(text: String) -> String {
+    match text.strip_prefix('\u{feff}') {
+        Some(rest) => rest.to_string(),
+        None => text,
+    }
+}
+
+/// Every number a reader kept that is not finite (an "Infinity", or a figure too large for a
+/// number, such as 1e309), made something the next steps can take. A shot's tape, compass or clino
+/// becomes NaN, the readers' "not a number" (the leg is kept, left off the map, and reported as
+/// such); any other number -- a wall reading, a backsight, a fixed coordinate, a declination -- is
+/// taken as absent (a declination as 0), and the person is told which.
+pub(crate) fn finite_numbers(survey: &mut Survey) {
+    let mut bad: Vec<String> = Vec::new();
+    for s in &mut survey.shots {
+        for reading in [&mut s.distance, &mut s.azimuth, &mut s.inclination] {
+            if reading.is_infinite() {
+                *reading = f64::NAN;
+            }
+        }
+        let on = if s.splay {
+            format!("on the splay from {}", s.from)
+        } else {
+            format!("on the leg {} to {}", s.from, s.to)
+        };
+        for (v, name) in [
+            (&mut s.back_azimuth, "back compass reading"),
+            (&mut s.back_inclination, "back clino reading"),
+            (&mut s.declination, "declination"),
+        ] {
+            finite_or_none(v, &mut bad, || format!("the {name} {on}"));
+        }
+        let mut walls = Lrud {
+            left: s.left,
+            right: s.right,
+            up: s.up,
+            down: s.down,
+            left_all: s.left_all.take(),
+            right_all: s.right_all.take(),
+            up_all: s.up_all.take(),
+            down_all: s.down_all.take(),
+            ..Lrud::default()
+        };
+        finite_lrud(&mut walls, &on, &mut bad);
+        (s.left, s.right, s.up, s.down) = (walls.left, walls.right, walls.up, walls.down);
+        (s.left_all, s.right_all, s.up_all, s.down_all) = (
+            walls.left_all,
+            walls.right_all,
+            walls.up_all,
+            walls.down_all,
+        );
+    }
+    // a start LRUD is at the first station of the survey (or of the trip); the survey's is often
+    // a trip's too, and is told once
+    let first_of = |trip: Option<usize>| {
+        survey
+            .shots
+            .iter()
+            .find(|s| trip.is_none_or(|t| s.trip == t))
+            .map_or("the start".to_string(), |s| s.from.clone())
+    };
+    let starts: Vec<String> = (0..survey.trips.len()).map(|i| first_of(Some(i))).collect();
+    let first = first_of(None);
+    if let Some(l) = &mut survey.start_lrud {
+        finite_lrud(l, &format!("at {first}"), &mut bad);
+    }
+    for (i, t) in survey.trips.iter_mut().enumerate() {
+        let at = if t.name.is_empty() {
+            format!("trip {}", i + 1)
+        } else {
+            format!("trip {}", t.name)
+        };
+        if let Some(l) = &mut t.start_lrud {
+            let mut more = Vec::new();
+            finite_lrud(l, &format!("at {}", starts[i]), &mut more);
+            bad.extend(
+                more.into_iter()
+                    .filter(|m| !bad.contains(m))
+                    .collect::<Vec<_>>(),
+            );
+        }
+        if !t.declination.is_finite() {
+            t.declination = 0.0;
+            bad.push(format!("the declination of {at}"));
+        }
+    }
+    if !survey.declination.is_finite() {
+        survey.declination = 0.0;
+        bad.push("the survey's declination".into());
+    }
+    let names: Vec<String> = survey.fixed.iter().map(|(k, _)| k.to_string()).collect();
+    for name in names {
+        if let Some(f) = survey.fixed.get_mut(&name) {
+            for (v, axis) in [
+                (&mut f.x, "east"),
+                (&mut f.y, "north"),
+                (&mut f.z, "elevation"),
+            ] {
+                finite_or_none(v, &mut bad, || {
+                    format!("the fixed {axis} coordinate of {name}")
+                });
+            }
+        }
+    }
+    if bad.is_empty() {
+        return;
+    }
+    let shown: Vec<&str> = bad.iter().take(5).map(String::as_str).collect();
+    survey.add_finding(
+        "warning",
+        "number-not-finite",
+        format!(
+            "{} number{} too large to use, or Infinity, so {} ignored: {}{}. Check the notes.",
+            bad.len(),
+            if bad.len() == 1 { " is" } else { "s are" },
+            if bad.len() == 1 { "it is" } else { "they are" },
+            shown.join(", "),
+            if bad.len() > 5 { ", ..." } else { "" },
+        ),
+    );
+}
+
+/// `v` made absent when it is not finite, and `what` it was noted in `bad`.
+fn finite_or_none(v: &mut Option<f64>, bad: &mut Vec<String>, what: impl FnOnce() -> String) {
+    if v.is_some_and(|x| !x.is_finite()) {
+        *v = None;
+        bad.push(what());
+    }
+}
+
+/// [`finite_or_none`] for a set of wall readings (`where_` says whose, as "on the leg A1 to A2").
+fn finite_lrud(l: &mut Lrud, where_: &str, bad: &mut Vec<String>) {
+    for (v, name) in [
+        (&mut l.left, "left wall reading"),
+        (&mut l.right, "right wall reading"),
+        (&mut l.up, "up reading"),
+        (&mut l.down, "down reading"),
+    ] {
+        finite_or_none(v, bad, || format!("the {name} {where_}"));
+    }
+    for (v, name) in [
+        (&mut l.left_all, "left wall readings"),
+        (&mut l.right_all, "right wall readings"),
+        (&mut l.up_all, "up readings"),
+        (&mut l.down_all, "down readings"),
+    ] {
+        if let Some(list) = v
+            && list.iter().any(|x| !x.is_finite())
+        {
+            list.retain(|x| x.is_finite());
+            if list.is_empty() {
+                *v = None;
+            }
+            bad.push(format!("one of the {name} {where_}"));
+        }
+    }
 }
 
 /// Says which legs have a tape reading nothing can be drawn from (negative, or not a number), in
@@ -363,4 +536,60 @@ fn unusable_tapes(survey: &mut Survey) {
             if bad.len() == 1 { "it is" } else { "they are" }
         ),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_byte_order_mark_is_read_past_in_every_format() {
+        let compass = "\u{feff}SURVEY NAME: A\nDECLINATION: 0\n\nFROM TO LENGTH BEARING INC LEFT UP DOWN RIGHT\n\nA1 A2 10 0 0 1 1 1 1\n";
+        let (label, s) = read_any("cave.dat", compass, &|_| None).unwrap();
+        assert_eq!(label, Format::Compass.label());
+        assert_eq!(s.shots.len(), 1);
+        assert_eq!(detect("survey.txt", compass), Some(Format::Compass));
+        let svx = "\u{feff}*begin a\n*data normal from to tape compass clino\n1 2 10 0 0\n*end a\n";
+        assert_eq!(detect("survey.txt", svx), Some(Format::Survex));
+        assert_eq!(Format::Survex.parse(svx).shots.len(), 1);
+    }
+
+    #[test]
+    fn numbers_that_are_not_finite_are_ignored_and_reported() {
+        let text = "SURVEY NAME: A\nDECLINATION: 0\n\nFROM TO LENGTH BEARING INC LEFT UP DOWN RIGHT\n\nA1 A2 1e309 0 0 Infinity 1 1 1\n";
+        let (_, s) = read_any("cave.dat", text, &|_| None).unwrap();
+        assert!(
+            s.shots[0].distance.is_nan(),
+            "an unusable tape is NaN, as before"
+        );
+        // Compass's LRUD here are the first station's: the start of the survey
+        let start = s.trips[0]
+            .start_lrud
+            .as_ref()
+            .or(s.start_lrud.as_ref())
+            .unwrap();
+        assert_eq!((start.left, start.up), (None, Some(1.0)));
+        let codes: Vec<&str> = s.findings().iter().map(|f| f.code.as_str()).collect();
+        assert!(codes.contains(&"tape-unusable"), "{codes:?}");
+        let f = s
+            .findings()
+            .iter()
+            .find(|f| f.code == "number-not-finite")
+            .unwrap();
+        assert!(
+            f.message.starts_with("1 number is")
+                && f.message.contains("the left wall reading at A1"),
+            "{}",
+            f.message
+        );
+        let (_, s) = read_any(
+            "cave.svx",
+            "*fix A1 1e309 0 0\n*data normal from to tape compass clino\nA1 A2 1 0 0\n",
+            &|_| None,
+        )
+        .unwrap();
+        assert_eq!(s.fixed.get("A1").and_then(|f| f.x), None);
+        assert!(s.findings().iter().any(|f| f.code == "number-not-finite"
+            && f.message.contains("the fixed east coordinate of A1")));
+    }
 }
