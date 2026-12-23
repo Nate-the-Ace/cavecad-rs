@@ -32,7 +32,7 @@ pub use maplines::{
 pub use mesh::{ColorMode, LoftMode, Mesh, passage_legs, passage_mesh};
 pub use profile::{
     BandAxis, BandSection, ProfileScene, RunInfo, Sketch3d, profile_axes, profile_frames,
-    profile_scene, profile_sketches_3d, profile_sketches_3d_filtered, runs,
+    profile_scene, profile_scene_filtered, profile_sketches_3d, profile_sketches_3d_filtered, runs,
 };
 pub use section::{
     MapSection, SectionSketch, SectionStation, StationSection, map_sections, placements,
@@ -207,17 +207,13 @@ impl AlongPassage {
     }
 }
 
-/// The type a splay is drawn as: a sweep shot, a splay the surveyor classed on the instrument, or a plain splay.
-fn splay_type(s: &cave_survey::Splay) -> &'static str {
-    if s.sweep.is_some() {
-        return "sweep";
-    }
-    match s.class {
-        Some(ShotClass::Feature) => "splay-feature",
-        Some(ShotClass::Ridge) => "splay-ridge",
-        Some(ShotClass::Generic) => "splay-generic",
-        _ => "splay",
-    }
+/// The type a splay is drawn as, and the layer it is on: a sweep shot, a splay the surveyor classed on the
+/// instrument, or a plain splay (`cave_layers::splay_kind`, the one rule for both).
+pub(crate) fn splay_type(s: &cave_survey::Splay) -> &'static str {
+    cave_layers::splay_kind(
+        s.class.map_or("", ShotClass::name),
+        if s.sweep.is_some() { "sweep" } else { "" },
+    )
 }
 
 fn has_class(splays: &[cave_survey::Splay], class: ShotClass) -> bool {
@@ -227,26 +223,14 @@ fn has_class(splays: &[cave_survey::Splay], class: ShotClass) -> bool {
 }
 
 /// True if shot `shot`, drawn as palette type `key` (`centerline`, `closure`, `tie`, `splay`, `sweep`, ...), shows:
-/// both the layer of that drawing and the shot's own layer (Centreline or Splays), with its trip and its trip on
-/// those layers.
+/// one thing, one layer ([`ViewFilter::shot_shown`]).
 fn shot_drawn(doc: &Document, filter: &ViewFilter, shot: Id, key: &str) -> bool {
-    if filter.is_empty() {
-        return true;
-    }
-    let trip = filter_trip(doc, shot);
-    filter.key_shown(key, trip) && filter.thing_shown(doc, shot)
+    filter.shot_shown(doc, shot, key)
 }
 
-/// True if shot `shot`, drawn as palette type `key`, is locked by either layer, its trip or its trip on them.
+/// True if shot `shot`, drawn as palette type `key`, is locked ([`ViewFilter::shot_locked`]).
 fn shot_locked(doc: &Document, filter: &ViewFilter, shot: Id, key: &str) -> bool {
-    if filter.nothing_locked() {
-        return false;
-    }
-    filter.key_locked(key, filter_trip(doc, shot)) || filter.thing_locked(doc, shot)
-}
-
-fn filter_trip(doc: &Document, shot: Id) -> Option<Id> {
-    doc.entity(shot).and_then(|e| e.reference(Field::ShotTrip))
+    filter.shot_locked(doc, shot, key)
 }
 
 /// Builds the scene, adjusting loops when `use_adjustment` is set and the solver converges.
@@ -571,6 +555,9 @@ pub fn build_seen_from(
             });
         }
     }
+    // each locked id once, in first-seen order (a shot may be reached by more than one drawing)
+    let mut seen = std::collections::HashSet::new();
+    scene.locked.retain(|id| seen.insert(id.clone()));
     let mut pts: Vec<Pt> = scene.stations.iter().map(|s| s.at).collect();
     pts.extend(scene.splays.iter().map(|s| [s[3], s[4], s[5]]));
     pts.extend(scene.walls.iter().flatten().copied());

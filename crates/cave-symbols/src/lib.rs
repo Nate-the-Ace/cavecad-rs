@@ -78,9 +78,17 @@ pub fn catalogue() -> &'static [Symbol] {
     CELL.get_or_init(|| serde_json::from_str(DATA).expect("symbols.json is valid"))
 }
 
-/// The symbol for a type key, if there is one.
+/// The symbol for a type key, if there is one (looked up in an index made once; the first symbol with a key wins).
 pub fn symbol(key: &str) -> Option<&'static Symbol> {
-    catalogue().iter().find(|s| s.key == key)
+    static INDEX: OnceLock<std::collections::HashMap<&'static str, usize>> = OnceLock::new();
+    let index = INDEX.get_or_init(|| {
+        let mut m = std::collections::HashMap::new();
+        for (i, s) in catalogue().iter().enumerate() {
+            m.entry(s.key.as_str()).or_insert(i);
+        }
+        m
+    });
+    index.get(key).map(|&i| &catalogue()[i])
 }
 
 /// True for a type key that names a symbol rather than a line.

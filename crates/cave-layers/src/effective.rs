@@ -5,8 +5,8 @@ use cave_doc::{Document, Entity, Field, Kind};
 use cave_id::Id;
 
 /// The layer kind of thing `id` (the palette or catalogue key its default layer is made from): a drawn line's
-/// `FeatureType` (a placed symbol's `symfam-<family>`), `text` for words, `station`, `centerline` or `splay` for the
-/// survey, `scan`, `photo`, `clip` or `voice` for media. `None` for an id the cave does not have or a thing that is on
+/// `FeatureType` (a placed symbol's `symfam-<family>`), `text` for words, `station`, `centerline` or a splay's own kind
+/// ([`splay_kind`]: `splay`, `sweep`, `splay-feature`, ...) for the survey, `scan`, `photo`, `clip` or `voice` for media. `None` for an id the cave does not have or a thing that is on
 /// no layer (a trip, a setting, a layer itself, ...).
 pub fn kind_of(doc: &Document, id: Id) -> Option<String> {
     let e = doc.entity(id)?;
@@ -15,7 +15,9 @@ pub fn kind_of(doc: &Document, id: Id) -> Option<String> {
         Kind::Symbol => type_kind(&symbol_key(&e.text(Field::SymbolName))),
         Kind::Text => "text".into(),
         Kind::Station => "station".into(),
-        Kind::Shot if e.flag(Field::ShotSplay) => "splay".into(),
+        Kind::Shot if e.flag(Field::ShotSplay) => {
+            splay_kind(&e.text(Field::ShotClass), &e.text(Field::ShotSweep)).into()
+        }
         Kind::Shot => "centerline".into(),
         Kind::Scan | Kind::ScanTrim => "scan".into(),
         Kind::Photo if is_clip(e) => "clip".into(),
@@ -24,6 +26,22 @@ pub fn kind_of(doc: &Document, id: Id) -> Option<String> {
         _ => return None,
     };
     Some(k)
+}
+
+/// The layer kind of a splay shot from its stored `ShotClass` and `ShotSweep` (the same rule the scene draws it by):
+/// `sweep` for a sweep shot (any `ShotSweep`), else `splay-feature`, `splay-ridge` or `splay-generic` for a splay the
+/// surveyor classed on the instrument, else `splay` (no class, `backsight`, or a class this version does not know).
+/// One thing, one layer: a sweep or a classed splay is on its own kind's layer only, not on Splays as well.
+pub fn splay_kind(class: &str, sweep: &str) -> &'static str {
+    if !sweep.is_empty() {
+        return "sweep";
+    }
+    match class {
+        "feature" => "splay-feature",
+        "ridge" => "splay-ridge",
+        "generic" => "splay-generic",
+        _ => "splay",
+    }
 }
 
 /// The layer thing `id` is on: a drawn thing's own layer (`FeatureLayer`, `SymbolLayer`, `TextLayer`) while that layer

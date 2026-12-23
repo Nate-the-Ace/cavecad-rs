@@ -241,3 +241,49 @@ fn derived_ids_come_from_the_pair() {
     );
     assert_ne!(trip_layer_id(t, l), group_member_id(t, l));
 }
+
+#[test]
+fn a_sweep_or_classed_splay_is_on_its_own_kinds_layer_only() {
+    use cave_layers::splay_kind;
+    assert_eq!(splay_kind("", ""), "splay");
+    assert_eq!(splay_kind("backsight", ""), "splay");
+    assert_eq!(splay_kind("someday", ""), "splay");
+    assert_eq!(splay_kind("feature", ""), "splay-feature");
+    assert_eq!(splay_kind("ridge", ""), "splay-ridge");
+    assert_eq!(splay_kind("generic", ""), "splay-generic");
+    assert_eq!(
+        splay_kind("feature", "ring-1"),
+        "sweep",
+        "a sweep wins over a class"
+    );
+    let mut d = Document::new(ActorId(1));
+    let mk = |d: &mut Document, name: &str, class: &str, sweep: &str| {
+        let id = Id::from_name(name);
+        d.edit(vec![
+            create(id, Kind::Shot),
+            set(id, Field::ShotSplay, Value::Flag(true)),
+            set(id, Field::ShotClass, Value::Text(class.into())),
+            set(id, Field::ShotSweep, Value::Text(sweep.into())),
+        ])
+        .unwrap();
+        id
+    };
+    for (name, class, sweep, want) in [
+        ("plain", "", "", "splay"),
+        ("sw", "", "r1", "sweep"),
+        ("feat", "feature", "", "splay-feature"),
+        ("ridge", "ridge", "", "splay-ridge"),
+        ("gen", "generic", "", "splay-generic"),
+    ] {
+        let id = mk(&mut d, name, class, sweep);
+        assert_eq!(kind_of(&d, id).as_deref(), Some(want), "{name}");
+        assert_eq!(
+            effective_layer(&d, id),
+            Some(default_layer_id(want)),
+            "{name}"
+        );
+        if want != "splay" {
+            assert_ne!(effective_layer(&d, id), Some(default_layer_id("splay")));
+        }
+    }
+}

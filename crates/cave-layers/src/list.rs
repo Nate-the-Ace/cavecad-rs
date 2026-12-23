@@ -212,6 +212,15 @@ pub(crate) fn name_of(doc: &Document, layer: Id, t: &Target) -> String {
 /// Every layer with at least one live thing on it, with how many, in list order (see the module docs of
 /// [`crate::catalogue`] for the default groups).
 pub fn list(doc: &Document) -> Vec<LayerRow> {
+    list_with(doc, &[])
+}
+
+/// [`list`] plus the default layers of the kinds in `derived` that have no thing of their own: the drawings the
+/// survey makes (`lrud`, `label`, `passage-wall`, `closure`, `tie`, `closure-note`, ...), which the caller reads from
+/// the scene's present types (`Scene::types`). Such a layer is listed with a count of 0; a kind that also has things
+/// (`centerline`, `wall`, ...) is listed once, with its own count. Closure and tie legs are counted on Centreline
+/// (the cave cannot tell a closing leg without solving the survey), so their rows read 0 too.
+pub fn list_with(doc: &Document, derived: &[String]) -> Vec<LayerRow> {
     let mut used: BTreeMap<Id, (usize, Option<String>)> = BTreeMap::new();
     for id in things(doc) {
         let Some((k, layer)) = kind_and_layer(doc, id) else {
@@ -221,6 +230,16 @@ pub fn list(doc: &Document) -> Vec<LayerRow> {
         entry.0 += 1;
         if entry.1.is_none() && layer == default_layer_id(&k) {
             entry.1 = Some(k);
+        }
+    }
+    for k in derived {
+        let k = k.trim();
+        if k.is_empty() {
+            continue;
+        }
+        let entry = used.entry(default_layer_id(k)).or_insert((0, None));
+        if entry.1.is_none() {
+            entry.1 = Some(k.to_string());
         }
     }
     let o = cave_draw::map_style(doc);

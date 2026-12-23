@@ -2174,10 +2174,9 @@ pub fn profile_runs(adjusted: bool) -> String {
 #[wasm_bindgen]
 pub fn profile_band(run: &str, adjusted: bool) -> String {
     DOC.with(|d| {
-        let band = d
-            .borrow()
-            .as_ref()
-            .and_then(|doc| cave_scene::profile_scene(doc, run, adjusted));
+        let band = d.borrow().as_ref().and_then(|doc| {
+            cave_scene::profile_scene_filtered(doc, run, adjusted, &cave_filter(doc))
+        });
         serde_json::to_string(&band).unwrap_or_else(|_| "null".to_string())
     })
 }

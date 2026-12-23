@@ -586,3 +586,51 @@ fn a_trips_layers_are_the_layers_its_things_are_on() {
     assert_eq!(got, vec![(wall(), 2), (default_layer_id("centerline"), 1)]);
     assert_eq!(trip_layers(&d, other), vec![(default_layer_id("ledge"), 1)]);
 }
+
+#[test]
+fn derived_drawings_layers_are_listed_when_the_scene_has_them() {
+    let mut d = Document::new(ActorId(1));
+    feature(&mut d, "w1", "wall");
+    let derived: Vec<String> = ["lrud", "passage-wall", "label", "closure", "wall"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let rows = list_with(&d, &derived);
+    let keys: Vec<&str> = rows.iter().filter_map(|r| r.kind.as_deref()).collect();
+    for k in ["lrud", "passage-wall", "label", "closure", "wall"] {
+        assert!(keys.contains(&k), "{k} in {keys:?}");
+    }
+    assert_eq!(
+        keys.iter().filter(|k| **k == "wall").count(),
+        1,
+        "listed once"
+    );
+    let count = |k: &str| {
+        rows.iter()
+            .find(|r| r.kind.as_deref() == Some(k))
+            .unwrap()
+            .count
+    };
+    assert_eq!(count("wall"), 1, "a kind with things keeps its count");
+    assert_eq!(
+        count("lrud"),
+        0,
+        "a derived drawing has no things of its own"
+    );
+    // in list order: the catalogue's order, so Walls (Plan) comes before the Control kinds
+    let pos = |k: &str| keys.iter().position(|x| *x == k).unwrap();
+    assert!(pos("wall") < pos("passage-wall") && pos("passage-wall") < pos("lrud"));
+    // switches and names come from the layer as for any default layer
+    run(&mut d, |d| set_show(d, default_layer_id("lrud"), false));
+    let rows = list_with(&d, &derived);
+    let lrud = rows
+        .iter()
+        .find(|r| r.kind.as_deref() == Some("lrud"))
+        .unwrap();
+    assert!(!lrud.show && lrud.look.is_some() && !lrud.name.is_empty());
+    assert_eq!(
+        list(&d).len(),
+        1,
+        "plain list keeps only layers with things"
+    );
+}

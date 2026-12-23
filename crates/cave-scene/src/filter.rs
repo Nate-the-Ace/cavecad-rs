@@ -6,6 +6,18 @@
 //! layer shows ([`ViewFilter::type_shown`]). Locked things still draw; the scene marks them so picking skips them.
 //! The old view-only fields (`hidden_types`, `hidden_trips`) are still read from JSON an older viewer sends, but the
 //! engine's doors build the filter from the cave.
+//!
+//! - **One thing, one layer.** A shot is judged on its own layer alone: a leg on Centreline, a splay on its kind's
+//!   layer (`cave_layers::splay_kind`: Splays, Sweeps, Feature / Ridge / Generic splays). Closure and tie legs are
+//!   roles the solved survey gives a leg (the cave cannot tell them without solving), so they are judged on the
+//!   Closures or Ties layer and their trip ([`ViewFilter::shot_shown`]).
+//! - **Derived drawings follow trip hides only through their legs.** LRUD, survey walls, labels and closure notes
+//!   are judged on their kind's layer by [`ViewFilter::type_shown`], which looks at no trip; a hidden trip takes them
+//!   away because its legs and splays are left out before they are built.
+//! - **Hiding a layer hides drawings only; the 3D passage and void keep their shape** (Nathan, 2026-12-23). What
+//!   shapes the passage tube, the Smooth passage and the cave void (legs, splays, LRUD and the walls drawn on cross
+//!   sections) follows trips alone ([`ViewFilter::trips_only`]): a trip's own Show and an older viewer's trip hides,
+//!   never a layer or a trip on one layer.
 
 use cave_doc::{Document, Field, Kind};
 use cave_id::Id;
@@ -44,8 +56,15 @@ impl ViewFilter {
     /// One pass over the cave's layer, trip and trip-layer entities.
     pub fn from_doc(doc: &Document) -> ViewFilter {
         let mut f = ViewFilter::default();
-        for id in doc.ids_of(Kind::Layer) {
-            let Some(e) = doc.entity(id) else { continue };
+        // A default layer's settings are only ever set at its derived id (never created), so they count whether or
+        // not the entity is live; a layer of your own counts only while it is live (a removed one is no layer).
+        for id in doc.stored_ids_of(Kind::Layer) {
+            let Some(e) = doc.any_entity(id) else {
+                continue;
+            };
+            if e.flag(Field::LayerOwn) && !e.is_live() {
+                continue;
+            }
             if e.flag(Field::LayerHidden) {
                 f.hidden_layers.insert(id);
             }
@@ -62,8 +81,11 @@ impl ViewFilter {
                 f.locked_trips.insert(id);
             }
         }
-        for id in doc.ids_of(Kind::TripLayer) {
-            let Some(e) = doc.entity(id) else { continue };
+        // A trip on a layer is only ever set, never created: read whether or not it is live.
+        for id in doc.stored_ids_of(Kind::TripLayer) {
+            let Some(e) = doc.any_entity(id) else {
+                continue;
+            };
             let (Some(trip), Some(layer)) = (
                 e.reference(Field::TripLayerTrip),
                 e.reference(Field::TripLayerLayer),
@@ -80,13 +102,48 @@ impl ViewFilter {
         f
     }
 
+    /// The part of this filter that may shape the 3D passage and the cave void: the hidden trips alone (a trip's own
+    /// Show, an older viewer's trip hides). No layer, trip-on-layer or lock (see the module docs).
+    pub fn trips_only(&self) -> ViewFilter {
+        ViewFilter {
+            hidden_trips: self.hidden_trips.clone(),
+            ..ViewFilter::default()
+        }
+    }
+
+    /// True if shot `shot`, drawn as palette type `key`, shows. A closure or tie leg (`closure`, `tie`) is judged on
+    /// that role's layer and its trip ([`Self::key_shown`]); any other leg or splay on its own layer, trip and trip on
+    /// that layer ([`Self::thing_shown`]: Centreline, or the splay's kind's layer), and an older viewer's hide of
+    /// `key`.
+    pub fn shot_shown(&self, doc: &Document, shot: Id, key: &str) -> bool {
+        if self.is_empty() {
+            return true;
+        }
+        if is_role(key) {
+            return self.key_shown(key, shot_trip(doc, shot));
+        }
+        !self.hidden_types.contains(key) && self.thing_shown(doc, shot)
+    }
+
+    /// True if shot `shot`, drawn as palette type `key`, is locked (judged as [`Self::shot_shown`] judges Show).
+    pub fn shot_locked(&self, doc: &Document, shot: Id, key: &str) -> bool {
+        if self.nothing_locked() {
+            return false;
+        }
+        if is_role(key) {
+            return self.key_locked(key, shot_trip(doc, shot));
+        }
+        self.thing_locked(doc, shot)
+    }
+
     /// True if layer `layer` has Show on.
     pub fn layer_shown(&self, layer: Id) -> bool {
         !self.hidden_layers.contains(&layer)
     }
 
     /// True if a drawing of palette type `key` with no trip shows: its kind's default layer is shown (and an older
-    /// viewer did not hide the type).
+    /// viewer did not hide the type). For a drawing the survey derives (LRUD, survey walls, labels, closure notes) no
+    /// trip is looked at: a hidden trip takes it away only by leaving its legs out of what it is built from.
     pub fn type_shown(&self, key: &str) -> bool {
         !self.hidden_types.contains(key)
             && (self.hidden_layers.is_empty() || self.layer_shown(default_layer_id(key)))
@@ -166,6 +223,15 @@ impl ViewFilter {
             && self.locked_trips.is_empty()
             && self.locked_trip_layers.is_empty()
     }
+}
+
+/// A leg role the solved survey gives (`closure`, `tie`): judged on that role's layer, never on the shot's own.
+fn is_role(key: &str) -> bool {
+    matches!(key, "closure" | "tie")
+}
+
+fn shot_trip(doc: &Document, shot: Id) -> Option<Id> {
+    doc.entity(shot).and_then(|e| e.reference(Field::ShotTrip))
 }
 
 /// A trip the filter can hide.

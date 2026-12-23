@@ -14,9 +14,10 @@ fn stamp(doc: &Document, id: &str) -> Option<Stamp> {
     doc.entity(id.parse().ok()?)?.stamp(Field::FeaturePath)
 }
 
-/// Each station's drawn wall (its newest closed `wall` sketch the filter leaves visible), sampled
+/// Each station's drawn wall (its newest closed `wall` sketch of a trip the filter leaves visible), sampled
 /// along the same curve the sheet draws and carried in the plane it was drawn in, plus notes for a
-/// caver to check (several walls on one section, a wall too small to use).
+/// caver to check (several walls on one section, a wall too small to use). Only the filter's trips count
+/// ([`ViewFilter::trips_only`]): hiding a layer hides drawings only, the passage keeps its shape (Nathan, 2026-12-23).
 pub fn section_walls(
     doc: &Document,
     use_adjustment: bool,
@@ -25,7 +26,7 @@ pub fn section_walls(
     let frames = section_frames(doc, use_adjustment);
     let mut walls = HashMap::new();
     let mut notes = Vec::new();
-    for (station, sketches) in sketches_by_station(doc, filter) {
+    for (station, sketches) in sketches_by_station(doc, &filter.trips_only()) {
         let drawn: Vec<_> = sketches
             .into_iter()
             .filter(|s| s.kind == "wall" && s.closed)

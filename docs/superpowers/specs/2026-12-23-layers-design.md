@@ -32,6 +32,9 @@ we had in the QCAD based CaveCAD … With layer groups and everything", acting e
     the cave, not a user's settings"): everyone editing a cave sees the same, as in AutoCAD and the old app. So are looks,
     Plot, groups, states, trips' switches and viewframe settings.
 13. No layers on phones (the phone interface is set).
+14. Hiding a layer hides drawings only; the 3D passage and void keep their shape — Nathan, 2026-12-23. ("Only hide
+    drawings": what shapes the passage tube, the Smooth passage and the cave void, including walls drawn on cross
+    sections, follows trips alone, never a layer or a trip on one layer.)
 
 Claude's calls (for review):
 - C1. The first open of an editable cave with no layer Show settings copies the device's old `hide.<type>` and trip
@@ -97,7 +100,11 @@ things are on; a group is listed when it has a listed layer.
   state and membership edits as one step each; New layer from picked; delete own layer; look resolution for a layer
   (own fields, else `style.<k>.*` through `cave_style`, else preset, else built-in).
 - `cave_scene::ViewFilter` gains hidden / locked layers, trips and trip-and-layer pairs; every scene builder filters by
-  effective layer instead of by palette type, and marks locked things so picking skips them.
+  effective layer instead of by palette type, and marks locked things so picking skips them. One thing, one layer: a
+  splay is on its kind's layer only (`cave_layers::splay_kind`: Splays, Sweeps, Feature / Ridge / Generic splays);
+  closure and tie legs, roles only the solved survey knows, are judged on the Closures / Ties layer and their trip.
+  Derived drawings (LRUD, survey walls, labels, closure notes) are listed with `cave_layers::list_with(doc, derived)`,
+  `derived` read from the scene's present types. The Profile panel follows layers (`profile_scene_filtered`).
 - `cave_style` resolution: object override > viewframe override (sheets) > layer look. Map Style's per-kind setters stay
   as the storage of default layer looks.
 - `cave-wasm` doors: `layers_list(filter)`, `layer_set(id, part, value)`, `layer_new_from(ids, name)`,

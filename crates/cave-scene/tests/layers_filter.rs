@@ -10,8 +10,9 @@ use cave_layers::{
     set_trip_show,
 };
 use cave_scene::{
-    LegStyle, ViewFilter, build_filtered, map_frames, map_lines_3d, map_lines_3d_filtered,
-    map_sections, section_at,
+    ColorMode, LegStyle, LoftMode, ViewFilter, build, build_filtered, map_frames, map_lines_3d,
+    map_lines_3d_filtered, map_sections, passage_legs, passage_mesh, profile_frames,
+    profile_scene_filtered, runs, section_at,
 };
 
 /// T1 surveys A-B (LRUD, a splay), T2 surveys B-C.
@@ -153,6 +154,46 @@ fn shot_trip(doc: &Document, shot: &str) -> Option<Id> {
         .into_iter()
         .find(|s| s.to_string() == shot)
         .and_then(|s| doc.entity(s).unwrap().reference(Field::ShotTrip))
+}
+
+/// The scene as JSON without the fields layers added (`locked`), to compare with a build that knows no layers.
+fn scene_json(s: &cave_scene::Scene) -> serde_json::Value {
+    let mut v = serde_json::to_value(s).unwrap();
+    v.as_object_mut().unwrap().remove("locked");
+    v
+}
+
+fn golden(name: &str) -> Document {
+    let path = format!(
+        "{}/../cave-survey/tests/golden/{name}.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    cave_fixture::from_shot_list(&std::fs::read_to_string(path).unwrap(), ActorId(1)).unwrap()
+}
+
+#[test]
+fn the_real_test_caves_draw_the_same_whatever_layers_have_nothing_on_them() {
+    for name in ["PitfallCave", "PlumblinePit", "StairstepCave"] {
+        let mut doc = golden(name);
+        let old = build(&doc, true);
+        assert!(!old.legs.is_empty(), "{name}");
+        let same = build_filtered(&doc, true, &ViewFilter::from_doc(&doc));
+        assert_eq!(
+            scene_json(&same),
+            scene_json(&old),
+            "{name}: nothing stored"
+        );
+        // switches on layers the survey draws nothing on make a filter that is not empty, and change nothing
+        run(&mut doc, |d| {
+            set_show(d, default_layer_id("fill-sand"), false)
+        });
+        run(&mut doc, |d| set_lock(d, default_layer_id("wall"), true));
+        let f = ViewFilter::from_doc(&doc);
+        assert!(!f.is_empty() && !f.nothing_locked(), "{name}");
+        let s = build_filtered(&doc, true, &f);
+        assert_eq!(scene_json(&s), scene_json(&old), "{name}: unrelated layers");
+        assert!(s.locked.is_empty(), "{name}");
+    }
 }
 
 #[test]
@@ -401,4 +442,370 @@ fn hides_sent_by_an_older_viewer_are_still_read() {
         serde_json::from_str(r#"{"hidden_types":["wall"],"hidden_trips":["x"]}"#).unwrap();
     assert!(!f.type_shown("wall") && f.type_shown("ledge"));
     assert!(f.hidden_trips.contains("x"));
+}
+
+/// The run with the most stations on the band, and its length.
+fn longest_run(doc: &Document) -> (String, f64) {
+    let r = runs(doc, false)
+        .into_iter()
+        .max_by_key(|r| r.stations)
+        .unwrap();
+    assert!(r.stations >= 2 && r.length > 0.0, "{r:?}");
+    (r.key, r.length)
+}
+
+fn profile_line(doc: &mut Document, seq: u64, kind: &str, trip: Id) -> Id {
+    let (key, len) = longest_run(doc);
+    let frames = profile_frames(doc, &key, false).unwrap();
+    let (id, a) = cave_draw::profile_sketch(
+        doc,
+        &mut SeqIds::new(seq),
+        kind,
+        &key,
+        &[[len * 0.25, 1.0], [len * 0.75, 1.0]],
+        None,
+        &frames,
+    )
+    .unwrap();
+    doc.edit(a).unwrap();
+    on_trip(doc, id, trip);
+    id
+}
+
+#[test]
+fn a_removed_layer_of_your_own_no_longer_counts() {
+    for (name, mut c) in caves() {
+        let own = Id::from_u128(0xBEEF);
+        let w1 = c.wall1;
+        run(&mut c.doc, |d| new_from(d, &[w1], "Gone", own));
+        run(&mut c.doc, |d| set_show(d, own, false));
+        assert!(
+            ViewFilter::from_doc(&c.doc).hidden_layers.contains(&own),
+            "{name}"
+        );
+        run(&mut c.doc, |d| cave_layers::delete_own(d, own));
+        let f = ViewFilter::from_doc(&c.doc);
+        assert!(!f.hidden_layers.contains(&own), "{name}");
+        assert!(f.is_empty(), "{name}: nothing else is hidden");
+        assert!(f.thing_shown(&c.doc, w1), "{name}: back on Walls, shown");
+    }
+}
+
+/// Marks the cave's splay as a sweep shot and adds a classed splay at B.
+fn with_sweep_and_feature(doc: &mut Document) -> (Id, Id) {
+    let splay = doc
+        .ids_of(Kind::Shot)
+        .into_iter()
+        .find(|s| doc.entity(*s).unwrap().flag(Field::ShotSplay))
+        .unwrap();
+    let e = doc.entity(splay).unwrap();
+    let (from, trip) = (e.reference(Field::ShotFrom), e.reference(Field::ShotTrip));
+    let feat = Id::from_u128(0xFEA7);
+    doc.edit(vec![
+        Action::Set {
+            id: splay,
+            field: Field::ShotSweep,
+            value: Value::Text("ring-1".into()),
+        },
+        Action::Create {
+            id: feat,
+            kind: Kind::Shot,
+        },
+        Action::Set {
+            id: feat,
+            field: Field::ShotSplay,
+            value: Value::Flag(true),
+        },
+        Action::Set {
+            id: feat,
+            field: Field::ShotFrom,
+            value: Value::Ref(from),
+        },
+        Action::Set {
+            id: feat,
+            field: Field::ShotTrip,
+            value: Value::Ref(trip),
+        },
+        Action::Set {
+            id: feat,
+            field: Field::ShotDistance,
+            value: Value::Number(Some(2.0)),
+        },
+        Action::Set {
+            id: feat,
+            field: Field::ShotAzimuth,
+            value: Value::Number(Some(315.0)),
+        },
+        Action::Set {
+            id: feat,
+            field: Field::ShotInclination,
+            value: Value::Number(Some(10.0)),
+        },
+        Action::Set {
+            id: feat,
+            field: Field::ShotClass,
+            value: Value::Text("feature".into()),
+        },
+    ])
+    .unwrap();
+    (splay, feat)
+}
+
+#[test]
+fn a_sweep_and_a_classed_splay_are_each_on_their_own_layer_only() {
+    for (name, mut c) in caves() {
+        let (sweep, feat) = with_sweep_and_feature(&mut c.doc);
+        let all = build_filtered(&c.doc, false, &ViewFilter::from_doc(&c.doc));
+        let shots = |s: &cave_scene::Scene| -> Vec<String> {
+            let mut v = s.splay_shots.clone();
+            v.sort();
+            v.dedup();
+            v
+        };
+        let mut want = vec![sweep.to_string(), feat.to_string()];
+        want.sort();
+        assert_eq!(shots(&all), want, "{name}");
+        assert!(all.splay_type.contains(&"sweep".to_string()), "{name}");
+        assert!(
+            all.splay_type.contains(&"splay-feature".to_string()),
+            "{name}"
+        );
+        // hiding Splays hides neither: each is on its own kind's layer
+        run(&mut c.doc, |d| {
+            set_show(d, default_layer_id("splay"), false)
+        });
+        let s = build_filtered(&c.doc, false, &ViewFilter::from_doc(&c.doc));
+        assert_eq!(shots(&s), want, "{name}: Splays has nothing of theirs");
+        // hiding Sweeps hides the sweep alone, and the filter agrees with cave-layers
+        run(&mut c.doc, |d| {
+            set_show(d, default_layer_id("sweep"), false)
+        });
+        let f = ViewFilter::from_doc(&c.doc);
+        let s = build_filtered(&c.doc, false, &f);
+        assert_eq!(shots(&s), vec![feat.to_string()], "{name}");
+        for id in [sweep, feat] {
+            assert_eq!(
+                f.thing_shown(&c.doc, id),
+                cave_layers::shows(&c.doc, id),
+                "{name}"
+            );
+        }
+        // locking the feature splays' layer locks it once
+        run(&mut c.doc, |d| {
+            set_lock(d, default_layer_id("splay-feature"), true)
+        });
+        let s = build_filtered(&c.doc, false, &ViewFilter::from_doc(&c.doc));
+        assert_eq!(s.locked, vec![feat.to_string()], "{name}");
+    }
+}
+
+#[test]
+fn a_closing_leg_follows_the_closures_layer_and_its_trip() {
+    // T1 surveys A-B-C, T2 closes C back to A
+    const LOOP: &str = r#"{"unit":"m","name":"loop","trips":[{"name":"T1"},{"name":"T2"}],"shots":[
+        {"from":"A","to":"B","distance":10,"azimuth":0,"inclination":0,"trip":0},
+        {"from":"B","to":"C","distance":10,"azimuth":90,"inclination":0,"trip":0},
+        {"from":"C","to":"A","distance":14.2,"azimuth":225,"inclination":0,"trip":1}]}"#;
+    let mut doc = cave_fixture::from_shot_list(LOOP, ActorId(1)).unwrap();
+    let t2 = trip(&doc, "T2");
+    let closures = |doc: &Document| {
+        build_filtered(doc, false, &ViewFilter::from_doc(doc))
+            .legs
+            .iter()
+            .filter(|l| l.style == LegStyle::Closure)
+            .count()
+    };
+    let news = |doc: &Document| {
+        build_filtered(doc, false, &ViewFilter::from_doc(doc))
+            .legs
+            .iter()
+            .filter(|l| l.style == LegStyle::New)
+            .count()
+    };
+    assert_eq!((closures(&doc), news(&doc)), (1, 2));
+    // the Centreline layer holds the ordinary legs only
+    run(&mut doc, |d| {
+        set_show(d, default_layer_id("centerline"), false)
+    });
+    assert_eq!((closures(&doc), news(&doc)), (1, 0));
+    run(&mut doc, |d| {
+        set_show(d, default_layer_id("centerline"), true)
+    });
+    // the Closures layer, or the closing trip on it, hides the closing leg alone
+    run(&mut doc, |d| {
+        set_trip_layer_show(d, t2, default_layer_id("closure"), false)
+    });
+    assert_eq!((closures(&doc), news(&doc)), (0, 2));
+    run(&mut doc, |d| {
+        set_trip_layer_show(d, t2, default_layer_id("closure"), true)
+    });
+    run(&mut doc, |d| {
+        set_show(d, default_layer_id("closure"), false)
+    });
+    assert_eq!((closures(&doc), news(&doc)), (0, 2));
+    run(&mut doc, |d| set_show(d, default_layer_id("closure"), true));
+    // locking Closures locks the closing leg, and each id is listed once
+    run(&mut doc, |d| set_lock(d, default_layer_id("closure"), true));
+    run(&mut doc, |d| set_trip_lock(d, t2, true));
+    let s = build_filtered(&doc, false, &ViewFilter::from_doc(&doc));
+    let closing = s
+        .legs
+        .iter()
+        .find(|l| l.style == LegStyle::Closure)
+        .unwrap();
+    assert_eq!(s.locked, vec![closing.shot.clone()]);
+}
+
+#[test]
+fn the_profile_follows_layers() {
+    for (name, mut c) in caves() {
+        let t1 = c.t1;
+        let pwall = profile_line(&mut c.doc, 5000, "wall", t1);
+        let pledge = profile_line(&mut c.doc, 6000, "ledge", t1);
+        let (key, _) = longest_run(&c.doc);
+        let band = |doc: &Document| {
+            profile_scene_filtered(doc, &key, false, &ViewFilter::from_doc(doc)).unwrap()
+        };
+        let ids = |p: &cave_scene::ProfileScene| -> Vec<String> {
+            let mut v: Vec<String> = p.sketches.iter().map(|s| s.id.clone()).collect();
+            v.sort();
+            v
+        };
+        let all = band(&c.doc);
+        let mut both = vec![pwall.to_string(), pledge.to_string()];
+        both.sort();
+        assert_eq!(ids(&all), both, "{name}");
+        assert!(!all.legs.is_empty(), "{name}");
+        assert_eq!(
+            all,
+            cave_scene::profile_scene(&c.doc, &key, false).unwrap(),
+            "{name}: nothing hidden draws as before"
+        );
+        // hiding Walls hides the profile wall and the cross section's wall, never the band
+        run(&mut c.doc, |d| set_show(d, default_layer_id("wall"), false));
+        let p = band(&c.doc);
+        assert_eq!(ids(&p), vec![pledge.to_string()], "{name}");
+        assert!(
+            p.sections.iter().all(|s| s.sketches.is_empty()),
+            "{name}: the section wall at B"
+        );
+        assert_eq!(
+            (&p.stations, &p.legs, &p.ceiling, &p.floor),
+            (&all.stations, &all.legs, &all.ceiling, &all.floor),
+            "{name}"
+        );
+        run(&mut c.doc, |d| set_show(d, default_layer_id("wall"), true));
+        // a locked layer's sketch is flagged
+        run(&mut c.doc, |d| set_lock(d, default_layer_id("ledge"), true));
+        let p = band(&c.doc);
+        for s in &p.sketches {
+            assert_eq!(s.locked, s.id == pledge.to_string(), "{name}");
+        }
+        // hiding Centreline hides the band's legs; hiding the Profile walls layer its ceiling and floor
+        run(&mut c.doc, |d| {
+            set_show(d, default_layer_id("centerline"), false)
+        });
+        run(&mut c.doc, |d| {
+            set_show(d, default_layer_id("profile-wall"), false)
+        });
+        let p = band(&c.doc);
+        assert!(p.legs.is_empty(), "{name}");
+        assert!(p.ceiling.is_empty() && p.floor.is_empty(), "{name}");
+        assert_eq!(p.stations, all.stations, "{name}: the band stays");
+        // hiding T1 hides its sketches
+        run(&mut c.doc, |d| set_trip_show(d, t1, false));
+        assert!(band(&c.doc).sketches.is_empty(), "{name}");
+    }
+}
+
+fn smooth_mesh(doc: &Document) -> cave_scene::Mesh {
+    passage_mesh(
+        doc,
+        false,
+        ColorMode::Trip,
+        true,
+        &ViewFilter::from_doc(doc),
+        LoftMode::Smooth,
+    )
+}
+
+#[test]
+fn hiding_a_layer_never_reshapes_the_passage() {
+    for (name, mut c) in caves() {
+        // every leg measured up and down, so the Smooth passage has rings everywhere
+        let legs_only: Vec<Id> = c
+            .doc
+            .ids_of(Kind::Shot)
+            .into_iter()
+            .filter(|s| !c.doc.entity(*s).unwrap().flag(Field::ShotSplay))
+            .collect();
+        let ud: Vec<Action> = legs_only
+            .iter()
+            .flat_map(|&id| {
+                [Field::ShotUp, Field::ShotDown].map(|field| Action::Set {
+                    id,
+                    field,
+                    value: Value::Number(Some(1.5)),
+                })
+            })
+            .collect();
+        c.doc.edit(ud).unwrap();
+        // a closed wall drawn on B's section shapes the Smooth passage
+        let sec = c.section1;
+        run(&mut c.doc, |d| {
+            cave_draw::set_stroke_closed(d, sec, true)
+                .map_err(|e| LayerError::Refused(format!("{e:?}")))
+        });
+        assert_eq!(
+            cave_scene::section_walls(&c.doc, false, &ViewFilter::default())
+                .0
+                .len(),
+            1,
+            "{name}"
+        );
+        let mesh = smooth_mesh(&c.doc);
+        let legs = passage_legs(&c.doc, false, true, &ViewFilter::from_doc(&c.doc));
+        assert!(!legs.is_empty(), "{name}");
+        // the drawn wall is what the Walls layer would hide
+        let mut bare = c.doc.clone();
+        bare.edit(vec![Action::Remove {
+            id: sec,
+            kind: Kind::Feature,
+        }])
+        .unwrap();
+        assert_ne!(
+            passage_legs(&bare, false, true, &ViewFilter::default()),
+            legs,
+            "{name}: the drawn wall shapes the passage"
+        );
+        let t1 = c.t1;
+        for (what, layer) in [
+            ("walls", "wall"),
+            ("splays", "splay"),
+            ("centreline", "centerline"),
+            ("lrud", "lrud"),
+            ("passage walls", "passage-wall"),
+        ] {
+            run(&mut c.doc, |d| set_show(d, default_layer_id(layer), false));
+            run(&mut c.doc, |d| {
+                set_trip_layer_show(d, t1, default_layer_id(layer), false)
+            });
+            assert_eq!(smooth_mesh(&c.doc), mesh, "{name}: {what}");
+            assert_eq!(
+                passage_legs(&c.doc, false, true, &ViewFilter::from_doc(&c.doc)),
+                legs,
+                "{name}: {what}"
+            );
+        }
+        // a hidden trip still takes its passage away
+        run(&mut c.doc, |d| set_trip_show(d, t1, false));
+        let f = ViewFilter::from_doc(&c.doc);
+        assert!(
+            passage_legs(&c.doc, false, true, &f).len() < legs.len(),
+            "{name}"
+        );
+        if mesh.triangles() > 0 {
+            assert_ne!(smooth_mesh(&c.doc), mesh, "{name}");
+        }
+    }
 }

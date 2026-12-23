@@ -30,13 +30,13 @@ pub use catalogue::{LayerKind, kind, kinds};
 pub use edit::{
     delete_own, move_to, new_from, set_lock, set_look, set_name, set_note, set_plot, set_show,
 };
-pub use effective::{effective_layer, kind_of};
+pub use effective::{effective_layer, kind_of, splay_kind};
 pub use error::LayerError;
 pub use groups::{
     GROUP_SEP, GroupRow, default_group_id, delete_group, file, groups, layer_groups, new_group,
     rename_group, unfile,
 };
-pub use list::{LayerRow, Target, layer_look, list, target};
+pub use list::{LayerRow, Target, layer_look, list, list_with, target};
 pub use states::{
     ISOLATE_KEY, StateRow, apply_state, delete_state, isolate, isolated, rename_state, save_state,
     states, unisolate,
