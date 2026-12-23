@@ -272,7 +272,11 @@ export function initWorkspace(el: HTMLElement, help?: ConstructorParameters<type
   if (!restore(a)) defaultLayout(a);
   refreshOpen();
   const offSnap = snapEdges(el, a);
-  const down = () => (pointerAt = performance.now());
+  // a press on a tab's close button or the group's own buttons (close, maximize) is not a switch: dockview makes the
+  // next panel active before it lets go of the closed one
+  const down = (e: PointerEvent) => {
+    if (!(e.target as Element | null)?.closest?.('.dv-default-tab-action, .dv-right-actions-container')) pointerAt = performance.now();
+  };
   el.addEventListener('pointerdown', down, true);
   // Saved layouts read the arrangement from this dock and put one back into it.
   setLayoutHost({
