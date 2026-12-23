@@ -67,7 +67,8 @@
   import { symbolDef } from '../lib/symbols';
   import { fillLabel } from '../lib/fills';
   import { onMount, untrack } from 'svelte';
-  import { panelState, resetLayout, showPanel, surveyLayout, workLayout } from '../lib/workspace.svelte';
+  import { PANELS, panelState, resetLayout, showPanel, surveyLayout, workLayout } from '../lib/workspace.svelte';
+  import { CONTEXT_ID, PANEL_PREFIX, contextTabs, onPanelActive, onPanelLeave } from '../lib/panel-tabs';
   import { Check, Trash2, Library, FilePlus, FolderOpen, FolderTree, Save, Ruler, Footprints, Scissors, Map as MapIcon, LayoutDashboard, Activity, Shapes, ScanLine, ChevronDown, Mountain, SlidersHorizontal, Crosshair, Tent, Cloud, MessageSquare, PenTool, Brush, SprayCan, Layers, Keyboard, EyeOff, Eye, Send, FolderInput } from '@lucide/svelte';
   import { entrancePick, surface } from '../lib/surface.svelte';
   import { aliases } from '../lib/aliases.svelte';
@@ -184,7 +185,9 @@
   let active = $state(firstTab);
 
   // A running command gets its own tab, in front, with its settings and a way to finish it.
-  const CONTEXT = '\u0000command';
+  const CONTEXT = CONTEXT_ID;
+  /** A fixed tab (Home, Draw, ...), not a contextual one. */
+  const fixedTab = (id: string) => !id.startsWith('\u0000');
   let toolLabels = $state<Record<string, string>>({});
   onMount(() => {
     loadEngine().then(() => (toolLabels = { ...Object.fromEntries(engine.drawTools().map((t) => [t.key, t.label])), eraser: 'Eraser', trim: 'Trim', 'brush-blocks': 'Boulder brush', 'brush-debris': 'Rubble brush' })); // the Eraser draws nothing, so the engine's list does not name it
@@ -289,6 +292,27 @@
         })(),
   );
   let before = firstTab;
+  // The active panel's own tab (spec 2026-12-23-panel-tabs-design), listed after the command or pick tab.
+  const panelTab = $derived.by(() => {
+    const id = panelState.active;
+    const def = id ? PANELS[id] : undefined;
+    return def?.tab ? { id, title: def.title, groups: def.tab() } : null;
+  });
+  const commandOn = $derived(mode === 'command' || mode === 'walls');
+  const listed = $derived(contextTabs({ command: commandOn ? contextName : '', pick: mode === 'pick' ? contextName : '', panel: panelTab ? { id: panelTab.id, title: panelTab.title } : null }));
+  // Clicking into a panel brings its tab to the front; leaving it goes back to the fixed tab.
+  let lastPanel = '';
+  $effect(() => {
+    const id = panelState.active;
+    untrack(() => {
+      let s = { active, before };
+      if (lastPanel && lastPanel !== id) s = onPanelLeave(s, lastPanel);
+      if (id) s = onPanelActive(s, id, { commandRunning: commandOn, hasTab: !!PANELS[id]?.tab });
+      lastPanel = id;
+      active = s.active;
+      before = s.before;
+    });
+  });
   // Walls from clips' tab comes to the front when it opens (or comes back after a tool), but other tabs can be opened
   // while it stays open: the Draw tab's Wall tool draws along its guides.
   let wallsFront = false;
@@ -296,7 +320,7 @@
     if (mode === 'walls') {
       if (!wallsFront)
         untrack(() => {
-          if (active !== CONTEXT) before = active;
+          if (fixedTab(active)) before = active;
           active = CONTEXT;
         });
       wallsFront = true;
@@ -304,13 +328,26 @@
     }
     wallsFront = false;
     if (mode) {
-      if (active !== CONTEXT) before = active;
+      if (fixedTab(active)) before = active;
       active = CONTEXT;
     } else if (active === CONTEXT) {
-      active = before;
+      // the command or pick ended: back to the active panel's tab, else the fixed tab
+      active = untrack(() => (panelTab ? PANEL_PREFIX + panelTab.id : before));
     }
   });
-  const shownGroups = $derived(active === CONTEXT ? (mode === 'pick' ? pickGroups : mode === 'walls' ? wallsGroups : commandGroups) : (tabs[active] ?? []));
+  const shownGroups = $derived(
+    active === CONTEXT
+      ? mode === 'pick'
+        ? pickGroups
+        : mode === 'walls'
+          ? wallsGroups
+          : commandGroups
+      : active.startsWith(PANEL_PREFIX)
+        ? panelTab && active === PANEL_PREFIX + panelTab.id
+          ? panelTab.groups
+          : (tabs[before] ?? [])
+        : (tabs[active] ?? []),
+  );
 
   // Groups that do not fit the width fold into one button each (the rightmost first); the button opens
   // a popup under it with the group's buttons, two to a row.
@@ -462,11 +499,11 @@
 <header>
   <nav class="tabs">
     {#each Object.keys(tabs) as t}
-      <button class:on={t === active} data-tour={`tab-${t}`} onclick={() => (active = t)}>{t}</button>
+      <button class:on={t === active} data-tour={`tab-${t}`} onclick={() => (active = before = t)}>{t}</button>
     {/each}
-    {#if mode}
-      <button class="ctx" data-tour="tab-context" class:on={active === CONTEXT} onclick={() => (active = CONTEXT)}>{contextName}</button>
-    {/if}
+    {#each listed as t, i (t.id)}
+      <button class="ctx" class:first={i === 0} data-tour={t.id === CONTEXT ? 'tab-context' : `tab-panel-${t.id.slice(PANEL_PREFIX.length)}`} class:on={active === t.id} onclick={() => (active = t.id)}>{t.label}</button>
+    {/each}
     <div class="account">
       {#if can('server')}<PresenceBar /><RoomStatus />{/if}
       <UserMenu />
@@ -539,7 +576,8 @@
   .tabs { display: flex; gap: 2px; padding: 6px 10px 0; align-items: flex-end; }
   .account { margin-left: auto; align-self: center; display: flex; align-items: center; min-width: 0; }
   .tabs button { background: none; border: 0; padding: 6px 14px; color: var(--muted); border-radius: var(--radius) var(--radius) 0 0; cursor: pointer; }
-  .tabs button.ctx { color: var(--accent); margin-left: 10px; box-shadow: inset 0 2px 0 var(--accent); }
+  .tabs button.ctx { color: var(--accent); box-shadow: inset 0 2px 0 var(--accent); }
+  .tabs button.ctx.first { margin-left: 10px; }
   .tabs button.on { color: var(--text); background: var(--accent-bg); font-weight: 500; }
   .bar { position: relative; display: flex; box-sizing: border-box; height: var(--ribbon-h); overflow: hidden; padding: 6px 10px; border-top: 1px solid var(--line); }
   section { display: flex; flex-direction: column; align-items: center; height: 100%; padding: 0 12px; border-right: 1px solid var(--line); }
