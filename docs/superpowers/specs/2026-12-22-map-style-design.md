@@ -60,7 +60,7 @@ One setting per value, the way the rock halo is stored (`cave_draw::halo`):
 | `style.<kind>.weight` | mm, 0.05 to 3 |
 | `style.<kind>.opacity` | 0 to 1 |
 | `style.<kind>.linetype` | a `Linetype` name or a caver's own pattern (`pat:Name`) |
-| `style.preset` | name of the preset last applied (display only: "Classic ink (changed)") |
+| `style.preset` | name of the built-in preset the style starts from (Classic ink when unset); the other settings are changes on top of it |
 
 A missing setting reads as the built-in default; an unreadable one reads as the default; one out of range
 is held to its range (same rules as `halo`). One value per setting means two people changing a kind's
@@ -68,13 +68,19 @@ colour and its weight at once both keep their change.
 
 ### Per-item overrides: new fields
 
-| Field | On | Value |
-|---|---|---|
-| `FeatureColor` | drawn lines and areas | Text `#rrggbb`, empty = By Kind |
-| `FeatureWeight` | drawn lines and areas | Number, mm, empty = By Kind |
-| `FeatureOpacity` | drawn lines and areas | Number 0 to 1, empty = By Kind |
-| `SymbolColor`, `SymbolOpacity` | symbols | as above (size stays `SymbolScale`) |
-| `TextColor`, `TextOpacity` | texts | as above (size stays `TextHeight`) |
+| Field | Value |
+|---|---|
+| `FeatureColor` | Text `#rrggbb`, empty = By Kind |
+| `FeatureWeight` | Number, paper mm, empty = By Kind |
+| `FeatureOpacity` | Number 0 to 1, empty = By Kind |
+
+Lines, areas, point symbols, labels and notes on the map are all drawn features (`Kind::Feature`; the
+`Symbol*` and `Text*` entity fields are not used by the map), so these three fields cover every kind.
+
+**Symbols by family.** There are hundreds of point symbols, so the style sheet styles them by their family
+(`cave_symbols` category: Survey, Floor, Water, Formations, Geology, Biology, Archaeology, Rigging, Hazards,
+Annotation), the same grouping that colours them today (`cave_style::symbol_ink`). Settings key
+`style.symfam-<Family>.*`. A single symbol can still be set apart with the per-item fields.
 
 New fields are new `set` ops; the file format does not change (CLAUDE.md, "a new kind of authored object
 ... the file needs no change"). Field names are added to the permanent list in `crates/cave-doc/tests`.
@@ -92,9 +98,8 @@ colour through the new property writes `FeatureColor` and clears the style strin
   `Overrides` (paper plus a map of kind to partial look), `resolve(&Overrides) -> Resolved` (paper and the
   look of every kind), `PRESETS` (name to `Overrides`), and the built-in default `KindLook` for every palette
   entry. `Style.weight` becomes the default `weight_mm`; `Style.ink` and `Style.layer` are left as they are.
-- **`cave-draw`**: `map_style(doc) -> Overrides` (reads the settings, like `halo`), `set_kind_style(kind,
-  part, value)`, `clear_kind_style(kind)` (back to the preset's look), `set_paper`, `apply_preset(name or
-  values)` (one transaction replacing every `style.*` setting), and setters for the per-item fields that
+- **`cave-draw`**: `map_style(doc) -> Overrides` (reads the settings, like `halo`), `set_kind_look(kind,
+  part, value)`, `clear_kind_look(kind)` (back to the preset's look), `set_paper`, `apply_preset(name)` (one transaction: sets `style.preset`, removes every other `style.*` setting), `apply_own_preset`, and setters for the per-item fields that
   return nothing when unchanged.
 - **`cave-wasm`**: `palette()` returns the resolved style of the open cave; doors for the setters above,
   recorded with `record_edit("settings", ...)` for kind/paper/preset changes and the object's own panel
