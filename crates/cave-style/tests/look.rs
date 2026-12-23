@@ -349,3 +349,32 @@ fn the_passage_name_is_a_words_kind_and_a_drawing_tool() {
         .unwrap();
     assert_eq!(*ann, ["text", "name", "callout"]);
 }
+
+#[test]
+fn a_things_own_look_text_reads_each_part_and_lays_over_a_look() {
+    let p = PartLook::from_item_text("#FF0000;0.5;;1;2;serif;0");
+    assert_eq!(p.color.map(|c| c.hex()).as_deref(), Some("#ff0000"));
+    assert_eq!(p.weight_mm, Some(0.5));
+    assert_eq!(p.opacity, None);
+    assert_eq!(p.mask, Some(true));
+    assert_eq!(p.mask_scale, Some(2.0));
+    assert_eq!(p.font, Some(Font::Serif));
+    assert_eq!(p.italic, Some(false));
+    assert!(PartLook::from_item_text(";;;;;;").is_empty());
+    assert!(PartLook::from_item_text("").is_empty());
+    assert!(PartLook::from_item_text("nope;x;y;z").is_empty());
+    let base = default_look(style("wall"));
+    let l = PartLook::from_item_text(";9;;;;;").over(base.clone());
+    assert_eq!(
+        l.weight_mm,
+        cave_style::WEIGHT_RANGE_MM.1,
+        "held to its range"
+    );
+    assert_eq!(l.color, base.color, "By Kind keeps the look under it");
+    // the kind rule is the same rule
+    let o = Overrides {
+        kinds: [("wall".to_string(), p.clone())].into_iter().collect(),
+        ..Overrides::default()
+    };
+    assert_eq!(o.apply("wall", base.clone()), p.over(base));
+}

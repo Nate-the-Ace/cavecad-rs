@@ -78,7 +78,7 @@ export function ornamentFor(kind: string, id: string, curve: [number, number][],
   return o;
 }
 
-export type Sketches = { points: [number, number][]; widths: number[] | null; closed?: boolean; text?: string; style?: string; look?: string; straight?: string }[];
+export type Sketches = { points: [number, number][]; widths: number[] | null; closed?: boolean; text?: string; style?: string; look?: string; layer?: string; straight?: string }[];
 
 /** `[minU, minV, maxU, maxV]` around the strokes (zeros when empty). */
 export function sketchBounds(sketches: Sketches): [number, number, number, number] {
@@ -202,7 +202,7 @@ export function drawStrokes(
   for (const k of sketches) {
     if (hiddenTest(k.kind)) continue; // switched off in the Show menu
     const style = styleFor(k.id, k.style); // what is being dragged for this line, or what it has
-    const l = look(k.kind, style, pxPerM, k.look);
+    const l = look(k.kind, style, pxPerM, k.look, k.layer);
     if (isStampKind(k.kind) && k.points.length >= 2) {
       if (paper) stamps.push({ k, l, style }); // a sheet: drawn after the lines and the masks
       else drawOneStamp(k, l, style);

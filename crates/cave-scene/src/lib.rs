@@ -233,6 +233,11 @@ fn shot_locked(doc: &Document, filter: &ViewFilter, shot: Id, key: &str) -> bool
     filter.shot_locked(doc, shot, key)
 }
 
+/// The layer of your own drawn thing `id` is on, as text; empty while it is on its kind's default layer.
+pub(crate) fn own_layer_text(doc: &Document, id: Id) -> String {
+    cave_layers::own_layer(doc, id).map_or_else(String::new, |l| l.to_string())
+}
+
 /// Builds the scene, adjusting loops when `use_adjustment` is set and the solver converges.
 pub fn build(doc: &Document, use_adjustment: bool) -> Scene {
     build_seen_from(

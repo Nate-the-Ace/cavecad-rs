@@ -1,6 +1,6 @@
 // Loads the Rust engine (WASM) once and re-exports the few calls the UI uses.
 import type { FillDef as PatternFillDef, LineDef, Motif, PatternKind, PatternLibrary, PatternMarks, Prim } from './patterns';
-import init, { start, log, console_events, console_clear, engine_version, open_demo, scene, profile_runs, profile_band, add_profile_sketch, undo, redo, edit_state, passage_mesh, shading, palette, open_dxf, save_dxf, section_stations, section_at, add_section_sketch, map_sections, place_section, map_profile_sketches, add_map_line, paste_lines, last_added_id, map_lines, draw_tools, edit_line, edit_leader, delete_line, set_line_closed, set_line_kind, line_info, set_line_flip, set_line_straight, set_line_style, drawing_scale, set_drawing_scale, room_id, set_room_id, linetypes, pattern_library, motif_from_drawing, save_pattern, remove_pattern, check_pattern, line_pattern_marks, fill_pattern_marks, line_pattern_marks_named, fill_pattern_marks_named, set_line_text, edit_line_text, ornament, callout, sheet_options, sheet_plan, flipped_lines, revision, station_rows, set_station_mark, station_detail, shot_detail, shot_details, set_shot, set_station_walls, set_station_note, set_station_benchmark, symbols, fills, fill_marks, draw_tool_groups, sync_outbox, sync_apply, sync_snapshot, sync_load, notebook_trips, notebook_page, notebook_set_reading, notebook_set_walls, notebook_set_note, notebook_set_trip_field, notebook_set_declination, notebook_add_shot, notebook_remove_shot, notebook_rename_station, notebook_new_trip, notebook_remove_trip, notebook_trip_removal, trip_detail, trip_team, caver_list, trip_add_member, trip_add_caver, trip_remove_member, trip_set_role, caver_rename, caver_set_note, caver_merge, trip_set_prefix, trip_set_start, trip_prefix_clashes, trip_next_prefix, photo_by_list, photo_set_by, trip_photographer, note_by_list, note_set_by, note_set_by_name, scan_page_trips, scan_holder, scan_kept_pages, scan_placements, scan_alignment, scan_add_anchor, scan_remove_anchor, scan_set_mode, scan_trim, scan_set_trim, scan_look, scan_set_look, scan_view_stations, new_cave, scan_completed, scan_set_complete, scan_hidden, scan_set_hidden, shelf_summary, shelf_summarize, shelf_summarize_demo, shelf_summarize_native, folder_name, folder_plan, room_id_of_native, survey_sync_trip, survey_snapshot, survey_connect, survey_frame, survey_flush_link, survey_disconnect, survey_link_down, survey_sim_station, survey_settle_now, survey_accept, survey_discard, survey_memory_done, survey_add_stored, survey_discard_stored, survey_arm_feature, survey_cancel_feature, survey_undo_last, survey_set_mode, survey_set_backsights, survey_set_auto, survey_skip_backsight, survey_next_station, survey_set_names, survey_set_standing_wall, survey_start_sweep, survey_finish_sweep, survey_set_sweep_kind, survey_sim_sweep_shot, survey_set_standard, survey_previous_station, survey_sim_shot, survey_set_accuracy, survey_calibration_start, survey_calibration_stop, survey_calibration_reset_group, survey_sim_calibration_shot, instrument_catalog, instrument_identify, sketch_source, sketch_views, sketch_anchor, sketch_place, snap_pick, snap_commit, snap_session, snap_along, snap_catalog, survey_formats, import_survey, import_folder, import_topodroid, export_survey, geo_status, geo_set_location, surface_plan, surface_plan_for_record, surface_ground, surface_commit, set_contour_interval, surface_layers, surface_terrain, surface_pick, doc_serial, geo_entrance_xyz, geo_add_entrance, begin_edit_group, end_edit_group, restore_to_ops, preview_of_ops, map_line_level, reanchor_line, hopped_lines, fix_hopped_lines, hidden_drawings, delete_hidden_drawings, scan_keep_matches, erase_lines, brush_outlines, sheets_list, sheet_put, sheet_remove, sheet_new, sheet_render, sheet_title_values, sheet_gen_params, sheet_generate, sheet_generate_sections, sheet_set_values, read_pat, reattach_line, oplog_schema, oplog_format_version, oplog_pack, oplog_unpack, oplog_heal, set_identity, file_image, sync_load_image, oplog_image_ops, oplog_verify_image, merge_image, file_cave_id, check_issues, merge_image_report, bring_in_preview, bring_in, bring_in_again, fold_ids_of_image, holds_all_of_image, engine_panic, recover_image, damage_plan, set_cave_name, repair_section, repair_try_hash, repair_from_copy, repair_from_ops, repair_act, repair_clear, repair_plan, repair_put_back, repair_open, set_line_note, set_station_team_note, scan_note, scan_set_note, profile_axes, x1fw_inspect, x1fw_hello_frame, x1fw_hello_answer, x1fw_begin, x1fw_bytes, x1fw_timeout, x1fw_progress, photo_list, photo_add, photo_retake, photo_move, photo_set_caption, photo_remove, photo_view_directions, photo_new, photo_retake_path, note_list, note_add, note_rerecord, note_new, note_rerecord_path, depth_load, depth_frame, depth_frame_index, depth_warp, depth_measure, depth_drop, measure_add, measure_list, measure_set_label, measure_remove, clip_place, clip_cloud, clip_cloud_faint, clip_snap, clip_path, clip_pose_track, station_clip_walls, station_neighbours, passage_bearing_at, note_move, note_set_title, note_set_text, note_remove, photo_set_trip, photo_set_taken, photo_turn_heading, photo_set_heading_turn, photo_set_heading_given, photo_turn_tilt, photo_set_tilt_turn, photo_set_tilt_given, photo_set_trim, photo_set_poster, photo_set_mute, note_set_trip, note_set_recorded, note_set_language, rename_station, set_station_status, set_station_assigned, set_shot_class, move_shot_to_trip, set_line_trip, sheet_set_frame, sheet_set, sheet_set_title, sheet_grid_set_title, sheet_remove_frames, sheet_grid_set, sheet_remove_group, halo, set_halo, halo_adopt, map_style, map_style_parts, set_kind_look, clear_kind_look, set_paper, apply_preset, apply_own_preset, set_line_look_in } from '../wasm/cave_wasm.js';
+import init, { start, log, console_events, console_clear, engine_version, open_demo, scene, profile_runs, profile_band, add_profile_sketch, undo, redo, edit_state, passage_mesh, shading, palette, open_dxf, save_dxf, section_stations, section_at, add_section_sketch, map_sections, place_section, map_profile_sketches, add_map_line, paste_lines, last_added_id, map_lines, draw_tools, edit_line, edit_leader, delete_line, set_line_closed, set_line_kind, line_info, set_line_flip, set_line_straight, set_line_style, drawing_scale, set_drawing_scale, room_id, set_room_id, linetypes, pattern_library, motif_from_drawing, save_pattern, remove_pattern, check_pattern, line_pattern_marks, fill_pattern_marks, line_pattern_marks_named, fill_pattern_marks_named, set_line_text, edit_line_text, ornament, callout, sheet_options, sheet_plan, flipped_lines, revision, station_rows, set_station_mark, station_detail, shot_detail, shot_details, set_shot, set_station_walls, set_station_note, set_station_benchmark, symbols, fills, fill_marks, draw_tool_groups, sync_outbox, sync_apply, sync_snapshot, sync_load, notebook_trips, notebook_page, notebook_set_reading, notebook_set_walls, notebook_set_note, notebook_set_trip_field, notebook_set_declination, notebook_add_shot, notebook_remove_shot, notebook_rename_station, notebook_new_trip, notebook_remove_trip, notebook_trip_removal, trip_detail, trip_team, caver_list, trip_add_member, trip_add_caver, trip_remove_member, trip_set_role, caver_rename, caver_set_note, caver_merge, trip_set_prefix, trip_set_start, trip_prefix_clashes, trip_next_prefix, photo_by_list, photo_set_by, trip_photographer, note_by_list, note_set_by, note_set_by_name, scan_page_trips, scan_holder, scan_kept_pages, scan_placements, scan_alignment, scan_add_anchor, scan_remove_anchor, scan_set_mode, scan_trim, scan_set_trim, scan_look, scan_set_look, scan_view_stations, new_cave, scan_completed, scan_set_complete, scan_hidden, scan_set_hidden, shelf_summary, shelf_summarize, shelf_summarize_demo, shelf_summarize_native, folder_name, folder_plan, room_id_of_native, survey_sync_trip, survey_snapshot, survey_connect, survey_frame, survey_flush_link, survey_disconnect, survey_link_down, survey_sim_station, survey_settle_now, survey_accept, survey_discard, survey_memory_done, survey_add_stored, survey_discard_stored, survey_arm_feature, survey_cancel_feature, survey_undo_last, survey_set_mode, survey_set_backsights, survey_set_auto, survey_skip_backsight, survey_next_station, survey_set_names, survey_set_standing_wall, survey_start_sweep, survey_finish_sweep, survey_set_sweep_kind, survey_sim_sweep_shot, survey_set_standard, survey_previous_station, survey_sim_shot, survey_set_accuracy, survey_calibration_start, survey_calibration_stop, survey_calibration_reset_group, survey_sim_calibration_shot, instrument_catalog, instrument_identify, sketch_source, sketch_views, sketch_anchor, sketch_place, snap_pick, snap_commit, snap_session, snap_along, snap_catalog, survey_formats, import_survey, import_folder, import_topodroid, export_survey, geo_status, geo_set_location, surface_plan, surface_plan_for_record, surface_ground, surface_commit, set_contour_interval, surface_layers, surface_terrain, surface_pick, doc_serial, geo_entrance_xyz, geo_add_entrance, begin_edit_group, end_edit_group, restore_to_ops, preview_of_ops, map_line_level, reanchor_line, hopped_lines, fix_hopped_lines, hidden_drawings, delete_hidden_drawings, scan_keep_matches, erase_lines, brush_outlines, sheets_list, sheet_put, sheet_remove, sheet_new, sheet_render, sheet_title_values, sheet_gen_params, sheet_generate, sheet_generate_sections, sheet_set_values, read_pat, reattach_line, oplog_schema, oplog_format_version, oplog_pack, oplog_unpack, oplog_heal, set_identity, file_image, sync_load_image, oplog_image_ops, oplog_verify_image, merge_image, file_cave_id, check_issues, merge_image_report, bring_in_preview, bring_in, bring_in_again, fold_ids_of_image, holds_all_of_image, engine_panic, recover_image, damage_plan, set_cave_name, repair_section, repair_try_hash, repair_from_copy, repair_from_ops, repair_act, repair_clear, repair_plan, repair_put_back, repair_open, set_line_note, set_station_team_note, scan_note, scan_set_note, profile_axes, x1fw_inspect, x1fw_hello_frame, x1fw_hello_answer, x1fw_begin, x1fw_bytes, x1fw_timeout, x1fw_progress, photo_list, photo_add, photo_retake, photo_move, photo_set_caption, photo_remove, photo_view_directions, photo_new, photo_retake_path, note_list, note_add, note_rerecord, note_new, note_rerecord_path, depth_load, depth_frame, depth_frame_index, depth_warp, depth_measure, depth_drop, measure_add, measure_list, measure_set_label, measure_remove, clip_place, clip_cloud, clip_cloud_faint, clip_snap, clip_path, clip_pose_track, station_clip_walls, station_neighbours, passage_bearing_at, note_move, note_set_title, note_set_text, note_remove, photo_set_trip, photo_set_taken, photo_turn_heading, photo_set_heading_turn, photo_set_heading_given, photo_turn_tilt, photo_set_tilt_turn, photo_set_tilt_given, photo_set_trim, photo_set_poster, photo_set_mute, note_set_trip, note_set_recorded, note_set_language, rename_station, set_station_status, set_station_assigned, set_shot_class, move_shot_to_trip, set_line_trip, sheet_set_frame, sheet_set, sheet_set_title, sheet_grid_set_title, sheet_remove_frames, sheet_grid_set, sheet_remove_group, halo, set_halo, halo_adopt, map_style, map_style_parts, set_kind_look, clear_kind_look, set_paper, apply_preset, apply_own_preset, set_line_look_in, layer_looks } from '../wasm/cave_wasm.js';
 import { sheet_unband } from '../wasm/cave_wasm.js';
 import { sheet_passage } from '../wasm/cave_wasm.js';
 import { sheet_set_piece } from '../wasm/cave_wasm.js';
@@ -18,7 +18,7 @@ export type X1FwImage = { version?: string; built?: number; bytes?: number; pack
 /** One step of an X1 flash: bytes to send and how long to wait, done, or failed. */
 export type X1FwStep = { send?: number[]; wait_ms?: number; done?: boolean; failed?: string; app_untouched?: boolean };
 
-import { setInkPalette } from './ink';
+import { setInkPalette, setLayerLooks } from './ink';
 import { setOrnamentSource } from './section-glyph';
 import { setPatternSource } from './pattern-draw';
 import { setCalloutSource, setSymbolCatalogue, type SymbolDef } from './symbols';
@@ -563,7 +563,7 @@ export interface ProfileScene {
   floor: [number, number][][];
   /** Near-level splays as [s, z] ticks. */
   flat: [number, number][];
-  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; look?: string; straight?: string }[];
+  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; look?: string; layer?: string; straight?: string }[];
   /** Cross-section sketches of the stations on this band. */
   sections: BandSection[];
   /** Sketches that cannot be placed because a station they hang on is not on this band. */
@@ -683,7 +683,7 @@ export interface MapSection {
   label: string;
   /** The station in the map's metres. */
   at: Pt;
-  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; look?: string; straight?: string }[];
+  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; look?: string; layer?: string; straight?: string }[];
   /** Offset from the station placed by hand (east, north, up), or null until placed. */
   placement: Pt | null;
 }
@@ -694,6 +694,8 @@ export interface ProfileSketch3d {
   style?: string;
   /** This line's own look, `#rrggbb;mm;opacity;mask;maskscale` (each empty: By Kind). */
   look?: string;
+  /** The layer of its own it is on (its id); absent while it is on its kind's default layer. */
+  layer?: string;
   /** Which stretches are straight instead of curved: one 0 or 1 per point (1: the stretch leaving that point), or none. */
   straight?: string;
   id: string;
@@ -709,7 +711,7 @@ export interface BandSection {
   label: string;
   s: number;
   z: number;
-  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; look?: string; straight?: string }[];
+  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; look?: string; layer?: string; straight?: string }[];
   /** Offset (along the band, elevation) placed by hand, or null until placed. */
   placement: [number, number] | null;
 }
@@ -734,6 +736,8 @@ export interface SectionSketch {
   style?: string;
   /** This line's own look, `#rrggbb;mm;opacity;mask;maskscale` (each empty: By Kind). */
   look?: string;
+  /** The layer of its own it is on (its id); absent while it is on its kind's default layer. */
+  layer?: string;
   /** Which stretches are straight instead of curved: one 0 or 1 per point, or none. */
   straight?: string;
 }
@@ -900,6 +904,7 @@ export function loadEngine(): Promise<void> {
     start();
     loaded = true;
     setInkPalette(JSON.parse(palette()), JSON.parse(map_style()).paper);
+    setLayerLooks(JSON.parse(layer_looks()));
     setSymbolCatalogue(JSON.parse(symbols()));
     setCalloutSource((tips, at, chars, shape, height) => JSON.parse(callout(JSON.stringify(tips), at[0], at[1], chars, shape, height)));
     setFillSource(engine);
@@ -919,6 +924,7 @@ export function onPalette(cb: () => void): () => void {
 function refreshPalette(): void {
   if (!loaded) return;
   setInkPalette(JSON.parse(palette()), JSON.parse(map_style()).paper);
+  setLayerLooks(JSON.parse(layer_looks()));
   for (const cb of paletteListeners) cb();
 }
 
@@ -1778,7 +1784,7 @@ const rawEngine = {
   sheetPlan: (width: number, height: number, p: SheetSetup): SheetPlan => JSON.parse(sheet_plan(width, height, p.paper, p.turned, p.feetPerInch, p.name, JSON.stringify(p.lines), p.title, p.bar, p.north, p.key, p.legend ?? 0)),
   ornament: (kind: string, curve: [number, number][], closed: boolean, flip: boolean, id: string, survey: [number, number][]): { spine: boolean; lines: [number, number][][] } => JSON.parse(ornament(kind, JSON.stringify(curve), closed, flip, id, JSON.stringify(survey))),
   flippedLines: (): string[] => JSON.parse(flipped_lines()),
-  lineInfo: (id: string): { kind: string; view: 'profile' | 'section' | 'map'; closed: boolean; flip: boolean; text: string; note: string; style: string; look?: string; straight: string; trip: string; points: number } | null => JSON.parse(line_info(id)),
+  lineInfo: (id: string): { kind: string; view: 'profile' | 'section' | 'map'; closed: boolean; flip: boolean; text: string; note: string; style: string; look?: string; straight: string; trip: string; points: number; layer?: string } | null => JSON.parse(line_info(id)),
   /** Says which stretches of a line are straight instead of curved: one 0 or 1 per fit point (1: the stretch leaving that point), '' for none. One undoable edit. */
   setLineStraight: (id: string, flags: string): string => set_line_straight(id, flags),
   /**

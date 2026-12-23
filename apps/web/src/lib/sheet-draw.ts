@@ -93,7 +93,7 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
   g.beginPath();
   g.rect(plan.map[0] * px, H - plan.map[3] * px, (plan.map[2] - plan.map[0]) * px, (plan.map[3] - plan.map[1]) * px);
   g.clip();
-  const printLook = colour ? look : (kind: string, style?: string, pxPerM?: number, own?: string): Look => ({ ...look(kind, style, pxPerM, own), color: ink });
+  const printLook = colour ? look : (kind: string, style?: string, pxPerM?: number, own?: string, layer?: string): Look => ({ ...look(kind, style, pxPerM, own, layer), color: ink });
   // the passage: fills, overlaps and the walls split over and under (sheet-passage-draw.ts)
   const mapArea: [number, number, number, number] = [plan.map[0] * px, H - plan.map[3] * px, (plan.map[2] - plan.map[0]) * px, (plan.map[3] - plan.map[1]) * px];
   const drewWalls = art ? drawPassage(g, art, toPx, { back, colour, pxPerMm: px / 25.4, wall: printLook('wall'), area: mapArea, paper: margins }) : false;
@@ -160,7 +160,7 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
   g.fillStyle = ink;
   g.lineCap = 'round';
   g.lineJoin = 'round';
-  const printLook = colour ? look : (kind: string, style?: string, pxPerM?: number, own?: string): Look => ({ ...look(kind, style, pxPerM, own), color: ink });
+  const printLook = colour ? look : (kind: string, style?: string, pxPerM?: number, own?: string, layer?: string): Look => ({ ...look(kind, style, pxPerM, own, layer), color: ink });
   const main = mainFrame(sheet.frames);
   for (const f of sheet.frames) {
     const to = frameTransform(f);

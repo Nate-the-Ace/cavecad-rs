@@ -82,6 +82,50 @@ pub fn palette() -> String {
     serde_json::to_string(&all).unwrap_or_else(|_| "[]".into())
 }
 
+/// A resolved look's parts as the palette sends them (`color`, `mm`, `weight`, `opacity`, `linetype`, `pattern`,
+/// `mask`, `maskScale`, `font`, `italic`, `case`, `spacing`, `sizePt`, `taperMm`).
+fn look_parts(look: &KindLook) -> serde_json::Map<String, serde_json::Value> {
+    let v = serde_json::json!({
+        "color": look.color.hex(), "mm": look.mm_rounded(), "weight": look.weight_mm * PX_PER_MM,
+        "opacity": look.opacity, "linetype": look.linetype, "pattern": pattern_of(&look.linetype),
+        "mask": look.mask, "maskScale": look.mask_scale,
+        "font": look.font.name(), "italic": look.italic, "case": look.case.name(),
+        "spacing": look.spacing_em, "sizePt": look.size_pt, "taperMm": look.taper_mm,
+    });
+    match v {
+        serde_json::Value::Object(m) => m,
+        _ => serde_json::Map::new(),
+    }
+}
+
+/// Every layer's resolved look as JSON `{"<layer id>": {"kind": "wall" | null, "own": bool, "color", "mm", "weight",
+/// "opacity", "linetype", "pattern", "mask", "maskScale", "font", "italic", "case", "spacing", "sizePt", "taperMm"}}`
+/// (the look parts as in [`palette`]): each default layer that has a look (exactly its kind's palette look) and every
+/// layer of your own (its fields over the preset's plain look). Sheets draw a thing on a layer of your own in that
+/// layer's look, then the thing's own look on top; a thing on its default layer keeps its palette entry.
+#[wasm_bindgen]
+pub fn layer_looks() -> String {
+    let all = DOC.with(|d| {
+        d.borrow()
+            .as_ref()
+            .map(cave_layers::layer_looks)
+            .unwrap_or_default()
+    });
+    let out: serde_json::Map<String, serde_json::Value> = all
+        .into_iter()
+        .map(|l| {
+            let mut m = look_parts(&l.look);
+            m.insert(
+                "kind".into(),
+                l.kind.map_or(serde_json::Value::Null, Into::into),
+            );
+            m.insert("own".into(), l.own.into());
+            (l.id.to_string(), serde_json::Value::Object(m))
+        })
+        .collect();
+    serde_json::Value::Object(out).to_string()
+}
+
 /// The cave's Map Style for the Map Style panel as JSON: preset, whether anything differs from it, paper, and which
 /// kinds are changed.
 #[wasm_bindgen]
@@ -581,6 +625,98 @@ mod tests {
         assert_eq!(l["texture"], "grain");
         assert_eq!(l["overlap"]["shadow"], true);
         assert_eq!(l["fillOpacity"], 0.35);
+    }
+
+    /// Moves the drawn things `ids` onto a new layer of their own called `name`; gives its id.
+    fn new_layer_from(ids: &[&str], name: &str) -> String {
+        let ids: Vec<cave_id::Id> = ids.iter().map(|i| i.parse().unwrap()).collect();
+        let layer = cave_id::Id::from_name(name);
+        DOC.with(|d| {
+            let mut slot = d.borrow_mut();
+            let doc = slot.as_mut().unwrap();
+            let actions = cave_layers::new_from(doc, &ids, name, layer).unwrap();
+            doc.edit(actions).unwrap();
+        });
+        layer.to_string()
+    }
+
+    fn layer_looks_now() -> serde_json::Map<String, serde_json::Value> {
+        match serde_json::from_str(&layer_looks()).unwrap() {
+            serde_json::Value::Object(m) => m,
+            _ => panic!("an object"),
+        }
+    }
+
+    #[test]
+    fn a_default_layers_look_is_its_kinds_palette_look() {
+        open_demo(include_str!(
+            "../../cave-survey/tests/golden/PitfallCave.json"
+        ));
+        assert_eq!(apply_preset("Field sketch"), "ok");
+        assert_eq!(set_kind_look("wall", "color", "#335577"), "ok");
+        assert_eq!(set_kind_look("text", "font", "serif"), "ok");
+        let looks = layer_looks_now();
+        let parts = [
+            "color",
+            "mm",
+            "weight",
+            "opacity",
+            "linetype",
+            "pattern",
+            "mask",
+            "maskScale",
+            "font",
+            "italic",
+            "case",
+            "spacing",
+            "sizePt",
+            "taperMm",
+        ];
+        let mut compared = 0;
+        for s in PALETTE {
+            let id = cave_layers::default_layer_id(s.key).to_string();
+            let Some(l) = looks.get(&id) else { continue };
+            assert_eq!(l["kind"], s.key);
+            assert_eq!(l["own"], false);
+            let e = entry_of(s.key);
+            for p in parts {
+                assert_eq!(l[p], e[p], "{}: {p}", s.key);
+            }
+            compared += 1;
+        }
+        assert!(compared > 20, "the palette kinds have default layers");
+        assert_eq!(
+            looks[&cave_layers::default_layer_id("wall").to_string()]["color"],
+            "#335577"
+        );
+    }
+
+    #[test]
+    fn a_line_on_a_layer_of_its_own_says_so_and_takes_that_layers_look() {
+        open_demo(CAVE);
+        assert_eq!(
+            add_map_line("wall", "[[0,5],[2,5],[4,5]]", "", false, true, "", ""),
+            "ok"
+        );
+        let lines: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true)).unwrap();
+        let id = lines[0]["id"].as_str().unwrap().to_string();
+        // on its default layer: no `layer` in the scene (unchanged JSON), line info names Walls
+        assert!(lines[0].get("layer").is_none());
+        let info: serde_json::Value = serde_json::from_str(&line_info(&id)).unwrap();
+        assert_eq!(
+            info["layer"],
+            cave_layers::default_layer_id("wall").to_string()
+        );
+        let layer = new_layer_from(&[&id], "Upper");
+        let lines: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true)).unwrap();
+        assert_eq!(lines[0]["layer"], layer.as_str());
+        let info: serde_json::Value = serde_json::from_str(&line_info(&id)).unwrap();
+        assert_eq!(info["layer"], layer.as_str());
+        let own = &layer_looks_now()[&layer];
+        assert_eq!(own["own"], true);
+        assert!(own["kind"].is_null());
+        // made from Walls, so it starts in the wall look
+        assert_eq!(own["color"], entry_of("wall")["color"]);
     }
 
     #[test]

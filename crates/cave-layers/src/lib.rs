@@ -14,6 +14,8 @@
 //! - Ids made from a pair ([`group_member_id`], [`trip_layer_id`]) and a default group's id ([`group_id`]) are the same
 //!   on every device, so two people filing the same layer or switching the same trip's layer write to one entity.
 
+//! - **Looks** ([`layer_looks`], [`thing_look`]): a drawn thing's own look, then a viewframe's override (sheets), then
+//!   its layer's look; a default layer's look is the kind look the Map Style has always resolved.
 //! - **Edits** ([`set_show`], [`new_from`], [`new_group`], [`save_state`], [`isolate`], [`set_trip_show`], ...) each
 //!   return the actions of one step, `Ok(vec![])` when nothing would change, or a [`LayerError`] in words.
 
@@ -23,6 +25,7 @@ mod effective;
 mod error;
 mod groups;
 mod list;
+mod looks;
 mod states;
 mod trips;
 
@@ -37,6 +40,7 @@ pub use groups::{
     rename_group, unfile,
 };
 pub use list::{LayerRow, Target, layer_look, list, list_with, target};
+pub use looks::{LayerLook, kind_look, layer_looks, own_layer, thing_look};
 pub use states::{
     ISOLATE_KEY, StateRow, apply_state, delete_state, isolate, isolated, rename_state, save_state,
     states, unisolate,

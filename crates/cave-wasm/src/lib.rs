@@ -1015,8 +1015,9 @@ pub(crate) fn change_line(
     }
 }
 
-/// What a drawn line is: JSON `{"kind","view","closed","flip","text","note","style","look","straight","trip","points"}`
-/// (`trip` the `FeatureTrip` id or empty, `points` how many fit points it has), or `null` when `id` is not a drawn line.
+/// What a drawn line is: JSON `{"kind","view","closed","flip","text","note","style","look","straight","trip","points",
+/// "layer"}` (`trip` the `FeatureTrip` id or empty, `points` how many fit points it has, `layer` the id of the layer it
+/// is on: a layer of your own or its kind's default layer), or `null` when `id` is not a drawn line.
 #[wasm_bindgen]
 pub fn line_info(id: &str) -> String {
     let Ok(line) = id.parse::<cave_id::Id>() else {
@@ -1048,7 +1049,7 @@ pub fn line_info(id: &str) -> String {
                 .reference(cave_doc::Field::FeatureTrip)
                 .map(|t| t.to_string())
                 .unwrap_or_default();
-            Some(serde_json::json!({"kind": e.text(cave_doc::Field::FeatureType), "view": view, "closed": closed, "flip": e.flag(cave_doc::Field::FeatureFlip), "text": e.text(cave_doc::Field::FeatureText), "note": e.text(cave_doc::Field::FeatureNote), "style": e.text(cave_doc::Field::FeatureStyle), "look": cave_draw::item_look_text(e), "straight": e.text(cave_doc::Field::FeatureStraight), "trip": trip, "points": points}))
+            Some(serde_json::json!({"kind": e.text(cave_doc::Field::FeatureType), "view": view, "closed": closed, "flip": e.flag(cave_doc::Field::FeatureFlip), "text": e.text(cave_doc::Field::FeatureText), "note": e.text(cave_doc::Field::FeatureNote), "style": e.text(cave_doc::Field::FeatureStyle), "look": cave_draw::item_look_text(e), "straight": e.text(cave_doc::Field::FeatureStraight), "trip": trip, "points": points, "layer": cave_layers::effective_layer(doc, line).map(|l| l.to_string()).unwrap_or_default()}))
         });
         info.map_or_else(|| "null".to_string(), |v| v.to_string())
     })

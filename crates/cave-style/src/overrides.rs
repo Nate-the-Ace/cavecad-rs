@@ -43,6 +43,58 @@ impl PartLook {
     pub fn is_empty(&self) -> bool {
         *self == PartLook::default()
     }
+
+    /// `base` with the parts set here laid over it, each held to its range (an unknown linetype is ignored). The one
+    /// rule every layer of the look resolution uses: a kind's Map Style over its preset look, a layer of your own's
+    /// fields, a viewframe's override, a drawn thing's own look.
+    pub fn over(&self, base: KindLook) -> KindLook {
+        let p = self;
+        let held = |v: Option<f64>, (lo, hi): (f64, f64), b: f64| {
+            v.filter(|x| x.is_finite()).map_or(b, |x| x.clamp(lo, hi))
+        };
+        KindLook {
+            color: p.color.unwrap_or(base.color),
+            weight_mm: held(p.weight_mm, WEIGHT_RANGE_MM, base.weight_mm),
+            opacity: held(p.opacity, (0.0, 1.0), base.opacity),
+            linetype: p
+                .linetype
+                .clone()
+                .filter(|l| known_linetype(l))
+                .unwrap_or(base.linetype),
+            mask: p.mask.unwrap_or(base.mask),
+            mask_scale: held(p.mask_scale, MASK_SCALE_RANGE, base.mask_scale),
+            font: p.font.unwrap_or(base.font),
+            italic: p.italic.unwrap_or(base.italic),
+            case: p.case.unwrap_or(base.case),
+            spacing_em: held(p.spacing_em, SPACING_RANGE_EM, base.spacing_em),
+            size_pt: held(p.size_pt, SIZE_RANGE_PT, base.size_pt),
+            taper_mm: held(p.taper_mm, TAPER_RANGE_MM, base.taper_mm),
+        }
+    }
+
+    /// A drawn thing's own look read from its text `#rrggbb;mm;opacity;mask;maskscale;font;italic` (as
+    /// `cave_draw::item_look_text` writes it; mask and italic `1`/`0`): each empty or unreadable part is By Kind.
+    pub fn from_item_text(text: &str) -> PartLook {
+        let mut it = text.split(';').map(str::trim);
+        let mut next = || it.next().unwrap_or("");
+        let num = |t: &str| t.parse::<f64>().ok().filter(|n| n.is_finite());
+        let on = |t: &str| match t {
+            "1" => Some(true),
+            "0" => Some(false),
+            _ => None,
+        };
+        let (c, w, o, m, s, f, i) = (next(), next(), next(), next(), next(), next(), next());
+        PartLook {
+            color: Rgb::parse(c),
+            weight_mm: num(w),
+            opacity: num(o),
+            mask: on(m),
+            mask_scale: num(s),
+            font: Font::from_name(f),
+            italic: on(i),
+            ..PartLook::default()
+        }
+    }
 }
 
 /// A cave's style: the preset it starts from, its paper if changed, its changes per kind and to the sheet look.
@@ -63,42 +115,9 @@ pub struct Overrides {
 impl Overrides {
     /// `base` with this cave's changes for `key` laid over it, each held to its range.
     pub fn apply(&self, key: &str, base: KindLook) -> KindLook {
-        let Some(p) = self.kinds.get(key) else {
-            return base;
-        };
-        let held = |v: Option<f64>, (lo, hi): (f64, f64), b: f64| {
-            v.filter(|x| x.is_finite()).map_or(b, |x| x.clamp(lo, hi))
-        };
-        KindLook {
-            color: p.color.unwrap_or(base.color),
-            weight_mm: p
-                .weight_mm
-                .filter(|w| w.is_finite())
-                .map_or(base.weight_mm, |w| {
-                    w.clamp(WEIGHT_RANGE_MM.0, WEIGHT_RANGE_MM.1)
-                }),
-            opacity: p
-                .opacity
-                .filter(|o| o.is_finite())
-                .map_or(base.opacity, |o| o.clamp(0.0, 1.0)),
-            linetype: p
-                .linetype
-                .clone()
-                .filter(|l| known_linetype(l))
-                .unwrap_or(base.linetype),
-            mask: p.mask.unwrap_or(base.mask),
-            mask_scale: p
-                .mask_scale
-                .filter(|m| m.is_finite())
-                .map_or(base.mask_scale, |m| {
-                    m.clamp(MASK_SCALE_RANGE.0, MASK_SCALE_RANGE.1)
-                }),
-            font: p.font.unwrap_or(base.font),
-            italic: p.italic.unwrap_or(base.italic),
-            case: p.case.unwrap_or(base.case),
-            spacing_em: held(p.spacing_em, SPACING_RANGE_EM, base.spacing_em),
-            size_pt: held(p.size_pt, SIZE_RANGE_PT, base.size_pt),
-            taper_mm: held(p.taper_mm, TAPER_RANGE_MM, base.taper_mm),
+        match self.kinds.get(key) {
+            Some(p) => p.over(base),
+            None => base,
         }
     }
 }

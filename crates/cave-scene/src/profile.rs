@@ -61,6 +61,10 @@ pub struct Sketch {
     /// This line's own look, `#rrggbb;mm;opacity;mask;maskscale` (each empty: By Kind).
     #[serde(default)]
     pub look: String,
+    /// The layer of your own it is on (`cave_layers::own_layer`), as text; empty (and left out of the JSON) while it
+    /// is on its kind's default layer, whose look is its kind's palette entry.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub layer: String,
     /// Which stretches are straight instead of curved (`Field::FeatureStraight`): one `0` or `1` per point, or empty.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub straight: String,
@@ -279,6 +283,7 @@ pub fn profile_scene_filtered(
                 text: e.text(Field::FeatureText),
                 style: e.text(Field::FeatureStyle),
                 look: cave_draw::item_look_text(e),
+                layer: crate::own_layer_text(doc, id),
                 straight: e.text(Field::FeatureStraight),
                 locked: filter.thing_locked(doc, id),
             })
@@ -395,6 +400,10 @@ pub struct Sketch3d {
     /// This line's own look, `#rrggbb;mm;opacity;mask;maskscale` (each empty: By Kind).
     #[serde(default)]
     pub look: String,
+    /// The layer of your own it is on (`cave_layers::own_layer`), as text; empty (and left out of the JSON) while it
+    /// is on its kind's default layer, whose look is its kind's palette entry.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub layer: String,
     /// Which stretches are straight instead of curved (`Field::FeatureStraight`): one `0` or `1` per point, or empty.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub straight: String,
@@ -490,6 +499,7 @@ pub fn profile_sketches_3d_filtered(
                 text: e.text(Field::FeatureText),
                 style: e.text(Field::FeatureStyle),
                 look: cave_draw::item_look_text(e),
+                layer: crate::own_layer_text(doc, id),
                 straight: e.text(Field::FeatureStraight),
                 locked: filter.thing_locked(doc, id),
             });

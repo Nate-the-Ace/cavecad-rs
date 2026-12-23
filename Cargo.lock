@@ -604,6 +604,7 @@ dependencies = [
  "cave-geomag",
  "cave-id",
  "cave-instrument",
+ "cave-layers",
  "cave-log",
  "cave-mesh",
  "cave-notebook",

@@ -1,7 +1,9 @@
 // How a type of linework looks on a 2D canvas. One place, so the Profile, Cross Section, sketchpad, Map and sheets draw a
 // wall, a ledge or a pit the same way. The working views draw in the app theme's colours with the built-in weights; only
-// sheets (preview, print, PDF) draw in the open cave's Map Style on its paper, with a line's own look on top.
+// sheets (preview, print, PDF) draw in the open cave's Map Style on its paper, through each thing's layer, with a line's own
+// look on top.
 import type { TypeStyle } from './engine';
+import { NO_LAYER_LOOKS, readLayerLooks, sheetBase, type FrameLook, type LayerLooks } from './layer-looks';
 import { parseStyle, patternName, drawing } from './line-style.svelte';
 import { dashPx } from './dash';
 import { parseItemLook, weightPx } from './item-look';
@@ -10,6 +12,7 @@ import { inkCss, type InkRole } from './ink-colors';
 
 let palette = new Map<string, TypeStyle>();
 let paper = '#ffffff';
+let layerLooks: LayerLooks = NO_LAYER_LOOKS;
 
 const listeners = new Set<() => void>();
 
@@ -20,6 +23,13 @@ const HEX = /^#[0-9a-f]{6}$/i;
 export function setInkPalette(styles: TypeStyle[], givenPaper?: string) {
   palette = new Map(styles.map((s) => [s.key, s]));
   paper = typeof givenPaper === 'string' && HEX.test(givenPaper.trim()) ? givenPaper.trim().toLowerCase() : '#ffffff';
+  for (const f of listeners) f();
+}
+
+/** Remembers every layer's resolved look (the engine's `layer_looks()`, parsed), which sheets draw a thing on a layer of
+ *  its own with (call with the palette: after the engine loads and after any style or layer change). */
+export function setLayerLooks(json: unknown) {
+  layerLooks = readLayerLooks(json);
   for (const f of listeners) f();
 }
 
@@ -88,8 +98,9 @@ export interface SheetWords {
 
 const WORD_FONTS = ['sans', 'serif', 'mono', 'cond'] as const;
 
-/** The look of a kind (`style` a line's linetype, `pxPerM` the ground scale where it is, `look` its own Map Style look). */
-export type LookFn = (kind: string, style?: string, pxPerM?: number, look?: string) => Look;
+/** The look of a kind (`style` a line's linetype, `pxPerM` the ground scale where it is, `look` its own Map Style look,
+ *  `layer` the layer of its own it is on: the scene's `layer`, absent while it is on its kind's default layer). */
+export type LookFn = (kind: string, style?: string, pxPerM?: number, look?: string, layer?: string) => Look;
 
 /** A kind's built-in screen weight (pixels), opacity and pattern (mm), which a cave's Map Style never changes: the
  *  working views draw with these. Falls back to the resolved values for an engine that does not send `base` yet. */
@@ -102,12 +113,14 @@ export function screenStyle(st: TypeStyle): { weight: number; opacity: number; p
  * metre of ground is where the line is) and the drawing's scale; `paperPx` says instead how many pixels a paper millimetre
  * is (a printed sheet).
  *
- * `onWhite` (a sheet: the Sheets preview, printing and PDF) draws in the cave's Map Style: its resolved colour, weight,
- * opacity and mask for the kind, then the line's own look (`look`, see item-look.ts) on top. Otherwise (the working views:
+ * `onWhite` (a sheet: the Sheets preview, printing and PDF) draws in the cave's Map Style through layers: the look of the
+ * thing's layer (a layer of its own's look, else its kind's resolved palette entry), then `frame`'s override for that
+ * layer (a viewframe's, by layer id; none yet), then the line's own look (`look`, see item-look.ts) on top
+ * (`sheetBase` in layer-looks.ts). Otherwise (the working views:
  * Map, Profile, Cross Section, sketchpad) it draws as the app always has: the kind's ink role in the theme now in force,
  * its built-in weight and opacity (`screenStyle`), and no item look; Map Style changes nothing there.
  */
-export function looks(paperPx?: { pxPerMm: number }, onWhite = false): LookFn {
+export function looks(paperPx?: { pxPerMm: number }, onWhite = false, frame?: Map<string, FrameLook>): LookFn {
   const perMmAt = (pxPerM?: number) => (paperPx ? paperPx.pxPerMm : pxPerM !== undefined ? (pxPerM * drawing.scale) / 1000 : 0);
   if (!onWhite) {
     const css = getComputedStyle(document.documentElement);
@@ -128,8 +141,8 @@ export function looks(paperPx?: { pxPerMm: number }, onWhite = false): LookFn {
       return { ...base, dash: dashPx(pattern, perMm, own?.scale ?? 1, drawing.dotMm) };
     };
   }
-  return (kind, style, pxPerM, look) => {
-    const st = palette.get(kind);
+  return (kind, style, pxPerM, look, layer) => {
+    const st = sheetBase(kind, palette.get(kind), layer, layerLooks, frame);
     const own = style ? parseStyle(style) : null;
     const item = parseItemLook(look);
     // this line's own pattern, if it has one, else its type's; its scale lengthens or shortens both dash and gap
