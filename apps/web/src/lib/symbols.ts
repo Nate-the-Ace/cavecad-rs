@@ -144,7 +144,8 @@ export interface LeaderLook {
   color: string;
   align: string;
   paperPx?: number;
-  /** A sheet's mask switch for it (Map Style): paints the note's backing. Unset (the working views), the old `f` flag does. */
+  /** Whether the note paints its own backing. Sheets pass false (their mask pass paints a paper one); unset (the working
+   *  views), the old `f` flag decides. */
   mask?: boolean;
 }
 

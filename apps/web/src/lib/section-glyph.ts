@@ -135,8 +135,9 @@ export function drawStrokes(
     p1: to(k.points[1][0], k.points[1][1]),
     more: k.points.slice(2).map((q) => to(q[0], q[1])),
     // a sheet's paper scale when it gives one. On a sheet the words take the resolved sheet colour (an old note colour in
-    // the style text never beats the Map Style one, and B&W stays black); the mask switch also paints a note's backing
-    look: { ...leaderLook(style, l.sheetPxPerMm ?? (pxPerM * drawing.scale) / 1000), ...(paper ? { color: l.color, mask: l.mask } : {}) },
+    // the style text never beats the Map Style one, and B&W stays black), and the note paints no backing of its own: the
+    // mask pass paints a paper-coloured one when its look has mask on (an old `f` backing reads as mask on)
+    look: { ...leaderLook(style, l.sheetPxPerMm ?? (pxPerM * drawing.scale) / 1000), ...(paper ? { color: l.color, mask: false } : {}) },
   });
   /** Draws one placed symbol, text or leader. */
   const drawOneStamp = (k: Stroke, l: Look, style: string | undefined) => {
