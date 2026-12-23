@@ -11,7 +11,7 @@
   import { onMount, untrack } from 'svelte';
   import { ChevronLeft, ChevronRight, Maximize } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
-  import { looks, paperColor, paperInk } from '../lib/ink';
+  import { kindInk, looks, onInk, paperColor, paperInk } from '../lib/ink';
   import { drawHandles, drawStrokes } from '../lib/section-glyph';
   import { LineEditor, endpointNear, joinFit, type EditableLine } from '../lib/line-editor';
 import { PaneSnap } from '../lib/snap-pane';
@@ -220,11 +220,11 @@ import { planFrame } from '../lib/snap-types';
 
     const dot = (p: Pt, label: string) => {
       const [x, y] = toScreen(p);
-      g.fillStyle = c.text;
+      g.fillStyle = kindInk('station');
       g.beginPath();
       g.arc(x, y, 3.5, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = c.muted;
+      g.fillStyle = kindInk('label');
       g.fillText(label, x + 6, y - 6);
     };
     const ring = (p: Pt, color: string, r: number) => {
@@ -249,7 +249,7 @@ import { planFrame } from '../lib/snap-types';
     if (pane === 'plan' || pane === 'profile') {
       const v = pane === 'plan' ? sketch.plan : sketch.profile;
       wash(v.passage);
-      g.strokeStyle = c.muted;
+      g.strokeStyle = kindInk('passage-wall');
       g.lineWidth = 1.5;
       g.setLineDash([6, 4]); // measured walls: a guide to trace against, never the passage itself
       for (const wall of v.walls) {
@@ -259,12 +259,13 @@ import { planFrame } from '../lib/snap-types';
       g.setLineDash([]);
       if (pane === 'plan') {
         g.lineWidth = 1;
+        g.strokeStyle = kindInk('splay');
         for (const [a, b] of sketch.plan.splays) {
           poly(g, [a, b]);
           g.stroke();
         }
       }
-      g.strokeStyle = c.accent;
+      g.strokeStyle = kindInk('centerline');
       g.lineWidth = 2;
       for (const [a, b] of v.legs) {
         poly(g, [a, b]);
@@ -276,8 +277,8 @@ import { planFrame } from '../lib/snap-types';
       const sel = v.stations.find((s) => s.label === sketch.selected);
       if (sel && sketch.selected !== sketch.standing) ring(sel.p, c.accent, 8);
       if (pane === 'plan') {
-        g.fillStyle = c.muted;
-        g.strokeStyle = c.muted;
+        g.fillStyle = paperInk(0.6);
+        g.strokeStyle = paperInk(0.6);
         g.lineWidth = 1.5;
         g.fillText('N', w - 22, 18);
         g.beginPath();
@@ -291,7 +292,7 @@ import { planFrame } from '../lib/snap-types';
     } else if (sketch.section) {
       const s = sketch.section;
       const [cx, cy] = toScreen([0, 0]);
-      g.strokeStyle = c.text;
+      g.strokeStyle = kindInk('station');
       g.lineWidth = 1.6;
       g.beginPath();
       g.moveTo(cx - 9, cy + 7);
@@ -302,26 +303,27 @@ import { planFrame } from '../lib/snap-types';
       if (s.outline) {
         wash([s.outline]);
         g.setLineDash([6, 4]);
-        g.strokeStyle = c.muted;
+        g.strokeStyle = kindInk('lrud');
         g.lineWidth = 1.5;
         g.lineJoin = 'round';
         poly(g, s.outline, true);
         g.stroke();
         g.setLineDash([]);
         const [l, u, r, d] = s.outline;
-        g.fillStyle = c.text;
+        g.fillStyle = paperInk();
         g.fillText(`L ${formatLength(Math.abs(l[0]), 'imperial', 1)}   R ${formatLength(r[0], 'imperial', 1)}   U ${formatLength(u[1], 'imperial', 1)}   D ${formatLength(Math.abs(d[1]), 'imperial', 1)}`, 12, 34);
       }
-      g.fillStyle = c.muted;
+      g.fillStyle = kindInk('splay');
       for (const p of s.splays) {
         const [x, y] = toScreen(p);
         g.beginPath();
         g.arc(x, y, 3.2, 0, Math.PI * 2);
         g.fill();
       }
+      g.fillStyle = paperInk(0.7);
       g.fillText(`${s.station}: looking along the passage`, 12, 18);
     } else {
-      g.fillStyle = c.muted;
+      g.fillStyle = paperInk(0.6);
       g.fillText('No station yet.', 12, 18);
     }
 
@@ -343,8 +345,8 @@ import { planFrame } from '../lib/snap-types';
 
     // what the scale is, and the grid: a bar one heavy square long
     const bar = grid.majorM * t.scale;
-    g.strokeStyle = c.text;
-    g.fillStyle = c.muted;
+    g.strokeStyle = paperInk();
+    g.fillStyle = paperInk(0.7);
     g.lineWidth = 2;
     if (bar < w - 30 && visibleGrid(t.scale, grid).major) {
       g.beginPath();
@@ -370,7 +372,11 @@ import { planFrame } from '../lib/snap-types';
     const ro = new ResizeObserver(apply);
     ro.observe(wrap);
     apply();
-    return () => ro.disconnect();
+    const offInk = onInk(schedule); // a Map Style change repaints the paper and the lines
+    return () => {
+      ro.disconnect();
+      offInk();
+    };
   });
 
   // ---- input: pen and mouse draw, fingers and the middle button pan, the wheel zooms (the app's rules) ----

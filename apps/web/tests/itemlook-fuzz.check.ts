@@ -48,7 +48,7 @@ for (let i = 0; i < 5000; i++) {
     continue;
   }
   if (!(out.color === null || /^#[0-9a-f]{6}$/.test(out.color))) bad('colour', input, out);
-  if (!inRange(out.mm, 0, Infinity)) bad('weight', input, out);
+  if (!inRange(out.mm, 0.05, 3)) bad('weight', input, out);
   if (!inRange(out.opacity, 0, 1)) bad('opacity', input, out);
   if (!inRange(out.maskScale, 1, 3)) bad('mask scale', input, out);
   if (!(out.mask === true || out.mask === false || out.mask === null)) bad('mask', input, out);

@@ -8,7 +8,7 @@
   import { gridName } from '../lib/sheet-props';
   import PanelUndo from '../components/PanelUndo.svelte';
   import { engine, loadEngine } from '../lib/engine';
-  import { looks } from '../lib/ink';
+  import { looks, onInk } from '../lib/ink';
   import { followUnits, scaleText, sheet, sheetInk } from '../lib/sheet.svelte';
   import { drawSheet, drawStoredSheet, overflows } from '../lib/sheet-draw';
   import type { SheetDef } from '../lib/engine';
@@ -604,10 +604,12 @@
     ro.observe(box);
     canvas.addEventListener('wheel', onWheel, { passive: false }); // so the wheel zooms the paper, not the page
     const off = onTheme(() => untrack(paint));
+    const offInk = onInk(() => untrack(paint)); // a Map Style change repaints a colour sheet
     return () => {
       canvas.removeEventListener('wheel', onWheel);
       ro.disconnect();
       off?.();
+      offInk();
     };
   });
   void engine;

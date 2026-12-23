@@ -1,11 +1,12 @@
-// Draws a laid-out sheet on a canvas: white paper, the furniture the engine made, and the map (the
+// Draws a laid-out sheet on a canvas: the paper, the furniture the engine made, and the map (the
 // passage walls, the survey legs and everything drawn on the map) at the sheet's scale. The same
 // function draws the screen preview and the exported picture, so what you see is what you print. In black (the
-// default) everything is one ink; in colour each kind keeps its map colour, the light ones, as the paper is white.
+// default) everything is one ink on white paper; in colour the sheet is the cave's Map Style: its paper, each kind in
+// its colour and each line in its own look, with the furniture in an ink that reads on that paper.
 
 import type { Scene, SheetPlan, ProfileSketch3d, RenderedSheet, PlacedFrame, SheetShape, StationSection } from './engine';
 import { drawStrokes } from './section-glyph';
-import type { Look, LookFn } from './ink';
+import { paperColor, paperInk, type Look, type LookFn } from './ink';
 
 const FT_PER_M = 1 / 0.3048;
 
@@ -31,9 +32,10 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
   const H = plan.h * px;
   const P = (p: [number, number]): [number, number] => [p[0] * px, H - p[1] * px];
   g.save();
-  g.fillStyle = '#ffffff';
+  const back = colour ? paperColor() : '#ffffff';
+  const ink = colour ? paperInk() : '#111111';
+  g.fillStyle = back;
   g.fillRect(0, 0, plan.w * px, H);
-  const ink = '#111111';
   g.strokeStyle = ink;
   g.fillStyle = ink;
   g.lineCap = 'round';
@@ -74,7 +76,7 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
   const printLook = colour ? look : (kind: string, style?: string, pxPerM?: number, own?: string): Look => ({ ...look(kind, style, pxPerM, own), color: ink });
   drawStrokes(
     g,
-    lines.map((l) => ({ id: l.id, kind: l.kind, points: l.points.map((p) => [p[0], p[1]] as [number, number]), widths: l.widths, closed: l.closed, text: l.text })),
+    lines.map((l) => ({ id: l.id, kind: l.kind, points: l.points.map((p) => [p[0], p[1]] as [number, number]), widths: l.widths, closed: l.closed, text: l.text, style: l.style, look: l.look })),
     toPx,
     printLook,
     Math.max(1, px / 60),
@@ -83,7 +85,9 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
   );
   g.restore();
   // the furniture
-  drawShapes(g, plan.shapes, P, px);
+  g.strokeStyle = ink; // the furniture in the sheet's ink
+  g.fillStyle = ink;
+  drawShapes(g, plan.shapes, P, px, back);
   g.restore();
 }
 
@@ -111,9 +115,10 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
   const H = sheet.h * px;
   const P = (p: [number, number]): [number, number] => [p[0] * px, H - p[1] * px];
   g.save();
-  g.fillStyle = '#ffffff';
+  const back = colour ? paperColor() : '#ffffff';
+  const ink = colour ? paperInk() : '#111111';
+  g.fillStyle = back;
   g.fillRect(0, 0, sheet.w * px, H);
-  const ink = '#111111';
   g.strokeStyle = ink;
   g.fillStyle = ink;
   g.lineCap = 'round';
@@ -122,9 +127,9 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
   for (const f of sheet.frames) {
     const to = frameTransform(f);
     const toPx = (x: number, y: number) => P(to(x, y));
-    // white behind the frame, so a frame laid over another (a detail over the main map) shows only its own map
+    // paper behind the frame, so a frame laid over another (a detail over the main map) shows only its own map
     g.save();
-    g.fillStyle = '#ffffff';
+    g.fillStyle = back;
     g.fillRect(f.rect[0] * px, H - f.rect[3] * px, (f.rect[2] - f.rect[0]) * px, (f.rect[3] - f.rect[1]) * px);
     g.restore();
     g.save();
@@ -140,7 +145,7 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
       if (sec) {
         drawStrokes(
           g,
-          sec.sketches.map((k) => ({ id: k.id, kind: k.kind, points: k.points, widths: k.widths, closed: k.closed, text: k.text, style: k.style })),
+          sec.sketches.map((k) => ({ id: k.id, kind: k.kind, points: k.points, widths: k.widths, closed: k.closed, text: k.text, style: k.style, look: k.look })),
           toPx,
           printLook,
           w,
@@ -206,7 +211,7 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
     }
     drawStrokes(
       g,
-      lines.filter((l) => !hidden.has(l.kind)).map((l) => ({ id: l.id, kind: l.kind, points: l.points.map((p) => [p[0], p[1]] as [number, number]), widths: l.widths, closed: l.closed, text: l.text, style: l.style })),
+      lines.filter((l) => !hidden.has(l.kind)).map((l) => ({ id: l.id, kind: l.kind, points: l.points.map((p) => [p[0], p[1]] as [number, number]), widths: l.widths, closed: l.closed, text: l.text, style: l.style, look: l.look })),
       toPx,
       printLook,
       w,
@@ -224,12 +229,14 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
       g.fillText(f.label, f.rect[0] * px, H - f.rect[3] * px - 0.06 * px);
     }
   }
-  drawShapes(g, sheet.shapes, P, px);
+  g.strokeStyle = ink; // the furniture in the sheet's ink
+  g.fillStyle = ink;
+  drawShapes(g, sheet.shapes, P, px, back);
   g.restore();
 }
 
 /** The sheet's furniture (title block, scale bar, north arrow, match lines), in inches. */
-function drawShapes(g: CanvasRenderingContext2D, shapes: SheetShape[], P: (p: [number, number]) => [number, number], px: number) {
+function drawShapes(g: CanvasRenderingContext2D, shapes: SheetShape[], P: (p: [number, number]) => [number, number], px: number, back: string) {
   g.lineWidth = Math.max(1, px / 100);
   for (const s of shapes) {
     if (s.t === 'line' || s.t === 'dash') {
@@ -243,7 +250,7 @@ function drawShapes(g: CanvasRenderingContext2D, shapes: SheetShape[], P: (p: [n
       const [a, b] = [P(s.a), P(s.b)];
       if (s.t === 'back') {
         g.save();
-        g.fillStyle = '#ffffff';
+        g.fillStyle = back;
         g.fillRect(a[0], b[1], b[0] - a[0], a[1] - b[1]);
         g.restore();
       } else g.strokeRect(a[0], b[1], b[0] - a[0], a[1] - b[1]);

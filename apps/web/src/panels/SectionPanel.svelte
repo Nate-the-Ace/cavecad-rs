@@ -15,7 +15,7 @@
   import { Maximize, ChevronLeft, ChevronRight } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
   import { GRID_OPACITY_DEFAULT, drawGrid, gridChoice } from '../lib/sketch-grid';
-  import { looks, paperColor, paperInk } from '../lib/ink';
+  import { kindInk, looks, mixHex, onInk, paperColor, paperInk } from '../lib/ink';
   import { drawHandles, drawStrokes, ornamentFor } from '../lib/section-glyph';
   import { LineEditor, endpointNear, endsOnItsStart, joinFit } from '../lib/line-editor';
 import { PaneSnap } from '../lib/snap-pane';
@@ -305,7 +305,7 @@ import { planFrame } from '../lib/snap-types';
         .filter((k) => k.kind === 'wall' && k.points.length >= 2)
         .map((k) => ({ pts: smooth(k.points as [number, number][], null, 8, k.closed, k.straight).pts.map((p) => toScreen(p[0], p[1])), closed: k.closed }));
       const lines = drawn.length ? drawn : s.outline.length >= 3 ? [{ pts: s.outline.map((p) => toScreen(p[0], p[1])), closed: true }] : [];
-      if (lines.length) drawHalo(g, width, height, lines, { reach: Math.min(Math.max(haloReach() * 0.3 * scale, 14), 300), fade: haloFade(), tint: c.accent, ink: c.muted, toWorld, toScreen });
+      if (lines.length) drawHalo(g, width, height, lines, { reach: Math.min(Math.max(haloReach() * 0.3 * scale, 14), 300), fade: haloFade(), tint: mixHex(c.accent, paperColor(), 0.35), ink: paperInk(0.7), toWorld, toScreen });
     }
 
     // scans placed on this section lie under everything drawn here
@@ -313,7 +313,7 @@ import { planFrame } from '../lib/snap-types';
       for (const sp of placed) {
         // each scan's own look in this view (kept in the cave); a picked one is outlined
         const look = sp.look ?? SCAN_LOOK_DEFAULT;
-        const img = look.clean ? cleanScan(sp.path, look.strength, c.text, schedule) : scanImage(sp.path, schedule);
+        const img = look.clean ? cleanScan(sp.path, look.strength, paperInk(), schedule) : scanImage(sp.path, schedule);
         if (img) drawScan(g, img, sp, { ox, oy, scale }, look.opacity);
         if (cave.picks.some((pk) => pk.kind === 'scan' && pk.id === scanRefId({ trip: sp.trip, view: `section:${cave.station}`, path: piecePath(sp.path, sp.piece) }))) {
           const outline = placedOutline(sp);
@@ -324,7 +324,7 @@ import { planFrame } from '../lib/snap-types';
 
     // the station: its survey point triangle, where the section is cut
     const [cx, cy] = toScreen(0, 0);
-    g.strokeStyle = c.text;
+    g.strokeStyle = kindInk('station');
     g.lineWidth = 1.6;
     drawStationMarker(g, cx, cy, fixedHere, 9);
     // the photo and clip directions at this station: across the passage, ⊙ toward you or ⊗ away (orange, screen only)
@@ -362,7 +362,7 @@ import { planFrame } from '../lib/snap-types';
       g.globalAlpha = 1;
       // light and dashed: only a reference to trace against
       g.setLineDash([6, 4]);
-      g.strokeStyle = c.muted;
+      g.strokeStyle = kindInk('lrud');
       g.globalAlpha = 0.5;
       g.lineWidth = 1.2;
       g.lineJoin = 'round';
@@ -370,7 +370,7 @@ import { planFrame } from '../lib/snap-types';
       g.globalAlpha = 1;
       g.setLineDash([]);
     }
-    g.fillStyle = c.muted;
+    g.fillStyle = kindInk('lrud');
     for (const p of s.measured) {
       const [x, y] = toScreen(p[0], p[1]);
       g.beginPath();
@@ -407,8 +407,8 @@ import { planFrame } from '../lib/snap-types';
     }
 
     // up arrow and what it means
-    g.fillStyle = c.muted;
-    g.strokeStyle = c.muted;
+    g.fillStyle = paperInk(0.6);
+    g.strokeStyle = paperInk(0.6);
     g.font = '11px system-ui, sans-serif';
     g.lineWidth = 1.5;
     const ay = height - 56;
@@ -425,8 +425,8 @@ import { planFrame } from '../lib/snap-types';
     // scale bar in the chosen units
     const per = metresPer(cave.units);
     const len = niceNumber(100 / scale / per);
-    g.strokeStyle = c.text;
-    g.fillStyle = c.text;
+    g.strokeStyle = paperInk();
+    g.fillStyle = paperInk();
     g.lineWidth = 2;
     g.textAlign = 'left';
     g.beginPath();
@@ -859,12 +859,14 @@ import { planFrame } from '../lib/snap-types';
     });
     ro.observe(wrap);
     const offTheme = onTheme(schedule);
+    const offInk = onInk(schedule); // a Map Style change repaints the paper and the lines
     loadEngine().then(() => (ready = true));
     return () => {
       offSelectAll();
       offClip();
       ro.disconnect();
       offTheme();
+      offInk();
       cancelAnimationFrame(frame);
     };
   });

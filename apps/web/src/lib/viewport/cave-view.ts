@@ -37,7 +37,7 @@ import { setPlacement } from '../placing';
 import { defaultMapOffset, drawHandles, drawStrokes, glyphCurves, hits, leaderEnd } from '../section-glyph';
 import { FIT_SPACING, distanceToCurve, distanceToPolyline, fitStroke, insideCurve, nearestPoint, refit, smooth } from '../spline';
 import { PICKUP_REACH, endsOnItsStart, joinFit } from '../line-editor';
-import { looks, onInk } from '../ink';
+import { kindInk, looks, mixHex, onInk, paperColor, paperInk } from '../ink';
 import { elevationColor, inkColor, readTheme, type ViewTheme } from './theme';
 import { metresPer, niceNumber, unitName, type Units } from '../units';
 import { thinTerrain, type Terrain } from '../terrain';
@@ -107,13 +107,9 @@ export class CaveView {
   /** Stations with voice notes and how many: a microphone mark is drawn beside each (empty when Map menu > Notes is off). */
   private voiceMarks = new Map<string, number>();
   private theme: ViewTheme = readTheme();
-  /** A Map Style change repaints the paper (and the grid that must read on it); the lines follow via setPalette. */
-  private offInk = onInk(() => {
-    this.theme = readTheme();
-    this.renderer.setClearColor(this.theme.bg);
-    this.rebuildGrid();
-    this.requestRender();
-  });
+  /** A Map Style change repaints the paper, the grid and the overlay (stations, labels, scale bar); the 3D lines follow
+   *  via setPalette. */
+  private offInk = onInk(() => this.applyTheme());
   private width = 1;
   private height = 1;
   private pending = 0;
@@ -2665,7 +2661,7 @@ export class CaveView {
     g.strokeStyle = `#${this.theme.accent.getHexString()}`;
     g.lineWidth = 0.5;
     g.strokeRect(x, y, w, 8);
-    g.fillStyle = this.theme.css.text ?? '#888';
+    g.fillStyle = paperInk(); // on the cave's paper
     g.font = '10px system-ui, sans-serif';
     g.textAlign = 'left';
     g.fillText('Highest', x, y - 5);
@@ -2732,7 +2728,7 @@ export class CaveView {
     const reach = Math.min(Math.max(this.haloReachM * (this.height / (2 * this.visibleHalfHeight())), 14), 400);
     g.save();
     g.globalAlpha = strength;
-    drawHalo(g, this.width, this.height, lines, { reach, fade: this.haloFade, tint: `#${this.theme.accent.getHexString()}`, ink: this.theme.css.muted, toWorld, toScreen, inside });
+    drawHalo(g, this.width, this.height, lines, { reach, fade: this.haloFade, tint: mixHex(`#${this.theme.accent.getHexString()}`, paperColor(), 0.35), ink: paperInk(0.7), toWorld, toScreen, inside });
     g.restore();
   }
 
@@ -2884,10 +2880,11 @@ export class CaveView {
   private autoFit = false;
 
   applyTheme() {
+    // the scene's lines take the cave's Map Style, not the app theme, so only the chrome needs repainting here
     this.theme = readTheme();
     this.renderer.setClearColor(this.theme.bg);
-    this.rebuild();
-    this.rebuildGrid(); // the grid is rebuilt against the paper too
+    this.rebuildGrid();
+    this.requestRender();
   }
 
   private rebuild() {
@@ -3066,7 +3063,6 @@ export class CaveView {
     g.clearRect(0, 0, this.width, this.height);
     const s = this.data;
     if (!s) return;
-    const css = this.theme.css;
     const pxPerM = this.height / (2 * this.visibleHalfHeight());
     g.font = '11px system-ui, sans-serif';
     g.textAlign = 'left';
@@ -3096,7 +3092,7 @@ export class CaveView {
     }
     if (this.contourLabels.length) {
       // the major contours' levels, under everything else the overlay draws
-      g.fillStyle = '#8a5a2b';
+      g.fillStyle = kindInk('contour');
       g.textAlign = 'center';
       for (const l of this.contourLabels) {
         const p = this.project(l.at);
@@ -3112,7 +3108,7 @@ export class CaveView {
     for (const st of s.station_marks === false ? [] : s.stations) {
       const p = this.project(st.at);
       if (!p || p[0] < -20 || p[1] < -20 || p[0] > this.width + 20 || p[1] > this.height + 20) continue;
-      g.strokeStyle = st.benchmark ? `#${this.theme.accent.getHexString()}` : this.elevationColors ? `#${elevationColor((st.at[2] - zmin) / zspan).getHexString()}` : css.text;
+      g.strokeStyle = st.benchmark ? `#${this.theme.accent.getHexString()}` : this.elevationColors ? `#${elevationColor((st.at[2] - zmin) / zspan).getHexString()}` : kindInk('station');
       drawStationMarker(g, p[0], p[1], st.benchmark, 5);
     }
     // the selected station's photo and clip directions: line, cone and a clip's sweep, in orange (screen only)
@@ -3147,7 +3143,7 @@ export class CaveView {
       }
       g.restore();
     }
-    if (pxPerM > 3 && this.showLabels) this.drawStationLabels(g, s, css.muted, pxPerM > 1.2);
+    if (pxPerM > 3 && this.showLabels) this.drawStationLabels(g, s, kindInk('label'), pxPerM > 1.2);
     // microphone marks beside stations that have voice notes (right of the camera mark where there is one)
     if (this.voiceMarks.size) {
       g.save();
@@ -3234,7 +3230,7 @@ export class CaveView {
         const shell = leaderEnd(st ?? at, glyphCurves(sec.sketches, to));
         if (st) {
           // The leader ties the drawing to its station and stops at the drawing's outer shell.
-          g.strokeStyle = css.muted;
+          g.strokeStyle = paperInk(0.6);
           g.lineWidth = 1;
           g.setLineDash([4, 3]);
           g.beginPath();
@@ -3244,7 +3240,7 @@ export class CaveView {
           g.setLineDash([]);
         }
         drawStrokes(g, sec.sketches, to, looks(), 1, '', [[0, 0]]);
-        g.fillStyle = css.muted;
+        g.fillStyle = paperInk(0.7);
         g.textAlign = 'center';
         g.fillText(sec.label, shell.below[0], shell.below[1]);
         g.textAlign = 'left';
@@ -3328,8 +3324,8 @@ export class CaveView {
       g.stroke();
       drawStationMarker(g, cp[0], cp[1], !!chosen?.benchmark, 7);
     }
-    g.strokeStyle = css.danger;
-    g.fillStyle = css.danger;
+    g.strokeStyle = kindInk('closure');
+    g.fillStyle = kindInk('closure-note');
     g.lineWidth = 1.5;
     for (const k of s.closures) {
       const p = this.project(k.at);
@@ -3343,8 +3339,8 @@ export class CaveView {
       const per = metresPer(this.units); // metres in one display unit
       const length = niceNumber(110 / pxPerM / per);
       const metres = length * per;
-      g.strokeStyle = css.text;
-      g.fillStyle = css.text;
+      g.strokeStyle = paperInk();
+      g.fillStyle = paperInk();
       g.lineWidth = 2;
       g.beginPath();
       g.moveTo(16, this.height - 18);
