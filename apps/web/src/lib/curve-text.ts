@@ -63,3 +63,61 @@ export function layoutCurveText(
   }
   return out;
 }
+
+/** The CSS stacks of the four type families (spec W2): families every computer has, no font files. */
+export const WORD_FAMILY: Record<string, string> = {
+  sans: 'system-ui, sans-serif',
+  serif: "Georgia, 'Times New Roman', serif",
+  mono: 'ui-monospace, Menlo, Consolas, monospace',
+  cond: "'Arial Narrow', 'Helvetica Neue Condensed', sans-serif-condensed, sans-serif",
+};
+
+/** How a passage name's words are set: the family stack, italic, size in pixels, colour, case and letter spacing (em). */
+export interface CurveWordsLook {
+  family: string;
+  italic: boolean;
+  sizePx: number;
+  color: string;
+  case: 'as' | 'upper' | 'small';
+  spacing: number;
+}
+
+/** True when the canvas draws real small capitals (`fontVariantCaps`); otherwise they are made from capitals. */
+export function hasSmallCaps(g: CanvasRenderingContext2D): boolean {
+  return 'fontVariantCaps' in g;
+}
+
+/**
+ * Draws `text` along the canvas polyline `pts` (see `layoutCurveText`) in `look`, filled in the context's alpha. Small
+ * capitals use the canvas's own where it has them, else a lowercase letter is drawn as a capital at 80% size.
+ */
+export function drawCurveWords(g: CanvasRenderingContext2D, pts: readonly CurvePt[], text: string, look: CurveWordsLook): void {
+  if (!text.trim() || !(look.sizePx > 0.5) || pts.length < 2) return;
+  const t = look.case === 'upper' ? text.toUpperCase() : text;
+  g.save();
+  const real = look.case === 'small' && hasSmallCaps(g);
+  const fake = look.case === 'small' && !real;
+  if (real) (g as CanvasRenderingContext2D & { fontVariantCaps: string }).fontVariantCaps = 'small-caps';
+  const font = (px: number) => `${look.italic ? 'italic ' : ''}${px}px ${look.family}`;
+  const small = (ch: string) => fake && ch !== ch.toUpperCase();
+  const fontFor = (ch: string) => font(small(ch) ? look.sizePx * 0.8 : look.sizePx);
+  const glyph = (ch: string) => (fake ? ch.toUpperCase() : ch);
+  const measure = (ch: string) => {
+    g.font = fontFor(ch);
+    return g.measureText(glyph(ch)).width;
+  };
+  const glyphs = layoutCurveText(pts, t, measure, look.spacing * look.sizePx);
+  g.fillStyle = look.color;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  for (const q of glyphs) {
+    if (!q.ch.trim()) continue;
+    g.save();
+    g.translate(q.x, q.y);
+    g.rotate(q.angle);
+    g.font = fontFor(q.ch);
+    g.fillText(glyph(q.ch), 0, 0);
+    g.restore();
+  }
+  g.restore();
+}

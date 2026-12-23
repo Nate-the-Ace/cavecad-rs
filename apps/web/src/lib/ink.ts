@@ -69,7 +69,24 @@ export interface Look {
   /** On a sheet given its paper scale: pixels in a paper millimetre, for sizing what is laid out on paper (hand ink,
    *  leaders). Absent in the working views, which size those from the ground scale as they always have. */
   sheetPxPerMm?: number;
+  /** On a sheet, a words kind's type (Map Style, with the item's own font and italic on top). Absent in the working views. */
+  words?: SheetWords;
+  /** On a sheet, a line kind's tapered ends, paper millimetres (0 or absent: none). */
+  taperMm?: number;
 }
+
+/** How a words kind's words are set on a sheet. */
+export interface SheetWords {
+  font: 'sans' | 'serif' | 'mono' | 'cond';
+  italic: boolean;
+  case: 'as' | 'upper' | 'small';
+  /** Letter spacing, em. */
+  spacing: number;
+  /** Type size, points on paper. */
+  sizePt: number;
+}
+
+const WORD_FONTS = ['sans', 'serif', 'mono', 'cond'] as const;
 
 /** The look of a kind (`style` a line's linetype, `pxPerM` the ground scale where it is, `look` its own Map Style look). */
 export type LookFn = (kind: string, style?: string, pxPerM?: number, look?: string) => Look;
@@ -128,6 +145,18 @@ export function looks(paperPx?: { pxPerMm: number }, onWhite = false): LookFn {
       mask: item.mask ?? st?.mask ?? false,
       maskScale: item.maskScale ?? st?.maskScale ?? 1.1,
       ...(paperPx ? { sheetPxPerMm: paperPx.pxPerMm } : {}),
+      ...(st?.words
+        ? {
+            words: {
+              font: (WORD_FONTS as readonly string[]).includes(item.font ?? '') ? (item.font as SheetWords['font']) : (WORD_FONTS as readonly string[]).includes(st.font) ? st.font : 'sans',
+              italic: item.italic ?? !!st.italic,
+              case: (st.case === 'upper' || st.case === 'small' ? st.case : 'as') as SheetWords['case'],
+              spacing: Number.isFinite(st.spacing) ? Math.min(1, Math.max(0, st.spacing)) : 0,
+              sizePt: Number.isFinite(st.sizePt) && st.sizePt > 0 ? st.sizePt : 9,
+            },
+          }
+        : {}),
+      ...(st?.line && Number.isFinite(st.taperMm) && st.taperMm > 0 ? { taperMm: st.taperMm } : {}),
     };
     const custom = patternName(own?.lt);
     if (custom) return { ...base, dash: [], custom, pxPerMm: perMm * (own?.scale ?? 1) };

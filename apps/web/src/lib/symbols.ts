@@ -139,7 +139,7 @@ export interface LeaderLook {
   size: number;
   /** The note's switches: b bold, f (fill behind it), h (outline round the letters), i italic, n (no outline on the frame), u underline. */
   flags: string;
-  /** The words' type face (`serif`, `mono`, or '' for sans), colour (`#rrggbb` or '' for the ink) and alignment (`center`, `right`, or '' for left). */
+  /** The words' type face (`serif`, `mono`, `cond` on sheets, or '' for sans), colour (`#rrggbb` or '' for the ink) and alignment (`center`, `right`, or '' for left). */
   font: string;
   color: string;
   align: string;
@@ -156,7 +156,12 @@ export function leaderLook(style: string | undefined, paperPx?: number): LeaderL
   return { arrow, shape, frame, size: Number.isFinite(n) && n > 0 ? n : 1, flags, font, color, align: align === 'left' ? '' : align, paperPx };
 }
 
-const FAMILIES: Record<string, string> = { '': 'system-ui, sans-serif', serif: "Georgia, 'Times New Roman', serif", mono: "ui-monospace, Menlo, Consolas, monospace" };
+const FAMILIES: Record<string, string> = {
+  '': 'system-ui, sans-serif',
+  serif: "Georgia, 'Times New Roman', serif",
+  mono: 'ui-monospace, Menlo, Consolas, monospace',
+  cond: "'Arial Narrow', 'Helvetica Neue Condensed', sans-serif-condensed, sans-serif", // sheets only (a word's Condensed type)
+};
 
 /** The canvas font for words of `px` pixels in this look (bold, italic and type face). */
 function fontCss(look: LeaderLook, px: number): string {

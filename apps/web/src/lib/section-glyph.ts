@@ -10,8 +10,9 @@ import { smooth } from './spline.ts';
 import { drawStamp, drawStampHalo, isStampKind, leaderLook, placement, stampExtents } from './symbols.ts';
 import { maskBox, paintMasks, type Box } from './mask.ts';
 import { drawMarks, isFillKind, marksFor } from './fills.ts';
-import { inkCurve } from './hand-ink.ts';
+import { inkCurve, inkStrength, taperWidths } from './hand-ink.ts';
 import { handInkOn } from './hand-ink-option.ts';
+import { drawCurveWords, hasSmallCaps, WORD_FAMILY } from './curve-text.ts';
 
 /** Where shaped-line ornament comes from (the engine sets this once it has loaded). */
 export interface OrnamentSource {
@@ -26,6 +27,16 @@ export function setOrnamentSource(s: OrnamentSource) {
   source = s;
 }
 
+/** Hand ink on sheets (Map Style `style.ink.*`): set by the sheet drawing before it draws, null when off or unknown. */
+let sheetInk: { on: boolean; wobble: number; swell: number; taper: number } | null = null;
+/** Sets the hand ink the sheet path of `drawStrokes` uses (the cave's sheet look `ink`); the working views never read it
+ *  (they follow the device's View > Ink style). */
+export function setSheetInk(ink: { on: boolean; wobble: number; swell: number; taper: number } | null | undefined) {
+  sheetInk = ink ?? null;
+}
+
+/** A paper point in a sheet's pixels: 1 pt = 0.3528 mm. */
+const MM_PER_PT = 0.3528;
 
 /** The theme's highlight colour (what selection is drawn in). */
 export function highlightColor(): string {
@@ -139,19 +150,36 @@ export function drawStrokes(
     // mask pass paints a paper-coloured one when its look has mask on (an old `f` backing reads as mask on)
     look: { ...leaderLook(style, l.sheetPxPerMm ?? (pxPerM * drawing.scale) / 1000), ...(paper ? { color: l.color, mask: false } : {}) },
   });
+  /** On a sheet, a text's or leader's words in its kind's sheet type (family, italic, case, spacing, size; the item's own
+   *  font and italic on top): `draw` is called with the look and words to use, inside a saved context. Elsewhere (the
+   *  working views, symbols' labels) it is called with them unchanged. */
+  const inWords = (k: Stroke, l: Look, at: ReturnType<typeof stampAt>, draw: (look: ReturnType<typeof stampAt>['look'], text: string) => void) => {
+    const text = (k as { text?: string }).text ?? '';
+    const w = paper ? l.words : undefined;
+    if (!w || (k.kind !== 'text' && k.kind !== 'callout')) return draw(at.look, text);
+    const flags = at.look.flags.replace(/i/g, '') + (w.italic ? 'i' : '');
+    const look = { ...at.look, font: w.font === 'sans' ? '' : w.font, flags, size: (at.look.size * w.sizePt) / 9 }; // 9 pt: the size words had before
+    let t = w.case === 'upper' ? text.toUpperCase() : text;
+    g.save();
+    if (w.case === 'small') {
+      if (hasSmallCaps(g)) (g as CanvasRenderingContext2D & { fontVariantCaps: string }).fontVariantCaps = 'small-caps';
+      else t = t.toUpperCase();
+    }
+    // the words' size in pixels, as drawStamp sizes them: a leader's from the paper, a text's from how it was dragged
+    const px = k.kind === 'callout' ? 3 * (look.paperPx ?? 0) * look.size : Math.max(6, placement(at.p0, at.p1).r) * look.size;
+    if ('letterSpacing' in g && w.spacing > 0 && px > 0) (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${w.spacing * px}px`;
+    draw(look, t);
+    g.restore();
+  };
   /** Draws one placed symbol, text or leader. */
   const drawOneStamp = (k: Stroke, l: Look, style: string | undefined) => {
-    const { p0, p1, more, look } = stampAt(k, l, style);
+    const at = stampAt(k, l, style);
+    const { p0, p1, more } = at;
     g.strokeStyle = l.color;
     g.globalAlpha = l.alpha;
     g.setLineDash([]);
     g.lineWidth = Math.max(1, l.weight * scale * 0.7);
-    if (isChosen(selected, k.id) && (k.kind === 'callout' || k.kind === 'text')) {
-      // a text or a leader: its lines thickened and a box round its words
-      drawStampHalo(g, k.kind, p0, p1, (k as { text?: string }).text ?? '', look, more, highlightColor());
-      g.setLineDash([]);
-      g.lineWidth = Math.max(1, l.weight * scale * 0.7);
-    } else if (isChosen(selected, k.id)) {
+    if (isChosen(selected, k.id) && k.kind !== 'callout' && k.kind !== 'text') {
       const pl = placement(p0, p1);
       g.strokeStyle = highlightColor();
       g.globalAlpha = 0.9;
@@ -163,7 +191,15 @@ export function drawStrokes(
       g.globalAlpha = l.alpha;
       g.lineWidth = Math.max(1, l.weight * scale * 0.7);
     }
-    drawStamp(g, k.kind, p0, p1, (k as { text?: string }).text, look, more);
+    inWords(k, l, at, (look, text) => {
+      if (isChosen(selected, k.id) && (k.kind === 'callout' || k.kind === 'text')) {
+        // a text or a leader: its lines thickened and a box round its words
+        drawStampHalo(g, k.kind, p0, p1, text, look, more, highlightColor());
+        g.setLineDash([]);
+        g.lineWidth = Math.max(1, l.weight * scale * 0.7);
+      }
+      drawStamp(g, k.kind, p0, p1, text, look, more);
+    });
   };
   const stamps: { k: Stroke; l: Look; style: string | undefined }[] = [];
   for (const k of sketches) {
@@ -182,8 +218,38 @@ export function drawStrokes(
       !!k.closed,
       k.straight,
     );
-    // Ink style: the curve wobbles, swells and tapers as if inked by hand (the picture only)
-    if (handInkOn() && !isFillKind(k.kind)) curve = inkCurve(curve.pts, curve.widths, k.id ?? `${k.kind}${k.points[0]}`, l.sheetPxPerMm ?? (pxPerM * drawing.scale) / 1000, !!k.closed); // a sheet's paper scale when it gives one
+    const perMm = l.sheetPxPerMm ?? (pxPerM * drawing.scale) / 1000; // a sheet's paper scale when it gives one
+    if (k.kind === 'name') {
+      // A passage name: its words along the curve. On a sheet in its kind's sheet type; in the working views in the app's
+      // ordinary text look (sans, the ink, a leader's 3 paper mm). The curve itself shows only while it is picked.
+      if (isChosen(selected, k.id)) {
+        g.strokeStyle = highlightColor();
+        g.globalAlpha = 0.9;
+        g.lineWidth = 1.5;
+        g.setLineDash([6, 4]);
+        g.beginPath();
+        curve.pts.forEach((q, i) => (i === 0 ? g.moveTo(q[0], q[1]) : g.lineTo(q[0], q[1])));
+        g.stroke();
+        g.setLineDash([]);
+      }
+      const w = paper ? l.words : undefined;
+      g.globalAlpha = l.alpha;
+      drawCurveWords(
+        g,
+        curve.pts.map(([x, y]) => ({ x, y })),
+        k.text ?? '',
+        w
+          ? { family: WORD_FAMILY[w.font] ?? WORD_FAMILY.sans, italic: w.italic, sizePx: w.sizePt * MM_PER_PT * perMm, color: l.color, case: w.case, spacing: w.spacing }
+          : { family: WORD_FAMILY.sans, italic: false, sizePx: 3 * perMm * leaderLook(style).size, color: l.color, case: 'as', spacing: 0 },
+      );
+      continue;
+    }
+    // Tapered ends (sheets only): an open line of a kind with a taper thins to a point at both ends
+    if (paper && l.taperMm && !isFillKind(k.kind)) curve = { pts: curve.pts, widths: taperWidths(curve.pts, curve.widths, perMm, l.taperMm, !!k.closed) };
+    // Ink style: the curve wobbles, swells and tapers as if inked by hand (the picture only). On a sheet the cave's Map
+    // Style decides (and how strongly); in the working views, the device's View > Ink style.
+    const inked = paper ? !!sheetInk?.on : handInkOn();
+    if (inked && !isFillKind(k.kind)) curve = inkCurve(curve.pts, curve.widths, k.id ?? `${k.kind}${k.points[0]}`, perMm, !!k.closed, paper ? inkStrength(sheetInk) : undefined);
     // Shaped lines: ornament is regenerated from the curve (in metres) every time it is drawn.
     const metres = smooth(k.points, null, 10, !!k.closed, k.straight).pts;
     const orn = ornamentFor(k.kind, k.id ?? '', metres, !!k.closed, survey);
@@ -251,8 +317,10 @@ export function drawStrokes(
     const boxes: Box[] = [];
     for (const { k, l, style } of stamps) {
       if (!l.mask) continue;
-      const { p0, p1, more, look } = stampAt(k, l, style);
-      for (const b of stampExtents(g, k.kind, p0, p1, (k as { text?: string }).text ?? '', look, more)) boxes.push(maskBox(b, l.maskScale));
+      const at = stampAt(k, l, style);
+      inWords(k, l, at, (look, text) => {
+        for (const b of stampExtents(g, k.kind, at.p0, at.p1, text, look, at.more)) boxes.push(maskBox(b, l.maskScale));
+      });
     }
     paintMasks(g, boxes, paper);
     for (const { k, l, style } of stamps) drawOneStamp(k, l, style);

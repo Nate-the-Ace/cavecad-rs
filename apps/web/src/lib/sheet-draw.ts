@@ -5,7 +5,7 @@
 // its colour and each line in its own look, with the furniture in an ink that reads on that paper.
 
 import type { Scene, SheetPlan, ProfileSketch3d, RenderedSheet, PlacedFrame, SheetShape, StationSection, LegendEntry, ProfileScene } from './engine';
-import { drawStrokes } from './section-glyph';
+import { drawStrokes, setSheetInk } from './section-glyph';
 import { drawStamp } from './symbols';
 import { paperColor, paperInk, type Look, type LookFn } from './ink';
 import { weightPx } from './item-look';
@@ -71,6 +71,7 @@ export function overflows(plan: SheetPlan, bounds: [number, number, number, numb
 export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: Scene | null, lines: ProfileSketch3d[], px: number, look: LookFn, colour = false, art: PassageArt | null = null, extras: SheetExtras = {}): void {
   const H = plan.h * px;
   const P = (p: [number, number]): [number, number] => [p[0] * px, H - p[1] * px];
+  setSheetInk(art?.look.ink); // hand ink on sheets comes from the cave's Map Style, not the device's View > Ink style
   g.save();
   const back = colour ? paperColor() : '#ffffff';
   const ink = colour ? paperInk() : '#111111';
@@ -141,6 +142,7 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
 export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedSheet, scene: Scene | null, lines: ProfileSketch3d[], px: number, look: LookFn, chosen = '', colour = false, section: (station: string) => StationSection | null = () => null, art: PassageArt | null = null, extras: SheetExtras = {}): void {
   const H = sheet.h * px;
   const P = (p: [number, number]): [number, number] => [p[0] * px, H - p[1] * px];
+  setSheetInk(art?.look.ink); // hand ink on sheets comes from the cave's Map Style, not the device's View > Ink style
   g.save();
   const back = colour ? paperColor() : '#ffffff';
   const ink = colour ? paperInk() : '#111111';
