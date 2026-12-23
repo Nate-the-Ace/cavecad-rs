@@ -1,13 +1,10 @@
-// Colours for the 3D view: the map's paper is the open cave's Map Style paper (the same whatever the app theme); the
-// overlay colours are read from the app's CSS variables so light and dark both work.
+// Colours for the 3D view, read from the app's CSS variables so light and dark both work.
 import * as THREE from 'three';
-import { paperColor, paperInk } from '../ink';
+import { isDark } from '../theme';
+import { inkCss, type InkRole } from '../ink-colors';
 
 export interface ViewTheme {
-  /** The cave's paper (Map Style), whatever the app theme. */
   bg: THREE.Color;
-  /** A colour that reads on that paper (near black on light paper, near white on dark), for the grid. */
-  paperInk: THREE.Color;
   text: THREE.Color;
   muted: THREE.Color;
   accent: THREE.Color;
@@ -17,17 +14,16 @@ export interface ViewTheme {
   css: { text: string; muted: string; danger: string; line: string; panel: string };
 }
 
-/** A palette colour (`#rrggbb`) as a three.js colour. */
-export function inkColor(color: string): THREE.Color {
-  return new THREE.Color(color);
+/** The theme colour for a palette ink. */
+export function inkColor(t: ViewTheme, ink: InkRole): THREE.Color {
+  return new THREE.Color(inkCss(ink, isDark(), { text: t.css.text, muted: t.css.muted, accent: `#${t.accent.getHexString()}`, warn: `#${t.warn.getHexString()}`, danger: t.css.danger }));
 }
 
 export function readTheme(): ViewTheme {
   const style = getComputedStyle(document.documentElement);
   const v = (name: string) => style.getPropertyValue(name).trim();
   return {
-    bg: new THREE.Color(paperColor()),
-    paperInk: new THREE.Color(paperInk()),
+    bg: new THREE.Color(v('--panel-2')),
     text: new THREE.Color(v('--text')),
     muted: new THREE.Color(v('--muted')),
     accent: new THREE.Color(v('--accent')),

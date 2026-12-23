@@ -11,7 +11,7 @@
   import { parseStyle, styleText } from '../lib/line-style-text';
   import TripTimeline from './TripTimeline.svelte';
   import { GRID_OPACITY_DEFAULT, gridChoice } from '../lib/sketch-grid';
-  import { engine, loadEngine, onPalette, SCAN_LOOK_DEFAULT, type Scene, type TypeStyle } from '../lib/engine';
+  import { engine, loadEngine, SCAN_LOOK_DEFAULT, type Scene, type TypeStyle } from '../lib/engine';
   import { CaveView, type Projection } from '../lib/viewport/cave-view';
   import { CAPTURE } from '../lib/capture-build';
   import { fitPlane, heightSurface } from '../lib/plane';
@@ -988,10 +988,6 @@
       v.applyTheme();
       themeTick++; // cleaned scans take the new text colour
     });
-    const offPalette = onPalette(() => {
-      palette = engine.palette(); // the Map Style changed: the 3D view takes the newly resolved palette
-      v.setPalette(palette);
-    });
     loadEngine().then(() => {
       loaded = true;
       palette = engine.palette();
@@ -1005,7 +1001,6 @@
       offClip();
       ro.disconnect();
       offTheme();
-      offPalette();
       cubeView.dispose();
       cube = undefined;
       v.dispose();

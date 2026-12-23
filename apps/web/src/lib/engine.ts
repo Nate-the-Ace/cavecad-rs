@@ -576,6 +576,9 @@ export interface TypeStyle {
   maskScale: number;
   under_opacity: number;
   layer: string;
+  /** The kind's built-in look, which no Map Style changes: screen weight (pixels), opacity and paper pattern (mm). The
+   *  working views draw with it; only sheets use the resolved values above. */
+  base?: { weight: number; opacity: number; pattern: number[] };
 }
 /** The cave's Map Style as the panel shows it. */
 export interface MapStyle {

@@ -26,6 +26,7 @@ fn entry(
     label: &str,
     ink: Ink,
     look: &KindLook,
+    base: &KindLook,
     under: f64,
     layer: &str,
 ) -> serde_json::Value {
@@ -35,6 +36,11 @@ fn entry(
         "opacity": look.opacity, "linetype": look.linetype, "pattern": pattern_of(&look.linetype),
         "mask": look.mask, "maskScale": look.mask_scale,
         "under_opacity": under, "layer": layer,
+        // the built-in look, which no Map Style changes: the working views draw with it, only sheets take the style
+        "base": {
+            "weight": base.weight_mm * PX_PER_MM, "opacity": base.opacity,
+            "pattern": pattern_of(&base.linetype),
+        },
     })
 }
 
@@ -46,18 +52,27 @@ pub fn palette() -> String {
     let mut all: Vec<serde_json::Value> = PALETTE
         .iter()
         .map(|s| {
-            let look = o.apply(s.key, p.look(default_look(s), s.ink));
-            entry(s.key, s.label, s.ink, &look, s.under_opacity, s.layer)
+            let base = default_look(s);
+            let look = o.apply(s.key, p.look(base.clone(), s.ink));
+            entry(
+                s.key,
+                s.label,
+                s.ink,
+                &look,
+                &base,
+                s.under_opacity,
+                s.layer,
+            )
         })
         .collect();
     for sym in cave_symbols::catalogue() {
         let ink = symbol_ink(&sym.category);
-        let fam = o.apply(
-            &family_key(&sym.category),
-            p.look(symbol_look(&sym.category), ink),
-        );
+        let base = symbol_look(&sym.category);
+        let fam = o.apply(&family_key(&sym.category), p.look(base.clone(), ink));
         let look = o.apply(&sym.key, fam);
-        all.push(entry(&sym.key, &sym.name, ink, &look, 0.4, &sym.layer));
+        all.push(entry(
+            &sym.key, &sym.name, ink, &look, &base, 0.4, &sym.layer,
+        ));
     }
     serde_json::to_string(&all).unwrap_or_else(|_| "[]".into())
 }
@@ -203,6 +218,19 @@ mod tests {
             let w = e["weight"].as_f64().unwrap();
             assert!((w - mm * PX_PER_MM).abs() < 0.01, "{}", e["key"]);
         }
+    }
+
+    #[test]
+    fn the_built_in_look_ignores_the_map_style() {
+        open_demo(CAVE);
+        let before = entry_of("wall")["base"].clone();
+        assert!(before["weight"].as_f64().unwrap() > 0.0);
+        assert!(before["pattern"].is_array());
+        assert_eq!(set_kind_look("wall", "weight", "0.9"), "ok");
+        assert_eq!(set_kind_look("wall", "opacity", "0.3"), "ok");
+        assert_eq!(apply_preset("Blueprint"), "ok");
+        assert_eq!(entry_of("wall")["base"], before);
+        assert!(undo("settings") && undo("settings") && undo("settings"));
     }
 
     #[test]

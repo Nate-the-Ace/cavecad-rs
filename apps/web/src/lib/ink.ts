@@ -1,10 +1,12 @@
-// How a type of linework looks on a 2D canvas: the colour, weight, linetype and opacity the open cave's Map Style
-// resolves for its kind, with a line's own look on top. One place, so the Profile, Cross Section, sketchpad, Map and
-// sheets draw a wall, a ledge or a pit the same way, in the cave's own colours on its own paper, whatever the app theme.
+// How a type of linework looks on a 2D canvas. One place, so the Profile, Cross Section, sketchpad, Map and sheets draw a
+// wall, a ledge or a pit the same way. The working views draw in the app theme's colours with the built-in weights; only
+// sheets (preview, print, PDF) draw in the open cave's Map Style on its paper, with a line's own look on top.
 import type { TypeStyle } from './engine';
 import { parseStyle, patternName, drawing } from './line-style.svelte';
 import { dashPx } from './dash';
 import { parseItemLook } from './item-look';
+import { isDark } from './theme';
+import { inkCss, type InkRole } from './ink-colors';
 
 let palette = new Map<string, TypeStyle>();
 let paper = '#ffffff';
@@ -85,20 +87,50 @@ export interface Look {
 /** The look of a kind (`style` a line's linetype, `pxPerM` the ground scale where it is, `look` its own Map Style look). */
 export type LookFn = (kind: string, style?: string, pxPerM?: number, look?: string) => Look;
 
+/** A kind's built-in screen weight (pixels), opacity and pattern (mm), which a cave's Map Style never changes: the
+ *  working views draw with these. Falls back to the resolved values for an engine that does not send `base` yet. */
+export function screenStyle(st: TypeStyle): { weight: number; opacity: number; pattern: number[] } {
+  return st.base ?? { weight: st.weight, opacity: st.opacity, pattern: st.pattern };
+}
+
 /**
- * A function that gives the look of any kind in the cave's Map Style, then the line's own look (`look`, see item-look.ts)
- * on top. The pattern is on paper, so its pixels come from `pxPerM` (how many pixels one metre of ground is where the line
- * is) and the drawing's scale; `paperPx` says instead how many pixels a paper millimetre is (a printed sheet). `onWhite` is
- * kept for callers and no longer changes colours: the map is always drawn in the cave's own colours on its own paper.
+ * A function that gives the look of any kind. The pattern is on paper, so its pixels come from `pxPerM` (how many pixels one
+ * metre of ground is where the line is) and the drawing's scale; `paperPx` says instead how many pixels a paper millimetre
+ * is (a printed sheet).
+ *
+ * `onWhite` (a sheet: the Sheets preview, printing and PDF) draws in the cave's Map Style: its resolved colour, weight,
+ * opacity and mask for the kind, then the line's own look (`look`, see item-look.ts) on top. Otherwise (the working views:
+ * Map, Profile, Cross Section, sketchpad) it draws as the app always has: the kind's ink role in the theme now in force,
+ * its built-in weight and opacity (`screenStyle`), and no item look; Map Style changes nothing there.
  */
-export function looks(paperPx?: { pxPerMm: number }, _onWhite = false): LookFn {
+export function looks(paperPx?: { pxPerMm: number }, onWhite = false): LookFn {
+  const perMmAt = (pxPerM?: number) => (paperPx ? paperPx.pxPerMm : pxPerM !== undefined ? (pxPerM * drawing.scale) / 1000 : 0);
+  if (!onWhite) {
+    const css = getComputedStyle(document.documentElement);
+    const v = (n: string) => css.getPropertyValue(n).trim();
+    const theme = { text: v('--text'), muted: v('--muted'), accent: v('--accent'), warn: v('--warn'), danger: v('--danger') };
+    const dark = isDark();
+    const ink = (role: InkRole) => inkCss(role, dark, theme);
+    return (kind, style, pxPerM) => {
+      const st = palette.get(kind);
+      const scr = st ? screenStyle(st) : null;
+      const own = style ? parseStyle(style) : null;
+      const pattern = own?.lt ? (drawing.patterns[own.lt] ?? []) : (scr?.pattern ?? []);
+      const perMm = perMmAt(pxPerM);
+      const weight = scr?.weight ?? 1.8;
+      const base = { color: ink(st ? st.ink : 'text'), weight, mm: weight / 6, alpha: scr?.opacity ?? 1, mask: false, maskScale: 1.1 };
+      const custom = patternName(own?.lt);
+      if (custom) return { ...base, dash: [], custom, pxPerMm: perMm * (own?.scale ?? 1) };
+      return { ...base, dash: dashPx(pattern, perMm, own?.scale ?? 1, drawing.dotMm) };
+    };
+  }
   return (kind, style, pxPerM, look) => {
     const st = palette.get(kind);
     const own = style ? parseStyle(style) : null;
     const item = parseItemLook(look);
     // this line's own pattern, if it has one, else its type's; its scale lengthens or shortens both dash and gap
     const pattern = own?.lt ? (drawing.patterns[own.lt] ?? []) : (st?.pattern ?? []);
-    const perMm = paperPx ? paperPx.pxPerMm : pxPerM !== undefined ? (pxPerM * drawing.scale) / 1000 : 0;
+    const perMm = perMmAt(pxPerM);
     const dash = dashPx(pattern, perMm, own?.scale ?? 1, drawing.dotMm);
     const mm = item.mm ?? st?.mm ?? 0.3;
     const base = {

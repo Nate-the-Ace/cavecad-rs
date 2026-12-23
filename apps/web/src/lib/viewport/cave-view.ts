@@ -37,7 +37,7 @@ import { setPlacement } from '../placing';
 import { defaultMapOffset, drawHandles, drawStrokes, glyphCurves, hits, leaderEnd } from '../section-glyph';
 import { FIT_SPACING, distanceToCurve, distanceToPolyline, fitStroke, insideCurve, nearestPoint, refit, smooth } from '../spline';
 import { PICKUP_REACH, endsOnItsStart, joinFit } from '../line-editor';
-import { kindInk, looks, mixHex, onInk, paperColor, paperInk } from '../ink';
+import { looks, screenStyle } from '../ink';
 import { elevationColor, inkColor, readTheme, type ViewTheme } from './theme';
 import { metresPer, niceNumber, unitName, type Units } from '../units';
 import { thinTerrain, type Terrain } from '../terrain';
@@ -107,9 +107,6 @@ export class CaveView {
   /** Stations with voice notes and how many: a microphone mark is drawn beside each (empty when Map menu > Notes is off). */
   private voiceMarks = new Map<string, number>();
   private theme: ViewTheme = readTheme();
-  /** A Map Style change repaints the paper, the grid and the overlay (stations, labels, scale bar); the 3D lines follow
-   *  via setPalette. */
-  private offInk = onInk(() => this.applyTheme());
   private width = 1;
   private height = 1;
   private pending = 0;
@@ -2280,7 +2277,7 @@ export class CaveView {
     for (const k of lines) {
       if (isKindHidden(k.kind)) continue; // switched off in the Show menu
       const style = styleFor(k.id, k.style);
-      const l = look(k.kind, style, this.pixelsPerMetreAt(k.points[0]) ?? undefined, k.look);
+      const l = look(k.kind, style, this.pixelsPerMetreAt(k.points[0]) ?? undefined);
       g.strokeStyle = l.color;
       g.globalAlpha = base * l.alpha;
       g.setLineDash(l.dash);
@@ -2661,7 +2658,7 @@ export class CaveView {
     g.strokeStyle = `#${this.theme.accent.getHexString()}`;
     g.lineWidth = 0.5;
     g.strokeRect(x, y, w, 8);
-    g.fillStyle = paperInk(); // on the cave's paper
+    g.fillStyle = this.theme.css.text ?? '#888';
     g.font = '10px system-ui, sans-serif';
     g.textAlign = 'left';
     g.fillText('Highest', x, y - 5);
@@ -2728,7 +2725,7 @@ export class CaveView {
     const reach = Math.min(Math.max(this.haloReachM * (this.height / (2 * this.visibleHalfHeight())), 14), 400);
     g.save();
     g.globalAlpha = strength;
-    drawHalo(g, this.width, this.height, lines, { reach, fade: this.haloFade, tint: mixHex(`#${this.theme.accent.getHexString()}`, paperColor(), 0.35), ink: paperInk(0.7), toWorld, toScreen, inside });
+    drawHalo(g, this.width, this.height, lines, { reach, fade: this.haloFade, tint: `#${this.theme.accent.getHexString()}`, ink: this.theme.css.muted, toWorld, toScreen, inside });
     g.restore();
   }
 
@@ -2837,7 +2834,7 @@ export class CaveView {
       if (!pts.length) continue;
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      const mat = new THREE.LineBasicMaterial({ color: this.theme.paperInk, transparent: true, opacity, depthWrite: false }); // on the cave's paper, not the app theme
+      const mat = new THREE.LineBasicMaterial({ color: this.theme.text, transparent: true, opacity, depthWrite: false });
       mat.userData.opacity = opacity; // the full strength, seen from straight above (fadeGrid scales it)
       const lines = new THREE.LineSegments(geo, mat);
       lines.renderOrder = -1;
@@ -2880,11 +2877,10 @@ export class CaveView {
   private autoFit = false;
 
   applyTheme() {
-    // the scene's lines take the cave's Map Style, not the app theme, so only the chrome needs repainting here
     this.theme = readTheme();
     this.renderer.setClearColor(this.theme.bg);
-    this.rebuildGrid();
-    this.requestRender();
+    this.rebuild();
+    this.rebuildGrid(); // the grid takes the new text colour too (it kept the old one, invisible on the other theme)
   }
 
   private rebuild() {
@@ -2900,23 +2896,25 @@ export class CaveView {
     const zmin = s.bounds?.[2] ?? 0;
     const zspan = Math.max(1e-6, (s.bounds?.[5] ?? 0) - zmin);
     const shade = (z: number) => elevationColor((z - zmin) / zspan);
+    const t = this.theme;
 
     // Draws segments in the look the palette gives their type; "under" lines are dim and dashed.
     const lines = (segs: number[][], type: string, under = false) => {
       if (segs.length === 0) return;
       const st = this.palette.get(type);
       if (!st) return;
-      const opacity = under ? st.under_opacity : st.opacity;
+      const scr = screenStyle(st); // the built-in weight, opacity and pattern: a cave's Map Style is for sheets only
+      const opacity = under ? st.under_opacity : scr.opacity;
       const geo = new LineSegmentsGeometry();
       geo.setPositions(segs.flatMap((p) => p));
-      const mat = new LineMaterial({ color: this.elevationColors ? 0xffffff : inkColor(st.color), linewidth: st.weight, dashed: under || st.pattern.length > 0, transparent: opacity < 1, opacity, vertexColors: this.elevationColors, dashSize: 1, gapSize: 0.6 });
+      const mat = new LineMaterial({ color: this.elevationColors ? 0xffffff : inkColor(t, st.ink), linewidth: scr.weight, dashed: under || scr.pattern.length > 0, transparent: opacity < 1, opacity, vertexColors: this.elevationColors, dashSize: 1, gapSize: 0.6 });
       mat.resolution.set(this.width, this.height);
       if (this.elevationColors) geo.setColors(segs.flatMap((p) => [...shade(p[2]).toArray(), ...shade(p[5]).toArray()]));
       const mesh = new LineSegments2(geo, mat);
       mesh.computeLineDistances();
       this.content.add(mesh);
       // the pattern on paper that this line follows: its type's, or the plain dashed one for a line running under another passage
-      mat.userData.pattern = st.pattern;
+      mat.userData.pattern = scr.pattern;
       mat.userData.under = under;
       this.materials.push(mat);
     };
@@ -3063,6 +3061,7 @@ export class CaveView {
     g.clearRect(0, 0, this.width, this.height);
     const s = this.data;
     if (!s) return;
+    const css = this.theme.css;
     const pxPerM = this.height / (2 * this.visibleHalfHeight());
     g.font = '11px system-ui, sans-serif';
     g.textAlign = 'left';
@@ -3092,7 +3091,7 @@ export class CaveView {
     }
     if (this.contourLabels.length) {
       // the major contours' levels, under everything else the overlay draws
-      g.fillStyle = kindInk('contour');
+      g.fillStyle = '#8a5a2b';
       g.textAlign = 'center';
       for (const l of this.contourLabels) {
         const p = this.project(l.at);
@@ -3108,7 +3107,7 @@ export class CaveView {
     for (const st of s.station_marks === false ? [] : s.stations) {
       const p = this.project(st.at);
       if (!p || p[0] < -20 || p[1] < -20 || p[0] > this.width + 20 || p[1] > this.height + 20) continue;
-      g.strokeStyle = st.benchmark ? `#${this.theme.accent.getHexString()}` : this.elevationColors ? `#${elevationColor((st.at[2] - zmin) / zspan).getHexString()}` : kindInk('station');
+      g.strokeStyle = st.benchmark ? `#${this.theme.accent.getHexString()}` : this.elevationColors ? `#${elevationColor((st.at[2] - zmin) / zspan).getHexString()}` : css.text;
       drawStationMarker(g, p[0], p[1], st.benchmark, 5);
     }
     // the selected station's photo and clip directions: line, cone and a clip's sweep, in orange (screen only)
@@ -3143,7 +3142,7 @@ export class CaveView {
       }
       g.restore();
     }
-    if (pxPerM > 3 && this.showLabels) this.drawStationLabels(g, s, kindInk('label'), pxPerM > 1.2);
+    if (pxPerM > 3 && this.showLabels) this.drawStationLabels(g, s, css.muted, pxPerM > 1.2);
     // microphone marks beside stations that have voice notes (right of the camera mark where there is one)
     if (this.voiceMarks.size) {
       g.save();
@@ -3230,7 +3229,7 @@ export class CaveView {
         const shell = leaderEnd(st ?? at, glyphCurves(sec.sketches, to));
         if (st) {
           // The leader ties the drawing to its station and stops at the drawing's outer shell.
-          g.strokeStyle = paperInk(0.6);
+          g.strokeStyle = css.muted;
           g.lineWidth = 1;
           g.setLineDash([4, 3]);
           g.beginPath();
@@ -3240,7 +3239,7 @@ export class CaveView {
           g.setLineDash([]);
         }
         drawStrokes(g, sec.sketches, to, looks(), 1, '', [[0, 0]]);
-        g.fillStyle = paperInk(0.7);
+        g.fillStyle = css.muted;
         g.textAlign = 'center';
         g.fillText(sec.label, shell.below[0], shell.below[1]);
         g.textAlign = 'left';
@@ -3324,8 +3323,8 @@ export class CaveView {
       g.stroke();
       drawStationMarker(g, cp[0], cp[1], !!chosen?.benchmark, 7);
     }
-    g.strokeStyle = kindInk('closure');
-    g.fillStyle = kindInk('closure-note');
+    g.strokeStyle = css.danger;
+    g.fillStyle = css.danger;
     g.lineWidth = 1.5;
     for (const k of s.closures) {
       const p = this.project(k.at);
@@ -3339,8 +3338,8 @@ export class CaveView {
       const per = metresPer(this.units); // metres in one display unit
       const length = niceNumber(110 / pxPerM / per);
       const metres = length * per;
-      g.strokeStyle = paperInk();
-      g.fillStyle = paperInk();
+      g.strokeStyle = css.text;
+      g.fillStyle = css.text;
       g.lineWidth = 2;
       g.beginPath();
       g.moveTo(16, this.height - 18);
@@ -3356,7 +3355,6 @@ export class CaveView {
   }
 
   dispose() {
-    this.offInk();
     cancelAnimationFrame(this.pending);
     cancelAnimationFrame(this.anim);
     this.controls.dispose();

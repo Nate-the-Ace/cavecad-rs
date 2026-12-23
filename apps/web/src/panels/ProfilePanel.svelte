@@ -10,7 +10,7 @@
   import { lens, shownDirections } from '../lib/photo-directions.svelte';
   import { drawViewDirection } from '../lib/viewport/photo-mark';
   import { GRID_OPACITY_DEFAULT, drawGrid, gridChoice } from '../lib/sketch-grid';
-  import { kindInk, looks, mixHex, onInk, paperColor, paperInk } from '../lib/ink';
+  import { looks } from '../lib/ink';
   import { markViewUsed, registerSelectAll } from '../lib/select-all';
   import { copyGhost, copyOp, copyPress, endCopy, endPaste, pasteGhost, pasteOp, pastePlace, registerClipView, snapToSelection } from '../lib/view-clip.svelte';
   import { paintCopy } from '../lib/copy-ghost';
@@ -311,23 +311,23 @@ import { planFrame } from '../lib/snap-types';
     const g = canvas.getContext('2d')!;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const c = css();
-    g.fillStyle = paperColor(); // the cave's Map Style paper, whatever the app theme
+    g.fillStyle = c.bg;
     g.fillRect(0, 0, width, height);
     g.font = '11px system-ui, sans-serif';
     if (!band) {
-      g.fillStyle = paperInk(0.6);
+      g.fillStyle = c.muted;
       g.textAlign = 'center';
       g.fillText('Open a cave, then pick a run.', width / 2, height / 2);
       return;
     }
     const ground = gridChoice(option('sketchGrid', '2'));
-    if (ground) drawGrid(g, { scale, tx: ox, ty: oy }, width, height, paperInk(), ground, option('gridOpacity', GRID_OPACITY_DEFAULT), [0, engine.geoEntranceXyz(cave.adjusted)[2] ?? 0]);
+    if (ground) drawGrid(g, { scale, tx: ox, ty: oy }, width, height, c.text, ground, option('gridOpacity', GRID_OPACITY_DEFAULT), [0, engine.geoEntranceXyz(cave.adjusted)[2] ?? 0]);
 
     // grid: elevation lines every nice step, labelled at the left
     const per = metresPer(cave.units); // metres in one display unit
     const step = niceNumber(60 / scale / per) * per;
-    g.strokeStyle = paperInk(0.18); // on the cave's paper, not the app theme
-    g.fillStyle = paperInk(0.6);
+    g.strokeStyle = c.line;
+    g.fillStyle = c.muted;
     g.lineWidth = 1;
     g.textAlign = 'left';
     const [zTop] = toWorld(0, 0).slice(1);
@@ -358,7 +358,7 @@ import { planFrame } from '../lib/snap-types';
         if (a.up == null || a.down == null || b.up == null || b.down == null) continue;
         inside.push([toScreen(a.s, a.z + a.up), toScreen(b.s, b.z + b.up), toScreen(b.s, b.z - b.down), toScreen(a.s, a.z - a.down)]);
       }
-      drawHalo(g, width, height, lines, { reach: Math.min(Math.max(haloReach() * scale, 14), 400), fade: haloFade(), tint: mixHex(c.accent, paperColor(), 0.35), ink: paperInk(0.7), toWorld, toScreen, inside });
+      drawHalo(g, width, height, lines, { reach: Math.min(Math.max(haloReach() * scale, 14), 400), fade: haloFade(), tint: c.accent, ink: c.muted, toWorld, toScreen, inside });
     }
 
     // scans placed on this band lie under everything the survey draws
@@ -366,7 +366,7 @@ import { planFrame } from '../lib/snap-types';
       for (const sp of placed) {
         // each scan's own look in this view (kept in the cave); a picked one is outlined
         const look = sp.look ?? SCAN_LOOK_DEFAULT;
-        const img = look.clean ? cleanScan(sp.path, look.strength, paperInk(), schedule) : scanImage(sp.path, schedule);
+        const img = look.clean ? cleanScan(sp.path, look.strength, c.text, schedule) : scanImage(sp.path, schedule);
         if (img) drawScan(g, img, sp, { ox, oy, scale }, look.opacity);
         if (cave.picks.some((pk) => pk.kind === 'scan' && pk.id === scanRefId({ trip: sp.trip, view: `profile:${cave.run}`, path: piecePath(sp.path, sp.piece) }))) {
           const outline = placedOutline(sp);
@@ -378,16 +378,16 @@ import { planFrame } from '../lib/snap-types';
     // the walls the survey's measurements give: light and dashed, a reference to trace against
     g.setLineDash([5, 4]);
     g.globalAlpha = 0.5;
-    for (const line of [...band.ceiling, ...band.floor]) stroke(g, line, null, kindInk('profile-wall'), 1.1);
+    for (const line of [...band.ceiling, ...band.floor]) stroke(g, line, null, c.muted, 1.1);
     g.globalAlpha = 1;
     // near-level splays: real wall hits that say nothing about the ceiling or floor, so ticks, not line points
-    g.fillStyle = kindInk('splay');
+    g.fillStyle = c.muted;
     for (const [s, z] of band.flat) {
       const [x, y] = toScreen(s, z);
       g.fillRect(x - 1.5, y - 1.5, 3, 3);
     }
     g.setLineDash([]);
-    for (const l of band.legs) stroke(g, [[l[0], l[1]], [l[2], l[3]]], null, kindInk('centerline'), 2);
+    for (const l of band.legs) stroke(g, [[l[0], l[1]], [l[2], l[3]]], null, c.text, 2);
     const look = looks();
     drawStrokes(g, editor.display(), toScreen, look, 1, new Set(selectedIds()), (band?.stations ?? []).map((s) => [s.s, s.z] as [number, number]));
     drawGrips(g, editor.grips(), c.accent, c.bg, editor.hot);
@@ -413,7 +413,7 @@ import { planFrame } from '../lib/snap-types';
         const to = (u: number, v: number): [number, number] => [at[0] + u * scale, at[1] - v * scale];
         const shell = leaderEnd(st, glyphCurves(sec.sketches, to));
         // The leader ties the drawing to its station and stops at the drawing's outer shell.
-        g.strokeStyle = paperInk(0.6);
+        g.strokeStyle = c.muted;
         g.lineWidth = 1;
         g.setLineDash([4, 3]);
         g.beginPath();
@@ -422,7 +422,7 @@ import { planFrame } from '../lib/snap-types';
         g.stroke();
         g.setLineDash([]);
         drawStrokes(g, sec.sketches, to, look, 1, '', [[0, 0]]);
-        g.fillStyle = paperInk(0.7);
+        g.fillStyle = c.muted;
         g.textAlign = 'center';
         g.fillText(sec.label, shell.below[0], shell.below[1]);
         g.textAlign = 'left';
@@ -437,7 +437,7 @@ import { planFrame } from '../lib/snap-types';
       drawCursor(g, ox, oy, o.person?.name ?? '', o.person?.color ?? '#888888', o.person?.avatar ?? null);
     }
 
-    g.fillStyle = kindInk('label');
+    g.fillStyle = c.text;
     g.textAlign = 'left';
     for (const st of band.stations) {
       const [x, y] = toScreen(st.s, st.z);
@@ -451,12 +451,14 @@ import { planFrame } from '../lib/snap-types';
         g.strokeStyle = c.accent;
         g.lineWidth = 3;
         g.stroke();
+        g.fillStyle = c.text;
       }
-      g.strokeStyle = fixed.has(st.label) ? c.accent : kindInk('station');
+      g.strokeStyle = fixed.has(st.label) ? c.accent : c.text;
       g.lineWidth = 1.3;
       drawStationMarker(g, x, y, fixed.has(st.label), 5);
-      g.fillStyle = kindInk('label');
+      g.fillStyle = c.muted;
       g.fillText(st.label, x + 5, y - 6);
+      g.fillStyle = c.text;
     }
     // the selected station's photo and clip directions: tilt, forward or back along the profile (orange, screen only)
     const rad = (d: number) => (d * Math.PI) / 180;
@@ -960,7 +962,6 @@ import { planFrame } from '../lib/snap-types';
     });
     ro.observe(wrap);
     const offTheme = onTheme(schedule);
-    const offInk = onInk(schedule); // a Map Style change repaints the paper and the lines
     loadEngine().then(() => {
       ready = true;
       refresh();
@@ -970,7 +971,6 @@ import { planFrame } from '../lib/snap-types';
       offClip();
       ro.disconnect();
       offTheme();
-      offInk();
     };
   });
 </script>
