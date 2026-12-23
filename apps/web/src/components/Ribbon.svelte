@@ -137,6 +137,8 @@
       { name: 'Show', items: [], custom: SheetGroup, props: { part: 'pieces' } },
       { name: 'Style', items: [], custom: MapStyleGroup, props: { part: 'style' } },
       { name: 'Kind', items: [], custom: MapStyleGroup, props: { part: 'kind' } },
+      { name: 'Passage', items: [], custom: MapStyleGroup, props: { part: 'passage' } },
+      { name: 'Overlaps', items: [], custom: MapStyleGroup, props: { part: 'overlaps' } },
       { name: 'Section grid', items: [], custom: SheetGroup, props: { part: 'sections' } },
       { name: 'Save', items: [], custom: SheetGroup, props: { part: 'save' } },
     ],

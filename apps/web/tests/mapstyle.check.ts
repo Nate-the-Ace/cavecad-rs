@@ -1,6 +1,7 @@
 // Own Map Style presets kept under cavecad.styles: saved from a cave's style, read back, unknown keys carried, and junk
 // never throws. Seeded so a failure can be replayed: FUZZ_SEED=<n> npm run test:mapstyle
 import { readOwnPresets, ownPresetFrom, upsertOwnPreset } from '../src/lib/map-style-presets.ts';
+import { LIGHT_DIRECTIONS, TEXTURES, FILL_MODES, nearestLight, isWash } from '../src/lib/sheet-look-options.ts';
 
 let failed = 0;
 const eq = (a: unknown, b: unknown, what: string) => {
@@ -20,6 +21,14 @@ eq(readOwnPresets(null), [], 'nothing kept reads as none');
 eq(readOwnPresets('[{"name":"a","base":"b","parts":[["wall","color"],["wall","color","#000000"],[1,2,3]]}]')[0].parts, [['wall', 'color', '#000000']], 'junk parts left out');
 eq(upsertOwnPreset([p], { ...p, paper: '#000000' }).length, 1, 'same name replaces');
 eq(upsertOwnPreset([p], { ...p, name: 'Other' }).length, 2, 'a new name adds');
+
+// the Passage and Overlaps groups' choices: eight compass points 45 degrees apart, top left first; seven textures; washes
+eq(LIGHT_DIRECTIONS.map(([d]) => d), [315, 0, 45, 90, 135, 180, 225, 270], 'light directions in degrees');
+eq(LIGHT_DIRECTIONS.find(([d]) => d === 135)?.[1], 'Bottom right', 'light 135 is bottom right');
+eq(new Set(LIGHT_DIRECTIONS.map(([d]) => d)).size, 8, 'eight distinct points');
+eq([nearestLight(315), nearestLight(-45), nearestLight(350), nearestLight(721), nearestLight(NaN)], [315, 315, 0, 0, 315], 'nearest compass point');
+eq(TEXTURES.map(([t]) => t), ['none', 'grain', 'wash', 'parchment', 'linen', 'grid', 'rock'], 'textures');
+eq(FILL_MODES.filter(([m]) => isWash(m)).map(([m]) => m), ['depth', 'height'], 'washes want the key');
 
 // fuzz: 2000 junk texts never throw and only give presets with a string name and base and array parts
 const seed = Number(process.env.FUZZ_SEED ?? 20261223) >>> 0;

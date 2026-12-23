@@ -2,16 +2,19 @@
   // The Sheets tab's Map Style groups (mockup docs/prototypes/map-style-mockup.html): Style (preset, Save as preset,
   // paper, Colour or B&W printing) and Kind (one kind's colour, thickness, transparency, pattern and mask). Map Style
   // changes sheets only; each change is one undo step in Settings and the Sheet panel redraws (it listens to the ink).
-  // Two short rows each, to fit the ribbon's fixed height.
+  // Passage (fill mode, tint, strength, darker near walls, paper texture) and Overlaps (Gap, Dashed, Shadow, Covers, the
+  // shadow's light and softness) set the sheet look (docs/prototypes/sheet-passage-mockup.html). Two short rows each, to
+  // fit the ribbon's fixed height.
   import { onMount } from 'svelte';
-  import { RotateCcw, Save, SquareDashed } from '@lucide/svelte';
-  import { engine, engineLoaded, loadEngine, onPalette, type TypeStyle } from '../lib/engine';
-  import { sheetInk, setSheetColour } from '../lib/sheet.svelte';
+  import { Copy, Ellipsis, Layers, RotateCcw, Save, Scissors, SquareDashed } from '@lucide/svelte';
+  import { engine, engineLoaded, loadEngine, onPalette, type SheetLookPart, type TypeStyle } from '../lib/engine';
+  import { sheet, setSheet, sheetInk, setSheetColour } from '../lib/sheet.svelte';
+  import { FILL_MODES, LIGHT_DIRECTIONS, TEXTURES, isWash, nearestLight } from '../lib/sheet-look-options';
   import { mapStyleStore, saveOwnPreset } from '../lib/map-style.svelte';
   import { ownPresetFrom } from '../lib/map-style-presets';
   import { LINETYPE_LABELS, PATTERN_PREFIX } from '../lib/line-style-text';
 
-  let { part }: { part: 'style' | 'kind'; measure?: boolean } = $props();
+  let { part }: { part: 'style' | 'kind' | 'passage' | 'overlaps'; measure?: boolean } = $props();
 
   // bumped whenever the palette is resolved again (a style edit, undo, a cave opened or synced)
   let version = $state(0);
@@ -99,6 +102,31 @@
     naming = false;
   }
   const focus = (el: HTMLInputElement) => el.focus();
+
+  // the sheet look (Passage and Overlaps): each change is one setting and one undo step, written on change so a drag is one
+  const sl = $derived.by(() => {
+    void version;
+    if (!engineLoaded()) return null;
+    try {
+      return engine.sheetLook();
+    } catch {
+      return null;
+    }
+  });
+  const setLook = (p: SheetLookPart, v: string) => tell(engine.setSheetLook(p, v));
+  function pickFill(mode: string) {
+    setLook('fill.mode', mode);
+    // a wash turns the quick sheet's key on (Decision 4); moving away from one leaves the key as the person set it
+    if (isWash(mode) && !sheet.key) setSheet({ key: true });
+  }
+  const pct = (v: number | undefined) => Math.round((v ?? 0) * 100);
+  type Switch = 'gap' | 'dashed' | 'shadow' | 'covers';
+  const SWITCHES: { k: Switch; label: string; tip: string; icon: typeof Scissors }[] = [
+    { k: 'gap', label: 'Gap', tip: 'Gap: the lower walls break where the upper passage crosses', icon: Scissors },
+    { k: 'dashed', label: 'Dashed', tip: 'Dashed: the lower walls dashed and lighter under the upper passage', icon: Ellipsis },
+    { k: 'shadow', label: 'Shadow', tip: 'Shadow: a soft shadow under the upper passage', icon: Copy },
+    { k: 'covers', label: 'Covers', tip: 'Covers: the upper fill hides the lower one', icon: Layers },
+  ];
 </script>
 
 {#if part === 'style'}
@@ -125,6 +153,45 @@
         <button class:on={sheetInk.colour} aria-pressed={sheetInk.colour} onclick={() => setSheetColour(true)}>Colour</button>
         <button class:on={!sheetInk.colour} aria-pressed={!sheetInk.colour} onclick={() => setSheetColour(false)}>B&amp;W</button>
       </span>
+    </div>
+  </div>
+{:else if part === 'passage'}
+  {@const none = !sl || sl.fillMode === 'none'}
+  <div class="col">
+    <div class="row">
+      <select class="fill" value={sl?.fillMode ?? 'none'} disabled={!sl} onchange={(e) => pickFill(e.currentTarget.value)} title="Fill" aria-label="Fill">
+        {#each FILL_MODES as [v, t]}<option value={v}>{t}</option>{/each}
+      </select>
+      <input type="color" class="sw" value={sl?.fillColor ?? '#e7dcc3'} disabled={sl?.fillMode !== 'flat'} onchange={(e) => setLook('fill.color', e.currentTarget.value)} title="Tint" aria-label="Tint" />
+      <input type="range" min="10" max="100" step="5" value={pct(sl?.fillOpacity)} disabled={none} onchange={(e) => setLook('fill.opacity', String(Number(e.currentTarget.value) / 100))} title={`Fill strength ${pct(sl?.fillOpacity)} %`} aria-label="Fill strength" />
+    </div>
+    <div class="row">
+      <span class="lbl">Walls</span>
+      <input type="range" min="0" max="100" step="5" value={pct(sl?.edge)} disabled={none} onchange={(e) => setLook('fill.edge', String(Number(e.currentTarget.value) / 100))} title={`Darker near walls ${pct(sl?.edge)} %`} aria-label="Darker near walls" />
+      <select class="tex" value={sl?.texture ?? 'none'} disabled={!sl} onchange={(e) => setLook('texture', e.currentTarget.value)} title="Texture" aria-label="Texture">
+        {#each TEXTURES as [v, t]}<option value={v}>{t}</option>{/each}
+      </select>
+    </div>
+  </div>
+{:else if part === 'overlaps'}
+  {@const shadow = !!sl?.overlap.shadow}
+  <div class="ovl">
+    {#each SWITCHES as s (s.k)}
+      {@const on = !!sl?.overlap[s.k]}
+      {@const Icon = s.icon}
+      <button class="tg" class:on aria-pressed={on} disabled={!sl} title={s.tip} onclick={() => setLook(`overlap.${s.k}`, on ? '0' : '1')}><Icon size={20} strokeWidth={1.6} /><span>{s.label}</span></button>
+    {/each}
+    <div class="col">
+      <div class="row">
+        <span class="lbl">Light</span>
+        <select class="light" value={String(nearestLight(sl?.overlap.light ?? 315))} disabled={!shadow} onchange={(e) => setLook('overlap.light', e.currentTarget.value)} title="Light comes from" aria-label="Light comes from">
+          {#each LIGHT_DIRECTIONS as [d, t]}<option value={String(d)}>{t}</option>{/each}
+        </select>
+      </div>
+      <div class="row">
+        <span class="lbl">Soft</span>
+        <input type="range" min="1" max="12" step="1" value={sl?.overlap.soft ?? 5} disabled={!shadow} onchange={(e) => setLook('overlap.soft', e.currentTarget.value)} title={`Shadow softness ${sl?.overlap.soft ?? 5}`} aria-label="Shadow softness" />
+      </div>
     </div>
   </div>
 {:else}
@@ -170,6 +237,16 @@
   .preset, .nm { width: 170px; }
   .kind { width: 130px; }
   .pat { width: 92px; }
+  .fill { width: 120px; }
+  .tex { width: 110px; }
+  .light { width: 104px; }
+  select:disabled, input:disabled { opacity: 0.4; cursor: default; }
+  .ovl { display: flex; align-items: center; gap: 2px; height: var(--ribbon-body); padding: 0 4px; overflow: hidden; }
+  .ovl .col { padding-left: 6px; }
+  .tg { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 52px; height: calc(var(--ribbon-body) - 1px); box-sizing: border-box; padding: 0; border: 1px solid transparent; border-radius: var(--radius); background: none; color: var(--text); font: inherit; font-size: 11px; cursor: pointer; }
+  .tg:hover:not(:disabled) { background: var(--panel-2); }
+  .tg:disabled { opacity: 0.45; cursor: default; }
+  .tg.on { border-color: var(--accent); background: var(--accent-bg); }
   input[type='number'] { width: 58px; }
   input[type='range'] { width: 84px; accent-color: var(--accent); }
   .sw { width: 24px; height: 24px; box-sizing: border-box; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: none; cursor: pointer; }
