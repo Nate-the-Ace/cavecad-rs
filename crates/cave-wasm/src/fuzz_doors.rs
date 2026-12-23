@@ -6,6 +6,7 @@
 //! sheet list still answer with JSON. Here rather than in `tests/` because the style and sheet doors live in private
 //! modules. Seeded from `FUZZ_SEED`; a failure prints the seed, the run and the doors called, so it can be replayed.
 
+use crate::layers::*;
 use crate::sheets::*;
 use crate::style::*;
 use crate::*;
@@ -84,8 +85,8 @@ struct Pools {
 }
 
 const SCOPES: &[&str] = &[
-    "map", "profile", "section", "notebook", "stations", "sheets", "settings", "scans", "cave", "",
-    "junk", "🦇", "MAP",
+    "map", "profile", "section", "notebook", "stations", "sheets", "settings", "scans", "layers",
+    "cave", "", "junk", "🦇", "MAP",
 ];
 
 const PRESET_NAMES: &[&str] = &[
@@ -476,7 +477,7 @@ impl Fuzz {
         let r = &mut self.rng;
         let adj = r.one_in(2);
         let b = r.one_in(2);
-        match self.rng.below(72) {
+        match self.rng.below(78) {
             0 => {
                 let plumb = self.rng.one_in(2);
                 if self.rng.one_in(3) {
@@ -966,6 +967,7 @@ impl Fuzz {
                     });
                 }
             }
+            72..=77 => self.layer_step(),
             _ => match self.rng.below(5) {
                 0 => {
                     let (run, k, p, w) =
@@ -1006,6 +1008,178 @@ impl Fuzz {
                     self.door("edit_state", sc.clone(), || edit_state(&sc));
                 }
             },
+        }
+    }
+
+    /// Ids out of a layer reader's JSON array (`field` of each entry).
+    fn ids_in(&mut self, json: &str, field: &str) -> Vec<String> {
+        let v: Value = serde_json::from_str(json).unwrap_or_else(|e| {
+            self.fail(&format!(
+                "a layer reader is not JSON ({e}): {}",
+                short(json)
+            ))
+        });
+        v.as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| x[field].as_str().map(String::from))
+            .collect()
+    }
+
+    /// Ids as a JSON array for a door that takes a pick: some from `pool`, some junk, or junk JSON.
+    fn pick_json(&mut self, pool: &[String]) -> String {
+        if self.rng.one_in(5) {
+            return self.junk_json();
+        }
+        let n = self.rng.below(4);
+        let ids: Vec<String> = (0..n).map(|_| self.id_from(pool)).collect();
+        serde_json::to_string(&ids).unwrap_or_default()
+    }
+
+    /// One random layer door (`layers.rs`) with ids the cave has now, deleted ones and junk.
+    fn layer_step(&mut self) {
+        let list = self.door("layers_list", String::new(), layers_list);
+        let layers = if list.starts_with("error: ") {
+            Vec::new()
+        } else {
+            self.ids_in(&list, "id")
+        };
+        let groups_json = self.door("layer_groups", String::new(), layer_groups);
+        let groups = self.ids_in(&groups_json, "id");
+        let states_json = self.door("layer_states", String::new(), layer_states);
+        let states = self.ids_in(&states_json, "id");
+        let on = self.rng.one_in(2);
+        const PARTS: &[&str] = &[
+            "show",
+            "lock",
+            "plot",
+            "name",
+            "note",
+            "color",
+            "weight",
+            "linetype",
+            "opacity",
+            "mask",
+            "maskscale",
+            "font",
+            "italic",
+            "case",
+            "spacing",
+            "size",
+            "taper",
+            "",
+            "junk",
+            "SHOW",
+        ];
+        match self.rng.below(14) {
+            0..=2 => {
+                let (l, part) = (self.id_from(&layers), self.rng.pick(PARTS));
+                let v = match self.rng.below(4) {
+                    0 => self.rng.pick(&["1", "0", "on", "off", "maybe"]).to_string(),
+                    1 => self.num_text(),
+                    2 => self
+                        .rng
+                        .pick(&["#336699", "red", "dashed", "solid", "serif"])
+                        .to_string(),
+                    _ => self.text(),
+                };
+                self.door("layer_set", format!("{l}, {part:?}, {v:?}"), || {
+                    layer_set(&l, part, &v)
+                });
+            }
+            3 => {
+                let mut pool = self.pools.lines.clone();
+                pool.extend(self.pools.stations.iter().take(3).cloned());
+                let (ids, n) = (self.pick_json(&pool), self.text());
+                let made = self.door("layer_new_from", format!("{ids:?}, {n:?}"), || {
+                    layer_new_from(&ids, &n)
+                });
+                if !made.starts_with("error: ") && self.rng.one_in(3) {
+                    self.door("layer_delete", made.clone(), || layer_delete(&made));
+                }
+            }
+            4 => {
+                let pool = self.pools.lines.clone();
+                let (ids, l, sc) = (self.pick_json(&pool), self.id_from(&layers), self.scope());
+                self.door("layer_move", format!("{ids:?}, {l}, {sc:?}"), || {
+                    layer_move(&ids, &l, &sc)
+                });
+            }
+            5 => {
+                let l = self.id_from(&layers);
+                self.door("layer_delete", l.clone(), || layer_delete(&l));
+            }
+            6 => {
+                let n = self.text();
+                let parent = if self.rng.one_in(2) {
+                    String::new()
+                } else {
+                    self.id_from(&groups)
+                };
+                self.door("layer_group_new", format!("{n:?}, {parent}"), || {
+                    layer_group_new(&n, &parent)
+                });
+            }
+            7 => {
+                let (g, n) = (self.id_from(&groups), self.text());
+                if self.rng.one_in(2) {
+                    self.door("layer_group_rename", format!("{g}, {n:?}"), || {
+                        layer_group_rename(&g, &n)
+                    });
+                } else {
+                    self.door("layer_group_delete", g.clone(), || layer_group_delete(&g));
+                }
+            }
+            8 => {
+                let (l, g) = (self.id_from(&layers), self.id_from(&groups));
+                self.door("layer_file", format!("{l}, {g}, {on}"), || {
+                    layer_file(&l, &g, on)
+                });
+            }
+            9 => {
+                let n = self.text();
+                self.door("layer_state_save", format!("{n:?}"), || {
+                    layer_state_save(&n)
+                });
+            }
+            10 => {
+                let (st, n) = (self.id_from(&states), self.text());
+                match self.rng.below(3) {
+                    0 => self.door("layer_state_apply", st.clone(), || layer_state_apply(&st)),
+                    1 => self.door("layer_state_delete", st.clone(), || layer_state_delete(&st)),
+                    _ => self.door("layer_state_rename", format!("{st}, {n:?}"), || {
+                        layer_state_rename(&st, &n)
+                    }),
+                };
+            }
+            11 => {
+                if self.rng.one_in(3) {
+                    self.door("layer_unisolate", String::new(), layer_unisolate);
+                } else {
+                    let ids = self.pick_json(&layers);
+                    self.door("layer_isolate", format!("{ids:?}"), || layer_isolate(&ids));
+                }
+            }
+            12 => {
+                let t = self.trip();
+                let out = self.door("trip_layers", t.clone(), || trip_layers(&t));
+                if !out.starts_with("error: ") && serde_json::from_str::<Value>(&out).is_err() {
+                    self.fail(&format!("trip_layers is not JSON: {}", short(&out)));
+                }
+                let part = self.rng.pick(&["show", "lock", "plot", "", "junk"]);
+                self.door("trip_switch", format!("{t}, {part:?}, {on}"), || {
+                    trip_switch(&t, part, on)
+                });
+            }
+            _ => {
+                let (t, l) = (self.trip(), self.id_from(&layers));
+                let part = self.rng.pick(&["show", "lock", "plot", "", "junk"]);
+                self.door(
+                    "trip_layer_switch",
+                    format!("{t}, {l}, {part:?}, {on}"),
+                    || trip_layer_switch(&t, &l, part, on),
+                );
+            }
         }
     }
 

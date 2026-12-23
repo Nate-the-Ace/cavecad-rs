@@ -168,6 +168,23 @@ export const WRITES: readonly string[] = [
   'noteSetTrip',
   'noteSetRecorded',
   'setNoteLanguage',
+  // layers: switches, names, looks, moves, groups, states, isolate and trips' switches
+  'layerSet',
+  'layerNewFrom',
+  'layerMove',
+  'layerDelete',
+  'layerGroupNew',
+  'layerGroupRename',
+  'layerGroupDelete',
+  'layerFile',
+  'layerStateSave',
+  'layerStateApply',
+  'layerStateDelete',
+  'layerStateRename',
+  'layerIsolate',
+  'layerUnisolate',
+  'tripSwitch',
+  'tripLayerSwitch',
 ];
 
 /** Engine calls that only look. (`syncLoad` and `syncApply` are here on purpose: they are how a cave's edits
@@ -367,6 +384,10 @@ export const READS: readonly string[] = [
   'photoByList',
   'tripPhotographer',
   'noteByList',
+  'layersList',
+  'layerGroups',
+  'layerStates',
+  'tripLayers',
 ];
 
 /** Whether the engine refuses writes, and what it says. The account locks it (`setAccountLock`) while the

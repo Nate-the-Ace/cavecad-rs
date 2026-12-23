@@ -7,6 +7,7 @@ import { sheet_set_piece } from '../wasm/cave_wasm.js';
 import { sheet_look, set_sheet_look } from '../wasm/cave_wasm.js';
 import { page_look, set_page_look, sheet_add_profile, sheet_add_inset, sheet_legend } from '../wasm/cave_wasm.js';
 import { copy_item_look, item_look_to_kind } from '../wasm/cave_wasm.js';
+import { layers_list, layer_set, layer_new_from, layer_move, layer_delete, layer_groups, layer_group_new, layer_group_rename, layer_group_delete, layer_file, layer_states, layer_state_save, layer_state_apply, layer_state_delete, layer_state_rename, layer_isolate, layer_unisolate, trip_layers, trip_switch, trip_layer_switch } from '../wasm/cave_wasm.js';
 import { wireCaveDb } from './cavedb-browser';
 import { NOT_THIS_CAVE, type CaveIssue, type Touched } from './handoff';
 
@@ -65,7 +66,23 @@ export function setViewUndo(v: ViewUndo | null): void {
 }
 
 /** A panel's undo history. `cave` is the bring-in's: no panel undoes it. */
-export type Scope = 'profile' | 'section' | 'map' | 'stations' | 'notebook' | 'scans' | 'settings' | 'sheets' | 'photos' | 'notes' | 'cavers' | 'cave';
+export type Scope = 'profile' | 'section' | 'map' | 'stations' | 'notebook' | 'scans' | 'settings' | 'sheets' | 'photos' | 'notes' | 'cavers' | 'layers' | 'cave';
+/** A resolved look as the engine sends it (the palette's parts: crates/cave-wasm `style::look_parts`). */
+export type LayerLookParts = { color: string; mm: number; weight: number; opacity: number; linetype: string; pattern: number[]; mask: boolean; maskScale: number; font: string; italic: boolean; case: string; spacing: number; sizePt: number; taperMm: number };
+/** One row of the layer list (crates/cave-wasm `layers_list`): a layer with something on it, or a drawing the survey makes (`count` 0). */
+export type LayerRow = { id: string; name: string; kind: string | null; own: boolean; count: number; show: boolean; lock: boolean; plot: boolean; note: string; groups: string[]; isolated: boolean; look: LayerLookParts | null };
+/** One layer group (`layer_groups`); `parent` null at the top, `default` for the catalogue's groups. */
+export type LayerGroupRow = { id: string; name: string; parent: string | null; default: boolean };
+/** One saved layer state (`layer_states`): `layers` is how many layers it records. */
+export type LayerStateRow = { id: string; name: string; layers: number };
+/** A trip on one layer (`trip_layers`): how many of the trip's things are on it, and its switches. */
+export type TripLayerRow = { layer: string; name: string; count: number; show: boolean; lock: boolean; plot: boolean };
+/** A trip's switches and its layers (`trip_layers`). */
+export type TripLayers = { show: boolean; lock: boolean; plot: boolean; layers: TripLayerRow[] };
+/** What a layer edit can set: a switch, the name or note, or a look part. */
+export type LayerPart = 'show' | 'lock' | 'plot' | 'name' | 'note' | 'color' | 'weight' | 'linetype' | 'opacity' | 'mask' | 'maskscale' | 'font' | 'italic' | 'case' | 'spacing' | 'size' | 'taper';
+/** A switch of a trip or a trip on a layer. */
+export type TripSwitch = 'show' | 'lock' | 'plot';
 /** One tie of a bring-in (crates/cave-fold `Tie`): their station is the same place as yours (ids as text). */
 export type BringInTie = { theirs: string; yours: string };
 /** What the person chose in the bring-in window (crates/cave-fold `Choices`); `prefix` '' keeps both names. */
@@ -934,6 +951,12 @@ function afterStyle(result: string): string {
   return result;
 }
 
+/** After a layer edit (`ok`, or a new id): the palette and layer looks are resolved again so every view redraws. */
+function afterLayer(result: string): string {
+  if (!result.startsWith('error:')) refreshPalette();
+  return result;
+}
+
 /** `value`, after resolving the palette again: the cave (and so its Map Style) may have changed under it. */
 function restyled<T>(value: T): T {
   refreshPalette();
@@ -1223,6 +1246,51 @@ const rawEngine = {
   },
   /** One trip's settings and totals (a picked trip's registry settings read them), or null. */
   tripDetail: (trip: string): TripDetail | null => JSON.parse(trip_detail(trip)),
+  // ---- layers (crates/cave-layers): every edit is one undo step in `layers` (a move: in the panel of the pick); each
+  // resolves the palette and layer looks again so scenes and sheets redraw ----
+  /** Every layer with something on it, in list order (the survey's drawings too, with a count of 0). */
+  layersList: (): LayerRow[] => JSON.parse(layers_list()),
+  /** Sets a layer's switch (`1`/`0`), name, note or look part (empty clears an own layer's part). `ok` or `error: …`. */
+  layerSet: (id: string, part: LayerPart, value: string): string => afterLayer(layer_set(id, part, value)),
+  /** New layer from picked: a layer of your own called `name` with the picked drawn things on it. The new id, or `error: …`. */
+  layerNewFrom: (ids: string[], name: string): string => afterLayer(layer_new_from(JSON.stringify(ids), name)),
+  /** Moves the picked drawn things onto `layer`, as one undo step in `scope` (the panel they were picked in). */
+  layerMove: (ids: string[], layer: string, scope: Scope): string => afterLayer(layer_move(JSON.stringify(ids), layer, scope)),
+  /** Deletes a layer of your own; its things go back to their kinds' layers. */
+  layerDelete: (id: string): string => afterLayer(layer_delete(id)),
+  /** Every layer group, top-level groups before their children. */
+  layerGroups: (): LayerGroupRow[] => JSON.parse(layer_groups()),
+  /** Makes a group, inside top-level group `parent` ('' at the top). The new id, or `error: …`. */
+  layerGroupNew: (name: string, parent = ''): string => afterLayer(layer_group_new(name, parent)),
+  /** Renames a group. */
+  layerGroupRename: (id: string, name: string): string => afterLayer(layer_group_rename(id, name)),
+  /** Deletes a group: its child groups move up, its layers stay. */
+  layerGroupDelete: (id: string): string => afterLayer(layer_group_delete(id)),
+  /** Files a layer in a group (`on`) or takes it out. */
+  layerFile: (layer: string, group: string, on: boolean): string => afterLayer(layer_file(layer, group, on)),
+  /** Every saved layer state, by name. */
+  layerStates: (): LayerStateRow[] => JSON.parse(layer_states()),
+  /** Saves every listed layer's switches and look as a state. The new id, or `error: …`. */
+  layerStateSave: (name: string): string => afterLayer(layer_state_save(name)),
+  /** Puts back what a saved state records. */
+  layerStateApply: (id: string): string => afterLayer(layer_state_apply(id)),
+  /** Deletes a saved state. */
+  layerStateDelete: (id: string): string => afterLayer(layer_state_delete(id)),
+  /** Renames a saved state. */
+  layerStateRename: (id: string, name: string): string => afterLayer(layer_state_rename(id, name)),
+  /** Shows only these layers and hides the rest, keeping how each was. */
+  layerIsolate: (ids: string[]): string => afterLayer(layer_isolate(JSON.stringify(ids))),
+  /** Ends an isolate: every layer back as it was. */
+  layerUnisolate: (): string => afterLayer(layer_unisolate()),
+  /** A trip's switches and the layers it has things on (`null` for no such trip). */
+  tripLayers: (trip: string): TripLayers | null => {
+    const r = trip_layers(trip);
+    return r.startsWith('error:') ? null : JSON.parse(r);
+  },
+  /** Switches a trip's Show, Lock or Plot. */
+  tripSwitch: (trip: string, part: TripSwitch, on: boolean): string => afterLayer(trip_switch(trip, part, on)),
+  /** Switches Show, Lock or Plot for a trip's things on one layer. */
+  tripLayerSwitch: (trip: string, layer: string, part: TripSwitch, on: boolean): string => afterLayer(trip_layer_switch(trip, layer, part, on)),
   // ---- trips' teams and the cave's cavers (crates/cave-team) ----
   /** A trip's team as its chips show it. */
   tripTeam: (trip: string): TeamMember[] => JSON.parse(trip_team(trip)),

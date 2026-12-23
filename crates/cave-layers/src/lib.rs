@@ -42,8 +42,8 @@ pub use groups::{
 pub use list::{LayerRow, Target, layer_look, list, list_with, target};
 pub use looks::{LayerLook, kind_look, layer_looks, own_layer, thing_look};
 pub use states::{
-    ISOLATE_KEY, StateRow, apply_state, delete_state, isolate, isolated, rename_state, save_state,
-    states, unisolate,
+    ISOLATE_KEY, StateRow, apply_state, delete_state, isolate, isolate_with, isolated,
+    rename_state, save_state, save_state_with, states, unisolate,
 };
 pub use trips::{
     locked, set_trip_layer_lock, set_trip_layer_plot, set_trip_layer_show, set_trip_lock,

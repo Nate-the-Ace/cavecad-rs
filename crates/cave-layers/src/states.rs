@@ -14,7 +14,7 @@
 
 use crate::edit::{set_lock, set_look, set_show, short};
 use crate::list::{look_of, switches};
-use crate::{Batch, LayerError, list, target};
+use crate::{Batch, LayerError, list_with, target};
 use cave_doc::{Action, Document, Field, Kind, Value};
 use cave_id::Id;
 use std::collections::BTreeMap;
@@ -68,6 +68,17 @@ fn bit(b: bool) -> &'static str {
 /// Actions that save every listed layer's Show, Lock, Plot and look as state `name` with id `new_id`. Refused for an
 /// empty name, a name another state has, or an id already in use.
 pub fn save_state(doc: &Document, name: &str, new_id: Id) -> Result<Vec<Action>, LayerError> {
+    save_state_with(doc, name, new_id, &[])
+}
+
+/// [`save_state`] over the layers [`crate::list_with`] lists for `derived` (the drawings the survey makes, from the
+/// scene), so a state also records Labels, LRUD and the other layers that have no thing of their own.
+pub fn save_state_with(
+    doc: &Document,
+    name: &str,
+    new_id: Id,
+    derived: &[String],
+) -> Result<Vec<Action>, LayerError> {
     let name = name.trim();
     if name.is_empty() {
         return Err(LayerError::EmptyName);
@@ -78,7 +89,7 @@ pub fn save_state(doc: &Document, name: &str, new_id: Id) -> Result<Vec<Action>,
     if doc.entity(new_id).is_some() || doc.was_removed(new_id) {
         return Err(LayerError::IdTaken);
     }
-    let records: BTreeMap<String, String> = list(doc)
+    let records: BTreeMap<String, String> = list_with(doc, derived)
         .into_iter()
         .map(|r| {
             let look = r.look.map_or_else(
@@ -269,6 +280,16 @@ pub fn unisolate(doc: &Document) -> Result<Vec<Action>, LayerError> {
 /// and every other listed layer is hidden. An isolate already on is ended first. Refused for an empty list or an id
 /// that is no layer.
 pub fn isolate(doc: &Document, layers: &[Id]) -> Result<Vec<Action>, LayerError> {
+    isolate_with(doc, layers, &[])
+}
+
+/// [`isolate`] over the layers [`crate::list_with`] lists for `derived` (the drawings the survey makes, from the
+/// scene), so isolating hides Labels, LRUD and the other layers that have no thing of their own too.
+pub fn isolate_with(
+    doc: &Document,
+    layers: &[Id],
+    derived: &[String],
+) -> Result<Vec<Action>, LayerError> {
     if layers.is_empty() {
         return Err(LayerError::NothingPicked);
     }
@@ -277,7 +298,10 @@ pub fn isolate(doc: &Document, layers: &[Id]) -> Result<Vec<Action>, LayerError>
     }
     let mut b = Batch::new(doc);
     b.add(unisolate)?;
-    let mut all: Vec<Id> = list(b.doc()).into_iter().map(|r| r.id).collect();
+    let mut all: Vec<Id> = list_with(b.doc(), derived)
+        .into_iter()
+        .map(|r| r.id)
+        .collect();
     for &l in layers {
         if !all.contains(&l) {
             all.push(l);

@@ -22,6 +22,7 @@ mod formats;
 #[cfg(test)]
 mod fuzz_doors;
 mod geo;
+mod layers;
 mod photos;
 mod sheet_passage;
 mod sheets;

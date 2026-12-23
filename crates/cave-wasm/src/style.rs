@@ -84,7 +84,7 @@ pub fn palette() -> String {
 
 /// A resolved look's parts as the palette sends them (`color`, `mm`, `weight`, `opacity`, `linetype`, `pattern`,
 /// `mask`, `maskScale`, `font`, `italic`, `case`, `spacing`, `sizePt`, `taperMm`).
-fn look_parts(look: &KindLook) -> serde_json::Map<String, serde_json::Value> {
+pub(crate) fn look_parts(look: &KindLook) -> serde_json::Map<String, serde_json::Value> {
     let v = serde_json::json!({
         "color": look.color.hex(), "mm": look.mm_rounded(), "weight": look.weight_mm * PX_PER_MM,
         "opacity": look.opacity, "linetype": look.linetype, "pattern": pattern_of(&look.linetype),
