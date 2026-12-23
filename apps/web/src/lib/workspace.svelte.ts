@@ -88,6 +88,8 @@ export const PANELS: Record<string, PanelDef> = {
 export const panelState = $state<{ open: Record<string, boolean>; visible: Record<string, boolean>; active: string; shown: number; switched: number }>({ open: {}, visible: {}, active: '', shown: 0, switched: 0 });
 
 let api: DockviewApi | null = null;
+/** The person's own arrangement while the tutorial's grid is on screen (null when it is not): put back when the tutorial ends. */
+let beforeTutorial: ReturnType<DockviewApi['toJSON']> | null = null;
 /** When a pointer last went down in the dock (a panel or its dockview tab), so an active change it causes is a switch. */
 let pointerAt = -Infinity;
 
@@ -311,7 +313,7 @@ export function initWorkspace(el: HTMLElement, help?: ConstructorParameters<type
   let quiet = false; // a member panel just taken out for a free user: not remembered as their own change
   const layoutSub = a.onDidLayoutChange(() => {
     refreshOpen();
-    if (quiet) return;
+    if (quiet || beforeTutorial) return; // the tutorial's grid is not the person's layout: never remembered
     clearTimeout(timer);
     timer = setTimeout(() => {
       try {
@@ -475,6 +477,49 @@ export function workLayout() {
   a.panels.find((p) => p.id === 'map')?.api.setActive();
   // Narrower scans, wider notebook: its columns need the room.
   a.getPanel('scans')?.api.setSize({ width: Math.round(el0Width() * 0.38) });
+  refreshOpen();
+}
+
+/**
+ * The tutorial's arrangement: the Map on the left, full height, about 60% of the width (room for the drawing steps);
+ * on the right the Profile (Symbols stacked behind it) above the Notebook (Scans stacked behind it). Any other panel a
+ * step opens joins a cell as a tab. The person's own arrangement is kept and put back by `endTutorialLayout`.
+ */
+export function tutorialLayout() {
+  if (!api) return;
+  const a = api;
+  if (!beforeTutorial) beforeTutorial = a.toJSON();
+  const w = el0Width();
+  const h = el0Height();
+  a.clear();
+  const add = (id: string, position?: { referencePanel: string; direction: 'right' | 'below' | 'within' }) => {
+    if (keeps(id)) a.addPanel({ id, component: id, title: PANELS[id].title, ...(position ? { position } : {}) });
+  };
+  add('map');
+  add('profile', { referencePanel: 'map', direction: 'right' });
+  add('symbols', { referencePanel: 'profile', direction: 'within' });
+  add('notebook', { referencePanel: 'profile', direction: 'below' });
+  add('scans', { referencePanel: 'notebook', direction: 'within' });
+  a.getPanel('profile')?.api.setActive();
+  a.getPanel('notebook')?.api.setActive();
+  a.getPanel('map')?.api.setActive();
+  // initial sizes are only a hint to dockview; set them outright
+  a.getPanel('map')?.group.api.setSize({ width: Math.round(w * 0.6) });
+  a.getPanel('profile')?.group.api.setSize({ height: Math.round(h * 0.5) });
+  refreshOpen();
+}
+
+/** Puts back the arrangement the tutorial's grid replaced (the default one if it cannot be read back). */
+export function endTutorialLayout() {
+  const saved = beforeTutorial;
+  beforeTutorial = null;
+  if (!api || !saved) return;
+  try {
+    api.fromJSON(saved);
+    if (!api.panels.length) throw new Error('empty');
+  } catch {
+    defaultLayout(api);
+  }
   refreshOpen();
 }
 

@@ -46,6 +46,8 @@ export interface TourStep {
   /** Shown to invited members only. */
   member?: boolean;
   setup?: SetupName;
+  /** The step is about the Map: fit the Map to the cave when the step shows. */
+  fit?: boolean;
   /** Left out when this holds: 'wallVisible' = the Linework tools are already out on a wide ribbon; 'noSelection' = nothing is selected, so there is no Selection tab to point at. */
   skipWhen?: 'wallVisible' | 'noSelection';
 }
@@ -92,7 +94,7 @@ export const STEPS: TourStep[] = [
   },
   // ---- around the screen ----
   {
-    id: 'welcome', title: 'Welcome to Pitfall Cave', target: 'panel:Map', next: true, place: 'center', setup: 'showMap', also: 'tab-panel-map',
+    id: 'welcome', fit: true, title: 'Welcome to Pitfall Cave', target: 'panel:Map', next: true, place: 'center', setup: 'showMap', also: 'tab-panel-map',
     text: 'A real sample cave, 71 stations. This is the Map: the cave seen from above. Its settings are in the Map tab on the ribbon; each panel has its own, shown while you work in that panel. In a few clicks you will see where surveying and drawing happen.',
   },
   {
@@ -117,19 +119,19 @@ export const STEPS: TourStep[] = [
   },
   // ---- drawing ----
   {
-    id: 'drawtab', title: 'Now, drawing', target: 'tab-Draw', click: true, hint: 'Click Draw', place: 'below',
+    id: 'drawtab', fit: true, title: 'Now, drawing', target: 'tab-Draw', click: true, hint: 'Click Draw', place: 'below',
     text: 'Survey lines are the skeleton. Walls and features are drawn on top. Open the Draw tab.',
   },
   {
-    id: 'linework', title: 'Open the Linework tools', target: 'group-Linework', click: true, hint: 'Click Linework', place: 'side', setup: 'drawTab', skipWhen: 'wallVisible',
+    id: 'linework', fit: true, title: 'Open the Linework tools', target: 'group-Linework', click: true, hint: 'Click Linework', place: 'side', setup: 'drawTab', skipWhen: 'wallVisible',
     text: 'Walls, ledges, pits and more are grouped here.',
   },
   {
-    id: 'wall', title: 'Pick Wall', target: 'tool-Wall', click: true, hint: 'Click Wall', place: 'side', setup: 'openLinework',
+    id: 'wall', fit: true, title: 'Pick Wall', target: 'tool-Wall', click: true, hint: 'Click Wall', place: 'side', setup: 'openLinework',
     text: 'Wall draws the edge of the passage.',
   },
   {
-    id: 'draw', title: 'Draw along the passage', target: 'panel:Map', completeWhen: 'mapStroke', next: true, escAdvances: true, hint: 'Press, drag along the passage, let go', place: 'corner',
+    id: 'draw', fit: true, title: 'Draw along the passage', target: 'panel:Map', completeWhen: 'mapStroke', next: true, escAdvances: true, hint: 'Press, drag along the passage, let go', place: 'corner',
     text: 'Press on the Map at the edge of the passage, drag along it and let go. The Wall tool puts itself down when you let go. Your first change makes your own copy of this sample.',
   },
   // ---- symbols ----
@@ -142,7 +144,7 @@ export const STEPS: TourStep[] = [
     text: 'Type a name in Search symbols, or choose US (NSS) or International (UIS) with the two buttons under it and scroll the groups. Click a symbol: it stays highlighted while it is armed.',
   },
   {
-    id: 'symbols-place', title: 'Place and scale it', target: 'panel:Map', completeWhen: 'symbolDragged', next: true, escAdvances: true, hint: 'Press, drag, then let go on the Map', place: 'corner',
+    id: 'symbols-place', fit: true, title: 'Place and scale it', target: 'panel:Map', completeWhen: 'symbolDragged', next: true, escAdvances: true, hint: 'Press, drag, then let go on the Map', place: 'corner',
     text: 'Press on the Map where the symbol goes, drag away from that point and let go. The distance you drag sets its size and the direction sets which way is up. (A plain click places it at the default size, pointing north.) Press Esc when you are done placing symbols.',
   },
   // ---- another view ----
@@ -152,7 +154,7 @@ export const STEPS: TourStep[] = [
   },
   // ---- multi-select ----
   {
-    id: 'select', title: 'Select several things', target: 'panel:Map', completeWhen: 'multiSelected', next: true, hint: 'Click two or more stations on the Map', place: 'corner', setup: 'clearSelection', also: 'tab-context',
+    id: 'select', fit: true, title: 'Select several things', target: 'panel:Map', completeWhen: 'multiSelected', next: true, hint: 'Click two or more stations on the Map', place: 'corner', setup: 'clearSelection', also: 'tab-context',
     text: 'Click a survey station on the Map to select it, then click more to add them to the selection. Shift-click a selected one to take it out. Esc clears the selection. Ctrl/Cmd+A selects everything in the view you used last.',
   },
   {
