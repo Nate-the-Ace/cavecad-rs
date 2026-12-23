@@ -32,4 +32,8 @@ s = { active: `${PANEL_PREFIX}sheet`, before: 'View' };
 assert.equal(onPanelLeave(s, 'sheet').active, 'View');
 // leaving while a fixed tab is in front: stays
 assert.equal(onPanelLeave({ active: 'Home', before: 'Home' }, 'sheet').active, 'Home');
+// shown again (showPanel) while already active, with a fixed tab in front: its tab comes forward again
+s = onPanelActive({ active: 'Home', before: 'Home' }, 'notebook', { commandRunning: false, hasTab: true });
+assert.equal(s.active, `${PANEL_PREFIX}notebook`);
+assert.equal(s.before, 'Home');
 console.log('panel tabs ok');

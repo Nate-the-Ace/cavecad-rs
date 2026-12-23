@@ -4,8 +4,9 @@ import { engine } from './engine';
 import { openTripSheet } from './trip-sheet.svelte';
 import { deleteTripAsked } from './trip-actions';
 
-/** Per trip: Backsights switched on by hand for a trip that has none yet; `has`: the trip on screen already has backsights (they show anyway). */
-export const notebookView = $state<{ backsightsSet: Record<string, boolean>; has: boolean }>({ backsightsSet: {}, has: false });
+/** Per trip: Backsights switched on by hand for a trip that has none yet; `has`: the trip on screen already has
+ *  backsights (they show anyway); `message`: a refusal from the tab for the panel's message line ('' when none). */
+export const notebookView = $state<{ backsightsSet: Record<string, boolean>; has: boolean; message: string }>({ backsightsSet: {}, has: false, message: '' });
 
 /** Whether the Notebook shows backsight columns for `trip`. */
 export const backsightsOn = (trip: string): boolean => notebookView.has || (notebookView.backsightsSet[trip] ?? false);

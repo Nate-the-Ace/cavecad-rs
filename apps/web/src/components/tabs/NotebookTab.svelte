@@ -15,8 +15,13 @@
       return 0; // the engine is not loaded yet
     }
   });
-  /** An edit the engine refused, kept in the log (the tab has no room for words). */
-  const said = (r: string) => r.startsWith('error') && engine.log('warn', 'notebook', r.replace(/^error: /, ''));
+  /** An edit the engine refused: kept in the log and said in the Notebook panel's message line. */
+  const said = (r: string) => {
+    if (!r.startsWith('error')) return;
+    const words = r.replace(/^error: /, '');
+    engine.log('warn', 'notebook', words);
+    notebookView.message = words;
+  };
 </script>
 
 {#if part === 'trip'}

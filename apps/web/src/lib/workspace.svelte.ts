@@ -81,8 +81,9 @@ export const PANELS: Record<string, PanelDef> = {
 
 /** Which panels are open right now (drives the View tab's toggles). */
 /** Which panels are open, and which of those can be seen right now (not behind another tab). */
-/** `active` is the active panel (the one last clicked into), '' when none. */
-export const panelState = $state<{ open: Record<string, boolean>; visible: Record<string, boolean>; active: string }>({ open: {}, visible: {}, active: '' });
+/** `active` is the active panel (the one last clicked into), '' when none. `shown` counts `showPanel` calls, so the
+ *  ribbon brings a panel's tab to the front even when that panel was already the active one. */
+export const panelState = $state<{ open: Record<string, boolean>; visible: Record<string, boolean>; active: string; shown: number }>({ open: {}, visible: {}, active: '', shown: 0 });
 
 let api: DockviewApi | null = null;
 
@@ -385,6 +386,7 @@ export function showPanel(id: string) {
   if (existing) existing.api.setActive();
   else togglePanel(id);
   api.getPanel(id)?.api.setActive();
+  panelState.shown++;
 }
 
 /**

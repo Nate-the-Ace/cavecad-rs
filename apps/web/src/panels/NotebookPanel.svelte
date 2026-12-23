@@ -41,6 +41,15 @@
   let trips = $state<TripChoice[]>([]);
   let page = $state<NotebookPage | null>(null);
   let message = $state('');
+  // A refusal from the Notebook's ribbon tab (New trip, Delete trip) lands in this message line, cleared as ours are.
+  $effect(() => {
+    const m = notebookView.message;
+    if (!m) return;
+    untrack(() => {
+      message = m;
+      notebookView.message = '';
+    });
+  });
   const sheetRow = $derived(sheet?.kind === 'row' ? (page?.rows[sheet.i] ?? null) : null);
   let from = $state('');
   let to = $state('');

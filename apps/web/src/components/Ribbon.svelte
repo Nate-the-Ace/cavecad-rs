@@ -261,10 +261,12 @@
   const listed = $derived(contextTabs({ command: commandOn ? contextName : '', pick: mode === 'pick' ? contextName : '', panel: panelTab ? { id: panelTab.id, title: panelTab.title } : null }));
   // Clicking into a panel brings its tab to the front; leaving it goes back to the fixed tab. While a command, a pick or
   // Walls from clips is on, the front is left alone (the pick tab is pinned in front, so moving it would flicker): the
-  // panel tab stays listed and comes to the front when it ends.
+  // panel tab stays listed and comes to the front when it ends. `shown` is bumped by showPanel, so a panel that was
+  // already active still brings its tab forward ("Go to Scans", tours).
   let lastPanel = '';
   $effect(() => {
     const id = panelState.active;
+    void panelState.shown;
     untrack(() => {
       let s = { active, before };
       if (lastPanel && lastPanel !== id) s = onPanelLeave(s, lastPanel);
