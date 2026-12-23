@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en" data-theme="dark" style="--bg: #151f28; --panel: #1b2733; --panel-2: #213040; --line: #374d62; --text: #ecf5fe; --text-strong: #ffffff; --muted: #a9b8c6; --dim: #788ca1; --accent: #188cff; --accent-bg: #2e455c; --hover: #2e455c; --field: #121a21; --danger: #ff7b6b; --warn: #f0b24a; color-scheme: dark;">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map Style mockup</title>
+<!-- Map Style: By Kind defaults saved with the cave, per-line overrides through the property registry, paper colour and presets.
+     Drawn with the app's dark-theme tokens. Everything on the page is live: change a value and the sample map redraws. -->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  .page { padding: 0 24px 80px; max-width: 1480px; }
+  h1 { font-size: 21px; margin: 26px 0 4px; color: var(--text-strong); }
+  .sub { color: var(--muted); max-width: 1000px; margin: 0 0 14px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 40px 0 6px; border-top: 1px solid var(--line); padding-top: 20px; }
+  h2 b { color: var(--text-strong); letter-spacing: 0; text-transform: none; font-size: 17px; margin-left: 6px; }
+  .lead { color: var(--muted); max-width: 1000px; margin: 0 0 12px; }
+  .lead b, li b { color: var(--text); }
+  code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12px; }
+  svg.i { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  /* ribbon */
+  .app { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--bg); }
+  .tabs { display: flex; gap: 2px; padding: 4px 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .tabs span { padding: 5px 12px; color: var(--muted); border-radius: 6px 6px 0 0; font-size: 12px; }
+  .tabs span.on { background: var(--panel); color: var(--text-strong); border: 1px solid var(--line); border-bottom-color: var(--panel); margin-bottom: -1px; }
+  .tabs span.ctx { color: var(--accent); }
+  .ribbon { height: 78px; display: flex; background: var(--panel); border-bottom: 1px solid var(--line); overflow: hidden; }
+  .grp { display: flex; flex-direction: column; padding: 4px 10px 0; border-right: 1px solid var(--line); }
+  .grp .body { flex: 1; display: flex; gap: 6px; align-items: flex-start; }
+  .grp .name { font-size: 10px; color: var(--dim); text-align: center; height: 16px; }
+  .btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 57px; min-width: 54px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; color: var(--text); font-size: 11px; background: none; cursor: pointer; }
+  .btn:hover { background: var(--hover); }
+  .btn.on { background: var(--accent-bg); border-color: var(--accent); }
+  .btn svg.i { width: 20px; height: 20px; }
+  .cells { display: grid; grid-template-columns: auto auto; gap: 3px 8px; align-items: center; font-size: 12px; }
+  .cells label { color: var(--muted); }
+  select, input[type=number], input[type=text] { background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 2px 6px; font: inherit; font-size: 12px; height: 24px; }
+  input[type=range] { accent-color: var(--accent); width: 110px; }
+  .by { color: var(--muted); font-style: italic; }
+
+  /* workspace */
+  .work { display: grid; grid-template-columns: 1fr 380px; height: 560px; }
+  .pane { position: relative; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
+  .ptab { height: 28px; display: flex; align-items: center; padding: 0 10px; font-size: 12px; color: var(--text-strong); background: var(--panel); border-bottom: 1px solid var(--line); gap: 6px; }
+  .ptab .sp { flex: 1; }
+  .paperwrap { flex: 1; position: relative; overflow: hidden; }
+  .paperwrap svg.map { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .panel { background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  .panel .scroll { overflow: auto; flex: 1; }
+
+  /* style sheet */
+  .top { padding: 10px; display: grid; grid-template-columns: 1fr auto; gap: 8px; border-bottom: 1px solid var(--line); }
+  .top .row { display: flex; gap: 6px; align-items: center; }
+  .top select { flex: 1; }
+  .ibtn { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel-2); color: var(--text); cursor: pointer; }
+  .ibtn:hover { background: var(--hover); }
+  .ibtn.ghost { border-color: transparent; background: none; color: var(--muted); }
+  .ibtn[hidden] { display: none; }
+  .gname { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); padding: 10px 10px 2px; }
+  .kind { display: grid; grid-template-columns: 54px 1fr 26px 58px 26px; gap: 6px; align-items: center; padding: 4px 10px; cursor: pointer; }
+  .kind:hover { background: var(--panel-2); }
+  .kind.sel { background: var(--accent-bg); }
+  .kind .nm { font-size: 12px; }
+  .kind.changed .nm::after { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 6px; vertical-align: middle; }
+  .sample { height: 18px; border-radius: 3px; }
+  .sw { width: 22px; height: 22px; border-radius: 4px; border: 1px solid var(--line); padding: 0; cursor: pointer; }
+  input[type=color].sw { -webkit-appearance: none; appearance: none; background: none; }
+  input[type=color].sw::-webkit-color-swatch-wrapper { padding: 0; }
+  input[type=color].sw::-webkit-color-swatch { border: none; border-radius: 3px; }
+  .wt { width: 58px; }
+  .detail { border-top: 1px solid var(--line); padding: 10px; display: grid; grid-template-columns: 92px 1fr; gap: 6px 8px; align-items: center; font-size: 12px; }
+  .detail label { color: var(--muted); }
+  .detail .hd { grid-column: 1 / -1; font-weight: 600; color: var(--text-strong); display: flex; align-items: center; gap: 6px; }
+
+  /* phone */
+  .phones { display: flex; gap: 28px; flex-wrap: wrap; }
+  .phone { width: 375px; height: 760px; border: 1px solid var(--line); border-radius: 34px; overflow: hidden; background: var(--bg); position: relative; display: flex; flex-direction: column; }
+  .phone .pmap { flex: 1; position: relative; }
+  .phone .pmap svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .sheet { background: var(--panel); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; max-height: 62%; display: flex; flex-direction: column; }
+  .sheet .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 8px auto 4px; }
+  .sheet .sh { display: flex; align-items: center; gap: 8px; padding: 4px 14px 8px; font-weight: 600; color: var(--text-strong); border-bottom: 1px solid var(--line); }
+  .sheet .sh .sp { flex: 1; }
+  .sheet .body { overflow: auto; padding-bottom: 20px; }
+  .prow { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); min-height: 48px; }
+  .prow .l { flex: 1; color: var(--muted); }
+  .prow select { height: 32px; font-size: 14px; }
+  .phone .kind { grid-template-columns: 70px 1fr 30px 30px; padding: 8px 14px; }
+  .phone .kind .wt, .phone .kind .reset { display: none; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { background: none; color: var(--muted); border: 0; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  .seg button.on { background: var(--accent-bg); color: var(--text-strong); }
+
+  .qs { max-width: 1000px; }
+  .qs li { margin: 0 0 10px; }
+  .note { color: var(--muted); max-width: 1000px; padding-left: 18px; }
+</style>
+</head>
+<body>
+<div class="page">
+<h1>Map Style</h1>
+<p class="sub">Every kind of line takes its look from the cave's style (<b>By Kind</b>). A line set to its own colour, thickness or transparency keeps it until set back to By Kind, like AutoCAD's ByLayer. The style is saved with the cave, so the map and printed sheets agree. Everything below is live.</p>
+
+<h2>1 <b>Desktop: Sheets tab, Map Style window</b></h2>
+<p class="lead">The Sheets tab gets a <b>Map Style</b> button, since the style is how the printed page looks. It opens a dockable panel like any other. Pick a preset or paper colour at the top; each kind has a sample, colour, thickness (paper mm) and a reset when changed. Click a row for transparency and pattern.</p>
+
+<div class="app" id="desk">
+  <div class="tabs"><span>Home</span><span>Survey</span><span>Draw</span><span>View</span><span class="on">Sheets</span></div>
+  <div class="ribbon">
+    <div class="grp"><div class="body">
+      <button class="btn on" id="openStyle"><svg class="i" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.7 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1a1.6 1.6 0 0 1 1.6-1.7h2c3 0 5.6-2.5 5.6-5.6C22 6 17.5 2 12 2z"/></svg>Map Style</button>
+    </div><div class="name">Look</div></div>
+    <div class="grp"><div class="body">
+      <button class="btn"><svg class="i" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>New sheet</button>
+      <button class="btn"><svg class="i" viewBox="0 0 24 24"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>Print</button>
+    </div><div class="name">Sheets</div></div>
+  </div>
+  <div class="work">
+    <div class="pane">
+      <div class="ptab">Map <span class="sp"></span><span style="color:var(--dim)">Pitfall Cave · Top</span></div>
+      <div class="paperwrap"><svg class="map" id="mapDesk" viewBox="0 0 800 520" preserveAspectRatio="xMidYMid meet"></svg></div>
+    </div>
+    <div class="panel">
+      <div class="ptab">Map Style <span class="sp"></span></div>
+      <div class="top">
+        <div class="row">
+          <select id="preset"></select>
+          <button class="ibtn" title="Save as preset"><svg class="i" viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7"/></svg></button>
+        </div>
+        <div class="row"><span style="color:var(--muted);font-size:12px">Paper</span><input type="color" class="sw" id="paper"></div>
+      </div>
+      <div class="scroll" id="kindsDesk"></div>
+      <div class="detail" id="detail"></div>
+    </div>
+  </div>
+</div>
+<ul class="note">
+  <li>Changing a value records one undo step in the <b>settings</b> history. Picking a preset replaces the whole style as one step.</li>
+  <li>A preset changed afterwards shows as <b>Classic ink (changed)</b> in the list.</li>
+  <li>A cave with no style opens as <b>Classic ink on white paper</b>, so the map is a preview of the printed page. The app's dark theme stays around it.</li>
+</ul>
+
+<h2>2 <b>Desktop: one line set apart from its kind</b></h2>
+<p class="lead">Pick lines on the map: the ribbon's registry layout gains <b>Colour</b>, <b>Thickness</b> and <b>Transparency</b> in the Look group, beside the existing Pattern. Each reads <b>By Kind</b> until set. Several picked lines with different values read VARIOUS. Try it: the right-hand wall of the sample is picked.</p>
+<div class="app">
+  <div class="tabs"><span>Home</span><span>Survey</span><span>Draw</span><span>View</span><span class="ctx on">Picked: Wall</span></div>
+  <div class="ribbon">
+    <div class="grp"><div class="body"><div class="cells">
+      <label>Type</label><select><option>Wall</option></select>
+      <label>Trip</label><select><option>2026-11-21 Main</option></select>
+    </div></div><div class="name">What</div></div>
+    <div class="grp"><div class="body"><div class="cells">
+      <label>Colour</label><span style="display:flex;gap:4px;align-items:center"><select id="ovColorMode"><option value="">By Kind</option><option value="own">Own colour</option></select><input type="color" class="sw" id="ovColor" value="#b3261e" hidden></span>
+      <label>Thickness</label><select id="ovWeight"><option value="">By Kind</option><option value="0.18">0.18 mm</option><option value="0.25">0.25 mm</option><option value="0.35">0.35 mm</option><option value="0.5">0.5 mm</option><option value="0.7">0.7 mm</option><option value="1">1.0 mm</option></select>
+    </div><div class="cells">
+      <label>Transparency</label><select id="ovAlpha"><option value="">By Kind</option><option value="0.75">25 %</option><option value="0.5">50 %</option><option value="0.25">75 %</option></select>
+      <label>Pattern</label><select><option>By Kind</option><option>Dashed</option><option>Dotted</option></select>
+    </div></div><div class="name">Look</div></div>
+  </div>
+  <div style="height:300px;position:relative"><svg class="map" id="mapPick" viewBox="0 0 800 520" preserveAspectRatio="xMidYMid meet" style="position:absolute;inset:0;width:100%;height:100%"></svg></div>
+</div>
+
+<h2>3 <b>Phone</b></h2>
+<p class="lead">Left: Map Style opens from the screen menu as a sheet (preset, paper, a row per kind; tap a row for its settings). Right: a picked line's settings sheet (<code>CommonProps</code>) gets the same three properties, drawn from the registry.</p>
+<div class="phones">
+  <div class="phone">
+    <div class="pmap"><svg id="mapPhone1" viewBox="80 40 640 440" preserveAspectRatio="xMidYMid slice"></svg></div>
+    <div class="sheet"><div class="grab"></div>
+      <div class="sh">Map Style <span class="sp"></span><button class="ibtn ghost"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+      <div class="body">
+        <div class="prow"><span class="l">Preset</span><select id="presetPhone"></select></div>
+        <div class="prow"><span class="l">Paper</span><input type="color" class="sw" id="paperPhone" style="width:32px;height:32px"></div>
+        <div id="kindsPhone"></div>
+      </div>
+    </div>
+  </div>
+  <div class="phone">
+    <div class="pmap"><svg id="mapPhone2" viewBox="80 40 640 440" preserveAspectRatio="xMidYMid slice"></svg></div>
+    <div class="sheet"><div class="grab"></div>
+      <div class="sh">Wall <span class="sp"></span><span style="font-weight:400;color:var(--muted);font-size:12px">1 picked</span></div>
+      <div class="body">
+        <div class="prow"><span class="l">Type</span><select><option>Wall</option></select></div>
+        <div class="prow"><span class="l">Colour</span><span class="seg" id="segColor"><button class="on" data-v="">By Kind</button><button data-v="own">Own</button></span></div>
+        <div class="prow"><span class="l">Thickness</span><select id="ovWeightPhone"><option value="">By Kind</option><option value="0.18">0.18 mm</option><option value="0.25">0.25 mm</option><option value="0.35">0.35 mm</option><option value="0.5">0.5 mm</option><option value="0.7">0.7 mm</option><option value="1">1.0 mm</option></select></div>
+        <div class="prow"><span class="l">Transparency</span><select><option>By Kind</option><option>25 %</option><option>50 %</option></select></div>
+        <div class="prow"><span class="l">Pattern</span><select><option>By Kind</option></select></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>Decided (Nathan, 2026-12-22)</h2>
+<ol class="qs">
+  <li><b>No style yet:</b> white paper, Classic ink, drawn like the printed page so the map previews the print.</li>
+  <li><b>Kind thickness:</b> paper millimetres.</li>
+  <li><b>One line's thickness:</b> an absolute width in mm (By Kind until set).</li>
+  <li><b>Placement:</b> the Sheets tab.</li>
+  <li><b>Presets:</b> Classic ink, Field sketch, Blueprint, Print B&amp;W (Dark paper dropped).</li>
+  <li><b>Symbols and words:</b> in v1, as kinds with colour, size and transparency.</li>
+</ol>
+</div>
+
+<script>
+// ---------- style model: By Kind defaults + presets ----------
+const GROUPS = [
+  ['Passage', [['wall', 'Wall'], ['ledge', 'Ledge'], ['pit', 'Pit'], ['dripline', 'Dripline']]],
+  ['Survey', [['centerline', 'Centreline'], ['splay', 'Splay'], ['station', 'Station']]],
+  ['Symbols', [['symbol', 'Symbol']]],
+  ['Words', [['label', 'Label'], ['note', 'Note']]],
+];
+const PATTERNS = { solid: [], dashed: [8, 5], dotted: [1, 4], dashdot: [8, 4, 1, 4] };
+const base = {
+  paper: '#ffffff',
+  wall: { c: '#111111', w: 0.5, a: 1, p: 'solid' }, ledge: { c: '#111111', w: 0.25, a: 1, p: 'dashed' },
+  pit: { c: '#111111', w: 0.3, a: 1, p: 'solid' }, dripline: { c: '#6b6b6b', w: 0.2, a: 1, p: 'dotted' },
+  centerline: { c: '#1565c0', w: 0.18, a: 0.9, p: 'solid' }, splay: { c: '#6b6b6b', w: 0.1, a: 0.5, p: 'solid' },
+  station: { c: '#1565c0', w: 0.25, a: 1, p: 'solid' }, label: { c: '#111111', w: 0.2, a: 1, p: 'solid' },
+  symbol: { c: '#111111', w: 0.3, a: 1, p: 'solid' }, note: { c: '#1565c0', w: 0.2, a: 1, p: 'solid' },
+};
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const mix = (over) => { const s = clone(base); for (const k in over) { if (typeof over[k] === 'string') s[k] = over[k]; else s[k] = { ...s[k], ...over[k] }; } return s; };
+const PRESETS = {
+  'Classic ink': base,
+  'Field sketch': mix({ paper: '#f3ecd9', wall: { c: '#3b2f22', w: 0.6 }, ledge: { c: '#3b2f22' }, pit: { c: '#3b2f22' }, centerline: { c: '#b3261e', a: 0.6 }, station: { c: '#b3261e' }, label: { c: '#3b2f22' } }),
+  'Blueprint': mix({ paper: '#123a63', wall: { c: '#e8f1ff', w: 0.45 }, ledge: { c: '#bcd4f5' }, pit: { c: '#e8f1ff' }, dripline: { c: '#8fb3e0' }, centerline: { c: '#ffd166' }, splay: { c: '#8fb3e0', a: 0.4 }, station: { c: '#ffd166' }, label: { c: '#e8f1ff' } }),
+  'Print B&W': mix({ centerline: { c: '#444444', p: 'dashed' }, station: { c: '#111111' }, splay: { a: 0 } }),
+};
+let presetName = 'Classic ink';
+let style = clone(PRESETS[presetName]);
+let selKind = 'wall';
+const over = { color: '', weight: '', alpha: '' }; // the picked line's own values ('' = By Kind)
+
+const changedFromPreset = () => JSON.stringify(style) !== JSON.stringify(PRESETS[presetName]);
+const kindChanged = (k) => JSON.stringify(style[k]) !== JSON.stringify(PRESETS[presetName][k]);
+
+// ---------- sample cave (plan, metres -> svg units) ----------
+const centre = [[120, 300], [230, 250], [340, 270], [450, 210], [560, 230], [680, 180]];
+const left = [[110, 255], [200, 210], [330, 225], [440, 165], [560, 185], [690, 140]];
+const right = [[130, 345], [250, 300], [350, 320], [470, 260], [570, 285], [680, 230]];
+const side = [[340, 320], [360, 400], [330, 470]];
+const sideL = [[320, 330], [325, 400], [300, 470]];
+const sideR = [[372, 312], [395, 400], [365, 470]];
+const ledge = [[420, 195], [470, 235], [530, 215]];
+const pitC = [600, 210];
+const drip = [[100, 270], [125, 300], [110, 330]];
+const path = (pts) => 'M' + pts.map((p) => p.join(',')).join(' L');
+const curve = (pts) => { let d = 'M' + pts[0]; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; d += ` Q${a} ${m}`; } return d + ` L${pts[pts.length - 1]}`; };
+const MM = 4; // svg units per paper mm in this sample
+
+function stroke(k, d, extra = {}) {
+  const s = style[k]; const w = (extra.w ?? 1) * s.w * MM; const dash = PATTERNS[s.p].map((x) => x * w * 0.9).join(' ');
+  const c = extra.c || s.c; const a = extra.a ?? s.a;
+  return `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-opacity="${a}" stroke-dasharray="${dash}" stroke-linecap="round" stroke-linejoin="round"/>`;
+}
+function drawMap(svg, pickRight = false) {
+  let g = `<rect x="-400" y="-400" width="1600" height="1400" fill="${style.paper}"/>`;
+  // splays
+  centre.forEach((p, i) => { [left[i], right[i]].forEach((q) => { g += stroke('splay', `M${p} L${q}`); }); });
+  g += stroke('wall', curve(left));
+  const ro = pickRight ? { c: over.color || undefined, w: over.weight ? +over.weight / style.wall.w : 1, a: over.alpha ? +over.alpha : undefined } : {};
+  g += stroke('wall', curve(right), ro);
+  g += stroke('wall', curve(sideL)) + stroke('wall', curve(sideR));
+  g += stroke('ledge', curve(ledge));
+  g += stroke('dripline', curve(drip));
+  // pit: circle with inward ticks
+  g += stroke('pit', `M${pitC[0] + 22},${pitC[1]} A22,22 0 1 0 ${pitC[0] - 22},${pitC[1]} A22,22 0 1 0 ${pitC[0] + 22},${pitC[1]}`);
+  for (let t = 0; t < 12; t++) { const a = (t / 12) * Math.PI * 2; const c = Math.cos(a), s = Math.sin(a); g += stroke('pit', `M${pitC[0] + 22 * c},${pitC[1] + 22 * s} L${pitC[0] + 14 * c},${pitC[1] + 14 * s}`); }
+  g += stroke('centerline', path(centre)) + stroke('centerline', path(side));
+  const st = style.station;
+  [...centre, ...side.slice(1)].forEach((p, i) => {
+    g += `<circle cx="${p[0]}" cy="${p[1]}" r="${2 + st.w * 6}" fill="${style.paper}" stroke="${st.c}" stroke-width="${st.w * MM}" stroke-opacity="${st.a}"/>`;
+    g += `<text x="${p[0] + 8}" y="${p[1] - 8}" font-size="${10 + style.label.w * 10}" fill="${style.label.c}" fill-opacity="${style.label.a}" font-family="system-ui">A${i + 1}</text>`;
+  });
+  g += `<text x="300" y="120" font-size="20" font-style="italic" fill="${style.label.c}" fill-opacity="${style.label.a}" font-family="Georgia, serif">The Long Crawl</text>`;
+  const sy = style.symbol; for (const [x, y] of [[260, 275], [500, 222], [520, 205]]) g += `<path d="M${x - 6},${y + 5} L${x},${y - 7} L${x + 6},${y + 5} Z" fill="none" stroke="${sy.c}" stroke-opacity="${sy.a}" stroke-width="${sy.w * MM}" stroke-linejoin="round"/>`;
+  g += `<text x="560" y="330" font-size="12" fill="${style.note.c}" fill-opacity="${style.note.a}" font-family="system-ui">Low airspace, wet</text>`;
+  if (pickRight) g += `<path d="${curve(right)}" fill="none" stroke="#188cff" stroke-width="10" stroke-opacity=".18"/>`;
+  svg.innerHTML = g;
+}
+
+// ---------- style sheet rows ----------
+const RESET = '<svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>';
+function sampleCss(k) { const s = style[k]; const w = Math.max(1, s.w * MM); const dash = PATTERNS[s.p].map((x) => x * w * 0.9).join(' ');
+  return `background:${style.paper};background-image:url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="54" height="18"><path d="M4 9 L50 9" stroke="${s.c}" stroke-width="${w}" stroke-opacity="${s.a}" stroke-dasharray="${dash}" stroke-linecap="round"/></svg>`)}')`; }
+function rows(el, phone) {
+  el.innerHTML = '';
+  for (const [g, kinds] of GROUPS) {
+    el.insertAdjacentHTML('beforeend', `<div class="gname">${g}</div>`);
+    for (const [k, n] of kinds) {
+      const r = document.createElement('div');
+      r.className = 'kind' + (k === selKind && !phone ? ' sel' : '') + (kindChanged(k) ? ' changed' : '');
+      r.innerHTML = `<div class="sample" style="${sampleCss(k)}"></div><span class="nm">${n}</span><input type="color" class="sw" value="${style[k].c}"><input type="number" class="wt" min="0.05" max="3" step="0.05" value="${style[k].w}" title="Thickness, paper mm"><button class="ibtn ghost reset" title="Back to the preset's look" ${kindChanged(k) ? '' : 'hidden'}>${RESET}</button>`;
+      r.onclick = (e) => { if (e.target.tagName === 'INPUT' || e.target.closest('button')) return; selKind = k; renderAll(); };
+      r.querySelector('input[type=color]').oninput = (e) => { style[k].c = e.target.value; renderAll(false); };
+      r.querySelector('.wt').oninput = (e) => { style[k].w = +e.target.value || 0.05; renderAll(false); };
+      r.querySelector('.reset').onclick = () => { style[k] = clone(PRESETS[presetName][k]); renderAll(); };
+      el.appendChild(r);
+    }
+  }
+}
+function detail() {
+  const s = style[selKind]; const n = GROUPS.flatMap((g) => g[1]).find((x) => x[0] === selKind)[1];
+  document.getElementById('detail').innerHTML = `<div class="hd">${n}</div>
+    <label>Transparency</label><span style="display:flex;gap:8px;align-items:center"><input type="range" min="0" max="100" value="${Math.round((1 - s.a) * 100)}" id="dA"><span>${Math.round((1 - s.a) * 100)} %</span></span>
+    <label>Pattern</label><select id="dP">${Object.keys(PATTERNS).map((p) => `<option ${p === s.p ? 'selected' : ''}>${p}</option>`).join('')}</select>`;
+  document.getElementById('dA').oninput = (e) => { s.a = 1 - e.target.value / 100; renderAll(false); detail(); };
+  document.getElementById('dP').onchange = (e) => { s.p = e.target.value; renderAll(); };
+}
+function presets() {
+  for (const id of ['preset', 'presetPhone']) {
+    const el = document.getElementById(id);
+    el.innerHTML = Object.keys(PRESETS).map((p) => `<option value="${p}" ${p === presetName ? 'selected' : ''}>${p}${p === presetName && changedFromPreset() ? ' (changed)' : ''}</option>`).join('') + '<option disabled>──────</option><option disabled>My presets: Pitfall print</option>';
+    el.onchange = (e) => { presetName = e.target.value; style = clone(PRESETS[presetName]); renderAll(); };
+  }
+  for (const id of ['paper', 'paperPhone']) { const el = document.getElementById(id); el.value = style.paper; el.oninput = (e) => { style.paper = e.target.value; renderAll(false); }; }
+}
+function renderAll(full = true) {
+  drawMap(document.getElementById('mapDesk'));
+  drawMap(document.getElementById('mapPick'), true);
+  drawMap(document.getElementById('mapPhone1'));
+  drawMap(document.getElementById('mapPhone2'), true);
+  if (full) { rows(document.getElementById('kindsDesk'), false); rows(document.getElementById('kindsPhone'), true); detail(); }
+  else { document.querySelectorAll('.kind').forEach((r, i) => {}); refreshSamples(); }
+  presets();
+}
+function refreshSamples() {
+  const ks = GROUPS.flatMap((g) => g[1].map((x) => x[0]));
+  for (const el of [document.getElementById('kindsDesk'), document.getElementById('kindsPhone')]) {
+    el.querySelectorAll('.kind').forEach((r, i) => { const k = ks[i]; r.querySelector('.sample').style.cssText = sampleCss(k); r.classList.toggle('changed', kindChanged(k)); r.querySelector('.reset').hidden = !kindChanged(k); });
+  }
+}
+
+// ---------- per-line override controls ----------
+const ovColorMode = document.getElementById('ovColorMode'), ovColor = document.getElementById('ovColor');
+ovColorMode.onchange = () => { ovColor.hidden = !ovColorMode.value; over.color = ovColorMode.value ? ovColor.value : ''; syncSeg(); renderAll(false); };
+ovColor.oninput = () => { over.color = ovColor.value; renderAll(false); };
+document.getElementById('ovWeight').onchange = (e) => { over.weight = e.target.value; document.getElementById('ovWeightPhone').value = e.target.value; renderAll(false); };
+document.getElementById('ovWeightPhone').onchange = (e) => { over.weight = e.target.value; document.getElementById('ovWeight').value = e.target.value; renderAll(false); };
+document.getElementById('ovAlpha').onchange = (e) => { over.alpha = e.target.value; renderAll(false); };
+function syncSeg() { document.querySelectorAll('#segColor button').forEach((b) => b.classList.toggle('on', (b.dataset.v === 'own') === !!over.color)); }
+document.querySelectorAll('#segColor button').forEach((b) => b.onclick = () => { ovColorMode.value = b.dataset.v; ovColorMode.onchange(); });
+
+renderAll();
+</script>
+</body>
+</html>
