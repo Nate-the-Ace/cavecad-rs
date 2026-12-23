@@ -30,6 +30,8 @@ mod team;
 mod voice;
 mod void;
 mod x1fw;
+#[cfg(test)]
+mod fuzz_doors;
 
 thread_local! {
     /// The cave currently open. The browser is single-threaded, so this is the one document.
