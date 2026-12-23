@@ -7,6 +7,7 @@
 import type { Scene, SheetPlan, ProfileSketch3d, RenderedSheet, PlacedFrame, SheetShape, StationSection } from './engine';
 import { drawStrokes } from './section-glyph';
 import { paperColor, paperInk, type Look, type LookFn } from './ink';
+import { weightPx } from './item-look';
 
 const FT_PER_M = 1 / 0.3048;
 
@@ -68,7 +69,7 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
   const printLook = colour ? look : (kind: string, style?: string, pxPerM?: number, own?: string): Look => ({ ...look(kind, style, pxPerM, own), color: ink });
   if (scene) {
     // the survey's own linework in its Map Style kinds (black on white in black-and-white printing)
-    strokeIn(g, printLook('passage-wall'));
+    strokeIn(g, printLook('wall')); // on a printed map the survey's walls are the cave's walls
     for (const wall of scene.walls) {
       g.beginPath();
       wall.forEach((p, i) => {
@@ -178,7 +179,9 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
         if (!hidden.has('mark')) {
           const [x, y] = toPx(0, 0);
           const s = 0.05 * px;
-          strokeIn(g, printLook('station')); // the station the section is cut at
+          const st = printLook('station'); // the station the section is cut at: its colour and opacity, a fine stroke
+          strokeIn(g, st);
+          g.lineWidth = weightPx(Math.min(st.mm, 0.25), st.sheetPxPerMm ?? 0);
           g.setLineDash([]);
           g.beginPath();
           g.moveTo(x - s, y);
@@ -200,7 +203,7 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
     }
     if (scene) {
       if (!hidden.has('passage-wall')) {
-        strokeIn(g, printLook('passage-wall')); // the survey's own walls in their Map Style kind
+        strokeIn(g, printLook('wall')); // on a printed map the survey's walls are the cave's walls
         for (const wall of scene.walls) {
           g.beginPath();
           wall.forEach((p, i) => (i === 0 ? g.moveTo(...toPx(p[0], p[1])) : g.lineTo(...toPx(p[0], p[1]))));
