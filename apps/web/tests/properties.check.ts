@@ -520,5 +520,20 @@ ok(commonProps([{ ...redLine, source: undefined }], lookProps).length === 0, 'a 
 writeAll([redLine, blueLine], lookColor, '');
 ok(lookCalls.join() === 'r color=,u color=', 'By Kind is written to every picked line');
 
+// the working views' note Colour and leader Paper backing (style text) stay in the registry, as before Map Style, and are
+// gated off sheet picks (a sheet draws from the Look). property-defs.ts needs the engine, so its source is checked here.
+import { onSheet } from '../src/lib/style-props.ts';
+import { parseStyle, styleText, withFlag } from '../src/lib/line-style-text.ts';
+const pdefs = readFileSync(new URL('../src/lib/property-defs.ts', import.meta.url), 'utf8');
+const textColor = pdefs.slice(pdefs.indexOf("id: 'text.color'"), pdefs.indexOf('}', pdefs.indexOf("id: 'text.color'")));
+ok(
+  textColor.includes("group: 'Text format'") && textColor.includes("control: 'color'") && textColor.includes('applies: (s) => hasWords(s) && !onSheet(s)') && textColor.includes('styleOf(s).color') && textColor.includes('setStyle(s, { color:'),
+  "a note's Colour (Text format) reads and writes the style text, words only, not on a sheet",
+);
+ok(pdefs.includes("styleFlag('leader.backing', 'Paper backing', 'Leader', 'f', (s) => isLeader(s) && !onSheet(s))"), "a leader's Paper backing is flag f, not on a sheet");
+ok(onSheet({ ...redLine }) && !onSheet({ ...redLine, source: undefined }), 'a sheet pick is told from a working-view pick');
+ok(parseStyle(styleText({ ...parseStyle(''), color: '#ff0000' })).color === '#ff0000', 'a note colour round-trips through the style text');
+ok(withFlag('b', 'f', true).includes('f') && !withFlag('bf', 'f', false).includes('f'), 'the paper backing flag turns on and off');
+
 if (bad) process.exit(1);
 console.log('properties ok');

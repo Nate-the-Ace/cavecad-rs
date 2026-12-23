@@ -134,7 +134,7 @@ fn an_items_mask_scale_is_held_to_its_range() {
 }
 
 #[test]
-fn a_notes_old_colour_moves_to_the_new_field() {
+fn a_notes_own_colour_wins_over_its_old_style_colour_on_sheets() {
     let (mut doc, id) = cave_with_line();
     // the old place for a note's colour: slot 12 (index 11) of the style text
     doc.edit(set_stroke_style(&doc, id, ";1;1;;;;1;0;;;;#ff0000;").unwrap())
@@ -144,16 +144,25 @@ fn a_notes_old_colour_moves_to_the_new_field() {
         "#ff0000;;;;",
         "the old colour still reads"
     );
+    let style = doc.entity(id).unwrap().text(Field::FeatureStyle);
     let acts = set_item_look(&doc, id, "color", "#0000ff").unwrap();
-    assert_eq!(acts.len(), 2, "colour and style text in one action list");
+    assert_eq!(acts.len(), 1, "only the colour field; the working views' style text stays");
     doc.edit(acts).unwrap();
     let e = doc.entity(id).unwrap();
     assert_eq!(e.text(Field::FeatureColor), "#0000ff");
-    assert!(!e.text(Field::FeatureStyle).contains("#ff0000"));
+    assert_eq!(e.text(Field::FeatureStyle), style, "style text untouched");
+    assert_eq!(item_look_text(e), "#0000ff;;;;", "the own colour reads first");
+    doc.edit(set_item_look(&doc, id, "color", "").unwrap())
+        .unwrap();
+    assert_eq!(
+        item_look_text(doc.entity(id).unwrap()),
+        "#ff0000;;;;",
+        "cleared, the old colour reads again"
+    );
 }
 
 #[test]
-fn a_mask_is_by_kind_on_or_off_and_a_leaders_backing_moves_to_it() {
+fn a_mask_is_by_kind_on_or_off_and_a_leaders_backing_reads_as_mask() {
     let (mut doc, id) = cave_with_line();
     doc.edit(set_kind_look(&doc, "label", "mask", "1").unwrap())
         .unwrap();
@@ -170,7 +179,11 @@ fn a_mask_is_by_kind_on_or_off_and_a_leaders_backing_moves_to_it() {
         .unwrap();
     let e = doc.entity(id).unwrap();
     assert_eq!(e.text(Field::FeatureMask), "0");
-    assert_eq!(e.text(Field::FeatureStyle), "", "the backing flag is gone");
+    assert_eq!(
+        e.text(Field::FeatureStyle),
+        ";1.00;1.00;;;;1.00;0.0;f",
+        "the backing flag stays for the working views"
+    );
     assert_eq!(item_look_text(e), ";;;0;");
     doc.edit(set_item_look(&doc, id, "mask", "1").unwrap())
         .unwrap();
@@ -179,8 +192,8 @@ fn a_mask_is_by_kind_on_or_off_and_a_leaders_backing_moves_to_it() {
         .unwrap();
     assert_eq!(
         item_look_text(doc.entity(id).unwrap()),
-        ";;;;",
-        "By Kind, backing gone"
+        ";;;1;",
+        "By Kind again, the old backing reads as mask on"
     );
     assert!(set_item_look(&doc, id, "mask", "maybe").is_err());
 }

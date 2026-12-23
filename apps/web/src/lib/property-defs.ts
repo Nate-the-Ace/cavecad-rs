@@ -28,7 +28,7 @@ import { frameProps, gridProps, sheetProps, splitFrame, titleProps, type FrameDa
 import { orderedScales } from './sheet.svelte';
 import { gridParams, gridSet, shownStations } from './section-grid.svelte';
 import { haloProps, type HaloData } from './halo-props';
-import { styleProps } from './style-props';
+import { onSheet, styleProps } from './style-props';
 import { syncToTrip } from './survey.svelte';
 import type { TripDetail } from './notebook';
 import { ALIGN_LABELS, ARROW_LABELS, FONT_LABELS, FRAME_LABELS, LINETYPE_LABELS, PATTERN_PREFIX, SHAPE_LABELS, parseStyle, styleText, withFlag, type LineStyle } from './line-style-text';
@@ -416,11 +416,22 @@ export const DRAWN_PROPERTIES: Prop[] = [
   { ...styleFlag('text.italic', 'Italic', 'Text format', 'i', hasWords), look: 'button', face: 'I' },
   { ...styleFlag('text.underline', 'Underline', 'Text format', 'u', hasWords), look: 'button', face: 'U' },
   { ...styleSelect('text.align', 'Align', 'Text format', 'align', ALIGN_LABELS, hasWords), look: 'segmented' },
+  // the working views' note colour and paper backing (style text); a sheet draws from the Look instead, so not for sheet picks
+  {
+    id: 'text.color',
+    label: 'Colour',
+    group: 'Text format',
+    control: 'color',
+    applies: (s) => hasWords(s) && !onSheet(s),
+    read: (s) => styleOf(s).color,
+    write: (s, v) => setStyle(s, { color: String(v ?? '') }),
+  },
   // a leader: its arrow, its line and the frame round its note
   styleSelect('leader.arrow', 'Arrowhead', 'Leader', 'arrow', ARROW_LABELS, isLeader),
   styleSelect('leader.shape', 'Leader line', 'Leader', 'shape', SHAPE_LABELS, isLeader),
   styleSelect('leader.frame', 'Note frame', 'Leader', 'frame', FRAME_LABELS, isLeader),
   styleFlag('leader.outline', 'Frame outline', 'Leader', 'n', isLeader, true),
+  styleFlag('leader.backing', 'Paper backing', 'Leader', 'f', (s) => isLeader(s) && !onSheet(s)),
   styleFlag('leader.halo', 'Letter outline', 'Leader', 'h', isLeader),
 ];
 

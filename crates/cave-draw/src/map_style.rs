@@ -2,7 +2,7 @@
 //! `style.*` settings (one per value, so two people changing different values both keep theirs), and a drawn thing's
 //! own colour, weight, opacity and mask as fields.
 
-use crate::{DrawError, blobs, drawn_in, normalize_style};
+use crate::{DrawError, blobs, drawn_in};
 use cave_doc::{Action, Document, Entity, Field, Value};
 use cave_id::Id;
 use cave_style::{
@@ -187,16 +187,6 @@ fn style_text_backing(style: &str) -> bool {
         .is_some_and(|f| f.contains('f'))
 }
 
-/// `style` with slot `index` rewritten by `change`, put back in its normal form.
-fn with_slot(style: &str, index: usize, change: impl Fn(&str) -> String) -> String {
-    let mut parts: Vec<String> = style.split(';').map(String::from).collect();
-    if let Some(p) = parts.get_mut(index) {
-        *p = change(p);
-    }
-    let joined = parts.join(";");
-    normalize_style(&joined).unwrap_or(joined)
-}
-
 /// Actions that set (or, with `""`, clear back to By Kind) one part of a drawn thing's own look: `color` `#rrggbb`,
 /// `weight` paper mm, `opacity` 0 to 1, `mask` on or off, `maskscale` 1 to 3.
 pub fn set_item_look(
@@ -239,23 +229,6 @@ pub fn set_item_look(
             id,
             field,
             value: v,
-        });
-    }
-    let style = e.text(Field::FeatureStyle);
-    if field == Field::FeatureColor && style_text_color(&style).is_some() {
-        // a note's old colour gives way to the new field
-        out.push(Action::Set {
-            id,
-            field: Field::FeatureStyle,
-            value: Value::Text(with_slot(&style, STYLE_COLOR_SLOT, |_| String::new())),
-        });
-    }
-    if field == Field::FeatureMask && style_text_backing(&style) {
-        // a leader's old paper backing (flag `f`) moves to the mask field
-        out.push(Action::Set {
-            id,
-            field: Field::FeatureStyle,
-            value: Value::Text(with_slot(&style, STYLE_FLAGS_SLOT, |f| f.replace('f', ""))),
         });
     }
     Ok(out)

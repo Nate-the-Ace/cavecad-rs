@@ -36,8 +36,10 @@ be thicker or a different colour than its kind. The map looks fixed. `docs/DESIG
    2026-12-23). Mockup: `docs/prototypes/map-style-mockup.html`.
 9. **Background mask for symbols and words** (Nathan, 2026-12-22): a paper-coloured padded box behind a symbol,
    label, text or callout that hides the lines beneath. By Kind default (`style.<kind>.mask`), and per item On, Off
-   or By Kind (`FeatureMask`). A leader's existing paper backing (style flag `f`) reads as mask on and becomes the
-   same setting.
+   or By Kind (`FeatureMask`). On a sheet, a leader's existing paper backing (style flag `f`) reads as mask on and a
+   note's old style colour as its own colour, until `FeatureMask` / `FeatureColor` are set; setting them never
+   rewrites the style text, so the working views keep the note colour and paper backing they always had (and their
+   Text format Colour and Leader Paper backing settings).
 10. **Mask size is a scale** (Nathan, 2026-12-22): 1.0 is exactly the thing's own border, 1.1 is ten percent larger,
    scaled about its centre. By Kind default 1.1 (`style.<kind>.maskscale`), per item `FeatureMaskScale`, range 1.0 to 3.0.
 

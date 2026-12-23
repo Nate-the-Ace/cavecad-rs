@@ -3,7 +3,7 @@
 //! edits apply, every look read back is in range, and two people's edits converge in either order.
 //! Replay a failure with `FUZZ_SEED=<seed> cargo test -p cave-draw --test map_style_fuzz`.
 
-use cave_doc::{ActorId, Document, Op};
+use cave_doc::{ActorId, Document, Field, Op};
 use cave_draw::test_support::{frames, last_feature, two_station_cave};
 use cave_draw::{
     DrawError, LOOK_PARTS, apply_own_preset, apply_preset, blobs, clear_kind_look, item_look_text,
@@ -572,8 +572,15 @@ fn junk_item_looks_never_panic_and_read_back_well_formed() {
                         history.push(what);
                         match res {
                             Ok(acts) => {
+                                let style = |d: &Document| {
+                                    d.entity(id).map(|e| e.text(Field::FeatureStyle))
+                                };
+                                let before = style(&doc);
                                 doc.edit(acts)
                                     .map_err(|e| format!("accepted look did not apply: {e:?}"))?;
+                                if style(&doc) != before {
+                                    return Err("an own-look edit changed the style text".into());
+                                }
                                 applied += 1;
                             }
                             Err(DrawError::BadStyle) => {}
