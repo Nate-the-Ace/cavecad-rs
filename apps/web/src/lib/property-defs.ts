@@ -240,9 +240,9 @@ const shotFlag = (key: ShotFlag, label: string): Prop => ({
 // ---- drawn objects: lines, areas, symbols, text and leaders ----
 const kindOf = (s: Subject): string => drawn(s).kind;
 const isDrawn = (s: Subject): boolean => s.type === 'drawn';
-/** Lines and areas (anything with a pattern of its own): not symbols, text or a custom fill. */
-const hasPattern = (s: Subject): boolean => isDrawn(s) && !isStampKind(kindOf(s)) && kindOf(s) !== 'fill-custom';
-const isPlainLine = (s: Subject): boolean => isDrawn(s) && !isStampKind(kindOf(s)) && !isFillKind(kindOf(s));
+/** Lines and areas (anything with a pattern of its own): not symbols, text, a passage name (words along a curve) or a custom fill. */
+const hasPattern = (s: Subject): boolean => isDrawn(s) && !isStampKind(kindOf(s)) && kindOf(s) !== 'fill-custom' && kindOf(s) !== 'name';
+const isPlainLine = (s: Subject): boolean => isDrawn(s) && !isStampKind(kindOf(s)) && !isFillKind(kindOf(s)) && kindOf(s) !== 'name';
 /** Things with words: text, leaders, a symbol with words, and a passage name (a curve with its name along it, not a stamp). */
 const hasWords = (s: Subject): boolean => isDrawn(s) && (kindOf(s) === 'name' || (isStampKind(kindOf(s)) && (kindOf(s) === 'text' || kindOf(s) === 'callout' || !!drawn(s).text)));
 const isLeader = (s: Subject): boolean => isDrawn(s) && kindOf(s) === 'callout';
@@ -529,7 +529,7 @@ export const PROPERTIES: Prop[] = [
       measure: s.type === 'measure' ? { label: (s.data as MeasureInfo).label } : undefined,
       caver: s.type === 'caver' ? { note: caverOf(s).note } : undefined,
     }),
-    (kind) => isStampKind(kind) || kind === 'text' || kind === 'callout',
+    (kind) => isStampKind(kind) || kind === 'text' || kind === 'callout' || kind === 'name', // a passage name's words are its note
   ),
   ...stationProps(
     engine,

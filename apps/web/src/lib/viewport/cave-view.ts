@@ -22,6 +22,7 @@ import { paintCopy } from '../copy-ghost';
 import type { ClipLine } from '../clip';
 import { drawMarks, drawsALoop, isFillKind, marksFor } from '../fills';
 import { inkCurve } from '../hand-ink';
+import { drawCurveWords, WORD_FAMILY } from '../curve-text';
 import { handInkOn } from '../hand-ink-option';
 import { drawing, fillLength, parseStyle, patternName, styleFor } from '../line-style.svelte';
 import { lineMarksPx, strokeMarksPx } from '../pattern-draw';
@@ -536,12 +537,12 @@ export class CaveView {
       if (e.button === 0 && e.ctrlKey) this.rightClick(e);
     });
 
-    // A double click on a symbol, a text or a leader edits its words in place.
+    // A double click on a symbol, a text, a leader or a passage name edits its words in place.
     canvas.addEventListener('dblclick', (e) => {
       if (this.drawTool || this.eraserArmed || this.copyOn || this.pasteOn || e.button !== 0) return;
       const rect = canvas.getBoundingClientRect();
       const k = this.lineAt(e.clientX - rect.left, e.clientY - rect.top);
-      if (k && isStampKind(k.kind)) this.editWordsOf(k);
+      if (k && (isStampKind(k.kind) || k.kind === 'name')) this.editWordsOf(k);
     });
     // A section can be dragged by hand: this runs before the orbit controls see the press.
     canvas.addEventListener(
@@ -1747,7 +1748,7 @@ export class CaveView {
     let best: { line: ProfileSketch3d; atStart: boolean; at: [number, number] } | null = null;
     let bestD = PICKUP_REACH;
     for (const k of this.mapLines) {
-      if (k.closed || k.kind !== this.drawTool || k.points.length < 2 || isStampKind(k.kind)) continue;
+      if (k.closed || k.kind !== this.drawTool || k.points.length < 2 || isStampKind(k.kind) || k.kind === 'name') continue; // a passage name never carries on another
       for (const atStart of [false, true]) {
         const at = this.project(atStart ? k.points[0] : k.points[k.points.length - 1]);
         if (!at) continue;
@@ -1796,7 +1797,7 @@ export class CaveView {
     const k = this.lineAt(e.clientX - rect.left, e.clientY - rect.top);
     if (k) {
       const similar = this.mapLines.filter((m) => m.kind === k.kind && !isKindHidden(m.kind)).map((m) => m.id);
-      this.onLineMenu(e.clientX, e.clientY, k.id, similar, isStampKind(k.kind) ? () => this.editWordsOf(k) : null);
+      this.onLineMenu(e.clientX, e.clientY, k.id, similar, isStampKind(k.kind) || k.kind === 'name' ? () => this.editWordsOf(k) : null);
       return;
     }
     const st = this.pickStation(e.clientX, e.clientY);
@@ -1808,7 +1809,8 @@ export class CaveView {
 
   private editWordsOf(k: ProfileSketch3d) {
     const pts = this.screenPoints(k).filter((p): p is [number, number] => !!p);
-    const spot = stampEditSpot(k.kind, pts, leaderLook(k.style, ((this.pixelsPerMetreAt(k.points[0]) ?? 0) * drawing.scale) / 1000));
+    const paperPx = ((this.pixelsPerMetreAt(k.points[0]) ?? 0) * drawing.scale) / 1000;
+    const spot = k.kind === 'name' ? nameEditSpot(pts, 3 * paperPx * leaderLook(k.style).size) : stampEditSpot(k.kind, pts, leaderLook(k.style, paperPx));
     if (!spot) return;
     const r = this.canvas.getBoundingClientRect();
     this.onEditText(k.id, k.text ?? '', k.kind, r.left + spot.x, r.top + spot.y, spot.size, spot.angle);
@@ -1818,7 +1820,8 @@ export class CaveView {
   wordsSpotAtPlan(kind: string, plan: [number, number][]): { x: number; y: number; size: number; angle: number } | null {
     const z = this.controls.target.z;
     const pts = plan.map((p) => this.project([p[0], p[1], z])).filter((p): p is [number, number] => !!p);
-    const spot = stampEditSpot(kind, pts, leaderLook('', ((this.pixelsPerMetreAt([plan[0][0], plan[0][1], z]) ?? 0) * drawing.scale) / 1000));
+    const paperPx = ((this.pixelsPerMetreAt([plan[0][0], plan[0][1], z]) ?? 0) * drawing.scale) / 1000;
+    const spot = kind === 'name' ? nameEditSpot(pts, 3 * paperPx) : stampEditSpot(kind, pts, leaderLook('', paperPx));
     if (!spot) return null;
     const r = this.canvas.getBoundingClientRect();
     return { x: r.left + spot.x, y: r.top + spot.y, size: spot.size, angle: spot.angle };
@@ -2313,6 +2316,23 @@ export class CaveView {
       // A curve through the fit points (straight where part of it is behind the camera).
       const whole = projected.every((p) => !!p);
       let curve: { pts: ([number, number] | null)[]; widths: number[] | null } = whole ? smooth(projected as [number, number][], k.widths, 10, k.closed, k.straight) : { pts: projected, widths: k.widths };
+      if (k.kind === 'name') {
+        // A passage name (spec W1): its words along the curve in the app's ordinary text look (the ink, sans, a leader's
+        // 3 paper mm); the curve itself is drawn, dashed, only while it is picked or being drawn.
+        const along = curve.pts.filter((q): q is [number, number] => !!q);
+        if (!k.id || this.selectedSet.has(k.id)) {
+          g.strokeStyle = k.id ? `#${this.theme.accent.getHexString()}` : l.color;
+          g.lineWidth = 1.5;
+          g.setLineDash([6, 4]);
+          g.beginPath();
+          along.forEach((q, i) => (i === 0 ? g.moveTo(q[0], q[1]) : g.lineTo(q[0], q[1])));
+          g.stroke();
+          g.setLineDash([]);
+        }
+        const nameMm = ((this.pixelsPerMetreAt(k.points[0]) ?? 0) * drawing.scale) / 1000;
+        drawCurveWords(g, along.map(([x, y]) => ({ x, y })), k.text ?? '', { family: WORD_FAMILY.sans, italic: false, sizePx: 3 * nameMm * leaderLook(style).size, color: l.color, case: 'as', spacing: 0 });
+        continue;
+      }
       if (whole && handInkOn() && !isFillKind(k.kind)) {
         // Ink style: the curve wobbles, swells and tapers as if inked by hand (the picture only)
         const pxPerMm = ((this.pixelsPerMetreAt(k.points[0]) ?? 0) * drawing.scale) / 1000;
@@ -3371,4 +3391,13 @@ function insideOutline(poly: [number, number][], x: number, y: number): boolean 
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
   }
   return inside;
+}
+
+/** Where a passage name's words are typed (spec W1): from the curve's left end, level, at its words' size on screen. */
+function nameEditSpot(pts: [number, number][], size: number): { x: number; y: number; size: number; angle: number } | null {
+  if (pts.length < 2) return null;
+  const a = pts[0];
+  const b = pts[pts.length - 1];
+  const left = b[0] < a[0] ? b : a;
+  return { x: left[0], y: left[1], size, angle: 0 };
 }

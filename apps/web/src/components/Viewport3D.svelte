@@ -884,7 +884,7 @@
       if (station) openContextMenu(x, y, [{ heading: `Clip at ${label}` }, ...wallsItems(station, label).slice(1)]);
     };
     v.onViewMenu = (x, y) => openContextMenu(x, y, viewItems('map', () => v.fit()));
-    v.onEditText = (id, text, kind, x, y, size, angle) => openTextEdit(id, text, x, y, size, kind === 'text' ? 'Type the text' : kind === 'callout' ? 'Type the note' : 'Label', angle);
+    v.onEditText = (id, text, kind, x, y, size, angle) => openTextEdit(id, text, x, y, size, kind === 'text' ? 'Type the text' : kind === 'callout' ? 'Type the note' : kind === 'name' ? 'Passage name' : 'Label', angle);
     v.copyLines = (cursor) => copyGhost('map', cursor)?.lines ?? null;
     v.onCopyPress = (p) => copyPress('map', p);
     v.onEndCopy = () => endCopy();
@@ -935,6 +935,18 @@
     v.onLineDrawn = (points, widths, closed, text = '') => {
       if (points.length === 0) {
         engine.log('warn', 'draw', 'A fill needs a loop: draw all the way around the area.');
+        return;
+      }
+      if (cave.tool === 'name' && !text.trim()) {
+        // a passage name: the curve is drawn first, then its words are typed in place (none typed: nothing is made)
+        const spot = view?.wordsSpotAtPlan('name', points);
+        const style = toolStyle();
+        if (spot)
+          openNewText(spot.x, spot.y, spot.size, (words) => {
+            const made = engine.addMapLine('name', points, widths, false, cave.adjusted, words, style);
+            if (made !== 'ok') engine.log('warn', 'draw', made);
+            changed();
+          }, 'Type the passage name', 0);
         return;
       }
       if (needsWords(cave.tool) && !text.trim()) {
