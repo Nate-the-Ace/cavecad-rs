@@ -222,17 +222,9 @@ pub fn sheet_new(
             .map(|n| format!("sheet-{n}"))
             .find(|i| !taken.contains(i))
             .unwrap_or_default();
-        let mut def = sheetset::blank(&id, name, paper, turned, [cx, cy], feet_per_inch)
+        // the main frame fills the whole margin box; the furniture sits over the map
+        let def = sheetset::blank(&id, name, paper, turned, [cx, cy], feet_per_inch)
             .ok_or("unknown paper")?;
-        // the main frame fills the box above this cave's title block (the notebook's words make it taller), so
-        // a new paper later refits it to the new box
-        let filled = context(doc).filled;
-        if let (Some(rect), Some(f)) = (
-            sheetset::default_rect(&def, &sheetset::effective_values(&def, &filled)),
-            def.frames.first_mut(),
-        ) {
-            f.rect = rect;
-        }
         let text = serde_json::to_string(&def).map_err(|e| e.to_string())?;
         let actions = blobs::put(doc, &format!("{PREFIX}{id}"), &text);
         apply(doc, actions)?;
@@ -282,7 +274,8 @@ struct GenParams {
     title: bool,
     bar: bool,
     north: bool,
-    /// A band under the map kept clear, inches.
+    /// Kept from an older version that kept a band under the map clear, inches; no longer read (the furniture sits
+    /// over the map).
     #[serde(default)]
     footer: f64,
     #[serde(default)]
@@ -337,7 +330,7 @@ pub fn sheet_generate(params: &str) -> String {
                 cave.w() * cave_sheet::FT_PER_M,
                 cave.h() * cave_sheet::FT_PER_M,
                 &paper,
-                p.footer,
+                0.0,
                 force,
             )
             .scale;
@@ -348,7 +341,7 @@ pub fn sheet_generate(params: &str) -> String {
                 sheet: (paper.w, paper.h),
                 scale: fpi / cave_sheet::FT_PER_M,
                 turned: false,
-                footer_inches: p.footer,
+                footer_inches: 0.0,
                 overlap_inches: None,
                 occupied: p.occupied.iter().map(|b| bbox(*b)).collect(),
                 shift_inches: (p.shift[0], p.shift[1]),
@@ -369,7 +362,6 @@ pub fn sheet_generate(params: &str) -> String {
             bar: p.bar,
             north: p.north,
             title: p.title,
-            footer_inches: p.footer,
         });
         let count = made.len();
         let (changes, mut kept) = sheetset::merge(&all(doc), made, &p.group);
@@ -553,7 +545,7 @@ fn generate_sections_now(
         });
         let too_big = made
             .first()
-            .is_some_and(|m| sheetset::section_too_big(m, &boxes, fpi, &filled));
+            .is_some_and(|m| sheetset::section_too_big(m, &boxes, fpi));
         let count = made.len();
         let (changes, mut kept) = sheetset::merge(&all(doc), made, &p.group);
         let mut actions = grid_actions(doc, changes, &mut kept)?;
@@ -609,15 +601,39 @@ pub fn sheet_set_frame(sheet: &str, frame: &str, edit: &str) -> String {
     })
 }
 
-/// Changes a stored sheet's name, paper, way up or band (`edit` is JSON). A name another sheet has is refused.
+/// Changes a stored sheet's name, paper or way up (`edit` is JSON). A name another sheet has is refused.
 /// One undo step in `sheets`. Returns `ok` or `error: ...` in words.
 #[wasm_bindgen]
 pub fn sheet_set(sheet: &str, edit: &str) -> String {
     change_sheet(sheet, |doc, def| {
         let e: SheetEdit = serde_json::from_str(edit).map_err(|e| e.to_string())?;
         let others: Vec<SheetDef> = all(doc).into_iter().filter(|s| s.id != def.id).collect();
-        sheetset::edit_sheet(def, &others, &e, &context(doc).filled).map_err(said)
+        sheetset::edit_sheet(def, &others, &e).map_err(said)
     })
+}
+
+/// Brings a stored sheet an older version kept a furniture band on to the overlay layout, once
+/// ([`sheetset::unband`]): its band flag is cleared and a main frame still at the old banded default box grows to
+/// the whole margin box. Journalled and synced like any change but put on no undo history, so a person's first Undo
+/// never takes back what they did not do. Nothing when the sheet has no band. Returns `ok` or `error: ...`.
+#[wasm_bindgen]
+pub fn sheet_unband(sheet: &str) -> String {
+    status(with_doc(|doc| {
+        let def = one(doc, sheet)?;
+        if !def.band {
+            return Ok(()); // the usual case: nothing to bring over, so the notebook is not read
+        }
+        let Some(new) = sheetset::unband(&def, &context(doc).filled) else {
+            return Ok(());
+        };
+        let actions = put_def(doc, &new)?;
+        if actions.is_empty() {
+            return Ok(());
+        }
+        let edit = doc.edit(actions).map_err(|e| format!("{e:?}"))?;
+        crate::filelog::record("sheets", &edit, false, false); // journalled, on no history
+        Ok(())
+    }))
 }
 
 /// Types one title block field of a stored sheet (empty text: it follows the notebook again, or is empty).
@@ -1105,6 +1121,32 @@ mod registry_door_tests {
             !sheet(&id).values.contains_key("caveName"),
             "it follows the notebook again"
         );
+    }
+
+    #[test]
+    fn an_old_banded_sheet_grows_to_the_whole_box_once_and_off_the_undo_history() {
+        open();
+        let id = sheet_new("Sheet 1", B, false, 0.0, 0.0, 50.0);
+        // the sheet as an older version stored it: the band on, the main frame above the furniture
+        let mut old = sheet(&id);
+        old.band = true;
+        let filled = with_doc(|doc| Ok(context(doc).filled)).unwrap();
+        old.frames[0].rect =
+            sheetset::banded_rect(&old, &sheetset::effective_values(&old, &filled)).unwrap();
+        store_raw(
+            &format!("{PREFIX}{id}"),
+            &serde_json::to_string(&old).unwrap(),
+        );
+        assert_eq!(sheet_unband(&id), "ok");
+        let now = sheet(&id);
+        assert!(!now.band);
+        let (w, h) = sheetset::paper_size(&now).unwrap();
+        let m = cave_sheet::MARGIN_INCHES;
+        assert_eq!(now.frames[0].rect, [m, m, w - m, h - m]);
+        assert_eq!(sheet_unband(&id), "ok", "nothing more to do");
+        // the history holds the new sheet and the raw store, nothing for the adoption
+        assert!(undo("sheets") && undo("sheets"));
+        assert!(!undo("sheets"), "the adoption is on no undo history");
     }
 
     #[test]

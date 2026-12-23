@@ -657,7 +657,7 @@ export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn
   }
   for (const id of sel.sheets ?? []) {
     const d = sheetsAll.find((x) => x.id === id);
-    if (d) out.push({ type: 'sheet', id, data: { id, name: d.name, paper: d.paper, turned: d.turned, band: d.band, values: d.values ?? {}, shown: engine.sheetTitleValues(id) ?? {} } });
+    if (d) out.push({ type: 'sheet', id, data: { id, name: d.name, paper: d.paper, turned: d.turned, values: d.values ?? {}, shown: engine.sheetTitleValues(id) ?? {} } });
   }
   if (sel.halo) out.push({ type: 'halo', id: 'halo', data: engine.halo() });
   return out;

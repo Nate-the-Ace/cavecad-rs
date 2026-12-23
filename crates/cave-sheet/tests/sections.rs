@@ -120,7 +120,7 @@ fn every_cell_shares_one_scale_and_none_overlap() {
     assert_eq!(frames.len(), 10);
     assert!(frames.iter().all(|f| f.feet_per_inch == 10.0));
     for d in &sheets {
-        let area = default_rect(d, &effective_values(d, &Default::default())).unwrap();
+        let area = default_rect(d).unwrap();
         for (i, a) in d.frames.iter().enumerate() {
             let ca = cell(a);
             assert!(
@@ -254,7 +254,7 @@ fn best_fit_with_a_long_title_still_leaves_three_columns() {
     });
     let d = &sheets[0];
     assert_first_three_share_a_row(d);
-    let area = default_rect(d, &effective_values(d, &Default::default())).unwrap();
+    let area = default_rect(d).unwrap();
     for f in &d.frames {
         let c = cell(f);
         assert!(
@@ -434,7 +434,8 @@ fn cells_fill_the_space_beside_the_title_block_without_touching_it() {
         skip: &[],
     });
     let d = &sheets[0];
-    let band_top = default_rect(d, &effective_values(d, &filled)).unwrap()[1];
+    // how high the furniture's rows reach (the band an older version kept clear)
+    let band_top = banded_rect(d, &effective_values(d, &filled)).unwrap()[1];
     let r = render(
         d,
         &Context {

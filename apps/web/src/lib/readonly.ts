@@ -87,6 +87,7 @@ export const WRITES: readonly string[] = [
   'sheetSetValues',
   'sheetSetFrame',
   'sheetSet',
+  'sheetUnband', // grows an old sheet's banded main frame once, on no history
   'sheetSetTitle',
   'sheetGridSetTitle',
   'sheetRemoveFrames',

@@ -284,7 +284,8 @@ pub struct Piece {
 /// Where the furniture goes.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Furniture {
-    /// The height of the band under the map the furniture takes, margin included.
+    /// How tall the furniture's rows stand above the bottom margin, padding included (0 for none). The furniture
+    /// sits over the map, so nothing is kept clear for it; this is only how high it reaches.
     pub footer: f64,
     /// Rows the pieces were packed into.
     pub rows: usize,
@@ -315,8 +316,9 @@ fn north_extent() -> (f64, f64, f64, f64) {
 /// How far the scale bar's labels hang below its line (the bar is drawn this far above its box).
 pub const BAR_LIFT: f64 = BAR.tick * 2.0 + TEXT.small / 2.0 + 0.02;
 
-/// Packs the title block, scale bar and north arrow into the band under the map: one row when they
-/// fit, more when they do not; the arrow goes to the right margin and a bar between is centred.
+/// Packs the title block, scale bar and north arrow along the bottom of the margin box, over the map:
+/// one row when they fit, more when they do not; the arrow goes to the right margin and a bar between
+/// is centred.
 pub fn furniture(width_inches: f64, wants: Wants, title_height: f64) -> Furniture {
     furniture_sized(width_inches, wants, title_height, TITLE_INCHES)
 }
@@ -662,9 +664,10 @@ pub fn piece_shapes(
     }
 }
 
-/// The sheet's furniture drawn as shapes: the border at the margin, the title block, the scale bar
-/// (blocks alternate filled and open) and the north arrow. `origin` is the margin box's lower left
-/// corner on the paper (the margin).
+/// The sheet's furniture drawn as shapes: the border at the margin, then for each piece a paper
+/// backing ([`Shape::Back`]) and the piece itself (the title block, the scale bar with blocks
+/// alternately filled and open, the north arrow). The furniture sits over the map, so it is drawn
+/// after it.
 pub fn shapes(
     paper_w: f64,
     paper_h: f64,
@@ -678,6 +681,11 @@ pub fn shapes(
         b: [paper_w - m, paper_h - m],
     }];
     for p in &f.pieces {
+        let (x, y, pad) = (m + p.x, m + p.y, 0.05);
+        out.push(Shape::Back {
+            a: [x - pad, y - pad],
+            b: [x + p.w + pad, y + p.h + pad],
+        });
         piece_shapes(&mut out, p, [m, m], title, feet_per_inch, &North::default());
     }
     out
@@ -690,7 +698,8 @@ pub struct Sheet {
     pub w: f64,
     /// Paper height in inches.
     pub h: f64,
-    /// The map's box `[x1, y1, x2, y2]` in inches from the paper's lower left (inside the margin, above the footer).
+    /// The map's box `[x1, y1, x2, y2]` in inches from the paper's lower left: the whole margin box (the furniture
+    /// sits over the map).
     pub map: [f64; 4],
     /// Feet of cave per inch of paper.
     pub feet_per_inch: f64,
@@ -716,16 +725,10 @@ pub fn layout(
     Sheet {
         w,
         h,
-        map: [m, m + f.footer, w - m, h - m],
+        map: [m, m, w - m, h - m],
         feet_per_inch,
         shapes: shapes(w, h, &f, title, feet_per_inch),
     }
-}
-
-/// The footer band for one orientation of one paper (what [`fit`] has to reserve).
-pub fn footer_for(paper: &Paper, turned: bool, wants: Wants, title: &Title) -> f64 {
-    let w = if turned { paper.h } else { paper.w };
-    furniture_for(w, wants, title).footer
 }
 
 /// Feet in a metre, for callers that hold metres.

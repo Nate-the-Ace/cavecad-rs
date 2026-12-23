@@ -604,12 +604,11 @@ pub fn sheet_plan(
     };
     let wants = cave_sheet::Wants { title, bar, north };
     let (w_ft, h_ft) = (width * cave_sheet::FT_PER_M, height * cave_sheet::FT_PER_M);
-    let footer = |t| cave_sheet::footer_for(paper, t, wants, &words);
     let (mut is_turned, mut fits) = (turned == 1, true);
     let mut scale = feet_per_inch;
     if feet_per_inch <= 0.0 || turned == 2 {
-        let land = cave_sheet::fit(w_ft, h_ft, paper, footer(false), Some(false));
-        let port = cave_sheet::fit(w_ft, h_ft, paper, footer(true), Some(true));
+        let land = cave_sheet::fit(w_ft, h_ft, paper, 0.0, Some(false));
+        let port = cave_sheet::fit(w_ft, h_ft, paper, 0.0, Some(true));
         let best = if turned == 0 || (turned == 2 && !land.fits && !port.fits) {
             land.clone()
         } else if turned == 1 {

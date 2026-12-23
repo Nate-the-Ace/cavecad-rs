@@ -47,7 +47,6 @@ fn make(l: &tile::Layout, fpi: f64) -> Vec<SheetDef> {
         bar: true,
         north: true,
         title: true,
-        footer_inches: 0.0,
     })
 }
 
@@ -370,4 +369,59 @@ fn regenerating_keeps_a_newer_versions_keys_on_the_grid_record_furniture_and_mat
         title.extra["frill"], "lace",
         "and the piece, matched by kind"
     );
+}
+
+#[test]
+fn a_wrapped_north_arrow_does_not_shrink_the_frame() {
+    // the narrowest way up of the smallest paper: title, bar and north do not fit on one row
+    let paper = papers()
+        .into_iter()
+        .min_by(|a, b| a.h.total_cmp(&b.h))
+        .unwrap();
+    let words = cave_sheet::Title {
+        name: "Pitfall Cave",
+        lines: &["Surveyed by the team".to_string()],
+    };
+    let wants = cave_sheet::Wants {
+        title: true,
+        bar: true,
+        north: true,
+    };
+    let f = cave_sheet::furniture_for(paper.h, wants, &words);
+    assert!(
+        f.rows >= 2,
+        "the arrow wraps to a second row on {}",
+        paper.name
+    );
+    let m = cave_sheet::MARGIN_INCHES;
+    // the quick sheet: the map takes the whole margin box, the furniture sits over it on a backing
+    let s = cave_sheet::layout(&paper, true, 50.0, wants, &words);
+    assert_eq!(s.map, [m, m, s.w - m, s.h - m]);
+    let backs = s
+        .shapes
+        .iter()
+        .filter(|sh| matches!(sh, cave_sheet::Shape::Back { .. }))
+        .count();
+    assert_eq!(backs, 3, "each piece has its paper backing");
+    // a stored sheet: its main frame fills the whole margin box too
+    let d = blank("s1", "Sheet 1", paper.name, true, [0.0, 0.0], 50.0).unwrap();
+    let (w, h) = paper_size(&d).unwrap();
+    assert_eq!(d.frames[0].rect, [m, m, w - m, h - m]);
+    assert_eq!(default_rect(&d), Some([m, m, w - m, h - m]));
+    // and a generated grid's sheets
+    let l = grid(
+        BBox {
+            min_x: 0.0,
+            min_y: 0.0,
+            max_x: 900.0,
+            max_y: 400.0,
+        },
+        50.0,
+        Some(false),
+    );
+    for s in make(&l, 50.0) {
+        let (w, h) = paper_size(&s).unwrap();
+        assert_eq!(s.frames[0].rect, [m, m, w - m, h - m]);
+        assert!(!s.band);
+    }
 }

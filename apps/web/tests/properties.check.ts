@@ -494,7 +494,7 @@ const shprops = sheetProps<Subject>(
   () => ['ANSI B -- 17 x 11', 'ISO A4 -- 297 x 210 mm'],
 );
 const shp = (id: string) => shprops.find((p) => p.id === id)!;
-const sheetS = (id: string, name: string): Subject => ({ type: 'sheet', id, data: { id, name, paper: 'ANSI B -- 17 x 11', turned: false, band: true, values: {}, shown: {} } });
+const sheetS = (id: string, name: string): Subject => ({ type: 'sheet', id, data: { id, name, paper: 'ANSI B -- 17 x 11', turned: false, values: {}, shown: {} } });
 ok([...new Set(commonProps([sheetS('s1', 'Sheet 1')], [...shprops, ...tprops]).map((p) => p.group))].join() === 'Name,Paper,Title block', 'a sheet: Name, Paper, Title block');
 ok(!commonProps([sheetS('s1', 'A'), sheetS('s2', 'B')], shprops).some((p) => p.id === 'sheet.name'), 'Name only for one sheet');
 ok(shp('sheet.name').write(sheetS('s2', 'Sheet 2'), 'Sheet 1').startsWith('error'), 'a taken name is refused');

@@ -138,8 +138,9 @@ pub struct SheetDef {
     /// The title block's words (a linked field follows the notebook).
     #[serde(default)]
     pub values: Values,
-    /// Keep a band under the frame clear for the furniture (a single sheet); otherwise the map runs to the
-    /// margin and the furniture sits over it on a white backing.
+    /// Kept in the data, no longer read for layout: an older version kept a band under the main frame clear for the
+    /// furniture when this was set. Now the map always runs to the margin and the furniture sits over it on a paper
+    /// backing; [`unband`] grows an old sheet's banded main frame once and clears this.
     #[serde(default = "yes")]
     pub band: bool,
     /// Set on a sheet made by [`generate`].
@@ -252,7 +253,7 @@ fn title_words(values: &BTreeMap<String, String>) -> (String, Vec<String>) {
     (name, rest)
 }
 
-/// Where each piece goes on this sheet, and how tall the footer band is (0 when `band` is off).
+/// Where each piece goes on this sheet, packed along the bottom of the margin box.
 fn pack(def: &SheetDef, w: f64, title: &Title) -> Furniture {
     let has = |k: &str| def.pieces.iter().any(|p| p.kind == k);
     furniture_for(
@@ -266,21 +267,51 @@ fn pack(def: &SheetDef, w: f64, title: &Title) -> Furniture {
     )
 }
 
-/// The box a frame fills by default on a sheet: inside the margin, above the furniture band when there is one.
-pub fn default_rect(def: &SheetDef, values: &BTreeMap<String, String>) -> Option<[f64; 4]> {
+/// The box a frame fills by default on a sheet: the whole margin box. The furniture sits over the map on its
+/// backing, so no room is kept for it.
+pub fn default_rect(def: &SheetDef) -> Option<[f64; 4]> {
+    let (w, h) = paper_size(def)?;
+    let m = MARGIN_INCHES;
+    Some([m, m, w - m, h - m])
+}
+
+/// The box an older version gave a frame by default on a sheet with `band` set: inside the margin, above the band
+/// the furniture took (`values` are the title block's words, [`effective_values`]). Nothing is laid out this way now;
+/// [`unband`] reads it to know an old main frame that was never sized by hand.
+pub fn banded_rect(def: &SheetDef, values: &BTreeMap<String, String>) -> Option<[f64; 4]> {
     let (w, h) = paper_size(def)?;
     let (name, lines) = title_words(values);
     let words = Title {
         name: &name,
         lines: &lines,
     };
-    let band = if def.band {
-        pack(def, w, &words).footer
-    } else {
-        0.0
-    };
+    let band = pack(def, w, &words).footer;
     let m = MARGIN_INCHES;
     Some([m, m + band, w - m, h - m])
+}
+
+/// Brings a sheet an older version kept a furniture band on (`band` set) to the overlay layout, once: `band` is
+/// cleared and, when the first frame still has the box the old version gave it by default (each edge within
+/// [`FILLS_TOLERANCE`] of the box above the band, worked out with the notebook's words in `filled`), that frame
+/// grows to the whole margin box. Any other frame, and a first frame sized by hand, is left as it is; no frame's
+/// map centre or scale changes. `None` when the sheet has no band (nothing to do).
+pub fn unband(def: &SheetDef, filled: &BTreeMap<String, String>) -> Option<SheetDef> {
+    if !def.band {
+        return None;
+    }
+    let mut out = def.clone();
+    out.band = false;
+    let old = banded_rect(def, &effective_values(def, filled));
+    if let (Some(old), Some(full), Some(f)) = (old, default_rect(def), out.frames.first_mut())
+        && !is_section(f)
+        && old
+            .iter()
+            .zip(f.rect)
+            .all(|(a, b)| (a - b).abs() <= FILLS_TOLERANCE)
+    {
+        f.rect = full;
+    }
+    Some(out)
 }
 
 /// Why a change to a sheet was refused.
@@ -398,18 +429,15 @@ pub struct SheetEdit {
     pub paper: Option<String>,
     /// Portrait.
     pub turned: Option<bool>,
-    /// Keep a band under the frame clear for the title.
-    pub band: Option<bool>,
 }
 
-/// Changes a sheet's name, paper, way up or band. A name must be given and no other sheet of `others` may have it
-/// (ignoring case and spaces at the ends); a new paper, way up or band refits the frames ([`repaper`]). A real
+/// Changes a sheet's name, paper or way up. A name must be given and no other sheet of `others` may have it
+/// (ignoring case and spaces at the ends); a new paper or way up refits the frames ([`repaper`]). A real
 /// change marks a generated sheet as changed by hand.
 pub fn edit_sheet(
     def: &mut SheetDef,
     others: &[SheetDef],
     e: &SheetEdit,
-    filled: &BTreeMap<String, String>,
 ) -> Result<(), SheetError> {
     if let Some(n) = &e.name {
         let n = n.trim();
@@ -438,11 +466,8 @@ pub fn edit_sheet(
     if let Some(t) = e.turned {
         def.turned = t;
     }
-    if let Some(b) = e.band {
-        def.band = b;
-    }
-    if def.paper != before.paper || def.turned != before.turned || def.band != before.band {
-        repaper(&before, def, filled);
+    if def.paper != before.paper || def.turned != before.turned {
+        repaper(&before, def);
     }
     if *def != before
         && let Some(a) = def.auto.as_mut()
@@ -455,14 +480,14 @@ pub fn edit_sheet(
 /// How near each edge of a frame must be to the old usable box for the frame to count as filling it, inches.
 const FILLS_TOLERANCE: f64 = 0.05;
 
-/// After a sheet's paper, way up or band changed (`before` is the sheet as it was): the main frame (the first, when
+/// After a sheet's paper or way up changed (`before` is the sheet as it was): the main frame (the first, when
 /// it is not a section cell) and any frame that filled the old usable box (each edge within [`FILLS_TOLERANCE`])
 /// fill the new one; any other keeps its size in inches unless it is bigger than the new usable box, when it shrinks
 /// to that box about its own middle, and is then moved back inside the margin. No frame's map centre or scale
 /// changes. Furniture a person moved stays where it was put.
-pub fn repaper(before: &SheetDef, def: &mut SheetDef, filled: &BTreeMap<String, String>) {
-    let old = default_rect(before, &effective_values(before, filled));
-    let Some(new) = default_rect(def, &effective_values(def, filled)) else {
+pub fn repaper(before: &SheetDef, def: &mut SheetDef) {
+    let old = default_rect(before);
+    let Some(new) = default_rect(def) else {
         return;
     };
     let Some((w, h)) = paper_size(def) else {
@@ -764,8 +789,6 @@ pub struct Gen<'a> {
     pub north: bool,
     /// A title block on the first sheet.
     pub title: bool,
-    /// Footer band kept clear under each frame, inches (0: furniture over the map).
-    pub footer_inches: f64,
 }
 
 /// The id of a generated sheet.
@@ -828,7 +851,7 @@ pub fn generate(g: &Gen) -> Vec<SheetDef> {
                 turned: g.layout.turned,
                 frames: vec![Viewframe {
                     id: "main".into(),
-                    rect: [m, m + g.footer_inches, pw - m, ph - m],
+                    rect: [m, m, pw - m, ph - m],
                     center: c,
                     feet_per_inch: g.feet_per_inch,
                     twist: 0.0,
@@ -841,7 +864,7 @@ pub fn generate(g: &Gen) -> Vec<SheetDef> {
                 }],
                 pieces,
                 values: g.values.clone(),
-                band: g.footer_inches > 0.0,
+                band: false,
                 auto: Some(Auto {
                     group: g.group.to_string(),
                     tile: t.id.clone(),
@@ -960,7 +983,7 @@ fn section_sheet(g: &SectionGen, n: usize) -> SheetDef {
         frames: Vec::new(),
         pieces,
         values: g.values.clone(),
-        band: true,
+        band: false,
         auto: Some(Auto {
             group: g.group.to_string(),
             tile,
@@ -973,9 +996,9 @@ fn section_sheet(g: &SectionGen, n: usize) -> SheetDef {
     }
 }
 
-/// The usable box of a sheet (paper less margins and the title band), inches.
-fn usable(def: &SheetDef, filled: &BTreeMap<String, String>) -> Option<[f64; 4]> {
-    default_rect(def, &effective_values(def, filled))
+/// The usable box of a sheet (paper less margins), inches.
+fn usable(def: &SheetDef) -> Option<[f64; 4]> {
+    default_rect(def)
 }
 
 /// The frame of one section whose cell has its lower left corner at `(x0, y0)`.
@@ -1159,7 +1182,7 @@ pub fn best_section_scale(
         },
         1,
     );
-    let Some(area) = usable(&probe, filled) else {
+    let Some(area) = usable(&probe) else {
         return rows.last().copied().unwrap_or(50.0);
     };
     for fpi in &rows {
@@ -1178,13 +1201,8 @@ pub fn best_section_scale(
 }
 
 /// True when some section's cell is bigger than the usable box of `def` at the scale.
-pub fn section_too_big(
-    def: &SheetDef,
-    sections: &[SectionBox],
-    feet_per_inch: f64,
-    filled: &BTreeMap<String, String>,
-) -> bool {
-    usable(def, filled).is_some_and(|r| {
+pub fn section_too_big(def: &SheetDef, sections: &[SectionBox], feet_per_inch: f64) -> bool {
+    usable(def).is_some_and(|r| {
         sections.iter().any(|s| {
             let (cw, ch) = section_cell(s, feet_per_inch);
             cw > r[2] - r[0] + 1e-9 || ch > r[3] - r[1] + 1e-9
@@ -1285,11 +1303,11 @@ pub fn blank(
             })
             .collect(),
         values: Values::new(),
-        band: true,
+        band: false,
         auto: None,
         extra: Default::default(),
     };
-    let rect = default_rect(&def, &effective_values(&def, &BTreeMap::new()))?;
+    let rect = default_rect(&def)?;
     def.frames.push(Viewframe {
         id: "main".into(),
         rect,

@@ -408,6 +408,7 @@
     const on = ready;
     untrack(() => {
       if (!on) return;
+      if (id) engine.sheetUnband(id); // a sheet an older version kept a furniture band on: its main frame grows to the whole box, once
       let keep = !!held && held === id; // the run that follows the start below
       held = '';
       if (!seeded) {

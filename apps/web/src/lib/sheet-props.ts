@@ -32,7 +32,6 @@ export interface SheetData extends TitleData {
   name: string;
   paper: string;
   turned: boolean;
-  band: boolean;
 }
 
 /** The title block fields a person types (`cave_sheet::title::FIELDS` without the Sheet line, which is the sheet's
@@ -289,7 +288,8 @@ export interface SheetIO {
   sheetSet(sheet: string, e: SheetEdit): string;
 }
 
-/** A stored sheet's settings (decisions 4, 21, 22): Name (one sheet at a time), Paper, Portrait, Band for the title. */
+/** A stored sheet's settings (decisions 4, 21, 22): Name (one sheet at a time), Paper, Portrait. The
+ * title block, scale bar and north arrow always sit over the map, so there is no band to turn on or off. */
 export function sheetProps<S extends Subject>(io: SheetIO, papers: () => string[]): Prop<S>[] {
   const sd = (s: S) => s.data as SheetData;
   const isSheet = (s: S) => s.type === 'sheet';
@@ -298,6 +298,5 @@ export function sheetProps<S extends Subject>(io: SheetIO, papers: () => string[
     { id: 'sheet.name', label: 'Name', group: 'Name', control: 'text', one: true, applies: isSheet, read: (s) => sd(s).name, write: (s, v) => set(s, { name: String(v ?? '') }) },
     { id: 'sheet.paper', label: 'Paper', group: 'Paper', control: 'select', options: () => papers().map((p): [string, string] => [p, p]), applies: isSheet, read: (s) => sd(s).paper, write: (s, v) => set(s, { paper: String(v) }) },
     { id: 'sheet.turned', label: 'Portrait', group: 'Paper', control: 'toggle', applies: isSheet, read: (s) => sd(s).turned, write: (s, v) => set(s, { turned: !!v }) },
-    { id: 'sheet.band', label: 'Band for the title', group: 'Paper', control: 'toggle', applies: isSheet, read: (s) => sd(s).band, write: (s, v) => set(s, { band: !!v }) },
   ];
 }
