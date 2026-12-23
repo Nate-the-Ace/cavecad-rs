@@ -14,6 +14,7 @@ const calls: [string, string, string][] = [];
 const props = styleProps<S>({
   isDrawn: (s) => s.type === 'drawn',
   isMaskable: (s) => s.type === 'drawn' && s.id !== 'a',
+  isWords: (s) => s.type === 'drawn' && s.id.startsWith('w'),
   lookOf: (s) => s.look,
   kindMask: (s) => s.id === 'k',
   setLineLook: (id, part, v) => {
@@ -26,8 +27,8 @@ const by = Object.fromEntries(props.map((p) => [p.id, p]));
 const d = (id: string, look: string): S => ({ type: 'drawn', id, data: null, look, source: 'sheet' });
 const plain = d('a', '');
 const own = d('b', '#00aa00;0.6;0.75;1');
-eq(props.map((p) => p.group), ['Look', 'Look', 'Look', 'Look', 'Look'], 'group');
-eq(props.map((p) => p.id), ['look.color', 'look.weight', 'look.opacity', 'look.mask', 'look.maskscale'], 'ids');
+eq(props.map((p) => p.group), ['Look', 'Look', 'Look', 'Look', 'Look', 'Look', 'Look'], 'group');
+eq(props.map((p) => p.id), ['look.color', 'look.weight', 'look.opacity', 'look.mask', 'look.maskscale', 'look.font', 'look.italic'], 'ids');
 eq(by['look.mask'].applies(plain), false, 'a plain line has no mask');
 eq(by['look.mask'].read(own), '1', 'mask on');
 eq(by['look.mask'].read(d('b', ';;;0')), '0', 'mask off');
@@ -49,6 +50,28 @@ eq(by['look.opacity'].read(own), 25, 'transparency percent');
 eq(by['look.opacity'].read(plain), BY_KIND, 'transparency By Kind');
 eq(by['look.maskscale'].read(d('b', ';;;1;1.25')), 1.25, 'own mask size');
 eq(by['look.maskscale'].read(plain), BY_KIND, 'mask size By Kind');
+// a word's own Font and Italic (spec 2026-12-23-sheet-words-ink W4): words picked on a sheet only
+const word = d('w1', ';;;;;serif;1');
+eq(by['look.font'].applies(own), false, 'a line has no Font');
+eq(by['look.font'].applies(word) && by['look.italic'].applies(word), true, 'a word picked on the sheet has Font and Italic');
+eq(by['look.font'].applies({ ...word, source: 'map' }), false, 'a word picked on the Map has no Font');
+eq(by['look.font'].read(word), 'serif', 'own font');
+eq(by['look.italic'].read(word), '1', 'own italic');
+eq(by['look.italic'].read(d('w2', ';;;;;;0')), '0', 'own upright');
+eq(by['look.font'].read(d('w3', '')), BY_KIND, 'font By Kind');
+eq(by['look.italic'].read(d('w3', '')), BY_KIND, 'italic By Kind');
+eq(by['look.font'].read(d('w4', ';;;;;comic;x')), BY_KIND, 'an unknown font reads By Kind');
+eq(by['look.font'].options!([word]).map(([v]) => v), [BY_KIND, 'sans', 'serif', 'mono', 'cond'], 'font choices');
+calls.length = 0;
+by['look.font'].write(word, 'cond');
+by['look.font'].write(word, BY_KIND);
+by['look.italic'].write(word, '0');
+by['look.italic'].write(word, true);
+by['look.italic'].write(word, null);
+eq(calls, [['w1', 'font', 'cond'], ['w1', 'font', ''], ['w1', 'italic', '0'], ['w1', 'italic', '1'], ['w1', 'italic', '']], 'font and italic writes');
+eq(by['look.font'].write(word, 'comic').startsWith('error'), true, 'an unknown font is refused');
+eq(by['look.italic'].write(word, 'maybe').startsWith('error'), true, 'italic is On, Off or By Kind');
+calls.length = 0;
 // an old note colour and a leader's old paper backing come from the engine already folded into the look text
 eq(by['look.color'].read(d('n', '#ff8800;;;;')), '#ff8800', 'a note colour reads through look.color');
 by['look.opacity'].write(own, 50);
@@ -82,7 +105,7 @@ const rand = () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 const pick = <T,>(xs: T[]): T => xs[Math.floor(rand() * xs.length)];
-const PARTS = ['', ' ', '#00ff00', '#ABCDEF', '#abc', 'red', '0', '1', '-1', '0.5', '1.25', '99', '-5', 'NaN', 'Infinity', '1e9', 'abc', '2', '3.5', ';', '\u0000', '0x10'];
+const PARTS = ['sans', 'serif', 'cond', 'Mono', '', ' ', '#00ff00', '#ABCDEF', '#abc', 'red', '0', '1', '-1', '0.5', '1.25', '99', '-5', 'NaN', 'Infinity', '1e9', 'abc', '2', '3.5', ';', '\u0000', '0x10'];
 const junkLook = (): string => {
   if (rand() < 0.1) return pick(['', ';;;;', ';;;;;;;', 'undefined', 'null']);
   return Array.from({ length: Math.floor(rand() * 7) }, () => pick(PARTS)).join(';');
@@ -95,6 +118,8 @@ const READ_OK: Record<string, (v: Value) => boolean> = {
   'look.opacity': (v) => inRange(v as number, TRANSPARENCY_RANGE),
   'look.mask': (v) => v === '1' || v === '0',
   'look.maskscale': (v) => inRange(v as number, MASK_SCALE_RANGE),
+  'look.font': (v) => v === 'sans' || v === 'serif' || v === 'mono' || v === 'cond',
+  'look.italic': (v) => v === '1' || v === '0',
 };
 const STORED_OK: Record<string, (t: string) => boolean> = {
   color: (t) => /^#[0-9a-f]{6}$/.test(t),
@@ -102,13 +127,15 @@ const STORED_OK: Record<string, (t: string) => boolean> = {
   opacity: (t) => inRange(Number(t), [0, 1]),
   mask: (t) => t === '1' || t === '0',
   maskscale: (t) => inRange(Number(t), MASK_SCALE_RANGE),
+  font: (t) => t === 'sans' || t === 'serif' || t === 'mono' || t === 'cond',
+  italic: (t) => t === '1' || t === '0',
 };
 let fuzzFails = 0;
 const fuzzFail = (m: string) => {
   if (fuzzFails++ < 10) console.error(`FAIL fuzz (seed ${process.env.FUZZ_SEED ?? 'default'}): ${m}`);
 };
 for (let i = 0; i < 2000; i++) {
-  const s = d(rand() < 0.5 ? 'k' : 'b', junkLook());
+  const s = d(pick(['k', 'b', 'w5']), junkLook());
   const p = pick(props);
   const v = pick(JUNK);
   calls.length = 0;

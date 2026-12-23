@@ -1,14 +1,15 @@
 // Map Style per-item properties (spec 2026-12-22-map-style-design): a drawn thing's own Colour, Thickness (paper mm),
-// Transparency and, for symbols, words and leaders, its Mask and Mask size, each By Kind until set. They apply only to
+// Transparency and, for symbols, words and leaders, its Mask and Mask size, and for words its Font and Italic (spec
+// 2026-12-23-sheet-words-ink W4), each By Kind until set. They apply only to
 // things picked on a sheet (`source: 'sheet'`), never to picks in the Map or other working views. Engine-free: the
 // engine door comes in through `io`.
 import type { Prop, Subject, Value } from './properties.ts';
-import { parseItemLook } from './item-look.ts';
+import { FONTS, parseItemLook } from './item-look.ts';
 
 /** The value a property reads and writes for "follow the kind". */
 export const BY_KIND = '';
 
-export type LookPart = 'color' | 'weight' | 'opacity' | 'mask' | 'maskscale';
+export type LookPart = 'color' | 'weight' | 'opacity' | 'mask' | 'maskscale' | 'font' | 'italic';
 
 export interface StyleIO<S> {
   isDrawn: (s: S) => boolean;
@@ -16,6 +17,8 @@ export interface StyleIO<S> {
   isMaskable: (s: S) => boolean;
   /** The subject's own look text (`#rrggbb;mm;opacity;mask;maskscale`, item-look.ts). */
   lookOf: (s: S) => string | undefined;
+  /** Words kinds (text, leaders, passage names, labels): the things with a Font and Italic of their own. */
+  isWords?: (s: S) => boolean;
   /** Whether the subject's kind has a mask in the cave's Map Style (what By Kind gives). */
   kindMask?: (s: S) => boolean;
   setLineLook: (id: string, part: LookPart, value: string) => string;
@@ -26,6 +29,8 @@ export const WEIGHTS_MM = [0.1, 0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1, 1.4, 2];
 /** The ranges the engine holds a look's numbers to (cave-style `WEIGHT_RANGE_MM`, `MASK_SCALE_RANGE`). */
 export const WEIGHT_RANGE_MM: [number, number] = [0.05, 3];
 export const MASK_SCALE_RANGE: [number, number] = [1, 3];
+/** The Font choices: By Kind, then the four families (cave_style::Font). */
+export const FONT_CHOICES: [string, string][] = [[BY_KIND, 'By Kind'], ['sans', 'Sans'], ['serif', 'Serif'], ['mono', 'Mono'], ['cond', 'Condensed']];
 /** Transparency in percent (opacity 1 is 0 %). */
 export const TRANSPARENCY_RANGE: [number, number] = [0, 100];
 
@@ -48,6 +53,7 @@ export const onSheet = (s: Subject): boolean => s.source === 'sheet';
 export function styleProps<S extends Subject>(io: StyleIO<S>): Prop<S>[] {
   const drawnOnSheet = (s: S) => onSheet(s) && io.isDrawn(s);
   const maskableOnSheet = (s: S) => onSheet(s) && io.isMaskable(s);
+  const wordsOnSheet = (s: S) => onSheet(s) && !!io.isWords?.(s);
   const own = (s: S) => parseItemLook(io.lookOf(s));
   /** Writes a number part held to `range` (By Kind clears it); a value that is no number is refused before the engine. */
   const writeNumber = (s: S, part: LookPart, v: Value, range: [number, number], toStored: (n: number) => number = (n) => n): string => {
@@ -107,6 +113,29 @@ export function styleProps<S extends Subject>(io: StyleIO<S>): Prop<S>[] {
       disabled: (s) => (maskOn(s) ? null : 'Mask is off'),
       read: (s) => own(s).maskScale ?? BY_KIND,
       write: (s, v) => writeNumber(s, 'maskscale', v, MASK_SCALE_RANGE, (n) => round(n, 3)),
+    },
+    {
+      id: 'look.font', label: 'Font', group: 'Look', control: 'select', applies: wordsOnSheet,
+      options: () => FONT_CHOICES,
+      read: (s) => own(s).font ?? BY_KIND,
+      write: (s, v) => {
+        if (isByKind(v)) return io.setLineLook(s.id, 'font', BY_KIND);
+        const t = String(v).trim();
+        return (FONTS as readonly string[]).includes(t) ? io.setLineLook(s.id, 'font', t) : 'error: Font is Sans, Serif, Mono, Condensed or By Kind';
+      },
+    },
+    {
+      id: 'look.italic', label: 'Italic', group: 'Look', control: 'select', applies: wordsOnSheet,
+      options: () => [[BY_KIND, 'By Kind'], ['1', 'On'], ['0', 'Off']],
+      read: (s) => {
+        const i = own(s).italic;
+        return i === null ? BY_KIND : i ? '1' : '0';
+      },
+      write: (s, v) => {
+        if (isByKind(v)) return io.setLineLook(s.id, 'italic', BY_KIND);
+        const t = v === true ? '1' : v === false ? '0' : String(v).trim();
+        return t === '1' || t === '0' ? io.setLineLook(s.id, 'italic', t) : 'error: Italic is On, Off or By Kind';
+      },
     },
   ] as Prop<S>[];
 }

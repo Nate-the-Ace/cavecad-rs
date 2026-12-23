@@ -400,12 +400,13 @@ export const DRAWN_PROPERTIES: Prop[] = [
     read: (s) => drawn(s).flip,
     write: (s, v) => engine.setLineFlip(s.id, !!v),
   },
-  // a drawn thing's own Colour, Thickness, Transparency, Mask and Mask size, each By Kind until set (Map Style; a note's
+  // a drawn thing's own Colour, Thickness, Transparency, Mask and Mask size (and a word's Font and Italic), each By Kind until set (Map Style; a note's
   // old colour and a leader's old paper backing read through them)
   ...styleProps<Subject>({
     isDrawn,
     isMaskable: (s) => isLeader(s) || hasWords(s) || (isDrawn(s) && isSymbolKind(kindOf(s))),
     lookOf: (s) => drawn(s).look,
+    isWords: (s) => isDrawn(s) && ['text', 'callout', 'name', 'label'].includes(kindOf(s)), // the words kinds: a Font and Italic of their own on sheets
     kindMask,
     // the Look applies only to things picked on a sheet, so it is the Sheet panel's work: one step in `sheets` (its Undo)
     setLineLook: (id, part, v) => engine.setLineLookIn('sheets', id, part, v), // the panel that wrote calls changed()
