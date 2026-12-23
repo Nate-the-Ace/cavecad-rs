@@ -406,7 +406,8 @@ export const DRAWN_PROPERTIES: Prop[] = [
     isMaskable: (s) => isLeader(s) || hasWords(s) || (isDrawn(s) && isSymbolKind(kindOf(s))),
     lookOf: (s) => drawn(s).look,
     kindMask,
-    setLineLook: (id, part, v) => engine.setLineLook(id, part, v), // the panel that wrote calls changed()
+    // the Look applies only to things picked on a sheet, so it is the Sheet panel's work: one step in `sheets` (its Undo)
+    setLineLook: (id, part, v) => engine.setLineLookIn('sheets', id, part, v), // the panel that wrote calls changed()
   }),
   // the words of a note, a text or a label
   styleSelect('text.font', 'Type face', 'Text format', 'font', FONT_LABELS, hasWords),

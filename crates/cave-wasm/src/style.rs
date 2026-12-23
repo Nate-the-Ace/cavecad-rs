@@ -205,6 +205,31 @@ pub fn set_line_look(id: &str, part: &str, value: &str) -> String {
     })
 }
 
+/// `set_line_look`, recorded as one undo step in `scope`'s history instead of the line's view: the Sheet panel sets a
+/// line's look from what is picked on a sheet, so its Undo (`sheets`) takes it back and the Map's does not.
+#[wasm_bindgen]
+pub fn set_line_look_in(scope: &str, id: &str, part: &str, value: &str) -> String {
+    let Ok(line) = id.parse::<cave_id::Id>() else {
+        return "error: no such line".into();
+    };
+    let result = DOC.with(|d| {
+        let mut slot = d.borrow_mut();
+        let doc = slot.as_mut().ok_or("no cave is open")?;
+        let actions =
+            cave_draw::set_item_look(doc, line, part, value).map_err(|e| format!("{e:?}"))?;
+        if actions.is_empty() {
+            return Ok::<(), String>(());
+        }
+        let edit = doc.edit(actions).map_err(|e| format!("{e:?}"))?;
+        record_edit(scope, &edit);
+        Ok::<(), String>(())
+    });
+    match result {
+        Ok(()) => "ok".into(),
+        Err(e) => format!("error: {e}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -364,5 +389,35 @@ mod tests {
         assert!(undo("map"), "one step in the map's history");
         let info: serde_json::Value = serde_json::from_str(&line_info(&id)).unwrap();
         assert_eq!(info["look"], ";;;;");
+    }
+
+    #[test]
+    fn a_look_set_on_a_sheet_undoes_in_the_sheets_history_only() {
+        open_demo(CAVE);
+        assert_eq!(
+            add_map_line("wall", "[[0,5],[2,5],[4,5]]", "", false, true, "", ""),
+            "ok"
+        );
+        let lines: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true)).unwrap();
+        let id = lines[0]["id"].as_str().unwrap().to_string();
+        let look = |id: &str| -> String {
+            let info: serde_json::Value = serde_json::from_str(&line_info(id)).unwrap();
+            info["look"].as_str().unwrap().to_string()
+        };
+        assert_eq!(set_line_look_in("sheets", &id, "color", "#00aa00"), "ok");
+        assert!(look(&id).starts_with("#00aa00;"));
+        // the Map's undo takes back the line it drew, not the sheet's look change: redo it and the look is still there
+        assert!(undo("map"), "the map's own step (drawing the line)");
+        assert!(crate::redo("map"));
+        assert!(
+            look(&id).starts_with("#00aa00;"),
+            "the map's undo left the sheet's look alone"
+        );
+        assert!(undo("sheets"), "one step in the sheets' history");
+        assert_eq!(look(&id), ";;;;");
+        assert_eq!(
+            set_line_look_in("sheets", "nope", "color", "#00aa00"),
+            "error: no such line"
+        );
     }
 }

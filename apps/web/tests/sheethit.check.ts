@@ -1,6 +1,7 @@
 // Picking on a sheet (lib/sheet-hit.ts): a click on the paper finds the drawn line, symbol or word under it through the
 // same transforms the sheet is drawn with; bare frame paper finds nothing (so the panel's frame picking goes on as before).
 import { quickWindows, sheetHits, storedWindows, windowAt, type SheetLine } from '../src/lib/sheet-hit.ts';
+import { frameTransform, mapTransform } from '../src/lib/sheet-geom.ts';
 import type { PlacedFrame, SheetPlan } from '../src/lib/engine';
 
 let failed = 0;
@@ -56,6 +57,24 @@ eq(sheetHits(quickWindows(plan, bounds), H, lines, [0.2, 0.2], PX), [], 'the qui
 // topmost first: a symbol drawn after the wall, over it, comes first
 const over: SheetLine = { id: 's2', kind: 'sym-stal', closed: false, points: [[0, 0, 0], [0, 0.5, 0]] };
 eq(sheetHits(storedWindows([main]), H, [wall, over], [3, 2.5], PX), ['s2', 'w1'], 'what is drawn last is picked first');
+
+// the round trip: where the sheet DRAWS a line's point (drawSheet / drawStoredSheet: P(to(x, y)) with P(p) = [p.x * px,
+// H - p.y * px] and H = h * px, `to` the transform sheet-draw.ts uses), turned back into paper inches the way the Sheet panel turns a
+// pointer (paperAt: [sx / k, h - sy / k]), is a click that hits that line
+const drawnAt = (to: (x: number, y: number) => [number, number], h: number, px: number, x: number, y: number): [number, number] => {
+  const [ix, iy] = to(x, y);
+  return [ix * px, h * px - iy * px];
+};
+const pointerAt = (h: number, px: number, s: [number, number]): [number, number] => [s[0] / px, h - s[1] / px];
+const drawnLine: SheetLine = { id: 'd1', kind: 'ledge', closed: false, points: [[-12, -3, 0], [4, 2, 0], [14, 1, 0]] };
+for (const zoom of [37, 100, 260]) {
+  const s = drawnAt(mapTransform(plan, bounds), H, zoom, 4, 2); // a fit point of the line, drawn on the quick sheet
+  eq(sheetHits(quickWindows(plan, bounds), H, [drawnLine], pointerAt(H, zoom, s), zoom), ['d1'], `quick sheet at ${zoom} px/in: a click on the drawn line hits it`);
+  eq(sheetHits(quickWindows(plan, bounds), H, [drawnLine], pointerAt(H, zoom, [s[0], s[1] - 20]), zoom), [], `quick sheet at ${zoom} px/in: 20 px above it misses`);
+  const f = frame('t', [1, 1, 9, 7], { center: [2, 1], k: 0.2, twist: 33 });
+  const t = drawnAt(frameTransform(f), H, zoom, 14, 1); // the line's last point, through a turned frame
+  eq(sheetHits(storedWindows([f]), H, [drawnLine], pointerAt(H, zoom, t), zoom), ['d1'], `turned frame at ${zoom} px/in: a click on the drawn line hits it`);
+}
 
 if (failed) process.exit(1);
 console.log('sheet hit: ok');
