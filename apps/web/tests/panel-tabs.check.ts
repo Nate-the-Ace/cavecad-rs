@@ -1,5 +1,6 @@
 // Run: npm run test:paneltabs
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { CONTEXT_ID, NO_CTX, contextTabs, isRealSwitch, onActiveChange, onContextEnd, onContextStart, onPanelActive, onPanelLeave, PANEL_PREFIX, type Ctx, type TabState } from '../src/lib/panel-tabs.ts';
 
 const P = (id: string) => PANEL_PREFIX + id;
@@ -92,4 +93,19 @@ assert.equal(isRealSwitch({ prev: 'map', next: 'notebook', prevOpen: false, poin
 assert.equal(isRealSwitch({ prev: 'map', next: 'map', prevOpen: true, pointerRecent: true }), false); // clicked again into the same panel
 assert.equal(isRealSwitch({ prev: '', next: 'map', prevOpen: false, pointerRecent: true }), true);
 assert.equal(isRealSwitch({ prev: 'map', next: '', prevOpen: true, pointerRecent: true }), false);
+
+// every panel tab's group has a key, and no two share one (the ribbon keeps fold widths by key; names repeat: Show, Passage)
+const dir = new URL('../src/components/tabs/', import.meta.url);
+const keys: string[] = [];
+for (const f of readdirSync(dir).filter((n) => n.endsWith('-tab.ts') || n.endsWith('-tabs.ts'))) {
+  const src = readFileSync(new URL(f, dir), 'utf8');
+  const named = (src.match(/\bname: /g) ?? []).length;
+  const keyed = (src.match(/\bkey: /g) ?? []).length;
+  assert.ok(keyed >= named, `${f}: a group without a key`);
+  for (const m of src.matchAll(/\bkey: '([^']+)'/g)) keys.push(m[1]);
+  // scans-tab builds its groups with group(name, part): the key is scans:<part>
+  if (src.includes('key: `scans:${part}`')) for (const m of src.matchAll(/group\('[^']+', '([^']+)'\)/g)) keys.push(`scans:${m[1]}`);
+}
+assert.ok(keys.length > 20, 'the tab files were read');
+assert.equal(new Set(keys).size, keys.length, `repeated group keys: ${keys.filter((k, i) => keys.indexOf(k) !== i)}`);
 console.log('panel tabs ok');

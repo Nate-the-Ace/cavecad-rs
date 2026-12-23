@@ -5,12 +5,12 @@ import SectionTab from './SectionTab.svelte';
 
 /** The groups of the Profile panel's tab: which run, and what shows. */
 export const profileTab = (): Group[] => [
-  { name: 'Run', items: [], custom: ProfileTab, props: { part: 'run' } },
-  { name: 'Show', items: [], custom: ProfileTab, props: { part: 'show' } },
+  { name: 'Run', key: 'profile:run', items: [], custom: ProfileTab, props: { part: 'run' } },
+  { name: 'Show', key: 'profile:show', items: [], custom: ProfileTab, props: { part: 'show' } },
 ];
 
 /** The groups of the Cross Section panel's tab: which station, and what shows. */
 export const sectionTab = (): Group[] => [
-  { name: 'Station', items: [], custom: SectionTab, props: { part: 'station' } },
-  { name: 'Show', items: [], custom: SectionTab, props: { part: 'show' } },
+  { name: 'Station', key: 'section:station', items: [], custom: SectionTab, props: { part: 'station' } },
+  { name: 'Show', key: 'section:show', items: [], custom: SectionTab, props: { part: 'show' } },
 ];

@@ -10,17 +10,17 @@ import { PenTool, Layers, Mountain, SlidersHorizontal, Eye, Box, Cylinder, ScanL
 
 /** The groups of the Map panel's tab; Surface only while the cave has surface data (as the Map menu showed it). */
 export const mapTab = (): Group[] => [
-  { name: 'Show', items: [], custom: MapTab, props: { part: 'show' } },
-  { name: 'Sketches', items: [], custom: MapTab, props: { part: 'sketches' } },
+  { name: 'Show', key: 'map:show', items: [], custom: MapTab, props: { part: 'show' } },
+  { name: 'Sketches', key: 'map:sketches', items: [], custom: MapTab, props: { part: 'sketches' } },
   {
-    name: 'Passage',
+    name: 'Passage', key: 'map:passage',
     items: [
       { label: 'Void', icon: Box, title: 'The cave void: the survey passage joined with what clips measured', run: () => setOption('passage3d', 'void'), pressed: () => option<string>('passage3d', 'void') === 'void' },
       { label: 'Survey tube', icon: Cylinder, title: 'The passage from the survey only', run: () => setOption('passage3d', 'tube'), pressed: () => option<string>('passage3d', 'void') === 'tube' },
     ],
   },
   {
-    name: '3D colour',
+    name: '3D colour', key: 'map:3d-colour',
     items: [
       { label: 'Surface', icon: Layers, title: 'Floor, wall and ceiling', run: () => setOption('color3d', 'surface'), pressed: () => option<string>('color3d', 'surface') === 'surface' },
       { label: 'Source', icon: ScanLine, title: 'What shaped each part: clips, drawn sections, LRUD, filled in', run: () => setOption('color3d', 'source'), pressed: () => option<string>('color3d', 'surface') === 'source' },
@@ -29,7 +29,7 @@ export const mapTab = (): Group[] => [
     ],
   },
   {
-    name: 'Look',
+    name: 'Look', key: 'map:look',
     items: [
       { label: 'Ink style', icon: PenTool, title: 'Ink style: every line drawn as if inked by hand (wobble, thick and thin, tapered ends). Changes only the picture, on screen and on printed sheets', run: () => setOption('handInk', !option('handInk', false)), pressed: () => option('handInk', false) },
       { label: 'Depth shading', icon: Layers, title: 'Depth shading: the passage floor is washed darker the deeper it lies, from the survey itself, with a key in the corner. Seen on the Map from the top', run: () => setOption('depthShade', !option('depthShade', false)), pressed: () => option('depthShade', false) },
@@ -38,7 +38,7 @@ export const mapTab = (): Group[] => [
       { label: 'Thaw all', icon: Eye, title: 'Thaw all: show every type that Freeze (or the Map menu) has hidden', run: thawAll, disabled: () => !anyFrozen() },
     ],
   },
-  { name: 'Clips', items: [], custom: MapTab, props: { part: 'clips' } },
-  ...(surface.layers !== null ? [{ name: 'Surface', items: [], custom: MapTab, props: { part: 'surface' } }] : []),
-  { name: 'View', items: [], custom: MapTab, props: { part: 'view' } },
+  { name: 'Clips', key: 'map:clips', items: [], custom: MapTab, props: { part: 'clips' } },
+  ...(surface.layers !== null ? [{ name: 'Surface', key: 'map:surface', items: [], custom: MapTab, props: { part: 'surface' } }] : []),
+  { name: 'View', key: 'map:view', items: [], custom: MapTab, props: { part: 'view' } },
 ];
