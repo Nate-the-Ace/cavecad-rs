@@ -327,3 +327,19 @@ fn an_unchanged_item_look_writes_nothing() {
             .is_empty()
     );
 }
+
+#[test]
+fn stored_numbers_out_of_range_read_back_held_to_their_range() {
+    let mut doc = Document::new(ActorId(1));
+    // as an older, newer or damaged file might have them
+    doc.edit(cave_draw::blobs::put(&doc, "style.wall.weight", "99"))
+        .unwrap();
+    doc.edit(cave_draw::blobs::put(&doc, "style.wall.opacity", "4.87"))
+        .unwrap();
+    doc.edit(cave_draw::blobs::put(&doc, "style.wall.maskscale", "-5"))
+        .unwrap();
+    let w = &map_style(&doc).kinds["wall"];
+    assert_eq!(w.weight_mm, Some(3.0));
+    assert_eq!(w.opacity, Some(1.0));
+    assert_eq!(w.mask_scale, Some(1.0));
+}

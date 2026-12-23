@@ -417,8 +417,15 @@ fn corrupt_or_newer_settings_read_as_unset_and_resolve_in_range() {
             if o.paper != stored.get("style.paper").and_then(|t| Rgb::parse(t)) {
                 return Err(format!("paper {:?}", o.paper));
             }
-            // each value read back is exactly what its stored text says, and only when that text is readable
-            let number = |t: &str| t.trim().parse::<f64>().ok().filter(|n| n.is_finite());
+            // each value read back is what its stored text says, held to its range and rounded to 0.001, and only
+            // when that text is readable
+            let held = |t: &str, (lo, hi): (f64, f64)| {
+                t.trim()
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|n| n.is_finite())
+                    .map(|n| (n.clamp(lo, hi) * 1000.0).round() / 1000.0)
+            };
             for (key, text) in &stored {
                 let Some((kind, part)) = key["style.".len()..].rsplit_once('.') else {
                     continue;
@@ -426,9 +433,9 @@ fn corrupt_or_newer_settings_read_as_unset_and_resolve_in_range() {
                 let p = o.kinds.get(kind).cloned().unwrap_or_default();
                 let fine = match part {
                     "color" => p.color == Rgb::parse(text),
-                    "weight" => p.weight_mm == number(text),
-                    "opacity" => p.opacity == number(text),
-                    "maskscale" => p.mask_scale == number(text),
+                    "weight" => p.weight_mm == held(text, WEIGHT_RANGE_MM),
+                    "opacity" => p.opacity == held(text, (0.0, 1.0)),
+                    "maskscale" => p.mask_scale == held(text, MASK_SCALE_RANGE),
                     "linetype" => {
                         p.linetype.as_deref() == Some(text.trim()).filter(|l| known_linetype(l))
                     }
@@ -457,7 +464,6 @@ fn corrupt_or_newer_settings_read_as_unset_and_resolve_in_range() {
 }
 
 #[test]
-#[ignore = "bug: map_style reads a stored out-of-range number (style.wall.weight = 99) back unclamped"]
 fn corrupt_settings_never_read_back_out_of_range() {
     let seed = seed();
     let mut rng = Rng(seed);

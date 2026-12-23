@@ -32,6 +32,23 @@ fn number(text: &str) -> Option<f64> {
     text.trim().parse::<f64>().ok().filter(|n| n.is_finite())
 }
 
+/// The range a numeric look part (`weight` mm, `opacity`, `maskscale`) is held to, `None` for other parts.
+fn part_range(part: &str) -> Option<(f64, f64)> {
+    match part {
+        "weight" => Some(WEIGHT_RANGE_MM),
+        "opacity" => Some((0.0, 1.0)),
+        "maskscale" => Some(MASK_SCALE_RANGE),
+        _ => None,
+    }
+}
+
+/// A numeric look part read from text, held to its range and rounded to 0.001: the one rule for reading a stored
+/// value and for checking one about to be written, so the two cannot drift.
+fn part_number(part: &str, text: &str) -> Option<f64> {
+    let (lo, hi) = part_range(part)?;
+    number(text).map(|n| (n.clamp(lo, hi) * 1000.0).round() / 1000.0)
+}
+
 fn mask_value(text: &str) -> Option<bool> {
     match text.trim() {
         "1" => Some(true),
@@ -54,11 +71,11 @@ pub fn map_style(doc: &Document) -> Overrides {
         let p: &mut PartLook = o.kinds.entry(kind.to_string()).or_default();
         match part {
             "color" => p.color = Rgb::parse(&value),
-            "weight" => p.weight_mm = number(&value),
-            "opacity" => p.opacity = number(&value),
+            "weight" => p.weight_mm = part_number(part, &value),
+            "opacity" => p.opacity = part_number(part, &value),
             "linetype" => p.linetype = Some(value.trim().to_string()).filter(|l| known_linetype(l)),
             "mask" => p.mask = mask_value(&value),
-            "maskscale" => p.mask_scale = number(&value),
+            "maskscale" => p.mask_scale = part_number(part, &value),
             _ => {}
         }
     }
@@ -70,17 +87,13 @@ pub fn map_style(doc: &Document) -> Overrides {
 fn stored(part: &str, value: &str) -> Option<String> {
     match part {
         "color" => Rgb::parse(value).map(Rgb::hex),
-        "weight" => number(value)
-            .map(|w| crate::short_number(w.clamp(WEIGHT_RANGE_MM.0, WEIGHT_RANGE_MM.1))),
-        "opacity" => number(value).map(|o| crate::short_number(o.clamp(0.0, 1.0))),
+        "weight" | "opacity" | "maskscale" => part_number(part, value).map(crate::short_number),
         "linetype" => Some(value.trim().to_string()).filter(|l| known_linetype(l)),
         "mask" => match value.trim() {
             "1" | "on" | "true" => Some("1".into()),
             "0" | "off" | "false" => Some("0".into()),
             _ => None,
         },
-        "maskscale" => number(value)
-            .map(|s| crate::short_number(s.clamp(MASK_SCALE_RANGE.0, MASK_SCALE_RANGE.1))),
         _ => None,
     }
 }
@@ -194,11 +207,11 @@ pub fn set_item_look(
 ) -> Result<Vec<Action>, DrawError> {
     drawn_in(doc, id).ok_or(DrawError::NoStations)?;
     let clear = value.trim().is_empty();
-    let clamped = |range: (f64, f64)| -> Result<Value, DrawError> {
-        let n = number(value).ok_or(DrawError::BadStyle)?;
-        // rounded as kind values are, so writing back a shown value changes nothing
-        let r = (n.clamp(range.0, range.1) * 1000.0).round() / 1000.0;
-        Ok(Value::Number(Some(r)))
+    // held and rounded as kind values are, so writing back a shown value changes nothing
+    let clamped = || -> Result<Value, DrawError> {
+        Ok(Value::Number(Some(
+            part_number(part, value).ok_or(DrawError::BadStyle)?,
+        )))
     };
     let (field, v) = match part {
         "color" if clear => (Field::FeatureColor, Value::Text(String::new())),
@@ -207,11 +220,11 @@ pub fn set_item_look(
             Value::Text(Rgb::parse(value).ok_or(DrawError::BadStyle)?.hex()),
         ),
         "weight" if clear => (Field::FeatureWeight, Value::Number(None)),
-        "weight" => (Field::FeatureWeight, clamped(WEIGHT_RANGE_MM)?),
+        "weight" => (Field::FeatureWeight, clamped()?),
         "opacity" if clear => (Field::FeatureOpacity, Value::Number(None)),
-        "opacity" => (Field::FeatureOpacity, clamped((0.0, 1.0))?),
+        "opacity" => (Field::FeatureOpacity, clamped()?),
         "maskscale" if clear => (Field::FeatureMaskScale, Value::Number(None)),
-        "maskscale" => (Field::FeatureMaskScale, clamped(MASK_SCALE_RANGE)?),
+        "maskscale" => (Field::FeatureMaskScale, clamped()?),
         "mask" if clear => (Field::FeatureMask, Value::Text(String::new())),
         "mask" => (
             Field::FeatureMask,
