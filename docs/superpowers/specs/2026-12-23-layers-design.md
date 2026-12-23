@@ -54,6 +54,15 @@ Claude's calls (for review):
 - C8. Near-black ink, with Layer looks on, is drawn in the theme's text colour on a dark view and near-white ink in the
   light theme (AutoCAD's colour 7).
 
+## Storage location (checked against the Caves folder change, 2026-12-23)
+
+The desktop app now keeps every cave in one Caves folder (`docs/superpowers/specs/2026-12-23-caves-folder-design.md`,
+commit `d1fadb5b`, which this branch already sits on). Layers do not care where a cave's folder is: everything here lives
+in the cave's op log, which travels inside the `.cavecad` file wherever the folder is moved or copied (the folder move
+copies and checks each cave whole). Nothing is stored beside the cave file or in the Caves folder. The one device setting,
+**Layer looks**, joins the dock settings' Display section (`lib/settings-default.ts`, next to the new Files section), and
+the once-only adoption of old `hide.<type>` switches (C1) reads device options, not the folder.
+
 ## Data (op log; no file format change)
 
 A new kind of authored object is an entity with a stable id and its settings are `set` ops (CLAUDE.md format rules).
