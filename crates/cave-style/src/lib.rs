@@ -2,14 +2,22 @@
 //!
 //! There are no layers. Each thing a person sees has a *type* (`wall`, `ledge`, `pit`, `splay`,
 //! a symbol's name, ...) and the type decides its colour, weight and linetype, here and nowhere
-//! else. The viewer and the DXF export both read this table, so a change here changes both.
-//! Showing and hiding is a view filter by type and trip and is not part of this crate.
-//!
-//! Colours are *inks*, not fixed numbers: the viewer maps an ink onto its light or dark theme, and
-//! the DXF export maps it onto an AutoCAD colour index. DXF layers are an export artefact only,
-//! named here from the type (and the trip, when a drawing is split by trip).
+//! else. The viewer reads this table; a cave's Map Style (see `look`, `overrides`, `presets`) is
+//! laid over it. Showing and hiding is a view filter by type and trip and is not part of this
+//! crate.
 
 use serde::Serialize;
+
+mod look;
+mod overrides;
+mod presets;
+
+pub use look::{
+    KindLook, PX_PER_MM, Rgb, WEIGHT_RANGE_MM, default_color, default_look, family_key,
+    known_linetype, linetype_name, symbol_look,
+};
+pub use overrides::{Overrides, PartLook};
+pub use presets::{PRESETS, Preset, preset, preset_or_default};
 
 /// A colour role. The viewer picks the theme colour; the DXF export picks a colour index.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

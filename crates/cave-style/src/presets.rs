@@ -1,0 +1,93 @@
+//! Built-in map styles a caver can start from.
+
+use crate::Ink;
+use crate::look::{KindLook, Rgb, WEIGHT_RANGE_MM};
+
+/// A built-in style: a paper, colours remapped by ink role, and a weight factor.
+#[derive(Clone, Copy, Debug)]
+pub struct Preset {
+    /// Name shown to people (and stored in `style.preset`).
+    pub name: &'static str,
+    /// Paper colour.
+    pub paper: Rgb,
+    /// Ink roles drawn in another colour than their default.
+    pub inks: &'static [(Ink, Rgb)],
+    /// Colour for every ink role not in `inks`; `None` keeps each role's default.
+    pub others: Option<Rgb>,
+    /// Every weight multiplied by this.
+    pub weight: f64,
+}
+
+impl Preset {
+    /// The look of a kind with ink `ink` and built-in look `base` under this preset.
+    pub fn look(&self, base: KindLook, ink: Ink) -> KindLook {
+        let color = self
+            .inks
+            .iter()
+            .find(|(i, _)| *i == ink)
+            .map(|(_, c)| *c)
+            .or(self.others)
+            .unwrap_or(base.color);
+        KindLook {
+            color,
+            weight_mm: (base.weight_mm * self.weight).clamp(WEIGHT_RANGE_MM.0, WEIGHT_RANGE_MM.1),
+            ..base
+        }
+    }
+}
+
+const fn c(r: u8, g: u8, b: u8) -> Rgb {
+    Rgb(r, g, b)
+}
+
+/// The built-in styles, in the order the list shows them. The first is the style of a cave that has none.
+pub const PRESETS: &[Preset] = &[
+    Preset {
+        name: "Classic ink",
+        paper: c(0xff, 0xff, 0xff),
+        inks: &[],
+        others: None,
+        weight: 1.0,
+    },
+    Preset {
+        name: "Field sketch",
+        paper: c(0xf3, 0xec, 0xd9),
+        inks: &[
+            (Ink::Text, c(0x3b, 0x2f, 0x22)),
+            (Ink::Station, c(0x3b, 0x2f, 0x22)),
+            (Ink::Muted, c(0x7a, 0x6a, 0x55)),
+            (Ink::Survey, c(0xb3, 0x26, 0x1e)),
+        ],
+        others: None,
+        weight: 1.15,
+    },
+    Preset {
+        name: "Blueprint",
+        paper: c(0x12, 0x3a, 0x63),
+        inks: &[
+            (Ink::Text, c(0xe8, 0xf1, 0xff)),
+            (Ink::Station, c(0xe8, 0xf1, 0xff)),
+            (Ink::Muted, c(0x8f, 0xb3, 0xe0)),
+            (Ink::Survey, c(0xff, 0xd1, 0x66)),
+        ],
+        others: Some(c(0xbc, 0xd4, 0xf5)),
+        weight: 1.0,
+    },
+    Preset {
+        name: "Print B&W",
+        paper: c(0xff, 0xff, 0xff),
+        inks: &[(Ink::Muted, c(0x55, 0x55, 0x55))],
+        others: Some(c(0x11, 0x11, 0x11)),
+        weight: 1.0,
+    },
+];
+
+/// The built-in style called `name`.
+pub fn preset(name: &str) -> Option<&'static Preset> {
+    PRESETS.iter().find(|p| p.name == name)
+}
+
+/// The built-in style called `name`, or Classic ink for an empty or unknown name.
+pub fn preset_or_default(name: &str) -> &'static Preset {
+    preset(name).unwrap_or(&PRESETS[0])
+}
