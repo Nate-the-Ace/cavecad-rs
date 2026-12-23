@@ -14,7 +14,7 @@ const ten = () => 10;
 
 // Straight line, left to right: 3 letters of 10 px centred on a 100 px line sit at 40, 50, 60.
 {
-  const g = layoutCurveText([{ x: 0, y: 0 }, { x: 100, y: 0 }], 'ABC', ten);
+  const g = layoutCurveText([{ x: 0, y: 0 }, { x: 100, y: 0 }], 'ABC', ten, 0, 0);
   ok(g.length === 3, 'one glyph per letter');
   ok(near(g[0].x, 40) && near(g[1].x, 50) && near(g[2].x, 60), 'centred on a straight line');
   ok(g.every((p) => near(p.y, 0) && near(p.angle, 0)), 'on the line, level');
@@ -23,7 +23,7 @@ const ten = () => 10;
 
 // Reversed line: drawn right to left, the text still reads left to right and stays upright.
 {
-  const g = layoutCurveText([{ x: 100, y: 0 }, { x: 0, y: 0 }], 'ABC', ten);
+  const g = layoutCurveText([{ x: 100, y: 0 }, { x: 0, y: 0 }], 'ABC', ten, 0, 0);
   ok(near(g[0].x, 40) && near(g[2].x, 60), 'reversed curve is walked backwards');
   ok(g.every((p) => near(p.angle, 0)), 'reversed curve stays upright');
 }
@@ -35,7 +35,7 @@ const ten = () => 10;
     const a = Math.PI + (i * Math.PI) / 180;
     pts.push({ x: 100 * Math.cos(a), y: 100 * Math.sin(a) });
   }
-  const g = layoutCurveText(pts, 'ABC', ten);
+  const g = layoutCurveText(pts, 'ABC', ten, 0, 0);
   ok(near(g[1].x, 0, 0.5) && near(g[1].y, -100, 0.5), 'middle letter sits at the top of the arc');
   ok(near(g[1].angle, 0, 0.02), 'level at the top');
   ok(g[0].angle < 0 && g[2].angle > 0, 'letters turn with the curve');
@@ -46,14 +46,45 @@ const ten = () => 10;
 // Overrun: 10 letters (100 px) on a 40 px line run 30 px past each end along the line.
 {
   const g = layoutCurveText([{ x: 0, y: 0 }, { x: 40, y: 0 }], 'ABCDEFGHIJ', ten);
-  ok(near(g[0].x, -25) && near(g[9].x, 65), 'overruns evenly at both ends');
+  ok(near(g[0].x, -25) && near(g[9].x, 65), 'overruns evenly at both ends (no spreading when longer than the curve)');
   ok(near(g[0].x + g[9].x, 40), 'still centred');
 }
 
 // Spacing: 5 px between letters widens the run to 40 px.
 {
-  const g = layoutCurveText([{ x: 0, y: 0 }, { x: 100, y: 0 }], 'ABC', ten, 5);
+  const g = layoutCurveText([{ x: 0, y: 0 }, { x: 100, y: 0 }], 'ABC', ten, 5, 0);
   ok(near(g[0].x, 35) && near(g[1].x, 50) && near(g[2].x, 65), 'spread by the spacing');
+}
+
+// Spread along the passage (the default): a short name on a long curve spans about 90% of it, centred.
+{
+  const g = layoutCurveText([{ x: 0, y: 0 }, { x: 1000, y: 0 }], 'ABCD', ten);
+  const span = g[3].x + 5 - (g[0].x - 5); // outer edges of the first and last letters
+  ok(near(span, 900), `a short name spans 90% of the curve, got ${span}`);
+  ok(near(g[0].x - 5, 50) && near(g[3].x + 5, 950), 'spread name is centred');
+  ok(near(g[1].x - g[0].x, g[2].x - g[1].x) && near(g[2].x - g[1].x, g[3].x - g[2].x), 'spread evenly');
+}
+// A spread name on the arc still stays on the arc and level at its middle.
+{
+  const pts = [];
+  for (let i = 0; i <= 180; i++) {
+    const a = Math.PI + (i * Math.PI) / 180;
+    pts.push({ x: 100 * Math.cos(a), y: 100 * Math.sin(a) });
+  }
+  const g = layoutCurveText(pts, 'ABC', ten);
+  ok(g.every((p) => near(Math.hypot(p.x, p.y), 100, 0.5)) && near(g[1].angle, 0, 0.02), 'spread along the arc');
+}
+// The Spacing setting is the least gap: wider than the spread, it wins (and the name may overrun).
+{
+  const g = layoutCurveText([{ x: 0, y: 0 }, { x: 100, y: 0 }], 'ABC', ten, 60);
+  ok(near(g[1].x - g[0].x, 70) && near(g[1].x, 50), 'spacing above the spread is kept');
+  const h = layoutCurveText([{ x: 0, y: 0 }, { x: 100, y: 0 }], 'ABC', ten, 5);
+  ok(near(h[0].x - 5, 5) && near(h[2].x + 5, 95), 'spacing below the spread gives way to it');
+}
+// A single letter sits in the middle.
+{
+  const g = layoutCurveText([{ x: 0, y: 0 }, { x: 100, y: 0 }], 'A', ten);
+  ok(g.length === 1 && near(g[0].x, 50), 'one letter is centred');
 }
 
 // Degenerate input.

@@ -792,7 +792,7 @@ export class CaveView {
           } else {
             // an area fill or a stone outline is always a loop, and so is a line drawn back onto its own start
             const onScreen = line.pts.map((q) => this.project([q[0], q[1], line.z])).filter((q): q is [number, number] => !!q);
-            const loop = this.drawOptions.close || drawsALoop(this.drawTool) || endsOnItsStart(onScreen);
+            const loop = this.drawTool !== 'name' && (this.drawOptions.close || drawsALoop(this.drawTool) || endsOnItsStart(onScreen)); // a passage name never closes
             const fit = fitStroke(line.pts, line.pressure ? line.widths : null, this.drawOptions.tolerancePx / px, loop, FIT_SPACING);
             if (isFillKind(this.drawTool) && fit.pts.length < 3) {
               this.onLineDrawn([], null, false); // too small to enclose anything

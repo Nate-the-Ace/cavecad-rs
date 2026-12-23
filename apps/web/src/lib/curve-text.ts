@@ -1,8 +1,9 @@
 // Text along a curve (spec 2026-12-23-sheet-words-ink-design W1): where each letter of a passage name sits on its
 // drawn curve. Pure: the caller measures letters and draws them. The words are centred on the curve, read left to
-// right whichever way the curve was drawn (a curve that runs right to left overall is walked backwards), spread by
-// the spacing, and a name longer than its curve overruns evenly past both ends along the end directions rather than
-// shrinking.
+// right whichever way the curve was drawn (a curve that runs right to left overall is walked backwards), spread along
+// the passage (a short name has its letters spaced out to span most of the curve, as a map names a passage; the Spacing
+// setting is the least gap), and a name longer than its curve overruns evenly past both ends along the end directions
+// rather than shrinking.
 
 export interface CurvePt {
   x: number;
@@ -17,13 +18,18 @@ export interface CurveGlyph {
   ch: string;
 }
 
+/** How much of the curve a short name spans once spread out. */
+export const CURVE_FILL = 0.9;
+
 /** Glyph centres along `pts` (pixels) for `text`; `measure` gives a letter's advance width in pixels and `spacing`
- *  is the extra gap between letters in pixels. Returns [] for empty text or a curve with no length. */
+ *  is the least extra gap between letters in pixels. A name shorter than `fill` of the curve has its gaps widened to span
+ *  that much (0: no spreading). Returns [] for empty text or a curve with no length. */
 export function layoutCurveText(
   pts: readonly CurvePt[],
   text: string,
   measure: (ch: string) => number,
   spacing = 0,
+  fill = CURVE_FILL,
 ): CurveGlyph[] {
   const chars = Array.from(text);
   if (!chars.length) return [];
@@ -40,7 +46,10 @@ export function layoutCurveText(
   for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y));
   const total = cum[cum.length - 1];
   const widths = chars.map((c) => Math.max(0, measure(c) || 0));
-  const width = widths.reduce((a, b) => a + b, 0) + spacing * (chars.length - 1);
+  const letters = widths.reduce((a, b) => a + b, 0);
+  // spread a short name along the passage: the gaps grow until it spans `fill` of the curve (never below `spacing`)
+  if (chars.length > 1 && fill > 0) spacing = Math.max(spacing, (total * fill - letters) / (chars.length - 1));
+  const width = letters + spacing * (chars.length - 1);
 
   const at = (s: number): { x: number; y: number; angle: number } => {
     // Find the segment holding arc length s; before the start or past the end, run on along the end segment.
