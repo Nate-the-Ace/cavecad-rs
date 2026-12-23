@@ -10,6 +10,24 @@ import { paperColor, paperInk, type Look, type LookFn } from './ink';
 
 const FT_PER_M = 1 / 0.3048;
 
+/** Sets the canvas to stroke survey linework in a sheet look: its colour, paper weight, opacity and pattern. */
+function strokeIn(g: CanvasRenderingContext2D, l: Look): void {
+  g.strokeStyle = l.color;
+  g.globalAlpha = l.alpha;
+  g.lineWidth = l.weight;
+  g.setLineDash(l.dash);
+}
+
+/** The Map Style kind a survey leg is drawn as. */
+const legKind = (style: string): string => (style === 'closure' ? 'closure' : style === 'tie' ? 'tie' : 'centerline');
+
+/** Puts the canvas back to plain strokes in `ink` after survey linework. */
+function strokeDone(g: CanvasRenderingContext2D, ink: string): void {
+  g.globalAlpha = 1;
+  g.setLineDash([]);
+  g.strokeStyle = ink;
+}
+
 /** Where the cave sits on the sheet: its middle at the middle of the map box. Metres to inches from the paper's lower left. */
 export function mapTransform(plan: SheetPlan, bounds: [number, number, number, number, number, number] | null): (x: number, y: number) => [number, number] {
   const k = FT_PER_M / plan.feet_per_inch; // inches of paper per metre of cave
@@ -47,10 +65,10 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
   g.beginPath();
   g.rect(plan.map[0] * px, H - plan.map[3] * px, (plan.map[2] - plan.map[0]) * px, (plan.map[3] - plan.map[1]) * px);
   g.clip();
-  const w = Math.max(1, px / 60);
+  const printLook = colour ? look : (kind: string, style?: string, pxPerM?: number, own?: string): Look => ({ ...look(kind, style, pxPerM, own), color: ink });
   if (scene) {
-    g.lineWidth = w * 1.4;
-    g.strokeStyle = colour ? look('passage-wall').color : ink;
+    // the survey's own linework in its Map Style kinds (black on white in black-and-white printing)
+    strokeIn(g, printLook('passage-wall'));
     for (const wall of scene.walls) {
       g.beginPath();
       wall.forEach((p, i) => {
@@ -60,20 +78,16 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
       });
       g.stroke();
     }
-    g.lineWidth = w * 0.6;
-    g.globalAlpha = 0.55;
-    g.strokeStyle = colour ? look('centerline').color : ink;
     for (const l of scene.legs) {
+      strokeIn(g, printLook(legKind(l.style)));
       const [a, b] = [toPx(l.from[0], l.from[1]), toPx(l.to[0], l.to[1])];
       g.beginPath();
       g.moveTo(a[0], a[1]);
       g.lineTo(b[0], b[1]);
       g.stroke();
     }
-    g.globalAlpha = 1;
-    g.strokeStyle = ink;
+    strokeDone(g, ink);
   }
-  const printLook = colour ? look : (kind: string, style?: string, pxPerM?: number, own?: string): Look => ({ ...look(kind, style, pxPerM, own), color: ink });
   drawStrokes(
     g,
     lines.map((l) => ({ id: l.id, kind: l.kind, points: l.points.map((p) => [p[0], p[1]] as [number, number]), widths: l.widths, closed: l.closed, text: l.text, style: l.style, look: l.look })),
@@ -138,7 +152,6 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
     else g.rect(f.rect[0] * px, H - f.rect[3] * px, (f.rect[2] - f.rect[0]) * px, (f.rect[3] - f.rect[1]) * px);
     g.closePath();
     g.clip();
-    const w = Math.max(1, px / 60);
     const hidden = new Set(f.hidden);
     if (f.shows.startsWith('section:')) {
       const sec = section(f.shows.slice('section:'.length));
@@ -153,8 +166,8 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
           [],
         );
         if (!hidden.has('lrud')) {
-          g.lineWidth = Math.max(1, px / 120);
-          g.strokeStyle = colour ? look('passage-wall').color : ink;
+          strokeIn(g, printLook('lrud')); // the measured LRUD ends
+          g.setLineDash([]); // (a ring too small to carry a pattern)
           for (const m of sec.measured) {
             const [x, y] = toPx(m[0], m[1]);
             g.beginPath();
@@ -165,8 +178,8 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
         if (!hidden.has('mark')) {
           const [x, y] = toPx(0, 0);
           const s = 0.05 * px;
-          g.lineWidth = Math.max(1, px / 100);
-          g.strokeStyle = ink;
+          strokeIn(g, printLook('station')); // the station the section is cut at
+          g.setLineDash([]);
           g.beginPath();
           g.moveTo(x - s, y);
           g.lineTo(x + s, y);
@@ -174,7 +187,7 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
           g.lineTo(x, y + s);
           g.stroke();
         }
-        g.strokeStyle = ink;
+        strokeDone(g, ink);
       }
       g.restore();
       if (f.id === chosen) {
@@ -187,8 +200,7 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
     }
     if (scene) {
       if (!hidden.has('passage-wall')) {
-        g.lineWidth = w * 1.4;
-        g.strokeStyle = colour ? look('passage-wall').color : ink;
+        strokeIn(g, printLook('passage-wall')); // the survey's own walls in their Map Style kind
         for (const wall of scene.walls) {
           g.beginPath();
           wall.forEach((p, i) => (i === 0 ? g.moveTo(...toPx(p[0], p[1])) : g.lineTo(...toPx(p[0], p[1]))));
@@ -196,18 +208,15 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
         }
       }
       if (!hidden.has('centerline')) {
-        g.lineWidth = w * 0.6;
-        g.globalAlpha = 0.55;
-        g.strokeStyle = colour ? look('centerline').color : ink;
         for (const l of scene.legs) {
+          strokeIn(g, printLook(legKind(l.style)));
           g.beginPath();
           g.moveTo(...toPx(l.from[0], l.from[1]));
           g.lineTo(...toPx(l.to[0], l.to[1]));
           g.stroke();
         }
-        g.globalAlpha = 1;
       }
-      g.strokeStyle = ink;
+      strokeDone(g, ink);
     }
     drawStrokes(
       g,

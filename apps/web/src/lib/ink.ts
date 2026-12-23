@@ -82,6 +82,9 @@ export interface Look {
   custom?: string;
   /** Pixels in a paper millimetre where this line is (with the line's own scale), for laying a custom linetype out. */
   pxPerMm?: number;
+  /** On a sheet given its paper scale: pixels in a paper millimetre, for sizing what is laid out on paper (hand ink,
+   *  leaders). Absent in the working views, which size those from the ground scale as they always have. */
+  sheetPxPerMm?: number;
 }
 
 /** The look of a kind (`style` a line's linetype, `pxPerM` the ground scale where it is, `look` its own Map Style look). */
@@ -140,6 +143,7 @@ export function looks(paperPx?: { pxPerMm: number }, onWhite = false): LookFn {
       alpha: item.opacity ?? st?.opacity ?? 1,
       mask: item.mask ?? st?.mask ?? false,
       maskScale: item.maskScale ?? st?.maskScale ?? 1.1,
+      ...(paperPx ? { sheetPxPerMm: paperPx.pxPerMm } : {}),
     };
     const custom = patternName(own?.lt);
     if (custom) return { ...base, dash: [], custom, pxPerMm: perMm * (own?.scale ?? 1) };

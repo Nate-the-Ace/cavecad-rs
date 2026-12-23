@@ -133,7 +133,7 @@ export function drawStrokes(
       g.globalAlpha = l.alpha;
       g.setLineDash([]);
       g.lineWidth = Math.max(1, l.weight * scale * 0.7);
-      const look = leaderLook(style, (pxPerM * drawing.scale) / 1000);
+      const look = leaderLook(style, l.sheetPxPerMm ?? (pxPerM * drawing.scale) / 1000); // a sheet's paper scale when it gives one
       const more = k.points.slice(2).map((q) => to(q[0], q[1]));
       if (isChosen(selected, k.id) && (k.kind === 'callout' || k.kind === 'text')) {
         // a text or a leader: its lines thickened and a box round its words
@@ -163,7 +163,7 @@ export function drawStrokes(
       k.straight,
     );
     // Ink style: the curve wobbles, swells and tapers as if inked by hand (the picture only)
-    if (handInkOn() && !isFillKind(k.kind)) curve = inkCurve(curve.pts, curve.widths, k.id ?? `${k.kind}${k.points[0]}`, (pxPerM * drawing.scale) / 1000, !!k.closed);
+    if (handInkOn() && !isFillKind(k.kind)) curve = inkCurve(curve.pts, curve.widths, k.id ?? `${k.kind}${k.points[0]}`, l.sheetPxPerMm ?? (pxPerM * drawing.scale) / 1000, !!k.closed); // a sheet's paper scale when it gives one
     // Shaped lines: ornament is regenerated from the curve (in metres) every time it is drawn.
     const metres = smooth(k.points, null, 10, !!k.closed, k.straight).pts;
     const orn = ornamentFor(k.kind, k.id ?? '', metres, !!k.closed, survey);
