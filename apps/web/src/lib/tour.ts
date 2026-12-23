@@ -48,6 +48,9 @@ export interface TourStep {
   setup?: SetupName;
   /** The step is about the Map: fit the Map to the cave when the step shows. */
   fit?: boolean;
+  /** The step is about drawing on the Map: glide the Map (in the Top view) in to a stretch of passage when the step shows
+   *  (the same stretch every time, so a later step brings back the view a person panned away from). */
+  zoom?: 'drawing';
   /** Left out when this holds: 'wallVisible' = the Linework tools are already out on a wide ribbon; 'noSelection' = nothing is selected, so there is no Selection tab to point at. */
   skipWhen?: 'wallVisible' | 'noSelection';
 }
@@ -131,7 +134,7 @@ export const STEPS: TourStep[] = [
     text: 'Wall draws the edge of the passage.',
   },
   {
-    id: 'draw', fit: true, title: 'Draw along the passage', target: 'panel:Map', completeWhen: 'mapStroke', next: true, escAdvances: true, hint: 'Press, drag along the passage, let go', place: 'corner',
+    id: 'draw', zoom: 'drawing', title: 'Draw along the passage', target: 'panel:Map', completeWhen: 'mapStroke', next: true, escAdvances: true, hint: 'Press, drag along the passage, let go', place: 'corner',
     text: 'Press on the Map at the edge of the passage, drag along it and let go. The Wall tool puts itself down when you let go. Your first change makes your own copy of this sample.',
   },
   // ---- symbols ----
@@ -144,7 +147,7 @@ export const STEPS: TourStep[] = [
     text: 'Type a name in Search symbols, or choose US (NSS) or International (UIS) with the two buttons under it and scroll the groups. Click a symbol: it stays highlighted while it is armed.',
   },
   {
-    id: 'symbols-place', fit: true, title: 'Place and scale it', target: 'panel:Map', completeWhen: 'symbolDragged', next: true, escAdvances: true, hint: 'Press, drag, then let go on the Map', place: 'corner',
+    id: 'symbols-place', zoom: 'drawing', title: 'Place and scale it', target: 'panel:Map', completeWhen: 'symbolDragged', next: true, escAdvances: true, hint: 'Press, drag, then let go on the Map', place: 'corner',
     text: 'Press on the Map where the symbol goes, drag away from that point and let go. The distance you drag sets its size and the direction sets which way is up. (A plain click places it at the default size, pointing north.) Press Esc when you are done placing symbols.',
   },
   // ---- another view ----

@@ -994,6 +994,8 @@
     setActiveView(v);
     mapCommands.fit = () => v.fit();
     mapCommands.look = (dir) => v.snapTo(dir);
+    mapCommands.frame = (box, opts) => v.frame(box, opts);
+    mapCommands.drawingSection = () => v.drawingSection();
     // the Map tab's View group (components/tabs/MapTab.svelte) switches the projection through the view
     const offCommands = offerCommands('map', { projection: () => projection, setProjection: (p) => v.setProjection(p) }); // Fit is mapCommands.fit
 

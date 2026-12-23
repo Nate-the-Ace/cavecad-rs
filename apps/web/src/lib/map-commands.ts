@@ -2,7 +2,14 @@
 // so a function run from the keyboard reaches it without holding the view itself.
 
 /** The Map view's commands; a missing one means no Map is on screen. */
-export const mapCommands: { fit?: () => void; look?: (dir: [number, number, number]) => void } = {};
+export const mapCommands: {
+  fit?: () => void;
+  look?: (dir: [number, number, number]) => void;
+  /** Frames a box ([x0, y0, z0, x1, y1, z1], metres), looking from `from` when given; `animate` glides there. */
+  frame?: (box: number[], opts?: { animate?: boolean; from?: [number, number, number] }) => void;
+  /** A stretch of passage to draw a wall along, as a box for `frame` (lib/drawing-section.ts); null with no cave. */
+  drawingSection?: () => number[] | null;
+} = {};
 
 /** Where each named direction looks from (z is up, y is north). */
 export const LOOK_FROM: Record<string, [number, number, number]> = {

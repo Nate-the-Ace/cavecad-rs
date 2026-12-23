@@ -13,6 +13,7 @@ import { arrowAt, attachOf, resolveLeaders, withArrow, withoutArrow } from '../l
 import { acquireHover, chosen, clearPick, commit, overrideName, query, snap, snapping } from '../snap.svelte';
 import { drawAperture, drawSnap } from '../snap-draw';
 import { sceneThings } from '../snap-scene';
+import { drawingSection } from '../drawing-section';
 import { cameraOf, planFrame, type SnapScene, type SnapThing } from '../snap-types';
 import { guideThings } from '../clip-walls';
 import { withAttach } from '../line-style-text';
@@ -390,7 +391,10 @@ export class CaveView {
       },
       { capture: true },
     );
-    this.controls.addEventListener('start', () => (this.autoFit = false)); // the person moved the view: it is theirs now
+    this.controls.addEventListener('start', () => {
+      this.autoFit = false; // the person moved the view: it is theirs now
+      cancelAnimationFrame(this.anim); // and a glide under way stops where it is
+    });
     this.controls.addEventListener('change', () => {
       this.requestRender();
       // Which lines run under another passage depends on where the camera is: ask again once it settles.
@@ -962,6 +966,11 @@ export class CaveView {
 
   // ---- views -------------------------------------------------------------------------------
 
+  /** A stretch of passage to draw a wall along (lib/drawing-section.ts), as a box for `frame`; null with no cave. */
+  drawingSection(): number[] | null {
+    return this.data ? drawingSection(this.data) : null;
+  }
+
   /** Frames the whole cave, keeping the current viewing direction. */
   fit() {
     const b = this.data?.bounds;
@@ -983,6 +992,60 @@ export class CaveView {
     this.controls.update();
     this.updateDashes();
     this.requestRender();
+  }
+
+  /**
+   * Frames `box` ([x0, y0, z0, x1, y1, z1], scene metres) so it fills the view, looking from `from` when given (a flat
+   * face goes orthographic, as with the view cube) or the current way otherwise. `animate` glides there (about 0.7 s,
+   * eased in and out); grabbing the view, a view-cube pick or another frame stops the glide where it is.
+   */
+  frame(box: number[], opts: { animate?: boolean; from?: Dir } = {}) {
+    if (box.length < 6 || !box.every(Number.isFinite)) return;
+    const from = this.locked ? undefined : opts.from;
+    if (from && from.filter((c) => c !== 0).length === 1) this.setProjection('orthographic');
+    cancelAnimationFrame(this.anim);
+    const center = new THREE.Vector3((box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2);
+    const target0 = this.controls.target.clone();
+    const dir0 = this.camera.position.clone().sub(target0).normalize();
+    const dir1 = from ? viewDirection(from) : dir0.clone();
+    // how far the box reaches across the line of sight it will be seen along
+    let r = 0;
+    for (const x of [box[0], box[3]])
+      for (const y of [box[1], box[4]])
+        for (const z of [box[2], box[5]]) {
+          const d = new THREE.Vector3(x, y, z).sub(center);
+          r = Math.max(r, d.sub(dir1.clone().multiplyScalar(d.dot(dir1))).length());
+        }
+    r = Math.max(0.5, r);
+    const half0 = Math.max(1e-3, this.visibleHalfHeight());
+    const half1 = (r * 1.1) / Math.min(1, this.width / this.height);
+    const turn = new THREE.Quaternion().setFromUnitVectors(dir0, dir1);
+    this.persp.near = Math.min(this.persp.near, r / 500);
+    this.persp.far = Math.max(this.persp.far, r * 200);
+    this.persp.updateProjectionMatrix();
+    const put = (t: number) => {
+      const target = target0.clone().lerp(center, t);
+      const dir = dir0.clone().applyQuaternion(new THREE.Quaternion().slerp(turn, t));
+      const half = Math.exp(Math.log(half0) + (Math.log(half1) - Math.log(half0)) * t); // zoom at an even pace
+      this.controls.target.copy(target);
+      if (this.camera === this.persp) {
+        this.persp.position.copy(target).addScaledVector(dir, half / Math.tan((FOV * Math.PI) / 360));
+      } else {
+        this.setOrthoHeight(half);
+        this.ortho.position.copy(target).addScaledVector(dir, Math.max(half * 4, this.extent));
+      }
+      this.controls.update();
+      this.updateDashes();
+      this.requestRender();
+    };
+    if (!opts.animate) return put(1);
+    const began = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - began) / 700);
+      put(t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+      if (t < 1) this.anim = requestAnimationFrame(step);
+    };
+    this.anim = requestAnimationFrame(step);
   }
 
   private locked = false;
