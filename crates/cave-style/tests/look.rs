@@ -253,13 +253,23 @@ fn fonts_and_cases_read_back_their_names() {
 
 #[test]
 fn words_and_line_kinds_are_told_apart() {
-    for k in ["label", "text", "callout", "name"] {
+    for k in ["text", "callout", "name"] {
         assert!(is_words_kind(k) && !is_line_kind(k), "{k}");
     }
     for k in ["wall", "ledge", "contour", "sketch"] {
         assert!(is_line_kind(k) && !is_words_kind(k), "{k}");
     }
-    for k in ["fill-sand", "station", "no-such-kind", ""] {
+    // station labels are not drawn through the Map Style; centerlines, stones and fills have no open ends to taper
+    for k in [
+        "label",
+        "centerline",
+        "centerline-behind",
+        "stone",
+        "fill-sand",
+        "station",
+        "no-such-kind",
+        "",
+    ] {
         assert!(!is_line_kind(k) && !is_words_kind(k), "{k}");
     }
     assert_eq!(default_look(style("name")).size_pt, 12.0);
@@ -282,7 +292,7 @@ fn presets_give_words_kinds_their_words_and_walls_their_taper() {
     );
 
     let blue = preset("Blueprint").unwrap();
-    for k in ["label", "text", "callout", "name"] {
+    for k in ["text", "callout", "name"] {
         let l = blue.kind_look(k, default_look(style(k)), Ink::Text);
         assert_eq!(
             (l.font, l.case, l.spacing_em),

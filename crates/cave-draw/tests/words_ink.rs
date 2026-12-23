@@ -160,7 +160,7 @@ fn presets_carry_words_taper_and_ink() {
     );
 
     doc.edit(apply_preset(&doc, "Blueprint").unwrap()).unwrap();
-    let l = resolved(&doc, "label");
+    let l = resolved(&doc, "callout");
     assert_eq!(
         (l.font, l.case, l.spacing_em),
         (Font::Cond, Case::Upper, 0.15)
@@ -364,8 +364,13 @@ fn copy_look_gives_each_target_the_own_look_by_kind_parts_as_by_kind() {
     }
     let acts = copy_item_look(&doc, from, &[a, b, from]).unwrap();
     doc.edit(acts).unwrap(); // one edit: one undo step
+    assert_eq!(look_of(&doc, b), "#aa0000;0.8;;;;mono;");
+    assert_eq!(
+        look_of(&doc, a),
+        "#aa0000;0.8;;;;;1",
+        "a wall is not words: its font and italic are skipped, left as they were"
+    );
     for t in [a, b] {
-        assert_eq!(look_of(&doc, t), "#aa0000;0.8;;;;mono;");
         assert_eq!(
             doc.entity(t).unwrap().get(Field::FeatureOpacity),
             Value::Number(None)

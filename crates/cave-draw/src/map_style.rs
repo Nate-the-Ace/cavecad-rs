@@ -525,7 +525,12 @@ pub fn copy_item_look(doc: &Document, from: Id, to: &[Id]) -> Result<Vec<Action>
     let values: Vec<&str> = text.split(';').collect();
     let mut out = Vec::new();
     for &id in to.iter().filter(|&&id| id != from) {
+        // a target that is not words (a wall, a symbol) takes no font or italic: those parts are left as they are
+        let words = drawn_in(doc, id).is_some_and(|(_, k)| cave_style::is_words_kind(k.trim()));
         for (part, value) in ITEM_LOOK_PARTS.iter().zip(values.iter()) {
+            if !words && matches!(*part, "font" | "italic") {
+                continue;
+            }
             out.extend(set_item_look(doc, id, part, value)?);
         }
     }

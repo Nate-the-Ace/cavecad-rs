@@ -24,22 +24,26 @@ pub const SIZE_RANGE_PT: (f64, f64) = (4.0, 40.0);
 /// The range a line kind's tapered ends may take, paper millimetres (0: no taper).
 pub const TAPER_RANGE_MM: (f64, f64) = (0.0, 10.0);
 
-/// The kinds whose look includes words parts (font, italic, case, spacing, size): station labels, text, leaders and
-/// passage names.
-pub const WORDS_KINDS: &[&str] = &["label", "text", "callout", "name"];
+/// The kinds whose look includes words parts (font, italic, case, spacing, size): text, leaders and passage names.
+/// Station labels are not among them: sheets do not draw station labels through the Map Style.
+pub const WORDS_KINDS: &[&str] = &["text", "callout", "name"];
 
 /// True for a words kind (see [`WORDS_KINDS`]).
 pub fn is_words_kind(key: &str) -> bool {
     WORDS_KINDS.contains(&key)
 }
 
-/// True for a palette kind drawn as a line, whose open ends may taper: every palette kind except the words kinds, the
-/// area fills (`fill-*`), stations and the closure error note.
+/// True for a palette kind drawn as an open line, whose ends may taper: every palette kind except the words kinds,
+/// kinds always drawn closed (the area fills `fill-*` and `stone`), the centerline, stations, station labels and the
+/// closure error note.
 pub fn is_line_kind(key: &str) -> bool {
     crate::PALETTE.iter().any(|s| s.key == key)
         && !is_words_kind(key)
         && !key.starts_with("fill-")
-        && !matches!(key, "station" | "closure-note")
+        && !matches!(
+            key,
+            "stone" | "centerline" | "centerline-behind" | "station" | "label" | "closure-note"
+        )
 }
 
 /// The type size a kind has until one is set, points: passage names 12, station labels 7, other words 9.

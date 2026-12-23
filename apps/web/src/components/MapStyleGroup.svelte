@@ -6,7 +6,7 @@
   // shadow's light and softness) set the sheet look (docs/prototypes/sheet-passage-mockup.html). Page (title block, north
   // arrow and scale bar styles, and Add profile / Add inset frames on the shown stored sheet) follows
   // docs/prototypes/sheet-layout-mockup.html. For a Words kind, Kind shows size (pt), font, italic, case and spacing with the
-  // mask in a side column; for a line kind it adds Taper ends; Ink sets hand ink on sheets (docs/prototypes/
+  // mask in a side column (and a leader its line thickness and pattern); for a line kind it adds Taper ends; Ink sets hand ink on sheets (docs/prototypes/
   // sheet-words-ink-mockup.html). Two short rows each, to fit the ribbon's fixed height.
   import { onMount } from 'svelte';
   import { ChartSpline, Copy, Ellipsis, Italic, Layers, PenTool, PictureInPicture2, RotateCcw, Save, Scissors, SquareDashed } from '@lucide/svelte';
@@ -43,7 +43,7 @@
   /** `symfam-` + the family, the way `cave_style::family_key` names a symbol family's kind. */
   const familyKey = (f: string) => 'symfam-' + f.trim().toLowerCase().replaceAll(' ', '-');
   const SURVEY = ['centerline', 'station', 'splay'];
-  const WORDS = ['label', 'text', 'callout'];
+  const WORDS = ['text', 'callout']; // station labels are not drawn on sheets through Map Style
 
   type Kind = { key: string; label: string; look: TypeStyle | undefined; wordy: boolean };
   /** The kinds the select offers: the Draw tab's groups, then Survey, Symbols by family, Words. */
@@ -342,6 +342,21 @@
         </div>
         <div class="row">
           <input type="range" class="tr" min="0" max="90" step="5" value={transparency} onchange={(e) => set('opacity', String(1 - Number(e.currentTarget.value) / 100))} title={`Transparency ${transparency} %`} aria-label="Transparency" />
+        </div>
+      </div>
+    {/if}
+    {#if look && layout === 'words' && kind === 'callout'}
+      <!-- a leader has a line besides its words: its thickness and pattern -->
+      <div class="col">
+        <div class="row">
+          <input type="number" min="0.05" max="3" step="0.05" value={look.mm} onchange={(e) => setNum('weight', e.currentTarget, 0.05, 3)} title="Leader thickness, mm" aria-label="Leader thickness in mm" />
+          <span class="lbl">mm</span>
+        </div>
+        <div class="row">
+          <select class="pat" value={look.linetype} onchange={(e) => set('linetype', e.currentTarget.value)} title="Leader pattern" aria-label="Leader pattern">
+            {#each patterns as [v, t]}<option value={v}>{t}</option>{/each}
+            {#if !patterns.some(([v]) => v === look.linetype)}<option value={look.linetype}>{look.linetype}</option>{/if}
+          </select>
         </div>
       </div>
     {/if}

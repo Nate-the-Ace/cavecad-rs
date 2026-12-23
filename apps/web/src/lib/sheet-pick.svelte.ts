@@ -37,9 +37,12 @@ export function pasteLookOn(id: string): boolean {
   const from = sheetPicked()[0];
   if (!from || !id || id === from) return false;
   const r = engine.copyItemLook(from, [id]);
-  if (r !== 'ok') engine.log('warn', 'sheet', r);
+  if (r !== 'ok') {
+    engine.log('warn', 'sheet', r);
+    return false;
+  }
   changed();
-  return r === 'ok';
+  return true;
 }
 
 /** Use for kind (spec K2): the first picked item's own look becomes its kind's Map Style look, one undo step in Settings. */

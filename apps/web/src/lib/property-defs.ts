@@ -406,7 +406,7 @@ export const DRAWN_PROPERTIES: Prop[] = [
     isDrawn,
     isMaskable: (s) => isLeader(s) || hasWords(s) || (isDrawn(s) && isSymbolKind(kindOf(s))),
     lookOf: (s) => drawn(s).look,
-    isWords: (s) => isDrawn(s) && ['text', 'callout', 'name', 'label'].includes(kindOf(s)), // the words kinds: a Font and Italic of their own on sheets
+    isWords: (s) => isDrawn(s) && ['text', 'callout', 'name'].includes(kindOf(s)), // the words kinds: a Font and Italic of their own on sheets (station labels are not drawn through Map Style)
     kindMask,
     // the Look applies only to things picked on a sheet, so it is the Sheet panel's work: one step in `sheets` (its Undo)
     setLineLook: (id, part, v) => engine.setLineLookIn('sheets', id, part, v), // the panel that wrote calls changed()

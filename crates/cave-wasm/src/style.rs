@@ -785,8 +785,8 @@ mod tests {
         assert_eq!(copy_item_look(&from, &to), "ok");
         assert_eq!(
             look_of(&a),
-            "#aa0000;;;;;mono;",
-            "its own opacity went By Kind"
+            "#aa0000;;;;;;",
+            "its own opacity went By Kind; a wall takes no font"
         );
         assert_eq!(look_of(&b), "#aa0000;;;;;mono;");
         assert!(undo("sheets"), "one step takes back the whole paste");
