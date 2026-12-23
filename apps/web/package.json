@@ -112,6 +112,7 @@
     "test:selftestclip": "node --experimental-strip-types tests/selftestclip.check.ts",
     "test:bringin": "node --experimental-strip-types tests/bringin.check.ts",
     "test:big": "node --experimental-strip-types tests/big.check.ts",
+    "test:peerspike": "node --experimental-strip-types tests/peerspike.check.ts",
     "test:handbookorder": "node --experimental-strip-types tests/handbook-order.check.ts",
     "test:itemlook": "node --experimental-strip-types tests/itemlook.check.ts",
     "test:itemlookfuzz": "node --experimental-strip-types tests/itemlook-fuzz.check.ts",

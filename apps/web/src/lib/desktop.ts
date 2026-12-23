@@ -191,3 +191,9 @@ export const updatePrepareNative = (base: string, token: string, channel: 'stabl
 /** Installs the update `updatePrepareNative` kept, and restarts into it. */
 export const updateInstallNative = (): Promise<void> => call('update_install');
 
+
+/**
+ * SPIKE (2026-12-23): one action on the phone-to-phone Bluetooth link (`tauri-plugin-peer-link`, the app's `peer`
+ * command), for the peer link test screen only (`lib/peer-spike/`). Fails off the phones.
+ */
+export const peerLink = (action: 'startHub' | 'join' | 'stop' | 'send' | 'readRssi' | 'poll', args?: Record<string, unknown>): Promise<unknown> => call('peer', { action, args: args ?? null });
