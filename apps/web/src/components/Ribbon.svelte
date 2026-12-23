@@ -36,7 +36,7 @@
   import { folder } from '../lib/cavefolder.svelte';
   import ProjectFiles from './ProjectFiles.svelte';
   import { shelf } from '../lib/shelf.svelte';
-  import { cave, changed, clearPick, haloOn, selectedIds, selectIds, setPick, setUnits, option, setOption, setTool } from '../lib/cave.svelte';
+  import { cave, clearPick, selectedIds, selectIds, setUnits, option, setOption, setTool } from '../lib/cave.svelte';
   import DrawTools from './DrawTools.svelte';
   import ContextOptions from './ContextOptions.svelte';
   import CopyIcon from './CopyIcon.svelte';
@@ -67,13 +67,13 @@
   import { onMount, untrack } from 'svelte';
   import { PANELS, panelState, resetLayout, showPanel, surveyLayout, workLayout } from '../lib/workspace.svelte';
   import { CONTEXT_ID, PANEL_PREFIX, contextTabs, onPanelActive, onPanelLeave } from '../lib/panel-tabs';
-  import { Check, Trash2, Library, FilePlus, FolderOpen, FolderTree, Save, Ruler, Footprints, Scissors, Map as MapIcon, LayoutDashboard, Activity, Shapes, ScanLine, ChevronDown, Mountain, SlidersHorizontal, Crosshair, Tent, Cloud, MessageSquare, PenTool, Brush, SprayCan, Layers, Keyboard, EyeOff, Eye, Send, FolderInput } from '@lucide/svelte';
+  import { Check, Trash2, Library, FilePlus, FolderOpen, FolderTree, Save, Ruler, Footprints, Scissors, Map as MapIcon, LayoutDashboard, Activity, Shapes, ScanLine, ChevronDown, Mountain, Crosshair, Tent, Cloud, MessageSquare, Brush, SprayCan, Keyboard, EyeOff, Send, FolderInput } from '@lucide/svelte';
   import { entrancePick, surface } from '../lib/surface.svelte';
   import { aliases } from '../lib/aliases.svelte';
-  import { anyFrozen, applyFreeze, thawAll } from '../lib/freeze-apply';
+  import { applyFreeze } from '../lib/freeze-apply';
   import ClipWallsTab from './ClipWallsTab.svelte';
   import { clipWalls, closeClipWalls, makeWallLines } from '../lib/clip-walls.svelte';
-  import { BrickWall, Ellipsis, Magnet, Box, Cylinder, Route, ArrowDownWideNarrow } from '@lucide/svelte';
+  import { BrickWall, Ellipsis, Magnet } from '@lucide/svelte';
 
   /**
    * The app shows the ribbon as it is. A host that is only a part of the app (the survey harness) can give its own
@@ -134,32 +134,6 @@
       { name: 'Units', items: [{ label: 'Metric', icon: Ruler, run: () => setUnits('metric'), pressed: () => cave.units === 'metric' }, { label: 'Imperial', icon: Footprints, run: () => setUnits('imperial'), pressed: () => cave.units === 'imperial' }] },
       { name: 'Panels', items: [], custom: PanelsGroup },
       { name: 'Drawing scale', items: [], custom: DrawingScale },
-      {
-        name: 'Map display',
-        items: [
-          { label: 'Ink style', icon: PenTool, title: 'Ink style: every line drawn as if inked by hand (wobble, thick and thin, tapered ends). Changes only the picture, on screen and on printed sheets', run: () => setOption('handInk', !option('handInk', false)), pressed: () => option('handInk', false) },
-          { label: 'Depth shading', icon: Layers, title: 'Depth shading: the passage floor is washed darker the deeper it lies, from the survey itself, with a key in the corner. Seen on the Map from the top', run: () => setOption('depthShade', !option('depthShade', false)), pressed: () => option('depthShade', false) },
-          { label: 'Rock halo', icon: Mountain, title: 'Rock halo: kept in the cave, so everyone sees the same (one undo step in Settings)', run: () => (engine.setHalo('show', haloOn() ? 0 : 1), changed()), pressed: () => haloOn() },
-          { label: 'Halo settings', icon: SlidersHorizontal, run: () => setPick('halo', 'halo'), pressed: () => cave.pick.kind === 'halo' },
-          { label: 'Thaw all', icon: Eye, title: 'Thaw all: show every type that Freeze (or the Map menu) has hidden', run: thawAll, disabled: () => !anyFrozen() },
-        ],
-      },
-      {
-        name: 'Passage',
-        items: [
-          { label: 'Void', icon: Box, title: 'The cave void: the survey passage joined with what clips measured', run: () => setOption('passage3d', 'void'), pressed: () => option<string>('passage3d', 'void') === 'void' },
-          { label: 'Survey tube', icon: Cylinder, title: 'The passage from the survey only', run: () => setOption('passage3d', 'tube'), pressed: () => option<string>('passage3d', 'void') === 'tube' },
-        ],
-      },
-      {
-        name: '3D colour',
-        items: [
-          { label: 'Surface', icon: Layers, title: 'Floor, wall and ceiling', run: () => setOption('color3d', 'surface'), pressed: () => option<string>('color3d', 'surface') === 'surface' },
-          { label: 'Source', icon: ScanLine, title: 'What shaped each part: clips, drawn sections, LRUD, filled in', run: () => setOption('color3d', 'source'), pressed: () => option<string>('color3d', 'surface') === 'source' },
-          { label: 'Trip', icon: Route, title: 'One colour per trip', run: () => setOption('color3d', 'trip'), pressed: () => option<string>('color3d', 'surface') === 'trip' },
-          { label: 'Depth', icon: ArrowDownWideNarrow, title: 'Shallow to deep', run: () => setOption('color3d', 'depth'), pressed: () => option<string>('color3d', 'surface') === 'depth' },
-        ],
-      },
       { name: 'Layout', items: [{ label: 'Reset', icon: LayoutDashboard, run: resetLayout }, ...(showInstruments ? [{ label: 'In-Cave Survey', icon: Tent, run: surveyLayout }] : []), { label: 'Scans', icon: ScanLine, run: workLayout }, { label: 'Aliases', icon: Keyboard, title: 'Aliases and shortcuts: give any function letters to type or keys to press', run: () => (aliases.open = true), pressed: () => aliases.open }] },
       { name: 'Saved layouts', items: [], custom: LayoutGroup },
     ],

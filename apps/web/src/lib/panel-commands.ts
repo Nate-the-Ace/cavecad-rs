@@ -1,5 +1,12 @@
 // Actions a panel offers its contextual tab (fit, previous / next): the panel registers them while it is open.
-type Commands = { fit?: () => void; step?: (by: number) => void };
+type Commands = {
+  fit?: () => void;
+  step?: (by: number) => void;
+  /** The view's projection now (read reactively: the panel backs it with state). */
+  projection?: () => 'perspective' | 'orthographic';
+  /** Switches the view's projection. */
+  setProjection?: (p: 'perspective' | 'orthographic') => void;
+};
 const registry: Record<string, Commands> = {};
 /** Registers a panel's actions; returns the function that removes them (call it in onDestroy / effect cleanup). */
 export function offerCommands(panel: string, c: Commands): () => void {

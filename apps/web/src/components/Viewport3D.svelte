@@ -1,5 +1,6 @@
 <script lang="ts">
   import { LOOK_FROM, mapCommands } from '../lib/map-commands';
+  import { offerCommands } from '../lib/panel-commands';
   import { moveToOtherLevel } from '../lib/line-level';
   import { looks } from '../lib/ink';
   import { onMount, untrack } from 'svelte';
@@ -993,6 +994,8 @@
     setActiveView(v);
     mapCommands.fit = () => v.fit();
     mapCommands.look = (dir) => v.snapTo(dir);
+    // the Map tab's View group (components/tabs/MapTab.svelte) switches the projection through the view
+    const offCommands = offerCommands('map', { fit: () => v.fit(), projection: () => projection, setProjection: (p) => v.setProjection(p) });
 
     const ro = new ResizeObserver(() => v.resize(wrap.clientWidth, wrap.clientHeight));
     ro.observe(wrap);
@@ -1008,6 +1011,7 @@
     });
 
     return () => {
+      offCommands();
       stopVoid();
       offSelectAll();
       offClip();
@@ -1042,6 +1046,8 @@
             <SnapButton toggleOnly />
           </div>
           <div class="showlist" role="group" aria-label="Show or hide">
+          <!-- the desktop has these in the Map's contextual tab (components/tabs/MapTab.svelte); the phone has no ribbon -->
+          {#if phone.on}
           <h4>On the map</h4>
           <label title="Show the survey with loop errors spread out (least-squares adjusted) instead of as measured"><input type="checkbox" bind:checked={cave.adjusted} onchange={refresh} /> Adjusted</label>
           <label><input type="checkbox" checked={walls} onchange={(e) => setOption('showWalls', e.currentTarget.checked)} /> Walls</label>
@@ -1060,6 +1066,7 @@
             <label><input type="radio" name="color3d" checked={option<string>('color3d', 'surface') === id} onchange={() => setOption('color3d', id)} /> {name}</label>
           {/each}
           <label title="Draw the aligned scanned pages under the Map (only here: the Profile and the Cross Section have their own Scans switch)"><input type="checkbox" checked={option('showScans', true)} onchange={(e) => setOption('showScans', e.currentTarget.checked)} /> Scans</label>
+          {/if}
           {#if surveyListed.length > 0}
             <h4>Survey</h4>
             {#each surveyListed as t}
@@ -1067,11 +1074,13 @@
               {#if t.key === 'station'}
                 <label title="The camera marks beside stations that have photos (the photos stay; only the marks hide)"><input type="checkbox" checked={option('showPhotos', true)} onchange={(e) => setOption('showPhotos', e.currentTarget.checked)} /> Photos</label>
                 <label title="The microphone marks beside stations that have voice notes (the notes stay; only the marks hide)"><input type="checkbox" checked={option('showNotes', true)} onchange={(e) => setOption('showNotes', e.currentTarget.checked)} /> Notes</label>
-                <label title="The depth points of station clips: in 3D, and as dots in the Profile and Cross Section (screen only). Clips placed by the compass alone are paler."><input type="checkbox" checked={option('showClipPoints', true)} onchange={(e) => setOption('showClipPoints', e.currentTarget.checked)} /> Clip depth points</label>
+                {#if phone.on}
+                  <label title="The depth points of station clips: in 3D, and as dots in the Profile and Cross Section (screen only). Clips placed by the compass alone are paler."><input type="checkbox" checked={option('showClipPoints', true)} onchange={(e) => setOption('showClipPoints', e.currentTarget.checked)} /> Clip depth points</label>
+                {/if}
               {/if}
             {/each}
           {/if}
-          {#if surfaceShown}
+          {#if surfaceShown && phone.on}
             <h4>Surface</h4>
             <label title="The aerial photo under the cave, at half strength"><input type="checkbox" checked={option('surfacePhoto', true)} onchange={(e) => setOption('surfacePhoto', e.currentTarget.checked)} /> Photo</label>
             <label title="Contour lines of the ground; the thicker ones are labelled with their height"><input type="checkbox" checked={option('surfaceContours', true)} onchange={(e) => setOption('surfaceContours', e.currentTarget.checked)} /> Contours</label>
@@ -1112,16 +1121,19 @@
   <div class="cube" class:locked>
     <div bind:this={cubeHost} class="cubehost" class:gone={cubeSize === 'hidden'}></div>
     <div class="cubemenu">
-      <button class:on={locked || cubeMenu} aria-expanded={cubeMenu} aria-haspopup="menu" title="View controls: lock, home, fit, projection and the size of this cube" onclick={() => (cubeMenu = !cubeMenu)}>
+      <button class:on={locked || cubeMenu} aria-expanded={cubeMenu} aria-haspopup="menu" title={phone.on ? 'View controls: lock, home, fit, projection and the size of this cube' : 'Home view and fit (lock, projection and cube size are in the Map tab)'} onclick={() => (cubeMenu = !cubeMenu)}>
         {#if locked}<Lock size={14} />{/if}<ChevronDown size={14} />
       </button>
       {#if cubeMenu}
         <div class="pop cubepop" role="menu">
+          {#if phone.on}
           <button role="menuitemcheckbox" aria-checked={locked} class:on={locked} title="Lock the view so it cannot be turned by accident while you sketch" onclick={() => setOption('mapLock', !locked)}>
             {#if locked}<Lock size={14} />{:else}<LockOpen size={14} />{/if} {locked ? 'Unlock view' : 'Lock view'}
           </button>
+          {/if}
           <button role="menuitem" disabled={locked} onclick={() => (view?.home(), (cubeMenu = false))}><Home size={14} /> Home view</button>
           <button role="menuitem" onclick={() => (view?.fit(), (cubeMenu = false))}><Maximize size={14} /> Fit to cave</button>
+          {#if phone.on}
           <button role="menuitem" onclick={() => view?.setProjection(projection === 'perspective' ? 'orthographic' : 'perspective')}>
             {#if projection === 'perspective'}<Box size={14} /> Orthographic{:else}<Square size={14} /> Perspective{/if}
           </button>
@@ -1129,6 +1141,7 @@
           {#each [...CUBE_SIZES, { key: 'hidden', label: 'Hidden' }] as c}
             <button role="menuitemradio" aria-checked={cubeSize === c.key} class:on={cubeSize === c.key} onclick={() => setOption('cubeSize', c.key)}>{c.label}</button>
           {/each}
+          {/if}
         </div>
       {/if}
     </div>

@@ -19,6 +19,7 @@ import StationsPanel from '../panels/StationsPanel.svelte';
 import SheetPanel from '../panels/SheetPanel.svelte';
 import { sheetTab } from '../components/tabs/sheet-tab';
 import { profileTab, sectionTab } from '../components/tabs/view-tabs';
+import { mapTab } from '../components/tabs/map-tab';
 import NotebookPanel from '../panels/NotebookPanel.svelte';
 import ScansPanel from '../panels/ScansPanel.svelte';
 import PhotosPanel from '../panels/PhotosPanel.svelte';
@@ -55,7 +56,7 @@ interface PanelDef {
 
 /** Every panel the workspace can show. Add new panels here. */
 export const PANELS: Record<string, PanelDef> = {
-  map: { title: 'Map', component: MapPanel },
+  map: { title: 'Map', component: MapPanel, tab: mapTab },
   profile: { title: 'Profile', component: ProfilePanel, width: 460, tab: profileTab },
   section: { title: 'Cross Section', component: SectionPanel, width: 460, tab: sectionTab },
   symbols: { title: 'Symbols', component: SymbolsPanel, width: 300 },
