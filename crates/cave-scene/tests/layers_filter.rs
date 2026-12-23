@@ -809,3 +809,34 @@ fn hiding_a_layer_never_reshapes_the_passage() {
         }
     }
 }
+
+#[test]
+fn which_drawings_exist_is_read_without_the_scene_and_agrees_with_it() {
+    for name in ["PitfallCave", "PlumblinePit", "StairstepCave"] {
+        let doc = golden(name);
+        let types = cave_scene::types_of(&doc);
+        assert!(types.iter().any(|t| t == "centerline"), "{name}");
+        assert_eq!(types, build(&doc, false).types, "{name}");
+        assert_eq!(types, build(&doc, true).types, "{name}: adjusted");
+    }
+    for (name, c) in caves() {
+        assert_eq!(
+            cave_scene::types_of(&c.doc),
+            build(&c.doc, false).types,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn every_drawing_the_survey_makes_has_a_layer_kind() {
+    for key in cave_scene::SURVEY_TYPES {
+        assert!(cave_layers::kind(key).is_some(), "{key}");
+    }
+    for name in ["PitfallCave", "PlumblinePit", "StairstepCave"] {
+        let doc = golden(name);
+        for key in build(&doc, false).types {
+            assert!(cave_layers::kind(&key).is_some(), "{name}: {key}");
+        }
+    }
+}

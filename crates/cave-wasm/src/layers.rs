@@ -46,8 +46,27 @@ fn new_id() -> Id {
 
 /// The kinds of drawing the survey makes that the cave's scene has (`lrud`, `label`, `passage-wall`, ...): their
 /// layers are listed, saved in states and isolated though no thing of their own is on them.
+/// Read without building the scene ([`cave_scene::types_of`]) and kept until the cave changes or is replaced.
 fn derived(doc: &Document) -> Vec<String> {
-    cave_scene::build(doc, false).types
+    let key = (crate::doc_serial(), doc.revision());
+    DERIVED.with(|c| {
+        let mut c = c.borrow_mut();
+        match c.as_ref() {
+            Some((k, types)) if *k == key => types.clone(),
+            _ => {
+                let types = cave_scene::types_of(doc);
+                *c = Some((key, types.clone()));
+                types
+            }
+        }
+    })
+}
+
+/// [`derived`]'s last answer, keyed on the open cave ([`crate::doc_serial`]) and its revision.
+type DerivedCache = Option<((u32, u64), Vec<String>)>;
+
+thread_local! {
+    static DERIVED: std::cell::RefCell<DerivedCache> = const { std::cell::RefCell::new(None) };
 }
 
 /// Runs a layer edit as one undo step in `scope`: `ok` (also when nothing changed) or `error: ...`.

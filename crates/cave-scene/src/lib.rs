@@ -238,6 +238,95 @@ pub(crate) fn own_layer_text(doc: &Document, id: Id) -> String {
     cave_layers::own_layer(doc, id).map_or_else(String::new, |l| l.to_string())
 }
 
+/// The palette types the survey itself draws (walls, LRUD, centerline, splays, stations, labels, closures, ties):
+/// the keys [`types_of`] may list besides the kinds of drawn things, in the order it lists them.
+pub const SURVEY_TYPES: [&str; 13] = [
+    "passage-wall",
+    "lrud",
+    "centerline",
+    "splay",
+    "sweep",
+    "splay-feature",
+    "splay-ridge",
+    "splay-generic",
+    "station",
+    "label",
+    "closure",
+    "tie",
+    "closure-note",
+];
+
+/// The palette types the cave has something of, ignoring any view filter: what [`Scene::types`] holds, worked out
+/// from the survey and the drawn things alone (no walls, tubes, shading or adjustment, which never change it).
+pub fn types_of(doc: &Document) -> Vec<String> {
+    let ex = extract(doc);
+    let r = resolve(&ex.legs, &ex.fixed);
+    let legs: Vec<LegResult> = r
+        .legs
+        .iter()
+        .copied()
+        .filter(|l| !ex.ties.contains(&l.shot))
+        .collect();
+    types_from(doc, &ex, &legs, &r)
+}
+
+/// [`types_of`] from an extracted survey, its resolve, and its legs less station ties.
+fn types_from(
+    doc: &Document,
+    ex: &cave_survey::Extracted,
+    legs: &[LegResult],
+    r: &cave_survey::Resolved,
+) -> Vec<String> {
+    let has_leg = |k: LegKind| legs.iter().any(|l| l.kind == k);
+    let present = |key: &str| match key {
+        "passage-wall" => {
+            !ex.lruds.is_empty() || !ex.start_lruds.is_empty() || !ex.splays.is_empty()
+        }
+        "lrud" => ex.lruds.values().chain(ex.start_lruds.values()).any(|l| {
+            [l.left, l.right, l.up, l.down]
+                .iter()
+                .any(|d| d.is_some_and(|d| d != 0.0))
+        }),
+        "centerline" => has_leg(LegKind::New),
+        "splay" => ex
+            .splays
+            .iter()
+            .any(|s| !s.exclude_from_plot && s.sweep.is_none()),
+        "sweep" => ex
+            .splays
+            .iter()
+            .any(|s| !s.exclude_from_plot && s.sweep.is_some()),
+        "splay-feature" => has_class(&ex.splays, ShotClass::Feature),
+        "splay-ridge" => has_class(&ex.splays, ShotClass::Ridge),
+        "splay-generic" => has_class(&ex.splays, ShotClass::Generic),
+        "station" | "label" => !r.stations.is_empty(),
+        "closure" => has_leg(LegKind::Closure),
+        "tie" => has_leg(LegKind::Tie),
+        "closure-note" => !r.closures.is_empty(),
+        _ => false,
+    };
+    let mut types: Vec<String> = SURVEY_TYPES
+        .into_iter()
+        .filter(|k| present(k))
+        .map(str::to_string)
+        .collect();
+    // what people drew, in any view: lines, text, symbols and fills (each listed once)
+    let mut drawn: Vec<String> = doc
+        .ids_of(Kind::Feature)
+        .into_iter()
+        .filter_map(|id| doc.entity(id).map(|e| e.text(Field::FeatureType)))
+        .filter(|k| !k.is_empty())
+        .collect();
+    drawn.sort();
+    drawn.dedup();
+    for k in drawn {
+        if !types.contains(&k) {
+            types.push(k);
+        }
+    }
+    types
+}
+
 /// Builds the scene, adjusting loops when `use_adjustment` is set and the solver converges.
 pub fn build(doc: &Document, use_adjustment: bool) -> Scene {
     build_seen_from(
@@ -332,58 +421,7 @@ pub fn build_seen_from(
         labels: filter.type_shown("label"),
         ..Scene::default()
     };
-    let has_leg = |k: LegKind| r.legs.iter().any(|l| l.kind == k);
-    let has_walls = !ex.lruds.is_empty() || !ex.start_lruds.is_empty() || !ex.splays.is_empty();
-    scene.types = [
-        ("passage-wall", has_walls),
-        (
-            "lrud",
-            ex.lruds.values().chain(ex.start_lruds.values()).any(|l| {
-                [l.left, l.right, l.up, l.down]
-                    .iter()
-                    .any(|d| d.is_some_and(|d| d != 0.0))
-            }),
-        ),
-        ("centerline", has_leg(LegKind::New)),
-        (
-            "splay",
-            ex.splays
-                .iter()
-                .any(|s| !s.exclude_from_plot && s.sweep.is_none()),
-        ),
-        (
-            "sweep",
-            ex.splays
-                .iter()
-                .any(|s| !s.exclude_from_plot && s.sweep.is_some()),
-        ),
-        ("splay-feature", has_class(&ex.splays, ShotClass::Feature)),
-        ("splay-ridge", has_class(&ex.splays, ShotClass::Ridge)),
-        ("splay-generic", has_class(&ex.splays, ShotClass::Generic)),
-        ("station", !r.stations.is_empty()),
-        ("label", !r.stations.is_empty()),
-        ("closure", has_leg(LegKind::Closure)),
-        ("tie", has_leg(LegKind::Tie)),
-        ("closure-note", !r.closures.is_empty()),
-    ]
-    .into_iter()
-    .filter(|(_, present)| *present)
-    .map(|(k, _)| k.to_string())
-    .collect();
-    // what people drew, in any view: lines, text, symbols and fills (each listed once)
-    let mut drawn: Vec<String> = doc
-        .ids_of(Kind::Feature)
-        .into_iter()
-        .filter_map(|id| doc.entity(id).map(|e| e.text(Field::FeatureType)))
-        .filter(|k| !k.is_empty())
-        .collect();
-    drawn.sort();
-    drawn.dedup();
-    for k in drawn {
-        if !scene.types.contains(&k) {
-            scene.types.push(k);
-        }
-    }
+    scene.types = types_from(doc, &ex, &r.legs, &r);
     let mut trips: Vec<(f64, Id, String)> = doc
         .ids_of(Kind::Trip)
         .into_iter()

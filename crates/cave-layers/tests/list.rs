@@ -521,6 +521,105 @@ fn isolating_again_first_unisolates() {
     assert_eq!(isolate(&d, &[]), Err(LayerError::NothingPicked));
 }
 
+// ---------------------------------------------------------------- derived layers (drawings the survey makes)
+
+fn derived_keys() -> Vec<String> {
+    vec!["lrud".to_string(), "label".to_string()]
+}
+
+fn row_with(d: &Document, layer: Id) -> Option<LayerRow> {
+    list_with(d, &derived_keys())
+        .into_iter()
+        .find(|r| r.id == layer)
+}
+
+#[test]
+fn isolate_over_the_survey_drawings_hides_them_and_unisolate_puts_them_back() {
+    let mut d = Document::new(ActorId(1));
+    feature(&mut d, "w", "wall");
+    let (lrud, label) = (default_layer_id("lrud"), default_layer_id("label"));
+    run(&mut d, |d| set_lock(d, label, true));
+    let derived = derived_keys();
+    let before: Vec<_> = list_with(&d, &derived)
+        .iter()
+        .map(|r| (r.id, r.show, r.lock))
+        .collect();
+    assert!(before.iter().any(|r| r.0 == lrud) && before.iter().any(|r| r.0 == label));
+    run(&mut d, |d| isolate_with(d, &[wall()], &derived));
+    assert!(row_with(&d, wall()).unwrap().show);
+    assert!(!row_with(&d, lrud).unwrap().show);
+    assert!(!row_with(&d, label).unwrap().show);
+    run(&mut d, unisolate);
+    let after: Vec<_> = list_with(&d, &derived)
+        .iter()
+        .map(|r| (r.id, r.show, r.lock))
+        .collect();
+    assert_eq!(before, after);
+    // isolating a survey drawing's own layer keeps it and hides the rest
+    run(&mut d, |d| isolate_with(d, &[lrud], &derived));
+    assert!(row_with(&d, lrud).unwrap().show);
+    assert!(!row_with(&d, wall()).unwrap().show);
+    run(&mut d, unisolate);
+    assert!(row_with(&d, wall()).unwrap().show);
+}
+
+#[test]
+fn a_state_records_the_survey_drawings_only_when_they_are_listed() {
+    let mut d = Document::new(ActorId(1));
+    feature(&mut d, "w", "wall");
+    let lrud = default_layer_id("lrud");
+    let (with, without) = (Id::from_name("with"), Id::from_name("without"));
+    run(&mut d, |d| set_show(d, lrud, false));
+    run(&mut d, |d| {
+        save_state_with(d, "With", with, &derived_keys())
+    });
+    run(&mut d, |d| save_state(d, "Without", without));
+    let records = |s: Id| d.entity(s).unwrap().map(Field::StateRecords).clone();
+    assert!(records(with).contains_key(&lrud.to_string()));
+    assert!(records(with).contains_key(&default_layer_id("label").to_string()));
+    assert!(!records(without).contains_key(&lrud.to_string()));
+    assert!(records(without).contains_key(&wall().to_string()));
+    // the state puts the drawing's Show back
+    run(&mut d, |d| set_show(d, lrud, true));
+    run(&mut d, |d| apply_state(d, with));
+    assert!(!row_with(&d, lrud).unwrap().show);
+    run(&mut d, |d| set_show(d, lrud, true));
+    run(&mut d, |d| apply_state(d, without));
+    assert!(
+        row_with(&d, lrud).unwrap().show,
+        "a state without it leaves it"
+    );
+}
+
+#[test]
+fn a_state_naming_a_drawing_or_layer_that_is_gone_applies_the_rest_without_complaint() {
+    let mut d = Document::new(ActorId(1));
+    feature(&mut d, "w", "wall");
+    let s = Id::from_name("state");
+    run(&mut d, |d| set_show(d, wall(), false));
+    run(&mut d, |d| save_state_with(d, "Print", s, &derived_keys()));
+    // the cave no longer has LRUD or labels (nothing derived is listed), and the state also names a layer that is
+    // no layer at all (a kind this version does not know, its things gone)
+    let mut rec = d.entity(s).unwrap().map(Field::StateRecords).clone();
+    rec.insert(
+        default_layer_id("no-such-kind").to_string(),
+        "0;1;0;;;;".into(),
+    );
+    rec.insert("not an id".into(), "0;0;0;;;;".into());
+    d.edit(vec![set(s, Field::StateRecords, Value::Map(rec))])
+        .unwrap();
+    run(&mut d, |d| set_show(d, wall(), true));
+    let actions = apply_state(&d, s).unwrap();
+    d.edit(actions).unwrap();
+    assert!(!row(&d, wall()).unwrap().show);
+    assert!(target(&d, default_layer_id("no-such-kind")).is_none());
+    assert!(
+        list(&d)
+            .iter()
+            .all(|r| r.id != default_layer_id("no-such-kind"))
+    );
+}
+
 // ---------------------------------------------------------------- trips
 
 #[test]
