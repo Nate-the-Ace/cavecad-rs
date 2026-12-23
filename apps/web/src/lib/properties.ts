@@ -25,7 +25,7 @@ export interface Subject<D = unknown> {
  * and Trip after Mark, the read-only Info last; spec 2026-12-14-trips-scans-registry decision 9: Team, Start, Page and
  * Fit after Trip; spec 2026-12-14-sheets-frames-registry decision 7: Frame, Sections, Paper, Shows, Title block and Halo
  * after Leader). */
-export const GROUPS = ['Clip', 'Name', 'Note', 'Symbol', 'Line', 'Text format', 'Leader', 'Frame', 'Sections', 'Paper', 'Shows', 'Title block', 'Halo', 'Dimensions', 'Measured', 'Flags', 'Mark', 'Lead', 'Trip', 'Team', 'Start', 'Page', 'Fit', 'Scan', 'Photo', 'Voice note', 'Aim', 'By', 'Caver', 'Info'] as const;
+export const GROUPS = ['Clip', 'Name', 'Note', 'Symbol', 'Line', 'Look', 'Text format', 'Leader', 'Frame', 'Sections', 'Paper', 'Shows', 'Title block', 'Halo', 'Dimensions', 'Measured', 'Flags', 'Mark', 'Lead', 'Trip', 'Team', 'Start', 'Page', 'Fit', 'Scan', 'Photo', 'Voice note', 'Aim', 'By', 'Caver', 'Info'] as const;
 export type Group = (typeof GROUPS)[number];
 
 /** One person on a trip, as a team setting lists them. `written`: a name only written on the trip so far. */
@@ -47,6 +47,8 @@ export interface Prop<S extends Subject = Subject> {
   /** Largest a slider may be, and its step. */
   max?: number;
   step?: number;
+  /** Offer a "By Kind" choice that writes ''. */
+  byKind?: boolean;
   /** How a slider's value reads (`×1.50`). */
   format?: (v: number) => string;
   /** The choices of a select, as [value, label] (read when the panel is drawn, so the list can follow the cave and the

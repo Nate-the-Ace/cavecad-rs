@@ -505,5 +505,19 @@ tCalls.length = 0;
 writeAll([sheetS('s1', 'A')], tp('location'), 'Big Hollow');
 ok(tCalls.join() === 'sheet s1 location=Big Hollow', "a sheet's title words go to that sheet");
 
+// Map Style looks (lib/style-props.ts): two drawn things with different own colours read VARIOUS; a station has no Look.
+import { styleProps } from '../src/lib/style-props.ts';
+type LS = Subject<{ look: string }>;
+const lookCalls: string[] = [];
+const lookProps = styleProps<LS>({ isDrawn: (s) => s.type === 'drawn', isMaskable: () => false, lookOf: (s) => s.data.look, setLineLook: (id, part, v) => (lookCalls.push(`${id} ${part}=${v}`), 'ok') });
+const lookColor = lookProps.find((p) => p.id === 'look.color')!;
+const redLine: LS = { type: 'drawn', id: 'r', data: { look: '#ff0000;;' } };
+const blueLine: LS = { type: 'drawn', id: 'u', data: { look: '#0000ff;;' } };
+ok(commonProps([redLine, blueLine], lookProps).map((p) => p.id).join() === 'look.color,look.weight,look.opacity', 'two drawn lines share Colour, Thickness and Transparency');
+ok(sharedValue([redLine, blueLine], lookColor).various === true, 'two different own colours read VARIOUS');
+ok(commonProps([redLine, { type: 'station', id: 's', data: { look: '' } }], lookProps).length === 0, 'a station has no Look');
+writeAll([redLine, blueLine], lookColor, '');
+ok(lookCalls.join() === 'r color=,u color=', 'By Kind is written to every picked line');
+
 if (bad) process.exit(1);
 console.log('properties ok');

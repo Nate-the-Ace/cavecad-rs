@@ -1,0 +1,121 @@
+// Map Style per-item properties (spec 2026-12-22-map-style-design): By Kind or a value, written through one engine door.
+import { styleProps, BY_KIND, MASK_SCALE_RANGE, TRANSPARENCY_RANGE, WEIGHT_RANGE_MM } from '../src/lib/style-props.ts';
+import { commonProps, sharedValue, type Value } from '../src/lib/properties.ts';
+
+type S = { type: string; id: string; data: null; look?: string };
+let failed = 0;
+const eq = (a: unknown, b: unknown, what: string) => {
+  if (JSON.stringify(a) !== JSON.stringify(b)) {
+    failed++;
+    console.error(`FAIL ${what}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`);
+  }
+};
+const calls: [string, string, string][] = [];
+const props = styleProps<S>({
+  isDrawn: (s) => s.type === 'drawn',
+  isMaskable: (s) => s.type === 'drawn' && s.id !== 'a',
+  lookOf: (s) => s.look,
+  kindMask: (s) => s.id === 'k',
+  setLineLook: (id, part, v) => {
+    calls.push([id, part, v]);
+    return 'ok';
+  },
+});
+const by = Object.fromEntries(props.map((p) => [p.id, p]));
+const d = (id: string, look: string): S => ({ type: 'drawn', id, data: null, look });
+const plain = d('a', '');
+const own = d('b', '#00aa00;0.6;0.75;1');
+eq(props.map((p) => p.group), ['Look', 'Look', 'Look', 'Look', 'Look'], 'group');
+eq(props.map((p) => p.id), ['look.color', 'look.weight', 'look.opacity', 'look.mask', 'look.maskscale'], 'ids');
+eq(by['look.mask'].applies(plain), false, 'a plain line has no mask');
+eq(by['look.mask'].read(own), '1', 'mask on');
+eq(by['look.mask'].read(d('b', ';;;0')), '0', 'mask off');
+eq(by['look.mask'].read(d('b', '')), BY_KIND, 'mask By Kind');
+eq(by['look.color'].applies({ type: 'station', id: 's', data: null }), false, 'stations have no look');
+eq(by['look.color'].read(plain), BY_KIND, 'colour By Kind');
+eq(by['look.color'].read(own), '#00aa00', 'own colour');
+eq(by['look.weight'].read(own), 0.6, 'own weight mm');
+eq(by['look.weight'].read(plain), BY_KIND, 'weight By Kind');
+eq(by['look.opacity'].read(own), 25, 'transparency percent');
+eq(by['look.opacity'].read(plain), BY_KIND, 'transparency By Kind');
+eq(by['look.maskscale'].read(d('b', ';;;1;1.25')), 1.25, 'own mask size');
+eq(by['look.maskscale'].read(plain), BY_KIND, 'mask size By Kind');
+// an old note colour and a leader's old paper backing come from the engine already folded into the look text
+eq(by['look.color'].read(d('n', '#ff8800;;;;')), '#ff8800', 'a note colour reads through look.color');
+by['look.opacity'].write(own, 50);
+by['look.weight'].write(own, BY_KIND);
+by['look.mask'].write(own, '0');
+by['look.maskscale'].write(own, 1.5);
+by['look.color'].write(own, BY_KIND);
+eq(calls, [['b', 'opacity', '0.5'], ['b', 'weight', ''], ['b', 'mask', '0'], ['b', 'maskscale', '1.5'], ['b', 'color', '']], 'writes');
+// Mask size is greyed while the resolved mask is off: the item's own, else its kind's
+eq(by['look.maskscale'].disabled!(d('b', ';;;1')), null, 'own mask on: size can change');
+eq(by['look.maskscale'].disabled!(d('b', '')), 'Mask is off', 'kind without a mask: greyed');
+eq(by['look.maskscale'].disabled!(d('k', '')), null, 'kind with a mask: size can change');
+eq(by['look.maskscale'].disabled!(d('k', ';;;0')), 'Mask is off', 'own mask off beats the kind');
+// the weight list keeps an unusual thickness a picked thing has
+eq(by['look.weight'].options!([d('b', ';0.45')]).some(([v]) => v === '0.45'), true, 'an own odd thickness is offered');
+// two picked lines with different colours read VARIOUS; alike they share it
+const red = d('r', '#ff0000;;');
+const blue = d('u', '#0000ff;;');
+eq(commonProps([red, blue], props).map((p) => p.id), ['look.color', 'look.weight', 'look.opacity', 'look.mask', 'look.maskscale'], 'two lines share the Look');
+eq(sharedValue([red, blue], by['look.color']).various, true, 'different colours read VARIOUS');
+eq(sharedValue([red, d('x', '#ff0000;;')], by['look.color']), { value: '#ff0000', various: false }, 'alike colours are shown');
+
+// ---- fuzz: junk look texts and junk written values never throw, read in range and write only good values ----
+let seed = Number(process.env.FUZZ_SEED ?? 20261223) >>> 0;
+const rand = () => {
+  // mulberry32
+  seed = (seed + 0x6d2b79f5) >>> 0;
+  let t = seed;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const pick = <T,>(xs: T[]): T => xs[Math.floor(rand() * xs.length)];
+const PARTS = ['', ' ', '#00ff00', '#ABCDEF', '#abc', 'red', '0', '1', '-1', '0.5', '1.25', '99', '-5', 'NaN', 'Infinity', '1e9', 'abc', '2', '3.5', ';', '\u0000', '0x10'];
+const junkLook = (): string => {
+  if (rand() < 0.1) return pick(['', ';;;;', ';;;;;;;', 'undefined', 'null']);
+  return Array.from({ length: Math.floor(rand() * 7) }, () => pick(PARTS)).join(';');
+};
+const JUNK: Value[] = [NaN, '', 'abc', -5, 999, null, 0, 1, 0.5, 1.5, 50, '50', '#123456', '123456', '#zzzzzz', '1', '0', true, false, Infinity, -Infinity, ' ', '1e3'];
+const inRange = (n: number, [lo, hi]: [number, number]) => typeof n === 'number' && Number.isFinite(n) && n >= lo && n <= hi;
+const READ_OK: Record<string, (v: Value) => boolean> = {
+  'look.color': (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/.test(v),
+  'look.weight': (v) => inRange(v as number, WEIGHT_RANGE_MM),
+  'look.opacity': (v) => inRange(v as number, TRANSPARENCY_RANGE),
+  'look.mask': (v) => v === '1' || v === '0',
+  'look.maskscale': (v) => inRange(v as number, MASK_SCALE_RANGE),
+};
+const STORED_OK: Record<string, (t: string) => boolean> = {
+  color: (t) => /^#[0-9a-f]{6}$/.test(t),
+  weight: (t) => inRange(Number(t), WEIGHT_RANGE_MM),
+  opacity: (t) => inRange(Number(t), [0, 1]),
+  mask: (t) => t === '1' || t === '0',
+  maskscale: (t) => inRange(Number(t), MASK_SCALE_RANGE),
+};
+let fuzzFails = 0;
+const fuzzFail = (m: string) => {
+  if (fuzzFails++ < 10) console.error(`FAIL fuzz (seed ${process.env.FUZZ_SEED ?? 'default'}): ${m}`);
+};
+for (let i = 0; i < 2000; i++) {
+  const s = d(rand() < 0.5 ? 'k' : 'b', junkLook());
+  const p = pick(props);
+  const v = pick(JUNK);
+  calls.length = 0;
+  try {
+    const r = p.read(s);
+    if (r !== BY_KIND && !READ_OK[p.id](r)) fuzzFail(`${p.id} read ${JSON.stringify(s.look)} gave ${JSON.stringify(r)}`);
+    p.disabled?.(s);
+    p.options?.([s]);
+    const w = p.write(s, v);
+    if (typeof w !== 'string') fuzzFail(`${p.id} write ${String(v)} gave ${String(w)}`);
+  } catch (e) {
+    fuzzFail(`${p.id} threw on look ${JSON.stringify(s.look)} value ${String(v)}: ${e}`);
+  }
+  for (const [, part, t] of calls) if (t !== '' && !STORED_OK[part](t)) fuzzFail(`${p.id} wrote ${part}=${JSON.stringify(t)} for ${String(v)}`);
+}
+if (fuzzFails) failed += fuzzFails;
+
+if (failed) process.exit(1);
+console.log('style props: ok');

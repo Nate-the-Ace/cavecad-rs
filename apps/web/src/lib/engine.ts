@@ -1657,7 +1657,7 @@ const rawEngine = {
   sheetPlan: (width: number, height: number, p: SheetSetup): SheetPlan => JSON.parse(sheet_plan(width, height, p.paper, p.turned, p.feetPerInch, p.name, JSON.stringify(p.lines), p.title, p.bar, p.north)),
   ornament: (kind: string, curve: [number, number][], closed: boolean, flip: boolean, id: string, survey: [number, number][]): { spine: boolean; lines: [number, number][][] } => JSON.parse(ornament(kind, JSON.stringify(curve), closed, flip, id, JSON.stringify(survey))),
   flippedLines: (): string[] => JSON.parse(flipped_lines()),
-  lineInfo: (id: string): { kind: string; view: 'profile' | 'section' | 'map'; closed: boolean; flip: boolean; text: string; note: string; style: string; straight: string; trip: string; points: number } | null => JSON.parse(line_info(id)),
+  lineInfo: (id: string): { kind: string; view: 'profile' | 'section' | 'map'; closed: boolean; flip: boolean; text: string; note: string; style: string; look?: string; straight: string; trip: string; points: number } | null => JSON.parse(line_info(id)),
   /** Says which stretches of a line are straight instead of curved: one 0 or 1 per fit point (1: the stretch leaving that point), '' for none. One undoable edit. */
   setLineStraight: (id: string, flags: string): string => set_line_straight(id, flags),
   /**

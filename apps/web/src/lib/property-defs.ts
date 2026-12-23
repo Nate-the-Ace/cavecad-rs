@@ -28,6 +28,7 @@ import { frameProps, gridProps, sheetProps, splitFrame, titleProps, type FrameDa
 import { orderedScales } from './sheet.svelte';
 import { gridParams, gridSet, shownStations } from './section-grid.svelte';
 import { haloProps, type HaloData } from './halo-props';
+import { styleProps } from './style-props';
 import { syncToTrip } from './survey.svelte';
 import type { TripDetail } from './notebook';
 import { ALIGN_LABELS, ARROW_LABELS, FONT_LABELS, FRAME_LABELS, LINETYPE_LABELS, PATTERN_PREFIX, SHAPE_LABELS, parseStyle, styleText, withFlag, type LineStyle } from './line-style-text';
@@ -245,6 +246,14 @@ const isPlainLine = (s: Subject): boolean => isDrawn(s) && !isStampKind(kindOf(s
 const hasWords = (s: Subject): boolean => isDrawn(s) && isStampKind(kindOf(s)) && (kindOf(s) === 'text' || kindOf(s) === 'callout' || !!drawn(s).text);
 const isLeader = (s: Subject): boolean => isDrawn(s) && kindOf(s) === 'callout';
 
+/** Whether a drawn thing's kind has a mask in the cave's Map Style (what its Mask By Kind gives). */
+const kindMask = (s: Subject): boolean => {
+  try {
+    return engine.palette().find((t) => t.key === kindOf(s))?.mask ?? false;
+  } catch {
+    return false;
+  }
+};
 const styleOf = (s: Subject): LineStyle => parseStyle(drawn(s).style);
 const setStyle = (s: Subject, patch: Partial<LineStyle>): string => engine.setLineStyle(s.id, styleText({ ...styleOf(s), ...patch }));
 const times = (v: number): string => `×${v.toFixed(2)}`;
@@ -390,6 +399,15 @@ export const DRAWN_PROPERTIES: Prop[] = [
     read: (s) => drawn(s).flip,
     write: (s, v) => engine.setLineFlip(s.id, !!v),
   },
+  // a drawn thing's own Colour, Thickness, Transparency, Mask and Mask size, each By Kind until set (Map Style; a note's
+  // old colour and a leader's old paper backing read through them)
+  ...styleProps<Subject>({
+    isDrawn,
+    isMaskable: (s) => isLeader(s) || hasWords(s) || (isDrawn(s) && isSymbolKind(kindOf(s))),
+    lookOf: (s) => drawn(s).look,
+    kindMask,
+    setLineLook: (id, part, v) => engine.setLineLook(id, part, v), // the panel that wrote calls changed()
+  }),
   // the words of a note, a text or a label
   styleSelect('text.font', 'Type face', 'Text format', 'font', FONT_LABELS, hasWords),
   styleRange('text.size', 'Size', 'Text format', 'size', 0.4, 4, 0.05, hasWords),
@@ -397,21 +415,11 @@ export const DRAWN_PROPERTIES: Prop[] = [
   { ...styleFlag('text.italic', 'Italic', 'Text format', 'i', hasWords), look: 'button', face: 'I' },
   { ...styleFlag('text.underline', 'Underline', 'Text format', 'u', hasWords), look: 'button', face: 'U' },
   { ...styleSelect('text.align', 'Align', 'Text format', 'align', ALIGN_LABELS, hasWords), look: 'segmented' },
-  {
-    id: 'text.color',
-    label: 'Colour',
-    group: 'Text format',
-    control: 'color',
-    applies: hasWords,
-    read: (s) => styleOf(s).color,
-    write: (s, v) => setStyle(s, { color: String(v ?? '') }),
-  },
   // a leader: its arrow, its line and the frame round its note
   styleSelect('leader.arrow', 'Arrowhead', 'Leader', 'arrow', ARROW_LABELS, isLeader),
   styleSelect('leader.shape', 'Leader line', 'Leader', 'shape', SHAPE_LABELS, isLeader),
   styleSelect('leader.frame', 'Note frame', 'Leader', 'frame', FRAME_LABELS, isLeader),
   styleFlag('leader.outline', 'Frame outline', 'Leader', 'n', isLeader, true),
-  styleFlag('leader.backing', 'Paper backing', 'Leader', 'f', isLeader),
   styleFlag('leader.halo', 'Letter outline', 'Leader', 'h', isLeader),
 ];
 
