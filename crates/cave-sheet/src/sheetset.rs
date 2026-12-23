@@ -71,7 +71,7 @@ pub struct Viewframe {
 /// A piece of furniture on a sheet.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PieceDef {
-    /// `title`, `bar` or `north`.
+    /// `title`, `bar`, `key` or `north`.
     pub kind: String,
     /// The viewframe a bar or arrow belongs to (the first one when empty).
     #[serde(default)]
@@ -262,6 +262,7 @@ fn pack(def: &SheetDef, w: f64, title: &Title) -> Furniture {
             title: has("title"),
             bar: has("bar"),
             north: has("north"),
+            key: has("key"),
         },
         title,
     )
@@ -787,6 +788,8 @@ pub struct Gen<'a> {
     pub bar: bool,
     /// A north arrow on every sheet.
     pub north: bool,
+    /// A key to the passage fill on every sheet.
+    pub key: bool,
     /// A title block on the first sheet.
     pub title: bool,
 }
@@ -828,7 +831,7 @@ pub fn generate(g: &Gen) -> Vec<SheetDef> {
                     extra: Default::default(),
                 });
             }
-            for (on, k) in [(g.bar, "bar"), (g.north, "north")] {
+            for (on, k) in [(g.bar, "bar"), (g.key, "key"), (g.north, "north")] {
                 if on {
                     pieces.push(PieceDef {
                         kind: k.into(),

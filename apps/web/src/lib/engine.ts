@@ -345,6 +345,8 @@ export interface SheetSetup {
   title: boolean;
   bar: boolean;
   north: boolean;
+  /** The key to the passage fill. */
+  key: boolean;
 }
 /** A shape of the sheet's furniture, in inches from the paper's lower left corner. */
 export type SheetShape =
@@ -354,7 +356,9 @@ export type SheetShape =
   | { t: 'back'; a: [number, number]; b: [number, number] }
   | { t: 'dash'; a: [number, number]; b: [number, number] }
   | { t: 'turned'; at: [number, number]; h: number; s: string; deg: number }
-  | { t: 'text'; at: [number, number]; h: number; s: string };
+  | { t: 'text'; at: [number, number]; h: number; s: string }
+  /** The key's box [x1, y1, x2, y2]; the web draws its ramp (sheet-key.ts). */
+  | { t: 'keyramp'; rect: [number, number, number, number]; caption: string };
 /** A window onto the map: what shows in a box on the paper, at what scale and turn. */
 export interface Viewframe {
   id: string;
@@ -374,7 +378,7 @@ export interface Viewframe {
 }
 /** A piece of furniture on a sheet. */
 export interface PieceDef {
-  kind: 'title' | 'bar' | 'north';
+  kind: 'title' | 'bar' | 'key' | 'north';
   frame: string;
   /** Lower left corner in inches when a person moved it. */
   at: [number, number] | null;
@@ -438,6 +442,8 @@ export interface GenParams {
   title: boolean;
   bar: boolean;
   north: boolean;
+  /** A key to the passage fill on every sheet (none when left out). */
+  key?: boolean;
   footer: number;
   values: Record<string, TitleValue>;
   bounds?: [number, number, number, number];
@@ -1662,7 +1668,7 @@ const rawEngine = {
   /** Deletes a section grid: its sheets and its kept settings, one undo step. */
   sheetRemoveGroup: (group: string): string => sheet_remove_group(group),
   /** A sheet laid out for a cave this many metres wide and tall (see `sheet_plan` in the engine). */
-  sheetPlan: (width: number, height: number, p: SheetSetup): SheetPlan => JSON.parse(sheet_plan(width, height, p.paper, p.turned, p.feetPerInch, p.name, JSON.stringify(p.lines), p.title, p.bar, p.north)),
+  sheetPlan: (width: number, height: number, p: SheetSetup): SheetPlan => JSON.parse(sheet_plan(width, height, p.paper, p.turned, p.feetPerInch, p.name, JSON.stringify(p.lines), p.title, p.bar, p.north, p.key)),
   ornament: (kind: string, curve: [number, number][], closed: boolean, flip: boolean, id: string, survey: [number, number][]): { spine: boolean; lines: [number, number][][] } => JSON.parse(ornament(kind, JSON.stringify(curve), closed, flip, id, JSON.stringify(survey))),
   flippedLines: (): string[] => JSON.parse(flipped_lines()),
   lineInfo: (id: string): { kind: string; view: 'profile' | 'section' | 'map'; closed: boolean; flip: boolean; text: string; note: string; style: string; look?: string; straight: string; trip: string; points: number } | null => JSON.parse(line_info(id)),

@@ -274,6 +274,9 @@ struct GenParams {
     title: bool,
     bar: bool,
     north: bool,
+    /// A key to the passage fill on every sheet (absent in older settings: none).
+    #[serde(default)]
+    key: bool,
     /// Kept from an older version that kept a band under the map clear, inches; no longer read (the furniture sits
     /// over the map).
     #[serde(default)]
@@ -361,6 +364,7 @@ pub fn sheet_generate(params: &str) -> String {
             values: &p.values,
             bar: p.bar,
             north: p.north,
+            key: p.key,
             title: p.title,
         });
         let count = made.len();

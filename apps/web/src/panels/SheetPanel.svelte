@@ -621,6 +621,7 @@
     void sheet.title;
     void sheet.bar;
     void sheet.north;
+    void sheet.key;
     void sheetInk.colour;
     void option('handInk', false); // Ink style redraws every line
     shownSheet.id = chosen; // Print and PNG save the sheet shown here

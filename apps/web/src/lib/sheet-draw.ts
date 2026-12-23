@@ -9,6 +9,7 @@ import { drawStrokes } from './section-glyph';
 import { paperColor, paperInk, type Look, type LookFn } from './ink';
 import { weightPx } from './item-look';
 import { frameTransform, mapTransform } from './sheet-geom';
+import { drawKeyRamp } from './sheet-key';
 
 // the transforms live in sheet-geom.ts so the Sheet panel's picking (sheet-hit.ts) uses exactly these
 export { frameTransform, mapTransform };
@@ -229,7 +230,7 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
   g.restore();
 }
 
-/** The sheet's furniture (title block, scale bar, north arrow, match lines), in inches. */
+/** The sheet's furniture (title block, scale bar, key, north arrow, match lines), in inches. */
 function drawShapes(g: CanvasRenderingContext2D, shapes: SheetShape[], P: (p: [number, number]) => [number, number], px: number, back: string) {
   g.lineWidth = Math.max(1, px / 100);
   for (const s of shapes) {
@@ -253,6 +254,9 @@ function drawShapes(g: CanvasRenderingContext2D, shapes: SheetShape[], P: (p: [n
       s.pts.forEach((q, i) => (i === 0 ? g.moveTo(...P(q)) : g.lineTo(...P(q))));
       g.closePath();
       g.fill();
+    } else if (s.t === 'keyramp') {
+      const [a, b] = [P([s.rect[0], s.rect[1]]), P([s.rect[2], s.rect[3]])];
+      drawKeyRamp(g, [a[0], b[1], b[0], a[1]], s.caption);
     } else {
       const [x, y] = P(s.at);
       g.font = `${s.h * px}px system-ui, sans-serif`;

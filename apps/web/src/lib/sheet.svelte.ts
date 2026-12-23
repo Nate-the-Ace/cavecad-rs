@@ -7,7 +7,7 @@ import type { Units } from './units';
 
 const KEY = 'cavecad.sheet';
 
-const DEFAULT: SheetSetup = { paper: 8, turned: 2, feetPerInch: 0, name: '', lines: [], title: true, bar: true, north: true };
+const DEFAULT: SheetSetup = { paper: 8, turned: 2, feetPerInch: 0, name: '', lines: [], title: true, bar: true, north: true, key: false };
 
 function saved(): SheetSetup {
   try {

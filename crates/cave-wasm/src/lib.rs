@@ -577,8 +577,8 @@ pub fn sheet_options() -> String {
 
 /// A sheet laid out for a cave `width` x `height` metres: `paper` is an index into the papers,
 /// `turned` 0 landscape / 1 portrait / 2 whichever fits, `feet_per_inch` 0 for the most detailed scale
-/// that fits. `lines` is a JSON array of title block lines. Returns `{w, h, map, feet_per_inch, shapes,
-/// turned, fits}` as JSON (inches from the paper's lower left corner).
+/// that fits. `lines` is a JSON array of title block lines; `key` adds the passage fill's key. Returns
+/// `{w, h, map, feet_per_inch, shapes, turned, fits}` as JSON (inches from the paper's lower left corner).
 #[wasm_bindgen]
 #[allow(clippy::too_many_arguments)]
 pub fn sheet_plan(
@@ -592,6 +592,7 @@ pub fn sheet_plan(
     title: bool,
     bar: bool,
     north: bool,
+    key: bool,
 ) -> String {
     let papers = cave_sheet::papers();
     let Some(paper) = papers.get(paper).or(papers.first()) else {
@@ -602,7 +603,12 @@ pub fn sheet_plan(
         name,
         lines: &lines,
     };
-    let wants = cave_sheet::Wants { title, bar, north };
+    let wants = cave_sheet::Wants {
+        title,
+        bar,
+        north,
+        key,
+    };
     let (w_ft, h_ft) = (width * cave_sheet::FT_PER_M, height * cave_sheet::FT_PER_M);
     let (mut is_turned, mut fits) = (turned == 1, true);
     let mut scale = feet_per_inch;

@@ -4,7 +4,7 @@
 //! feet of cave per inch of paper and inches on the sheet; callers convert at the edge. The sheet's
 //! furniture comes out as plain shapes ([`furniture`]) so any output (screen, SVG, DXF, PDF) draws it.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 pub mod sheetset;
 pub mod tile;
@@ -267,7 +267,7 @@ pub fn bar_for(feet_per_inch: f64) -> BarSteps {
 /// One piece of furniture's box, in inches from the margin box's lower left corner.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Piece {
-    /// `title`, `bar` or `north`.
+    /// `title`, `bar`, `key` or `north`.
     pub kind: &'static str,
     /// Width.
     pub w: f64,
@@ -294,15 +294,27 @@ pub struct Furniture {
 }
 
 /// Which pieces to put on the sheet.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Wants {
     /// The title block.
+    #[serde(default)]
     pub title: bool,
     /// The scale bar.
+    #[serde(default)]
     pub bar: bool,
     /// The north arrow.
+    #[serde(default)]
     pub north: bool,
+    /// The key to the passage fill (its colour ramp over the cave's floor range).
+    #[serde(default)]
+    pub key: bool,
 }
+
+/// The key's box, inches: a ramp bar with a label at each end and a caption above.
+pub const KEY_INCHES: (f64, f64) = (2.2, 0.6);
+
+/// What the key says above its ramp until the web puts in its own words.
+pub const KEY_CAPTION: &str = "FLOOR ELEVATION";
 
 /// The north arrow's reach from its pin (true north only): left, right, down, up, in inches.
 fn north_extent() -> (f64, f64, f64, f64) {
@@ -316,9 +328,9 @@ fn north_extent() -> (f64, f64, f64, f64) {
 /// How far the scale bar's labels hang below its line (the bar is drawn this far above its box).
 pub const BAR_LIFT: f64 = BAR.tick * 2.0 + TEXT.small / 2.0 + 0.02;
 
-/// Packs the title block, scale bar and north arrow along the bottom of the margin box, over the map:
-/// one row when they fit, more when they do not; the arrow goes to the right margin and a bar between
-/// is centred.
+/// Packs the title block, scale bar, key and north arrow along the bottom of the margin box, over the map:
+/// one row when they fit, more when they do not; the arrow goes to the right margin and a single piece
+/// between is centred.
 pub fn furniture(width_inches: f64, wants: Wants, title_height: f64) -> Furniture {
     furniture_sized(width_inches, wants, title_height, TITLE_INCHES)
 }
@@ -371,6 +383,9 @@ pub fn furniture_sized(
             BAR_LIFT + BAR.height + TEXT.body * 1.6,
             None,
         ));
+    }
+    if wants.key {
+        list.push(piece("key", KEY_INCHES.0, KEY_INCHES.1, None));
     }
     if wants.north {
         let (left, right, down, up) = north_extent();
@@ -482,6 +497,15 @@ pub enum Shape {
         /// The words.
         s: String,
     },
+    /// The key's ramp, filled in by the web (its colours follow the fill mode, which only the web knows):
+    /// `rect` is the key's box `[x1, y1, x2, y2]` (the ramp bar, its two end labels and the caption go inside).
+    /// JSON `{"t": "keyramp", "rect": [...], "caption": "..."}`.
+    KeyRamp {
+        /// The key's box, lower left then upper right.
+        rect: [f64; 4],
+        /// The words above the ramp.
+        caption: String,
+    },
 }
 
 /// The words of the title block, one per line (an empty one is left out); the first is the cave's name.
@@ -589,6 +613,16 @@ pub fn piece_shapes(
                 s: bar.unit.to_string(),
             });
         }
+        "key" => {
+            out.push(Shape::Rect {
+                a: [x, y],
+                b: [x + p.w, y + p.h],
+            });
+            out.push(Shape::KeyRamp {
+                rect: [x, y, x + p.w, y + p.h],
+                caption: KEY_CAPTION.to_string(),
+            });
+        }
         "north" => {
             let pin = p.pin.unwrap_or([0.0, 0.0]);
             let (px, py) = (x + pin[0], y + pin[1] + 0.2);
@@ -666,7 +700,7 @@ pub fn piece_shapes(
 
 /// The sheet's furniture drawn as shapes: the border at the margin, then for each piece a paper
 /// backing ([`Shape::Back`]) and the piece itself (the title block, the scale bar with blocks
-/// alternately filled and open, the north arrow). The furniture sits over the map, so it is drawn
+/// alternately filled and open, the key's ramp, the north arrow). The furniture sits over the map, so it is drawn
 /// after it.
 pub fn shapes(
     paper_w: f64,

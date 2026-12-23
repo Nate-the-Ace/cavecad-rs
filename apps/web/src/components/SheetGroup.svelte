@@ -62,6 +62,7 @@
     <div class="row">
       <label class="row"><input type="checkbox" checked={sheet.bar} onchange={(e) => setSheet({ bar: e.currentTarget.checked })} /> Scale bar</label>
       <label class="row"><input type="checkbox" checked={sheet.north} onchange={(e) => setSheet({ north: e.currentTarget.checked })} /> North</label>
+      <label class="row" title="A key to the passage fill: its colours over the cave's floor range"><input type="checkbox" checked={sheet.key} onchange={(e) => setSheet({ key: e.currentTarget.checked })} /> Key</label>
     </div>
   </div>
 {:else if part === 'sections'}
