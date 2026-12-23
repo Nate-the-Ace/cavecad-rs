@@ -6,6 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub use cave_style::{BarStyle, NorthStyle, PageLook, TitleStyle};
+
 pub mod sheetset;
 pub mod tile;
 pub mod title;
@@ -232,8 +234,14 @@ pub struct BarSteps {
 /// scale counts metres).
 pub fn bar_for(feet_per_inch: f64) -> BarSteps {
     let metric = row_of(feet_per_inch).is_some_and(|r| r.metric);
+    bar_steps(feet_per_inch, metric, BAR.length)
+}
+
+/// A scale bar's divisions in metres (`metric`) or feet, for a bar about `length` inches long: a round number per
+/// block and enough blocks to fill it.
+pub fn bar_steps(feet_per_inch: f64, metric: bool, length: f64) -> BarSteps {
     let per_display = if metric { M_PER_FT } else { 1.0 };
-    let wanted = BAR.length * feet_per_inch * per_display;
+    let wanted = length * feet_per_inch * per_display;
     let steps: &[f64] = if metric {
         &[
             1.0, 2.0, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0, 200.0, 250.0, 500.0, 1000.0,
@@ -267,7 +275,7 @@ pub fn bar_for(feet_per_inch: f64) -> BarSteps {
 /// One piece of furniture's box, in inches from the margin box's lower left corner.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Piece {
-    /// `title`, `bar`, `key` or `north`.
+    /// `title`, `bar`, `key`, `legend` or `north`.
     pub kind: &'static str,
     /// Width.
     pub w: f64,
@@ -308,7 +316,40 @@ pub struct Wants {
     /// The key to the passage fill (its colour ramp over the cave's floor range).
     #[serde(default)]
     pub key: bool,
+    /// The legend: what the line kinds and symbols on the sheet mean.
+    #[serde(default)]
+    pub legend: bool,
+    /// How many entries the legend lists (held to 1 to [`LEGEND_MAX`]); sizes its box.
+    #[serde(default)]
+    pub legend_entries: u8,
 }
+
+/// The most entries a legend lists.
+pub const LEGEND_MAX: u8 = 12;
+/// The legend's width, inches: two columns of a sample and its words.
+pub const LEGEND_WIDTH: f64 = 2.6;
+/// The height of one legend row, inches.
+pub const LEGEND_ROW: f64 = 0.26;
+/// The room above the legend's rows for its caption, inches.
+pub const LEGEND_HEAD: f64 = 0.3;
+/// What the legend says above its entries until the web puts in its own words.
+pub const LEGEND_CAPTION: &str = "LEGEND";
+
+/// The legend's rows for `entries` entries in two columns (at least one row, at most six).
+pub fn legend_rows(entries: u8) -> u8 {
+    entries.clamp(1, LEGEND_MAX).div_ceil(2)
+}
+
+/// The legend's box `(w, h)` in inches for `entries` entries.
+pub fn legend_size(entries: u8) -> (f64, f64) {
+    (
+        LEGEND_WIDTH,
+        LEGEND_HEAD + f64::from(legend_rows(entries)) * LEGEND_ROW + 0.08,
+    )
+}
+
+/// The banner title block's height, inches (it runs the whole width of the margin box).
+pub const BANNER_INCHES: f64 = 0.5;
 
 /// The key's box, inches: a ramp bar with a label at each end and a caption above.
 pub const KEY_INCHES: (f64, f64) = (2.2, 0.6);
@@ -355,6 +396,26 @@ pub fn furniture_for(width_inches: f64, wants: Wants, title: &Title) -> Furnitur
     furniture_sized(width_inches, wants, title_height(title), title_width(title))
 }
 
+/// The title block's box `(w, h)` in inches for these words in a style, on paper `width_inches` wide: a banner runs
+/// the whole margin box; boxed and minimal blocks are as wide and tall as their words need.
+pub fn title_box(width_inches: f64, title: &Title, style: TitleStyle) -> (f64, f64) {
+    match style {
+        TitleStyle::Banner => (width_inches - MARGIN_INCHES * 2.0, BANNER_INCHES),
+        TitleStyle::Boxed | TitleStyle::Minimal => (title_width(title), title_height(title)),
+    }
+}
+
+/// [`furniture_for`] with the title block sized for the page look's title style.
+pub fn furniture_styled(
+    width_inches: f64,
+    wants: Wants,
+    title: &Title,
+    page: &PageLook,
+) -> Furniture {
+    let (tw, th) = title_box(width_inches, title, page.title);
+    furniture_sized(width_inches, wants, th, tw)
+}
+
 /// [`furniture`] with a title block of a given width.
 pub fn furniture_sized(
     width_inches: f64,
@@ -386,6 +447,10 @@ pub fn furniture_sized(
     }
     if wants.key {
         list.push(piece("key", KEY_INCHES.0, KEY_INCHES.1, None));
+    }
+    if wants.legend {
+        let (lw, lh) = legend_size(wants.legend_entries);
+        list.push(piece("legend", lw, lh, None));
     }
     if wants.north {
         let (left, right, down, up) = north_extent();
@@ -506,6 +571,34 @@ pub enum Shape {
         /// The words above the ramp.
         caption: String,
     },
+    /// Text with a look of its own: in a serif face, and/or in the paper's colour (on a dark [`Shape::Fill`]).
+    /// JSON `{"t": "styled", "at": [x, y], "h": 0.2, "s": "...", "serif": true, "paper": false}`.
+    Styled {
+        /// Where it starts (baseline).
+        at: [f64; 2],
+        /// Its height.
+        h: f64,
+        /// The words.
+        s: String,
+        /// A serif face.
+        serif: bool,
+        /// Drawn in the paper's colour.
+        paper: bool,
+    },
+    /// The legend's entries, filled in by the web (their looks follow the Map Style and what the sheet shows, which
+    /// only the web knows): `rect` is the legend's box `[x1, y1, x2, y2]`; the caption goes along its top and the
+    /// entries in `cols` columns of `rows` rows below it. JSON
+    /// `{"t": "legend", "rect": [...], "caption": "LEGEND", "cols": 2, "rows": 3}`.
+    Legend {
+        /// The legend's box, lower left then upper right.
+        rect: [f64; 4],
+        /// The words along its top.
+        caption: String,
+        /// Columns of entries.
+        cols: u8,
+        /// Rows of entries.
+        rows: u8,
+    },
 }
 
 /// The words of the title block, one per line (an empty one is left out); the first is the cave's name.
@@ -540,9 +633,29 @@ pub fn piece_shapes(
     title: &Title,
     feet_per_inch: f64,
     north: &North,
+    page: &PageLook,
 ) {
     let (x, y) = (origin[0] + p.x, origin[1] + p.y);
     match p.kind {
+        "title" if page.title == TitleStyle::Banner => banner_shapes(out, p, [x, y], title),
+        "title" if page.title == TitleStyle::Minimal => minimal_title_shapes(out, p, [x, y], title),
+        "bar" if page.bar == BarStyle::Line => line_bar_shapes(out, [x, y], feet_per_inch),
+        "bar" if page.bar == BarStyle::Dual => dual_bar_shapes(out, [x, y], feet_per_inch),
+        "north" if page.north == NorthStyle::Rose => rose_shapes(out, p, [x, y], north),
+        "north" if page.north == NorthStyle::Minimal => minimal_north_shapes(out, p, [x, y], north),
+        "legend" => {
+            out.push(Shape::Rect {
+                a: [x, y],
+                b: [x + p.w, y + p.h],
+            });
+            let rows = ((p.h - LEGEND_HEAD - 0.08) / LEGEND_ROW).round().max(1.0) as u8;
+            out.push(Shape::Legend {
+                rect: [x, y, x + p.w, y + p.h],
+                caption: LEGEND_CAPTION.to_string(),
+                cols: 2,
+                rows,
+            });
+        }
         "title" => {
             out.push(Shape::Rect {
                 a: [x, y],
@@ -698,16 +811,258 @@ pub fn piece_shapes(
     }
 }
 
+/// How wide text of height `h` is printed, inches (an estimate: [`CHAR_WIDTH`] per character).
+fn words_len(s: &str, h: f64) -> f64 {
+    s.chars().count() as f64 * h * CHAR_WIDTH
+}
+
+/// A banner title block: a dark strip over the whole box, the name at its left and the title lines joined on one row
+/// at its right, both in the paper's colour.
+fn banner_shapes(out: &mut Vec<Shape>, p: &Piece, at: [f64; 2], title: &Title) {
+    let [x, y] = at;
+    out.push(Shape::Fill {
+        pts: vec![[x, y], [x + p.w, y], [x + p.w, y + p.h], [x, y + p.h]],
+    });
+    let hn = TEXT.heading * 1.25;
+    let name = title.name.to_uppercase();
+    out.push(Shape::Styled {
+        at: [x + 0.15, y + (p.h - hn) / 2.0],
+        h: hn,
+        s: name.clone(),
+        serif: false,
+        paper: true,
+    });
+    let rest: Vec<&str> = title
+        .lines
+        .iter()
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty())
+        .collect();
+    if rest.is_empty() {
+        return;
+    }
+    let line = rest.join(" \u{b7} ");
+    let h = TEXT.small;
+    let start = (x + p.w - 0.15 - words_len(&line, h)).max(x + 0.15 + words_len(&name, hn) + 0.3);
+    out.push(Shape::Styled {
+        at: [start, y + (p.h - h) / 2.0],
+        h,
+        s: line,
+        serif: false,
+        paper: true,
+    });
+}
+
+/// A minimal title block: words only, the name in a serif face as typed and the lines under it, no box.
+fn minimal_title_shapes(out: &mut Vec<Shape>, p: &Piece, at: [f64; 2], title: &Title) {
+    let [x, y] = at;
+    let mut ty = y + p.h - 0.15 - TEXT.cave_name;
+    out.push(Shape::Styled {
+        at: [x + 0.15, ty],
+        h: TEXT.cave_name,
+        s: title.name.trim().to_string(),
+        serif: true,
+        paper: false,
+    });
+    for l in title.lines.iter().filter(|l| !l.trim().is_empty()) {
+        ty -= TEXT.body * LINE_SPACING;
+        out.push(Shape::Text {
+            at: [x + 0.15, ty],
+            h: TEXT.body,
+            s: l.trim().to_string(),
+        });
+    }
+}
+
+/// A number as a scale bar prints it (no trailing `.0`).
+fn bar_number(v: f64) -> String {
+    format!("{v}")
+}
+
+/// A line scale bar: one line with a tick at each division, the numbers under it, the unit at its end and the scale
+/// above.
+fn line_bar_shapes(out: &mut Vec<Shape>, at: [f64; 2], feet_per_inch: f64) {
+    let bar = bar_for(feet_per_inch);
+    let block_w = bar.per_block_feet / feet_per_inch;
+    let (bx, by) = (at[0] + 0.1, at[1] + BAR_LIFT);
+    let mid = by + BAR.height / 2.0;
+    let end = bx + block_w * f64::from(bar.blocks);
+    out.push(Shape::Line {
+        a: [bx, mid],
+        b: [end, mid],
+    });
+    for k in 0..=bar.blocks {
+        let tx = bx + block_w * f64::from(k);
+        let reach = if k == 0 || k == bar.blocks {
+            BAR.height / 2.0
+        } else {
+            BAR.height / 4.0
+        };
+        out.push(Shape::Line {
+            a: [tx, mid - reach],
+            b: [tx, mid + reach],
+        });
+        out.push(Shape::Text {
+            at: [tx, by - BAR.tick * 2.0],
+            h: TEXT.small,
+            s: bar_number(bar.per_block * f64::from(k)),
+        });
+    }
+    out.push(Shape::Text {
+        at: [bx, by + BAR.height + TEXT.body],
+        h: TEXT.body,
+        s: scale_text(feet_per_inch),
+    });
+    out.push(Shape::Text {
+        at: [
+            end + 0.1 + TEXT.small * CHAR_WIDTH * 4.0,
+            by - BAR.tick * 2.0,
+        ],
+        h: TEXT.small,
+        s: bar.unit.to_string(),
+    });
+}
+
+/// How long each bar of a dual scale bar may be, inches (room is left at its end for its words).
+const DUAL_LENGTH: f64 = 2.4;
+
+/// A dual scale bar: a metric bar over an imperial one, each with blocks alternately filled and open and its length
+/// in words at its end, and the scale above.
+fn dual_bar_shapes(out: &mut Vec<Shape>, at: [f64; 2], feet_per_inch: f64) {
+    let (bx, y) = (at[0] + 0.1, at[1]);
+    let hh = BAR.height * 0.45;
+    let rows = [(false, y + 0.1), (true, y + 0.1 + hh + 0.1)];
+    let mut top = y;
+    for (metric, y0) in rows {
+        let bar = bar_steps(feet_per_inch, metric, DUAL_LENGTH);
+        let block_w = bar.per_block_feet / feet_per_inch;
+        let end = bx + block_w * f64::from(bar.blocks);
+        out.push(Shape::Rect {
+            a: [bx, y0],
+            b: [end, y0 + hh],
+        });
+        for k in (0..bar.blocks).step_by(2) {
+            let x0 = bx + block_w * f64::from(k);
+            out.push(Shape::Fill {
+                pts: vec![
+                    [x0, y0],
+                    [x0 + block_w, y0],
+                    [x0 + block_w, y0 + hh],
+                    [x0, y0 + hh],
+                ],
+            });
+        }
+        out.push(Shape::Text {
+            at: [end + 0.08, y0],
+            h: TEXT.small,
+            s: format!(
+                "0\u{2013}{} {}",
+                bar_number(bar.per_block * f64::from(bar.blocks)),
+                bar.unit
+            ),
+        });
+        top = y0 + hh;
+    }
+    out.push(Shape::Text {
+        at: [bx, top + 0.05],
+        h: TEXT.body,
+        s: scale_text(feet_per_inch),
+    });
+}
+
+/// Where north is on the paper for a twist: `(up, right)` unit vectors.
+fn north_axes(twist: f64) -> ([f64; 2], [f64; 2]) {
+    let t = twist.to_radians();
+    ([-t.sin(), t.cos()], [t.cos(), t.sin()])
+}
+
+/// The rose's radius, inches.
+const ROSE_R: f64 = 0.45;
+
+/// A compass rose: four filled spikes to the cardinal points (north the longest), four lines to the others, a ring,
+/// and N past the north spike; turned with the map.
+fn rose_shapes(out: &mut Vec<Shape>, p: &Piece, at: [f64; 2], north: &North) {
+    let c = [at[0] + p.w / 2.0, at[1] + p.h * 0.45];
+    let (up, right) = north_axes(north.twist);
+    let pt = |along: f64, across: f64| {
+        [
+            c[0] + up[0] * along + right[0] * across,
+            c[1] + up[1] * along + right[1] * across,
+        ]
+    };
+    let ring = ROSE_R * 0.72;
+    let n = 36;
+    for k in 0..n {
+        let (a0, a1) = (
+            std::f64::consts::TAU * f64::from(k) / f64::from(n),
+            std::f64::consts::TAU * f64::from(k + 1) / f64::from(n),
+        );
+        out.push(Shape::Line {
+            a: pt(ring * a0.cos(), ring * a0.sin()),
+            b: pt(ring * a1.cos(), ring * a1.sin()),
+        });
+    }
+    let half = 0.07;
+    for (k, reach) in [
+        (0, ROSE_R),
+        (1, ROSE_R * 0.8),
+        (2, ROSE_R * 0.8),
+        (3, ROSE_R * 0.8),
+    ] {
+        // the cardinal points clockwise from north: along/across of the tip and the two sides
+        let (ta, tc) = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)][k];
+        out.push(Shape::Fill {
+            pts: vec![
+                pt(ta * reach, tc * reach),
+                pt(-tc * half, ta * half),
+                pt(tc * half, -ta * half),
+            ],
+        });
+    }
+    let d = ROSE_R * 0.55 * std::f64::consts::FRAC_1_SQRT_2;
+    for (ta, tc) in [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)] {
+        out.push(Shape::Line {
+            a: c,
+            b: pt(ta * d, tc * d),
+        });
+    }
+    let tip = pt(ROSE_R + 0.06, 0.0);
+    out.push(Shape::Text {
+        at: [tip[0] - TEXT.heading * 0.3, tip[1]],
+        h: TEXT.heading,
+        s: "N".to_string(),
+    });
+}
+
+/// A minimal north arrow: one line from the pin and N past its end; turned with the map.
+fn minimal_north_shapes(out: &mut Vec<Shape>, p: &Piece, at: [f64; 2], north: &North) {
+    let pin = p.pin.unwrap_or([p.w / 2.0, 0.0]);
+    let (px, py) = (at[0] + pin[0], at[1] + pin[1] + 0.2);
+    let (up, _) = north_axes(north.twist);
+    let height = 1.4;
+    let end = [px + up[0] * height, py + up[1] * height];
+    out.push(Shape::Line {
+        a: [px, py],
+        b: end,
+    });
+    let tip = [px + up[0] * (height + 0.1), py + up[1] * (height + 0.1)];
+    out.push(Shape::Text {
+        at: [tip[0] - TEXT.heading * 0.3, tip[1]],
+        h: TEXT.heading,
+        s: "N".to_string(),
+    });
+}
+
 /// The sheet's furniture drawn as shapes: the border at the margin, then for each piece a paper
-/// backing ([`Shape::Back`]) and the piece itself (the title block, the scale bar with blocks
-/// alternately filled and open, the key's ramp, the north arrow). The furniture sits over the map, so it is drawn
-/// after it.
+/// backing ([`Shape::Back`]) and the piece itself (the title block, the scale bar, the key's ramp, the legend's
+/// box, the north arrow), each in the page look's style. The furniture sits over the map, so it is drawn after it.
 pub fn shapes(
     paper_w: f64,
     paper_h: f64,
     f: &Furniture,
     title: &Title,
     feet_per_inch: f64,
+    page: &PageLook,
 ) -> Vec<Shape> {
     let m = MARGIN_INCHES;
     let mut out = vec![Shape::Rect {
@@ -720,7 +1075,15 @@ pub fn shapes(
             a: [x - pad, y - pad],
             b: [x + p.w + pad, y + p.h + pad],
         });
-        piece_shapes(&mut out, p, [m, m], title, feet_per_inch, &North::default());
+        piece_shapes(
+            &mut out,
+            p,
+            [m, m],
+            title,
+            feet_per_inch,
+            &North::default(),
+            page,
+        );
     }
     out
 }
@@ -741,7 +1104,8 @@ pub struct Sheet {
     pub shapes: Vec<Shape>,
 }
 
-/// Lays out a sheet: paper (turned or not), plot scale, and the words of the title block.
+/// Lays out a sheet: paper (turned or not), plot scale, and the words of the title block, with the furniture in its
+/// usual look (boxed title, arrow, blocks).
 pub fn layout(
     paper: &Paper,
     turned: bool,
@@ -749,19 +1113,38 @@ pub fn layout(
     wants: Wants,
     title: &Title,
 ) -> Sheet {
+    layout_styled(
+        paper,
+        turned,
+        feet_per_inch,
+        wants,
+        title,
+        &PageLook::default(),
+    )
+}
+
+/// [`layout`] with the furniture in a page look's styles.
+pub fn layout_styled(
+    paper: &Paper,
+    turned: bool,
+    feet_per_inch: f64,
+    wants: Wants,
+    title: &Title,
+    page: &PageLook,
+) -> Sheet {
     let (w, h) = if turned {
         (paper.h, paper.w)
     } else {
         (paper.w, paper.h)
     };
-    let f = furniture_for(w, wants, title);
+    let f = furniture_styled(w, wants, title, page);
     let m = MARGIN_INCHES;
     Sheet {
         w,
         h,
         map: [m, m, w - m, h - m],
         feet_per_inch,
-        shapes: shapes(w, h, &f, title, feet_per_inch),
+        shapes: shapes(w, h, &f, title, feet_per_inch, page),
     }
 }
 

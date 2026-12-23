@@ -388,6 +388,8 @@ fn a_wrapped_north_arrow_does_not_shrink_the_frame() {
         bar: true,
         north: true,
         key: false,
+        legend: false,
+        legend_entries: 0,
     };
     let f = cave_sheet::furniture_for(paper.h, wants, &words);
     assert!(
@@ -436,6 +438,8 @@ fn all_wants(key: bool) -> cave_sheet::Wants {
         bar: true,
         north: true,
         key,
+        legend: false,
+        legend_entries: 0,
     }
 }
 

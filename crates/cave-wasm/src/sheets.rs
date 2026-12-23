@@ -98,6 +98,7 @@ fn said(e: SheetError) -> String {
         SheetError::EmptyName => "a sheet needs a name".into(),
         SheetError::LastFrame => "a sheet keeps at least one viewframe".into(),
         SheetError::UnknownField => "no such title block field".into(),
+        SheetError::NotProfile => "only a profile frame shows a run, and it needs one".into(),
     }
 }
 
@@ -171,7 +172,200 @@ fn context(doc: &Document) -> Context {
     Context {
         filled: title::auto_fill(&nb),
         declination: s.trips.iter().rev().find_map(|t| t.declination),
+        page: cave_style::resolve_page_look(&cave_draw::map_style(doc)),
+        legend_entries: 0,
     }
+}
+
+/// [`context`] with the legend's entry count when `def` has a legend (working it out reads the whole map).
+fn context_for(doc: &Document, def: &SheetDef) -> Context {
+    let mut ctx = context(doc);
+    if def.pieces.iter().any(|p| p.kind == "legend") {
+        ctx.legend_entries = legend(doc, Some(def)).len() as u8;
+    }
+    ctx
+}
+
+/// Which positions sheet placement and the legend read: the adjusted survey, as sheets are drawn.
+const ADJUSTED: bool = true;
+
+/// Kinds a legend never lists: words, not linework.
+const NOT_IN_LEGEND: [&str; 4] = ["text", "callout", "label", "closure-note"];
+
+/// One line of a sheet's legend.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct LegendEntry {
+    /// The palette key it is drawn with (`wall`, `symfam-formations`, `centerline`, `station`, ...).
+    pub kind: String,
+    /// The words beside its sample.
+    pub label: String,
+    /// How many of it the sheet shows (lines, symbols, legs or stations).
+    pub count: usize,
+    /// For a symbol family, its most used symbol (the sample to draw).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sample: Option<String>,
+}
+
+/// A viewframe as placed on its sheet.
+fn placed(f: &sheetset::Viewframe) -> sheetset::Placed {
+    sheetset::Placed {
+        id: f.id.clone(),
+        rect: f.rect,
+        clip: f.clip.clone(),
+        center: f.center,
+        k: cave_sheet::FT_PER_M / f.feet_per_inch,
+        twist: f.twist,
+        hidden: f.hidden.clone(),
+        label: f.label.clone(),
+        shows: f.shows.clone(),
+    }
+}
+
+/// The legend of sheet `def` (`None`: the whole map, as the quick sheet shows it): every line kind and symbol family
+/// with something inside one of its plan frames that does not hide it, the survey line and stations likewise, and
+/// the walls from the survey; most used first (then by key), at most [`cave_sheet::LEGEND_MAX`].
+fn legend(doc: &Document, def: Option<&SheetDef>) -> Vec<LegendEntry> {
+    let plans: Vec<sheetset::Placed> = def
+        .map(|d| {
+            d.frames
+                .iter()
+                .filter(|f| sheetset::is_plan(f))
+                .map(placed)
+                .collect()
+        })
+        .unwrap_or_default();
+    // true when a map point shows in some plan frame that does not hide any of `kinds`
+    let shows = |p: [f64; 2], kinds: &[&str]| {
+        def.is_none()
+            || plans.iter().any(|f| {
+                let q = f.to_paper(p[0], p[1]);
+                !kinds.iter().any(|k| f.hidden.iter().any(|h| h == k))
+                    && q[0] >= f.rect[0]
+                    && q[0] <= f.rect[2]
+                    && q[1] >= f.rect[1]
+                    && q[1] <= f.rect[3]
+            })
+    };
+    let mut counts: std::collections::BTreeMap<
+        String,
+        (usize, String, std::collections::BTreeMap<String, usize>),
+    > = std::collections::BTreeMap::new();
+    let mut count = |key: &str, label: &str, sample: Option<&str>| {
+        let e = counts
+            .entry(key.to_string())
+            .or_insert_with(|| (0, label.to_string(), Default::default()));
+        e.0 += 1;
+        if let Some(s) = sample {
+            *e.2.entry(s.to_string()).or_default() += 1;
+        }
+    };
+    let label_of = |key: &str| {
+        let s = cave_style::style(key);
+        if s.key == key {
+            s.label.to_string()
+        } else {
+            key.to_string()
+        }
+    };
+    for line in cave_scene::map_lines_3d(doc, ADJUSTED) {
+        if NOT_IN_LEGEND.contains(&line.kind.as_str()) || line.kind.is_empty() {
+            continue;
+        }
+        let symbol = cave_symbols::is_symbol_key(&line.kind)
+            .then(|| cave_symbols::symbol(&line.kind))
+            .flatten();
+        let (key, label) = match symbol {
+            Some(sym) => (cave_style::family_key(&sym.category), sym.category.clone()),
+            None => (line.kind.clone(), label_of(&line.kind)),
+        };
+        let kinds = [line.kind.as_str(), key.as_str()];
+        if line.points.iter().any(|p| shows([p[0], p[1]], &kinds)) {
+            count(&key, &label, symbol.map(|s| s.key.as_str()));
+        }
+    }
+    let scene = cave_scene::build(doc, ADJUSTED);
+    for leg in &scene.legs {
+        if shows([leg.from[0], leg.from[1]], &["centerline"])
+            || shows([leg.to[0], leg.to[1]], &["centerline"])
+        {
+            count("centerline", &label_of("centerline"), None);
+        }
+    }
+    for st in &scene.stations {
+        if shows([st.at[0], st.at[1]], &["station"]) {
+            count("station", &label_of("station"), None);
+        }
+    }
+    for wall in &scene.walls {
+        if wall.iter().any(|p| shows([p[0], p[1]], &["passage-wall"])) {
+            count("passage-wall", &label_of("passage-wall"), None);
+        }
+    }
+    let mut out: Vec<LegendEntry> = counts
+        .into_iter()
+        .map(|(kind, (count, label, samples))| LegendEntry {
+            kind,
+            label,
+            count,
+            sample: samples
+                .into_iter()
+                .max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)))
+                .map(|(k, _)| k),
+        })
+        .collect();
+    out.sort_by(|a, b| b.count.cmp(&a.count).then(a.kind.cmp(&b.kind)));
+    out.truncate(usize::from(cave_sheet::LEGEND_MAX));
+    out
+}
+
+/// The paper the map's drawing takes in `def`'s plan frames, as small boxes round points along the survey legs and
+/// walls (inches): what a new frame keeps clear of.
+fn drawn_boxes(doc: &Document, def: &SheetDef) -> Vec<[f64; 4]> {
+    let scene = cave_scene::build(doc, ADJUSTED);
+    let step = sheetset::FREE_STEP;
+    let mut out = Vec::new();
+    for f in def
+        .frames
+        .iter()
+        .filter(|f| sheetset::is_plan(f))
+        .map(placed)
+    {
+        let mut mark = |a: [f64; 2], b: [f64; 2]| {
+            let (pa, pb) = (f.to_paper(a[0], a[1]), f.to_paper(b[0], b[1]));
+            let n = ((pb[0] - pa[0]).hypot(pb[1] - pa[1]) / step)
+                .ceil()
+                .clamp(1.0, 10_000.0) as usize;
+            for i in 0..=n {
+                let t = i as f64 / n as f64;
+                let p = [pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t];
+                if p[0] >= f.rect[0] && p[0] <= f.rect[2] && p[1] >= f.rect[1] && p[1] <= f.rect[3]
+                {
+                    out.push([
+                        p[0] - step / 2.0,
+                        p[1] - step / 2.0,
+                        p[0] + step / 2.0,
+                        p[1] + step / 2.0,
+                    ]);
+                }
+            }
+        };
+        for leg in &scene.legs {
+            mark([leg.from[0], leg.from[1]], [leg.to[0], leg.to[1]]);
+        }
+        for wall in &scene.walls {
+            for w in wall.windows(2) {
+                mark([w[0][0], w[0][1]], [w[1][0], w[1][1]]);
+            }
+        }
+    }
+    out
+}
+
+/// What a new frame on `def` keeps clear of: its furniture where it is drawn, and the map's drawing.
+fn blocked(doc: &Document, def: &SheetDef) -> Vec<[f64; 4]> {
+    let mut b = sheetset::furniture_boxes_in(def, &context_for(doc, def));
+    b.extend(drawn_boxes(doc, def));
+    b
 }
 
 /// Every stored sheet, as a JSON array of sheet definitions.
@@ -240,7 +434,7 @@ pub fn sheet_render(id: &str) -> String {
         let slot = d.borrow();
         let out = slot.as_ref().and_then(|doc| {
             let def = all(doc).into_iter().find(|s| s.id == id)?;
-            sheetset::render(&def, &context(doc))
+            sheetset::render(&def, &context_for(doc, &def))
         });
         serde_json::to_string(&out).unwrap_or_else(|_| "null".into())
     })
@@ -787,6 +981,78 @@ pub fn sheet_remove_group(group: &str) -> String {
     }))
 }
 
+/// Adds a frame showing run `run`'s extended profile to a stored sheet (empty `run`: the cave's longest run), at the
+/// main frame's scale in the page's largest free room ([`sheetset::add_profile_frame`]; the furniture and the map's
+/// drawing are kept clear of). The web draws it from `profile_band(run, adjusted)`: the frame's `center` is
+/// `[along, up]` metres on that band. One undo step in `sheets`. Returns the new frame's id, or `error: ...`.
+#[wasm_bindgen]
+pub fn sheet_add_profile(sheet: &str, run: &str) -> String {
+    let r = with_doc(|doc| {
+        let mut def = one(doc, sheet)?;
+        let key = if run.trim().is_empty() {
+            cave_scene::runs(doc, ADJUSTED)
+                .into_iter()
+                .fold(None::<cave_scene::RunInfo>, |best, r| match best {
+                    Some(b) if b.length >= r.length => Some(b),
+                    _ => Some(r),
+                })
+                .map(|r| r.key)
+                .ok_or("this cave has no run to show in profile")?
+        } else {
+            run.trim().to_string()
+        };
+        let band = cave_scene::profile_scene(doc, &key, ADJUSTED).ok_or("no such run")?;
+        let bounds = band.bounds.unwrap_or([0.0, 0.0, 0.0, 0.0]);
+        let avoid = blocked(doc, &def);
+        let id = sheetset::add_profile_frame(&mut def, &key, bounds, &avoid).map_err(said)?;
+        let actions = put_def(doc, &def)?;
+        apply(doc, actions)?;
+        Ok(id)
+    });
+    r.unwrap_or_else(|e| format!("error: {e}"))
+}
+
+/// Adds a small frame showing the whole cave to a stored sheet, in a free top corner
+/// ([`sheetset::add_inset_frame`]). The web draws the survey line and walls thin in it and outlines the main frame's
+/// extent. One undo step in `sheets`. Returns the new frame's id, or `error: ...`.
+#[wasm_bindgen]
+pub fn sheet_add_inset(sheet: &str) -> String {
+    let r = with_doc(|doc| {
+        let mut def = one(doc, sheet)?;
+        let scene = cave_scene::build(doc, ADJUSTED);
+        let b = scene.bounds.ok_or("this cave has nothing to show")?;
+        let avoid = blocked(doc, &def);
+        let id =
+            sheetset::add_inset_frame(&mut def, [b[0], b[1], b[3], b[4]], &avoid).map_err(said)?;
+        let actions = put_def(doc, &def)?;
+        apply(doc, actions)?;
+        Ok(id)
+    });
+    r.unwrap_or_else(|e| format!("error: {e}"))
+}
+
+/// The legend of a stored sheet (empty `sheet`: the whole map, for the quick sheet), as JSON
+/// `[{kind, label, count, sample?}]`: each line kind and symbol family (`symfam-…`, with its most used symbol as
+/// `sample`) with something in the sheet's plan frames that they do not hide, `centerline`, `station` and
+/// `passage-wall` likewise; most used first, at most 12. `[]` for no cave or no such sheet.
+#[wasm_bindgen]
+pub fn sheet_legend(sheet: &str) -> String {
+    DOC.with(|d| {
+        let slot = d.borrow();
+        let out = slot
+            .as_ref()
+            .and_then(|doc| {
+                if sheet.is_empty() {
+                    return Some(legend(doc, None));
+                }
+                let def = all(doc).into_iter().find(|s| s.id == sheet)?;
+                Some(legend(doc, Some(&def)))
+            })
+            .unwrap_or_default();
+        serde_json::to_string(&out).unwrap_or_else(|_| "[]".into())
+    })
+}
+
 #[cfg(test)]
 mod section_grid_tests {
     use super::*;
@@ -1278,5 +1544,280 @@ mod registry_door_tests {
         assert!(
             !sheet_grid_set("sections-1", r#"{"feet_per_inch":0.8333333333}"#).starts_with("error")
         );
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+    use crate::undo;
+
+    const B: &str = "ANSI B -- 17 x 11";
+
+    fn open(json: &str) {
+        assert!(!crate::open_demo(json).starts_with("error"));
+    }
+
+    fn pitfall() {
+        open(include_str!(
+            "../../cave-survey/tests/golden/PitfallCave.json"
+        ));
+    }
+
+    fn plumbline() {
+        open(include_str!(
+            "../../cave-survey/tests/golden/PlumblinePit.json"
+        ));
+    }
+
+    fn sheet(id: &str) -> SheetDef {
+        DOC.with(|d| one(d.borrow().as_ref().unwrap(), id).unwrap())
+    }
+
+    /// The open cave's plan box, metres.
+    fn bounds() -> [f64; 6] {
+        DOC.with(|d| {
+            cave_scene::build(d.borrow().as_ref().unwrap(), ADJUSTED)
+                .bounds
+                .unwrap()
+        })
+    }
+
+    /// A sheet over the whole cave at a scale that fits it.
+    fn whole_cave_sheet() -> String {
+        let b = bounds();
+        let paper = cave_sheet::papers()
+            .into_iter()
+            .find(|p| p.name == B)
+            .unwrap();
+        let fit = cave_sheet::fit(
+            (b[3] - b[0]) * cave_sheet::FT_PER_M,
+            (b[4] - b[1]) * cave_sheet::FT_PER_M,
+            &paper,
+            0.0,
+            Some(false),
+        );
+        let id = sheet_new(
+            "Sheet 1",
+            B,
+            false,
+            (b[0] + b[3]) / 2.0,
+            (b[1] + b[4]) / 2.0,
+            fit.scale,
+        );
+        assert!(!id.starts_with("error"), "{id}");
+        id
+    }
+
+    fn entries(sheet: &str) -> Vec<serde_json::Value> {
+        serde_json::from_str(&sheet_legend(sheet)).unwrap()
+    }
+
+    fn sorted_and_short(list: &[serde_json::Value]) {
+        assert!(!list.is_empty());
+        assert!(list.len() <= 12, "{}", list.len());
+        let counts: Vec<u64> = list.iter().map(|e| e["count"].as_u64().unwrap()).collect();
+        assert!(
+            counts.windows(2).all(|w| w[0] >= w[1]),
+            "most used first: {counts:?}"
+        );
+        for e in list {
+            assert!(
+                !e["kind"].as_str().unwrap().is_empty() && !e["label"].as_str().unwrap().is_empty()
+            );
+        }
+    }
+
+    #[test]
+    fn the_legend_of_pitfall_cave_lists_what_its_sheet_shows() {
+        pitfall();
+        let whole = entries("");
+        sorted_and_short(&whole);
+        let kinds: Vec<&str> = whole.iter().map(|e| e["kind"].as_str().unwrap()).collect();
+        assert!(
+            kinds.contains(&"centerline") && kinds.contains(&"station"),
+            "{kinds:?}"
+        );
+        // a symbol put on the map shows as its family, with itself as the sample
+        let b = bounds();
+        let sym = cave_symbols::catalogue().first().unwrap();
+        let (cx, cy) = ((b[0] + b[3]) / 2.0, (b[1] + b[4]) / 2.0);
+        let at = format!("[[{cx},{cy}],[{},{cy}]]", cx + 1.0);
+        assert_eq!(
+            crate::add_map_line(&sym.key, &at, "", false, ADJUSTED, "", ""),
+            "ok"
+        );
+        let fam = cave_style::family_key(&sym.category);
+        let whole = entries("");
+        let e = whole
+            .iter()
+            .find(|e| e["kind"] == fam.as_str())
+            .expect("the symbol's family");
+        assert_eq!(e["sample"], sym.key.as_str());
+        assert_eq!(e["label"], sym.category.as_str());
+        // a stored sheet lists what its frames show and not what they hide
+        let id = whole_cave_sheet();
+        let on_sheet = entries(&id);
+        sorted_and_short(&on_sheet);
+        assert!(on_sheet.iter().any(|e| e["kind"] == "station"));
+        assert_eq!(
+            sheet_set_frame(&id, "main", r#"{"hidden":["station"]}"#),
+            "ok"
+        );
+        assert!(!entries(&id).iter().any(|e| e["kind"] == "station"));
+        assert_eq!(sheet_legend("no-such-sheet"), "[]");
+    }
+
+    #[test]
+    fn a_sheet_with_a_legend_draws_its_placeholder_sized_by_the_entries() {
+        pitfall();
+        let id = whole_cave_sheet();
+        let mut def = sheet(&id);
+        def.pieces.push(sheetset::PieceDef {
+            kind: "legend".into(),
+            frame: String::new(),
+            at: None,
+            extra: Default::default(),
+        });
+        assert_eq!(sheet_put(&serde_json::to_string(&def).unwrap()), "ok");
+        let r: serde_json::Value = serde_json::from_str(&sheet_render(&id)).unwrap();
+        let l = r["shapes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["t"] == "legend")
+            .expect("a legend");
+        let n = entries(&id).len() as u64;
+        assert_eq!(l["rows"].as_u64().unwrap(), n.div_ceil(2).max(1));
+        assert!(
+            r["warnings"].as_array().unwrap().is_empty(),
+            "{}",
+            r["warnings"]
+        );
+    }
+
+    #[test]
+    fn the_page_look_reaches_stored_and_quick_sheets() {
+        pitfall();
+        let id = whole_cave_sheet();
+        let styled = |r: &serde_json::Value| {
+            r["shapes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|s| s["t"] == "styled")
+        };
+        let render = || serde_json::from_str::<serde_json::Value>(&sheet_render(&id)).unwrap();
+        assert!(!styled(&render()));
+        assert_eq!(crate::style::set_page_look("title", "banner"), "ok");
+        assert!(styled(&render()));
+        let look: serde_json::Value = serde_json::from_str(&crate::style::page_look()).unwrap();
+        assert_eq!(
+            look,
+            serde_json::json!({"title": "banner", "north": "arrow", "bar": "blocks"})
+        );
+        let plan: serde_json::Value = serde_json::from_str(&crate::sheet_plan(
+            100.0, 60.0, 1, 0, 0.0, "Pitfall", "[]", true, true, true, false, 5,
+        ))
+        .unwrap();
+        let shapes = plan["shapes"].as_array().unwrap();
+        assert!(shapes.iter().any(|s| s["t"] == "styled"));
+        assert!(shapes.iter().any(|s| s["t"] == "legend" && s["rows"] == 3));
+        assert!(crate::style::set_page_look("title", "fancy").starts_with("error"));
+        // an own preset saves the page look under `page`
+        let parts: serde_json::Value =
+            serde_json::from_str(&crate::style::map_style_parts()).unwrap();
+        assert_eq!(parts[cave_draw::PAGE_KIND]["title"], "banner");
+        let style: serde_json::Value = serde_json::from_str(&crate::style::map_style()).unwrap();
+        assert_eq!(style["changed"], true);
+    }
+
+    fn check_new_frame(id: &str, frame: &str) {
+        let def = sheet(id);
+        let f = def.frames.iter().find(|f| f.id == frame).unwrap();
+        let m = sheetset::default_rect(&def).unwrap();
+        assert!(
+            f.rect[0] >= m[0] - 1e-9
+                && f.rect[1] >= m[1] - 1e-9
+                && f.rect[2] <= m[2] + 1e-9
+                && f.rect[3] <= m[3] + 1e-9,
+            "{frame} inside the margin: {:?}",
+            f.rect
+        );
+        assert!(f.rect[2] > f.rect[0] && f.rect[3] > f.rect[1]);
+        assert!(f.feet_per_inch.is_finite() && f.feet_per_inch > 0.0);
+    }
+
+    fn adds_a_profile_and_an_inset() {
+        let id = whole_cave_sheet();
+        let p = sheet_add_profile(&id, "");
+        assert!(p.starts_with("profile-"), "{p}");
+        check_new_frame(&id, &p);
+        let def = sheet(&id);
+        let f = def.frames.iter().find(|f| f.id == p).unwrap();
+        let run = sheetset::profile_run(f).unwrap().to_string();
+        assert!(
+            crate::profile_band(&run, ADJUSTED) != "null",
+            "the web draws it from the band"
+        );
+        assert_eq!(f.label, sheetset::PROFILE_LABEL);
+        let i = sheet_add_inset(&id);
+        assert_eq!(i, "inset-1");
+        check_new_frame(&id, &i);
+        let def = sheet(&id);
+        let (a, b) = (
+            def.frames.iter().find(|f| f.id == p).unwrap().rect,
+            def.frames.iter().find(|f| f.id == i).unwrap().rect,
+        );
+        let overlap = a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+        assert!(!overlap, "profile {a:?} and inset {b:?}");
+        // each add is one step in the sheet's history
+        assert!(undo("sheets"));
+        assert!(!sheet(&id).frames.iter().any(|f| f.id == i));
+        assert!(sheet(&id).frames.iter().any(|f| f.id == p));
+        assert_eq!(sheet_add_profile(&id, "no-such-run"), "error: no such run");
+        assert_eq!(sheet_add_inset("nope"), "error: no such sheet");
+    }
+
+    #[test]
+    fn profile_and_inset_frames_go_on_pitfall_cave() {
+        pitfall();
+        adds_a_profile_and_an_inset();
+    }
+
+    #[test]
+    fn profile_and_inset_frames_go_on_plumbline_pit() {
+        plumbline();
+        adds_a_profile_and_an_inset();
+    }
+
+    #[test]
+    fn two_devices_adding_frames_to_one_sheet_end_up_the_same() {
+        pitfall();
+        let id = whole_cave_sheet();
+        let base = DOC.with(|d| d.borrow().as_ref().unwrap().clone());
+        let copy = |actor: u64| {
+            let mut d = Document::new(cave_doc::ActorId(actor));
+            for op in base.snapshot() {
+                d.apply(&op).unwrap();
+            }
+            d
+        };
+        let (mut x, mut y) = (copy(2), copy(3));
+        let mut dx = one(&x, &id).unwrap();
+        sheetset::add_profile_frame(&mut dx, "A", [0.0, -10.0, 50.0, 0.0], &[]).unwrap();
+        let ox = x.edit(put_def(&x, &dx).unwrap()).unwrap().ops;
+        let mut dy = one(&y, &id).unwrap();
+        sheetset::add_inset_frame(&mut dy, [0.0, 0.0, 50.0, 30.0], &[]).unwrap();
+        let oy = y.edit(put_def(&y, &dy).unwrap()).unwrap().ops;
+        let (mut p, mut q) = (copy(4), copy(5));
+        for op in ox.iter().chain(&oy) {
+            p.apply(op).unwrap();
+        }
+        for op in oy.iter().chain(&ox) {
+            q.apply(op).unwrap();
+        }
+        assert_eq!(p, q, "either order gives the same cave");
+        assert_eq!(one(&p, &id).unwrap(), one(&q, &id).unwrap());
     }
 }

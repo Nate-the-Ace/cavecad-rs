@@ -11,8 +11,8 @@
 use crate::tile::{self, Layout};
 use crate::title::{self, Values};
 use crate::{
-    CHAR_WIDTH, FT_PER_M, Furniture, MARGIN_INCHES, North, Piece, Shape, TEXT, Title, Wants,
-    bar_for, furniture_for, papers, piece_shapes,
+    CHAR_WIDTH, FT_PER_M, Furniture, MARGIN_INCHES, North, PageLook, Piece, Shape, TEXT, Title,
+    Wants, bar_for, furniture_styled, papers, piece_shapes,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -31,6 +31,35 @@ pub const CELL_GAP: f64 = 0.08;
 /// True when a frame shows a cross section rather than the map.
 pub fn is_section(f: &Viewframe) -> bool {
     f.shows.starts_with("section:")
+}
+
+/// What a profile frame's `shows` starts with; the run key follows (`profile:A`).
+pub const PROFILE_SHOWS: &str = "profile:";
+/// A small frame showing the whole cave with the main frame's extent outlined.
+pub const INSET_SHOWS: &str = "inset";
+/// A new profile frame's label.
+pub const PROFILE_LABEL: &str = "PROFILE";
+/// A new inset frame's label.
+pub const INSET_LABEL: &str = "WHOLE CAVE";
+
+/// The run a profile frame shows, or `None` for any other frame.
+pub fn profile_run(f: &Viewframe) -> Option<&str> {
+    f.shows.strip_prefix(PROFILE_SHOWS)
+}
+
+/// True when a frame shows a run's extended profile.
+pub fn is_profile(f: &Viewframe) -> bool {
+    profile_run(f).is_some()
+}
+
+/// True when a frame is an inset of the whole cave.
+pub fn is_inset(f: &Viewframe) -> bool {
+    f.shows == INSET_SHOWS
+}
+
+/// True when a frame shows the map in plan (not a section, profile or inset; a newer version's kinds count as not).
+pub fn is_plan(f: &Viewframe) -> bool {
+    f.shows.is_empty()
 }
 
 /// A window onto the map: what part of the cave shows in a box on the paper, at what scale and turn.
@@ -60,7 +89,9 @@ pub struct Viewframe {
     /// A name shown on the frame (a detail's letter, "PROFILE").
     #[serde(default)]
     pub label: String,
-    /// What the frame shows: empty for the map, `section:<station id>` for that station's cross section.
+    /// What the frame shows: empty for the map, `section:<station id>` for that station's cross section,
+    /// `profile:<run key>` for that run's extended profile (`center` is then `[along, up]` metres on the run's band),
+    /// `inset` for the whole cave in plan with the main frame's extent outlined.
     #[serde(default)]
     pub shows: String,
     /// Keys a newer version wrote that this one does not know: carried through load and save, never dropped.
@@ -71,7 +102,7 @@ pub struct Viewframe {
 /// A piece of furniture on a sheet.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PieceDef {
-    /// `title`, `bar`, `key` or `north`.
+    /// `title`, `bar`, `key`, `legend` or `north`.
     pub kind: String,
     /// The viewframe a bar or arrow belongs to (the first one when empty).
     #[serde(default)]
@@ -158,6 +189,10 @@ pub struct Context {
     pub filled: BTreeMap<String, String>,
     /// Magnetic declination in degrees, east positive.
     pub declination: Option<f64>,
+    /// The cave's page look: how the title block, north arrow and scale bar are drawn.
+    pub page: PageLook,
+    /// How many entries the legend lists (sizes its box).
+    pub legend_entries: u8,
 }
 
 /// A viewframe placed on the paper, ready to draw the map through.
@@ -254,17 +289,20 @@ fn title_words(values: &BTreeMap<String, String>) -> (String, Vec<String>) {
 }
 
 /// Where each piece goes on this sheet, packed along the bottom of the margin box.
-fn pack(def: &SheetDef, w: f64, title: &Title) -> Furniture {
+fn pack(def: &SheetDef, w: f64, title: &Title, ctx: &Context) -> Furniture {
     let has = |k: &str| def.pieces.iter().any(|p| p.kind == k);
-    furniture_for(
+    furniture_styled(
         w,
         Wants {
             title: has("title"),
             bar: has("bar"),
             north: has("north"),
             key: has("key"),
+            legend: has("legend"),
+            legend_entries: ctx.legend_entries,
         },
         title,
+        &ctx.page,
     )
 }
 
@@ -286,7 +324,7 @@ pub fn banded_rect(def: &SheetDef, values: &BTreeMap<String, String>) -> Option<
         name: &name,
         lines: &lines,
     };
-    let band = pack(def, w, &words).footer;
+    let band = pack(def, w, &words, &Context::default()).footer;
     let m = MARGIN_INCHES;
     Some([m, m + band, w - m, h - m])
 }
@@ -338,6 +376,8 @@ pub enum SheetError {
     LastFrame,
     /// Not a title block field a person types (the Sheet line is the sheet's name).
     UnknownField,
+    /// Only a profile frame shows a run (and it needs one).
+    NotProfile,
 }
 
 /// The range a frame's scale may take, as the N of 1:N (the drawing scale's range, `cave_draw::SCALE_RANGE`).
@@ -357,6 +397,8 @@ pub struct FrameEdit {
     pub label: Option<String>,
     /// Every kind not shown through the frame.
     pub hidden: Option<Vec<String>>,
+    /// The run a profile frame shows (refused on any other frame).
+    pub run: Option<String>,
 }
 
 /// `deg` turned into −180…180.
@@ -390,6 +432,11 @@ pub fn edit_frame(def: &mut SheetDef, frame: &str, e: &FrameEdit) -> Result<(), 
     if e.twist.is_some_and(|t| !t.is_finite()) {
         return Err(SheetError::BadNumber);
     }
+    if let Some(r) = &e.run
+        && (!is_profile(f) || r.trim().is_empty())
+    {
+        return Err(SheetError::NotProfile);
+    }
     let before = f.clone();
     if let Some(v) = e.locked {
         f.locked = v;
@@ -402,6 +449,9 @@ pub fn edit_frame(def: &mut SheetDef, frame: &str, e: &FrameEdit) -> Result<(), 
     }
     if let Some(v) = &e.label {
         f.label = v.trim().to_string();
+    }
+    if let Some(r) = &e.run {
+        f.shows = format!("{PROFILE_SHOWS}{}", r.trim());
     }
     if let Some(v) = &e.hidden {
         let mut kinds: Vec<String> = Vec::new();
@@ -583,7 +633,7 @@ pub fn render(def: &SheetDef, ctx: &Context) -> Option<Rendered> {
         name: &name,
         lines: &lines,
     };
-    let packed = pack(def, w, &words);
+    let packed = pack(def, w, &words, ctx);
     let mut warnings = Vec::new();
     let mut shapes = vec![Shape::Rect {
         a: [m, m],
@@ -633,7 +683,7 @@ pub fn render(def: &SheetDef, ctx: &Context) -> Option<Rendered> {
             a: [x - pad, y - pad],
             b: [x + piece.w + pad, y + piece.h + pad],
         });
-        piece_shapes(&mut shapes, &piece, [m, m], &words, fpi, &north);
+        piece_shapes(&mut shapes, &piece, [m, m], &words, fpi, &north, &ctx.page);
         if x < m - 1e-9 || y < m - 1e-9 || x + piece.w > w - m + 1e-9 || y + piece.h > h - m + 1e-9
         {
             warnings.push(format!("The {} runs past the margin.", d.kind));
@@ -1032,17 +1082,29 @@ fn section_frame(g: &SectionGen, s: &SectionBox, x0: f64, y0: f64) -> Viewframe 
 /// The boxes the furniture of `def` takes on the paper (title block, scale bar, north arrow),
 /// `[x0, y0, x1, y1]` inches, where [`render`] puts them.
 fn furniture_boxes(def: &SheetDef, filled: &BTreeMap<String, String>) -> Vec<[f64; 4]> {
+    furniture_boxes_in(
+        def,
+        &Context {
+            filled: filled.clone(),
+            ..Context::default()
+        },
+    )
+}
+
+/// The boxes the furniture of `def` takes on the paper, `[x0, y0, x1, y1]` inches, where [`render`] puts them with
+/// `ctx` (its page look and legend size count).
+pub fn furniture_boxes_in(def: &SheetDef, ctx: &Context) -> Vec<[f64; 4]> {
     let Some((w, _)) = paper_size(def) else {
         return Vec::new();
     };
-    let values = effective_values(def, filled);
+    let values = effective_values(def, &ctx.filled);
     let (name, lines) = title_words(&values);
     let words = Title {
         name: &name,
         lines: &lines,
     };
     let m = MARGIN_INCHES;
-    let packed = pack(def, w, &words);
+    let packed = pack(def, w, &words, ctx);
     def.pieces
         .iter()
         .filter_map(|d| {
@@ -1325,6 +1387,283 @@ pub fn blank(
         extra: Default::default(),
     });
     Some(def)
+}
+
+/// The grid step [`largest_free_rect`] looks at the paper in, inches.
+pub const FREE_STEP: f64 = 0.125;
+/// Room kept between a new frame and what is already on the paper, inches.
+pub const FREE_GAP: f64 = 0.1;
+/// The smallest free box a new profile frame goes in, inches (`w`, `h`); smaller and it goes in the lower right
+/// quarter instead.
+pub const PROFILE_MIN: (f64, f64) = (1.5, 0.75);
+
+/// True when a frame is the page's background: a plan frame covering at least 90% of the margin box, which other
+/// frames and the furniture sit over.
+fn is_background(f: &Viewframe, area: [f64; 4]) -> bool {
+    let a = |r: [f64; 4]| (r[2] - r[0]).max(0.0) * (r[3] - r[1]).max(0.0);
+    let r = f.rect;
+    let inter = [
+        r[0].max(area[0]),
+        r[1].max(area[1]),
+        r[2].min(area[2]),
+        r[3].min(area[3]),
+    ];
+    is_plan(f) && a(inter) >= 0.9 * a(area)
+}
+
+/// The paper a frame takes, inches: its box, and for a section cell its padding and label line too.
+fn frame_box(f: &Viewframe) -> [f64; 4] {
+    if is_section(f) {
+        [
+            f.rect[0] - CELL_PAD,
+            f.rect[1] - CELL_PAD - CELL_LABEL,
+            f.rect[2] + CELL_PAD,
+            f.rect[3] + CELL_PAD,
+        ]
+    } else {
+        f.rect
+    }
+}
+
+/// The boxes on `def` a new frame keeps clear of: every frame but the background ones, then `blocked`.
+fn taken_boxes(def: &SheetDef, area: [f64; 4], blocked: &[[f64; 4]]) -> Vec<[f64; 4]> {
+    def.frames
+        .iter()
+        .filter(|f| !is_background(f, area))
+        .map(frame_box)
+        .chain(blocked.iter().copied())
+        .collect()
+}
+
+/// The largest axis-aligned rectangle of the margin box that no frame (but a background plan frame covering most of
+/// the page) and no box of `blocked` (the packed furniture, where the map is drawn: what the caller knows) covers,
+/// keeping [`FREE_GAP`] from each; `[x1, y1, x2, y2]` inches on a [`FREE_STEP`] grid. `None` for an unknown paper or
+/// a page with no free cell. Ties go to the lowest, then leftmost.
+pub fn largest_free_rect(def: &SheetDef, blocked: &[[f64; 4]]) -> Option<[f64; 4]> {
+    let area = default_rect(def)?;
+    let boxes: Vec<[f64; 4]> = taken_boxes(def, area, blocked)
+        .into_iter()
+        .filter(|b| b.iter().all(|v| v.is_finite()))
+        .map(|b| {
+            [
+                b[0] - FREE_GAP,
+                b[1] - FREE_GAP,
+                b[2] + FREE_GAP,
+                b[3] + FREE_GAP,
+            ]
+        })
+        .collect();
+    let nx = ((area[2] - area[0]) / FREE_STEP + 1e-9).floor() as usize;
+    let ny = ((area[3] - area[1]) / FREE_STEP + 1e-9).floor() as usize;
+    if nx == 0 || ny == 0 {
+        return None;
+    }
+    let cell = |i: usize, j: usize| {
+        let x0 = area[0] + i as f64 * FREE_STEP;
+        let y0 = area[1] + j as f64 * FREE_STEP;
+        [x0, y0, x0 + FREE_STEP, y0 + FREE_STEP]
+    };
+    let mut free = vec![vec![true; nx]; ny];
+    for b in &boxes {
+        // only the cells the box can reach
+        let i0 = (((b[0] - area[0]) / FREE_STEP).floor().max(0.0) as usize).min(nx);
+        let i1 = (((b[2] - area[0]) / FREE_STEP).ceil().max(0.0) as usize).min(nx);
+        let j0 = (((b[1] - area[1]) / FREE_STEP).floor().max(0.0) as usize).min(ny);
+        let j1 = (((b[3] - area[1]) / FREE_STEP).ceil().max(0.0) as usize).min(ny);
+        for (j, row) in free.iter_mut().enumerate().take(j1).skip(j0) {
+            for (i, f) in row.iter_mut().enumerate().take(i1).skip(i0) {
+                let c = cell(i, j);
+                if c[0] < b[2] && c[2] > b[0] && c[1] < b[3] && c[3] > b[1] {
+                    *f = false;
+                }
+            }
+        }
+    }
+    // largest rectangle under each row's histogram of free cells running down from it
+    let mut heights = vec![0usize; nx];
+    let mut best: Option<(usize, [usize; 4])> = None;
+    for (j, row) in free.iter().enumerate() {
+        for (h, f) in heights.iter_mut().zip(row) {
+            *h = if *f { *h + 1 } else { 0 };
+        }
+        let mut stack: Vec<usize> = Vec::new();
+        for i in 0..=nx {
+            let cur = if i < nx { heights[i] } else { 0 };
+            while let Some(&top) = stack.last() {
+                if heights[top] <= cur {
+                    break;
+                }
+                stack.pop();
+                let h = heights[top];
+                let left = stack.last().map_or(0, |l| l + 1);
+                let area_cells = h * (i - left);
+                if best.is_none_or(|(a, _)| area_cells > a) {
+                    best = Some((area_cells, [left, j + 1 - h, i, j + 1]));
+                }
+            }
+            stack.push(i);
+        }
+    }
+    let (_, [i0, j0, i1, j1]) = best?;
+    Some([
+        area[0] + i0 as f64 * FREE_STEP,
+        area[1] + j0 as f64 * FREE_STEP,
+        area[0] + i1 as f64 * FREE_STEP,
+        area[1] + j1 as f64 * FREE_STEP,
+    ])
+}
+
+/// The first plan frame of `def` (the one a profile or inset takes its scale and turn from), else its first frame.
+fn main_frame(def: &SheetDef) -> Option<&Viewframe> {
+    def.frames
+        .iter()
+        .find(|f| is_plan(f))
+        .or_else(|| def.frames.first())
+}
+
+/// The first `<prefix>-N` no frame of `def` has.
+fn next_frame_id(def: &SheetDef, prefix: &str) -> String {
+    (1..)
+        .map(|n| format!("{prefix}-{n}"))
+        .find(|id| !def.frames.iter().any(|f| &f.id == id))
+        .unwrap_or_default()
+}
+
+/// A feet-per-inch held to the frame scale range ([`RATIO_RANGE`]).
+fn clamp_fpi(fpi: f64) -> f64 {
+    if !fpi.is_finite() || fpi <= 0.0 {
+        return 50.0;
+    }
+    (fpi * 12.0).clamp(RATIO_RANGE.0, RATIO_RANGE.1) / 12.0
+}
+
+/// A new frame on `def`, marking a generated sheet as changed by hand.
+fn push_frame(def: &mut SheetDef, f: Viewframe) -> String {
+    let id = f.id.clone();
+    def.frames.push(f);
+    if let Some(a) = def.auto.as_mut() {
+        a.edited = true;
+    }
+    id
+}
+
+/// Adds a frame showing run `run`'s extended profile (L6): at the main frame's scale, untwisted, its map centre the
+/// middle of the run's band `band` (`[min_along, min_up, max_along, max_up]` metres), sized to the band plus padding
+/// but no bigger than the largest free rectangle of the page ([`largest_free_rect`] with `blocked`), centred in it;
+/// when that is smaller than [`PROFILE_MIN`] it goes in the lower right quarter of the margin box. Labelled
+/// [`PROFILE_LABEL`]. A sheet may hold several. Returns the new frame's id.
+pub fn add_profile_frame(
+    def: &mut SheetDef,
+    run: &str,
+    band: [f64; 4],
+    blocked: &[[f64; 4]],
+) -> Result<String, SheetError> {
+    let run = run.trim();
+    if run.is_empty() {
+        return Err(SheetError::NotProfile);
+    }
+    if band.iter().any(|v| !v.is_finite()) {
+        return Err(SheetError::BadNumber);
+    }
+    let area = default_rect(def).ok_or(SheetError::UnknownPaper)?;
+    let fpi = clamp_fpi(main_frame(def).map_or(50.0, |f| f.feet_per_inch));
+    let k = FT_PER_M / fpi;
+    let pad = 0.4;
+    let want_w = ((band[2] - band[0]).abs() * k + pad).max(PROFILE_MIN.0);
+    let want_h = ((band[3] - band[1]).abs() * k + pad).max(PROFILE_MIN.1);
+    let room = largest_free_rect(def, blocked)
+        .filter(|r| r[2] - r[0] >= PROFILE_MIN.0 - 1e-9 && r[3] - r[1] >= PROFILE_MIN.1 - 1e-9)
+        .unwrap_or([
+            (area[0] + area[2]) / 2.0,
+            area[1],
+            area[2],
+            (area[1] + area[3]) / 2.0,
+        ]);
+    let (w, h) = (want_w.min(room[2] - room[0]), want_h.min(room[3] - room[1]));
+    let mid = [(room[0] + room[2]) / 2.0, (room[1] + room[3]) / 2.0];
+    let f = Viewframe {
+        id: next_frame_id(def, "profile"),
+        rect: [
+            mid[0] - w / 2.0,
+            mid[1] - h / 2.0,
+            mid[0] + w / 2.0,
+            mid[1] + h / 2.0,
+        ],
+        center: [(band[0] + band[2]) / 2.0, (band[1] + band[3]) / 2.0],
+        feet_per_inch: fpi,
+        twist: 0.0,
+        locked: false,
+        hidden: Vec::new(),
+        clip: Vec::new(),
+        label: PROFILE_LABEL.to_string(),
+        shows: format!("{PROFILE_SHOWS}{run}"),
+        extra: Default::default(),
+    };
+    Ok(push_frame(def, f))
+}
+
+/// The share of the margin box's width an inset frame takes.
+pub const INSET_SHARE: f64 = 0.2;
+
+/// Adds a small frame showing the whole cave (L7): [`INSET_SHARE`] of the margin box wide, as tall as the cave's
+/// shape asks (between 0.45 and 1 times its width, and no more than a third of the box's height), turned like the
+/// main frame and scaled so the cave's plan box `cave` (`[min_e, min_n, max_e, max_n]` metres) fits inside with
+/// padding. It goes in the top right corner, or the top left when that one is free and the right is not (frames
+/// other than a background one, and `blocked`, count); when both are taken, the one less covered. Labelled
+/// [`INSET_LABEL`]. Returns the new frame's id.
+pub fn add_inset_frame(
+    def: &mut SheetDef,
+    cave: [f64; 4],
+    blocked: &[[f64; 4]],
+) -> Result<String, SheetError> {
+    if cave.iter().any(|v| !v.is_finite()) {
+        return Err(SheetError::BadNumber);
+    }
+    let area = default_rect(def).ok_or(SheetError::UnknownPaper)?;
+    let twist = main_frame(def).map_or(0.0, |f| f.twist);
+    // the cave's box as the turned frame sees it
+    let (c, s) = (twist.to_radians().cos(), twist.to_radians().sin());
+    let (cw0, ch0) = ((cave[2] - cave[0]).abs(), (cave[3] - cave[1]).abs());
+    let cw = (cw0 * c.abs() + ch0 * s.abs()).max(1e-3);
+    let ch = (cw0 * s.abs() + ch0 * c.abs()).max(1e-3);
+    let (aw, ah) = (area[2] - area[0], area[3] - area[1]);
+    let w = aw * INSET_SHARE;
+    let h = (w * ch / cw).clamp(w * 0.45, w).min(ah / 3.0);
+    let pad = 0.1;
+    let k = ((w - 2.0 * pad) / cw).min((h - 2.0 * pad) / ch).max(1e-9);
+    let fpi = clamp_fpi(FT_PER_M / k);
+    let taken = taken_boxes(def, area, blocked);
+    let covered = |r: [f64; 4]| -> f64 {
+        taken
+            .iter()
+            .map(|b| {
+                let x = (r[2].min(b[2]) - r[0].max(b[0])).max(0.0);
+                let y = (r[3].min(b[3]) - r[1].max(b[1])).max(0.0);
+                x * y
+            })
+            .sum()
+    };
+    let right = [area[2] - w, area[3] - h, area[2], area[3]];
+    let left = [area[0], area[3] - h, area[0] + w, area[3]];
+    let rect = if covered(left) + 1e-9 < covered(right) {
+        left
+    } else {
+        right
+    };
+    let f = Viewframe {
+        id: next_frame_id(def, "inset"),
+        rect,
+        center: [(cave[0] + cave[2]) / 2.0, (cave[1] + cave[3]) / 2.0],
+        feet_per_inch: fpi,
+        twist,
+        locked: false,
+        hidden: Vec::new(),
+        clip: Vec::new(),
+        label: INSET_LABEL.to_string(),
+        shows: INSET_SHOWS.to_string(),
+        extra: Default::default(),
+    };
+    Ok(push_frame(def, f))
 }
 
 /// The scale bar's printed length in inches for a viewframe (what its drawn blocks add up to).

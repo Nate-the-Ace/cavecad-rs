@@ -578,8 +578,10 @@ pub fn sheet_options() -> String {
 
 /// A sheet laid out for a cave `width` x `height` metres: `paper` is an index into the papers,
 /// `turned` 0 landscape / 1 portrait / 2 whichever fits, `feet_per_inch` 0 for the most detailed scale
-/// that fits. `lines` is a JSON array of title block lines; `key` adds the passage fill's key. Returns
-/// `{w, h, map, feet_per_inch, shapes, turned, fits}` as JSON (inches from the paper's lower left corner).
+/// that fits. `lines` is a JSON array of title block lines; `key` adds the passage fill's key; `legend` is the
+/// legend's entry count (0: no legend; see `sheet_legend("")`). The furniture is drawn in the open cave's page look
+/// (`page_look`). Returns `{w, h, map, feet_per_inch, shapes, turned, fits}` as JSON (inches from the paper's lower
+/// left corner).
 #[wasm_bindgen]
 #[allow(clippy::too_many_arguments)]
 pub fn sheet_plan(
@@ -594,6 +596,7 @@ pub fn sheet_plan(
     bar: bool,
     north: bool,
     key: bool,
+    legend: u8,
 ) -> String {
     let papers = cave_sheet::papers();
     let Some(paper) = papers.get(paper).or(papers.first()) else {
@@ -609,6 +612,8 @@ pub fn sheet_plan(
         bar,
         north,
         key,
+        legend: legend > 0,
+        legend_entries: legend,
     };
     let (w_ft, h_ft) = (width * cave_sheet::FT_PER_M, height * cave_sheet::FT_PER_M);
     let (mut is_turned, mut fits) = (turned == 1, true);
@@ -633,7 +638,8 @@ pub fn sheet_plan(
             fits = best.fits;
         }
     }
-    let sheet = cave_sheet::layout(paper, is_turned, scale, wants, &words);
+    let page = cave_style::resolve_page_look(&style::overrides());
+    let sheet = cave_sheet::layout_styled(paper, is_turned, scale, wants, &words, &page);
     let mut v = serde_json::to_value(&sheet).unwrap_or_default();
     v["turned"] = is_turned.into();
     v["fits"] = fits.into();

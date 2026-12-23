@@ -4,6 +4,7 @@ import init, { start, log, console_events, console_clear, engine_version, open_d
 import { sheet_unband } from '../wasm/cave_wasm.js';
 import { sheet_passage } from '../wasm/cave_wasm.js';
 import { sheet_look, set_sheet_look } from '../wasm/cave_wasm.js';
+import { page_look, set_page_look, sheet_add_profile, sheet_add_inset, sheet_legend } from '../wasm/cave_wasm.js';
 import { wireCaveDb } from './cavedb-browser';
 import { NOT_THIS_CAVE, type CaveIssue, type Touched } from './handoff';
 
@@ -349,6 +350,8 @@ export interface SheetSetup {
   north: boolean;
   /** The key to the passage fill. */
   key: boolean;
+  /** The legend's entry count (0 or absent: no legend; `sheetLegend('')` gives the entries). */
+  legend?: number;
 }
 /** A shape of the sheet's furniture, in inches from the paper's lower left corner. */
 export type SheetShape =
@@ -361,6 +364,27 @@ export type SheetShape =
   | { t: 'text'; at: [number, number]; h: number; s: string }
   /** The key's box [x1, y1, x2, y2]; the web draws its ramp (sheet-key.ts). */
   | { t: 'keyramp'; rect: [number, number, number, number]; caption: string };
+/** Furniture shapes the engine also sends for the page look and the legend (`styled` text in a serif face and/or the
+ *  paper's colour, as on a banner's dark strip; the `legend` box [x1, y1, x2, y2], where the web draws the caption
+ *  along its top and `sheetLegend` entries in `cols` columns of `rows` rows). Not yet in `SheetShape`: the sheet
+ *  drawing takes them up with the Page group. */
+export type SheetPageShape =
+  | { t: 'styled'; at: [number, number]; h: number; s: string; serif: boolean; paper: boolean }
+  | { t: 'legend'; rect: [number, number, number, number]; caption: string; cols: number; rows: number };
+/** How a sheet draws its title block, north arrow and scale bar (the preset's, with the cave's settings on top). */
+export interface PageLook {
+  title: 'boxed' | 'banner' | 'minimal';
+  north: 'arrow' | 'rose' | 'minimal';
+  bar: 'blocks' | 'line' | 'dual';
+}
+/** One line of a sheet's legend: a palette key (`wall`, `symfam-formations`, `centerline`, `station`, ...), its words,
+ *  how many of it the sheet shows, and for a symbol family its most used symbol. */
+export interface LegendEntry {
+  kind: string;
+  label: string;
+  count: number;
+  sample?: string;
+}
 /** A window onto the map: what shows in a box on the paper, at what scale and turn. */
 export interface Viewframe {
   id: string;
@@ -497,6 +521,8 @@ export interface FrameEdit {
   label?: string;
   /** Every kind not shown through the frame. */
   hidden?: string[];
+  /** The run a profile frame shows (refused on any other frame). */
+  run?: string;
 }
 /** One change to a stored sheet. */
 export interface SheetEdit {
@@ -1015,6 +1041,10 @@ const rawEngine = {
   sheetLook: (): SheetLook => JSON.parse(sheet_look()),
   /** Sets one part of the sheet look (switches `1`/`0`, `overlap.light` degrees, `overlap.soft` 1–12): one undo step in Settings. */
   setSheetLook: (part: SheetLookPart, value: string): string => afterStyle(set_sheet_look(part, value)),
+  /** The cave's page look (title block, north arrow, scale bar styles), resolved. */
+  pageLook: (): PageLook => JSON.parse(page_look()),
+  /** Sets one part of the page look (`title`, `north`, `bar`): one undo step in Settings. */
+  setPageLook: (part: keyof PageLook, value: string): string => afterStyle(set_page_look(part, value)),
   /** Puts a kind back to its preset's look: one undo step in Settings. */
   clearKindLook: (kind: string): string => afterStyle(clear_kind_look(kind)),
   /** Sets the paper colour (`#rrggbb`): one undo step in Settings. */
@@ -1693,6 +1723,14 @@ const rawEngine = {
   sheetSetTitle: (sheet: string, field: string, text: string): string => sheet_set_title(sheet, field, text),
   /** Types one title block field on every sheet of a grid and in its kept settings. */
   sheetGridSetTitle: (group: string, field: string, text: string): string => sheet_grid_set_title(group, field, text),
+  /** Adds a frame showing a run's extended profile ('' the longest run) in the page's largest free room, one undo step
+   *  in Sheets; the new frame's id or `error: ...`. Draw it from `profileBand(run, true)` (its centre is [along, up]). */
+  sheetAddProfile: (sheet: string, run: string): string => sheet_add_profile(sheet, run),
+  /** Adds a small frame showing the whole cave in a free top corner, one undo step in Sheets; its id or `error: ...`. */
+  sheetAddInset: (sheet: string): string => sheet_add_inset(sheet),
+  /** A sheet's legend ('' the whole map, for the quick sheet): kinds and symbol families it shows, most used first, at
+   *  most 12. */
+  sheetLegend: (sheet: string): LegendEntry[] => JSON.parse(sheet_legend(sheet)),
   /** Takes viewframes off a sheet, never its last one. */
   sheetRemoveFrames: (sheet: string, ids: string[]): string => sheet_remove_frames(sheet, JSON.stringify(ids)),
   /** Changes a section grid's settings and lays it out again, one undo step. */
@@ -1703,7 +1741,7 @@ const rawEngine = {
   /** Deletes a section grid: its sheets and its kept settings, one undo step. */
   sheetRemoveGroup: (group: string): string => sheet_remove_group(group),
   /** A sheet laid out for a cave this many metres wide and tall (see `sheet_plan` in the engine). */
-  sheetPlan: (width: number, height: number, p: SheetSetup): SheetPlan => JSON.parse(sheet_plan(width, height, p.paper, p.turned, p.feetPerInch, p.name, JSON.stringify(p.lines), p.title, p.bar, p.north, p.key)),
+  sheetPlan: (width: number, height: number, p: SheetSetup): SheetPlan => JSON.parse(sheet_plan(width, height, p.paper, p.turned, p.feetPerInch, p.name, JSON.stringify(p.lines), p.title, p.bar, p.north, p.key, p.legend ?? 0)),
   ornament: (kind: string, curve: [number, number][], closed: boolean, flip: boolean, id: string, survey: [number, number][]): { spine: boolean; lines: [number, number][][] } => JSON.parse(ornament(kind, JSON.stringify(curve), closed, flip, id, JSON.stringify(survey))),
   flippedLines: (): string[] => JSON.parse(flipped_lines()),
   lineInfo: (id: string): { kind: string; view: 'profile' | 'section' | 'map'; closed: boolean; flip: boolean; text: string; note: string; style: string; look?: string; straight: string; trip: string; points: number } | null => JSON.parse(line_info(id)),

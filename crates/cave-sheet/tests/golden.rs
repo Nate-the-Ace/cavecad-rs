@@ -77,6 +77,8 @@ fn furniture_matches() {
         bar: true,
         north: true,
         key: false,
+        legend: false,
+        legend_entries: 0,
     };
     for c in g["furniture"].as_array().unwrap() {
         let paper = ps
@@ -115,6 +117,8 @@ fn nothing_sticks_out_of_the_margin() {
         bar: true,
         north: true,
         key: false,
+        legend: false,
+        legend_entries: 0,
     };
     let title = Title {
         name: "Pitfall Cave",
