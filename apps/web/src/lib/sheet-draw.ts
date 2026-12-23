@@ -9,7 +9,8 @@ import { drawStrokes } from './section-glyph';
 import { paperColor, paperInk, type Look, type LookFn } from './ink';
 import { weightPx } from './item-look';
 import { frameTransform, mapTransform } from './sheet-geom';
-import { drawKeyRamp } from './sheet-key';
+import { drawKeyRamp, type KeyRampInfo } from './sheet-key';
+import { drawPassage, type PassageArt } from './sheet-passage-draw';
 
 // the transforms live in sheet-geom.ts so the Sheet panel's picking (sheet-hit.ts) uses exactly these
 export { frameTransform, mapTransform };
@@ -34,6 +35,12 @@ function strokeDone(g: CanvasRenderingContext2D, ink: string): void {
   g.strokeStyle = ink;
 }
 
+/** What the key explains on this sheet (null with no passage look). */
+function keyInfo(art: PassageArt | null | undefined, colour: boolean): KeyRampInfo | null {
+  if (!art) return null;
+  return { mode: art.look.fillMode, range: art.passage?.z_range ?? [0, 0], units: art.units, bw: !colour };
+}
+
 /** True when the cave, at the sheet's scale, is bigger than the box the map may use. */
 export function overflows(plan: SheetPlan, bounds: [number, number, number, number, number, number] | null): boolean {
   if (!bounds) return false;
@@ -42,7 +49,7 @@ export function overflows(plan: SheetPlan, bounds: [number, number, number, numb
 }
 
 /** Paints the sheet at `px` pixels per inch of paper onto a canvas already sized to the paper. */
-export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: Scene | null, lines: ProfileSketch3d[], px: number, look: LookFn, colour = false): void {
+export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: Scene | null, lines: ProfileSketch3d[], px: number, look: LookFn, colour = false, art: PassageArt | null = null): void {
   const H = plan.h * px;
   const P = (p: [number, number]): [number, number] => [p[0] * px, H - p[1] * px];
   g.save();
@@ -62,17 +69,22 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
   g.rect(plan.map[0] * px, H - plan.map[3] * px, (plan.map[2] - plan.map[0]) * px, (plan.map[3] - plan.map[1]) * px);
   g.clip();
   const printLook = colour ? look : (kind: string, style?: string, pxPerM?: number, own?: string): Look => ({ ...look(kind, style, pxPerM, own), color: ink });
+  // the passage: texture, fills, overlaps and the walls split over and under (sheet-passage-draw.ts)
+  const mapArea: [number, number, number, number] = [plan.map[0] * px, H - plan.map[3] * px, (plan.map[2] - plan.map[0]) * px, (plan.map[3] - plan.map[1]) * px];
+  const drewWalls = art ? drawPassage(g, art, toPx, { back, colour, pxPerMm: px / 25.4, wall: printLook('wall'), area: mapArea }) : false;
   if (scene) {
     // the survey's own linework in its Map Style kinds (black on white in black-and-white printing)
-    strokeIn(g, printLook('wall')); // on a printed map the survey's walls are the cave's walls
-    for (const wall of scene.walls) {
-      g.beginPath();
-      wall.forEach((p, i) => {
-        const [x, y] = toPx(p[0], p[1]);
-        if (i === 0) g.moveTo(x, y);
-        else g.lineTo(x, y);
-      });
-      g.stroke();
+    if (!drewWalls) {
+      strokeIn(g, printLook('wall')); // on a printed map the survey's walls are the cave's walls
+      for (const wall of scene.walls) {
+        g.beginPath();
+        wall.forEach((p, i) => {
+          const [x, y] = toPx(p[0], p[1]);
+          if (i === 0) g.moveTo(x, y);
+          else g.lineTo(x, y);
+        });
+        g.stroke();
+      }
     }
     for (const l of scene.legs) {
       strokeIn(g, printLook(legKind(l.style)));
@@ -98,7 +110,7 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
   // the furniture
   g.strokeStyle = ink; // the furniture in the sheet's ink
   g.fillStyle = ink;
-  drawShapes(g, plan.shapes, P, px, back);
+  drawShapes(g, plan.shapes, P, px, back, keyInfo(art, colour));
   g.restore();
 }
 
@@ -107,7 +119,7 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
  * at the frame's own scale and turn, with Ink style, fills and everything drawn on the map), then the
  * furniture. `px` is pixels per inch of paper. `chosen` outlines one frame (the one being worked on).
  */
-export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedSheet, scene: Scene | null, lines: ProfileSketch3d[], px: number, look: LookFn, chosen = '', colour = false, section: (station: string) => StationSection | null = () => null): void {
+export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedSheet, scene: Scene | null, lines: ProfileSketch3d[], px: number, look: LookFn, chosen = '', colour = false, section: (station: string) => StationSection | null = () => null, art: PassageArt | null = null): void {
   const H = sheet.h * px;
   const P = (p: [number, number]): [number, number] => [p[0] * px, H - p[1] * px];
   g.save();
@@ -183,8 +195,11 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
       }
       continue;
     }
+    // the passage: texture, fills, overlaps and the walls split over and under (sheet-passage-draw.ts)
+    const frameArea: [number, number, number, number] = [f.rect[0] * px, H - f.rect[3] * px, (f.rect[2] - f.rect[0]) * px, (f.rect[3] - f.rect[1]) * px];
+    const drewWalls = art ? drawPassage(g, art, toPx, { back, colour, pxPerMm: px / 25.4, wall: hidden.has('passage-wall') ? null : printLook('wall'), area: frameArea }) : false;
     if (scene) {
-      if (!hidden.has('passage-wall')) {
+      if (!drewWalls && !hidden.has('passage-wall')) {
         strokeIn(g, printLook('wall')); // on a printed map the survey's walls are the cave's walls
         for (const wall of scene.walls) {
           g.beginPath();
@@ -226,12 +241,12 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
   }
   g.strokeStyle = ink; // the furniture in the sheet's ink
   g.fillStyle = ink;
-  drawShapes(g, sheet.shapes, P, px, back);
+  drawShapes(g, sheet.shapes, P, px, back, keyInfo(art, colour));
   g.restore();
 }
 
 /** The sheet's furniture (title block, scale bar, key, north arrow, match lines), in inches. */
-function drawShapes(g: CanvasRenderingContext2D, shapes: SheetShape[], P: (p: [number, number]) => [number, number], px: number, back: string) {
+function drawShapes(g: CanvasRenderingContext2D, shapes: SheetShape[], P: (p: [number, number]) => [number, number], px: number, back: string, key: KeyRampInfo | null = null) {
   g.lineWidth = Math.max(1, px / 100);
   for (const s of shapes) {
     if (s.t === 'line' || s.t === 'dash') {
@@ -256,7 +271,7 @@ function drawShapes(g: CanvasRenderingContext2D, shapes: SheetShape[], P: (p: [n
       g.fill();
     } else if (s.t === 'keyramp') {
       const [a, b] = [P([s.rect[0], s.rect[1]]), P([s.rect[2], s.rect[3]])];
-      drawKeyRamp(g, [a[0], b[1], b[0], a[1]], s.caption);
+      drawKeyRamp(g, [a[0], b[1], b[0], a[1]], s.caption, key);
     } else {
       const [x, y] = P(s.at);
       g.font = `${s.h * px}px system-ui, sans-serif`;

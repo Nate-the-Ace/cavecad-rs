@@ -1,9 +1,10 @@
 // Builds the sheet for the cave that is open and turns it into a picture to save or print.
 
 import { cave } from './cave.svelte';
-import { engine, type Scene, type SheetPlan, type ProfileSketch3d } from './engine';
+import { engine, type Scene, type SheetPlan, type ProfileSketch3d, type SheetPassage } from './engine';
 import { looks } from './ink';
 import { drawSheet, drawStoredSheet } from './sheet-draw';
+import { needsPassage, TEXTURE_SEED, type PassageArt } from './sheet-passage-draw';
 import { sheet, sheetInk } from './sheet.svelte';
 
 /** The words for the title block's first line: what was typed, else the file's name made readable. */
@@ -13,13 +14,41 @@ export function sheetName(): string {
   return base.replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+/** The passage floor last read, by cave revision and positions: it takes tens of milliseconds, so once per change. */
+let floor: { key: string; p: SheetPassage | null } | null = null;
+
+/** How the sheet draws the passage (the cave's sheet look, its floor when the look needs it, the units). */
+export function passageArt(): PassageArt | null {
+  let look;
+  try {
+    look = engine.sheetLook();
+  } catch {
+    return null;
+  }
+  let passage: SheetPassage | null = null;
+  if (needsPassage(look)) {
+    const key = `${cave.opened}|${cave.version}|${cave.adjusted}`;
+    if (floor?.key !== key) {
+      let p: SheetPassage | null = null;
+      try {
+        p = engine.sheetPassage(cave.adjusted); // no filter, as the scene the sheet draws
+      } catch {
+        p = null;
+      }
+      floor = { key, p };
+    }
+    passage = floor.p;
+  }
+  return { look, passage, units: cave.units, seed: TEXTURE_SEED };
+}
+
 /** Everything the sheet needs, read fresh from the engine. */
-export function currentSheet(): { plan: SheetPlan; scene: Scene; lines: ProfileSketch3d[] } {
+export function currentSheet(): { plan: SheetPlan; scene: Scene; lines: ProfileSketch3d[]; art: PassageArt | null } {
   const scene = engine.scene(cave.adjusted);
   const b = scene.bounds;
   const [w, h] = b ? [b[3] - b[0], b[4] - b[1]] : [1, 1];
   const plan = engine.sheetPlan(w, h, { ...sheet, name: sheetName() });
-  return { plan, scene, lines: engine.mapLines(cave.adjusted) };
+  return { plan, scene, lines: engine.mapLines(cave.adjusted), art: passageArt() };
 }
 
 /** The stored sheet shown in the Sheet panel ('' for the quick sheet): Print and PNG save what is shown. */
@@ -35,7 +64,7 @@ function paperSize(): [number, number] {
 
 /** The sheet drawn at `dpi` dots per inch on a new canvas. */
 export function renderSheet(dpi: number): HTMLCanvasElement {
-  const { plan, scene, lines } = currentSheet();
+  const { plan, scene, lines, art } = currentSheet();
   const stored = shownSheet.id ? engine.sheetRender(shownSheet.id) : null;
   if (stored) {
     // a stored sheet: its viewframes, each with its own map
@@ -43,14 +72,14 @@ export function renderSheet(dpi: number): HTMLCanvasElement {
     c.width = Math.round(stored.w * dpi);
     c.height = Math.round(stored.h * dpi);
     const g = c.getContext('2d');
-    if (g) drawStoredSheet(g, stored, scene, lines, dpi, looks({ pxPerMm: dpi / 25.4 }, true), '', sheetInk.colour, (station) => engine.sectionAt(true, station, false));
+    if (g) drawStoredSheet(g, stored, scene, lines, dpi, looks({ pxPerMm: dpi / 25.4 }, true), '', sheetInk.colour, (station) => engine.sectionAt(true, station, false), art);
     return c;
   }
   const c = document.createElement('canvas');
   c.width = Math.round(plan.w * dpi);
   c.height = Math.round(plan.h * dpi);
   const g = c.getContext('2d');
-  if (g) drawSheet(g, plan, scene, lines, dpi, looks({ pxPerMm: dpi / 25.4 }, true), sheetInk.colour); // on paper, a millimetre is a millimetre whatever the ground
+  if (g) drawSheet(g, plan, scene, lines, dpi, looks({ pxPerMm: dpi / 25.4 }, true), sheetInk.colour, art); // on paper, a millimetre is a millimetre whatever the ground
   return c;
 }
 

@@ -370,7 +370,7 @@
 
   /** Draws the sheet from a definition being dragged (not stored yet), so a drag is smooth and makes one undo step. */
   function paintLive(def: SheetDef) {
-    const { scene, lines } = currentSheet();
+    const { scene, lines, art } = currentSheet();
     const r = engine.sheetRender(def.id);
     if (!r) return;
     for (const pf of r.frames) {
@@ -385,7 +385,7 @@
     if (!g) return;
     const dpr = window.devicePixelRatio || 1;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawStoredSheet(g, r, scene, lines, shown.k, looks({ pxPerMm: shown.k / 25.4 }, true), vf.frame, sheetInk.colour, sectionOf);
+    drawStoredSheet(g, r, scene, lines, shown.k, looks({ pxPerMm: shown.k / 25.4 }, true), vf.frame, sheetInk.colour, sectionOf, art);
     drawPicked(g, new Map(def.frames.map((f) => [f.id, f.rect])));
   }
 
@@ -581,14 +581,14 @@
 
   function paint() {
     if (!ready || !canvas) return;
-    const { plan, scene, lines } = currentSheet();
+    const { plan, scene, lines, art } = currentSheet();
     const rendered = chosen ? engine.sheetRender(chosen) : null;
     if (rendered) {
       // a stored sheet: the map through each of its viewframes
       const sg = paper(rendered.w, rendered.h);
       if (!sg) return;
       const k = shown.k;
-      drawStoredSheet(sg, rendered, scene, lines, k, looks({ pxPerMm: k / 25.4 }, true), vf.sheet === chosen ? vf.frame : '', sheetInk.colour, sectionOf);
+      drawStoredSheet(sg, rendered, scene, lines, k, looks({ pxPerMm: k / 25.4 }, true), vf.sheet === chosen ? vf.frame : '', sheetInk.colour, sectionOf, art);
       drawPicked(sg, new Map(rendered.frames.map((f) => [f.id, f.rect])));
       drawn = { windows: storedWindows(rendered.frames), lines, h: rendered.h };
       drawSheetPicks(sg, drawn.windows, drawn.h, lines, new Set(pickedHere()), k, highlightColor(), isKindHidden); // in the app's accent, over the sheet
@@ -599,7 +599,7 @@
     const g = paper(plan.w, plan.h);
     if (!g) return;
     const k = shown.k;
-    drawSheet(g, plan, scene, lines, k, looks({ pxPerMm: k / 25.4 }, true), sheetInk.colour); // k pixels per paper inch at this zoom: a paper mm is k / 25.4 of them, as in the PDF
+    drawSheet(g, plan, scene, lines, k, looks({ pxPerMm: k / 25.4 }, true), sheetInk.colour, art); // k pixels per paper inch at this zoom: a paper mm is k / 25.4 of them, as in the PDF
     drawn = { windows: quickWindows(plan, scene.bounds), lines, h: plan.h };
     drawSheetPicks(g, drawn.windows, drawn.h, lines, new Set(pickedHere()), k, highlightColor(), isKindHidden);
     const per = plan.feet_per_inch;
