@@ -478,7 +478,7 @@
       const g = grid.group;
       toggleStation(g, id);
       setPick('sectiongrid', g);
-      showPanel('sheet'); // a single station click on the Map opens the Cross Section panel
+      showPanel('sheet'); // bring the Sheet panel (and the grid's tab) back to the front
     });
   });
   // whatever is picked let go of: a cell of the grid's shown sheet let go of brings the grid's tab back; anything else ends work on the grid
