@@ -27,9 +27,10 @@ const base: MenuInput = {
 };
 
 const rows = menuRows(base);
-check('order', rows.map((r) => r.id).join(',') === 'caves,survey,map,profile,section,notebook,stations,photos,videos,notes,cavers,settings:connection,settings:survey,settings:about');
+check('order', rows.map((r) => r.id).join(',') === 'caves,survey,map,profile,section,sheets,notebook,stations,photos,videos,notes,cavers,settings:connection,settings:survey,settings:about');
 check('groups', rows.filter((r) => r.group === 'Sketch').length === 3 && rows.filter((r) => r.group === 'Notebook').length === 6 && rows.filter((r) => r.group === 'Settings').length === 3);
 check('caves and survey have no group', !rows[0].group && !rows[1].group);
+check('sheets: no group, its own icon', rows.find((r) => r.id === 'sheets')?.group === undefined && rows.find((r) => r.id === 'sheets')?.icon === 'sheet');
 check('the shot list is called Shots', rows.find((r) => r.id === 'notebook')?.label === 'Shots');
 check('one current row: Shots', rows.filter((r) => r.current).map((r) => r.id).join() === 'notebook');
 check('caves detail: name, unsaved dot', rows[0].detail === 'Pitfall Cave' && rows[0].dot === 'unsaved');
@@ -49,6 +50,8 @@ const st = menuRows({ ...base, tab: 'settings', settings: 'survey' });
 check('a settings section is current', st.filter((r) => r.current).map((r) => r.id).join() === 'settings:survey');
 const stale = menuRows({ ...base, tab: 'settings', settings: 'gone' });
 check('an unknown section falls back to the first', stale.filter((r) => r.current).map((r) => r.id).join() === 'settings:connection');
+const sh = menuRows({ ...base, tab: 'sheets' });
+check('sheets is current', sh.filter((r) => r.current).map((r) => r.id).join() === 'sheets');
 const cv = menuRows({ ...base, tab: 'caves' });
 check('caves is current', cv.filter((r) => r.current).map((r) => r.id).join() === 'caves');
 
@@ -58,6 +61,7 @@ check('gate: caves is current whatever was chosen', gated.filter((r) => r.curren
 
 check('button: caves', JSON.stringify(buttonText({ ...base, tab: 'caves' })) === JSON.stringify({ screen: 'Caves', icon: 'folder' }));
 check('button: survey', JSON.stringify(buttonText({ ...base, tab: 'survey' })) === JSON.stringify({ screen: 'Survey', icon: 'target' }));
+check('button: sheets', JSON.stringify(buttonText({ ...base, tab: 'sheets' })) === JSON.stringify({ screen: 'Sheets', icon: 'sheet' }));
 check('button: sketch map', JSON.stringify(buttonText({ ...base, tab: 'sketch', sketch: 'map' })) === JSON.stringify({ screen: 'Sketch', view: 'Map', icon: 'map' }));
 check('button: notebook shots', JSON.stringify(buttonText(base)) === JSON.stringify({ screen: 'Notebook', view: 'Shots', icon: 'list' }));
 check('videos row: film icon, its count', rows.find((r) => r.id === 'videos')?.icon === 'film' && rows.find((r) => r.id === 'videos')?.detail === '4');
@@ -68,6 +72,7 @@ check('button: gated shows caves', buttonText({ ...base, gated: true }).screen =
 
 check('go: a view row', JSON.stringify(goTo('profile')) === JSON.stringify({ show: 'profile' }));
 check('go: a settings row', JSON.stringify(goTo('settings:about')) === JSON.stringify({ show: 'settings', section: 'about' }));
+check('go: sheets', JSON.stringify(goTo('sheets')) === JSON.stringify({ show: 'sheets' }));
 check('go: caves', JSON.stringify(goTo('caves')) === JSON.stringify({ show: 'caves' }));
 
 if (failures) {

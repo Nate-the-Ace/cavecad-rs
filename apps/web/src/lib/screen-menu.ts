@@ -1,11 +1,11 @@
 // The phone's one menu for its screens and their views (spec docs/superpowers/specs/2026-12-14-phone-screen-menu-design.md).
 // One button at the top left names where you are ("Sketch › Profile"); its menu lists Caves, Survey, the Sketch views,
-// the Notebook views and every Settings section. Engine-free: the caller hands in what it knows (tests/screenmenu.check.ts).
+// Sheets, the Notebook views and every Settings section. Engine-free: the caller hands in what it knows (tests/screenmenu.check.ts).
 
 import type { NotebookView, PhoneTab, SketchView } from './phone.svelte';
 
 /** An icon the menu draws (ScreenMenu maps each to a lucide icon). */
-export type MenuIcon = 'folder' | 'target' | 'map' | 'chart' | 'square' | 'list' | 'table' | 'images' | 'film' | 'mic' | 'users' | 'gear';
+export type MenuIcon = 'folder' | 'target' | 'map' | 'chart' | 'square' | 'sheet' | 'list' | 'table' | 'images' | 'film' | 'mic' | 'users' | 'gear';
 
 /** Everything the menu needs to know. */
 export interface MenuInput {
@@ -82,6 +82,7 @@ export function menuRows(i: MenuInput): MenuRow[] {
     row({ id: 'caves', label: 'Caves', icon: 'folder', detail: i.caveName || undefined, dot: i.unsaved ? 'unsaved' : undefined }, true),
     row({ id: 'survey', label: 'Survey', icon: 'target', detail: i.linked ? i.device || 'connected' : 'no instrument', dot: i.linked ? 'link-on' : 'link' }),
     ...SKETCH.map((v) => row({ id: v.id, label: v.label, icon: v.icon, group: 'Sketch', detail: v.id === 'section' ? i.sectionStation || undefined : undefined })),
+    row({ id: 'sheets', label: 'Sheets', icon: 'sheet' }),
     ...NOTEBOOK.map((v) => row({ id: v.id, label: v.label, icon: v.icon, group: 'Notebook', detail: count(i.counts[v.count]) })),
     ...i.sections.map((s) => row({ id: `settings:${s.id}`, label: s.label, icon: 'gear', group: 'Settings' })),
   ];
@@ -92,6 +93,7 @@ export function buttonText(i: MenuInput): { screen: string; view?: string; icon:
   const tab = i.gated ? 'caves' : i.tab;
   if (tab === 'caves') return { screen: 'Caves', icon: 'folder' };
   if (tab === 'survey') return { screen: 'Survey', icon: 'target' };
+  if (tab === 'sheets') return { screen: 'Sheets', icon: 'sheet' };
   if (tab === 'sketch') {
     const v = SKETCH.find((x) => x.id === i.sketch) ?? SKETCH[0];
     return { screen: 'Sketch', view: v.label, icon: v.icon };

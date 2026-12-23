@@ -2,7 +2,8 @@
   // The Sheets tab's Map Style groups (mockup docs/prototypes/map-style-mockup.html): Style (preset, Save as preset,
   // paper, Colour or B&W printing) and Kind (one kind's colour, thickness, transparency, pattern and mask). Map Style
   // changes sheets only; each change is one undo step in Settings and the Sheet panel redraws (it listens to the ink).
-  // Two short rows each, to fit the ribbon's fixed height.
+  // Two short rows each, to fit the ribbon's fixed height; `stacked` lays them out for the phone's Style sheet (rows
+  // that wrap across the sheet, touch-sized controls).
   import { onMount } from 'svelte';
   import { RotateCcw, Save, SquareDashed } from '@lucide/svelte';
   import { engine, engineLoaded, loadEngine, onPalette, type TypeStyle } from '../lib/engine';
@@ -11,7 +12,7 @@
   import { ownPresetFrom } from '../lib/map-style-presets';
   import { LINETYPE_LABELS, PATTERN_PREFIX } from '../lib/line-style-text';
 
-  let { part }: { part: 'style' | 'kind'; measure?: boolean } = $props();
+  let { part, stacked = false }: { part: 'style' | 'kind'; measure?: boolean; stacked?: boolean } = $props();
 
   // bumped whenever the palette is resolved again (a style edit, undo, a cave opened or synced)
   let version = $state(0);
@@ -102,7 +103,7 @@
 </script>
 
 {#if part === 'style'}
-  <div class="col">
+  <div class="col" class:stacked>
     <div class="row">
       {#if naming}
         <input class="nm" type="text" bind:value={name} maxlength="40" placeholder="Preset name" aria-label="Preset name" use:focus onkeydown={(e) => (e.key === 'Enter' ? keepPreset() : e.key === 'Escape' && (naming = false))} />
@@ -128,7 +129,7 @@
     </div>
   </div>
 {:else}
-  <div class="col">
+  <div class="col" class:stacked>
     <div class="row">
       <select class="kind" value={kind} onchange={(e) => (kind = e.currentTarget.value)} aria-label="Kind" title="Kind">
         {#each groups as g}
@@ -183,4 +184,16 @@
   .seg { display: inline-flex; height: 24px; box-sizing: border-box; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
   .seg button { padding: 0 8px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
   .seg button.on { background: var(--accent-bg); color: var(--text); }
+  /* the phone's Style sheet: full-width rows that wrap, every control at least 36px tall */
+  .col.stacked { height: auto; gap: 8px; padding: 0; font-size: var(--p-font-small, 14px); overflow: visible; }
+  .stacked .row { height: auto; min-height: 36px; flex-wrap: wrap; gap: 8px; white-space: normal; }
+  .stacked select, .stacked input[type='number'], .stacked input[type='text'], .stacked .seg { height: 36px; font-size: var(--p-font-input, 16px); }
+  .stacked .preset, .stacked .nm, .stacked .kind { flex: 1 1 140px; width: auto; min-width: 0; }
+  .stacked .pat { flex: 1 1 110px; width: auto; min-width: 0; }
+  .stacked input[type='number'] { width: 68px; }
+  .stacked input[type='range'] { flex: 1 1 120px; width: auto; min-width: 0; height: 36px; }
+  .stacked .sw { width: 36px; height: 36px; }
+  .stacked .ib { width: 36px; height: 36px; }
+  .stacked .seg button { padding: 0 14px; font-size: var(--p-font-small, 14px); }
+  .stacked .lbl { font-size: var(--p-font-small, 14px); }
 </style>

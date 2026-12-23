@@ -3,7 +3,7 @@
   // ("Sketch › Profile") and carries the instrument link dot; tapping it drops a menu from under the top bar, over the
   // screen, listing Caves, Survey, the Sketch views, the Notebook views and every Settings section. A tap outside or a
   // pick closes it, as do Escape and a press anywhere else (the cave name, the avatar). Rows come from lib/screen-menu.ts; counts are read when it opens, not on every change.
-  import { BookOpen, ChartLine, Check, ChevronDown, Film, Folder, Images, List, Map as MapIcon, Mic, Settings as Gear, SquareSplitVertical, Table2, Target, Users } from '@lucide/svelte';
+  import { BookOpen, ChartLine, Check, ChevronDown, Film, FileText, Folder, Images, List, Map as MapIcon, Mic, Settings as Gear, SquareSplitVertical, Table2, Target, Users } from '@lucide/svelte';
   import { menuRows, buttonText, goTo, type MenuIcon, type MenuInput } from '../lib/screen-menu';
   import { phone, showPhoneTab } from '../lib/phone.svelte';
   import { settingsSectionsFor } from '../lib/settings-sections';
@@ -17,7 +17,7 @@
   /** `caveName` is '' when no cave is open (PhoneShell's own reading, which counts a forgotten cave as none). */
   let { gated, caveName, dirty }: { gated: boolean; caveName: string; dirty: boolean } = $props();
 
-  const ICONS: Record<MenuIcon, typeof BookOpen> = { folder: Folder, target: Target, map: MapIcon, chart: ChartLine, square: SquareSplitVertical, list: List, table: Table2, images: Images, film: Film, mic: Mic, users: Users, gear: Gear };
+  const ICONS: Record<MenuIcon, typeof BookOpen> = { folder: Folder, target: Target, map: MapIcon, chart: ChartLine, square: SquareSplitVertical, sheet: FileText, list: List, table: Table2, images: Images, film: Film, mic: Mic, users: Users, gear: Gear };
   registerDefaultSettings(); // the sections are registered here too: the menu can open before Settings ever has
   const phoneSections = settingsSectionsFor('phone');
   const sections = phoneSections.map((s) => ({ id: s.id, label: s.label }));

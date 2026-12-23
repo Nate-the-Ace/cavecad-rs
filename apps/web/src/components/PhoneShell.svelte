@@ -11,6 +11,7 @@
   import '../phone.css';
   import CaveShelf from './CaveShelf.svelte';
   import PhoneSketch from './PhoneSketch.svelte';
+  import PhoneSheets from './PhoneSheets.svelte';
   import PhoneNotebook from './PhoneNotebook.svelte';
   import PhoneSettings from './PhoneSettings.svelte';
   import SurveyPanel from '../panels/SurveyPanel.svelte';
@@ -110,6 +111,7 @@
     {/if}
     {#if made.survey}<section class="pane" aria-label="Survey" hidden={tab !== 'survey'}><SurveyPanel /></section>{/if}
     {#if made.sketch}<section class="pane" aria-label="Sketch" hidden={tab !== 'sketch'}><PhoneSketch /></section>{/if}
+    {#if made.sheets}<section class="pane" aria-label="Sheets" hidden={tab !== 'sheets'}><PhoneSheets /></section>{/if}
     {#if made.notebook}<section class="pane" aria-label="Notebook" hidden={tab !== 'notebook'}><PhoneNotebook /></section>{/if}
     {#if made.settings}<section class="pane" aria-label="Settings" hidden={tab !== 'settings'}><PhoneSettings /></section>{/if}
   </main>

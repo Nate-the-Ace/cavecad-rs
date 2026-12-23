@@ -1,6 +1,6 @@
 // The phone layout: on a screen the size of a phone, CaveCAD shows one screen at a time under one top bar: the screen
 // menu (components/ScreenMenu.svelte, rows from lib/screen-menu.ts) lists Caves, Survey, the Sketch views (Map, Profile,
-// Section), the Notebook views (Shots, Stations, Photos, Notes, Cavers) and every Settings section. Which screen (and
+// Section), Sheets, the Notebook views (Shots, Stations, Photos, Notes, Cavers) and every Settings section. Which screen (and
 // which view inside it) is showing is kept on this device.
 
 /** Narrower than this, or shorter than PHONE_HEIGHT (a phone held sideways), is a phone. */
@@ -10,7 +10,7 @@ const QUERY = `(max-width: ${PHONE_WIDTH}px), (max-height: ${PHONE_HEIGHT}px)`;
 const TAB_KEY = 'cavecad.phoneTab';
 
 /** The phone's screens, in the order the screen menu lists them. */
-export const PHONE_TABS = ['caves', 'survey', 'sketch', 'notebook', 'settings'] as const;
+export const PHONE_TABS = ['caves', 'survey', 'sketch', 'sheets', 'notebook', 'settings'] as const;
 export type PhoneTab = (typeof PHONE_TABS)[number];
 export type SketchView = 'map' | 'profile' | 'section';
 export type NotebookView = 'notebook' | 'stations' | 'photos' | 'videos' | 'notes' | 'cavers';
@@ -24,6 +24,8 @@ const PANEL_TO_TAB: Record<string, { tab: PhoneTab; sketch?: SketchView; noteboo
   map: { tab: 'sketch', sketch: 'map' },
   profile: { tab: 'sketch', sketch: 'profile' },
   section: { tab: 'sketch', sketch: 'section' },
+  sheets: { tab: 'sheets' },
+  sheet: { tab: 'sheets' },
   notebook: { tab: 'notebook', notebook: 'notebook' },
   stations: { tab: 'notebook', notebook: 'stations' },
   photos: { tab: 'notebook', notebook: 'photos' },
