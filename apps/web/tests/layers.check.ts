@@ -65,6 +65,28 @@ assert.deepEqual(ids(tree(layers, G, trips, 'plan, notes', null, new Set())), ['
 assert.deepEqual(ids(tree(layers, G, trips, 'shared, control', null, new Set())), ['layer:Survey', 'layer:Shared']);
 assert.equal(tree(layers, G, trips, '  ,  ', null, new Set()).length, 16); // blank filter = no filter
 
+// glob special characters are literal; a layer matching by name and by group is listed once
+{
+  const sp = [L('a.b', []), L('axb', []), L('c+d', []), L('cd', []), L('(x)', []), L('Shared', ['ctl'])];
+  const t = (f: string) => ids(tree(sp, G, [], f, null, new Set()));
+  assert.deepEqual(t('a.*'), ['layer:a.b']);
+  assert.deepEqual(t('a.b'), ['layer:a.b']);
+  assert.deepEqual(t('c+*'), ['layer:c+d']);
+  assert.deepEqual(t('(x)'), ['layer:(x)']);
+  assert.deepEqual(t('(?)*'), ['layer:(x)']);
+  assert.deepEqual(t('con*, shared'), ['layer:Shared']);
+}
+// a group whose parent is not listed stands at the top; a layer only in unknown groups is Ungrouped
+{
+  const orphan: GroupRow[] = [{ id: 'k', name: 'Kid', parent: 'gone' }];
+  const r = tree([L('A', ['k']), L('B', ['zzz'])], orphan, [], '', null, new Set());
+  assert.deepEqual(ids(r), ['group:k', 'layer:A', 'ungrouped:ungrouped', 'layer:B']);
+  assert.deepEqual(r.map((x) => x.depth), [0, 1, 0, 1]);
+}
+// a trip layer whose layer is not listed falls back to its id; empty inputs
+assert.equal(tree([], G, [{ id: 't', name: 'T', date: '', show: true, lock: false, plot: true, layers: [{ layer: 'Zed', show: true, lock: false, plot: true, count: 1 }] }], '', null, new Set()).at(-1)!.name, 'Zed');
+assert.deepEqual(tree([], [], [], '', null, new Set()), []);
+
 // frame state
 const frame: FrameState = { vpHidden: new Set(['Floor']), vpOverrides: { Walls: { weight: 0.7 }, Water: {} } };
 const fr = tree(layers, G, trips, '', frame, new Set());
