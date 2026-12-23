@@ -79,7 +79,7 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
     lines.map((l) => ({ id: l.id, kind: l.kind, points: l.points.map((p) => [p[0], p[1]] as [number, number]), widths: l.widths, closed: l.closed, text: l.text, style: l.style, look: l.look })),
     toPx,
     printLook,
-    Math.max(1, px / 60),
+    1, // the look's weight is already its paper size in these pixels (looks({ pxPerMm }, true)): no sheet scale on top
     '',
     (scene?.stations ?? []).map((s) => [s.at[0], s.at[1]] as [number, number]),
   );
@@ -148,7 +148,7 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
           sec.sketches.map((k) => ({ id: k.id, kind: k.kind, points: k.points, widths: k.widths, closed: k.closed, text: k.text, style: k.style, look: k.look })),
           toPx,
           printLook,
-          w,
+          1, // the look's weight is already its paper size in these pixels (looks({ pxPerMm }, true)): no sheet scale on top
           '',
           [],
         );
@@ -214,7 +214,7 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
       lines.filter((l) => !hidden.has(l.kind)).map((l) => ({ id: l.id, kind: l.kind, points: l.points.map((p) => [p[0], p[1]] as [number, number]), widths: l.widths, closed: l.closed, text: l.text, style: l.style, look: l.look })),
       toPx,
       printLook,
-      w,
+      1, // the look's weight is already its paper size in these pixels (looks({ pxPerMm }, true)): no sheet scale on top
       '',
       (scene?.stations ?? []).map((s) => [s.at[0], s.at[1]] as [number, number]),
     );

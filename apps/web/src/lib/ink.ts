@@ -4,7 +4,7 @@
 import type { TypeStyle } from './engine';
 import { parseStyle, patternName, drawing } from './line-style.svelte';
 import { dashPx } from './dash';
-import { parseItemLook } from './item-look';
+import { parseItemLook, weightPx } from './item-look';
 import { isDark } from './theme';
 import { inkCss, type InkRole } from './ink-colors';
 
@@ -68,7 +68,7 @@ export function onInk(f: () => void): () => void {
 /** How to stroke one kind of line on a canvas right now. */
 export interface Look {
   color: string;
-  /** Line width in pixels at pen weight 1. */
+  /** Line width in pixels at pen weight 1 (on a sheet, already in the sheet's own pixels: `mm` at its paper size). */
   weight: number;
   /** Line weight on paper, millimetres. */
   mm: number;
@@ -136,7 +136,7 @@ export function looks(paperPx?: { pxPerMm: number }, onWhite = false): LookFn {
     const base = {
       color: item.color ?? st?.color ?? '#111111',
       mm,
-      weight: mm * 6, // the old screen pixels per paper mm (cave_style::PX_PER_MM); Task 6 turns this into true paper size
+      weight: weightPx(mm, perMm), // the paper weight at its true size where a paper mm is `perMm` pixels (a sheet gives it)
       alpha: item.opacity ?? st?.opacity ?? 1,
       mask: item.mask ?? st?.mask ?? false,
       maskScale: item.maskScale ?? st?.maskScale ?? 1.1,

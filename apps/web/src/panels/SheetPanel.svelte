@@ -352,7 +352,7 @@
     if (!g) return;
     const dpr = window.devicePixelRatio || 1;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawStoredSheet(g, r, scene, lines, shown.k, looks(undefined, true), vf.frame, sheetInk.colour, sectionOf);
+    drawStoredSheet(g, r, scene, lines, shown.k, looks({ pxPerMm: shown.k / 25.4 }, true), vf.frame, sheetInk.colour, sectionOf);
     drawPicked(g, new Map(def.frames.map((f) => [f.id, f.rect])));
   }
 
@@ -552,7 +552,7 @@
       const sg = paper(rendered.w, rendered.h);
       if (!sg) return;
       const k = shown.k;
-      drawStoredSheet(sg, rendered, scene, lines, k, looks(undefined, true), vf.sheet === chosen ? vf.frame : '', sheetInk.colour, sectionOf);
+      drawStoredSheet(sg, rendered, scene, lines, k, looks({ pxPerMm: k / 25.4 }, true), vf.sheet === chosen ? vf.frame : '', sheetInk.colour, sectionOf);
       drawPicked(sg, new Map(rendered.frames.map((f) => [f.id, f.rect])));
       note = (rendered.warnings.join(' ') || `${rendered.frames.length} viewframe${rendered.frames.length === 1 ? '' : 's'}`) + zoomText();
       return;
@@ -561,7 +561,7 @@
     const g = paper(plan.w, plan.h);
     if (!g) return;
     const k = shown.k;
-    drawSheet(g, plan, scene, lines, k, looks(undefined, true), sheetInk.colour);
+    drawSheet(g, plan, scene, lines, k, looks({ pxPerMm: k / 25.4 }, true), sheetInk.colour); // k pixels per paper inch at this zoom: a paper mm is k / 25.4 of them, as in the PDF
     const per = plan.feet_per_inch;
     note = (overflows(plan, scene.bounds) ? 'The cave does not fit this paper at this scale: pick a bigger sheet or a smaller scale.' : sheet.feetPerInch === 0 && !plan.fits ? 'No scale fits this cave on this paper.' : `Plotted at ${scaleText(per, cave.units)}`) + zoomText();
   }

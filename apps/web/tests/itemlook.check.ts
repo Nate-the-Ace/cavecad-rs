@@ -1,5 +1,5 @@
 // A drawn line's own look as the engine sends it: `#rrggbb;mm;opacity;mask;maskscale`, each empty for By Kind.
-import { parseItemLook } from '../src/lib/item-look.ts';
+import { parseItemLook, weightPx } from '../src/lib/item-look.ts';
 
 let failed = 0;
 const eq = (a: unknown, b: unknown, what: string) => {
@@ -18,5 +18,14 @@ eq(parseItemLook(';99;'), { ...none, mm: 3 }, 'weight held to the engine range')
 eq(parseItemLook(''), none, 'empty');
 eq(parseItemLook(undefined), none, 'missing');
 eq(parseItemLook('blue;x;2'), { ...none, opacity: 1 }, 'junk ignored, opacity held');
+// A paper weight in pixels: true size on a sheet, the old screen pixels when no paper scale is known, never under a hairline.
+const near = (a: number, b: number, what: string) => { if (!(Math.abs(a - b) < 1e-12)) { failed++; console.error(`FAIL ${what}: ${a} != ${b}`); } };
+near(weightPx(0.35, 300 / 25.4), 0.35 * 300 / 25.4, 'sheet: true size'); // (only the order of the float multiply differs)
+eq(weightPx(0.35, 0), 0.35 * 6, 'no paper scale: the old screen pixels');
+eq(weightPx(0.01, 2), 0.75, 'never thinner than a hairline');
+for (const [mm, px] of [[NaN, 2], [Infinity, 2], [-1, 2], [0.35, NaN], [0.35, Infinity], [0.35, -5], [-Infinity, -Infinity]]) {
+  const w = weightPx(mm, px);
+  if (!(Number.isFinite(w) && w >= 0.75)) { failed++; console.error(`FAIL weightPx(${mm}, ${px}) = ${w}`); }
+}
 if (failed) process.exit(1);
 console.log('item look: ok');

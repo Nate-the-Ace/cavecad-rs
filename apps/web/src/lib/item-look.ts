@@ -34,3 +34,15 @@ export function parseItemLook(text: string | undefined): ItemLook {
     maskScale: held(s, MASK_SCALE_RANGE),
   };
 }
+
+/** The thinnest line drawn, pixels: anything thinner disappears on screen. */
+export const HAIRLINE_PX = 0.75;
+/** The old palette's screen pixels per paper mm (cave_style::PX_PER_MM), used when no paper scale is known. */
+export const PX_PER_MM = 6;
+
+/** Pixels for a paper weight of `mm` where a paper millimetre is `pxPerMm` pixels (0 when unknown); always a finite width
+ *  no thinner than a hairline, whatever comes in. */
+export function weightPx(mm: number, pxPerMm: number): number {
+  const px = pxPerMm > 0 && Number.isFinite(pxPerMm) ? mm * pxPerMm : mm * PX_PER_MM;
+  return Number.isFinite(px) ? Math.max(HAIRLINE_PX, px) : HAIRLINE_PX;
+}

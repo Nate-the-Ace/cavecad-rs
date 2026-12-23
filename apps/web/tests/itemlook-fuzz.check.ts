@@ -57,16 +57,15 @@ for (const odd of [undefined, null, 42, {}] as unknown as string[]) {
   try { parseItemLook(odd); } catch (e) { bad(`threw on ${String(odd)}: ${e}`, String(odd), null); }
 }
 
-// The weight on screen (Task 6 adds `weightPx`): nonsense in, a drawable width out, never under the hairline.
-const weightPx = (itemLook as Record<string, unknown>).weightPx as ((mm: number, pxPerMm: number) => number) | undefined;
-if (typeof weightPx === 'function') {
-  const hair = ((itemLook as Record<string, unknown>).HAIRLINE_PX as number | undefined) ?? 0;
+// A paper weight in pixels: nonsense in, a drawable width out, never under the hairline.
+const { weightPx, HAIRLINE_PX } = itemLook;
+{
   const odd = [NaN, Infinity, -Infinity, -1, 0, 1e-9, 0.35, 1e308, -1e308];
   for (const mm of odd) for (const px of odd) {
     const w = weightPx(mm, px);
-    if (!(Number.isFinite(w) && w >= hair)) bad(`weightPx(${mm}, ${px}) = ${w}`, '', null);
+    if (!(Number.isFinite(w) && w >= HAIRLINE_PX)) bad(`weightPx(${mm}, ${px}) = ${w}`, '', null);
   }
 }
 
 if (failed) { console.error(`item look fuzz: ${failed} failures (seed ${seed})`); process.exit(1); }
-console.log(`item look fuzz: ok (seed ${seed}, 5000 inputs${typeof weightPx === 'function' ? ', weightPx checked' : ''})`);
+console.log(`item look fuzz: ok (seed ${seed}, 5000 inputs, weightPx checked)`);
