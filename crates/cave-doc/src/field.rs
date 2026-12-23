@@ -293,6 +293,8 @@ pub enum Field {
     FeatureOpacity,
     /// A paper-coloured mask behind this symbol or text: `1` on, `0` off, empty By Kind (Map Style).
     FeatureMask,
+    /// How big this symbol's or text's mask is against its own extent (1.0 its border, 1.1 ten percent larger). Empty: By Kind.
+    FeatureMaskScale,
     /// Free-form tags.
     FeatureTags,
     /// Which symbol from the palette.
@@ -573,7 +575,7 @@ impl Field {
             FeatureText | FeatureNote => (K::Feature, V::Text),
             FeatureAnchored => (K::Feature, V::Anchored),
             FeatureStyle | FeatureStraight | FeatureColor | FeatureMask => (K::Feature, V::Text),
-            FeatureWeight | FeatureOpacity => (K::Feature, V::Number),
+            FeatureWeight | FeatureOpacity | FeatureMaskScale => (K::Feature, V::Number),
             FeatureTags => (K::Feature, V::Map),
             SymbolName => (K::Symbol, V::Text),
             SymbolAt => (K::Symbol, V::Point),

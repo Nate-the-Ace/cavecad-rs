@@ -158,3 +158,4 @@ FeatureColor Feature Text
 FeatureWeight Feature Number
 FeatureOpacity Feature Number
 FeatureMask Feature Text
+FeatureMaskScale Feature Number
