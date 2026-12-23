@@ -342,7 +342,10 @@ mod tests {
         let parts: serde_json::Value = serde_json::from_str(&map_style_parts()).unwrap();
         assert_eq!(parts["wall"]["color"], "#123456");
         assert_eq!(parts["wall"]["mm"], 0.5);
-        assert!(parts["wall"].get("opacity").is_none(), "only what the cave set");
+        assert!(
+            parts["wall"].get("opacity").is_none(),
+            "only what the cave set"
+        );
         assert_eq!(parts["label"]["mask"], true);
     }
 
