@@ -8,9 +8,7 @@
   // bearings the survey keeps. The page is worked out from the survey every time and every cell is a real,
   // undoable edit of it (this panel has its own Undo and Redo).
   import { tick, untrack, type Snippet } from 'svelte';
-  import { ChevronDown, Plus, ScanLine, Trash2 } from '@lucide/svelte';
-  import { openTripSheet } from '../lib/trip-sheet.svelte';
-  import { showPanel } from '../lib/workspace.svelte';
+  import { ChevronDown, Plus, Trash2 } from '@lucide/svelte';
   import { openContextMenu } from '../lib/context-menu.svelte';
   import { stationItems } from '../lib/context-items';
   import PanelUndo from '../components/PanelUndo.svelte';
@@ -18,13 +16,12 @@
   import TeamField from '../components/TeamField.svelte';
   import LengthField from '../components/LengthField.svelte';
   import { cave, changed, setPick, setPicks, type PickKind } from '../lib/cave.svelte';
-  import { loadSubjects, propById, writeById } from '../lib/property-defs';
-  import { teamChips } from '../lib/properties';
+  import { loadSubjects, writeById } from '../lib/property-defs';
   import { listClick } from '../lib/pick-run';
-  import { deleteTripAsked } from '../lib/trip-actions';
+  import { backsightsOn, deleteTrip as removeTrip, newTrip as startTrip, notebookView } from '../lib/notebook-view.svelte';
   import { engine, loadEngine } from '../lib/engine';
   import { notebookDisplay } from '../lib/notebook-display.svelte';
-  import { SIDES, SIDE_LETTER, SWIPE_WIDTH, angleText, lrudText, parseAngle, parseLrud, suggestNext, swipeEnd, swipeOffset, tripSummary, withSide, type NotebookPage, type NotebookRow, type Side, type TripChoice } from '../lib/notebook';
+  import { SIDES, SIDE_LETTER, SWIPE_WIDTH, angleText, lrudText, parseAngle, parseLrud, suggestNext, swipeEnd, swipeOffset, withSide, type NotebookPage, type NotebookRow, type Side, type TripChoice } from '../lib/notebook';
   import { formatLength, lengthText, parseLength, unitName } from '../lib/units';
 
   // `compact` is the phone layout (PhoneNotebook only): the same page, edits and logic, drawn on one screen as a
@@ -190,18 +187,16 @@
     }
   }
 
+  /** A new trip (the tab's New trip; here from the trip list). */
   function newTrip() {
-    const r = engine.notebookNewTrip(`Trip ${trips.length + 1}`);
-    if (r.startsWith('error')) return void run(r);
-    cave.trip = r;
-    changed();
-    openTripSheet(r);
+    const r = startTrip();
+    if (r !== 'ok') run(r);
   }
 
-  /** Deletes the trip on screen with everything it owns, after a confirm that says what goes. One undo step. */
+  /** Deletes the trip on screen with everything it owns, after a confirm that says what goes (the phone's More sheet; the tab on the desktop). */
   function deleteTrip() {
     sheet = null;
-    run(deleteTripAsked(cave.trip) || 'ok');
+    run(removeTrip());
   }
 
   /** The desktop trip list (the chip opens it). */
@@ -257,9 +252,12 @@
 
   // Backsight columns show only when the trip takes backsights (a trip that has any is assumed to), so the
   // table fits half a screen; the Backsights box shows them for the page on screen.
-  let backsightsSet = $state<Record<string, boolean>>({});
+  // The Backsights box is in the Notebook's tab (lib/notebook-view.svelte.ts).
   const hasBacksights = $derived(!!page?.rows.some((r) => r.az_bs !== null || r.inc_bs !== null));
-  const backsights = $derived(page ? hasBacksights || (backsightsSet[page.trip] ?? false) : false);
+  $effect(() => {
+    notebookView.has = hasBacksights;
+  });
+  const backsights = $derived(page ? backsightsOn(page.trip) : false);
   /** A chain that restarts at a station already on this page above is a branch from it, not a start. */
   const branchRow = (i: number): boolean => {
     const rows = page?.rows ?? [];
@@ -308,14 +306,6 @@
   }
 
   const closureRow = (i: number) => document.getElementById(`nb-row-${i}`)?.scrollIntoView({ block: 'center' });
-
-  /** The desktop bar's summary of the trip on screen; clicking it picks the trip (its settings show in the ribbon). */
-  const summary = $derived.by(() => {
-    void cave.version;
-    if (!page || !ready) return '';
-    const cavers = teamChips(loadSubjects({ trips: [page.trip] }), propById('trip.team')).length;
-    return tripSummary({ date: page.date, declination: page.declination, cavers, instruments: page.instruments });
-  });
 
   /** Phone: the page as blocks. A station carries its outgoing shot on the same line (`A1  Tape Az Inc`) and its walls
    * under it; splays, and a shot with no station before it, are blocks of their own. */
@@ -417,16 +407,7 @@
         </div>
       {/if}
     </div>
-    <button class="icon" title="Start a new trip (a new page)" aria-label="New trip" onclick={newTrip}><Plus size={15} /></button>
-    <button class="icon" title={trips.length < 2 ? 'A cave needs at least one trip' : 'Delete this trip, its shots and what is drawn on them (Undo brings it back)'} aria-label="Delete trip" disabled={trips.length < 2 || !page} onclick={deleteTrip}><Trash2 size={15} /></button>
-    {#if page}
-      <label title="Readings taken back from the far station; a trip that has any backsights shows them anyway"><input type="checkbox" checked={backsights} disabled={hasBacksights} onchange={(e) => page && (backsightsSet[page.trip] = e.currentTarget.checked)} /> Backsights</label>
-      <button class="scan" data-tour="notebook-scans" onclick={() => showPanel('scans')} title="This trip's scanned pages"><ScanLine size={14} /> Scans</button>
-    {/if}
     {#if message}<span class="msg" role="alert">{message}</span>{/if}
-    {#if page}
-      <button class="summary" class:on={cave.pick.kind === 'trip' && cave.pick.id === page.trip} title="Trip settings" onclick={() => page && setPick('trip', page.trip)}>{summary}</button>
-    {/if}
   </div>
   {:else}
     <div class="chead">
@@ -657,7 +638,6 @@
   .triplist hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
   .panel { display: flex; flex-direction: column; height: 100%; background: var(--panel); color: var(--text); font-size: 13px; outline: none; }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
-  .bar label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
   input, select { font: inherit; font-size: 12px; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); min-width: 0; }
   input.num { width: 4.6em; text-align: right; }
   .msg { color: var(--danger); font-size: 12px; }
@@ -690,9 +670,6 @@
   .closures { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 10px 8px; border-top: 1px solid var(--line); max-height: 90px; overflow: auto; }
   .closure { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--text); cursor: pointer; font-size: 12px; }
   .none { padding: 14px; color: var(--muted); }
-  button.scan { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); cursor: pointer; }
-  button.summary { margin-left: auto; font: inherit; font-size: 12px; padding: 2px 6px; border: 0; border-radius: var(--radius); background: none; color: var(--muted); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-  button.summary:hover, button.summary.on { color: var(--text); background: var(--panel-2); }
   button.icon { background: none; border: none; color: var(--muted); cursor: pointer; padding: 2px; }
   button.icon:hover { color: var(--text); }
   button.icon:disabled { opacity: 0.35; cursor: default; }
