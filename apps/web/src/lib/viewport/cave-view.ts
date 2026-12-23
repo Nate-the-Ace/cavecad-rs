@@ -37,7 +37,7 @@ import { setPlacement } from '../placing';
 import { defaultMapOffset, drawHandles, drawStrokes, glyphCurves, hits, leaderEnd } from '../section-glyph';
 import { FIT_SPACING, distanceToCurve, distanceToPolyline, fitStroke, insideCurve, nearestPoint, refit, smooth } from '../spline';
 import { PICKUP_REACH, endsOnItsStart, joinFit } from '../line-editor';
-import { looks } from '../ink';
+import { looks, onInk } from '../ink';
 import { elevationColor, inkColor, readTheme, type ViewTheme } from './theme';
 import { metresPer, niceNumber, unitName, type Units } from '../units';
 import { thinTerrain, type Terrain } from '../terrain';
@@ -107,6 +107,13 @@ export class CaveView {
   /** Stations with voice notes and how many: a microphone mark is drawn beside each (empty when Map menu > Notes is off). */
   private voiceMarks = new Map<string, number>();
   private theme: ViewTheme = readTheme();
+  /** A Map Style change repaints the paper (and the grid that must read on it); the lines follow via setPalette. */
+  private offInk = onInk(() => {
+    this.theme = readTheme();
+    this.renderer.setClearColor(this.theme.bg);
+    this.rebuildGrid();
+    this.requestRender();
+  });
   private width = 1;
   private height = 1;
   private pending = 0;
@@ -2277,7 +2284,7 @@ export class CaveView {
     for (const k of lines) {
       if (isKindHidden(k.kind)) continue; // switched off in the Show menu
       const style = styleFor(k.id, k.style);
-      const l = look(k.kind, style, this.pixelsPerMetreAt(k.points[0]) ?? undefined);
+      const l = look(k.kind, style, this.pixelsPerMetreAt(k.points[0]) ?? undefined, k.look);
       g.strokeStyle = l.color;
       g.globalAlpha = base * l.alpha;
       g.setLineDash(l.dash);
@@ -2834,7 +2841,7 @@ export class CaveView {
       if (!pts.length) continue;
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      const mat = new THREE.LineBasicMaterial({ color: this.theme.text, transparent: true, opacity, depthWrite: false });
+      const mat = new THREE.LineBasicMaterial({ color: this.theme.paperInk, transparent: true, opacity, depthWrite: false }); // on the cave's paper, not the app theme
       mat.userData.opacity = opacity; // the full strength, seen from straight above (fadeGrid scales it)
       const lines = new THREE.LineSegments(geo, mat);
       lines.renderOrder = -1;
@@ -2880,7 +2887,7 @@ export class CaveView {
     this.theme = readTheme();
     this.renderer.setClearColor(this.theme.bg);
     this.rebuild();
-    this.rebuildGrid(); // the grid takes the new text colour too (it kept the old one, invisible on the other theme)
+    this.rebuildGrid(); // the grid is rebuilt against the paper too
   }
 
   private rebuild() {
@@ -2896,7 +2903,6 @@ export class CaveView {
     const zmin = s.bounds?.[2] ?? 0;
     const zspan = Math.max(1e-6, (s.bounds?.[5] ?? 0) - zmin);
     const shade = (z: number) => elevationColor((z - zmin) / zspan);
-    const t = this.theme;
 
     // Draws segments in the look the palette gives their type; "under" lines are dim and dashed.
     const lines = (segs: number[][], type: string, under = false) => {
@@ -2906,7 +2912,7 @@ export class CaveView {
       const opacity = under ? st.under_opacity : st.opacity;
       const geo = new LineSegmentsGeometry();
       geo.setPositions(segs.flatMap((p) => p));
-      const mat = new LineMaterial({ color: this.elevationColors ? 0xffffff : inkColor(t, st.ink), linewidth: st.weight, dashed: under || st.pattern.length > 0, transparent: opacity < 1, opacity, vertexColors: this.elevationColors, dashSize: 1, gapSize: 0.6 });
+      const mat = new LineMaterial({ color: this.elevationColors ? 0xffffff : inkColor(st.color), linewidth: st.weight, dashed: under || st.pattern.length > 0, transparent: opacity < 1, opacity, vertexColors: this.elevationColors, dashSize: 1, gapSize: 0.6 });
       mat.resolution.set(this.width, this.height);
       if (this.elevationColors) geo.setColors(segs.flatMap((p) => [...shade(p[2]).toArray(), ...shade(p[5]).toArray()]));
       const mesh = new LineSegments2(geo, mat);
@@ -3354,6 +3360,7 @@ export class CaveView {
   }
 
   dispose() {
+    this.offInk();
     cancelAnimationFrame(this.pending);
     cancelAnimationFrame(this.anim);
     this.controls.dispose();

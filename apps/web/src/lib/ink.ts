@@ -1,20 +1,39 @@
-// How a type of linework looks on a 2D canvas: the palette's colour role, weight and linetype,
-// with the colour read from the theme now in force. One place, so the Profile, Cross Section and
-// Map draw a wall, a ledge or a pit the same way.
+// How a type of linework looks on a 2D canvas: the colour, weight, linetype and opacity the open cave's Map Style
+// resolves for its kind, with a line's own look on top. One place, so the Profile, Cross Section, sketchpad, Map and
+// sheets draw a wall, a ledge or a pit the same way, in the cave's own colours on its own paper, whatever the app theme.
 import type { TypeStyle } from './engine';
-import { isDark } from './theme';
 import { parseStyle, patternName, drawing } from './line-style.svelte';
 import { dashPx } from './dash';
-import { inkCss } from './ink-colors';
+import { parseItemLook } from './item-look';
 
 let palette = new Map<string, TypeStyle>();
+let paper = '#ffffff';
 
-/** The theme's five colours on white paper (a printed sheet, whatever the screen's theme). */
-const PAPER_THEME = { text: '#111111', muted: '#6b6b6b', accent: '#1565c0', warn: '#c26a00', danger: '#c62828' };
+const listeners = new Set<() => void>();
 
-/** Remembers the palette the engine sent (call once the engine has loaded). */
-export function setInkPalette(styles: TypeStyle[]) {
+/** Remembers the open cave's resolved palette and paper (call after the engine loads and after any style change). */
+export function setInkPalette(styles: TypeStyle[], paperColor?: string) {
   palette = new Map(styles.map((s) => [s.key, s]));
+  if (paperColor) paper = paperColor;
+  for (const f of listeners) f();
+}
+
+/** The open cave's paper colour, `#rrggbb`. */
+export function paperColor(): string {
+  return paper;
+}
+
+/** A colour that reads on the paper (near black on light paper, near white on dark), for grids drawn over it. */
+export function paperInk(): string {
+  const n = parseInt(paper.slice(1), 16);
+  const lum = Number.isFinite(n) ? (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255 : 1;
+  return lum > 0.5 ? '#111111' : '#f0f0f0';
+}
+
+/** Calls `f` whenever the palette or paper changes; returns the unsubscribe. */
+export function onInk(f: () => void): () => void {
+  listeners.add(f);
+  return () => listeners.delete(f);
 }
 
 /** How to stroke one kind of line on a canvas right now. */
@@ -22,36 +41,49 @@ export interface Look {
   color: string;
   /** Line width in pixels at pen weight 1. */
   weight: number;
+  /** Line weight on paper, millimetres. */
+  mm: number;
   dash: number[];
   alpha: number;
+  /** Draw a paper-coloured mask behind it (symbols and words). */
+  mask: boolean;
+  /** How big the mask is against the thing's own extent (1 its border, 1.1 ten percent larger). */
+  maskScale: number;
   /** The name of the caver's own linetype this line is drawn with, if any: its marks replace the dashes. */
   custom?: string;
   /** Pixels in a paper millimetre where this line is (with the line's own scale), for laying a custom linetype out. */
   pxPerMm?: number;
 }
 
+/** The look of a kind (`style` a line's linetype, `pxPerM` the ground scale where it is, `look` its own Map Style look). */
+export type LookFn = (kind: string, style?: string, pxPerM?: number, look?: string) => Look;
+
 /**
- * A function that gives the look of any kind, with the theme's colours read once. The pattern is on paper, so its pixels come from
- * `pxPerM` (how many pixels one metre of ground is where the line is) and the drawing's scale; `paper` says instead how many pixels a
- * paper millimetre is (a printed sheet), whatever the ground.
+ * A function that gives the look of any kind in the cave's Map Style, then the line's own look (`look`, see item-look.ts)
+ * on top. The pattern is on paper, so its pixels come from `pxPerM` (how many pixels one metre of ground is where the line
+ * is) and the drawing's scale; `paperPx` says instead how many pixels a paper millimetre is (a printed sheet). `onWhite` is
+ * kept for callers and no longer changes colours: the map is always drawn in the cave's own colours on its own paper.
  */
-export function looks(paper?: { pxPerMm: number }, onWhite = false): (kind: string, style?: string, pxPerM?: number) => Look {
-  const css = getComputedStyle(document.documentElement);
-  const v = (n: string) => css.getPropertyValue(n).trim();
-  // a sheet is white paper whatever the theme: its colours are the light ones
-  const theme = onWhite ? PAPER_THEME : { text: v('--text'), muted: v('--muted'), accent: v('--accent'), warn: v('--warn'), danger: v('--danger') };
-  const dark = onWhite ? false : isDark();
-  const ink = (role: TypeStyle['ink']) => inkCss(role, dark, theme);
-  return (kind, style, pxPerM) => {
+export function looks(paperPx?: { pxPerMm: number }, _onWhite = false): LookFn {
+  return (kind, style, pxPerM, look) => {
     const st = palette.get(kind);
     const own = style ? parseStyle(style) : null;
+    const item = parseItemLook(look);
     // this line's own pattern, if it has one, else its type's; its scale lengthens or shortens both dash and gap
     const pattern = own?.lt ? (drawing.patterns[own.lt] ?? []) : (st?.pattern ?? []);
-    const paperPx = paper ? paper.pxPerMm : pxPerM !== undefined ? (pxPerM * drawing.scale) / 1000 : 0;
-    const dash = dashPx(pattern, paperPx, own?.scale ?? 1, drawing.dotMm);
+    const perMm = paperPx ? paperPx.pxPerMm : pxPerM !== undefined ? (pxPerM * drawing.scale) / 1000 : 0;
+    const dash = dashPx(pattern, perMm, own?.scale ?? 1, drawing.dotMm);
+    const mm = item.mm ?? st?.mm ?? 0.3;
+    const base = {
+      color: item.color ?? st?.color ?? '#111111',
+      mm,
+      weight: mm * 6, // the old screen pixels per paper mm (cave_style::PX_PER_MM); Task 6 turns this into true paper size
+      alpha: item.opacity ?? st?.opacity ?? 1,
+      mask: item.mask ?? st?.mask ?? false,
+      maskScale: item.maskScale ?? st?.maskScale ?? 1.1,
+    };
     const custom = patternName(own?.lt);
-    if (custom) return { color: ink(st ? st.ink : 'text'), weight: st?.weight ?? 1.8, dash: [], alpha: st?.opacity ?? 1, custom, pxPerMm: paperPx * (own?.scale ?? 1) };
-    if (!st) return { color: ink('text'), weight: 1.8, dash, alpha: 1 };
-    return { color: ink(st.ink), weight: st.weight, dash, alpha: st.opacity };
+    if (custom) return { ...base, dash: [], custom, pxPerMm: perMm * (own?.scale ?? 1) };
+    return { ...base, dash };
   };
 }

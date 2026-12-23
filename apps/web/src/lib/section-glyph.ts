@@ -5,7 +5,7 @@
 
 import { drawing, fillLength, parseStyle, patternName, styleFor } from './line-style.svelte';
 import { lineMarksPx, strokeMarksPx } from './pattern-draw';
-import type { Look } from './ink';
+import type { LookFn } from './ink';
 import { smooth } from './spline.ts';
 import { drawStamp, drawStampHalo, isStampKind, leaderLook, placement } from './symbols.ts';
 import { drawMarks, isFillKind, marksFor } from './fills.ts';
@@ -66,7 +66,7 @@ export function ornamentFor(kind: string, id: string, curve: [number, number][],
   return o;
 }
 
-export type Sketches = { points: [number, number][]; widths: number[] | null; closed?: boolean; text?: string; style?: string; straight?: string }[];
+export type Sketches = { points: [number, number][]; widths: number[] | null; closed?: boolean; text?: string; style?: string; look?: string; straight?: string }[];
 
 /** `[minU, minV, maxU, maxV]` around the strokes (zeros when empty). */
 export function sketchBounds(sketches: Sketches): [number, number, number, number] {
@@ -109,7 +109,7 @@ export function drawStrokes(
   g: CanvasRenderingContext2D,
   sketches: (Sketches[number] & { kind: string; id?: string })[],
   to: (u: number, v: number) => [number, number],
-  look: (kind: string, style?: string, pxPerM?: number) => Look,
+  look: LookFn,
   scale = 1,
   selected: string | ReadonlySet<string> = '',
   /** The survey's stations in the strokes' own coordinates (wall glyphs go on the side away from them). */
@@ -124,7 +124,7 @@ export function drawStrokes(
   for (const k of sketches) {
     if (hiddenTest(k.kind)) continue; // switched off in the Show menu
     const style = styleFor(k.id, k.style); // what is being dragged for this line, or what it has
-    const l = look(k.kind, style, pxPerM);
+    const l = look(k.kind, style, pxPerM, k.look);
     if (isStampKind(k.kind) && k.points.length >= 2) {
       // A placed symbol: its first point is where it sits, its second says which way is up and how big.
       const p0 = to(k.points[0][0], k.points[0][1]);

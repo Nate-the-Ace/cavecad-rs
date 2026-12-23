@@ -5,7 +5,7 @@
 
 import type { Scene, SheetPlan, ProfileSketch3d, RenderedSheet, PlacedFrame, SheetShape, StationSection } from './engine';
 import { drawStrokes } from './section-glyph';
-import type { Look } from './ink';
+import type { Look, LookFn } from './ink';
 
 const FT_PER_M = 1 / 0.3048;
 
@@ -27,7 +27,7 @@ export function overflows(plan: SheetPlan, bounds: [number, number, number, numb
 }
 
 /** Paints the sheet at `px` pixels per inch of paper onto a canvas already sized to the paper. */
-export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: Scene | null, lines: ProfileSketch3d[], px: number, look: (kind: string, style?: string, pxPerM?: number) => Look, colour = false): void {
+export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: Scene | null, lines: ProfileSketch3d[], px: number, look: LookFn, colour = false): void {
   const H = plan.h * px;
   const P = (p: [number, number]): [number, number] => [p[0] * px, H - p[1] * px];
   g.save();
@@ -71,7 +71,7 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
     g.globalAlpha = 1;
     g.strokeStyle = ink;
   }
-  const printLook = colour ? look : (kind: string, style?: string, pxPerM?: number): Look => ({ ...look(kind, style, pxPerM), color: ink });
+  const printLook = colour ? look : (kind: string, style?: string, pxPerM?: number, own?: string): Look => ({ ...look(kind, style, pxPerM, own), color: ink });
   drawStrokes(
     g,
     lines.map((l) => ({ id: l.id, kind: l.kind, points: l.points.map((p) => [p[0], p[1]] as [number, number]), widths: l.widths, closed: l.closed, text: l.text })),
@@ -107,7 +107,7 @@ export function frameTransform(f: PlacedFrame): (x: number, y: number) => [numbe
  * at the frame's own scale and turn, with Ink style, fills and everything drawn on the map), then the
  * furniture. `px` is pixels per inch of paper. `chosen` outlines one frame (the one being worked on).
  */
-export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedSheet, scene: Scene | null, lines: ProfileSketch3d[], px: number, look: (kind: string, style?: string, pxPerM?: number) => Look, chosen = '', colour = false, section: (station: string) => StationSection | null = () => null): void {
+export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedSheet, scene: Scene | null, lines: ProfileSketch3d[], px: number, look: LookFn, chosen = '', colour = false, section: (station: string) => StationSection | null = () => null): void {
   const H = sheet.h * px;
   const P = (p: [number, number]): [number, number] => [p[0] * px, H - p[1] * px];
   g.save();
@@ -118,7 +118,7 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
   g.fillStyle = ink;
   g.lineCap = 'round';
   g.lineJoin = 'round';
-  const printLook = colour ? look : (kind: string, style?: string, pxPerM?: number): Look => ({ ...look(kind, style, pxPerM), color: ink });
+  const printLook = colour ? look : (kind: string, style?: string, pxPerM?: number, own?: string): Look => ({ ...look(kind, style, pxPerM, own), color: ink });
   for (const f of sheet.frames) {
     const to = frameTransform(f);
     const toPx = (x: number, y: number) => P(to(x, y));

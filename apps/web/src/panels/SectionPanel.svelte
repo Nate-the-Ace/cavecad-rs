@@ -15,7 +15,7 @@
   import { Maximize, ChevronLeft, ChevronRight } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
   import { GRID_OPACITY_DEFAULT, drawGrid, gridChoice } from '../lib/sketch-grid';
-  import { looks } from '../lib/ink';
+  import { looks, paperColor, paperInk } from '../lib/ink';
   import { drawHandles, drawStrokes, ornamentFor } from '../lib/section-glyph';
   import { LineEditor, endpointNear, endsOnItsStart, joinFit } from '../lib/line-editor';
 import { PaneSnap } from '../lib/snap-pane';
@@ -289,11 +289,13 @@ import { planFrame } from '../lib/snap-types';
     const g = canvas.getContext('2d')!;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, width, height);
+    g.fillStyle = paperColor(); // the cave's Map Style paper, whatever the app theme
+    g.fillRect(0, 0, width, height);
     const c = css();
     const s = section;
     if (!s) return;
     const ground = gridChoice(option('sketchGrid', '2'));
-    if (ground) drawGrid(g, { scale, tx: ox, ty: oy }, width, height, c.text, ground, option('gridOpacity', GRID_OPACITY_DEFAULT));
+    if (ground) drawGrid(g, { scale, tx: ox, ty: oy }, width, height, paperInk(), ground, option('gridOpacity', GRID_OPACITY_DEFAULT));
 
     // the rock halo: a soft glow from the measured walls out into the rock, with rock marks fading with it
     if (haloOn()) {

@@ -10,7 +10,7 @@
   import { lens, shownDirections } from '../lib/photo-directions.svelte';
   import { drawViewDirection } from '../lib/viewport/photo-mark';
   import { GRID_OPACITY_DEFAULT, drawGrid, gridChoice } from '../lib/sketch-grid';
-  import { looks } from '../lib/ink';
+  import { looks, paperColor, paperInk } from '../lib/ink';
   import { markViewUsed, registerSelectAll } from '../lib/select-all';
   import { copyGhost, copyOp, copyPress, endCopy, endPaste, pasteGhost, pasteOp, pastePlace, registerClipView, snapToSelection } from '../lib/view-clip.svelte';
   import { paintCopy } from '../lib/copy-ghost';
@@ -311,7 +311,7 @@ import { planFrame } from '../lib/snap-types';
     const g = canvas.getContext('2d')!;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const c = css();
-    g.fillStyle = c.bg;
+    g.fillStyle = paperColor(); // the cave's Map Style paper, whatever the app theme
     g.fillRect(0, 0, width, height);
     g.font = '11px system-ui, sans-serif';
     if (!band) {
@@ -321,7 +321,7 @@ import { planFrame } from '../lib/snap-types';
       return;
     }
     const ground = gridChoice(option('sketchGrid', '2'));
-    if (ground) drawGrid(g, { scale, tx: ox, ty: oy }, width, height, c.text, ground, option('gridOpacity', GRID_OPACITY_DEFAULT), [0, engine.geoEntranceXyz(cave.adjusted)[2] ?? 0]);
+    if (ground) drawGrid(g, { scale, tx: ox, ty: oy }, width, height, paperInk(), ground, option('gridOpacity', GRID_OPACITY_DEFAULT), [0, engine.geoEntranceXyz(cave.adjusted)[2] ?? 0]);
 
     // grid: elevation lines every nice step, labelled at the left
     const per = metresPer(cave.units); // metres in one display unit

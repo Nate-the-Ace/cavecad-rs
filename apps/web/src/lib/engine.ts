@@ -807,7 +807,7 @@ export function loadEngine(): Promise<void> {
   ready ??= init().then(() => {
     start();
     loaded = true;
-    setInkPalette(JSON.parse(palette()));
+    setInkPalette(JSON.parse(palette()), JSON.parse(map_style()).paper);
     setSymbolCatalogue(JSON.parse(symbols()));
     setCalloutSource((tips, at, chars, shape, height) => JSON.parse(callout(JSON.stringify(tips), at[0], at[1], chars, shape, height)));
     setFillSource(engine);
@@ -826,7 +826,7 @@ export function onPalette(cb: () => void): () => void {
 /** Resolves the open cave's palette again so every view draws in its current Map Style. */
 function refreshPalette(): void {
   if (!loaded) return;
-  setInkPalette(JSON.parse(palette()));
+  setInkPalette(JSON.parse(palette()), JSON.parse(map_style()).paper);
   for (const cb of paletteListeners) cb();
 }
 

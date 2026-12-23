@@ -11,7 +11,7 @@
   import { onMount, untrack } from 'svelte';
   import { ChevronLeft, ChevronRight, Maximize } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
-  import { looks } from '../lib/ink';
+  import { looks, paperColor, paperInk } from '../lib/ink';
   import { drawHandles, drawStrokes } from '../lib/section-glyph';
   import { LineEditor, endpointNear, joinFit, type EditableLine } from '../lib/line-editor';
 import { PaneSnap } from '../lib/snap-pane';
@@ -211,10 +211,12 @@ import { planFrame } from '../lib/snap-types';
     const g = canvas.getContext('2d')!;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
+    g.fillStyle = paperColor(); // the cave's Map Style paper, whatever the app theme
+    g.fillRect(0, 0, w, h);
     const c = css();
     const t = tf();
     g.font = '11px system-ui, sans-serif';
-    drawGrid(g, t, w, h, c.text, grid, option('gridOpacity', GRID_OPACITY_DEFAULT));
+    drawGrid(g, t, w, h, paperInk(), grid, option('gridOpacity', GRID_OPACITY_DEFAULT));
 
     const dot = (p: Pt, label: string) => {
       const [x, y] = toScreen(p);
