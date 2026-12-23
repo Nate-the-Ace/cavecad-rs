@@ -14,6 +14,16 @@ async function mapCloseUp(s) {
   await s.wheel(await s.at('map', 0.42, 0.42), -240, 40);
 }
 
+/**
+ * Brings the Profile's own ribbon tab to the front (its Show switches, such as Sections, live there): a click in an
+ * empty corner of the Profile switches to it when another panel was active, then its tab is pressed, which also covers
+ * a Profile that was already the active panel (clicking into that does not bring its tab forward).
+ */
+async function profileTab(s) {
+  await s.click(await s.at('profile', 0.97, 0.97));
+  await s.click('css:[data-tour="tab-panel-profile"]');
+}
+
 /** Picks a drawing tool on the Draw tab, opening its group's menu first when it has one. */
 async function pickTool(s, tool, menu) {
   await s.click('Draw');
@@ -214,6 +224,7 @@ export default [
     title: 'Placing symbols: a stalactite is dragged down from where it hangs, a stalagmite up from its base',
     layout: { panels: ['profile', 'symbols'], side: ['left'], size: [340] },
     async setup(s) {
+      await profileTab(s);
       await s.click('Sections'); // the sketches beside stations would crowd the close-up
       await s.wheel(await s.at('profile', 0.566, 0.609), -240, 7); // close on A8 to A11, ceiling and floor in view
     },
@@ -320,6 +331,7 @@ export default [
     layout: { panels: ['profile'] },
     async setup(s) {
       const p = (fx, fy) => s.at('profile', fx, fy);
+      await profileTab(s);
       await s.click('Sections'); // the sketches beside stations would crowd the close-up
       // a wavy wall in the open space above the passage: many fit points, so a lower Curve detail visibly smooths it
       await pickTool(s, 'Draw Wall', 'Linework');
