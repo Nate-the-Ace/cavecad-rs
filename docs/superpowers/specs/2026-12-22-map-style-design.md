@@ -12,20 +12,27 @@ be thicker or a different colour than its kind. The map looks fixed. `docs/DESIG
 ## Decisions
 
 1. **The style lives with the cave.** Saved in the `.cavecad` as settings, undoable, merged in co-editing.
-   The map views and sheets all read the same resolved style.
+   Sheets (the Sheet panel, printing, PDF) read the resolved style.
 2. **By Kind, like AutoCAD's ByLayer.** Each kind sets the default look. A line, area, symbol or text set
    to its own colour, thickness or transparency keeps that value until set back to By Kind.
-3. **Real colours.** Colour is an RGB value, no longer a theme role. The map is drawn on the cave's paper
-   colour, whatever the app theme; the dark or light theme only changes the chrome around it.
-4. **A cave with no style is white paper, Classic ink**, drawn as the printed page so the map previews the
-   print. Classic ink's colours are today's paper-theme colours (`PAPER_THEME` in `apps/web/src/lib/ink.ts`),
+3. **Real colours.** Colour is an RGB value, no longer a theme role. Sheets are drawn on the cave's paper
+   colour (in Colour printing) whatever the app theme.
+4. **A cave with no style is white paper, Classic ink.** Classic ink's colours are today's paper-theme colours (`PAPER_THEME` in `apps/web/src/lib/ink.ts`),
    so a printed sheet of an unstyled cave looks as it does today.
-5. **Thickness is paper millimetres.** A kind's weight is mm on paper at the drawing's scale; on screen it
-   follows zoom, as linetype patterns already do. A single item's own thickness is an **absolute** mm value.
+5. **Thickness is paper millimetres.** A kind's weight is mm on the printed sheet. A single item's own thickness is an **absolute** mm value.
 6. **Presets:** Classic ink, Field sketch, Blueprint, Print B&W. A person can save the cave's style as their
    own preset; own presets follow the account.
 7. **All kinds in v1:** lines, areas, point symbols, labels and notes.
-8. **Map Style opens from the Sheets tab.**
+8. **Map Style is for sheets only; it lives in the Sheets tab and the Sheet panel** (Nathan, 2026-12-23,
+   superseding the first design). The working views (3D Map, Profile, Cross Section, sketchpad) draw exactly as
+   they always did, in the app theme, and never show the cave's style or per-item looks. The Sheets ribbon tab
+   gets two groups (fixed ribbon height, two rows each): **Style** (preset with "(changed)", Save as preset, paper
+   colour, the Colour / B&W printing switch moved here from Paper and scale) and **Kind** (a kind dropdown grouped
+   like the Draw tab, then Survey, Symbols by family, Words; its colour, thickness mm, transparency, pattern, and
+   for symbols and words mask and mask size; reset to the preset). The sheet in the Sheet panel is the live preview.
+   **Per item:** plain click on the sheet picks a line, symbol or word, Ctrl/Cmd-click adds, frames keep
+   Shift-click; a contextual tab "Picked on sheet" shows the registry's Look group (Colour, Thickness,
+   Transparency, Mask, Mask size, each By Kind). No Alt-click. Mockup: `docs/prototypes/map-style-mockup.html`.
 9. **Background mask for symbols and words** (Nathan, 2026-12-22): a paper-coloured padded box behind a symbol,
    label, text or callout that hides the lines beneath. By Kind default (`style.<kind>.mask`), and per item On, Off
    or By Kind (`FeatureMask`). A leader's existing paper backing (style flag `f`) reads as mask on and becomes the
@@ -118,21 +125,18 @@ colour through the new property writes `FeatureColor` and clears the style strin
 
 ## Web
 
-- **`lib/ink.ts`**: `looks()` reads the resolved palette (paper, colour, weight in mm, opacity, linetype),
-  then the item's own values on top. Weight converts mm to pixels with the same paper-px factor the dash
-  patterns already use. The Map, Profile, Cross Section and sheets all draw through it already.
-- **Paper**: the map views' background is the cave's paper colour (three.js clear colour on the Map, canvas
-  fill on the flat panes). The halo's tint takes the paper colour into account.
-- **Map Style panel** (`PANELS` in `workspace.svelte.ts`), opened from a Map Style button on the Sheets tab:
-  preset list with Save as preset, paper swatch, kinds in their Draw-tab groups (plus Symbols and Words),
-  each row a live sample, colour, thickness (mm, through a small mm field, not `LengthField`, since this is
-  paper not ground) and a reset button when it differs from the preset. Selecting a row shows transparency
-  and pattern below. Lucide icons; no helper text.
-- **Phone**: the same panel as a sheet from the screen menu.
-- **Property registry** (`lib/property-defs.ts`): Colour, Thickness and Transparency for lines, areas,
-  symbols and texts, group Look, each with a By Kind choice. Bulk edits, VARIOUS and the phone's
-  `CommonProps` come for free. The CLAUDE.md note "Line and area colour is not a setting until the renderer
-  draws it" is satisfied by this change and is updated.
+- **`lib/ink.ts`**: `looks(paper, onWhite)` has two paths. Sheets (`onWhite`) get the resolved Map Style
+  (colour, mm, opacity, mask, mask scale) with the item's own look on top, weight at true paper size. Screen
+  views get the built-in look in the app theme (`base` weight/opacity/pattern from the palette, ink role colour)
+  and ignore the cave style and item looks.
+- **Sheets**: a colour sheet fills with the cave's paper and draws its furniture in paper ink; B&W stays white
+  with black ink. Masks are painted on sheets only.
+- **Sheets tab** (`components/Ribbon.svelte`, `components/SheetGroup.svelte`): Style and Kind groups as decision 8.
+- **Sheet panel** (`panels/SheetPanel.svelte`): picking lines, symbols and words on the sheet; the contextual
+  tab draws the Look group from the registry for subjects picked on the sheet only.
+- **Phone**: the Sheets screen gets a Style button opening the two groups stacked; tapping on the sheet picks.
+- **Property registry** (`lib/style-props.ts`, `lib/property-defs.ts`): Colour, Thickness, Transparency, Mask,
+  Mask size, group Look, each By Kind; they apply to things picked on the sheet.
 - **Own presets**: stored under `cavecad.styles`, following the account like `cavecad.aliases`; a preset
   with values a version does not know is carried, not dropped.
 
