@@ -223,6 +223,34 @@ impl Footprints {
         over: &mut Vec<[f64; 6]>,
         under: &mut Vec<[f64; 6]>,
     ) {
+        self.walk(pts, own, |p, q, state| {
+            let seg = [p[0], p[1], p[2], q[0], q[1], q[2]];
+            if state {
+                under.push(seg)
+            } else {
+                over.push(seg)
+            }
+        });
+    }
+
+    /// The polyline `pts` as runs in order, each with whether it lies under another passage
+    /// (consecutive pieces in the same state are joined). `own` as for [`Footprints::split`].
+    pub fn pieces(&self, pts: &[Pt], own: &HashSet<Id>) -> Vec<(Vec<Pt>, bool)> {
+        let mut out: Vec<(Vec<Pt>, bool)> = Vec::new();
+        self.walk(pts, own, |p, q, state| match out.last_mut() {
+            Some((run, s)) if *s == state && run.last() == Some(&p) => run.push(q),
+            _ => out.push((vec![p, q], state)),
+        });
+        out
+    }
+
+    /// True when another passage (not one touching a station in `own`) covers the point `p`.
+    pub(crate) fn covers_point(&self, p: Pt, own: &HashSet<Id>) -> bool {
+        self.covers(p, own)
+    }
+
+    /// Walks `pts` in steps, handing each piece of one state to `emit` as `(start, end, under)`.
+    fn walk(&self, pts: &[Pt], own: &HashSet<Id>, mut emit: impl FnMut(Pt, Pt, bool)) {
         for w in pts.windows(2) {
             let (a, b) = (w[0], w[1]);
             let len =
@@ -234,6 +262,9 @@ impl Footprints {
                 1
             };
             let at = |i: usize| {
+                if i == n {
+                    return b; // exactly, so the next stretch joins on
+                }
                 let t = i as f64 / n as f64;
                 [
                     a[0] + t * (b[0] - a[0]),
@@ -250,13 +281,7 @@ impl Footprints {
                     state
                 };
                 if s != state || i == n {
-                    let (p, q) = (at(start), at(i));
-                    let seg = [p[0], p[1], p[2], q[0], q[1], q[2]];
-                    if state {
-                        under.push(seg)
-                    } else {
-                        over.push(seg)
-                    }
+                    emit(at(start), at(i), state);
                     start = i;
                     state = s;
                 }

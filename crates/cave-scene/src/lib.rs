@@ -12,6 +12,7 @@ mod maplines;
 mod mesh;
 mod profile;
 mod section;
+mod sheet_passage;
 mod solved;
 mod stations;
 mod under;
@@ -36,6 +37,7 @@ pub use section::{
     MapSection, SectionSketch, SectionStation, StationSection, map_sections, placements,
     section_at, section_frame, section_stations, section_trip, sketches_by_station,
 };
+pub use sheet_passage::{SheetPassage, WallPiece, sheet_passage};
 pub use stations::{
     KINDS as STATION_KINDS, LoopMark, Note, StationRow, compare_natural, says_closed, station_rows,
 };

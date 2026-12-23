@@ -323,6 +323,7 @@ export const READS: readonly string[] = [
   'profileBand',
   'profileAxes',
   'passageMesh',
+  'sheetPassage',
   'editState',
   'hoppedLines',
   'mapLineLevel',

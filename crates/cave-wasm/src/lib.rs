@@ -21,6 +21,7 @@ mod fold;
 mod formats;
 mod geo;
 mod photos;
+mod sheet_passage;
 mod sheets;
 mod snap;
 mod style;
