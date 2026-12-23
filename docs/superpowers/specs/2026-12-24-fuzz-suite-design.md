@@ -21,7 +21,7 @@ be replayed, no new dependencies, each test well under a few seconds in debug.
   applied in shuffled orders converge; junk ops (unknown fields, wrong value types, references to missing ids,
   duplicates, replays, out-of-order clocks, truncated serialized ops) are refused or ignored without panic and never
   corrupt the document.
-- F3 **Engine doors** (`crates/cave-wasm/tests/fuzz_doors.rs`, native): on Pitfall Cave and Plumbline Pit, random
+- F3 **Engine doors** (`crates/cave-wasm/src/fuzz_doors.rs`, an in-crate test: the style and sheet doors live in private modules): on Pitfall Cave and Plumbline Pit, random
   sequences of the doors the app calls — drawing, editing and deleting lines, notebook edits, station edits, sheets and
   frames, Map Style, undo/redo in every scope (including with nothing to undo), opening/new cave — with junk ids, junk
   JSON, NaN/inf numbers, empty and huge strings. "Cancelled input" is modelled as interrupted sequences: begin a group
