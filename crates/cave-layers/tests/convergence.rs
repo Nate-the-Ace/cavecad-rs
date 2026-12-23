@@ -92,7 +92,9 @@ fn the_same_default_layers_first_setting_on_two_devices_is_one_entity() {
     run(&mut b, |d| set_name(d, layer("wall"), "Rock"));
     exchange(&mut a, &mut b);
     assert_eq!(a, b);
-    assert_eq!(a.ids_of(Kind::Layer), vec![layer("wall")]);
+    // set at the derived id, never created: one stored entity, not live
+    assert!(a.ids_of(Kind::Layer).is_empty());
+    assert!(a.any_entity(layer("wall")).is_some());
     let w = list(&a)
         .into_iter()
         .find(|r| r.id == layer("wall"))

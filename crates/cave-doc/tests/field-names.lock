@@ -189,3 +189,13 @@ TripLayerNoPlot TripLayer Flag
 FeatureLayer Feature Ref
 SymbolLayer Symbol Ref
 TextLayer Text Ref
+LayerMask Layer Text
+LayerMaskScale Layer Number
+LayerFont Layer Text
+LayerItalic Layer Text
+LayerCase Layer Text
+LayerSpacing Layer Number
+LayerSize Layer Number
+LayerTaper Layer Number
+GroupGone LayerGroup Flag
+MemberOut LayerGroupMember Flag

@@ -68,16 +68,23 @@ the once-only adoption of old `hide.<type>` switches (C1) reads device options, 
 A new kind of authored object is an entity with a stable id and its settings are `set` ops (CLAUDE.md format rules).
 New field names are appended to `crates/cave-doc/tests/field-names.lock`.
 
+**Derived ids are only ever set.** An entity at an id made from a name (a default layer, a default group, a default
+layer's membership of its catalogue group, a trip on a layer) is never created or removed: its fields are `Set` ops on
+an entity that stays not live, read with `Document::any_entity` (listed with `Document::stored_ids_of`). The undo of a
+first-ever Create is a Remove, so a Create would let one person's undo hide what others set at the same id since; with
+sets alone an undo is a plain set back, and "absent" always means "follow the catalogue default". Layers, groups and
+states of your own (random ids) keep Create / Remove.
+
 | What | Stored as |
 |---|---|
-| Default layer of kind `k` | id `Id::from_name("layer|<k>")` (`cave_layers::default_layer_id`) (same on every device, like a caver's id from its name); entity `Layer` made only when one of its settings is first set |
+| Default layer of kind `k` | id `Id::from_name("layer|<k>")` (`cave_layers::default_layer_id`) (same on every device, like a caver's id from its name); its settings are `Set` on entity `Layer` at that id, never created or removed (see above) |
 | Its look | the existing Map Style settings `style.<k>.*` (so presets and existing caves keep working; no migration) |
-| A layer of your own | entity `Layer` (random id) with `LayerName`, `LayerColor`, `LayerWeight`, `LayerLinetype`, `LayerOpacity`, and the word / mask / taper parts Map Style kinds have today |
+| A layer of your own | entity `Layer` (random id, `LayerOwn`) with `LayerName` and one field per look part, so two devices changing two parts at once keep both: `LayerColor`, `LayerWeight`, `LayerLinetype`, `LayerOpacity`, `LayerMask`, `LayerMaskScale`, `LayerFont`, `LayerItalic`, `LayerCase`, `LayerSpacing`, `LayerSize`, `LayerTaper` (text parts as Map Style writes them, number parts as numbers; empty / unset follows the plain look). `LayerLook` (one map of parts, superseded 2026-12-23) is never written; a part found only there is read |
 | Name, Show, Lock, Plot, description (any layer) | `LayerName`, `LayerHidden`, `LayerLocked`, `LayerNoPlot` (flags, default shown / unlocked / plots), `LayerNote` |
-| Trips' switches | `TripHidden`, `TripLocked`, `TripNoPlot` on the trip; trip-and-layer: entity `TripLayer` with id from (trip, layer) and the same three flags |
+| Trips' switches | `TripHidden`, `TripLocked`, `TripNoPlot` on the trip; trip-and-layer: entity `TripLayer` with id from (trip, layer), `TripLayerTrip`, `TripLayerLayer` and the same three flags, only ever set |
 | Isolate | Setting `layers.isolate`: the isolated layer ids and what Show / Lock were before, so Unisolate restores exactly |
 | Which layer a drawn thing is on | `FeatureLayer`, `SymbolLayer`, `TextLayer` (Ref; unset = its kind's default layer). Survey and media things are always on their fixed layer |
-| Groups | entity `LayerGroup` (`GroupName`, `GroupParent`); membership entity `LayerGroupMember` with id from (group, layer) and Create / Remove (merge-safe, like trip members); default groups have derived ids |
+| Groups | own group: entity `LayerGroup` (random id, `GroupName`, `GroupParent`), Create / Remove. Default group: derived id, parent always the catalogue's; rename sets `GroupName` (its catalogue name back stores empty), delete sets `GroupGone`; a group whose parent is gone reads as top-level. Membership: entity `LayerGroupMember` at id from (group, layer) with `MemberGroup`, `MemberLayer`; a default layer is in its catalogue group unless that pair's `MemberOut` is set (set only); any other pair is filed while its entity is live (Create / Remove) and `MemberOut` is not set |
 | States | entity `LayerState` (`StateName`, `StateRecords`: a map of layer id to `show;lock;plot;#rrggbb;linetype;weight;opacity`, fields left empty are not touched) |
 | Viewframe overrides | the sheet JSON's viewframe gains `layers: { <layer id>: { show, color, weight, linetype, opacity } }` and `trips: { <trip or trip|layer>: false }` (unknown keys carried, as now). Old `hidden` families are read as VP Show off on the matching layers and rewritten as `layers` on the frame's next edit; section cells keep `lrud` / `mark` |
 

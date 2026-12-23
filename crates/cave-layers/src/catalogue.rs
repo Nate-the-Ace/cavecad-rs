@@ -18,6 +18,10 @@
 //! A palette key added later without a row here is filed under Plan alone. Control and media kinds are not movable
 //! (their things stay on their fixed layer); media kinds have no look.
 
+use cave_id::Id;
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
 /// One kind of layer: what its default layer is called and where it is filed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LayerKind {
@@ -127,6 +131,50 @@ fn owned(path: &[&str]) -> Vec<String> {
 /// Every kind of layer, in order: the palette's kinds, the palette's fallback kind (`default`, Other), one per symbol
 /// family, then the media kinds.
 pub fn kinds() -> Vec<LayerKind> {
+    all().to_vec()
+}
+
+/// The kinds, made once.
+pub(crate) fn all() -> &'static [LayerKind] {
+    static KINDS: OnceLock<Vec<LayerKind>> = OnceLock::new();
+    KINDS.get_or_init(build)
+}
+
+/// Each kind's key and the id of its default layer, to its place in [`all`].
+struct Index {
+    by_key: HashMap<String, usize>,
+    by_layer: HashMap<Id, usize>,
+}
+
+fn index() -> &'static Index {
+    static INDEX: OnceLock<Index> = OnceLock::new();
+    INDEX.get_or_init(|| {
+        let mut by_key = HashMap::new();
+        let mut by_layer = HashMap::new();
+        for (i, k) in all().iter().enumerate() {
+            by_key.entry(k.key.clone()).or_insert(i);
+            by_layer.entry(crate::default_layer_id(&k.key)).or_insert(i);
+        }
+        Index { by_key, by_layer }
+    })
+}
+
+/// The place in [`kinds`] of the kind with key `key`.
+pub(crate) fn position(key: &str) -> Option<usize> {
+    index().by_key.get(key).copied()
+}
+
+/// The catalogue kind whose default layer is `layer`.
+pub(crate) fn by_layer(layer: Id) -> Option<&'static LayerKind> {
+    index().by_layer.get(&layer).map(|&i| &all()[i])
+}
+
+/// The catalogue kind with key `key`, without copying it.
+pub(crate) fn kind_ref(key: &str) -> Option<&'static LayerKind> {
+    position(key).map(|i| &all()[i])
+}
+
+fn build() -> Vec<LayerKind> {
     let mut out: Vec<LayerKind> = cave_style::PALETTE
         .iter()
         .map(|p| {
@@ -166,5 +214,5 @@ pub fn kinds() -> Vec<LayerKind> {
 
 /// The kind with key `key`, or `None` for a key the catalogue does not know (an unknown symbol or line type).
 pub fn kind(key: &str) -> Option<LayerKind> {
-    kinds().into_iter().find(|k| k.key == key)
+    kind_ref(key).cloned()
 }

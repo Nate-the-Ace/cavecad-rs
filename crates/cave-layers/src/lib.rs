@@ -4,9 +4,12 @@
 //!
 //! - **One default layer per kind** ([`catalogue::kinds`]): every palette key, one per symbol family
 //!   (`symfam-<family>`) and the media kinds. Its id comes from the kind ([`default_layer_id`]), so it is the same on
-//!   every device and in every cave; its `Layer` entity is made only when one of its settings is first set.
+//!   every device and in every cave; its settings are set at that id (the entity is never made live).
 //! - **A layer of your own** is a `Layer` entity with a random id and `LayerOwn`. Drawn things (`Feature`, `Symbol`,
 //!   `Text`) are moved onto it with their `*Layer` field; survey and media things stay on their fixed layer.
+//! - **Settings at derived ids** (a default layer, a default group, a default layer's membership of its catalogue group,
+//!   a trip on a layer) are only ever `Set`, never created or removed, and read whether or not the entity is live
+//!   (`Document::any_entity`), so undoing the first change to one never hides changes others made since.
 //! - **Each thing's layer** is [`effective_layer`]: its own layer while that layer is live, else its kind's default.
 //! - Ids made from a pair ([`group_member_id`], [`trip_layer_id`]) and a default group's id ([`group_id`]) are the same
 //!   on every device, so two people filing the same layer or switching the same trip's layer write to one entity.
@@ -40,7 +43,7 @@ pub use states::{
 };
 pub use trips::{
     locked, set_trip_layer_lock, set_trip_layer_plot, set_trip_layer_show, set_trip_lock,
-    set_trip_plot, set_trip_show, shows, trip_layers, trip_of,
+    set_trip_plot, set_trip_show, shows, trip_layers, trip_layers_all, trip_of,
 };
 
 use cave_doc::{Action, Document};
@@ -64,6 +67,13 @@ pub fn group_member_id(group: Id, layer: Id) -> Id {
 /// The id of `trip`'s switches for its things on `layer`: the same on every device.
 pub fn trip_layer_id(trip: Id, layer: Id) -> Id {
     Id::from_name(&format!("trip-layer|{trip}|{layer}"))
+}
+
+/// The `Layer` entity stored at `layer`, live or not. A default layer's settings are only ever set at its derived id,
+/// never created or removed, so they are read whether or not the entity is live.
+pub(crate) fn layer_entity(doc: &Document, layer: Id) -> Option<&cave_doc::Entity> {
+    doc.any_entity(layer)
+        .filter(|e| e.kind() == cave_doc::Kind::Layer)
 }
 
 /// Edits made one after another on a scratch copy of the cave, so each sees what the ones before it did; the actions
@@ -97,7 +107,7 @@ impl Batch {
         }
         self.doc
             .edit(actions.clone())
-            .map_err(|_| LayerError::IdTaken)?;
+            .map_err(|e| LayerError::Refused(format!("{e:?}")))?;
         self.out.extend(actions);
         Ok(())
     }

@@ -532,7 +532,8 @@ pub enum Field {
     LayerLinetype,
     /// The layer's opacity from 0 to 1; not set to keep each thing's own.
     LayerOpacity,
-    /// The layer's word, mask and taper look parts: part name to value text.
+    /// Unused (superseded by one field per part, `LayerMask` ... `LayerTaper`, 2026-12-23); carried for files that hold
+    /// it. Was the layer's word, mask and taper look parts: part name to value text.
     LayerLook,
     /// True for a layer a person made (false for a kind's default layer).
     LayerOwn,
@@ -570,6 +571,26 @@ pub enum Field {
     SymbolLayer,
     /// The layer a word is on; none for its kind's default layer.
     TextLayer,
+    /// A layer of your own's mask behind its symbols and words: `1` on, `0` off, empty to keep the default.
+    LayerMask,
+    /// A layer of your own's mask size, 1 to 3 times; not set to keep the default.
+    LayerMaskScale,
+    /// A layer of your own's font (`sans`, `serif`, `mono`, `cond`); empty to keep the default.
+    LayerFont,
+    /// A layer of your own's italic: `1` on, `0` off, empty to keep the default.
+    LayerItalic,
+    /// A layer of your own's letter case, by name; empty to keep the default.
+    LayerCase,
+    /// A layer of your own's letter spacing in em; not set to keep the default.
+    LayerSpacing,
+    /// A layer of your own's word size in pt; not set to keep the default.
+    LayerSize,
+    /// A layer of your own's line taper in paper mm; not set to keep the default.
+    LayerTaper,
+    /// True when a default group (one from the catalogue, at an id made from its path) was deleted.
+    GroupGone,
+    /// True when the layer is taken out of the group (a default layer out of the group the catalogue files it in).
+    MemberOut,
 }
 
 impl Field {
@@ -731,6 +752,10 @@ impl Field {
             FeatureLayer => (K::Feature, V::Ref),
             SymbolLayer => (K::Symbol, V::Ref),
             TextLayer => (K::Text, V::Ref),
+            LayerMask | LayerFont | LayerItalic | LayerCase => (K::Layer, V::Text),
+            LayerMaskScale | LayerSpacing | LayerSize | LayerTaper => (K::Layer, V::Number),
+            GroupGone => (K::LayerGroup, V::Flag),
+            MemberOut => (K::LayerGroupMember, V::Flag),
         }
     }
 

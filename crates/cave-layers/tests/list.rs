@@ -126,18 +126,13 @@ fn a_default_layers_look_follows_the_caves_map_style() {
 // ---------------------------------------------------------------- show, lock, plot, name, note
 
 #[test]
-fn the_first_setting_of_a_default_layer_makes_its_entity_and_unchanged_is_empty() {
+fn the_first_setting_of_a_default_layer_is_a_set_at_its_id_and_unchanged_is_empty() {
     let mut d = Document::new(ActorId(1));
     feature(&mut d, "w", "wall");
     assert!(set_show(&d, wall(), true).unwrap().is_empty());
     let a = set_show(&d, wall(), false).unwrap();
-    assert!(matches!(
-        a[0],
-        Action::Create {
-            kind: Kind::Layer,
-            ..
-        }
-    ));
+    // only set, never created: an undo of it is a plain set back
+    assert!(a.iter().all(|x| matches!(x, Action::Set { .. })));
     d.edit(a).unwrap();
     assert!(!row(&d, wall()).unwrap().show);
     assert!(set_show(&d, wall(), false).unwrap().is_empty());
@@ -161,7 +156,7 @@ fn a_default_layer_may_be_renamed_and_keeps_its_kind() {
     // back to the catalogue name follows the catalogue again
     let name = kind("wall").unwrap().name;
     run(&mut d, |d| set_name(d, wall(), &name));
-    assert_eq!(d.entity(wall()).unwrap().text(Field::LayerName), "");
+    assert_eq!(d.any_entity(wall()).unwrap().text(Field::LayerName), "");
 }
 
 #[test]
@@ -251,13 +246,11 @@ fn an_own_layers_look_is_kept_on_its_entity() {
     assert_eq!(e.number(Field::LayerWeight), Some(0.7));
     assert_eq!(e.text(Field::LayerLinetype), "dashed");
     assert_eq!(e.number(Field::LayerOpacity), Some(0.5));
-    assert_eq!(
-        e.map(Field::LayerLook).get("mask").map(String::as_str),
-        Some("1")
-    );
-    assert_eq!(
-        e.map(Field::LayerLook).get("taper").map(String::as_str),
-        Some("2")
+    assert_eq!(e.text(Field::LayerMask), "1");
+    assert_eq!(e.number(Field::LayerTaper), Some(2.0));
+    assert!(
+        e.map(Field::LayerLook).is_empty(),
+        "the old map is never written"
     );
     let look = row(&d, l).unwrap().look.unwrap();
     assert_eq!(look.color.hex(), "#00ff00");
@@ -380,7 +373,11 @@ fn filing_and_unfiling_a_layer_and_a_removed_default_pair_means_not_in_that_grou
     assert!(d.entity(group_member_id(g, wall())).is_some());
     run(&mut d, |d| unfile(d, wall(), passage));
     assert_eq!(row(&d, wall()).unwrap().groups, vec![g]);
-    assert!(d.was_removed(group_member_id(passage, wall())));
+    assert!(
+        d.any_entity(group_member_id(passage, wall()))
+            .unwrap()
+            .flag(Field::MemberOut)
+    );
     assert!(unfile(&d, wall(), passage).unwrap().is_empty());
     run(&mut d, |d| file(d, wall(), passage));
     assert!(row(&d, wall()).unwrap().groups.contains(&passage));
@@ -404,7 +401,7 @@ fn renaming_and_deleting_groups_and_children_move_up() {
         groups(&d).iter().find(|g| g.id == plan).unwrap().name,
         "Drawn"
     );
-    assert!(d.entity(plan).is_some());
+    assert!(d.any_entity(plan).is_some());
     assert_eq!(
         rename_group(&d, plan, "Control"),
         Err(LayerError::NameInUse)
@@ -542,14 +539,14 @@ fn trip_switches_and_trip_layer_switches_decide_what_shows() {
     assert!(set_trip_layer_show(&d, t, wall(), true).unwrap().is_empty());
     run(&mut d, |d| set_trip_layer_show(d, t, wall(), false));
     let tl = trip_layer_id(t, wall());
-    let e = d.entity(tl).unwrap();
+    let e = d.any_entity(tl).unwrap();
     assert_eq!(e.reference(Field::TripLayerTrip), Some(t));
     assert_eq!(e.reference(Field::TripLayerLayer), Some(wall()));
     assert!(!shows(&d, w) && shows(&d, loose));
     run(&mut d, |d| set_trip_layer_lock(d, t, wall(), true));
     assert!(locked(&d, w) && !locked(&d, loose));
     run(&mut d, |d| set_trip_layer_plot(d, t, wall(), false));
-    assert!(d.entity(tl).unwrap().flag(Field::TripLayerNoPlot));
+    assert!(d.any_entity(tl).unwrap().flag(Field::TripLayerNoPlot));
     run(&mut d, |d| set_trip_lock(d, t, true));
     run(&mut d, |d| set_trip_plot(d, t, false));
     let te = d.entity(t).unwrap();

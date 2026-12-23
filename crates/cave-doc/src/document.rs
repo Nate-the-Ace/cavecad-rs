@@ -180,25 +180,16 @@ impl Document {
                 if !mine_live {
                     create.push(Action::Create { id, kind });
                 }
-                let fields: std::collections::BTreeSet<Field> = mine
-                    .iter()
-                    .flat_map(|e| e.fields.keys())
-                    .chain(theirs.iter().flat_map(|e| e.fields.keys()))
-                    .copied()
-                    .collect();
-                for field in fields {
-                    let want = theirs.map_or_else(|| field.default_value(), |e| e.get(field));
-                    let have = mine.map_or_else(|| field.default_value(), |e| e.get(field));
-                    if want != have {
-                        set.push(Action::Set {
-                            id,
-                            field,
-                            value: want,
-                        });
-                    }
-                }
+                set_back(&mut set, id, mine, theirs);
             } else if mine_live {
                 remove.push(Action::Remove { id, kind });
+            } else if [mine, theirs]
+                .iter()
+                .all(|e| e.is_none_or(|e| e.exists.stamp == Stamp::ZERO))
+            {
+                // never created nor removed on either side: settings kept at an id made from a name, which are only
+                // ever set, are set back too (a removed entity's fields are left as they were)
+                set_back(&mut set, id, mine, theirs);
             }
         }
         create.extend(set);
@@ -209,6 +200,21 @@ impl Document {
     /// A live entity, or `None` if absent or removed.
     pub fn entity(&self, id: Id) -> Option<&Entity> {
         self.entities.get(&id).filter(|e| e.is_live())
+    }
+
+    /// The entity stored at `id`, live or not: fields set on an id that was never created (or was removed) are kept and
+    /// read here. For settings kept at an id made from a name, which are only ever set, never created or removed.
+    pub fn any_entity(&self, id: Id) -> Option<&Entity> {
+        self.entities.get(&id)
+    }
+
+    /// Ids of every entity of one kind held, live or not (see [`Document::any_entity`]), in id order.
+    pub fn stored_ids_of(&self, kind: Kind) -> Vec<Id> {
+        self.entities
+            .iter()
+            .filter(|(_, e)| e.kind == kind)
+            .map(|(id, _)| *id)
+            .collect()
     }
 
     /// Whether `id` was an entity once and is removed now (re-creating it brings back the fields it had then).
@@ -419,6 +425,27 @@ impl Document {
                     value: prior,
                 }
             }
+        }
+    }
+}
+
+/// Pushes the actions that set each field `mine` and `theirs` differ in back to what `theirs` holds.
+fn set_back(set: &mut Vec<Action>, id: Id, mine: Option<&Entity>, theirs: Option<&Entity>) {
+    let fields: std::collections::BTreeSet<Field> = mine
+        .iter()
+        .flat_map(|e| e.fields.keys())
+        .chain(theirs.iter().flat_map(|e| e.fields.keys()))
+        .copied()
+        .collect();
+    for field in fields {
+        let want = theirs.map_or_else(|| field.default_value(), |e| e.get(field));
+        let have = mine.map_or_else(|| field.default_value(), |e| e.get(field));
+        if want != have {
+            set.push(Action::Set {
+                id,
+                field,
+                value: want,
+            });
         }
     }
 }
@@ -721,6 +748,33 @@ mod tests {
         live.edit(restore.inverse).unwrap();
         assert_eq!(label(&live, a).as_deref(), Some("changed"));
         assert!(live.entity(c).is_some());
+    }
+
+    #[test]
+    fn any_entity_reads_fields_set_on_an_id_never_created() {
+        let id = SeqIds::new(1).next_id();
+        let mut d = doc(1);
+        let e = d
+            .edit(vec![set(id, Field::LayerHidden, Value::Flag(true))])
+            .unwrap();
+        assert!(d.entity(id).is_none(), "set alone does not make it live");
+        assert!(d.any_entity(id).unwrap().flag(Field::LayerHidden));
+        assert!(d.ids_of(Kind::Layer).is_empty());
+        assert_eq!(d.stored_ids_of(Kind::Layer), vec![id]);
+        d.edit(e.inverse).unwrap();
+        assert!(!d.any_entity(id).unwrap().flag(Field::LayerHidden));
+    }
+
+    #[test]
+    fn restoring_sets_back_fields_kept_on_an_entity_that_is_not_live() {
+        let id = SeqIds::new(1).next_id();
+        let mut live = doc(1);
+        let before = rebuilt(&live);
+        live.edit(vec![set(id, Field::LayerLocked, Value::Flag(true))])
+            .unwrap();
+        live.edit(live.actions_to_reach(&before)).unwrap();
+        assert!(!live.any_entity(id).unwrap().flag(Field::LayerLocked));
+        assert!(live.actions_to_reach(&before).is_empty());
     }
 
     #[test]

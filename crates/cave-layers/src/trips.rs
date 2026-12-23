@@ -2,8 +2,9 @@
 //!
 //! - **A trip's** Show, Lock and Plot are `TripHidden`, `TripLocked`, `TripNoPlot` on the trip.
 //! - **A trip on one layer** is a `TripLayer` entity at [`trip_layer_id`] of (trip, layer), with `TripLayerTrip` and
-//!   `TripLayerLayer` and the same three switches; it is made by the first switch that changes something, so two
-//!   devices write one entity.
+//!   `TripLayerLayer` and the same three switches, so two devices write one entity. Its fields are only ever set (the
+//!   entity is never created or removed) and read whether or not it is live, so undoing a first switch is a plain set
+//!   back that keeps what others switched since.
 //! - **The trip of a thing** ([`trip_of`]): a shot's `ShotTrip`; a drawn line's `FeatureTrip`, a symbol's `SymbolTrip`,
 //!   words' `TextTrip`; a scan trim's `ScanTrimTrip`; a photo or clip's `PhotoTrip`; a voice note's `NoteTrip`.
 //!   Stations have none (a station may be reached by legs of several trips), nor have scans: they follow their layer
@@ -73,26 +74,19 @@ fn trip_layer_flag(
         .ok_or(LayerError::NoSuchTrip)?;
     target(doc, layer).ok_or(LayerError::NoSuchLayer)?;
     let id = trip_layer_id(trip, layer);
-    let e = doc.entity(id);
+    let e = trip_layer(doc, id);
     if e.is_some_and(|e| e.flag(field)) == on {
         return Ok(Vec::new());
     }
     let mut out = Vec::new();
-    if e.is_none() {
-        out.push(Action::Create {
-            id,
-            kind: Kind::TripLayer,
-        });
-        out.push(Action::Set {
-            id,
-            field: Field::TripLayerTrip,
-            value: Value::Ref(Some(trip)),
-        });
-        out.push(Action::Set {
-            id,
-            field: Field::TripLayerLayer,
-            value: Value::Ref(Some(layer)),
-        });
+    for (f, v) in [(Field::TripLayerTrip, trip), (Field::TripLayerLayer, layer)] {
+        if e.and_then(|e| e.reference(f)) != Some(v) {
+            out.push(Action::Set {
+                id,
+                field: f,
+                value: Value::Ref(Some(v)),
+            });
+        }
     }
     out.push(Action::Set {
         id,
@@ -100,6 +94,11 @@ fn trip_layer_flag(
         value: Value::Flag(on),
     });
     Ok(out)
+}
+
+/// The `TripLayer` entity stored at `id`, live or not.
+fn trip_layer(doc: &Document, id: Id) -> Option<&cave_doc::Entity> {
+    doc.any_entity(id).filter(|e| e.kind() == Kind::TripLayer)
 }
 
 /// Actions that switch Show for trip `trip`'s things on layer `layer`.
@@ -134,25 +133,42 @@ pub fn set_trip_layer_plot(
 
 /// The layers trip `trip` has live things on, with how many, in layer list order.
 pub fn trip_layers(doc: &Document, trip: Id) -> Vec<(Id, usize)> {
-    let mut used: BTreeMap<Id, usize> = BTreeMap::new();
+    trip_layers_all(doc).remove(&trip).unwrap_or_default()
+}
+
+/// For every trip with live things: the layers it has things on, with how many, in layer list order (one pass over
+/// the cave).
+pub fn trip_layers_all(doc: &Document) -> BTreeMap<Id, Vec<(Id, usize)>> {
+    let mut used: BTreeMap<Id, BTreeMap<Id, usize>> = BTreeMap::new();
     for id in things(doc) {
-        if trip_of(doc, id) != Some(trip) {
+        let Some(trip) = trip_of(doc, id) else {
             continue;
-        }
+        };
         if let Some(l) = effective_layer(doc, id) {
-            *used.entry(l).or_default() += 1;
+            *used.entry(trip).or_default().entry(l).or_default() += 1;
         }
     }
-    let mut out: Vec<((usize, String), Id, usize)> = used
-        .into_iter()
-        .filter_map(|(l, n)| {
-            let t = target(doc, l)?;
-            let name = crate::list::name_of(doc, l, &t);
-            Some((order(&t, &name), l, n))
+    let mut keys: BTreeMap<Id, Option<(usize, String)>> = BTreeMap::new();
+    used.into_iter()
+        .map(|(trip, layers)| {
+            let mut out: Vec<((usize, String), Id, usize)> = layers
+                .into_iter()
+                .filter_map(|(l, n)| {
+                    let key = keys
+                        .entry(l)
+                        .or_insert_with(|| {
+                            let t = target(doc, l)?;
+                            let name = crate::list::name_of(doc, l, &t);
+                            Some(order(&t, &name))
+                        })
+                        .clone()?;
+                    Some((key, l, n))
+                })
+                .collect();
+            out.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+            (trip, out.into_iter().map(|(_, l, n)| (l, n)).collect())
         })
-        .collect();
-    out.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
-    out.into_iter().map(|(_, l, n)| (l, n)).collect()
+        .collect()
 }
 
 /// The (layer, trip, trip-on-layer) switches that bear on thing `id`, as `(hidden, locked)` each.
@@ -166,7 +182,7 @@ fn bearing(doc: &Document, id: Id) -> Vec<(bool, bool)> {
         if let Some(t) = doc.entity(trip).filter(|e| e.kind() == Kind::Trip) {
             out.push((t.flag(Field::TripHidden), t.flag(Field::TripLocked)));
         }
-        if let Some(tl) = doc.entity(trip_layer_id(trip, layer)) {
+        if let Some(tl) = trip_layer(doc, trip_layer_id(trip, layer)) {
             out.push((
                 tl.flag(Field::TripLayerHidden),
                 tl.flag(Field::TripLayerLocked),

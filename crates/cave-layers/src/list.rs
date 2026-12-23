@@ -1,6 +1,8 @@
 //! The layer list (derived, never stored): every layer with at least one live thing on it, and what each layer is.
 
-use crate::{default_layer_id, effective_layer, kind, kind_of, kinds};
+use crate::catalogue;
+use crate::effective::kind_and_layer;
+use crate::{default_layer_id, kind_of, layer_entity};
 use cave_doc::{Document, Entity, Field, Kind};
 use cave_id::Id;
 use cave_style::{
@@ -40,20 +42,17 @@ pub enum Target {
 /// What layer `layer` is: a live layer of your own, the default layer of a catalogue kind, or the default layer of a
 /// kind some thing in the cave has; `None` for anything else (a deleted own layer, an id that is not a layer).
 pub fn target(doc: &Document, layer: Id) -> Option<Target> {
-    // a removed own layer's random id matches no kind below, so it is no layer any more
-    if let Some(e) = doc.entity(layer) {
+    if let Some(e) = doc.any_entity(layer) {
         if e.kind() != Kind::Layer {
             return None;
         }
         if e.flag(Field::LayerOwn) {
-            return Some(Target::Own);
+            // a removed own layer's random id names no kind, so it is no layer any more
+            return e.is_live().then_some(Target::Own);
         }
     }
-    if let Some(k) = kinds()
-        .into_iter()
-        .find(|k| default_layer_id(&k.key) == layer)
-    {
-        return Some(Target::Default(k.key));
+    if let Some(k) = catalogue::by_layer(layer) {
+        return Some(Target::Default(k.key.clone()));
     }
     things(doc)
         .filter_map(|id| kind_of(doc, id))
@@ -90,15 +89,13 @@ pub struct LayerRow {
 
 /// Show, Lock and Plot of `layer` as stored (shown, unlocked and plotted when it has no entity).
 pub(crate) fn switches(doc: &Document, layer: Id) -> (bool, bool, bool) {
-    doc.entity(layer)
-        .filter(|e| e.kind() == Kind::Layer)
-        .map_or((true, false, true), |e| {
-            (
-                !e.flag(Field::LayerHidden),
-                e.flag(Field::LayerLocked),
-                !e.flag(Field::LayerNoPlot),
-            )
-        })
+    layer_entity(doc, layer).map_or((true, false, true), |e| {
+        (
+            !e.flag(Field::LayerHidden),
+            e.flag(Field::LayerLocked),
+            !e.flag(Field::LayerNoPlot),
+        )
+    })
 }
 
 fn switch(text: Option<&String>) -> Option<bool> {
@@ -114,23 +111,37 @@ fn num(text: Option<&String>) -> Option<f64> {
         .filter(|n| n.is_finite())
 }
 
-/// A layer of your own's look as stored: its fields and its `LayerLook` map.
+/// A layer of your own's look as stored: one field per part (a part kept only in the old `LayerLook` map, from before
+/// those fields, is read from there).
 fn own_parts(e: &Entity) -> PartLook {
     let m = e.map(Field::LayerLook);
+    let text = |field: Field, part: &str| {
+        let t = e.text(field);
+        if t.trim().is_empty() {
+            m.get(part).cloned()
+        } else {
+            Some(t)
+        }
+    };
+    let number = |field: Field, part: &str| {
+        e.number(field)
+            .filter(|n| n.is_finite())
+            .or_else(|| num(m.get(part)))
+    };
     let lt = e.text(Field::LayerLinetype);
     PartLook {
         color: Rgb::parse(&e.text(Field::LayerColor)),
         weight_mm: e.number(Field::LayerWeight),
         opacity: e.number(Field::LayerOpacity),
         linetype: (!lt.is_empty()).then_some(lt),
-        mask: switch(m.get("mask")),
-        mask_scale: num(m.get("maskscale")),
-        font: m.get("font").and_then(|f| Font::from_name(f)),
-        italic: switch(m.get("italic")),
-        case: m.get("case").and_then(|c| Case::from_name(c)),
-        spacing_em: num(m.get("spacing")),
-        size_pt: num(m.get("size")),
-        taper_mm: num(m.get("taper")),
+        mask: switch(text(Field::LayerMask, "mask").as_ref()),
+        mask_scale: number(Field::LayerMaskScale, "maskscale"),
+        font: text(Field::LayerFont, "font").and_then(|f| Font::from_name(&f)),
+        italic: switch(text(Field::LayerItalic, "italic").as_ref()),
+        case: text(Field::LayerCase, "case").and_then(|c| Case::from_name(&c)),
+        spacing_em: number(Field::LayerSpacing, "spacing"),
+        size_pt: number(Field::LayerSize, "size"),
+        taper_mm: number(Field::LayerTaper, "taper"),
     }
 }
 
@@ -146,7 +157,7 @@ pub(crate) fn look_of(doc: &Document, layer: Id, t: &Target, o: &Overrides) -> O
     let p = preset_or_default(&o.preset);
     match t {
         Target::Own => {
-            let e = doc.entity(layer)?;
+            let e = layer_entity(doc, layer)?;
             let base = p.kind_look(DEFAULT.key, default_look(&DEFAULT), DEFAULT.ink);
             let mine = Overrides {
                 kinds: BTreeMap::from([(String::new(), own_parts(e))]),
@@ -155,7 +166,7 @@ pub(crate) fn look_of(doc: &Document, layer: Id, t: &Target, o: &Overrides) -> O
             Some(mine.apply("", base))
         }
         Target::Default(k) => {
-            if kind(k).is_some_and(|c| !c.has_look) {
+            if catalogue::kind_ref(k).is_some_and(|c| !c.has_look) {
                 return None;
             }
             if let Some(fam) = cave_symbols::categories()
@@ -174,27 +185,26 @@ pub(crate) fn look_of(doc: &Document, layer: Id, t: &Target, o: &Overrides) -> O
 /// Where a layer sorts: catalogue kinds in catalogue order, then kinds the catalogue does not know by key, then layers
 /// of your own by name.
 pub(crate) fn order(t: &Target, name: &str) -> (usize, String) {
-    let all = kinds();
+    let n = catalogue::all().len();
     match t {
-        Target::Default(k) => match all.iter().position(|c| c.key == *k) {
+        Target::Default(k) => match catalogue::position(k) {
             Some(i) => (i, String::new()),
-            None => (all.len(), k.clone()),
+            None => (n, k.clone()),
         },
-        Target::Own => (all.len() + 1, name.to_lowercase()),
+        Target::Own => (n + 1, name.to_lowercase()),
     }
 }
 
 /// The name people see for a layer (see [`LayerRow::name`]).
 pub(crate) fn name_of(doc: &Document, layer: Id, t: &Target) -> String {
-    let given = doc
-        .entity(layer)
+    let given = layer_entity(doc, layer)
         .map(|e| e.text(Field::LayerName))
         .unwrap_or_default();
     if !given.trim().is_empty() {
         return given;
     }
     match t {
-        Target::Default(k) => kind(k).map_or_else(|| k.clone(), |c| c.name),
+        Target::Default(k) => catalogue::kind_ref(k).map_or_else(|| k.clone(), |c| c.name.clone()),
         Target::Own => String::new(),
     }
 }
@@ -204,16 +214,17 @@ pub(crate) fn name_of(doc: &Document, layer: Id, t: &Target) -> String {
 pub fn list(doc: &Document) -> Vec<LayerRow> {
     let mut used: BTreeMap<Id, (usize, Option<String>)> = BTreeMap::new();
     for id in things(doc) {
-        let Some(layer) = effective_layer(doc, id) else {
+        let Some((k, layer)) = kind_and_layer(doc, id) else {
             continue;
         };
         let entry = used.entry(layer).or_insert((0, None));
         entry.0 += 1;
-        if entry.1.is_none() && layer == default_layer_id(&kind_of(doc, id).unwrap_or_default()) {
-            entry.1 = kind_of(doc, id);
+        if entry.1.is_none() && layer == default_layer_id(&k) {
+            entry.1 = Some(k);
         }
     }
     let o = cave_draw::map_style(doc);
+    let all_groups = crate::groups::groups(doc);
     let mut rows: Vec<((usize, String), LayerRow)> = used
         .into_iter()
         .map(|(id, (count, k))| {
@@ -234,11 +245,10 @@ pub fn list(doc: &Document) -> Vec<LayerRow> {
                 show,
                 lock,
                 plot,
-                note: doc
-                    .entity(id)
+                note: layer_entity(doc, id)
                     .map(|e| e.text(Field::LayerNote))
                     .unwrap_or_default(),
-                groups: crate::groups::groups_of(doc, id, &t),
+                groups: crate::groups::groups_of(doc, id, &t, &all_groups),
                 look: look_of(doc, id, &t, &o),
                 name: name.clone(),
             };

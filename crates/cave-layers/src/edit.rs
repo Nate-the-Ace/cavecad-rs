@@ -1,41 +1,32 @@
 //! Layer edits: Show, Lock, Plot, name, description and look of any layer; New layer from picked, moving things, and
-//! deleting a layer of your own. A default layer's `Layer` entity is made by its first Show, Lock, Plot, name or
-//! description (at its derived id, so two devices make the same one); its look stays in the cave's Map Style
-//! (`style.<kind>.<part>`), as before layers. A default layer's id is [`crate::default_layer_id`].
+//! deleting a layer of your own. A default layer's settings are set at its derived id ([`crate::default_layer_id`]),
+//! so two devices write one entity; that entity is never created or removed, so undoing a first change is a plain set
+//! back. Its look stays in the cave's Map Style (`style.<kind>.<part>`), as before layers.
 
 use crate::list::look_of;
-use crate::{LayerError, Target, effective_layer, kind, kind_of, target};
+use crate::{LayerError, Target, effective_layer, kind, kind_of, layer_entity, target};
 use cave_doc::{Action, Document, Field, Kind, Value};
 use cave_id::Id;
 use cave_style::KindLook;
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 pub(crate) fn short(n: f64) -> String {
     format!("{}", (n * 1000.0).round() / 1000.0)
 }
 
-/// Actions that set one field of a layer's entity, making the entity first when it is not there; nothing when the
-/// field already holds `value` (a missing entity holds the defaults).
+/// The action that sets one field of a layer's entity; nothing when the field already holds `value` (an entity never
+/// set holds the defaults). Never creates the entity: a layer of your own is live already, and a default layer's
+/// settings are only set.
 pub(crate) fn layer_field(doc: &Document, layer: Id, field: Field, value: Value) -> Vec<Action> {
-    let current = doc
-        .entity(layer)
-        .map_or_else(|| field.default_value(), |e| e.get(field));
+    let current = layer_entity(doc, layer).map_or_else(|| field.default_value(), |e| e.get(field));
     if current == value {
         return Vec::new();
     }
-    let mut out = Vec::new();
-    if doc.entity(layer).is_none() {
-        out.push(Action::Create {
-            id: layer,
-            kind: Kind::Layer,
-        });
-    }
-    out.push(Action::Set {
+    vec![Action::Set {
         id: layer,
         field,
         value,
-    });
-    out
+    }]
 }
 
 fn flag(doc: &Document, layer: Id, field: Field, on: bool) -> Result<Vec<Action>, LayerError> {
@@ -91,9 +82,8 @@ pub fn set_note(doc: &Document, layer: Id, note: &str) -> Result<Vec<Action>, La
 
 /// Actions that set one look part (`cave_draw::map_style::LOOK_PARTS`: `color`, `weight` mm, `opacity`,
 /// `linetype`, `mask`, `maskscale`, `font`, `italic`, `case`, `spacing` em, `size` pt, `taper` mm) of layer `layer`.
-/// A default layer's look is its kind's Map Style; a layer of your own keeps colour, weight, linetype and opacity in
-/// their fields and the other parts in `LayerLook` (stored whole: two devices changing two of those parts at once
-/// keep the later one's map).
+/// A default layer's look is its kind's Map Style; a layer of your own keeps each part in a field of its own (so two
+/// devices changing two parts at once keep both), and an empty `value` clears that part back to the plain look.
 pub fn set_look(
     doc: &Document,
     layer: Id,
@@ -112,28 +102,42 @@ pub fn set_look(
                 .map_err(|_| LayerError::BadLook)
         }
         Target::Own => {
-            let v = cave_draw::map_style::look_value(part, value).ok_or(LayerError::BadLook)?;
-            Ok(own_part(doc, layer, part, &v))
+            let field = part_field(part).ok_or(LayerError::BadLook)?;
+            let v = if value.trim().is_empty() {
+                field.default_value()
+            } else {
+                let v = cave_draw::map_style::look_value(part, value).ok_or(LayerError::BadLook)?;
+                part_value(field, &v)
+            };
+            Ok(layer_field(doc, layer, field, v))
         }
     }
 }
 
-/// Actions that store an already checked look part on a layer of your own.
-fn own_part(doc: &Document, layer: Id, part: &str, v: &str) -> Vec<Action> {
-    let n = || Value::Number(v.parse::<f64>().ok());
-    match part {
-        "color" => layer_field(doc, layer, Field::LayerColor, Value::Text(v.into())),
-        "weight" => layer_field(doc, layer, Field::LayerWeight, n()),
-        "opacity" => layer_field(doc, layer, Field::LayerOpacity, n()),
-        "linetype" => layer_field(doc, layer, Field::LayerLinetype, Value::Text(v.into())),
-        _ => {
-            let mut m = doc
-                .entity(layer)
-                .map(|e| e.map(Field::LayerLook))
-                .unwrap_or_default();
-            m.insert(part.to_string(), v.to_string());
-            layer_field(doc, layer, Field::LayerLook, Value::Map(m))
-        }
+/// The field a layer of your own keeps look part `part` in.
+pub(crate) fn part_field(part: &str) -> Option<Field> {
+    Some(match part {
+        "color" => Field::LayerColor,
+        "weight" => Field::LayerWeight,
+        "opacity" => Field::LayerOpacity,
+        "linetype" => Field::LayerLinetype,
+        "mask" => Field::LayerMask,
+        "maskscale" => Field::LayerMaskScale,
+        "font" => Field::LayerFont,
+        "italic" => Field::LayerItalic,
+        "case" => Field::LayerCase,
+        "spacing" => Field::LayerSpacing,
+        "size" => Field::LayerSize,
+        "taper" => Field::LayerTaper,
+        _ => return None,
+    })
+}
+
+/// An already checked look part's text as the value its field takes.
+fn part_value(field: Field, v: &str) -> Value {
+    match field.default_value() {
+        Value::Number(_) => Value::Number(v.parse::<f64>().ok()),
+        _ => Value::Text(v.into()),
     }
 }
 
@@ -154,29 +158,32 @@ fn movable(doc: &Document, id: Id) -> Result<(Field, String), LayerError> {
 }
 
 fn look_actions(layer: Id, look: &KindLook) -> Vec<Action> {
-    let set = |field, value| Action::Set {
-        id: layer,
-        field,
-        value,
-    };
     let on = |b: bool| if b { "1" } else { "0" }.to_string();
-    let parts = BTreeMap::from([
-        ("mask".to_string(), on(look.mask)),
-        ("maskscale".to_string(), short(look.mask_scale)),
-        ("font".to_string(), look.font.name().to_string()),
-        ("italic".to_string(), on(look.italic)),
-        ("case".to_string(), look.case.name().to_string()),
-        ("spacing".to_string(), short(look.spacing_em)),
-        ("size".to_string(), short(look.size_pt)),
-        ("taper".to_string(), short(look.taper_mm)),
-    ]);
-    vec![
-        set(Field::LayerColor, Value::Text(look.color.hex())),
-        set(Field::LayerWeight, Value::Number(Some(look.weight_mm))),
-        set(Field::LayerLinetype, Value::Text(look.linetype.clone())),
-        set(Field::LayerOpacity, Value::Number(Some(look.opacity))),
-        set(Field::LayerLook, Value::Map(parts)),
-    ]
+    let parts = [
+        ("color", look.color.hex()),
+        ("weight", short(look.weight_mm)),
+        ("linetype", look.linetype.clone()),
+        ("opacity", short(look.opacity)),
+        ("mask", on(look.mask)),
+        ("maskscale", short(look.mask_scale)),
+        ("font", look.font.name().to_string()),
+        ("italic", on(look.italic)),
+        ("case", look.case.name().to_string()),
+        ("spacing", short(look.spacing_em)),
+        ("size", short(look.size_pt)),
+        ("taper", short(look.taper_mm)),
+    ];
+    parts
+        .into_iter()
+        .filter_map(|(part, v)| {
+            let field = part_field(part)?;
+            Some(Action::Set {
+                id: layer,
+                field,
+                value: part_value(field, &v),
+            })
+        })
+        .collect()
 }
 
 /// Actions that make a layer of your own called `name` with id `new_id` from the picked things `ids` (New layer from
@@ -232,12 +239,12 @@ pub fn new_from(
 }
 
 /// Actions that move the drawn things `ids` onto layer `layer`: a layer of your own, or back onto their own kind's
-/// default layer (which clears their layer field). Refused for survey and media things and for another kind's default
+/// default layer (which clears their layer field, also where it still names a layer of your own since deleted). Refused for survey and media things and for another kind's default
 /// layer.
 pub fn move_to(doc: &Document, ids: &[Id], layer: Id) -> Result<Vec<Action>, LayerError> {
     let t = target(doc, layer).ok_or(LayerError::NoSuchLayer)?;
     let mut out = Vec::new();
-    let mut seen = Vec::new();
+    let mut seen = BTreeSet::new();
     for &id in ids {
         let (field, k) = movable(doc, id)?;
         let want = match &t {
@@ -245,10 +252,11 @@ pub fn move_to(doc: &Document, ids: &[Id], layer: Id) -> Result<Vec<Action>, Lay
             Target::Default(dk) if *dk == k => None,
             Target::Default(_) => return Err(LayerError::NotItsKind(id)),
         };
-        if seen.contains(&id) || effective_layer(doc, id) == Some(layer) {
+        // compared with what is stored, so moving back to the default also clears a layer of your own since deleted
+        let stored = doc.entity(id).and_then(|e| e.reference(field));
+        if !seen.insert(id) || stored == want {
             continue;
         }
-        seen.push(id);
         out.push(Action::Set {
             id,
             field,

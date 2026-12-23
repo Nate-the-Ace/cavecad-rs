@@ -28,8 +28,14 @@ pub fn kind_of(doc: &Document, id: Id) -> Option<String> {
 
 /// The layer thing `id` is on: a drawn thing's own layer (`FeatureLayer`, `SymbolLayer`, `TextLayer`) while that layer
 /// is live, else its kind's default layer; a survey or media thing's fixed default layer. `None` where [`kind_of`]
-/// is `None`. A removed thing still answers with the layer it was on (so an undo puts it back there).
+/// is `None`, which includes a removed thing (its layer field is kept, so an undo that brings it back puts it back on
+/// the layer it was on).
 pub fn effective_layer(doc: &Document, id: Id) -> Option<Id> {
+    kind_and_layer(doc, id).map(|(_, l)| l)
+}
+
+/// Thing `id`'s layer kind ([`kind_of`]) and its layer ([`effective_layer`]), read once.
+pub(crate) fn kind_and_layer(doc: &Document, id: Id) -> Option<(String, Id)> {
     let kind = kind_of(doc, id)?;
     let e = doc.entity(id)?;
     let own = match e.kind() {
@@ -42,7 +48,8 @@ pub fn effective_layer(doc: &Document, id: Id) -> Option<Id> {
         doc.entity(*l)
             .is_some_and(|le| le.kind() == Kind::Layer && le.is_live())
     });
-    Some(live.unwrap_or_else(|| default_layer_id(&kind)))
+    let layer = live.unwrap_or_else(|| default_layer_id(&kind));
+    Some((kind, layer))
 }
 
 /// A Symbol entity's name as a type key: `sym-` added when the name lacks it.
