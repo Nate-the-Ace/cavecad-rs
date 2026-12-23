@@ -1194,6 +1194,10 @@ impl Fuzz {
                 if !out.starts_with("error: ") && serde_json::from_str::<Value>(&out).is_err() {
                     self.fail(&format!("trip_layers is not JSON: {}", short(&out)));
                 }
+                let ids = self.pick_json(&layers);
+                self.door("layers_of", format!("{ids:?}"), || layers_of(&ids));
+                let l = self.id_from(&layers);
+                self.door("layer_things", l.clone(), || layer_things(&l));
                 let part = self.rng.pick(&["show", "lock", "plot", "", "junk"]);
                 self.door("trip_switch", format!("{t}, {part:?}, {on}"), || {
                     trip_switch(&t, part, on)

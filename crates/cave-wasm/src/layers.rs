@@ -406,6 +406,28 @@ pub fn trip_layer_switch(trip: &str, layer: &str, part: &str, on: bool) -> Strin
     layers_edit(SCOPE, |doc| f(doc, trip, layer, on))
 }
 
+/// The layer each of `ids_json`'s things is on (a JSON array of layer ids in the same order, `null` for an id that
+/// names no thing on a layer): what Freeze hides and what the Home tab's Layer of picked shows.
+#[wasm_bindgen]
+pub fn layers_of(ids_json: &str) -> String {
+    let wanted: Vec<String> = serde_json::from_str(ids_json).unwrap_or_default();
+    read("[]", |doc| {
+        wanted
+            .iter()
+            .map(|t| opt_id(id(t).and_then(|i| cave_layers::effective_layer(doc, i))))
+            .collect()
+    })
+}
+
+/// Every live thing on layer `layer` (a JSON array of ids): Select objects on layer.
+#[wasm_bindgen]
+pub fn layer_things(layer: &str) -> String {
+    read("[]", |doc| match id(layer) {
+        Some(l) => id_list(&cave_layers::things_on(doc, l)),
+        None => json!([]),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -444,6 +466,26 @@ mod tests {
 
     fn a_trip() -> String {
         scene_now()["trips"][0]["id"].as_str().unwrap().to_string()
+    }
+
+    #[test]
+    fn layers_of_and_layer_things_name_what_is_on_a_layer() {
+        open_demo(PITFALL);
+        let a = draw_wall(5.0);
+        let b = draw_wall(9.0);
+        let wall = kind_layer("wall");
+        let got: Vec<Value> =
+            serde_json::from_str(&layers_of(&json!([a, "junk", b]).to_string())).unwrap();
+        assert_eq!(got, vec![json!(wall), Value::Null, json!(wall)]);
+        let mut on: Vec<String> = serde_json::from_str(&layer_things(&wall)).unwrap();
+        on.sort();
+        let mut want = vec![a.clone(), b.clone()];
+        want.sort();
+        assert_eq!(on, want);
+        let made = layer_new_from(&json!([a]).to_string(), "Upper");
+        assert_eq!(layer_things(&made), json!([a]).to_string());
+        assert_eq!(layers_of("not json"), "[]");
+        assert_eq!(layer_things("junk"), "[]");
     }
 
     #[test]

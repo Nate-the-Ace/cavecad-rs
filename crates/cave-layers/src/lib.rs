@@ -44,7 +44,7 @@ pub use groups::{
     GROUP_SEP, GroupRow, default_group_id, delete_group, file, groups, layer_groups, new_group,
     rename_group, unfile,
 };
-pub use list::{LayerRow, Target, layer_look, list, list_with, target};
+pub use list::{LayerRow, Target, layer_look, list, list_with, target, things_on};
 pub use looks::{LayerLook, kind_look, layer_looks, own_layer, thing_look};
 pub use states::{
     ISOLATE_KEY, StateRow, apply_state, delete_state, isolate, isolate_with, isolated,

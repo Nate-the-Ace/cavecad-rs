@@ -29,6 +29,14 @@ pub(crate) fn things(doc: &Document) -> impl Iterator<Item = Id> + '_ {
     THING_KINDS.iter().flat_map(|k| doc.ids_of(*k))
 }
 
+/// Every live thing on layer `layer` (drawn things, survey and media), in kind order: what Select objects on layer
+/// picks.
+pub fn things_on(doc: &Document, layer: Id) -> Vec<Id> {
+    things(doc)
+        .filter(|id| kind_and_layer(doc, *id).is_some_and(|(_, l)| l == layer))
+        .collect()
+}
+
 /// What a layer id names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
