@@ -8,7 +8,7 @@
 export type Place = 'below' | 'above' | 'side' | 'inside' | 'center' | 'corner' | 'shelf';
 
 /** Things the tour does to the app so a step's target is on screen (when going back, or if the person wandered off). */
-export type SetupName = 'openShelf' | 'drawTab' | 'homeTab' | 'openLinework' | 'endCommand' | 'clearSelection' | 'showNotebook' | 'showScans';
+export type SetupName = 'openShelf' | 'drawTab' | 'homeTab' | 'openLinework' | 'endCommand' | 'clearSelection' | 'showMap' | 'showNotebook' | 'showScans' | 'showProfile';
 
 /** Conditions that end a step by themselves, watched while it shows. */
 /** 'mapStroke' = a drag on the Map that changes the drawing (the Wall tool); 'symbolDragged' = the same, at least 24 px long (place and scale a symbol). Both put the tool down on release. */
@@ -92,11 +92,11 @@ export const STEPS: TourStep[] = [
   },
   // ---- around the screen ----
   {
-    id: 'welcome', title: 'Welcome to Pitfall Cave', target: 'panel:Map', next: true, place: 'center',
-    text: 'A real sample cave, 71 stations. This is the Map: the cave seen from above. In a few clicks you will see where surveying and drawing happen.',
+    id: 'welcome', title: 'Welcome to Pitfall Cave', target: 'panel:Map', next: true, place: 'center', setup: 'showMap', also: 'tab-panel-map',
+    text: 'A real sample cave, 71 stations. This is the Map: the cave seen from above. Its settings are in the Map tab on the ribbon; each panel has its own, shown while you work in that panel. In a few clicks you will see where surveying and drawing happen.',
   },
   {
-    id: 'notebook', title: 'Survey shots live in the Notebook', target: 'panel:Notebook', next: true, place: 'above',
+    id: 'notebook', title: 'Survey shots live in the Notebook', target: 'panel:Notebook', next: true, place: 'above', setup: 'showNotebook',
     text: 'Each shot is a measured line: from station, to station, distance, compass, tilt. Type a new one at the bottom and a new leg appears on the Map.',
   },
   // ---- scans ----
@@ -147,7 +147,7 @@ export const STEPS: TourStep[] = [
   },
   // ---- another view ----
   {
-    id: 'profile', title: 'The same cave, from the side', target: 'panel:Profile', next: true, place: 'inside',
+    id: 'profile', title: 'The same cave, from the side', target: 'panel:Profile', next: true, place: 'inside', setup: 'showProfile',
     text: 'The Profile shows depth along the passage. Anything you draw lives in the view you drew it in.',
   },
   // ---- multi-select ----

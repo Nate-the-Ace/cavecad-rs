@@ -53,12 +53,18 @@ export function runSetup(name: SetupName) {
     case 'endCommand':
       click('tool-Done'); // a running command (the Wall tool) has a Done button; it shows its own ribbon tab and hides the others
       break;
+    case 'showMap':
+      showPanel('map'); // its ribbon tab comes forward with it, even when the Map was already the active panel
+      break;
     case 'showNotebook':
       click('tool-Done'); // coming Back from drawing: a running tool would keep its own ribbon tab up
       showPanel('notebook');
       break;
     case 'showScans':
       showPanel('scans');
+      break;
+    case 'showProfile':
+      showPanel('profile');
       break;
     case 'openLinework':
       click('tool-Done'); // coming Back from drawing: the Wall tool may still be running
