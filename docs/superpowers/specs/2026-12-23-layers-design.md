@@ -1,0 +1,129 @@
+# Layers and the layer manager
+
+Date: 2026-12-23. Branch `feat/layers`. Mockup: `docs/prototypes/layer-manager-mockup.html` (sections 1, 1c, 1d and the
+Decided list). Modelled on the old QCAD CaveCAD Layer Manager (`cavecad-main/scripts/Widgets/LayerManager/`, spec
+`cavecad-main/docs/superpowers/specs/2026-09-15-layer-manager-design.md`) and AutoCAD's Layer Properties Manager with
+viewport overrides. Uses the active panel tab (`2026-12-23-panel-tabs-design.md`).
+
+## Why
+
+Nathan (2026-12-23): styling only By Kind is "a bit of a sunk cost"; he wants "a full on AutoCAD style layer manager like
+we had in the QCAD based CaveCAD … With layer groups and everything", acting everywhere, with viewframe freeze/thaw
+"copy[ing] that behavior for familiarity".
+
+## Decisions (Nathan, 2026-12-23)
+
+1. Layers act **everywhere**: Map, Profile, Cross Section, sheets.
+2. **No current layer.** Every tool draws on its kind's default layer. A **Layer** property moves things to other layers.
+3. **One default layer per kind** (about 50: the palette's kinds and symbol families).
+4. **One layer covers a kind in every view** (no PROFILE- / SECTION- twins).
+5. **A layer is listed only while something in the cave is on it.**
+6. **Survey and media are layers too**: Control (survey legs, stations, splays, LRUD walls, labels, closures, ties) and
+   Scans & media (scanned pages, photos, clips, voice notes, clip depth points).
+7. **One Show switch** (no separate On and Freeze). In a viewframe: **VP Show**. No New VP Show.
+8. **Plot never changes what shows**: a layer with Plot off shows on screen and in sheet previews, and is left out only
+   when a sheet is printed or exported.
+9. **Trips** are an automatic section, each trip expanding to the layers it has things on, with switches per trip and per
+   trip-and-layer.
+10. **Layers is a regular panel** with its own active-panel tab; the Home tab keeps a small Layers group as a shortcut.
+11. **Layer looks in the working views are a switch** (device setting **Layer looks**, off by default): "I like to draw
+    technically and then get creative on the sheet, but the option should be there". Sheets always use them.
+12. **Show and Lock are each person's own**; looks, Plot, groups, states and viewframe settings travel with the cave.
+13. No layers on phones (the phone interface is set).
+
+Claude's calls (for review):
+- C1. Each person's Show / Lock is kept per cave (`cavecad.layers.<cave id>`, synced with the account like other
+  options). The first open of a cave with none starts from today's global `hide.<type>` and trip hides, once.
+- C2. Lock: shown at half strength, snappable, never picked or edited (AutoCAD's lock fading). Hidden: not built, not
+  snapped to, not picked.
+- C3. Applying a state sets your own Show / Lock from it and the cave's look / Plot from it; it touches only what the
+  state records. States are saved with the cave. Isolate is personal: Unisolate puts back exactly what you had.
+- C4. A layer of your own is made only from picked objects (**New layer from picked**: names it, copies the look of the
+  first picked thing's layer, moves them, one step). Deleting your own layer moves its objects back to their kinds'
+  default layers (one step). Default layers cannot be deleted or renamed away from their kind (their name can change).
+- C5. On sheets a viewframe override sits between the layer and the object: object's own setting, else the viewframe's
+  VP setting, else the layer's look. Turning a layer's Show off for you hides it in every viewframe for you too (a layer
+  hidden for the whole cave cannot be shown in one viewframe).
+- C6. Group membership of default layers follows the kind catalogue (Plan › Passage, Floor, Water, Formations, Geology,
+  Notes; Control; Scans & media; Symbols by family), one level of nesting, a layer may be in several groups; your changes
+  to membership are kept, the rest follows the catalogue.
+- C7. Layer edits (looks, Plot, names, groups, states, viewframe overrides) undo in a new **layers** scope; personal Show
+  / Lock and isolate undo in the panel's own view history (as Freeze does today), never in the cave.
+- C8. Near-black ink, with Layer looks on, is drawn in the theme's text colour on a dark view and near-white ink in the
+  light theme (AutoCAD's colour 7).
+
+## Data (op log; no file format change)
+
+A new kind of authored object is an entity with a stable id and its settings are `set` ops (CLAUDE.md format rules).
+New field names are appended to `crates/cave-doc/tests/field-names.lock`.
+
+| What | Stored as |
+|---|---|
+| Default layer of kind `k` | id derived from `layer:<k>` (same on every device, like a caver's id from its name); entity `Layer` made only when one of its settings is first set |
+| Its look | the existing Map Style settings `style.<k>.*` (so presets and existing caves keep working; no migration) |
+| A layer of your own | entity `Layer` (random id) with `LayerName`, `LayerColor`, `LayerWeight`, `LayerLinetype`, `LayerOpacity`, and the word / mask / taper parts Map Style kinds have today |
+| Name, Plot, description (any layer) | `LayerName`, `LayerNoPlot` (flag, default plots), `LayerNote` |
+| Which layer a drawn thing is on | `FeatureLayer`, `SymbolLayer`, `TextLayer` (Ref; unset = its kind's default layer). Survey and media things are always on their fixed layer |
+| Groups | entity `LayerGroup` (`GroupName`, `GroupParent`); membership entity `LayerGroupMember` with id from (group, layer) and Create / Remove (merge-safe, like trip members); default groups have derived ids |
+| States | entity `LayerState` (`StateName`, `StateRecords`: a map of layer id to `show;lock;plot;#rrggbb;linetype;weight;opacity`, fields left empty are not touched) |
+| Viewframe overrides | the sheet JSON's viewframe gains `layers: { <layer id>: { show, color, weight, linetype, opacity } }` and `trips: { <trip or trip|layer>: false }` (unknown keys carried, as now). Old `hidden` families are read as VP Show off on the matching layers and rewritten as `layers` on the frame's next edit; section cells keep `lrud` / `mark` |
+| Each person's Show / Lock | account option `cavecad.layers.<cave id>`: hidden and locked layer ids, trips, trip-and-layer pairs, isolate snapshot |
+
+Listing (derived, never stored): a layer is listed when at least one live thing is on it; a trip's layers are those its
+things are on; a group is listed when it has a listed layer.
+
+## Engine
+
+- `cave_draw::layers` (new module): effective layer of a thing; listed layers with counts; trip × layer use; layer, group,
+  state and membership edits as one step each; New layer from picked; delete own layer; look resolution for a layer
+  (own fields, else `style.<k>.*` through `cave_style`, else preset, else built-in).
+- `cave_scene::ViewFilter` gains hidden / locked layers, trips and trip-and-layer pairs; every scene builder filters by
+  effective layer instead of by palette type, and marks locked things so picking skips them.
+- `cave_style` resolution: object override > viewframe override (sheets) > layer look. Map Style's per-kind setters stay
+  as the storage of default layer looks.
+- `cave-wasm` doors: `layers_list(filter)`, `layer_set(id, part, value)`, `layer_new_from(ids, name)`,
+  `layer_delete(id)`, `layer_move(ids, layer)`, `layer_groups()`, group and state edits, `sheet_set_frame` accepts
+  `layers` / `trips`. All edits one step in `layers` (moving objects: in the scope of the panel they were picked in).
+- Tests: convergence of two people's layer, group, membership and state edits in any order; listing rules; effective
+  layer; look resolution order; old `hidden` families read as VP Show; fuzz the new doors with junk ids (in
+  `fuzz_doors.rs`).
+
+## Web
+
+- **Layers panel** (`panels/LayersPanel.svelte`, an entry in `PANELS`): filter box (substring; `*` / `?` anchored; commas
+  for alternatives, as the old app), the table (Layer, Show, Lock, Plot, Colour, Linetype, Weight, Transparency; with a
+  viewframe active: VP Show, VP Colour, VP Weight, VP Transparency, overridden cells tinted), groups with on / off /
+  mixed roll-up, Ungrouped last, the automatic Trips section. Picking rows: click, Ctrl / Cmd adds; editing a row inside
+  the selection edits all of it; a mixed set is decided once (any on → all off). Colour, linetype and weight open
+  pickers on the cell. Right-click: Isolate / Unisolate, Add to group / Remove from group, Move picked objects here,
+  Select objects on layer, Hide in all viewframes except current, Remove viewport overrides (here / everywhere), Rename,
+  Delete. Double-click a layer with objects picked moves them to it.
+- **Layers tab** (active panel tab): New, States, Isolate, Show (Show all, Hide all, Unlock all), Viewframe (only with a
+  viewframe active), Filter (All, Viewport overrides, Hidden, Locked, Not plotted).
+- **Home tab Layers group**: Layers (opens the panel), Layer of picked (moves the pick), Isolate, Unisolate, Hide (in an
+  active viewframe: hides there only).
+- **Property registry**: a `Layer` property for drawn things (bulk), and a `layer` subject (a row picked in the panel)
+  carrying every look part, so the Picked tab edits a layer's mask, font, taper and the rest, and several layers at once.
+  Shortcuts may preset Layer ("Line with Type = Wall, Layer = Upper walls").
+- **Map Style**: the Sheet tab's Kind group goes (its job is the Layers table and the layer subject). Presets set default
+  layer looks as today.
+- **Working views**: `looks()` in `lib/ink.ts` takes the Layer looks switch: off, the theme look per kind as today; on,
+  the resolved layer look with colour 7 handling. The Map's Show menu loses its per-kind and per-trip checkboxes and
+  Show scans / photos / notes (now layers).
+- CLAUDE.md: the Map Style rule "Never make a working view read the cave's style" becomes "only through the Layer looks
+  switch"; a Layers section is added; docs/DESIGN.md standing considerations updated.
+
+## Testing
+
+- Rust as above; `cargo test`, clippy, wasm32 build, code index, `tools/fuzz.sh`.
+- Web checks: listing / roll-up / mixed toggle logic, filter syntax, look resolution with colour 7, state apply, old
+  `hidden` conversion (`tests/layers.check.ts`), `properties.check.ts` cases for Layer and the layer subject.
+- By hand on Pitfall Cave and Plumbline Pit: hide, lock, plot, VP Show and VP overrides on two viewframes, trips and trip
+  layers, isolate, states, New layer from picked, Layer looks on and off in Map / Profile / Section, PDF leaves Plot-off
+  layers out.
+
+## Build order
+
+1. Active panel tabs (other spec). 2. Engine layers (data, listing, filter, looks) with tests. 3. Layers panel, tab and
+Home group. 4. Viewframe overrides and the old `hidden` conversion. 5. Trips section. 6. Registry Layer property and
+layer subject; Map Style Kind group removed. 7. Layer looks switch. 8. Docs and CLAUDE.md.
