@@ -19,7 +19,13 @@ export interface Subject<D = unknown> {
   type: SubjectType;
   id: string;
   data: D;
+  /** Where it was picked: `sheet` for a line, symbol or word picked on a sheet in the Sheet panel; a working view
+   *  (the Map, a Profile, a Cross Section) otherwise (unset or `map`). A drawn thing's own Look is set only on a sheet. */
+  source?: PickSource;
 }
+
+/** Where a thing was picked: in a working view (`map`) or on a sheet (`sheet`). */
+export type PickSource = 'map' | 'sheet';
 
 /** The groups settings are listed under, in order (spec 2026-12-14-survey-drawn-registry decision 5: Name first, Lead
  * and Trip after Mark, the read-only Info last; spec 2026-12-14-trips-scans-registry decision 9: Team, Start, Page and

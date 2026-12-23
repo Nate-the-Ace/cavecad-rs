@@ -511,11 +511,12 @@ type LS = Subject<{ look: string }>;
 const lookCalls: string[] = [];
 const lookProps = styleProps<LS>({ isDrawn: (s) => s.type === 'drawn', isMaskable: () => false, lookOf: (s) => s.data.look, setLineLook: (id, part, v) => (lookCalls.push(`${id} ${part}=${v}`), 'ok') });
 const lookColor = lookProps.find((p) => p.id === 'look.color')!;
-const redLine: LS = { type: 'drawn', id: 'r', data: { look: '#ff0000;;' } };
-const blueLine: LS = { type: 'drawn', id: 'u', data: { look: '#0000ff;;' } };
+const redLine: LS = { type: 'drawn', id: 'r', data: { look: '#ff0000;;' }, source: 'sheet' };
+const blueLine: LS = { type: 'drawn', id: 'u', data: { look: '#0000ff;;' }, source: 'sheet' };
 ok(commonProps([redLine, blueLine], lookProps).map((p) => p.id).join() === 'look.color,look.weight,look.opacity', 'two drawn lines share Colour, Thickness and Transparency');
 ok(sharedValue([redLine, blueLine], lookColor).various === true, 'two different own colours read VARIOUS');
-ok(commonProps([redLine, { type: 'station', id: 's', data: { look: '' } }], lookProps).length === 0, 'a station has no Look');
+ok(commonProps([redLine, { type: 'station', id: 's', data: { look: '' }, source: 'sheet' }], lookProps).length === 0, 'a station has no Look');
+ok(commonProps([{ ...redLine, source: undefined }], lookProps).length === 0, 'a line picked on the Map has no Look (a sheet setting)');
 writeAll([redLine, blueLine], lookColor, '');
 ok(lookCalls.join() === 'r color=,u color=', 'By Kind is written to every picked line');
 

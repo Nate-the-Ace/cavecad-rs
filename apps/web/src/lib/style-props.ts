@@ -1,5 +1,6 @@
 // Map Style per-item properties (spec 2026-12-22-map-style-design): a drawn thing's own Colour, Thickness (paper mm),
-// Transparency and, for symbols, words and leaders, its Mask and Mask size, each By Kind until set. Engine-free: the
+// Transparency and, for symbols, words and leaders, its Mask and Mask size, each By Kind until set. They apply only to
+// things picked on a sheet (`source: 'sheet'`), never to picks in the Map or other working views. Engine-free: the
 // engine door comes in through `io`.
 import type { Prop, Subject, Value } from './properties.ts';
 import { parseItemLook } from './item-look.ts';
@@ -40,7 +41,13 @@ const numberOf = (v: Value): number | null => {
 };
 const NOT_A_NUMBER = 'error: not a number';
 
+/** True for a thing picked on a sheet: the Look is a sheet setting (spec 2026-12-22-map-style redirect R4), so a line
+ *  picked on the Map or another working view never shows it. */
+export const onSheet = (s: Subject): boolean => s.source === 'sheet';
+
 export function styleProps<S extends Subject>(io: StyleIO<S>): Prop<S>[] {
+  const drawnOnSheet = (s: S) => onSheet(s) && io.isDrawn(s);
+  const maskableOnSheet = (s: S) => onSheet(s) && io.isMaskable(s);
   const own = (s: S) => parseItemLook(io.lookOf(s));
   /** Writes a number part held to `range` (By Kind clears it); a value that is no number is refused before the engine. */
   const writeNumber = (s: S, part: LookPart, v: Value, range: [number, number], toStored: (n: number) => number = (n) => n): string => {
@@ -52,7 +59,7 @@ export function styleProps<S extends Subject>(io: StyleIO<S>): Prop<S>[] {
   const maskOn = (s: S) => own(s).mask ?? io.kindMask?.(s) ?? false;
   return [
     {
-      id: 'look.color', label: 'Colour', group: 'Look', control: 'color', byKind: true, applies: io.isDrawn,
+      id: 'look.color', label: 'Colour', group: 'Look', control: 'color', byKind: true, applies: drawnOnSheet,
       read: (s) => own(s).color ?? BY_KIND,
       write: (s, v) => {
         if (isByKind(v)) return io.setLineLook(s.id, 'color', BY_KIND);
@@ -62,7 +69,7 @@ export function styleProps<S extends Subject>(io: StyleIO<S>): Prop<S>[] {
       },
     },
     {
-      id: 'look.weight', label: 'Thickness', group: 'Look', control: 'select', applies: io.isDrawn,
+      id: 'look.weight', label: 'Thickness', group: 'Look', control: 'select', applies: drawnOnSheet,
       // the usual thicknesses, and any other one a picked thing already has
       options: (subjects) => {
         const extra = (subjects ?? []).map((s) => own(s).mm).filter((m): m is number => m !== null && !WEIGHTS_MM.includes(m));
@@ -74,7 +81,7 @@ export function styleProps<S extends Subject>(io: StyleIO<S>): Prop<S>[] {
     },
     {
       id: 'look.opacity', label: 'Transparency', group: 'Look', control: 'range', min: 0, max: 90, step: 5, byKind: true,
-      format: (v: number) => `${Math.round(v)} %`, applies: io.isDrawn,
+      format: (v: number) => `${Math.round(v)} %`, applies: drawnOnSheet,
       read: (s) => {
         const o = own(s).opacity;
         return o === null ? BY_KIND : Math.round((1 - o) * 100);
@@ -82,7 +89,7 @@ export function styleProps<S extends Subject>(io: StyleIO<S>): Prop<S>[] {
       write: (s, v) => writeNumber(s, 'opacity', v, TRANSPARENCY_RANGE, (n) => round(1 - n / 100, 3)),
     },
     {
-      id: 'look.mask', label: 'Mask', group: 'Look', control: 'select', applies: io.isMaskable,
+      id: 'look.mask', label: 'Mask', group: 'Look', control: 'select', applies: maskableOnSheet,
       options: () => [[BY_KIND, 'By Kind'], ['1', 'On'], ['0', 'Off']],
       read: (s) => {
         const m = own(s).mask;
@@ -96,7 +103,7 @@ export function styleProps<S extends Subject>(io: StyleIO<S>): Prop<S>[] {
     },
     {
       id: 'look.maskscale', label: 'Mask size', group: 'Look', control: 'range', min: MASK_SCALE_RANGE[0], max: MASK_SCALE_RANGE[1], step: 0.05, byKind: true,
-      format: (v: number) => `× ${v.toFixed(2)}`, applies: io.isMaskable,
+      format: (v: number) => `× ${v.toFixed(2)}`, applies: maskableOnSheet,
       disabled: (s) => (maskOn(s) ? null : 'Mask is off'),
       read: (s) => own(s).maskScale ?? BY_KIND,
       write: (s, v) => writeNumber(s, 'maskscale', v, MASK_SCALE_RANGE, (n) => round(n, 3)),

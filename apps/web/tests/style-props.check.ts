@@ -2,7 +2,7 @@
 import { styleProps, BY_KIND, MASK_SCALE_RANGE, TRANSPARENCY_RANGE, WEIGHT_RANGE_MM } from '../src/lib/style-props.ts';
 import { commonProps, sharedValue, type Value } from '../src/lib/properties.ts';
 
-type S = { type: string; id: string; data: null; look?: string };
+type S = { type: string; id: string; data: null; look?: string; source?: 'map' | 'sheet' };
 let failed = 0;
 const eq = (a: unknown, b: unknown, what: string) => {
   if (JSON.stringify(a) !== JSON.stringify(b)) {
@@ -22,7 +22,8 @@ const props = styleProps<S>({
   },
 });
 const by = Object.fromEntries(props.map((p) => [p.id, p]));
-const d = (id: string, look: string): S => ({ type: 'drawn', id, data: null, look });
+// things picked on a sheet: the Look is a sheet setting
+const d = (id: string, look: string): S => ({ type: 'drawn', id, data: null, look, source: 'sheet' });
 const plain = d('a', '');
 const own = d('b', '#00aa00;0.6;0.75;1');
 eq(props.map((p) => p.group), ['Look', 'Look', 'Look', 'Look', 'Look'], 'group');
@@ -31,7 +32,15 @@ eq(by['look.mask'].applies(plain), false, 'a plain line has no mask');
 eq(by['look.mask'].read(own), '1', 'mask on');
 eq(by['look.mask'].read(d('b', ';;;0')), '0', 'mask off');
 eq(by['look.mask'].read(d('b', '')), BY_KIND, 'mask By Kind');
-eq(by['look.color'].applies({ type: 'station', id: 's', data: null }), false, 'stations have no look');
+eq(by['look.color'].applies({ type: 'station', id: 's', data: null, source: 'sheet' }), false, 'stations have no look');
+// the same line picked on the Map (or any working view) has no Look; picked on a sheet it has
+const onMap: S = { ...own, source: 'map' };
+const unsaid: S = { ...own, source: undefined };
+eq(props.filter((p) => p.applies(onMap)).map((p) => p.id), [], 'a line picked on the Map: no Look');
+eq(props.filter((p) => p.applies(unsaid)).map((p) => p.id), [], 'a line picked with no source (a working view): no Look');
+eq(commonProps([onMap], props).map((p) => p.id), [], 'the Map pick shares no Look setting');
+eq(props.filter((p) => p.applies(own)).map((p) => p.id), ['look.color', 'look.weight', 'look.opacity', 'look.mask', 'look.maskscale'], 'the same line picked on the sheet: the Look');
+eq(commonProps([own, onMap], props).map((p) => p.id), [], 'a sheet pick mixed with a Map pick shares no Look');
 eq(by['look.color'].read(plain), BY_KIND, 'colour By Kind');
 eq(by['look.color'].read(own), '#00aa00', 'own colour');
 eq(by['look.weight'].read(own), 0.6, 'own weight mm');

@@ -8,6 +8,10 @@ import type { Scene, SheetPlan, ProfileSketch3d, RenderedSheet, PlacedFrame, She
 import { drawStrokes } from './section-glyph';
 import { paperColor, paperInk, type Look, type LookFn } from './ink';
 import { weightPx } from './item-look';
+import { frameTransform, mapTransform } from './sheet-geom';
+
+// the transforms live in sheet-geom.ts so the Sheet panel's picking (sheet-hit.ts) uses exactly these
+export { frameTransform, mapTransform };
 
 const FT_PER_M = 1 / 0.3048;
 
@@ -27,16 +31,6 @@ function strokeDone(g: CanvasRenderingContext2D, ink: string): void {
   g.globalAlpha = 1;
   g.setLineDash([]);
   g.strokeStyle = ink;
-}
-
-/** Where the cave sits on the sheet: its middle at the middle of the map box. Metres to inches from the paper's lower left. */
-export function mapTransform(plan: SheetPlan, bounds: [number, number, number, number, number, number] | null): (x: number, y: number) => [number, number] {
-  const k = FT_PER_M / plan.feet_per_inch; // inches of paper per metre of cave
-  const cx = bounds ? (bounds[0] + bounds[3]) / 2 : 0;
-  const cy = bounds ? (bounds[1] + bounds[4]) / 2 : 0;
-  const mx = (plan.map[0] + plan.map[2]) / 2;
-  const my = (plan.map[1] + plan.map[3]) / 2;
-  return (x, y) => [mx + (x - cx) * k, my + (y - cy) * k];
 }
 
 /** True when the cave, at the sheet's scale, is bigger than the box the map may use. */
@@ -104,21 +98,6 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
   g.fillStyle = ink;
   drawShapes(g, plan.shapes, P, px, back);
   g.restore();
-}
-
-/** Where a map point (metres) lands on the paper (inches from the lower left) through a viewframe: its centre at the middle of
- *  the frame's box, turned by the frame's twist (degrees counter-clockwise), `k` inches of paper per metre. */
-export function frameTransform(f: PlacedFrame): (x: number, y: number) => [number, number] {
-  const mx = (f.rect[0] + f.rect[2]) / 2;
-  const my = (f.rect[1] + f.rect[3]) / 2;
-  const t = (f.twist * Math.PI) / 180;
-  const c = Math.cos(t);
-  const sn = Math.sin(t);
-  return (x, y) => {
-    const dx = x - f.center[0];
-    const dy = y - f.center[1];
-    return [mx + f.k * (c * dx - sn * dy), my + f.k * (sn * dx + c * dy)];
-  };
 }
 
 /**

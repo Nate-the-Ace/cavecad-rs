@@ -17,6 +17,10 @@
   import { grid, isSectionGroup, openGrid, doneGrid, gridParams, toggleStation } from '../lib/section-grid.svelte';
   import { showPanel } from '../lib/workspace.svelte';
   import { RATIO_RANGE } from '../lib/sheet-scale';
+  import { drawSheetPicks, quickWindows, sheetHits, storedWindows, type SheetWindow } from '../lib/sheet-hit';
+  import { clearSheetPick, pickOnSheet, sheetPicked } from '../lib/sheet-pick.svelte';
+  import { highlightColor, isKindHidden } from '../lib/section-glyph';
+  import type { ProfileSketch3d } from '../lib/engine';
 
   let canvas: HTMLCanvasElement;
   let box: HTMLDivElement;
@@ -141,13 +145,38 @@
     const f = vf.sheet === chosen ? def?.frames.find((q) => q.id === vf.frame) : undefined;
     return def && f ? { def, f } : null;
   }
+  /** What the sheet was last drawn with, for picking what is drawn: its map windows, the lines, the paper's height. */
+  let drawn: { windows: SheetWindow[]; lines: ProfileSketch3d[]; h: number } = { windows: [], lines: [], h: 0 };
+  /** The ids picked on the shown sheet (none when the pick is on another sheet or is something else). */
+  const pickedHere = (): string[] => (cave.pick.kind === 'sheetlines' && cave.pick.id === chosen ? sheetPicked() : []);
+  /**
+   * A left click on a drawn line, symbol or word (Map Style redirect R4): plain picks it, Ctrl/⌘ adds or drops it, for its
+   * own Look in the "Picked on sheet" tab. Shift is left to the frames. True when the click was taken.
+   */
+  function pickLineAt(e: PointerEvent, p: [number, number]): boolean {
+    if (e.shiftKey) return false;
+    const toggle = e.ctrlKey || e.metaKey;
+    const id = sheetHits(drawn.windows, drawn.h, drawn.lines, p, shown.k, isKindHidden)[0];
+    if (!id) return toggle && pickedHere().length > 0; // Ctrl/⌘ on nothing keeps what is picked
+    box.focus();
+    pickOnSheet(chosen, id, toggle);
+    paint();
+    return true;
+  }
+  /** A click (no drag) on the quick sheet's empty paper lets go of what is picked on it. */
+  let clearOnClick = false;
   function onDown(e: PointerEvent) {
     if (e.button === 1) {
       e.preventDefault();
       return beginView(e); // the middle button always moves the paper
     }
     if (e.button !== 0) return;
-    if (!chosen) return beginView(e); // the quick sheet has nothing to pick
+    if (!chosen) {
+      // the quick sheet: its lines can be picked; anywhere else moves the paper
+      if (pickLineAt(e, paperAt(e))) return;
+      clearOnClick = !e.ctrlKey && !e.metaKey;
+      return beginView(e);
+    }
     box.focus();
     const p = paperAt(e);
     const cur = picked();
@@ -163,6 +192,7 @@
         return begin(e, 'pan', -1, cur.f);
       }
     }
+    if (pickLineAt(e, p)) return; // a line, symbol or word before the frame it is in
     const hit = frameAt(p);
     if (!hit) {
       // empty paper (or off it): drag to move the paper; a click picks the sheet itself (a grid's sheet, its grid)
@@ -227,6 +257,8 @@
   }
   function onUp() {
     if (viewDrag) {
+      if (clearOnClick && !viewDrag.moved) clearSheetPick();
+      clearOnClick = false;
       viewDrag = null;
       return;
     }
@@ -308,6 +340,7 @@
     } else {
       pickFrame('', '');
       if (cave.pick.kind === 'sheet') clearPick();
+      clearSheetPick();
     }
     paint();
   }
@@ -392,6 +425,7 @@
     const has = (id: string) => !!id && list.some((d) => d.id === id);
     if (cave.picks.some((p) => p.kind === 'viewframe') && has(vf.sheet)) return { id: vf.sheet, keep: true };
     if (cave.pick.kind === 'sheet' && has(cave.pick.id)) return { id: cave.pick.id, keep: true };
+    if (cave.pick.kind === 'sheetlines' && has(cave.pick.id)) return { id: cave.pick.id, keep: true };
     if (grid.group) return { id: list.find((d) => d.auto?.group === grid.group)?.id ?? '', keep: false };
     return { id: '', keep: false };
   }
@@ -422,7 +456,8 @@
       }
       const g = stored.find((d) => d.id === id)?.auto?.group ?? engine.sheetsList().find((d) => d.id === id)?.auto?.group;
       if (grid.group && !grid.show && g !== grid.group) doneGrid();
-      if (!keep) pickShown();
+      // lines picked on this very sheet stay picked (the panel opened again on it)
+      if (!keep && !(cave.pick.kind === 'sheetlines' && cave.pick.id === id)) pickShown();
     });
   });
   // picking a grid's stations: a station picked on the Map goes in or out of the grid, and the grid's tab and this panel come back
@@ -445,7 +480,7 @@
       lastKind = kind;
       if (kind || !grid.group || grid.show) return;
       const onGridSheet = stored.find((d) => d.id === chosen)?.auto?.group === grid.group;
-      if (was === 'viewframe' && onGridSheet) openGrid(grid.group);
+      if ((was === 'viewframe' || was === 'sheetlines') && onGridSheet) openGrid(grid.group);
       else doneGrid();
     });
   });
@@ -555,6 +590,8 @@
       const k = shown.k;
       drawStoredSheet(sg, rendered, scene, lines, k, looks({ pxPerMm: k / 25.4 }, true), vf.sheet === chosen ? vf.frame : '', sheetInk.colour, sectionOf);
       drawPicked(sg, new Map(rendered.frames.map((f) => [f.id, f.rect])));
+      drawn = { windows: storedWindows(rendered.frames), lines, h: rendered.h };
+      drawSheetPicks(sg, drawn.windows, drawn.h, lines, new Set(pickedHere()), k, highlightColor(), isKindHidden); // in the app's accent, over the sheet
       note = (rendered.warnings.join(' ') || `${rendered.frames.length} viewframe${rendered.frames.length === 1 ? '' : 's'}`) + zoomText();
       return;
     }
@@ -563,6 +600,8 @@
     if (!g) return;
     const k = shown.k;
     drawSheet(g, plan, scene, lines, k, looks({ pxPerMm: k / 25.4 }, true), sheetInk.colour); // k pixels per paper inch at this zoom: a paper mm is k / 25.4 of them, as in the PDF
+    drawn = { windows: quickWindows(plan, scene.bounds), lines, h: plan.h };
+    drawSheetPicks(g, drawn.windows, drawn.h, lines, new Set(pickedHere()), k, highlightColor(), isKindHidden);
     const per = plan.feet_per_inch;
     note = (overflows(plan, scene.bounds) ? 'The cave does not fit this paper at this scale: pick a bigger sheet or a smaller scale.' : sheet.feetPerInch === 0 && !plan.fits ? 'No scale fits this cave on this paper.' : `Plotted at ${scaleText(per, cave.units)}`) + zoomText();
   }
@@ -592,6 +631,14 @@
       readStored();
       paint();
     });
+  });
+
+  // what is picked on the sheet changed (picked, Ctrl/⌘-added, Done, Escape, something else picked): redraw its highlight
+  $effect(() => {
+    void cave.pick.kind;
+    void cave.pick.id;
+    void sheetPicked().join('\n');
+    untrack(paint);
   });
 
   // picking a grid's stations needs this panel: closed, map clicks are the Map's own again
