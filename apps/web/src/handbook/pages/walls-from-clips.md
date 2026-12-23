@@ -10,7 +10,7 @@ A station clip taken on a phone with depth is the cave's LiDAR: the phone measur
 
 ## The clip's points
 
-A clip with depth shows as points at its station: in 3D on the Map, and as dots in the Profile and Cross Section. Where the phone saw a station card the clip sits exactly, drawn full strength. Where no card was in view the clip is **placed by compass** and its points are paler: right in direction, less sure in position. A clip where the phone measured **no direction** places nothing and shows no points. Map menu > Survey > **Clip depth points** shows or hides them.
+A clip with depth shows as points at its station: in 3D on the Map, and as dots in the Profile and Cross Section. Where the phone saw a station card the clip sits exactly, drawn full strength. Where no card was in view the clip is **placed by compass** and its points are paler: right in direction, less sure in position. A clip where the phone measured **no direction** places nothing and shows no points. On the desktop, **Clip depth points** in the **Clips** group of the Map tab (click into the Map panel) shows or hides them; on the phone it is Map menu > Survey > **Clip depth points**.
 
 ## The procedure
 

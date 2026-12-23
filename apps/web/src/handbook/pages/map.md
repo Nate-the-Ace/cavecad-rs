@@ -14,26 +14,28 @@ The Map shows the whole cave from above or any other side, with its passage wall
 ## How to use it
 
 1. Turn the view by dragging, or use the cube in the top right corner. Pan and zoom to look closer.
-2. Click **Home view** to go back to the starting angle, or **Fit to cave** to frame everything.
-3. Click **Show** to open the list of things you can hide or show. Tick **Walls**, **Passage**, **Sections** and **Profile sketches** as you like.
-4. Tick **Adjusted** under **On the map** to see the survey with loop errors spread out, instead of as measured.
+2. Open the menu under the cube and click **Home view** to go back to the starting angle, or **Fit to cave** to frame everything.
+3. Click into the Map panel: its **Map** tab comes to the front of the ribbon. Tick **Walls**, **Passage** and the rest in its **Show** group, and **Plan sketches**, **Profile sketches**, **Sections** and **Scans** in its **Sketches** group, as you like.
+4. Tick **Adjusted** in the Map tab's **Show** group to see the survey with loop errors spread out, instead of as measured.
 5. Click a station to pick it. The [Cross Section](section) panel opens at that station.
 6. Click a leg or a splay to pick it and see its details.
 7. To draw, choose a drawing tool first. Then click the TOP face of the cube and draw on the map.
 
 ![Drawing on the Map: pick a line type on the Draw tab, then draw the wall through the ends of the LRUD dimensions](map-draw-wall.mp4)
 
+The Map tab also holds **Passage** (**Void**, or the plain **Survey tube**) and **3D colour** (**Surface**, **Source**, **Trip** or **Depth**) for the 3D view, the **Look** group (**Ink style**, **Depth shading**, **Rock halo**, **Halo settings**, **Thaw all**), **Clips** and, for a cave with surface data, **Surface**. The Map menu (the button with the cave's name) keeps **Undo**, **Snap**, **Locate entrance** and the lists of what is shown.
+
 ### Hide a trip or a kind of drawing
 
-1. Click **Show**.
+1. Open the Map menu (the button with the cave's name).
 2. Untick a name under **Types**, **Symbols** or **Trips**.
 3. Click **Show everything** when you want it all back.
 
 ### Keep the view from turning
 
-1. Click the padlock under the cube. Its tooltip says "Lock the view so it cannot be turned by accident while you sketch".
+1. Click into the Map panel, then click **Lock view** in the **View** group of its Map tab. A padlock shows on the cube's menu button.
 2. The view can no longer be turned. Pan and zoom still work.
-3. Click the padlock again to unlock.
+3. Click **Lock view** again to unlock. **Projection** and **Cube size** are in the same group.
 
 ### Several things under one click
 
@@ -41,7 +43,7 @@ When more than one thing sits under the pointer, a list offers them all. The top
 
 ### Colour by height
 
-Click the palette button, titled **Colour by elevation**, to colour the passage by its height.
+Click into the Map panel and press **Depth** in its Map tab's **3D colour** group to colour the passage from shallow to deep.
 
 ### Point-snapping
 
@@ -69,7 +71,7 @@ A line you finish back where you started closes into a loop by itself, with or w
 | A line jumps from one passage to another on a different level | It hangs on stations of both levels | Select it and press **Station swap** in the line tab: it goes back to the level it starts on |
 | "Other level" button | A line starts where two passages overlap | Click it to move the line to the other level |
 | "Drag a bigger circle: at least …" | The circle round the entrance was too small | Drag a larger circle round the entrance |
-| Nothing shows, or the Show list is crowded | Types or trips are hidden | Click **Show**, then **Show everything** |
+| Nothing shows, or the Map menu's lists are crowded | Types or trips are hidden | Open the Map menu, then click **Show everything** |
 
 ## Related
 
