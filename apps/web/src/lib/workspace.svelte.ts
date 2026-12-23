@@ -106,20 +106,36 @@ function refreshOpen() {
   panelState.active = id;
 }
 
-function defaultLayout(a: DockviewApi) {
+/**
+ * The grid every new person starts with, and the one the tutorial lays out (Nathan, 2026-12-23): the Map on the left at
+ * full height and 60% of the width; on the right, the Profile above (Cross Section and Symbols as tabs behind it) and
+ * the Notebook below (Scans and Stations behind it). Three panes only; a panel opened later joins a cell as a tab.
+ * `extras` adds the tabs behind the Profile and the Notebook that the tutorial leaves out (Cross Section, Stations).
+ */
+function gridLayout(a: DockviewApi, extras: boolean) {
   a.clear();
-  a.addPanel({ id: 'map', component: 'map', title: PANELS.map.title });
-  a.addPanel({ id: 'profile', component: 'profile', title: PANELS.profile.title, position: { referencePanel: 'map', direction: 'right' }, initialWidth: PANELS.profile.width });
-  a.addPanel({ id: 'section', component: 'section', title: PANELS.section.title, position: { referencePanel: 'profile', direction: 'within' } });
-  a.panels.find((p) => p.id === 'profile')?.api.setActive();
-  a.addPanel({ id: 'console', component: 'console', title: PANELS.console.title, position: { referencePanel: 'map', direction: 'below' }, initialHeight: PANELS.console.height });
-  // The palette is a wide strip: tiles flow across the bottom, beside the console.
-  a.addPanel({ id: 'symbols', component: 'symbols', title: PANELS.symbols.title, position: { referencePanel: 'console', direction: 'within' } });
-  a.addPanel({ id: 'stations', component: 'stations', title: PANELS.stations.title, position: { referencePanel: 'console', direction: 'within' } });
-  a.addPanel({ id: 'notebook', component: 'notebook', title: PANELS.notebook.title, position: { referencePanel: 'console', direction: 'within' } });
-  // Below the Profile, not tabbed with it: aligning a scan needs the scan and the view side by side.
-  a.addPanel({ id: 'scans', component: 'scans', title: PANELS.scans.title, position: { referencePanel: 'profile', direction: 'below' }, initialHeight: 320 });
-  a.panels.find((p) => p.id === 'profile')?.api.setActive();
+  const add = (id: string, position?: { referencePanel: string; direction: 'right' | 'below' | 'within' }) => {
+    if (keeps(id) && id in PANELS) a.addPanel({ id, component: id, title: PANELS[id].title, ...(position ? { position } : {}) });
+  };
+  add('map');
+  add('profile', { referencePanel: 'map', direction: 'right' });
+  if (extras) add('section', { referencePanel: 'profile', direction: 'within' });
+  add('symbols', { referencePanel: 'profile', direction: 'within' });
+  add('notebook', { referencePanel: 'profile', direction: 'below' });
+  add('scans', { referencePanel: 'notebook', direction: 'within' });
+  if (extras) add('stations', { referencePanel: 'notebook', direction: 'within' });
+  a.getPanel('profile')?.api.setActive();
+  a.getPanel('notebook')?.api.setActive();
+  a.getPanel('map')?.api.setActive();
+  // initial sizes are only a hint to dockview; set them outright (when the workspace has a size yet)
+  const w = el0Width();
+  const h = el0Height();
+  if (w > 0) a.getPanel('map')?.group.api.setSize({ width: Math.round(w * 0.6) });
+  if (h > 0) a.getPanel('profile')?.group.api.setSize({ height: Math.round(h * 0.5) });
+}
+
+function defaultLayout(a: DockviewApi) {
+  gridLayout(a, true);
 }
 
 /** Whether the person may have this panel (member panels are for members only). */
@@ -489,23 +505,7 @@ export function tutorialLayout() {
   if (!api) return;
   const a = api;
   if (!beforeTutorial) beforeTutorial = a.toJSON();
-  const w = el0Width();
-  const h = el0Height();
-  a.clear();
-  const add = (id: string, position?: { referencePanel: string; direction: 'right' | 'below' | 'within' }) => {
-    if (keeps(id)) a.addPanel({ id, component: id, title: PANELS[id].title, ...(position ? { position } : {}) });
-  };
-  add('map');
-  add('profile', { referencePanel: 'map', direction: 'right' });
-  add('symbols', { referencePanel: 'profile', direction: 'within' });
-  add('notebook', { referencePanel: 'profile', direction: 'below' });
-  add('scans', { referencePanel: 'notebook', direction: 'within' });
-  a.getPanel('profile')?.api.setActive();
-  a.getPanel('notebook')?.api.setActive();
-  a.getPanel('map')?.api.setActive();
-  // initial sizes are only a hint to dockview; set them outright
-  a.getPanel('map')?.group.api.setSize({ width: Math.round(w * 0.6) });
-  a.getPanel('profile')?.group.api.setSize({ height: Math.round(h * 0.5) });
+  gridLayout(a, false);
   refreshOpen();
 }
 
