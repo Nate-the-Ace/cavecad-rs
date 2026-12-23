@@ -1,6 +1,6 @@
 // What is new for a drawing at a paper scale: the grid, and turning "inches of paper to feet of ground" into
-// screen pixels. Everything else comes from what the app already has: the list of scales is the Sheets
-// tab's (`engine.sheetOptions().scales`), lengths and feet are `units.ts`. Pure and tested
+// screen pixels. Everything else comes from what the app already has: the list of scales is the Sheet
+// panel's (`engine.sheetOptions().scales`), lengths and feet are `units.ts`. Pure and tested
 // (tests/sketchgrid.check.ts).
 //
 // The grid is the same at every scale and every zoom: a chosen size of square (1 ft, 2 ft, 5 ft, 10 ft) with a
@@ -61,7 +61,7 @@ export function visibleGrid(pxPerM: number, grid: GridSpec = GRID): { minor: boo
   return { minor: grid.minorM * pxPerM >= MIN_GRID_PX, major: grid.majorM * pxPerM >= MIN_GRID_PX };
 }
 
-/** The scale (one of `scales`, the Sheets tab's list) a pixels-per-metre figure is, within half a percent; `null` for one zoomed to. */
+/** The scale (one of `scales`, the Sheet panel's Scale list) a pixels-per-metre figure is, within half a percent; `null` for one zoomed to. */
 export function matchScale<S extends { feet_per_inch: number }>(pxPerM: number, scales: readonly S[]): S | null {
   return scales.find((s) => Math.abs(pxPerMetre(s.feet_per_inch) - pxPerM) / pxPerM < 0.005) ?? null;
 }

@@ -1,4 +1,4 @@
-// The choices the Sheets tab's Passage and Overlaps groups offer (spec docs/superpowers/specs/2026-12-23-sheet-passage-design.md).
+// The choices the Sheet panel tab's Passage and Overlaps groups offer (spec docs/superpowers/specs/2026-12-23-sheet-passage-design.md).
 // Engine-free so tests/mapstyle.check.ts can check them.
 
 export type FillMode = 'none' | 'flat' | 'depth' | 'height';

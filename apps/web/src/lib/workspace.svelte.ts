@@ -17,6 +17,7 @@ import SectionPanel from '../panels/SectionPanel.svelte';
 import SymbolsPanel from '../panels/SymbolsPanel.svelte';
 import StationsPanel from '../panels/StationsPanel.svelte';
 import SheetPanel from '../panels/SheetPanel.svelte';
+import { sheetTab } from '../components/tabs/sheet-tab';
 import NotebookPanel from '../panels/NotebookPanel.svelte';
 import ScansPanel from '../panels/ScansPanel.svelte';
 import PhotosPanel from '../panels/PhotosPanel.svelte';
@@ -66,7 +67,7 @@ export const PANELS: Record<string, PanelDef> = {
   videos: { title: 'Videos', component: VideosPanel, width: 420, openWithin: 'photos' },
   notes: { title: 'Notes', component: NotesPanel, width: 380, openWithin: 'scans' },
   cavers: { title: 'Cavers', component: CaversPanel, width: 380, openWithin: 'stations' },
-  sheet: { title: 'Sheet', component: SheetPanel, width: 520 },
+  sheet: { title: 'Sheet', component: SheetPanel, width: 520, tab: sheetTab },
   patterns: { title: 'Patterns', component: PatternsPanel, width: 560 },
   console: { title: 'Console', component: ConsolePanel, height: 260 },
   rooms: { title: 'Rooms', component: RoomsPanel, width: 460, height: 360 },

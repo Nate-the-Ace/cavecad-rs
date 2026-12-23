@@ -703,7 +703,7 @@ import { planFrame } from '../lib/snap-types';
       <button class="ic" title="Next station" aria-label="Next station" onclick={() => stepStation(1)}><ChevronRight size={15} /></button>
     {/if}
     <span class="sp"></span>
-    <select value={selectValue} aria-label="{PANE_TITLE[pane]} scale" title="Drawing scale: inches of paper to feet of ground (the same list as the Sheets tab)" onchange={(e) => chooseScale(e.currentTarget.value)}>
+    <select value={selectValue} aria-label="{PANE_TITLE[pane]} scale" title="Drawing scale: inches of paper to feet of ground (the same list as the Sheet panel's Scale)" onchange={(e) => chooseScale(e.currentTarget.value)}>
       <option value="fit">Fit survey</option>
       {#each scales as s}<option value={String(s.feet_per_inch)}>{s.label}</option>{/each}
       {#if selectValue === 'custom'}<option value="custom" disabled>{describeScale(view.tf.scale, scales)}</option>{/if}

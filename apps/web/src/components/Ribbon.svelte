@@ -47,8 +47,6 @@
   import { showInstruments } from '../lib/features';
   import FillTools from './FillTools.svelte';
   import EraseTools from './EraseTools.svelte';
-  import SheetGroup from './SheetGroup.svelte';
-  import MapStyleGroup from './MapStyleGroup.svelte';
   import { inspectorFor } from '../lib/inspectors';
   import RegistryGroup from './RegistryGroup.svelte';
   import PickWhat from './PickWhat.svelte';
@@ -132,19 +130,6 @@
     ],
     // connecting an instrument is future work: its tab shows only where showInstruments says so
     ...(showInstruments ? { Survey: surveyGroups({ inCave: surveyLayout }) } : {}),
-    Sheets: [
-      { name: 'Paper and scale', items: [], custom: SheetGroup, props: { part: 'paper' } },
-      { name: 'Title block', items: [], custom: SheetGroup, props: { part: 'title' } },
-      { name: 'Show', items: [], custom: SheetGroup, props: { part: 'pieces' } },
-      { name: 'Style', items: [], custom: MapStyleGroup, props: { part: 'style' } },
-      { name: 'Kind', items: [], custom: MapStyleGroup, props: { part: 'kind' } },
-      { name: 'Passage', items: [], custom: MapStyleGroup, props: { part: 'passage' } },
-      { name: 'Overlaps', items: [], custom: MapStyleGroup, props: { part: 'overlaps' } },
-      { name: 'Page', items: [], custom: MapStyleGroup, props: { part: 'page' } },
-      { name: 'Ink', items: [], custom: MapStyleGroup, props: { part: 'ink' } },
-      { name: 'Section grid', items: [], custom: SheetGroup, props: { part: 'sections' } },
-      { name: 'Save', items: [], custom: SheetGroup, props: { part: 'save' } },
-    ],
     View: [
       { name: 'Units', items: [{ label: 'Metric', icon: Ruler, run: () => setUnits('metric'), pressed: () => cave.units === 'metric' }, { label: 'Imperial', icon: Footprints, run: () => setUnits('imperial'), pressed: () => cave.units === 'imperial' }] },
       { name: 'Panels', items: [], custom: PanelsGroup },

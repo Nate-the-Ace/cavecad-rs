@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Sheets tab's groups: paper and scale, the title block's words, which pieces to show, and saving.
+  // The Sheet panel's groups: paper and scale and saving (inline in the panel's bar), the title block's words, which pieces to show (its tab).
   import { onMount } from 'svelte';
   import { Download, Printer, FileImage, Grid3x3 } from '@lucide/svelte';
   import { cave } from '../lib/cave.svelte';
@@ -9,13 +9,11 @@
   import { showPanel } from '../lib/workspace.svelte';
   import { grid, newSectionGrid, openGrid } from '../lib/section-grid.svelte';
 
-  let { part }: { part: 'paper' | 'title' | 'pieces' | 'save' | 'sections' } = $props();
+  /** `inline`: paper and save laid out in one row, for the Sheet panel's one-line bar. */
+  let { part, inline = false }: { part: 'paper' | 'title' | 'pieces' | 'save' | 'sections'; inline?: boolean } = $props();
   let opts = $state<SheetOptions | null>(null);
   onMount(() => {
-    loadEngine().then(() => {
-      opts = engine.sheetOptions();
-      showPanel('sheet');
-    });
+    loadEngine().then(() => (opts = engine.sheetOptions()));
   });
   // the scales of the units the cave is shown in (and the one in use, whatever its kind)
   const scales = $derived(opts ? orderedScales(opts.scales, cave.units, sheet.feetPerInch) : []);
@@ -57,7 +55,25 @@
   }
 </script>
 
-{#if part === 'paper'}
+{#if part === 'paper' && inline}
+  <div class="inline">
+    <select value={sheet.paper} onchange={(e) => choosePaper(Number(e.currentTarget.value))} aria-label="Paper" title="Paper">
+      {#each opts?.papers ?? [] as p, i}<option value={i}>{p.name}</option>{/each}
+    </select>
+    <select value={sheet.turned} onchange={(e) => setSheet({ turned: Number(e.currentTarget.value) as 0 | 1 | 2 })} aria-label="Way up" title="Way up">
+      <option value={2}>Best way up</option><option value={0}>Landscape</option><option value={1}>Portrait</option>
+    </select>
+    <select value={sheet.feetPerInch} onchange={(e) => setSheet({ feetPerInch: Number(e.currentTarget.value) })} aria-label="Scale" title="Scale">
+      <option value={0}>Best fit</option>
+      {#each scales as s}<option value={s.feet_per_inch}>{s.label}</option>{/each}
+    </select>
+  </div>
+{:else if part === 'save' && inline}
+  <div class="inline">
+    <button class="icon" title="Save the sheet as a PNG picture" aria-label="PNG" onclick={() => tell(downloadSheet())}><FileImage size={15} strokeWidth={1.6} /></button>
+    <button class="icon" title="Print the sheet (choose Save as PDF there for a PDF)" aria-label="Print" onclick={() => tell(printSheet())}><Printer size={15} strokeWidth={1.6} /></button>
+  </div>
+{:else if part === 'paper'}
   <div class="col">
     <label class="row"><span class="name">Paper</span>
       <select value={sheet.paper} onchange={(e) => choosePaper(Number(e.currentTarget.value))} aria-label="Paper">
@@ -111,4 +127,7 @@
   .btns { display: flex; gap: 4px; align-items: center; height: 100%; }
   .tool { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 58px; box-sizing: border-box; height: calc(var(--ribbon-body) - 1px); justify-content: center; overflow: hidden; padding: 4px 8px; background: none; border: 0; border-radius: var(--radius); cursor: pointer; font-size: 12px; color: var(--text); }
   .tool:hover { background: var(--panel-2); }
+  .inline { display: flex; gap: 4px; align-items: center; font-size: 12px; min-width: 0; }
+  .inline select { flex: 0 1 auto; width: auto; min-width: 44px; max-width: 96px; }
+  .icon { display: flex; align-items: center; justify-content: center; padding: 2px 5px; }
 </style>

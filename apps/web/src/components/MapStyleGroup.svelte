@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Sheets tab's Map Style groups (mockup docs/prototypes/map-style-mockup.html): Style (preset, Save as preset,
+  // The Sheet panel tab's Map Style groups (mockup docs/prototypes/map-style-mockup.html): Style (preset, Save as preset,
   // paper, Colour or B&W printing) and Kind (one kind's colour, thickness, transparency, pattern and mask). Map Style
   // changes sheets only; each change is one undo step in Settings and the Sheet panel redraws (it listens to the ink).
   // Passage (fill mode, tint, strength, darker near walls, paper texture) and Overlaps (Gap, Dashed, Shadow, Covers, the

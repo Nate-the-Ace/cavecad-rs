@@ -235,7 +235,7 @@
           <button role="radio" aria-checked={zoom === z} class:on={zoom === z} onclick={() => (zoom = z as number)}>{label}</button>
         {/each}
       </span>
-      <span class="muted" title="Printed size depends on the drawing scale in the Sheets tab">at 1:{drawing.scale}</span>
+      <span class="muted" title="Printed size depends on the scale set in the Sheet panel">at 1:{drawing.scale}</span>
     </div>
   </div>
 

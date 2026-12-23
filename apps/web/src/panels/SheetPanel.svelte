@@ -1,12 +1,13 @@
 <script lang="ts">
   // The sheet: the cave's map on a piece of paper at a plot scale, with a border, title block, scale bar
-  // and north arrow. What is drawn here is what the Print and PNG buttons in the Sheets tab produce.
+  // and north arrow. What is drawn here is what the Print and PNG buttons in its bar produce.
   import { onDestroy, onMount, untrack } from 'svelte';
-  import { ChevronDown } from '@lucide/svelte';
+  import { ChevronDown, FilePlus2, Maximize, SquarePlus } from '@lucide/svelte';
   import { onTheme } from '../lib/theme';
   import { cave, changed, clearPick, option, setPick, togglePick } from '../lib/cave.svelte';
   import { gridName } from '../lib/sheet-props';
   import PanelUndo from '../components/PanelUndo.svelte';
+  import SheetGroup from '../components/SheetGroup.svelte';
   import { engine, loadEngine } from '../lib/engine';
   import { looks, onInk } from '../lib/ink';
   import { followUnits, scaleText, sheet, sheetInk } from '../lib/sheet.svelte';
@@ -27,7 +28,7 @@
   let ready = $state(false);
   let note = $state('');
   let size = $state({ w: 600, h: 400 });
-  /** The stored sheets of this cave (each with its own viewframes), and the one shown ('' = the quick sheet of the Sheets tab). */
+  /** The stored sheets of this cave (each with its own viewframes), and the one shown ('' = the quick sheet). */
   let stored = $state<SheetDef[]>([]);
   let chosen = $state('');
   /** The sheet list is open. */
@@ -679,7 +680,7 @@
   <div class="bar">
     <PanelUndo scope="sheets" label="sheets" />
     <div class="chooser">
-      <button class="which" aria-haspopup="listbox" aria-expanded={listOpen} title="Which sheet: the quick sheet of the Sheets tab, your own sheets, and each section grid's. Click shows and picks; Shift-click adds to what is picked" onclick={() => (listOpen = !listOpen)}>{chosenName} <ChevronDown size={13} /></button>
+      <button class="which" aria-haspopup="listbox" aria-expanded={listOpen} title="Which sheet: the quick sheet, your own sheets, and each section grid's. Click shows and picks; Shift-click adds to what is picked" onclick={() => (listOpen = !listOpen)}>{chosenName} <ChevronDown size={13} /></button>
       {#if listOpen}
         <div class="list" role="listbox" aria-label="Sheets">
           <button role="option" aria-selected={chosen === ''} onclick={(e) => choose(e, '')}>Quick sheet</button>
@@ -691,9 +692,11 @@
         </div>
       {/if}
     </div>
-    <button onclick={newSheet} title="A new sheet of your own, kept in the cave, at the paper and scale set on the Sheets tab">New sheet</button>
-    <button onclick={fitView} title="The whole sheet in the panel again (or double-click empty paper). The wheel zooms about the pointer; drag empty paper or with the middle button to move it">Fit</button>
-    <button onclick={addFrameHere} disabled={!chosen} title="Add a viewframe: a window onto the map at twice the detail. Click a frame to pick it (drag to move, grips to resize, scale in its tab; Shift-click adds frames); double-click inside to pan and zoom its map, Esc to come out, in the sheet's free space beside the title block">Add viewframe</button>
+    <button onclick={newSheet} class="icon" aria-label="New sheet" title="New sheet: a sheet of your own, kept in the cave, at the paper and scale set in this bar"><FilePlus2 size={15} strokeWidth={1.6} /></button>
+    <button onclick={fitView} class="icon" aria-label="Fit" title="Fit: the whole sheet in the panel again (or double-click empty paper). The wheel zooms about the pointer; drag empty paper or with the middle button to move it"><Maximize size={15} strokeWidth={1.6} /></button>
+    <button onclick={addFrameHere} disabled={!chosen} class="icon" aria-label="Add viewframe" title="Add viewframe: a window onto the map at twice the detail. Click a frame to pick it (drag to move, grips to resize, scale in its tab; Shift-click adds frames); double-click inside to pan and zoom its map, Esc to come out, in the sheet's free space beside the title block"><SquarePlus size={15} strokeWidth={1.6} /></button>
+    <SheetGroup part="paper" inline />
+    <SheetGroup part="save" inline />
   </div>
   {#if grid.picking && grid.group}
     <div class="picklist" role="group" aria-label="Stations in the grid">
@@ -711,8 +714,10 @@
 <style>
   .sheetpanel { position: relative; width: 100%; height: 100%; display: grid; place-items: center; background: var(--panel-2); overflow: hidden; }
   canvas { position: absolute; inset: 0; touch-action: none; }
-  .bar { position: absolute; top: 8px; left: 8px; display: flex; gap: 6px; z-index: 2; }
-  .bar button { font-size: 12px; }
+  .bar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; z-index: 2; pointer-events: none; }
+  .bar > :global(*) { pointer-events: auto; }
+  .bar button { font-size: 12px; white-space: nowrap; }
+  .bar .icon { display: flex; align-items: center; justify-content: center; padding: 2px 5px; }
   .picklist { position: absolute; top: 40px; left: 8px; bottom: 28px; width: 120px; overflow: auto; z-index: 2; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
   .picklist .muted { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
   .picklist label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
