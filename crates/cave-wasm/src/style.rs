@@ -7,7 +7,7 @@ use cave_style::{
 };
 use wasm_bindgen::prelude::*;
 
-fn overrides() -> Overrides {
+pub(crate) fn overrides() -> Overrides {
     DOC.with(|d| {
         d.borrow()
             .as_ref()
@@ -90,7 +90,10 @@ pub fn map_style() -> String {
         .collect();
     serde_json::json!({
         "preset": p.name,
-        "changed": o.paper.is_some() || !o.kinds.is_empty() || !o.sheet.is_empty(),
+        "changed": o.paper.is_some()
+            || !o.kinds.is_empty()
+            || !o.sheet.is_empty()
+            || !o.page.is_empty(),
         "paper": o.paper.unwrap_or(p.paper).hex(),
         "changedKinds": kinds,
         "presets": cave_style::PRESETS.iter().map(|p| p.name).collect::<Vec<_>>(),
@@ -100,7 +103,7 @@ pub fn map_style() -> String {
 
 /// The cave's own Map Style changes by kind as JSON `{kind: {color?, mm?, opacity?, linetype?, mask?, maskScale?}}`,
 /// plus, when the cave changed the sheet look, `sheet: {"fill.mode": "flat", "overlap.gap": "1", ...}` (each part it
-/// set, as stored text): only the parts the cave set, so they can be saved as the caver's own preset.
+/// set, as stored text) and, when it changed the page look, `page: {"title": "banner", ...}`: only the parts the cave set, so they can be saved as the caver's own preset.
 #[wasm_bindgen]
 pub fn map_style_parts() -> String {
     let o = overrides();
@@ -136,6 +139,17 @@ pub fn map_style_parts() -> String {
             cave_draw::SHEET_KIND.into(),
             serde_json::Value::Object(sheet),
         );
+    }
+    let page: serde_json::Map<String, serde_json::Value> = [
+        ("title", o.page.title.map(|s| s.name())),
+        ("north", o.page.north.map(|s| s.name())),
+        ("bar", o.page.bar.map(|s| s.name())),
+    ]
+    .into_iter()
+    .filter_map(|(k, v)| v.map(|v| (k.to_string(), v.into())))
+    .collect();
+    if !page.is_empty() {
+        kinds.insert(cave_draw::PAGE_KIND.into(), serde_json::Value::Object(page));
     }
     serde_json::Value::Object(kinds).to_string()
 }
@@ -204,6 +218,21 @@ pub fn set_kind_look(kind: &str, part: &str, value: &str) -> String {
 #[wasm_bindgen]
 pub fn set_sheet_look(part: &str, value: &str) -> String {
     settings_edit(|doc| cave_draw::set_sheet_look(doc, part, value))
+}
+
+/// The open cave's page look as JSON: its preset's, with the cave's own settings on top.
+/// `{title: "boxed"|"banner"|"minimal", north: "arrow"|"rose"|"minimal", bar: "blocks"|"line"|"dual"}`.
+#[wasm_bindgen]
+pub fn page_look() -> String {
+    serde_json::to_string(&cave_style::resolve_page_look(&overrides()))
+        .unwrap_or_else(|_| "{}".into())
+}
+
+/// Sets one part of the page look (`title` `boxed|banner|minimal`, `north` `arrow|rose|minimal`, `bar`
+/// `blocks|line|dual`). One undo step in Settings. Returns `ok` or `error: ...`.
+#[wasm_bindgen]
+pub fn set_page_look(part: &str, value: &str) -> String {
+    settings_edit(|doc| cave_draw::set_page_look(doc, part, value))
 }
 
 /// Puts a kind back to its preset's look. One undo step in Settings.

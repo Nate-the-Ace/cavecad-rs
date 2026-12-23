@@ -10,6 +10,7 @@ use serde::Serialize;
 
 mod look;
 mod overrides;
+mod page;
 mod presets;
 mod sheet;
 
@@ -17,7 +18,8 @@ pub use look::{
     KindLook, MASK_SCALE_DEFAULT, MASK_SCALE_RANGE, PX_PER_MM, Rgb, WEIGHT_RANGE_MM, default_color,
     default_look, family_key, known_linetype, linetype_from_name, linetype_name, symbol_look,
 };
-pub use overrides::{Overrides, PartLook, resolve_sheet_look};
+pub use overrides::{Overrides, PartLook, resolve_page_look, resolve_sheet_look};
+pub use page::{BarStyle, DEFAULT_PAGE_LOOK, NorthStyle, PageLook, PageParts, TitleStyle};
 pub use presets::{PRESETS, Preset, preset, preset_or_default};
 pub use sheet::{
     DEFAULT_SHEET_LOOK, FillMode, Overlap, SOFT_RANGE, SheetLook, SheetParts, Texture, clamp_soft,

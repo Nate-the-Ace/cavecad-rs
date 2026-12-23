@@ -6,8 +6,9 @@ use crate::{DrawError, blobs, drawn_in};
 use cave_doc::{Action, Document, Entity, Field, Value};
 use cave_id::Id;
 use cave_style::{
-    FillMode, MASK_SCALE_RANGE, Overrides, PartLook, Rgb, SheetParts, Texture, WEIGHT_RANGE_MM,
-    clamp_soft, clamp_unit, known_linetype, preset, snap_light,
+    BarStyle, FillMode, MASK_SCALE_RANGE, NorthStyle, Overrides, PageParts, PartLook, Rgb,
+    SheetParts, Texture, TitleStyle, WEIGHT_RANGE_MM, clamp_soft, clamp_unit, known_linetype,
+    preset, snap_light,
 };
 use std::collections::BTreeMap;
 
@@ -42,6 +43,14 @@ pub const SHEET_PARTS: [&str; 11] = [
 /// The pseudo-kind an own preset files the sheet look's parts under (`["sheet", "fill.mode", "flat"]`).
 pub const SHEET_KIND: &str = "sheet";
 
+/// The page look's parts (spec 2026-12-23-sheet-layout-design): the title block, north arrow and scale bar styles,
+/// each stored as `style.page.<part>`.
+pub const PAGE_PARTS: [&str; 3] = ["title", "north", "bar"];
+
+/// The pseudo-kind the page look's settings live under (`style.page.title`) and an own preset files its parts under
+/// (`["page", "title", "banner"]`).
+pub const PAGE_KIND: &str = "page";
+
 /// True for a `style.*` key's tail that belongs to the sheet look (a part this version knows or a newer one), never to
 /// a kind.
 fn sheet_key(rest: &str) -> bool {
@@ -49,7 +58,7 @@ fn sheet_key(rest: &str) -> bool {
 }
 
 /// Kind names a kind's look may not take: they hold the sheet look (or file it in own presets).
-const RESERVED_KINDS: [&str; 4] = ["fill", "overlap", "texture", SHEET_KIND];
+const RESERVED_KINDS: [&str; 5] = ["fill", "overlap", "texture", SHEET_KIND, PAGE_KIND];
 
 /// Index of a note's old colour in its style text (see `normalize_style`).
 const STYLE_COLOR_SLOT: usize = 11;
@@ -114,6 +123,26 @@ fn sheet_stored(part: &str, value: &str) -> Option<String> {
     }
 }
 
+/// A page-look part read from stored text into `p`: unreadable values leave it unset.
+fn read_page_part(p: &mut PageParts, part: &str, text: &str) {
+    match part {
+        "title" => p.title = TitleStyle::from_name(text),
+        "north" => p.north = NorthStyle::from_name(text),
+        "bar" => p.bar = BarStyle::from_name(text),
+        _ => {}
+    }
+}
+
+/// A page-look value checked and written the way it is stored, or `None` when it is not a value `part` may take.
+fn page_stored(part: &str, value: &str) -> Option<String> {
+    match part {
+        "title" => TitleStyle::from_name(value).map(|s| s.name().to_string()),
+        "north" => NorthStyle::from_name(value).map(|s| s.name().to_string()),
+        "bar" => BarStyle::from_name(value).map(|s| s.name().to_string()),
+        _ => None,
+    }
+}
+
 /// A switch as stored (`1`/`0`), from `1`/`on`/`true` or `0`/`off`/`false`.
 fn switch_value(value: &str) -> Option<String> {
     match value.trim() {
@@ -142,6 +171,13 @@ pub fn map_style(doc: &Document) -> Overrides {
         let rest = &key[PREFIX.len()..];
         if sheet_key(rest) {
             read_sheet_part(&mut o.sheet, rest, &value);
+            continue;
+        }
+        if let Some(part) = rest
+            .strip_prefix(PAGE_KIND)
+            .and_then(|r| r.strip_prefix('.'))
+        {
+            read_page_part(&mut o.page, part, &value);
             continue;
         }
         let Some((kind, part)) = rest.rsplit_once('.') else {
@@ -204,6 +240,16 @@ pub fn set_sheet_look(doc: &Document, part: &str, value: &str) -> Result<Vec<Act
     Ok(blobs::put(doc, &format!("{PREFIX}{part}"), &v))
 }
 
+/// Actions that set one part of the page look (see [`PAGE_PARTS`]: `title` `boxed`/`banner`/`minimal`, `north`
+/// `arrow`/`rose`/`minimal`, `bar` `blocks`/`line`/`dual`); nothing when unchanged.
+pub fn set_page_look(doc: &Document, part: &str, value: &str) -> Result<Vec<Action>, DrawError> {
+    if !PAGE_PARTS.contains(&part) {
+        return Err(DrawError::BadStyle);
+    }
+    let v = page_stored(part, value).ok_or(DrawError::BadStyle)?;
+    Ok(blobs::put(doc, &format!("{PREFIX}{PAGE_KIND}.{part}"), &v))
+}
+
 /// Actions that set one part (`color`, `weight` mm, `opacity`, `linetype`, `mask`, `maskscale`) of a kind's look;
 /// nothing when unchanged.
 pub fn set_kind_look(
@@ -256,7 +302,8 @@ pub fn apply_preset(doc: &Document, name: &str) -> Result<Vec<Action>, DrawError
 }
 
 /// Actions that apply a caver's own preset: the built-in `base`, then `paper` and every `(kind, part, value)` on top
-/// (the sheet look's parts as `(`[`SHEET_KIND`]`, part, value)`); every other `style.*` setting is removed.
+/// (the sheet look's parts as `(`[`SHEET_KIND`]`, part, value)`, the page look's as `(`[`PAGE_KIND`]`, part, value)`);
+/// every other `style.*` setting is removed.
 pub fn apply_own_preset(
     doc: &Document,
     base: &str,
@@ -278,6 +325,15 @@ pub fn apply_own_preset(
                 sheet_stored(part, value),
             ) {
                 target.insert(format!("{PREFIX}{part}"), v);
+            }
+            continue;
+        }
+        if kind == PAGE_KIND {
+            if let (true, Some(v)) = (
+                PAGE_PARTS.contains(&part.as_str()),
+                page_stored(part, value),
+            ) {
+                target.insert(format!("{PREFIX}{PAGE_KIND}.{part}"), v);
             }
             continue;
         }

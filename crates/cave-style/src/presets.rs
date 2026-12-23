@@ -2,6 +2,7 @@
 
 use crate::Ink;
 use crate::look::{KindLook, Rgb, WEIGHT_RANGE_MM};
+use crate::page::{BarStyle, DEFAULT_PAGE_LOOK, NorthStyle, PageLook, TitleStyle};
 use crate::sheet::{DEFAULT_SHEET_LOOK, FillMode, Overlap, SheetLook, Texture};
 
 /// A built-in style: a paper, colours remapped by ink role, and a weight factor.
@@ -19,6 +20,8 @@ pub struct Preset {
     pub weight: f64,
     /// How sheets draw the passage under this preset.
     pub sheet: SheetLook,
+    /// How sheets draw their title block, north arrow and scale bar under this preset.
+    pub page: PageLook,
 }
 
 impl Preset {
@@ -52,6 +55,7 @@ pub const PRESETS: &[Preset] = &[
         others: None,
         weight: 1.0,
         sheet: DEFAULT_SHEET_LOOK,
+        page: DEFAULT_PAGE_LOOK,
     },
     Preset {
         name: "Field sketch",
@@ -78,6 +82,11 @@ pub const PRESETS: &[Preset] = &[
                 light: 315,
                 soft: 5,
             },
+        },
+        page: PageLook {
+            title: TitleStyle::Minimal,
+            north: NorthStyle::Minimal,
+            bar: BarStyle::Line,
         },
     },
     Preset {
@@ -106,6 +115,11 @@ pub const PRESETS: &[Preset] = &[
                 soft: 5,
             },
         },
+        page: PageLook {
+            title: TitleStyle::Banner,
+            north: NorthStyle::Rose,
+            bar: BarStyle::Line,
+        },
     },
     Preset {
         name: "Print B&W",
@@ -114,6 +128,7 @@ pub const PRESETS: &[Preset] = &[
         others: Some(c(0x11, 0x11, 0x11)),
         weight: 1.0,
         sheet: DEFAULT_SHEET_LOOK,
+        page: DEFAULT_PAGE_LOOK,
     },
 ];
 
