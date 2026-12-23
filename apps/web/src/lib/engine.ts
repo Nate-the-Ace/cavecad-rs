@@ -607,6 +607,17 @@ export interface TypeStyle {
    *  working views draw with it; only sheets use the resolved values above. */
   base?: { weight: number; opacity: number; pattern: number[] };
 }
+/** How a sheet draws the passage: fill, paper texture and overlaps (the preset's, with the cave's settings on top). */
+export interface SheetLook {
+  fillMode: 'none' | 'flat' | 'depth' | 'height';
+  fillColor: string;
+  fillOpacity: number;
+  edge: number;
+  texture: 'none' | 'grain' | 'wash' | 'parchment' | 'linen' | 'grid' | 'rock';
+  overlap: { gap: boolean; dashed: boolean; shadow: boolean; covers: boolean; light: number; soft: number };
+}
+/** A sheet-look setting `setSheetLook` takes. */
+export type SheetLookPart = 'fill.mode' | 'fill.color' | 'fill.opacity' | 'fill.edge' | 'texture' | 'overlap.gap' | 'overlap.dashed' | 'overlap.shadow' | 'overlap.covers' | 'overlap.light' | 'overlap.soft';
 /** The cave's Map Style as the panel shows it. */
 export interface MapStyle {
   preset: string;
@@ -627,17 +638,6 @@ export interface MapSection {
 }
 /** A profile sketch placed along its run in the cave: points are [east, north, up] metres. */
 export interface ProfileSketch3d {
-/** How a sheet draws the passage: fill, paper texture and overlaps (the preset's, with the cave's settings on top). */
-export interface SheetLook {
-  fillMode: 'none' | 'flat' | 'depth' | 'height';
-  fillColor: string;
-  fillOpacity: number;
-  edge: number;
-  texture: 'none' | 'grain' | 'wash' | 'parchment' | 'linen' | 'grid' | 'rock';
-  overlap: { gap: boolean; dashed: boolean; shadow: boolean; covers: boolean; light: number; soft: number };
-}
-/** A sheet-look setting `setSheetLook` takes. */
-export type SheetLookPart = 'fill.mode' | 'fill.color' | 'fill.opacity' | 'fill.edge' | 'texture' | 'overlap.gap' | 'overlap.dashed' | 'overlap.shadow' | 'overlap.covers' | 'overlap.light' | 'overlap.soft';
   /** Words that go with it (a symbol's label, or the text of a text stroke). */
   text?: string;
   style?: string;
@@ -1011,6 +1011,10 @@ const rawEngine = {
   mapStyleParts: (): Record<string, { color?: string; mm?: number; opacity?: number; linetype?: string; mask?: boolean; maskScale?: number }> => JSON.parse(map_style_parts()),
   /** Sets one part of a kind's look (`color`, `weight` mm, `opacity`, `linetype`, `mask`, `maskscale`): one undo step in Settings. */
   setKindLook: (kind: string, part: string, value: string): string => afterStyle(set_kind_look(kind, part, value)),
+  /** The cave's sheet look (fill, texture, overlaps), resolved and in range. */
+  sheetLook: (): SheetLook => JSON.parse(sheet_look()),
+  /** Sets one part of the sheet look (switches `1`/`0`, `overlap.light` degrees, `overlap.soft` 1–12): one undo step in Settings. */
+  setSheetLook: (part: SheetLookPart, value: string): string => afterStyle(set_sheet_look(part, value)),
   /** Puts a kind back to its preset's look: one undo step in Settings. */
   clearKindLook: (kind: string): string => afterStyle(clear_kind_look(kind)),
   /** Sets the paper colour (`#rrggbb`): one undo step in Settings. */
@@ -1030,10 +1034,6 @@ const rawEngine = {
   /** The open cave's id as its file records it: '' until it has been written to a file once. Two files are copies of one cave only when their ids are equal. */
   caveId: (): string => file_cave_id(),
   /** What the engine said when it stopped (a panic), or '' while it is running (see `fault` in readonly.ts). */
-  /** The cave's sheet look (fill, texture, overlaps), resolved and in range. */
-  sheetLook: (): SheetLook => JSON.parse(sheet_look()),
-  /** Sets one part of the sheet look (switches `1`/`0`, `overlap.light` degrees, `overlap.soft` 1–12): one undo step in Settings. */
-  setSheetLook: (part: SheetLookPart, value: string): string => afterStyle(set_sheet_look(part, value)),
   enginePanic: (): string => engine_panic(),
   /** The entrance station's solved position `[x, y, z]` (cave metres), or empty when unknown. */
   geoEntranceXyz: (adjusted: boolean): number[] => Array.from(geo_entrance_xyz(adjusted)),
