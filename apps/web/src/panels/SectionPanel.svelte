@@ -13,6 +13,7 @@
   import { drawViewDirection } from '../lib/viewport/photo-mark';
   import { onTheme } from '../lib/theme';
   import { Maximize, ChevronLeft, ChevronRight } from '@lucide/svelte';
+  import { offerCommands } from '../lib/panel-commands';
   import PanelUndo from '../components/PanelUndo.svelte';
   import { GRID_OPACITY_DEFAULT, drawGrid, gridChoice } from '../lib/sketch-grid';
   import { looks } from '../lib/ink';
@@ -44,7 +45,7 @@ import { planFrame } from '../lib/snap-types';
   import { guideSets } from '../lib/clip-walls.svelte';
   import { drawGuides, guideThings } from '../lib/clip-walls';
   import { cloudOpacity, sectionDots } from '../lib/depth-view';
-  import { cave, changed, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, filter, wireFilter, haloFade, haloOn, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
+  import { cave, changed, option, selectedIds, selectIds, toggleSelected, setPick, togglePick, filter, wireFilter, haloFade, haloOn, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
   import { drawScan } from '../lib/scan-draw';
   import { cleanScan, cleaned, givePoint, have, placedOutline, scanImage, scans, scansUnder, waitingForPoint } from '../lib/scans.svelte';
   import { piecePath, scanRefId } from '../lib/scan-ref';
@@ -832,6 +833,8 @@ import { planFrame } from '../lib/snap-types';
     else doUndo();
   }
 
+  $effect(() => offerCommands('section', { fit, step }));
+
   function step(by: number) {
     const next = stations[index + by];
     if (next) cave.station = next.id;
@@ -942,8 +945,6 @@ import { planFrame } from '../lib/snap-types';
       {#each stations as s}<option value={s.id}>{s.label}{s.outlined ? '' : ' (no walls)'}{s.sketches ? ` · ${s.sketches} sketch${s.sketches === 1 ? '' : 'es'}` : ''}</option>{/each}
     </select>
     <button title="Next station" disabled={index < 0 || index >= stations.length - 1} onclick={() => step(1)}><ChevronRight size={15} /></button>
-    <!-- this Cross Section's own scans switch: the Map and the Profile keep theirs -->
-    <label class="show" title="Show the scanned section pages aligned under this Cross Section (only here; the Map and the Profile have their own)"><input type="checkbox" checked={option('showScansSection', true)} onchange={(e) => setOption('showScansSection', e.currentTarget.checked)} /> Scans</label>
     <PanelUndo scope="section" label="in this cross section" />
     <button title="Fit (or double middle-click)" onclick={fit}><Maximize size={15} /></button>
   </div>
@@ -962,10 +963,8 @@ import { planFrame } from '../lib/snap-types';
   .bar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; width: fit-content; max-width: calc(100% - 16px); }
   select, button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; display: inline-grid; place-items: center; }
   select { max-width: 200px; }
-  .show { display: flex; gap: 4px; align-items: center; color: var(--muted); }
   button:disabled { opacity: 0.4; cursor: default; }
   .note { position: absolute; left: 8px; right: 8px; bottom: 8px; padding: 6px 10px; font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
   .note.warn { color: var(--text); border-color: var(--warn); }
   .empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; color: var(--muted); font-size: 13px; }
-  .show { display: flex; gap: 4px; align-items: center; color: var(--muted); font-size: 12px; white-space: nowrap; }
 </style>
