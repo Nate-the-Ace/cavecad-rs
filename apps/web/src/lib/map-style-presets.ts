@@ -18,6 +18,14 @@ export interface KindParts {
   linetype?: string;
   mask?: boolean;
   maskScale?: number;
+  /** Words kinds: type family, italic, case, letter spacing (em) and size (pt). */
+  font?: string;
+  italic?: boolean;
+  case?: string;
+  spacing?: number;
+  sizePt?: number;
+  /** Line kinds: tapered ends, paper mm. */
+  taperMm?: number;
 }
 
 /** The pseudo-kind `engine.mapStyleParts()` files the sheet look under: `{ 'fill.mode': 'flat', ... }`, stored text. */
@@ -71,6 +79,12 @@ export function ownPresetFrom(name: string, s: PanelStyle): OwnPreset {
     if (k.linetype) out.push([kind, 'linetype', k.linetype]);
     if (k.mask !== undefined) out.push([kind, 'mask', k.mask ? '1' : '0']);
     if (k.maskScale !== undefined) out.push([kind, 'maskscale', String(k.maskScale)]);
+    if (k.font) out.push([kind, 'font', k.font]);
+    if (k.italic !== undefined) out.push([kind, 'italic', k.italic ? '1' : '0']);
+    if (k.case) out.push([kind, 'case', k.case]);
+    if (k.spacing !== undefined) out.push([kind, 'spacing', String(k.spacing)]);
+    if (k.sizePt !== undefined) out.push([kind, 'size', String(k.sizePt)]);
+    if (k.taperMm !== undefined) out.push([kind, 'taper', String(k.taperMm)]);
   }
   return { name, base: s.preset, paper: s.paper, parts: out };
 }

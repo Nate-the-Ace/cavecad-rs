@@ -35,6 +35,11 @@ fn entry(
         "color": look.color.hex(), "mm": look.mm_rounded(), "weight": look.weight_mm * PX_PER_MM,
         "opacity": look.opacity, "linetype": look.linetype, "pattern": pattern_of(&look.linetype),
         "mask": look.mask, "maskScale": look.mask_scale,
+        // words parts (drawn only for words kinds) and the taper (drawn only for line kinds) are on every entry, with
+        // their defaults where they do not apply; `words` and `line` say which apply
+        "font": look.font.name(), "italic": look.italic, "case": look.case.name(),
+        "spacing": look.spacing_em, "sizePt": look.size_pt, "taperMm": look.taper_mm,
+        "words": cave_style::is_words_kind(key), "line": cave_style::is_line_kind(key),
         "under_opacity": under, "layer": layer,
         // the built-in look, which no Map Style changes: the working views draw with it, only sheets take the style
         "base": {
@@ -53,7 +58,7 @@ pub fn palette() -> String {
         .iter()
         .map(|s| {
             let base = default_look(s);
-            let look = o.apply(s.key, p.look(base.clone(), s.ink));
+            let look = o.apply(s.key, p.kind_look(s.key, base.clone(), s.ink));
             entry(
                 s.key,
                 s.label,
@@ -101,7 +106,8 @@ pub fn map_style() -> String {
     .to_string()
 }
 
-/// The cave's own Map Style changes by kind as JSON `{kind: {color?, mm?, opacity?, linetype?, mask?, maskScale?}}`,
+/// The cave's own Map Style changes by kind as JSON `{kind: {color?, mm?, opacity?, linetype?, mask?, maskScale?,
+/// font?, italic?, case?, spacing?, sizePt?, taperMm?}}`,
 /// plus, when the cave changed the sheet look, `sheet: {"fill.mode": "flat", "overlap.gap": "1", ...}` (each part it
 /// set, as stored text) and, when it changed the page look, `page: {"title": "banner", ...}`: only the parts the cave set, so they can be saved as the caver's own preset.
 #[wasm_bindgen]
@@ -129,6 +135,24 @@ pub fn map_style_parts() -> String {
             }
             if let Some(s) = p.mask_scale {
                 m.insert("maskScale".into(), s.into());
+            }
+            if let Some(f) = p.font {
+                m.insert("font".into(), f.name().into());
+            }
+            if let Some(i) = p.italic {
+                m.insert("italic".into(), i.into());
+            }
+            if let Some(c) = p.case {
+                m.insert("case".into(), c.name().into());
+            }
+            if let Some(s) = p.spacing_em {
+                m.insert("spacing".into(), s.into());
+            }
+            if let Some(s) = p.size_pt {
+                m.insert("sizePt".into(), s.into());
+            }
+            if let Some(t) = p.taper_mm {
+                m.insert("taperMm".into(), t.into());
             }
             (k.clone(), serde_json::Value::Object(m))
         })
@@ -170,6 +194,10 @@ fn sheet_parts_text(p: &cave_style::SheetParts) -> serde_json::Map<String, serde
         ("overlap.covers", p.covers.map(switch)),
         ("overlap.light", p.light.map(num)),
         ("overlap.soft", p.soft.map(num)),
+        ("ink.on", p.ink_on.map(switch)),
+        ("ink.wobble", p.ink_wobble.map(num)),
+        ("ink.swell", p.ink_swell.map(num)),
+        ("ink.taper", p.ink_taper.map(num)),
     ]
     .into_iter()
     .filter_map(|(k, v)| v.map(|v| (k.to_string(), v.into())))
@@ -177,7 +205,8 @@ fn sheet_parts_text(p: &cave_style::SheetParts) -> serde_json::Map<String, serde
 }
 
 /// The open cave's sheet look as JSON: its preset's, with the cave's own settings on top, each in range.
-/// `{fillMode, fillColor, fillOpacity, edge, texture, overlap: {gap, dashed, shadow, covers, light, soft}}`.
+/// `{fillMode, fillColor, fillOpacity, edge, texture, overlap: {gap, dashed, shadow, covers, light, soft},
+/// ink: {on, wobble, swell, taper}}`.
 #[wasm_bindgen]
 pub fn sheet_look() -> String {
     serde_json::to_string(&cave_style::resolve_sheet_look(&overrides()))
@@ -205,16 +234,17 @@ fn settings_edit(
     }
 }
 
-/// Sets one part (`color`, `weight` mm, `opacity`, `linetype`, `mask`, `maskscale`) of a kind's look. One undo step
-/// in Settings. Returns `ok` or `error: ...`.
+/// Sets one part (`color`, `weight` mm, `opacity`, `linetype`, `mask`, `maskscale`, `font` `sans|serif|mono|cond`,
+/// `italic` `1`/`0`, `case` `as|upper|small`, `spacing` 0 to 1 em, `size` 4 to 40 pt, `taper` 0 to 10 mm) of a kind's
+/// look. One undo step in Settings. Returns `ok` or `error: ...`.
 #[wasm_bindgen]
 pub fn set_kind_look(kind: &str, part: &str, value: &str) -> String {
     settings_edit(|doc| cave_draw::set_kind_look(doc, kind, part, value))
 }
 
 /// Sets one part of the sheet look (`fill.mode`, `fill.color`, `fill.opacity`, `fill.edge`, `texture`,
-/// `overlap.gap|dashed|shadow|covers` `1`/`0`, `overlap.light` degrees, `overlap.soft` 1 to 12). One undo step in
-/// Settings. Returns `ok` or `error: ...`.
+/// `overlap.gap|dashed|shadow|covers` `1`/`0`, `overlap.light` degrees, `overlap.soft` 1 to 12, `ink.on` `1`/`0`,
+/// `ink.wobble|swell|taper` 0 to 1). One undo step in Settings. Returns `ok` or `error: ...`.
 #[wasm_bindgen]
 pub fn set_sheet_look(part: &str, value: &str) -> String {
     settings_edit(|doc| cave_draw::set_sheet_look(doc, part, value))
@@ -274,7 +304,8 @@ pub fn apply_own_preset(json: &str) -> String {
 /// The histories a line's own look may be set in: only the Sheet panel's, since the look shows only on sheets.
 const LOOK_SCOPES: &[&str] = &["sheets"];
 
-/// Sets (or with `""` clears to By Kind) one part (`color`, `weight`, `opacity`, `mask`, `maskscale`) of a drawn
+/// Sets (or with `""` clears to By Kind) one part (`color`, `weight`, `opacity`, `mask`, `maskscale`, `font`,
+/// `italic`) of a drawn
 /// line's own look, recorded as one undo step in `scope`'s history (only `sheets`): the Sheet panel sets a line's look
 /// from what is picked on a sheet, so its Undo takes it back and the Map's does not.
 #[wasm_bindgen]
@@ -301,6 +332,52 @@ pub fn set_line_look_in(scope: &str, id: &str, part: &str, value: &str) -> Strin
         Ok(()) => "ok".into(),
         Err(e) => format!("error: {e}"),
     }
+}
+
+/// Copy look: gives each drawn thing in `to_ids_json` (a JSON array of ids) the own look of `from_id` (colour, weight,
+/// opacity, mask, mask size, font, italic; a part `from_id` takes By Kind is copied as By Kind). One undo step in
+/// `sheets`, since the look shows only on sheets. Returns `ok` or `error: ...`; nothing changes on an error.
+#[wasm_bindgen]
+pub fn copy_item_look(from_id: &str, to_ids_json: &str) -> String {
+    let Ok(from) = from_id.parse::<cave_id::Id>() else {
+        return "error: no such line".into();
+    };
+    let Ok(texts) = serde_json::from_str::<Vec<String>>(to_ids_json) else {
+        return "error: not a list of ids".into();
+    };
+    let Ok(to) = texts
+        .iter()
+        .map(|t| t.parse::<cave_id::Id>())
+        .collect::<Result<Vec<_>, _>>()
+    else {
+        return "error: no such line".into();
+    };
+    let result = DOC.with(|d| {
+        let mut slot = d.borrow_mut();
+        let doc = slot.as_mut().ok_or("no cave is open")?;
+        let actions = cave_draw::copy_item_look(doc, from, &to).map_err(|e| format!("{e:?}"))?;
+        if actions.is_empty() {
+            return Ok::<(), String>(());
+        }
+        let edit = doc.edit(actions).map_err(|e| format!("{e:?}"))?;
+        record_edit("sheets", &edit);
+        Ok::<(), String>(())
+    });
+    match result {
+        Ok(()) => "ok".into(),
+        Err(e) => format!("error: {e}"),
+    }
+}
+
+/// Use for kind: writes the drawn thing `id`'s own look parts into its kind's Map Style settings and clears the thing
+/// back to By Kind, as one edit recorded in the `settings` history (one Undo there restores both). Returns `ok` or
+/// `error: ...`.
+#[wasm_bindgen]
+pub fn item_look_to_kind(id: &str) -> String {
+    let Ok(item) = id.parse::<cave_id::Id>() else {
+        return "error: no such line".into();
+    };
+    settings_edit(|doc| cave_draw::item_look_to_kind(doc, item))
 }
 
 #[cfg(test)]
@@ -339,6 +416,14 @@ mod tests {
                 "pattern",
                 "mask",
                 "maskScale",
+                "font",
+                "italic",
+                "case",
+                "spacing",
+                "sizePt",
+                "taperMm",
+                "words",
+                "line",
                 "under_opacity",
                 "layer",
             ] {
@@ -532,7 +617,7 @@ mod tests {
         );
         let lines: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true)).unwrap();
         let id = lines[0]["id"].as_str().unwrap().to_string();
-        assert_eq!(lines[0]["look"], ";;;;");
+        assert_eq!(lines[0]["look"], ";;;;;;");
         assert_eq!(set_line_look_in("sheets", &id, "color", "#ff0000"), "ok");
         let info: serde_json::Value = serde_json::from_str(&line_info(&id)).unwrap();
         assert!(info["look"].as_str().unwrap().starts_with("#ff0000;"));
@@ -572,10 +657,161 @@ mod tests {
             "the map's undo left the sheet's look alone"
         );
         assert!(undo("sheets"), "one step in the sheets' history");
-        assert_eq!(look(&id), ";;;;");
+        assert_eq!(look(&id), ";;;;;;");
         assert_eq!(
             set_line_look_in("sheets", "nope", "color", "#00aa00"),
             "error: no such line"
         );
+    }
+
+    fn draw_wall(kind: &str, y: f64) -> String {
+        let before: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true)).unwrap();
+        assert_eq!(
+            add_map_line(
+                kind,
+                &format!("[[0,{y}],[2,{y}],[4,{y}]]"),
+                "",
+                false,
+                true,
+                "",
+                ""
+            ),
+            "ok"
+        );
+        let after: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true)).unwrap();
+        after
+            .iter()
+            .map(|l| l["id"].as_str().unwrap().to_string())
+            .find(|id| !before.iter().any(|b| b["id"] == id.as_str()))
+            .expect("the new line")
+    }
+
+    fn look_of(id: &str) -> String {
+        let info: serde_json::Value = serde_json::from_str(&line_info(id)).unwrap();
+        info["look"].as_str().unwrap().to_string()
+    }
+
+    #[test]
+    fn palette_entries_carry_words_and_taper() {
+        open_demo(CAVE);
+        let n = entry_of("name");
+        assert_eq!(n["label"], "Passage name");
+        assert_eq!(n["layer"], "CAVE-NAMES");
+        assert_eq!(
+            (n["words"].clone(), n["line"].clone()),
+            (true.into(), false.into())
+        );
+        assert_eq!(n["font"], "sans");
+        assert_eq!(n["italic"], false);
+        assert_eq!(n["case"], "as");
+        assert_eq!(n["spacing"], 0.0);
+        assert_eq!(n["sizePt"], 12.0);
+        let w = entry_of("wall");
+        assert_eq!(
+            (w["words"].clone(), w["line"].clone()),
+            (false.into(), true.into())
+        );
+        assert_eq!(w["taperMm"], 0.0);
+        assert_eq!(set_kind_look("name", "font", "serif"), "ok");
+        assert_eq!(set_kind_look("name", "case", "upper"), "ok");
+        assert_eq!(set_kind_look("name", "size", "18"), "ok");
+        assert_eq!(set_kind_look("wall", "taper", "3"), "ok");
+        let n = entry_of("name");
+        assert_eq!(
+            (n["font"].clone(), n["case"].clone()),
+            ("serif".into(), "upper".into())
+        );
+        assert_eq!(n["sizePt"], 18.0);
+        assert_eq!(entry_of("wall")["taperMm"], 3.0);
+        let parts: serde_json::Value = serde_json::from_str(&map_style_parts()).unwrap();
+        assert_eq!(parts["name"]["font"], "serif");
+        assert_eq!(parts["name"]["case"], "upper");
+        assert_eq!(parts["name"]["sizePt"], 18.0);
+        assert_eq!(parts["wall"]["taperMm"], 3.0);
+        assert!(
+            parts["name"].get("italic").is_none(),
+            "only what the cave set"
+        );
+        assert_eq!(apply_preset("Field sketch"), "ok");
+        let n = entry_of("name");
+        assert_eq!(
+            (n["font"].clone(), n["italic"].clone()),
+            ("serif".into(), true.into())
+        );
+        assert_eq!(entry_of("wall")["taperMm"], 2.0);
+        assert_eq!(apply_preset("Blueprint"), "ok");
+        let t = entry_of("text");
+        assert_eq!(
+            (t["font"].clone(), t["case"].clone()),
+            ("cond".into(), "upper".into())
+        );
+        assert_eq!(t["spacing"], 0.15);
+    }
+
+    #[test]
+    fn the_sheet_look_carries_hand_ink() {
+        open_demo(CAVE);
+        let ink = &sheet_now()["ink"];
+        assert_eq!(ink["on"], false);
+        for f in ["wobble", "swell", "taper"] {
+            assert_eq!(ink[f], 0.5, "{f}");
+        }
+        assert_eq!(set_sheet_look("ink.on", "1"), "ok");
+        assert_eq!(set_sheet_look("ink.wobble", "0.9"), "ok");
+        let ink = &sheet_now()["ink"];
+        assert_eq!(
+            (ink["on"].clone(), ink["wobble"].clone()),
+            (true.into(), 0.9.into())
+        );
+        let parts: serde_json::Value = serde_json::from_str(&map_style_parts()).unwrap();
+        assert_eq!(parts[cave_draw::SHEET_KIND]["ink.on"], "1");
+        assert_eq!(parts[cave_draw::SHEET_KIND]["ink.wobble"], "0.9");
+        assert!(undo("settings") && undo("settings"));
+        assert_eq!(sheet_now()["ink"]["on"], false);
+        assert_eq!(apply_preset("Field sketch"), "ok");
+        assert_eq!(sheet_now()["ink"]["on"], true);
+    }
+
+    #[test]
+    fn copy_look_is_one_step_in_sheets() {
+        open_demo(CAVE);
+        let from = draw_wall("wall", 5.0);
+        let a = draw_wall("wall", 6.0);
+        let b = draw_wall("text", 7.0);
+        assert_eq!(set_line_look_in("sheets", &from, "color", "#aa0000"), "ok");
+        assert_eq!(set_line_look_in("sheets", &from, "font", "mono"), "ok");
+        assert_eq!(set_line_look_in("sheets", &a, "opacity", "0.4"), "ok");
+        let to = serde_json::json!([a, b]).to_string();
+        assert_eq!(copy_item_look(&from, &to), "ok");
+        assert_eq!(
+            look_of(&a),
+            "#aa0000;;;;;mono;",
+            "its own opacity went By Kind"
+        );
+        assert_eq!(look_of(&b), "#aa0000;;;;;mono;");
+        assert!(undo("sheets"), "one step takes back the whole paste");
+        assert_eq!(look_of(&a), ";;0.4;;;;");
+        assert_eq!(look_of(&b), ";;;;;;");
+        assert!(copy_item_look(&from, "nope").starts_with("error"));
+        assert!(copy_item_look("nope", &to).starts_with("error"));
+        assert!(copy_item_look(&from, r#"["nope"]"#).starts_with("error"));
+        assert_eq!(look_of(&a), ";;0.4;;;;", "an error changes nothing");
+    }
+
+    #[test]
+    fn use_for_kind_is_one_step_in_settings() {
+        open_demo(CAVE);
+        let id = draw_wall("text", 5.0);
+        assert_eq!(set_line_look_in("sheets", &id, "color", "#00aa00"), "ok");
+        assert_eq!(set_line_look_in("sheets", &id, "italic", "1"), "ok");
+        assert_eq!(item_look_to_kind(&id), "ok");
+        assert_eq!(look_of(&id), ";;;;;;");
+        assert_eq!(entry_of("text")["color"], "#00aa00");
+        assert_eq!(entry_of("text")["italic"], true);
+        assert!(undo("settings"), "one Undo in Settings restores both");
+        assert_eq!(look_of(&id), "#00aa00;;;;;;1");
+        assert_ne!(entry_of("text")["color"], "#00aa00");
+        assert_eq!(entry_of("text")["italic"], false);
+        assert!(item_look_to_kind("nope").starts_with("error"));
     }
 }

@@ -243,7 +243,8 @@ const isDrawn = (s: Subject): boolean => s.type === 'drawn';
 /** Lines and areas (anything with a pattern of its own): not symbols, text or a custom fill. */
 const hasPattern = (s: Subject): boolean => isDrawn(s) && !isStampKind(kindOf(s)) && kindOf(s) !== 'fill-custom';
 const isPlainLine = (s: Subject): boolean => isDrawn(s) && !isStampKind(kindOf(s)) && !isFillKind(kindOf(s));
-const hasWords = (s: Subject): boolean => isDrawn(s) && isStampKind(kindOf(s)) && (kindOf(s) === 'text' || kindOf(s) === 'callout' || !!drawn(s).text);
+/** Things with words: text, leaders, a symbol with words, and a passage name (a curve with its name along it, not a stamp). */
+const hasWords = (s: Subject): boolean => isDrawn(s) && (kindOf(s) === 'name' || (isStampKind(kindOf(s)) && (kindOf(s) === 'text' || kindOf(s) === 'callout' || !!drawn(s).text)));
 const isLeader = (s: Subject): boolean => isDrawn(s) && kindOf(s) === 'callout';
 
 /** Whether a drawn thing's kind has a mask in the cave's Map Style (what its Mask By Kind gives). */

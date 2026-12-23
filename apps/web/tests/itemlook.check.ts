@@ -1,11 +1,11 @@
-// A drawn line's own look as the engine sends it: `#rrggbb;mm;opacity;mask;maskscale`, each empty for By Kind.
+// A drawn line's own look as the engine sends it: `#rrggbb;mm;opacity;mask;maskscale;font;italic`, each empty for By Kind.
 import { parseItemLook, weightPx } from '../src/lib/item-look.ts';
 
 let failed = 0;
 const eq = (a: unknown, b: unknown, what: string) => {
   if (JSON.stringify(a) !== JSON.stringify(b)) { failed++; console.error(`FAIL ${what}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`); }
 };
-const none = { color: null, mm: null, opacity: null, mask: null, maskScale: null };
+const none = { color: null, mm: null, opacity: null, mask: null, maskScale: null, font: null, italic: null };
 eq(parseItemLook('#00aa00;0.6;'), { ...none, color: '#00aa00', mm: 0.6 }, 'colour and weight');
 eq(parseItemLook('#00AA00;;'), { ...none, color: '#00aa00' }, 'colour read in lower case');
 eq(parseItemLook(';;;0'), { ...none, mask: false }, 'mask off');
@@ -16,6 +16,12 @@ eq(parseItemLook(';;;;0.2'), { ...none, maskScale: 1 }, 'mask scale held to 1');
 eq(parseItemLook(';;0.5'), { ...none, opacity: 0.5 }, 'opacity only');
 eq(parseItemLook(';99;'), { ...none, mm: 3 }, 'weight held to the engine range');
 eq(parseItemLook(''), none, 'empty');
+eq(parseItemLook(';;;;;;'), none, 'seven empty slots');
+eq(parseItemLook(';;;;;serif;1'), { ...none, font: 'serif', italic: true }, 'font and italic');
+eq(parseItemLook(';;;;;cond;0'), { ...none, font: 'cond', italic: false }, 'condensed, upright');
+eq(parseItemLook('#00aa00;0.6;;;;mono;'), { ...none, color: '#00aa00', mm: 0.6, font: 'mono' }, 'font beside colour and weight');
+eq(parseItemLook(';;;;;Serif;yes'), none, 'an unknown font and italic are By Kind');
+eq(parseItemLook(';;;;'), none, 'an older five-slot look');
 eq(parseItemLook(undefined), none, 'missing');
 eq(parseItemLook('blue;x;2'), { ...none, opacity: 1 }, 'junk ignored, opacity held');
 // A paper weight in pixels: true size on a sheet, the old screen pixels when no paper scale is known, never under a hairline.

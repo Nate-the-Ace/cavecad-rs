@@ -16,7 +16,7 @@ const rand = () => {
 const int = (n: number) => Math.floor(rand() * n);
 const pick = <T>(xs: T[]): T => xs[int(xs.length)];
 
-const parts = ['', ' ', '#00aa00', '#ABCDEF', '#abc', '#gggggg', 'red', '0', '1', '-1', '0.5', '1.25', '3', '99', '-0', '1e308', '-1e308', '1e-320',
+const parts = ['', ' ', 'sans', 'serif', 'mono', 'cond', 'Serif', ' mono ', '#00aa00', '#ABCDEF', '#abc', '#gggggg', 'red', '0', '1', '-1', '0.5', '1.25', '3', '99', '-0', '1e308', '-1e308', '1e-320',
   'NaN', 'nan', 'Infinity', '-Infinity', 'inf', '0x10', '  2  ', '1,5', '١', '🦇', '\u0000', '￿', '\ud800', 'true', 'null', ';', '\n'];
 function junk(): string {
   switch (int(8)) {
@@ -26,7 +26,7 @@ function junk(): string {
     case 3: return Array.from({ length: 10000 }, () => pick(['#', ';', '1', '.', 'a', 'e', '-'])).join('');
     case 4: return String.fromCharCode(...Array.from({ length: int(64) }, () => int(256)));
     case 5: return String.fromCodePoint(...Array.from({ length: int(32) }, () => int(0x110000) & ~0x800)); // no lone surrogates from here
-    case 6: return Array.from({ length: 5 }, () => (rand() < 0.5 ? String(rand() * 10 - 3) : pick(parts))).join(';');
+    case 6: return Array.from({ length: 7 }, () => (rand() < 0.5 ? String(rand() * 10 - 3) : pick(parts))).join(';');
     default: return Array.from({ length: int(12) }, () => String.fromCharCode(int(0x10000))).join(pick([';', '', ' ']));
   }
 }
@@ -52,6 +52,8 @@ for (let i = 0; i < 5000; i++) {
   if (!inRange(out.opacity, 0, 1)) bad('opacity', input, out);
   if (!inRange(out.maskScale, 1, 3)) bad('mask scale', input, out);
   if (!(out.mask === true || out.mask === false || out.mask === null)) bad('mask', input, out);
+  if (!(out.font === null || (itemLook.FONTS as readonly string[]).includes(out.font))) bad('font', input, out);
+  if (!(out.italic === true || out.italic === false || out.italic === null)) bad('italic', input, out);
 }
 for (const odd of [undefined, null, 42, {}] as unknown as string[]) {
   try { parseItemLook(odd); } catch (e) { bad(`threw on ${String(odd)}: ${e}`, String(odd), null); }

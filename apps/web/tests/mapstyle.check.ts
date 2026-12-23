@@ -13,6 +13,8 @@ eq(ownPresetFrom('m', { preset: 'Blueprint', paper: '#000000', kinds: { label: {
   [['label', 'opacity', '0.5'], ['label', 'linetype', 'dashed'], ['label', 'mask', '1'], ['label', 'maskscale', '1.25']], 'mask and the rest');
 eq(ownPresetFrom('s', { preset: 'Classic ink', paper: '#ffffff', kinds: { sheet: { 'fill.mode': 'flat', 'overlap.shadow': '1' } } }).parts,
   [['sheet', 'fill.mode', 'flat'], ['sheet', 'overlap.shadow', '1']], 'the sheet look is carried by part name');
+eq(ownPresetFrom('w', { preset: 'Classic ink', paper: '#ffffff', kinds: { name: { font: 'serif', italic: true, case: 'upper', spacing: 0.15, sizePt: 14 }, wall: { taperMm: 2 } } }).parts,
+  [['name', 'font', 'serif'], ['name', 'italic', '1'], ['name', 'case', 'upper'], ['name', 'spacing', '0.15'], ['name', 'size', '14'], ['wall', 'taper', '2']], 'words parts and taper');
 const stored = JSON.stringify([{ ...p, future: 42 }]);
 eq((readOwnPresets(stored)[0] as unknown as { future: number }).future, 42, 'unknown key carried');
 eq(readOwnPresets(stored)[0].parts, p.parts, 'parts read back');

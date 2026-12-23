@@ -5,6 +5,7 @@ import { sheet_unband } from '../wasm/cave_wasm.js';
 import { sheet_passage } from '../wasm/cave_wasm.js';
 import { sheet_look, set_sheet_look } from '../wasm/cave_wasm.js';
 import { page_look, set_page_look, sheet_add_profile, sheet_add_inset, sheet_legend } from '../wasm/cave_wasm.js';
+import { copy_item_look, item_look_to_kind } from '../wasm/cave_wasm.js';
 import { wireCaveDb } from './cavedb-browser';
 import { NOT_THIS_CAVE, type CaveIssue, type Touched } from './handoff';
 
@@ -627,6 +628,22 @@ export interface TypeStyle {
   mask: boolean;
   /** How big the mask is against the thing's own extent (1.0 its border, 1.1 ten percent larger). */
   maskScale: number;
+  /** Words kinds (`words`): type family. Every entry carries the words parts and the taper, with defaults where they do not apply. */
+  font: 'sans' | 'serif' | 'mono' | 'cond';
+  /** Words kinds: italic. */
+  italic: boolean;
+  /** Words kinds: as typed, all capitals, small capitals. */
+  case: 'as' | 'upper' | 'small';
+  /** Words kinds: letter spacing, em (0–1). */
+  spacing: number;
+  /** Words kinds: type size, points on paper (4–40). */
+  sizePt: number;
+  /** Line kinds (`line`): open ends thin to a point over this many paper mm (0–10; 0 none). */
+  taperMm: number;
+  /** A words kind (label, text, callout, name): the words parts apply. */
+  words: boolean;
+  /** A line kind: the taper applies. */
+  line: boolean;
   under_opacity: number;
   layer: string;
   /** The kind's built-in look, which no Map Style changes: screen weight (pixels), opacity and paper pattern (mm). The
@@ -641,9 +658,11 @@ export interface SheetLook {
   edge: number;
   texture: 'none' | 'grain' | 'wash' | 'parchment' | 'linen' | 'grid' | 'rock';
   overlap: { gap: boolean; dashed: boolean; shadow: boolean; covers: boolean; light: number; soft: number };
+  /** Hand ink on sheets: on, and how strongly lines wobble, swell and taper (0–1, 0.5 the usual look). */
+  ink: { on: boolean; wobble: number; swell: number; taper: number };
 }
 /** A sheet-look setting `setSheetLook` takes. */
-export type SheetLookPart = 'fill.mode' | 'fill.color' | 'fill.opacity' | 'fill.edge' | 'texture' | 'overlap.gap' | 'overlap.dashed' | 'overlap.shadow' | 'overlap.covers' | 'overlap.light' | 'overlap.soft';
+export type SheetLookPart = 'fill.mode' | 'fill.color' | 'fill.opacity' | 'fill.edge' | 'texture' | 'overlap.gap' | 'overlap.dashed' | 'overlap.shadow' | 'overlap.covers' | 'overlap.light' | 'overlap.soft' | 'ink.on' | 'ink.wobble' | 'ink.swell' | 'ink.taper';
 /** The cave's Map Style as the panel shows it. */
 export interface MapStyle {
   preset: string;
@@ -1034,8 +1053,8 @@ const rawEngine = {
   /** The cave's Map Style (preset, paper, which kinds differ). */
   mapStyle: (): MapStyle => JSON.parse(map_style()),
   /** The cave's own Map Style changes by kind: only the parts it set (to save as the caver's own preset). */
-  mapStyleParts: (): Record<string, { color?: string; mm?: number; opacity?: number; linetype?: string; mask?: boolean; maskScale?: number }> => JSON.parse(map_style_parts()),
-  /** Sets one part of a kind's look (`color`, `weight` mm, `opacity`, `linetype`, `mask`, `maskscale`): one undo step in Settings. */
+  mapStyleParts: (): Record<string, { color?: string; mm?: number; opacity?: number; linetype?: string; mask?: boolean; maskScale?: number; font?: string; italic?: boolean; case?: string; spacing?: number; sizePt?: number; taperMm?: number }> => JSON.parse(map_style_parts()),
+  /** Sets one part of a kind's look (`color`, `weight` mm, `opacity`, `linetype`, `mask`, `maskscale`, `font`, `italic`, `case`, `spacing` em, `size` pt, `taper` mm): one undo step in Settings. */
   setKindLook: (kind: string, part: string, value: string): string => afterStyle(set_kind_look(kind, part, value)),
   /** The cave's sheet look (fill, texture, overlaps), resolved and in range. */
   sheetLook: (): SheetLook => JSON.parse(sheet_look()),
@@ -1054,7 +1073,11 @@ const rawEngine = {
   /** Applies a caver's own preset: one undo step in Settings. */
   applyOwnPreset: (p: { base: string; paper?: string; parts: [string, string, string][] }): string => afterStyle(apply_own_preset(JSON.stringify(p))),
   /** Sets (or with '' clears to By Kind) one part of a drawn line's own look, as one undo step in the Sheet panel's `sheets` history (the only scope the engine takes). */
-  setLineLookIn: (scope: Scope, id: string, part: 'color' | 'weight' | 'opacity' | 'mask' | 'maskscale', value: string): string => set_line_look_in(scope, id, part, value),
+  setLineLookIn: (scope: Scope, id: string, part: 'color' | 'weight' | 'opacity' | 'mask' | 'maskscale' | 'font' | 'italic', value: string): string => set_line_look_in(scope, id, part, value),
+  /** Copy look: gives each of `to` the own look of `from` (By Kind parts copied as By Kind): one undo step in `sheets`. */
+  copyItemLook: (from: string, to: string[]): string => copy_item_look(from, JSON.stringify(to)),
+  /** Use for kind: the item's own look becomes its kind's and the item goes back to By Kind: one undo step in Settings. */
+  itemLookToKind: (id: string): string => afterStyle(item_look_to_kind(id)),
   /** Copies this device's halo into a cave that has none, on no undo history. */
   haloAdopt: (h: HaloSettings): string => halo_adopt(JSON.stringify(h)),
   /** The cave's location, downloaded surface and candidate entrance (`{ error }` with no cave open). */
