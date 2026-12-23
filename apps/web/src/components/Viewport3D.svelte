@@ -47,7 +47,7 @@
   import { locateEntrance, entrancePick, pickEntrance, pickUndoable, surface, undoEntrancePick } from '../lib/surface.svelte';
   import { passageLog } from '../lib/passage-log';
   import { terrainSampler } from '../lib/terrain';
-  import { formatLength, formatVolume, unitName } from '../lib/units';
+  import { formatLength, unitName } from '../lib/units';
   import { buildVoid, stopVoid, voidState } from '../lib/void.svelte';
 
   let wrap: HTMLDivElement;
@@ -769,18 +769,6 @@
     });
   });
 
-  /** The Map's status while the void builds, then its volume. */
-  const voidLine = $derived.by(() => {
-    if (option<string>('passage3d', 'void') !== 'void' || !cave.hasCave) return '';
-    if (voidState.building) return `Building cave void ${Math.round(voidState.progress * 100)}%`;
-    const w = voidState.whole;
-    if (!w || !w.finished) return '';
-    const parts = [`Void ${formatVolume(w.void_m3, cave.units)}`];
-    if (voidState.shown) parts.push(`shown ${formatVolume(voidState.shown.void_m3, cave.units)}`);
-    if (w.cut_back_m3 > 0.05) parts.push(`clips cut back ${formatVolume(w.cut_back_m3, cave.units)}`);
-    return parts.join(' · ');
-  });
-
   // Every edit (a notebook reading, a station, an undo) redraws the survey, without re-framing it.
   let rereadFrame = 0;
   $effect(() => {
@@ -1041,7 +1029,7 @@
   {#if timelineTrips}
     <TripTimeline trips={timelineTrips} onChange={refresh} onClose={() => (timelineTrips = null)} />
   {/if}
-  {#if phone.on || hidden > 0 || levelChoice || drawHint || entrancePick.message || voidLine || status}
+  {#if phone.on || hidden > 0 || levelChoice || drawHint || entrancePick.message || status}
   <div class="bar">
     <!-- The phone has no ribbon: one dropdown named for the cave holds the map's controls (undo, snap on/off, what is
          shown). The desktop has them in the Map's contextual tab (components/tabs/map-tab.ts) and names the cave in the
@@ -1128,7 +1116,7 @@
     {#if levelChoice}
       <button class="on" title="This line starts where two passages overlap. Move it to the other level." onclick={flipLevel}>Other level</button>
     {/if}
-    {#if drawHint}<button class="warn" title="Drawing on the map works in the Top view" onclick={() => mapCommands.look?.(LOOK_FROM.top)}><Square size={14} /> {drawHint}</button>{:else if entrancePick.message}<span class="status pick">{entrancePick.message}{#if entrancePick.canUndo}<button title="Put the entrance and its surface back as they were before this pick" onclick={undoPick}>Undo</button>{/if}<button title="Dismiss" aria-label="Dismiss" onclick={() => ((entrancePick.message = ''), (entrancePick.canUndo = false))}><X size={13} /></button></span>{:else if voidLine || status}<span class="status">{voidLine || status}</span>{/if}
+    {#if drawHint}<button class="warn" title="Drawing on the map works in the Top view" onclick={() => mapCommands.look?.(LOOK_FROM.top)}><Square size={14} /> {drawHint}</button>{:else if entrancePick.message}<span class="status pick">{entrancePick.message}{#if entrancePick.canUndo}<button title="Put the entrance and its surface back as they were before this pick" onclick={undoPick}>Undo</button>{/if}<button title="Dismiss" aria-label="Dismiss" onclick={() => ((entrancePick.message = ''), (entrancePick.canUndo = false))}><X size={13} /></button></span>{:else if status}<span class="status">{status}</span>{/if}
   </div>
   {/if}
   <div class="cube" class:locked>
