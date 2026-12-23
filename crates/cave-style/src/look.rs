@@ -100,6 +100,19 @@ pub fn linetype_name(lt: Linetype) -> &'static str {
     }
 }
 
+/// The built-in linetype a stored name stands for (`linetype_name` backwards); `None` for a caver's own (`pat:Name`)
+/// or an unknown name.
+pub fn linetype_from_name(name: &str) -> Option<Linetype> {
+    match name {
+        "solid" => Some(Linetype::Solid),
+        "dashed" => Some(Linetype::Dashed),
+        "longdash" => Some(Linetype::LongDash),
+        "sparse" => Some(Linetype::Sparse),
+        "dashdot" => Some(Linetype::DashDot),
+        _ => None,
+    }
+}
+
 /// True for a linetype a look may name: a built-in one or a caver's own (`pat:Name`).
 pub fn known_linetype(name: &str) -> bool {
     matches!(name, "solid" | "dashed" | "longdash" | "sparse" | "dashdot")

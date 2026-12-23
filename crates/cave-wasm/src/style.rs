@@ -18,15 +18,7 @@ fn overrides() -> Overrides {
 
 /// A linetype's paper pattern in mm (a caver's own pattern has none here: the viewer lays its marks out).
 fn pattern_of(linetype: &str) -> Vec<f64> {
-    use cave_style::Linetype::*;
-    let lt = match linetype {
-        "dashed" => Dashed,
-        "longdash" => LongDash,
-        "sparse" => Sparse,
-        "dashdot" => DashDot,
-        _ => Solid,
-    };
-    lt.paper_mm().to_vec()
+    cave_style::linetype_from_name(linetype).map_or_else(Vec::new, |lt| lt.paper_mm().to_vec())
 }
 
 fn entry(
@@ -251,6 +243,31 @@ mod tests {
         assert_eq!(entry_of("ledge")["color"], "#00ff00");
         assert_eq!(style_now()["paper"], "#eeeeee");
         assert!(apply_own_preset("nope").starts_with("error"));
+    }
+
+    #[test]
+    fn a_symbols_own_look_wins_over_its_familys() {
+        open_demo(CAVE);
+        let cat = cave_symbols::catalogue();
+        let (sym, sibling) = cat
+            .iter()
+            .find_map(|a| {
+                cat.iter()
+                    .find(|b| b.category == a.category && b.key != a.key)
+                    .map(|b| (a, b))
+            })
+            .expect("a family with two symbols");
+        assert_eq!(
+            set_kind_look(&family_key(&sym.category), "color", "#0000aa"),
+            "ok"
+        );
+        assert_eq!(set_kind_look(&sym.key, "color", "#bb0000"), "ok");
+        assert_eq!(entry_of(&sym.key)["color"], "#bb0000", "its own look");
+        assert_eq!(
+            entry_of(&sibling.key)["color"],
+            "#0000aa",
+            "the family's look"
+        );
     }
 
     #[test]

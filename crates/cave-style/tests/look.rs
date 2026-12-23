@@ -149,3 +149,14 @@ fn mm_rounded_keeps_a_thousandth() {
     look.weight_mm = 0.123456;
     assert_eq!(look.mm_rounded(), 0.123);
 }
+
+#[test]
+fn linetype_names_round_trip() {
+    use cave_style::{LINETYPES, Linetype, linetype_from_name, linetype_name};
+    for lt in LINETYPES.iter().copied().chain([Linetype::Solid]) {
+        assert_eq!(linetype_from_name(linetype_name(lt)), Some(lt));
+    }
+    for junk in ["", "Dashed", "pat:Rope", "zigzag"] {
+        assert_eq!(linetype_from_name(junk), None, "{junk}");
+    }
+}

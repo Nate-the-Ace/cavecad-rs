@@ -815,9 +815,19 @@ export function loadEngine(): Promise<void> {
   return ready;
 }
 
+const paletteListeners = new Set<() => void>();
+
+/** Calls `cb` whenever the palette has been resolved again (a style edit, or a cave opened, synced or undone); returns the unsubscribe. */
+export function onPalette(cb: () => void): () => void {
+  paletteListeners.add(cb);
+  return () => paletteListeners.delete(cb);
+}
+
 /** Resolves the open cave's palette again so every view draws in its current Map Style. */
 function refreshPalette(): void {
-  if (loaded) setInkPalette(JSON.parse(palette()));
+  if (!loaded) return;
+  setInkPalette(JSON.parse(palette()));
+  for (const cb of paletteListeners) cb();
 }
 
 /** After a style edit: the palette is resolved again so every view redraws in the new look. */
@@ -831,6 +841,14 @@ function restyled<T>(value: T): T {
   refreshPalette();
   return value;
 }
+
+/** `value`, after resolving the palette again only when `changed` says the cave changed (a no-op call costs nothing). */
+function restyledIf<T>(value: T, changed: (v: T) => boolean): T {
+  if (changed(value)) refreshPalette();
+  return value;
+}
+const okCount = (r: string): boolean => r.startsWith('ok:') && r !== 'ok:0';
+const notError = (r: string): boolean => !r.startsWith('error:');
 
 const countOrWhy = (r: string): number | string => (r.startsWith('ok:') ? Number(r.slice(3)) : r.replace(/^error: /, ''));
 
@@ -1262,7 +1280,7 @@ const rawEngine = {
   /** Local edits since the last call (JSON ops, as a string; `[]` when none). */
   syncOutbox: (): string => sync_outbox(),
   /** Applies ops made on another device; returns how many applied. */
-  syncApply: (ops: string): number => restyled(sync_apply(ops)),
+  syncApply: (ops: string): number => restyledIf(sync_apply(ops), (n) => n > 0),
   /** The whole cave as JSON ops. */
   syncSnapshot: (): string => sync_snapshot(),
   /** Who is editing, for the cave file's history (identity.ts). */
@@ -1281,12 +1299,12 @@ const rawEngine = {
   },
   /** Merges another copy of the same cave (a stored file's tables) into the open one; returns how many ops were new, or null when it could not (a copy of a different cave is refused). */
   mergeImage: (image: string): number | null => {
-    const r = restyled(merge_image(image));
+    const r = restyledIf(merge_image(image), okCount);
     return r.startsWith('ok:') ? Number(r.slice(3)) : null;
   },
   /** Merges the cave of a sync file from another device into the open one: how many changes were new, or why not (`otherCave`: it is another cave's, and nothing changed). */
   mergeCopy: (image: string): { ok: true; added: number; touched: Touched[] } | { ok: false; error: string; otherCave: boolean } => {
-    const r = restyled(merge_image_report(image));
+    const r = restyledIf(merge_image_report(image), (x) => notError(x) && (JSON.parse(x) as { added: number }).added > 0);
     if (!r.startsWith('error:')) {
       const j = JSON.parse(r) as { added: number; touched: Touched[] };
       return { ok: true, added: j.added, touched: j.touched }; // what the applied ops touched: the sync's Details
@@ -1301,12 +1319,12 @@ const rawEngine = {
   },
   /** Brings the cave in `image` into the open cave: all its changes, then one step "Bring in <name>" that no panel undoes. `problem`: their changes came in but that step could not be recorded. */
   bringIn: (image: string, choices: BringInChoices): { ok: true; added: number; touched: Touched[]; problem?: string } | { ok: false; error: string } => {
-    const r = restyled(bring_in(image, JSON.stringify(choices)));
+    const r = restyledIf(bring_in(image, JSON.stringify(choices)), notError);
     return r.startsWith('error:') ? { ok: false, error: r.replace(/^error: /, '') } : { ok: true, ...(JSON.parse(r) as { added: number; touched: Touched[]; problem?: string }) };
   },
   /** Brings a later file of a cave already brought in: its new changes, then the renames and ties they call for. `problem` as `bringIn`. */
   bringInAgain: (image: string): { ok: true; added: number; touched: Touched[]; problem?: string } | { ok: false; error: string } => {
-    const r = restyled(bring_in_again(image));
+    const r = restyledIf(bring_in_again(image), notError);
     return r.startsWith('error:') ? { ok: false, error: r.replace(/^error: /, '') } : { ok: true, ...(JSON.parse(r) as { added: number; touched: Touched[]; problem?: string }) };
   },
   /** The ids of the caves the cave in `image` holds (its bring-in records), without opening it. */
@@ -1351,7 +1369,7 @@ const rawEngine = {
   },
   /** Puts everything staged back into the open cave; what was done, or a sentence. */
   repairPutBack: (): { restored: number; accepted: number; retyped: number; left_out: number } | string => {
-    const r = restyled(repair_put_back(Date.now()));
+    const r = restyledIf(repair_put_back(Date.now()), notError);
     return r.startsWith('error:') ? r.replace(/^error: /, '') : JSON.parse(r);
   },
   /** Renames the open cave; `ok` or `error: ...`. */
@@ -1404,7 +1422,7 @@ const rawEngine = {
   /** A plan picture of a cave version (its ops as JSON) without opening it: legs, walls, drawn lines and stations in metres. */
   previewOfOps: (ops: string): CavePicture | null => JSON.parse(preview_of_ops(ops)),
   /** Puts the open cave back to an earlier version of itself (its ops as JSON) as ONE new, undoable edit: nothing is forgotten. `ok:<changes>` or `error: ...`. */
-  restoreToOps: (target: string, current: string, scope: Scope = 'map'): string => restyled(restore_to_ops(target, current, scope)),
+  restoreToOps: (target: string, current: string, scope: Scope = 'map'): string => restyledIf(restore_to_ops(target, current, scope), okCount),
   /** The room id of a cave kept in its own format, without opening it ('' when none). */
   roomIdOfNative: (ops: string): string => room_id_of_native(ops),
   /** The stations a cross section can be cut at. */
@@ -1685,8 +1703,8 @@ const rawEngine = {
   },
   /** Undo and redo belong to a panel: each only touches what was done in that panel. */
   // (a Freeze or Thaw all made since the last edit is taken back first: it is the last thing the person did)
-  undo: (scope: Scope): boolean => restyled(viewUndo?.undo() ? true : undo(scope)),
-  redo: (scope: Scope): boolean => restyled(viewUndo?.redo() ? true : redo(scope)),
+  undo: (scope: Scope): boolean => restyledIf(viewUndo?.undo() ? true : undo(scope), (done) => done),
+  redo: (scope: Scope): boolean => restyledIf(viewUndo?.redo() ? true : redo(scope), (done) => done),
   editState: (scope: Scope): { undo: boolean; redo: boolean } => {
     const s = JSON.parse(edit_state(scope)) as { undo: boolean; redo: boolean };
     const v = viewUndo?.can();
