@@ -841,3 +841,21 @@ In the app: `removePage` (`lib/cave-pages.svelte.ts`) only hides. `scans.svelte.
   every cell tall, leaving most cells mostly empty), dragging one cell, sections inset on a map sheet.
 
 **Cave void** (2026-12-20, Nathan): the 3D passage is one closed void, the Smooth survey passage (drawn sections, LRUD and splays, filled gaps) joined with the space station clips' LiDAR saw, on a sparse grid (`crates/cave-void`). Where a clip saw the wall its measurement wins (it can cut back an oversized LRUD as well as add void the survey missed); compass-placed clips count a third. Fine 5 cm cells near clips, 20 cm elsewhere (the phone 10 cm near clips); the void replaces the tube in the Map's 3D view (Survey tube stays as a switch), labelled floor, wall and ceiling through a classifier registry, with its volume in the Map's status and the Cave Shelf. Spec `docs/superpowers/specs/2026-12-20-cave-void-design.md`.
+
+## 2026-12-22/23: Map Style (sheets only)
+
+Spec `docs/superpowers/specs/2026-12-22-map-style-design.md`, plan `docs/superpowers/plans/2026-12-22-map-style.md`, mockup `docs/prototypes/map-style-mockup.html`. It keeps the promise of a user-editable palette (Type palette, 2026-10-12), for printed sheets.
+
+- **The style lives with the cave**: `style.*` Settings in the `.cavecad` (`cave_draw::map_style`), undoable and merged in co-editing; `cave_style` resolves it (presets, `Overrides`).
+- **By Kind, like AutoCAD's ByLayer**: each kind sets the default look; a line, area, symbol or text set to its own colour, thickness or transparency keeps it until set back to By Kind (`FeatureColor`, `FeatureWeight`, `FeatureOpacity`, `FeatureMask`, `FeatureMaskScale`; new fields, added to the permanent list).
+- **Real colours**: RGB values, not theme roles. Colour sheets are drawn on the cave's paper colour whatever the app theme.
+- **A cave with no style is white paper, Classic ink**, whose colours are the old paper-theme colours, so an unstyled cave prints as before.
+- **Thickness is paper millimetres**, drawn at true paper size on a sheet; an item's own thickness is an absolute mm value.
+- **Presets**: Classic ink, Field sketch, Blueprint, Print B&W; a person's own presets follow the account (`cavecad.styles`, server pref `styles`).
+- **All kinds in v1**: lines, areas, point symbols, labels and notes.
+- **Sheets only, desktop only** (phones do not make sheets; the phone interface is set): the working views (3D Map, Profile, Cross Section, sketchpad) draw exactly as before, in the app theme. The Sheets ribbon tab has Style (preset with "(changed)", Save as preset, paper colour, Colour / B&W printing) and Kind (kind dropdown; colour, thickness, transparency, pattern, mask and mask size; reset to preset) groups, and the sheet in the Sheet panel is the live preview. A plain click on the sheet picks a line, symbol or word, Ctrl/Cmd-click adds, frames keep Shift-click; the "Picked on sheet" tab shows the registry's Look group. A phone Sheets screen was built and reverted the same day.
+- **Background mask** for symbols and words: a paper-coloured box that hides the lines beneath, By Kind or per item On / Off / By Kind; a leader's old paper backing is the same setting. **Mask size is a scale** about the thing's centre, 1.0 its own border, default 1.1, range 1.0 to 3.0.
+
+The first design styled the working views as well (the Map drawn in the cave's colours on its paper); it was built and then dropped at Nathan's request on 2026-12-23 (commit `0d35dea` put the working views back). Not done: floor tint, tapered walls, cut-outs where passages overlap.
+
+**Sheet furniture is an overlay** (2026-12-23): the title block, scale bar and north arrow are drawn over the map instead of a reserved band that shrank it. A sheet an older version kept with a band is brought over once when shown (`sheet_unband`: the main frame, if still at the old banded box, grows to the whole margin box; journalled and synced, off the undo history).

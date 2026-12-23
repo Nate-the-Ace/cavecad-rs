@@ -32,7 +32,8 @@ be thicker or a different colour than its kind. The map looks fixed. `docs/DESIG
    for symbols and words mask and mask size; reset to the preset). The sheet in the Sheet panel is the live preview.
    **Per item:** plain click on the sheet picks a line, symbol or word, Ctrl/Cmd-click adds, frames keep
    Shift-click; a contextual tab "Picked on sheet" shows the registry's Look group (Colour, Thickness,
-   Transparency, Mask, Mask size, each By Kind). No Alt-click. Mockup: `docs/prototypes/map-style-mockup.html`.
+   Transparency, Mask, Mask size, each By Kind). No Alt-click. Desktop only: phones do not make sheets (Nathan,
+   2026-12-23). Mockup: `docs/prototypes/map-style-mockup.html`.
 9. **Background mask for symbols and words** (Nathan, 2026-12-22): a paper-coloured padded box behind a symbol,
    label, text or callout that hides the lines beneath. By Kind default (`style.<kind>.mask`), and per item On, Off
    or By Kind (`FeatureMask`). A leader's existing paper backing (style flag `f`) reads as mask on and becomes the
@@ -134,7 +135,6 @@ colour through the new property writes `FeatureColor` and clears the style strin
 - **Sheets tab** (`components/Ribbon.svelte`, `components/SheetGroup.svelte`): Style and Kind groups as decision 8.
 - **Sheet panel** (`panels/SheetPanel.svelte`): picking lines, symbols and words on the sheet; the contextual
   tab draws the Look group from the registry for subjects picked on the sheet only.
-- **Phone**: the Sheets screen gets a Style button opening the two groups stacked; tapping on the sheet picks.
 - **Property registry** (`lib/style-props.ts`, `lib/property-defs.ts`): Colour, Thickness, Transparency, Mask,
   Mask size, group Look, each By Kind; they apply to things picked on the sheet.
 - **Own presets**: stored under `cavecad.styles`, following the account like `cavecad.aliases`; a preset
