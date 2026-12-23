@@ -31,8 +31,11 @@ export interface KindParts {
 /** The pseudo-kind `engine.mapStyleParts()` files the sheet look under: `{ 'fill.mode': 'flat', ... }`, stored text. */
 export const SHEET_KIND = 'sheet';
 
+/** The pseudo-kind the page look (title block, north arrow, scale bar styles) is filed under: `{ title: 'banner' }`. */
+export const PAGE_KIND = 'page';
+
 /** A cave's style as the Style group holds it: preset, paper and each changed kind's own parts (and, under
- * `SHEET_KIND`, the sheet look's parts by name). */
+ * `SHEET_KIND` and `PAGE_KIND`, the sheet and page looks' parts by name). */
 export interface PanelStyle {
   preset: string;
   paper: string;
@@ -68,8 +71,8 @@ export function readOwnPresets(text: string | null): OwnPreset[] {
 export function ownPresetFrom(name: string, s: PanelStyle): OwnPreset {
   const out: [string, string, string][] = [];
   for (const [kind, parts] of Object.entries(s.kinds)) {
-    if (kind === SHEET_KIND) {
-      for (const [part, v] of Object.entries(parts)) if (typeof v === 'string') out.push([SHEET_KIND, part, v]);
+    if (kind === SHEET_KIND || kind === PAGE_KIND) {
+      for (const [part, v] of Object.entries(parts)) if (typeof v === 'string') out.push([kind, part, v]);
       continue;
     }
     const k = parts as KindParts;
