@@ -23,8 +23,10 @@ Claude's calls (for review):
 - C1. Contextual tabs sit right of the fixed tabs, in this order: the running **command**, the **pick**, the **active
   panel**. A command starting still comes to the front (as today); the panel tab stays listed behind it.
 - C2. "Leaving" means another panel becomes active, or the panel closes. Clicking the ribbon itself never changes the
-  active panel. When the panel tab is in front and you click a fixed tab, that tab stays in front until you click into a
-  panel again.
+  active panel. When the panel tab is in front and you click a fixed tab, that tab stays in front until you switch to
+  another panel (or a Go to / showPanel brings one forward). Clicking again into the panel you are already in does not
+  bring its tab back (Nathan, 2026-12-23: "only on switching"), so opening the Draw tab and then drawing in the Map keeps
+  the Draw tab up.
 - C3. The active panel is shown by an accent line under its dockview tab (as in the mockup), so it is clear whose tab is up.
 - C4. The View tab keeps only what is not about one panel: Units, Panels, Drawing scale, Layout, Saved layouts. Its
   Passage, 3D colour, Map display (Ink style, Depth shading, Rock halo, halo settings, Thaw all) and wall-guide switches
