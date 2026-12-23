@@ -1,6 +1,6 @@
 //! Map Style doors (spec 2026-12-22-map-style-design): the resolved palette and the edits that change the style.
 
-use crate::{DOC, change_line, record_edit};
+use crate::{DOC, record_edit};
 use cave_style::{
     Ink, KindLook, Overrides, PALETTE, PX_PER_MM, default_look, family_key, preset_or_default,
     symbol_ink, symbol_look,
@@ -196,19 +196,17 @@ pub fn apply_own_preset(json: &str) -> String {
     })
 }
 
-/// Sets (or with `""` clears to By Kind) one part (`color`, `weight`, `opacity`, `mask`, `maskscale`) of a drawn
-/// line's own look. One undo step in its view's history.
-#[wasm_bindgen]
-pub fn set_line_look(id: &str, part: &str, value: &str) -> String {
-    change_line(id, |doc, line| {
-        cave_draw::set_item_look(doc, line, part, value)
-    })
-}
+/// The histories a line's own look may be set in: only the Sheet panel's, since the look shows only on sheets.
+const LOOK_SCOPES: &[&str] = &["sheets"];
 
-/// `set_line_look`, recorded as one undo step in `scope`'s history instead of the line's view: the Sheet panel sets a
-/// line's look from what is picked on a sheet, so its Undo (`sheets`) takes it back and the Map's does not.
+/// Sets (or with `""` clears to By Kind) one part (`color`, `weight`, `opacity`, `mask`, `maskscale`) of a drawn
+/// line's own look, recorded as one undo step in `scope`'s history (only `sheets`): the Sheet panel sets a line's look
+/// from what is picked on a sheet, so its Undo takes it back and the Map's does not.
 #[wasm_bindgen]
 pub fn set_line_look_in(scope: &str, id: &str, part: &str, value: &str) -> String {
+    if !LOOK_SCOPES.contains(&scope) {
+        return "error: a line's own look is set in the sheets history only".into();
+    }
     let Ok(line) = id.parse::<cave_id::Id>() else {
         return "error: no such line".into();
     };
@@ -375,7 +373,7 @@ mod tests {
     }
 
     #[test]
-    fn a_line_carries_its_own_look_and_changes_it_in_its_view() {
+    fn a_line_carries_its_own_look() {
         open_demo(CAVE);
         assert_eq!(
             add_map_line("wall", "[[0,5],[2,5],[4,5]]", "", false, true, "", ""),
@@ -384,14 +382,20 @@ mod tests {
         let lines: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true)).unwrap();
         let id = lines[0]["id"].as_str().unwrap().to_string();
         assert_eq!(lines[0]["look"], ";;;;");
-        assert_eq!(set_line_look(&id, "color", "#ff0000"), "ok");
+        assert_eq!(set_line_look_in("sheets", &id, "color", "#ff0000"), "ok");
         let info: serde_json::Value = serde_json::from_str(&line_info(&id)).unwrap();
         assert!(info["look"].as_str().unwrap().starts_with("#ff0000;"));
         let lines: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true)).unwrap();
         assert!(lines[0]["look"].as_str().unwrap().starts_with("#ff0000;"));
-        assert!(undo("map"), "one step in the map's history");
+        // only the Sheet panel's history takes a look
+        for scope in ["map", "settings", "", "profile"] {
+            assert!(
+                set_line_look_in(scope, &id, "color", "#00ff00").starts_with("error"),
+                "{scope}"
+            );
+        }
         let info: serde_json::Value = serde_json::from_str(&line_info(&id)).unwrap();
-        assert_eq!(info["look"], ";;;;");
+        assert!(info["look"].as_str().unwrap().starts_with("#ff0000;"));
     }
 
     #[test]

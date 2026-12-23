@@ -88,7 +88,7 @@ fn stored(part: &str, value: &str) -> Option<String> {
     match part {
         "color" => Rgb::parse(value).map(Rgb::hex),
         "weight" | "opacity" | "maskscale" => part_number(part, value).map(crate::short_number),
-        "linetype" => Some(value.trim().to_string()).filter(|l| known_linetype(l)),
+        "linetype" => Some(value.trim().to_string()).filter(|l| linetype_ok(l)),
         "mask" => match value.trim() {
             "1" | "on" | "true" => Some("1".into()),
             "0" | "off" | "false" => Some("0".into()),
@@ -98,8 +98,22 @@ fn stored(part: &str, value: &str) -> Option<String> {
     }
 }
 
+/// The longest kind name, or pattern name after `pat:`, a Map Style setting takes (characters).
+pub const MAX_STYLE_NAME: usize = 64;
+
+/// A line type a kind's look may be set to: a built-in one, or `pat:` and a pattern name of at most
+/// [`MAX_STYLE_NAME`] characters.
+fn linetype_ok(l: &str) -> bool {
+    known_linetype(l)
+        && l.strip_prefix("pat:")
+            .is_none_or(|n| n.chars().count() <= MAX_STYLE_NAME)
+}
+
 fn kind_ok(kind: &str) -> bool {
-    !kind.is_empty() && !kind.contains('.') && kind.chars().all(|c| c.is_ascii_graphic())
+    !kind.is_empty()
+        && kind.len() <= MAX_STYLE_NAME
+        && !kind.contains('.')
+        && kind.chars().all(|c| c.is_ascii_graphic())
 }
 
 /// Actions that set one part (`color`, `weight` mm, `opacity`, `linetype`, `mask`, `maskscale`) of a kind's look;

@@ -101,7 +101,6 @@ export const WRITES: readonly string[] = [
   'setPaper',
   'applyPreset',
   'applyOwnPreset',
-  'setLineLook',
   'setLineLookIn',
   'geoSetLocation',
   'geoAddEntrance',

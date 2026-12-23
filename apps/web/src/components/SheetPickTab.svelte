@@ -2,7 +2,7 @@
   // The contextual tab "Picked on sheet" (Map Style redirect R4): lines, symbols and words picked on a sheet in the Sheet
   // panel get ONLY the registry's Look group (Colour, Thickness, Transparency; Mask and Mask size for symbols, words and
   // leaders), and Done. The subjects say they were picked on the sheet (`source: 'sheet'`), which is what lets the Look
-  // apply (lib/style-props.ts); each change is one undo step in the line's view history and the sheet redraws.
+  // apply (lib/style-props.ts); each change is one undo step in the Sheet panel's history (`sheets`) and the sheet redraws.
   import { Check } from '@lucide/svelte';
   import RegistryGroup from './RegistryGroup.svelte';
   import { cave } from '../lib/cave.svelte';

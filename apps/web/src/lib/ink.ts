@@ -17,33 +17,17 @@ const HEX = /^#[0-9a-f]{6}$/i;
 
 /** Remembers the open cave's resolved palette and paper (call after the engine loads and after any style change). A
  *  missing or unreadable paper is white, never the last cave's. */
-export function setInkPalette(styles: TypeStyle[], paperColor?: string) {
+export function setInkPalette(styles: TypeStyle[], givenPaper?: string) {
   palette = new Map(styles.map((s) => [s.key, s]));
-  paper = typeof paperColor === 'string' && HEX.test(paperColor.trim()) ? paperColor.trim().toLowerCase() : '#ffffff';
+  paper = typeof givenPaper === 'string' && HEX.test(givenPaper.trim()) ? givenPaper.trim().toLowerCase() : '#ffffff';
   for (const f of listeners) f();
 }
 
 /** `#rrggbb` with an alpha as a CSS colour (the hex itself when fully opaque). */
-export function withAlpha(hex: string, alpha = 1): string {
+function withAlpha(hex: string, alpha = 1): string {
   if (alpha >= 1 || !HEX.test(hex)) return hex;
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${Math.max(0, alpha)})`;
-}
-
-/** `a` moved `t` of the way toward `b` (both `#rrggbb`). */
-export function mixHex(a: string, b: string, t: number): string {
-  if (!HEX.test(a) || !HEX.test(b)) return a;
-  const x = parseInt(a.slice(1), 16);
-  const y = parseInt(b.slice(1), 16);
-  const ch = (s: number) => Math.round(((x >> s) & 255) * (1 - t) + ((y >> s) & 255) * t);
-  return `#${((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, '0')}`;
-}
-
-/** The colour the open cave's Map Style gives a kind (with `alpha` times the kind's opacity); a colour that reads on the
- *  paper when the kind is not in the palette. */
-export function kindInk(kind: string, alpha = 1): string {
-  const st = palette.get(kind);
-  return st ? withAlpha(st.color, alpha * st.opacity) : paperInk(alpha);
 }
 
 /** The open cave's paper colour, `#rrggbb`. */

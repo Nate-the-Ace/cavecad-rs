@@ -40,6 +40,27 @@ fn cave_with_line() -> (Document, cave_id::Id) {
 }
 
 #[test]
+fn kind_and_pattern_names_are_held_to_64_characters() {
+    let doc = Document::new(ActorId(1));
+    let name = |n: usize| "k".repeat(n);
+    assert_eq!(cave_draw::MAX_STYLE_NAME, 64);
+    assert!(set_kind_look(&doc, &name(64), "color", "#ff0000").is_ok());
+    assert!(set_kind_look(&doc, &name(65), "color", "#ff0000").is_err());
+    let pat = |n: usize| format!("pat:{}", "p".repeat(n));
+    assert!(set_kind_look(&doc, "wall", "linetype", &pat(64)).is_ok());
+    assert!(set_kind_look(&doc, "wall", "linetype", &pat(65)).is_err());
+    // an own preset skips a part it may not take
+    let parts = vec![
+        (name(65), "color".to_string(), "#ff0000".to_string()),
+        ("wall".to_string(), "linetype".to_string(), pat(65)),
+    ];
+    let mut doc = doc;
+    doc.edit(apply_own_preset(&doc, "Classic ink", None, &parts).unwrap())
+        .unwrap();
+    assert!(map_style(&doc).kinds.is_empty());
+}
+
+#[test]
 fn a_cave_with_no_style_reads_empty_overrides() {
     let doc = Document::new(ActorId(1));
     let o = map_style(&doc);
@@ -146,12 +167,20 @@ fn a_notes_own_colour_wins_over_its_old_style_colour_on_sheets() {
     );
     let style = doc.entity(id).unwrap().text(Field::FeatureStyle);
     let acts = set_item_look(&doc, id, "color", "#0000ff").unwrap();
-    assert_eq!(acts.len(), 1, "only the colour field; the working views' style text stays");
+    assert_eq!(
+        acts.len(),
+        1,
+        "only the colour field; the working views' style text stays"
+    );
     doc.edit(acts).unwrap();
     let e = doc.entity(id).unwrap();
     assert_eq!(e.text(Field::FeatureColor), "#0000ff");
     assert_eq!(e.text(Field::FeatureStyle), style, "style text untouched");
-    assert_eq!(item_look_text(e), "#0000ff;;;;", "the own colour reads first");
+    assert_eq!(
+        item_look_text(e),
+        "#0000ff;;;;",
+        "the own colour reads first"
+    );
     doc.edit(set_item_look(&doc, id, "color", "").unwrap())
         .unwrap();
     assert_eq!(
