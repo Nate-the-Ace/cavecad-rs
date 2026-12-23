@@ -1,43 +1,43 @@
 {
   "map.png": {
     "source": "apps/web/src/panels/MapPanel.svelte",
-    "hash": "ce3c8f5d2bf218be967c046bd26a8ad10da0296dff78edfa62bfab75b817f437"
+    "hash": "a482f46021c39aecf9f10ec71628c34a43d28725a78b554edb0767c351129f68"
   },
   "profile.png": {
     "source": "apps/web/src/panels/ProfilePanel.svelte",
-    "hash": "81dd50301cd92de81e9a721f3e7cf1eab469a8ab04f9597884469937ec2a9e86"
+    "hash": "db1c86fa04dab102dbadc5512a014cf738fa9bdba11a85e30b1228aaf6539e01"
   },
   "section.png": {
     "source": "apps/web/src/panels/SectionPanel.svelte",
-    "hash": "d7bbd328ec1711aefb2b5adc4d648917401dce27553367e1d8189c1224e59d2a"
+    "hash": "39c413800ca5a83a774dd204294ccbf11b08a9a00265294961bf9a49b7190b5b"
   },
   "notebook.png": {
     "source": "apps/web/src/panels/NotebookPanel.svelte",
-    "hash": "d985ebbcdadda186d595f524ce87f660edac36edac160cefb2c5ab23da5b5a83"
+    "hash": "51f34bbd8d8ec306469b9473318321ea7935ffd5a910d00616e8dd9ff4bc7dbf"
   },
   "stations.png": {
     "source": "apps/web/src/panels/StationsPanel.svelte",
-    "hash": "0e95c464e542ec672c4a2e0b2fd946aceec7409b4c611220966cec0cf88502f6"
+    "hash": "3b8ffc5c7e9a31a4595700067453b59376cf11f9eaef2a2648d2b08c1917028e"
   },
   "symbols.png": {
     "source": "apps/web/src/panels/SymbolsPanel.svelte",
-    "hash": "73832fef1badc697803a473de6429656a23db58efb787029375e128caa856360"
+    "hash": "69b87e78732b5824828e9e75f7401f066dab65b2127199f760e176c0b1d88406"
   },
   "scans.png": {
     "source": "apps/web/src/panels/ScansPanel.svelte",
-    "hash": "8aca86d1400596440d8f9dead6e39ffdce86be7d3fd771c5442a3b2eb37d944c"
+    "hash": "79fe396a72f60635454b999d31d89d380b967ab820679ec3cdb68fc65d085887"
   },
   "photos.png": {
     "source": "apps/web/src/panels/PhotosPanel.svelte",
-    "hash": "510e66e63415d66d967ada27c7117fa45668641f6622eb1845d9b3d824701a36"
+    "hash": "44a5c2f0cc0ca43bb7279923e26fbe15271f00e5c2db391dd94655ffcc322a02"
   },
   "sheet.png": {
     "source": "apps/web/src/panels/SheetPanel.svelte",
-    "hash": "7d48f942cf35ba2050c72d5d0b7d3237c0b52414a1a9d63253d92f1f3a63c16d"
+    "hash": "494863a7eea6af6d1428e9adee77066406defa57fd378cdb92fa238876a302fb"
   },
   "patterns.png": {
     "source": "apps/web/src/panels/PatternsPanel.svelte",
-    "hash": "803a458080430d7adead15912a4a4169976067ecc0c7874b51e679dbf5e20a1e"
+    "hash": "e79eadafddce9baf54d014acb0711f96242118385c5a48989d31e645f3af15b5"
   },
   "console.png": {
     "source": "apps/web/src/components/Console.svelte",
@@ -45,22 +45,26 @@
   },
   "rooms.png": {
     "source": "apps/web/src/panels/RoomsPanel.svelte",
-    "hash": "4a68fc492595d9444435590f65bbbe8d8b38a2727d4783147b3796bce06ffd18"
+    "hash": "c4373cb34cc0ca6f84e538b8435882f15e2e344a0ed2becedf7ff49ce4280a1c"
   },
   "survey.png": {
     "source": "apps/web/src/panels/SurveyPanel.svelte",
-    "hash": "6ec190eb5f6b4fe528cfab2c6080646c7e73879d4c81adfcffe6073b9f541fa8"
+    "hash": "0334cd9b05187cc90a8e3b1090fa7f646beb349d8ce0523ee0d70e1cbfb0fa47"
   },
   "chat.png": {
     "source": "apps/web/src/panels/ChatPanel.svelte",
-    "hash": "03bcc93bcd7efdda344f1c935903cab7c2b79d736334691972cf1d3e4e1f32ac"
+    "hash": "496066d9536b6f95bc208d71ad417de945a7bb64c5fb5257e7c7b82eac52375b"
   },
   "notes.png": {
     "source": "apps/web/src/panels/NotesPanel.svelte",
-    "hash": "eb216d8326067b1a8822a805eaac380efd0039e81abca07a51529288978a4d1e"
+    "hash": "aeafde1a1477aa874f3c0f732438ef9db86e86e6f025ebb48842ee071d0fd864"
   },
   "cavers.png": {
     "source": "apps/web/src/panels/CaversPanel.svelte",
-    "hash": "894e8cda61510758e0b262876313a7ae6abcd2a54f47cb10b11bdfff7abc8b0f"
+    "hash": "d66c60f949c2e87a98df4a620604348d0dcb0452a7c7e30994e31b7324815d54"
+  },
+  "videos.png": {
+    "source": "apps/web/src/panels/VideosPanel.svelte",
+    "hash": "221881b97e33303787e3ce915fa8ba627e36051c3d7977988b967c87f0efd3ce"
   }
 }
