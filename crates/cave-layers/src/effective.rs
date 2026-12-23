@@ -1,0 +1,76 @@
+//! Which layer each thing is on.
+
+use crate::default_layer_id;
+use cave_doc::{Document, Entity, Field, Kind};
+use cave_id::Id;
+
+/// The layer kind of thing `id` (the palette or catalogue key its default layer is made from): a drawn line's
+/// `FeatureType` (a placed symbol's `symfam-<family>`), `text` for words, `station`, `centerline` or `splay` for the
+/// survey, `scan`, `photo`, `clip` or `voice` for media. `None` for an id the cave does not have or a thing that is on
+/// no layer (a trip, a setting, a layer itself, ...).
+pub fn kind_of(doc: &Document, id: Id) -> Option<String> {
+    let e = doc.entity(id)?;
+    let k = match e.kind() {
+        Kind::Feature => type_kind(&e.text(Field::FeatureType)),
+        Kind::Symbol => type_kind(&symbol_key(&e.text(Field::SymbolName))),
+        Kind::Text => "text".into(),
+        Kind::Station => "station".into(),
+        Kind::Shot if e.flag(Field::ShotSplay) => "splay".into(),
+        Kind::Shot => "centerline".into(),
+        Kind::Scan | Kind::ScanTrim => "scan".into(),
+        Kind::Photo if is_clip(e) => "clip".into(),
+        Kind::Photo => "photo".into(),
+        Kind::VoiceNote => "voice".into(),
+        _ => return None,
+    };
+    Some(k)
+}
+
+/// The layer thing `id` is on: a drawn thing's own layer (`FeatureLayer`, `SymbolLayer`, `TextLayer`) while that layer
+/// is live, else its kind's default layer; a survey or media thing's fixed default layer. `None` where [`kind_of`]
+/// is `None`. A removed thing still answers with the layer it was on (so an undo puts it back there).
+pub fn effective_layer(doc: &Document, id: Id) -> Option<Id> {
+    let kind = kind_of(doc, id)?;
+    let e = doc.entity(id)?;
+    let own = match e.kind() {
+        Kind::Feature => e.reference(Field::FeatureLayer),
+        Kind::Symbol => e.reference(Field::SymbolLayer),
+        Kind::Text => e.reference(Field::TextLayer),
+        _ => None,
+    };
+    let live = own.filter(|l| {
+        doc.entity(*l)
+            .is_some_and(|le| le.kind() == Kind::Layer && le.is_live())
+    });
+    Some(live.unwrap_or_else(|| default_layer_id(&kind)))
+}
+
+/// A Symbol entity's name as a type key: `sym-` added when the name lacks it.
+fn symbol_key(name: &str) -> String {
+    let name = name.trim();
+    if name.is_empty() || cave_symbols::is_symbol_key(name) {
+        name.to_string()
+    } else {
+        format!("sym-{name}")
+    }
+}
+
+/// The layer kind of a drawn type: a known symbol's family key, else the type itself (`default`, the palette's
+/// fallback kind, when empty). An unknown symbol keeps its own key, as the sheet legend keys it.
+fn type_kind(ty: &str) -> String {
+    let ty = ty.trim();
+    if ty.is_empty() {
+        return cave_style::DEFAULT.key.to_string();
+    }
+    if cave_symbols::is_symbol_key(ty) {
+        let r = cave_symbols::SymbolRef::parse(ty);
+        if let Some(sym) = cave_symbols::symbol(&r.name) {
+            return cave_style::family_key(&sym.category);
+        }
+    }
+    ty.to_string()
+}
+
+fn is_clip(e: &Entity) -> bool {
+    cave_photo::extension_of(&e.text(Field::PhotoPath)).is_some_and(|x| cave_photo::is_clip_ext(&x))
+}

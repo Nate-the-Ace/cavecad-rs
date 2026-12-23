@@ -1,0 +1,170 @@
+//! The kinds of layer: one default layer per palette key, per symbol family and per kind of media, each with the
+//! group the layer manager files it in by default.
+//!
+//! Default groups (one level of nesting under a top group):
+//!
+//! | Group | Kinds |
+//! |---|---|
+//! | Plan › Passage | wall, pit, slope, presumed, narrow, dripline, sketch |
+//! | Plan › Floor | ledge, stone, fill-blocks, fill-debris, fill-pebbles, fill-sand, fill-clay, fill-bedrock, fill-guano, fill-bones, fill-custom |
+//! | Plan › Water | flowline, fill-water, fill-sump, fill-ice |
+//! | Plan › Formations | flowstone, rimstone, fill-flowstone, fill-moonmilk |
+//! | Plan › Geology | joint, fault, bedding, contour, glyphs |
+//! | Plan › Notes | text, name, callout, default (Other: a drawn thing with no type) |
+//! | Control | centerline, centerline-behind, splay, sweep, splay-feature, splay-ridge, splay-generic, passage-wall, lrud, station, label, closure, tie, closure-note, profile, profile-wall, underlying |
+//! | Scans & media | scan, photo, clip, voice, clip-points |
+//! | Symbols › *family* | `symfam-<family>`, one per `cave_symbols` category |
+//!
+//! A palette key added later without a row here is filed under Plan alone. Control and media kinds are not movable
+//! (their things stay on their fixed layer); media kinds have no look.
+
+/// One kind of layer: what its default layer is called and where it is filed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LayerKind {
+    /// The kind's key (`wall`, `symfam-formations`, `photo`): the palette key, and what [`crate::default_layer_id`]
+    /// is made from.
+    pub key: String,
+    /// The name people see (the palette's label, a symbol family's name, or the media kind's name).
+    pub name: String,
+    /// The default group path: a top group and, for some, a group inside it (`["Plan", "Passage"]`, `["Control"]`).
+    pub group: Vec<String>,
+    /// True when layers of this kind have a look (colour, weight, ...); false for media.
+    pub has_look: bool,
+    /// True when things of this kind can be moved to another layer (drawn things); false for survey and media.
+    pub movable: bool,
+}
+
+const PASSAGE: &[&str] = &["Plan", "Passage"];
+const FLOOR: &[&str] = &["Plan", "Floor"];
+const WATER: &[&str] = &["Plan", "Water"];
+const FORMATIONS: &[&str] = &["Plan", "Formations"];
+const GEOLOGY: &[&str] = &["Plan", "Geology"];
+const NOTES: &[&str] = &["Plan", "Notes"];
+const CONTROL: &[&str] = &["Control"];
+const MEDIA: &[&str] = &["Scans & media"];
+
+/// Where each palette key is filed by default (the table in the module docs).
+const GROUPS: &[(&[&str], &[&str])] = &[
+    (
+        PASSAGE,
+        &[
+            "wall", "pit", "slope", "presumed", "narrow", "dripline", "sketch",
+        ],
+    ),
+    (
+        FLOOR,
+        &[
+            "ledge",
+            "stone",
+            "fill-blocks",
+            "fill-debris",
+            "fill-pebbles",
+            "fill-sand",
+            "fill-clay",
+            "fill-bedrock",
+            "fill-guano",
+            "fill-bones",
+            "fill-custom",
+        ],
+    ),
+    (WATER, &["flowline", "fill-water", "fill-sump", "fill-ice"]),
+    (
+        FORMATIONS,
+        &["flowstone", "rimstone", "fill-flowstone", "fill-moonmilk"],
+    ),
+    (GEOLOGY, &["joint", "fault", "bedding", "contour", "glyphs"]),
+    (NOTES, &["text", "name", "callout"]),
+    (
+        CONTROL,
+        &[
+            "centerline",
+            "centerline-behind",
+            "splay",
+            "sweep",
+            "splay-feature",
+            "splay-ridge",
+            "splay-generic",
+            "passage-wall",
+            "lrud",
+            "station",
+            "label",
+            "closure",
+            "tie",
+            "closure-note",
+            "profile",
+            "profile-wall",
+            "underlying",
+        ],
+    ),
+];
+
+/// The media kinds: key and name. No look, not movable.
+const MEDIA_KINDS: &[(&str, &str)] = &[
+    ("scan", "Scans"),
+    ("photo", "Photos"),
+    ("clip", "Clips"),
+    ("voice", "Voice notes"),
+    ("clip-points", "Clip depth points"),
+];
+
+fn explicit_group(key: &str) -> Option<&'static [&'static str]> {
+    GROUPS
+        .iter()
+        .find(|(_, keys)| keys.contains(&key))
+        .map(|(g, _)| *g)
+}
+
+/// True when palette key `key` has a row of its own in the default-group table (a check that the table keeps up with
+/// the palette).
+pub fn has_explicit_group(key: &str) -> bool {
+    explicit_group(key).is_some()
+}
+
+fn owned(path: &[&str]) -> Vec<String> {
+    path.iter().map(|s| s.to_string()).collect()
+}
+
+/// Every kind of layer, in order: the palette's kinds, the palette's fallback kind (`default`, Other), one per symbol
+/// family, then the media kinds.
+pub fn kinds() -> Vec<LayerKind> {
+    let mut out: Vec<LayerKind> = cave_style::PALETTE
+        .iter()
+        .map(|p| {
+            let group = explicit_group(p.key).unwrap_or(&["Plan"]);
+            LayerKind {
+                key: p.key.to_string(),
+                name: p.label.to_string(),
+                group: owned(group),
+                has_look: true,
+                movable: group[0] == "Plan",
+            }
+        })
+        .collect();
+    out.push(LayerKind {
+        key: cave_style::DEFAULT.key.to_string(),
+        name: cave_style::DEFAULT.label.to_string(),
+        group: owned(NOTES),
+        has_look: true,
+        movable: true,
+    });
+    out.extend(cave_symbols::categories().into_iter().map(|fam| LayerKind {
+        key: cave_style::family_key(fam),
+        name: fam.to_string(),
+        group: vec!["Symbols".to_string(), fam.to_string()],
+        has_look: true,
+        movable: true,
+    }));
+    out.extend(MEDIA_KINDS.iter().map(|(key, name)| LayerKind {
+        key: key.to_string(),
+        name: name.to_string(),
+        group: owned(MEDIA),
+        has_look: false,
+        movable: false,
+    }));
+    out
+}
+
+/// The kind with key `key`, or `None` for a key the catalogue does not know (an unknown symbol or line type).
+pub fn kind(key: &str) -> Option<LayerKind> {
+    kinds().into_iter().find(|k| k.key == key)
+}

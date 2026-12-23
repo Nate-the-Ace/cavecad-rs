@@ -250,6 +250,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "cave-layers"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-id",
+ "cave-photo",
+ "cave-style",
+ "cave-symbols",
+]
+
+[[package]]
 name = "cave-log"
 version = "0.2.0"
 dependencies = [
