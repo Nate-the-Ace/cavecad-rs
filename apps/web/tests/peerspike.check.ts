@@ -1,0 +1,180 @@
+// The peer link spike's op exchange (src/lib/peer-spike/exchange.ts): phones on fake links, in one process. A hub and
+// two clients converge, the hub relays between its clients, a phone dropped and brought back catches up both ways, and a
+// client holding another cave takes the hub's.
+import { PeerExchange, hashOf, type Meeting, type SpikeEngine } from '../src/lib/peer-spike/exchange.ts';
+
+let bad = 0;
+const ok = (c: boolean, m: string) => {
+  if (!c) {
+    bad++;
+    console.log('FAIL', m);
+  }
+};
+
+/** A fake cave: a set of op JSON strings; the outbox gives what was made here since the last call. */
+type Fake = SpikeEngine & { make(tag: string): void; ops: Set<string> };
+function fake(seed: string[] = []): Fake {
+  const ops = new Set<string>(seed);
+  let out: string[] = [];
+  return {
+    ops,
+    make(tag) {
+      const op = JSON.stringify({ id: tag, set: 'x' });
+      ops.add(op);
+      out.push(op);
+    },
+    outbox() {
+      const o = out;
+      out = [];
+      return `[${o.join(',')}]`;
+    },
+    apply(text) {
+      let n = 0;
+      for (const op of JSON.parse(text) as unknown[]) {
+        const s = JSON.stringify(op);
+        if (!ops.has(s)) n++;
+        ops.add(s);
+      }
+      return n;
+    },
+    snapshot: () => `[${[...ops].join(',')}]`,
+    load(text) {
+      ops.clear();
+      for (const op of JSON.parse(text) as unknown[]) ops.add(JSON.stringify(op));
+      out = [];
+      return 'ok';
+    },
+  };
+}
+
+/** A radio: messages queue per direction and are delivered by `run`, in order, only while the link is up. */
+type Phone = { name: string; eng: Fake; ex: PeerExchange };
+const meetings: Meeting[] = [];
+const queue: { from: string; to: string; text: string }[] = [];
+const up = new Set<string>();
+const key = (a: string, b: string) => [a, b].sort().join('|');
+const phones = new Map<string, Phone>();
+function phone(name: string, cave: string, seed: string[] = []): Phone {
+  const eng = fake(seed);
+  const ex = new PeerExchange({ engine: eng, cave, tag: name, send: (to, text) => queue.push({ from: name, to, text }), onMeeting: (m) => meetings.push({ ...m, at: 0, link: `${name}<-${m.link}` }) });
+  const p = { name, eng, ex };
+  phones.set(name, p);
+  return p;
+}
+function connect(hub: Phone, client: Phone) {
+  up.add(key(hub.name, client.name));
+  hub.ex.linkUp(client.name, 'hub');
+  client.ex.linkUp(hub.name, 'client');
+}
+function cut(hub: Phone, client: Phone) {
+  up.delete(key(hub.name, client.name));
+  hub.ex.linkDown(client.name, 'test');
+  client.ex.linkDown(hub.name, 'test');
+}
+function run() {
+  for (let i = 0; i < 10000 && queue.length; i++) {
+    const m = queue.shift()!;
+    if (!up.has(key(m.from, m.to))) continue; // lost in the air
+    phones.get(m.to)!.ex.receive(m.from, m.text);
+  }
+}
+const same = (a: Phone, b: Phone) => a.eng.ops.size === b.eng.ops.size && [...a.eng.ops].every((o) => b.eng.ops.has(o));
+
+// the hash is stable and tells ops apart
+ok(hashOf('{"a":1}') === hashOf('{"a":1}') && hashOf('{"a":1}') !== hashOf('{"a":2}'), 'hash stable and distinct');
+
+const base = ['{"id":"cave","set":"name"}'];
+const hub = phone('hub', 'C1', base);
+const a = phone('a', 'C1', base);
+const b = phone('b', 'C1', base);
+hub.eng.make('h1');
+a.eng.make('a1');
+a.eng.make('a2');
+hub.ex.flush();
+a.ex.flush();
+connect(hub, a);
+connect(hub, b);
+run();
+ok(same(hub, a) && same(hub, b), 'catch-up on connect: everyone holds every op');
+ok(b.eng.ops.has(JSON.stringify({ id: 'a1', set: 'x' })), 'b got a1 through the hub');
+
+// live: made on b, relayed by the hub to a
+b.eng.make('b1');
+b.ex.flush();
+run();
+ok(a.eng.ops.has(JSON.stringify({ id: 'b1', set: 'x' })), 'relay: a got b1 through the hub');
+ok(same(hub, a) && same(a, b), 'live push converges');
+
+// each side of each link reports its meeting, with the other phone's tag and what came in
+ok(meetings.length === 4, `four meeting reports on first contact (got ${meetings.length})`);
+const aFromHub = meetings.find((m) => m.link === 'a<-hub');
+ok(aFromHub?.peer === 'hub' && aFromHub.opsIn === 1, 'a heard 1 op from the hub (h1) in its meeting');
+const hubFromA = meetings.find((m) => m.link === 'hub<-a');
+ok(hubFromA?.peer === 'a' && hubFromA.opsIn === 2, 'the hub heard a1, a2 in its meeting with a');
+
+// a drops out; both sides keep working; back in range they catch up
+cut(hub, a);
+for (let i = 0; i < 5; i++) a.eng.make(`a-away-${i}`);
+a.ex.flush();
+hub.eng.make('h-while-away');
+b.eng.make('b-while-away');
+hub.ex.flush();
+b.ex.flush();
+run();
+ok(!a.eng.ops.has(JSON.stringify({ id: 'b-while-away', set: 'x' })), 'nothing reaches a phone out of range');
+meetings.length = 0;
+connect(hub, a);
+run();
+ok(same(hub, a) && same(a, b), 'back in range: caught up both ways');
+const back = meetings.find((m) => m.link === 'a<-hub');
+ok(back?.opsIn === 2 && meetings.find((m) => m.link === 'hub<-a')?.opsIn === 5, 'the catch-up meeting counts only what each lacked');
+ok(hub.ex.links.get('a')!.caughtUp && hub.ex.links.get('a')!.syncedAt !== null, 'the link says it is caught up');
+
+// a message lost as the link drops is still caught up by the next have
+a.eng.make('a-lost');
+a.ex.flush(); // queued, but the link goes before it is delivered
+cut(hub, a);
+run();
+connect(hub, a);
+run();
+ok(hub.eng.ops.has(JSON.stringify({ id: 'a-lost', set: 'x' })), 'a push lost in the air arrives on reconnect');
+
+// a client holding another cave takes the hub's, then syncs both ways
+const c = phone('c', 'OTHER', ['{"id":"mine","set":"y"}']);
+let took = '';
+c.ex = new PeerExchange({ engine: c.eng, cave: 'OTHER', tag: 'c', send: (to, text) => queue.push({ from: 'c', to, text }), onCave: (id) => (took = id) });
+connect(hub, c);
+run();
+ok(took === 'C1' && c.ex.cave === 'C1', 'client took the hub cave id');
+ok(same(hub, c), 'client holds exactly the hub cave');
+c.eng.make('c1');
+c.ex.flush();
+run();
+ok(a.eng.ops.has(JSON.stringify({ id: 'c1', set: 'x' })) && same(a, c), 'the adopted client syncs on through the hub');
+
+// a sync stop: after pings, every phone reports every link holds the same ops; a new op breaks it until the next round
+const pingAll = () => {
+  for (const p of phones.values()) p.ex.ping(1);
+  run();
+};
+pingAll();
+ok(hub.ex.allSame() && a.ex.allSame() && b.ex.allSame() && c.ex.allSame(), 'sync stop: every link confirms the same set');
+ok(hub.ex.digest() === a.ex.digest() && hub.ex.digest() === c.ex.digest(), 'digests agree across phones');
+b.eng.make('late');
+b.ex.flush();
+for (const p of phones.values()) p.ex.ping(2); // pings and the push cross in the air
+hub.ex.receive('b', JSON.stringify({ t: 'ping', rssi: null, n: 3, count: hub.ex.store.size, digest: 'not-the-same' }));
+ok(!hub.ex.links.get('b')!.same && !hub.ex.allSame(), 'a differing set is not confirmed');
+run();
+pingAll();
+ok(hub.ex.allSame() && a.ex.allSame(), 'confirmed again once the late op went round');
+
+// stats count what moved
+const la = hub.ex.links.get('a')!;
+ok(la.opsSent > 0 && la.bytesSent > 0, 'stats count sent ops and bytes');
+
+if (bad) {
+  console.log(`${bad} failed`);
+  process.exit(1);
+}
+console.log('peer spike exchange: all passed');

@@ -10,6 +10,7 @@ mod bridge;
 mod cavefolder;
 mod clips;
 mod files;
+mod peer;
 mod speech;
 // The app updating itself is desktop only: on the iPad, Xcode (or later the App Store) installs updates.
 #[cfg(desktop)]
@@ -536,6 +537,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clip_camera::init())
         .plugin(tauri_plugin_speech_local::init())
+        .plugin(tauri_plugin_peer_link::init())
         .manage(update::Pending::default())
         .manage(ble::Ble::default())
         .manage(bridge::Waiting::default())
@@ -582,7 +584,8 @@ pub fn run() {
             speech::speech_available,
             speech::speech_progress,
             speech::speech_transcribe,
-            speech::speech_languages
+            speech::speech_languages,
+            peer::peer
         ])
         .build(tauri::generate_context!())
         .expect("the CaveCAD desktop app could not start")

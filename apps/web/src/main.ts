@@ -28,4 +28,7 @@ for (const type of ['gesturestart', 'gesturechange', 'gestureend']) document.add
 // The saved theme is applied before anything is drawn, so there is no flash of the wrong one.
 startTheme();
 
-mount(App, { target: document.getElementById('app')! });
+// SPIKE (2026-12-23): a phone build made with VITE_PEER_SPIKE=1 opens the peer link test screen instead of the app
+// (lib/peer-spike/; tauri-plugin-peer-link's README). Never set for a release: the branch is dropped from the bundle.
+if (import.meta.env.VITE_PEER_SPIKE === '1') void import('./lib/peer-spike/PeerSpike.svelte').then((m) => mount(m.default, { target: document.getElementById('app')! }));
+else mount(App, { target: document.getElementById('app')! });
