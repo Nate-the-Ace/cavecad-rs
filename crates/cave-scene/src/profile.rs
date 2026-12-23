@@ -58,6 +58,9 @@ pub struct Sketch {
     pub text: String,
     /// How this one line differs from its type's look: `linetype;scale;density`, empty for the type's own.
     pub style: String,
+    /// This line's own look, `#rrggbb;mm;opacity;mask;maskscale` (each empty: By Kind).
+    #[serde(default)]
+    pub look: String,
     /// Which stretches are straight instead of curved (`Field::FeatureStraight`): one `0` or `1` per point, or empty.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub straight: String,
@@ -249,6 +252,7 @@ pub fn profile_scene(doc: &Document, key: &str, use_adjustment: bool) -> Option<
                 closed: anchored.closed,
                 text: e.text(Field::FeatureText),
                 style: e.text(Field::FeatureStyle),
+                look: cave_draw::item_look_text(e),
                 straight: e.text(Field::FeatureStraight),
             })
         })
@@ -345,6 +349,9 @@ pub struct Sketch3d {
     pub text: String,
     /// How this one line differs from its type's look: `linetype;scale;density`, empty for the type's own.
     pub style: String,
+    /// This line's own look, `#rrggbb;mm;opacity;mask;maskscale` (each empty: By Kind).
+    #[serde(default)]
+    pub look: String,
     /// Which stretches are straight instead of curved (`Field::FeatureStraight`): one `0` or `1` per point, or empty.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub straight: String,
@@ -426,6 +433,7 @@ pub fn profile_sketches_3d(doc: &Document, use_adjustment: bool) -> Vec<Sketch3d
                 closed: anchored.closed,
                 text: e.text(Field::FeatureText),
                 style: e.text(Field::FeatureStyle),
+                look: cave_draw::item_look_text(e),
                 straight: e.text(Field::FeatureStraight),
             });
         }

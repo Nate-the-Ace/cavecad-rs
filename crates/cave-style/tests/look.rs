@@ -142,3 +142,10 @@ fn presets_recolour_by_ink_role() {
     assert!((water.weight_mm - water_base.weight_mm * 1.15).abs() < 1e-9);
     assert_eq!(preset_or_default("nope").name, "Classic ink");
 }
+
+#[test]
+fn mm_rounded_keeps_a_thousandth() {
+    let mut look = default_look(style("wall"));
+    look.weight_mm = 0.123456;
+    assert_eq!(look.mm_rounded(), 0.123);
+}

@@ -23,6 +23,7 @@ mod geo;
 mod photos;
 mod sheets;
 mod snap;
+mod style;
 mod survey;
 mod team;
 mod voice;
@@ -973,7 +974,7 @@ pub fn set_line_kind(id: &str, kind: &str) -> String {
 }
 
 /// Applies `make` to a drawn line as one edit on the history of the view it was drawn in.
-fn change_line(
+pub(crate) fn change_line(
     id: &str,
     make: impl FnOnce(&Document, cave_id::Id) -> Result<Vec<cave_doc::Action>, cave_draw::DrawError>,
 ) -> String {
@@ -1001,7 +1002,7 @@ fn change_line(
     }
 }
 
-/// What a drawn line is: JSON `{"kind","view","closed","flip","text","note","style","straight","trip","points"}`
+/// What a drawn line is: JSON `{"kind","view","closed","flip","text","note","style","look","straight","trip","points"}`
 /// (`trip` the `FeatureTrip` id or empty, `points` how many fit points it has), or `null` when `id` is not a drawn line.
 #[wasm_bindgen]
 pub fn line_info(id: &str) -> String {
@@ -1034,7 +1035,7 @@ pub fn line_info(id: &str) -> String {
                 .reference(cave_doc::Field::FeatureTrip)
                 .map(|t| t.to_string())
                 .unwrap_or_default();
-            Some(serde_json::json!({"kind": e.text(cave_doc::Field::FeatureType), "view": view, "closed": closed, "flip": e.flag(cave_doc::Field::FeatureFlip), "text": e.text(cave_doc::Field::FeatureText), "note": e.text(cave_doc::Field::FeatureNote), "style": e.text(cave_doc::Field::FeatureStyle), "straight": e.text(cave_doc::Field::FeatureStraight), "trip": trip, "points": points}))
+            Some(serde_json::json!({"kind": e.text(cave_doc::Field::FeatureType), "view": view, "closed": closed, "flip": e.flag(cave_doc::Field::FeatureFlip), "text": e.text(cave_doc::Field::FeatureText), "note": e.text(cave_doc::Field::FeatureNote), "style": e.text(cave_doc::Field::FeatureStyle), "look": cave_draw::item_look_text(e), "straight": e.text(cave_doc::Field::FeatureStraight), "trip": trip, "points": points}))
         });
         info.map_or_else(|| "null".to_string(), |v| v.to_string())
     })
@@ -2098,30 +2099,6 @@ pub fn fill_pattern_marks_named(
         )
     });
     serde_json::to_string(&m).unwrap_or_else(|_| "{}".into())
-}
-
-/// The type palette (colour role, weight, linetype per type) as JSON, for the viewer.
-#[wasm_bindgen]
-pub fn palette() -> String {
-    // the line types, then every point symbol in the colour of its family of lines (cave_style::symbol_ink)
-    let mut all: Vec<serde_json::Value> = cave_style::PALETTE
-        .iter()
-        .filter_map(|s| serde_json::to_value(s).ok())
-        .collect();
-    for sym in cave_symbols::catalogue() {
-        all.push(serde_json::json!({
-            "key": sym.key, // already "sym-…"
-            "label": sym.name,
-            "ink": cave_style::symbol_ink(&sym.category),
-            "weight": 1.4,
-            "linetype": "solid",
-            "pattern": [],
-            "opacity": 1.0,
-            "under_opacity": 0.4,
-            "layer": sym.layer,
-        }));
-    }
-    serde_json::to_string(&all).unwrap_or_else(|_| "[]".to_string())
 }
 
 /// The over/under split of the drawn lines for a camera looking from `(x, y, z)` toward the cave
@@ -4269,7 +4246,7 @@ pub fn folder_plan(inside: &str, backups: &str, stem: &str, now: &str) -> String
 mod palette_colour_tests {
     #[test]
     fn every_symbol_has_a_palette_colour_by_its_category() {
-        let all: Vec<serde_json::Value> = serde_json::from_str(&super::palette()).unwrap();
+        let all: Vec<serde_json::Value> = serde_json::from_str(&crate::style::palette()).unwrap();
         for sym in cave_symbols::catalogue() {
             let e = all
                 .iter()

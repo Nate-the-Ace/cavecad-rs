@@ -1,6 +1,6 @@
 // Loads the Rust engine (WASM) once and re-exports the few calls the UI uses.
 import type { FillDef as PatternFillDef, LineDef, Motif, PatternKind, PatternLibrary, PatternMarks, Prim } from './patterns';
-import init, { start, log, console_events, console_clear, engine_version, open_demo, scene, profile_runs, profile_band, add_profile_sketch, undo, redo, edit_state, passage_mesh, shading, palette, open_dxf, save_dxf, section_stations, section_at, add_section_sketch, map_sections, place_section, map_profile_sketches, add_map_line, paste_lines, last_added_id, map_lines, draw_tools, edit_line, edit_leader, delete_line, set_line_closed, set_line_kind, line_info, set_line_flip, set_line_straight, set_line_style, drawing_scale, set_drawing_scale, room_id, set_room_id, linetypes, pattern_library, motif_from_drawing, save_pattern, remove_pattern, check_pattern, line_pattern_marks, fill_pattern_marks, line_pattern_marks_named, fill_pattern_marks_named, set_line_text, edit_line_text, ornament, callout, sheet_options, sheet_plan, flipped_lines, revision, station_rows, set_station_mark, station_detail, shot_detail, shot_details, set_shot, set_station_walls, set_station_note, set_station_benchmark, symbols, fills, fill_marks, draw_tool_groups, sync_outbox, sync_apply, sync_snapshot, sync_load, notebook_trips, notebook_page, notebook_set_reading, notebook_set_walls, notebook_set_note, notebook_set_trip_field, notebook_set_declination, notebook_add_shot, notebook_remove_shot, notebook_rename_station, notebook_new_trip, notebook_remove_trip, notebook_trip_removal, trip_detail, trip_team, caver_list, trip_add_member, trip_add_caver, trip_remove_member, trip_set_role, caver_rename, caver_set_note, caver_merge, trip_set_prefix, trip_set_start, trip_prefix_clashes, trip_next_prefix, photo_by_list, photo_set_by, trip_photographer, note_by_list, note_set_by, note_set_by_name, scan_page_trips, scan_holder, scan_kept_pages, scan_placements, scan_alignment, scan_add_anchor, scan_remove_anchor, scan_set_mode, scan_trim, scan_set_trim, scan_look, scan_set_look, scan_view_stations, new_cave, scan_completed, scan_set_complete, scan_hidden, scan_set_hidden, shelf_summary, shelf_summarize, shelf_summarize_demo, shelf_summarize_native, folder_name, folder_plan, room_id_of_native, survey_sync_trip, survey_snapshot, survey_connect, survey_frame, survey_flush_link, survey_disconnect, survey_link_down, survey_sim_station, survey_settle_now, survey_accept, survey_discard, survey_memory_done, survey_add_stored, survey_discard_stored, survey_arm_feature, survey_cancel_feature, survey_undo_last, survey_set_mode, survey_set_backsights, survey_set_auto, survey_skip_backsight, survey_next_station, survey_set_names, survey_set_standing_wall, survey_start_sweep, survey_finish_sweep, survey_set_sweep_kind, survey_sim_sweep_shot, survey_set_standard, survey_previous_station, survey_sim_shot, survey_set_accuracy, survey_calibration_start, survey_calibration_stop, survey_calibration_reset_group, survey_sim_calibration_shot, instrument_catalog, instrument_identify, sketch_source, sketch_views, sketch_anchor, sketch_place, snap_pick, snap_commit, snap_session, snap_along, snap_catalog, survey_formats, import_survey, import_folder, import_topodroid, export_survey, geo_status, geo_set_location, surface_plan, surface_plan_for_record, surface_ground, surface_commit, set_contour_interval, surface_layers, surface_terrain, surface_pick, doc_serial, geo_entrance_xyz, geo_add_entrance, begin_edit_group, end_edit_group, restore_to_ops, preview_of_ops, map_line_level, reanchor_line, hopped_lines, fix_hopped_lines, hidden_drawings, delete_hidden_drawings, scan_keep_matches, erase_lines, brush_outlines, sheets_list, sheet_put, sheet_remove, sheet_new, sheet_render, sheet_title_values, sheet_gen_params, sheet_generate, sheet_generate_sections, sheet_set_values, read_pat, reattach_line, oplog_schema, oplog_format_version, oplog_pack, oplog_unpack, oplog_heal, set_identity, file_image, sync_load_image, oplog_image_ops, oplog_verify_image, merge_image, file_cave_id, check_issues, merge_image_report, bring_in_preview, bring_in, bring_in_again, fold_ids_of_image, holds_all_of_image, engine_panic, recover_image, damage_plan, set_cave_name, repair_section, repair_try_hash, repair_from_copy, repair_from_ops, repair_act, repair_clear, repair_plan, repair_put_back, repair_open, set_line_note, set_station_team_note, scan_note, scan_set_note, profile_axes, x1fw_inspect, x1fw_hello_frame, x1fw_hello_answer, x1fw_begin, x1fw_bytes, x1fw_timeout, x1fw_progress, photo_list, photo_add, photo_retake, photo_move, photo_set_caption, photo_remove, photo_view_directions, photo_new, photo_retake_path, note_list, note_add, note_rerecord, note_new, note_rerecord_path, depth_load, depth_frame, depth_frame_index, depth_warp, depth_measure, depth_drop, measure_add, measure_list, measure_set_label, measure_remove, clip_place, clip_cloud, clip_cloud_faint, clip_snap, clip_path, clip_pose_track, station_clip_walls, station_neighbours, passage_bearing_at, note_move, note_set_title, note_set_text, note_remove, photo_set_trip, photo_set_taken, photo_turn_heading, photo_set_heading_turn, photo_set_heading_given, photo_turn_tilt, photo_set_tilt_turn, photo_set_tilt_given, photo_set_trim, photo_set_poster, photo_set_mute, note_set_trip, note_set_recorded, note_set_language, rename_station, set_station_status, set_station_assigned, set_shot_class, move_shot_to_trip, set_line_trip, sheet_set_frame, sheet_set, sheet_set_title, sheet_grid_set_title, sheet_remove_frames, sheet_grid_set, sheet_remove_group, halo, set_halo, halo_adopt } from '../wasm/cave_wasm.js';
+import init, { start, log, console_events, console_clear, engine_version, open_demo, scene, profile_runs, profile_band, add_profile_sketch, undo, redo, edit_state, passage_mesh, shading, palette, open_dxf, save_dxf, section_stations, section_at, add_section_sketch, map_sections, place_section, map_profile_sketches, add_map_line, paste_lines, last_added_id, map_lines, draw_tools, edit_line, edit_leader, delete_line, set_line_closed, set_line_kind, line_info, set_line_flip, set_line_straight, set_line_style, drawing_scale, set_drawing_scale, room_id, set_room_id, linetypes, pattern_library, motif_from_drawing, save_pattern, remove_pattern, check_pattern, line_pattern_marks, fill_pattern_marks, line_pattern_marks_named, fill_pattern_marks_named, set_line_text, edit_line_text, ornament, callout, sheet_options, sheet_plan, flipped_lines, revision, station_rows, set_station_mark, station_detail, shot_detail, shot_details, set_shot, set_station_walls, set_station_note, set_station_benchmark, symbols, fills, fill_marks, draw_tool_groups, sync_outbox, sync_apply, sync_snapshot, sync_load, notebook_trips, notebook_page, notebook_set_reading, notebook_set_walls, notebook_set_note, notebook_set_trip_field, notebook_set_declination, notebook_add_shot, notebook_remove_shot, notebook_rename_station, notebook_new_trip, notebook_remove_trip, notebook_trip_removal, trip_detail, trip_team, caver_list, trip_add_member, trip_add_caver, trip_remove_member, trip_set_role, caver_rename, caver_set_note, caver_merge, trip_set_prefix, trip_set_start, trip_prefix_clashes, trip_next_prefix, photo_by_list, photo_set_by, trip_photographer, note_by_list, note_set_by, note_set_by_name, scan_page_trips, scan_holder, scan_kept_pages, scan_placements, scan_alignment, scan_add_anchor, scan_remove_anchor, scan_set_mode, scan_trim, scan_set_trim, scan_look, scan_set_look, scan_view_stations, new_cave, scan_completed, scan_set_complete, scan_hidden, scan_set_hidden, shelf_summary, shelf_summarize, shelf_summarize_demo, shelf_summarize_native, folder_name, folder_plan, room_id_of_native, survey_sync_trip, survey_snapshot, survey_connect, survey_frame, survey_flush_link, survey_disconnect, survey_link_down, survey_sim_station, survey_settle_now, survey_accept, survey_discard, survey_memory_done, survey_add_stored, survey_discard_stored, survey_arm_feature, survey_cancel_feature, survey_undo_last, survey_set_mode, survey_set_backsights, survey_set_auto, survey_skip_backsight, survey_next_station, survey_set_names, survey_set_standing_wall, survey_start_sweep, survey_finish_sweep, survey_set_sweep_kind, survey_sim_sweep_shot, survey_set_standard, survey_previous_station, survey_sim_shot, survey_set_accuracy, survey_calibration_start, survey_calibration_stop, survey_calibration_reset_group, survey_sim_calibration_shot, instrument_catalog, instrument_identify, sketch_source, sketch_views, sketch_anchor, sketch_place, snap_pick, snap_commit, snap_session, snap_along, snap_catalog, survey_formats, import_survey, import_folder, import_topodroid, export_survey, geo_status, geo_set_location, surface_plan, surface_plan_for_record, surface_ground, surface_commit, set_contour_interval, surface_layers, surface_terrain, surface_pick, doc_serial, geo_entrance_xyz, geo_add_entrance, begin_edit_group, end_edit_group, restore_to_ops, preview_of_ops, map_line_level, reanchor_line, hopped_lines, fix_hopped_lines, hidden_drawings, delete_hidden_drawings, scan_keep_matches, erase_lines, brush_outlines, sheets_list, sheet_put, sheet_remove, sheet_new, sheet_render, sheet_title_values, sheet_gen_params, sheet_generate, sheet_generate_sections, sheet_set_values, read_pat, reattach_line, oplog_schema, oplog_format_version, oplog_pack, oplog_unpack, oplog_heal, set_identity, file_image, sync_load_image, oplog_image_ops, oplog_verify_image, merge_image, file_cave_id, check_issues, merge_image_report, bring_in_preview, bring_in, bring_in_again, fold_ids_of_image, holds_all_of_image, engine_panic, recover_image, damage_plan, set_cave_name, repair_section, repair_try_hash, repair_from_copy, repair_from_ops, repair_act, repair_clear, repair_plan, repair_put_back, repair_open, set_line_note, set_station_team_note, scan_note, scan_set_note, profile_axes, x1fw_inspect, x1fw_hello_frame, x1fw_hello_answer, x1fw_begin, x1fw_bytes, x1fw_timeout, x1fw_progress, photo_list, photo_add, photo_retake, photo_move, photo_set_caption, photo_remove, photo_view_directions, photo_new, photo_retake_path, note_list, note_add, note_rerecord, note_new, note_rerecord_path, depth_load, depth_frame, depth_frame_index, depth_warp, depth_measure, depth_drop, measure_add, measure_list, measure_set_label, measure_remove, clip_place, clip_cloud, clip_cloud_faint, clip_snap, clip_path, clip_pose_track, station_clip_walls, station_neighbours, passage_bearing_at, note_move, note_set_title, note_set_text, note_remove, photo_set_trip, photo_set_taken, photo_turn_heading, photo_set_heading_turn, photo_set_heading_given, photo_turn_tilt, photo_set_tilt_turn, photo_set_tilt_given, photo_set_trim, photo_set_poster, photo_set_mute, note_set_trip, note_set_recorded, note_set_language, rename_station, set_station_status, set_station_assigned, set_shot_class, move_shot_to_trip, set_line_trip, sheet_set_frame, sheet_set, sheet_set_title, sheet_grid_set_title, sheet_remove_frames, sheet_grid_set, sheet_remove_group, halo, set_halo, halo_adopt, map_style, set_kind_look, clear_kind_look, set_paper, apply_preset, apply_own_preset, set_line_look } from '../wasm/cave_wasm.js';
 import { wireCaveDb } from './cavedb-browser';
 import { NOT_THIS_CAVE, type CaveIssue, type Touched } from './handoff';
 
@@ -524,7 +524,7 @@ export interface ProfileScene {
   floor: [number, number][][];
   /** Near-level splays as [s, z] ticks. */
   flat: [number, number][];
-  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; straight?: string }[];
+  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; look?: string; straight?: string }[];
   /** Cross-section sketches of the stations on this band. */
   sections: BandSection[];
   /** Sketches that cannot be placed because a station they hang on is not on this band. */
@@ -554,18 +554,36 @@ export interface PassageBuffers {
   /** Things to check about the drawn section walls that shape the passage. */
   notes: string[];
 }
-/** How one type looks (colour role, weight, linetype); the one table the viewer and the DXF export share. */
+/** How one kind looks in the open cave's Map Style: real colour, paper-mm weight, opacity and linetype. */
 export interface TypeStyle {
   key: string;
   label: string;
   ink: InkRole;
+  /** Ink colour, `#rrggbb`. */
+  color: string;
+  /** Line weight, paper millimetres. */
+  mm: number;
+  /** The same weight in the old screen pixels (`mm * 6`). */
   weight: number;
-  linetype: 'solid' | 'dashed' | 'longdash' | 'sparse' | 'dashdot';
-  /** The same pattern on paper in millimetres (a dash positive, a gap negative, a dot zero). */
+  /** `solid`, `dashed`, `longdash`, `sparse`, `dashdot`, or a caver's own pattern as `pat:Name`. */
+  linetype: string;
+  /** The pattern on paper in millimetres (a dash positive, a gap negative, a dot zero). */
   pattern: number[];
   opacity: number;
+  /** A paper-coloured mask behind it (symbols and words). */
+  mask: boolean;
+  /** How big the mask is against the thing's own extent (1.0 its border, 1.1 ten percent larger). */
+  maskScale: number;
   under_opacity: number;
   layer: string;
+}
+/** The cave's Map Style as the panel shows it. */
+export interface MapStyle {
+  preset: string;
+  changed: boolean;
+  paper: string;
+  changedKinds: Record<string, true>;
+  presets: string[];
 }
 /** A station's cross-section sketches as the map shows them, next to the station. */
 export interface MapSection {
@@ -573,7 +591,7 @@ export interface MapSection {
   label: string;
   /** The station in the map's metres. */
   at: Pt;
-  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; straight?: string }[];
+  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; look?: string; straight?: string }[];
   /** Offset from the station placed by hand (east, north, up), or null until placed. */
   placement: Pt | null;
 }
@@ -582,6 +600,8 @@ export interface ProfileSketch3d {
   /** Words that go with it (a symbol's label, or the text of a text stroke). */
   text?: string;
   style?: string;
+  /** This line's own look, `#rrggbb;mm;opacity;mask;maskscale` (each empty: By Kind). */
+  look?: string;
   /** Which stretches are straight instead of curved: one 0 or 1 per point (1: the stretch leaving that point), or none. */
   straight?: string;
   id: string;
@@ -597,7 +617,7 @@ export interface BandSection {
   label: string;
   s: number;
   z: number;
-  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; straight?: string }[];
+  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; look?: string; straight?: string }[];
   /** Offset (along the band, elevation) placed by hand, or null until placed. */
   placement: [number, number] | null;
 }
@@ -620,6 +640,8 @@ export interface SectionSketch {
   widths: number[] | null;
   text?: string;
   style?: string;
+  /** This line's own look, `#rrggbb;mm;opacity;mask;maskscale` (each empty: By Kind). */
+  look?: string;
   /** Which stretches are straight instead of curved: one 0 or 1 per point, or none. */
   straight?: string;
 }
@@ -793,6 +815,23 @@ export function loadEngine(): Promise<void> {
   return ready;
 }
 
+/** Resolves the open cave's palette again so every view draws in its current Map Style. */
+function refreshPalette(): void {
+  if (loaded) setInkPalette(JSON.parse(palette()));
+}
+
+/** After a style edit: the palette is resolved again so every view redraws in the new look. */
+function afterStyle(result: string): string {
+  if (result === 'ok') refreshPalette();
+  return result;
+}
+
+/** `value`, after resolving the palette again: the cave (and so its Map Style) may have changed under it. */
+function restyled<T>(value: T): T {
+  refreshPalette();
+  return value;
+}
+
 const countOrWhy = (r: string): number | string => (r.startsWith('ok:') ? Number(r.slice(3)) : r.replace(/^error: /, ''));
 
 /** How a repair got onto the bench (`cave_oplog::bench::How`). */
@@ -895,7 +934,7 @@ const rawEngine = {
   log: (level: Level, source: string, message: string) => log(level, source, message),
   events: (since: number): ConsoleEvent[] => JSON.parse(console_events(BigInt(since))),
   clear: () => console_clear(),
-  openDemo: (json: string): string => open_demo(json),
+  openDemo: (json: string): string => restyled(open_demo(json)),
   /** Every kind of area fill, with what it means. */
   fills: (): FillDef[] => JSON.parse(fills()),
   /** The marks that fill an outline (metres), seeded by the stroke's id. */
@@ -907,6 +946,20 @@ const rawEngine = {
   halo: (): HaloSettings => JSON.parse(halo()),
   /** Sets one halo setting (`show` 0 or 1, `reach` metres, `fade` 0–1): one undo step in Settings. */
   setHalo: (field: 'show' | 'reach' | 'fade', value: number): string => set_halo(field, value),
+  /** The cave's Map Style (preset, paper, which kinds differ). */
+  mapStyle: (): MapStyle => JSON.parse(map_style()),
+  /** Sets one part of a kind's look (`color`, `weight` mm, `opacity`, `linetype`, `mask`, `maskscale`): one undo step in Settings. */
+  setKindLook: (kind: string, part: string, value: string): string => afterStyle(set_kind_look(kind, part, value)),
+  /** Puts a kind back to its preset's look: one undo step in Settings. */
+  clearKindLook: (kind: string): string => afterStyle(clear_kind_look(kind)),
+  /** Sets the paper colour (`#rrggbb`): one undo step in Settings. */
+  setPaper: (color: string): string => afterStyle(set_paper(color)),
+  /** Starts the style afresh from a built-in preset: one undo step in Settings. */
+  applyPreset: (name: string): string => afterStyle(apply_preset(name)),
+  /** Applies a caver's own preset: one undo step in Settings. */
+  applyOwnPreset: (p: { base: string; paper?: string; parts: [string, string, string][] }): string => afterStyle(apply_own_preset(JSON.stringify(p))),
+  /** Sets or clears (`''`) one part of a line's own look: one undo step in its view's history. */
+  setLineLook: (id: string, part: 'color' | 'weight' | 'opacity' | 'mask' | 'maskscale', value: string): string => set_line_look(id, part, value),
   /** Copies this device's halo into a cave that has none, on no undo history. */
   haloAdopt: (h: HaloSettings): string => halo_adopt(JSON.stringify(h)),
   /** The cave's location, downloaded surface and candidate entrance (`{ error }` with no cave open). */
@@ -1199,7 +1252,7 @@ const rawEngine = {
   /** The same for a sample cave given as shot-list JSON. */
   shelfSummarizeDemo: (json: string): CaveSummary | null => JSON.parse(shelf_summarize_demo(json)),
   /** Starts a brand new cave with one empty trip (`ft` or `m`); returns `ok` or `error: ...`. */
-  newCave: (name: string, trip: string, unit: 'ft' | 'm'): string => new_cave(name, trip, unit),
+  newCave: (name: string, trip: string, unit: 'ft' | 'm'): string => restyled(new_cave(name, trip, unit)),
   /** The folder a cave's name becomes. */
   folderName: (name: string): string => folder_name(name),
   /** The project folder's rules for what is in it (see `folder_plan` in cave-wasm). */
@@ -1209,7 +1262,7 @@ const rawEngine = {
   /** Local edits since the last call (JSON ops, as a string; `[]` when none). */
   syncOutbox: (): string => sync_outbox(),
   /** Applies ops made on another device; returns how many applied. */
-  syncApply: (ops: string): number => sync_apply(ops),
+  syncApply: (ops: string): number => restyled(sync_apply(ops)),
   /** The whole cave as JSON ops. */
   syncSnapshot: (): string => sync_snapshot(),
   /** Who is editing, for the cave file's history (identity.ts). */
@@ -1218,7 +1271,7 @@ const rawEngine = {
   fileImage: (caveId: string, name: string, generator: string): string => file_image(caveId, name, generator, Date.now()),
   /** Opens a cave from the tables of a cave file. */
   syncLoadImage: (image: string): { ok: true; readOnly: string | null; warnings: string[] } | { ok: false; error: string } => {
-    const r = sync_load_image(image);
+    const r = restyled(sync_load_image(image));
     return r.startsWith('error:') ? { ok: false, error: r.replace(/^error: /, '') } : { ok: true, ...JSON.parse(r) };
   },
   /** The ops a cave file's image holds, as `syncSnapshot` gives them (for summaries); null when unreadable. */
@@ -1228,12 +1281,12 @@ const rawEngine = {
   },
   /** Merges another copy of the same cave (a stored file's tables) into the open one; returns how many ops were new, or null when it could not (a copy of a different cave is refused). */
   mergeImage: (image: string): number | null => {
-    const r = merge_image(image);
+    const r = restyled(merge_image(image));
     return r.startsWith('ok:') ? Number(r.slice(3)) : null;
   },
   /** Merges the cave of a sync file from another device into the open one: how many changes were new, or why not (`otherCave`: it is another cave's, and nothing changed). */
   mergeCopy: (image: string): { ok: true; added: number; touched: Touched[] } | { ok: false; error: string; otherCave: boolean } => {
-    const r = merge_image_report(image);
+    const r = restyled(merge_image_report(image));
     if (!r.startsWith('error:')) {
       const j = JSON.parse(r) as { added: number; touched: Touched[] };
       return { ok: true, added: j.added, touched: j.touched }; // what the applied ops touched: the sync's Details
@@ -1248,12 +1301,12 @@ const rawEngine = {
   },
   /** Brings the cave in `image` into the open cave: all its changes, then one step "Bring in <name>" that no panel undoes. `problem`: their changes came in but that step could not be recorded. */
   bringIn: (image: string, choices: BringInChoices): { ok: true; added: number; touched: Touched[]; problem?: string } | { ok: false; error: string } => {
-    const r = bring_in(image, JSON.stringify(choices));
+    const r = restyled(bring_in(image, JSON.stringify(choices)));
     return r.startsWith('error:') ? { ok: false, error: r.replace(/^error: /, '') } : { ok: true, ...(JSON.parse(r) as { added: number; touched: Touched[]; problem?: string }) };
   },
   /** Brings a later file of a cave already brought in: its new changes, then the renames and ties they call for. `problem` as `bringIn`. */
   bringInAgain: (image: string): { ok: true; added: number; touched: Touched[]; problem?: string } | { ok: false; error: string } => {
-    const r = bring_in_again(image);
+    const r = restyled(bring_in_again(image));
     return r.startsWith('error:') ? { ok: false, error: r.replace(/^error: /, '') } : { ok: true, ...(JSON.parse(r) as { added: number; touched: Touched[]; problem?: string }) };
   },
   /** The ids of the caves the cave in `image` holds (its bring-in records), without opening it. */
@@ -1298,7 +1351,7 @@ const rawEngine = {
   },
   /** Puts everything staged back into the open cave; what was done, or a sentence. */
   repairPutBack: (): { restored: number; accepted: number; retyped: number; left_out: number } | string => {
-    const r = repair_put_back(Date.now());
+    const r = restyled(repair_put_back(Date.now()));
     return r.startsWith('error:') ? r.replace(/^error: /, '') : JSON.parse(r);
   },
   /** Renames the open cave; `ok` or `error: ...`. */
@@ -1314,18 +1367,18 @@ const rawEngine = {
     return r.startsWith('error:') ? null : JSON.parse(r);
   },
   /** Replaces the open cave with one rebuilt from ops; `ok` or `error: ...`. */
-  syncLoad: (ops: string): string => sync_load(ops),
+  syncLoad: (ops: string): string => restyled(sync_load(ops)),
   scene: (adjusted: boolean, filter = '{}'): Scene => JSON.parse(scene(adjusted, filter)),
   /** Which drawn lines run under another passage, for a camera looking from `dir` toward the cave (for perspective, `dir` is the eye's position). */
   shading: (adjusted: boolean, dir: [number, number, number], perspective: boolean, filter = '{}'): Scene['shading'] => JSON.parse(shading(adjusted, dir[0], dir[1], dir[2], perspective, filter)),
   /** Opens a cave from DXF text; nothing changes unless it opens completely. */
-  openDxf: (text: string): { ok: boolean; message: string; warnings: string[] } => JSON.parse(open_dxf(text)),
+  openDxf: (text: string): { ok: boolean; message: string; warnings: string[] } => JSON.parse(restyled(open_dxf(text))),
   /** The open cave as DXF text (the whole cave is inside the file). */
   saveDxf: (adjusted: boolean): string => save_dxf(adjusted),
   /** The survey data formats that can be imported and exported (Compass, Walls, Survex, Therion, CSV). */
   surveyFormats: (): SurveyFormat[] => JSON.parse(survey_formats()),
   /** Opens a survey data file as the cave. `others` are the other files picked with it, which a Therion file's `input` lines are found among. */
-  importSurvey: (name: string, text: string, others: Record<string, string> = {}): { ok: boolean; message: string; warnings: string[] } => JSON.parse(import_survey(name, text, JSON.stringify(others))),
+  importSurvey: (name: string, text: string, others: Record<string, string> = {}): { ok: boolean; message: string; warnings: string[] } => JSON.parse(restyled(import_survey(name, text, JSON.stringify(others)))),
   /** Opens a TopoDroid archive (its files, unzipped) as the cave: its survey and its plan sketches. */
   importTopodroid: (name: string, files: { name: string; data: Uint8Array }[]): { ok: boolean; message: string; warnings: string[] } => {
     const total = files.reduce((n, f) => n + f.data.length, 0);
@@ -1337,21 +1390,21 @@ const rawEngine = {
       index.push([f.name, at, f.data.length]);
       at += f.data.length;
     }
-    return JSON.parse(import_topodroid(name, JSON.stringify(index), data));
+    return JSON.parse(restyled(import_topodroid(name, JSON.stringify(index), data)));
   },
   /** Opens a whole folder (path to text) as the cave: through its project file when it has one, else every survey file in it. */
-  importFolder: (files: Record<string, string>): { ok: boolean; message: string; warnings: string[] } => JSON.parse(import_folder(JSON.stringify(files))),
+  importFolder: (files: Record<string, string>): { ok: boolean; message: string; warnings: string[] } => JSON.parse(restyled(import_folder(JSON.stringify(files)))),
   /** The open cave as a survey data file in the format with this id. */
   exportSurvey: (format: string): { ok: boolean; text: string; extension: string; message: string } => JSON.parse(export_survey(format)),
   /** The whole cave in CaveCAD's own format: every op, as JSON text. */
   saveNative: (): string => sync_snapshot(),
   /** Opens a cave from its own format (JSON ops). Returns `ok` or `error: ...`. */
-  openNative: (ops: string): string => sync_load(ops),
+  openNative: (ops: string): string => restyled(sync_load(ops)),
   shelfSummarizeNative: (ops: string): CaveSummary | null => JSON.parse(shelf_summarize_native(ops)),
   /** A plan picture of a cave version (its ops as JSON) without opening it: legs, walls, drawn lines and stations in metres. */
   previewOfOps: (ops: string): CavePicture | null => JSON.parse(preview_of_ops(ops)),
   /** Puts the open cave back to an earlier version of itself (its ops as JSON) as ONE new, undoable edit: nothing is forgotten. `ok:<changes>` or `error: ...`. */
-  restoreToOps: (target: string, current: string, scope: Scope = 'map'): string => restore_to_ops(target, current, scope),
+  restoreToOps: (target: string, current: string, scope: Scope = 'map'): string => restyled(restore_to_ops(target, current, scope)),
   /** The room id of a cave kept in its own format, without opening it ('' when none). */
   roomIdOfNative: (ops: string): string => room_id_of_native(ops),
   /** The stations a cross section can be cut at. */
@@ -1632,8 +1685,8 @@ const rawEngine = {
   },
   /** Undo and redo belong to a panel: each only touches what was done in that panel. */
   // (a Freeze or Thaw all made since the last edit is taken back first: it is the last thing the person did)
-  undo: (scope: Scope): boolean => (viewUndo?.undo() ? true : undo(scope)),
-  redo: (scope: Scope): boolean => (viewUndo?.redo() ? true : redo(scope)),
+  undo: (scope: Scope): boolean => restyled(viewUndo?.undo() ? true : undo(scope)),
+  redo: (scope: Scope): boolean => restyled(viewUndo?.redo() ? true : redo(scope)),
   editState: (scope: Scope): { undo: boolean; redo: boolean } => {
     const s = JSON.parse(edit_state(scope)) as { undo: boolean; redo: boolean };
     const v = viewUndo?.can();

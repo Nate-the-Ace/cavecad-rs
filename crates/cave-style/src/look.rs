@@ -59,6 +59,13 @@ pub struct KindLook {
     pub mask_scale: f64,
 }
 
+impl KindLook {
+    /// The weight rounded to a thousandth of a millimetre, for showing and sending.
+    pub fn mm_rounded(&self) -> f64 {
+        (self.weight_mm * 1000.0).round() / 1000.0
+    }
+}
+
 /// The paper colour of an ink role: the light-theme colours a printed sheet has always used.
 pub fn default_color(ink: Ink) -> Rgb {
     let hex = match ink {

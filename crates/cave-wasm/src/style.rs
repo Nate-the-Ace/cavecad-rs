@@ -1,0 +1,275 @@
+//! Map Style doors (spec 2026-12-22-map-style-design): the resolved palette and the edits that change the style.
+
+use crate::{DOC, change_line, record_edit};
+use cave_style::{
+    Ink, KindLook, Overrides, PALETTE, PX_PER_MM, default_look, family_key, preset_or_default,
+    symbol_ink, symbol_look,
+};
+use wasm_bindgen::prelude::*;
+
+fn overrides() -> Overrides {
+    DOC.with(|d| {
+        d.borrow()
+            .as_ref()
+            .map(cave_draw::map_style)
+            .unwrap_or_default()
+    })
+}
+
+/// A linetype's paper pattern in mm (a caver's own pattern has none here: the viewer lays its marks out).
+fn pattern_of(linetype: &str) -> Vec<f64> {
+    use cave_style::Linetype::*;
+    let lt = match linetype {
+        "dashed" => Dashed,
+        "longdash" => LongDash,
+        "sparse" => Sparse,
+        "dashdot" => DashDot,
+        _ => Solid,
+    };
+    lt.paper_mm().to_vec()
+}
+
+fn entry(
+    key: &str,
+    label: &str,
+    ink: Ink,
+    look: &KindLook,
+    under: f64,
+    layer: &str,
+) -> serde_json::Value {
+    serde_json::json!({
+        "key": key, "label": label, "ink": ink,
+        "color": look.color.hex(), "mm": look.mm_rounded(), "weight": look.weight_mm * PX_PER_MM,
+        "opacity": look.opacity, "linetype": look.linetype, "pattern": pattern_of(&look.linetype),
+        "mask": look.mask, "maskScale": look.mask_scale,
+        "under_opacity": under, "layer": layer,
+    })
+}
+
+/// The open cave's resolved palette as JSON: every kind, then every point symbol (its family's look, then its own).
+#[wasm_bindgen]
+pub fn palette() -> String {
+    let o = overrides();
+    let p = preset_or_default(&o.preset);
+    let mut all: Vec<serde_json::Value> = PALETTE
+        .iter()
+        .map(|s| {
+            let look = o.apply(s.key, p.look(default_look(s), s.ink));
+            entry(s.key, s.label, s.ink, &look, s.under_opacity, s.layer)
+        })
+        .collect();
+    for sym in cave_symbols::catalogue() {
+        let ink = symbol_ink(&sym.category);
+        let fam = o.apply(
+            &family_key(&sym.category),
+            p.look(symbol_look(&sym.category), ink),
+        );
+        let look = o.apply(&sym.key, fam);
+        all.push(entry(&sym.key, &sym.name, ink, &look, 0.4, &sym.layer));
+    }
+    serde_json::to_string(&all).unwrap_or_else(|_| "[]".into())
+}
+
+/// The cave's Map Style for the Map Style panel as JSON: preset, whether anything differs from it, paper, and which
+/// kinds are changed.
+#[wasm_bindgen]
+pub fn map_style() -> String {
+    let o = overrides();
+    let p = preset_or_default(&o.preset);
+    let kinds: serde_json::Map<String, serde_json::Value> = o
+        .kinds
+        .keys()
+        .map(|k| (k.clone(), serde_json::json!(true)))
+        .collect();
+    serde_json::json!({
+        "preset": p.name,
+        "changed": o.paper.is_some() || !o.kinds.is_empty(),
+        "paper": o.paper.unwrap_or(p.paper).hex(),
+        "changedKinds": kinds,
+        "presets": cave_style::PRESETS.iter().map(|p| p.name).collect::<Vec<_>>(),
+    })
+    .to_string()
+}
+
+/// Applies `make` to the open cave as one edit on the settings history.
+fn settings_edit(
+    make: impl FnOnce(&cave_doc::Document) -> Result<Vec<cave_doc::Action>, cave_draw::DrawError>,
+) -> String {
+    let result = DOC.with(|d| {
+        let mut slot = d.borrow_mut();
+        let doc = slot.as_mut().ok_or("no cave is open")?;
+        let actions = make(doc).map_err(|e| format!("{e:?}"))?;
+        if actions.is_empty() {
+            return Ok(());
+        }
+        let edit = doc.edit(actions).map_err(|e| format!("{e:?}"))?;
+        record_edit("settings", &edit);
+        Ok::<(), String>(())
+    });
+    match result {
+        Ok(()) => "ok".into(),
+        Err(e) => format!("error: {e}"),
+    }
+}
+
+/// Sets one part (`color`, `weight` mm, `opacity`, `linetype`, `mask`, `maskscale`) of a kind's look. One undo step
+/// in Settings. Returns `ok` or `error: ...`.
+#[wasm_bindgen]
+pub fn set_kind_look(kind: &str, part: &str, value: &str) -> String {
+    settings_edit(|doc| cave_draw::set_kind_look(doc, kind, part, value))
+}
+
+/// Puts a kind back to its preset's look. One undo step in Settings.
+#[wasm_bindgen]
+pub fn clear_kind_look(kind: &str) -> String {
+    settings_edit(|doc| Ok(cave_draw::clear_kind_look(doc, kind)))
+}
+
+/// Sets the paper colour (`#rrggbb`). One undo step in Settings.
+#[wasm_bindgen]
+pub fn set_paper(color: &str) -> String {
+    settings_edit(|doc| cave_draw::set_paper(doc, color))
+}
+
+/// Starts the style afresh from a built-in preset. One undo step in Settings.
+#[wasm_bindgen]
+pub fn apply_preset(name: &str) -> String {
+    settings_edit(|doc| cave_draw::apply_preset(doc, name))
+}
+
+/// Applies a caver's own preset given as JSON `{base, paper?, parts:[[kind, part, value], …]}`. One undo step.
+#[wasm_bindgen]
+pub fn apply_own_preset(json: &str) -> String {
+    #[derive(serde::Deserialize)]
+    struct Own {
+        base: String,
+        paper: Option<String>,
+        #[serde(default)]
+        parts: Vec<(String, String, String)>,
+    }
+    let Ok(own) = serde_json::from_str::<Own>(json) else {
+        return "error: not a preset".into();
+    };
+    settings_edit(|doc| {
+        cave_draw::apply_own_preset(doc, &own.base, own.paper.as_deref(), &own.parts)
+    })
+}
+
+/// Sets (or with `""` clears to By Kind) one part (`color`, `weight`, `opacity`, `mask`, `maskscale`) of a drawn
+/// line's own look. One undo step in its view's history.
+#[wasm_bindgen]
+pub fn set_line_look(id: &str, part: &str, value: &str) -> String {
+    change_line(id, |doc, line| {
+        cave_draw::set_item_look(doc, line, part, value)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{add_map_line, line_info, map_lines, open_demo, undo};
+
+    const CAVE: &str = r#"{"unit":"m","name":"t","shots":[
+        {"from":"A","to":"B","distance":10,"azimuth":0,"inclination":0,"left":1,"right":1},
+        {"from":"B","to":"C","distance":8,"azimuth":90,"inclination":-5}]}"#;
+
+    fn entry_of(key: &str) -> serde_json::Value {
+        let all: Vec<serde_json::Value> = serde_json::from_str(&palette()).unwrap();
+        all.into_iter().find(|e| e["key"] == key).unwrap()
+    }
+
+    fn style_now() -> serde_json::Value {
+        serde_json::from_str(&map_style()).unwrap()
+    }
+
+    #[test]
+    fn every_palette_entry_says_its_whole_look() {
+        open_demo(CAVE);
+        let all: Vec<serde_json::Value> = serde_json::from_str(&palette()).unwrap();
+        assert_eq!(all.len(), PALETTE.len() + cave_symbols::catalogue().len());
+        for e in &all {
+            for f in [
+                "key",
+                "label",
+                "ink",
+                "color",
+                "mm",
+                "weight",
+                "opacity",
+                "linetype",
+                "pattern",
+                "mask",
+                "maskScale",
+                "under_opacity",
+                "layer",
+            ] {
+                assert!(!e[f].is_null(), "{} lacks {f}", e["key"]);
+            }
+            let c = e["color"].as_str().unwrap();
+            assert!(c.starts_with('#') && c.len() == 7, "{c}");
+            let mm = e["mm"].as_f64().unwrap();
+            let w = e["weight"].as_f64().unwrap();
+            assert!((w - mm * PX_PER_MM).abs() < 0.01, "{}", e["key"]);
+        }
+    }
+
+    #[test]
+    fn style_edits_are_settings_steps_and_show_in_the_palette() {
+        open_demo(CAVE);
+        let s = style_now();
+        assert_eq!(s["preset"], "Classic ink");
+        assert_eq!(s["changed"], false);
+        assert!(s["presets"].as_array().unwrap().len() >= 2);
+        assert_eq!(set_kind_look("wall", "color", "#123456"), "ok");
+        assert_eq!(entry_of("wall")["color"], "#123456");
+        assert_eq!(style_now()["changedKinds"]["wall"], true);
+        assert_eq!(style_now()["changed"], true);
+        assert!(set_kind_look("wall", "color", "blue").starts_with("error"));
+        assert!(undo("settings"));
+        assert_eq!(style_now()["changed"], false);
+
+        assert_eq!(set_kind_look("wall", "weight", "0.5"), "ok");
+        assert_eq!(entry_of("wall")["mm"], 0.5);
+        assert_eq!(clear_kind_look("wall"), "ok");
+        assert!(style_now()["changedKinds"].get("wall").is_none());
+        assert!(undo("settings"), "clearing is one step");
+        assert_eq!(style_now()["changedKinds"]["wall"], true);
+
+        assert_eq!(set_paper("#fafafa"), "ok");
+        assert_eq!(style_now()["paper"], "#fafafa");
+        assert!(undo("settings"));
+
+        assert_eq!(apply_preset("Blueprint"), "ok");
+        assert_eq!(style_now()["preset"], "Blueprint");
+        assert!(undo("settings"));
+        assert_eq!(
+            apply_own_preset(
+                r##"{"base":"Classic ink","paper":"#eeeeee","parts":[["ledge","color","#00ff00"]]}"##
+            ),
+            "ok"
+        );
+        assert_eq!(entry_of("ledge")["color"], "#00ff00");
+        assert_eq!(style_now()["paper"], "#eeeeee");
+        assert!(apply_own_preset("nope").starts_with("error"));
+    }
+
+    #[test]
+    fn a_line_carries_its_own_look_and_changes_it_in_its_view() {
+        open_demo(CAVE);
+        assert_eq!(
+            add_map_line("wall", "[[0,5],[2,5],[4,5]]", "", false, true, "", ""),
+            "ok"
+        );
+        let lines: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true)).unwrap();
+        let id = lines[0]["id"].as_str().unwrap().to_string();
+        assert_eq!(lines[0]["look"], ";;;;");
+        assert_eq!(set_line_look(&id, "color", "#ff0000"), "ok");
+        let info: serde_json::Value = serde_json::from_str(&line_info(&id)).unwrap();
+        assert!(info["look"].as_str().unwrap().starts_with("#ff0000;"));
+        let lines: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true)).unwrap();
+        assert!(lines[0]["look"].as_str().unwrap().starts_with("#ff0000;"));
+        assert!(undo("map"), "one step in the map's history");
+        let info: serde_json::Value = serde_json::from_str(&line_info(&id)).unwrap();
+        assert_eq!(info["look"], ";;;;");
+    }
+}
