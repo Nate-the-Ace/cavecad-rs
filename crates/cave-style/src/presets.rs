@@ -2,6 +2,7 @@
 
 use crate::Ink;
 use crate::look::{KindLook, Rgb, WEIGHT_RANGE_MM};
+use crate::sheet::{DEFAULT_SHEET_LOOK, FillMode, Overlap, SheetLook, Texture};
 
 /// A built-in style: a paper, colours remapped by ink role, and a weight factor.
 #[derive(Clone, Copy, Debug)]
@@ -16,6 +17,8 @@ pub struct Preset {
     pub others: Option<Rgb>,
     /// Every weight multiplied by this.
     pub weight: f64,
+    /// How sheets draw the passage under this preset.
+    pub sheet: SheetLook,
 }
 
 impl Preset {
@@ -48,6 +51,7 @@ pub const PRESETS: &[Preset] = &[
         inks: &[],
         others: None,
         weight: 1.0,
+        sheet: DEFAULT_SHEET_LOOK,
     },
     Preset {
         name: "Field sketch",
@@ -60,6 +64,21 @@ pub const PRESETS: &[Preset] = &[
         ],
         others: None,
         weight: 1.15,
+        sheet: SheetLook {
+            fill_mode: FillMode::Flat,
+            fill_color: c(0xe7, 0xdc, 0xc3),
+            fill_opacity: 0.6,
+            edge: 0.3,
+            texture: Texture::Grain,
+            overlap: Overlap {
+                gap: true,
+                dashed: false,
+                shadow: false,
+                covers: false,
+                light: 315,
+                soft: 5,
+            },
+        },
     },
     Preset {
         name: "Blueprint",
@@ -72,6 +91,21 @@ pub const PRESETS: &[Preset] = &[
         ],
         others: Some(c(0xbc, 0xd4, 0xf5)),
         weight: 1.0,
+        sheet: SheetLook {
+            fill_mode: FillMode::Flat,
+            fill_color: c(0x1d, 0x4f, 0x80),
+            fill_opacity: 0.7,
+            edge: 0.0,
+            texture: Texture::None,
+            overlap: Overlap {
+                gap: false,
+                dashed: false,
+                shadow: true,
+                covers: true,
+                light: 315,
+                soft: 5,
+            },
+        },
     },
     Preset {
         name: "Print B&W",
@@ -79,6 +113,7 @@ pub const PRESETS: &[Preset] = &[
         inks: &[(Ink::Muted, c(0x55, 0x55, 0x55))],
         others: Some(c(0x11, 0x11, 0x11)),
         weight: 1.0,
+        sheet: DEFAULT_SHEET_LOOK,
     },
 ];
 

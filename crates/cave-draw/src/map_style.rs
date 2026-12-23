@@ -6,7 +6,8 @@ use crate::{DrawError, blobs, drawn_in};
 use cave_doc::{Action, Document, Entity, Field, Value};
 use cave_id::Id;
 use cave_style::{
-    MASK_SCALE_RANGE, Overrides, PartLook, Rgb, WEIGHT_RANGE_MM, known_linetype, preset,
+    FillMode, MASK_SCALE_RANGE, Overrides, PartLook, Rgb, SheetParts, Texture, WEIGHT_RANGE_MM,
+    clamp_soft, clamp_unit, known_linetype, preset, snap_light,
 };
 use std::collections::BTreeMap;
 
@@ -22,6 +23,33 @@ pub const LOOK_PARTS: [&str; 6] = [
     "mask",
     "maskscale",
 ];
+
+/// The sheet look's parts (spec 2026-12-23-sheet-passage-design), each stored as `style.<part>`.
+pub const SHEET_PARTS: [&str; 11] = [
+    "fill.mode",
+    "fill.color",
+    "fill.opacity",
+    "fill.edge",
+    "texture",
+    "overlap.gap",
+    "overlap.dashed",
+    "overlap.shadow",
+    "overlap.covers",
+    "overlap.light",
+    "overlap.soft",
+];
+
+/// The pseudo-kind an own preset files the sheet look's parts under (`["sheet", "fill.mode", "flat"]`).
+pub const SHEET_KIND: &str = "sheet";
+
+/// True for a `style.*` key's tail that belongs to the sheet look (a part this version knows or a newer one), never to
+/// a kind.
+fn sheet_key(rest: &str) -> bool {
+    rest == "texture" || rest.starts_with("fill.") || rest.starts_with("overlap.")
+}
+
+/// Kind names a kind's look may not take: they hold the sheet look (or file it in own presets).
+const RESERVED_KINDS: [&str; 4] = ["fill", "overlap", "texture", SHEET_KIND];
 
 /// Index of a note's old colour in its style text (see `normalize_style`).
 const STYLE_COLOR_SLOT: usize = 11;
@@ -49,6 +77,52 @@ fn part_number(part: &str, text: &str) -> Option<f64> {
     number(text).map(|n| (n.clamp(lo, hi) * 1000.0).round() / 1000.0)
 }
 
+/// A sheet-look part read from stored text into `p`: unreadable values leave it unset.
+fn read_sheet_part(p: &mut SheetParts, part: &str, text: &str) {
+    let n = || number(text);
+    match part {
+        "fill.mode" => p.fill_mode = FillMode::from_name(text),
+        "fill.color" => p.fill_color = Rgb::parse(text),
+        "fill.opacity" => p.fill_opacity = n().and_then(clamp_unit),
+        "fill.edge" => p.edge = n().and_then(clamp_unit),
+        "texture" => p.texture = Texture::from_name(text),
+        "overlap.gap" => p.gap = mask_value(text),
+        "overlap.dashed" => p.dashed = mask_value(text),
+        "overlap.shadow" => p.shadow = mask_value(text),
+        "overlap.covers" => p.covers = mask_value(text),
+        "overlap.light" => p.light = n().and_then(snap_light).map(f64::from),
+        "overlap.soft" => p.soft = n().and_then(clamp_soft).map(f64::from),
+        _ => {}
+    }
+}
+
+/// A sheet-look value checked and written the way it is stored, or `None` when it is not a value `part` may take.
+/// Numbers are held to range (light snapped to a compass point), as they are when read.
+fn sheet_stored(part: &str, value: &str) -> Option<String> {
+    let n = || number(value);
+    match part {
+        "fill.mode" => FillMode::from_name(value).map(|m| m.name().to_string()),
+        "fill.color" => Rgb::parse(value).map(Rgb::hex),
+        "fill.opacity" | "fill.edge" => n().and_then(clamp_unit).map(crate::short_number),
+        "texture" => Texture::from_name(value).map(|t| t.name().to_string()),
+        "overlap.gap" | "overlap.dashed" | "overlap.shadow" | "overlap.covers" => {
+            switch_value(value)
+        }
+        "overlap.light" => n().and_then(snap_light).map(|l| l.to_string()),
+        "overlap.soft" => n().and_then(clamp_soft).map(|s| s.to_string()),
+        _ => None,
+    }
+}
+
+/// A switch as stored (`1`/`0`), from `1`/`on`/`true` or `0`/`off`/`false`.
+fn switch_value(value: &str) -> Option<String> {
+    match value.trim() {
+        "1" | "on" | "true" => Some("1".into()),
+        "0" | "off" | "false" => Some("0".into()),
+        _ => None,
+    }
+}
+
 fn mask_value(text: &str) -> Option<bool> {
     match text.trim() {
         "1" => Some(true),
@@ -65,7 +139,12 @@ pub fn map_style(doc: &Document) -> Overrides {
         ..Overrides::default()
     };
     for (key, value) in blobs::list(doc, PREFIX) {
-        let Some((kind, part)) = key[PREFIX.len()..].rsplit_once('.') else {
+        let rest = &key[PREFIX.len()..];
+        if sheet_key(rest) {
+            read_sheet_part(&mut o.sheet, rest, &value);
+            continue;
+        }
+        let Some((kind, part)) = rest.rsplit_once('.') else {
             continue;
         };
         let p: &mut PartLook = o.kinds.entry(kind.to_string()).or_default();
@@ -89,11 +168,7 @@ fn stored(part: &str, value: &str) -> Option<String> {
         "color" => Rgb::parse(value).map(Rgb::hex),
         "weight" | "opacity" | "maskscale" => part_number(part, value).map(crate::short_number),
         "linetype" => Some(value.trim().to_string()).filter(|l| linetype_ok(l)),
-        "mask" => match value.trim() {
-            "1" | "on" | "true" => Some("1".into()),
-            "0" | "off" | "false" => Some("0".into()),
-            _ => None,
-        },
+        "mask" => switch_value(value),
         _ => None,
     }
 }
@@ -114,6 +189,19 @@ fn kind_ok(kind: &str) -> bool {
         && kind.len() <= MAX_STYLE_NAME
         && !kind.contains('.')
         && kind.chars().all(|c| c.is_ascii_graphic())
+        && !RESERVED_KINDS.contains(&kind)
+}
+
+/// Actions that set one part of the sheet look (see [`SHEET_PARTS`]: `fill.mode` `none`/`flat`/`depth`/`height`,
+/// `fill.color` `#rrggbb`, `fill.opacity` and `fill.edge` 0 to 1, `texture` `none`/`grain`/`wash`/`parchment`/
+/// `linen`/`grid`/`rock`, `overlap.gap`/`.dashed`/`.shadow`/`.covers` on or off, `overlap.light` degrees snapped to a
+/// compass point, `overlap.soft` 1 to 12); nothing when unchanged.
+pub fn set_sheet_look(doc: &Document, part: &str, value: &str) -> Result<Vec<Action>, DrawError> {
+    if !SHEET_PARTS.contains(&part) {
+        return Err(DrawError::BadStyle);
+    }
+    let v = sheet_stored(part, value).ok_or(DrawError::BadStyle)?;
+    Ok(blobs::put(doc, &format!("{PREFIX}{part}"), &v))
 }
 
 /// Actions that set one part (`color`, `weight` mm, `opacity`, `linetype`, `mask`, `maskscale`) of a kind's look;
@@ -131,8 +219,11 @@ pub fn set_kind_look(
     Ok(blobs::put(doc, &format!("{PREFIX}{kind}.{part}"), &v))
 }
 
-/// Actions that put a kind back to its preset's look (every part).
+/// Actions that put a kind back to its preset's look (every part); nothing for a name that holds the sheet look.
 pub fn clear_kind_look(doc: &Document, kind: &str) -> Vec<Action> {
+    if RESERVED_KINDS.contains(&kind) {
+        return Vec::new();
+    }
     LOOK_PARTS
         .iter()
         .flat_map(|p| blobs::remove(doc, &format!("{PREFIX}{kind}.{p}")))
@@ -164,8 +255,8 @@ pub fn apply_preset(doc: &Document, name: &str) -> Result<Vec<Action>, DrawError
     apply_own_preset(doc, name, None, &[])
 }
 
-/// Actions that apply a caver's own preset: the built-in `base`, then `paper` and every `(kind, part, value)` on top;
-/// every other `style.*` setting is removed.
+/// Actions that apply a caver's own preset: the built-in `base`, then `paper` and every `(kind, part, value)` on top
+/// (the sheet look's parts as `(`[`SHEET_KIND`]`, part, value)`); every other `style.*` setting is removed.
 pub fn apply_own_preset(
     doc: &Document,
     base: &str,
@@ -181,6 +272,15 @@ pub fn apply_own_preset(
     }
     for (kind, part, value) in parts {
         // a part this version does not know is skipped, not refused, so a newer preset still applies
+        if kind == SHEET_KIND {
+            if let (true, Some(v)) = (
+                SHEET_PARTS.contains(&part.as_str()),
+                sheet_stored(part, value),
+            ) {
+                target.insert(format!("{PREFIX}{part}"), v);
+            }
+            continue;
+        }
         if let (true, Some(v)) = (kind_ok(kind), stored(part, value)) {
             target.insert(format!("{PREFIX}{kind}.{part}"), v);
         }

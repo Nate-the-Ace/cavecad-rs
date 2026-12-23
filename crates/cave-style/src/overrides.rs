@@ -1,6 +1,8 @@
 //! A cave's own changes to the look of its kinds, laid over a preset.
 
 use crate::look::{KindLook, MASK_SCALE_RANGE, Rgb, WEIGHT_RANGE_MM, known_linetype};
+use crate::presets::preset_or_default;
+use crate::sheet::{SheetLook, SheetParts};
 use std::collections::BTreeMap;
 
 /// The parts of a kind's look a cave has changed; `None` keeps the preset's.
@@ -32,7 +34,7 @@ impl PartLook {
     }
 }
 
-/// A cave's style: the preset it starts from, its paper if changed, and its changes per kind.
+/// A cave's style: the preset it starts from, its paper if changed, its changes per kind and to the sheet look.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Overrides {
     /// The preset's name (`Classic ink` when empty or unknown).
@@ -41,6 +43,8 @@ pub struct Overrides {
     pub paper: Option<Rgb>,
     /// Changes by kind key (`wall`, `symfam-water`, ...).
     pub kinds: BTreeMap<String, PartLook>,
+    /// Changes to how sheets draw the passage (fill, texture, overlaps).
+    pub sheet: SheetParts,
 }
 
 impl Overrides {
@@ -75,4 +79,10 @@ impl Overrides {
                 }),
         }
     }
+}
+
+/// The sheet look of a cave's style: its preset's (Classic ink for an empty or unknown name), then the cave's own
+/// changes, each held to its range.
+pub fn resolve_sheet_look(o: &Overrides) -> SheetLook {
+    o.sheet.apply(preset_or_default(&o.preset).sheet)
 }

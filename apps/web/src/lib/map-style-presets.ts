@@ -20,11 +20,15 @@ export interface KindParts {
   maskScale?: number;
 }
 
-/** A cave's style as the Style group holds it: preset, paper and each changed kind's own parts. */
+/** The pseudo-kind `engine.mapStyleParts()` files the sheet look under: `{ 'fill.mode': 'flat', ... }`, stored text. */
+export const SHEET_KIND = 'sheet';
+
+/** A cave's style as the Style group holds it: preset, paper and each changed kind's own parts (and, under
+ * `SHEET_KIND`, the sheet look's parts by name). */
 export interface PanelStyle {
   preset: string;
   paper: string;
-  kinds: Record<string, KindParts>;
+  kinds: Record<string, KindParts | Record<string, string>>;
 }
 
 export const STYLES_KEY = 'cavecad.styles';
@@ -54,16 +58,21 @@ export function readOwnPresets(text: string | null): OwnPreset[] {
 
 /** The cave's style as an own preset named `name`: its base preset, paper and every part it changed. */
 export function ownPresetFrom(name: string, s: PanelStyle): OwnPreset {
-  const parts: [string, string, string][] = [];
-  for (const [kind, k] of Object.entries(s.kinds)) {
-    if (k.color) parts.push([kind, 'color', k.color]);
-    if (k.mm !== undefined) parts.push([kind, 'weight', String(k.mm)]);
-    if (k.opacity !== undefined) parts.push([kind, 'opacity', String(k.opacity)]);
-    if (k.linetype) parts.push([kind, 'linetype', k.linetype]);
-    if (k.mask !== undefined) parts.push([kind, 'mask', k.mask ? '1' : '0']);
-    if (k.maskScale !== undefined) parts.push([kind, 'maskscale', String(k.maskScale)]);
+  const out: [string, string, string][] = [];
+  for (const [kind, parts] of Object.entries(s.kinds)) {
+    if (kind === SHEET_KIND) {
+      for (const [part, v] of Object.entries(parts)) if (typeof v === 'string') out.push([SHEET_KIND, part, v]);
+      continue;
+    }
+    const k = parts as KindParts;
+    if (k.color) out.push([kind, 'color', k.color]);
+    if (k.mm !== undefined) out.push([kind, 'weight', String(k.mm)]);
+    if (k.opacity !== undefined) out.push([kind, 'opacity', String(k.opacity)]);
+    if (k.linetype) out.push([kind, 'linetype', k.linetype]);
+    if (k.mask !== undefined) out.push([kind, 'mask', k.mask ? '1' : '0']);
+    if (k.maskScale !== undefined) out.push([kind, 'maskscale', String(k.maskScale)]);
   }
-  return { name, base: s.preset, paper: s.paper, parts };
+  return { name, base: s.preset, paper: s.paper, parts: out };
 }
 
 /** `list` with `p` kept: one of the same name is replaced. */

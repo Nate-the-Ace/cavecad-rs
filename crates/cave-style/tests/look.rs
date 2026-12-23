@@ -160,3 +160,43 @@ fn linetype_names_round_trip() {
         assert_eq!(linetype_from_name(junk), None, "{junk}");
     }
 }
+
+#[test]
+fn the_sheet_look_starts_from_classic_ink_and_takes_the_caves_parts() {
+    use cave_style::{DEFAULT_SHEET_LOOK, FillMode, SheetLook, Texture, resolve_sheet_look};
+    assert_eq!(SheetLook::default(), DEFAULT_SHEET_LOOK);
+    let mut o = Overrides::default();
+    assert_eq!(
+        resolve_sheet_look(&o),
+        PRESETS[0].sheet,
+        "no style is Classic ink"
+    );
+    assert_eq!(PRESETS[0].sheet, DEFAULT_SHEET_LOOK);
+    o.sheet.fill_mode = Some(FillMode::Height);
+    o.sheet.texture = Some(Texture::Rock);
+    o.sheet.fill_opacity = Some(7.0);
+    o.sheet.light = Some(200.0);
+    o.sheet.soft = Some(f64::NAN);
+    let l = resolve_sheet_look(&o);
+    assert_eq!(l.fill_mode, FillMode::Height);
+    assert_eq!(l.texture, Texture::Rock);
+    assert_eq!(l.fill_opacity, 1.0);
+    assert_eq!(l.overlap.light, 180);
+    assert_eq!(
+        l.overlap.soft, 5,
+        "an unreadable softness keeps the preset's"
+    );
+}
+
+#[test]
+fn sheet_look_names_round_trip() {
+    use cave_style::{FillMode, Texture};
+    for m in FillMode::ALL {
+        assert_eq!(FillMode::from_name(m.name()), Some(m));
+    }
+    for t in Texture::ALL {
+        assert_eq!(Texture::from_name(&format!(" {} ", t.name())), Some(t));
+    }
+    assert_eq!(FillMode::from_name("Flat"), None);
+    assert_eq!(Texture::from_name("paper"), None);
+}

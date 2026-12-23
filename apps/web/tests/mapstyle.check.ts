@@ -10,6 +10,8 @@ const p = ownPresetFrom('Pitfall print', { preset: 'Classic ink', paper: '#fffff
 eq(p, { name: 'Pitfall print', base: 'Classic ink', paper: '#ffffff', parts: [['wall', 'color', '#222222'], ['wall', 'weight', '0.5']] }, 'from style');
 eq(ownPresetFrom('m', { preset: 'Blueprint', paper: '#000000', kinds: { label: { mask: true, maskScale: 1.25, opacity: 0.5, linetype: 'dashed' } } }).parts,
   [['label', 'opacity', '0.5'], ['label', 'linetype', 'dashed'], ['label', 'mask', '1'], ['label', 'maskscale', '1.25']], 'mask and the rest');
+eq(ownPresetFrom('s', { preset: 'Classic ink', paper: '#ffffff', kinds: { sheet: { 'fill.mode': 'flat', 'overlap.shadow': '1' } } }).parts,
+  [['sheet', 'fill.mode', 'flat'], ['sheet', 'overlap.shadow', '1']], 'the sheet look is carried by part name');
 const stored = JSON.stringify([{ ...p, future: 42 }]);
 eq((readOwnPresets(stored)[0] as unknown as { future: number }).future, 42, 'unknown key carried');
 eq(readOwnPresets(stored)[0].parts, p.parts, 'parts read back');

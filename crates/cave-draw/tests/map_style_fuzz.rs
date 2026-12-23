@@ -1,18 +1,20 @@
 //! A fuzzer for Map Style kept in the cave: kind looks, paper and presets as `style.*` settings, corrupt or newer
 //! settings, and a drawn thing's own look. Whatever junk comes in, nothing panics, refusals are `BadStyle`, accepted
-//! edits apply, every look read back is in range, and two people's edits converge in either order.
+//! edits apply, every look (and the sheet look: fill, texture, overlaps) read back is in range, and two people's edits
+//! converge in either order.
 //! Replay a failure with `FUZZ_SEED=<seed> cargo test -p cave-draw --test map_style_fuzz`.
 
 use cave_doc::{ActorId, Document, Field, Op};
 use cave_draw::test_support::{frames, last_feature, two_station_cave};
 use cave_draw::{
-    DrawError, LOOK_PARTS, apply_own_preset, apply_preset, blobs, clear_kind_look, item_look_text,
-    map_line, map_style, set_item_look, set_kind_look, set_paper, set_stroke_style,
+    DrawError, LOOK_PARTS, SHEET_KIND, SHEET_PARTS, apply_own_preset, apply_preset, blobs,
+    clear_kind_look, item_look_text, map_line, map_style, set_item_look, set_kind_look, set_paper,
+    set_sheet_look, set_stroke_style,
 };
 use cave_id::{Id, SeqIds};
 use cave_style::{
-    KindLook, MASK_SCALE_RANGE, Overrides, PALETTE, PRESETS, Rgb, WEIGHT_RANGE_MM, default_look,
-    known_linetype, preset_or_default,
+    FillMode, KindLook, MASK_SCALE_RANGE, Overrides, PALETTE, PRESETS, Rgb, SOFT_RANGE, SheetLook,
+    Texture, WEIGHT_RANGE_MM, default_look, known_linetype, preset_or_default, resolve_sheet_look,
 };
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -170,6 +172,59 @@ fn value(rng: &mut Rng, part: &str) -> String {
     }
 }
 
+/// A sheet-look part: a listed one most of the time, else a near miss or junk.
+fn sheet_part(rng: &mut Rng) -> String {
+    match rng.below(6) {
+        0 => rng
+            .pick(&[
+                "fill",
+                "overlap.",
+                "style.texture",
+                "fill.Mode",
+                "overlap.glow",
+                "",
+            ])
+            .to_string(),
+        1 => junk(rng),
+        _ => rng.pick(&SHEET_PARTS).to_string(),
+    }
+}
+
+/// A value that suits the sheet-look `part` about half the time and is junk otherwise.
+fn sheet_value(rng: &mut Rng, part: &str) -> String {
+    if rng.coin() {
+        return junk(rng);
+    }
+    match part {
+        "fill.mode" => rng.pick(&FillMode::ALL).name().to_string(),
+        "texture" => rng.pick(&Texture::ALL).name().to_string(),
+        "fill.color" => format!("#{:06x}", rng.next() & 0xff_ffff),
+        "overlap.gap" | "overlap.dashed" | "overlap.shadow" | "overlap.covers" => {
+            rng.pick(&["1", "0", "on", "off", "true"]).to_string()
+        }
+        "overlap.light" => format!("{}", rng.unit() * 1000.0 - 500.0),
+        "overlap.soft" => format!("{}", rng.unit() * 30.0 - 5.0),
+        _ => format!("{}", rng.unit() * 4.0 - 1.0),
+    }
+}
+
+/// Why a sheet look is out of range, or `None` when it is fine.
+fn sheet_out_of_range(l: &SheetLook) -> Option<&'static str> {
+    if !in_range(l.fill_opacity, (0.0, 1.0)) {
+        return Some("fill opacity");
+    }
+    if !in_range(l.edge, (0.0, 1.0)) {
+        return Some("edge");
+    }
+    if !l.overlap.light.is_multiple_of(45) || l.overlap.light > 315 {
+        return Some("light");
+    }
+    if !(SOFT_RANGE.0..=SOFT_RANGE.1).contains(&l.overlap.soft) {
+        return Some("soft");
+    }
+    None
+}
+
 fn preset_name(rng: &mut Rng) -> String {
     if rng.coin() {
         rng.pick(PRESETS).name.to_string()
@@ -237,6 +292,10 @@ fn resolved_problem(o: &Overrides) -> Option<String> {
             return Some(format!("{k:?} resolves with {bad} out of range: {look:?}"));
         }
     }
+    let sheet = resolve_sheet_look(o);
+    if let Some(bad) = sheet_out_of_range(&sheet) {
+        return Some(format!("the sheet look has {bad} out of range: {sheet:?}"));
+    }
     None
 }
 
@@ -269,7 +328,13 @@ fn cave_with_line() -> (Document, Id) {
 type Step = (String, Result<Vec<cave_doc::Action>, DrawError>);
 
 fn style_step(rng: &mut Rng, doc: &Document) -> Step {
-    match rng.below(5) {
+    match rng.below(6) {
+        5 => {
+            let p = sheet_part(rng);
+            let v = sheet_value(rng, &p);
+            let what = format!("set_sheet_look({p:?}, {v:?})");
+            (what, set_sheet_look(doc, &p, &v))
+        }
         0 => {
             let (k, p) = (kind(rng), part(rng));
             let v = value(rng, &p);
@@ -296,6 +361,11 @@ fn style_step(rng: &mut Rng, doc: &Document) -> Step {
             let paper = rng.coin().then(|| value(rng, "color"));
             let parts: Vec<(String, String, String)> = (0..rng.below(6))
                 .map(|_| {
+                    if rng.below(3) == 0 {
+                        let p = sheet_part(rng);
+                        let v = sheet_value(rng, &p);
+                        return (SHEET_KIND.to_string(), p, v);
+                    }
                     let (k, p) = (kind(rng), part(rng));
                     let v = value(rng, &p);
                     (k, p, v)
@@ -369,7 +439,8 @@ fn random_style_edits_never_panic_and_stay_in_range() {
 }
 
 fn raw_key(rng: &mut Rng) -> String {
-    match rng.below(8) {
+    match rng.below(9) {
+        8 => format!("style.{}", sheet_part(rng)),
         0 => "style.preset".into(),
         1 => "style.paper".into(),
         2 => format!("style..{}", part(rng)),
@@ -390,8 +461,13 @@ fn corrupt_cave(rng: &mut Rng) -> (Document, BTreeMap<String, String>, Vec<(Stri
     let mut writes = Vec::new();
     for _ in 0..1 + rng.below(12) {
         let k = raw_key(rng);
-        let p = k.rsplit('.').next().unwrap_or("").to_string();
-        let v = value(rng, &p);
+        let rest = k.strip_prefix("style.").unwrap_or("");
+        let v = if SHEET_PARTS.contains(&rest) {
+            sheet_value(rng, rest)
+        } else {
+            let p = k.rsplit('.').next().unwrap_or("").to_string();
+            value(rng, &p)
+        };
         doc.edit(blobs::put(&doc, &k, &v)).unwrap();
         writes.push((k.clone(), v.clone()));
         if v.is_empty() {
@@ -427,7 +503,11 @@ fn corrupt_or_newer_settings_read_as_unset_and_resolve_in_range() {
                     .map(|n| (n.clamp(lo, hi) * 1000.0).round() / 1000.0)
             };
             for (key, text) in &stored {
-                let Some((kind, part)) = key["style.".len()..].rsplit_once('.') else {
+                let rest = &key["style.".len()..];
+                if rest == "texture" || rest.starts_with("fill.") || rest.starts_with("overlap.") {
+                    continue; // the sheet look, never a kind: checked in range by resolved_problem
+                }
+                let Some((kind, part)) = rest.rsplit_once('.') else {
                     continue;
                 };
                 let p = o.kinds.get(kind).cloned().unwrap_or_default();
@@ -461,6 +541,55 @@ fn corrupt_or_newer_settings_read_as_unset_and_resolve_in_range() {
             Err(_) => panic!("case {case} (seed {seed}) panicked\nwrites: {writes:#?}"),
         }
     }
+}
+
+#[test]
+fn junk_sheet_looks_never_panic_and_refuse_only_as_bad_style() {
+    let seed = seed();
+    let mut rng = Rng(seed);
+    let (mut applied, mut refused) = (0, 0);
+    let mut doc = Document::new(ActorId(1));
+    for case in 0..4000 {
+        let p = sheet_part(&mut rng);
+        let v = sheet_value(&mut rng, &p);
+        let out = catch_unwind(AssertUnwindSafe(|| {
+            let ok = match set_sheet_look(&doc, &p, &v) {
+                Ok(acts) => {
+                    doc.edit(acts)
+                        .map_err(|e| format!("accepted actions did not apply: {e:?}"))?;
+                    // what was set reads back, and setting it again changes nothing
+                    let again = set_sheet_look(&doc, &p, &v)
+                        .map_err(|e| format!("refused the second time: {e:?}"))?;
+                    if !again.is_empty() {
+                        return Err("setting the same value again wrote something".into());
+                    }
+                    true
+                }
+                Err(DrawError::BadStyle) => false,
+                Err(e) => return Err(format!("refused with {e:?}, not BadStyle")),
+            };
+            let o = map_style(&doc);
+            if !o.kinds.is_empty() {
+                return Err(format!("a sheet setting read as a kind: {:?}", o.kinds));
+            }
+            if let Some(bad) = sheet_out_of_range(&resolve_sheet_look(&o)) {
+                return Err(format!("{bad} out of range"));
+            }
+            Ok(ok)
+        }));
+        match out {
+            Ok(Ok(true)) => applied += 1,
+            Ok(Ok(false)) => refused += 1,
+            Ok(Err(why)) => {
+                panic!("case {case} (seed {seed}): set_sheet_look({p:?}, {v:?}): {why}")
+            }
+            Err(_) => panic!("case {case} (seed {seed}): set_sheet_look({p:?}, {v:?}) panicked"),
+        }
+    }
+    assert!(
+        applied > 0 && refused > 0,
+        "{applied} applied, {refused} refused"
+    );
 }
 
 #[test]

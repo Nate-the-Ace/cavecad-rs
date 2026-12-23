@@ -11,13 +11,18 @@ use serde::Serialize;
 mod look;
 mod overrides;
 mod presets;
+mod sheet;
 
 pub use look::{
     KindLook, MASK_SCALE_DEFAULT, MASK_SCALE_RANGE, PX_PER_MM, Rgb, WEIGHT_RANGE_MM, default_color,
     default_look, family_key, known_linetype, linetype_from_name, linetype_name, symbol_look,
 };
-pub use overrides::{Overrides, PartLook};
+pub use overrides::{Overrides, PartLook, resolve_sheet_look};
 pub use presets::{PRESETS, Preset, preset, preset_or_default};
+pub use sheet::{
+    DEFAULT_SHEET_LOOK, FillMode, Overlap, SOFT_RANGE, SheetLook, SheetParts, Texture, clamp_soft,
+    clamp_unit, snap_light,
+};
 
 /// A colour role. The viewer picks the theme colour; the DXF export picks a colour index.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

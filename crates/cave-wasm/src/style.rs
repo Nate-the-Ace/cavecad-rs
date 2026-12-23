@@ -90,7 +90,7 @@ pub fn map_style() -> String {
         .collect();
     serde_json::json!({
         "preset": p.name,
-        "changed": o.paper.is_some() || !o.kinds.is_empty(),
+        "changed": o.paper.is_some() || !o.kinds.is_empty() || !o.sheet.is_empty(),
         "paper": o.paper.unwrap_or(p.paper).hex(),
         "changedKinds": kinds,
         "presets": cave_style::PRESETS.iter().map(|p| p.name).collect::<Vec<_>>(),
@@ -98,12 +98,13 @@ pub fn map_style() -> String {
     .to_string()
 }
 
-/// The cave's own Map Style changes by kind as JSON `{kind: {color?, mm?, opacity?, linetype?, mask?, maskScale?}}`:
-/// only the parts the cave set, so they can be saved as the caver's own preset.
+/// The cave's own Map Style changes by kind as JSON `{kind: {color?, mm?, opacity?, linetype?, mask?, maskScale?}}`,
+/// plus, when the cave changed the sheet look, `sheet: {"fill.mode": "flat", "overlap.gap": "1", ...}` (each part it
+/// set, as stored text): only the parts the cave set, so they can be saved as the caver's own preset.
 #[wasm_bindgen]
 pub fn map_style_parts() -> String {
     let o = overrides();
-    let kinds: serde_json::Map<String, serde_json::Value> = o
+    let mut kinds: serde_json::Map<String, serde_json::Value> = o
         .kinds
         .iter()
         .map(|(k, p)| {
@@ -129,7 +130,44 @@ pub fn map_style_parts() -> String {
             (k.clone(), serde_json::Value::Object(m))
         })
         .collect();
+    let sheet = sheet_parts_text(&o.sheet);
+    if !sheet.is_empty() {
+        kinds.insert(
+            cave_draw::SHEET_KIND.into(),
+            serde_json::Value::Object(sheet),
+        );
+    }
     serde_json::Value::Object(kinds).to_string()
+}
+
+/// The sheet look's parts a cave set, by part name, as the text they are stored as.
+fn sheet_parts_text(p: &cave_style::SheetParts) -> serde_json::Map<String, serde_json::Value> {
+    let switch = |b: bool| if b { "1" } else { "0" }.to_string();
+    let num = |x: f64| format!("{x}");
+    [
+        ("fill.mode", p.fill_mode.map(|m| m.name().to_string())),
+        ("fill.color", p.fill_color.map(cave_style::Rgb::hex)),
+        ("fill.opacity", p.fill_opacity.map(num)),
+        ("fill.edge", p.edge.map(num)),
+        ("texture", p.texture.map(|t| t.name().to_string())),
+        ("overlap.gap", p.gap.map(switch)),
+        ("overlap.dashed", p.dashed.map(switch)),
+        ("overlap.shadow", p.shadow.map(switch)),
+        ("overlap.covers", p.covers.map(switch)),
+        ("overlap.light", p.light.map(num)),
+        ("overlap.soft", p.soft.map(num)),
+    ]
+    .into_iter()
+    .filter_map(|(k, v)| v.map(|v| (k.to_string(), v.into())))
+    .collect()
+}
+
+/// The open cave's sheet look as JSON: its preset's, with the cave's own settings on top, each in range.
+/// `{fillMode, fillColor, fillOpacity, edge, texture, overlap: {gap, dashed, shadow, covers, light, soft}}`.
+#[wasm_bindgen]
+pub fn sheet_look() -> String {
+    serde_json::to_string(&cave_style::resolve_sheet_look(&overrides()))
+        .unwrap_or_else(|_| "{}".into())
 }
 
 /// Applies `make` to the open cave as one edit on the settings history.
@@ -158,6 +196,14 @@ fn settings_edit(
 #[wasm_bindgen]
 pub fn set_kind_look(kind: &str, part: &str, value: &str) -> String {
     settings_edit(|doc| cave_draw::set_kind_look(doc, kind, part, value))
+}
+
+/// Sets one part of the sheet look (`fill.mode`, `fill.color`, `fill.opacity`, `fill.edge`, `texture`,
+/// `overlap.gap|dashed|shadow|covers` `1`/`0`, `overlap.light` degrees, `overlap.soft` 1 to 12). One undo step in
+/// Settings. Returns `ok` or `error: ...`.
+#[wasm_bindgen]
+pub fn set_sheet_look(part: &str, value: &str) -> String {
+    settings_edit(|doc| cave_draw::set_sheet_look(doc, part, value))
 }
 
 /// Puts a kind back to its preset's look. One undo step in Settings.
@@ -345,6 +391,82 @@ mod tests {
             "only what the cave set"
         );
         assert_eq!(parts["label"]["mask"], true);
+    }
+
+    fn sheet_now() -> serde_json::Value {
+        serde_json::from_str(&sheet_look()).unwrap()
+    }
+
+    #[test]
+    fn the_sheet_look_reads_resolved_and_sets_as_settings_steps() {
+        open_demo(CAVE);
+        let l = sheet_now();
+        assert_eq!(l["fillMode"], "none");
+        assert_eq!(l["texture"], "none");
+        assert_eq!(l["overlap"]["gap"], true);
+        assert_eq!(l["overlap"]["dashed"], true);
+        assert_eq!(l["overlap"]["shadow"], false);
+        assert_eq!(l["overlap"]["light"], 315);
+        assert_eq!(l["overlap"]["soft"], 5);
+        for f in ["fillColor", "fillOpacity", "edge"] {
+            assert!(!l[f].is_null(), "{f}");
+        }
+        assert_eq!(style_now()["changed"], false);
+
+        assert_eq!(set_sheet_look("fill.mode", "depth"), "ok");
+        assert_eq!(sheet_now()["fillMode"], "depth");
+        assert_eq!(style_now()["changed"], true, "a sheet setting is a change");
+        assert!(set_sheet_look("fill.mode", "rainbow").starts_with("error"));
+        assert!(set_sheet_look("glow", "1").starts_with("error"));
+        assert!(undo("settings"), "one step in Settings");
+        assert_eq!(sheet_now()["fillMode"], "none");
+        assert_eq!(style_now()["changed"], false);
+
+        assert_eq!(apply_preset("Blueprint"), "ok");
+        let b = sheet_now();
+        assert_eq!(b["fillMode"], "flat");
+        assert_eq!(b["fillColor"], "#1d4f80");
+        assert_eq!(b["overlap"]["covers"], true);
+        assert_eq!(
+            style_now()["changed"],
+            false,
+            "a preset's own look is no change"
+        );
+    }
+
+    #[test]
+    fn the_sheet_look_saves_with_an_own_preset() {
+        open_demo(CAVE);
+        assert_eq!(set_sheet_look("texture", "grain"), "ok");
+        assert_eq!(set_sheet_look("overlap.shadow", "1"), "ok");
+        assert_eq!(set_sheet_look("fill.opacity", "0.35"), "ok");
+        let parts: serde_json::Value = serde_json::from_str(&map_style_parts()).unwrap();
+        let sheet = &parts[cave_draw::SHEET_KIND];
+        assert_eq!(sheet["texture"], "grain");
+        assert_eq!(sheet["overlap.shadow"], "1");
+        assert_eq!(sheet["fill.opacity"], "0.35");
+        assert!(sheet.get("fill.mode").is_none(), "only what the cave set");
+        // the web saves them as [sheet, part, value] and applies them back
+        let triples: Vec<(String, String, String)> = sheet
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(k, v)| {
+                (
+                    cave_draw::SHEET_KIND.to_string(),
+                    k.clone(),
+                    v.as_str().unwrap().to_string(),
+                )
+            })
+            .collect();
+        assert_eq!(apply_preset("Classic ink"), "ok");
+        assert_eq!(sheet_now()["texture"], "none");
+        let own = serde_json::json!({"base": "Classic ink", "parts": triples}).to_string();
+        assert_eq!(apply_own_preset(&own), "ok");
+        let l = sheet_now();
+        assert_eq!(l["texture"], "grain");
+        assert_eq!(l["overlap"]["shadow"], true);
+        assert_eq!(l["fillOpacity"], 0.35);
     }
 
     #[test]

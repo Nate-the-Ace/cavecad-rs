@@ -1,10 +1,12 @@
-//! A fuzzer for Map Style's parts: colours read from text, a cave's changes laid over a look, and the presets. Whatever
-//! junk comes in (bad hex, NaN, huge numbers, odd linetypes), nothing panics and every look that comes out is in range.
+//! A fuzzer for Map Style's parts: colours read from text, a cave's changes laid over a look, the presets, and the sheet
+//! look (fill, texture, overlaps). Whatever junk comes in (bad hex, NaN, huge numbers, odd linetypes), nothing panics
+//! and every look that comes out is in range.
 //! Replay a failure with `FUZZ_SEED=<seed> cargo test -p cave-style --test fuzz`.
 
 use cave_style::{
-    KindLook, MASK_SCALE_RANGE, Overrides, PALETTE, PRESETS, PartLook, Rgb, WEIGHT_RANGE_MM,
-    default_look, family_key, known_linetype, symbol_look,
+    FillMode, KindLook, MASK_SCALE_RANGE, Overrides, PALETTE, PRESETS, PartLook, Rgb, SOFT_RANGE,
+    SheetLook, SheetParts, Texture, WEIGHT_RANGE_MM, default_look, family_key, known_linetype,
+    resolve_sheet_look, symbol_look,
 };
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -252,6 +254,112 @@ fn every_preset_keeps_a_look_in_range() {
             if let Some(bad) = out_of_range(&look) {
                 panic!("{what} gave {bad} out of range: {look:?}");
             }
+        }
+    }
+}
+
+fn sheet_parts(rng: &mut Rng) -> SheetParts {
+    SheetParts {
+        fill_mode: maybe(rng, |r| *r.pick(&FillMode::ALL)),
+        fill_color: maybe(rng, |r| Rgb(r.next() as u8, r.next() as u8, r.next() as u8)),
+        fill_opacity: maybe(rng, number),
+        edge: maybe(rng, number),
+        texture: maybe(rng, |r| *r.pick(&Texture::ALL)),
+        gap: maybe(rng, Rng::coin),
+        dashed: maybe(rng, Rng::coin),
+        shadow: maybe(rng, Rng::coin),
+        covers: maybe(rng, Rng::coin),
+        light: maybe(rng, |r| if r.coin() { number(r) } else { number(r) * 1e3 }),
+        soft: maybe(rng, |r| if r.coin() { number(r) } else { number(r) * 3.0 }),
+    }
+}
+
+/// Why a sheet look is out of range, or `None` when it is fine.
+fn sheet_out_of_range(l: &SheetLook) -> Option<&'static str> {
+    if !(l.fill_opacity.is_finite() && (0.0..=1.0).contains(&l.fill_opacity)) {
+        return Some("fill opacity");
+    }
+    if !(l.edge.is_finite() && (0.0..=1.0).contains(&l.edge)) {
+        return Some("edge");
+    }
+    if !l.overlap.light.is_multiple_of(45) || l.overlap.light > 315 {
+        return Some("light");
+    }
+    if !(SOFT_RANGE.0..=SOFT_RANGE.1).contains(&l.overlap.soft) {
+        return Some("soft");
+    }
+    None
+}
+
+#[test]
+fn a_sheet_look_from_junk_is_always_in_range() {
+    let seed = seed();
+    let mut rng = Rng(seed);
+    for case in 0..5000 {
+        let o = Overrides {
+            preset: if rng.coin() {
+                rng.pick(PRESETS).name.to_string()
+            } else {
+                junk(&mut rng)
+            },
+            sheet: sheet_parts(&mut rng),
+            ..Overrides::default()
+        };
+        let what = format!("case {case} (seed {seed}): {o:?}");
+        let look = catch_unwind(AssertUnwindSafe(|| resolve_sheet_look(&o)))
+            .unwrap_or_else(|_| panic!("{what} panicked"));
+        if let Some(bad) = sheet_out_of_range(&look) {
+            panic!("{what} gave {bad} out of range: {look:?}");
+        }
+        // a part the cave set wins; one it did not keeps the preset's
+        let base = cave_style::preset_or_default(&o.preset).sheet;
+        assert_eq!(
+            look.fill_mode,
+            o.sheet.fill_mode.unwrap_or(base.fill_mode),
+            "{what}"
+        );
+        assert_eq!(
+            look.texture,
+            o.sheet.texture.unwrap_or(base.texture),
+            "{what}"
+        );
+        assert_eq!(
+            look.overlap.gap,
+            o.sheet.gap.unwrap_or(base.overlap.gap),
+            "{what}"
+        );
+    }
+}
+
+/// Every preset's own sheet look is in range.
+#[test]
+fn every_preset_has_a_sheet_look_in_range() {
+    for p in PRESETS {
+        assert_eq!(sheet_out_of_range(&p.sheet), None, "{}", p.name);
+    }
+}
+
+/// The light and softness helpers never panic on any number and always land in range.
+#[test]
+fn light_and_softness_from_any_number_land_in_range() {
+    let seed = seed();
+    let mut rng = Rng(seed);
+    for _ in 0..5000 {
+        let x = if rng.coin() {
+            number(&mut rng)
+        } else {
+            number(&mut rng) * 1e6
+        };
+        if let Some(l) = cave_style::snap_light(x) {
+            assert!(l.is_multiple_of(45) && l <= 315, "{x} -> {l}");
+        } else {
+            assert!(!x.is_finite());
+        }
+        if let Some(s) = cave_style::clamp_soft(x) {
+            assert!((SOFT_RANGE.0..=SOFT_RANGE.1).contains(&s), "{x} -> {s}");
+        }
+        if let Some(u) = cave_style::clamp_unit(x) {
+            assert!((0.0..=1.0).contains(&u), "{x} -> {u}");
         }
     }
 }
