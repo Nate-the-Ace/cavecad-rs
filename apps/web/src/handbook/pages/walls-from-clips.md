@@ -14,7 +14,6 @@ A clip with depth shows as points at its station: in 3D on the Map, and as dots 
 
 ## The procedure
 
-![Walls from clips at A4: right-click the clip's points, the guides in the Map, Profile and Cross Section, Make wall lines, Done](walls-from-clips.mp4)
 
 1. On the Map, right-click a clip's points or its station and choose **Walls from clips at A4…** (the station's name). Nothing happens without asking: the guides are never made by themselves.
 2. The ribbon shows the **Walls from clips at A4** tab. Every clip with depth at that station is cut together, card-placed and compass-placed alike. Dashed guides show:

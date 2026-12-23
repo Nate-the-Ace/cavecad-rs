@@ -447,6 +447,7 @@ export default [
   },
   {
     id: 'bring-cave-in',
+    skip: 'left out of the Handbook for now (Nathan, 2026-12-23): to be redone once the feature is in use and the steps show where people get confused',
     page: 'bring-cave-in',
     title: "Bringing a phone's own Pitfall Cave into yours: what comes in, tie A1 and A2, rename the other names with a prefix, Bring in",
     size: [720, 450],
@@ -484,6 +485,7 @@ export default [
   // synthetic clip with depth at a station, exists in dev builds only, lib/clip-walls-dev.ts).
   {
     id: 'walls-from-clips',
+    skip: 'left out of the Handbook for now (Nathan, 2026-12-23): a hard idea to show; to be redone when the feature is more fleshed out',
     page: 'walls-from-clips',
     title: 'Walls from clips at A4: right-click the clip\'s points, the guides in the Map, Profile and Cross Section, Make wall lines, Done',
     size: [720, 450],

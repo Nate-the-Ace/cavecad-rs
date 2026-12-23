@@ -11,6 +11,7 @@
 //   node tools/handbook-clips.mjs http://localhost:5173 [ids]   against a running dev server instead (quicker to try a
 //                                                     script, but any code edit reloads the page and spoils the clip)
 //   KEEP_FRAMES=1 ...                                 keeps the PNG frames and says where
+// A clip with `skip: '<why>'` in the definitions is left out of the Handbook: not recorded unless its full id is named.
 // The recording build (VITE_HANDBOOK_CAPTURE=1, lib/capture-build.ts) is made in a temporary folder and served without
 // watching files, so other work on the code during a recording cannot reload the page halfway through a clip.
 import { spawn, spawnSync } from 'node:child_process';
@@ -377,7 +378,9 @@ const cdp = await openChrome();
 const failed = [];
 try {
   await cdp.send('Page.enable');
-  for (const clip of CLIPS.filter((c) => !only || only.split(',').some((o) => c.id.includes(o)))) {
+  // a clip marked `skip` (left out of the Handbook for now) is recorded only when its full id is named
+  const names = only ? only.split(',') : [];
+  for (const clip of CLIPS.filter((c) => (only ? names.some((o) => c.id.includes(o)) : true) && (!c.skip || names.includes(c.id)))) {
     try {
       const n = await record(cdp, clip);
       // what each clip shows and which script made it, so a page can be checked for a clip, and a stale one found
