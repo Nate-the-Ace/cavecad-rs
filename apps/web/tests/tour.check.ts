@@ -95,7 +95,9 @@ check('empty list is 0', progressPct(0, 0) === 0);
   check('the draw step zooms in to a stretch for drawing, not the whole cave', ((s) => s?.zoom === 'drawing' && !s.fit)(free.find((x) => x.id === 'draw')));
   check('symbols are placed at the same close view (it frames the same stretch again)', ((s) => s?.zoom === 'drawing' && !s.fit)(free.find((x) => x.id === 'symbols-place')));
   check('no step between drawing and placing a symbol fits back out', free.slice(ids.indexOf('draw'), ids.indexOf('symbols-place') + 1).every((s) => !s.fit));
-  check('selecting several things fits the whole cave again', free.find((x) => x.id === 'select')?.fit === true);
+  // Nathan (2026-12-23): the Map stays on the same close stretch for selecting, never zooming back out
+  check('selecting several things stays on the same close stretch', ((s) => s?.zoom === 'drawing' && !s.fit)(free.find((x) => x.id === 'select')));
+  check('no step from drawing to selecting fits back out', free.slice(ids.indexOf('draw'), ids.indexOf('select') + 1).every((s) => !s.fit));
   type P = [number, number, number];
   const leg = (from: P, to: P, style = 'new') => ({ from, to, style });
   // a long level passage A1..A9 along x (10 m legs), a 40 m shaft down at A9 and a short side branch at A2
