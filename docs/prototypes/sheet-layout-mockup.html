@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en" data-theme="dark" style="--bg: #151f28; --panel: #1b2733; --panel-2: #213040; --line: #374d62; --text: #ecf5fe; --text-strong: #ffffff; --muted: #a9b8c6; --dim: #788ca1; --accent: #188cff; --accent-bg: #2e455c; --hover: #2e455c; --field: #121a21; --danger: #ff7b6b; --warn: #f0b24a; color-scheme: dark;">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sheet page layout</title>
+<!-- Sheet tools 2 (Claude's design while Nathan was away, 2026-12-23, for his review): a legend, title block / north
+     arrow / scale bar styles, a profile frame beside the plan and an inset map. Sheets only. Live. -->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  .page { padding: 0 24px 80px; max-width: 1480px; }
+  h1 { font-size: 21px; margin: 26px 0 4px; color: var(--text-strong); }
+  .sub { color: var(--muted); max-width: 1000px; margin: 0 0 14px; }
+  .sub b, .lead b, li b { color: var(--text); }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 40px 0 6px; border-top: 1px solid var(--line); padding-top: 20px; }
+  h2 b { color: var(--text-strong); letter-spacing: 0; text-transform: none; font-size: 17px; margin-left: 6px; }
+  .lead { color: var(--muted); max-width: 1000px; margin: 0 0 12px; }
+  svg.i { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .app { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--bg); max-width: 1440px; }
+  .tabs { display: flex; gap: 2px; padding: 4px 8px 0; border-bottom: 1px solid var(--line); }
+  .tabs span { padding: 5px 12px; color: var(--muted); border-radius: 6px 6px 0 0; font-size: 12px; }
+  .tabs span.on { background: var(--panel); color: var(--text-strong); border: 1px solid var(--line); border-bottom-color: var(--panel); margin-bottom: -1px; }
+  .ribbon { height: 80px; display: flex; background: var(--panel); border-bottom: 1px solid var(--line); overflow: hidden; }
+  .grp { display: flex; flex-direction: column; padding: 4px 9px 0; border-right: 1px solid var(--line); flex: none; }
+  .grp .body { height: 58px; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+  .grp .row { display: flex; gap: 5px; align-items: center; height: 26px; }
+  .grp .name { font-size: 10px; color: var(--dim); text-align: center; height: 16px; line-height: 16px; }
+  .grp.new { background: linear-gradient(var(--panel), #1f2f40); }
+  .grp.new .name::after { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); margin-left: 5px; vertical-align: middle; }
+  .grp.ghost .body { color: var(--dim); font-size: 11px; justify-content: center; align-items: center; min-width: 70px; }
+  .lbl { color: var(--muted); font-size: 11px; width: 40px; }
+  label.ck { color: var(--text); font-size: 12px; display: inline-flex; gap: 4px; align-items: center; }
+  select { background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; font: inherit; font-size: 12px; height: 24px; width: 112px; }
+  .btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 62px; height: 52px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text); font-size: 11px; cursor: pointer; }
+  .btn:hover { background: var(--hover); }
+  .btn.on { background: var(--accent-bg); border-color: var(--accent); }
+  .panel { display: flex; flex-direction: column; height: 640px; }
+  .ptab { height: 28px; display: flex; align-items: center; padding: 0 10px; font-size: 12px; color: var(--text-strong); background: var(--panel); border-bottom: 1px solid var(--line); }
+  .desk { flex: 1; background: var(--panel-2); display: flex; align-items: center; justify-content: center; }
+  .sheet { width: 760px; height: 540px; box-shadow: 0 2px 14px rgba(0,0,0,.45); }
+  .sheet svg { width: 100%; height: 100%; display: block; }
+  .qs { max-width: 1000px; }
+  .qs li { margin: 0 0 12px; }
+</style>
+</head>
+<body>
+<div class="page">
+<h1>Page layout on sheets</h1>
+<p class="sub">A <b>Page</b> group on the Sheets tab picks the look of the title block, north arrow and scale bar, and adds a <b>profile frame</b> and an <b>inset map</b>; the Show group gains <b>Legend</b>. Furniture stays over the map on paper backings and can still be dragged. Sheets only. Designed by Claude while Nathan was away: every choice here is open to change.</p>
+
+<h2>1 <b>Sheets tab: Page group, Legend in Show</b></h2>
+<div class="app">
+  <div class="tabs"><span>Home</span><span>Draw</span><span>Survey</span><span class="on">Sheets</span><span>View</span></div>
+  <div class="ribbon" id="ribbon"></div>
+  <div class="panel"><div class="ptab">Sheet</div><div class="desk"><div class="sheet"><svg id="sv" viewBox="0 0 760 540"></svg></div></div></div>
+</div>
+
+<h2>2 <b>What each piece does</b></h2>
+<ul class="lead">
+  <li><b>Legend:</b> built automatically from what this sheet actually shows: each kind of line and area present (in its Map Style look), each symbol family present, survey line and stations. Nothing to maintain; it changes when the drawing changes.</li>
+  <li><b>Title block:</b> Boxed (today), Banner (a full-width strip along the bottom), Minimal (words only, no box).</li>
+  <li><b>North arrow:</b> Arrow (today; adds the magnetic arm when the declination is known), Compass rose, Minimal (a single N line).</li>
+  <li><b>Scale bar:</b> Blocks (today), Line with ticks, Metres and feet (two bars).</li>
+  <li><b>Add profile:</b> adds a frame showing the extended profile of the cave's main run (pick another run in the frame's settings), placed in the largest empty area of the page.</li>
+  <li><b>Add inset:</b> adds a small frame showing the whole cave with a box where the main frame looks, placed in a free corner.</li>
+</ul>
+
+<h2>Claude's calls (for Nathan's review)</h2>
+<ol class="qs">
+  <li>The three styles are part of the cave's Map Style (saved with the cave, in presets): Blueprint uses Banner + Compass rose + Line, Field sketch uses Minimal + Minimal + Line, Classic ink and Print B&amp;W keep Boxed + Arrow + Blocks.</li>
+  <li>The legend is a furniture piece like the title block: packed along the bottom with the others, drawn over the map on a backing, draggable; it lists at most 12 entries (most-used first) so it never covers the cave.</li>
+  <li>Profile and inset frames are ordinary viewframes (`shows: profile:&lt;run&gt;` and `shows: inset`), so they move, resize and lock like any frame.</li>
+</ol>
+</div>
+<script>
+const I = {
+  profile: '<svg class="i" viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 4-7 5 5"/><path d="M3 21h18"/></svg>',
+  inset: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><rect x="13" y="4" width="7" height="6" rx="1"/></svg>',
+};
+const st = { legend: true, title: 'boxed', north: 'arrow', bar: 'blocks', profile: true, inset: true };
+const cave = [[120, 380], [200, 330], [260, 350], [330, 290], [400, 300], [460, 240], [520, 260]];
+const off = (c, d) => c.map((p, i) => { const a = c[Math.max(0, i - 1)], b = c[Math.min(c.length - 1, i + 1)]; const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1; return [p[0] - dy / L * d, p[1] + dx / L * d]; });
+const path = (pts) => 'M' + pts.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' L');
+function north(x, y) {
+  if (st.north === 'rose') { let g = `<circle cx="${x}" cy="${y}" r="20" fill="#fff" stroke="#111" stroke-width=".8"/>`; for (let a = 0; a < 360; a += 45) { const r = a % 90 ? 12 : 22, t = a * Math.PI / 180; g += `<path d="M${x},${y} L${x + Math.sin(t) * r},${y - Math.cos(t) * r}" stroke="#111" stroke-width="${a ? 1 : 2}"/>`; } return g + `<text x="${x - 3}" y="${y - 25}" font-size="10" font-family="system-ui" fill="#111">N</text>`; }
+  if (st.north === 'min') return `<path d="M${x} ${y + 18} L${x} ${y - 18}" stroke="#111"/><text x="${x - 3}" y="${y - 22}" font-size="10" font-family="system-ui" fill="#111">N</text>`;
+  return `<path d="M${x} ${y + 20} L${x} ${y - 18} M${x - 6} ${y - 8} L${x} ${y - 20} L${x + 6} ${y - 8}" stroke="#111" fill="none"/><path d="M${x} ${y + 10} L${x + 8} ${y - 12}" stroke="#111" stroke-dasharray="2 2"/><text x="${x - 3}" y="${y - 23}" font-size="9" font-family="system-ui" fill="#111">N</text>`;
+}
+function bar(x, y) {
+  if (st.bar === 'line') { let g = `<path d="M${x} ${y} H${x + 120}" stroke="#111"/>`; for (let i = 0; i <= 4; i++) g += `<path d="M${x + i * 30} ${y - 4} V${y + 4}" stroke="#111"/><text x="${x + i * 30 - 4}" y="${y + 14}" font-size="7" font-family="system-ui" fill="#111">${i * 25}</text>`; return g + `<text x="${x + 124}" y="${y + 3}" font-size="7" font-family="system-ui" fill="#111">m</text>`; }
+  if (st.bar === 'dual') return `<rect x="${x}" y="${y - 8}" width="120" height="4" fill="none" stroke="#111"/><rect x="${x}" y="${y - 8}" width="30" height="4" fill="#111"/><rect x="${x + 60}" y="${y - 8}" width="30" height="4" fill="#111"/><text x="${x + 124}" y="${y - 4}" font-size="7" font-family="system-ui" fill="#111">0–100 m</text><rect x="${x}" y="${y + 2}" width="110" height="4" fill="none" stroke="#111"/><rect x="${x}" y="${y + 2}" width="27" height="4" fill="#111"/><text x="${x + 124}" y="${y + 7}" font-size="7" font-family="system-ui" fill="#111">0–300 ft</text>`;
+  return `<rect x="${x}" y="${y - 3}" width="120" height="5" fill="none" stroke="#111"/><rect x="${x}" y="${y - 3}" width="30" height="5" fill="#111"/><rect x="${x + 60}" y="${y - 3}" width="30" height="5" fill="#111"/><text x="${x}" y="${y - 7}" font-size="7" font-family="system-ui" fill="#111">SCALE 1:500</text>`;
+}
+function title() {
+  if (st.title === 'banner') return `<rect x="16" y="498" width="728" height="26" fill="#111"/><text x="28" y="516" font-size="14" font-family="system-ui" fill="#fff" letter-spacing="2">PITFALL CAVE</text><text x="560" y="516" font-size="9" font-family="system-ui" fill="#ddd">Surveyed 2026 · Drawn by N. S.</text>`;
+  if (st.title === 'min') return `<text x="28" y="514" font-size="18" font-family="Georgia, serif" fill="#111">Pitfall Cave</text><text x="28" y="526" font-size="8" font-family="system-ui" fill="#555">Surveyed 2026 · Drawn by N. S.</text>`;
+  return `<rect x="16" y="478" width="200" height="46" fill="#fff" stroke="#111"/><text x="24" y="500" font-size="15" font-family="system-ui" fill="#111">PITFALL CAVE</text><text x="24" y="514" font-size="8" font-family="system-ui" fill="#555">Surveyed 2026 · Drawn by N. S.</text>`;
+}
+function draw() {
+  let g = `<rect width="760" height="540" fill="#fff"/><rect x="16" y="16" width="728" height="508" fill="none" stroke="#111"/>`;
+  const L = off(cave, 12), R = off(cave, -12);
+  g += `<path d="${path(L)}" fill="none" stroke="#111" stroke-width="1.4"/><path d="${path(R)}" fill="none" stroke="#111" stroke-width="1.4"/><path d="${path(cave)}" fill="none" stroke="#d1352b"/>`;
+  g += `<path d="M300 300 l8 -12 l8 12 z" fill="none" stroke="#b08a00"/><path d="M440 248 l8 -12 l8 12 z" fill="none" stroke="#b08a00"/><path d="M220 330 q12 -10 24 0" fill="none" stroke="#1f6fd1"/>`;
+  if (st.profile) {
+    g += `<rect x="430" y="330" width="300" height="130" fill="#fff" stroke="#111" stroke-width=".8"/><text x="438" y="344" font-size="9" font-family="system-ui" fill="#111" letter-spacing="1">PROFILE</text>`;
+    const pr = [[450, 380], [500, 386], [540, 400], [580, 404], [620, 420], [660, 418], [710, 430]];
+    g += `<path d="${path(off(pr, 8))}" fill="none" stroke="#111" stroke-width="1.2"/><path d="${path(off(pr, -8))}" fill="none" stroke="#111" stroke-width="1.2"/><path d="${path(pr)}" fill="none" stroke="#d1352b"/>`;
+  }
+  if (st.inset) {
+    g += `<rect x="604" y="28" width="128" height="90" fill="#fff" stroke="#111" stroke-width=".8"/>`;
+    g += `<path d="M614 100 L640 84 L660 90 L676 70 L700 74 L720 52" fill="none" stroke="#111" stroke-width="1.6"/><path d="M640 106 L644 60 L700 60 L704 104 Z" fill="none" stroke="#d1352b" stroke-dasharray="3 2"/>`;
+    g += `<text x="610" y="40" font-size="8" font-family="system-ui" fill="#555">WHOLE CAVE</text>`;
+  }
+  g += title();
+  if (st.legend) {
+    const lx = st.title === 'boxed' ? 230 : 230, ly = st.title === 'banner' ? 434 : 456;
+    g += `<rect x="${lx}" y="${ly}" width="180" height="62" fill="#fff" stroke="#111" stroke-width=".6"/><text x="${lx + 8}" y="${ly + 12}" font-size="8" font-family="system-ui" fill="#111" letter-spacing="1">LEGEND</text>`;
+    const items = [['wall', '#111', 'Wall'], ['leg', '#d1352b', 'Survey line'], ['sym', '#b08a00', 'Formations'], ['water', '#1f6fd1', 'Water']];
+    items.forEach(([k, c, t], i) => { const x = lx + 8 + (i % 2) * 88, y = ly + 26 + Math.floor(i / 2) * 18; g += k === 'sym' ? `<path d="M${x} ${y + 3} l6 -9 l6 9 z" fill="none" stroke="${c}"/>` : `<path d="M${x} ${y} h18" stroke="${c}" stroke-width="${k === 'wall' ? 1.6 : 1}"/>`; g += `<text x="${x + 24}" y="${y + 3}" font-size="8" font-family="system-ui" fill="#111">${t}</text>`; });
+  }
+  g += bar(st.title === 'banner' ? 430 : 470, st.title === 'banner' ? 484 : 506);
+  g += north(712, st.title === 'banner' ? 462 : 488);
+  document.getElementById('sv').innerHTML = g;
+}
+function ribbon() {
+  document.getElementById('ribbon').innerHTML = `
+  <div class="grp ghost"><div class="body">Paper and scale</div><div class="name">Paper and scale</div></div>
+  <div class="grp"><div class="body"><div class="row"><label class="ck"><input type="checkbox" checked disabled> Title block</label><label class="ck"><input type="checkbox" checked disabled> Scale bar</label></div><div class="row"><label class="ck"><input type="checkbox" checked disabled> North</label><label class="ck"><input type="checkbox" id="legend" ${st.legend ? 'checked' : ''}> Legend</label></div></div><div class="name">Show</div></div>
+  <div class="grp ghost"><div class="body">Style · Kind</div><div class="name">Style · Kind</div></div>
+  <div class="grp ghost"><div class="body">Passage · Overlaps</div><div class="name">Passage · Overlaps</div></div>
+  <div class="grp new"><div class="body" style="flex-direction:row;align-items:center;gap:8px">
+    <div style="display:flex;flex-direction:column;gap:3px">
+      <div class="row"><span class="lbl">Title</span><select id="title"><option value="boxed">Boxed</option><option value="banner">Banner</option><option value="min">Minimal</option></select></div>
+      <div class="row" style="gap:4px"><span class="lbl">North</span><select id="north" style="width:80px"><option value="arrow">Arrow</option><option value="rose">Compass rose</option><option value="min">Minimal</option></select><select id="bar" style="width:92px" title="Scale bar"><option value="blocks">Blocks</option><option value="line">Line</option><option value="dual">Metres + feet</option></select></div>
+    </div>
+    <button class="btn ${st.profile ? 'on' : ''}" id="profile" title="Add a profile frame">${I.profile}Profile</button>
+    <button class="btn ${st.inset ? 'on' : ''}" id="inset" title="Add an inset map">${I.inset}Inset</button>
+  </div><div class="name">Page</div></div>
+  <div class="grp ghost"><div class="body">Save</div><div class="name">Save</div></div>`;
+  for (const k of ['title', 'north', 'bar']) { const el = document.getElementById(k); el.value = st[k]; el.onchange = () => { st[k] = el.value; draw(); }; }
+  document.getElementById('legend').onchange = (e) => { st.legend = e.target.checked; draw(); };
+  for (const k of ['profile', 'inset']) document.getElementById(k).onclick = () => { st[k] = !st[k]; all(); };
+}
+function all() { ribbon(); draw(); }
+all();
+</script>
+</body>
+</html>
