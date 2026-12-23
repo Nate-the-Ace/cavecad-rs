@@ -70,7 +70,7 @@ New field names are appended to `crates/cave-doc/tests/field-names.lock`.
 
 | What | Stored as |
 |---|---|
-| Default layer of kind `k` | id derived from `layer:<k>` (same on every device, like a caver's id from its name); entity `Layer` made only when one of its settings is first set |
+| Default layer of kind `k` | id `Id::from_name("layer|<k>")` (`cave_layers::default_layer_id`) (same on every device, like a caver's id from its name); entity `Layer` made only when one of its settings is first set |
 | Its look | the existing Map Style settings `style.<k>.*` (so presets and existing caves keep working; no migration) |
 | A layer of your own | entity `Layer` (random id) with `LayerName`, `LayerColor`, `LayerWeight`, `LayerLinetype`, `LayerOpacity`, and the word / mask / taper parts Map Style kinds have today |
 | Name, Show, Lock, Plot, description (any layer) | `LayerName`, `LayerHidden`, `LayerLocked`, `LayerNoPlot` (flags, default shown / unlocked / plots), `LayerNote` |
