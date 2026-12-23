@@ -28,27 +28,29 @@ we had in the QCAD based CaveCAD … With layer groups and everything", acting e
 10. **Layers is a regular panel** with its own active-panel tab; the Home tab keeps a small Layers group as a shortcut.
 11. **Layer looks in the working views are a switch** (device setting **Layer looks**, off by default): "I like to draw
     technically and then get creative on the sheet, but the option should be there". Sheets always use them.
-12. **Show and Lock are each person's own**; looks, Plot, groups, states and viewframe settings travel with the cave.
+12. **Show and Lock are part of the cave** (Nathan changed his mind, 2026-12-23: "the show/hide and lock are part of
+    the cave, not a user's settings"): everyone editing a cave sees the same, as in AutoCAD and the old app. So are looks,
+    Plot, groups, states, trips' switches and viewframe settings.
 13. No layers on phones (the phone interface is set).
 
 Claude's calls (for review):
-- C1. Each person's Show / Lock is kept per cave (`cavecad.layers.<cave id>`, synced with the account like other
-  options). The first open of a cave with none starts from today's global `hide.<type>` and trip hides, once.
+- C1. The first open of an editable cave with no layer Show settings copies the device's old `hide.<type>` and trip
+  hides into it once, off the undo history (as `halo_adopt` did for the halo).
 - C2. Lock: shown at half strength, snappable, never picked or edited (AutoCAD's lock fading). Hidden: not built, not
   snapped to, not picked.
-- C3. Applying a state sets your own Show / Lock from it and the cave's look / Plot from it; it touches only what the
-  state records. States are saved with the cave. Isolate is personal: Unisolate puts back exactly what you had.
+- C3. Applying a state sets Show / Lock / look / Plot from it, one step; it touches only what the state records. States
+  are saved with the cave. Isolate is saved with the cave too (the old app kept it in the drawing): Unisolate puts back
+  exactly what there was.
 - C4. A layer of your own is made only from picked objects (**New layer from picked**: names it, copies the look of the
   first picked thing's layer, moves them, one step). Deleting your own layer moves its objects back to their kinds'
   default layers (one step). Default layers cannot be deleted or renamed away from their kind (their name can change).
 - C5. On sheets a viewframe override sits between the layer and the object: object's own setting, else the viewframe's
-  VP setting, else the layer's look. Turning a layer's Show off for you hides it in every viewframe for you too (a layer
-  hidden for the whole cave cannot be shown in one viewframe).
+  VP setting, else the layer's look. A layer hidden for the whole cave cannot be shown in one viewframe.
 - C6. Group membership of default layers follows the kind catalogue (Plan › Passage, Floor, Water, Formations, Geology,
   Notes; Control; Scans & media; Symbols by family), one level of nesting, a layer may be in several groups; your changes
   to membership are kept, the rest follows the catalogue.
-- C7. Layer edits (looks, Plot, names, groups, states, viewframe overrides) undo in a new **layers** scope; personal Show
-  / Lock and isolate undo in the panel's own view history (as Freeze does today), never in the cave.
+- C7. Every layer edit (Show, Lock, looks, Plot, names, groups, states, isolate, trips' switches, viewframe overrides)
+  undoes in a new **layers** scope.
 - C8. Near-black ink, with Layer looks on, is drawn in the theme's text colour on a dark view and near-white ink in the
   light theme (AutoCAD's colour 7).
 
@@ -62,12 +64,13 @@ New field names are appended to `crates/cave-doc/tests/field-names.lock`.
 | Default layer of kind `k` | id derived from `layer:<k>` (same on every device, like a caver's id from its name); entity `Layer` made only when one of its settings is first set |
 | Its look | the existing Map Style settings `style.<k>.*` (so presets and existing caves keep working; no migration) |
 | A layer of your own | entity `Layer` (random id) with `LayerName`, `LayerColor`, `LayerWeight`, `LayerLinetype`, `LayerOpacity`, and the word / mask / taper parts Map Style kinds have today |
-| Name, Plot, description (any layer) | `LayerName`, `LayerNoPlot` (flag, default plots), `LayerNote` |
+| Name, Show, Lock, Plot, description (any layer) | `LayerName`, `LayerHidden`, `LayerLocked`, `LayerNoPlot` (flags, default shown / unlocked / plots), `LayerNote` |
+| Trips' switches | `TripHidden`, `TripLocked`, `TripNoPlot` on the trip; trip-and-layer: entity `TripLayer` with id from (trip, layer) and the same three flags |
+| Isolate | Setting `layers.isolate`: the isolated layer ids and what Show / Lock were before, so Unisolate restores exactly |
 | Which layer a drawn thing is on | `FeatureLayer`, `SymbolLayer`, `TextLayer` (Ref; unset = its kind's default layer). Survey and media things are always on their fixed layer |
 | Groups | entity `LayerGroup` (`GroupName`, `GroupParent`); membership entity `LayerGroupMember` with id from (group, layer) and Create / Remove (merge-safe, like trip members); default groups have derived ids |
 | States | entity `LayerState` (`StateName`, `StateRecords`: a map of layer id to `show;lock;plot;#rrggbb;linetype;weight;opacity`, fields left empty are not touched) |
 | Viewframe overrides | the sheet JSON's viewframe gains `layers: { <layer id>: { show, color, weight, linetype, opacity } }` and `trips: { <trip or trip|layer>: false }` (unknown keys carried, as now). Old `hidden` families are read as VP Show off on the matching layers and rewritten as `layers` on the frame's next edit; section cells keep `lrud` / `mark` |
-| Each person's Show / Lock | account option `cavecad.layers.<cave id>`: hidden and locked layer ids, trips, trip-and-layer pairs, isolate snapshot |
 
 Listing (derived, never stored): a layer is listed when at least one live thing is on it; a trip's layers are those its
 things are on; a group is listed when it has a listed layer.
