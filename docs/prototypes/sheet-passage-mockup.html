@@ -73,12 +73,12 @@
   <li>Presets: Classic ink and Print B&amp;W start with fill None and Gap + Dashed; Field sketch with a flat buff tint, grain and Gap; Blueprint with Covers + Shadow.</li>
 </ul>
 
-<h2>Open questions</h2>
+<h2>Decided (Nathan, 2026-12-23)</h2>
 <ol class="qs">
-  <li><b>Depth and height keys:</b> a small colour key appears with the furniture (bottom row beside the scale bar). Keep it automatic when a wash is on, or a Show checkbox like Title block / Scale bar / North?</li>
-  <li><b>Shadow direction:</b> one fixed direction (light from the top left, as maps usually do), or a setting?</li>
-  <li><b>Which passage is "upper":</b> taken from the survey (the passage whose floor is higher where they cross). Anything you want to override by hand?</li>
-  <li><b>Texture:</b> Paper grain and Watercolour only, or other textures you have in mind?</li>
+  <li><b>Key:</b> a Key checkbox in the Show group, on by default when a wash is picked.</li>
+  <li><b>Shadow:</b> light direction and softness are settings in the Overlaps group.</li>
+  <li><b>Upper passage:</b> from the survey only (higher floor where they cross).</li>
+  <li><b>Textures:</b> Paper grain, Watercolour, Parchment, Linen, Grid paper, Rock speckle (rock outside the passage only).</li>
 </ol>
 </div>
 
@@ -89,7 +89,7 @@ const I = {
   shadow: '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="12" height="12" rx="1"/><path d="M8 20h12V8"/></svg>',
   cover: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="8" rx="1"/><path d="M12 3v5M12 16v5"/></svg>',
 };
-const st = { mode: 'flat', tint: '#d9cdb4', alpha: 0.6, edge: 0.4, texture: 'none', gap: true, dash: true, shadow: false, cover: true, paper: '#ffffff' };
+const st = { light: 315, soft: 5, key: true, mode: 'flat', tint: '#d9cdb4', alpha: 0.6, edge: 0.4, texture: 'none', gap: true, dash: true, shadow: false, cover: true, paper: '#ffffff' };
 
 // two passages: lower runs left-right, upper crosses top-bottom over it
 const lower = { c: [[60, 300], [180, 280], [330, 300], [470, 270], [610, 290]], w: 34, z0: -30, z1: -42 };
@@ -120,9 +120,10 @@ function grad(p, id) {
 function draw() {
   let defs = `<clipPath id="cu"><path d="${outline(upper)}"/></clipPath>`;
   defs += `<mask id="notUpper"><rect width="660" height="500" fill="white"/><path d="${outline(upper)}" fill="black"/></mask>`;
-  defs += `<filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>`;
+  defs += `<filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${st.soft}"/></filter>`;
   defs += `<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .08 0"/></filter>`;
   defs += `<filter id="wash"><feTurbulence type="fractalNoise" baseFrequency="0.015" numOctaves="3" seed="8"/><feColorMatrix values="0 0 0 0 .55  0 0 0 0 .45  0 0 0 0 .3  0 0 0 .12 0"/></filter>`;
+  defs += `<mask id="rockOnly"><rect width="660" height="500" fill="white"/><path d="${outline(upper)}" fill="black"/><path d="${outline(lower)}" fill="black"/></mask>`;
   defs += `<filter id="edge"><feMorphology operator="erode" radius="1"/></filter>`;
   if (st.mode === 'depth' || st.mode === 'height') defs += grad(lower, 'l') + grad(upper, 'u');
   let g = `<defs>${defs}</defs><rect width="660" height="500" fill="${st.paper}"/>`;
@@ -149,7 +150,7 @@ function draw() {
     for (const w of [offsetPath(upper.c, upper.w / 2), offsetPath(upper.c, -upper.w / 2)]) g += `<path d="${pathD(w)}" fill="none" stroke="${st.paper}" stroke-width="7" clip-path="url(#cl)"/>`;
   }
   // shadow under the upper passage where it sits over the lower one
-  if (st.shadow) g += `<path d="${outline(upper)}" transform="translate(6,6)" fill="#000" fill-opacity=".35" filter="url(#sh)" clip-path="url(#cl)"/>`;
+  if (st.shadow) { const a = (st.light + 180) * Math.PI / 180, d = 6; g += `<path d="${outline(upper)}" transform="translate(${(Math.sin(a) * d).toFixed(1)},${(-Math.cos(a) * d).toFixed(1)})" fill="#000" fill-opacity=".35" filter="url(#sh)" clip-path="url(#cl)"/>`; }
   // upper passage
   g += fillPass(upper, 'u');
   for (const w of [offsetPath(upper.c, upper.w / 2), offsetPath(upper.c, -upper.w / 2)]) g += `<path d="${pathD(w)}" fill="none" stroke="#111" stroke-width="1.6"/>`;
@@ -158,10 +159,14 @@ function draw() {
   // texture
   if (st.texture === 'grain') g += `<rect width="660" height="500" filter="url(#grain)"/>`;
   if (st.texture === 'wash') g += `<rect width="660" height="500" filter="url(#wash)"/>`;
+  if (st.texture === 'parchment') g += `<rect width="660" height="500" filter="url(#wash)" opacity="1.6"/><rect width="660" height="500" fill="none" stroke="#8a6a3a" stroke-opacity=".25" stroke-width="40"/>`;
+  if (st.texture === 'linen') { let l = ''; for (let x = 0; x < 660; x += 3) l += `M${x} 0V500`; for (let y = 0; y < 500; y += 3) l += `M0 ${y}H660`; g += `<path d="${l}" stroke="#000" stroke-opacity=".035" stroke-width=".8"/>`; }
+  if (st.texture === 'grid') { let l = ''; for (let x = 16; x < 644; x += 14) l += `M${x} 16V484`; for (let y = 16; y < 484; y += 14) l += `M16 ${y}H644`; g += `<path d="${l}" stroke="#4a7fb5" stroke-opacity=".18" stroke-width=".6"/>`; }
+  if (st.texture === 'rock') { let d = ''; let s = 7; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280; for (let i = 0; i < 900; i++) { const x = 16 + rnd() * 628, y = 16 + rnd() * 468; d += `M${x.toFixed(1)} ${y.toFixed(1)}l${(rnd() * 3).toFixed(1)} ${(rnd() * 2 - 1).toFixed(1)}`; } g += `<path d="${d}" stroke="#555" stroke-opacity=".5" stroke-width="1" mask="url(#rockOnly)"/>`; }
   // furniture: title, scale bar, key when a wash is on
   g += `<rect x="16" y="444" width="180" height="40" fill="${st.paper}" stroke="#111"/><text x="24" y="469" font-size="15" font-family="system-ui" fill="#111">PITFALL CAVE</text>`;
   g += `<rect x="420" y="462" width="100" height="5" fill="none" stroke="#111"/><rect x="420" y="462" width="25" height="5" fill="#111"/><rect x="470" y="462" width="25" height="5" fill="#111"/><text x="420" y="457" font-size="8" font-family="system-ui" fill="#111">SCALE 1:500</text>`;
-  if (st.mode === 'depth' || st.mode === 'height') {
+  if ((st.mode === 'depth' || st.mode === 'height') && st.key) {
     const col = st.mode === 'depth' ? (t) => depthColor(1 - t) : heightColor;
     g += `<rect x="226" y="446" width="170" height="34" fill="${st.paper}" stroke="#111" stroke-width=".6"/>`;
     for (let i = 0; i < 10; i++) g += `<rect x="${234 + i * 15.4}" y="452" width="15.4" height="9" fill="${col(1 - i / 9)}"/>`;
@@ -175,7 +180,7 @@ function ribbon() {
   const flat = st.mode === 'flat', none = st.mode === 'none';
   r.innerHTML = `
   <div class="grp ghost"><div class="body">Paper and scale</div><div class="name">Paper and scale</div></div>
-  <div class="grp ghost"><div class="body">Show</div><div class="name">Show</div></div>
+  <div class="grp"><div class="body"><div class="row"><span class="lbl">☐ Title block ☐ Scale bar ☐ North</span></div><div class="row"><label class="lbl"><input type="checkbox" id="key" ${st.key ? "checked" : ""}> Key</label></div></div><div class="name">Show</div></div>
   <div class="grp ghost"><div class="body">Style</div><div class="name">Style</div></div>
   <div class="grp ghost"><div class="body">Kind</div><div class="name">Kind</div></div>
   <div class="grp new"><div class="body">
@@ -183,13 +188,15 @@ function ribbon() {
       <input type="color" class="sw" id="tint" value="${st.tint}" title="Tint" ${flat ? '' : 'disabled'} style="${flat ? '' : 'opacity:.35'}">
       <input type="range" id="alpha" min="10" max="100" step="5" value="${Math.round(st.alpha * 100)}" title="Fill strength ${Math.round(st.alpha * 100)} %" ${none ? 'disabled' : ''}></div>
     <div class="row"><span class="lbl">Walls</span><input type="range" id="edge" min="0" max="100" step="5" value="${Math.round(st.edge * 100)}" title="Darker near walls ${Math.round(st.edge * 100)} %" ${none ? 'disabled' : ''}>
-      <select id="tex" title="Texture"><option value="none">No texture</option><option value="grain">Paper grain</option><option value="wash">Watercolour</option></select></div>
+      <select id="tex" title="Texture"><option value="none">No texture</option><option value="grain">Paper grain</option><option value="wash">Watercolour</option><option value="parchment">Parchment</option><option value="linen">Linen</option><option value="grid">Grid paper</option><option value="rock">Rock speckle</option></select></div>
   </div><div class="name">Passage</div></div>
   <div class="grp new"><div class="body" style="flex-direction:row;align-items:center;gap:2px">
     <button class="tg ${st.gap ? 'on' : ''}" data-k="gap" title="Gap: the lower walls break where the upper passage crosses">${I.gap}Gap</button>
     <button class="tg ${st.dash ? 'on' : ''}" data-k="dash" title="Dashed: the lower walls dashed and lighter under the upper passage">${I.dash}Dashed</button>
     <button class="tg ${st.shadow ? 'on' : ''}" data-k="shadow" title="Shadow: a soft shadow under the upper passage">${I.shadow}Shadow</button>
     <button class="tg ${st.cover ? 'on' : ''}" data-k="cover" title="Covers: the upper fill hides the lower one">${I.cover}Covers</button>
+    <div style="display:flex;flex-direction:column;gap:4px;margin-left:6px"><div class="row"><span class="lbl">Light</span><select id="light" title="Light comes from" ${st.shadow ? '' : 'disabled'}>${[['315','Top left'],['0','Top'],['45','Top right'],['90','Right'],['135','Bottom right'],['180','Bottom'],['225','Bottom left'],['270','Left']].map(([v,t]) => `<option value="${v}" ${+v === st.light ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    <div class="row"><span class="lbl">Soft</span><input type="range" id="soft" min="1" max="12" step="1" value="${st.soft}" title="Shadow softness" ${st.shadow ? '' : 'disabled'}></div></div>
   </div><div class="name">Overlaps</div></div>
   <div class="grp ghost"><div class="body">Save</div><div class="name">Save</div></div>`;
   document.getElementById('mode').value = st.mode;
@@ -199,6 +206,9 @@ function ribbon() {
   document.getElementById('alpha').oninput = (e) => { st.alpha = e.target.value / 100; draw(); };
   document.getElementById('edge').oninput = (e) => { st.edge = e.target.value / 100; draw(); };
   document.getElementById('tex').onchange = (e) => { st.texture = e.target.value; draw(); };
+  const lt = document.getElementById('light'); if (lt) lt.onchange = (e) => { st.light = +e.target.value; draw(); };
+  const sf = document.getElementById('soft'); if (sf) sf.oninput = (e) => { st.soft = +e.target.value; draw(); };
+  document.getElementById('key').onchange = (e) => { st.key = e.target.checked; draw(); };
   r.querySelectorAll('.tg').forEach((b) => b.onclick = () => { st[b.dataset.k] = !st[b.dataset.k]; all(); });
 }
 function all() { ribbon(); draw(); }
