@@ -68,3 +68,33 @@ kind, the Ink sliders, taper, small caps on screen, PDF export of the new pieces
 
 - Whole-app fuzz suite (Playwright UI, engine fuzzers) — queued after the sheet tools, as you set.
 - Your decisions on: the PR for `feat/map-style`, and when to merge `feat/sheet-tools` after review.
+
+# Whole-app fuzz suite (branch `feat/fuzz-suite`, cut from `feat/sheet-tools`)
+
+Spec: `docs/superpowers/specs/2026-12-24-fuzz-suite-design.md`. Run everything with `tools/fuzz.sh` (default seed + 4
+random seeds, printed for replay) or `tools/fuzz.sh <seed>…`. Last run: **10 fuzz tests × 5 seeds, all pass.**
+
+- **Survey imports** (`crates/cave-formats/tests/fuzz.rs`, ~4,900 cases): damaged real files, junk numbers, random
+  survey text, damaged TopoDroid archives and drawings. Found and **fixed** (`39f28602`): a crash on Compass `.mak`
+  files that start with a UTF-8 byte-order mark (some editors write one); byte-order marks now stripped for every
+  format; infinite/NaN numbers (Compass, Survex, Therion, CSV, `.th2` scales, TopoDroid drawings) are now dropped with a
+  `number-not-finite` / `tdr-not-finite` warning instead of vanishing silently. A scan of all 3,934 local test survey
+  files showed no new warnings, so valid files import as before.
+- **Edits from other devices** (`crates/cave-doc/tests/fuzz_ops.rs`, 2,800 cases): valid edits converge in any order;
+  junk is refused or ignored. Found **5 edit-log bugs, NOT fixed** (they change core merge rules; your call). None
+  happen in normal use — they need damaged or forged edits. Each has a failing test kept as `#[ignore = "bug: …"]`:
+  1. An edit stamped at the clock's ceiling (`MAX_COUNTER`) bricks all further editing of that cave.
+     *Suggested fix:* refuse incoming ops with a counter above `MAX_COUNTER - headroom` (e.g. 2^20 ticks).
+  2. Just below the ceiling, a multi-action `edit` half-applies and returns an error.
+     *Suggested fix:* check the clock has room for every action before applying any.
+  3. Two ops disagreeing about an id's kind diverge by arrival order.
+     *Suggested fix:* a deterministic tie-break (the earlier stamp's kind wins; the other op is ignored on every copy).
+  4. Two different ops with one stamp diverge by arrival order.
+     *Suggested fix:* break stamp ties by comparing the op content (or its hash) so every copy picks the same one.
+  5. A zero-stamp Remove/Create leaves a blank entity the snapshot drops.
+     *Suggested fix:* refuse ops at `Stamp::ZERO` (reserved for "never set").
+- **Engine commands** (`crates/cave-wasm/src/fuzz_doors.rs`, ~20,000 calls per seed over 67 commands, Pitfall Cave,
+  Plumbline Pit and no cave): junk ids/JSON/numbers/strings and cancelled input (groups never ended, undo mid-edit,
+  editing deleted things, switching caves mid-group). **No bugs found.**
+- **Interface fuzzer (Playwright): not built** — it needs `npm i -D @playwright/test` plus a browser download, so it
+  waits for your go-ahead.
