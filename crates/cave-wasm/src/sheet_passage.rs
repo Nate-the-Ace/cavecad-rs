@@ -1,21 +1,21 @@
 //! The passage for a sheet, for the browser: its floor in plan and its survey walls split over and
 //! under. A thin wrapper; the rules are in `cave_scene::sheet_passage`.
 
-use crate::{DOC, parse_filter};
+use crate::{DOC, cave_filter};
 use wasm_bindgen::prelude::*;
 
 /// The open cave's passage for a sheet (adjusted positions when asked and available), with the
-/// trips and types the view `filter` (JSON) hides left out. Returns JSON `{tris: [[[x, y] x3]],
+/// layers and trips the cave hides left out (`filter` is ignored). Returns JSON `{tris: [[[x, y] x3]],
 /// tri_z: [m], tri_under: [bool], tri_covers: [bool], z_range: [lo, hi], walls: [{pts: [[x, y]],
 /// under}]}`, metres east and north (empty lists with no cave open). `tri_covers` marks the upper
 /// side of a crossing: a triangle lying over another passage's floor.
 #[wasm_bindgen]
 pub fn sheet_passage(adjusted: bool, filter: &str) -> String {
-    let filter = parse_filter(filter);
+    let _ = filter; // what shows is stored in the cave
     let p = DOC.with(|d| {
         d.borrow()
             .as_ref()
-            .map(|doc| cave_scene::sheet_passage(doc, adjusted, &filter))
+            .map(|doc| cave_scene::sheet_passage(doc, adjusted, &cave_filter(doc)))
             .unwrap_or_default()
     });
     serde_json::to_string(&p).unwrap_or_else(|_| "{}".into())

@@ -58,6 +58,9 @@ pub struct SectionSketch {
     /// Which stretches are straight instead of curved (`Field::FeatureStraight`): one `0` or `1` per point, or empty.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub straight: String,
+    /// True when its layer, its trip or its trip on that layer is locked: drawn, but never picked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 /// The section at one station. Points are `[across, up]` in metres from the station.
@@ -147,7 +150,7 @@ pub(crate) fn label(doc: &Document, id: Id) -> String {
         .unwrap_or_default()
 }
 
-/// Every section sketch the trip filter leaves visible, grouped by the station it is drawn on.
+/// Every section sketch the filter leaves visible (by layer, trip and trip on layer; locked ones flagged), grouped by the station it is drawn on.
 pub fn sketches_by_station(
     doc: &Document,
     filter: &ViewFilter,
@@ -155,9 +158,7 @@ pub fn sketches_by_station(
     let mut out: BTreeMap<Id, Vec<SectionSketch>> = BTreeMap::new();
     for id in doc.ids_of(Kind::Feature) {
         let Some(e) = doc.entity(id) else { continue };
-        if e.text(Field::FeatureView) != cave_draw::VIEW_SECTION
-            || !filter.trip_shown(e.reference(Field::FeatureTrip))
-        {
+        if e.text(Field::FeatureView) != cave_draw::VIEW_SECTION || !filter.thing_shown(doc, id) {
             continue;
         }
         let (Some(station), Value::Path(Some(path))) = (
@@ -176,6 +177,7 @@ pub fn sketches_by_station(
             style: e.text(Field::FeatureStyle),
             look: cave_draw::item_look_text(e),
             straight: e.text(Field::FeatureStraight),
+            locked: filter.thing_locked(doc, id),
         });
     }
     out
@@ -289,7 +291,7 @@ pub fn section_stations(
     for id in doc.ids_of(Kind::Feature) {
         if let Some(e) = doc.entity(id)
             && e.text(Field::FeatureView) == cave_draw::VIEW_SECTION
-            && filter.trip_shown(e.reference(Field::FeatureTrip))
+            && filter.thing_shown(doc, id)
             && let Some(st) = e.reference(Field::FeatureStation)
         {
             *counts.entry(st).or_default() += 1;

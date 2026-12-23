@@ -99,6 +99,16 @@ pub fn hopped_lines(doc: &Document, use_adjustment: bool) -> Vec<Id> {
 /// Every stroke drawn in plan, in the map's metres (east, north, up). A stroke whose stations are
 /// gone, or that hangs on a leg that has collapsed to a point, is left out.
 pub fn map_lines_3d(doc: &Document, use_adjustment: bool) -> Vec<Sketch3d> {
+    map_lines_3d_filtered(doc, use_adjustment, &crate::ViewFilter::default())
+}
+
+/// [`map_lines_3d`] with the strokes `filter` hides (by layer, trip and trip on layer) left out and the locked ones
+/// flagged `locked`.
+pub fn map_lines_3d_filtered(
+    doc: &Document,
+    use_adjustment: bool,
+    filter: &crate::ViewFilter,
+) -> Vec<Sketch3d> {
     let s = solve(doc, use_adjustment);
     let plan: HashMap<_, _> = s
         .positions
@@ -108,7 +118,7 @@ pub fn map_lines_3d(doc: &Document, use_adjustment: bool) -> Vec<Sketch3d> {
     let mut out = Vec::new();
     for id in doc.ids_of(Kind::Feature) {
         let Some(e) = doc.entity(id) else { continue };
-        if e.text(Field::FeatureView) != cave_draw::VIEW_MAP {
+        if e.text(Field::FeatureView) != cave_draw::VIEW_MAP || !filter.thing_shown(doc, id) {
             continue;
         }
         let Value::Anchored(Some(anchored)) = e.get(Field::FeatureAnchored) else {
@@ -138,6 +148,7 @@ pub fn map_lines_3d(doc: &Document, use_adjustment: bool) -> Vec<Sketch3d> {
                 style: e.text(Field::FeatureStyle),
                 look: cave_draw::item_look_text(e),
                 straight: e.text(Field::FeatureStraight),
+                locked: filter.thing_locked(doc, id),
             });
         }
     }

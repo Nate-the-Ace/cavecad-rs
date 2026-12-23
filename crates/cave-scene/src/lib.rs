@@ -26,12 +26,13 @@ pub use detail::{
 pub use filter::{TripInfo, ViewFilter};
 pub use hidden::hidden_drawings;
 pub use maplines::{
-    LineLevel, PlacedLine, hopped_lines, line_level, map_frames, map_lines_3d, placed_line,
+    LineLevel, PlacedLine, hopped_lines, line_level, map_frames, map_lines_3d,
+    map_lines_3d_filtered, placed_line,
 };
 pub use mesh::{ColorMode, LoftMode, Mesh, passage_legs, passage_mesh};
 pub use profile::{
     BandAxis, BandSection, ProfileScene, RunInfo, Sketch3d, profile_axes, profile_frames,
-    profile_scene, profile_sketches_3d, runs,
+    profile_scene, profile_sketches_3d, profile_sketches_3d_filtered, runs,
 };
 pub use section::{
     MapSection, SectionSketch, SectionStation, StationSection, map_sections, placements,
@@ -126,9 +127,15 @@ pub struct Scene {
     /// Stations in survey order. Always all of them the trip filter leaves: labels, picking, snapping and the
     /// framing of the view need them even when their markers are hidden (see `station_marks`).
     pub stations: Vec<StationDot>,
-    /// Whether the station markers (the survey-point triangles) are drawn: the `station` type of the filter. Hiding
-    /// them hides only the markers, never the labels, lines or loop marks that sit at stations.
+    /// Whether the station markers (the survey-point triangles) are drawn: the Stations layer's Show. Hiding them
+    /// hides only the markers, never the labels, lines or loop marks that sit at stations.
     pub station_marks: bool,
+    /// Whether station labels are drawn: the Labels layer's Show.
+    pub labels: bool,
+    /// The stations and shots (ids as text) that are locked by their layer, their trip or their trip on that layer:
+    /// drawn, but never picked. Empty when nothing is locked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub locked: Vec<String>,
     /// Survey legs.
     pub legs: Vec<SceneLeg>,
     /// Splay rays as `[x1, y1, z1, x2, y2, z2]`.
@@ -217,6 +224,29 @@ fn has_class(splays: &[cave_survey::Splay], class: ShotClass) -> bool {
     splays
         .iter()
         .any(|s| !s.exclude_from_plot && s.sweep.is_none() && s.class == Some(class))
+}
+
+/// True if shot `shot`, drawn as palette type `key` (`centerline`, `closure`, `tie`, `splay`, `sweep`, ...), shows:
+/// both the layer of that drawing and the shot's own layer (Centreline or Splays), with its trip and its trip on
+/// those layers.
+fn shot_drawn(doc: &Document, filter: &ViewFilter, shot: Id, key: &str) -> bool {
+    if filter.is_empty() {
+        return true;
+    }
+    let trip = filter_trip(doc, shot);
+    filter.key_shown(key, trip) && filter.thing_shown(doc, shot)
+}
+
+/// True if shot `shot`, drawn as palette type `key`, is locked by either layer, its trip or its trip on them.
+fn shot_locked(doc: &Document, filter: &ViewFilter, shot: Id, key: &str) -> bool {
+    if filter.nothing_locked() {
+        return false;
+    }
+    filter.key_locked(key, filter_trip(doc, shot)) || filter.thing_locked(doc, shot)
+}
+
+fn filter_trip(doc: &Document, shot: Id) -> Option<Id> {
+    doc.entity(shot).and_then(|e| e.reference(Field::ShotTrip))
 }
 
 /// Builds the scene, adjusting loops when `use_adjustment` is set and the solver converges.
@@ -310,6 +340,7 @@ pub fn build_seen_from(
         adjusted: adj.is_some(),
         skipped: ex.skipped.len(),
         station_marks: filter.type_shown("station"),
+        labels: filter.type_shown("label"),
         ..Scene::default()
     };
     let has_leg = |k: LegKind| r.legs.iter().any(|l| l.kind == k);
@@ -389,6 +420,9 @@ pub fn build_seen_from(
         .filter(|(id, _)| touched_vis.contains(*id) || !touched_any.contains(*id))
     {
         if let Some(p) = pos(**id) {
+            if filter.thing_locked(doc, **id) {
+                scene.locked.push(id.to_string());
+            }
             scene.stations.push(StationDot {
                 id: id.to_string(),
                 label: labels[*id].clone(),
@@ -412,8 +446,11 @@ pub fn build_seen_from(
                 LegStyle::Closure => "closure",
                 LegStyle::Tie => "tie",
             };
-            if !filter.type_shown(key) {
+            if !shot_drawn(doc, filter, l.shot, key) {
                 continue;
+            }
+            if shot_locked(doc, filter, l.shot, key) {
+                scene.locked.push(l.shot.to_string());
             }
             scene.legs.push(SceneLeg {
                 shot: l.shot.to_string(),
@@ -426,11 +463,14 @@ pub fn build_seen_from(
     let along = AlongPassage::new(&r.legs, &pos);
     let shown: Vec<_> = vis_splays
         .iter()
-        .filter(|s| filter.type_shown(splay_type(s)))
+        .filter(|s| shot_drawn(doc, filter, s.shot, splay_type(s)))
         .filter(|s| !s.exclude_from_plot && !along.hides(s.from, s.offset))
         .collect();
     for s in shown.iter().copied() {
         if let Some(a) = pos(s.from) {
+            if shot_locked(doc, filter, s.shot, splay_type(s)) {
+                scene.locked.push(s.shot.to_string());
+            }
             scene.splay_shots.push(s.shot.to_string());
             scene.splay_sweep.push(s.sweep.is_some());
             scene.splay_type.push(splay_type(s).to_string());
@@ -505,7 +545,7 @@ pub fn build_seen_from(
     }
     for l in legs
         .iter()
-        .filter(|l| l.kind == LegKind::New && filter.type_shown("centerline"))
+        .filter(|l| l.kind == LegKind::New && shot_drawn(doc, filter, l.shot, "centerline"))
     {
         if let (Some(a), Some(b)) = (pos(l.from), pos(l.to)) {
             let own = std::collections::HashSet::from([l.from, l.to]);
@@ -666,6 +706,7 @@ mod tests {
         ViewFilter {
             hidden_types: types.iter().map(|s| s.to_string()).collect(),
             hidden_trips: trips.iter().map(|s| s.to_string()).collect(),
+            ..ViewFilter::default()
         }
     }
 

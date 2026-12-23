@@ -355,6 +355,9 @@ pub struct Sketch3d {
     /// Which stretches are straight instead of curved (`Field::FeatureStraight`): one `0` or `1` per point, or empty.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub straight: String,
+    /// True when its layer, its trip or its trip on that layer is locked: drawn, but never picked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 /// Every profile sketch placed along its run in 3D, so the Map can show it where it belongs: each
@@ -363,6 +366,16 @@ pub struct Sketch3d {
 /// left out. Seen from straight above or below such a drawing collapses onto the centreline, which
 /// is why the viewer hides it there.
 pub fn profile_sketches_3d(doc: &Document, use_adjustment: bool) -> Vec<Sketch3d> {
+    profile_sketches_3d_filtered(doc, use_adjustment, &crate::ViewFilter::default())
+}
+
+/// [`profile_sketches_3d`] with the sketches `filter` hides (by layer, trip and trip on layer) left out and the
+/// locked ones flagged `locked`.
+pub fn profile_sketches_3d_filtered(
+    doc: &Document,
+    use_adjustment: bool,
+    filter: &crate::ViewFilter,
+) -> Vec<Sketch3d> {
     let s = solve(doc, use_adjustment);
     let g = graph(&s);
     let z_of = |id: Id| s.positions.get(&id).map(|p| p.z);
@@ -372,7 +385,7 @@ pub fn profile_sketches_3d(doc: &Document, use_adjustment: bool) -> Vec<Sketch3d
     let mut out = Vec::new();
     for id in doc.ids_of(Kind::Feature) {
         let Some(e) = doc.entity(id) else { continue };
-        if e.text(Field::FeatureView) != cave_draw::VIEW_PROFILE {
+        if e.text(Field::FeatureView) != cave_draw::VIEW_PROFILE || !filter.thing_shown(doc, id) {
             continue;
         }
         let key = e.text(Field::FeatureRun);
@@ -435,6 +448,7 @@ pub fn profile_sketches_3d(doc: &Document, use_adjustment: bool) -> Vec<Sketch3d
                 style: e.text(Field::FeatureStyle),
                 look: cave_draw::item_look_text(e),
                 straight: e.text(Field::FeatureStraight),
+                locked: filter.thing_locked(doc, id),
             });
         }
     }

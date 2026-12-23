@@ -2,7 +2,7 @@
 //! While part of the void is unfinished the passage tube is drawn there instead. Thin wrappers over `cave-void`.
 
 use crate::depth::{FILES, mapping, placed, seed_of, span_of};
-use crate::{DOC, PassageMesh, parse_filter};
+use crate::{DOC, PassageMesh, cave_filter};
 use cave_id::Id;
 use cave_survey::Vec3;
 use cave_void::build::VoidBuild;
@@ -23,7 +23,12 @@ const STRIDE: usize = 4;
 /// lends its unchanged chunks. Clips count when their station is on a shown leg.
 #[wasm_bindgen]
 pub fn void_begin(scope: &str, adjusted: bool, filter: &str, cell: f64) {
-    let f = parse_filter(filter);
+    // what shows is stored in the cave (the viewer's `filter` is ignored); the `all` scope is the whole cave
+    let _ = filter;
+    let f = DOC.with(|d| match d.borrow().as_ref() {
+        Some(doc) if scope != "all" => cave_filter(doc),
+        _ => cave_scene::ViewFilter::default(),
+    });
     let legs = DOC.with(|d| {
         d.borrow()
             .as_ref()

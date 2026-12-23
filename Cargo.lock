@@ -382,6 +382,7 @@ dependencies = [
  "cave-fixture",
  "cave-geom",
  "cave-id",
+ "cave-layers",
  "cave-mesh",
  "cave-notebook",
  "cave-profile",
