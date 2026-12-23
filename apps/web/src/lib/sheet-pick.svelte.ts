@@ -4,19 +4,12 @@
 // the line ids are kept here. Anything else picked (or nothing) means nothing is picked on the sheet.
 
 import { cave, clearPick, setPick } from './cave.svelte';
-import { loadSubjects, type AnySubject } from './property-defs';
 
 const state = $state({ ids: [] as string[] });
 
 /** The ids of the lines picked on the sheet (none unless the pick is a sheet pick). */
 export function sheetPicked(): string[] {
   return cave.pick.kind === 'sheetlines' ? state.ids : [];
-}
-
-/** What is picked on the sheet as the property registry reads it, marked as picked on the sheet (`source: 'sheet'`) so
- * its Look applies (lib/style-props.ts). The phone's settings strip draws these with CommonProps. */
-export function sheetPickSubjects(): AnySubject[] {
-  return loadSubjects({ drawn: sheetPicked() }).map((s) => ({ ...s, source: 'sheet' as const }));
 }
 
 /** A click on a line on `sheet`: plain picks it alone; with Ctrl/⌘ it is added, or taken out when already picked. */

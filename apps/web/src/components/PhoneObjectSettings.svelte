@@ -15,8 +15,6 @@
   import { applyStationSwap, stationSwaps, stationSwapTitle } from '../lib/station-swap';
   import { engine } from '../lib/engine';
   import { inspectorFor } from '../lib/inspectors';
-  import { GROUPS } from '../lib/properties';
-  import { clearSheetPick, sheetPickSubjects } from '../lib/sheet-pick.svelte';
   import PickWhat from './PickWhat.svelte';
   import MediaPlayer from './MediaPlayer.svelte';
   import PhotoView from './PhotoView.svelte';
@@ -62,8 +60,6 @@
   /** Everything in a mixed selection, as the property registry reads it (lib/property-defs.ts). */
   const subjects = $derived.by(() => {
     void cave.version;
-    // lines, symbols and words picked on a sheet (the Sheets screen): their Look, as the desktop's "Picked on sheet" tab
-    if (mode === 'pick' && pickKind === 'sheetlines') return sheetPickSubjects();
     return mode !== '' ? loadSubjects({ stations: stationIds, shots: shotIds, drawn: kinds.length ? [] : ids, scans: scanIds, photos: photoIds, voiceNotes: voiceIds, measures: measureIds, trips: picks.filter((p) => p.kind === 'trip').map((p) => p.id), members: picks.filter((p) => p.kind === 'member').map((p) => p.id), scanPages: picks.filter((p) => p.kind === 'scanpage').map((p) => p.id), frames: frameIds, grids: gridIds, sheets: sheetIds, halo: picks.some((p) => p.kind === 'halo') }) : [];
   });
   /** The picked photos, clips and voice notes: one gets its player (a clip with its picture) or View; several get a row each. */
@@ -167,11 +163,7 @@
     saved = [];
     full = false;
   });
-  // Done puts the strip away; what is picked on a sheet is let go as well, as the desktop tab's Done does
-  const done = () => {
-    phone.objectSettings = false;
-    if (pickKind === 'sheetlines') clearSheetPick();
-  };
+  const done = () => (phone.objectSettings = false);
   const remove = () => {
     const doomed = selectedIds();
     cave.selected = '';
@@ -180,9 +172,6 @@
   };
   const own = $derived(pickKind && !registryPick ? inspectorFor(pickKind) : undefined);
   const Inspector = $derived(own?.component ?? null);
-  /** A group of a tab of its own that is a group of the property registry: drawn by CommonProps, as everything else here. */
-  const isRegistryGroup = (part: string) => (GROUPS as readonly string[]).includes(part);
-  const ownHasInfo = $derived(!!own?.groups.some((g) => g.part === 'info'));
   /** Shows the picked station's cross section. */
   const section = () => (showPanel('section'), (cave.station = cave.pick.id), (full = false));
   // Station swap, as in the desktop line tab (lib/station-swap.ts): offered when a Map line is selected
@@ -208,7 +197,7 @@
       <strong>{title}</strong>
       {#if subtitle}<span class="what">{subtitle}</span>{/if}
       {#if registryPick}<span class="hinfo"><PickWhat {subjects} kindName={(k) => k} /></span>
-      {:else if mode === 'pick' && Inspector && pickKind && ownHasInfo}<span class="hinfo"><Inspector part="info" kind={pickKind} /></span>{/if}
+      {:else if mode === 'pick' && Inspector && pickKind}<span class="hinfo"><Inspector part="info" kind={pickKind} /></span>{/if}
       <span class="acts">
         {#if mode === 'selection'}<button class="del" onclick={remove}>Delete</button>{/if}
         {#if essentials}<button class="more" aria-label="All settings" title="All settings" onclick={() => (full = true)}><Ellipsis size={18} /></button>{/if}
@@ -260,12 +249,8 @@
       {:else if registryPick}
         {@render everything()}
       {:else if own && Inspector && pickKind}
-        <!-- the header's Done stands for a tab's own Done; its registry groups come from CommonProps -->
-        {#each own.groups.filter((g) => g.part !== 'info' && g.part !== 'done' && !NOTE_PARTS.has(g.part)) as g (g.part)}
-          {#if isRegistryGroup(g.part)}
-            {#if subjects.length}<section><CommonProps {subjects} group={g.part} onwrite={(s) => (saved = s)} /></section>{/if}
-          {:else}<section><h4>{g.name}</h4><Inspector part={g.part} kind={pickKind} /></section>{/if}
-        {/each}
+        {#if subjects.length}<section><CommonProps {subjects} group="Note" onwrite={(s) => (saved = s)} /></section>{/if}
+        {#each own.groups.filter((g) => g.part !== 'info' && !NOTE_PARTS.has(g.part)) as g (g.part)}<section><h4>{g.name}</h4><Inspector part={g.part} kind={pickKind} /></section>{/each}
       {/if}
     </div>
   </div>
