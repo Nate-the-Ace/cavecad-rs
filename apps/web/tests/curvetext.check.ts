@@ -1,6 +1,7 @@
 // Text along a curve (spec 2026-12-23-sheet-words-ink-design W1): centred, upright, spread by spacing, overrunning
 // evenly at both ends.
-import { layoutCurveText } from '../src/lib/curve-text.ts';
+import { curveWordsFont, graphemes, layoutCurveText } from '../src/lib/curve-text.ts';
+import { fontCss, leaderLook } from '../src/lib/symbols.ts';
 
 let bad = false;
 const ok = (c: boolean, m: string) => {
@@ -85,6 +86,35 @@ const ten = () => 10;
 {
   const g = layoutCurveText([{ x: 0, y: 0 }, { x: 100, y: 0 }], 'A', ten);
   ok(g.length === 1 && near(g[0].x, 50), 'one letter is centred');
+}
+
+// Vertical names read bottom to top whichever way they were drawn (canvas y down: the angle is -90 degrees).
+{
+  const down = layoutCurveText([{ x: 0, y: 0 }, { x: 0, y: 100 }], 'ABC', ten, 0, 0);
+  const up = layoutCurveText([{ x: 0, y: 100 }, { x: 0, y: 0 }], 'ABC', ten, 0, 0);
+  ok(down.every((p) => near(p.angle, -Math.PI / 2)), 'drawn downwards: walked backwards, reads upwards');
+  ok(up.every((p) => near(p.angle, -Math.PI / 2)), 'drawn upwards: reads upwards');
+  ok(near(down[0].y, 60) && near(up[0].y, 60), 'first letter at the bottom both ways');
+}
+// A letter and its combining marks are one glyph; text is NFC-normalised.
+{
+  const g = layoutCurveText([{ x: 0, y: 0 }, { x: 100, y: 0 }], 'q\u0307a', ten, 0, 0);
+  ok(g.length === 2 && g[0].ch === 'q\u0307', 'a combining mark stays with its letter');
+  ok(graphemes('e\u0301').length === 1 && graphemes('e\u0301')[0] === '\u00e9', 'NFC: e + acute is one letter');
+}
+// A measure that gives NaN counts as no width.
+{
+  const g = layoutCurveText([{ x: 0, y: 0 }, { x: 100, y: 0 }], 'AB', () => NaN, 0, 0);
+  ok(g.length === 2 && g.every((p) => Number.isFinite(p.x) && near(p.x, 50)), 'NaN width is treated as 0');
+}
+// Small capitals are part of the font shorthand (setting `font` resets `fontVariantCaps`).
+{
+  const f = curveWordsFont({ family: 'serif', italic: true, case: 'small' }, 12);
+  ok(f === 'italic small-caps 12px serif', `passage name font: ${f}`);
+  ok(!curveWordsFont({ family: 'serif', italic: false, case: 'as' }, 12).includes('small-caps'), 'no small caps unless asked');
+  const n = fontCss({ ...leaderLook('a;b;c;;;;1;;ib'), smallCaps: true }, 10);
+  ok(n.includes('small-caps') && n.startsWith('italic small-caps bold 10px'), `note font: ${n}`);
+  ok(fontCss(leaderLook('a;b;c;;;;1;;ib'), 10) === 'italic bold 10px system-ui, sans-serif', 'a note without small caps is set as before');
 }
 
 // Degenerate input.

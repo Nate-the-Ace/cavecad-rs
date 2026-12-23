@@ -12,7 +12,7 @@ import { maskBox, paintMasks, type Box } from './mask.ts';
 import { drawMarks, isFillKind, marksFor } from './fills.ts';
 import { inkCurve, inkStrength, taperWidths } from './hand-ink.ts';
 import { handInkOn } from './hand-ink-option.ts';
-import { drawCurveWords, hasSmallCaps, WORD_FAMILY } from './curve-text.ts';
+import { drawCurveWords, WORD_FAMILY } from './curve-text.ts';
 
 /** Where shaped-line ornament comes from (the engine sets this once it has loaded). */
 export interface OrnamentSource {
@@ -158,13 +158,10 @@ export function drawStrokes(
     const w = paper ? l.words : undefined;
     if (!w || (k.kind !== 'text' && k.kind !== 'callout')) return draw(at.look, text);
     const flags = at.look.flags.replace(/i/g, '') + (w.italic ? 'i' : '');
-    const look = { ...at.look, font: w.font === 'sans' ? '' : w.font, flags, size: (at.look.size * w.sizePt) / 9 }; // 9 pt: the size words had before
-    let t = w.case === 'upper' ? text.toUpperCase() : text;
+    // small capitals ride in the font shorthand (lib/symbols.ts fontCss): setting `font` would reset `fontVariantCaps`
+    const look = { ...at.look, font: w.font === 'sans' ? '' : w.font, flags, size: (at.look.size * w.sizePt) / 9, smallCaps: w.case === 'small' }; // 9 pt: the size words had before
+    const t = w.case === 'upper' ? text.toUpperCase() : text;
     g.save();
-    if (w.case === 'small') {
-      if (hasSmallCaps(g)) (g as CanvasRenderingContext2D & { fontVariantCaps: string }).fontVariantCaps = 'small-caps';
-      else t = t.toUpperCase();
-    }
     // the words' size in pixels, as drawStamp sizes them: a leader's from the paper, a text's from how it was dragged
     const px = k.kind === 'callout' ? 3 * (look.paperPx ?? 0) * look.size : Math.max(6, placement(at.p0, at.p1).r) * look.size;
     if ('letterSpacing' in g && w.spacing > 0 && px > 0) (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${w.spacing * px}px`;

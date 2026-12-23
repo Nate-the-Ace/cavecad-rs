@@ -6,6 +6,7 @@
 
 import { ENGINE_HEADS, frameOutline, placeHead } from './shapes.ts';
 import type { Box } from './mask.ts';
+import { FONT_FAMILY, fontShorthand } from './font-families.ts';
 
 export type Prim = { t: 'circle'; c: [number, number]; r: number; fill?: boolean } | { t: 'poly'; pts: [number, number][]; closed?: boolean; fill?: boolean };
 
@@ -147,6 +148,8 @@ export interface LeaderLook {
   /** Whether the note paints its own backing. Sheets pass false (their mask pass paints a paper one); unset (the working
    *  views), the old `f` flag decides. */
   mask?: boolean;
+  /** Words in small capitals (a sheet's words case `small`; never set in the working views). */
+  smallCaps?: boolean;
 }
 
 /** Reads a leader's look from a stored style (the part after the line's own three). */
@@ -156,16 +159,12 @@ export function leaderLook(style: string | undefined, paperPx?: number): LeaderL
   return { arrow, shape, frame, size: Number.isFinite(n) && n > 0 ? n : 1, flags, font, color, align: align === 'left' ? '' : align, paperPx };
 }
 
-const FAMILIES: Record<string, string> = {
-  '': 'system-ui, sans-serif',
-  serif: "Georgia, 'Times New Roman', serif",
-  mono: 'ui-monospace, Menlo, Consolas, monospace',
-  cond: "'Arial Narrow', 'Helvetica Neue Condensed', sans-serif-condensed, sans-serif", // sheets only (a word's Condensed type)
-};
+/** The type faces by a look's `font` ('' is sans): the one shared map (lib/font-families.ts). */
+const FAMILIES: Record<string, string> = { '': FONT_FAMILY.sans, ...FONT_FAMILY };
 
-/** The canvas font for words of `px` pixels in this look (bold, italic and type face). */
-function fontCss(look: LeaderLook, px: number): string {
-  return `${look.flags.includes('i') ? 'italic ' : ''}${look.flags.includes('b') ? 'bold ' : ''}${px}px ${FAMILIES[look.font] ?? FAMILIES['']}`;
+/** The canvas font for words of `px` pixels in this look (italic, small capitals, bold and type face). */
+export function fontCss(look: LeaderLook, px: number): string {
+  return fontShorthand(px, FAMILIES[look.font] ?? FAMILIES[''], { italic: look.flags.includes('i'), smallCaps: !!look.smallCaps, bold: look.flags.includes('b') });
 }
 
 /** Sets the context's text alignment from a look and returns the x offset of the words' start from their anchor, for hit tests (width `w`). */

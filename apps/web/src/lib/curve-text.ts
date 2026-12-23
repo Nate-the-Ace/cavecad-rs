@@ -5,6 +5,8 @@
 // setting is the least gap), and a name longer than its curve overruns evenly past both ends along the end directions
 // rather than shrinking.
 
+import { FONT_FAMILY, fontShorthand } from './font-families.ts';
+
 export interface CurvePt {
   x: number;
   y: number;
@@ -21,6 +23,24 @@ export interface CurveGlyph {
 /** How much of the curve a short name spans once spread out. */
 export const CURVE_FILL = 0.9;
 
+/** The letters of `text` as drawn: NFC-normalised, a letter and its combining marks kept together (grapheme clusters
+ *  where the platform has `Intl.Segmenter`, else code points). */
+export function graphemes(text: string): string[] {
+  const t = text.normalize('NFC');
+  const Seg = (Intl as unknown as { Segmenter?: new (l?: string, o?: { granularity: string }) => { segment(s: string): Iterable<{ segment: string }> } }).Segmenter;
+  if (Seg) return Array.from(new Seg(undefined, { granularity: 'grapheme' }).segment(t), (p) => p.segment);
+  return Array.from(t);
+}
+
+/** Whether a curve from `a` to `b` is walked backwards so its words stay upright: it runs right to left overall, or it
+ *  runs straight up or down (within 1% of its height) and is drawn downwards (canvas y down), so every vertical name
+ *  reads bottom to top. */
+export function readsBackwards(a: CurvePt, b: CurvePt): boolean {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  return Math.abs(dx) <= Math.abs(dy) * 0.01 ? dy > 0 : dx < 0;
+}
+
 /** Glyph centres along `pts` (pixels) for `text`; `measure` gives a letter's advance width in pixels and `spacing`
  *  is the least extra gap between letters in pixels. A name shorter than `fill` of the curve has its gaps widened to span
  *  that much (0: no spreading). Returns [] for empty text or a curve with no length. */
@@ -31,7 +51,7 @@ export function layoutCurveText(
   spacing = 0,
   fill = CURVE_FILL,
 ): CurveGlyph[] {
-  const chars = Array.from(text);
+  const chars = graphemes(text);
   if (!chars.length) return [];
   // Drop repeated points so every segment has a direction.
   const raw: CurvePt[] = [];
@@ -41,7 +61,7 @@ export function layoutCurveText(
     if (!q || Math.hypot(p.x - q.x, p.y - q.y) > 1e-9) raw.push({ x: p.x, y: p.y });
   }
   if (raw.length < 2) return [];
-  const path = raw[raw.length - 1].x < raw[0].x ? raw.slice().reverse() : raw;
+  const path = readsBackwards(raw[0], raw[raw.length - 1]) ? raw.slice().reverse() : raw;
   const cum = [0];
   for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y));
   const total = cum[cum.length - 1];
@@ -73,13 +93,8 @@ export function layoutCurveText(
   return out;
 }
 
-/** The CSS stacks of the four type families (spec W2): families every computer has, no font files. */
-export const WORD_FAMILY: Record<string, string> = {
-  sans: 'system-ui, sans-serif',
-  serif: "Georgia, 'Times New Roman', serif",
-  mono: 'ui-monospace, Menlo, Consolas, monospace',
-  cond: "'Arial Narrow', 'Helvetica Neue Condensed', sans-serif-condensed, sans-serif",
-};
+/** The CSS stacks of the four type families (spec W2), one map shared with the notes' words (lib/font-families.ts). */
+export const WORD_FAMILY: Record<string, string> = FONT_FAMILY;
 
 /** How a passage name's words are set: the family stack, italic, size in pixels, colour, case and letter spacing (em). */
 export interface CurveWordsLook {
@@ -91,30 +106,19 @@ export interface CurveWordsLook {
   spacing: number;
 }
 
-/** True when the canvas draws real small capitals (`fontVariantCaps`); otherwise they are made from capitals. */
-export function hasSmallCaps(g: CanvasRenderingContext2D): boolean {
-  return 'fontVariantCaps' in g;
+/** The canvas font for a passage name's words of `px` pixels: small capitals are part of the shorthand. */
+export function curveWordsFont(look: Pick<CurveWordsLook, 'family' | 'italic' | 'case'>, px: number): string {
+  return fontShorthand(px, look.family, { italic: look.italic, smallCaps: look.case === 'small' });
 }
 
-/**
- * Draws `text` along the canvas polyline `pts` (see `layoutCurveText`) in `look`, filled in the context's alpha. Small
- * capitals use the canvas's own where it has them, else a lowercase letter is drawn as a capital at 80% size.
- */
+/** Draws `text` along the canvas polyline `pts` (see `layoutCurveText`) in `look`, filled in the context's alpha. */
 export function drawCurveWords(g: CanvasRenderingContext2D, pts: readonly CurvePt[], text: string, look: CurveWordsLook): void {
   if (!text.trim() || !(look.sizePx > 0.5) || pts.length < 2) return;
   const t = look.case === 'upper' ? text.toUpperCase() : text;
   g.save();
-  const real = look.case === 'small' && hasSmallCaps(g);
-  const fake = look.case === 'small' && !real;
-  if (real) (g as CanvasRenderingContext2D & { fontVariantCaps: string }).fontVariantCaps = 'small-caps';
-  const font = (px: number) => `${look.italic ? 'italic ' : ''}${px}px ${look.family}`;
-  const small = (ch: string) => fake && ch !== ch.toUpperCase();
-  const fontFor = (ch: string) => font(small(ch) ? look.sizePx * 0.8 : look.sizePx);
-  const glyph = (ch: string) => (fake ? ch.toUpperCase() : ch);
-  const measure = (ch: string) => {
-    g.font = fontFor(ch);
-    return g.measureText(glyph(ch)).width;
-  };
+  const font = curveWordsFont(look, look.sizePx);
+  g.font = font;
+  const measure = (ch: string) => g.measureText(ch).width;
   const glyphs = layoutCurveText(pts, t, measure, look.spacing * look.sizePx);
   g.fillStyle = look.color;
   g.textAlign = 'center';
@@ -124,8 +128,8 @@ export function drawCurveWords(g: CanvasRenderingContext2D, pts: readonly CurveP
     g.save();
     g.translate(q.x, q.y);
     g.rotate(q.angle);
-    g.font = fontFor(q.ch);
-    g.fillText(glyph(q.ch), 0, 0);
+    g.font = font;
+    g.fillText(q.ch, 0, 0);
     g.restore();
   }
   g.restore();
