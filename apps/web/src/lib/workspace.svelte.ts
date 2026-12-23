@@ -4,6 +4,7 @@
 // The all-in-one bundle is used on purpose: it is the only build that carries dockview's styles.
 import { createDockview, themeDark, themeLight } from 'dockview-core/dist/dockview-core.js';
 import { snapEdge, transpose, type Grid } from './dock-tidy';
+import { isRealSwitch } from './panel-tabs';
 import type { DockviewApi } from 'dockview-core';
 import { untrack, type Component } from 'svelte';
 import { GroupActions, SveltePanel } from './dock-parts';
@@ -82,10 +83,13 @@ export const PANELS: Record<string, PanelDef> = {
 /** Which panels are open right now (drives the View tab's toggles). */
 /** Which panels are open, and which of those can be seen right now (not behind another tab). */
 /** `active` is the active panel (the one last clicked into), '' when none. `shown` counts `showPanel` calls, so the
- *  ribbon brings a panel's tab to the front even when that panel was already the active one. */
-export const panelState = $state<{ open: Record<string, boolean>; visible: Record<string, boolean>; active: string; shown: number }>({ open: {}, visible: {}, active: '', shown: 0 });
+ *  ribbon brings a panel's tab to the front even when that panel was already the active one. `switched` counts the
+ *  times the person switched panels themselves (not a layout loading, a panel closing or one opened from the View tab). */
+export const panelState = $state<{ open: Record<string, boolean>; visible: Record<string, boolean>; active: string; shown: number; switched: number }>({ open: {}, visible: {}, active: '', shown: 0, switched: 0 });
 
 let api: DockviewApi | null = null;
+/** When a pointer last went down in the dock (a panel or its dockview tab), so an active change it causes is a switch. */
+let pointerAt = -Infinity;
 
 function refreshOpen() {
   for (const id of Object.keys(PANELS)) {
@@ -93,8 +97,11 @@ function refreshOpen() {
     panelState.open[id] = panel !== undefined;
     panelState.visible[id] = !!panel?.api.isVisible;
   }
-  const id = api?.activePanel?.id ?? '';
-  panelState.active = id in PANELS ? id : '';
+  const raw = api?.activePanel?.id ?? '';
+  const id = raw in PANELS ? raw : '';
+  const prev = panelState.active;
+  if (isRealSwitch({ prev, next: id, prevOpen: !!api?.getPanel(prev), pointerRecent: performance.now() - pointerAt < 800 })) panelState.switched++;
+  panelState.active = id;
 }
 
 function defaultLayout(a: DockviewApi) {
@@ -265,6 +272,8 @@ export function initWorkspace(el: HTMLElement, help?: ConstructorParameters<type
   if (!restore(a)) defaultLayout(a);
   refreshOpen();
   const offSnap = snapEdges(el, a);
+  const down = () => (pointerAt = performance.now());
+  el.addEventListener('pointerdown', down, true);
   // Saved layouts read the arrangement from this dock and put one back into it.
   setLayoutHost({
     capture: () => a.toJSON(),
@@ -324,6 +333,7 @@ export function initWorkspace(el: HTMLElement, help?: ConstructorParameters<type
     offPhase();
     clearTimeout(timer);
     offSnap();
+    el.removeEventListener('pointerdown', down, true);
     layoutSub.dispose();
     offTheme();
     activeSub.dispose();

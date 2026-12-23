@@ -66,7 +66,7 @@
   import { fillLabel } from '../lib/fills';
   import { onMount, untrack } from 'svelte';
   import { PANELS, panelState, resetLayout, showPanel, surveyLayout, workLayout } from '../lib/workspace.svelte';
-  import { CONTEXT_ID, PANEL_PREFIX, contextTabs, onPanelActive, onPanelLeave } from '../lib/panel-tabs';
+  import { CONTEXT_ID, NO_CTX, PANEL_PREFIX, contextTabs, onActiveChange, onContextEnd, onContextStart, type Ctx } from '../lib/panel-tabs';
   import { Check, Trash2, Library, FilePlus, FolderOpen, FolderTree, Save, Ruler, Footprints, Scissors, Map as MapIcon, LayoutDashboard, Activity, Shapes, ScanLine, ChevronDown, Mountain, Crosshair, Tent, Cloud, MessageSquare, Brush, SprayCan, Keyboard, EyeOff, Send, FolderInput } from '@lucide/svelte';
   import { entrancePick, surface } from '../lib/surface.svelte';
   import { aliases } from '../lib/aliases.svelte';
@@ -145,8 +145,6 @@
 
   // A running command gets its own tab, in front, with its settings and a way to finish it.
   const CONTEXT = CONTEXT_ID;
-  /** A fixed tab (Home, Draw, ...), not a contextual one. */
-  const fixedTab = (id: string) => !id.startsWith('\u0000');
   let toolLabels = $state<Record<string, string>>({});
   onMount(() => {
     loadEngine().then(() => (toolLabels = { ...Object.fromEntries(engine.drawTools().map((t) => [t.key, t.label])), eraser: 'Eraser', trim: 'Trim', 'brush-blocks': 'Boulder brush', 'brush-debris': 'Rubble brush' })); // the Eraser draws nothing, so the engine's list does not name it
@@ -259,44 +257,52 @@
   });
   const commandOn = $derived(mode === 'command' || mode === 'walls');
   const listed = $derived(contextTabs({ command: commandOn ? contextName : '', pick: mode === 'pick' ? contextName : '', panel: panelTab ? { id: panelTab.id, title: panelTab.title } : null }));
-  // Clicking into a panel brings its tab to the front; leaving it goes back to the fixed tab. While a command, a pick or
-  // Walls from clips is on, the front is left alone (the pick tab is pinned in front, so moving it would flicker): the
-  // panel tab stays listed and comes to the front when it ends. `shown` is bumped by showPanel, so a panel that was
-  // already active still brings its tab forward ("Go to Scans", tours).
+  // Switching into a panel (or showPanel / Go to) brings its tab to the front; a layout loading, a panel closing or one
+  // opened from the View tab moves the front only when the panel that was active had its tab in front. While the command
+  // or pick tab is in front it stays; the panel switched into comes forward when that ends (`onContextEnd`).
   let lastPanel = '';
+  let lastAsk = untrack(() => panelState.shown + panelState.switched);
+  let ctx: Ctx = NO_CTX;
   $effect(() => {
     const id = panelState.active;
-    void panelState.shown;
+    const ask = panelState.shown + panelState.switched;
     untrack(() => {
-      let s = { active, before };
-      if (lastPanel && lastPanel !== id) s = onPanelLeave(s, lastPanel);
-      if (id) s = onPanelActive(s, id, { commandRunning: !!mode, hasTab: !!PANELS[id]?.tab });
+      const real = ask !== lastAsk;
+      lastAsk = ask;
+      if (id === lastPanel && !real) return;
+      const [s, c] = onActiveChange({ active, before }, ctx, { from: lastPanel, to: id, real, busy: !!mode, hasTab: !!PANELS[id]?.tab });
       lastPanel = id;
       active = s.active;
       before = s.before;
+      ctx = c;
     });
   });
-  // Walls from clips' tab comes to the front when it opens (or comes back after a tool), but other tabs can be opened
-  // while it stays open: the Draw tab's Wall tool draws along its guides.
-  let wallsFront = false;
+  // The command or pick tab (and Walls from clips') comes to the front only when the mode changes (one starting, or one
+  // giving way to another), so other tabs can be clicked while it is on: a picked viewframe's Sheet settings, the Draw
+  // tab's Wall tool along Walls from clips' guides. When it ends: back to the tab in front when it took over.
+  let lastMode = '';
   $effect(() => {
-    if (mode === 'walls') {
-      if (!wallsFront)
-        untrack(() => {
-          if (fixedTab(active)) before = active;
-          active = CONTEXT;
-        });
-      wallsFront = true;
-      return;
-    }
-    wallsFront = false;
-    if (mode) {
-      if (fixedTab(active)) before = active;
-      active = CONTEXT;
-    } else if (active === CONTEXT) {
-      // the command or pick ended: back to the active panel's tab, else the fixed tab
-      active = untrack(() => (panelTab ? PANEL_PREFIX + panelTab.id : before));
-    }
+    const m = mode;
+    untrack(() => {
+      if (m === lastMode) return;
+      const was = lastMode;
+      lastMode = m;
+      if (m) {
+        const [s, c] = onContextStart({ active, before }, ctx, !!was);
+        active = s.active;
+        before = s.before;
+        ctx = c;
+      } else {
+        const s = onContextEnd({ active, before }, ctx, panelTab ? panelTab.id : '');
+        active = s.active;
+        before = s.before;
+        ctx = NO_CTX;
+      }
+    });
+  });
+  // a panel tab no longer listed (its panel left without the front moving): the fixed tab
+  $effect(() => {
+    if (active.startsWith(PANEL_PREFIX) && !listed.some((t) => t.id === active)) untrack(() => (active = before));
   });
   const shownGroups = $derived(
     active === CONTEXT
