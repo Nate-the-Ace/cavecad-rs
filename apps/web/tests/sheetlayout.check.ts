@@ -39,8 +39,10 @@ ok(styledColour(false, true, '#f3e9d2', '#222222') === '#222222', 'colour: ink t
 // what a frame shows
 ok(frameKind('') === 'plan', 'empty shows: the map');
 ok(frameKind('section:a1') === 'section', 'section');
-ok(frameKind('profile:main') === 'profile' && frameKind('profile') === 'profile', 'profile');
+ok(frameKind('profile:main') === 'profile', 'profile');
+ok(frameKind('profile') === 'other', 'a bare profile is no profile frame (cave-sheet wants profile:<run>)');
 ok(frameKind('inset') === 'inset', 'inset');
+ok(frameKind('elevation:n') === 'other' && frameKind('insets') === 'other', 'a kind a newer version wrote: other, drawn as nothing');
 ok(profileRun('profile:r-2') === 'r-2' && profileRun('profile') === '', 'the profile frame\'s run');
 const pf = (o: Partial<PlacedFrame>): PlacedFrame => ({ id: 'f', rect: [0, 0, 1, 1], clip: [], center: [0, 0], k: 1, twist: 0, hidden: [], label: '', shows: '', ...o });
 ok(mainFrame([pf({ id: 'i', shows: 'inset' }), pf({ id: 'm' }), pf({ id: 'd' })])?.id === 'm', 'the main frame is the first plan frame');

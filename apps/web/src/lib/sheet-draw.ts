@@ -11,8 +11,8 @@ import { paperColor, paperInk, type Look, type LookFn } from './ink';
 import { weightPx } from './item-look';
 import { frameTransform, mapTransform } from './sheet-geom';
 import { drawKeyRamp, type KeyRampInfo } from './sheet-key';
-import { drawPassage, type PassageArt } from './sheet-passage-draw';
-import { frameKind, insetOutline, legendSlots, mainFrame, profileRun, styledColour } from './sheet-layout';
+import { drawPaperTexture, drawPassage, type PassageArt } from './sheet-passage-draw';
+import { frameKind, insetOutline, legendSlots, mainFrame, marginBoxPx, profileRun, styledColour } from './sheet-layout';
 
 // the transforms live in sheet-geom.ts so the Sheet panel's picking (sheet-hit.ts) uses exactly these
 export { frameTransform, mapTransform };
@@ -77,6 +77,9 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
   const ink = colour ? paperInk() : '#111111';
   g.fillStyle = back;
   g.fillRect(0, 0, plan.w * px, H);
+  // the paper texture over the whole sheet inside its margins (the furniture's backings stay plain paper)
+  const margins = marginBoxPx(plan.w, plan.h, px);
+  if (art) drawPaperTexture(g, art.look, art.seed, colour, px / 25.4, margins, margins);
   g.strokeStyle = ink;
   g.fillStyle = ink;
   g.lineCap = 'round';
@@ -89,7 +92,7 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
   g.rect(plan.map[0] * px, H - plan.map[3] * px, (plan.map[2] - plan.map[0]) * px, (plan.map[3] - plan.map[1]) * px);
   g.clip();
   const printLook = colour ? look : (kind: string, style?: string, pxPerM?: number, own?: string): Look => ({ ...look(kind, style, pxPerM, own), color: ink });
-  // the passage: texture, fills, overlaps and the walls split over and under (sheet-passage-draw.ts)
+  // the passage: fills, overlaps and the walls split over and under (sheet-passage-draw.ts)
   const mapArea: [number, number, number, number] = [plan.map[0] * px, H - plan.map[3] * px, (plan.map[2] - plan.map[0]) * px, (plan.map[3] - plan.map[1]) * px];
   const drewWalls = art ? drawPassage(g, art, toPx, { back, colour, pxPerMm: px / 25.4, wall: printLook('wall'), area: mapArea }) : false;
   if (scene) {
@@ -148,6 +151,9 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
   const ink = colour ? paperInk() : '#111111';
   g.fillStyle = back;
   g.fillRect(0, 0, sheet.w * px, H);
+  // the paper texture over the whole sheet inside its margins (each frame's backing and the furniture's stay paper)
+  const margins = marginBoxPx(sheet.w, sheet.h, px);
+  if (art) drawPaperTexture(g, art.look, art.seed, colour, px / 25.4, margins, margins);
   g.strokeStyle = ink;
   g.fillStyle = ink;
   g.lineCap = 'round';
@@ -157,11 +163,14 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
   for (const f of sheet.frames) {
     const to = frameTransform(f);
     const toPx = (x: number, y: number) => P(to(x, y));
-    // paper behind the frame, so a frame laid over another (a detail over the main map) shows only its own map
+    // paper behind the frame, so a frame laid over another (a detail over the main map) shows only its own map; the
+    // paper's texture goes on again over it, lined up with the rest of the sheet
+    const backing: [number, number, number, number] = [f.rect[0] * px, H - f.rect[3] * px, (f.rect[2] - f.rect[0]) * px, (f.rect[3] - f.rect[1]) * px];
     g.save();
     g.fillStyle = back;
-    g.fillRect(f.rect[0] * px, H - f.rect[3] * px, (f.rect[2] - f.rect[0]) * px, (f.rect[3] - f.rect[1]) * px);
+    g.fillRect(...backing);
     g.restore();
+    if (art) drawPaperTexture(g, art.look, art.seed, colour, px / 25.4, backing, margins);
     g.save();
     g.beginPath();
     if (f.clip.length >= 3) f.clip.forEach((q, i) => (i === 0 ? g.moveTo(...P(q)) : g.lineTo(...P(q))));
@@ -220,8 +229,8 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
     const kind = frameKind(f.shows);
     if (kind === 'profile') drawProfileFrame(g, extras.profile?.(profileRun(f.shows)) ?? null, toPx, printLook, hidden, back, ink);
     else if (kind === 'inset') drawInsetFrame(g, scene, toPx, printLook, px, main && main !== f && frameKind(main.shows) === 'plan' ? insetOutline(main, f).map(P) : null, ink);
-    else {
-      // the passage: texture, fills, overlaps and the walls split over and under (sheet-passage-draw.ts)
+    else if (kind === 'plan') {
+      // the passage: fills, overlaps and the walls split over and under (sheet-passage-draw.ts)
       const frameArea: [number, number, number, number] = [f.rect[0] * px, H - f.rect[3] * px, (f.rect[2] - f.rect[0]) * px, (f.rect[3] - f.rect[1]) * px];
       const drewWalls = art ? drawPassage(g, art, toPx, { back, colour, pxPerMm: px / 25.4, wall: hidden.has('passage-wall') ? null : printLook('wall'), area: frameArea }) : false;
       if (scene) {
@@ -354,13 +363,6 @@ function drawLegend(g: CanvasRenderingContext2D, s: Extract<SheetShape, { t: 'le
       g.lineWidth = Math.max(1, l.weight * 0.7);
       const m = (a + b) / 2;
       drawStamp(g, e.sample, [m, y], [m, y - 0.09 * px]);
-    } else if (e.kind === 'station') {
-      const l = f.look('station');
-      strokeIn(g, l);
-      g.setLineDash([]);
-      g.beginPath();
-      g.arc((a + b) / 2, y, 0.035 * px, 0, Math.PI * 2);
-      g.stroke();
     } else {
       strokeIn(g, f.look(e.kind));
       polyline(g, [[a, y], [b, y]]);

@@ -1,6 +1,6 @@
 // The passage on sheets (sheet-passage-draw.ts, sheet-key.ts): colour ramps, black-and-white greys, the shadow's
 // offset for each light direction, texture seeding, the floor split into under and over regions, and the key's labels.
-import { FILL_STEPS, addTris, addWalls, lightOffset, needsPassage, parseHex, passageRegions, rampColor, rangeT, shadowBlurMm, textureTile, toGrey, usesPassage, type PathSink } from '../src/lib/sheet-passage-draw.ts';
+import { FILL_STEPS, addTris, geometryKey, addWalls, lightOffset, needsPassage, parseHex, passageRegions, rampColor, rangeT, shadowBlurMm, textureTile, toGrey, usesPassage, type PathSink } from '../src/lib/sheet-passage-draw.ts';
 import { keyCaption, keyColor, keyLabels, KEY_STEPS } from '../src/lib/sheet-key.ts';
 import type { SheetLook, SheetPassage } from '../src/lib/engine';
 
@@ -102,6 +102,8 @@ const P: SheetPassage = {
   ],
   tri_z: [-42, -40, -30, -8, -20],
   tri_under: [true, true, false, false, false],
+  // a crossing: triangles 0 and 1 lie beneath another passage, whose triangles 3 and 4 are the upper side
+  tri_covers: [false, false, false, true, true],
   z_range: [-42, -8],
   walls: [
     { pts: [[0, 0], [3, 0]], under: false },
@@ -111,19 +113,26 @@ const P: SheetPassage = {
 };
 {
   const r = passageRegions(P, look('flat'), false);
-  eq([r.under.length, r.over.length], [2, 3], 'flat: two under, three over');
-  eq([r.underBins.length, r.overBins.length], [1, 1], 'flat: one colour per region');
-  eq(r.overBins[0].color, '#e7dcc3', 'flat: the tint');
-  eq(passageRegions(P, look('flat'), true).overBins[0].color, toGrey('#e7dcc3'), 'flat in B&W: its grey');
+  eq(r.under, [0, 1], 'flat: the triangles beneath another passage');
+  eq([r.lower, r.upper], [[0, 1, 2], [3, 4]], 'flat: the upper side of the crossing drawn last, every other triangle first');
+  eq([r.lowerBins.length, r.upperBins.length], [1, 1], 'flat: one colour per region');
+  eq(r.upperBins[0].color, '#e7dcc3', 'flat: the tint');
+  eq(passageRegions(P, look('flat'), true).upperBins[0].color, toGrey('#e7dcc3'), 'flat in B&W: its grey');
   const d = passageRegions(P, look('depth'), false);
-  eq(d.underBins.reduce((n, b) => n + b.tris.length, 0), 2, 'depth: every under triangle in a step');
-  eq(d.overBins.reduce((n, b) => n + b.tris.length, 0), 3, 'depth: every over triangle in a step');
-  ok(d.overBins.length === 3 && d.underBins.length === 2, 'depth: one step per distinct height here');
-  ok(d.underBins.length + d.overBins.length <= 2 * FILL_STEPS, 'at most FILL_STEPS per region');
+  eq(d.lowerBins.reduce((n, b) => n + b.tris.length, 0), 3, 'depth: every lower triangle in a step');
+  eq(d.upperBins.reduce((n, b) => n + b.tris.length, 0), 2, 'depth: every upper triangle in a step');
+  ok(d.lowerBins.length === 3 && d.upperBins.length === 2, 'depth: one step per distinct height here');
+  ok(d.lowerBins.length + d.upperBins.length <= 2 * FILL_STEPS, 'at most FILL_STEPS per region');
   const h = passageRegions(P, look('height'), true);
-  ok([...h.underBins, ...h.overBins].every((b) => isGrey(b.color)), 'height in B&W: greys');
+  ok([...h.lowerBins, ...h.upperBins].every((b) => isGrey(b.color)), 'height in B&W: greys');
   const n = passageRegions(P, look('none'), false);
-  eq([n.under.length, n.over.length, n.underBins.length, n.overBins.length], [2, 3, 0, 0], 'none: regions but no fill');
+  eq([n.lower.length, n.upper.length, n.lowerBins.length, n.upperBins.length], [3, 2, 0, 0], 'none: regions but no fill');
+  // a lone passage: nothing over or under anything, all one lower region
+  const lone = passageRegions({ ...P, tri_under: P.tris.map(() => false), tri_covers: P.tris.map(() => false) }, look('flat'), false);
+  eq([lone.under.length, lone.lower.length, lone.upper.length], [0, 5, 0], 'a lone passage: one region, no crossing');
+  // an older engine without tri_covers: everything lower, nothing breaks
+  const { tri_covers: _gone, ...old } = P;
+  eq(passageRegions(old as SheetPassage, look('flat'), false).upper, [], 'no tri_covers: no upper side');
 }
 {
   // the path builders: every triangle wound one way, walls as polylines
@@ -157,8 +166,20 @@ eq(keyColor('depth', 0, false), rampColor('depth', 1), 'the key starts at the hi
 eq(keyColor('depth', KEY_STEPS - 1, false), rampColor('depth', 0), 'the key ends at the low end');
 ok(isGrey(keyColor('height', 3, true)), 'height key in B&W is grey');
 
+{
+  // the floor's cache key follows the survey's shape, not style edits
+  const sc = { legs: [{ from: [0, 0, 0], to: [10, 0, -1] }], walls: [[[0, 1, 0], [10, 1, -1]]], lrud: [{ from: [0, 0, 0], to: [0, 0, -1.5] }] } as never;
+  const same = { legs: [{ from: [0, 0, 0], to: [10, 0, -1] }], walls: [[[0, 1, 0], [10, 1, -1]]], lrud: [{ from: [0, 0, 0], to: [0, 0, -1.5] }] } as never;
+  const moved = { legs: [{ from: [0, 0, 0], to: [10, 0.2, -1] }], walls: [[[0, 1, 0], [10, 1, -1]]], lrud: [{ from: [0, 0, 0], to: [0, 0, -1.5] }] } as never;
+  const deeper = { legs: [{ from: [0, 0, 0], to: [10, 0, -1] }], walls: [[[0, 1, 0], [10, 1, -1]]], lrud: [{ from: [0, 0, 0], to: [0, 0, -2.5] }] } as never;
+  ok(geometryKey(sc) === geometryKey(same), 'the same survey: the same key');
+  ok(geometryKey(sc) !== geometryKey(moved) && geometryKey(sc) !== geometryKey(deeper), 'a moved station or a new down reading: a new key');
+  ok(geometryKey({ legs: [], walls: [] } as never) === geometryKey({ legs: [], walls: [], lrud: [] } as never), 'no LRUD list reads as none');
+}
+
 if (failed) {
   console.error(`${failed} sheet passage check(s) failed`);
   process.exit(1);
 }
 console.log('sheet passage checks passed');
+

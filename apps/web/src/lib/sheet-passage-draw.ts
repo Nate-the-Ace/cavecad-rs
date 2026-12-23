@@ -1,16 +1,19 @@
 // The passage on a sheet: the floor filled flat, by depth or by height, the paper texture, and how one passage is
 // drawn where it crosses over another (Gap, Dashed, Shadow, Covers). Sheets only; the working views never call this.
 //
-// Order (docs/superpowers/specs/2026-12-23-sheet-passage-design.md, Web): texture (rock speckle only outside the
-// floor) -> lower floor fill -> lower walls (dashed and lighter, or broken by a paper band along the upper walls) ->
-// shadow of the upper floor on the lower one -> paper over the upper floor (Covers) -> upper floor fill -> upper walls.
-// The caller draws everything else (legs, sketched lines, masks, stamps, furniture) after.
+// Order (docs/superpowers/specs/2026-12-23-sheet-passage-design.md, Web): the texture over the whole paper
+// (`drawPaperTexture`, by the caller, once after the paper) -> in each plan frame: rock speckle kept off the floor ->
+// lower floor fill (every triangle not over another passage) -> lower walls (dashed and lighter, or broken by a paper
+// band along the upper walls) -> the upper floor's shadow on the lower floor beside it -> paper over the upper floor
+// (Covers) -> upper floor fill (the triangles over another passage, `tri_covers`) -> upper walls. The caller draws
+// everything else (legs, sketched lines, masks, stamps, furniture) after.
 //
 // Each fill region is drawn as a handful of Path2D fills (one per colour step), into an offscreen layer that is then
 // laid on the sheet at the fill's opacity, so overlapping triangles never darken and the edge shade stays on the floor.
+// The paths are built once per floor and look, in metres, and laid through each frame's transform.
 
 import type { Look } from './ink';
-import type { SheetLook, SheetPassage } from './engine';
+import type { Scene, SheetLook, SheetPassage } from './engine';
 import type { Units } from './units';
 
 /** What a sheet needs to draw the passage: the cave's sheet look, its floor in plan (null when not needed), the
@@ -27,6 +30,39 @@ export const TEXTURE_SEED = 0x5eed;
 
 /** How many colour steps a depth or height fill is drawn in (one fill call each per region). */
 export const FILL_STEPS = 32;
+
+/**
+ * A cheap fingerprint of what the passage floor is made from: the survey legs, the walls and the measured LRUDs of
+ * the scene the sheet draws anyway. The engine has no revision that counts only survey and geometry changes
+ * (`revision()` and `cave.version` move with every style edit, drawn line and sheet change too), so the floor is
+ * keyed on this instead: a style or sheet edit leaves it alone, a moved station or a new wall reading recomputes it.
+ */
+export function geometryKey(scene: Pick<Scene, 'legs' | 'walls' | 'lrud'>): string {
+  let h = 2166136261;
+  let n = 0;
+  const add = (v: number) => {
+    h = Math.imul(h ^ (Math.round(v * 1000) | 0), 16777619);
+    n++;
+  };
+  const pt = (p: readonly number[]) => {
+    add(p[0]);
+    add(p[1]);
+    add(p[2] ?? 0);
+  };
+  for (const l of scene.legs) {
+    pt(l.from);
+    pt(l.to);
+  }
+  for (const w of scene.walls) {
+    add(w.length);
+    for (const p of w) pt(p);
+  }
+  for (const r of scene.lrud ?? []) {
+    pt(r.from);
+    pt(r.to);
+  }
+  return `${n}|${(h >>> 0).toString(36)}`;
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // colours
@@ -202,12 +238,15 @@ export interface FillBin {
   tris: number[];
 }
 
-/** The floor split for drawing: under (lies beneath another passage) and over (open to the sky), each in colour steps. */
+/** The floor split for drawing: `upper` are the triangles lying over another passage (the upper side of a crossing,
+ * `tri_covers`), `lower` all the rest (drawn first, the upper ones over them), each in colour steps; `under` are
+ * the triangles beneath another passage (`tri_under`, where Gap breaks the lower walls). */
 export interface PassageRegions {
   under: number[];
-  over: number[];
-  underBins: FillBin[];
-  overBins: FillBin[];
+  lower: number[];
+  upper: number[];
+  lowerBins: FillBin[];
+  upperBins: FillBin[];
 }
 
 /** The colour a flat fill is drawn in (as grey in black and white). */
@@ -215,11 +254,15 @@ export function flatColor(look: SheetLook, bw: boolean): string {
   return bw ? toGrey(look.fillColor) : look.fillColor;
 }
 
-/** Splits the floor into the under and over regions and each into colour steps for the look's fill mode. */
+/** Splits the floor into the lower and upper regions and each into colour steps for the look's fill mode. */
 export function passageRegions(p: SheetPassage, look: SheetLook, bw: boolean): PassageRegions {
   const under: number[] = [];
-  const over: number[] = [];
-  for (let i = 0; i < p.tris.length; i++) (p.tri_under[i] ? under : over).push(i);
+  const lower: number[] = [];
+  const upper: number[] = [];
+  for (let i = 0; i < p.tris.length; i++) {
+    if (p.tri_under[i]) under.push(i);
+    (p.tri_covers?.[i] ? upper : lower).push(i);
+  }
   const mode = look.fillMode;
   const bins = (idx: number[]): FillBin[] => {
     if (mode === 'none' || !idx.length) return [];
@@ -237,7 +280,7 @@ export function passageRegions(p: SheetPassage, look: SheetLook, bw: boolean): P
     });
     return out;
   };
-  return { under, over, underBins: bins(under), overBins: bins(over) };
+  return { under, lower, upper, lowerBins: bins(lower), upperBins: bins(upper) };
 }
 
 /** The bits of a path a region builder uses (Path2D and canvas contexts both have them). */
@@ -321,14 +364,16 @@ export function setPathMaker(f: () => unknown): void {
   makePath = f as typeof makePath;
 }
 
-let layer: { c: Canvasish; g: Ctx2D } | null = null;
-function layerFor(w: number, h: number): Ctx2D | null {
-  if (!layer || layer.c.width !== w || layer.c.height !== h) {
+/** Offscreen layers the size of the sheet's canvas: 0 for a fill region, 1 for the shadow. */
+const layers: ({ c: Canvasish; g: Ctx2D } | null)[] = [null, null];
+function layerFor(w: number, h: number, i = 0): Ctx2D | null {
+  const l = layers[i];
+  if (!l || l.c.width !== w || l.c.height !== h) {
     const c = makeCanvas(w, h);
     const g = c ? (c.getContext('2d') as Ctx2D | null) : null;
-    layer = c && g ? { c, g } : null;
+    layers[i] = c && g ? { c, g } : null;
   }
-  return layer ? layer.g : null;
+  return layers[i]?.g ?? null;
 }
 
 const tiles = new Map<string, Canvasish>();
@@ -398,41 +443,140 @@ export interface PassageDrawOpts {
   pxPerMm: number;
   /** The survey wall's look, or null when the walls are hidden in this frame. */
   wall: Look | null;
-  /** The map area to lay the texture over, canvas pixels `[x, y, w, h]` (the caller has clipped to it). */
+  /** The map area, canvas pixels `[x, y, w, h]` (the caller has clipped to it): where Covers repaints the texture. */
   area: [number, number, number, number];
 }
 
-function fillTexture(g: CanvasRenderingContext2D, kind: TextureKind, seed: number, o: PassageDrawOpts, border: boolean): void {
-  const tile = tileCanvas(kind, seed, o.pxPerMm, !o.colour);
+/** Paints the texture `kind` over `area` (canvas pixels `[x, y, w, h]`); parchment also darkens towards the edges of
+ * `edge` (the paper's margin box) in a few soft bands, where they fall in `area`. The pattern is anchored at the
+ * canvas origin, so every piece painted at the same transform lines up. */
+function paintTexture(g: CanvasRenderingContext2D, kind: TextureKind, seed: number, colour: boolean, pxPerMm: number, area: [number, number, number, number], edge: [number, number, number, number] | null): void {
+  const tile = tileCanvas(kind, seed, pxPerMm, !colour);
   if (!tile) return;
   const pat = g.createPattern(tile as CanvasImageSource, 'repeat');
   if (!pat) return;
-  const [x, y, w, h] = o.area;
+  const [x, y, w, h] = area;
   g.save();
   g.fillStyle = pat;
   g.fillRect(x, y, w, h);
-  if (border && kind === 'parchment') {
-    // parchment darkens towards its edges: a few soft bands round the map area
-    const band = 6 * o.pxPerMm;
-    g.strokeStyle = o.colour ? '#8a6a3a' : toGrey('#8a6a3a');
+  if (edge && kind === 'parchment') {
+    g.beginPath();
+    g.rect(x, y, w, h);
+    g.clip();
+    const band = 6 * pxPerMm;
+    g.strokeStyle = colour ? '#8a6a3a' : toGrey('#8a6a3a');
     for (let i = 1; i <= 3; i++) {
       g.globalAlpha = 0.07;
       g.lineWidth = band * i;
-      g.strokeRect(x, y, w, h);
+      g.strokeRect(edge[0], edge[1], edge[2], edge[3]);
     }
   }
   g.restore();
 }
 
-/** Fills one region's colour steps opaque into the offscreen layer, shades it near the walls, and lays it on the
- * sheet at the fill's opacity. */
-function drawRegionFill(g: CanvasRenderingContext2D, bins: FillBin[], p: SheetPassage, toPx: (x: number, y: number) => [number, number], look: SheetLook, edgeWidth: number): void {
-  if (!bins.length) return;
-  const paths = bins.map((b) => {
+/**
+ * The paper texture over `area` (canvas pixels `[x, y, w, h]`): the caller draws it once after the paper fill so it
+ * covers the whole sheet inside the margins (`edge`, the margin box, where parchment darkens), and again over each
+ * frame's paper backing with the same `edge`. Nothing for no texture. Rock speckle is kept off the floor in each
+ * plan frame by `drawPassage`; furniture backings stay plain paper.
+ */
+export function drawPaperTexture(g: CanvasRenderingContext2D, look: SheetLook, seed: number, colour: boolean, pxPerMm: number, area: [number, number, number, number], edge: [number, number, number, number]): void {
+  if (look.texture === 'none') return;
+  paintTexture(g, look.texture, seed, colour, pxPerMm, area, edge);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// paths: built once per floor and look, in metres about a local origin (so single-precision paths keep the
+// millimetre), and laid into canvas pixels through each frame's transform
+
+type ToPx = (x: number, y: number) => [number, number];
+
+/** A floor's paths in metres, with how to build each again (where a path cannot be laid through a matrix). */
+interface MetrePath {
+  path: Path2D;
+  build: (sink: PathSink, toPx: ToPx) => void;
+}
+interface FloorPaths {
+  p: SheetPassage;
+  key: string;
+  origin: [number, number];
+  regions: PassageRegions;
+  all: MetrePath;
+  under: MetrePath;
+  lower: MetrePath;
+  upper: MetrePath;
+  lowerBins: { color: string; m: MetrePath }[];
+  upperBins: { color: string; m: MetrePath }[];
+  wallsAll: MetrePath;
+  wallsUnder: MetrePath;
+  wallsOver: MetrePath;
+  nUnderWalls: number;
+}
+let floorPaths: FloorPaths | null = null;
+
+function pathsFor(p: SheetPassage, look: SheetLook, bw: boolean): FloorPaths {
+  const key = `${look.fillMode}|${look.fillColor}|${bw ? 1 : 0}`;
+  if (floorPaths && floorPaths.p === p && floorPaths.key === key) return floorPaths;
+  const t0 = p.tris[0]?.[0] ?? [0, 0];
+  const origin: [number, number] = [t0[0], t0[1]];
+  const local: ToPx = (x, y) => [x - origin[0], y - origin[1]];
+  const regions = passageRegions(p, look, bw);
+  const metre = (build: (sink: PathSink, toPx: ToPx) => void): MetrePath => {
     const path = makePath();
-    addTris(path, p.tris, b.tris, toPx);
-    return { color: b.color, path };
-  });
+    build(path, local);
+    return { path, build };
+  };
+  const tris = (idx: number[]) => metre((sink, to) => void addTris(sink, p.tris, idx, to));
+  const walls = (under: boolean | null) => metre((sink, to) => void addWalls(sink, p.walls, under, to));
+  floorPaths = {
+    p,
+    key,
+    origin,
+    regions,
+    all: tris(p.tris.map((_, i) => i)),
+    under: tris(regions.under),
+    lower: tris(regions.lower),
+    upper: tris(regions.upper),
+    lowerBins: regions.lowerBins.map((b) => ({ color: b.color, m: tris(b.tris) })),
+    upperBins: regions.upperBins.map((b) => ({ color: b.color, m: tris(b.tris) })),
+    wallsAll: walls(null),
+    wallsUnder: walls(true),
+    wallsOver: walls(false),
+    nUnderWalls: p.walls.filter((w) => w.under && w.pts.length >= 2).length,
+  };
+  return floorPaths;
+}
+
+/** Lays a floor's metre paths into canvas pixels through `toPx` (an affine map: the frame's scale, turn and place):
+ * natively through a matrix where the browser can, else by building the path again in pixels. */
+function layPaths(fp: FloorPaths, toPx: ToPx): (m: MetrePath) => Path2D {
+  const [ox, oy] = fp.origin;
+  const probe = makePath() as Path2D & { addPath?: unknown };
+  if (typeof DOMMatrix !== 'undefined' && typeof probe.addPath === 'function') {
+    const o = toPx(ox, oy);
+    const a = toPx(ox + 1, oy);
+    const b = toPx(ox, oy + 1);
+    const mat = new DOMMatrix([a[0] - o[0], a[1] - o[1], b[0] - o[0], b[1] - o[1], o[0], o[1]]);
+    return (m) => {
+      const q = makePath();
+      q.addPath(m.path, mat);
+      return q;
+    };
+  }
+  return (m) => {
+    const q = makePath();
+    m.build(q, toPx);
+    return q;
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// drawing (canvas)
+
+/** Fills one region's colour steps opaque into the offscreen layer, shades it near `walls`, and lays it on the
+ * sheet at the fill's opacity. */
+function drawRegionFill(g: CanvasRenderingContext2D, paths: { color: string; path: Path2D }[], walls: Path2D | null, look: SheetLook, edgeWidth: number): void {
+  if (!paths.length) return;
   const W = g.canvas.width;
   const H = g.canvas.height;
   const L = W > 0 && H > 0 ? layerFor(W, H) : null;
@@ -464,17 +608,15 @@ function drawRegionFill(g: CanvasRenderingContext2D, bins: FillBin[], p: SheetPa
       L.stroke(q.path);
     }
   }
-  if (look.edge > 0 && p.walls.length) {
-    // darker near the walls: a wide, faint dark line along every wall, kept on the floor (source-atop)
-    const wp = makePath();
-    addWalls(wp, p.walls, null, toPx);
+  if (look.edge > 0 && walls) {
+    // darker near the walls: a wide, faint dark line along this layer's walls, kept on the floor (source-atop)
     L.globalCompositeOperation = 'source-atop';
     L.strokeStyle = '#000000';
     L.globalAlpha = Math.min(1, clamp01(look.edge) * 0.45);
     L.lineWidth = edgeWidth;
     L.lineCap = 'round';
     L.lineJoin = 'round';
-    L.stroke(wp);
+    L.stroke(walls);
     L.globalCompositeOperation = 'source-over';
     L.globalAlpha = 1;
   }
@@ -497,48 +639,61 @@ function strokeWalls(g: CanvasRenderingContext2D, path: Path2D, l: Look, alpha: 
   g.restore();
 }
 
+/** Casts `shape`'s blurred shadow, offset by `[dx, dy]` canvas pixels, onto `g` (already clipped). The shape itself is
+ * drawn far off to one side so only its shadow lands here. */
+function castShadow(g: Ctx2D, shape: Path2D, dx: number, dy: number, blurMm: number, pxPerMm: number): void {
+  const m = g.getTransform();
+  const sx = Math.hypot(m.a, m.b) || 1;
+  const sy = Math.hypot(m.c, m.d) || 1;
+  const far = 100000 / sx;
+  g.translate(-far, 0);
+  g.shadowColor = 'rgba(0,0,0,0.35)';
+  g.shadowBlur = 2 * blurMm * pxPerMm * sx;
+  g.shadowOffsetX = (far + dx) * sx;
+  g.shadowOffsetY = dy * sy;
+  g.fillStyle = '#000000';
+  g.fill(shape);
+}
+
 /**
- * Draws the passage in one map area (the caller has clipped to it): texture, the under floor, the under walls, the
- * shadow, Covers, the over floor and the over walls. Returns true when it drew the survey walls (or they are hidden
- * here), false when the caller should draw `scene.walls` as today (the look does not use the floor).
+ * Draws the passage in one plan frame (the caller has clipped to it and drawn the paper texture): rock speckle kept
+ * off the floor, the lower floor, the lower walls, the upper floor's shadow, Covers, the upper floor and the upper
+ * walls. Returns true when it drew the survey walls (or they are hidden here), false when the caller should draw
+ * `scene.walls` as today (the look does not use the floor).
  */
-export function drawPassage(g: CanvasRenderingContext2D, art: PassageArt, toPx: (x: number, y: number) => [number, number], o: PassageDrawOpts): boolean {
+export function drawPassage(g: CanvasRenderingContext2D, art: PassageArt, toPx: ToPx, o: PassageDrawOpts): boolean {
   const { look, passage: p } = art;
   const tex = look.texture;
-  if (tex !== 'none') {
-    fillTexture(g, tex, art.seed, o, true);
-    if (tex === 'rock' && p && p.tris.length) {
-      // rock speckle only outside the passage: paper over the floor
-      const all = makePath();
-      addTris(all, p.tris, p.tris.map((_, i) => i), toPx);
-      g.save();
-      g.fillStyle = o.back;
-      g.fill(all);
-      g.restore();
-    }
-  }
-  if (!usesPassage(look) || !p || !p.tris.length) return false;
+  if (!p || !p.tris.length) return false;
   const bw = !o.colour;
+  const fp = pathsFor(p, look, bw);
+  const lay = layPaths(fp, toPx);
+  if (tex === 'rock') {
+    // rock speckle only outside the passage: paper over the floor
+    g.save();
+    g.fillStyle = o.back;
+    g.fill(lay(fp.all));
+    g.restore();
+  }
+  if (!usesPassage(look)) return false;
   const ov = look.overlap;
-  const R = passageRegions(p, look, bw);
-  const underPath = makePath();
-  addTris(underPath, p.tris, R.under, toPx);
-  const overPath = makePath();
-  addTris(overPath, p.tris, R.over, toPx);
+  const R = fp.regions;
+  const underPath = lay(fp.under);
+  const lowerPath = lay(fp.lower);
+  const upperPath = lay(fp.upper);
   const o0 = toPx(0, 0);
   const o1 = toPx(1, 0);
   const pxPerM = Math.hypot(o1[0] - o0[0], o1[1] - o0[1]);
   const edgeWidth = 2 * Math.min(3 * o.pxPerMm, Math.max(0.8 * o.pxPerMm, 1.2 * pxPerM));
   const wl = o.wall;
-  const underWalls = makePath();
-  const nUnderWalls = addWalls(underWalls, p.walls, true, toPx);
-  const overWalls = makePath();
-  addWalls(overWalls, p.walls, false, toPx);
+  const underWalls = lay(fp.wallsUnder);
+  const overWalls = lay(fp.wallsOver);
+  const edgeOn = look.edge > 0 && p.walls.length > 0;
 
-  // 1. the lower floor
-  drawRegionFill(g, R.underBins, p, toPx, look, edgeWidth);
+  // 1. the lower floor (shaded near every wall: its own open walls and those running beneath the upper passage)
+  drawRegionFill(g, fp.lowerBins.map((b) => ({ color: b.color, path: lay(b.m) })), edgeOn ? lay(fp.wallsAll) : null, look, edgeWidth);
   // 2. the lower walls
-  if (wl && nUnderWalls) {
+  if (wl && fp.nUnderWalls) {
     if (ov.dashed) strokeWalls(g, underWalls, wl, wl.alpha * 0.5, wl.weight * 0.8, [1.2 * o.pxPerMm, 0.9 * o.pxPerMm]);
     else if (!ov.gap) strokeWalls(g, underWalls, wl, wl.alpha, wl.weight, wl.dash);
   }
@@ -549,36 +704,52 @@ export function drawPassage(g: CanvasRenderingContext2D, art: PassageArt, toPx: 
     strokeWalls(g, overWalls, { ...wl, color: o.back }, 1, Math.max(wl.weight * 2.5, 1.0 * o.pxPerMm), []);
     g.restore();
   }
-  // 3. the upper passage's shadow on the lower one
-  if (ov.shadow && R.under.length && R.over.length) {
+  // 3. the upper floor's shadow, cast away from the light onto the lower floor beside it (never onto the upper floor)
+  if (ov.shadow && R.upper.length && R.lower.length) {
     const [dx, dy] = lightOffset(ov.light, SHADOW_OFFSET_MM * o.pxPerMm);
-    const m = g.getTransform();
-    const sx = Math.hypot(m.a, m.b) || 1;
-    const sy = Math.hypot(m.c, m.d) || 1;
-    const far = 100000 / sx; // draw the shape far off to one side and let only its blurred shadow land here
-    g.save();
-    g.clip(underPath);
-    g.translate(-far, 0);
-    g.shadowColor = 'rgba(0,0,0,0.35)';
-    g.shadowBlur = 2 * shadowBlurMm(ov.soft) * o.pxPerMm * sx;
-    g.shadowOffsetX = (far + dx) * sx;
-    g.shadowOffsetY = dy * sy;
-    g.fillStyle = '#000000';
-    g.fill(overPath);
-    g.restore();
+    const blur = shadowBlurMm(ov.soft);
+    const W = g.canvas.width;
+    const H = g.canvas.height;
+    const S = W > 0 && H > 0 ? layerFor(W, H, 1) : null;
+    if (S) {
+      S.setTransform(1, 0, 0, 1, 0, 0);
+      S.globalCompositeOperation = 'source-over';
+      S.globalAlpha = 1;
+      S.shadowColor = 'rgba(0,0,0,0)';
+      S.clearRect(0, 0, W, H);
+      S.setTransform(g.getTransform());
+      S.save();
+      S.clip(lowerPath);
+      castShadow(S, upperPath, dx, dy, blur, o.pxPerMm);
+      S.restore();
+      // take out whatever fell under the upper floor itself
+      S.globalCompositeOperation = 'destination-out';
+      S.fillStyle = '#000000';
+      S.fill(upperPath);
+      S.globalCompositeOperation = 'source-over';
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.drawImage(S.canvas as CanvasImageSource, 0, 0);
+      g.restore();
+    } else {
+      g.save();
+      g.clip(lowerPath);
+      castShadow(g, upperPath, dx, dy, blur, o.pxPerMm);
+      g.restore();
+    }
   }
-  // 4. Covers: paper (and its texture) over the upper floor, so what lies beneath is gone
-  if (ov.covers && R.over.length) {
+  // 4. Covers: paper (and its texture) under the upper floor, so the passage beneath is gone there
+  if (ov.covers && R.upper.length) {
     g.save();
-    g.clip(overPath);
+    g.clip(upperPath);
     g.fillStyle = o.back;
     const [x, y, w, h] = o.area;
     g.fillRect(x, y, w, h);
-    if (tex !== 'none' && tex !== 'rock') fillTexture(g, tex, art.seed, o, false);
+    if (tex !== 'none' && tex !== 'rock') paintTexture(g, tex, art.seed, o.colour, o.pxPerMm, o.area, null);
     g.restore();
   }
-  // 5. the upper floor
-  drawRegionFill(g, R.overBins, p, toPx, look, edgeWidth);
+  // 5. the upper floor (shaded only near the open walls: the walls beneath it never show through)
+  drawRegionFill(g, fp.upperBins.map((b) => ({ color: b.color, path: lay(b.m) })), edgeOn ? overWalls : null, look, edgeWidth);
   // 6. the upper walls (and, with every overlap off, the lower ones drawn above as plain walls)
   if (wl) strokeWalls(g, overWalls, wl, wl.alpha, wl.weight, wl.dash);
   return true;

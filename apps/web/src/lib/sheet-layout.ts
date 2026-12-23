@@ -47,13 +47,24 @@ export function styledColour(paper: boolean, colour: boolean, back: string, ink:
   return paper ? back : ink;
 }
 
-/** What a viewframe shows: the map, a station's cross section, a run's extended profile or the whole cave small. */
-export type FrameKind = 'plan' | 'section' | 'profile' | 'inset';
+/** The paper's margin, inches (cave-sheet's `MARGIN_INCHES`): the texture covers the margin box inside it. */
+export const SHEET_MARGIN_IN = 0.5;
+
+/** The margin box of a `w` x `h` inch sheet in canvas pixels `[x, y, w, h]` at `px` per inch. */
+export function marginBoxPx(w: number, h: number, px: number): [number, number, number, number] {
+  const m = Math.min(SHEET_MARGIN_IN, w / 4, h / 4);
+  return [m * px, m * px, (w - 2 * m) * px, (h - 2 * m) * px];
+}
+
+/** What a viewframe shows: the map (`''`), a station's cross section, a run's extended profile or the whole cave
+ *  small; `other` for a kind a newer version wrote, which draws nothing here (as cave-sheet's `is_plan` is false). */
+export type FrameKind = 'plan' | 'section' | 'profile' | 'inset' | 'other';
 export function frameKind(shows: string): FrameKind {
+  if (shows === '') return 'plan';
   if (shows.startsWith('section:')) return 'section';
-  if (shows === 'profile' || shows.startsWith('profile:')) return 'profile';
+  if (shows.startsWith('profile:')) return 'profile';
   if (shows === 'inset') return 'inset';
-  return 'plan';
+  return 'other';
 }
 
 /** The run a profile frame shows ('' for the longest run). */

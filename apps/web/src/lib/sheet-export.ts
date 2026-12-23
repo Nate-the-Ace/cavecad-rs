@@ -1,10 +1,10 @@
 // Builds the sheet for the cave that is open and turns it into a picture to save or print.
 
-import { cave } from './cave.svelte';
-import { engine, type Scene, type SheetPlan, type ProfileSketch3d, type SheetPassage, type LegendEntry, type ProfileScene } from './engine';
+import { cave, changed } from './cave.svelte';
+import { engine, type Scene, type SheetPlan, type ProfileSketch3d, type SheetPassage, type LegendEntry, type ProfileScene, type RenderedSheet } from './engine';
 import { looks } from './ink';
 import { drawSheet, drawStoredSheet, type SheetExtras } from './sheet-draw';
-import { needsPassage, TEXTURE_SEED, type PassageArt } from './sheet-passage-draw';
+import { geometryKey, needsPassage, TEXTURE_SEED, type PassageArt } from './sheet-passage-draw';
 import { sheet, sheetInk, sheetShown } from './sheet.svelte';
 
 /** The words for the title block's first line: what was typed, else the file's name made readable. */
@@ -14,11 +14,12 @@ export function sheetName(): string {
   return base.replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-/** The passage floor last read, by cave revision and positions: it takes tens of milliseconds, so once per change. */
+/** The passage floor last read, by the survey's shape: it takes tens of milliseconds, so once per change to it. */
 let floor: { key: string; p: SheetPassage | null } | null = null;
 
-/** How the sheet draws the passage (the cave's sheet look, its floor when the look needs it, the units). */
-export function passageArt(): PassageArt | null {
+/** How the sheet draws the passage (the cave's sheet look, its floor when the look needs it, the units). `scene` is
+ * the scene the sheet draws (read here when not given). */
+export function passageArt(scene?: Scene): PassageArt | null {
   let look;
   try {
     look = engine.sheetLook();
@@ -27,7 +28,7 @@ export function passageArt(): PassageArt | null {
   }
   let passage: SheetPassage | null = null;
   if (needsPassage(look)) {
-    const key = `${cave.opened}|${cave.version}|${cave.adjusted}`;
+    const key = `${cave.opened}|${cave.adjusted}|${geometryKey(scene ?? engine.scene(cave.adjusted))}`;
     if (floor?.key !== key) {
       let p: SheetPassage | null = null;
       try {
@@ -80,6 +81,27 @@ export function profileFor(run: string): ProfileScene | null {
   return c.bands.get(run) ?? null;
 }
 
+/** A stored sheet drawn by the engine, with its legend's entry count from the cached legend (so drawing, and each
+ * paint of a drag, never makes the engine read the whole map for it). */
+export function storedRender(id: string): RenderedSheet | null {
+  return engine.sheetRender(id, legendFor(id).length);
+}
+
+/** Whether the stored sheet `id` has the piece `kind` (read fresh). */
+export function storedHasPiece(id: string, kind: string): boolean {
+  return !!engine.sheetsList().find((d) => d.id === id)?.pieces.some((p) => p.kind === kind);
+}
+
+/** Puts a piece on the shown stored sheet or takes it off through the engine's one door (one undo step in Sheets,
+ * nothing when it is already so). Returns `ok` or `error: ...`; `ok` with no stored sheet shown. */
+export function setShownPiece(kind: 'key' | 'legend', on: boolean): string {
+  const id = sheetShown.id;
+  if (!id || storedHasPiece(id, kind) === on) return 'ok';
+  const r = engine.sheetSetPiece(id, kind, on);
+  if (r === 'ok') changed();
+  return r;
+}
+
 /** What a sheet draws beyond the map: its legend's entries and its profile frames' bands. */
 export function sheetExtras(id: string): SheetExtras {
   return { legend: legendFor(id), profile: profileFor };
@@ -93,7 +115,7 @@ export function currentSheet(): { plan: SheetPlan; scene: Scene; lines: ProfileS
   const extras = sheetExtras('');
   const { showLegend, ...wants } = sheet;
   const plan = engine.sheetPlan(w, h, { ...wants, name: sheetName(), legend: showLegend ? (extras.legend?.length ?? 0) : 0 });
-  return { plan, scene, lines: engine.mapLines(cave.adjusted), art: passageArt(), extras };
+  return { plan, scene, lines: engine.mapLines(cave.adjusted), art: passageArt(scene), extras };
 }
 
 /** The stored sheet shown in the Sheet panel ('' for the quick sheet): Print and PNG save what is shown. */
@@ -101,7 +123,7 @@ export const shownSheet = sheetShown;
 
 /** The paper of what Print and PNG save, inches. */
 function paperSize(): [number, number] {
-  const r = shownSheet.id ? engine.sheetRender(shownSheet.id) : null;
+  const r = shownSheet.id ? storedRender(shownSheet.id) : null;
   if (r) return [r.w, r.h];
   const { plan } = currentSheet();
   return [plan.w, plan.h];
@@ -110,7 +132,7 @@ function paperSize(): [number, number] {
 /** The sheet drawn at `dpi` dots per inch on a new canvas. */
 export function renderSheet(dpi: number): HTMLCanvasElement {
   const { plan, scene, lines, art, extras } = currentSheet();
-  const stored = shownSheet.id ? engine.sheetRender(shownSheet.id) : null;
+  const stored = shownSheet.id ? storedRender(shownSheet.id) : null;
   if (stored) {
     // a stored sheet: its viewframes, each with its own map
     const c = document.createElement('canvas');
