@@ -101,8 +101,8 @@ export const STEPS: TourStep[] = [
   },
   // ---- scans ----
   {
-    id: 'scans-button', title: 'Your scanned pages', target: 'notebook-scans', click: true, hint: 'Click Scans', place: 'above', setup: 'showNotebook',
-    text: 'Field-book pages and sketches from the cave go in the Scans panel, next to the notes they belong to. Open it.',
+    id: 'scans-button', title: 'Your scanned pages', target: 'notebook-scans', click: true, hint: 'Click Scans', place: 'below', setup: 'showNotebook',
+    text: 'Field-book pages and sketches from the cave go in the Scans panel, next to the notes they belong to. Open it from the Notebook\'s tab on the ribbon.',
   },
   {
     id: 'scans-add', title: 'Add scans', target: 'scans-add', next: true, pulse: true, place: 'below', setup: 'showScans',
