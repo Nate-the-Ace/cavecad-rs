@@ -28,9 +28,8 @@ Claude's call, for his review.** Map Style rules hold: style only affects sheets
   it the picked item's own look (colour, thickness, transparency, mask, mask size; By Kind parts copied as By Kind).
   Escape or the toggle ends it. Each paste is one undo step in `sheets`.
 - K2. **Use for kind** (Picked on sheet tab): writes the picked item's own look parts into its kind's Map Style
-  settings and clears the item back to By Kind — one transaction, undo in `settings` for the kind parts and `sheets` for
-  the item? No: one edit recorded in `settings` (the kind change is the point); the item clear rides in the same
-  transaction.
+  settings and clears the item back to By Kind, as one edit recorded in the `settings` history (the kind change is the
+  point; the item's clear rides in the same transaction, so one Undo in Settings restores both).
 - K3. **Hand ink on sheets** is a Map Style setting `style.ink.on` with `style.ink.wobble|swell|taper` (0 to 1, scaling
   `lib/hand-ink.ts` INK strengths, 0.5 = today's look). An **Ink** group on the Sheets tab. Presets: Field sketch on,
   others off. The device's View > Ink style keeps controlling the working views only; on sheets the Map Style setting
