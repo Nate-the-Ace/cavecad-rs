@@ -267,15 +267,11 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
       );
     }
     g.restore();
-    // the frame's own border, and its label above it
+    // the frame's own border (its label is one of the sheet's shapes, placed by the engine)
     g.lineWidth = Math.max(1, px / 90);
     g.strokeStyle = f.id === chosen ? '#188cff' : ink;
     g.strokeRect(f.rect[0] * px, H - f.rect[3] * px, (f.rect[2] - f.rect[0]) * px, (f.rect[3] - f.rect[1]) * px);
     g.strokeStyle = ink;
-    if (f.label) {
-      g.font = `${0.14 * px}px system-ui, sans-serif`;
-      g.fillText(f.label, f.rect[0] * px, H - f.rect[3] * px - 0.06 * px);
-    }
   }
   g.strokeStyle = ink; // the furniture in the sheet's ink
   g.fillStyle = ink;

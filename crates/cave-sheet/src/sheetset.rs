@@ -89,6 +89,9 @@ pub struct Viewframe {
     /// A name shown on the frame (a detail's letter, "PROFILE").
     #[serde(default)]
     pub label: String,
+    /// Where the label sits against the frame's border: one of [`LABEL_POSITIONS`]; empty for inside top left.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label_at: String,
     /// What the frame shows: empty for the map, `section:<station id>` for that station's cross section,
     /// `profile:<run key>` for that run's extended profile (`center` is then `[along, up]` metres on the run's band),
     /// `inset` for the whole cave in plan with the main frame's extent outlined.
@@ -380,6 +383,58 @@ pub enum SheetError {
     NotProfile,
     /// Not a piece of furniture a sheet has (`title`, `bar`, `key`, `legend`, `north`).
     UnknownPiece,
+    /// Not one of [`LABEL_POSITIONS`].
+    UnknownLabelPosition,
+}
+
+/// Where a viewframe's label may sit: `top` or `bottom`, then `left`, `center` or `right`, inside the border, or with
+/// `-out` just outside it (above the top edge, below the bottom edge). The first is the default.
+pub const LABEL_POSITIONS: [&str; 12] = [
+    "top-left",
+    "top-center",
+    "top-right",
+    "bottom-left",
+    "bottom-center",
+    "bottom-right",
+    "top-left-out",
+    "top-center-out",
+    "top-right-out",
+    "bottom-left-out",
+    "bottom-center-out",
+    "bottom-right-out",
+];
+
+/// The lower left corner of a frame label `len` inches long and `h` tall at `at` (one of [`LABEL_POSITIONS`]; anything
+/// else counts as the default, inside top left) on a frame box `[x1, y1, x2, y2]`.
+pub fn label_origin(rect: [f64; 4], at: &str, len: f64, h: f64) -> [f64; 2] {
+    const IN: f64 = 0.08; // from the border, inside
+    const OUT: f64 = 0.06; // from the border, outside
+    let at = if LABEL_POSITIONS.contains(&at) {
+        at
+    } else {
+        LABEL_POSITIONS[0]
+    };
+    let out = at.ends_with("-out");
+    let x = if at.contains("center") {
+        (rect[0] + rect[2]) / 2.0 - len / 2.0
+    } else if at.contains("right") {
+        if out {
+            rect[2] - len
+        } else {
+            rect[2] - IN - len
+        }
+    } else if out {
+        rect[0]
+    } else {
+        rect[0] + IN
+    };
+    let y = match (at.starts_with("top"), out) {
+        (true, false) => rect[3] - IN - h,
+        (true, true) => rect[3] + OUT,
+        (false, false) => rect[1] + IN,
+        (false, true) => rect[1] - OUT - h,
+    };
+    [x, y]
 }
 
 /// The range a frame's scale may take, as the N of 1:N (the drawing scale's range, `cave_draw::SCALE_RANGE`).
@@ -401,6 +456,8 @@ pub struct FrameEdit {
     pub hidden: Option<Vec<String>>,
     /// The run a profile frame shows (refused on any other frame).
     pub run: Option<String>,
+    /// Where the label sits: one of [`LABEL_POSITIONS`] (empty: the default).
+    pub label_at: Option<String>,
     /// The new run's profile band `[min along, min up, max along, max up]` metres, filled in by the caller (never
     /// read from JSON): when `run` changes the frame, its map is centred on this band.
     #[serde(skip)]
@@ -423,7 +480,7 @@ pub fn edit_frame(def: &mut SheetDef, frame: &str, e: &FrameEdit) -> Result<(), 
         .find(|f| f.id == frame)
         .ok_or(SheetError::NoFrame)?;
     let turns = e.feet_per_inch.is_some() || e.twist.is_some();
-    if is_section(f) && (turns || e.label.is_some()) {
+    if is_section(f) && (turns || e.label.is_some() || e.label_at.is_some()) {
         return Err(SheetError::FromGrid);
     }
     if turns && e.locked.unwrap_or(f.locked) {
@@ -437,6 +494,12 @@ pub fn edit_frame(def: &mut SheetDef, frame: &str, e: &FrameEdit) -> Result<(), 
     }
     if e.twist.is_some_and(|t| !t.is_finite()) {
         return Err(SheetError::BadNumber);
+    }
+    if let Some(a) = &e.label_at
+        && !a.is_empty()
+        && !LABEL_POSITIONS.contains(&a.as_str())
+    {
+        return Err(SheetError::UnknownLabelPosition);
     }
     if let Some(r) = &e.run
         && (!is_profile(f) || r.trim().is_empty())
@@ -455,6 +518,14 @@ pub fn edit_frame(def: &mut SheetDef, frame: &str, e: &FrameEdit) -> Result<(), 
     }
     if let Some(v) = &e.label {
         f.label = v.trim().to_string();
+    }
+    if let Some(v) = &e.label_at {
+        // the default is stored as nothing, so an old sheet and one set back to it read the same
+        f.label_at = if v == LABEL_POSITIONS[0] {
+            String::new()
+        } else {
+            v.clone()
+        };
     }
     if let Some(r) = &e.run {
         let shows = format!("{PROFILE_SHOWS}{}", r.trim());
@@ -765,10 +836,16 @@ pub fn render(def: &SheetDef, ctx: &Context) -> Option<Rendered> {
                 });
             }
         } else if !f.label.is_empty() {
+            let s = f.label.to_uppercase();
             shapes.push(Shape::Text {
-                at: [f.rect[0] + 0.08, f.rect[3] - 0.08 - TEXT.heading],
+                at: label_origin(
+                    f.rect,
+                    &f.label_at,
+                    text_len(&s, TEXT.heading),
+                    TEXT.heading,
+                ),
                 h: TEXT.heading,
-                s: f.label.to_uppercase(),
+                s,
             });
         }
     }
@@ -954,6 +1031,7 @@ pub fn generate(g: &Gen) -> Vec<SheetDef> {
                     hidden: Vec::new(),
                     clip: Vec::new(),
                     label: String::new(),
+                    label_at: String::new(),
                     shows: String::new(),
                     extra: Default::default(),
                 }],
@@ -1116,6 +1194,7 @@ fn section_frame(g: &SectionGen, s: &SectionBox, x0: f64, y0: f64) -> Viewframe 
         hidden: g.hidden.to_vec(),
         clip: Vec::new(),
         label: s.label.clone(),
+        label_at: String::new(),
         shows: format!("section:{}", s.station),
         extra: Default::default(),
     }
@@ -1425,6 +1504,7 @@ pub fn blank(
         hidden: Vec::new(),
         clip: Vec::new(),
         label: String::new(),
+        label_at: String::new(),
         shows: String::new(),
         extra: Default::default(),
     });
@@ -1638,6 +1718,7 @@ pub fn add_profile_frame(
         hidden: Vec::new(),
         clip: Vec::new(),
         label: PROFILE_LABEL.to_string(),
+        label_at: String::new(),
         shows: format!("{PROFILE_SHOWS}{run}"),
         extra: Default::default(),
     };
@@ -1702,6 +1783,7 @@ pub fn add_inset_frame(
         hidden: Vec::new(),
         clip: Vec::new(),
         label: INSET_LABEL.to_string(),
+        label_at: String::new(),
         shows: INSET_SHOWS.to_string(),
         extra: Default::default(),
     };

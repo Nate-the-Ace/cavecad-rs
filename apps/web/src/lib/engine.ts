@@ -521,6 +521,8 @@ export interface FrameEdit {
   twist?: number;
   locked?: boolean;
   label?: string;
+  /** Where the label sits against the border (`LABEL_AT` in sheet-props; empty: inside top left). */
+  label_at?: string;
   /** Every kind not shown through the frame. */
   hidden?: string[];
   /** The run a profile frame shows (refused on any other frame). */

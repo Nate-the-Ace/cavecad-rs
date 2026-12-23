@@ -85,6 +85,7 @@ fn status(r: Result<(), String>) -> String {
 fn said(e: SheetError) -> String {
     match e {
         SheetError::NoFrame => "no such viewframe".into(),
+        SheetError::UnknownLabelPosition => "not a place for a frame's label".into(),
         SheetError::Locked => {
             "this viewframe is locked: unlock it to change its scale or twist".into()
         }

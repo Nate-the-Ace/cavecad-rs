@@ -20,6 +20,7 @@ fn section_sheet(hidden: &[&str]) -> SheetDef {
             hidden: hidden.iter().map(|s| s.to_string()).collect(),
             clip: vec![],
             label: "A7".into(),
+            label_at: String::new(),
             shows: "section:abc".into(),
             extra: Default::default(),
         }],

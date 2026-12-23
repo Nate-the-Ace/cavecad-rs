@@ -12,7 +12,7 @@ export interface FrameData {
   sheetName: string;
   /** The section grid that made the sheet, or ''. */
   group: string;
-  frame: { id: string; feet_per_inch: number; twist: number; locked: boolean; hidden: string[]; label: string; shows: string };
+  frame: { id: string; feet_per_inch: number; twist: number; locked: boolean; hidden: string[]; label: string; label_at?: string; shows: string };
 }
 /** A title block's typed words and what each field prints now (typed or the notebook's). */
 export interface TitleData {
@@ -129,6 +129,25 @@ export function scaleChoices(list: [number, string][], held: number[], first: [s
 /** What to type for a scale. */
 export const SCALE_HELP = 'type a scale like 1:250 or 1" = 20 ft (1:10 to 1:100000)';
 
+/** Where a frame's label sits along the border (the engine's `LABEL_POSITIONS` without `-out`). */
+export const LABEL_SPOTS: [string, string][] = [
+  ['top-left', 'Top left'],
+  ['top-center', 'Top centre'],
+  ['top-right', 'Top right'],
+  ['bottom-left', 'Bottom left'],
+  ['bottom-center', 'Bottom centre'],
+  ['bottom-right', 'Bottom right'],
+];
+/** A frame's stored label place split into its spot and whether it is outside the border. */
+export function labelAt(stored: string | undefined): { spot: string; out: boolean } {
+  const v = stored ?? '';
+  const out = v.endsWith('-out');
+  const spot = out ? v.slice(0, -4) : v;
+  return { spot: LABEL_SPOTS.some(([k]) => k === spot) ? spot : 'top-left', out };
+}
+/** The stored value for a spot and side (the default, inside top left, is the engine's `top-left`). */
+export const labelAtValue = (spot: string, out: boolean): string => `${spot}${out ? '-out' : ''}`;
+
 /** A viewframe's settings (decisions 2, 11–16): Frame (Scale, 1:N, Twist, Lock, Label), Shows (eight families), and
  * for a section cell Lock, LRUD ticks, Station mark and read-only Scale, Twist and Grid. `scales` lists the plot
  * scales in the View tab's units; `kindsOf` says which kinds a Shows family holds now. */
@@ -191,6 +210,27 @@ export function frameProps<S extends Subject>(io: FrameIO, scales: () => [number
     { id: 'frame.twist', label: 'Twist', group: 'Frame', control: 'angle', applies: isMapFrame, disabled: lockedWhy, read: (s) => fd(s).frame.twist, write: (s, v) => unlessLocked(s, { twist: v === null ? 0 : Number(v) }) },
     { id: 'frame.locked', label: 'Lock', group: 'Frame', control: 'toggle', look: 'button', face: 'lock', applies: isFrame, read: (s) => fd(s).frame.locked, write: (s, v) => set(s, { locked: !!v }) },
     { id: 'frame.label', label: 'Label', group: 'Frame', control: 'text', one: true, applies: isMapFrame, read: (s) => fd(s).frame.label, write: (s, v) => set(s, { label: String(v ?? '') }) },
+    {
+      id: 'frame.labelSpot',
+      label: 'Label at',
+      group: 'Frame',
+      control: 'select',
+      options: () => LABEL_SPOTS,
+      applies: isMapFrame,
+      read: (s) => labelAt(fd(s).frame.label_at).spot,
+      write: (s, v) => set(s, { label_at: labelAtValue(String(v), labelAt(fd(s).frame.label_at).out) }),
+    },
+    {
+      id: 'frame.labelOut',
+      label: 'Label side',
+      group: 'Frame',
+      control: 'select',
+      look: 'segmented',
+      options: () => [['in', 'Inside'], ['out', 'Outside']],
+      applies: isMapFrame,
+      read: (s) => (labelAt(fd(s).frame.label_at).out ? 'out' : 'in'),
+      write: (s, v) => set(s, { label_at: labelAtValue(labelAt(fd(s).frame.label_at).spot, v === 'out') }),
+    },
     {
       // the run a profile frame shows; the engine centres the frame on the new run's band
       id: 'frame.run',

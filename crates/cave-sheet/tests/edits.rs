@@ -22,6 +22,7 @@ fn sheet() -> SheetDef {
         hidden: vec![],
         clip: vec![],
         label: "Detail".into(),
+        label_at: String::new(),
         shows: String::new(),
         extra: Default::default(),
     });
@@ -488,4 +489,65 @@ fn a_generated_sheets_own_name_paper_or_title_change_keeps_it_from_its_grid() {
         },
     );
     assert!(edited(&d));
+}
+
+#[test]
+fn a_frame_label_goes_where_it_is_put_and_the_default_is_stored_as_nothing() {
+    let mut d = sheet();
+    let at = |d: &mut SheetDef, v: &str| {
+        edit_frame(
+            d,
+            "d",
+            &FrameEdit {
+                label_at: Some(v.into()),
+                ..Default::default()
+            },
+        )
+    };
+    at(&mut d, "bottom-right-out").unwrap();
+    assert_eq!(d.frames[1].label_at, "bottom-right-out");
+    assert_eq!(at(&mut d, "middle"), Err(SheetError::UnknownLabelPosition));
+    assert_eq!(
+        d.frames[1].label_at, "bottom-right-out",
+        "a refusal changes nothing"
+    );
+    at(&mut d, "top-left").unwrap();
+    assert_eq!(
+        d.frames[1].label_at, "",
+        "the default reads as an old sheet does"
+    );
+    assert!(!serde_json::to_string(&d).unwrap().contains("label_at"));
+    // a section cell's label is laid out by its grid
+    let mut c = cell();
+    assert_eq!(at(&mut c, "top-center"), Err(SheetError::FromGrid));
+}
+
+#[test]
+fn label_positions_sit_inside_or_just_outside_each_edge() {
+    let r = [1.0, 2.0, 5.0, 4.0];
+    let (len, h) = (1.0, 0.2);
+    let o = |a: &str| label_origin(r, a, len, h);
+    assert_eq!(o("top-left"), o(""), "empty is the default");
+    assert_eq!(o("nonsense"), o("top-left"));
+    let [x, y] = o("top-left");
+    assert!(x > r[0] && y + h < r[3], "inside the top left corner");
+    let [x, y] = o("top-center-out");
+    assert!(
+        (x + len / 2.0 - 3.0).abs() < 1e-9 && y > r[3],
+        "centred, above the top edge"
+    );
+    let [x, y] = o("bottom-right");
+    assert!(x + len < r[2] && y > r[1], "inside the bottom right corner");
+    let [x, y] = o("bottom-left-out");
+    assert!(
+        (x - r[0]).abs() < 1e-9 && y + h < r[1],
+        "below the bottom edge, flush left"
+    );
+    for a in LABEL_POSITIONS {
+        let [x, _] = o(a);
+        assert!(
+            x >= r[0] - 1e-9 && x + len <= r[2] + 1e-9,
+            "{a} stays within the frame's width"
+        );
+    }
 }

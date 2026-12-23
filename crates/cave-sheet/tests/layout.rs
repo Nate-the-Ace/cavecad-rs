@@ -533,6 +533,7 @@ fn frame(id: &str, rect: [f64; 4], shows: &str) -> Viewframe {
         hidden: Vec::new(),
         clip: Vec::new(),
         label: String::new(),
+        label_at: String::new(),
         shows: shows.into(),
         extra: Default::default(),
     }
