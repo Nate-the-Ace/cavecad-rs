@@ -695,8 +695,9 @@
     <button onclick={newSheet} class="icon" aria-label="New sheet" title="New sheet: a sheet of your own, kept in the cave, at the paper and scale set in this bar"><FilePlus2 size={15} strokeWidth={1.6} /></button>
     <button onclick={fitView} class="icon" aria-label="Fit" title="Fit: the whole sheet in the panel again (or double-click empty paper). The wheel zooms about the pointer; drag empty paper or with the middle button to move it"><Maximize size={15} strokeWidth={1.6} /></button>
     <button onclick={addFrameHere} disabled={!chosen} class="icon" aria-label="Add viewframe" title="Add viewframe: a window onto the map at twice the detail. Click a frame to pick it (drag to move, grips to resize, scale in its tab; Shift-click adds frames); double-click inside to pan and zoom its map, Esc to come out, in the sheet's free space beside the title block"><SquarePlus size={15} strokeWidth={1.6} /></button>
-    <SheetGroup part="paper" inline />
-    <SheetGroup part="save" inline />
+    <!-- Print and PNG before the selects, so a narrow panel cuts off a select, never them -->
+    <SheetGroup part="save" />
+    <SheetGroup part="paper" />
   </div>
   {#if grid.picking && grid.group}
     <div class="picklist" role="group" aria-label="Stations in the grid">

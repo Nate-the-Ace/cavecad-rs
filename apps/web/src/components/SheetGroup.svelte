@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Sheet panel's groups: paper and scale and saving (inline in the panel's bar), the title block's words, which pieces to show (its tab).
   import { onMount } from 'svelte';
-  import { Download, Printer, FileImage, Grid3x3 } from '@lucide/svelte';
+  import { Printer, FileImage, Grid3x3 } from '@lucide/svelte';
   import { cave } from '../lib/cave.svelte';
   import { engine, loadEngine, type SheetOptions } from '../lib/engine';
   import { choosePaper, followUnits, orderedScales, sheet, setSheet, sheetShown } from '../lib/sheet.svelte';
@@ -9,8 +9,8 @@
   import { showPanel } from '../lib/workspace.svelte';
   import { grid, newSectionGrid, openGrid } from '../lib/section-grid.svelte';
 
-  /** `inline`: paper and save laid out in one row, for the Sheet panel's one-line bar. */
-  let { part, inline = false }: { part: 'paper' | 'title' | 'pieces' | 'save' | 'sections'; inline?: boolean } = $props();
+  /** `paper` and `save` are laid out in one row, for the Sheet panel's one-line bar; the rest are its tab's groups. */
+  let { part }: { part: 'paper' | 'title' | 'pieces' | 'save' | 'sections' } = $props();
   let opts = $state<SheetOptions | null>(null);
   onMount(() => {
     loadEngine().then(() => (opts = engine.sheetOptions()));
@@ -55,7 +55,7 @@
   }
 </script>
 
-{#if part === 'paper' && inline}
+{#if part === 'paper'}
   <div class="inline">
     <select value={sheet.paper} onchange={(e) => choosePaper(Number(e.currentTarget.value))} aria-label="Paper" title="Paper">
       {#each opts?.papers ?? [] as p, i}<option value={i}>{p.name}</option>{/each}
@@ -68,27 +68,10 @@
       {#each scales as s}<option value={s.feet_per_inch}>{s.label}</option>{/each}
     </select>
   </div>
-{:else if part === 'save' && inline}
+{:else if part === 'save'}
   <div class="inline">
     <button class="icon" title="Save the sheet as a PNG picture" aria-label="PNG" onclick={() => tell(downloadSheet())}><FileImage size={15} strokeWidth={1.6} /></button>
     <button class="icon" title="Print the sheet (choose Save as PDF there for a PDF)" aria-label="Print" onclick={() => tell(printSheet())}><Printer size={15} strokeWidth={1.6} /></button>
-  </div>
-{:else if part === 'paper'}
-  <div class="col">
-    <label class="row"><span class="name">Paper</span>
-      <select value={sheet.paper} onchange={(e) => choosePaper(Number(e.currentTarget.value))} aria-label="Paper">
-        {#each opts?.papers ?? [] as p, i}<option value={i}>{p.name}</option>{/each}
-      </select>
-    </label>
-    <div class="row">
-      <select value={sheet.turned} onchange={(e) => setSheet({ turned: Number(e.currentTarget.value) as 0 | 1 | 2 })} aria-label="Way up">
-        <option value={2}>Best way up</option><option value={0}>Landscape</option><option value={1}>Portrait</option>
-      </select>
-      <select value={sheet.feetPerInch} onchange={(e) => setSheet({ feetPerInch: Number(e.currentTarget.value) })} aria-label="Scale">
-        <option value={0}>Scale: best fit</option>
-        {#each scales as s}<option value={s.feet_per_inch}>{s.label}</option>{/each}
-      </select>
-    </div>
   </div>
 {:else if part === 'title'}
   <div class="col wide">
@@ -110,11 +93,6 @@
 {:else if part === 'sections'}
   <div class="btns">
     <button class="tool" title="A sheet of cross sections in a grid, all at one scale: every station with a section sketch to start with" onclick={newGrid}><Grid3x3 size={22} strokeWidth={1.6} /><span>New section grid</span></button>
-  </div>
-{:else}
-  <div class="btns">
-    <button class="tool" onclick={() => tell(downloadSheet())}><FileImage size={22} strokeWidth={1.6} /><span>PNG</span></button>
-    <button class="tool" onclick={() => tell(printSheet())}><Printer size={22} strokeWidth={1.6} /><span>Print</span></button>
   </div>
 {/if}
 
