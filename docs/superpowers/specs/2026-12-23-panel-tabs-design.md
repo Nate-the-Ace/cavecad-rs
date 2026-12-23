@@ -31,11 +31,14 @@ Claude's calls (for review):
   move to the Map, Profile and Cross Section tabs. Home > Surface keeps Pick entrance (the Map tab has it too).
 - C5. A panel in a floating window or maximised behaves the same. On the phone nothing changes (the phone has no ribbon).
 
+**Scope note (2026-12-23):** the Map's per-kind and per-trip checkboxes (Survey, Types, Symbols, Trips) stay in the Map
+menu until the layers plan removes them (they become layers), so they are not moved twice.
+
 ## What moves where (mockup 1d)
 
 | Panel | Its tab's groups | The panel keeps |
 |---|---|---|
-| Map | Show (Adjusted, Walls, Plan sketches, Profile sketches 3D, Sections, Fill gaps, Measured tube, Wall guides), Passage (Void / Survey tube), 3D colour, Look (Ink style, Depth shading, Rock halo + settings, and Layer looks once layers land), Clips (Clip depth points), Surface (Photo, Contours, Terrain, Locate entrance), View (Lock view, Projection, Cube size) | Undo, Snap, Fit, Home view, status line and its transient actions |
+| Map | Show (Adjusted, Walls, Plan sketches, Profile sketches 3D, Sections, Fill gaps, Measured tube, Wall guides), Passage (Void / Survey tube), 3D colour, Look (Ink style, Depth shading, Rock halo + settings, and Layer looks once layers land), Clips (Clip depth points), Surface (Photo, Contours, Terrain, Pick entrance; Locate entrance stays in the Map menu), View (Lock view, Projection, Cube size) | Undo, Snap, Fit, Home view, status line and its transient actions |
 | Profile | Run (run list, Fit band), Show (Sections, Scans here, Wall guides) | Run list, Undo, Fit |
 | Cross Section | Station (Previous, list, Next), Show (Scans here, Wall guides) | Previous / list / Next, Undo, Fit |
 | Notebook | Trip (New trip, Delete trip, Backsights), Trip settings (Name, Date, Declination, Instruments: the registry's trip properties for the shown trip), Go to (Scans) | Undo, trip chips, the shot table, Add shot / Add splay, loop closures |
