@@ -477,7 +477,7 @@
                       {/if}
                     </td>
                   {/each}
-                  <td class="notes">{#if r.note_source}<input value={r.note} maxlength="400" aria-label="Note at {r.label}" onchange={(e) => note(r, e.currentTarget.value)} onkeydown={enter} />{/if}</td>
+                  <td class="notes">{#if r.note_source}<input value={r.note} maxlength="400" tabindex="-1" title="Click to edit the note (Tab skips it, so entry flows tape, compass, clino, then L R U D)" aria-label="Note at {r.label}" onchange={(e) => note(r, e.currentTarget.value)} onkeydown={enter} />{/if}</td>
                   <td></td>
                 </tr>
               {:else}
@@ -490,7 +490,7 @@
                   {#if backsights}<td><input class="num" use:numpad={{ signed: true, enter: 'done' }} value={angleText(r.inc_bs)} aria-label="Clino backsight" onchange={(e) => reading(r, 'inc_bs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>{/if}
                   <td class="num total">{r.total === null ? '' : formatLength(r.total, units, 1)}</td>
                   <td colspan="4"></td>
-                  <td class="notes">{#if r.kind === 'splay' && r.note_source}<input value={r.note} maxlength="400" aria-label="Note on {r.label}" onchange={(e) => note(r, e.currentTarget.value)} onkeydown={enter} />{/if}</td>
+                  <td class="notes">{#if r.kind === 'splay' && r.note_source}<input value={r.note} maxlength="400" tabindex="-1" title="Click to edit the note (Tab skips it, so entry flows tape, compass, clino, then L R U D)" aria-label="Note on {r.label}" onchange={(e) => note(r, e.currentTarget.value)} onkeydown={enter} />{/if}</td>
                   <td><button class="icon" tabindex="-1" title="Delete this shot" aria-label="Delete shot" onclick={(e) => { e.stopPropagation(); if (r.shot) run(engine.notebookRemoveShot(r.shot)); }}><Trash2 size={13} /></button></td>
                 </tr>
               {/if}
