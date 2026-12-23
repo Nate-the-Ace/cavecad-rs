@@ -29,7 +29,8 @@ export interface TabState {
 
 const fixed = (id: string) => !id.startsWith('\u0000');
 
-/** A panel became active: its tab comes to the front unless a command is running. */
+/** A panel became active: its tab comes to the front unless a command, a pick or Walls from clips is on
+ *  (`commandRunning`), which keeps the front; the panel tab then comes forward when that ends. */
 export function onPanelActive(s: TabState, panel: string, o: { commandRunning: boolean; hasTab: boolean }): TabState {
   const before = fixed(s.active) ? s.active : s.before;
   if (o.commandRunning) return { active: s.active, before };

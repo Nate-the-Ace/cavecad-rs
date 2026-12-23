@@ -23,6 +23,10 @@ assert.equal(s.active, 'Draw');
 s = { active: '\u0000command', before: 'Home' };
 s = onPanelActive(s, 'map', { commandRunning: true, hasTab: true });
 assert.equal(s.active, '\u0000command');
+// a pick in front keeps it too (no flicker), and the fixed tab to go back to is kept
+s = { active: '\u0000command', before: 'Draw' };
+s = onPanelActive(onPanelLeave(s, 'console'), 'sheet', { commandRunning: true, hasTab: true });
+assert.deepEqual(s, { active: '\u0000command', before: 'Draw' });
 // leaving (panel closed) while its tab is in front: back to the fixed tab
 s = { active: `${PANEL_PREFIX}sheet`, before: 'View' };
 assert.equal(onPanelLeave(s, 'sheet').active, 'View');

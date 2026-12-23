@@ -300,14 +300,16 @@
   });
   const commandOn = $derived(mode === 'command' || mode === 'walls');
   const listed = $derived(contextTabs({ command: commandOn ? contextName : '', pick: mode === 'pick' ? contextName : '', panel: panelTab ? { id: panelTab.id, title: panelTab.title } : null }));
-  // Clicking into a panel brings its tab to the front; leaving it goes back to the fixed tab.
+  // Clicking into a panel brings its tab to the front; leaving it goes back to the fixed tab. While a command, a pick or
+  // Walls from clips is on, the front is left alone (the pick tab is pinned in front, so moving it would flicker): the
+  // panel tab stays listed and comes to the front when it ends.
   let lastPanel = '';
   $effect(() => {
     const id = panelState.active;
     untrack(() => {
       let s = { active, before };
       if (lastPanel && lastPanel !== id) s = onPanelLeave(s, lastPanel);
-      if (id) s = onPanelActive(s, id, { commandRunning: commandOn, hasTab: !!PANELS[id]?.tab });
+      if (id) s = onPanelActive(s, id, { commandRunning: !!mode, hasTab: !!PANELS[id]?.tab });
       lastPanel = id;
       active = s.active;
       before = s.before;
