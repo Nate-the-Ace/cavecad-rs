@@ -452,6 +452,22 @@ ok(commonProps([fCell], fprops).map((p) => p.id).join() === 'frame.locked,cell.l
 ok(fp('cell.scale').read(fCell) === '1:120' && fp('cell.grid').read(fCell) === 'Section grid 2' && !fp('cell.mark').hint, 'its scale and grid read-only; no note under a cell');
 ok(commonProps([fMain, fCell], fprops).map((p) => p.id).join() === 'frame.locked', 'a frame and a cell share Lock');
 ok(fp('frame.scale').options!([fMain, frameS('x', { feet_per_inch: 250 / 12 })]).some(([, l]) => l === '1:250 (custom)'), 'an unlisted scale is offered as custom');
+{
+  // a profile frame's Run: the cave's runs to choose from, written through the frame door with `run`
+  const rio = { ...fio, profileRuns: (adjusted: boolean) => (adjusted ? [{ key: 'A', stations: 12, length: 90, tie: null }, { key: 'B2', stations: 1, length: 4, tie: 'A3' }] : []) };
+  const rprops = frameProps<Subject>(rio, () => [[20, '1" = 20 ft']], () => []);
+  const run = rprops.find((p) => p.id === 'frame.run')!;
+  const fProf = frameS('profile-1', { shows: 'profile:A' });
+  const fGone = frameS('profile-2', { shows: 'profile:Z' });
+  ok(run.applies(fProf) && !run.applies(fMain) && !run.applies(fCell) && !run.applies(frameS('i', { shows: 'inset' })), 'Run applies only to profile frames');
+  ok(run.read(fProf) === 'A' && sharedValue([fProf, fGone], run).various, 'it reads the frame\'s run');
+  ok(JSON.stringify(run.options!([fProf, fGone])) === JSON.stringify([['A', 'A · 12 stations'], ['B2', 'B2 · 1 station'], ['Z', 'Z (not in the cave now)']]), `runs from the engine, a gone one kept (got ${JSON.stringify(run.options!([fProf, fGone]))})`);
+  fCalls.length = 0;
+  writeAll([fProf], run, 'B2');
+  ok(fCalls.join() === 's1|profile-1 {"run":"B2"}', `one frame-door write with run (got ${fCalls.join()})`);
+  ok(run.write(fProf, '').startsWith('error'), 'no run is refused');
+  ok(!fprops.find((p) => p.id === 'frame.run')!.options!([fProf]).some(([k]) => k === 'B2'), 'with no runs to ask, only the held run is offered');
+}
 
 // A section grid's settings and the title block words (lib/sheet-props.ts gridProps, titleProps)
 import { gridProps, titleProps } from '../src/lib/sheet-props.ts';

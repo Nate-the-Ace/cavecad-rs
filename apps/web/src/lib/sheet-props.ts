@@ -3,7 +3,7 @@
 // properties share; the properties themselves are added beside them (frameProps, gridProps, sheetProps, titleProps).
 // Engine-free (the engine comes in as small IO interfaces), so the rules are checked in Node.
 import { MIXED, type Prop, type Subject, type Value } from './properties.ts';
-import type { FrameEdit, GridPatch, SectionGridParams, SheetEdit, TitleValue } from './engine';
+import type { FrameEdit, GridPatch, RunInfo, SectionGridParams, SheetEdit, TitleValue } from './engine';
 import { parseScale } from './sheet-scale.ts';
 
 /** A picked viewframe: which sheet it is on, that sheet's name and grid (a section cell's), and the frame as stored. */
@@ -94,15 +94,28 @@ export function splitFrame(id: string): [string, string] {
   return [id.slice(0, i), id.slice(i + 1)];
 }
 
-/** The engine call a viewframe's settings write through (lib/engine.ts). */
+/** The engine call a viewframe's settings write through (lib/engine.ts), and the runs a profile frame may show. */
 export interface FrameIO {
   sheetSetFrame(sheet: string, frame: string, e: FrameEdit): string;
+  profileRuns?(adjusted: boolean): RunInfo[];
+}
+
+/** What a profile frame's `shows` starts with; the run's key follows (cave-sheet's `PROFILE_SHOWS`). */
+export const PROFILE_SHOWS = 'profile:';
+
+/** Run choices for a profile frame: each run of the cave (`key · N stations`), plus each held run no longer listed. */
+export function runChoices(runs: RunInfo[], held: string[]): [string, string][] {
+  const out: [string, string][] = runs.map((r) => [r.key, `${r.key} · ${r.stations} station${r.stations === 1 ? '' : 's'}`]);
+  for (const k of held) if (k && !out.some(([v]) => v === k)) out.push([k, `${k} (not in the cave now)`]);
+  return out;
 }
 
 const fd = (s: Subject): FrameData => s.data as FrameData;
 const isFrame = (s: Subject): boolean => s.type === 'viewframe';
 const isCell = (s: Subject): boolean => isFrame(s) && fd(s).frame.shows.startsWith('section:');
 const isMapFrame = (s: Subject): boolean => isFrame(s) && !isCell(s);
+const isProfileFrame = (s: Subject): boolean => isFrame(s) && fd(s).frame.shows.startsWith(PROFILE_SHOWS);
+const runOf = (s: Subject): string => fd(s).frame.shows.slice(PROFILE_SHOWS.length);
 const readOnly = () => 'error: this is read only';
 
 /** Scale choices: the listed scales (`[feet per inch, label]`), after any `first`, plus each held scale not listed as
@@ -178,6 +191,17 @@ export function frameProps<S extends Subject>(io: FrameIO, scales: () => [number
     { id: 'frame.twist', label: 'Twist', group: 'Frame', control: 'angle', applies: isMapFrame, disabled: lockedWhy, read: (s) => fd(s).frame.twist, write: (s, v) => unlessLocked(s, { twist: v === null ? 0 : Number(v) }) },
     { id: 'frame.locked', label: 'Lock', group: 'Frame', control: 'toggle', look: 'button', face: 'lock', applies: isFrame, read: (s) => fd(s).frame.locked, write: (s, v) => set(s, { locked: !!v }) },
     { id: 'frame.label', label: 'Label', group: 'Frame', control: 'text', one: true, applies: isMapFrame, read: (s) => fd(s).frame.label, write: (s, v) => set(s, { label: String(v ?? '') }) },
+    {
+      // the run a profile frame shows; the engine centres the frame on the new run's band
+      id: 'frame.run',
+      label: 'Run',
+      group: 'Frame',
+      control: 'select',
+      options: (subjects = []) => runChoices(io.profileRuns?.(true) ?? [], subjects.filter(isProfileFrame).map(runOf)),
+      applies: isProfileFrame,
+      read: (s) => runOf(s),
+      write: (s, v) => (String(v ?? '').trim() ? set(s, { run: String(v) }) : 'error: choose a run'),
+    },
     ...FAMILIES.map((f) => shows(f.key, f.label, f.face)),
     cellShows('lrud', 'LRUD ticks'),
     cellShows('mark', 'Station mark'),

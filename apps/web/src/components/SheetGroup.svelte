@@ -2,10 +2,10 @@
   // The Sheets tab's groups: paper and scale, the title block's words, which pieces to show, and saving.
   import { onMount } from 'svelte';
   import { Download, Printer, FileImage, Grid3x3 } from '@lucide/svelte';
-  import { cave, changed } from '../lib/cave.svelte';
+  import { cave } from '../lib/cave.svelte';
   import { engine, loadEngine, type SheetOptions } from '../lib/engine';
   import { choosePaper, followUnits, orderedScales, sheet, setSheet, sheetShown } from '../lib/sheet.svelte';
-  import { downloadSheet, printSheet } from '../lib/sheet-export';
+  import { downloadSheet, printSheet, setShownPiece, storedHasPiece } from '../lib/sheet-export';
   import { showPanel } from '../lib/workspace.svelte';
   import { grid, newSectionGrid, openGrid } from '../lib/section-grid.svelte';
 
@@ -22,23 +22,28 @@
   const tell = (m: string) => engine.log('info', 'sheet', m);
   // the paper follows the units until one is picked
   $effect(() => followUnits(cave.units));
-  /** The Legend box: the quick sheet's own setting, or whether the shown stored sheet has a legend piece. */
+  /** The Legend and Key boxes: the quick sheet's own settings, or whether the shown stored sheet has that piece. */
   const legendOn = $derived.by(() => {
     void cave.version;
     if (!sheetShown.id || !opts) return sheet.showLegend;
-    return !!engine.sheetsList().find((d) => d.id === sheetShown.id)?.pieces.some((p) => p.kind === 'legend');
+    return storedHasPiece(sheetShown.id, 'legend');
+  });
+  const keyOn = $derived.by(() => {
+    void cave.version;
+    if (!sheetShown.id || !opts) return sheet.key;
+    return storedHasPiece(sheetShown.id, 'key');
   });
   /** Shows or hides the legend: on the quick sheet a setting; on a stored sheet its legend piece (one undo step in Sheets). */
   function setLegend(on: boolean) {
     if (!sheetShown.id) return setSheet({ showLegend: on });
-    const def = engine.sheetsList().find((d) => d.id === sheetShown.id);
-    if (!def) return;
-    const rest = def.pieces.filter((p) => p.kind !== 'legend');
-    def.pieces = on ? [...rest, { kind: 'legend', frame: '', at: null }] : rest;
-    if (def.auto) def.auto.edited = true; // a grid's sheet changed by hand is kept when the grid is laid out again
-    const r = engine.sheetPut(def);
-    if (r !== 'ok') return tell(r);
-    changed();
+    const r = setShownPiece('legend', on);
+    if (r !== 'ok') tell(r);
+  }
+  /** Shows or hides the key to the passage fill: on the quick sheet a setting; on a stored sheet its key piece. */
+  function setKey(on: boolean) {
+    if (!sheetShown.id) return setSheet({ key: on });
+    const r = setShownPiece('key', on);
+    if (r !== 'ok') tell(r);
   }
   /** A grid of every sketched station at the best fit, on this tab's paper; the Sheet panel shows its first sheet and its tab opens. */
   function newGrid() {
@@ -82,7 +87,7 @@
     </div>
     <div class="row">
       <label class="row"><input type="checkbox" checked={sheet.north} onchange={(e) => setSheet({ north: e.currentTarget.checked })} /> North</label>
-      <label class="row" title="A key to the passage fill: its colours over the cave's floor range"><input type="checkbox" checked={sheet.key} onchange={(e) => setSheet({ key: e.currentTarget.checked })} /> Key</label>
+      <label class="row" title="A key to the passage fill: its colours over the cave's floor range"><input type="checkbox" checked={keyOn} onchange={(e) => setKey(e.currentTarget.checked)} /> Key</label>
       <label class="row" title="What the kinds of line, area and symbol on the sheet mean"><input type="checkbox" checked={legendOn} onchange={(e) => setLegend(e.currentTarget.checked)} /> Legend</label>
     </div>
   </div>

@@ -12,6 +12,7 @@
   import { sheet, setSheet, sheetInk, setSheetColour, sheetShown } from '../lib/sheet.svelte';
   import { changed } from '../lib/cave.svelte';
   import { pickFrame } from '../lib/viewframe.svelte';
+  import { setShownPiece } from '../lib/sheet-export';
   import { FILL_MODES, LIGHT_DIRECTIONS, TEXTURES, isWash, nearestLight } from '../lib/sheet-look-options';
   import { mapStyleStore, saveOwnPreset } from '../lib/map-style.svelte';
   import { ownPresetFrom } from '../lib/map-style-presets';
@@ -119,8 +120,12 @@
   const setLook = (p: SheetLookPart, v: string) => tell(engine.setSheetLook(p, v));
   function pickFill(mode: string) {
     setLook('fill.mode', mode);
-    // a wash turns the quick sheet's key on (Decision 4); moving away from one leaves the key as the person set it
-    if (isWash(mode) && !sheet.key) setSheet({ key: true });
+    // a wash turns the key on (Decision 4): the quick sheet's, and the shown stored sheet's key piece (one step in
+    // Sheets); moving away from one leaves the key as the person set it
+    if (!isWash(mode)) return;
+    if (!sheet.key) setSheet({ key: true });
+    const r = setShownPiece('key', true);
+    if (r !== 'ok') tell(r);
   }
   // Page: the title block, north arrow and scale bar styles (one setting and one undo step each, in Settings)
   const page = $derived.by((): PageLook | null => {

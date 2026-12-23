@@ -13,7 +13,7 @@
   import { drawSheet, drawStoredSheet, overflows } from '../lib/sheet-draw';
   import type { SheetDef } from '../lib/engine';
   import { vf, pickFrame, addViewframe, addFrame } from '../lib/viewframe.svelte';
-  import { currentSheet, sheetExtras, shownSheet } from '../lib/sheet-export';
+  import { currentSheet, sheetExtras, shownSheet, storedRender } from '../lib/sheet-export';
   import { grid, isSectionGroup, openGrid, doneGrid, gridParams, toggleStation } from '../lib/section-grid.svelte';
   import { showPanel } from '../lib/workspace.svelte';
   import { RATIO_RANGE } from '../lib/sheet-scale';
@@ -380,7 +380,7 @@
   /** Draws the sheet from a definition being dragged (not stored yet), so a drag is smooth and makes one undo step. */
   function paintLive(def: SheetDef) {
     const { scene, lines, art } = currentSheet();
-    const r = engine.sheetRender(def.id);
+    const r = storedRender(def.id);
     if (!r) return;
     for (const pf of r.frames) {
       const f = def.frames.find((q) => q.id === pf.id);
@@ -591,7 +591,7 @@
   function paint() {
     if (!ready || !canvas) return;
     const { plan, scene, lines, art, extras } = currentSheet();
-    const rendered = chosen ? engine.sheetRender(chosen) : null;
+    const rendered = chosen ? storedRender(chosen) : null;
     if (rendered) {
       // a stored sheet: the map through each of its viewframes
       const sg = paper(rendered.w, rendered.h);

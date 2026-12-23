@@ -4,7 +4,7 @@
 // scale and view: it can still be moved or resized, but its map cannot be panned or zoomed.
 import { changed, setPick, clearPick, cave, togglePick } from './cave.svelte';
 import { engine } from './engine';
-import { currentSheet } from './sheet-export';
+import { currentSheet, storedRender } from './sheet-export';
 
 /** Which frame is picked and whether its map has the focus. */
 export const vf = $state({ sheet: '', frame: '', inside: false });
@@ -34,7 +34,7 @@ export function addFrame(sheet: string, frame: string) {
  * `error: ...`. */
 export function addViewframe(sheetId: string): string {
   const def = engine.sheetsList().find((d) => d.id === sheetId);
-  const r = engine.sheetRender(sheetId);
+  const r = storedRender(sheetId);
   if (!def || !r) return 'error: no such sheet';
   const base = def.frames[0];
   const id = `frame-${def.frames.length + 1}-${Math.random().toString(36).slice(2, 7)}`;
