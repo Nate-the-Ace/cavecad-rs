@@ -119,7 +119,7 @@ fn an_item_takes_its_own_look_and_goes_back_to_by_kind() {
         doc.entity(id).unwrap().get(Field::FeatureWeight),
         Value::Number(Some(0.6))
     );
-    assert_eq!(item_look_text(doc.entity(id).unwrap()), "#00aa00;0.6;;;");
+    assert_eq!(item_look_text(doc.entity(id).unwrap()), "#00aa00;0.6;;;;;");
     doc.edit(set_item_look(&doc, id, "weight", "9").unwrap())
         .unwrap();
     assert_eq!(
@@ -139,7 +139,7 @@ fn an_items_mask_scale_is_held_to_its_range() {
     let (mut doc, id) = cave_with_line();
     doc.edit(set_item_look(&doc, id, "maskscale", "1.25").unwrap())
         .unwrap();
-    assert_eq!(item_look_text(doc.entity(id).unwrap()), ";;;;1.25");
+    assert_eq!(item_look_text(doc.entity(id).unwrap()), ";;;;1.25;;");
     doc.edit(set_item_look(&doc, id, "maskscale", "5").unwrap())
         .unwrap();
     assert_eq!(
@@ -148,7 +148,7 @@ fn an_items_mask_scale_is_held_to_its_range() {
     );
     doc.edit(set_item_look(&doc, id, "maskscale", "").unwrap())
         .unwrap();
-    assert_eq!(item_look_text(doc.entity(id).unwrap()), ";;;;");
+    assert_eq!(item_look_text(doc.entity(id).unwrap()), ";;;;;;");
     doc.edit(set_kind_look(&doc, "label", "maskscale", "0.5").unwrap())
         .unwrap();
     assert_eq!(map_style(&doc).kinds["label"].mask_scale, Some(1.0));
@@ -162,7 +162,7 @@ fn a_notes_own_colour_wins_over_its_old_style_colour_on_sheets() {
         .unwrap();
     assert_eq!(
         item_look_text(doc.entity(id).unwrap()),
-        "#ff0000;;;;",
+        "#ff0000;;;;;;",
         "the old colour still reads"
     );
     let style = doc.entity(id).unwrap().text(Field::FeatureStyle);
@@ -178,14 +178,14 @@ fn a_notes_own_colour_wins_over_its_old_style_colour_on_sheets() {
     assert_eq!(e.text(Field::FeatureStyle), style, "style text untouched");
     assert_eq!(
         item_look_text(e),
-        "#0000ff;;;;",
+        "#0000ff;;;;;;",
         "the own colour reads first"
     );
     doc.edit(set_item_look(&doc, id, "color", "").unwrap())
         .unwrap();
     assert_eq!(
         item_look_text(doc.entity(id).unwrap()),
-        "#ff0000;;;;",
+        "#ff0000;;;;;;",
         "cleared, the old colour reads again"
     );
 }
@@ -201,7 +201,7 @@ fn a_mask_is_by_kind_on_or_off_and_a_leaders_backing_reads_as_mask() {
         .unwrap();
     assert_eq!(
         item_look_text(doc.entity(id).unwrap()),
-        ";;;1;",
+        ";;;1;;;",
         "old backing reads as mask on"
     );
     doc.edit(set_item_look(&doc, id, "mask", "0").unwrap())
@@ -213,15 +213,15 @@ fn a_mask_is_by_kind_on_or_off_and_a_leaders_backing_reads_as_mask() {
         ";1.00;1.00;;;;1.00;0.0;f",
         "the backing flag stays for the working views"
     );
-    assert_eq!(item_look_text(e), ";;;0;");
+    assert_eq!(item_look_text(e), ";;;0;;;");
     doc.edit(set_item_look(&doc, id, "mask", "1").unwrap())
         .unwrap();
-    assert_eq!(item_look_text(doc.entity(id).unwrap()), ";;;1;");
+    assert_eq!(item_look_text(doc.entity(id).unwrap()), ";;;1;;;");
     doc.edit(set_item_look(&doc, id, "mask", "").unwrap())
         .unwrap();
     assert_eq!(
         item_look_text(doc.entity(id).unwrap()),
-        ";;;1;",
+        ";;;1;;;",
         "By Kind again, the old backing reads as mask on"
     );
     assert!(set_item_look(&doc, id, "mask", "maybe").is_err());
@@ -235,6 +235,8 @@ fn copying_a_strokes_fields_copies_its_own_look() {
     acts.extend(set_item_look(&doc, id, "opacity", "0.5").unwrap());
     acts.extend(set_item_look(&doc, id, "mask", "1").unwrap());
     acts.extend(set_item_look(&doc, id, "maskscale", "2").unwrap());
+    acts.extend(set_item_look(&doc, id, "font", "serif").unwrap());
+    acts.extend(set_item_look(&doc, id, "italic", "1").unwrap());
     doc.edit(acts).unwrap();
     let (other, made) = map_line(
         &doc,
@@ -250,7 +252,7 @@ fn copying_a_strokes_fields_copies_its_own_look() {
         .unwrap();
     assert_eq!(
         item_look_text(doc.entity(other).unwrap()),
-        "#123456;0.4;0.5;1;2"
+        "#123456;0.4;0.5;1;2;serif;1"
     );
 }
 
@@ -333,7 +335,7 @@ fn an_own_preset_with_a_value_already_stored_keeps_it() {
 #[test]
 fn an_unchanged_item_look_writes_nothing() {
     let (mut doc, id) = cave_with_line();
-    for p in ["color", "weight", "opacity", "mask", "maskscale"] {
+    for p in cave_draw::ITEM_LOOK_PARTS {
         assert!(
             set_item_look(&doc, id, p, "").unwrap().is_empty(),
             "clearing a clear {p}"

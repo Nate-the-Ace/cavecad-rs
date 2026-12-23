@@ -7,14 +7,15 @@
 use cave_doc::{ActorId, Document, Field, Op};
 use cave_draw::test_support::{frames, last_feature, two_station_cave};
 use cave_draw::{
-    DrawError, LOOK_PARTS, SHEET_KIND, SHEET_PARTS, apply_own_preset, apply_preset, blobs,
-    clear_kind_look, item_look_text, map_line, map_style, set_item_look, set_kind_look, set_paper,
-    set_sheet_look, set_stroke_style,
+    DrawError, ITEM_LOOK_PARTS, LOOK_PARTS, SHEET_KIND, SHEET_PARTS, apply_own_preset,
+    apply_preset, blobs, clear_kind_look, item_look_text, item_look_to_kind, map_line, map_style,
+    set_item_look, set_kind_look, set_paper, set_sheet_look, set_stroke_style,
 };
 use cave_id::{Id, SeqIds};
 use cave_style::{
-    FillMode, KindLook, MASK_SCALE_RANGE, Overrides, PALETTE, PRESETS, Rgb, SOFT_RANGE, SheetLook,
-    Texture, WEIGHT_RANGE_MM, default_look, known_linetype, preset_or_default, resolve_sheet_look,
+    Case, FillMode, Font, KindLook, MASK_SCALE_RANGE, Overrides, PALETTE, PRESETS, Rgb,
+    SIZE_RANGE_PT, SOFT_RANGE, SPACING_RANGE_EM, SheetLook, TAPER_RANGE_MM, Texture,
+    WEIGHT_RANGE_MM, default_look, known_linetype, preset_or_default, resolve_sheet_look,
 };
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -101,6 +102,10 @@ const JUNK: &[&str] = &[
 
 const KINDS: &[&str] = &[
     "wall",
+    "text",
+    "name",
+    "label",
+    "ink",
     "ledge",
     "pit",
     "symfam-water",
@@ -167,7 +172,15 @@ fn value(rng: &mut Rng, part: &str) -> String {
                 "solid", "dashed", "longdash", "sparse", "dashdot", "pat:Mine",
             ])
             .to_string(),
-        "mask" => rng.pick(&["1", "0", "on", "off"]).to_string(),
+        "mask" | "italic" => rng.pick(&["1", "0", "on", "off"]).to_string(),
+        "font" => rng
+            .pick(&["sans", "serif", "mono", "cond", "Serif", " mono "])
+            .to_string(),
+        "case" => rng
+            .pick(&["as", "upper", "small", "UPPER", "lower"])
+            .to_string(),
+        "size" => format!("{}", rng.unit() * 60.0 - 10.0),
+        "taper" => format!("{}", rng.unit() * 16.0 - 3.0),
         _ => format!("{}", rng.unit() * 8.0 - 2.0),
     }
 }
@@ -182,6 +195,8 @@ fn sheet_part(rng: &mut Rng) -> String {
                 "style.texture",
                 "fill.Mode",
                 "overlap.glow",
+                "ink",
+                "ink.On",
                 "",
             ])
             .to_string(),
@@ -199,7 +214,7 @@ fn sheet_value(rng: &mut Rng, part: &str) -> String {
         "fill.mode" => rng.pick(&FillMode::ALL).name().to_string(),
         "texture" => rng.pick(&Texture::ALL).name().to_string(),
         "fill.color" => format!("#{:06x}", rng.next() & 0xff_ffff),
-        "overlap.gap" | "overlap.dashed" | "overlap.shadow" | "overlap.covers" => {
+        "overlap.gap" | "overlap.dashed" | "overlap.shadow" | "overlap.covers" | "ink.on" => {
             rng.pick(&["1", "0", "on", "off", "true"]).to_string()
         }
         "overlap.light" => format!("{}", rng.unit() * 1000.0 - 500.0),
@@ -221,6 +236,12 @@ fn sheet_out_of_range(l: &SheetLook) -> Option<&'static str> {
     }
     if !(SOFT_RANGE.0..=SOFT_RANGE.1).contains(&l.overlap.soft) {
         return Some("soft");
+    }
+    if ![l.ink.wobble, l.ink.swell, l.ink.taper]
+        .iter()
+        .all(|x| in_range(*x, (0.0, 1.0)))
+    {
+        return Some("ink strength");
     }
     None
 }
@@ -248,6 +269,15 @@ fn out_of_range(l: &KindLook) -> Option<&'static str> {
     if !known_linetype(&l.linetype) {
         return Some("linetype");
     }
+    if !in_range(l.spacing_em, SPACING_RANGE_EM) {
+        return Some("spacing");
+    }
+    if !in_range(l.size_pt, SIZE_RANGE_PT) {
+        return Some("size");
+    }
+    if !in_range(l.taper_mm, TAPER_RANGE_MM) {
+        return Some("taper");
+    }
     None
 }
 
@@ -270,6 +300,15 @@ fn stored_parts_problem(o: &Overrides) -> Option<String> {
         if p.linetype.as_deref().is_some_and(|l| !known_linetype(l)) {
             return Some(format!("{k}: linetype {:?}", p.linetype));
         }
+        for (name, v, r) in [
+            ("spacing", p.spacing_em, SPACING_RANGE_EM),
+            ("size", p.size_pt, SIZE_RANGE_PT),
+            ("taper", p.taper_mm, TAPER_RANGE_MM),
+        ] {
+            if v.is_some_and(|x| !in_range(x, r)) {
+                return Some(format!("{k}: {name} {v:?}"));
+            }
+        }
     }
     None
 }
@@ -278,7 +317,7 @@ fn stored_parts_problem(o: &Overrides) -> Option<String> {
 fn resolved_problem(o: &Overrides) -> Option<String> {
     let p = preset_or_default(&o.preset);
     for s in PALETTE {
-        let look = o.apply(s.key, p.look(default_look(s), s.ink));
+        let look = o.apply(s.key, p.kind_look(s.key, default_look(s), s.ink));
         if let Some(bad) = out_of_range(&look) {
             return Some(format!(
                 "{} resolves with {bad} out of range: {look:?}",
@@ -381,8 +420,7 @@ fn item_step(rng: &mut Rng, doc: &Document, id: Id) -> Step {
     let p = if rng.below(5) == 0 {
         part(rng)
     } else {
-        rng.pick(&["color", "weight", "opacity", "mask", "maskscale"])
-            .to_string()
+        rng.pick(&ITEM_LOOK_PARTS).to_string()
     };
     let v = if rng.below(6) == 0 {
         String::new()
@@ -504,7 +542,11 @@ fn corrupt_or_newer_settings_read_as_unset_and_resolve_in_range() {
             };
             for (key, text) in &stored {
                 let rest = &key["style.".len()..];
-                if rest == "texture" || rest.starts_with("fill.") || rest.starts_with("overlap.") {
+                if rest == "texture"
+                    || rest.starts_with("fill.")
+                    || rest.starts_with("overlap.")
+                    || rest.starts_with("ink.")
+                {
                     continue; // the sheet look, never a kind: checked in range by resolved_problem
                 }
                 let Some((kind, part)) = rest.rsplit_once('.') else {
@@ -516,6 +558,19 @@ fn corrupt_or_newer_settings_read_as_unset_and_resolve_in_range() {
                     "weight" => p.weight_mm == held(text, WEIGHT_RANGE_MM),
                     "opacity" => p.opacity == held(text, (0.0, 1.0)),
                     "maskscale" => p.mask_scale == held(text, MASK_SCALE_RANGE),
+                    "spacing" => p.spacing_em == held(text, SPACING_RANGE_EM),
+                    "size" => p.size_pt == held(text, SIZE_RANGE_PT),
+                    "taper" => p.taper_mm == held(text, TAPER_RANGE_MM),
+                    "font" => p.font == Font::from_name(text),
+                    "case" => p.case == Case::from_name(text),
+                    "italic" => {
+                        p.italic
+                            == match text.trim() {
+                                "1" => Some(true),
+                                "0" => Some(false),
+                                _ => None,
+                            }
+                    }
                     "linetype" => {
                         p.linetype.as_deref() == Some(text.trim()).filter(|l| known_linetype(l))
                     }
@@ -606,10 +661,10 @@ fn corrupt_settings_never_read_back_out_of_range() {
     }
 }
 
-/// Why `text` is not a well-formed item look (`#rrggbb;mm;opacity;mask;maskscale`), or `None`.
+/// Why `text` is not a well-formed item look (`#rrggbb;mm;opacity;mask;maskscale;font;italic`), or `None`.
 fn item_text_problem(text: &str) -> Option<String> {
     let slots: Vec<&str> = text.split(';').collect();
-    if slots.len() != 5 {
+    if slots.len() != 7 {
         return Some(format!("{} slots", slots.len()));
     }
     let c = slots[0];
@@ -630,6 +685,12 @@ fn item_text_problem(text: &str) -> Option<String> {
     if !["", "0", "1"].contains(&slots[3]) {
         return Some(format!("mask {:?}", slots[3]));
     }
+    if !slots[5].is_empty() && Font::from_name(slots[5]).is_none_or(|f| f.name() != slots[5]) {
+        return Some(format!("font {:?}", slots[5]));
+    }
+    if !["", "0", "1"].contains(&slots[6]) {
+        return Some(format!("italic {:?}", slots[6]));
+    }
     None
 }
 
@@ -647,9 +708,9 @@ fn style_text(rng: &mut Rng) -> String {
         "".into(),
         "1".into(),
         "0".into(),
-        rng.pick(&["", "f", "bf", "fu", "b"]).to_string(),
+        rng.pick(&["", "f", "bf", "fu", "b", "i", "fi"]).to_string(),
         "".into(),
-        "".into(),
+        rng.pick(&["", "serif", "mono"]).to_string(),
         if rng.coin() {
             format!("#{:06x}", rng.next() & 0xff_ffff)
         } else {
@@ -725,6 +786,27 @@ fn junk_item_looks_never_panic_and_read_back_well_formed() {
                 // the old-style colour and backing paths never panic on whatever style is there
                 let _ = set_item_look(&doc, id, "color", &value(&mut rng, "color"));
                 let _ = set_item_look(&doc, id, "mask", &value(&mut rng, "mask"));
+                let _ = set_item_look(&doc, id, "font", &value(&mut rng, "font"));
+                let _ = set_item_look(&doc, id, "italic", &value(&mut rng, "italic"));
+                // use for kind never panics, and leaves the fields By Kind
+                if rng.below(8) == 0 {
+                    history.push("item_look_to_kind".into());
+                    let acts = item_look_to_kind(&doc, id)
+                        .map_err(|e| format!("use for kind refused: {e:?}"))?;
+                    doc.edit(acts)
+                        .map_err(|e| format!("use for kind did not apply: {e:?}"))?;
+                    let e = doc.entity(id).ok_or("the line is gone")?;
+                    for f in [
+                        Field::FeatureColor,
+                        Field::FeatureMask,
+                        Field::FeatureFont,
+                        Field::FeatureItalic,
+                    ] {
+                        if !e.text(f).is_empty() {
+                            return Err(format!("use for kind left {f:?} set"));
+                        }
+                    }
+                }
                 Ok(())
             }));
             let fail = |why: &str| {

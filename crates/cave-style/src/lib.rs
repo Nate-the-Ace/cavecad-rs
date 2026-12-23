@@ -15,15 +15,17 @@ mod presets;
 mod sheet;
 
 pub use look::{
-    KindLook, MASK_SCALE_DEFAULT, MASK_SCALE_RANGE, PX_PER_MM, Rgb, WEIGHT_RANGE_MM, default_color,
-    default_look, family_key, known_linetype, linetype_from_name, linetype_name, symbol_look,
+    Case, Font, KindLook, MASK_SCALE_DEFAULT, MASK_SCALE_RANGE, PX_PER_MM, Rgb, SIZE_RANGE_PT,
+    SPACING_RANGE_EM, TAPER_RANGE_MM, WEIGHT_RANGE_MM, WORDS_KINDS, default_color, default_look,
+    default_size_pt, family_key, is_line_kind, is_words_kind, known_linetype, linetype_from_name,
+    linetype_name, symbol_look,
 };
 pub use overrides::{Overrides, PartLook, resolve_page_look, resolve_sheet_look};
 pub use page::{BarStyle, DEFAULT_PAGE_LOOK, NorthStyle, PageLook, PageParts, TitleStyle};
-pub use presets::{PRESETS, Preset, preset, preset_or_default};
+pub use presets::{PLAIN_WORDS, PRESETS, Preset, PresetWords, preset, preset_or_default};
 pub use sheet::{
-    DEFAULT_SHEET_LOOK, FillMode, Overlap, SOFT_RANGE, SheetLook, SheetParts, Texture, clamp_soft,
-    clamp_unit, snap_light,
+    DEFAULT_SHEET_LOOK, FillMode, INK_OFF, InkLook, Overlap, SOFT_RANGE, SheetLook, SheetParts,
+    Texture, clamp_soft, clamp_unit, snap_light,
 };
 
 /// A colour role. The viewer picks the theme colour; the DXF export picks a colour index.
@@ -426,6 +428,16 @@ pub const PALETTE: &[Style] = &[
     ),
     s("text", "Text", Text, 1.4, Solid, 1.0, 0.4, "CAVE-TEXT"),
     s(
+        "name",
+        "Passage name",
+        Text,
+        1.4,
+        Solid,
+        1.0,
+        0.4,
+        "CAVE-NAMES",
+    ),
+    s(
         "callout",
         "Leader",
         Text,
@@ -669,6 +681,7 @@ pub const DRAW_TOOLS: &[&str] = &[
     "stone",
     "sketch",
     "text",
+    "name",
     "callout",
     "presumed",
     "narrow",
@@ -696,7 +709,7 @@ pub const TOOL_GROUPS: &[(&str, &[&str])] = &[
             "sketch",
         ],
     ),
-    ("Annotation", &["text", "callout"]),
+    ("Annotation", &["text", "name", "callout"]),
     (
         "Passage lines",
         &["presumed", "narrow", "dripline", "flowline", "glyphs"],

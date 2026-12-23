@@ -293,7 +293,7 @@ fn kind_looks_cannot_take_the_sheet_looks_names() {
 
 #[test]
 fn the_sheet_parts_are_the_documented_keys() {
-    assert_eq!(SHEET_PARTS.len(), 11);
+    assert_eq!(SHEET_PARTS.len(), 15);
     let doc = Document::new(ActorId(1));
     for part in SHEET_PARTS {
         // every listed part takes some value

@@ -15,6 +15,109 @@ pub const MASK_SCALE_DEFAULT: f64 = 1.1;
 /// The range a mask scale may take.
 pub const MASK_SCALE_RANGE: (f64, f64) = (1.0, 3.0);
 
+/// The range letter spacing may take, em (a fraction of the type size).
+pub const SPACING_RANGE_EM: (f64, f64) = (0.0, 1.0);
+
+/// The range a words kind's type size may take, points on paper.
+pub const SIZE_RANGE_PT: (f64, f64) = (4.0, 40.0);
+
+/// The range a line kind's tapered ends may take, paper millimetres (0: no taper).
+pub const TAPER_RANGE_MM: (f64, f64) = (0.0, 10.0);
+
+/// The kinds whose look includes words parts (font, italic, case, spacing, size): station labels, text, leaders and
+/// passage names.
+pub const WORDS_KINDS: &[&str] = &["label", "text", "callout", "name"];
+
+/// True for a words kind (see [`WORDS_KINDS`]).
+pub fn is_words_kind(key: &str) -> bool {
+    WORDS_KINDS.contains(&key)
+}
+
+/// True for a palette kind drawn as a line, whose open ends may taper: every palette kind except the words kinds, the
+/// area fills (`fill-*`), stations and the closure error note.
+pub fn is_line_kind(key: &str) -> bool {
+    crate::PALETTE.iter().any(|s| s.key == key)
+        && !is_words_kind(key)
+        && !key.starts_with("fill-")
+        && !matches!(key, "station" | "closure-note")
+}
+
+/// The type size a kind has until one is set, points: passage names 12, station labels 7, other words 9.
+pub fn default_size_pt(key: &str) -> f64 {
+    match key {
+        "name" => 12.0,
+        "label" => 7.0,
+        _ => 9.0,
+    }
+}
+
+/// A type family every computer has (CSS generic stacks); no font files are shipped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Font {
+    /// Sans serif (the usual).
+    Sans,
+    /// Serif.
+    Serif,
+    /// Monospace.
+    Mono,
+    /// Condensed sans.
+    Cond,
+}
+
+impl Font {
+    /// Every font, in the order a list shows them.
+    pub const ALL: [Font; 4] = [Font::Sans, Font::Serif, Font::Mono, Font::Cond];
+
+    /// The font's name as stored and sent (`sans`, `serif`, `mono`, `cond`).
+    pub fn name(self) -> &'static str {
+        match self {
+            Font::Sans => "sans",
+            Font::Serif => "serif",
+            Font::Mono => "mono",
+            Font::Cond => "cond",
+        }
+    }
+
+    /// The font a stored name stands for (exact lowercase, spaces round it allowed); `None` for anything else.
+    pub fn from_name(text: &str) -> Option<Font> {
+        let t = text.trim();
+        Font::ALL.into_iter().find(|f| f.name() == t)
+    }
+}
+
+/// How words are cased on a sheet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Case {
+    /// As typed.
+    As,
+    /// All capitals.
+    Upper,
+    /// Small capitals.
+    Small,
+}
+
+impl Case {
+    /// Every case, in the order a list shows them.
+    pub const ALL: [Case; 3] = [Case::As, Case::Upper, Case::Small];
+
+    /// The case's name as stored and sent (`as`, `upper`, `small`).
+    pub fn name(self) -> &'static str {
+        match self {
+            Case::As => "as",
+            Case::Upper => "upper",
+            Case::Small => "small",
+        }
+    }
+
+    /// The case a stored name stands for (exact lowercase, spaces round it allowed); `None` for anything else.
+    pub fn from_name(text: &str) -> Option<Case> {
+        let t = text.trim();
+        Case::ALL.into_iter().find(|c| c.name() == t)
+    }
+}
+
 /// A colour, red, green and blue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rgb(pub u8, pub u8, pub u8);
@@ -57,6 +160,18 @@ pub struct KindLook {
     pub mask: bool,
     /// How big the mask is against the thing's own extent: 1.0 exactly its border, 1.1 ten percent larger.
     pub mask_scale: f64,
+    /// Words kinds: the type family.
+    pub font: Font,
+    /// Words kinds: italic or upright.
+    pub italic: bool,
+    /// Words kinds: how the words are cased.
+    pub case: Case,
+    /// Words kinds: letter spacing, em (0 to 1).
+    pub spacing_em: f64,
+    /// Words kinds: type size, points on paper (4 to 40).
+    pub size_pt: f64,
+    /// Line kinds: open ends thin to a point over this length, paper mm (0 to 10; 0 none).
+    pub taper_mm: f64,
 }
 
 impl KindLook {
@@ -130,6 +245,12 @@ pub fn default_look(s: &Style) -> KindLook {
         linetype: linetype_name(s.linetype).into(),
         mask: false,
         mask_scale: MASK_SCALE_DEFAULT,
+        font: Font::Sans,
+        italic: false,
+        case: Case::As,
+        spacing_em: 0.0,
+        size_pt: default_size_pt(s.key),
+        taper_mm: 0.0,
     }
 }
 
@@ -142,6 +263,12 @@ pub fn symbol_look(family: &str) -> KindLook {
         linetype: "solid".into(),
         mask: false,
         mask_scale: MASK_SCALE_DEFAULT,
+        font: Font::Sans,
+        italic: false,
+        case: Case::As,
+        spacing_em: 0.0,
+        size_pt: default_size_pt(""),
+        taper_mm: 0.0,
     }
 }
 

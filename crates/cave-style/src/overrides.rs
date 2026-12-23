@@ -1,6 +1,9 @@
 //! A cave's own changes to the look of its kinds, laid over a preset.
 
-use crate::look::{KindLook, MASK_SCALE_RANGE, Rgb, WEIGHT_RANGE_MM, known_linetype};
+use crate::look::{
+    Case, Font, KindLook, MASK_SCALE_RANGE, Rgb, SIZE_RANGE_PT, SPACING_RANGE_EM, TAPER_RANGE_MM,
+    WEIGHT_RANGE_MM, known_linetype,
+};
 use crate::page::{PageLook, PageParts};
 use crate::presets::preset_or_default;
 use crate::sheet::{SheetLook, SheetParts};
@@ -21,17 +24,24 @@ pub struct PartLook {
     pub mask: Option<bool>,
     /// Mask scale.
     pub mask_scale: Option<f64>,
+    /// Words: type family.
+    pub font: Option<Font>,
+    /// Words: italic.
+    pub italic: Option<bool>,
+    /// Words: case.
+    pub case: Option<Case>,
+    /// Words: letter spacing, em.
+    pub spacing_em: Option<f64>,
+    /// Words: type size, points.
+    pub size_pt: Option<f64>,
+    /// Lines: tapered ends, paper mm.
+    pub taper_mm: Option<f64>,
 }
 
 impl PartLook {
     /// True when nothing is changed.
     pub fn is_empty(&self) -> bool {
-        self.color.is_none()
-            && self.weight_mm.is_none()
-            && self.opacity.is_none()
-            && self.linetype.is_none()
-            && self.mask.is_none()
-            && self.mask_scale.is_none()
+        *self == PartLook::default()
     }
 }
 
@@ -55,6 +65,9 @@ impl Overrides {
     pub fn apply(&self, key: &str, base: KindLook) -> KindLook {
         let Some(p) = self.kinds.get(key) else {
             return base;
+        };
+        let held = |v: Option<f64>, (lo, hi): (f64, f64), b: f64| {
+            v.filter(|x| x.is_finite()).map_or(b, |x| x.clamp(lo, hi))
         };
         KindLook {
             color: p.color.unwrap_or(base.color),
@@ -80,6 +93,12 @@ impl Overrides {
                 .map_or(base.mask_scale, |m| {
                     m.clamp(MASK_SCALE_RANGE.0, MASK_SCALE_RANGE.1)
                 }),
+            font: p.font.unwrap_or(base.font),
+            italic: p.italic.unwrap_or(base.italic),
+            case: p.case.unwrap_or(base.case),
+            spacing_em: held(p.spacing_em, SPACING_RANGE_EM, base.spacing_em),
+            size_pt: held(p.size_pt, SIZE_RANGE_PT, base.size_pt),
+            taper_mm: held(p.taper_mm, TAPER_RANGE_MM, base.taper_mm),
         }
     }
 }

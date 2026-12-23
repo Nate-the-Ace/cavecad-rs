@@ -4,9 +4,9 @@
 //! Replay a failure with `FUZZ_SEED=<seed> cargo test -p cave-style --test fuzz`.
 
 use cave_style::{
-    FillMode, KindLook, MASK_SCALE_RANGE, Overrides, PALETTE, PRESETS, PartLook, Rgb, SOFT_RANGE,
-    SheetLook, SheetParts, Texture, WEIGHT_RANGE_MM, default_look, family_key, known_linetype,
-    resolve_sheet_look, symbol_look,
+    Case, FillMode, Font, KindLook, MASK_SCALE_RANGE, Overrides, PALETTE, PRESETS, PartLook, Rgb,
+    SIZE_RANGE_PT, SOFT_RANGE, SPACING_RANGE_EM, SheetLook, SheetParts, TAPER_RANGE_MM, Texture,
+    WEIGHT_RANGE_MM, default_look, family_key, known_linetype, resolve_sheet_look, symbol_look,
 };
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -140,7 +140,17 @@ fn part_look(rng: &mut Rng) -> PartLook {
         linetype: maybe(rng, junk),
         mask: maybe(rng, Rng::coin),
         mask_scale: maybe(rng, number),
+        font: maybe(rng, |r| *r.pick(&Font::ALL)),
+        italic: maybe(rng, Rng::coin),
+        case: maybe(rng, |r| *r.pick(&Case::ALL)),
+        spacing_em: maybe(rng, number),
+        size_pt: maybe(rng, |r| number(r) * 5.0),
+        taper_mm: maybe(rng, number),
     }
+}
+
+fn within(rng: &mut Rng, (lo, hi): (f64, f64)) -> f64 {
+    lo + rng.unit() * (hi - lo)
 }
 
 /// A built-in look in range: a palette kind's, a symbol family's, or one with random in-range values.
@@ -159,6 +169,12 @@ fn base_look(rng: &mut Rng) -> KindLook {
                 .to_string(),
             mask: rng.coin(),
             mask_scale: MASK_SCALE_RANGE.0 + rng.unit() * (MASK_SCALE_RANGE.1 - MASK_SCALE_RANGE.0),
+            font: *rng.pick(&Font::ALL),
+            italic: rng.coin(),
+            case: *rng.pick(&Case::ALL),
+            spacing_em: within(rng, SPACING_RANGE_EM),
+            size_pt: within(rng, SIZE_RANGE_PT),
+            taper_mm: within(rng, TAPER_RANGE_MM),
         },
     }
 }
@@ -177,6 +193,16 @@ fn out_of_range(l: &KindLook) -> Option<&'static str> {
     }
     if !known_linetype(&l.linetype) {
         return Some("linetype");
+    }
+    let held = |x: f64, (lo, hi): (f64, f64)| x.is_finite() && (lo..=hi).contains(&x);
+    if !held(l.spacing_em, SPACING_RANGE_EM) {
+        return Some("spacing");
+    }
+    if !held(l.size_pt, SIZE_RANGE_PT) {
+        return Some("size");
+    }
+    if !held(l.taper_mm, TAPER_RANGE_MM) {
+        return Some("taper");
     }
     None
 }
@@ -247,9 +273,23 @@ fn every_preset_keeps_a_look_in_range() {
     for case in 0..2000 {
         let base = base_look(&mut rng);
         let ink = rng.pick(PALETTE).ink;
+        let key = if rng.coin() {
+            rng.pick(PALETTE).key.to_string()
+        } else {
+            junk(&mut rng)
+        };
         for p in PRESETS {
             let out = catch_unwind(AssertUnwindSafe(|| p.look(base.clone(), ink)));
             let what = format!("case {case} (seed {seed}): {} on {base:?}", p.name);
+            let look = out.unwrap_or_else(|_| panic!("{what} panicked"));
+            if let Some(bad) = out_of_range(&look) {
+                panic!("{what} gave {bad} out of range: {look:?}");
+            }
+            let out = catch_unwind(AssertUnwindSafe(|| p.kind_look(&key, base.clone(), ink)));
+            let what = format!(
+                "case {case} (seed {seed}): {} for {key:?} on {base:?}",
+                p.name
+            );
             let look = out.unwrap_or_else(|_| panic!("{what} panicked"));
             if let Some(bad) = out_of_range(&look) {
                 panic!("{what} gave {bad} out of range: {look:?}");
@@ -271,6 +311,10 @@ fn sheet_parts(rng: &mut Rng) -> SheetParts {
         covers: maybe(rng, Rng::coin),
         light: maybe(rng, |r| if r.coin() { number(r) } else { number(r) * 1e3 }),
         soft: maybe(rng, |r| if r.coin() { number(r) } else { number(r) * 3.0 }),
+        ink_on: maybe(rng, Rng::coin),
+        ink_wobble: maybe(rng, number),
+        ink_swell: maybe(rng, number),
+        ink_taper: maybe(rng, number),
     }
 }
 
@@ -287,6 +331,15 @@ fn sheet_out_of_range(l: &SheetLook) -> Option<&'static str> {
     }
     if !(SOFT_RANGE.0..=SOFT_RANGE.1).contains(&l.overlap.soft) {
         return Some("soft");
+    }
+    for (x, name) in [
+        (l.ink.wobble, "ink wobble"),
+        (l.ink.swell, "ink swell"),
+        (l.ink.taper, "ink taper"),
+    ] {
+        if !(x.is_finite() && (0.0..=1.0).contains(&x)) {
+            return Some(name);
+        }
     }
     None
 }

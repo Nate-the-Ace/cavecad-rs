@@ -948,6 +948,8 @@ pub fn copy_stroke_fields(doc: &Document, from: Id, to: Id) -> Result<Vec<Action
         Field::FeatureOpacity,
         Field::FeatureMask,
         Field::FeatureMaskScale,
+        Field::FeatureFont,
+        Field::FeatureItalic,
     ] {
         let value = e.get(field);
         if value != field.default_value() {

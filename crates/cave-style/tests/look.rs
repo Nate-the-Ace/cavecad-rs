@@ -1,8 +1,9 @@
 //! Map Style looks (spec 2026-12-22-map-style-design): defaults on white paper, presets, overrides held to range.
 
 use cave_style::{
-    Ink, KindLook, MASK_SCALE_DEFAULT, Overrides, PALETTE, PRESETS, PX_PER_MM, PartLook, Rgb,
-    default_look, family_key, preset, preset_or_default, style, symbol_look,
+    Case, Font, Ink, KindLook, MASK_SCALE_DEFAULT, Overrides, PALETTE, PRESETS, PX_PER_MM,
+    PartLook, Rgb, default_look, family_key, is_line_kind, is_words_kind, preset,
+    preset_or_default, style, symbol_look,
 };
 
 const FAMILIES: &[&str] = &[
@@ -84,6 +85,7 @@ fn overrides_apply_part_by_part_and_are_held_to_range() {
             linetype: Some("wiggly".into()),
             mask: Some(true),
             mask_scale: Some(9.0),
+            ..PartLook::default()
         },
     );
     let l = o.apply("ledge", base.clone());
@@ -199,4 +201,141 @@ fn sheet_look_names_round_trip() {
     }
     assert_eq!(FillMode::from_name("Flat"), None);
     assert_eq!(Texture::from_name("paper"), None);
+}
+
+#[test]
+fn words_and_taper_parts_apply_and_are_held_to_range() {
+    let base = default_look(style("text"));
+    assert_eq!(
+        (base.font, base.italic, base.case),
+        (Font::Sans, false, Case::As)
+    );
+    assert_eq!(
+        (base.spacing_em, base.size_pt, base.taper_mm),
+        (0.0, 9.0, 0.0)
+    );
+    let mut o = Overrides::default();
+    o.kinds.insert(
+        "text".into(),
+        PartLook {
+            font: Some(Font::Mono),
+            italic: Some(true),
+            case: Some(Case::Small),
+            spacing_em: Some(5.0),
+            size_pt: Some(1.0),
+            taper_mm: Some(f64::NAN),
+            ..PartLook::default()
+        },
+    );
+    let l = o.apply("text", base.clone());
+    assert_eq!((l.font, l.italic, l.case), (Font::Mono, true, Case::Small));
+    assert_eq!(l.spacing_em, 1.0, "spacing at most 1 em");
+    assert_eq!(l.size_pt, 4.0, "size at least 4 pt");
+    assert_eq!(l.taper_mm, 0.0, "an unreadable taper keeps the base");
+    o.kinds.get_mut("text").unwrap().taper_mm = Some(99.0);
+    o.kinds.get_mut("text").unwrap().size_pt = Some(99.0);
+    let l = o.apply("text", base);
+    assert_eq!((l.taper_mm, l.size_pt), (10.0, 40.0));
+}
+
+#[test]
+fn fonts_and_cases_read_back_their_names() {
+    for f in Font::ALL {
+        assert_eq!(Font::from_name(f.name()), Some(f));
+        assert_eq!(Font::from_name(&format!(" {} ", f.name())), Some(f));
+    }
+    for c in Case::ALL {
+        assert_eq!(Case::from_name(c.name()), Some(c));
+    }
+    assert_eq!(Font::from_name("Serif"), None);
+    assert_eq!(Case::from_name("lower"), None);
+}
+
+#[test]
+fn words_and_line_kinds_are_told_apart() {
+    for k in ["label", "text", "callout", "name"] {
+        assert!(is_words_kind(k) && !is_line_kind(k), "{k}");
+    }
+    for k in ["wall", "ledge", "contour", "sketch"] {
+        assert!(is_line_kind(k) && !is_words_kind(k), "{k}");
+    }
+    for k in ["fill-sand", "station", "no-such-kind", ""] {
+        assert!(!is_line_kind(k) && !is_words_kind(k), "{k}");
+    }
+    assert_eq!(default_look(style("name")).size_pt, 12.0);
+    assert_eq!(default_look(style("label")).size_pt, 7.0);
+}
+
+#[test]
+fn presets_give_words_kinds_their_words_and_walls_their_taper() {
+    let text = default_look(style("text"));
+    let wall = default_look(style("wall"));
+    let classic = preset("Classic ink").unwrap();
+    let l = classic.kind_look("text", text.clone(), Ink::Text);
+    assert_eq!(
+        (l.font, l.italic, l.case, l.spacing_em),
+        (Font::Sans, false, Case::As, 0.0)
+    );
+    assert_eq!(
+        classic.kind_look("wall", wall.clone(), Ink::Text).taper_mm,
+        0.0
+    );
+
+    let blue = preset("Blueprint").unwrap();
+    for k in ["label", "text", "callout", "name"] {
+        let l = blue.kind_look(k, default_look(style(k)), Ink::Text);
+        assert_eq!(
+            (l.font, l.case, l.spacing_em),
+            (Font::Cond, Case::Upper, 0.15),
+            "{k}"
+        );
+        assert_eq!(
+            l.size_pt,
+            default_look(style(k)).size_pt,
+            "size stays the kind's"
+        );
+    }
+    let field = preset("Field sketch").unwrap();
+    let l = field.kind_look("name", default_look(style("name")), Ink::Text);
+    assert_eq!((l.font, l.italic), (Font::Serif, true));
+    assert_eq!(
+        field.kind_look("wall", wall.clone(), Ink::Text).taper_mm,
+        2.0
+    );
+    assert_eq!(
+        field
+            .kind_look("ledge", default_look(style("ledge")), Ink::Relief)
+            .taper_mm,
+        0.0
+    );
+    // a line kind keeps plain words, a words kind no taper
+    let w = field.kind_look("wall", wall, Ink::Text);
+    assert_eq!((w.font, w.italic), (Font::Sans, false));
+    assert_eq!(field.kind_look("text", text, Ink::Text).taper_mm, 0.0);
+}
+
+#[test]
+fn hand_ink_is_on_only_in_field_sketch() {
+    for p in cave_style::PRESETS {
+        assert_eq!(p.sheet.ink.on, p.name == "Field sketch", "{}", p.name);
+        assert_eq!(
+            (p.sheet.ink.wobble, p.sheet.ink.swell, p.sheet.ink.taper),
+            (0.5, 0.5, 0.5)
+        );
+    }
+}
+
+#[test]
+fn the_passage_name_is_a_words_kind_and_a_drawing_tool() {
+    let s = style("name");
+    assert_eq!(
+        (s.key, s.label, s.layer),
+        ("name", "Passage name", "CAVE-NAMES")
+    );
+    assert!(cave_style::DRAW_TOOLS.contains(&"name"));
+    let (_, ann) = cave_style::TOOL_GROUPS
+        .iter()
+        .find(|(g, _)| *g == "Annotation")
+        .unwrap();
+    assert_eq!(*ann, ["text", "name", "callout"]);
 }

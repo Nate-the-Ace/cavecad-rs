@@ -1,9 +1,9 @@
 //! Built-in map styles a caver can start from.
 
 use crate::Ink;
-use crate::look::{KindLook, Rgb, WEIGHT_RANGE_MM};
+use crate::look::{Case, Font, KindLook, Rgb, WEIGHT_RANGE_MM, is_line_kind, is_words_kind};
 use crate::page::{BarStyle, DEFAULT_PAGE_LOOK, NorthStyle, PageLook, TitleStyle};
-use crate::sheet::{DEFAULT_SHEET_LOOK, FillMode, Overlap, SheetLook, Texture};
+use crate::sheet::{DEFAULT_SHEET_LOOK, FillMode, INK_OFF, InkLook, Overlap, SheetLook, Texture};
 
 /// A built-in style: a paper, colours remapped by ink role, and a weight factor.
 #[derive(Clone, Copy, Debug)]
@@ -22,7 +22,32 @@ pub struct Preset {
     pub sheet: SheetLook,
     /// How sheets draw their title block, north arrow and scale bar under this preset.
     pub page: PageLook,
+    /// How every words kind's words look under this preset.
+    pub words: PresetWords,
+    /// Line kinds whose open ends taper under this preset, and over how many paper mm.
+    pub tapers: &'static [(&'static str, f64)],
 }
+
+/// The words look a preset gives every words kind (the size stays each kind's own).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PresetWords {
+    /// Type family.
+    pub font: Font,
+    /// Italic.
+    pub italic: bool,
+    /// Case.
+    pub case: Case,
+    /// Letter spacing, em.
+    pub spacing_em: f64,
+}
+
+/// Plain words: sans, upright, as typed, no extra spacing.
+pub const PLAIN_WORDS: PresetWords = PresetWords {
+    font: Font::Sans,
+    italic: false,
+    case: Case::As,
+    spacing_em: 0.0,
+};
 
 impl Preset {
     /// The look of a kind with ink `ink` and built-in look `base` under this preset.
@@ -40,6 +65,26 @@ impl Preset {
             ..base
         }
     }
+
+    /// The look of kind `key` with ink `ink` and built-in look `base` under this preset: [`Preset::look`], then the
+    /// preset's words look for a words kind and its taper for a line kind.
+    pub fn kind_look(&self, key: &str, base: KindLook, ink: Ink) -> KindLook {
+        let mut l = self.look(base, ink);
+        if is_words_kind(key) {
+            l.font = self.words.font;
+            l.italic = self.words.italic;
+            l.case = self.words.case;
+            l.spacing_em = self.words.spacing_em;
+        }
+        if is_line_kind(key) {
+            l.taper_mm = self
+                .tapers
+                .iter()
+                .find(|(k, _)| *k == key)
+                .map_or(0.0, |(_, mm)| *mm);
+        }
+        l
+    }
 }
 
 const fn c(r: u8, g: u8, b: u8) -> Rgb {
@@ -56,6 +101,8 @@ pub const PRESETS: &[Preset] = &[
         weight: 1.0,
         sheet: DEFAULT_SHEET_LOOK,
         page: DEFAULT_PAGE_LOOK,
+        words: PLAIN_WORDS,
+        tapers: &[],
     },
     Preset {
         name: "Field sketch",
@@ -82,12 +129,23 @@ pub const PRESETS: &[Preset] = &[
                 light: 315,
                 soft: 5,
             },
+            ink: InkLook {
+                on: true,
+                ..INK_OFF
+            },
         },
         page: PageLook {
             title: TitleStyle::Minimal,
             north: NorthStyle::Minimal,
             bar: BarStyle::Line,
         },
+        words: PresetWords {
+            font: Font::Serif,
+            italic: true,
+            case: Case::As,
+            spacing_em: 0.0,
+        },
+        tapers: &[("wall", 2.0)],
     },
     Preset {
         name: "Blueprint",
@@ -114,12 +172,20 @@ pub const PRESETS: &[Preset] = &[
                 light: 315,
                 soft: 5,
             },
+            ink: INK_OFF,
         },
         page: PageLook {
             title: TitleStyle::Banner,
             north: NorthStyle::Rose,
             bar: BarStyle::Line,
         },
+        words: PresetWords {
+            font: Font::Cond,
+            italic: false,
+            case: Case::Upper,
+            spacing_em: 0.15,
+        },
+        tapers: &[],
     },
     Preset {
         name: "Print B&W",
@@ -129,6 +195,8 @@ pub const PRESETS: &[Preset] = &[
         weight: 1.0,
         sheet: DEFAULT_SHEET_LOOK,
         page: DEFAULT_PAGE_LOOK,
+        words: PLAIN_WORDS,
+        tapers: &[],
     },
 ];
 

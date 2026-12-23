@@ -295,6 +295,11 @@ pub enum Field {
     FeatureMask,
     /// How big this symbol's or text's mask is against its own extent (1.0 its border, 1.1 ten percent larger). Empty: By Kind.
     FeatureMaskScale,
+    /// This one word's own type family on sheets (`sans`, `serif`, `mono`, `cond`), when it differs from its kind's
+    /// (Map Style). Empty: By Kind.
+    FeatureFont,
+    /// This one word's own italic on sheets: `1` italic, `0` upright, empty By Kind (Map Style).
+    FeatureItalic,
     /// Free-form tags.
     FeatureTags,
     /// Which symbol from the palette.
@@ -574,7 +579,8 @@ impl Field {
             FeatureFlip => (K::Feature, V::Flag),
             FeatureText | FeatureNote => (K::Feature, V::Text),
             FeatureAnchored => (K::Feature, V::Anchored),
-            FeatureStyle | FeatureStraight | FeatureColor | FeatureMask => (K::Feature, V::Text),
+            FeatureStyle | FeatureStraight | FeatureColor | FeatureMask | FeatureFont
+            | FeatureItalic => (K::Feature, V::Text),
             FeatureWeight | FeatureOpacity | FeatureMaskScale => (K::Feature, V::Number),
             FeatureTags => (K::Feature, V::Map),
             SymbolName => (K::Symbol, V::Text),

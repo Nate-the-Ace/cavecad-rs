@@ -6,27 +6,36 @@ use crate::{DrawError, blobs, drawn_in};
 use cave_doc::{Action, Document, Entity, Field, Value};
 use cave_id::Id;
 use cave_style::{
-    BarStyle, FillMode, MASK_SCALE_RANGE, NorthStyle, Overrides, PageParts, PartLook, Rgb,
-    SheetParts, Texture, TitleStyle, WEIGHT_RANGE_MM, clamp_soft, clamp_unit, known_linetype,
-    preset, snap_light,
+    BarStyle, Case, FillMode, Font, MASK_SCALE_RANGE, NorthStyle, Overrides, PageParts, PartLook,
+    Rgb, SIZE_RANGE_PT, SPACING_RANGE_EM, SheetParts, TAPER_RANGE_MM, Texture, TitleStyle,
+    WEIGHT_RANGE_MM, clamp_soft, clamp_unit, known_linetype, preset, snap_light,
 };
 use std::collections::BTreeMap;
 
 const PREFIX: &str = "style.";
 const PRESET_KEY: &str = "style.preset";
 const PAPER_KEY: &str = "style.paper";
-/// The parts of a kind's look a setting may hold.
-pub const LOOK_PARTS: [&str; 6] = [
+/// The parts of a kind's look a setting may hold: the line and mask parts, the words parts (`font` `sans`/`serif`/
+/// `mono`/`cond`, `italic` on or off, `case` `as`/`upper`/`small`, `spacing` 0 to 1 em, `size` 4 to 40 pt) and the
+/// line kinds' `taper` (0 to 10 paper mm). Any kind may hold any part; only words kinds draw the words parts and only
+/// line kinds the taper.
+pub const LOOK_PARTS: [&str; 12] = [
     "color",
     "weight",
     "opacity",
     "linetype",
     "mask",
     "maskscale",
+    "font",
+    "italic",
+    "case",
+    "spacing",
+    "size",
+    "taper",
 ];
 
 /// The sheet look's parts (spec 2026-12-23-sheet-passage-design), each stored as `style.<part>`.
-pub const SHEET_PARTS: [&str; 11] = [
+pub const SHEET_PARTS: [&str; 15] = [
     "fill.mode",
     "fill.color",
     "fill.opacity",
@@ -38,6 +47,10 @@ pub const SHEET_PARTS: [&str; 11] = [
     "overlap.covers",
     "overlap.light",
     "overlap.soft",
+    "ink.on",
+    "ink.wobble",
+    "ink.swell",
+    "ink.taper",
 ];
 
 /// The pseudo-kind an own preset files the sheet look's parts under (`["sheet", "fill.mode", "flat"]`).
@@ -54,14 +67,19 @@ pub const PAGE_KIND: &str = "page";
 /// True for a `style.*` key's tail that belongs to the sheet look (a part this version knows or a newer one), never to
 /// a kind.
 fn sheet_key(rest: &str) -> bool {
-    rest == "texture" || rest.starts_with("fill.") || rest.starts_with("overlap.")
+    rest == "texture"
+        || rest.starts_with("fill.")
+        || rest.starts_with("overlap.")
+        || rest.starts_with("ink.")
 }
 
 /// Kind names a kind's look may not take: they hold the sheet look (or file it in own presets).
-const RESERVED_KINDS: [&str; 5] = ["fill", "overlap", "texture", SHEET_KIND, PAGE_KIND];
+const RESERVED_KINDS: [&str; 6] = ["fill", "overlap", "texture", "ink", SHEET_KIND, PAGE_KIND];
 
 /// Index of a note's old colour in its style text (see `normalize_style`).
 const STYLE_COLOR_SLOT: usize = 11;
+/// Index of a note's type face in its style text (see `normalize_style`).
+const STYLE_FONT_SLOT: usize = 10;
 /// Index of a note's switches (`f` the old paper backing) in its style text (see `normalize_style`).
 const STYLE_FLAGS_SLOT: usize = 8;
 
@@ -69,12 +87,16 @@ fn number(text: &str) -> Option<f64> {
     text.trim().parse::<f64>().ok().filter(|n| n.is_finite())
 }
 
-/// The range a numeric look part (`weight` mm, `opacity`, `maskscale`) is held to, `None` for other parts.
+/// The range a numeric look part (`weight` mm, `opacity`, `maskscale`, `spacing` em, `size` pt, `taper` mm) is held
+/// to, `None` for other parts.
 fn part_range(part: &str) -> Option<(f64, f64)> {
     match part {
         "weight" => Some(WEIGHT_RANGE_MM),
         "opacity" => Some((0.0, 1.0)),
         "maskscale" => Some(MASK_SCALE_RANGE),
+        "spacing" => Some(SPACING_RANGE_EM),
+        "size" => Some(SIZE_RANGE_PT),
+        "taper" => Some(TAPER_RANGE_MM),
         _ => None,
     }
 }
@@ -101,6 +123,10 @@ fn read_sheet_part(p: &mut SheetParts, part: &str, text: &str) {
         "overlap.covers" => p.covers = mask_value(text),
         "overlap.light" => p.light = n().and_then(snap_light).map(f64::from),
         "overlap.soft" => p.soft = n().and_then(clamp_soft).map(f64::from),
+        "ink.on" => p.ink_on = mask_value(text),
+        "ink.wobble" => p.ink_wobble = n().and_then(clamp_unit),
+        "ink.swell" => p.ink_swell = n().and_then(clamp_unit),
+        "ink.taper" => p.ink_taper = n().and_then(clamp_unit),
         _ => {}
     }
 }
@@ -112,9 +138,11 @@ fn sheet_stored(part: &str, value: &str) -> Option<String> {
     match part {
         "fill.mode" => FillMode::from_name(value).map(|m| m.name().to_string()),
         "fill.color" => Rgb::parse(value).map(Rgb::hex),
-        "fill.opacity" | "fill.edge" => n().and_then(clamp_unit).map(crate::short_number),
+        "fill.opacity" | "fill.edge" | "ink.wobble" | "ink.swell" | "ink.taper" => {
+            n().and_then(clamp_unit).map(crate::short_number)
+        }
         "texture" => Texture::from_name(value).map(|t| t.name().to_string()),
-        "overlap.gap" | "overlap.dashed" | "overlap.shadow" | "overlap.covers" => {
+        "overlap.gap" | "overlap.dashed" | "overlap.shadow" | "overlap.covers" | "ink.on" => {
             switch_value(value)
         }
         "overlap.light" => n().and_then(snap_light).map(|l| l.to_string()),
@@ -191,6 +219,12 @@ pub fn map_style(doc: &Document) -> Overrides {
             "linetype" => p.linetype = Some(value.trim().to_string()).filter(|l| known_linetype(l)),
             "mask" => p.mask = mask_value(&value),
             "maskscale" => p.mask_scale = part_number(part, &value),
+            "font" => p.font = Font::from_name(&value),
+            "italic" => p.italic = mask_value(&value),
+            "case" => p.case = Case::from_name(&value),
+            "spacing" => p.spacing_em = part_number(part, &value),
+            "size" => p.size_pt = part_number(part, &value),
+            "taper" => p.taper_mm = part_number(part, &value),
             _ => {}
         }
     }
@@ -202,9 +236,13 @@ pub fn map_style(doc: &Document) -> Overrides {
 fn stored(part: &str, value: &str) -> Option<String> {
     match part {
         "color" => Rgb::parse(value).map(Rgb::hex),
-        "weight" | "opacity" | "maskscale" => part_number(part, value).map(crate::short_number),
+        "weight" | "opacity" | "maskscale" | "spacing" | "size" | "taper" => {
+            part_number(part, value).map(crate::short_number)
+        }
         "linetype" => Some(value.trim().to_string()).filter(|l| linetype_ok(l)),
-        "mask" => switch_value(value),
+        "mask" | "italic" => switch_value(value),
+        "font" => Font::from_name(value).map(|f| f.name().to_string()),
+        "case" => Case::from_name(value).map(|c| c.name().to_string()),
         _ => None,
     }
 }
@@ -231,7 +269,8 @@ fn kind_ok(kind: &str) -> bool {
 /// Actions that set one part of the sheet look (see [`SHEET_PARTS`]: `fill.mode` `none`/`flat`/`depth`/`height`,
 /// `fill.color` `#rrggbb`, `fill.opacity` and `fill.edge` 0 to 1, `texture` `none`/`grain`/`wash`/`parchment`/
 /// `linen`/`grid`/`rock`, `overlap.gap`/`.dashed`/`.shadow`/`.covers` on or off, `overlap.light` degrees snapped to a
-/// compass point, `overlap.soft` 1 to 12); nothing when unchanged.
+/// compass point, `overlap.soft` 1 to 12, `ink.on` on or off, `ink.wobble`/`.swell`/`.taper` 0 to 1); nothing when
+/// unchanged.
 pub fn set_sheet_look(doc: &Document, part: &str, value: &str) -> Result<Vec<Action>, DrawError> {
     if !SHEET_PARTS.contains(&part) {
         return Err(DrawError::BadStyle);
@@ -250,8 +289,8 @@ pub fn set_page_look(doc: &Document, part: &str, value: &str) -> Result<Vec<Acti
     Ok(blobs::put(doc, &format!("{PREFIX}{PAGE_KIND}.{part}"), &v))
 }
 
-/// Actions that set one part (`color`, `weight` mm, `opacity`, `linetype`, `mask`, `maskscale`) of a kind's look;
-/// nothing when unchanged.
+/// Actions that set one part (see [`LOOK_PARTS`]: `color`, `weight` mm, `opacity`, `linetype`, `mask`, `maskscale`,
+/// `font`, `italic`, `case`, `spacing` em, `size` pt, `taper` mm) of a kind's look; nothing when unchanged.
 pub fn set_kind_look(
     doc: &Document,
     kind: &str,
@@ -351,14 +390,40 @@ fn style_text_color(style: &str) -> Option<Rgb> {
 
 /// True when a leader's style text has its old paper backing switched on (flag `f`).
 fn style_text_backing(style: &str) -> bool {
+    style_text_flag(style, 'f')
+}
+
+/// True when a note's style text has switch `flag` on.
+fn style_text_flag(style: &str, flag: char) -> bool {
     style
         .split(';')
         .nth(STYLE_FLAGS_SLOT)
-        .is_some_and(|f| f.contains('f'))
+        .is_some_and(|f| f.contains(flag))
 }
 
+/// The type face a note's style text names for the working views (`serif`, `mono`; the usual face is empty, so none).
+fn style_text_font(style: &str) -> Option<Font> {
+    style
+        .split(';')
+        .nth(STYLE_FONT_SLOT)
+        .and_then(Font::from_name)
+        .filter(|f| *f != Font::Sans)
+}
+
+/// The parts of a drawn thing's own look, in the order [`item_look_text`] gives them.
+pub const ITEM_LOOK_PARTS: [&str; 7] = [
+    "color",
+    "weight",
+    "opacity",
+    "mask",
+    "maskscale",
+    "font",
+    "italic",
+];
+
 /// Actions that set (or, with `""`, clear back to By Kind) one part of a drawn thing's own look: `color` `#rrggbb`,
-/// `weight` paper mm, `opacity` 0 to 1, `mask` on or off, `maskscale` 1 to 3.
+/// `weight` paper mm, `opacity` 0 to 1, `mask` on or off, `maskscale` 1 to 3, `font` `sans`/`serif`/`mono`/`cond`,
+/// `italic` on or off.
 pub fn set_item_look(
     doc: &Document,
     id: Id,
@@ -390,6 +455,16 @@ pub fn set_item_look(
             Field::FeatureMask,
             Value::Text(stored("mask", value).ok_or(DrawError::BadStyle)?),
         ),
+        "font" if clear => (Field::FeatureFont, Value::Text(String::new())),
+        "font" => (
+            Field::FeatureFont,
+            Value::Text(stored("font", value).ok_or(DrawError::BadStyle)?),
+        ),
+        "italic" if clear => (Field::FeatureItalic, Value::Text(String::new())),
+        "italic" => (
+            Field::FeatureItalic,
+            Value::Text(stored("italic", value).ok_or(DrawError::BadStyle)?),
+        ),
         _ => return Err(DrawError::BadStyle),
     };
     let e = doc.entity(id).ok_or(DrawError::NoStations)?;
@@ -404,8 +479,9 @@ pub fn set_item_look(
     Ok(out)
 }
 
-/// A drawn thing's own look as `#rrggbb;mm;opacity;mask;maskscale` (mask `1`/`0`), each empty when By Kind (a note's
-/// old style colour and a leader's old paper backing count).
+/// A drawn thing's own look as `#rrggbb;mm;opacity;mask;maskscale;font;italic` (mask and italic `1`/`0`), each empty
+/// when By Kind (a note's old style colour, a leader's old paper backing, and a note's working-view font and italic
+/// count: they are the sheet's fallback).
 pub fn item_look_text(e: &Entity) -> String {
     let style = e.text(Field::FeatureStyle);
     let color = Rgb::parse(&e.text(Field::FeatureColor))
@@ -422,12 +498,61 @@ pub fn item_look_text(e: &Entity) -> String {
         None if style_text_backing(&style) => "1",
         None => "",
     };
+    let font = Font::from_name(&e.text(Field::FeatureFont))
+        .or_else(|| style_text_font(&style))
+        .map_or("", Font::name);
+    let italic = match mask_value(&e.text(Field::FeatureItalic)) {
+        Some(true) => "1",
+        Some(false) => "0",
+        None if style_text_flag(&style, 'i') => "1",
+        None => "",
+    };
     format!(
-        "{color};{};{};{mask};{}",
+        "{color};{};{};{mask};{};{font};{italic}",
         n(Field::FeatureWeight),
         n(Field::FeatureOpacity),
         n(Field::FeatureMaskScale)
     )
+}
+
+/// Actions that give each of `to` the own look of `from` (every part of [`ITEM_LOOK_PARTS`], as [`item_look_text`]
+/// reads it; a part `from` takes By Kind is cleared to By Kind on the target). `from` itself is skipped. Every target
+/// must be a drawn thing.
+pub fn copy_item_look(doc: &Document, from: Id, to: &[Id]) -> Result<Vec<Action>, DrawError> {
+    drawn_in(doc, from).ok_or(DrawError::NoStations)?;
+    let src = doc.entity(from).ok_or(DrawError::NoStations)?;
+    let text = item_look_text(src);
+    let values: Vec<&str> = text.split(';').collect();
+    let mut out = Vec::new();
+    for &id in to.iter().filter(|&&id| id != from) {
+        for (part, value) in ITEM_LOOK_PARTS.iter().zip(values.iter()) {
+            out.extend(set_item_look(doc, id, part, value)?);
+        }
+    }
+    Ok(out)
+}
+
+/// Actions that make a drawn thing's own look its kind's look: each part it sets is written into its kind's Map Style
+/// settings (`style.<kind>.<part>`) and cleared on the thing, which goes back to By Kind. Parts it leaves By Kind are
+/// untouched. A note's old style colour, backing, font and italic are written to the kind too, but stay in its style
+/// text (the working views' look), so they still read as its own afterwards.
+pub fn item_look_to_kind(doc: &Document, id: Id) -> Result<Vec<Action>, DrawError> {
+    let (_, kind) = drawn_in(doc, id).ok_or(DrawError::NoStations)?;
+    let e = doc.entity(id).ok_or(DrawError::NoStations)?;
+    let kind = kind.trim();
+    if !kind_ok(kind) {
+        return Err(DrawError::BadStyle);
+    }
+    let text = item_look_text(e);
+    let mut out = Vec::new();
+    for (part, value) in ITEM_LOOK_PARTS.iter().zip(text.split(';')) {
+        if value.is_empty() {
+            continue;
+        }
+        out.extend(set_kind_look(doc, kind, part, value)?);
+        out.extend(set_item_look(doc, id, part, "")?);
+    }
+    Ok(out)
 }
 
 /// Helpers for tests: a small surveyed cave to draw on.

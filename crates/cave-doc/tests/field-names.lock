@@ -159,3 +159,5 @@ FeatureWeight Feature Number
 FeatureOpacity Feature Number
 FeatureMask Feature Text
 FeatureMaskScale Feature Number
+FeatureFont Feature Text
+FeatureItalic Feature Text

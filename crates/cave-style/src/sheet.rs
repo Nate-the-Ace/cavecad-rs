@@ -116,6 +116,28 @@ pub struct Overlap {
     pub soft: u8,
 }
 
+/// Hand ink on sheets (spec 2026-12-23-sheet-words-ink-design K3): on or off, and how strongly lines wobble, swell and
+/// taper, each 0 to 1 (0.5 is the app's usual hand-ink look).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct InkLook {
+    /// Hand ink on sheets.
+    pub on: bool,
+    /// How much lines wander across, 0 to 1.
+    pub wobble: f64,
+    /// How much line width swells along, 0 to 1.
+    pub swell: f64,
+    /// How much strokes thin at their ends, 0 to 1.
+    pub taper: f64,
+}
+
+/// Hand ink off, every strength at the usual look.
+pub const INK_OFF: InkLook = InkLook {
+    on: false,
+    wobble: 0.5,
+    swell: 0.5,
+    taper: 0.5,
+};
+
 /// How a sheet draws the passage: fill, texture and overlaps.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -132,6 +154,8 @@ pub struct SheetLook {
     pub texture: Texture,
     /// How overlaps show.
     pub overlap: Overlap,
+    /// Hand ink on sheets.
+    pub ink: InkLook,
 }
 
 /// The look of a cave with no style (and of Classic ink): no fill, overlaps by gap and dashes, as sheets looked before.
@@ -149,6 +173,7 @@ pub const DEFAULT_SHEET_LOOK: SheetLook = SheetLook {
         light: 315,
         soft: 5,
     },
+    ink: INK_OFF,
 };
 
 impl Default for SheetLook {
@@ -204,6 +229,14 @@ pub struct SheetParts {
     pub light: Option<f64>,
     /// Shadow softness (rounded and held to 1 to 12 when resolved).
     pub soft: Option<f64>,
+    /// Hand ink on or off.
+    pub ink_on: Option<bool>,
+    /// Hand-ink wobble, 0 to 1.
+    pub ink_wobble: Option<f64>,
+    /// Hand-ink swell, 0 to 1.
+    pub ink_swell: Option<f64>,
+    /// Hand-ink taper, 0 to 1.
+    pub ink_taper: Option<f64>,
 }
 
 impl SheetParts {
@@ -233,6 +266,21 @@ impl SheetParts {
                     .and_then(snap_light)
                     .unwrap_or(base.overlap.light),
                 soft: self.soft.and_then(clamp_soft).unwrap_or(base.overlap.soft),
+            },
+            ink: InkLook {
+                on: self.ink_on.unwrap_or(base.ink.on),
+                wobble: self
+                    .ink_wobble
+                    .and_then(clamp_unit)
+                    .unwrap_or(base.ink.wobble),
+                swell: self
+                    .ink_swell
+                    .and_then(clamp_unit)
+                    .unwrap_or(base.ink.swell),
+                taper: self
+                    .ink_taper
+                    .and_then(clamp_unit)
+                    .unwrap_or(base.ink.taper),
             },
         }
     }
