@@ -42,3 +42,26 @@ export function nearestLight(deg: number): number {
 
 /** Whether a fill mode is a wash that wants the sheet's key (Decision 4). */
 export const isWash = (mode: string): boolean => mode === 'depth' || mode === 'height';
+
+/** The type families a Words kind can take (W2: the families every computer has, no font files). */
+export const FONTS: ['sans' | 'serif' | 'mono' | 'cond', string][] = [
+  ['sans', 'Sans'],
+  ['serif', 'Serif'],
+  ['mono', 'Mono'],
+  ['cond', 'Condensed'],
+];
+
+/** A Words kind's case (W3). */
+export const CASES: ['as' | 'upper' | 'small', string][] = [
+  ['as', 'As typed'],
+  ['upper', 'UPPER'],
+  ['small', 'Small caps'],
+];
+
+/** Which controls the Kind group shows for a palette entry: `words` (size pt, font, italic, case, spacing, and mask in a
+ *  side column), `line` (thickness, transparency, pattern and Taper ends) or `plain` (thickness, transparency, pattern). */
+export function kindLayout(look: { words?: boolean; line?: boolean } | undefined): 'words' | 'line' | 'plain' {
+  if (look?.words) return 'words';
+  if (look?.line) return 'line';
+  return 'plain';
+}

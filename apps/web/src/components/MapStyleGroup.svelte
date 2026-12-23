@@ -5,20 +5,22 @@
   // Passage (fill mode, tint, strength, darker near walls, paper texture) and Overlaps (Gap, Dashed, Shadow, Covers, the
   // shadow's light and softness) set the sheet look (docs/prototypes/sheet-passage-mockup.html). Page (title block, north
   // arrow and scale bar styles, and Add profile / Add inset frames on the shown stored sheet) follows
-  // docs/prototypes/sheet-layout-mockup.html. Two short rows each, to fit the ribbon's fixed height.
+  // docs/prototypes/sheet-layout-mockup.html. For a Words kind, Kind shows size (pt), font, italic, case and spacing with the
+  // mask in a side column; for a line kind it adds Taper ends; Ink sets hand ink on sheets (docs/prototypes/
+  // sheet-words-ink-mockup.html). Two short rows each, to fit the ribbon's fixed height.
   import { onMount } from 'svelte';
-  import { ChartSpline, Copy, Ellipsis, Layers, PictureInPicture2, RotateCcw, Save, Scissors, SquareDashed } from '@lucide/svelte';
+  import { ChartSpline, Copy, Ellipsis, Italic, Layers, PenTool, PictureInPicture2, RotateCcw, Save, Scissors, SquareDashed } from '@lucide/svelte';
   import { engine, engineLoaded, loadEngine, onPalette, type PageLook, type SheetLookPart, type TypeStyle } from '../lib/engine';
   import { sheet, setSheet, sheetInk, setSheetColour, sheetShown } from '../lib/sheet.svelte';
   import { changed } from '../lib/cave.svelte';
   import { pickFrame } from '../lib/viewframe.svelte';
   import { setShownPiece } from '../lib/sheet-export';
-  import { FILL_MODES, LIGHT_DIRECTIONS, TEXTURES, isWash, nearestLight } from '../lib/sheet-look-options';
+  import { CASES, FILL_MODES, FONTS, LIGHT_DIRECTIONS, TEXTURES, isWash, kindLayout, nearestLight } from '../lib/sheet-look-options';
   import { mapStyleStore, saveOwnPreset } from '../lib/map-style.svelte';
   import { ownPresetFrom } from '../lib/map-style-presets';
   import { LINETYPE_LABELS, PATTERN_PREFIX } from '../lib/line-style-text';
 
-  let { part }: { part: 'style' | 'kind' | 'passage' | 'overlaps' | 'page'; measure?: boolean } = $props();
+  let { part }: { part: 'style' | 'kind' | 'passage' | 'overlaps' | 'page' | 'ink'; measure?: boolean } = $props();
 
   // bumped whenever the palette is resolved again (a style edit, undo, a cave opened or synced)
   let version = $state(0);
@@ -68,6 +70,7 @@
   let kind = $state('wall');
   const current = $derived(groups.flatMap((g) => g.kinds).find((k) => k.key === kind));
   const look = $derived(current?.look);
+  const layout = $derived(kindLayout(look));
   const changedKind = (k: string) => !!style?.changedKinds[k];
 
   const patterns = $derived.by((): [string, string][] => {
@@ -152,6 +155,17 @@
   }
   const noFrames = 'Save the sheet first to add frames';
   const pct = (v: number | undefined) => Math.round((v ?? 0) * 100);
+  /** A number box's value, clamped, written as `p` (an empty or junk box writes nothing). */
+  function setNum(p: string, el: HTMLInputElement, lo: number, hi: number) {
+    const v = Number(el.value);
+    if (Number.isFinite(v) && el.value !== '') set(p, String(clamp(v, lo, hi)));
+  }
+  type InkPart = 'wobble' | 'swell' | 'taper';
+  const INK_SLIDERS: { k: InkPart; label: string; tip: string }[] = [
+    { k: 'wobble', label: 'Wobble', tip: 'How much lines wobble' },
+    { k: 'swell', label: 'Swell', tip: 'How much lines swell and thin' },
+    { k: 'taper', label: 'Taper', tip: 'How much line ends taper' },
+  ];
   type Switch = 'gap' | 'dashed' | 'shadow' | 'covers';
   const SWITCHES: { k: Switch; label: string; tip: string; icon: typeof Scissors }[] = [
     { k: 'gap', label: 'Gap', tip: 'Gap: the lower walls break where the upper passage crosses', icon: Scissors },
@@ -227,6 +241,22 @@
     <button class="tg big" disabled={!sheetShown.id} title={sheetShown.id ? 'Add a profile frame' : noFrames} onclick={() => addFrame('profile')}><ChartSpline size={20} strokeWidth={1.6} /><span>Profile</span></button>
     <button class="tg big" disabled={!sheetShown.id} title={sheetShown.id ? 'Add an inset map' : noFrames} onclick={() => addFrame('inset')}><PictureInPicture2 size={20} strokeWidth={1.6} /><span>Inset</span></button>
   </div>
+{:else if part === 'ink'}
+  {@const on = !!sl?.ink.on}
+  <div class="ovl">
+    <button class="tg big" class:on aria-pressed={on} disabled={!sl} title="Hand ink on sheets" onclick={() => setLook('ink.on', on ? '0' : '1')}><PenTool size={20} strokeWidth={1.6} /><span>Hand ink</span></button>
+    <div class="col">
+      {#each [INK_SLIDERS.slice(0, 1), INK_SLIDERS.slice(1)] as row}
+        <div class="row">
+          {#each row as s (s.k)}
+            {@const v = pct(sl?.ink[s.k] ?? 0.5)}
+            <span class="lbl">{s.label}</span>
+            <input type="range" class="ink" min="0" max="100" step="5" value={v} disabled={!on} onchange={(e) => setLook(`ink.${s.k}`, String(Number(e.currentTarget.value) / 100))} title={`${s.tip} ${v} %`} aria-label={s.label} />
+          {/each}
+        </div>
+      {/each}
+    </div>
+  </div>
 {:else if part === 'overlaps'}
   {@const shadow = !!sl?.overlap.shadow}
   <div class="ovl">
@@ -249,37 +279,72 @@
     </div>
   </div>
 {:else}
-  <div class="col">
-    <div class="row">
-      <select class="kind" value={kind} onchange={(e) => (kind = e.currentTarget.value)} aria-label="Kind" title="Kind">
-        {#each groups as g}
-          <optgroup label={g.name}>
-            {#each g.kinds as k}<option value={k.key}>{k.label}{changedKind(k.key) ? ' •' : ''}</option>{/each}
-          </optgroup>
-        {/each}
-      </select>
-      <input type="color" class="sw" value={look?.color ?? '#000000'} disabled={!look} onchange={(e) => set('color', e.currentTarget.value)} title="Colour" aria-label="Colour" />
-      <input type="number" min="0.05" max="3" step="0.05" value={look?.mm ?? ''} disabled={!look} onchange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v) && e.currentTarget.value !== '') set('weight', String(clamp(v, 0.05, 3))); }} title="Thickness, mm" aria-label="Thickness in mm" />
-      <span class="lbl">mm</span>
-      {#if changedKind(kind)}
-        <button class="ib" title="Back to the preset" onclick={() => tell(engine.clearKindLook(kind))}><RotateCcw size={16} strokeWidth={1.6} /></button>
-      {/if}
-    </div>
-    <div class="row">
-      {#if look}
-        {@const transparency = Math.round((1 - look.opacity) * 100)}
-        <input type="range" min="0" max="90" step="5" value={transparency} onchange={(e) => set('opacity', String(1 - Number(e.currentTarget.value) / 100))} title={`Transparency ${transparency} %`} aria-label="Transparency" />
-        <select class="pat" value={look.linetype} onchange={(e) => set('linetype', e.currentTarget.value)} title="Pattern" aria-label="Pattern">
-          {#each patterns as [v, t]}<option value={v}>{t}</option>{/each}
-          {#if !patterns.some(([v]) => v === look.linetype)}<option value={look.linetype}>{look.linetype}</option>{/if}
+  {@const reset = changedKind(kind)}
+  <div class="ovl">
+    <div class="col">
+      <div class="row">
+        <select class="kind" value={kind} onchange={(e) => (kind = e.currentTarget.value)} aria-label="Kind" title="Kind">
+          {#each groups as g}
+            <optgroup label={g.name}>
+              {#each g.kinds as k}<option value={k.key}>{k.label}{changedKind(k.key) ? ' •' : ''}</option>{/each}
+            </optgroup>
+          {/each}
         </select>
-        {#if current?.wordy}
-          <button class="ib" class:on={look.mask} aria-pressed={look.mask} title="Mask" onclick={() => set('mask', look.mask ? '0' : '1')}><SquareDashed size={16} strokeWidth={1.6} /></button>
-          <input type="number" min="1" max="3" step="0.05" value={look.maskScale} disabled={!look.mask} onchange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v) && e.currentTarget.value !== '') set('maskscale', String(clamp(v, 1, 3))); }} title="Mask size" aria-label="Mask size" />
-          <span class="lbl">×</span>
+        <input type="color" class="sw" value={look?.color ?? '#000000'} disabled={!look} onchange={(e) => set('color', e.currentTarget.value)} title="Colour" aria-label="Colour" />
+        {#if layout === 'words'}
+          <input type="number" min="4" max="40" step="0.5" value={look?.sizePt ?? ''} disabled={!look} onchange={(e) => setNum('size', e.currentTarget, 4, 40)} title="Size, pt" aria-label="Size in points" />
+          <span class="lbl">pt</span>
+        {:else}
+          <input type="number" min="0.05" max="3" step="0.05" value={look?.mm ?? ''} disabled={!look} onchange={(e) => setNum('weight', e.currentTarget, 0.05, 3)} title="Thickness, mm" aria-label="Thickness in mm" />
+          <span class="lbl">mm</span>
         {/if}
-      {/if}
+        {#if reset}
+          <button class="ib" title="Back to the preset" onclick={() => tell(engine.clearKindLook(kind))}><RotateCcw size={16} strokeWidth={1.6} /></button>
+        {/if}
+      </div>
+      <div class="row">
+        {#if look && layout === 'words'}
+          {@const sp = pct(look.spacing)}
+          <select class="font" value={look.font} onchange={(e) => set('font', e.currentTarget.value)} title="Font" aria-label="Font">
+            {#each FONTS as [v, t]}<option value={v}>{t}</option>{/each}
+          </select>
+          <button class="ib" class:on={look.italic} aria-pressed={look.italic} title="Italic" onclick={() => set('italic', look.italic ? '0' : '1')}><Italic size={16} strokeWidth={1.6} /></button>
+          <select class="case" value={look.case} onchange={(e) => set('case', e.currentTarget.value)} title="Case" aria-label="Case">
+            {#each CASES as [v, t]}<option value={v}>{t}</option>{/each}
+          </select>
+          <input type="range" class="spc" min="0" max="100" step="5" value={sp} onchange={(e) => set('spacing', String(Number(e.currentTarget.value) / 100))} title={`Letter spacing ${(sp / 100).toFixed(2)} em`} aria-label="Letter spacing" />
+        {:else if look}
+          {@const transparency = Math.round((1 - look.opacity) * 100)}
+          <input type="range" min="0" max="90" step="5" value={transparency} onchange={(e) => set('opacity', String(1 - Number(e.currentTarget.value) / 100))} title={`Transparency ${transparency} %`} aria-label="Transparency" />
+          <select class="pat" value={look.linetype} onchange={(e) => set('linetype', e.currentTarget.value)} title="Pattern" aria-label="Pattern">
+            {#each patterns as [v, t]}<option value={v}>{t}</option>{/each}
+            {#if !patterns.some(([v]) => v === look.linetype)}<option value={look.linetype}>{look.linetype}</option>{/if}
+          </select>
+          {#if layout === 'line'}
+            <span class="lbl">Taper</span>
+            <input type="number" min="0" max="10" step="0.5" value={look.taperMm} onchange={(e) => setNum('taper', e.currentTarget, 0, 10)} title="Taper ends, mm" aria-label="Taper ends in mm" />
+            <span class="lbl">mm</span>
+          {:else if current?.wordy}
+            <button class="ib" class:on={look.mask} aria-pressed={look.mask} title="Mask" onclick={() => set('mask', look.mask ? '0' : '1')}><SquareDashed size={16} strokeWidth={1.6} /></button>
+            <input type="number" min="1" max="3" step="0.05" value={look.maskScale} disabled={!look.mask} onchange={(e) => setNum('maskscale', e.currentTarget, 1, 3)} title="Mask size" aria-label="Mask size" />
+            <span class="lbl">×</span>
+          {/if}
+        {/if}
+      </div>
     </div>
+    {#if look && layout === 'words'}
+      {@const transparency = Math.round((1 - look.opacity) * 100)}
+      <div class="col">
+        <div class="row">
+          <button class="ib" class:on={look.mask} aria-pressed={look.mask} title="Mask" onclick={() => set('mask', look.mask ? '0' : '1')}><SquareDashed size={16} strokeWidth={1.6} /></button>
+          <input type="number" min="1" max="3" step="0.05" value={look.maskScale} disabled={!look.mask} onchange={(e) => setNum('maskscale', e.currentTarget, 1, 3)} title="Mask size" aria-label="Mask size" />
+          <span class="lbl">×</span>
+        </div>
+        <div class="row">
+          <input type="range" class="tr" min="0" max="90" step="5" value={transparency} onchange={(e) => set('opacity', String(1 - Number(e.currentTarget.value) / 100))} title={`Transparency ${transparency} %`} aria-label="Transparency" />
+        </div>
+      </div>
+    {/if}
   </div>
 {/if}
 
@@ -291,6 +356,11 @@
   .preset, .nm { width: 170px; }
   .kind { width: 130px; }
   .pat { width: 92px; }
+  .font { width: 92px; }
+  .case { width: 88px; }
+  .spc { width: 64px; }
+  .tr { width: 110px; }
+  .ink { width: 70px; }
   .fill { width: 120px; }
   .tex { width: 110px; }
   .light { width: 104px; }

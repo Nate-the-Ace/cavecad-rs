@@ -1,7 +1,7 @@
 // Own Map Style presets kept under cavecad.styles: saved from a cave's style, read back, unknown keys carried, and junk
 // never throws. Seeded so a failure can be replayed: FUZZ_SEED=<n> npm run test:mapstyle
 import { readOwnPresets, ownPresetFrom, upsertOwnPreset } from '../src/lib/map-style-presets.ts';
-import { LIGHT_DIRECTIONS, TEXTURES, FILL_MODES, nearestLight, isWash } from '../src/lib/sheet-look-options.ts';
+import { LIGHT_DIRECTIONS, TEXTURES, FILL_MODES, FONTS, CASES, nearestLight, isWash, kindLayout } from '../src/lib/sheet-look-options.ts';
 
 let failed = 0;
 const eq = (a: unknown, b: unknown, what: string) => {
@@ -33,6 +33,12 @@ eq(new Set(LIGHT_DIRECTIONS.map(([d]) => d)).size, 8, 'eight distinct points');
 eq([nearestLight(315), nearestLight(-45), nearestLight(350), nearestLight(721), nearestLight(NaN)], [315, 315, 0, 0, 315], 'nearest compass point');
 eq(TEXTURES.map(([t]) => t), ['none', 'grain', 'wash', 'parchment', 'linen', 'grid', 'rock'], 'textures');
 eq(FILL_MODES.filter(([m]) => isWash(m)).map(([m]) => m), ['depth', 'height'], 'washes want the key');
+
+// the Kind group's words and line controls (W3, K4): the four families and three cases the engine takes, and which rows a kind gets
+eq(FONTS.map(([f]) => f), ['sans', 'serif', 'mono', 'cond'], 'fonts');
+eq(CASES.map(([c]) => c), ['as', 'upper', 'small'], 'cases');
+eq([kindLayout({ words: true, line: false }), kindLayout({ words: false, line: true }), kindLayout({ words: false, line: false }), kindLayout(undefined), kindLayout({ words: true, line: true })],
+  ['words', 'line', 'plain', 'plain', 'words'], 'kind layouts');
 
 // fuzz: 2000 junk texts never throw and only give presets with a string name and base and array parts
 const seed = Number(process.env.FUZZ_SEED ?? 20261223) >>> 0;

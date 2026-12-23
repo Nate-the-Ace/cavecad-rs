@@ -140,6 +140,7 @@
       { name: 'Passage', items: [], custom: MapStyleGroup, props: { part: 'passage' } },
       { name: 'Overlaps', items: [], custom: MapStyleGroup, props: { part: 'overlaps' } },
       { name: 'Page', items: [], custom: MapStyleGroup, props: { part: 'page' } },
+      { name: 'Ink', items: [], custom: MapStyleGroup, props: { part: 'ink' } },
       { name: 'Section grid', items: [], custom: SheetGroup, props: { part: 'sections' } },
       { name: 'Save', items: [], custom: SheetGroup, props: { part: 'save' } },
     ],
