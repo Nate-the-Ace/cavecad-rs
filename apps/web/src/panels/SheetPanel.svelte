@@ -18,7 +18,7 @@
   import { showPanel } from '../lib/workspace.svelte';
   import { RATIO_RANGE } from '../lib/sheet-scale';
   import { drawSheetPicks, quickWindows, sheetHits, storedWindows, type SheetWindow } from '../lib/sheet-hit';
-  import { clearSheetPick, pickOnSheet, sheetPicked } from '../lib/sheet-pick.svelte';
+  import { clearSheetPick, copyingLook, pasteLookOn, pickOnSheet, setCopyingLook, sheetPicked } from '../lib/sheet-pick.svelte';
   import { highlightColor, isKindHidden } from '../lib/section-glyph';
   import type { ProfileSketch3d } from '../lib/engine';
 
@@ -157,6 +157,12 @@
     if (e.shiftKey) return false;
     const toggle = e.ctrlKey || e.metaKey;
     const id = sheetHits(drawn.windows, drawn.h, drawn.lines, p, shown.k, isKindHidden)[0];
+    if (copyingLook() && pickedHere().length) {
+      // Copy look (spec K1): what is clicked takes the picked item's look; the pick stays, and empty paper does nothing
+      if (id) pasteLookOn(id);
+      paint();
+      return true;
+    }
     if (!id) return toggle && pickedHere().length > 0; // Ctrl/⌘ on nothing keeps what is picked
     box.focus();
     pickOnSheet(chosen, id, toggle);
@@ -331,7 +337,10 @@
       return;
     }
     if (e.key !== 'Escape') return;
-    if (vf.inside) {
+    if (copyingLook()) {
+      setCopyingLook(false); // Escape ends Copy look first, keeping what is picked
+      e.stopPropagation();
+    } else if (vf.inside) {
       vf.inside = false;
       e.stopPropagation(); // the ribbon's Escape would let go of the pick (and so of the section grid) too
     } else if (grid.group) {
