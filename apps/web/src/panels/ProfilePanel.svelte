@@ -7,7 +7,7 @@
   import { onTheme } from '../lib/theme';
   import { Maximize } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
-  import { offerCommands } from '../lib/panel-commands';
+  import { offerCommands } from '../lib/panel-commands.svelte';
   import { lens, shownDirections } from '../lib/photo-directions.svelte';
   import { drawViewDirection } from '../lib/viewport/photo-mark';
   import { GRID_OPACITY_DEFAULT, drawGrid, gridChoice } from '../lib/sketch-grid';

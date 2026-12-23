@@ -3,7 +3,7 @@
   // 3D colour and Look are plain button groups (components/tabs/map-tab.ts).
   import { Box, Crosshair, Lock, LockOpen, Square } from '@lucide/svelte';
   import { cave, option, setOption, setShowSections } from '../../lib/cave.svelte';
-  import { panelCommands } from '../../lib/panel-commands';
+  import { panelCommands } from '../../lib/panel-commands.svelte';
   import { entrancePick, surface } from '../../lib/surface.svelte';
   import { CUBE_SIZES } from '../../lib/viewport/view-cube';
 

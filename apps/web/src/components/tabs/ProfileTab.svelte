@@ -4,7 +4,7 @@
   import { cave, option, setOption, setShowSections } from '../../lib/cave.svelte';
   import { engine } from '../../lib/engine';
   import { formatLength } from '../../lib/units';
-  import { panelCommands } from '../../lib/panel-commands';
+  import { panelCommands } from '../../lib/panel-commands.svelte';
 
   let { part }: { part: 'run' | 'show' } = $props();
   // the same list the panel reads (it keeps cave.run on one of them)

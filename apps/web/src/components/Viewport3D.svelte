@@ -1,6 +1,6 @@
 <script lang="ts">
   import { LOOK_FROM, mapCommands } from '../lib/map-commands';
-  import { offerCommands } from '../lib/panel-commands';
+  import { offerCommands } from '../lib/panel-commands.svelte';
   import { moveToOtherLevel } from '../lib/line-level';
   import { looks } from '../lib/ink';
   import { onMount, untrack } from 'svelte';
@@ -995,7 +995,7 @@
     mapCommands.fit = () => v.fit();
     mapCommands.look = (dir) => v.snapTo(dir);
     // the Map tab's View group (components/tabs/MapTab.svelte) switches the projection through the view
-    const offCommands = offerCommands('map', { fit: () => v.fit(), projection: () => projection, setProjection: (p) => v.setProjection(p) });
+    const offCommands = offerCommands('map', { projection: () => projection, setProjection: (p) => v.setProjection(p) }); // Fit is mapCommands.fit
 
     const ro = new ResizeObserver(() => v.resize(wrap.clientWidth, wrap.clientHeight));
     ro.observe(wrap);

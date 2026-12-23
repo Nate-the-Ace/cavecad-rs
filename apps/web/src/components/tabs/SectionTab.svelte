@@ -3,7 +3,7 @@
   import { ChevronLeft, ChevronRight } from '@lucide/svelte';
   import { cave, option, setOption, wireFilter } from '../../lib/cave.svelte';
   import { engine } from '../../lib/engine';
-  import { panelCommands } from '../../lib/panel-commands';
+  import { panelCommands } from '../../lib/panel-commands.svelte';
 
   let { part }: { part: 'station' | 'show' } = $props();
   // the same list the panel reads (it keeps cave.station on one of them)

@@ -13,7 +13,7 @@
   import { drawViewDirection } from '../lib/viewport/photo-mark';
   import { onTheme } from '../lib/theme';
   import { Maximize, ChevronLeft, ChevronRight } from '@lucide/svelte';
-  import { offerCommands } from '../lib/panel-commands';
+  import { offerCommands } from '../lib/panel-commands.svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
   import { GRID_OPACITY_DEFAULT, drawGrid, gridChoice } from '../lib/sketch-grid';
   import { looks } from '../lib/ink';
