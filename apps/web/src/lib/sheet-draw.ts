@@ -91,6 +91,7 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
     1, // the look's weight is already its paper size in these pixels (looks({ pxPerMm }, true)): no sheet scale on top
     '',
     (scene?.stations ?? []).map((s) => [s.at[0], s.at[1]] as [number, number]),
+    back, // the masks behind symbols and words are the paper's colour
   );
   g.restore();
   // the furniture
@@ -144,6 +145,7 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
           1, // the look's weight is already its paper size in these pixels (looks({ pxPerMm }, true)): no sheet scale on top
           '',
           [],
+          back, // the masks behind symbols and words are the paper's colour
         );
         if (!hidden.has('lrud')) {
           strokeIn(g, printLook('lrud')); // the measured LRUD ends
@@ -208,6 +210,7 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
       1, // the look's weight is already its paper size in these pixels (looks({ pxPerMm }, true)): no sheet scale on top
       '',
       (scene?.stations ?? []).map((s) => [s.at[0], s.at[1]] as [number, number]),
+      back, // the masks behind symbols and words are the paper's colour
     );
     g.restore();
     // the frame's own border, and its label above it

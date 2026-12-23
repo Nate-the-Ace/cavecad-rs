@@ -5,9 +5,10 @@
 
 import { drawing, fillLength, parseStyle, patternName, styleFor } from './line-style.svelte';
 import { lineMarksPx, strokeMarksPx } from './pattern-draw';
-import type { LookFn } from './ink';
+import type { Look, LookFn } from './ink';
 import { smooth } from './spline.ts';
-import { drawStamp, drawStampHalo, isStampKind, leaderLook, placement } from './symbols.ts';
+import { drawStamp, drawStampHalo, isStampKind, leaderLook, placement, stampExtents } from './symbols.ts';
+import { maskBox, paintMasks, type Box } from './mask.ts';
 import { drawMarks, isFillKind, marksFor } from './fills.ts';
 import { inkCurve } from './hand-ink.ts';
 import { handInkOn } from './hand-ink-option.ts';
@@ -104,7 +105,10 @@ function isChosen(selected: string | ReadonlySet<string>, id: string | undefined
 }
 
 /** Draws strokes as smooth curves through their fit points, in the look of their kind (width scaled
- *  by pen weight), `to` mapping section metres to pixels. The stroke with id `selected` gets a halo. */
+ *  by pen weight), `to` mapping section metres to pixels. The stroke with id `selected` gets a halo.
+ *  Given `paper` (a sheet's paper colour; sheets only), it draws in two passes: every line first, then a paper-coloured
+ *  mask behind each symbol or word whose look has mask on, then the symbols and words. Without it (the working views)
+ *  everything is drawn in one pass in its own order, and no mask is ever painted. */
 export function drawStrokes(
   g: CanvasRenderingContext2D,
   sketches: (Sketches[number] & { kind: string; id?: string })[],
@@ -114,6 +118,8 @@ export function drawStrokes(
   selected: string | ReadonlySet<string> = '',
   /** The survey's stations in the strokes' own coordinates (wall glyphs go on the side away from them). */
   survey: [number, number][] = [],
+  /** A sheet's paper colour: draws the stamps last, over the masks of those whose look asks for one. */
+  paper?: string,
 ): void {
   g.lineCap = 'round';
   g.lineJoin = 'round';
@@ -121,38 +127,50 @@ export function drawStrokes(
   const o = to(0, 0);
   const u = to(1, 0);
   const pxPerM = Math.hypot(u[0] - o[0], u[1] - o[1]); // how big a metre is here, for sizing patterns drawn on paper
+  type Stroke = (typeof sketches)[number];
+  /** Where a placed symbol, text or leader sits on the canvas, and its leader look. */
+  const stampAt = (k: Stroke, l: Look, style: string | undefined) => ({
+    // its first point is where it sits, its second says which way is up and how big
+    p0: to(k.points[0][0], k.points[0][1]),
+    p1: to(k.points[1][0], k.points[1][1]),
+    more: k.points.slice(2).map((q) => to(q[0], q[1])),
+    // a sheet's paper scale when it gives one; on a sheet the mask switch also paints a leader note's backing
+    look: { ...leaderLook(style, l.sheetPxPerMm ?? (pxPerM * drawing.scale) / 1000), ...(paper ? { mask: l.mask } : {}) },
+  });
+  /** Draws one placed symbol, text or leader. */
+  const drawOneStamp = (k: Stroke, l: Look, style: string | undefined) => {
+    const { p0, p1, more, look } = stampAt(k, l, style);
+    g.strokeStyle = l.color;
+    g.globalAlpha = l.alpha;
+    g.setLineDash([]);
+    g.lineWidth = Math.max(1, l.weight * scale * 0.7);
+    if (isChosen(selected, k.id) && (k.kind === 'callout' || k.kind === 'text')) {
+      // a text or a leader: its lines thickened and a box round its words
+      drawStampHalo(g, k.kind, p0, p1, (k as { text?: string }).text ?? '', look, more, highlightColor());
+      g.setLineDash([]);
+      g.lineWidth = Math.max(1, l.weight * scale * 0.7);
+    } else if (isChosen(selected, k.id)) {
+      const pl = placement(p0, p1);
+      g.strokeStyle = highlightColor();
+      g.globalAlpha = 0.9;
+      g.lineWidth = 3;
+      g.beginPath();
+      g.arc(pl.cx, pl.cy, pl.r + 6, 0, Math.PI * 2);
+      g.stroke();
+      g.strokeStyle = l.color;
+      g.globalAlpha = l.alpha;
+      g.lineWidth = Math.max(1, l.weight * scale * 0.7);
+    }
+    drawStamp(g, k.kind, p0, p1, (k as { text?: string }).text, look, more);
+  };
+  const stamps: { k: Stroke; l: Look; style: string | undefined }[] = [];
   for (const k of sketches) {
     if (hiddenTest(k.kind)) continue; // switched off in the Show menu
     const style = styleFor(k.id, k.style); // what is being dragged for this line, or what it has
     const l = look(k.kind, style, pxPerM, k.look);
     if (isStampKind(k.kind) && k.points.length >= 2) {
-      // A placed symbol: its first point is where it sits, its second says which way is up and how big.
-      const p0 = to(k.points[0][0], k.points[0][1]);
-      const p1 = to(k.points[1][0], k.points[1][1]);
-      g.strokeStyle = l.color;
-      g.globalAlpha = l.alpha;
-      g.setLineDash([]);
-      g.lineWidth = Math.max(1, l.weight * scale * 0.7);
-      const look = leaderLook(style, l.sheetPxPerMm ?? (pxPerM * drawing.scale) / 1000); // a sheet's paper scale when it gives one
-      const more = k.points.slice(2).map((q) => to(q[0], q[1]));
-      if (isChosen(selected, k.id) && (k.kind === 'callout' || k.kind === 'text')) {
-        // a text or a leader: its lines thickened and a box round its words
-        drawStampHalo(g, k.kind, p0, p1, (k as { text?: string }).text ?? '', look, more, highlightColor());
-        g.setLineDash([]);
-        g.lineWidth = Math.max(1, l.weight * scale * 0.7);
-      } else if (isChosen(selected, k.id)) {
-        const pl = placement(p0, p1);
-        g.strokeStyle = highlightColor();
-        g.globalAlpha = 0.9;
-        g.lineWidth = 3;
-        g.beginPath();
-        g.arc(pl.cx, pl.cy, pl.r + 6, 0, Math.PI * 2);
-        g.stroke();
-        g.strokeStyle = l.color;
-        g.globalAlpha = l.alpha;
-        g.lineWidth = Math.max(1, l.weight * scale * 0.7);
-      }
-      drawStamp(g, k.kind, p0, p1, (k as { text?: string }).text, look, more);
+      if (paper) stamps.push({ k, l, style }); // a sheet: drawn after the lines and the masks
+      else drawOneStamp(k, l, style);
       continue;
     }
     let curve = smooth(
@@ -225,6 +243,17 @@ export function drawStrokes(
         g.stroke();
       }
     }
+  }
+  if (paper && stamps.length) {
+    // a sheet: the masks over the lines, then the symbols and words over the masks
+    const boxes: Box[] = [];
+    for (const { k, l, style } of stamps) {
+      if (!l.mask) continue;
+      const { p0, p1, more, look } = stampAt(k, l, style);
+      for (const b of stampExtents(g, k.kind, p0, p1, (k as { text?: string }).text ?? '', look, more)) boxes.push(maskBox(b, l.maskScale));
+    }
+    paintMasks(g, boxes, paper);
+    for (const { k, l, style } of stamps) drawOneStamp(k, l, style);
   }
   g.setLineDash([]);
   g.globalAlpha = 1;
