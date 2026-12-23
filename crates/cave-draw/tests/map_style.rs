@@ -1,0 +1,233 @@
+//! Map Style kept in the cave (spec 2026-12-22-map-style-design): `style.*` settings and per-item fields as ops.
+
+use cave_doc::{ActorId, Document, Field, Value};
+use cave_draw::test_support::{frames, last_feature, two_station_cave};
+use cave_draw::{
+    DrawError, apply_preset, clear_kind_look, copy_stroke_fields, item_look_text, map_line,
+    map_style, set_item_look, set_kind_look, set_paper, set_stroke_style,
+};
+use cave_id::SeqIds;
+use cave_style::Rgb;
+
+fn copy_of(base: &Document, actor: u64) -> Document {
+    let mut d = Document::new(ActorId(actor));
+    for op in base.snapshot() {
+        d.apply(&op).unwrap();
+    }
+    d
+}
+
+/// A cave with two stations and one wall drawn on the Map.
+fn cave_with_line() -> (Document, cave_id::Id) {
+    let mut doc = two_station_cave();
+    let (made, acts) = map_line(
+        &doc,
+        &mut SeqIds::new(700),
+        "wall",
+        &[[0.0, 0.0], [5.0, 0.0]],
+        None,
+        &frames(),
+    )
+    .unwrap();
+    doc.edit(acts).unwrap();
+    let id = last_feature(&doc);
+    assert_eq!(id, made);
+    (doc, id)
+}
+
+#[test]
+fn a_cave_with_no_style_reads_empty_overrides() {
+    let doc = Document::new(ActorId(1));
+    let o = map_style(&doc);
+    assert_eq!(o.preset, "");
+    assert!(o.paper.is_none() && o.kinds.is_empty());
+}
+
+#[test]
+fn kind_parts_round_trip_and_bad_values_read_as_unset() {
+    let mut doc = Document::new(ActorId(1));
+    doc.edit(set_kind_look(&doc, "wall", "color", "#FF0000").unwrap())
+        .unwrap();
+    doc.edit(set_kind_look(&doc, "wall", "weight", "0.7").unwrap())
+        .unwrap();
+    doc.edit(set_paper(&doc, "#f3ecd9").unwrap()).unwrap();
+    let o = map_style(&doc);
+    let w = &o.kinds["wall"];
+    assert_eq!(w.color, Some(Rgb(255, 0, 0)));
+    assert_eq!(w.weight_mm, Some(0.7));
+    assert_eq!(o.paper.unwrap().hex(), "#f3ecd9");
+    assert!(set_kind_look(&doc, "wall", "color", "red").is_err());
+    assert!(set_kind_look(&doc, "wall", "glow", "1").is_err());
+    // a stored value this version cannot read reads as unset
+    doc.edit(cave_draw::blobs::put(&doc, "style.wall.opacity", "lots"))
+        .unwrap();
+    assert_eq!(map_style(&doc).kinds["wall"].opacity, None);
+    doc.edit(clear_kind_look(&doc, "wall")).unwrap();
+    assert!(!map_style(&doc).kinds.contains_key("wall"));
+}
+
+#[test]
+fn a_preset_replaces_the_whole_style_in_one_edit() {
+    let mut doc = Document::new(ActorId(1));
+    doc.edit(set_kind_look(&doc, "ledge", "opacity", "0.5").unwrap())
+        .unwrap();
+    doc.edit(set_paper(&doc, "#000000").unwrap()).unwrap();
+    let acts = apply_preset(&doc, "Blueprint").unwrap();
+    doc.edit(acts).unwrap();
+    let o = map_style(&doc);
+    assert_eq!(o.preset, "Blueprint");
+    assert!(o.paper.is_none() && o.kinds.is_empty());
+    assert!(matches!(
+        apply_preset(&doc, "Neon"),
+        Err(DrawError::BadStyle)
+    ));
+}
+
+#[test]
+fn an_item_takes_its_own_look_and_goes_back_to_by_kind() {
+    let (mut doc, id) = cave_with_line();
+    doc.edit(set_item_look(&doc, id, "weight", "0.6").unwrap())
+        .unwrap();
+    doc.edit(set_item_look(&doc, id, "color", "#00AA00").unwrap())
+        .unwrap();
+    assert_eq!(
+        doc.entity(id).unwrap().get(Field::FeatureWeight),
+        Value::Number(Some(0.6))
+    );
+    assert_eq!(item_look_text(doc.entity(id).unwrap()), "#00aa00;0.6;;;");
+    doc.edit(set_item_look(&doc, id, "weight", "9").unwrap())
+        .unwrap();
+    assert_eq!(
+        doc.entity(id).unwrap().get(Field::FeatureWeight),
+        Value::Number(Some(3.0))
+    );
+    doc.edit(set_item_look(&doc, id, "weight", "").unwrap())
+        .unwrap();
+    assert_eq!(
+        doc.entity(id).unwrap().get(Field::FeatureWeight),
+        Value::Number(None)
+    );
+}
+
+#[test]
+fn an_items_mask_scale_is_held_to_its_range() {
+    let (mut doc, id) = cave_with_line();
+    doc.edit(set_item_look(&doc, id, "maskscale", "1.25").unwrap())
+        .unwrap();
+    assert_eq!(item_look_text(doc.entity(id).unwrap()), ";;;;1.25");
+    doc.edit(set_item_look(&doc, id, "maskscale", "5").unwrap())
+        .unwrap();
+    assert_eq!(
+        doc.entity(id).unwrap().get(Field::FeatureMaskScale),
+        Value::Number(Some(3.0))
+    );
+    doc.edit(set_item_look(&doc, id, "maskscale", "").unwrap())
+        .unwrap();
+    assert_eq!(item_look_text(doc.entity(id).unwrap()), ";;;;");
+    doc.edit(set_kind_look(&doc, "label", "maskscale", "0.5").unwrap())
+        .unwrap();
+    assert_eq!(map_style(&doc).kinds["label"].mask_scale, Some(1.0));
+}
+
+#[test]
+fn a_notes_old_colour_moves_to_the_new_field() {
+    let (mut doc, id) = cave_with_line();
+    // the old place for a note's colour: slot 12 (index 11) of the style text
+    doc.edit(set_stroke_style(&doc, id, ";1;1;;;;1;0;;;;#ff0000;").unwrap())
+        .unwrap();
+    assert_eq!(
+        item_look_text(doc.entity(id).unwrap()),
+        "#ff0000;;;;",
+        "the old colour still reads"
+    );
+    let acts = set_item_look(&doc, id, "color", "#0000ff").unwrap();
+    assert_eq!(acts.len(), 2, "colour and style text in one action list");
+    doc.edit(acts).unwrap();
+    let e = doc.entity(id).unwrap();
+    assert_eq!(e.text(Field::FeatureColor), "#0000ff");
+    assert!(!e.text(Field::FeatureStyle).contains("#ff0000"));
+}
+
+#[test]
+fn a_mask_is_by_kind_on_or_off_and_a_leaders_backing_moves_to_it() {
+    let (mut doc, id) = cave_with_line();
+    doc.edit(set_kind_look(&doc, "label", "mask", "1").unwrap())
+        .unwrap();
+    assert_eq!(map_style(&doc).kinds["label"].mask, Some(true));
+    // the old paper backing: flag f in slot 9 (index 8) of the style text
+    doc.edit(set_stroke_style(&doc, id, ";1;1;;;;1;0;f;;;;").unwrap())
+        .unwrap();
+    assert_eq!(
+        item_look_text(doc.entity(id).unwrap()),
+        ";;;1;",
+        "old backing reads as mask on"
+    );
+    doc.edit(set_item_look(&doc, id, "mask", "0").unwrap())
+        .unwrap();
+    let e = doc.entity(id).unwrap();
+    assert_eq!(e.text(Field::FeatureMask), "0");
+    assert_eq!(e.text(Field::FeatureStyle), "", "the backing flag is gone");
+    assert_eq!(item_look_text(e), ";;;0;");
+    doc.edit(set_item_look(&doc, id, "mask", "1").unwrap())
+        .unwrap();
+    assert_eq!(item_look_text(doc.entity(id).unwrap()), ";;;1;");
+    doc.edit(set_item_look(&doc, id, "mask", "").unwrap())
+        .unwrap();
+    assert_eq!(
+        item_look_text(doc.entity(id).unwrap()),
+        ";;;;",
+        "By Kind, backing gone"
+    );
+    assert!(set_item_look(&doc, id, "mask", "maybe").is_err());
+}
+
+#[test]
+fn copying_a_strokes_fields_copies_its_own_look() {
+    let (mut doc, id) = cave_with_line();
+    let mut acts = set_item_look(&doc, id, "color", "#123456").unwrap();
+    acts.extend(set_item_look(&doc, id, "weight", "0.4").unwrap());
+    acts.extend(set_item_look(&doc, id, "opacity", "0.5").unwrap());
+    acts.extend(set_item_look(&doc, id, "mask", "1").unwrap());
+    acts.extend(set_item_look(&doc, id, "maskscale", "2").unwrap());
+    doc.edit(acts).unwrap();
+    let (other, made) = map_line(
+        &doc,
+        &mut SeqIds::new(800),
+        "wall",
+        &[[1.0, 1.0], [4.0, 1.0]],
+        None,
+        &frames(),
+    )
+    .unwrap();
+    doc.edit(made).unwrap();
+    doc.edit(copy_stroke_fields(&doc, id, other).unwrap())
+        .unwrap();
+    assert_eq!(
+        item_look_text(doc.entity(other).unwrap()),
+        "#123456;0.4;0.5;1;2"
+    );
+}
+
+#[test]
+fn two_people_changing_colour_and_weight_at_once_both_keep_theirs() {
+    let base = Document::new(ActorId(1));
+    let (mut x, mut y) = (copy_of(&base, 2), copy_of(&base, 3));
+    let ox = x
+        .edit(set_kind_look(&x, "wall", "color", "#ff0000").unwrap())
+        .unwrap()
+        .ops;
+    let oy = y
+        .edit(set_kind_look(&y, "wall", "weight", "0.8").unwrap())
+        .unwrap()
+        .ops;
+    let (mut p, mut q) = (copy_of(&base, 4), copy_of(&base, 5));
+    for op in ox.iter().chain(&oy) {
+        p.apply(op).unwrap();
+    }
+    for op in oy.iter().chain(&ox) {
+        q.apply(op).unwrap();
+    }
+    assert_eq!(p, q, "either order gives the same cave");
+    let w = &map_style(&p).kinds["wall"];
+    assert_eq!((w.color, w.weight_mm), (Some(Rgb(255, 0, 0)), Some(0.8)));
+}

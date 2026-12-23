@@ -18,6 +18,8 @@ pub use station_survey::{
 };
 
 pub mod blobs;
+pub mod map_style;
+pub use map_style::*;
 pub mod patterns;
 
 use cave_doc::{
@@ -242,7 +244,7 @@ fn spline(pts: &[[f64; 2]], widths: Option<Vec<f64>>, closed: bool) -> Result<Pa
 }
 
 /// What kind of drawing a feature is, if it is linework drawn in a view: `(view, kind)`.
-fn drawn_in(doc: &Document, id: Id) -> Option<(String, String)> {
+pub(crate) fn drawn_in(doc: &Document, id: Id) -> Option<(String, String)> {
     let e = doc.entity(id).filter(|e| e.kind() == Kind::Feature)?;
     let view = e.text(Field::FeatureView);
     [VIEW_PROFILE, VIEW_SECTION, VIEW_MAP]
@@ -661,7 +663,7 @@ fn halo_number(doc: &Document, key: &str) -> Option<f64> {
 }
 
 /// A number as short text (`6`, `0.25`).
-fn short_number(n: f64) -> String {
+pub(crate) fn short_number(n: f64) -> String {
     let r = (n * 1000.0).round() / 1000.0;
     format!("{r}")
 }
@@ -930,7 +932,7 @@ pub fn set_stroke_style(doc: &Document, id: Id, style: &str) -> Result<Vec<Actio
     }])
 }
 
-/// Actions that copy what a stroke carries besides its shape (style, flip, tags and trip) from `from` onto `to`.
+/// Actions that copy what a stroke carries besides its shape (style, own look, flip, tags and trip) from `from` onto `to`.
 /// `to` may be a stroke that the same edit is still adding. Only what `from` actually has is copied.
 pub fn copy_stroke_fields(doc: &Document, from: Id, to: Id) -> Result<Vec<Action>, DrawError> {
     drawn_in(doc, from).ok_or(DrawError::NoStations)?;
@@ -941,6 +943,11 @@ pub fn copy_stroke_fields(doc: &Document, from: Id, to: Id) -> Result<Vec<Action
         Field::FeatureFlip,
         Field::FeatureTags,
         Field::FeatureTrip,
+        Field::FeatureColor,
+        Field::FeatureWeight,
+        Field::FeatureOpacity,
+        Field::FeatureMask,
+        Field::FeatureMaskScale,
     ] {
         let value = e.get(field);
         if value != field.default_value() {

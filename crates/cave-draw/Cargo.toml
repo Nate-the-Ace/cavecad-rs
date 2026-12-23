@@ -14,6 +14,7 @@ cave-doc = { path = "../cave-doc" }
 cave-geom = { path = "../cave-geom" }
 cave-pattern = { path = "../cave-pattern" }
 cave-survey = { path = "../cave-survey" }
+cave-style = { path = "../cave-style" }
 
 [dev-dependencies]
 cave-symbols = { path = "../cave-symbols" }
