@@ -16,6 +16,7 @@ fn load(name: &str) -> Document {
 fn sane(p: &SheetPassage) {
     assert_eq!(p.tris.len(), p.tri_z.len());
     assert_eq!(p.tris.len(), p.tri_under.len());
+    assert_eq!(p.tris.len(), p.tri_covers.len());
     assert!(p.tris.iter().flatten().flatten().all(|v| v.is_finite()));
     assert!(p.tri_z.iter().all(|z| z.is_finite()));
     let (lo, hi) = p.z_range;

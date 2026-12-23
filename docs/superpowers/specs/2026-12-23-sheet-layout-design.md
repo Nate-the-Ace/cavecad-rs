@@ -10,8 +10,12 @@ Claude's call, for his review.**
 - L1. **Legend** is a furniture piece (`kind: legend`) with a **Legend** checkbox in the Show group, packed with title,
   scale bar, north arrow and key, drawn over the map on a paper backing, draggable (`PieceDef.at`) like the others.
   Its entries are built from what the sheet's frames actually show: each line/area kind present (drawn in its resolved
-  Map Style look: colour, weight, pattern), each symbol family present (one sample symbol), survey line, stations when
-  drawn. At most 12 entries, most-used first; two columns.
+  Map Style look: colour, weight, pattern), each symbol family present (one sample symbol), survey line; the survey
+  walls are keyed as `wall` with the sketched walls; no stations (sheets draw no station marks). At most 12 entries,
+  most-used first; two columns. On a stored sheet the Legend and Key checkboxes put that piece on or take it off
+  through one door (`sheet_set_piece`, one step in `sheets`); the web passes the legend's cached entry count to
+  `sheet_render`, so drawing and dragging never recount it. A profile frame's Run is a registry property; another
+  run re-centres the frame on that run's band.
 - L2. **Title block style** `boxed` (today), `banner` (full-width dark strip along the bottom with the name and the
   title lines on one row; in B&W it stays dark ink with paper text), `minimal` (words only, serif name, no box).
 - L3. **North arrow style** `arrow` (today, with the magnetic arm when declination is known), `rose` (eight-point

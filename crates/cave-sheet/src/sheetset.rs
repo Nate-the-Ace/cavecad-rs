@@ -378,6 +378,8 @@ pub enum SheetError {
     UnknownField,
     /// Only a profile frame shows a run (and it needs one).
     NotProfile,
+    /// Not a piece of furniture a sheet has (`title`, `bar`, `key`, `legend`, `north`).
+    UnknownPiece,
 }
 
 /// The range a frame's scale may take, as the N of 1:N (the drawing scale's range, `cave_draw::SCALE_RANGE`).
@@ -399,6 +401,10 @@ pub struct FrameEdit {
     pub hidden: Option<Vec<String>>,
     /// The run a profile frame shows (refused on any other frame).
     pub run: Option<String>,
+    /// The new run's profile band `[min along, min up, max along, max up]` metres, filled in by the caller (never
+    /// read from JSON): when `run` changes the frame, its map is centred on this band.
+    #[serde(skip)]
+    pub run_band: Option<[f64; 4]>,
 }
 
 /// `deg` turned into −180…180.
@@ -451,7 +457,14 @@ pub fn edit_frame(def: &mut SheetDef, frame: &str, e: &FrameEdit) -> Result<(), 
         f.label = v.trim().to_string();
     }
     if let Some(r) = &e.run {
-        f.shows = format!("{PROFILE_SHOWS}{}", r.trim());
+        let shows = format!("{PROFILE_SHOWS}{}", r.trim());
+        if shows != f.shows
+            && let Some(b) = e.run_band.filter(|b| b.iter().all(|v| v.is_finite()))
+        {
+            // another run: show its band's middle, as a new profile frame does
+            f.center = [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0];
+        }
+        f.shows = shows;
     }
     if let Some(v) = &e.hidden {
         let mut kinds: Vec<String> = Vec::new();
@@ -465,6 +478,35 @@ pub fn edit_frame(def: &mut SheetDef, frame: &str, e: &FrameEdit) -> Result<(), 
     if *f != before
         && let Some(a) = def.auto.as_mut()
     {
+        a.edited = true;
+    }
+    Ok(())
+}
+
+/// The furniture a sheet may have.
+pub const PIECE_KINDS: [&str; 5] = ["title", "bar", "key", "legend", "north"];
+
+/// Puts the piece `kind` on `def` (at its packed place) or takes it off. Nothing when it is already so; a change
+/// marks a generated sheet as changed by hand. An unknown kind is refused.
+pub fn set_piece(def: &mut SheetDef, kind: &str, on: bool) -> Result<(), SheetError> {
+    if !PIECE_KINDS.contains(&kind) {
+        return Err(SheetError::UnknownPiece);
+    }
+    let has = def.pieces.iter().any(|p| p.kind == kind);
+    if has == on {
+        return Ok(());
+    }
+    if on {
+        def.pieces.push(PieceDef {
+            kind: kind.to_string(),
+            frame: String::new(),
+            at: None,
+            extra: Default::default(),
+        });
+    } else {
+        def.pieces.retain(|p| p.kind != kind);
+    }
+    if let Some(a) = def.auto.as_mut() {
         a.edited = true;
     }
     Ok(())

@@ -47,6 +47,9 @@ pub struct SheetPassage {
     pub tri_z: Vec<f64>,
     /// Whether each triangle lies under another passage (draw these first, the open ones over them).
     pub tri_under: Vec<bool>,
+    /// Whether each triangle lies over another passage's floor in plan: the upper side of a
+    /// crossing, which casts the shadow and is what Covers paints paper under.
+    pub tri_covers: Vec<bool>,
     /// Lowest and highest floor height, metres (`(0, 0)` with no floor).
     pub z_range: (f64, f64),
     /// The survey walls in pieces, each over or under another passage.
@@ -79,15 +82,15 @@ pub fn sheet_passage(doc: &Document, use_adjustment: bool, filter: &ViewFilter) 
     let mut out = SheetPassage::default();
 
     // Walls: exactly the runs the scene draws, each run's own stations exempt.
+    let runs = cave_walls::wall_runs(&cave_walls::WallInput {
+        stations: &s.positions,
+        legs: &legs,
+        readings: &s.ex.readings,
+        lruds: &s.ex.lruds,
+        start_lruds: &s.ex.start_lruds,
+        splays: &splays,
+    });
     if filter.type_shown("passage-wall") {
-        let runs = cave_walls::wall_runs(&cave_walls::WallInput {
-            stations: &s.positions,
-            legs: &legs,
-            readings: &s.ex.readings,
-            lruds: &s.ex.lruds,
-            start_lruds: &s.ex.start_lruds,
-            splays: &splays,
-        });
         for run in runs.left.iter().chain(&runs.right) {
             let line: Vec<Pt> = cave_walls::outer_shell(&run.points)
                 .iter()
@@ -113,6 +116,41 @@ pub fn sheet_passage(doc: &Document, use_adjustment: bool, filter: &ViewFilter) 
         LoftMode::Full,
     );
     let owners = Owners::new(&legs, &pos);
+    let run_sets: Vec<HashSet<Id>> = runs
+        .left
+        .iter()
+        .chain(&runs.right)
+        .map(|r| r.stations.iter().copied().collect())
+        .collect();
+    let mut by_station: HashMap<Id, Vec<usize>> = HashMap::new();
+    for (i, set) in run_sets.iter().enumerate() {
+        for st in set {
+            by_station.entry(*st).or_default().push(i);
+        }
+    }
+    // A floor point's own passage is the wall run(s) of its leg, exactly as the walls are exempt.
+    let mut own_of: HashMap<usize, HashSet<Id>> = HashMap::new();
+    let mut own_for = |leg: usize| -> HashSet<Id> {
+        own_of
+            .entry(leg)
+            .or_insert_with(|| {
+                let (a, b) = (owners.legs[leg].2, owners.legs[leg].3);
+                let ra = by_station.get(&a).map_or(&[][..], Vec::as_slice);
+                let rb = by_station.get(&b).map_or(&[][..], Vec::as_slice);
+                let both: Vec<usize> = ra.iter().copied().filter(|r| rb.contains(r)).collect();
+                let pick: Vec<usize> = if both.is_empty() {
+                    ra.iter().chain(rb).copied().collect()
+                } else {
+                    both
+                };
+                let mut own = HashSet::from([a, b]);
+                for r in pick {
+                    own.extend(run_sets[r].iter().copied());
+                }
+                own
+            })
+            .clone()
+    };
     let mut small = Vec::new();
     for c in mesh.positions.as_chunks::<9>().0 {
         let t = [[c[0], c[1], c[2]], [c[3], c[4], c[5]], [c[6], c[7], c[8]]];
@@ -127,14 +165,20 @@ pub fn sheet_passage(doc: &Document, use_adjustment: bool, filter: &ViewFilter) 
                 (t[0][1] + t[1][1] + t[2][1]) / 3.0,
                 (t[0][2] + t[1][2] + t[2][2]) / 3.0,
             ];
-            let own = owners.own(mid);
+            // judged at the owner leg's centreline height, so a tall or sloping passage's floor
+            // is never "under" a neighbour of its own height
+            let (own, at) = match owners.own(mid) {
+                Some((leg, z)) => (own_for(leg), [mid[0], mid[1], z]),
+                None => (HashSet::new(), mid),
+            };
             out.tris.push([
                 [mm(t[0][0]), mm(t[0][1])],
                 [mm(t[1][0]), mm(t[1][1])],
                 [mm(t[2][0]), mm(t[2][1])],
             ]);
             out.tri_z.push(mm(mid[2]));
-            out.tri_under.push(feet.covers_point(mid, &own));
+            out.tri_under.push(feet.covers_point(at, &own));
+            out.tri_covers.push(feet.lies_over(at, &own));
         }
     }
     out.z_range = out
@@ -229,8 +273,9 @@ impl Owners {
         Owners { legs, cells }
     }
 
-    /// The stations of the leg nearest `p` (none when the cave has no placed leg).
-    fn own(&self, p: Pt) -> HashSet<Id> {
+    /// The leg nearest `p` and its centreline height at the point nearest `p` (none when the
+    /// cave has no placed leg).
+    fn own(&self, p: Pt) -> Option<(usize, f64)> {
         let key = ((p[0] / CELL).floor() as i64, (p[1] / CELL).floor() as i64);
         let near = |idx: &mut dyn Iterator<Item = usize>| {
             idx.map(|i| (seg_dist(p, self.legs[i].0, self.legs[i].1), i))
@@ -240,20 +285,28 @@ impl Owners {
             Some(v) => near(&mut v.iter().map(|&i| i as usize)),
             None => near(&mut (0..self.legs.len())),
         };
-        best.map(|(_, i)| HashSet::from([self.legs[i].2, self.legs[i].3]))
-            .unwrap_or_default()
+        best.map(|(_, i)| {
+            let (a, b) = (self.legs[i].0, self.legs[i].1);
+            (i, a[2] + seg_t(p, a, b) * (b[2] - a[2]))
+        })
+    }
+}
+
+/// How far along the segment `a-b` (0 to 1) its point nearest `p` lies.
+fn seg_t(p: Pt, a: Pt, b: Pt) -> f64 {
+    let (d, r) = (sub(b, a), sub(p, a));
+    let len2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    if len2 < 1e-12 {
+        0.0
+    } else {
+        ((r[0] * d[0] + r[1] * d[1] + r[2] * d[2]) / len2).clamp(0.0, 1.0)
     }
 }
 
 /// Distance from `p` to the segment `a-b`.
 fn seg_dist(p: Pt, a: Pt, b: Pt) -> f64 {
-    let (d, r) = (sub(b, a), sub(p, a));
-    let len2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-    let t = if len2 < 1e-12 {
-        0.0
-    } else {
-        ((r[0] * d[0] + r[1] * d[1] + r[2] * d[2]) / len2).clamp(0.0, 1.0)
-    };
+    let d = sub(b, a);
+    let t = seg_t(p, a, b);
     let q = [a[0] + t * d[0], a[1] + t * d[1], a[2] + t * d[2]];
     let e = sub(p, q);
     (e[0] * e[0] + e[1] * e[1] + e[2] * e[2]).sqrt()
@@ -281,6 +334,95 @@ mod tests {
             "nothing covers a lone passage"
         );
         assert!(p.walls.iter().all(|w| !w.under) && !p.walls.is_empty());
+    }
+
+    /// A shot list from `(from, to, distance, azimuth, inclination)` rows, every station with
+    /// the same walls.
+    fn cave(rows: &[(&str, &str, f64, f64, f64)], lrud: [f64; 4]) -> Document {
+        let [l, r, u, d] = lrud;
+        let shots: Vec<String> = rows
+            .iter()
+            .map(|(f, t, dist, az, inc)| {
+                format!(
+                    r#"{{"from":"{f}","to":"{t}","distance":{dist},"azimuth":{az},"inclination":{inc},"left":{l},"right":{r},"up":{u},"down":{d}}}"#
+                )
+            })
+            .collect();
+        let text = format!(
+            r#"{{"unit":"m","name":"m","trips":[{{"name":"m","startLrud":{{"left":{l},"right":{r},"up":{u},"down":{d}}}}}],"shots":[{}]}}"#,
+            shots.join(",")
+        );
+        cave_fixture::from_shot_list(&text, ActorId(1)).unwrap()
+    }
+
+    fn straight(n: usize, inclination: f64) -> Vec<(String, String, f64, f64, f64)> {
+        (0..n)
+            .map(|i| {
+                (
+                    format!("A{i}"),
+                    format!("A{}", i + 1),
+                    1.5,
+                    0.0,
+                    inclination,
+                )
+            })
+            .collect()
+    }
+
+    fn rows(v: &[(String, String, f64, f64, f64)]) -> Vec<(&str, &str, f64, f64, f64)> {
+        v.iter()
+            .map(|(f, t, d, a, i)| (f.as_str(), t.as_str(), *d, *a, *i))
+            .collect()
+    }
+
+    #[test]
+    fn a_tall_lone_passage_never_covers_its_own_floor() {
+        let legs = straight(12, 0.0);
+        let doc = cave(&rows(&legs), [4.0, 4.0, 1.0, 3.0]);
+        let p = sheet_passage(&doc, false, &ViewFilter::default());
+        assert!(!p.tris.is_empty());
+        assert_eq!(p.tri_under.iter().filter(|u| **u).count(), 0);
+        assert_eq!(p.tri_covers.iter().filter(|c| **c).count(), 0);
+    }
+
+    #[test]
+    fn a_sloping_lone_passage_never_covers_its_own_floor() {
+        let legs = straight(12, 30.0);
+        let doc = cave(&rows(&legs), [4.0, 4.0, 1.0, 1.0]);
+        let p = sheet_passage(&doc, false, &ViewFilter::default());
+        assert!(!p.tris.is_empty());
+        assert_eq!(p.tri_under.iter().filter(|u| **u).count(), 0);
+        assert_eq!(p.tri_covers.iter().filter(|c| **c).count(), 0);
+    }
+
+    #[test]
+    fn a_crossing_marks_the_upper_floor_covering_and_the_lower_under() {
+        // A runs north at height 0; a pitch from A0 climbs 6 m to B0, and B comes round to cross
+        // over A at y = 10 heading east. C0 makes A0 a junction so A and B are separate runs.
+        let mut v: Vec<(String, String, f64, f64, f64)> = (0..10)
+            .map(|i| (format!("A{i}"), format!("A{}", i + 1), 2.0, 0.0, 0.0))
+            .collect();
+        v.push(("A0".into(), "C0".into(), 2.0, 180.0, 0.0));
+        v.push(("A0".into(), "B0".into(), 6.0, 0.0, 90.0));
+        v.push(("B0".into(), "B1".into(), 10.0, 270.0, 0.0));
+        v.push(("B1".into(), "B2".into(), 10.0, 0.0, 0.0));
+        for i in 2..12 {
+            v.push((format!("B{i}"), format!("B{}", i + 1), 2.0, 90.0, 0.0));
+        }
+        let doc = cave(&rows(&v), [2.0, 2.0, 1.0, 1.0]);
+        let p = sheet_passage(&doc, false, &ViewFilter::default());
+        let under: Vec<usize> = (0..p.tris.len()).filter(|&i| p.tri_under[i]).collect();
+        let covers: Vec<usize> = (0..p.tris.len()).filter(|&i| p.tri_covers[i]).collect();
+        assert!(!under.is_empty() && !covers.is_empty());
+        assert!(
+            under.iter().all(|&i| p.tri_z[i] < 3.0),
+            "under is the lower floor"
+        );
+        assert!(
+            covers.iter().all(|&i| p.tri_z[i] > 3.0),
+            "covers is the upper floor"
+        );
+        assert!(under.iter().all(|i| !covers.contains(i)));
     }
 
     #[test]

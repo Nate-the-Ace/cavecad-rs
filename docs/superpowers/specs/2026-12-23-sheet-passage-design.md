@@ -63,15 +63,21 @@ packer sizes it.
 - `cave_scene`: `sheet_passage(doc, adjusted, filter)` → the passage floor in plan as triangles with their floor height
   (from the existing passage mesh, measured/footprint version), the floor range, and the survey walls split into pieces
   `over` / `under` (C7), plus, per under-piece, which upper passage covers it (for the gap and shadow clip).
+  Each floor triangle is judged at its own leg's centreline height with the stations of that leg's wall run(s)
+  exempt (the walls' own rule), and carries `tri_under` (beneath another passage) and `tri_covers` (over another
+  passage's floor: the upper side of a crossing). A lone passage, however tall or steep, has neither.
 - `cave-wasm`: doors `sheet_look()` / `set_sheet_look(part, value)` (one undo step in Settings) and
   `sheet_passage(adjusted, filter)`.
 
 ## Web (sheets only)
 
-- `lib/sheet-draw.ts` draws, in order: paper, texture (rock speckle masked to outside the passage), lower-level fill,
-  lower walls (dashed/lighter under the upper passage when Dashed; broken by a paper band along the upper walls when
-  Gap), shadow (offset by the light direction, blurred by softness, clipped to the lower passage), upper fill (hiding
-  what is beneath when Covers), walls and everything else as today, masks, stamps, furniture (with the key).
+- `lib/sheet-draw.ts` draws, in order: paper, texture over the whole paper inside the margins (again over each
+  frame's paper backing; rock speckle masked to outside the passage in plan frames), lower-level fill (every triangle
+  not `tri_covers`), lower walls (dashed/lighter under the upper passage when Dashed; broken by a paper band along the
+  upper walls when Gap), shadow (cast from the `tri_covers` floor, offset by the light direction, blurred by softness,
+  landing only on the lower floor outside the upper floor), Covers (paper under the `tri_covers` floor), upper fill,
+  walls and everything else as today, masks, stamps, furniture (with the key). Darker-near-walls shades the lower
+  layer along every wall and the upper layer only along the open (over) walls.
 - Sheets tab: two groups in `MapStyleGroup.svelte` (parts `passage` and `overlaps`) laid out as the mockup, inside
   `--ribbon-body`; the Key checkbox in the Show group (`SheetGroup.svelte`).
 - Working views untouched (`git diff` on cave-view.ts, ProfilePanel, SectionPanel, SketchPane stays empty).

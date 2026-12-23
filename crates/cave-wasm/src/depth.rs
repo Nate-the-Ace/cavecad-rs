@@ -529,7 +529,7 @@ mod tests {
         let layers = |dxf: &str| dxf.matches("\nLAYER\n").count();
         let sheet = crate::sheets::sheet_new("check", "ANSI B -- 17 x 11", false, 0.0, 0.0, 0.0);
         let before = (
-            crate::sheets::sheet_render(&sheet),
+            crate::sheets::sheet_render(&sheet, -1),
             layers(&crate::save_dxf(true)),
         );
         assert!(!depth_load(&pid, &bytes, &sha).starts_with("error"));
@@ -586,7 +586,7 @@ mod tests {
         );
         assert_eq!(
             (
-                crate::sheets::sheet_render(&sheet),
+                crate::sheets::sheet_render(&sheet, -1),
                 layers(&crate::save_dxf(true))
             ),
             before,

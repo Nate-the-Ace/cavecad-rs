@@ -194,6 +194,12 @@ impl Footprints {
                 d <= f.half && s * len <= len - CLEAR
             });
         }
+        self.any_foot(p, own, |foot_depth, p_depth| foot_depth - p_depth >= CLEAR)
+    }
+
+    /// True when some foot (not touching a station in `own`) holds `p` inside its outline seen
+    /// from the camera (orthographic) and `nearer(foot depth there, point depth)` holds.
+    fn any_foot(&self, p: Pt, own: &HashSet<Id>, nearer: impl Fn(f64, f64) -> bool) -> bool {
         let p = [dot(p, self.u), dot(p, self.v), dot(p, self.w)];
         let grid = self.grid.get_or_init(|| Grid::of(&self.feet));
         grid.near(p[0], p[1]).any(|i| {
@@ -210,8 +216,15 @@ impl Footprints {
             };
             let (cx, cy) = (f.a[0] + t * dx, f.a[1] + t * dy);
             let d = ((p[0] - cx).powi(2) + (p[1] - cy).powi(2)).sqrt();
-            d <= f.half && f.a[2] + t * (f.b[2] - f.a[2]) - p[2] >= CLEAR
+            d <= f.half && nearer(f.a[2] + t * (f.b[2] - f.a[2]), p[2])
         })
+    }
+
+    /// True when the point `p` lies over another passage (not one touching a station in `own`):
+    /// inside that passage's outline seen from the camera and at least [`CLEAR`] nearer the camera
+    /// than its centreline there. The other side of [`Footprints::covers_point`]; orthographic only.
+    pub(crate) fn lies_over(&self, p: Pt, own: &HashSet<Id>) -> bool {
+        self.any_foot(p, own, |foot_depth, p_depth| p_depth - foot_depth >= CLEAR)
     }
 
     /// Splits the polyline `pts` into pieces in the open and pieces under another passage.

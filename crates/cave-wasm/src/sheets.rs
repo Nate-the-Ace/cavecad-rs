@@ -99,6 +99,7 @@ fn said(e: SheetError) -> String {
         SheetError::LastFrame => "a sheet keeps at least one viewframe".into(),
         SheetError::UnknownField => "no such title block field".into(),
         SheetError::NotProfile => "only a profile frame shows a run, and it needs one".into(),
+        SheetError::UnknownPiece => "no such piece of furniture".into(),
     }
 }
 
@@ -177,11 +178,12 @@ fn context(doc: &Document) -> Context {
     }
 }
 
-/// [`context`] with the legend's entry count when `def` has a legend (working it out reads the whole map).
-fn context_for(doc: &Document, def: &SheetDef) -> Context {
+/// [`context`] with the legend's entry count when `def` has a legend: `known` when the caller has it (the web
+/// keeps each sheet's legend until the cave changes), else worked out here (that reads the whole map).
+fn context_for(doc: &Document, def: &SheetDef, known: Option<u8>) -> Context {
     let mut ctx = context(doc);
     if def.pieces.iter().any(|p| p.kind == "legend") {
-        ctx.legend_entries = legend(doc, Some(def)).len() as u8;
+        ctx.legend_entries = known.unwrap_or_else(|| legend(doc, Some(def)).len() as u8);
     }
     ctx
 }
@@ -195,11 +197,11 @@ const NOT_IN_LEGEND: [&str; 4] = ["text", "callout", "label", "closure-note"];
 /// One line of a sheet's legend.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct LegendEntry {
-    /// The palette key it is drawn with (`wall`, `symfam-formations`, `centerline`, `station`, ...).
+    /// The palette key it is drawn with (`wall`, `symfam-formations`, `centerline`, ...).
     pub kind: String,
     /// The words beside its sample.
     pub label: String,
-    /// How many of it the sheet shows (lines, symbols, legs or stations).
+    /// How many of it the sheet shows (lines, symbols or legs).
     pub count: usize,
     /// For a symbol family, its most used symbol (the sample to draw).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -222,8 +224,9 @@ fn placed(f: &sheetset::Viewframe) -> sheetset::Placed {
 }
 
 /// The legend of sheet `def` (`None`: the whole map, as the quick sheet shows it): every line kind and symbol family
-/// with something inside one of its plan frames that does not hide it, the survey line and stations likewise, and
-/// the walls from the survey; most used first (then by key), at most [`cave_sheet::LEGEND_MAX`].
+/// with something inside one of its plan frames that does not hide it, and the survey line likewise; the survey's
+/// walls count as `wall`, with the sketched walls (both are drawn as the cave's walls). No stations: sheets draw no
+/// station marks. Most used first (then by key), at most [`cave_sheet::LEGEND_MAX`].
 fn legend(doc: &Document, def: Option<&SheetDef>) -> Vec<LegendEntry> {
     let plans: Vec<sheetset::Placed> = def
         .map(|d| {
@@ -291,14 +294,9 @@ fn legend(doc: &Document, def: Option<&SheetDef>) -> Vec<LegendEntry> {
             count("centerline", &label_of("centerline"), None);
         }
     }
-    for st in &scene.stations {
-        if shows([st.at[0], st.at[1]], &["station"]) {
-            count("station", &label_of("station"), None);
-        }
-    }
     for wall in &scene.walls {
         if wall.iter().any(|p| shows([p[0], p[1]], &["passage-wall"])) {
-            count("passage-wall", &label_of("passage-wall"), None);
+            count("wall", &label_of("wall"), None);
         }
     }
     let mut out: Vec<LegendEntry> = counts
@@ -363,7 +361,7 @@ fn drawn_boxes(doc: &Document, def: &SheetDef) -> Vec<[f64; 4]> {
 
 /// What a new frame on `def` keeps clear of: its furniture where it is drawn, and the map's drawing.
 fn blocked(doc: &Document, def: &SheetDef) -> Vec<[f64; 4]> {
-    let mut b = sheetset::furniture_boxes_in(def, &context_for(doc, def));
+    let mut b = sheetset::furniture_boxes_in(def, &context_for(doc, def, None));
     b.extend(drawn_boxes(doc, def));
     b
 }
@@ -428,13 +426,17 @@ pub fn sheet_new(
 }
 
 /// A stored sheet drawn: `{w, h, frames, shapes, warnings}` (inches), or `null`. The title block follows the notebook.
+/// `legend_entries` is how many entries the sheet's legend lists, as `sheet_legend` gave them (the web keeps them
+/// until the cave changes, so drawing and dragging never read the whole map again); negative: work it out here.
 #[wasm_bindgen]
-pub fn sheet_render(id: &str) -> String {
+pub fn sheet_render(id: &str, legend_entries: i32) -> String {
+    let max = i32::from(cave_sheet::LEGEND_MAX);
+    let known = (legend_entries >= 0).then(|| legend_entries.min(max) as u8);
     DOC.with(|d| {
         let slot = d.borrow();
         let out = slot.as_ref().and_then(|doc| {
             let def = all(doc).into_iter().find(|s| s.id == id)?;
-            sheetset::render(&def, &context_for(doc, &def))
+            sheetset::render(&def, &context_for(doc, &def, known))
         });
         serde_json::to_string(&out).unwrap_or_else(|_| "null".into())
     })
@@ -790,12 +792,26 @@ pub fn sheet_set_values(group: &str, values: &str) -> String {
 }
 
 /// Changes one viewframe of a stored sheet (`edit` is JSON: any of `feet_per_inch`, `twist`, `locked`, `label`,
-/// `hidden`). One undo step in `sheets`. Returns `ok` or `error: ...` in words.
+/// `hidden`, `run`). A profile frame given another `run` is centred on that run's band. One undo step in `sheets`.
+/// Returns `ok` or `error: ...` in words.
 #[wasm_bindgen]
 pub fn sheet_set_frame(sheet: &str, frame: &str, edit: &str) -> String {
-    change_sheet(sheet, |_, def| {
-        let e: FrameEdit = serde_json::from_str(edit).map_err(|e| e.to_string())?;
+    change_sheet(sheet, |doc, def| {
+        let mut e: FrameEdit = serde_json::from_str(edit).map_err(|e| e.to_string())?;
+        if let Some(run) = e.run.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
+            e.run_band = cave_scene::profile_scene(doc, run, ADJUSTED).and_then(|b| b.bounds);
+        }
         sheetset::edit_frame(def, frame, &e).map_err(said)
+    })
+}
+
+/// Puts a piece of furniture (`title`, `bar`, `key`, `legend` or `north`) on a stored sheet at its packed place, or
+/// takes it off ([`sheetset::set_piece`]). Nothing when it is already so. One undo step in `sheets`. Returns `ok` or
+/// `error: ...` in words.
+#[wasm_bindgen]
+pub fn sheet_set_piece(sheet: &str, kind: &str, on: bool) -> String {
+    change_sheet(sheet, |_, def| {
+        sheetset::set_piece(def, kind, on).map_err(said)
     })
 }
 
@@ -1033,8 +1049,8 @@ pub fn sheet_add_inset(sheet: &str) -> String {
 
 /// The legend of a stored sheet (empty `sheet`: the whole map, for the quick sheet), as JSON
 /// `[{kind, label, count, sample?}]`: each line kind and symbol family (`symfam-…`, with its most used symbol as
-/// `sample`) with something in the sheet's plan frames that they do not hide, `centerline`, `station` and
-/// `passage-wall` likewise; most used first, at most 12. `[]` for no cave or no such sheet.
+/// `sample`) with something in the sheet's plan frames that they do not hide, and `centerline` likewise; the survey's
+/// walls count as `wall`; most used first, at most 12. `[]` for no cave or no such sheet.
 #[wasm_bindgen]
 pub fn sheet_legend(sheet: &str) -> String {
     DOC.with(|d| {
@@ -1635,8 +1651,12 @@ mod layout_tests {
         sorted_and_short(&whole);
         let kinds: Vec<&str> = whole.iter().map(|e| e["kind"].as_str().unwrap()).collect();
         assert!(
-            kinds.contains(&"centerline") && kinds.contains(&"station"),
+            kinds.contains(&"centerline") && kinds.contains(&"wall"),
             "{kinds:?}"
+        );
+        assert!(
+            !kinds.contains(&"station") && !kinds.contains(&"passage-wall"),
+            "no station marks on a sheet, and the survey walls key as walls: {kinds:?}"
         );
         // a symbol put on the map shows as its family, with itself as the sample
         let b = bounds();
@@ -1659,12 +1679,12 @@ mod layout_tests {
         let id = whole_cave_sheet();
         let on_sheet = entries(&id);
         sorted_and_short(&on_sheet);
-        assert!(on_sheet.iter().any(|e| e["kind"] == "station"));
+        assert!(on_sheet.iter().any(|e| e["kind"] == "centerline"));
         assert_eq!(
-            sheet_set_frame(&id, "main", r#"{"hidden":["station"]}"#),
+            sheet_set_frame(&id, "main", r#"{"hidden":["centerline"]}"#),
             "ok"
         );
-        assert!(!entries(&id).iter().any(|e| e["kind"] == "station"));
+        assert!(!entries(&id).iter().any(|e| e["kind"] == "centerline"));
         assert_eq!(sheet_legend("no-such-sheet"), "[]");
     }
 
@@ -1680,7 +1700,7 @@ mod layout_tests {
             extra: Default::default(),
         });
         assert_eq!(sheet_put(&serde_json::to_string(&def).unwrap()), "ok");
-        let r: serde_json::Value = serde_json::from_str(&sheet_render(&id)).unwrap();
+        let r: serde_json::Value = serde_json::from_str(&sheet_render(&id, -1)).unwrap();
         let l = r["shapes"]
             .as_array()
             .unwrap()
@@ -1694,6 +1714,46 @@ mod layout_tests {
             "{}",
             r["warnings"]
         );
+        // the count the web already has is used as given (held to 12), so drawing never reads the map again
+        let rows = |n: i32| {
+            let r: serde_json::Value = serde_json::from_str(&sheet_render(&id, n)).unwrap();
+            let l = r["shapes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|s| s["t"] == "legend")
+                .cloned()
+                .unwrap();
+            l["rows"].as_u64().unwrap()
+        };
+        assert_eq!(rows(3), 2);
+        assert_eq!(rows(500), 6);
+    }
+
+    #[test]
+    fn pieces_go_on_and_off_through_one_door() {
+        pitfall();
+        let id = whole_cave_sheet();
+        let count = |k: &str| sheet(&id).pieces.iter().filter(|p| p.kind == k).count();
+        let has_shape = |t: &str| {
+            let r: serde_json::Value = serde_json::from_str(&sheet_render(&id, -1)).unwrap();
+            r["shapes"].as_array().unwrap().iter().any(|s| s["t"] == t)
+        };
+        for (k, shape) in [("legend", "legend"), ("key", "keyramp")] {
+            assert_eq!(sheet_set_piece(&id, k, true), "ok");
+            assert_eq!(count(k), 1);
+            assert!(has_shape(shape), "{k} drawn");
+            let before = sheet(&id);
+            assert_eq!(sheet_set_piece(&id, k, true), "ok");
+            assert_eq!(sheet(&id), before, "on twice changes nothing");
+            assert_eq!(sheet_set_piece(&id, k, false), "ok");
+            assert_eq!(count(k), 0);
+            assert!(!has_shape(shape));
+            assert_eq!(sheet_set_piece(&id, k, false), "ok");
+            assert_eq!(count(k), 0);
+        }
+        assert!(sheet_set_piece(&id, "station", true).starts_with("error"));
+        assert!(sheet_set_piece("no-such-sheet", "key", true).starts_with("error"));
     }
 
     #[test]
@@ -1707,7 +1767,7 @@ mod layout_tests {
                 .iter()
                 .any(|s| s["t"] == "styled")
         };
-        let render = || serde_json::from_str::<serde_json::Value>(&sheet_render(&id)).unwrap();
+        let render = || serde_json::from_str::<serde_json::Value>(&sheet_render(&id, -1)).unwrap();
         assert!(!styled(&render()));
         assert_eq!(crate::style::set_page_look("title", "banner"), "ok");
         assert!(styled(&render()));
@@ -1777,6 +1837,41 @@ mod layout_tests {
         assert!(sheet(&id).frames.iter().any(|f| f.id == p));
         assert_eq!(sheet_add_profile(&id, "no-such-run"), "error: no such run");
         assert_eq!(sheet_add_inset("nope"), "error: no such sheet");
+    }
+
+    #[test]
+    fn a_profile_frame_given_another_run_shows_that_runs_middle() {
+        pitfall();
+        let id = whole_cave_sheet();
+        let p = sheet_add_profile(&id, "");
+        let first = sheetset::profile_run(sheet(&id).frames.iter().find(|f| f.id == p).unwrap())
+            .unwrap()
+            .to_string();
+        let runs: Vec<serde_json::Value> =
+            serde_json::from_str(&crate::profile_runs(ADJUSTED)).unwrap();
+        let other = runs
+            .iter()
+            .map(|r| r["key"].as_str().unwrap().to_string())
+            .find(|k| *k != first)
+            .expect("Pitfall Cave has more than one run");
+        let band: serde_json::Value =
+            serde_json::from_str(&crate::profile_band(&other, ADJUSTED)).unwrap();
+        let b: Vec<f64> = band["bounds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_f64().unwrap())
+            .collect();
+        let edit = serde_json::json!({ "run": other }).to_string();
+        assert_eq!(sheet_set_frame(&id, &p, &edit), "ok");
+        let f = sheet(&id).frames.into_iter().find(|f| f.id == p).unwrap();
+        assert_eq!(f.shows, format!("profile:{other}"));
+        let mid = [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0];
+        assert!((f.center[0] - mid[0]).abs() < 1e-9 && (f.center[1] - mid[1]).abs() < 1e-9);
+        // one step in the sheet's history
+        assert!(undo("sheets"));
+        let f = sheet(&id).frames.into_iter().find(|f| f.id == p).unwrap();
+        assert_eq!(f.shows, format!("profile:{first}"));
     }
 
     #[test]

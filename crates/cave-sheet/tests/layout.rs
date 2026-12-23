@@ -735,3 +735,60 @@ fn adding_frames_is_the_same_wherever_it_is_done() {
         assert!(!overlaps(d.frames[1].rect, d.frames[2].rect));
     }
 }
+
+#[test]
+fn a_profile_frame_given_another_run_is_centred_on_its_band() {
+    let mut def = sheetset::blank("s", "S", PAPER, false, [0.0, 0.0], 50.0).unwrap();
+    let id = add_profile_frame(&mut def, "A", [0.0, 0.0, 10.0, 5.0], &[]).unwrap();
+    let frame = |d: &sheetset::SheetDef| d.frames.iter().find(|f| f.id == id).unwrap().clone();
+    let rect = frame(&def).rect;
+    let e = FrameEdit {
+        run: Some("B".into()),
+        run_band: Some([100.0, -20.0, 140.0, 0.0]),
+        ..FrameEdit::default()
+    };
+    sheetset::edit_frame(&mut def, &id, &e).unwrap();
+    assert_eq!(frame(&def).center, [120.0, -10.0], "the new run's middle");
+    assert_eq!(
+        frame(&def).rect,
+        rect,
+        "the frame stays where it is on the paper"
+    );
+    // the same run again leaves a panned view alone
+    def.frames.iter_mut().find(|f| f.id == id).unwrap().center = [1.0, 2.0];
+    sheetset::edit_frame(&mut def, &id, &e).unwrap();
+    assert_eq!(frame(&def).center, [1.0, 2.0]);
+    // the band is never read from JSON
+    let j: FrameEdit = serde_json::from_str(r#"{"run": "C", "run_band": [0, 0, 2, 2]}"#).unwrap();
+    assert_eq!(j.run_band, None);
+}
+
+#[test]
+fn pieces_go_on_and_off_one_at_a_time() {
+    let mut def = sheetset::blank("s", "S", PAPER, false, [0.0, 0.0], 50.0).unwrap();
+    def.auto = Some(sheetset::Auto {
+        group: "g".into(),
+        tile: "A1".into(),
+        edited: false,
+        overlap_in: 0.0,
+        matches: Vec::new(),
+        extra: Default::default(),
+    });
+    let count = |d: &sheetset::SheetDef, k: &str| d.pieces.iter().filter(|p| p.kind == k).count();
+    for k in ["legend", "key"] {
+        sheetset::set_piece(&mut def, k, true).unwrap();
+        assert_eq!(count(&def, k), 1);
+        sheetset::set_piece(&mut def, k, true).unwrap();
+        assert_eq!(count(&def, k), 1, "on twice is one piece");
+    }
+    assert!(def.auto.as_ref().unwrap().edited);
+    let before = def.pieces.len();
+    sheetset::set_piece(&mut def, "legend", false).unwrap();
+    sheetset::set_piece(&mut def, "legend", false).unwrap();
+    assert_eq!(count(&def, "legend"), 0);
+    assert_eq!(def.pieces.len(), before - 1, "only the legend went");
+    assert_eq!(
+        sheetset::set_piece(&mut def, "station", true),
+        Err(SheetError::UnknownPiece)
+    );
+}

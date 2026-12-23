@@ -717,7 +717,7 @@ mod tests {
         assert!(!sheet.starts_with("error"), "{sheet}");
         let layers = |dxf: &str| dxf.matches("\nLAYER\n").count();
         let (sheet_before, layers_before) = (
-            crate::sheets::sheet_render(&sheet),
+            crate::sheets::sheet_render(&sheet, -1),
             layers(&crate::save_dxf(true)),
         );
         let r = photo_add(&json!({"ext": "jpg", "sha": sha(), "size": 5, "station": a, "heading": 231.0, "tilt": 12.0}).to_string(), "photos");
@@ -726,7 +726,7 @@ mod tests {
             serde_json::from_str(&photo_view_directions(&a, "[[231.0, 12.0]]", "")).unwrap();
         assert_eq!(dirs[0]["map"], 231.0, "the screen gets a direction");
         assert_eq!(
-            crate::sheets::sheet_render(&sheet),
+            crate::sheets::sheet_render(&sheet, -1),
             sheet_before,
             "a sheet (print, PDF) draws no direction"
         );
