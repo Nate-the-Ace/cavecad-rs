@@ -13,7 +13,7 @@
   import { drawSheet, drawStoredSheet, overflows } from '../lib/sheet-draw';
   import type { SheetDef } from '../lib/engine';
   import { vf, pickFrame, addViewframe, addFrame } from '../lib/viewframe.svelte';
-  import { currentSheet, shownSheet } from '../lib/sheet-export';
+  import { currentSheet, sheetExtras, shownSheet } from '../lib/sheet-export';
   import { grid, isSectionGroup, openGrid, doneGrid, gridParams, toggleStation } from '../lib/section-grid.svelte';
   import { showPanel } from '../lib/workspace.svelte';
   import { RATIO_RANGE } from '../lib/sheet-scale';
@@ -385,7 +385,7 @@
     if (!g) return;
     const dpr = window.devicePixelRatio || 1;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawStoredSheet(g, r, scene, lines, shown.k, looks({ pxPerMm: shown.k / 25.4 }, true), vf.frame, sheetInk.colour, sectionOf, art);
+    drawStoredSheet(g, r, scene, lines, shown.k, looks({ pxPerMm: shown.k / 25.4 }, true), vf.frame, sheetInk.colour, sectionOf, art, sheetExtras(def.id));
     drawPicked(g, new Map(def.frames.map((f) => [f.id, f.rect])));
   }
 
@@ -581,14 +581,14 @@
 
   function paint() {
     if (!ready || !canvas) return;
-    const { plan, scene, lines, art } = currentSheet();
+    const { plan, scene, lines, art, extras } = currentSheet();
     const rendered = chosen ? engine.sheetRender(chosen) : null;
     if (rendered) {
       // a stored sheet: the map through each of its viewframes
       const sg = paper(rendered.w, rendered.h);
       if (!sg) return;
       const k = shown.k;
-      drawStoredSheet(sg, rendered, scene, lines, k, looks({ pxPerMm: k / 25.4 }, true), vf.sheet === chosen ? vf.frame : '', sheetInk.colour, sectionOf, art);
+      drawStoredSheet(sg, rendered, scene, lines, k, looks({ pxPerMm: k / 25.4 }, true), vf.sheet === chosen ? vf.frame : '', sheetInk.colour, sectionOf, art, sheetExtras(chosen));
       drawPicked(sg, new Map(rendered.frames.map((f) => [f.id, f.rect])));
       drawn = { windows: storedWindows(rendered.frames), lines, h: rendered.h };
       drawSheetPicks(sg, drawn.windows, drawn.h, lines, new Set(pickedHere()), k, highlightColor(), isKindHidden); // in the app's accent, over the sheet
@@ -599,7 +599,7 @@
     const g = paper(plan.w, plan.h);
     if (!g) return;
     const k = shown.k;
-    drawSheet(g, plan, scene, lines, k, looks({ pxPerMm: k / 25.4 }, true), sheetInk.colour, art); // k pixels per paper inch at this zoom: a paper mm is k / 25.4 of them, as in the PDF
+    drawSheet(g, plan, scene, lines, k, looks({ pxPerMm: k / 25.4 }, true), sheetInk.colour, art, extras); // k pixels per paper inch at this zoom: a paper mm is k / 25.4 of them, as in the PDF
     drawn = { windows: quickWindows(plan, scene.bounds), lines, h: plan.h };
     drawSheetPicks(g, drawn.windows, drawn.h, lines, new Set(pickedHere()), k, highlightColor(), isKindHidden);
     const per = plan.feet_per_inch;
@@ -622,6 +622,7 @@
     void sheet.bar;
     void sheet.north;
     void sheet.key;
+    void sheet.showLegend;
     void sheetInk.colour;
     void option('handInk', false); // Ink style redraws every line
     shownSheet.id = chosen; // Print and PNG save the sheet shown here

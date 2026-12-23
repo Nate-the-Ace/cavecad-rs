@@ -3,18 +3,21 @@
   // paper, Colour or B&W printing) and Kind (one kind's colour, thickness, transparency, pattern and mask). Map Style
   // changes sheets only; each change is one undo step in Settings and the Sheet panel redraws (it listens to the ink).
   // Passage (fill mode, tint, strength, darker near walls, paper texture) and Overlaps (Gap, Dashed, Shadow, Covers, the
-  // shadow's light and softness) set the sheet look (docs/prototypes/sheet-passage-mockup.html). Two short rows each, to
-  // fit the ribbon's fixed height.
+  // shadow's light and softness) set the sheet look (docs/prototypes/sheet-passage-mockup.html). Page (title block, north
+  // arrow and scale bar styles, and Add profile / Add inset frames on the shown stored sheet) follows
+  // docs/prototypes/sheet-layout-mockup.html. Two short rows each, to fit the ribbon's fixed height.
   import { onMount } from 'svelte';
-  import { Copy, Ellipsis, Layers, RotateCcw, Save, Scissors, SquareDashed } from '@lucide/svelte';
-  import { engine, engineLoaded, loadEngine, onPalette, type SheetLookPart, type TypeStyle } from '../lib/engine';
-  import { sheet, setSheet, sheetInk, setSheetColour } from '../lib/sheet.svelte';
+  import { ChartSpline, Copy, Ellipsis, Layers, PictureInPicture2, RotateCcw, Save, Scissors, SquareDashed } from '@lucide/svelte';
+  import { engine, engineLoaded, loadEngine, onPalette, type PageLook, type SheetLookPart, type TypeStyle } from '../lib/engine';
+  import { sheet, setSheet, sheetInk, setSheetColour, sheetShown } from '../lib/sheet.svelte';
+  import { changed } from '../lib/cave.svelte';
+  import { pickFrame } from '../lib/viewframe.svelte';
   import { FILL_MODES, LIGHT_DIRECTIONS, TEXTURES, isWash, nearestLight } from '../lib/sheet-look-options';
   import { mapStyleStore, saveOwnPreset } from '../lib/map-style.svelte';
   import { ownPresetFrom } from '../lib/map-style-presets';
   import { LINETYPE_LABELS, PATTERN_PREFIX } from '../lib/line-style-text';
 
-  let { part }: { part: 'style' | 'kind' | 'passage' | 'overlaps'; measure?: boolean } = $props();
+  let { part }: { part: 'style' | 'kind' | 'passage' | 'overlaps' | 'page'; measure?: boolean } = $props();
 
   // bumped whenever the palette is resolved again (a style edit, undo, a cave opened or synced)
   let version = $state(0);
@@ -119,6 +122,30 @@
     // a wash turns the quick sheet's key on (Decision 4); moving away from one leaves the key as the person set it
     if (isWash(mode) && !sheet.key) setSheet({ key: true });
   }
+  // Page: the title block, north arrow and scale bar styles (one setting and one undo step each, in Settings)
+  const page = $derived.by((): PageLook | null => {
+    void version;
+    if (!engineLoaded()) return null;
+    try {
+      return engine.pageLook();
+    } catch {
+      return null;
+    }
+  });
+  const setPage = (p: keyof PageLook, v: string) => tell(engine.setPageLook(p, v));
+  const TITLES: [PageLook['title'], string][] = [['boxed', 'Boxed'], ['banner', 'Banner'], ['minimal', 'Minimal']];
+  const NORTHS: [PageLook['north'], string][] = [['arrow', 'Arrow'], ['rose', 'Compass rose'], ['minimal', 'Minimal']];
+  const BARS: [PageLook['bar'], string][] = [['blocks', 'Blocks'], ['line', 'Line'], ['dual', 'Metres + feet']];
+  /** Adds a profile or inset frame to the shown stored sheet (one undo step in Sheets) and picks it. */
+  function addFrame(what: 'profile' | 'inset') {
+    const id = sheetShown.id;
+    if (!id) return;
+    const r = what === 'profile' ? engine.sheetAddProfile(id, '') : engine.sheetAddInset(id);
+    if (r.startsWith('error')) return engine.log('warn', 'sheet', r);
+    changed();
+    pickFrame(id, r);
+  }
+  const noFrames = 'Save the sheet first to add frames';
   const pct = (v: number | undefined) => Math.round((v ?? 0) * 100);
   type Switch = 'gap' | 'dashed' | 'shadow' | 'covers';
   const SWITCHES: { k: Switch; label: string; tip: string; icon: typeof Scissors }[] = [
@@ -172,6 +199,28 @@
         {#each TEXTURES as [v, t]}<option value={v}>{t}</option>{/each}
       </select>
     </div>
+  </div>
+{:else if part === 'page'}
+  <div class="ovl">
+    <div class="col">
+      <div class="row">
+        <span class="lbl pl">Title</span>
+        <select class="ttl" value={page?.title ?? 'boxed'} disabled={!page} onchange={(e) => setPage('title', e.currentTarget.value)} title="Title block" aria-label="Title block">
+          {#each TITLES as [v, t]}<option value={v}>{t}</option>{/each}
+        </select>
+      </div>
+      <div class="row">
+        <span class="lbl pl">North</span>
+        <select class="nth" value={page?.north ?? 'arrow'} disabled={!page} onchange={(e) => setPage('north', e.currentTarget.value)} title="North arrow" aria-label="North arrow">
+          {#each NORTHS as [v, t]}<option value={v}>{t}</option>{/each}
+        </select>
+        <select class="bar" value={page?.bar ?? 'blocks'} disabled={!page} onchange={(e) => setPage('bar', e.currentTarget.value)} title="Scale bar" aria-label="Scale bar">
+          {#each BARS as [v, t]}<option value={v}>{t}</option>{/each}
+        </select>
+      </div>
+    </div>
+    <button class="tg big" disabled={!sheetShown.id} title={sheetShown.id ? 'Add a profile frame' : noFrames} onclick={() => addFrame('profile')}><ChartSpline size={20} strokeWidth={1.6} /><span>Profile</span></button>
+    <button class="tg big" disabled={!sheetShown.id} title={sheetShown.id ? 'Add an inset map' : noFrames} onclick={() => addFrame('inset')}><PictureInPicture2 size={20} strokeWidth={1.6} /><span>Inset</span></button>
   </div>
 {:else if part === 'overlaps'}
   {@const shadow = !!sl?.overlap.shadow}
@@ -240,6 +289,11 @@
   .fill { width: 120px; }
   .tex { width: 110px; }
   .light { width: 104px; }
+  .pl { width: 32px; }
+  .ttl { width: 160px; }
+  .nth { width: 78px; }
+  .bar { width: 78px; }
+  .tg.big { width: 58px; }
   select:disabled, input:disabled { opacity: 0.4; cursor: default; }
   .ovl { display: flex; align-items: center; gap: 2px; height: var(--ribbon-body); padding: 0 4px; overflow: hidden; }
   .ovl .col { padding-left: 6px; }

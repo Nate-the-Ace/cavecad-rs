@@ -1,11 +1,11 @@
 // Builds the sheet for the cave that is open and turns it into a picture to save or print.
 
 import { cave } from './cave.svelte';
-import { engine, type Scene, type SheetPlan, type ProfileSketch3d, type SheetPassage } from './engine';
+import { engine, type Scene, type SheetPlan, type ProfileSketch3d, type SheetPassage, type LegendEntry, type ProfileScene } from './engine';
 import { looks } from './ink';
-import { drawSheet, drawStoredSheet } from './sheet-draw';
+import { drawSheet, drawStoredSheet, type SheetExtras } from './sheet-draw';
 import { needsPassage, TEXTURE_SEED, type PassageArt } from './sheet-passage-draw';
-import { sheet, sheetInk } from './sheet.svelte';
+import { sheet, sheetInk, sheetShown } from './sheet.svelte';
 
 /** The words for the title block's first line: what was typed, else the file's name made readable. */
 export function sheetName(): string {
@@ -42,17 +42,62 @@ export function passageArt(): PassageArt | null {
   return { look, passage, units: cave.units, seed: TEXTURE_SEED };
 }
 
+/** Legends and profile bands read, by cave revision: each sheet's legend and each run's band once per change. */
+let extrasCache: { key: string; legends: Map<string, LegendEntry[]>; bands: Map<string, ProfileScene | null> } | null = null;
+function cacheNow() {
+  const key = `${cave.opened}|${cave.version}|${cave.adjusted}`;
+  if (extrasCache?.key !== key) extrasCache = { key, legends: new Map(), bands: new Map() };
+  return extrasCache;
+}
+
+/** A sheet's legend entries ('' the quick sheet's, from the whole map), kept until the cave changes. */
+export function legendFor(id: string): LegendEntry[] {
+  const c = cacheNow();
+  let e = c.legends.get(id);
+  if (!e) {
+    try {
+      e = engine.sheetLegend(id);
+    } catch {
+      e = [];
+    }
+    c.legends.set(id, e);
+  }
+  return e;
+}
+
+/** A run's extended profile band for a profile frame ('' the longest run), kept until the cave changes. */
+export function profileFor(run: string): ProfileScene | null {
+  const c = cacheNow();
+  if (!c.bands.has(run)) {
+    let b: ProfileScene | null = null;
+    try {
+      b = engine.profileBand(run, cave.adjusted);
+    } catch {
+      b = null;
+    }
+    c.bands.set(run, b);
+  }
+  return c.bands.get(run) ?? null;
+}
+
+/** What a sheet draws beyond the map: its legend's entries and its profile frames' bands. */
+export function sheetExtras(id: string): SheetExtras {
+  return { legend: legendFor(id), profile: profileFor };
+}
+
 /** Everything the sheet needs, read fresh from the engine. */
-export function currentSheet(): { plan: SheetPlan; scene: Scene; lines: ProfileSketch3d[]; art: PassageArt | null } {
+export function currentSheet(): { plan: SheetPlan; scene: Scene; lines: ProfileSketch3d[]; art: PassageArt | null; extras: SheetExtras } {
   const scene = engine.scene(cave.adjusted);
   const b = scene.bounds;
   const [w, h] = b ? [b[3] - b[0], b[4] - b[1]] : [1, 1];
-  const plan = engine.sheetPlan(w, h, { ...sheet, name: sheetName() });
-  return { plan, scene, lines: engine.mapLines(cave.adjusted), art: passageArt() };
+  const extras = sheetExtras('');
+  const { showLegend, ...wants } = sheet;
+  const plan = engine.sheetPlan(w, h, { ...wants, name: sheetName(), legend: showLegend ? (extras.legend?.length ?? 0) : 0 });
+  return { plan, scene, lines: engine.mapLines(cave.adjusted), art: passageArt(), extras };
 }
 
 /** The stored sheet shown in the Sheet panel ('' for the quick sheet): Print and PNG save what is shown. */
-export const shownSheet = { id: '' };
+export const shownSheet = sheetShown;
 
 /** The paper of what Print and PNG save, inches. */
 function paperSize(): [number, number] {
@@ -64,7 +109,7 @@ function paperSize(): [number, number] {
 
 /** The sheet drawn at `dpi` dots per inch on a new canvas. */
 export function renderSheet(dpi: number): HTMLCanvasElement {
-  const { plan, scene, lines, art } = currentSheet();
+  const { plan, scene, lines, art, extras } = currentSheet();
   const stored = shownSheet.id ? engine.sheetRender(shownSheet.id) : null;
   if (stored) {
     // a stored sheet: its viewframes, each with its own map
@@ -72,14 +117,14 @@ export function renderSheet(dpi: number): HTMLCanvasElement {
     c.width = Math.round(stored.w * dpi);
     c.height = Math.round(stored.h * dpi);
     const g = c.getContext('2d');
-    if (g) drawStoredSheet(g, stored, scene, lines, dpi, looks({ pxPerMm: dpi / 25.4 }, true), '', sheetInk.colour, (station) => engine.sectionAt(true, station, false), art);
+    if (g) drawStoredSheet(g, stored, scene, lines, dpi, looks({ pxPerMm: dpi / 25.4 }, true), '', sheetInk.colour, (station) => engine.sectionAt(true, station, false), art, sheetExtras(shownSheet.id));
     return c;
   }
   const c = document.createElement('canvas');
   c.width = Math.round(plan.w * dpi);
   c.height = Math.round(plan.h * dpi);
   const g = c.getContext('2d');
-  if (g) drawSheet(g, plan, scene, lines, dpi, looks({ pxPerMm: dpi / 25.4 }, true), sheetInk.colour, art); // on paper, a millimetre is a millimetre whatever the ground
+  if (g) drawSheet(g, plan, scene, lines, dpi, looks({ pxPerMm: dpi / 25.4 }, true), sheetInk.colour, art, extras); // on paper, a millimetre is a millimetre whatever the ground
   return c;
 }
 

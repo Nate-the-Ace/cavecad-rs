@@ -4,6 +4,7 @@
 
 import type { PlacedFrame, ProfileSketch3d, SheetPlan } from './engine';
 import { frameTransform, mapTransform } from './sheet-geom.ts';
+import { frameKind } from './sheet-layout.ts';
 import { linesAt } from './line-editor.ts';
 import { drawStampHalo, isStampKind, leaderLook, placement } from './symbols.ts';
 import { isFillKind } from './fills.ts';
@@ -20,7 +21,7 @@ export interface SheetWindow {
   clip: [number, number][];
   /** Kinds this window does not show. */
   hidden: Set<string>;
-  /** A section cell: it shows a cross section, not the map, so nothing of the map is picked in it. */
+  /** A section cell, profile or inset: it does not show the map at its place, so nothing of the map is picked in it. */
   section: boolean;
 }
 
@@ -31,7 +32,7 @@ const rectOutline = (r: [number, number, number, number]): [number, number][] =>
 
 /** A stored sheet's viewframes as windows, in drawing order (the last is on top). */
 export function storedWindows(frames: PlacedFrame[]): SheetWindow[] {
-  return frames.map((f) => ({ to: frameTransform(f), clip: f.clip.length >= 3 ? f.clip : rectOutline(f.rect), hidden: new Set(f.hidden), section: f.shows.startsWith('section:') }));
+  return frames.map((f) => ({ to: frameTransform(f), clip: f.clip.length >= 3 ? f.clip : rectOutline(f.rect), hidden: new Set(f.hidden), section: frameKind(f.shows) !== 'plan' })); // a section cell, a profile or an inset: nothing of the map is picked there (L8)
 }
 
 /** The quick sheet's one window: the map box, the cave in its middle. */

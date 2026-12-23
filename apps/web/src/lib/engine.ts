@@ -363,11 +363,11 @@ export type SheetShape =
   | { t: 'turned'; at: [number, number]; h: number; s: string; deg: number }
   | { t: 'text'; at: [number, number]; h: number; s: string }
   /** The key's box [x1, y1, x2, y2]; the web draws its ramp (sheet-key.ts). */
-  | { t: 'keyramp'; rect: [number, number, number, number]; caption: string };
+  | { t: 'keyramp'; rect: [number, number, number, number]; caption: string }
+  | SheetPageShape;
 /** Furniture shapes the engine also sends for the page look and the legend (`styled` text in a serif face and/or the
  *  paper's colour, as on a banner's dark strip; the `legend` box [x1, y1, x2, y2], where the web draws the caption
- *  along its top and `sheetLegend` entries in `cols` columns of `rows` rows). Not yet in `SheetShape`: the sheet
- *  drawing takes them up with the Page group. */
+ *  along its top and `sheetLegend` entries in `cols` columns of `rows` rows; sheet-draw.ts draws both). */
 export type SheetPageShape =
   | { t: 'styled'; at: [number, number]; h: number; s: string; serif: boolean; paper: boolean }
   | { t: 'legend'; rect: [number, number, number, number]; caption: string; cols: number; rows: number };
@@ -404,7 +404,7 @@ export interface Viewframe {
 }
 /** A piece of furniture on a sheet. */
 export interface PieceDef {
-  kind: 'title' | 'bar' | 'key' | 'north';
+  kind: 'title' | 'bar' | 'key' | 'north' | 'legend';
   frame: string;
   /** Lower left corner in inches when a person moved it. */
   at: [number, number] | null;
