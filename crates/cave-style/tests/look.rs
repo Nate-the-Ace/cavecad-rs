@@ -1,8 +1,8 @@
 //! Map Style looks (spec 2026-12-22-map-style-design): defaults on white paper, presets, overrides held to range.
 
 use cave_style::{
-    KindLook, Overrides, PALETTE, PRESETS, PX_PER_MM, PartLook, Rgb, default_look, family_key,
-    preset, style, symbol_look,
+    Ink, KindLook, MASK_SCALE_DEFAULT, Overrides, PALETTE, PRESETS, PX_PER_MM, PartLook, Rgb,
+    default_look, family_key, preset, preset_or_default, style, symbol_look,
 };
 
 const FAMILIES: &[&str] = &[
@@ -27,6 +27,7 @@ fn colours_parse_and_print_as_lowercase_hex() {
     assert_eq!(Rgb::parse(" #000000 ").unwrap(), Rgb(0, 0, 0));
     assert!(Rgb::parse("blue").is_none());
     assert!(Rgb::parse("#12345").is_none());
+    assert!(Rgb::parse("#+f+f+f").is_none());
 }
 
 #[test]
@@ -82,6 +83,7 @@ fn overrides_apply_part_by_part_and_are_held_to_range() {
             opacity: Some(-1.0),
             linetype: Some("wiggly".into()),
             mask: Some(true),
+            mask_scale: Some(9.0),
         },
     );
     let l = o.apply("ledge", base.clone());
@@ -90,6 +92,14 @@ fn overrides_apply_part_by_part_and_are_held_to_range() {
     assert_eq!(l.opacity, 0.0);
     assert_eq!(l.linetype, base.linetype, "an unknown linetype is ignored");
     assert!(l.mask && !base.mask, "mask switched on");
+    assert_eq!(base.mask_scale, MASK_SCALE_DEFAULT);
+    assert_eq!(l.mask_scale, 3.0, "a mask scale is held to at most 3");
+    o.kinds.get_mut("ledge").unwrap().mask_scale = Some(0.5);
+    assert_eq!(
+        o.apply("ledge", base.clone()).mask_scale,
+        1.0,
+        "a mask is never smaller than its thing"
+    );
     o.kinds.get_mut("ledge").unwrap().linetype = Some("pat:Zigzag".into());
     assert_eq!(
         o.apply("ledge", base).linetype,
@@ -102,4 +112,33 @@ fn overrides_apply_part_by_part_and_are_held_to_range() {
 fn symbol_families_have_keys_without_spaces() {
     assert_eq!(family_key("Passage ends"), "symfam-passage-ends");
     assert_eq!(family_key("Water"), "symfam-water");
+}
+
+#[test]
+fn a_kind_starts_with_a_mask_ten_percent_larger() {
+    assert_eq!(MASK_SCALE_DEFAULT, 1.1);
+    assert_eq!(default_look(style("wall")).mask_scale, 1.1);
+    assert_eq!(symbol_look("Water").mask_scale, 1.1);
+}
+
+#[test]
+fn presets_recolour_by_ink_role() {
+    let base = default_look(style("wall"));
+    let blue = preset("Blueprint").unwrap();
+    assert_eq!(blue.look(base.clone(), Ink::Text).color.hex(), "#e8f1ff");
+    assert_eq!(
+        blue.look(base.clone(), Ink::Water).color.hex(),
+        "#bcd4f5",
+        "others"
+    );
+    let field = preset("Field sketch").unwrap();
+    let water_base = symbol_look("Water");
+    let water = field.look(water_base.clone(), Ink::Water);
+    assert_eq!(
+        water.color.hex(),
+        "#1f6fd1",
+        "no remap and no others: the base colour"
+    );
+    assert!((water.weight_mm - water_base.weight_mm * 1.15).abs() < 1e-9);
+    assert_eq!(preset_or_default("nope").name, "Classic ink");
 }

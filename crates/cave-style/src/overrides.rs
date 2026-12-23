@@ -1,6 +1,6 @@
 //! A cave's own changes to the look of its kinds, laid over a preset.
 
-use crate::look::{KindLook, Rgb, WEIGHT_RANGE_MM, known_linetype};
+use crate::look::{KindLook, MASK_SCALE_RANGE, Rgb, WEIGHT_RANGE_MM, known_linetype};
 use std::collections::BTreeMap;
 
 /// The parts of a kind's look a cave has changed; `None` keeps the preset's.
@@ -16,6 +16,8 @@ pub struct PartLook {
     pub linetype: Option<String>,
     /// Background mask on or off.
     pub mask: Option<bool>,
+    /// Mask scale.
+    pub mask_scale: Option<f64>,
 }
 
 impl PartLook {
@@ -26,6 +28,7 @@ impl PartLook {
             && self.opacity.is_none()
             && self.linetype.is_none()
             && self.mask.is_none()
+            && self.mask_scale.is_none()
     }
 }
 
@@ -64,6 +67,12 @@ impl Overrides {
                 .filter(|l| known_linetype(l))
                 .unwrap_or(base.linetype),
             mask: p.mask.unwrap_or(base.mask),
+            mask_scale: p
+                .mask_scale
+                .filter(|m| m.is_finite())
+                .map_or(base.mask_scale, |m| {
+                    m.clamp(MASK_SCALE_RANGE.0, MASK_SCALE_RANGE.1)
+                }),
         }
     }
 }

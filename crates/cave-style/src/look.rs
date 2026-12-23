@@ -9,6 +9,12 @@ pub const PX_PER_MM: f64 = 6.0;
 /// The range a weight may take, paper millimetres.
 pub const WEIGHT_RANGE_MM: (f64, f64) = (0.05, 3.0);
 
+/// The mask scale a kind has until one is set.
+pub const MASK_SCALE_DEFAULT: f64 = 1.1;
+
+/// The range a mask scale may take.
+pub const MASK_SCALE_RANGE: (f64, f64) = (1.0, 3.0);
+
 /// A colour, red, green and blue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rgb(pub u8, pub u8, pub u8);
@@ -17,7 +23,7 @@ impl Rgb {
     /// Reads `#rrggbb` (any case, spaces round it allowed); `None` for anything else.
     pub fn parse(text: &str) -> Option<Rgb> {
         let t = text.trim().strip_prefix('#')?;
-        if t.len() != 6 || !t.is_ascii() {
+        if t.len() != 6 || !t.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;
         }
         let byte = |i: usize| u8::from_str_radix(&t[i..i + 2], 16).ok();
@@ -49,6 +55,8 @@ pub struct KindLook {
     pub linetype: String,
     /// A paper-coloured mask behind it (symbols and words), hiding the lines underneath.
     pub mask: bool,
+    /// How big the mask is against the thing's own extent: 1.0 exactly its border, 1.1 ten percent larger.
+    pub mask_scale: f64,
 }
 
 /// The paper colour of an ink role: the light-theme colours a printed sheet has always used.
@@ -101,6 +109,7 @@ pub fn default_look(s: &Style) -> KindLook {
         opacity: s.opacity,
         linetype: linetype_name(s.linetype).into(),
         mask: false,
+        mask_scale: MASK_SCALE_DEFAULT,
     }
 }
 
@@ -112,6 +121,7 @@ pub fn symbol_look(family: &str) -> KindLook {
         opacity: 1.0,
         linetype: "solid".into(),
         mask: false,
+        mask_scale: MASK_SCALE_DEFAULT,
     }
 }
 

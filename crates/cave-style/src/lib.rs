@@ -13,8 +13,8 @@ mod overrides;
 mod presets;
 
 pub use look::{
-    KindLook, PX_PER_MM, Rgb, WEIGHT_RANGE_MM, default_color, default_look, family_key,
-    known_linetype, linetype_name, symbol_look,
+    KindLook, MASK_SCALE_DEFAULT, MASK_SCALE_RANGE, PX_PER_MM, Rgb, WEIGHT_RANGE_MM, default_color,
+    default_look, family_key, known_linetype, linetype_name, symbol_look,
 };
 pub use overrides::{Overrides, PartLook};
 pub use presets::{PRESETS, Preset, preset, preset_or_default};
