@@ -274,8 +274,16 @@ export function initWorkspace(el: HTMLElement, help?: ConstructorParameters<type
   const offSnap = snapEdges(el, a);
   // a press on a tab's close button or the group's own buttons (close, maximize) is not a switch: dockview makes the
   // next panel active before it lets go of the closed one
+  // A press inside a panel's content makes it the active panel here, in the capture phase: a view that stops the press
+  // (the Map's canvas does, for its own picking and orbiting) would otherwise keep dockview from seeing it.
   const down = (e: PointerEvent) => {
-    if (!(e.target as Element | null)?.closest?.('.dv-default-tab-action, .dv-right-actions-container')) pointerAt = performance.now();
+    const target = e.target as Element | null;
+    if (target?.closest?.('.dv-default-tab-action, .dv-right-actions-container')) return;
+    pointerAt = performance.now();
+    if (!target?.closest?.('.dv-content-container')) return;
+    const group = a.groups.find((g) => g.element.contains(target));
+    const panel = group?.activePanel;
+    if (panel && a.activePanel !== panel) panel.api.setActive();
   };
   el.addEventListener('pointerdown', down, true);
   // Saved layouts read the arrangement from this dock and put one back into it.
