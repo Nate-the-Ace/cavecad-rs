@@ -48,6 +48,7 @@
   import FillTools from './FillTools.svelte';
   import EraseTools from './EraseTools.svelte';
   import SheetGroup from './SheetGroup.svelte';
+  import MapStyleGroup from './MapStyleGroup.svelte';
   import { inspectorFor } from '../lib/inspectors';
   import RegistryGroup from './RegistryGroup.svelte';
   import PickWhat from './PickWhat.svelte';
@@ -134,6 +135,8 @@
       { name: 'Paper and scale', items: [], custom: SheetGroup, props: { part: 'paper' } },
       { name: 'Title block', items: [], custom: SheetGroup, props: { part: 'title' } },
       { name: 'Show', items: [], custom: SheetGroup, props: { part: 'pieces' } },
+      { name: 'Style', items: [], custom: MapStyleGroup, props: { part: 'style' } },
+      { name: 'Kind', items: [], custom: MapStyleGroup, props: { part: 'kind' } },
       { name: 'Section grid', items: [], custom: SheetGroup, props: { part: 'sections' } },
       { name: 'Save', items: [], custom: SheetGroup, props: { part: 'save' } },
     ],

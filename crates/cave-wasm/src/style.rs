@@ -98,6 +98,40 @@ pub fn map_style() -> String {
     .to_string()
 }
 
+/// The cave's own Map Style changes by kind as JSON `{kind: {color?, mm?, opacity?, linetype?, mask?, maskScale?}}`:
+/// only the parts the cave set, so they can be saved as the caver's own preset.
+#[wasm_bindgen]
+pub fn map_style_parts() -> String {
+    let o = overrides();
+    let kinds: serde_json::Map<String, serde_json::Value> = o
+        .kinds
+        .iter()
+        .map(|(k, p)| {
+            let mut m = serde_json::Map::new();
+            if let Some(c) = p.color {
+                m.insert("color".into(), c.hex().into());
+            }
+            if let Some(w) = p.weight_mm {
+                m.insert("mm".into(), w.into());
+            }
+            if let Some(a) = p.opacity {
+                m.insert("opacity".into(), a.into());
+            }
+            if let Some(l) = &p.linetype {
+                m.insert("linetype".into(), l.clone().into());
+            }
+            if let Some(b) = p.mask {
+                m.insert("mask".into(), b.into());
+            }
+            if let Some(s) = p.mask_scale {
+                m.insert("maskScale".into(), s.into());
+            }
+            (k.clone(), serde_json::Value::Object(m))
+        })
+        .collect();
+    serde_json::Value::Object(kinds).to_string()
+}
+
 /// Applies `make` to the open cave as one edit on the settings history.
 fn settings_edit(
     make: impl FnOnce(&cave_doc::Document) -> Result<Vec<cave_doc::Action>, cave_draw::DrawError>,
@@ -271,6 +305,20 @@ mod tests {
         assert_eq!(entry_of("ledge")["color"], "#00ff00");
         assert_eq!(style_now()["paper"], "#eeeeee");
         assert!(apply_own_preset("nope").starts_with("error"));
+    }
+
+    #[test]
+    fn the_caves_own_parts_read_back_by_kind() {
+        open_demo(CAVE);
+        assert_eq!(map_style_parts(), "{}");
+        assert_eq!(set_kind_look("wall", "color", "#123456"), "ok");
+        assert_eq!(set_kind_look("wall", "weight", "0.5"), "ok");
+        assert_eq!(set_kind_look("label", "mask", "1"), "ok");
+        let parts: serde_json::Value = serde_json::from_str(&map_style_parts()).unwrap();
+        assert_eq!(parts["wall"]["color"], "#123456");
+        assert_eq!(parts["wall"]["mm"], 0.5);
+        assert!(parts["wall"].get("opacity").is_none(), "only what the cave set");
+        assert_eq!(parts["label"]["mask"], true);
     }
 
     #[test]
