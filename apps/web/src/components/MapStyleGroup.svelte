@@ -4,7 +4,7 @@
   // changes sheets only; each change is one undo step in Settings and the Sheet panel redraws (it listens to the ink).
   // Two short rows each, to fit the ribbon's fixed height.
   import { onMount } from 'svelte';
-  import { RotateCcw, Save } from '@lucide/svelte';
+  import { RotateCcw, Save, SquareDashed } from '@lucide/svelte';
   import { engine, engineLoaded, loadEngine, onPalette, type TypeStyle } from '../lib/engine';
   import { sheetInk, setSheetColour } from '../lib/sheet.svelte';
   import { mapStyleStore, saveOwnPreset } from '../lib/map-style.svelte';
@@ -153,7 +153,7 @@
           {#if !patterns.some(([v]) => v === look.linetype)}<option value={look.linetype}>{look.linetype}</option>{/if}
         </select>
         {#if current?.wordy}
-          <button class="ib" class:on={look.mask} aria-pressed={look.mask} title="Mask" onclick={() => set('mask', look.mask ? '0' : '1')}>M</button>
+          <button class="ib" class:on={look.mask} aria-pressed={look.mask} title="Mask" onclick={() => set('mask', look.mask ? '0' : '1')}><SquareDashed size={16} strokeWidth={1.6} /></button>
           <input type="number" min="1" max="3" step="0.05" value={look.maskScale} disabled={!look.mask} onchange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v) && e.currentTarget.value !== '') set('maskscale', String(clamp(v, 1, 3))); }} title="Mask size" aria-label="Mask size" />
           <span class="lbl">×</span>
         {/if}
