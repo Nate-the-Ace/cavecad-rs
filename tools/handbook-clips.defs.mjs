@@ -303,6 +303,20 @@ export default [
     page: 'section',
     title: 'Sketching a cross section: draw the real shape through the LRUD points, then hang a stalactite from the roof and stand a stalagmite on the floor',
     layout: { panels: ['section', 'symbols'], side: ['left'], size: [340] },
+    async setup(s) {
+      // A7: measured LRUD and no sketches yet. Most stations of the sample already have a sketched outline, and
+      // drawing the walls again over one doubles them.
+      const ok = await s.eval(`(async () => {
+        const sel = document.querySelector('select[aria-label="Station"]');
+        const o = [...sel.options].find((x) => x.textContent.trim() === 'A7');
+        if (!o) return false;
+        sel.value = o.value;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise((d) => setTimeout(d, 300));
+        return __sectionWalls().length >= 4;
+      })()`);
+      if (!ok) throw new Error('section-sketch: A7 is not a station with no sketches and its LRUD in the sample any more');
+    },
     async steps(s) {
       await s.film('Draw', { zoom: 1.8 });
       await s.click('Draw', { hold: 250 });
@@ -333,7 +347,7 @@ export default [
         await s.drag([at(from), at(to)], 700);
         await s.hold(400);
       };
-      await place('Stalactite', [0.3, 0.93], [0.3, 0.6], true);
+      await place('Stalactite', [0, 0.83], [0, 0.5], true);
       await place('Stalagmite', [-0.45, 0.01], [-0.45, 0.34]);
       await s.key('Escape', 200);
       await s.move(at([0.75, 0.5]), 400); // out of the way, so the stalagmite shows
@@ -358,6 +372,10 @@ export default [
       // the wave is the cave's first edit: saving it puts the cave on the shelf, and the "kept only in this browser"
       // banner then appears over the workspace and pushes the Profile down, so the click on the wave would miss it
       await notNowBanner(s);
+      // the grip menu opens when the pointer rests on a grip (lib/grip-menu.svelte.ts). A person's quick press never
+      // waits that long, but frames are taken slower than real time, so here it opened on every grip and covered the
+      // line. The clip is about dragging and adding points, so the menu is kept out of it.
+      await s.eval("document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '.grip-menu { display: none !important; }' })) && true");
     },
     async steps(s) {
       const p = (fx, fy) => s.at('profile', fx, fy);
