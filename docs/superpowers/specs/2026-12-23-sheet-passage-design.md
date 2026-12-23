@@ -72,7 +72,10 @@ packer sizes it.
 ## Web (sheets only)
 
 - `lib/sheet-draw.ts` draws, in order: paper, texture over the whole paper inside the margins (again over each
-  frame's paper backing; rock speckle masked to outside the passage in plan frames), lower-level fill (every triangle
+  frame's paper backing and each furniture backing, lined up with the sheet's, rock never on furniture; rock speckle
+  masked to outside the passage in plan frames; parchment's and wash's blotches and parchment's darker edges are one
+  seeded value-noise layer the size of the margin box, so they never repeat, under a small repeating fine-grain
+  tile), lower-level fill (every triangle
   not `tri_covers`), lower walls (dashed/lighter under the upper passage when Dashed; broken by a paper band along the
   upper walls when Gap), shadow (cast from the `tri_covers` floor, offset by the light direction, blurred by softness,
   landing only on the lower floor outside the upper floor), Covers (paper under the `tri_covers` floor), upper fill,

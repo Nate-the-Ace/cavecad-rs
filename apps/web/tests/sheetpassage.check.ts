@@ -1,6 +1,6 @@
 // The passage on sheets (sheet-passage-draw.ts, sheet-key.ts): colour ramps, black-and-white greys, the shadow's
 // offset for each light direction, texture seeding, the floor split into under and over regions, and the key's labels.
-import { FILL_STEPS, addTris, geometryKey, addWalls, lightOffset, needsPassage, parseHex, passageRegions, rampColor, rangeT, shadowBlurMm, textureTile, toGrey, usesPassage, type PathSink } from '../src/lib/sheet-passage-draw.ts';
+import { FILL_STEPS, addTris, geometryKey, addWalls, lightOffset, needsPassage, parseHex, passageRegions, rampColor, rangeT, paperMottle, shadowBlurMm, textureTile, toGrey, usesPassage, type PathSink } from '../src/lib/sheet-passage-draw.ts';
 import { keyCaption, keyColor, keyLabels, KEY_STEPS } from '../src/lib/sheet-key.ts';
 import type { SheetLook, SheetPassage } from '../src/lib/engine';
 
@@ -82,6 +82,53 @@ for (const k of ['grain', 'wash', 'parchment', 'linen', 'grid', 'rock'] as const
 for (const k of ['grain', 'wash', 'parchment', 'rock'] as const) ok(JSON.stringify(textureTile(k, 7)) !== JSON.stringify(textureTile(k, 8)), `${k} changes with the seed`);
 ok(JSON.stringify(textureTile('grain', 7)) !== JSON.stringify(textureTile('rock', 7)), 'kinds differ on one seed');
 eq(textureTile('none', 7), null, 'no texture, no tile');
+
+// the sheet-size layer (parchment's and wash's blotches): the same seed and size, the same layer; nothing repeats at
+// the fine tile's size; greys in black and white; darker towards the edges for parchment
+for (const k of ['parchment', 'wash'] as const) {
+  const a = paperMottle(k, 7, 250, 180, false)!;
+  const b = paperMottle(k, 7, 250, 180, false)!;
+  ok(!!a && a.cols * a.rows * 4 === a.data.length, `${k} has a sheet-size layer`);
+  ok(a.cols * a.cellMm >= 250 && a.rows * a.cellMm >= 180, `${k} layer spans the box`);
+  ok(Buffer.from(a.data).equals(Buffer.from(b.data)), `${k} layer is the same from the same seed`);
+  ok(!Buffer.from(a.data).equals(Buffer.from(paperMottle(k, 8, 250, 180, false)!.data)), `${k} layer changes with the seed`);
+  // not periodic at the fine tile's size (nor at the old 80 mm tile): rows of cells at x and x + tile differ
+  for (const tileMm of [textureTile(k, 7)!.size, 80]) {
+    const step = Math.round(tileMm / a.cellMm);
+    let diff = 0;
+    let n = 0;
+    for (let j = 10; j < a.rows - 10; j += 7)
+      for (let i = 0; i + step < a.cols; i += 3) {
+        const o1 = (j * a.cols + i) * 4 + 3;
+        const o2 = (j * a.cols + i + step) * 4 + 3;
+        diff += Math.abs(a.data[o1] - a.data[o2]);
+        n++;
+      }
+    ok(diff / n > 0.5, `${k} layer does not repeat every ${tileMm} mm (mean alpha difference ${(diff / n).toFixed(2)})`);
+  }
+  const grey = paperMottle(k, 7, 250, 180, true)!;
+  let allGrey = true;
+  for (let o = 0; o < grey.data.length; o += 4) if (grey.data[o + 3] > 0 && (grey.data[o] !== grey.data[o + 1] || grey.data[o + 1] !== grey.data[o + 2])) allGrey = false;
+  ok(allGrey, `${k} layer is grey in black and white`);
+  let maxA = 0;
+  for (let o = 3; o < a.data.length; o += 4) maxA = Math.max(maxA, a.data[o]);
+  ok(maxA < 0.5 * 255, `${k} layer stays gentle (max alpha ${maxA})`);
+}
+{
+  const m = paperMottle('parchment', 7, 250, 180, false)!;
+  const alphaAt = (xMm: number, yMm: number) => m.data[(Math.round(yMm / m.cellMm) * m.cols + Math.round(xMm / m.cellMm)) * 4 + 3];
+  let edge = 0;
+  let mid = 0;
+  for (let y = 40; y <= 140; y += 10) {
+    edge += alphaAt(0, y) + alphaAt(250, y);
+    mid += alphaAt(110, y) + alphaAt(140, y);
+  }
+  ok(edge > mid, 'parchment darkens towards the edges');
+}
+for (const k of ['none', 'grain', 'linen', 'grid', 'rock'] as const) eq(paperMottle(k, 7, 250, 180, false), null, `${k} has no sheet-size layer`);
+eq(paperMottle('parchment', 7, 0, 180, false), null, 'an empty box has no layer');
+// the fine tiles of parchment and wash hold no big blotches (those are the sheet-size layer's)
+for (const k of ['parchment', 'wash'] as const) ok(textureTile(k, 7)!.marks.every((m) => m.t !== 'blob'), `${k} tile has no blotches`);
 
 // floor regions on a tiny crossing: two lower triangles under the upper passage, three open ones
 const look = (fillMode: SheetLook['fillMode'], over: Partial<SheetLook['overlap']> = {}, texture: SheetLook['texture'] = 'none'): SheetLook => ({

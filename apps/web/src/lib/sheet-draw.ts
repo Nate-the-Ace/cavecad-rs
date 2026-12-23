@@ -11,7 +11,7 @@ import { paperColor, paperInk, type Look, type LookFn } from './ink';
 import { weightPx } from './item-look';
 import { frameTransform, mapTransform } from './sheet-geom';
 import { drawKeyRamp, type KeyRampInfo } from './sheet-key';
-import { drawPaperTexture, drawPassage, type PassageArt } from './sheet-passage-draw';
+import { drawPaperBacking, drawPaperTexture, drawPassage, type PassageArt } from './sheet-passage-draw';
 import { frameKind, insetOutline, legendSlots, mainFrame, marginBoxPx, profileRun, styledColour } from './sheet-layout';
 
 // the transforms live in sheet-geom.ts so the Sheet panel's picking (sheet-hit.ts) uses exactly these
@@ -34,6 +34,8 @@ interface FurnitureInk {
   key: KeyRampInfo | null;
   legend: LegendEntry[];
   look: LookFn;
+  /** Lays the sheet's paper texture over a furniture backing (canvas pixels), lined up with the rest of the paper. */
+  paper?: (area: [number, number, number, number]) => void;
 }
 
 /** Sets the canvas to stroke survey linework in a sheet look: its colour, paper weight, opacity and pattern. */
@@ -77,7 +79,7 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
   const ink = colour ? paperInk() : '#111111';
   g.fillStyle = back;
   g.fillRect(0, 0, plan.w * px, H);
-  // the paper texture over the whole sheet inside its margins (the furniture's backings stay plain paper)
+  // the paper texture over the whole sheet inside its margins (and again over the furniture's backings)
   const margins = marginBoxPx(plan.w, plan.h, px);
   if (art) drawPaperTexture(g, art.look, art.seed, colour, px / 25.4, margins, margins);
   g.strokeStyle = ink;
@@ -94,7 +96,7 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
   const printLook = colour ? look : (kind: string, style?: string, pxPerM?: number, own?: string): Look => ({ ...look(kind, style, pxPerM, own), color: ink });
   // the passage: fills, overlaps and the walls split over and under (sheet-passage-draw.ts)
   const mapArea: [number, number, number, number] = [plan.map[0] * px, H - plan.map[3] * px, (plan.map[2] - plan.map[0]) * px, (plan.map[3] - plan.map[1]) * px];
-  const drewWalls = art ? drawPassage(g, art, toPx, { back, colour, pxPerMm: px / 25.4, wall: printLook('wall'), area: mapArea }) : false;
+  const drewWalls = art ? drawPassage(g, art, toPx, { back, colour, pxPerMm: px / 25.4, wall: printLook('wall'), area: mapArea, paper: margins }) : false;
   if (scene) {
     // the survey's own linework in its Map Style kinds (black on white in black-and-white printing)
     if (!drewWalls) {
@@ -133,7 +135,7 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
   // the furniture
   g.strokeStyle = ink; // the furniture in the sheet's ink
   g.fillStyle = ink;
-  drawShapes(g, plan.shapes, P, px, { back, ink, colour, key: keyInfo(art, colour), legend: extras.legend ?? [], look: printLook });
+  drawShapes(g, plan.shapes, P, px, { back, ink, colour, key: keyInfo(art, colour), legend: extras.legend ?? [], look: printLook, paper: backingPaper(g, art, colour, px, margins) });
   g.restore();
 }
 
@@ -151,7 +153,7 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
   const ink = colour ? paperInk() : '#111111';
   g.fillStyle = back;
   g.fillRect(0, 0, sheet.w * px, H);
-  // the paper texture over the whole sheet inside its margins (each frame's backing and the furniture's stay paper)
+  // the paper texture over the whole sheet inside its margins (and again over each frame's and furniture's backing)
   const margins = marginBoxPx(sheet.w, sheet.h, px);
   if (art) drawPaperTexture(g, art.look, art.seed, colour, px / 25.4, margins, margins);
   g.strokeStyle = ink;
@@ -232,7 +234,7 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
     else if (kind === 'plan') {
       // the passage: fills, overlaps and the walls split over and under (sheet-passage-draw.ts)
       const frameArea: [number, number, number, number] = [f.rect[0] * px, H - f.rect[3] * px, (f.rect[2] - f.rect[0]) * px, (f.rect[3] - f.rect[1]) * px];
-      const drewWalls = art ? drawPassage(g, art, toPx, { back, colour, pxPerMm: px / 25.4, wall: hidden.has('passage-wall') ? null : printLook('wall'), area: frameArea }) : false;
+      const drewWalls = art ? drawPassage(g, art, toPx, { back, colour, pxPerMm: px / 25.4, wall: hidden.has('passage-wall') ? null : printLook('wall'), area: frameArea, paper: margins }) : false;
       if (scene) {
         if (!drewWalls && !hidden.has('passage-wall')) {
           strokeIn(g, printLook('wall')); // on a printed map the survey's walls are the cave's walls
@@ -277,7 +279,7 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
   }
   g.strokeStyle = ink; // the furniture in the sheet's ink
   g.fillStyle = ink;
-  drawShapes(g, sheet.shapes, P, px, { back, ink, colour, key: keyInfo(art, colour), legend: extras.legend ?? [], look: printLook });
+  drawShapes(g, sheet.shapes, P, px, { back, ink, colour, key: keyInfo(art, colour), legend: extras.legend ?? [], look: printLook, paper: backingPaper(g, art, colour, px, margins) });
   g.restore();
 }
 
@@ -375,6 +377,12 @@ function drawLegend(g: CanvasRenderingContext2D, s: Extract<SheetShape, { t: 'le
   g.restore();
 }
 
+/** Lays the paper texture (never rock) over a furniture backing, lined up with the sheet's; undefined with no art. */
+function backingPaper(g: CanvasRenderingContext2D, art: PassageArt | null, colour: boolean, px: number, margins: [number, number, number, number]): FurnitureInk['paper'] {
+  if (!art) return undefined;
+  return (area) => drawPaperBacking(g, art.look, art.seed, colour, px / 25.4, area, margins);
+}
+
 /** The sheet's furniture (title block, scale bar, key, north arrow, match lines), in inches. */
 function drawShapes(g: CanvasRenderingContext2D, shapes: SheetShape[], P: (p: [number, number]) => [number, number], px: number, f: FurnitureInk) {
   const { back, key } = f;
@@ -394,6 +402,8 @@ function drawShapes(g: CanvasRenderingContext2D, shapes: SheetShape[], P: (p: [n
         g.fillStyle = back;
         g.fillRect(a[0], b[1], b[0] - a[0], a[1] - b[1]);
         g.restore();
+        // the same paper as the rest of the sheet, not a flat patch of its colour
+        f.paper?.([a[0], b[1], b[0] - a[0], a[1] - b[1]]);
       } else g.strokeRect(a[0], b[1], b[0] - a[0], a[1] - b[1]);
     } else if (s.t === 'fill') {
       g.beginPath();

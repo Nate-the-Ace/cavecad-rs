@@ -2,7 +2,7 @@
 // drawn where it crosses over another (Gap, Dashed, Shadow, Covers). Sheets only; the working views never call this.
 //
 // Order (docs/superpowers/specs/2026-12-23-sheet-passage-design.md, Web): the texture over the whole paper
-// (`drawPaperTexture`, by the caller, once after the paper) -> in each plan frame: rock speckle kept off the floor ->
+// (`drawPaperTexture`, by the caller, once after the paper, and `drawPaperBacking` over furniture backings) -> in each plan frame: rock speckle kept off the floor ->
 // lower floor fill (every triangle not over another passage) -> lower walls (dashed and lighter, or broken by a paper
 // band along the upper walls) -> the upper floor's shadow on the lower floor beside it -> paper over the upper floor
 // (Covers) -> upper floor fill (the triangles over another passage, `tri_covers`) -> upper walls. The caller draws
@@ -185,26 +185,37 @@ export function textureTile(kind: TextureKind, seed: number): TextureTile | null
     }
     case 'wash':
     case 'parchment': {
-      const size = 80;
+      // only the fine part repeats (fibres and specks a few millimetres across, on a tile too big to see repeat);
+      // the soft blotches and the darker edges are one sheet-size layer (`paperMottle`), so nothing tiles
+      const size = 24;
       const strong = kind === 'parchment';
-      for (let i = 0; i < 16; i++) marks.push({ t: 'blob', x: rnd() * size, y: rnd() * size, r: 8 + rnd() * 18, a: (strong ? 0.07 : 0.045) + rnd() * (strong ? 0.09 : 0.06), c: strong ? '#8a6a3a' : '#8c7350' });
-      return { size, base: strong ? { c: '#efe0bd', a: 0.3 } : null, marks };
+      const c = strong ? '#6b5030' : '#7a6448';
+      for (let i = 0; i < (strong ? 260 : 140); i++) marks.push({ t: 'dot', x: rnd() * size, y: rnd() * size, r: 0.04 + rnd() * 0.07, a: 0.03 + rnd() * (strong ? 0.05 : 0.035), c });
+      for (let i = 0; i < (strong ? 36 : 14); i++) {
+        const x = rnd() * size;
+        const y = rnd() * size;
+        const len = 0.6 + rnd() * 1.6;
+        const ang = rnd() * Math.PI;
+        marks.push({ t: 'line', x1: x, y1: y, x2: x + Math.cos(ang) * len, y2: y + Math.sin(ang) * len, w: 0.06, a: 0.04 + rnd() * 0.04, c });
+      }
+      return { size, base: null, marks };
     }
     case 'linen': {
+      // threads every half millimetre; lines wrap round the tile's edges like the dots, so the thread on the edge
+      // is whole on both sides of a seam
       const size = 6;
       const step = 0.5;
-      for (let v = 0; v < size; v += step) {
+      for (let v = 0; v < size - 1e-9; v += step) {
         marks.push({ t: 'line', x1: v, y1: 0, x2: v, y2: size, w: 0.12, a: 0.03 + rnd() * 0.025, c: '#000000' });
         marks.push({ t: 'line', x1: 0, y1: v, x2: size, y2: v, w: 0.12, a: 0.03 + rnd() * 0.025, c: '#000000' });
       }
       return { size, base: null, marks };
     }
     case 'grid': {
+      // one line each way on the tile's edge: wrapped, it is drawn whole at both edges and meets the next tile's
       const size = 5;
-      for (const v of [0, size]) {
-        marks.push({ t: 'line', x1: v, y1: 0, x2: v, y2: size, w: 0.12, a: 0.28, c: '#4a7fb5' });
-        marks.push({ t: 'line', x1: 0, y1: v, x2: size, y2: v, w: 0.12, a: 0.28, c: '#4a7fb5' });
-      }
+      marks.push({ t: 'line', x1: 0, y1: 0, x2: 0, y2: size, w: 0.12, a: 0.28, c: '#4a7fb5' });
+      marks.push({ t: 'line', x1: 0, y1: 0, x2: size, y2: 0, w: 0.12, a: 0.28, c: '#4a7fb5' });
       return { size, base: null, marks };
     }
     case 'rock': {
@@ -227,6 +238,95 @@ function hashKind(s: string): number {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return h >>> 0;
+}
+
+/** A sheet-size layer of a texture's large-scale variation: RGBA cells `cellMm` paper millimetres square, `cols` by
+ * `rows`, from the margin box's top left corner. Drawn scaled up (smoothed) over the whole margin box once. */
+export interface PaperMottle {
+  cols: number;
+  rows: number;
+  cellMm: number;
+  data: Uint8ClampedArray;
+}
+
+/** Seeded lattice value in [0, 1) at integer point (x, y) (no period: every lattice point is hashed on its own). */
+function latticeValue(x: number, y: number, seed: number): number {
+  let h = Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul(y | 0, 0x165667b1) ^ seed;
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Smooth value noise in [0, 1) at (x, y), lattice units. */
+function valueNoise(x: number, y: number, seed: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const a = latticeValue(ix, iy, seed);
+  const b = latticeValue(ix + 1, iy, seed);
+  const c = latticeValue(ix, iy + 1, seed);
+  const d = latticeValue(ix + 1, iy + 1, seed);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+
+const smooth = (e0: number, e1: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * The large-scale layer of `kind` for a margin box `wMm` by `hMm` paper millimetres (parchment: a warm tint, gentle
+ * mottling and darker edges; wash: a soft uneven tint), made from `seed`, in greys for black and white. Null for
+ * textures without one. Value noise over the whole box, so nothing repeats; the same inputs, the same layer.
+ */
+export function paperMottle(kind: TextureKind, seed: number, wMm: number, hMm: number, bw: boolean): PaperMottle | null {
+  if (kind !== 'parchment' && kind !== 'wash') return null;
+  if (!(wMm > 0) || !(hMm > 0)) return null;
+  const strong = kind === 'parchment';
+  const cellMm = Math.max(2, Math.max(wMm, hMm) / 768);
+  const cols = Math.ceil(wMm / cellMm) + 1;
+  const rows = Math.ceil(hMm / cellMm) + 1;
+  const s = (seed ^ hashKind(kind) ^ 0x9e3779b9) >>> 0;
+  const rgb = (hex: string): [number, number, number] => parseHex(bw ? toGrey(hex) : hex);
+  const tint = rgb('#efe0bd');
+  const blot = rgb(strong ? '#8a6a3a' : '#8c7350');
+  const data = new Uint8ClampedArray(cols * rows * 4);
+  // octaves: wavelengths in mm and weights
+  const oct: [number, number][] = strong ? [[90, 0.5], [36, 0.32], [14, 0.18]] : [[60, 0.5], [24, 0.33], [9, 0.17]];
+  for (let j = 0; j < rows; j++) {
+    const y = j * cellMm;
+    for (let i = 0; i < cols; i++) {
+      const x = i * cellMm;
+      let n = 0;
+      oct.forEach(([L, wgt], k) => (n += wgt * valueNoise(x / L, y / L, (s + k * 0x632be5ab) >>> 0)));
+      // premultiplied "over" of: tint (parchment), blotches, darker edges (parchment)
+      let r = 0, g = 0, b = 0, a = 0;
+      const over = (c: [number, number, number], al: number) => {
+        r = c[0] * al + r * (1 - al);
+        g = c[1] * al + g * (1 - al);
+        b = c[2] * al + b * (1 - al);
+        a = al + a * (1 - al);
+      };
+      if (strong) {
+        over(tint, 0.2 + 0.08 * n);
+        over(blot, 0.1 * smooth(0.35, 0.8, n));
+        const d = Math.min(x, y, wMm - x, hMm - y);
+        const e = 1 - smooth(0, 28, d);
+        over(blot, 0.17 * e * e * (0.65 + 0.7 * n));
+      } else {
+        over(blot, 0.015 + 0.06 * smooth(0.3, 0.85, n));
+      }
+      const o = (j * cols + i) * 4;
+      data[o] = a > 0 ? r / a : 0;
+      data[o + 1] = a > 0 ? g / a : 0;
+      data[o + 2] = a > 0 ? b / a : 0;
+      data[o + 3] = a * 255;
+    }
+  }
+  return { cols, rows, cellMm, data };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -400,12 +500,18 @@ function tileCanvas(kind: TextureKind, seed: number, pxPerMm: number, bw: boolea
   for (const m of t.marks) {
     g.globalAlpha = m.a;
     if (m.t === 'line') {
+      // lines wrap round the tile's edges too, so a mark crossing one carries on in the next tile
       g.strokeStyle = col(m.c);
       g.lineWidth = m.w;
-      g.beginPath();
-      g.moveTo(m.x1, m.y1);
-      g.lineTo(m.x2, m.y2);
-      g.stroke();
+      const hw = m.w / 2;
+      for (const ox of [-S, 0, S])
+        for (const oy of [-S, 0, S]) {
+          if (Math.max(m.x1, m.x2) + ox + hw < 0 || Math.max(m.y1, m.y2) + oy + hw < 0 || Math.min(m.x1, m.x2) + ox - hw > S || Math.min(m.y1, m.y2) + oy - hw > S) continue;
+          g.beginPath();
+          g.moveTo(m.x1 + ox, m.y1 + oy);
+          g.lineTo(m.x2 + ox, m.y2 + oy);
+          g.stroke();
+        }
       continue;
     }
     // dots and blobs wrap round the tile's edges so it repeats without a seam
@@ -445,43 +551,76 @@ export interface PassageDrawOpts {
   wall: Look | null;
   /** The map area, canvas pixels `[x, y, w, h]` (the caller has clipped to it): where Covers repaints the texture. */
   area: [number, number, number, number];
+  /** The paper's margin box, canvas pixels, the sheet-size texture layer spans (so Covers lines up); else `area`. */
+  paper?: [number, number, number, number];
 }
 
-/** Paints the texture `kind` over `area` (canvas pixels `[x, y, w, h]`); parchment also darkens towards the edges of
- * `edge` (the paper's margin box) in a few soft bands, where they fall in `area`. The pattern is anchored at the
- * canvas origin, so every piece painted at the same transform lines up. */
+const mottles = new Map<string, { c: Canvasish; cellMm: number } | null>();
+/** The sheet-size layer as a canvas, one cell a pixel (made once per texture, seed, box size and black and white). */
+function mottleCanvas(kind: TextureKind, seed: number, wMm: number, hMm: number, bw: boolean): { c: Canvasish; cellMm: number } | null {
+  if (kind !== 'parchment' && kind !== 'wash') return null;
+  const w = Math.round(wMm * 10) / 10;
+  const h = Math.round(hMm * 10) / 10;
+  const key = `${kind}|${seed}|${w}|${h}|${bw ? 1 : 0}`;
+  const hit = mottles.get(key);
+  if (hit !== undefined) return hit;
+  let out: { c: Canvasish; cellMm: number } | null = null;
+  const m = paperMottle(kind, seed, w, h, bw);
+  const c = m ? makeCanvas(m.cols, m.rows) : null;
+  const g = c ? (c.getContext('2d') as Ctx2D | null) : null;
+  if (m && c && g) {
+    const img = g.createImageData(m.cols, m.rows);
+    img.data.set(m.data);
+    g.putImageData(img, 0, 0);
+    out = { c, cellMm: m.cellMm };
+  }
+  if (mottles.size > 8) mottles.clear();
+  mottles.set(key, out);
+  return out;
+}
+
+/** Paints the texture `kind` over `area` (canvas pixels `[x, y, w, h]`): the sheet-size layer (parchment's and
+ * wash's blotches, parchment's darker edges) laid over `edge` (the paper's margin box), then the fine repeating tile
+ * anchored at the canvas origin, so every piece painted at the same transform lines up with the rest of the sheet. */
 function paintTexture(g: CanvasRenderingContext2D, kind: TextureKind, seed: number, colour: boolean, pxPerMm: number, area: [number, number, number, number], edge: [number, number, number, number] | null): void {
-  const tile = tileCanvas(kind, seed, pxPerMm, !colour);
-  if (!tile) return;
-  const pat = g.createPattern(tile as CanvasImageSource, 'repeat');
-  if (!pat) return;
   const [x, y, w, h] = area;
+  const box = edge ?? area;
   g.save();
-  g.fillStyle = pat;
-  g.fillRect(x, y, w, h);
-  if (edge && kind === 'parchment') {
-    g.beginPath();
-    g.rect(x, y, w, h);
-    g.clip();
-    const band = 6 * pxPerMm;
-    g.strokeStyle = colour ? '#8a6a3a' : toGrey('#8a6a3a');
-    for (let i = 1; i <= 3; i++) {
-      g.globalAlpha = 0.07;
-      g.lineWidth = band * i;
-      g.strokeRect(edge[0], edge[1], edge[2], edge[3]);
-    }
+  g.beginPath();
+  g.rect(x, y, w, h);
+  g.clip();
+  const big = mottleCanvas(kind, seed, box[2] / pxPerMm, box[3] / pxPerMm, !colour);
+  if (big) {
+    const k = big.cellMm * pxPerMm;
+    g.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in g) g.imageSmoothingQuality = 'high';
+    g.drawImage(big.c as CanvasImageSource, box[0], box[1], big.c.width * k, big.c.height * k);
+  }
+  const tile = tileCanvas(kind, seed, pxPerMm, !colour);
+  const pat = tile ? g.createPattern(tile as CanvasImageSource, 'repeat') : null;
+  if (pat) {
+    g.fillStyle = pat;
+    g.fillRect(x, y, w, h);
   }
   g.restore();
 }
 
 /**
  * The paper texture over `area` (canvas pixels `[x, y, w, h]`): the caller draws it once after the paper fill so it
- * covers the whole sheet inside the margins (`edge`, the margin box, where parchment darkens), and again over each
- * frame's paper backing with the same `edge`. Nothing for no texture. Rock speckle is kept off the floor in each
- * plan frame by `drawPassage`; furniture backings stay plain paper.
+ * covers the whole sheet inside the margins (`edge`, the margin box, which the sheet-size layer spans), and again
+ * over each frame's paper backing with the same `edge`. Nothing for no texture. Rock speckle is kept off the floor in
+ * each plan frame by `drawPassage`.
  */
 export function drawPaperTexture(g: CanvasRenderingContext2D, look: SheetLook, seed: number, colour: boolean, pxPerMm: number, area: [number, number, number, number], edge: [number, number, number, number]): void {
   if (look.texture === 'none') return;
+  paintTexture(g, look.texture, seed, colour, pxPerMm, area, edge);
+}
+
+/** The paper texture over a piece of furniture's paper backing (title block, scale bar, north arrow, key, legend),
+ * lined up with the sheet's, so the backing reads as the same paper. Never rock: rock is only for the rock outside
+ * the passages. */
+export function drawPaperBacking(g: CanvasRenderingContext2D, look: SheetLook, seed: number, colour: boolean, pxPerMm: number, area: [number, number, number, number], edge: [number, number, number, number]): void {
+  if (look.texture === 'none' || look.texture === 'rock') return;
   paintTexture(g, look.texture, seed, colour, pxPerMm, area, edge);
 }
 
@@ -745,7 +884,7 @@ export function drawPassage(g: CanvasRenderingContext2D, art: PassageArt, toPx: 
     g.fillStyle = o.back;
     const [x, y, w, h] = o.area;
     g.fillRect(x, y, w, h);
-    if (tex !== 'none' && tex !== 'rock') paintTexture(g, tex, art.seed, o.colour, o.pxPerMm, o.area, null);
+    if (tex !== 'none' && tex !== 'rock') paintTexture(g, tex, art.seed, o.colour, o.pxPerMm, o.area, o.paper ?? null);
     g.restore();
   }
   // 5. the upper floor (shaded only near the open walls: the walls beneath it never show through)
