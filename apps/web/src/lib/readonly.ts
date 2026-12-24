@@ -396,6 +396,8 @@ export const READS: readonly string[] = [
   'layerGroups',
   'layerStates',
   'layerStateExport',
+  'layersTrips',
+  'layerMoveTargets',
   'tripLayers',
   'layersOf',
   'layerThings',

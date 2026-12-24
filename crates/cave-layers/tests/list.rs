@@ -781,3 +781,31 @@ fn an_unknown_symbol_reads_as_words_not_its_key() {
     assert_eq!(rows[0].name, "Odd blob");
     assert_eq!(rows[0].count, 1);
 }
+
+#[test]
+fn move_targets_are_exactly_what_move_to_accepts() {
+    let mut d = Document::new(ActorId(1));
+    let w = feature(&mut d, "w", "wall");
+    let w2 = feature(&mut d, "w2", "wall");
+    let le = feature(&mut d, "le", "ledge");
+    let l = Id::from_name("own");
+    run(&mut d, |d| new_from(d, &[w], "Upper", l));
+    let ids = |v: Vec<(Id, String)>| v.into_iter().map(|(i, _)| i).collect::<Vec<_>>();
+    // walls: your own layers, then Wall
+    let t = move_targets(&d, &[w, w2]);
+    assert_eq!(t[0].1, "Upper");
+    assert_eq!(ids(t.clone()), vec![l, wall()]);
+    assert_eq!(t[1].1, kind("wall").unwrap().name);
+    // a wall and a ledge share no default layer: only your own
+    assert_eq!(ids(move_targets(&d, &[w2, le])), vec![l]);
+    // every target is accepted for every picked thing, and another kind's default is not offered
+    for (target, _) in move_targets(&d, &[w, w2]) {
+        assert!(move_to(&d, &[w, w2], target).is_ok());
+    }
+    assert!(!ids(move_targets(&d, &[w])).contains(&default_layer_id("ledge")));
+    // a survey thing in the pick: nowhere
+    let leg = Id::from_name("leg");
+    d.edit(vec![create(leg, Kind::Shot)]).unwrap();
+    assert!(move_targets(&d, &[w, leg]).is_empty());
+    assert!(move_targets(&d, &[]).is_empty());
+}

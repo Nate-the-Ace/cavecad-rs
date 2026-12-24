@@ -266,6 +266,40 @@ pub fn move_to(doc: &Document, ids: &[Id], layer: Id) -> Result<Vec<Action>, Lay
     Ok(out)
 }
 
+/// The layers [`move_to`] accepts for all of `ids`, as `(layer, name)`: every live layer of your own (by name), then
+/// the default layer of the kind they share, when they all share one. Empty when nothing is picked or any of them is a
+/// survey or media thing (those stay on their fixed layers).
+pub fn move_targets(doc: &Document, ids: &[Id]) -> Vec<(Id, String)> {
+    if ids.is_empty() {
+        return Vec::new();
+    }
+    let mut kinds = BTreeSet::new();
+    for &id in ids {
+        match movable(doc, id) {
+            Ok((_, k)) => kinds.insert(k),
+            Err(_) => return Vec::new(),
+        };
+    }
+    let mut own: Vec<(Id, String)> = doc
+        .ids_of(Kind::Layer)
+        .into_iter()
+        .filter(|l| doc.entity(*l).is_some_and(|e| e.flag(Field::LayerOwn)))
+        .map(|l| (l, crate::list::name_of(doc, l, &Target::Own)))
+        .collect();
+    own.sort_by(|a, b| {
+        a.1.to_lowercase()
+            .cmp(&b.1.to_lowercase())
+            .then(a.0.cmp(&b.0))
+    });
+    if kinds.len() == 1 {
+        let k = kinds.into_iter().next().unwrap_or_default();
+        let layer = crate::default_layer_id(&k);
+        let t = Target::Default(k);
+        own.push((layer, crate::list::name_of(doc, layer, &t)));
+    }
+    own
+}
+
 /// Actions that delete layer of your own `layer`: its things go back to their kinds' default layers and the layer is
 /// removed. A default layer cannot be deleted.
 pub fn delete_own(doc: &Document, layer: Id) -> Result<Vec<Action>, LayerError> {

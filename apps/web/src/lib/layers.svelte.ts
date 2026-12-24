@@ -33,20 +33,47 @@ export interface LayersData {
 
 const EMPTY: LayersData = { rows: [], groups: [], states: [], trips: [] };
 
-/** Reads the layers, groups, states and trips (with the layers each has things on) from the open cave. */
-export function readLayers(): LayersData {
-  try {
-    const rows = engine.layersList();
-    const trips: TripRow[] = [];
-    for (const t of engine.notebookTrips()) {
-      const tl = engine.tripLayers(t.id);
-      if (!tl) continue;
-      trips.push({ id: t.id, name: t.name || 'Unnamed trip', date: t.date, show: tl.show, lock: tl.lock, plot: tl.plot, layers: tl.layers });
+/** `read()` the first time it is asked for, then that answer (an engine read only a consumer that needs it pays for). */
+function lazy<T>(read: () => T, empty: T): () => T {
+  let v: { value: T } | null = null;
+  return () => {
+    if (!v) {
+      try {
+        v = { value: read() };
+      } catch {
+        v = { value: empty };
+      }
     }
-    return { rows, groups: engine.layerGroups(), states: engine.layerStates(), trips };
+    return v.value;
+  };
+}
+
+/**
+ * Reads the layers from the open cave; the groups, states and trips (with the layers each has things on, one engine
+ * read for all of them) only when something asks for them.
+ */
+export function readLayers(): LayersData {
+  let rows: LayerRow[];
+  try {
+    rows = engine.layersList();
   } catch {
     return EMPTY; // the engine is not loaded yet, or no cave is open
   }
+  const groups = lazy(() => engine.layerGroups(), []);
+  const states = lazy(() => engine.layerStates(), []);
+  const trips = lazy((): TripRow[] => engine.layersTrips().map((t) => ({ id: t.id, name: t.name || 'Unnamed trip', date: t.date, show: t.show, lock: t.lock, plot: t.plot, layers: t.layers })), []);
+  return {
+    rows,
+    get groups() {
+      return groups();
+    },
+    get states() {
+      return states();
+    },
+    get trips() {
+      return trips();
+    },
+  };
 }
 
 let cached: { v: number; serial: string; data: LayersData } | null = null;
@@ -76,7 +103,23 @@ export function viewRows(rows: LayerRow[]): ViewRow[] {
 }
 
 /** The viewframe active in the Sheet panel (picked on a stored sheet), with its stored settings, or null. */
-export function activeFrame(): { sheet: string; frame: string; def: Viewframe; name: string } | null {
+type ActiveFrame = { sheet: string; frame: string; def: Viewframe; name: string };
+
+/** [`readFrame`], shared by every reader and read again when the sheet, the frame or the cave changes: a frame or sheet
+ *  deleted or undone goes at once (the Layers tab's Viewframe group, the panel's VP columns). */
+const frameNow = $derived.by((): ActiveFrame | null => {
+  void cave.version;
+  void vf.sheet;
+  void vf.frame;
+  return readFrame();
+});
+
+/** The viewframe active in the Sheet panel, with its stored settings, or null (reactive: see `frameNow`). */
+export function activeFrame(): ActiveFrame | null {
+  return frameNow;
+}
+
+function readFrame(): ActiveFrame | null {
   if (!vf.sheet || !vf.frame) return null;
   try {
     const s = engine.sheetsList().find((d) => d.id === vf.sheet);

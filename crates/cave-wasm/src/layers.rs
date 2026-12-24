@@ -352,6 +352,41 @@ pub fn layer_unisolate() -> String {
     layers_edit(SCOPE, cave_layers::unisolate)
 }
 
+/// Trip `trip`'s switches and the layers it has things on, as [`trip_layers`] gives them; `names` is each listed
+/// layer's name.
+fn trip_json(
+    doc: &Document,
+    trip: Id,
+    t: &cave_doc::Entity,
+    names: &std::collections::BTreeMap<Id, String>,
+) -> Value {
+    let layers: Vec<Value> = cave_layers::trip_layers(doc, trip)
+        .into_iter()
+        .map(|(layer, count)| {
+            let tl = doc
+                .any_entity(cave_layers::trip_layer_id(trip, layer))
+                .filter(|e| e.kind() == Kind::TripLayer);
+            let flag = |f: Field| tl.is_some_and(|e| e.flag(f));
+            json!({
+                "layer": layer.to_string(), "name": names.get(&layer).cloned().unwrap_or_default(),
+                "count": count, "show": !flag(Field::TripLayerHidden), "lock": flag(Field::TripLayerLocked),
+                "plot": !flag(Field::TripLayerNoPlot),
+            })
+        })
+        .collect();
+    json!({
+        "show": !t.flag(Field::TripHidden), "lock": t.flag(Field::TripLocked), "plot": !t.flag(Field::TripNoPlot),
+        "layers": layers,
+    })
+}
+
+fn layer_names(doc: &Document) -> std::collections::BTreeMap<Id, String> {
+    cave_layers::list(doc)
+        .into_iter()
+        .map(|r| (r.id, r.name))
+        .collect()
+}
+
 /// Trip `trip`'s switches and the layers it has things on (JSON `{show, lock, plot, layers: [{layer, name, count,
 /// show, lock, plot}]}`, layers in list order; the switches of the trip on that layer). `error: ...` for no such trip.
 #[wasm_bindgen]
@@ -368,29 +403,27 @@ pub fn trip_layers(trip: &str) -> String {
         let Some(t) = doc.entity(trip).filter(|e| e.kind() == Kind::Trip) else {
             return no_trip;
         };
-        let names: std::collections::BTreeMap<Id, String> = cave_layers::list(doc)
+        trip_json(doc, trip, t, &layer_names(doc)).to_string()
+    })
+}
+
+/// Every trip in survey order with its switches and the layers it has things on, in one read (JSON array of `{id,
+/// name, date, show, lock, plot, layers}`, each as [`trip_layers`] gives it): the Layers panel's Trips section.
+#[wasm_bindgen]
+pub fn layers_trips() -> String {
+    read("[]", |doc| {
+        let names = layer_names(doc);
+        cave_notebook::trips(doc)
             .into_iter()
-            .map(|r| (r.id, r.name))
-            .collect();
-        let layers: Vec<Value> = cave_layers::trip_layers(doc, trip)
-            .into_iter()
-            .map(|(layer, count)| {
-                let tl = doc
-                    .any_entity(cave_layers::trip_layer_id(trip, layer))
-                    .filter(|e| e.kind() == Kind::TripLayer);
-                let flag = |f: Field| tl.is_some_and(|e| e.flag(f));
-                json!({
-                    "layer": layer.to_string(), "name": names.get(&layer).cloned().unwrap_or_default(),
-                    "count": count, "show": !flag(Field::TripLayerHidden), "lock": flag(Field::TripLayerLocked),
-                    "plot": !flag(Field::TripLayerNoPlot),
-                })
+            .filter_map(|c| {
+                let t = doc.entity(c.id).filter(|e| e.kind() == Kind::Trip)?;
+                let mut v = trip_json(doc, c.id, t, &names);
+                v["id"] = c.id.to_string().into();
+                v["name"] = c.name.into();
+                v["date"] = c.date.into();
+                Some(v)
             })
-            .collect();
-        json!({
-            "show": !t.flag(Field::TripHidden), "lock": t.flag(Field::TripLocked), "plot": !t.flag(Field::TripNoPlot),
-            "layers": layers,
-        })
-        .to_string()
+            .collect()
     })
 }
 
@@ -436,6 +469,19 @@ pub fn layers_of(ids_json: &str) -> String {
         wanted
             .iter()
             .map(|t| opt_id(id(t).and_then(|i| cave_layers::effective_layer(doc, i))))
+            .collect()
+    })
+}
+
+/// The layers the things `ids_json` may all be moved onto (JSON array of `{id, name}`): your own layers, then their
+/// kind's default layer when they share one; empty when any is a survey or media thing. What Layer of picked lists.
+#[wasm_bindgen]
+pub fn layer_move_targets(ids_json: &str) -> String {
+    let wanted = ids(ids_json).unwrap_or_default();
+    read("[]", |doc| {
+        cave_layers::move_targets(doc, &wanted)
+            .into_iter()
+            .map(|(l, name)| json!({"id": l.to_string(), "name": name}))
             .collect()
     })
 }
@@ -548,6 +594,20 @@ mod tests {
             assert!(layer_state_import(bad).starts_with("error: "), "{bad}");
         }
         assert!(layer_state_export("junk").starts_with("error: "));
+    }
+
+    #[test]
+    fn layers_trips_reads_every_trip_as_trip_layers_does() {
+        open_demo(PITFALL);
+        let all: Vec<Value> = serde_json::from_str(&layers_trips()).unwrap();
+        assert!(!all.is_empty());
+        for t in &all {
+            let one: Value = serde_json::from_str(&trip_layers(t["id"].as_str().unwrap())).unwrap();
+            for k in ["show", "lock", "plot", "layers"] {
+                assert_eq!(t[k], one[k], "{k}");
+            }
+            assert!(t["name"].is_string() && t["date"].is_string());
+        }
     }
 
     #[test]
