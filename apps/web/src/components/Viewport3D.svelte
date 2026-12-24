@@ -23,7 +23,7 @@
   import { lineCandidate, lineItems, stationItems, viewItems } from '../lib/context-items';
   import { closeCycle, offerStack, type Candidate } from '../lib/cycle.svelte';
   import { phone } from '../lib/phone.svelte';
-  import { isClipInfo, isStill, photoCounts } from '../lib/photo-files';
+  import { isClipInfo, isStill, mediaLayerKind, photoCounts } from '../lib/photo-files';
   import { photos } from '../lib/photos.svelte';
   import { lens, shownDirections } from '../lib/photo-directions.svelte';
   import { playingCloud, restingClouds } from '../lib/clip-clouds.svelte';
@@ -571,13 +571,12 @@
     const list = photos.list;
     const dirs = photoDirs;
     const shown = mediaShown;
-    const on = shown.photo || shown.clip;
     const ready = loaded;
     untrack(() => {
       if (!view || !ready) return;
-      view.setPhotoMarks(photoCounts(list.filter((p) => (isClipInfo(p) ? shown.clip : shown.photo))));
+      view.setPhotoMarks(photoCounts(list.filter((p) => shown[mediaLayerKind(p)])));
       const half = lens().h;
-      view.setPhotoDirections(on ? dirs.filter((d) => d.now.map !== null).map((d) => ({ station: d.station, bearing: d.now.map!, half, wedge: d.mapSweep })) : []);
+      view.setPhotoDirections(dirs.filter((d) => d.now.map !== null && shown[d.layer]).map((d) => ({ station: d.station, bearing: d.now.map!, half, wedge: d.mapSweep })));
     });
   });
 

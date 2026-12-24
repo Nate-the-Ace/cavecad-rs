@@ -8,11 +8,13 @@ import { engine, type ViewDirection } from './engine';
 import { photos } from './photos.svelte';
 import { sweepOf, trueHeading } from './clip-track';
 import { shownTrack } from './media-span';
-import { lensHalfWidths } from './photo-files';
+import { lensHalfWidths, mediaLayerKind } from './photo-files';
 
 /** One photo's or clip's direction in the three views, and a clip's sweep (degrees, per view). */
 export interface DirShown {
   photo: string;
+  /** The layer it is on (Photos or Clips: `mediaLayerKind`). */
+  layer: 'clip' | 'photo';
   station: string;
   label: string;
   now: ViewDirection;
@@ -49,6 +51,7 @@ export function shownDirections(alongOf?: (station: string) => [number, number] 
     const [now, ...sweep] = dirs;
     out.push({
       photo: p.id,
+      layer: mediaLayerKind(p),
       station: p.station,
       label: p.station_label,
       now,

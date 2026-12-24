@@ -1,7 +1,7 @@
 // Station photos without a browser (lib/photo-files.ts): which files are photos, where a photo's picture is kept, the
 // words for heading and tilt, the camera's aim from the orientation sensors, counts and groups for the Map and the panel.
 // Run: npm run test:photos
-import { pictureNote, pictureKey, staleCached, standingTarget, MAX_CLIP_BYTES, MAX_PHOTO_BYTES, cameraAim, clipLength, clipProblem, clipTranscriptSlot, facingLine, isClip, isStill, isClipInfo, stationChoices, sizeText, facingShort, groupPhotos, isFreshShot, isPhotoPath, photoBy, photoCounts, photoDate, photoExt, photoFileName, photoMeta, photoProblem, sha256Hex, shortPhotoPath } from '../src/lib/photo-files.ts';
+import { mediaLayerKind, pictureNote, pictureKey, staleCached, standingTarget, MAX_CLIP_BYTES, MAX_PHOTO_BYTES, cameraAim, clipLength, clipProblem, clipTranscriptSlot, facingLine, isClip, isStill, isClipInfo, stationChoices, sizeText, facingShort, groupPhotos, isFreshShot, isPhotoPath, photoBy, photoCounts, photoDate, photoExt, photoFileName, photoMeta, photoProblem, sha256Hex, shortPhotoPath } from '../src/lib/photo-files.ts';
 import { remember, rememberedFor } from '../src/lib/photo-credit.ts';
 
 let bad = 0;
@@ -201,4 +201,7 @@ import { recentClips } from '../src/lib/photo-files.ts';
 }
 
 if (bad) process.exit(1);
+// the media layer a photo entry is on follows the engine's rule (cave_layers::kind_of: the extension alone)
+ok(mediaLayerKind({ path: 'images/b.MOV' }) === 'clip' && mediaLayerKind({ path: 'images/a.jpg' }) === 'photo', 'a .MOV is on Clips, a .jpg on Photos');
+ok(mediaLayerKind({ path: 'images/c.mp4' }) === 'clip', 'a clip whose length is not read yet is still on Clips');
 console.log('photos ok');

@@ -46,6 +46,9 @@ export function photoProblem(name: string, size: number, type = ''): string {
 
 /** True for a clip's file (`images/<id>.mp4` or `.mov`), by its extension. */
 export const isClip = (path: string): boolean => /\.(mp4|mov)$/i.test(path);
+/** Which media layer a photo entry is on: `clip` for a video file, else `photo`, by the file's extension alone (the rule
+ *  the engine's layers use: `cave_layers::kind_of`), whether or not its length has been read yet. */
+export const mediaLayerKind = (p: { path: string }): 'clip' | 'photo' => (isClip(p.path) ? 'clip' : 'photo');
 /** A photo entry that is a clip: it has a length and a video file (the Videos view lists these). */
 export const isClipInfo = (p: { seconds: number | null; path: string }): boolean => p.seconds !== null && isClip(p.path);
 /** A photo entry that is a still picture (the Photos view lists these). */
