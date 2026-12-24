@@ -6,7 +6,7 @@
 -->
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { Radio, Search, Square, Plus, Play, Pause, Copy, Share2, RotateCcw, Trash2, Bluetooth } from '@lucide/svelte';
+  import { Radio, Search, Square, Plus, Play, Pause, Copy, Share2, RotateCcw, Trash2, Bluetooth, RefreshCw } from '@lucide/svelte';
   import { engine, loadEngine } from '../engine';
   import { peerLink } from '../desktop';
   import { PeerExchange, type LinkStats, type Meeting } from './exchange';
@@ -19,6 +19,8 @@
   let lastSync = $state<Record<string, number>>({});
   /** Low-power advertising and scanning while phones are apart (Android; iOS picks its own). */
   let saver = $state(false);
+  /** Push ops as they are made (on hold: off by default; the instruments phone's Sync moves them). */
+  let live = $state(false);
   let bulk = $state(200);
   /** When a client's scan found each hub (link id), for discovery-to-done. */
   const found = new Map<string, number>();
@@ -132,8 +134,19 @@
         count();
       },
       log,
+      live,
     });
   }
+
+  /** The instruments phone's Sync: swap what each linked phone lacks, both ways. */
+  function syncNow() {
+    if (!ex || !ex.links.size) return log('sync: no phone linked');
+    ex.syncNow();
+  }
+
+  $effect(() => {
+    if (ex) ex.live = live;
+  });
 
   /** One dummy op: a shot from this phone's last station to its next (`<tag>0` → `<tag>1` → ...). */
   function makeOp() {
@@ -142,8 +155,8 @@
     const r = engine.notebookAddShot(t, `${tag}${n}`, `${tag}${n + 1}`, false);
     if (r.startsWith('error')) return log(`dummy op failed: ${r}`);
     n += 1;
-    const pushed = ex?.flush() ?? 0;
-    log(`made ${tag}${n} (${pushed} ops pushed to ${links.filter((l) => l.caughtUp).length} link(s))`);
+    const took = ex?.flush() ?? 0;
+    log(`made ${tag}${n} (${took} ops${live ? `, pushed to ${links.filter((l) => l.caughtUp).length} link(s)` : ', held for Sync'})`);
     keep();
     count();
   }
@@ -158,8 +171,8 @@
       if (engine.notebookAddShot(t, `${tag}${n}`, `${tag}${n + 1}`, false).startsWith('error')) break;
       n += 1;
     }
-    const pushed = ex?.flush() ?? 0;
-    log(`made ${count0} shots in ${(performance.now() - t0).toFixed(0)} ms (${pushed} ops, pushed to ${links.filter((l) => l.caughtUp).length} link(s))`);
+    const took = ex?.flush() ?? 0;
+    log(`made ${count0} shots in ${(performance.now() - t0).toFixed(0)} ms (${took} ops${live ? `, pushed to ${links.filter((l) => l.caughtUp).length} link(s)` : ', held for Sync'})`);
     keep();
     count();
   }
@@ -351,7 +364,9 @@
     <button class:on={mode === 'hub'} onclick={() => start('hub')}><Radio size={16} /> Hub</button>
     <button class:on={mode === 'client'} onclick={() => start('client')}><Search size={16} /> Join</button>
     <button onclick={stop}><Square size={16} /> Stop</button>
+    <button disabled={mode !== 'hub' || !links.length} onclick={syncNow}><RefreshCw size={16} /> Sync</button>
     <label><input type="checkbox" bind:checked={saver} /> saver</label>
+    <label><input type="checkbox" bind:checked={live} /> live</label>
   </section>
 
   <section class="status">

@@ -14,6 +14,11 @@
 // it has everything the other held, and the meeting's numbers (ops and bytes each way, seconds from link up, and from
 // discovery where the caller knows it) go to `onMeeting`.
 //
+// Manual sync (Nathan, 2026-12-23): live push is on hold. Ops made on a phone wait in its store; the instruments phone
+// (the hub) taps Sync, which sends `sync` and `have` to every linked phone; each answers with its own `have`, so both sides
+// send what the other lacks and the hub relays what it gets to the other phones in the same round. A phone joining a hub
+// still catches up once on link up (it asked to join). `live: true` brings the old push back for comparison.
+//
 // Sync stops (all phones brought together): live push carries ops while a link is up, but nothing depends on it. Each
 // ping carries the sender's op count and a digest of its sorted hashes, so either side can tell "this peer holds exactly
 // what I hold" (`same`); the hub ticks phones off and `allSame` says every linked phone has everything. Hub and spoke is
@@ -27,6 +32,7 @@ export type Msg =
   | { t: 'synced'; sent: number }
   | { t: 'ops'; ops: unknown[] }
   | { t: 'want-cave' }
+  | { t: 'sync' }
   | { t: 'cave'; cave: string; ops: unknown[] }
   | { t: 'ping'; rssi: number | null; n: number; count: number; digest: string };
 
@@ -55,6 +61,9 @@ export type LinkStats = {
   same: boolean;
   /** Since when `same` has held (null while it does not). */
   sameSince: number | null;
+  /** When this round began (link up, or the last Sync), and the counters then: a meeting reports only this round. */
+  roundAt: number;
+  roundBase: { opsIn: number; opsOut: number; bytesIn: number; bytesOut: number };
 };
 
 /** One meeting's catch-up, as `onMeeting` gets it. */
@@ -65,7 +74,7 @@ export type Meeting = {
   opsOut: number;
   bytesIn: number;
   bytesOut: number;
-  /** Link up to the other side's `synced`. */
+  /** Round start (link up or Sync) to the other side's `synced`. */
   seconds: number;
   /** Discovery to `synced` (clients; null on a hub). */
   fromFound: number | null;
@@ -102,6 +111,8 @@ export type ExchangeOptions = {
   changed?: () => void;
   log?: (line: string) => void;
   now?: () => number;
+  /** Push new ops to linked phones as they are made (default false: they wait for Sync). */
+  live?: boolean;
 };
 
 export class PeerExchange {
@@ -109,6 +120,8 @@ export class PeerExchange {
   readonly store = new Map<string, string>();
   readonly links = new Map<string, LinkStats>();
   cave: string;
+  /** Push as made (see `ExchangeOptions.live`); the test screen switches it. */
+  live: boolean;
   private o: ExchangeOptions;
   private now: () => number;
   private digestCache: { size: number; digest: string } | null = null;
@@ -116,6 +129,7 @@ export class PeerExchange {
   constructor(o: ExchangeOptions) {
     this.o = o;
     this.cave = o.cave;
+    this.live = o.live ?? false;
     this.now = o.now ?? Date.now;
     this.reseed();
   }
@@ -168,7 +182,7 @@ export class PeerExchange {
 
   linkUp(id: string, role: 'hub' | 'client', foundAt: number | null = null): void {
     const t = this.now();
-    this.links.set(id, { id, role, upAt: t, lastHeard: t, opsSent: 0, opsReceived: 0, bytesSent: 0, bytesReceived: 0, rssi: null, peerRssi: null, caughtUp: false, peerTag: '', foundAt, syncedAt: null, same: false, sameSince: null });
+    this.links.set(id, { id, role, upAt: t, lastHeard: t, opsSent: 0, opsReceived: 0, bytesSent: 0, bytesReceived: 0, rssi: null, peerRssi: null, caughtUp: false, peerTag: '', foundAt, syncedAt: null, same: false, sameSince: null, roundAt: t, roundBase: { opsIn: 0, opsOut: 0, bytesIn: 0, bytesOut: 0 } });
     this.log(`link up ${id} as ${role}`);
     this.sendMsg(id, this.have());
   }
@@ -180,13 +194,32 @@ export class PeerExchange {
     this.log(`link down ${id} (${reason}) after ${((this.now() - l.upAt) / 1000).toFixed(1)} s, silent ${((this.now() - l.lastHeard) / 1000).toFixed(1)} s, sent ${l.opsSent} ops, got ${l.opsReceived}`);
   }
 
-  /** Pushes the engine's new local ops to every link. The count pushed. */
+  /** Takes the engine's new local ops into the store; pushes them to every link only when `live`. The count taken. */
   flush(): number {
     const fresh: unknown[] = [];
     for (const op of JSON.parse(this.o.engine.outbox()) as unknown[]) if (this.keep(op)) fresh.push(op);
     // A link not caught up yet gets these in its answer to `have` (or holds another cave).
-    if (fresh.length) for (const l of this.links.values()) if (l.caughtUp) this.sendMsg(l.id, { t: 'ops', ops: fresh });
+    if (fresh.length && this.live) for (const l of this.links.values()) if (l.caughtUp) this.sendMsg(l.id, { t: 'ops', ops: fresh });
     return fresh.length;
+  }
+
+  private startRound(l: LinkStats): void {
+    l.roundAt = this.now();
+    l.roundBase = { opsIn: l.opsReceived, opsOut: l.opsSent, bytesIn: l.bytesReceived, bytesOut: l.bytesSent };
+    l.syncedAt = null;
+    l.foundAt = null; // discovery-to-done is the first round's number only
+  }
+
+  /** The instruments phone's Sync: every linked phone and this one swap what the other lacks. The links asked. */
+  syncNow(): number {
+    this.flush();
+    for (const l of this.links.values()) {
+      this.startRound(l);
+      this.sendMsg(l.id, { t: 'sync' }); // first, so the other phone starts its round before answering our `have`
+      this.sendMsg(l.id, this.have());
+    }
+    this.log(`sync: asked ${this.links.size} phone(s), holding ${this.store.size} ops`);
+    return this.links.size;
   }
 
   ping(n: number): void {
@@ -238,15 +271,15 @@ export class PeerExchange {
         const meeting: Meeting = {
           link: id,
           peer: l.peerTag || id.slice(0, 8),
-          opsIn: l.opsReceived,
-          opsOut: l.opsSent,
-          bytesIn: l.bytesReceived,
-          bytesOut: l.bytesSent,
-          seconds: (t - l.upAt) / 1000,
+          opsIn: l.opsReceived - l.roundBase.opsIn,
+          opsOut: l.opsSent - l.roundBase.opsOut,
+          bytesIn: l.bytesReceived - l.roundBase.bytesIn,
+          bytesOut: l.bytesSent - l.roundBase.bytesOut,
+          seconds: (t - l.roundAt) / 1000,
           fromFound: l.foundAt === null ? null : (t - l.foundAt) / 1000,
           at: t,
         };
-        this.log(`synced with ${meeting.peer}: in ${meeting.opsIn} ops ${meeting.bytesIn} B, out ${meeting.opsOut} ops ${meeting.bytesOut} B, ${meeting.seconds.toFixed(2)} s from link up${meeting.fromFound === null ? '' : `, ${meeting.fromFound.toFixed(2)} s from discovery`}`);
+        this.log(`synced with ${meeting.peer}: in ${meeting.opsIn} ops ${meeting.bytesIn} B, out ${meeting.opsOut} ops ${meeting.bytesOut} B, ${meeting.seconds.toFixed(2)} s from round start${meeting.fromFound === null ? '' : `, ${meeting.fromFound.toFixed(2)} s from discovery`}`);
         this.o.onMeeting?.(meeting);
         return;
       }
@@ -262,6 +295,12 @@ export class PeerExchange {
         this.o.changed?.();
         return;
       }
+      case 'sync':
+        // The hub's Sync (its `have` follows): answer with this phone's, so the hub sends what this one lacks.
+        this.startRound(l);
+        this.flush();
+        this.sendMsg(id, this.have());
+        return;
       case 'want-cave':
         this.sendMsg(id, { t: 'cave', cave: this.cave, ops: JSON.parse(this.o.engine.snapshot()) as unknown[] });
         return;

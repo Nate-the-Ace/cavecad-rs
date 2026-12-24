@@ -1,6 +1,7 @@
 // The peer link spike's op exchange (src/lib/peer-spike/exchange.ts): phones on fake links, in one process. A hub and
-// two clients converge, the hub relays between its clients, a phone dropped and brought back catches up both ways, and a
-// client holding another cave takes the hub's.
+// two clients converge on joining; after that nothing moves until the hub (the instruments phone) taps Sync, which swaps
+// both ways and relays between its clients; a phone dropped and brought back catches up both ways; a client holding
+// another cave takes the hub's; `live` brings back push-as-made.
 import { PeerExchange, hashOf, type Meeting, type SpikeEngine } from '../src/lib/peer-spike/exchange.ts';
 
 let bad = 0;
@@ -98,19 +99,31 @@ run();
 ok(same(hub, a) && same(hub, b), 'catch-up on connect: everyone holds every op');
 ok(b.eng.ops.has(JSON.stringify({ id: 'a1', set: 'x' })), 'b got a1 through the hub');
 
-// live: made on b, relayed by the hub to a
-b.eng.make('b1');
-b.ex.flush();
-run();
-ok(a.eng.ops.has(JSON.stringify({ id: 'b1', set: 'x' })), 'relay: a got b1 through the hub');
-ok(same(hub, a) && same(a, b), 'live push converges');
-
 // each side of each link reports its meeting, with the other phone's tag and what came in
 ok(meetings.length === 4, `four meeting reports on first contact (got ${meetings.length})`);
 const aFromHub = meetings.find((m) => m.link === 'a<-hub');
 ok(aFromHub?.peer === 'hub' && aFromHub.opsIn === 1, 'a heard 1 op from the hub (h1) in its meeting');
 const hubFromA = meetings.find((m) => m.link === 'hub<-a');
 ok(hubFromA?.peer === 'a' && hubFromA.opsIn === 2, 'the hub heard a1, a2 in its meeting with a');
+
+// manual sync: ops made while linked wait until the hub taps Sync
+b.eng.make('b1');
+b.ex.flush();
+hub.eng.make('h2');
+hub.ex.flush();
+run();
+ok(!a.eng.ops.has(JSON.stringify({ id: 'b1', set: 'x' })) && !a.eng.ops.has(JSON.stringify({ id: 'h2', set: 'x' })), 'nothing moves before Sync');
+meetings.length = 0;
+ok(hub.ex.syncNow() === 2, 'Sync asks both linked phones');
+run();
+ok(a.eng.ops.has(JSON.stringify({ id: 'b1', set: 'x' })), 'Sync: a got b1 through the hub in the same round');
+ok(same(hub, a) && same(a, b), 'Sync converges every phone');
+const roundA = meetings.find((m) => m.link === 'a<-hub');
+ok(roundA?.opsIn === 1 && meetings.find((m) => m.link === 'hub<-b')?.opsIn === 1, `a Sync meeting counts only that round (a got ${roundA?.opsIn})`);
+meetings.length = 0;
+hub.ex.syncNow();
+run();
+ok(meetings.filter((m) => m.link.startsWith('hub<-')).every((m) => m.opsIn === 0 && m.opsOut === 0), 'a Sync with nothing new moves no ops');
 
 // a drops out; both sides keep working; back in range they catch up
 cut(hub, a);
@@ -125,9 +138,13 @@ ok(!a.eng.ops.has(JSON.stringify({ id: 'b-while-away', set: 'x' })), 'nothing re
 meetings.length = 0;
 connect(hub, a);
 run();
-ok(same(hub, a) && same(a, b), 'back in range: caught up both ways');
+ok(same(hub, a), 'back in range: the hub and a caught up both ways');
+ok(!a.eng.ops.has(JSON.stringify({ id: 'b-while-away', set: 'x' })), "b's op waits at b for the next Sync");
 const back = meetings.find((m) => m.link === 'a<-hub');
-ok(back?.opsIn === 2 && meetings.find((m) => m.link === 'hub<-a')?.opsIn === 5, 'the catch-up meeting counts only what each lacked');
+ok(back?.opsIn === 1 && meetings.find((m) => m.link === 'hub<-a')?.opsIn === 5, 'the catch-up meeting counts only what each lacked');
+hub.ex.syncNow();
+run();
+ok(same(hub, a) && same(a, b), 'the next Sync brings everyone level');
 ok(hub.ex.links.get('a')!.caughtUp && hub.ex.links.get('a')!.syncedAt !== null, 'the link says it is caught up');
 
 // a message lost as the link drops is still caught up by the next have
@@ -149,6 +166,7 @@ ok(took === 'C1' && c.ex.cave === 'C1', 'client took the hub cave id');
 ok(same(hub, c), 'client holds exactly the hub cave');
 c.eng.make('c1');
 c.ex.flush();
+hub.ex.syncNow();
 run();
 ok(a.eng.ops.has(JSON.stringify({ id: 'c1', set: 'x' })) && same(a, c), 'the adopted client syncs on through the hub');
 
@@ -160,6 +178,7 @@ const pingAll = () => {
 pingAll();
 ok(hub.ex.allSame() && a.ex.allSame() && b.ex.allSame() && c.ex.allSame(), 'sync stop: every link confirms the same set');
 ok(hub.ex.digest() === a.ex.digest() && hub.ex.digest() === c.ex.digest(), 'digests agree across phones');
+for (const p of phones.values()) p.ex.live = true; // push as made, for comparison
 b.eng.make('late');
 b.ex.flush();
 for (const p of phones.values()) p.ex.ping(2); // pings and the push cross in the air
