@@ -41,8 +41,9 @@ we had in the QCAD based CaveCAD … With layer groups and everything", acting e
     sheet). "Here" is just the current viewframe.
 
 Claude's calls (for review):
-- C1. The first open of an editable cave with no layer Show settings copies the device's old `hide.<type>` and trip
-  hides into it once, off the undo history (as `halo_adopt` did for the halo).
+- C1. No adoption: no caves are in use yet (Nathan, 2026-12-23), so a device's old `hide.<type>` switches are not
+  copied into caves; what shows is the cave's layers and trips only. (Superseded: a once-only adoption off the undo
+  history, built in Task 11 and removed.)
 - C2. Lock: shown at half strength, snappable, never picked or edited (AutoCAD's lock fading). Hidden: not built, not
   snapped to, not picked.
 - C3. Applying a state sets Show / Lock / look / Plot from it, one step; it touches only what the state records. States
@@ -80,8 +81,8 @@ The desktop app now keeps every cave in one Caves folder (`docs/superpowers/spec
 commit `d1fadb5b`, which this branch already sits on). Layers do not care where a cave's folder is: everything here lives
 in the cave's op log, which travels inside the `.cavecad` file wherever the folder is moved or copied (the folder move
 copies and checks each cave whole). Nothing is stored beside the cave file or in the Caves folder. The one device setting,
-**Layer looks**, joins the dock settings' Display section (`lib/settings-default.ts`, next to the new Files section), and
-the once-only adoption of old `hide.<type>` switches (C1) reads device options, not the folder.
+**Layer looks**, joins the dock settings' Display section (`lib/settings-default.ts`, next to the new Files section).
+Old `hide.<type>` device switches are not adopted (C1).
 
 ## Data (op log; no file format change)
 

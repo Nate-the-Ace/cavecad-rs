@@ -174,16 +174,6 @@ export const cave = $state({
   refit: { id: '', detail: 5, seq: 0 },
 });
 
-/** Option key the device kept for a type it hid (before layers). No longer written: what shows is the cave's layers
- *  and trips (lib/layers.svelte.ts); the old values stay for the once-only adoption into the cave (layers Task 11). */
-export const HIDE = 'hide.';
-/** The types this device hid before layers (`hide.<type>` options), for the adoption. */
-export const hiddenFromOptions = (o: Record<string, unknown>): string[] =>
-  Object.entries(o)
-    .filter(([k, v]) => k.startsWith(HIDE) && v === true)
-    .map(([k]) => k.slice(HIDE.length))
-    .sort();
-
 /** The working views' transient, never-stored filter: the trips the survey timeline holds back for a moment. Show and
  *  Lock themselves are the cave's layers and trips; this only ever adds hides on top, and is cleared when the timeline
  *  closes and when another cave opens. */
@@ -307,37 +297,6 @@ $effect.root(() => {
   });
 });
 
-// Once per cave opened (layers spec C1): a cave in which no layer or trip has had its Show set takes the types this
-// device hid before layers (`hide.<type>`) as Show off on their layers; the engine checks the guard, so a cave with any
-// Show switch already is left alone. On no undo history; never on a read-only cave (refused there, and tried again after
-// the next change). Old trip hides were never stored (they lasted only while a cave was open), so there are none to
-// bring; the survey timeline's held-back trips (`filter.hiddenTrips`) are a view, never adopted.
-let layersAdoptedFor = -1;
-function adoptDeviceHides() {
-  let serial: number;
-  try {
-    serial = engine.docSerial();
-  } catch {
-    return; // no engine yet
-  }
-  if (serial === layersAdoptedFor) return;
-  const types = hiddenFromOptions(cave.options);
-  if (!types.length) {
-    layersAdoptedFor = serial;
-    return;
-  }
-  const before = engine.revision();
-  const r = engine.layersAdopt({ types });
-  if (r.startsWith('error')) return;
-  layersAdoptedFor = serial;
-  if (engine.revision() !== before) changed();
-}
-$effect.root(() => {
-  $effect(() => {
-    void cave.version;
-    untrack(adoptDeviceHides);
-  });
-});
 
 /** Picks a drawing tool; picking the one already active puts it down. */
 /** The style a new stroke of the armed tool starts with: `pat:Name` for a fill of the caver's own, else none. */

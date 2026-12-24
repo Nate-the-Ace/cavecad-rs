@@ -9,7 +9,7 @@ import { page_look, set_page_look, sheet_add_profile, sheet_add_inset, sheet_leg
 import { sheet_hide_except, sheet_remove_overrides, sheet_noplot, sheet_frame_families, sheet_survey_without, sheet_passage_without, sheet_band_without } from '../wasm/cave_wasm.js';
 import type { FrameLayer, NoPlot } from './frame-layers';
 import { copy_item_look } from '../wasm/cave_wasm.js';
-import { layers_list, layer_set, layer_new_from, layer_move, layer_delete, layer_groups, layer_group_new, layer_group_rename, layer_group_delete, layer_file, layer_states, layer_state_save, layer_state_apply, layer_state_delete, layer_state_rename, layer_state_export, layer_state_import, layers_trips, layer_move_targets, layer_isolate, layer_unisolate, trip_layers, trip_switch, trip_layer_switch, layers_of, layer_things, layers_adopt, item_look_to_layer } from '../wasm/cave_wasm.js';
+import { layers_list, layer_set, layer_new_from, layer_move, layer_delete, layer_groups, layer_group_new, layer_group_rename, layer_group_delete, layer_file, layer_states, layer_state_save, layer_state_apply, layer_state_delete, layer_state_rename, layer_state_export, layer_state_import, layers_trips, layer_move_targets, layer_isolate, layer_unisolate, trip_layers, trip_switch, trip_layer_switch, layers_of, layer_things, item_look_to_layer } from '../wasm/cave_wasm.js';
 import { wireCaveDb } from './cavedb-browser';
 import { NOT_THIS_CAVE, type CaveIssue, type Touched } from './handoff';
 
@@ -1352,9 +1352,6 @@ const rawEngine = {
   layerIsolate: (ids: string[]): string => afterLayer(layer_isolate(JSON.stringify(ids))),
   /** Ends an isolate: every layer back as it was. */
   layerUnisolate: (): string => afterLayer(layer_unisolate()),
-  /** Takes over this device's old hide switches once (types hidden as `hide.<type>`, trips): Show off on their default
-   *  layers and trips, only while the cave has no Show switch set yet; on no undo history. `ok` or `error: …`. */
-  layersAdopt: (old: { types?: string[]; trips?: string[] }): string => afterLayer(layers_adopt(JSON.stringify(old))),
   /** Every trip in survey order with its switches and the layers it has things on, in one read. */
   layersTrips: (): (TripLayers & { id: string; name: string; date: string })[] => JSON.parse(layers_trips()),
   /** The layers the things `ids` may all be moved onto: your own, then their kind's default when they share one. */

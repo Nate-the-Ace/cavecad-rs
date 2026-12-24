@@ -186,7 +186,6 @@ export const WRITES: readonly string[] = [
   'layerStateImport',
   'layerIsolate',
   'layerUnisolate',
-  'layersAdopt', // the once-only adoption of a device's old hide switches, on no history
   'tripSwitch',
   'tripLayerSwitch',
 ];

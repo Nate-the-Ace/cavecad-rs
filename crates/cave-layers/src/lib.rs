@@ -53,8 +53,8 @@ pub use states::{
     states, unisolate,
 };
 pub use trips::{
-    any_switch_set, locked, set_trip_layer_lock, set_trip_layer_plot, set_trip_layer_show,
-    set_trip_lock, set_trip_plot, set_trip_show, shows, trip_layers, trip_layers_all, trip_of,
+    locked, set_trip_layer_lock, set_trip_layer_plot, set_trip_layer_show, set_trip_lock,
+    set_trip_plot, set_trip_show, shows, trip_layers, trip_layers_all, trip_of,
 };
 
 use cave_doc::{Action, Document};

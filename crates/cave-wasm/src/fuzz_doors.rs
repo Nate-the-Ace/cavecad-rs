@@ -1181,16 +1181,7 @@ impl Fuzz {
                 };
             }
             11 => {
-                if self.rng.one_in(4) {
-                    let j = if self.rng.one_in(2) {
-                        self.junk_json()
-                    } else {
-                        let t = self.trip();
-                        serde_json::json!({"types": ["wall", self.text()], "trips": [t]})
-                            .to_string()
-                    };
-                    self.door("layers_adopt", format!("{j:?}"), || layers_adopt(&j));
-                } else if self.rng.one_in(3) {
+                if self.rng.one_in(3) {
                     self.door("layer_unisolate", String::new(), layer_unisolate);
                 } else {
                     let ids = self.pick_json(&layers);
