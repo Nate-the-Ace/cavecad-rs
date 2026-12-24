@@ -120,15 +120,21 @@ Claude's calls for the separate views (2026-12-23, for review):
   stay Ungrouped until filed. `move_to` refuses another view's own layer (`OtherPlane`) and another view's default
   layer of the same kind (`NotItsKind`); `move_targets` offers only layers of the picked things' one view, none of your
   own when they come from two views.
-- C21. A profile or section default layer's look is its base kind's look exactly as plan resolves it (preset and
-  `style.<kind>.*`) with the parts set on that layer laid over it; those parts are one `Layer*` field each at its
-  derived id (only ever set). So it looks like the plan layer, and follows the plan layer's style, until styled apart;
-  clearing a part (or its colour: Auto) puts it back to following. The plan layer's look stays the Map Style.
+- C21. Every drawn default layer, Plan included, keeps the look parts set on it as its own: one `Layer*` field each at
+  its derived id (only ever set), laid over the shared base, which is its kind's look as before (built-in, preset and
+  any stored `style.<kind>.*`, kept readable and never dropped). So a look set on Plan › Dripline never reaches
+  Profile › Dripline or Sections › Dripline (Nathan: "Sections, Profiles and Plan linework need to be separate"); a
+  browser pass found the earlier rule (a plan look written into `style.<kind>.*`, which the other views followed)
+  bled across views. Clearing a part (its colour: Auto) removes the layer's own part, back to the base. Survey layers
+  (one shared set) keep their look in `style.<kind>.*` as before. Map Style presets still set the shared base.
 - C22. The scene names a drawn thing's layer beside it whenever that is not its kind's plan default
   (`cave_layers::view_layer`: a layer of your own, or a profile or section default layer); the web's `layerIdOf` takes
-  any layer it knows, so VP overrides and layer looks reach profile and section things. `layer_looks` gives each layer's
-  `plane` and, for a profile or section default layer, `parts` (only what is set on it), which `sheetBase` lays over
-  the kind's palette entry.
+  any layer it knows (else the kind's plan default), so VP overrides and layer looks reach profile and section things.
+  `layer_looks` gives each layer's `plane` and, for every drawn default layer, `parts` (only what is set on it), which
+  `sheetBase` lays over the kind's palette entry.
+- C34. A press into an inactive panel makes its dock group active (`group.api.setActive()`), not the panel: a panel's
+  `setActive` puts its content back into the group (taken out and appended), so the pressed element left the page and
+  the first click into an inactive panel (Layers' switches, and any other panel) did nothing.
 - C23. The scene's present types name drawn types without their view, so `list_with` takes only the survey's own
   drawings from them; drawn layers are counted from the cave, view by view (an unused view adds no rows).
 - C24. Viewframes: a plan frame and an inset reach plan layers, a profile frame (`profile:<run>`) profile layers, a
@@ -186,7 +192,7 @@ states of your own (random ids) keep Create / Remove.
 | What | Stored as |
 |---|---|
 | Default layer of kind `k` | id `Id::from_name("layer|<k>")` (`cave_layers::default_layer_id`) (same on every device, like a caver's id from its name); its settings are `Set` on entity `Layer` at that id, never created or removed (see above). A profile or section kind's key is `profile|<kind>` / `section|<kind>`, so its id is `layer|profile|<kind>` / `layer|section|<kind>` (C17) |
-| Its look | the existing Map Style settings `style.<k>.*` (so presets and existing caves keep working; no migration); a profile or section default layer: that, with the `Layer*` part fields set at its own id over it (C21) |
+| Its look | the shared base is the existing Map Style settings `style.<k>.*` (presets keep working); a drawn default layer (Plan, Profile or Sections) lays the `Layer*` part fields set at its own id over it; a survey layer's look is `style.<k>.*` alone (C21) |
 | A layer of your own's view | `LayerPlane` (`plan` / `profile` / `section`; empty: plan) (C20) |
 | A layer of your own | entity `Layer` (random id, `LayerOwn`) with `LayerName` and one field per look part, so two devices changing two parts at once keep both: `LayerColor`, `LayerWeight`, `LayerLinetype`, `LayerOpacity`, `LayerMask`, `LayerMaskScale`, `LayerFont`, `LayerItalic`, `LayerCase`, `LayerSpacing`, `LayerSize`, `LayerTaper` (text parts as Map Style writes them, number parts as numbers; empty / unset follows the plain look). `LayerLook` (one map of parts, superseded 2026-12-23) is never written; a part found only there is read |
 | Name, Show, Lock, Plot, description (any layer) | `LayerName`, `LayerHidden`, `LayerLocked`, `LayerNoPlot` (flags, default shown / unlocked / plots), `LayerNote` |
