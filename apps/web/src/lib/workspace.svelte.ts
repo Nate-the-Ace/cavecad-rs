@@ -23,6 +23,7 @@ import { notebookTab } from '../components/tabs/notebook-tab';
 import { profileTab, sectionTab } from '../components/tabs/view-tabs';
 import { mapTab } from '../components/tabs/map-tab';
 import { scansTab } from '../components/tabs/scans-tab';
+import { layersTab } from '../components/tabs/layers-tab';
 import NotebookPanel from '../panels/NotebookPanel.svelte';
 import ScansPanel from '../panels/ScansPanel.svelte';
 import PhotosPanel from '../panels/PhotosPanel.svelte';
@@ -34,6 +35,7 @@ import PatternsPanel from '../panels/PatternsPanel.svelte';
 import RoomsPanel from '../panels/RoomsPanel.svelte';
 import ChatPanel from '../panels/ChatPanel.svelte';
 import HandbookPanel from '../panels/HandbookPanel.svelte';
+import LayersPanel from '../panels/LayersPanel.svelte';
 import { showInstruments } from './features';
 import { capabilitiesFor, panelAllowed } from './capabilities';
 import { account, whenPhaseKnown } from './account.svelte';
@@ -78,6 +80,7 @@ export const PANELS: Record<string, PanelDef> = {
   rooms: { title: 'Rooms', component: RoomsPanel, width: 460, height: 360 },
   chat: { title: 'Chat', component: ChatPanel, width: 360, height: 360, openWithin: 'rooms' },
   handbook: { title: 'Handbook', component: HandbookPanel, width: 520, openWithin: 'profile' },
+  layers: { title: 'Layers', component: LayersPanel, width: 520, openWithin: 'notebook', tab: layersTab },
 };
 
 /** Which panels are open right now (drives the View tab's toggles). */

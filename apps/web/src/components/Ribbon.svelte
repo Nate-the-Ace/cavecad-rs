@@ -35,6 +35,7 @@
   import { syncFromFile, syncToFile } from '../lib/handoff-flow';
   import { folder } from '../lib/cavefolder.svelte';
   import ProjectFiles from './ProjectFiles.svelte';
+  import LayersTab from './tabs/LayersTab.svelte';
   import { shelf } from '../lib/shelf.svelte';
   import { cave, clearPick, selectedIds, selectIds, setUnits, option, setOption, setTool } from '../lib/cave.svelte';
   import DrawTools from './DrawTools.svelte';
@@ -97,6 +98,7 @@
     Home: [
       { name: 'File', items: [{ label: 'Caves', icon: Library, run: () => (shelf.open = true) }, { label: 'New', icon: FilePlus, run: () => (cave.newDialog = true) }, { label: 'Open', icon: FolderOpen, run: open }, { label: 'Save a copy', icon: Save, title: 'Your cave is kept as you work. This saves a copy of it as a CaveCAD file wherever you choose.', run: saveAs }, { label: 'Sync to phone…', icon: Send, title: 'The whole cave (its file, scans, photos, clips and voice notes) as one sync file, to open on a phone with Sync from another device', run: () => run(syncToFile()), disabled: () => !cave.hasCave }, { label: 'Sync from phone…', icon: FolderInput, title: 'A sync file made on a phone (Sync to another device): its changes and files go into the same cave here, or it is added as a new cave', run: () => run(syncFromFile()) }, { label: 'Folder', icon: FolderTree, title: "Give the cave a folder on this computer (or show the one it has)", run: () => run(caveFolder()), pressed: () => folder.label !== '' }] },
       { name: 'Import and export', items: [], custom: ProjectFiles },
+      { name: 'Layers', key: 'home:layers', items: [], custom: LayersTab, props: { part: 'home' } },
       {
         name: 'Surface',
         items: [
@@ -214,7 +216,7 @@
         },
       },
       { label: 'Copy', icon: CopyIcon, run: () => (copyOp.on ? endCopy() : startCopy()), pressed: () => copyOp.on },
-      { label: 'Freeze', icon: EyeOff, title: 'Freeze: hide everything of the selected type in every view (the same switch as its tick box in the Show list of the Map tab). Thaw all, or the Show list, brings it back', run: () => { endCopy(); applyFreeze(); } },
+      { label: 'Freeze', icon: EyeOff, title: 'Freeze: hide the layers of what is selected, in every view (one step in Layers). Thaw all, or the Layers panel, brings them back', run: () => { endCopy(); applyFreeze(); } },
       { label: 'Done', icon: Check, run: () => { endCopy(); cave.selected = ''; clearPick(); } },
     ],
   };

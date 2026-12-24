@@ -1,0 +1,394 @@
+<script lang="ts">
+  // The Layers panel (spec 2026-12-23-layers-design, mockup docs/prototypes/layer-manager-mockup.html section 1): a filter
+  // box and the layer table. Groups roll up on / off / mixed, Ungrouped comes last, then the automatic Trips section, each
+  // trip opening to the layers it has things on. With a viewframe active in the Sheet panel the table shows its VP
+  // columns, overridden cells tinted. Click picks a row (Ctrl/Cmd adds); a switch or a look in a picked row changes every
+  // picked row, a mixed set decided once (any on: all off). Right-click for the rest; double-click a layer with objects
+  // picked moves them onto it. Its settings are in its tab (components/tabs/layers-tab.ts); every edit undoes in `layers`.
+  import { untrack } from 'svelte';
+  import { ChevronDown, ChevronRight, Eye, EyeOff, Folder, Layers as LayerIcon, Calendar, Lock, LockOpen, Printer, X } from '@lucide/svelte';
+  import LayerPickers, { type PickerAt, type PickerKind } from '../components/LayerPickers.svelte';
+  import { cave, changed, selectedIds } from '../lib/cave.svelte';
+  import { engine, loadEngine, type LayerRow } from '../lib/engine';
+  import { openContextMenu, type MenuEntry } from '../lib/context-menu.svelte';
+  import { decideOnce, toggleTargets, tree, type DisplayRow, type Tri } from '../lib/layers-view';
+  import {
+    activeFrame, edit, frameState, hideExceptCurrent, isolate, layersData, layersUi, listFiltered, movePickedTo, removeOverrides,
+    selectOnLayers, setLayers, switchLayers, switchTripLayers, switchTrips, unisolate, viewRows, vpSet, vpTrips,
+  } from '../lib/layers.svelte';
+  import { vf } from '../lib/viewframe.svelte';
+
+  let ready = $state(false);
+  loadEngine().then(() => (ready = true));
+
+  const data = $derived.by(() => {
+    void ready;
+    return layersData();
+  });
+  const frameInfo = $derived.by(() => {
+    void cave.version;
+    void vf.sheet;
+    void vf.frame;
+    return ready ? activeFrame() : null;
+  });
+  const frame = $derived(frameState(frameInfo?.def));
+  const byId = $derived(new Map(data.rows.map((r) => [r.id, r])));
+  const shownRows = $derived(listFiltered(data.rows, layersUi.list, frame));
+  const display = $derived(tree(viewRows(shownRows), data.groups, layersUi.list === 'all' ? data.trips : [], layersUi.text, frame, new Set(layersUi.collapsed)));
+  const anyIsolated = $derived(data.rows.some((r) => r.isolated));
+  const groupIds = $derived(new Set(data.groups.map((g) => g.id)));
+
+  // rows that went (deleted, undone) are no longer picked
+  $effect(() => {
+    const live = new Set(data.rows.map((r) => r.id));
+    untrack(() => {
+      if (layersUi.picked.some((id) => !live.has(id))) layersUi.picked = layersUi.picked.filter((id) => live.has(id));
+    });
+  });
+
+  type Part = 'show' | 'lock' | 'plot' | 'vpshow';
+  type Col = Part | 'color' | 'linetype' | 'weight' | 'opacity' | 'vpcolor' | 'vpweight' | 'vpopacity';
+  const COLS: Record<Col, string> = { show: 'Show', vpshow: 'VP Show', lock: 'Lock', plot: 'Plot', color: 'Colour', linetype: 'Linetype', weight: 'Weight', opacity: 'Transparency', vpcolor: 'VP Colour', vpweight: 'VP Weight', vpopacity: 'VP Transparency' };
+  const cols = $derived<Col[]>(frame ? ['show', 'vpshow', 'lock', 'plot', 'vpcolor', 'vpweight', 'vpopacity'] : ['show', 'lock', 'plot', 'color', 'linetype', 'weight', 'opacity']);
+
+  /** The layers under a group row (its own and its child groups'), among the listed rows. */
+  function members(r: DisplayRow): string[] {
+    if (r.type === 'ungrouped') return shownRows.filter((l) => !l.groups.some((g) => groupIds.has(g))).map((l) => l.id);
+    const kids = new Set([r.id, ...data.groups.filter((g) => g.parent === r.id).map((g) => g.id)]);
+    return shownRows.filter((l) => l.groups.some((g) => kids.has(g))).map((l) => l.id);
+  }
+  /** The group each layer row sits under in the table (for Remove from group). */
+  const parentOf = $derived.by(() => {
+    const out = new Map<number, string>();
+    const stack: string[] = [];
+    display.forEach((r, i) => {
+      if (r.type === 'group') stack[r.depth] = r.id;
+      if (r.type === 'layer' && r.depth > 0) out.set(i, stack[r.depth - 1] ?? '');
+    });
+    return out;
+  });
+
+  const vpTripShown = (key: string): boolean => frameInfo?.def.trips?.[key] !== false;
+
+  /** The layers a click on layer row `id` acts on: the whole pick when the row is in it. */
+  const targetsOf = (id: string): string[] => toggleTargets(new Set(layersUi.picked), id).filter((t) => byId.has(t));
+
+  function layerSwitch(ids: string[], part: Part) {
+    if (!ids.length) return;
+    if (part === 'vpshow') {
+      const to = decideOnce(ids.map((t) => !frame?.vpHidden.has(t)));
+      vpSet(ids, { show: to ? null : false });
+      return;
+    }
+    const to = decideOnce(ids.map((t) => !!byId.get(t)?.[part]));
+    switchLayers(ids, part, to);
+  }
+
+  function flip(r: DisplayRow, part: Part, e: MouseEvent) {
+    e.stopPropagation();
+    if (r.type === 'layer') return layerSwitch(targetsOf(r.id), part);
+    if (r.type === 'group' || r.type === 'ungrouped') return layerSwitch(members(r), part);
+    if (r.type === 'trips') {
+      if (part === 'vpshow') return;
+      const to = decideOnce(data.trips.map((t) => t[part]));
+      return switchTrips(data.trips.map((t) => t.id), part, to);
+    }
+    if (part === 'vpshow') return vpTrips([r.id], vpTripShown(r.id));
+    const on = r[part] !== true;
+    if (r.type === 'trip') switchTrips([r.id], part, on);
+    else switchTripLayers([r.id], part, on);
+  }
+
+  function rowClick(r: DisplayRow, i: number, e: MouseEvent) {
+    if (r.type !== 'layer') {
+      const key = r.id;
+      layersUi.collapsed = layersUi.collapsed.includes(key) ? layersUi.collapsed.filter((k) => k !== key) : [...layersUi.collapsed, key];
+      return;
+    }
+    void i;
+    if (e.metaKey || e.ctrlKey) layersUi.picked = layersUi.picked.includes(r.id) ? layersUi.picked.filter((p) => p !== r.id) : [...layersUi.picked, r.id];
+    else layersUi.picked = [r.id];
+  }
+
+  function rowDouble(r: DisplayRow) {
+    if (r.type !== 'layer') return;
+    if (selectedIds().length) movePickedTo(r.id);
+    else layersUi.rename = r.id;
+  }
+
+  // ---- the look cells and their pickers ----
+  let picker = $state<(PickerAt & { ids: string[]; vp: boolean }) | null>(null);
+  const PART: Record<string, PickerKind> = { color: 'color', linetype: 'linetype', weight: 'weight', opacity: 'opacity', vpcolor: 'color', vpweight: 'weight', vpopacity: 'opacity' };
+
+  /** A look part of a layer as the engine writes it, and as the table shows it (the frame's override first in a VP column). */
+  function lookValue(l: LayerRow, c: Col): { value: string; text: string; over: boolean } {
+    const look = l.look;
+    if (!look) return { value: '', text: '—', over: false };
+    const o = frame?.vpOverrides[l.id];
+    const lt = frameInfo?.def.layers?.[l.id]?.linetype;
+    switch (c) {
+      case 'color':
+        return { value: look.color, text: look.color, over: false };
+      case 'vpcolor':
+        return { value: o?.color ?? look.color, text: o?.color ?? look.color, over: o?.color !== undefined };
+      case 'linetype':
+        return { value: look.linetype, text: lt ?? look.linetype, over: false };
+      case 'weight':
+      case 'vpweight': {
+        const w = c === 'vpweight' && o?.weight !== undefined ? o.weight : look.mm;
+        return { value: String(w), text: w.toFixed(2), over: c === 'vpweight' && o?.weight !== undefined };
+      }
+      default: {
+        const op = c === 'vpopacity' && o?.opacity !== undefined ? o.opacity : look.opacity;
+        return { value: String(op), text: `${Math.round((1 - op) * 100)}%`, over: c === 'vpopacity' && o?.opacity !== undefined };
+      }
+    }
+  }
+
+  function openPicker(l: LayerRow, c: Col, e: MouseEvent) {
+    e.stopPropagation();
+    if (!l.look) return;
+    const ids = targetsOf(l.id).filter((t) => byId.get(t)?.look);
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const vp = c.startsWith('vp');
+    const what = ids.length > 1 ? `${ids.length} layers` : l.name;
+    picker = { kind: PART[c], x: r.left, y: r.bottom + 4, title: `${COLS[c]}: ${what}`, value: lookValue(l, c).value, byLayer: vp, ids, vp };
+  }
+
+  function picked(v: string | null) {
+    const p = picker;
+    picker = null;
+    if (!p) return;
+    if (p.vp) {
+      const key = p.kind === 'color' ? 'color' : p.kind === 'weight' ? 'weight' : 'opacity';
+      vpSet(p.ids, { [key]: v === null ? null : key === 'color' ? v : Number(v) });
+    } else if (v !== null) setLayers(p.ids, p.kind, v);
+  }
+
+  // ---- renaming in place ----
+  let renameText = $state('');
+  $effect(() => {
+    const id = layersUi.rename;
+    untrack(() => {
+      if (!id) return;
+      renameText = byId.get(id)?.name ?? data.groups.find((g) => g.id === id)?.name ?? '';
+    });
+  });
+  function focusSelect(el: HTMLInputElement) {
+    el.focus();
+    el.select();
+  }
+  function finishRename(keep: boolean) {
+    const id = layersUi.rename;
+    layersUi.rename = '';
+    const name = renameText.trim();
+    if (!keep || !id || !name) return;
+    if (byId.has(id)) {
+      if (name !== byId.get(id)?.name) setLayers([id], 'name', name);
+    } else if (groupIds.has(id)) edit(() => engine.layerGroupRename(id, name));
+  }
+
+  // ---- the right-click menu ----
+  function menu(r: DisplayRow, i: number, e: MouseEvent) {
+    e.preventDefault();
+    if (r.type === 'group') {
+      const g = data.groups.find((x) => x.id === r.id);
+      openContextMenu(e.clientX, e.clientY, [
+        { heading: r.name },
+        { label: 'Isolate group', run: () => isolate(members(r)) },
+        { label: 'Unisolate', run: unisolate, disabled: !anyIsolated },
+        'separator',
+        { label: 'Rename group…', run: () => (layersUi.rename = r.id), disabled: !g },
+        { label: 'Delete group', run: () => edit(() => engine.layerGroupDelete(r.id)), danger: true, disabled: !g },
+      ]);
+      return;
+    }
+    if (r.type !== 'layer') return;
+    if (!layersUi.picked.includes(r.id)) layersUi.picked = [r.id];
+    const ids = layersUi.picked.filter((t) => byId.has(t));
+    const one = ids.length === 1 ? byId.get(ids[0]) : undefined;
+    const what = one ? one.name : `${ids.length} layers`;
+    const parent = parentOf.get(i) ?? '';
+    const parentName = data.groups.find((g) => g.id === parent)?.name ?? '';
+    const objects = selectedIds().length;
+    const items: MenuEntry[] = [
+      { heading: what },
+      { label: `Isolate ${what}`, run: () => isolate(ids) },
+      { label: 'Unisolate', run: unisolate, disabled: !anyIsolated },
+      'separator',
+      { heading: 'Add to group' },
+      ...data.groups.map((g): MenuEntry => {
+        const parentG = g.parent ? data.groups.find((x) => x.id === g.parent)?.name : '';
+        const inIt = ids.every((t) => byId.get(t)?.groups.includes(g.id));
+        return { label: parentG ? `${parentG} › ${g.name}` : g.name, checked: inIt, run: () => edit(() => ids.map((t) => engine.layerFile(t, g.id, !inIt))) };
+      }),
+      { label: 'New group…', run: () => newGroupWith(ids) },
+      { label: parentName ? `Remove from ${parentName}` : 'Remove from group', run: () => edit(() => ids.map((t) => engine.layerFile(t, parent, false))), disabled: !parent },
+      'separator',
+      { label: `Move picked objects to ${what}`, run: () => movePickedTo(ids[0]), disabled: ids.length !== 1 || objects === 0 },
+      { label: `Select objects on ${what}`, run: () => selectOnLayers(ids) },
+    ];
+    if (frameInfo) {
+      items.push(
+        'separator',
+        { label: 'Hide in all viewframes except current', run: () => hideExceptCurrent(ids) },
+        { label: 'Remove viewport overrides › in this viewframe', run: () => removeOverrides(ids, false) },
+        { label: 'Remove viewport overrides › in all viewframes', run: () => removeOverrides(ids, true) },
+      );
+    }
+    items.push(
+      'separator',
+      { label: 'Rename…', run: () => (layersUi.rename = ids[0]), disabled: !one },
+      { label: 'Delete', run: () => edit(() => ids.map((t) => engine.layerDelete(t))), danger: true, disabled: !ids.every((t) => byId.get(t)?.own) },
+    );
+    openContextMenu(e.clientX, e.clientY, items);
+  }
+
+  function newGroupWith(ids: string[]) {
+    const taken = new Set(data.groups.map((g) => g.name.toLowerCase()));
+    let name = 'New group';
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `New group ${n}`;
+    let made = '';
+    edit(() => {
+      made = engine.layerGroupNew(name);
+      return made.startsWith('error') ? made : ids.map((t) => engine.layerFile(t, made, true));
+    });
+    if (made && !made.startsWith('error')) layersUi.rename = made;
+  }
+
+  function keydown(e: KeyboardEvent) {
+    if ((e.target as HTMLElement).closest('input')) return;
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey ? engine.redo('layers') : engine.undo('layers')) changed();
+    } else if (e.key === 'F2' && layersUi.picked.length === 1) layersUi.rename = layersUi.picked[0];
+  }
+
+  const hiddenCount = $derived(data.rows.filter((r) => !r.show).length);
+  const tri = (v: Tri | undefined): 'on' | 'off' | 'mixed' => (v === 'mixed' ? 'mixed' : v ? 'on' : 'off');
+  const hasSwitch = (r: DisplayRow, c: Col): boolean => (c === 'vpshow' ? r.type !== 'trips' : c === 'show' || c === 'lock' || c === 'plot');
+  const vpOf = (r: DisplayRow): Tri | undefined => (r.type === 'trip' || r.type === 'triplayer' ? vpTripShown(r.id) : r.vpShow);
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+<div class="panel" tabindex="0" role="region" aria-label="Layers" onkeydown={keydown}>
+  <div class="top">
+    <input class="filter" type="search" placeholder="Filter layers" aria-label="Filter layers" bind:value={layersUi.text} />
+    {#if layersUi.text}<button class="ib" title="Clear the filter" aria-label="Clear the filter" onclick={() => (layersUi.text = '')}><X size={14} /></button>{/if}
+  </div>
+  {#if frameInfo}<div class="ctx">Viewframe <b>{frameInfo.name}</b></div>{/if}
+  <div class="tbl">
+    <table>
+      <thead>
+        <tr>
+          <th class="n">Layer</th>
+          {#each cols as c (c)}<th class:vp={c.startsWith('vp')}>{COLS[c]}</th>{/each}
+        </tr>
+      </thead>
+      <tbody>
+        {#each display as r, i (r.type + r.id)}
+          {@const l = r.type === 'layer' ? byId.get(r.id) : undefined}
+          <tr
+            class={r.type}
+            class:sel={r.type === 'layer' && layersUi.picked.includes(r.id)}
+            class:ovr={r.type === 'layer' && r.overridden}
+            class:dim={r.type === 'layer' && anyIsolated && !l?.isolated}
+            onclick={(e) => rowClick(r, i, e)}
+            ondblclick={() => rowDouble(r)}
+            oncontextmenu={(e) => menu(r, i, e)}
+          >
+            <td class="n">
+              <span class="tw" style:padding-left="{r.depth * 14}px">
+                {#if r.type === 'layer' || r.type === 'triplayer'}
+                  <LayerIcon size={13} />
+                {:else}
+                  {#if layersUi.collapsed.includes(r.id)}<ChevronRight size={12} />{:else}<ChevronDown size={12} />{/if}
+                  {#if r.type === 'trips' || r.type === 'trip'}<Calendar size={13} />{:else}<Folder size={13} />{/if}
+                {/if}
+                {#if layersUi.rename === r.id}
+                  <input class="rename" use:focusSelect bind:value={renameText} onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()} onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') finishRename(true); else if (e.key === 'Escape') finishRename(false); }} onblur={() => finishRename(true)} aria-label="Name" />
+                {:else}
+                  <span class="name" class:muted={r.type === 'triplayer'} title={l?.note || r.name}>{r.name}</span>
+                  {#if r.type === 'trip'}<span class="date">{data.trips.find((t) => t.id === r.id)?.date ?? ''}</span>{/if}
+                {/if}
+              </span>
+            </td>
+            {#each cols as c (c)}
+              {#if hasSwitch(r, c)}
+                {@const v = c === 'vpshow' ? vpOf(r) : r[c as 'show' | 'lock' | 'plot']}
+                {@const s = tri(v)}
+                <td class:vpc={c === 'vpshow'}>
+                  <button class="tg {s}" title={COLS[c]} aria-label={`${COLS[c]}: ${r.name}`} aria-pressed={s === 'mixed' ? 'mixed' : s === 'on'} onclick={(e) => flip(r, c as Part, e)}>
+                    {#if c === 'show' || c === 'vpshow'}
+                      {#if s === 'off'}<EyeOff size={14} />{:else}<Eye size={14} />{/if}
+                    {:else if c === 'lock'}
+                      {#if s === 'off'}<LockOpen size={14} />{:else}<Lock size={14} />{/if}
+                    {:else}
+                      <Printer size={14} />
+                    {/if}
+                  </button>
+                </td>
+              {:else if l && c !== 'show' && c !== 'lock' && c !== 'plot' && c !== 'vpshow'}
+                {@const lv = lookValue(l, c)}
+                <td class:vpc={c.startsWith('vp')} class:over={lv.over}>
+                  {#if !l.look}
+                    <span class="lt">—</span>
+                  {:else if c === 'color' || c === 'vpcolor'}
+                    <button class="sw" style:background={lv.value} title={lv.text} aria-label={`${COLS[c]}: ${l.name}`} onclick={(e) => openPicker(l, c, e)}></button>
+                  {:else}
+                    <button class="lt" aria-label={`${COLS[c]}: ${l.name}`} onclick={(e) => openPicker(l, c, e)}>{lv.text}</button>
+                  {/if}
+                </td>
+              {:else}
+                <td></td>
+              {/if}
+            {/each}
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
+  <div class="foot">
+    <span>{data.rows.length} layers · {hiddenCount} hidden{anyIsolated ? ' · isolated' : ''}</span>
+    <span>{layersUi.picked.length > 1 ? `${layersUi.picked.length} picked` : ''}</span>
+  </div>
+</div>
+
+{#if picker}<LayerPickers at={picker} onpick={picked} onclose={() => (picker = null)} />{/if}
+
+<style>
+  .panel { display: flex; flex-direction: column; height: 100%; min-height: 0; outline: none; background: var(--panel); font-size: 12px; }
+  .top { display: flex; gap: 4px; align-items: center; padding: 5px 6px; border-bottom: 1px solid var(--line); flex: none; }
+  .filter { flex: 1; min-width: 80px; height: 24px; box-sizing: border-box; padding: 0 6px; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); font: inherit; }
+  .ib { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--radius); background: none; color: var(--muted); cursor: pointer; }
+  .ib:hover { background: var(--panel-2); }
+  .ctx { padding: 3px 8px; font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--line); background: var(--panel-2); flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ctx b { color: var(--text); font-weight: 600; }
+  .tbl { flex: 1; min-height: 0; overflow: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); color: var(--muted); font-weight: 500; font-size: 10.5px; text-align: center; padding: 4px 3px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  thead th.n { text-align: left; padding-left: 8px; }
+  thead th.vp { color: var(--accent); }
+  td { padding: 0 3px; height: 24px; text-align: center; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); white-space: nowrap; }
+  td.n { text-align: left; padding-left: 6px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+  tr { cursor: default; }
+  tr:hover td { background: var(--panel-2); }
+  tr.sel td { background: var(--accent-bg); }
+  tr.ovr td.vpc, td.over { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  tr.dim td { opacity: 0.45; }
+  tr.group td.n, tr.ungrouped td.n, tr.trips td.n, tr.trip td.n { color: var(--muted); font-weight: 600; }
+  .tw { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+  .name { overflow: hidden; text-overflow: ellipsis; }
+  .name.muted { color: var(--muted); }
+  .date { color: var(--dim); font-weight: 400; margin-left: 4px; }
+  .rename { height: 20px; width: 150px; box-sizing: border-box; padding: 0 4px; background: var(--field); color: var(--text); border: 1px solid var(--accent); border-radius: 4px; font: inherit; }
+  .tg { width: 22px; height: 20px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--text); cursor: pointer; }
+  .tg:hover { background: var(--hover); }
+  .tg.off { color: var(--dim); }
+  .tg.mixed { color: var(--warn); }
+  .sw { width: 14px; height: 14px; padding: 0; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.4); vertical-align: middle; cursor: pointer; }
+  .lt { padding: 0 2px; border: 0; background: none; font: inherit; font-size: 11px; color: var(--muted); cursor: pointer; }
+  td.over .lt { color: var(--accent); font-weight: 600; }
+  .foot { display: flex; justify-content: space-between; padding: 3px 8px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--line); flex: none; }
+</style>
