@@ -5,6 +5,9 @@
 
 import { cave, changed, clearPick, setPick } from './cave.svelte';
 import { engine } from './engine';
+import { parseItemLook } from './item-look';
+import { ownLookParts } from './layer-props';
+import type { LookPart } from './style-props';
 
 const state = $state({ ids: [] as string[], copying: false });
 
@@ -45,12 +48,20 @@ export function pasteLookOn(id: string): boolean {
   return true;
 }
 
-/** Use for kind (spec K2): the first picked item's own look becomes its kind's Map Style look, one undo step in Settings. */
-export function lookToKind() {
+/** Use for layer (spec K2, layers since 2026-12-23): the first picked item's own look becomes its layer's look, and the
+ *  item goes back to following its layer; one undo step (in Layers for the layer, in Sheets for the item). */
+export function lookToLayer() {
   const id = sheetPicked()[0];
   if (!id) return;
-  const r = engine.itemLookToKind(id);
-  if (r !== 'ok') engine.log('warn', 'sheet', r);
+  const layer = engine.layersOf([id])[0];
+  const parts = ownLookParts(parseItemLook(engine.lineInfo(id)?.look));
+  if (!layer || !parts.length) return;
+  const errors = engine.editGroup(() => {
+    const out = parts.map(([p, v]) => engine.layerSet(layer, p, v)).filter((r) => r.startsWith('error'));
+    if (!out.length) for (const [p] of parts) engine.setLineLookIn('sheets', id, p as LookPart, '');
+    return out;
+  });
+  for (const r of errors) engine.log('warn', 'sheet', r);
   changed();
 }
 

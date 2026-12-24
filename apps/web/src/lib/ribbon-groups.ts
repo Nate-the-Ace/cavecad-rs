@@ -50,21 +50,24 @@ export interface PickFacts {
   grids: number;
   sheets: number;
   halo: number;
+  /** Layers picked in the Layers panel (only among their own kind). */
+  layers?: number;
 }
 
 /** An action the Actions group can show. */
-export type ActionId = 'section' | 'undo-stations' | 'refit' | 'station-swap' | 'other-level' | 'join' | 'edit-pattern' | 'reset-style' | 'add-arrow' | 'remove-arrow' | 'view' | 'transcribe' | 'open-page' | 'trip-scans' | 'delete-trip' | 'undo-notebook' | 'cavers' | 'take-off' | 'align' | 'trim' | 'undo-scans' | 'focus-inside' | 'delete-frames' | 'pick-stations' | 'regenerate' | 'delete-grid' | 'add-viewframe' | 'delete-sheet' | 'undo-sheets' | 'undo-settings' | 'done';
+export type ActionId = 'section' | 'undo-stations' | 'refit' | 'station-swap' | 'other-level' | 'join' | 'edit-pattern' | 'reset-style' | 'add-arrow' | 'remove-arrow' | 'view' | 'transcribe' | 'open-page' | 'trip-scans' | 'delete-trip' | 'undo-notebook' | 'cavers' | 'take-off' | 'align' | 'trim' | 'undo-scans' | 'focus-inside' | 'delete-frames' | 'pick-stations' | 'regenerate' | 'delete-grid' | 'add-viewframe' | 'delete-sheet' | 'undo-sheets' | 'undo-settings' | 'undo-layers' | 'done';
 
-const total = (f: PickFacts): number => f.stations + f.legs + f.splays + f.drawn.length + f.photos + f.clips + f.voices + f.trips + f.members + f.pages + f.scans + f.others + f.frames + f.cells + f.grids + f.sheets + f.halo;
+const total = (f: PickFacts): number => f.stations + f.legs + f.splays + f.drawn.length + f.photos + f.clips + f.voices + f.trips + f.members + f.pages + f.scans + f.others + f.frames + f.cells + f.grids + f.sheets + f.halo + (f.layers ?? 0);
 /** The kinds picked on their own, with what one and several are called in the title and the What group. */
-const OWN: { key: 'trips' | 'members' | 'pages' | 'scans'; one: string; many: string; what: string; whats: string }[] = [
+const OWN: { key: 'trips' | 'members' | 'pages' | 'scans' | 'layers'; one: string; many: string; what: string; whats: string }[] = [
   { key: 'trips', one: 'Trip', many: 'Trips', what: 'Trip', whats: 'Trips' },
   { key: 'members', one: 'Team member', many: 'Team members', what: 'Member', whats: 'Members' },
   { key: 'pages', one: 'Scan page', many: 'Scan pages', what: 'Page', whats: 'Pages' },
   { key: 'scans', one: 'Scan', many: 'Scans', what: 'Scan', whats: 'Scans' },
+  { key: 'layers', one: 'Layer', many: 'Layers', what: 'Layer', whats: 'Layers' },
 ];
 /** The own kind that makes up the whole pick, if one does. */
-const ownKind = (f: PickFacts) => OWN.find((k) => f[k.key] > 0 && f[k.key] === total(f));
+const ownKind = (f: PickFacts) => OWN.find((k) => (f[k.key] ?? 0) > 0 && f[k.key] === total(f));
 /** The name of one picked photo, clip or voice note, or ''. */
 const mediaName = (f: PickFacts): string => (f.photos ? 'Photo' : f.clips ? 'Clip' : f.voices ? 'Voice note' : '');
 /** The name of one picked viewframe, cell, grid, sheet or the halo, or ''. */
@@ -135,6 +138,7 @@ export function actionsFor(f: PickFacts): ActionId[] {
   if (f.sheets > 0 && f.sheets === total(f)) out.push('delete-sheet');
   if (paper + f.grids + f.sheets > 0) out.push('undo-sheets');
   if (f.halo) out.push('undo-settings');
+  if (f.layers) out.push('undo-layers');
   out.push('done');
   return out;
 }

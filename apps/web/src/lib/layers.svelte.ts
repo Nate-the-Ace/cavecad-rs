@@ -3,7 +3,7 @@
 // display logic in layers-view.ts. Every edit is one step in the `layers` history (a move: in the panel of the pick;
 // a viewframe override: in `sheets`), and bumps `cave.version` so every panel reads the cave again.
 import { deliverExport } from './deliver-file';
-import { cave, changed, clearPick, filter, selectedIds, selectIds } from './cave.svelte';
+import { cave, changed, clearPick, filter, selectedIds, selectIds, setPicks } from './cave.svelte';
 import { engine, type LayerGroupRow, type LayerPart, type LayerRow, type LayerStateRow, type Scope, type Viewframe } from './engine';
 import type { FrameLayer } from './frame-layers';
 import type { FrameState, LayerRow as ViewRow, TripRow } from './layers-view';
@@ -12,11 +12,11 @@ import { vf } from './viewframe.svelte';
 /** Which layers the table lists (the Layers tab's Filter group). */
 export type ListFilter = 'all' | 'overrides' | 'hidden' | 'locked' | 'noplot';
 
-/** The panel's own view state: the filter box, the list filter, the picked rows, the folded groups, the chosen state. */
+/** The panel's own view state: the filter box, the list filter, the folded groups, the chosen state. The picked rows are
+ *  the app's pick (`pickedLayerIds`): a layer is a registry subject, so the ribbon's pick tab edits it. */
 export const layersUi = $state({
   text: '',
   list: 'all' as ListFilter,
-  picked: [] as string[],
   collapsed: [] as string[],
   state: '',
   /** The layer or group whose name is being typed in the table ('' none). */
@@ -244,12 +244,43 @@ export function pickedLayers(): string[] {
   }
 }
 
-/** Moves the picked drawn things onto `layer`, one step in the panel they were picked in. */
+/** The layers picked in the Layers panel (the app's pick, kind `layer`). */
+export function pickedLayerIds(): string[] {
+  return cave.picks.filter((p) => p.kind === 'layer').map((p) => p.id);
+}
+
+/** The drawn things that were selected when layer rows were picked (picking a layer lets go of them, as any pick of its
+ *  own kind does), so a double-click or Move picked objects here still moves them. */
+let held: { ids: string[]; scope: Scope } = { ids: [], scope: 'map' };
+
+/** Picks these layer rows (none: lets go of the picked layers). Drawn things selected are held for a move. */
+export function pickLayers(ids: string[]) {
+  const sel = selectedIds();
+  if (sel.length) held = { ids: sel, scope: pickScope() };
+  else if (!pickedLayerIds().length) held = { ids: [], scope: 'map' };
+  if (ids.length) setPicks(ids.map((id) => ({ kind: 'layer' as const, id })));
+  else if (pickedLayerIds().length) clearPick();
+}
+
+/** The drawn things a move acts on: those selected now, else those held when layer rows were picked. */
+export function objectsToMove(): { ids: string[]; scope: Scope } {
+  const sel = selectedIds();
+  if (sel.length) return { ids: sel, scope: pickScope() };
+  return pickedLayerIds().length ? held : { ids: [], scope: 'map' };
+}
+
+/** Moves the picked drawn things (or those held while layer rows are picked) onto `layer`, one step in the panel they
+ *  were picked in; held ones are selected again after. */
 export function movePickedTo(layer: string): boolean {
-  const ids = selectedIds();
+  const { ids, scope } = objectsToMove();
   if (!ids.length) return false;
-  const scope = pickScope();
+  const wasHeld = !selectedIds().length;
   const r = engine.layerMove(ids, layer, scope);
+  if (wasHeld) {
+    held = { ids: [], scope: 'map' };
+    clearPick();
+    selectIds(ids);
+  }
   changed();
   return ok(r);
 }
@@ -259,7 +290,7 @@ export function newFromPicked(name: string): string {
   const r = engine.layerNewFrom(selectedIds(), name);
   changed();
   if (!ok(r)) return '';
-  layersUi.picked = [r];
+  pickLayers([r]);
   return r;
 }
 

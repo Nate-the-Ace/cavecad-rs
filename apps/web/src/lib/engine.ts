@@ -22,6 +22,7 @@ export type X1FwImage = { version?: string; built?: number; bytes?: number; pack
 export type X1FwStep = { send?: number[]; wait_ms?: number; done?: boolean; failed?: string; app_untouched?: boolean };
 
 import { setInkPalette, setLayerLooks } from './ink';
+import { matchLayer } from './layer-props';
 import { setOrnamentSource } from './section-glyph';
 import { setPatternSource } from './pattern-draw';
 import { setCalloutSource, setSymbolCatalogue, type SymbolDef } from './symbols';
@@ -1085,6 +1086,37 @@ export interface SurveyFormat {
   extensions: string[];
 }
 
+let drawLayerOf: () => string = () => '';
+
+/** Where a shortcut's Layer comes from (lib/run-function.ts): the layer (a name or id) the tool now drawing puts its
+ *  things on, or '' for their usual layer. */
+export function setDrawLayerSource(source: () => string): void {
+  drawLayerOf = source;
+}
+
+/**
+ * Adds a drawn thing with `add` and, while a shortcut's Layer is in force, moves it onto that layer in the same undo
+ * step in `scope` (spec 2026-12-23-layers-design: "Line with Type = Wall, Layer = Upper walls"). A layer the cave does
+ * not have (or one that does not take this kind) leaves it on its usual layer, with a warning in the console.
+ */
+function onDrawLayer(scope: Scope, add: () => string): string {
+  const want = drawLayerOf().trim();
+  if (!want) return add();
+  return engine.editGroup(() => {
+    const r = add();
+    if (r !== 'ok') return r;
+    const id = last_added_id();
+    const ids = JSON.stringify([id]);
+    const layer = matchLayer(want, JSON.parse(layer_move_targets(ids)));
+    if (!layer) log('warn', 'layers', `No layer "${want}" here for this: drawn on its usual layer`);
+    else if (JSON.parse(layers_of(ids))[0] !== layer) {
+      const m = layer_move(ids, layer, scope);
+      if (m.startsWith('error')) log('warn', 'layers', m.replace(/^error:\s*/, ''));
+    }
+    return r;
+  });
+}
+
 const rawEngine = {
   version: () => engine_version(),
   log: (level: Level, source: string, message: string) => log(level, source, message),
@@ -1645,7 +1677,7 @@ const rawEngine = {
   /** The cross section at a station, with its sketches. */
   sectionAt: (adjusted: boolean, station: string, fillGaps: boolean, filter = '{}'): StationSection | null => JSON.parse(section_at(adjusted, station, fillGaps, filter)),
   /** Adds a stroke drawn on a station's cross section; every edit goes through the document's one edit path. */
-  addSectionSketch: (station: string, kind: string, points: [number, number][], widths: number[] | null, closed: boolean, adjusted: boolean, text = '', style = ''): string => add_section_sketch(station, kind, JSON.stringify(points), widths ? JSON.stringify(widths) : '', closed, adjusted, text, style),
+  addSectionSketch: (station: string, kind: string, points: [number, number][], widths: number[] | null, closed: boolean, adjusted: boolean, text = '', style = ''): string => onDrawLayer('section', () => add_section_sketch(station, kind, JSON.stringify(points), widths ? JSON.stringify(widths) : '', closed, adjusted, text, style)),
   /** The cross-section sketches to show on the map. */
   mapSections: (adjusted: boolean, filter = '{}'): MapSection[] => JSON.parse(map_sections(adjusted, filter)),
   /** The profile sketches placed along their runs in 3D, for the map. */
@@ -1655,7 +1687,7 @@ const rawEngine = {
   /** Adds a line of `kind` drawn in plan on the map (anchored to the survey, undoable). */
   /** Outlines of the ground a round brush swept along a plan stroke, stopped at the walls (largest first). */
   brushOutlines: (stroke: [number, number][], radius: number, walls: [number, number][][]): [number, number][][] => JSON.parse(brush_outlines(JSON.stringify(stroke), radius, JSON.stringify(walls))),
-  addMapLine: (kind: string, points: [number, number][], widths: number[] | null, closed: boolean, adjusted: boolean, text = '', style = ''): string => add_map_line(kind, JSON.stringify(points), widths ? JSON.stringify(widths) : '', closed, adjusted, text, style),
+  addMapLine: (kind: string, points: [number, number][], widths: number[] | null, closed: boolean, adjusted: boolean, text = '', style = ''): string => onDrawLayer('map', () => add_map_line(kind, JSON.stringify(points), widths ? JSON.stringify(widths) : '', closed, adjusted, text, style)),
   /** The id of the line most recently added (map, profile or section). */
   lastAddedId: (): string => last_added_id(),
   /** Pastes lines into a view as one undoable edit (`target` is the run or station, empty on the map): the new ids, or an error text. */
@@ -1942,7 +1974,7 @@ const rawEngine = {
   /** Every station of a run's band with its band position and ground direction (where LiDAR profile walls land). */
   profileAxes: (run: string, adjusted: boolean): BandAxis[] | null => JSON.parse(profile_axes(run, adjusted)),
   /** Adds a stroke drawn on a run's band; every edit goes through the document's one edit path. */
-  addSketch: (run: string, kind: string, points: [number, number][], widths: number[] | null, closed: boolean, adjusted: boolean, text = '', style = ''): string => add_profile_sketch(run, kind, JSON.stringify(points), widths ? JSON.stringify(widths) : '', closed, adjusted, text, style),
+  addSketch: (run: string, kind: string, points: [number, number][], widths: number[] | null, closed: boolean, adjusted: boolean, text = '', style = ''): string => onDrawLayer('profile', () => add_profile_sketch(run, kind, JSON.stringify(points), widths ? JSON.stringify(widths) : '', closed, adjusted, text, style)),
   /** The passage for a sheet: floor triangles with their heights and the survey walls split over and under, seen from above. */
   sheetPassage: (adjusted: boolean, filter = '{}'): SheetPassage => JSON.parse(sheet_passage(adjusted, filter)),
   passageMesh: (adjusted: boolean, mode: 'trip' | 'depth', fillGaps: boolean, filter = '{}', measured = false): PassageBuffers => {

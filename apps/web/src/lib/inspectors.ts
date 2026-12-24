@@ -19,7 +19,7 @@ export interface Inspector {
 }
 
 /** The picked kinds that have a tab of their own (stations, legs and splays come from the registry). */
-export type InspectorKind = Exclude<PickKind, '' | 'station' | 'leg' | 'splay' | 'photo' | 'voice' | 'trip' | 'member' | 'scanpage' | 'scan' | 'halo' | 'viewframe' | 'sectiongrid' | 'sheet'>;
+export type InspectorKind = Exclude<PickKind, '' | 'station' | 'leg' | 'splay' | 'photo' | 'voice' | 'trip' | 'member' | 'scanpage' | 'scan' | 'halo' | 'viewframe' | 'sectiongrid' | 'sheet' | 'layer'>;
 
 export const INSPECTORS: Record<InspectorKind, Inspector> = {
   // a measurement saved on a clip: its words (its Note) come from the property registry

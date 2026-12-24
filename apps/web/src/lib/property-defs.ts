@@ -1,7 +1,7 @@
 // The properties of every kind of object (see `properties.ts`): what a station, a leg or splay, and a drawn object each
 // expose, classified into groups so a selection can show what it shares. A property that two kinds both have (the Note,
 // for instance) is ONE property here, which is what lets stations, legs and symbols be changed together.
-import { engine, SCAN_LOOK_DEFAULT, type ScanAlignment, type ScanLook, type ShotDetail, type ShotEdit, type StationDetail, type PhotoInfo, type VoiceNoteInfo, type MeasureInfo, type CaverRow } from './engine';
+import { engine, SCAN_LOOK_DEFAULT, type ScanAlignment, type ScanLook, type ShotDetail, type ShotEdit, type StationDetail, type PhotoInfo, type VoiceNoteInfo, type MeasureInfo, type CaverRow, type LayerRow, type Scope, type TypeStyle } from './engine';
 import { caverNameProp, noteByProp, photoByProp } from './caver-props';
 import { photoStationProp } from './photo-props';
 import { stationProps } from './station-props';
@@ -29,6 +29,7 @@ import { orderedScales } from './sheet.svelte';
 import { gridParams, gridSet, shownStations } from './section-grid.svelte';
 import { haloProps, type HaloData } from './halo-props';
 import { onSheet, styleProps } from './style-props';
+import { layerMoveProp, layerProps, partsFor, type KindTraits, type LayerData } from './layer-props';
 import { syncToTrip } from './survey.svelte';
 import type { TripDetail } from './notebook';
 import { ALIGN_LABELS, ARROW_LABELS, FONT_LABELS, FRAME_LABELS, LINETYPE_LABELS, PATTERN_PREFIX, SHAPE_LABELS, parseStyle, styleText, withFlag, type LineStyle } from './line-style-text';
@@ -37,7 +38,8 @@ import { isFillKind } from './fills';
 import { isShapedKind } from './shaped';
 import { isSymbolKind, symbolChoices } from './symbols';
 
-export type DrawnInfo = NonNullable<ReturnType<typeof engine.lineInfo>>;
+/** A drawn thing as the engine tells it, with the layer it is on now (`onLayer`, read once per pick for the Layer setting). */
+export type DrawnInfo = NonNullable<ReturnType<typeof engine.lineInfo>> & { onLayer?: string | null };
 export type StationSubject = Subject<StationDetail> & { type: 'station' };
 export type ShotSubject = Subject<ShotDetail> & { type: 'shot' };
 export type DrawnSubject = Subject<DrawnInfo> & { type: 'drawn' };
@@ -64,7 +66,9 @@ export type GridSubject = Subject<GridData> & { type: 'sectiongrid' };
 export type SheetSubject = Subject<SheetData> & { type: 'sheet' };
 /** The cave's rock halo (id `halo`; spec 2026-12-14-sheets-frames-registry decision 25). */
 export type HaloSubject = Subject<HaloData> & { type: 'halo' };
-export type AnySubject = StationSubject | ShotSubject | DrawnSubject | ScanSubject | PhotoSubject | VoiceSubject | MeasureSubject | CaverSubject | TripSubject | MemberSubject | ScanPageSubject | FrameSubject | GridSubject | SheetSubject | HaloSubject;
+/** A layer picked in the Layers panel (id: the layer's; spec 2026-12-23-layers-design). */
+export type LayerSubject = Subject<LayerData> & { type: 'layer' };
+export type AnySubject = StationSubject | ShotSubject | DrawnSubject | ScanSubject | PhotoSubject | VoiceSubject | MeasureSubject | CaverSubject | TripSubject | MemberSubject | ScanPageSubject | FrameSubject | GridSubject | SheetSubject | HaloSubject | LayerSubject;
 
 const station = (s: Subject): StationDetail => s.data as StationDetail;
 const shot = (s: Subject): ShotDetail => s.data as ShotDetail;
@@ -471,9 +475,41 @@ const pageOf = (s: Subject): ScanPageData => s.data as ScanPageData;
 /** A trip's detail as its settings read it. */
 const tripData = (d: TripDetail): TripData => ({ name: d.name, date: d.date, instruments: d.instruments, declination: d.declination, source: d.declination_source, unit: d.unit, tape: d.tape_mode, prefix: d.prefix, start: d.start, index: d.index, count: d.count, shots: d.shots, splays: d.splays, length: d.length, bearings: d.bearings });
 
+/** What a kind of thing draws with (lib/layer-props.ts `partsFor`): the palette's words and line, a mask behind symbols and words. */
+function traitsOf(kind: string, palette: TypeStyle[]): KindTraits {
+  const family = kind.startsWith('symfam-');
+  const e = family ? undefined : palette.find((t) => t.key === kind); // a symbol family's layer: symbols, a mask and no words
+  const words = !!e?.words || kind === 'text' || kind === 'callout' || kind === 'name';
+  return { words, line: !!e?.line && !words, mask: words || family || isStampKind(kind), leader: kind === 'callout' };
+}
+
+/** A layer's row as its settings read it, with the look parts that apply to the kinds on it (a layer of your own: the kinds of the things on it). */
+function layerData(r: LayerRow, palette: TypeStyle[]): LayerData {
+  let kinds: string[] = r.kind ? [r.kind] : [];
+  if (!r.kind && r.look) {
+    const seen = new Set<string>();
+    for (const id of engine.layerThings(r.id)) {
+      const k = engine.lineInfo(id)?.kind;
+      if (k) seen.add(k);
+    }
+    kinds = [...seen];
+  }
+  const look = r.look ? { color: r.look.color, mm: r.look.mm, opacity: r.look.opacity, linetype: r.look.linetype, mask: r.look.mask, maskScale: r.look.maskScale, font: r.look.font, italic: r.look.italic, case: r.look.case, spacing: r.look.spacing, sizePt: r.look.sizePt, taperMm: r.look.taperMm } : null;
+  return { id: r.id, name: r.name, own: r.own, kind: r.kind, count: r.count, show: r.show, lock: r.lock, plot: r.plot, note: r.note, look, parts: look ? partsFor(kinds.map((k) => traitsOf(k, palette))) : [] };
+}
+
 /** Every property, by the kinds of object it applies to. A property several kinds have is listed once. */
 export const PROPERTIES: Prop[] = [
   ...DRAWN_PROPERTIES,
+  // which layer a drawn thing is on: moved in the panel it was picked in (a sheet pick: the Sheet panel)
+  layerMoveProp(
+    { targets: (ids) => engine.layerMoveTargets(ids), move: (ids, layer, scope) => engine.layerMove(ids, layer, scope as Scope) },
+    isDrawn,
+    (s) => drawn(s).onLayer ?? null,
+    (s) => (onSheet(s) ? 'sheets' : drawn(s).view || 'map'),
+  ),
+  // a layer picked in the Layers panel: its name, switches, look and note, one step in Layers
+  ...layerProps({ set: (id, part, v) => engine.layerSet(id, part, v), linetypes: () => [...LINETYPE_LABELS.filter(([v]) => v !== ''), ...patternChoices('lines')] }, (s) => s.data as LayerData),
   scanFitProp(scanIO, placeOf),
   ...SCAN_PROPERTIES,
   ...scanPageProps(scanIO, pageOf, tripChoices, (m) => formatLength(m, cave.units, 2)),
@@ -554,8 +590,9 @@ export const PROPERTIES: Prop[] = [
 ];
 
 /** What a selection is made of: survey things picked (`stations`, `shots`: ids), drawn objects selected (ids), placed
- * scans (scan pick ids), photos, voice notes, measurements, cavers, trips, members (`<trip>\t<caver>`) and scan pages (paths). */
-export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn?: string[]; scans?: string[]; photos?: string[]; voiceNotes?: string[]; measures?: string[]; cavers?: string[]; trips?: string[]; members?: string[]; scanPages?: string[]; frames?: string[]; grids?: string[]; sheets?: string[]; halo?: boolean }): AnySubject[] {
+ * scans (scan pick ids), photos, voice notes, measurements, cavers, trips, members (`<trip>\t<caver>`), scan pages (paths)
+ * and layers picked in the Layers panel (ids). */
+export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn?: string[]; scans?: string[]; photos?: string[]; voiceNotes?: string[]; measures?: string[]; cavers?: string[]; trips?: string[]; members?: string[]; scanPages?: string[]; frames?: string[]; grids?: string[]; sheets?: string[]; halo?: boolean; layers?: string[] }): AnySubject[] {
   const out: AnySubject[] = [];
   for (const id of sel.stations ?? []) {
     const data = engine.stationDetail(id, cave.adjusted);
@@ -568,9 +605,18 @@ export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn
       if (data) out.push({ type: 'shot', id, data });
     });
   }
-  for (const id of sel.drawn ?? []) {
-    const data = engine.lineInfo(id);
-    if (data) out.push({ type: 'drawn', id, data });
+  if (sel.drawn?.length) {
+    // the layer each is on, in one read (the Layer setting shows it)
+    let on: (string | null)[] = [];
+    try {
+      on = engine.layersOf(sel.drawn);
+    } catch {
+      on = [];
+    }
+    sel.drawn.forEach((id, i) => {
+      const data = engine.lineInfo(id);
+      if (data) out.push({ type: 'drawn', id, data: { ...data, onLayer: on[i] ?? null } });
+    });
   }
   for (const id of sel.scans ?? []) {
     const ref = parseScanRef(id);
@@ -660,6 +706,14 @@ export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn
     if (d) out.push({ type: 'sheet', id, data: { id, name: d.name, paper: d.paper, turned: d.turned, values: d.values ?? {}, shown: engine.sheetTitleValues(id) ?? {} } });
   }
   if (sel.halo) out.push({ type: 'halo', id: 'halo', data: engine.halo() });
+  if (sel.layers?.length) {
+    const rows = engine.layersList();
+    const palette = engine.palette();
+    for (const id of sel.layers) {
+      const r = rows.find((x) => x.id === id);
+      if (r) out.push({ type: 'layer', id, data: layerData(r, palette) });
+    }
+  }
   return out;
 }
 

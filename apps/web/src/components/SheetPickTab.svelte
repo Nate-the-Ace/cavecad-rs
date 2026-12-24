@@ -4,12 +4,12 @@
   // leaders), and Done. The subjects say they were picked on the sheet (`source: 'sheet'`), which is what lets the Look
   // apply (lib/style-props.ts); each change is one undo step in the Sheet panel's history (`sheets`) and the sheet redraws.
   // The Command group also has Copy look (a toggle: each click on the sheet then gives what was clicked the first picked
-  // item's look) and Use for kind (that look becomes its kind's Map Style look), spec 2026-12-23 K1 and K2.
+  // item's look) and Use for layer (that look becomes its layer's look), spec 2026-12-23 K1 and K2 (layers: 2026-12-23).
   import { Check, ListChecks, Paintbrush } from '@lucide/svelte';
   import RegistryGroup from './RegistryGroup.svelte';
   import { cave } from '../lib/cave.svelte';
   import { loadSubjects } from '../lib/property-defs';
-  import { clearSheetPick, copyingLook, lookToKind, setCopyingLook, sheetPicked } from '../lib/sheet-pick.svelte';
+  import { clearSheetPick, copyingLook, lookToLayer, setCopyingLook, sheetPicked } from '../lib/sheet-pick.svelte';
 
   let { part }: { part: string; kind?: string } = $props();
   const subjects = $derived.by(() => {
@@ -20,7 +20,7 @@
 
 {#if part === 'done'}
   <button class="tool" class:pressed={copyingLook()} aria-pressed={copyingLook()} title={copyingLook() ? 'Stop copying the look (or Escape)' : 'Copy look: then click lines, symbols or words on the sheet to give them this look'} onclick={() => setCopyingLook(!copyingLook())}><Paintbrush size={22} strokeWidth={1.6} /><span>Copy look</span></button>
-  <button class="tool" title="Use this look for every one of its kind (Map Style), and put this one back to By Kind" onclick={lookToKind}><ListChecks size={22} strokeWidth={1.6} /><span>Use for kind</span></button>
+  <button class="tool" title="Use this look for its whole layer, and put this one back to following its layer" onclick={lookToLayer}><ListChecks size={22} strokeWidth={1.6} /><span>Use for layer</span></button>
   <button class="tool" title="Let go of what is picked on the sheet (or Escape, or click empty paper)" onclick={clearSheetPick}><Check size={22} strokeWidth={1.6} /><span>Done</span></button>
 {:else}
   <RegistryGroup {part} {subjects} />

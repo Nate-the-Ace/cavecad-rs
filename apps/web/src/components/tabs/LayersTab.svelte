@@ -8,7 +8,7 @@
   import { engine } from '../../lib/engine';
   import { showPanel } from '../../lib/workspace.svelte';
   import {
-    activeFrame, edit, exportState, freeName, hideExceptCurrent, importState, isolate, layersData, layersUi, movePickedTo, newFromPicked, pickedLayers,
+    activeFrame, edit, exportState, freeName, hideExceptCurrent, importState, isolate, layersData, layersUi, movePickedTo, newFromPicked, pickedLayerIds, pickedLayers,
     removeOverrides, saveState, showAll, switchLayers, unisolate, unlockAll, vpSet, type ListFilter,
   } from '../../lib/layers.svelte';
 
@@ -38,7 +38,8 @@
     return lines.length ? engine.layerMoveTargets(lines) : [];
   });
   /** The rows picked in the panel, or else the layers of the picked things: what Isolate and the Viewframe group act on. */
-  const actOn = $derived(layersUi.picked.length ? layersUi.picked : onLayers);
+  const rowsPicked = $derived(pickedLayerIds());
+  const actOn = $derived(rowsPicked.length ? rowsPicked : onLayers);
 
   // ---- states ----
   let typing = $state<'' | 'save' | 'rename'>('');
@@ -143,8 +144,8 @@
     <div class="row"><button class="btn" disabled={!actOn.length} onclick={() => hideExceptCurrent(actOn)} title="VP Show off for the picked layers in every other viewframe of this sheet"><EyeOff size={14} /> Hide in all except current</button></div>
     <div class="row">
       <span class="lbl">Remove overrides</span>
-      <button class="btn" disabled={!frameHasOverrides} onclick={() => removeOverrides(layersUi.picked, false)} title="Of the picked layers (none picked: every layer) in this viewframe">Here</button>
-      <button class="btn" onclick={() => removeOverrides(layersUi.picked, true)} title="Of the picked layers (none picked: every layer) in every viewframe of this sheet">Everywhere</button>
+      <button class="btn" disabled={!frameHasOverrides} onclick={() => removeOverrides(rowsPicked, false)} title="Of the picked layers (none picked: every layer) in this viewframe">Here</button>
+      <button class="btn" onclick={() => removeOverrides(rowsPicked, true)} title="Of the picked layers (none picked: every layer) in every viewframe of this sheet">Everywhere</button>
     </div>
   </div>
 {:else if part === 'filter'}

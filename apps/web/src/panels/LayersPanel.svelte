@@ -8,13 +8,13 @@
   import { untrack } from 'svelte';
   import { ChevronDown, ChevronRight, Eye, EyeOff, Folder, Layers as LayerIcon, Calendar, Lock, LockOpen, Printer, X } from '@lucide/svelte';
   import LayerPickers, { type PickerAt, type PickerKind } from '../components/LayerPickers.svelte';
-  import { cave, changed, selectedIds } from '../lib/cave.svelte';
+  import { cave, changed } from '../lib/cave.svelte';
   import { engine, loadEngine, type LayerRow } from '../lib/engine';
   import { openContextMenu, type MenuEntry } from '../lib/context-menu.svelte';
   import { decideOnce, toggleTargets, tree, type DisplayRow, type Tri } from '../lib/layers-view';
   import {
-    activeFrame, edit, frameState, hideExceptCurrent, isolate, layersData, layersUi, listFiltered, movePickedTo, removeOverrides,
-    selectOnLayers, setLayers, switchLayers, switchTripLayers, switchTrips, unisolate, viewRows, vpSet, vpTrips,
+    activeFrame, edit, frameState, hideExceptCurrent, isolate, layersData, layersUi, listFiltered, movePickedTo, objectsToMove, pickedLayerIds,
+    pickLayers, removeOverrides, selectOnLayers, setLayers, switchLayers, switchTripLayers, switchTrips, unisolate, viewRows, vpSet, vpTrips,
   } from '../lib/layers.svelte';
 
   let ready = $state(false);
@@ -32,11 +32,13 @@
   const anyIsolated = $derived(data.rows.some((r) => r.isolated));
   const groupIds = $derived(new Set(data.groups.map((g) => g.id)));
 
+  // the picked rows are the app's pick (kind `layer`), so the ribbon's pick tab shows their settings
+  const pickedRows = $derived(pickedLayerIds());
   // rows that went (deleted, undone) are no longer picked
   $effect(() => {
     const live = new Set(data.rows.map((r) => r.id));
     untrack(() => {
-      if (layersUi.picked.some((id) => !live.has(id))) layersUi.picked = layersUi.picked.filter((id) => live.has(id));
+      if (pickedRows.some((id) => !live.has(id))) pickLayers(pickedRows.filter((id) => live.has(id)));
     });
   });
 
@@ -65,7 +67,7 @@
   const vpTripShown = (key: string): boolean => frameInfo?.def.trips?.[key] !== false;
 
   /** The layers a click on layer row `id` acts on: the whole pick when the row is in it. */
-  const targetsOf = (id: string): string[] => toggleTargets(new Set(layersUi.picked), id).filter((t) => byId.has(t));
+  const targetsOf = (id: string): string[] => toggleTargets(new Set(pickedRows), id).filter((t) => byId.has(t));
 
   function layerSwitch(ids: string[], part: Part) {
     if (!ids.length) return;
@@ -99,13 +101,13 @@
       layersUi.collapsed = layersUi.collapsed.includes(key) ? layersUi.collapsed.filter((k) => k !== key) : [...layersUi.collapsed, key];
       return;
     }
-    if (e.metaKey || e.ctrlKey) layersUi.picked = layersUi.picked.includes(r.id) ? layersUi.picked.filter((p) => p !== r.id) : [...layersUi.picked, r.id];
-    else layersUi.picked = [r.id];
+    if (e.metaKey || e.ctrlKey) pickLayers(pickedRows.includes(r.id) ? pickedRows.filter((p) => p !== r.id) : [...pickedRows, r.id]);
+    else pickLayers([r.id]);
   }
 
   function rowDouble(r: DisplayRow) {
     if (r.type !== 'layer') return;
-    if (selectedIds().length) movePickedTo(r.id);
+    if (objectsToMove().ids.length) movePickedTo(r.id);
     else layersUi.rename = r.id;
   }
 
@@ -200,13 +202,13 @@
       return;
     }
     if (r.type !== 'layer') return;
-    if (!layersUi.picked.includes(r.id)) layersUi.picked = [r.id];
-    const ids = layersUi.picked.filter((t) => byId.has(t));
+    if (!pickedRows.includes(r.id)) pickLayers([r.id]);
+    const ids = pickedLayerIds().filter((t) => byId.has(t));
     const one = ids.length === 1 ? byId.get(ids[0]) : undefined;
     const what = one ? one.name : `${ids.length} layers`;
     const parent = parentOf.get(i) ?? '';
     const parentName = data.groups.find((g) => g.id === parent)?.name ?? '';
-    const objects = selectedIds().length;
+    const objects = objectsToMove().ids.length;
     const items: MenuEntry[] = [
       { heading: what },
       { label: `Isolate ${what}`, run: () => isolate(ids) },
@@ -300,8 +302,8 @@
     }
     if ((e.key === 'Delete' || e.key === 'Backspace') && r.type === 'layer') {
       handled();
-      if (!layersUi.picked.includes(r.id)) layersUi.picked = [r.id];
-      const ids = layersUi.picked.filter((t) => byId.get(t)?.own);
+      if (!pickedRows.includes(r.id)) pickLayers([r.id]);
+      const ids = pickedLayerIds().filter((t) => byId.get(t)?.own);
       if (ids.length) edit(() => ids.map((t) => engine.layerDelete(t)));
     }
   }
@@ -312,7 +314,7 @@
     if (mod && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       if (e.shiftKey ? engine.redo('layers') : engine.undo('layers')) changed();
-    } else if (e.key === 'F2' && layersUi.picked.length === 1) layersUi.rename = layersUi.picked[0];
+    } else if (e.key === 'F2' && pickedRows.length === 1) layersUi.rename = pickedRows[0];
   }
 
   const hiddenCount = $derived(data.rows.filter((r) => !r.show).length);
@@ -343,13 +345,13 @@
           <tr
             data-i={i}
             tabindex={i === Math.min(focusAt, display.length - 1) ? 0 : -1}
-            aria-selected={r.type === 'layer' ? layersUi.picked.includes(r.id) : undefined}
+            aria-selected={r.type === 'layer' ? pickedRows.includes(r.id) : undefined}
             aria-level={r.depth + 1}
             aria-expanded={folds(r) ? !layersUi.collapsed.includes(r.id) : undefined}
             onkeydown={(e) => rowKey(r, i, e)}
             onfocus={() => (focusAt = i)}
             class={r.type}
-            class:sel={r.type === 'layer' && layersUi.picked.includes(r.id)}
+            class:sel={r.type === 'layer' && pickedRows.includes(r.id)}
             class:ovr={r.type === 'layer' && r.overridden}
             class:dim={r.type === 'layer' && anyIsolated && !l?.isolated}
             onclick={(e) => rowClick(r, e)}
@@ -409,7 +411,7 @@
   </div>
   <div class="foot">
     <span>{data.rows.length} layers · {hiddenCount} hidden{anyIsolated ? ' · isolated' : ''}</span>
-    <span>{layersUi.picked.length > 1 ? `${layersUi.picked.length} picked` : ''}</span>
+    <span>{pickedRows.length > 1 ? `${pickedRows.length} picked` : ''}</span>
   </div>
 </div>
 

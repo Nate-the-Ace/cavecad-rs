@@ -45,7 +45,7 @@ function savedSections(): { map: boolean; profile: boolean; profileSketches: boo
 /** What can be picked in a view to get a tab of its own in the ribbon (see `inspectors.ts`). */
 /** `sheetlines`: lines, symbols and words picked on a sheet in the Sheet panel (one pick whose id is the sheet; which lines
  *  is `lib/sheet-pick.svelte.ts`). */
-export type PickKind = '' | 'station' | 'leg' | 'splay' | 'halo' | 'viewframe' | 'scan' | 'sectiongrid' | 'photo' | 'voice' | 'measure' | 'trip' | 'member' | 'scanpage' | 'sheet' | 'sheetlines';
+export type PickKind = '' | 'station' | 'leg' | 'splay' | 'halo' | 'viewframe' | 'scan' | 'sectiongrid' | 'photo' | 'voice' | 'measure' | 'trip' | 'member' | 'scanpage' | 'sheet' | 'sheetlines' | 'layer';
 
 /** Picks a thing (a tool and a selected line are put down: one thing is picked at a time). */
 export function setPick(kind: PickKind, id: string) {
@@ -315,12 +315,19 @@ export function toolStyle(): string {
  * Flip side, Delete) are not tools and keep it.
  */
 export function armTool(key: string) {
+  // a shortcut's Layer holds only for the tool it armed (lib/run-function.ts sets it again after arming)
+  drawPreset.tool = '';
+  drawPreset.layer = '';
   if (key && key !== cave.tool) {
     selectIds([]);
     setPick('', '');
   }
   cave.tool = key;
 }
+
+/** A shortcut's Layer and the tool it armed (spec 2026-12-23-layers-design): what that tool draws goes on that layer
+ *  (`engine.ts` `onDrawLayer`). Arming any tool clears it. */
+export const drawPreset = { tool: '', layer: '' };
 
 /** The ribbon's tool buttons: pressing the armed one again puts it down. */
 export function setTool(key: string) {

@@ -29,5 +29,9 @@ ok(txt(listClick([P('trip', 'a')], 'trip', order, 'a', 'c', { shift: false, togg
 ok(txt(listClick([P('trip', 'a'), P('trip', 'c')], 'trip', order, 'a', 'c', { shift: false, toggle: true })) === 'trip:a', 'Ctrl-click drops one');
 ok(txt(listClick([P('trip', 'a'), P('trip', 'c')], 'trip', order, 'a', 'b', { shift: false, toggle: false })) === 'trip:b', 'a plain click picks one');
 
+// a layer row is picked only among layers (spec 2026-12-23-layers-design)
+ok(txt(toggledPicks([P('station', 's'), P('layer', 'a')], 'layer', 'b')!) === 'layer:a,layer:b', 'Ctrl on a layer row keeps only layers');
+ok(txt(toggledPicks([P('layer', 'a')], 'station', 's')!) === 'station:s', 'a station lets go of the layers');
+
 if (bad) process.exit(1);
 console.log('pick run ok');

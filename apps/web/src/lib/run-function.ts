@@ -1,10 +1,10 @@
 // Runs one of the catalogue's functions (lib/function-catalog.ts) the way its ribbon button would, with the options a
 // shortcut presets set first. This is what a typed alias or a key combination ends in. Each function answers '' when
 // it ran, else why it could not, in words (shown beside the cursor).
-import { armTool, cave, changed, clearPick, haloOn, option, selectIds, selectedIds, setOption, setUnits } from './cave.svelte';
+import { armTool, cave, changed, clearPick, drawPreset, haloOn, option, selectIds, selectedIds, setOption, setUnits } from './cave.svelte';
 import { aliases } from './aliases.svelte';
 import type { OptionValue, Shortcut } from './aliases.ts';
-import { engine, type Scope } from './engine';
+import { engine, setDrawLayerSource, type Scope } from './engine';
 import { caveFolder, openCave, saveCave } from './files';
 import { applyFreeze, thawAll } from './freeze-apply';
 import { applyJoin } from './join-apply';
@@ -28,10 +28,16 @@ const pickedStation = (): string => (cave.pick.kind === 'station' ? cave.pick.id
 
 type Options = Record<string, OptionValue>;
 
-/** Sets the running command's options a shortcut names (`type`, `fill`, `symbol` and `rock` choose the tool itself and are not options of it). */
+/** Sets the running command's options a shortcut names (`type`, `fill`, `symbol` and `rock` choose the tool itself and
+ *  are not options of it; `layer` is where it draws, held for that tool alone: `drawPreset`). */
 function preset(options: Options, skip: string[]) {
-  for (const [id, value] of Object.entries(options)) if (!skip.includes(id)) setOption(id, value);
+  for (const [id, value] of Object.entries(options)) if (!skip.includes(id) && id !== 'layer') setOption(id, value);
 }
+
+/** The drawing functions a shortcut may give a Layer (function-catalog.ts). */
+const DRAWS_ON_LAYER = new Set(['draw.line', 'draw.text', 'draw.callout', 'draw.fill', 'draw.symbol']);
+// what the armed tool draws goes on the shortcut's Layer while that tool is the one it armed
+setDrawLayerSource(() => (drawPreset.layer && cave.tool === drawPreset.tool ? drawPreset.layer : ''));
 
 /** Arms a tool and remembers it as the one of its family used last (what the bare function starts next time). */
 function arm(family: string, key: string) {
@@ -191,6 +197,11 @@ export function runShortcut(s: Shortcut): string {
   if (s.fn.startsWith('panel.') && mayOpenPanel(s.fn.slice(6))) said = togglePanel(s.fn.slice(6));
   else if (s.fn in RUN) said = RUN[s.fn](s.options);
   else return 'This version of CaveCAD does not have that function.';
+  const layer = typeof s.options.layer === 'string' ? s.options.layer.trim() : '';
+  if (!said && layer && cave.tool && DRAWS_ON_LAYER.has(s.fn)) {
+    drawPreset.tool = cave.tool;
+    drawPreset.layer = layer;
+  }
   if (!said) lastRun = s;
   return said || '';
 }
