@@ -69,6 +69,6 @@
   },
   "layers.png": {
     "source": "apps/web/src/panels/LayersPanel.svelte",
-    "hash": "5a2e2441ae2a77714c56d438eab499b16c87080eb08b8a327aa393367c1be6f7"
+    "hash": "380e1988becb4f724de408f870b5b590d3f2ed87c078c2cf40e17f5b5611adf3"
   }
 }
