@@ -30,7 +30,7 @@ import { lineMarksPx, strokeMarksPx } from '../pattern-draw';
 import { dashMetres } from '../dash';
 import { affineWarp, warpGrid, type Warp } from '../scan-warp';
 import { drawHalo, type HaloLine } from '../halo';
-import { isKindHidden, ornamentFor, refreshFlipped } from '../section-glyph';
+import { LOCKED_ALPHA, isKindHidden, ornamentFor, refreshFlipped } from '../section-glyph';
 import { drawCursor } from '../presence-draw';
 import { PHOTO_AIM_PX, PHOTO_MARK_DX, PHOTO_MARK_DY, drawCameraMark, drawViewDirection, onPhotoMark } from './photo-mark';
 import { drawGrips, gripAt, gripItems, gripsOf, sameGrip, startAction, type Grip } from '../grips';
@@ -2010,7 +2010,7 @@ export class CaveView {
    */
   private linesAt(x: number, y: number, firstOnly = false): ProfileSketch3d[] {
     const out: ProfileSketch3d[] = [];
-    const lines = [...resolveLeaders(this.mapLines)].reverse().filter((k) => !isKindHidden(k.kind));
+    const lines = [...resolveLeaders(this.mapLines)].reverse().filter((k) => !isKindHidden(k.kind) && !k.locked); // a locked layer is never picked
     const pts = (k: ProfileSketch3d) => this.screenPoints(k).filter((p): p is [number, number] => !!p);
     for (const k of lines) {
       const p = pts(k);
@@ -2341,11 +2341,12 @@ export class CaveView {
     g.lineCap = 'round';
     g.lineJoin = 'round';
     for (const k of lines) {
+      const kb = k.locked ? base * LOCKED_ALPHA : base; // a locked layer or trip: drawn at half strength
       if (isKindHidden(k.kind)) continue; // switched off in the Show menu
       const style = styleFor(k.id, k.style);
       const l = look(k.kind, style, this.pixelsPerMetreAt(k.points[0]) ?? undefined);
       g.strokeStyle = l.color;
-      g.globalAlpha = base * l.alpha;
+      g.globalAlpha = kb * l.alpha;
       g.setLineDash(l.dash);
       const projected = this.screenPoints(k);
       if (isStampKind(k.kind)) {
@@ -2363,14 +2364,14 @@ export class CaveView {
           } else if (k.id && this.selectedSet.has(k.id)) {
             const pl = placement(a, b);
             g.strokeStyle = `#${this.theme.accent.getHexString()}`;
-            g.globalAlpha = base * 0.9;
+            g.globalAlpha = kb * 0.9;
             g.lineWidth = 3;
             g.beginPath();
             g.arc(pl.cx, pl.cy, pl.r + 6, 0, Math.PI * 2);
             g.stroke();
             g.strokeStyle = l.color;
             g.lineWidth = Math.max(1, l.weight * 0.7);
-            g.globalAlpha = base * l.alpha;
+            g.globalAlpha = kb * l.alpha;
           }
           drawStamp(g, k.kind, a, b, k.text, look, restPts);
         }
@@ -2403,7 +2404,7 @@ export class CaveView {
       }
       const pts = curve.pts;
       const trace = (extra: number, alpha: number, dash: number[]) => {
-        g.globalAlpha = base * alpha;
+        g.globalAlpha = kb * alpha;
         g.setLineDash(dash);
         for (let i = 1; i < pts.length; i++) {
           const a = pts[i - 1];
@@ -2466,7 +2467,7 @@ export class CaveView {
       if (spine && l.custom && whole && pts.length >= 2) {
         // the caver's own linetype: dashes, dots and motifs laid along the curve in pixels
         g.setLineDash([]);
-        g.globalAlpha = base * l.alpha;
+        g.globalAlpha = kb * l.alpha;
         g.fillStyle = g.strokeStyle;
         g.lineWidth = Math.max(1, l.weight);
         strokeMarksPx(g, lineMarksPx(l.custom, pts as [number, number][], l.pxPerMm ?? 0));
@@ -2510,6 +2511,7 @@ export class CaveView {
       return Math.hypot(x - (p[0] + t * dx), y - (p[1] + t * dy)) + bias;
     };
     for (const l of s.legs) {
+      if (this.lockedIds.has(l.shot)) continue; // a locked layer or trip is never picked
       const d = near(l.from, l.to, 0);
       if (d <= bestD) {
         bestD = d;
@@ -2518,7 +2520,7 @@ export class CaveView {
     }
     s.splays.forEach((sp, i) => {
       const d = near([sp[0], sp[1], sp[2]], [sp[3], sp[4], sp[5]], 1.5);
-      if (d <= bestD && s.splay_shots[i]) {
+      if (d <= bestD && s.splay_shots[i] && !this.lockedIds.has(s.splay_shots[i])) {
         bestD = d;
         best = { kind: 'splay', id: s.splay_shots[i] };
       }
@@ -2548,6 +2550,7 @@ export class CaveView {
       return Math.hypot(x - (p[0] + t * dx), y - (p[1] + t * dy));
     };
     for (const l of s.legs) {
+      if (this.lockedIds.has(l.shot)) continue; // a locked layer or trip is never picked
       const d = near(l.from, l.to);
       if (d <= radius) out.push({ kind: 'leg', id: l.shot, from: l.from, to: l.to, d });
     }
@@ -2555,7 +2558,7 @@ export class CaveView {
       const from: [number, number, number] = [sp[0], sp[1], sp[2]];
       const to: [number, number, number] = [sp[3], sp[4], sp[5]];
       const d = near(from, to) + 1.5;
-      if (d <= radius && s.splay_shots[i]) out.push({ kind: 'splay', id: s.splay_shots[i], from, to, d });
+      if (d <= radius && s.splay_shots[i] && !this.lockedIds.has(s.splay_shots[i])) out.push({ kind: 'splay', id: s.splay_shots[i], from, to, d });
     });
     return out.sort((a, b) => a.d - b.d);
   }
@@ -2592,6 +2595,7 @@ export class CaveView {
     const y = clientY - rect.top;
     const out: { id: string; label: string; at: [number, number, number]; d: number }[] = [];
     for (const st of s.stations) {
+      if (this.lockedIds.has(st.id)) continue; // a locked layer or trip is never picked
       const p = this.project(st.at);
       if (!p) continue;
       const d = Math.hypot(p[0] - x, p[1] - y);
@@ -2623,6 +2627,7 @@ export class CaveView {
     let best: { id: string; label: string } | null = null;
     let bestD = radius;
     for (const st of s.stations) {
+      if (this.lockedIds.has(st.id)) continue; // a locked layer or trip is never picked
       const p = this.project(st.at);
       if (!p) continue;
       const d = Math.hypot(p[0] - x, p[1] - y);
@@ -2942,12 +2947,16 @@ export class CaveView {
     }
   }
 
+  /** Stations and shots (ids) on a locked layer or trip: drawn, never picked. */
+  private lockedIds = new Set<string>();
+
   setScene(scene: Scene | null, refit = true) {
     // A cave that starts with no survey keeps its survey framed while it is typed in, until the person moves
     // the view themself; otherwise a new cave grows off-screen.
     if (refit) this.autoFit = (scene?.stations.length ?? 0) < 2; // a cave opened: only an empty one is framed as it grows
     else if ((this.data?.stations.length ?? 0) < 2 && (scene?.stations.length ?? 0) < 2) this.autoFit = true;
     this.data = scene;
+    this.lockedIds = new Set(scene?.locked ?? []);
     this.rebuildGrid();
     this.shadedFrom.set(0, 0, 1); // a fresh scene is shaded for the view from above
     this.shadedPersp = false;

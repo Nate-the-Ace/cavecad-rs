@@ -44,6 +44,9 @@ export function highlightColor(): string {
   return getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2563eb';
 }
 
+/** How strongly a thing on a locked layer or trip is drawn in the working views (AutoCAD's locked-layer fading). */
+export const LOCKED_ALPHA = 0.5;
+
 let hiddenTest: (kind: string) => boolean = () => false;
 /** Installs the test for which types the person has hidden (the Show menu). */
 export function setHiddenTest(f: (kind: string) => boolean) {
@@ -202,7 +205,9 @@ export function drawStrokes(
   for (const k of sketches) {
     if (hiddenTest(k.kind)) continue; // switched off in the Show menu
     const style = styleFor(k.id, k.style); // what is being dragged for this line, or what it has
-    const l = look(k.kind, style, pxPerM, k.look, k.layer);
+    const l0 = look(k.kind, style, pxPerM, k.look, k.layer);
+    // a locked layer or trip: half strength in the working views (a sheet draws it as it is)
+    const l = !paper && (k as { locked?: boolean }).locked ? { ...l0, alpha: l0.alpha * LOCKED_ALPHA } : l0;
     if (isStampKind(k.kind) && k.points.length >= 2) {
       if (paper) stamps.push({ k, l, style }); // a sheet: drawn after the lines and the masks
       else drawOneStamp(k, l, style);

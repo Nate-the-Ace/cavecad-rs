@@ -38,8 +38,9 @@ export function topLineAt<T extends { points: Pt[]; closed?: boolean; kind?: str
  */
 export function linesAt<T extends { points: Pt[]; closed?: boolean; kind?: string; text?: string; style?: string; straight?: string }>(lines: T[], toScreen: (p: Pt) => Pt, x: number, y: number, reachPx: number, paperPx?: number, ornament?: OrnamentOf): number[] {
   const out: number[] = [];
-  for (let i = lines.length - 1; i >= 0; i--) if (reach(lines[i], toScreen, x, y, paperPx, ornament) <= reachPx) out.push(i);
-  for (let i = lines.length - 1; i >= 0; i--) if (!out.includes(i) && isFillKind(lines[i].kind) && lines[i].points.length >= 3 && insideCurve(lines[i].points.map(toScreen), x, y, lines[i].straight)) out.push(i);
+  const locked = (i: number) => !!(lines[i] as { locked?: boolean }).locked; // a locked layer or trip is never picked
+  for (let i = lines.length - 1; i >= 0; i--) if (!locked(i) && reach(lines[i], toScreen, x, y, paperPx, ornament) <= reachPx) out.push(i);
+  for (let i = lines.length - 1; i >= 0; i--) if (!out.includes(i) && !locked(i) && isFillKind(lines[i].kind) && lines[i].points.length >= 3 && insideCurve(lines[i].points.map(toScreen), x, y, lines[i].straight)) out.push(i);
   return out;
 }
 
