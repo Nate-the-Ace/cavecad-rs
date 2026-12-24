@@ -19,6 +19,7 @@
   import { SIDES, SIDE_LETTER, angleText, type Side } from '../lib/notebook';
   import { review, previousShot } from '../lib/shot-review.svelte';
   import { parseAngle } from '../lib/cave-mode';
+  import { flushWalls, pendingWalls, setWall, wallsFor } from '../lib/pending-walls.svelte';
 
   let open = $state(true);
   const linked = $derived(isLinked(survey.status));
@@ -56,13 +57,27 @@
     compass = angle(last?.azimuth);
     clino = angle(last?.inclination);
   }
+  // the fields hold only what was measured at the At station: a shot fills them, moving to another station clears them
+  // (Nathan, 2026-12-23: the previous station's reading must not sit there)
+  let shownN = survey.log.at(-1)?.n ?? 0;
+  let shownAt = survey.state.from;
   $effect(() => {
-    void survey.log.at(-1)?.n;
-    void survey.last;
+    const n = survey.log.at(-1)?.n ?? 0;
+    const at = survey.state.from;
     untrack(() => {
-      if (!typed) fromShot();
+      const moved = at !== shownAt;
+      const shot = n !== shownN;
+      shownN = n;
+      shownAt = at;
+      if (typed) return;
+      if (moved) clearFields();
+      else if (shot) fromShot();
     });
   });
+  function clearFields() {
+    tape = null;
+    compass = clino = '';
+  }
   const markTyped = () => ((typed = true), (typedError = ''));
   const splay = $derived(!survey.state.to.trim() || survey.state.to.trim() === '-');
   function addTyped() {
@@ -73,37 +88,51 @@
     live.typedShot(survey.state.from, splay ? '' : survey.state.to, tape, az, inc);
     if (survey.message) return void (typedError = survey.message);
     typed = false;
-    fromShot();
+    if (survey.state.from === shownAt) fromShot();
+    else clearFields();
   }
   function cancelTyped() {
     typed = false;
     typedError = '';
-    fromShot();
+    clearFields();
+  }
+  // Next station needs a reading in the fields and a Next name: typed, it is written as the leg (the names then move
+  // on); from the X1, the shot is already written and the names move on. Empty fields: nothing to measure, so inactive.
+  const hasReading = $derived(tape !== null && compass.trim() !== '' && clino.trim() !== '');
+  const canMoveOn = $derived(hasReading && !!survey.state.to.trim() && survey.state.to.trim() !== '-' && survey.state.awaiting === null);
+  function nextStation() {
+    if (!canMoveOn) return;
+    if (typed) addTyped();
+    else live.nextStation();
   }
   const enterAdd = (e: KeyboardEvent) => e.key === 'Enter' && addTyped();
   const selectAll = (e: FocusEvent) => (e.target as HTMLInputElement | null)?.select?.();
 
-  // L R U D at the standing station: typed values go to the notebook; a refused one goes back to what it holds
+  // L R U D of the At station, in any order: written when the station can hold them, else kept on this device until it
+  // can (lib/pending-walls.svelte.ts). Never greyed out.
+  const wallsAt = $derived(survey.state.from);
   let wallInput = $state<Record<Side, number | null>>({ left: null, right: null, up: null, down: null });
-  let wallStation = $state<string | null>(null);
-  let fromEngine: Record<Side, number | null> = { left: null, right: null, up: null, down: null };
+  let shown: Record<Side, number | null> = { left: null, right: null, up: null, down: null };
+  let waiting = $state(false);
   $effect(() => {
     void cave.version;
-    const w = survey.standingWalls;
+    void pendingWalls.by;
+    const label = wallsAt;
     untrack(() => {
-      wallStation = w?.station ?? null;
-      fromEngine = w ? { left: w.left, right: w.right, up: w.up, down: w.down } : { left: null, right: null, up: null, down: null };
-      wallInput = { ...fromEngine };
+      flushWalls();
+      const w = wallsFor(label);
+      shown = { ...w.walls };
+      wallInput = { ...w.walls };
+      waiting = w.waiting;
     });
   });
   $effect(() => {
-    const typed = { ...wallInput };
+    const typedW = { ...wallInput };
     untrack(() => {
-      if (wallStation === null) return;
-      for (const s of SIDES) {
-        if (typed[s] === fromEngine[s]) continue;
-        if (!live.setStandingWall(s, typed[s])) wallInput = { ...fromEngine };
-        break;
+      for (const sd of SIDES) {
+        if (typedW[sd] === shown[sd]) continue;
+        shown[sd] = typedW[sd];
+        setWall(wallsAt, sd, typedW[sd]);
       }
     });
   });
@@ -147,9 +176,9 @@
       <label class="nm"><span>At</span><input value={survey.state.from} oninput={(e) => live.setNames(e.currentTarget.value, survey.state.to)} onkeydown={enter} disabled={survey.state.awaiting !== null} maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Station you are at" /></label>
       <label class="nm"><span>Next</span><input value={survey.state.to} oninput={(e) => live.setNames(survey.state.from, e.currentTarget.value)} onkeydown={enter} disabled={survey.state.awaiting !== null} maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Next station" /></label>
     </div>
-    <div class="lrud" role="group" aria-label="Passage at {wallStation ?? 'this station'}">
+    <div class="lrud" class:waiting role="group" aria-label="Passage at {wallsAt || 'this station'}">
       {#each SIDES as s (s)}
-        <span class="lr"><b>{SIDE_LETTER[s]}</b>{#if wallStation}<LengthField id="card-{s}" bind:value={wallInput[s]} min={0} />{:else}<input class="none" disabled aria-label={SIDE_LETTER[s]} />{/if}</span>
+        <span class="lr"><b>{SIDE_LETTER[s]}</b><LengthField id="card-{s}" bind:value={wallInput[s]} min={0} /></span>
       {/each}
     </div>
     <div class="media" aria-label="At {survey.standing || survey.state.from}">
@@ -177,7 +206,7 @@
     {#if survey.message}<p class="msg">{survey.message}</p>{/if}
     <div class="dock">
       <button onclick={previousShot} disabled={!survey.log.length && !cave.trip}><ChevronLeft size={18} /> Previous shot</button>
-      <button class="go" onclick={live.nextStation} disabled={survey.state.mode === 'splay' || survey.state.awaiting !== null}>Next station {survey.state.to}<ChevronRight size={18} /></button>
+      <button class="go" onclick={nextStation} disabled={!canMoveOn}>Next station {survey.state.to}<ChevronRight size={18} /></button>
     </div>
   {/if}
 </section>
@@ -217,7 +246,7 @@
   .lr { display: flex; align-items: center; gap: 2px; min-width: 0; }
   .lr b { font-size: var(--p-font-small); color: var(--muted); }
   .lr :global(input) { min-width: 0; width: 100%; }
-  .none { opacity: 0.4; }
+  .lrud.waiting :global(input) { border-color: var(--warn); }
   .media { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--p-gap); }
   .mb { display: flex; }
   .mb :global(button) { flex: 1; min-height: var(--p-row); }

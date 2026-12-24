@@ -234,6 +234,11 @@ the same station.
     `-`) with Add and a cross that puts the last shot's reading back. Add goes through `Session::typed_shot` (door
     `survey_typed_shot`: one step, the names move on after a leg; tests in `crates/cave-session/tests/session.rs`).
     L R U D are the card's fields as before. Backsights are not on the card (the door still takes them).
+  - Any data in any order (Nathan, 2026-12-23): the reading fields hold only what was measured at the At station (a
+    shot fills them, moving to another station clears them), and **Next station** is active only with a reading in the
+    fields and a Next name (typed, it writes the leg; no more skipping stations by tapping). L R U D are never greyed:
+    they belong to the At station, written at once when it can hold walls, else kept on the device by name
+    (`lib/pending-walls.svelte.ts`, amber while waiting) and written when a station of that name arrives (survey or sync).
   - The closed card is one slim row (Previous shot, the reading or At → Next, open), with no second home-bar gap.
   - Not yet: the Next station "Press" rule (the session still moves on when the leg arrives), the Profile turning with
     the phone (questions open), line samples in the Lines menu, a Danger cleared rather than deleted.
