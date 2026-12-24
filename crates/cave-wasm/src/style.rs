@@ -3,7 +3,7 @@
 use crate::{DOC, record_edit};
 use cave_style::{
     Ink, KindLook, Overrides, PALETTE, PX_PER_MM, default_look, family_key, preset_or_default,
-    symbol_ink, symbol_look,
+    symbol_look,
 };
 use wasm_bindgen::prelude::*;
 
@@ -71,7 +71,7 @@ pub fn palette() -> String {
         })
         .collect();
     for sym in cave_symbols::catalogue() {
-        let ink = symbol_ink(&sym.category);
+        let ink = cave_style::symbol_ink_of(&sym.key, &sym.category);
         let base = symbol_look(&sym.category);
         let fam = o.apply(&family_key(&sym.category), p.look(base.clone(), ink));
         let look = o.apply(&sym.key, fam);

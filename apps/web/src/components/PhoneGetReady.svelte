@@ -14,6 +14,7 @@
   import * as live from '../lib/survey.svelte';
   import { survey } from '../lib/survey.svelte';
   import { linkLabel } from '../lib/phone-survey';
+  import { dangers } from '../lib/danger.svelte';
   import { caveMode, closeReady, crew, READY_STEPS, setKept, startCaveMode, type ReadyStep } from '../lib/cave-mode.svelte';
   import { prefixOf, checks, doubled, DRAW_NAME, DRAWS, firstNameProblem, guessHolder, joinDraws, nextName, startChoices, toggleDraw, type Draw } from '../lib/cave-mode';
 
@@ -122,6 +123,11 @@
   const radio = peerAvailable();
 
   // ---- Check ----
+  // every Danger already in the cave, listed before going in
+  const marks = $derived.by(() => {
+    void cave.version;
+    return step === 'check' ? dangers() : [];
+  });
   const warnings = $derived(
     checks({
       x1: caveMode.primary ? x1 : 'connected',
@@ -264,6 +270,11 @@
       {:else}
         <p class="allok"><Check size={18} /> Ready</p>
       {/if}
+      {#if marks.length}
+        <ul class="dangers">
+          {#each marks as d (d.id)}<li><TriangleAlert size={16} /> <b>Danger{d.near ? ` near ${d.near}` : ''}{d.hazard ? `: ${d.hazard}` : ''}</b>{d.note ? ` · ${d.note}` : ''}</li>{/each}
+        </ul>
+      {/if}
       <div class="card">
         <span class="lab">This phone</span>
         <b>{mine?.name ?? '—'}</b>
@@ -330,5 +341,7 @@
   .warn { margin: 0; color: var(--warn); font-size: var(--p-font-small); display: flex; align-items: center; gap: 4px; }
   .warnings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
   .warnings li { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--warn); border-radius: var(--p-radius); color: var(--warn); }
+  .dangers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  .dangers li { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--danger, #e5484d); border-radius: var(--p-radius); color: var(--danger, #e5484d); }
   .allok { margin: 0; display: flex; align-items: center; gap: 6px; padding: 10px; color: var(--accent); font-weight: 600; }
 </style>

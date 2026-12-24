@@ -10,7 +10,7 @@ import { sheet_hide_except, sheet_remove_overrides, sheet_noplot, sheet_frame_fa
 import type { FrameLayer, NoPlot } from './frame-layers';
 import { copy_item_look, item_look_to_kind } from '../wasm/cave_wasm.js';
 import { layers_list, layer_set, layer_new_from, layer_move, layer_delete, layer_groups, layer_group_new, layer_group_rename, layer_group_delete, layer_file, layer_states, layer_state_save, layer_state_apply, layer_state_delete, layer_state_rename, layer_state_export, layer_state_import, layers_trips, layer_move_targets, layer_isolate, layer_unisolate, trip_layers, trip_switch, trip_layer_switch, layers_of, layer_things } from '../wasm/cave_wasm.js';
-import { trip_set_draws } from '../wasm/cave_wasm.js';
+import { trip_set_draws, notebook_revise_shot } from '../wasm/cave_wasm.js';
 import { wireCaveDb } from './cavedb-browser';
 import { NOT_THIS_CAVE, type CaveIssue, type Touched } from './handoff';
 
@@ -1261,6 +1261,8 @@ const rawEngine = {
   notebookAddShot: (trip: string, from: string, to: string, splay: boolean): string => notebook_add_shot(trip, from, to, splay),
   notebookRemoveShot: (shot: string): string => notebook_remove_shot(shot),
   notebookRenameStation: (station: string, name: string): string => notebook_rename_station(station, name),
+  /** Revises which stations a shot joins, and leg or splay (an empty `to`): the phone's Previous shot. One step in `notebook`. */
+  notebookReviseShot: (shot: string, from: string, to: string): string => notebook_revise_shot(shot, from, to),
   /** Starts a new trip; returns its id, or `error: ...`. */
   notebookNewTrip: (name: string): string => notebook_new_trip(name),
   /** Deletes a trip and everything it owns (one undo step). `ok`, or `error: ...`. */

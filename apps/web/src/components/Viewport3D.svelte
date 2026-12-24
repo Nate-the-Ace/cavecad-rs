@@ -585,6 +585,11 @@
   let down: { x: number; y: number } | null = null;
   /** What was selected when the press began (before it added anything): what the selection cycling list builds on. */
   let pressBase: { lines: string[]; picks: { kind: PickKind; id: string }[] } = { lines: [], picks: [] };
+  // phone cave mode: a tap on a station picks it; the cross sections beside stations are not dragged there
+  $effect(() => {
+    const on = caveMode.on;
+    if (view) view.dragSections = !on;
+  });
   function onDown(e: PointerEvent) {
     showMenu = false; // a press on the map closes the Show menu
     cubeMenu = false;
@@ -996,6 +1001,7 @@
     v.onCirclePicked = (cx, cy, r) => void circlePicked(cx, cy, r);
     v.shadingFor = (dir, persp) => engine.shading(cave.adjusted, dir, persp, wireFilter());
     view = v;
+    v.dragSections = !caveMode.on;
     viewReady = true;
     v.setShowPassage(passage);
     v.setShowWalls(walls);

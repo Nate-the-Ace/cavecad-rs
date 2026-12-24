@@ -218,6 +218,8 @@ export class CaveView {
   private fingers = new Set<number>();
   /** Where each finger on the map is now (page pixels), so the orbit controls can be told about one they never saw. */
   private fingerAt = new Map<number, { x: number; y: number }>();
+  /** Cross sections drawn beside their stations can be dragged into place (off in phone cave mode, where a tap is for the station under it). */
+  dragSections = true;
   /** The two-finger twist under way: the angle between the fingers last seen (radians, page pixels), null when none. */
   private twistAngle: number | null = null;
   /** Fingers whose press reached the orbit controls (a stroke, an eraser drag or a handle drag keeps it from them). */
@@ -608,7 +610,7 @@ export class CaveView {
           this.requestRender();
           return;
         }
-        const id = this.sectionAt(e.clientX, e.clientY);
+        const id = this.dragSections ? this.sectionAt(e.clientX, e.clientY) : null;
         if (!id) {
           this.pressLine(e);
           return;

@@ -319,6 +319,68 @@ pub fn add_shot(
     Ok((id, actions))
 }
 
+/// Revises which stations a shot joins and whether it is a leg or a splay (the phone's Previous shot): `from` and `to`
+/// are station names, each made if it is new as [`add_shot`] does; an empty `to` makes it a splay. Its readings, note,
+/// trip and place in survey order stay. Nothing when it already reads so. Stations it no longer joins stay in the
+/// document, as [`remove_shot`] leaves them.
+pub fn revise_shot(
+    doc: &Document,
+    ids: &mut dyn IdSource,
+    shot: Id,
+    from: &str,
+    to: &str,
+) -> Result<Vec<Action>, EditError> {
+    let e = shot_entity(doc, shot)?;
+    let (from, to) = (from.trim(), to.trim());
+    if from.is_empty() {
+        return Err(EditError::Invalid("a shot starts at a named station"));
+    }
+    if from == to {
+        return Err(EditError::Invalid("a shot joins two different stations"));
+    }
+    let splay = to.is_empty();
+    let mut actions = Vec::new();
+    let mut station = |name: &str, actions: &mut Vec<Action>| -> Id {
+        station_named(doc, name).unwrap_or_else(|| {
+            let id = ids.next_id();
+            actions.push(Action::Create {
+                id,
+                kind: Kind::Station,
+            });
+            actions.push(Action::Set {
+                id,
+                field: Field::StationLabel,
+                value: Value::Text(name.into()),
+            });
+            id
+        })
+    };
+    let from_id = station(from, &mut actions);
+    let to_id = (!splay).then(|| station(to, &mut actions));
+    if e.reference(Field::ShotFrom) != Some(from_id) {
+        actions.push(Action::Set {
+            id: shot,
+            field: Field::ShotFrom,
+            value: Value::Ref(Some(from_id)),
+        });
+    }
+    if e.reference(Field::ShotTo) != to_id {
+        actions.push(Action::Set {
+            id: shot,
+            field: Field::ShotTo,
+            value: Value::Ref(to_id),
+        });
+    }
+    if e.flag(Field::ShotSplay) != splay {
+        actions.push(Action::Set {
+            id: shot,
+            field: Field::ShotSplay,
+            value: Value::Flag(splay),
+        });
+    }
+    Ok(actions)
+}
+
 /// Takes a shot off the page. Its stations stay in the document, whatever else touches them.
 pub fn remove_shot(doc: &Document, shot: Id) -> Result<Vec<Action>, EditError> {
     shot_entity(doc, shot)?;

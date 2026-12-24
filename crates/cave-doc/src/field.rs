@@ -594,6 +594,10 @@ pub enum Field {
     /// The views the member draws on the trip's phones, in cave mode: `plan`, `profile` and `section`, comma-separated
     /// in that order; empty for none (that phone adds photos, clips and notes only).
     MemberDraws,
+    /// A cross-section sketch drawn ahead of the survey (phone cave mode): the name of the station it is drawn at, kept
+    /// until a station of that name exists; the sketch then shows at that station (matched by name, ignoring case).
+    /// Empty on a sketch that names its station by `FeatureStation`.
+    FeatureStationLabel,
 }
 
 impl Field {
@@ -760,6 +764,7 @@ impl Field {
             GroupGone => (K::LayerGroup, V::Flag),
             MemberOut => (K::LayerGroupMember, V::Flag),
             MemberDraws => (K::TripMember, V::Text),
+            FeatureStationLabel => (K::Feature, V::Text),
         }
     }
 

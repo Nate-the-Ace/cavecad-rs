@@ -6,17 +6,20 @@
   // X1 phone has the survey card along the bottom: the X1's state, the latest reading, the names, Previous and Next
   // station. No Shoot, laser, feature shot or sweep start (laser control is forthcoming). End needs a held press.
   import { onDestroy, untrack } from 'svelte';
-  import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LogOut } from '@lucide/svelte';
+  import { ChevronRight, LogOut, TriangleAlert } from '@lucide/svelte';
   import PhoneSketch from './PhoneSketch.svelte';
+  import PhoneSurveyCard from './PhoneSurveyCard.svelte';
+  import PhoneTripStatus from './PhoneTripStatus.svelte';
+  import CameraButton from './CameraButton.svelte';
+  import NoteButton from './NoteButton.svelte';
+  import { markDangerAt } from '../lib/danger.svelte';
   import PhonePeerSync from './PhonePeerSync.svelte';
   import { available as peerAvailable } from '../lib/peer-link.svelte';
   import { cave } from '../lib/cave.svelte';
   import { phone } from '../lib/phone.svelte';
   import * as live from '../lib/survey.svelte';
   import { survey } from '../lib/survey.svelte';
-  import { linkLabel, isLinked, sweepName } from '../lib/phone-survey';
-  import { formatLength } from '../lib/units';
-  import { caveMode, crew, endCaveMode, showView } from '../lib/cave-mode.svelte';
+    import { caveMode, crew, endCaveMode, showView } from '../lib/cave-mode.svelte';
   import { DRAW_NAME, DRAW_VIEW, HOLD_MS, viewsOf, type Draw } from '../lib/cave-mode';
 
   // the trip is the open one again after a restart in cave mode
@@ -41,12 +44,6 @@
     });
   });
   const drawing = $derived(mine.includes(view));
-
-  // ---- the survey card (X1 phone) ----
-  let open = $state(true);
-  const linked = $derived(isLinked(survey.status));
-  const r = $derived(survey.last);
-  const deg = (v: number | null | undefined) => (v == null ? '—' : `${v.toFixed(1)}°`);
 
   // ---- End trip: held, so a bump never ends it ----
   let ending = $state(false);
@@ -89,34 +86,17 @@
     <button class="end" onclick={() => (ending = true)} aria-label="End trip"><LogOut size={18} /> End</button>
   </div>
 
-  <div class="sketch"><PhoneSketch {drawing} live={false} /></div>
+  <PhoneTripStatus />
+  <div class="sketch"><PhoneSketch {drawing} live={false} caveBar /></div>
 
-  {#if caveMode.primary}
-    <section class="card" class:closed={!open} aria-label="Survey">
-      <button class="handle" aria-label={open ? 'Close the survey card' : 'Open the survey card'} onclick={() => (open = !open)}>
-        {#if open}<ChevronDown size={18} />{:else}<ChevronUp size={18} />{/if}
-      </button>
-      <div class="pillrow">
-        <span class="pill" class:ok={survey.status === 'connected'} class:lost={survey.status === 'lost'}><span class="dot"></span>{linkLabel(survey.status, survey.device)}</span>
-        {#if !linked}<button class="small" onclick={() => live.connect('auto')}>Connect</button>{/if}
-        {#if !open && r}<span class="mini">{formatLength(r.distance, cave.units, 2)} · {deg(r.azimuth)} · {deg(r.inclination)}</span>{/if}
-      </div>
-      {#if open}
-        <div class="reading">
-          <div><b>{r ? formatLength(r.distance, cave.units, 2) : '—'}</b><span>Tape</span></div>
-          <div><b>{deg(r?.azimuth)}</b><span>Compass</span></div>
-          <div><b>{deg(r?.inclination)}</b><span>Clino</span></div>
-        </div>
-        {#if survey.sweep}
-          <div class="sweep"><span>{sweepName(survey.sweep.check.kind, survey.standard === 'manual')} at {survey.sweep.station} · {survey.sweep.check.shots} shots</span><button class="small" onclick={live.finishSweep}>Finish</button></div>
-        {/if}
-        {#if survey.message}<p class="msg">{survey.message}</p>{/if}
-        <div class="dock">
-          <button onclick={live.previousStation}><ChevronLeft size={18} /> Previous station</button>
-          <button class="go" onclick={live.nextStation}>Next station {survey.state.to}<ChevronRight size={18} /></button>
-        </div>
-      {/if}
-    </section>
+  {#if caveMode.primary}<PhoneSurveyCard />{:else if !mine.length}
+    <!-- a phone that draws nothing: Photo, Clip, Note and Danger at the standing station -->
+    <div class="mediabar" aria-label="At {survey.standing || survey.state.from || 'the standing station'}">
+      <span class="mb"><CameraButton scope="notebook" mode="photo" label="Photo" /></span>
+      <span class="mb"><CameraButton scope="notebook" mode="clip" label="Clip" /></span>
+      <span class="mb"><NoteButton scope="notebook" /></span>
+      <button class="dangerbtn" onclick={() => markDangerAt(survey.standing || survey.state.from)} disabled={!(survey.standing || survey.state.from)}><TriangleAlert size={18} /> Danger</button>
+    </div>
   {/if}
 
   {#if ending}
@@ -148,26 +128,11 @@
   button { font: inherit; }
   .end { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: var(--p-row); padding: 0 10px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); cursor: pointer; touch-action: manipulation; }
   .sketch { flex: 1; min-height: 0; }
-  .card { flex: none; position: relative; display: flex; flex-direction: column; gap: 6px; padding: 14px var(--p-pad) var(--p-pad); background: var(--panel); border-top: 1px solid var(--line); }
-  .card.closed { padding-top: 12px; }
-  .handle { position: absolute; top: -1px; left: 50%; transform: translateX(-50%); width: 64px; height: 16px; padding: 0; border: 0; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; cursor: pointer; }
-  .pillrow { display: flex; align-items: center; gap: var(--p-gap); }
-  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: var(--p-font-small); color: var(--muted); }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-  .pill.ok .dot { background: var(--accent); }
-  .pill.lost { color: var(--warn); }
-  .pill.lost .dot { background: var(--warn); }
-  .mini { margin-left: auto; font-size: var(--p-font-small); }
-  .small { min-height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); cursor: pointer; }
-  .reading { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--p-gap); }
-  .reading div { display: flex; flex-direction: column; align-items: center; padding: 6px 0; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); }
-  .reading b { font-size: 22px; }
-  .reading span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-  .sweep { display: flex; align-items: center; justify-content: space-between; gap: var(--p-gap); font-size: var(--p-font-small); }
-  .msg { margin: 0; font-size: var(--p-font-small); color: var(--muted); }
-  .dock { display: flex; gap: var(--p-gap); }
-  .dock button { flex: 1; min-height: var(--p-hit); display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); cursor: pointer; touch-action: manipulation; }
-  .dock .go { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); font-weight: 600; }
+  .mediabar { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--p-gap); padding: var(--p-pad) var(--p-pad) calc(var(--p-pad) + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); }
+  .mb { display: flex; }
+  .mb :global(button) { flex: 1; min-height: 56px; }
+  .dangerbtn { min-height: 56px; border: 1px solid var(--danger, #e5484d); border-radius: var(--p-radius); background: var(--panel-2); color: var(--danger, #e5484d); font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 4px; cursor: pointer; }
+  .dangerbtn:disabled { opacity: 0.45; }
   .veil { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.4); }
   .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 51; display: flex; flex-direction: column; gap: var(--p-gap); padding: var(--p-pad) var(--p-pad) calc(var(--p-pad) + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); border-radius: 12px 12px 0 0; }
   .sheet > b { padding: 6px 4px; }

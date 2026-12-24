@@ -8,6 +8,7 @@ import { changed } from './cave.svelte';
 import { isDesktop, peerLink } from './desktop';
 import { whoIsHere } from './identity';
 import { PeerExchange, type Meeting } from './peer-spike/exchange';
+import { noteIncoming } from './shot-review.svelte';
 
 export type PeerRow = { id: string; name: string; role: 'hub' | 'client'; caughtUp: boolean; same: boolean; rssi: number | null; syncedAt: number | null };
 
@@ -32,6 +33,8 @@ export const peer = $state({
 export const available = (): boolean => isDesktop() && /iPhone|iPad|Android/i.test(navigator.userAgent);
 
 let ex: PeerExchange | null = null;
+/** Whose message is being taken in now (its ops' changes are flagged under that name). */
+let from = 'another phone';
 let timer: ReturnType<typeof setInterval> | null = null;
 let pingTimer: ReturnType<typeof setInterval> | null = null;
 let pings = 0;
@@ -57,7 +60,8 @@ function meeting(m: Meeting): void {
 
 function makeExchange(): PeerExchange {
   return new PeerExchange({
-    engine: { outbox: engine.syncOutbox, apply: engine.syncApply, snapshot: engine.syncSnapshot, load: engine.syncLoad },
+    // another phone's ops: the shots they change are flagged first (who changed what, for Look and Revert)
+    engine: { outbox: engine.syncOutbox, apply: (ops) => (noteIncoming(ops, from), engine.syncApply(ops)), snapshot: engine.syncSnapshot, load: engine.syncLoad },
     cave: engine.caveId(),
     tag: short(),
     fromSnapshot: true,
@@ -95,6 +99,7 @@ async function poll(): Promise<void> {
         if (!pendingSync.size) peer.syncing = false;
         break;
       case 'msg':
+        from = ex?.links.get(link)?.peerTag || 'another phone';
         ex?.receive(link, String(e.text));
         break;
       case 'rssi':

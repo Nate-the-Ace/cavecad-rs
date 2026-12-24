@@ -200,3 +200,4 @@ LayerTaper Layer Number
 GroupGone LayerGroup Flag
 MemberOut LayerGroupMember Flag
 MemberDraws TripMember Text
+FeatureStationLabel Feature Text

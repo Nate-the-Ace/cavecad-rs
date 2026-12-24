@@ -227,6 +227,53 @@ pub fn section_sketch(
     Ok(feature(ids, kind, VIEW_SECTION, fields))
 }
 
+/// The prefix of a station given by name only, for a section drawn ahead of the survey (`ahead:A14`).
+pub const AHEAD: &str = "ahead:";
+
+/// The station named `label` (ignoring case and surrounding spaces), if the cave has one.
+pub fn station_by_label(doc: &Document, label: &str) -> Option<Id> {
+    let want = label.trim().to_lowercase();
+    if want.is_empty() {
+        return None;
+    }
+    doc.ids_of(Kind::Station).into_iter().find(|id| {
+        doc.entity(*id)
+            .is_some_and(|e| e.text(Field::StationLabel).trim().to_lowercase() == want)
+    })
+}
+
+/// The station a section sketch is drawn at: the one it names, else (drawn ahead of the survey) the station of the
+/// name it keeps, once one exists. Derived on every read, so a sketch drawn ahead lands on its station by itself when
+/// the survey (or a sync) brings a station of that name.
+pub fn sketch_station(doc: &Document, e: &cave_doc::Entity) -> Option<Id> {
+    e.reference(Field::FeatureStation)
+        .or_else(|| station_by_label(doc, &e.text(Field::FeatureStationLabel)))
+}
+
+/// Actions that add a cross-section sketch at a station the survey has not reached yet, kept by its name `label` (see
+/// [`sketch_station`]). Points are `[across, up]` from where the station will be, as [`section_sketch`]'s.
+pub fn section_sketch_ahead(
+    ids: &mut impl IdSource,
+    kind: &str,
+    label: &str,
+    points: &[[f64; 2]],
+    widths: Option<Vec<f64>>,
+) -> Result<(Id, Vec<Action>), DrawError> {
+    let label = label.trim();
+    if !valid_kind(kind) || label.is_empty() {
+        return Err(DrawError::BadStroke);
+    }
+    let (pts, widths) = distinct(points, widths)?;
+    let fields = vec![
+        (Field::FeatureStationLabel, Value::Text(label.into())),
+        (
+            Field::FeaturePath,
+            Value::Path(Some(spline(&pts, widths, false)?)),
+        ),
+    ];
+    Ok(feature(ids, kind, VIEW_SECTION, fields))
+}
+
 /// A smooth curve through the fit points, with pen weights when there are some.
 fn spline(pts: &[[f64; 2]], widths: Option<Vec<f64>>, closed: bool) -> Result<Path, DrawError> {
     if closed && pts.len() < 3 {

@@ -202,6 +202,34 @@ the same station.
   `lib/cave-mode.ts` with `tests/cave-mode.check.ts`. Screens: `components/PhoneGetReady.svelte` (Get ready),
   `components/PhoneCaveMode.svelte` (cave mode). `npm run harness` then `/?phone` opens the real phone shell on Pitfall
   Cave without sign-in or consent, for tapping through at phone size.
+- **Built 2026-12-23 (second pass)**:
+  - No laser control anywhere on the phone (not only in cave mode): the Survey screen, its More sheet and the live
+    strip lost Take shot, the laser, feature shot, sweep start and firing. Undo shot is Previous shot everywhere.
+  - Previous shot: `lib/shot-review.ts` (stepping, pure, `tests/shot-review.check.ts`), `lib/shot-review.svelte.ts`,
+    `components/ShotReview.svelte`; From / To and Leg / Splay through `cave_notebook::revise_shot` (door
+    `notebook_revise_shot`, one step in `notebook`, tests in `crates/cave-notebook/tests/notebook.rs`), the note through
+    the notebook's note. The first Previous shot shows the newest shot (so the last one can be put right).
+  - The card: `components/PhoneSurveyCard.svelte` (reading that flashes, At / Next, LRUD, Photo / Clip / Note, held and
+    stored shots, sweep progress with Finish, the lost-link row, closed one line, Previous shot inside it).
+  - The drawing bar: `components/PhoneDrawBar.svelte` (undo, Lines, Symbols, Eraser; this phone's recent picks lead
+    each menu, `firstPicks`; Danger pinned first); Done is in `PhoneSketch` (cave mode's `caveBar`).
+  - Picks: `components/PhoneCavePick.svelte` (a drawn thing: name and Delete; a station: Photo / Clip / Note; Danger
+    sheet and alerts). On the map in cave mode the cross sections beside stations are not dragged
+    (`CaveView.dragSections`), else they cover most stations at phone zoom and a tap never reaches the station.
+  - Danger: `lib/danger.svelte.ts`. Its hazard is the symbol's text (drawn beside it), its note the symbol's note; red
+    in the working views and the DXF by `cave_style::symbol_ink_of` (the symbol stays in its Hazards family, so the
+    layers catalogue is unchanged); on sheets it follows Map Style. A phone with no roles marks one at the standing
+    station.
+  - Sections ahead: the At chip (`components/PhoneSectionAt.svelte`) sets the Section view's station to `ahead:<name>`;
+    a sketch drawn there keeps the name in `FeatureStationLabel` (`cave_draw::section_sketch_ahead`), and every read of a
+    sketch's station goes through `cave_draw::sketch_station` (its station, else the station of that name once one
+    exists), so it lands by itself when the survey arrives. Tests in `crates/cave-scene/src/section.rs`.
+  - Flags and sync stops: `noteIncoming` (the phone link calls it before applying another phone's ops) flags the shots
+    whose ends, kind or note change; `components/PhoneTripStatus.svelte` shows them with Look / Revert / Keep, the sync
+    stop due every 30 minutes (`lib/sync-stop.svelte.ts`), Apart and the meeting line. Sync itself stays manual from the
+    X1 phone (the spike's decision, 2026-12-23).
+  - Not yet: the Next station "Press" rule (the session still moves on when the leg arrives), the Profile turning with
+    the phone (questions open), line samples in the Lines menu, a Danger cleared rather than deleted.
 - `lib/phone.svelte.ts`: a cave-mode flag and the Start survey choices (this phone's roles, next-station rule, first lines and
   symbols), kept on the device so a restart reopens in cave mode. `PhoneShell` draws the cave-mode screen while it is on
   and today's shell otherwise; gates still come first.

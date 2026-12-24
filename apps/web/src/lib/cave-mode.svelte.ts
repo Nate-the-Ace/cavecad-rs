@@ -4,7 +4,8 @@
 import { engine } from './engine';
 import { cave, changed } from './cave.svelte';
 import { phone } from './phone.svelte';
-import { DRAW_VIEW, parseDraws, viewsOf, type CrewMember, type Draw } from './cave-mode';
+import { seeAll } from './danger.svelte';
+import { DRAW_VIEW, parseDraws, viewsOf, withPick, type CrewMember, type Draw } from './cave-mode';
 
 const KEY = 'cavecad.caveMode';
 
@@ -30,9 +31,11 @@ interface Kept {
   view: Draw;
   /** The first new station typed or worked out at Start (used once, when the survey starts). */
   first: string;
+  /** Line types and symbols this phone armed lately, newest first: they lead the drawing menus. */
+  picks: string[];
 }
 
-const EMPTY: Kept = { on: false, room: '', trip: '', holder: '', primary: true, view: 'plan', first: '' };
+const EMPTY: Kept = { on: false, room: '', trip: '', holder: '', primary: true, view: 'plan', first: '', picks: [] };
 
 function load(): Kept {
   try {
@@ -96,6 +99,7 @@ export function startCaveMode(room: string): void {
   const views = viewsOf(myDraws());
   const view = views.includes(caveMode.view) ? caveMode.view : views[0];
   Object.assign(caveMode, { on: true, room, ready: null, view });
+  seeAll(); // the Dangers already in the cave were listed at Check; only new ones alert
   cave.trip = caveMode.trip;
   phone.sketch = DRAW_VIEW[view];
   changed();
@@ -107,3 +111,12 @@ export function endCaveMode(): void {
   Object.assign(caveMode, { on: false, first: '' });
   keep();
 }
+
+/** A line type or symbol was chosen in the drawing bar: it leads the menus next time. */
+export function notePick(key: string): void {
+  caveMode.picks = withPick(caveMode.picks, key);
+  keep();
+}
+
+// Dev-only handle for tests and debugging in the browser console.
+if (import.meta.env.DEV) (window as unknown as { __caveMode: unknown }).__caveMode = { caveMode, setKept, showView };

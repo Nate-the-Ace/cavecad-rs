@@ -135,3 +135,35 @@ export const viewsOf = (draws: readonly Draw[]): Draw[] => (draws.length ? [...d
 
 /** How long End trip is held before it ends (a bump never ends it). */
 export const HOLD_MS = 1200;
+
+/** The Danger symbol (spec decision 22): pinned first in Symbols, marked by any phone. */
+export const DANGER = 'sym-danger';
+
+/** How many recent picks lead each drawing menu. */
+export const PICKS = 5;
+
+/** The picks that lead a menu: each once, newest first, only ones the list still has, at most [`PICKS`]. */
+export function firstPicks(picks: readonly string[], known: readonly string[]): string[] {
+  const have = new Set(known);
+  const out: string[] = [];
+  for (const k of picks) if (have.has(k) && !out.includes(k) && out.length < PICKS) out.push(k);
+  return out;
+}
+
+/** The recent picks after choosing `key`: it moves to the front; the list keeps at most twice [`PICKS`]. */
+export const withPick = (picks: readonly string[], key: string): string[] => [key, ...picks.filter((k) => k !== key)].slice(0, PICKS * 2);
+
+/** How long between sync stops: 30 minutes, no setting (Nathan, 2026-12-23). */
+export const SYNC_STOP_MS = 30 * 60 * 1000;
+
+/** A sync stop is due: 30 minutes or more since the last full sync. */
+export const syncDue = (lastFull: number, now: number): boolean => now - lastFull >= SYNC_STOP_MS;
+
+/** "17:33" for a time on the phone's clock. */
+export function clockText(t: number): string {
+  const d = new Date(t);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** Minutes since a time, whole. */
+export const minutesSince = (t: number, now: number): number => Math.max(0, Math.floor((now - t) / 60000));

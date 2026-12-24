@@ -778,6 +778,16 @@ pub fn symbol_ink(category: &str) -> Ink {
     }
 }
 
+/// The colour role of the point symbol `key` (of family `category`): [`symbol_ink`], except the cavers' Danger mark
+/// (`sym-danger`, phone cave mode), which is red wherever it is drawn.
+pub fn symbol_ink_of(key: &str, category: &str) -> Ink {
+    if key == "sym-danger" {
+        Danger
+    } else {
+        symbol_ink(category)
+    }
+}
+
 /// The DXF layer a type exports to, split by trip (`-<trip>`) when one is given.
 pub fn dxf_layer(key: &str, trip: Option<&str>) -> String {
     match trip.filter(|t| !t.trim().is_empty()) {

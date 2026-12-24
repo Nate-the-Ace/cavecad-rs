@@ -1,7 +1,7 @@
 // Phone cave mode's pure parts (lib/cave-mode.ts): the first new station's name, the roles text, the Check step's
 // warnings, the holder guess and the Start at order.
 // Run: npm run test:cavemode
-import { prefixOf, checks, doubled, firstNameProblem, guessHolder, joinDraws, nextName, parseDraws, startChoices, toggleDraw, viewsOf, type CrewMember } from '../src/lib/cave-mode.ts';
+import { SYNC_STOP_MS, syncDue, minutesSince, firstPicks, withPick, prefixOf, checks, doubled, firstNameProblem, guessHolder, joinDraws, nextName, parseDraws, startChoices, toggleDraw, viewsOf, type CrewMember } from '../src/lib/cave-mode.ts';
 
 let failures = 0;
 function check(what: string, ok: boolean) {
@@ -62,6 +62,15 @@ const rows = [
 const sc = startChoices(rows);
 check('leads first, closed ones not', sc.leads.map((r) => r.station).join() === 'A2,A4');
 check('the rest after', sc.others.map((r) => r.station).join() === 'A1,A3');
+
+// the drawing menus: recent picks first
+check('picks lead, each once, known only, five at most', firstPicks(['b', 'x', 'a', 'b', 'c', 'd', 'e', 'f'], ['a', 'b', 'c', 'd', 'e', 'f']).join() === 'b,a,c,d,e');
+check('a pick moves to the front', withPick(['a', 'b', 'c'], 'c').join() === 'c,a,b');
+
+// sync stops every 30 minutes
+check('not due at 29 min', !syncDue(0, SYNC_STOP_MS - 60000));
+check('due at 30 min', syncDue(0, SYNC_STOP_MS));
+check('minutes since', minutesSince(0, 95 * 60000) === 95 && minutesSince(1000, 0) === 0);
 
 if (failures) {
   console.log(`${failures} failed`);
