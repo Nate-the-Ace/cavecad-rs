@@ -1,0 +1,1071 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone jobs and pre-trip</title>
+<style>
+  /* The app's dark tokens and phone spacing (apps/web/src/app.css, phone.css), as in phone-in-cave-mockup.html. */
+  :root {
+    --bg: #151f28; --panel: #1b2733; --panel-2: #213040; --line: #374d62; --text: #ecf5fe; --muted: #a9b8c6;
+    --accent: #188cff; --accent-bg: #2e455c; --field: #121a21; --warn: #f0b24a; --ok: #2fb36d; --dim: #788ca1; --no: #e5604b;
+    --p-gap: 4px; --p-pad: 6px; --p-row: 40px; --p-hit: 44px; --p-radius: 8px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e151c; color: var(--text); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .oldpage { max-width: 1100px; margin: 0 auto; padding: 24px 16px 60px; display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .side { flex: 1 1 320px; max-width: 520px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  h2 { font-size: 16px; margin: 22px 0 6px; }
+  p, li { color: var(--muted); }
+  b, strong { color: var(--text); }
+  ul, ol { padding-left: 18px; } li { margin: 4px 0; }
+  button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+  svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  svg.i.l { width: 22px; height: 22px; }
+  .demo { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; border: 1px dashed var(--line); border-radius: 12px; }
+  .demo .t { width: 100%; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  .demo button { height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); display: inline-flex; align-items: center; gap: 6px; }
+  .demo button:disabled { opacity: 0.4; }
+
+  /* the phone, 375 x 760 pt */
+  .phone { width: 375px; height: 760px; max-width: calc(100vw - 32px); flex: none; background: var(--bg); border: 1px solid var(--line); border-radius: 22px; overflow: hidden; position: relative; display: flex; flex-direction: column; user-select: none; -webkit-user-select: none; }
+  .top { flex: none; display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 6px 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .here { font-weight: 600; font-size: 16px; white-space: nowrap; }
+  .here span { color: var(--muted); font-weight: 400; margin: 0 4px; }
+  .grow { flex: 1; min-width: 0; }
+  .pill { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
+  .dot.lost { background: var(--warn); animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: 0.3; } }
+  .pill.lost { color: var(--warn); border-color: var(--warn); }
+  .recbar { flex: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 6px 0 12px; background: color-mix(in srgb, var(--no) 22%, var(--panel)); border-bottom: 1px solid var(--no); font-size: 13px; }
+  .recbar .rd { width: 10px; height: 10px; border-radius: 50%; background: var(--no); animation: blink 1s infinite; }
+  .recbar button { height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--no); color: #fff; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; }
+
+  .canvas { flex: 1; min-height: 0; position: relative; background: #101820; overflow: hidden; touch-action: none; }
+  .canvas svg.map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .float > button { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--panel) 90%, transparent); display: grid; place-items: center; padding: 0; }
+  .tbar { position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 3; display: flex; align-items: center; gap: 4px; }
+  .tbar .grp { display: flex; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--panel) 92%, transparent); }
+  .ib { width: 44px; height: 44px; border: 0; background: none; display: grid; place-items: center; padding: 0; border-radius: 12px; }
+  .ib:disabled { opacity: 0.35; }
+  .ib.solo { border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 92%, transparent); }
+  .dd { height: 44px; max-width: 124px; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 9px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--panel) 92%, transparent); }
+  .dd .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .dd > svg:last-child { width: 14px; height: 14px; color: var(--muted); }
+  .dd.on, .ib.solo.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+  .dd.open { border-color: var(--accent); }
+  .menu { position: absolute; right: 6px; bottom: 56px; z-index: 6; width: 230px; max-height: calc(100% - 70px); overflow-y: auto; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 28px rgb(0 0 0 / 0.5); animation: rise 0.14s ease-out; }
+  @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
+  .menu button { width: 100%; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 8px; background: none; text-align: left; }
+  .menu button.on { background: var(--accent-bg); }
+  .menu .tick { margin-left: auto; color: var(--accent); display: grid; }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 2px 4px; }
+  .float { position: absolute; left: 6px; z-index: 2; display: flex; gap: 4px; }
+  .float > button:disabled { opacity: 0.35; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--panel) 90%, transparent); }
+  .seg button { height: 34px; padding: 0 12px; border: 0; background: none; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+  .seg button.on { background: var(--accent); color: #fff; font-weight: 600; }
+  .pop { position: absolute; z-index: 4; display: flex; gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.45); }
+  .pop b { align-self: center; padding: 0 6px; }
+  .pop button { height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
+  .toast { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); z-index: 5; padding: 8px 14px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-size: 13px; white-space: nowrap; box-shadow: 0 6px 20px rgb(0 0 0 / 0.4); }
+
+  /* the survey card */
+  .card { flex: none; background: var(--panel); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; padding: 0 0 14px; }
+  .grab { height: 18px; display: grid; place-items: center; cursor: grab; touch-action: none; }
+  .grab span { width: 38px; height: 5px; border-radius: 3px; background: var(--line); }
+  .minline { display: flex; align-items: center; gap: 6px; padding: 0 6px; }
+  .minline .grow { font-variant-numeric: tabular-nums; font-size: 16px; }
+  .minline .grow small { color: var(--muted); font-size: 12px; margin-left: 6px; }
+  .minline .grow small.past { color: var(--accent); }
+  .ic { width: 44px; height: 44px; border: 0; background: none; display: grid; place-items: center; border-radius: var(--p-radius); flex: none; padding: 0; }
+  .ic:disabled { opacity: 0.35; }
+  .ic.box { border: 1px solid var(--line); background: var(--panel-2); }
+  .status { margin: 4px 6px 0; padding: 6px 10px; border-radius: var(--p-radius); font-size: 13px; border: 1px solid var(--warn); color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--panel)); }
+  .rev { display: flex; align-items: center; gap: 6px; margin: 4px 6px 0; padding: 4px 4px 4px 10px; border-radius: var(--p-radius); background: var(--accent-bg); border: 1px solid var(--accent); font-size: 13px; }
+  .rev i, .tag { font-style: normal; font-size: 11px; color: var(--warn); margin-left: 4px; }
+  .rev button { height: 34px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
+  .read { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 6px 6px 2px; }
+  .num { background: var(--field); border: 1px solid var(--line); border-radius: var(--p-radius); padding: 4px 8px; }
+  .num small { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .num b { font-size: 24px; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .read.past .num { border-color: var(--accent); }
+  .read.flash .num { animation: flash 0.8s; }
+  @keyframes flash { from { background: var(--accent-bg); } }
+  .names { display: flex; align-items: center; gap: 6px; padding: 4px 6px; }
+  .names label { flex: 1; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 10px; background: var(--field); border: 1px solid var(--line); border-radius: var(--p-radius); cursor: pointer; }
+  .names label span { color: var(--muted); font-size: 12px; }
+  .names label b { font-size: 19px; }
+  .names label svg { margin-left: auto; color: var(--muted); width: 16px; height: 16px; }
+  .names .to { border-color: var(--accent); }
+  .kind { padding: 0 6px 2px; display: flex; } .kind .seg button { height: 34px; padding: 0 22px; }
+  .lrud { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 2px 6px; }
+  .lrud button { height: 40px; display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--field); border: 1px solid var(--line); border-radius: var(--p-radius); font-variant-numeric: tabular-nums; }
+  .lrud button span { color: var(--muted); font-weight: 600; }
+  .lrud button.empty { color: var(--dim); }
+  .media { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px 6px; }
+  .media button { height: 42px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .media button small { color: var(--muted); }
+  .dock { display: grid; grid-template-columns: 1fr 2fr; gap: 4px; padding: 4px 6px 0; }
+  .dock button { height: 56px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-size: 14px; }
+  .dock button:disabled { opacity: 0.4; }
+  .dock .main { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; font-size: 16px; }
+  .dock .main.ready { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
+
+  /* sheets over the phone */
+  .veil { position: absolute; inset: 0; z-index: 10; background: rgb(0 0 0 / 0.5); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 11; padding: 12px 10px 20px; background: var(--panel); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; display: flex; flex-direction: column; gap: 8px; }
+  .sheet h3 { margin: 0 0 2px; font-size: 17px; }
+  .sheet .row { display: flex; justify-content: space-between; padding: 8px 10px; background: var(--field); border: 1px solid var(--line); border-radius: var(--p-radius); font-size: 13px; color: var(--muted); }
+  .sheet .row b { color: var(--text); }
+  .sheet button { height: 52px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; }
+  .hold { position: relative; overflow: hidden; background: var(--no) !important; border-color: var(--no) !important; color: #fff; }
+  .hold i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgb(255 255 255 / 0.25); }
+  .ended { flex: 1; display: grid; place-items: center; text-align: center; padding: 20px; }
+  .ended button { height: 56px; padding: 0 22px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 700; font-size: 16px; margin-top: 14px; }
+
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 24px 16px 60px; }
+  .lede { max-width: 900px; } .how { margin: 6px 0 12px; } .how li { margin: 2px 0; }
+  .phones { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 14px; }
+  .col { display: flex; flex-direction: column; gap: 6px; } .cap { font-size: 13px; font-weight: 600; }
+  .muted { color: var(--muted); } .sm { font-size: 12px; }
+  .stepper { flex: none; display: flex; gap: 3px; padding: 6px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .stepper button { flex: 1; height: 40px; border: 1px solid var(--line); border-radius: var(--p-radius); background: none; color: var(--muted); font-size: 12px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; gap: 1px; padding: 0; }
+  .stepper button b { font-size: 11px; color: inherit; }
+  .stepper button svg { width: 14px; height: 14px; }
+  .stepper button.on { background: var(--accent-bg); border-color: var(--accent); color: var(--text); font-weight: 600; }
+  .stepper button.done { color: var(--ok); }
+  .form { flex: 1; min-height: 0; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .form h3 { margin: 2px 0; font-size: 17px; }
+  .f { display: flex; flex-direction: column; gap: 4px; }
+  .f > span { font-size: 12px; color: var(--muted); }
+  .f > div[data-act], .f > div:not(.seg):not(.team):not(.chips) { min-height: 44px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--field); border: 1px solid var(--line); border-radius: var(--p-radius); cursor: pointer; }
+  .f small, .found small, .who small, .opt small { display: block; color: var(--muted); font-size: 12px; }
+  .sum { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ok { color: var(--ok); display: inline-flex; gap: 4px; align-items: center; font-size: 13px; }
+  .seg.wide { border-radius: var(--p-radius); } .seg.wide button { flex: 1; height: 40px; justify-content: center; }
+  .opt { width: 100%; min-height: 56px; display: flex; align-items: center; gap: 10px; padding: 8px 10px; text-align: left; background: var(--field); border: 1px solid var(--line); border-radius: var(--p-radius); }
+  .opt.sm { min-height: 48px; }
+  .opt.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent-bg) 60%, var(--field)); }
+  .radio { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); flex: none; }
+  .opt.on .radio { border: 5px solid var(--accent); }
+  .pill.sm { height: 30px; padding: 0 10px; font-size: 12px; color: var(--accent); border-color: var(--accent); }
+  .bar { display: block; height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; min-width: 60px; margin-top: 4px; }
+  .bar i { display: block; height: 100%; background: var(--accent); transition: width 0.15s; }
+  .caver { padding: 8px 10px; background: var(--field); border: 1px solid var(--line); border-radius: var(--p-radius); display: flex; flex-direction: column; gap: 6px; }
+  .ch { display: flex; align-items: center; justify-content: space-between; min-height: 28px; } .ch .ic { width: 32px; height: 32px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chips button { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
+  .chips button.on { background: var(--accent-bg); border-color: var(--accent); color: var(--text); }
+  .chips button svg { width: 14px; height: 14px; }
+  .team { display: flex; flex-direction: column; gap: 6px; }
+  .tm { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: var(--field); border: 1px solid var(--line); border-radius: var(--p-radius); }
+  .tm.col { flex-direction: column; align-items: stretch; }
+  .tm .who { flex: 1; min-width: 0; }
+  .tm .lab { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 2px; }
+  .tm .seg { flex: none; } .tm .seg button { height: 34px; padding: 0 10px; }
+  .add { height: 44px; border: 1px dashed var(--line); border-radius: var(--p-radius); background: none; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .add.sm { height: 34px; font-size: 12px; }
+  .code { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: var(--p-radius); background: var(--accent-bg); }
+  .code b { font-size: 26px; letter-spacing: 0.2em; font-variant-numeric: tabular-nums; }
+  .code small { display: block; color: var(--muted); font-size: 11px; }
+  .near { flex: 1; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .pulse { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: blink 1.2s infinite; flex: none; }
+  .found { display: flex; align-items: center; gap: 10px; padding: 10px; background: var(--field); border: 1px solid var(--line); border-radius: var(--p-radius); }
+  .found > div { flex: 1; } .found.col { flex-direction: column; align-items: stretch; gap: 2px; } .found.dim { color: var(--muted); }
+  .say { margin: 0; font-size: 13px; color: var(--muted); }
+  .chk { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 10px; border-radius: var(--p-radius); background: var(--field); font-size: 13px; }
+  .chk.y svg { color: var(--ok); } .chk.w svg { color: var(--warn); } .chk.n svg { color: var(--no); } .chk.n { color: var(--no); }
+  .foot { flex: none; display: flex; gap: 6px; padding: 8px 8px 16px; border-top: 1px solid var(--line); background: var(--panel); }
+  .foot .go { flex: 1; height: 52px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 700; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .foot .go:disabled { background: var(--panel-2); color: var(--muted); font-weight: 500; }
+  .foot .back { height: 52px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); display: inline-flex; align-items: center; gap: 4px; }
+  .go.sm { height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 700; }
+  .pill.job { color: var(--text); background: var(--panel-2); }
+  .mbar { position: absolute; left: 6px; right: 6px; bottom: 8px; z-index: 3; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .mbar button { height: 72px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--panel) 94%, transparent); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; position: relative; }
+  .mbar small { position: absolute; top: 6px; right: 8px; color: var(--accent); }
+  .sweep { display: flex; align-items: center; gap: 8px; margin: 4px 6px 0; padding: 4px 4px 4px 10px; border-radius: var(--p-radius); border: 1px solid var(--accent); background: var(--accent-bg); font-size: 13px; }
+  .sweep button { height: 34px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
+  .rev.new button { box-shadow: 0 0 0 2px var(--warn); }
+  .kind { align-items: center; gap: 6px; } .note { flex: 1; min-width: 0; height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--field); color: var(--muted); font-size: 13px; cursor: pointer; overflow: hidden; white-space: nowrap; }
+  .note svg { width: 14px; height: 14px; }
+  .toast.hi { bottom: 92px; }
+  .sheet.rs { gap: 4px; padding-top: 8px; } .sheet.rs .rev { margin: 0; } .sheet.rs .read, .sheet.rs .names, .sheet.rs .kind, .sheet.rs .dock { padding-left: 0; padding-right: 0; }
+  .phone { touch-action: manipulation; }
+  .menu.down { top: 52px; bottom: auto; left: 50px; right: auto; width: 210px; max-height: calc(100% - 70px); }
+  .menu .muted { margin-left: auto; }
+  .entry { display: flex; gap: 4px; padding: 4px 2px 2px; }
+  .entry input { flex: 1; min-width: 0; height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--field); color: var(--text); font: inherit; font-size: 16px; text-transform: uppercase; }
+  .entry button { width: auto; height: 40px; padding: 0 14px; border: 0; border-radius: var(--p-radius); background: var(--accent); color: #fff; font-weight: 600; }
+  .vtabs { flex: none; display: inline-flex; align-items: center; height: 34px; padding: 0 4px; border: 1px solid var(--line); border-radius: 999px; }
+  .vtabs button { height: 30px; padding: 0 7px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: 13px; }
+  .vtabs button.on { background: var(--accent); color: #fff; font-weight: 600; }
+  .vtabs button:disabled { cursor: default; opacity: 1; }
+  .vtabs .vdot { color: var(--dim); font-size: 12px; }
+  .donebtn { position: absolute; top: 8px; right: 6px; z-index: 4; height: 40px; min-width: 72px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 700; font-size: 15px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.35); }
+
+  .duerow { display: flex; align-items: center; gap: 6px; margin: 4px 6px 0; padding: 4px 4px 4px 10px; border-radius: var(--p-radius); border: 1px solid var(--accent); background: var(--accent-bg); font-size: 13px; }
+  .duerow > svg { width: 16px; height: 16px; color: var(--accent); }
+  .duerow button { height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; font-weight: 600; }
+  .pill.ok { color: var(--ok); }
+  .say.ok { color: var(--ok); display: flex; align-items: center; gap: 6px; }
+  .sheet h3 svg { width: 18px; height: 18px; vertical-align: -3px; }
+  .apart.due { color: var(--accent) !important; border-bottom-color: var(--accent) !important; }
+  .apart { color: var(--muted) !important; background: var(--panel) !important; border-bottom: 1px solid var(--line) !important; }
+  .float > button.stchip { width: auto; height: 36px; display: inline-flex; }
+  .stchip { white-space: nowrap; flex: none; height: 36px; padding: 0 8px 0 10px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--panel) 90%, transparent); display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+  .stchip svg { width: 14px; height: 14px; color: var(--muted); }
+  .stchip.ahd { border-color: var(--accent); color: #7fb8ff; }
+  .ahead { position: absolute; left: 6px; right: 6px; bottom: 58px; z-index: 2; display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-radius: var(--p-radius); background: color-mix(in srgb, var(--accent-bg) 80%, transparent); border: 1px solid var(--accent); font-size: 12px; }
+  .ahead svg { width: 14px; height: 14px; flex: none; }
+  .pop .del { color: #ff8a75; border-color: color-mix(in srgb, #e5604b 60%, var(--line)); }
+  .mbar .mdz { color: #ff8a75; border-color: color-mix(in srgb, #e5604b 60%, var(--line)); }
+  .menu .dz button { color: #ff8a75; } .menu .dz button.on { background: color-mix(in srgb, #e5604b 25%, var(--panel)); }
+  .chips button.red { background: color-mix(in srgb, #e5604b 30%, var(--panel)); border-color: #e5604b; }
+  .dh { display: flex; align-items: center; gap: 8px; color: #ff8a75; }
+  .note.big { height: 44px; flex: none; }
+  .redbtn { background: #e5604b !important; border-color: #e5604b !important; color: #fff; }
+  .redbtn:disabled { opacity: 0.45; }
+  .toast.red { background: color-mix(in srgb, #e5604b 30%, var(--panel)); border-color: #e5604b; font-weight: 600; white-space: normal; max-width: 92%; text-align: center; }
+  .chk.d { color: #ff8a75; align-items: flex-start; padding: 6px 10px; } .chk.d svg { color: #e5604b; margin-top: 2px; }
+  .chips button.dup { border-color: var(--warn); }
+  .warnline { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--warn); }
+  .warnline svg { width: 14px; height: 14px; }
+  .stepper button small { font-size: 9px; color: var(--ok); }
+  .chips.stations button { min-width: 48px; justify-content: center; }
+  .vname { height: 36px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--panel) 90%, transparent); font-size: 13px; }
+  .pill.job svg { width: 15px; height: 15px; }
+  .pill.away { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 60%, var(--line)); }
+  .apart { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 12px; color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, var(--panel)); border-bottom: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line)); }
+  .apart svg { width: 14px; height: 14px; flex: none; }
+  .flagrow { display: flex; align-items: center; gap: 6px; margin: 4px 6px 0; padding: 4px 4px 4px 10px; border-radius: var(--p-radius); border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--panel)); font-size: 13px; }
+  .flagrow > svg { color: var(--warn); width: 16px; height: 16px; }
+  .flagrow button, .rev .rv { height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); }
+  .rev i svg { width: 12px; height: 12px; vertical-align: -1px; margin-right: 2px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+  <symbol id="video" viewBox="0 0 24 24"><path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></symbol>
+  <symbol id="pen" viewBox="0 0 24 24"><path d="M21.2 6.8a2.8 2.8 0 0 0-4-4L3.8 16.2a2 2 0 0 0-.5.8l-1.3 4.4a.5.5 0 0 0 .6.6l4.4-1.3a2 2 0 0 0 .8-.5z"/></symbol>
+  <symbol id="wall" viewBox="0 0 24 24"><path d="M3 18c3-1 4-6 8-7s5-6 10-7"/></symbol>
+  <symbol id="dash" viewBox="0 0 24 24"><path d="M3 18l3-2M9 14l3-2M15 10l3-2M20 7l1-1"/></symbol>
+  <symbol id="ledge" viewBox="0 0 24 24"><path d="M3 9h18"/><path d="M6 9v4M10 9v4M14 9v4M18 9v4"/></symbol>
+  <symbol id="water" viewBox="0 0 24 24"><path d="M2 8c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0M2 14c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0"/></symbol>
+  <symbol id="eraser" viewBox="0 0 24 24"><path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L11 21"/><path d="M22 21H7M5 11l9 9"/></symbol>
+  <symbol id="boulder" viewBox="0 0 24 24"><path d="M4 17 7 9l5-3 6 3 2 8z"/></symbol>
+  <symbol id="drip" viewBox="0 0 24 24"><path d="M12 3v10"/><path d="M8 3h8"/><circle cx="12" cy="17" r="2"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></symbol>
+  <symbol id="pool" viewBox="0 0 24 24"><ellipse cx="12" cy="13" rx="9" ry="5"/><path d="M7 13c1.5-1 3.5-1 5 0s3.5 1 5 0"/></symbol>
+  <symbol id="stalactite" viewBox="0 0 24 24"><path d="M5 4h14"/><path d="M8 4l4 15 4-15"/></symbol>
+  <symbol id="stalagmite" viewBox="0 0 24 24"><path d="M5 20h14"/><path d="M8 20l4-15 4 15"/></symbol>
+  <symbol id="column" viewBox="0 0 24 24"><path d="M6 3h12M6 21h12M9 3c1 6 1 12 0 18M15 3c-1 6-1 12 0 18"/></symbol>
+  <symbol id="sand" viewBox="0 0 24 24"><circle cx="6" cy="8" r=".8"/><circle cx="12" cy="6" r=".8"/><circle cx="18" cy="9" r=".8"/><circle cx="8" cy="14" r=".8"/><circle cx="15" cy="13" r=".8"/><circle cx="11" cy="19" r=".8"/><circle cx="18" cy="17" r=".8"/></symbol>
+  <symbol id="mud" viewBox="0 0 24 24"><path d="M3 9c2-2 4 2 6 0s4 2 6 0 4 2 6 0M5 16c2-2 4 2 6 0s4 2 6 0"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="map" viewBox="0 0 24 24"><path d="M14.1 5.1 9.9 3 3 6v15l6.9-3 4.2 2.1L21 17V2z"/><path d="M9.9 3v15M14.1 5.1v15"/></symbol>
+  <symbol id="chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 15 4-6 4 3 5-6"/></symbol>
+  <symbol id="fit" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+  <symbol id="logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+  <symbol id="square" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="crosshair" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M22 12h-4M6 12H2M12 6V2M12 22v-4"/></symbol>
+  <symbol id="unplug" viewBox="0 0 24 24"><path d="m19 5 3-3M2 22l3-3M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4ZM7.5 13.5 10 11M10.5 16.5 13 14M12 6l6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"/></symbol>
+  <symbol id="radar" viewBox="0 0 24 24"><path d="M19.07 4.93A10 10 0 0 0 6.99 3.34M4 6h.01M2.29 9.62A10 10 0 1 0 21.31 8.35M16.24 7.76A6 6 0 1 0 8.23 16.67M12 18h.01M17.99 11.66A6 6 0 0 1 15.77 16.67"/><circle cx="12" cy="12" r="2"/><path d="m13.41 10.59 5.66-5.66"/></symbol>
+  <symbol id="link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="flag" viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7"/></symbol>
+  <symbol id="danger" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="sync" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16M16 16h5v5"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></symbol>
+</svg>
+<div class="wrap">
+  <h1>Option B with jobs: two phones</h1>
+  <p class="lede">Phone 1 holds the X1 and is the primary phone: it starts the trip, gives each phone its roles, and alone can change them or end the trip. Other phones contribute. A phone's roles are what it draws: <b>Plan</b>, <b>Profile</b>, <b>Section</b>, any or all of them; every phone can add photos, clips and voice notes. Shots, drawings and changes show on every phone.</p>
+  <ol class="how"><li>Phone 1: <b>Trip 14, planned last night</b> (or plan a new one: Cave, Trip, Team).</li><li>Phones: <b>Add a phone</b>; phone 2: <b>Join</b> and watch the cave copy. Its roles come from Ari's.</li><li>Check, then <b>Start survey</b>. Use the X1 buttons.</li><li>On phone 2, tap a shot and change it: phone 1 gets a flag with Look and Revert. Try <b>Take phone 2 out of range</b>, draw and shoot, then bring it back.</li></ol>
+  <div class="demo">
+    <span class="t">The X1 (demo, not on either phone)</span>
+    <button id="d-leg"><svg class="i"><use href="#crosshair"/></svg>Leg shot</button>
+    <button id="d-splay"><svg class="i"><use href="#crosshair"/></svg>Splay shot</button>
+    <button id="d-sweep"><svg class="i"><use href="#radar"/></svg>Start a sweep on the X1</button>
+    <button id="d-drop"><svg class="i"><use href="#unplug"/></svg>Drop the X1 link</button>
+    <button id="d-apart"><svg class="i"><use href="#link"/></svg>Split up (phone 2 goes off)</button>
+    <button id="d-clock"><svg class="i"><use href="#sync"/></svg>+30 min</button>
+    <button id="d-reset">Start over</button>
+  </div>
+  <div class="phones">
+    <div class="col"><div class="cap">Phone 1 · Nathan · has the X1</div><div class="phone" id="p1"></div></div>
+    <div class="col"><div class="cap">Phone 2 · Ari</div><div class="phone" id="p2"></div></div>
+  </div>
+
+  <h2>Decided (2026-12-23)</h2>
+  <ul>
+    <li><b>Planned at home</b>: Cave, Trip and Team can be planned the night before; the primary phone starts from it at the entrance and can change any of it.</li>
+    <li><b>Roles</b> are Plan, Profile and Section: what that phone's person draws. One phone can hold any or all; one with none adds photos, clips and notes. Every phone can add media.</li>
+    <li><b>Start at</b>: any station, marked leads first.</li>
+    <li><b>Checks only warn</b>, never stop the survey: a missing role, a phone still copying (it joins when done), calibration age.</li>
+    <li><b>Duplicate roles</b> are allowed (teaching in the cave) but called out in amber.</li>
+    <li><b>Authority</b>: only the primary phone changes roles and ends the trip. The rest contribute.</li>
+    <li><b>Changes from drawing phones</b> to shots (names, leg / splay, note) are flagged with who made them. The primary phone sees each flag (Look, Revert); the phone that made it can revert it too.</li>
+    <li><b>Out of range</b>: a mild amber line on both phones; each keeps working; they catch up by themselves and say what came across.</li>
+    <li><b>Joining</b> (code, nearby, QR): to be decided in its own mockup. The code here is a stand-in.</li>
+    <li><b>Sync at the entrance, then when phones meet</b>: rock and distance break any link, so phones are not expected to stay in touch. Everything is copied at the entrance; afterwards phones catch up by themselves whenever they come near each other. Apart is normal and said quietly ("Apart from Nathan · last synced 17:33 · syncs when you meet"); meeting shows what came across. A Danger marked while apart is repeated in red when the phones meet. Try <b>Split up</b>, work on both, then <b>Gather</b>.</li>
+    <li><b>Sync stops</b>: phones sync by themselves whenever they are connected, and every 30 minutes a sync stop is due (no setting). Phone 1's card says so and every other phone's top line does too; <b>Sync stop</b> (or the sync button in phone 1's top bar) lists every phone and waits until each is up to date. Try: Split up, <b>+30 min</b>, Sync stop, then Gather.</li>
+    <li><b>The X1 phone hands out the survey</b>: only it makes shots and stations, and it is usually the Plan phone too, so Plan follows the survey as it is shot. Every other phone gets the survey from it and attaches its sketches by station name.</li>
+    <li><b>Sections work ahead</b>: the Section view's <b>At</b> chip picks the standing station, any surveyed one, or a station not surveyed yet (typed name). A section drawn ahead is kept by that name and placed, facing along the passage, when the survey reaches the station. Plan and Profile do not work ahead.</li>
+    <li><b>Danger</b>: pinned in red at the top of Symbols (a Danger button on a phone with no drawing roles). Pick what it is and add a note; every phone gets a red alert; tap one to read it; Check lists dangers already in the cave (try it: Loose rock near A9).</li>
+  </ul>
+
+  <h2>Questions</h2>
+  <ol>
+    <li>Where is a trip planned at home: on the phone, the desktop, or either? Should a planned trip be sent to the other cavers' phones ahead of time?</li>
+    <li>Marked leads: is there a lead marker on stations today, or does this need one (a station Status of "lead")?</li>
+    <li>A phone with no roles: is "Photos and notes" the right name for it?</li>
+    <li>Revert: should the primary phone also be able to reject a change before it reaches the others, or is after-the-fact Revert enough?</li>
+    <li>Danger kinds: Loose rock, Unstable floor, Bad air, Drop, Flooding, Other. Right list? A danger marked in Profile shows only in Profile here: should every danger show in all views?</li>
+    <li>Should a danger ever be removable in the cave, or only marked as cleared (kept, greyed) so later trips still see its history?</li>
+  </ol>
+</div>
+<div id="hold-cover"></div>
+
+<script>
+/* =====================================================================================================
+   Two phones on one survey. SH is what the phones share over their link (shots, names, drawings, media, team).
+   Each phone keeps its own screen state in its U (which shot it looks at, view, tool, card, camera, undo).
+   ===================================================================================================== */
+const D2R = Math.PI / 180;
+const LINE = {
+  wall: { name: 'Wall', color: '#d6dde4', w: 2.2 },
+  dash: { name: 'Lower wall', color: '#d6dde4', w: 1.8, dash: '6 5' },
+  ledge: { name: 'Ledge / drop', color: '#d6dde4', w: 1.8, ticks: 6 },
+  pit: { name: 'Pit edge', color: '#d6dde4', w: 2, ticks: 10 },
+  ceil: { name: 'Ceiling step', color: '#d6dde4', w: 1.6, dash: '10 4 2 4' },
+  floor: { name: 'Floor step', color: '#d6dde4', w: 1.3, dash: '2 4' },
+  water: { name: 'Water', color: '#4aa8ff', w: 2 },
+};
+const LINE_ICON = { wall: 'wall', dash: 'dash', ledge: 'ledge', pit: 'ledge', ceil: 'dash', floor: 'dash', water: 'water' };
+const SYM = { danger: 'Danger', boulder: 'Breakdown', stalactite: 'Stalactite', stalagmite: 'Stalagmite', column: 'Column', drip: 'Formation', pool: 'Pool', sand: 'Sand', mud: 'Mud', star: 'Feature' };
+const ROLE = { plan: 'Plan', profile: 'Profile', section: 'Section' };
+const VIEW_ICON = { plan: 'map', profile: 'chart', section: 'square' };
+const rolesText = (r) => r.length ? r.map((k) => ROLE[k]).join(' · ') : 'Photos and notes';
+const HAZARDS = ['Loose rock', 'Unstable floor', 'Bad air', 'Drop', 'Flooding', 'Other'];
+const RED = '#e5604b';
+const sortRoles = (r) => Object.keys(ROLE).filter((k) => r.includes(k));
+const CAVES = [
+  { id: 'wcn', name: 'Wind Cave North', where: 'On this phone · synced 2 days ago', n: '412 stations · 13 trips' },
+  { id: 'pit', name: 'Pitfall Cave', where: 'On this phone · synced 3 weeks ago', n: '96 stations · 4 trips' },
+  { id: 'plb', name: 'Plumbline Pit', where: 'On the server only', n: '58 stations · 2 trips', server: true },
+];
+const LEADS = [['A12', 'End of Trip 13 · passage going on south'], ['A9', 'Side lead off A9 · tight crawl'], ['A5', 'Dome above A5 · not climbed']];
+const OTHER_CAVERS = ['Jo', 'Kim', 'Lee'];
+const PRE_STEPS = [['cave', 'Cave'], ['trip', 'Trip'], ['team', 'Team'], ['phones', 'Phones'], ['check', 'Check']];
+// a phone's job follows its holder's roles unless someone picks another
+
+const ic = (n, cls = 'i') => `<svg class="${cls}"><use href="#${n}"/></svg>`;
+const sh = (from, to, d, az, inc) => ({ from, to, kind: to ? 'leg' : 'splay', d: +d.toFixed(2), az: +((az + 360) % 360).toFixed(1), inc: +inc.toFixed(1), revised: false, note: '' });
+const nextLabel = (l) => l.replace(/\d+$/, (n) => String(+n + 1));
+const shotName = (h) => h.kind === 'leg' ? `${h.from} → ${h.to}` : `${h.from} splay`;
+let nid = 1, SH, PH = [];
+
+function freshShared() {
+  const legs = [[150, 5.2, -4], [162, 4.6, -6], [178, 6.1, -2], [190, 5.4, -9], [203, 4.9, -3], [216, 6.3, 2], [205, 5.0, -5], [194, 5.7, -7], [211, 4.4, -1], [222, 5.9, -4], [214, 5.88, -3.1]];
+  const hist = [];
+  legs.forEach(([az, d, inc], i) => {
+    const f = 'A' + (i + 1), t = 'A' + (i + 2);
+    hist.push(sh(f, t, d, az, inc));
+    hist.push(sh(t, '', 1.2 + ((i * 7) % 5) * 0.25, az - 90 + ((i * 13) % 20), 2));
+    hist.push(sh(t, '', 1.4 + ((i * 3) % 4) * 0.3, az + 90 - ((i * 11) % 20), -1));
+  });
+  SH = {
+    hist, from: 'A12', to: 'A13', legIn: false, link: 'on', sweep: null, auto: false,
+    lrud: { A12: { L: 1.9, R: 2.3 } }, media: {}, strokes: { plan: [], profile: [], section: [] },
+    firstLines: ['wall', 'dash', 'ledge', 'water'], firstSyms: ['boulder', 'drip', 'star', 'pool'],
+    advertising: false, started: false, ended: false, leadRoles: ['plan'], apart: null, seq: 0, mins: 0, full: { at: 'A12', m: 0, when: '' }, stop: null,
+    team: [], // joined phones: { id, name, holder, job, copy (0..1) }
+    pre: { step: 'plan', planned: false, cave: 'wcn', dl: 0, tripMode: 'new', name: 'Trip 14', start: 'A12', prefix: 'A', next: '', more: false,
+      cavers: [{ name: 'Nathan', roles: ['plan'] }, { name: 'Ari', roles: ['profile', 'section'] }, { name: 'Sam', roles: [] }] },
+  };
+  seedSketch();
+}
+function freshUI(id) {
+  return { id, flow: id === 'p1' ? 'setup' : 'join', at: null, newCount: 0, card: true, view: 'plan', tool: '', menu: '', lastLine: 'wall', lastSym: 'boulder',
+    pick: '', rec: null, sheet: '', cam: {}, undo: { plan: [], profile: [], section: [] }, redo: { plan: [], profile: [], section: [] }, flash: false, note: '', W: 0, H: 0, live: null, dragged: false };
+}
+const lead = () => PH[0].U;
+const rolesOf = (U) => U.id === 'p1' ? SH.leadRoles : (SH.team.find((t) => t.id === U.id)?.roles ?? []);
+const holderOf = (U) => U.id === 'p1' ? 'Nathan' : (SH.team.find((t) => t.id === U.id)?.holder || 'Ari');
+// what one phone can see: while phone 2 is out of range it has only what it had, plus its own drawings
+const histFor = (U) => SH.apart && U.id === 'p2' ? SH.hist.slice(0, SH.apart.hist) : SH.hist;
+const secStation = (U) => U.secAt || SH.from;
+
+const strokesFor = (U, v) => SH.strokes[v].filter((k) => (!SH.apart || k.at === undefined || k.at < SH.apart.seq || k.by === U.id) && (v !== 'section' || (k.st ?? SH.from) === secStation(U)));
+// every phone's roles, counted: two phones on one role is allowed (teaching), but called out
+function roleCount() { const c = { plan: [], profile: [], section: [] }; c.plan; for (const k of SH.leadRoles) c[k].push('Nathan'); for (const t of SH.team) for (const k of t.roles ?? []) c[k].push(t.holder || t.name); return c; }
+
+/* ---------------- geometry ---------------- */
+function layout(hist = SH.hist) {
+  const pos = { A1: { x: 0, y: 0, z: 0, h: 0 } };
+  for (const s of hist) {
+    if (s.kind !== 'leg') continue;
+    const a = pos[s.from]; if (!a || pos[s.to]) continue;
+    const hz = s.d * Math.cos(s.inc * D2R);
+    pos[s.to] = { x: a.x + hz * Math.sin(s.az * D2R), y: a.y + hz * Math.cos(s.az * D2R), z: a.z + s.d * Math.sin(s.inc * D2R), h: a.h + hz };
+  }
+  return pos;
+}
+// the passage direction at the standing station: the leg that reached it, else the last leg
+function dirAt(st) { const l = [...SH.hist].reverse().find((s) => s.kind === 'leg' && (s.to === st || s.from === st)); return l ? l.az : 200; }
+const P = (U, p) => U.view === 'plan' ? [p.x, p.y] : U.view === 'profile' ? [p.h, p.z] : null;
+// a shot's two ends in the current view (Section: only shots from the standing station, across the passage)
+function shotEnds(U, s, pos) {
+  const a = pos[s.from]; if (!a) return null;
+  if (U.view === 'section') {
+    if (s.from !== secStation(U) || s.kind === 'leg') return null;
+    const hz = s.d * Math.cos(s.inc * D2R), rel = (s.az - dirAt(secStation(U))) * D2R;
+    return [[0, 0], [hz * Math.sin(rel), s.d * Math.sin(s.inc * D2R)]];
+  }
+  if (s.kind === 'leg' && pos[s.to]) return [P(U, a), P(U, pos[s.to])];
+  const hz = s.d * Math.cos(s.inc * D2R);
+  return [P(U, a), P(U, { x: a.x + hz * Math.sin(s.az * D2R), y: a.y + hz * Math.cos(s.az * D2R), z: a.z + s.d * Math.sin(s.inc * D2R), h: a.h })];
+}
+function seedSketch() {
+  const pos = layout(), ids = Object.keys(pos).sort((a, b) => +a.slice(1) - +b.slice(1)).slice(0, 10);
+  const side = (k) => ids.map((id, i) => {
+    const p = pos[id], q = pos[ids[Math.min(i + 1, ids.length - 1)]], r = pos[ids[Math.max(i - 1, 0)]];
+    const dx = q.x - r.x, dy = q.y - r.y, L = Math.hypot(dx, dy) || 1, w = (1.4 + 0.5 * Math.sin(i * 2.1 + k)) * (k ? 1 : -1);
+    return [p.x - dy / L * w, p.y + dx / L * w];
+  });
+  SH.strokes.plan.push({ id: nid++, type: 'wall', pts: side(1) }, { id: nid++, type: 'wall', pts: side(0) });
+  SH.strokes.plan.push({ id: nid++, type: 'sym', key: 'boulder', pts: [[pos.A6.x + 0.6, pos.A6.y - 0.4]] });
+  SH.strokes.plan.push({ id: nid++, type: 'sym', key: 'danger', pts: [[pos.A9.x + 1.1, pos.A9.y + 0.3]], hazard: 'Loose rock', note: 'Ceiling block moves when touched', who: 'Sam', trip: 'Trip 11', near: 'A9' });
+  SH.strokes.profile.push({ id: nid++, type: 'wall', pts: ids.map((id, i) => [pos[id].h, pos[id].z + 1.2 + 0.4 * Math.sin(i)]) });
+  SH.strokes.profile.push({ id: nid++, type: 'wall', pts: ids.map((id, i) => [pos[id].h, pos[id].z - 0.9 - 0.3 * Math.cos(i * 1.3)]) });
+}
+
+/* ---------------- one phone ---------------- */
+function makePhone(id) {
+  const el = document.getElementById(id), U = freshUI(id), $ = (s) => el.querySelector(s);
+  const ph = { el, U, $ };
+  const H = () => histFor(U);
+  const cur = () => H()[U.at ?? H().length - 1];
+  const reviewing = () => U.at !== null;
+
+  /* camera */
+  const viewPts = () => {
+    const pos = layout(H());
+    if (U.view === 'section') { const pts = [[0, 0]]; H().forEach((s) => { const e = shotEnds(U, s, pos); if (e) pts.push(e[1]); }); const w = SH.lrud[secStation(U)] ?? {}; return pts.concat([[-(w.L ?? 1.5), -(w.D ?? 1)], [w.R ?? 1.5, w.U ?? 1.2]]); }
+    const pts = Object.values(pos).map((p) => P(U, p)); for (const s of strokesFor(U, U.view)) pts.push(...s.pts); return pts;
+  };
+  function fit() {
+    const pts = viewPts(), xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    const pad = U.view === 'section' ? 1 : 4, bw = Math.max(...xs) - Math.min(...xs) + pad, bh = Math.max(...ys) - Math.min(...ys) + pad;
+    const s = Math.min((U.W - 40) / bw, (U.H - 120) / bh, U.view === 'section' ? 60 : 40);
+    U.cam[U.view] = { cx: (Math.min(...xs) + Math.max(...xs)) / 2, cy: (Math.min(...ys) + Math.max(...ys)) / 2 - 10 / s, s };
+  }
+  const cam = () => { if (!U.cam[U.view]) fit(); return U.cam[U.view]; };
+  const toScreen = ([x, y]) => { const c = cam(); return [(x - c.cx) * c.s + U.W / 2, -(y - c.cy) * c.s + U.H / 2]; };
+  const toWorld = (sx, sy) => { const c = cam(); return [(sx - U.W / 2) / c.s + c.cx, -(sy - U.H / 2) / c.s + c.cy]; };
+  const path = (pts) => pts.map((p, i) => { const [x, y] = toScreen(p); return `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`; }).join('');
+  function ticks(pts, len) {
+    let out = '', acc = 0; const sp = pts.map(toScreen);
+    for (let i = 1; i < sp.length; i++) {
+      const [ax, ay] = sp[i - 1], [bx, by] = sp[i], L = Math.hypot(bx - ax, by - ay);
+      for (let t = 10 - acc; t < L; t += 10) { const x = ax + (bx - ax) * t / L, y = ay + (by - ay) * t / L; out += `M${x.toFixed(1)},${y.toFixed(1)}l${(-(by - ay) / L * len).toFixed(1)},${((bx - ax) / L * len).toFixed(1)}`; }
+      acc = (acc + L) % 10;
+    }
+    return out;
+  }
+  const lineSvg = (l, pts) => `<path d="${path(pts)}" fill="none" stroke="${l.color}" stroke-width="${l.w}" stroke-linecap="round" stroke-linejoin="round" ${l.dash ? `stroke-dasharray="${l.dash}"` : ''}/>` + (l.ticks ? `<path d="${ticks(pts, l.ticks)}" stroke="${l.color}" stroke-width="1.4" fill="none"/>` : '');
+
+  function draw() {
+    const svg = $('.map'); if (!svg) return;
+    const r = svg.getBoundingClientRect(); U.W = r.width; U.H = r.height;
+    const pos = layout(H()); let g = '';
+    const c = cam(), grid = U.view === 'section' ? 1 : 5;
+    if (grid * c.s > 14) {
+      const [wx0, wy0] = toWorld(0, 0), x0 = Math.floor(wx0 / grid) * grid, y0 = Math.ceil(wy0 / grid) * grid;
+      for (let x = x0; ; x += grid) { const [sx] = toScreen([x, 0]); if (sx > U.W) break; g += `<path d="M${sx},0V${U.H}" stroke="#1a2631"/>`; }
+      for (let y = y0; ; y -= grid) { const [, sy] = toScreen([0, y]); if (sy > U.H) break; g += `<path d="M0,${sy}H${U.W}" stroke="#1a2631"/>`; }
+    }
+    if (U.view === 'section') { // the passage outline from LRUD, dashed
+      const w = SH.lrud[secStation(U)] ?? {};
+      if (w.L != null || w.R != null) { const L = w.L ?? 1, R = w.R ?? 1, Up = w.U ?? 1.2, D = w.D ?? 0.8; g += `<path d="${path([[-L, 0], [0, Up], [R, 0], [0, -D], [-L, 0]])}" fill="none" stroke="#5d6f80" stroke-dasharray="4 4"/>`; }
+    }
+    for (const s of strokesFor(U, U.view)) {
+      if (s.type === 'sym' && s.key === 'danger') { const [x, y] = toScreen(s.pts[0]); g += `<circle cx="${x}" cy="${y}" r="15" fill="${RED}" fill-opacity="0.18" stroke="${RED}" stroke-width="1.5"/><g color="${RED}"><use href="#danger" x="${x - 10}" y="${y - 11}" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g><text x="${x + 18}" y="${y + 4}" fill="${RED}" font-size="11" font-weight="600">${s.hazard}</text>`; continue; }
+      if (s.type === 'sym') { const [x, y] = toScreen(s.pts[0]); g += `<g color="#cfd8e0"><use href="#${s.key}" x="${x - 10}" y="${y - 10}" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>`; continue; }
+      g += lineSvg(LINE[s.type], s.pts);
+    }
+    if (U.sel && strokesFor(U, U.view).includes(U.sel)) g = (U.sel.type === 'sym' ? (([x, y]) => `<circle cx="${x}" cy="${y}" r="16" fill="#188cff" fill-opacity="0.25"/>`)(toScreen(U.sel.pts[0])) : `<path d="${path(U.sel.pts)}" fill="none" stroke="#188cff" stroke-opacity="0.45" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>`) + g;
+    if (U.live) g += lineSvg(LINE[U.live.type], U.live.pts);
+    H().forEach((s, i) => {
+      const e = shotEnds(U, s, pos); if (!e) return; const lit = U.at === i;
+      g += `<path d="${path(e)}" stroke="${lit ? '#188cff' : s.kind === 'leg' ? '#f0b24a' : '#5d6f80'}" stroke-width="${lit ? 4 : s.kind === 'leg' ? 1.6 : 1}" stroke-linecap="round"/>`;
+    });
+    if (U.view === 'section') { const [x, y] = toScreen([0, 0]); g += `<circle cx="${x}" cy="${y}" r="4" fill="#f0b24a"/><circle cx="${x}" cy="${y}" r="9" fill="none" stroke="#2fb36d" stroke-width="2"/><text x="${x + 10}" y="${y - 10}" fill="#a9b8c6" font-size="11">${secStation(U)}${layout(H())[secStation(U)] ? ` · looking ${Math.round(dirAt(secStation(U)))}°` : ' · not surveyed yet here'}</text>`; }
+    else for (const [sid, p] of Object.entries(pos)) {
+      const [x, y] = toScreen(P(U, p)); const m = SH.media[sid];
+      g += `<circle cx="${x}" cy="${y}" r="3.2" fill="#f0b24a"/><text x="${x + 7}" y="${y - 6}" fill="#a9b8c6" font-size="11">${sid}</text>`;
+      if (m && (m.photo || m.clip || m.note)) g += `<g color="#188cff"><use href="#camera" x="${x + 7}" y="${y + 2}" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4"/></g>`;
+      if (sid === SH.from) g += `<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="#2fb36d" stroke-width="2"/>`;
+      if (sid === U.pick) g += `<circle cx="${x}" cy="${y}" r="13" fill="none" stroke="#188cff" stroke-width="2"/>`;
+    }
+    $('.world').innerHTML = g;
+  }
+
+  /* ---------- screens ---------- */
+  function render() {
+    const f = U.flow;
+    if (SH.ended && f === 'cave') U.flow = 'ended';
+    if (U.flow === 'setup') return renderSetup();
+    if (U.flow === 'join' || U.flow === 'waiting') return renderJoin();
+    if (U.flow === 'ended') return renderEnded();
+    if (!$('.canvas')) buildCave();
+    renderCave();
+  }
+  const row = (lab, val, act = '') => `<div class="f"><span>${lab}</span><div ${act ? `data-act="${act}"` : ''}>${val}${act ? ic('right') : ''}</div></div>`;
+  const seg = (name, opts, val) => `<div class="seg wide">${opts.map(([k, n]) => `<button class="${val === k ? 'on' : ''}" data-set="${name}" data-val="${k}">${n}</button>`).join('')}</div>`;
+  const roleChips = (key, roles) => `<div class="chips">${Object.entries(ROLE).map(([k, n]) => { const c = roleCount()[k]; return `<button class="${roles.includes(k) ? 'on' : ''} ${roles.includes(k) && c.length > 1 ? 'dup' : ''}" data-proles="${key}:${k}">${ic(VIEW_ICON[k])}${n}</button>`; }).join('')}</div>`;
+  const dupNote = () => { const d = Object.entries(roleCount()).filter(([, w]) => w.length > 1); return d.length ? `<p class="warnline">${ic('alert')}${d.map(([k, w]) => `${ROLE[k]} on ${w.join(' and ')}'s phones`).join('; ')}</p>` : ''; };
+  function teamList() {
+    const rows = `<div class="tm col"><div class="who"><b>This phone</b><small>Nathan · has the X1 · ${rolesText(SH.leadRoles)}</small></div>${roleChips('p1', SH.leadRoles)}</div>`
+      + SH.team.map((t) => `<div class="tm col"><div class="who"><b>${t.name}</b><small>${t.holder || 'No holder'} · ${rolesText(t.roles ?? [])}</small></div>${roleChips(t.id, t.roles ?? [])}<button class="add sm" data-act="kick:${t.id}">${ic('x')}Remove this phone</button></div>`).join('') + dupNote();
+    const add = SH.advertising
+      ? `<div class="code"><div><small>Join code</small><b>A7K2</b></div><div class="near"><span class="pulse"></span>Found nearby by phones held together</div><button class="ic" data-act="stopadv" aria-label="Stop adding">${ic('x')}</button></div>`
+      : `<button class="add" data-act="adv">${ic('plus')}Add a phone</button>`;
+    return rows + add;
+  }
+  function renderSetup() {
+    const pre = SH.pre, at = PRE_STEPS.findIndex(([k]) => k === pre.step);
+    const stepper = `<div class="stepper">${PRE_STEPS.map(([k, n], i) => `<button class="${i === at ? 'on' : i < at ? 'done' : ''}" data-step="${k}">${i < at ? ic('check') : `<b>${i + 1}</b>`}${n}${pre.planned && i < 3 ? '<small>planned</small>' : ''}</button>`).join('')}</div>`;
+    let body = '';
+    if (pre.step === 'plan') {
+      el.innerHTML = `<div class="top"><span class="here">Get ready</span><span class="grow"></span></div><div class="form">
+        <h3>Start from a planned trip?</h3>
+        <button class="opt" data-act="useplan"><span class="grow"><b>Trip 14 · Wind Cave North</b><small>Planned last night at home</small><small>Start at A12 · Nathan (Plan), Ari (Profile, Section), Sam</small></span>${ic('right')}</button>
+        <button class="add" data-act="fresh">${ic('plus')}Plan a new trip here</button></div>`;
+      return;
+    }
+    if (pre.step === 'cave') body = `<h3>Which cave?</h3>${CAVES.map((c) => `<button class="opt ${pre.cave === c.id ? 'on' : ''}" data-cave="${c.id}"><span class="radio"></span><span class="grow"><b>${c.name}</b><small>${c.where}</small><small>${c.n}</small></span>
+        ${c.server ? (pre.dl > 0 && pre.dl < 1 ? `<span class="bar"><i style="width:${pre.dl * 100}%"></i></span>` : pre.dl >= 1 && pre.cave === c.id ? `<span class="ok">${ic('check')}</span>` : `<span class="pill sm" data-act="dl">${ic('download')}Get</span>`) : ''}</button>`).join('')}`;
+    if (pre.step === 'trip') {
+      const nx = plannedNext();
+      body = `<h3>Which trip?</h3>${seg('tripmode', [['new', 'New trip'], ['cont', 'Carry on Trip 13']], pre.tripMode)}
+        ${pre.tripMode === 'new' ? `${row('Name', pre.name, 'tripname')}${row('Date', 'Tue 23 Dec 2026', 'x')}` : ''}
+        <div class="f"><span>Start at · marked leads</span>${LEADS.map(([st, why]) => `<button class="opt sm ${pre.start === st ? 'on' : ''}" data-start="${st}"><span class="radio"></span><span class="grow"><b>${st}</b><small>${why}</small></span></button>`).join('')}</div>
+        <div class="f"><span>Or any station</span><div class="chips stations">${Object.keys(layout()).filter((k) => !LEADS.some(([l]) => l === k)).reverse().slice(0, pre.more ? 99 : 8).map((k) => `<button class="${pre.start === k ? 'on' : ''}" data-start="${k}">${k}</button>`).join('')}${pre.more ? '' : `<button data-act="morest">More…</button>`}</div></div>
+        ${row('Prefix for new stations', `<span><b>${pre.prefix}</b></span>`, 'prefix')}${row('First new station', `<span><b>${nx}</b></span>`, 'nextname')}
+        <div class="f"><span>Declination</span><div>8.1° E</div></div>`;
+    }
+    if (pre.step === 'team') {
+      const add = OTHER_CAVERS.filter((n) => !pre.cavers.some((c) => c.name === n));
+      body = `<h3>Who is going?</h3>${pre.cavers.map((c, ci) => `<div class="caver"><div class="ch"><b>${c.name}</b>${ci ? `<button class="ic" data-act="rmcaver:${ci}" aria-label="Remove ${c.name}">${ic('x')}</button>` : '<small class="muted">X1</small>'}</div>
+          <div class="chips">${Object.entries(ROLE).map(([k, n]) => { const dup = pre.cavers.filter((x) => x.roles.includes(k)).length > 1 && c.roles.includes(k); return `<button class="${c.roles.includes(k) ? 'on' : ''} ${dup ? 'dup' : ''}" data-role="${ci}:${k}">${ic(VIEW_ICON[k])}${n}</button>`; }).join('')}</div>${c.roles.length ? '' : '<small class="muted">No drawing: photos, clips and notes</small>'}</div>`).join('')}
+        ${(() => { const d = Object.keys(ROLE).filter((k) => pre.cavers.filter((x) => x.roles.includes(k)).length > 1); return d.length ? `<p class="warnline">${ic('alert')}${d.map((k) => ROLE[k]).join(', ')} on more than one caver</p>` : ''; })()}
+        <div class="f"><span>Add a caver (from this cave's cavers)</span><div class="chips">${add.map((n) => `<button data-addcaver="${n}">${ic('plus')}${n}</button>`).join('')}<button data-act="newcaver">${ic('plus')}Someone new</button></div></div>`;
+    }
+    if (pre.step === 'phones') {
+      const holders = pre.cavers.map((c) => c.name).filter((n) => n !== 'Nathan');
+      body = `<h3>Which phones?</h3>
+        <div class="tm col"><div class="who"><b>This phone</b><small>Nathan · has the X1</small></div><div class="lab">Draws</div>${roleChips('p1', SH.leadRoles)}</div>
+        ${SH.team.map((t) => `<div class="tm col"><div class="who"><b>${t.name}</b><small>${t.copy < 1 ? `Copying the cave · ${Math.round(t.copy * 100)}%` : 'Cave copied'}${t.signed ? ` · signed in as ${t.signed}` : ''}</small>${t.copy < 1 ? `<span class="bar"><i style="width:${t.copy * 100}%"></i></span>` : ''}</div>
+            <div class="lab">Held by</div><div class="chips">${holders.map((n) => `<button class="${t.holder === n ? 'on' : ''}" data-holder="${t.id}:${n}">${n}</button>`).join('')}</div>
+            <div class="lab">Draws</div>${roleChips(t.id, t.roles ?? [])}
+            <button class="add sm" data-act="kick:${t.id}">${ic('x')}Remove this phone</button></div>`).join('')}
+        ${SH.advertising ? `<div class="code"><div><small>Join code</small><b>A7K2</b></div><div class="near"><span class="pulse"></span>Or hold the phones together</div><button class="ic" data-act="stopadv" aria-label="Stop adding">${ic('x')}</button></div>`
+                         : `<button class="add" data-act="adv">${ic('plus')}Add a phone</button>`}${dupNote()}`;
+    }
+    if (pre.step === 'check') {
+      const rc = roleCount(), missing = Object.keys(ROLE).filter((k) => !rc[k].length), dups = Object.keys(ROLE).filter((k) => rc[k].length > 1);
+      const chk = (ok, txt, warn) => `<div class="chk ${ok ? 'y' : warn ? 'w' : 'n'}">${ic(ok ? 'check' : 'alert')}<span>${txt}</span></div>`;
+      body = `<h3>Ready?</h3>
+        ${chk(true, 'Cavway X1 connected · battery 84%')}
+        ${chk(false, 'X1 calibrated 41 days ago', true)}
+        ${SH.strokes.plan.filter((k) => k.key === 'danger').map((d) => `<div class="chk d">${ic('danger')}<span><b>Danger near ${d.near}: ${d.hazard}</b>${d.note ? ` · ${d.note}` : ''} <small class="muted">(${d.who}${d.trip ? ', ' + d.trip : ''})</small></span></div>`).join('')}
+        ${chk(true, `${CAVES.find((c) => c.id === pre.cave).name} on this phone`)}
+        ${SH.team.map((t) => chk(t.copy >= 1, `${t.name}: ${t.copy >= 1 ? 'cave copied' : 'still copying, joins when done'} · battery 71%`, true)).join('')}
+        ${chk(!missing.length, missing.length ? `No phone draws ${missing.map((k) => ROLE[k]).join(' or ')}` : 'Plan, Profile and Section each on a phone', true)}
+        ${dups.length ? chk(false, `${dups.map((k) => ROLE[k]).join(', ')} on more than one phone (fine when teaching)`, true) : ''}
+        <div class="f"><span>Next station</span>${seg('auto', [['press', 'Press to move on'], ['auto', 'When the leg arrives']], SH.auto ? 'auto' : 'press')}</div>
+        ${row('Lines and symbols first', `<span class="sum">${SH.firstLines.map((k) => LINE[k].name).join(', ')} · ${SH.firstSyms.map((k) => SYM[k]).join(', ')}</span>`, 'picks')}`;
+    }
+    const last = at === PRE_STEPS.length - 1, ready = true;
+    el.innerHTML = `<div class="top"><span class="here">Get ready</span><span class="grow"></span><span class="muted sm">${CAVES.find((c) => c.id === pre.cave).name}</span></div>${stepper}
+      <div class="form">${body}</div>
+      <div class="foot">${at ? `<button class="back" data-step="${PRE_STEPS[at - 1][0]}">${ic('left')}Back</button>` : ''}
+        ${last ? `<button class="go" data-act="start" ${ready ? '' : 'disabled'}>${ic('crosshair')}Start survey${SH.team.length ? ` · ${SH.team.length + 1} phones` : ''}</button>`
+               : `<button class="go" data-step="${PRE_STEPS[at + 1][0]}">Next: ${PRE_STEPS[at + 1][1]} ${ic('right')}</button>`}</div>${sheetHtml()}`;
+  }
+  function renderJoin() {
+    const me = SH.team.find((t) => t.id === U.id);
+    let body;
+    if (!me) body = `<h3>Join a survey</h3>${SH.advertising
+      ? `<div class="found"><div><b>Nathan's survey</b><small>${CAVES.find((c) => c.id === SH.pre.cave).name} · ${SH.pre.name}</small></div><button class="go sm" data-act="join">Join</button></div>`
+      : `<div class="found dim"><span class="pulse"></span>Looking for surveys nearby…</div>`}
+      <button class="add" data-act="code">Type a join code</button>`;
+    else if (me.copy < 1) body = `<h3>Joining Nathan's survey</h3><div class="found col"><b>Copying ${CAVES.find((c) => c.id === SH.pre.cave).name}</b><small>${(me.copy * 12).toFixed(1)} of 12 MB</small><span class="bar"><i style="width:${me.copy * 100}%"></i></span></div>`;
+    else body = `<h3>Joined Nathan's survey</h3>
+      <div class="found col"><small>This phone is held by</small><b>${me.holder || 'Nathan has not said yet'}</b></div>
+      <div class="found col"><small>It draws</small><b>${rolesText(me.roles ?? [])}</b></div>
+      <div class="found col"><small>Trip</small><b>${SH.pre.name} · start at ${SH.pre.start}</b></div>
+      ${SH.started ? '<p class="say">Starting…</p>' : '<div class="found col"><small>Waiting for Nathan to start</small></div>'}<button class="add" data-act="leave">Leave</button>`;
+    el.innerHTML = `<div class="top"><span class="here">Survey</span><span class="grow"></span></div><div class="form">${body}</div>`;
+  }
+  function renderEnded() {
+    const n = Object.keys(layout(H())).length;
+    el.innerHTML = `<div class="top"><span class="here">Trip 14 ended</span></div><div class="ended"><div>
+      <p><b>${H().length} shots · ${n} stations</b><br>${U.id === 'p1' ? 'Saved on the phone. Sync is queued for when there is signal.' : 'Ended by Nathan. Your drawings and media are saved here and sync with the trip.'}</p></div></div>`;
+  }
+  function buildCave() {
+    el.innerHTML = `<div class="topw"></div><div class="recw"></div>
+      <div class="canvas"><svg class="map"><g class="world"></g></svg><div class="chrome"></div><div class="ov"></div></div>
+      <div class="card"></div><div class="sheetw"></div>`;
+    wireCanvas();
+  }
+  function renderCave() {
+    const roles = rolesOf(U), lost = SH.link !== 'on', isLead = U.id === 'p1';
+    const views = roles.length ? roles : ['plan'];
+    if (!views.includes(U.view)) { U.view = views[0]; U.tool = ''; }
+    const vtabs = roles.length ? `<span class="vtabs">${views.map((k, i) => `${i ? '<span class="vdot">·</span>' : ''}<button class="${U.view === k ? 'on' : ''}" ${views.length > 1 ? `data-view="${k}"` : 'disabled'}>${ROLE[k]}</button>`).join('')}</span>` : '';
+    $('.topw').innerHTML = `<div class="top"><span class="here">${SH.from}<span>→</span>${SH.to}</span><span class="grow"></span>${isLead && views.length > 1 ? vtabs : ''}
+      ${isLead ? `<button class="pill job" data-act="team">${ic('users')}${SH.team.length + 1}</button>${SH.team.length ? `<button class="pill ${SH.apart ? '' : 'ok'}" data-act="syncstop" aria-label="Sync stop">${ic('sync')}</button>` : ''}<button class="pill ${lost ? 'lost' : ''}" data-act="link"><span class="dot ${lost ? 'lost' : ''}"></span>${lost ? 'Reconnect' : 'X1'}</button>`
+               : `${roles.length ? vtabs : `<span class="pill job">${rolesText(roles)}</span>`}<span class="pill ${SH.apart ? 'away' : ''}" title="Linked to Nathan's phone"><span class="dot ${SH.apart ? 'lost' : ''}"></span>${ic('link')}</span>`}
+      <button class="pill" data-act="end">${ic('logout')}${isLead ? 'End' : ''}</button></div>`;
+    const apart = !isLead && syncDue() ? `<div class="apart due">${ic('sync')}<span><b>Sync stop due</b> · find Nathan</span></div>`
+      : SH.apart ? `<div class="apart">${ic('link')}<span>${isLead ? `Apart from ${SH.team.map((t) => t.holder || t.name).join(', ')}` : 'Apart from Nathan'} · last synced ${SH.apart.when}</span></div>` : '';
+    $('.recw').innerHTML = apart + (U.rec ? `<div class="recbar"><span class="rd"></span><span class="grow">${U.rec.kind === 'clip' ? 'Clip' : 'Voice note'} at ${U.rec.st} · <b class="rect">0:00</b></span><button data-act="stoprec">${ic('square')}Stop</button></div>` : '');
+    renderChrome(roles, views); renderCard(roles); draw(); renderOverlay(); $('.sheetw').innerHTML = sheetHtml(); wireHold();
+  }
+  const swatch = (k) => { const l = LINE[k]; return `<svg width="40" height="16" viewBox="0 0 40 16"><path d="M2 8H38" stroke="${l.color}" stroke-width="${l.w}" fill="none" ${l.dash ? `stroke-dasharray="${l.dash}"` : ''}/>${l.ticks ? `<path d="M6 8v${l.ticks * 0.6}M14 8v${l.ticks * 0.6}M22 8v${l.ticks * 0.6}M30 8v${l.ticks * 0.6}" stroke="${l.color}" stroke-width="1.3"/>` : ''}</svg>`; };
+  function menuHtml() {
+    const t = U.tool;
+    const item = (k, face, name, val) => `<button class="${t === val ? 'on' : ''}" data-tool="${val}">${face}<span>${name}</span>${t === val ? `<span class="tick">${ic('check')}</span>` : ''}</button>`;
+    if (U.menu === 'lines') {
+      const first = SH.firstLines, rest = Object.keys(LINE).filter((k) => !first.includes(k));
+      return `<div class="menu">${first.map((k) => item(k, swatch(k), LINE[k].name, k)).join('')}<hr>${rest.map((k) => item(k, swatch(k), LINE[k].name, k)).join('')}</div>`;
+    }
+    if (U.menu === 'syms') {
+      const first = SH.firstSyms, rest = Object.keys(SYM).filter((k) => !first.includes(k));
+      return `<div class="menu"><div class="dz">${item('danger', ic('danger'), 'Danger', 's:danger')}</div><hr>${first.filter((k) => k !== 'danger').map((k) => item(k, ic(k), SYM[k], 's:' + k)).join('')}<hr>${rest.filter((k) => k !== 'danger').map((k) => item(k, ic(k), SYM[k], 's:' + k)).join('')}</div>`;
+    }
+    return '';
+  }
+  function renderChrome(roles, vlist) {
+    const v = U.view, t = U.tool, draws = roles.includes(v), isLead = U.id === 'p1';
+    const lineOn = !!LINE[t], symOn = t.startsWith('s:'), lk = lineOn ? t : U.lastLine, sk = symOn ? t.slice(2) : U.lastSym;
+    const views = `<div class="float" style="top:8px"><button data-act="fit" aria-label="Fit" style="height:36px;width:36px">${ic('fit')}</button></div>`;
+    const st = secStation(U), ahead = v === 'section' && !layout(H())[st];
+    const secChip = v === 'section' ? `<button class="stchip ${ahead ? 'ahd' : ''}" data-act="secat" aria-expanded="${U.menu === 'secat'}">At <b>${st}</b>${ic(U.menu === 'secat' ? 'up' : 'down')}</button>` : '';
+    const aheadNote = ahead ? `<div class="ahead">${ic('pen')}<span>Ahead · <b>${st}</b> not surveyed yet</span></div>` : '';
+    const drawBar = draws ? `<div class="tbar">
+      <div class="grp"><button class="ib" data-act="undo" aria-label="Undo drawing" ${U.undo[v].length ? '' : 'disabled'}>${ic('undo')}</button><button class="ib" data-act="redo" aria-label="Redo drawing" ${U.redo[v].length ? '' : 'disabled'}>${ic('redo')}</button></div><span class="grow"></span>
+      <button class="dd ${lineOn ? 'on' : ''} ${U.menu === 'lines' ? 'open' : ''}" data-menu="lines">${ic(LINE_ICON[lk])}<span class="nm">${lineOn ? LINE[lk].name : 'Lines'}</span>${ic(U.menu === 'lines' ? 'down' : 'up')}</button>
+      <button class="dd ${symOn ? 'on' : ''} ${U.menu === 'syms' ? 'open' : ''}" data-menu="syms">${ic(sk)}<span class="nm">${symOn ? SYM[sk] : 'Symbols'}</span>${ic(U.menu === 'syms' ? 'down' : 'up')}</button>
+      <button class="ib solo ${t === 'eraser' ? 'on' : ''}" data-tool="${t === 'eraser' ? '' : 'eraser'}" aria-label="Eraser">${ic('eraser')}</button></div>${menuHtml()}` : '';
+    const mediaBar = !isLead && !roles.length ? `<div class="mbar">${[['photo', 'camera', 'Photo'], ['clip', 'video', 'Clip'], ['note', 'mic', 'Note']].map(([k, i, n]) => `<button data-media="${k}">${ic(i, 'i l')}<span>${n} at ${SH.from}</span>${count(SH.from, k) ? `<small>${count(SH.from, k)}</small>` : ''}</button>`).join('')}<button class="mdz" data-act="dangerhere">${ic('danger', 'i l')}<span>Danger at ${SH.from}</span></button></div>` : '';
+    // an armed tool (a line type, a symbol, the Eraser) is put down with Done, top right of the map
+    const doneBtn = draws && t ? `<button class="donebtn" data-tool="">Done</button>` : '';
+    const have = Object.keys(layout(H())).reverse().slice(0, 6);
+    const secMenu = U.menu === 'secat' ? `<div class="menu down" role="menu" aria-label="Section at">
+      <button class="${!U.secAt ? 'on' : ''}" data-secat=""><span>Standing station</span><small class="muted">${SH.from}</small>${!U.secAt ? `<span class="tick">${ic('check')}</span>` : ''}</button><hr>
+      ${have.map((k) => `<button class="${U.secAt === k ? 'on' : ''}" data-secat="${k}"><span>${k}</span>${U.secAt === k ? `<span class="tick">${ic('check')}</span>` : ''}</button>`).join('')}<hr>
+      <div class="entry"><input class="secin" placeholder="Ahead: ${nextLabel(SH.to)}" value="${U.secDraft ?? ''}" maxlength="12" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="A station not surveyed yet"><button data-act="secgo">Go</button></div></div>` : '';
+    $('.chrome').innerHTML = (views.slice(0, views.lastIndexOf('</div>')) + secChip + '</div>') + secMenu + aheadNote + drawBar + mediaBar + doneBtn;
+  }
+  const count = (st, k) => SH.media[st]?.[k] ?? 0;
+  function reviewBits() {
+    const h = cur();
+    const latest = `<button data-act="live">Latest${U.newCount ? ` · ${U.newCount} new` : ''} ${ic('right')}</button>`;
+    const ed = (k, lab) => `<label data-edit="${k}"><span>${lab}</span><b>${h[k] || '–'}</b>${ic('pen')}</label>`;
+    return {
+      banner: `<div class="rev ${U.newCount ? 'new' : ''}"><span class="grow"><b>Shot ${U.at + 1} of ${H().length}</b> · ${shotName(h)}${h.flag ? `<i>${ic('flag')}changed by ${h.flag.by}</i>` : h.revised ? '<i>revised</i>' : ''}</span>${h.flag && (U.id === 'p1' || h.flag.by === holderOf(U)) ? `<button class="rv" data-act="revert:${U.at}">Revert</button>` : ''}${latest}</div>`,
+      names: `<div class="names">${ed('from', 'From')}${h.kind === 'leg' ? ic('right') + ed('to', 'To') : ''}</div>
+        <div class="kind"><div class="seg"><button class="${h.kind === 'leg' ? 'on' : ''}" data-kind="leg">Leg</button><button class="${h.kind === 'splay' ? 'on' : ''}" data-kind="splay">Splay</button></div>
+        <label class="note" data-act="note">${ic('pen')}<span>${h.note || 'Note'}</span></label></div>`,
+      dock: `<div class="dock"><button data-act="prev" ${U.at === 0 ? 'disabled' : ''}>${ic('left')}Previous shot</button><button class="main" data-act="nextshot">${U.at + 1 >= H().length - 1 ? 'Latest shot' : 'Next shot'} ${ic('right', 'i l')}</button></div>`,
+    };
+  }
+  const reading = (h, past) => `<div class="read ${past ? 'past' : ''} ${U.flash ? 'flash' : ''}"><div class="num"><small>Tape</small><b>${h.d.toFixed(2)}</b></div><div class="num"><small>Compass</small><b>${h.az.toFixed(1)}</b></div><div class="num"><small>Clino</small><b>${h.inc.toFixed(1)}</b></div></div>`;
+  function renderCard(roles) {
+    const card = $('.card');
+    if (U.id !== 'p1') { card.innerHTML = ''; card.style.display = 'none'; U.flash = false; return; }
+    card.style.display = '';
+    const fixed = !roles.length, h = cur(), rv = reviewing(), open = fixed || U.card;
+    // revisions other phones made, waiting for the X1 phone to look at them
+    const flags = H().map((x, i) => [x, i]).filter(([x]) => x.flag && !x.flag.seen);
+    const due = syncDue();
+    const dueRow = due ? `<div class="duerow">${ic('sync')}<span class="grow"><b>Sync stop due</b> · ${SH.mins - SH.full.m} min since ${SH.full.at}</span><button data-act="syncstop">Sync stop</button></div>` : '';
+    const flagRows = dueRow + flags.slice(-2).map(([x, i]) => `<div class="flagrow">${ic('flag')}<span class="grow">${x.flag.by} changed <b>${shotName(x)}</b></span><button data-act="look:${i}">Look</button><button data-act="revert:${i}">Revert</button></div>`).join('');
+    const status = SH.link !== 'on' ? `<div class="status">${SH.link === 'trying' ? 'Reconnecting to the X1…' : 'X1 link lost. Shots wait on the X1 until it is back.'}</div>` : '';
+    const sweep = SH.sweep ? `<div class="sweep">${ic('radar')}<span class="grow"><b>${SH.sweep.kind}</b> at ${SH.sweep.st} on the X1 · ${SH.sweep.n} shot${SH.sweep.n === 1 ? '' : 's'}</span><button data-act="finish">${ic('check')}Finish</button></div>` : '';
+    const grab = fixed ? '<div class="grab"></div>' : `<div class="grab" data-grab><span></span></div>`;
+    if (!open) {
+      card.innerHTML = grab + status + sweep + flagRows + `<div class="minline"><button class="ic box" data-act="prev" ${U.at === 0 ? 'disabled' : ''}>${ic('left')}</button>
+        <div class="grow">${h.d.toFixed(2)} · ${h.az.toFixed(1)}° · ${h.inc.toFixed(1)}°<small class="${rv ? 'past' : ''}">${rv ? `shot ${U.at + 1}/${H().length}${U.newCount ? ` · ${U.newCount} new` : ''}` : shotName(h)}</small></div>
+        ${rv ? `<button class="ic box" data-act="nextshot">${ic('right')}</button>` : `<button class="ic" data-act="opencard">${ic('up')}</button>`}</div>`;
+    } else if (rv) {
+      const r = reviewBits(); card.innerHTML = grab + status + sweep + flagRows + r.banner + reading(h, true) + r.names + r.dock;
+    } else {
+      const w = SH.lrud[SH.from] ?? {};
+      card.innerHTML = grab + status + sweep + flagRows + reading(h, false)
+        + `<div class="names"><label data-name="from"><span>At</span><b>${SH.from}</b>${ic('pen')}</label>${ic('right')}<label class="to" data-name="to"><span>Next</span><b>${SH.to}</b>${ic('pen')}</label></div>`
+        + `<div class="lrud">${['L', 'R', 'U', 'D'].map((k) => `<button class="${w[k] == null ? 'empty' : ''}" data-lrud="${k}"><span>${k}</span>${w[k] == null ? '–' : w[k].toFixed(1)}</button>`).join('')}</div>`
+        + (true ? `<div class="media">${[['photo', 'camera', 'Photo'], ['clip', 'video', 'Clip'], ['note', 'mic', 'Note']].map(([k, i, n]) => `<button data-media="${k}">${ic(i)}${n}${count(SH.from, k) ? ` <small>${count(SH.from, k)}</small>` : ''}</button>`).join('')}</div>` : '')
+        + `<div class="dock"><button data-act="prev">${ic('left')}Previous shot</button><button class="main ${SH.legIn ? 'ready' : ''}" data-act="nextst">Next station ${SH.to} ${ic('right', 'i l')}</button></div>`;
+    }
+    U.flash = false;
+  }
+  function renderOverlay() {
+    const ov = $('.ov'); if (!ov) return; let html = '';
+    if (U.pick && U.view !== 'section') {
+      const p = layout(H())[U.pick];
+      if (p) {
+        const [sx, sy] = toScreen(P(U, p)), left = Math.max(6, Math.min(sx - 120, U.W - 290)), top = sy > U.H - 120 ? sy - 62 : sy + 16;
+        html += `<div class="pop" style="left:${left}px;top:${top}px"><b>${U.pick}</b>${[['photo', 'camera', 'Photo'], ['clip', 'video', 'Clip'], ['note', 'mic', 'Note']].map(([k, i, n]) => `<button data-media="${k}" data-st="${U.pick}">${ic(i)}${n}</button>`).join('')}</div>`;
+      }
+    }
+    if (U.sel && strokesFor(U, U.view).includes(U.sel)) {
+      const [sx, sy] = U.selAt, left = Math.max(6, Math.min(sx - 90, U.W - 220)), top = sy > U.H - 140 ? sy - 62 : sy + 16;
+      const name = U.sel.type === 'sym' ? SYM[U.sel.key] : LINE[U.sel.type].name;
+      html += `<div class="pop" style="left:${left}px;top:${top}px"><b>${name}</b><button class="del" data-act="delsel">${ic('trash')}Delete</button></div>`;
+    }
+    if (U.note) html += `<div class="toast ${U.noteRed ? 'red' : ''} ${U.id !== 'p1' && !rolesOf(U).length ? 'hi' : ''}">${U.note}</div>`;
+    ov.innerHTML = html;
+  }
+  function sheetHtml() {
+    if (U.sheet === 'end') {
+      const n = Object.values(SH.media).reduce((a, m) => a + (m.photo ?? 0) + (m.clip ?? 0) + (m.note ?? 0), 0);
+      return U.id === 'p1'
+        ? `<div class="veil" data-act="close"></div><div class="sheet"><h3>End trip?</h3>
+          <div class="row"><span>This trip</span><b>${H().length} shots · ${Object.keys(layout(H())).length} stations · ${n} media</b></div>
+          <div class="row"><span>Phones</span><b>${SH.team.length + 1}, all end with you</b></div>
+          <div class="row"><span>Sync</span><b>Queued for when there is signal</b></div>
+          <button class="hold" data-hold><i></i>${ic('logout')}Hold to end trip</button><button data-act="close">Back to survey</button></div>`
+        : `<div class="veil" data-act="close"></div><div class="sheet"><h3>Leave the survey?</h3>
+          <div class="row"><span>Your work</span><b>Kept on this phone and in the trip</b></div>
+          <button class="hold" data-hold><i></i>${ic('logout')}Hold to leave</button><button data-act="close">Back to survey</button></div>`;
+    }
+    if (U.sheet === 'team') return `<div class="veil" data-act="close"></div><div class="sheet"><h3>Phones on this trip</h3>
+      <div class="team">${teamList()}</div><button data-act="close">Done</button></div>`;
+    if (U.sheet === 'review') { const h = cur(), r = reviewBits(); return `<div class="veil" data-act="closerev"></div><div class="sheet rs">${r.banner}${reading(h, true)}${r.names}${r.dock}<button data-act="closerev">Close</button></div>`; }
+    if (U.sheet === 'danger') return `<div class="veil" data-act="dcancel"></div><div class="sheet"><h3 class="dh">${ic('danger')}Mark a danger</h3>
+      <div class="chips">${HAZARDS.map((h) => `<button class="${U.dk === h ? 'on red' : ''}" data-hazard="${h}">${h}</button>`).join('')}</div>
+      <label class="note big" data-act="dnote">${ic('pen')}<span>${U.dn || 'What to watch for (optional)'}</span></label>
+      <button class="redbtn" data-act="dsave" ${U.dk ? '' : 'disabled'}>${ic('danger')}Mark danger${U.dk ? `: ${U.dk}` : ''}</button><button data-act="dcancel">Cancel</button></div>`;
+    if (U.sheet === 'dangerview') { const d = U.dv; return `<div class="veil" data-act="close"></div><div class="sheet"><h3 class="dh">${ic('danger')}${d.hazard}</h3>
+      ${d.note ? `<div class="row"><span>Note</span><b>${d.note}</b></div>` : ''}
+      <div class="row"><span>Marked by</span><b>${d.who}${d.trip ? ` · ${d.trip}` : ' · this trip'}</b></div>
+      <div class="row"><span>Near</span><b>${d.near}</b></div>
+      <button data-act="dedit">${ic('pen')}Change the note</button>${rolesOf(U).length ? `<button data-act="deldanger">${ic('trash')}Delete</button>` : ''}<button data-act="close">Close</button></div>`; }
+    if (U.sheet === 'syncstop') {
+      const rows = SH.team.map((t) => { const st = SH.apart ? 'away' : SH.stop?.[t.id] ?? 'wait'; return `<div class="tm"><div class="who"><b>${t.holder || t.name}'s phone</b><small>${st === 'away' ? 'Not in range · bring it close' : st === 'done' ? 'Up to date' : 'Syncing…'}</small>${st !== 'away' && st !== 'done' ? `<span class="bar"><i style="width:${Math.round((SH.stop?.p ?? 0) * 100)}%"></i></span>` : ''}</div>${st === 'done' ? `<span class="ok">${ic('check')}</span>` : ''}</div>`; }).join('');
+      const done = SH.stop && SH.team.every((t) => SH.stop[t.id] === 'done');
+      return `<div class="veil" data-act="close"></div><div class="sheet"><h3>${ic('sync')} Sync stop</h3>
+        <div class="row"><span>Last full sync</span><b>at ${SH.full.at}${SH.full.when ? ' · ' + SH.full.when : ''}</b></div>
+        <div class="team">${rows}</div>
+        ${done ? `<p class="say ok">${ic('check')}Every phone up to date</p>` : ''}
+        <button data-act="close">${done ? 'Done' : 'Carry on'}</button></div>`;
+    }
+    if (U.sheet === 'picks') return `<div class="veil" data-act="close"></div><div class="sheet"><h3>First in the menus</h3>
+      <div class="chips">${Object.entries(LINE).map(([k, l]) => `<button class="${SH.firstLines.includes(k) ? 'on' : ''}" data-pickl="${k}">${swatch(k)}${l.name}</button>`).join('')}</div>
+      <div class="chips">${Object.entries(SYM).map(([k, n]) => `<button class="${SH.firstSyms.includes(k) ? 'on' : ''}" data-picks="${k}">${ic(k)}${n}</button>`).join('')}</div>
+      <button data-act="close">Done</button></div>`;
+    return '';
+  }
+  function wireHold() {
+    const b = el.querySelector('[data-hold]'); if (!b) return;
+    let t0 = 0, raf = 0; const bar = b.querySelector('i');
+    const tick = () => { const f = Math.min(1, (Date.now() - t0) / 1200); bar.style.width = f * 100 + '%'; if (f >= 1) { U.sheet = ''; if (U.id === 'p1') { SH.ended = true; } else { SH.team = SH.team.filter((t) => t.id !== U.id); U.flow = 'join'; } all(); return; } raf = requestAnimationFrame(tick); };
+    const stop = () => { cancelAnimationFrame(raf); bar.style.width = '0'; };
+    b.addEventListener('pointerdown', () => { t0 = Date.now(); tick(); }); b.addEventListener('pointerup', stop); b.addEventListener('pointerleave', stop);
+  }
+
+  /* ---------- the map: draw, pan, pinch, erase, pick a station or a shot ---------- */
+  function wireCanvas() {
+    const svg = $('.map'), ptrs = new Map(); let pan = null, pinch = null, moved = false;
+    const local = (e) => { const r = svg.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    svg.addEventListener('pointerdown', (e) => {
+      if (U.menu) { U.menu = ''; renderCave(); return; }
+      svg.setPointerCapture(e.pointerId); const p = local(e); ptrs.set(e.pointerId, p); moved = false;
+      if (ptrs.size === 2) { U.live = null; const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: cam().s, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], c: { ...cam() } }; pan = null; return; }
+      const t = U.tool, draws = rolesOf(U).includes(U.view);
+      if (draws && LINE[t]) { U.live = { type: t, pts: [toWorld(...p)] }; return; }
+      if (draws && t === 's:danger') { U.dpt = toWorld(...p); U.sheetView = U.view; U.dk = ''; U.dn = ''; U.sheet = 'danger'; renderCave(); return; }
+      if (draws && t.startsWith('s:')) { add({ id: nid++, type: 'sym', key: t.slice(2), pts: [toWorld(...p)] }); return; }
+      if (draws && t === 'eraser') { erase(p); pan = { p, c: { ...cam() }, erasing: true }; return; }
+      pan = { p, c: { ...cam() } };
+    });
+    svg.addEventListener('pointermove', (e) => {
+      if (!ptrs.has(e.pointerId)) return; const p = local(e); ptrs.set(e.pointerId, p);
+      if (pinch && ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], s = Math.max(2, Math.min(300, pinch.s * d / pinch.d)); U.cam[U.view] = { s, cx: pinch.c.cx - (mid[0] - pinch.mid[0]) / s, cy: pinch.c.cy + (mid[1] - pinch.mid[1]) / s }; draw(); renderOverlay(); return; }
+      if (U.live) { const w = toWorld(...p), l = U.live.pts[U.live.pts.length - 1]; if (Math.hypot(w[0] - l[0], w[1] - l[1]) * cam().s > 3) { U.live.pts.push(w); draw(); } return; }
+      if (pan?.erasing) { erase(p); return; }
+      if (pan) { const dx = p[0] - pan.p[0], dy = p[1] - pan.p[1]; if (Math.hypot(dx, dy) > 4) moved = true; if (moved) { U.cam[U.view] = { ...pan.c, cx: pan.c.cx - dx / pan.c.s, cy: pan.c.cy + dy / pan.c.s }; draw(); renderOverlay(); } }
+    });
+    const up = (e) => {
+      const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId);
+      if (pinch) { if (ptrs.size < 2) pinch = null; return; }
+      if (U.live) { if (U.live.pts.length > 1) add({ id: nid++, type: U.live.type, pts: U.live.pts }); U.live = null; draw(); return; }
+      if (pan && !moved && !pan.erasing && p) tap(p);
+      pan = null;
+    };
+    svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+    svg.addEventListener('wheel', (e) => { e.preventDefault(); const p = local(e), before = toWorld(...p), s = Math.max(2, Math.min(300, cam().s * Math.exp(-e.deltaY * 0.002))); U.cam[U.view] = { s, cx: before[0] - (p[0] - U.W / 2) / s, cy: before[1] + (p[1] - U.H / 2) / s }; draw(); renderOverlay(); }, { passive: false });
+    new ResizeObserver(() => { draw(); renderOverlay(); }).observe($('.canvas'));
+  }
+  // a tap with no tool: a station (Photo / Clip / Note), or on a Sketch or Photos phone a shot (look at it)
+  function tap(p) {
+    const dz = strokesFor(U, U.view).find((k) => k.key === 'danger' && (([x, y]) => Math.hypot(x - p[0], y - p[1]) < 20)(toScreen(k.pts[0])));
+    if (dz) { U.dv = dz; U.sel = null; U.sheet = 'dangerview'; renderCave(); return; }
+    const k = rolesOf(U).includes(U.view) ? hitStroke(p) : null;
+    if (k) { U.sel = U.sel === k ? null : k; U.selAt = p; U.pick = ''; draw(); renderOverlay(); return; }
+    U.sel = null;
+    if (U.view === 'section') { draw(); renderOverlay(); return; }
+    const pos = layout(H()); let best = '', bd = 18;
+    for (const [sid, q] of Object.entries(pos)) { const [x, y] = toScreen(P(U, q)), d = Math.hypot(x - p[0], y - p[1]); if (d < bd) { bd = d; best = sid; } }
+    if (best) { U.pick = best === U.pick ? '' : best; draw(); renderOverlay(); return; }
+    U.pick = '';
+    if (U.id === 'p1') { draw(); renderOverlay(); return; }
+    let hit = -1, hd = 10;
+    H().forEach((s, i) => { const e = shotEnds(U, s, pos); if (!e) return; const [a, b] = e.map(toScreen), L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L2)), d = Math.hypot(a[0] + t * (b[0] - a[0]) - p[0], a[1] + t * (b[1] - a[1]) - p[1]); if (d < hd) { hd = d; hit = i; } });
+    if (hit >= 0) { U.at = hit; U.newCount = 0; U.sheet = 'review'; renderCave(); } else { draw(); renderOverlay(); }
+  }
+  function add(item) { item.by = U.id; item.at = SH.seq++; if (U.view === 'section') item.st = secStation(U); SH.strokes[U.view].push(item); U.undo[U.view].push({ op: 'add', item }); U.redo[U.view] = []; all(); }
+  // the drawn thing under a point on screen: a symbol within 16 px, a line within 12 px of any stretch of it
+  function hitStroke(p) {
+    const seen = strokesFor(U, U.view);
+    for (let i = seen.length - 1; i >= 0; i--) {
+      const k = seen[i], sp = k.pts.map(toScreen);
+      if (k.type === 'sym') { if (Math.hypot(sp[0][0] - p[0], sp[0][1] - p[1]) < 16) return k; continue; }
+      for (let j = 1; j < sp.length; j++) {
+        const [a, b] = [sp[j - 1], sp[j]], L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L2));
+        if (Math.hypot(a[0] + t * (b[0] - a[0]) - p[0], a[1] + t * (b[1] - a[1]) - p[1]) < 12) return k;
+      }
+    }
+    return null;
+  }
+  function remove(item) { const list = SH.strokes[U.view], i = list.indexOf(item); if (i < 0) return; list.splice(i, 1); U.undo[U.view].push({ op: 'del', item }); U.redo[U.view] = []; if (U.sel === item) U.sel = null; all(); }
+  function erase(p) { const k = hitStroke(p); if (k) remove(k); }
+
+  function undoRedo(from, to) { const v = U.view, a = U[from][v].pop(); if (!a) return; const list = SH.strokes[v]; if ((a.op === 'add') === (from === 'undo')) { const i = list.indexOf(a.item); if (i >= 0) list.splice(i, 1); } else list.push(a.item); U[to][v].push(a); all(); }
+  function revise(field, value) { const h = cur(); if (U.id !== 'p1' && !h.flag) h.flag = { by: holderOf(U), before: { from: h.from, to: h.to, kind: h.kind, note: h.note }, seen: false }; h[field] = value; h.revised = true; if (field === 'kind' && value === 'leg' && !h.to) h.to = nextLabel(h.from); if (field === 'kind' && value === 'splay') h.to = ''; all(); }
+  function media(kind, st) {
+    U.pick = '';
+    if (kind === 'photo') { (SH.media[st] = SH.media[st] ?? {}).photo = count(st, 'photo') + 1; note(`Photo at ${st}`); all(); return; }
+    if (U.rec) return;
+    U.rec = { kind, st, t0: Date.now() };
+    U.rec.timer = setInterval(() => { const r = $('.rect'); if (r && U.rec) { const s = Math.floor((Date.now() - U.rec.t0) / 1000); r.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; } }, 250);
+    renderCave();
+  }
+  function note(t, danger = false) { U.note = t; U.noteRed = danger; clearTimeout(U.noteT); U.noteT = setTimeout(() => { U.note = ''; renderOverlay(); }, danger ? 4500 : 2200); renderOverlay(); }
+
+  /* ---------- taps ---------- */
+  el.addEventListener('click', (e) => {
+    const q = (s) => e.target.closest(s);
+    const st = q('[data-set]');
+    if (st) {
+      const k = st.dataset.set, v = st.dataset.val;
+      if (k === 'auto') SH.auto = v === 'auto';
+      else if (k === 'tripmode') SH.pre.tripMode = v;
+      all(); return;
+    }
+    const sp = q('[data-step]'); if (sp) { SH.pre.step = sp.dataset.step; all(); return; }
+    const cv = q('[data-cave]'); if (cv && !q('[data-act=dl]')) { const c = CAVES.find((x) => x.id === cv.dataset.cave); if (!c.server || SH.pre.dl >= 1) { SH.pre.cave = c.id; all(); } return; }
+    const sa = q('[data-start]'); if (sa) { SH.pre.start = sa.dataset.start; all(); return; }
+    const rl = q('[data-role]'); if (rl) { const [ci, k] = rl.dataset.role.split(':'), c = SH.pre.cavers[+ci]; c.roles = sortRoles(c.roles.includes(k) ? c.roles.filter((x) => x !== k) : [...c.roles, k]); for (const t of SH.team) if (t.holder === c.name && !t.picked) t.roles = [...c.roles]; if (+ci === 0 && !SH.leadPicked) SH.leadRoles = [...c.roles]; all(); return; }
+    const pr = q('[data-proles]'); if (pr) { const [pid, k] = pr.dataset.proles.split(':'); const flip = (r) => sortRoles(r.includes(k) ? r.filter((x) => x !== k) : [...r, k]); if (pid === 'p1') { SH.leadRoles = flip(SH.leadRoles); SH.leadPicked = true; } else { const t = SH.team.find((x) => x.id === pid); t.roles = flip(t.roles ?? []); t.picked = true; } all(); return; }
+    const ac = q('[data-addcaver]'); if (ac) { SH.pre.cavers.push({ name: ac.dataset.addcaver, roles: [] }); all(); return; }
+    const hd = q('[data-holder]'); if (hd) { const [tid, n] = hd.dataset.holder.split(':'), t = SH.team.find((x) => x.id === tid); t.holder = n; if (!t.picked) t.roles = [...(SH.pre.cavers.find((c) => c.name === n)?.roles ?? [])]; all(); return; }
+    const pl = q('[data-pickl]'); if (pl) { const k = pl.dataset.pickl; SH.firstLines = SH.firstLines.includes(k) ? SH.firstLines.filter((x) => x !== k) : [...SH.firstLines, k]; all(); return; }
+    const ps = q('[data-picks]'); if (ps) { const k = ps.dataset.picks; SH.firstSyms = SH.firstSyms.includes(k) ? SH.firstSyms.filter((x) => x !== k) : [...SH.firstSyms, k]; all(); return; }
+    if (q('[data-grab]')) { if (U.dragged) { U.dragged = false; return; } U.card = !U.card; renderCave(); return; }
+    const ed = q('[data-edit]'); if (ed) { const v = prompt(`Rename ${ed.dataset.edit === 'from' ? 'From' : 'To'} for this shot`, cur()[ed.dataset.edit]); if (v && v.trim()) revise(ed.dataset.edit, v.trim().toUpperCase()); return; }
+    const nm = q('[data-name]'); if (nm) { const k = nm.dataset.name, v = prompt(k === 'from' ? 'Station you are at' : 'Station the next leg goes to', SH[k]); if (v && v.trim()) { SH[k] = v.trim().toUpperCase(); all(); } return; }
+    const lr = q('[data-lrud]'); if (lr) { const k = lr.dataset.lrud, v = prompt(`${k} at ${SH.from} (m)`, SH.lrud[SH.from]?.[k] ?? ''); if (v !== null && v.trim() !== '' && !isNaN(+v)) { (SH.lrud[SH.from] = SH.lrud[SH.from] ?? {})[k] = +v; all(); } return; }
+    const md = q('[data-media]'); if (md) return media(md.dataset.media, md.dataset.st || SH.from);
+    const sa2 = q('[data-secat]'); if (sa2) { U.secAt = sa2.dataset.secat; delete U.cam.section; U.menu = ''; renderCave(); return; }
+    const hz = q('[data-hazard]'); if (hz) { U.dk = hz.dataset.hazard; renderCave(); return; }
+    const kd = q('[data-kind]'); if (kd) return revise('kind', kd.dataset.kind);
+    const mn = q('[data-menu]'); if (mn) { U.menu = U.menu === mn.dataset.menu ? '' : mn.dataset.menu; renderCave(); return; }
+    const tl = q('[data-tool]'); if (tl) { const k = tl.dataset.tool; U.tool = k; U.sel = null; if (LINE[k]) U.lastLine = k; if (k.startsWith('s:')) U.lastSym = k.slice(2); U.menu = ''; U.pick = ''; renderCave(); return; }
+    const vw = q('[data-view]'); if (vw) { U.view = vw.dataset.view; U.pick = ''; U.sel = null; if (U.view === 'section') delete U.cam.section; renderCave(); return; }
+    const a = q('[data-act]')?.dataset.act; if (!a) return;
+    if (a.startsWith('rmcaver:')) { SH.pre.cavers.splice(+a.slice(8), 1); all(); return; }
+    if (a.startsWith('look:')) { const i = +a.slice(5); U.at = i >= H().length - 1 ? null : i; H()[i].flag.seen = true; U.card = true; renderCave(); all(); return; }
+    if (a.startsWith('revert:')) { const h = H()[+a.slice(7)]; Object.assign(h, h.flag.before); delete h.flag; h.revised = false; all(); return; }
+    if (a.startsWith('kick:')) { const id2 = a.slice(5); SH.team = SH.team.filter((t) => t.id !== id2); const o = PH.find((x) => x.U.id === id2); if (o) o.U.flow = 'join'; all(); return; }
+    ({
+      adv: () => { SH.advertising = true; all(); }, stopadv: () => { SH.advertising = false; all(); },
+      join: () => joinLead(U),
+      code: () => { const v = prompt('Join code'); if (v && v.trim().toUpperCase() === 'A7K2') joinLead(U); },
+      dl: () => { const t0 = Date.now(), go = () => { SH.pre.dl = Math.min(1, (Date.now() - t0) / 1800); if (SH.pre.dl >= 1) SH.pre.cave = 'plb'; all(); if (SH.pre.dl < 1) setTimeout(go, 120); }; go(); },
+      tripname: () => { const v = prompt('Trip name', SH.pre.name); if (v && v.trim()) { SH.pre.name = v.trim(); all(); } },
+      prefix: () => { const v = prompt('Prefix for new stations', SH.pre.prefix); if (v && v.trim()) { SH.pre.prefix = v.trim().toUpperCase(); SH.pre.next = ''; all(); } },
+      nextname: () => { const v = prompt('First new station (empty: work it out from the prefix)', plannedNext()); if (v === null) return; const n = v.trim().toUpperCase(); if (n && layout(H())[n]) { alert(`${n} is already in the survey`); return; } SH.pre.next = n; all(); },
+      newcaver: () => { const v = prompt('Name'); if (v && v.trim()) { SH.pre.cavers.push({ name: v.trim(), roles: [] }); all(); } },
+      leave: () => { SH.team = SH.team.filter((t) => t.id !== U.id); U.flow = 'join'; all(); },
+      start: () => { SH.started = true; SH.advertising = false; SH.from = SH.pre.start; SH.to = plannedNext(); U.flow = 'cave'; all(); },
+      picks: () => { U.sheet = 'picks'; render(); },
+      dnote: () => { const v = prompt('What to watch for', U.dn); if (v !== null) { U.dn = v.trim(); renderCave(); } },
+      dcancel: () => { U.sheet = ''; renderCave(); },
+      delsel: () => { const k = U.sel; U.sel = null; remove(k); note('Deleted · Undo puts it back'); },
+      deldanger: () => { const k = U.dv; U.sheet = ''; const v = U.view; U.view = Object.keys(SH.strokes).find((w) => SH.strokes[w].includes(k)) ?? v; remove(k); U.view = v; note('Danger deleted · Undo puts it back'); },
+      dangerhere: () => { const q = layout(H())[SH.from]; U.dpt = [q.x + 0.5, q.y + 0.5]; U.sheetView = 'plan'; U.dk = ''; U.dn = ''; U.sheet = 'danger'; renderCave(); },
+      dsave: () => { const near = nearestStation(U.dpt, H(), U.sheetView || U.view); U.sheet = ''; add({ id: nid++, type: 'sym', key: 'danger', pts: [U.dpt], hazard: U.dk, note: U.dn, who: holderOf(U), near }); for (const o of PH) if (o.U.flow === 'cave' && (!SH.apart || o === ph)) o.note(`${o.U.id === U.id ? 'Marked' : holderOf(U) + ' marked'} danger near ${near}: ${U.dk}`, true); },
+      dedit: () => { const v = prompt('What to watch for', U.dv.note); if (v !== null) { U.dv.note = v.trim(); all(); } },
+      useplan: () => { SH.pre.planned = true; SH.pre.step = 'phones'; all(); },
+      fresh: () => { SH.pre.step = 'cave'; all(); },
+      morest: () => { SH.pre.more = true; all(); },
+      secat: () => { U.menu = U.menu === 'secat' ? '' : 'secat'; renderCave(); if (U.menu) el.querySelector('.secin')?.focus(); },
+      secgo: () => setAhead(),
+      syncstop: () => { U.sheet = 'syncstop'; SH.stop = SH.stop ?? {}; runStop(); renderCave(); },
+      prev: () => { U.at = Math.max(0, (U.at ?? H().length - 1) - 1); if (U.at === H().length - 2) U.newCount = 0; U.pick = ''; renderCave(); },
+      nextshot: () => { if (U.at === null) return; if (U.at + 1 >= H().length - 1) { U.at = null; U.newCount = 0; if (U.sheet === 'review') U.sheet = ''; } else U.at++; renderCave(); },
+      live: () => { U.at = null; U.newCount = 0; if (U.sheet === 'review') U.sheet = ''; renderCave(); },
+      closerev: () => { U.at = null; U.newCount = 0; U.sheet = ''; renderCave(); },
+      note: () => { const v = prompt('Note on this shot', cur().note); if (v !== null) revise('note', v.trim()); },
+      nextst: () => nextStation(), opencard: () => { U.card = true; renderCave(); },
+      fit: () => { fit(); draw(); renderOverlay(); },
+      undo: () => undoRedo('undo', 'redo'), redo: () => undoRedo('redo', 'undo'),
+      stoprec: () => { const r = U.rec; clearInterval(r.timer); U.rec = null; (SH.media[r.st] = SH.media[r.st] ?? {})[r.kind] = count(r.st, r.kind) + 1; note(`${r.kind === 'clip' ? 'Clip' : 'Voice note'} kept at ${r.st}`); all(); },
+      end: () => { U.sheet = 'end'; renderCave(); }, team: () => { U.sheet = 'team'; renderCave(); }, close: () => { if (U.sheet === 'syncstop' && SH.stop && !SH.stop.running) SH.stop = null; U.sheet = ''; render(); all(); },
+      finish: () => { SH.sweep = null; all(); },
+      link: () => { if (SH.link === 'on') return; SH.link = 'trying'; all(); setTimeout(() => { SH.link = 'on'; all(); }, 1200); },
+    })[a]?.();
+  });
+  function setAhead() { const n = (U.secDraft ?? '').trim().toUpperCase(); if (!n) return; U.secAt = n; U.secDraft = ''; delete U.cam.section; U.menu = ''; renderCave(); }
+  el.addEventListener('input', (e) => { if (e.target.classList?.contains('secin')) U.secDraft = e.target.value.toUpperCase(); });
+  el.addEventListener('keydown', (e) => { if (e.target.classList?.contains('secin') && e.key === 'Enter') setAhead(); });
+  // the card's handle drags too
+  let gy = null;
+  el.addEventListener('pointerdown', (e) => { if (e.target.closest('[data-grab]')) { gy = e.clientY; U.dragged = false; } });
+  window.addEventListener('pointerup', (e) => { if (gy === null) return; const dy = e.clientY - gy; gy = null; if (Math.abs(dy) > 20) { U.dragged = true; U.card = dy < 0; renderCave(); } });
+
+  Object.assign(ph, { render, note, cam: () => cam(), toScreen, fit });
+  return ph;
+}
+
+/* ---------------- the station nearest a point (plan) ---------------- */
+function nearestStation(pt, hist, view = 'plan') { if (view === 'section') return SH.from; let best = '', bd = Infinity; for (const [k, q] of Object.entries(layout(hist))) { const [x, y] = view === 'plan' ? [q.x, q.y] : [q.h, q.z], d = Math.hypot(x - pt[0], y - pt[1]); if (d < bd) { bd = d; best = k; } } return best; }
+
+/* ---------------- the next station's name ---------------- */
+function nextName(prefix) {
+  const sep = /\d$/.test(prefix) ? '.' : '', esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp('^' + esc + (sep ? '\\.' : '') + '(\\d+)$');
+  let hi = 0;
+  for (const id of Object.keys(layout())) { const m = id.match(re); if (m) hi = Math.max(hi, +m[1]); }
+  return prefix + sep + (hi + 1);
+}
+const plannedNext = () => SH.pre.next || nextName(SH.pre.prefix);
+
+// every 30 minutes since every phone last had everything
+const syncDue = () => SH.started && !SH.ended && SH.team.length > 0 && !SH.stop && SH.mins - SH.full.m >= 30;
+
+/* ---------------- a sync stop: when every phone is in range, each syncs, then everyone has everything ---------------- */
+function runStop() {
+  if (!SH.stop || SH.apart || SH.stop.running) return;
+  if (SH.team.every((t) => SH.stop[t.id] === 'done')) return;
+  SH.stop.running = true; SH.stop.p = 0;
+  const t0 = Date.now(), go = () => {
+    if (!SH.stop) return;
+    SH.stop.p = Math.min(1, (Date.now() - t0) / 1500);
+    if (SH.stop.p >= 1) {
+      for (const t of SH.team) SH.stop[t.id] = 'done';
+      const d = new Date(); SH.full = { at: SH.from, m: SH.mins, when: `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` };
+      SH.stop.running = false;
+      for (const o of PH) if (o.U.flow === 'cave') o.note(`Sync stop done · every phone has everything at ${SH.from}`);
+    }
+    all(); if (SH.stop?.running) setTimeout(go, 120);
+  };
+  go();
+}
+
+/* ---------------- shared events ---------------- */
+function joinLead(U) {
+  const signed = SH.pre.cavers.some((c) => c.name === 'Ari') ? 'Ari' : '';
+  const t = { id: U.id, name: "Ari's iPhone", signed: 'Ari', holder: signed, roles: signed ? [...SH.pre.cavers.find((c) => c.name === 'Ari').roles] : [], copy: 0 };
+  SH.team.push(t); U.flow = 'waiting';
+  const t0 = Date.now(), go = () => { t.copy = Math.min(1, (Date.now() - t0) / 2600); all(); if (t.copy < 1 && SH.team.includes(t)) setTimeout(go, 150); };
+  go();
+}
+function all() {
+  for (const p of PH) {
+    // a joined phone with a job goes underground as soon as the survey has started
+    if (p.U.flow === 'waiting' && SH.started && SH.team.find((t) => t.id === p.U.id)?.copy >= 1) p.U.flow = 'cave';
+    if (p.U.flow === 'cave' && !SH.team.some((t) => t.id === p.U.id) && p.U.id !== 'p1') p.U.flow = 'join';
+    p.render();
+  }
+  const off = !SH.started || SH.ended || SH.link !== 'on';
+  for (const id of ['d-leg', 'd-splay', 'd-sweep']) document.getElementById(id).disabled = off;
+  document.getElementById('d-sweep').disabled = off || !!SH.sweep;
+  document.getElementById('d-drop').disabled = off;
+  document.getElementById('d-apart').disabled = !SH.started || SH.ended || !SH.team.length;
+}
+function nextStation() { SH.from = SH.to; SH.to = nextLabel(SH.to); SH.legIn = false; for (const p of PH) { p.U.at = null; p.U.newCount = 0; p.U.pick = ''; } all(); }
+function receive(kind) {
+  if (SH.link !== 'on' || !SH.started) return;
+  const pos = layout(), az = dirAt(SH.from) + (Math.random() * 40 - 20);
+  const s = kind === 'leg' ? sh(SH.from, SH.to, 3.5 + Math.random() * 3, az, -8 + Math.random() * 10) : sh(SH.from, '', 0.8 + Math.random() * 2.2, az + (Math.random() < 0.5 ? -90 : 90) + Math.random() * 30 - 15, -10 + Math.random() * 20);
+  SH.hist.push(s);
+  if (kind === 'splay') {
+    const rel = ((s.az - dirAt(SH.from) + 540) % 360) - 180, w = SH.lrud[SH.from] = SH.lrud[SH.from] ?? {};
+    if (Math.abs(s.inc) > 45) w[s.inc > 0 ? 'U' : 'D'] = s.d; else w[rel < 0 ? 'L' : 'R'] = +(s.d * Math.cos(s.inc * D2R)).toFixed(2);
+    if (SH.sweep) SH.sweep.n++;
+  }
+  for (const p of PH) {
+    const U = p.U;
+    if (SH.apart && U.id === 'p2') continue; // it hears nothing until back in range
+    if (U.at !== null) U.newCount++; else U.flash = true; // someone looking back stays where they are
+    if (U.flow === 'cave' && kind === 'leg' && U.id !== 'p1') p.note(`${shotName(s)} in · ${s.d.toFixed(2)} m`);
+  }
+  if (kind === 'leg') { SH.legIn = true; if (SH.auto) { setTimeout(nextStation, 700); } }
+  all();
+}
+function reset() { document.getElementById('d-apart').lastChild.textContent = 'Split up (phone 2 goes off)'; for (const p of PH) if (p.U.rec) clearInterval(p.U.rec.timer); nid = 1; freshShared(); PH = [makePhoneOnce('p1'), makePhoneOnce('p2')]; all(); }
+// a phone's element keeps its listeners, so remake the element before making the phone again
+function makePhoneOnce(id) { const old = document.getElementById(id), el = old.cloneNode(false); old.replaceWith(el); return makePhone(id); }
+
+document.getElementById('d-leg').onclick = () => receive('leg');
+document.getElementById('d-splay').onclick = () => receive('splay');
+document.getElementById('d-sweep').onclick = () => { SH.sweep = { kind: 'Room sweep', st: SH.from, n: 0 }; all(); };
+document.getElementById('d-drop').onclick = () => { SH.link = 'lost'; all(); };
+document.getElementById('d-reset').onclick = reset;
+document.getElementById('d-clock').onclick = () => { SH.mins += 30; all(); };
+document.getElementById('d-apart').onclick = () => {
+  const btn = document.getElementById('d-apart').lastChild;
+  if (!SH.apart) { const t = new Date(); SH.apart = { hist: SH.hist.length, seq: SH.seq, when: `${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}` }; btn.textContent = 'Gather (the phones meet and sync)'; all(); return; }
+  // meeting again: each side gets what the other made, sections drawn ahead are placed if their station has arrived
+  const p2 = PH[1].U, before = layout(histFor(p2));
+  const shots = SH.hist.length - SH.apart.hist;
+  const made = SH.strokes.plan.concat(SH.strokes.profile, SH.strokes.section).filter((k) => k.at >= SH.apart.seq);
+  const fromP2 = made.filter((k) => k.by === 'p2'), fromP1 = made.filter((k) => k.by === 'p1');
+  const dangers = made.filter((k) => k.key === 'danger');
+  SH.apart = null; btn.textContent = 'Split up (phone 2 goes off)';
+  if (SH.stop) setTimeout(runStop, 300);
+  const now = layout(SH.hist);
+  const ahead = [...new Set(SH.strokes.section.filter((k) => k.st && !before[k.st]).map((k) => k.st))];
+  const placed = ahead.filter((st) => now[st]), waiting = ahead.filter((st) => !now[st]);
+  const sec = (placed.length ? ` · ${placed.join(', ')} section${placed.length > 1 ? 's' : ''} placed` : '') + (waiting.length ? ` · ${waiting.join(', ')} still ahead of the survey` : '');
+  PH[0].note(`Synced with ${SH.team.map((t) => t.holder || t.name).join(', ')} · ${fromP2.length} drawing${fromP2.length === 1 ? '' : 's'} in${sec}`);
+  PH[1].note(`Synced with Nathan · ${shots} shot${shots === 1 ? '' : 's'}, ${fromP1.length} drawing${fromP1.length === 1 ? '' : 's'} in${sec}`);
+  for (const d of dangers) for (const o of PH) if (o.U.id !== d.by) setTimeout(() => o.note(`While apart, ${d.who} marked danger near ${d.near}: ${d.hazard}`, true), 2400);
+  all();
+};
+freshShared(); PH = [makePhone('p1'), makePhone('p2')]; all();
+</script>
+</body>
+</html>

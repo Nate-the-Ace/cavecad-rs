@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { caveMode } from '../lib/cave-mode.svelte';
   import { drawGrips } from '../lib/grips';
   import { paneGripHover } from '../lib/grip-menu.svelte';
   import { phone } from '../lib/phone.svelte';
@@ -1037,8 +1038,8 @@ import { planFrame } from '../lib/snap-types';
     <select bind:value={cave.run} aria-label="Run">
       {#each runs as r}<option value={r.key}>{r.key} · {r.stations} stations · {formatLength(r.length, cave.units)}{r.tie ? ` · from ${r.tie}` : ''}</option>{/each}
     </select>
-    {#if phone.on}
-      <!-- the phone has no ribbon: the Profile tab's Show switches stay here -->
+    {#if phone.on && !caveMode.on}
+      <!-- the phone has no ribbon: the Profile tab's Show switches stay here (not in cave mode: only what drawing needs) -->
       <label class="show" title="Show the cross sections drawn at stations, next to their stations (drag one to place it)"><input type="checkbox" checked={cave.showSections.profile} onchange={(e) => (setShowSections('profile', e.currentTarget.checked), schedule())} /> Sections</label>
       <!-- this Profile's own scans switch: the Map and the Cross Section keep theirs -->
       <label class="show" title="Show the scanned profile pages aligned under this Profile (only here; the Map and the Cross Section have their own)"><input type="checkbox" checked={option('showScansProfile', true)} onchange={(e) => setOption('showScansProfile', e.currentTarget.checked)} /> Scans</label>

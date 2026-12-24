@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turning the Profile and the Map</title>
+<style>
+  :root { --bg:#0f141a; --panel:#18202a; --panel-2:#1f2935; --line:#2c3846; --text:#e6edf3; --muted:#8b98a7; --accent:#4c9bff; --warn:#e3a33b; --leg:#d6b25e; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, sans-serif; }
+  .wrap { max-width:1000px; margin:0 auto; padding:20px 16px 60px; }
+  h1 { font-size:22px; margin:0 0 14px; }
+  h2 { font-size:17px; margin:28px 0 8px; }
+  .stage { display:flex; flex-wrap:wrap; gap:28px; align-items:center; justify-content:center; min-height:560px; }
+  .holder { width:420px; height:520px; display:flex; align-items:center; justify-content:center; }
+  .phone { width:236px; height:500px; border:3px solid #3a4756; border-radius:30px; background:var(--panel); overflow:hidden; position:relative; transition:transform .05s linear; box-shadow:0 10px 40px #0008; }
+  .top { height:40px; display:flex; align-items:center; gap:6px; padding:0 10px; border-bottom:1px solid var(--line); font-weight:600; font-size:13px; }
+  .top .on { color:var(--accent); } .top .off { color:var(--muted); font-weight:500; }
+  .top .end { margin-left:auto; border:1px solid var(--line); border-radius:6px; padding:3px 8px; font-weight:500; }
+  .tools { height:34px; display:flex; gap:6px; align-items:center; padding:0 8px; border-bottom:1px solid var(--line); font-size:12px; color:var(--muted); }
+  .tools span { border:1px solid var(--line); border-radius:6px; padding:3px 8px; }
+  .canvas { position:absolute; left:0; right:0; top:75px; bottom:0; overflow:hidden; background:repeating-linear-gradient(0deg, #ffffff07 0 1px, transparent 1px 20px), repeating-linear-gradient(90deg, #ffffff07 0 1px, transparent 1px 20px); }
+  .content { position:absolute; left:50%; top:50%; transition:transform .35s ease; }
+  .content svg { display:block; }
+  .lock { position:absolute; right:8px; bottom:8px; width:30px; height:30px; border-radius:8px; border:1px solid var(--line); background:var(--panel-2); display:flex; align-items:center; justify-content:center; transition:transform .35s ease; }
+  .note { position:absolute; left:8px; bottom:8px; font-size:11px; color:var(--muted); transition:transform .35s ease; transform-origin:left bottom; }
+  .ctl { width:100%; display:flex; gap:12px; align-items:center; flex-wrap:wrap; justify-content:center; }
+  .ctl button { font:inherit; background:var(--panel-2); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 14px; cursor:pointer; }
+  .ctl input { width:320px; }
+  .read { font-variant-numeric:tabular-nums; color:var(--muted); min-width:220px; }
+  ol li, ul li { margin:4px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Turning the Profile and the Map</h1>
+  <h2>Profile: turns with the phone</h2>
+  <div class="stage">
+    <div class="holder"><div class="phone" id="phone">
+      <div class="top"><span class="on">Profile</span><span class="off">Section</span><span class="end">End</span></div>
+      <div class="tools"><span>Lines</span><span>Symbols</span><span>Eraser</span></div>
+      <div class="canvas"><div class="content" id="content">
+        <svg width="420" height="200" viewBox="-210 -100 420 200">
+          <path d="M-190 -40 C-150 -55 -120 -30 -80 -38 S -20 20 20 18 S 90 40 130 30 S 180 10 195 20" fill="none" stroke="#cfd8e3" stroke-width="2"/>
+          <path d="M-190 10 C-150 0 -120 15 -80 12 S -20 60 20 62 S 90 80 130 72 S 180 55 195 62" fill="none" stroke="#cfd8e3" stroke-width="2"/>
+          <polyline points="-185,-15 -130,-12 -80,-12 -30,25 20,40 75,55 130,52 190,40" fill="none" stroke="var(--leg)" stroke-width="2"/>
+          <g fill="var(--text)" font-size="11">
+            <text x="-188" y="-22">A1</text><text x="-133" y="-19">A2</text><text x="-83" y="-19">A3</text><text x="-33" y="18">A4</text><text x="17" y="33">A5</text><text x="72" y="48">A6</text><text x="127" y="45">A7</text><text x="178" y="33">A8</text>
+          </g>
+        </svg>
+      </div>
+      <div class="note" id="note">1&quot; = 20 ft</div>
+      <div class="lock" id="lock" title="Hold this way">&#8634;</div>
+      </div>
+    </div></div>
+  </div>
+  <div class="ctl">
+    <button id="play">Play</button>
+    <input id="tilt" type="range" min="-100" max="100" value="0">
+    <span class="read" id="read"></span>
+  </div>
+
+  <h2>Map: twist to turn the plan</h2>
+  <div class="stage" style="min-height:540px">
+    <div class="holder"><div class="phone">
+      <div class="top"><span class="on">Plan</span><span class="end">End</span></div>
+      <div class="tools"><span>Lines</span><span>Symbols</span><span>Eraser</span></div>
+      <div class="canvas"><div class="content" id="plan">
+        <svg width="420" height="420" viewBox="-210 -210 420 420">
+          <path d="M-150 -160 C-120 -100 -60 -80 -40 -20 S 10 80 60 110 S 140 150 170 175" fill="none" stroke="#cfd8e3" stroke-width="2"/>
+          <path d="M-120 -175 C-90 -115 -30 -100 -10 -40 S 40 60 90 90 S 160 130 190 150" fill="none" stroke="#cfd8e3" stroke-width="2"/>
+          <polyline points="-135,-170 -95,-110 -40,-60 -20,0 25,70 80,105 140,145 180,165" fill="none" stroke="var(--leg)" stroke-width="2"/>
+          <g fill="var(--text)" font-size="11" id="planlabels">
+            <text x="-130" y="-170">A1</text><text x="-90" y="-110">A2</text><text x="-35" y="-60">A3</text><text x="-15" y="0">A4</text><text x="30" y="70">A5</text><text x="85" y="105">A6</text><text x="145" y="145">A7</text>
+          </g>
+        </svg>
+      </div>
+      <button class="north" id="north" title="North up" style="position:absolute;right:8px;top:8px;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--panel-2);color:var(--text);cursor:pointer;padding:0">
+        <svg id="needle" width="20" height="20" viewBox="-10 -10 20 20" style="transition:transform .2s"><path d="M0 -8 L4 6 L0 3 L-4 6 Z" fill="#e5484d"/></svg>
+      </button>
+      </div>
+    </div></div>
+  </div>
+  <div class="ctl">
+    <button id="play2">Play</button>
+    <input id="twist" type="range" min="-180" max="180" value="0">
+    <span class="read" id="read2"></span>
+  </div>
+
+  <h2>What happens</h2>
+  <ul>
+    <li>The app stays portrait (the iPhone build is portrait already): the top bar, the drawing bar and the survey card never turn.</li>
+    <li>In the <b>Profile</b> view only, turning the phone onto its side turns the profile drawing a quarter turn, so the passage runs along the long side and the station names read level. Either side works.</li>
+    <li>The turn waits until the phone is well over (past about 60°) and turns back only when it is well back (under about 30°), so holding it at an angle never flips it back and forth.</li>
+    <li>It never turns during a stroke: a turn that comes while a finger is down waits until it is lifted.</li>
+    <li>Section never turns.</li>
+    <li><b>Map (Plan)</b>: a two-finger twist turns the plan about the point between the fingers, so a passage can be laid along the long side of the phone. Station names stay level. The red north needle (top right) shows where north is; tapping it turns north up again. Pinch and pan work as today, in the same gesture.</li>
+  </ul>
+
+  <h2>Questions</h2>
+  <ol>
+    <li>Map: should the twist snap to north up when it comes within a few degrees of it?</li>
+    <li>Map: should the plan also turn with the phone (like the Profile), or is the twist enough there?</li>
+    <li>While the profile is turned, should the survey card (on the X1 phone) close to its one line, to give the profile more room?</li>
+    <li>A hold button (bottom right) that keeps the profile the way it is now, for drawing with the phone flat on a rock?</li>
+    <li>Should a flat phone (lying on its back) keep whichever way it was last, as shown here?</li>
+  </ol>
+</div>
+<script>
+  const phone = document.getElementById('phone'), content = document.getElementById('content'), note = document.getElementById('note'), lock = document.getElementById('lock');
+  const tilt = document.getElementById('tilt'), read = document.getElementById('read'), play = document.getElementById('play');
+  let turned = 0; // -90, 0 or 90: the profile's turn on screen
+  function show() {
+    const t = Number(tilt.value) * 0.9; // the phone's roll, degrees
+    if (Math.abs(t) > 60) turned = t > 0 ? -90 : 90;
+    else if (Math.abs(t) < 30) turned = 0;
+    phone.style.transform = `rotate(${t}deg)`;
+    content.style.transform = `translate(-50%,-50%) rotate(${turned}deg)`;
+    note.style.transform = turned ? `rotate(${turned}deg) translate(${turned > 0 ? 0 : -330}px, ${turned > 0 ? -150 : 0}px)` : '';
+    read.textContent = `phone turned ${Math.round(t)}° · profile ${turned ? 'turned' : 'upright'}`;
+  }
+  tilt.oninput = show;
+  let timer = null, dir = 1;
+  play.onclick = () => {
+    if (timer) { clearInterval(timer); timer = null; play.textContent = 'Play'; return; }
+    play.textContent = 'Pause';
+    timer = setInterval(() => {
+      let v = Number(tilt.value) + dir * 2;
+      if (v >= 100 || v <= -100) dir = -dir;
+      tilt.value = String(Math.max(-100, Math.min(100, v)));
+      show();
+    }, 30);
+  };
+  show();
+  const plan = document.getElementById('plan'), twist = document.getElementById('twist'), needle = document.getElementById('needle'), read2 = document.getElementById('read2'), labels = document.getElementById('planlabels');
+  function show2() {
+    const a = Number(twist.value);
+    plan.style.transition = 'none';
+    plan.style.transform = `translate(-50%,-50%) rotate(${a}deg)`;
+    for (const t of labels.children) t.setAttribute('transform', `rotate(${-a} ${t.getAttribute('x')} ${t.getAttribute('y')})`);
+    needle.style.transform = `rotate(${a}deg)`;
+    read2.textContent = a ? `plan turned ${a}°` : 'north up';
+  }
+  twist.oninput = show2;
+  document.getElementById('north').onclick = () => { twist.value = '0'; show2(); };
+  let t2 = null, d2 = 1;
+  document.getElementById('play2').onclick = (e) => {
+    if (t2) { clearInterval(t2); t2 = null; e.target.textContent = 'Play'; return; }
+    e.target.textContent = 'Pause';
+    t2 = setInterval(() => { let v = Number(twist.value) + d2 * 2; if (v >= 120 || v <= -120) d2 = -d2; twist.value = String(v); show2(); }, 30);
+  };
+  show2();
+</script>
+</body>
+</html>

@@ -28,6 +28,10 @@
   import { clipsAt, followPhone } from '../lib/clip-walls.svelte';
   import { PHONE_GUIDES, phoneGuideStation } from '../lib/phone-guides';
 
+  // Cave mode (lib/cave-mode.svelte.ts) mounts the same sketch: `drawing` off on a view this phone does not draw (no
+  // tools, no picking settings), `live` off hides the live strip (its Take shot is laser control, hidden in cave mode).
+  let { drawing = true, live = true }: { drawing?: boolean; live?: boolean } = $props();
+
   const VIEWS: { id: SketchView & Scope; title: string; label: string; panel: Component }[] = [
     { id: 'map', title: 'Map', label: 'on the map', panel: MapPanel },
     { id: 'profile', title: 'Profile', label: 'in the profile', panel: ProfilePanel },
@@ -57,8 +61,8 @@
     <div class="tools"></div>
     {#key current.id}<div class="undo"><PanelUndo scope={current.id} label={current.label} /></div>{/key}
   </div>
-  <PhoneToolStrip onSymbols={() => (picker = true)} />
-  <div class="canvas" style:--p-live-inset={phonePrefs.liveStrip ? null : '0px'}>
+  {#if drawing}<PhoneToolStrip onSymbols={() => (picker = true)} />{/if}
+  <div class="canvas" style:--p-live-inset={live && phonePrefs.liveStrip ? null : '0px'}>
     {#each VIEWS as v (v.id)}
       {#if made[v.id]}
         {@const P = v.panel}
@@ -66,10 +70,12 @@
       {/if}
     {/each}
     <div class="overlay"></div>
-    <PhoneChips />
-    <PhoneOptions />
-    <PhoneObjectSettings />
-    {#if phonePrefs.liveStrip}<LiveStrip onDetail={() => showSettings('connection')} />{/if}
+    {#if drawing}
+      <PhoneChips />
+      <PhoneOptions />
+      <PhoneObjectSettings />
+    {/if}
+    {#if live && phonePrefs.liveStrip}<LiveStrip onDetail={() => showSettings('connection')} />{/if}
     {#if picker}<PhoneSymbols onClose={() => (picker = false)} />{/if}
   </div>
 </div>

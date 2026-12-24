@@ -147,6 +147,7 @@ export const WRITES: readonly string[] = [
   'bringInAgain', // a later file of a cave brought in: its changes and, when needed, a step of renames
   'tripRemoveMember',
   'tripSetRole',
+  'tripSetDraws',
   'caverRename',
   'setCaverNote',
   'caverMerge',

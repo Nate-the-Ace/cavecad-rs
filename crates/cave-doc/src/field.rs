@@ -591,6 +591,9 @@ pub enum Field {
     GroupGone,
     /// True when the layer is taken out of the group (a default layer out of the group the catalogue files it in).
     MemberOut,
+    /// The views the member draws on the trip's phones, in cave mode: `plan`, `profile` and `section`, comma-separated
+    /// in that order; empty for none (that phone adds photos, clips and notes only).
+    MemberDraws,
 }
 
 impl Field {
@@ -756,6 +759,7 @@ impl Field {
             LayerMaskScale | LayerSpacing | LayerSize | LayerTaper => (K::Layer, V::Number),
             GroupGone => (K::LayerGroup, V::Flag),
             MemberOut => (K::LayerGroupMember, V::Flag),
+            MemberDraws => (K::TripMember, V::Text),
         }
     }
 

@@ -218,6 +218,8 @@ export class CaveView {
   private fingers = new Set<number>();
   /** Where each finger on the map is now (page pixels), so the orbit controls can be told about one they never saw. */
   private fingerAt = new Map<number, { x: number; y: number }>();
+  /** The two-finger twist under way: the angle between the fingers last seen (radians, page pixels), null when none. */
+  private twistAngle: number | null = null;
   /** Fingers whose press reached the orbit controls (a stroke, an eraser drag or a handle drag keeps it from them). */
   private orbitFingers = new Set<number>();
   setDrawOptions(o: { tolerancePx: number; pressure: boolean; close: boolean; finger: boolean; symbolSize: number; label: string }) {
@@ -430,6 +432,7 @@ export class CaveView {
         }
         this.fingers.add(e.pointerId);
         this.fingerAt.set(e.pointerId, { x: e.pageX, y: e.pageY });
+        this.twistAngle = null; // a finger more or less: the twist starts again from here
         if (this.fingers.size >= 2) {
           if (this.liveLine || this.lineEdit || this.eraser.active) {
             // A second finger: that was the start of a pinch or pan, not a line. The gesture goes to the orbit controls.
@@ -461,7 +464,10 @@ export class CaveView {
     canvas.addEventListener(
       'pointermove',
       (e) => {
-        if (e.pointerType === 'touch' && this.fingerAt.has(e.pointerId)) this.fingerAt.set(e.pointerId, { x: e.pageX, y: e.pageY });
+        if (e.pointerType === 'touch' && this.fingerAt.has(e.pointerId)) {
+          this.fingerAt.set(e.pointerId, { x: e.pageX, y: e.pageY });
+          this.twistMove();
+        }
       },
       true,
     );
@@ -470,6 +476,7 @@ export class CaveView {
         this.fingers.delete(e.pointerId);
         this.fingerAt.delete(e.pointerId);
         this.orbitFingers.delete(e.pointerId);
+        this.twistAngle = null;
         this.guard.touchUp(e);
       }
       if (e.pointerType === 'pen') this.guard.pen(e);
@@ -1092,6 +1099,60 @@ export class CaveView {
       if (t < 1) this.anim = requestAnimationFrame(step);
     };
     this.anim = requestAnimationFrame(step);
+  }
+
+  /**
+   * Two fingers on a view from straight above (or below) twist it: the plan turns with the fingers about the point
+   * between them, while they pinch and pan as before (the orbit controls). Only a gesture the orbit controls hold (not a
+   * stroke) twists.
+   */
+  private twistMove() {
+    if (this.fingerAt.size !== 2 || this.liveLine || this.lineEdit || this.eraser.active) return void (this.twistAngle = null);
+    const ids = [...this.fingerAt.keys()];
+    if (!ids.every((id) => this.orbitFingers.has(id))) return void (this.twistAngle = null);
+    const [a, b] = ids.map((id) => this.fingerAt.get(id)!);
+    const angle = Math.atan2(b.y - a.y, b.x - a.x);
+    const was = this.twistAngle;
+    this.twistAngle = angle;
+    if (was === null) return;
+    let d = angle - was;
+    if (d > Math.PI) d -= 2 * Math.PI;
+    if (d < -Math.PI) d += 2 * Math.PI;
+    if (Math.abs(d) < 1e-4) return;
+    this.twistBy(d, (a.x + b.x) / 2 - window.scrollX, (a.y + b.y) / 2 - window.scrollY);
+  }
+
+  /**
+   * Turns a view from straight above or below about the line of sight through a screen point (client pixels), by
+   * `angle` radians clockwise on screen: the drawing turns with it. Nothing for any other view. Works while the view is
+   * locked: the view stays a plan, only which way is up on the screen changes.
+   */
+  twistBy(angle: number, clientX: number, clientY: number) {
+    const target = this.controls.target;
+    const offset = this.cameraOffset;
+    const dist = offset.length();
+    if (!dist || Math.abs(offset.z / dist) < 0.999) return;
+    cancelAnimationFrame(this.anim);
+    const s = offset.z > 0 ? 1 : -1;
+    // the drawing turns clockwise on screen when the camera's own up turns the other way about the line of sight
+    const turn = s * angle;
+    const rect = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const pivot = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -target.z), new THREE.Vector3()) ?? target.clone();
+    const rot = new THREE.Matrix4().makeRotationZ(turn);
+    target.sub(pivot).applyMatrix4(rot).add(pivot);
+    // which way is up on the screen now (horizontal), turned; the camera sits a hair off the pole on the other side
+    // (from above; the same side from below), which is what makes the orbit controls keep that way up
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).setZ(0);
+    if (up.lengthSq() < 1e-12) up.set(0, 1, 0);
+    up.normalize().applyMatrix4(rot);
+    const tilt = Math.max(1e-3, Math.acos(Math.min(1, Math.abs(offset.z) / dist)));
+    offset.set(-s * up.x * Math.sin(tilt), -s * up.y * Math.sin(tilt), s * Math.cos(tilt)).multiplyScalar(dist);
+    this.camera.position.copy(target).add(offset);
+    this.controls.update();
+    this.requestRender();
   }
 
   /** Turns the camera around the cave: `dAzimuth` about the vertical axis, `dPolar` toward or away

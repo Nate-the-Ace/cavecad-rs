@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { caveMode } from '../lib/cave-mode.svelte';
   import { drawGrips } from '../lib/grips';
   import { paneGripHover } from '../lib/grip-menu.svelte';
   import { phone } from '../lib/phone.svelte';
@@ -943,7 +944,7 @@ import { planFrame } from '../lib/snap-types';
       {#each stations as s}<option value={s.id}>{s.label}{s.outlined ? '' : ' (no walls)'}{s.sketches ? ` · ${s.sketches} sketch${s.sketches === 1 ? '' : 'es'}` : ''}</option>{/each}
     </select>
     <button title="Next station" disabled={index < 0 || index >= stations.length - 1} onclick={() => step(1)}><ChevronRight size={15} /></button>
-    {#if phone.on}
+    {#if phone.on && !caveMode.on}
       <!-- the phone has no ribbon: this Cross Section's own scans switch stays here (the Map and the Profile keep theirs) -->
       <label class="show" title="Show the scanned section pages aligned under this Cross Section (only here; the Map and the Profile have their own)"><input type="checkbox" checked={option('showScansSection', true)} onchange={(e) => setOption('showScansSection', e.currentTarget.checked)} /> Scans</label>
     {/if}
@@ -954,7 +955,7 @@ import { planFrame } from '../lib/snap-types';
     <div class="empty">No surveyed legs</div>
   {:else if message}
     <div class="note warn" role="status">{message}</div>
-  {:else if caption}
+  {:else if caption && !(caveMode.on && !section?.note)}
     <div class="note" class:warn={!!section?.note} role="status">{caption}</div>
   {/if}
 </div>

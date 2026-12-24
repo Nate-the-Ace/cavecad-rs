@@ -36,6 +36,25 @@ pub const MAX_TEXT: usize = 200;
 pub const MAX_PREFIX: usize = 8;
 /// The role of the person who takes the trip's photos: a photo taken on the trip is credited to them (`PhotoBy`).
 pub const PHOTOGRAPHER: &str = "photographer";
+/// The views a member may draw on the trip's phones (cave mode), in the order they are kept.
+pub const DRAWS: [&str; 3] = ["plan", "profile", "section"];
+
+/// Draws as they are kept: the known views named in `draws` (any case, separated by commas or spaces), each once, in
+/// [`DRAWS`] order, comma-separated; anything else is dropped.
+pub fn canonical_draws(draws: &str) -> String {
+    let named: BTreeSet<String> = draws
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .map(|w| w.trim().to_lowercase())
+        .filter(|w| !w.is_empty())
+        .collect();
+    DRAWS
+        .iter()
+        .filter(|d| named.contains(**d))
+        .copied()
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 /// The five roles the trip sheet offers as buttons. Any other role is typed text (`MemberRole` is free text).
 pub const ROLES: [&str; 5] = ["instruments", "book", "sketch", "point", PHOTOGRAPHER];
 
@@ -102,6 +121,8 @@ pub struct Member {
     pub name: String,
     /// What they did on the trip, or empty.
     pub role: String,
+    /// The views they draw on the trip's phones ([`DRAWS`], comma-separated in that order), or empty.
+    pub draws: String,
     /// A name only written in the trip's `TripTeam` so far: no caver or member exists for it yet (the trip's first team
     /// edit makes them).
     pub written: bool,
@@ -421,6 +442,7 @@ pub fn members(doc: &Document, trip: Id) -> Vec<Member> {
             caver: now,
             name: c.text(Field::CaverName),
             role: m.text(Field::MemberRole),
+            draws: m.text(Field::MemberDraws),
             written: false,
         };
         match by.get_mut(&now) {
@@ -434,9 +456,23 @@ pub fn members(doc: &Document, trip: Id) -> Vec<Member> {
                     } else {
                         place.role.clone()
                     };
-                    *have = Member { role, ..place };
-                } else if have.role.is_empty() {
-                    have.role = place.role;
+                    let draws = if place.draws.is_empty() {
+                        have.draws.clone()
+                    } else {
+                        place.draws.clone()
+                    };
+                    *have = Member {
+                        role,
+                        draws,
+                        ..place
+                    };
+                } else {
+                    if have.role.is_empty() {
+                        have.role = place.role;
+                    }
+                    if have.draws.is_empty() {
+                        have.draws = place.draws;
+                    }
                 }
             }
         }
@@ -497,6 +533,7 @@ pub fn team(doc: &Document, trip: Id) -> Vec<Member> {
                 caver,
                 name,
                 role,
+                draws: String::new(),
                 written: true,
             });
         } else if let Some(caver) = caver_for_name(doc, n)
@@ -666,6 +703,31 @@ pub fn set_role(doc: &Document, trip: Id, caver: Id, role: &str) -> Result<Vec<A
     Ok(actions)
 }
 
+/// Sets the views `caver` draws on the trip's phones (cave mode; kept as [`canonical_draws`] reads it, empty for none).
+pub fn set_draws(
+    doc: &Document,
+    trip: Id,
+    caver: Id,
+    draws: &str,
+) -> Result<Vec<Action>, TeamError> {
+    trip_of(doc, trip)?;
+    let now = team(doc, trip)
+        .into_iter()
+        .find(|m| m.caver == caver)
+        .ok_or(TeamError::NoSuchCaver)?;
+    let draws = canonical_draws(draws);
+    if now.draws == draws {
+        return Ok(Vec::new());
+    }
+    let mut actions = import_team(doc, trip);
+    actions.push(Action::Set {
+        id: now.id,
+        field: Field::MemberDraws,
+        value: Value::Text(draws),
+    });
+    Ok(actions)
+}
+
 /// Renames a caver. The id stays; a name that is now another caver's too is left for Merge.
 pub fn rename(doc: &Document, caver: Id, name: &str) -> Result<Vec<Action>, TeamError> {
     let c = caver_of(doc, caver)?;
@@ -720,18 +782,26 @@ pub fn merge(doc: &Document, from: Id, into: Id) -> Result<Vec<Action>, TeamErro
             continue;
         };
         let role = m.text(Field::MemberRole);
+        let draws = m.text(Field::MemberDraws);
         actions.push(Action::Remove {
             id,
             kind: Kind::TripMember,
         });
         let target = member_id(trip, into);
-        let target_role = match doc.entity(target) {
-            Some(e) => e.text(Field::MemberRole),
+        let (target_role, target_draws) = match doc.entity(target) {
+            Some(e) => (e.text(Field::MemberRole), e.text(Field::MemberDraws)),
             None => {
                 actions.extend(member_actions(doc, trip, into));
-                String::new()
+                (String::new(), String::new())
             }
         };
+        if target_draws.is_empty() && !draws.is_empty() {
+            actions.push(Action::Set {
+                id: target,
+                field: Field::MemberDraws,
+                value: Value::Text(draws),
+            });
+        }
         if target_role.is_empty() && !role.is_empty() {
             actions.push(Action::Set {
                 id: target,
@@ -1145,6 +1215,17 @@ pub fn set_start(doc: &Document, trip: Id, station: Option<Id>) -> Result<Vec<Ac
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn draws_are_kept_as_known_views_in_order() {
+        assert_eq!(super::canonical_draws("Section, plan"), "plan,section");
+        assert_eq!(
+            super::canonical_draws("profile profile PLAN"),
+            "plan,profile"
+        );
+        assert_eq!(super::canonical_draws("sketch, , book"), "");
+        assert_eq!(super::canonical_draws(""), "");
+    }
+
     use super::*;
     use cave_doc::ActorId;
 

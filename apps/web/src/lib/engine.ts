@@ -10,6 +10,7 @@ import { sheet_hide_except, sheet_remove_overrides, sheet_noplot, sheet_frame_fa
 import type { FrameLayer, NoPlot } from './frame-layers';
 import { copy_item_look, item_look_to_kind } from '../wasm/cave_wasm.js';
 import { layers_list, layer_set, layer_new_from, layer_move, layer_delete, layer_groups, layer_group_new, layer_group_rename, layer_group_delete, layer_file, layer_states, layer_state_save, layer_state_apply, layer_state_delete, layer_state_rename, layer_state_export, layer_state_import, layers_trips, layer_move_targets, layer_isolate, layer_unisolate, trip_layers, trip_switch, trip_layer_switch, layers_of, layer_things } from '../wasm/cave_wasm.js';
+import { trip_set_draws } from '../wasm/cave_wasm.js';
 import { wireCaveDb } from './cavedb-browser';
 import { NOT_THIS_CAVE, type CaveIssue, type Touched } from './handoff';
 
@@ -100,6 +101,8 @@ export interface TeamMember {
   caver: string;
   name: string;
   role: string;
+  /** The views they draw on the trip's phones in cave mode (`plan,profile,section`, comma-separated), or ''. */
+  draws: string;
   written: boolean;
 }
 /** One person in the Cavers list (crates/cave-team `Contributor`): a caver of this cave, or (`id` null) someone who only edited it. */
@@ -1339,6 +1342,8 @@ const rawEngine = {
   tripRemoveMember: (trip: string, caver: string, scope: Scope = 'notebook'): string => trip_remove_member(trip, caver, scope),
   /** What a caver did on a trip (`instruments`, `book`, `sketch`, `point`, or free text). */
   tripSetRole: (trip: string, caver: string, role: string, scope: Scope = 'notebook'): string => trip_set_role(trip, caver, role, scope),
+  /** What a caver draws on the trip's phones in cave mode: `plan`, `profile`, `section`, comma-separated ('' for none). */
+  tripSetDraws: (trip: string, caver: string, draws: string, scope: Scope = 'notebook'): string => trip_set_draws(trip, caver, draws, scope),
   /** Renames a caver; the id stays. */
   caverRename: (caver: string, name: string, scope: Scope = 'cavers'): string => caver_rename(caver, name, scope),
   /** The note kept about a caver (a caver's Note in the property registry). */

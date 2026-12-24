@@ -100,6 +100,15 @@ pub fn trip_set_role(trip: &str, caver: &str, role: &str, scope: &str) -> String
     team_edit(scope, |doc| cave_team::set_role(doc, trip, caver, role))
 }
 
+/// Sets the views a trip member draws on the trip's phones (cave mode): `plan`, `profile`, `section`, comma-separated.
+#[wasm_bindgen]
+pub fn trip_set_draws(trip: &str, caver: &str, draws: &str, scope: &str) -> String {
+    let (Some(trip), Some(caver)) = (id(trip), id(caver)) else {
+        return "error: there is no such trip or caver".into();
+    };
+    team_edit(scope, |doc| cave_team::set_draws(doc, trip, caver, draws))
+}
+
 /// Renames a caver (the id stays).
 #[wasm_bindgen]
 pub fn caver_rename(caver: &str, name: &str, scope: &str) -> String {

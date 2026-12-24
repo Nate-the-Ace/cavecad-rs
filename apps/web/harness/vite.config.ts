@@ -31,8 +31,9 @@ function harnessEngine(): Plugin {
       if (id !== VIRTUAL) return;
       const { readFileSync } = await import('node:fs');
       const engine = readFileSync(path.resolve(here, '../src/lib/engine.ts'), 'utf8');
-      const m = /import init, \{([^}]*)\} from '\.\.\/wasm\/cave_wasm\.js';/.exec(engine);
-      const names = (m?.[1] ?? '').split(',').map((n) => n.trim()).filter(Boolean);
+      // Every import statement from the wasm module, not only the first: engine.ts adds new names on lines of their own.
+      const lists = [...engine.matchAll(/import (?:init, )?\{([^}]*)\} from '\.\.\/wasm\/cave_wasm\.js';/g)].map((m) => m[1]);
+      const names = [...new Set(lists.join(',').split(',').map((n) => n.trim()).filter(Boolean))];
       return [
         `import init, * as real from ${JSON.stringify(REAL + '?real')};`,
         'export default init;',

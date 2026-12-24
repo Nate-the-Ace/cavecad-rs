@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { caveMode } from '../lib/cave-mode.svelte';
   import { LOOK_FROM, mapCommands } from '../lib/map-commands';
   import { offerCommands } from '../lib/panel-commands.svelte';
   import { moveToOtherLevel } from '../lib/line-level';
@@ -1045,12 +1046,13 @@
   {#if timelineTrips}
     <TripTimeline trips={timelineTrips} onChange={refresh} onClose={() => (timelineTrips = null)} />
   {/if}
-  {#if phone.on || hidden > 0 || levelChoice || drawHint || entrancePick.message || status}
+  {#if (phone.on && !caveMode.on) || hidden > 0 || levelChoice || drawHint || entrancePick.message || status}
   <div class="bar">
     <!-- The phone has no ribbon: one dropdown named for the cave holds the map's controls (undo, snap on/off, what is
          shown). The desktop has them in the Map's contextual tab (components/tabs/map-tab.ts) and names the cave in the
          panel's title; there the bar keeps only the map's status. -->
-    {#if phone.on}
+    {#if phone.on && !caveMode.on}
+    <!-- not in cave mode (lib/cave-mode.svelte.ts): underground the map keeps only its view controls -->
     <div class="menu">
       <button class="caves" class:on={showMenu || anyHidden} title="The map's controls: undo, snap on/off, what is shown" aria-expanded={showMenu} aria-haspopup="true" onclick={openMenu}><Library size={15} /> {cave.hasCave ? cave.name || 'Cave' : 'Caves'} <ChevronDown size={14} /></button>
       {#if showMenu}
