@@ -197,13 +197,15 @@ const ADJUSTED: bool = true;
 /// Kinds a legend never lists: words, not linework.
 const NOT_IN_LEGEND: [&str; 5] = ["text", "callout", "label", "closure-note", "name"];
 
-/// One line of a sheet's legend.
+/// One line of a sheet's legend: one layer.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct LegendEntry {
     /// The palette key it is drawn with (`wall`, `symfam-formations`, `centerline`, ...).
     pub kind: String,
-    /// The words beside its sample.
+    /// The words beside its sample: its layer's full name (`Plan wall`, `Survey line`, a layer of your own's name).
     pub label: String,
+    /// The layer it lists (id as text).
+    pub layer: String,
     /// How many of it the sheet shows (lines, symbols or legs).
     pub count: usize,
     /// For a symbol family, its most used symbol (the sample to draw).
@@ -211,12 +213,33 @@ pub struct LegendEntry {
     pub sample: Option<String>,
 }
 
-/// The layer ids (as text) an older frame's hidden kind stands for ([`cave_layers::layers_from_hidden`]).
-fn to_layers(kind: &str) -> Vec<String> {
-    cave_layers::layers_from_hidden(&[kind.to_string()])
-        .into_iter()
-        .map(|id| id.to_string())
-        .collect()
+/// The view a frame shows, whose layers its overrides and Shows buttons reach: a profile frame's profile, a section
+/// cell's sections, any other (plan frames, insets) plan.
+fn frame_plane(f: &sheetset::Viewframe) -> cave_layers::Plane {
+    shows_plane(&f.shows)
+}
+
+/// The view a frame whose `shows` is `shows` shows (see [`frame_plane`]).
+fn shows_plane(shows: &str) -> cave_layers::Plane {
+    let shows = shows.trim();
+    if shows.starts_with(sheetset::PROFILE_SHOWS) {
+        cave_layers::Plane::Profile
+    } else if shows.starts_with("section:") {
+        cave_layers::Plane::Section
+    } else {
+        cave_layers::Plane::Plan
+    }
+}
+
+/// The layer ids (as text) an older frame's hidden kind stands for in a frame showing `plane`
+/// ([`cave_layers::layers_from_hidden`]).
+fn layers_in(plane: cave_layers::Plane) -> impl Fn(&str) -> Vec<String> {
+    move |kind: &str| {
+        cave_layers::layers_from_hidden(&[kind.to_string()], plane)
+            .into_iter()
+            .map(|id| id.to_string())
+            .collect()
+    }
 }
 
 /// A viewframe as placed on its sheet, an older frame's hidden kinds read as VP Show off on their layers (`hidden`
@@ -232,7 +255,7 @@ fn placed(f: &sheetset::Viewframe) -> sheetset::Placed {
         hidden: cell_keys(&f.hidden),
         label: f.label.clone(),
         shows: f.shows.clone(),
-        layers: sheetset::effective_layers(f, &to_layers),
+        layers: sheetset::effective_layers(f, &layers_in(frame_plane(f))),
         hide: Vec::new(),
         drop: Vec::new(),
     }
@@ -273,7 +296,7 @@ fn frame_drops(f: &sheetset::Viewframe) -> Vec<String> {
 /// ([`sheetset::convert_hidden`]). What is stored changes only on that frame's next edit.
 fn normalized(mut def: SheetDef) -> SheetDef {
     for f in &mut def.frames {
-        sheetset::convert_hidden(f, &to_layers);
+        sheetset::convert_hidden(f, &layers_in(frame_plane(f)));
     }
     def
 }
@@ -286,10 +309,11 @@ fn vp_hidden(
     layers.get(layer).is_some_and(|l| l.show == Some(false))
 }
 
-/// The legend of sheet `def` (`None`: the whole map, as the quick sheet shows it): every line kind and symbol family
-/// with something inside one of its plan frames that does not hide it, and the survey line likewise; the survey's
-/// walls count as `wall`, with the sketched walls (both are drawn as the cave's walls). No stations: sheets draw no
-/// station marks. Most used first (then by key), at most [`cave_sheet::LEGEND_MAX`].
+/// The legend of sheet `def` (`None`: the whole map, as the quick sheet shows it): every layer with something inside
+/// one of its plan frames that does not hide it (a line kind's, a symbol family's, a layer of your own), and the survey
+/// line likewise, each labelled with its layer's full name; the survey's walls count with the plan Wall layer (both
+/// are drawn as the cave's walls). No stations: sheets draw no station marks. Most used first (then by kind), at most
+/// [`cave_sheet::LEGEND_MAX`].
 fn legend(doc: &Document, def: Option<&SheetDef>) -> Vec<LegendEntry> {
     let plans: Vec<sheetset::Placed> = def
         .map(|d| {
@@ -317,25 +341,41 @@ fn legend(doc: &Document, def: Option<&SheetDef>) -> Vec<LegendEntry> {
                     && q[1] <= f.rect[3]
             })
     };
-    let mut counts: std::collections::BTreeMap<
+    // one line per layer (Nathan, 2026-12-23: legends list entries by layer, with full names): its full name, the
+    // kind its sample is drawn as, how many, and the most used symbol of a family
+    type Count = (
+        usize,
         String,
-        (usize, String, std::collections::BTreeMap<String, usize>),
-    > = std::collections::BTreeMap::new();
-    let mut count = |key: &str, label: &str, sample: Option<&str>| {
-        let e = counts
-            .entry(key.to_string())
-            .or_insert_with(|| (0, label.to_string(), Default::default()));
-        e.0 += 1;
-        if let Some(s) = sample {
-            *e.2.entry(s.to_string()).or_default() += 1;
-        }
-    };
+        String,
+        std::collections::BTreeMap<String, usize>,
+    );
+    let mut counts: std::collections::BTreeMap<String, Count> = std::collections::BTreeMap::new();
+    let fulls: std::collections::BTreeMap<String, String> = cave_layers::list(doc)
+        .into_iter()
+        .map(|r| (r.id.to_string(), r.full))
+        .collect();
     let label_of = |key: &str| {
         let s = cave_style::style(key);
         if s.key == key {
             s.label.to_string()
         } else {
             key.to_string()
+        }
+    };
+    let full_of = |layer: &str, kind: &str, fallback: &str| {
+        fulls
+            .get(layer)
+            .cloned()
+            .or_else(|| cave_layers::kind(kind).map(|k| k.full))
+            .unwrap_or_else(|| fallback.to_string())
+    };
+    let mut count = |layer: &str, kind: &str, label: String, sample: Option<&str>| {
+        let e = counts
+            .entry(layer.to_string())
+            .or_insert_with(|| (0, label, kind.to_string(), Default::default()));
+        e.0 += 1;
+        if let Some(s) = sample {
+            *e.3.entry(s.to_string()).or_default() += 1;
         }
     };
     let filter = crate::cave_filter(doc);
@@ -363,7 +403,8 @@ fn legend(doc: &Document, def: Option<&SheetDef>) -> Vec<LegendEntry> {
             .iter()
             .any(|p| shows([p[0], p[1]], &layer, Some(&line.id)))
         {
-            count(&key, &label, symbol.map(|s| s.key.as_str()));
+            let label = full_of(&layer, &key, &label);
+            count(&layer, &key, label, symbol.map(|s| s.key.as_str()));
         }
     }
     let scene = cave_scene::build_filtered(doc, ADJUSTED, &filter);
@@ -379,28 +420,38 @@ fn legend(doc: &Document, def: Option<&SheetDef>) -> Vec<LegendEntry> {
         if shows([leg.from[0], leg.from[1]], &centre, id)
             || shows([leg.to[0], leg.to[1]], &centre, id)
         {
-            count("centerline", &label_of("centerline"), None);
+            let label = full_of(&centre, "centerline", &label_of("centerline"));
+            count(&centre, "centerline", label, None);
         }
     }
+    // the survey's walls are drawn as the cave's walls: listed with the plan Wall layer
     let walls = cave_layers::default_layer_id("passage-wall").to_string();
-    for wall in &scene.walls {
-        if wall.iter().any(|p| shows([p[0], p[1]], &walls, None)) {
-            count("wall", &label_of("wall"), None);
+    let wall = cave_layers::default_layer_id("wall").to_string();
+    for w in &scene.walls {
+        if w.iter().any(|p| shows([p[0], p[1]], &walls, None)) {
+            let label = full_of(&wall, "wall", &label_of("wall"));
+            count(&wall, "wall", label, None);
         }
     }
     let mut out: Vec<LegendEntry> = counts
         .into_iter()
-        .map(|(kind, (count, label, samples))| LegendEntry {
+        .map(|(layer, (count, label, kind, samples))| LegendEntry {
             kind,
             label,
             count,
+            layer,
             sample: samples
                 .into_iter()
                 .max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)))
                 .map(|(k, _)| k),
         })
         .collect();
-    out.sort_by(|a, b| b.count.cmp(&a.count).then(a.kind.cmp(&b.kind)));
+    out.sort_by(|a, b| {
+        b.count
+            .cmp(&a.count)
+            .then(a.kind.cmp(&b.kind))
+            .then(a.label.cmp(&b.label))
+    });
     out.truncate(usize::from(cave_sheet::LEGEND_MAX));
     out
 }
@@ -538,7 +589,7 @@ pub fn sheet_render(id: &str, legend_entries: i32) -> String {
             let def = all(doc).into_iter().find(|s| s.id == id)?;
             let mut r = sheetset::render(&def, &context_for(doc, &def, known))?;
             for (p, f) in r.frames.iter_mut().zip(&def.frames) {
-                p.layers = sheetset::effective_layers(f, &to_layers);
+                p.layers = sheetset::effective_layers(f, &layers_in(frame_plane(f)));
                 p.hidden = cell_keys(&f.hidden);
                 p.hide = frame_hides(doc, f);
                 p.drop = frame_drops(f);
@@ -918,7 +969,7 @@ pub fn sheet_set_frame(sheet: &str, frame: &str, edit: &str) -> String {
         if e.hidden.is_none()
             && let Some(f) = def.frames.iter_mut().find(|f| f.id == frame)
         {
-            sheetset::convert_hidden(f, &to_layers);
+            sheetset::convert_hidden(f, &layers_in(frame_plane(f)));
         }
         if let Some(run) = e.run.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
             e.run_band = cave_scene::profile_scene(doc, run, ADJUSTED).and_then(|b| b.bounds);
@@ -933,10 +984,10 @@ pub fn sheet_set_frame(sheet: &str, frame: &str, edit: &str) -> String {
             let gone: Vec<String> = old
                 .iter()
                 .filter(|k| !sheetset::CELL_KEYS.contains(&k.as_str()) && !f.hidden.contains(k))
-                .flat_map(|k| to_layers(k))
+                .flat_map(|k| layers_in(frame_plane(f))(k))
                 .collect();
             sheetset::clear_vp_show(f, &gone);
-            sheetset::convert_hidden(f, &to_layers);
+            sheetset::convert_hidden(f, &layers_in(frame_plane(f)));
         }
         Ok(())
     })
@@ -992,7 +1043,7 @@ pub fn sheet_hide_except(sheet: &str, frame: &str, layers: &str) -> String {
         for d in defs.iter_mut() {
             let here = d.id == sheet;
             for f in d.frames.iter_mut().filter(|f| !(here && f.id == frame)) {
-                sheetset::convert_hidden(f, &to_layers);
+                sheetset::convert_hidden(f, &layers_in(frame_plane(f)));
             }
         }
         sheetset::hide_except(defs, sheet, frame, &ids).map_err(said)
@@ -1019,7 +1070,7 @@ pub fn sheet_remove_overrides(sheet: &str, frame: &str, layers: &str) -> String 
                 .iter_mut()
                 .filter(|f| at.is_none_or(|(_, fr)| here && f.id == fr))
             {
-                sheetset::convert_hidden(f, &to_layers);
+                sheetset::convert_hidden(f, &layers_in(frame_plane(f)));
             }
         }
         sheetset::remove_overrides(defs, at, &ids).map_err(said)
@@ -1107,13 +1158,15 @@ pub fn sheet_band_without(run: &str, adjusted: bool, trips: &str) -> String {
 
 /// A viewframe's Shows families as JSON `[{"key", "layers": [layer id, ...]}]` (`walls`, `centreline`, each Draw-tab
 /// family, `symbols`, `other`): the default layers each Shows button switches VP Show on
-/// ([`cave_layers::frame_families`]).
+/// ([`cave_layers::frame_families`]), for a frame whose `shows` is `shows` (empty or `inset`: plan layers;
+/// `profile:<run>`: profile layers; `section:<station>`: section layers).
 #[wasm_bindgen]
-pub fn sheet_frame_families() -> String {
+pub fn sheet_frame_families(shows: &str) -> String {
+    let plane = shows_plane(shows);
     let fams = DOC.with(|d| {
         d.borrow()
             .as_ref()
-            .map(cave_layers::frame_families)
+            .map(|doc| cave_layers::frame_families(doc, plane))
             .unwrap_or_default()
     });
     let out: Vec<serde_json::Value> = fams
@@ -1994,7 +2047,22 @@ mod layout_tests {
             .find(|e| e["kind"] == fam.as_str())
             .expect("the symbol's family");
         assert_eq!(e["sample"], sym.key.as_str());
-        assert_eq!(e["label"], sym.category.as_str());
+        // each line is a layer, with its full name
+        assert_eq!(
+            e["label"],
+            cave_layers::full_name(Some(cave_layers::Plane::Plan), &sym.category).as_str()
+        );
+        assert_eq!(
+            e["layer"],
+            cave_layers::default_layer_id(&fam).to_string().as_str()
+        );
+        let walls = whole.iter().find(|e| e["kind"] == "wall").unwrap();
+        assert_eq!(walls["label"], "Plan wall");
+        let centre = whole.iter().find(|e| e["kind"] == "centerline").unwrap();
+        assert_eq!(
+            centre["label"], "Survey line",
+            "a survey layer has one name"
+        );
         // a stored sheet lists what its frames show and not what they hide
         let id = whole_cave_sheet();
         let on_sheet = entries(&id);
@@ -2318,6 +2386,224 @@ mod frame_layer_tests {
         id
     }
 
+    fn json(text: &str) -> serde_json::Value {
+        serde_json::from_str(text).unwrap_or_else(|_| panic!("not JSON: {text}"))
+    }
+
+    /// Walls drawn in the Map, on the first run's Profile band and on a Cross Section: their ids.
+    fn wall_in_every_view() -> (String, String, String, String, String) {
+        let b = DOC.with(|d| {
+            cave_scene::build(d.borrow().as_ref().unwrap(), ADJUSTED)
+                .bounds
+                .unwrap()
+        });
+        let (cx, cy) = ((b[0] + b[3]) / 2.0, (b[1] + b[4]) / 2.0);
+        let at = format!("[[{cx},{cy}],[{},{cy}],[{},{cy}]]", cx + 1.0, cx + 2.0);
+        assert_eq!(
+            crate::add_map_line("wall", &at, "", false, ADJUSTED, "", ""),
+            "ok"
+        );
+        let plan = crate::last_added_id();
+        let runs = json(&crate::profile_runs(ADJUSTED));
+        let run = runs[0]["key"].as_str().unwrap().to_string();
+        let band = json(&crate::profile_band(&run, ADJUSTED));
+        let st = &band["stations"][0];
+        let (s0, z0) = (st["s"].as_f64().unwrap(), st["z"].as_f64().unwrap());
+        let pts = format!(
+            "[[{s0},{}],[{},{}],[{},{}]]",
+            z0 + 1.0,
+            s0 + 1.0,
+            z0 + 1.2,
+            s0 + 2.0,
+            z0 + 1.0
+        );
+        assert_eq!(
+            crate::add_profile_sketch(&run, "wall", &pts, "", false, ADJUSTED, "", ""),
+            "ok"
+        );
+        let profile = crate::last_added_id();
+        let stations = json(&crate::section_stations(ADJUSTED, true, "{}"));
+        let station = stations[0]["id"].as_str().unwrap().to_string();
+        let r = crate::add_section_sketch(
+            &station,
+            "wall",
+            "[[-1,0],[0,1],[1,0]]",
+            "",
+            false,
+            ADJUSTED,
+            "",
+            "",
+        );
+        assert_eq!(r, "ok");
+        let section = crate::last_added_id();
+        (plan, profile, section, run, station)
+    }
+
+    fn sketch_ids(v: &serde_json::Value) -> Vec<String> {
+        v["sketches"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .map(|s| s["id"].as_str().unwrap().to_string())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn plan_profile_and_section_walls_are_three_layers_under_three_groups() {
+        for (name, text) in [
+            (
+                "Pitfall Cave",
+                include_str!("../../cave-survey/tests/golden/PitfallCave.json"),
+            ),
+            (
+                "Plumbline Pit",
+                include_str!("../../cave-survey/tests/golden/PlumblinePit.json"),
+            ),
+        ] {
+            assert!(!crate::open_demo(text).starts_with("error"), "{name}");
+            let (plan, profile, section, run, station) = wall_in_every_view();
+            let rows = json(&crate::layers::layers_list());
+            let groups = json(&crate::layers::layer_groups());
+            let group = |id: &str| {
+                groups
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|g| g["id"] == id)
+                    .cloned()
+                    .unwrap()
+            };
+            for (kind, full, top, thing) in [
+                ("wall", "Plan wall", "Plan", &plan),
+                ("profile|wall", "Profile wall", "Profile", &profile),
+                ("section|wall", "Section wall", "Sections", &section),
+            ] {
+                let id = layer(kind);
+                let r = rows
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|r| r["id"] == id.as_str())
+                    .unwrap_or_else(|| panic!("{name}: {kind} listed"));
+                assert_eq!(r["name"], "Wall", "{name}");
+                assert_eq!(r["full"], full, "{name}");
+                assert_eq!(r["count"], 1, "{name}: {kind}");
+                let g = group(r["groups"][0].as_str().unwrap());
+                assert_eq!(g["name"], "Passage", "{name}");
+                assert_eq!(group(g["parent"].as_str().unwrap())["name"], top, "{name}");
+                let on = json(&crate::layers::layers_of(
+                    &serde_json::json!([thing]).to_string(),
+                ));
+                assert_eq!(on[0], id.as_str(), "{name}: {kind}");
+                // Layer of picked offers that view's layers only, with full names
+                let targets = json(&crate::layers::layer_move_targets(
+                    &serde_json::json!([thing]).to_string(),
+                ));
+                assert_eq!(targets.as_array().unwrap().len(), 1, "{name}");
+                assert_eq!(targets[0]["full"], full, "{name}");
+            }
+            // hiding Profile › Wall hides only the profile wall, in the Profile panel
+            assert_eq!(
+                crate::layers::layer_set(&layer("profile|wall"), "show", "0"),
+                "ok"
+            );
+            let band = json(&crate::profile_band(&run, ADJUSTED));
+            assert!(
+                !sketch_ids(&band).contains(&profile),
+                "{name}: the profile wall is hidden"
+            );
+            let lines = json(&crate::map_lines(ADJUSTED, ""));
+            assert!(
+                lines
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|l| l["id"] == plan.as_str()),
+                "{name}: the plan wall stays"
+            );
+            let sec = json(&crate::section_at(ADJUSTED, &station, true, "{}"));
+            assert!(
+                sketch_ids(&sec).contains(&section),
+                "{name}: the section wall stays"
+            );
+            assert!(undo("layers"));
+            let band = json(&crate::profile_band(&run, ADJUSTED));
+            assert!(sketch_ids(&band).contains(&profile), "{name}");
+            // the band names the profile layer beside its wall, so a sheet finds its look and its overrides
+            let sk = band["sketches"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|s| s["id"] == profile.as_str())
+                .unwrap()
+                .clone();
+            assert_eq!(sk["layer"], layer("profile|wall").as_str(), "{name}");
+            // a sheet's profile frame: VP Show off on Profile wall hides it there only
+            let b = DOC.with(|d| {
+                cave_scene::build(d.borrow().as_ref().unwrap(), ADJUSTED)
+                    .bounds
+                    .unwrap()
+            });
+            let id = sheet_new(
+                "Sheet 1",
+                B,
+                false,
+                (b[0] + b[3]) / 2.0,
+                (b[1] + b[4]) / 2.0,
+                500.0,
+            );
+            let pf = sheet_add_profile(&id, &run);
+            assert!(!pf.starts_with("error"), "{name}: {pf}");
+            let pw = layer("profile|wall");
+            let e = format!(r#"{{"layers":{{"{pw}":{{"show":false}}}}}}"#);
+            assert_eq!(sheet_set_frame(&id, &pf, &e), "ok");
+            let r = rendered(&id);
+            let frames = r["frames"].as_array().unwrap();
+            let def = sheet_of(&id);
+            for (f, d) in frames.iter().zip(&def.frames) {
+                let hidden = f["layers"][&pw]["show"] == false;
+                assert_eq!(
+                    hidden,
+                    d.id == pf,
+                    "{name}: only the profile frame hides Profile wall"
+                );
+                assert!(
+                    f["layers"].get(layer("wall")).is_none(),
+                    "{name}: Plan wall is untouched"
+                );
+            }
+            // its Shows buttons switch the profile's layers
+            let fams = json(&sheet_frame_families(&format!("profile:{run}")));
+            let other = fams
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|f| f["key"] == "other")
+                .unwrap();
+            let all: Vec<&serde_json::Value> = fams
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|f| f["layers"].as_array().unwrap())
+                .collect();
+            assert!(
+                all.iter().any(|l| *l == pw.as_str()),
+                "{name}: Profile wall is a Shows family's"
+            );
+            assert!(
+                !all.iter().any(|l| *l == layer("wall").as_str()),
+                "{name}: never Plan wall"
+            );
+            assert!(!other["layers"].as_array().unwrap().is_empty(), "{name}");
+        }
+    }
+
+    fn sheet_of(id: &str) -> SheetDef {
+        DOC.with(|d| one(d.borrow().as_ref().unwrap(), id).unwrap())
+    }
+
     fn legend_kinds(id: &str) -> Vec<String> {
         let v: Vec<serde_json::Value> = serde_json::from_str(&sheet_legend(id)).unwrap();
         v.iter()
@@ -2367,7 +2653,11 @@ mod frame_layer_tests {
         assert_eq!(f["layers"][&pw]["show"], false, "{f}");
         assert_eq!(f["hidden"], serde_json::json!(["lrud"]));
         // a symbol's old hide stands for its family's layer
-        let sym = cave_layers::layers_from_hidden(&["sym-stalactite".to_string()])[0].to_string();
+        let sym = cave_layers::layers_from_hidden(
+            &["sym-stalactite".to_string()],
+            cave_layers::Plane::Plan,
+        )[0]
+        .to_string();
         assert_eq!(f["layers"][&sym]["show"], false);
         let _ = fam;
         // the sheet list reads it the same; the stored sheet changes only on the frame's next edit
@@ -2773,7 +3063,7 @@ mod frame_layer_tests {
     #[test]
     fn frame_families_and_symbol_members() {
         pitfall();
-        let fams: Vec<serde_json::Value> = serde_json::from_str(&sheet_frame_families()).unwrap();
+        let fams: Vec<serde_json::Value> = serde_json::from_str(&sheet_frame_families("")).unwrap();
         let of = |k: &str| -> Vec<String> {
             fams.iter().find(|f| f["key"] == k).unwrap()["layers"]
                 .as_array()
@@ -2795,7 +3085,11 @@ mod frame_layer_tests {
         assert!(!of("other").contains(&layer("wall")));
         // a point symbol's type is listed under its family's layer, so the web finds its frame overrides
         let looks: serde_json::Value = serde_json::from_str(&crate::style::layer_looks()).unwrap();
-        let sym = cave_layers::layers_from_hidden(&["sym-stalactite".to_string()])[0].to_string();
+        let sym = cave_layers::layers_from_hidden(
+            &["sym-stalactite".to_string()],
+            cave_layers::Plane::Plan,
+        )[0]
+        .to_string();
         assert!(
             looks[&sym]["members"]
                 .as_array()

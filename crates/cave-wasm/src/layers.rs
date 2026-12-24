@@ -122,11 +122,13 @@ fn id_list(v: &[Id]) -> Value {
     v.iter().map(|i| Value::from(i.to_string())).collect()
 }
 
-/// Every layer with something on it, in list order (JSON array of `{id, name, kind: "wall" | null, own, count, show,
+/// Every layer with something on it, in list order (JSON array of `{id, name, full, plane: "plan" | "profile" |
+/// "section" | null, kind: "wall" | "profile|wall" | null, own, count, show,
 /// lock, plot, note, groups: [group id], isolated, look: {color, mm, weight, opacity, linetype, pattern, mask,
 /// maskScale, font, italic, case, spacing, sizePt, taperMm} | null}`). The drawings the survey makes (`lrud`, `label`,
 /// `passage-wall`, ...) are listed while the cave's scene has them, with a count of 0; `isolated` is true for the
-/// layers an isolate keeps.
+/// layers an isolate keeps. `name` is what a row reads inside its view's group (`Wall`), `full` what it reads
+/// everywhere else (`Profile wall`; a survey or media layer's and a layer of your own's are its name).
 #[wasm_bindgen]
 pub fn layers_list() -> String {
     read("[]", |doc| {
@@ -136,7 +138,8 @@ pub fn layers_list() -> String {
             .into_iter()
             .map(|r| {
                 json!({
-                    "id": r.id.to_string(), "name": r.name, "kind": r.kind, "own": r.own, "count": r.count,
+                    "id": r.id.to_string(), "name": r.name, "full": r.full,
+                    "plane": r.plane.map(|p| p.key()), "kind": r.kind, "own": r.own, "count": r.count,
                     "show": r.show, "lock": r.lock, "plot": r.plot, "note": r.note, "groups": id_list(&r.groups),
                     "isolated": isolated.contains(&r.id),
                     "look": r.look.as_ref().map_or(Value::Null, |l| Value::Object(look_parts(l))),
@@ -219,14 +222,29 @@ pub fn layer_delete(id_text: &str) -> String {
     layers_edit(SCOPE, |doc| cave_layers::delete_own(doc, layer))
 }
 
-/// Every layer group (JSON array of `{id, name, parent: id | null, default}`), top-level groups before their children.
+/// Every layer group (JSON array of `{id, name, parent: id | null, default, plane}`), top-level groups before their
+/// children. `plane` is the view a default view group and its default groups hold (`plan`, `profile`, `section`; the
+/// Plan, Profile and Sections groups): inside them a layer of that view reads by its short name. `null` for any other.
 #[wasm_bindgen]
 pub fn layer_groups() -> String {
     read("[]", |doc| {
-        cave_layers::groups(doc)
-            .into_iter()
+        let all = cave_layers::groups(doc);
+        let view_of = |id: Id| {
+            cave_layers::Plane::ALL
+                .into_iter()
+                .find(|p| cave_layers::group_id(p.group()) == id)
+        };
+        all.iter()
             .map(|g| {
-                json!({"id": g.id.to_string(), "name": g.name, "parent": opt_id(g.parent), "default": g.default})
+                let plane = if g.default {
+                    view_of(g.id).or_else(|| g.parent.and_then(view_of))
+                } else {
+                    None
+                };
+                json!({
+                    "id": g.id.to_string(), "name": g.name, "parent": opt_id(g.parent), "default": g.default,
+                    "plane": plane.map(|p| p.key()),
+                })
             })
             .collect()
     })
@@ -392,10 +410,11 @@ fn trip_json(
     })
 }
 
+/// Each listed layer's full name (a trip's layers are listed under the trip, not under their view's group).
 fn layer_names(doc: &Document) -> std::collections::BTreeMap<Id, String> {
     cave_layers::list(doc)
         .into_iter()
-        .map(|r| (r.id, r.name))
+        .map(|r| (r.id, r.full))
         .collect()
 }
 
@@ -485,15 +504,20 @@ pub fn layers_of(ids_json: &str) -> String {
     })
 }
 
-/// The layers the things `ids_json` may all be moved onto (JSON array of `{id, name}`): your own layers, then their
-/// kind's default layer when they share one; empty when any is a survey or media thing. What Layer of picked lists.
+/// The layers the things `ids_json` may all be moved onto (JSON array of `{id, name, full}`): your own layers of the
+/// view they were drawn in, then their kind's default layer of that view when they share one; empty when any is a
+/// survey or media thing. What Layer of picked lists (by `full`, `Profile wall`; `name` is the short `Wall`).
 #[wasm_bindgen]
 pub fn layer_move_targets(ids_json: &str) -> String {
     let wanted = ids(ids_json).unwrap_or_default();
     read("[]", |doc| {
         cave_layers::move_targets(doc, &wanted)
             .into_iter()
-            .map(|(l, name)| json!({"id": l.to_string(), "name": name}))
+            .map(|(l, name)| {
+                let full = cave_layers::target(doc, l)
+                    .map_or_else(|| name.clone(), |t| cave_layers::full_of(doc, l, &t, &name));
+                json!({"id": l.to_string(), "name": name, "full": full})
+            })
             .collect()
     })
 }
