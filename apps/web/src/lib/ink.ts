@@ -132,7 +132,8 @@ export interface SheetWords {
 const WORD_FONTS = ['sans', 'serif', 'mono', 'cond'] as const;
 
 /** The look of a kind (`style` a line's linetype, `pxPerM` the ground scale where it is, `look` its own Map Style look,
- *  `layer` the layer of its own it is on: the scene's `layer`, absent while it is on its kind's default layer). */
+ *  `layer` its layer as the scene gives it: a layer of its own, or the profile or section default layer of a thing drawn
+ *  there; absent while it is on its kind's plan default layer). */
 export type LookFn = ((kind: string, style?: string, pxPerM?: number, look?: string, layer?: string) => Look) & {
   /** On a sheet: the same looks through viewframe `f`'s VP looks (its layer overrides). */
   inFrame?: (f: FrameOverrides) => LookFn;

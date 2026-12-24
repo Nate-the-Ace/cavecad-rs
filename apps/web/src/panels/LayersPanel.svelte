@@ -12,7 +12,7 @@
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, loadEngine, type LayerRow } from '../lib/engine';
   import { openContextMenu, type MenuEntry } from '../lib/context-menu.svelte';
-  import { decideOnce, toggleTargets, tree, type DisplayRow, type Tri } from '../lib/layers-view';
+  import { decideOnce, framePlane, toggleTargets, tree, vpApplies, type DisplayRow, type Tri } from '../lib/layers-view';
   import {
     activeFrame, edit, frameState, hideExceptCurrent, isolate, layersData, layersUi, listFiltered, movePickedTo, objectsToMove, pickedLayerIds, heldObjects,
     pickLayers, removeOverrides, selectOnLayers, setLayers, switchLayers, switchTripLayers, switchTrips, unisolate, viewRows, vpSet, vpTrips,
@@ -27,6 +27,14 @@
   });
   const frameInfo = $derived(ready ? activeFrame() : null);
   const frame = $derived(frameState(frameInfo?.def));
+  /** The view the active viewframe shows: a layer of another view never shows there, so its VP cells are dimmed. */
+  const frameView = $derived(frameInfo ? framePlane(frameInfo.def.shows) : null);
+  /** False for a row whose layer is of another view than the active viewframe's (a trip's layer row by its layer). */
+  const vpLive = (r: DisplayRow): boolean => {
+    if (r.type !== 'layer' && r.type !== 'triplayer') return true;
+    const id = r.type === 'triplayer' ? r.id.slice(r.id.indexOf('|') + 1) : r.id;
+    return vpApplies(byId.get(id)?.plane, frameView);
+  };
   const byId = $derived(new Map(data.rows.map((r) => [r.id, r])));
   const shownRows = $derived(listFiltered(data.rows, layersUi.list, frame));
   const display = $derived(tree(viewRows(shownRows), data.groups, layersUi.list === 'all' ? data.trips : [], layersUi.text, frame, new Set(layersUi.collapsed)));
@@ -386,8 +394,9 @@
               {#if hasSwitch(r, c)}
                 {@const v = c === 'vpshow' ? vpOf(r) : r[c as 'show' | 'lock' | 'plot']}
                 {@const s = tri(v)}
-                <td class:vpc={c === 'vpshow'}>
-                  <button class="tg {s}" title={COLS[c]} aria-label={`${COLS[c]}: ${r.name}`} aria-pressed={s === 'mixed' ? 'mixed' : s === 'on'} onclick={(e) => flip(r, c as Part, e)}>
+                {@const dead = c === 'vpshow' && !vpLive(r)}
+                <td class:vpc={c === 'vpshow'} class:dead>
+                  <button class="tg {s}" title={dead ? `${COLS[c]}: this layer is another view's, never shown in this viewframe` : COLS[c]} aria-label={`${COLS[c]}: ${r.name}`} aria-pressed={s === 'mixed' ? 'mixed' : s === 'on'} disabled={dead} onclick={(e) => flip(r, c as Part, e)}>
                     {#if c === 'show' || c === 'vpshow'}
                       {#if s === 'off'}<EyeOff size={14} />{:else}<Eye size={14} />{/if}
                     {:else if c === 'lock'}
@@ -399,8 +408,9 @@
                 </td>
               {:else if l && c !== 'show' && c !== 'lock' && c !== 'plot' && c !== 'vpshow'}
                 {@const lv = lookValue(l, c)}
-                <td class:vpc={c.startsWith('vp')} class:over={lv.over}>
-                  {#if !l.look}
+                {@const dead = c.startsWith('vp') && !vpLive(r)}
+                <td class:vpc={c.startsWith('vp')} class:over={lv.over} class:dead>
+                  {#if !l.look || dead}
                     <span class="lt">—</span>
                   {:else if c === 'color' || c === 'vpcolor'}
                     <button class="sw" style:background={lv.value} title={lv.text} aria-label={`${COLS[c]}: ${l.name}`} onclick={(e) => openPicker(l, c, e)}></button>
@@ -448,6 +458,7 @@
   tr.dim td { opacity: 0.45; }
   tr.group td.n, tr.ungrouped td.n, tr.trips td.n, tr.trip td.n { color: var(--muted); font-weight: 600; }
   .tw { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+  td.dead { opacity: 0.35; }
   .name { overflow: hidden; text-overflow: ellipsis; }
   .name.muted { color: var(--muted); }
   .date { color: var(--dim); font-weight: 400; margin-left: 4px; }
