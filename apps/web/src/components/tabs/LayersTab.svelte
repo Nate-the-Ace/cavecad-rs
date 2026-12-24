@@ -90,7 +90,7 @@
   }
 
   const FILTERS: [ListFilter, string][][] = [
-    [['all', 'All'], ['overrides', 'Viewport overrides'], ['hidden', 'Hidden']],
+    [['all', 'All'], ['overrides', 'Overrides'], ['hidden', 'Hidden']],
     [['locked', 'Locked'], ['noplot', 'Not plotted']],
   ];
   const frameHasOverrides = $derived(!!frameInfo && Object.keys(frameInfo.def.layers ?? {}).length > 0);
@@ -152,7 +152,7 @@
     {#each FILTERS as line, n (n)}
       <div class="row">
         {#each line as [id, label] (id)}
-          <button class="btn" class:on={layersUi.list === id} aria-pressed={layersUi.list === id} disabled={id === 'overrides' && !frameInfo} onclick={() => (layersUi.list = id)}>{label}</button>
+          <button class="btn" class:on={layersUi.list === id} aria-pressed={layersUi.list === id} title={id === 'overrides' ? 'Viewport overrides' : undefined} disabled={id === 'overrides' && !frameInfo} onclick={() => (layersUi.list = id)}>{label}</button>
         {/each}
       </div>
     {/each}
