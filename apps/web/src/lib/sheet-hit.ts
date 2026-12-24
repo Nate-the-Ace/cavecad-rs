@@ -74,12 +74,12 @@ const screenOf = (w: SheetWindow, h: number, px: number) => (q: number[]): Pt =>
 /**
  * The ids of the drawn things under paper point `p` (inches from the lower left), topmost first: lines, symbols and words
  * within reach, then the areas it is inside. Only what the window seen there shows counts; a section cell and bare paper
- * give none. `hidden` is the Show menu's test (a kind switched off is not drawn, so it is not picked).
+ * give none. A hidden layer's things never reach the sheet, so they are never picked.
  */
-export function sheetHits(windows: SheetWindow[], h: number, lines: SheetLine[], p: [number, number], px: number, hidden: (kind: string) => boolean = () => false, reachPx = SHEET_REACH_PX): string[] {
+export function sheetHits(windows: SheetWindow[], h: number, lines: SheetLine[], p: [number, number], px: number, reachPx = SHEET_REACH_PX): string[] {
   const w = windowAt(windows, p);
   if (!w || w.section) return [];
-  const shown = lines.filter((l) => w.shows(l) && !hidden(l.kind)).map((l) => ({ ...l, points: l.points.map((q) => [q[0], q[1]] as Pt) }));
+  const shown = lines.filter((l) => w.shows(l)).map((l) => ({ ...l, points: l.points.map((q) => [q[0], q[1]] as Pt) }));
   const to = screenOf(w, h, px);
   return linesAt(shown, to, p[0] * px, (h - p[1]) * px, reachPx, px / 25.4).map((i) => shown[i].id);
 }
@@ -88,8 +88,8 @@ export function sheetHits(windows: SheetWindow[], h: number, lines: SheetLine[],
  * Draws the picked things over the drawn sheet in `color` (the app's accent): a line traced thick, an area tinted, a
  * symbol ringed, words boxed. Each window draws only inside itself and not under windows laid over it.
  */
-export function drawSheetPicks(g: CanvasRenderingContext2D, windows: SheetWindow[], h: number, lines: SheetLine[], ids: ReadonlySet<string>, px: number, color: string, hidden: (kind: string) => boolean = () => false): void {
-  const picked = lines.filter((l) => ids.has(l.id) && !hidden(l.kind));
+export function drawSheetPicks(g: CanvasRenderingContext2D, windows: SheetWindow[], h: number, lines: SheetLine[], ids: ReadonlySet<string>, px: number, color: string): void {
+  const picked = lines.filter((l) => ids.has(l.id));
   if (!picked.length) return;
   const P = (q: [number, number]): [number, number] => [q[0] * px, (h - q[1]) * px];
   windows.forEach((w, i) => {

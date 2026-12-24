@@ -21,7 +21,7 @@ const wall: SheetLine = { id: 'w1', kind: 'wall', closed: false, points: [[-10, 
 // a symbol at (15, 10) m, 1 m across (0.1 in = 10 px): lands at (4.5, 3.5) on the paper
 const sym: SheetLine = { id: 's1', kind: 'sym-stal', closed: false, points: [[15, 10, 0], [15, 11, 0]] };
 const lines = [wall, sym];
-const hits = (frames: PlacedFrame[], p: [number, number], hidden?: (k: string) => boolean) => sheetHits(storedWindows(frames), H, lines, p, PX, hidden);
+const hits = (frames: PlacedFrame[], p: [number, number]) => sheetHits(storedWindows(frames), H, lines, p, PX);
 
 eq(hits([main], [3, 2.5]), ['w1'], 'a point on the line hits it');
 eq(hits([main], [3, 2.53]), ['w1'], 'a point 3 px off the line is within reach');
@@ -35,7 +35,6 @@ const vpHits = (frames: PlacedFrame[], p: [number, number]) => sheetHits(storedW
 eq(vpHits([frame('main', [1, 1, 5, 4], { layers: { 'L-wall': { show: false } } })], [3, 2.5]), [], 'a layer the frame hides is not picked');
 eq(vpHits([frame('main', [1, 1, 5, 4], { layers: { 'L-wall': { color: '#ff0000' } } })], [3, 2.5]), ['w1'], 'a VP colour alone hides nothing');
 eq(vpHits([frame('main', [1, 1, 5, 4], { hide: ['w1'] })], [3, 2.5]), [], "a thing the frame's trip override hides is not picked");
-eq(hits([main], [3, 2.5], (k) => k === 'wall'), [], 'a kind the Show menu hides is not picked');
 eq(hits([frame('cell', [1, 1, 5, 4], { shows: 'section:A1' })], [3, 2.5]), [], 'a section cell shows no map: nothing picked');
 // a detail frame laid over the main one shows its own map: the main frame's line is not under the point there
 const detail = frame('detail', [2.5, 2, 3.5, 3], { center: [100, 100], k: 0.5 });
