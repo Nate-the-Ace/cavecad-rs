@@ -1,7 +1,7 @@
 //! The layer list (derived, never stored): every layer with at least one live thing on it, and what each layer is.
 
 use crate::catalogue;
-use crate::effective::kind_and_layer;
+use crate::effective::{kind_and_layer, type_kind};
 use crate::{default_layer_id, kind_of, layer_entity};
 use cave_doc::{Document, Entity, Field, Kind};
 use cave_id::Id;
@@ -212,8 +212,26 @@ pub(crate) fn name_of(doc: &Document, layer: Id, t: &Target) -> String {
         return given;
     }
     match t {
-        Target::Default(k) => catalogue::kind_ref(k).map_or_else(|| k.clone(), |c| c.name.clone()),
+        Target::Default(k) => {
+            catalogue::kind_ref(k).map_or_else(|| unknown_name(k), |c| c.name.clone())
+        }
         Target::Own => String::new(),
+    }
+}
+
+/// The name of a kind the catalogue does not know: a symbol key no library has (`sym-odd-thing@2`) reads as words
+/// (`Odd thing`); any other type keeps its key.
+fn unknown_name(k: &str) -> String {
+    if !cave_symbols::is_symbol_key(k) {
+        return k.to_string();
+    }
+    let r = cave_symbols::SymbolRef::parse(k);
+    let words = r.name.trim_start_matches("sym-").replace(['-', '_'], " ");
+    let words = words.trim();
+    let mut c = words.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().chain(c).collect(),
+        None => "Symbol".to_string(),
     }
 }
 
@@ -228,6 +246,7 @@ pub fn list(doc: &Document) -> Vec<LayerRow> {
 /// the scene's present types (`Scene::types`). Such a layer is listed with a count of 0; a kind that also has things
 /// (`centerline`, `wall`, ...) is listed once, with its own count. Closure and tie legs are counted on Centreline
 /// (the cave cannot tell a closing leg without solving the survey), so their rows read 0 too.
+/// A drawn type in `derived` stands for its layer kind: a symbol key (`sym-stalactite`) lists its family's layer.
 pub fn list_with(doc: &Document, derived: &[String]) -> Vec<LayerRow> {
     let mut used: BTreeMap<Id, (usize, Option<String>)> = BTreeMap::new();
     for id in things(doc) {
@@ -241,13 +260,14 @@ pub fn list_with(doc: &Document, derived: &[String]) -> Vec<LayerRow> {
         }
     }
     for k in derived {
-        let k = k.trim();
-        if k.is_empty() {
+        if k.trim().is_empty() {
             continue;
         }
-        let entry = used.entry(default_layer_id(k)).or_insert((0, None));
+        // the scene lists drawn types as drawn (`sym-stalactite`): a symbol is on its family's layer
+        let k = type_kind(k);
+        let entry = used.entry(default_layer_id(&k)).or_insert((0, None));
         if entry.1.is_none() {
-            entry.1 = Some(k.to_string());
+            entry.1 = Some(k);
         }
     }
     let o = cave_draw::map_style(doc);

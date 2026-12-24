@@ -489,6 +489,28 @@ mod tests {
     }
 
     #[test]
+    fn a_placed_stalactite_lists_formations_under_symbols_and_no_sym_layer() {
+        open_demo(PITFALL);
+        let pts = "[[0,5],[1,5]]";
+        assert_eq!(
+            add_map_line("sym-stalactite", pts, "", false, true, "", ""),
+            "ok"
+        );
+        let r = rows();
+        let names: Vec<&str> = r.iter().filter_map(|x| x["name"].as_str()).collect();
+        assert!(
+            r.iter().all(|x| {
+                !x["name"].as_str().unwrap_or("").starts_with("sym-")
+                    && !x["kind"].as_str().unwrap_or("").starts_with("sym-")
+            }),
+            "{names:?}"
+        );
+        let fam = row(&kind_layer("symfam-formations"));
+        assert_eq!(fam["name"], "Formations", "{names:?}");
+        assert_eq!(fam["count"], 1);
+    }
+
+    #[test]
     fn the_list_shows_used_layers_and_the_drawings_the_survey_makes() {
         open_demo(PITFALL);
         let r = rows();

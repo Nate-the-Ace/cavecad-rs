@@ -733,3 +733,51 @@ fn derived_drawings_layers_are_listed_when_the_scene_has_them() {
         "plain list keeps only layers with things"
     );
 }
+
+// ---------------------------------------------------------------- symbols are on their family's layer
+
+#[test]
+fn a_placed_symbol_lists_its_family_under_symbols_and_never_its_own_key() {
+    let mut d = Document::new(ActorId(1));
+    let s = feature(&mut d, "s", "sym-stalactite");
+    // the scene lists the drawn type as drawn; it still names only the family's layer
+    let derived = vec!["sym-stalactite".to_string(), "lrud".to_string()];
+    let rows = list_with(&d, &derived);
+    let fam = default_layer_id("symfam-formations");
+    assert!(
+        rows.iter().all(|r| !r.name.starts_with("sym-")
+            && r.kind.as_deref().is_none_or(|k| !k.starts_with("sym-"))),
+        "{:?}",
+        rows.iter().map(|r| &r.name).collect::<Vec<_>>()
+    );
+    let f = rows.iter().find(|r| r.id == fam).unwrap();
+    assert_eq!(f.name, "Formations");
+    assert_eq!(f.count, 1);
+    assert_eq!(f.kind.as_deref(), Some("symfam-formations"));
+    let gs = groups(&d);
+    let filed: Vec<_> = gs.iter().filter(|g| f.groups.contains(&g.id)).collect();
+    assert_eq!(filed.len(), 1);
+    assert_eq!(filed[0].name, "Formations");
+    let top = gs.iter().find(|g| Some(g.id) == filed[0].parent).unwrap();
+    assert_eq!(top.name, "Symbols");
+    assert_eq!(effective_layer(&d, s), Some(fam));
+    // hiding the family hides the symbol
+    run(&mut d, |d| set_show(d, fam, false));
+    assert!(
+        !list_with(&d, &derived)
+            .iter()
+            .find(|r| r.id == fam)
+            .unwrap()
+            .show
+    );
+}
+
+#[test]
+fn an_unknown_symbol_reads_as_words_not_its_key() {
+    let mut d = Document::new(ActorId(1));
+    feature(&mut d, "s", "sym-odd-blob@2");
+    let rows = list_with(&d, &["sym-odd-blob@2".to_string()]);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].name, "Odd blob");
+    assert_eq!(rows[0].count, 1);
+}
