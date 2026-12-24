@@ -1588,8 +1588,11 @@ pub fn last_added_id() -> String {
 
 /// Pastes several drawn lines into one view as ONE undoable edit. `view` is `map`, `profile` or `section`;
 /// `target` is the run (profile) or the station (section) they go on, empty for the map. `items` is JSON:
-/// `[{kind, points: [[x, y], ...], widths?: [...], closed?: bool, text?: string, style?: string, straight?: string}]` in
-/// that view's own space (`straight`: which stretches are straight, one `0` or `1` per point; ignored unless it fits). Returns `{"ids": [...]}` (the new lines, in order) or `error: ...`.
+/// `[{kind, points: [[x, y], ...], widths?: [...], closed?: bool, text?: string, style?: string, straight?: string,
+/// layer?: string}]` in that view's own space (`straight`: which stretches are straight, one `0` or `1` per point;
+/// ignored unless it fits; `layer`: the layer it was copied from, kept when that is a live layer of your own of this
+/// view, else the line goes on its kind's layer of this view). Returns `{"ids": [...]}` (the new lines, in order) or
+/// `error: ...`.
 #[wasm_bindgen]
 pub fn paste_lines(view: &str, target: &str, adjusted: bool, items: &str) -> String {
     #[derive(serde::Deserialize)]
@@ -1606,6 +1609,8 @@ pub fn paste_lines(view: &str, target: &str, adjusted: bool, items: &str) -> Str
         style: String,
         #[serde(default)]
         straight: String,
+        #[serde(default)]
+        layer: String,
     }
     let Ok(items) = serde_json::from_str::<Vec<Item>>(items) else {
         return "error: unreadable lines".into();
@@ -1658,6 +1663,19 @@ pub fn paste_lines(view: &str, target: &str, adjusted: bool, items: &str) -> Str
                 cave_draw::with_style(actions, id, &it.style).map_err(|e| format!("{e:?}"))?;
             let actions = cave_draw::with_straight(actions, id, &it.straight, it.points.len());
             all.extend(actions);
+            // a line copied from a layer of your own keeps it when pasted into that layer's view (AutoCAD keeps a
+            // pasted object's layer); into another view, or once that layer is gone, it goes on its kind's layer
+            if let Some(layer) = it.layer.trim().parse::<cave_id::Id>().ok().filter(|l| {
+                cave_layers::target(doc, *l) == Some(cave_layers::Target::Own)
+                    && cave_layers::layer_plane(doc, *l)
+                        == Some(cave_layers::Plane::from_view(view))
+            }) {
+                all.push(cave_doc::Action::Set {
+                    id,
+                    field: cave_doc::Field::FeatureLayer,
+                    value: cave_doc::Value::Ref(Some(layer)),
+                });
+            }
             made.push(id.to_string());
         }
         let edit = doc.edit(all).map_err(|e| format!("{e:?}"))?;

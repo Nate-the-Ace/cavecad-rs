@@ -1,10 +1,23 @@
 // Pure logic of the Layers panel: the display rows, who a click acts on, the mixed-set rule, theme colour.
 // No Svelte and no engine here; the panel feeds it from the engine's layer doors.
 
-/** One listed layer (a layer with at least one live thing on it). */
-export interface LayerRow { id: string; name: string; own: boolean; count: number; show: boolean; lock: boolean; plot: boolean; color: string; weight: number | null; linetype: string; opacity: number; groups: string[]; kinds: string[] }
-/** A layer group; `parent` is another group's id (one level at most) or null. */
-export interface GroupRow { id: string; name: string; parent: string | null }
+/** The view a drawn thing (and its layers) belongs to. */
+export type Plane = 'plan' | 'profile' | 'section';
+/**
+ * One listed layer (a layer with at least one live thing on it). `name` is what it reads inside its view's group
+ * (`Wall`); `full` everywhere else (`Profile wall`; absent: the name); `plane` the view its things are drawn in (absent
+ * or null: a survey or media layer, shared by every view).
+ */
+export interface LayerRow { id: string; name: string; full?: string; plane?: Plane | null; own: boolean; count: number; show: boolean; lock: boolean; plot: boolean; color: string; weight: number | null; linetype: string; opacity: number; groups: string[]; kinds: string[] }
+/** A layer group; `parent` is another group's id (one level at most) or null; `plane` the view a Plan, Profile or
+ *  Sections group (or a default group inside one) holds. */
+export interface GroupRow { id: string; name: string; parent: string | null; plane?: Plane | null }
+
+/** What a layer reads as in group `group` (null: outside any group): its short name inside a group of its own view,
+ *  its full name anywhere else (Nathan, 2026-12-23: the group says the view). */
+export function layerLabel(l: Pick<LayerRow, 'name' | 'full' | 'plane'>, group: Pick<GroupRow, 'plane'> | null | undefined): string {
+  return l.plane && group?.plane === l.plane ? l.name : (l.full ?? l.name);
+}
 /** A trip's switches for the things it has on one layer. */
 export interface TripLayerRow { layer: string; show: boolean; lock: boolean; plot: boolean; count: number }
 /** An automatic Trips-section entry with its switches and the layers it has things on. */
@@ -39,15 +52,17 @@ export function decideOnce(states: boolean[]): boolean {
   return !states.some((s) => s);
 }
 
-/** Layer colour as shown on a view: near-black reads as the dark theme's text colour, near-white as the light theme's. */
-export function colour7(hex: string, dark: boolean): string {
+/** Layer colour as shown on a view (spec C8, AutoCAD's colour 7): near-black reads as the theme's text colour on a dark
+ *  view, near-white as it on a light one. `text` is the theme's text colour now (`--text`); the usual ones when unknown. */
+export function colour7(hex: string, dark: boolean, text?: string): string {
   const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
   if (!m) return hex;
   const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1];
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
   const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  if (dark && lum < 0.12) return '#ecf5fe';
-  if (!dark && lum > 0.9) return '#1a1a1a';
+  const t = text?.trim();
+  if (dark && lum < 0.12) return t || '#ecf5fe';
+  if (!dark && lum > 0.9) return t || '#1a1a1a';
   return hex;
 }
 
@@ -67,14 +82,14 @@ export function tree(layers: LayerRow[], groups: GroupRow[], trips: TripRow[], f
   const gById = new Map(groups.map((g) => [g.id, g]));
   const vp = (ls: LayerRow[]): Pick<DisplayRow, 'vpShow' | 'overridden'> =>
     frame ? { vpShow: roll(ls.map((l) => !frame.vpHidden.has(l.id))), overridden: ls.some((l) => isOverridden(l.id, frame)) } : {};
-  const layerRow = (l: LayerRow, depth: number, under = ''): DisplayRow => ({ type: 'layer', id: l.id, key: `${under}/${l.id}`, depth, name: l.name, show: l.show, lock: l.lock, plot: l.plot, ...vp([l]) });
+  const layerRow = (l: LayerRow, depth: number, under = ''): DisplayRow => ({ type: 'layer', id: l.id, key: `${under}/${l.id}`, depth, name: layerLabel(l, gById.get(under)), show: l.show, lock: l.lock, plot: l.plot, ...vp([l]) });
   const groupRow = (type: 'group' | 'ungrouped', id: string, depth: number, name: string, ls: LayerRow[]): DisplayRow =>
     ({ type, id, key: `${type}:${id}`, depth, name, show: roll(ls.map((l) => l.show)), lock: roll(ls.map((l) => l.lock)), plot: roll(ls.map((l) => l.plot)), ...vp(ls) });
 
   const match = matcher(filterText);
   if (match) {
     const groupNames = (id: string): string[] => { const g = gById.get(id); return g ? [g.name, ...(g.parent ? groupNames(g.parent) : [])] : []; };
-    return layers.filter((l) => match(l.name) || l.groups.some((g) => groupNames(g).some(match))).map((l) => layerRow(l, 0));
+    return layers.filter((l) => match(l.name) || match(l.full ?? l.name) || l.groups.some((g) => groupNames(g).some(match))).map((l) => layerRow(l, 0));
   }
 
   const out: DisplayRow[] = [];
@@ -103,7 +118,7 @@ export function tree(layers: LayerRow[], groups: GroupRow[], trips: TripRow[], f
   if (trips.length) {
     out.push({ type: 'trips', id: 'trips', key: 'trips:trips', depth: 0, name: 'Trips', show: roll(trips.map((t) => t.show)), lock: roll(trips.map((t) => t.lock)), plot: roll(trips.map((t) => t.plot)) });
     if (!collapsed.has('trips')) {
-      const nameOf = new Map(layers.map((l) => [l.id, l.name]));
+      const nameOf = new Map(layers.map((l) => [l.id, layerLabel(l, null)]));
       for (const t of trips) {
         out.push({ type: 'trip', id: t.id, key: `trip:${t.id}`, depth: 1, name: t.name, show: t.show, lock: t.lock, plot: t.plot });
         if (collapsed.has(t.id)) continue;

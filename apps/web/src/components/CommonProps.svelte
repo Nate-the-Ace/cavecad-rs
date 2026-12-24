@@ -147,9 +147,9 @@
     list.filter((p) => p.control === 'length').map((len) => ({ len, open: list.find((p) => p.id === `${len.id}_open`) }));
   /** The histories these edits go to: stations and shots in Stations, a drawn object in the view it was drawn in. */
   const scopes = $derived.by<{ scope: Scope; label: string }[]>(() => {
-    const names: Record<string, string> = { stations: 'the survey', map: 'the map', profile: 'the profile', section: 'the cross section', scans: 'the scans', cavers: 'the Cavers list', photos: 'Photos', notes: 'Notes', notebook: 'the notebook', sheets: 'the sheets', settings: 'settings' };
+    const names: Record<string, string> = { stations: 'the survey', map: 'the map', profile: 'the profile', section: 'the cross section', scans: 'the scans', cavers: 'the Cavers list', photos: 'Photos', notes: 'Notes', notebook: 'the notebook', sheets: 'the sheets', settings: 'settings', layers: 'the layers' };
     const seen = new Set<string>();
-    const own: Record<string, string> = { scan: 'scans', scanpage: 'scans', caver: 'cavers', photo: 'photos', voice: 'notes', measure: 'photos', trip: 'notebook', member: 'notebook', viewframe: 'sheets', sectiongrid: 'sheets', sheet: 'sheets', halo: 'settings' };
+    const own: Record<string, string> = { scan: 'scans', scanpage: 'scans', caver: 'cavers', photo: 'photos', voice: 'notes', measure: 'photos', trip: 'notebook', member: 'notebook', viewframe: 'sheets', sectiongrid: 'sheets', sheet: 'sheets', halo: 'settings', layer: 'layers' };
     for (const s of subjects) seen.add(s.type === 'drawn' ? (s.data as { view: string }).view : (own[s.type] ?? 'stations'));
     return [...seen].map((scope) => ({ scope: scope as Scope, label: `in ${names[scope] ?? scope}` }));
   });

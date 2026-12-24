@@ -1,6 +1,6 @@
 // Sheets resolve a drawn thing's look through its layer: the thing's own look wins (laid on by ink.ts), then a viewframe's
 // override for its layer, then a layer of its own's look, else its kind's palette entry exactly as before layers.
-import { readLayerLooks, sheetBase, NO_LAYER_LOOKS, type FrameLook } from '../src/lib/layer-looks.ts';
+import { readLayerLooks, sheetBase, workingLook, NO_LAYER_LOOKS, type FrameLook } from '../src/lib/layer-looks.ts';
 import { parseItemLook } from '../src/lib/item-look.ts';
 import type { TypeStyle } from '../src/lib/engine.ts';
 
@@ -42,6 +42,36 @@ eq(sheetBase('wall', wall, undefined, looks, new Map())=== wall, true, 'an empty
 const item = parseItemLook('#ff0000;;;;;;');
 eq(item.color ?? framed.color, '#ff0000', 'object override wins');
 eq(item.mm ?? framed.mm, 0.9, 'parts the object leaves By Kind follow its layer');
+
+// working views with the Layer looks switch on: the layer's look, the thing's own look on top, colour 7 for the theme
+const wDark = workingLook('wall', wall, undefined, looks, undefined, true)!;
+eq([wDark.color, wDark.weight, wDark.opacity, wDark.pattern], ['#ecf5fe', 2.4, 1, []], 'near-black default layer shown light on dark');
+eq(workingLook('wall', wall, undefined, looks, undefined, false)!.color, '#111111', 'near-black stays black on light');
+const wOwn = workingLook('wall', wall, 'L-own', looks, undefined, true)!;
+eq([wOwn.color, wOwn.mm, wOwn.weight, wOwn.pattern], ['#00ff00', 0.9, 2.4, [2, -1]], 'own layer colour, mm and pattern (weight as the layer sends it)');
+const wItem = workingLook('wall', wall, 'L-own', looks, '#ff0000;0.5;0.4;1;;;', true)!;
+eq([wItem.color, wItem.mm, wItem.weight, wItem.opacity], ['#ff0000', 0.5, 3, 0.4], 'object override wins: colour, weight (mm x 6), opacity');
+eq(workingLook('wall', wall, undefined, looks, '#000000;;;;;;', true)!.color, '#ecf5fe', 'an object colour of near-black is colour 7 too');
+eq(workingLook('nope', undefined, undefined, looks, undefined, true), undefined, 'unknown kind: caller draws it as today');
+eq(workingLook('wall', wall, undefined, looks, undefined, true, '#c0c8d0')!.color, '#c0c8d0', 'near-black shows in the theme text colour given');
+eq('mask' in wItem, false, 'no masks in the working views');
+
+// a thing drawn in a profile is on the Profile Wall layer (the scene names it): its kind's palette entry with only the
+// parts set on that layer over it, so it looks like the plan wall until styled apart; frames find it by that layer
+{
+  const vl = readLayerLooks({
+    'L-wall': { kind: 'wall', own: false, plane: 'plan', color: '#111111', ...parts },
+    'L-pwall': { kind: 'profile|wall', own: false, plane: 'profile', color: '#111111', ...parts, parts: {} },
+    'L-pwall2': { kind: 'profile|wall', own: false, plane: 'profile', color: '#0000ff', ...parts, parts: { color: '#0000ff' } },
+  });
+  eq(sheetBase('wall', wall, 'L-pwall', vl)!.color, '#111111', 'a profile wall with no look of its own is drawn as the plan wall');
+  const blue = sheetBase('wall', wall, 'L-pwall2', vl)!;
+  eq([blue.color, blue.mm, blue.line], ['#0000ff', 0.4, true], 'only the parts set on the profile layer change');
+  eq(sheetBase('wall', wall, undefined, vl) === wall, true, 'the plan wall keeps its palette entry');
+  const vpFrame = new Map<string, FrameLook>([['L-pwall', { color: '#ff0000' }]]);
+  eq(sheetBase('wall', wall, 'L-pwall', vl, vpFrame)!.color, '#ff0000', "a frame's override of Profile wall reaches the profile wall");
+  eq(sheetBase('wall', wall, undefined, vl, vpFrame) === wall, true, "and never the plan wall");
+}
 
 if (failed) { console.error(`${failed} layer look check(s) failed`); process.exit(1); }
 console.log('layer looks ok');

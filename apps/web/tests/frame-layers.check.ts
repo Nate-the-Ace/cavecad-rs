@@ -86,6 +86,9 @@ const entries = [{ kind: 'wall' }, { kind: 'centerline' }, { kind: 'pit' }];
 const lay = (k: string) => ({ wall: 'L-wall', centerline: 'L-c' })[k];
 eq(printedLegend(entries, true, noplot, lay).map((e) => e.kind), ['centerline', 'pit'], 'Plot off: not in the printed legend');
 eq(printedLegend(entries, false, noplot, lay).length, 3, 'the preview lists it');
+// an entry is a layer: it is judged by its own layer (two layers of one kind, one not plotted)
+const byLayer = [{ kind: 'wall', layer: 'L-wall' }, { kind: 'wall', layer: 'L-mine' }];
+eq(printedLegend(byLayer, true, noplot, lay).map((e) => e.layer), ['L-mine'], 'Plot judged by the entry\'s own layer');
 
 if (failed) {
   console.error(`${failed} frame-layers check(s) failed`);

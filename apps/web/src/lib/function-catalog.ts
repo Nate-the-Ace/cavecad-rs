@@ -55,14 +55,17 @@ export function buildCatalog(src: CatalogSource): FunctionDef[] {
   const lineTypes = src.lineGroups.flatMap((g) => g.tools.filter((t) => !OWN_FUNCTION.has(t.key)).map((t) => ({ value: t.key, label: t.label, group: g.name })));
   const has = (key: string) => src.lineGroups.some((g) => g.tools.some((t) => t.key === key));
   const fn = (id: string, label: string, group: string, hint: string, options: FunctionOption[] = []): FunctionDef => ({ id, label, group, hint, options });
+  /** Which layer what is drawn goes on (spec 2026-12-23-layers-design): a name, since a shortcut follows the account into every cave. */
+  const layer: FunctionOption = { id: 'layer', label: 'Layer', hint: 'The layer what is drawn goes on, by name. A cave without that layer puts it on its usual one.', kind: 'text', placeholder: 'Layer name' };
 
   const draw: FunctionDef[] = [
     fn('draw.line', 'Line', 'Draw', 'Draw a line in the Map, Profile or Cross Section. With no type set it draws the type used last.', [
       { id: 'type', label: 'Type', hint: 'What the line is: a wall, a ledge, a pit edge, ...', kind: 'choice', choices: lineTypes },
+      layer,
       ...preset(lineTypes[0]?.value ?? 'wall'),
     ]),
-    ...(has('text') ? [fn('draw.text', 'Text', 'Draw', 'Place words in a view.', preset('text', { symbolSize: 'Size' }))] : []),
-    ...(has('callout') ? [fn('draw.callout', 'Note with leader', 'Draw', 'Place a note with a leader line to what it is about.', preset('callout', { label: 'Note', symbolSize: 'Size' }))] : []),
+    ...(has('text') ? [fn('draw.text', 'Text', 'Draw', 'Place words in a view.', [layer, ...preset('text', { symbolSize: 'Size' })])] : []),
+    ...(has('callout') ? [fn('draw.callout', 'Note with leader', 'Draw', 'Place a note with a leader line to what it is about.', [layer, ...preset('callout', { label: 'Note', symbolSize: 'Size' })])] : []),
     fn('draw.fill', 'Area fill', 'Draw', 'Draw all the way round an area to fill it. With no fill set it uses the one used last.', [
       {
         id: 'fill',
@@ -71,10 +74,12 @@ export function buildCatalog(src: CatalogSource): FunctionDef[] {
         kind: 'choice',
         choices: [...src.fills.map((f) => ({ value: f.key, label: f.label })), ...src.customFills.map((name) => ({ value: `pat:${name}`, label: name, group: 'Your fills' }))],
       },
+      layer,
       ...preset('fill-'),
     ]),
     fn('draw.symbol', 'Symbol', 'Draw', 'Place a symbol. With no symbol set it places the one used last.', [
       { id: 'symbol', label: 'Symbol', hint: 'Which symbol to place', kind: 'choice', choices: src.symbols.map((s) => ({ value: s.key, label: s.name, group: s.category })) },
+      layer,
       ...preset('sym-'),
     ]),
     fn('draw.brush', 'Brush', 'Draw', 'Drag through a passage on the Map to strew rock where you swept.', [
@@ -110,6 +115,7 @@ export function buildCatalog(src: CatalogSource): FunctionDef[] {
     ]),
     toggle('snap.toggle', 'Object snap', 'Picked points snap to what is drawn.'),
     toggle('view.ink', 'Ink style', 'Every line drawn as if inked by hand.'),
+    toggle('view.layer-looks', 'Layer looks', "Every line in its layer's look, as on sheets."),
     toggle('view.depth-shade', 'Depth shading', 'The passage floor washed darker the deeper it lies.'),
     toggle('view.halo', 'Rock halo', 'The rock around the passage.'),
     toggle('view.lock', 'Lock view', 'Keep the Map from turning: pan and zoom only.'),

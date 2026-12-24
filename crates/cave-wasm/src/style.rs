@@ -98,13 +98,63 @@ pub(crate) fn look_parts(look: &KindLook) -> serde_json::Map<String, serde_json:
     }
 }
 
+/// The look parts set in `p` only, named as [`look_parts`] names them (a profile or section default layer's own parts).
+fn set_parts(p: &cave_style::PartLook) -> serde_json::Map<String, serde_json::Value> {
+    let mut m = serde_json::Map::new();
+    let mut put = |k: &str, v: serde_json::Value| {
+        m.insert(k.into(), v);
+    };
+    if let Some(c) = p.color {
+        put("color", c.hex().into());
+    }
+    if let Some(w) = p.weight_mm {
+        put("mm", ((w * 1000.0).round() / 1000.0).into());
+        put("weight", (w * PX_PER_MM).into());
+    }
+    if let Some(o) = p.opacity {
+        put("opacity", o.into());
+    }
+    if let Some(lt) = &p.linetype {
+        put("linetype", lt.clone().into());
+        put("pattern", pattern_of(lt).into());
+    }
+    if let Some(v) = p.mask {
+        put("mask", v.into());
+    }
+    if let Some(v) = p.mask_scale {
+        put("maskScale", v.into());
+    }
+    if let Some(v) = p.font {
+        put("font", v.name().into());
+    }
+    if let Some(v) = p.italic {
+        put("italic", v.into());
+    }
+    if let Some(v) = p.case {
+        put("case", v.name().into());
+    }
+    if let Some(v) = p.spacing_em {
+        put("spacing", v.into());
+    }
+    if let Some(v) = p.size_pt {
+        put("sizePt", v.into());
+    }
+    if let Some(v) = p.taper_mm {
+        put("taperMm", v.into());
+    }
+    m
+}
+
 /// Every layer's resolved look as JSON `{"<layer id>": {"kind": "wall" | null, "own": bool, "color", "mm", "weight",
 /// "opacity", "linetype", "pattern", "mask", "maskScale", "font", "italic", "case", "spacing", "sizePt", "taperMm"}}`
 /// (the look parts as in [`palette`]): each default layer that has a look (exactly its kind's palette look) and every
 /// layer of your own (its fields over the preset's plain look). Sheets draw a thing on a layer of your own in that
 /// layer's look, then the thing's own look on top; a thing on its default layer keeps its palette entry. A default layer
 /// other type keys fall under also lists them as `members` (`symfam-formations`: `["sym-stalactite", ...]`), so the
-/// web finds a point symbol's layer (and its viewframe overrides) from its type.
+/// web finds a point symbol's layer (and its viewframe overrides) from its type. `plane` is the view its things are
+/// drawn in (`plan`, `profile`, `section`; `null` for a survey layer); a profile or section default layer also gives
+/// `parts`, only the look parts set on it, which a sheet lays over the thing's kind look (the scene names that layer
+/// beside each thing drawn there).
 #[wasm_bindgen]
 pub fn layer_looks() -> String {
     let (all, members) = DOC.with(|d| {
@@ -135,6 +185,13 @@ pub fn layer_looks() -> String {
                 l.kind.map_or(serde_json::Value::Null, Into::into),
             );
             m.insert("own".into(), l.own.into());
+            m.insert(
+                "plane".into(),
+                l.plane.map_or(serde_json::Value::Null, |p| p.key().into()),
+            );
+            if !l.own && l.plane.is_some_and(|p| p != cave_layers::Plane::Plan) {
+                m.insert("parts".into(), set_parts(&l.parts).into());
+            }
             (l.id.to_string(), serde_json::Value::Object(m))
         })
         .collect();
@@ -428,20 +485,10 @@ pub fn copy_item_look(from_id: &str, to_ids_json: &str) -> String {
     }
 }
 
-/// Use for kind: writes the drawn thing `id`'s own look parts into its kind's Map Style settings and clears the thing
-/// back to By Kind, as one edit recorded in the `settings` history (one Undo there restores both). Returns `ok` or
-/// `error: ...`.
-#[wasm_bindgen]
-pub fn item_look_to_kind(id: &str) -> String {
-    let Ok(item) = id.parse::<cave_id::Id>() else {
-        return "error: no such line".into();
-    };
-    settings_edit(|doc| cave_draw::item_look_to_kind(doc, item))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layers::item_look_to_layer;
     use crate::{add_map_line, line_info, map_lines, open_demo, undo};
 
     const CAVE: &str = r#"{"unit":"m","name":"t","shots":[
@@ -950,19 +997,25 @@ mod tests {
     }
 
     #[test]
-    fn use_for_kind_is_one_step_in_settings() {
+    fn use_for_layer_is_one_step_in_layers() {
         open_demo(CAVE);
         let id = draw_wall("text", 5.0);
         assert_eq!(set_line_look_in("sheets", &id, "color", "#00aa00"), "ok");
         assert_eq!(set_line_look_in("sheets", &id, "italic", "1"), "ok");
-        assert_eq!(item_look_to_kind(&id), "ok");
+        assert_eq!(item_look_to_layer(&id), "ok");
         assert_eq!(look_of(&id), ";;;;;;");
         assert_eq!(entry_of("text")["color"], "#00aa00");
         assert_eq!(entry_of("text")["italic"], true);
-        assert!(undo("settings"), "one Undo in Settings restores both");
+        assert!(undo("layers"), "one Undo in Layers restores both");
         assert_eq!(look_of(&id), "#00aa00;;;;;;1");
         assert_ne!(entry_of("text")["color"], "#00aa00");
         assert_eq!(entry_of("text")["italic"], false);
-        assert!(item_look_to_kind("nope").starts_with("error"));
+        assert_eq!(item_look_to_layer("nope"), "error: This is on no layer.");
+        // its look is back, so it can go again; then it follows its layer and says so
+        assert_eq!(item_look_to_layer(&id), "ok");
+        assert_eq!(
+            item_look_to_layer(&id),
+            "error: This one already follows its layer."
+        );
     }
 }

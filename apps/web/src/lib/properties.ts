@@ -6,7 +6,7 @@
 // engine-free part, so it can be tested.
 
 /** What sort of thing an object is: where its settings live. */
-export type SubjectType = 'station' | 'shot' | 'drawn' | 'scan' | 'photo' | 'voice' | 'measure' | 'caver' | 'trip' | 'member' | 'scanpage' | 'viewframe' | 'sectiongrid' | 'sheet' | 'halo';
+export type SubjectType = 'station' | 'shot' | 'drawn' | 'scan' | 'photo' | 'voice' | 'measure' | 'caver' | 'trip' | 'member' | 'scanpage' | 'viewframe' | 'sectiongrid' | 'sheet' | 'halo' | 'layer';
 /** A setting's value: a number (a length in metres, an angle in degrees), a switch, words, or nothing set. */
 export type Value = number | boolean | string | null;
 /** How a property is edited. `press` is a switch shown as a button that changes it each press (Flip side). `info` is
@@ -30,8 +30,8 @@ export type PickSource = 'map' | 'sheet';
 /** The groups settings are listed under, in order (spec 2026-12-14-survey-drawn-registry decision 5: Name first, Lead
  * and Trip after Mark, the read-only Info last; spec 2026-12-14-trips-scans-registry decision 9: Team, Start, Page and
  * Fit after Trip; spec 2026-12-14-sheets-frames-registry decision 7: Frame, Sections, Paper, Shows, Title block and Halo
- * after Leader). */
-export const GROUPS = ['Clip', 'Name', 'Note', 'Symbol', 'Line', 'Look', 'Text format', 'Leader', 'Frame', 'Sections', 'Paper', 'Shows', 'Title block', 'Halo', 'Dimensions', 'Measured', 'Flags', 'Mark', 'Lead', 'Trip', 'Team', 'Start', 'Page', 'Fit', 'Scan', 'Photo', 'Voice note', 'Aim', 'By', 'Caver', 'Info'] as const;
+ * after Leader; spec 2026-12-23-layers-design: Layer after Note). */
+export const GROUPS = ['Clip', 'Name', 'Note', 'Layer', 'Symbol', 'Line', 'Look', 'Text format', 'Leader', 'Frame', 'Sections', 'Paper', 'Shows', 'Title block', 'Halo', 'Dimensions', 'Measured', 'Flags', 'Mark', 'Lead', 'Trip', 'Team', 'Start', 'Page', 'Fit', 'Scan', 'Photo', 'Voice note', 'Aim', 'By', 'Caver', 'Info'] as const;
 export type Group = (typeof GROUPS)[number];
 
 /** One person on a trip, as a team setting lists them. `written`: a name only written on the trip so far. */

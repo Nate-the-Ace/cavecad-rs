@@ -96,8 +96,10 @@
   });
   const MEDIA_KINDS = new Set(['scan', 'photo', 'clip', 'voice', 'clip-points', 'profile', 'profile-wall', 'underlying']);
   const surveyListed = $derived(layerData.rows.filter((r) => !!r.kind && SURVEY_KEYS.has(r.kind)));
-  const drawnListed = $derived(layerData.rows.filter((r) => r.own || (!!r.kind && !SURVEY_KEYS.has(r.kind) && !MEDIA_KINDS.has(r.kind) && !r.kind.startsWith('symfam-'))));
-  const symbolTypes = $derived(layerData.rows.filter((r) => !!r.kind?.startsWith('symfam-')));
+  /** The Map menu is the Map's: of the drawn layers, the plan's only (Profile and Sections layers are the Layers panel's). */
+  const planRows = $derived(layerData.rows.filter((r) => !r.plane || r.plane === 'plan'));
+  const drawnListed = $derived(planRows.filter((r) => r.own || (!!r.kind && !SURVEY_KEYS.has(r.kind) && !MEDIA_KINDS.has(r.kind) && !r.kind.startsWith('symfam-'))));
+  const symbolTypes = $derived(planRows.filter((r) => !!r.kind?.startsWith('symfam-')));
   /** The media layers' Show (Scans & media): photo, clip and voice-note marks on the Map follow them. */
   const mediaShown = $derived.by(() => {
     void cave.version;
@@ -217,6 +219,7 @@
     const pickedScans = new Set(cave.picks.filter((p) => p.kind === 'scan').map((p) => p.id));
     const halo = haloOn();
     const ink = option('handInk', false); // Ink style: the lines are redrawn
+    const byLayer = option('layerLooks', false); // Layer looks: every line in its layer's look
     const shade = option('depthShade', false);
     const haloM = haloReach();
     const haloF = haloFade();
@@ -232,6 +235,7 @@
       if (!view || !engineLoaded) return;
       view.setHalo(halo, haloM, haloF);
       view.setHandInk(ink);
+      view.setLayerLooks(byLayer);
       view.setDepthShade(shade);
       // A scan lies in the plane of the stations it is matched to, so it touches them (and lies level when it has none, at the survey's average height).
       const all = scene?.stations ?? [];
@@ -874,7 +878,7 @@
   onMount(() => {
     const offSelectAll = registerSelectAll('map', () => selectIds(view?.mapLineIds() ?? []));
     const offClip = registerClipView('map', {
-      lines: () => (view?.ownedMapLines() ?? []).map((k) => ({ id: k.id, kind: k.kind, points: k.points, widths: k.widths, closed: k.closed, text: k.text, style: k.style, straight: k.straight })),
+      lines: () => (view?.ownedMapLines() ?? []).map((k) => ({ id: k.id, kind: k.kind, points: k.points, widths: k.widths, closed: k.closed, text: k.text, style: k.style, straight: k.straight, layer: k.layer })),
       target: () => '',
       cursor: () => view?.lastPlanPoint() ?? null,
       centre: () => view?.centreXY() ?? null,

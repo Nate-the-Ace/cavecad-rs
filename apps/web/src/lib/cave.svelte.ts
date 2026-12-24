@@ -3,6 +3,7 @@
 
 import { untrack } from 'svelte';
 import { installHandInk } from './hand-ink-option';
+import { installLayerLooksSwitch } from './ink';
 import { HALO_DEFAULT, deviceHalo, type HaloData } from './halo-props';
 import type { Units } from './units';
 import { engine } from './engine';
@@ -45,7 +46,7 @@ function savedSections(): { map: boolean; profile: boolean; profileSketches: boo
 /** What can be picked in a view to get a tab of its own in the ribbon (see `inspectors.ts`). */
 /** `sheetlines`: lines, symbols and words picked on a sheet in the Sheet panel (one pick whose id is the sheet; which lines
  *  is `lib/sheet-pick.svelte.ts`). */
-export type PickKind = '' | 'station' | 'leg' | 'splay' | 'halo' | 'viewframe' | 'scan' | 'sectiongrid' | 'photo' | 'voice' | 'measure' | 'trip' | 'member' | 'scanpage' | 'sheet' | 'sheetlines';
+export type PickKind = '' | 'station' | 'leg' | 'splay' | 'halo' | 'viewframe' | 'scan' | 'sectiongrid' | 'photo' | 'voice' | 'measure' | 'trip' | 'member' | 'scanpage' | 'sheet' | 'sheetlines' | 'layer';
 
 /** Picks a thing (a tool and a selected line are put down: one thing is picked at a time). */
 export function setPick(kind: PickKind, id: string) {
@@ -88,10 +89,15 @@ export function setPicks(list: { kind: PickKind; id: string }[]) {
   if (list.length) cave.selected = '';
 }
 
-/** Lets go of whatever is picked. */
+/** Drawn things held for a move while layer rows are picked (lib/layers.svelte.ts `pickLayers`): picking a layer lets go
+ *  of the selected lines, so they are kept here, with the panel they were picked in and the cave they belong to. */
+export const heldForMove = $state({ ids: [] as string[], scope: 'map', cave: '' });
+
+/** Lets go of whatever is picked (and of the drawn things held for a move). */
 export function clearPick() {
   cave.pick = { kind: '', id: '' };
   cave.picks = [];
+  heldForMove.ids = [];
 }
 
 const COMPACT_KEY = 'cavecad.ribbon.compact';
@@ -167,16 +173,6 @@ export const cave = $state({
   /** A request to fit the selected line again at another curve detail; the panel that holds the line does it. */
   refit: { id: '', detail: 5, seq: 0 },
 });
-
-/** Option key the device kept for a type it hid (before layers). No longer written: what shows is the cave's layers
- *  and trips (lib/layers.svelte.ts); the old values stay for the once-only adoption into the cave (layers Task 11). */
-export const HIDE = 'hide.';
-/** The types this device hid before layers (`hide.<type>` options), for the adoption. */
-export const hiddenFromOptions = (o: Record<string, unknown>): string[] =>
-  Object.entries(o)
-    .filter(([k, v]) => k.startsWith(HIDE) && v === true)
-    .map(([k]) => k.slice(HIDE.length))
-    .sort();
 
 /** The working views' transient, never-stored filter: the trips the survey timeline holds back for a moment. Show and
  *  Lock themselves are the cave's layers and trips; this only ever adds hides on top, and is cleared when the timeline
@@ -301,6 +297,7 @@ $effect.root(() => {
   });
 });
 
+
 /** Picks a drawing tool; picking the one already active puts it down. */
 /** The style a new stroke of the armed tool starts with: `pat:Name` for a fill of the caver's own, else none. */
 export function toolStyle(): string {
@@ -315,12 +312,19 @@ export function toolStyle(): string {
  * Flip side, Delete) are not tools and keep it.
  */
 export function armTool(key: string) {
+  // a shortcut's Layer holds only for the tool it armed (lib/run-function.ts sets it again after arming)
+  drawPreset.tool = '';
+  drawPreset.layer = '';
   if (key && key !== cave.tool) {
     selectIds([]);
     setPick('', '');
   }
   cave.tool = key;
 }
+
+/** A shortcut's Layer and the tool it armed (spec 2026-12-23-layers-design): what that tool draws goes on that layer
+ *  (`engine.ts` `onDrawLayer`). Arming any tool clears it. */
+export const drawPreset = { tool: '', layer: '' };
 
 /** The ribbon's tool buttons: pressing the armed one again puts it down. */
 export function setTool(key: string) {
@@ -406,3 +410,4 @@ export function toggleSelected(id: string) {
 
 // Ink style: the drawing code asks through `hand-ink-option` (it cannot import this module).
 installHandInk(() => option('handInk', false));
+installLayerLooksSwitch(() => option('layerLooks', false));

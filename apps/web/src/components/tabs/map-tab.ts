@@ -3,6 +3,7 @@
 // Snap. What shows kind by kind and trip by trip is the Layers panel's. The desktop has no Map menu (the phone keeps one, components/Viewport3D.svelte).
 import type { Group } from '../Ribbon.svelte';
 import MapTab from './MapTab.svelte';
+import { layerLooksItem } from './view-tabs';
 import { engine } from '../../lib/engine';
 import { cave, changed, haloOn, option, setOption, setPick } from '../../lib/cave.svelte';
 import { anyFrozen, thawAll } from '../../lib/freeze-apply';
@@ -35,6 +36,7 @@ export const mapTab = (): Group[] => [
     name: 'Look', key: 'map:look',
     items: [
       { label: 'Ink style', icon: PenTool, title: 'Ink style: every line drawn as if inked by hand (wobble, thick and thin, tapered ends). Changes only the picture, on screen and on printed sheets', run: () => setOption('handInk', !option('handInk', false)), pressed: () => option('handInk', false) },
+      layerLooksItem(),
       { label: 'Depth shading', icon: Layers, title: 'Depth shading: the passage floor is washed darker the deeper it lies, from the survey itself, with a key in the corner. Seen on the Map from the top', run: () => setOption('depthShade', !option('depthShade', false)), pressed: () => option('depthShade', false) },
       { label: 'Rock halo', icon: Mountain, title: 'Rock halo: kept in the cave, so everyone sees the same (one undo step in Settings)', run: () => (engine.setHalo('show', haloOn() ? 0 : 1), changed()), pressed: () => haloOn() },
       { label: 'Halo settings', icon: SlidersHorizontal, run: () => setPick('halo', 'halo'), pressed: () => cave.pick.kind === 'halo' },

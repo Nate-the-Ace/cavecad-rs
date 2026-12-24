@@ -45,13 +45,17 @@ export function pasteLookOn(id: string): boolean {
   return true;
 }
 
-/** Use for kind (spec K2): the first picked item's own look becomes its kind's Map Style look, one undo step in Settings. */
-export function lookToKind() {
+/** Use for layer (spec K2, layers since 2026-12-23): the first picked item's own look becomes its layer's look and the
+ *  item follows its layer again, one undo step in Layers (`item_look_to_layer`). A refusal is said in words. */
+export function lookToLayer(): string {
   const id = sheetPicked()[0];
-  if (!id) return;
-  const r = engine.itemLookToKind(id);
-  if (r !== 'ok') engine.log('warn', 'sheet', r);
+  if (!id) return '';
+  const r = engine.itemLookToLayer(id);
   changed();
+  if (r === 'ok') return '';
+  const why = r.replace(/^error:\s*/, '');
+  engine.log('warn', 'sheet', why);
+  return why;
 }
 
 /** Lets go of what is picked on the sheet (Done, Escape, a click on empty paper). */

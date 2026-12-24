@@ -24,6 +24,7 @@
   import { copyOp } from '../lib/view-clip.svelte';
   import { account } from '../lib/account.svelte';
   import { mayOpenPanel } from '../lib/run-function';
+  import { cursorNote } from '../lib/cursor-note.svelte';
 
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
   /** How many aliases the box lists at once. */
@@ -133,6 +134,10 @@
     clearTimeout(saidTimer);
     if (message) saidTimer = window.setTimeout(() => (said = ''), 3200);
   }
+  // words said from elsewhere (a shortcut's Layer the cave does not have)
+  $effect(() => {
+    if (cursorNote.n) tell(cursorNote.text);
+  });
 
   function run(s: Shortcut | undefined) {
     const was = typed;

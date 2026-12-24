@@ -757,9 +757,9 @@ fn a_placed_symbol_lists_its_family_under_symbols_and_never_its_own_key() {
     let gs = groups(&d);
     let filed: Vec<_> = gs.iter().filter(|g| f.groups.contains(&g.id)).collect();
     assert_eq!(filed.len(), 1);
-    assert_eq!(filed[0].name, "Formations");
+    assert_eq!(filed[0].name, "Symbols");
     let top = gs.iter().find(|g| Some(g.id) == filed[0].parent).unwrap();
-    assert_eq!(top.name, "Symbols");
+    assert_eq!(top.name, "Plan");
     assert_eq!(effective_layer(&d, s), Some(fam));
     // hiding the family hides the symbol
     run(&mut d, |d| set_show(d, fam, false));

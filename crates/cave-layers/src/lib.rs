@@ -10,6 +10,9 @@
 //! - **Settings at derived ids** (a default layer, a default group, a default layer's membership of its catalogue group,
 //!   a trip on a layer) are only ever `Set`, never created or removed, and read whether or not the entity is live
 //!   (`Document::any_entity`), so undoing the first change to one never hides changes others made since.
+//! - **Views** ([`plane`]): drawn things (lines, areas, symbols, words) are on the layers of the view they were drawn
+//!   in, Plan, Profile or Sections, each with its own default layer per kind (`wall`, `profile|wall`,
+//!   `section|wall`); survey and media layers are one shared set. A layer of your own belongs to one view.
 //! - **Each thing's layer** is [`effective_layer`]: its own layer while that layer is live, else its kind's default.
 //! - Ids made from a pair ([`group_member_id`], [`trip_layer_id`]) and a default group's id ([`group_id`]) are the same
 //!   on every device, so two people filing the same layer or switching the same trip's layer write to one entity.
@@ -27,13 +30,14 @@ pub mod frames;
 mod groups;
 mod list;
 mod looks;
+pub mod plane;
 mod states;
 mod trips;
 
 pub use catalogue::{LayerKind, kind, kinds};
 pub use edit::{
-    delete_own, move_targets, move_to, new_from, set_lock, set_look, set_name, set_note, set_plot,
-    set_show,
+    delete_own, item_look_to_layer, move_targets, move_to, new_from, set_lock, set_look, set_name,
+    set_note, set_plot, set_show,
 };
 pub use effective::{effective_layer, kind_of, splay_kind};
 pub use error::LayerError;
@@ -45,8 +49,9 @@ pub use groups::{
     GROUP_SEP, GroupRow, default_group_id, delete_group, file, groups, layer_groups, new_group,
     rename_group, unfile,
 };
-pub use list::{LayerRow, Target, layer_look, list, list_with, target, things_on};
-pub use looks::{LayerLook, kind_look, layer_looks, own_layer, thing_look};
+pub use list::{LayerRow, Target, full_of, layer_look, list, list_with, target, things_on};
+pub use looks::{LayerLook, kind_look, layer_looks, own_layer, thing_look, view_layer};
+pub use plane::{Plane, full_name, kind_plane, layer_plane, plane_kind, plane_of, split_kind};
 pub use states::{
     ISOLATE_KEY, STATE_FILE_FORMAT, StateRow, apply_state, delete_state, export_state,
     import_state, isolate, isolate_with, isolated, rename_state, save_state, save_state_with,
@@ -60,7 +65,9 @@ pub use trips::{
 use cave_doc::{Action, Document};
 use cave_id::Id;
 
-/// The id of kind `kind`'s default layer (`wall`, `symfam-formations`, `photo`, ...): the same on every device.
+/// The id of kind `kind`'s default layer (`wall`, `profile|wall`, `section|symfam-formations`, `photo`, ...): the
+/// same on every device. A plan or shared kind's is `layer|<kind>`, a profile kind's `layer|profile|<kind>`, a
+/// section kind's `layer|section|<kind>`.
 pub fn default_layer_id(kind: &str) -> Id {
     Id::from_name(&format!("layer|{kind}"))
 }

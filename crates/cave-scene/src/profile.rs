@@ -61,8 +61,8 @@ pub struct Sketch {
     /// This line's own look, `#rrggbb;mm;opacity;mask;maskscale` (each empty: By Kind).
     #[serde(default)]
     pub look: String,
-    /// The layer of your own it is on (`cave_layers::own_layer`), as text; empty (and left out of the JSON) while it
-    /// is on its kind's default layer, whose look is its kind's palette entry.
+    /// Its layer (`cave_layers::view_layer`: a layer of your own, or its view's default layer of its kind), as text;
+    /// empty (and left out of the JSON) only on its kind's plan default layer, whose look is its kind's palette entry.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub layer: String,
     /// Which stretches are straight instead of curved (`Field::FeatureStraight`): one `0` or `1` per point, or empty.
@@ -452,8 +452,8 @@ pub struct Sketch3d {
     /// This line's own look, `#rrggbb;mm;opacity;mask;maskscale` (each empty: By Kind).
     #[serde(default)]
     pub look: String,
-    /// The layer of your own it is on (`cave_layers::own_layer`), as text; empty (and left out of the JSON) while it
-    /// is on its kind's default layer, whose look is its kind's palette entry.
+    /// Its layer (`cave_layers::view_layer`: a layer of your own, or its view's default layer of its kind), as text;
+    /// empty (and left out of the JSON) only on its kind's plan default layer, whose look is its kind's palette entry.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub layer: String,
     /// Which stretches are straight instead of curved (`Field::FeatureStraight`): one `0` or `1` per point, or empty.

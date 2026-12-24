@@ -3,7 +3,7 @@
 // display logic in layers-view.ts. Every edit is one step in the `layers` history (a move: in the panel of the pick;
 // a viewframe override: in `sheets`), and bumps `cave.version` so every panel reads the cave again.
 import { deliverExport } from './deliver-file';
-import { cave, changed, clearPick, filter, selectedIds, selectIds } from './cave.svelte';
+import { cave, changed, clearPick, filter, heldForMove, selectedIds, selectIds, setPicks } from './cave.svelte';
 import { engine, type LayerGroupRow, type LayerPart, type LayerRow, type LayerStateRow, type Scope, type Viewframe } from './engine';
 import type { FrameLayer } from './frame-layers';
 import type { FrameState, LayerRow as ViewRow, TripRow } from './layers-view';
@@ -12,11 +12,11 @@ import { vf } from './viewframe.svelte';
 /** Which layers the table lists (the Layers tab's Filter group). */
 export type ListFilter = 'all' | 'overrides' | 'hidden' | 'locked' | 'noplot';
 
-/** The panel's own view state: the filter box, the list filter, the picked rows, the folded groups, the chosen state. */
+/** The panel's own view state: the filter box, the list filter, the folded groups, the chosen state. The picked rows are
+ *  the app's pick (`pickedLayerIds`): a layer is a registry subject, so the ribbon's pick tab edits it. */
 export const layersUi = $state({
   text: '',
   list: 'all' as ListFilter,
-  picked: [] as string[],
   collapsed: [] as string[],
   state: '',
   /** The layer or group whose name is being typed in the table ('' none). */
@@ -96,7 +96,7 @@ export function layersData(): LayersData {
 /** The engine's rows in the shape the display logic takes. */
 export function viewRows(rows: LayerRow[]): ViewRow[] {
   return rows.map((r) => ({
-    id: r.id, name: r.name, own: r.own, count: r.count, show: r.show, lock: r.lock, plot: r.plot, groups: r.groups,
+    id: r.id, name: r.name, full: r.full, plane: r.plane, own: r.own, count: r.count, show: r.show, lock: r.lock, plot: r.plot, groups: r.groups,
     color: r.look?.color ?? '', weight: r.look?.mm ?? null, linetype: r.look?.linetype ?? '', opacity: r.look?.opacity ?? 1,
     kinds: r.kind ? [r.kind] : [],
   }));
@@ -195,30 +195,32 @@ export const switchTrips = (ids: string[], part: 'show' | 'lock' | 'plot', on: b
 export const switchTripLayers = (keys: string[], part: 'show' | 'lock' | 'plot', on: boolean): boolean =>
   edit(() => keys.map((k) => { const [t, l] = k.split('|'); return engine.tripLayerSwitch(t, l, part, on); }));
 
-/** Changes the active viewframe's overrides of `ids` (a part `null` clears it), one step in Sheets. */
+/** Changes the active viewframe's overrides of `ids` (a part `null` clears it), one step in Layers: an edit undoes in
+ *  the panel where it was made (the Sheet panel's own frame edits stay in Sheets). */
 export function vpSet(ids: string[], patch: { [K in keyof FrameLayer]?: FrameLayer[K] | null }): boolean {
   const f = activeFrame();
   if (!f || !ids.length) return false;
-  return edit(() => engine.sheetSetFrame(f.sheet, f.frame, { layers: Object.fromEntries(ids.map((id) => [id, patch])) }));
+  return edit(() => engine.sheetSetFrameIn(f.sheet, f.frame, { layers: Object.fromEntries(ids.map((id) => [id, patch])) }, 'layers'));
 }
 
-/** Hides (or shows again) trips or trips on layers in the active viewframe only, one step in Sheets. */
+/** Hides (or shows again) trips or trips on layers in the active viewframe only, one step in Layers. */
 export function vpTrips(keys: string[], hide: boolean): boolean {
   const f = activeFrame();
   if (!f || !keys.length) return false;
-  return edit(() => engine.sheetSetFrame(f.sheet, f.frame, { trips: Object.fromEntries(keys.map((k) => [k, hide ? false : null])) }));
+  return edit(() => engine.sheetSetFrameIn(f.sheet, f.frame, { trips: Object.fromEntries(keys.map((k) => [k, hide ? false : null])) }, 'layers'));
 }
 
-/** Hide in all viewframes except current: VP Show off for `ids` in the sheet's other frames. */
+/** Hide in all viewframes except current: VP Show off for `ids` in every other frame of every sheet, one step in Layers. */
 export function hideExceptCurrent(ids: string[]): boolean {
   const f = activeFrame();
-  return !!f && ids.length > 0 && edit(() => engine.sheetHideExcept(f.sheet, f.frame, ids));
+  return !!f && ids.length > 0 && edit(() => engine.sheetHideExcept(f.sheet, f.frame, ids, 'layers'));
 }
 
-/** Remove viewport overrides of `ids` ([] every layer) in the active frame, or in every frame of its sheet. */
+/** Remove viewport overrides of `ids` ([] every layer) in the active frame, or in every frame of every sheet, one step
+ *  in Layers. */
 export function removeOverrides(ids: string[], everywhere: boolean): boolean {
   const f = activeFrame();
-  return !!f && edit(() => engine.sheetRemoveOverrides(f.sheet, everywhere ? '' : f.frame, ids));
+  return !!f && edit(() => engine.sheetRemoveOverrides(f.sheet, everywhere ? '' : f.frame, ids, 'layers'));
 }
 
 /** Every picked thing in the cave: the selected lines, then the picked stations, legs, splays, photos and notes. */
@@ -244,12 +246,60 @@ export function pickedLayers(): string[] {
   }
 }
 
-/** Moves the picked drawn things onto `layer`, one step in the panel they were picked in. */
+/** The layers picked in the Layers panel (the app's pick, kind `layer`). */
+export function pickedLayerIds(): string[] {
+  return cave.picks.filter((p) => p.kind === 'layer').map((p) => p.id);
+}
+
+/** The cave open now (a held selection belongs to it only). */
+const caveNow = (): string => {
+  try {
+    return String(engine.docSerial());
+  } catch {
+    return '';
+  }
+};
+
+/** Picks these layer rows (none: lets go of the picked layers). Drawn things selected are held for a move
+ *  (`heldForMove`: picking a layer lets go of them, as any pick of its own kind does). */
+export function pickLayers(ids: string[]) {
+  const sel = selectedIds();
+  const keep = sel.length ? { ids: sel, scope: pickScope() as string, cave: caveNow() } : pickedLayerIds().length ? { ...heldForMove, ids: [...heldForMove.ids] } : null;
+  if (ids.length) setPicks(ids.map((id) => ({ kind: 'layer' as const, id })));
+  else clearPick();
+  if (ids.length && keep) Object.assign(heldForMove, keep);
+}
+
+/** The drawn things held for a move that are still in the open cave (deleted or undone ones, and another cave's, drop out). */
+export function heldObjects(): string[] {
+  void heldForMove.ids.length;
+  if (!heldForMove.ids.length || !pickedLayerIds().length || heldForMove.cave !== caveNow()) return [];
+  try {
+    const on = engine.layersOf(heldForMove.ids);
+    return heldForMove.ids.filter((_, i) => !!on[i]);
+  } catch {
+    return [];
+  }
+}
+
+/** The drawn things a move acts on: those selected now, else those held when layer rows were picked. */
+export function objectsToMove(): { ids: string[]; scope: Scope } {
+  const sel = selectedIds();
+  if (sel.length) return { ids: sel, scope: pickScope() };
+  return { ids: heldObjects(), scope: heldForMove.scope as Scope };
+}
+
+/** Moves the picked drawn things (or those held while layer rows are picked) onto `layer`, one step in the panel they
+ *  were picked in; held ones are selected again after. */
 export function movePickedTo(layer: string): boolean {
-  const ids = selectedIds();
+  const { ids, scope } = objectsToMove();
   if (!ids.length) return false;
-  const scope = pickScope();
+  const wasHeld = !selectedIds().length;
   const r = engine.layerMove(ids, layer, scope);
+  if (wasHeld) {
+    clearPick();
+    selectIds(ids);
+  }
   changed();
   return ok(r);
 }
@@ -259,7 +309,7 @@ export function newFromPicked(name: string): string {
   const r = engine.layerNewFrom(selectedIds(), name);
   changed();
   if (!ok(r)) return '';
-  layersUi.picked = [r];
+  pickLayers([r]);
   return r;
 }
 

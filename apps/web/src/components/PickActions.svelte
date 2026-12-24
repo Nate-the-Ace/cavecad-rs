@@ -225,6 +225,7 @@
   {/if}
   {#if acts.has('undo-sheets')}<div class="undo"><PanelUndo scope="sheets" label="sheet edits" /></div>{/if}
   {#if acts.has('undo-settings')}<div class="undo"><PanelUndo scope="settings" label="settings" /></div>{/if}
+  {#if acts.has('undo-layers')}<div class="undo"><PanelUndo scope="layers" label="layer edits" /></div>{/if}
   {#if acts.has('open-page')}
     <button class="tool" title="Turn the Notebook to this trip's page" onclick={() => openTrip(tripIds[0], 'notebook')}><BookOpen size={22} strokeWidth={1.6} /><span>Open page</span></button>
   {/if}

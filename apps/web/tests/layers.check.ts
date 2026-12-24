@@ -1,6 +1,6 @@
 // Run: npm run test:layers
 import assert from 'node:assert/strict';
-import { colour7, decideOnce, isOverridden, toggleTargets, tree, type FrameState, type GroupRow, type LayerRow, type TripRow } from '../src/lib/layers-view.ts';
+import { colour7, decideOnce, isOverridden, layerLabel, toggleTargets, tree, type FrameState, type GroupRow, type LayerRow, type TripRow } from '../src/lib/layers-view.ts';
 
 const L = (id: string, groups: string[], o: Partial<LayerRow> = {}): LayerRow => ({ id, name: id, own: false, count: 1, show: true, lock: false, plot: true, color: '#ffffff', weight: null, linetype: 'continuous', opacity: 100, groups, kinds: [], ...o });
 const G: GroupRow[] = [
@@ -149,5 +149,52 @@ assert.equal(colour7('#ff0000', true), '#ff0000');
 assert.equal(colour7('#ff0000', false), '#ff0000');
 assert.equal(colour7('#808080', true), '#808080');
 assert.equal(colour7('nonsense', true), 'nonsense');
+assert.equal(colour7('#000000', true, '#d0d8e0'), '#d0d8e0', 'colour 7 is the theme text colour passed in');
+assert.equal(colour7('#ffffff', false, ' #222222 '), '#222222');
+assert.equal(colour7('#ff0000', true, '#d0d8e0'), '#ff0000');
+
+// Plan, Profile and Section drawings are on separate layers (Nathan, 2026-12-23): three view groups, each with its own
+// Wall; the group says the view, so a row reads "Wall" inside it and "Profile wall" everywhere else
+{
+  const VG: GroupRow[] = [
+    { id: 'plan', name: 'Plan', parent: null, plane: 'plan' },
+    { id: 'plan-pass', name: 'Passage', parent: 'plan', plane: 'plan' },
+    { id: 'prof', name: 'Profile', parent: null, plane: 'profile' },
+    { id: 'prof-pass', name: 'Passage', parent: 'prof', plane: 'profile' },
+    { id: 'sec', name: 'Sections', parent: null, plane: 'section' },
+    { id: 'sec-pass', name: 'Passage', parent: 'sec', plane: 'section' },
+    { id: 'mine', name: 'Upper', parent: null },
+    { id: 'ctl', name: 'Control', parent: null },
+  ];
+  const walls = [
+    L('w-plan', ['plan-pass'], { name: 'Wall', full: 'Plan wall', plane: 'plan' }),
+    L('w-prof', ['prof-pass', 'mine'], { name: 'Wall', full: 'Profile wall', plane: 'profile' }),
+    L('w-sec', ['sec-pass'], { name: 'Wall', full: 'Section wall', plane: 'section' }),
+    L('survey', ['ctl'], { name: 'Survey line', full: 'Survey line', plane: null }),
+  ];
+  const vt = tree(walls, VG, [{ id: 't', name: 'Trip', date: '', show: true, lock: false, plot: true, layers: [{ layer: 'w-prof', show: true, lock: false, plot: true, count: 1 }] }], '', null, new Set());
+  assert.deepEqual(ids(vt), [
+    'group:plan', 'group:plan-pass', 'layer:w-plan',
+    'group:prof', 'group:prof-pass', 'layer:w-prof',
+    'group:sec', 'group:sec-pass', 'layer:w-sec',
+    'group:mine', 'layer:w-prof',
+    'group:ctl', 'layer:survey',
+    'trips:trips', 'trip:t', 'triplayer:t|w-prof',
+  ]);
+  const named = (key: string) => vt.find((r) => r.key === key)!.name;
+  assert.equal(named('plan-pass/w-plan'), 'Wall');
+  assert.equal(named('prof-pass/w-prof'), 'Wall');
+  assert.equal(named('sec-pass/w-sec'), 'Wall');
+  assert.equal(named('mine/w-prof'), 'Profile wall', 'in a group of your own the full name');
+  assert.equal(named('ctl/survey'), 'Survey line');
+  assert.equal(vt.find((r) => r.type === 'triplayer')!.name, 'Profile wall', 'under a trip the full name');
+  // a filter flattens to full names, and matches them
+  const f = tree(walls, VG, [], 'profile wall', null, new Set());
+  assert.deepEqual(f.map((r) => r.name), ['Profile wall']);
+  assert.deepEqual(tree(walls, VG, [], 'wall', null, new Set()).map((r) => r.name), ['Plan wall', 'Profile wall', 'Section wall']);
+  assert.equal(layerLabel(walls[1], VG[2]), 'Wall');
+  assert.equal(layerLabel(walls[1], VG[0]), 'Profile wall', 'a profile layer filed under Plan reads in full');
+  assert.equal(layerLabel({ name: 'Old' }, null), 'Old', 'a row with no full name keeps its name');
+}
 
 console.log('layers ok');

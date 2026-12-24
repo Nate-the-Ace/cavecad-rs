@@ -70,7 +70,11 @@ fn row(d: &Document, layer: Id) -> LayerRow {
 fn undoing_the_delete_of_a_default_top_group_brings_it_and_its_sub_groups_back() {
     let mut d = cave();
     let before = groups(&d);
-    assert_eq!(before.len(), 23, "the catalogue's groups");
+    assert_eq!(
+        before.len(),
+        26,
+        "the catalogue's groups: Plan, Profile and Sections with seven each, Control, Scans & media"
+    );
     let plan = group_id("Plan");
     let passage = default_group_id(&["Plan", "Passage"]);
     let e = run(&mut d, |d| delete_group(d, plan));

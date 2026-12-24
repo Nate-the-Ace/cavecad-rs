@@ -20,7 +20,7 @@ The Notes panel holds the voice notes recorded at stations: say what you see ins
 6. Tap a note to open it: change its title, station or text, or **Remove** it. **Undo** in the panel brings it back. A picked note's settings are also on the ribbon (and the phone's settings strip): **Station**, **Text**, its **Note** (the title), **Trip**, **Time**, **By** and **Language**, with a **Playback** group to play it. Pick several to change them together (**Time** then reads **Shift all by**).
 7. **Language** is the language its text is made in (your device's own unless you choose another the device knows). Changing it does not change the text; **Transcribe again** makes the text anew in that language, on the device, as one step **Undo** can take back.
 
-On the Map, a small purple microphone beside a station means it has voice notes, with a number when there is more than one. Click it to open them here. **Notes** under **Survey** in the Map tab's **Show list** (on the phone, the Map menu) hides the microphones.
+On the Map, a small purple microphone beside a station means it has voice notes, with a number when there is more than one. Click it to open them here. Hiding the **Voice notes** layer in the [Layers](layers) panel (on the phone, the Map menu) hides the microphones.
 
 ## What can go wrong
 

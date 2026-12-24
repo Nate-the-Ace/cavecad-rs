@@ -16,7 +16,7 @@ we had in the QCAD based CaveCAD … With layer groups and everything", acting e
 1. Layers act **everywhere**: Map, Profile, Cross Section, sheets.
 2. **No current layer.** Every tool draws on its kind's default layer. A **Layer** property moves things to other layers.
 3. **One default layer per kind** (about 50: the palette's kinds and symbol families).
-4. **One layer covers a kind in every view** (no PROFILE- / SECTION- twins).
+4. ~~One layer covers a kind in every view~~ (reversed, see 16).
 5. **A layer is listed only while something in the cave is on it.**
 6. **Survey and media are layers too**: Control (survey legs, stations, splays, LRUD walls, labels, closures, ties) and
    Scans & media (scanned pages, photos, clips, voice notes, clip depth points).
@@ -39,10 +39,18 @@ we had in the QCAD based CaveCAD … With layer groups and everything", acting e
     everywhere" reach the viewframes on ALL stored sheets of the cave, as ONE undo step in `sheets`
     (`sheet_hide_except`, `sheet_remove_overrides` with no frame: `sheetset::hide_except` / `remove_overrides` over every
     sheet). "Here" is just the current viewframe.
+16. **Plan, Profile and Section drawings are on separate layers** — Nathan, 2026-12-23: "for layers, Sections, Profiles
+    and Plan linework need to be separate." All drawn things (lines, areas, symbols, words) get a Plan, a Profile and a
+    Sections layer per kind (Wall in plan, Wall in profile, Wall in sections). Survey layers (legs, splays, stations,
+    labels, LRUD, passage walls and profile walls from survey, closures, ties) and Scans & media stay ONE shared set.
+    Naming: the group says the view; rows read "Wall" under the Plan, Profile or Sections group, and the full name
+    ("Plan wall", "Profile wall", "Section wall") shows in pickers, menus, the registry Layer setting, Layer of picked,
+    status words, the footer and legends. No legacy caves, so no migration.
 
 Claude's calls (for review):
-- C1. The first open of an editable cave with no layer Show settings copies the device's old `hide.<type>` and trip
-  hides into it once, off the undo history (as `halo_adopt` did for the halo).
+- C1. No adoption: no caves are in use yet (Nathan, 2026-12-23), so a device's old `hide.<type>` switches are not
+  copied into caves; what shows is the cave's layers and trips only. (Superseded: a once-only adoption off the undo
+  history, built in Task 11 and removed.)
 - C2. Lock: shown at half strength, snappable, never picked or edited (AutoCAD's lock fading). Hidden: not built, not
   snapped to, not picked.
 - C3. Applying a state sets Show / Lock / look / Plot from it, one step; it touches only what the state records. States
@@ -54,7 +62,7 @@ Claude's calls (for review):
 - C5. On sheets a viewframe override sits between the layer and the object: object's own setting, else the viewframe's
   VP setting, else the layer's look. A layer hidden for the whole cave cannot be shown in one viewframe.
 - C6. Group membership of default layers follows the kind catalogue (Plan › Passage, Floor, Water, Formations, Geology,
-  Notes; Control; Scans & media; Symbols by family), one level of nesting, a layer may be in several groups; your changes
+  Notes; Control; Scans & media; Symbols by family — since C18: Plan / Profile / Sections › … and › Symbols), one level of nesting, a layer may be in several groups; your changes
   to membership are kept, the rest follows the catalogue.
 - C7. Every layer edit (Show, Lock, looks, Plot, names, groups, states, isolate, trips' switches, viewframe overrides)
   undoes in a new **layers** scope.
@@ -73,6 +81,69 @@ Claude's calls (for review):
   by building them again without those trips (`sheet_survey_without`, `sheet_passage_without`, `sheet_band_without`;
   the frame's `drop`, `sheet_noplot`'s `trips` / `profile_trips`). Profile legs carry their shots (`leg_shots`). On a
   sheet a closure or tie leg is judged and drawn by its role's layer (Closures, Ties) and its shot, as cave-scene does.
+- C11. Freeze (the function and its alias) hides the layers of what is picked and Thaw all shows every layer and trip,
+  each one step in `layers`; the old device-only Freeze view history is gone.
+- C12. The survey timeline's held-back trips are view-only: a transient trip filter (`filter.hiddenTrips`, sent to the
+  engine as `hidden_trips`), never stored, reaching the Map and the Profile; Show / Lock of trips in the cave are the
+  Layers panel's.
+- C13. Locked: never picked, selected, in Select similar, erased (the engine refuses) or carried on; a locked line still
+  bounds a Trim.
+- C14. A state travels as a `.cavelayers` file (States group: Export, Import; `cave_layers::export_state` /
+  `import_state`): JSON with `format`, `version`, `name`, `layers` (records verbatim) and `names` (for people only);
+  unknown top-level keys are carried; unusable `layers` entries are carried, an unreadable file is refused in words.
+- C15. A shortcut's Layer option names a layer (by name, since shortcuts follow the account into every cave); a cave
+  without it draws on the kind's default layer and says so beside the cursor.
+- C16. Use for layer (`cave_layers::item_look_to_layer`) replaces Use for kind: the item's look goes onto its layer and
+  its own parts are cleared, one step in `layers`; `cave_draw::item_look_to_kind` was removed (no legacy support).
+
+Claude's calls for the separate views (2026-12-23, for review):
+- C17. A drawn thing's view is what it is: a feature by its `FeatureView` (`profile`, `section`; `map`, empty or
+  anything else is plan), a `Symbol` or `Text` entity is plan (`cave_layers::plane_of`, `Plane`). A profile or section
+  kind is the palette key behind the view (`profile|wall`, `section|symfam-formations`; `plane_kind`, `split_kind`), so
+  `default_layer_id` gives `layer|profile|wall` with no new id rule; plan keeps `layer|<kind>`. Survey and media things
+  have no view (`plane_of` is `None`).
+- C18. Default groups: Plan, Profile and Sections each hold Passage, Floor, Water, Formations, Geology, Notes and
+  **Symbols** (every symbol family of that view in one subgroup: one level of nesting, so the old top-level
+  Symbols › *family* groups are gone). Words stay in Notes (text, passage name, leader), no Words subgroup. Order: Plan,
+  Profile, Sections, Control, Scans & media (then Ungrouped and Trips in the panel).
+- C19. Full name: the view's word and the name with its first letter made small unless it starts a run of capitals
+  ("Profile clay / silt", "Plan LRUD notes"), also for a renamed default drawn layer ("Profile upper walls"). A layer of
+  your own keeps the name you gave as its full name; survey and media layers have one name. The survey's
+  `profile-wall` layer reads **Profile walls (from survey)** so it is never confused with the drawn Profile wall.
+- C20. A layer of your own belongs to one view: new field `LayerPlane` (`plan` / `profile` / `section`, empty reads
+  as plan), set by New layer from picked from the picked things' view; a pick from two views is refused in words. A
+  `set` field on an existing entity kind: field lock updated, no museum folder (as the other layer fields). Own layers
+  stay Ungrouped until filed. `move_to` refuses another view's own layer (`OtherPlane`) and another view's default
+  layer of the same kind (`NotItsKind`); `move_targets` offers only layers of the picked things' one view, none of your
+  own when they come from two views.
+- C21. A profile or section default layer's look is its base kind's look exactly as plan resolves it (preset and
+  `style.<kind>.*`) with the parts set on that layer laid over it; those parts are one `Layer*` field each at its
+  derived id (only ever set). So it looks like the plan layer, and follows the plan layer's style, until styled apart;
+  clearing a part (or its colour: Auto) puts it back to following. The plan layer's look stays the Map Style.
+- C22. The scene names a drawn thing's layer beside it whenever that is not its kind's plan default
+  (`cave_layers::view_layer`: a layer of your own, or a profile or section default layer); the web's `layerIdOf` takes
+  any layer it knows, so VP overrides and layer looks reach profile and section things. `layer_looks` gives each layer's
+  `plane` and, for a profile or section default layer, `parts` (only what is set on it), which `sheetBase` lays over
+  the kind's palette entry.
+- C23. The scene's present types name drawn types without their view, so `list_with` takes only the survey's own
+  drawings from them; drawn layers are counted from the cave, view by view (an unused view adds no rows).
+- C24. Viewframes: a plan frame and an inset reach plan layers, a profile frame (`profile:<run>`) profile layers, a
+  section cell section layers: Shows families (`frame_families(doc, plane)`, door `sheet_frame_families(shows)`; a
+  profile frame's walls button is Profile walls from survey) and an older frame's hidden kinds
+  (`layers_from_hidden(_, plane)`). VP overrides are by layer id, so they follow on their own.
+- C25. A sheet legend lists one line per layer (`LegendEntry.layer`), labelled with the layer's full name ("Plan
+  wall", "Survey line", a layer of your own's name); the survey's walls count with Plan wall, as before with Walls.
+- C26. Sketchpad (in-cave) strokes are kept on the device (`cavecad.sketch.v2.*`), not in the cave, so they are on no
+  layer today; each already records its pane (`view`: plan, profile or section), which decides its view when the strokes
+  move into the op log (Plan, Profile or Sections layers). Nothing else changes now.
+- C27. The phone's Map menu is the Map's: it lists the plan drawn layers (and the shared survey and media ones) by
+  their short names; Profile and Sections layers are switched in the Layers panel.
+- C28. In the Layers panel a row reads its short name only inside a group of its own view (the Plan, Profile and
+  Sections groups and their default subgroups, `plane` on `layer_groups`); in a group of your own, under Ungrouped,
+  under a trip and in filter results (which also match full names) it reads in full. The Picked tab's header, the Layer
+  setting, Layer of picked and Freeze's words use full names.
+- C29. A shortcut's Layer matches a full name first, then a short one, among the layers the drawn thing may move onto
+  (all of its own view), so "Wall" means the wall layer of the view being drawn in.
 
 ## Storage location (checked against the Caves folder change, 2026-12-23)
 
@@ -80,8 +151,8 @@ The desktop app now keeps every cave in one Caves folder (`docs/superpowers/spec
 commit `d1fadb5b`, which this branch already sits on). Layers do not care where a cave's folder is: everything here lives
 in the cave's op log, which travels inside the `.cavecad` file wherever the folder is moved or copied (the folder move
 copies and checks each cave whole). Nothing is stored beside the cave file or in the Caves folder. The one device setting,
-**Layer looks**, joins the dock settings' Display section (`lib/settings-default.ts`, next to the new Files section), and
-the once-only adoption of old `hide.<type>` switches (C1) reads device options, not the folder.
+**Layer looks**, joins the dock settings' Display section (`lib/settings-default.ts`, next to the new Files section).
+Old `hide.<type>` device switches are not adopted (C1).
 
 ## Data (op log; no file format change)
 
@@ -97,8 +168,9 @@ states of your own (random ids) keep Create / Remove.
 
 | What | Stored as |
 |---|---|
-| Default layer of kind `k` | id `Id::from_name("layer|<k>")` (`cave_layers::default_layer_id`) (same on every device, like a caver's id from its name); its settings are `Set` on entity `Layer` at that id, never created or removed (see above) |
-| Its look | the existing Map Style settings `style.<k>.*` (so presets and existing caves keep working; no migration) |
+| Default layer of kind `k` | id `Id::from_name("layer|<k>")` (`cave_layers::default_layer_id`) (same on every device, like a caver's id from its name); its settings are `Set` on entity `Layer` at that id, never created or removed (see above). A profile or section kind's key is `profile|<kind>` / `section|<kind>`, so its id is `layer|profile|<kind>` / `layer|section|<kind>` (C17) |
+| Its look | the existing Map Style settings `style.<k>.*` (so presets and existing caves keep working; no migration); a profile or section default layer: that, with the `Layer*` part fields set at its own id over it (C21) |
+| A layer of your own's view | `LayerPlane` (`plan` / `profile` / `section`; empty: plan) (C20) |
 | A layer of your own | entity `Layer` (random id, `LayerOwn`) with `LayerName` and one field per look part, so two devices changing two parts at once keep both: `LayerColor`, `LayerWeight`, `LayerLinetype`, `LayerOpacity`, `LayerMask`, `LayerMaskScale`, `LayerFont`, `LayerItalic`, `LayerCase`, `LayerSpacing`, `LayerSize`, `LayerTaper` (text parts as Map Style writes them, number parts as numbers; empty / unset follows the plain look). `LayerLook` (one map of parts, superseded 2026-12-23) is never written; a part found only there is read |
 | Name, Show, Lock, Plot, description (any layer) | `LayerName`, `LayerHidden`, `LayerLocked`, `LayerNoPlot` (flags, default shown / unlocked / plots), `LayerNote` |
 | Trips' switches | `TripHidden`, `TripLocked`, `TripNoPlot` on the trip; trip-and-layer: entity `TripLayer` with id from (trip, layer), `TripLayerTrip`, `TripLayerLayer` and the same three flags, only ever set |

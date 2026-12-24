@@ -6,10 +6,10 @@ import { sheet_passage } from '../wasm/cave_wasm.js';
 import { sheet_set_piece } from '../wasm/cave_wasm.js';
 import { sheet_look, set_sheet_look } from '../wasm/cave_wasm.js';
 import { page_look, set_page_look, sheet_add_profile, sheet_add_inset, sheet_legend } from '../wasm/cave_wasm.js';
-import { sheet_hide_except, sheet_remove_overrides, sheet_noplot, sheet_frame_families, sheet_survey_without, sheet_passage_without, sheet_band_without } from '../wasm/cave_wasm.js';
+import { sheet_hide_except, sheet_remove_overrides, sheet_set_frame_in, sheet_noplot, sheet_frame_families, sheet_survey_without, sheet_passage_without, sheet_band_without } from '../wasm/cave_wasm.js';
 import type { FrameLayer, NoPlot } from './frame-layers';
-import { copy_item_look, item_look_to_kind } from '../wasm/cave_wasm.js';
-import { layers_list, layer_set, layer_new_from, layer_move, layer_delete, layer_groups, layer_group_new, layer_group_rename, layer_group_delete, layer_file, layer_states, layer_state_save, layer_state_apply, layer_state_delete, layer_state_rename, layer_state_export, layer_state_import, layers_trips, layer_move_targets, layer_isolate, layer_unisolate, trip_layers, trip_switch, trip_layer_switch, layers_of, layer_things } from '../wasm/cave_wasm.js';
+import { copy_item_look } from '../wasm/cave_wasm.js';
+import { layers_list, layer_set, layer_new_from, layer_move, layer_delete, layer_groups, layer_group_new, layer_group_rename, layer_group_delete, layer_file, layer_states, layer_state_save, layer_state_apply, layer_state_delete, layer_state_rename, layer_state_export, layer_state_import, layers_trips, layer_move_targets, layer_isolate, layer_unisolate, trip_layers, trip_switch, trip_layer_switch, layers_of, layer_things, item_look_to_layer } from '../wasm/cave_wasm.js';
 import { trip_set_draws, notebook_revise_shot, survey_typed_shot } from '../wasm/cave_wasm.js';
 import { wireCaveDb } from './cavedb-browser';
 import { NOT_THIS_CAVE, type CaveIssue, type Touched } from './handoff';
@@ -23,6 +23,7 @@ export type X1FwImage = { version?: string; built?: number; bytes?: number; pack
 export type X1FwStep = { send?: number[]; wait_ms?: number; done?: boolean; failed?: string; app_untouched?: boolean };
 
 import { setInkPalette, setLayerLooks } from './ink';
+import { matchLayer } from './layer-props';
 import { setOrnamentSource } from './section-glyph';
 import { setPatternSource } from './pattern-draw';
 import { setCalloutSource, setSymbolCatalogue, type SymbolDef } from './symbols';
@@ -56,10 +57,15 @@ export interface SurfaceLayers { photo_matrix: number[] | null; photo_size: [num
 export type Scope = 'profile' | 'section' | 'map' | 'stations' | 'notebook' | 'scans' | 'settings' | 'sheets' | 'photos' | 'notes' | 'cavers' | 'layers' | 'cave';
 /** A resolved look as the engine sends it (the palette's parts: crates/cave-wasm `style::look_parts`). */
 export type LayerLookParts = { color: string; mm: number; weight: number; opacity: number; linetype: string; pattern: number[]; mask: boolean; maskScale: number; font: string; italic: boolean; case: string; spacing: number; sizePt: number; taperMm: number };
-/** One row of the layer list (crates/cave-wasm `layers_list`): a layer with something on it, or a drawing the survey makes (`count` 0). */
-export type LayerRow = { id: string; name: string; kind: string | null; own: boolean; count: number; show: boolean; lock: boolean; plot: boolean; note: string; groups: string[]; isolated: boolean; look: LayerLookParts | null };
+/** One row of the layer list (crates/cave-wasm `layers_list`): a layer with something on it, or a drawing the survey makes (`count` 0); `kinds`: the kinds of the things on it. */
+/** A listed layer: `name` is what it reads inside its view's group (`Wall`), `full` everywhere else (`Profile wall`);
+ *  `plane` the view its things are drawn in (null: a survey or media layer, shared by every view). */
+export type LayerRow = { id: string; name: string; full: string; plane: LayerPlane | null; kind: string | null; own: boolean; count: number; show: boolean; lock: boolean; plot: boolean; note: string; groups: string[]; isolated: boolean; look: LayerLookParts | null; kinds: string[] };
 /** One layer group (`layer_groups`); `parent` null at the top, `default` for the catalogue's groups. */
-export type LayerGroupRow = { id: string; name: string; parent: string | null; default: boolean };
+/** The view a drawn thing (and its layers) belongs to. */
+export type LayerPlane = 'plan' | 'profile' | 'section';
+/** A layer group; `plane` is set on the Plan, Profile and Sections groups and their default groups. */
+export type LayerGroupRow = { id: string; name: string; parent: string | null; default: boolean; plane?: LayerPlane | null };
 /** One saved layer state (`layer_states`): `layers` is how many layers it records. */
 export type LayerStateRow = { id: string; name: string; layers: number };
 /** A trip on one layer (`trip_layers`): how many of the trip's things are on it, and its switches. */
@@ -389,13 +395,16 @@ export interface PageLook {
   north: 'arrow' | 'rose' | 'minimal';
   bar: 'blocks' | 'line' | 'dual';
 }
-/** One line of a sheet's legend: a palette key (`wall`, `symfam-formations`, `centerline`, `station`, ...), its words,
- *  how many of it the sheet shows, and for a symbol family its most used symbol. */
+/** One line of a sheet's legend: one layer (`layer`, its id), the palette key its sample is drawn as (`wall`,
+ *  `symfam-formations`, `centerline`, ...), its words (the layer's name), how many of it the sheet shows, and for a
+ *  symbol family its most used symbol. */
 export interface LegendEntry {
   kind: string;
   label: string;
   count: number;
   sample?: string;
+  /** The layer it lists (absent from an older engine: the kind's default layer). */
+  layer?: string;
 }
 /** A window onto the map: what shows in a box on the paper, at what scale and turn. */
 export interface Viewframe {
@@ -1088,6 +1097,44 @@ export interface SurveyFormat {
   extensions: string[];
 }
 
+let drawLayerOf: () => string = () => '';
+let drawLayerSay: (words: string) => void = () => {};
+
+/** Where a shortcut's Layer comes from (lib/run-function.ts): the layer (a name or id) the tool now drawing puts its
+ *  things on, or '' for their usual layer; and where a layer that cannot be used is said, in words, to the person. */
+export function setDrawLayerSource(source: () => string, say: (words: string) => void): void {
+  drawLayerOf = source;
+  drawLayerSay = say;
+}
+
+/**
+ * Adds a drawn thing with `add` and, while a shortcut's Layer is in force, moves it onto that layer in the same undo
+ * step in `scope` (spec 2026-12-23-layers-design: "Line with Type = Wall, Layer = Upper walls"). A layer the cave does
+ * not have (or one that does not take this kind) leaves it on its usual layer, said beside the cursor and in the console.
+ */
+function onDrawLayer(scope: Scope, add: () => string): string {
+  const want = drawLayerOf().trim();
+  if (!want) return add();
+  return engine.editGroup(() => {
+    const r = add();
+    if (r !== 'ok') return r;
+    const id = last_added_id();
+    const ids = JSON.stringify([id]);
+    const layer = matchLayer(want, JSON.parse(layer_move_targets(ids)));
+    const tell = (words: string) => {
+      log('warn', 'layers', words);
+      drawLayerSay(words);
+    };
+    if (!layer) tell(`No layer called “${want}” takes this here: drawn on its usual layer.`);
+    else if (JSON.parse(layers_of(ids))[0] !== layer) {
+      // a move resolves the looks again (once, when the group ends)
+      const m = afterLayer(layer_move(ids, layer, scope));
+      if (m.startsWith('error')) tell(m.replace(/^error:\s*/, ''));
+    }
+    return r;
+  });
+}
+
 const rawEngine = {
   version: () => engine_version(),
   log: (level: Level, source: string, message: string) => log(level, source, message),
@@ -1131,8 +1178,8 @@ const rawEngine = {
   setLineLookIn: (scope: Scope, id: string, part: 'color' | 'weight' | 'opacity' | 'mask' | 'maskscale' | 'font' | 'italic', value: string): string => set_line_look_in(scope, id, part, value),
   /** Copy look: gives each of `to` the own look of `from` (By Kind parts copied as By Kind): one undo step in `sheets`. */
   copyItemLook: (from: string, to: string[]): string => copy_item_look(from, JSON.stringify(to)),
-  /** Use for kind: the item's own look becomes its kind's and the item goes back to By Kind: one undo step in Settings. */
-  itemLookToKind: (id: string): string => afterStyle(item_look_to_kind(id)),
+  /** Use for layer: the item's own look becomes its layer's and the item follows its layer again: one undo step in Layers. */
+  itemLookToLayer: (id: string): string => afterLayer(item_look_to_layer(id)),
   /** Copies this device's halo into a cave that has none, on no undo history. */
   haloAdopt: (h: HaloSettings): string => halo_adopt(JSON.stringify(h)),
   /** The cave's location, downloaded surface and candidate entrance (`{ error }` with no cave open). */
@@ -1148,16 +1195,20 @@ const rawEngine = {
   /** Stores the cave's location (one undoable edit on `scope`'s history); `ok` or `error: ...`. */
   /** Runs `fn` so that everything it edits in one panel is a single undo step there (one change to several things). */
   editGroup: <T>(fn: () => T): T => {
-    begin_edit_group();
+    // only the outermost group begins and ends one in the engine: an inner one (a draw on a shortcut's Layer inside a
+    // larger change) joins it, never splitting it in two
+    if (groupDepth === 0) begin_edit_group();
     groupDepth++;
     try {
       return fn();
     } finally {
-      end_edit_group();
       groupDepth--;
-      if (groupDepth === 0 && refreshOwed) {
-        refreshOwed = false;
-        refreshPalette();
+      if (groupDepth === 0) {
+        end_edit_group();
+        if (refreshOwed) {
+          refreshOwed = false;
+          refreshPalette();
+        }
       }
     }
   },
@@ -1317,7 +1368,7 @@ const rawEngine = {
   /** Every trip in survey order with its switches and the layers it has things on, in one read. */
   layersTrips: (): (TripLayers & { id: string; name: string; date: string })[] => JSON.parse(layers_trips()),
   /** The layers the things `ids` may all be moved onto: your own, then their kind's default when they share one. */
-  layerMoveTargets: (ids: string[]): { id: string; name: string }[] => JSON.parse(layer_move_targets(JSON.stringify(ids))),
+  layerMoveTargets: (ids: string[]): { id: string; name: string; full: string }[] => JSON.parse(layer_move_targets(JSON.stringify(ids))),
   /** A trip's switches and the layers it has things on (`null` for no such trip). */
   tripLayers: (trip: string): TripLayers | null => {
     const r = trip_layers(trip);
@@ -1655,7 +1706,7 @@ const rawEngine = {
   /** The cross section at a station, with its sketches. */
   sectionAt: (adjusted: boolean, station: string, fillGaps: boolean, filter = '{}'): StationSection | null => JSON.parse(section_at(adjusted, station, fillGaps, filter)),
   /** Adds a stroke drawn on a station's cross section; every edit goes through the document's one edit path. */
-  addSectionSketch: (station: string, kind: string, points: [number, number][], widths: number[] | null, closed: boolean, adjusted: boolean, text = '', style = ''): string => add_section_sketch(station, kind, JSON.stringify(points), widths ? JSON.stringify(widths) : '', closed, adjusted, text, style),
+  addSectionSketch: (station: string, kind: string, points: [number, number][], widths: number[] | null, closed: boolean, adjusted: boolean, text = '', style = ''): string => onDrawLayer('section', () => add_section_sketch(station, kind, JSON.stringify(points), widths ? JSON.stringify(widths) : '', closed, adjusted, text, style)),
   /** The cross-section sketches to show on the map. */
   mapSections: (adjusted: boolean, filter = '{}'): MapSection[] => JSON.parse(map_sections(adjusted, filter)),
   /** The profile sketches placed along their runs in 3D, for the map. */
@@ -1665,11 +1716,11 @@ const rawEngine = {
   /** Adds a line of `kind` drawn in plan on the map (anchored to the survey, undoable). */
   /** Outlines of the ground a round brush swept along a plan stroke, stopped at the walls (largest first). */
   brushOutlines: (stroke: [number, number][], radius: number, walls: [number, number][][]): [number, number][][] => JSON.parse(brush_outlines(JSON.stringify(stroke), radius, JSON.stringify(walls))),
-  addMapLine: (kind: string, points: [number, number][], widths: number[] | null, closed: boolean, adjusted: boolean, text = '', style = ''): string => add_map_line(kind, JSON.stringify(points), widths ? JSON.stringify(widths) : '', closed, adjusted, text, style),
+  addMapLine: (kind: string, points: [number, number][], widths: number[] | null, closed: boolean, adjusted: boolean, text = '', style = ''): string => onDrawLayer('map', () => add_map_line(kind, JSON.stringify(points), widths ? JSON.stringify(widths) : '', closed, adjusted, text, style)),
   /** The id of the line most recently added (map, profile or section). */
   lastAddedId: (): string => last_added_id(),
   /** Pastes lines into a view as one undoable edit (`target` is the run or station, empty on the map): the new ids, or an error text. */
-  pasteLines: (view: 'map' | 'profile' | 'section', target: string, adjusted: boolean, lines: { kind: string; points: number[][]; widths: number[] | null; closed: boolean; text: string; style: string; straight?: string }[]): { ids: string[] } | string => {
+  pasteLines: (view: 'map' | 'profile' | 'section', target: string, adjusted: boolean, lines: { kind: string; points: number[][]; widths: number[] | null; closed: boolean; text: string; style: string; straight?: string; layer?: string }[]): { ids: string[] } | string => {
     const r = paste_lines(view, target, adjusted, JSON.stringify(lines));
     return r.startsWith('error:') ? r : (JSON.parse(r) as { ids: string[] });
   },
@@ -1865,6 +1916,8 @@ const rawEngine = {
   sheetSetValues: (group: string, v: Record<string, TitleValue>): string => sheet_set_values(group, JSON.stringify(v)),
   /** Changes one viewframe (one undo step in Sheets); `ok` or `error: ...` in words. */
   sheetSetFrame: (sheet: string, frame: string, e: FrameEdit): string => sheet_set_frame(sheet, frame, JSON.stringify(e)),
+  /** `sheetSetFrame` as one step in `scope`, the panel it was changed from (`layers`: a VP override from the Layers panel). */
+  sheetSetFrameIn: (sheet: string, frame: string, e: FrameEdit, scope: 'sheets' | 'layers'): string => sheet_set_frame_in(sheet, frame, JSON.stringify(e), scope),
   /** Changes a sheet's name, paper, way up or band (a taken name is refused). */
   sheetSet: (sheet: string, e: SheetEdit): string => sheet_set(sheet, JSON.stringify(e)),
   /** Puts a piece of furniture (`title`, `bar`, `key`, `legend`, `north`) on a stored sheet or takes it off: one
@@ -1886,10 +1939,10 @@ const rawEngine = {
   sheetLegend: (sheet: string): LegendEntry[] => JSON.parse(sheet_legend(sheet)),
   /** "Hide in all viewframes except current": VP Show off for `layers` in every frame of the sheet but `frame`, one
    *  undo step in Sheets. `ok` or `error: ...`. */
-  sheetHideExcept: (sheet: string, frame: string, layers: string[]): string => sheet_hide_except(sheet, frame, JSON.stringify(layers)),
+  sheetHideExcept: (sheet: string, frame: string, layers: string[], scope: 'sheets' | 'layers' = 'sheets'): string => sheet_hide_except(sheet, frame, JSON.stringify(layers), scope),
   /** "Remove viewport overrides" of `layers` ([] every layer) in `frame`, or in every frame when `frame` is '' (one
    *  undo step in Sheets). `ok` or `error: ...`. */
-  sheetRemoveOverrides: (sheet: string, frame: string, layers: string[]): string => sheet_remove_overrides(sheet, frame, JSON.stringify(layers)),
+  sheetRemoveOverrides: (sheet: string, frame: string, layers: string[], scope: 'sheets' | 'layers' = 'sheets'): string => sheet_remove_overrides(sheet, frame, JSON.stringify(layers), scope),
   /** What print and PDF leave out: layers with Plot off and things that do not plot (the preview draws them). */
   sheetNoPlot: (): NoPlot => JSON.parse(sheet_noplot()) as NoPlot,
   /** The survey walls in plan built without `trips` (a frame's trip overrides or Plot off leave them out). */
@@ -1899,7 +1952,8 @@ const rawEngine = {
   /** A run's profile band (`profileBand`) built without `trips`, or null. */
   sheetBandWithout: (run: string, adjusted: boolean, trips: string[]): ProfileScene | null => JSON.parse(sheet_band_without(run, adjusted, JSON.stringify(trips))),
   /** The default layers each of a viewframe's Shows buttons switches VP Show on, by family key. */
-  sheetFrameFamilies: (): { key: string; layers: string[] }[] => JSON.parse(sheet_frame_families()),
+  /** The Shows families of a frame whose `shows` is `shows` (plan, profile or section layers by its view). */
+  sheetFrameFamilies: (shows = ''): { key: string; layers: string[] }[] => JSON.parse(sheet_frame_families(shows)),
   /** Takes viewframes off a sheet, never its last one. */
   sheetRemoveFrames: (sheet: string, ids: string[]): string => sheet_remove_frames(sheet, JSON.stringify(ids)),
   /** Changes a section grid's settings and lays it out again, one undo step. */
@@ -1952,7 +2006,7 @@ const rawEngine = {
   /** Every station of a run's band with its band position and ground direction (where LiDAR profile walls land). */
   profileAxes: (run: string, adjusted: boolean): BandAxis[] | null => JSON.parse(profile_axes(run, adjusted)),
   /** Adds a stroke drawn on a run's band; every edit goes through the document's one edit path. */
-  addSketch: (run: string, kind: string, points: [number, number][], widths: number[] | null, closed: boolean, adjusted: boolean, text = '', style = ''): string => add_profile_sketch(run, kind, JSON.stringify(points), widths ? JSON.stringify(widths) : '', closed, adjusted, text, style),
+  addSketch: (run: string, kind: string, points: [number, number][], widths: number[] | null, closed: boolean, adjusted: boolean, text = '', style = ''): string => onDrawLayer('profile', () => add_profile_sketch(run, kind, JSON.stringify(points), widths ? JSON.stringify(widths) : '', closed, adjusted, text, style)),
   /** The passage for a sheet: floor triangles with their heights and the survey walls split over and under, seen from above. */
   sheetPassage: (adjusted: boolean, filter = '{}'): SheetPassage => JSON.parse(sheet_passage(adjusted, filter)),
   passageMesh: (adjusted: boolean, mode: 'trip' | 'depth', fillGaps: boolean, filter = '{}', measured = false): PassageBuffers => {

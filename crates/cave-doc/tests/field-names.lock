@@ -199,5 +199,6 @@ LayerSize Layer Number
 LayerTaper Layer Number
 GroupGone LayerGroup Flag
 MemberOut LayerGroupMember Flag
+LayerPlane Layer Text
 MemberDraws TripMember Text
 FeatureStationLabel Feature Text

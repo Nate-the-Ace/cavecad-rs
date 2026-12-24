@@ -38,6 +38,14 @@ pub enum LayerError {
     BadStateFile,
     /// A layer state file with a layer whose settings cannot be read.
     BadStateRecord,
+    /// The thing is on no layer.
+    NoLayer,
+    /// Use for layer on a thing with no look of its own.
+    FollowsLayer,
+    /// New layer from picked with things drawn in more than one view (plan, profile, section): a layer belongs to one.
+    MixedPlanes,
+    /// The layer belongs to another view than the thing was drawn in (a profile line onto a plan layer).
+    OtherPlane(Id),
     /// The cave refused the change (the reason, for a log; people read a plain sentence).
     Refused(String),
 }
@@ -65,6 +73,12 @@ impl fmt::Display for LayerError {
             LayerError::BadStateRecord => {
                 "A layer in that state file has settings that cannot be read."
             }
+            LayerError::NoLayer => "This is on no layer.",
+            LayerError::FollowsLayer => "This one already follows its layer.",
+            LayerError::MixedPlanes => {
+                "Those were drawn in different views (plan, profile, section): a layer holds one view's drawings."
+            }
+            LayerError::OtherPlane(_) => "That layer holds another view's drawings.",
             LayerError::Refused(_) => "That change could not be made.",
         };
         f.write_str(s)

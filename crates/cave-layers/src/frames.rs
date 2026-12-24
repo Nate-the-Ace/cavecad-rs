@@ -3,16 +3,19 @@
 //! which things are left out when a sheet is printed (Plot off).
 //!
 //! - **Old `hidden` kinds** ([`layers_from_hidden`]): a frame saved before layers lists the kinds it does not show
-//!   (`wall`, `passage-wall`, `sym-stalactite`, ...). Each stands for its kind's default layer (a point symbol for its
-//!   family's, `symfam-<family>`), read as VP Show off. A section cell's own switches ([`CELL_KEYS`]) are not kinds.
+//!   (`wall`, `passage-wall`, `sym-stalactite`, ...). Each stands for its kind's default layer in the frame's view (a
+//!   point symbol for its family's, `symfam-<family>`), read as VP Show off. A section cell's own switches ([`CELL_KEYS`]) are not kinds.
 //! - **Shows families** ([`frame_families`]): the eight buttons a viewframe has always had, each now switching VP Show
-//!   on the default layers of its kinds. The same table the web used (`familyKinds`), kept here so both sides agree.
+//!   on the default layers of its kinds in the frame's view (a plan frame or an inset: plan layers; a profile frame:
+//!   profile layers; a section cell: section layers). The same table the web used (`familyKinds`), kept here so both
+//!   sides agree.
 //! - **Plot** ([`no_plot`]): a layer, trip or trip on a layer with Plot off is drawn in a sheet's preview and left out
 //!   when the sheet is printed.
 
 use crate::catalogue;
 use crate::effective::{kind_and_layer, symbol_key, type_kind};
 use crate::list::{switches, things};
+use crate::plane::{Plane, kind_plane, plane_kind, split_kind};
 use crate::{default_layer_id, layer_entity, trip_layer_id, trip_of};
 use cave_doc::{Document, Field, Kind};
 use cave_id::Id;
@@ -22,16 +25,17 @@ use std::collections::{BTreeMap, BTreeSet};
 /// read as layers.
 pub const CELL_KEYS: [&str; 4] = ["lrud", "mark", "label", "border"];
 
-/// The default layers an older frame's hidden kinds stand for, in order, each once: a kind's default layer, a point
-/// symbol's family layer. [`CELL_KEYS`] and empty keys stand for none.
-pub fn layers_from_hidden(hidden: &[String]) -> Vec<Id> {
+/// The default layers an older frame's hidden kinds stand for in a frame showing view `plane`, in order, each once: a
+/// kind's default layer of that view (a drawn kind's; a survey kind's one shared layer), a point symbol's family
+/// layer. [`CELL_KEYS`] and empty keys stand for none.
+pub fn layers_from_hidden(hidden: &[String], plane: Plane) -> Vec<Id> {
     let mut out = Vec::new();
     for k in hidden {
         let k = k.trim();
         if k.is_empty() || CELL_KEYS.contains(&k) {
             continue;
         }
-        let id = default_layer_id(&type_kind(k));
+        let id = default_layer_id(&in_plane(&type_kind(k), plane));
         if !out.contains(&id) {
             out.push(id);
         }
@@ -39,17 +43,32 @@ pub fn layers_from_hidden(hidden: &[String]) -> Vec<Id> {
     out
 }
 
-/// The Shows families of a viewframe, by key (`walls`, `centreline`, each `cave_style::TOOL_GROUPS` name, `symbols`,
-/// `other`), each with the default layers it switches: the survey walls, the centreline, a Draw-tab family's kinds,
-/// every symbol family (and any symbol kind the cave holds that the catalogue lacks), and every other drawn kind
-/// (areas, Other, and any kind the cave holds that no family names).
-pub fn frame_families(doc: &Document) -> Vec<(String, Vec<Id>)> {
-    let mut named: BTreeSet<String> = ["passage-wall", "centerline"]
+/// Kind `kind` as drawn in view `plane`: a drawn kind behind its view's prefix (`profile|wall`), a survey or media
+/// kind as it is (one shared layer).
+fn in_plane(kind: &str, plane: Plane) -> String {
+    match kind_plane(kind) {
+        Some(_) => plane_kind(plane, split_kind(kind).1),
+        None => kind.to_string(),
+    }
+}
+
+/// The Shows families of a viewframe showing view `plane` (plan frames and insets: plan; a profile frame: profile; a
+/// section cell: section), by key (`walls`, `centreline`, each `cave_style::TOOL_GROUPS` name, `symbols`, `other`),
+/// each with the default layers it switches: the survey walls (Profile walls from survey in a profile frame, Passage
+/// walls from survey in any other), the centreline, and that view's layers of a Draw-tab family's kinds, of every
+/// symbol family (and any symbol kind the cave holds there that the catalogue lacks), and of every other drawn kind
+/// (areas, Other, and any kind the cave holds there that no family names).
+pub fn frame_families(doc: &Document, plane: Plane) -> Vec<(String, Vec<Id>)> {
+    let walls = match plane {
+        Plane::Profile => "profile-wall",
+        _ => "passage-wall",
+    };
+    let mut named: BTreeSet<String> = [walls, "centerline"]
         .iter()
         .map(|s| s.to_string())
         .collect();
     let mut out = vec![
-        ("walls".to_string(), vec![default_layer_id("passage-wall")]),
+        ("walls".to_string(), vec![default_layer_id(walls)]),
         (
             "centreline".to_string(),
             vec![default_layer_id("centerline")],
@@ -58,7 +77,7 @@ pub fn frame_families(doc: &Document) -> Vec<(String, Vec<Id>)> {
     for (name, tools) in cave_style::TOOL_GROUPS {
         let mut ids = Vec::new();
         for t in tools.iter() {
-            let k = type_kind(t);
+            let k = in_plane(&type_kind(t), plane);
             named.insert(k.clone());
             let id = default_layer_id(&k);
             if !ids.contains(&id) {
@@ -67,19 +86,23 @@ pub fn frame_families(doc: &Document) -> Vec<(String, Vec<Id>)> {
         }
         out.push((name.to_string(), ids));
     }
-    // kinds the cave holds that the catalogue does not know (an unknown symbol or line type)
+    // kinds the cave holds in this view that the catalogue does not know (an unknown symbol or line type)
     let mut unknown: BTreeSet<String> = BTreeSet::new();
     for id in things(doc) {
         if let Some((k, _)) = kind_and_layer(doc, id)
             && catalogue::kind_ref(&k).is_none()
+            && kind_plane(&k) == Some(plane)
         {
             unknown.insert(k);
         }
     }
-    let is_symbol = |k: &str| k.starts_with("symfam-") || cave_symbols::is_symbol_key(k);
+    let is_symbol = |k: &str| {
+        let k = split_kind(k).1;
+        k.starts_with("symfam-") || cave_symbols::is_symbol_key(k)
+    };
     let mut symbols: Vec<Id> = catalogue::all()
         .iter()
-        .filter(|k| k.key.starts_with("symfam-"))
+        .filter(|k| k.plane == Some(plane) && is_symbol(&k.key))
         .map(|k| default_layer_id(&k.key))
         .collect();
     symbols.extend(
@@ -91,7 +114,9 @@ pub fn frame_families(doc: &Document) -> Vec<(String, Vec<Id>)> {
     out.push(("symbols".to_string(), symbols));
     let mut other: Vec<Id> = catalogue::all()
         .iter()
-        .filter(|k| k.movable && !named.contains(&k.key) && !is_symbol(&k.key))
+        .filter(|k| {
+            k.movable && k.plane == Some(plane) && !named.contains(&k.key) && !is_symbol(&k.key)
+        })
         .map(|k| default_layer_id(&k.key))
         .collect();
     other.extend(

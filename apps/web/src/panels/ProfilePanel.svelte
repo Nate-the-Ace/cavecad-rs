@@ -12,7 +12,7 @@
   import { lens, shownDirections } from '../lib/photo-directions.svelte';
   import { drawViewDirection } from '../lib/viewport/photo-mark';
   import { GRID_OPACITY_DEFAULT, drawGrid, gridChoice } from '../lib/sketch-grid';
-  import { looks } from '../lib/ink';
+  import { looks, viewKindLook } from '../lib/ink';
   import { markViewUsed, registerSelectAll } from '../lib/select-all';
   import { copyGhost, copyOp, copyPress, endCopy, endPaste, pasteGhost, pasteOp, pastePlace, registerClipView, snapToSelection } from '../lib/view-clip.svelte';
   import { paintCopy } from '../lib/copy-ghost';
@@ -206,6 +206,7 @@ import { planFrame } from '../lib/snap-types';
     void option('gridOpacity', GRID_OPACITY_DEFAULT);
     void haloOn();
     void option('handInk', false); // Ink style redraws every line
+    void option('layerLooks', false); // so does Layer looks
     void haloReach();
     void haloFade();
     void option('scanOpacity', 0.5);
@@ -377,19 +378,25 @@ import { planFrame } from '../lib/snap-types';
       }
     }
 
+    // the survey's lines: in the theme's look, or with the Layer looks switch on in their layers' (as the Map's 3D lines)
+    const wallLook = viewKindLook('profile-wall');
+    const splayLook = viewKindLook('splay');
+    const legLook = viewKindLook('centerline');
     // the walls the survey's measurements give: light and dashed, a reference to trace against
     g.setLineDash([5, 4]);
-    g.globalAlpha = 0.5;
-    for (const line of [...band.ceiling, ...band.floor]) stroke(g, line, null, c.muted, 1.1);
-    g.globalAlpha = 1;
+    g.globalAlpha = 0.5 * (wallLook?.opacity ?? 1);
+    for (const line of [...band.ceiling, ...band.floor]) stroke(g, line, null, wallLook?.color ?? c.muted, wallLook ? Math.max(0.75, wallLook.weight * 0.6) : 1.1);
+    g.globalAlpha = splayLook?.opacity ?? 1;
     // near-level splays: real wall hits that say nothing about the ceiling or floor, so ticks, not line points
-    g.fillStyle = c.muted;
+    g.fillStyle = splayLook?.color ?? c.muted;
     for (const [s, z] of band.flat) {
       const [x, y] = toScreen(s, z);
       g.fillRect(x - 1.5, y - 1.5, 3, 3);
     }
     g.setLineDash([]);
-    for (const l of band.legs) stroke(g, [[l[0], l[1]], [l[2], l[3]]], null, c.text, 2);
+    g.globalAlpha = legLook?.opacity ?? 1;
+    for (const l of band.legs) stroke(g, [[l[0], l[1]], [l[2], l[3]]], null, legLook?.color ?? c.text, legLook?.weight ?? 2);
+    g.globalAlpha = 1;
     const look = looks();
     drawStrokes(g, editor.display(), toScreen, look, 1, new Set(selectedIds()), (band?.stations ?? []).map((s) => [s.s, s.z] as [number, number]));
     drawGrips(g, editor.grips(), c.accent, c.bg, editor.hot);

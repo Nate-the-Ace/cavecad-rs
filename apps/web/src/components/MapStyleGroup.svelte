@@ -1,26 +1,23 @@
 <script lang="ts">
   // The Sheet panel tab's Map Style groups (mockup docs/prototypes/map-style-mockup.html): Style (preset, Save as preset,
-  // paper, Colour or B&W printing) and Kind (one kind's colour, thickness, transparency, pattern and mask). Map Style
-  // changes sheets only; each change is one undo step in Settings and the Sheet panel redraws (it listens to the ink).
+  // paper, Colour or B&W printing). Each kind's look is its layer's, set in the Layers panel and on a picked layer
+  // (lib/layer-props.ts; spec 2026-12-23-layers-design: the Kind group went). Map Style changes sheets only; each change is one undo step in Settings and the Sheet panel redraws (it listens to the ink).
   // Passage (fill mode, tint, strength, darker near walls, paper texture) and Overlaps (Gap, Dashed, Shadow, Covers, the
   // shadow's light and softness) set the sheet look (docs/prototypes/sheet-passage-mockup.html). Page (title block, north
   // arrow and scale bar styles, and Add profile / Add inset frames on the shown stored sheet) follows
-  // docs/prototypes/sheet-layout-mockup.html. For a Words kind, Kind shows size (pt), font, italic, case and spacing with the
-  // mask in a side column (and a leader its line thickness and pattern); for a line kind it adds Taper ends; Ink sets hand ink on sheets (docs/prototypes/
-  // sheet-words-ink-mockup.html). Two short rows each, to fit the ribbon's fixed height.
+  // docs/prototypes/sheet-layout-mockup.html. Ink sets hand ink on sheets (docs/prototypes/sheet-words-ink-mockup.html). Two short rows each, to fit the ribbon's fixed height.
   import { onMount } from 'svelte';
-  import { ChartSpline, Copy, Ellipsis, Italic, Layers, PenTool, PictureInPicture2, RotateCcw, Save, Scissors, SquareDashed } from '@lucide/svelte';
-  import { engine, engineLoaded, loadEngine, onPalette, type PageLook, type SheetLookPart, type TypeStyle } from '../lib/engine';
+  import { ChartSpline, Copy, Ellipsis, Layers, PenTool, PictureInPicture2, Save, Scissors } from '@lucide/svelte';
+  import { engine, engineLoaded, loadEngine, onPalette, type PageLook, type SheetLookPart } from '../lib/engine';
   import { sheet, setSheet, sheetInk, setSheetColour, sheetShown } from '../lib/sheet.svelte';
   import { changed } from '../lib/cave.svelte';
   import { pickFrame } from '../lib/viewframe.svelte';
   import { setShownPiece } from '../lib/sheet-export';
-  import { CASES, FILL_MODES, FONTS, LIGHT_DIRECTIONS, TEXTURES, isWash, kindLayout, nearestLight } from '../lib/sheet-look-options';
+  import { FILL_MODES, LIGHT_DIRECTIONS, TEXTURES, isWash, nearestLight } from '../lib/sheet-look-options';
   import { mapStyleStore, saveOwnPreset } from '../lib/map-style.svelte';
   import { ownPresetFrom } from '../lib/map-style-presets';
-  import { LINETYPE_LABELS, PATTERN_PREFIX } from '../lib/line-style-text';
 
-  let { part }: { part: 'style' | 'kind' | 'passage' | 'overlaps' | 'page' | 'ink'; measure?: boolean } = $props();
+  let { part }: { part: 'style' | 'passage' | 'overlaps' | 'page' | 'ink'; measure?: boolean } = $props();
 
   // bumped whenever the palette is resolved again (a style edit, undo, a cave opened or synced)
   let version = $state(0);
@@ -34,59 +31,8 @@
     void version;
     return engineLoaded() ? engine.mapStyle() : null;
   });
-  const palette = $derived.by(() => {
-    void version;
-    return engineLoaded() ? engine.palette() : [];
-  });
-  const byKey = $derived(new Map(palette.map((e) => [e.key, e])));
-
-  /** `symfam-` + the family, the way `cave_style::family_key` names a symbol family's kind. */
-  const familyKey = (f: string) => 'symfam-' + f.trim().toLowerCase().replaceAll(' ', '-');
-  const SURVEY = ['centerline', 'station', 'splay'];
-  const WORDS = ['text', 'callout']; // station labels are not drawn on sheets through Map Style
-
-  type Kind = { key: string; label: string; look: TypeStyle | undefined; wordy: boolean };
-  /** The kinds the select offers: the Draw tab's groups, then Survey, Symbols by family, Words. */
-  const groups = $derived.by((): { name: string; kinds: Kind[] }[] => {
-    if (!engineLoaded() || !palette.length) return [];
-    const plain = (key: string, wordy = false): Kind => ({ key, label: byKey.get(key)?.label ?? key, look: byKey.get(key), wordy });
-    const out = engine
-      .drawToolGroups()
-      .map((g) => ({ name: g.name, kinds: g.tools.filter((t) => !WORDS.includes(t.key)).map((t) => plain(t.key)) }))
-      .filter((g) => g.kinds.length);
-    out.push({ name: 'Survey', kinds: SURVEY.map((k) => plain(k)) });
-    const families: Kind[] = [];
-    for (const s of engine.symbols()) {
-      const key = familyKey(s.category);
-      if (!s.category.trim() || families.some((f) => f.key === key)) continue;
-      // a family's look is its first symbol's (each symbol takes its family's look unless set on its own)
-      families.push({ key, label: s.category, look: byKey.get(s.key), wordy: true });
-    }
-    if (families.length) out.push({ name: 'Symbols', kinds: families });
-    out.push({ name: 'Words', kinds: WORDS.map((k) => plain(k, true)) });
-    return out;
-  });
-
-  let kind = $state('wall');
-  const current = $derived(groups.flatMap((g) => g.kinds).find((k) => k.key === kind));
-  const look = $derived(current?.look);
-  const layout = $derived(kindLayout(look));
-  const changedKind = (k: string) => !!style?.changedKinds[k];
-
-  const patterns = $derived.by((): [string, string][] => {
-    void version;
-    let own: [string, string][] = [];
-    try {
-      if (engineLoaded()) own = engine.patternLibrary().lines.map((p) => [PATTERN_PREFIX + p.name, p.name]);
-    } catch {
-      own = [];
-    }
-    return [...LINETYPE_LABELS.filter(([v]) => v !== ''), ...own];
-  });
 
   const tell = (r: string) => r !== 'ok' && engine.log('warn', 'map style', r);
-  const set = (p: string, v: string) => tell(engine.setKindLook(kind, p, v));
-  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
   function pickPreset(v: string) {
     if (v.startsWith('own:')) {
@@ -155,11 +101,6 @@
   }
   const noFrames = 'Save the sheet first to add frames';
   const pct = (v: number | undefined) => Math.round((v ?? 0) * 100);
-  /** A number box's value, clamped, written as `p` (an empty or junk box writes nothing). */
-  function setNum(p: string, el: HTMLInputElement, lo: number, hi: number) {
-    const v = Number(el.value);
-    if (Number.isFinite(v) && el.value !== '') set(p, String(clamp(v, lo, hi)));
-  }
   type InkPart = 'wobble' | 'swell' | 'taper';
   const INK_SLIDERS: { k: InkPart; label: string; tip: string }[] = [
     { k: 'wobble', label: 'Wobble', tip: 'How much lines wobble' },
@@ -278,103 +219,14 @@
       </div>
     </div>
   </div>
-{:else}
-  {@const reset = changedKind(kind)}
-  <div class="ovl">
-    <div class="col">
-      <div class="row">
-        <select class="kind" value={kind} onchange={(e) => (kind = e.currentTarget.value)} aria-label="Kind" title="Kind">
-          {#each groups as g}
-            <optgroup label={g.name}>
-              {#each g.kinds as k}<option value={k.key}>{k.label}{changedKind(k.key) ? ' •' : ''}</option>{/each}
-            </optgroup>
-          {/each}
-        </select>
-        <input type="color" class="sw" value={look?.color ?? '#000000'} disabled={!look} onchange={(e) => set('color', e.currentTarget.value)} title="Colour" aria-label="Colour" />
-        {#if layout === 'words'}
-          <input type="number" min="4" max="40" step="0.5" value={look?.sizePt ?? ''} disabled={!look} onchange={(e) => setNum('size', e.currentTarget, 4, 40)} title="Size, pt" aria-label="Size in points" />
-          <span class="lbl">pt</span>
-        {:else}
-          <input type="number" min="0.05" max="3" step="0.05" value={look?.mm ?? ''} disabled={!look} onchange={(e) => setNum('weight', e.currentTarget, 0.05, 3)} title="Thickness, mm" aria-label="Thickness in mm" />
-          <span class="lbl">mm</span>
-        {/if}
-        {#if reset}
-          <button class="ib" title="Back to the preset" onclick={() => tell(engine.clearKindLook(kind))}><RotateCcw size={16} strokeWidth={1.6} /></button>
-        {/if}
-      </div>
-      <div class="row">
-        {#if look && layout === 'words'}
-          {@const sp = pct(look.spacing)}
-          <select class="font" value={look.font} onchange={(e) => set('font', e.currentTarget.value)} title="Font" aria-label="Font">
-            {#each FONTS as [v, t]}<option value={v}>{t}</option>{/each}
-          </select>
-          <button class="ib" class:on={look.italic} aria-pressed={look.italic} title="Italic" onclick={() => set('italic', look.italic ? '0' : '1')}><Italic size={16} strokeWidth={1.6} /></button>
-          <select class="case" value={look.case} onchange={(e) => set('case', e.currentTarget.value)} title="Case" aria-label="Case">
-            {#each CASES as [v, t]}<option value={v}>{t}</option>{/each}
-          </select>
-          <input type="range" class="spc" min="0" max="100" step="5" value={sp} onchange={(e) => set('spacing', String(Number(e.currentTarget.value) / 100))} title={`Letter spacing ${(sp / 100).toFixed(2)} em`} aria-label="Letter spacing" />
-        {:else if look}
-          {@const transparency = Math.round((1 - look.opacity) * 100)}
-          <input type="range" min="0" max="90" step="5" value={transparency} onchange={(e) => set('opacity', String(1 - Number(e.currentTarget.value) / 100))} title={`Transparency ${transparency} %`} aria-label="Transparency" />
-          <select class="pat" value={look.linetype} onchange={(e) => set('linetype', e.currentTarget.value)} title="Pattern" aria-label="Pattern">
-            {#each patterns as [v, t]}<option value={v}>{t}</option>{/each}
-            {#if !patterns.some(([v]) => v === look.linetype)}<option value={look.linetype}>{look.linetype}</option>{/if}
-          </select>
-          {#if layout === 'line'}
-            <span class="lbl">Taper</span>
-            <input type="number" min="0" max="10" step="0.5" value={look.taperMm} onchange={(e) => setNum('taper', e.currentTarget, 0, 10)} title="Taper ends, mm" aria-label="Taper ends in mm" />
-            <span class="lbl">mm</span>
-          {:else if current?.wordy}
-            <button class="ib" class:on={look.mask} aria-pressed={look.mask} title="Mask" onclick={() => set('mask', look.mask ? '0' : '1')}><SquareDashed size={16} strokeWidth={1.6} /></button>
-            <input type="number" min="1" max="3" step="0.05" value={look.maskScale} disabled={!look.mask} onchange={(e) => setNum('maskscale', e.currentTarget, 1, 3)} title="Mask size" aria-label="Mask size" />
-            <span class="lbl">×</span>
-          {/if}
-        {/if}
-      </div>
-    </div>
-    {#if look && layout === 'words'}
-      {@const transparency = Math.round((1 - look.opacity) * 100)}
-      <div class="col">
-        <div class="row">
-          <button class="ib" class:on={look.mask} aria-pressed={look.mask} title="Mask" onclick={() => set('mask', look.mask ? '0' : '1')}><SquareDashed size={16} strokeWidth={1.6} /></button>
-          <input type="number" min="1" max="3" step="0.05" value={look.maskScale} disabled={!look.mask} onchange={(e) => setNum('maskscale', e.currentTarget, 1, 3)} title="Mask size" aria-label="Mask size" />
-          <span class="lbl">×</span>
-        </div>
-        <div class="row">
-          <input type="range" class="tr" min="0" max="90" step="5" value={transparency} onchange={(e) => set('opacity', String(1 - Number(e.currentTarget.value) / 100))} title={`Transparency ${transparency} %`} aria-label="Transparency" />
-        </div>
-      </div>
-    {/if}
-    {#if look && layout === 'words' && kind === 'callout'}
-      <!-- a leader has a line besides its words: its thickness and pattern -->
-      <div class="col">
-        <div class="row">
-          <input type="number" min="0.05" max="3" step="0.05" value={look.mm} onchange={(e) => setNum('weight', e.currentTarget, 0.05, 3)} title="Leader thickness, mm" aria-label="Leader thickness in mm" />
-          <span class="lbl">mm</span>
-        </div>
-        <div class="row">
-          <select class="pat" value={look.linetype} onchange={(e) => set('linetype', e.currentTarget.value)} title="Leader pattern" aria-label="Leader pattern">
-            {#each patterns as [v, t]}<option value={v}>{t}</option>{/each}
-            {#if !patterns.some(([v]) => v === look.linetype)}<option value={look.linetype}>{look.linetype}</option>{/if}
-          </select>
-        </div>
-      </div>
-    {/if}
-  </div>
 {/if}
 
 <style>
   .col { display: flex; flex-direction: column; justify-content: center; gap: 4px; height: var(--ribbon-body); padding: 0 4px; font-size: 12px; overflow: hidden; }
   .row { display: flex; align-items: center; gap: 5px; height: 24px; color: var(--text); white-space: nowrap; }
   .lbl { color: var(--muted); font-size: 11px; }
-  select, input[type='number'], input[type='text'] { height: 24px; box-sizing: border-box; padding: 0 5px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); font: inherit; }
+  select, input[type='text'] { height: 24px; box-sizing: border-box; padding: 0 5px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); font: inherit; }
   .preset, .nm { width: 170px; }
-  .kind { width: 130px; }
-  .pat { width: 92px; }
-  .font { width: 92px; }
-  .case { width: 88px; }
-  .spc { width: 64px; }
-  .tr { width: 110px; }
   .ink { width: 70px; }
   .fill { width: 120px; }
   .tex { width: 110px; }
@@ -391,7 +243,6 @@
   .tg:hover:not(:disabled) { background: var(--panel-2); }
   .tg:disabled { opacity: 0.45; cursor: default; }
   .tg.on { border-color: var(--accent); background: var(--accent-bg); }
-  input[type='number'] { width: 58px; }
   input[type='range'] { width: 84px; accent-color: var(--accent); }
   .sw { width: 24px; height: 24px; box-sizing: border-box; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: none; cursor: pointer; }
   input[type='color'].sw { -webkit-appearance: none; appearance: none; }
@@ -400,7 +251,6 @@
   .ib { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; box-sizing: border-box; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); cursor: pointer; font: inherit; font-size: 11px; }
   .ib:hover:not(:disabled) { background: var(--hover, var(--panel-2)); }
   .ib:disabled { opacity: 0.4; cursor: default; }
-  .ib.on { border-color: var(--accent); background: var(--accent-bg); }
   .seg { display: inline-flex; height: 24px; box-sizing: border-box; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
   .seg button { padding: 0 8px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
   .seg button.on { background: var(--accent-bg); color: var(--text); }

@@ -46,9 +46,9 @@ export type WordsKind = (kind: string) => boolean;
 /** The page a scan's note is kept on: its path without the `|#n` piece mark. */
 export const scanPage = (path: string): string => path.split('|#')[0];
 
-/** Kinds with no Note: trips and members (spec 2026-12-14-trips-scans-registry decision 7), and settings of paper and
- * view, not things in the cave (spec 2026-12-14-sheets-frames-registry). */
-const NO_NOTE = new Set<string>(['trip', 'member', 'viewframe', 'sectiongrid', 'sheet', 'halo']);
+/** Kinds with no Note: trips and members (spec 2026-12-14-trips-scans-registry decision 7), settings of paper and
+ * view, not things in the cave (spec 2026-12-14-sheets-frames-registry), and layers (their own Note, lib/layer-props.ts). */
+const NO_NOTE = new Set<string>(['trip', 'member', 'viewframe', 'sectiongrid', 'sheet', 'halo', 'layer']);
 
 /** The Note property, reading and writing through `io`; `data` picks the part of a subject's data it needs. */
 export function noteProp<S extends Subject>(io: NoteIO, data: (s: S) => NoteData, isWords: WordsKind): Prop<S> {

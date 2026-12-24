@@ -23,6 +23,11 @@ pub struct LayerLook {
     pub own: bool,
     /// Its look.
     pub look: KindLook,
+    /// The view its things are drawn in; `None` for a survey layer (shared by every view).
+    pub plane: Option<crate::Plane>,
+    /// On a profile or section default layer, only the look parts set on that layer (what a sheet lays over a thing's
+    /// own kind look there); all unset on any other layer.
+    pub parts: PartLook,
 }
 
 /// The resolved look of every layer that has one: each catalogue kind's default layer and the default layer of any
@@ -58,11 +63,18 @@ pub fn layer_looks(doc: &Document) -> Vec<LayerLook> {
         let id = default_layer_id(&k);
         let t = Target::Default(k.clone());
         if let Some(look) = look_of(doc, id, &t, &o) {
+            let plane = crate::kind_plane(&k);
+            let parts = match plane {
+                Some(p) if p != crate::Plane::Plan => crate::list::view_parts(doc, id),
+                _ => PartLook::default(),
+            };
             out.push(LayerLook {
                 id,
                 kind: Some(k),
                 own: false,
                 look,
+                plane,
+                parts,
             });
         }
     }
@@ -73,6 +85,8 @@ pub fn layer_looks(doc: &Document) -> Vec<LayerLook> {
                 kind: None,
                 own: true,
                 look,
+                plane: Some(crate::plane::own_plane(doc, id)),
+                parts: PartLook::default(),
             });
         }
     }
@@ -83,6 +97,15 @@ pub fn layer_looks(doc: &Document) -> Vec<LayerLook> {
 pub fn own_layer(doc: &Document, id: Id) -> Option<Id> {
     let (k, layer) = kind_and_layer(doc, id)?;
     (layer != default_layer_id(&k)).then_some(layer)
+}
+
+/// The layer thing `id` is on unless that is the plan default layer of its kind: a layer of your own, or the profile
+/// or section default layer of a thing drawn there. What a scene tells the web beside a drawn thing (`layer`), so a
+/// sheet finds the thing's layer look and a viewframe's overrides for it; `None` for a plan thing on its default
+/// layer, which the web finds from its kind alone.
+pub fn view_layer(doc: &Document, id: Id) -> Option<Id> {
+    let (k, layer) = kind_and_layer(doc, id)?;
+    (layer != default_layer_id(crate::plane::split_kind(&k).1)).then_some(layer)
 }
 
 /// The look of palette key `key` (a drawn thing's `FeatureType`) under the cave's style, exactly as the palette
@@ -107,7 +130,8 @@ pub fn kind_look(o: &Overrides, key: &str) -> KindLook {
 
 /// How drawn thing `id` looks on a sheet: its own look (`Feature*` look fields) over `frame` (a viewframe's override
 /// for its layer; `None` outside a viewframe or when it has none) over its layer's look: a layer of your own's look,
-/// else its kind's look ([`kind_look`], unchanged from before layers). `None` for an id the cave does not have.
+/// else its kind's look ([`kind_look`], unchanged from before layers) with, on a profile or section default layer,
+/// the parts set on that layer over it. `None` for an id the cave does not have.
 pub fn thing_look(doc: &Document, id: Id, frame: Option<&PartLook>) -> Option<KindLook> {
     let e = doc.entity(id)?;
     let o = cave_draw::map_style(doc);
@@ -121,7 +145,13 @@ pub fn thing_look(doc: &Document, id: Id, frame: Option<&PartLook>) -> Option<Ki
             Kind::Text => "text".into(),
             _ => crate::kind_of(doc, id).unwrap_or_default(),
         };
-        kind_look(&o, key.trim())
+        let look = kind_look(&o, key.trim());
+        match kind_and_layer(doc, id) {
+            Some((k, l)) if crate::plane::split_kind(&k).0 != crate::Plane::Plan => {
+                crate::list::view_parts(doc, l).over(look)
+            }
+            _ => look,
+        }
     });
     let framed = match frame {
         Some(f) => f.over(base),

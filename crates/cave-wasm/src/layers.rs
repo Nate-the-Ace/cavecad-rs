@@ -122,11 +122,13 @@ fn id_list(v: &[Id]) -> Value {
     v.iter().map(|i| Value::from(i.to_string())).collect()
 }
 
-/// Every layer with something on it, in list order (JSON array of `{id, name, kind: "wall" | null, own, count, show,
+/// Every layer with something on it, in list order (JSON array of `{id, name, full, plane: "plan" | "profile" |
+/// "section" | null, kind: "wall" | "profile|wall" | null, own, count, show,
 /// lock, plot, note, groups: [group id], isolated, look: {color, mm, weight, opacity, linetype, pattern, mask,
 /// maskScale, font, italic, case, spacing, sizePt, taperMm} | null}`). The drawings the survey makes (`lrud`, `label`,
 /// `passage-wall`, ...) are listed while the cave's scene has them, with a count of 0; `isolated` is true for the
-/// layers an isolate keeps.
+/// layers an isolate keeps. `name` is what a row reads inside its view's group (`Wall`), `full` what it reads
+/// everywhere else (`Profile wall`; a survey or media layer's and a layer of your own's are its name).
 #[wasm_bindgen]
 pub fn layers_list() -> String {
     read("[]", |doc| {
@@ -136,10 +138,12 @@ pub fn layers_list() -> String {
             .into_iter()
             .map(|r| {
                 json!({
-                    "id": r.id.to_string(), "name": r.name, "kind": r.kind, "own": r.own, "count": r.count,
+                    "id": r.id.to_string(), "name": r.name, "full": r.full,
+                    "plane": r.plane.map(|p| p.key()), "kind": r.kind, "own": r.own, "count": r.count,
                     "show": r.show, "lock": r.lock, "plot": r.plot, "note": r.note, "groups": id_list(&r.groups),
                     "isolated": isolated.contains(&r.id),
                     "look": r.look.as_ref().map_or(Value::Null, |l| Value::Object(look_parts(l))),
+                    "kinds": r.kinds,
                 })
             })
             .collect()
@@ -198,6 +202,17 @@ pub fn layer_move(ids_json: &str, layer: &str, scope: &str) -> String {
     layers_edit(scope, |doc| cave_layers::move_to(doc, &picked, layer))
 }
 
+/// Use for layer: drawn thing `id`'s own look becomes its layer's look and the thing follows its layer again, as one
+/// edit recorded in the `layers` history (one Undo there restores both). `ok`, or `error: ...` in words (on no layer,
+/// not drawn, no look of its own).
+#[wasm_bindgen]
+pub fn item_look_to_layer(id_text: &str) -> String {
+    let Some(item) = id(id_text) else {
+        return format!("error: {}", LayerError::NoLayer);
+    };
+    layers_edit(SCOPE, |doc| cave_layers::item_look_to_layer(doc, item))
+}
+
 /// Deletes a layer of your own; its things go back to their kinds' default layers.
 #[wasm_bindgen]
 pub fn layer_delete(id_text: &str) -> String {
@@ -207,14 +222,29 @@ pub fn layer_delete(id_text: &str) -> String {
     layers_edit(SCOPE, |doc| cave_layers::delete_own(doc, layer))
 }
 
-/// Every layer group (JSON array of `{id, name, parent: id | null, default}`), top-level groups before their children.
+/// Every layer group (JSON array of `{id, name, parent: id | null, default, plane}`), top-level groups before their
+/// children. `plane` is the view a default view group and its default groups hold (`plan`, `profile`, `section`; the
+/// Plan, Profile and Sections groups): inside them a layer of that view reads by its short name. `null` for any other.
 #[wasm_bindgen]
 pub fn layer_groups() -> String {
     read("[]", |doc| {
-        cave_layers::groups(doc)
-            .into_iter()
+        let all = cave_layers::groups(doc);
+        let view_of = |id: Id| {
+            cave_layers::Plane::ALL
+                .into_iter()
+                .find(|p| cave_layers::group_id(p.group()) == id)
+        };
+        all.iter()
             .map(|g| {
-                json!({"id": g.id.to_string(), "name": g.name, "parent": opt_id(g.parent), "default": g.default})
+                let plane = if g.default {
+                    view_of(g.id).or_else(|| g.parent.and_then(view_of))
+                } else {
+                    None
+                };
+                json!({
+                    "id": g.id.to_string(), "name": g.name, "parent": opt_id(g.parent), "default": g.default,
+                    "plane": plane.map(|p| p.key()),
+                })
             })
             .collect()
     })
@@ -380,10 +410,11 @@ fn trip_json(
     })
 }
 
+/// Each listed layer's full name (a trip's layers are listed under the trip, not under their view's group).
 fn layer_names(doc: &Document) -> std::collections::BTreeMap<Id, String> {
     cave_layers::list(doc)
         .into_iter()
-        .map(|r| (r.id, r.name))
+        .map(|r| (r.id, r.full))
         .collect()
 }
 
@@ -473,15 +504,20 @@ pub fn layers_of(ids_json: &str) -> String {
     })
 }
 
-/// The layers the things `ids_json` may all be moved onto (JSON array of `{id, name}`): your own layers, then their
-/// kind's default layer when they share one; empty when any is a survey or media thing. What Layer of picked lists.
+/// The layers the things `ids_json` may all be moved onto (JSON array of `{id, name, full}`): your own layers of the
+/// view they were drawn in, then their kind's default layer of that view when they share one; empty when any is a
+/// survey or media thing. What Layer of picked lists (by `full`, `Profile wall`; `name` is the short `Wall`).
 #[wasm_bindgen]
 pub fn layer_move_targets(ids_json: &str) -> String {
     let wanted = ids(ids_json).unwrap_or_default();
     read("[]", |doc| {
         cave_layers::move_targets(doc, &wanted)
             .into_iter()
-            .map(|(l, name)| json!({"id": l.to_string(), "name": name}))
+            .map(|(l, name)| {
+                let full = cave_layers::target(doc, l)
+                    .map_or_else(|| name.clone(), |t| cave_layers::full_of(doc, l, &t, &name));
+                json!({"id": l.to_string(), "name": name, "full": full})
+            })
             .collect()
     })
 }
@@ -553,6 +589,86 @@ mod tests {
         assert_eq!(layer_things(&made), json!([a]).to_string());
         assert_eq!(layers_of("not json"), "[]");
         assert_eq!(layer_things("junk"), "[]");
+    }
+
+    /// The lines (ids) on layer `layer` now.
+    fn on_layer(layer: &str) -> Vec<String> {
+        serde_json::from_str(&layer_things(layer)).unwrap()
+    }
+
+    #[test]
+    fn eraser_and_trim_pieces_keep_their_layer_of_your_own() {
+        open_demo(PITFALL);
+        let a = draw_wall(5.0);
+        let mine = layer_new_from(&json!([a]).to_string(), "Upper");
+        // an eraser cut: the line is reshaped and a piece is added
+        let erase =
+            json!({"remove": [], "edits": [{"id": a, "points": [[0,5],[1,5]], "widths": null}],
+            "adds": [{"from": a, "points": [[3,5],[4,5]], "widths": null}]})
+            .to_string();
+        let r: Value = serde_json::from_str(&crate::erase_lines("map", "", true, &erase)).unwrap();
+        assert_eq!(r["cut"], 2);
+        assert_eq!(
+            on_layer(&mine).len(),
+            2,
+            "the piece stays on the layer of your own"
+        );
+        // a Trim between two edges: the piece is shortened and what is past the far edge is added
+        let b = on_layer(&mine).into_iter().find(|i| *i != a).unwrap();
+        let trim =
+            json!({"remove": [], "edits": [{"id": b, "points": [[3,5],[3.2,5]], "widths": null}],
+            "adds": [{"from": b, "points": [[3.6,5],[4,5]], "widths": null}]})
+            .to_string();
+        let r: Value = serde_json::from_str(&crate::erase_lines("map", "", true, &trim)).unwrap();
+        assert_eq!(r["ok"], true, "{r}");
+        assert_eq!(on_layer(&mine).len(), 3);
+        assert!(
+            on_layer(&kind_layer("wall")).is_empty(),
+            "nothing fell back to Wall"
+        );
+    }
+
+    #[test]
+    fn a_paste_keeps_a_layer_of_your_own_in_its_view_only() {
+        open_demo(PITFALL);
+        let a = draw_wall(5.0);
+        let mine = layer_new_from(&json!([a]).to_string(), "Upper");
+        let item = |layer: &str| {
+            json!([{"kind": "wall", "points": [[0,7],[2,7],[4,7]], "closed": false, "text": "", "style": "", "layer": layer}])
+                .to_string()
+        };
+        let pasted = |r: String| -> String {
+            let v: Value = serde_json::from_str(&r).unwrap_or_else(|_| panic!("{r}"));
+            v["ids"][0].as_str().unwrap().to_string()
+        };
+        let p = pasted(crate::paste_lines("map", "", true, &item(&mine)));
+        assert!(
+            on_layer(&mine).contains(&p),
+            "a paste in the same view keeps the layer"
+        );
+        // into a profile: a plan layer of your own does not take it; it goes on Profile wall
+        let runs: Value = serde_json::from_str(&crate::profile_runs(true)).unwrap();
+        let run = runs[0]["key"].as_str().unwrap().to_string();
+        let band: Value = serde_json::from_str(&crate::profile_band(&run, true)).unwrap();
+        let (s0, z0) = (
+            band["stations"][0]["s"].as_f64().unwrap(),
+            band["stations"][0]["z"].as_f64().unwrap(),
+        );
+        let prof = json!([{"kind": "wall", "points": [[s0, z0 + 1.0], [s0 + 1.0, z0 + 1.0]], "layer": mine}]).to_string();
+        let q = pasted(crate::paste_lines("profile", &run, true, &prof));
+        assert!(!on_layer(&mine).contains(&q));
+        assert!(on_layer(&kind_layer("profile|wall")).contains(&q));
+        // an id that is no layer here (another cave's, a deleted one) is left out
+        let r = pasted(crate::paste_lines(
+            "map",
+            "",
+            true,
+            &item("00000000000000000000000000"),
+        ));
+        assert!(on_layer(&kind_layer("wall")).contains(&r));
+        assert_eq!(layer_delete(&mine), "ok");
+        let t = pasted(crate::paste_lines("map", "", true, &item(&mine)));
+        assert!(on_layer(&kind_layer("wall")).contains(&t));
     }
 
     #[test]

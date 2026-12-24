@@ -1,5 +1,5 @@
 // Which things are picked, as rules the views and the lists share (spec 2026-12-14-trips-scans-registry decisions 7, 8
-// and 21). A trip, a trip member, a scan page, a viewframe, a section grid or a sheet is picked only among its own kind
+// and 21). A trip, a trip member, a scan page, a viewframe, a section grid, a sheet or a layer is picked only among its own kind
 // (spec 2026-12-14-sheets-frames-registry decision 9): picking one lets go of everything else, and Shift/Ctrl adds only others of that kind (a mix would share no setting). Stations, legs, splays, placed
 // scans, photos, voice notes and measurements mix as before. Engine-free: tests/pickrun.check.ts.
 
@@ -10,7 +10,7 @@ export interface Pick {
 }
 
 /** Kinds picked only among themselves. */
-export const OWN_KINDS: readonly string[] = ['trip', 'member', 'scanpage', 'viewframe', 'sectiongrid', 'sheet'];
+export const OWN_KINDS: readonly string[] = ['trip', 'member', 'scanpage', 'viewframe', 'sectiongrid', 'sheet', 'layer'];
 /** Kinds that can be picked several at a time. */
 const MULTI: readonly string[] = ['station', 'leg', 'splay', 'scan', 'photo', 'voice', 'measure', ...OWN_KINDS];
 

@@ -235,12 +235,22 @@ fn hiding_the_walls_layer_removes_wall_features_only() {
             before,
             "{name}: the survey is untouched"
         );
+        // Plan, Profile and Section drawings are on separate layers: the section wall stays
         let sec = section_at(&c.doc, false, &station(&c.doc, "B").to_string(), false, &f);
         assert!(
-            sec.is_none_or(|s| s.sketches.is_empty()),
-            "{name}: the section wall is on the Walls layer too"
+            sec.is_some_and(|s| !s.sketches.is_empty()),
+            "{name}: the section wall is on the Sections Wall layer"
         );
+        assert!(!map_sections(&c.doc, false, &f).is_empty(), "{name}");
+        // hiding the Sections Wall layer hides it, and only it
+        run(&mut c.doc, |d| {
+            set_show(d, default_layer_id("section|wall"), false)
+        });
+        let f = ViewFilter::from_doc(&c.doc);
+        let sec = section_at(&c.doc, false, &station(&c.doc, "B").to_string(), false, &f);
+        assert!(sec.is_none_or(|s| s.sketches.is_empty()), "{name}");
         assert!(map_sections(&c.doc, false, &f).is_empty(), "{name}");
+        assert_eq!(shown_lines(&c.doc), vec![c.ledge1.to_string()], "{name}");
     }
 }
 
@@ -350,8 +360,19 @@ fn a_locked_layers_things_are_flagged_and_still_drawn() {
             map_sections(&c.doc, false, &f)
                 .iter()
                 .flat_map(|m| &m.sketches)
+                .all(|s| !s.locked),
+            "{name}: the section wall is on its own view's layer, not locked"
+        );
+        run(&mut c.doc, |d| {
+            set_lock(d, default_layer_id("section|wall"), true)
+        });
+        let f = ViewFilter::from_doc(&c.doc);
+        assert!(
+            map_sections(&c.doc, false, &f)
+                .iter()
+                .flat_map(|m| &m.sketches)
                 .all(|s| s.locked),
-            "{name}: the section wall is locked"
+            "{name}: the section wall is locked on Sections › Wall"
         );
         let s = build_filtered(&c.doc, false, &f);
         assert!(s.locked.is_empty(), "{name}: no survey thing is locked yet");
@@ -681,22 +702,36 @@ fn the_profile_follows_layers() {
             cave_scene::profile_scene(&c.doc, &key, false).unwrap(),
             "{name}: nothing hidden draws as before"
         );
-        // hiding Walls hides the profile wall and the cross section's wall, never the band
+        // hiding the plan Wall layer leaves the profile's and the cross section's walls
         run(&mut c.doc, |d| set_show(d, default_layer_id("wall"), false));
+        assert_eq!(
+            ids(&band(&c.doc)),
+            both,
+            "{name}: Plan › Wall is not the profile's"
+        );
+        run(&mut c.doc, |d| set_show(d, default_layer_id("wall"), true));
+        // hiding Profile › Wall hides the profile wall only, never the band or the cross section's wall
+        run(&mut c.doc, |d| {
+            set_show(d, default_layer_id("profile|wall"), false)
+        });
         let p = band(&c.doc);
         assert_eq!(ids(&p), vec![pledge.to_string()], "{name}");
         assert!(
-            p.sections.iter().all(|s| s.sketches.is_empty()),
-            "{name}: the section wall at B"
+            p.sections.iter().any(|s| !s.sketches.is_empty()),
+            "{name}: the section wall at B stays"
         );
         assert_eq!(
             (&p.stations, &p.legs, &p.ceiling, &p.floor),
             (&all.stations, &all.legs, &all.ceiling, &all.floor),
             "{name}"
         );
-        run(&mut c.doc, |d| set_show(d, default_layer_id("wall"), true));
+        run(&mut c.doc, |d| {
+            set_show(d, default_layer_id("profile|wall"), true)
+        });
         // a locked layer's sketch is flagged
-        run(&mut c.doc, |d| set_lock(d, default_layer_id("ledge"), true));
+        run(&mut c.doc, |d| {
+            set_lock(d, default_layer_id("profile|ledge"), true)
+        });
         let p = band(&c.doc);
         for s in &p.sketches {
             assert_eq!(s.locked, s.id == pledge.to_string(), "{name}");

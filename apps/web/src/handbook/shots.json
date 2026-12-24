@@ -5,11 +5,11 @@
   },
   "profile.png": {
     "source": "apps/web/src/panels/ProfilePanel.svelte",
-    "hash": "db1c86fa04dab102dbadc5512a014cf738fa9bdba11a85e30b1228aaf6539e01"
+    "hash": "920ff7f75bcae733afe0cbe89dc34bd71ad9278bec69fe02a56f0b473c33eba6"
   },
   "section.png": {
     "source": "apps/web/src/panels/SectionPanel.svelte",
-    "hash": "39c413800ca5a83a774dd204294ccbf11b08a9a00265294961bf9a49b7190b5b"
+    "hash": "b67ec04c3bed962e38884e035d56ea351de5f772fae74f1f8745319e5d1a712a"
   },
   "notebook.png": {
     "source": "apps/web/src/panels/NotebookPanel.svelte",
@@ -33,7 +33,7 @@
   },
   "sheet.png": {
     "source": "apps/web/src/panels/SheetPanel.svelte",
-    "hash": "494863a7eea6af6d1428e9adee77066406defa57fd378cdb92fa238876a302fb"
+    "hash": "37f3bdd399c31124e6fb78f3dee0fbf8e311972decaf9d3bfe58a563cb25068e"
   },
   "patterns.png": {
     "source": "apps/web/src/panels/PatternsPanel.svelte",
@@ -69,6 +69,6 @@
   },
   "layers.png": {
     "source": "apps/web/src/panels/LayersPanel.svelte",
-    "hash": "4f51221796368b5b544c0cc3fb5c11d7782178747b4a0fb76f87b77b5d24832b"
+    "hash": "5a2e2441ae2a77714c56d438eab499b16c87080eb08b8a327aa393367c1be6f7"
   }
 }

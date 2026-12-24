@@ -18,7 +18,7 @@ export function frozenBySelection(): string[] {
 export function applyFreeze(): string[] {
   const ids = frozenBySelection();
   if (!ids.length) return [];
-  const names = new Map(layersData().rows.map((r) => [r.id, r.name]));
+  const names = new Map(layersData().rows.map((r) => [r.id, r.full || r.name]));
   edit(() => ids.map((id) => engine.layerSet(id, 'show', '0')));
   selectIds([]);
   clearPick();

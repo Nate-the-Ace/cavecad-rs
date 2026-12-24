@@ -310,6 +310,14 @@ pub fn set_kind_look(
     Ok(blobs::put(doc, &format!("{PREFIX}{kind}.{part}"), &v))
 }
 
+/// Actions that put one part (see [`LOOK_PARTS`]) of a kind's look back to its preset's; nothing when it follows it.
+pub fn clear_kind_part(doc: &Document, kind: &str, part: &str) -> Result<Vec<Action>, DrawError> {
+    if !kind_ok(kind) || !LOOK_PARTS.contains(&part) {
+        return Err(DrawError::BadStyle);
+    }
+    Ok(blobs::remove(doc, &format!("{PREFIX}{kind}.{part}")))
+}
+
 /// Actions that put a kind back to its preset's look (every part); nothing for a name that holds the sheet look.
 pub fn clear_kind_look(doc: &Document, kind: &str) -> Vec<Action> {
     if RESERVED_KINDS.contains(&kind) {
@@ -539,29 +547,6 @@ pub fn copy_item_look(doc: &Document, from: Id, to: &[Id]) -> Result<Vec<Action>
             }
             out.extend(set_item_look(doc, id, part, value)?);
         }
-    }
-    Ok(out)
-}
-
-/// Actions that make a drawn thing's own look its kind's look: each part it sets is written into its kind's Map Style
-/// settings (`style.<kind>.<part>`) and cleared on the thing, which goes back to By Kind. Parts it leaves By Kind are
-/// untouched. A note's old style colour, backing, font and italic are written to the kind too, but stay in its style
-/// text (the working views' look), so they still read as its own afterwards.
-pub fn item_look_to_kind(doc: &Document, id: Id) -> Result<Vec<Action>, DrawError> {
-    let (_, kind) = drawn_in(doc, id).ok_or(DrawError::NoStations)?;
-    let e = doc.entity(id).ok_or(DrawError::NoStations)?;
-    let kind = kind.trim();
-    if !kind_ok(kind) {
-        return Err(DrawError::BadStyle);
-    }
-    let text = item_look_text(e);
-    let mut out = Vec::new();
-    for (part, value) in ITEM_LOOK_PARTS.iter().zip(text.split(';')) {
-        if value.is_empty() {
-            continue;
-        }
-        out.extend(set_kind_look(doc, kind, part, value)?);
-        out.extend(set_item_look(doc, id, part, "")?);
     }
     Ok(out)
 }

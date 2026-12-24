@@ -39,7 +39,7 @@ import { setPlacement } from '../placing';
 import { defaultMapOffset, drawHandles, drawStrokes, glyphCurves, hits, leaderEnd } from '../section-glyph';
 import { FIT_SPACING, distanceToCurve, distanceToPolyline, fitStroke, insideCurve, nearestPoint, refit, smooth } from '../spline';
 import { PICKUP_REACH, endsOnItsStart, joinFit } from '../line-editor';
-import { looks, screenStyle } from '../ink';
+import { looks, screenStyle, viewKindLook } from '../ink';
 import { elevationColor, inkColor, readTheme, type ViewTheme } from './theme';
 import { metresPer, niceNumber, unitName, type Units } from '../units';
 import { thinTerrain, type Terrain } from '../terrain';
@@ -1765,6 +1765,15 @@ export class CaveView {
     this.requestRender();
   }
 
+  /** The Layer looks switch: the survey's 3D lines take their layers' looks (colour 7 for the theme) instead of the
+   *  theme's look per kind. */
+  private layerLooks = false;
+  setLayerLooks(on: boolean) {
+    if (on === this.layerLooks) return;
+    this.layerLooks = on;
+    this.rebuild();
+  }
+
   /** Ink style is on: the survey's walls leave the 3D lines and are drawn by hand in the overlay. */
   private inkWalls = false;
   setHandInk(on: boolean) {
@@ -2427,7 +2436,7 @@ export class CaveView {
     for (const k of lines) {
       const kb = k.locked ? base * LOCKED_ALPHA : base; // a locked layer or trip: drawn at half strength
       const style = styleFor(k.id, k.style);
-      const l = look(k.kind, style, this.pixelsPerMetreAt(k.points[0]) ?? undefined);
+      const l = look(k.kind, style, this.pixelsPerMetreAt(k.points[0]) ?? undefined, k.look, k.layer);
       g.strokeStyle = l.color;
       g.globalAlpha = kb * l.alpha;
       g.setLineDash(l.dash);
@@ -3078,11 +3087,13 @@ export class CaveView {
       if (segs.length === 0) return;
       const st = this.palette.get(type);
       if (!st) return;
-      const scr = screenStyle(st); // the built-in weight, opacity and pattern: a cave's Map Style is for sheets only
+      // the built-in weight, opacity and pattern: a cave's Map Style is for sheets only, unless the Layer looks switch is on
+      const lay = this.layerLooks ? viewKindLook(type) : undefined;
+      const scr = lay ? { weight: lay.weight, opacity: lay.opacity, pattern: lay.pattern } : screenStyle(st);
       const opacity = under ? st.under_opacity : scr.opacity;
       const geo = new LineSegmentsGeometry();
       geo.setPositions(segs.flatMap((p) => p));
-      const mat = new LineMaterial({ color: this.elevationColors ? 0xffffff : inkColor(t, st.ink), linewidth: scr.weight, dashed: under || scr.pattern.length > 0, transparent: opacity < 1, opacity, vertexColors: this.elevationColors, dashSize: 1, gapSize: 0.6 });
+      const mat = new LineMaterial({ color: this.elevationColors ? 0xffffff : lay ? new THREE.Color(lay.color) : inkColor(t, st.ink), linewidth: scr.weight, dashed: under || scr.pattern.length > 0, transparent: opacity < 1, opacity, vertexColors: this.elevationColors, dashSize: 1, gapSize: 0.6 });
       mat.resolution.set(this.width, this.height);
       if (this.elevationColors) geo.setColors(segs.flatMap((p) => [...shade(p[2]).toArray(), ...shade(p[5]).toArray()]));
       const mesh = new LineSegments2(geo, mat);

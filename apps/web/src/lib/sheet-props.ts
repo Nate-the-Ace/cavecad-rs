@@ -152,8 +152,8 @@ export const labelAtValue = (spot: string, out: boolean): string => `${spot}${ou
 /** A viewframe's settings (decisions 2, 11–16): Frame (Scale, 1:N, Twist, Lock, Label), Shows (eight families, each
  * VP Show of its layers in that frame), and for a section cell Lock, LRUD ticks, Station mark and read-only Scale,
  * Twist and Grid. `scales` lists the plot scales in the View tab's units; `layersOf` says which layers a Shows family
- * switches now. */
-export function frameProps<S extends Subject>(io: FrameIO, scales: () => [number, string][], layersOf: (family: string) => string[]): Prop<S>[] {
+ * switches now in a frame whose `shows` is given (a profile frame: the profile's layers; a plan frame: the plan's). */
+export function frameProps<S extends Subject>(io: FrameIO, scales: () => [number, string][], layersOf: (family: string, shows: string) => string[]): Prop<S>[] {
   const set = (s: S, e: FrameEdit) => io.sheetSetFrame(fd(s).sheet, fd(s).frame.id, e);
   // a mixed pick: a locked frame keeps its scale and twist (the hint says how many), so the change goes to the rest
   const unlessLocked = (s: S, e: FrameEdit) => (fd(s).frame.locked ? 'ok' : set(s, e));
@@ -171,11 +171,11 @@ export function frameProps<S extends Subject>(io: FrameIO, scales: () => [number
     look: 'button',
     applies: isMapFrame,
     read: (s) => {
-      const v = familyShown(fd(s).frame, layersOf(family));
+      const v = familyShown(fd(s).frame, layersOf(family, fd(s).frame.shows));
       return v === 'mixed' ? MIXED : v;
     },
     write: (s, v) => {
-      const ids = layersOf(family);
+      const ids = layersOf(family, fd(s).frame.shows);
       return ids.length ? set(s, { layers: vpShowPatch(ids, !!v) }) : 'ok';
     },
   });

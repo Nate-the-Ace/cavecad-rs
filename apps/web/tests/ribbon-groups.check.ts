@@ -101,6 +101,9 @@ ok(ids({ ...none, grids: 2 }) === 'regenerate,delete-grid,undo-sheets,done', 'Pi
 ok(ids({ ...none, sheets: 1 }) === 'add-viewframe,delete-sheet,undo-sheets,done', 'one sheet');
 ok(ids({ ...none, sheets: 2 }) === 'delete-sheet,undo-sheets,done', 'two sheets: no Add viewframe');
 ok(ids({ ...none, halo: 1 }) === 'undo-settings,done', 'the halo: Undo in Settings, Done');
+// layers picked in the Layers panel (spec 2026-12-23-layers-design)
+ok(tabTitle({ ...none, layers: 1 }) === 'Layer' && tabTitle({ ...none, layers: 3 }) === 'Layers (3)' && whatName({ ...none, layers: 2 }) === 'Layers', 'layers are named as layers');
+ok(ids({ ...none, layers: 2 }) === 'undo-layers,done', 'layers: Undo in Layers, Done');
 
 if (bad) process.exit(1);
 console.log('ribbon groups: ok');
