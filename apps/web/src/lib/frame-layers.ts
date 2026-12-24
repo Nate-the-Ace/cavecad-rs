@@ -69,7 +69,7 @@ export function frameLooks(f: FrameOverrides | null | undefined, patternOf: (lin
     if (!l || typeof l !== 'object') continue;
     // values that arrive by other doors (a whole sheet stored at once) are not checked there: only good ones are used
     if (typeof l.color === 'string' && /^#[0-9a-f]{6}$/i.test(l.color)) look.color = l.color;
-    if (typeof l.weight === 'number' && Number.isFinite(l.weight) && l.weight > 0) look.mm = l.weight;
+    if (typeof l.weight === 'number' && Number.isFinite(l.weight) && l.weight > 0 && l.weight <= 10) look.mm = l.weight;
     if (typeof l.opacity === 'number' && Number.isFinite(l.opacity) && l.opacity >= 0 && l.opacity <= 1) look.opacity = l.opacity;
     if (typeof l.linetype === 'string' && l.linetype.trim()) {
       look.linetype = l.linetype;

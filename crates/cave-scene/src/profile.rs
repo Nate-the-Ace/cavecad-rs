@@ -11,7 +11,7 @@ use cave_profile::{
 };
 use cave_survey::LegKind;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// A run offered in the panel's dropdown.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -129,10 +129,14 @@ pub struct ProfileScene {
 /// The ceiling and floor of a band, with splays: the survey's own LRUD and every splay that points
 /// up or down, as the old app drew them. Lines break at junctions, closures and stations with no
 /// vertical evidence.
+/// The ceiling, floor and flat ticks of `band` from the splays `splay_shown` keeps and the walls measured at stations,
+/// built only from shots `shot_ok` keeps (their trip shows): a hidden trip's splays take no part, and a station's
+/// LRUD counts only where a kept leg reaches it, as the plan's walls are built only from what stays.
 fn band_walls(
     s: &Solved,
     band: &cave_profile::Band,
     splay_shown: &dyn Fn(&cave_survey::Splay) -> bool,
+    shot_ok: &dyn Fn(Id) -> bool,
 ) -> cave_profile::BandWalls {
     let axes = cave_walls::stations_axes(
         &s.positions,
@@ -154,17 +158,32 @@ fn band_walls(
     for sp in
         s.ex.splays
             .iter()
-            .filter(|sp| !sp.exclude_from_plot && splay_shown(sp))
+            .filter(|sp| !sp.exclude_from_plot && shot_ok(sp.shot) && splay_shown(sp))
     {
         splays_at.entry(sp.from).or_default().push(*sp);
     }
+    let reached: HashSet<Id> = s
+        .resolved
+        .legs
+        .iter()
+        .filter(|l| shot_ok(l.shot))
+        .flat_map(|l| [l.from, l.to])
+        .collect();
+    let kept =
+        |m: &HashMap<Id, cave_survey::StationLrud>| -> HashMap<Id, cave_survey::StationLrud> {
+            m.iter()
+                .filter(|(id, _)| reached.contains(*id))
+                .map(|(id, l)| (*id, *l))
+                .collect()
+        };
+    let (lruds, start_lruds) = (kept(&s.ex.lruds), kept(&s.ex.start_lruds));
     band_wall_runs(
         band,
         &WallInput {
             splays_at: &splays_at,
             readings: &s.ex.readings,
-            lruds: &s.ex.lruds,
-            start_lruds: &s.ex.start_lruds,
+            lruds: &lruds,
+            start_lruds: &start_lruds,
             legs: &s.resolved.legs,
             is_junction: &is_junction,
             flat_deg: FLAT_SPLAY_DEG,
@@ -310,7 +329,10 @@ pub fn profile_scene_filtered(
             })
         })
         .collect();
-    let walls = band_walls(&s, &band, &|_| true);
+    // a hidden trip's shots take no part in the ceiling and floor (its legs and splays are left out first)
+    let trip_ok =
+        |shot: Id| filter.trip_shown(doc.entity(shot).and_then(|e| e.reference(Field::ShotTrip)));
+    let walls = band_walls(&s, &band, &|_| true, &trip_ok);
     let (ceiling, floor) = if filter.type_shown("profile-wall") {
         (walls.ceiling, walls.floor)
     } else {
@@ -322,7 +344,7 @@ pub fn profile_scene_filtered(
     } else {
         let splay_shown =
             |sp: &cave_survey::Splay| filter.shot_shown(doc, sp.shot, crate::splay_type(sp));
-        band_walls(&s, &band, &splay_shown).flat
+        band_walls(&s, &band, &splay_shown, &trip_ok).flat
     };
     let flat: Vec<[f64; 2]> = ticks.iter().map(|f| f.at).collect();
     let mut pts: Vec<[f64; 2]> = band.stations.iter().map(|x| [x.s, x.z]).collect();

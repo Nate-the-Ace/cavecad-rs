@@ -988,8 +988,12 @@ pub fn sheet_hide_except(sheet: &str, frame: &str, layers: &str) -> String {
         {
             return Err(said(SheetError::NoFrame));
         }
-        for f in defs.iter_mut().flat_map(|d| d.frames.iter_mut()) {
-            sheetset::convert_hidden(f, &to_layers);
+        // the current frame is left as it is (its old hidden kinds too)
+        for d in defs.iter_mut() {
+            let here = d.id == sheet;
+            for f in d.frames.iter_mut().filter(|f| !(here && f.id == frame)) {
+                sheetset::convert_hidden(f, &to_layers);
+            }
         }
         sheetset::hide_except(defs, sheet, frame, &ids).map_err(said)
     })
@@ -2559,17 +2563,32 @@ mod frame_layer_tests {
         let shots = band["leg_shots"].as_array().unwrap();
         assert_eq!(shots.len(), band["legs"].as_array().unwrap().len());
         assert_eq!(shots.len(), band["leg_kinds"].as_array().unwrap().len());
-        // and the band built without the trip has fewer legs
+        // and the band built without the trip has fewer legs and fewer ceiling and floor points (the profile
+        // walls follow the dropped trip too)
         let without: serde_json::Value = serde_json::from_str(&sheet_band_without(
             &run,
             ADJUSTED,
             &format!(r#"["{trip}"]"#),
         ))
         .unwrap();
+        let legs = |b: &serde_json::Value| b["legs"].as_array().unwrap().len();
+        let wall_pts = |b: &serde_json::Value| -> usize {
+            ["ceiling", "floor"]
+                .iter()
+                .flat_map(|k| b[*k].as_array().unwrap())
+                .map(|r| r.as_array().unwrap().len())
+                .sum()
+        };
         assert!(
-            without.is_null()
-                || without["legs"].as_array().unwrap().len()
-                    < band["legs"].as_array().unwrap().len()
+            wall_pts(&band) > 0,
+            "the band has profile walls to begin with"
+        );
+        assert!(legs(&without) < legs(&band), "the trip's legs go");
+        assert!(
+            wall_pts(&without) < wall_pts(&band),
+            "the trip's profile walls go: {} -> {}",
+            wall_pts(&band),
+            wall_pts(&without)
         );
     }
 
@@ -2589,6 +2608,25 @@ mod frame_layer_tests {
             .into_iter()
             .find(|s| s.id == id)
             .unwrap()
+    }
+
+    #[test]
+    fn hide_except_leaves_the_current_frame_as_it_is() {
+        pitfall();
+        let id = two_frames();
+        let mut def = sheet_def(&id);
+        def.frames[1].hidden = vec!["passage-wall".into()];
+        assert_eq!(sheet_put(&serde_json::to_string(&def).unwrap()), "ok");
+        let c = layer("centerline");
+        assert_eq!(sheet_hide_except(&id, "d", &format!(r#"["{c}"]"#)), "ok");
+        let raw = stored_raw(&id);
+        assert_eq!(
+            raw["frames"][1]["hidden"],
+            serde_json::json!(["passage-wall"]),
+            "not rewritten"
+        );
+        assert!(raw["frames"][1].get("layers").is_none());
+        assert_eq!(raw["frames"][0]["layers"][&c]["show"], false);
     }
 
     #[test]

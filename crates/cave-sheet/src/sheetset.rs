@@ -148,13 +148,18 @@ impl FrameLayer {
 
 /// A map of overrides by key that never makes a sheet unreadable: entries this version reads are in the map (it
 /// derefs to it), and any entry of another shape (a newer version's) is kept in `raw` and written back as it was,
-/// unless the map now holds that key. A value that is not a map at all reads as empty.
+/// unless the map now holds that key. A value that is not a map at all (a newer version's other shape) is carried
+/// whole in `whole` and written back as it was while nothing is set in its place.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lenient<T> {
     /// The entries this version reads.
     pub map: BTreeMap<String, T>,
     /// Entries of a shape this version does not read, carried verbatim.
     pub raw: serde_json::Map<String, serde_json::Value>,
+    /// The whole value when it was not a map at all, carried verbatim. Written back only while `map` and `raw` are
+    /// empty: once an edit sets an override here, the field becomes a map of what this version knows (the person's
+    /// newer change wins over a shape this version cannot merge into), and removing every override drops it too.
+    pub whole: Option<serde_json::Value>,
 }
 
 impl<T> Default for Lenient<T> {
@@ -162,14 +167,15 @@ impl<T> Default for Lenient<T> {
         Lenient {
             map: BTreeMap::new(),
             raw: serde_json::Map::new(),
+            whole: None,
         }
     }
 }
 
 impl<T> Lenient<T> {
-    /// True with no entries at all, read or carried.
+    /// True with nothing at all, read or carried.
     pub fn is_empty(&self) -> bool {
-        self.map.is_empty() && self.raw.is_empty()
+        self.map.is_empty() && self.raw.is_empty() && self.whole.is_none()
     }
     /// Drops key `k`, read or carried; true when there was one.
     pub fn drop_key(&mut self, k: &str) -> bool {
@@ -177,11 +183,12 @@ impl<T> Lenient<T> {
         let b = self.raw.remove(k).is_some();
         a || b
     }
-    /// Drops every entry, read or carried; true when there was one.
+    /// Drops every entry, read or carried (a carried whole value too); true when there was one.
     pub fn drop_all(&mut self) -> bool {
         let had = !self.is_empty();
         self.map.clear();
         self.raw.clear();
+        self.whole = None;
         had
     }
     /// Drops every key `gone` says yes to, read or carried; true when one went.
@@ -198,6 +205,7 @@ impl<T> From<BTreeMap<String, T>> for Lenient<T> {
         Lenient {
             map,
             raw: serde_json::Map::new(),
+            whole: None,
         }
     }
 }
@@ -218,6 +226,12 @@ impl<T> std::ops::DerefMut for Lenient<T> {
 impl<T: Serialize> Serialize for Lenient<T> {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
+        if let Some(w) = &self.whole
+            && self.map.is_empty()
+            && self.raw.is_empty()
+        {
+            return w.serialize(s);
+        }
         let carried: Vec<_> = self
             .raw
             .iter()
@@ -237,17 +251,21 @@ impl<T: Serialize> Serialize for Lenient<T> {
 impl<'de, T: serde::de::DeserializeOwned> Deserialize<'de> for Lenient<T> {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let mut out = Lenient::default();
-        if let serde_json::Value::Object(o) = serde_json::Value::deserialize(d)? {
-            for (k, v) in o {
-                match serde_json::from_value::<T>(v.clone()) {
-                    Ok(t) => {
-                        out.map.insert(k, t);
-                    }
-                    Err(_) => {
-                        out.raw.insert(k, v);
+        match serde_json::Value::deserialize(d)? {
+            serde_json::Value::Null => {}
+            serde_json::Value::Object(o) => {
+                for (k, v) in o {
+                    match serde_json::from_value::<T>(v.clone()) {
+                        Ok(t) => {
+                            out.map.insert(k, t);
+                        }
+                        Err(_) => {
+                            out.raw.insert(k, v);
+                        }
                     }
                 }
             }
+            other => out.whole = Some(other),
         }
         Ok(out)
     }

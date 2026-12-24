@@ -391,10 +391,33 @@ fn override_entries_of_another_shape_are_carried() {
     .unwrap();
     assert_eq!(d.frames[1].layers[&k("L-wall")].show, Some(false));
     assert!(!d.frames[1].layers.raw.contains_key(&k("L-wall")));
-    // a whole map of the wrong shape reads as none
-    let odd = r#"{"id":"d","rect":[1,1,2,2],"center":[0,0],"feet_per_inch":20,"layers":[1,2]}"#;
+    // a whole field that is not a map at all reads as no overrides, and is carried back as it was
+    let odd = r#"{"id":"d","rect":[1,1,2,2],"center":[0,0],"feet_per_inch":20,"layers":[1,2],"trips":"all"}"#;
     let f: Viewframe = serde_json::from_str(odd).unwrap();
-    assert!(f.layers.is_empty());
+    assert!(f.layers.map.is_empty() && f.trips.map.is_empty());
+    let back = serde_json::to_value(&f).unwrap();
+    assert_eq!(
+        back["layers"],
+        serde_json::json!([1, 2]),
+        "carried, never dropped"
+    );
+    assert_eq!(back["trips"], "all");
+    // an edit that sets an override there makes it a map of what this version knows
+    let mut d = sheet();
+    d.frames[1] = f;
+    edit_frame(&mut d, "d", &edit(r#"{"layers":{"L":{"show":false}}}"#)).unwrap();
+    let back = serde_json::to_value(&d.frames[1]).unwrap();
+    assert_eq!(back["layers"][&k("L")]["show"], false);
+    assert_eq!(
+        back["trips"], "all",
+        "the field not edited is still carried"
+    );
+    // removing every override drops a carried whole value too
+    let s = d.id.clone();
+    let mut defs = vec![d];
+    remove_overrides(&mut defs, Some((&s, "d")), &[]).unwrap();
+    let back = serde_json::to_value(&defs[0].frames[1]).unwrap();
+    assert!(back.get("layers").is_none() && back.get("trips").is_none());
 }
 
 #[test]

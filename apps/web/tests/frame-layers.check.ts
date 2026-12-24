@@ -71,6 +71,7 @@ eq(junk.has('L'), false, 'a bad colour, weight 0 and opacity 2 give no look');
 eq(junk.get('M'), { color: '#AbCdEf' }, 'a good colour is kept, a weight below 0 and opacity below 0 are not');
 eq(junk.get('N'), { mm: 0.5, opacity: 0 }, 'weight above 0 and opacity 0 are fine');
 eq(frameLooks({ layers: { L: null as never } }).size, 0, 'a broken entry is skipped');
+eq(frameLooks({ layers: { L: { weight: 12 } } }).size, 0, 'a weight over 10 mm (the engine refuses it) is not used');
 
 // survey walls have no id: the trips a frame (or a print) leaves out are built again without
 eq(surveyDrops({ drop: ['t2', 't1'] }), ['t1', 't2'], "a frame's own trip drops");
