@@ -1707,7 +1707,7 @@ const rawEngine = {
   /** The id of the line most recently added (map, profile or section). */
   lastAddedId: (): string => last_added_id(),
   /** Pastes lines into a view as one undoable edit (`target` is the run or station, empty on the map): the new ids, or an error text. */
-  pasteLines: (view: 'map' | 'profile' | 'section', target: string, adjusted: boolean, lines: { kind: string; points: number[][]; widths: number[] | null; closed: boolean; text: string; style: string; straight?: string }[]): { ids: string[] } | string => {
+  pasteLines: (view: 'map' | 'profile' | 'section', target: string, adjusted: boolean, lines: { kind: string; points: number[][]; widths: number[] | null; closed: boolean; text: string; style: string; straight?: string; layer?: string }[]): { ids: string[] } | string => {
     const r = paste_lines(view, target, adjusted, JSON.stringify(lines));
     return r.startsWith('error:') ? r : (JSON.parse(r) as { ids: string[] });
   },

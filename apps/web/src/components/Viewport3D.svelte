@@ -857,7 +857,7 @@
   onMount(() => {
     const offSelectAll = registerSelectAll('map', () => selectIds(view?.mapLineIds() ?? []));
     const offClip = registerClipView('map', {
-      lines: () => (view?.ownedMapLines() ?? []).map((k) => ({ id: k.id, kind: k.kind, points: k.points, widths: k.widths, closed: k.closed, text: k.text, style: k.style, straight: k.straight })),
+      lines: () => (view?.ownedMapLines() ?? []).map((k) => ({ id: k.id, kind: k.kind, points: k.points, widths: k.widths, closed: k.closed, text: k.text, style: k.style, straight: k.straight, layer: k.layer })),
       target: () => '',
       cursor: () => view?.lastPlanPoint() ?? null,
       centre: () => view?.centreXY() ?? null,

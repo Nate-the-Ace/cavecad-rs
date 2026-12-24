@@ -932,8 +932,10 @@ pub fn set_stroke_style(doc: &Document, id: Id, style: &str) -> Result<Vec<Actio
     }])
 }
 
-/// Actions that copy what a stroke carries besides its shape (style, own look, flip, tags and trip) from `from` onto `to`.
-/// `to` may be a stroke that the same edit is still adding. Only what `from` actually has is copied.
+/// Actions that copy what a stroke carries besides its shape (style, own look, flip, tags, trip and layer) from `from`
+/// onto `to`, a piece of it in the same view (an eraser, Trim or Join cut): so a piece of a line on a layer of your own
+/// stays on that layer. `to` may be a stroke that the same edit is still adding. Only what `from` actually has is
+/// copied.
 pub fn copy_stroke_fields(doc: &Document, from: Id, to: Id) -> Result<Vec<Action>, DrawError> {
     drawn_in(doc, from).ok_or(DrawError::NoStations)?;
     let e = doc.entity(from).ok_or(DrawError::NoStations)?;
@@ -950,6 +952,7 @@ pub fn copy_stroke_fields(doc: &Document, from: Id, to: Id) -> Result<Vec<Action
         Field::FeatureMaskScale,
         Field::FeatureFont,
         Field::FeatureItalic,
+        Field::FeatureLayer,
     ] {
         let value = e.get(field);
         if value != field.default_value() {

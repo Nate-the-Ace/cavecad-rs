@@ -591,6 +591,86 @@ mod tests {
         assert_eq!(layer_things("junk"), "[]");
     }
 
+    /// The lines (ids) on layer `layer` now.
+    fn on_layer(layer: &str) -> Vec<String> {
+        serde_json::from_str(&layer_things(layer)).unwrap()
+    }
+
+    #[test]
+    fn eraser_and_trim_pieces_keep_their_layer_of_your_own() {
+        open_demo(PITFALL);
+        let a = draw_wall(5.0);
+        let mine = layer_new_from(&json!([a]).to_string(), "Upper");
+        // an eraser cut: the line is reshaped and a piece is added
+        let erase =
+            json!({"remove": [], "edits": [{"id": a, "points": [[0,5],[1,5]], "widths": null}],
+            "adds": [{"from": a, "points": [[3,5],[4,5]], "widths": null}]})
+            .to_string();
+        let r: Value = serde_json::from_str(&crate::erase_lines("map", "", true, &erase)).unwrap();
+        assert_eq!(r["cut"], 2);
+        assert_eq!(
+            on_layer(&mine).len(),
+            2,
+            "the piece stays on the layer of your own"
+        );
+        // a Trim between two edges: the piece is shortened and what is past the far edge is added
+        let b = on_layer(&mine).into_iter().find(|i| *i != a).unwrap();
+        let trim =
+            json!({"remove": [], "edits": [{"id": b, "points": [[3,5],[3.2,5]], "widths": null}],
+            "adds": [{"from": b, "points": [[3.6,5],[4,5]], "widths": null}]})
+            .to_string();
+        let r: Value = serde_json::from_str(&crate::erase_lines("map", "", true, &trim)).unwrap();
+        assert_eq!(r["ok"], true, "{r}");
+        assert_eq!(on_layer(&mine).len(), 3);
+        assert!(
+            on_layer(&kind_layer("wall")).is_empty(),
+            "nothing fell back to Wall"
+        );
+    }
+
+    #[test]
+    fn a_paste_keeps_a_layer_of_your_own_in_its_view_only() {
+        open_demo(PITFALL);
+        let a = draw_wall(5.0);
+        let mine = layer_new_from(&json!([a]).to_string(), "Upper");
+        let item = |layer: &str| {
+            json!([{"kind": "wall", "points": [[0,7],[2,7],[4,7]], "closed": false, "text": "", "style": "", "layer": layer}])
+                .to_string()
+        };
+        let pasted = |r: String| -> String {
+            let v: Value = serde_json::from_str(&r).unwrap_or_else(|_| panic!("{r}"));
+            v["ids"][0].as_str().unwrap().to_string()
+        };
+        let p = pasted(crate::paste_lines("map", "", true, &item(&mine)));
+        assert!(
+            on_layer(&mine).contains(&p),
+            "a paste in the same view keeps the layer"
+        );
+        // into a profile: a plan layer of your own does not take it; it goes on Profile wall
+        let runs: Value = serde_json::from_str(&crate::profile_runs(true)).unwrap();
+        let run = runs[0]["key"].as_str().unwrap().to_string();
+        let band: Value = serde_json::from_str(&crate::profile_band(&run, true)).unwrap();
+        let (s0, z0) = (
+            band["stations"][0]["s"].as_f64().unwrap(),
+            band["stations"][0]["z"].as_f64().unwrap(),
+        );
+        let prof = json!([{"kind": "wall", "points": [[s0, z0 + 1.0], [s0 + 1.0, z0 + 1.0]], "layer": mine}]).to_string();
+        let q = pasted(crate::paste_lines("profile", &run, true, &prof));
+        assert!(!on_layer(&mine).contains(&q));
+        assert!(on_layer(&kind_layer("profile|wall")).contains(&q));
+        // an id that is no layer here (another cave's, a deleted one) is left out
+        let r = pasted(crate::paste_lines(
+            "map",
+            "",
+            true,
+            &item("00000000000000000000000000"),
+        ));
+        assert!(on_layer(&kind_layer("wall")).contains(&r));
+        assert_eq!(layer_delete(&mine), "ok");
+        let t = pasted(crate::paste_lines("map", "", true, &item(&mine)));
+        assert!(on_layer(&kind_layer("wall")).contains(&t));
+    }
+
     #[test]
     fn a_layer_state_exports_and_imports_with_a_new_name_and_carries_unknown_fields() {
         open_demo(PITFALL);
