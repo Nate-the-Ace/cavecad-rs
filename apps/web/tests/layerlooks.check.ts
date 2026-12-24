@@ -73,5 +73,19 @@ eq('mask' in wItem, false, 'no masks in the working views');
   eq(sheetBase('wall', wall, undefined, vl, vpFrame) === wall, true, "and never the plan wall");
 }
 
+// a look set on Plan › Dripline is that layer's own: a plan thing (no layer from the scene) takes it, the profile and
+// section ones keep the base; and the other way round
+{
+  const drip = { ...wall, key: 'dripline', label: 'Dripline', color: '#222222' } as unknown as TypeStyle;
+  const vl = readLayerLooks({
+    'L-drip': { kind: 'dripline', own: false, plane: 'plan', color: '#ff0000', ...parts, parts: { color: '#ff0000' } },
+    'L-pdrip': { kind: 'profile|dripline', own: false, plane: 'profile', color: '#222222', ...parts, parts: {} },
+    'L-sdrip': { kind: 'section|dripline', own: false, plane: 'section', color: '#0000ff', ...parts, parts: { color: '#0000ff' } },
+  });
+  eq(sheetBase('dripline', drip, undefined, vl)!.color, '#ff0000', 'the plan dripline takes its layer\'s own colour');
+  eq(sheetBase('dripline', drip, 'L-pdrip', vl) === drip, true, 'the profile dripline keeps the base (same entry)');
+  eq(sheetBase('dripline', drip, 'L-sdrip', vl)!.color, '#0000ff', 'the section dripline takes its own');
+}
+
 if (failed) { console.error(`${failed} layer look check(s) failed`); process.exit(1); }
 console.log('layer looks ok');

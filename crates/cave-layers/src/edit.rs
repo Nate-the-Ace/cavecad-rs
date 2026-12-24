@@ -83,10 +83,12 @@ pub fn set_note(doc: &Document, layer: Id, note: &str) -> Result<Vec<Action>, La
 
 /// Actions that set one look part (`cave_draw::map_style::LOOK_PARTS`: `color`, `weight` mm, `opacity`,
 /// `linetype`, `mask`, `maskscale`, `font`, `italic`, `case`, `spacing` em, `size` pt, `taper` mm) of layer `layer`.
-/// A plan default layer's look is its kind's Map Style (an empty `value` puts that part back to the preset's); a
-/// layer of your own, and a profile or section default layer, keeps each part in a field of its own (so two devices
-/// changing two parts at once keep both), and an empty `value` clears that part back (a profile or section default
-/// layer then follows its kind's look, as the plan layer of that kind has it).
+/// A layer of your own and every drawn default layer (Plan, Profile and Sections alike) keep each part in a field of
+/// their own (so two devices changing two parts at once keep both, and a look set on Plan › Wall never reaches
+/// Profile › Wall: Nathan, "Sections, Profiles and Plan linework need to be separate"); an empty `value` clears that
+/// part, and a default layer then follows its kind's shared base again (preset and any stored `style.<kind>.*`). A
+/// survey layer (one shared set) keeps its look in its kind's Map Style, as before (an empty `value` puts that part
+/// back to the preset's).
 pub fn set_look(
     doc: &Document,
     layer: Id,
@@ -94,15 +96,15 @@ pub fn set_look(
     value: &str,
 ) -> Result<Vec<Action>, LayerError> {
     match target(doc, layer).ok_or(LayerError::NoSuchLayer)? {
-        Target::Default(k) if kind_plane(&k).is_some_and(|p| p != Plane::Plan) => {
-            parts_field(doc, layer, part, value)
-        }
         Target::Default(k) => {
             if kind(&k).is_some_and(|c| !c.has_look) {
                 return Err(LayerError::NoLook);
             }
             if !cave_draw::map_style::LOOK_PARTS.contains(&part) {
                 return Err(LayerError::BadLook);
+            }
+            if kind_plane(&k).is_some() {
+                return parts_field(doc, layer, part, value);
             }
             if value.trim().is_empty() {
                 return cave_draw::map_style::clear_kind_part(doc, &k, part)
@@ -115,8 +117,8 @@ pub fn set_look(
     }
 }
 
-/// The action that sets look part `part` in its own field on `layer` (a layer of your own, or a profile or section
-/// default layer); empty `value` clears it.
+/// The action that sets look part `part` in its own field on `layer` (a layer of your own, or a drawn default layer);
+/// empty `value` clears it.
 fn parts_field(
     doc: &Document,
     layer: Id,

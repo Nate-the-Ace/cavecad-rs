@@ -247,7 +247,12 @@ pub fn export_state(doc: &Document, state: Id) -> Result<String, LayerError> {
         };
         layers.insert(key.clone(), rec.clone().into());
         if let Some(t) = target(doc, layer) {
-            names.insert(key.clone(), crate::list::name_of(doc, layer, &t).into());
+            // a state file is read outside any group, so it names each layer in full ("Profile wall")
+            let name = crate::list::name_of(doc, layer, &t);
+            names.insert(
+                key.clone(),
+                crate::list::full_of(doc, layer, &t, &name).into(),
+            );
         }
     }
     out.insert("format".into(), STATE_FILE_FORMAT.into());

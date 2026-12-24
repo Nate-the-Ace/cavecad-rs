@@ -1667,8 +1667,7 @@ pub fn paste_lines(view: &str, target: &str, adjusted: bool, items: &str) -> Str
             // pasted object's layer); into another view, or once that layer is gone, it goes on its kind's layer
             if let Some(layer) = it.layer.trim().parse::<cave_id::Id>().ok().filter(|l| {
                 cave_layers::target(doc, *l) == Some(cave_layers::Target::Own)
-                    && cave_layers::layer_plane(doc, *l)
-                        == Some(cave_layers::Plane::from_view(view))
+                    && cave_layers::layer_plane(doc, *l) == cave_layers::Plane::from_view(view)
             }) {
                 all.push(cave_doc::Action::Set {
                     id,

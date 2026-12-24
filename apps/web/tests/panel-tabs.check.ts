@@ -108,4 +108,19 @@ for (const f of readdirSync(dir).filter((n) => n.endsWith('-tab.ts') || n.endsWi
 }
 assert.ok(keys.length > 20, 'the tab files were read');
 assert.equal(new Set(keys).size, keys.length, `repeated group keys: ${keys.filter((k, i) => keys.indexOf(k) !== i)}`);
+// a press into an inactive panel makes its GROUP active: a panel's setActive puts its content back into the group (taken
+// out and appended), so the pressed button left the page and the first click did nothing
+{
+  const ws = readFileSync(new URL('../src/lib/workspace.svelte.ts', import.meta.url), 'utf8');
+  const at = ws.indexOf('// A press inside a panel');
+  const down = ws.slice(at, ws.indexOf("el.addEventListener('pointerdown', down, true);", at));
+  assert.ok(at > 0 && down.length > 0, 'the press handler was found');
+  assert.ok(down.includes('group.api.setActive()'), 'the press activates the group');
+  assert.ok(!down.includes('panel.api.setActive()'), 'never the panel (it re-attaches the content and loses the click)');
+}
+// View > More brings every closed panel with a tab of its own back, Layers included
+{
+  const pg = readFileSync(new URL('../src/components/PanelsGroup.svelte', import.meta.url), 'utf8');
+  assert.ok(pg.includes("'layers'"), 'View > More lists Layers');
+}
 console.log('panel tabs ok');

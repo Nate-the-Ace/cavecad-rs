@@ -13,7 +13,7 @@ use cave_id::Id;
 pub fn kind_of(doc: &Document, id: Id) -> Option<String> {
     let e = doc.entity(id)?;
     let k = match e.kind() {
-        Kind::Feature => plane_kind(entity_plane(e), &type_kind(&e.text(Field::FeatureType))),
+        Kind::Feature => plane_kind(entity_plane(e)?, &type_kind(&e.text(Field::FeatureType))),
         Kind::Symbol => type_kind(&symbol_key(&e.text(Field::SymbolName))),
         Kind::Text => "text".into(),
         Kind::Station => "station".into(),

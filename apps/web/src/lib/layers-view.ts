@@ -13,6 +13,19 @@ export interface LayerRow { id: string; name: string; full?: string; plane?: Pla
  *  Sections group (or a default group inside one) holds. */
 export interface GroupRow { id: string; name: string; parent: string | null; plane?: Plane | null }
 
+/** The view a viewframe shows, from its `shows`: a profile frame the profile, a section cell the sections, any other
+ *  (plan frames, insets) the plan. */
+export function framePlane(shows: string | undefined): Plane {
+  const s = (shows ?? '').trim();
+  return s.startsWith('profile:') ? 'profile' : s.startsWith('section:') ? 'section' : 'plan';
+}
+
+/** True when a viewframe showing `frame` can show a layer of view `layer` (absent or null: a survey or media layer,
+ *  shown in every view): its VP cells are live; another view's layer never shows there, so its VP cells are dimmed. */
+export function vpApplies(layer: Plane | null | undefined, frame: Plane | null | undefined): boolean {
+  return !layer || !frame || layer === frame;
+}
+
 /** What a layer reads as in group `group` (null: outside any group): its short name inside a group of its own view,
  *  its full name anywhere else (Nathan, 2026-12-23: the group says the view). */
 export function layerLabel(l: Pick<LayerRow, 'name' | 'full' | 'plane'>, group: Pick<GroupRow, 'plane'> | null | undefined): string {

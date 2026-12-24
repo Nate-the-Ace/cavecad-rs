@@ -22,6 +22,11 @@ fn cave() -> Document {
                 field: Field::FeatureType,
                 value: Value::Text(ty.into()),
             },
+            Action::Set {
+                id,
+                field: Field::FeatureView,
+                value: Value::Text("map".into()),
+            },
         ])
         .unwrap();
     }
@@ -181,6 +186,11 @@ fn a_layer_is_listed_only_while_used_and_an_undo_brings_it_back_with_its_setting
             id: f,
             field: Field::FeatureType,
             value: Value::Text("flowline".into()),
+        },
+        Action::Set {
+            id: f,
+            field: Field::FeatureView,
+            value: Value::Text("map".into()),
         },
     ])
     .unwrap();

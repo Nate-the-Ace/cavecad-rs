@@ -163,8 +163,8 @@ fn own_parts(e: &Entity) -> PartLook {
     }
 }
 
-/// The look parts set on a profile or section default layer (one field per part, as a layer of your own keeps them);
-/// all unset when none are.
+/// The look parts set on a drawn default layer (one field per part, as a layer of your own keeps them); all unset when
+/// none are.
 pub(crate) fn view_parts(doc: &Document, layer: Id) -> PartLook {
     layer_entity(doc, layer).map_or_else(PartLook::default, own_parts)
 }
@@ -205,9 +205,10 @@ pub(crate) fn look_of(doc: &Document, layer: Id, t: &Target, o: &Overrides) -> O
                 let s = cave_style::style(k);
                 o.apply(k, p.kind_look(k, default_look(s), s.ink))
             };
-            Some(match plane {
-                Plane::Plan => base,
-                _ => view_parts(doc, layer).over(base),
+            // every drawn default layer (plan too) lays its own parts over the shared base; a survey layer has none
+            Some(match kind_plane(&crate::plane::plane_kind(plane, k)) {
+                Some(_) => view_parts(doc, layer).over(base),
+                None => base,
             })
         }
     }

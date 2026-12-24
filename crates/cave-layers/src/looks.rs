@@ -65,7 +65,7 @@ pub fn layer_looks(doc: &Document) -> Vec<LayerLook> {
         if let Some(look) = look_of(doc, id, &t, &o) {
             let plane = crate::kind_plane(&k);
             let parts = match plane {
-                Some(p) if p != crate::Plane::Plan => crate::list::view_parts(doc, id),
+                Some(_) => crate::list::view_parts(doc, id),
                 _ => PartLook::default(),
             };
             out.push(LayerLook {
@@ -147,7 +147,7 @@ pub fn thing_look(doc: &Document, id: Id, frame: Option<&PartLook>) -> Option<Ki
         };
         let look = kind_look(&o, key.trim());
         match kind_and_layer(doc, id) {
-            Some((k, l)) if crate::plane::split_kind(&k).0 != crate::Plane::Plan => {
+            Some((k, l)) if crate::kind_plane(&k).is_some() => {
                 crate::list::view_parts(doc, l).over(look)
             }
             _ => look,

@@ -30,6 +30,8 @@ import { gridParams, gridSet, shownStations } from './section-grid.svelte';
 import { haloProps, type HaloData } from './halo-props';
 import { onSheet, styleProps } from './style-props';
 import { layerMoveProp, layerProps, partsFor, type KindTraits, type LayerData } from './layer-props';
+import { layersData } from './layers.svelte';
+import { framePlane } from './layers-view';
 import { syncToTrip } from './survey.svelte';
 import type { TripDetail } from './notebook';
 import { ALIGN_LABELS, ARROW_LABELS, FONT_LABELS, FRAME_LABELS, LINETYPE_LABELS, PATTERN_PREFIX, SHAPE_LABELS, parseStyle, styleText, withFlag, type LineStyle } from './line-style-text';
@@ -151,9 +153,16 @@ const plotScales = (): [number, string][] => {
   }
 };
 /** Which layers a viewframe's Shows family switches VP Show on now (`cave_layers::frame_families`). */
+/** The Shows families of each view, read once per change of the cave (every Shows button of every picked frame asks). */
+let familiesCache: { key: string; byView: Map<string, { key: string; layers: string[] }[]> } | null = null;
 const familyLayers = (family: string, shows: string): string[] => {
   try {
-    return engine.sheetFrameFamilies(shows).find((f) => f.key === family)?.layers ?? [];
+    const key = `${engine.docSerial()}:${engine.revision()}`;
+    if (familiesCache?.key !== key) familiesCache = { key, byView: new Map() };
+    const view = framePlane(shows);
+    let fams = familiesCache.byView.get(view);
+    if (!fams) familiesCache.byView.set(view, (fams = engine.sheetFrameFamilies(shows)));
+    return fams.find((f) => f.key === family)?.layers ?? [];
   } catch {
     return [];
   }
@@ -503,7 +512,8 @@ export const PROPERTIES: Prop[] = [
       move: (ids, layer, scope) => engine.layerMove(ids, layer, scope as Scope),
       nameOf: (layer) => {
         try {
-          const r = engine.layersList().find((x) => x.id === layer);
+          // the rows read once per change of the cave (`layersData`), not again for every read
+          const r = layersData().rows.find((x) => x.id === layer);
           return r ? r.full || r.name : '';
         } catch {
           return '';

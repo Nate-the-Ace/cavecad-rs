@@ -51,9 +51,11 @@ fn a_drawn_things_view_comes_from_what_it_is() {
     assert_eq!(kind_of(&d, m).as_deref(), Some("wall"));
     assert_eq!(kind_of(&d, p).as_deref(), Some("profile|wall"));
     assert_eq!(kind_of(&d, s).as_deref(), Some("section|wall"));
-    // a stroke with no view is a plan stroke; a symbol drawn on a section is on that view's family layer
+    // a feature with no view is no drawing (no view draws it, as the Map draws only `map` strokes): on no layer
     let untold = drawn(&mut d, "u", "wall", "");
-    assert_eq!(plane_of(&d, untold), Some(Plane::Plan));
+    assert_eq!(plane_of(&d, untold), None);
+    assert_eq!(effective_layer(&d, untold), None);
+    // a symbol drawn on a section is on that view's family layer
     let sym = drawn(&mut d, "y", "sym-stalactite", "section");
     assert_eq!(
         effective_layer(&d, sym),
@@ -64,6 +66,17 @@ fn a_drawn_things_view_comes_from_what_it_is() {
     d.edit(vec![create(st, Kind::Station)]).unwrap();
     assert_eq!(plane_of(&d, st), None);
     assert_eq!(effective_layer(&d, st), Some(default_layer_id("station")));
+    // a station's record of where its sections sit (a feature with no view) is listed on no layer
+    let mut ids = cave_id::SeqIds::new(900);
+    let (rec, actions) =
+        cave_draw::place_section(&d, &mut ids, st, "map", [1.0, 2.0, 0.0]).unwrap();
+    d.edit(actions).unwrap();
+    assert_eq!(effective_layer(&d, rec), None);
+    assert!(
+        list(&d)
+            .iter()
+            .all(|r| r.kind.as_deref() != Some("section-placement"))
+    );
 }
 
 #[test]
@@ -328,4 +341,72 @@ fn groups_hold_a_symbols_subgroup_per_view_and_one_level_only() {
             assert!(ids.contains(&p));
         }
     }
+}
+
+#[test]
+fn a_profile_default_layer_takes_the_same_look_checks_as_plan() {
+    let (d, _, _, _) = three_walls();
+    let pw = default_layer_id("profile|wall");
+    assert_eq!(set_look(&d, pw, "sparkle", "1"), Err(LayerError::BadLook));
+    assert_eq!(
+        set_look(&d, pw, "color", "not a colour"),
+        Err(LayerError::BadLook)
+    );
+    assert!(set_look(&d, pw, "color", "#123456").is_ok());
+}
+
+#[test]
+fn a_state_file_names_its_layers_in_full() {
+    let (mut d, _, _, _) = three_walls();
+    let st = Id::from_name("state");
+    run(&mut d, |d| save_state(d, "Mine", st));
+    let text = export_state(&d, st).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        v["names"][default_layer_id("profile|wall").to_string()],
+        "Profile wall"
+    );
+    assert_eq!(
+        v["names"][default_layer_id("wall").to_string()],
+        "Plan wall"
+    );
+}
+
+#[test]
+fn a_look_set_on_one_views_layer_never_reaches_the_others() {
+    let mut d = Document::new(ActorId(1));
+    let m = drawn(&mut d, "m", "dripline", "map");
+    let p = drawn(&mut d, "p", "dripline", "profile");
+    let s = drawn(&mut d, "s", "dripline", "section");
+    let base = layer_look(&d, default_layer_id("dripline"))
+        .unwrap()
+        .color
+        .hex();
+    let colour =
+        |d: &Document, key: &str| layer_look(d, default_layer_id(key)).unwrap().color.hex();
+    // red on Plan › Dripline: Profile and Sections stay at the base
+    run(&mut d, |d| {
+        set_look(d, default_layer_id("dripline"), "color", "#ff0000")
+    });
+    assert_eq!(colour(&d, "dripline"), "#ff0000");
+    assert_eq!(colour(&d, "profile|dripline"), base);
+    assert_eq!(colour(&d, "section|dripline"), base);
+    // and the other way: blue on Sections › Dripline leaves Plan red and Profile at the base
+    run(&mut d, |d| {
+        set_look(d, default_layer_id("section|dripline"), "color", "#0000ff")
+    });
+    assert_eq!(colour(&d, "dripline"), "#ff0000");
+    assert_eq!(colour(&d, "profile|dripline"), base);
+    assert_eq!(colour(&d, "section|dripline"), "#0000ff");
+    // sheets resolve each view's own look
+    assert_eq!(thing_look(&d, m, None).unwrap().color.hex(), "#ff0000");
+    assert_eq!(thing_look(&d, p, None).unwrap().color.hex(), base);
+    assert_eq!(thing_look(&d, s, None).unwrap().color.hex(), "#0000ff");
+    // the shared kind style is never written by a layer's look
+    assert!(!cave_draw::map_style(&d).kinds.contains_key("dripline"));
+    // Auto (cleared) follows the base again
+    run(&mut d, |d| {
+        set_look(d, default_layer_id("dripline"), "color", "")
+    });
+    assert_eq!(colour(&d, "dripline"), base);
 }

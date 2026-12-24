@@ -36,9 +36,9 @@ we had in the QCAD based CaveCAD … With layer groups and everything", acting e
     drawings": what shapes the passage tube, the Smooth passage and the cave void, including walls drawn on cross
     sections, follows trips alone, never a layer or a trip on one layer.)
 15. **"Every sheet"** — Nathan, 2026-12-23: "Hide in all viewframes except current" and "Remove viewport overrides ›
-    everywhere" reach the viewframes on ALL stored sheets of the cave, as ONE undo step in `sheets`
-    (`sheet_hide_except`, `sheet_remove_overrides` with no frame: `sheetset::hide_except` / `remove_overrides` over every
-    sheet). "Here" is just the current viewframe.
+    everywhere" reach the viewframes on ALL stored sheets of the cave, as ONE undo step in the panel it was chosen in
+    (`layers` from the Layers panel and tab; C7) (`sheet_hide_except`, `sheet_remove_overrides` with no frame:
+    `sheetset::hide_except` / `remove_overrides` over every sheet). "Here" is just the current viewframe.
 16. **Plan, Profile and Section drawings are on separate layers** — Nathan, 2026-12-23: "for layers, Sections, Profiles
     and Plan linework need to be separate." All drawn things (lines, areas, symbols, words) get a Plan, a Profile and a
     Sections layer per kind (Wall in plan, Wall in profile, Wall in sections). Survey layers (legs, splays, stations,
@@ -64,8 +64,12 @@ Claude's calls (for review):
 - C6. Group membership of default layers follows the kind catalogue (Plan › Passage, Floor, Water, Formations, Geology,
   Notes; Control; Scans & media; Symbols by family — since C18: Plan / Profile / Sections › … and › Symbols), one level of nesting, a layer may be in several groups; your changes
   to membership are kept, the rest follows the catalogue.
-- C7. Every layer edit (Show, Lock, looks, Plot, names, groups, states, isolate, trips' switches, viewframe overrides)
-  undoes in a new **layers** scope.
+- C7. Every layer edit (Show, Lock, looks, Plot, names, groups, states, isolate, trips' switches) undoes in a new
+  **layers** scope. An edit undoes in the panel where it was made (CLAUDE.md's per-panel undo rule, as `layer_move`):
+  viewframe overrides changed from the Layers panel or tab (VP Show and looks, trip overrides, Hide in all viewframes
+  except current, Remove viewport overrides) undo in `layers` (`sheet_set_frame_in`, `sheet_hide_except` and
+  `sheet_remove_overrides` take the scope); the Sheet panel's own frame edits (its Shows buttons and frame settings)
+  stay in `sheets`.
 - C8. Near-black ink, with Layer looks on, is drawn in the theme's text colour on a dark view and near-white ink in the
   light theme (AutoCAD's colour 7).
 - C9. Removing a layer's viewport overrides also removes that frame's trip-on-layer overrides for it (`<trip>|<layer>`);
@@ -116,23 +120,32 @@ Claude's calls for the separate views (2026-12-23, for review):
   stay Ungrouped until filed. `move_to` refuses another view's own layer (`OtherPlane`) and another view's default
   layer of the same kind (`NotItsKind`); `move_targets` offers only layers of the picked things' one view, none of your
   own when they come from two views.
-- C21. A profile or section default layer's look is its base kind's look exactly as plan resolves it (preset and
-  `style.<kind>.*`) with the parts set on that layer laid over it; those parts are one `Layer*` field each at its
-  derived id (only ever set). So it looks like the plan layer, and follows the plan layer's style, until styled apart;
-  clearing a part (or its colour: Auto) puts it back to following. The plan layer's look stays the Map Style.
+- C21. Every drawn default layer, Plan included, keeps the look parts set on it as its own: one `Layer*` field each at
+  its derived id (only ever set), laid over the shared base, which is its kind's look as before (built-in, preset and
+  any stored `style.<kind>.*`, kept readable and never dropped). So a look set on Plan › Dripline never reaches
+  Profile › Dripline or Sections › Dripline (Nathan: "Sections, Profiles and Plan linework need to be separate"); a
+  browser pass found the earlier rule (a plan look written into `style.<kind>.*`, which the other views followed)
+  bled across views. Clearing a part (its colour: Auto) removes the layer's own part, back to the base. Survey layers
+  (one shared set) keep their look in `style.<kind>.*` as before. Map Style presets still set the shared base.
 - C22. The scene names a drawn thing's layer beside it whenever that is not its kind's plan default
   (`cave_layers::view_layer`: a layer of your own, or a profile or section default layer); the web's `layerIdOf` takes
-  any layer it knows, so VP overrides and layer looks reach profile and section things. `layer_looks` gives each layer's
-  `plane` and, for a profile or section default layer, `parts` (only what is set on it), which `sheetBase` lays over
-  the kind's palette entry.
+  any layer it knows (else the kind's plan default), so VP overrides and layer looks reach profile and section things.
+  `layer_looks` gives each layer's `plane` and, for every drawn default layer, `parts` (only what is set on it), which
+  `sheetBase` lays over the kind's palette entry.
+- C34. A press into an inactive panel makes its dock group active (`group.api.setActive()`), not the panel: a panel's
+  `setActive` puts its content back into the group (taken out and appended), so the pressed element left the page and
+  the first click into an inactive panel (Layers' switches, and any other panel) did nothing.
 - C23. The scene's present types name drawn types without their view, so `list_with` takes only the survey's own
   drawings from them; drawn layers are counted from the cave, view by view (an unused view adds no rows).
 - C24. Viewframes: a plan frame and an inset reach plan layers, a profile frame (`profile:<run>`) profile layers, a
   section cell section layers: Shows families (`frame_families(doc, plane)`, door `sheet_frame_families(shows)`; a
   profile frame's walls button is Profile walls from survey) and an older frame's hidden kinds
   (`layers_from_hidden(_, plane)`). VP overrides are by layer id, so they follow on their own.
-- C25. A sheet legend lists one line per layer (`LegendEntry.layer`), labelled with the layer's full name ("Plan
-  wall", "Survey line", a layer of your own's name); the survey's walls count with Plan wall, as before with Walls.
+- C25. A sheet legend lists one line per layer (`LegendEntry.layer`), its sample drawn in that layer's look and its
+  Plot judged by that layer. Names follow Nathan's naming answer (the full name shows where nothing else says the
+  view): a legend whose drawn entries are all of one view reads short names ("Wall"); only one that mixes views reads
+  full names ("Plan wall", "Profile wall"). Survey layers have one name ("Survey line"); the survey's walls count with
+  Plan wall, as before with Walls.
 - C26. Sketchpad (in-cave) strokes are kept on the device (`cavecad.sketch.v2.*`), not in the cave, so they are on no
   layer today; each already records its pane (`view`: plan, profile or section), which decides its view when the strokes
   move into the op log (Plan, Profile or Sections layers). Nothing else changes now.
@@ -144,6 +157,16 @@ Claude's calls for the separate views (2026-12-23, for review):
   setting, Layer of picked and Freeze's words use full names.
 - C29. A shortcut's Layer matches a full name first, then a short one, among the layers the drawn thing may move onto
   (all of its own view), so "Wall" means the wall layer of the view being drawn in.
+- C30. A feature with no view (or one this version does not know) is no drawing: every tool writes the view it draws
+  in, and the only view-less features are a station's records of where its sections sit. As no view draws them (the Map
+  draws only `map` strokes), they are on no layer and never listed (`Plane::from_view` gives `None`).
+- C31. Pieces keep their layer: an eraser, Trim or Join cut copies `FeatureLayer` onto the pieces (same view, so always
+  valid). A copy carries its layer, and a paste keeps it when that is a live layer of your own of the view pasted into
+  (AutoCAD keeps a pasted object's layer); into another view, or once that layer is gone, the line goes on its kind's
+  layer of that view.
+- C32. With a viewframe active, the Layers panel dims and disables the VP cells of layers of another view than the
+  frame shows (they never show there); survey and media layers stay live in every frame.
+- C33. A `.cavelayers` file's `names` are full names (a file is read outside any group).
 
 ## Storage location (checked against the Caves folder change, 2026-12-23)
 
@@ -169,7 +192,7 @@ states of your own (random ids) keep Create / Remove.
 | What | Stored as |
 |---|---|
 | Default layer of kind `k` | id `Id::from_name("layer|<k>")` (`cave_layers::default_layer_id`) (same on every device, like a caver's id from its name); its settings are `Set` on entity `Layer` at that id, never created or removed (see above). A profile or section kind's key is `profile|<kind>` / `section|<kind>`, so its id is `layer|profile|<kind>` / `layer|section|<kind>` (C17) |
-| Its look | the existing Map Style settings `style.<k>.*` (so presets and existing caves keep working; no migration); a profile or section default layer: that, with the `Layer*` part fields set at its own id over it (C21) |
+| Its look | the shared base is the existing Map Style settings `style.<k>.*` (presets keep working); a drawn default layer (Plan, Profile or Sections) lays the `Layer*` part fields set at its own id over it; a survey layer's look is `style.<k>.*` alone (C21) |
 | A layer of your own's view | `LayerPlane` (`plan` / `profile` / `section`; empty: plan) (C20) |
 | A layer of your own | entity `Layer` (random id, `LayerOwn`) with `LayerName` and one field per look part, so two devices changing two parts at once keep both: `LayerColor`, `LayerWeight`, `LayerLinetype`, `LayerOpacity`, `LayerMask`, `LayerMaskScale`, `LayerFont`, `LayerItalic`, `LayerCase`, `LayerSpacing`, `LayerSize`, `LayerTaper` (text parts as Map Style writes them, number parts as numbers; empty / unset follows the plain look). `LayerLook` (one map of parts, superseded 2026-12-23) is never written; a part found only there is read |
 | Name, Show, Lock, Plot, description (any layer) | `LayerName`, `LayerHidden`, `LayerLocked`, `LayerNoPlot` (flags, default shown / unlocked / plots), `LayerNote` |

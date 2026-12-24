@@ -1,6 +1,6 @@
 // Run: npm run test:layers
 import assert from 'node:assert/strict';
-import { colour7, decideOnce, isOverridden, layerLabel, toggleTargets, tree, type FrameState, type GroupRow, type LayerRow, type TripRow } from '../src/lib/layers-view.ts';
+import { colour7, decideOnce, framePlane, isOverridden, layerLabel, vpApplies, toggleTargets, tree, type FrameState, type GroupRow, type LayerRow, type TripRow } from '../src/lib/layers-view.ts';
 
 const L = (id: string, groups: string[], o: Partial<LayerRow> = {}): LayerRow => ({ id, name: id, own: false, count: 1, show: true, lock: false, plot: true, color: '#ffffff', weight: null, linetype: 'continuous', opacity: 100, groups, kinds: [], ...o });
 const G: GroupRow[] = [
@@ -196,5 +196,15 @@ assert.equal(colour7('#ff0000', true, '#d0d8e0'), '#ff0000');
   assert.equal(layerLabel(walls[1], VG[0]), 'Profile wall', 'a profile layer filed under Plan reads in full');
   assert.equal(layerLabel({ name: 'Old' }, null), 'Old', 'a row with no full name keeps its name');
 }
+
+// a viewframe shows one view: another view's layer never shows there, so its VP cells are dimmed
+assert.equal(framePlane(''), 'plan');
+assert.equal(framePlane('inset'), 'plan');
+assert.equal(framePlane('profile:A'), 'profile');
+assert.equal(framePlane('section:ST1'), 'section');
+assert.equal(vpApplies('profile', 'profile'), true);
+assert.equal(vpApplies('plan', 'profile'), false);
+assert.equal(vpApplies(null, 'section'), true, 'a survey layer shows in every view');
+assert.equal(vpApplies('plan', null), true, 'no frame: nothing dimmed');
 
 console.log('layers ok');

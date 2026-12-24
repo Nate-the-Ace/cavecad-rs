@@ -152,9 +152,9 @@ fn set_parts(p: &cave_style::PartLook) -> serde_json::Map<String, serde_json::Va
 /// layer's look, then the thing's own look on top; a thing on its default layer keeps its palette entry. A default layer
 /// other type keys fall under also lists them as `members` (`symfam-formations`: `["sym-stalactite", ...]`), so the
 /// web finds a point symbol's layer (and its viewframe overrides) from its type. `plane` is the view its things are
-/// drawn in (`plan`, `profile`, `section`; `null` for a survey layer); a profile or section default layer also gives
-/// `parts`, only the look parts set on it, which a sheet lays over the thing's kind look (the scene names that layer
-/// beside each thing drawn there).
+/// drawn in (`plan`, `profile`, `section`; `null` for a survey layer); a drawn default layer (Plan, Profile or Sections)
+/// also gives `parts`, only the look parts set on it, which a sheet lays over the thing's kind look (the scene names a
+/// profile or section layer beside each thing drawn there; a plan thing's is its kind's default).
 #[wasm_bindgen]
 pub fn layer_looks() -> String {
     let (all, members) = DOC.with(|d| {
@@ -189,7 +189,7 @@ pub fn layer_looks() -> String {
                 "plane".into(),
                 l.plane.map_or(serde_json::Value::Null, |p| p.key().into()),
             );
-            if !l.own && l.plane.is_some_and(|p| p != cave_layers::Plane::Plan) {
+            if !l.own && l.plane.is_some() {
                 m.insert("parts".into(), set_parts(&l.parts).into());
             }
             (l.id.to_string(), serde_json::Value::Object(m))
@@ -1004,12 +1004,16 @@ mod tests {
         assert_eq!(set_line_look_in("sheets", &id, "italic", "1"), "ok");
         assert_eq!(item_look_to_layer(&id), "ok");
         assert_eq!(look_of(&id), ";;;;;;");
-        assert_eq!(entry_of("text")["color"], "#00aa00");
-        assert_eq!(entry_of("text")["italic"], true);
+        // onto Plan › Text's own look (the shared kind style is left alone)
+        let text = cave_layers::default_layer_id("text").to_string();
+        assert_eq!(layer_looks_now()[&text]["color"], "#00aa00");
+        assert_eq!(layer_looks_now()[&text]["italic"], true);
+        assert_eq!(layer_looks_now()[&text]["parts"]["color"], "#00aa00");
+        assert_ne!(entry_of("text")["color"], "#00aa00");
         assert!(undo("layers"), "one Undo in Layers restores both");
         assert_eq!(look_of(&id), "#00aa00;;;;;;1");
-        assert_ne!(entry_of("text")["color"], "#00aa00");
-        assert_eq!(entry_of("text")["italic"], false);
+        assert_ne!(layer_looks_now()[&text]["color"], "#00aa00");
+        assert_eq!(layer_looks_now()[&text]["italic"], false);
         assert_eq!(item_look_to_layer("nope"), "error: This is on no layer.");
         // its look is back, so it can go again; then it follows its layer and says so
         assert_eq!(item_look_to_layer(&id), "ok");

@@ -1,6 +1,6 @@
 # Layers
 
-The Layers panel lists every layer in this cave: one for each kind of thing that is drawn or surveyed (Walls, Ledges, Survey legs, Stations, Scans…), and the layers you make yourself. What you draw in plan, in a profile and on cross sections is on separate layers: a wall drawn on the Map is on **Plan › Wall**, one drawn in the Profile on **Profile › Wall**, one drawn on a Cross Section on **Sections › Wall**, so each can be hidden, locked and styled on its own. The survey (legs, splays, stations, LRUD, walls from the survey) and the scans and media are one set shared by every view. Each layer can be shown or hidden, locked, left off the printed sheets, and given a colour, linetype, weight and transparency. Trips are listed too, so a whole trip, or one trip's things on one layer, can be hidden.
+The Layers panel lists every layer in this cave: one for each kind of thing that is drawn or surveyed (Walls, Ledges, Survey legs, Stations, Scans…), and the layers you make yourself. What you draw in plan, in a profile and on cross sections is on separate layers: a wall drawn on the Map is on **Plan › Wall**, one drawn in the Profile on **Profile › Wall**, one drawn on a Cross Section on **Sections › Wall**, so each can be hidden, locked and styled on its own: a colour picked for Plan › Dripline leaves Profile › Dripline and Sections › Dripline as they were. The survey (legs, splays, stations, LRUD, walls from the survey) and the scans and media are one set shared by every view. Each layer can be shown or hidden, locked, left off the printed sheets, and given a colour, linetype, weight and transparency. Trips are listed too, so a whole trip, or one trip's things on one layer, can be hidden.
 
 ## When you reach for it
 
@@ -14,7 +14,7 @@ The Layers panel lists every layer in this cave: one for each kind of thing that
 ## How to use it
 
 1. Open **Layers** from the Home tab's Layers group (or the View tab). Click into the panel and its **Layers** tab comes to the front of the ribbon.
-2. The **Plan**, **Profile** and **Sections** groups say the view, so a row inside them reads just "Wall"; everywhere else (Layer of picked, the Picked tab, menus, legends, a trip's rows) it reads "Plan wall", "Profile wall" or "Section wall". A view you have drawn nothing in adds no rows.
+2. The **Plan**, **Profile** and **Sections** groups say the view, so a row inside them reads just "Wall"; everywhere else (Layer of picked, the Picked tab, menus, a trip's rows) it reads "Plan wall", "Profile wall" or "Section wall". A sheet's legend lists one line per layer, drawn in that layer's look; it reads "Wall" while everything it lists is from one view. A view you have drawn nothing in adds no rows.
 3. Click **Show**, **Lock** or **Plot** on a row. Click a group's switch to change every layer in it; a group that is partly on shows its switch in amber, and one click turns it all off.
 4. Click a row to pick it, Ctrl-click (Cmd-click on a Mac) to pick more. A switch, colour or weight changed on a picked row changes every picked row. A picked layer's other settings (mask, font, taper and the rest) are in the **Picked** tab, for several layers at once.
 5. Click a colour, linetype, weight or transparency to choose another.
@@ -26,7 +26,7 @@ The Layers panel lists every layer in this cave: one for each kind of thing that
 11. Save the way the layers are set up as a **state** in the Layers tab's States group, and apply it again later. **Export** saves the chosen state as a `.cavelayers` file and **Import** reads one, so the same setup can be used in another cave.
 12. **Freeze** hides the layers of what is picked; **Thaw all** in the Map tab's Look group shows every layer and trip again.
 13. With a viewframe picked on a sheet, the table shows **VP Show**, **VP Colour**, **VP Weight** and **VP Transparency**: changes there apply in that viewframe only, and the changed cells are tinted. A plan viewframe's Shows buttons switch the Plan layers, a profile viewframe's the Profile layers. Right-click a row for **Hide in all viewframes except current** and **Remove viewport overrides** (in this viewframe, or in all viewframes on every sheet).
-14. **Undo** in the Layers tab (or Ctrl/Cmd+Z in the panel) takes back any layer change.
+14. **Undo** in the Layers tab (or Ctrl/Cmd+Z in the panel) takes back any change made there, viewframe changes included. A change made in the Sheet panel (its Shows buttons) is undone in the Sheet panel.
 
 Show, Lock and the looks are kept in the cave, so everyone who opens it sees the same. Sheets always draw each layer's look. The Map, Profile and Cross Section draw it only with **Layer looks** on (their tab's Look group, or Settings > Display); with it off they draw each kind in the app's own colours.
 

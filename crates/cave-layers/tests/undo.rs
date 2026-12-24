@@ -19,6 +19,11 @@ fn feature(d: &mut Document, name: &str, ty: &str) -> Id {
             field: Field::FeatureType,
             value: Value::Text(ty.into()),
         },
+        Action::Set {
+            id,
+            field: Field::FeatureView,
+            value: Value::Text("map".into()),
+        },
     ])
     .unwrap();
     id

@@ -4,8 +4,9 @@
 // default layer's look is that entry; a point symbol keeps its own entry over its family's); a thing on a layer of its
 // own starts from that layer's look (`layer_looks()` in the engine). A thing drawn in a profile or a cross section is on
 // that view's default layer of its kind (Nathan, 2026-12-23: Plan, Profile and Section drawings are on separate layers):
-// it starts from its kind's palette entry too, with only the parts set on that layer (`parts`) laid over it, so it looks
-// like the plan one until someone styles it apart. Engine-free so it can be checked on its own.
+// it starts from its kind's palette entry too. Every drawn default layer (Plan, Profile, Sections) lays only the parts
+// set on it (`parts`) over that entry, so a look set on one view's layer never reaches the others (Nathan: "Sections,
+// Profiles and Plan linework need to be separate"). Engine-free so it can be checked on its own.
 import type { TypeStyle } from './engine';
 import { parseItemLook } from './item-look.ts';
 import { colour7 } from './layers-view.ts';
@@ -21,7 +22,7 @@ export interface LayerLook extends LookParts {
   members?: string[];
   /** The view its things are drawn in (null: a survey layer, shared by every view). */
   plane?: 'plan' | 'profile' | 'section' | null;
-  /** On a profile or section default layer, only the look parts set on it. */
+  /** On a drawn default layer (Plan, Profile or Sections), only the look parts set on it. */
   parts?: Partial<LookParts>;
 }
 
@@ -82,13 +83,14 @@ function over<T extends object>(base: T, parts: Partial<LookParts> | undefined):
  * draw from (an unknown kind on its default layer), as before.
  */
 export function sheetBase(kind: string, kindStyle: TypeStyle | undefined, layer: string | undefined, looks: LayerLooks, frame?: Map<string, FrameLook>): TypeStyle | undefined {
-  const own = layer ? looks.byId.get(layer) : undefined;
+  // the layer the thing is on: the scene's, else its kind's plan default (whose own parts it takes too)
+  const at = layerIdOf(kind, layer, looks);
+  const own = at ? looks.byId.get(at) : undefined;
   let st: TypeStyle | undefined = kindStyle;
   if (own?.own) {
     const from: TypeStyle = kindStyle ?? ({ key: kind, label: kind, ink: 'text', words: false, line: false, under_opacity: 0.4, layer: '' } as unknown as TypeStyle);
     st = over(from, own);
-  } else if (own && own.parts && kindStyle) st = over(kindStyle, own.parts);
-  const at = layerIdOf(kind, layer, looks);
+  } else if (own?.parts && kindStyle && Object.keys(own.parts).length) st = over(kindStyle, own.parts);
   const f = at && frame ? frame.get(at) : undefined;
   return st && f ? over(st, f) : st;
 }

@@ -661,7 +661,10 @@ import { layerMoveProp, layerProps, matchLayer, partsFor, type LayerData } from 
     const colour = lp.find((p) => p.id === 'layer.color')!;
     sets.length = 0;
     ok(colour.write(pLayer, '') === 'ok' && sets.join() === 'LprW color=', 'a profile built-in layer cleared follows its kind again');
-    ok(colour.write(plLayer, '').startsWith('error'), 'a plan built-in layer always has a colour');
+    sets.length = 0;
+    ok(colour.write(plLayer, '') === 'ok' && sets.join() === 'LpW color=', 'a plan built-in layer cleared follows its kind too');
+    const survey = row('Lc', ['color'], { own: false, kind: 'centerline', plane: null, name: 'Survey line', full: 'Survey line' });
+    ok(colour.write(survey, '').startsWith('error'), 'a survey layer always has a colour');
   }
   ok(matchLayer('upper WALLS ', [{ id: 'L1', name: 'Upper walls' }]) === 'L1' && matchLayer('L1', [{ id: 'L1', name: 'x' }]) === 'L1' && matchLayer('nope', [{ id: 'L1', name: 'x' }]) === null && matchLayer('', [{ id: '', name: '' }]) === null, 'a layer is found by id or by name, case ignored');
   // property-defs.ts wires them: the Layer moves through layerMove, a layer's edits through layerSet, picked layers load as subjects
