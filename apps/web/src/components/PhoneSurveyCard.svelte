@@ -180,7 +180,7 @@
     {/if}
     <div class="lrud" class:waiting role="group" aria-label="Passage at {wallsAt || 'this station'}">
       {#each SIDES as s (s)}
-        <span class="lr"><b>{SIDE_LETTER[s]}</b><LengthField id="card-{s}" bind:value={wallInput[s]} min={0} /></span>
+        <span class="lr"><LengthField id="card-{s}" bind:value={wallInput[s]} min={0} prefix={SIDE_LETTER[s]} name="{s} wall at {wallsAt}" /></span>
       {/each}
     </div>
     <div class="media" aria-label="At {survey.standing || survey.state.from}">
@@ -246,13 +246,18 @@
   .add { padding: 0 2px; }
   input { font: inherit; font-size: 16px; min-height: var(--p-row); padding: 0 8px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); box-sizing: border-box; min-width: 0; flex: 1; }
   .lrud { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--p-gap); }
-  .lr { display: flex; align-items: center; gap: 2px; min-width: 0; }
-  .lr b { font-size: var(--p-font-small); color: var(--muted); }
-  .lr :global(input) { min-width: 0; width: 100%; }
-  .lrud.waiting :global(input) { border-color: var(--warn); }
-  .media { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--p-gap); }
+  /* the letter and the unit inside each box: one bordered field per wall */
+  .lr { display: flex; min-width: 0; }
+  .lr :global(.field) { flex: 1; min-width: 0; min-height: var(--p-row); gap: 2px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); box-sizing: border-box; }
+  .lr :global(.box) { padding: 0; border: 0; background: none; gap: 4px; }
+  .lr :global(.box i) { font-weight: 700; font-size: var(--p-font-small); }
+  .lr :global(input) { min-width: 0; width: 100%; padding: 0; border: 0; background: none; font-size: 16px; }
+  .lr :global(.unit) { font-size: 11px; }
+  .lrud.waiting :global(.field) { border-color: var(--warn); }
+  .media { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--p-gap); margin: -2px 0; }
   .mb { display: flex; }
-  .mb :global(button) { flex: 1; min-height: var(--p-row); }
+  .mb :global(.cam), .mb :global(.note) { display: flex; flex: 1; }
+  .mb :global(button) { flex: 1; min-height: 32px; height: 32px; padding: 0; margin: 0; }
   .row { display: flex; align-items: center; gap: var(--p-gap); font-size: var(--p-font-small); }
   .row > span { flex: 1; min-width: 0; }
   .warn { color: var(--warn); }
