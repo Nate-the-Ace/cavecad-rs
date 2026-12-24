@@ -34,6 +34,10 @@ pub const STATE_FILE_FORMAT: &str = "cavecad-layer-state";
 /// The record key (not a layer id) a state keeps an imported file's unknown top-level keys under, as JSON.
 const EXTRA_KEY: &str = "extra";
 
+/// The record key (not a layer id) a state keeps an imported file's `layers` entries it cannot use under, as JSON:
+/// a key that is no layer id, or a value that is not a record string. Written back into `layers` on export.
+const EXTRA_LAYERS_KEY: &str = "extra-layers";
+
 /// The file keys this version reads; any other top-level key is carried.
 const FILE_KEYS: [&str; 5] = ["format", "version", "name", "layers", "names"];
 
@@ -230,6 +234,12 @@ pub fn export_state(doc: &Document, state: Id) -> Result<String, LayerError> {
         }
     }
     let mut layers = serde_json::Map::new();
+    if let Some(serde_json::Value::Object(kept)) = records
+        .get(EXTRA_LAYERS_KEY)
+        .and_then(|t| serde_json::from_str(t).ok())
+    {
+        layers.extend(kept);
+    }
     let mut names = serde_json::Map::new();
     for (key, rec) in &records {
         let Ok(layer) = key.parse::<Id>() else {
@@ -249,9 +259,26 @@ pub fn export_state(doc: &Document, state: Id) -> Result<String, LayerError> {
         .map_err(|e| LayerError::Refused(e.to_string()))
 }
 
+/// True for a record this version can read: Show, Lock and Plot each `1`, `0` or empty, a colour that parses or is
+/// empty, a weight and an opacity that are numbers or empty, the linetype any text; parts after the seventh (a newer
+/// version's) are kept as they are.
+fn record_ok(rec: &str) -> bool {
+    let f: Vec<&str> = rec.split(';').map(str::trim).collect();
+    let at = |i: usize| f.get(i).copied().unwrap_or("");
+    let switch = |s: &str| matches!(s, "" | "0" | "1");
+    let num = |s: &str| s.is_empty() || s.parse::<f64>().is_ok_and(f64::is_finite);
+    switch(at(0))
+        && switch(at(1))
+        && switch(at(2))
+        && (at(3).is_empty() || cave_style::Rgb::parse(at(3)).is_some())
+        && num(at(5))
+        && num(at(6))
+}
+
 /// Actions that make a new saved state with id `new_id` from the text of a `.cavelayers` file: its name (" (2)",
 /// " (3)", ... added while another state has it; "Imported" when it has none), its records as written, and any
-/// top-level key this version does not know carried for export. Refused for text that is no layer state file.
+/// top-level key or `layers` entry this version cannot use carried for export. Refused for text that is no layer
+/// state file, and for a record whose settings cannot be read.
 pub fn import_state(doc: &Document, text: &str, new_id: Id) -> Result<Vec<Action>, LayerError> {
     let v: serde_json::Value = serde_json::from_str(text).map_err(|_| LayerError::BadStateFile)?;
     let obj = v.as_object().ok_or(LayerError::BadStateFile)?;
@@ -265,11 +292,28 @@ pub fn import_state(doc: &Document, text: &str, new_id: Id) -> Result<Vec<Action
         .get("layers")
         .and_then(|l| l.as_object())
         .ok_or(LayerError::BadStateFile)?;
-    let mut records: BTreeMap<String, String> = layers
-        .iter()
-        .filter(|(k, _)| k.parse::<Id>().is_ok())
-        .filter_map(|(k, r)| r.as_str().map(|r| (k.clone(), r.to_string())))
-        .collect();
+    let mut records: BTreeMap<String, String> = BTreeMap::new();
+    let mut kept = serde_json::Map::new();
+    for (k, r) in layers {
+        match (k.parse::<Id>(), r.as_str()) {
+            (Ok(_), Some(rec)) => {
+                if !record_ok(rec) {
+                    return Err(LayerError::BadStateRecord);
+                }
+                records.insert(k.clone(), rec.to_string());
+            }
+            // carried, never dropped: written back on export
+            _ => {
+                kept.insert(k.clone(), r.clone());
+            }
+        }
+    }
+    if !kept.is_empty() {
+        records.insert(
+            EXTRA_LAYERS_KEY.into(),
+            serde_json::Value::Object(kept).to_string(),
+        );
+    }
     let extra: serde_json::Map<String, serde_json::Value> = obj
         .iter()
         .filter(|(k, _)| !FILE_KEYS.contains(&k.as_str()))

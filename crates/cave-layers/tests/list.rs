@@ -809,3 +809,53 @@ fn move_targets_are_exactly_what_move_to_accepts() {
     assert!(move_targets(&d, &[w, leg]).is_empty());
     assert!(move_targets(&d, &[]).is_empty());
 }
+
+#[test]
+fn a_state_file_carries_what_it_cannot_use_and_refuses_unreadable_records() {
+    let mut d = Document::new(ActorId(1));
+    feature(&mut d, "w", "wall");
+    let w = wall().to_string();
+    let file = serde_json::json!({
+        "format": STATE_FILE_FORMAT, "version": 1, "name": "Mine",
+        "layers": {
+            w.clone(): "0;1;1;#ff0000;dashed;0.5;0.8;newer-part",
+            "not-an-id": "1;0;1;;;;",
+            Id::from_name("later").to_string(): {"show": true},
+        },
+        "theme": [1, 2],
+    })
+    .to_string();
+    let s = Id::from_name("s");
+    run(&mut d, |d| import_state(d, &file, s));
+    assert_eq!(states(&d)[0].layers, 1, "only the readable record counts");
+    let back: serde_json::Value = serde_json::from_str(&export_state(&d, s).unwrap()).unwrap();
+    assert_eq!(
+        back["layers"][&w],
+        "0;1;1;#ff0000;dashed;0.5;0.8;newer-part"
+    );
+    assert_eq!(back["layers"]["not-an-id"], "1;0;1;;;;");
+    assert_eq!(
+        back["layers"][Id::from_name("later").to_string()],
+        serde_json::json!({"show": true})
+    );
+    assert_eq!(back["theme"], serde_json::json!([1, 2]));
+    run(&mut d, |d| apply_state(d, s));
+    assert!(!row(&d, wall()).unwrap().show);
+    for bad in [
+        "2;0;1;;;;",
+        "1;0;1;#nothex;;;",
+        "1;0;1;;;heavy;",
+        "1;0;1;;;;NaN",
+    ] {
+        let f = serde_json::json!({"layers": {w.clone(): bad}}).to_string();
+        assert_eq!(
+            import_state(&d, &f, Id::from_name("x")),
+            Err(LayerError::BadStateRecord),
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        LayerError::BadStateRecord.to_string(),
+        "A layer in that state file has settings that cannot be read."
+    );
+}
