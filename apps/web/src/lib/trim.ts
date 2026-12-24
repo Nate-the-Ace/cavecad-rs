@@ -92,7 +92,7 @@ export function trimAt(lines: EraseLine[], p: Pt, reach: number): EraseResult {
   let tapAt = 0;
   let bestD = reach;
   for (const l of lines) {
-    if (!trimmable(l.kind) || l.points.length < 2) continue;
+    if (!trimmable(l.kind) || l.points.length < 2 || l.locked) continue; // a locked line is never cut (it may still be an edge)
     const ring = l.closed && l.points.length > 2 ? [...l.points, l.points[0]] : l.points;
     const pr = project(p, ring, lengths(ring));
     if (pr.d <= bestD) {

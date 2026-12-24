@@ -92,4 +92,10 @@ const len = (p: Pt[]) => p.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - p[
   ok(r.adds.length === 0, 'sliver under radius/4 dropped');
 }
 
+// A locked layer's line is never erased.
+{
+  const r = eraseLines([{ id: 'x', kind: 'wall', points: [[0, 0], [10, 0]], locked: true }, { id: 'y', kind: 'wall', points: [[0, 1], [10, 1]] }], [[5, -3], [5, 3]], 1);
+  ok(!r.remove.includes('x') && r.edits.every((e) => e.id !== 'x') && r.edits.some((e) => e.id === 'y'), 'only the unlocked line is cut');
+}
+
 console.log('erase ok');

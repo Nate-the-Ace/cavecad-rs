@@ -312,9 +312,10 @@ export class LineEditor<T extends EditableLine = EditableLine> {
     return out;
   }
 
-  /** The lines the eraser may cut, in the view's own metres (lib/eraser-drag.ts): never a locked layer's or trip's. */
+  /** The lines the eraser and Trim see, in the view's own metres (lib/eraser-drag.ts): a locked layer's or trip's line
+   *  keeps its `locked` mark, so it is never cut but still bounds a Trim (as AutoCAD lets a locked object be an edge). */
   erasable(): T[] {
-    return this.shown().filter((l) => !isLocked(l));
+    return this.shown();
   }
 
   /** Fits a drawn line again at another curve detail (1 to 10), as one edit. Returns true if it changed. */
@@ -402,7 +403,7 @@ export class LineEditor<T extends EditableLine = EditableLine> {
     const now = this.h.ids ? this.h.ids() : [this.h.selected()];
     if (!now.includes(line.id)) this.h.select(line.id);
     this.h.redraw();
-    return () => lines.filter((k) => k.kind === line.kind).map((k) => k.id);
+    return () => lines.filter((k) => k.kind === line.kind && !isLocked(k)).map((k) => k.id); // a locked layer's lines are never picked
   }
 
   /** The words of the stamp (symbol, text or leader) at screen (`x`, `y`), with where they start on screen: what a double click edits. Null when none. */

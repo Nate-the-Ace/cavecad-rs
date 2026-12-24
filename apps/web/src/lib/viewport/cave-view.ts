@@ -2067,11 +2067,10 @@ export class CaveView {
     return true;
   }
 
-  /** The map lines an eraser drag may cut, in plan metres (east, north): never a locked layer's or trip's. */
+  /** The map lines an eraser drag sees, in plan metres (east, north): a locked layer's or trip's keeps `locked`, so it is
+   *  never cut but still bounds a Trim. */
   private erasableLines(): EraseLine[] {
-    return resolveLeaders(this.mapLines)
-      .filter((k) => !k.locked)
-      .map((k) => ({ id: k.id, kind: k.kind, points: k.points.map((q) => [q[0], q[1]] as [number, number]), widths: k.widths, closed: k.closed }));
+    return resolveLeaders(this.mapLines).map((k) => ({ id: k.id, kind: k.kind, points: k.points.map((q) => [q[0], q[1]] as [number, number]), widths: k.widths, closed: k.closed, locked: !!k.locked }));
   }
 
   /** A press in the Top or Bottom view with no tool: pick up a fit point of the selected map line, or select the line there. */
