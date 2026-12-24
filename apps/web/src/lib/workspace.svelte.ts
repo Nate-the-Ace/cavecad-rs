@@ -63,7 +63,9 @@ interface PanelDef {
 export const PANELS: Record<string, PanelDef> = {
   map: { title: 'Map', component: MapPanel, tab: mapTab },
   profile: { title: 'Profile', component: ProfilePanel, width: 460, tab: profileTab },
-  section: { title: 'Cross Section', component: SectionPanel, width: 460, tab: sectionTab },
+  // a station picked on the Map opens its Cross Section: it joins the Profile's cell as a tab, so the Map is never split
+  // in two (the tutorial's grid leaves the Cross Section out, and its select step must keep the Map whole and zoomed)
+  section: { title: 'Cross Section', component: SectionPanel, width: 460, tab: sectionTab, openWithin: 'profile' },
   symbols: { title: 'Symbols', component: SymbolsPanel, width: 300 },
   stations: { title: 'Stations', component: StationsPanel, height: 260 },
   notebook: { title: 'Notebook', component: NotebookPanel, height: 320, tab: notebookTab },
