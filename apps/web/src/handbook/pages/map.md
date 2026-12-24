@@ -17,7 +17,7 @@ The Map shows the whole cave from above or any other side, with its passage wall
 2. Open the menu under the cube and click **Home view** to go back to the starting angle, or **Fit to cave** to frame everything.
 3. Click into the Map panel: its **Map** tab comes to the front of the ribbon. Tick **Walls**, **Passage** and the rest in its **Show** group, and **Plan sketches**, **Profile sketches**, **Sections** and **Scans** in its **Sketches** group, as you like.
 4. Tick **Adjusted** in the Map tab's **Show** group to see the survey with loop errors spread out, instead of as measured.
-5. Click a station to pick it. The [Cross Section](section) panel opens at that station.
+5. Click a station to pick it. The [Cross Section](section) panel opens at that station (if it was closed, as a tab beside the Profile, so the Map keeps its size).
 6. Click a leg or a splay to pick it and see its details.
 7. To draw, choose a drawing tool first. Then click the TOP face of the cube and draw on the map.
 

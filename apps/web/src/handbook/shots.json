@@ -5,11 +5,11 @@
   },
   "profile.png": {
     "source": "apps/web/src/panels/ProfilePanel.svelte",
-    "hash": "920ff7f75bcae733afe0cbe89dc34bd71ad9278bec69fe02a56f0b473c33eba6"
+    "hash": "01b470fc08700bb932dc3dec2ed10eb4ff1f34b571a418ebe5d1a4d1569ff048"
   },
   "section.png": {
     "source": "apps/web/src/panels/SectionPanel.svelte",
-    "hash": "b67ec04c3bed962e38884e035d56ea351de5f772fae74f1f8745319e5d1a712a"
+    "hash": "d559ec2271a6e2f0f4035a11c3dd0739d95d543386ce12fd695e70cf48834aac"
   },
   "notebook.png": {
     "source": "apps/web/src/panels/NotebookPanel.svelte",
@@ -49,7 +49,7 @@
   },
   "survey.png": {
     "source": "apps/web/src/panels/SurveyPanel.svelte",
-    "hash": "0334cd9b05187cc90a8e3b1090fa7f646beb349d8ce0523ee0d70e1cbfb0fa47"
+    "hash": "787252e28d9b6514bb672d1e461ad646777b4bcb5abd11b29381d0764e215c06"
   },
   "chat.png": {
     "source": "apps/web/src/panels/ChatPanel.svelte",
