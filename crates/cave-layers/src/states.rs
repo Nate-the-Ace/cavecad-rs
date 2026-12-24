@@ -6,6 +6,12 @@
 //!   what a record holds: an empty field is not touched, a look part already showing that value is not rewritten (so a
 //!   default layer's look does not gain a Map Style change it does not need), and records for layers no longer in the
 //!   cave are skipped.
+//! - **Export / Import**: a state travels as a `.cavelayers` file ([`export_state`], [`import_state`]): JSON
+//!   `{"format": "cavecad-layer-state", "version": 1, "name", "layers": {id: record}, "names": {id: layer name}}`.
+//!   Records are kept verbatim (a newer version's extra record parts survive), keys another version added at the top
+//!   are carried in the state under [`EXTRA_KEY`] and written back on export, and `names` is only for people reading
+//!   the file. Default layers have the same id in every cave, so a state moves between caves; a layer of your own
+//!   that the other cave lacks is skipped when applied.
 //! - **Isolate** keeps, in the Setting [`ISOLATE_KEY`] (JSON `{"isolated": [ids], "before": {id: [show, lock]}}`), the
 //!   Show and Lock of every listed layer and of the isolated ones, shows the isolated layers and hides the rest.
 //!   Unisolate puts back exactly what was kept and clears the setting. Isolating again first unisolates. Concurrent
@@ -21,6 +27,15 @@ use std::collections::BTreeMap;
 
 /// The Setting isolate keeps what it changed in.
 pub const ISOLATE_KEY: &str = "layers.isolate";
+
+/// The `format` a layer state file says it is.
+pub const STATE_FILE_FORMAT: &str = "cavecad-layer-state";
+
+/// The record key (not a layer id) a state keeps an imported file's unknown top-level keys under, as JSON.
+const EXTRA_KEY: &str = "extra";
+
+/// The file keys this version reads; any other top-level key is carried.
+const FILE_KEYS: [&str; 5] = ["format", "version", "name", "layers", "names"];
 
 /// One saved layer state.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,7 +57,11 @@ pub fn states(doc: &Document) -> Vec<StateRow> {
         .map(|(id, e)| StateRow {
             id,
             name: e.text(Field::StateName),
-            layers: e.map(Field::StateRecords).len(),
+            layers: e
+                .map(Field::StateRecords)
+                .keys()
+                .filter(|k| k.parse::<Id>().is_ok())
+                .count(),
         })
         .collect();
     out.sort_by(|a, b| {
@@ -190,6 +209,110 @@ pub fn apply_state(doc: &Document, state: Id) -> Result<Vec<Action>, LayerError>
         }
     }
     Ok(b.finish())
+}
+
+/// Saved state `state` as the text of a `.cavelayers` file (see the module docs).
+pub fn export_state(doc: &Document, state: Id) -> Result<String, LayerError> {
+    let e = doc
+        .entity(state)
+        .filter(|e| e.kind() == Kind::LayerState)
+        .ok_or(LayerError::NoSuchState)?;
+    let records = e.map(Field::StateRecords);
+    let mut out = serde_json::Map::new();
+    if let Some(serde_json::Value::Object(extra)) = records
+        .get(EXTRA_KEY)
+        .and_then(|t| serde_json::from_str(t).ok())
+    {
+        for (k, v) in extra {
+            if !FILE_KEYS.contains(&k.as_str()) {
+                out.insert(k, v);
+            }
+        }
+    }
+    let mut layers = serde_json::Map::new();
+    let mut names = serde_json::Map::new();
+    for (key, rec) in &records {
+        let Ok(layer) = key.parse::<Id>() else {
+            continue;
+        };
+        layers.insert(key.clone(), rec.clone().into());
+        if let Some(t) = target(doc, layer) {
+            names.insert(key.clone(), crate::list::name_of(doc, layer, &t).into());
+        }
+    }
+    out.insert("format".into(), STATE_FILE_FORMAT.into());
+    out.insert("version".into(), 1.into());
+    out.insert("name".into(), e.text(Field::StateName).into());
+    out.insert("layers".into(), layers.into());
+    out.insert("names".into(), names.into());
+    serde_json::to_string_pretty(&serde_json::Value::Object(out))
+        .map_err(|e| LayerError::Refused(e.to_string()))
+}
+
+/// Actions that make a new saved state with id `new_id` from the text of a `.cavelayers` file: its name (" (2)",
+/// " (3)", ... added while another state has it; "Imported" when it has none), its records as written, and any
+/// top-level key this version does not know carried for export. Refused for text that is no layer state file.
+pub fn import_state(doc: &Document, text: &str, new_id: Id) -> Result<Vec<Action>, LayerError> {
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|_| LayerError::BadStateFile)?;
+    let obj = v.as_object().ok_or(LayerError::BadStateFile)?;
+    if obj
+        .get("format")
+        .is_some_and(|f| f.as_str() != Some(STATE_FILE_FORMAT))
+    {
+        return Err(LayerError::BadStateFile);
+    }
+    let layers = obj
+        .get("layers")
+        .and_then(|l| l.as_object())
+        .ok_or(LayerError::BadStateFile)?;
+    let mut records: BTreeMap<String, String> = layers
+        .iter()
+        .filter(|(k, _)| k.parse::<Id>().is_ok())
+        .filter_map(|(k, r)| r.as_str().map(|r| (k.clone(), r.to_string())))
+        .collect();
+    let extra: serde_json::Map<String, serde_json::Value> = obj
+        .iter()
+        .filter(|(k, _)| !FILE_KEYS.contains(&k.as_str()))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    if !extra.is_empty() {
+        records.insert(
+            EXTRA_KEY.into(),
+            serde_json::Value::Object(extra).to_string(),
+        );
+    }
+    if doc.entity(new_id).is_some() || doc.was_removed(new_id) {
+        return Err(LayerError::IdTaken);
+    }
+    let base = obj
+        .get("name")
+        .and_then(|n| n.as_str())
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .unwrap_or("Imported")
+        .to_string();
+    let mut name = base.clone();
+    let mut n = 2;
+    while name_in_use(doc, &name, None) {
+        name = format!("{base} ({n})");
+        n += 1;
+    }
+    Ok(vec![
+        Action::Create {
+            id: new_id,
+            kind: Kind::LayerState,
+        },
+        Action::Set {
+            id: new_id,
+            field: Field::StateName,
+            value: Value::Text(name),
+        },
+        Action::Set {
+            id: new_id,
+            field: Field::StateRecords,
+            value: Value::Map(records),
+        },
+    ])
 }
 
 /// Actions that delete saved state `state`.

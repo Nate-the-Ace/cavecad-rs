@@ -34,6 +34,8 @@ pub enum LayerError {
     NoSuchState,
     /// There is no such trip.
     NoSuchTrip,
+    /// A layer state file that cannot be read.
+    BadStateFile,
     /// The cave refused the change (the reason, for a log; people read a plain sentence).
     Refused(String),
 }
@@ -57,6 +59,7 @@ impl fmt::Display for LayerError {
             LayerError::TooDeep => "Groups go only one level deep.",
             LayerError::NoSuchState => "That saved state is not in this cave.",
             LayerError::NoSuchTrip => "That trip is not in this cave.",
+            LayerError::BadStateFile => "That is not a layer state file.",
             LayerError::Refused(_) => "That change could not be made.",
         };
         f.write_str(s)

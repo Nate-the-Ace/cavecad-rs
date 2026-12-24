@@ -314,6 +314,27 @@ pub fn layer_state_rename(id_text: &str, name: &str) -> String {
     layers_edit(SCOPE, |doc| cave_layers::rename_state(doc, state, name))
 }
 
+/// Saved state `id` as the text of a `.cavelayers` file (JSON), or `error: ...`.
+#[wasm_bindgen]
+pub fn layer_state_export(id_text: &str) -> String {
+    let Some(state) = id(id_text) else {
+        return format!("error: {}", LayerError::NoSuchState);
+    };
+    DOC.with(|d| match d.borrow().as_ref() {
+        Some(doc) => {
+            cave_layers::export_state(doc, state).unwrap_or_else(|e| format!("error: {e}"))
+        }
+        None => "error: no cave is open".to_string(),
+    })
+}
+
+/// Makes a new saved state from the text of a `.cavelayers` file (a name another state has gets " (2)"). Gives the
+/// new state's id, or `error: ...`.
+#[wasm_bindgen]
+pub fn layer_state_import(text: &str) -> String {
+    layers_make(|doc, made| cave_layers::import_state(doc, text, made))
+}
+
 /// Shows only the layers `ids_json` (a JSON array of ids) and hides the rest, keeping how each was.
 #[wasm_bindgen]
 pub fn layer_isolate(ids_json: &str) -> String {
@@ -486,6 +507,47 @@ mod tests {
         assert_eq!(layer_things(&made), json!([a]).to_string());
         assert_eq!(layers_of("not json"), "[]");
         assert_eq!(layer_things("junk"), "[]");
+    }
+
+    #[test]
+    fn a_layer_state_exports_and_imports_with_a_new_name_and_carries_unknown_fields() {
+        open_demo(PITFALL);
+        let s = layer_state_save("Survey only");
+        let text = layer_state_export(&s);
+        let file: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(file["format"], "cavecad-layer-state");
+        assert_eq!(file["name"], "Survey only");
+        let centre = kind_layer("centerline");
+        assert!(file["layers"][&centre].is_string(), "{text}");
+        assert_eq!(file["names"][&centre], "Survey line");
+        // a newer version's extra key and record part come along
+        let mut newer = file.clone();
+        newer["colourScheme"] = json!({"a": 1});
+        let rec = format!("{};later", newer["layers"][&centre].as_str().unwrap());
+        newer["layers"][&centre] = rec.clone().into();
+        let made = layer_state_import(&newer.to_string());
+        assert!(!made.starts_with("error"), "{made}");
+        let states: Vec<Value> = serde_json::from_str(&layer_states()).unwrap();
+        let names: Vec<&str> = states.iter().map(|s| s["name"].as_str().unwrap()).collect();
+        assert_eq!(names, vec!["Survey only", "Survey only (2)"]);
+        let again = layer_state_import(&newer.to_string());
+        assert!(!again.starts_with("error"));
+        let states: Vec<Value> = serde_json::from_str(&layer_states()).unwrap();
+        assert!(states.iter().any(|s| s["name"] == "Survey only (3)"));
+        assert_eq!(
+            states[0]["layers"], states[1]["layers"],
+            "the carried key is no layer"
+        );
+        let back: Value = serde_json::from_str(&layer_state_export(&made)).unwrap();
+        assert_eq!(back["colourScheme"], json!({"a": 1}));
+        assert_eq!(back["layers"][&centre], rec.as_str());
+        assert_eq!(layer_state_apply(&made), "ok");
+        // undo takes an import back like any layer edit
+        assert!(undo("layers"));
+        for bad in ["", "junk", "[]", "{}", r#"{"format":"other","layers":{}}"#] {
+            assert!(layer_state_import(bad).starts_with("error: "), "{bad}");
+        }
+        assert!(layer_state_export("junk").starts_with("error: "));
     }
 
     #[test]

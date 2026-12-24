@@ -9,7 +9,7 @@ import { page_look, set_page_look, sheet_add_profile, sheet_add_inset, sheet_leg
 import { sheet_hide_except, sheet_remove_overrides, sheet_noplot, sheet_frame_families, sheet_survey_without, sheet_passage_without, sheet_band_without } from '../wasm/cave_wasm.js';
 import type { FrameLayer, NoPlot } from './frame-layers';
 import { copy_item_look, item_look_to_kind } from '../wasm/cave_wasm.js';
-import { layers_list, layer_set, layer_new_from, layer_move, layer_delete, layer_groups, layer_group_new, layer_group_rename, layer_group_delete, layer_file, layer_states, layer_state_save, layer_state_apply, layer_state_delete, layer_state_rename, layer_isolate, layer_unisolate, trip_layers, trip_switch, trip_layer_switch, layers_of, layer_things } from '../wasm/cave_wasm.js';
+import { layers_list, layer_set, layer_new_from, layer_move, layer_delete, layer_groups, layer_group_new, layer_group_rename, layer_group_delete, layer_file, layer_states, layer_state_save, layer_state_apply, layer_state_delete, layer_state_rename, layer_state_export, layer_state_import, layer_isolate, layer_unisolate, trip_layers, trip_switch, trip_layer_switch, layers_of, layer_things } from '../wasm/cave_wasm.js';
 import { wireCaveDb } from './cavedb-browser';
 import { NOT_THIS_CAVE, type CaveIssue, type Touched } from './handoff';
 
@@ -1301,6 +1301,10 @@ const rawEngine = {
   layerStateDelete: (id: string): string => afterLayer(layer_state_delete(id)),
   /** Renames a saved state. */
   layerStateRename: (id: string, name: string): string => afterLayer(layer_state_rename(id, name)),
+  /** Saved state `id` as the text of a `.cavelayers` file, or `error: …`. */
+  layerStateExport: (id: string): string => layer_state_export(id),
+  /** A new saved state from a `.cavelayers` file's text (a taken name gets " (2)"): its id, or `error: …`. */
+  layerStateImport: (text: string): string => afterLayer(layer_state_import(text)),
   /** Shows only these layers and hides the rest, keeping how each was. */
   layerIsolate: (ids: string[]): string => afterLayer(layer_isolate(JSON.stringify(ids))),
   /** Ends an isolate: every layer back as it was. */

@@ -2,6 +2,7 @@
 // Home tab's Layers group, Freeze and the phone's Map menu read and write. The rules are in crates/cave-layers; the
 // display logic in layers-view.ts. Every edit is one step in the `layers` history (a move: in the panel of the pick;
 // a viewframe override: in `sheets`), and bumps `cave.version` so every panel reads the cave again.
+import { deliverExport } from './deliver-file';
 import { cave, changed, clearPick, selectedIds, selectIds } from './cave.svelte';
 import { engine, type LayerGroupRow, type LayerPart, type LayerRow, type LayerStateRow, type Scope, type Viewframe } from './engine';
 import type { FrameLayer } from './frame-layers';
@@ -269,6 +270,32 @@ export function saveState(name: string, replace = ''): boolean {
     out.push(r);
     return out;
   });
+}
+
+/** Saves saved state `id` as `<name>.cavelayers` (the share sheet on iOS, a download elsewhere). */
+export async function exportState(id: string, name: string): Promise<void> {
+  const text = engine.layerStateExport(id);
+  if (!ok(text)) return;
+  const safe = name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Layer state';
+  await deliverExport(`${safe}.cavelayers`, text, 'application/json');
+}
+
+/** Asks for a `.cavelayers` file and adds it as a new saved state (chosen in the States list); one step in `layers`. */
+export function importState(): void {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.cavelayers,.json,application/json';
+  input.onchange = async () => {
+    const f = input.files?.[0];
+    if (!f) return;
+    const text = await f.text();
+    edit(() => {
+      const r = engine.layerStateImport(text);
+      if (!r.startsWith('error')) layersUi.state = r;
+      return r;
+    });
+  };
+  input.click();
 }
 
 let scanMemo: { data: LayersData; hidden: Set<string> | null } | null = null;

@@ -2,13 +2,13 @@
   // The Layers panel's contextual tab (spec 2026-12-23-layers-design, "Web"; mockup section 1d): Edit (Undo, Redo),
   // New, States, Isolate, Show, Viewframe (only with a viewframe active) and Filter; and the Home tab's Layers group
   // (`part` home: Layers, Layer of picked, Isolate, Unisolate, Hide). Every edit is one step in `layers`.
-  import { Bookmark, BookmarkPlus, Eye, EyeOff, Focus, FolderPlus, Layers, LockOpen, Pencil, Plus, RefreshCw, ScanEye, Trash2 } from '@lucide/svelte';
+  import { Bookmark, BookmarkPlus, Download, Eye, EyeOff, Focus, FolderPlus, Layers, LockOpen, Pencil, Plus, RefreshCw, ScanEye, Trash2, Upload } from '@lucide/svelte';
   import PanelUndo from '../PanelUndo.svelte';
   import { cave, selectedIds } from '../../lib/cave.svelte';
   import { engine } from '../../lib/engine';
   import { showPanel } from '../../lib/workspace.svelte';
   import {
-    activeFrame, edit, freeName, hideExceptCurrent, isolate, layersData, layersUi, movePickedTo, newFromPicked, pickedLayers,
+    activeFrame, edit, exportState, freeName, hideExceptCurrent, importState, isolate, layersData, layersUi, movePickedTo, newFromPicked, pickedLayers,
     removeOverrides, saveState, showAll, switchLayers, unisolate, unlockAll, vpSet, type ListFilter,
   } from '../../lib/layers.svelte';
   import { vf } from '../../lib/viewframe.svelte';
@@ -126,6 +126,8 @@
       <button class="ib" title="Rename the chosen state" aria-label="Rename the chosen state" disabled={!chosen} onclick={() => startTyping('rename')}><Pencil size={14} /></button>
       <button class="ib" title="Apply the chosen state again" aria-label="Apply the chosen state" disabled={!chosen} onclick={() => chosen && apply(chosen.id)}><Bookmark size={14} /></button>
       <button class="ib" title="Delete the chosen state" aria-label="Delete the chosen state" disabled={!chosen} onclick={() => chosen && edit(() => engine.layerStateDelete(chosen.id)) && (layersUi.state = '')}><Trash2 size={14} /></button>
+      <button class="ib" title="Export the chosen state as a file" aria-label="Export the chosen state" disabled={!chosen} onclick={() => chosen && void exportState(chosen.id, chosen.name)}><Download size={14} /></button>
+      <button class="ib" title="Import a state from a file" aria-label="Import a state" onclick={importState}><Upload size={14} /></button>
     </div>
   </div>
 {:else if part === 'isolate'}
