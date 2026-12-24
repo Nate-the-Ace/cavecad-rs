@@ -22,12 +22,13 @@ pub struct Stroke {
 }
 
 /// Every stroke of the sample section at one station: the wall through `outline` and its features.
-/// Depends only on the station id, its outline and `seed`, never on other stations.
-pub fn station_strokes(station: &str, outline: &[[f64; 2]], seed: u64) -> Vec<Stroke> {
+/// Depends only on the station's name (its label, not its id: every copy of a sample cave gets fresh ids, and
+/// must still get the same drawings), its outline and `seed`, never on other stations.
+pub fn station_strokes(name: &str, outline: &[[f64; 2]], seed: u64) -> Vec<Stroke> {
     if outline.len() < 3 {
         return Vec::new();
     }
-    let mut rng = Rng::new(hash(station) ^ seed);
+    let mut rng = Rng::new(hash(name.trim()) ^ seed);
     let w = wall(outline, &mut rng);
     let mut out = vec![Stroke {
         kind: "wall".into(),
@@ -54,7 +55,7 @@ pub fn sample_sections(doc: &Document, ids: &mut impl IdSource, seed: u64) -> Ve
             continue;
         };
         let trip = section_trip(doc, true, &s.id);
-        for k in station_strokes(&s.id, &sec.outline, seed) {
+        for k in station_strokes(&s.label, &sec.outline, seed) {
             let Ok((_, a)) =
                 cave_draw::section_sketch(doc, ids, &k.kind, station, &k.points, None, trip)
             else {

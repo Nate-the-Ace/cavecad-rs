@@ -105,6 +105,28 @@ fn the_same_cave_gets_the_same_sketches() {
     );
 }
 
+/// Every copy of a sample cave gets fresh ids (`open_demo`), so the drawings must follow the station's name, not its
+/// id: two Pitfall Caves on the shelf once showed 2 and 10 sketches at B14.
+#[test]
+fn copies_with_fresh_ids_get_the_same_sketches() {
+    let path = format!(
+        "{}/../cave-survey/tests/golden/PitfallCave.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(path).unwrap();
+    let copy = |ns: u64| {
+        let mut doc =
+            cave_fixture::from_shot_list_with(&text, ActorId(1), &mut SeqIds::new(ns)).unwrap();
+        let actions = sample_sections(&doc, &mut SeqIds::new(ns + 1), 1);
+        doc.edit(actions).unwrap();
+        sketches(&doc)
+    };
+    let first = copy(0x1000);
+    for ns in [0x2000, 0xabcd_ef00, 0x9e37_79b9_7f4a_7c15] {
+        assert_eq!(first, copy(ns), "a copy with ids {ns:x}");
+    }
+}
+
 #[test]
 fn a_stations_strokes_depend_only_on_that_station() {
     let plain = cave("PitfallCave");
@@ -115,7 +137,7 @@ fn a_stations_strokes_depend_only_on_that_station() {
         .filter(|s| s.outlined)
     {
         let sec = section_at(&plain, true, &s.id, false, &f).unwrap();
-        let mut alone: Vec<_> = station_strokes(&s.id, &sec.outline, 1)
+        let mut alone: Vec<_> = station_strokes(&s.label, &sec.outline, 1)
             .into_iter()
             .map(|k| (k.kind, round(&k.points), k.closed))
             .collect();
