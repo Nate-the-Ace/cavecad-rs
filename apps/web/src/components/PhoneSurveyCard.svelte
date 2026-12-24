@@ -156,7 +156,13 @@
     <ShotReview compact />
   {:else}
     <div class="pillrow">
-      <span class="pill" class:ok={survey.status === 'connected'} class:lost={survey.status === 'lost'}><span class="dot"></span>{linkLabel(survey.status, survey.device)}</span>
+      <!-- the station names first: small boxes, Next filled with the likely next station -->
+      <span class="stn">
+        <input class="st" value={survey.state.from} oninput={(e) => live.setNames(e.currentTarget.value, survey.state.to)} onkeydown={enter} disabled={survey.state.awaiting !== null} maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Station you are at" />
+        <ChevronRight size={16} />
+        <input class="st" value={survey.state.to} placeholder="splay" oninput={(e) => live.setNames(survey.state.from, e.currentTarget.value)} onkeydown={enter} disabled={survey.state.awaiting !== null} maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Next station" />
+      </span>
+      <span class="pill" class:ok={survey.status === 'connected'} class:lost={survey.status === 'lost'} title={linkLabel(survey.status, survey.device)}><span class="dot"></span><span class="pl">{linkLabel(survey.status, survey.device)}</span></span>
       {#if !linked || survey.status === 'lost'}<button class="small" onclick={() => live.connect('auto')}>{survey.status === 'lost' ? 'Reconnect' : 'Connect'}</button>{/if}
     </div>
     {#if survey.status === 'lost'}<p class="amber" role="status">X1 link lost. Shots wait on the X1 until it is back.</p>{/if}
@@ -172,10 +178,6 @@
         <button class="small" onclick={cancelTyped} aria-label="Put back the last shot's reading"><X size={16} /></button>
       </div>
     {/if}
-    <div class="names">
-      <label class="nm"><span>At</span><input value={survey.state.from} oninput={(e) => live.setNames(e.currentTarget.value, survey.state.to)} onkeydown={enter} disabled={survey.state.awaiting !== null} maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Station you are at" /></label>
-      <label class="nm"><span>Next</span><input value={survey.state.to} oninput={(e) => live.setNames(survey.state.from, e.currentTarget.value)} onkeydown={enter} disabled={survey.state.awaiting !== null} maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Next station" /></label>
-    </div>
     <div class="lrud" class:waiting role="group" aria-label="Passage at {wallsAt || 'this station'}">
       {#each SIDES as s (s)}
         <span class="lr"><b>{SIDE_LETTER[s]}</b><LengthField id="card-{s}" bind:value={wallInput[s]} min={0} /></span>
@@ -220,6 +222,10 @@
   .icon { min-width: 40px; min-height: 34px; padding: 0; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
   .mini { flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 0.3s; }
   .pillrow { display: flex; align-items: center; gap: var(--p-gap); }
+  .stn { display: inline-flex; align-items: center; gap: 2px; flex: none; color: var(--muted); }
+  .st { width: 4.5em; min-height: 34px; padding: 0 6px; font-size: 16px; font-weight: 600; text-align: center; }
+  .pill { flex: 1; min-width: 0; }
+  .pl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pill { display: inline-flex; align-items: center; gap: 6px; font-size: var(--p-font-small); color: var(--muted); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
   .pill.ok .dot { background: var(--accent); }
@@ -238,9 +244,6 @@
   .reading .tape :global(.field) { display: flex; align-items: baseline; justify-content: center; width: 100%; min-width: 0; }
   .reading .tape :global(.unit) { flex: none; font-size: 12px; color: var(--muted); text-transform: none; letter-spacing: 0; }
   .add { padding: 0 2px; }
-  .names { display: flex; gap: var(--p-gap); }
-  .nm { flex: 1; display: flex; align-items: center; gap: 4px; min-width: 0; }
-  .nm span { font-size: var(--p-font-small); color: var(--muted); }
   input { font: inherit; font-size: 16px; min-height: var(--p-row); padding: 0 8px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); box-sizing: border-box; min-width: 0; flex: 1; }
   .lrud { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--p-gap); }
   .lr { display: flex; align-items: center; gap: 2px; min-width: 0; }
