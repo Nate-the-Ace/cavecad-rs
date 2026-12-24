@@ -33,7 +33,7 @@ everything else from that workflow.
 10. A new X1 shot **does not open** a closed card.
 11. A shot arriving while a person looks back with Previous shot **does not move them**: they stay on the earlier shot
     and Latest shows a count of new shots.
-12. On an earlier shot a person may change **From / To, Leg / Splay and a typed note**. No deleting shots in the cave.
+12. On an earlier shot a person may change **From / To and a typed note**; a To station makes it a leg, no To (empty or `-`) a splay: that is the defining rule, so there is no Leg / Splay switch anywhere (Nathan, 2026-12-23). No deleting shots in the cave.
 13. **Views: Plan, Profile and Section** (Section at the standing station).
 14. **Sweeps the X1 runs on its own** show their progress on the card (shot count, Finish); nothing on the phone starts
     one or fires the X1.
