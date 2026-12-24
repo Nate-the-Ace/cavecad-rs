@@ -402,22 +402,67 @@ fn override_entries_of_another_shape_are_carried() {
         "carried, never dropped"
     );
     assert_eq!(back["trips"], "all");
-    // an edit that sets an override there makes it a map of what this version knows
+    // a set: the entries are written beside the carried value (never read as an override), and read back so
     let mut d = sheet();
     d.frames[1] = f;
     edit_frame(&mut d, "d", &edit(r#"{"layers":{"L":{"show":false}}}"#)).unwrap();
     let back = serde_json::to_value(&d.frames[1]).unwrap();
     assert_eq!(back["layers"][&k("L")]["show"], false);
     assert_eq!(
-        back["trips"], "all",
-        "the field not edited is still carried"
+        back["layers"][CARRIED_KEY],
+        serde_json::json!([1, 2]),
+        "carried beside"
     );
-    // removing every override drops a carried whole value too
+    assert_eq!(
+        back["trips"], "all",
+        "the field not edited is still carried in place"
+    );
+    let again: Viewframe = serde_json::from_value(back).unwrap();
+    assert_eq!(again.layers.len(), 1, "the carried value is no override");
+    assert_eq!(again.layers.whole, Some(serde_json::json!([1, 2])));
+    // removing that single override writes the old value back in place
+    d.frames[1] = again;
+    edit_frame(&mut d, "d", &edit(r#"{"layers":{"L":null}}"#)).unwrap();
+    assert_eq!(
+        serde_json::to_value(&d.frames[1]).unwrap()["layers"],
+        serde_json::json!([1, 2])
+    );
+    // hide_except into it, then Remove all overrides: still carried
     let s = d.id.clone();
+    let mut other = d.frames[1].clone();
+    other.id = "e".into();
+    d.frames.push(other);
     let mut defs = vec![d];
-    remove_overrides(&mut defs, Some((&s, "d")), &[]).unwrap();
-    let back = serde_json::to_value(&defs[0].frames[1]).unwrap();
-    assert!(back.get("layers").is_none() && back.get("trips").is_none());
+    hide_except(&mut defs, &s, "d", &[k("L-wall")]).unwrap();
+    let back = serde_json::to_value(&defs[0].frames[2]).unwrap();
+    assert_eq!(back["layers"][&k("L-wall")]["show"], false);
+    assert_eq!(back["layers"][CARRIED_KEY], serde_json::json!([1, 2]));
+    remove_overrides(&mut defs, None, &[]).unwrap();
+    for f in &defs[0].frames[1..] {
+        let back = serde_json::to_value(f).unwrap();
+        assert_eq!(
+            back["layers"],
+            serde_json::json!([1, 2]),
+            "not ours to drop"
+        );
+        assert_eq!(back["trips"], "all");
+    }
+    // an older frame's kinds rewritten as layers keep it too
+    let mut f = defs[0].frames[1].clone();
+    f.hidden = vec!["wall".into()];
+    assert!(convert_hidden(&mut f, &to_layers));
+    let back = serde_json::to_value(&f).unwrap();
+    assert_eq!(back["layers"][&k("L-wall")]["show"], false);
+    assert_eq!(back["layers"][CARRIED_KEY], serde_json::json!([1, 2]));
+    // an explicit null is carried as well
+    let nul = r#"{"id":"d","rect":[1,1,2,2],"center":[0,0],"feet_per_inch":20,"layers":null}"#;
+    let f: Viewframe = serde_json::from_str(nul).unwrap();
+    assert!(f.layers.map.is_empty());
+    let back = serde_json::to_value(&f).unwrap();
+    assert!(
+        back.get("layers").is_some_and(|v| v.is_null()),
+        "null written back"
+    );
 }
 
 #[test]

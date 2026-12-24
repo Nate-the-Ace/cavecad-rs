@@ -129,22 +129,28 @@ pub struct ProfileScene {
 /// The ceiling and floor of a band, with splays: the survey's own LRUD and every splay that points
 /// up or down, as the old app drew them. Lines break at junctions, closures and stations with no
 /// vertical evidence.
-/// The ceiling, floor and flat ticks of `band` from the splays `splay_shown` keeps and the walls measured at stations,
-/// built only from shots `shot_ok` keeps (their trip shows): a hidden trip's splays take no part, and a station's
-/// LRUD counts only where a kept leg reaches it, as the plan's walls are built only from what stays.
+///
+/// Built from the splays `splay_shown` keeps and only from shots `shot_ok` keeps (their trip shows): a hidden trip's
+/// legs and splays take no part (junctions and pitches are read from the kept legs alone), and a station's LRUD is
+/// left out only where every leg reaching it is hidden, as the plan's walls are built only from what stays. With
+/// nothing hidden it is exactly the band's walls as before.
 fn band_walls(
     s: &Solved,
     band: &cave_profile::Band,
     splay_shown: &dyn Fn(&cave_survey::Splay) -> bool,
     shot_ok: &dyn Fn(Id) -> bool,
 ) -> cave_profile::BandWalls {
-    let axes = cave_walls::stations_axes(
-        &s.positions,
-        &s.resolved.legs,
-        cave_walls::AXIS_TOLERANCE_DEG,
-    );
+    let legs: Vec<_> = s
+        .resolved
+        .legs
+        .iter()
+        .copied()
+        .filter(|l| shot_ok(l.shot))
+        .collect();
+    let hiding = legs.len() != s.resolved.legs.len();
+    let axes = cave_walls::stations_axes(&s.positions, &legs, cave_walls::AXIS_TOLERANCE_DEG);
     let mut counts: HashMap<Id, usize> = HashMap::new();
-    for l in &s.resolved.legs {
+    for l in &legs {
         *counts.entry(l.from).or_default() += 1;
         *counts.entry(l.to).or_default() += 1;
     }
@@ -162,21 +168,26 @@ fn band_walls(
     {
         splays_at.entry(sp.from).or_default().push(*sp);
     }
-    let reached: HashSet<Id> = s
+    // a station's LRUD goes only where legs reach it and every one of them is hidden
+    let reached_kept: HashSet<Id> = legs.iter().flat_map(|l| [l.from, l.to]).collect();
+    let reached_any: HashSet<Id> = s
         .resolved
         .legs
         .iter()
-        .filter(|l| shot_ok(l.shot))
         .flat_map(|l| [l.from, l.to])
         .collect();
     let kept =
         |m: &HashMap<Id, cave_survey::StationLrud>| -> HashMap<Id, cave_survey::StationLrud> {
             m.iter()
-                .filter(|(id, _)| reached.contains(*id))
+                .filter(|(id, _)| reached_kept.contains(*id) || !reached_any.contains(*id))
                 .map(|(id, l)| (*id, *l))
                 .collect()
         };
-    let (lruds, start_lruds) = (kept(&s.ex.lruds), kept(&s.ex.start_lruds));
+    let (lruds, start_lruds) = if hiding {
+        (kept(&s.ex.lruds), kept(&s.ex.start_lruds))
+    } else {
+        (s.ex.lruds.clone(), s.ex.start_lruds.clone())
+    };
     band_wall_runs(
         band,
         &WallInput {
@@ -184,7 +195,7 @@ fn band_walls(
             readings: &s.ex.readings,
             lruds: &lruds,
             start_lruds: &start_lruds,
-            legs: &s.resolved.legs,
+            legs: &legs,
             is_junction: &is_junction,
             flat_deg: FLAT_SPLAY_DEG,
         },
@@ -666,6 +677,79 @@ mod tests {
 
     fn cave() -> Document {
         cave_fixture::from_shot_list(CAVE, ActorId(1)).unwrap()
+    }
+
+    /// The band's walls as they were built before trips could be left out: every leg, splay and LRUD.
+    fn walls_as_before(s: &Solved, band: &cave_profile::Band) -> cave_profile::BandWalls {
+        let axes = cave_walls::stations_axes(
+            &s.positions,
+            &s.resolved.legs,
+            cave_walls::AXIS_TOLERANCE_DEG,
+        );
+        let mut counts: HashMap<Id, usize> = HashMap::new();
+        for l in &s.resolved.legs {
+            *counts.entry(l.from).or_default() += 1;
+            *counts.entry(l.to).or_default() += 1;
+        }
+        let is_junction = |n: Id| {
+            axes.get(&n).map_or_else(
+                || counts.get(&n).copied().unwrap_or(0) > 2,
+                |a| a.is_junction(),
+            )
+        };
+        let mut splays_at: HashMap<Id, Vec<cave_survey::Splay>> = HashMap::new();
+        for sp in s.ex.splays.iter().filter(|sp| !sp.exclude_from_plot) {
+            splays_at.entry(sp.from).or_default().push(*sp);
+        }
+        band_wall_runs(
+            band,
+            &WallInput {
+                splays_at: &splays_at,
+                readings: &s.ex.readings,
+                lruds: &s.ex.lruds,
+                start_lruds: &s.ex.start_lruds,
+                legs: &s.resolved.legs,
+                is_junction: &is_junction,
+                flat_deg: FLAT_SPLAY_DEG,
+            },
+        )
+    }
+
+    #[test]
+    fn with_no_trip_hidden_the_profile_walls_are_as_before() {
+        for name in [
+            "PitfallCave.json",
+            "PlumblinePit.json",
+            "StairstepCave.json",
+        ] {
+            let path = format!(
+                "{}/../cave-survey/tests/golden/{name}",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let doc =
+                cave_fixture::from_shot_list(&std::fs::read_to_string(path).unwrap(), ActorId(1))
+                    .unwrap();
+            let s = solve(&doc, true);
+            let g = graph(&s);
+            let z_of = |id: Id| s.positions.get(&id).map(|p| p.z);
+            let grouped = group_runs_linked(&s.labels, &s.order, &leg_infos(&s));
+            let ties = tie_stations(&s, &grouped);
+            let mut walls = 0;
+            for run in &grouped.runs {
+                let band = unroll_band(
+                    run,
+                    ties.get(&run.key).copied(),
+                    &g,
+                    &s.labels,
+                    &z_of,
+                    &s.ex.lruds,
+                );
+                let now = band_walls(&s, &band, &|_| true, &|_| true);
+                assert_eq!(now, walls_as_before(&s, &band), "{name} run {}", run.key);
+                walls += now.ceiling.len() + now.floor.len();
+            }
+            assert!(walls > 0, "{name} has profile walls to compare");
+        }
     }
 
     #[test]

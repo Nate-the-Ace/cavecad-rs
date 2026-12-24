@@ -2571,14 +2571,20 @@ mod frame_layer_tests {
             &format!(r#"["{trip}"]"#),
         ))
         .unwrap();
-        let legs = |b: &serde_json::Value| b["legs"].as_array().unwrap().len();
+        // a band of nothing (null) counts as no legs and no walls
+        let legs = |b: &serde_json::Value| b["legs"].as_array().map_or(0, Vec::len);
         let wall_pts = |b: &serde_json::Value| -> usize {
             ["ceiling", "floor"]
                 .iter()
-                .flat_map(|k| b[*k].as_array().unwrap())
-                .map(|r| r.as_array().unwrap().len())
+                .filter_map(|k| b[*k].as_array())
+                .flatten()
+                .map(|r| r.as_array().map_or(0, Vec::len))
                 .sum()
         };
+        // with no trip left out it is the ordinary band
+        let none: serde_json::Value =
+            serde_json::from_str(&sheet_band_without(&run, ADJUSTED, "[]")).unwrap();
+        assert_eq!(none, band, "nothing left out: the band as it is");
         assert!(
             wall_pts(&band) > 0,
             "the band has profile walls to begin with"

@@ -63,7 +63,11 @@ Claude's calls (for review):
 - C9. Removing a layer's viewport overrides also removes that frame's trip-on-layer overrides for it (`<trip>|<layer>`);
   removing ALL overrides of a frame also clears its whole trip map (whole-trip overrides too). An override key must be an
   id (`<trip>|<layer>` for a trip on a layer), and a frame's `layers` / `trips` entry of a shape this version cannot read
-  (a newer version's) is carried as written, never making the sheet unreadable (`sheetset::Lenient`).
+  (a newer version's) is carried as written, never making the sheet unreadable (`sheetset::Lenient`). A whole
+  `layers` / `trips` value that is not a map at all (or `null`) is carried too, never dropped (CLAUDE.md format rule):
+  written back in place while this version sets nothing there; once an edit sets an override, it is written beside the
+  overrides under the key `~carried` (not an id, never read as an override) and goes back in place when they are
+  removed. No edit drops it, not even Remove all overrides.
 - C10. Survey walls, the sheet passage floor and profile ceilings / floors have no id of their own, so a frame's trip
   overrides (a whole trip, or the trip on the Passage walls / Profile walls layer) and a print's trip Plot off reach them
   by building them again without those trips (`sheet_survey_without`, `sheet_passage_without`, `sheet_band_without`;
