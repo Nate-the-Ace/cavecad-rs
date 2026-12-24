@@ -113,6 +113,15 @@ export type ExchangeOptions = {
   now?: () => number;
   /** Push new ops to linked phones as they are made (default false: they wait for Sync). */
   live?: boolean;
+  /** Read what this phone holds from the engine's whole cave each time it is needed, and never drain the outbox (the
+   *  real app: a server room may own the outbox). Default false: the test screen drains the outbox. */
+  fromSnapshot?: boolean;
+  /** A client holding another cave takes the hub's (default true: throwaway test caves). False in the real app: the
+   *  link is refused and `onOtherCave` says so; nobody's cave is replaced. */
+  adopt?: boolean;
+  onOtherCave?: (link: string, theirs: string) => void;
+  /** The engine's edit count: with `fromSnapshot`, the cave is read again only when it moved. */
+  revision?: () => number;
 };
 
 export class PeerExchange {
@@ -125,6 +134,7 @@ export class PeerExchange {
   private o: ExchangeOptions;
   private now: () => number;
   private digestCache: { size: number; digest: string } | null = null;
+  private seenRevision: number | undefined = undefined;
 
   constructor(o: ExchangeOptions) {
     this.o = o;
@@ -138,7 +148,7 @@ export class PeerExchange {
   reseed(): void {
     this.store.clear();
     this.digestCache = null;
-    this.o.engine.outbox(); // what was pending is in the snapshot too
+    if (!this.o.fromSnapshot) this.o.engine.outbox(); // what was pending is in the snapshot too
     for (const op of JSON.parse(this.o.engine.snapshot()) as unknown[]) this.keep(op);
   }
 
@@ -177,6 +187,7 @@ export class PeerExchange {
   }
 
   private have(): Msg {
+    if (this.o.fromSnapshot) this.flush();
     return { t: 'have', cave: this.cave, tag: this.o.tag ?? '', hashes: [...this.store.keys()] };
   }
 
@@ -196,6 +207,14 @@ export class PeerExchange {
 
   /** Takes the engine's new local ops into the store; pushes them to every link only when `live`. The count taken. */
   flush(): number {
+    if (this.o.fromSnapshot) {
+      const rev = this.o.revision?.();
+      if (rev !== undefined && rev === this.seenRevision) return 0;
+      this.seenRevision = rev;
+      const before = this.store.size;
+      for (const op of JSON.parse(this.o.engine.snapshot()) as unknown[]) this.keep(op);
+      return this.store.size - before;
+    }
     const fresh: unknown[] = [];
     for (const op of JSON.parse(this.o.engine.outbox()) as unknown[]) if (this.keep(op)) fresh.push(op);
     // A link not caught up yet gets these in its answer to `have` (or holds another cave).
@@ -223,6 +242,7 @@ export class PeerExchange {
   }
 
   ping(n: number): void {
+    if (this.o.fromSnapshot) this.flush();
     const count = this.store.size;
     const digest = this.digest();
     for (const l of this.links.values()) this.sendMsg(l.id, { t: 'ping', rssi: l.rssi, n, count, digest });
@@ -249,6 +269,11 @@ export class PeerExchange {
       case 'have': {
         l.peerTag = m.tag ?? '';
         if (m.cave !== this.cave) {
+          if (this.o.adopt === false) {
+            this.log(`${m.tag || id} holds another cave (${m.cave}); this phone holds ${this.cave}: not syncing`);
+            this.o.onOtherCave?.(id, m.cave);
+            return;
+          }
           if (l.role === 'client') {
             this.log(`hub holds cave ${m.cave}, this phone ${this.cave}: taking the hub's`);
             this.sendMsg(id, { t: 'want-cave' });
@@ -256,6 +281,7 @@ export class PeerExchange {
           // a hub ignores a client's other cave: the client will ask for this one
           return;
         }
+        if (this.o.fromSnapshot) this.flush(); // edits made since the last look
         const theirs = new Set(m.hashes);
         const missing: unknown[] = [];
         for (const [h, op] of this.store) if (!theirs.has(h)) missing.push(JSON.parse(op));
@@ -302,10 +328,11 @@ export class PeerExchange {
         this.sendMsg(id, this.have());
         return;
       case 'want-cave':
+        if (this.o.adopt === false) return;
         this.sendMsg(id, { t: 'cave', cave: this.cave, ops: JSON.parse(this.o.engine.snapshot()) as unknown[] });
         return;
       case 'cave': {
-        if (l.role !== 'client') return;
+        if (l.role !== 'client' || this.o.adopt === false) return;
         const r = this.o.engine.load(JSON.stringify(m.ops));
         if (r.startsWith('error')) {
           this.log(`could not load the hub's cave: ${r}`);

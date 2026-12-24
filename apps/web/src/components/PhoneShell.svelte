@@ -5,6 +5,8 @@
   // Gates come first (lib/gates.ts): until a cave is open only the Caves tab works; opening one shows Survey.
   // Each screen is made the first time it is opened and then kept (hidden, not destroyed), so switching back finds it
   // as it was, the Map's 3D view included. The ribbon is not shown: what the survey needs from it is in the Survey tab.
+  import PhonePeerSync from './PhonePeerSync.svelte';
+  import { available as peerAvailable } from '../lib/peer-link.svelte';
   import QuickRef from './QuickRef.svelte';
   import { quickRef, closeQuickRef } from '../lib/quick-ref.svelte';
   import { untrack } from 'svelte';
@@ -91,6 +93,7 @@
     </button>
     <!-- you: the same avatar and sync ring as the desktop's top-right icon, opening your account and feedback. Never
          locked by a gate, so a new user can always sign in to reach their caves on the server. -->
+    {#if peerAvailable()}<PhonePeerSync />{/if}
     <div class="me"><UserMenu /></div>
   </div>
 

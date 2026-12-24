@@ -192,6 +192,40 @@ ok(hub.ex.allSame() && a.ex.allSame(), 'confirmed again once the late op went ro
 const la = hub.ex.links.get('a')!;
 ok(la.opsSent > 0 && la.bytesSent > 0, 'stats count sent ops and bytes');
 
+// the real app: what a phone holds is read from its cave (a server room may own the outbox), and a phone holding
+// another cave is refused, never replaced
+{
+  queue.length = 0;
+  const appPhone = (name: string, cave: string, seed: string[]) => {
+    const p = phone(name, cave, seed);
+    let drained = 0;
+    const outbox = p.eng.outbox;
+    p.eng.outbox = () => (drained++, outbox());
+    const other: string[] = [];
+    p.ex = new PeerExchange({ engine: p.eng, cave, tag: name, fromSnapshot: true, adopt: false, revision: () => p.eng.ops.size, send: (to, text) => queue.push({ from: name, to, text }), onOtherCave: (_l, theirs) => other.push(theirs) });
+    return { p, drained: () => drained, other };
+  };
+  const ih = appPhone('ih', 'CAVE', base);
+  const ic = appPhone('ic', 'CAVE', base);
+  const iz = appPhone('iz', 'ELSEWHERE', ['{"id":"z","set":"y"}']);
+  ih.p.eng.make('st1'); // a new station on the instruments phone, never flushed by hand
+  connect(ih.p, ic.p);
+  connect(ih.p, iz.p);
+  run();
+  ok(ic.p.eng.ops.has(JSON.stringify({ id: 'st1', set: 'x' })), 'app: a joining phone gets the station from the cave itself');
+  ih.p.eng.make('lrud1');
+  ic.p.eng.make('sketch1');
+  run();
+  ok(!ic.p.eng.ops.has(JSON.stringify({ id: 'lrud1', set: 'x' })), 'app: nothing moves before Sync');
+  ih.p.ex.syncNow();
+  run();
+  ok(same(ih.p, ic.p) && ic.p.eng.ops.has(JSON.stringify({ id: 'lrud1', set: 'x' })), 'app: Sync brings the LRUD across and the sketch back');
+  ok(ih.drained() === 0 && ic.drained() === 0, 'app: the outbox is never drained');
+  ok(iz.p.eng.ops.size === 1 && !iz.p.eng.ops.has(JSON.stringify({ id: 'st1', set: 'x' })), 'app: a phone with another cave keeps its own');
+  ok(iz.other.includes('CAVE') || ih.other.includes('ELSEWHERE'), 'app: the other cave is said');
+  ok(!ih.p.eng.ops.has('{"id":"z","set":"y"}'), "app: the hub takes nothing from another cave");
+}
+
 if (bad) {
   console.log(`${bad} failed`);
   process.exit(1);
