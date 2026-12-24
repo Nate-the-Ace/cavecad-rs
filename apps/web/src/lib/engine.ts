@@ -51,22 +51,6 @@ export interface SurfacePlan { zone: number; bounds: SurfaceRecord['bounds']; fo
 export interface SurfaceContour { level: number; major: boolean; closed: boolean; xyz: number[] }
 export interface SurfaceLayers { photo_matrix: number[] | null; photo_size: [number, number] | null; contours: SurfaceContour[]; stale: boolean }
 
-/** The panels that keep their own undo history (`settings`: the cave's own settings, such as its location and surface). */
-/**
- * Undo and redo for what is shown rather than what is in the cave (Freeze, Thaw all: lib/freeze-apply.ts). Asked before
- * the cave's own history, in whichever panel Undo is pressed: what is hidden is the same in every panel.
- */
-export interface ViewUndo {
-  undo: () => boolean;
-  redo: () => boolean;
-  can: () => { undo: boolean; redo: boolean };
-}
-let viewUndo: ViewUndo | null = null;
-/** Installs the view's undo and redo (once, when the app starts). */
-export function setViewUndo(v: ViewUndo | null): void {
-  viewUndo = v;
-}
-
 /** A panel's undo history. `cave` is the bring-in's: no panel undoes it. */
 export type Scope = 'profile' | 'section' | 'map' | 'stations' | 'notebook' | 'scans' | 'settings' | 'sheets' | 'photos' | 'notes' | 'cavers' | 'layers' | 'cave';
 /** A resolved look as the engine sends it (the palette's parts: crates/cave-wasm `style::look_parts`). */
@@ -975,9 +959,18 @@ function afterStyle(result: string): string {
   return result;
 }
 
-/** After a layer edit (`ok`, or a new id): the palette and layer looks are resolved again so every view redraws. */
+/** How deep `editGroup` calls are nested, and whether a layer edit inside them still owes a palette refresh. */
+let groupDepth = 0;
+let refreshOwed = false;
+
+/**
+ * After a layer edit (`ok`, or a new id): the palette and layer looks are resolved again so every view redraws. Inside
+ * an `editGroup` (Show all, Hide all, Thaw all, Freeze: one step over many layers) it is done once, when the group ends.
+ */
 function afterLayer(result: string): string {
-  if (!result.startsWith('error:')) refreshPalette();
+  if (result.startsWith('error:')) return result;
+  if (groupDepth > 0) refreshOwed = true;
+  else refreshPalette();
   return result;
 }
 
@@ -1153,10 +1146,16 @@ const rawEngine = {
   /** Runs `fn` so that everything it edits in one panel is a single undo step there (one change to several things). */
   editGroup: <T>(fn: () => T): T => {
     begin_edit_group();
+    groupDepth++;
     try {
       return fn();
     } finally {
       end_edit_group();
+      groupDepth--;
+      if (groupDepth === 0 && refreshOwed) {
+        refreshOwed = false;
+        refreshPalette();
+      }
     }
   },
   geoSetLocation: (l: GeoLocation, scope: Scope = 'settings'): string => geo_set_location(JSON.stringify(l), scope),
@@ -1944,14 +1943,9 @@ const rawEngine = {
     return out;
   },
   /** Undo and redo belong to a panel: each only touches what was done in that panel. */
-  // (a Freeze or Thaw all made since the last edit is taken back first: it is the last thing the person did)
-  undo: (scope: Scope): boolean => restyledIf(viewUndo?.undo() ? true : undo(scope), (done) => done),
-  redo: (scope: Scope): boolean => restyledIf(viewUndo?.redo() ? true : redo(scope), (done) => done),
-  editState: (scope: Scope): { undo: boolean; redo: boolean } => {
-    const s = JSON.parse(edit_state(scope)) as { undo: boolean; redo: boolean };
-    const v = viewUndo?.can();
-    return v ? { undo: s.undo || v.undo, redo: s.redo || v.redo } : s;
-  },
+  undo: (scope: Scope): boolean => restyledIf(undo(scope), (done) => done),
+  redo: (scope: Scope): boolean => restyledIf(redo(scope), (done) => done),
+  editState: (scope: Scope): { undo: boolean; redo: boolean } => JSON.parse(edit_state(scope)) as { undo: boolean; redo: boolean },
 };
 
 /** The engine, which refuses every write while this person is only watching a class (see `readonly.ts`). */

@@ -77,29 +77,5 @@ ok(flat(a.points) === '0,0 1,0' && flat(b.points) === '2,0 1,0', 'the lines hand
 // the button's words
 ok(joinTitle(1, []).includes('select two or more') && joinTitle(2, []).includes('share an end') && joinTitle(2, [{ keep: 'a', joined: ['b'], closes: false }]).includes('one line'), 'the button says what it will do or why not');
 
-// Freeze: which of the Map menu's types a selection stands for
-import { freezeKeys } from '../src/lib/freeze.ts';
-ok(freezeKeys(['wall', 'wall', 'sym-pit', undefined], []).join() === 'wall,sym-pit', 'each selected line\'s type, once');
-ok(freezeKeys([], [{ kind: 'station', id: 'a' }, { kind: 'leg', id: 'b' }, { kind: 'splay', id: 'c' }, { kind: 'scan', id: 'd' }]).join() === 'station,centerline,splay', 'survey picks freeze the survey\'s own types; a scan has none');
-ok(freezeKeys([], []).length === 0, 'nothing selected, nothing to freeze');
-
-// Freeze and Thaw all can be undone and redone, until the cave is edited
-import { ViewHistory } from '../src/lib/freeze.ts';
-{
-  const h = new ViewHistory();
-  ok(!h.canUndo(5) && h.undo(5) === null, 'nothing done, nothing to undo');
-  h.record([], ['wall'], 5);
-  h.record(['wall'], ['wall', 'ledge'], 5);
-  h.record(['wall', 'ledge'], ['ledge', 'wall'], 5);
-  ok(h.canUndo(5) && h.undo(5)?.join() === 'wall' && h.canRedo(5), 'Undo takes back the last Freeze (a step that changed nothing is not one)');
-  ok(h.redo(5)?.join() === 'wall,ledge' && !h.canRedo(5), 'Redo puts it back');
-  ok(h.undo(5)?.join() === 'wall' && h.undo(5)?.length === 0 && h.undo(5) === null, 'each Freeze is its own step, back to everything shown');
-  h.record([], ['pit'], 5);
-  ok(!h.canRedo(5), 'a new step forgets what was undone');
-  ok(!h.canUndo(6) && h.undo(6) === null && !h.canUndo(5), 'after an edit Undo is for the edit: the Freeze before it is let go, not undone out of order');
-  h.record(['pit'], [], 6);
-  ok(h.undo(6)?.join() === 'pit', 'Thaw all is undone the same way');
-}
-
 console.log(bad ? 'FAILED' : 'join checks ok');
 process.exit(bad ? 1 : 0);
