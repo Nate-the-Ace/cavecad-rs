@@ -1,7 +1,7 @@
 // Join, applied to the cave: the selected lines that meet end to end become one line, as one undo step in the view
 // they were drawn in. The geometry is lib/join.ts; this file finds the selected lines as their view shows them and
 // hands the engine the plan. Shared by the ribbon's Join button and the Join function a shortcut runs.
-import { cave, changed, selectIds, selectedIds } from './cave.svelte';
+import { cave, changed, selectIds, selectedIds, wireFilter } from './cave.svelte';
 import { engine } from './engine';
 import type { EraseLine } from './erase';
 import { joinLines, type JoinResult } from './join';
@@ -12,8 +12,8 @@ const VIEWS: View[] = ['map', 'profile', 'section'];
 /** The lines a view shows, in its own metres (map: plan; profile: the band of the run on screen; section: the station on screen). */
 function shown(view: View): EraseLine[] {
   const flat = (l: { id: string; kind: string; points: number[][]; widths: number[] | null; closed: boolean }): EraseLine => ({ id: l.id, kind: l.kind, points: l.points.map((p) => [p[0], p[1]]), widths: l.widths, closed: l.closed });
-  if (view === 'map') return engine.mapLines(cave.adjusted).map(flat);
-  if (view === 'profile') return (engine.profileBand(cave.run, cave.adjusted)?.sketches ?? []).map(flat);
+  if (view === 'map') return engine.mapLines(cave.adjusted, wireFilter()).map(flat);
+  if (view === 'profile') return (engine.profileBand(cave.run, cave.adjusted, wireFilter())?.sketches ?? []).map(flat);
   return (engine.sectionAt(cave.adjusted, cave.station, false)?.sketches ?? []).map(flat);
 }
 

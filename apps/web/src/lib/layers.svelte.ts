@@ -3,7 +3,7 @@
 // display logic in layers-view.ts. Every edit is one step in the `layers` history (a move: in the panel of the pick;
 // a viewframe override: in `sheets`), and bumps `cave.version` so every panel reads the cave again.
 import { deliverExport } from './deliver-file';
-import { cave, changed, clearPick, selectedIds, selectIds } from './cave.svelte';
+import { cave, changed, clearPick, filter, selectedIds, selectIds } from './cave.svelte';
 import { engine, type LayerGroupRow, type LayerPart, type LayerRow, type LayerStateRow, type Scope, type Viewframe } from './engine';
 import type { FrameLayer } from './frame-layers';
 import type { FrameState, LayerRow as ViewRow, TripRow } from './layers-view';
@@ -343,8 +343,10 @@ export function importState(): void {
 
 let scanMemo: { data: LayersData; hidden: Set<string> | null } | null = null;
 
-/** Whether the scans of trip `trip` show: the Scans layer, the trip and the trip on the Scans layer all shown. */
+/** Whether the scans of trip `trip` show: the Scans layer, the trip and the trip on the Scans layer all shown, and the
+ *  trip not held back for now (the survey timeline). */
 export function scanTripShown(trip: string): boolean {
+  if (filter.hiddenTrips.includes(trip)) return false;
   const data = layersData();
   if (scanMemo?.data !== data) {
     const scan = data.rows.find((r) => r.kind === 'scan');

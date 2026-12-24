@@ -1656,7 +1656,8 @@ pub fn paste_lines(view: &str, target: &str, adjusted: bool, items: &str) -> Str
 /// run (profile) or station (section) as a fallback when a line does not say. `plan` is JSON:
 /// `{remove: [id], edits: [{id, points, widths}], adds: [{from, points, widths}]}` in the view's own space.
 /// An edit reshapes a line (and opens it if it was closed); an add makes a new line like `from` (same kind,
-/// run or station, style, flip, tags and trip). Ids that are not features drawn in `view` are ignored.
+/// run or station, style, flip, tags and trip). Ids that are not features drawn in `view`, and lines on a locked
+/// layer or trip, are ignored.
 /// Returns `{"ok":true,"removed":n,"cut":m}` or `error: ...`.
 #[wasm_bindgen]
 pub fn erase_lines(view: &str, target: &str, adjusted: bool, plan: &str) -> String {
@@ -1692,14 +1693,15 @@ pub fn erase_lines(view: &str, target: &str, adjusted: bool, plan: &str) -> Stri
     let result = DOC.with(|d| {
         let mut slot = d.borrow_mut();
         let doc = slot.as_mut().ok_or("no cave is open")?;
-        // A feature drawn in this view, by id text.
+        // A feature drawn in this view, by id text; never one on a locked layer or trip (the views skip those too).
         let drawn = |doc: &cave_doc::Document, id: &str| -> Option<cave_id::Id> {
             let id = id.parse::<cave_id::Id>().ok()?;
             let e = doc.entity(id)?;
             (e.kind() == cave_doc::Kind::Feature
                 && e.is_live()
-                && e.text(cave_doc::Field::FeatureView) == view)
-                .then_some(id)
+                && e.text(cave_doc::Field::FeatureView) == view
+                && !cave_layers::locked(doc, id))
+            .then_some(id)
         };
         let frames_for = |doc: &cave_doc::Document, run: &str| -> Vec<cave_doc::Frame> {
             match view {
@@ -2185,6 +2187,18 @@ pub fn profile_band(run: &str, adjusted: bool) -> String {
     DOC.with(|d| {
         let band = d.borrow().as_ref().and_then(|doc| {
             cave_scene::profile_scene_filtered(doc, run, adjusted, &cave_filter(doc))
+        });
+        serde_json::to_string(&band).unwrap_or_else(|_| "null".to_string())
+    })
+}
+
+/// [`profile_band`] for the Profile panel: what `filter` holds back for now (the survey timeline's trips) is left out
+/// too. Sheets keep [`profile_band`], which follows only the cave.
+#[wasm_bindgen]
+pub fn profile_band_view(run: &str, adjusted: bool, filter: &str) -> String {
+    DOC.with(|d| {
+        let band = d.borrow().as_ref().and_then(|doc| {
+            cave_scene::profile_scene_filtered(doc, run, adjusted, &view_filter(doc, filter))
         });
         serde_json::to_string(&band).unwrap_or_else(|_| "null".to_string())
     })
@@ -2725,6 +2739,35 @@ mod tests {
         assert!(map_wall_list().is_empty());
         assert!(undo("map"));
         assert_eq!(map_wall_list().len(), 1);
+    }
+
+    #[test]
+    fn erase_lines_leaves_a_locked_layers_lines_alone() {
+        open_demo(CAVE);
+        add_map_line("wall", "[[0,5],[3,5],[6,5]]", "", false, true, "", "");
+        let id = map_wall_list()[0]["id"].as_str().unwrap().to_string();
+        let wall = cave_layers::default_layer_id("wall").to_string();
+        assert_eq!(crate::layers::layer_set(&wall, "lock", "1"), "ok");
+        let plan =
+            serde_json::json!({"remove": [id], "edits": [{"id": id, "points": [[0,5],[1,5]]}],
+            "adds": [{"from": id, "points": [[4,5],[6,5]]}]})
+            .to_string();
+        let r: serde_json::Value =
+            serde_json::from_str(&erase_lines("map", "", true, &plan)).unwrap();
+        assert_eq!(
+            (r["removed"].as_u64(), r["cut"].as_u64()),
+            (Some(0), Some(0))
+        );
+        assert_eq!(
+            map_wall_list().len(),
+            1,
+            "locked: nothing removed, cut or added"
+        );
+        assert_eq!(crate::layers::layer_set(&wall, "lock", "0"), "ok");
+        let plan = serde_json::json!({"remove": [id]}).to_string();
+        let r: serde_json::Value =
+            serde_json::from_str(&erase_lines("map", "", true, &plan)).unwrap();
+        assert_eq!(r["removed"], 1, "unlocked: erased");
     }
 
     const CAVE: &str = r#"{"unit":"m","name":"t","shots":[

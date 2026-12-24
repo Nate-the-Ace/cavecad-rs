@@ -597,6 +597,27 @@ mod tests {
     }
 
     #[test]
+    fn the_profiles_view_band_leaves_out_held_back_trips_and_sheets_keep_the_caves() {
+        open_demo(PITFALL);
+        let runs: Vec<Value> = serde_json::from_str(&crate::profile_runs(true)).unwrap();
+        let run = runs[0]["key"].as_str().unwrap().to_string();
+        let plain = crate::profile_band(&run, true);
+        assert_eq!(crate::profile_band_view(&run, true, "{}"), plain);
+        let trips: Vec<Value> = serde_json::from_str(&layers_trips()).unwrap();
+        let all: Vec<&str> = trips.iter().map(|t| t["id"].as_str().unwrap()).collect();
+        let held = json!({"hidden_trips": all}).to_string();
+        let rev = crate::revision();
+        let view = crate::profile_band_view(&run, true, &held);
+        assert_ne!(view, plain, "every trip held back changes the band");
+        assert_eq!(crate::revision(), rev, "nothing is written");
+        assert_eq!(
+            crate::profile_band(&run, true),
+            plain,
+            "sheets keep the cave's band"
+        );
+    }
+
+    #[test]
     fn layers_trips_reads_every_trip_as_trip_layers_does() {
         open_demo(PITFALL);
         let all: Vec<Value> = serde_json::from_str(&layers_trips()).unwrap();
