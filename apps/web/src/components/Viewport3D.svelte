@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { caveMode } from '../lib/cave-mode.svelte';
+  import { HOLDS, setViewHold, viewHold } from '../lib/view-hold';
   import { LOOK_FROM, mapCommands } from '../lib/map-commands';
   import { offerCommands } from '../lib/panel-commands.svelte';
   import { moveToOtherLevel } from '../lib/line-level';
   import { looks } from '../lib/ink';
   import { onMount, untrack } from 'svelte';
-  import { LocateFixed, ChevronDown, Home, Maximize, Box, Square, Eye, Library, Lock, LockOpen, X } from '@lucide/svelte';
+  import { LocateFixed, ChevronDown, Home, Maximize, Box, Square, Eye, Library, Lock, Pin, X } from '@lucide/svelte';
   import PanelUndo from './PanelUndo.svelte';
   import { isSymbolKind, needsWords, symbolDef, withLabelSpot } from '../lib/symbols';
   import { drawing, liveStyle } from '../lib/line-style.svelte';
@@ -138,10 +140,12 @@
   });
 
   // The view lock (View tab, or the padlock beside the cube): the map cannot be turned by accident while sketching.
-  const locked = $derived(option('mapLock', false));
+  // How the view may move (Free, Pinned, Locked; lib/view-hold.ts), however it changed: the cube menu, the View tab, a key
+  const hold = $derived(viewHold());
+  const locked = $derived(hold === 'lock');
   $effect(() => {
-    const on = locked; // read first so the effect always tracks it
-    view?.setViewLocked(on);
+    const h = hold; // read first so the effect always tracks it
+    view?.setViewHold(h);
   });
 
   // Cross-section sketches sit beside their stations and follow every edit, filter and toggle.
@@ -588,6 +592,15 @@
   let down: { x: number; y: number } | null = null;
   /** What was selected when the press began (before it added anything): what the selection cycling list builds on. */
   let pressBase: { lines: string[]; picks: { kind: PickKind; id: string }[] } = { lines: [], picks: [] };
+  // phone cave mode: a tap on a station picks it; the cross sections beside stations are not dragged there
+  $effect(() => {
+    const on = caveMode.on;
+    if (view) {
+      view.dragSections = !on;
+      view.bottomInset = on ? 52 : 0;
+      view.requestRender();
+    }
+  });
   function onDown(e: PointerEvent) {
     showMenu = false; // a press on the map closes the Show menu
     cubeMenu = false;
@@ -737,6 +750,13 @@
 
   /** The passage surface follows the Passage (void or survey tube), Adjusted and colour settings. */
   function loadPassage() {
+    // the phone computes no 3D passage, survey tube or void (Nathan, 2026-12-23): too heavy for what is needed underground
+    if (phone.on) {
+      stopVoid();
+      view?.setGhost(null);
+      view?.setPassage(null);
+      return;
+    }
     const colour = option<string>('color3d', 'surface') as 'surface' | 'source' | 'trip' | 'depth';
     const tubeColour = colour === 'depth' || depthColor ? 'depth' : 'trip';
     // The plan overlays walk every triangle each frame: they get the light measured tube, not the dense surface.
@@ -767,6 +787,7 @@
 
   // The Passage, 3D colour, Fill gaps and Measured tube settings (Map menu, View tab, another device) redraw at once.
   $effect(() => {
+    void phone.on;
     void option<string>('passage3d', 'void');
     void option<string>('color3d', 'surface');
     void fillGaps;
@@ -990,7 +1011,7 @@
     };
     v.onProjection = (p) => (projection = p);
     v.setUnits(cave.units);
-    v.setViewLocked(option('mapLock', false));
+    v.setViewHold(viewHold());
     v.onSectionPlaced = (id, offset) => {
       const r = engine.placeSection(id, 'map', offset);
       if (r !== 'ok') engine.log('warn', 'section', r);
@@ -999,6 +1020,8 @@
     v.onCirclePicked = (cx, cy, r) => void circlePicked(cx, cy, r);
     v.shadingFor = (dir, persp) => engine.shading(cave.adjusted, dir, persp, wireFilter());
     view = v;
+    v.dragSections = !caveMode.on;
+    v.bottomInset = caveMode.on ? 52 : 0;
     viewReady = true;
     v.setShowPassage(passage);
     v.setShowWalls(walls);
@@ -1049,12 +1072,13 @@
   {#if timelineTrips}
     <TripTimeline trips={timelineTrips} onChange={refresh} onClose={() => (timelineTrips = null)} />
   {/if}
-  {#if phone.on || hidden > 0 || levelChoice || drawHint || entrancePick.message || status}
+  {#if (phone.on && !caveMode.on) || hidden > 0 || levelChoice || drawHint || entrancePick.message || status}
   <div class="bar">
     <!-- The phone has no ribbon: one dropdown named for the cave holds the map's controls (undo, snap on/off, what is
          shown). The desktop has them in the Map's contextual tab (components/tabs/map-tab.ts) and names the cave in the
          panel's title; there the bar keeps only the map's status. -->
-    {#if phone.on}
+    {#if phone.on && !caveMode.on}
+    <!-- not in cave mode (lib/cave-mode.svelte.ts): underground the map keeps only its view controls -->
     <div class="menu">
       <button class="caves" class:on={showMenu || anyHidden} title="The map's controls: undo, snap on/off, what is shown" aria-expanded={showMenu} aria-haspopup="true" onclick={openMenu}><Library size={15} /> {cave.hasCave ? cave.name || 'Cave' : 'Caves'} <ChevronDown size={14} /></button>
       {#if showMenu}
@@ -1074,16 +1098,7 @@
           <label title="Show what is drawn on the Map (walls, rocks, symbols, notes). Always shown while you draw."><input type="checkbox" checked={cave.showSections.planSketches} onchange={(e) => setShowSections('planSketches', e.currentTarget.checked)} /> Plan sketches</label>
           <label title="Show the Profile's sketches standing up along their runs in a 3D view. Seen straight from above they are edge-on, so they fade out there."><input type="checkbox" checked={cave.showSections.profileSketches} onchange={(e) => setShowSections('profileSketches', e.currentTarget.checked)} /> Profile sketches (3D)</label>
           <label title="Show the cross sections drawn at stations, next to their stations (drag one to place it)"><input type="checkbox" checked={cave.showSections.map} onchange={(e) => setShowSections('map', e.currentTarget.checked)} /> Sections</label>
-          <label title="Draw a paler section through stations with no measurements"><input type="checkbox" checked={fillGaps} onchange={(e) => setOption('fillGaps', e.currentTarget.checked)} /> Fill gaps</label>
-          <label title="Show the plain tube between measured wall points instead of the smooth passage shaped by the drawn cross sections"><input type="checkbox" checked={measuredTube} onchange={(e) => setOption('measuredTube', e.currentTarget.checked)} /> Measured tube</label>
-          <h4>Passage</h4>
-          {#each [['void', 'Void'], ['tube', 'Survey tube']] as [id, name] (id)}
-            <label><input type="radio" name="passage3d" checked={option<string>('passage3d', 'void') === id} onchange={() => setOption('passage3d', id)} /> {name}</label>
-          {/each}
-          <h4>Colour</h4>
-          {#each [['surface', 'Surface'], ['source', 'Source'], ['trip', 'Trip'], ['depth', 'Depth']] as [id, name] (id)}
-            <label><input type="radio" name="color3d" checked={option<string>('color3d', 'surface') === id} onchange={() => setOption('color3d', id)} /> {name}</label>
-          {/each}
+          <!-- no Fill gaps, Measured tube, Passage or Colour here: the phone draws no 3D passage -->
           {/if}
           {#if surveyListed.length > 0}
             <h4>Survey</h4>
@@ -1140,20 +1155,22 @@
     {#if drawHint}<button class="warn" title="Drawing on the map works in the Top view" onclick={() => mapCommands.look?.(LOOK_FROM.top)}><Square size={14} /> {drawHint}</button>{:else if entrancePick.message}<span class="status pick">{entrancePick.message}{#if entrancePick.canUndo}<button title="Put the entrance and its surface back as they were before this pick" onclick={undoPick}>Undo</button>{/if}<button title="Dismiss" aria-label="Dismiss" onclick={() => ((entrancePick.message = ''), (entrancePick.canUndo = false))}><X size={13} /></button></span>{:else if status}<span class="status">{status}</span>{/if}
   </div>
   {/if}
-  <div class="cube" class:locked>
+  <div class="cube" class:locked={hold !== 'free'}>
     <div bind:this={cubeHost} class="cubehost" class:gone={cubeSize === 'hidden'}></div>
     <div class="cubemenu">
       <button class:on={locked || cubeMenu} aria-expanded={cubeMenu} aria-haspopup="menu" title={phone.on ? 'View controls: lock, home, fit, projection and the size of this cube' : 'Home view and fit (lock, projection and cube size are in the Map tab)'} onclick={() => (cubeMenu = !cubeMenu)}>
-        {#if locked}<Lock size={14} />{/if}<ChevronDown size={14} />
+        {#if hold === 'lock'}<Lock size={14} />{:else if hold === 'pin'}<Pin size={14} />{/if}<ChevronDown size={14} />
       </button>
       {#if cubeMenu}
         <div class="pop cubepop" role="menu">
           {#if phone.on}
-          <button role="menuitemcheckbox" aria-checked={locked} class:on={locked} title="Lock the view so it cannot be turned by accident while you sketch" onclick={() => setOption('mapLock', !locked)}>
-            {#if locked}<Lock size={14} />{:else}<LockOpen size={14} />{/if} {locked ? 'Unlock view' : 'Lock view'}
-          </button>
+          <div class="holds" role="radiogroup" aria-label="View">
+            {#each HOLDS as h (h.id)}
+              <button role="radio" aria-checked={hold === h.id} class:on={hold === h.id} title={h.title} onclick={() => setViewHold(h.id)}><h.icon size={14} /> {h.name}</button>
+            {/each}
+          </div>
           {/if}
-          <button role="menuitem" disabled={locked} onclick={() => (view?.home(), (cubeMenu = false))}><Home size={14} /> Home view</button>
+          <button role="menuitem" disabled={hold === 'lock'} onclick={() => (view?.home(), (cubeMenu = false))}><Home size={14} /> Home view</button>
           <button role="menuitem" onclick={() => (view?.fit(), (cubeMenu = false))}><Maximize size={14} /> Fit to cave</button>
           {#if phone.on}
           <button role="menuitem" onclick={() => view?.setProjection(projection === 'perspective' ? 'orthographic' : 'perspective')}>
@@ -1183,6 +1200,8 @@
   .cubemenu > button { padding: 2px 6px; grid-auto-flow: column; gap: 2px; }
   .pop.cubepop { left: auto; right: 0; top: calc(100% + 4px); min-width: 150px; }
   .pop.cubepop button { justify-content: start; grid-auto-flow: column; gap: 6px; text-align: left; }
+  .holds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+  .pop.cubepop .holds button { justify-content: center; grid-auto-flow: row; gap: 2px; padding: 4px 2px; font-size: 12px; text-align: center; }
   .cube.locked > .cubehost { opacity: 0.45; } /* the cube shows which way the view faces but no longer turns it */
   button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; display: inline-grid; place-items: center; }
   button.caves { display: inline-flex; gap: 5px; align-items: center; font-weight: 600; max-width: 100%; }

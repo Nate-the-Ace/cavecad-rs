@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Peer link spike: this phone may also be a GATT server that other phones connect to (Android 12+). Scan and
+         connect are already asked for by the app for the instruments. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+</manifest>

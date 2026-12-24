@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone in the cave: option B</title>
+<style>
+  /* The app's dark tokens and phone spacing (apps/web/src/app.css, phone.css), as in phone-in-cave-mockup.html. */
+  :root {
+    --bg: #151f28; --panel: #1b2733; --panel-2: #213040; --line: #374d62; --text: #ecf5fe; --muted: #a9b8c6;
+    --accent: #188cff; --accent-bg: #2e455c; --field: #121a21; --warn: #f0b24a; --ok: #2fb36d; --dim: #788ca1; --no: #e5604b;
+    --p-gap: 4px; --p-pad: 6px; --p-row: 40px; --p-hit: 44px; --p-radius: 8px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e151c; color: var(--text); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .page { max-width: 1100px; margin: 0 auto; padding: 24px 16px 60px; display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .side { flex: 1 1 320px; max-width: 520px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  h2 { font-size: 16px; margin: 22px 0 6px; }
+  p, li { color: var(--muted); }
+  b, strong { color: var(--text); }
+  ul, ol { padding-left: 18px; } li { margin: 4px 0; }
+  button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+  svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  svg.i.l { width: 22px; height: 22px; }
+  .demo { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; border: 1px dashed var(--line); border-radius: 12px; }
+  .demo .t { width: 100%; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  .demo button { height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); display: inline-flex; align-items: center; gap: 6px; }
+  .demo button:disabled { opacity: 0.4; }
+
+  /* the phone, 375 x 760 pt */
+  .phone { width: 375px; height: 760px; max-width: calc(100vw - 32px); flex: none; background: var(--bg); border: 1px solid var(--line); border-radius: 22px; overflow: hidden; position: relative; display: flex; flex-direction: column; user-select: none; -webkit-user-select: none; }
+  .top { flex: none; display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 6px 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .here { font-weight: 600; font-size: 16px; white-space: nowrap; }
+  .here span { color: var(--muted); font-weight: 400; margin: 0 4px; }
+  .grow { flex: 1; min-width: 0; }
+  .pill { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
+  .dot.lost { background: var(--warn); animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: 0.3; } }
+  .pill.lost { color: var(--warn); border-color: var(--warn); }
+  .recbar { flex: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 6px 0 12px; background: color-mix(in srgb, var(--no) 22%, var(--panel)); border-bottom: 1px solid var(--no); font-size: 13px; }
+  .recbar .rd { width: 10px; height: 10px; border-radius: 50%; background: var(--no); animation: blink 1s infinite; }
+  .recbar button { height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--no); color: #fff; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; }
+
+  .canvas { flex: 1; min-height: 0; position: relative; background: #101820; overflow: hidden; touch-action: none; }
+  .canvas svg.map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .float > button { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--panel) 90%, transparent); display: grid; place-items: center; padding: 0; }
+  .tbar { position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 3; display: flex; align-items: center; gap: 4px; }
+  .tbar .grp { display: flex; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--panel) 92%, transparent); }
+  .ib { width: 44px; height: 44px; border: 0; background: none; display: grid; place-items: center; padding: 0; border-radius: 12px; }
+  .ib:disabled { opacity: 0.35; }
+  .ib.solo { border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 92%, transparent); }
+  .dd { height: 44px; max-width: 124px; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 9px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--panel) 92%, transparent); }
+  .dd .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .dd > svg:last-child { width: 14px; height: 14px; color: var(--muted); }
+  .dd.on, .ib.solo.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+  .dd.open { border-color: var(--accent); }
+  .menu { position: absolute; right: 6px; bottom: 56px; z-index: 6; width: 230px; max-height: calc(100% - 70px); overflow-y: auto; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 28px rgb(0 0 0 / 0.5); animation: rise 0.14s ease-out; }
+  @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
+  .menu button { width: 100%; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 8px; background: none; text-align: left; }
+  .menu button.on { background: var(--accent-bg); }
+  .menu .tick { margin-left: auto; color: var(--accent); display: grid; }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 2px 4px; }
+  .float { position: absolute; left: 6px; z-index: 2; display: flex; gap: 4px; }
+  .float > button:disabled { opacity: 0.35; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--panel) 90%, transparent); }
+  .seg button { height: 34px; padding: 0 12px; border: 0; background: none; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+  .seg button.on { background: var(--accent); color: #fff; font-weight: 600; }
+  .pop { position: absolute; z-index: 4; display: flex; gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.45); }
+  .pop b { align-self: center; padding: 0 6px; }
+  .pop button { height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
+  .toast { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); z-index: 5; padding: 8px 14px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-size: 13px; white-space: nowrap; box-shadow: 0 6px 20px rgb(0 0 0 / 0.4); }
+
+  /* the survey card */
+  .card { flex: none; background: var(--panel); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; padding: 0 0 14px; }
+  .grab { height: 18px; display: grid; place-items: center; cursor: grab; touch-action: none; }
+  .grab span { width: 38px; height: 5px; border-radius: 3px; background: var(--line); }
+  .minline { display: flex; align-items: center; gap: 6px; padding: 0 6px; }
+  .minline .grow { font-variant-numeric: tabular-nums; font-size: 16px; }
+  .minline .grow small { color: var(--muted); font-size: 12px; margin-left: 6px; }
+  .minline .grow small.past { color: var(--accent); }
+  .ic { width: 44px; height: 44px; border: 0; background: none; display: grid; place-items: center; border-radius: var(--p-radius); flex: none; padding: 0; }
+  .ic:disabled { opacity: 0.35; }
+  .ic.box { border: 1px solid var(--line); background: var(--panel-2); }
+  .status { margin: 4px 6px 0; padding: 6px 10px; border-radius: var(--p-radius); font-size: 13px; border: 1px solid var(--warn); color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--panel)); }
+  .rev { display: flex; align-items: center; gap: 6px; margin: 4px 6px 0; padding: 4px 4px 4px 10px; border-radius: var(--p-radius); background: var(--accent-bg); border: 1px solid var(--accent); font-size: 13px; }
+  .rev i, .tag { font-style: normal; font-size: 11px; color: var(--warn); margin-left: 4px; }
+  .rev button { height: 34px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
+  .read { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 6px 6px 2px; }
+  .num { background: var(--field); border: 1px solid var(--line); border-radius: var(--p-radius); padding: 4px 8px; }
+  .num small { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .num b { font-size: 24px; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .read.past .num { border-color: var(--accent); }
+  .read.flash .num { animation: flash 0.8s; }
+  @keyframes flash { from { background: var(--accent-bg); } }
+  .names { display: flex; align-items: center; gap: 6px; padding: 4px 6px; }
+  .names label { flex: 1; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 10px; background: var(--field); border: 1px solid var(--line); border-radius: var(--p-radius); cursor: pointer; }
+  .names label span { color: var(--muted); font-size: 12px; }
+  .names label b { font-size: 19px; }
+  .names label svg { margin-left: auto; color: var(--muted); width: 16px; height: 16px; }
+  .names .to { border-color: var(--accent); }
+  .kind { padding: 0 6px 2px; display: flex; } .kind .seg button { height: 34px; padding: 0 22px; }
+  .lrud { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 2px 6px; }
+  .lrud button { height: 40px; display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--field); border: 1px solid var(--line); border-radius: var(--p-radius); font-variant-numeric: tabular-nums; }
+  .lrud button span { color: var(--muted); font-weight: 600; }
+  .lrud button.empty { color: var(--dim); }
+  .media { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px 6px; }
+  .media button { height: 42px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .media button small { color: var(--muted); }
+  .dock { display: grid; grid-template-columns: 1fr 2fr; gap: 4px; padding: 4px 6px 0; }
+  .dock button { height: 56px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-size: 14px; }
+  .dock button:disabled { opacity: 0.4; }
+  .dock .main { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; font-size: 16px; }
+  .dock .main.ready { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
+
+  /* sheets over the phone */
+  .veil { position: absolute; inset: 0; z-index: 10; background: rgb(0 0 0 / 0.5); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 11; padding: 12px 10px 20px; background: var(--panel); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; display: flex; flex-direction: column; gap: 8px; }
+  .sheet h3 { margin: 0 0 2px; font-size: 17px; }
+  .sheet .row { display: flex; justify-content: space-between; padding: 8px 10px; background: var(--field); border: 1px solid var(--line); border-radius: var(--p-radius); font-size: 13px; color: var(--muted); }
+  .sheet .row b { color: var(--text); }
+  .sheet button { height: 52px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; }
+  .hold { position: relative; overflow: hidden; background: var(--no) !important; border-color: var(--no) !important; color: #fff; }
+  .hold i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgb(255 255 255 / 0.25); }
+  .ended { flex: 1; display: grid; place-items: center; text-align: center; padding: 20px; }
+  .ended button { height: 56px; padding: 0 22px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 700; font-size: 16px; margin-top: 14px; }
+  .donebtn { position: absolute; top: 8px; right: 6px; z-index: 4; height: 40px; min-width: 72px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 700; font-size: 15px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.35); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+  <symbol id="video" viewBox="0 0 24 24"><path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></symbol>
+  <symbol id="pen" viewBox="0 0 24 24"><path d="M21.2 6.8a2.8 2.8 0 0 0-4-4L3.8 16.2a2 2 0 0 0-.5.8l-1.3 4.4a.5.5 0 0 0 .6.6l4.4-1.3a2 2 0 0 0 .8-.5z"/></symbol>
+  <symbol id="wall" viewBox="0 0 24 24"><path d="M3 18c3-1 4-6 8-7s5-6 10-7"/></symbol>
+  <symbol id="dash" viewBox="0 0 24 24"><path d="M3 18l3-2M9 14l3-2M15 10l3-2M20 7l1-1"/></symbol>
+  <symbol id="ledge" viewBox="0 0 24 24"><path d="M3 9h18"/><path d="M6 9v4M10 9v4M14 9v4M18 9v4"/></symbol>
+  <symbol id="water" viewBox="0 0 24 24"><path d="M2 8c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0M2 14c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0"/></symbol>
+  <symbol id="eraser" viewBox="0 0 24 24"><path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L11 21"/><path d="M22 21H7M5 11l9 9"/></symbol>
+  <symbol id="boulder" viewBox="0 0 24 24"><path d="M4 17 7 9l5-3 6 3 2 8z"/></symbol>
+  <symbol id="drip" viewBox="0 0 24 24"><path d="M12 3v10"/><path d="M8 3h8"/><circle cx="12" cy="17" r="2"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></symbol>
+  <symbol id="pool" viewBox="0 0 24 24"><ellipse cx="12" cy="13" rx="9" ry="5"/><path d="M7 13c1.5-1 3.5-1 5 0s3.5 1 5 0"/></symbol>
+  <symbol id="stalactite" viewBox="0 0 24 24"><path d="M5 4h14"/><path d="M8 4l4 15 4-15"/></symbol>
+  <symbol id="stalagmite" viewBox="0 0 24 24"><path d="M5 20h14"/><path d="M8 20l4-15 4 15"/></symbol>
+  <symbol id="column" viewBox="0 0 24 24"><path d="M6 3h12M6 21h12M9 3c1 6 1 12 0 18M15 3c-1 6-1 12 0 18"/></symbol>
+  <symbol id="sand" viewBox="0 0 24 24"><circle cx="6" cy="8" r=".8"/><circle cx="12" cy="6" r=".8"/><circle cx="18" cy="9" r=".8"/><circle cx="8" cy="14" r=".8"/><circle cx="15" cy="13" r=".8"/><circle cx="11" cy="19" r=".8"/><circle cx="18" cy="17" r=".8"/></symbol>
+  <symbol id="mud" viewBox="0 0 24 24"><path d="M3 9c2-2 4 2 6 0s4 2 6 0 4 2 6 0M5 16c2-2 4 2 6 0s4 2 6 0"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="map" viewBox="0 0 24 24"><path d="M14.1 5.1 9.9 3 3 6v15l6.9-3 4.2 2.1L21 17V2z"/><path d="M9.9 3v15M14.1 5.1v15"/></symbol>
+  <symbol id="chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 15 4-6 4 3 5-6"/></symbol>
+  <symbol id="fit" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+  <symbol id="logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+  <symbol id="square" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="crosshair" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M22 12h-4M6 12H2M12 6V2M12 22v-4"/></symbol>
+  <symbol id="unplug" viewBox="0 0 24 24"><path d="m19 5 3-3M2 22l3-3M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4ZM7.5 13.5 10 11M10.5 16.5 13 14M12 6l6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"/></symbol>
+</svg>
+
+<div class="page">
+  <div class="phone" id="phone"></div>
+
+  <div class="side">
+    <h1>Option B, live</h1>
+    <p><b>Chosen 2026-12-23.</b> Drawing tools are two dropdown buttons, Lines and Symbols, with the Eraser beside them.</p>
+    <p>One screen: the sketch fills the phone and the survey is a card along the bottom. The X1's own button takes every shot; the phone never fires it. The buttons below stand in for the X1.</p>
+    <div class="demo">
+      <span class="t">The X1 (demo, not on the phone)</span>
+      <button id="d-leg"><svg class="i"><use href="#crosshair"/></svg>Leg shot</button>
+      <button id="d-splay"><svg class="i"><use href="#crosshair"/></svg>Splay shot</button>
+      <button id="d-drop"><svg class="i"><use href="#unplug"/></svg>Drop the link</button>
+    </div>
+
+    <h2>Things to try</h2>
+    <ul>
+      <li><b>Lines</b> (bottom right) opens the line types, each shown as it draws; pick one and drag on the map. The button then shows the armed type. <b>Done</b> at the top right of the map puts it down; with no tool, drag pans and pinch or scroll zooms.</li>
+      <li><b>Symbols</b> opens the symbol list; pick one, tap the map to place it. <b>Eraser</b> beside them: tap a line or symbol.</li>
+      <li><b>Undo / Redo</b> (bottom left of the map) is the sketch's own; it never touches shots.</li>
+      <li><b>Card</b>: tap or drag the handle to open (readings, names, LRUD, Photo / Clip / Note) or close it to one line.</li>
+      <li><b>Previous shot</b>: steps back through every shot; the shot lights up on the map. Rename From / To, flip Leg / Splay. Next shot or Latest returns to live.</li>
+      <li><b>A station</b>: with no tool armed, tap one for Photo / Clip / Note at it.</li>
+      <li><b>Plan / Profile</b> at top left; <b>fit</b> beside it.</li>
+      <li><b>End</b>: hold to end the trip.</li>
+    </ul>
+
+    <h2>Questions about this option</h2>
+    <ol>
+      <li>Card closed or open when the survey starts?</li>
+      <li>Which line types and symbols should the two menus list: a fixed short list (as here), the full Draw list, or the full list with the ones chosen at the entrance first?</li>
+      <li>Should a tool stay armed after a line is drawn or a symbol placed (as here), or put itself down after each one?</li>
+      <li>Next station: you press it (as here, it glows once the leg is in), or it moves on by itself when the leg arrives?</li>
+      <li>The drawing bar sits along the bottom of the map, just above the card. Is that the right place, or at the top under Plan / Profile?</li>
+      <li>Should a new X1 shot open the card, or leave it as it is?</li>
+    </ol>
+  </div>
+</div>
+
+<script>
+/* ===================== state ===================== */
+const D2R = Math.PI / 180;
+const LINE = {
+  wall: { name: 'Wall', color: '#d6dde4', w: 2.2 },
+  dash: { name: 'Lower wall', color: '#d6dde4', w: 1.8, dash: '6 5' },
+  ledge: { name: 'Ledge / drop', color: '#d6dde4', w: 1.8, ticks: 6 },
+  pit: { name: 'Pit edge', color: '#d6dde4', w: 2, ticks: 10 },
+  ceil: { name: 'Ceiling step', color: '#d6dde4', w: 1.6, dash: '10 4 2 4' },
+  floor: { name: 'Floor step', color: '#d6dde4', w: 1.3, dash: '2 4' },
+  water: { name: 'Water', color: '#4aa8ff', w: 2 },
+};
+const SYM = { boulder: 'Breakdown', stalactite: 'Stalactite', stalagmite: 'Stalagmite', column: 'Column', drip: 'Formation', pool: 'Pool', sand: 'Sand', mud: 'Mud', star: 'Feature' };
+let S;
+function fresh() {
+  const legs = [[150, 5.2, -4], [162, 4.6, -6], [178, 6.1, -2], [190, 5.4, -9], [203, 4.9, -3], [216, 6.3, 2], [205, 5.0, -5], [194, 5.7, -7], [211, 4.4, -1], [222, 5.9, -4], [214, 5.88, -3.1]];
+  const hist = [];
+  legs.forEach(([az, d, inc], i) => {
+    const f = 'A' + (i + 1), t = 'A' + (i + 2);
+    hist.push(sh(f, t, d, az, inc));
+    hist.push(sh(t, '', 1.2 + ((i * 7) % 5) * 0.25, az - 90 + ((i * 13) % 20), 2));
+    hist.push(sh(t, '', 1.4 + ((i * 3) % 4) * 0.3, az + 90 - ((i * 11) % 20), -1));
+  });
+  S = {
+    hist, at: null, from: 'A12', to: 'A13', legIn: false,
+    link: 'on', card: true, view: 'plan', tool: '', menu: '', lastLine: 'wall', lastSym: 'boulder', toast: '', toastT: 0, pick: '', rec: null, ended: false, endSheet: false,
+    strokes: { plan: [], profile: [] }, undo: { plan: [], profile: [] }, redo: { plan: [], profile: [] },
+    cam: { plan: null, profile: null }, lrud: {}, media: {}, flash: false,
+  };
+  seedSketch();
+}
+function sh(from, to, d, az, inc) { return { from, to, kind: to ? 'leg' : 'splay', d: +d.toFixed(2), az: +((az + 360) % 360).toFixed(1), inc: +inc.toFixed(1), revised: false }; }
+let nid = 1;
+
+/* where every station is: plan (x east, y north) and profile (h along the survey, z up) */
+function layout() {
+  const pos = { A1: { x: 0, y: 0, z: 0, h: 0 } };
+  for (const s of S.hist) {
+    if (s.kind !== 'leg') continue;
+    const a = pos[s.from]; if (!a || pos[s.to]) continue;
+    const hz = s.d * Math.cos(s.inc * D2R);
+    pos[s.to] = { x: a.x + hz * Math.sin(s.az * D2R), y: a.y + hz * Math.cos(s.az * D2R), z: a.z + s.d * Math.sin(s.inc * D2R), h: a.h + hz };
+  }
+  return pos;
+}
+const P = (p) => S.view === 'plan' ? [p.x, p.y] : [p.h, p.z];
+function shotEnds(s, pos) {
+  const a = pos[s.from]; if (!a) return null;
+  if (s.kind === 'leg' && pos[s.to]) return [P(a), P(pos[s.to])];
+  const hz = s.d * Math.cos(s.inc * D2R);
+  const b = { x: a.x + hz * Math.sin(s.az * D2R), y: a.y + hz * Math.cos(s.az * D2R), z: a.z + s.d * Math.sin(s.inc * D2R), h: a.h };
+  return [P(a), P(b)];
+}
+/* walls already drawn on the trip so far, so the map is not empty */
+function seedSketch() {
+  const pos = layout(), ids = Object.keys(pos).sort((a, b) => +a.slice(1) - +b.slice(1)).slice(0, 10);
+  const side = (k) => ids.map((id, i) => {
+    const p = pos[id], q = pos[ids[Math.min(i + 1, ids.length - 1)]], r = pos[ids[Math.max(i - 1, 0)]];
+    const dx = q.x - r.x, dy = q.y - r.y, L = Math.hypot(dx, dy) || 1, w = (1.4 + 0.5 * Math.sin(i * 2.1 + k)) * (k ? 1 : -1);
+    return [p.x - dy / L * w, p.y + dx / L * w];
+  });
+  S.strokes.plan.push({ id: nid++, type: 'wall', pts: side(1) }, { id: nid++, type: 'wall', pts: side(0) });
+  S.strokes.plan.push({ id: nid++, type: 'sym', key: 'boulder', pts: [[pos.A6.x + 0.6, pos.A6.y - 0.4]] });
+  S.strokes.profile.push({ id: nid++, type: 'wall', pts: ids.map((id, i) => [pos[id].h, pos[id].z + 1.2 + 0.4 * Math.sin(i)]) });
+  S.strokes.profile.push({ id: nid++, type: 'wall', pts: ids.map((id, i) => [pos[id].h, pos[id].z - 0.9 - 0.3 * Math.cos(i * 1.3)]) });
+}
+fresh();
+
+/* ===================== helpers ===================== */
+const ic = (n, cls = 'i') => `<svg class="${cls}"><use href="#${n}"/></svg>`;
+const cur = () => S.hist[S.at ?? S.hist.length - 1];
+const reviewing = () => S.at !== null;
+const shotName = (h) => h.kind === 'leg' ? `${h.from} → ${h.to}` : `${h.from} splay`;
+const nextLabel = (l) => l.replace(/\d+$/, (n) => String(+n + 1));
+function toast(t) { S.toast = t; clearTimeout(S.toastT); S.toastT = setTimeout(() => { S.toast = ''; renderOverlay(); }, 1800); renderOverlay(); }
+const count = (st, k) => S.media[st]?.[k] ?? 0;
+function addMedia(st, k) { S.media[st] = S.media[st] ?? {}; S.media[st][k] = (S.media[st][k] ?? 0) + 1; }
+
+/* ===================== phone markup ===================== */
+const phone = document.getElementById('phone');
+function build() {
+  if (S.ended) {
+    phone.innerHTML = `<div class="top"><span class="here">Trip 14 ended</span></div><div class="ended"><div>
+      <p><b>${S.hist.length} shots · ${Object.keys(layout()).length} stations</b><br>Saved on the phone. Sync is queued for when there is signal.</p>
+      <button id="restart">Start survey</button></div></div>`;
+    return;
+  }
+  phone.innerHTML = `<div id="top"></div><div id="rec"></div>
+    <div class="canvas" id="canvas"><svg class="map" id="svg"><g id="world"></g></svg><div id="chrome"></div><div id="ov"></div></div>
+    <div class="card" id="card"></div><div id="sheet"></div>`;
+  wireCanvas();
+  renderAll();
+}
+function renderAll() { if (S.ended) return build(); renderTop(); renderRec(); renderChrome(); renderCard(); draw(); renderOverlay(); renderSheet(); renderDemo(); }
+
+function renderTop() {
+  const lost = S.link !== 'on';
+  document.getElementById('top').innerHTML = `<div class="top">
+    <span class="here">${S.from}<span>→</span>${S.to}</span><span class="grow"></span>
+    <button class="pill ${lost ? 'lost' : ''}" data-act="link"><span class="dot ${lost ? 'lost' : ''}"></span>${lost ? 'Reconnect' : 'X1'}</button>
+    <button class="pill" data-act="end">${ic('logout')}End</button></div>`;
+}
+function renderRec() {
+  const r = S.rec;
+  document.getElementById('rec').innerHTML = r ? `<div class="recbar"><span class="rd"></span><span class="grow">${r.kind === 'clip' ? 'Clip' : 'Voice note'} at ${r.st} · <b id="rect">0:00</b></span><button data-act="stoprec">${ic('square')}Stop</button></div>` : '';
+}
+function swatch(k) { // a short sample of a line type, drawn as it will be
+  const l = LINE[k];
+  return `<svg width="40" height="16" viewBox="0 0 40 16"><path d="M2 8H38" stroke="${l.color}" stroke-width="${l.w}" fill="none" ${l.dash ? `stroke-dasharray="${l.dash}"` : ''}/>${l.ticks ? `<path d="M6 8v${l.ticks * 0.6}M14 8v${l.ticks * 0.6}M22 8v${l.ticks * 0.6}M30 8v${l.ticks * 0.6}" stroke="${l.color}" stroke-width="1.3"/>` : ''}</svg>`;
+}
+function renderChrome() {
+  const v = S.view, t = S.tool;
+  const lineOn = !!LINE[t], symOn = t.startsWith('s:');
+  const lk = lineOn ? t : S.lastLine, sk = symOn ? t.slice(2) : S.lastSym;
+  const menu = S.menu === 'lines'
+    ? `<div class="menu" role="menu" aria-label="Lines">${Object.entries(LINE).map(([k, l]) => `<button class="${t === k ? 'on' : ''}" data-tool="${k}" role="menuitemradio" aria-checked="${t === k}">${swatch(k)}<span>${l.name}</span>${t === k ? `<span class="tick">${ic('check')}</span>` : ''}</button>`).join('')}</div>`
+    : S.menu === 'syms'
+    ? `<div class="menu" role="menu" aria-label="Symbols">${Object.entries(SYM).map(([k, n]) => `<button class="${t === 's:' + k ? 'on' : ''}" data-tool="s:${k}" role="menuitemradio" aria-checked="${t === 's:' + k}">${ic(k)}<span>${n}</span>${t === 's:' + k ? `<span class="tick">${ic('check')}</span>` : ''}</button>`).join('')}</div>`
+    : '';
+  document.getElementById('chrome').innerHTML = `
+    <div class="float" style="top:8px"><div class="seg"><button class="${v === 'plan' ? 'on' : ''}" data-view="plan">${ic('map')}Plan</button><button class="${v === 'profile' ? 'on' : ''}" data-view="profile">${ic('chart')}Profile</button></div><button data-act="fit" aria-label="Fit" style="height:36px;width:36px">${ic('fit')}</button></div>
+    <div class="tbar">
+      <div class="grp"><button class="ib" data-act="undo" aria-label="Undo drawing" ${S.undo[v].length ? '' : 'disabled'}>${ic('undo')}</button><button class="ib" data-act="redo" aria-label="Redo drawing" ${S.redo[v].length ? '' : 'disabled'}>${ic('redo')}</button></div>
+      <span class="grow"></span>
+      <button class="dd ${lineOn ? 'on' : ''} ${S.menu === 'lines' ? 'open' : ''}" data-menu="lines" aria-haspopup="menu" aria-expanded="${S.menu === 'lines'}">${ic(LINE_ICON[lk] ?? 'wall')}<span class="nm">${lineOn ? LINE[lk].name : 'Lines'}</span>${ic(S.menu === 'lines' ? 'down' : 'up')}</button>
+      <button class="dd ${symOn ? 'on' : ''} ${S.menu === 'syms' ? 'open' : ''}" data-menu="syms" aria-haspopup="menu" aria-expanded="${S.menu === 'syms'}">${ic(sk)}<span class="nm">${symOn ? SYM[sk] : 'Symbols'}</span>${ic(S.menu === 'syms' ? 'down' : 'up')}</button>
+      <button class="ib solo ${t === 'eraser' ? 'on' : ''}" data-tool="${t === 'eraser' ? '' : 'eraser'}" aria-label="Eraser" aria-pressed="${t === 'eraser'}">${ic('eraser')}</button>
+    </div>${menu}${t ? `<button class="donebtn" data-tool="">Done</button>` : ''}`;
+}
+const LINE_ICON = { wall: 'wall', dash: 'dash', ledge: 'ledge', pit: 'ledge', ceil: 'dash', floor: 'dash', water: 'water' };
+function renderCard() {
+  const h = cur(), rv = reviewing(), lost = S.link !== 'on';
+  const status = lost ? `<div class="status">${S.link === 'trying' ? 'Reconnecting to the X1…' : 'X1 link lost. Shots wait on the X1 until it is back.'}</div>` : '';
+  const rev = rv ? `<div class="rev"><span class="grow"><b>Shot ${S.at + 1} of ${S.hist.length}</b> · ${shotName(h)}${h.revised ? '<i>revised</i>' : ''}</span><button data-act="live">Latest ${ic('right')}</button></div>` : '';
+  const reading = `<div class="read ${rv ? 'past' : ''} ${S.flash ? 'flash' : ''}"><div class="num"><small>Tape</small><b>${h.d.toFixed(2)}</b></div><div class="num"><small>Compass</small><b>${h.az.toFixed(1)}</b></div><div class="num"><small>Clino</small><b>${h.inc.toFixed(1)}</b></div></div>`;
+  const ed = (k, lab) => `<label data-edit="${k}"><span>${lab}</span><b>${h[k] || '–'}</b>${ic('pen')}</label>`;
+  const names = rv
+    ? `<div class="names">${ed('from', 'From')}${h.kind === 'leg' ? ic('right') + ed('to', 'To') : ''}</div><div class="kind"><div class="seg"><button class="${h.kind === 'leg' ? 'on' : ''}" data-kind="leg">Leg</button><button class="${h.kind === 'splay' ? 'on' : ''}" data-kind="splay">Splay</button></div></div>`
+    : `<div class="names"><label data-name="from"><span>At</span><b>${S.from}</b>${ic('pen')}</label>${ic('right')}<label class="to" data-name="to"><span>Next</span><b>${S.to}</b>${ic('pen')}</label></div>`;
+  const w = S.lrud[S.from] ?? {};
+  const lrud = rv ? '' : `<div class="lrud">${['L', 'R', 'U', 'D'].map((k) => `<button class="${w[k] == null ? 'empty' : ''}" data-lrud="${k}"><span>${k}</span>${w[k] == null ? '–' : w[k].toFixed(1)}</button>`).join('')}</div>`;
+  const media = rv ? '' : `<div class="media">${[['photo', 'camera', 'Photo'], ['clip', 'video', 'Clip'], ['note', 'mic', 'Note']].map(([k, i, n]) => `<button data-media="${k}">${ic(i)}${n}${count(S.from, k) ? ` <small>${count(S.from, k)}</small>` : ''}</button>`).join('')}</div>`;
+  const prev = `<button data-act="prev" ${S.at === 0 ? 'disabled' : ''}>${ic('left')}Previous shot</button>`;
+  const dock = rv
+    ? `<div class="dock">${prev}<button class="main" data-act="nextshot">${S.at + 1 >= S.hist.length - 1 ? 'Latest shot' : 'Next shot'} ${ic('right', 'i l')}</button></div>`
+    : `<div class="dock">${prev}<button class="main ${S.legIn ? 'ready' : ''}" data-act="nextst">Next station ${S.to} ${ic('right', 'i l')}</button></div>`;
+  const mini = `<div class="minline"><button class="ic box" data-act="prev" aria-label="Previous shot" ${S.at === 0 ? 'disabled' : ''}>${ic('left')}</button>
+      <div class="grow">${h.d.toFixed(2)} · ${h.az.toFixed(1)}° · ${h.inc.toFixed(1)}°<small class="${rv ? 'past' : ''}">${rv ? `shot ${S.at + 1}/${S.hist.length}` : shotName(h)}</small></div>
+      ${rv ? `<button class="ic box" data-act="nextshot" aria-label="Next shot">${ic('right')}</button>` : `<button class="ic" data-act="card" aria-label="Open the card">${ic('up')}</button>`}</div>`;
+  document.getElementById('card').innerHTML = `<div class="grab" id="grab"><span></span></div>${status}` + (S.card ? rev + reading + names + lrud + media + dock : mini);
+  S.flash = false;
+}
+function renderOverlay() {
+  const ov = document.getElementById('ov'); if (!ov) return;
+  let html = '';
+  if (S.pick) {
+    const pos = layout()[S.pick];
+    if (pos) {
+      const [sx, sy] = toScreen(P(pos));
+      const box = document.getElementById('canvas').getBoundingClientRect();
+      const left = Math.max(6, Math.min(sx - 120, box.width - 290)), top = sy > box.height - 80 ? sy - 62 : sy + 16;
+      html += `<div class="pop" style="left:${left}px;top:${top}px"><b>${S.pick}</b>${[['photo', 'camera', 'Photo'], ['clip', 'video', 'Clip'], ['note', 'mic', 'Note']].map(([k, i, n]) => `<button data-media="${k}" data-st="${S.pick}">${ic(i)}${n}</button>`).join('')}</div>`;
+    }
+  }
+  if (S.toast) html += `<div class="toast">${S.toast}</div>`;
+  ov.innerHTML = html;
+}
+function renderSheet() {
+  const el = document.getElementById('sheet');
+  if (!S.endSheet) { el.innerHTML = ''; return; }
+  const n = Object.values(S.media).reduce((a, m) => a + (m.photo ?? 0) + (m.clip ?? 0) + (m.note ?? 0), 0);
+  el.innerHTML = `<div class="veil" data-act="endno"></div><div class="sheet"><h3>End trip?</h3>
+    <div class="row"><span>This trip</span><b>${S.hist.length} shots · ${Object.keys(layout()).length} stations · ${n} media</b></div>
+    <div class="row"><span>Sync</span><b>Queued for when there is signal</b></div>
+    <button class="hold" id="hold"><i></i>${ic('logout')}Hold to end trip</button>
+    <button data-act="endno">Back to survey</button></div>`;
+  wireHold();
+}
+function renderDemo() {
+  const off = S.ended || S.link !== 'on';
+  document.getElementById('d-leg').disabled = off;
+  document.getElementById('d-splay').disabled = off;
+  document.getElementById('d-drop').disabled = S.ended || S.link !== 'on';
+}
+
+/* ===================== the map ===================== */
+let W = 0, H = 0;
+function cam() {
+  if (!S.cam[S.view]) fit();
+  return S.cam[S.view];
+}
+function fit() {
+  const pos = layout(), pts = Object.values(pos).map(P);
+  for (const s of S.strokes[S.view]) pts.push(...s.pts);
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const bw = Math.max(...xs) - Math.min(...xs) + 4, bh = Math.max(...ys) - Math.min(...ys) + 4;
+  const s = Math.min((W - 70) / bw, (H - 100) / bh, 40);
+  S.cam[S.view] = { cx: (Math.min(...xs) + Math.max(...xs)) / 2 + 25 / s, cy: (Math.min(...ys) + Math.max(...ys)) / 2 - 20 / s, s };
+}
+const toScreen = ([x, y]) => { const c = cam(); return [(x - c.cx) * c.s + W / 2, -(y - c.cy) * c.s + H / 2]; };
+const toWorld = (sx, sy) => { const c = cam(); return [(sx - W / 2) / c.s + c.cx, -(sy - H / 2) / c.s + c.cy]; };
+const path = (pts) => pts.map((p, i) => { const [x, y] = toScreen(p); return `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`; }).join('');
+function ticks(pts, len = 6) {
+  let out = '', acc = 0;
+  const sp = pts.map(toScreen);
+  for (let i = 1; i < sp.length; i++) {
+    const [ax, ay] = sp[i - 1], [bx, by] = sp[i], L = Math.hypot(bx - ax, by - ay);
+    for (let t = (10 - acc) ; t < L; t += 10) { const x = ax + (bx - ax) * t / L, y = ay + (by - ay) * t / L, nx = -(by - ay) / L * len, ny = (bx - ax) / L * len; out += `M${x.toFixed(1)},${y.toFixed(1)}l${nx.toFixed(1)},${ny.toFixed(1)}`; }
+    acc = (acc + L) % 10;
+  }
+  return out;
+}
+function draw() {
+  const svg = document.getElementById('svg'); if (!svg) return;
+  const r = svg.getBoundingClientRect(); W = r.width; H = r.height;
+  const pos = layout();
+  let g = '';
+  // grid, 5 m
+  const c = cam(), step = 5 * c.s;
+  if (step > 14) {
+    const [wx0, wy0] = toWorld(0, 0), x0 = Math.floor(wx0 / 5) * 5, y0 = Math.ceil(wy0 / 5) * 5;
+    for (let x = x0; ; x += 5) { const [sx] = toScreen([x, 0]); if (sx > W) break; g += `<path d="M${sx},0V${H}" stroke="#1a2631"/>`; }
+    for (let y = y0; ; y -= 5) { const [, sy] = toScreen([0, y]); if (sy > H) break; g += `<path d="M0,${sy}H${W}" stroke="#1a2631"/>`; }
+  }
+  // drawn lines and symbols
+  for (const s of S.strokes[S.view]) {
+    if (s.type === 'sym') { const [x, y] = toScreen(s.pts[0]); g += `<g color="#cfd8e0"><use href="#${s.key}" x="${x - 10}" y="${y - 10}" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>`; continue; }
+    const l = LINE[s.type];
+    g += `<path d="${path(s.pts)}" fill="none" stroke="${l.color}" stroke-width="${l.w}" stroke-linecap="round" stroke-linejoin="round" ${l.dash ? `stroke-dasharray="${l.dash}"` : ''}/>`;
+    if (l.ticks) g += `<path d="${ticks(s.pts, l.ticks)}" stroke="${l.color}" stroke-width="1.4" fill="none"/>`;
+  }
+  if (live) g += `<path d="${path(live.pts)}" fill="none" stroke="${LINE[live.type].color}" stroke-width="${LINE[live.type].w}" stroke-linecap="round" stroke-linejoin="round" ${LINE[live.type].dash ? `stroke-dasharray="${LINE[live.type].dash}"` : ''}/>`;
+  // shots: splays thin, legs gold; the shot on screen in the card lit
+  const here = S.at;
+  S.hist.forEach((s, i) => {
+    const e = shotEnds(s, pos); if (!e) return;
+    const lit = here === i;
+    g += `<path d="${path(e)}" stroke="${lit ? '#188cff' : s.kind === 'leg' ? '#f0b24a' : '#5d6f80'}" stroke-width="${lit ? 4 : s.kind === 'leg' ? 1.6 : 0.8}" stroke-linecap="round"/>`;
+  });
+  for (const [id, p] of Object.entries(pos)) {
+    const [x, y] = toScreen(P(p));
+    const m = S.media[id], has = m && (m.photo || m.clip || m.note);
+    g += `<circle cx="${x}" cy="${y}" r="3.2" fill="#f0b24a"/><text x="${x + 7}" y="${y - 6}" fill="#a9b8c6" font-size="11">${id}</text>`;
+    if (has) g += `<g color="#188cff"><use href="#camera" x="${x + 7}" y="${y + 2}" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4"/></g>`;
+    if (id === S.from) g += `<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="#2fb36d" stroke-width="2"/>`;
+    if (id === S.pick) g += `<circle cx="${x}" cy="${y}" r="13" fill="none" stroke="#188cff" stroke-width="2"/>`;
+  }
+  document.getElementById('world').innerHTML = g;
+}
+
+/* drawing, panning, pinching, erasing, picking a station */
+let live = null;
+function wireCanvas() {
+  const el = document.getElementById('canvas'), svg = document.getElementById('svg');
+  const ptrs = new Map(); let pan = null, pinch = null, moved = false;
+  const local = (e) => { const r = svg.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  svg.addEventListener('pointerdown', (e) => {
+    if (S.menu) { S.menu = ''; renderChrome(); return; }
+    svg.setPointerCapture(e.pointerId);
+    const p = local(e); ptrs.set(e.pointerId, p); moved = false;
+    if (ptrs.size === 2) { live = null; const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: cam().s, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], c: { ...cam() } }; pan = null; return; }
+    const t = S.tool;
+    if (t && LINE[t]) { live = { type: t, pts: [toWorld(...p)] }; return; }
+    if (t.startsWith('s:')) { add({ id: nid++, type: 'sym', key: t.slice(2), pts: [toWorld(...p)] }); return; }
+    if (t === 'eraser') { erase(p); pan = { p, c: { ...cam() }, erasing: true }; return; }
+    pan = { p, c: { ...cam() } };
+  });
+  svg.addEventListener('pointermove', (e) => {
+    if (!ptrs.has(e.pointerId)) return;
+    const p = local(e); ptrs.set(e.pointerId, p);
+    if (pinch && ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const s = Math.max(2, Math.min(200, pinch.s * d / pinch.d));
+      S.cam[S.view] = { s, cx: pinch.c.cx - (mid[0] - pinch.mid[0]) / s, cy: pinch.c.cy + (mid[1] - pinch.mid[1]) / s };
+      draw(); renderOverlay(); return;
+    }
+    if (live) { const w = toWorld(...p), l = live.pts[live.pts.length - 1], c = cam(); if (Math.hypot(w[0] - l[0], w[1] - l[1]) * c.s > 3) { live.pts.push(w); draw(); } return; }
+    if (pan?.erasing) { erase(p); return; }
+    if (pan) { const dx = p[0] - pan.p[0], dy = p[1] - pan.p[1]; if (Math.hypot(dx, dy) > 4) moved = true; if (moved) { S.cam[S.view] = { ...pan.c, cx: pan.c.cx - dx / pan.c.s, cy: pan.c.cy + dy / pan.c.s }; draw(); renderOverlay(); } }
+  });
+  const up = (e) => {
+    const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId);
+    if (pinch) { if (ptrs.size < 2) pinch = null; return; }
+    if (live) { if (live.pts.length > 1) add({ id: nid++, type: live.type, pts: live.pts }); live = null; draw(); return; }
+    if (pan && !moved && !pan.erasing && p) { // a tap with no tool: a station, or nothing
+      const pos = layout(); let best = '', bd = 18;
+      for (const [id, q] of Object.entries(pos)) { const [x, y] = toScreen(P(q)), d = Math.hypot(x - p[0], y - p[1]); if (d < bd) { bd = d; best = id; } }
+      S.pick = best === S.pick ? '' : best; draw(); renderOverlay();
+    }
+    pan = null;
+  };
+  svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+  svg.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const p = local(e), before = toWorld(...p), c = cam(), s = Math.max(2, Math.min(200, c.s * Math.exp(-e.deltaY * 0.002)));
+    S.cam[S.view] = { s, cx: before[0] - (p[0] - W / 2) / s, cy: before[1] + (p[1] - H / 2) / s };
+    draw(); renderOverlay();
+  }, { passive: false });
+  new ResizeObserver(() => { draw(); renderOverlay(); }).observe(el);
+}
+function add(item) { S.strokes[S.view].push(item); S.undo[S.view].push({ op: 'add', item }); S.redo[S.view] = []; renderChrome(); draw(); }
+function erase(p) {
+  const list = S.strokes[S.view];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const hit = list[i].pts.some((q) => { const [x, y] = toScreen(q); return Math.hypot(x - p[0], y - p[1]) < (list[i].type === 'sym' ? 16 : 12); });
+    if (hit) { const [item] = list.splice(i, 1); S.undo[S.view].push({ op: 'del', item }); S.redo[S.view] = []; renderChrome(); draw(); return; }
+  }
+}
+function undoRedo(from, to) {
+  const v = S.view, a = S[from][v].pop(); if (!a) return;
+  const list = S.strokes[v];
+  if ((a.op === 'add') === (from === 'undo')) list.splice(list.indexOf(a.item), 1); else list.push(a.item);
+  S[to][v].push(a); renderChrome(); draw();
+}
+
+/* ===================== survey ===================== */
+function receive(kind) {
+  if (S.link !== 'on') return;
+  const pos = layout(), standing = pos[S.from];
+  const lastLeg = [...S.hist].reverse().find((s) => s.kind === 'leg');
+  const az = (lastLeg?.az ?? 200) + (Math.random() * 40 - 20);
+  const s = kind === 'leg' ? sh(S.from, S.to, 3.5 + Math.random() * 3, az, -8 + Math.random() * 10) : sh(S.from, '', 0.8 + Math.random() * 2.2, az + (Math.random() < 0.5 ? -90 : 90) + Math.random() * 30 - 15, -10 + Math.random() * 20);
+  if (kind === 'leg' && pos[S.to]) s.to = S.to; // shot again to the same station: kept, both stand
+  S.hist.push(s); S.at = null; S.flash = true;
+  if (kind === 'leg') S.legIn = true;
+  if (kind === 'splay') { // a splay near a side fills that wall's number
+    const rel = ((s.az - az + 540) % 360) - 180, w = S.lrud[S.from] = S.lrud[S.from] ?? {};
+    if (Math.abs(s.inc) > 45) w[s.inc > 0 ? 'U' : 'D'] = s.d; else w[rel < 0 ? 'L' : 'R'] = s.d * Math.cos(s.inc * D2R);
+  }
+  // keep the new end on screen
+  const e = shotEnds(s, layout());
+  if (e) { const [x, y] = toScreen(e[1]); if (x < 20 || x > W - 60 || y < 100 || y > H - 20) { const c = cam(); S.cam[S.view] = { ...c, cx: e[1][0], cy: e[1][1] }; } }
+  renderAll();
+}
+function nextStation() { S.from = S.to; S.to = nextLabel(S.to); S.legIn = false; S.at = null; S.pick = ''; renderAll(); }
+function prevShot() { S.at = Math.max(0, (S.at ?? S.hist.length - 1) - 1); S.pick = ''; renderAll(); }
+function nextShot() { if (S.at === null) return; S.at = S.at + 1 >= S.hist.length - 1 ? null : S.at + 1; renderAll(); }
+function revise(field, value) {
+  const h = cur(); h[field] = value; h.revised = true;
+  if (field === 'kind' && value === 'leg' && !h.to) h.to = nextLabel(h.from);
+  if (field === 'kind' && value === 'splay') h.to = '';
+  renderAll();
+}
+function media(kind, st) {
+  S.pick = '';
+  if (kind === 'photo') { addMedia(st, 'photo'); toast(`Photo at ${st}`); renderAll(); return; }
+  if (S.rec) return;
+  S.rec = { kind, st, t0: Date.now() };
+  S.rec.timer = setInterval(() => { const el = document.getElementById('rect'); if (el) { const s = Math.floor((Date.now() - S.rec.t0) / 1000); el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; } }, 250);
+  renderAll();
+}
+function stopRec() { const r = S.rec; clearInterval(r.timer); addMedia(r.st, r.kind); S.rec = null; toast(`${r.kind === 'clip' ? 'Clip' : 'Voice note'} kept at ${r.st}`); renderAll(); }
+function wireHold() {
+  const b = document.getElementById('hold'); if (!b) return;
+  let t0 = 0, raf = 0;
+  const bar = b.querySelector('i');
+  const tick = () => { const f = Math.min(1, (Date.now() - t0) / 1200); bar.style.width = f * 100 + '%'; if (f >= 1) { S.ended = true; S.endSheet = false; build(); return; } raf = requestAnimationFrame(tick); };
+  const stop = () => { cancelAnimationFrame(raf); bar.style.width = '0'; };
+  b.addEventListener('pointerdown', () => { t0 = Date.now(); tick(); });
+  b.addEventListener('pointerup', stop); b.addEventListener('pointerleave', stop);
+}
+
+/* ===================== taps ===================== */
+phone.addEventListener('click', (e) => {
+  const q = (sel) => e.target.closest(sel);
+  if (q('#restart')) { fresh(); build(); return; }
+  if (q('#grab')) { if (dragged) { dragged = false; return; } S.card = !S.card; renderAll(); return; }
+  const ed = q('[data-edit]');
+  if (ed) { const v = prompt(`Rename ${ed.dataset.edit === 'from' ? 'From' : 'To'} for this shot`, cur()[ed.dataset.edit]); if (v && v.trim()) revise(ed.dataset.edit, v.trim().toUpperCase()); return; }
+  const nm = q('[data-name]');
+  if (nm) { const k = nm.dataset.name, v = prompt(k === 'from' ? 'Station you are at' : 'Station the next leg goes to', S[k]); if (v && v.trim()) { S[k] = v.trim().toUpperCase(); renderAll(); } return; }
+  const lr = q('[data-lrud]');
+  if (lr) { const k = lr.dataset.lrud, v = prompt(`${k} at ${S.from} (m)`, S.lrud[S.from]?.[k] ?? ''); if (v !== null && v.trim() !== '' && !isNaN(+v)) { (S.lrud[S.from] = S.lrud[S.from] ?? {})[k] = +v; renderAll(); } return; }
+  const md = q('[data-media]');
+  if (md) return media(md.dataset.media, md.dataset.st || S.from);
+  const kd = q('[data-kind]'); if (kd) return revise('kind', kd.dataset.kind);
+  const mn = q('[data-menu]'); if (mn) { S.menu = S.menu === mn.dataset.menu ? '' : mn.dataset.menu; renderChrome(); return; }
+  const tl = q('[data-tool]'); if (tl) { const k = tl.dataset.tool; S.tool = k; if (LINE[k]) S.lastLine = k; if (k.startsWith('s:')) S.lastSym = k.slice(2); S.menu = ''; S.pick = ''; renderChrome(); draw(); renderOverlay(); return; }
+  const vw = q('[data-view]'); if (vw) { S.view = vw.dataset.view; S.pick = ''; renderAll(); return; }
+  const a = q('[data-act]')?.dataset.act;
+  if (!a) return;
+  ({
+    prev: prevShot, nextshot: nextShot, nextst: nextStation, card: () => { S.card = true; renderAll(); },
+    live: () => { S.at = null; renderAll(); },
+    fit: () => { fit(); draw(); renderOverlay(); },
+    undo: () => undoRedo('undo', 'redo'), redo: () => undoRedo('redo', 'undo'),
+    stoprec: stopRec,
+    end: () => { S.endSheet = true; renderSheet(); }, endno: () => { S.endSheet = false; renderSheet(); },
+    link: () => { if (S.link === 'on') return; S.link = 'trying'; renderAll(); setTimeout(() => { S.link = 'on'; toast('X1 connected'); renderAll(); }, 1200); },
+  })[a]?.();
+});
+// the card's handle also drags: up opens, down closes
+let gy = null, dragged = false;
+phone.addEventListener('pointerdown', (e) => { if (e.target.closest('#grab')) { gy = e.clientY; dragged = false; } });
+window.addEventListener('pointerup', (e) => { if (gy === null) return; const dy = e.clientY - gy; gy = null; if (Math.abs(dy) > 20) { dragged = true; S.card = dy < 0; renderAll(); } });
+
+document.getElementById('d-leg').onclick = () => receive('leg');
+document.getElementById('d-splay').onclick = () => receive('splay');
+document.getElementById('d-drop').onclick = () => { S.link = 'lost'; renderAll(); };
+build();
+</script>
+</body>
+</html>

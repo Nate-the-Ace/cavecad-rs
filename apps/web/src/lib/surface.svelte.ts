@@ -399,8 +399,12 @@ export async function adoptSurfaceParts(parts: SurfaceParts): Promise<void> {
   surface.version++;
 }
 
-setSurfacePartsSource(currentSurfaceParts);
-setSurfaceAdopter(adoptSurfaceParts);
+// After every module has run: files.ts and this module import each other, and when this one is evaluated first
+// (the harness's import order) files.ts's hook slots do not exist yet.
+queueMicrotask(() => {
+  setSurfacePartsSource(currentSurfaceParts);
+  setSurfaceAdopter(adoptSurfaceParts);
+});
 
 /** The device's position from its GPS (one fix, as exact as it will give): coordinates stay on this screen. */
 function devicePosition(): Promise<{ lat: number; lon: number; accuracy: number }> {

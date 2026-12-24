@@ -6,7 +6,7 @@
 use cave_doc::{Action, ActorId, Document, Field, Kind, Value};
 use cave_id::Id;
 use cave_team::{
-    add_member, caver_id, contributors, merge, note_by, photo_by, resolve, set_note_by,
+    add_member, caver_id, contributors, merge, note_by, photo_by, resolve, set_draws, set_note_by,
     set_photo_by, set_role, team,
 };
 
@@ -272,4 +272,58 @@ fn who_recorded_a_note_follows_a_merge_made_meanwhile_in_either_order() {
     }
     assert_eq!(ab, ba);
     assert_eq!(note_by(&ab, note), Some(ana));
+}
+
+#[test]
+fn what_a_member_draws_converges_and_keeps_their_role() {
+    let (base, trips) = cave();
+    let mut base = device(&base, 1);
+    run(&mut base, |d| add_member(d, trips[0], "Ana Ruiz"));
+    run(&mut base, |d| {
+        set_role(d, trips[0], caver_id("Ana Ruiz").unwrap(), "instruments")
+    });
+    base.take_outbox();
+    let ana = caver_id("Ana Ruiz").unwrap();
+    let (mut a, mut b) = (device(&base, 2), device(&base, 3));
+    run(&mut a, |d| set_draws(d, trips[0], ana, "profile, plan"));
+    run(&mut b, |d| set_draws(d, trips[0], ana, "section"));
+    exchange(&mut a, &mut b);
+    assert_eq!(a, b);
+    let m = team(&a, trips[0])
+        .into_iter()
+        .find(|m| m.caver == ana)
+        .unwrap();
+    assert_eq!(m.role, "instruments");
+    assert!(
+        m.draws == "plan,profile" || m.draws == "section",
+        "one device's draws win whole: {}",
+        m.draws
+    );
+}
+
+#[test]
+fn draws_given_to_a_caver_merged_away_meanwhile_show_under_the_survivor() {
+    let (mut base, trips) = cave();
+    run(&mut base, |d| add_member(d, trips[0], "Ana Ruis"));
+    run(&mut base, |d| add_member(d, trips[1], "Ana Ruiz"));
+    base.take_outbox();
+    let (typo, ana) = (caver_id("Ana Ruis").unwrap(), caver_id("Ana Ruiz").unwrap());
+    let (mut a, mut b) = (device(&base, 2), device(&base, 3));
+    run(&mut a, |d| merge(d, typo, ana));
+    // the other phone has not seen the merge: it puts the misspelt name on trip 2 to draw sections
+    run(&mut b, |d| add_member(d, trips[1], "Ana Ruis"));
+    run(&mut b, |d| set_draws(d, trips[1], typo, "section"));
+    let (sa, sb) = (a.take_outbox(), b.take_outbox());
+    let mut ab = base.clone();
+    for op in sa.iter().chain(&sb) {
+        ab.apply(op).unwrap();
+    }
+    let mut ba = base.clone();
+    for op in sb.iter().chain(&sa) {
+        ba.apply(op).unwrap();
+    }
+    assert_eq!(ab, ba, "the same cave in either sync order");
+    let t = team(&ab, trips[1]);
+    assert_eq!(t.len(), 1);
+    assert_eq!((t[0].caver, t[0].draws.as_str()), (ana, "section"));
 }

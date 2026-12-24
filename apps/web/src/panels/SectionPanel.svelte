@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { caveMode } from '../lib/cave-mode.svelte';
   import { drawGrips } from '../lib/grips';
   import { paneGripHover } from '../lib/grip-menu.svelte';
   import { phone } from '../lib/phone.svelte';
@@ -176,7 +177,8 @@ import { planFrame } from '../lib/snap-types';
   function refresh() {
     if (!ready) return;
     stations = engine.sectionStations(cave.adjusted, true, wireFilter());
-    if (!stations.some((s) => s.id === cave.station)) cave.station = (stations.find((s) => s.outlined) ?? stations[0])?.id ?? '';
+    // a station the survey has not reached (`ahead:<name>`, cave mode's At chip) is kept: its section is drawn ahead
+    if (!cave.station.startsWith('ahead:') && !stations.some((s) => s.id === cave.station)) cave.station = (stations.find((s) => s.outlined) ?? stations[0])?.id ?? '';
     section = cave.station ? engine.sectionAt(cave.adjusted, cave.station, true, wireFilter()) : null;
     placed = cave.station ? engine.scanPlacements(`section:${cave.station}`, cave.adjusted).filter((p) => scanTripShown(p.trip) && have(p.path)) : [];
     fixedHere = !!cave.station && engine.scene(cave.adjusted).stations.some((x) => x.id === cave.station && x.benchmark);
@@ -943,29 +945,31 @@ import { planFrame } from '../lib/snap-types';
       openContextMenu(e.clientX, e.clientY, lineItems('section', similar, editWords));
     }}
   ></canvas>
-  <div class="bar" bind:clientHeight={barH}>
+  <!-- cave mode: the At chip (PhoneSectionAt) picks the station; the map keeps only that -->
+  <div class="bar" class:gone={caveMode.on && phone.on} bind:clientHeight={barH}>
     <button title="Previous station" disabled={index <= 0} onclick={() => step(-1)}><ChevronLeft size={15} /></button>
     <select bind:value={cave.station} aria-label="Station">
       {#each stations as s}<option value={s.id}>{s.label}{s.outlined ? '' : ' (no walls)'}{s.sketches ? ` · ${s.sketches} sketch${s.sketches === 1 ? '' : 'es'}` : ''}</option>{/each}
     </select>
     <button title="Next station" disabled={index < 0 || index >= stations.length - 1} onclick={() => step(1)}><ChevronRight size={15} /></button>
-    {#if phone.on}
+    {#if phone.on && !caveMode.on}
       <!-- the phone has no ribbon: this Cross Section's own scans switch stays here (the Map and the Profile keep theirs) -->
       <label class="show" title="Show the scanned section pages aligned under this Cross Section (only here; the Map and the Profile have their own)"><input type="checkbox" checked={option('showScansSection', true)} onchange={(e) => setOption('showScansSection', e.currentTarget.checked)} /> Scans</label>
     {/if}
     <PanelUndo scope="section" label="in this cross section" />
     <button title="Fit (or double middle-click)" onclick={fit}><Maximize size={15} /></button>
   </div>
-  {#if ready && !stations.length}
+  {#if ready && !stations.length && !cave.station.startsWith('ahead:')}
     <div class="empty">No surveyed legs</div>
   {:else if message}
     <div class="note warn" role="status">{message}</div>
-  {:else if caption}
+  {:else if caption && !(caveMode.on && !section?.note)}
     <div class="note" class:warn={!!section?.note} role="status">{caption}</div>
   {/if}
 </div>
 
 <style>
+  .bar.gone { display: none; }
   .section { position: relative; height: 100%; overflow: hidden; background: var(--panel-2); }
   canvas { position: absolute; inset: 0; display: block; touch-action: none; outline: none; }
   .bar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; width: fit-content; max-width: calc(100% - 16px); }

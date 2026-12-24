@@ -165,10 +165,9 @@ pub fn sketches_by_station(
         if e.text(Field::FeatureView) != cave_draw::VIEW_SECTION || !filter.thing_shown(doc, id) {
             continue;
         }
-        let (Some(station), Value::Path(Some(path))) = (
-            e.reference(Field::FeatureStation),
-            e.get(Field::FeaturePath),
-        ) else {
+        let (Some(station), Value::Path(Some(path))) =
+            (cave_draw::sketch_station(doc, e), e.get(Field::FeaturePath))
+        else {
             continue;
         };
         out.entry(station).or_default().push(SectionSketch {
@@ -297,7 +296,7 @@ pub fn section_stations(
         if let Some(e) = doc.entity(id)
             && e.text(Field::FeatureView) == cave_draw::VIEW_SECTION
             && filter.thing_shown(doc, id)
-            && let Some(st) = e.reference(Field::FeatureStation)
+            && let Some(st) = cave_draw::sketch_station(doc, e)
         {
             *counts.entry(st).or_default() += 1;
         }
@@ -359,7 +358,44 @@ pub(crate) fn section_frames(doc: &Document, use_adjustment: bool) -> HashMap<Id
     out
 }
 
-/// The section at `station` (an id as text), or `None` when it is not a station on any leg.
+/// The sketches drawn ahead at the name `label` that no station of that name holds yet.
+fn sketches_ahead(doc: &Document, label: &str, filter: &ViewFilter) -> Vec<SectionSketch> {
+    let want = label.trim().to_lowercase();
+    doc.ids_of(Kind::Feature)
+        .into_iter()
+        .filter_map(|id| {
+            let e = doc.entity(id)?;
+            (e.text(Field::FeatureView) == cave_draw::VIEW_SECTION
+                && e.reference(Field::FeatureStation).is_none()
+                && e.text(Field::FeatureStationLabel).trim().to_lowercase() == want
+                && filter.thing_shown(doc, id))
+            .then_some(id)
+        })
+        .filter_map(|id| {
+            let e = doc.entity(id)?;
+            let Value::Path(Some(path)) = e.get(Field::FeaturePath) else {
+                return None;
+            };
+            Some(SectionSketch {
+                id: id.to_string(),
+                kind: e.text(Field::FeatureType),
+                points: path.points().iter().map(|p| [p.x, p.y]).collect(),
+                widths: path.widths().map(<[f64]>::to_vec),
+                closed: matches!(path, cave_geom::Path::Spline { closed: true, .. }),
+                text: e.text(Field::FeatureText),
+                style: e.text(Field::FeatureStyle),
+                look: cave_draw::item_look_text(e),
+                layer: crate::own_layer_text(doc, id),
+                straight: e.text(Field::FeatureStraight),
+                locked: filter.thing_locked(doc, id),
+            })
+        })
+        .collect()
+}
+
+/// The section at `station` (an id as text), or `None` when it is not a station on any leg. `ahead:<name>` (a station
+/// the survey has not reached, [`cave_draw::AHEAD`]) is that station's section once a station of the name is on a leg,
+/// else an empty section holding the sketches drawn ahead at that name, drawn upright (across east, up up).
 pub fn section_at(
     doc: &Document,
     use_adjustment: bool,
@@ -367,6 +403,28 @@ pub fn section_at(
     fill_gaps: bool,
     filter: &ViewFilter,
 ) -> Option<StationSection> {
+    if let Some(label) = station.strip_prefix(cave_draw::AHEAD) {
+        if let Some(real) = cave_draw::station_by_label(doc, label)
+            && let Some(s) = section_at(doc, use_adjustment, &real.to_string(), fill_gaps, filter)
+        {
+            return Some(s);
+        }
+        let label = label.trim().to_string();
+        return (!label.is_empty()).then(|| StationSection {
+            id: station.to_string(),
+            label: label.clone(),
+            outline: Vec::new(),
+            measured: Vec::new(),
+            inferred: false,
+            up_means: "up".into(),
+            note: Some(format!(
+                "Drawing ahead at {label} · placed when the survey reaches {label}"
+            )),
+            sketches: sketches_ahead(doc, &label, filter),
+            right: [1.0, 0.0, 0.0],
+            up: [0.0, 0.0, 1.0],
+        });
+    }
     let id: Id = station.parse().ok()?;
     let rings = leg_rings(doc, use_adjustment, fill_gaps, filter);
     let (leg, at_end) = pick(&rings, id)?;
@@ -413,7 +471,7 @@ pub fn section_at(
 mod tests {
     use super::*;
     use cave_doc::ActorId;
-    use cave_id::SeqIds;
+    use cave_id::{IdSource, SeqIds};
 
     const BOX: &str = r#"{"unit":"m","name":"b","trips":[{"name":"b","startLrud":{"left":1,"right":1,"up":1,"down":1}}],"shots":[
         {"from":"A1","to":"A2","distance":10,"azimuth":0,"inclination":0,"left":1,"right":1,"up":1,"down":1},
@@ -626,5 +684,131 @@ mod tests {
                 "{name}: something has an outline ({noted} noted)"
             );
         }
+    }
+
+    /// A shot from `from` to a new station `to`, as the X1 phone writes it (raw actions: this crate has no notebook).
+    fn shoot(d: &mut Document, from: &str, to: &str, ids: &mut SeqIds) {
+        let from_id: Id = station(d, from).parse().unwrap();
+        let st = ids.next_id();
+        let shot = ids.next_id();
+        let trip = d.ids_of(Kind::Trip)[0];
+        d.edit(vec![
+            cave_doc::Action::Create {
+                id: st,
+                kind: Kind::Station,
+            },
+            cave_doc::Action::Set {
+                id: st,
+                field: Field::StationLabel,
+                value: Value::Text(to.into()),
+            },
+            cave_doc::Action::Create {
+                id: shot,
+                kind: Kind::Shot,
+            },
+            cave_doc::Action::Set {
+                id: shot,
+                field: Field::ShotTrip,
+                value: Value::Ref(Some(trip)),
+            },
+            cave_doc::Action::Set {
+                id: shot,
+                field: Field::ShotFrom,
+                value: Value::Ref(Some(from_id)),
+            },
+            cave_doc::Action::Set {
+                id: shot,
+                field: Field::ShotTo,
+                value: Value::Ref(Some(st)),
+            },
+            cave_doc::Action::Set {
+                id: shot,
+                field: Field::ShotDistance,
+                value: Value::Number(Some(10.0)),
+            },
+            cave_doc::Action::Set {
+                id: shot,
+                field: Field::ShotAzimuth,
+                value: Value::Number(Some(0.0)),
+            },
+            cave_doc::Action::Set {
+                id: shot,
+                field: Field::ShotInclination,
+                value: Value::Number(Some(0.0)),
+            },
+            cave_doc::Action::Set {
+                id: shot,
+                field: Field::ShotOrder,
+                value: Value::Number(Some(99.0)),
+            },
+        ])
+        .unwrap();
+    }
+
+    #[test]
+    fn a_section_drawn_ahead_waits_by_name_and_lands_when_the_survey_arrives() {
+        let mut d = doc(BOX);
+        let mut ids = SeqIds::new(0xa4);
+        let (_, a) = cave_draw::section_sketch_ahead(
+            &mut ids,
+            "wall",
+            "a4",
+            &[[-1.0, 0.0], [0.0, 1.0], [1.0, 0.0]],
+            None,
+        )
+        .unwrap();
+        d.edit(a).unwrap();
+        let ahead = section_at(&d, false, "ahead:A4", true, &all()).unwrap();
+        assert_eq!((ahead.sketches.len(), ahead.outline.len()), (1, 0));
+        assert!(
+            ahead
+                .note
+                .unwrap()
+                .contains("placed when the survey reaches A4")
+        );
+        assert!(section_at(&d, false, "ahead:", true, &all()).is_none());
+        shoot(&mut d, "A3", "A4", &mut ids);
+        let here = at(&d, "A4");
+        assert_eq!(
+            here.sketches.len(),
+            1,
+            "the sketch is on A4 now, matched by name"
+        );
+        assert_eq!(
+            section_at(&d, false, "ahead:A4", true, &all()).unwrap().id,
+            station(&d, "A4"),
+            "ahead: now opens the real station"
+        );
+    }
+
+    #[test]
+    fn a_section_ahead_and_the_shot_that_reaches_it_agree_in_either_sync_order() {
+        let mut base = doc(BOX);
+        base.take_outbox();
+        let mut a = base.clone();
+        a.set_actor(ActorId(2));
+        let mut b = base.clone();
+        b.set_actor(ActorId(3));
+        let (_, acts) = cave_draw::section_sketch_ahead(
+            &mut SeqIds::new(0xa),
+            "wall",
+            "A4",
+            &[[0.0, 0.0], [1.0, 1.0]],
+            None,
+        )
+        .unwrap();
+        a.edit(acts).unwrap();
+        shoot(&mut b, "A3", "A4", &mut SeqIds::new(0xb));
+        let (sa, sb) = (a.take_outbox(), b.take_outbox());
+        let mut ab = base.clone();
+        for op in sa.iter().chain(&sb) {
+            ab.apply(op).unwrap();
+        }
+        let mut ba = base.clone();
+        for op in sb.iter().chain(&sa) {
+            ba.apply(op).unwrap();
+        }
+        assert_eq!(ab, ba);
+        assert_eq!(at(&ab, "A4").sketches.len(), 1);
     }
 }

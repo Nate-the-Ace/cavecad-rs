@@ -12,7 +12,13 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>CaveCAD turns your voice notes into text on this device. The recording never leaves it.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>CaveCAD connects to your survey instrument (such as a Cavway X1) over Bluetooth to take shots straight into the notebook.</string>
+	<string>CaveCAD connects to your survey instrument (such as a Cavway X1) over Bluetooth to take shots straight into the notebook, and to other phones on your trip to share the survey underground.</string>
+	<!-- SPIKE (2026-12-23, peer link): keep phone-to-phone links open with the screen locked, as hub and as client. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-central</string>
+		<string>bluetooth-peripheral</string>
+	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>CaveCAD uses your location to place the cave entrance on the map and find the likely entrance nearby.</string>
 </dict>

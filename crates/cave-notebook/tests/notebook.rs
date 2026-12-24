@@ -5,8 +5,8 @@ use cave_doc::{ActorId, Document, Field, History, Kind};
 use cave_draw::Walls;
 use cave_id::{Id, SeqIds};
 use cave_notebook::{
-    Reading, RowKind, add_shot, new_trip, page, remove_shot, rename_station, set_reading,
-    set_trip_declination, set_walls, trips,
+    Reading, RowKind, add_shot, new_trip, page, remove_shot, rename_station, revise_shot,
+    set_reading, set_trip_declination, set_walls, trips,
 };
 
 fn load(name: &str) -> Document {
@@ -1005,4 +1005,67 @@ fn deleting_a_trip_hands_its_scan_pages_on_and_undo_puts_them_back() {
     );
     assert_eq!(trim(&doc, second, "map", "book/p.png"), None);
     assert_eq!(holder(&doc, "book/p.png"), Some(first));
+}
+
+#[test]
+fn revising_a_shot_moves_its_ends_and_kind_and_keeps_its_readings() {
+    let mut doc = load("PitfallCave");
+    let mut h = History::new();
+    let trip = trips(&doc)[3].id;
+    let mut ids = SeqIds::new(0xbeef);
+    let (shot, a) = add_shot(&doc, &mut ids, trip, "A1", "NEW1", false).unwrap();
+    apply(&mut doc, &mut h, a);
+    let a = set_reading(&doc, shot, Reading::Distance, Some(4.5)).unwrap();
+    apply(&mut doc, &mut h, a);
+    let before = doc.entity(shot).unwrap().number(Field::ShotDistance);
+    // renamed To (a new name makes a station), then a splay, then a leg again
+    let a = revise_shot(&doc, &mut ids, shot, "A1", "NEW2").unwrap();
+    apply(&mut doc, &mut h, a);
+    let to = doc.entity(shot).unwrap().reference(Field::ShotTo).unwrap();
+    assert_eq!(doc.entity(to).unwrap().text(Field::StationLabel), "NEW2");
+    let a = revise_shot(&doc, &mut ids, shot, "A1", "").unwrap();
+    apply(&mut doc, &mut h, a);
+    let e = doc.entity(shot).unwrap();
+    assert!(e.flag(Field::ShotSplay) && e.reference(Field::ShotTo).is_none());
+    let a = revise_shot(&doc, &mut ids, shot, "A1", "NEW2").unwrap();
+    apply(&mut doc, &mut h, a);
+    let e = doc.entity(shot).unwrap();
+    assert!(!e.flag(Field::ShotSplay) && e.reference(Field::ShotTo) == Some(to));
+    assert_eq!(e.number(Field::ShotDistance), before, "the reading stays");
+    assert!(
+        revise_shot(&doc, &mut ids, shot, "A1", "NEW2")
+            .unwrap()
+            .is_empty(),
+        "nothing to do"
+    );
+    assert!(revise_shot(&doc, &mut ids, shot, "", "NEW2").is_err());
+    assert!(revise_shot(&doc, &mut ids, shot, "A1", "A1").is_err());
+}
+
+#[test]
+fn two_phones_revising_one_shot_agree_in_either_order() {
+    let mut base = load("PitfallCave");
+    let trip = trips(&base)[3].id;
+    let mut ids = SeqIds::new(0xcafe);
+    let (shot, a) = add_shot(&base, &mut ids, trip, "A1", "NEW1", false).unwrap();
+    base.edit(a).unwrap();
+    base.take_outbox();
+    let mut a = base.clone();
+    a.set_actor(ActorId(2));
+    let mut b = base.clone();
+    b.set_actor(ActorId(3));
+    let acts = revise_shot(&a, &mut SeqIds::new(0xa), shot, "A1", "").unwrap();
+    a.edit(acts).unwrap();
+    let acts = revise_shot(&b, &mut SeqIds::new(0xb), shot, "A1", "NEW9").unwrap();
+    b.edit(acts).unwrap();
+    let (sa, sb) = (a.take_outbox(), b.take_outbox());
+    let mut ab = base.clone();
+    for op in sa.iter().chain(&sb) {
+        ab.apply(op).unwrap();
+    }
+    let mut ba = base.clone();
+    for op in sb.iter().chain(&sa) {
+        ba.apply(op).unwrap();
+    }
+    assert_eq!(ab, ba, "the same cave in either sync order");
 }

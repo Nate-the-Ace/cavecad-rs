@@ -1,0 +1,15 @@
+[package]
+name = "tauri-plugin-peer-link"
+version = "0.0.1"
+edition = "2024"
+publish = false
+links = "tauri-plugin-peer-link"
+description = "SPIKE (2026-12-23): phone to phone over Bluetooth LE with no network, one phone a GATT server (hub), the others its clients. iPhone and Android only."
+
+[dependencies]
+tauri = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone in the cave</title>
+<style>
+  /* The app's dark tokens and phone spacing (apps/web/src/app.css, phone.css), as in phone-screen-menu-mockup.html. */
+  :root {
+    --bg: #151f28; --panel: #1b2733; --panel-2: #213040; --line: #374d62; --text: #ecf5fe; --muted: #a9b8c6;
+    --accent: #188cff; --accent-bg: #2e455c; --field: #121a21; --warn: #f0b24a; --ok: #2fb36d; --dim: #788ca1; --no: #e5604b;
+    --p-gap: 4px; --p-pad: 6px; --p-row: 40px; --p-hit: 44px; --p-radius: 8px; --p-font: 14px; --p-font-small: 13px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e151c; color: var(--text); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .page { max-width: 1240px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  h2 { font-size: 18px; margin: 34px 0 4px; }
+  h3 { font-size: 15px; margin: 18px 0 6px; }
+  .lede, .why { color: var(--muted); margin: 0 0 12px; max-width: 860px; }
+  .box { padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); max-width: 860px; font-size: 13px; }
+  .box ul { margin: 4px 0 0; padding-left: 18px; } .box li { margin: 3px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; gap: 6px; }
+  .cap { font-size: 13px; font-weight: 600; }
+  .note { font-size: 12px; color: var(--muted); max-width: 375px; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  svg.i.l { width: 22px; height: 22px; }
+
+  /* option picker */
+  .opts { position: sticky; top: 0; z-index: 20; display: flex; gap: 6px; padding: 10px 0; background: #0e151c; border-bottom: 1px solid var(--line); margin: 18px 0 0; flex-wrap: wrap; }
+  .opts button { height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }
+  .opts button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .option { display: none; } .option.on { display: block; }
+
+  /* flow strip */
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 10px 0; }
+  .flow .st { flex: 1 1 200px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 13px; }
+  .flow .st b { display: block; margin-bottom: 4px; }
+  .flow .st.cave { border-color: var(--accent); background: var(--accent-bg); }
+  .flow .arrow { display: grid; place-items: center; color: var(--muted); }
+
+  /* a whole phone, 375 x 812 pt */
+  .phone { width: 375px; height: 760px; max-width: calc(100vw - 32px); background: var(--bg); border: 1px solid var(--line); border-radius: 22px; overflow: hidden; position: relative; display: flex; flex-direction: column; user-select: none; }
+  .top { flex: none; display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 6px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; flex: none; }
+  .seg button { height: 34px; padding: 0 14px; border: 0; background: none; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+  .seg button.on { background: var(--accent); color: #fff; font-weight: 600; }
+  .link { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: 13px; white-space: nowrap; min-width: 0; overflow: hidden; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
+  .dot.lost { background: var(--warn); }
+  .grow { flex: 1; min-width: 0; }
+  .end { flex: none; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
+  .ic { width: 44px; height: 44px; border: 0; background: none; display: grid; place-items: center; border-radius: var(--p-radius); flex: none; padding: 0; }
+  .ic:disabled { opacity: 0.35; }
+  .body { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+
+  /* shot screen */
+  .read { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 8px 6px 4px; }
+  .num { background: var(--panel); border: 1px solid var(--line); border-radius: var(--p-radius); padding: 6px 8px; }
+  .num small { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .num b { font-size: 26px; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .num.big b { font-size: 34px; }
+  .names { display: flex; align-items: center; gap: 6px; padding: 4px 6px; }
+  .names label { flex: 1; display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 10px; background: var(--field); border: 1px solid var(--line); border-radius: var(--p-radius); }
+  .names label span { color: var(--muted); font-size: 12px; }
+  .names label b { font-size: 22px; }
+  .names .to { border-color: var(--accent); }
+  .lrud { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px 6px; }
+  .lrud div { height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--field); border: 1px solid var(--line); border-radius: var(--p-radius); font-variant-numeric: tabular-nums; }
+  .lrud div span { color: var(--muted); font-weight: 600; }
+  .lrud div.empty { color: var(--dim); }
+  .media { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px 6px; }
+  .media button, .btn { height: 44px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .log { flex: 1; min-height: 0; overflow: hidden; margin: 4px 6px; border-top: 1px solid var(--line); }
+  .log div { display: flex; justify-content: space-between; padding: 7px 4px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .log div span { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .log div.new { background: var(--accent-bg); }
+  .label { padding: 6px 8px 0; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  .dock { flex: none; display: grid; grid-template-columns: 1fr 2fr; gap: 4px; padding: 6px 6px 18px; border-top: 1px solid var(--line); background: var(--panel); }
+  .dock button { height: 64px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; }
+  .dock .shoot { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; font-size: 16px; }
+  .card { margin: 4px 6px; padding: 8px 10px; border: 1px solid var(--warn); border-radius: var(--p-radius); background: color-mix(in srgb, var(--warn) 10%, var(--panel)); font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  .card .grow b { color: var(--warn); }
+
+  /* sketch */
+  .canvas { flex: 1; min-height: 0; position: relative; background: #101820; overflow: hidden; }
+  .canvas svg.map { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .rail { position: absolute; left: 6px; top: 8px; display: flex; flex-direction: column; gap: 4px; z-index: 2; }
+  .rail.right { left: auto; right: 6px; }
+  .rail button { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--panel) 90%, transparent); display: grid; place-items: center; padding: 0; position: relative; }
+  .rail button.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+  .rail hr { border: 0; border-top: 1px solid var(--line); margin: 2px 6px; }
+  .rail .tag { position: absolute; left: 50px; white-space: nowrap; font-size: 11px; color: var(--muted); background: var(--panel); padding: 2px 6px; border-radius: 6px; border: 1px solid var(--line); display: none; }
+  .rail button.on .tag { display: block; color: var(--text); }
+  .view2 { position: absolute; right: 6px; top: 8px; z-index: 2; }
+  .view2 .seg button { height: 32px; padding: 0 10px; font-size: 13px; }
+  .live { position: absolute; left: 6px; right: 6px; bottom: 8px; z-index: 2; display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 6px 0 12px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--panel) 94%, transparent); font-variant-numeric: tabular-nums; }
+  .live .grow { font-size: 15px; } .live .grow span { color: var(--muted); font-size: 12px; margin-left: 4px; }
+  .live .shoot { height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+  .pop { position: absolute; z-index: 3; display: flex; gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.45); }
+  .pop button { height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
+  .pop b { align-self: center; padding: 0 6px; }
+
+  /* option B: the survey card over the canvas bottom */
+  .scard { flex: none; background: var(--panel); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; padding: 0 0 14px; transition: max-height 0.2s; }
+  .grab { width: 38px; height: 5px; border-radius: 3px; background: var(--line); margin: 6px auto 2px; }
+  .scard .names label { height: 42px; } .scard .names label b { font-size: 18px; }
+  .scard .num b { font-size: 22px; }
+  .scard .dock { border: 0; padding-bottom: 0; background: none; }
+  .scard .dock button { height: 54px; }
+  .scard.min .full { display: none; }
+  .minline { display: none; align-items: center; gap: 8px; padding: 2px 8px; }
+  .scard.min .minline { display: flex; }
+  .minline .grow { font-variant-numeric: tabular-nums; }
+  .minline .shoot { height: 46px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+
+  /* option C: the station loop */
+  .steps { display: flex; gap: 3px; padding: 6px; }
+  .steps button { flex: 1; height: 38px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel); color: var(--muted); font-size: 12px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; padding: 0 2px; }
+  .steps button.done { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, var(--line)); }
+  .steps button.on { background: var(--accent-bg); border-color: var(--accent); color: var(--text); font-weight: 600; }
+  .stage { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .big { flex: 1; display: grid; place-items: center; text-align: center; padding: 10px; color: var(--muted); }
+  .big b { display: block; color: var(--text); font-size: 22px; margin-bottom: 4px; }
+  .next { flex: none; padding: 6px 6px 18px; background: var(--panel); border-top: 1px solid var(--line); display: flex; gap: 4px; }
+  .next button { height: 64px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .next .go { flex: 1; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; font-size: 17px; }
+  .next .side { width: 80px; flex-direction: column; gap: 0; font-size: 12px; }
+
+  /* entry / exit screens */
+  .phone.small { height: 520px; }
+  .form { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .form .f { display: flex; flex-direction: column; gap: 3px; }
+  .form .f span { font-size: 12px; color: var(--muted); }
+  .form .f div { height: 44px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; background: var(--field); border: 1px solid var(--line); border-radius: var(--p-radius); }
+  .form .ok { color: var(--ok); display: inline-flex; gap: 4px; align-items: center; font-size: 13px; }
+  .form .go { height: 56px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 700; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 6px; }
+  .form .chk { display: flex; flex-wrap: wrap; gap: 4px; }
+  .form .chk span { padding: 4px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; color: var(--muted); }
+  .form .chk span.y { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, var(--line)); }
+  .hold { position: relative; overflow: hidden; }
+  .hold i { position: absolute; left: 0; top: 0; bottom: 0; width: 38%; background: rgb(255 255 255 / 0.18); }
+
+  .rev { display: flex; align-items: center; gap: 6px; margin: 6px 6px 0; padding: 4px 4px 4px 10px; border-radius: var(--p-radius); background: var(--accent-bg); border: 1px solid var(--accent); font-size: 13px; }
+  .rev i, .log i { font-style: normal; font-size: 11px; color: var(--warn); margin-left: 4px; }
+  .rev button { height: 34px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
+  .read.past .num { border-color: var(--accent); }
+  .names label.ed { cursor: pointer; } .names label.ed svg { margin-left: auto; color: var(--muted); width: 16px; height: 16px; }
+  .names label.editing { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-bg); }
+  .kind { padding: 2px 6px 4px; } .kind .seg button { height: 36px; padding: 0 22px; }
+  .log div { cursor: pointer; }
+  .dock button:disabled, .next button:disabled { opacity: 0.4; }
+  .live .ic { width: 40px; height: 40px; }
+  .sim { align-self: flex-start; height: 32px; padding: 0 12px; border: 1px dashed var(--line); border-radius: 999px; background: none; color: var(--muted); font-size: 12px; }
+  .next .go:disabled { background: var(--panel-2); border-color: var(--line); color: var(--muted); font-weight: 500; }
+  table.cut { border-collapse: collapse; width: 100%; max-width: 980px; font-size: 13px; }
+  table.cut th, table.cut td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.cut th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  table.cut td:first-child { font-weight: 600; white-space: nowrap; }
+  .k { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); white-space: nowrap; }
+  .k.keep { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, var(--line)); }
+  .k.before { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+  .k.desk { color: var(--muted); }
+  .k.q { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); }
+  ol.qs li { margin: 8px 0; max-width: 860px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="crosshair" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M22 12h-4M6 12H2M12 6V2M12 22v-4"/></symbol>
+  <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+  <symbol id="chevleft" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="skip" viewBox="0 0 24 24"><path d="m5 4 10 8-10 8z"/><path d="M19 5v14"/></symbol>
+  <symbol id="camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+  <symbol id="video" viewBox="0 0 24 24"><path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></symbol>
+  <symbol id="pen" viewBox="0 0 24 24"><path d="M21.2 6.8a2.8 2.8 0 0 0-4-4L3.8 16.2a2 2 0 0 0-.5.8l-1.3 4.4a.5.5 0 0 0 .6.6l4.4-1.3a2 2 0 0 0 .8-.5z"/></symbol>
+  <symbol id="wall" viewBox="0 0 24 24"><path d="M3 18c3-1 4-6 8-7s5-6 10-7"/></symbol>
+  <symbol id="dash" viewBox="0 0 24 24"><path d="M3 18l3-2M9 14l3-2M15 10l3-2M20 7l1-1"/></symbol>
+  <symbol id="ledge" viewBox="0 0 24 24"><path d="M3 9h18"/><path d="M6 9v4M10 9v4M14 9v4M18 9v4"/></symbol>
+  <symbol id="eraser" viewBox="0 0 24 24"><path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L11 21"/><path d="M22 21H7M5 11l9 9"/></symbol>
+  <symbol id="drip" viewBox="0 0 24 24"><path d="M12 3v10"/><path d="M8 3h8"/><circle cx="12" cy="17" r="2"/></symbol>
+  <symbol id="water" viewBox="0 0 24 24"><path d="M2 8c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0M2 14c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0"/></symbol>
+  <symbol id="boulder" viewBox="0 0 24 24"><path d="M4 17 7 9l5-3 6 3 2 8z"/></symbol>
+  <symbol id="map" viewBox="0 0 24 24"><path d="M14.1 5.1 9.9 3 3 6v15l6.9-3 4.2 2.1L21 17V2z"/><path d="M9.9 3v15M14.1 5.1v15"/></symbol>
+  <symbol id="chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 15 4-6 4 3 5-6"/></symbol>
+  <symbol id="logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="bt" viewBox="0 0 24 24"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></symbol>
+  <symbol id="chevup" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></symbol>
+</svg>
+
+<div class="page">
+  <h1>Phone in the cave</h1>
+  <p class="lede">Today the phone carries the whole app on one screen menu: Caves, Survey, Sketch (Map, Profile, Section), Notebook (Shots, Stations, Photos, Videos, Notes, Cavers) and six Settings sections, plus the user popup, the More sheet, the full draw-type list, the symbol picker and the registry properties strip. Underground you need about a fifth of that. This page proposes a <b>cave mode</b> that shows only the survey, and three ways to lay that fifth out. Everything is tappable.</p>
+
+  <h2>The frame every option shares: a cave mode with a door in and a door out</h2>
+  <p class="why">Setup moves out of the cave. Anything you set once per trip (cave, trip and team, station prefix, instrument, units, favourite symbols) is done at the entrance. Inside, the phone shows the survey and nothing else; there is no menu to get lost in with muddy gloves. Ending the trip brings the full phone back.</p>
+  <div class="flow">
+    <div class="st"><b>At the entrance</b>Pick cave, pick or start trip, connect the X1, check the line types and 4 favourite symbols. One "Start survey" screen, not six Settings sections.</div>
+    <div class="arrow"><svg class="i l"><use href="#arrow"/></svg></div>
+    <div class="st cave"><b>In the cave (this page)</b>Shots, station names, LRUD, sketch on plan/profile, a photo, clip or voice note at the station, and Previous shot to step back through the trip's shots. Nothing else.</div>
+    <div class="arrow"><svg class="i l"><use href="#arrow"/></svg></div>
+    <div class="st"><b>End trip</b>Hold to end. Saves, queues sync for when there is signal, and gives back the full phone (Caves, Notebook, Settings).</div>
+  </div>
+  <div class="row" style="margin-top:14px">
+    <div class="col">
+      <div class="cap">Door in: Start survey</div>
+      <div class="phone small">
+        <div class="top"><b style="padding-left:8px">Start survey</b><span class="grow"></span></div>
+        <div class="form">
+          <div class="f"><span>Cave</span><div>Wind Cave North <svg class="i"><use href="#right"/></svg></div></div>
+          <div class="f"><span>Trip</span><div>Trip 14 · 23 Dec <svg class="i"><use href="#right"/></svg></div></div>
+          <div class="f"><span>Team</span><div>Nathan (instruments), Ari (sketch) <svg class="i"><use href="#right"/></svg></div></div>
+          <div class="f"><span>Start at</span><div><b>A12</b>, next A13</div></div>
+          <div class="f"><span>Instrument</span><div>Cavway X1 <span class="ok"><svg class="i"><use href="#check"/></svg>connected · 84%</span></div></div>
+          <div class="chk"><span class="y">Units m</span><span class="y">4 line types</span><span class="y">4 symbols</span><span class="y">Calibrated 3 d ago</span></div>
+          <button class="go"><svg class="i"><use href="#crosshair"/></svg>Start survey</button>
+        </div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="cap">Door out: End trip (hold)</div>
+      <div class="phone small">
+        <div class="top"><b style="padding-left:8px">End trip?</b><span class="grow"></span></div>
+        <div class="form">
+          <div class="f"><span>This trip</span><div>23 shots · 9 stations · 4 photos · 2 notes</div></div>
+          <div class="f"><span>Sync</span><div>Waiting for signal <span class="ok" style="color:var(--warn)">queued</span></div></div>
+          <button class="go hold"><i></i><svg class="i"><use href="#logout"/></svg>Hold to end trip</button>
+          <button class="btn" style="height:48px">Back to survey</button>
+        </div>
+      </div>
+      <p class="note">A hold, so a bumped screen never ends the trip. Battery dies or app closes: it reopens in cave mode at the same station.</p>
+    </div>
+  </div>
+
+  <div class="opts" role="tablist">
+    <button class="on" data-o="a">A · Two screens: Shots | Sketch</button>
+    <button data-o="b">B · One screen: sketch with a survey card</button>
+    <button data-o="c">C · Station loop: one step at a time</button>
+    <button data-o="cut">What comes out</button>
+    <button data-o="q">Questions</button>
+  </div>
+
+  <!-- ============ A ============ -->
+  <section class="option on" id="o-a">
+    <h2>A · Two screens: Shots | Sketch</h2>
+    <p class="why">Closest to today, with the menu replaced by a two-way switch. The top bar is the whole navigation: Shots, Sketch, the instrument dot, End. Shots is built for gloves (64 pt buttons at the thumb). Every shot is taken with the X1's own button; the phone never fires it. Sketch keeps a live strip that shows each shot as it lands. Tap the switch, Next station, the rail tools, a station on the map; use <b>X1 shot (demo)</b> under a phone to send a reading.</p>
+    <div class="row">
+      <div class="col">
+        <div class="cap">A1 · Shots</div>
+        <div class="phone" id="a1"></div>
+        <button class="sim" data-act="shoot">X1 shot (demo)</button>
+        <p class="note"><b>Previous shot</b> steps back one shot at a time through the whole trip; nothing is removed. The shot shows with its number (Shot 6 of 8); tap From or To to rename it, or flip Leg / Splay. <b>Next shot</b> steps forward; from the newest it returns to live, as does <b>Latest</b> or a new reading from the X1. The list shows five shots around the one on screen; tap a row to jump to it.</p>
+      </div>
+      <div class="col">
+        <div class="cap">A2 · Sketch</div>
+        <div class="phone" id="a2"></div>
+        <button class="sim" data-act="shoot">X1 shot (demo)</button>
+        <p class="note">Rail: 4 line types, eraser, then the 4 favourite symbols chosen at the entrance. No dropdown, no picker, no properties strip. Plan / Profile at top right; Section is gone. Tap a station for Photo / Clip / Note.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ B ============ -->
+  <section class="option" id="o-b">
+    <h2>B · One screen: sketch with a survey card</h2>
+    <p class="why">No switching at all. The sketch fills the phone; the survey is a card along the bottom that opens to full readings and closes to one line with the latest reading. Shots come from the X1's button and grow on the sketch as they land, so the sketcher never loses the drawing. Tap the card's handle to open or close it.</p>
+    <div class="row">
+      <div class="col">
+        <div class="cap">B1 · Card open (taking shots)</div>
+        <div class="phone" id="b1"></div>
+        <button class="sim" data-act="shoot">X1 shot (demo)</button>
+      </div>
+      <div class="col">
+        <div class="cap">B2 · Card closed (sketching)</div>
+        <div class="phone" id="b2"></div>
+        <button class="sim" data-act="shoot">X1 shot (demo)</button>
+        <p class="note">Tools are on the right so a right thumb draws and the left hand holds. Swipe the card down for more canvas; it never goes away completely.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ C ============ -->
+  <section class="option" id="o-c">
+    <h2>C · Station loop: one step at a time</h2>
+    <p class="why">The survey is a loop you repeat at every station: take the leg on the X1, walls, sketch around the station, optional photo or note, move on. This option shows one step at a time with one big Next. The steps strip is tappable, so nothing is forced, but a new person cannot miss LRUD or forget to sketch. Press Next to walk the loop.</p>
+    <div class="row">
+      <div class="col">
+        <div class="cap">C · Live</div>
+        <div class="phone" id="c1"></div>
+        <button class="sim" data-act="shoot">X1 shot (demo)</button>
+      </div>
+      <div class="col" style="max-width:380px">
+        <div class="box">
+          <b>Steps at each station</b>
+          <ul>
+            <li><b>Leg</b>: take the shot to the next station on the X1 (and backsight, if the trip asks for one). Next waits until it arrives.</li>
+            <li><b>Walls</b>: LRUD from X1 shots, or typed.</li>
+            <li><b>Sketch</b>: the plan zoomed to this station, rail of tools; Profile on the switch.</li>
+            <li><b>Media</b>: Photo, Clip, Note. Skippable.</li>
+            <li>Next moves the standing station on and starts again at Leg.</li>
+          </ul>
+        </div>
+        <p class="note">Which steps appear and their order would be set at the entrance (a Manual trip might drop Walls; a two-person team might drop Sketch on the instrument phone).</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ cut list ============ -->
+  <section class="option" id="o-cut">
+    <h2>What comes out of the cave</h2>
+    <p class="why">Nothing is deleted from the app. Each thing goes to the entrance screen, to after the trip, or to the desktop.</p>
+    <table class="cut">
+      <tr><th>Today on the phone</th><th>In cave mode</th><th>Where it goes</th></tr>
+      <tr><td>Screen menu (17 rows)</td><td>Gone</td><td><span class="k keep">A: Shots | Sketch switch</span> <span class="k keep">B, C: none</span></td></tr>
+      <tr><td>Caves screen, cave name in top bar</td><td>Gone</td><td><span class="k before">entrance / after trip</span></td></tr>
+      <tr><td>User popup (account, feedback, Handbook)</td><td>Gone</td><td><span class="k before">after trip</span></td></tr>
+      <tr><td>Notebook: Stations, Photos, Videos, Notes, Cavers</td><td>Gone</td><td><span class="k before">after trip</span> <span class="k desk">desktop</span></td></tr>
+      <tr><td>Notebook: Shots</td><td>Previous / Next shot through the whole trip; rename From / To, flip Leg / Splay</td><td><span class="k keep">kept, small</span></td></tr>
+      <tr><td>Settings: Notebook, Cave, Display, About</td><td>Gone</td><td><span class="k before">after trip</span></td></tr>
+      <tr><td>Settings: Connection, Survey, Sketch</td><td>Gone; a lost link shows Reconnect on the dot</td><td><span class="k before">entrance</span></td></tr>
+      <tr><td>Section view</td><td>Gone</td><td><span class="k desk">desktop</span> <span class="k q">ask</span></td></tr>
+      <tr><td>Draw: dropdown of every type, Erase group, Trim</td><td>4 line types + Eraser on a rail</td><td><span class="k before">pick the 4 at entrance</span></td></tr>
+      <tr><td>Symbols picker</td><td>4 favourites on the rail</td><td><span class="k before">pick at entrance</span></td></tr>
+      <tr><td>Tool options strip (Close curve, size, label)</td><td>Gone; defaults only</td><td><span class="k desk">desktop</span></td></tr>
+      <tr><td>Properties strip on a pick (registry)</td><td>Station only: Photo, Clip, Note, rename</td><td><span class="k desk">desktop</span></td></tr>
+      <tr><td>More sheet: trip pick, New / Edit trip</td><td>Gone</td><td><span class="k before">entrance</span></td></tr>
+      <tr><td>Shoot / Take shot (Survey dock, live strip on Sketch)</td><td>Hidden; every shot is taken with the X1's own button</td><td><span class="k desk">hidden until laser control ships</span></td></tr>
+      <tr><td>Laser on / off (More sheet, device tab)</td><td>Hidden</td><td><span class="k desk">hidden until laser control ships</span></td></tr>
+      <tr><td>Feature shot, Sweep with Fire on its own</td><td>Hidden (both fire the X1 from the phone)</td><td><span class="k desk">hidden until laser control ships</span></td></tr>
+      <tr><td>Sweep run on the X1 itself</td><td>Its shots arrive and are kept as today; no phone button</td><td><span class="k q">ask</span></td></tr>
+      <tr><td>Undo shot (Survey dock)</td><td>Replaced by Previous shot: moves back, removes nothing</td><td><span class="k keep">remade</span></td></tr>
+      <tr><td>More sheet: Previous station</td><td>Tap an earlier station on the sketch</td><td><span class="k keep">kept, moved</span></td></tr>
+      <tr><td>Device menu (Connection settings, Disconnect)</td><td>The dot only: tap to reconnect</td><td><span class="k before">entrance</span></td></tr>
+      <tr><td>Stored-shots card, held reading card, problems</td><td>Same, unchanged</td><td><span class="k keep">kept</span></td></tr>
+      <tr><td>Voice recording bar</td><td>Same</td><td><span class="k keep">kept</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ============ questions ============ -->
+  <section class="option" id="o-q">
+    <h2>Open questions</h2>
+    <ol class="qs">
+      <li><b>Which layout?</b> A (Shots | Sketch), B (one screen with a survey card), C (station loop), or a mix (for example B with C's step strip).</li>
+      <li><b>A locked cave mode, or just a lean phone?</b> Should the out-of-cave screens (Caves, Notebook, Settings) stay on the phone behind Start survey / End trip, or should the phone be the in-cave tool only, with all of that on the desktop and iPad?</li>
+      <li><b>Profile and Section underground.</b> Is a Plan / Profile switch enough, with Section on the desktop only?</li>
+      <li><b>Which line types belong on the rail?</b> Proposed: Wall, Lower / dashed wall, Ledge / drop, Water. Fixed, or chosen per trip at the entrance?</li>
+      <li><b>Sweeps run on the X1.</b> With Shoot, Feature shot and the laser hidden until remote laser control ships, should the phone still show a sweep the X1 is running (count and Finish), or leave sweeps out of the phone too for now?</li>
+      <li><b>Revising a past shot.</b> Previous shot lets you rename From / To and flip Leg / Splay. Should anything else be revisable there (mark it left out of length, a note), and should a shot be deletable at all in the cave, or never?</li>
+      <li><b>A new reading while looking back.</b> The mockup jumps back to live when the X1 sends a shot. Keep that, or stay on the old shot and show a "new shot" badge?</li>
+      <li><b>Two phones, two jobs.</b> When one person reads instruments and another sketches, should each phone pick a job at the entrance (instrument phone has no sketch; sketch phone shows no readings card)?</li>
+    </ol>
+  </section>
+</div>
+
+<script>
+/* ---------- shared state and drawing ---------- */
+// S.hist is every shot this trip, oldest first. Nothing is ever removed: Previous shot / Next shot only move S.at
+// through it (null = live, the newest), and a shot being looked at can have its names and leg/splay revised.
+const S = { from: 'A12', to: 'A13', stations: [], hist: [], at: null, fresh: false, edit: '' };
+const shot = (from, to, d, az, inc) => ({ from, to, kind: to ? 'leg' : 'splay', d, az, inc, revised: false });
+function seed() {
+  // a passage running down and to the left: survey legs plus walls drawn so far
+  let x = 60, y = 70, az = 140;
+  S.stations = [];
+  for (let i = 4; i <= 12; i++) {
+    S.stations.push({ id: 'A' + i, x, y });
+    az += (Math.sin(i * 1.7) * 28);
+    x += Math.sin(az * Math.PI / 180) * 34; y -= Math.cos(az * Math.PI / 180) * 34;
+  }
+  S.hist = [
+    shot('A10', 'A11', 4.71, 188.2, -6.0), shot('A11', '', 1.40, 270.3, 1.1), shot('A11', '', 1.75, 95.8, -0.4),
+    shot('A11', 'A12', 5.88, 201.4, -3.1), shot('A12', '', 1.92, 290.0, 2.4), shot('A12', '', 2.30, 112.7, -1.0),
+    shot('A12', '', 1.10, 205.5, 64.0), shot('A12', '', 0.80, 210.2, -71.5),
+  ];
+}
+seed();
+const cur = () => S.hist[S.at ?? S.hist.length - 1];
+const reviewing = () => S.at !== null;
+const shotName = (h) => h.kind === 'leg' ? `${h.from} → ${h.to}` : `${h.from} splay`;
+const ic = (n, cls = 'i') => `<svg class="${cls}"><use href="#${n}"/></svg>`;
+function mapSvg(opts = {}) {
+  const st = S.stations;
+  const pts = st.map((s) => `${s.x},${s.y}`).join(' ');
+  const off = (k, s) => st.map((p, i) => { const q = st[Math.min(i + 1, st.length - 1)], r = st[Math.max(i - 1, 0)]; const dx = q.x - r.x, dy = q.y - r.y, L = Math.hypot(dx, dy) || 1; const w = 12 + 7 * Math.sin(i * 2.1 + k); return `${p.x - dy / L * w * s},${p.y + dx / L * w * s}`; }).join(' ');
+  const last = st[st.length - 1];
+  const drawn = Math.max(0, st.length - 2);
+  const left = off(1, 1).split(' ').slice(0, drawn).join(' '), right = off(4, -1).split(' ').slice(0, drawn + 1).join(' ');
+  const cur = opts.pick ? `<circle cx="${last.x}" cy="${last.y}" r="13" fill="none" stroke="#188cff" stroke-width="2"/>` : '';
+  // fit the passage, leaving room for the rail on one side and the live strip / card below
+  const xs = st.map((s) => s.x), ys = st.map((s) => s.y);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const span = Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...ys) - Math.min(...ys)) * 0.75) + 90;
+  const vb = opts.zoom ? `${last.x - 90} ${last.y - 110} 180 220` : `${cx - span / 2} ${cy - span * 0.62} ${span} ${span * 1.35}`;
+  return `<svg class="map" viewBox="${vb}" preserveAspectRatio="xMidYMid meet">
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="${left}" stroke="#d6dde4" stroke-width="2.2"/>
+      <polyline points="${right}" stroke="#d6dde4" stroke-width="2.2"/>
+      <polyline points="${pts}" stroke="#f0b24a" stroke-width="1.4"/>
+    </g>
+    ${st.map((s) => `<circle cx="${s.x}" cy="${s.y}" r="3" fill="#f0b24a"/><text x="${s.x + 6}" y="${s.y - 5}" fill="#a9b8c6" font-size="10">${s.id}</text>`).join('')}
+    <circle cx="${last.x}" cy="${last.y}" r="6" fill="none" stroke="#2fb36d" stroke-width="2"/>${cur}
+  </svg>`;
+}
+function shoot() {
+  // a reading from the X1's own button: always added at the end; it brings the phone back to live
+  const h = shot(S.from, S.fresh ? '' : S.to, +(3 + Math.random() * 6).toFixed(2), +(180 + Math.random() * 60).toFixed(1), +(-12 + Math.random() * 16).toFixed(1));
+  if (h.kind === 'splay') h.d = +(h.d / 4).toFixed(2);
+  S.hist.push(h); S.at = null; S.edit = '';
+  if (h.kind === 'leg') {
+    S.fresh = true;
+    const l = S.stations[S.stations.length - 1];
+    S.stations.push({ id: S.to, x: l.x + Math.sin(h.az * Math.PI / 180) * 30 * (h.d / 6), y: l.y - Math.cos(h.az * Math.PI / 180) * 30 * (h.d / 6) });
+    if (S.stations.length > 12) S.stations.shift();
+  }
+  render();
+}
+function nextStation() { const k = +S.to.slice(1); S.from = S.to; S.to = 'A' + (k + 1); S.fresh = false; S.at = null; render(); }
+function prevShot() { S.at = Math.max(0, (S.at ?? S.hist.length - 1) - 1); S.edit = ''; render(); }
+function nextShot() { if (S.at === null) return; S.at = S.at + 1 >= S.hist.length - 1 ? null : S.at + 1; S.edit = ''; render(); }
+function toLive() { S.at = null; S.edit = ''; render(); }
+function revise(field, value) { const h = cur(); h[field] = value; h.revised = true; if (field === 'kind' && value === 'leg' && !h.to) h.to = 'A' + (+h.from.slice(1) + 1); if (field === 'kind' && value === 'splay') h.to = ''; render(); }
+
+const topBar = (mode, sw) => `<div class="top">
+  ${sw ? `<div class="seg"><button class="${mode === 'shots' ? 'on' : ''}" data-sw="shots">${ic('crosshair')}Shots</button><button class="${mode === 'sketch' ? 'on' : ''}" data-sw="sketch">${ic('pen')}Sketch</button></div>` : `<span class="link" style="border:0;color:var(--text);font-weight:600;font-size:15px">${S.from} <span style="color:var(--muted)">→</span> ${S.to}</span>`}
+  <span class="grow"></span>
+  <span class="link" title="Tap to reconnect"><span class="dot"></span>X1</span>
+  <button class="end">${ic('logout')}End</button>
+</div>`;
+// the banner over a shot being looked at: where in the sequence, and the way back to live
+const reviewBar = () => reviewing() ? `<div class="rev"><span class="grow"><b>Shot ${S.at + 1} of ${S.hist.length}</b> · ${shotName(cur())}${cur().revised ? ' <i>revised</i>' : ''}</span><button data-act="live">Latest ${ic('right')}</button></div>` : '';
+const reading = (cls = '') => { const h = cur(); return `${reviewBar()}<div class="read ${reviewing() ? 'past' : ''}">
+  <div class="num ${cls}"><small>Tape</small><b>${h.d.toFixed(2)}</b></div>
+  <div class="num ${cls}"><small>Compass</small><b>${h.az.toFixed(1)}</b></div>
+  <div class="num ${cls}"><small>Clino</small><b>${h.inc.toFixed(1)}</b></div></div>`; };
+// live: where the next shot goes. Looking back: that shot's own names, which can be changed, and leg or splay.
+const names = () => {
+  if (!reviewing()) return `<div class="names"><label><span>From</span><b>${S.from}</b></label>${ic('arrow')}<label class="to"><span>To</span><b>${S.to}</b></label></div>`;
+  const h = cur();
+  const f = (k, lab) => `<label class="ed ${S.edit === k ? 'editing' : ''}" data-edit="${k}"><span>${lab}</span><b>${h[k] || '–'}</b>${ic('pen')}</label>`;
+  return `<div class="names">${f('from', 'From')}${h.kind === 'leg' ? ic('arrow') + f('to', 'To') : ''}</div>
+    <div class="kind"><div class="seg"><button class="${h.kind === 'leg' ? 'on' : ''}" data-kind="leg">Leg</button><button class="${h.kind === 'splay' ? 'on' : ''}" data-kind="splay">Splay</button></div></div>`;
+};
+const lrud = (full) => `<div class="lrud">${['L', 'R', 'U', 'D'].map((k, i) => `<div class="${full ? '' : (i > 1 ? 'empty' : '')}"><span>${k}</span>${full || i < 2 ? ['1.9', '2.3', '1.1', '0.8'][i] : '–'}</div>`).join('')}</div>`;
+const media = () => reviewing() ? '' : `<div class="media"><button>${ic('camera')}Photo</button><button>${ic('video')}Clip</button><button>${ic('mic')}Note</button></div>`;
+// the last five around the one showing; tap a row to look at it
+const logList = () => {
+  const n = S.hist.length, here = S.at ?? n - 1;
+  const lo = Math.max(0, Math.min(here - 2, n - 5));
+  const rows = [];
+  for (let i = Math.min(n - 1, lo + 4); i >= lo; i--) {
+    const h = S.hist[i];
+    rows.push(`<div class="${i === here && (reviewing() || S.fresh) ? 'new' : ''}" data-at="${i}"><b>${shotName(h)}${h.revised ? ' <i>revised</i>' : ''}</b><span>${h.d.toFixed(2)} · ${h.az.toFixed(1)}° · ${h.inc.toFixed(1)}°</span></div>`);
+  }
+  return `<div class="label">Shots</div><div class="log">${rows.join('')}</div>`;
+};
+const prevBtn = (cls = '') => `<button class="${cls}" data-act="prev" ${S.at === 0 ? 'disabled' : ''}>${ic('chevleft')}Previous shot</button>`;
+const dock = () => reviewing()
+  ? `<div class="dock">${prevBtn()}<button class="shoot" data-act="nextshot">${S.at + 1 >= S.hist.length - 1 ? 'Latest shot' : 'Next shot'} ${ic('right', 'i l')}</button></div>`
+  : `<div class="dock">${prevBtn()}<button class="shoot" data-act="next">Next station ${S.to} ${ic('right', 'i l')}</button></div>`;
+const RAIL = [['wall', 'Wall'], ['dash', 'Lower wall'], ['ledge', 'Ledge / drop'], ['water', 'Water'], ['eraser', 'Eraser']];
+const SYMS = [['boulder', 'Breakdown'], ['drip', 'Formation'], ['star', 'Feature'], ['water', 'Pool']];
+let tool = 'wall', view = 'plan';
+const rail = (side = '') => `<div class="rail ${side}">${RAIL.map(([k, n]) => `<button class="${tool === k ? 'on' : ''}" data-tool="${k}" aria-label="${n}">${ic(k)}${side ? '' : `<span class="tag">${n}</span>`}</button>`).join('')}<hr>${SYMS.map(([k, n]) => `<button class="${tool === 's-' + k ? 'on' : ''}" data-tool="s-${k}" aria-label="${n}">${ic(k)}${side ? '' : `<span class="tag">${n}</span>`}</button>`).join('')}</div>`;
+const viewSw = (pos = '') => `<div class="view2" style="${pos}"><div class="seg"><button class="${view === 'plan' ? 'on' : ''}" data-view="plan">${ic('map')}Plan</button><button class="${view === 'profile' ? 'on' : ''}" data-view="profile">${ic('chart')}Profile</button></div></div>`;
+const undoPair = (pos) => `<div style="position:absolute;${pos};z-index:2;display:flex;background:color-mix(in srgb,var(--panel) 90%,transparent);border:1px solid var(--line);border-radius:12px">
+  <button class="ic">${ic('undo')}</button><button class="ic">${ic('redo')}</button></div>`;
+let picked = false;
+const stationPop = () => { const l = S.stations[S.stations.length - 1]; return picked ? `<div class="pop" style="left:60px;bottom:74px"><b>${l.id}</b><button>${ic('camera')}Photo</button><button>${ic('video')}Clip</button><button>${ic('mic')}Note</button></div>` : ''; };
+
+/* ---------- A ---------- */
+let aMode = { a1: 'shots', a2: 'sketch' };
+function renderA(id) {
+  const m = aMode[id];
+  const el = document.getElementById(id);
+  if (m === 'shots') {
+    el.innerHTML = topBar('shots', true) + `<div class="body">${reading('big')}${names()}${lrud(false)}${media()}${logList()}</div>` + dock();
+  } else {
+    el.innerHTML = topBar('sketch', true) + `<div class="body"><div class="canvas" data-canvas>${mapSvg({ pick: picked })}${rail()}${viewSw()}${undoPair('right:6px;top:52px')}${stationPop()}
+      <div class="live"><button class="ic" data-act="prev" aria-label="Previous shot">${ic('chevleft')}</button><div class="grow">${cur().d.toFixed(2)} · ${cur().az.toFixed(1)}° · ${cur().inc.toFixed(1)}°<span>${reviewing() ? `shot ${S.at + 1}/${S.hist.length}` : shotName(cur())}</span></div>${reviewing() ? `<button class="ic" data-act="nextshot" aria-label="Next shot">${ic('right')}</button>` : '<span class="dot"></span>'}</div></div></div>`;
+  }
+}
+/* ---------- B ---------- */
+let bMin = { b1: false, b2: true };
+function renderB(id) {
+  const min = bMin[id];
+  document.getElementById(id).innerHTML = topBar('', false) + `<div class="body"><div class="canvas" data-canvas>${mapSvg({ pick: picked })}${rail('right')}${viewSw('right:auto;left:6px')}${undoPair('left:6px;top:52px')}${stationPop()}</div>
+    <div class="scard ${min ? 'min' : ''}"><div class="grab" data-act="card" style="cursor:pointer;height:14px;background:none;display:grid;place-items:center"><span style="width:38px;height:5px;border-radius:3px;background:var(--line)"></span></div>
+      <div class="minline"><button class="ic" data-act="prev" aria-label="Previous shot">${ic('chevleft')}</button><div class="grow">${cur().d.toFixed(2)} · ${cur().az.toFixed(1)}° · ${cur().inc.toFixed(1)}°${reviewing() ? ` <span style="color:var(--accent);font-size:12px">shot ${S.at + 1}/${S.hist.length}</span>` : ''}</div><button class="ic" data-act="card">${ic('chevup')}</button></div>
+      <div class="full">${reading()}${names()}${lrud(false)}${media()}${dock()}</div></div></div>`;
+}
+/* ---------- C ---------- */
+const STEPS = [['leg', 'Leg'], ['walls', 'Walls'], ['sketch', 'Sketch'], ['media', 'Media']];
+let cStep = 0;
+function renderC() {
+  const k = reviewing() ? 'leg' : STEPS[cStep][0];
+  let stage = '';
+  if (k === 'leg') stage = `${reading('big')}${names()}<div class="big"><div>${reviewing() ? '' : `<b>${S.from} → ${S.to}</b>${S.fresh ? 'Shot in.' : 'Waiting for the X1'}`}</div></div>`;
+  if (k === 'walls') stage = `<div class="big" style="flex:none;padding:14px"><div><b>Walls at ${S.from}</b></div></div>${lrud(true)}<div class="big"></div>`;
+  if (k === 'sketch') stage = `<div class="canvas" data-canvas>${mapSvg({ zoom: true, pick: picked })}${rail()}${viewSw()}${undoPair('right:6px;top:52px')}${stationPop()}</div>`;
+  if (k === 'media') stage = `<div class="big" style="flex:none;padding:14px"><div><b>Anything to keep at ${S.from}?</b>Optional.</div></div><div class="media" style="grid-template-columns:1fr;gap:6px"><button style="height:64px">${ic('camera', 'i l')}Photo</button><button style="height:64px">${ic('video', 'i l')}Clip</button><button style="height:64px">${ic('mic', 'i l')}Voice note</button></div><div class="big"></div>`;
+  const last = cStep === STEPS.length - 1;
+  const waiting = k === 'leg' && !S.fresh && !reviewing();
+  const goLabel = reviewing() ? `${S.at + 1 >= S.hist.length - 1 ? 'Latest shot' : 'Next shot'} ${ic('right', 'i l')}` : waiting ? `Waiting for the X1 shot` : last ? `Next station ${S.to} ${ic('right', 'i l')}` : `Next: ${STEPS[cStep + 1][1]} ${ic('right', 'i l')}`;
+  document.getElementById('c1').innerHTML = topBar('', false) + `<div class="steps">${STEPS.map(([s, n], i) => `<button class="${i === cStep ? 'on' : i < cStep ? 'done' : ''}" data-step="${i}">${i < cStep ? ic('check') : ''}${n}</button>`).join('')}</div>
+    <div class="stage">${stage}</div>
+    <div class="next">${prevBtn('side')}<button class="go" data-act="${reviewing() ? 'nextshot' : 'cgo'}" ${waiting ? 'disabled' : ''}>${goLabel}</button></div>`;
+}
+function render() { renderA('a1'); renderA('a2'); renderB('b1'); renderB('b2'); renderC(); }
+render();
+
+document.addEventListener('click', (e) => {
+  const ed = e.target.closest('[data-edit]');
+  if (ed) { S.edit = ed.dataset.edit; render(); const v = prompt(`Rename ${ed.dataset.edit === 'from' ? 'From' : 'To'} for this shot`, cur()[ed.dataset.edit]); S.edit = ''; if (v && v.trim()) revise(ed.dataset.edit, v.trim().toUpperCase()); else render(); return; }
+  const row = e.target.closest('[data-at]');
+  if (row) { const i = +row.dataset.at; S.at = i >= S.hist.length - 1 ? null : i; render(); return; }
+  const t = e.target.closest('button, [data-act], [data-canvas]');
+  if (!t) return;
+  const ph = t.closest('.phone');
+  if (t.dataset.o) {
+    document.querySelectorAll('.opts button').forEach((b) => b.classList.toggle('on', b === t));
+    document.querySelectorAll('.option').forEach((s) => s.classList.toggle('on', s.id === 'o-' + t.dataset.o));
+    return;
+  }
+  if (t.dataset.sw && ph) { aMode[ph.id] = t.dataset.sw; renderA(ph.id); return; }
+  if (t.dataset.tool) { tool = t.dataset.tool; render(); return; }
+  if (t.dataset.view) { view = t.dataset.view; render(); return; }
+  if (t.dataset.step) { cStep = +t.dataset.step; renderC(); return; }
+  const a = t.dataset.act;
+  if (a === 'shoot') return shoot();
+  if (a === 'next') return nextStation();
+  if (a === 'prev') return prevShot();
+  if (a === 'nextshot') return nextShot();
+  if (a === 'live') return toLive();
+  if (t.dataset.kind) return revise('kind', t.dataset.kind);
+  if (a === 'card' && ph) { bMin[ph.id] = !bMin[ph.id]; renderB(ph.id); return; }
+  if (a === 'cgo') {
+    if (cStep === STEPS.length - 1) { cStep = 0; nextStation(); return; }
+    cStep++; renderC(); return;
+  }
+  if (t.dataset.canvas !== undefined && !e.target.closest('.rail, .view2, .pop, .live, .ic')) { picked = !picked; render(); }
+});
+</script>
+</body>
+</html>

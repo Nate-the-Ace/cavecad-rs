@@ -1,6 +1,6 @@
 <script lang="ts">
   // The phone Survey screen's More sheet: what the desktop Capture panel offers beyond the shot (the trip the shots go
-  // to, the X1's laser, starting a sweep (the kind chosen in Settings > Survey), a feature shot, stepping back a station) and the session's shots, the one
+  // to, stepping back a station) and the session's shots, the one (no laser, sweep start or feature shot: laser control is forthcoming)
   // list here that scrolls. A sheet from the bottom, closed by Done or a tap above it.
   import { untrack } from 'svelte';
   import { ChevronLeft, Flashlight, FlashlightOff, Pencil, Plus, Radar, ScanLine, Star } from '@lucide/svelte';
@@ -15,7 +15,7 @@
   import { survey } from '../lib/survey.svelte';
   import { isLinked, sweepName } from '../lib/phone-survey';
 
-  let { onclose, onfeature }: { onclose: () => void; onfeature: () => void } = $props();
+  let { onclose }: { onclose: () => void } = $props();
 
   let ready = $state(false);
   let trips = $state<TripChoice[]>([]);
@@ -57,22 +57,10 @@
     <button onclick={act(newTrip)}><Plus size={18} /> New trip</button>
     <button onclick={act(() => (setPick('trip', cave.trip), (phone.objectSettings = true)))} disabled={!cave.trip}><Pencil size={18} /> Edit trip</button>
   </div>
-  {#if survey.canLaser}
-    <div class="row">
-      <button onclick={() => live.laser(true)}><Flashlight size={18} /> Laser on</button>
-      <button onclick={() => live.laser(false)}><FlashlightOff size={18} /> Laser off</button>
-    </div>
-  {/if}
-  <div class="row">
-    <button onclick={act(() => live.startSweep(survey.sweepDefault))} disabled={!linked || busy} aria-label="Sweep: {sweepName(survey.sweepDefault, manual)}">
-      {#if survey.sweepDefault === 'room'}<Radar size={18} />{:else}<ScanLine size={18} />{/if} Sweep · {sweepName(survey.sweepDefault, manual)}
-    </button>
-  </div>
   {#if last}
     <p class="line" class:warn={!last.check.complete}>Last: {sweepName(last.check.kind, manual)} at {last.station}, {last.check.standard === 'digital' ? `${Math.floor(last.check.coverage)}%` : `${last.check.shots} shot${last.check.shots === 1 ? '' : 's'}`}{last.check.complete ? '' : ', not complete'}</p>
   {/if}
   <div class="row">
-    <button onclick={act(onfeature)} disabled={!survey.canTakeShot || !!survey.feature}><Star size={18} /> Feature shot</button>
     <button onclick={act(live.previousStation)} disabled={survey.state.awaiting !== null}><ChevronLeft size={18} /> Previous station</button>
   </div>
   <div class="log" aria-label="Shots this session">

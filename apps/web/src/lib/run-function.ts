@@ -1,6 +1,7 @@
 // Runs one of the catalogue's functions (lib/function-catalog.ts) the way its ribbon button would, with the options a
 // shortcut presets set first. This is what a typed alias or a key combination ends in. Each function answers '' when
 // it ran, else why it could not, in words (shown beside the cursor).
+import { setViewHold, viewHold } from './view-hold';
 import { armTool, cave, changed, clearPick, drawPreset, haloOn, option, selectIds, selectedIds, setOption, setUnits } from './cave.svelte';
 import { aliases } from './aliases.svelte';
 import type { OptionValue, Shortcut } from './aliases.ts';
@@ -124,7 +125,8 @@ const RUN: Record<string, (o: Options) => string | void> = {
     changed();
     return r === 'ok' ? undefined : r;
   },
-  'view.lock': (o) => setOption('mapLock', flip(option('mapLock', false), o)),
+  'view.lock': (o) => setViewHold(flip(viewHold() === 'lock', o) ? 'lock' : 'free'),
+  'view.pin': (o) => setViewHold(flip(viewHold() === 'pin', o) ? 'pin' : 'free'),
   'view.thaw-all': () => thawAll(),
   'view.reset-layout': () => resetLayout(),
   'file.caves': () => void (shelf.open = true),

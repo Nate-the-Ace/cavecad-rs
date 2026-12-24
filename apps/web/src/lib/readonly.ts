@@ -148,6 +148,8 @@ export const WRITES: readonly string[] = [
   'bringInAgain', // a later file of a cave brought in: its changes and, when needed, a step of renames
   'tripRemoveMember',
   'tripSetRole',
+  'tripSetDraws',
+  'notebookReviseShot',
   'caverRename',
   'setCaverNote',
   'caverMerge',
@@ -279,6 +281,7 @@ export const READS: readonly string[] = [
   'surveyNextStation',
   'surveyPreviousStation',
   'surveySetNames',
+  'surveyTypedShot',
   'surveyDiscard',
   'surveyDiscardStored',
   'surveyMemoryDone',

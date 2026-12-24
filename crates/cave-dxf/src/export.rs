@@ -313,7 +313,7 @@ impl Geometry<'_> {
     fn symbol(&mut self, sym: &cave_symbols::Symbol, at: [f64; 2], aim: [f64; 2], suffix: &str) {
         let layer = format!("{}-{suffix}", sym.layer);
         // the colour of its family of lines (a pit symbol the brown of pit lines): cave_style::symbol_ink
-        let color = dxf_color(cave_style::symbol_ink(&sym.category));
+        let color = dxf_color(cave_style::symbol_ink_of(&sym.key, &sym.category));
         self.layers
             .insert(layer_name(&layer), (color, cave_style::Linetype::Solid));
         for (mut pts, closed) in sym.placed(at, aim) {

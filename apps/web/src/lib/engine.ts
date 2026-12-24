@@ -10,6 +10,7 @@ import { sheet_hide_except, sheet_remove_overrides, sheet_set_frame_in, sheet_no
 import type { FrameLayer, NoPlot } from './frame-layers';
 import { copy_item_look } from '../wasm/cave_wasm.js';
 import { layers_list, layer_set, layer_new_from, layer_move, layer_delete, layer_groups, layer_group_new, layer_group_rename, layer_group_delete, layer_file, layer_states, layer_state_save, layer_state_apply, layer_state_delete, layer_state_rename, layer_state_export, layer_state_import, layers_trips, layer_move_targets, layer_isolate, layer_unisolate, trip_layers, trip_switch, trip_layer_switch, layers_of, layer_things, item_look_to_layer } from '../wasm/cave_wasm.js';
+import { trip_set_draws, notebook_revise_shot, survey_typed_shot } from '../wasm/cave_wasm.js';
 import { wireCaveDb } from './cavedb-browser';
 import { NOT_THIS_CAVE, type CaveIssue, type Touched } from './handoff';
 
@@ -106,6 +107,8 @@ export interface TeamMember {
   caver: string;
   name: string;
   role: string;
+  /** The views they draw on the trip's phones in cave mode (`plan,profile,section`, comma-separated), or ''. */
+  draws: string;
   written: boolean;
 }
 /** One person in the Cavers list (crates/cave-team `Contributor`): a caver of this cave, or (`id` null) someone who only edited it. */
@@ -1309,6 +1312,8 @@ const rawEngine = {
   notebookAddShot: (trip: string, from: string, to: string, splay: boolean): string => notebook_add_shot(trip, from, to, splay),
   notebookRemoveShot: (shot: string): string => notebook_remove_shot(shot),
   notebookRenameStation: (station: string, name: string): string => notebook_rename_station(station, name),
+  /** Revises which stations a shot joins, and leg or splay (an empty `to`): the phone's Previous shot. One step in `notebook`. */
+  notebookReviseShot: (shot: string, from: string, to: string): string => notebook_revise_shot(shot, from, to),
   /** Starts a new trip; returns its id, or `error: ...`. */
   notebookNewTrip: (name: string): string => notebook_new_trip(name),
   /** Deletes a trip and everything it owns (one undo step). `ok`, or `error: ...`. */
@@ -1390,6 +1395,8 @@ const rawEngine = {
   tripRemoveMember: (trip: string, caver: string, scope: Scope = 'notebook'): string => trip_remove_member(trip, caver, scope),
   /** What a caver did on a trip (`instruments`, `book`, `sketch`, `point`, or free text). */
   tripSetRole: (trip: string, caver: string, role: string, scope: Scope = 'notebook'): string => trip_set_role(trip, caver, role, scope),
+  /** What a caver draws on the trip's phones in cave mode: `plan`, `profile`, `section`, comma-separated ('' for none). */
+  tripSetDraws: (trip: string, caver: string, draws: string, scope: Scope = 'notebook'): string => trip_set_draws(trip, caver, draws, scope),
   /** Renames a caver; the id stays. */
   caverRename: (caver: string, name: string, scope: Scope = 'cavers'): string => caver_rename(caver, name, scope),
   /** The note kept about a caver (a caver's Note in the property registry). */
@@ -1446,6 +1453,9 @@ const rawEngine = {
   /** Steps back to the station before the standing one. */
   surveyPreviousStation: (): Step => JSON.parse(survey_previous_station()),
   surveySetNames: (from: string, to: string): Step => JSON.parse(survey_set_names(from, to)),
+  /** A shot read on a manual instrument and typed in (metres, degrees; `to` empty or `-` is a splay; backsights null when not read). */
+  surveyTypedShot: (from: string, to: string, distance: number, azimuth: number, inclination: number, backAzimuth: number | null, backInclination: number | null): Step =>
+    JSON.parse(survey_typed_shot(from, to, distance, azimuth, inclination, backAzimuth === null ? '' : String(backAzimuth), backInclination === null ? '' : String(backInclination))),
   surveySetStandingWall: (side: string, value: number | null): Step => JSON.parse(survey_set_standing_wall(side, value === null ? '' : String(value))),
   /** Starts a sweep from the screen (`lrud` or `room`): every shot until Finish is a sweep shot at the standing station. */
   surveyStartSweep: (kind: string): Step => JSON.parse(survey_start_sweep(kind)),

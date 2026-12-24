@@ -41,7 +41,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>CaveCAD uses the camera when you take a photo yourself: your profile picture, or a sketch or notebook page to add as a scan.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>CaveCAD connects to your survey instrument (such as a Cavway X1) over Bluetooth to take shots straight into the notebook.</string>
+	<string>CaveCAD connects to your survey instrument (such as a Cavway X1) over Bluetooth to take shots straight into the notebook, and to other phones on your trip to share the survey underground.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -63,5 +63,10 @@
 	<string>CaveCAD notes which way the camera points while you take a station photo or clip.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>CaveCAD turns your voice notes into text on this device. The recording never leaves it.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-central</string>
+		<string>bluetooth-peripheral</string>
+	</array>
 </dict>
 </plist>

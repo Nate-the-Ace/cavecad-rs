@@ -6,6 +6,7 @@
   // panel). On the phone it sits over the Sketch screen; with `dock` it is dock-sized and centred at the bottom of the
   // Map panel (MapPanel mounts it only while instruments are on and the Survey panel is not visible, D3 B), and a click
   // does not move the focus into it, so the Map keeps its keys (Ctrl/Cmd+Z).
+  import { phone } from '../lib/phone.svelte';
   import { untrack } from 'svelte';
   import { Check, Crosshair, Star, X } from '@lucide/svelte';
   import { cave } from '../lib/cave.svelte';
@@ -117,7 +118,8 @@
       </button>
     {/if}
     {#if m.problem}<i class="flag {m.problem}" role="img" aria-label={problemLabel}></i>{/if}
-    {#if m.shot}
+    {#if m.shot && !phone.on}
+      <!-- no Take shot on the phone: laser control is forthcoming -->
       <button class="take" class:armed={m.shot.armed} onclick={take} disabled={!m.shot.enabled} aria-label={m.shot.kind === 'feature' ? 'Shoot the feature' : m.shot.armed ? 'Shoot' : 'Take shot'}>
         {#if m.shot.kind === 'feature'}<Star size={22} />{:else}<Crosshair size={22} />{/if}
       </button>

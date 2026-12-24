@@ -4,6 +4,8 @@
   // and Cross Section beside this panel redraw from the notebook, so the cave grows while it is being
   // surveyed. Everything here is sized for a tablet held in a glove: big targets, one thing to do next.
   // The rules (what a reading is, where the surveyor stands next) are Rust: crates/cave-session, tested there.
+  import ShotReview from '../components/ShotReview.svelte';
+  import { review, previousShot } from '../lib/shot-review.svelte';
   import AirplaneHint from '../components/AirplaneHint.svelte';
   import FeatureShotPicker from '../components/FeatureShotPicker.svelte';
   import { symbolDef } from '../lib/symbols';
@@ -224,6 +226,9 @@
   </div>
 
   <div class="pbody">
+    {#if review.shot}
+    <ShotReview />
+    {:else}
     <div class="nums" aria-label="Latest reading">
       <div class="num"><b>{survey.last ? dist(survey.last.distance) : '–'}</b><small>tape</small></div>
       <div class="num"><b>{survey.last ? `${angleText(+survey.last.azimuth.toFixed(1))}°` : '–'}</b><small>compass</small></div>
@@ -249,6 +254,7 @@
       </div>
     {/if}
 
+    {/if}
     <AirplaneHint {linked} />
 
     <div class="spacer"></div>
@@ -274,9 +280,6 @@
           <p><b>{sweepName(sweep.check.kind, manual)}</b> at {sweep.station} · {manual ? `${sweep.check.shots} shot${sweep.check.shots === 1 ? '' : 's'}` : `${Math.floor(sweep.check.coverage)}%`}</p>
           <p class="todo" class:ok={sweep.check.complete}>{sweep.check.complete ? 'Complete' : manual && sweep.check.aim ? `Aim at ${sweep.check.aim.wall}` : (sweep.check.todo[0] ?? '')}</p>
         </div>
-        {#if sweep.armed && survey.canTakeShot && !manual}
-          <button onclick={live.toggleFiring} aria-label={survey.firing ? 'Pause firing' : 'Fire on its own'}>{#if survey.firing}<Pause size={18} />{:else}<Play size={18} />{/if}</button>
-        {/if}
         <button class="go" onclick={live.finishSweep}><Check size={18} /> Finish</button>
       </div>
     {/if}
@@ -295,21 +298,9 @@
   </div>
 
   <footer class="pdock" aria-label="Actions">
-    {#if survey.feature}
-      <div class="two">
-        <button class="shoot feat" onclick={live.shootFeature} disabled={!survey.canTakeShot}><Star size={18} /> <span class="where">{survey.feature.label || symbolName(survey.feature.symbol)}</span></button>
-        <button class="cancel" onclick={live.cancelFeature} aria-label="Cancel the feature shot"><X size={18} /></button>
-      </div>
-    {:else if live.aimsFirst()}
-      <!-- an X1: ONE button, taking the default shot from Settings > Survey (first press aims, second shoots) -->
-      <button class="shoot" class:armed={survey.aiming === phonePress} onclick={() => live.pressShot(phonePress)} disabled={!phoneShotOn}>
-        <Crosshair size={20} /> <span class="where">{phoneShotLabel}</span>
-      </button>
-    {:else}
-      <button class="shoot" class:armed={!!survey.aiming} onclick={() => live.pressShot()} disabled={!survey.canTakeShot}><Crosshair size={20} /> <span class="where">{shotWhere}</span></button>
-    {/if}
+    <!-- no Shoot, laser or feature shot on the phone (laser control is forthcoming): the X1's own button takes every shot -->
     <div class="two">
-      <button onclick={() => live.undoLast()} disabled={survey.log.length === 0}><Undo2 size={18} /> Undo shot</button>
+      <button onclick={previousShot} disabled={!cave.trip}><ChevronLeft size={18} /> Previous shot</button>
       {#if survey.state.awaiting}
         <button onclick={live.skipBacksight}><SkipForward size={18} /> No backsight</button>
       {:else}
@@ -321,7 +312,7 @@
   </footer>
   <PhoneObjectSettings kinds={['trip', 'member']} />
 </div>
-{#if more}<PhoneSurveyMore onclose={() => (more = false)} onfeature={() => (featurePicker = true)} />{/if}
+{#if more}<PhoneSurveyMore onclose={() => (more = false)} />{/if}
 {:else}
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the panel takes Space, Enter, Escape and Ctrl/Cmd+Z for the survey -->
 <div class="panel" role="region" aria-label="Survey" tabindex="-1" onkeydown={onKey}>
@@ -804,16 +795,11 @@
   .dim { color: var(--muted); }
   .two { display: flex; gap: var(--p-gap); }
   .two > button { flex: 1 1 0; min-width: 0; }
-  .two > button.cancel { flex: 0 0 var(--p-hit); }
   .pdock .two .ico { flex: none; display: inline-flex; }
   .pdock .two .ico :global(.cam > button), .pdock .two .ico :global(.note > button:not(.rec)) { min-width: var(--p-hit); min-height: var(--p-hit); border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); }
   .pdock .two .ico :global(.note > button.rec) { min-width: var(--p-hit); min-height: var(--p-hit); border-radius: var(--p-radius); }
   .pdock .two .ico :global(.msg) { left: auto; right: 0; }
   .pdock { flex: none; display: flex; flex-direction: column; gap: var(--p-gap); padding: var(--p-pad); border-top: 1px solid var(--line); background: var(--panel); }
-  .ps button.shoot { min-height: var(--p-hit); font-size: 16px; padding: 0 6px; }
-  .ps .shoot .where { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ps .shoot.feat { border-color: var(--warn); }
-  .ps .cancel { min-height: var(--p-hit); }
   .capture pre { max-height: 200px; overflow: auto; font-size: 11px; background: var(--panel-2); padding: 6px; border-radius: var(--radius); margin: 8px 0 0; white-space: pre-wrap; word-break: break-all; }
   .gimbal { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border, #ccc4); }
   .gimbal .gname { font-size: 0.85em; opacity: 0.85; align-self: center; }

@@ -1528,22 +1528,40 @@ pub fn add_section_sketch(
     } else {
         serde_json::from_str(widths).ok()
     };
-    let Ok(station_id) = station.parse::<cave_id::Id>() else {
-        return "error: no such station".into();
-    };
+    // a station the survey has not reached (`ahead:A14`): the sketch keeps the name until a station of it exists
+    let ahead = station.strip_prefix(cave_draw::AHEAD).map(str::to_string);
     let result = DOC.with(|d| {
         let mut slot = d.borrow_mut();
         let doc = slot.as_mut().ok_or("no cave is open")?;
-        let trip = cave_scene::section_trip(doc, adjusted, station);
-        let (id, actions) = cave_draw::section_sketch(
-            doc,
-            &mut random_ids(),
-            kind,
-            station_id,
-            &points,
-            widths,
-            trip,
-        )
+        let real = match &ahead {
+            Some(label) => cave_draw::station_by_label(doc, label),
+            None => Some(
+                station
+                    .parse::<cave_id::Id>()
+                    .map_err(|_| "no such station".to_string())?,
+            ),
+        };
+        let (id, actions) = match real {
+            Some(station_id) => {
+                let trip = cave_scene::section_trip(doc, adjusted, &station_id.to_string());
+                cave_draw::section_sketch(
+                    doc,
+                    &mut random_ids(),
+                    kind,
+                    station_id,
+                    &points,
+                    widths,
+                    trip,
+                )
+            }
+            None => cave_draw::section_sketch_ahead(
+                &mut random_ids(),
+                kind,
+                ahead.as_deref().unwrap_or_default(),
+                &points,
+                widths,
+            ),
+        }
         .map_err(|e| format!("{e:?}"))?;
         let actions = cave_draw::with_closed(actions, closed).map_err(|e| format!("{e:?}"))?;
         let actions = cave_draw::with_text(actions, id, text);
@@ -3744,6 +3762,17 @@ pub fn notebook_add_shot(trip: &str, from: &str, to: &str, splay: bool) -> Strin
     })
 }
 
+/// Revises which stations a shot joins and whether it is a leg or a splay (an empty `to`): the phone's Previous shot.
+#[wasm_bindgen]
+pub fn notebook_revise_shot(shot: &str, from: &str, to: &str) -> String {
+    let Some(shot) = parse_id(shot) else {
+        return "error: no such shot".into();
+    };
+    scoped_edit("notebook", |doc| {
+        cave_notebook::revise_shot(doc, &mut random_ids(), shot, from, to)
+    })
+}
+
 /// Takes a shot off the page.
 #[wasm_bindgen]
 pub fn notebook_remove_shot(shot: &str) -> String {
@@ -4345,7 +4374,7 @@ mod palette_colour_tests {
                 .unwrap_or_else(|| panic!("{} has no palette entry", sym.key));
             assert_eq!(
                 e["ink"],
-                serde_json::to_value(cave_style::symbol_ink(&sym.category)).unwrap(),
+                serde_json::to_value(cave_style::symbol_ink_of(&sym.key, &sym.category)).unwrap(),
                 "{}",
                 sym.key
             );

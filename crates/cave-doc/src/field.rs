@@ -594,6 +594,13 @@ pub enum Field {
     /// The view a layer of your own belongs to: `plan` (or empty), `profile` or `section`. Only things drawn in that
     /// view may be moved onto it (Nathan, 2026-12-23: Plan, Profile and Section drawings are on separate layers).
     LayerPlane,
+    /// The views the member draws on the trip's phones, in cave mode: `plan`, `profile` and `section`, comma-separated
+    /// in that order; empty for none (that phone adds photos, clips and notes only).
+    MemberDraws,
+    /// A cross-section sketch drawn ahead of the survey (phone cave mode): the name of the station it is drawn at, kept
+    /// until a station of that name exists; the sketch then shows at that station (matched by name, ignoring case).
+    /// Empty on a sketch that names its station by `FeatureStation`.
+    FeatureStationLabel,
 }
 
 impl Field {
@@ -760,6 +767,8 @@ impl Field {
             GroupGone => (K::LayerGroup, V::Flag),
             MemberOut => (K::LayerGroupMember, V::Flag),
             LayerPlane => (K::Layer, V::Text),
+            MemberDraws => (K::TripMember, V::Text),
+            FeatureStationLabel => (K::Feature, V::Text),
         }
     }
 

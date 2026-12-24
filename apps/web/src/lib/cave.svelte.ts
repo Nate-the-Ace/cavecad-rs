@@ -232,7 +232,7 @@ export function setUnits(u: Units) {
 }
 
 /** Options whose value is a choice from a fixed list, written as a word: kept (and synced) like the others. */
-const CHOICES = new Set(['passage3d', 'color3d']);
+const CHOICES = new Set(['passage3d', 'color3d', 'mapHold']);
 
 /** Changes one option of the running command and remembers it. */
 export function setOption(id: string, value: number | boolean | string) {
