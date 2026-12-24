@@ -96,6 +96,15 @@
   const surveyListed = $derived(layerData.rows.filter((r) => !!r.kind && SURVEY_KEYS.has(r.kind)));
   const drawnListed = $derived(layerData.rows.filter((r) => r.own || (!!r.kind && !SURVEY_KEYS.has(r.kind) && !MEDIA_KINDS.has(r.kind) && !r.kind.startsWith('symfam-'))));
   const symbolTypes = $derived(layerData.rows.filter((r) => !!r.kind?.startsWith('symfam-')));
+  /** The media layers' Show (Scans & media): photo, clip and voice-note marks on the Map follow them. */
+  const mediaShown = $derived.by(() => {
+    void cave.version;
+    const rows = loaded ? layersData().rows : [];
+    const on = (k: string) => rows.find((r) => r.kind === k)?.show ?? true;
+    return { photo: on('photo'), clip: on('clip'), voice: on('voice') };
+  });
+  /** A media layer's row for the phone's Map menu (absent when the cave has nothing on it). */
+  const mediaRow = (k: string) => layerData.rows.find((r) => r.kind === k);
   const anyHidden = $derived(layerData.rows.some((r) => !r.show) || layerData.trips.some((t) => !t.show));
   /** Switches a layer's Show in the cave (one step in Layers). */
   const showLayer = (id: string, on: boolean) => (switchLayers([id], 'show', on), refresh());
@@ -178,11 +187,11 @@
     });
   });
 
-  // Microphone marks (with counts) beside the stations that have voice notes; Map menu > Survey > Notes hides them,
+  // Microphone marks (with counts) beside the stations that have voice notes; the Voice notes layer's Show hides them,
   // never the stations.
   $effect(() => {
     const list = voice.list;
-    const on = option('showNotes', true);
+    const on = mediaShown.voice;
     const ready = loaded;
     untrack(() => {
       if (!view || !ready) return;
@@ -196,7 +205,7 @@
     void cave.adjusted;
     void scans.paths.length;
     void scans.fetched; // a page of the cave arrived from the server
-    const on = option('showScans', true);
+    // the Scans layer (and each trip on it) decides which scans show: scanTripShown below
     // each scan's look (clean paper, strength, opacity) is its own, kept in the cave; a cleaned scan is drawn in the
     // theme's text colour (follows a theme change); a picked scan is tinted
     void cleaned.ready;
@@ -233,8 +242,7 @@
         return pts.length >= 3 ? heightSurface(pts, surveyZ) : null;
       };
       const scanInk = getComputedStyle(document.documentElement).getPropertyValue('--text').trim();
-      const list: Parameters<CaveView['setScans']>[0] = on
-        ? engine
+      const list: Parameters<CaveView['setScans']>[0] = engine
             .scanPlacements('map', cave.adjusted)
             .filter((p) => scanTripShown(p.trip) && have(p.path))
             .map((p) => {
@@ -245,8 +253,7 @@
               // a cleaned page gets its own key, so the view loads it as a new picture
               return url ? { key: `${p.trip}/${named}${look.clean ? `#clean${look.strength}${scanInk}` : ''}`, url, matrix: p.matrix, z: surveyZ, plane: planeFor(p.stations), height: heightFor(p.stations), opacity: look.opacity, trim: p.trim, warp: p.warp, ref, selected: pickedScans.has(ref) } : null;
             })
-            .filter((p): p is NonNullable<typeof p> => p !== null)
-        : [];
+            .filter((p): p is NonNullable<typeof p> => p !== null);
       if (photoOn && photoUrl && layers?.photo_matrix) {
         // The picture must cover the recorded window whatever size the service sent: scale the pixel columns by recorded / actual.
         const m = layers.photo_matrix.slice();
@@ -558,16 +565,17 @@
   });
 
   // Camera marks (with counts) beside stations that have photos; the selected station's photo and clip directions
-  // (following a playing clip). Map menu > Survey > Photos hides both, never the stations.
+  // (following a playing clip). The Photos and Clips layers' Show hide them, never the stations.
   const photoDirs = $derived.by(() => shownDirections());
   $effect(() => {
     const list = photos.list;
     const dirs = photoDirs;
-    const on = option('showPhotos', true);
+    const shown = mediaShown;
+    const on = shown.photo || shown.clip;
     const ready = loaded;
     untrack(() => {
       if (!view || !ready) return;
-      view.setPhotoMarks(on ? photoCounts(list) : {});
+      view.setPhotoMarks(photoCounts(list.filter((p) => (isClipInfo(p) ? shown.clip : shown.photo))));
       const half = lens().h;
       view.setPhotoDirections(on ? dirs.filter((d) => d.now.map !== null).map((d) => ({ station: d.station, bearing: d.now.map!, half, wedge: d.mapSweep })) : []);
     });
@@ -1073,15 +1081,16 @@
           {#each [['surface', 'Surface'], ['source', 'Source'], ['trip', 'Trip'], ['depth', 'Depth']] as [id, name] (id)}
             <label><input type="radio" name="color3d" checked={option<string>('color3d', 'surface') === id} onchange={() => setOption('color3d', id)} /> {name}</label>
           {/each}
-          <label title="Draw the aligned scanned pages under the Map (only here: the Profile and the Cross Section have their own Scans switch)"><input type="checkbox" checked={option('showScans', true)} onchange={(e) => setOption('showScans', e.currentTarget.checked)} /> Scans</label>
           {/if}
           {#if surveyListed.length > 0}
             <h4>Survey</h4>
             {#each surveyListed as t}
               <label><input type="checkbox" checked={t.show} onchange={(e) => showLayer(t.id, e.currentTarget.checked)} /> <span class="sw" style:background={swatch(t.kind ?? '').color}></span>{t.name}</label>
               {#if t.kind === 'station'}
-                <label title="The camera marks beside stations that have photos (the photos stay; only the marks hide)"><input type="checkbox" checked={option('showPhotos', true)} onchange={(e) => setOption('showPhotos', e.currentTarget.checked)} /> Photos</label>
-                <label title="The microphone marks beside stations that have voice notes (the notes stay; only the marks hide)"><input type="checkbox" checked={option('showNotes', true)} onchange={(e) => setOption('showNotes', e.currentTarget.checked)} /> Notes</label>
+                {#each ['scan', 'photo', 'clip', 'voice'] as k (k)}
+                  {@const m = mediaRow(k)}
+                  {#if m}<label><input type="checkbox" checked={m.show} onchange={(e) => showLayer(m.id, e.currentTarget.checked)} /> {m.name}</label>{/if}
+                {/each}
                 {#if phone.on}
                   <label title="The depth points of station clips: in 3D, and as dots in the Profile and Cross Section (screen only). Clips placed by the compass alone are paler."><input type="checkbox" checked={option('showClipPoints', true)} onchange={(e) => setOption('showClipPoints', e.currentTarget.checked)} /> Clip depth points</label>
                 {/if}
