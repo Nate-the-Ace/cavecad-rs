@@ -94,15 +94,15 @@ pub fn set_look(
     value: &str,
 ) -> Result<Vec<Action>, LayerError> {
     match target(doc, layer).ok_or(LayerError::NoSuchLayer)? {
-        Target::Default(k) if kind_plane(&k).is_some_and(|p| p != Plane::Plan) => {
-            parts_field(doc, layer, part, value)
-        }
         Target::Default(k) => {
             if kind(&k).is_some_and(|c| !c.has_look) {
                 return Err(LayerError::NoLook);
             }
             if !cave_draw::map_style::LOOK_PARTS.contains(&part) {
                 return Err(LayerError::BadLook);
+            }
+            if kind_plane(&k).is_some_and(|p| p != Plane::Plan) {
+                return parts_field(doc, layer, part, value);
             }
             if value.trim().is_empty() {
                 return cave_draw::map_style::clear_kind_part(doc, &k, part)

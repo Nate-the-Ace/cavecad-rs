@@ -25,6 +25,7 @@ fn feature(d: &mut Document, name: &str, ty: &str) -> Id {
     d.edit(vec![
         create(id, Kind::Feature),
         set(id, Field::FeatureType, Value::Text(ty.into())),
+        set(id, Field::FeatureView, Value::Text("map".into())),
     ])
     .unwrap();
     id

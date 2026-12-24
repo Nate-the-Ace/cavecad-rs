@@ -3,7 +3,8 @@
 //! drawn layers: Wall in plan, Wall in profile, Wall in sections. Survey and media layers are one shared set.
 //!
 //! - A drawn thing's view is what it is: a Map line, area, symbol or words (`FeatureView` `map`, or a `Symbol` /
-//!   `Text` entity) is [`Plane::Plan`]; a profile sketch (`FeatureView` `profile`) is [`Plane::Profile`]; a cross
+//!   `Text` entity) is [`Plane::Plan`]; a feature with no view (or one this version does not know) is no drawing, on
+//!   no layer, as no view draws it; a profile sketch (`FeatureView` `profile`) is [`Plane::Profile`]; a cross
 //!   section sketch (`FeatureView` `section`) is [`Plane::Section`] ([`plane_of`]).
 //! - A plan kind keeps its palette key (`wall`); a profile or section kind is that key behind its view's prefix
 //!   (`profile|wall`, `section|symfam-formations`), so its default layer is `layer|profile|wall` through
@@ -69,12 +70,15 @@ impl Plane {
         }
     }
 
-    /// The view a stroke's `FeatureView` puts it in: `profile`, `section`, anything else plan.
-    pub fn from_view(view: &str) -> Plane {
+    /// The view a stroke's `FeatureView` puts it in: `map` plan, `profile`, `section`; `None` for anything else. A
+    /// feature with no view is no drawing (every tool writes the view it draws in; a station's record of where its
+    /// sections sit has none): no view draws it and it is on no layer, matching what the views draw.
+    pub fn from_view(view: &str) -> Option<Plane> {
         match view.trim() {
-            "profile" => Plane::Profile,
-            "section" => Plane::Section,
-            _ => Plane::Plan,
+            "map" => Some(Plane::Plan),
+            "profile" => Some(Plane::Profile),
+            "section" => Some(Plane::Section),
+            _ => None,
         }
     }
 }
@@ -118,11 +122,12 @@ pub fn plane_of(doc: &Document, id: Id) -> Option<Plane> {
     crate::kind_of(doc, id).and_then(|k| kind_plane(&k))
 }
 
-/// The view a drawn thing's entity says it is in (before its kind is known): a feature's `FeatureView`, else plan.
-pub(crate) fn entity_plane(e: &cave_doc::Entity) -> Plane {
+/// The view a drawn thing's entity says it is in (before its kind is known): a feature's `FeatureView` (`None` for a
+/// feature with no view, which is no drawing), else plan.
+pub(crate) fn entity_plane(e: &cave_doc::Entity) -> Option<Plane> {
     match e.kind() {
         Kind::Feature => Plane::from_view(&e.text(Field::FeatureView)),
-        _ => Plane::Plan,
+        _ => Some(Plane::Plan),
     }
 }
 
