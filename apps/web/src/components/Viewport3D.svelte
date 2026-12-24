@@ -739,6 +739,13 @@
 
   /** The passage surface follows the Passage (void or survey tube), Adjusted and colour settings. */
   function loadPassage() {
+    // the phone computes no 3D passage, survey tube or void (Nathan, 2026-12-23): too heavy for what is needed underground
+    if (phone.on) {
+      stopVoid();
+      view?.setGhost(null);
+      view?.setPassage(null);
+      return;
+    }
     const colour = option<string>('color3d', 'surface') as 'surface' | 'source' | 'trip' | 'depth';
     const tubeColour = colour === 'depth' || depthColor ? 'depth' : 'trip';
     // The plan overlays walk every triangle each frame: they get the light measured tube, not the dense surface.
@@ -769,6 +776,7 @@
 
   // The Passage, 3D colour, Fill gaps and Measured tube settings (Map menu, View tab, another device) redraw at once.
   $effect(() => {
+    void phone.on;
     void option<string>('passage3d', 'void');
     void option<string>('color3d', 'surface');
     void fillGaps;
@@ -1078,16 +1086,7 @@
           <label title="Show what is drawn on the Map (walls, rocks, symbols, notes). Always shown while you draw."><input type="checkbox" checked={cave.showSections.planSketches} onchange={(e) => setShowSections('planSketches', e.currentTarget.checked)} /> Plan sketches</label>
           <label title="Show the Profile's sketches standing up along their runs in a 3D view. Seen straight from above they are edge-on, so they fade out there."><input type="checkbox" checked={cave.showSections.profileSketches} onchange={(e) => setShowSections('profileSketches', e.currentTarget.checked)} /> Profile sketches (3D)</label>
           <label title="Show the cross sections drawn at stations, next to their stations (drag one to place it)"><input type="checkbox" checked={cave.showSections.map} onchange={(e) => setShowSections('map', e.currentTarget.checked)} /> Sections</label>
-          <label title="Draw a paler section through stations with no measurements"><input type="checkbox" checked={fillGaps} onchange={(e) => setOption('fillGaps', e.currentTarget.checked)} /> Fill gaps</label>
-          <label title="Show the plain tube between measured wall points instead of the smooth passage shaped by the drawn cross sections"><input type="checkbox" checked={measuredTube} onchange={(e) => setOption('measuredTube', e.currentTarget.checked)} /> Measured tube</label>
-          <h4>Passage</h4>
-          {#each [['void', 'Void'], ['tube', 'Survey tube']] as [id, name] (id)}
-            <label><input type="radio" name="passage3d" checked={option<string>('passage3d', 'void') === id} onchange={() => setOption('passage3d', id)} /> {name}</label>
-          {/each}
-          <h4>Colour</h4>
-          {#each [['surface', 'Surface'], ['source', 'Source'], ['trip', 'Trip'], ['depth', 'Depth']] as [id, name] (id)}
-            <label><input type="radio" name="color3d" checked={option<string>('color3d', 'surface') === id} onchange={() => setOption('color3d', id)} /> {name}</label>
-          {/each}
+          <!-- no Fill gaps, Measured tube, Passage or Colour here: the phone draws no 3D passage -->
           {/if}
           {#if surveyListed.length > 0}
             <h4>Survey</h4>

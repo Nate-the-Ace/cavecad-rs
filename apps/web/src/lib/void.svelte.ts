@@ -50,6 +50,7 @@ const send = (r: VoidRequest) => theWorker().postMessage(r);
  * gets the passage to draw (the tube at once, then again as patches finish); `mode` is the 3D colour.
  */
 export function buildVoid(adjusted: boolean, filter: string, mode: string, onDraw: (b: PassageBuffers) => void): void {
+  if (phone.on) return; // never on the phone (Nathan, 2026-12-23): no void volume, no 3D passage
   run += 1;
   draw = onDraw;
   const filtered = !!(JSON.parse(filter || '{}') as { hidden_trips?: string[] }).hidden_trips?.length;
