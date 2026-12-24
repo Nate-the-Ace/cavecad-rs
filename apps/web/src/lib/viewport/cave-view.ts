@@ -220,6 +220,8 @@ export class CaveView {
   private fingerAt = new Map<number, { x: number; y: number }>();
   /** Cross sections drawn beside their stations can be dragged into place (off in phone cave mode, where a tap is for the station under it). */
   dragSections = true;
+  /** Pixels at the bottom of the canvas covered by a bar over it (phone cave mode's drawing bar): the scale bar sits above them. */
+  bottomInset = 0;
   /** The two-finger twist under way: the angle between the fingers last seen (radians, page pixels), null when none. */
   private twistAngle: number | null = null;
   /** Fingers whose press reached the orbit controls (a stroke, an eraser drag or a handle drag keeps it from them). */
@@ -3495,10 +3497,11 @@ export class CaveView {
       g.fillStyle = css.text;
       g.lineWidth = 2;
       g.beginPath();
-      g.moveTo(16, this.height - 18);
-      g.lineTo(16 + metres * pxPerM, this.height - 18);
+      const base = this.height - 18 - this.bottomInset;
+      g.moveTo(16, base);
+      g.lineTo(16 + metres * pxPerM, base);
       g.stroke();
-      g.fillText(`${length} ${unitName(this.units)}`, 16, this.height - 24);
+      g.fillText(`${length} ${unitName(this.units)}`, 16, base - 6);
     }
     // Object snap: what a pick here would land on, the guides, the markers and the aperture.
     if (this.cursorPx && this.wantsPoint() && snapping()) {

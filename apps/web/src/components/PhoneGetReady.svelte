@@ -143,7 +143,13 @@
     startCaveMode(engine.caveId());
     if (caveMode.primary) {
       live.syncToTrip();
-      if (caveMode.first && survey.state.to !== caveMode.first) live.setNames(survey.state.from, caveMode.first);
+      // with a start station: start → first new; with none (a fresh trip): first new → the one after it
+      const f = caveMode.first;
+      if (f && page?.start) {
+        if (survey.state.to !== f) live.setNames(survey.state.from, f);
+      } else if (f && (!survey.state.from || survey.state.from === f || survey.state.to === f)) {
+        live.setNames(f, nextName(prefixOf(f), [...labels, f]));
+      }
     }
   }
 

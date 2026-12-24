@@ -280,6 +280,7 @@ export const READS: readonly string[] = [
   'surveyNextStation',
   'surveyPreviousStation',
   'surveySetNames',
+  'surveyTypedShot',
   'surveyDiscard',
   'surveyDiscardStored',
   'surveyMemoryDone',

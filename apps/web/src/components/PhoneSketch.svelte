@@ -69,7 +69,7 @@
   </div>
   {#if drawing}<PhoneToolStrip onSymbols={() => (picker = true)} />{/if}
   {/if}
-  <div class="canvas" style:--p-live-inset={live && phonePrefs.liveStrip ? null : '0px'}>
+  <div class="canvas" style:--p-live-inset={caveBar && drawing ? '52px' : live && phonePrefs.liveStrip ? null : '0px'}>
     {#each VIEWS as v (v.id)}
       {#if made[v.id]}
         {@const P = v.panel}

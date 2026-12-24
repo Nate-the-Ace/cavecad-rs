@@ -5,8 +5,9 @@
   // shot | Next station. Closed: one line. Looking back: Previous shot (ShotReview). No Shoot, laser, feature shot or
   // sweep start: every shot is taken with the X1's own button.
   import { untrack } from 'svelte';
-  import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, X } from '@lucide/svelte';
+  import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Keyboard, X } from '@lucide/svelte';
   import ShotReview from './ShotReview.svelte';
+  import PhoneTypeShot from './PhoneTypeShot.svelte';
   import CameraButton from './CameraButton.svelte';
   import NoteButton from './NoteButton.svelte';
   import LengthField from './LengthField.svelte';
@@ -19,6 +20,7 @@
   import { review, previousShot } from '../lib/shot-review.svelte';
 
   let open = $state(true);
+  let typing = $state(false);
   const linked = $derived(isLinked(survey.status));
   const r = $derived(survey.last);
   const what = $derived(survey.log.at(-1)?.label ?? '');
@@ -69,15 +71,16 @@
 </script>
 
 <section class="card" class:closed={!open} aria-label="Survey">
-  <button class="handle" aria-label={open ? 'Close the survey card' : 'Open the survey card'} onclick={() => (open = !open)}>
-    {#if open}<ChevronDown size={18} />{:else}<ChevronUp size={18} />{/if}
-  </button>
+  {#if open}
+    <button class="handle" aria-label="Close the survey card" onclick={() => (open = false)}><ChevronDown size={18} /></button>
+  {/if}
 
   {#if !open}
     <div class="line">
-      <button class="icon" onclick={previousShot} aria-label="Previous shot"><ChevronLeft size={20} /></button>
+      <button class="icon" onclick={previousShot} aria-label="Previous shot"><ChevronLeft size={18} /></button>
       <span class="pill" class:ok={survey.status === 'connected'} class:lost={survey.status === 'lost'}><span class="dot"></span></span>
-      <span class="mini" class:flash>{#if review.shot}Looking back{:else if r}{dist(r.distance)} · {deg(r.azimuth)} · {deg(r.inclination)}{#if what} · {what}{/if}{:else}—{/if}</span>
+      <span class="mini" class:flash>{#if review.shot}Looking back{:else if r}{dist(r.distance)} · {deg(r.azimuth)} · {deg(r.inclination)}{#if what} · {what}{/if}{:else}{survey.state.from || '—'} → {survey.state.to || '—'}{/if}</span>
+      <button class="icon" onclick={() => (open = true)} aria-label="Open the survey card"><ChevronUp size={18} /></button>
     </div>
   {:else if review.shot}
     <ShotReview compact />
@@ -125,19 +128,21 @@
     {/if}
     {#if survey.message}<p class="msg">{survey.message}</p>{/if}
     <div class="dock">
+      <button class="type" onclick={() => (typing = true)} aria-label="Type a shot"><Keyboard size={18} /> Type</button>
       <button onclick={previousShot} disabled={!survey.log.length && !cave.trip}><ChevronLeft size={18} /> Previous shot</button>
       <button class="go" onclick={live.nextStation} disabled={survey.state.mode === 'splay' || survey.state.awaiting !== null}>Next station {survey.state.to}<ChevronRight size={18} /></button>
     </div>
   {/if}
 </section>
+{#if typing}<PhoneTypeShot onclose={() => (typing = false)} />{/if}
 
 <style>
-  .card { flex: none; position: relative; display: flex; flex-direction: column; gap: 6px; padding: 14px var(--p-pad) calc(var(--p-pad) + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); }
-  .card.closed { padding-top: 12px; }
+  .card { flex: none; position: relative; display: flex; flex-direction: column; gap: 6px; padding: 14px var(--p-pad) var(--p-pad); background: var(--panel); border-top: 1px solid var(--line); }
+  .card.closed { padding: 3px var(--p-pad); }
   .handle { position: absolute; top: -1px; left: 50%; transform: translateX(-50%); width: 64px; height: 16px; padding: 0; border: 0; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; cursor: pointer; }
   button { font: inherit; }
   .line { display: flex; align-items: center; gap: 6px; }
-  .icon { min-width: var(--p-hit); min-height: var(--p-row); padding: 0; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+  .icon { min-width: 40px; min-height: 34px; padding: 0; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
   .mini { flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 0.3s; }
   .pillrow { display: flex; align-items: center; gap: var(--p-gap); }
   .pill { display: inline-flex; align-items: center; gap: 6px; font-size: var(--p-font-small); color: var(--muted); }
@@ -173,4 +178,5 @@
   .dock { display: flex; gap: var(--p-gap); }
   .dock button { flex: 1; min-height: var(--p-hit); display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); cursor: pointer; touch-action: manipulation; }
   .dock button:disabled { opacity: 0.45; }
+  .dock .type { flex: 0 0 auto; padding: 0 10px; }
 </style>

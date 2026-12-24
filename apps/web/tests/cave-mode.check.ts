@@ -1,7 +1,7 @@
 // Phone cave mode's pure parts (lib/cave-mode.ts): the first new station's name, the roles text, the Check step's
 // warnings, the holder guess and the Start at order.
 // Run: npm run test:cavemode
-import { SYNC_STOP_MS, syncDue, minutesSince, firstPicks, withPick, prefixOf, checks, doubled, firstNameProblem, guessHolder, joinDraws, nextName, parseDraws, startChoices, toggleDraw, viewsOf, type CrewMember } from '../src/lib/cave-mode.ts';
+import { parseAngle, SYNC_STOP_MS, syncDue, minutesSince, firstPicks, withPick, prefixOf, checks, doubled, firstNameProblem, guessHolder, joinDraws, nextName, parseDraws, startChoices, toggleDraw, viewsOf, type CrewMember } from '../src/lib/cave-mode.ts';
 
 let failures = 0;
 function check(what: string, ok: boolean) {
@@ -71,6 +71,13 @@ check('a pick moves to the front', withPick(['a', 'b', 'c'], 'c').join() === 'c,
 check('not due at 29 min', !syncDue(0, SYNC_STOP_MS - 60000));
 check('due at 30 min', syncDue(0, SYNC_STOP_MS));
 check('minutes since', minutesSince(0, 95 * 60000) === 95 && minutesSince(1000, 0) === 0);
+
+// typed angles
+check('compass reads', parseAngle('123.4', 0, 360) === 123.4 && parseAngle('12,5', 0, 360) === 12.5);
+check('360 is north', parseAngle('360', 0, 360) === 0);
+check('out of range is refused', parseAngle('361', 0, 360) === undefined && parseAngle('-91', -90, 90) === undefined);
+check('clino may be negative', parseAngle('-12', -90, 90) === -12);
+check('words are refused', parseAngle('abc', 0, 360) === undefined && parseAngle('', 0, 360) === undefined);
 
 if (failures) {
   console.log(`${failures} failed`);

@@ -588,7 +588,11 @@
   // phone cave mode: a tap on a station picks it; the cross sections beside stations are not dragged there
   $effect(() => {
     const on = caveMode.on;
-    if (view) view.dragSections = !on;
+    if (view) {
+      view.dragSections = !on;
+      view.bottomInset = on ? 52 : 0;
+      view.requestRender();
+    }
   });
   function onDown(e: PointerEvent) {
     showMenu = false; // a press on the map closes the Show menu
@@ -1010,6 +1014,7 @@
     v.shadingFor = (dir, persp) => engine.shading(cave.adjusted, dir, persp, wireFilter());
     view = v;
     v.dragSections = !caveMode.on;
+    v.bottomInset = caveMode.on ? 52 : 0;
     viewReady = true;
     v.setShowPassage(passage);
     v.setShowWalls(walls);

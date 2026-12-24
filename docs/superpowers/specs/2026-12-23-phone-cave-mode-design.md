@@ -228,6 +228,12 @@ the same station.
     whose ends, kind or note change; `components/PhoneTripStatus.svelte` shows them with Look / Revert / Keep, the sync
     stop due every 30 minutes (`lib/sync-stop.svelte.ts`), Apart and the meeting line. Sync itself stays manual from the
     X1 phone (the spike's decision, 2026-12-23).
+  - Typed shots (Nathan, 2026-12-23; mockup `docs/prototypes/phone-manual-entry-mockup.html`): a Type button on the
+    card opens a sheet (option B): From / To (the survey's At and Next), Tape, Compass, Clino, optional back compass and
+    back clino, and L R U D at the From station. A To left empty or `-` is a splay (the naming scheme, no switch). Add
+    writes through `Session::typed_shot` (door `survey_typed_shot`: one step, backsights kept, the names move on after
+    a leg; tests in `crates/cave-session/tests/session.rs`) and the sheet stays open for the next shot.
+  - The closed card is one slim row (Previous shot, the reading or At → Next, open), with no second home-bar gap.
   - Not yet: the Next station "Press" rule (the session still moves on when the leg arrives), the Profile turning with
     the phone (questions open), line samples in the Lines menu, a Danger cleared rather than deleted.
 - `lib/phone.svelte.ts`: a cave-mode flag and the Start survey choices (this phone's roles, next-station rule, first lines and

@@ -10,7 +10,7 @@ import { sheet_hide_except, sheet_remove_overrides, sheet_noplot, sheet_frame_fa
 import type { FrameLayer, NoPlot } from './frame-layers';
 import { copy_item_look, item_look_to_kind } from '../wasm/cave_wasm.js';
 import { layers_list, layer_set, layer_new_from, layer_move, layer_delete, layer_groups, layer_group_new, layer_group_rename, layer_group_delete, layer_file, layer_states, layer_state_save, layer_state_apply, layer_state_delete, layer_state_rename, layer_state_export, layer_state_import, layers_trips, layer_move_targets, layer_isolate, layer_unisolate, trip_layers, trip_switch, trip_layer_switch, layers_of, layer_things } from '../wasm/cave_wasm.js';
-import { trip_set_draws, notebook_revise_shot } from '../wasm/cave_wasm.js';
+import { trip_set_draws, notebook_revise_shot, survey_typed_shot } from '../wasm/cave_wasm.js';
 import { wireCaveDb } from './cavedb-browser';
 import { NOT_THIS_CAVE, type CaveIssue, type Touched } from './handoff';
 
@@ -1402,6 +1402,9 @@ const rawEngine = {
   /** Steps back to the station before the standing one. */
   surveyPreviousStation: (): Step => JSON.parse(survey_previous_station()),
   surveySetNames: (from: string, to: string): Step => JSON.parse(survey_set_names(from, to)),
+  /** A shot read on a manual instrument and typed in (metres, degrees; `to` empty or `-` is a splay; backsights null when not read). */
+  surveyTypedShot: (from: string, to: string, distance: number, azimuth: number, inclination: number, backAzimuth: number | null, backInclination: number | null): Step =>
+    JSON.parse(survey_typed_shot(from, to, distance, azimuth, inclination, backAzimuth === null ? '' : String(backAzimuth), backInclination === null ? '' : String(backInclination))),
   surveySetStandingWall: (side: string, value: number | null): Step => JSON.parse(survey_set_standing_wall(side, value === null ? '' : String(value))),
   /** Starts a sweep from the screen (`lrud` or `room`): every shot until Finish is a sweep shot at the standing station. */
   surveyStartSweep: (kind: string): Step => JSON.parse(survey_start_sweep(kind)),

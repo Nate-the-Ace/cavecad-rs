@@ -521,6 +521,9 @@ export const skipBacksight = () => void apply(engine.surveySkipBacksight());
 export const nextStation = () => void apply(engine.surveyNextStation());
 export const previousStation = () => void apply(engine.surveyPreviousStation());
 export const setNames = (from: string, to: string) => void apply(engine.surveySetNames(from, to));
+/** A typed shot (a manual instrument's reading): written at once; the names move on after a leg. False when refused (the reason is `survey.message`). */
+export const typedShot = (from: string, to: string, distance: number, azimuth: number, inclination: number, backAzimuth: number | null = null, backInclination: number | null = null): boolean =>
+  apply(engine.surveyTypedShot(from, to, distance, azimuth, inclination, backAzimuth, backInclination));
 export const accept = () => void apply(engine.surveyAccept());
 export const discard = () => void apply(engine.surveyDiscard());
 /** Settle what is waiting as splays now, without waiting for the pause. */

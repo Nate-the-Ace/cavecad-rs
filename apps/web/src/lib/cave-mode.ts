@@ -167,3 +167,15 @@ export function clockText(t: number): string {
 
 /** Minutes since a time, whole. */
 export const minutesSince = (t: number, now: number): number => Math.max(0, Math.floor((now - t) / 60000));
+
+/**
+ * A typed angle in degrees, or undefined when it is not one or lies outside `lo`..`hi` (a compass reading of 360 reads 0).
+ * Accepts a comma for the decimal point.
+ */
+export function parseAngle(text: string, lo: number, hi: number): number | undefined {
+  const t = text.trim().replace(',', '.');
+  if (!/^-?\d+(\.\d+)?$/.test(t)) return undefined;
+  let v = Number(t);
+  if (hi === 360 && v === 360) v = 0;
+  return v >= lo && v <= hi && (hi !== 360 || v < 360) ? v : undefined;
+}
