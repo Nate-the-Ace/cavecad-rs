@@ -21,8 +21,10 @@ with response) and a notify characteristic `…0003` (hub to client). Messages a
 are small). The instruments' Bluetooth (btleplug, `src/ble.rs`) is untouched; the plugin keeps its own managers.
 
 The exchange: on link up each side sends `have` (its test cave id and the content hash of every op it holds); the
-other answers with the ops missing from the list. Ops made on the phone are pushed at once; ops received and new are
-applied and passed on to the hub's other clients (hashes stop loops). A client whose cave is not the hub's takes the
+other answers with the ops missing from the list. After that, sync is manual (live push on hold, 2026-12-23): ops
+made on a phone wait until the instruments phone, as hub, taps **Sync**, which swaps what each linked phone lacks both
+ways; ops the hub receives are passed on to its other clients in the same round (hashes stop loops). The **live**
+switch brings back push-as-made for comparison. A client whose cave is not the hub's takes the
 hub's cave once (the test caves are throwaway). Pings every 2 s carry the client's RSSI reading to the hub.
 
 ## Build and install
@@ -70,19 +72,20 @@ Converged = every phone shows the same Shots count, and each phone's "my station
 
 ## Field tests (priority order, 2026-12-23)
 
-Phones are apart most of the trip; they sync fully at the entrance, live whenever in range, and at planned sync stops
-where all phones are brought together and the primary waits until every phone has everything. Write down for each
+Phones are apart most of the trip; they sync fully at the entrance and whenever the instruments phone (Hub) taps
+**Sync** with others linked, so they get new stations and LRUDs; at planned sync stops all phones are brought together
+and the instruments phone syncs until every phone has everything. Leave **live** off unless a test says otherwise. Write down for each
 test: date, phones (model, OS), which is hub, saver on or off, and Share the log from every phone afterwards.
 
 1. **Catch-up when phones meet**: phones apart 30–90 minutes, each making ops (Auto ops every 10–30 s, or Many 200–500
-   before meeting). Bring them together: note seconds from discovery to done and kB each way (the meeting line).
+   before meeting). Bring them together: note seconds from discovery to done and kB each way (the meeting line), then
+   make more ops on the client and tap **Sync** on the hub: note that round's meeting line.
    Repeat with saver on: how much slower is discovery?
 2. **Entrance sync of a whole cave**: New cave on the hub, Many 2000–5000 (a few MB), then a phone with another cave
    joins. Seconds and kB for the cave (its meeting line). Is it tolerable, or should the entrance use an Android
    hotspot that the iPhone joins (not built: decide from this number)?
 3. **Sync stop with 3–4 phones**: one phone Hub (the primary), the others Join, each having made ops apart (Many).
-   Time from bringing them together to "Every phone has everything" on the hub (and on each client). Live push stays on
-   while linked. Note whether hub and spoke is enough (clients converge through the hub's relay) or clients lag.
+   Time from tapping **Sync** on the hub to "Every phone has everything" on the hub (and on each client). Note whether hub and spoke is enough (clients converge through the hub's relay) or clients lag.
 4. **Discovery cost while apart**: hub and client out of range of each other for 6 hours with saver on, screens off.
    Battery at start and end on both; then bring them together and time discovery.
 5. **Range**: hub at a station, client walks down a straight passage, then round one and two bends, in hand and in a
