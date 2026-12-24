@@ -46,6 +46,7 @@ import { planFrame } from '../lib/snap-types';
   import { drawGuides, guideThings } from '../lib/clip-walls';
   import { cloudOpacity, sectionDots } from '../lib/depth-view';
   import { cave, changed, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, filter, wireFilter, haloFade, haloOn, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
+  import { scanTripShown } from '../lib/layers.svelte';
   import { drawScan } from '../lib/scan-draw';
   import { cleanScan, cleaned, givePoint, have, placedOutline, scanImage, scans, scansUnder, waitingForPoint } from '../lib/scans.svelte';
   import { piecePath, scanRefId } from '../lib/scan-ref';
@@ -179,7 +180,7 @@ import { planFrame } from '../lib/snap-types';
     stations = engine.sectionStations(cave.adjusted, true, wireFilter());
     if (!stations.some((s) => s.id === cave.station)) cave.station = (stations.find((s) => s.outlined) ?? stations[0])?.id ?? '';
     section = cave.station ? engine.sectionAt(cave.adjusted, cave.station, true, wireFilter()) : null;
-    placed = cave.station ? engine.scanPlacements(`section:${cave.station}`, cave.adjusted).filter((p) => !filter.hiddenTrips.includes(p.trip) && have(p.path)) : [];
+    placed = cave.station ? engine.scanPlacements(`section:${cave.station}`, cave.adjusted).filter((p) => scanTripShown(p.trip) && have(p.path)) : [];
     fixedHere = !!cave.station && engine.scene(cave.adjusted).stations.some((x) => x.id === cave.station && x.benchmark);
     frameOnce();
     schedule();
@@ -190,7 +191,7 @@ import { planFrame } from '../lib/snap-types';
     void cave.version;
     void cave.adjusted;
     void cave.station;
-    void filter.hiddenTrips.length;
+    void cave.version;
     void scans.paths.length; // scans appear when they are added or their folder is opened
     void scans.fetched; // a page of the cave arrived from the server
     void option('showScansSection', true);

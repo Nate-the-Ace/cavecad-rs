@@ -169,26 +169,25 @@ export const cave = $state({
   refit: { id: '', detail: 5, seq: 0 },
 });
 
-/** What the canvas hides, by type and by trip. A view setting only: nothing is stored on the drawing. */
-/** Option key that says type `t` is hidden in every view (kept true/false: saved options never hold words). */
-const HIDE = 'hide.';
-const hiddenFromOptions = (o: Record<string, unknown>): string[] =>
+/** Option key the device kept for a type it hid (before layers). No longer written: what shows is the cave's layers
+ *  and trips (lib/layers.svelte.ts); the old values stay for the once-only adoption into the cave (layers Task 11). */
+export const HIDE = 'hide.';
+/** The types this device hid before layers (`hide.<type>` options), for the adoption. */
+export const hiddenFromOptions = (o: Record<string, unknown>): string[] =>
   Object.entries(o)
     .filter(([k, v]) => k.startsWith(HIDE) && v === true)
     .map(([k]) => k.slice(HIDE.length))
     .sort();
 
-/** What the views hide: types (a setting that follows the account, as `hide.<type>`), and trips (this cave only). */
-export const filter = $state({ hiddenTypes: hiddenFromOptions(savedOptions()), hiddenTrips: [] as string[] });
+/** The views' own hides, retired by layers: always empty now (Show and Lock are the cave's layers and trips), kept so
+ *  the views' `hidden` tests stay in one place. */
+export const filter = $state({ hiddenTypes: [] as string[], hiddenTrips: [] as string[] });
 
-/** Keeps the Show menu's choices (hidden types, Adjusted) as settings whenever they change, from any control. */
+/** Keeps Adjusted as a setting whenever it changes, from any control. */
 $effect.root(() => {
   $effect(() => {
-    const hidden = new Set(filter.hiddenTypes);
     const adjusted = cave.adjusted;
     untrack(() => {
-      const known = new Set([...Object.keys(cave.options).filter((k) => k.startsWith(HIDE)).map((k) => k.slice(HIDE.length)), ...hidden]);
-      for (const t of known) if (option(HIDE + t, false) !== hidden.has(t)) setOption(HIDE + t, hidden.has(t));
       if (option('adjusted', true) !== adjusted) setOption('adjusted', adjusted);
     });
   });
@@ -196,23 +195,12 @@ $effect.root(() => {
 
 /** Puts the Show menu's settings back on screen after they changed elsewhere (another device, through the account). */
 export function reloadViewPrefs(): void {
-  filter.hiddenTypes = hiddenFromOptions(cave.options);
   cave.adjusted = cave.options.adjusted !== false;
 }
 
-/** The filter in the shape the engine reads. */
+/** The filter in the shape the engine reads: empty, since what shows is stored in the cave. */
 export function wireFilter(): string {
-  return JSON.stringify({ hidden_types: filter.hiddenTypes, hidden_trips: filter.hiddenTrips });
-}
-
-/** Shows or hides one type (`on` = shown) or one trip. */
-export function setShown(kind: 'types' | 'trips', key: string, on: boolean) {
-  const list = kind === 'types' ? filter.hiddenTypes : filter.hiddenTrips;
-  const next = list.filter((k) => k !== key);
-  if (!on) next.push(key);
-  if (kind === 'types') filter.hiddenTypes = next;
-  else filter.hiddenTrips = next;
-  cave.version += 1; // the panels redraw without what is hidden
+  return '{}';
 }
 
 // strokes in the Profile, Cross Section and Map skip what the Show menu has hidden

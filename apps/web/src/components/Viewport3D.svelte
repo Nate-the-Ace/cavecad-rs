@@ -33,7 +33,9 @@
   import { snap, clearPick, cycle, escapePick, pickBuiltUp, toggleSnap } from '../lib/snap.svelte';
   import SnapButton from './SnapButton.svelte';
   import type { PickKind } from '../lib/cave.svelte';
-  import { gatherSelected, cave, changed, filter, haloFade, haloOn, haloReach, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, addPick, dropPick, setShowSections, setShown, wireFilter, toolStyle } from '../lib/cave.svelte';
+  import { gatherSelected, cave, changed, filter, haloFade, haloOn, haloReach, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, addPick, dropPick, setShowSections, wireFilter, toolStyle } from '../lib/cave.svelte';
+  import { layersData, scanTripShown, switchLayers, switchTrips } from '../lib/layers.svelte';
+  import { thawAll } from '../lib/freeze-apply';
   import { tolerancePx } from '../lib/commands';
   import { CUBE_SIZES, ViewCube, cubePx } from '../lib/viewport/view-cube';
   import { onTheme } from '../lib/theme';
@@ -81,31 +83,36 @@
     const px = cubePx(cubeSize);
     untrack(() => cube?.setSize(px));
   });
-  /** Palette entries the cave has something of, in palette order. */
-  const listed = $derived(palette.filter((p) => scene?.types.includes(p.key) && !isSymbolKind(p.key)));
   /** The survey's own marks (survey line, splays, sweeps, walls and LRUD from the survey, stations, labels, loop
    *  closures, ties): listed in their own group near the top, apart from drawings, so a cave with many drawn types
    *  never pushes them out of sight. The keys are the survey block of the type palette (crates/cave-style). */
   const SURVEY_KEYS = new Set(['centerline', 'centerline-behind', 'splay', 'sweep', 'splay-feature', 'splay-ridge', 'splay-generic', 'passage-wall', 'lrud', 'station', 'label', 'closure', 'tie', 'closure-note']);
-  const surveyListed = $derived(listed.filter((p) => SURVEY_KEYS.has(p.key)));
-  const drawnListed = $derived(listed.filter((p) => !SURVEY_KEYS.has(p.key)));
+  /** The cave's layers and trips (the phone's Map menu switches their Show in the cave: spec 2026-12-23-layers). */
+  const layerData = $derived.by(() => {
+    void showMenu;
+    return loaded ? layersData() : { rows: [], groups: [], states: [], trips: [] };
+  });
+  const MEDIA_KINDS = new Set(['scan', 'photo', 'clip', 'voice', 'clip-points', 'profile', 'profile-wall', 'underlying']);
+  const surveyListed = $derived(layerData.rows.filter((r) => !!r.kind && SURVEY_KEYS.has(r.kind)));
+  const drawnListed = $derived(layerData.rows.filter((r) => r.own || (!!r.kind && !SURVEY_KEYS.has(r.kind) && !MEDIA_KINDS.has(r.kind) && !r.kind.startsWith('symfam-'))));
+  const symbolTypes = $derived(layerData.rows.filter((r) => !!r.kind?.startsWith('symfam-')));
+  const anyHidden = $derived(layerData.rows.some((r) => !r.show) || layerData.trips.some((t) => !t.show));
+  /** Switches a layer's Show in the cave (one step in Layers). */
+  const showLayer = (id: string, on: boolean) => (switchLayers([id], 'show', on), refresh());
   /** Each type's colour now, for the swatches that make the Show menu the map's key (read again when it opens). */
   const swatch = $derived.by(() => {
     void showMenu;
     return looks();
   });
-  /** The symbols the cave has, each listed under its own name. */
-  const symbolTypes = $derived((scene?.types ?? []).filter(isSymbolKind).map((key) => ({ key, label: symbolDef(key)?.name ?? key })).sort((a, b) => a.label.localeCompare(b.label)));
 
   /** Draws whichever cave the engine has open, framed from the home view. */
   function show() {
     if (!view) return;
     cave.run = '';
-    filter.hiddenTrips = []; // trip ids belong to one cave
     changed();
     scene = engine.scene(cave.adjusted, wireFilter());
     view.setScene(scene);
-    view.setShowLabels(!filter.hiddenTypes.includes('label'));
+    view.setShowLabels(scene?.labels !== false);
     loadPassage();
   }
 
@@ -130,7 +137,7 @@
   $effect(() => {
     void cave.version;
     void cave.adjusted;
-    void filter.hiddenTrips.length;
+    void cave.version;
     const on = cave.showSections.map;
     const profileOn = cave.showSections.profileSketches;
     // the Map's own plan sketches; always shown while a drawing tool is in use, so what is drawn can be seen
@@ -188,7 +195,7 @@
   $effect(() => {
     void cave.version;
     void cave.adjusted;
-    void filter.hiddenTrips.length;
+    void cave.version;
     void scans.paths.length;
     void scans.fetched; // a page of the cave arrived from the server
     const on = option('showScans', true);
@@ -232,7 +239,7 @@
       const list: Parameters<CaveView['setScans']>[0] = on
         ? engine
             .scanPlacements('map', cave.adjusted)
-            .filter((p) => !filter.hiddenTrips.includes(p.trip) && have(p.path))
+            .filter((p) => scanTripShown(p.trip) && have(p.path))
             .map((p) => {
               const look = p.look ?? SCAN_LOOK_DEFAULT;
               const named = piecePath(p.path, p.piece);
@@ -780,7 +787,7 @@
         rereadFrame = 0;
         if (!view) return;
         scene = engine.scene(cave.adjusted, wireFilter());
-        view.setShowLabels(!filter.hiddenTypes.includes('label'));
+        view.setShowLabels(scene?.labels !== false);
         view.setScene(scene, false);
         loadPassage();
         hidden = engine.hiddenDrawings(cave.adjusted).length;
@@ -828,7 +835,7 @@
   function refresh() {
     if (!view) return;
     scene = engine.scene(cave.adjusted, wireFilter());
-    view.setShowLabels(!filter.hiddenTypes.includes('label'));
+    view.setShowLabels(scene?.labels !== false);
     view.setScene(scene, false);
     loadPassage();
     changed();
@@ -1036,7 +1043,7 @@
          panel's title; there the bar keeps only the map's status. -->
     {#if phone.on}
     <div class="menu">
-      <button class="caves" class:on={showMenu || filter.hiddenTypes.length + filter.hiddenTrips.length > 0} title="The map's controls: undo, snap on/off, what is shown" aria-expanded={showMenu} aria-haspopup="true" onclick={openMenu}><Library size={15} /> {cave.hasCave ? cave.name || 'Cave' : 'Caves'} <ChevronDown size={14} /></button>
+      <button class="caves" class:on={showMenu || anyHidden} title="The map's controls: undo, snap on/off, what is shown" aria-expanded={showMenu} aria-haspopup="true" onclick={openMenu}><Library size={15} /> {cave.hasCave ? cave.name || 'Cave' : 'Caves'} <ChevronDown size={14} /></button>
       {#if showMenu}
         <!-- never taller than the Map panel: a long menu scrolls inside it -->
         <div class="pop mainpop" role="group" aria-label="Map menu" style="max-height: {Math.max(120, vpHeight - 64)}px">
@@ -1069,8 +1076,8 @@
           {#if surveyListed.length > 0}
             <h4>Survey</h4>
             {#each surveyListed as t}
-              <label><input type="checkbox" checked={!filter.hiddenTypes.includes(t.key)} onchange={(e) => (setShown('types', t.key, e.currentTarget.checked), refresh())} /> <span class="sw" style:background={swatch(t.key).color}></span>{t.label}</label>
-              {#if t.key === 'station'}
+              <label><input type="checkbox" checked={t.show} onchange={(e) => showLayer(t.id, e.currentTarget.checked)} /> <span class="sw" style:background={swatch(t.kind ?? '').color}></span>{t.name}</label>
+              {#if t.kind === 'station'}
                 <label title="The camera marks beside stations that have photos (the photos stay; only the marks hide)"><input type="checkbox" checked={option('showPhotos', true)} onchange={(e) => setOption('showPhotos', e.currentTarget.checked)} /> Photos</label>
                 <label title="The microphone marks beside stations that have voice notes (the notes stay; only the marks hide)"><input type="checkbox" checked={option('showNotes', true)} onchange={(e) => setOption('showNotes', e.currentTarget.checked)} /> Notes</label>
                 {#if phone.on}
@@ -1087,22 +1094,22 @@
           {/if}
           {#if drawnListed.length > 0}<h4>Types</h4>{/if}
           {#each drawnListed as t}
-            <label><input type="checkbox" checked={!filter.hiddenTypes.includes(t.key)} onchange={(e) => (setShown('types', t.key, e.currentTarget.checked), refresh())} /> <span class="sw" style:background={swatch(t.key).color}></span>{t.label}</label>
+            <label><input type="checkbox" checked={t.show} onchange={(e) => showLayer(t.id, e.currentTarget.checked)} /> <span class="sw" style:background={t.look?.color ?? swatch(t.kind ?? '').color}></span>{t.name}</label>
           {/each}
           {#if symbolTypes.length > 0}
             <h4>Symbols</h4>
             {#each symbolTypes as t}
-              <label><input type="checkbox" checked={!filter.hiddenTypes.includes(t.key)} onchange={(e) => (setShown('types', t.key, e.currentTarget.checked), refresh())} /> <span class="sw" style:background={swatch(t.key).color}></span>{t.label}</label>
+              <label><input type="checkbox" checked={t.show} onchange={(e) => showLayer(t.id, e.currentTarget.checked)} /> <span class="sw" style:background={t.look?.color ?? swatch(t.kind ?? '').color}></span>{t.name}</label>
             {/each}
           {/if}
-          {#if scene && scene.trips.length > 0}
+          {#if layerData.trips.length > 0}
             <h4>Trips</h4>
-            {#each scene.trips as trip}
-              <label><input type="checkbox" checked={!filter.hiddenTrips.includes(trip.id)} onchange={(e) => (setShown('trips', trip.id, e.currentTarget.checked), refresh())} /> {trip.name || 'Unnamed trip'}</label>
+            {#each layerData.trips as trip (trip.id)}
+              <label><input type="checkbox" checked={trip.show} onchange={(e) => (switchTrips([trip.id], 'show', e.currentTarget.checked), refresh())} /> {trip.name}</label>
             {/each}
           {/if}
-          {#if filter.hiddenTypes.length + filter.hiddenTrips.length > 0}
-            <button onclick={() => ((filter.hiddenTypes = []), (filter.hiddenTrips = []), refresh())}>Show everything</button>
+          {#if anyHidden}
+            <button onclick={() => (thawAll(), refresh())}>Show everything</button>
           {/if}
           </div>
         </div>

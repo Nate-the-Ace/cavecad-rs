@@ -1,16 +1,17 @@
 <script lang="ts">
-  // Survey timeline: plays the cave growing trip by trip, in survey order. It only shows and hides
-  // trips (the same switch as the Show menu's Trips list), so nothing in the cave changes; when it is
-  // closed the trips shown before it started come back exactly as they were.
+  // Survey timeline: plays the cave growing trip by trip, in survey order. It switches the trips' Show (the same switch
+  // as the Layers panel's Trips section), each step one undo step in Layers; when it is closed those steps are undone, so
+  // the trips shown before it started come back exactly as they were.
   import { onDestroy } from 'svelte';
   import { Play, Pause, X, SkipBack } from '@lucide/svelte';
-  import { filter } from '../lib/cave.svelte';
+  import { changed } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
+  import { edit } from '../lib/layers.svelte';
 
   let { trips, onChange, onClose }: { trips: { id: string; name: string }[]; onChange: () => void; onClose: () => void } = $props();
 
-  /** The trips shown before the timeline took over, given back on close. */
-  const before = [...filter.hiddenTrips];
+  /** How many steps the timeline put on the Layers history: undone on close, giving back the trips as they were. */
+  let steps = 0;
   /** Dates from the notebook, by trip id (the scene lists names only). */
   const dates = new Map<string, string>();
   try {
@@ -27,7 +28,9 @@
 
   function show(n: number) {
     step = Math.max(1, Math.min(trips.length, n));
-    filter.hiddenTrips = trips.slice(step).map((t) => t.id);
+    const was = engine.revision();
+    edit(() => trips.map((t, i) => engine.tripSwitch(t.id, 'show', i < step)));
+    if (engine.revision() !== was) steps++;
     onChange();
   }
   function stopTimer() {
@@ -46,7 +49,8 @@
   }
   function close() {
     stopTimer();
-    filter.hiddenTrips = before;
+    for (; steps > 0; steps--) engine.undo('layers');
+    changed();
     onChange();
     onClose();
   }
