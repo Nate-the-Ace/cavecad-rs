@@ -4,7 +4,8 @@
   // trip opening to the layers it has things on. With a viewframe active in the Sheet panel the table shows its VP
   // columns, overridden cells tinted. Click picks a row (Ctrl/Cmd adds); a switch or a look in a picked row changes every
   // picked row, a mixed set decided once (any on: all off). Right-click for the rest; double-click a layer with objects
-  // picked moves them onto it. Its settings are in its tab (components/tabs/layers-tab.ts); every edit undoes in `layers`.
+  // picked moves them onto it. Its settings are in its tab (components/tabs/layers-tab.ts); every edit made here undoes in
+  // `layers`, viewframe overrides included (moving things undoes in the panel they were picked in).
   import { untrack } from 'svelte';
   import { ChevronDown, ChevronRight, Eye, EyeOff, Folder, Layers as LayerIcon, Calendar, Lock, LockOpen, Printer, X } from '@lucide/svelte';
   import LayerPickers, { type PickerAt, type PickerKind } from '../components/LayerPickers.svelte';

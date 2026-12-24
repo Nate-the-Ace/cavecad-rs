@@ -70,8 +70,37 @@ fn apply(doc: &mut Document, actions: Vec<cave_doc::Action>) -> Result<(), Strin
         return Ok(());
     }
     let edit = doc.edit(actions).map_err(|e| format!("{e:?}"))?;
-    record_edit("sheets", &edit);
+    let scope = SCOPE_NOW.with(|s| *s.borrow());
+    record_edit(scope, &edit);
     Ok(())
+}
+
+thread_local! {
+    /// The undo history a sheet edit goes to: `sheets`, or the panel a viewframe override was changed from
+    /// ([`in_scope`]).
+    static SCOPE_NOW: std::cell::RefCell<&'static str> = const { std::cell::RefCell::new("sheets") };
+}
+
+/// The histories a viewframe override may undo in: the Sheet panel's (`sheets`) or the Layers panel's (`layers`). An
+/// edit undoes in the panel where it was made (CLAUDE.md: every panel keeps its own history).
+fn scope_of(scope: &str) -> Option<&'static str> {
+    match scope.trim() {
+        "" | "sheets" => Some("sheets"),
+        "layers" => Some("layers"),
+        _ => None,
+    }
+}
+
+/// Runs `f` with sheet edits recorded in `scope` (see [`scope_of`]); `error: ...` for a history no viewframe edit
+/// goes to.
+fn in_scope(scope: &str, f: impl FnOnce() -> String) -> String {
+    let Some(scope) = scope_of(scope) else {
+        return "error: Say which panel the change was made in.".into();
+    };
+    let before = SCOPE_NOW.with(|s| std::mem::replace(&mut *s.borrow_mut(), scope));
+    let r = f();
+    SCOPE_NOW.with(|s| *s.borrow_mut() = before);
+    r
 }
 
 fn status(r: Result<(), String>) -> String {
@@ -999,6 +1028,17 @@ pub fn sheet_set_values(group: &str, values: &str) -> String {
 /// Returns `ok` or `error: ...` in words.
 #[wasm_bindgen]
 pub fn sheet_set_frame(sheet: &str, frame: &str, edit: &str) -> String {
+    sheet_set_frame_in(sheet, frame, edit, "sheets")
+}
+
+/// [`sheet_set_frame`] as one undo step in `scope`: the panel the change was made in (`sheets`, or `layers` for a
+/// viewframe override changed in the Layers panel or tab).
+#[wasm_bindgen]
+pub fn sheet_set_frame_in(sheet: &str, frame: &str, edit: &str, scope: &str) -> String {
+    in_scope(scope, || set_frame(sheet, frame, edit))
+}
+
+fn set_frame(sheet: &str, frame: &str, edit: &str) -> String {
     change_sheet(sheet, |doc, def| {
         let mut e: FrameEdit = serde_json::from_str(edit).map_err(|e| e.to_string())?;
         let old: Vec<String> = def
@@ -1066,9 +1106,14 @@ fn change_all_sheets(change: impl FnOnce(&mut [SheetDef]) -> Result<(), String>)
 /// "Hide in all viewframes except current": VP Show off for the layers `layers` (JSON array of layer ids) in every
 /// viewframe of EVERY stored sheet of the cave but `frame` of sheet `sheet` (Nathan, 2026-12-23: "Every sheet";
 /// [`sheetset::hide_except`]); older frames' hidden kinds are rewritten as layers in the same step. One undo step in
-/// `sheets`. Returns `ok` or `error: ...` in words.
+/// `scope`, the panel it was chosen in (`layers` from the Layers panel; `sheets`). Returns `ok` or `error: ...` in
+/// words.
 #[wasm_bindgen]
-pub fn sheet_hide_except(sheet: &str, frame: &str, layers: &str) -> String {
+pub fn sheet_hide_except(sheet: &str, frame: &str, layers: &str, scope: &str) -> String {
+    in_scope(scope, || hide_except(sheet, frame, layers))
+}
+
+fn hide_except(sheet: &str, frame: &str, layers: &str) -> String {
     change_all_sheets(|defs| {
         let ids = layer_list(layers)?;
         if ids.is_empty() {
@@ -1095,9 +1140,14 @@ pub fn sheet_hide_except(sheet: &str, frame: &str, layers: &str) -> String {
 /// ids; `[]` every layer), and the trip overrides on those layers (with `[]`, the frame's whole trip map), in viewframe
 /// `frame` of sheet `sheet` ("here"), or in every viewframe of EVERY stored sheet of the cave when `frame` is empty
 /// ("everywhere": Nathan, 2026-12-23; [`sheetset::remove_overrides`]). Older frames' hidden kinds are rewritten as
-/// layers first, so an old hide is removed too. One undo step in `sheets`. Returns `ok` or `error: ...` in words.
+/// layers first, so an old hide is removed too. One undo step in `scope`, the panel it was chosen in (`layers` from
+/// the Layers panel; `sheets`). Returns `ok` or `error: ...` in words.
 #[wasm_bindgen]
-pub fn sheet_remove_overrides(sheet: &str, frame: &str, layers: &str) -> String {
+pub fn sheet_remove_overrides(sheet: &str, frame: &str, layers: &str, scope: &str) -> String {
+    in_scope(scope, || remove_overrides(sheet, frame, layers))
+}
+
+fn remove_overrides(sheet: &str, frame: &str, layers: &str) -> String {
     change_all_sheets(|defs| {
         let ids = layer_list(layers)?;
         let at = (!frame.is_empty()).then_some((sheet, frame));
@@ -2714,6 +2764,31 @@ mod frame_layer_tests {
     }
 
     #[test]
+    fn a_vp_override_made_in_the_layers_panel_undoes_there() {
+        pitfall();
+        let id = two_frames();
+        let pw = layer("passage-wall");
+        let e = format!(r#"{{"layers":{{"{pw}":{{"show":false}}}}}}"#);
+        assert_eq!(sheet_set_frame_in(&id, "d", &e, "layers"), "ok");
+        assert_eq!(rendered(&id)["frames"][1]["layers"][&pw]["show"], false);
+        // the cave was just opened, so the Layers history holds only this step
+        assert!(undo("layers"), "it is the Layers panel's step");
+        assert!(rendered(&id)["frames"][1].get("layers").is_none());
+        // Hide in all viewframes except current and Remove viewport overrides, from the Layers panel
+        let list = format!(r#"["{pw}"]"#);
+        assert_eq!(sheet_hide_except(&id, "main", &list, "layers"), "ok");
+        assert_eq!(rendered(&id)["frames"][1]["layers"][&pw]["show"], false);
+        assert_eq!(sheet_remove_overrides(&id, "", &list, "layers"), "ok");
+        assert!(rendered(&id)["frames"][1].get("layers").is_none());
+        assert!(undo("layers"));
+        assert_eq!(rendered(&id)["frames"][1]["layers"][&pw]["show"], false);
+        // the Sheet panel's own frame edits keep `sheets`; a history no frame edit goes to is refused
+        assert_eq!(sheet_set_frame(&id, "d", r#"{"label":"X"}"#), "ok");
+        assert!(undo("sheets"));
+        assert!(sheet_set_frame_in(&id, "d", &e, "map").starts_with("error"));
+    }
+
+    #[test]
     fn an_old_hidden_family_reads_as_vp_show_and_is_rewritten_on_edit() {
         pitfall();
         let id = two_frames();
@@ -2770,27 +2845,30 @@ mod frame_layer_tests {
         let id = two_frames();
         let c = layer("centerline");
         let list = format!(r#"["{c}"]"#);
-        assert_eq!(sheet_hide_except(&id, "d", &list), "ok");
+        assert_eq!(sheet_hide_except(&id, "d", &list, "sheets"), "ok");
         let r = rendered(&id);
         assert_eq!(r["frames"][0]["layers"][&c]["show"], false);
         assert!(r["frames"][1].get("layers").is_none());
         assert!(undo("sheets"));
         assert!(rendered(&id)["frames"][0].get("layers").is_none());
-        assert_eq!(sheet_hide_except(&id, "d", &list), "ok");
+        assert_eq!(sheet_hide_except(&id, "d", &list, "sheets"), "ok");
         assert_eq!(
-            sheet_hide_except(&id, "nope", &list),
+            sheet_hide_except(&id, "nope", &list, "sheets"),
             "error: no such viewframe"
         );
-        assert_eq!(sheet_hide_except(&id, "d", "[]"), "error: choose a layer");
-        assert!(sheet_hide_except(&id, "d", "junk").starts_with("error"));
+        assert_eq!(
+            sheet_hide_except(&id, "d", "[]", "sheets"),
+            "error: choose a layer"
+        );
+        assert!(sheet_hide_except(&id, "d", "junk", "sheets").starts_with("error"));
         // here: the main frame only had one; everywhere: all frames
         let e = format!(r#"{{"layers":{{"{c}":{{"show":false}}}}}}"#);
         assert_eq!(sheet_set_frame(&id, "d", &e), "ok");
-        assert_eq!(sheet_remove_overrides(&id, "d", &list), "ok");
+        assert_eq!(sheet_remove_overrides(&id, "d", &list, "sheets"), "ok");
         let r = rendered(&id);
         assert!(r["frames"][1].get("layers").is_none());
         assert_eq!(r["frames"][0]["layers"][&c]["show"], false);
-        assert_eq!(sheet_remove_overrides(&id, "", &list), "ok");
+        assert_eq!(sheet_remove_overrides(&id, "", &list, "sheets"), "ok");
         assert!(rendered(&id)["frames"][0].get("layers").is_none());
         assert!(undo("sheets"));
         assert_eq!(rendered(&id)["frames"][0]["layers"][&c]["show"], false);
@@ -2809,7 +2887,7 @@ mod frame_layer_tests {
         // hidden in both: gone
         assert_eq!(sheet_set_frame(&id, "main", &e), "ok");
         assert!(!legend_kinds(&id).contains(&"centerline".to_string()));
-        assert_eq!(sheet_remove_overrides(&id, "", "[]"), "ok");
+        assert_eq!(sheet_remove_overrides(&id, "", "[]", "sheets"), "ok");
         assert!(legend_kinds(&id).contains(&"centerline".to_string()));
         // hidden for the whole cave: gone from every frame whatever VP Show says
         assert_eq!(crate::layers::layer_set(&c, "show", "0"), "ok");
@@ -2991,7 +3069,10 @@ mod frame_layer_tests {
         def.frames[1].hidden = vec!["passage-wall".into()];
         assert_eq!(sheet_put(&serde_json::to_string(&def).unwrap()), "ok");
         let c = layer("centerline");
-        assert_eq!(sheet_hide_except(&id, "d", &format!(r#"["{c}"]"#)), "ok");
+        assert_eq!(
+            sheet_hide_except(&id, "d", &format!(r#"["{c}"]"#), "sheets"),
+            "ok"
+        );
         let raw = stored_raw(&id);
         assert_eq!(
             raw["frames"][1]["hidden"],
@@ -3009,7 +3090,7 @@ mod frame_layer_tests {
         let b = another_sheet(&a);
         let c = layer("centerline");
         let list = format!(r#"["{c}"]"#);
-        assert_eq!(sheet_hide_except(&a, "d", &list), "ok");
+        assert_eq!(sheet_hide_except(&a, "d", &list, "sheets"), "ok");
         assert!(
             rendered(&a)["frames"][1].get("layers").is_none(),
             "the current frame"
@@ -3025,22 +3106,27 @@ mod frame_layer_tests {
         assert!(undo("sheets"));
         assert!(rendered(&a)["frames"][0].get("layers").is_none());
         assert!(rendered(&b)["frames"][0].get("layers").is_none());
-        assert_eq!(sheet_hide_except(&a, "d", &list), "ok");
+        assert_eq!(sheet_hide_except(&a, "d", &list, "sheets"), "ok");
         // here: only that frame
-        assert_eq!(sheet_remove_overrides(&b, "d", &list), "ok");
+        assert_eq!(sheet_remove_overrides(&b, "d", &list, "sheets"), "ok");
         assert!(rendered(&b)["frames"][1].get("layers").is_none());
         assert_eq!(rendered(&b)["frames"][0]["layers"][&c]["show"], false);
         assert_eq!(rendered(&a)["frames"][0]["layers"][&c]["show"], false);
         // everywhere: every sheet, one step
-        assert_eq!(sheet_remove_overrides(&a, "", &list), "ok");
+        assert_eq!(sheet_remove_overrides(&a, "", &list, "sheets"), "ok");
         assert!(rendered(&a)["frames"][0].get("layers").is_none());
         assert!(rendered(&b)["frames"][0].get("layers").is_none());
         assert!(undo("sheets"));
         assert_eq!(rendered(&a)["frames"][0]["layers"][&c]["show"], false);
         assert_eq!(rendered(&b)["frames"][0]["layers"][&c]["show"], false);
         // bad layer ids are refused in words
-        assert!(sheet_hide_except(&a, "d", r#"["wall"]"#).starts_with("error: not a layer"));
-        assert!(sheet_remove_overrides(&a, "", r#"["wall"]"#).starts_with("error: not a layer"));
+        assert!(
+            sheet_hide_except(&a, "d", r#"["wall"]"#, "sheets").starts_with("error: not a layer")
+        );
+        assert!(
+            sheet_remove_overrides(&a, "", r#"["wall"]"#, "sheets")
+                .starts_with("error: not a layer")
+        );
         assert!(
             sheet_set_frame(&a, "d", r#"{"trips":{"nope":false}}"#)
                 .starts_with("error: not a layer or trip")
@@ -3057,14 +3143,14 @@ mod frame_layer_tests {
             format!(r#"{{"layers":{{"{pw}":{{"show":false}}}},"trips":{{"{trip}|{pw}":false}}}}"#);
         assert_eq!(sheet_set_frame(&id, "d", &e), "ok");
         assert_eq!(
-            sheet_remove_overrides(&id, "d", &format!(r#"["{pw}"]"#)),
+            sheet_remove_overrides(&id, "d", &format!(r#"["{pw}"]"#), "sheets"),
             "ok"
         );
         let raw = stored_raw(&id);
         assert!(raw["frames"][1].get("trips").is_none());
         let e = format!(r#"{{"trips":{{"{trip}":false}}}}"#);
         assert_eq!(sheet_set_frame(&id, "d", &e), "ok");
-        assert_eq!(sheet_remove_overrides(&id, "d", "[]"), "ok");
+        assert_eq!(sheet_remove_overrides(&id, "d", "[]", "sheets"), "ok");
         assert!(
             stored_raw(&id)["frames"][1].get("trips").is_none(),
             "all: the trip map too"

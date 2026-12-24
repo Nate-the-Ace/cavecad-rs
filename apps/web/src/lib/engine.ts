@@ -6,7 +6,7 @@ import { sheet_passage } from '../wasm/cave_wasm.js';
 import { sheet_set_piece } from '../wasm/cave_wasm.js';
 import { sheet_look, set_sheet_look } from '../wasm/cave_wasm.js';
 import { page_look, set_page_look, sheet_add_profile, sheet_add_inset, sheet_legend } from '../wasm/cave_wasm.js';
-import { sheet_hide_except, sheet_remove_overrides, sheet_noplot, sheet_frame_families, sheet_survey_without, sheet_passage_without, sheet_band_without } from '../wasm/cave_wasm.js';
+import { sheet_hide_except, sheet_remove_overrides, sheet_set_frame_in, sheet_noplot, sheet_frame_families, sheet_survey_without, sheet_passage_without, sheet_band_without } from '../wasm/cave_wasm.js';
 import type { FrameLayer, NoPlot } from './frame-layers';
 import { copy_item_look } from '../wasm/cave_wasm.js';
 import { layers_list, layer_set, layer_new_from, layer_move, layer_delete, layer_groups, layer_group_new, layer_group_rename, layer_group_delete, layer_file, layer_states, layer_state_save, layer_state_apply, layer_state_delete, layer_state_rename, layer_state_export, layer_state_import, layers_trips, layer_move_targets, layer_isolate, layer_unisolate, trip_layers, trip_switch, trip_layer_switch, layers_of, layer_things, item_look_to_layer } from '../wasm/cave_wasm.js';
@@ -1906,6 +1906,8 @@ const rawEngine = {
   sheetSetValues: (group: string, v: Record<string, TitleValue>): string => sheet_set_values(group, JSON.stringify(v)),
   /** Changes one viewframe (one undo step in Sheets); `ok` or `error: ...` in words. */
   sheetSetFrame: (sheet: string, frame: string, e: FrameEdit): string => sheet_set_frame(sheet, frame, JSON.stringify(e)),
+  /** `sheetSetFrame` as one step in `scope`, the panel it was changed from (`layers`: a VP override from the Layers panel). */
+  sheetSetFrameIn: (sheet: string, frame: string, e: FrameEdit, scope: 'sheets' | 'layers'): string => sheet_set_frame_in(sheet, frame, JSON.stringify(e), scope),
   /** Changes a sheet's name, paper, way up or band (a taken name is refused). */
   sheetSet: (sheet: string, e: SheetEdit): string => sheet_set(sheet, JSON.stringify(e)),
   /** Puts a piece of furniture (`title`, `bar`, `key`, `legend`, `north`) on a stored sheet or takes it off: one
@@ -1927,10 +1929,10 @@ const rawEngine = {
   sheetLegend: (sheet: string): LegendEntry[] => JSON.parse(sheet_legend(sheet)),
   /** "Hide in all viewframes except current": VP Show off for `layers` in every frame of the sheet but `frame`, one
    *  undo step in Sheets. `ok` or `error: ...`. */
-  sheetHideExcept: (sheet: string, frame: string, layers: string[]): string => sheet_hide_except(sheet, frame, JSON.stringify(layers)),
+  sheetHideExcept: (sheet: string, frame: string, layers: string[], scope: 'sheets' | 'layers' = 'sheets'): string => sheet_hide_except(sheet, frame, JSON.stringify(layers), scope),
   /** "Remove viewport overrides" of `layers` ([] every layer) in `frame`, or in every frame when `frame` is '' (one
    *  undo step in Sheets). `ok` or `error: ...`. */
-  sheetRemoveOverrides: (sheet: string, frame: string, layers: string[]): string => sheet_remove_overrides(sheet, frame, JSON.stringify(layers)),
+  sheetRemoveOverrides: (sheet: string, frame: string, layers: string[], scope: 'sheets' | 'layers' = 'sheets'): string => sheet_remove_overrides(sheet, frame, JSON.stringify(layers), scope),
   /** What print and PDF leave out: layers with Plot off and things that do not plot (the preview draws them). */
   sheetNoPlot: (): NoPlot => JSON.parse(sheet_noplot()) as NoPlot,
   /** The survey walls in plan built without `trips` (a frame's trip overrides or Plot off leave them out). */

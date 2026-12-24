@@ -770,19 +770,25 @@ impl Fuzz {
                 );
                 let e = self.maybe_junk_json(good);
                 let list = self.maybe_junk_json(format!("[{l:?}]"));
+                // the panel the change is made in: the Sheet panel, the Layers panel, or a history no frame edit goes to
+                let sc = ["sheets", "layers", "map"][self.rng.below(3)];
                 match self.rng.below(3) {
-                    0 => self.door("sheet_set_frame", format!("{s}, {f}, {e:?}"), || {
-                        sheet_set_frame(&s, &f, &e)
-                    }),
-                    1 => self.door("sheet_hide_except", format!("{s}, {f}, {list:?}"), || {
-                        sheet_hide_except(&s, &f, &list)
-                    }),
+                    0 => self.door(
+                        "sheet_set_frame_in",
+                        format!("{s}, {f}, {e:?}, {sc}"),
+                        || sheet_set_frame_in(&s, &f, &e, sc),
+                    ),
+                    1 => self.door(
+                        "sheet_hide_except",
+                        format!("{s}, {f}, {list:?}, {sc}"),
+                        || sheet_hide_except(&s, &f, &list, sc),
+                    ),
                     _ => {
                         let f = if b { String::new() } else { f };
                         self.door(
                             "sheet_remove_overrides",
-                            format!("{s}, {f}, {list:?}"),
-                            || sheet_remove_overrides(&s, &f, &list),
+                            format!("{s}, {f}, {list:?}, {sc}"),
+                            || sheet_remove_overrides(&s, &f, &list, sc),
                         )
                     }
                 };

@@ -86,6 +86,7 @@ export const WRITES: readonly string[] = [
   'sheetGenerateSections',
   'sheetSetValues',
   'sheetSetFrame',
+  'sheetSetFrameIn',
   'sheetHideExcept',
   'sheetRemoveOverrides',
   'sheetSetPiece',

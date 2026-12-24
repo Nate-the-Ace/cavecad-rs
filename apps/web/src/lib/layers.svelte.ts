@@ -195,30 +195,32 @@ export const switchTrips = (ids: string[], part: 'show' | 'lock' | 'plot', on: b
 export const switchTripLayers = (keys: string[], part: 'show' | 'lock' | 'plot', on: boolean): boolean =>
   edit(() => keys.map((k) => { const [t, l] = k.split('|'); return engine.tripLayerSwitch(t, l, part, on); }));
 
-/** Changes the active viewframe's overrides of `ids` (a part `null` clears it), one step in Sheets. */
+/** Changes the active viewframe's overrides of `ids` (a part `null` clears it), one step in Layers: an edit undoes in
+ *  the panel where it was made (the Sheet panel's own frame edits stay in Sheets). */
 export function vpSet(ids: string[], patch: { [K in keyof FrameLayer]?: FrameLayer[K] | null }): boolean {
   const f = activeFrame();
   if (!f || !ids.length) return false;
-  return edit(() => engine.sheetSetFrame(f.sheet, f.frame, { layers: Object.fromEntries(ids.map((id) => [id, patch])) }));
+  return edit(() => engine.sheetSetFrameIn(f.sheet, f.frame, { layers: Object.fromEntries(ids.map((id) => [id, patch])) }, 'layers'));
 }
 
-/** Hides (or shows again) trips or trips on layers in the active viewframe only, one step in Sheets. */
+/** Hides (or shows again) trips or trips on layers in the active viewframe only, one step in Layers. */
 export function vpTrips(keys: string[], hide: boolean): boolean {
   const f = activeFrame();
   if (!f || !keys.length) return false;
-  return edit(() => engine.sheetSetFrame(f.sheet, f.frame, { trips: Object.fromEntries(keys.map((k) => [k, hide ? false : null])) }));
+  return edit(() => engine.sheetSetFrameIn(f.sheet, f.frame, { trips: Object.fromEntries(keys.map((k) => [k, hide ? false : null])) }, 'layers'));
 }
 
-/** Hide in all viewframes except current: VP Show off for `ids` in the sheet's other frames. */
+/** Hide in all viewframes except current: VP Show off for `ids` in every other frame of every sheet, one step in Layers. */
 export function hideExceptCurrent(ids: string[]): boolean {
   const f = activeFrame();
-  return !!f && ids.length > 0 && edit(() => engine.sheetHideExcept(f.sheet, f.frame, ids));
+  return !!f && ids.length > 0 && edit(() => engine.sheetHideExcept(f.sheet, f.frame, ids, 'layers'));
 }
 
-/** Remove viewport overrides of `ids` ([] every layer) in the active frame, or in every frame of its sheet. */
+/** Remove viewport overrides of `ids` ([] every layer) in the active frame, or in every frame of every sheet, one step
+ *  in Layers. */
 export function removeOverrides(ids: string[], everywhere: boolean): boolean {
   const f = activeFrame();
-  return !!f && edit(() => engine.sheetRemoveOverrides(f.sheet, everywhere ? '' : f.frame, ids));
+  return !!f && edit(() => engine.sheetRemoveOverrides(f.sheet, everywhere ? '' : f.frame, ids, 'layers'));
 }
 
 /** Every picked thing in the cave: the selected lines, then the picked stations, legs, splays, photos and notes. */
