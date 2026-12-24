@@ -3,8 +3,16 @@
 // what can be done there; `context-items.ts` builds the lists the views share.
 
 /** One line of the menu: an action, a heading naming what was pressed on, or a separator. */
-/** `checked`: a switch in the menu, drawn with a tick when on. */
-export type MenuEntry = { label: string; run: () => void; disabled?: boolean; danger?: boolean; keys?: string; checked?: boolean } | { heading: string } | 'separator';
+/** `checked`: a switch in the menu, drawn with a tick when on. `items`: a submenu, opened beside its line. */
+export type MenuEntry =
+  | { label: string; run: () => void; disabled?: boolean; danger?: boolean; keys?: string; checked?: boolean }
+  | { label: string; items: MenuEntry[]; disabled?: boolean }
+  | { heading: string }
+  | 'separator';
+
+/** True for a line that does something (an action, or a submenu holding one). */
+export const actionable = (it: MenuEntry): boolean =>
+  it !== 'separator' && ('run' in it || ('items' in it && !it.disabled && it.items.some(actionable)));
 
 export const contextMenu = $state({ open: false, x: 0, y: 0, items: [] as MenuEntry[] });
 
@@ -13,7 +21,7 @@ export function openContextMenu(x: number, y: number, items: MenuEntry[]) {
   const tidy: MenuEntry[] = [];
   for (const it of items) if (it !== 'separator' || (tidy.length && tidy[tidy.length - 1] !== 'separator')) tidy.push(it);
   while (tidy[tidy.length - 1] === 'separator') tidy.pop();
-  if (!tidy.some((it) => it !== 'separator' && 'run' in it)) return;
+  if (!tidy.some(actionable)) return;
   contextMenu.x = x;
   contextMenu.y = y;
   contextMenu.items = tidy;

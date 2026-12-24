@@ -216,13 +216,18 @@
       { label: `Isolate ${what}`, run: () => isolate(ids) },
       { label: 'Unisolate', run: unisolate, disabled: !anyIsolated },
       'separator',
-      { heading: 'Add to group' },
-      ...data.groups.map((g): MenuEntry => {
-        const parentG = g.parent ? data.groups.find((x) => x.id === g.parent)?.name : '';
-        const inIt = ids.every((t) => byId.get(t)?.groups.includes(g.id));
-        return { label: parentG ? `${parentG} › ${g.name}` : g.name, checked: inIt, run: () => edit(() => ids.map((t) => engine.layerFile(t, g.id, !inIt))) };
-      }),
-      { label: 'New group…', run: () => newGroupWith(ids) },
+      {
+        label: 'Add to group',
+        items: [
+          ...data.groups.map((g): MenuEntry => {
+            const parentG = g.parent ? data.groups.find((x) => x.id === g.parent)?.name : '';
+            const inIt = ids.every((t) => byId.get(t)?.groups.includes(g.id));
+            return { label: parentG ? `${parentG} › ${g.name}` : g.name, checked: inIt, run: () => edit(() => ids.map((t) => engine.layerFile(t, g.id, !inIt))) };
+          }),
+          'separator',
+          { label: 'New group…', run: () => newGroupWith(ids) },
+        ],
+      },
       { label: parentName ? `Remove from ${parentName}` : 'Remove from group', run: () => edit(() => ids.map((t) => engine.layerFile(t, parent, false))), disabled: !parent },
       'separator',
       { label: `Move picked objects to ${what}`, run: () => movePickedTo(ids[0]), disabled: ids.length !== 1 || objects === 0 },
