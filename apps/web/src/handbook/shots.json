@@ -66,5 +66,9 @@
   "videos.png": {
     "source": "apps/web/src/panels/VideosPanel.svelte",
     "hash": "221881b97e33303787e3ce915fa8ba627e36051c3d7977988b967c87f0efd3ce"
+  },
+  "layers.png": {
+    "source": "apps/web/src/panels/LayersPanel.svelte",
+    "hash": "4f51221796368b5b544c0cc3fb5c11d7782178747b4a0fb76f87b77b5d24832b"
   }
 }
