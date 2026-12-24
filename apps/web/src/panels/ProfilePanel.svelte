@@ -25,7 +25,7 @@
   import { guideSets } from '../lib/clip-walls.svelte';
   import { drawGuides, guideThings } from '../lib/clip-walls';
   import { cloudOpacity, profileDots } from '../lib/depth-view';
-  import { cave, changed, filter, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, setShowSections, haloFade, haloOn, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
+  import { cave, changed, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, setShowSections, haloFade, haloOn, haloReach, toolStyle, gatherSelected, wireFilter } from '../lib/cave.svelte';
   import { scanTripShown } from '../lib/layers.svelte';
   import { defaultBandOffset, drawHandles, drawStrokes, glyphCurves, hits, leaderEnd, ornamentFor } from '../lib/section-glyph';
   import { LineEditor, endpointNear, endsOnItsStart, joinFit } from '../lib/line-editor';
@@ -107,7 +107,6 @@ import { planFrame } from '../lib/snap-types';
     snap: (x, y, id) => psnap.pick(x, y, id)?.p ?? null,
     paperPx: () => (scale * drawing.scale) / 1000,
     ornament: (l) => ornamentFor(l.kind ?? '', l.id ?? '', smooth(l.points, null, 10, !!l.closed, (l as { straight?: string }).straight).pts, !!l.closed, (band?.stations ?? []).map((s) => [s.s, s.z] as [number, number])).lines,
-    hidden: (kind) => !!kind && filter.hiddenTypes.includes(kind),
   });
   // the Handbook's clip recorder (lib/handbook-clip.ts) finds the selected line's fit points on the page with this
   if (CAPTURE)
@@ -125,7 +124,6 @@ import { planFrame } from '../lib/snap-types';
     wants: (): boolean => (!!cave.tool && !isEraseTool(cave.tool)) || (copyOp.on && copyOp.view === 'profile') || (pasteOp.on && pasteOp.view === 'profile') || editor.dragging || !!cave.arrowOp.op,
     redraw: () => schedule(),
     stamp: (kind) => isStampKind(kind),
-    hidden: (kind) => !!kind && filter.hiddenTypes.includes(kind),
     openMenu: (x, y) => (snap.menu = { x, y }),
   });
   // A new tool starts with a clean pick (and the eraser's circle goes when the Eraser is put down).
@@ -202,7 +200,6 @@ import { planFrame } from '../lib/snap-types';
     void cave.pick;
     void scans.paths.length; // scans appear when they are added or their folder is opened
     void scans.fetched; // a page of the cave arrived from the server
-    void cave.version;
     void option('showScansProfile', true);
     void option('sketchGrid', '2');
     void option('gridOpacity', GRID_OPACITY_DEFAULT);
@@ -769,7 +766,9 @@ import { planFrame } from '../lib/snap-types';
         best = st;
       }
     }
-    const hit = best && engine.scene(cave.adjusted).stations.find((x) => x.label === best!.label);
+    const sc = best ? engine.scene(cave.adjusted, wireFilter()) : null;
+    const lockedIds = new Set(sc?.locked ?? []); // a station on a locked layer or trip is drawn, never picked (as on the Map)
+    const hit = best && sc ? sc.stations.find((x) => x.label === best!.label && !lockedIds.has(x.id)) : undefined;
     if (lines.length) {
       if (phone.on) return; // a tap that adds the line to the selection keeps the rest of it, and offers no list
       // a drawn line under the click wins (it is drawn over the survey); the station, if any, is offered in the stacked list

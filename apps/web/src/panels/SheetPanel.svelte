@@ -20,7 +20,7 @@
   import { RATIO_RANGE } from '../lib/sheet-scale';
   import { drawSheetPicks, quickWindows, sheetHits, storedWindows, type SheetWindow } from '../lib/sheet-hit';
   import { clearSheetPick, copyingLook, pasteLookOn, pickOnSheet, setCopyingLook, sheetPicked } from '../lib/sheet-pick.svelte';
-  import { highlightColor, isKindHidden } from '../lib/section-glyph';
+  import { highlightColor } from '../lib/section-glyph';
   import type { ProfileSketch3d } from '../lib/engine';
 
   let canvas: HTMLCanvasElement;
@@ -157,7 +157,7 @@
   function pickLineAt(e: PointerEvent, p: [number, number]): boolean {
     if (e.shiftKey) return false;
     const toggle = e.ctrlKey || e.metaKey;
-    const id = sheetHits(drawn.windows, drawn.h, drawn.lines, p, shown.k, isKindHidden)[0];
+    const id = sheetHits(drawn.windows, drawn.h, drawn.lines, p, shown.k)[0];
     if (copyingLook() && pickedHere().length) {
       // Copy look (spec K1): what is clicked takes the picked item's look; the pick stays, and empty paper does nothing
       if (id) pasteLookOn(id);
@@ -601,7 +601,7 @@
       drawStoredSheet(sg, rendered, scene, lines, k, looks({ pxPerMm: k / 25.4 }, true), vf.sheet === chosen ? vf.frame : '', sheetInk.colour, sectionOf, art, sheetExtras(chosen));
       drawPicked(sg, new Map(rendered.frames.map((f) => [f.id, f.rect])));
       drawn = { windows: storedWindows(rendered.frames, layerOf), lines, h: rendered.h };
-      drawSheetPicks(sg, drawn.windows, drawn.h, lines, new Set(pickedHere()), k, highlightColor(), isKindHidden); // in the app's accent, over the sheet
+      drawSheetPicks(sg, drawn.windows, drawn.h, lines, new Set(pickedHere()), k, highlightColor()); // in the app's accent, over the sheet
       note = (rendered.warnings.join(' ') || `${rendered.frames.length} viewframe${rendered.frames.length === 1 ? '' : 's'}`) + zoomText();
       return;
     }
@@ -611,7 +611,7 @@
     const k = shown.k;
     drawSheet(g, plan, scene, lines, k, looks({ pxPerMm: k / 25.4 }, true), sheetInk.colour, art, extras); // k pixels per paper inch at this zoom: a paper mm is k / 25.4 of them, as in the PDF
     drawn = { windows: quickWindows(plan, scene.bounds), lines, h: plan.h };
-    drawSheetPicks(g, drawn.windows, drawn.h, lines, new Set(pickedHere()), k, highlightColor(), isKindHidden);
+    drawSheetPicks(g, drawn.windows, drawn.h, lines, new Set(pickedHere()), k, highlightColor());
     const per = plan.feet_per_inch;
     note = (overflows(plan, scene.bounds) ? 'The cave does not fit this paper at this scale: pick a bigger sheet or a smaller scale.' : sheet.feetPerInch === 0 && !plan.fits ? 'No scale fits this cave on this paper.' : `Plotted at ${scaleText(per, cave.units)}`) + zoomText();
   }

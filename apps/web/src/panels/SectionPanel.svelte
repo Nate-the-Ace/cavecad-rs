@@ -45,7 +45,7 @@ import { planFrame } from '../lib/snap-types';
   import { guideSets } from '../lib/clip-walls.svelte';
   import { drawGuides, guideThings } from '../lib/clip-walls';
   import { cloudOpacity, sectionDots } from '../lib/depth-view';
-  import { cave, changed, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, filter, wireFilter, haloFade, haloOn, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
+  import { cave, changed, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, wireFilter, haloFade, haloOn, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
   import { scanTripShown } from '../lib/layers.svelte';
   import { drawScan } from '../lib/scan-draw';
   import { cleanScan, cleaned, givePoint, have, placedOutline, scanImage, scans, scansUnder, waitingForPoint } from '../lib/scans.svelte';
@@ -110,7 +110,6 @@ import { planFrame } from '../lib/snap-types';
     snap: (x, y, id) => psnap.pick(x, y, id)?.p ?? null,
     paperPx: () => (scale * drawing.scale) / 1000,
     ornament: (l) => ornamentFor(l.kind ?? '', l.id ?? '', smooth(l.points, null, 10, !!l.closed, (l as { straight?: string }).straight).pts, !!l.closed, [[0, 0]] as [number, number][]).lines,
-    hidden: (kind) => !!kind && filter.hiddenTypes.includes(kind),
   });
 
   // Object snap, the same as on the map: markers, tooltip, guides, the one-pick menu (Shift or Ctrl right click).
@@ -122,7 +121,6 @@ import { planFrame } from '../lib/snap-types';
     wants: (): boolean => (!!cave.tool && !isEraseTool(cave.tool)) || (copyOp.on && copyOp.view === 'section') || (pasteOp.on && pasteOp.view === 'section') || editor.dragging || !!cave.arrowOp.op,
     redraw: () => schedule(),
     stamp: (kind) => isStampKind(kind),
-    hidden: (kind) => !!kind && filter.hiddenTypes.includes(kind),
     openMenu: (x, y) => (snap.menu = { x, y }),
   });
   // A new tool starts with a clean pick (and the eraser's circle goes when the Eraser is put down).
@@ -191,7 +189,6 @@ import { planFrame } from '../lib/snap-types';
     void cave.version;
     void cave.adjusted;
     void cave.station;
-    void cave.version;
     void scans.paths.length; // scans appear when they are added or their folder is opened
     void scans.fetched; // a page of the cave arrived from the server
     void option('showScansSection', true);

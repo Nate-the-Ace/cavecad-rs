@@ -47,15 +47,6 @@ export function highlightColor(): string {
 /** How strongly a thing on a locked layer or trip is drawn in the working views (AutoCAD's locked-layer fading). */
 export const LOCKED_ALPHA = 0.5;
 
-let hiddenTest: (kind: string) => boolean = () => false;
-/** Installs the test for which types the person has hidden (the Show menu). */
-export function setHiddenTest(f: (kind: string) => boolean) {
-  hiddenTest = f;
-}
-/** True when strokes of this type are switched off in the Show menu. */
-export function isKindHidden(kind: string): boolean {
-  return hiddenTest(kind);
-}
 
 let flippedIds = new Set<string>();
 /** Re-reads which shaped lines are flipped (call before drawing). */
@@ -203,7 +194,6 @@ export function drawStrokes(
   };
   const stamps: { k: Stroke; l: Look; style: string | undefined }[] = [];
   for (const k of sketches) {
-    if (hiddenTest(k.kind)) continue; // switched off in the Show menu
     const style = styleFor(k.id, k.style); // what is being dragged for this line, or what it has
     const l0 = look(k.kind, style, pxPerM, k.look, k.layer);
     // a locked layer or trip: half strength in the working views (a sheet draws it as it is)

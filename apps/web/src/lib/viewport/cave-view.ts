@@ -30,7 +30,7 @@ import { lineMarksPx, strokeMarksPx } from '../pattern-draw';
 import { dashMetres } from '../dash';
 import { affineWarp, warpGrid, type Warp } from '../scan-warp';
 import { drawHalo, type HaloLine } from '../halo';
-import { LOCKED_ALPHA, isKindHidden, ornamentFor, refreshFlipped } from '../section-glyph';
+import { LOCKED_ALPHA, ornamentFor, refreshFlipped } from '../section-glyph';
 import { drawCursor } from '../presence-draw';
 import { PHOTO_AIM_PX, PHOTO_MARK_DX, PHOTO_MARK_DY, drawCameraMark, drawViewDirection, onPhotoMark } from './photo-mark';
 import { drawGrips, gripAt, gripItems, gripsOf, sameGrip, startAction, type Grip } from '../grips';
@@ -1729,7 +1729,7 @@ export class CaveView {
   /** What object snap can snap to in this view, as the engine is told it: the drawn lines, stamps and stations. */
   private snapScene(exclude: string): SnapScene {
     const m = new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
-    const lines = this.displayMapLines().filter((k) => k.id !== exclude && !isKindHidden(k.kind) && k.kind !== 'name'); // a passage name's curve is words, not a line to snap to
+    const lines = this.displayMapLines().filter((k) => k.id !== exclude && k.kind !== 'name'); // a passage name's curve is words, not a line to snap to
     return {
       camera: cameraOf(m.elements, this.width, this.height),
       things: [...sceneThings(lines, this.data?.stations ?? [], { stamp: isStampKind }), ...this.guideSnap],
@@ -1859,7 +1859,7 @@ export class CaveView {
     const rect = this.canvas.getBoundingClientRect();
     const k = this.lineAt(e.clientX - rect.left, e.clientY - rect.top);
     if (k) {
-      const similar = this.mapLines.filter((m) => m.kind === k.kind && !isKindHidden(m.kind)).map((m) => m.id);
+      const similar = this.mapLines.filter((m) => m.kind === k.kind && !m.locked).map((m) => m.id);
       this.onLineMenu(e.clientX, e.clientY, k.id, similar, isStampKind(k.kind) || k.kind === 'name' ? () => this.editWordsOf(k) : null);
       return;
     }
@@ -1925,9 +1925,9 @@ export class CaveView {
     this.requestRender();
   }
 
-  /** The ids of every map line that is switched on (what Select All picks). */
+  /** The ids of every map line that may be picked (what Select All picks): never a locked layer's or trip's. */
   mapLineIds(): string[] {
-    return this.mapLines.filter((k) => k.id && !isKindHidden(k.kind)).map((k) => k.id as string);
+    return this.mapLines.filter((k) => k.id && !k.locked).map((k) => k.id as string); // a locked layer's lines are never picked
   }
 
   /** True when `id` is a line drawn on the map (the only kind edited here). */
@@ -2010,7 +2010,7 @@ export class CaveView {
    */
   private linesAt(x: number, y: number, firstOnly = false): ProfileSketch3d[] {
     const out: ProfileSketch3d[] = [];
-    const lines = [...resolveLeaders(this.mapLines)].reverse().filter((k) => !isKindHidden(k.kind) && !k.locked); // a locked layer is never picked
+    const lines = [...resolveLeaders(this.mapLines)].reverse().filter((k) => !k.locked); // a locked layer is never picked
     const pts = (k: ProfileSketch3d) => this.screenPoints(k).filter((p): p is [number, number] => !!p);
     for (const k of lines) {
       const p = pts(k);
@@ -2067,10 +2067,10 @@ export class CaveView {
     return true;
   }
 
-  /** The map lines an eraser drag may cut: those the Show menu leaves on, in plan metres (east, north). */
+  /** The map lines an eraser drag may cut, in plan metres (east, north): never a locked layer's or trip's. */
   private erasableLines(): EraseLine[] {
     return resolveLeaders(this.mapLines)
-      .filter((k) => !isKindHidden(k.kind))
+      .filter((k) => !k.locked)
       .map((k) => ({ id: k.id, kind: k.kind, points: k.points.map((q) => [q[0], q[1]] as [number, number]), widths: k.widths, closed: k.closed }));
   }
 
@@ -2166,7 +2166,7 @@ export class CaveView {
     if (this.canDrawHere && !additive) {
       // a symbol's label note is picked up where it sits, selected or not
       for (const k of [...resolveLeaders(this.mapLines)].reverse()) {
-        if (!k.text || k.points.length < 3 || isKindHidden(k.kind)) continue;
+        if (!k.text || k.points.length < 3) continue;
         const p = this.screenPoints(k);
         if (p.length < 3 || !p[0] || !p[1] || !p[2]) continue;
         if (!hitsLabelNote(k.kind, k.text, p[0], p[1], p[2], x, y, 5, leaderLook(k.style, ((this.pixelsPerMetreAt(k.points[0]) ?? 0) * drawing.scale) / 1000))) continue;
@@ -2342,7 +2342,6 @@ export class CaveView {
     g.lineJoin = 'round';
     for (const k of lines) {
       const kb = k.locked ? base * LOCKED_ALPHA : base; // a locked layer or trip: drawn at half strength
-      if (isKindHidden(k.kind)) continue; // switched off in the Show menu
       const style = styleFor(k.id, k.style);
       const l = look(k.kind, style, this.pixelsPerMetreAt(k.points[0]) ?? undefined);
       g.strokeStyle = l.color;

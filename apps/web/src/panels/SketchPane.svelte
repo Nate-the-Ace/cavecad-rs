@@ -24,7 +24,7 @@ import { planFrame } from '../lib/snap-types';
   import { tolerancePx } from '../lib/commands';
   import { isStampKind } from '../lib/symbols';
   import { offerLineStack } from '../lib/context-items';
-  import { cave, changed, filter, option, setOption } from '../lib/cave.svelte';
+  import { cave, changed, option, setOption } from '../lib/cave.svelte';
   import { orderedScales } from '../lib/sheet.svelte';
   import { engine, loadEngine, type SheetOptions } from '../lib/engine';
   import { formatLength } from '../lib/units';
@@ -80,7 +80,6 @@ import { planFrame } from '../lib/snap-types';
     remove: (id) => sketch.remove(id),
     redraw: () => schedule(),
     snap: (x, y, id) => psnap.pick(x, y, id)?.p ?? null,
-    hidden: (kind) => !!kind && filter.hiddenTypes.includes(kind),
   });
 
   // Object snap, the same as on the map: markers, tooltip, guides, the one-pick menu (Shift or Ctrl right click).
@@ -92,7 +91,6 @@ import { planFrame } from '../lib/snap-types';
     wants: (): boolean => (!!cave.tool && !isEraseTool(cave.tool)) || editor.dragging,
     redraw: () => schedule(),
     stamp: () => false,
-    hidden: (kind) => !!kind && filter.hiddenTypes.includes(kind),
     openMenu: (x, y) => (snap.menu = { x, y }),
   });
   // A new tool starts with a clean pick (and the eraser's circle goes when the Eraser is put down).
