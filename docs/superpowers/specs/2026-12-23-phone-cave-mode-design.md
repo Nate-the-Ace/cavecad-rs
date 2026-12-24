@@ -228,11 +228,12 @@ the same station.
     whose ends, kind or note change; `components/PhoneTripStatus.svelte` shows them with Look / Revert / Keep, the sync
     stop due every 30 minutes (`lib/sync-stop.svelte.ts`), Apart and the meeting line. Sync itself stays manual from the
     X1 phone (the spike's decision, 2026-12-23).
-  - Typed shots (Nathan, 2026-12-23; mockup `docs/prototypes/phone-manual-entry-mockup.html`): a Type button on the
-    card opens a sheet (option B): From / To (the survey's At and Next), Tape, Compass, Clino, optional back compass and
-    back clino, and L R U D at the From station. A To left empty or `-` is a splay (the naming scheme, no switch). Add
-    writes through `Session::typed_shot` (door `survey_typed_shot`: one step, backsights kept, the names move on after
-    a leg; tests in `crates/cave-session/tests/session.rs`) and the sheet stays open for the next shot.
+  - Typed shots (Nathan, 2026-12-23, after trying a Type sheet: "that Type button needs to go"): the card's Tape,
+    Compass and Clino are fields that each X1 shot fills and that can be typed over (a manual instrument's reading). Once
+    typed they outline blue and a row says what Add will write ("A14 → A15", or "Splay at A14" when Next is empty or
+    `-`) with Add and a cross that puts the last shot's reading back. Add goes through `Session::typed_shot` (door
+    `survey_typed_shot`: one step, the names move on after a leg; tests in `crates/cave-session/tests/session.rs`).
+    L R U D are the card's fields as before. Backsights are not on the card (the door still takes them).
   - The closed card is one slim row (Previous shot, the reading or At → Next, open), with no second home-bar gap.
   - Not yet: the Next station "Press" rule (the session still moves on when the leg arrives), the Profile turning with
     the phone (questions open), line samples in the Lines menu, a Danger cleared rather than deleted.

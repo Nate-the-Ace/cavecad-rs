@@ -1,13 +1,13 @@
 <script lang="ts">
   // The survey card along the bottom of cave mode (spec docs/superpowers/specs/2026-12-23-phone-cave-mode-design.md,
-  // "The card"). Open, live: the X1's state, the latest reading (it flashes when a shot lands), At and Next, L R U D for
+  // "The card"). Open, live: the X1's state, the reading as three fields (Tape, Compass, Clino: the X1 fills them, or the
+  // surveyor types a manual instrument's reading over them and Adds it; Nathan, 2026-12-23), At and Next, L R U D for
   // the standing station, Photo / Clip / Note there, held and stored shots, a sweep the X1 runs, and the dock: Previous
   // shot | Next station. Closed: one line. Looking back: Previous shot (ShotReview). No Shoot, laser, feature shot or
   // sweep start: every shot is taken with the X1's own button.
   import { untrack } from 'svelte';
-  import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Keyboard, X } from '@lucide/svelte';
+  import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, X } from '@lucide/svelte';
   import ShotReview from './ShotReview.svelte';
-  import PhoneTypeShot from './PhoneTypeShot.svelte';
   import CameraButton from './CameraButton.svelte';
   import NoteButton from './NoteButton.svelte';
   import LengthField from './LengthField.svelte';
@@ -18,9 +18,9 @@
   import { formatLength } from '../lib/units';
   import { SIDES, SIDE_LETTER, angleText, type Side } from '../lib/notebook';
   import { review, previousShot } from '../lib/shot-review.svelte';
+  import { parseAngle } from '../lib/cave-mode';
 
   let open = $state(true);
-  let typing = $state(false);
   const linked = $derived(isLinked(survey.status));
   const r = $derived(survey.last);
   const what = $derived(survey.log.at(-1)?.label ?? '');
@@ -41,6 +41,47 @@
       setTimeout(() => (flash = false), 600);
     });
   });
+
+  // The reading's fields: filled by each shot the X1 sends, or typed over (a manual instrument's reading). While typed,
+  // Add writes them as a shot from At to Next (Next left empty or `-`: a splay) through the survey session, as one step.
+  let tape = $state<number | null>(survey.last?.distance ?? null);
+  const angle = (v: number | null | undefined) => (v == null ? '' : String(+v.toFixed(1)));
+  let compass = $state(angle(survey.last?.azimuth));
+  let clino = $state(angle(survey.last?.inclination));
+  let typed = $state(false);
+  let typedError = $state('');
+  function fromShot() {
+    const last = survey.last;
+    tape = last?.distance ?? null;
+    compass = angle(last?.azimuth);
+    clino = angle(last?.inclination);
+  }
+  $effect(() => {
+    void survey.log.at(-1)?.n;
+    void survey.last;
+    untrack(() => {
+      if (!typed) fromShot();
+    });
+  });
+  const markTyped = () => ((typed = true), (typedError = ''));
+  const splay = $derived(!survey.state.to.trim() || survey.state.to.trim() === '-');
+  function addTyped() {
+    const az = parseAngle(compass, 0, 360);
+    const inc = parseAngle(clino, -90, 90);
+    if (tape === null || tape < 0 || az === undefined || inc === undefined) return void (typedError = 'Tape, compass and clino');
+    survey.message = '';
+    live.typedShot(survey.state.from, splay ? '' : survey.state.to, tape, az, inc);
+    if (survey.message) return void (typedError = survey.message);
+    typed = false;
+    fromShot();
+  }
+  function cancelTyped() {
+    typed = false;
+    typedError = '';
+    fromShot();
+  }
+  const enterAdd = (e: KeyboardEvent) => e.key === 'Enter' && addTyped();
+  const selectAll = (e: FocusEvent) => (e.target as HTMLInputElement | null)?.select?.();
 
   // L R U D at the standing station: typed values go to the notebook; a refused one goes back to what it holds
   let wallInput = $state<Record<Side, number | null>>({ left: null, right: null, up: null, down: null });
@@ -90,11 +131,18 @@
       {#if !linked || survey.status === 'lost'}<button class="small" onclick={() => live.connect('auto')}>{survey.status === 'lost' ? 'Reconnect' : 'Connect'}</button>{/if}
     </div>
     {#if survey.status === 'lost'}<p class="amber" role="status">X1 link lost. Shots wait on the X1 until it is back.</p>{/if}
-    <div class="reading" class:flash>
-      <div><b>{r ? dist(r.distance) : '—'}</b><span>Tape</span></div>
-      <div><b>{deg(r?.azimuth)}</b><span>Compass</span></div>
-      <div><b>{deg(r?.inclination)}</b><span>Clino</span></div>
+    <div class="reading" class:flash class:typed>
+      <label class="tape" oninput={markTyped} onfocusin={selectAll}><LengthField id="card-tape" bind:value={tape} min={0} placeholder="—" /><span>Tape</span></label>
+      <label><input bind:value={compass} inputmode="decimal" placeholder="—" oninput={markTyped} onfocus={selectAll} onkeydown={enterAdd} aria-label="Compass" /><span>Compass</span></label>
+      <label><input bind:value={clino} inputmode="decimal" placeholder="—" oninput={markTyped} onfocus={selectAll} onkeydown={enterAdd} aria-label="Clino" /><span>Clino</span></label>
     </div>
+    {#if typed}
+      <div class="row add">
+        <span>{#if typedError}<span class="warn">{typedError}</span>{:else}{splay ? `Splay at ${survey.state.from}` : `${survey.state.from} → ${survey.state.to}`}{/if}</span>
+        <button class="small go" onclick={addTyped}><Check size={16} /> Add</button>
+        <button class="small" onclick={cancelTyped} aria-label="Put back the last shot's reading"><X size={16} /></button>
+      </div>
+    {/if}
     <div class="names">
       <label class="nm"><span>At</span><input value={survey.state.from} oninput={(e) => live.setNames(e.currentTarget.value, survey.state.to)} onkeydown={enter} disabled={survey.state.awaiting !== null} maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Station you are at" /></label>
       <label class="nm"><span>Next</span><input value={survey.state.to} oninput={(e) => live.setNames(survey.state.from, e.currentTarget.value)} onkeydown={enter} disabled={survey.state.awaiting !== null} maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Next station" /></label>
@@ -128,13 +176,11 @@
     {/if}
     {#if survey.message}<p class="msg">{survey.message}</p>{/if}
     <div class="dock">
-      <button class="type" onclick={() => (typing = true)} aria-label="Type a shot"><Keyboard size={18} /> Type</button>
       <button onclick={previousShot} disabled={!survey.log.length && !cave.trip}><ChevronLeft size={18} /> Previous shot</button>
       <button class="go" onclick={live.nextStation} disabled={survey.state.mode === 'splay' || survey.state.awaiting !== null}>Next station {survey.state.to}<ChevronRight size={18} /></button>
     </div>
   {/if}
 </section>
-{#if typing}<PhoneTypeShot onclose={() => (typing = false)} />{/if}
 
 <style>
   .card { flex: none; position: relative; display: flex; flex-direction: column; gap: 6px; padding: 14px var(--p-pad) var(--p-pad); background: var(--panel); border-top: 1px solid var(--line); }
@@ -155,10 +201,14 @@
   .small:disabled { opacity: 0.45; }
   .amber { margin: 0; padding: 6px 8px; border: 1px solid var(--warn); border-radius: var(--p-radius); color: var(--warn); font-size: var(--p-font-small); }
   .reading { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--p-gap); }
-  .reading div { display: flex; flex-direction: column; align-items: center; padding: 4px 0; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); transition: background 0.3s; }
-  .reading.flash div, .mini.flash { background: color-mix(in srgb, var(--accent) 25%, var(--panel-2)); }
-  .reading b { font-size: 22px; }
-  .reading span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .reading label { display: flex; flex-direction: column; align-items: center; padding: 2px 2px 4px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); transition: background 0.3s; min-width: 0; }
+  .reading.flash label, .mini.flash { background: color-mix(in srgb, var(--accent) 25%, var(--panel-2)); }
+  .reading.typed label { border-color: var(--accent); }
+  .reading label > span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .reading input, .reading :global(input) { width: 100%; min-height: 34px; padding: 0 2px; border: 0; background: transparent; font-size: 22px; font-weight: 700; text-align: center; color: var(--text); }
+  .reading .tape :global(.field) { display: flex; align-items: baseline; justify-content: center; width: 100%; min-width: 0; }
+  .reading .tape :global(.unit) { flex: none; font-size: 12px; color: var(--muted); text-transform: none; letter-spacing: 0; }
+  .add { padding: 0 2px; }
   .names { display: flex; gap: var(--p-gap); }
   .nm { flex: 1; display: flex; align-items: center; gap: 4px; min-width: 0; }
   .nm span { font-size: var(--p-font-small); color: var(--muted); }
@@ -178,5 +228,4 @@
   .dock { display: flex; gap: var(--p-gap); }
   .dock button { flex: 1; min-height: var(--p-hit); display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); cursor: pointer; touch-action: manipulation; }
   .dock button:disabled { opacity: 0.45; }
-  .dock .type { flex: 0 0 auto; padding: 0 10px; }
 </style>
