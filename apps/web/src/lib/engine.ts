@@ -9,7 +9,7 @@ import { page_look, set_page_look, sheet_add_profile, sheet_add_inset, sheet_leg
 import { sheet_hide_except, sheet_remove_overrides, sheet_noplot, sheet_frame_families, sheet_survey_without, sheet_passage_without, sheet_band_without } from '../wasm/cave_wasm.js';
 import type { FrameLayer, NoPlot } from './frame-layers';
 import { copy_item_look, item_look_to_kind } from '../wasm/cave_wasm.js';
-import { layers_list, layer_set, layer_new_from, layer_move, layer_delete, layer_groups, layer_group_new, layer_group_rename, layer_group_delete, layer_file, layer_states, layer_state_save, layer_state_apply, layer_state_delete, layer_state_rename, layer_isolate, layer_unisolate, trip_layers, trip_switch, trip_layer_switch } from '../wasm/cave_wasm.js';
+import { layers_list, layer_set, layer_new_from, layer_move, layer_delete, layer_groups, layer_group_new, layer_group_rename, layer_group_delete, layer_file, layer_states, layer_state_save, layer_state_apply, layer_state_delete, layer_state_rename, layer_isolate, layer_unisolate, trip_layers, trip_switch, trip_layer_switch, layers_of, layer_things } from '../wasm/cave_wasm.js';
 import { wireCaveDb } from './cavedb-browser';
 import { NOT_THIS_CAVE, type CaveIssue, type Touched } from './handoff';
 
@@ -263,6 +263,10 @@ export interface Scene {
   bounds: [number, number, number, number, number, number] | null;
   adjusted: boolean;
   skipped: number;
+  /** Whether station labels are drawn: the Labels layer's Show. */
+  labels?: boolean;
+  /** Stations and shots (ids) locked by their layer or trip: drawn, never picked. */
+  locked?: string[];
 }
 /** Passage dimensions at a station, metres (null: not measured). */
 export interface StationWalls {
@@ -596,7 +600,7 @@ export interface ProfileScene {
   floor: [number, number][][];
   /** Near-level splays as [s, z] ticks. */
   flat: [number, number][];
-  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; look?: string; layer?: string; straight?: string }[];
+  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; look?: string; layer?: string; straight?: string; locked?: boolean }[];
   /** Cross-section sketches of the stations on this band. */
   sections: BandSection[];
   /** Sketches that cannot be placed because a station they hang on is not on this band. */
@@ -716,7 +720,7 @@ export interface MapSection {
   label: string;
   /** The station in the map's metres. */
   at: Pt;
-  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; look?: string; layer?: string; straight?: string }[];
+  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; look?: string; layer?: string; straight?: string; locked?: boolean }[];
   /** Offset from the station placed by hand (east, north, up), or null until placed. */
   placement: Pt | null;
 }
@@ -731,6 +735,8 @@ export interface ProfileSketch3d {
   layer?: string;
   /** Which stretches are straight instead of curved: one 0 or 1 per point (1: the stretch leaving that point), or none. */
   straight?: string;
+  /** Its layer or trip is locked: drawn at half strength, never picked. */
+  locked?: boolean;
   id: string;
   closed: boolean;
   kind: string;
@@ -744,7 +750,7 @@ export interface BandSection {
   label: string;
   s: number;
   z: number;
-  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; look?: string; layer?: string; straight?: string }[];
+  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; look?: string; layer?: string; straight?: string; locked?: boolean }[];
   /** Offset (along the band, elevation) placed by hand, or null until placed. */
   placement: [number, number] | null;
 }
@@ -773,6 +779,8 @@ export interface SectionSketch {
   layer?: string;
   /** Which stretches are straight instead of curved: one 0 or 1 per point, or none. */
   straight?: string;
+  /** Its layer or trip is locked: drawn at half strength, never picked. */
+  locked?: boolean;
 }
 /** The cross section at one station. Points are [across, up] in metres from the station. */
 export interface StationSection {
@@ -1307,6 +1315,10 @@ const rawEngine = {
   tripSwitch: (trip: string, part: TripSwitch, on: boolean): string => afterLayer(trip_switch(trip, part, on)),
   /** Switches Show, Lock or Plot for a trip's things on one layer. */
   tripLayerSwitch: (trip: string, layer: string, part: TripSwitch, on: boolean): string => afterLayer(trip_layer_switch(trip, layer, part, on)),
+  /** The layer each thing is on, in the same order (`null` for an id that is on no layer). */
+  layersOf: (ids: string[]): (string | null)[] => JSON.parse(layers_of(JSON.stringify(ids))),
+  /** Every live thing on a layer (ids): Select objects on layer. */
+  layerThings: (layer: string): string[] => JSON.parse(layer_things(layer)),
   // ---- trips' teams and the cave's cavers (crates/cave-team) ----
   /** A trip's team as its chips show it. */
   tripTeam: (trip: string): TeamMember[] => JSON.parse(trip_team(trip)),
@@ -1863,6 +1875,12 @@ const rawEngine = {
   sheetRemoveOverrides: (sheet: string, frame: string, layers: string[]): string => sheet_remove_overrides(sheet, frame, JSON.stringify(layers)),
   /** What print and PDF leave out: layers with Plot off and things that do not plot (the preview draws them). */
   sheetNoPlot: (): NoPlot => JSON.parse(sheet_noplot()) as NoPlot,
+  /** The survey walls in plan built without `trips` (a frame's trip overrides or Plot off leave them out). */
+  sheetSurveyWithout: (adjusted: boolean, trips: string[]): Pt[][] => JSON.parse(sheet_survey_without(adjusted, JSON.stringify(trips))),
+  /** The sheet passage (`sheetPassage`) built without `trips`. */
+  sheetPassageWithout: (adjusted: boolean, trips: string[]): SheetPassage => JSON.parse(sheet_passage_without(adjusted, JSON.stringify(trips))),
+  /** A run's profile band (`profileBand`) built without `trips`, or null. */
+  sheetBandWithout: (run: string, adjusted: boolean, trips: string[]): ProfileScene | null => JSON.parse(sheet_band_without(run, adjusted, JSON.stringify(trips))),
   /** The default layers each of a viewframe's Shows buttons switches VP Show on, by family key. */
   sheetFrameFamilies: (): { key: string; layers: string[] }[] => JSON.parse(sheet_frame_families()),
   /** Takes viewframes off a sheet, never its last one. */
@@ -1875,12 +1893,6 @@ const rawEngine = {
   /** Deletes a section grid: its sheets and its kept settings, one undo step. */
   sheetRemoveGroup: (group: string): string => sheet_remove_group(group),
   /** A sheet laid out for a cave this many metres wide and tall (see `sheet_plan` in the engine). */
-  /** The survey walls in plan built without `trips` (a frame's trip overrides or Plot off leave them out). */
-  sheetSurveyWithout: (adjusted: boolean, trips: string[]): Pt[][] => JSON.parse(sheet_survey_without(adjusted, JSON.stringify(trips))),
-  /** The sheet passage (`sheetPassage`) built without `trips`. */
-  sheetPassageWithout: (adjusted: boolean, trips: string[]): SheetPassage => JSON.parse(sheet_passage_without(adjusted, JSON.stringify(trips))),
-  /** A run's profile band (`profileBand`) built without `trips`, or null. */
-  sheetBandWithout: (run: string, adjusted: boolean, trips: string[]): ProfileScene | null => JSON.parse(sheet_band_without(run, adjusted, JSON.stringify(trips))),
   sheetPlan: (width: number, height: number, p: SheetSetup): SheetPlan => JSON.parse(sheet_plan(width, height, p.paper, p.turned, p.feetPerInch, p.name, JSON.stringify(p.lines), p.title, p.bar, p.north, p.key, p.legend ?? 0)),
   ornament: (kind: string, curve: [number, number][], closed: boolean, flip: boolean, id: string, survey: [number, number][]): { spine: boolean; lines: [number, number][][] } => JSON.parse(ornament(kind, JSON.stringify(curve), closed, flip, id, JSON.stringify(survey))),
   flippedLines: (): string[] => JSON.parse(flipped_lines()),

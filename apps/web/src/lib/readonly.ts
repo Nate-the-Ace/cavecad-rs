@@ -395,6 +395,8 @@ export const READS: readonly string[] = [
   'layerGroups',
   'layerStates',
   'tripLayers',
+  'layersOf',
+  'layerThings',
 ];
 
 /** Whether the engine refuses writes, and what it says. The account locks it (`setAccountLock`) while the

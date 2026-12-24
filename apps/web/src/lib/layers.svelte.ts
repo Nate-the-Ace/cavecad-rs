@@ -1,0 +1,285 @@
+// The Layers panel's shared state and its edits (spec 2026-12-23-layers-design, "Web"): what the panel, its tab, the
+// Home tab's Layers group, Freeze and the phone's Map menu read and write. The rules are in crates/cave-layers; the
+// display logic in layers-view.ts. Every edit is one step in the `layers` history (a move: in the panel of the pick;
+// a viewframe override: in `sheets`), and bumps `cave.version` so every panel reads the cave again.
+import { cave, changed, clearPick, selectedIds, selectIds } from './cave.svelte';
+import { engine, type LayerGroupRow, type LayerPart, type LayerRow, type LayerStateRow, type Scope, type Viewframe } from './engine';
+import type { FrameLayer } from './frame-layers';
+import type { FrameState, LayerRow as ViewRow, TripRow } from './layers-view';
+import { vf } from './viewframe.svelte';
+
+/** Which layers the table lists (the Layers tab's Filter group). */
+export type ListFilter = 'all' | 'overrides' | 'hidden' | 'locked' | 'noplot';
+
+/** The panel's own view state: the filter box, the list filter, the picked rows, the folded groups, the chosen state. */
+export const layersUi = $state({
+  text: '',
+  list: 'all' as ListFilter,
+  picked: [] as string[],
+  collapsed: [] as string[],
+  state: '',
+  /** The layer or group whose name is being typed in the table ('' none). */
+  rename: '',
+});
+
+/** Everything the panel shows, read from the cave at once. */
+export interface LayersData {
+  rows: LayerRow[];
+  groups: LayerGroupRow[];
+  states: LayerStateRow[];
+  trips: TripRow[];
+}
+
+const EMPTY: LayersData = { rows: [], groups: [], states: [], trips: [] };
+
+/** Reads the layers, groups, states and trips (with the layers each has things on) from the open cave. */
+export function readLayers(): LayersData {
+  try {
+    const rows = engine.layersList();
+    const trips: TripRow[] = [];
+    for (const t of engine.notebookTrips()) {
+      const tl = engine.tripLayers(t.id);
+      if (!tl) continue;
+      trips.push({ id: t.id, name: t.name || 'Unnamed trip', date: t.date, show: tl.show, lock: tl.lock, plot: tl.plot, layers: tl.layers });
+    }
+    return { rows, groups: engine.layerGroups(), states: engine.layerStates(), trips };
+  } catch {
+    return EMPTY; // the engine is not loaded yet, or no cave is open
+  }
+}
+
+let cached: { v: number; serial: string; data: LayersData } | null = null;
+
+/** [`readLayers`], read once per change of the cave (call it inside `$derived`: it depends on `cave.version`). */
+export function layersData(): LayersData {
+  const v = cave.version;
+  let serial = '';
+  try {
+    serial = `${engine.docSerial()}:${engine.revision()}`;
+  } catch {
+    return EMPTY;
+  }
+  if (cached && cached.v === v && cached.serial === serial) return cached.data;
+  const data = readLayers();
+  cached = { v, serial, data };
+  return data;
+}
+
+/** The engine's rows in the shape the display logic takes. */
+export function viewRows(rows: LayerRow[]): ViewRow[] {
+  return rows.map((r) => ({
+    id: r.id, name: r.name, own: r.own, count: r.count, show: r.show, lock: r.lock, plot: r.plot, groups: r.groups,
+    color: r.look?.color ?? '', weight: r.look?.mm ?? null, linetype: r.look?.linetype ?? '', opacity: r.look?.opacity ?? 1,
+    kinds: r.kind ? [r.kind] : [],
+  }));
+}
+
+/** The viewframe active in the Sheet panel (picked on a stored sheet), with its stored settings, or null. */
+export function activeFrame(): { sheet: string; frame: string; def: Viewframe; name: string } | null {
+  if (!vf.sheet || !vf.frame) return null;
+  try {
+    const s = engine.sheetsList().find((d) => d.id === vf.sheet);
+    const f = s?.frames.find((q) => q.id === vf.frame);
+    return s && f ? { sheet: s.id, frame: f.id, def: f, name: `${s.name} › ${f.label || 'Viewframe'}` } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A frame's layer settings as the display logic reads them. */
+export function frameState(def: Viewframe | undefined): FrameState | null {
+  if (!def) return null;
+  const vpHidden = new Set<string>();
+  const vpOverrides: FrameState['vpOverrides'] = {};
+  for (const [id, l] of Object.entries(def.layers ?? {})) {
+    if (l.show === false) vpHidden.add(id);
+    const o: FrameState['vpOverrides'][string] = {};
+    if (l.color !== undefined) o.color = l.color;
+    if (l.weight !== undefined) o.weight = l.weight;
+    if (l.opacity !== undefined) o.opacity = l.opacity;
+    if (Object.keys(o).length) vpOverrides[id] = o;
+  }
+  return { vpHidden, vpOverrides };
+}
+
+/** Rows that pass the list filter (`frame`: the active viewframe's settings, for Viewport overrides). */
+export function listFiltered(rows: LayerRow[], list: ListFilter, frame: FrameState | null): LayerRow[] {
+  switch (list) {
+    case 'hidden':
+      return rows.filter((r) => !r.show);
+    case 'locked':
+      return rows.filter((r) => r.lock);
+    case 'noplot':
+      return rows.filter((r) => !r.plot);
+    case 'overrides':
+      return rows.filter((r) => !!frame && (frame.vpHidden.has(r.id) || !!frame.vpOverrides[r.id]));
+    default:
+      return rows;
+  }
+}
+
+/** Says what went wrong (an `error: …` answer) in the console; true when it went through. */
+function ok(result: string): boolean {
+  if (!result.startsWith('error')) return true;
+  engine.log('warn', 'layers', result.replace(/^error:\s*/, ''));
+  return false;
+}
+
+/** Runs several edits as one undo step (in each history they touch), then lets every panel read the cave again. */
+export function edit(run: () => string[] | string | void): boolean {
+  let good = true;
+  try {
+    engine.editGroup(() => {
+      const r = run();
+      for (const x of Array.isArray(r) ? r : r ? [r] : []) good = ok(x) && good;
+    });
+  } finally {
+    changed();
+  }
+  return good;
+}
+
+const bit = (on: boolean) => (on ? '1' : '0');
+
+/** Sets a switch, the name, note or a look part on several layers, one step. */
+export const setLayers = (ids: string[], part: LayerPart, value: string): boolean => edit(() => ids.map((id) => engine.layerSet(id, part, value)));
+/** Switches Show, Lock or Plot of several layers, one step. */
+export const switchLayers = (ids: string[], part: 'show' | 'lock' | 'plot', on: boolean): boolean => setLayers(ids, part, bit(on));
+/** Switches several trips, one step. */
+export const switchTrips = (ids: string[], part: 'show' | 'lock' | 'plot', on: boolean): boolean => edit(() => ids.map((t) => engine.tripSwitch(t, part, on)));
+/** Switches several trips on layers (`<trip>|<layer>`), one step. */
+export const switchTripLayers = (keys: string[], part: 'show' | 'lock' | 'plot', on: boolean): boolean =>
+  edit(() => keys.map((k) => { const [t, l] = k.split('|'); return engine.tripLayerSwitch(t, l, part, on); }));
+
+/** Changes the active viewframe's overrides of `ids` (a part `null` clears it), one step in Sheets. */
+export function vpSet(ids: string[], patch: { [K in keyof FrameLayer]?: FrameLayer[K] | null }): boolean {
+  const f = activeFrame();
+  if (!f || !ids.length) return false;
+  return edit(() => engine.sheetSetFrame(f.sheet, f.frame, { layers: Object.fromEntries(ids.map((id) => [id, patch])) }));
+}
+
+/** Hides (or shows again) trips or trips on layers in the active viewframe only, one step in Sheets. */
+export function vpTrips(keys: string[], hide: boolean): boolean {
+  const f = activeFrame();
+  if (!f || !keys.length) return false;
+  return edit(() => engine.sheetSetFrame(f.sheet, f.frame, { trips: Object.fromEntries(keys.map((k) => [k, hide ? false : null])) }));
+}
+
+/** Hide in all viewframes except current: VP Show off for `ids` in the sheet's other frames. */
+export function hideExceptCurrent(ids: string[]): boolean {
+  const f = activeFrame();
+  return !!f && ids.length > 0 && edit(() => engine.sheetHideExcept(f.sheet, f.frame, ids));
+}
+
+/** Remove viewport overrides of `ids` ([] every layer) in the active frame, or in every frame of its sheet. */
+export function removeOverrides(ids: string[], everywhere: boolean): boolean {
+  const f = activeFrame();
+  return !!f && edit(() => engine.sheetRemoveOverrides(f.sheet, everywhere ? '' : f.frame, ids));
+}
+
+/** Every picked thing in the cave: the selected lines, then the picked stations, legs, splays, photos and notes. */
+export function pickedThings(): string[] {
+  const survey = cave.picks.filter((p) => ['station', 'leg', 'splay', 'photo', 'voice'].includes(p.kind)).map((p) => p.id);
+  return [...new Set([...selectedIds(), ...survey])];
+}
+
+/** The panel the picked lines were picked in (their history takes a move), the Map when it cannot tell. */
+export function pickScope(): Scope {
+  const first = selectedIds()[0];
+  return (first && engine.lineInfo(first)?.view) || 'map';
+}
+
+/** The layers the picked things are on, each once. */
+export function pickedLayers(): string[] {
+  const ids = pickedThings();
+  if (!ids.length) return [];
+  try {
+    return [...new Set(engine.layersOf(ids).filter((l): l is string => !!l))];
+  } catch {
+    return [];
+  }
+}
+
+/** Moves the picked drawn things onto `layer`, one step in the panel they were picked in. */
+export function movePickedTo(layer: string): boolean {
+  const ids = selectedIds();
+  if (!ids.length) return false;
+  const scope = pickScope();
+  const r = engine.layerMove(ids, layer, scope);
+  changed();
+  return ok(r);
+}
+
+/** New layer from picked: a layer of your own named `name` holding the picked drawn things. Its id, or ''. */
+export function newFromPicked(name: string): string {
+  const r = engine.layerNewFrom(selectedIds(), name);
+  changed();
+  if (!ok(r)) return '';
+  layersUi.picked = [r];
+  return r;
+}
+
+/** A name not yet taken by a listed layer: `base`, or `base 2`, `base 3`, ... */
+export function freeName(base: string, taken: string[]): string {
+  const t = new Set(taken.map((n) => n.trim().toLowerCase()));
+  if (!t.has(base.toLowerCase())) return base;
+  let n = 2;
+  while (t.has(`${base} ${n}`.toLowerCase())) n++;
+  return `${base} ${n}`;
+}
+
+/** Select objects on layer: picks the drawn things on the layers (the survey stays as it is). How many were picked. */
+export function selectOnLayers(layers: string[]): number {
+  const ids = layers.flatMap((l) => engine.layerThings(l)).filter((id) => !!engine.lineInfo(id));
+  clearPick();
+  selectIds(ids);
+  return ids.length;
+}
+
+/** Isolate: only `ids` shown, the rest hidden as they were kept, one step. */
+export const isolate = (ids: string[]): boolean => ids.length > 0 && edit(() => engine.layerIsolate(ids));
+/** Unisolate: every layer back as it was. */
+export const unisolate = (): boolean => edit(() => engine.layerUnisolate());
+
+/** Show all (or Hide all) layers, one step. */
+export function showAll(on: boolean, data: LayersData = readLayers()): boolean {
+  return switchLayers(data.rows.filter((r) => r.show !== on).map((r) => r.id), 'show', on);
+}
+
+/** Unlock every layer and trip, one step. */
+export function unlockAll(data: LayersData = readLayers()): boolean {
+  return edit(() => [
+    ...data.rows.filter((r) => r.lock).map((r) => engine.layerSet(r.id, 'lock', '0')),
+    ...data.trips.filter((t) => t.lock).map((t) => engine.tripSwitch(t.id, 'lock', false)),
+  ]);
+}
+
+/** The default layer of a kind (`wall`, `station`, `sym-…`'s family) among the listed rows, if something is on it. */
+export function defaultLayerOf(kind: string, rows: LayerRow[]): string | undefined {
+  return rows.find((r) => r.kind === kind)?.id;
+}
+
+/** Saves the layers as state `name` (or updates state `id` in place of the one there, keeping its name), one step. */
+export function saveState(name: string, replace = ''): boolean {
+  return edit(() => {
+    const out: string[] = [];
+    if (replace) out.push(engine.layerStateDelete(replace));
+    const r = engine.layerStateSave(name);
+    if (!r.startsWith('error')) layersUi.state = r;
+    out.push(r);
+    return out;
+  });
+}
+
+let scanMemo: { data: LayersData; hidden: Set<string> | null } | null = null;
+
+/** Whether the scans of trip `trip` show: the Scans layer, the trip and the trip on the Scans layer all shown. */
+export function scanTripShown(trip: string): boolean {
+  const data = layersData();
+  if (scanMemo?.data !== data) {
+    const scan = data.rows.find((r) => r.kind === 'scan');
+    const hidden = scan && !scan.show ? null : new Set(data.trips.filter((t) => !t.show || (!!scan && t.layers.some((l) => l.layer === scan.id && !l.show))).map((t) => t.id));
+    scanMemo = { data, hidden };
+  }
+  return !!scanMemo.hidden && !scanMemo.hidden.has(trip);
+}
