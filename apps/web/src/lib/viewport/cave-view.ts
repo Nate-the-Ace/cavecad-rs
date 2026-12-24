@@ -1111,7 +1111,7 @@ export class CaveView {
    * stroke) twists.
    */
   private twistMove() {
-    if (this.fingerAt.size !== 2 || this.liveLine || this.lineEdit || this.eraser.active) return void (this.twistAngle = null);
+    if (this.locked || this.fingerAt.size !== 2 || this.liveLine || this.lineEdit || this.eraser.active) return void (this.twistAngle = null);
     const ids = [...this.fingerAt.keys()];
     if (!ids.every((id) => this.orbitFingers.has(id))) return void (this.twistAngle = null);
     const [a, b] = ids.map((id) => this.fingerAt.get(id)!);
@@ -1128,10 +1128,11 @@ export class CaveView {
 
   /**
    * Turns a view from straight above or below about the line of sight through a screen point (client pixels), by
-   * `angle` radians clockwise on screen: the drawing turns with it. Nothing for any other view. Works while the view is
-   * locked: the view stays a plan, only which way is up on the screen changes.
+   * `angle` radians clockwise on screen: the drawing turns with it. Nothing for any other view, and nothing while the
+   * view is locked (Nathan, 2026-12-23: a locked view does not turn at all).
    */
   twistBy(angle: number, clientX: number, clientY: number) {
+    if (this.locked) return;
     const target = this.controls.target;
     const offset = this.cameraOffset;
     const dist = offset.length();
