@@ -13,8 +13,11 @@ export interface TripRow { id: string; name: string; date: string; show: boolean
 export interface FrameState { vpHidden: Set<string>; vpOverrides: Record<string, { color?: string; weight?: number; opacity?: number }> }
 
 export type Tri = boolean | 'mixed';
-/** One line of the table; `id` of a trip layer is `<trip id>|<layer id>`. */
-export interface DisplayRow { type: 'group' | 'layer' | 'ungrouped' | 'trips' | 'trip' | 'triplayer'; id: string; depth: number; name: string; show: Tri; lock: Tri; plot: Tri; vpShow?: Tri; overridden?: boolean }
+/**
+ * One line of the table; `id` of a trip layer is `<trip id>|<layer id>`. A layer in several groups has a line under each
+ * (same `id`, so picking it shows it picked under all of them); `key` is unique to the line (`<group id>/<layer id>`).
+ */
+export interface DisplayRow { type: 'group' | 'layer' | 'ungrouped' | 'trips' | 'trip' | 'triplayer'; id: string; key: string; depth: number; name: string; show: Tri; lock: Tri; plot: Tri; vpShow?: Tri; overridden?: boolean }
 
 const roll = (v: boolean[]): Tri => (v.length === 0 ? false : v.every((x) => x) ? true : v.some((x) => x) ? 'mixed' : false);
 
@@ -64,9 +67,9 @@ export function tree(layers: LayerRow[], groups: GroupRow[], trips: TripRow[], f
   const gById = new Map(groups.map((g) => [g.id, g]));
   const vp = (ls: LayerRow[]): Pick<DisplayRow, 'vpShow' | 'overridden'> =>
     frame ? { vpShow: roll(ls.map((l) => !frame.vpHidden.has(l.id))), overridden: ls.some((l) => isOverridden(l.id, frame)) } : {};
-  const layerRow = (l: LayerRow, depth: number): DisplayRow => ({ type: 'layer', id: l.id, depth, name: l.name, show: l.show, lock: l.lock, plot: l.plot, ...vp([l]) });
+  const layerRow = (l: LayerRow, depth: number, under = ''): DisplayRow => ({ type: 'layer', id: l.id, key: `${under}/${l.id}`, depth, name: l.name, show: l.show, lock: l.lock, plot: l.plot, ...vp([l]) });
   const groupRow = (type: 'group' | 'ungrouped', id: string, depth: number, name: string, ls: LayerRow[]): DisplayRow =>
-    ({ type, id, depth, name, show: roll(ls.map((l) => l.show)), lock: roll(ls.map((l) => l.lock)), plot: roll(ls.map((l) => l.plot)), ...vp(ls) });
+    ({ type, id, key: `${type}:${id}`, depth, name, show: roll(ls.map((l) => l.show)), lock: roll(ls.map((l) => l.lock)), plot: roll(ls.map((l) => l.plot)), ...vp(ls) });
 
   const match = matcher(filterText);
   if (match) {
@@ -88,23 +91,23 @@ export function tree(layers: LayerRow[], groups: GroupRow[], trips: TripRow[], f
       const kl = inGroup(k.id);
       if (kl.length === 0) continue;
       out.push(groupRow('group', k.id, 1, k.name, kl));
-      if (!collapsed.has(k.id)) kl.forEach((l) => out.push(layerRow(l, 2)));
+      if (!collapsed.has(k.id)) kl.forEach((l) => out.push(layerRow(l, 2, k.id)));
     }
-    own.forEach((l) => out.push(layerRow(l, 1)));
+    own.forEach((l) => out.push(layerRow(l, 1, top.id)));
   }
   const loose = layers.filter((l) => !known(l));
   if (loose.length) {
     out.push(groupRow('ungrouped', 'ungrouped', 0, 'Ungrouped', loose));
-    if (!collapsed.has('ungrouped')) loose.forEach((l) => out.push(layerRow(l, 1)));
+    if (!collapsed.has('ungrouped')) loose.forEach((l) => out.push(layerRow(l, 1, 'ungrouped')));
   }
   if (trips.length) {
-    out.push({ type: 'trips', id: 'trips', depth: 0, name: 'Trips', show: roll(trips.map((t) => t.show)), lock: roll(trips.map((t) => t.lock)), plot: roll(trips.map((t) => t.plot)) });
+    out.push({ type: 'trips', id: 'trips', key: 'trips:trips', depth: 0, name: 'Trips', show: roll(trips.map((t) => t.show)), lock: roll(trips.map((t) => t.lock)), plot: roll(trips.map((t) => t.plot)) });
     if (!collapsed.has('trips')) {
       const nameOf = new Map(layers.map((l) => [l.id, l.name]));
       for (const t of trips) {
-        out.push({ type: 'trip', id: t.id, depth: 1, name: t.name, show: t.show, lock: t.lock, plot: t.plot });
+        out.push({ type: 'trip', id: t.id, key: `trip:${t.id}`, depth: 1, name: t.name, show: t.show, lock: t.lock, plot: t.plot });
         if (collapsed.has(t.id)) continue;
-        for (const tl of t.layers) out.push({ type: 'triplayer', id: `${t.id}|${tl.layer}`, depth: 2, name: nameOf.get(tl.layer) ?? tl.layer, show: tl.show, lock: tl.lock, plot: tl.plot });
+        for (const tl of t.layers) out.push({ type: 'triplayer', id: `${t.id}|${tl.layer}`, key: `triplayer:${t.id}|${tl.layer}`, depth: 2, name: nameOf.get(tl.layer) ?? tl.layer, show: tl.show, lock: tl.lock, plot: tl.plot });
       }
     }
   }

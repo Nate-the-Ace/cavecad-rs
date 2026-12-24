@@ -47,6 +47,21 @@ assert.deepEqual(ids(tree(layers, G, trips, '', null, new Set(['plan', 'trips'])
 assert.deepEqual(ids(tree(layers, G, trips, '', null, new Set(['pass', 't1']))).filter((x) => x.startsWith('trip')), ['trips:trips', 'trip:t1', 'trip:t2']);
 assert.ok(!ids(tree(layers, G, trips, '', null, new Set(['pass']))).includes('layer:Walls'));
 assert.ok(ids(tree(layers, G, trips, '', null, new Set(['ungrouped']))).every((x) => x !== 'layer:Notes'));
+// a layer in several groups: a line under each, each line's key unique, every group's roll-up covers it
+{
+  const G2: GroupRow[] = [...G, { id: 'notes', name: 'Notes', parent: 'plan' }];
+  const ls = [L('Survey', ['ctl']), L('Splay', ['ctl', 'notes'], { show: false }), L('Both', ['plan', 'pass'])];
+  const r2 = tree(ls, G2, [], '', null, new Set());
+  assert.deepEqual(ids(r2), ['group:plan', 'group:pass', 'layer:Both', 'group:notes', 'layer:Splay', 'layer:Both', 'group:ctl', 'layer:Survey', 'layer:Splay']);
+  assert.equal(new Set(r2.map((r) => r.key)).size, r2.length);
+  assert.deepEqual(r2.filter((r) => r.id === 'Splay').map((r) => r.key), ['notes/Splay', 'ctl/Splay']);
+  const g = (id: string) => r2.find((r) => r.type === 'group' && r.id === id)!;
+  assert.equal(g('notes').show, false);
+  assert.equal(g('ctl').show, 'mixed');
+  assert.equal(g('plan').show, 'mixed'); // Both (on) once, Splay (off) through Notes
+  // the whole table keys uniquely, trips too
+  assert.equal(new Set(rows.map((r) => r.key)).size, rows.length);
+}
 // no groups, no trips
 assert.deepEqual(ids(tree([L('A', [])], [], [], '', null, new Set())), ['ungrouped:ungrouped', 'layer:A']);
 

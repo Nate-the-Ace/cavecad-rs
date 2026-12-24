@@ -292,7 +292,7 @@
         </tr>
       </thead>
       <tbody>
-        {#each display as r, i (r.type + r.id)}
+        {#each display as r, i (r.key)}
           {@const l = r.type === 'layer' ? byId.get(r.id) : undefined}
           <tr
             class={r.type}
