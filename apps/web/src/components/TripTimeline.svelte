@@ -1,17 +1,14 @@
 <script lang="ts">
-  // Survey timeline: plays the cave growing trip by trip, in survey order. It switches the trips' Show (the same switch
-  // as the Layers panel's Trips section), each step one undo step in Layers; when it is closed those steps are undone, so
-  // the trips shown before it started come back exactly as they were.
+  // Survey timeline: plays the cave growing trip by trip, in survey order. It only changes what the working views show
+  // for now (the transient trip filter, `setViewTrips`): nothing is written to the cave, so undo, collaborators and
+  // read-only caves are untouched. Closing it (or the panel going away) shows every trip again.
   import { onDestroy } from 'svelte';
   import { Play, Pause, X, SkipBack } from '@lucide/svelte';
-  import { changed } from '../lib/cave.svelte';
+  import { setViewTrips } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
-  import { edit } from '../lib/layers.svelte';
 
   let { trips, onChange, onClose }: { trips: { id: string; name: string }[]; onChange: () => void; onClose: () => void } = $props();
 
-  /** How many steps the timeline put on the Layers history: undone on close, giving back the trips as they were. */
-  let steps = 0;
   /** Dates from the notebook, by trip id (the scene lists names only). */
   const dates = new Map<string, string>();
   try {
@@ -28,9 +25,7 @@
 
   function show(n: number) {
     step = Math.max(1, Math.min(trips.length, n));
-    const was = engine.revision();
-    edit(() => trips.map((t, i) => engine.tripSwitch(t.id, 'show', i < step)));
-    if (engine.revision() !== was) steps++;
+    setViewTrips(trips.slice(step).map((t) => t.id));
     onChange();
   }
   function stopTimer() {
@@ -49,15 +44,17 @@
   }
   function close() {
     stopTimer();
-    for (; steps > 0; steps--) engine.undo('layers');
-    changed();
+    setViewTrips([]);
     onChange();
     onClose();
   }
   // starts at the first trip, playing
   show(1);
   play();
-  onDestroy(stopTimer);
+  onDestroy(() => {
+    stopTimer();
+    setViewTrips([]);
+  });
 
   const current = $derived(trips[step - 1]);
   const date = $derived(current ? (dates.get(current.id) ?? '') : '');
@@ -80,7 +77,7 @@
       <option value={2.5}>Slow</option>
     </select>
   </label>
-  <button class="icon" title="Close the timeline and show the trips as they were" onclick={close}><X size={15} /></button>
+  <button class="icon" title="Close the timeline and show every trip" onclick={close}><X size={15} /></button>
 </div>
 
 <style>

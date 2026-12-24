@@ -173,7 +173,7 @@ impl Fuzz {
                 scene_raw,
                 palette(),
                 sheets_list(),
-                map_lines(true),
+                map_lines(true, ""),
                 profile_runs(true),
             )
         });
@@ -502,7 +502,7 @@ impl Fuzz {
                 self.door("scene", format!("{adj}, {f:?}"), || scene(adj, &f));
             }
             3 => {
-                self.door("map_lines", format!("{adj}"), || map_lines(adj));
+                self.door("map_lines", format!("{adj}"), || map_lines(adj, ""));
             }
             4..=7 => {
                 let (k, p, w, t, s) = (

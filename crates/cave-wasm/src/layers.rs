@@ -457,7 +457,7 @@ mod tests {
     }
 
     fn lines() -> Vec<Value> {
-        serde_json::from_str(&map_lines(true)).unwrap()
+        serde_json::from_str(&map_lines(true, "")).unwrap()
     }
 
     fn scene_now() -> Value {

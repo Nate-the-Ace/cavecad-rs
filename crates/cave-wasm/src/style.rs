@@ -713,7 +713,7 @@ mod tests {
             add_map_line("wall", "[[0,5],[2,5],[4,5]]", "", false, true, "", ""),
             "ok"
         );
-        let lines: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true)).unwrap();
+        let lines: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true, "")).unwrap();
         let id = lines[0]["id"].as_str().unwrap().to_string();
         // on its default layer: no `layer` in the scene (unchanged JSON), line info names Walls
         assert!(lines[0].get("layer").is_none());
@@ -723,7 +723,7 @@ mod tests {
             cave_layers::default_layer_id("wall").to_string()
         );
         let layer = new_layer_from(&[&id], "Upper");
-        let lines: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true)).unwrap();
+        let lines: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true, "")).unwrap();
         assert_eq!(lines[0]["layer"], layer.as_str());
         let info: serde_json::Value = serde_json::from_str(&line_info(&id)).unwrap();
         assert_eq!(info["layer"], layer.as_str());
@@ -766,13 +766,13 @@ mod tests {
             add_map_line("wall", "[[0,5],[2,5],[4,5]]", "", false, true, "", ""),
             "ok"
         );
-        let lines: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true)).unwrap();
+        let lines: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true, "")).unwrap();
         let id = lines[0]["id"].as_str().unwrap().to_string();
         assert_eq!(lines[0]["look"], ";;;;;;");
         assert_eq!(set_line_look_in("sheets", &id, "color", "#ff0000"), "ok");
         let info: serde_json::Value = serde_json::from_str(&line_info(&id)).unwrap();
         assert!(info["look"].as_str().unwrap().starts_with("#ff0000;"));
-        let lines: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true)).unwrap();
+        let lines: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true, "")).unwrap();
         assert!(lines[0]["look"].as_str().unwrap().starts_with("#ff0000;"));
         // only the Sheet panel's history takes a look
         for scope in ["map", "settings", "", "profile"] {
@@ -792,7 +792,7 @@ mod tests {
             add_map_line("wall", "[[0,5],[2,5],[4,5]]", "", false, true, "", ""),
             "ok"
         );
-        let lines: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true)).unwrap();
+        let lines: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true, "")).unwrap();
         let id = lines[0]["id"].as_str().unwrap().to_string();
         let look = |id: &str| -> String {
             let info: serde_json::Value = serde_json::from_str(&line_info(id)).unwrap();
@@ -816,7 +816,7 @@ mod tests {
     }
 
     fn draw_wall(kind: &str, y: f64) -> String {
-        let before: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true)).unwrap();
+        let before: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true, "")).unwrap();
         assert_eq!(
             add_map_line(
                 kind,
@@ -829,7 +829,7 @@ mod tests {
             ),
             "ok"
         );
-        let after: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true)).unwrap();
+        let after: Vec<serde_json::Value> = serde_json::from_str(&map_lines(true, "")).unwrap();
         after
             .iter()
             .map(|l| l["id"].as_str().unwrap().to_string())

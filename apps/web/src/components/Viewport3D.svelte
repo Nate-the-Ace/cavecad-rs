@@ -33,7 +33,7 @@
   import { snap, clearPick, cycle, escapePick, pickBuiltUp, toggleSnap } from '../lib/snap.svelte';
   import SnapButton from './SnapButton.svelte';
   import type { PickKind } from '../lib/cave.svelte';
-  import { gatherSelected, cave, changed, filter, haloFade, haloOn, haloReach, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, addPick, dropPick, setShowSections, wireFilter, toolStyle } from '../lib/cave.svelte';
+  import { gatherSelected, cave, changed, haloFade, haloOn, haloReach, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, addPick, dropPick, setShowSections, wireFilter, toolStyle } from '../lib/cave.svelte';
   import { layersData, scanTripShown, switchLayers, switchTrips } from '../lib/layers.svelte';
   import { thawAll } from '../lib/freeze-apply';
   import { tolerancePx } from '../lib/commands';
@@ -137,7 +137,6 @@
   $effect(() => {
     void cave.version;
     void cave.adjusted;
-    void cave.version;
     const on = cave.showSections.map;
     const profileOn = cave.showSections.profileSketches;
     // the Map's own plan sketches; always shown while a drawing tool is in use, so what is drawn can be seen
@@ -147,8 +146,8 @@
       view?.setShowSections(on);
       view?.setShowProfileSketches(profileOn);
       if (view && on) view.setSections(engine.mapSections(cave.adjusted, wireFilter()));
-      if (view && profileOn) view.setProfileSketches(engine.mapProfileSketches(cave.adjusted));
-      view?.setMapLines(planOn ? engine.mapLines(cave.adjusted) : []);
+      if (view && profileOn) view.setProfileSketches(engine.mapProfileSketches(cave.adjusted, wireFilter()));
+      view?.setMapLines(planOn ? engine.mapLines(cave.adjusted, wireFilter()) : []);
     });
   });
 
@@ -195,13 +194,11 @@
   $effect(() => {
     void cave.version;
     void cave.adjusted;
-    void cave.version;
     void scans.paths.length;
     void scans.fetched; // a page of the cave arrived from the server
     const on = option('showScans', true);
     // each scan's look (clean paper, strength, opacity) is its own, kept in the cave; a cleaned scan is drawn in the
     // theme's text colour (follows a theme change); a picked scan is tinted
-    void cave.version;
     void cleaned.ready;
     void themeTick;
     const pickedScans = new Set(cave.picks.filter((p) => p.kind === 'scan').map((p) => p.id));
@@ -831,6 +828,11 @@
 
   /** The trips the survey timeline is playing through (in survey order), or null when it is closed. */
   let timelineTrips = $state<{ id: string; name: string }[] | null>(null);
+  // another cave closes the timeline (its trips are not this cave's; caves.ts clears the filter itself)
+  $effect(() => {
+    void cave.opened;
+    untrack(() => (timelineTrips = null));
+  });
 
   function refresh() {
     if (!view) return;

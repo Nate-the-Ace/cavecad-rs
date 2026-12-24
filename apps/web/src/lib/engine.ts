@@ -1642,7 +1642,7 @@ const rawEngine = {
   /** The cross-section sketches to show on the map. */
   mapSections: (adjusted: boolean, filter = '{}'): MapSection[] => JSON.parse(map_sections(adjusted, filter)),
   /** The profile sketches placed along their runs in 3D, for the map. */
-  mapProfileSketches: (adjusted: boolean): ProfileSketch3d[] => JSON.parse(map_profile_sketches(adjusted)),
+  mapProfileSketches: (adjusted: boolean, filter = '{}'): ProfileSketch3d[] => JSON.parse(map_profile_sketches(adjusted, filter)),
   /** Places a station's section sketches by hand in a view (an undoable edit). */
   placeSection: (station: string, view: 'map' | 'profile', offset: [number, number, number]): string => place_section(station, view, offset[0], offset[1], offset[2]),
   /** Adds a line of `kind` drawn in plan on the map (anchored to the survey, undoable). */
@@ -1921,7 +1921,8 @@ const rawEngine = {
     return r.startsWith('error') ? { ok: false, message: r.replace(/^error:\s*/, '') } : JSON.parse(r);
   },
   /** The linework drawn in plan on the map, lifted to the passage's elevation. */
-  mapLines: (adjusted: boolean): ProfileSketch3d[] => JSON.parse(map_lines(adjusted)),
+  /** The map's lines; `filter` is a working view's (`wireFilter()`: the survey timeline's transient trip hides). */
+  mapLines: (adjusted: boolean, filter = '{}'): ProfileSketch3d[] => JSON.parse(map_lines(adjusted, filter)),
   /** The drawing tools the Draw tab offers. */
   drawTools: (): TypeStyle[] => JSON.parse(draw_tools()),
   /** The drawing tools as the Draw tab groups them. */

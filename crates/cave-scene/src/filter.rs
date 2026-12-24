@@ -4,8 +4,9 @@
 //! scene builder then asks, per thing, whether its layer and trip show ([`ViewFilter::thing_shown`]) or, for a drawing
 //! the survey makes with no entity of its own (LRUD, survey walls, labels, closures), whether that kind's default
 //! layer shows ([`ViewFilter::type_shown`]). Locked things still draw; the scene marks them so picking skips them.
-//! The old view-only fields (`hidden_types`, `hidden_trips`) are still read from JSON an older viewer sends, but the
-//! engine's doors build the filter from the cave.
+//! The doors build the filter from the cave and merge in the viewer's passed `hidden_trips`
+//! ([`ViewFilter::from_doc_with`]): a transient, never-stored trip filter (the survey timeline). An older viewer's
+//! `hidden_types` are read but no longer used (Show is the cave's layers).
 //!
 //! - **One thing, one layer.** A shot is judged on its own layer alone: a leg on Centreline, a splay on its kind's
 //!   layer (`cave_layers::splay_kind`: Splays, Sweeps, Feature / Ridge / Generic splays). Closure and tie legs are
@@ -100,6 +101,25 @@ impl ViewFilter {
             }
         }
         f
+    }
+
+    /// [`Self::from_doc`] with the viewer's passed filter merged in: its `hidden_trips` are added to the cave's own
+    /// hidden trips (a view-only trip filter, never stored); its `hidden_types` are ignored.
+    pub fn from_doc_with(doc: &Document, passed: &ViewFilter) -> ViewFilter {
+        let mut f = ViewFilter::from_doc(doc);
+        f.hidden_trips.extend(
+            passed
+                .hidden_trips
+                .iter()
+                .map(|t| t.trim().to_string())
+                .filter(|t| !t.is_empty()),
+        );
+        f
+    }
+
+    /// The viewer's filter JSON (`{"hidden_trips": [...]}`) read leniently: anything unreadable is no filter.
+    pub fn from_json(json: &str) -> ViewFilter {
+        serde_json::from_str(json).unwrap_or_default()
     }
 
     /// The part of this filter that may shape the 3D passage and the cave void: the hidden trips alone (a trip's own

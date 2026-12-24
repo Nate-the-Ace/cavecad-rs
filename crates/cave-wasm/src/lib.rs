@@ -337,10 +337,11 @@ pub fn save_dxf(adjusted: bool) -> String {
 /// The stations a cross section can be cut at (JSON array), in survey order.
 #[wasm_bindgen]
 pub fn section_stations(adjusted: bool, fill_gaps: bool, filter: &str) -> String {
-    let _ = filter; // the web's hides are ignored: what shows is stored in the cave
     DOC.with(|d| {
         let list = match d.borrow().as_ref() {
-            Some(doc) => cave_scene::section_stations(doc, adjusted, fill_gaps, &cave_filter(doc)),
+            Some(doc) => {
+                cave_scene::section_stations(doc, adjusted, fill_gaps, &view_filter(doc, filter))
+            }
             None => Vec::new(),
         };
         serde_json::to_string(&list).unwrap_or_else(|_| "[]".to_string())
@@ -350,10 +351,9 @@ pub fn section_stations(adjusted: bool, fill_gaps: bool, filter: &str) -> String
 /// The cross section at one station (an id as text) with its sketches (JSON), or `null`.
 #[wasm_bindgen]
 pub fn section_at(adjusted: bool, station: &str, fill_gaps: bool, filter: &str) -> String {
-    let _ = filter; // the web's hides are ignored: what shows is stored in the cave
     DOC.with(|d| {
         let section = d.borrow().as_ref().and_then(|doc| {
-            cave_scene::section_at(doc, adjusted, station, fill_gaps, &cave_filter(doc))
+            cave_scene::section_at(doc, adjusted, station, fill_gaps, &view_filter(doc, filter))
         });
         serde_json::to_string(&section).unwrap_or_else(|_| "null".to_string())
     })
@@ -362,10 +362,9 @@ pub fn section_at(adjusted: bool, station: &str, fill_gaps: bool, filter: &str) 
 /// The cross-section sketches to show on the map, next to their stations (JSON array).
 #[wasm_bindgen]
 pub fn map_sections(adjusted: bool, filter: &str) -> String {
-    let _ = filter; // the web's hides are ignored: what shows is stored in the cave
     DOC.with(|d| {
         let list = match d.borrow().as_ref() {
-            Some(doc) => cave_scene::map_sections(doc, adjusted, &cave_filter(doc)),
+            Some(doc) => cave_scene::map_sections(doc, adjusted, &view_filter(doc, filter)),
             None => Vec::new(),
         };
         serde_json::to_string(&list).unwrap_or_else(|_| "[]".to_string())
@@ -374,10 +373,12 @@ pub fn map_sections(adjusted: bool, filter: &str) -> String {
 
 /// The profile sketches placed along their runs in 3D, for the map (JSON array).
 #[wasm_bindgen]
-pub fn map_profile_sketches(adjusted: bool) -> String {
+pub fn map_profile_sketches(adjusted: bool, filter: &str) -> String {
     DOC.with(|d| {
         let list = match d.borrow().as_ref() {
-            Some(doc) => cave_scene::profile_sketches_3d_filtered(doc, adjusted, &cave_filter(doc)),
+            Some(doc) => {
+                cave_scene::profile_sketches_3d_filtered(doc, adjusted, &view_filter(doc, filter))
+            }
             None => Vec::new(),
         };
         serde_json::to_string(&list).unwrap_or_else(|_| "[]".to_string())
@@ -1082,10 +1083,12 @@ pub fn delete_line(id: &str) -> String {
 
 /// The linework drawn in plan on the map, lifted to the passage's elevation (JSON array).
 #[wasm_bindgen]
-pub fn map_lines(adjusted: bool) -> String {
+pub fn map_lines(adjusted: bool, filter: &str) -> String {
     DOC.with(|d| {
         let list = match d.borrow().as_ref() {
-            Some(doc) => cave_scene::map_lines_3d_filtered(doc, adjusted, &cave_filter(doc)),
+            Some(doc) => {
+                cave_scene::map_lines_3d_filtered(doc, adjusted, &view_filter(doc, filter))
+            }
             None => Vec::new(),
         };
         serde_json::to_string(&list).unwrap_or_else(|_| "[]".to_string())
@@ -1830,18 +1833,23 @@ pub fn erase_lines(view: &str, target: &str, adjusted: bool, plan: &str) -> Stri
 }
 
 /// What shows and what is locked: the layers, trips and trips on layers stored in the cave, read once per build.
-/// The doors still take the viewer's old filter JSON (`hidden_types`, `hidden_trips`) but no longer use it.
+/// Sheets and exports use this; the working views use [`view_filter`].
 pub(crate) fn cave_filter(doc: &cave_doc::Document) -> cave_scene::ViewFilter {
     cave_scene::ViewFilter::from_doc(doc)
+}
+
+/// [`cave_filter`] with the viewer's filter JSON merged in: its `hidden_trips` (the survey timeline's transient trip
+/// filter, never stored) are hidden as well.
+pub(crate) fn view_filter(doc: &cave_doc::Document, filter: &str) -> cave_scene::ViewFilter {
+    cave_scene::ViewFilter::from_doc_with(doc, &cave_scene::ViewFilter::from_json(filter))
 }
 
 /// The open cave as a scene for the map canvas (JSON). Empty scene when nothing is open.
 #[wasm_bindgen]
 pub fn scene(adjusted: bool, filter: &str) -> String {
-    let _ = filter; // the web's hides are ignored: what shows is stored in the cave
     DOC.with(|d| {
         let scene = match d.borrow().as_ref() {
-            Some(doc) => cave_scene::build_filtered(doc, adjusted, &cave_filter(doc)),
+            Some(doc) => cave_scene::build_filtered(doc, adjusted, &view_filter(doc, filter)),
             None => cave_scene::Scene::default(),
         };
         serde_json::to_string(&scene).unwrap_or_else(|_| "{}".to_string())
@@ -2121,7 +2129,6 @@ pub fn fill_pattern_marks_named(
 /// (z up); for a perspective camera `(x, y, z)` is the eye's position instead. Asked again whenever the camera settles, so dashes follow the view.
 #[wasm_bindgen]
 pub fn shading(adjusted: bool, x: f64, y: f64, z: f64, perspective: bool, filter: &str) -> String {
-    let _ = filter; // the web's hides are ignored: what shows is stored in the cave
     DOC.with(|d| {
         let sh = match d.borrow().as_ref() {
             Some(doc) => cave_scene::shading(
@@ -2129,7 +2136,7 @@ pub fn shading(adjusted: bool, x: f64, y: f64, z: f64, perspective: bool, filter
                 adjusted,
                 [x, y, z],
                 perspective.then_some([x, y, z]),
-                &cave_filter(doc),
+                &view_filter(doc, filter),
             ),
             None => cave_scene::Shading::default(),
         };
@@ -2415,7 +2422,6 @@ pub fn passage_mesh(
     filter: &str,
     measured: bool,
 ) -> PassageMesh {
-    let _ = filter; // the web's hides are ignored: what shows is stored in the cave
     let color = if mode == "depth" {
         cave_scene::ColorMode::Depth
     } else {
@@ -2430,7 +2436,14 @@ pub fn passage_mesh(
         d.borrow()
             .as_ref()
             .map(|doc| {
-                cave_scene::passage_mesh(doc, adjusted, color, fill_gaps, &cave_filter(doc), loft)
+                cave_scene::passage_mesh(
+                    doc,
+                    adjusted,
+                    color,
+                    fill_gaps,
+                    &view_filter(doc, filter),
+                    loft,
+                )
             })
             .unwrap_or_default()
     });
@@ -2505,7 +2518,7 @@ mod tests {
     }
 
     fn map_wall_list() -> Vec<serde_json::Value> {
-        serde_json::from_str(&map_lines(true)).unwrap()
+        serde_json::from_str(&map_lines(true, "")).unwrap()
     }
 
     /// Upper passage U0-U4 east at z 0; lower L0-L4 north at z -8 crossing under U2; joined through J (cave-scene's test cave).

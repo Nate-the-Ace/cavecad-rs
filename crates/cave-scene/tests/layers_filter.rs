@@ -840,3 +840,32 @@ fn every_drawing_the_survey_makes_has_a_layer_kind() {
         }
     }
 }
+
+#[test]
+fn a_passed_trip_filter_is_merged_with_the_caves_own_and_never_stored() {
+    for (name, mut c) in caves() {
+        let rev = c.doc.revision();
+        // the viewer hides T1 for a moment (the survey timeline): nothing is written
+        let passed = ViewFilter::from_json(&format!(r#"{{"hidden_trips":["{}"]}}"#, c.t1));
+        let f = ViewFilter::from_doc_with(&c.doc, &passed);
+        assert_eq!(c.doc.revision(), rev, "{name}: no ops");
+        let s = build_filtered(&c.doc, false, &f);
+        assert_eq!(s.legs.len(), 1, "{name}: only T2's leg");
+        assert_eq!(shot_trip(&c.doc, &s.legs[0].shot), Some(c.t2), "{name}");
+        let lines: Vec<String> = map_lines_3d_filtered(&c.doc, false, &f)
+            .into_iter()
+            .map(|l| l.id)
+            .collect();
+        assert_eq!(lines, vec![c.wall2.to_string()], "{name}");
+        // the cave's own hidden trip stays hidden alongside the passed one
+        let t2 = c.t2;
+        run(&mut c.doc, |d| set_trip_show(d, t2, false));
+        let f = ViewFilter::from_doc_with(&c.doc, &passed);
+        assert!(build_filtered(&c.doc, false, &f).legs.is_empty(), "{name}");
+        // an empty or unreadable filter is just the cave's
+        for json in ["{}", "", "junk", r#"{"hidden_types":["wall"]}"#] {
+            let f = ViewFilter::from_doc_with(&c.doc, &ViewFilter::from_json(json));
+            assert_eq!(f, ViewFilter::from_doc(&c.doc), "{name}: {json}");
+        }
+    }
+}

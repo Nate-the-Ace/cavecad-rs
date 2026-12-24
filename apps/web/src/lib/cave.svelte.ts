@@ -6,7 +6,6 @@ import { installHandInk } from './hand-ink-option';
 import { HALO_DEFAULT, deviceHalo, type HaloData } from './halo-props';
 import type { Units } from './units';
 import { engine } from './engine';
-import { setHiddenTest } from './section-glyph';
 import { OWN_KINDS, toggledPicks } from './pick-run';
 
 const UNITS_KEY = 'cavecad.units';
@@ -179,9 +178,17 @@ export const hiddenFromOptions = (o: Record<string, unknown>): string[] =>
     .map(([k]) => k.slice(HIDE.length))
     .sort();
 
-/** The views' own hides, retired by layers: always empty now (Show and Lock are the cave's layers and trips), kept so
- *  the views' `hidden` tests stay in one place. */
-export const filter = $state({ hiddenTypes: [] as string[], hiddenTrips: [] as string[] });
+/** The working views' transient, never-stored filter: the trips the survey timeline holds back for a moment. Show and
+ *  Lock themselves are the cave's layers and trips; this only ever adds hides on top, and is cleared when the timeline
+ *  closes and when another cave opens. */
+export const filter = $state({ hiddenTrips: [] as string[] });
+
+/** Holds back trips `ids` in the working views for now (nothing is written to the cave); `[]` shows them again. */
+export function setViewTrips(ids: string[]): void {
+  if (ids.length === filter.hiddenTrips.length && ids.every((t, i) => t === filter.hiddenTrips[i])) return;
+  filter.hiddenTrips = [...ids];
+  changed();
+}
 
 /** Keeps Adjusted as a setting whenever it changes, from any control. */
 $effect.root(() => {
@@ -198,13 +205,10 @@ export function reloadViewPrefs(): void {
   cave.adjusted = cave.options.adjusted !== false;
 }
 
-/** The filter in the shape the engine reads: empty, since what shows is stored in the cave. */
+/** The working views' filter in the shape the engine's doors read (merged there with the cave's own Show). */
 export function wireFilter(): string {
-  return '{}';
+  return filter.hiddenTrips.length ? JSON.stringify({ hidden_trips: filter.hiddenTrips }) : '{}';
 }
-
-// strokes in the Profile, Cross Section and Map skip what the Show menu has hidden
-setHiddenTest((kind) => filter.hiddenTypes.includes(kind));
 
 /** Puts the kept sketch switches on screen (the account sent newer ones). */
 export function reloadShowSections() {
