@@ -421,6 +421,7 @@ dependencies = [
 name = "cave-sheet"
 version = "0.2.0"
 dependencies = [
+ "cave-id",
  "cave-style",
  "serde",
  "serde_json",

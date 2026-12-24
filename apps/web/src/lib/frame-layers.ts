@@ -20,12 +20,18 @@ export interface FrameLayer {
 export interface FrameOverrides {
   layers?: Record<string, FrameLayer>;
   hide?: string[];
+  /** Trips whose survey walls and passage the frame leaves out (they have no id: the sheet builds them again without). */
+  drop?: string[];
 }
 
 /** What a printed sheet leaves out (`sheetNoPlot`): layers with Plot off, and things that do not plot. */
 export interface NoPlot {
   layers: string[];
   things: string[];
+  /** Trips whose survey walls in plan do not plot. */
+  trips?: string[];
+  /** Trips whose profile walls do not plot. */
+  profile_trips?: string[];
 }
 
 export const PLOTS_ALL: NoPlot = { layers: [], things: [] };
@@ -60,10 +66,12 @@ export function frameLooks(f: FrameOverrides | null | undefined, patternOf: (lin
   const out = new Map<string, FrameLook>();
   for (const [id, l] of Object.entries(f?.layers ?? {})) {
     const look: FrameLook = {};
-    if (typeof l.color === 'string') look.color = l.color;
-    if (typeof l.weight === 'number' && Number.isFinite(l.weight)) look.mm = l.weight;
-    if (typeof l.opacity === 'number' && Number.isFinite(l.opacity)) look.opacity = l.opacity;
-    if (typeof l.linetype === 'string') {
+    if (!l || typeof l !== 'object') continue;
+    // values that arrive by other doors (a whole sheet stored at once) are not checked there: only good ones are used
+    if (typeof l.color === 'string' && /^#[0-9a-f]{6}$/i.test(l.color)) look.color = l.color;
+    if (typeof l.weight === 'number' && Number.isFinite(l.weight) && l.weight > 0) look.mm = l.weight;
+    if (typeof l.opacity === 'number' && Number.isFinite(l.opacity) && l.opacity >= 0 && l.opacity <= 1) look.opacity = l.opacity;
+    if (typeof l.linetype === 'string' && l.linetype.trim()) {
       look.linetype = l.linetype;
       const p = l.linetype === 'solid' ? [] : patternOf(l.linetype);
       if (p) look.pattern = p;
@@ -85,4 +93,26 @@ export function vpShowPatch(layers: readonly string[], show: boolean): Record<st
   const out: Record<string, { show: boolean | null }> = {};
   for (const l of layers) out[l] = { show: show ? null : false };
   return out;
+}
+
+/**
+ * The trips whose survey walls (and passage floor; in a profile frame, its ceiling and floor) a frame leaves out: its
+ * own trip overrides (`drop`, from the engine) and, when `printing`, the trips whose walls do not plot. Sorted, each
+ * once; empty when nothing is left out (the sheet then draws the walls it has).
+ */
+export function surveyDrops(f: FrameOverrides | null | undefined, printing = false, noplot: NoPlot = PLOTS_ALL, profile = false): string[] {
+  const out = new Set(f?.drop ?? []);
+  if (printing) for (const t of (profile ? noplot.profile_trips : noplot.trips) ?? []) out.add(t);
+  return [...out].sort();
+}
+
+/** The legend's entries a sheet prints: when `printing`, an entry whose layer (`layerOf` its kind) has Plot off is left
+ *  out; the preview lists them all. */
+export function printedLegend<T extends { kind: string }>(entries: readonly T[], printing: boolean, noplot: NoPlot, layerOf: (kind: string) => string | undefined): T[] {
+  if (!printing || !noplot.layers.length) return [...entries];
+  const off = new Set(noplot.layers);
+  return entries.filter((e) => {
+    const l = layerOf(e.kind);
+    return !(l && off.has(l));
+  });
 }

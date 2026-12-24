@@ -6,7 +6,7 @@ import { sheet_passage } from '../wasm/cave_wasm.js';
 import { sheet_set_piece } from '../wasm/cave_wasm.js';
 import { sheet_look, set_sheet_look } from '../wasm/cave_wasm.js';
 import { page_look, set_page_look, sheet_add_profile, sheet_add_inset, sheet_legend } from '../wasm/cave_wasm.js';
-import { sheet_hide_except, sheet_remove_overrides, sheet_noplot, sheet_frame_families } from '../wasm/cave_wasm.js';
+import { sheet_hide_except, sheet_remove_overrides, sheet_noplot, sheet_frame_families, sheet_survey_without, sheet_passage_without, sheet_band_without } from '../wasm/cave_wasm.js';
 import type { FrameLayer, NoPlot } from './frame-layers';
 import { copy_item_look, item_look_to_kind } from '../wasm/cave_wasm.js';
 import { layers_list, layer_set, layer_new_from, layer_move, layer_delete, layer_groups, layer_group_new, layer_group_rename, layer_group_delete, layer_file, layer_states, layer_state_save, layer_state_apply, layer_state_delete, layer_state_rename, layer_isolate, layer_unisolate, trip_layers, trip_switch, trip_layer_switch } from '../wasm/cave_wasm.js';
@@ -1875,6 +1875,12 @@ const rawEngine = {
   /** Deletes a section grid: its sheets and its kept settings, one undo step. */
   sheetRemoveGroup: (group: string): string => sheet_remove_group(group),
   /** A sheet laid out for a cave this many metres wide and tall (see `sheet_plan` in the engine). */
+  /** The survey walls in plan built without `trips` (a frame's trip overrides or Plot off leave them out). */
+  sheetSurveyWithout: (adjusted: boolean, trips: string[]): Pt[][] => JSON.parse(sheet_survey_without(adjusted, JSON.stringify(trips))),
+  /** The sheet passage (`sheetPassage`) built without `trips`. */
+  sheetPassageWithout: (adjusted: boolean, trips: string[]): SheetPassage => JSON.parse(sheet_passage_without(adjusted, JSON.stringify(trips))),
+  /** A run's profile band (`profileBand`) built without `trips`, or null. */
+  sheetBandWithout: (run: string, adjusted: boolean, trips: string[]): ProfileScene | null => JSON.parse(sheet_band_without(run, adjusted, JSON.stringify(trips))),
   sheetPlan: (width: number, height: number, p: SheetSetup): SheetPlan => JSON.parse(sheet_plan(width, height, p.paper, p.turned, p.feetPerInch, p.name, JSON.stringify(p.lines), p.title, p.bar, p.north, p.key, p.legend ?? 0)),
   ornament: (kind: string, curve: [number, number][], closed: boolean, flip: boolean, id: string, survey: [number, number][]): { spine: boolean; lines: [number, number][][] } => JSON.parse(ornament(kind, JSON.stringify(curve), closed, flip, id, JSON.stringify(survey))),
   flippedLines: (): string[] => JSON.parse(flipped_lines()),

@@ -99,12 +99,13 @@ pub struct Viewframe {
     pub shows: String,
     /// The frame's overrides of layers (AutoCAD's viewport overrides), by layer id as text: VP Show and the VP look.
     /// A layer hidden for the whole cave stays hidden whatever its VP Show.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub layers: BTreeMap<String, FrameLayer>,
+    /// An entry this version cannot read is carried as it was written ([`Lenient`]).
+    #[serde(default, skip_serializing_if = "Lenient::is_empty")]
+    pub layers: Lenient<FrameLayer>,
     /// The frame's trip overrides: a trip id, or `<trip id>|<layer id>` for that trip's things on that layer, to
-    /// whether it shows through this frame (only `false` is kept).
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub trips: BTreeMap<String, bool>,
+    /// whether it shows through this frame (only `false` is kept). An entry this version cannot read is carried.
+    #[serde(default, skip_serializing_if = "Lenient::is_empty")]
+    pub trips: Lenient<bool>,
     /// Keys a newer version wrote that this one does not know: carried through load and save, never dropped.
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
@@ -142,6 +143,113 @@ impl FrameLayer {
             && self.linetype.is_none()
             && self.opacity.is_none()
             && self.extra.is_empty()
+    }
+}
+
+/// A map of overrides by key that never makes a sheet unreadable: entries this version reads are in the map (it
+/// derefs to it), and any entry of another shape (a newer version's) is kept in `raw` and written back as it was,
+/// unless the map now holds that key. A value that is not a map at all reads as empty.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lenient<T> {
+    /// The entries this version reads.
+    pub map: BTreeMap<String, T>,
+    /// Entries of a shape this version does not read, carried verbatim.
+    pub raw: serde_json::Map<String, serde_json::Value>,
+}
+
+impl<T> Default for Lenient<T> {
+    fn default() -> Self {
+        Lenient {
+            map: BTreeMap::new(),
+            raw: serde_json::Map::new(),
+        }
+    }
+}
+
+impl<T> Lenient<T> {
+    /// True with no entries at all, read or carried.
+    pub fn is_empty(&self) -> bool {
+        self.map.is_empty() && self.raw.is_empty()
+    }
+    /// Drops key `k`, read or carried; true when there was one.
+    pub fn drop_key(&mut self, k: &str) -> bool {
+        let a = self.map.remove(k).is_some();
+        let b = self.raw.remove(k).is_some();
+        a || b
+    }
+    /// Drops every entry, read or carried; true when there was one.
+    pub fn drop_all(&mut self) -> bool {
+        let had = !self.is_empty();
+        self.map.clear();
+        self.raw.clear();
+        had
+    }
+    /// Drops every key `gone` says yes to, read or carried; true when one went.
+    pub fn drop_where(&mut self, gone: impl Fn(&str) -> bool) -> bool {
+        let n = self.map.len() + self.raw.len();
+        self.map.retain(|k, _| !gone(k));
+        self.raw.retain(|k, _| !gone(k));
+        n != self.map.len() + self.raw.len()
+    }
+}
+
+impl<T> From<BTreeMap<String, T>> for Lenient<T> {
+    fn from(map: BTreeMap<String, T>) -> Self {
+        Lenient {
+            map,
+            raw: serde_json::Map::new(),
+        }
+    }
+}
+
+impl<T> std::ops::Deref for Lenient<T> {
+    type Target = BTreeMap<String, T>;
+    fn deref(&self) -> &Self::Target {
+        &self.map
+    }
+}
+
+impl<T> std::ops::DerefMut for Lenient<T> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.map
+    }
+}
+
+impl<T: Serialize> Serialize for Lenient<T> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let carried: Vec<_> = self
+            .raw
+            .iter()
+            .filter(|(k, _)| !self.map.contains_key(*k))
+            .collect();
+        let mut m = s.serialize_map(Some(self.map.len() + carried.len()))?;
+        for (k, v) in carried {
+            m.serialize_entry(k, v)?;
+        }
+        for (k, v) in &self.map {
+            m.serialize_entry(k, v)?;
+        }
+        m.end()
+    }
+}
+
+impl<'de, T: serde::de::DeserializeOwned> Deserialize<'de> for Lenient<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let mut out = Lenient::default();
+        if let serde_json::Value::Object(o) = serde_json::Value::deserialize(d)? {
+            for (k, v) in o {
+                match serde_json::from_value::<T>(v.clone()) {
+                    Ok(t) => {
+                        out.map.insert(k, t);
+                    }
+                    Err(_) => {
+                        out.raw.insert(k, v);
+                    }
+                }
+            }
+        }
+        Ok(out)
     }
 }
 
@@ -269,6 +377,10 @@ pub struct Placed {
     /// Things (ids as text) the frame's trip overrides hide, filled in by the caller that knows the cave.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hide: Vec<String>,
+    /// Trips (ids as text) whose survey walls and passage the frame leaves out (they have no id of their own, so the
+    /// drawing is built again without these trips), filled in by the caller that knows the cave.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drop: Vec<String>,
 }
 
 impl Placed {
@@ -437,6 +549,8 @@ pub enum SheetError {
     UnknownLabelPosition,
     /// A layer override's part is not what it should be (the part's name).
     BadOverride(String),
+    /// An override's key is not a layer id (or, for a trip override, a trip id or `<trip id>|<layer id>`).
+    BadKey(String),
 }
 
 /// Where a viewframe's label may sit: `top` or `bottom`, then `left`, `center` or `right`, inside the border, or with
@@ -565,8 +679,16 @@ pub fn edit_frame(def: &mut SheetDef, frame: &str, e: &FrameEdit) -> Result<(), 
         return Err(SheetError::NotProfile);
     }
     if let Some(l) = &e.layers {
-        for parts in l.values().flatten() {
-            check_parts(parts)?;
+        for (k, parts) in l {
+            check_layer_key(k)?;
+            if let Some(parts) = parts {
+                check_parts(parts)?;
+            }
+        }
+    }
+    if let Some(t) = &e.trips {
+        for k in t.keys() {
+            check_trip_key(k)?;
         }
     }
     let before = f.clone();
@@ -575,10 +697,9 @@ pub fn edit_frame(def: &mut SheetDef, frame: &str, e: &FrameEdit) -> Result<(), 
     }
     if let Some(t) = &e.trips {
         for (k, v) in t {
+            f.trips.drop_key(k);
             if *v == Some(false) {
                 f.trips.insert(k.clone(), false);
-            } else {
-                f.trips.remove(k);
             }
         }
     }
@@ -633,6 +754,33 @@ pub fn edit_frame(def: &mut SheetDef, frame: &str, e: &FrameEdit) -> Result<(), 
 /// read as layers.
 pub const CELL_KEYS: [&str; 4] = ["lrud", "mark", "label", "border"];
 
+/// True when `k` is an id ([`cave_id::Id`]).
+fn is_id(k: &str) -> bool {
+    k.parse::<cave_id::Id>().is_ok()
+}
+
+/// Refuses a layer override's key that is not a layer id.
+pub fn check_layer_key(k: &str) -> Result<(), SheetError> {
+    if is_id(k) {
+        Ok(())
+    } else {
+        Err(SheetError::BadKey(k.to_string()))
+    }
+}
+
+/// Refuses a trip override's key that is neither a trip id nor `<trip id>|<layer id>`.
+pub fn check_trip_key(k: &str) -> Result<(), SheetError> {
+    let ok = match k.split_once('|') {
+        Some((t, l)) => is_id(t) && is_id(l),
+        None => is_id(k),
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err(SheetError::BadKey(k.to_string()))
+    }
+}
+
 /// Refuses a layer override's parts that are not what they should be: VP Show a yes or no, a colour `#rrggbb`, a
 /// weight above 0 mm (at most 10), an opacity from 0 to 1, a linetype a name. `null` (clear) is always fine; a part
 /// this version does not know is carried.
@@ -666,14 +814,16 @@ fn check_parts(parts: &serde_json::Map<String, serde_json::Value>) -> Result<(),
 /// Merges a layers patch (see [`FrameEdit::layers`]) into a frame's overrides; an override left with nothing is
 /// dropped. The parts are checked first ([`check_parts`]).
 fn merge_layers(
-    into: &mut BTreeMap<String, FrameLayer>,
+    into: &mut Lenient<FrameLayer>,
     patch: &BTreeMap<String, Option<serde_json::Map<String, serde_json::Value>>>,
 ) {
     for (id, parts) in patch {
         let Some(parts) = parts.as_ref().filter(|p| !p.is_empty()) else {
-            into.remove(id);
+            into.drop_key(id);
             continue;
         };
+        // an entry this version could not read is replaced by what the person sets now
+        into.raw.remove(id);
         let mut v =
             serde_json::to_value(into.get(id).cloned().unwrap_or_default()).unwrap_or_default();
         if let Some(o) = v.as_object_mut() {
@@ -707,7 +857,7 @@ pub fn effective_layers(
     f: &Viewframe,
     to_layers: &dyn Fn(&str) -> Vec<String>,
 ) -> BTreeMap<String, FrameLayer> {
-    let mut out = f.layers.clone();
+    let mut out = f.layers.map.clone();
     for k in f.hidden.iter().filter(|k| !CELL_KEYS.contains(&k.as_str())) {
         for id in to_layers(k) {
             let l = out.entry(id).or_default();
@@ -725,64 +875,127 @@ pub fn convert_hidden(f: &mut Viewframe, to_layers: &dyn Fn(&str) -> Vec<String>
     if f.hidden.iter().all(|k| CELL_KEYS.contains(&k.as_str())) {
         return false;
     }
-    f.layers = effective_layers(f, to_layers);
+    f.layers.map = effective_layers(f, to_layers);
     f.hidden.retain(|k| CELL_KEYS.contains(&k.as_str()));
     true
 }
 
-/// "Hide in all viewframes except current": VP Show off for `layers` (ids as text) in every frame of `def` but
-/// `frame`, which is left as it is. Convert older frames first ([`convert_hidden`]). A real change marks a generated
-/// sheet as changed by hand.
-pub fn hide_except(def: &mut SheetDef, frame: &str, layers: &[String]) -> Result<(), SheetError> {
-    if !def.frames.iter().any(|f| f.id == frame) {
-        return Err(SheetError::NoFrame);
-    }
+/// Clears VP Show (back to the layer) on `layers` (ids as text) in frame `f`, dropping an override left with nothing.
+/// True when it changed the frame.
+pub fn clear_vp_show(f: &mut Viewframe, layers: &[String]) -> bool {
     let mut changed = false;
-    for f in def.frames.iter_mut().filter(|f| f.id != frame) {
-        for id in layers {
-            let l = f.layers.entry(id.clone()).or_default();
-            if l.show != Some(false) {
-                l.show = Some(false);
-                changed = true;
+    for id in layers {
+        if let Some(l) = f.layers.get_mut(id)
+            && l.show.is_some()
+        {
+            l.show = None;
+            changed = true;
+            if l.is_empty() {
+                f.layers.remove(id);
             }
         }
     }
-    if changed && let Some(a) = def.auto.as_mut() {
-        a.edited = true;
+    changed
+}
+
+/// Marks each sheet of `defs` at the indexes `changed` as changed by hand when it was generated.
+fn mark_edited(defs: &mut [SheetDef], changed: &[usize]) {
+    for i in changed {
+        if let Some(a) = defs[*i].auto.as_mut() {
+            a.edited = true;
+        }
     }
+}
+
+/// "Hide in all viewframes except current": VP Show off for `layers` (ids as text) in every frame of every sheet in
+/// `defs` (all the cave's sheets: Nathan, 2026-12-23) but frame `frame` of sheet `sheet`, which is left as it is.
+/// Convert older frames first ([`convert_hidden`]). A real change marks a generated sheet as changed by hand. A layer
+/// key that is not an id is refused, and a refusal changes nothing.
+pub fn hide_except(
+    defs: &mut [SheetDef],
+    sheet: &str,
+    frame: &str,
+    layers: &[String],
+) -> Result<(), SheetError> {
+    for k in layers {
+        check_layer_key(k)?;
+    }
+    if !defs
+        .iter()
+        .any(|d| d.id == sheet && d.frames.iter().any(|f| f.id == frame))
+    {
+        return Err(SheetError::NoFrame);
+    }
+    let mut changed = Vec::new();
+    for (i, d) in defs.iter_mut().enumerate() {
+        let mut any = false;
+        for f in d
+            .frames
+            .iter_mut()
+            .filter(|f| !(d.id == sheet && f.id == frame))
+        {
+            for id in layers {
+                f.layers.raw.remove(id);
+                let l = f.layers.entry(id.clone()).or_default();
+                if l.show != Some(false) {
+                    l.show = Some(false);
+                    any = true;
+                }
+            }
+        }
+        if any {
+            changed.push(i);
+        }
+    }
+    mark_edited(defs, &changed);
     Ok(())
 }
 
 /// "Remove viewport overrides": drops every override (VP Show and VP look) of `layers` (ids as text; empty: every
-/// layer) in frame `frame`, or in every frame of `def` when `frame` is `None`. Convert older frames first
-/// ([`convert_hidden`]). A real change marks a generated sheet as changed by hand.
+/// layer) and the trip overrides on those layers (`<trip>|<layer>`; with every layer, the frame's whole trip map) in
+/// frame `at` (`(sheet, frame)`: "here"), or in every frame of every sheet in `defs` when `at` is `None`
+/// ("everywhere": all the cave's sheets, Nathan 2026-12-23). Convert older frames first ([`convert_hidden`]). A real
+/// change marks a generated sheet as changed by hand. A layer key that is not an id is refused, and a refusal
+/// changes nothing.
 pub fn remove_overrides(
-    def: &mut SheetDef,
-    frame: Option<&str>,
+    defs: &mut [SheetDef],
+    at: Option<(&str, &str)>,
     layers: &[String],
 ) -> Result<(), SheetError> {
-    if let Some(id) = frame
-        && !def.frames.iter().any(|f| f.id == id)
+    for k in layers {
+        check_layer_key(k)?;
+    }
+    if let Some((sheet, frame)) = at
+        && !defs
+            .iter()
+            .any(|d| d.id == sheet && d.frames.iter().any(|f| f.id == frame))
     {
         return Err(SheetError::NoFrame);
     }
-    let mut changed = false;
-    for f in def
-        .frames
-        .iter_mut()
-        .filter(|f| frame.is_none_or(|id| f.id == id))
-    {
-        let before = f.layers.len();
-        if layers.is_empty() {
-            f.layers.clear();
-        } else {
-            f.layers.retain(|k, _| !layers.contains(k));
+    let mut changed = Vec::new();
+    for (i, d) in defs.iter_mut().enumerate() {
+        let mut any = false;
+        for f in d
+            .frames
+            .iter_mut()
+            .filter(|f| at.is_none_or(|(s, fr)| d.id == s && f.id == fr))
+        {
+            if layers.is_empty() {
+                any |= f.layers.drop_all();
+                any |= f.trips.drop_all();
+            } else {
+                any |= f.layers.drop_where(|k| layers.iter().any(|l| l == k));
+                any |= f.trips.drop_where(|k| {
+                    k.split_once('|')
+                        .is_some_and(|(_, l)| layers.iter().any(|x| x == l))
+                });
+            }
         }
-        changed |= f.layers.len() != before;
+        if any {
+            changed.push(i);
+        }
     }
-    if changed && let Some(a) = def.auto.as_mut() {
-        a.edited = true;
-    }
+    mark_edited(defs, &changed);
     Ok(())
 }
 
@@ -997,8 +1210,9 @@ pub fn render(def: &SheetDef, ctx: &Context) -> Option<Rendered> {
             hidden: f.hidden.clone(),
             label: f.label.clone(),
             shows: f.shows.clone(),
-            layers: f.layers.clone(),
+            layers: f.layers.map.clone(),
             hide: Vec::new(),
+            drop: Vec::new(),
         })
         .collect();
     for d in &def.pieces {
@@ -1263,8 +1477,8 @@ pub fn generate(g: &Gen) -> Vec<SheetDef> {
                     twist: 0.0,
                     locked: false,
                     hidden: Vec::new(),
-                    layers: BTreeMap::new(),
-                    trips: BTreeMap::new(),
+                    layers: Default::default(),
+                    trips: Default::default(),
                     clip: Vec::new(),
                     label: String::new(),
                     label_at: String::new(),
@@ -1428,8 +1642,8 @@ fn section_frame(g: &SectionGen, s: &SectionBox, x0: f64, y0: f64) -> Viewframe 
         twist: 0.0,
         locked: false,
         hidden: g.hidden.to_vec(),
-        layers: BTreeMap::new(),
-        trips: BTreeMap::new(),
+        layers: Default::default(),
+        trips: Default::default(),
         clip: Vec::new(),
         label: s.label.clone(),
         label_at: String::new(),
@@ -1740,8 +1954,8 @@ pub fn blank(
         twist: 0.0,
         locked: false,
         hidden: Vec::new(),
-        layers: BTreeMap::new(),
-        trips: BTreeMap::new(),
+        layers: Default::default(),
+        trips: Default::default(),
         clip: Vec::new(),
         label: String::new(),
         label_at: String::new(),
@@ -1956,8 +2170,8 @@ pub fn add_profile_frame(
         twist: 0.0,
         locked: false,
         hidden: Vec::new(),
-        layers: BTreeMap::new(),
-        trips: BTreeMap::new(),
+        layers: Default::default(),
+        trips: Default::default(),
         clip: Vec::new(),
         label: PROFILE_LABEL.to_string(),
         label_at: String::new(),
@@ -2023,8 +2237,8 @@ pub fn add_inset_frame(
         twist,
         locked: false,
         hidden: Vec::new(),
-        layers: BTreeMap::new(),
-        trips: BTreeMap::new(),
+        layers: Default::default(),
+        trips: Default::default(),
         clip: Vec::new(),
         label: INSET_LABEL.to_string(),
         label_at: String::new(),

@@ -35,6 +35,10 @@ we had in the QCAD based CaveCAD … With layer groups and everything", acting e
 14. Hiding a layer hides drawings only; the 3D passage and void keep their shape — Nathan, 2026-12-23. ("Only hide
     drawings": what shapes the passage tube, the Smooth passage and the cave void, including walls drawn on cross
     sections, follows trips alone, never a layer or a trip on one layer.)
+15. **"Every sheet"** — Nathan, 2026-12-23: "Hide in all viewframes except current" and "Remove viewport overrides ›
+    everywhere" reach the viewframes on ALL stored sheets of the cave, as ONE undo step in `sheets`
+    (`sheet_hide_except`, `sheet_remove_overrides` with no frame: `sheetset::hide_except` / `remove_overrides` over every
+    sheet). "Here" is just the current viewframe.
 
 Claude's calls (for review):
 - C1. The first open of an editable cave with no layer Show settings copies the device's old `hide.<type>` and trip
@@ -56,6 +60,15 @@ Claude's calls (for review):
   undoes in a new **layers** scope.
 - C8. Near-black ink, with Layer looks on, is drawn in the theme's text colour on a dark view and near-white ink in the
   light theme (AutoCAD's colour 7).
+- C9. Removing a layer's viewport overrides also removes that frame's trip-on-layer overrides for it (`<trip>|<layer>`);
+  removing ALL overrides of a frame also clears its whole trip map (whole-trip overrides too). An override key must be an
+  id (`<trip>|<layer>` for a trip on a layer), and a frame's `layers` / `trips` entry of a shape this version cannot read
+  (a newer version's) is carried as written, never making the sheet unreadable (`sheetset::Lenient`).
+- C10. Survey walls, the sheet passage floor and profile ceilings / floors have no id of their own, so a frame's trip
+  overrides (a whole trip, or the trip on the Passage walls / Profile walls layer) and a print's trip Plot off reach them
+  by building them again without those trips (`sheet_survey_without`, `sheet_passage_without`, `sheet_band_without`;
+  the frame's `drop`, `sheet_noplot`'s `trips` / `profile_trips`). Profile legs carry their shots (`leg_shots`). On a
+  sheet a closure or tie leg is judged and drawn by its role's layer (Closures, Ties) and its shot, as cave-scene does.
 
 ## Storage location (checked against the Caves folder change, 2026-12-23)
 

@@ -1,8 +1,9 @@
 // Builds the sheet for the cave that is open and turns it into a picture to save or print.
 
 import { cave, changed } from './cave.svelte';
-import { engine, type Scene, type SheetPlan, type ProfileSketch3d, type SheetPassage, type LegendEntry, type ProfileScene, type RenderedSheet } from './engine';
-import { looks } from './ink';
+import { engine, type Pt, type Scene, type SheetPlan, type ProfileSketch3d, type SheetPassage, type LegendEntry, type ProfileScene, type RenderedSheet } from './engine';
+import { layerOf, looks } from './ink';
+import { printedLegend } from './frame-layers';
 import { drawSheet, drawStoredSheet, type SheetExtras } from './sheet-draw';
 import { geometryKey, needsPassage, TEXTURE_SEED, type PassageArt } from './sheet-passage-draw';
 import { sheet, sheetInk, sheetShown } from './sheet.svelte';
@@ -43,12 +44,55 @@ export function passageArt(scene?: Scene): PassageArt | null {
   return { look, passage, units: cave.units, seed: TEXTURE_SEED };
 }
 
-/** Legends and profile bands read, by cave revision: each sheet's legend and each run's band once per change. */
-let extrasCache: { key: string; legends: Map<string, LegendEntry[]>; bands: Map<string, ProfileScene | null> } | null = null;
+/** Legends, profile bands and the survey built without some trips, read by cave revision: each once per change. */
+let extrasCache: {
+  key: string;
+  legends: Map<string, LegendEntry[]>;
+  bands: Map<string, ProfileScene | null>;
+  without: Map<string, { walls: Pt[][]; art: PassageArt | null }>;
+} | null = null;
 function cacheNow() {
   const key = `${cave.opened}|${cave.version}|${cave.adjusted}`;
-  if (extrasCache?.key !== key) extrasCache = { key, legends: new Map(), bands: new Map() };
+  if (extrasCache?.key !== key) extrasCache = { key, legends: new Map(), bands: new Map(), without: new Map() };
   return extrasCache;
+}
+
+/** The survey walls in plan and the sheet's passage built without `trips` (a frame's trip overrides, or a print's
+ *  Plot off: survey walls have no id of their own), kept until the cave changes. */
+export function surveyWithout(trips: string[]): { walls: Pt[][]; art: PassageArt | null } {
+  const c = cacheNow();
+  const key = trips.join(',');
+  let w = c.without.get(key);
+  if (!w) {
+    let walls: Pt[][] = [];
+    let art: PassageArt | null = null;
+    try {
+      walls = engine.sheetSurveyWithout(cave.adjusted, trips);
+      const look = engine.sheetLook();
+      art = { look, passage: needsPassage(look) ? engine.sheetPassageWithout(cave.adjusted, trips) : null, units: cave.units, seed: TEXTURE_SEED };
+    } catch {
+      art = null;
+    }
+    w = { walls, art };
+    c.without.set(key, w);
+  }
+  return w;
+}
+
+/** A run's profile band built without `trips`, kept until the cave changes. */
+export function profileWithout(run: string, trips: string[]): ProfileScene | null {
+  const c = cacheNow();
+  const key = `${run}\u0000${trips.join(',')}`;
+  if (!c.bands.has(key)) {
+    let b: ProfileScene | null = null;
+    try {
+      b = engine.sheetBandWithout(run, cave.adjusted, trips);
+    } catch {
+      b = null;
+    }
+    c.bands.set(key, b);
+  }
+  return c.bands.get(key) ?? null;
 }
 
 /** A sheet's legend entries ('' the quick sheet's, from the whole map), kept until the cave changes. */
@@ -104,7 +148,7 @@ export function setShownPiece(kind: 'key' | 'legend', on: boolean): string {
 
 /** What a sheet draws beyond the map: its legend's entries and its profile frames' bands. */
 export function sheetExtras(id: string): SheetExtras {
-  return { legend: legendFor(id), profile: profileFor };
+  return { legend: legendFor(id), profile: profileFor, without: surveyWithout, profileWithout };
 }
 
 /** Everything the sheet needs, read fresh from the engine. */
@@ -134,15 +178,17 @@ function paperSize(): [number, number] {
 export function renderSheet(dpi: number, printing = true): HTMLCanvasElement {
   const { plan, scene, lines, art, extras: quick } = currentSheet();
   const noplot = printing ? engine.sheetNoPlot() : undefined;
-  const extras: SheetExtras = { ...quick, printing, noplot };
-  const stored = shownSheet.id ? storedRender(shownSheet.id) : null;
+  const extras: SheetExtras = { ...quick, legend: noplot ? printedLegend(quick.legend ?? [], true, noplot, (k) => layerOf(k)) : quick.legend, printing, noplot };
+  // printed, the legend leaves out kinds whose layer does not plot (and is sized for what it lists)
+  const printed = (id: string) => (noplot ? printedLegend(legendFor(id), true, noplot, (k) => layerOf(k)) : legendFor(id));
+  const stored = shownSheet.id ? engine.sheetRender(shownSheet.id, printed(shownSheet.id).length) : null;
   if (stored) {
     // a stored sheet: its viewframes, each with its own map
     const c = document.createElement('canvas');
     c.width = Math.round(stored.w * dpi);
     c.height = Math.round(stored.h * dpi);
     const g = c.getContext('2d');
-    if (g) drawStoredSheet(g, stored, scene, lines, dpi, looks({ pxPerMm: dpi / 25.4 }, true), '', sheetInk.colour, (station) => engine.sectionAt(true, station, false), art, { ...sheetExtras(shownSheet.id), printing, noplot });
+    if (g) drawStoredSheet(g, stored, scene, lines, dpi, looks({ pxPerMm: dpi / 25.4 }, true), '', sheetInk.colour, (station) => engine.sectionAt(true, station, false), art, { ...sheetExtras(shownSheet.id), legend: printed(shownSheet.id), printing, noplot });
     return c;
   }
   const c = document.createElement('canvas');

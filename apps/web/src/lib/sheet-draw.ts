@@ -4,11 +4,11 @@
 // default) everything is one ink on white paper; in colour the sheet is the cave's Map Style: its paper, each kind in
 // its colour and each line in its own look, with the furniture in an ink that reads on that paper.
 
-import type { Scene, SheetPlan, ProfileSketch3d, RenderedSheet, PlacedFrame, SheetShape, StationSection, LegendEntry, ProfileScene } from './engine';
+import type { Pt, Scene, SheetPlan, ProfileSketch3d, RenderedSheet, PlacedFrame, SheetShape, StationSection, LegendEntry, ProfileScene } from './engine';
 import { drawStrokes, setSheetInk } from './section-glyph';
 import { drawStamp } from './symbols';
 import { layerOf, paperColor, paperInk, type Look, type LookFn } from './ink';
-import { frameShows, type NoPlot } from './frame-layers';
+import { frameShows, surveyDrops, type NoPlot } from './frame-layers';
 import { weightPx } from './item-look';
 import { frameTransform, mapTransform } from './sheet-geom';
 import { drawKeyRamp, type KeyRampInfo } from './sheet-key';
@@ -28,6 +28,11 @@ export interface SheetExtras {
   /** Drawing to print (print, PDF, a saved picture): things that do not plot (`noplot`) are left out. The preview draws them. */
   printing?: boolean;
   noplot?: NoPlot;
+  /** The survey walls in plan and the passage built without some trips (they have no id of their own): what a frame
+   *  whose trip overrides, or a print whose Plot off, leaves trips out draws (`surveyWithout`). */
+  without?: (trips: string[]) => { walls: Pt[][]; art: PassageArt | null };
+  /** A run's profile band built without some trips (`profileWithout`): a profile frame's ceiling and floor then. */
+  profileWithout?: (run: string, trips: string[]) => ProfileScene | null;
 }
 
 /** How the furniture is drawn: the paper and ink, colour or B&W, the key's ramp, the legend's entries and the looks. */
@@ -52,6 +57,17 @@ function strokeIn(g: CanvasRenderingContext2D, l: Look): void {
 
 /** The Map Style kind a survey leg is drawn as. */
 const legKind = (style: string): string => (style === 'closure' ? 'closure' : style === 'tie' ? 'tie' : 'centerline');
+
+/** The layer a survey leg is judged and drawn by: a plain leg's Centreline, a closure or tie leg its role's layer
+ *  (Closures, Ties), as cave-scene judges it (`shot_shown`); its trip goes by its shot. */
+const legLayer = (style: string): string | undefined => layerOf(legKind(style));
+
+/** The survey walls and passage art a frame draws: built again without `drops` when it leaves trips out. */
+function wallsFor(scene: Scene | null, art: PassageArt | null, drops: string[], extras: SheetExtras): { walls: Pt[][]; art: PassageArt | null } {
+  if (!drops.length || !extras.without) return { walls: scene?.walls ?? [], art };
+  const w = extras.without(drops);
+  return { walls: w.walls, art: art ? w.art : null };
+}
 
 /** Puts the canvas back to plain strokes in `ink` after survey linework. */
 function strokeDone(g: CanvasRenderingContext2D, ink: string): void {
@@ -100,14 +116,15 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
   const printLook = colour ? look : (kind: string, style?: string, pxPerM?: number, own?: string, layer?: string): Look => ({ ...look(kind, style, pxPerM, own, layer), color: ink });
   const shows = frameShows(null, extras.printing, extras.noplot); // the quick sheet has no frame: only Plot, when printing
   const wallsShow = shows(layerOf('passage-wall'));
+  const survey = wallsFor(scene, art, surveyDrops(null, extras.printing, extras.noplot), extras);
   // the passage: fills, overlaps and the walls split over and under (sheet-passage-draw.ts)
   const mapArea: [number, number, number, number] = [plan.map[0] * px, H - plan.map[3] * px, (plan.map[2] - plan.map[0]) * px, (plan.map[3] - plan.map[1]) * px];
-  const drewWalls = art ? drawPassage(g, art, toPx, { back, colour, pxPerMm: px / 25.4, wall: wallsShow ? printLook('wall') : null, area: mapArea, paper: margins }) : false;
+  const drewWalls = survey.art ? drawPassage(g, survey.art, toPx, { back, colour, pxPerMm: px / 25.4, wall: wallsShow ? printLook('wall') : null, area: mapArea, paper: margins }) : false;
   if (scene) {
     // the survey's own linework in its Map Style kinds (black on white in black-and-white printing)
     if (!drewWalls && wallsShow) {
       strokeIn(g, printLook('wall')); // on a printed map the survey's walls are the cave's walls
-      for (const wall of scene.walls) {
+      for (const wall of survey.walls) {
         g.beginPath();
         wall.forEach((p, i) => {
           const [x, y] = toPx(p[0], p[1]);
@@ -117,9 +134,8 @@ export function drawSheet(g: CanvasRenderingContext2D, plan: SheetPlan, scene: S
         g.stroke();
       }
     }
-    const legLayer = layerOf('centerline'); // a shot's layer is the Centreline, whatever role the solved survey gives it
     for (const l of scene.legs) {
-      if (!shows(legLayer, l.shot)) continue;
+      if (!shows(legLayer(l.style), l.shot)) continue;
       strokeIn(g, printLook(legKind(l.style)));
       const [a, b] = [toPx(l.from[0], l.from[1]), toPx(l.to[0], l.to[1])];
       g.beginPath();
@@ -215,7 +231,7 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
             g.stroke();
           }
         }
-        if (!hidden.has('mark')) {
+        if (!hidden.has('mark') && shows(layerOf('station'))) {
           const [x, y] = toPx(0, 0);
           const s = 0.05 * px;
           const st = frameLook('station'); // the station the section is cut at: its colour and opacity, a fine stroke
@@ -241,25 +257,32 @@ export function drawStoredSheet(g: CanvasRenderingContext2D, sheet: RenderedShee
       continue;
     }
     const kind = frameKind(f.shows);
-    if (kind === 'profile') drawProfileFrame(g, extras.profile?.(profileRun(f.shows)) ?? null, toPx, frameLook, shows, back, ink);
-    else if (kind === 'inset') drawInsetFrame(g, scene, toPx, frameLook, px, main && main !== f && frameKind(main.shows) === 'plan' ? insetOutline(main, f).map(P) : null, ink);
-    else if (kind === 'plan') {
+    if (kind === 'profile') {
+      const run = profileRun(f.shows);
+      const band = extras.profile?.(run) ?? null;
+      const drops = surveyDrops(f, extras.printing, extras.noplot, true);
+      const walls = drops.length && extras.profileWithout ? extras.profileWithout(run, drops) : band;
+      drawProfileFrame(g, band, walls, toPx, frameLook, shows, back, ink);
+    } else if (kind === 'inset') {
+      const survey = wallsFor(scene, null, surveyDrops(f, extras.printing, extras.noplot), extras);
+      drawInsetFrame(g, scene, survey.walls, toPx, frameLook, shows, px, main && main !== f && frameKind(main.shows) === 'plan' ? insetOutline(main, f).map(P) : null, ink);
+    } else if (kind === 'plan') {
       // the passage: fills, overlaps and the walls split over and under (sheet-passage-draw.ts)
       const frameArea: [number, number, number, number] = [f.rect[0] * px, H - f.rect[3] * px, (f.rect[2] - f.rect[0]) * px, (f.rect[3] - f.rect[1]) * px];
       const wallsShow = shows(layerOf('passage-wall'));
-      const drewWalls = art ? drawPassage(g, art, toPx, { back, colour, pxPerMm: px / 25.4, wall: wallsShow ? frameLook('wall') : null, area: frameArea, paper: margins }) : false;
+      const survey = wallsFor(scene, art, surveyDrops(f, extras.printing, extras.noplot), extras);
+      const drewWalls = survey.art ? drawPassage(g, survey.art, toPx, { back, colour, pxPerMm: px / 25.4, wall: wallsShow ? frameLook('wall') : null, area: frameArea, paper: margins }) : false;
       if (scene) {
         if (!drewWalls && wallsShow) {
           strokeIn(g, frameLook('wall')); // on a printed map the survey's walls are the cave's walls
-          for (const wall of scene.walls) {
+          for (const wall of survey.walls) {
             g.beginPath();
             wall.forEach((p, i) => (i === 0 ? g.moveTo(...toPx(p[0], p[1])) : g.lineTo(...toPx(p[0], p[1]))));
             g.stroke();
           }
         }
-        const legLayer = layerOf('centerline'); // a shot's layer is the Centreline, whatever role the solved survey gives it
         for (const l of scene.legs) {
-          if (!shows(legLayer, l.shot)) continue;
+          if (!shows(legLayer(l.style), l.shot)) continue;
           strokeIn(g, frameLook(legKind(l.style)));
           g.beginPath();
           g.moveTo(...toPx(l.from[0], l.from[1]));
@@ -300,18 +323,24 @@ function polyline(g: CanvasRenderingContext2D, pts: [number, number][]): void {
   g.stroke();
 }
 
-/** A profile frame (already clipped): the run's extended profile from its band — profile walls, survey legs and the
- *  profile sketches — in the sheet's looks, `[along, up]` metres through the frame. */
-function drawProfileFrame(g: CanvasRenderingContext2D, band: ProfileScene | null, toPx: (x: number, y: number) => [number, number], look: LookFn, shows: (layer?: string, id?: string) => boolean, back: string, ink: string): void {
+/** A profile band as the engine gives it, with each leg's shot and kind (`centerline` or `tie`). */
+type BandWithShots = ProfileScene & { leg_shots?: string[]; leg_kinds?: string[] };
+
+/** A profile frame (already clipped): the run's extended profile from its band — profile walls (from `walls`: the band
+ *  built without the trips the frame or a print leaves out), survey legs (each judged by its kind's layer and its
+ *  shot) and the profile sketches — in the sheet's looks, `[along, up]` metres through the frame. */
+function drawProfileFrame(g: CanvasRenderingContext2D, band: BandWithShots | null, walls: ProfileScene | null, toPx: (x: number, y: number) => [number, number], look: LookFn, shows: (layer?: string, id?: string) => boolean, back: string, ink: string): void {
   if (!band) return;
-  if (shows(layerOf('passage-wall'))) {
+  if (walls && shows(layerOf('profile-wall'))) {
     strokeIn(g, look('wall'));
-    for (const run of [...band.ceiling, ...band.floor]) polyline(g, run.map((q) => toPx(q[0], q[1])));
+    for (const run of [...walls.ceiling, ...walls.floor]) polyline(g, run.map((q) => toPx(q[0], q[1])));
   }
-  if (shows(layerOf('centerline'))) {
-    strokeIn(g, look('centerline'));
-    for (const l of band.legs) polyline(g, [toPx(l[0], l[1]), toPx(l[2], l[3])]);
-  }
+  band.legs.forEach((l, i) => {
+    const kind = band.leg_kinds?.[i] === 'tie' ? 'tie' : 'centerline';
+    if (!shows(layerOf(kind), band.leg_shots?.[i])) return;
+    strokeIn(g, look(kind));
+    polyline(g, [toPx(l[0], l[1]), toPx(l[2], l[3])]);
+  });
   strokeDone(g, ink);
   drawStrokes(
     g,
@@ -325,22 +354,28 @@ function drawProfileFrame(g: CanvasRenderingContext2D, band: ProfileScene | null
   );
 }
 
-/** An inset frame (already clipped): the whole cave thin — its walls and survey legs — and the main frame's extent
+/** An inset frame (already clipped): the whole cave thin — its walls (`walls`: without the trips the frame or a print
+ *  leaves out) and survey legs, through the frame's VP Show, trip overrides and Plot — and the main frame's extent
  *  (`outline`, canvas points) dashed in the survey line's ink. */
-function drawInsetFrame(g: CanvasRenderingContext2D, scene: Scene | null, toPx: (x: number, y: number) => [number, number], look: LookFn, px: number, outline: [number, number][] | null, ink: string): void {
+function drawInsetFrame(g: CanvasRenderingContext2D, scene: Scene | null, walls: Pt[][], toPx: (x: number, y: number) => [number, number], look: LookFn, shows: (layer?: string, id?: string) => boolean, px: number, outline: [number, number][] | null, ink: string): void {
   const mm = px / 25.4;
   if (scene) {
-    const wall = look('wall');
-    g.strokeStyle = wall.color;
-    g.globalAlpha = wall.alpha;
-    g.lineWidth = Math.max(0.5, 0.18 * mm);
     g.setLineDash([]);
-    for (const w of scene.walls) polyline(g, w.map((p) => toPx(p[0], p[1])));
-    const leg = look('centerline');
-    g.strokeStyle = leg.color;
-    g.globalAlpha = leg.alpha;
+    if (shows(layerOf('passage-wall'))) {
+      const wall = look('wall');
+      g.strokeStyle = wall.color;
+      g.globalAlpha = wall.alpha;
+      g.lineWidth = Math.max(0.5, 0.18 * mm);
+      for (const w of walls) polyline(g, w.map((p) => toPx(p[0], p[1])));
+    }
     g.lineWidth = Math.max(0.5, 0.13 * mm);
-    for (const l of scene.legs) polyline(g, [toPx(l.from[0], l.from[1]), toPx(l.to[0], l.to[1])]);
+    for (const l of scene.legs) {
+      if (!shows(legLayer(l.style), l.shot)) continue;
+      const leg = look(legKind(l.style));
+      g.strokeStyle = leg.color;
+      g.globalAlpha = leg.alpha;
+      polyline(g, [toPx(l.from[0], l.from[1]), toPx(l.to[0], l.to[1])]);
+    }
   }
   if (outline) {
     g.globalAlpha = 1;

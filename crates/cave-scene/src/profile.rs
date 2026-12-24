@@ -102,6 +102,10 @@ pub struct ProfileScene {
     pub stations: Vec<BandDot>,
     /// Surveyed legs as `[s1, z1, s2, z2]`.
     pub legs: Vec<[f64; 4]>,
+    /// The shot of each leg (id as text), in the same order as `legs`: a sheet judges a leg's trip by it.
+    pub leg_shots: Vec<String>,
+    /// What each leg is drawn as (`centerline` or `tie`), in the same order as `legs`.
+    pub leg_kinds: Vec<String>,
     /// Ceiling lines.
     pub ceiling: Vec<Vec<[f64; 2]>>,
     /// Floor lines.
@@ -342,6 +346,15 @@ pub fn profile_scene_filtered(
             s.labels[&id]
         )
     });
+    let shown_legs: Vec<_> = band
+        .legs
+        .iter()
+        .filter(|l| match l.kind {
+            LegKind::Closure => false,
+            LegKind::Tie => filter.shot_shown(doc, l.shot, "tie"),
+            LegKind::New => filter.shot_shown(doc, l.shot, "centerline"),
+        })
+        .collect();
     Some(ProfileScene {
         key: band.key,
         tie: band.tie.map(|t| s.labels[&t].clone()),
@@ -356,15 +369,21 @@ pub fn profile_scene_filtered(
                 down: x.down,
             })
             .collect(),
-        legs: band
-            .legs
+        legs: shown_legs
             .iter()
-            .filter(|l| match l.kind {
-                LegKind::Closure => false,
-                LegKind::Tie => filter.shot_shown(doc, l.shot, "tie"),
-                LegKind::New => filter.shot_shown(doc, l.shot, "centerline"),
-            })
             .map(|l| [l.from_s, l.from_z, l.to_s, l.to_z])
+            .collect(),
+        leg_shots: shown_legs.iter().map(|l| l.shot.to_string()).collect(),
+        leg_kinds: shown_legs
+            .iter()
+            .map(|l| {
+                if l.kind == LegKind::Tie {
+                    "tie"
+                } else {
+                    "centerline"
+                }
+                .to_string()
+            })
             .collect(),
         ceiling,
         floor,

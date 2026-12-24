@@ -130,6 +130,33 @@ pub fn frame_hides(doc: &Document, trips: &BTreeMap<String, bool>) -> Vec<Id> {
     out
 }
 
+/// The trips whose survey walls of kind `kind` (`passage-wall` in plan, `profile-wall` in a profile) a frame's trip
+/// overrides leave out: a trip that is `false` in `trips`, or whose trip on that kind's layer (`<trip>|<layer>`) is.
+/// Survey walls (and a sheet's passage floor) have no id of their own and follow trips only through their legs
+/// (cave-scene's rule), so a sheet builds them again with these trips left out. Keys that are not ids are skipped.
+pub fn frame_survey_drops(trips: &BTreeMap<String, bool>, kind: &str) -> Vec<Id> {
+    let walls = default_layer_id(kind);
+    let mut out: Vec<Id> = Vec::new();
+    for (k, v) in trips {
+        if *v {
+            continue;
+        }
+        let trip = match k.split_once('|') {
+            None => k.parse::<Id>().ok(),
+            Some((t, l)) => match (t.parse::<Id>(), l.parse::<Id>()) {
+                (Ok(t), Ok(l)) if l == walls => Some(t),
+                _ => None,
+            },
+        };
+        if let Some(t) = trip
+            && !out.contains(&t)
+        {
+            out.push(t);
+        }
+    }
+    out
+}
+
 /// What a printed sheet leaves out: layers with Plot off, and every thing that does not plot (its layer, its trip or
 /// its trip on that layer with Plot off).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -138,6 +165,26 @@ pub struct NoPlot {
     pub layers: Vec<Id>,
     /// Things that do not plot.
     pub things: Vec<Id>,
+    /// Trips whose survey walls in plan do not plot: the trip, or the trip on the Passage walls layer, has Plot off
+    /// (see [`frame_survey_drops`]: a printed sheet builds the survey walls again without them).
+    pub survey_trips: Vec<Id>,
+    /// Trips whose profile walls (ceiling and floor) do not plot: the trip, or the trip on the Profile walls layer,
+    /// has Plot off.
+    pub profile_trips: Vec<Id>,
+}
+
+/// The trips whose survey walls of kind `kind` do not plot: the trip, or the trip on that kind's layer, has Plot off.
+fn survey_no_plot(doc: &Document, kind: &str) -> Vec<Id> {
+    let walls = default_layer_id(kind);
+    doc.ids_of(Kind::Trip)
+        .into_iter()
+        .filter(|t| {
+            doc.entity(*t).is_some_and(|e| e.flag(Field::TripNoPlot))
+                || doc
+                    .any_entity(trip_layer_id(*t, walls))
+                    .is_some_and(|e| e.kind() == Kind::TripLayer && e.flag(Field::TripLayerNoPlot))
+        })
+        .collect()
 }
 
 /// True when thing `id` plots: its layer, its trip and its trip on that layer all have Plot on (a thing on no layer
@@ -187,7 +234,20 @@ pub fn no_plot(doc: &Document) -> NoPlot {
     } else {
         things(doc).filter(|id| !plots(doc, *id)).collect()
     };
-    NoPlot { layers, things }
+    let (survey_trips, profile_trips) = if trips || trip_layers {
+        (
+            survey_no_plot(doc, "passage-wall"),
+            survey_no_plot(doc, "profile-wall"),
+        )
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    NoPlot {
+        layers,
+        things,
+        survey_trips,
+        profile_trips,
+    }
 }
 
 /// Each drawn type key the web may meet (a catalogue symbol's key, and every type a drawn thing in the cave carries)
@@ -215,4 +275,37 @@ pub fn kind_members(doc: &Document) -> BTreeMap<String, String> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_frame_drops_survey_walls_of_hidden_trips_and_trips_hidden_on_the_walls_layer() {
+        let (t1, t2, t3) = (
+            Id::from_name("t1"),
+            Id::from_name("t2"),
+            Id::from_name("t3"),
+        );
+        let walls = default_layer_id("passage-wall");
+        let centre = default_layer_id("centerline");
+        let mut m = BTreeMap::new();
+        m.insert(t1.to_string(), false);
+        m.insert(format!("{t2}|{walls}"), false);
+        m.insert(format!("{t3}|{centre}"), false);
+        m.insert("junk".to_string(), false);
+        let d = frame_survey_drops(&m, "passage-wall");
+        assert_eq!(d.len(), 2);
+        assert!(
+            d.contains(&t1) && d.contains(&t2),
+            "a trip hidden on another layer keeps its walls"
+        );
+        m.insert(t1.to_string(), true);
+        assert_eq!(frame_survey_drops(&m, "passage-wall"), vec![t2]);
+        assert!(
+            frame_survey_drops(&m, "profile-wall").is_empty(),
+            "the plan walls' layer is not the profile's"
+        );
+    }
 }

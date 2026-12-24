@@ -1,7 +1,7 @@
 // A viewframe overrides layers like an AutoCAD viewport (lib/frame-layers.ts, lib/layer-looks.ts): VP Show hides a layer
 // in that frame only, a VP look changes it there only (a point symbol on its family's default layer too), trip overrides
 // hide a trip's things there, and Plot off draws in the preview but is left out when printing.
-import { familyShown, frameLooks, frameShows, vpShowPatch, PLOTS_ALL, type FrameOverrides } from '../src/lib/frame-layers.ts';
+import { familyShown, frameLooks, frameShows, printedLegend, surveyDrops, vpShowPatch, PLOTS_ALL, type FrameOverrides } from '../src/lib/frame-layers.ts';
 import { layerIdOf, readLayerLooks, sheetBase } from '../src/lib/layer-looks.ts';
 import type { TypeStyle } from '../src/lib/engine.ts';
 
@@ -64,6 +64,26 @@ eq(familyShown({}, ['a']), true, 'none hidden: on');
 eq(familyShown({}, []), true, 'a family with no layers reads on');
 eq(vpShowPatch(['a', 'b'], false), { a: { show: false }, b: { show: false } }, 'off: VP Show off on each');
 eq(vpShowPatch(['a'], true), { a: { show: null } }, 'on: back to the layer (cleared)');
+
+// VP look values that came by another door (a whole sheet stored at once) are checked here: only good ones are used
+const junk = frameLooks({ layers: { L: { color: 'red', weight: 0, opacity: 2 } as never, M: { color: '#AbCdEf', weight: -1, opacity: -0.1 } as never, N: { weight: 0.5, opacity: 0 } } });
+eq(junk.has('L'), false, 'a bad colour, weight 0 and opacity 2 give no look');
+eq(junk.get('M'), { color: '#AbCdEf' }, 'a good colour is kept, a weight below 0 and opacity below 0 are not');
+eq(junk.get('N'), { mm: 0.5, opacity: 0 }, 'weight above 0 and opacity 0 are fine');
+eq(frameLooks({ layers: { L: null as never } }).size, 0, 'a broken entry is skipped');
+
+// survey walls have no id: the trips a frame (or a print) leaves out are built again without
+eq(surveyDrops({ drop: ['t2', 't1'] }), ['t1', 't2'], "a frame's own trip drops");
+eq(surveyDrops({ drop: ['t1'] }, false, { layers: [], things: [], trips: ['t3'] }), ['t1'], 'the preview draws trips that do not plot');
+eq(surveyDrops({ drop: ['t1'] }, true, { layers: [], things: [], trips: ['t3', 't1'] }), ['t1', 't3'], 'printing leaves them out too');
+eq(surveyDrops(null, true, { layers: [], things: [], trips: ['t3'], profile_trips: ['t4'] }, true), ['t4'], 'a profile frame reads the profile walls');
+eq(surveyDrops(null), [], 'nothing left out');
+
+// the printed legend leaves out a kind whose layer does not plot
+const entries = [{ kind: 'wall' }, { kind: 'centerline' }, { kind: 'pit' }];
+const lay = (k: string) => ({ wall: 'L-wall', centerline: 'L-c' })[k];
+eq(printedLegend(entries, true, noplot, lay).map((e) => e.kind), ['centerline', 'pit'], 'Plot off: not in the printed legend');
+eq(printedLegend(entries, false, noplot, lay).length, 3, 'the preview lists it');
 
 if (failed) {
   console.error(`${failed} frame-layers check(s) failed`);
