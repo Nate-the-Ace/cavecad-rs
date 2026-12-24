@@ -52,7 +52,12 @@ export function layerLooksShown(): boolean {
  *  lines: legs, splays, walls, all on their kinds' default layers); `undefined` while the switch is off or for a kind
  *  with no look, when the caller draws the theme's look as before. */
 export function viewKindLook(kind: string): WorkingLook | undefined {
-  return layerLooksShown() ? workingLook(kind, palette.get(kind), undefined, layerLooks, undefined, isDark()) : undefined;
+  return layerLooksShown() ? workingLook(kind, palette.get(kind), undefined, layerLooks, undefined, isDark(), themeText()) : undefined;
+}
+
+/** The theme's text colour now (`--text`): what near-black (or near-white) layer colours show as (colour 7). */
+function themeText(): string {
+  return typeof document === 'undefined' ? '' : getComputedStyle(document.documentElement).getPropertyValue('--text').trim();
 }
 
 /** The layer id a thing of kind `kind` is on (`layer`: the scene's, present only for a layer of your own), for a
@@ -162,10 +167,17 @@ export function looks(paperPx?: { pxPerMm: number }, onWhite = false, frame?: Ma
     const dark = isDark();
     const ink = (role: InkRole) => inkCss(role, dark, theme);
     const byLayer = layerLooksShown();
+    // the layer look of each kind, layer and own look, worked out once per drawing (many lines share one)
+    const layered = new Map<string, WorkingLook | undefined>();
     return (kind, style, pxPerM, look, layer) => {
       const st = palette.get(kind);
       // the Layer looks switch: each thing's layer look (and its own look), colour 7 for the theme; else the theme's
-      const lay = byLayer ? workingLook(kind, st, layer, layerLooks, look, dark) : undefined;
+      let lay: WorkingLook | undefined;
+      if (byLayer) {
+        const key = `${kind}|${layer ?? ''}|${look ?? ''}`;
+        if (layered.has(key)) lay = layered.get(key);
+        else layered.set(key, (lay = workingLook(kind, st, layer, layerLooks, look, dark, theme.text)));
+      }
       const scr = lay ? { weight: lay.weight, opacity: lay.opacity, pattern: lay.pattern } : st ? screenStyle(st) : null;
       const own = style ? parseStyle(style) : null;
       const pattern = own?.lt ? (drawing.patterns[own.lt] ?? []) : (scr?.pattern ?? []);

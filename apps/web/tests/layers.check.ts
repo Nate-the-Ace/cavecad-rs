@@ -149,5 +149,8 @@ assert.equal(colour7('#ff0000', true), '#ff0000');
 assert.equal(colour7('#ff0000', false), '#ff0000');
 assert.equal(colour7('#808080', true), '#808080');
 assert.equal(colour7('nonsense', true), 'nonsense');
+assert.equal(colour7('#000000', true, '#d0d8e0'), '#d0d8e0', 'colour 7 is the theme text colour passed in');
+assert.equal(colour7('#ffffff', false, ' #222222 '), '#222222');
+assert.equal(colour7('#ff0000', true, '#d0d8e0'), '#ff0000');
 
 console.log('layers ok');

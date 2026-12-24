@@ -179,6 +179,7 @@ import { planFrame } from '../lib/snap-types';
     void sketch.strokes; void sketch.standing; void sketch.selected;
     void view.tf; void view.size; void lines; void scales;
     void option('layerLooks', false); // Layer looks redraws every line
+    void cave.version; // and a layer edit restyles them while it is on
     schedule();
   });
 

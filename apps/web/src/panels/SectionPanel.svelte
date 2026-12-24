@@ -16,7 +16,7 @@
   import { offerCommands } from '../lib/panel-commands.svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
   import { GRID_OPACITY_DEFAULT, drawGrid, gridChoice } from '../lib/sketch-grid';
-  import { looks } from '../lib/ink';
+  import { looks, viewKindLook } from '../lib/ink';
   import { drawHandles, drawStrokes, ornamentFor } from '../lib/section-glyph';
   import { LineEditor, endpointNear, endsOnItsStart, joinFit } from '../lib/line-editor';
 import { PaneSnap } from '../lib/snap-pane';
@@ -345,6 +345,9 @@ import { planFrame } from '../lib/snap-types';
       }
     }
 
+    // the measured outline (LRUD) and points: in the theme's look, or with the Layer looks switch on in their layers'
+    const lrudLook = viewKindLook('lrud');
+    const pointLook = viewKindLook('splay');
     // the measured outline: a guide to trace against, never the passage itself
     if (s.outline.length >= 3) {
       g.beginPath();
@@ -360,21 +363,23 @@ import { planFrame } from '../lib/snap-types';
       g.globalAlpha = 1;
       // light and dashed: only a reference to trace against
       g.setLineDash([6, 4]);
-      g.strokeStyle = c.muted;
-      g.globalAlpha = 0.5;
-      g.lineWidth = 1.2;
+      g.strokeStyle = lrudLook?.color ?? c.muted;
+      g.globalAlpha = 0.5 * (lrudLook?.opacity ?? 1);
+      g.lineWidth = lrudLook ? Math.max(0.75, lrudLook.weight * 0.6) : 1.2;
       g.lineJoin = 'round';
       g.stroke();
       g.globalAlpha = 1;
       g.setLineDash([]);
     }
-    g.fillStyle = c.muted;
+    g.fillStyle = pointLook?.color ?? c.muted;
+    g.globalAlpha = pointLook?.opacity ?? 1;
     for (const p of s.measured) {
       const [x, y] = toScreen(p[0], p[1]);
       g.beginPath();
       g.arc(x, y, 3.2, 0, Math.PI * 2);
       g.fill();
     }
+    g.globalAlpha = 1;
 
     // what has been sketched
     const look = looks();

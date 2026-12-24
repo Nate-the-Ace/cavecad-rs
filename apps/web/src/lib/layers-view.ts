@@ -39,15 +39,17 @@ export function decideOnce(states: boolean[]): boolean {
   return !states.some((s) => s);
 }
 
-/** Layer colour as shown on a view: near-black reads as the dark theme's text colour, near-white as the light theme's. */
-export function colour7(hex: string, dark: boolean): string {
+/** Layer colour as shown on a view (spec C8, AutoCAD's colour 7): near-black reads as the theme's text colour on a dark
+ *  view, near-white as it on a light one. `text` is the theme's text colour now (`--text`); the usual ones when unknown. */
+export function colour7(hex: string, dark: boolean, text?: string): string {
   const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
   if (!m) return hex;
   const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1];
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
   const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  if (dark && lum < 0.12) return '#ecf5fe';
-  if (!dark && lum > 0.9) return '#1a1a1a';
+  const t = text?.trim();
+  if (dark && lum < 0.12) return t || '#ecf5fe';
+  if (!dark && lum > 0.9) return t || '#1a1a1a';
   return hex;
 }
 

@@ -53,6 +53,7 @@ const wItem = workingLook('wall', wall, 'L-own', looks, '#ff0000;0.5;0.4;1;;;', 
 eq([wItem.color, wItem.mm, wItem.weight, wItem.opacity], ['#ff0000', 0.5, 3, 0.4], 'object override wins: colour, weight (mm x 6), opacity');
 eq(workingLook('wall', wall, undefined, looks, '#000000;;;;;;', true)!.color, '#ecf5fe', 'an object colour of near-black is colour 7 too');
 eq(workingLook('nope', undefined, undefined, looks, undefined, true), undefined, 'unknown kind: caller draws it as today');
+eq(workingLook('wall', wall, undefined, looks, undefined, true, '#c0c8d0')!.color, '#c0c8d0', 'near-black shows in the theme text colour given');
 eq('mask' in wItem, false, 'no masks in the working views');
 
 if (failed) { console.error(`${failed} layer look check(s) failed`); process.exit(1); }

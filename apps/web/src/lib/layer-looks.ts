@@ -101,13 +101,13 @@ export interface WorkingLook {
  * opacity) on top, the colour through [`colour7`] for the theme (`dark`). Masks, words and tapers stay on sheets.
  * `undefined` when there is nothing to draw from (an unknown kind on its default layer): the caller draws it as today.
  */
-export function workingLook(kind: string, kindStyle: TypeStyle | undefined, layer: string | undefined, looks: LayerLooks, look: string | undefined, dark: boolean): WorkingLook | undefined {
+export function workingLook(kind: string, kindStyle: TypeStyle | undefined, layer: string | undefined, looks: LayerLooks, look: string | undefined, dark: boolean, text?: string): WorkingLook | undefined {
   const st = sheetBase(kind, kindStyle, layer, looks);
   if (!st) return undefined;
   const item = parseItemLook(look);
   const mm = item.mm ?? (Number.isFinite(st.mm) ? st.mm : 0.3);
   return {
-    color: colour7(item.color ?? st.color ?? '#111111', dark),
+    color: colour7(item.color ?? st.color ?? '#111111', dark, text),
     mm,
     weight: item.mm !== null ? item.mm * 6 : Number.isFinite(st.weight) ? st.weight : mm * 6,
     opacity: item.opacity ?? (Number.isFinite(st.opacity) ? st.opacity : 1),
