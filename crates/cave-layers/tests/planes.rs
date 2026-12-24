@@ -371,3 +371,42 @@ fn a_state_file_names_its_layers_in_full() {
         "Plan wall"
     );
 }
+
+#[test]
+fn a_look_set_on_one_views_layer_never_reaches_the_others() {
+    let mut d = Document::new(ActorId(1));
+    let m = drawn(&mut d, "m", "dripline", "map");
+    let p = drawn(&mut d, "p", "dripline", "profile");
+    let s = drawn(&mut d, "s", "dripline", "section");
+    let base = layer_look(&d, default_layer_id("dripline"))
+        .unwrap()
+        .color
+        .hex();
+    let colour =
+        |d: &Document, key: &str| layer_look(d, default_layer_id(key)).unwrap().color.hex();
+    // red on Plan › Dripline: Profile and Sections stay at the base
+    run(&mut d, |d| {
+        set_look(d, default_layer_id("dripline"), "color", "#ff0000")
+    });
+    assert_eq!(colour(&d, "dripline"), "#ff0000");
+    assert_eq!(colour(&d, "profile|dripline"), base);
+    assert_eq!(colour(&d, "section|dripline"), base);
+    // and the other way: blue on Sections › Dripline leaves Plan red and Profile at the base
+    run(&mut d, |d| {
+        set_look(d, default_layer_id("section|dripline"), "color", "#0000ff")
+    });
+    assert_eq!(colour(&d, "dripline"), "#ff0000");
+    assert_eq!(colour(&d, "profile|dripline"), base);
+    assert_eq!(colour(&d, "section|dripline"), "#0000ff");
+    // sheets resolve each view's own look
+    assert_eq!(thing_look(&d, m, None).unwrap().color.hex(), "#ff0000");
+    assert_eq!(thing_look(&d, p, None).unwrap().color.hex(), base);
+    assert_eq!(thing_look(&d, s, None).unwrap().color.hex(), "#0000ff");
+    // the shared kind style is never written by a layer's look
+    assert!(!cave_draw::map_style(&d).kinds.contains_key("dripline"));
+    // Auto (cleared) follows the base again
+    run(&mut d, |d| {
+        set_look(d, default_layer_id("dripline"), "color", "")
+    });
+    assert_eq!(colour(&d, "dripline"), base);
+}

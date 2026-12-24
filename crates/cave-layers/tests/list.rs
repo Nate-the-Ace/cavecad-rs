@@ -106,22 +106,51 @@ fn survey_and_media_things_list_their_fixed_layers_and_media_has_no_look() {
 }
 
 #[test]
-fn a_default_layers_look_follows_the_caves_map_style() {
+fn a_default_layers_look_is_its_own_over_the_caves_map_style() {
     let mut d = Document::new(ActorId(1));
     feature(&mut d, "w", "wall");
+    // the kind's Map Style is the shared base
+    let blue = cave_draw::map_style::set_kind_look(&d, "wall", "color", "#0000ff").unwrap();
+    d.edit(blue).unwrap();
+    assert_eq!(
+        row(&d, wall()).unwrap().look.unwrap().color.hex(),
+        "#0000ff"
+    );
     run(&mut d, |d| set_look(d, wall(), "color", "#ff0000"));
     assert_eq!(
         row(&d, wall()).unwrap().look.unwrap().color.hex(),
         "#ff0000"
     );
-    // stored as the kind's Map Style, not on a Layer entity
+    // stored on the layer (set at its id, never created), the shared Map Style left as it was
     assert_eq!(
         cave_draw::map_style(&d).kinds["wall"].color.unwrap().hex(),
-        "#ff0000"
+        "#0000ff"
     );
     assert!(d.entity(wall()).is_none());
+    assert_eq!(
+        d.any_entity(wall()).unwrap().text(Field::LayerColor),
+        "#ff0000"
+    );
     // unchanged: nothing to do
     assert!(set_look(&d, wall(), "color", "#FF0000").unwrap().is_empty());
+    // cleared, it follows the shared base again
+    run(&mut d, |d| set_look(d, wall(), "color", ""));
+    assert_eq!(
+        row(&d, wall()).unwrap().look.unwrap().color.hex(),
+        "#0000ff"
+    );
+    // a survey layer (one shared set) keeps its look in its kind's Map Style
+    let c = default_layer_id("centerline");
+    let shot = Id::from_name("shot");
+    d.edit(vec![create(shot, Kind::Shot)]).unwrap();
+    run(&mut d, |d| set_look(d, c, "color", "#00ff00"));
+    assert_eq!(
+        cave_draw::map_style(&d).kinds["centerline"]
+            .color
+            .unwrap()
+            .hex(),
+        "#00ff00"
+    );
 }
 
 // ---------------------------------------------------------------- show, lock, plot, name, note

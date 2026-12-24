@@ -109,7 +109,10 @@ fn a_default_layers_look_equals_the_kind_look_of_before() {
         set_look(d, default_layer_id("wall"), "weight", "0.8")
     });
     let o = cave_draw::map_style(&d);
-    // every default layer's look is its kind's look as resolved before layers
+    // every default layer's look is its kind's look as resolved before layers, with the parts set on that layer over
+    // it (only Plan › Wall's weight here: Profile › Wall and Sections › Wall keep the kind's)
+    let mut wall_look = kind_look(&o, "wall");
+    wall_look.weight_mm = 0.8;
     for l in layer_looks(&d).iter().filter(|l| !l.own) {
         let k = l.kind.as_deref().unwrap();
         assert_eq!(
@@ -117,13 +120,19 @@ fn a_default_layers_look_equals_the_kind_look_of_before() {
             layer_look(&d, l.id),
             "{k}: the list and the looks agree"
         );
-        if cave_style::PALETTE.iter().any(|p| p.key == k) {
-            assert_eq!(l.look, kind_look(&o, k), "{k}");
+        if k == "wall" {
+            assert_eq!(l.look, wall_look, "{k}");
+        } else if let Some(base) = cave_style::PALETTE
+            .iter()
+            .find(|p| p.key == cave_layers::split_kind(k).1)
+        {
+            assert_eq!(l.look, kind_look(&o, base.key), "{k}");
         }
     }
     assert_eq!(look_of_layer(&d, default_layer_id("wall")).weight_mm, 0.8);
-    // a thing on its default layer looks exactly as its kind does, a point symbol as its own palette entry
-    assert_eq!(thing_look(&d, w, None).unwrap(), kind_look(&o, "wall"));
+    // a thing on its default layer looks as its kind does with its layer's parts over it, a point symbol as its own
+    // palette entry
+    assert_eq!(thing_look(&d, w, None).unwrap(), wall_look);
     assert_eq!(
         thing_look(&d, s, None).unwrap(),
         kind_look(&o, "sym-stalagmite")

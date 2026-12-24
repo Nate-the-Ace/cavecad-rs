@@ -196,8 +196,8 @@ export function layerProps<S extends Subject>(io: LayerIO, dataOf: (s: S) => Lay
       write: (s, v) => {
         const t = typeof v === 'string' ? v.trim() : '';
         // Auto: a layer of your own follows the plain look again; a built-in layer's colour is its kind's, so it keeps one
-        // a profile or section built-in layer cleared follows its kind's colour again (as the plan layer has it)
-        const follows = dataOf(s).own || (!!dataOf(s).plane && dataOf(s).plane !== 'plan');
+        // a drawn built-in layer (Plan, Profile or Sections) cleared follows its kind's shared colour again
+        const follows = dataOf(s).own || !!dataOf(s).plane;
         if (t === '' || v === null) return follows ? io.set(s.id, 'color', '') : 'error: a built-in layer always has a colour';
         return HEX.test(t) ? io.set(s.id, 'color', (t.startsWith('#') ? t : `#${t}`).toLowerCase()) : 'error: not a colour';
       },
