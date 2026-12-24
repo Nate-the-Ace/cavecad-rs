@@ -77,6 +77,9 @@ class PeerLinkPlugin: Plugin, CBPeripheralManagerDelegate, CBCentralManagerDeleg
   private var writeChars: [String: CBCharacteristic] = [:]
   private var writeQueue: [String: [Data]] = [:]
   private var joining = false
+  /// Hubs being connected to that have not yet subscribed; iOS never times a connect out by itself.
+  private var pending: Set<String> = []
+  private let connectTimeout: TimeInterval = 10
 
   // MARK: events
 
@@ -196,6 +199,7 @@ class PeerLinkPlugin: Plugin, CBPeripheralManagerDelegate, CBCentralManagerDeleg
     }
     central = nil
     hubs = [:]
+    pending = []
     writeChars = [:]
     writeQueue = [:]
   }
@@ -322,7 +326,13 @@ class PeerLinkPlugin: Plugin, CBPeripheralManagerDelegate, CBCentralManagerDeleg
     p.delegate = self
     emit(["e": "rssi", "link": id, "rssi": rssi.intValue])
     setState("connecting", name)
+    pending.insert(id)
     c.connect(p, options: nil)
+    queue.asyncAfter(deadline: .now() + connectTimeout) { [weak self] in
+      guard let self, self.pending.contains(id), let p = self.hubs[id] else { return }
+      self.central?.cancelPeripheralConnection(p)
+      self.lost(p, "no link after \(Int(self.connectTimeout)) s: gave up, scanning again")
+    }
   }
 
   func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
@@ -340,6 +350,8 @@ class PeerLinkPlugin: Plugin, CBPeripheralManagerDelegate, CBCentralManagerDeleg
 
   private func lost(_ p: CBPeripheral, _ why: String) {
     let id = p.identifier.uuidString
+    guard hubs[id] != nil else { return }  // already handled (a timed-out connect's late disconnect)
+    pending.remove(id)
     let wasUp = writeChars[id] != nil
     hubs[id] = nil
     writeChars[id] = nil
@@ -374,6 +386,7 @@ class PeerLinkPlugin: Plugin, CBPeripheralManagerDelegate, CBCentralManagerDeleg
       return
     }
     guard ch.isNotifying else { return }
+    pending.remove(id)
     emit(["e": "up", "link": id, "role": "client", "mtu": p.maximumWriteValueLength(for: .withoutResponse)])
     setState("linked", p.name ?? id)
     p.readRSSI()
