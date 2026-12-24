@@ -5,8 +5,8 @@ use cave_doc::{ActorId, Document, Field, Value};
 use cave_draw::test_support::{frames, last_feature, two_station_cave};
 use cave_draw::{
     DrawError, SHEET_KIND, apply_own_preset, apply_preset, clear_kind_look, copy_item_look,
-    copy_stroke_fields, item_look_text, item_look_to_kind, map_line, map_style, set_item_look,
-    set_kind_look, set_sheet_look, set_stroke_style,
+    copy_stroke_fields, item_look_text, map_line, map_style, set_item_look, set_kind_look,
+    set_sheet_look, set_stroke_style,
 };
 use cave_id::{Id, SeqIds};
 use cave_style::{Case, Font, preset_or_default, resolve_sheet_look, style};
@@ -388,35 +388,4 @@ fn copy_look_gives_each_target_the_own_look_by_kind_parts_as_by_kind() {
     let nobody = Id::from_name("st:nobody");
     assert!(copy_item_look(&doc, nobody, &[a]).is_err());
     assert!(copy_item_look(&doc, from, &[a, nobody]).is_err());
-}
-
-#[test]
-fn use_for_kind_moves_the_own_look_to_the_kind_and_clears_the_item() {
-    let mut doc = two_station_cave();
-    let id = draw(&mut doc, 700, "text");
-    item(&mut doc, id, "color", "#00aa00");
-    item(&mut doc, id, "weight", "0.5");
-    item(&mut doc, id, "mask", "1");
-    item(&mut doc, id, "font", "serif");
-    item(&mut doc, id, "italic", "1");
-    kind(&mut doc, "text", "opacity", "0.7");
-    let acts = item_look_to_kind(&doc, id).unwrap();
-    doc.edit(acts).unwrap();
-    assert_eq!(look_of(&doc, id), ";;;;;;", "the item is By Kind");
-    let t = &map_style(&doc).kinds["text"];
-    assert_eq!(t.color.map(|c| c.hex()).as_deref(), Some("#00aa00"));
-    assert_eq!(t.weight_mm, Some(0.5));
-    assert_eq!(t.mask, Some(true));
-    assert_eq!(t.font, Some(Font::Serif));
-    assert_eq!(t.italic, Some(true));
-    assert_eq!(
-        t.opacity,
-        Some(0.7),
-        "a part the item left By Kind is untouched"
-    );
-    assert!(
-        item_look_to_kind(&doc, id).unwrap().is_empty(),
-        "nothing left to move"
-    );
-    assert!(item_look_to_kind(&doc, Id::from_name("st:nobody")).is_err());
 }

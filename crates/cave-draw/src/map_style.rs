@@ -551,29 +551,6 @@ pub fn copy_item_look(doc: &Document, from: Id, to: &[Id]) -> Result<Vec<Action>
     Ok(out)
 }
 
-/// Actions that make a drawn thing's own look its kind's look: each part it sets is written into its kind's Map Style
-/// settings (`style.<kind>.<part>`) and cleared on the thing, which goes back to By Kind. Parts it leaves By Kind are
-/// untouched. A note's old style colour, backing, font and italic are written to the kind too, but stay in its style
-/// text (the working views' look), so they still read as its own afterwards.
-pub fn item_look_to_kind(doc: &Document, id: Id) -> Result<Vec<Action>, DrawError> {
-    let (_, kind) = drawn_in(doc, id).ok_or(DrawError::NoStations)?;
-    let e = doc.entity(id).ok_or(DrawError::NoStations)?;
-    let kind = kind.trim();
-    if !kind_ok(kind) {
-        return Err(DrawError::BadStyle);
-    }
-    let text = item_look_text(e);
-    let mut out = Vec::new();
-    for (part, value) in ITEM_LOOK_PARTS.iter().zip(text.split(';')) {
-        if value.is_empty() {
-            continue;
-        }
-        out.extend(set_kind_look(doc, kind, part, value)?);
-        out.extend(set_item_look(doc, id, part, "")?);
-    }
-    Ok(out)
-}
-
 /// Helpers for tests: a small surveyed cave to draw on.
 #[cfg(feature = "test-support")]
 #[doc(hidden)]

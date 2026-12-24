@@ -8,8 +8,8 @@ use cave_doc::{ActorId, Document, Field, Op};
 use cave_draw::test_support::{frames, last_feature, two_station_cave};
 use cave_draw::{
     DrawError, ITEM_LOOK_PARTS, LOOK_PARTS, SHEET_KIND, SHEET_PARTS, apply_own_preset,
-    apply_preset, blobs, clear_kind_look, item_look_text, item_look_to_kind, map_line, map_style,
-    set_item_look, set_kind_look, set_paper, set_sheet_look, set_stroke_style,
+    apply_preset, blobs, clear_kind_look, item_look_text, map_line, map_style, set_item_look,
+    set_kind_look, set_paper, set_sheet_look, set_stroke_style,
 };
 use cave_id::{Id, SeqIds};
 use cave_style::{
@@ -788,25 +788,6 @@ fn junk_item_looks_never_panic_and_read_back_well_formed() {
                 let _ = set_item_look(&doc, id, "mask", &value(&mut rng, "mask"));
                 let _ = set_item_look(&doc, id, "font", &value(&mut rng, "font"));
                 let _ = set_item_look(&doc, id, "italic", &value(&mut rng, "italic"));
-                // use for kind never panics, and leaves the fields By Kind
-                if rng.below(8) == 0 {
-                    history.push("item_look_to_kind".into());
-                    let acts = item_look_to_kind(&doc, id)
-                        .map_err(|e| format!("use for kind refused: {e:?}"))?;
-                    doc.edit(acts)
-                        .map_err(|e| format!("use for kind did not apply: {e:?}"))?;
-                    let e = doc.entity(id).ok_or("the line is gone")?;
-                    for f in [
-                        Field::FeatureColor,
-                        Field::FeatureMask,
-                        Field::FeatureFont,
-                        Field::FeatureItalic,
-                    ] {
-                        if !e.text(f).is_empty() {
-                            return Err(format!("use for kind left {f:?} set"));
-                        }
-                    }
-                }
                 Ok(())
             }));
             let fail = |why: &str| {
