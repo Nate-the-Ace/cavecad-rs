@@ -140,6 +140,7 @@ pub fn layers_list() -> String {
                     "show": r.show, "lock": r.lock, "plot": r.plot, "note": r.note, "groups": id_list(&r.groups),
                     "isolated": isolated.contains(&r.id),
                     "look": r.look.as_ref().map_or(Value::Null, |l| Value::Object(look_parts(l))),
+                    "kinds": r.kinds,
                 })
             })
             .collect()
@@ -196,6 +197,17 @@ pub fn layer_move(ids_json: &str, layer: &str, scope: &str) -> String {
         return "error: Say which panel the things were picked in.".into();
     }
     layers_edit(scope, |doc| cave_layers::move_to(doc, &picked, layer))
+}
+
+/// Use for layer: drawn thing `id`'s own look becomes its layer's look and the thing follows its layer again, as one
+/// edit recorded in the `layers` history (one Undo there restores both). `ok`, or `error: ...` in words (on no layer,
+/// not drawn, no look of its own).
+#[wasm_bindgen]
+pub fn item_look_to_layer(id_text: &str) -> String {
+    let Some(item) = id(id_text) else {
+        return format!("error: {}", LayerError::NoLayer);
+    };
+    layers_edit(SCOPE, |doc| cave_layers::item_look_to_layer(doc, item))
 }
 
 /// Deletes a layer of your own; its things go back to their kinds' default layers.

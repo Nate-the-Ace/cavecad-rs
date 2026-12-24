@@ -88,6 +88,8 @@ export interface MoveIO {
   targets(ids: string[]): { id: string; name: string }[];
   /** Moves `ids` onto `layer` as one step in `scope` (`layer_move`). */
   move(ids: string[], layer: string, scope: string): string;
+  /** A layer's name, by id ('' when unknown). */
+  nameOf(layer: string): string;
 }
 
 /**
@@ -112,10 +114,14 @@ export function layerMoveProp<S extends Subject>(io: MoveIO, isDrawn: (s: S) => 
     label: 'Layer',
     group: 'Layer',
     control: 'select',
-    // the layers the engine's move accepts for all of them, and the one they are on when it is not among those
+    // the layers the engine's move accepts for all of them, and the one they share when it is not among those (so the
+    // select never shows blank)
     options: (subjects) => {
       const list = subjects?.length ? io.targets(subjects.map((s) => s.id)) : [];
-      return list.map((t): [string, string] => [t.id, t.name || 'Unnamed layer']);
+      const out = list.map((t): [string, string] => [t.id, t.name || 'Unnamed layer']);
+      const on = subjects?.length ? layerOf(subjects[0]) : null;
+      if (on && subjects!.every((s) => layerOf(s) === on) && !out.some(([v]) => v === on)) out.push([on, io.nameOf(on) || 'Unnamed layer']);
+      return out;
     },
     applies: isDrawn,
     read: (s) => layerOf(s),
@@ -266,28 +272,4 @@ export function layerProps<S extends Subject>(io: LayerIO, dataOf: (s: S) => Lay
       write: (s, v) => io.set(s.id, 'note', String(v ?? '')),
     },
   ];
-}
-
-/** An item's own look (lib/item-look.ts `ItemLook`), the parts it sets. */
-export interface OwnLook {
-  color: string | null;
-  mm: number | null;
-  opacity: number | null;
-  mask: boolean | null;
-  maskScale: number | null;
-  font: string | null;
-  italic: boolean | null;
-}
-
-/** Use for layer: the parts an item's own look sets, as `layer_set` takes them (parts it leaves to its layer are left out). */
-export function ownLookParts(look: OwnLook): [LayerLookPart, string][] {
-  const out: [LayerLookPart, string][] = [];
-  if (look.color !== null) out.push(['color', look.color]);
-  if (look.mm !== null) out.push(['weight', String(look.mm)]);
-  if (look.opacity !== null) out.push(['opacity', String(look.opacity)]);
-  if (look.mask !== null) out.push(['mask', bit(look.mask)]);
-  if (look.maskScale !== null) out.push(['maskscale', String(look.maskScale)]);
-  if (look.font !== null) out.push(['font', look.font]);
-  if (look.italic !== null) out.push(['italic', bit(look.italic)]);
-  return out;
 }

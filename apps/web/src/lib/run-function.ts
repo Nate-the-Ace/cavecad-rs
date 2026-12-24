@@ -22,6 +22,7 @@ import { cancelPlacement } from './placing';
 import { planJoin } from './join-apply';
 import { frozenBySelection } from './freeze-apply';
 import { clipsAt, openClipWalls } from './clip-walls.svelte';
+import { sayAtCursor } from './cursor-note.svelte';
 
 /** The station picked now (the first one), or ''. */
 const pickedStation = (): string => (cave.pick.kind === 'station' ? cave.pick.id : (cave.picks.find((p) => p.kind === 'station')?.id ?? ''));
@@ -37,7 +38,7 @@ function preset(options: Options, skip: string[]) {
 /** The drawing functions a shortcut may give a Layer (function-catalog.ts). */
 const DRAWS_ON_LAYER = new Set(['draw.line', 'draw.text', 'draw.callout', 'draw.fill', 'draw.symbol']);
 // what the armed tool draws goes on the shortcut's Layer while that tool is the one it armed
-setDrawLayerSource(() => (drawPreset.layer && cave.tool === drawPreset.tool ? drawPreset.layer : ''));
+setDrawLayerSource(() => (drawPreset.layer && cave.tool === drawPreset.tool ? drawPreset.layer : ''), sayAtCursor);
 
 /** Arms a tool and remembers it as the one of its family used last (what the bare function starts next time). */
 function arm(family: string, key: string) {

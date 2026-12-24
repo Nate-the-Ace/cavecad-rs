@@ -607,7 +607,7 @@ impl Fuzz {
             }
             23 => {
                 let id = self.line();
-                self.door("item_look_to_kind", id.clone(), || item_look_to_kind(&id));
+                self.door("item_look_to_layer", id.clone(), || item_look_to_layer(&id));
             }
             24 | 25 => {
                 let (t, f, to) = (self.trip(), self.station(), self.text());

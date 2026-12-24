@@ -8,8 +8,8 @@ import { sheet_look, set_sheet_look } from '../wasm/cave_wasm.js';
 import { page_look, set_page_look, sheet_add_profile, sheet_add_inset, sheet_legend } from '../wasm/cave_wasm.js';
 import { sheet_hide_except, sheet_remove_overrides, sheet_noplot, sheet_frame_families, sheet_survey_without, sheet_passage_without, sheet_band_without } from '../wasm/cave_wasm.js';
 import type { FrameLayer, NoPlot } from './frame-layers';
-import { copy_item_look, item_look_to_kind } from '../wasm/cave_wasm.js';
-import { layers_list, layer_set, layer_new_from, layer_move, layer_delete, layer_groups, layer_group_new, layer_group_rename, layer_group_delete, layer_file, layer_states, layer_state_save, layer_state_apply, layer_state_delete, layer_state_rename, layer_state_export, layer_state_import, layers_trips, layer_move_targets, layer_isolate, layer_unisolate, trip_layers, trip_switch, trip_layer_switch, layers_of, layer_things, layers_adopt } from '../wasm/cave_wasm.js';
+import { copy_item_look } from '../wasm/cave_wasm.js';
+import { layers_list, layer_set, layer_new_from, layer_move, layer_delete, layer_groups, layer_group_new, layer_group_rename, layer_group_delete, layer_file, layer_states, layer_state_save, layer_state_apply, layer_state_delete, layer_state_rename, layer_state_export, layer_state_import, layers_trips, layer_move_targets, layer_isolate, layer_unisolate, trip_layers, trip_switch, trip_layer_switch, layers_of, layer_things, layers_adopt, item_look_to_layer } from '../wasm/cave_wasm.js';
 import { wireCaveDb } from './cavedb-browser';
 import { NOT_THIS_CAVE, type CaveIssue, type Touched } from './handoff';
 
@@ -56,8 +56,8 @@ export interface SurfaceLayers { photo_matrix: number[] | null; photo_size: [num
 export type Scope = 'profile' | 'section' | 'map' | 'stations' | 'notebook' | 'scans' | 'settings' | 'sheets' | 'photos' | 'notes' | 'cavers' | 'layers' | 'cave';
 /** A resolved look as the engine sends it (the palette's parts: crates/cave-wasm `style::look_parts`). */
 export type LayerLookParts = { color: string; mm: number; weight: number; opacity: number; linetype: string; pattern: number[]; mask: boolean; maskScale: number; font: string; italic: boolean; case: string; spacing: number; sizePt: number; taperMm: number };
-/** One row of the layer list (crates/cave-wasm `layers_list`): a layer with something on it, or a drawing the survey makes (`count` 0). */
-export type LayerRow = { id: string; name: string; kind: string | null; own: boolean; count: number; show: boolean; lock: boolean; plot: boolean; note: string; groups: string[]; isolated: boolean; look: LayerLookParts | null };
+/** One row of the layer list (crates/cave-wasm `layers_list`): a layer with something on it, or a drawing the survey makes (`count` 0); `kinds`: the kinds of the things on it. */
+export type LayerRow = { id: string; name: string; kind: string | null; own: boolean; count: number; show: boolean; lock: boolean; plot: boolean; note: string; groups: string[]; isolated: boolean; look: LayerLookParts | null; kinds: string[] };
 /** One layer group (`layer_groups`); `parent` null at the top, `default` for the catalogue's groups. */
 export type LayerGroupRow = { id: string; name: string; parent: string | null; default: boolean };
 /** One saved layer state (`layer_states`): `layers` is how many layers it records. */
@@ -1087,17 +1087,19 @@ export interface SurveyFormat {
 }
 
 let drawLayerOf: () => string = () => '';
+let drawLayerSay: (words: string) => void = () => {};
 
 /** Where a shortcut's Layer comes from (lib/run-function.ts): the layer (a name or id) the tool now drawing puts its
- *  things on, or '' for their usual layer. */
-export function setDrawLayerSource(source: () => string): void {
+ *  things on, or '' for their usual layer; and where a layer that cannot be used is said, in words, to the person. */
+export function setDrawLayerSource(source: () => string, say: (words: string) => void): void {
   drawLayerOf = source;
+  drawLayerSay = say;
 }
 
 /**
  * Adds a drawn thing with `add` and, while a shortcut's Layer is in force, moves it onto that layer in the same undo
  * step in `scope` (spec 2026-12-23-layers-design: "Line with Type = Wall, Layer = Upper walls"). A layer the cave does
- * not have (or one that does not take this kind) leaves it on its usual layer, with a warning in the console.
+ * not have (or one that does not take this kind) leaves it on its usual layer, said beside the cursor and in the console.
  */
 function onDrawLayer(scope: Scope, add: () => string): string {
   const want = drawLayerOf().trim();
@@ -1108,10 +1110,15 @@ function onDrawLayer(scope: Scope, add: () => string): string {
     const id = last_added_id();
     const ids = JSON.stringify([id]);
     const layer = matchLayer(want, JSON.parse(layer_move_targets(ids)));
-    if (!layer) log('warn', 'layers', `No layer "${want}" here for this: drawn on its usual layer`);
+    const tell = (words: string) => {
+      log('warn', 'layers', words);
+      drawLayerSay(words);
+    };
+    if (!layer) tell(`No layer called “${want}” takes this here: drawn on its usual layer.`);
     else if (JSON.parse(layers_of(ids))[0] !== layer) {
-      const m = layer_move(ids, layer, scope);
-      if (m.startsWith('error')) log('warn', 'layers', m.replace(/^error:\s*/, ''));
+      // a move resolves the looks again (once, when the group ends)
+      const m = afterLayer(layer_move(ids, layer, scope));
+      if (m.startsWith('error')) tell(m.replace(/^error:\s*/, ''));
     }
     return r;
   });
@@ -1160,8 +1167,8 @@ const rawEngine = {
   setLineLookIn: (scope: Scope, id: string, part: 'color' | 'weight' | 'opacity' | 'mask' | 'maskscale' | 'font' | 'italic', value: string): string => set_line_look_in(scope, id, part, value),
   /** Copy look: gives each of `to` the own look of `from` (By Kind parts copied as By Kind): one undo step in `sheets`. */
   copyItemLook: (from: string, to: string[]): string => copy_item_look(from, JSON.stringify(to)),
-  /** Use for kind: the item's own look becomes its kind's and the item goes back to By Kind: one undo step in Settings. */
-  itemLookToKind: (id: string): string => afterStyle(item_look_to_kind(id)),
+  /** Use for layer: the item's own look becomes its layer's and the item follows its layer again: one undo step in Layers. */
+  itemLookToLayer: (id: string): string => afterLayer(item_look_to_layer(id)),
   /** Copies this device's halo into a cave that has none, on no undo history. */
   haloAdopt: (h: HaloSettings): string => halo_adopt(JSON.stringify(h)),
   /** The cave's location, downloaded surface and candidate entrance (`{ error }` with no cave open). */
@@ -1177,16 +1184,20 @@ const rawEngine = {
   /** Stores the cave's location (one undoable edit on `scope`'s history); `ok` or `error: ...`. */
   /** Runs `fn` so that everything it edits in one panel is a single undo step there (one change to several things). */
   editGroup: <T>(fn: () => T): T => {
-    begin_edit_group();
+    // only the outermost group begins and ends one in the engine: an inner one (a draw on a shortcut's Layer inside a
+    // larger change) joins it, never splitting it in two
+    if (groupDepth === 0) begin_edit_group();
     groupDepth++;
     try {
       return fn();
     } finally {
-      end_edit_group();
       groupDepth--;
-      if (groupDepth === 0 && refreshOwed) {
-        refreshOwed = false;
-        refreshPalette();
+      if (groupDepth === 0) {
+        end_edit_group();
+        if (refreshOwed) {
+          refreshOwed = false;
+          refreshPalette();
+        }
       }
     }
   },

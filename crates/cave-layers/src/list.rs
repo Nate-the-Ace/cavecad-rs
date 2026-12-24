@@ -9,7 +9,7 @@ use cave_style::{
     Case, DEFAULT, Font, KindLook, Overrides, PartLook, Rgb, default_look, family_key,
     preset_or_default, symbol_ink, symbol_look,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The kinds of entity that are on a layer.
 const THING_KINDS: [Kind; 9] = [
@@ -93,6 +93,8 @@ pub struct LayerRow {
     pub groups: Vec<Id>,
     /// Its look, resolved for display (`None` for media layers, which have none).
     pub look: Option<KindLook>,
+    /// The kinds of the live things on it ([`crate::kind_of`]), each once, in order: what its look parts apply to.
+    pub kinds: Vec<String>,
 }
 
 /// Show, Lock and Plot of `layer` as stored (shown, unlocked and plotted when it has no entity).
@@ -249,10 +251,12 @@ pub fn list(doc: &Document) -> Vec<LayerRow> {
 /// A drawn type in `derived` stands for its layer kind: a symbol key (`sym-stalactite`) lists its family's layer.
 pub fn list_with(doc: &Document, derived: &[String]) -> Vec<LayerRow> {
     let mut used: BTreeMap<Id, (usize, Option<String>)> = BTreeMap::new();
+    let mut kinds: BTreeMap<Id, BTreeSet<String>> = BTreeMap::new();
     for id in things(doc) {
         let Some((k, layer)) = kind_and_layer(doc, id) else {
             continue;
         };
+        kinds.entry(layer).or_default().insert(k.clone());
         let entry = used.entry(layer).or_insert((0, None));
         entry.0 += 1;
         if entry.1.is_none() && layer == default_layer_id(&k) {
@@ -297,6 +301,9 @@ pub fn list_with(doc: &Document, derived: &[String]) -> Vec<LayerRow> {
                     .unwrap_or_default(),
                 groups: crate::groups::groups_of(doc, id, &t, &all_groups),
                 look: look_of(doc, id, &t, &o),
+                kinds: kinds
+                    .remove(&id)
+                    .map_or_else(Vec::new, |s| s.into_iter().collect()),
                 name: name.clone(),
             };
             (order(&t, &name), row)

@@ -82,8 +82,9 @@ pub fn set_note(doc: &Document, layer: Id, note: &str) -> Result<Vec<Action>, La
 
 /// Actions that set one look part (`cave_draw::map_style::LOOK_PARTS`: `color`, `weight` mm, `opacity`,
 /// `linetype`, `mask`, `maskscale`, `font`, `italic`, `case`, `spacing` em, `size` pt, `taper` mm) of layer `layer`.
-/// A default layer's look is its kind's Map Style; a layer of your own keeps each part in a field of its own (so two
-/// devices changing two parts at once keep both), and an empty `value` clears that part back to the plain look.
+/// A default layer's look is its kind's Map Style (an empty `value` puts that part back to the preset's); a layer of
+/// your own keeps each part in a field of its own (so two devices changing two parts at once keep both), and an empty
+/// `value` clears that part back to the plain look.
 pub fn set_look(
     doc: &Document,
     layer: Id,
@@ -97,6 +98,10 @@ pub fn set_look(
             }
             if !cave_draw::map_style::LOOK_PARTS.contains(&part) {
                 return Err(LayerError::BadLook);
+            }
+            if value.trim().is_empty() {
+                return cave_draw::map_style::clear_kind_part(doc, &k, part)
+                    .map_err(|_| LayerError::BadLook);
             }
             cave_draw::map_style::set_kind_look(doc, &k, part, value)
                 .map_err(|_| LayerError::BadLook)
@@ -112,6 +117,39 @@ pub fn set_look(
             Ok(layer_field(doc, layer, field, v))
         }
     }
+}
+
+/// Use for layer: actions that make drawn thing `id`'s own look its layer's look (each part it sets, as
+/// `cave_draw::item_look_text` reads it, written with [`set_look`]) and clear those parts on the thing, which follows
+/// its layer again. Everything is checked before any action is given, so the edit is whole or nothing. Refused for a
+/// thing on no layer, one that is not drawn, and one with no look of its own.
+pub fn item_look_to_layer(doc: &Document, id: Id) -> Result<Vec<Action>, LayerError> {
+    let layer = effective_layer(doc, id).ok_or(LayerError::NoLayer)?;
+    let e = doc.entity(id).ok_or(LayerError::NoLayer)?;
+    // only drawn things have a look of their own (survey and media things are refused here)
+    cave_draw::map_style::set_item_look(doc, id, "color", "")
+        .map_err(|_| LayerError::NotMovable(id))?;
+    let text = cave_draw::map_style::item_look_text(e);
+    let mut out = Vec::new();
+    let mut any = false;
+    for (part, value) in cave_draw::map_style::ITEM_LOOK_PARTS
+        .iter()
+        .zip(text.split(';'))
+    {
+        if value.is_empty() {
+            continue;
+        }
+        any = true;
+        out.extend(set_look(doc, layer, part, value)?);
+        out.extend(
+            cave_draw::map_style::set_item_look(doc, id, part, "")
+                .map_err(|_| LayerError::BadLook)?,
+        );
+    }
+    if !any {
+        return Err(LayerError::FollowsLayer);
+    }
+    Ok(out)
 }
 
 /// The field a layer of your own keeps look part `part` in.

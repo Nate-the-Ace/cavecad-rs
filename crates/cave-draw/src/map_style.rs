@@ -310,6 +310,14 @@ pub fn set_kind_look(
     Ok(blobs::put(doc, &format!("{PREFIX}{kind}.{part}"), &v))
 }
 
+/// Actions that put one part (see [`LOOK_PARTS`]) of a kind's look back to its preset's; nothing when it follows it.
+pub fn clear_kind_part(doc: &Document, kind: &str, part: &str) -> Result<Vec<Action>, DrawError> {
+    if !kind_ok(kind) || !LOOK_PARTS.contains(&part) {
+        return Err(DrawError::BadStyle);
+    }
+    Ok(blobs::remove(doc, &format!("{PREFIX}{kind}.{part}")))
+}
+
 /// Actions that put a kind back to its preset's look (every part); nothing for a name that holds the sheet look.
 pub fn clear_kind_look(doc: &Document, kind: &str) -> Vec<Action> {
     if RESERVED_KINDS.contains(&kind) {

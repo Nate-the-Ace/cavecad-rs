@@ -483,17 +483,10 @@ function traitsOf(kind: string, palette: TypeStyle[]): KindTraits {
   return { words, line: !!e?.line && !words, mask: words || family || isStampKind(kind), leader: kind === 'callout' };
 }
 
-/** A layer's row as its settings read it, with the look parts that apply to the kinds on it (a layer of your own: the kinds of the things on it). */
+/** A layer's row as its settings read it, with the look parts that apply to the kinds on it (the engine lists them;
+ *  a default layer of a drawing the survey makes: its own kind). */
 function layerData(r: LayerRow, palette: TypeStyle[]): LayerData {
-  let kinds: string[] = r.kind ? [r.kind] : [];
-  if (!r.kind && r.look) {
-    const seen = new Set<string>();
-    for (const id of engine.layerThings(r.id)) {
-      const k = engine.lineInfo(id)?.kind;
-      if (k) seen.add(k);
-    }
-    kinds = [...seen];
-  }
+  const kinds = r.kinds?.length ? r.kinds : r.kind ? [r.kind] : [];
   const look = r.look ? { color: r.look.color, mm: r.look.mm, opacity: r.look.opacity, linetype: r.look.linetype, mask: r.look.mask, maskScale: r.look.maskScale, font: r.look.font, italic: r.look.italic, case: r.look.case, spacing: r.look.spacing, sizePt: r.look.sizePt, taperMm: r.look.taperMm } : null;
   return { id: r.id, name: r.name, own: r.own, kind: r.kind, count: r.count, show: r.show, lock: r.lock, plot: r.plot, note: r.note, look, parts: look ? partsFor(kinds.map((k) => traitsOf(k, palette))) : [] };
 }
@@ -503,7 +496,17 @@ export const PROPERTIES: Prop[] = [
   ...DRAWN_PROPERTIES,
   // which layer a drawn thing is on: moved in the panel it was picked in (a sheet pick: the Sheet panel)
   layerMoveProp(
-    { targets: (ids) => engine.layerMoveTargets(ids), move: (ids, layer, scope) => engine.layerMove(ids, layer, scope as Scope) },
+    {
+      targets: (ids) => engine.layerMoveTargets(ids),
+      move: (ids, layer, scope) => engine.layerMove(ids, layer, scope as Scope),
+      nameOf: (layer) => {
+        try {
+          return engine.layersList().find((r) => r.id === layer)?.name ?? '';
+        } catch {
+          return '';
+        }
+      },
+    },
     isDrawn,
     (s) => drawn(s).onLayer ?? null,
     (s) => (onSheet(s) ? 'sheets' : drawn(s).view || 'map'),

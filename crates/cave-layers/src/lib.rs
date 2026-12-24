@@ -32,8 +32,8 @@ mod trips;
 
 pub use catalogue::{LayerKind, kind, kinds};
 pub use edit::{
-    delete_own, move_targets, move_to, new_from, set_lock, set_look, set_name, set_note, set_plot,
-    set_show,
+    delete_own, item_look_to_layer, move_targets, move_to, new_from, set_lock, set_look, set_name,
+    set_note, set_plot, set_show,
 };
 pub use effective::{effective_layer, kind_of, splay_kind};
 pub use error::LayerError;

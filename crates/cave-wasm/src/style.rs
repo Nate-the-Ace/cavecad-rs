@@ -428,20 +428,10 @@ pub fn copy_item_look(from_id: &str, to_ids_json: &str) -> String {
     }
 }
 
-/// Use for kind: writes the drawn thing `id`'s own look parts into its kind's Map Style settings and clears the thing
-/// back to By Kind, as one edit recorded in the `settings` history (one Undo there restores both). Returns `ok` or
-/// `error: ...`.
-#[wasm_bindgen]
-pub fn item_look_to_kind(id: &str) -> String {
-    let Ok(item) = id.parse::<cave_id::Id>() else {
-        return "error: no such line".into();
-    };
-    settings_edit(|doc| cave_draw::item_look_to_kind(doc, item))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layers::item_look_to_layer;
     use crate::{add_map_line, line_info, map_lines, open_demo, undo};
 
     const CAVE: &str = r#"{"unit":"m","name":"t","shots":[
@@ -950,19 +940,25 @@ mod tests {
     }
 
     #[test]
-    fn use_for_kind_is_one_step_in_settings() {
+    fn use_for_layer_is_one_step_in_layers() {
         open_demo(CAVE);
         let id = draw_wall("text", 5.0);
         assert_eq!(set_line_look_in("sheets", &id, "color", "#00aa00"), "ok");
         assert_eq!(set_line_look_in("sheets", &id, "italic", "1"), "ok");
-        assert_eq!(item_look_to_kind(&id), "ok");
+        assert_eq!(item_look_to_layer(&id), "ok");
         assert_eq!(look_of(&id), ";;;;;;");
         assert_eq!(entry_of("text")["color"], "#00aa00");
         assert_eq!(entry_of("text")["italic"], true);
-        assert!(undo("settings"), "one Undo in Settings restores both");
+        assert!(undo("layers"), "one Undo in Layers restores both");
         assert_eq!(look_of(&id), "#00aa00;;;;;;1");
         assert_ne!(entry_of("text")["color"], "#00aa00");
         assert_eq!(entry_of("text")["italic"], false);
-        assert!(item_look_to_kind("nope").starts_with("error"));
+        assert_eq!(item_look_to_layer("nope"), "error: This is on no layer.");
+        // its look is back, so it can go again; then it follows its layer and says so
+        assert_eq!(item_look_to_layer(&id), "ok");
+        assert_eq!(
+            item_look_to_layer(&id),
+            "error: This one already follows its layer."
+        );
     }
 }

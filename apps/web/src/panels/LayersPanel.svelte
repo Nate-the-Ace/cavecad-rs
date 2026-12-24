@@ -13,7 +13,7 @@
   import { openContextMenu, type MenuEntry } from '../lib/context-menu.svelte';
   import { decideOnce, toggleTargets, tree, type DisplayRow, type Tri } from '../lib/layers-view';
   import {
-    activeFrame, edit, frameState, hideExceptCurrent, isolate, layersData, layersUi, listFiltered, movePickedTo, objectsToMove, pickedLayerIds,
+    activeFrame, edit, frameState, hideExceptCurrent, isolate, layersData, layersUi, listFiltered, movePickedTo, objectsToMove, pickedLayerIds, heldObjects,
     pickLayers, removeOverrides, selectOnLayers, setLayers, switchLayers, switchTripLayers, switchTrips, unisolate, viewRows, vpSet, vpTrips,
   } from '../lib/layers.svelte';
 
@@ -34,6 +34,13 @@
 
   // the picked rows are the app's pick (kind `layer`), so the ribbon's pick tab shows their settings
   const pickedRows = $derived(pickedLayerIds());
+  /** The drawn things held for a move while rows are picked (a double-click or Move picked objects here moves them;
+   *  Escape or Done lets go of them with the pick). */
+  const toMove = $derived.by(() => {
+    void cave.version;
+    void ready;
+    return pickedRows.length ? heldObjects().length : 0;
+  });
   // rows that went (deleted, undone) are no longer picked
   $effect(() => {
     const live = new Set(data.rows.map((r) => r.id));
@@ -411,7 +418,7 @@
   </div>
   <div class="foot">
     <span>{data.rows.length} layers · {hiddenCount} hidden{anyIsolated ? ' · isolated' : ''}</span>
-    <span>{pickedRows.length > 1 ? `${pickedRows.length} picked` : ''}</span>
+    <span>{[pickedRows.length > 1 ? `${pickedRows.length} picked` : '', toMove ? `${toMove} to move` : ''].filter(Boolean).join(' · ')}</span>
   </div>
 </div>
 

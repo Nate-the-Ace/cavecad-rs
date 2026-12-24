@@ -564,7 +564,7 @@ ok(parseStyle(styleText({ ...parseStyle(''), color: '#ff0000' })).color === '#ff
 ok(withFlag('b', 'f', true).includes('f') && !withFlag('bf', 'f', false).includes('f'), 'the paper backing flag turns on and off');
 
 // Layers (spec 2026-12-23-layers-design): the Layer of drawn things, and a layer picked in the Layers panel
-import { layerMoveProp, layerProps, matchLayer, ownLookParts, partsFor, type LayerData } from '../src/lib/layer-props.ts';
+import { layerMoveProp, layerProps, matchLayer, partsFor, type LayerData } from '../src/lib/layer-props.ts';
 {
   type D = Subject<{ layer: string | null; view: string }>;
   const moves: string[] = [];
@@ -573,6 +573,7 @@ import { layerMoveProp, layerProps, matchLayer, ownLookParts, partsFor, type Lay
     {
       targets: (ids) => (targetsAsked.push(ids), [{ id: 'L1', name: 'Upper walls' }, { id: 'Lw', name: 'Walls' }]),
       move: (ids, layer, scope) => (moves.push(`${scope}:${ids.join('+')}>${layer}`), layer === 'bad' ? 'error: that layer does not take these' : 'ok'),
+      nameOf: (id) => (id === 'Lx' ? 'Old layer' : ''),
     },
     (s) => s.type === 'drawn',
     (s) => s.data.layer,
@@ -586,6 +587,8 @@ import { layerMoveProp, layerProps, matchLayer, ownLookParts, partsFor, type Lay
   ok(commonProps([w1, w2], [mv]).length === 1 && commonProps([w1, stn], [mv]).length === 0, 'drawn things have a Layer; a station has none');
   ok(sharedValue([w1, w2], mv).various && sharedValue([w1, p1], mv).value === 'Lw', 'things on different layers read VARIOUS, on one layer its id');
   ok(mv.options!([w1, w2]).map(([v, l]) => `${v}=${l}`).join() === 'L1=Upper walls,Lw=Walls' && targetsAsked.at(-1)!.join() === 'w1,w2', 'the choices are the layers the engine accepts for all the picked things');
+  const onX: D = { type: 'drawn', id: 'x1', data: { layer: 'Lx', view: 'map' } };
+  ok(mv.options!([onX, { ...onX, id: 'x2' }]).at(-1)!.join() === 'Lx,Old layer' && !mv.options!([onX, w1]).some(([v]) => v === 'Lx'), 'the layer they share is offered when the move list leaves it out; not when they differ');
   ok(writeAll([w1, w2, p1], mv, 'L1') === 'ok' && moves.join() === 'map:w1>L1,profile:p1>L1', 'several picked move in one call per panel they were picked in, and only those not on it already');
   moves.length = 0;
   ok(writeAll([{ ...w1, source: 'sheet' }], mv, 'L1') === 'ok' && moves.join() === 'sheets:w1>L1', 'a sheet pick moves in the Sheet panel');
@@ -636,7 +639,6 @@ import { layerMoveProp, layerProps, matchLayer, ownLookParts, partsFor, type Lay
   ok(lp.find((p) => p.id === 'layer.note')!.group === 'Note' && lp.find((p) => p.id === 'layer.font')!.group === 'Text format', 'note under Note, words parts under Text format');
 
   ok(matchLayer('upper WALLS ', [{ id: 'L1', name: 'Upper walls' }]) === 'L1' && matchLayer('L1', [{ id: 'L1', name: 'x' }]) === 'L1' && matchLayer('nope', [{ id: 'L1', name: 'x' }]) === null && matchLayer('', [{ id: '', name: '' }]) === null, 'a layer is found by id or by name, case ignored');
-  ok(ownLookParts({ color: '#ff0000', mm: 0.5, opacity: null, mask: true, maskScale: null, font: null, italic: false }).map(([p, v]) => `${p}=${v}`).join() === 'color=#ff0000,weight=0.5,mask=1,italic=0', 'Use for layer writes only the parts the item sets');
   // property-defs.ts wires them: the Layer moves through layerMove, a layer's edits through layerSet, picked layers load as subjects
   ok(pdefs.includes('layerMoveProp(') && pdefs.includes('engine.layerMove(ids, layer, scope as Scope)') && pdefs.includes('engine.layerSet(id, part, v)') && pdefs.includes("out.push({ type: 'layer', id, data: layerData(r, palette) })"), 'property-defs wires the Layer and the layer subject');
 }

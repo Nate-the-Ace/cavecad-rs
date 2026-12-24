@@ -89,10 +89,15 @@ export function setPicks(list: { kind: PickKind; id: string }[]) {
   if (list.length) cave.selected = '';
 }
 
-/** Lets go of whatever is picked. */
+/** Drawn things held for a move while layer rows are picked (lib/layers.svelte.ts `pickLayers`): picking a layer lets go
+ *  of the selected lines, so they are kept here, with the panel they were picked in and the cave they belong to. */
+export const heldForMove = $state({ ids: [] as string[], scope: 'map', cave: '' });
+
+/** Lets go of whatever is picked (and of the drawn things held for a move). */
 export function clearPick() {
   cave.pick = { kind: '', id: '' };
   cave.picks = [];
+  heldForMove.ids = [];
 }
 
 const COMPACT_KEY = 'cavecad.ribbon.compact';

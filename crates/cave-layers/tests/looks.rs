@@ -150,3 +150,50 @@ fn a_moved_line_reports_its_layer_and_moving_back_clears_it() {
     // an own layer with nothing on it still has its look listed
     assert!(layer_looks(&d).iter().any(|x| x.id == l && x.own));
 }
+
+#[test]
+fn auto_puts_a_default_layers_part_back_to_the_preset() {
+    let mut d = Document::new(ActorId(1));
+    let a = feature(&mut d, "a", "wall");
+    let walls = default_layer_id("wall");
+    let preset = thing_look(&d, a, None).unwrap().color.hex();
+    run(&mut d, |d| set_look(d, walls, "color", "#123456"));
+    assert_eq!(thing_look(&d, a, None).unwrap().color.hex(), "#123456");
+    run(&mut d, |d| set_look(d, walls, "color", ""));
+    assert_eq!(thing_look(&d, a, None).unwrap().color.hex(), preset);
+    assert!(
+        set_look(&d, walls, "color", "").unwrap().is_empty(),
+        "already following: nothing"
+    );
+    assert_eq!(set_look(&d, walls, "nope", ""), Err(LayerError::BadLook));
+}
+
+#[test]
+fn rows_list_the_kinds_on_each_layer() {
+    let mut d = Document::new(ActorId(1));
+    let (a, _) = (feature(&mut d, "a", "wall"), feature(&mut d, "b", "ledge"));
+    let t = feature(&mut d, "t", "text");
+    let l = Id::from_name("mixed");
+    run(&mut d, |d| new_from(d, &[a], "Mixed", l));
+    run(&mut d, |d| move_to(d, &[t], l));
+    let rows = list(&d);
+    let own = rows.iter().find(|r| r.id == l).unwrap();
+    assert_eq!(own.kinds, vec!["text".to_string(), "wall".to_string()]);
+    let ledge = rows
+        .iter()
+        .find(|r| r.id == default_layer_id("ledge"))
+        .unwrap();
+    assert_eq!(ledge.kinds, vec!["ledge".to_string()]);
+}
+
+#[test]
+fn use_for_layer_refuses_in_words() {
+    let d = Document::new(ActorId(1));
+    let e = item_look_to_layer(&d, Id::from_name("nothing")).unwrap_err();
+    assert_eq!(e, LayerError::NoLayer);
+    assert_eq!(e.to_string(), "This is on no layer.");
+    assert_eq!(
+        LayerError::FollowsLayer.to_string(),
+        "This one already follows its layer."
+    );
+}

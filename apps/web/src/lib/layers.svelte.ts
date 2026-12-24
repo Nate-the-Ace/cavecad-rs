@@ -3,7 +3,7 @@
 // display logic in layers-view.ts. Every edit is one step in the `layers` history (a move: in the panel of the pick;
 // a viewframe override: in `sheets`), and bumps `cave.version` so every panel reads the cave again.
 import { deliverExport } from './deliver-file';
-import { cave, changed, clearPick, filter, selectedIds, selectIds, setPicks } from './cave.svelte';
+import { cave, changed, clearPick, filter, heldForMove, selectedIds, selectIds, setPicks } from './cave.svelte';
 import { engine, type LayerGroupRow, type LayerPart, type LayerRow, type LayerStateRow, type Scope, type Viewframe } from './engine';
 import type { FrameLayer } from './frame-layers';
 import type { FrameState, LayerRow as ViewRow, TripRow } from './layers-view';
@@ -249,24 +249,42 @@ export function pickedLayerIds(): string[] {
   return cave.picks.filter((p) => p.kind === 'layer').map((p) => p.id);
 }
 
-/** The drawn things that were selected when layer rows were picked (picking a layer lets go of them, as any pick of its
- *  own kind does), so a double-click or Move picked objects here still moves them. */
-let held: { ids: string[]; scope: Scope } = { ids: [], scope: 'map' };
+/** The cave open now (a held selection belongs to it only). */
+const caveNow = (): string => {
+  try {
+    return String(engine.docSerial());
+  } catch {
+    return '';
+  }
+};
 
-/** Picks these layer rows (none: lets go of the picked layers). Drawn things selected are held for a move. */
+/** Picks these layer rows (none: lets go of the picked layers). Drawn things selected are held for a move
+ *  (`heldForMove`: picking a layer lets go of them, as any pick of its own kind does). */
 export function pickLayers(ids: string[]) {
   const sel = selectedIds();
-  if (sel.length) held = { ids: sel, scope: pickScope() };
-  else if (!pickedLayerIds().length) held = { ids: [], scope: 'map' };
+  const keep = sel.length ? { ids: sel, scope: pickScope() as string, cave: caveNow() } : pickedLayerIds().length ? { ...heldForMove, ids: [...heldForMove.ids] } : null;
   if (ids.length) setPicks(ids.map((id) => ({ kind: 'layer' as const, id })));
-  else if (pickedLayerIds().length) clearPick();
+  else clearPick();
+  if (ids.length && keep) Object.assign(heldForMove, keep);
+}
+
+/** The drawn things held for a move that are still in the open cave (deleted or undone ones, and another cave's, drop out). */
+export function heldObjects(): string[] {
+  void heldForMove.ids.length;
+  if (!heldForMove.ids.length || !pickedLayerIds().length || heldForMove.cave !== caveNow()) return [];
+  try {
+    const on = engine.layersOf(heldForMove.ids);
+    return heldForMove.ids.filter((_, i) => !!on[i]);
+  } catch {
+    return [];
+  }
 }
 
 /** The drawn things a move acts on: those selected now, else those held when layer rows were picked. */
 export function objectsToMove(): { ids: string[]; scope: Scope } {
   const sel = selectedIds();
   if (sel.length) return { ids: sel, scope: pickScope() };
-  return pickedLayerIds().length ? held : { ids: [], scope: 'map' };
+  return { ids: heldObjects(), scope: heldForMove.scope as Scope };
 }
 
 /** Moves the picked drawn things (or those held while layer rows are picked) onto `layer`, one step in the panel they
@@ -277,7 +295,6 @@ export function movePickedTo(layer: string): boolean {
   const wasHeld = !selectedIds().length;
   const r = engine.layerMove(ids, layer, scope);
   if (wasHeld) {
-    held = { ids: [], scope: 'map' };
     clearPick();
     selectIds(ids);
   }
