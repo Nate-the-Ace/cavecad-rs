@@ -115,6 +115,7 @@ export function buildCatalog(src: CatalogSource): FunctionDef[] {
     ]),
     toggle('snap.toggle', 'Object snap', 'Picked points snap to what is drawn.'),
     toggle('view.ink', 'Ink style', 'Every line drawn as if inked by hand.'),
+    toggle('view.layer-looks', 'Layer looks', "Every line in its layer's look, as on sheets."),
     toggle('view.depth-shade', 'Depth shading', 'The passage floor washed darker the deeper it lies.'),
     toggle('view.halo', 'Rock halo', 'The rock around the passage.'),
     toggle('view.lock', 'Lock view', 'Keep the Map from turning.'),

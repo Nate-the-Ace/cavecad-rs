@@ -115,6 +115,7 @@ const RUN: Record<string, (o: Options) => string | void> = {
     if (flip(snap.on, o) !== snap.on) toggleSnap();
   },
   'view.ink': (o) => setOption('handInk', flip(option('handInk', false), o)),
+  'view.layer-looks': (o) => setOption('layerLooks', flip(option('layerLooks', false), o)),
   'view.depth-shade': (o) => setOption('depthShade', flip(option('depthShade', false), o)),
   'view.halo': (o) => {
     // the halo is kept in the cave (spec 2026-12-14-sheets-frames-registry decision 25): one undo step in Settings

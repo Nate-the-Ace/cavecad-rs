@@ -222,3 +222,26 @@ fn moving_things_and_deleting_the_layer_on_two_devices_converge() {
     );
     assert_eq!(effective_layer(&a, Id::from_name("w")), Some(layer("wall")));
 }
+
+#[test]
+fn any_switch_set_counts_a_show_switch_set_once_even_when_put_back() {
+    let mut d = cave();
+    assert!(!any_switch_set(&d));
+    run(&mut d, |d| set_lock(d, layer("wall"), true));
+    assert!(!any_switch_set(&d), "Lock is not Show");
+    run(&mut d, |d| set_show(d, layer("wall"), false));
+    assert!(any_switch_set(&d));
+    run(&mut d, |d| set_show(d, layer("wall"), true));
+    assert!(any_switch_set(&d), "shown again still counts");
+    // a trip's Show counts too
+    let mut e = cave();
+    let trip = Id::from_name("t");
+    e.edit(vec![Action::Create {
+        id: trip,
+        kind: Kind::Trip,
+    }])
+    .unwrap();
+    assert!(!any_switch_set(&e));
+    run(&mut e, |d| set_trip_show(d, trip, false));
+    assert!(any_switch_set(&e));
+}

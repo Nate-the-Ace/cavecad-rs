@@ -3,7 +3,7 @@
 // sheets (preview, print, PDF) draw in the open cave's Map Style on its paper, through each thing's layer, with a line's own
 // look on top.
 import type { TypeStyle } from './engine';
-import { NO_LAYER_LOOKS, layerIdOf, readLayerLooks, sheetBase, type FrameLook, type LayerLooks } from './layer-looks';
+import { NO_LAYER_LOOKS, layerIdOf, readLayerLooks, sheetBase, workingLook, type FrameLook, type LayerLooks, type WorkingLook } from './layer-looks';
 import { frameLooks, type FrameOverrides } from './frame-layers';
 import { parseStyle, patternName, drawing } from './line-style.svelte';
 import { dashPx } from './dash';
@@ -14,6 +14,9 @@ import { inkCss, type InkRole } from './ink-colors';
 let palette = new Map<string, TypeStyle>();
 let paper = '#ffffff';
 let layerLooks: LayerLooks = NO_LAYER_LOOKS;
+/** Where the device's Layer looks switch is read from (option `layerLooks`, off by default), installed by
+ *  `cave.svelte.ts` (importing it here would close an import ring through the drawing code, as for Ink style). */
+var readLayerLooksSwitch: (() => boolean) | undefined;
 
 const listeners = new Set<() => void>();
 
@@ -32,6 +35,24 @@ export function setInkPalette(styles: TypeStyle[], givenPaper?: string) {
 export function setLayerLooks(json: unknown) {
   layerLooks = readLayerLooks(json);
   for (const f of listeners) f();
+}
+
+/** Installs where the Layer looks switch is read from (call once, from `cave.svelte.ts`). */
+export function installLayerLooksSwitch(f: () => boolean) {
+  readLayerLooksSwitch = f;
+}
+
+/** Whether the working views draw each thing in its layer's look now (the Layer looks switch) instead of the theme's
+ *  look per kind. Sheets always draw through layers, whatever it says. */
+export function layerLooksShown(): boolean {
+  return readLayerLooksSwitch?.() ?? false;
+}
+
+/** A kind's look in the working views with the Layer looks switch on, for what is drawn by kind alone (the 3D survey
+ *  lines: legs, splays, walls, all on their kinds' default layers); `undefined` while the switch is off or for a kind
+ *  with no look, when the caller draws the theme's look as before. */
+export function viewKindLook(kind: string): WorkingLook | undefined {
+  return layerLooksShown() ? workingLook(kind, palette.get(kind), undefined, layerLooks, undefined, isDark()) : undefined;
 }
 
 /** The layer id a thing of kind `kind` is on (`layer`: the scene's, present only for a layer of your own), for a
@@ -128,7 +149,9 @@ export function screenStyle(st: TypeStyle): { weight: number; opacity: number; p
  * layer (a viewframe's VP look, by layer id: `inFrame`), then the line's own look (`look`, see item-look.ts) on top
  * (`sheetBase` in layer-looks.ts). Otherwise (the working views:
  * Map, Profile, Cross Section, sketchpad) it draws as the app always has: the kind's ink role in the theme now in force,
- * its built-in weight and opacity (`screenStyle`), and no item look; Map Style changes nothing there.
+ * its built-in weight and opacity (`screenStyle`), and no item look; Map Style changes nothing there. With the device's
+ * Layer looks switch on (`layerLooksShown`), they draw each thing in its layer's look with its own look on top
+ * (`workingLook`: colour 7 for the theme; no masks, words or tapers, which stay on sheets).
  */
 export function looks(paperPx?: { pxPerMm: number }, onWhite = false, frame?: Map<string, FrameLook>): LookFn {
   const perMmAt = (pxPerM?: number) => (paperPx ? paperPx.pxPerMm : pxPerM !== undefined ? (pxPerM * drawing.scale) / 1000 : 0);
@@ -138,14 +161,17 @@ export function looks(paperPx?: { pxPerMm: number }, onWhite = false, frame?: Ma
     const theme = { text: v('--text'), muted: v('--muted'), accent: v('--accent'), warn: v('--warn'), danger: v('--danger') };
     const dark = isDark();
     const ink = (role: InkRole) => inkCss(role, dark, theme);
-    return (kind, style, pxPerM) => {
+    const byLayer = layerLooksShown();
+    return (kind, style, pxPerM, look, layer) => {
       const st = palette.get(kind);
-      const scr = st ? screenStyle(st) : null;
+      // the Layer looks switch: each thing's layer look (and its own look), colour 7 for the theme; else the theme's
+      const lay = byLayer ? workingLook(kind, st, layer, layerLooks, look, dark) : undefined;
+      const scr = lay ? { weight: lay.weight, opacity: lay.opacity, pattern: lay.pattern } : st ? screenStyle(st) : null;
       const own = style ? parseStyle(style) : null;
       const pattern = own?.lt ? (drawing.patterns[own.lt] ?? []) : (scr?.pattern ?? []);
       const perMm = perMmAt(pxPerM);
       const weight = scr?.weight ?? 1.8;
-      const base = { color: ink(st ? st.ink : 'text'), weight, mm: weight / 6, alpha: scr?.opacity ?? 1, mask: false, maskScale: 1.1 };
+      const base = { color: lay ? lay.color : ink(st ? st.ink : 'text'), weight, mm: lay ? lay.mm : weight / 6, alpha: scr?.opacity ?? 1, mask: false, maskScale: 1.1 };
       const custom = patternName(own?.lt);
       if (custom) return { ...base, dash: [], custom, pxPerMm: perMm * (own?.scale ?? 1) };
       return { ...base, dash: dashPx(pattern, perMm, own?.scale ?? 1, drawing.dotMm) };

@@ -460,6 +460,61 @@ pub fn trip_layer_switch(trip: &str, layer: &str, part: &str, on: bool) -> Strin
     layers_edit(SCOPE, |doc| f(doc, trip, layer, on))
 }
 
+/// Takes over a device's old hide switches once (spec C1): `json` is `{"types": [type key], "trips": [trip id]}` (both
+/// optional). Only while no layer, trip or trip on a layer has had its Show set in this cave
+/// ([`cave_layers::any_switch_set`]): each old hidden type's default layer (a point symbol's family layer) and each
+/// listed trip get Show off. A key or id this cave has no layer or trip for is skipped. Journalled on no undo history;
+/// `ok` (also when there was nothing to do) or `error: ...`.
+#[wasm_bindgen]
+pub fn layers_adopt(json: &str) -> String {
+    #[derive(serde::Deserialize, Default)]
+    #[serde(default)]
+    struct Given {
+        types: Vec<String>,
+        trips: Vec<String>,
+    }
+    let Ok(given) = serde_json::from_str::<Given>(json) else {
+        return "error: That is not a list of hidden types and trips.".into();
+    };
+    DOC.with(|d| {
+        let mut slot = d.borrow_mut();
+        let Some(doc) = slot.as_mut() else {
+            return "error: no cave is open".to_string();
+        };
+        if cave_layers::any_switch_set(doc) {
+            return "ok".to_string();
+        }
+        let mut actions = Vec::new();
+        for layer in cave_layers::layers_from_hidden(&given.types) {
+            if cave_layers::target(doc, layer).is_some()
+                && let Ok(a) = cave_layers::set_show(doc, layer, false)
+            {
+                actions.extend(a);
+            }
+        }
+        let trips: std::collections::BTreeSet<Id> =
+            given.trips.iter().filter_map(|t| id(t)).collect();
+        for trip in trips {
+            if let Ok(a) = cave_layers::set_trip_show(doc, trip, false) {
+                actions.extend(a);
+            }
+        }
+        if actions.is_empty() {
+            return "ok".to_string();
+        }
+        match doc.edit(actions) {
+            Ok(edit) => {
+                crate::filelog::record_unhistoried(SCOPE, &edit); // journalled, on no history
+                "ok".to_string()
+            }
+            Err(e) => {
+                tracing::warn!(source = "edit", "layer adoption refused: {e:?}");
+                "error: That change could not be made.".to_string()
+            }
+        }
+    })
+}
+
 /// The layer each of `ids_json`'s things is on (a JSON array of layer ids in the same order, `null` for an id that
 /// names no thing on a layer): what Freeze hides and what the Home tab's Layer of picked shows.
 #[wasm_bindgen]
@@ -533,6 +588,45 @@ mod tests {
 
     fn a_trip() -> String {
         scene_now()["trips"][0]["id"].as_str().unwrap().to_string()
+    }
+
+    #[test]
+    fn layers_adopt_takes_old_hides_once_on_no_history() {
+        open_demo(PITFALL);
+        draw_wall(5.0);
+        let wall = kind_layer("wall");
+        let formations = kind_layer("symfam-formations");
+        let trip = a_trip();
+        let given = json!({"types": ["wall", "sym-stalactite", "no-such-kind", "lrud", ""], "trips": [trip, "junk"]});
+        assert_eq!(layers_adopt(&given.to_string()), "ok");
+        assert_eq!(row(&wall)["show"], false);
+        let trips: Vec<Value> = serde_json::from_str(&layers_trips()).unwrap();
+        let t = trips.iter().find(|t| t["id"] == trip.as_str()).unwrap();
+        assert_eq!(t["show"], false, "{t}");
+        assert!(DOC.with(|d| cave_layers::any_switch_set(d.borrow().as_ref().unwrap())));
+        let formations_hidden = DOC.with(|d| {
+            let doc = d.borrow();
+            let doc = doc.as_ref().unwrap();
+            doc.any_entity(formations.parse().unwrap())
+                .is_some_and(|e| e.flag(Field::LayerHidden))
+        });
+        assert!(formations_hidden, "a point symbol hides its family layer");
+        // no undo step: the person's own last step (drawing the wall) is still what Undo takes
+        assert!(undo("map"));
+        assert!(!undo("layers"), "adoption added no layers step");
+        // a second call does nothing: the person showed the wall layer again, and it stays shown
+        assert_eq!(layer_set(&wall, "show", "1"), "ok");
+        assert_eq!(layers_adopt(&given.to_string()), "ok");
+        let shown = DOC.with(|d| {
+            let doc = d.borrow();
+            !doc.as_ref()
+                .unwrap()
+                .any_entity(wall.parse().unwrap())
+                .is_some_and(|e| e.flag(Field::LayerHidden))
+        });
+        assert!(shown);
+        assert!(layers_adopt("not json").starts_with("error: "));
+        assert_eq!(layers_adopt("{}"), "ok");
     }
 
     #[test]

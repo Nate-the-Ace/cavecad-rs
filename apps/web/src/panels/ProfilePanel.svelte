@@ -205,6 +205,7 @@ import { planFrame } from '../lib/snap-types';
     void option('gridOpacity', GRID_OPACITY_DEFAULT);
     void haloOn();
     void option('handInk', false); // Ink style redraws every line
+    void option('layerLooks', false); // so does Layer looks
     void haloReach();
     void haloFade();
     void option('scanOpacity', 0.5);

@@ -213,6 +213,7 @@
     const pickedScans = new Set(cave.picks.filter((p) => p.kind === 'scan').map((p) => p.id));
     const halo = haloOn();
     const ink = option('handInk', false); // Ink style: the lines are redrawn
+    const byLayer = option('layerLooks', false); // Layer looks: every line in its layer's look
     const shade = option('depthShade', false);
     const haloM = haloReach();
     const haloF = haloFade();
@@ -228,6 +229,7 @@
       if (!view || !engineLoaded) return;
       view.setHalo(halo, haloM, haloF);
       view.setHandInk(ink);
+      view.setLayerLooks(byLayer);
       view.setDepthShade(shade);
       // A scan lies in the plane of the stations it is matched to, so it touches them (and lies level when it has none, at the survey's average height).
       const all = scene?.stations ?? [];

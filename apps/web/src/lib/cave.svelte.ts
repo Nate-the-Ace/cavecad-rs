@@ -3,6 +3,7 @@
 
 import { untrack } from 'svelte';
 import { installHandInk } from './hand-ink-option';
+import { installLayerLooksSwitch } from './ink';
 import { HALO_DEFAULT, deviceHalo, type HaloData } from './halo-props';
 import type { Units } from './units';
 import { engine } from './engine';
@@ -301,6 +302,38 @@ $effect.root(() => {
   });
 });
 
+// Once per cave opened (layers spec C1): a cave in which no layer or trip has had its Show set takes the types this
+// device hid before layers (`hide.<type>`) as Show off on their layers; the engine checks the guard, so a cave with any
+// Show switch already is left alone. On no undo history; never on a read-only cave (refused there, and tried again after
+// the next change). Old trip hides were never stored (they lasted only while a cave was open), so there are none to
+// bring; the survey timeline's held-back trips (`filter.hiddenTrips`) are a view, never adopted.
+let layersAdoptedFor = -1;
+function adoptDeviceHides() {
+  let serial: number;
+  try {
+    serial = engine.docSerial();
+  } catch {
+    return; // no engine yet
+  }
+  if (serial === layersAdoptedFor) return;
+  const types = hiddenFromOptions(cave.options);
+  if (!types.length) {
+    layersAdoptedFor = serial;
+    return;
+  }
+  const before = engine.revision();
+  const r = engine.layersAdopt({ types });
+  if (r.startsWith('error')) return;
+  layersAdoptedFor = serial;
+  if (engine.revision() !== before) changed();
+}
+$effect.root(() => {
+  $effect(() => {
+    void cave.version;
+    untrack(adoptDeviceHides);
+  });
+});
+
 /** Picks a drawing tool; picking the one already active puts it down. */
 /** The style a new stroke of the armed tool starts with: `pat:Name` for a fill of the caver's own, else none. */
 export function toolStyle(): string {
@@ -413,3 +446,4 @@ export function toggleSelected(id: string) {
 
 // Ink style: the drawing code asks through `hand-ink-option` (it cannot import this module).
 installHandInk(() => option('handInk', false));
+installLayerLooksSwitch(() => option('layerLooks', false));

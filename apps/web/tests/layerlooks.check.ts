@@ -1,6 +1,6 @@
 // Sheets resolve a drawn thing's look through its layer: the thing's own look wins (laid on by ink.ts), then a viewframe's
 // override for its layer, then a layer of its own's look, else its kind's palette entry exactly as before layers.
-import { readLayerLooks, sheetBase, NO_LAYER_LOOKS, type FrameLook } from '../src/lib/layer-looks.ts';
+import { readLayerLooks, sheetBase, workingLook, NO_LAYER_LOOKS, type FrameLook } from '../src/lib/layer-looks.ts';
 import { parseItemLook } from '../src/lib/item-look.ts';
 import type { TypeStyle } from '../src/lib/engine.ts';
 
@@ -42,6 +42,18 @@ eq(sheetBase('wall', wall, undefined, looks, new Map())=== wall, true, 'an empty
 const item = parseItemLook('#ff0000;;;;;;');
 eq(item.color ?? framed.color, '#ff0000', 'object override wins');
 eq(item.mm ?? framed.mm, 0.9, 'parts the object leaves By Kind follow its layer');
+
+// working views with the Layer looks switch on: the layer's look, the thing's own look on top, colour 7 for the theme
+const wDark = workingLook('wall', wall, undefined, looks, undefined, true)!;
+eq([wDark.color, wDark.weight, wDark.opacity, wDark.pattern], ['#ecf5fe', 2.4, 1, []], 'near-black default layer shown light on dark');
+eq(workingLook('wall', wall, undefined, looks, undefined, false)!.color, '#111111', 'near-black stays black on light');
+const wOwn = workingLook('wall', wall, 'L-own', looks, undefined, true)!;
+eq([wOwn.color, wOwn.mm, wOwn.weight, wOwn.pattern], ['#00ff00', 0.9, 2.4, [2, -1]], 'own layer colour, mm and pattern (weight as the layer sends it)');
+const wItem = workingLook('wall', wall, 'L-own', looks, '#ff0000;0.5;0.4;1;;;', true)!;
+eq([wItem.color, wItem.mm, wItem.weight, wItem.opacity], ['#ff0000', 0.5, 3, 0.4], 'object override wins: colour, weight (mm x 6), opacity');
+eq(workingLook('wall', wall, undefined, looks, '#000000;;;;;;', true)!.color, '#ecf5fe', 'an object colour of near-black is colour 7 too');
+eq(workingLook('nope', undefined, undefined, looks, undefined, true), undefined, 'unknown kind: caller draws it as today');
+eq('mask' in wItem, false, 'no masks in the working views');
 
 if (failed) { console.error(`${failed} layer look check(s) failed`); process.exit(1); }
 console.log('layer looks ok');

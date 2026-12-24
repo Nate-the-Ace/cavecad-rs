@@ -178,6 +178,7 @@ import { planFrame } from '../lib/snap-types';
     void sketch.L; void sketch.plan; void sketch.profile; void sketch.section;
     void sketch.strokes; void sketch.standing; void sketch.selected;
     void view.tf; void view.size; void lines; void scales;
+    void option('layerLooks', false); // Layer looks redraws every line
     schedule();
   });
 

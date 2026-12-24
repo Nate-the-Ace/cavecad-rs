@@ -192,6 +192,22 @@ fn bearing(doc: &Document, id: Id) -> Vec<(bool, bool)> {
     out
 }
 
+/// True when any layer, trip or trip on a layer has had its Show switch set in this cave, on or off (a layer hidden and
+/// shown again still counts): the guard of the once-only adoption of a device's old hide switches.
+pub fn any_switch_set(doc: &Document) -> bool {
+    [
+        (Kind::Layer, Field::LayerHidden),
+        (Kind::Trip, Field::TripHidden),
+        (Kind::TripLayer, Field::TripLayerHidden),
+    ]
+    .iter()
+    .any(|&(kind, field)| {
+        doc.stored_ids_of(kind)
+            .into_iter()
+            .any(|id| doc.any_entity(id).is_some_and(|e| e.stamp(field).is_some()))
+    })
+}
+
 /// True when thing `id` shows: its layer, its trip and its trip on that layer all shown (a thing on no layer shows).
 pub fn shows(doc: &Document, id: Id) -> bool {
     bearing(doc, id).iter().all(|(hidden, _)| !hidden)
