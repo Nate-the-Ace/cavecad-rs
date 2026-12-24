@@ -202,7 +202,8 @@ const NOT_IN_LEGEND: [&str; 5] = ["text", "callout", "label", "closure-note", "n
 pub struct LegendEntry {
     /// The palette key it is drawn with (`wall`, `symfam-formations`, `centerline`, ...).
     pub kind: String,
-    /// The words beside its sample: its layer's full name (`Plan wall`, `Survey line`, a layer of your own's name).
+    /// The words beside its sample: its layer's name (`Wall`; `Plan wall` in a legend that mixes views; `Survey line`;
+    /// a layer of your own's name).
     pub label: String,
     /// The layer it lists (id as text).
     pub layer: String,
@@ -311,7 +312,8 @@ fn vp_hidden(
 
 /// The legend of sheet `def` (`None`: the whole map, as the quick sheet shows it): every layer with something inside
 /// one of its plan frames that does not hide it (a line kind's, a symbol family's, a layer of your own), and the survey
-/// line likewise, each labelled with its layer's full name; the survey's walls count with the plan Wall layer (both
+/// line likewise, each labelled with its layer's name: the short name while every drawn entry is of one view ("Wall"),
+/// the full name when they mix views ("Plan wall", "Profile wall"); the survey's walls count with the plan Wall layer (both
 /// are drawn as the cave's walls). No stations: sheets draw no station marks. Most used first (then by kind), at most
 /// [`cave_sheet::LEGEND_MAX`].
 fn legend(doc: &Document, def: Option<&SheetDef>) -> Vec<LegendEntry> {
@@ -341,7 +343,7 @@ fn legend(doc: &Document, def: Option<&SheetDef>) -> Vec<LegendEntry> {
                     && q[1] <= f.rect[3]
             })
     };
-    // one line per layer (Nathan, 2026-12-23: legends list entries by layer, with full names): its full name, the
+    // one line per layer (legends list entries by layer): its name (see below for short or full), the
     // kind its sample is drawn as, how many, and the most used symbol of a family
     type Count = (
         usize,
@@ -350,9 +352,14 @@ fn legend(doc: &Document, def: Option<&SheetDef>) -> Vec<LegendEntry> {
         std::collections::BTreeMap<String, usize>,
     );
     let mut counts: std::collections::BTreeMap<String, Count> = std::collections::BTreeMap::new();
-    let fulls: std::collections::BTreeMap<String, String> = cave_layers::list(doc)
-        .into_iter()
-        .map(|r| (r.id.to_string(), r.full))
+    let rows = cave_layers::list(doc);
+    let fulls: std::collections::BTreeMap<String, String> = rows
+        .iter()
+        .map(|r| (r.id.to_string(), r.full.clone()))
+        .collect();
+    let shorts: std::collections::BTreeMap<String, String> = rows
+        .iter()
+        .map(|r| (r.id.to_string(), r.name.clone()))
         .collect();
     let label_of = |key: &str| {
         let s = cave_style::style(key);
@@ -436,8 +443,8 @@ fn legend(doc: &Document, def: Option<&SheetDef>) -> Vec<LegendEntry> {
     let mut out: Vec<LegendEntry> = counts
         .into_iter()
         .map(|(layer, (count, label, kind, samples))| LegendEntry {
-            kind,
             label,
+            kind,
             count,
             layer,
             sample: samples
@@ -453,7 +460,41 @@ fn legend(doc: &Document, def: Option<&SheetDef>) -> Vec<LegendEntry> {
             .then(a.label.cmp(&b.label))
     });
     out.truncate(usize::from(cave_sheet::LEGEND_MAX));
+    name_by_view(doc, &mut out, &shorts);
     out
+}
+
+/// Gives legend entries (labelled with their layers' full names) their short names when every drawn entry is of one
+/// view: the full name says the view only where nothing else does ("Wall" in a plan legend; "Plan wall" and "Profile
+/// wall" once a legend mixes views). `shorts` is each listed layer's short name; a survey layer has one name.
+fn name_by_view(
+    doc: &Document,
+    entries: &mut [LegendEntry],
+    shorts: &std::collections::BTreeMap<String, String>,
+) {
+    let plane_of = |layer: &str| {
+        layer
+            .parse::<cave_id::Id>()
+            .ok()
+            .and_then(|l| cave_layers::layer_plane(doc, l))
+    };
+    let planes: std::collections::BTreeSet<cave_layers::Plane> =
+        entries.iter().filter_map(|e| plane_of(&e.layer)).collect();
+    if planes.len() > 1 {
+        return;
+    }
+    for e in entries.iter_mut() {
+        if plane_of(&e.layer).is_none() {
+            continue;
+        }
+        if let Some(short) = shorts
+            .get(&e.layer)
+            .cloned()
+            .or_else(|| cave_layers::kind(&e.kind).map(|k| k.name))
+        {
+            e.label = short;
+        }
+    }
 }
 
 /// The paper the map's drawing takes in `def`'s plan frames, as small boxes round points along the survey legs and
@@ -2047,17 +2088,14 @@ mod layout_tests {
             .find(|e| e["kind"] == fam.as_str())
             .expect("the symbol's family");
         assert_eq!(e["sample"], sym.key.as_str());
-        // each line is a layer, with its full name
-        assert_eq!(
-            e["label"],
-            cave_layers::full_name(Some(cave_layers::Plane::Plan), &sym.category).as_str()
-        );
+        // each line is a layer; all its drawn entries are plan, so they read their short names
+        assert_eq!(e["label"], sym.category.as_str());
         assert_eq!(
             e["layer"],
             cave_layers::default_layer_id(&fam).to_string().as_str()
         );
         let walls = whole.iter().find(|e| e["kind"] == "wall").unwrap();
-        assert_eq!(walls["label"], "Plan wall");
+        assert_eq!(walls["label"], "Wall", "one view: the short name");
         let centre = whole.iter().find(|e| e["kind"] == "centerline").unwrap();
         assert_eq!(
             centre["label"], "Survey line",
@@ -2598,6 +2636,45 @@ mod frame_layer_tests {
             );
             assert!(!other["layers"].as_array().unwrap().is_empty(), "{name}");
         }
+    }
+
+    #[test]
+    fn a_legend_reads_short_names_in_one_view_and_full_names_when_views_mix() {
+        pitfall();
+        wall_in_every_view();
+        let entry = |kind: &str, label: &str| LegendEntry {
+            kind: kind.split('|').next_back().unwrap().to_string(),
+            label: label.to_string(),
+            count: 1,
+            layer: layer(kind),
+            sample: None,
+        };
+        let shorts: std::collections::BTreeMap<String, String> =
+            cave_layers::list(&DOC.with(|d| d.borrow().as_ref().unwrap().clone()))
+                .into_iter()
+                .map(|r| (r.id.to_string(), r.name))
+                .collect();
+        let labels = |mut v: Vec<LegendEntry>| {
+            DOC.with(|d| name_by_view(d.borrow().as_ref().unwrap(), &mut v, &shorts));
+            v.into_iter().map(|e| e.label).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            labels(vec![
+                entry("wall", "Plan wall"),
+                entry("centerline", "Survey line")
+            ]),
+            vec!["Wall", "Survey line"],
+            "one view: short names"
+        );
+        assert_eq!(
+            labels(vec![
+                entry("wall", "Plan wall"),
+                entry("profile|wall", "Profile wall"),
+                entry("centerline", "Survey line")
+            ]),
+            vec!["Plan wall", "Profile wall", "Survey line"],
+            "views mixed: full names"
+        );
     }
 
     fn sheet_of(id: &str) -> SheetDef {

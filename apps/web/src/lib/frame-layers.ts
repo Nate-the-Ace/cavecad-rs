@@ -106,13 +106,13 @@ export function surveyDrops(f: FrameOverrides | null | undefined, printing = fal
   return [...out].sort();
 }
 
-/** The legend's entries a sheet prints: when `printing`, an entry whose layer (`layerOf` its kind) has Plot off is left
- *  out; the preview lists them all. */
-export function printedLegend<T extends { kind: string }>(entries: readonly T[], printing: boolean, noplot: NoPlot, layerOf: (kind: string) => string | undefined): T[] {
+/** The legend's entries a sheet prints: when `printing`, an entry whose layer (its own `layer`, else `layerOf` its kind)
+ *  has Plot off is left out; the preview lists them all. */
+export function printedLegend<T extends { kind: string; layer?: string }>(entries: readonly T[], printing: boolean, noplot: NoPlot, layerOf: (kind: string) => string | undefined): T[] {
   if (!printing || !noplot.layers.length) return [...entries];
   const off = new Set(noplot.layers);
   return entries.filter((e) => {
-    const l = layerOf(e.kind);
+    const l = e.layer || layerOf(e.kind);
     return !(l && off.has(l));
   });
 }

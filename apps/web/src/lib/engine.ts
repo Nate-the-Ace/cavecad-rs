@@ -392,13 +392,16 @@ export interface PageLook {
   north: 'arrow' | 'rose' | 'minimal';
   bar: 'blocks' | 'line' | 'dual';
 }
-/** One line of a sheet's legend: a palette key (`wall`, `symfam-formations`, `centerline`, `station`, ...), its words,
- *  how many of it the sheet shows, and for a symbol family its most used symbol. */
+/** One line of a sheet's legend: one layer (`layer`, its id), the palette key its sample is drawn as (`wall`,
+ *  `symfam-formations`, `centerline`, ...), its words (the layer's name), how many of it the sheet shows, and for a
+ *  symbol family its most used symbol. */
 export interface LegendEntry {
   kind: string;
   label: string;
   count: number;
   sample?: string;
+  /** The layer it lists (absent from an older engine: the kind's default layer). */
+  layer?: string;
 }
 /** A window onto the map: what shows in a box on the paper, at what scale and turn. */
 export interface Viewframe {

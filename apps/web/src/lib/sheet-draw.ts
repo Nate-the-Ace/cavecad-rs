@@ -387,8 +387,9 @@ function drawInsetFrame(g: CanvasRenderingContext2D, scene: Scene | null, walls:
   strokeDone(g, ink);
 }
 
-/** The legend: its caption along the top and up to 12 entries in its columns, each a short sample in the kind's sheet
- *  look (colour, weight, pattern), or the family's sample symbol, beside its words. */
+/** The legend: its caption along the top and up to 12 entries in its columns, each a short sample in its layer's sheet
+ *  look (colour, weight, pattern: one entry per layer, so a layer of your own shows its own look), or the family's sample
+ *  symbol, beside its words. */
 function drawLegend(g: CanvasRenderingContext2D, s: Extract<SheetShape, { t: 'legend' }>, P: (p: [number, number]) => [number, number], px: number, f: FurnitureInk): void {
   g.save();
   g.fillStyle = f.ink;
@@ -402,7 +403,7 @@ function drawLegend(g: CanvasRenderingContext2D, s: Extract<SheetShape, { t: 'le
     const [b] = P([slot.x + 0.5, slot.y]);
     g.save();
     if (e.kind.startsWith('symfam-') && e.sample) {
-      const l = f.look(e.sample);
+      const l = f.look(e.sample, undefined, undefined, undefined, e.layer);
       g.strokeStyle = l.color;
       g.fillStyle = l.color;
       g.globalAlpha = l.alpha;
@@ -410,7 +411,7 @@ function drawLegend(g: CanvasRenderingContext2D, s: Extract<SheetShape, { t: 'le
       const m = (a + b) / 2;
       drawStamp(g, e.sample, [m, y], [m, y - 0.09 * px]);
     } else {
-      strokeIn(g, f.look(e.kind));
+      strokeIn(g, f.look(e.kind, undefined, undefined, undefined, e.layer));
       polyline(g, [[a, y], [b, y]]);
     }
     g.restore();
