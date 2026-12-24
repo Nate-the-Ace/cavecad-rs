@@ -304,7 +304,10 @@ export function initWorkspace(el: HTMLElement, help?: ConstructorParameters<type
     if (!target?.closest?.('.dv-content-container')) return;
     const group = a.groups.find((g) => g.element.contains(target));
     const panel = group?.activePanel;
-    if (panel && a.activePanel !== panel) panel.api.setActive();
+    // the group is made active, not the panel opened again: a panel's setActive puts its content back into the group
+    // (taken out and appended), and a press whose target leaves the page loses its click, so the first click into an
+    // inactive panel did nothing (the panel shown in a group is already that group's active panel)
+    if (group && panel && a.activePanel !== panel) group.api.setActive();
   };
   el.addEventListener('pointerdown', down, true);
   // Saved layouts read the arrangement from this dock and put one back into it.
