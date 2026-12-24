@@ -11,17 +11,11 @@
     activeFrame, edit, exportState, freeName, hideExceptCurrent, importState, isolate, layersData, layersUi, movePickedTo, newFromPicked, pickedLayers,
     removeOverrides, saveState, showAll, switchLayers, unisolate, unlockAll, vpSet, type ListFilter,
   } from '../../lib/layers.svelte';
-  import { vf } from '../../lib/viewframe.svelte';
 
   let { part }: { part: 'edit' | 'new' | 'states' | 'isolate' | 'show' | 'viewframe' | 'filter' | 'home' } = $props();
 
   const data = $derived(layersData());
-  const frameInfo = $derived.by(() => {
-    void cave.version;
-    void vf.sheet;
-    void vf.frame;
-    return activeFrame();
-  });
+  const frameInfo = $derived(activeFrame());
   const anyIsolated = $derived(data.rows.some((r) => r.isolated));
   const lines = $derived.by(() => {
     void cave.version;
@@ -37,10 +31,11 @@
     void cave.picks;
     return pickedLayers();
   });
-  /** Layers a drawn thing may move to: your own and those of drawn kinds (not Control, not Scans & media). */
+  /** The layers every picked thing may move onto, as the engine's move accepts them: your own layers, and their kind's
+   *  own layer when they share one (none while a survey or media thing is picked). */
   const movable = $derived.by(() => {
-    const fixed = new Set(data.groups.filter((g) => g.default && (g.name === 'Control' || g.name === 'Scans & media')).map((g) => g.id));
-    return data.rows.filter((r) => r.own || !r.groups.some((g) => fixed.has(g)));
+    void cave.version;
+    return lines.length ? engine.layerMoveTargets(lines) : [];
   });
   /** The rows picked in the panel, or else the layers of the picked things: what Isolate and the Viewframe group act on. */
   const actOn = $derived(layersUi.picked.length ? layersUi.picked : onLayers);
@@ -95,7 +90,7 @@
   }
 
   const FILTERS: [ListFilter, string][][] = [
-    [['all', 'All'], ['overrides', 'Overrides'], ['hidden', 'Hidden']],
+    [['all', 'All'], ['overrides', 'Viewport overrides'], ['hidden', 'Hidden']],
     [['locked', 'Locked'], ['noplot', 'Not plotted']],
   ];
   const frameHasOverrides = $derived(!!frameInfo && Object.keys(frameInfo.def.layers ?? {}).length > 0);
@@ -167,7 +162,7 @@
     <button class="tool" title="The Layers panel: show, lock, plot and the look of every layer" onclick={() => showPanel('layers')}><Layers size={22} strokeWidth={1.6} /><span>Layers</span></button>
     <div class="col">
       <div class="row">
-        <select aria-label="Layer of picked" title="Layer of the picked objects: choose another to move them onto it" disabled={!lines.length} value={onLayers.length === 1 ? onLayers[0] : ''} onchange={(e) => e.currentTarget.value && movePickedTo(e.currentTarget.value)}>
+        <select aria-label="Layer of picked" title="Layer of the picked objects: choose another to move them onto it" disabled={!movable.length} value={onLayers.length === 1 ? onLayers[0] : ''} onchange={(e) => e.currentTarget.value && movePickedTo(e.currentTarget.value)}>
           <option value="">{!lines.length ? 'Layer of picked' : onLayers.length > 1 ? 'Various layers' : 'Layer…'}</option>
           {#each movable as r (r.id)}<option value={r.id}>{r.name}</option>{/each}
         </select>

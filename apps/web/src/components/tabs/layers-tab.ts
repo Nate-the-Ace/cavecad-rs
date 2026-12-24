@@ -4,12 +4,10 @@
 import type { Group } from '../Ribbon.svelte';
 import LayersTab from './LayersTab.svelte';
 import { activeFrame } from '../../lib/layers.svelte';
-import { vf } from '../../lib/viewframe.svelte';
 
 /** The groups of the Layers panel's tab. */
 export const layersTab = (): Group[] => {
-  void vf.frame;
-  const frame = !!activeFrame();
+  const frame = !!activeFrame(); // follows the sheet, the frame and the cave (a deleted or undone frame goes)
   return [
     { name: 'Edit', key: 'layers:edit', items: [], custom: LayersTab, props: { part: 'edit' } },
     { name: 'New', key: 'layers:new', items: [], custom: LayersTab, props: { part: 'new' } },
